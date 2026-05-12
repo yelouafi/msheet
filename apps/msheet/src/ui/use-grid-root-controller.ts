@@ -7,10 +7,12 @@ import {
   type RefObject,
 } from "react";
 import {
+  createGridRootGlobalListeners,
   createGridRootInteractionController,
 } from "./spreadsheet-ui-renderer";
 import type { CellCoord } from "./spreadsheet-ui-session";
 import type {
+  GridRootGlobalListener,
   GridRootInteractionController,
   GridRootInteractionSystem,
   GridRootSurfaceController,
@@ -33,6 +35,26 @@ interface UseGridRootControllerOptions {
 
 interface GridRootInteractionContext {
   interactionSystem?: GridRootInteractionSystem;
+}
+
+function getGridRootGlobalListenerTarget(
+  target: GridRootGlobalListener["target"],
+) {
+  return target === "document" ? document : window;
+}
+
+function addGridRootGlobalListener(listener: GridRootGlobalListener) {
+  getGridRootGlobalListenerTarget(listener.target).addEventListener(
+    listener.type,
+    listener.handler as EventListener,
+  );
+}
+
+function removeGridRootGlobalListener(listener: GridRootGlobalListener) {
+  getGridRootGlobalListenerTarget(listener.target).removeEventListener(
+    listener.type,
+    listener.handler as EventListener,
+  );
 }
 
 export function useGridRootController({
@@ -61,6 +83,10 @@ export function useGridRootController({
       }),
     [],
   );
+  const rootGlobalListeners = useMemo(
+    () => createGridRootGlobalListeners(rootInteractionController),
+    [rootInteractionController],
+  );
   const currentSurfaceCursor =
     interactionSystem?.surface.surfaceCursor ?? null;
   const rootSurfaceController = useMemo<GridRootSurfaceController>(
@@ -83,63 +109,16 @@ export function useGridRootController({
   );
 
   useEffect(() => {
-    document.addEventListener(
-      "mousemove",
-      rootInteractionController.onWindowMouseMove,
-    );
-    document.addEventListener(
-      "mouseup",
-      rootInteractionController.onWindowMouseUp,
-    );
-    document.addEventListener(
-      "keydown",
-      rootInteractionController.onWindowKeyDown,
-    );
-    document.addEventListener(
-      "pointermove",
-      rootInteractionController.surface.onWindowPointerMove,
-    );
-    document.addEventListener(
-      "pointerup",
-      rootInteractionController.surface.onWindowPointerUp,
-    );
-    document.addEventListener(
-      "pointercancel",
-      rootInteractionController.surface.onWindowPointerCancel,
-    );
-    window.addEventListener("blur", rootInteractionController.onWindowBlur);
+    for (const listener of rootGlobalListeners) {
+      addGridRootGlobalListener(listener);
+    }
 
     return () => {
-      document.removeEventListener(
-        "mousemove",
-        rootInteractionController.onWindowMouseMove,
-      );
-      document.removeEventListener(
-        "mouseup",
-        rootInteractionController.onWindowMouseUp,
-      );
-      document.removeEventListener(
-        "keydown",
-        rootInteractionController.onWindowKeyDown,
-      );
-      document.removeEventListener(
-        "pointermove",
-        rootInteractionController.surface.onWindowPointerMove,
-      );
-      document.removeEventListener(
-        "pointerup",
-        rootInteractionController.surface.onWindowPointerUp,
-      );
-      document.removeEventListener(
-        "pointercancel",
-        rootInteractionController.surface.onWindowPointerCancel,
-      );
-      window.removeEventListener(
-        "blur",
-        rootInteractionController.onWindowBlur,
-      );
+      for (const listener of rootGlobalListeners) {
+        removeGridRootGlobalListener(listener);
+      }
     };
-  }, [rootInteractionController]);
+  }, [rootGlobalListeners]);
 
   return {
     rootProps: {

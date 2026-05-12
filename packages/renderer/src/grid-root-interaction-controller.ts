@@ -245,6 +245,92 @@ export interface GridRootInteractionController<
   >;
 }
 
+export type GridRootGlobalListener<
+  TWindowMouseEvent,
+  TKeyboardEvent,
+  TWindowPointerEvent,
+> =
+  | {
+      handler: GridRootEventHandler<TWindowMouseEvent>;
+      target: "document";
+      type: "mousemove" | "mouseup";
+    }
+  | {
+      handler: GridRootEventHandler<TKeyboardEvent>;
+      target: "document";
+      type: "keydown";
+    }
+  | {
+      handler: GridRootEventHandler<TWindowPointerEvent>;
+      target: "document";
+      type: "pointermove" | "pointerup" | "pointercancel";
+    }
+  | {
+      handler: () => void;
+      target: "window";
+      type: "blur";
+    };
+
+export function createGridRootGlobalListeners<
+  TMouseEvent,
+  TWindowMouseEvent,
+  TKeyboardEvent,
+  TPointerEvent = TMouseEvent,
+  TSurfaceMouseEvent = TMouseEvent,
+  TWindowPointerEvent = TPointerEvent,
+>(
+  controller: GridRootInteractionController<
+    TMouseEvent,
+    TWindowMouseEvent,
+    TKeyboardEvent,
+    TPointerEvent,
+    TSurfaceMouseEvent,
+    TWindowPointerEvent
+  >,
+): readonly GridRootGlobalListener<
+  TWindowMouseEvent,
+  TKeyboardEvent,
+  TWindowPointerEvent
+>[] {
+  return [
+    {
+      handler: controller.onWindowMouseMove,
+      target: "document",
+      type: "mousemove",
+    },
+    {
+      handler: controller.onWindowMouseUp,
+      target: "document",
+      type: "mouseup",
+    },
+    {
+      handler: controller.onWindowKeyDown,
+      target: "document",
+      type: "keydown",
+    },
+    {
+      handler: controller.surface.onWindowPointerMove,
+      target: "document",
+      type: "pointermove",
+    },
+    {
+      handler: controller.surface.onWindowPointerUp,
+      target: "document",
+      type: "pointerup",
+    },
+    {
+      handler: controller.surface.onWindowPointerCancel,
+      target: "document",
+      type: "pointercancel",
+    },
+    {
+      handler: controller.onWindowBlur,
+      target: "window",
+      type: "blur",
+    },
+  ];
+}
+
 export function createGridRootInteractionController<
   TMouseEvent,
   TWindowMouseEvent,

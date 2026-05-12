@@ -146,9 +146,11 @@ export {
   type GridHeaderControllerInput,
 } from "./grid-header-controller";
 export {
+  createGridRootGlobalListeners,
   createGridRootInteractionController,
   createGridRootInteractionSystem,
   getGridRootWindowDragControllers,
+  type GridRootGlobalListener,
   type GridRootHeaderController,
   type GridRootInteractionController,
   type GridRootInteractionControllers,

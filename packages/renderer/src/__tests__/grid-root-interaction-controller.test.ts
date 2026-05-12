@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import {
+  createGridRootGlobalListeners,
   createGridRootInteractionController,
   createGridRootInteractionSystem,
   getGridRootWindowDragControllers,
@@ -118,6 +119,41 @@ describe("grid root interaction controller", () => {
         tableResize,
       }),
     ).toEqual([resize, tableResize, autofill]);
+  });
+
+  it("describes root global listeners in renderer-owned attachment order", () => {
+    const controller = createGridRootInteractionController<
+      MouseEventModel,
+      WindowMouseEventModel,
+      KeyboardEventModel,
+      PointerEventModel,
+      SurfaceMouseEventModel,
+      WindowPointerEventModel
+    >({
+      getInteractionSystem: () => null,
+    });
+    const listeners = createGridRootGlobalListeners(controller);
+
+    expect(listeners.map(({ target, type }) => `${target}:${type}`)).toEqual([
+      "document:mousemove",
+      "document:mouseup",
+      "document:keydown",
+      "document:pointermove",
+      "document:pointerup",
+      "document:pointercancel",
+      "window:blur",
+    ]);
+    expect(listeners[0]?.handler).toBe(controller.onWindowMouseMove);
+    expect(listeners[1]?.handler).toBe(controller.onWindowMouseUp);
+    expect(listeners[2]?.handler).toBe(controller.onWindowKeyDown);
+    expect(listeners[3]?.handler).toBe(
+      controller.surface.onWindowPointerMove,
+    );
+    expect(listeners[4]?.handler).toBe(controller.surface.onWindowPointerUp);
+    expect(listeners[5]?.handler).toBe(
+      controller.surface.onWindowPointerCancel,
+    );
+    expect(listeners[6]?.handler).toBe(controller.onWindowBlur);
   });
 
   it("delegates root and window events to header and drag controllers", () => {

@@ -5,6 +5,7 @@ import {
 } from "react";
 import {
   createGridRootInteractionSystem,
+  type GridRootGlobalListener as RendererGridRootGlobalListener,
   type GridRootInteractionController as RendererGridRootInteractionController,
   type GridRootInteractionSystem as RendererGridRootInteractionSystem,
   type GridRootSurfaceInteractionController as RendererGridRootSurfaceInteractionController,
@@ -23,6 +24,11 @@ export type GridRootWindowDragController =
     GridRootWindowMouseEvent,
     GridRootKeyboardEvent
   >;
+export type GridRootGlobalListener = RendererGridRootGlobalListener<
+  GridRootWindowMouseEvent,
+  GridRootKeyboardEvent,
+  GridRootWindowPointerEvent
+>;
 export type GridRootInteractionSystem = RendererGridRootInteractionSystem<
   GridRootMouseEvent,
   GridRootWindowMouseEvent,
