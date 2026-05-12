@@ -1,0 +1,65 @@
+import { buildGridLayoutMetrics } from "@msheet/grid-layout";
+import { describe, expect, it } from "vitest";
+import {
+  createGridRootElementHostModel,
+  createGridSurfaceElementHostModel,
+} from "../grid-root-host";
+import { buildGridRenderTransaction } from "../transaction";
+
+function createLayout() {
+  return buildGridLayoutMetrics({
+    cols: 5,
+    defaultColumnWidth: 100,
+    defaultRowHeight: 24,
+    rows: 5,
+  });
+}
+
+describe("grid root host models", () => {
+  it("creates the root element host model", () => {
+    expect(createGridRootElementHostModel()).toEqual({
+      className:
+        "min-w-0 flex-1 overflow-auto outline-none relative select-none",
+      tabIndex: 0,
+      testId: "grid-root",
+    });
+  });
+
+  it("creates the surface element host model from layout and transaction", () => {
+    const layout = createLayout();
+    const renderTransaction = buildGridRenderTransaction({
+      chrome: {
+        columnHeaderHeight: 24,
+        rowHeaderWidth: 50,
+      },
+      freeze: {
+        frozenColumns: 1,
+        frozenRows: 2,
+      },
+      layout,
+      viewport: {
+        height: 180,
+        scrollLeft: 0,
+        scrollTop: 0,
+        width: 320,
+      },
+    });
+
+    expect(createGridSurfaceElementHostModel({
+      layout,
+      renderTransaction,
+      surfaceCursor: "crosshair",
+    })).toEqual({
+      className: "absolute z-[2] select-none",
+      style: {
+        cursor: "crosshair",
+        height: "168px",
+        left: "50px",
+        top: "24px",
+        touchAction: "none",
+        width: "600px",
+      },
+      testId: "grid-surface",
+    });
+  });
+});

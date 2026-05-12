@@ -4,9 +4,11 @@ import { FilterHeaderOverlay } from "./FilterHeaderOverlay";
 import { GridContextMenuLayer } from "./GridContextMenuLayer";
 import { TableTotalRowOverlay } from "./TableTotalRowOverlay";
 import type { GridContextMenuState } from "./grid-context-menu-types";
-import type { FreezePaneMetrics } from "./freeze-pane-layout";
 import { getGridSurfaceElementProps } from "./grid-dom-bridge";
-import type { GridWindowModel } from "./spreadsheet-ui-renderer";
+import {
+  createGridSurfaceElementHostModel,
+  type GridWindowModel,
+} from "./spreadsheet-ui-renderer";
 import type { CellDisplayResolver } from "./spreadsheet-ui-session";
 import type { GridLayoutMetrics } from "./spreadsheet-ui-layout";
 import type { GridRootSurfaceController } from "./use-grid-root-interaction-system";
@@ -16,7 +18,6 @@ interface GridSurfaceProps {
   contextMenu: GridContextMenuState | null;
   hiddenColumnsKey: string;
   hiddenRowsKey: string;
-  freeze: FreezePaneMetrics;
   gridWindow: GridWindowModel;
   layout: GridLayoutMetrics;
   resolveMeasuredDisplay: CellDisplayResolver;
@@ -30,7 +31,6 @@ export const GridSurface = memo(function GridSurface({
   contextMenu,
   hiddenColumnsKey,
   hiddenRowsKey,
-  freeze,
   gridWindow,
   layout,
   resolveMeasuredDisplay,
@@ -38,9 +38,13 @@ export const GridSurface = memo(function GridSurface({
   surfaceController,
   onCloseContextMenu,
 }: GridSurfaceProps) {
-  const surfaceElementProps = getGridSurfaceElementProps({
-    freeze,
+  const surfaceElementHost = createGridSurfaceElementHostModel({
     layout,
+    renderTransaction: gridWindow.renderTransaction,
+    surfaceCursor: surfaceController.surfaceCursor,
+  });
+  const surfaceElementProps = getGridSurfaceElementProps({
+    host: surfaceElementHost,
     surfaceController,
   });
 

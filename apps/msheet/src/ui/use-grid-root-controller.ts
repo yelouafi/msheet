@@ -8,6 +8,7 @@ import {
   createGridRootElementListeners,
   createGridRootGlobalListeners,
   createGridRootInteractionController,
+  createGridRootElementHostModel,
   createGridRootSurfaceElementController,
 } from "./spreadsheet-ui-renderer";
 import type { CellCoord } from "./spreadsheet-ui-session";
@@ -72,16 +73,22 @@ export function useGridRootController({
     () => createGridRootElementListeners(rootInteractionController),
     [rootInteractionController],
   );
+  const rootElementHost = useMemo(
+    () => createGridRootElementHostModel(),
+    [],
+  );
   const rootProps = useMemo(
     () =>
       getGridRootElementProps({
         gridRef,
+        host: rootElementHost,
         keyboardClipboardHandlers,
         rootElementListeners,
         scrollController,
       }),
     [
       gridRef,
+      rootElementHost,
       keyboardClipboardHandlers,
       rootElementListeners,
       scrollController,

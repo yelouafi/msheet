@@ -6,11 +6,10 @@ import type {
   RefObject,
   UIEvent as ReactUIEvent,
 } from "react";
-import type { FreezePaneMetrics } from "./freeze-pane-layout";
-import { COL_HEADER_HEIGHT, ROW_HEADER_WIDTH } from "./layout/grid-constants";
-import type { GridLayoutMetrics } from "./spreadsheet-ui-layout";
 import {
   createGridRootScrollElementController,
+  type GridRootElementHostModel,
+  type GridSurfaceElementHostModel,
   type GridViewportSizeSnapshot,
 } from "./spreadsheet-ui-renderer";
 import type {
@@ -54,6 +53,7 @@ export type GridRootElementProps = GridRootElementListenerProps
 
 export interface GridRootElementPropsInput {
   gridRef: RefObject<HTMLDivElement | null>;
+  host: GridRootElementHostModel;
   keyboardClipboardHandlers: GridRootKeyboardClipboardHandlers;
   rootElementListeners: readonly GridRootElementListener[];
   scrollController: GridRootScrollController;
@@ -92,8 +92,7 @@ export type GridSurfaceElementProps = Pick<
 };
 
 export interface GridSurfaceElementPropsInput {
-  freeze: FreezePaneMetrics;
-  layout: GridLayoutMetrics;
+  host: GridSurfaceElementHostModel;
   surfaceController: GridRootSurfaceController;
 }
 
@@ -127,6 +126,7 @@ function getGridRootElementListenerProps(
 
 export function getGridRootElementProps({
   gridRef,
+  host,
   keyboardClipboardHandlers,
   rootElementListeners,
   scrollController,
@@ -140,9 +140,9 @@ export function getGridRootElementProps({
 
   return {
     ref: gridRef,
-    "data-testid": "grid-root",
-    className: "min-w-0 flex-1 overflow-auto outline-none relative select-none",
-    tabIndex: 0,
+    "data-testid": host.testId,
+    className: host.className,
+    tabIndex: host.tabIndex,
     onKeyDown: keyboardClipboardHandlers.onKeyDown,
     onCopy: keyboardClipboardHandlers.onCopy,
     onCut: keyboardClipboardHandlers.onCut,
@@ -232,27 +232,17 @@ export function attachGridRootGlobalListeners(
 }
 
 export function getGridSurfaceElementProps({
-  freeze,
-  layout,
+  host,
   surfaceController,
 }: GridSurfaceElementPropsInput): GridSurfaceElementProps {
   return {
-    "data-testid": "grid-surface",
-    className: "absolute z-[2] select-none",
+    "data-testid": host.testId,
+    className: host.className,
     onPointerDown: surfaceController.onPointerDown,
     onPointerLeave: surfaceController.onPointerLeave,
     onPointerMove: surfaceController.onPointerMove,
     onDoubleClick: surfaceController.onDoubleClick,
     onContextMenu: surfaceController.onContextMenu,
-    style: {
-      touchAction: "none",
-      left: `${ROW_HEADER_WIDTH}px`,
-      top: `${COL_HEADER_HEIGHT}px`,
-      width: `${layout.width + freeze.width}px`,
-      height: `${layout.height + freeze.height}px`,
-      ...(surfaceController.surfaceCursor
-        ? { cursor: surfaceController.surfaceCursor }
-        : {}),
-    },
+    style: host.style,
   };
 }

@@ -243,7 +243,6 @@ export function useGridController() {
       hiddenColumnsKey: activeSheetHiddenColumnsKey,
       hiddenRowsKey: activeSheetHiddenRowsKey,
       layout,
-      freeze,
       gridWindow,
       resolveMeasuredDisplay,
       rows,
