@@ -1,6 +1,5 @@
 import { useMemo, type RefObject } from "react";
 import type { GridContextMenuState } from "./grid-context-menu-types";
-import type { GridSurfaceInteractionInput } from "./grid-surface-interaction-input";
 import {
   useGridHeaderInteractions,
   type GridHeaderController,
@@ -8,6 +7,7 @@ import {
 import {
   useGridSurfaceController,
   type GridSurfaceController,
+  type GridSurfaceInteractionInput,
 } from "./use-grid-surface-controller";
 
 type ColumnResizeStartHandler = (col: number, startClientX: number, startWidth: number) => void;

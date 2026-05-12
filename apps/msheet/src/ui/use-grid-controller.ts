@@ -9,7 +9,7 @@ import { useGridKeyboardClipboardHandlers } from "./use-grid-keyboard-clipboard-
 import { useGridResize } from "./use-grid-resize";
 import { useGridRootController } from "./use-grid-root-controller";
 import { useTableResizeDrag } from "./use-table-resize-drag";
-import type { GridSurfaceInteractionInput } from "./grid-surface-interaction-input";
+import type { GridSurfaceInteractionInput } from "./use-grid-surface-controller";
 import { useGridActiveCellStoreBridge } from "./use-grid-active-cell-store-bridge";
 import { useGridActiveSheetKeysStoreBridge } from "./use-grid-active-sheet-keys-store-bridge";
 import { useGridDimensionsStoreBridge } from "./use-grid-dimensions-store-bridge";
