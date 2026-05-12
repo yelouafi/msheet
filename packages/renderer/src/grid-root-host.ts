@@ -7,6 +7,18 @@ export interface GridRootElementHostModel {
   testId: string;
 }
 
+export interface GridRootHostModel {
+  root: GridRootElementHostModel;
+  scrollSizer: GridScrollSizerElementHostModel;
+  surface: GridSurfaceElementHostModel;
+}
+
+export interface GridRootHostModelInput {
+  layout: Pick<GridLayoutMetrics, "height" | "width">;
+  renderTransaction: Pick<GridRenderTransaction, "freeze" | "sheetSurfaceRect">;
+  surfaceCursor?: string | null;
+}
+
 export interface GridScrollSizerElementHostModel {
   ariaHidden: boolean;
   className: string;
@@ -58,6 +70,16 @@ export function createGridRootElementHostModel(): GridRootElementHostModel {
     className: GRID_ROOT_CLASS_NAME,
     tabIndex: 0,
     testId: GRID_ROOT_TEST_ID,
+  };
+}
+
+export function createGridRootHostModel(
+  input: GridRootHostModelInput,
+): GridRootHostModel {
+  return {
+    root: createGridRootElementHostModel(),
+    scrollSizer: createGridScrollSizerElementHostModel(input),
+    surface: createGridSurfaceElementHostModel(input),
   };
 }
 

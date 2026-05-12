@@ -168,16 +168,6 @@ export function useGridController() {
       frameModel,
     ],
   );
-  const scrollSizerHost = useMemo(
-    () => gridRenderController.createScrollSizerElementHostModel({
-      layout,
-      renderTransaction: gridWindow.renderTransaction,
-    }),
-    [
-      gridWindow.renderTransaction,
-      layout,
-    ],
-  );
   const interactionResolver = useGridInteractionResolver({
     getSheetPointFromPoint,
     gridRef,
@@ -230,9 +220,22 @@ export function useGridController() {
     resizeDragController,
     tableResizeDragController: tableResizeDrag,
   });
+  const gridRootHostModel = useMemo(
+    () => gridRenderController.createRootHostModel({
+      layout,
+      renderTransaction: gridWindow.renderTransaction,
+      surfaceCursor: gridRootInteractionSystem.surface.surfaceCursor,
+    }),
+    [
+      gridRootInteractionSystem.surface.surfaceCursor,
+      gridWindow.renderTransaction,
+      layout,
+    ],
+  );
   const gridRootController = useGridRootController({
     editingCell,
     gridRef,
+    host: gridRootHostModel.root,
     interactionSystem: gridRootInteractionSystem,
     keyboardClipboardHandlers: gridKeyboardClipboardHandlers,
     scrollController: gridWindowController.scrollController,
@@ -244,7 +247,7 @@ export function useGridController() {
       model: viewportCanvasModel,
     },
     scrollSizerProps: {
-      host: scrollSizerHost,
+      host: gridRootHostModel.scrollSizer,
     },
     surfaceProps: {
       cols,
@@ -253,6 +256,7 @@ export function useGridController() {
       hiddenRowsKey: activeSheetHiddenRowsKey,
       layout,
       gridWindow,
+      host: gridRootHostModel.surface,
       resolveMeasuredDisplay,
       rows,
       surfaceController: gridRootController.surfaceController,

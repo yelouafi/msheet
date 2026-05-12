@@ -6,7 +6,7 @@ import { TableTotalRowOverlay } from "./TableTotalRowOverlay";
 import type { GridContextMenuState } from "./grid-context-menu-types";
 import { getGridSurfaceElementProps } from "./grid-dom-bridge";
 import {
-  createGridSurfaceElementHostModel,
+  type GridSurfaceElementHostModel,
   type GridWindowModel,
 } from "./spreadsheet-ui-renderer";
 import type { CellDisplayResolver } from "./spreadsheet-ui-session";
@@ -19,6 +19,7 @@ interface GridSurfaceProps {
   hiddenColumnsKey: string;
   hiddenRowsKey: string;
   gridWindow: GridWindowModel;
+  host: GridSurfaceElementHostModel;
   layout: GridLayoutMetrics;
   resolveMeasuredDisplay: CellDisplayResolver;
   rows: number;
@@ -32,19 +33,15 @@ export const GridSurface = memo(function GridSurface({
   hiddenColumnsKey,
   hiddenRowsKey,
   gridWindow,
+  host,
   layout,
   resolveMeasuredDisplay,
   rows,
   surfaceController,
   onCloseContextMenu,
 }: GridSurfaceProps) {
-  const surfaceElementHost = createGridSurfaceElementHostModel({
-    layout,
-    renderTransaction: gridWindow.renderTransaction,
-    surfaceCursor: surfaceController.surfaceCursor,
-  });
   const surfaceElementProps = getGridSurfaceElementProps({
-    host: surfaceElementHost,
+    host,
     surfaceController,
   });
 

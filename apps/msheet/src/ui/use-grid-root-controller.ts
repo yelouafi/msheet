@@ -8,8 +8,8 @@ import {
   createGridRootElementListeners,
   createGridRootGlobalListeners,
   createGridRootInteractionController,
-  createGridRootElementHostModel,
   createGridRootSurfaceElementController,
+  type GridRootElementHostModel,
 } from "./spreadsheet-ui-renderer";
 import type { CellCoord } from "./spreadsheet-ui-session";
 import {
@@ -28,6 +28,7 @@ import type {
 interface UseGridRootControllerOptions {
   editingCell: CellCoord | null;
   gridRef: RefObject<HTMLDivElement | null>;
+  host: GridRootElementHostModel;
   interactionSystem?: GridRootInteractionSystem;
   keyboardClipboardHandlers: GridRootKeyboardClipboardHandlers;
   scrollController: GridRootScrollController;
@@ -40,6 +41,7 @@ interface GridRootInteractionContext {
 export function useGridRootController({
   editingCell,
   gridRef,
+  host,
   interactionSystem,
   keyboardClipboardHandlers,
   scrollController,
@@ -73,22 +75,18 @@ export function useGridRootController({
     () => createGridRootElementListeners(rootInteractionController),
     [rootInteractionController],
   );
-  const rootElementHost = useMemo(
-    () => createGridRootElementHostModel(),
-    [],
-  );
   const rootProps = useMemo(
     () =>
       getGridRootElementProps({
         gridRef,
-        host: rootElementHost,
+        host,
         keyboardClipboardHandlers,
         rootElementListeners,
         scrollController,
       }),
     [
       gridRef,
-      rootElementHost,
+      host,
       keyboardClipboardHandlers,
       rootElementListeners,
       scrollController,
