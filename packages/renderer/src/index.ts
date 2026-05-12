@@ -206,6 +206,14 @@ export {
   type GridRootScrollCommandInput,
 } from "./grid-root-scroll-command";
 export {
+  createGridRootScrollIntoViewController,
+  resolveGridRootScrollIntoView,
+  type GridRootScrollIntoViewController,
+  type GridRootScrollIntoViewControllerInput,
+  type GridRootScrollIntoViewControllerResolveInput,
+  type ResolveGridRootScrollIntoViewInput,
+} from "./grid-root-scroll-into-view-controller";
+export {
   createGridRootWheelScrollController,
   getGridRootWheelScrollDelta,
   type GridRootWheelDeltaMode,

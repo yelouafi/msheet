@@ -1,26 +1,26 @@
 import { useLayoutEffect, type RefObject } from "react";
-import { COL_HEADER_HEIGHT, ROW_HEADER_WIDTH } from "./layout/grid-constants";
+import { applyGridRootScrollElementCommand } from "./grid-dom-bridge";
 import type { CellCoord } from "./spreadsheet-ui-session";
 import type { GridLayoutMetrics } from "./spreadsheet-ui-layout";
-import type { FreezePaneMetrics } from "./freeze-pane-layout";
+import type { GridRootScrollIntoViewController } from "./spreadsheet-ui-renderer";
 import type { GridRootScrollController } from "./use-grid-root-interaction-system";
 
 interface UseGridScrollActiveCellIntoViewOptions {
   activeCell: CellCoord;
   activeSheetId: string;
-  freeze: Pick<FreezePaneMetrics, "height" | "width">;
   gridRef: RefObject<HTMLDivElement | null>;
   layout: GridLayoutMetrics;
   scrollController: GridRootScrollController;
+  scrollIntoViewController: GridRootScrollIntoViewController;
 }
 
 export function useGridScrollActiveCellIntoView({
   activeCell,
   activeSheetId,
-  freeze,
   gridRef,
   layout,
   scrollController,
+  scrollIntoViewController,
 }: UseGridScrollActiveCellIntoViewOptions): void {
   useLayoutEffect(() => {
     const grid = gridRef.current;
@@ -40,49 +40,35 @@ export function useGridScrollActiveCellIntoView({
     }
 
     const rect = grid.getBoundingClientRect();
-    const visibleWidth = Math.max(0, (grid.clientWidth || rect.width) - ROW_HEADER_WIDTH - freeze.width);
-    const visibleHeight = Math.max(0, (grid.clientHeight || rect.height) - COL_HEADER_HEIGHT - freeze.height);
-    let nextLeft = grid.scrollLeft;
-    let nextTop = grid.scrollTop;
+    const command = scrollIntoViewController.resolveScrollIntoViewCommand({
+      currentScroll: {
+        scrollLeft: grid.scrollLeft,
+        scrollTop: grid.scrollTop,
+      },
+      targetRect: {
+        height: bottom - top,
+        left,
+        top,
+        width: right - left,
+      },
+      viewportSize: {
+        height: grid.clientHeight || rect.height,
+        width: grid.clientWidth || rect.width,
+      },
+    });
 
-    if (left >= freeze.width) {
-      const relativeLeft = left - freeze.width;
-      const relativeRight = right - freeze.width;
-      if (relativeLeft < nextLeft) {
-        nextLeft = relativeLeft;
-      } else if (relativeRight > nextLeft + visibleWidth) {
-        nextLeft = relativeRight - visibleWidth;
-      }
-    }
-
-    if (top >= freeze.height) {
-      const relativeTop = top - freeze.height;
-      const relativeBottom = bottom - freeze.height;
-      if (relativeTop < nextTop) {
-        nextTop = relativeTop;
-      } else if (relativeBottom > nextTop + visibleHeight) {
-        nextTop = relativeBottom - visibleHeight;
-      }
-    }
-
-    nextLeft = Math.max(0, nextLeft);
-    nextTop = Math.max(0, nextTop);
-
-    if (nextLeft === grid.scrollLeft && nextTop === grid.scrollTop) return;
-    grid.scrollLeft = nextLeft;
-    grid.scrollTop = nextTop;
-    scrollController.onScroll({
-      scrollLeft: nextLeft,
-      scrollTop: nextTop,
+    applyGridRootScrollElementCommand({
+      command,
+      host: grid,
+      scrollController,
     });
   }, [
     activeCell.col,
     activeCell.row,
     activeSheetId,
-    freeze.height,
-    freeze.width,
     gridRef,
     layout,
     scrollController,
+    scrollIntoViewController,
   ]);
 }

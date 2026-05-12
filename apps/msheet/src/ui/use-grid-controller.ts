@@ -102,10 +102,10 @@ export function useGridController() {
   useGridScrollActiveCellIntoView({
     activeCell,
     activeSheetId,
-    freeze,
     gridRef,
     layout,
     scrollController: gridWindowController.scrollController,
+    scrollIntoViewController: gridWindowController.scrollIntoViewController,
   });
 
   const frameSource = useGridFrameSource();

@@ -8,7 +8,9 @@ import {
   createGridRootScrollController,
   createGridViewportState,
   type GridRootScrollController,
+  type GridRootScrollIntoViewController,
   type GridRootWheelScrollController,
+  type GridViewportSizeSnapshot,
   type GridWindowModel,
   type GridViewportState,
 } from "../spreadsheet-ui-renderer";
@@ -35,6 +37,7 @@ interface UseGridWindowOptions {
 export interface GridWindowController {
   model: GridWindowModel;
   scrollController: GridRootScrollController;
+  scrollIntoViewController: GridRootScrollIntoViewController;
   wheelScrollController: GridRootWheelScrollController;
 }
 
@@ -63,29 +66,42 @@ export function useGridWindowController({
       layout,
     ],
   );
+  const getRootScrollModel = useCallback(
+    (viewportSize: GridViewportSizeSnapshot = viewportRef.current) =>
+      gridRenderController.createRootScrollModel({
+        contentSize: scrollContentSize,
+        viewportSize,
+      }),
+    [scrollContentSize],
+  );
   const rootViewportController = useMemo(
     () =>
       gridRenderController.createRootViewportController({
-        getScrollModel: (current) =>
-          gridRenderController.createRootScrollModel({
-            contentSize: scrollContentSize,
-            viewportSize: current,
-          }),
+        getScrollModel: getRootScrollModel,
         updateViewportState: setViewport,
       }),
-    [scrollContentSize],
+    [getRootScrollModel],
   );
   const wheelScrollController = useMemo(
     () =>
       gridRenderController.createRootWheelScrollController({
-        getScrollModel: () =>
-          gridRenderController.createRootScrollModel({
-            contentSize: scrollContentSize,
-            viewportSize: viewportRef.current,
-          }),
+        getScrollModel: getRootScrollModel,
       }),
     [
-      scrollContentSize,
+      getRootScrollModel,
+    ],
+  );
+  const scrollIntoViewController = useMemo(
+    () =>
+      gridRenderController.createRootScrollIntoViewController({
+        chrome: GRID_WINDOW_CHROME,
+        freeze,
+        getScrollModel: getRootScrollModel,
+      }),
+    [
+      freeze.height,
+      freeze.width,
+      getRootScrollModel,
     ],
   );
   const viewportMeasurementController = useMemo(
@@ -146,6 +162,7 @@ export function useGridWindowController({
   return {
     model: windowModel,
     scrollController,
+    scrollIntoViewController,
     wheelScrollController,
   };
 }
