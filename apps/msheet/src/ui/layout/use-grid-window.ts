@@ -3,15 +3,15 @@ import { COL_HEADER_HEIGHT, ROW_HEADER_WIDTH } from "./grid-constants";
 import type { FreezePaneMetrics } from "../freeze-pane-layout";
 import { createGridViewportMeasurementController } from "../grid-dom-bridge";
 import { gridRenderController } from "../grid-render-controller";
-import type { GridLayoutMetrics, GridWindow, LayoutOverscan } from "../spreadsheet-ui-layout";
+import type { GridLayoutMetrics, LayoutOverscan } from "../spreadsheet-ui-layout";
 import {
   createGridRootScrollController,
   createGridViewportState,
   updateGridViewportScroll,
   updateGridViewportSize,
-  type GridRenderTransaction,
   type GridRootScrollController,
   type GridRootScrollSnapshot,
+  type GridWindowModel,
   type GridViewportState,
 } from "../spreadsheet-ui-renderer";
 
@@ -29,19 +29,19 @@ interface UseGridWindowOptions {
   overscan?: LayoutOverscan;
 }
 
-export function useGridWindow({
+export interface GridWindowController {
+  model: GridWindowModel;
+  scrollController: GridRootScrollController;
+}
+
+export function useGridWindowController({
   gridRef,
   layout,
   rows,
   cols,
   freeze = { frozenColumns: 0, frozenRows: 0, height: 0, width: 0 },
   overscan = DEFAULT_GRID_OVERSCAN,
-}: UseGridWindowOptions): {
-  viewport: GridViewportState;
-  renderTransaction: GridRenderTransaction;
-  visibleWindow: GridWindow;
-  scrollController: GridRootScrollController;
-} {
+}: UseGridWindowOptions): GridWindowController {
   const [viewport, setViewport] = useState<GridViewportState>(
     createGridViewportState,
   );
@@ -112,9 +112,7 @@ export function useGridWindow({
   );
 
   return {
-    viewport: windowModel.viewport,
-    renderTransaction: windowModel.renderTransaction,
-    visibleWindow: windowModel.visibleWindow,
+    model: windowModel,
     scrollController,
   };
 }

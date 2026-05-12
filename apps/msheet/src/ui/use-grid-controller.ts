@@ -1,6 +1,6 @@
 import { useMemo, useRef } from "react";
 import { useActiveSheetLayoutMetrics } from "./layout/use-active-sheet-layout-metrics";
-import { useGridWindow } from "./layout/use-grid-window";
+import { useGridWindowController } from "./layout/use-grid-window";
 import { useDocumentFontVersion } from "./use-document-font-version";
 import { useGridAutofillDrag } from "./use-grid-autofill-drag";
 import { useGridContextMenuController } from "./use-grid-context-menu-controller";
@@ -90,25 +90,21 @@ export function useGridController() {
     resolveMeasuredDisplay,
   });
 
-  const {
-    viewport,
-    renderTransaction,
-    visibleWindow,
-    scrollController,
-  } = useGridWindow({
+  const gridWindowController = useGridWindowController({
     freeze,
     gridRef,
     layout,
     rows,
     cols,
   });
+  const gridWindow = gridWindowController.model;
   useGridScrollActiveCellIntoView({
     activeCell,
     activeSheetId,
     freeze,
     gridRef,
     layout,
-    scrollController,
+    scrollController: gridWindowController.scrollController,
   });
 
   const frameSource = useGridFrameSource();
@@ -121,7 +117,7 @@ export function useGridController() {
   const selection = overlays.fillModel.selection;
   const getSheetPointFromPoint = useGridSheetPointResolver({
     gridRef,
-    renderTransaction,
+    renderTransaction: gridWindow.renderTransaction,
   });
 
   const tableResizeDrag = useTableResizeDrag({
@@ -136,7 +132,7 @@ export function useGridController() {
   const getCellFromPoint = useGridCellPointResolver({
     gridRef,
     layout,
-    renderTransaction,
+    renderTransaction: gridWindow.renderTransaction,
   });
 
   const autofillDrag = useGridAutofillDrag({
@@ -157,10 +153,10 @@ export function useGridController() {
     headers,
     layout,
     overlays,
-    renderTransaction,
+    renderTransaction: gridWindow.renderTransaction,
     tables,
     tableResizePreview,
-    visibleWindow,
+    visibleWindow: gridWindow.visibleWindow,
   });
   const interactionResolver = useGridInteractionResolver({
     getSheetPointFromPoint,
@@ -219,7 +215,7 @@ export function useGridController() {
     gridRef,
     interactionSystem: gridRootInteractionSystem,
     keyboardClipboardHandlers: gridKeyboardClipboardHandlers,
-    scrollController,
+    scrollController: gridWindowController.scrollController,
   });
 
   return {
@@ -227,7 +223,7 @@ export function useGridController() {
     viewportCanvasProps: {
       frameModel,
       fontVersion,
-      viewport,
+      viewport: gridWindow.viewport,
     },
     scrollSizerProps: {
       layout,
@@ -240,11 +236,11 @@ export function useGridController() {
       hiddenRowsKey: activeSheetHiddenRowsKey,
       layout,
       freeze,
-      renderTransaction,
+      renderTransaction: gridWindow.renderTransaction,
       resolveMeasuredDisplay,
       rows,
       surfaceController: gridRootController.surfaceController,
-      visibleWindow,
+      visibleWindow: gridWindow.visibleWindow,
       onCloseContextMenu: closeContextMenu,
     },
     resizeOverlayProps: {
