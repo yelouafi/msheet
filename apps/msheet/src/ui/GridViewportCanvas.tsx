@@ -1,8 +1,8 @@
 import { memo, useLayoutEffect, useMemo, useRef } from "react";
 import { gridRenderController } from "./grid-render-controller";
-import type { GridViewportState } from "./layout/grid-viewport-state";
 import type {
   GridFrameModel,
+  GridViewportState,
   SheetCanvasPaintCaches,
 } from "./spreadsheet-ui-renderer";
 
