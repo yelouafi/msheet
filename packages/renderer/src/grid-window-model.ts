@@ -1,5 +1,13 @@
 import type { GridWindow } from "@msheet/grid-layout";
 import {
+  createGridRootScrollbarModel,
+  type GridRootScrollbarModel,
+} from "./grid-root-scrollbar-model";
+import {
+  createGridRootScrollContentSize,
+  createGridRootScrollModel,
+} from "./grid-root-scroll-model";
+import {
   buildGridRenderTransaction,
   type GridRenderTransaction,
   type GridRenderTransactionOptions,
@@ -29,6 +37,7 @@ export interface GridWindowModelInput
 
 export interface GridWindowModel {
   renderTransaction: GridRenderTransaction;
+  scrollbarModel: GridRootScrollbarModel;
   viewport: GridViewportState;
   visibleWindow: GridWindow;
 }
@@ -77,9 +86,21 @@ export function createGridWindowModel({
     overscan,
     viewport: resolvedViewport,
   });
+  const scrollbarModel = createGridRootScrollbarModel({
+    model: createGridRootScrollModel({
+      contentSize: createGridRootScrollContentSize({
+        chrome,
+        freeze: renderTransaction.freeze,
+        layout,
+      }),
+      viewportSize: resolvedViewport,
+    }),
+    scroll: resolvedViewport,
+  });
 
   return {
     renderTransaction,
+    scrollbarModel,
     viewport: resolvedViewport,
     visibleWindow: getPrimaryGridVisibleWindow(renderTransaction) ??
       createGridFallbackWindow({ cols, rows }),

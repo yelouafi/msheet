@@ -21,6 +21,7 @@ import {
   createGridRootScrollContentSize,
   createGridRootScrollModel,
 } from "./grid-root-scroll-model";
+import { createGridRootScrollbarModel } from "./grid-root-scrollbar-model";
 import { createGridRootScrollIntoViewController } from "./grid-root-scroll-into-view-controller";
 import { createGridRootVirtualScrollController } from "./grid-root-virtual-scroll-controller";
 import { createGridRootViewportController } from "./grid-root-viewport-controller";
@@ -69,6 +70,7 @@ export interface GridRenderController {
   createInteractionFrameFromSections: typeof createGridInteractionFrameModelFromSections;
   createRootHostModel: typeof createGridRootHostModel;
   createRootScrollContentSize: typeof createGridRootScrollContentSize;
+  createRootScrollbarModel: typeof createGridRootScrollbarModel;
   createRootScrollIntoViewController: typeof createGridRootScrollIntoViewController;
   createRootScrollModel: typeof createGridRootScrollModel;
   createRootVirtualScrollController: typeof createGridRootVirtualScrollController;
@@ -109,6 +111,7 @@ export function createGridRenderController(): GridRenderController {
     createInteractionFrameFromSections: createGridInteractionFrameModelFromSections,
     createRootHostModel: createGridRootHostModel,
     createRootScrollContentSize: createGridRootScrollContentSize,
+    createRootScrollbarModel: createGridRootScrollbarModel,
     createRootScrollIntoViewController: createGridRootScrollIntoViewController,
     createRootScrollModel: createGridRootScrollModel,
     createRootVirtualScrollController: createGridRootVirtualScrollController,

@@ -83,6 +83,8 @@ describe("grid window model", () => {
       height: 180,
     });
     expect(model.renderTransaction.viewport).toEqual(model.viewport);
+    expect(model.scrollbarModel.horizontal?.axis).toBe("horizontal");
+    expect(model.scrollbarModel.vertical).toBeNull();
     expect(model.visibleWindow).toEqual(bodyWindow);
   });
 

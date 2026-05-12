@@ -7,6 +7,12 @@ import {
 } from "./grid-root-scroll-command";
 import { resolveGridRootScrollIntoView } from "./grid-root-scroll-into-view-controller";
 import {
+  createGridRootScrollbarModel,
+  resolveGridRootScrollbarThumbDragScroll,
+  type GridRootScrollbarAxis,
+  type GridRootScrollbarModel,
+} from "./grid-root-scrollbar-model";
+import {
   resolveGridRootScrollBy,
   resolveGridRootScrollTo,
   type GridRootScrollModel,
@@ -23,8 +29,14 @@ import type {
 
 export interface GridRootVirtualScrollController {
   getCurrentScroll: () => GridViewportScrollSnapshot;
+  getScrollbarModel: (
+    input?: GridRootVirtualScrollbarModelInput,
+  ) => GridRootScrollbarModel;
   resolveHostScrollCommand: (
     input: GridRootVirtualScrollHostScrollInput,
+  ) => GridRootScrollCommand;
+  resolveScrollbarThumbDragCommand: (
+    input: GridRootVirtualScrollbarThumbDragInput,
   ) => GridRootScrollCommand;
   resolveScrollIntoViewCommand: (
     input: GridRootVirtualScrollIntoViewInput,
@@ -46,6 +58,12 @@ export interface GridRootVirtualScrollControllerInput {
   ) => GridRootScrollModel;
   lineHeight?: number;
   pageScrollRatio?: number;
+  scrollbarMinThumbLength?: number;
+  scrollbarThickness?: number;
+}
+
+export interface GridRootVirtualScrollbarModelInput {
+  viewportSize?: GridViewportSizeSnapshot;
 }
 
 export interface GridRootVirtualScrollHostScrollInput {
@@ -68,6 +86,13 @@ export interface GridRootVirtualScrollWheelInput {
   wheel: GridRootWheelScrollIntent;
 }
 
+export interface GridRootVirtualScrollbarThumbDragInput {
+  axis: GridRootScrollbarAxis;
+  dragDelta: number;
+  startScroll: GridViewportScrollSnapshot;
+  viewportSize?: GridViewportSizeSnapshot;
+}
+
 export function createGridRootVirtualScrollController({
   chrome,
   freeze,
@@ -75,7 +100,18 @@ export function createGridRootVirtualScrollController({
   getScrollModel,
   lineHeight,
   pageScrollRatio,
+  scrollbarMinThumbLength,
+  scrollbarThickness,
 }: GridRootVirtualScrollControllerInput): GridRootVirtualScrollController {
+  const getScrollbarModelForScroll = (
+    scroll: GridViewportScrollSnapshot,
+    viewportSize?: GridViewportSizeSnapshot,
+  ) => createGridRootScrollbarModel({
+    minThumbLength: scrollbarMinThumbLength,
+    model: getScrollModel(viewportSize),
+    scroll,
+    thickness: scrollbarThickness,
+  });
   const resolveScrollToCommand = ({
     scroll,
     viewportSize,
@@ -90,6 +126,8 @@ export function createGridRootVirtualScrollController({
 
   return {
     getCurrentScroll,
+    getScrollbarModel: ({ viewportSize } = {}) =>
+      getScrollbarModelForScroll(getCurrentScroll(), viewportSize),
     resolveHostScrollCommand: ({ scroll, viewportSize }) => {
       const currentScroll = getCurrentScroll();
       const model = getScrollModel(viewportSize);
@@ -107,6 +145,39 @@ export function createGridRootVirtualScrollController({
         scroll: nextScroll,
         type: "apply-scroll",
       };
+    },
+    resolveScrollbarThumbDragCommand: ({
+      axis,
+      dragDelta,
+      startScroll,
+      viewportSize,
+    }) => {
+      const currentScroll = getCurrentScroll();
+      const model = getScrollModel(viewportSize);
+      const scrollbarModel = getScrollbarModelForScroll(
+        startScroll,
+        viewportSize,
+      );
+      const scrollbar = axis === "horizontal"
+        ? scrollbarModel.horizontal
+        : scrollbarModel.vertical;
+      if (!scrollbar) {
+        return {
+          type: "none",
+        };
+      }
+
+      return createGridRootScrollCommand({
+        currentScroll,
+        nextScroll: resolveGridRootScrollTo(
+          model,
+          resolveGridRootScrollbarThumbDragScroll({
+            dragDelta,
+            scroll: startScroll,
+            scrollbar,
+          }),
+        ),
+      });
     },
     resolveScrollIntoViewCommand: ({ targetRect, viewportSize }) => {
       const currentScroll = getCurrentScroll();

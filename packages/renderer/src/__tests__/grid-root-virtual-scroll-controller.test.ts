@@ -150,4 +150,53 @@ describe("grid root virtual scroll controller", () => {
       type: "none",
     });
   });
+
+  it("exposes renderer-owned scrollbar geometry", () => {
+    const controller = createGridRootVirtualScrollController({
+      chrome,
+      freeze,
+      getCurrentScroll: () => ({
+        scrollLeft: 200,
+        scrollTop: 100,
+      }),
+      getScrollModel: createScrollModel,
+    });
+    const scrollbarModel = controller.getScrollbarModel();
+
+    expect(scrollbarModel.horizontal?.axis).toBe("horizontal");
+    expect(scrollbarModel.vertical?.axis).toBe("vertical");
+    expect(scrollbarModel.corner).toEqual({
+      height: 12,
+      left: 308,
+      top: 168,
+      width: 12,
+    });
+  });
+
+  it("resolves scrollbar thumb drag commands from a drag start scroll", () => {
+    const controller = createGridRootVirtualScrollController({
+      chrome,
+      freeze,
+      getCurrentScroll: () => ({
+        scrollLeft: 200,
+        scrollTop: 100,
+      }),
+      getScrollModel: createScrollModel,
+    });
+
+    const command = controller.resolveScrollbarThumbDragCommand({
+      axis: "horizontal",
+      dragDelta: 20,
+      startScroll: {
+        scrollLeft: 200,
+        scrollTop: 100,
+      },
+    });
+
+    expect(command.type).toBe("apply-scroll");
+    if (command.type === "apply-scroll") {
+      expect(command.scroll.scrollLeft).toBeCloseTo(277.922078);
+      expect(command.scroll.scrollTop).toBe(100);
+    }
+  });
 });

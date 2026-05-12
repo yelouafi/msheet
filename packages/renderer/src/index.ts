@@ -206,6 +206,17 @@ export {
   type GridRootScrollCommandInput,
 } from "./grid-root-scroll-command";
 export {
+  createGridRootScrollbarModel,
+  createGridRootScrollbarThumbDragCommand,
+  resolveGridRootScrollbarThumbDragScroll,
+  type GridRootScrollbarAxis,
+  type GridRootScrollbarAxisModel,
+  type GridRootScrollbarModel,
+  type GridRootScrollbarModelInput,
+  type GridRootScrollbarThumbDragCommandInput,
+  type GridRootScrollbarThumbDragInput,
+} from "./grid-root-scrollbar-model";
+export {
   createGridRootScrollIntoViewController,
   resolveGridRootScrollIntoView,
   type GridRootScrollIntoViewController,
@@ -217,6 +228,8 @@ export {
   createGridRootVirtualScrollController,
   type GridRootVirtualScrollController,
   type GridRootVirtualScrollControllerInput,
+  type GridRootVirtualScrollbarModelInput,
+  type GridRootVirtualScrollbarThumbDragInput,
   type GridRootVirtualScrollHostScrollInput,
   type GridRootVirtualScrollIntoViewInput,
   type GridRootVirtualScrollToInput,
