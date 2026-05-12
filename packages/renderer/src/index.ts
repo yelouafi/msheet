@@ -147,11 +147,13 @@ export {
 } from "./grid-header-controller";
 export {
   createGridRootInteractionController,
+  createGridRootInteractionSystem,
   type GridRootHeaderController,
   type GridRootInteractionController,
   type GridRootInteractionControllers,
   type GridRootInteractionControllerInput,
   type GridRootInteractionSystem,
+  type GridRootInteractionSystemInput,
   type GridRootSurfaceController,
   type GridRootSurfaceInteractionController,
   type GridRootWindowDragController,

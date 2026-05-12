@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   createGridRootInteractionController,
+  createGridRootInteractionSystem,
   type GridRootHeaderController,
   type GridRootSurfaceController,
   type GridRootWindowDragController,
@@ -78,6 +79,24 @@ function createDragController(): GridRootWindowDragController<
 }
 
 describe("grid root interaction controller", () => {
+  it("creates a root interaction system from controllers and window drags", () => {
+    const header = createHeaderController();
+    const surface = createSurfaceController();
+    const windowDragControllers = [createDragController()];
+
+    expect(
+      createGridRootInteractionSystem({
+        header,
+        surface,
+        windowDragControllers,
+      }),
+    ).toEqual({
+      header,
+      surface,
+      windowDragControllers,
+    });
+  });
+
   it("delegates root and window events to header and drag controllers", () => {
     const header = createHeaderController();
     const surface = createSurfaceController();
@@ -114,7 +133,7 @@ describe("grid root interaction controller", () => {
       SurfaceMouseEventModel,
       WindowPointerEventModel
     >({
-      getInteractionSystem: () => ({
+      getInteractionSystem: () => createGridRootInteractionSystem({
         header,
         surface,
         windowDragControllers: [dragA, dragB],
@@ -177,7 +196,7 @@ describe("grid root interaction controller", () => {
       SurfaceMouseEventModel,
       WindowPointerEventModel
     >({
-      getInteractionSystem: () => ({
+      getInteractionSystem: () => createGridRootInteractionSystem({
         header,
         surface,
         windowDragControllers: [],

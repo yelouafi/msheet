@@ -111,6 +111,7 @@ export {
   createGridHeaderInteractionAdapter,
   createGridHeaderSelectionDragAdapter,
   createGridRootInteractionController,
+  createGridRootInteractionSystem,
   createGridSurfaceBodyOverlayController,
   createGridSurfaceBodyController,
   createGridSurfaceCellPointerController,

@@ -8,10 +8,8 @@ import { useGridInteractionControllers } from "./use-grid-interaction-controller
 import { useGridKeyboardClipboardHandlers } from "./use-grid-keyboard-clipboard-handlers";
 import type { GridHeaderResizeController } from "./use-grid-header-interactions";
 import { useGridResize } from "./use-grid-resize";
-import {
-  useGridRootController,
-  type GridRootInteractionSystem,
-} from "./use-grid-root-controller";
+import { useGridRootController } from "./use-grid-root-controller";
+import { useGridRootInteractionSystem } from "./use-grid-root-interaction-system";
 import { useTableResizeDrag } from "./use-table-resize-drag";
 import type { GridSurfaceInteractionInput } from "./use-grid-surface-controller";
 import { useGridActiveCellStoreBridge } from "./use-grid-active-cell-store-bridge";
@@ -211,22 +209,12 @@ export function useGridController() {
     onOpenContextMenu: openContextMenu,
     resizeController: headerResizeController,
   });
-  const gridRootInteractionSystem = useMemo<GridRootInteractionSystem>(
-    () => ({
-      ...gridInteractionControllers,
-      windowDragControllers: [
-        resizeDragController,
-        tableResizeDrag,
-        autofillDrag,
-      ],
-    }),
-    [
-      autofillDrag,
-      gridInteractionControllers,
-      resizeDragController,
-      tableResizeDrag,
-    ],
-  );
+  const gridRootInteractionSystem = useGridRootInteractionSystem({
+    autofillDragController: autofillDrag,
+    interactionControllers: gridInteractionControllers,
+    resizeDragController,
+    tableResizeDragController: tableResizeDrag,
+  });
   const gridRootController = useGridRootController({
     editingCell,
     gridRef,

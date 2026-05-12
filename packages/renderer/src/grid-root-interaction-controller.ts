@@ -88,6 +88,22 @@ export interface GridRootInteractionSystem<
   >[];
 }
 
+export type GridRootInteractionSystemInput<
+  TMouseEvent,
+  TWindowMouseEvent,
+  TKeyboardEvent,
+  TPointerEvent,
+  TSurfaceMouseEvent,
+  TWindowPointerEvent,
+> = GridRootInteractionSystem<
+    TMouseEvent,
+    TWindowMouseEvent,
+    TKeyboardEvent,
+    TPointerEvent,
+    TSurfaceMouseEvent,
+    TWindowPointerEvent
+  >;
+
 export interface GridRootInteractionControllerInput<
   TMouseEvent,
   TWindowMouseEvent,
@@ -106,6 +122,39 @@ export interface GridRootInteractionControllerInput<
       TWindowPointerEvent
     >
     | null;
+}
+
+export function createGridRootInteractionSystem<
+  TMouseEvent,
+  TWindowMouseEvent,
+  TKeyboardEvent,
+  TPointerEvent,
+  TSurfaceMouseEvent,
+  TWindowPointerEvent,
+>({
+  header,
+  surface,
+  windowDragControllers,
+}: GridRootInteractionSystemInput<
+  TMouseEvent,
+  TWindowMouseEvent,
+  TKeyboardEvent,
+  TPointerEvent,
+  TSurfaceMouseEvent,
+  TWindowPointerEvent
+>): GridRootInteractionSystem<
+  TMouseEvent,
+  TWindowMouseEvent,
+  TKeyboardEvent,
+  TPointerEvent,
+  TSurfaceMouseEvent,
+  TWindowPointerEvent
+> {
+  return {
+    header,
+    surface,
+    windowDragControllers,
+  };
 }
 
 export interface GridRootInteractionController<
