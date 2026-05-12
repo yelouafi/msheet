@@ -52,12 +52,12 @@ export const GridSurface = memo(function GridSurface({
         resolveDisplayText={(cell) => resolveMeasuredDisplay(cell).text}
       />
       <TableTotalRowOverlay
+        gridWindow={gridWindow}
         layout={layout}
-        renderTransaction={gridWindow.renderTransaction}
       />
       <CellEditor
+        gridWindow={gridWindow}
         layout={layout}
-        renderTransaction={gridWindow.renderTransaction}
       />
       <GridContextMenuLayer
         cols={cols}

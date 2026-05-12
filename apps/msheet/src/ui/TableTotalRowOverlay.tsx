@@ -2,7 +2,7 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { gridRenderController } from "./grid-render-controller";
 import { CheckIcon, ChevronDownIcon } from "./icons";
 import type { GridLayoutMetrics } from "./spreadsheet-ui-layout";
-import type { GridRenderTransaction } from "./spreadsheet-ui-renderer";
+import type { GridWindowModel } from "./spreadsheet-ui-renderer";
 import type { SpreadsheetTableTotalFunction } from "./spreadsheet-ui-session";
 import { GridStickyPane, getStickyPanePositionStyle } from "./GridStickyPane";
 import {
@@ -19,14 +19,15 @@ const TABLE_TOTAL_MENU_WIDTH = 180;
 const TABLE_TOTAL_MENU_MAX_HEIGHT = 256;
 
 interface TableTotalRowOverlayProps {
+  gridWindow: GridWindowModel;
   layout: GridLayoutMetrics;
-  renderTransaction: GridRenderTransaction;
 }
 
 export const TableTotalRowOverlay = memo(function TableTotalRowOverlay({
+  gridWindow,
   layout,
-  renderTransaction,
 }: TableTotalRowOverlayProps) {
+  const { renderTransaction } = gridWindow;
   const { t } = useUiStrings();
   const {
     activeCell,

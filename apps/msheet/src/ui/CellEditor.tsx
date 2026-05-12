@@ -6,6 +6,7 @@ import {
 import { gridRenderController } from "./grid-render-controller";
 import {
   type GridRenderTransaction,
+  type GridWindowModel,
 } from "./spreadsheet-ui-renderer";
 import {
   CELL_EDITOR_BORDER_WIDTH,
@@ -29,11 +30,12 @@ import {
 import { CellEditorSurface } from "./cell-editor-surface";
 
 interface CellEditorProps {
+  gridWindow: GridWindowModel;
   layout: GridLayoutMetrics;
-  renderTransaction: GridRenderTransaction;
 }
 
-export function CellEditor({ layout, renderTransaction }: CellEditorProps) {
+export function CellEditor({ gridWindow, layout }: CellEditorProps) {
+  const { renderTransaction } = gridWindow;
   const {
     activeFormulaAutocompleteIndex,
     activeFormulaSignatureOptionIndex,
