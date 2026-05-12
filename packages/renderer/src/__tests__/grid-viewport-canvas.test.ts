@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { buildGridLayoutMetrics } from "@msheet/grid-layout";
 import { DEFAULT_COL_WIDTH, DEFAULT_ROW_HEIGHT } from "@msheet/core/spreadsheet-defaults";
 import {
+  createGridViewportCanvasElementModel,
   createGridViewportCanvasModel,
   createGridViewportCanvasSurfaceController,
   paintGridViewportCanvasModel,
@@ -46,6 +47,22 @@ function createLayout() {
 }
 
 describe("grid viewport canvas renderer", () => {
+  it("creates a viewport canvas element model", () => {
+    expect(createGridViewportCanvasElementModel({
+      viewport: {
+        height: 160,
+        scrollLeft: 0,
+        scrollTop: 0,
+        width: 260,
+      },
+    })).toEqual({
+      style: {
+        height: "160px",
+        width: "260px",
+      },
+    });
+  });
+
   it("creates a viewport canvas model from a frame model", () => {
     const layout = createLayout();
     const transaction = buildGridRenderTransaction({
@@ -67,6 +84,12 @@ describe("grid viewport canvas renderer", () => {
     expect(createGridViewportCanvasModel({
       frameModel,
     })).toEqual({
+      canvasElement: {
+        style: {
+          height: "160px",
+          width: "260px",
+        },
+      },
       frameModel,
       viewport: transaction.viewport,
     });

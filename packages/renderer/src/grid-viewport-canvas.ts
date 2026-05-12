@@ -43,7 +43,21 @@ export interface GridViewportCellPanePaintModel {
   pane: CellRenderPane;
 }
 
+export interface GridViewportCanvasElementModel {
+  style: GridViewportCanvasElementStyle;
+}
+
+export interface GridViewportCanvasElementStyle {
+  height: string;
+  width: string;
+}
+
+export interface GridViewportCanvasElementModelInput {
+  viewport: GridFrameModel["renderTransaction"]["viewport"];
+}
+
 export interface GridViewportCanvasModel {
+  canvasElement: GridViewportCanvasElementModel;
   frameModel: GridFrameModel;
   viewport: GridFrameModel["renderTransaction"]["viewport"];
 }
@@ -120,9 +134,23 @@ interface OverlayPaneConfig {
 export function createGridViewportCanvasModel({
   frameModel,
 }: GridViewportCanvasModelInput): GridViewportCanvasModel {
+  const viewport = frameModel.renderTransaction.viewport;
+
   return {
+    canvasElement: createGridViewportCanvasElementModel({ viewport }),
     frameModel,
-    viewport: frameModel.renderTransaction.viewport,
+    viewport,
+  };
+}
+
+export function createGridViewportCanvasElementModel({
+  viewport,
+}: GridViewportCanvasElementModelInput): GridViewportCanvasElementModel {
+  return {
+    style: {
+      height: `${viewport.height}px`,
+      width: `${viewport.width}px`,
+    },
   };
 }
 

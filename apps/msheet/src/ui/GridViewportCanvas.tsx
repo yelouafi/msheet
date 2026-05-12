@@ -14,7 +14,7 @@ export const GridViewportCanvas = memo(function GridViewportCanvas({
   fontVersion,
   model,
 }: GridViewportCanvasProps) {
-  const { viewport } = model;
+  const { canvasElement } = model;
   const canvasSurfaceRef = useRef<GridViewportCanvasSurfaceController | null>(
     null,
   );
@@ -46,10 +46,7 @@ export const GridViewportCanvas = memo(function GridViewportCanvas({
         ref={attachCanvas}
         data-testid="grid-viewport-canvas"
         className="absolute left-0 top-0 pointer-events-none"
-        style={{
-          width: `${viewport.width}px`,
-          height: `${viewport.height}px`,
-        }}
+        style={canvasElement.style}
       />
     </div>
   );
