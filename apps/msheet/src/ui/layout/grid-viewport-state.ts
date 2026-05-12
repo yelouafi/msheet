@@ -1,6 +1,1 @@
-export interface GridViewportState {
-  scrollLeft: number;
-  scrollTop: number;
-  width: number;
-  height: number;
-}
+export type { GridViewportState } from "../spreadsheet-ui-renderer";

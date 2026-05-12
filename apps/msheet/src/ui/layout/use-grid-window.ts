@@ -5,11 +5,14 @@ import { gridRenderController } from "../grid-render-controller";
 import type { GridLayoutMetrics, GridWindow, LayoutOverscan } from "../spreadsheet-ui-layout";
 import {
   createGridRootScrollController,
+  createGridViewportState,
+  updateGridViewportScroll,
+  updateGridViewportSize,
   type GridRenderTransaction,
   type GridRootScrollController,
   type GridRootScrollSnapshot,
+  type GridViewportState,
 } from "../spreadsheet-ui-renderer";
-import type { GridViewportState } from "./grid-viewport-state";
 
 export const DEFAULT_GRID_OVERSCAN: LayoutOverscan = {
   x: 240,
@@ -38,43 +41,26 @@ export function useGridWindow({
   visibleWindow: GridWindow;
   scrollController: GridRootScrollController;
 } {
-  const [viewport, setViewport] = useState<GridViewportState>({
-    scrollLeft: 0,
-    scrollTop: 0,
-    width: 0,
-    height: 0,
-  });
+  const [viewport, setViewport] = useState<GridViewportState>(
+    createGridViewportState,
+  );
 
   const measureViewportSize = useCallback(() => {
     const grid = gridRef.current;
     if (!grid) return;
 
     const rect = grid.getBoundingClientRect();
-    const nextWidth = rect.width;
-    const nextHeight = rect.height;
-
     setViewport((current) =>
-      current.width === nextWidth &&
-      current.height === nextHeight
-        ? current
-        : {
-            ...current,
-            width: nextWidth,
-            height: nextHeight,
-          },
+      updateGridViewportSize(current, {
+        width: rect.width,
+        height: rect.height,
+      }),
     );
   }, [gridRef]);
 
   const updateViewportScroll = useCallback((scroll: GridRootScrollSnapshot) => {
     setViewport((current) =>
-      current.scrollLeft === scroll.scrollLeft &&
-      current.scrollTop === scroll.scrollTop
-        ? current
-        : {
-            ...current,
-            scrollLeft: scroll.scrollLeft,
-            scrollTop: scroll.scrollTop,
-          },
+      updateGridViewportScroll(current, scroll),
     );
   }, []);
 

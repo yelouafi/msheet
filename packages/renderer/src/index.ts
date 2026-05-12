@@ -141,6 +141,13 @@ export {
   type GridViewportScrollSnapshot,
 } from "./grid-client-point";
 export {
+  createGridViewportState,
+  updateGridViewportScroll,
+  updateGridViewportSize,
+  type GridViewportSizeSnapshot,
+  type GridViewportState,
+} from "./grid-viewport-state";
+export {
   createGridHeaderController,
   type GridHeaderController,
   type GridHeaderControllerInput,

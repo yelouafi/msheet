@@ -1,3 +1,5 @@
+import type { GridViewportScrollSnapshot } from "./grid-client-point";
+
 type GridRootEventHandler<TEvent> = (event: TEvent) => void;
 
 export interface GridRootHeaderController<TMouseEvent, TWindowMouseEvent> {
@@ -68,10 +70,7 @@ export interface GridRootWindowDragController<
   onWindowMouseUp?: GridRootEventHandler<TWindowMouseEvent>;
 }
 
-export interface GridRootScrollSnapshot {
-  scrollLeft: number;
-  scrollTop: number;
-}
+export type GridRootScrollSnapshot = GridViewportScrollSnapshot;
 
 export interface GridRootScrollController {
   onScroll: GridRootEventHandler<GridRootScrollSnapshot>;
