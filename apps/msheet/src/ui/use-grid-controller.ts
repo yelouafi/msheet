@@ -249,9 +249,6 @@ export function useGridController() {
     viewportCanvasProps: {
       model: viewportCanvasModel,
     },
-    scrollSizerProps: {
-      host: gridRootHostModel.scrollSizer,
-    },
     surfaceProps: {
       cols,
       contextMenu,

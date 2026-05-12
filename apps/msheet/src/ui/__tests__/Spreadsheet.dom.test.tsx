@@ -980,12 +980,13 @@ describe("Spreadsheet DOM interactions", () => {
     vi.restoreAllMocks();
   });
 
-  it("uses one scroll sizer instead of separate header shell elements", () => {
+  it("uses the renderer viewport instead of DOM scroll/header shell elements", () => {
     const { container } = render(<Spreadsheet />);
-    const scrollSizer = within(container).getByTestId("grid-scroll-sizer") as HTMLDivElement;
+    const grid = getGrid(container);
 
-    expect(scrollSizer.style.width).toBe(`${ROW_HEADER_WIDTH + (10 * DEFAULT_COL_WIDTH)}px`);
-    expect(scrollSizer.style.height).toBe(`${COL_HEADER_HEIGHT + (20 * DEFAULT_ROW_HEIGHT)}px`);
+    expect(grid.className).toContain("overflow-hidden");
+    expect(within(container).getByTestId("grid-viewport-canvas")).toBeInstanceOf(HTMLCanvasElement);
+    expect(within(container).queryByTestId("grid-scroll-sizer")).toBeNull();
     expect(within(container).queryByTestId("column-header-row")).toBeNull();
     expect(within(container).queryByTestId("row-header-column")).toBeNull();
     expect(within(container).queryByTestId("corner-header-hitbox")).toBeNull();

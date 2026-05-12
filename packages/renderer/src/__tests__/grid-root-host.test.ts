@@ -3,7 +3,6 @@ import { describe, expect, it } from "vitest";
 import {
   createGridRootElementHostModel,
   createGridRootHostModel,
-  createGridScrollSizerElementHostModel,
   createGridSurfaceElementHostModel,
 } from "../grid-root-host";
 import { buildGridRenderTransaction } from "../transaction";
@@ -21,13 +20,13 @@ describe("grid root host models", () => {
   it("creates the root element host model", () => {
     expect(createGridRootElementHostModel()).toEqual({
       className:
-        "min-w-0 flex-1 overflow-auto outline-none relative select-none",
+        "min-w-0 flex-1 overflow-hidden outline-none relative select-none",
       tabIndex: 0,
       testId: "grid-root",
     });
   });
 
-  it("groups root, scroll sizer, and surface hosts into one root host model", () => {
+  it("groups root and surface hosts into one root host model", () => {
     const layout = createLayout();
     const renderTransaction = createFrozenRenderTransaction(layout);
 
@@ -38,18 +37,9 @@ describe("grid root host models", () => {
     })).toEqual({
       root: {
         className:
-          "min-w-0 flex-1 overflow-auto outline-none relative select-none",
+          "min-w-0 flex-1 overflow-hidden outline-none relative select-none",
         tabIndex: 0,
         testId: "grid-root",
-      },
-      scrollSizer: {
-        ariaHidden: true,
-        className: "pointer-events-none",
-        style: {
-          height: "192px",
-          width: "650px",
-        },
-        testId: "grid-scroll-sizer",
       },
       surface: {
         className: "absolute z-[2] select-none",
@@ -85,24 +75,6 @@ describe("grid root host models", () => {
         width: "600px",
       },
       testId: "grid-surface",
-    });
-  });
-
-  it("creates the scroll sizer host model from layout and transaction", () => {
-    const layout = createLayout();
-    const renderTransaction = createFrozenRenderTransaction(layout);
-
-    expect(createGridScrollSizerElementHostModel({
-      layout,
-      renderTransaction,
-    })).toEqual({
-      ariaHidden: true,
-      className: "pointer-events-none",
-      style: {
-        height: "192px",
-        width: "650px",
-      },
-      testId: "grid-scroll-sizer",
     });
   });
 });
