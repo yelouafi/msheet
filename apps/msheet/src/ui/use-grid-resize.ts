@@ -5,7 +5,6 @@ import type { GridResizeAxis, GridResizePreview } from "./grid-resize-types";
 import { useGridAutoExpandedRows, useGridResizeAutofit } from "./use-grid-resize-autofit";
 import { useGridResizeCursorEffect } from "./use-grid-resize-cursor-effect";
 import { useGridResizeDrag } from "./use-grid-resize-drag";
-import { useGridResizeGlobalEvents } from "./use-grid-resize-global-events";
 import { useGridResizeStoreBridge } from "./use-grid-resize-store-bridge";
 import type { GridRootWindowDragController } from "./use-grid-root-controller";
 
@@ -55,9 +54,9 @@ export function useGridResize({
 
   const {
     finishResizeDrag,
+    resizeDragController,
     resizePreview,
     startResizeDrag,
-    updateResizePreview,
   } = useGridResizeDrag({
     clearAutoExpandedRow,
     getResizeTargetIndexes,
@@ -85,11 +84,6 @@ export function useGridResize({
     rows,
   });
 
-  const resizeDragController = useGridResizeGlobalEvents({
-    finishResizeDrag,
-    resizePreview,
-    updateResizePreview,
-  });
   useGridResizeCursorEffect(resizePreview);
 
   const onColumnResizeStart = useCallback((col: number, startClientX: number, startWidth: number) => {

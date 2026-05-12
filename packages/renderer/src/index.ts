@@ -41,6 +41,27 @@ export {
   type GridDragLifecycleUpdateInput,
 } from "./grid-drag-lifecycle";
 export {
+  MIN_COL_WIDTH,
+  clampGridResizeSize,
+  createAutoExpandedRowKey,
+  createGridResizeSession,
+  getGridResizeClientPos,
+  getGridResizeCursor,
+  updateGridResizeSession,
+  type GridResizeAxis,
+  type GridResizePreview,
+  type GridResizeSession,
+} from "./grid-resize-model";
+export {
+  createGridResizeDragController,
+  type GridResizeCommitIntent,
+  type GridResizeDragActions,
+  type GridResizeDragController,
+  type GridResizeDragControllerInput,
+  type GridResizeDragKeyboardEvent,
+  type GridResizeDragMouseEvent,
+} from "./grid-resize-drag-controller";
+export {
   normalizePixelRatio,
   prepareGridCanvasContext,
   type GridCanvasContext2D,

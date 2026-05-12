@@ -1,11 +1,17 @@
-import { useCallback, useRef, useState } from "react";
+import {
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import type { GridResizeAxis, GridResizePreview } from "./grid-resize-types";
 import {
-  createGridResizeSession,
-  type GridResizeSession,
-  updateGridResizeSession,
-} from "./grid-resize-model";
+  createGridResizeDragController,
+  type GridResizeCommitIntent,
+  type GridResizeDragActions,
+  type GridResizeDragController,
+} from "./spreadsheet-ui-renderer";
 import type { GridResizeStoreBridge } from "./use-grid-resize-store-bridge";
+import type { GridRootWindowDragController } from "./use-grid-root-controller";
 
 interface UseGridResizeDragOptions {
   clearAutoExpandedRow: (sheetId: string, row: number) => void;
@@ -19,6 +25,7 @@ export function useGridResizeDrag({
   resizeStore,
 }: UseGridResizeDragOptions): {
   finishResizeDrag: (commit: boolean) => void;
+  resizeDragController: GridRootWindowDragController;
   resizePreview: GridResizePreview | null;
   startResizeDrag: (
     axis: GridResizeAxis,
@@ -26,58 +33,68 @@ export function useGridResizeDrag({
     startClientPos: number,
     startSize: number,
   ) => void;
-  updateResizePreview: (clientPos: number) => void;
 } {
-  const resizeSessionRef = useRef<GridResizeSession | null>(null);
   const [resizePreview, setResizePreview] = useState<GridResizePreview | null>(null);
-
-  const updateResizePreview = useCallback((clientPos: number) => {
-    const session = resizeSessionRef.current;
-    if (!session) return;
-
-    setResizePreview(updateGridResizeSession(session, clientPos));
-  }, []);
-
-  const finishResizeDrag = useCallback((commit: boolean) => {
-    const session = resizeSessionRef.current;
-    if (!session) return;
-
-    if (commit) {
-      if (session.axis === "column") {
-        resizeStore.setColumnWidths(session.targetIndexes, session.currentSize);
-      } else {
-        const sheetId = resizeStore.getActiveSheetId();
-        for (const index of session.targetIndexes) {
-          clearAutoExpandedRow(sheetId, index);
-        }
-        resizeStore.setRowHeights(session.targetIndexes, session.currentSize);
-      }
-    }
-
-    resizeSessionRef.current = null;
-    setResizePreview(null);
-  }, [clearAutoExpandedRow, resizeStore]);
-
-  const startResizeDrag = useCallback(
-    (axis: GridResizeAxis, index: number, startClientPos: number, startSize: number) => {
-      const targetIndexes = getResizeTargetIndexes(axis, index);
-      const session = createGridResizeSession(
-        axis,
-        index,
-        targetIndexes,
-        startClientPos,
-        startSize,
-      );
-      resizeSessionRef.current = session;
-      setResizePreview(updateGridResizeSession(session, startClientPos));
-    },
-    [getResizeTargetIndexes],
+  const controllerContextRef = useRef({
+    clearAutoExpandedRow,
+    getResizeTargetIndexes,
+    resizeStore,
+    setResizePreview,
+  });
+  controllerContextRef.current = {
+    clearAutoExpandedRow,
+    getResizeTargetIndexes,
+    resizeStore,
+    setResizePreview,
+  };
+  const resizeController = useMemo<GridResizeDragController<
+    MouseEvent,
+    KeyboardEvent
+  >>(
+    () => createGridResizeDragController({
+      getActions: () => createGridResizeDragActions(controllerContextRef.current),
+    }),
+    [],
   );
 
   return {
-    finishResizeDrag,
+    finishResizeDrag: resizeController.finishResizeDrag,
+    resizeDragController: {
+      onWindowBlur: resizeController.onWindowBlur,
+      onWindowKeyDown: resizeController.onWindowKeyDown,
+      onWindowMouseMove: resizeController.onWindowMouseMove,
+      onWindowMouseUp: resizeController.onWindowMouseUp,
+    },
     resizePreview,
-    startResizeDrag,
-    updateResizePreview,
+    startResizeDrag: resizeController.startResizeDrag,
+  };
+}
+
+function createGridResizeDragActions({
+  clearAutoExpandedRow,
+  getResizeTargetIndexes,
+  resizeStore,
+  setResizePreview,
+}: {
+  clearAutoExpandedRow: (sheetId: string, row: number) => void;
+  getResizeTargetIndexes: (axis: GridResizeAxis, index: number) => number[];
+  resizeStore: GridResizeStoreBridge;
+  setResizePreview: (preview: GridResizePreview | null) => void;
+}): GridResizeDragActions {
+  return {
+    commitResize: (intent: GridResizeCommitIntent) => {
+      if (intent.axis === "column") {
+        resizeStore.setColumnWidths(intent.targetIndexes, intent.size);
+        return;
+      }
+
+      const sheetId = resizeStore.getActiveSheetId();
+      for (const index of intent.targetIndexes) {
+        clearAutoExpandedRow(sheetId, index);
+      }
+      resizeStore.setRowHeights(intent.targetIndexes, intent.size);
+    },
+    getResizeTargetIndexes,
+    setResizePreview,
   };
 }
