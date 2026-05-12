@@ -37,6 +37,7 @@ import {
   TABLE_HEADER_TEXT,
   TABLE_TOTAL_ROW_FILL,
   TABLE_TOTAL_ROW_SEPARATOR,
+  GRID_ROOT_SCROLLBAR_THUMB_COLOR,
 } from "../spreadsheet-ui-renderer";
 
 const NORMAL_RANGE_SELECTION_FILL = "#e8f0fe";
@@ -990,6 +991,42 @@ describe("Spreadsheet DOM interactions", () => {
     expect(within(container).queryByTestId("column-header-row")).toBeNull();
     expect(within(container).queryByTestId("row-header-column")).toBeNull();
     expect(within(container).queryByTestId("corner-header-hitbox")).toBeNull();
+  });
+
+  it("uses virtual scroll state for pointer hit testing after wheel scrolling", async () => {
+    resetSpreadsheetStore({ persistence: null, rows: 100, cols: 30 });
+    mockGridLayout();
+    const { container } = render(<Spreadsheet />);
+    const grid = getGrid(container);
+    const canvas = getGridCanvas(container);
+
+    expect(getCurrentCanvasFillRectOperations(canvas).some((operation) =>
+      operation.fillStyle === GRID_ROOT_SCROLLBAR_THUMB_COLOR
+    )).toBe(false);
+
+    await act(async () => {
+      fireEvent.wheel(grid, {
+        deltaMode: 0,
+        deltaX: DEFAULT_COL_WIDTH * 2,
+        deltaY: DEFAULT_ROW_HEIGHT * 3,
+      });
+    });
+    clickGridSurfacePoint(
+      container,
+      ROW_HEADER_WIDTH + 10,
+      COL_HEADER_HEIGHT + 6,
+    );
+
+    await waitFor(() => {
+      expect(useSpreadsheetStore.getState().selection.activeCell).toEqual({
+        row: 3,
+        col: 2,
+      });
+    });
+    expect((within(container).getByTestId("active-cell-label") as HTMLInputElement).value).toBe("C4");
+    expect(getCurrentCanvasFillRectOperations(canvas).some((operation) =>
+      operation.fillStyle === GRID_ROOT_SCROLLBAR_THUMB_COLOR
+    )).toBe(true);
   });
 
   it("restores persisted formulas after loading the async formula preset", async () => {

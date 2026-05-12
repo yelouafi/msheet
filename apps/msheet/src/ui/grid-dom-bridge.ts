@@ -64,7 +64,9 @@ export interface GridRootElementPropsInput {
   gridRef: RefObject<HTMLDivElement | null>;
   host: GridRootElementHostModel;
   keyboardClipboardHandlers: GridRootKeyboardClipboardHandlers;
+  onScrollActivity?: () => void;
   rootElementListeners: readonly GridRootElementListener[];
+  scrollbarActive?: boolean;
   scrollController: GridRootScrollController;
   virtualScrollController: GridRootVirtualScrollController;
 }
@@ -138,20 +140,26 @@ export function getGridRootElementProps({
   gridRef,
   host,
   keyboardClipboardHandlers,
+  onScrollActivity,
   rootElementListeners,
+  scrollbarActive = true,
   scrollController,
   virtualScrollController,
 }: GridRootElementPropsInput): GridRootElementProps {
   const rootScrollController = createGridRootScrollSyncElementController({
+    onScrollActivity,
     scrollController,
     virtualScrollController,
   });
   const rootWheelController = createGridRootWheelElementController({
+    onScrollActivity,
     scrollController,
     virtualScrollController,
   });
   const rootScrollbarPointerController =
     createGridRootScrollbarPointerElementController({
+      onScrollActivity,
+      scrollbarActive,
       scrollController,
       virtualScrollController,
     });
@@ -173,11 +181,13 @@ export function getGridRootElementProps({
 }
 
 interface GridRootWheelElementControllerInput {
+  onScrollActivity?: () => void;
   scrollController: GridRootScrollController;
   virtualScrollController: GridRootVirtualScrollController;
 }
 
 function createGridRootWheelElementController({
+  onScrollActivity,
   scrollController,
   virtualScrollController,
 }: GridRootWheelElementControllerInput) {
@@ -202,22 +212,21 @@ function createGridRootWheelElementController({
         return;
       }
 
-      rootScrollCommandController.applyScrollCommand(
-        event.currentTarget,
-        command,
-      );
+      onScrollActivity?.();
+      rootScrollCommandController.applyScrollCommand(command);
     },
   };
 }
 
 interface GridRootScrollbarPointerElementControllerInput {
+  onScrollActivity?: () => void;
+  scrollbarActive: boolean;
   scrollController: GridRootScrollController;
   virtualScrollController: GridRootVirtualScrollController;
 }
 
 interface GridRootScrollbarPointerDragState {
   axis: GridRootScrollbarAxis;
-  host: GridRootScrollCommandElementHost;
   pointerId: number;
   startClientX: number;
   startClientY: number;
@@ -225,6 +234,8 @@ interface GridRootScrollbarPointerDragState {
 }
 
 function createGridRootScrollbarPointerElementController({
+  onScrollActivity,
+  scrollbarActive,
   scrollController,
   virtualScrollController,
 }: GridRootScrollbarPointerElementControllerInput) {
@@ -253,7 +264,8 @@ function createGridRootScrollbarPointerElementController({
     });
 
     event.preventDefault();
-    rootScrollCommandController.applyScrollCommand(dragState.host, command);
+    onScrollActivity?.();
+    rootScrollCommandController.applyScrollCommand(command);
   };
   const handlePointerUp = (event: PointerEvent) => {
     if (!dragState || event.pointerId !== dragState.pointerId) return;
@@ -265,6 +277,7 @@ function createGridRootScrollbarPointerElementController({
   return {
     onPointerDownCapture: (event: ReactPointerEvent<HTMLDivElement>) => {
       if (event.button !== 0 || !event.isPrimary) return;
+      if (!scrollbarActive) return;
 
       const hit = hitTestGridRootScrollbar({
         point: getGridRootScrollbarPointerPoint(event),
@@ -275,7 +288,6 @@ function createGridRootScrollbarPointerElementController({
       stopDrag();
       dragState = {
         axis: hit.axis,
-        host: event.currentTarget,
         pointerId: event.pointerId,
         startClientX: event.clientX,
         startClientY: event.clientY,
@@ -284,6 +296,7 @@ function createGridRootScrollbarPointerElementController({
       document.addEventListener("pointermove", handlePointerMove);
       document.addEventListener("pointerup", handlePointerUp);
       document.addEventListener("pointercancel", handlePointerUp);
+      onScrollActivity?.();
       event.preventDefault();
       event.stopPropagation();
     },
@@ -301,11 +314,13 @@ function getGridRootScrollbarPointerPoint(
 }
 
 interface GridRootScrollSyncElementControllerInput {
+  onScrollActivity?: () => void;
   scrollController: GridRootScrollController;
   virtualScrollController: GridRootVirtualScrollController;
 }
 
 function createGridRootScrollSyncElementController({
+  onScrollActivity,
   scrollController,
   virtualScrollController,
 }: GridRootScrollSyncElementControllerInput) {
@@ -323,10 +338,10 @@ function createGridRootScrollSyncElementController({
         },
       });
 
-      rootScrollCommandController.applyScrollCommand(
-        event.currentTarget,
-        command,
-      );
+      if (isGridRootApplyScrollCommand(command)) {
+        onScrollActivity?.();
+      }
+      rootScrollCommandController.applyScrollCommand(command);
     },
   };
 }
@@ -340,36 +355,25 @@ function createGridRootScrollCommandElementController({
 }: GridRootScrollCommandElementControllerInput) {
   return {
     applyScrollCommand: (
-      host: GridRootScrollCommandElementHost,
       command: GridRootScrollCommand,
     ) => applyGridRootScrollElementCommand({
       command,
-      host,
       scrollController,
     }),
   };
 }
 
-export interface GridRootScrollCommandElementHost {
-  scrollLeft: number;
-  scrollTop: number;
-}
-
 export interface ApplyGridRootScrollElementCommandInput {
   command: GridRootScrollCommand;
-  host: GridRootScrollCommandElementHost;
   scrollController: GridRootScrollController;
 }
 
 export function applyGridRootScrollElementCommand({
   command,
-  host,
   scrollController,
 }: ApplyGridRootScrollElementCommandInput) {
   if (!isGridRootApplyScrollCommand(command)) return;
 
-  host.scrollLeft = command.scroll.scrollLeft;
-  host.scrollTop = command.scroll.scrollTop;
   scrollController.onScroll(command.scroll);
 }
 

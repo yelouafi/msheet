@@ -4,9 +4,7 @@ import type {
   GridRootScrollbarModel,
 } from "./grid-root-scrollbar-model";
 
-export const GRID_ROOT_SCROLLBAR_TRACK_COLOR = "rgba(95, 99, 104, 0.14)";
-export const GRID_ROOT_SCROLLBAR_THUMB_COLOR = "rgba(95, 99, 104, 0.58)";
-export const GRID_ROOT_SCROLLBAR_CORNER_COLOR = "rgba(95, 99, 104, 0.18)";
+export const GRID_ROOT_SCROLLBAR_THUMB_COLOR = "rgba(95, 99, 104, 0.62)";
 
 export interface GridRootScrollbarCanvasPaintInput {
   ctx: GridCanvasContext2D;
@@ -23,28 +21,12 @@ export function paintGridRootScrollbarCanvasContext({
   if (scrollbarModel.vertical) {
     paintGridRootScrollbarAxis(ctx, scrollbarModel.vertical);
   }
-  if (scrollbarModel.corner) {
-    ctx.fillStyle = GRID_ROOT_SCROLLBAR_CORNER_COLOR;
-    ctx.fillRect(
-      scrollbarModel.corner.left,
-      scrollbarModel.corner.top,
-      scrollbarModel.corner.width,
-      scrollbarModel.corner.height,
-    );
-  }
 }
 
 function paintGridRootScrollbarAxis(
   ctx: GridCanvasContext2D,
   scrollbar: GridRootScrollbarAxisModel,
 ) {
-  ctx.fillStyle = GRID_ROOT_SCROLLBAR_TRACK_COLOR;
-  ctx.fillRect(
-    scrollbar.track.left,
-    scrollbar.track.top,
-    scrollbar.track.width,
-    scrollbar.track.height,
-  );
   ctx.fillStyle = GRID_ROOT_SCROLLBAR_THUMB_COLOR;
   ctx.fillRect(
     scrollbar.thumb.left,

@@ -32,6 +32,8 @@ interface UseGridRootControllerOptions {
   host: GridRootElementHostModel;
   interactionSystem?: GridRootInteractionSystem;
   keyboardClipboardHandlers: GridRootKeyboardClipboardHandlers;
+  onScrollActivity?: () => void;
+  scrollbarActive?: boolean;
   scrollController: GridRootScrollController;
   virtualScrollController: GridRootVirtualScrollController;
 }
@@ -46,6 +48,8 @@ export function useGridRootController({
   host,
   interactionSystem,
   keyboardClipboardHandlers,
+  onScrollActivity,
+  scrollbarActive,
   scrollController,
   virtualScrollController,
 }: UseGridRootControllerOptions) {
@@ -84,7 +88,9 @@ export function useGridRootController({
         gridRef,
         host,
         keyboardClipboardHandlers,
+        onScrollActivity,
         rootElementListeners,
+        scrollbarActive,
         scrollController,
         virtualScrollController,
       }),
@@ -92,7 +98,9 @@ export function useGridRootController({
       gridRef,
       host,
       keyboardClipboardHandlers,
+      onScrollActivity,
       rootElementListeners,
+      scrollbarActive,
       scrollController,
       virtualScrollController,
     ],

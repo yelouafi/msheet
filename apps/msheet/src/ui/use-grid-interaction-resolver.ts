@@ -37,7 +37,10 @@ export function useGridCellPointResolver({
 
   return useMemo(
     () => createGridSurfaceCellPointResolver({
-      getGrid: () => gridRef.current,
+      getGrid: () => getGridVirtualScrollHost(
+        gridRef.current,
+        renderTransaction.viewport,
+      ),
       layout,
       renderTransaction,
     }),
@@ -53,7 +56,10 @@ export function useGridSheetPointResolver({
 
   return useMemo(
     () => createGridSurfaceSheetPointResolver({
-      getGrid: () => gridRef.current,
+      getGrid: () => getGridVirtualScrollHost(
+        gridRef.current,
+        renderTransaction.viewport,
+      ),
       renderTransaction,
     }),
     [gridRef, renderTransaction],
@@ -66,6 +72,11 @@ interface UseGridInteractionResolverOptions {
   interactionFrameModel: GridInteractionFrameModel;
 }
 
+type GridVirtualScrollViewport = Pick<
+  GridWindowModel["renderTransaction"]["viewport"],
+  "scrollLeft" | "scrollTop"
+>;
+
 export function useGridInteractionResolver({
   getSheetPointFromPoint,
   gridRef,
@@ -73,10 +84,26 @@ export function useGridInteractionResolver({
 }: UseGridInteractionResolverOptions): GridSurfaceInteractionResolver {
   return useMemo(
     () => createGridSurfaceInteractionResolver({
-      getGrid: () => gridRef.current,
+      getGrid: () => getGridVirtualScrollHost(
+        gridRef.current,
+        interactionFrameModel.renderTransaction.viewport,
+      ),
       getSheetPointFromPoint,
       interactionFrameModel,
     }),
     [getSheetPointFromPoint, gridRef, interactionFrameModel],
   );
+}
+
+function getGridVirtualScrollHost(
+  grid: HTMLDivElement | null,
+  viewport: GridVirtualScrollViewport,
+) {
+  if (!grid) return null;
+
+  return {
+    getBoundingClientRect: () => grid.getBoundingClientRect(),
+    scrollLeft: viewport.scrollLeft,
+    scrollTop: viewport.scrollTop,
+  };
 }

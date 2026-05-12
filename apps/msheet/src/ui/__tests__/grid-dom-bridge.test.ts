@@ -53,11 +53,7 @@ describe("grid DOM bridge", () => {
     expect(handler).toHaveBeenCalledTimes(1);
   });
 
-  it("applies renderer scroll commands to the DOM scroll host", () => {
-    const host = {
-      scrollLeft: 12,
-      scrollTop: 24,
-    };
+  it("applies renderer scroll commands to the virtual scroll controller", () => {
     const scrollController = {
       onScroll: vi.fn(),
     };
@@ -70,14 +66,9 @@ describe("grid DOM bridge", () => {
         },
         type: "apply-scroll",
       },
-      host,
       scrollController,
     });
 
-    expect(host).toEqual({
-      scrollLeft: 48,
-      scrollTop: 96,
-    });
     expect(scrollController.onScroll).toHaveBeenCalledWith({
       scrollLeft: 48,
       scrollTop: 96,
@@ -85,10 +76,6 @@ describe("grid DOM bridge", () => {
   });
 
   it("ignores empty renderer scroll commands", () => {
-    const host = {
-      scrollLeft: 12,
-      scrollTop: 24,
-    };
     const scrollController = {
       onScroll: vi.fn(),
     };
@@ -97,14 +84,9 @@ describe("grid DOM bridge", () => {
       command: {
         type: "none",
       },
-      host,
       scrollController,
     });
 
-    expect(host).toEqual({
-      scrollLeft: 12,
-      scrollTop: 24,
-    });
     expect(scrollController.onScroll).not.toHaveBeenCalled();
   });
 });

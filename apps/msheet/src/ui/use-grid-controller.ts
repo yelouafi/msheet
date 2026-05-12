@@ -1,4 +1,4 @@
-import { useMemo, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useActiveSheetLayoutMetrics } from "./layout/use-active-sheet-layout-metrics";
 import { useGridWindowController } from "./layout/use-grid-window";
 import { useDocumentFontVersion } from "./use-document-font-version";
@@ -31,6 +31,8 @@ import {
   useGridSheetPointResolver,
 } from "./use-grid-interaction-resolver";
 
+const SCROLLBAR_OVERLAY_VISIBLE_MS = 900;
+
 export function useGridController() {
   const {
     cols,
@@ -57,6 +59,26 @@ export function useGridController() {
     activeSheetId,
   });
   const gridRef = useRef<HTMLDivElement>(null);
+  const [scrollbarOverlayVisible, setScrollbarOverlayVisible] = useState(false);
+  const scrollbarOverlayTimeoutRef = useRef<number | null>(null);
+  const showScrollbarOverlay = useCallback(() => {
+    if (scrollbarOverlayTimeoutRef.current !== null) {
+      window.clearTimeout(scrollbarOverlayTimeoutRef.current);
+    }
+    setScrollbarOverlayVisible(true);
+    scrollbarOverlayTimeoutRef.current = window.setTimeout(() => {
+      scrollbarOverlayTimeoutRef.current = null;
+      setScrollbarOverlayVisible(false);
+    }, SCROLLBAR_OVERLAY_VISIBLE_MS);
+  }, []);
+  useEffect(
+    () => () => {
+      if (scrollbarOverlayTimeoutRef.current !== null) {
+        window.clearTimeout(scrollbarOverlayTimeoutRef.current);
+      }
+    },
+    [],
+  );
   const layout = useActiveSheetLayoutMetrics();
   const freezePaneState = useActiveFreezePaneStoreBridge();
   const freeze = getFreezePaneMetrics(layout, freezePaneState);
@@ -162,12 +184,15 @@ export function useGridController() {
     () => gridRenderController.createViewportCanvasModel({
       frameModel,
       paintCacheKey: fontVersion,
-      scrollbarModel: gridWindow.scrollbarModel,
+      scrollbarModel: scrollbarOverlayVisible
+        ? gridWindow.scrollbarModel
+        : undefined,
     }),
     [
       fontVersion,
       frameModel,
       gridWindow.scrollbarModel,
+      scrollbarOverlayVisible,
     ],
   );
   const interactionResolver = useGridInteractionResolver({
@@ -240,6 +265,8 @@ export function useGridController() {
     host: gridRootHostModel.root,
     interactionSystem: gridRootInteractionSystem,
     keyboardClipboardHandlers: gridKeyboardClipboardHandlers,
+    onScrollActivity: showScrollbarOverlay,
+    scrollbarActive: scrollbarOverlayVisible,
     scrollController: gridWindowController.scrollController,
     virtualScrollController: gridWindowController.virtualScrollController,
   });

@@ -55,7 +55,6 @@ export function useGridScrollActiveCellIntoView({
 
     applyGridRootScrollElementCommand({
       command,
-      host: grid,
       scrollController,
     });
   }, [

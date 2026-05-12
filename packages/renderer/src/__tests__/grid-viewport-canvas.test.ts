@@ -12,7 +12,6 @@ import {
 } from "../grid-viewport-canvas";
 import {
   GRID_ROOT_SCROLLBAR_THUMB_COLOR,
-  GRID_ROOT_SCROLLBAR_TRACK_COLOR,
 } from "../grid-root-scrollbar-canvas";
 import { createGridRootScrollbarModel } from "../grid-root-scrollbar-model";
 import { createGridRootScrollModel } from "../grid-root-scroll-model";
@@ -139,7 +138,7 @@ describe("grid viewport canvas renderer", () => {
     });
   });
 
-  it("paints renderer-owned scrollbars above the grid frame", () => {
+  it("paints renderer-owned scrollbar thumbs above the grid frame without tracks", () => {
     const { canvas, ctx } = createCanvasHarness();
     const layout = createLayout();
     const transaction = buildGridRenderTransaction({
@@ -181,15 +180,15 @@ describe("grid viewport canvas renderer", () => {
     );
     const scrollbarTrackIndex = ctx.operations.findIndex((operation) =>
       operation.type === "fillRect"
-      && operation.fillStyle === GRID_ROOT_SCROLLBAR_TRACK_COLOR
+      && operation.fillStyle === "rgba(95, 99, 104, 0.14)"
     );
     const scrollbarThumbIndex = ctx.operations.findIndex((operation) =>
       operation.type === "fillRect"
       && operation.fillStyle === GRID_ROOT_SCROLLBAR_THUMB_COLOR
     );
 
-    expect(scrollbarTrackIndex).toBeGreaterThan(headerPaintIndex);
-    expect(scrollbarThumbIndex).toBeGreaterThan(scrollbarTrackIndex);
+    expect(scrollbarTrackIndex).toBe(-1);
+    expect(scrollbarThumbIndex).toBeGreaterThan(headerPaintIndex);
   });
 
   it("paints a viewport canvas model", () => {
