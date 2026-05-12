@@ -197,6 +197,15 @@ export {
   type GridRootScrollModelInput,
 } from "./grid-root-scroll-model";
 export {
+  createGridRootScrollCommand,
+  isGridRootApplyScrollCommand,
+  isSameGridRootScroll,
+  type GridRootApplyScrollCommand,
+  type GridRootNoopScrollCommand,
+  type GridRootScrollCommand,
+  type GridRootScrollCommandInput,
+} from "./grid-root-scroll-command";
+export {
   createGridRootWheelScrollController,
   getGridRootWheelScrollDelta,
   type GridRootWheelDeltaMode,

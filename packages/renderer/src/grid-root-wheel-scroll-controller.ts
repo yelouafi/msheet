@@ -1,5 +1,9 @@
 import type { GridViewportScrollSnapshot } from "./grid-client-point";
 import {
+  createGridRootScrollCommand,
+  type GridRootScrollCommand,
+} from "./grid-root-scroll-command";
+import {
   resolveGridRootScrollBy,
   type GridRootScrollDelta,
   type GridRootScrollModel,
@@ -11,6 +15,9 @@ export interface GridRootWheelScrollController {
   resolveWheelScroll: (
     input: GridRootWheelScrollControllerResolveInput,
   ) => GridViewportScrollSnapshot;
+  resolveWheelScrollCommand: (
+    input: GridRootWheelScrollControllerResolveInput,
+  ) => GridRootScrollCommand;
 }
 
 export interface GridRootWheelScrollControllerInput {
@@ -39,20 +46,29 @@ export function createGridRootWheelScrollController({
   lineHeight = DEFAULT_GRID_ROOT_WHEEL_LINE_HEIGHT,
   pageScrollRatio = DEFAULT_GRID_ROOT_WHEEL_PAGE_SCROLL_RATIO,
 }: GridRootWheelScrollControllerInput): GridRootWheelScrollController {
-  return {
-    resolveWheelScroll: ({ currentScroll, wheel }) => {
-      const model = getScrollModel();
-      return resolveGridRootScrollBy(
+  const resolveWheelScroll = ({
+    currentScroll,
+    wheel,
+  }: GridRootWheelScrollControllerResolveInput) => {
+    const model = getScrollModel();
+    return resolveGridRootScrollBy(
+      model,
+      currentScroll,
+      getGridRootWheelScrollDelta({
+        lineHeight,
         model,
-        currentScroll,
-        getGridRootWheelScrollDelta({
-          lineHeight,
-          model,
-          pageScrollRatio,
-          wheel,
-        }),
-      );
-    },
+        pageScrollRatio,
+        wheel,
+      }),
+    );
+  };
+
+  return {
+    resolveWheelScroll,
+    resolveWheelScrollCommand: (input) => createGridRootScrollCommand({
+      currentScroll: input.currentScroll,
+      nextScroll: resolveWheelScroll(input),
+    }),
   };
 }
 

@@ -103,4 +103,46 @@ describe("grid root wheel scroll controller", () => {
       scrollTop: 750,
     });
   });
+
+  it("resolves wheel deltas into an apply scroll command", () => {
+    const controller = createGridRootWheelScrollController({
+      getScrollModel: createScrollModel,
+    });
+
+    expect(controller.resolveWheelScrollCommand({
+      currentScroll: {
+        scrollLeft: 20,
+        scrollTop: 30,
+      },
+      wheel: {
+        deltaX: 12,
+        deltaY: 48,
+      },
+    })).toEqual({
+      scroll: {
+        scrollLeft: 32,
+        scrollTop: 78,
+      },
+      type: "apply-scroll",
+    });
+  });
+
+  it("resolves clamped no-op wheel deltas into no command", () => {
+    const controller = createGridRootWheelScrollController({
+      getScrollModel: createScrollModel,
+    });
+
+    expect(controller.resolveWheelScrollCommand({
+      currentScroll: {
+        scrollLeft: 0,
+        scrollTop: 0,
+      },
+      wheel: {
+        deltaX: -100,
+        deltaY: -100,
+      },
+    })).toEqual({
+      type: "none",
+    });
+  });
 });

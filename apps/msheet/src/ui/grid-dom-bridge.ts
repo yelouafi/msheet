@@ -9,6 +9,8 @@ import type {
 } from "react";
 import {
   createGridRootScrollElementController,
+  isGridRootApplyScrollCommand,
+  type GridRootScrollCommand,
   type GridRootWheelDeltaMode,
   type GridRootWheelScrollController,
   type GridRootElementHostModel,
@@ -172,34 +174,80 @@ function createGridRootWheelElementController({
   scrollController,
   wheelScrollController,
 }: GridRootWheelElementControllerInput) {
+  const rootScrollCommandController =
+    createGridRootScrollCommandElementController({
+      scrollController,
+    });
+
   return {
     onWheel: (event: ReactWheelEvent<HTMLDivElement>) => {
       const currentScroll = {
         scrollLeft: event.currentTarget.scrollLeft,
         scrollTop: event.currentTarget.scrollTop,
       };
-      const nextScroll = wheelScrollController.resolveWheelScroll({
+      const wheel = {
+        deltaMode: getGridRootWheelDeltaMode(event.deltaMode),
+        deltaX: event.deltaX,
+        deltaY: event.deltaY,
+        shiftKey: event.shiftKey,
+      };
+      const command = wheelScrollController.resolveWheelScrollCommand({
         currentScroll,
-        wheel: {
-          deltaMode: getGridRootWheelDeltaMode(event.deltaMode),
-          deltaX: event.deltaX,
-          deltaY: event.deltaY,
-          shiftKey: event.shiftKey,
-        },
+        wheel,
       });
-      if (
-        nextScroll.scrollLeft === currentScroll.scrollLeft &&
-        nextScroll.scrollTop === currentScroll.scrollTop
-      ) {
+      if (!isGridRootApplyScrollCommand(command)) {
         return;
       }
 
       event.preventDefault();
-      event.currentTarget.scrollLeft = nextScroll.scrollLeft;
-      event.currentTarget.scrollTop = nextScroll.scrollTop;
-      scrollController.onScroll(nextScroll);
+      rootScrollCommandController.applyScrollCommand(
+        event.currentTarget,
+        command,
+      );
     },
   };
+}
+
+interface GridRootScrollCommandElementControllerInput {
+  scrollController: GridRootScrollController;
+}
+
+function createGridRootScrollCommandElementController({
+  scrollController,
+}: GridRootScrollCommandElementControllerInput) {
+  return {
+    applyScrollCommand: (
+      host: GridRootScrollCommandElementHost,
+      command: GridRootScrollCommand,
+    ) => applyGridRootScrollElementCommand({
+      command,
+      host,
+      scrollController,
+    }),
+  };
+}
+
+export interface GridRootScrollCommandElementHost {
+  scrollLeft: number;
+  scrollTop: number;
+}
+
+export interface ApplyGridRootScrollElementCommandInput {
+  command: GridRootScrollCommand;
+  host: GridRootScrollCommandElementHost;
+  scrollController: GridRootScrollController;
+}
+
+export function applyGridRootScrollElementCommand({
+  command,
+  host,
+  scrollController,
+}: ApplyGridRootScrollElementCommandInput) {
+  if (!isGridRootApplyScrollCommand(command)) return;
+
+  host.scrollLeft = command.scroll.scrollLeft;
+  host.scrollTop = command.scroll.scrollTop;
+  scrollController.onScroll(command.scroll);
 }
 
 function getGridRootWheelDeltaMode(deltaMode: number): GridRootWheelDeltaMode {
