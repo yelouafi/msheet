@@ -3,10 +3,13 @@ export interface GridClientRect {
   top: number;
 }
 
-export interface GridClientPointHost {
-  getBoundingClientRect: () => GridClientRect;
+export interface GridViewportScrollHost {
   scrollLeft: number;
   scrollTop: number;
+}
+
+export interface GridClientPointHost extends GridViewportScrollHost {
+  getBoundingClientRect: () => GridClientRect;
 }
 
 export interface GridClientPoint {
@@ -40,7 +43,7 @@ export function getGridClientY(grid: GridClientPointHost, clientY: number): numb
 }
 
 export function getGridViewportScrollSnapshot(
-  grid: GridClientPointHost,
+  grid: GridViewportScrollHost,
 ): GridViewportScrollSnapshot {
   return {
     scrollLeft: grid.scrollLeft,

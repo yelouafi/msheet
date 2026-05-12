@@ -9,7 +9,10 @@ import type {
 import type { FreezePaneMetrics } from "./freeze-pane-layout";
 import { COL_HEADER_HEIGHT, ROW_HEADER_WIDTH } from "./layout/grid-constants";
 import type { GridLayoutMetrics } from "./spreadsheet-ui-layout";
-import type { GridViewportSizeSnapshot } from "./spreadsheet-ui-renderer";
+import {
+  createGridRootScrollElementController,
+  type GridViewportSizeSnapshot,
+} from "./spreadsheet-ui-renderer";
 import type {
   GridRootElementListener,
   GridRootGlobalListener,
@@ -128,6 +131,13 @@ export function getGridRootElementProps({
   rootElementListeners,
   scrollController,
 }: GridRootElementPropsInput): GridRootElementProps {
+  const rootScrollController = createGridRootScrollElementController<
+    ReactUIEvent<HTMLDivElement>
+  >({
+    getScrollHost: (event) => event.currentTarget,
+    scrollController,
+  });
+
   return {
     ref: gridRef,
     "data-testid": "grid-root",
@@ -138,16 +148,7 @@ export function getGridRootElementProps({
     onCut: keyboardClipboardHandlers.onCut,
     onPaste: keyboardClipboardHandlers.onPaste,
     ...getGridRootElementListenerProps(rootElementListeners),
-    onScroll: (event) => {
-      scrollController.onScroll(getGridRootScrollSnapshot(event));
-    },
-  };
-}
-
-function getGridRootScrollSnapshot(event: ReactUIEvent<HTMLDivElement>) {
-  return {
-    scrollLeft: event.currentTarget.scrollLeft,
-    scrollTop: event.currentTarget.scrollTop,
+    onScroll: rootScrollController.onScroll,
   };
 }
 

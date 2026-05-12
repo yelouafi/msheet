@@ -1,4 +1,8 @@
-import type { GridViewportScrollSnapshot } from "./grid-client-point";
+import {
+  getGridViewportScrollSnapshot,
+  type GridViewportScrollHost,
+  type GridViewportScrollSnapshot,
+} from "./grid-client-point";
 
 type GridRootEventHandler<TEvent> = (event: TEvent) => void;
 
@@ -71,6 +75,7 @@ export interface GridRootWindowDragController<
 }
 
 export type GridRootScrollSnapshot = GridViewportScrollSnapshot;
+export type GridRootScrollHost = GridViewportScrollHost;
 
 export interface GridRootScrollController {
   onScroll: GridRootEventHandler<GridRootScrollSnapshot>;
@@ -85,6 +90,30 @@ export function createGridRootScrollController({
 }: GridRootScrollControllerInput): GridRootScrollController {
   return {
     onScroll: onViewportScroll,
+  };
+}
+
+export interface GridRootScrollElementController<TScrollEvent> {
+  onScroll: GridRootEventHandler<TScrollEvent>;
+}
+
+export interface GridRootScrollElementControllerInput<TScrollEvent> {
+  getScrollHost: (event: TScrollEvent) => GridRootScrollHost;
+  scrollController: GridRootScrollController;
+}
+
+export function createGridRootScrollElementController<TScrollEvent>(
+  {
+    getScrollHost,
+    scrollController,
+  }: GridRootScrollElementControllerInput<TScrollEvent>,
+): GridRootScrollElementController<TScrollEvent> {
+  return {
+    onScroll: (event) => {
+      scrollController.onScroll(
+        getGridViewportScrollSnapshot(getScrollHost(event)),
+      );
+    },
   };
 }
 

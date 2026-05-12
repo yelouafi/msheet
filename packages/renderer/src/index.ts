@@ -138,6 +138,7 @@ export {
   type GridClientPoint,
   type GridClientPointHost,
   type GridClientRect,
+  type GridViewportScrollHost,
   type GridViewportScrollSnapshot,
 } from "./grid-client-point";
 export {
@@ -166,6 +167,7 @@ export {
   createGridRootElementListeners,
   createGridRootGlobalListeners,
   createGridRootInteractionController,
+  createGridRootScrollElementController,
   createGridRootScrollController,
   createGridRootInteractionSystem,
   createGridRootSurfaceElementController,
@@ -177,7 +179,10 @@ export {
   type GridRootInteractionControllers,
   type GridRootInteractionControllerInput,
   type GridRootScrollController,
+  type GridRootScrollElementController,
+  type GridRootScrollElementControllerInput,
   type GridRootScrollControllerInput,
+  type GridRootScrollHost,
   type GridRootScrollSnapshot,
   type GridRootInteractionSystem,
   type GridRootInteractionSystemInput,

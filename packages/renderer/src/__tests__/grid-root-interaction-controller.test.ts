@@ -3,6 +3,7 @@ import {
   createGridRootElementListeners,
   createGridRootGlobalListeners,
   createGridRootInteractionController,
+  createGridRootScrollElementController,
   createGridRootScrollController,
   createGridRootInteractionSystem,
   createGridRootSurfaceElementController,
@@ -34,6 +35,13 @@ interface SurfaceMouseEventModel {
 
 interface WindowPointerEventModel {
   kind: "window-pointer";
+}
+
+interface ScrollEventModel {
+  currentTarget: {
+    scrollLeft: number;
+    scrollTop: number;
+  };
 }
 
 function createHeaderController(): GridRootHeaderController<
@@ -137,6 +145,31 @@ describe("grid root interaction controller", () => {
     controller.onScroll(snapshot);
 
     expect(onViewportScroll).toHaveBeenCalledWith(snapshot);
+  });
+
+  it("creates a root scroll element controller from scroll host events", () => {
+    const onViewportScroll = vi.fn();
+    const scrollController = createGridRootScrollController({
+      onViewportScroll,
+    });
+    const elementController = createGridRootScrollElementController<
+      ScrollEventModel
+    >({
+      getScrollHost: (event) => event.currentTarget,
+      scrollController,
+    });
+
+    elementController.onScroll({
+      currentTarget: {
+        scrollLeft: 96,
+        scrollTop: 240,
+      },
+    });
+
+    expect(onViewportScroll).toHaveBeenCalledWith({
+      scrollLeft: 96,
+      scrollTop: 240,
+    });
   });
 
   it("describes root element listeners in renderer-owned prop order", () => {
