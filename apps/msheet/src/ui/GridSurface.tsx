@@ -9,7 +9,7 @@ import { COL_HEADER_HEIGHT, ROW_HEADER_WIDTH } from "./layout/grid-constants";
 import type { GridRenderTransaction } from "./spreadsheet-ui-renderer";
 import type { CellDisplayResolver } from "./spreadsheet-ui-session";
 import type { GridLayoutMetrics, GridWindow } from "./spreadsheet-ui-layout";
-import type { GridRootSurfaceController } from "./use-grid-root-controller";
+import type { GridRootSurfaceController } from "./use-grid-root-interaction-system";
 
 interface GridSurfaceProps {
   cols: number;

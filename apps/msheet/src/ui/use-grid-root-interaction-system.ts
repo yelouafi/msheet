@@ -1,12 +1,52 @@
-import { useMemo } from "react";
+import {
+  useMemo,
+  type MouseEvent as ReactMouseEvent,
+  type PointerEvent as ReactPointerEvent,
+} from "react";
 import {
   createGridRootInteractionSystem,
+  type GridRootInteractionController as RendererGridRootInteractionController,
+  type GridRootInteractionSystem as RendererGridRootInteractionSystem,
+  type GridRootSurfaceInteractionController as RendererGridRootSurfaceInteractionController,
+  type GridRootWindowDragController as RendererGridRootWindowDragController,
 } from "./spreadsheet-ui-renderer";
 import type { GridInteractionControllers } from "./use-grid-interaction-controllers";
-import type {
-  GridRootInteractionSystem,
-  GridRootWindowDragController,
-} from "./use-grid-root-controller";
+
+type GridRootMouseEvent = ReactMouseEvent<HTMLDivElement>;
+type GridRootPointerEvent = ReactPointerEvent<HTMLDivElement>;
+type GridRootWindowMouseEvent = MouseEvent;
+type GridRootKeyboardEvent = KeyboardEvent;
+type GridRootWindowPointerEvent = PointerEvent;
+
+export type GridRootWindowDragController =
+  RendererGridRootWindowDragController<
+    GridRootWindowMouseEvent,
+    GridRootKeyboardEvent
+  >;
+export type GridRootInteractionSystem = RendererGridRootInteractionSystem<
+  GridRootMouseEvent,
+  GridRootWindowMouseEvent,
+  GridRootKeyboardEvent,
+  GridRootPointerEvent,
+  GridRootMouseEvent,
+  GridRootWindowPointerEvent
+>;
+export type GridRootInteractionController = RendererGridRootInteractionController<
+  GridRootMouseEvent,
+  GridRootWindowMouseEvent,
+  GridRootKeyboardEvent,
+  GridRootPointerEvent,
+  GridRootMouseEvent,
+  GridRootWindowPointerEvent
+>;
+export type GridRootSurfaceController =
+  RendererGridRootSurfaceInteractionController<
+    GridRootPointerEvent,
+    GridRootMouseEvent,
+    GridRootWindowPointerEvent
+  > & {
+    surfaceCursor: string | null;
+  };
 
 interface UseGridRootInteractionSystemOptions {
   autofillDragController: GridRootWindowDragController;

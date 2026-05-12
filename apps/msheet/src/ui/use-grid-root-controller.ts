@@ -4,37 +4,17 @@ import {
   useRef,
   type ClipboardEvent as ReactClipboardEvent,
   type KeyboardEvent as ReactKeyboardEvent,
-  type MouseEvent as ReactMouseEvent,
-  type PointerEvent as ReactPointerEvent,
   type RefObject,
 } from "react";
 import {
   createGridRootInteractionController,
-  type GridRootInteractionController as RendererGridRootInteractionController,
-  type GridRootInteractionSystem as RendererGridRootInteractionSystem,
-  type GridRootSurfaceInteractionController as RendererGridRootSurfaceInteractionController,
-  type GridRootWindowDragController as RendererGridRootWindowDragController,
 } from "./spreadsheet-ui-renderer";
 import type { CellCoord } from "./spreadsheet-ui-session";
-
-export type GridRootWindowDragController =
-  RendererGridRootWindowDragController<MouseEvent, KeyboardEvent>;
-export type GridRootInteractionSystem = RendererGridRootInteractionSystem<
-  ReactMouseEvent<HTMLDivElement>,
-  MouseEvent,
-  KeyboardEvent,
-  ReactPointerEvent<HTMLDivElement>,
-  ReactMouseEvent<HTMLDivElement>,
-  PointerEvent
->;
-export type GridRootSurfaceController =
-  RendererGridRootSurfaceInteractionController<
-    ReactPointerEvent<HTMLDivElement>,
-    ReactMouseEvent<HTMLDivElement>,
-    PointerEvent
-  > & {
-    surfaceCursor: string | null;
-  };
+import type {
+  GridRootInteractionController,
+  GridRootInteractionSystem,
+  GridRootSurfaceController,
+} from "./use-grid-root-interaction-system";
 
 interface GridKeyboardClipboardHandlers {
   onKeyDown: (event: ReactKeyboardEvent<HTMLDivElement>) => void;
@@ -73,16 +53,7 @@ export function useGridRootController({
   rootInteractionContextRef.current = {
     interactionSystem,
   };
-  const rootInteractionController = useMemo<
-    RendererGridRootInteractionController<
-      ReactMouseEvent<HTMLDivElement>,
-      MouseEvent,
-      KeyboardEvent,
-      ReactPointerEvent<HTMLDivElement>,
-      ReactMouseEvent<HTMLDivElement>,
-      PointerEvent
-    >
-  >(
+  const rootInteractionController = useMemo<GridRootInteractionController>(
     () =>
       createGridRootInteractionController({
         getInteractionSystem: () =>
