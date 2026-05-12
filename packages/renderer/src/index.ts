@@ -22,6 +22,14 @@ export {
   type AutofillPreviewResolver,
 } from "./autofill-drag";
 export {
+  createGridAutofillDragController,
+  type GridAutofillDragActions,
+  type GridAutofillDragController,
+  type GridAutofillDragControllerInput,
+  type GridAutofillDragKeyboardEvent,
+  type GridAutofillDragMouseEvent,
+} from "./grid-autofill-drag-controller";
+export {
   createGridDragLifecycleSession,
   type GridDragLifecycleController,
   type GridDragLifecycleSession,

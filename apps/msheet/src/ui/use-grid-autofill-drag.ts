@@ -1,5 +1,4 @@
 import {
-  useCallback,
   useMemo,
   useRef,
   useState,
@@ -7,11 +6,9 @@ import {
 } from "react";
 import type { AutofillPlan, CellCoord } from "./spreadsheet-ui-session";
 import {
-  createGridDragLifecycleSession,
-  gridInteractionController,
-  type AutofillDragCommitIntent,
-  type AutofillDragModel,
-  type GridDragLifecycleSession,
+  createGridAutofillDragController,
+  type GridAutofillDragActions,
+  type GridAutofillDragController,
   type GridFrameFillPreview,
 } from "./spreadsheet-ui-renderer";
 import { useGridAutofillStoreBridge } from "./use-grid-autofill-store-bridge";
@@ -28,6 +25,13 @@ interface UseGridAutofillDragOptions {
   getCellFromPoint: GetCellFromPoint;
 }
 
+interface GridAutofillDragControllerContext {
+  autofillStore: ReturnType<typeof useGridAutofillStoreBridge>;
+  getCellFromPoint: GetCellFromPoint;
+  gridRef: RefObject<HTMLDivElement | null>;
+  setFillPreview: (preview: AutofillPlan | null) => void;
+}
+
 export function useGridAutofillDrag({
   gridRef,
   getCellFromPoint,
@@ -35,77 +39,52 @@ export function useGridAutofillDrag({
   fillPreview: GridFrameFillPreview | null;
   startFillDrag: () => boolean;
 } & GridRootWindowDragController {
-  const dragSession = useMemo<GridDragLifecycleSession<
-    AutofillDragModel<AutofillPlan>,
-    CellCoord,
-    AutofillPlan,
-    AutofillDragCommitIntent
+  const [fillPreview, setFillPreview] = useState<AutofillPlan | null>(null);
+  const autofillStore = useGridAutofillStoreBridge();
+  const controllerContextRef = useRef<GridAutofillDragControllerContext>({
+    autofillStore,
+    getCellFromPoint,
+    gridRef,
+    setFillPreview,
+  });
+  controllerContextRef.current = {
+    autofillStore,
+    getCellFromPoint,
+    gridRef,
+    setFillPreview,
+  };
+  const autofillController = useMemo<GridAutofillDragController<
+    MouseEvent,
+    KeyboardEvent
   >>(
-    () => createGridDragLifecycleSession(),
+    () => createGridAutofillDragController({
+      getActions: () => createGridAutofillDragActions(controllerContextRef.current),
+      getCellFromPoint: () => controllerContextRef.current.getCellFromPoint,
+    }),
     [],
   );
-  const [fillPreview, setFillPreview] = useState<AutofillPlan | null>(null);
-  const isFillDraggingRef = useRef(false);
-  const autofillStore = useGridAutofillStoreBridge();
-
-  const startFillDrag = useCallback(() => {
-    if (!autofillStore.canStartAutofillDrag()) return false;
-
-    const controller = gridInteractionController.createAutofillDrag({
-      resolvePreview: autofillStore.getAutofillPlan,
-    });
-    gridRef.current?.focus();
-    setFillPreview(dragSession.start(controller).preview);
-    isFillDraggingRef.current = true;
-    return true;
-  }, [autofillStore, dragSession, gridRef]);
-
-  const onWindowMouseMove = useCallback((event: MouseEvent) => {
-    if (!isFillDraggingRef.current) return;
-
-    const coord = getCellFromPoint(event.clientX, event.clientY, true);
-    const snapshot = dragSession.update(coord);
-    if (snapshot) {
-      setFillPreview(snapshot.preview);
-    }
-  }, [dragSession, getCellFromPoint]);
-
-  const stopFillDrag = useCallback((commit: boolean, event?: MouseEvent) => {
-    if (!isFillDraggingRef.current) return;
-
-    const coord = event ? getCellFromPoint(event.clientX, event.clientY, true) : null;
-    const result = dragSession.stop({
-      commit,
-      target: coord,
-    });
-    if (!result) {
-      isFillDraggingRef.current = false;
-      setFillPreview(null);
-      return;
-    }
-
-    if (result.intent) {
-      autofillStore.commitAutofill(result.intent.target);
-    }
-
-    setFillPreview(result.preview);
-    isFillDraggingRef.current = result.active;
-  }, [autofillStore, dragSession, getCellFromPoint]);
-
-  const onWindowMouseUp = useCallback((event: MouseEvent) => {
-    stopFillDrag(true, event);
-  }, [stopFillDrag]);
-
-  const onWindowKeyDown = useCallback((event: KeyboardEvent) => {
-    if (!isFillDraggingRef.current || event.key !== "Escape") return;
-    stopFillDrag(false);
-  }, [stopFillDrag]);
 
   return {
     fillPreview,
-    onWindowKeyDown,
-    onWindowMouseMove,
-    onWindowMouseUp,
-    startFillDrag,
+    onWindowKeyDown: autofillController.onWindowKeyDown,
+    onWindowMouseMove: autofillController.onWindowMouseMove,
+    onWindowMouseUp: autofillController.onWindowMouseUp,
+    startFillDrag: autofillController.startFillDrag,
+  };
+}
+
+function createGridAutofillDragActions({
+  autofillStore,
+  gridRef,
+  setFillPreview,
+}: GridAutofillDragControllerContext): GridAutofillDragActions<AutofillPlan> {
+  return {
+    canStartAutofillDrag: autofillStore.canStartAutofillDrag,
+    commitAutofill: autofillStore.commitAutofill,
+    focusGrid: () => {
+      gridRef.current?.focus();
+    },
+    resolvePreview: autofillStore.getAutofillPlan,
+    setFillPreview,
   };
 }
