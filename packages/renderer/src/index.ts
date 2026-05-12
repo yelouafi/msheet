@@ -176,6 +176,14 @@ export {
   type GridSurfaceTableSelectionPointerEvent,
 } from "./grid-surface-table-selection-controller";
 export {
+  createGridTableResizeDragController,
+  type GridTableResizeDragActions,
+  type GridTableResizeDragController,
+  type GridTableResizeDragControllerInput,
+  type GridTableResizeDragKeyboardEvent,
+  type GridTableResizeDragMouseEvent,
+} from "./grid-table-resize-drag-controller";
+export {
   createGridSurfaceCellPointerController,
   type GridSurfaceCellPointerActions,
   type GridSurfaceCellPointerCaptureTarget,
