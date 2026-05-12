@@ -4,19 +4,12 @@ import { useGridWindow } from "./layout/use-grid-window";
 import { useDocumentFontVersion } from "./use-document-font-version";
 import { useGridAutofillDrag } from "./use-grid-autofill-drag";
 import { useGridContextMenuController } from "./use-grid-context-menu-controller";
-import {
-  useGridHeaderInteractions,
-  type GridHeaderController,
-} from "./use-grid-header-interactions";
+import { useGridInteractionControllers } from "./use-grid-interaction-controllers";
 import { useGridKeyboardClipboardHandlers } from "./use-grid-keyboard-clipboard-handlers";
 import { useGridResize } from "./use-grid-resize";
 import { useGridRootController } from "./use-grid-root-controller";
 import { useTableResizeDrag } from "./use-table-resize-drag";
 import type { GridSurfaceInteractionInput } from "./grid-surface-interaction-input";
-import {
-  useGridSurfaceController,
-  type GridSurfaceController,
-} from "./use-grid-surface-controller";
 import { useGridActiveCellStoreBridge } from "./use-grid-active-cell-store-bridge";
 import { useGridActiveSheetKeysStoreBridge } from "./use-grid-active-sheet-keys-store-bridge";
 import { useGridDimensionsStoreBridge } from "./use-grid-dimensions-store-bridge";
@@ -34,11 +27,6 @@ import {
   useGridInteractionResolver,
   useGridSheetPointResolver,
 } from "./use-grid-interaction-resolver";
-
-interface GridInteractionControllers {
-  header: GridHeaderController;
-  surface: GridSurfaceController;
-}
 
 export function useGridController() {
   const {
@@ -195,33 +183,16 @@ export function useGridController() {
       startTableResizeDrag,
     ],
   );
-  const headerController = useGridHeaderInteractions({
+  const gridInteractionControllers = useGridInteractionControllers({
     gridRef,
-    interactionResolver,
-    rows,
-    cols,
+    surfaceInteraction,
+    onCloseContextMenu: closeContextMenu,
     onOpenContextMenu: openContextMenu,
     onColumnResizeStart: handleColumnResizeStart,
     onColumnResizeAutoFit: handleColumnResizeAutoFit,
     onRowResizeStart: handleRowResizeStart,
     onRowResizeAutoFit: handleRowResizeAutoFit,
   });
-  const surfaceController = useGridSurfaceController({
-    gridRef,
-    interaction: surfaceInteraction,
-    onCloseContextMenu: closeContextMenu,
-    onOpenContextMenu: openContextMenu,
-  });
-  const gridInteractionControllers = useMemo<GridInteractionControllers>(
-    () => ({
-      header: headerController,
-      surface: surfaceController,
-    }),
-    [
-      headerController,
-      surfaceController,
-    ],
-  );
   const rootProps = useGridRootController({
     editingCell,
     gridRef,
