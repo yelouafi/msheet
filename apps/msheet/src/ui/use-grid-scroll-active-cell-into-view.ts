@@ -3,6 +3,7 @@ import { COL_HEADER_HEIGHT, ROW_HEADER_WIDTH } from "./layout/grid-constants";
 import type { CellCoord } from "./spreadsheet-ui-session";
 import type { GridLayoutMetrics } from "./spreadsheet-ui-layout";
 import type { FreezePaneMetrics } from "./freeze-pane-layout";
+import type { GridRootScrollController } from "./use-grid-root-interaction-system";
 
 interface UseGridScrollActiveCellIntoViewOptions {
   activeCell: CellCoord;
@@ -10,7 +11,7 @@ interface UseGridScrollActiveCellIntoViewOptions {
   freeze: Pick<FreezePaneMetrics, "height" | "width">;
   gridRef: RefObject<HTMLDivElement | null>;
   layout: GridLayoutMetrics;
-  measureViewport: () => void;
+  scrollController: GridRootScrollController;
 }
 
 export function useGridScrollActiveCellIntoView({
@@ -19,7 +20,7 @@ export function useGridScrollActiveCellIntoView({
   freeze,
   gridRef,
   layout,
-  measureViewport,
+  scrollController,
 }: UseGridScrollActiveCellIntoViewOptions): void {
   useLayoutEffect(() => {
     const grid = gridRef.current;
@@ -70,7 +71,10 @@ export function useGridScrollActiveCellIntoView({
     if (nextLeft === grid.scrollLeft && nextTop === grid.scrollTop) return;
     grid.scrollLeft = nextLeft;
     grid.scrollTop = nextTop;
-    measureViewport();
+    scrollController.onScroll({
+      scrollLeft: nextLeft,
+      scrollTop: nextTop,
+    });
   }, [
     activeCell.col,
     activeCell.row,
@@ -79,6 +83,6 @@ export function useGridScrollActiveCellIntoView({
     freeze.width,
     gridRef,
     layout,
-    measureViewport,
+    scrollController,
   ]);
 }

@@ -37,7 +37,6 @@ export function useGridWindow({
   renderTransaction: GridRenderTransaction;
   visibleWindow: GridWindow;
   scrollController: GridRootScrollController;
-  measureViewport: () => void;
 } {
   const [viewport, setViewport] = useState<GridViewportState>({
     scrollLeft: 0,
@@ -46,25 +45,23 @@ export function useGridWindow({
     height: 0,
   });
 
-  const measureViewport = useCallback(() => {
+  const measureViewportSize = useCallback(() => {
     const grid = gridRef.current;
     if (!grid) return;
 
     const rect = grid.getBoundingClientRect();
-    const next: GridViewportState = {
-      scrollLeft: grid.scrollLeft,
-      scrollTop: grid.scrollTop,
-      width: rect.width,
-      height: rect.height,
-    };
+    const nextWidth = rect.width;
+    const nextHeight = rect.height;
 
     setViewport((current) =>
-      current.scrollLeft === next.scrollLeft &&
-      current.scrollTop === next.scrollTop &&
-      current.width === next.width &&
-      current.height === next.height
+      current.width === nextWidth &&
+      current.height === nextHeight
         ? current
-        : next,
+        : {
+            ...current,
+            width: nextWidth,
+            height: nextHeight,
+          },
     );
   }, [gridRef]);
 
@@ -82,17 +79,17 @@ export function useGridWindow({
   }, []);
 
   useLayoutEffect(() => {
-    measureViewport();
+    measureViewportSize();
 
     const handleResize = () => {
-      measureViewport();
+      measureViewportSize();
     };
 
     window.addEventListener("resize", handleResize);
     return () => {
       window.removeEventListener("resize", handleResize);
     };
-  }, [measureViewport]);
+  }, [measureViewportSize]);
 
   const resolvedViewport = useMemo(() => {
     const fallbackWidth = typeof window === "undefined" ? 0 : window.innerWidth;
@@ -148,7 +145,6 @@ export function useGridWindow({
     renderTransaction,
     visibleWindow,
     scrollController,
-    measureViewport,
   };
 }
 

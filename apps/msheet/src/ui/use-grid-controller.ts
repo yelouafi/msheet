@@ -95,7 +95,6 @@ export function useGridController() {
     renderTransaction,
     visibleWindow,
     scrollController,
-    measureViewport,
   } = useGridWindow({
     freeze,
     gridRef,
@@ -109,7 +108,7 @@ export function useGridController() {
     freeze,
     gridRef,
     layout,
-    measureViewport,
+    scrollController,
   });
 
   const frameSource = useGridFrameSource();
