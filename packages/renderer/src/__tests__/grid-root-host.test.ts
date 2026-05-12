@@ -1,9 +1,9 @@
 import { buildGridLayoutMetrics } from "@msheet/grid-layout";
 import { describe, expect, it } from "vitest";
 import {
+  createGridInteractionLayerHostModel,
   createGridRootElementHostModel,
   createGridRootHostModel,
-  createGridSurfaceElementHostModel,
 } from "../grid-root-host";
 import { buildGridRenderTransaction } from "../transaction";
 
@@ -26,7 +26,7 @@ describe("grid root host models", () => {
     });
   });
 
-  it("groups root and surface hosts into one root host model", () => {
+  it("groups root and interaction layer hosts into one root host model", () => {
     const layout = createLayout();
     const renderTransaction = createFrozenRenderTransaction(layout);
 
@@ -41,7 +41,7 @@ describe("grid root host models", () => {
         tabIndex: 0,
         testId: "grid-root",
       },
-      surface: {
+      interactionLayer: {
         className: "absolute z-[2] select-none",
         style: {
           cursor: "crosshair",
@@ -51,16 +51,16 @@ describe("grid root host models", () => {
           touchAction: "none",
           width: "600px",
         },
-        testId: "grid-surface",
+        testId: "grid-interaction-layer",
       },
     });
   });
 
-  it("creates the surface element host model from layout and transaction", () => {
+  it("creates the interaction layer host model from layout and transaction", () => {
     const layout = createLayout();
     const renderTransaction = createFrozenRenderTransaction(layout);
 
-    expect(createGridSurfaceElementHostModel({
+    expect(createGridInteractionLayerHostModel({
       layout,
       renderTransaction,
       surfaceCursor: "crosshair",
@@ -74,7 +74,7 @@ describe("grid root host models", () => {
         touchAction: "none",
         width: "600px",
       },
-      testId: "grid-surface",
+      testId: "grid-interaction-layer",
     });
   });
 });

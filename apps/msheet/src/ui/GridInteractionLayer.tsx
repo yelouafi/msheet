@@ -4,22 +4,22 @@ import { FilterHeaderOverlay } from "./FilterHeaderOverlay";
 import { GridContextMenuLayer } from "./GridContextMenuLayer";
 import { TableTotalRowOverlay } from "./TableTotalRowOverlay";
 import type { GridContextMenuState } from "./grid-context-menu-types";
-import { getGridSurfaceElementProps } from "./grid-dom-bridge";
+import { getGridInteractionLayerElementProps } from "./grid-dom-bridge";
 import {
-  type GridSurfaceElementHostModel,
+  type GridInteractionLayerHostModel,
   type GridWindowModel,
 } from "./spreadsheet-ui-renderer";
 import type { CellDisplayResolver } from "./spreadsheet-ui-session";
 import type { GridLayoutMetrics } from "./spreadsheet-ui-layout";
 import type { GridRootSurfaceController } from "./use-grid-root-interaction-system";
 
-interface GridSurfaceProps {
+interface GridInteractionLayerProps {
   cols: number;
   contextMenu: GridContextMenuState | null;
   hiddenColumnsKey: string;
   hiddenRowsKey: string;
   gridWindow: GridWindowModel;
-  host: GridSurfaceElementHostModel;
+  host: GridInteractionLayerHostModel;
   layout: GridLayoutMetrics;
   resolveMeasuredDisplay: CellDisplayResolver;
   rows: number;
@@ -27,7 +27,7 @@ interface GridSurfaceProps {
   onCloseContextMenu: () => void;
 }
 
-export const GridSurface = memo(function GridSurface({
+export const GridInteractionLayer = memo(function GridInteractionLayer({
   cols,
   contextMenu,
   hiddenColumnsKey,
@@ -39,14 +39,14 @@ export const GridSurface = memo(function GridSurface({
   rows,
   surfaceController,
   onCloseContextMenu,
-}: GridSurfaceProps) {
-  const surfaceElementProps = getGridSurfaceElementProps({
+}: GridInteractionLayerProps) {
+  const interactionLayerElementProps = getGridInteractionLayerElementProps({
     host,
     surfaceController,
   });
 
   return (
-    <div {...surfaceElementProps}>
+    <div {...interactionLayerElementProps}>
       <FilterHeaderOverlay
         gridWindow={gridWindow}
         layout={layout}

@@ -145,7 +145,7 @@ export async function waitForGridLayoutReady(
     view,
     `(() => {
       const root = document.querySelector('[data-testid="grid-root"]');
-      const surface = document.querySelector('[data-testid="grid-surface"]');
+      const surface = document.querySelector('[data-testid="grid-interaction-layer"]');
       if (!(root instanceof HTMLElement) || !(surface instanceof HTMLElement)) {
         return "false";
       }
@@ -214,7 +214,7 @@ export async function navigateEnglishSpreadsheet(view: Bun.WebView): Promise<voi
   await waitForExpression(view, "document.title", "msheet");
   await waitForExpression(
     view,
-    `String(!!document.querySelector('[data-testid="grid-surface"]'))`,
+    `String(!!document.querySelector('[data-testid="grid-interaction-layer"]'))`,
     "true",
   );
 }
@@ -310,7 +310,7 @@ export async function clickCell(
 ): Promise<void> {
   await waitForGridLayoutReady(view);
   await view.evaluate(`(() => {
-      const grid = document.querySelector('[data-testid="grid-surface"]');
+      const grid = document.querySelector('[data-testid="grid-interaction-layer"]');
       if (!(grid instanceof HTMLElement)) {
         throw new Error("Missing grid surface");
       }
@@ -349,7 +349,7 @@ export async function clickCellThroughHitTarget(
 ): Promise<void> {
   await waitForGridLayoutReady(view);
   await view.evaluate(`(() => {
-      const grid = document.querySelector('[data-testid="grid-surface"]');
+      const grid = document.querySelector('[data-testid="grid-interaction-layer"]');
       if (!(grid instanceof HTMLElement)) {
         throw new Error("Missing grid surface");
       }
@@ -593,7 +593,7 @@ export async function waitForGoToError(view: Bun.WebView, message: string): Prom
 
 export async function rightClickCell(view: Bun.WebView, row: number, col: number): Promise<void> {
   await view.evaluate(`(() => {
-      const grid = document.querySelector('[data-testid="grid-surface"]');
+      const grid = document.querySelector('[data-testid="grid-interaction-layer"]');
       if (!(grid instanceof HTMLElement)) {
         throw new Error("Missing grid surface");
       }
@@ -706,7 +706,7 @@ export async function rightClickSelector(view: Bun.WebView, selector: string): P
 
 export async function rightClickActiveSelection(view: Bun.WebView): Promise<void> {
   await view.evaluate(`(async () => {
-      const grid = document.querySelector('[data-testid="grid-surface"]');
+      const grid = document.querySelector('[data-testid="grid-interaction-layer"]');
       if (!(grid instanceof HTMLElement)) {
         throw new Error("Missing grid surface");
       }
@@ -770,7 +770,7 @@ export async function hoverElement(view: Bun.WebView, selector: string): Promise
 export async function doubleClickCell(view: Bun.WebView, row: number, col: number): Promise<void> {
   await waitForGridLayoutReady(view);
   await view.evaluate(`(() => {
-      const grid = document.querySelector('[data-testid="grid-surface"]');
+      const grid = document.querySelector('[data-testid="grid-interaction-layer"]');
       if (!(grid instanceof HTMLElement)) {
         throw new Error("Missing grid surface");
       }

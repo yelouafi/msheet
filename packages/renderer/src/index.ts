@@ -164,15 +164,15 @@ export {
   type GridHeaderControllerInput,
 } from "./grid-header-controller";
 export {
+  createGridInteractionLayerHostModel,
   createGridRootElementHostModel,
   createGridRootHostModel,
-  createGridSurfaceElementHostModel,
+  type GridInteractionLayerHostModel,
+  type GridInteractionLayerHostModelInput,
+  type GridInteractionLayerHostStyle,
   type GridRootElementHostModel,
   type GridRootHostModel,
   type GridRootHostModelInput,
-  type GridSurfaceElementHostModel,
-  type GridSurfaceElementHostModelInput,
-  type GridSurfaceElementHostStyle,
 } from "./grid-root-host";
 export {
   createGridRootViewportController,

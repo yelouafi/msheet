@@ -272,22 +272,22 @@ export function useGridController() {
   });
 
   return {
-    rootProps: gridRootController.rootProps,
-    viewportCanvasProps: {
-      model: viewportCanvasModel,
-    },
-    surfaceProps: {
+    interactionLayerProps: {
       cols,
       contextMenu,
       hiddenColumnsKey: activeSheetHiddenColumnsKey,
       hiddenRowsKey: activeSheetHiddenRowsKey,
       layout,
       gridWindow,
-      host: gridRootHostModel.surface,
+      host: gridRootHostModel.interactionLayer,
       resolveMeasuredDisplay,
       rows,
       surfaceController: gridRootController.surfaceController,
       onCloseContextMenu: closeContextMenu,
+    },
+    rootProps: gridRootController.rootProps,
+    viewportCanvasProps: {
+      model: viewportCanvasModel,
     },
     resizeOverlayProps: {
       gridRef,

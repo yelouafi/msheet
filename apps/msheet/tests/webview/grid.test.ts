@@ -25,7 +25,7 @@ async function clickCellThroughGridPointerHandler(
   }: GridViewportScrollTarget = {},
 ): Promise<void> {
   await view.evaluate(`(async () => {
-    const surface = document.querySelector('[data-testid="grid-surface"]');
+    const surface = document.querySelector('[data-testid="grid-interaction-layer"]');
     if (!(surface instanceof HTMLElement)) {
       throw new Error('Missing grid surface');
     }
@@ -180,7 +180,7 @@ test("selects horizontally scrolled cells while the conditional format panel is 
     await waitForExpression(view, "document.title", "msheet");
     await waitForExpression(
       view,
-      `String(!!document.querySelector('[data-testid="grid-surface"]'))`,
+      `String(!!document.querySelector('[data-testid="grid-interaction-layer"]'))`,
       "true",
     );
 
@@ -247,7 +247,7 @@ test("keeps horizontally scrolled body borders behind sticky row headers", async
     await waitForExpression(view, "document.title", "msheet");
     await waitForExpression(
       view,
-      `String(!!document.querySelector('[data-testid="grid-surface"]'))`,
+      `String(!!document.querySelector('[data-testid="grid-interaction-layer"]'))`,
       "true",
     );
     await waitForExpression(
@@ -357,7 +357,7 @@ test("keeps scrolled body borders behind the sticky corner header", async () => 
     await waitForExpression(view, "document.title", "msheet");
     await waitForExpression(
       view,
-      `String(!!document.querySelector('[data-testid="grid-surface"]'))`,
+      `String(!!document.querySelector('[data-testid="grid-interaction-layer"]'))`,
       "true",
     );
     await waitForExpression(
@@ -449,7 +449,7 @@ test("clips the first-column selection edge while scrolling back into view", asy
     await waitForExpression(view, "document.title", "msheet");
     await waitForExpression(
       view,
-      `String(!!document.querySelector('[data-testid="grid-surface"]'))`,
+      `String(!!document.querySelector('[data-testid="grid-interaction-layer"]'))`,
       "true",
     );
     await waitForGridLayoutReady(view);
@@ -509,7 +509,7 @@ test("keeps the column header bottom stroke unclipped after horizontal scroll", 
     await waitForExpression(view, "document.title", "msheet");
     await waitForExpression(
       view,
-      `String(!!document.querySelector('[data-testid="grid-surface"]'))`,
+      `String(!!document.querySelector('[data-testid="grid-interaction-layer"]'))`,
       "true",
     );
     await waitForGridLayoutReady(view);
@@ -699,7 +699,7 @@ test("keeps frozen panes interactive after scrolling in a real browser", async (
     await waitForExpression(view, "document.title", "msheet");
     await waitForExpression(
       view,
-      `String(!!document.querySelector('[data-testid="grid-surface"]'))`,
+      `String(!!document.querySelector('[data-testid="grid-interaction-layer"]'))`,
       "true",
     );
 
@@ -786,7 +786,7 @@ test("keeps frozen panes visually pinned during virtual scrolling", async () => 
     await waitForExpression(view, "document.title", "msheet");
     await waitForExpression(
       view,
-      `String(!!document.querySelector('[data-testid="grid-surface"]'))`,
+      `String(!!document.querySelector('[data-testid="grid-interaction-layer"]'))`,
       "true",
     );
 
@@ -1070,7 +1070,7 @@ test("resolves collapsed hidden-column borders from the visible owner in a real 
     await waitForExpression(view, "document.title", "msheet");
     await waitForExpression(
       view,
-      `String(!!document.querySelector('[data-testid="grid-surface"]'))`,
+      `String(!!document.querySelector('[data-testid="grid-interaction-layer"]'))`,
       "true",
     );
     await waitForExpression(
@@ -1110,7 +1110,7 @@ test("resolves collapsed hidden-column borders from the visible owner in a real 
     await waitForExpression(view, "document.title", "msheet");
     await waitForExpression(
       view,
-      `String(!!document.querySelector('[data-testid="grid-surface"]'))`,
+      `String(!!document.querySelector('[data-testid="grid-interaction-layer"]'))`,
       "true",
     );
     await waitForExpression(

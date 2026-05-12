@@ -14,8 +14,8 @@ import {
   type GridRootScrollbarAxis,
   type GridRootVirtualScrollController,
   type GridRootWheelDeltaMode,
+  type GridInteractionLayerHostModel,
   type GridRootElementHostModel,
-  type GridSurfaceElementHostModel,
   type GridViewportSizeSnapshot,
 } from "./spreadsheet-ui-renderer";
 import type {
@@ -88,7 +88,7 @@ export interface GridViewportSizeHost {
   getBoundingClientRect: () => Pick<DOMRectReadOnly, "height" | "width">;
 }
 
-export type GridSurfaceElementProps = Pick<
+export type GridInteractionLayerElementProps = Pick<
   HTMLAttributes<HTMLDivElement>,
   | "className"
   | "onContextMenu"
@@ -101,8 +101,8 @@ export type GridSurfaceElementProps = Pick<
   style: CSSProperties;
 };
 
-export interface GridSurfaceElementPropsInput {
-  host: GridSurfaceElementHostModel;
+export interface GridInteractionLayerElementPropsInput {
+  host: GridInteractionLayerHostModel;
   surfaceController: GridRootSurfaceController;
 }
 
@@ -426,10 +426,10 @@ export function attachGridRootGlobalListeners(
   };
 }
 
-export function getGridSurfaceElementProps({
+export function getGridInteractionLayerElementProps({
   host,
   surfaceController,
-}: GridSurfaceElementPropsInput): GridSurfaceElementProps {
+}: GridInteractionLayerElementPropsInput): GridInteractionLayerElementProps {
   return {
     "data-testid": host.testId,
     className: host.className,

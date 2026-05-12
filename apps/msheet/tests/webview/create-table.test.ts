@@ -184,7 +184,7 @@ test("restores table metadata after a real browser reload", async () => {
     await waitForExpression(view, "document.title", "msheet");
     await waitForExpression(
       view,
-      `String(!!document.querySelector('[data-testid="grid-surface"]'))`,
+      `String(!!document.querySelector('[data-testid="grid-interaction-layer"]'))`,
       "true",
     );
 

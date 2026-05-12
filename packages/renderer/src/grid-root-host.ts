@@ -9,7 +9,7 @@ export interface GridRootElementHostModel {
 
 export interface GridRootHostModel {
   root: GridRootElementHostModel;
-  surface: GridSurfaceElementHostModel;
+  interactionLayer: GridInteractionLayerHostModel;
 }
 
 export interface GridRootHostModelInput {
@@ -18,19 +18,19 @@ export interface GridRootHostModelInput {
   surfaceCursor?: string | null;
 }
 
-export interface GridSurfaceElementHostModel {
+export interface GridInteractionLayerHostModel {
   className: string;
-  style: GridSurfaceElementHostStyle;
+  style: GridInteractionLayerHostStyle;
   testId: string;
 }
 
-export interface GridSurfaceElementHostModelInput {
+export interface GridInteractionLayerHostModelInput {
   layout: Pick<GridLayoutMetrics, "height" | "width">;
   renderTransaction: Pick<GridRenderTransaction, "freeze" | "sheetSurfaceRect">;
   surfaceCursor?: string | null;
 }
 
-export interface GridSurfaceElementHostStyle {
+export interface GridInteractionLayerHostStyle {
   cursor?: string;
   height: string;
   left: string;
@@ -42,8 +42,8 @@ export interface GridSurfaceElementHostStyle {
 const GRID_ROOT_CLASS_NAME =
   "min-w-0 flex-1 overflow-hidden outline-none relative select-none";
 const GRID_ROOT_TEST_ID = "grid-root";
-const GRID_SURFACE_CLASS_NAME = "absolute z-[2] select-none";
-const GRID_SURFACE_TEST_ID = "grid-surface";
+const GRID_INTERACTION_LAYER_CLASS_NAME = "absolute z-[2] select-none";
+const GRID_INTERACTION_LAYER_TEST_ID = "grid-interaction-layer";
 
 export function createGridRootElementHostModel(): GridRootElementHostModel {
   return {
@@ -58,17 +58,17 @@ export function createGridRootHostModel(
 ): GridRootHostModel {
   return {
     root: createGridRootElementHostModel(),
-    surface: createGridSurfaceElementHostModel(input),
+    interactionLayer: createGridInteractionLayerHostModel(input),
   };
 }
 
-export function createGridSurfaceElementHostModel({
+export function createGridInteractionLayerHostModel({
   layout,
   renderTransaction,
   surfaceCursor = null,
-}: GridSurfaceElementHostModelInput): GridSurfaceElementHostModel {
+}: GridInteractionLayerHostModelInput): GridInteractionLayerHostModel {
   return {
-    className: GRID_SURFACE_CLASS_NAME,
+    className: GRID_INTERACTION_LAYER_CLASS_NAME,
     style: {
       height: `${layout.height + renderTransaction.freeze.height}px`,
       left: `${renderTransaction.sheetSurfaceRect.left}px`,
@@ -77,6 +77,6 @@ export function createGridSurfaceElementHostModel({
       width: `${layout.width + renderTransaction.freeze.width}px`,
       ...(surfaceCursor ? { cursor: surfaceCursor } : {}),
     },
-    testId: GRID_SURFACE_TEST_ID,
+    testId: GRID_INTERACTION_LAYER_TEST_ID,
   };
 }

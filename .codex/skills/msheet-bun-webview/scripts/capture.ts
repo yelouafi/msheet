@@ -208,7 +208,7 @@ async function waitForServer(url: string, child: Bun.Subprocess | null, timeoutM
 
 async function clickCell(view: Bun.WebView, row: number, col: number): Promise<void> {
   await view.evaluate(`(() => {
-    const grid = document.querySelector('[data-testid="grid-surface"]');
+    const grid = document.querySelector('[data-testid="grid-interaction-layer"]');
     if (!(grid instanceof HTMLElement)) {
       throw new Error("Missing grid surface");
     }

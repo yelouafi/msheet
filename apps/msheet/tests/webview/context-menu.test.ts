@@ -63,7 +63,7 @@ test("shows a grid context menu with clipboard and structural actions", async ()
     await waitForExpression(view, "document.title", "msheet");
     await waitForExpression(
       view,
-      `String(!!document.querySelector('[data-testid="grid-surface"]'))`,
+      `String(!!document.querySelector('[data-testid="grid-interaction-layer"]'))`,
       "true",
     );
 
@@ -148,7 +148,7 @@ test("shows row and column scoped menus when right-clicking inside selected axes
     await waitForExpression(view, "document.title", "msheet");
     await waitForExpression(
       view,
-      `String(!!document.querySelector('[data-testid="grid-surface"]'))`,
+      `String(!!document.querySelector('[data-testid="grid-interaction-layer"]'))`,
       "true",
     );
 
