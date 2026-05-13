@@ -1,6 +1,5 @@
 import {
   useMemo,
-  type MouseEvent as ReactMouseEvent,
   type RefObject,
 } from "react";
 import type { GridContextMenuState } from "./grid-context-menu-types";
@@ -29,7 +28,7 @@ interface UseGridInteractionControllersOptions {
 }
 
 export type GridInteractionControllers = RendererGridRootInteractionControllers<
-  ReactMouseEvent<HTMLDivElement>,
+  MouseEvent,
   MouseEvent,
   GridRootSurfacePointerEvent,
   GridRootSurfaceMouseEvent,

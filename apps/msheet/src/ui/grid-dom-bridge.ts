@@ -18,8 +18,6 @@ import {
   type GridViewportSizeSnapshot,
 } from "./spreadsheet-ui-renderer";
 import type {
-  GridRootElementListener,
-  GridRootGlobalListener,
   GridRootScrollController,
 } from "./grid-root-interaction-types";
 
@@ -30,25 +28,15 @@ export interface GridRootKeyboardClipboardHandlers {
   onPaste: (event: ReactClipboardEvent<HTMLDivElement>) => void;
 }
 
-export type GridRootElementListenerProps = Pick<
+export type GridRootElementProps = Pick<
   HTMLAttributes<HTMLDivElement>,
-  | "onContextMenu"
-  | "onDoubleClick"
-  | "onMouseDown"
-  | "onMouseLeave"
-  | "onMouseMove"
->;
-
-export type GridRootElementProps = GridRootElementListenerProps
-  & Pick<
-    HTMLAttributes<HTMLDivElement>,
-    | "onCopy"
-    | "onCut"
-    | "onKeyDown"
-    | "onPaste"
-    | "onPointerDownCapture"
-    | "onWheel"
-  >
+  | "onCopy"
+  | "onCut"
+  | "onKeyDown"
+  | "onPaste"
+  | "onPointerDownCapture"
+  | "onWheel"
+>
   & {
     "data-testid": string;
     className: string;
@@ -62,7 +50,6 @@ export interface GridRootElementPropsInput {
   host: GridRootElementHostModel;
   keyboardClipboardHandlers: GridRootKeyboardClipboardHandlers;
   onScrollActivity?: () => void;
-  rootElementListeners: readonly GridRootElementListener[];
   scrollbarActive?: boolean;
   scrollController: GridRootScrollController;
   virtualScrollController: GridRootVirtualScrollController;
@@ -87,40 +74,11 @@ export interface GridViewportSizeHost {
   getBoundingClientRect: () => Pick<DOMRectReadOnly, "height" | "width">;
 }
 
-function getGridRootElementListenerProps(
-  listeners: readonly GridRootElementListener[],
-): GridRootElementListenerProps {
-  const props: Partial<GridRootElementListenerProps> = {};
-
-  for (const listener of listeners) {
-    switch (listener.type) {
-      case "contextmenu":
-        props.onContextMenu = listener.handler;
-        break;
-      case "dblclick":
-        props.onDoubleClick = listener.handler;
-        break;
-      case "mousedown":
-        props.onMouseDown = listener.handler;
-        break;
-      case "mouseleave":
-        props.onMouseLeave = listener.handler;
-        break;
-      case "mousemove":
-        props.onMouseMove = listener.handler;
-        break;
-    }
-  }
-
-  return props as GridRootElementListenerProps;
-}
-
 export function getGridRootElementProps({
   gridRef,
   host,
   keyboardClipboardHandlers,
   onScrollActivity,
-  rootElementListeners,
   scrollbarActive = true,
   scrollController,
   virtualScrollController,
@@ -148,7 +106,6 @@ export function getGridRootElementProps({
     onCopy: keyboardClipboardHandlers.onCopy,
     onCut: keyboardClipboardHandlers.onCut,
     onPaste: keyboardClipboardHandlers.onPaste,
-    ...getGridRootElementListenerProps(rootElementListeners),
     onPointerDownCapture: rootScrollbarPointerController.onPointerDownCapture,
     onWheel: rootWheelController.onWheel,
   };
@@ -380,30 +337,4 @@ export function syncGridRootFocus({
 }: GridRootFocusInput) {
   if (isEditingCell) return;
   gridRef.current?.focus();
-}
-
-function getGridRootGlobalListenerTarget(
-  target: GridRootGlobalListener["target"],
-) {
-  return target === "document" ? document : window;
-}
-
-export function attachGridRootGlobalListeners(
-  listeners: readonly GridRootGlobalListener[],
-) {
-  for (const listener of listeners) {
-    getGridRootGlobalListenerTarget(listener.target).addEventListener(
-      listener.type,
-      listener.handler as EventListener,
-    );
-  }
-
-  return () => {
-    for (const listener of listeners) {
-      getGridRootGlobalListenerTarget(listener.target).removeEventListener(
-        listener.type,
-        listener.handler as EventListener,
-      );
-    }
-  };
 }

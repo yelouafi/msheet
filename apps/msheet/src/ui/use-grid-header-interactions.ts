@@ -2,7 +2,6 @@ import {
   useCallback,
   useMemo,
   useRef,
-  type MouseEvent as ReactMouseEvent,
   type RefObject,
 } from "react";
 import type { GridContextMenuState } from "./grid-context-menu-types";
@@ -33,7 +32,7 @@ interface UseGridHeaderInteractionsOptions {
   resizeController: GridHeaderResizeController;
 }
 
-export type GridHeaderController = RendererGridHeaderController<ReactMouseEvent<HTMLDivElement>, MouseEvent>;
+export type GridHeaderController = RendererGridHeaderController<MouseEvent, MouseEvent>;
 
 export function useGridHeaderInteractions({
   gridRef,
@@ -173,7 +172,7 @@ export function useGridHeaderInteractions({
   };
 
   const headerController = useMemo<GridHeaderController>(
-    () => createGridHeaderController<ReactMouseEvent<HTMLDivElement>, MouseEvent>({
+    () => createGridHeaderController<MouseEvent, MouseEvent>({
       getActions: () => headerControllerContextRef.current.headerInteractionActions,
       getInteractionResolver: () => headerControllerContextRef.current.interactionResolver,
       onSelectionDragIntent: (intent) => {

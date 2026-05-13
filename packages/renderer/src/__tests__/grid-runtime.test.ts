@@ -4,6 +4,7 @@ import type { SelectionState } from "@msheet/core/types";
 import { buildGridLayoutMetrics } from "@msheet/grid-layout";
 import {
   createGridRuntime,
+  type GridRuntimeRootInteractionController,
   type GridRuntimeSurfaceController,
 } from "../grid-runtime";
 import type { GridCanvasSurface } from "../canvas";
@@ -182,6 +183,103 @@ describe("grid runtime", () => {
     expect(nextPointerEvents).toHaveLength(1);
   });
 
+  it("binds root and global interaction events through the runtime", () => {
+    const documentTarget = createTestEventTarget();
+    const windowTarget = createTestEventTarget();
+    const runtime = createGridRuntime<
+      TestRootElement,
+      TestCanvasSurface,
+      { kind: "overlay" },
+      TestPointerEvent,
+      TestMouseEvent,
+      TestWindowPointerEvent,
+      TestRootMouseEvent,
+      TestWindowMouseEvent,
+      TestKeyboardEvent
+    >({
+      getGlobalEventTarget: (target) =>
+        target === "document" ? documentTarget : windowTarget,
+      shouldHandleRootInteractionEvent: (event) =>
+        !(event as TestRootMouseEvent).blocked,
+    });
+    const rootElement = createTestRootElement();
+    const rootMouseEvents: TestRootMouseEvent[] = [];
+    const windowMouseEvents: TestWindowMouseEvent[] = [];
+    const keyboardEvents: TestKeyboardEvent[] = [];
+    const windowPointerEvents: TestWindowPointerEvent[] = [];
+    let windowBlurCount = 0;
+
+    runtime.mount({
+      canvasElement: createTestCanvasSurface(),
+      rootElement,
+    });
+    runtime.attachRootInteractionController(createTestRootInteractionController({
+      keyboardEvents,
+      rootMouseEvents,
+      windowBlur: () => {
+        windowBlurCount += 1;
+      },
+      windowMouseEvents,
+      windowPointerEvents,
+    }));
+
+    const rootMouseEvent = { kind: "root-mouse" } as const;
+    const windowMouseEvent = { kind: "window-mouse" } as const;
+    const keyboardEvent = { kind: "keyboard" } as const;
+    const windowPointerEvent = { kind: "window-pointer" } as const;
+
+    rootElement.dispatch("mousedown", rootMouseEvent);
+    rootElement.dispatch("mousemove", rootMouseEvent);
+    rootElement.dispatch("dblclick", rootMouseEvent);
+    rootElement.dispatch("contextmenu", rootMouseEvent);
+    rootElement.dispatch("mousedown", {
+      cancelBubble: true,
+      kind: "root-mouse",
+    } satisfies TestRootMouseEvent);
+    rootElement.dispatch("mousedown", {
+      blocked: true,
+      kind: "root-mouse",
+    } satisfies TestRootMouseEvent);
+    documentTarget.dispatch("mousemove", windowMouseEvent);
+    documentTarget.dispatch("mouseup", windowMouseEvent);
+    documentTarget.dispatch("keydown", keyboardEvent);
+    documentTarget.dispatch("pointermove", windowPointerEvent);
+    documentTarget.dispatch("pointerup", windowPointerEvent);
+    documentTarget.dispatch("pointercancel", windowPointerEvent);
+    windowTarget.dispatch("blur");
+
+    expect(rootMouseEvents).toEqual([
+      rootMouseEvent,
+      rootMouseEvent,
+      rootMouseEvent,
+      rootMouseEvent,
+    ]);
+    expect(windowMouseEvents).toEqual([
+      windowMouseEvent,
+      windowMouseEvent,
+    ]);
+    expect(keyboardEvents).toEqual([keyboardEvent]);
+    expect(windowPointerEvents).toEqual([
+      windowPointerEvent,
+      windowPointerEvent,
+      windowPointerEvent,
+    ]);
+    expect(windowBlurCount).toBe(1);
+
+    const nextRootMouseEvents: TestRootMouseEvent[] = [];
+    runtime.attachRootInteractionController(createTestRootInteractionController({
+      rootMouseEvents: nextRootMouseEvents,
+    }));
+    rootElement.dispatch("mousedown", rootMouseEvent);
+
+    expect(rootMouseEvents).toHaveLength(4);
+    expect(nextRootMouseEvents).toEqual([rootMouseEvent]);
+
+    runtime.dispose();
+    rootElement.dispatch("mousedown", rootMouseEvent);
+    expect(nextRootMouseEvents).toHaveLength(1);
+  });
+
   it("clears handles on dispose and rejects further updates", () => {
     const runtime = createGridRuntime();
 
@@ -221,6 +319,23 @@ interface TestCanvasSurface extends GridCanvasSurface {
   };
 }
 
+interface TestEventTarget {
+  addEventListener: (
+    type: string,
+    listener: TestEventListener,
+  ) => void;
+  dispatch: (type: string, event?: unknown) => void;
+  removeEventListener: (
+    type: string,
+    listener: TestEventListener,
+  ) => void;
+}
+
+interface TestRootElement extends TestEventTarget {
+  kind: "root";
+}
+
+type TestEventListener = (event: unknown) => void;
 type TestCanvasEventListener = (event: unknown) => void;
 type TestCanvasEventType =
   | "contextmenu"
@@ -228,11 +343,36 @@ type TestCanvasEventType =
   | "pointerdown"
   | "pointerleave"
   | "pointermove";
+type TestKeyboardEvent = { kind: "keyboard" };
 type TestMouseEvent = { kind: "mouse-event" };
 type TestPointerEvent = { kind: "pointer-event" };
+type TestRootMouseEvent = {
+  blocked?: boolean;
+  cancelBubble?: boolean;
+  kind: "root-mouse";
+};
+type TestWindowMouseEvent = { kind: "window-mouse" };
+type TestWindowPointerEvent = { kind: "window-pointer" };
 
 function createTestCanvasSurface(): TestCanvasSurface {
-  const listeners = new Map<TestCanvasEventType, Set<TestCanvasEventListener>>();
+  const target = createTestEventTarget();
+
+  return {
+    addEventListener: target.addEventListener,
+    dispatch: target.dispatch,
+    height: 0,
+    kind: "canvas",
+    removeEventListener: target.removeEventListener,
+    style: {
+      cursor: "",
+    },
+    width: 0,
+    getContext: () => null,
+  };
+}
+
+function createTestEventTarget(): TestEventTarget {
+  const listeners = new Map<string, Set<TestEventListener>>();
 
   return {
     addEventListener: (type, listener) => {
@@ -245,16 +385,16 @@ function createTestCanvasSurface(): TestCanvasSurface {
         listener(event);
       }
     },
-    height: 0,
-    kind: "canvas",
     removeEventListener: (type, listener) => {
       listeners.get(type)?.delete(listener);
     },
-    style: {
-      cursor: "",
-    },
-    width: 0,
-    getContext: () => null,
+  };
+}
+
+function createTestRootElement(): TestRootElement {
+  return {
+    ...createTestEventTarget(),
+    kind: "root",
   };
 }
 
@@ -291,6 +431,71 @@ function createTestSurfaceController({
     onWindowPointerMove: () => undefined,
     onWindowPointerUp: () => undefined,
     surfaceCursor,
+  };
+}
+
+function createTestRootInteractionController({
+  keyboardEvents = [],
+  rootMouseEvents = [],
+  windowBlur = () => undefined,
+  windowMouseEvents = [],
+  windowPointerEvents = [],
+}: {
+  keyboardEvents?: TestKeyboardEvent[];
+  rootMouseEvents?: TestRootMouseEvent[];
+  windowBlur?: () => void;
+  windowMouseEvents?: TestWindowMouseEvent[];
+  windowPointerEvents?: TestWindowPointerEvent[];
+}): GridRuntimeRootInteractionController<
+  TestRootMouseEvent,
+  TestWindowMouseEvent,
+  TestKeyboardEvent,
+  TestPointerEvent,
+  TestMouseEvent,
+  TestWindowPointerEvent
+> {
+  return {
+    onContextMenu: (event) => {
+      rootMouseEvents.push(event);
+    },
+    onDoubleClick: (event) => {
+      rootMouseEvents.push(event);
+    },
+    onMouseDown: (event) => {
+      rootMouseEvents.push(event);
+    },
+    onMouseLeave: (event) => {
+      rootMouseEvents.push(event);
+    },
+    onMouseMove: (event) => {
+      rootMouseEvents.push(event);
+    },
+    onWindowBlur: windowBlur,
+    onWindowKeyDown: (event) => {
+      keyboardEvents.push(event);
+    },
+    onWindowMouseMove: (event) => {
+      windowMouseEvents.push(event);
+    },
+    onWindowMouseUp: (event) => {
+      windowMouseEvents.push(event);
+    },
+    surface: {
+      onContextMenu: () => undefined,
+      onDoubleClick: () => undefined,
+      onPointerDown: () => undefined,
+      onPointerLeave: () => undefined,
+      onPointerMove: () => undefined,
+      onWindowPointerCancel: (event) => {
+        windowPointerEvents.push(event);
+      },
+      onWindowPointerMove: (event) => {
+        windowPointerEvents.push(event);
+      },
+      onWindowPointerUp: (event) => {
+        windowPointerEvents.push(event);
+      },
+    },
   };
 }
 

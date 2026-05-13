@@ -451,11 +451,17 @@ export {
 } from "./grid-renderer-runtime";
 export {
   createGridRuntime,
+  type GridRuntimeEventListener,
+  type GridRuntimeEventTarget,
+  type GridRuntimeGlobalEventTargetName,
+  type GridRuntimeGlobalEventTargetProvider,
   type GridRuntime,
   type GridRuntimeMountInput,
   type GridRuntimeRepaintCallback,
   type GridRuntimeRepaintCancel,
   type GridRuntimeRepaintScheduler,
+  type GridRuntimeRootInteractionController,
+  type GridRuntimeRootInteractionEventPredicate,
   type GridRuntimeSnapshot,
   type GridRuntimeStatus,
   type GridRuntimeSurfaceController,

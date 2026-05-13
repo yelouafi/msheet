@@ -8,6 +8,7 @@ import {
 import {
   createGridRuntime,
   type GridRuntime,
+  type GridRuntimeGlobalEventTargetName,
 } from "./spreadsheet-ui-renderer";
 import type {
   GridRootSurfaceMouseEvent,
@@ -20,7 +21,10 @@ export type SpreadsheetGridRuntime = GridRuntime<
   HTMLElement,
   GridRootSurfacePointerEvent,
   GridRootSurfaceMouseEvent,
-  PointerEvent
+  PointerEvent,
+  MouseEvent,
+  MouseEvent,
+  KeyboardEvent
 >;
 
 interface UseGridRuntimeInput {
@@ -38,10 +42,15 @@ export function useGridRuntime({
         HTMLElement,
         GridRootSurfacePointerEvent,
         GridRootSurfaceMouseEvent,
-        PointerEvent
+        PointerEvent,
+        MouseEvent,
+        MouseEvent,
+        KeyboardEvent
       >({
+        getGlobalEventTarget,
         getPixelRatio: getCanvasPixelRatio,
         scheduleRepaint: scheduleCanvasRepaint,
+        shouldHandleRootInteractionEvent,
       }),
     [],
   );
@@ -73,6 +82,56 @@ export function useGridRuntime({
 
 function getCanvasPixelRatio(): number {
   return globalThis.window?.devicePixelRatio || 1;
+}
+
+function getGlobalEventTarget(
+  target: GridRuntimeGlobalEventTargetName,
+): Document | Window | null {
+  if (target === "document") {
+    return globalThis.document ?? null;
+  }
+
+  return globalThis.window ?? null;
+}
+
+function shouldHandleRootInteractionEvent(event: unknown): boolean {
+  const target = getEventTargetElement(event);
+  if (!target) return true;
+
+  return !target.closest([
+    "a[href]",
+    "button",
+    "input",
+    "option",
+    "select",
+    "summary",
+    "textarea",
+    "[contenteditable='true']",
+    "[data-menu-owned-by]",
+    "[role='button']",
+    "[role='menu']",
+    "[role='menuitem']",
+    "[role='menuitemradio']",
+    "[role='option']",
+  ].join(","));
+}
+
+function getEventTargetElement(event: unknown): Element | null {
+  if (!event || typeof event !== "object" || !("target" in event)) {
+    return null;
+  }
+
+  const target = event.target;
+  if (
+    target
+    && typeof target === "object"
+    && "closest" in target
+    && typeof target.closest === "function"
+  ) {
+    return target as Element;
+  }
+
+  return null;
 }
 
 function scheduleCanvasRepaint(callback: () => void): () => void {

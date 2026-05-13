@@ -5,8 +5,6 @@ import {
   type RefObject,
 } from "react";
 import {
-  createGridRootElementListeners,
-  createGridRootGlobalListeners,
   createGridRootInteractionController,
   createGridRootSurfaceElementController,
   type GridRootElementHostModel,
@@ -14,7 +12,6 @@ import {
 } from "./spreadsheet-ui-renderer";
 import type { CellCoord } from "./spreadsheet-ui-session";
 import {
-  attachGridRootGlobalListeners,
   getGridRootElementProps,
   syncGridRootFocus,
   type GridRootKeyboardClipboardHandlers,
@@ -74,14 +71,6 @@ export function useGridRootController({
       }),
     [],
   );
-  const rootGlobalListeners = useMemo(
-    () => createGridRootGlobalListeners(rootInteractionController),
-    [rootInteractionController],
-  );
-  const rootElementListeners = useMemo(
-    () => createGridRootElementListeners(rootInteractionController),
-    [rootInteractionController],
-  );
   const rootProps = useMemo(
     () =>
       getGridRootElementProps({
@@ -89,7 +78,6 @@ export function useGridRootController({
         host,
         keyboardClipboardHandlers,
         onScrollActivity,
-        rootElementListeners,
         scrollbarActive,
         scrollController,
         virtualScrollController,
@@ -99,7 +87,6 @@ export function useGridRootController({
       host,
       keyboardClipboardHandlers,
       onScrollActivity,
-      rootElementListeners,
       scrollbarActive,
       scrollController,
       virtualScrollController,
@@ -119,11 +106,8 @@ export function useGridRootController({
     ],
   );
 
-  useEffect(() => {
-    return attachGridRootGlobalListeners(rootGlobalListeners);
-  }, [rootGlobalListeners]);
-
   return {
+    interactionController: rootInteractionController,
     rootProps,
     surfaceController: rootSurfaceController,
   };

@@ -9,7 +9,10 @@ import {
   type GridViewportCanvasPixelRatioProvider,
   type GridViewportCanvasSurfaceController,
 } from "./grid-viewport-canvas";
-import type {
+import {
+  createGridRootElementListeners,
+  createGridRootGlobalListeners,
+  type GridRootInteractionController,
   GridRootSurfaceElementController,
 } from "./grid-root-interaction-controller";
 import type { CanvasCellSourceReadModel } from "./sheet-canvas-cell-model";
@@ -20,6 +23,28 @@ export type GridRuntimeRepaintCancel = () => void;
 export type GridRuntimeRepaintScheduler = (
   callback: GridRuntimeRepaintCallback,
 ) => GridRuntimeRepaintCancel;
+export type GridRuntimeGlobalEventTargetName = "document" | "window";
+export type GridRuntimeGlobalEventTargetProvider = (
+  target: GridRuntimeGlobalEventTargetName,
+) => GridRuntimeEventTarget | null;
+export type GridRuntimeRootInteractionEventPredicate = (
+  event: unknown,
+) => boolean;
+export type GridRuntimeRootInteractionController<
+  TRootMouseEvent = unknown,
+  TWindowMouseEvent = unknown,
+  TKeyboardEvent = unknown,
+  TCanvasPointerEvent = unknown,
+  TCanvasMouseEvent = unknown,
+  TWindowPointerEvent = unknown,
+> = GridRootInteractionController<
+  TRootMouseEvent,
+  TWindowMouseEvent,
+  TKeyboardEvent,
+  TCanvasPointerEvent,
+  TCanvasMouseEvent,
+  TWindowPointerEvent
+>;
 export type GridRuntimeSurfaceController<
   TPointerEvent = unknown,
   TMouseEvent = unknown,
@@ -30,27 +55,38 @@ export type GridRuntimeSurfaceController<
   TWindowPointerEvent
 >;
 
+type GridRuntimeRootElementEventType =
+  | "contextmenu"
+  | "dblclick"
+  | "mousedown"
+  | "mouseleave"
+  | "mousemove";
 type GridRuntimeCanvasEventType =
   | "contextmenu"
   | "dblclick"
   | "pointerdown"
   | "pointerleave"
   | "pointermove";
-type GridRuntimeCanvasEventListener = (event: unknown) => void;
+export type GridRuntimeEventListener = (event: unknown) => void;
 
-interface GridRuntimeCanvasEventTarget {
+export interface GridRuntimeEventTarget {
   addEventListener: (
-    type: GridRuntimeCanvasEventType,
-    listener: GridRuntimeCanvasEventListener,
+    type: string,
+    listener: GridRuntimeEventListener,
   ) => void;
   removeEventListener: (
-    type: GridRuntimeCanvasEventType,
-    listener: GridRuntimeCanvasEventListener,
+    type: string,
+    listener: GridRuntimeEventListener,
   ) => void;
+}
+
+interface GridRuntimeCanvasEventTarget extends GridRuntimeEventTarget {
   style?: {
     cursor: string;
   };
 }
+
+type GridRuntimeRootElementEventTarget = GridRuntimeEventTarget;
 
 export interface GridRuntimeMountInput<
   TRootElement,
@@ -75,8 +111,10 @@ export interface GridRuntimeSnapshot<
 }
 
 export interface GridRuntimeOptions {
+  getGlobalEventTarget?: GridRuntimeGlobalEventTargetProvider;
   getPixelRatio?: GridViewportCanvasPixelRatioProvider;
   scheduleRepaint?: GridRuntimeRepaintScheduler;
+  shouldHandleRootInteractionEvent?: GridRuntimeRootInteractionEventPredicate;
 }
 
 export interface GridRuntime<
@@ -86,9 +124,22 @@ export interface GridRuntime<
   TCanvasPointerEvent = unknown,
   TCanvasMouseEvent = unknown,
   TWindowPointerEvent = unknown,
+  TRootMouseEvent = unknown,
+  TWindowMouseEvent = unknown,
+  TKeyboardEvent = unknown,
 > {
   attachCanvasElement: (element: TCanvasElement | null) => void;
   attachOverlayHostElement: (element: TOverlayHostElement | null) => void;
+  attachRootInteractionController: (
+    controller: GridRuntimeRootInteractionController<
+      TRootMouseEvent,
+      TWindowMouseEvent,
+      TKeyboardEvent,
+      TCanvasPointerEvent,
+      TCanvasMouseEvent,
+      TWindowPointerEvent
+    > | null,
+  ) => void;
   attachRootElement: (element: TRootElement | null) => void;
   attachSurfaceController: (
     controller: GridRuntimeSurfaceController<
@@ -128,23 +179,40 @@ export function createGridRuntime<
   TCanvasPointerEvent = unknown,
   TCanvasMouseEvent = unknown,
   TWindowPointerEvent = unknown,
+  TRootMouseEvent = unknown,
+  TWindowMouseEvent = unknown,
+  TKeyboardEvent = unknown,
 >({
+  getGlobalEventTarget,
   getPixelRatio,
   scheduleRepaint,
+  shouldHandleRootInteractionEvent,
 }: GridRuntimeOptions = {}): GridRuntime<
   TRootElement,
   TCanvasElement,
   TOverlayHostElement,
   TCanvasPointerEvent,
   TCanvasMouseEvent,
-  TWindowPointerEvent
+  TWindowPointerEvent,
+  TRootMouseEvent,
+  TWindowMouseEvent,
+  TKeyboardEvent
 > {
   let canvasElement: TCanvasElement | null = null;
   let canvasSurfaceController: GridViewportCanvasSurfaceController | null = null;
   let detachCanvasSurfaceListeners: (() => void) | null = null;
+  let detachRootInteractionListeners: (() => void) | null = null;
   let overlayHostElement: TOverlayHostElement | null = null;
   let repaintRequested = false;
   let rendererModel: GridRendererRuntimeModel | null = null;
+  let rootInteractionController: GridRuntimeRootInteractionController<
+    TRootMouseEvent,
+    TWindowMouseEvent,
+    TKeyboardEvent,
+    TCanvasPointerEvent,
+    TCanvasMouseEvent,
+    TWindowPointerEvent
+  > | null = null;
   let rootElement: TRootElement | null = null;
   let scheduledRepaintCancel: GridRuntimeRepaintCancel | null = null;
   let status: GridRuntimeStatus = "idle";
@@ -156,7 +224,10 @@ export function createGridRuntime<
 
   const attachRootElement = (element: TRootElement | null) => {
     if (status === "disposed") return;
+    detachRootInteractionListeners?.();
+    detachRootInteractionListeners = null;
     rootElement = element;
+    bindRootInteractionListeners();
   };
   const attachCanvasElement = (element: TCanvasElement | null) => {
     if (status === "disposed") return;
@@ -177,6 +248,20 @@ export function createGridRuntime<
     if (status === "disposed") return;
     overlayHostElement = element;
   };
+  const attachRootInteractionController = (
+    controller: GridRuntimeRootInteractionController<
+      TRootMouseEvent,
+      TWindowMouseEvent,
+      TKeyboardEvent,
+      TCanvasPointerEvent,
+      TCanvasMouseEvent,
+      TWindowPointerEvent
+    > | null,
+  ) => {
+    if (status === "disposed") return;
+    rootInteractionController = controller;
+    bindRootInteractionListeners();
+  };
   const attachSurfaceController = (
     controller: GridRuntimeSurfaceController<
       TCanvasPointerEvent,
@@ -192,17 +277,21 @@ export function createGridRuntime<
   return {
     attachCanvasElement,
     attachOverlayHostElement,
+    attachRootInteractionController,
     attachRootElement,
     attachSurfaceController,
     dispose: () => {
       cancelScheduledRepaint();
       detachCanvasSurfaceListeners?.();
       detachCanvasSurfaceListeners = null;
+      detachRootInteractionListeners?.();
+      detachRootInteractionListeners = null;
       clearCanvasSurfaceCursor();
       canvasElement = null;
       canvasSurfaceController = null;
       overlayHostElement = null;
       rendererModel = null;
+      rootInteractionController = null;
       rootElement = null;
       status = "disposed";
       surfaceController = null;
@@ -281,7 +370,7 @@ export function createGridRuntime<
     const controller = surfaceController;
     const listeners: readonly [
       GridRuntimeCanvasEventType,
-      GridRuntimeCanvasEventListener,
+      GridRuntimeEventListener,
     ][] = [
       [
         "pointerdown",
@@ -314,6 +403,64 @@ export function createGridRuntime<
         target.removeEventListener(type, listener);
       }
     };
+  }
+
+  function bindRootInteractionListeners(): void {
+    detachRootInteractionListeners?.();
+    detachRootInteractionListeners = null;
+
+    const controller = rootInteractionController;
+    if (!controller) return;
+
+    const detachFns: (() => void)[] = [];
+    const rootTarget = getRootEventTarget(rootElement);
+    if (rootTarget) {
+      const listeners = createGridRootElementListeners(controller).map(({
+        handler,
+        type,
+      }): {
+        listener: GridRuntimeEventListener;
+        type: GridRuntimeRootElementEventType;
+      } => ({
+        listener: (event) => {
+          if (!shouldHandleRootEvent(event)) return;
+          handler(event as TRootMouseEvent);
+        },
+        type,
+      }));
+      for (const { listener, type } of listeners) {
+        rootTarget.addEventListener(type, listener);
+      }
+      detachFns.push(() => {
+        for (const { listener, type } of listeners) {
+          rootTarget.removeEventListener(type, listener);
+        }
+      });
+    }
+
+    const globalListeners = createGridRootGlobalListeners(controller);
+    for (const { handler, target, type } of globalListeners) {
+      const globalTarget = getGlobalEventTarget?.(target);
+      if (!globalTarget) continue;
+      globalTarget.addEventListener(type, handler as GridRuntimeEventListener);
+      detachFns.push(() => {
+        globalTarget.removeEventListener(
+          type,
+          handler as GridRuntimeEventListener,
+        );
+      });
+    }
+
+    detachRootInteractionListeners = () => {
+      for (const detach of detachFns) {
+        detach();
+      }
+    };
+  }
+
+  function shouldHandleRootEvent(event: unknown): boolean {
+    if (isEventPropagationStopped(event)) return false;
+    return shouldHandleRootInteractionEvent?.(event) ?? true;
   }
 
   function cancelScheduledRepaint(): void {
@@ -356,4 +503,28 @@ function getCanvasEventTarget(
   }
 
   return candidate as GridRuntimeCanvasEventTarget;
+}
+
+function getRootEventTarget(
+  element: unknown,
+): GridRuntimeRootElementEventTarget | null {
+  const candidate = element as Partial<GridRuntimeRootElementEventTarget> | null;
+  if (
+    !candidate
+    || typeof candidate.addEventListener !== "function"
+    || typeof candidate.removeEventListener !== "function"
+  ) {
+    return null;
+  }
+
+  return candidate as GridRuntimeRootElementEventTarget;
+}
+
+function isEventPropagationStopped(event: unknown): boolean {
+  return Boolean(
+    event
+      && typeof event === "object"
+      && "cancelBubble" in event
+      && event.cancelBubble,
+  );
 }

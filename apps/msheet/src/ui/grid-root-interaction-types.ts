@@ -1,9 +1,4 @@
 import {
-  type MouseEvent as ReactMouseEvent,
-} from "react";
-import {
-  type GridRootElementListener as RendererGridRootElementListener,
-  type GridRootGlobalListener as RendererGridRootGlobalListener,
   type GridRootInteractionController as RendererGridRootInteractionController,
   type GridRootScrollController as RendererGridRootScrollController,
   type GridRootScrollSnapshot as RendererGridRootScrollSnapshot,
@@ -12,7 +7,7 @@ import {
   type GridRootWindowDragController as RendererGridRootWindowDragController,
 } from "./spreadsheet-ui-renderer";
 
-type GridRootMouseEvent = ReactMouseEvent<HTMLDivElement>;
+type GridRootMouseEvent = MouseEvent;
 type GridRootWindowMouseEvent = MouseEvent;
 type GridRootKeyboardEvent = KeyboardEvent;
 type GridRootWindowPointerEvent = PointerEvent;
@@ -26,13 +21,6 @@ export type GridRootWindowDragController =
     GridRootWindowMouseEvent,
     GridRootKeyboardEvent
   >;
-export type GridRootElementListener =
-  RendererGridRootElementListener<GridRootMouseEvent>;
-export type GridRootGlobalListener = RendererGridRootGlobalListener<
-  GridRootWindowMouseEvent,
-  GridRootKeyboardEvent,
-  GridRootWindowPointerEvent
->;
 export type GridRootScrollController = RendererGridRootScrollController;
 export type GridRootScrollSnapshot = RendererGridRootScrollSnapshot;
 export type GridRootInteractionSystem = RendererGridRootInteractionSystem<
