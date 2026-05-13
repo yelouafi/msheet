@@ -12,7 +12,11 @@ import {
   type GridFrameSnapshotSource,
 } from "../grid-frame-snapshot";
 import { createGridFrameModelsFromRendererSnapshot } from "../grid-frame-models";
-import type { CanvasCellSourceProvider } from "../sheet-canvas-cell-model";
+import type {
+  CanvasCellSourceProvider,
+  CanvasCellSourceReadModel,
+} from "../sheet-canvas-cell-model";
+import type { GridRendererCellSource } from "../grid-renderer-snapshot";
 import {
   buildGridRenderTransaction,
   type GridRenderTransaction,
@@ -32,6 +36,23 @@ const selection: SelectionState = {
 const emptyCellSourceProvider: CanvasCellSourceProvider<{ bounds: RectBounds }> = {
   createSource: () => null,
   getReadModels: () => [],
+};
+const emptyRendererCellSource: GridRendererCellSource<CanvasCellSourceReadModel, null> = {
+  reader: {
+    createReadContext: () => null,
+    getCellReadModel: (row, col) => ({
+      bounds: createBounds(row, col, row, col),
+      cell: undefined,
+      isActive: false,
+      isEditing: false,
+      isSelected: false,
+    }),
+    getCellReadModels: () => [],
+  },
+  resolveDisplayText: () => "",
+  resolveTextAlign: () => "left",
+  resolveTextClipRect: ({ rect }) => rect,
+  resolveTextColorOverride: () => null,
 };
 
 describe("grid frame snapshot", () => {
@@ -180,7 +201,7 @@ describe("grid frame snapshot", () => {
 
     const models = createGridFrameModelsFromRendererSnapshot({
       cells: {
-        cellSourceProvider: source.cellSourceProvider,
+        cellSource: emptyRendererCellSource,
       },
       freeze: renderTransaction.freeze,
       headers: {

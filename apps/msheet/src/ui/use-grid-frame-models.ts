@@ -1,13 +1,13 @@
 import { useMemo } from "react";
 import { gridRenderController } from "./grid-render-controller";
-import type { CellReadModel } from "./spreadsheet-ui-session";
+import type { CellReadContext, CellReadModel } from "./spreadsheet-ui-session";
 import type {
   GridFrameModels,
   GridRendererSnapshot,
 } from "./spreadsheet-ui-renderer";
 
 interface UseGridFrameModelsInput {
-  snapshot: GridRendererSnapshot<CellReadModel>;
+  snapshot: GridRendererSnapshot<CellReadModel, CellReadContext>;
 }
 
 export function useGridFrameModelsFromSnapshot({

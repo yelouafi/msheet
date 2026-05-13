@@ -1,9 +1,9 @@
 import { useMemo } from "react";
 import type { FreezePaneMetrics } from "./freeze-pane-layout";
 import type { GridFrameSource } from "./grid-frame-source";
-import { createGridFrameSnapshotSectionsFromAppSections } from "./grid-frame-snapshot-sections-adapter";
+import { createGridRendererCellSource } from "./grid-renderer-cell-source";
 import type { GridLayoutMetrics } from "./spreadsheet-ui-layout";
-import type { CellReadModel } from "./spreadsheet-ui-session";
+import type { CellReadContext, CellReadModel } from "./spreadsheet-ui-session";
 import type {
   GridFrameFillPreview,
   GridRendererSnapshot,
@@ -27,32 +27,40 @@ export function useGridRendererSnapshot({
   gridWindow,
   layout,
   tableResizePreview,
-}: UseGridRendererSnapshotInput): GridRendererSnapshot<CellReadModel> {
-  const frameSnapshotSections = useMemo(
-    () => createGridFrameSnapshotSectionsFromAppSections({
-      ...frameSource,
-      layout,
-    }),
+}: UseGridRendererSnapshotInput): GridRendererSnapshot<CellReadModel, CellReadContext> {
+  const cells = frameSource.cells;
+  const cellSource = useMemo(
+    () => createGridRendererCellSource(layout, cells),
     [
-      frameSource,
+      cells.displaySettings,
+      cells.reader,
+      cells.renderKey,
       layout,
     ],
   );
 
   return useMemo(
     () => ({
-      ...frameSnapshotSections,
+      cells: {
+        cellSource,
+      },
       fillPreview,
       freeze,
+      headers: frameSource.headers,
       layout,
+      overlays: frameSource.overlays,
       renderTransaction: gridWindow.renderTransaction,
+      tables: frameSource.tables,
       tableResizePreview,
       visibleWindow: gridWindow.visibleWindow,
     }),
     [
+      cellSource,
       fillPreview,
       freeze,
-      frameSnapshotSections,
+      frameSource.headers,
+      frameSource.overlays,
+      frameSource.tables,
       gridWindow.renderTransaction,
       gridWindow.visibleWindow,
       layout,

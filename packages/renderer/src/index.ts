@@ -406,7 +406,10 @@ export {
   type GridFrameModels,
 } from "./grid-frame-models";
 export {
+  createGridFrameSnapshotSectionsFromRendererSnapshot,
+  type GridRendererCellSource,
   type GridRendererSnapshot,
+  type GridRendererSnapshotCells,
 } from "./grid-renderer-snapshot";
 export {
   createGridFrameSnapshotFromSections,

@@ -5,8 +5,9 @@ import type {
   GridFrameOverlaySource,
   GridFrameTableSource,
 } from "../grid-frame-source";
-import { createGridFrameSnapshotSectionsFromAppSections } from "../grid-frame-snapshot-sections-adapter";
+import { createGridRendererCellSource } from "../grid-renderer-cell-source";
 import { buildGridLayoutMetrics } from "../spreadsheet-ui-layout";
+import { createGridFrameSnapshotSectionsFromRendererSnapshot } from "../spreadsheet-ui-renderer";
 import type {
   CellData,
   CellReadContext,
@@ -23,8 +24,8 @@ const selection: SelectionState = {
   }],
 };
 
-describe("grid frame snapshot sections adapter", () => {
-  it("maps app frame sections to renderer snapshot sections", () => {
+describe("grid renderer cell source", () => {
+  it("lets renderer create the canvas cell provider from app cell semantics", () => {
     const layout = buildGridLayoutMetrics({
       cols: 4,
       rows: 4,
@@ -54,31 +55,7 @@ describe("grid frame snapshot sections adapter", () => {
       },
       renderKey: "cells-v1",
     };
-    const overlays: GridFrameOverlaySource = {
-      borderOverlayKeys: {
-        borderEdgesKey: "{}",
-        filteredRowsKey: "{}",
-        hiddenColumnsKey: "{}",
-        hiddenRowsKey: "{}",
-        mergesKey: "{}",
-      },
-      clipboardModel: {
-        activeSheetId: "sheet-1",
-        clipboard: null,
-        clipboardMode: null,
-        showClipboardOverlay: false,
-      },
-      fillModel: {
-        editingCell: null,
-        selection,
-        spillAnchor: null,
-      },
-      refHighlightModel: {
-        activeSheetName: "Sheet1",
-        editingSheetName: "Sheet1",
-        formulaRefs: [],
-      },
-    };
+    const overlays = createOverlays();
     const headers: GridFrameHeaderSource = {
       headerSelection: {
         ranges: selection.ranges,
@@ -93,8 +70,10 @@ describe("grid frame snapshot sections adapter", () => {
       },
     };
 
-    const snapshotSections = createGridFrameSnapshotSectionsFromAppSections({
-      cells,
+    const snapshotSections = createGridFrameSnapshotSectionsFromRendererSnapshot({
+      cells: {
+        cellSource: createGridRendererCellSource(layout, cells),
+      },
       headers,
       layout,
       overlays,
@@ -124,6 +103,34 @@ describe("grid frame snapshot sections adapter", () => {
     expect(source?.textColorOverride).toBe("#ff0000");
   });
 });
+
+function createOverlays(): GridFrameOverlaySource {
+  return {
+    borderOverlayKeys: {
+      borderEdgesKey: "{}",
+      filteredRowsKey: "{}",
+      hiddenColumnsKey: "{}",
+      hiddenRowsKey: "{}",
+      mergesKey: "{}",
+    },
+    clipboardModel: {
+      activeSheetId: "sheet-1",
+      clipboard: null,
+      clipboardMode: null,
+      showClipboardOverlay: false,
+    },
+    fillModel: {
+      editingCell: null,
+      selection,
+      spillAnchor: null,
+    },
+    refHighlightModel: {
+      activeSheetName: "Sheet1",
+      editingSheetName: "Sheet1",
+      formulaRefs: [],
+    },
+  };
+}
 
 function createCell(value: string): CellData {
   return {

@@ -1,36 +1,65 @@
 import type { RectBounds } from "@msheet/core/bounds";
 import {
   createGridFrameSnapshotFromSections,
+  type CreateGridFrameSnapshotFromSectionsInput,
   type GridFrameSnapshot,
 } from "./grid-frame-snapshot";
 import {
   createGridInteractionFrameModelFromSections,
   type GridInteractionFrameModel,
 } from "./grid-interaction-hit-testing";
-import type { GridRendererSnapshot } from "./grid-renderer-snapshot";
+import {
+  createGridFrameSnapshotSectionsFromRendererSnapshot,
+  type GridRendererSnapshot,
+} from "./grid-renderer-snapshot";
+import type { CanvasCellSourceReadModel } from "./sheet-canvas-cell-model";
 
 export interface GridFrameModels {
   frameModel: GridFrameSnapshot;
   interactionFrameModel: GridInteractionFrameModel;
 }
 
-export type CreateGridFrameModelsFromRendererSnapshotInput<TReadModel extends { bounds: RectBounds }> =
-  GridRendererSnapshot<TReadModel>;
+export type CreateGridFrameModelsFromRendererSnapshotInput<
+  TReadModel extends CanvasCellSourceReadModel,
+  TReadContext,
+> = GridRendererSnapshot<TReadModel, TReadContext>;
 
 export type CreateGridFrameModelsFromSectionsInput<TReadModel extends { bounds: RectBounds }> =
-  GridRendererSnapshot<TReadModel>;
+  CreateGridFrameSnapshotFromSectionsInput<TReadModel>;
 
-export function createGridFrameModelsFromRendererSnapshot<TReadModel extends { bounds: RectBounds }>(
-  input: CreateGridFrameModelsFromRendererSnapshotInput<TReadModel>,
+export function createGridFrameModelsFromRendererSnapshot<
+  TReadModel extends CanvasCellSourceReadModel,
+  TReadContext,
+>(
+  input: CreateGridFrameModelsFromRendererSnapshotInput<TReadModel, TReadContext>,
 ): GridFrameModels {
+  const sourceSections = createGridFrameSnapshotSectionsFromRendererSnapshot(input);
+
   return {
-    frameModel: createGridFrameSnapshotFromSections(input),
-    interactionFrameModel: createGridInteractionFrameModelFromSections(input),
+    frameModel: createGridFrameSnapshotFromSections({
+      ...sourceSections,
+      fillPreview: input.fillPreview,
+      freeze: input.freeze,
+      layout: input.layout,
+      renderTransaction: input.renderTransaction,
+      tableResizePreview: input.tableResizePreview,
+      visibleWindow: input.visibleWindow,
+    }),
+    interactionFrameModel: createGridInteractionFrameModelFromSections({
+      layout: input.layout,
+      overlays: input.overlays,
+      renderTransaction: input.renderTransaction,
+      tables: input.tables,
+      tableResizePreview: input.tableResizePreview,
+    }),
   };
 }
 
 export function createGridFrameModelsFromSections<TReadModel extends { bounds: RectBounds }>(
   input: CreateGridFrameModelsFromSectionsInput<TReadModel>,
 ): GridFrameModels {
-  return createGridFrameModelsFromRendererSnapshot(input);
+  return {
+    frameModel: createGridFrameSnapshotFromSections(input),
+    interactionFrameModel: createGridInteractionFrameModelFromSections(input),
+  };
 }

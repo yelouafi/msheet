@@ -6,6 +6,7 @@ export const gridInteractionController = createRendererGridInteractionController
 
 export {
   createGridFrameModelsFromRendererSnapshot,
+  createGridFrameSnapshotSectionsFromRendererSnapshot,
   createGridInteractionController,
   createGridRenderController,
   TABLE_ACTIVE_BORDER,
@@ -36,7 +37,9 @@ export {
   type GridFrameModel,
   type GridFrameModels,
   type GridFrameReferenceHighlightModel,
+  type GridRendererCellSource,
   type GridRendererSnapshot,
+  type GridRendererSnapshotCells,
   type GridFrameSnapshotSource,
   type GridFrameSnapshotHeaders,
   type GridFrameSnapshotOverlays,
