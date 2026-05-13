@@ -1,67 +1,22 @@
 import { useMemo } from "react";
-import type { FreezePaneMetrics } from "./freeze-pane-layout";
-import {
-  createGridFrameModelsFromSections,
-} from "./grid-frame-adapter";
+import { gridRenderController } from "./grid-render-controller";
+import type { CellReadModel } from "./spreadsheet-ui-session";
 import type {
-  GridFrameCellsSource,
-  GridFrameHeaderSource,
-  GridFrameOverlaySource,
-  GridFrameTableSource,
-} from "./grid-frame-source";
-import type {
-  GridFrameFillPreview,
   GridFrameModels,
-  GridWindowModel,
-  TableResizePreview,
+  GridRendererSnapshot,
 } from "./spreadsheet-ui-renderer";
-import type { GridLayoutMetrics } from "./spreadsheet-ui-layout";
 
 interface UseGridFrameModelsInput {
-  cells: GridFrameCellsSource;
-  fillPreview: GridFrameFillPreview | null;
-  freeze: FreezePaneMetrics;
-  gridWindow: GridWindowModel;
-  headers: GridFrameHeaderSource;
-  layout: GridLayoutMetrics;
-  overlays: GridFrameOverlaySource;
-  tables: GridFrameTableSource;
-  tableResizePreview: TableResizePreview | null;
+  snapshot: GridRendererSnapshot<CellReadModel>;
 }
 
-export function useGridFrameModelsFromSections({
-  cells,
-  fillPreview,
-  freeze,
-  gridWindow,
-  headers,
-  layout,
-  overlays,
-  tables,
-  tableResizePreview,
+export function useGridFrameModelsFromSnapshot({
+  snapshot,
 }: UseGridFrameModelsInput): GridFrameModels {
   return useMemo(
-    () => createGridFrameModelsFromSections({
-      cells,
-      freeze,
-      fillPreview,
-      gridWindow,
-      headers,
-      layout,
-      overlays,
-      tables,
-      tableResizePreview,
-    }),
+    () => gridRenderController.createFrameModelsFromRendererSnapshot(snapshot),
     [
-      cells,
-      fillPreview,
-      freeze,
-      gridWindow,
-      headers,
-      layout,
-      overlays,
-      tables,
-      tableResizePreview,
+      snapshot,
     ],
   );
 }

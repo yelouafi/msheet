@@ -22,9 +22,10 @@ import { useGridScrollActiveCellIntoView } from "./use-grid-scroll-active-cell-i
 import { getFreezePaneMetrics } from "./freeze-pane-layout";
 import { useActiveFreezePaneStoreBridge } from "./use-active-freeze-pane-store-bridge";
 import {
-  useGridFrameModelsFromSections,
+  useGridFrameModelsFromSnapshot,
 } from "./use-grid-frame-models";
 import { useGridFrameSource } from "./use-grid-frame-source";
+import { useGridRendererSnapshot } from "./use-grid-renderer-snapshot";
 import {
   useGridCellPointResolver,
   useGridInteractionResolver,
@@ -132,10 +133,7 @@ export function useGridController() {
 
   const frameSource = useGridFrameSource();
   const {
-    cells,
-    headers,
     overlays,
-    tables,
   } = frameSource;
   const selection = overlays.fillModel.selection;
   const getSheetPointFromPoint = useGridSheetPointResolver({
@@ -166,19 +164,19 @@ export function useGridController() {
     fillPreview,
     startFillDrag,
   } = autofillDrag;
+  const rendererSnapshot = useGridRendererSnapshot({
+    fillPreview,
+    frameSource,
+    freeze,
+    gridWindow,
+    layout,
+    tableResizePreview,
+  });
   const {
     frameModel,
     interactionFrameModel,
-  } = useGridFrameModelsFromSections({
-    cells,
-    fillPreview,
-    freeze,
-    gridWindow,
-    headers,
-    layout,
-    overlays,
-    tables,
-    tableResizePreview,
+  } = useGridFrameModelsFromSnapshot({
+    snapshot: rendererSnapshot,
   });
   const viewportCanvasModel = useMemo(
     () => gridRenderController.createViewportCanvasModel({

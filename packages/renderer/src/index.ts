@@ -399,10 +399,15 @@ export {
   type GridFrameTableModel,
 } from "./grid-frame-model";
 export {
+  createGridFrameModelsFromRendererSnapshot,
   createGridFrameModelsFromSections,
+  type CreateGridFrameModelsFromRendererSnapshotInput,
   type CreateGridFrameModelsFromSectionsInput,
   type GridFrameModels,
 } from "./grid-frame-models";
+export {
+  type GridRendererSnapshot,
+} from "./grid-renderer-snapshot";
 export {
   createGridFrameSnapshotFromSections,
   createGridFrameSnapshotSourceFromSections,

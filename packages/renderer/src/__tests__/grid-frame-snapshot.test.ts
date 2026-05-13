@@ -11,7 +11,7 @@ import {
   createGridFrameSnapshotSourceFromSections,
   type GridFrameSnapshotSource,
 } from "../grid-frame-snapshot";
-import { createGridFrameModelsFromSections } from "../grid-frame-models";
+import { createGridFrameModelsFromRendererSnapshot } from "../grid-frame-models";
 import type { CanvasCellSourceProvider } from "../sheet-canvas-cell-model";
 import {
   buildGridRenderTransaction,
@@ -173,12 +173,12 @@ describe("grid frame snapshot", () => {
     )).toBe(true);
   });
 
-  it("creates visual and interaction frame models from the same sections", () => {
+  it("creates visual and interaction frame models from a renderer snapshot", () => {
     const layout = createLayout();
     const renderTransaction = createTransaction(layout);
     const source = createSource();
 
-    const models = createGridFrameModelsFromSections({
+    const models = createGridFrameModelsFromRendererSnapshot({
       cells: {
         cellSourceProvider: source.cellSourceProvider,
       },
