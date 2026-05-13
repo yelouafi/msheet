@@ -203,24 +203,18 @@ describe("grid runtime", () => {
       input: createRendererInput(),
       paintCacheKey: "font-v1",
     });
-    let viewport = {
-      height: 160,
-      scrollLeft: 0,
-      scrollTop: 0,
-      width: 260,
-    };
-    runtime.syncWindowState({
+    let viewportChangeCount = 0;
+    const syncWindow = () => runtime.syncWindowState({
       chrome,
       cols: 4,
       freeze: rendererModel.frameModel.renderTransaction.freeze,
-      getViewportState: () => viewport,
       layout: rendererModel.frameModel.layout,
-      rows: 4,
-      updateViewportState: (update) => {
-        viewport = update(viewport);
+      onViewportChange: () => {
+        viewportChangeCount += 1;
       },
-      viewport,
+      rows: 4,
     });
+    syncWindow();
 
     expect(runtime.syncActiveCellIntoView({
       activeCell: {
@@ -228,7 +222,7 @@ describe("grid runtime", () => {
         row: 0,
       },
     })).toBe(false);
-    expect(viewport).toMatchObject({
+    expect(syncWindow().model.viewport).toMatchObject({
       scrollLeft: 0,
       scrollTop: 0,
     });
@@ -239,7 +233,8 @@ describe("grid runtime", () => {
         row: 3,
       },
     })).toBe(true);
-    expect(viewport).toMatchObject({
+    expect(viewportChangeCount).toBe(1);
+    expect(syncWindow().model.viewport).toMatchObject({
       scrollLeft: 190,
       scrollTop: 0,
     });

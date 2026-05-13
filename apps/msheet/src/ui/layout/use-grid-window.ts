@@ -1,14 +1,12 @@
-import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useLayoutEffect, useMemo, useReducer } from "react";
 import { COL_HEADER_HEIGHT, ROW_HEADER_WIDTH } from "./grid-constants";
 import type { FreezePaneMetrics } from "../freeze-pane-layout";
 import type { GridLayoutMetrics, LayoutOverscan } from "../spreadsheet-ui-layout";
 import {
-  createGridViewportState,
   type GridWindowModel,
   type GridRuntimeWindowHostStateInput,
   type GridRuntimeWindowState,
   type GridRuntimeWindowStateInput,
-  type GridViewportState,
 } from "../spreadsheet-ui-renderer";
 
 export const DEFAULT_GRID_OVERSCAN: LayoutOverscan = {
@@ -49,22 +47,9 @@ export function useGridWindowController({
   overscan = DEFAULT_GRID_OVERSCAN,
   viewportRuntime,
 }: UseGridWindowOptions): GridWindowController {
-  const [viewport, setViewport] = useState<GridViewportState>(
-    createGridViewportState,
-  );
-  const viewportRef = useRef(viewport);
-  viewportRef.current = viewport;
-  const getViewportState = useCallback(
-    () => viewportRef.current,
-    [],
-  );
-  const updateViewportState = useCallback(
-    (update: (current: GridViewportState) => GridViewportState) => {
-      const next = update(viewportRef.current);
-      viewportRef.current = next;
-      setViewport(next);
-    },
-    [],
+  const [viewportRevision, markViewportChanged] = useReducer(
+    (revision: number) => revision + 1,
+    0,
   );
   const windowState = useMemo(
     () =>
@@ -72,12 +57,10 @@ export function useGridWindowController({
         chrome: GRID_WINDOW_CHROME,
         cols,
         freeze,
-        getViewportState,
         layout,
+        onViewportChange: markViewportChanged,
         overscan,
         rows,
-        updateViewportState,
-        viewport,
       }),
     [
       cols,
@@ -85,12 +68,10 @@ export function useGridWindowController({
       freeze.frozenRows,
       freeze.height,
       freeze.width,
-      getViewportState,
       layout,
       overscan,
       rows,
-      updateViewportState,
-      viewport,
+      viewportRevision,
       viewportRuntime,
     ],
   );

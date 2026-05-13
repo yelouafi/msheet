@@ -35,10 +35,14 @@ import {
   type GridRootWheelInteractionEvent,
 } from "./grid-root-scroll-interaction-controller";
 import type { GridRootVirtualScrollController } from "./grid-root-virtual-scroll-controller";
-import type { GridRootViewportStateUpdater } from "./grid-root-viewport-controller";
 import type {
-  GridViewportSizeSnapshot,
-  GridViewportState,
+  GridRootViewportStateUpdate,
+  GridRootViewportStateUpdater,
+} from "./grid-root-viewport-controller";
+import {
+  createGridViewportState,
+  type GridViewportSizeSnapshot,
+  type GridViewportState,
 } from "./grid-viewport-state";
 import {
   createGridWindowRuntimeController,
@@ -188,12 +192,10 @@ export interface GridRuntimeWindowStateInput {
     FreezePaneMetrics,
     "frozenColumns" | "frozenRows" | "height" | "width"
   >;
-  getViewportState: () => GridViewportState;
   layout: GridLayoutMetrics;
+  onViewportChange?: () => void;
   overscan?: LayoutOverscan;
   rows: number;
-  updateViewportState: GridRootViewportStateUpdater;
-  viewport: GridViewportState;
 }
 
 export interface GridRuntimeWindowState {
@@ -211,9 +213,7 @@ interface GridRuntimeWindowControllerKey {
     FreezePaneMetrics,
     "frozenColumns" | "frozenRows" | "height" | "width"
   >;
-  getViewportState: () => GridViewportState;
   layout: GridLayoutMetrics;
-  updateViewportState: GridRootViewportStateUpdater;
 }
 
 type GridRuntimeRootElementEventType =
@@ -471,6 +471,8 @@ export function createGridRuntime<
   let runtimeVirtualScrollController:
     | GridRootVirtualScrollController
     | null = null;
+  let runtimeViewportState = createGridViewportState();
+  let runtimeViewportChangeListener: (() => void) | null = null;
   let runtimeWindowController: GridWindowRuntimeController | null = null;
   let runtimeWindowControllerKey:
     | GridRuntimeWindowControllerKey
@@ -598,6 +600,17 @@ export function createGridRuntime<
     viewportSizeController = controller;
     bindViewportSizeListeners();
   };
+  const getRuntimeViewportState = () => runtimeViewportState;
+  const updateRuntimeViewportState: GridRootViewportStateUpdater = (
+    update: GridRootViewportStateUpdate,
+  ) => {
+    if (status === "disposed") return;
+    const next = update(runtimeViewportState);
+    if (isSameRuntimeViewportState(runtimeViewportState, next)) return;
+
+    runtimeViewportState = next;
+    runtimeViewportChangeListener?.();
+  };
   const syncRootFocus = ({ isEditingCell }: { isEditingCell: boolean }) => {
     if (status === "disposed") return;
     const shouldSyncFocus =
@@ -693,13 +706,14 @@ export function createGridRuntime<
   ): GridRuntimeWindowState => {
     assertNotDisposed(status);
 
+    runtimeViewportChangeListener = input.onViewportChange ?? null;
     const windowController = resolveRuntimeWindowController(input);
     const model = windowController.createWindowModel({
       cols: input.cols,
       fallbackSize: getViewportFallbackSize(),
       overscan: input.overscan,
       rows: input.rows,
-      viewport: input.viewport,
+      viewport: runtimeViewportState,
     });
 
     return {
@@ -743,6 +757,8 @@ export function createGridRuntime<
       runtimeSurfaceController = null;
       runtimeSurfaceCursor = undefined;
       runtimeVirtualScrollController = null;
+      runtimeViewportChangeListener = null;
+      runtimeViewportState = createGridViewportState();
       runtimeWindowController = null;
       runtimeWindowControllerKey = null;
       runtimeWindowControllerRevision = 0;
@@ -874,16 +890,14 @@ export function createGridRuntime<
     runtimeWindowControllerKey = {
       chrome: input.chrome,
       freeze: input.freeze,
-      getViewportState: input.getViewportState,
       layout: input.layout,
-      updateViewportState: input.updateViewportState,
     };
     runtimeWindowController = createGridWindowRuntimeController({
       chrome: input.chrome,
       freeze: input.freeze,
-      getViewportState: input.getViewportState,
+      getViewportState: getRuntimeViewportState,
       layout: input.layout,
-      updateViewportState: input.updateViewportState,
+      updateViewportState: updateRuntimeViewportState,
     });
     runtimeWindowControllerRevision += 1;
 
@@ -1303,10 +1317,18 @@ function isSameRuntimeWindowControllerKey(
   input: GridRuntimeWindowStateInput,
 ): boolean {
   return key.chrome === input.chrome
-    && key.getViewportState === input.getViewportState
     && key.layout === input.layout
-    && key.updateViewportState === input.updateViewportState
     && isSameRuntimeWindowFreeze(key.freeze, input.freeze);
+}
+
+function isSameRuntimeViewportState(
+  a: GridViewportState,
+  b: GridViewportState,
+): boolean {
+  return a.height === b.height
+    && a.scrollLeft === b.scrollLeft
+    && a.scrollTop === b.scrollTop
+    && a.width === b.width;
 }
 
 function isSameRuntimeWindowFreeze(
