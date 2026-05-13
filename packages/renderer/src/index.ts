@@ -376,10 +376,16 @@ export {
 export {
   createGridSurfaceCellPointResolver,
   createGridSurfaceInteractionResolver,
+  createGridSurfacePointResolverModel,
+  createGridSurfaceResolverModel,
   createGridSurfaceSheetPointResolver,
   type GridCellPointResolver,
   type GridSheetPointResolver,
   type GridSurfaceInteractionResolver,
+  type GridSurfacePointResolverModel,
+  type GridSurfacePointResolverModelInput,
+  type GridSurfaceResolverModel,
+  type GridSurfaceResolverModelInput,
 } from "./grid-surface-interaction-resolver";
 export {
   isGridSurfaceTableSelectionEvent,

@@ -1,13 +1,11 @@
 import { useMemo, type RefObject } from "react";
 import {
   createGridVirtualScrollPointHost,
-  createGridSurfaceCellPointResolver,
-  createGridSurfaceInteractionResolver,
-  createGridSurfaceSheetPointResolver,
-  type GridCellPointResolver,
+  createGridSurfacePointResolverModel,
+  createGridSurfaceResolverModel,
   type GridInteractionFrameModel,
-  type GridSheetPointResolver,
   type GridSurfaceInteractionResolver,
+  type GridSurfacePointResolverModel,
   type GridWindowModel,
 } from "./spreadsheet-ui-renderer";
 import type { GridLayoutMetrics } from "./spreadsheet-ui-layout";
@@ -16,28 +14,24 @@ export type {
   GridCellPointResolver,
   GridSheetPointResolver,
   GridSurfaceInteractionResolver as GridInteractionResolver,
+  GridSurfacePointResolverModel,
 } from "./spreadsheet-ui-renderer";
 
-interface UseGridSheetPointResolverOptions {
-  gridWindow: GridWindowModel;
-  gridRef: RefObject<HTMLDivElement | null>;
-}
-
-interface UseGridCellPointResolverOptions {
+interface UseGridSurfacePointResolverModelOptions {
   gridWindow: GridWindowModel;
   gridRef: RefObject<HTMLDivElement | null>;
   layout: GridLayoutMetrics;
 }
 
-export function useGridCellPointResolver({
+export function useGridSurfacePointResolverModel({
   gridWindow,
   gridRef,
   layout,
-}: UseGridCellPointResolverOptions): GridCellPointResolver {
+}: UseGridSurfacePointResolverModelOptions): GridSurfacePointResolverModel {
   const { renderTransaction } = gridWindow;
 
   return useMemo(
-    () => createGridSurfaceCellPointResolver({
+    () => createGridSurfacePointResolverModel({
       getGrid: () => getGridVirtualScrollHost(
         gridRef.current,
         renderTransaction.viewport,
@@ -49,45 +43,24 @@ export function useGridCellPointResolver({
   );
 }
 
-export function useGridSheetPointResolver({
-  gridWindow,
-  gridRef,
-}: UseGridSheetPointResolverOptions): GridSheetPointResolver {
-  const { renderTransaction } = gridWindow;
-
-  return useMemo(
-    () => createGridSurfaceSheetPointResolver({
-      getGrid: () => getGridVirtualScrollHost(
-        gridRef.current,
-        renderTransaction.viewport,
-      ),
-      renderTransaction,
-    }),
-    [gridRef, renderTransaction],
-  );
-}
-
 interface UseGridInteractionResolverOptions {
-  getSheetPointFromPoint: GridSheetPointResolver;
   gridRef: RefObject<HTMLDivElement | null>;
   interactionFrameModel: GridInteractionFrameModel;
 }
 
 export function useGridInteractionResolver({
-  getSheetPointFromPoint,
   gridRef,
   interactionFrameModel,
 }: UseGridInteractionResolverOptions): GridSurfaceInteractionResolver {
   return useMemo(
-    () => createGridSurfaceInteractionResolver({
+    () => createGridSurfaceResolverModel({
       getGrid: () => getGridVirtualScrollHost(
         gridRef.current,
         interactionFrameModel.renderTransaction.viewport,
       ),
-      getSheetPointFromPoint,
       interactionFrameModel,
-    }),
-    [getSheetPointFromPoint, gridRef, interactionFrameModel],
+    }).interactionResolver,
+    [gridRef, interactionFrameModel],
   );
 }
 

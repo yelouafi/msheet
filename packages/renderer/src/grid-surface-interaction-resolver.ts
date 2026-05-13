@@ -48,6 +48,15 @@ export interface GridSurfaceInteractionResolver {
   getSheetPointFromPoint: GridSheetPointResolver;
 }
 
+export interface GridSurfacePointResolverModel {
+  getCellFromPoint: GridCellPointResolver;
+  getSheetPointFromPoint: GridSheetPointResolver;
+}
+
+export interface GridSurfaceResolverModel extends GridSurfacePointResolverModel {
+  interactionResolver: GridSurfaceInteractionResolver;
+}
+
 interface GridSurfaceResolverInput {
   getGrid: () => GridClientPointHost | null;
 }
@@ -64,6 +73,53 @@ interface GridSurfaceSheetPointResolverInput extends GridSurfaceResolverInput {
 interface GridSurfaceInteractionResolverInput extends GridSurfaceResolverInput {
   getSheetPointFromPoint: GridSheetPointResolver;
   interactionFrameModel: GridInteractionFrameModel;
+}
+
+export interface GridSurfacePointResolverModelInput extends GridSurfaceResolverInput {
+  layout: GridLayoutMetrics;
+  renderTransaction: GridRenderTransaction;
+}
+
+export interface GridSurfaceResolverModelInput extends GridSurfaceResolverInput {
+  interactionFrameModel: GridInteractionFrameModel;
+}
+
+export function createGridSurfacePointResolverModel({
+  getGrid,
+  layout,
+  renderTransaction,
+}: GridSurfacePointResolverModelInput): GridSurfacePointResolverModel {
+  return {
+    getCellFromPoint: createGridSurfaceCellPointResolver({
+      getGrid,
+      layout,
+      renderTransaction,
+    }),
+    getSheetPointFromPoint: createGridSurfaceSheetPointResolver({
+      getGrid,
+      renderTransaction,
+    }),
+  };
+}
+
+export function createGridSurfaceResolverModel({
+  getGrid,
+  interactionFrameModel,
+}: GridSurfaceResolverModelInput): GridSurfaceResolverModel {
+  const pointModel = createGridSurfacePointResolverModel({
+    getGrid,
+    layout: interactionFrameModel.layout,
+    renderTransaction: interactionFrameModel.renderTransaction,
+  });
+
+  return {
+    ...pointModel,
+    interactionResolver: createGridSurfaceInteractionResolver({
+      getGrid,
+      getSheetPointFromPoint: pointModel.getSheetPointFromPoint,
+      interactionFrameModel,
+    }),
+  };
 }
 
 export function createGridSurfaceCellPointResolver({

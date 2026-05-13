@@ -5,6 +5,8 @@ import { createGridRenderController } from "../grid-render-controller";
 import {
   createGridSurfaceCellPointResolver,
   createGridSurfaceInteractionResolver,
+  createGridSurfacePointResolverModel,
+  createGridSurfaceResolverModel,
   createGridSurfaceSheetPointResolver,
 } from "../grid-surface-interaction-resolver";
 import type { GridInteractionFrameModel } from "../grid-interaction-hit-testing";
@@ -79,12 +81,38 @@ describe("grid surface interaction resolver", () => {
       getSheetPointFromPoint: () => sheetPoint,
       interactionFrameModel,
     });
+    const pointResolverModel = createGridSurfacePointResolverModel({
+      getGrid,
+      layout,
+      renderTransaction,
+    });
+    const resolverModel = createGridSurfaceResolverModel({
+      getGrid,
+      interactionFrameModel,
+    });
 
     expect(getCellFromPoint(clientX, clientY)).toEqual({ row: 0, col: 1 });
     expect(getSheetPointFromPoint(clientX, clientY)).toEqual(sheetPoint);
     expect(resolver.getCellFromPoint(clientX, clientY)).toEqual({ row: 0, col: 1 });
     expect(resolver.getColumnHeaderFromPoint(clientX)).toBe(1);
     expect(resolver.getSheetPointFromPoint(clientX, clientY)).toBe(sheetPoint);
+    expect(pointResolverModel.getCellFromPoint(clientX, clientY)).toEqual({
+      row: 0,
+      col: 1,
+    });
+    expect(pointResolverModel.getSheetPointFromPoint(clientX, clientY)).toEqual(
+      sheetPoint,
+    );
+    expect(resolverModel.getCellFromPoint(clientX, clientY)).toEqual({
+      row: 0,
+      col: 1,
+    });
+    expect(
+      resolverModel.interactionResolver.getColumnHeaderFromPoint(clientX),
+    ).toBe(1);
+    expect(
+      resolverModel.interactionResolver.getSheetPointFromPoint(clientX, clientY),
+    ).toEqual(sheetPoint);
   });
 
   it("returns null when the grid host is unavailable", () => {

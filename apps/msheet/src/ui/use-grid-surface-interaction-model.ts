@@ -18,11 +18,9 @@ import {
   type GridSurfaceInteractionInput,
 } from "./spreadsheet-ui-renderer";
 import {
-  useGridCellPointResolver,
   useGridInteractionResolver,
-  useGridSheetPointResolver,
-  type GridCellPointResolver,
-  type GridSheetPointResolver,
+  useGridSurfacePointResolverModel,
+  type GridSurfacePointResolverModel,
 } from "./use-grid-interaction-resolver";
 import {
   useGridInteractionControllers,
@@ -62,10 +60,7 @@ interface UseGridSurfaceDragModelInput {
   pointModel: GridSurfacePointModel;
 }
 
-export interface GridSurfacePointModel {
-  getCellFromPoint: GridCellPointResolver;
-  getSheetPointFromPoint: GridSheetPointResolver;
-}
+export type GridSurfacePointModel = GridSurfacePointResolverModel;
 
 export interface GridSurfaceInteractionModel {
   rootInteractionSystem: GridRootInteractionSystem;
@@ -85,26 +80,11 @@ export function useGridSurfacePointModel({
   gridWindow,
   layout,
 }: UseGridSurfacePointModelInput): GridSurfacePointModel {
-  const getSheetPointFromPoint = useGridSheetPointResolver({
-    gridWindow,
-    gridRef,
-  });
-  const getCellFromPoint = useGridCellPointResolver({
+  return useGridSurfacePointResolverModel({
     gridWindow,
     gridRef,
     layout,
   });
-
-  return useMemo(
-    () => ({
-      getCellFromPoint,
-      getSheetPointFromPoint,
-    }),
-    [
-      getCellFromPoint,
-      getSheetPointFromPoint,
-    ],
-  );
 }
 
 export function useGridSurfaceDragModel({
@@ -152,7 +132,6 @@ export function useGridSurfaceInteractionModel({
   rows,
 }: UseGridSurfaceInteractionModelInput): GridSurfaceInteractionModel {
   const interactionResolver = useGridInteractionResolver({
-    getSheetPointFromPoint: pointModel.getSheetPointFromPoint,
     gridRef,
     interactionFrameModel,
   });
