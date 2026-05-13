@@ -131,13 +131,16 @@ export {
   type GridSheetPointInput,
 } from "./grid-hit-testing";
 export {
+  createGridVirtualScrollPointHost,
   getGridClientPoint,
   getGridClientX,
   getGridClientY,
   getGridViewportScrollSnapshot,
   type GridClientPoint,
   type GridClientPointHost,
+  type GridClientRectHost,
   type GridClientRect,
+  type GridVirtualScrollViewport,
   type GridViewportScrollHost,
   type GridViewportScrollSnapshot,
 } from "./grid-client-point";

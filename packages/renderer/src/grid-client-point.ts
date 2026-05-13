@@ -22,6 +22,28 @@ export interface GridViewportScrollSnapshot {
   scrollTop: number;
 }
 
+export interface GridVirtualScrollViewport {
+  scrollLeft: number;
+  scrollTop: number;
+}
+
+export interface GridClientRectHost {
+  getBoundingClientRect: () => GridClientRect;
+}
+
+export function createGridVirtualScrollPointHost(
+  grid: GridClientRectHost | null,
+  viewport: GridVirtualScrollViewport,
+): GridClientPointHost | null {
+  if (!grid) return null;
+
+  return {
+    getBoundingClientRect: () => grid.getBoundingClientRect(),
+    scrollLeft: viewport.scrollLeft,
+    scrollTop: viewport.scrollTop,
+  };
+}
+
 export function getGridClientPoint(
   grid: GridClientPointHost,
   clientX: number,

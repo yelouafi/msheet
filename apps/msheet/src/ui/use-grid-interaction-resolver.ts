@@ -1,5 +1,6 @@
 import { useMemo, type RefObject } from "react";
 import {
+  createGridVirtualScrollPointHost,
   createGridSurfaceCellPointResolver,
   createGridSurfaceInteractionResolver,
   createGridSurfaceSheetPointResolver,
@@ -72,11 +73,6 @@ interface UseGridInteractionResolverOptions {
   interactionFrameModel: GridInteractionFrameModel;
 }
 
-type GridVirtualScrollViewport = Pick<
-  GridWindowModel["renderTransaction"]["viewport"],
-  "scrollLeft" | "scrollTop"
->;
-
 export function useGridInteractionResolver({
   getSheetPointFromPoint,
   gridRef,
@@ -95,15 +91,4 @@ export function useGridInteractionResolver({
   );
 }
 
-function getGridVirtualScrollHost(
-  grid: HTMLDivElement | null,
-  viewport: GridVirtualScrollViewport,
-) {
-  if (!grid) return null;
-
-  return {
-    getBoundingClientRect: () => grid.getBoundingClientRect(),
-    scrollLeft: viewport.scrollLeft,
-    scrollTop: viewport.scrollTop,
-  };
-}
+const getGridVirtualScrollHost = createGridVirtualScrollPointHost;
