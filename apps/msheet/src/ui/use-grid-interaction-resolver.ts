@@ -2,9 +2,6 @@ import { useMemo, type RefObject } from "react";
 import {
   createGridVirtualScrollPointHost,
   createGridSurfacePointResolverModel,
-  createGridSurfaceResolverModel,
-  type GridInteractionFrameModel,
-  type GridSurfaceInteractionResolver,
   type GridSurfacePointResolverModel,
   type GridWindowModel,
 } from "./spreadsheet-ui-renderer";
@@ -40,27 +37,6 @@ export function useGridSurfacePointResolverModel({
       renderTransaction,
     }),
     [gridRef, layout, renderTransaction],
-  );
-}
-
-interface UseGridInteractionResolverOptions {
-  gridRef: RefObject<HTMLDivElement | null>;
-  interactionFrameModel: GridInteractionFrameModel;
-}
-
-export function useGridInteractionResolver({
-  gridRef,
-  interactionFrameModel,
-}: UseGridInteractionResolverOptions): GridSurfaceInteractionResolver {
-  return useMemo(
-    () => createGridSurfaceResolverModel({
-      getGrid: () => getGridVirtualScrollHost(
-        gridRef.current,
-        interactionFrameModel.renderTransaction.viewport,
-      ),
-      interactionFrameModel,
-    }).interactionResolver,
-    [gridRef, interactionFrameModel],
   );
 }
 

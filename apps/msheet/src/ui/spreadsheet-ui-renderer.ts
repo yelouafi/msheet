@@ -5,7 +5,6 @@ import {
 export const gridInteractionController = createRendererGridInteractionController();
 
 export {
-  createGridFrameModelsFromRendererInput,
   createGridRendererInput,
   createGridVirtualScrollPointHost,
   createGridInteractionController,
@@ -35,7 +34,6 @@ export {
   type GridFrameFillPreview,
   type GridFrameFillModel,
   type GridFrameModel,
-  type GridFrameModels,
   type GridFrameReferenceHighlightModel,
   type GridRendererCellSource,
   type CreateGridRendererInput,
@@ -45,6 +43,8 @@ export {
   type GridRendererInputHeaders,
   type GridRendererInputOverlays,
   type GridRendererInputTables,
+  type GridRendererRuntimeInput,
+  type GridRendererRuntimeModel,
   type GridFrameTableModel,
   type GridCellPointerDragController,
   type GridCellPointerDragModel,
@@ -78,7 +78,6 @@ export {
   type GridSurfacePointResolverModel,
   type GridSurfacePointInput,
   type GridSurfaceResolverPointInput,
-  type GridSurfaceResolverModel,
   type GridSurfaceTableSelectionController,
   type GridSurfaceTableSelectionInput,
   type GridSurfaceTableSelectionPointerDownInput,
@@ -170,6 +169,7 @@ export {
   createAutoExpandedRowKey,
   createGridDragLifecycleSession,
   createGridAutofillDragController,
+  createGridRendererRuntimeModel,
   createGridHeaderController,
   createGridHeaderInteractionAdapter,
   createGridHeaderSelectionDragAdapter,
@@ -212,7 +212,6 @@ export {
   createGridResizeSession,
   createGridSurfaceInteractionAdapter,
   createGridSurfacePointResolverModel,
-  createGridSurfaceResolverModel,
   isGridSurfaceTableSelectionEvent,
   resolveGridSurfaceBodyContextMenuTarget,
   resolveGridSurfaceBodyOverlayCursor,

@@ -6,7 +6,6 @@ import type {
 } from "./spreadsheet-ui-session";
 import type { GridContextMenuState } from "./grid-context-menu-types";
 import type {
-  GridInteractionFrameModel,
   GridFrameFillPreview,
   GridRendererInput,
   GridWindowModel,
@@ -18,8 +17,8 @@ import {
   type GridSurfaceInteractionInput,
 } from "./spreadsheet-ui-renderer";
 import {
-  useGridInteractionResolver,
   useGridSurfacePointResolverModel,
+  type GridInteractionResolver,
   type GridSurfacePointResolverModel,
 } from "./use-grid-interaction-resolver";
 import {
@@ -44,7 +43,7 @@ interface UseGridSurfaceInteractionModelInput {
   cols: number;
   dragModel: GridSurfaceDragModel;
   gridRef: RefObject<HTMLDivElement | null>;
-  interactionFrameModel: GridInteractionFrameModel;
+  interactionResolver: GridInteractionResolver;
   onCloseContextMenu: () => void;
   onOpenContextMenu: (state: GridContextMenuState) => void;
   pointModel: GridSurfacePointModel;
@@ -122,7 +121,7 @@ export function useGridSurfaceInteractionModel({
   cols,
   dragModel,
   gridRef,
-  interactionFrameModel,
+  interactionResolver,
   onCloseContextMenu,
   onOpenContextMenu,
   pointModel,
@@ -131,10 +130,6 @@ export function useGridSurfaceInteractionModel({
   resizeDragController,
   rows,
 }: UseGridSurfaceInteractionModelInput): GridSurfaceInteractionModel {
-  const interactionResolver = useGridInteractionResolver({
-    gridRef,
-    interactionFrameModel,
-  });
   const surfaceInteraction = useMemo<GridSurfaceInteractionInput>(
     () => createGridSurfaceInteractionInput({
       cols,

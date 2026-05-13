@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useActiveSheetLayoutMetrics } from "./layout/use-active-sheet-layout-metrics";
 import { useGridWindowController } from "./layout/use-grid-window";
 import { useDocumentFontVersion } from "./use-document-font-version";
-import { gridRenderController } from "./grid-render-controller";
 import { useGridContextMenuController } from "./use-grid-context-menu-controller";
 import { useGridKeyboardClipboardHandlers } from "./use-grid-keyboard-clipboard-handlers";
 import type { GridHeaderResizeController } from "./use-grid-header-interactions";
@@ -22,8 +21,9 @@ import { useGridScrollActiveCellIntoView } from "./use-grid-scroll-active-cell-i
 import { getFreezePaneMetrics } from "./freeze-pane-layout";
 import { useActiveFreezePaneStoreBridge } from "./use-active-freeze-pane-store-bridge";
 import {
-  useGridFrameModelsFromInput,
-} from "./use-grid-frame-models";
+  createGridRendererRuntimeModel,
+  createGridVirtualScrollPointHost,
+} from "./spreadsheet-ui-renderer";
 import { useGridRendererInput } from "./use-grid-renderer-input";
 
 const SCROLLBAR_OVERLAY_VISIBLE_MS = 900;
@@ -142,12 +142,26 @@ export function useGridController() {
     layout,
     tableResizePreview: dragModel.tableResizePreview,
   });
-  const {
-    frameModel,
-    interactionFrameModel,
-  } = useGridFrameModelsFromInput({
-    input: rendererInput,
-  });
+  const rendererRuntimeModel = useMemo(
+    () => createGridRendererRuntimeModel({
+      getGrid: () => createGridVirtualScrollPointHost(
+        gridRef.current,
+        rendererInput.renderTransaction.viewport,
+      ),
+      input: rendererInput,
+      paintCacheKey: fontVersion,
+      scrollbarModel: scrollbarOverlayVisible
+        ? gridWindow.scrollbarModel
+        : undefined,
+    }),
+    [
+      fontVersion,
+      gridRef,
+      gridWindow.scrollbarModel,
+      rendererInput,
+      scrollbarOverlayVisible,
+    ],
+  );
   const headerResizeController = useMemo<GridHeaderResizeController>(
     () => ({
       onColumnResizeStart: handleColumnResizeStart,
@@ -168,7 +182,8 @@ export function useGridController() {
     cols,
     dragModel,
     gridRef,
-    interactionFrameModel,
+    interactionResolver:
+      rendererRuntimeModel.surfaceResolverModel.interactionResolver,
     onCloseContextMenu: closeContextMenu,
     onOpenContextMenu: openContextMenu,
     pointModel,
@@ -177,35 +192,10 @@ export function useGridController() {
     resizeDragController,
     rows,
   });
-  const viewportCanvasModel = useMemo(
-    () => gridRenderController.createViewportCanvasModel({
-      frameModel,
-      paintCacheKey: fontVersion,
-      scrollbarModel: scrollbarOverlayVisible
-        ? gridWindow.scrollbarModel
-        : undefined,
-    }),
-    [
-      fontVersion,
-      frameModel,
-      gridWindow.scrollbarModel,
-      scrollbarOverlayVisible,
-    ],
-  );
-  const gridRootHostModel = useMemo(
-    () => gridRenderController.createRootHostModel({
-      layout,
-      renderTransaction: gridWindow.renderTransaction,
-    }),
-    [
-      gridWindow.renderTransaction,
-      layout,
-    ],
-  );
   const gridRootController = useGridRootController({
     editingCell,
     gridRef,
-    host: gridRootHostModel.root,
+    host: rendererRuntimeModel.gridRootHostModel.root,
     interactionSystem: rootInteractionSystem,
     keyboardClipboardHandlers: gridKeyboardClipboardHandlers,
     onScrollActivity: showScrollbarOverlay,
@@ -222,14 +212,14 @@ export function useGridController() {
       hiddenRowsKey: activeSheetHiddenRowsKey,
       layout,
       gridWindow,
-      host: gridRootHostModel.interactionLayer,
+      host: rendererRuntimeModel.gridRootHostModel.interactionLayer,
       resolveMeasuredDisplay,
       rows,
       onCloseContextMenu: closeContextMenu,
     },
     rootProps: gridRootController.rootProps,
     viewportCanvasProps: {
-      model: viewportCanvasModel,
+      model: rendererRuntimeModel.viewportCanvasModel,
       surfaceController: gridRootController.surfaceController,
     },
     resizeOverlayProps: {

@@ -433,6 +433,11 @@ export {
   type GridRendererInputTables,
 } from "./grid-renderer-input";
 export {
+  createGridRendererRuntimeModel,
+  type GridRendererRuntimeInput,
+  type GridRendererRuntimeModel,
+} from "./grid-renderer-runtime";
+export {
   type GridFrameFillPreview,
 } from "./grid-frame-snapshot";
 export {
