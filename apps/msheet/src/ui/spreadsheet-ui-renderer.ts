@@ -62,6 +62,8 @@ export {
   type GridRuntimeSnapshot,
   type GridRuntimeStatus,
   type GridRuntimeSurfaceController,
+  type GridRuntimeViewportFallbackSizeProvider,
+  type GridRuntimeViewportSizeController,
   type GridFrameTableModel,
   type GridCellPointerDragController,
   type GridCellPointerDragModel,

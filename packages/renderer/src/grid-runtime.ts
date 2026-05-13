@@ -21,6 +21,7 @@ import type {
   GridRootScrollbarWindowPointerEvent,
   GridRootWheelInteractionEvent,
 } from "./grid-root-scroll-interaction-controller";
+import type { GridViewportSizeSnapshot } from "./grid-viewport-state";
 import type { CanvasCellSourceReadModel } from "./sheet-canvas-cell-model";
 
 export type GridRuntimeStatus = "idle" | "mounted" | "disposed";
@@ -44,6 +45,11 @@ export interface GridRuntimeKeyboardClipboardController<
   onCut: (event: TClipboardEvent) => void;
   onKeyDown: (event: TKeyboardEvent) => void;
   onPaste: (event: TClipboardEvent) => void;
+}
+export type GridRuntimeViewportFallbackSizeProvider =
+  () => GridViewportSizeSnapshot;
+export interface GridRuntimeViewportSizeController {
+  applySize: (size: GridViewportSizeSnapshot) => void;
 }
 export type GridRuntimeScrollInteractionController =
   GridRootScrollInteractionController;
@@ -117,6 +123,13 @@ interface GridRuntimeCanvasEventTarget extends GridRuntimeEventTarget {
 }
 
 type GridRuntimeRootElementEventTarget = GridRuntimeEventTarget;
+interface GridRuntimeViewportMeasurementHost {
+  getBoundingClientRect: () => GridRuntimeViewportMeasurementRect;
+}
+interface GridRuntimeViewportMeasurementRect {
+  height: number;
+  width: number;
+}
 
 export interface GridRuntimeMountInput<
   TRootElement,
@@ -143,6 +156,7 @@ export interface GridRuntimeSnapshot<
 export interface GridRuntimeOptions {
   getGlobalEventTarget?: GridRuntimeGlobalEventTargetProvider;
   getPixelRatio?: GridViewportCanvasPixelRatioProvider;
+  getViewportFallbackSize?: GridRuntimeViewportFallbackSizeProvider;
   scheduleRepaint?: GridRuntimeRepaintScheduler;
   shouldHandleRootInteractionEvent?: GridRuntimeRootInteractionEventPredicate;
 }
@@ -188,6 +202,9 @@ export interface GridRuntime<
       TWindowPointerEvent
     > | null,
   ) => void;
+  attachViewportSizeController: (
+    controller: GridRuntimeViewportSizeController | null,
+  ) => void;
   dispose: () => void;
   flushScheduledRepaint: () => boolean;
   getRendererModel: () => GridRendererRuntimeModel | null;
@@ -196,6 +213,8 @@ export interface GridRuntime<
     TCanvasElement,
     TOverlayHostElement
   >;
+  getViewportFallbackSize: () => GridViewportSizeSnapshot;
+  measureViewportSize: () => GridViewportSizeSnapshot | null;
   mount: (
     input?: GridRuntimeMountInput<
       TRootElement,
@@ -226,6 +245,7 @@ export function createGridRuntime<
 >({
   getGlobalEventTarget,
   getPixelRatio,
+  getViewportFallbackSize = getDefaultViewportFallbackSize,
   scheduleRepaint,
   shouldHandleRootInteractionEvent,
 }: GridRuntimeOptions = {}): GridRuntime<
@@ -246,6 +266,7 @@ export function createGridRuntime<
   let detachRootInteractionListeners: (() => void) | null = null;
   let detachRootKeyboardClipboardListeners: (() => void) | null = null;
   let detachRootScrollInteractionListeners: (() => void) | null = null;
+  let detachViewportSizeListeners: (() => void) | null = null;
   let keyboardClipboardController:
     | GridRuntimeKeyboardClipboardController<TKeyboardEvent, TClipboardEvent>
     | null = null;
@@ -271,6 +292,7 @@ export function createGridRuntime<
     TCanvasMouseEvent,
     TWindowPointerEvent
   > | null = null;
+  let viewportSizeController: GridRuntimeViewportSizeController | null = null;
 
   const attachRootElement = (element: TRootElement | null) => {
     if (status === "disposed") return;
@@ -280,10 +302,13 @@ export function createGridRuntime<
     detachRootKeyboardClipboardListeners = null;
     detachRootScrollInteractionListeners?.();
     detachRootScrollInteractionListeners = null;
+    detachViewportSizeListeners?.();
+    detachViewportSizeListeners = null;
     rootElement = element;
     bindRootInteractionListeners();
     bindRootKeyboardClipboardListeners();
     bindRootScrollInteractionListeners();
+    bindViewportSizeListeners();
   };
   const attachCanvasElement = (element: TCanvasElement | null) => {
     if (status === "disposed") return;
@@ -346,6 +371,13 @@ export function createGridRuntime<
     surfaceController = controller;
     bindCanvasSurfaceListeners();
   };
+  const attachViewportSizeController = (
+    controller: GridRuntimeViewportSizeController | null,
+  ) => {
+    if (status === "disposed") return;
+    viewportSizeController = controller;
+    bindViewportSizeListeners();
+  };
 
   return {
     attachCanvasElement,
@@ -355,6 +387,7 @@ export function createGridRuntime<
     attachRootElement,
     attachScrollInteractionController,
     attachSurfaceController,
+    attachViewportSizeController,
     dispose: () => {
       cancelScheduledRepaint();
       detachCanvasSurfaceListeners?.();
@@ -365,6 +398,8 @@ export function createGridRuntime<
       detachRootKeyboardClipboardListeners = null;
       detachRootScrollInteractionListeners?.();
       detachRootScrollInteractionListeners = null;
+      detachViewportSizeListeners?.();
+      detachViewportSizeListeners = null;
       clearCanvasSurfaceCursor();
       canvasElement = null;
       canvasSurfaceController = null;
@@ -376,6 +411,7 @@ export function createGridRuntime<
       scrollInteractionController = null;
       status = "disposed";
       surfaceController = null;
+      viewportSizeController = null;
     },
     flushScheduledRepaint,
     getRendererModel: () => rendererModel,
@@ -386,6 +422,8 @@ export function createGridRuntime<
       rootElement,
       status,
     }),
+    getViewportFallbackSize,
+    measureViewportSize,
     mount: (input = {}) => {
       status = "mounted";
       attachRootElement(input.rootElement ?? null);
@@ -665,6 +703,47 @@ export function createGridRuntime<
     };
   }
 
+  function bindViewportSizeListeners(): void {
+    detachViewportSizeListeners?.();
+    detachViewportSizeListeners = null;
+
+    const controller = viewportSizeController;
+    if (!controller) return;
+
+    applyMeasuredViewportSize(controller);
+
+    const windowTarget = getGlobalEventTarget?.("window");
+    if (!windowTarget) return;
+
+    const resizeListener: GridRuntimeEventListener = () => {
+      applyMeasuredViewportSize(controller);
+    };
+    windowTarget.addEventListener("resize", resizeListener);
+    detachViewportSizeListeners = () => {
+      windowTarget.removeEventListener("resize", resizeListener);
+    };
+  }
+
+  function applyMeasuredViewportSize(
+    controller: GridRuntimeViewportSizeController,
+  ): void {
+    const size = measureViewportSize();
+    if (!size) return;
+
+    controller.applySize(size);
+  }
+
+  function measureViewportSize(): GridViewportSizeSnapshot | null {
+    const host = getViewportMeasurementHost(rootElement);
+    if (!host) return null;
+
+    const rect = host.getBoundingClientRect();
+    return {
+      height: rect.height,
+      width: rect.width,
+    };
+  }
+
   function shouldHandleRootEvent(event: unknown): boolean {
     if (isEventPropagationStopped(event)) return false;
     return shouldHandleRootInteractionEvent?.(event) ?? true;
@@ -725,6 +804,28 @@ function getRootEventTarget(
   }
 
   return candidate as GridRuntimeRootElementEventTarget;
+}
+
+function getViewportMeasurementHost(
+  element: unknown,
+): GridRuntimeViewportMeasurementHost | null {
+  const candidate =
+    element as Partial<GridRuntimeViewportMeasurementHost> | null;
+  if (
+    !candidate
+    || typeof candidate.getBoundingClientRect !== "function"
+  ) {
+    return null;
+  }
+
+  return candidate as GridRuntimeViewportMeasurementHost;
+}
+
+function getDefaultViewportFallbackSize(): GridViewportSizeSnapshot {
+  return {
+    height: 0,
+    width: 0,
+  };
 }
 
 function isEventPropagationStopped(event: unknown): boolean {

@@ -408,6 +408,97 @@ describe("grid runtime", () => {
     expect(nextKeyboardEvents).toHaveLength(1);
   });
 
+  it("measures viewport size and binds resize through the runtime", () => {
+    const windowTarget = createTestEventTarget();
+    const runtime = createGridRuntime<
+      TestRootElement,
+      TestCanvasSurface,
+      { kind: "overlay" }
+    >({
+      getGlobalEventTarget: (target) =>
+        target === "window" ? windowTarget : null,
+      getViewportFallbackSize: () => ({
+        height: 456,
+        width: 123,
+      }),
+    });
+    const rootElement = createTestRootElement({
+      height: 180,
+      width: 320,
+    });
+    const sizes: { height: number; width: number }[] = [];
+
+    runtime.mount({
+      canvasElement: createTestCanvasSurface(),
+      rootElement,
+    });
+
+    expect(runtime.measureViewportSize()).toEqual({
+      height: 180,
+      width: 320,
+    });
+    expect(runtime.getViewportFallbackSize()).toEqual({
+      height: 456,
+      width: 123,
+    });
+
+    runtime.attachViewportSizeController({
+      applySize: (size) => {
+        sizes.push(size);
+      },
+    });
+
+    expect(sizes).toEqual([{
+      height: 180,
+      width: 320,
+    }]);
+
+    rootElement.setSize({
+      height: 240,
+      width: 480,
+    });
+    windowTarget.dispatch("resize");
+
+    expect(sizes).toEqual([
+      {
+        height: 180,
+        width: 320,
+      },
+      {
+        height: 240,
+        width: 480,
+      },
+    ]);
+
+    const nextSizes: { height: number; width: number }[] = [];
+    runtime.attachViewportSizeController({
+      applySize: (size) => {
+        nextSizes.push(size);
+      },
+    });
+    rootElement.setSize({
+      height: 300,
+      width: 600,
+    });
+    windowTarget.dispatch("resize");
+
+    expect(sizes).toHaveLength(2);
+    expect(nextSizes).toEqual([
+      {
+        height: 240,
+        width: 480,
+      },
+      {
+        height: 300,
+        width: 600,
+      },
+    ]);
+
+    runtime.dispose();
+    windowTarget.dispatch("resize");
+    expect(nextSizes).toHaveLength(2);
+  });
+
   it("clears handles on dispose and rejects further updates", () => {
     const runtime = createGridRuntime();
 
@@ -460,7 +551,12 @@ interface TestEventTarget {
 }
 
 interface TestRootElement extends TestEventTarget {
+  getBoundingClientRect: () => {
+    height: number;
+    width: number;
+  };
   kind: "root";
+  setSize: (size: { height: number; width: number }) => void;
 }
 
 type TestEventListener = (event: unknown) => void;
@@ -521,10 +617,20 @@ function createTestEventTarget(): TestEventTarget {
   };
 }
 
-function createTestRootElement(): TestRootElement {
+function createTestRootElement(
+  initialSize: { height: number; width: number } = {
+    height: 0,
+    width: 0,
+  },
+): TestRootElement {
+  let size = initialSize;
   return {
     ...createTestEventTarget(),
+    getBoundingClientRect: () => size,
     kind: "root",
+    setSize: (nextSize) => {
+      size = nextSize;
+    },
   };
 }
 

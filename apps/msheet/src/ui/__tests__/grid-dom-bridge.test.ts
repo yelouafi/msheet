@@ -2,74 +2,75 @@
 
 import { describe, expect, it, vi } from "vitest";
 import {
-  attachGridViewportResizeListener,
-  createGridViewportMeasurementController,
-  getGridViewportFallbackSize,
-  getGridViewportSizeSnapshot,
+  getGridRootElementProps,
+  syncGridRootFocus,
 } from "../grid-dom-bridge";
 
 describe("grid DOM bridge", () => {
-  it("measures the grid viewport size from a DOM host", () => {
-    expect(getGridViewportSizeSnapshot(createViewportHost(320, 180))).toEqual({
-      width: 320,
-      height: 180,
-    });
-    expect(getGridViewportSizeSnapshot(null)).toBeNull();
-  });
-
-  it("creates a viewport measurement controller around a grid ref", () => {
-    const gridRef: { current: HTMLElement | null } = {
-      current: createViewportHost(640, 360) as unknown as HTMLElement,
+  it("creates root element host props without interaction listeners", () => {
+    const gridRef = {
+      current: document.createElement("div"),
     };
-    const controller = createGridViewportMeasurementController({ gridRef });
-
-    expect(controller.measureSize()).toEqual({
-      width: 640,
-      height: 360,
+    const props = getGridRootElementProps({
+      gridRef,
+      host: {
+        className: "grid-root",
+        style: {
+          flex: "1 1 0%",
+          minWidth: "0",
+          outline: "none",
+          overflow: "hidden",
+          position: "relative",
+          userSelect: "none",
+        },
+        tabIndex: 0,
+        testId: "grid-root",
+      },
     });
 
-    gridRef.current = null;
-    expect(controller.measureSize()).toBeNull();
-  });
-
-  it("reads viewport fallback size from the browser window", () => {
-    setWindowSize(1234, 567);
-
-    expect(getGridViewportFallbackSize()).toEqual({
-      width: 1234,
-      height: 567,
+    expect(props).toEqual({
+      "data-testid": "grid-root",
+      className: "grid-root",
+      ref: gridRef,
+      style: {
+        flex: "1 1 0%",
+        minWidth: "0",
+        outline: "none",
+        overflow: "hidden",
+        position: "relative",
+        userSelect: "none",
+      },
+      tabIndex: 0,
     });
+    expect("onKeyDown" in props).toBe(false);
+    expect("onWheel" in props).toBe(false);
   });
 
-  it("attaches and removes the resize listener", () => {
-    const handler = vi.fn();
-    const detach = attachGridViewportResizeListener(handler);
+  it("focuses the root when not editing a cell", () => {
+    const root = document.createElement("div");
+    const focus = vi.spyOn(root, "focus");
 
-    window.dispatchEvent(new Event("resize"));
-    detach();
-    window.dispatchEvent(new Event("resize"));
+    syncGridRootFocus({
+      gridRef: {
+        current: root,
+      },
+      isEditingCell: false,
+    });
 
-    expect(handler).toHaveBeenCalledTimes(1);
+    expect(focus).toHaveBeenCalledTimes(1);
   });
 
+  it("leaves focus alone while editing a cell", () => {
+    const root = document.createElement("div");
+    const focus = vi.spyOn(root, "focus");
+
+    syncGridRootFocus({
+      gridRef: {
+        current: root,
+      },
+      isEditingCell: true,
+    });
+
+    expect(focus).not.toHaveBeenCalled();
+  });
 });
-
-function createViewportHost(width: number, height: number) {
-  return {
-    getBoundingClientRect: () => ({
-      width,
-      height,
-    }),
-  };
-}
-
-function setWindowSize(width: number, height: number) {
-  Object.defineProperty(window, "innerWidth", {
-    configurable: true,
-    value: width,
-  });
-  Object.defineProperty(window, "innerHeight", {
-    configurable: true,
-    value: height,
-  });
-}

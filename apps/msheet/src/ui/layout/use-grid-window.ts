@@ -1,16 +1,17 @@
-import { useCallback, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { COL_HEADER_HEIGHT, ROW_HEADER_WIDTH } from "./grid-constants";
 import type { FreezePaneMetrics } from "../freeze-pane-layout";
-import { createGridViewportMeasurementController } from "../grid-dom-bridge";
 import type { GridLayoutMetrics, LayoutOverscan } from "../spreadsheet-ui-layout";
 import {
   createGridViewportState,
   createGridWindowRuntimeController,
   type GridRootScrollController,
   type GridRootVirtualScrollController,
+  type GridRuntimeViewportSizeController,
   type GridWindowModel,
   type GridWindowRuntimeController,
   type GridViewportState,
+  type GridViewportSizeSnapshot,
 } from "../spreadsheet-ui-renderer";
 
 export const DEFAULT_GRID_OVERSCAN: LayoutOverscan = {
@@ -24,12 +25,19 @@ const GRID_WINDOW_CHROME = {
 };
 
 interface UseGridWindowOptions {
-  gridRef: RefObject<HTMLElement | null>;
   layout: GridLayoutMetrics;
   rows: number;
   cols: number;
   freeze?: Pick<FreezePaneMetrics, "frozenColumns" | "frozenRows" | "height" | "width">;
   overscan?: LayoutOverscan;
+  viewportRuntime: GridWindowViewportRuntime;
+}
+
+export interface GridWindowViewportRuntime {
+  attachViewportSizeController: (
+    controller: GridRuntimeViewportSizeController | null,
+  ) => void;
+  getViewportFallbackSize: () => GridViewportSizeSnapshot;
 }
 
 export interface GridWindowController {
@@ -39,12 +47,12 @@ export interface GridWindowController {
 }
 
 export function useGridWindowController({
-  gridRef,
   layout,
   rows,
   cols,
   freeze = { frozenColumns: 0, frozenRows: 0, height: 0, width: 0 },
   overscan = DEFAULT_GRID_OVERSCAN,
+  viewportRuntime,
 }: UseGridWindowOptions): GridWindowController {
   const [viewport, setViewport] = useState<GridViewportState>(
     createGridViewportState,
@@ -81,29 +89,20 @@ export function useGridWindowController({
       updateViewportState,
     ],
   );
-  const viewportMeasurementController = useMemo(
-    () => createGridViewportMeasurementController({ gridRef }),
-    [gridRef],
-  );
-
-  const measureViewportSize = useCallback(() => {
-    const size = viewportMeasurementController.measureSize();
-    if (!size) return;
-
-    runtimeController.rootViewportController.applySize(size);
-  }, [runtimeController, viewportMeasurementController]);
-
   useLayoutEffect(() => {
-    measureViewportSize();
+    viewportRuntime.attachViewportSizeController(
+      runtimeController.rootViewportController,
+    );
 
-    const handleResize = () => {
-      measureViewportSize();
+    return () => {
+      viewportRuntime.attachViewportSizeController(null);
     };
+  }, [
+    runtimeController.rootViewportController,
+    viewportRuntime,
+  ]);
 
-    return viewportMeasurementController.attachResizeListener(handleResize);
-  }, [measureViewportSize, viewportMeasurementController]);
-
-  const viewportFallbackSize = viewportMeasurementController.getFallbackSize();
+  const viewportFallbackSize = viewportRuntime.getViewportFallbackSize();
   const windowModel = useMemo(
     () => runtimeController.createWindowModel({
       cols,

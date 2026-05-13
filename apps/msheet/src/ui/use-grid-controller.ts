@@ -123,10 +123,10 @@ export function useGridController() {
 
   const gridWindowController = useGridWindowController({
     freeze,
-    gridRef,
     layout,
     rows,
     cols,
+    viewportRuntime: gridRuntime,
   });
   const gridWindow = gridWindowController.model;
   useGridScrollActiveCellIntoView({

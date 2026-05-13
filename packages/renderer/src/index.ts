@@ -481,6 +481,8 @@ export {
   type GridRuntimeSnapshot,
   type GridRuntimeStatus,
   type GridRuntimeSurfaceController,
+  type GridRuntimeViewportFallbackSizeProvider,
+  type GridRuntimeViewportSizeController,
 } from "./grid-runtime";
 export {
   type GridFrameFillPreview,

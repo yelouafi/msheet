@@ -51,6 +51,7 @@ export function useGridRuntime({
       >({
         getGlobalEventTarget,
         getPixelRatio: getCanvasPixelRatio,
+        getViewportFallbackSize,
         scheduleRepaint: scheduleCanvasRepaint,
         shouldHandleRootInteractionEvent,
       }),
@@ -84,6 +85,13 @@ export function useGridRuntime({
 
 function getCanvasPixelRatio(): number {
   return globalThis.window?.devicePixelRatio || 1;
+}
+
+function getViewportFallbackSize() {
+  return {
+    height: globalThis.window?.innerHeight ?? 0,
+    width: globalThis.window?.innerWidth ?? 0,
+  };
 }
 
 function getGlobalEventTarget(
