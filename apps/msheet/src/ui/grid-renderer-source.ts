@@ -11,7 +11,7 @@ import type {
   SpreadsheetSettings,
 } from "./spreadsheet-ui-session";
 
-export interface GridFrameCellReader {
+export interface GridRendererCellReader {
   createReadContext: () => CellReadContext;
   getCellReadModel: (
     row: number,
@@ -24,7 +24,7 @@ export interface GridFrameCellReader {
   ) => CellReadModel[];
 }
 
-export type GridFrameDisplaySettings = Pick<
+export type GridRendererDisplaySettings = Pick<
   SpreadsheetSettings,
   | "dateOrderPreference"
   | "decimalSeparator"
@@ -33,21 +33,21 @@ export type GridFrameDisplaySettings = Pick<
   | "thousandsSeparator"
 >;
 
-export interface GridFrameCellsSource {
-  displaySettings: GridFrameDisplaySettings;
-  reader: GridFrameCellReader;
+export interface GridRendererCellsSource {
+  displaySettings: GridRendererDisplaySettings;
+  reader: GridRendererCellReader;
   renderKey: string;
 }
 
-export type GridFrameOverlaySource = GridRendererSnapshotOverlays;
+export type GridRendererOverlaySource = GridRendererSnapshotOverlays;
 
-export type GridFrameHeaderSource = GridRendererSnapshotHeaders;
+export type GridRendererHeaderSource = GridRendererSnapshotHeaders;
 
-export type GridFrameTableSource = GridRendererSnapshotTables;
+export type GridRendererTableSource = GridRendererSnapshotTables;
 
-export interface GridFrameSource {
-  cells: GridFrameCellsSource;
-  headers: GridFrameHeaderSource;
-  overlays: GridFrameOverlaySource;
-  tables: GridFrameTableSource;
+export interface GridRendererSource {
+  cells: GridRendererCellsSource;
+  headers: GridRendererHeaderSource;
+  overlays: GridRendererOverlaySource;
+  tables: GridRendererTableSource;
 }

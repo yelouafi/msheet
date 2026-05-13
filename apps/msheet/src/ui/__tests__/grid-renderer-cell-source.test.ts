@@ -1,13 +1,13 @@
 import { describe, expect, it } from "vitest";
 import type {
-  GridFrameCellsSource,
-  GridFrameHeaderSource,
-  GridFrameOverlaySource,
-  GridFrameTableSource,
-} from "../grid-frame-source";
+  GridRendererCellsSource,
+  GridRendererHeaderSource,
+  GridRendererOverlaySource,
+  GridRendererTableSource,
+} from "../grid-renderer-source";
 import { createGridRendererCellSource } from "../grid-renderer-cell-source";
+import { gridRenderController } from "../grid-render-controller";
 import { buildGridLayoutMetrics } from "../spreadsheet-ui-layout";
-import { createGridFrameSnapshotSectionsFromRendererSnapshot } from "../spreadsheet-ui-renderer";
 import type {
   CellData,
   CellReadContext,
@@ -32,12 +32,24 @@ describe("grid renderer cell source", () => {
       defaultColumnWidth: 100,
       defaultRowHeight: 24,
     });
+    const renderTransaction = gridRenderController.buildRenderTransaction({
+      chrome: {
+        columnHeaderHeight: 24,
+        rowHeaderWidth: 50,
+      },
+      layout,
+      viewport: {
+        height: 120,
+        scrollLeft: 0,
+        scrollTop: 0,
+        width: 180,
+      },
+    });
     const cell = createCell("Hello");
     const readModel = createReadModel(cell);
-    const bounds = readModel.bounds;
     const readContext = {} as CellReadContext;
     const getReadModelsCalls: unknown[] = [];
-    const cells: GridFrameCellsSource = {
+    const cells: GridRendererCellsSource = {
       displaySettings: {
         dateOrderPreference: "browser",
         decimalSeparator: "",
@@ -56,54 +68,45 @@ describe("grid renderer cell source", () => {
       renderKey: "cells-v1",
     };
     const overlays = createOverlays();
-    const headers: GridFrameHeaderSource = {
+    const headers: GridRendererHeaderSource = {
       ranges: selection.ranges,
     };
-    const tables: GridFrameTableSource = {
+    const tables: GridRendererTableSource = {
       activeCell: selection.activeCell,
       activeSheetId: "sheet-1",
       editingCell: null,
       tables: [],
     };
 
-    const snapshotSections = createGridFrameSnapshotSectionsFromRendererSnapshot({
+    const { frameModel } = gridRenderController.createFrameModelsFromRendererSnapshot({
       cells: {
         cellSource: createGridRendererCellSource(layout, cells),
       },
+      freeze: renderTransaction.freeze,
       headers,
       layout,
       overlays,
+      renderTransaction,
       tables,
+      visibleWindow: getVisibleWindow(renderTransaction),
     });
 
-    expect(snapshotSections.overlays.borderOverlayKeys).toBe(overlays.borderOverlayKeys);
-    expect(snapshotSections.overlays.clipboardModel).toBe(overlays.clipboard);
-    expect(snapshotSections.overlays.fillModel).toBe(overlays.fill);
-    expect(snapshotSections.overlays.refHighlightModel).toBe(overlays.referenceHighlights);
-    expect(snapshotSections.headers.headerSelection).toBe(headers);
-    expect(snapshotSections.tables.tableModel).toBe(tables);
-    expect(snapshotSections.cells.cellSourceProvider.getReadModels(bounds)).toEqual([readModel]);
+    expect(frameModel.headerSelection).toBe(headers);
+    expect(frameModel.renderTransaction).toBe(renderTransaction);
+    expect(frameModel.cellPanes[0]?.cells).toHaveLength(1);
     expect(getReadModelsCalls).toEqual([{
-      bounds,
+      bounds: expect.any(Object),
       options: {
         context: readContext,
       },
     }]);
-
-    const source = snapshotSections.cells.cellSourceProvider.createSource(readModel, {
-      left: 0,
-      top: 0,
-      width: 100,
-      height: 24,
-    });
-
-    expect(source?.displayText).toBe("Hello");
-    expect(source?.textAlign).toBe("left");
-    expect(source?.textColorOverride).toBe("#ff0000");
+    expect(frameModel.cellPanes[0]?.cells[0]?.displayValue).toBe("Hello");
+    expect(frameModel.cellPanes[0]?.cells[0]?.textAlign).toBe("left");
+    expect(frameModel.cellPanes[0]?.cells[0]?.textColor).toBe("#ff0000");
   });
 });
 
-function createOverlays(): GridFrameOverlaySource {
+function createOverlays(): GridRendererOverlaySource {
   return {
     borderOverlayKeys: {
       borderEdgesKey: "{}",
@@ -165,4 +168,10 @@ function createCellBounds(row: number, col: number): RectBounds {
     topLeft: { row, col },
     bottomRight: { row, col },
   };
+}
+
+function getVisibleWindow(renderTransaction: ReturnType<typeof gridRenderController.buildRenderTransaction>) {
+  const bodyPane = renderTransaction.cellPanes.find((pane) => pane.id === "body");
+  if (!bodyPane) throw new Error("Expected body pane");
+  return bodyPane.window;
 }

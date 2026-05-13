@@ -6,19 +6,19 @@ import {
 } from "../store/grid-read-model";
 import { useSpreadsheetStore } from "../store/spreadsheet-store";
 import type {
-  GridFrameCellReader,
-  GridFrameDisplaySettings,
-} from "./grid-frame-source";
+  GridRendererCellReader,
+  GridRendererDisplaySettings,
+} from "./grid-renderer-source";
 
-const GRID_FRAME_CELL_READER: GridFrameCellReader = {
+const GRID_RENDERER_CELL_READER: GridRendererCellReader = {
   createReadContext: createGridCellReadContext,
   getCellReadModel: getGridCellReadModel,
   getCellReadModels: getGridCellReadModels,
 };
 
-export function useGridFrameCellStoreBridge(): {
-  displaySettings: GridFrameDisplaySettings;
-  reader: GridFrameCellReader;
+export function useGridRendererCellStoreBridge(): {
+  displaySettings: GridRendererDisplaySettings;
+  reader: GridRendererCellReader;
   renderKey: string;
 } {
   const dateOrderPreference = useSpreadsheetStore((state) => state.dateOrderPreference);
@@ -46,7 +46,7 @@ export function useGridFrameCellStoreBridge(): {
         })),
     });
   });
-  const displaySettings = useMemo<GridFrameDisplaySettings>(
+  const displaySettings = useMemo<GridRendererDisplaySettings>(
     () => ({
       dateOrderPreference,
       decimalSeparator,
@@ -65,7 +65,7 @@ export function useGridFrameCellStoreBridge(): {
 
   return {
     displaySettings,
-    reader: GRID_FRAME_CELL_READER,
+    reader: GRID_RENDERER_CELL_READER,
     renderKey,
   };
 }

@@ -6,7 +6,6 @@ export const gridInteractionController = createRendererGridInteractionController
 
 export {
   createGridFrameModelsFromRendererSnapshot,
-  createGridFrameSnapshotSectionsFromRendererSnapshot,
   createGridInteractionController,
   createGridRenderController,
   TABLE_ACTIVE_BORDER,

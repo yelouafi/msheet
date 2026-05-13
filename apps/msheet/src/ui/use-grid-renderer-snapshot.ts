@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import type { FreezePaneMetrics } from "./freeze-pane-layout";
-import type { GridFrameSource } from "./grid-frame-source";
+import type { GridRendererSource } from "./grid-renderer-source";
 import { createGridRendererCellSource } from "./grid-renderer-cell-source";
 import type { GridLayoutMetrics } from "./spreadsheet-ui-layout";
 import type { CellReadContext, CellReadModel } from "./spreadsheet-ui-session";
@@ -13,22 +13,22 @@ import type {
 
 interface UseGridRendererSnapshotInput {
   fillPreview: GridFrameFillPreview | null;
-  frameSource: GridFrameSource;
   freeze: FreezePaneMetrics;
   gridWindow: GridWindowModel;
   layout: GridLayoutMetrics;
+  rendererSource: GridRendererSource;
   tableResizePreview: TableResizePreview | null;
 }
 
 export function useGridRendererSnapshot({
   fillPreview,
-  frameSource,
   freeze,
   gridWindow,
   layout,
+  rendererSource,
   tableResizePreview,
 }: UseGridRendererSnapshotInput): GridRendererSnapshot<CellReadModel, CellReadContext> {
-  const cells = frameSource.cells;
+  const cells = rendererSource.cells;
   const cellSource = useMemo(
     () => createGridRendererCellSource(layout, cells),
     [
@@ -46,11 +46,11 @@ export function useGridRendererSnapshot({
       },
       fillPreview,
       freeze,
-      headers: frameSource.headers,
+      headers: rendererSource.headers,
       layout,
-      overlays: frameSource.overlays,
+      overlays: rendererSource.overlays,
       renderTransaction: gridWindow.renderTransaction,
-      tables: frameSource.tables,
+      tables: rendererSource.tables,
       tableResizePreview,
       visibleWindow: gridWindow.visibleWindow,
     }),
@@ -58,12 +58,12 @@ export function useGridRendererSnapshot({
       cellSource,
       fillPreview,
       freeze,
-      frameSource.headers,
-      frameSource.overlays,
-      frameSource.tables,
       gridWindow.renderTransaction,
       gridWindow.visibleWindow,
       layout,
+      rendererSource.headers,
+      rendererSource.overlays,
+      rendererSource.tables,
       tableResizePreview,
     ],
   );

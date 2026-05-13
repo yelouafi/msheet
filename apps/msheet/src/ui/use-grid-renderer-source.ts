@@ -1,19 +1,19 @@
 import { useMemo } from "react";
-import type { GridFrameSource } from "./grid-frame-source";
+import type { GridRendererSource } from "./grid-renderer-source";
 import { useBorderOverlayStoreBridge } from "./use-border-overlay-store-bridge";
 import { useClipboardOverlayStoreBridge } from "./use-clipboard-overlay-store-bridge";
 import { useFillHandleOverlayStoreBridge } from "./use-fill-handle-overlay-store-bridge";
 import { useGridTableModelStoreBridge } from "./use-grid-table-model-store-bridge";
 import { useHeaderCanvasSelection } from "./use-header-canvas-store-bridge";
 import { useRefHighlightOverlayStoreBridge } from "./use-ref-highlight-overlay-store-bridge";
-import { useGridFrameCellStoreBridge } from "./use-grid-frame-cell-store-bridge";
+import { useGridRendererCellStoreBridge } from "./use-grid-renderer-cell-store-bridge";
 
-export function useGridFrameSource(): GridFrameSource {
+export function useGridRendererSource(): GridRendererSource {
   const {
     displaySettings,
     reader,
     renderKey,
-  } = useGridFrameCellStoreBridge();
+  } = useGridRendererCellStoreBridge();
   const headerSelection = useHeaderCanvasSelection();
   const borderOverlayKeys = useBorderOverlayStoreBridge();
   const clipboardBridge = useClipboardOverlayStoreBridge();

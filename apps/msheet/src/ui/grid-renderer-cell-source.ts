@@ -1,5 +1,5 @@
 import { getCellTextAlign } from "./cell-text-layout";
-import type { GridFrameCellsSource } from "./grid-frame-source";
+import type { GridRendererCellsSource } from "./grid-renderer-source";
 import { gridRenderController } from "./grid-render-controller";
 import { getOverflowTextClipRect } from "./overflow-clip";
 import type { GridLayoutMetrics } from "./spreadsheet-ui-layout";
@@ -14,7 +14,7 @@ import type { GridRendererCellSource } from "./spreadsheet-ui-renderer";
 
 export function createGridRendererCellSource(
   layout: GridLayoutMetrics,
-  cells: GridFrameCellsSource,
+  cells: GridRendererCellsSource,
 ): GridRendererCellSource<CellReadModel, CellReadContext> {
   const {
     dateOrderPreference,
