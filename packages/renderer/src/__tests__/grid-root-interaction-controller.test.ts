@@ -4,13 +4,15 @@ import {
   createGridRootGlobalListeners,
   createGridRootInteractionController,
   createGridRootScrollController,
-  createGridRootInteractionSystem,
   createGridRootSurfaceElementController,
+} from "../grid-root-interaction-controller";
+import {
+  createGridRootInteractionSystem,
   getGridRootWindowDragControllers,
   type GridRootHeaderController,
   type GridRootSurfaceController,
   type GridRootWindowDragController,
-} from "../grid-root-interaction-controller";
+} from "../grid-root-interaction-system";
 
 interface MouseEventModel {
   kind: "mouse";
