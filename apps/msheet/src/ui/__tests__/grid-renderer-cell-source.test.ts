@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type {
   GridRendererCellsSource,
 } from "../grid-renderer-cell-source";
-import { createGridRendererCellSource } from "../grid-renderer-cell-source";
+import { createGridRendererSnapshot } from "../grid-renderer-snapshot-builder";
 import { gridRenderController } from "../grid-render-controller";
 import { buildGridLayoutMetrics } from "../spreadsheet-ui-layout";
 import type {
@@ -79,20 +79,41 @@ describe("grid renderer cell source", () => {
       editingCell: null,
       tables: [],
     };
-
-    const { frameModel } = gridRenderController.createFrameModelsFromRendererSnapshot({
-      cells: {
-        cellSource: createGridRendererCellSource(layout, cells),
+    const spreadsheetClipboard = {
+      cells: {},
+      bounds: createCellBounds(0, 0),
+      sourceSheetId: "sheet-1",
+    };
+    const snapshot = createGridRendererSnapshot({
+      borderOverlayKeys: overlays.borderOverlayKeys,
+      cells,
+      clipboard: {
+        activeSheetId: "sheet-1",
+        clipboard: spreadsheetClipboard,
+        clipboardMode: "copy",
+        showClipboardOverlay: true,
       },
+      fill: overlays.fill,
+      fillPreview: null,
       freeze: renderTransaction.freeze,
+      gridWindow: {
+        renderTransaction,
+        visibleWindow: getVisibleWindow(renderTransaction),
+      },
       headers,
       layout,
-      overlays,
-      renderTransaction,
+      referenceHighlights: overlays.referenceHighlights,
       tables,
-      visibleWindow: getVisibleWindow(renderTransaction),
+      tableResizePreview: null,
     });
 
+    const { frameModel } =
+      gridRenderController.createFrameModelsFromRendererSnapshot(snapshot);
+
+    expect(snapshot.overlays.clipboard.clipboard).toEqual({
+      bounds: spreadsheetClipboard.bounds,
+      sourceSheetId: spreadsheetClipboard.sourceSheetId,
+    });
     expect(frameModel.headerSelection).toBe(headers);
     expect(frameModel.renderTransaction).toBe(renderTransaction);
     expect(frameModel.cellPanes[0]?.cells).toHaveLength(1);

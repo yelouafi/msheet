@@ -63,9 +63,15 @@ export function useGridRendererCellStoreBridge(): {
     ],
   );
 
-  return {
-    displaySettings,
-    reader: GRID_RENDERER_CELL_READER,
-    renderKey,
-  };
+  return useMemo(
+    () => ({
+      displaySettings,
+      reader: GRID_RENDERER_CELL_READER,
+      renderKey,
+    }),
+    [
+      displaySettings,
+      renderKey,
+    ],
+  );
 }

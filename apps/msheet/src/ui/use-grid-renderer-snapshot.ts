@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import type { FreezePaneMetrics } from "./freeze-pane-layout";
-import { createGridRendererCellSource } from "./grid-renderer-cell-source";
+import { createGridRendererSnapshot } from "./grid-renderer-snapshot-builder";
 import type { GridLayoutMetrics } from "./spreadsheet-ui-layout";
 import type { CellReadContext, CellReadModel } from "./spreadsheet-ui-session";
 import type {
@@ -32,120 +32,48 @@ export function useGridRendererSnapshot({
   layout,
   tableResizePreview,
 }: UseGridRendererSnapshotInput): GridRendererSnapshot<CellReadModel, CellReadContext> {
-  const {
-    displaySettings,
-    reader,
-    renderKey,
-  } = useGridRendererCellStoreBridge();
+  const cells = useGridRendererCellStoreBridge();
   const headerSelection = useHeaderCanvasSelection();
   const borderOverlayKeys = useBorderOverlayStoreBridge();
   const clipboardBridge = useClipboardOverlayStoreBridge();
   const fillBridge = useFillHandleOverlayStoreBridge();
   const refHighlightBridge = useRefHighlightOverlayStoreBridge();
   const tableModel = useGridTableModelStoreBridge();
-  const clipboard = useMemo(
-    () => ({
-      activeSheetId: clipboardBridge.activeSheetId,
-      clipboard: clipboardBridge.clipboard
-        ? {
-            bounds: clipboardBridge.clipboard.bounds,
-            sourceSheetId: clipboardBridge.clipboard.sourceSheetId,
-          }
-        : null,
-      clipboardMode: clipboardBridge.clipboardMode,
-      showClipboardOverlay: clipboardBridge.showClipboardOverlay,
+
+  return useMemo(
+    () => createGridRendererSnapshot({
+      borderOverlayKeys,
+      cells,
+      clipboard: clipboardBridge,
+      fill: fillBridge,
+      fillPreview,
+      freeze,
+      gridWindow,
+      headers: headerSelection,
+      layout,
+      referenceHighlights: refHighlightBridge,
+      tables: tableModel,
+      tableResizePreview,
     }),
     [
+      borderOverlayKeys,
+      cells,
       clipboardBridge.activeSheetId,
       clipboardBridge.clipboard,
       clipboardBridge.clipboardMode,
       clipboardBridge.showClipboardOverlay,
-    ],
-  );
-  const fill = useMemo(
-    () => ({
-      editingCell: fillBridge.editingCell,
-      selection: fillBridge.selection,
-      spillAnchor: fillBridge.spillAnchor,
-    }),
-    [
       fillBridge.editingCell,
       fillBridge.selection,
       fillBridge.spillAnchor,
-    ],
-  );
-  const referenceHighlights = useMemo(
-    () => ({
-      activeSheetName: refHighlightBridge.activeSheetName,
-      editingSheetName: refHighlightBridge.editingSheetName,
-      formulaRefs: refHighlightBridge.formulaRefs,
-    }),
-    [
-      refHighlightBridge.activeSheetName,
-      refHighlightBridge.editingSheetName,
-      refHighlightBridge.formulaRefs,
-    ],
-  );
-  const cells = useMemo(
-    () => ({
-      displaySettings,
-      reader,
-      renderKey,
-    }),
-    [
-      displaySettings,
-      reader,
-      renderKey,
-    ],
-  );
-  const overlays = useMemo(
-    () => ({
-      borderOverlayKeys,
-      clipboard,
-      fill,
-      referenceHighlights,
-    }),
-    [
-      borderOverlayKeys,
-      clipboard,
-      fill,
-      referenceHighlights,
-    ],
-  );
-  const cellSource = useMemo(
-    () => createGridRendererCellSource(layout, cells),
-    [
-      cells.displaySettings,
-      cells.reader,
-      cells.renderKey,
-      layout,
-    ],
-  );
-
-  return useMemo(
-    () => ({
-      cells: {
-        cellSource,
-      },
-      fillPreview,
-      freeze,
-      headers: headerSelection,
-      layout,
-      overlays,
-      renderTransaction: gridWindow.renderTransaction,
-      tables: tableModel,
-      tableResizePreview,
-      visibleWindow: gridWindow.visibleWindow,
-    }),
-    [
-      cellSource,
       fillPreview,
       freeze,
       gridWindow.renderTransaction,
       gridWindow.visibleWindow,
       headerSelection,
       layout,
-      overlays,
+      refHighlightBridge.activeSheetName,
+      refHighlightBridge.editingSheetName,
+      refHighlightBridge.formulaRefs,
       tableModel,
       tableResizePreview,
     ],
