@@ -10,12 +10,14 @@ import { useGridContextMenuController } from "./use-grid-context-menu-controller
 import { useGridKeyboardClipboardHandlers } from "./use-grid-keyboard-clipboard-handlers";
 import type { GridHeaderResizeController } from "./use-grid-header-interactions";
 import { useGridResize } from "./use-grid-resize";
-import { useGridRootController } from "./use-grid-root-controller";
 import {
   useGridSurfaceDragModel,
   useGridSurfaceInteractionModel,
   useGridSurfacePointModel,
 } from "./use-grid-surface-interaction-model";
+import {
+  getGridRootElementProps,
+} from "./grid-dom-bridge";
 import { useGridActiveCellStoreBridge } from "./use-grid-active-cell-store-bridge";
 import { useGridActiveSheetKeysStoreBridge } from "./use-grid-active-sheet-keys-store-bridge";
 import { useGridDimensionsStoreBridge } from "./use-grid-dimensions-store-bridge";
@@ -139,6 +141,17 @@ export function useGridController() {
       rendererInput,
     ],
   );
+  const rootProps = useMemo(
+    () =>
+      getGridRootElementProps({
+        gridRef,
+        host: rendererRuntimeModel.gridRootHostModel.root,
+      }),
+    [
+      gridRef,
+      rendererRuntimeModel.gridRootHostModel.root,
+    ],
+  );
   useLayoutEffect(() => {
     gridRuntime.syncActiveCellIntoView({
       activeCell,
@@ -190,33 +203,21 @@ export function useGridController() {
     resizeDragController,
     rows,
   });
-  const gridRootController = useGridRootController({
-    gridRef,
-    host: rendererRuntimeModel.gridRootHostModel.root,
-    interactionSystem: rootInteractionSystem,
-    keyboardClipboardController: gridKeyboardClipboardHandlers,
-    onScrollActivity: gridRuntime.showScrollbarOverlay,
-    scrollbarActive: gridRuntime.isScrollbarOverlayVisible,
-    scrollController: gridWindowController.scrollController,
-    virtualScrollController: gridWindowController.virtualScrollController,
-  });
   useLayoutEffect(() => {
     gridRuntime.syncHostState({
       isEditingCell: editingCell !== null,
-      keyboardClipboardController:
-        gridRootController.keyboardClipboardController,
-      rootInteractionController: gridRootController.interactionController,
-      scrollInteractionController:
-        gridRootController.scrollInteractionController,
-      surfaceController: gridRootController.surfaceController,
+      interactionSystem: rootInteractionSystem,
+      keyboardClipboardController: gridKeyboardClipboardHandlers,
+      scrollController: gridWindowController.scrollController,
+      virtualScrollController: gridWindowController.virtualScrollController,
     });
   }, [
     editingCell,
-    gridRootController.keyboardClipboardController,
-    gridRootController.interactionController,
-    gridRootController.scrollInteractionController,
-    gridRootController.surfaceController,
+    gridKeyboardClipboardHandlers,
     gridRuntime,
+    gridWindowController.scrollController,
+    gridWindowController.virtualScrollController,
+    rootInteractionSystem,
   ]);
 
   return {
@@ -232,7 +233,7 @@ export function useGridController() {
       rows,
       onCloseContextMenu: closeContextMenu,
     },
-    rootProps: gridRootController.rootProps,
+    rootProps,
     viewportCanvasProps: {
       attachCanvasElement,
       model: rendererRuntimeModel.viewportCanvasModel,

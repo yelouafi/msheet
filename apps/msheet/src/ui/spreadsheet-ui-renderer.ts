@@ -61,6 +61,7 @@ export {
   type GridRuntimeTimeoutCallback,
   type GridRuntimeTimeoutCancel,
   type GridRuntimeTimeoutScheduler,
+  type GridRuntimeRootInteractionSystem,
   type GridRuntimeRootInteractionController,
   type GridRuntimeRootInteractionEventPredicate,
   type GridRuntimeScrollInteractionController,

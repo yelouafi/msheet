@@ -13,14 +13,18 @@ import {
   type GridViewportCanvasSurfaceController,
 } from "./grid-viewport-canvas";
 import {
+  createGridRootInteractionController,
   createGridRootElementListeners,
   createGridRootGlobalListeners,
+  createGridRootSurfaceElementController,
   type GridRootScrollController,
   type GridRootInteractionController,
+  type GridRootInteractionSystem,
   GridRootSurfaceElementController,
 } from "./grid-root-interaction-controller";
 import {
   applyGridRootScrollCommand,
+  createGridRootScrollInteractionController,
   type GridRootScrollInteractionController,
   type GridRootScrollbarPointerDownEvent,
   type GridRootScrollbarWindowPointerEvent,
@@ -72,6 +76,21 @@ export interface GridRuntimeActiveCellIntoViewInput {
 }
 export type GridRuntimeScrollInteractionController =
   GridRootScrollInteractionController;
+export type GridRuntimeRootInteractionSystem<
+  TRootMouseEvent = unknown,
+  TWindowMouseEvent = unknown,
+  TKeyboardEvent = unknown,
+  TCanvasPointerEvent = unknown,
+  TCanvasMouseEvent = unknown,
+  TWindowPointerEvent = unknown,
+> = GridRootInteractionSystem<
+  TRootMouseEvent,
+  TWindowMouseEvent,
+  TKeyboardEvent,
+  TCanvasPointerEvent,
+  TCanvasMouseEvent,
+  TWindowPointerEvent
+>;
 export type GridRuntimeRootInteractionController<
   TRootMouseEvent = unknown,
   TWindowMouseEvent = unknown,
@@ -109,8 +128,8 @@ export interface GridRuntimeHostStateInput<
   keyboardClipboardController:
     | GridRuntimeKeyboardClipboardController<TKeyboardEvent, TClipboardEvent>
     | null;
-  rootInteractionController:
-    | GridRuntimeRootInteractionController<
+  interactionSystem:
+    | GridRuntimeRootInteractionSystem<
       TRootMouseEvent,
       TWindowMouseEvent,
       TKeyboardEvent,
@@ -119,14 +138,30 @@ export interface GridRuntimeHostStateInput<
       TWindowPointerEvent
     >
     | null;
-  scrollInteractionController: GridRuntimeScrollInteractionController | null;
-  surfaceController:
-    | GridRuntimeSurfaceController<
+  scrollController: GridRootScrollController | null;
+  virtualScrollController: GridRootVirtualScrollController | null;
+}
+
+interface GridRuntimeRootControllerSyncInput<
+  TCanvasPointerEvent = unknown,
+  TCanvasMouseEvent = unknown,
+  TWindowPointerEvent = unknown,
+  TRootMouseEvent = unknown,
+  TWindowMouseEvent = unknown,
+  TKeyboardEvent = unknown,
+> {
+  interactionSystem:
+    | GridRuntimeRootInteractionSystem<
+      TRootMouseEvent,
+      TWindowMouseEvent,
+      TKeyboardEvent,
       TCanvasPointerEvent,
       TCanvasMouseEvent,
       TWindowPointerEvent
     >
     | null;
+  scrollController: GridRootScrollController | null;
+  virtualScrollController: GridRootVirtualScrollController | null;
 }
 
 type GridRuntimeRootElementEventType =
@@ -348,6 +383,38 @@ export function createGridRuntime<
   let overlayHostElement: TOverlayHostElement | null = null;
   let repaintRequested = false;
   let rendererModel: GridRendererRuntimeModel | null = null;
+  let runtimeRootInteractionSystem: GridRuntimeRootInteractionSystem<
+    TRootMouseEvent,
+    TWindowMouseEvent,
+    TKeyboardEvent,
+    TCanvasPointerEvent,
+    TCanvasMouseEvent,
+    TWindowPointerEvent
+  > | null = null;
+  const runtimeRootInteractionController =
+    createGridRootInteractionController<
+      TRootMouseEvent,
+      TWindowMouseEvent,
+      TKeyboardEvent,
+      TCanvasPointerEvent,
+      TCanvasMouseEvent,
+      TWindowPointerEvent
+    >({
+      getInteractionSystem: () => runtimeRootInteractionSystem,
+    });
+  let runtimeScrollController: GridRootScrollController | null = null;
+  let runtimeScrollInteractionController:
+    | GridRuntimeScrollInteractionController
+    | null = null;
+  let runtimeSurfaceController: GridRuntimeSurfaceController<
+    TCanvasPointerEvent,
+    TCanvasMouseEvent,
+    TWindowPointerEvent
+  > | null = null;
+  let runtimeSurfaceCursor: string | null | undefined;
+  let runtimeVirtualScrollController:
+    | GridRootVirtualScrollController
+    | null = null;
   let rootInteractionController: GridRuntimeRootInteractionController<
     TRootMouseEvent,
     TWindowMouseEvent,
@@ -490,9 +557,11 @@ export function createGridRuntime<
   ) => {
     if (status === "disposed") return;
     attachKeyboardClipboardController(input.keyboardClipboardController);
-    attachRootInteractionController(input.rootInteractionController);
-    attachScrollInteractionController(input.scrollInteractionController);
-    attachSurfaceController(input.surfaceController);
+    syncRuntimeRootControllers({
+      interactionSystem: input.interactionSystem,
+      scrollController: input.scrollController,
+      virtualScrollController: input.virtualScrollController,
+    });
     syncRootFocus({
       isEditingCell: input.isEditingCell,
     });
@@ -566,6 +635,12 @@ export function createGridRuntime<
       lastRootFocusEditingCell = null;
       overlayHostElement = null;
       rendererModel = null;
+      runtimeRootInteractionSystem = null;
+      runtimeScrollController = null;
+      runtimeScrollInteractionController = null;
+      runtimeSurfaceController = null;
+      runtimeSurfaceCursor = undefined;
+      runtimeVirtualScrollController = null;
       rootInteractionController = null;
       rootElement = null;
       scrollInteractionController = null;
@@ -654,6 +729,108 @@ export function createGridRuntime<
       ...model,
       scrollbarModel: undefined,
     };
+  }
+
+  function syncRuntimeRootControllers(
+    input: GridRuntimeRootControllerSyncInput<
+      TCanvasPointerEvent,
+      TCanvasMouseEvent,
+      TWindowPointerEvent,
+      TRootMouseEvent,
+      TWindowMouseEvent,
+      TKeyboardEvent
+    >,
+  ): void {
+    runtimeRootInteractionSystem = input.interactionSystem;
+    attachRootInteractionController(
+      input.interactionSystem ? runtimeRootInteractionController : null,
+    );
+    attachScrollInteractionController(
+      resolveRuntimeScrollInteractionController(input),
+    );
+    attachSurfaceController(
+      resolveRuntimeSurfaceController(input.interactionSystem),
+    );
+  }
+
+  function resolveRuntimeScrollInteractionController({
+    scrollController,
+    virtualScrollController,
+  }: Pick<
+    GridRuntimeRootControllerSyncInput,
+    "scrollController" | "virtualScrollController"
+  >): GridRuntimeScrollInteractionController | null {
+    if (!scrollController || !virtualScrollController) {
+      runtimeScrollController = null;
+      runtimeVirtualScrollController = null;
+      runtimeScrollInteractionController = null;
+      return null;
+    }
+
+    if (
+      runtimeScrollInteractionController
+      && runtimeScrollController === scrollController
+      && runtimeVirtualScrollController === virtualScrollController
+    ) {
+      return runtimeScrollInteractionController;
+    }
+
+    runtimeScrollController = scrollController;
+    runtimeVirtualScrollController = virtualScrollController;
+    runtimeScrollInteractionController =
+      createGridRootScrollInteractionController({
+        onScrollActivity: showScrollbarOverlay,
+        scrollbarActive: isScrollbarOverlayVisible,
+        scrollController,
+        virtualScrollController,
+      });
+
+    return runtimeScrollInteractionController;
+  }
+
+  function resolveRuntimeSurfaceController(
+    interactionSystem: GridRuntimeRootInteractionSystem<
+      TRootMouseEvent,
+      TWindowMouseEvent,
+      TKeyboardEvent,
+      TCanvasPointerEvent,
+      TCanvasMouseEvent,
+      TWindowPointerEvent
+    > | null,
+  ): GridRuntimeSurfaceController<
+    TCanvasPointerEvent,
+    TCanvasMouseEvent,
+    TWindowPointerEvent
+  > | null {
+    if (!interactionSystem) {
+      runtimeSurfaceController = null;
+      runtimeSurfaceCursor = undefined;
+      return null;
+    }
+
+    const surfaceCursor = interactionSystem.surface.surfaceCursor;
+    if (
+      runtimeSurfaceController
+      && runtimeSurfaceCursor === surfaceCursor
+    ) {
+      return runtimeSurfaceController;
+    }
+
+    runtimeSurfaceCursor = surfaceCursor;
+    runtimeSurfaceController =
+      createGridRootSurfaceElementController<
+        TRootMouseEvent,
+        TWindowMouseEvent,
+        TKeyboardEvent,
+        TCanvasPointerEvent,
+        TCanvasMouseEvent,
+        TWindowPointerEvent
+      >({
+        controller: runtimeRootInteractionController,
+        surfaceCursor,
+      });
+
+    return runtimeSurfaceController;
   }
 
   function bindCanvasSurfaceListeners(): void {

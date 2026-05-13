@@ -5,6 +5,7 @@ import { buildGridLayoutMetrics } from "@msheet/grid-layout";
 import {
   createGridRuntime,
   type GridRuntimeKeyboardClipboardController,
+  type GridRuntimeRootInteractionSystem,
   type GridRuntimeRootInteractionController,
   type GridRuntimeScrollInteractionController,
   type GridRuntimeSurfaceController,
@@ -18,7 +19,10 @@ import {
   createGridRootScrollContentSize,
   createGridRootScrollModel,
 } from "../grid-root-scroll-model";
-import { createGridRootVirtualScrollController } from "../grid-root-virtual-scroll-controller";
+import {
+  createGridRootVirtualScrollController,
+  type GridRootVirtualScrollController,
+} from "../grid-root-virtual-scroll-controller";
 import type {
   CanvasCellSourceReadModel,
 } from "../sheet-canvas-cell-model";
@@ -640,7 +644,8 @@ describe("grid runtime", () => {
     const keyboardEvents: TestKeyboardEvent[] = [];
     const rootMouseEvents: TestRootMouseEvent[] = [];
     const surfacePointerEvents: TestPointerEvent[] = [];
-    const wheelEvents: TestRootScrollEvent[] = [];
+    const scrollEvents: { scrollLeft: number; scrollTop: number }[] = [];
+    let wheelPreventDefaultCount = 0;
 
     runtime.mount({
       canvasElement,
@@ -649,18 +654,22 @@ describe("grid runtime", () => {
 
     runtime.syncHostState({
       isEditingCell: true,
+      interactionSystem: createTestRootInteractionSystem({
+        rootMouseEvents,
+        surfaceCursor: "crosshair",
+        surfacePointerEvents,
+      }),
       keyboardClipboardController: createTestKeyboardClipboardController({
         keyboardEvents,
       }),
-      rootInteractionController: createTestRootInteractionController({
-        rootMouseEvents,
+      scrollController: createTestRootScrollController({
+        scrollEvents,
       }),
-      scrollInteractionController: createTestScrollInteractionController({
-        wheelEvents,
-      }),
-      surfaceController: createTestSurfaceController<TestWindowPointerEvent>({
-        pointerEvents: surfacePointerEvents,
-        surfaceCursor: "crosshair",
+      virtualScrollController: createTestVirtualScrollController({
+        nextScroll: {
+          scrollLeft: 12,
+          scrollTop: 34,
+        },
       }),
     });
 
@@ -670,7 +679,15 @@ describe("grid runtime", () => {
     const keyboardEvent = { kind: "keyboard" } as const;
     const rootMouseEvent = { kind: "root-mouse" } as const;
     const pointerEvent = { kind: "pointer-event" } as const;
-    const wheelEvent = { kind: "root-scroll" } as const;
+    const wheelEvent = {
+      deltaMode: 0,
+      deltaX: 4,
+      deltaY: 8,
+      preventDefault: () => {
+        wheelPreventDefaultCount += 1;
+      },
+      shiftKey: false,
+    } as const;
 
     rootElement.dispatch("keydown", keyboardEvent);
     rootElement.dispatch("mousedown", rootMouseEvent);
@@ -680,14 +697,18 @@ describe("grid runtime", () => {
     expect(keyboardEvents).toEqual([keyboardEvent]);
     expect(rootMouseEvents).toEqual([rootMouseEvent]);
     expect(surfacePointerEvents).toEqual([pointerEvent]);
-    expect(wheelEvents).toEqual([wheelEvent]);
+    expect(wheelPreventDefaultCount).toBe(1);
+    expect(scrollEvents).toEqual([{
+      scrollLeft: 12,
+      scrollTop: 34,
+    }]);
 
     runtime.syncHostState({
       isEditingCell: false,
+      interactionSystem: null,
       keyboardClipboardController: null,
-      rootInteractionController: null,
-      scrollInteractionController: null,
-      surfaceController: null,
+      scrollController: null,
+      virtualScrollController: null,
     });
 
     expect(rootElement.getFocusCount()).toBe(1);
@@ -696,18 +717,22 @@ describe("grid runtime", () => {
     runtime.dispose();
     runtime.syncHostState({
       isEditingCell: false,
+      interactionSystem: createTestRootInteractionSystem({
+        rootMouseEvents,
+        surfaceCursor: "crosshair",
+        surfacePointerEvents,
+      }),
       keyboardClipboardController: createTestKeyboardClipboardController({
         keyboardEvents,
       }),
-      rootInteractionController: createTestRootInteractionController({
-        rootMouseEvents,
+      scrollController: createTestRootScrollController({
+        scrollEvents,
       }),
-      scrollInteractionController: createTestScrollInteractionController({
-        wheelEvents,
-      }),
-      surfaceController: createTestSurfaceController<TestWindowPointerEvent>({
-        pointerEvents: surfacePointerEvents,
-        surfaceCursor: "crosshair",
+      virtualScrollController: createTestVirtualScrollController({
+        nextScroll: {
+          scrollLeft: 56,
+          scrollTop: 78,
+        },
       }),
     });
     expect(rootElement.getFocusCount()).toBe(1);
@@ -852,6 +877,107 @@ function createTestRootElement(
     setSize: (nextSize) => {
       size = nextSize;
     },
+  };
+}
+
+function createTestRootInteractionSystem({
+  rootMouseEvents = [],
+  surfaceCursor,
+  surfacePointerEvents = [],
+}: {
+  rootMouseEvents?: TestRootMouseEvent[];
+  surfaceCursor: string | null;
+  surfacePointerEvents?: TestPointerEvent[];
+}): GridRuntimeRootInteractionSystem<
+  TestRootMouseEvent,
+  TestWindowMouseEvent,
+  TestKeyboardEvent,
+  TestPointerEvent,
+  TestMouseEvent,
+  TestWindowPointerEvent
+> {
+  return {
+    header: {
+      onContextMenu: (event) => {
+        rootMouseEvents.push(event);
+      },
+      onDoubleClick: (event) => {
+        rootMouseEvents.push(event);
+      },
+      onMouseDown: (event) => {
+        rootMouseEvents.push(event);
+      },
+      onMouseLeave: () => undefined,
+      onMouseMove: (event) => {
+        rootMouseEvents.push(event);
+      },
+      onWindowBlur: () => undefined,
+      onWindowMouseMove: () => undefined,
+      onWindowMouseUp: () => undefined,
+    },
+    surface: {
+      onContextMenu: () => undefined,
+      onDoubleClick: () => undefined,
+      onPointerDown: (event) => {
+        surfacePointerEvents.push(event);
+      },
+      onPointerLeave: () => undefined,
+      onPointerMove: (event) => {
+        surfacePointerEvents.push(event);
+      },
+      onWindowBlur: () => undefined,
+      onWindowPointerCancel: () => undefined,
+      onWindowPointerMove: () => undefined,
+      onWindowPointerUp: () => undefined,
+      surfaceCursor,
+    },
+    windowDragControllers: {},
+  };
+}
+
+function createTestRootScrollController({
+  scrollEvents,
+}: {
+  scrollEvents: { scrollLeft: number; scrollTop: number }[];
+}) {
+  return {
+    onScroll: (scroll: { scrollLeft: number; scrollTop: number }) => {
+      scrollEvents.push(scroll);
+    },
+  };
+}
+
+function createTestVirtualScrollController({
+  nextScroll,
+}: {
+  nextScroll: { scrollLeft: number; scrollTop: number };
+}): GridRootVirtualScrollController {
+  const currentScroll = {
+    scrollLeft: 0,
+    scrollTop: 0,
+  };
+
+  return {
+    getCurrentScroll: () => currentScroll,
+    getScrollbarModel: () => ({
+      corner: null,
+      horizontal: null,
+      thickness: 12,
+      vertical: null,
+    }),
+    resolveScrollbarThumbDragCommand: () => ({
+      type: "none",
+    }),
+    resolveScrollIntoViewCommand: () => ({
+      type: "none",
+    }),
+    resolveScrollToCommand: () => ({
+      type: "none",
+    }),
+    resolveWheelScrollCommand: () => ({
+      scroll: nextScroll,
+      type: "apply-scroll",
+    }),
   };
 }
 
