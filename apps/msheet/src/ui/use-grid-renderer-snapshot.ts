@@ -9,13 +9,7 @@ import type {
   GridWindowModel,
   TableResizePreview,
 } from "./spreadsheet-ui-renderer";
-import { useBorderOverlayStoreBridge } from "./use-border-overlay-store-bridge";
-import { useClipboardOverlayStoreBridge } from "./use-clipboard-overlay-store-bridge";
-import { useFillHandleOverlayStoreBridge } from "./use-fill-handle-overlay-store-bridge";
-import { useGridRendererCellStoreBridge } from "./use-grid-renderer-cell-store-bridge";
-import { useGridTableModelStoreBridge } from "./use-grid-table-model-store-bridge";
-import { useHeaderCanvasSelection } from "./use-header-canvas-store-bridge";
-import { useRefHighlightOverlayStoreBridge } from "./use-ref-highlight-overlay-store-bridge";
+import { useGridRendererState } from "./use-grid-renderer-state";
 
 interface UseGridRendererSnapshotInput {
   fillPreview: GridFrameFillPreview | null;
@@ -32,49 +26,24 @@ export function useGridRendererSnapshot({
   layout,
   tableResizePreview,
 }: UseGridRendererSnapshotInput): GridRendererSnapshot<CellReadModel, CellReadContext> {
-  const cells = useGridRendererCellStoreBridge();
-  const headerSelection = useHeaderCanvasSelection();
-  const borderOverlayKeys = useBorderOverlayStoreBridge();
-  const clipboardBridge = useClipboardOverlayStoreBridge();
-  const fillBridge = useFillHandleOverlayStoreBridge();
-  const refHighlightBridge = useRefHighlightOverlayStoreBridge();
-  const tableModel = useGridTableModelStoreBridge();
+  const rendererState = useGridRendererState();
 
   return useMemo(
     () => createGridRendererSnapshot({
-      borderOverlayKeys,
-      cells,
-      clipboard: clipboardBridge,
-      fill: fillBridge,
+      ...rendererState,
       fillPreview,
       freeze,
       gridWindow,
-      headers: headerSelection,
       layout,
-      referenceHighlights: refHighlightBridge,
-      tables: tableModel,
       tableResizePreview,
     }),
     [
-      borderOverlayKeys,
-      cells,
-      clipboardBridge.activeSheetId,
-      clipboardBridge.clipboard,
-      clipboardBridge.clipboardMode,
-      clipboardBridge.showClipboardOverlay,
-      fillBridge.editingCell,
-      fillBridge.selection,
-      fillBridge.spillAnchor,
       fillPreview,
       freeze,
       gridWindow.renderTransaction,
       gridWindow.visibleWindow,
-      headerSelection,
       layout,
-      refHighlightBridge.activeSheetName,
-      refHighlightBridge.editingSheetName,
-      refHighlightBridge.formulaRefs,
-      tableModel,
+      rendererState,
       tableResizePreview,
     ],
   );
