@@ -5,9 +5,8 @@ import {
   getGridCellReadModel,
   getGridCellReadModels,
 } from "../store/grid-read-model";
-import { useSelectionSpillAnchor } from "../store/fill-handle-selectors";
-import { useFormulaRefs } from "../store/formula-editor-selectors";
 import { useSpreadsheetStore } from "../store/spreadsheet-store";
+import { useGridRendererDerivedInput } from "./use-grid-renderer-derived-input";
 import {
   selectGridRendererState,
   type SelectGridRendererStateInput,
@@ -55,20 +54,17 @@ export function useGridRendererState(): GridRendererState {
   const storeInput = useSpreadsheetStore(
     useShallow(selectGridRendererStoreInput),
   );
-  const spillAnchor = useSelectionSpillAnchor();
-  const cellFormulaRefs = useFormulaRefs();
+  const derivedInput = useGridRendererDerivedInput();
 
   return useMemo(
     () => selectGridRendererState({
       ...storeInput,
-      cellFormulaRefs,
-      spillAnchor,
+      ...derivedInput,
     }, {
       reader: GRID_RENDERER_CELL_READER,
     }),
     [
-      cellFormulaRefs,
-      spillAnchor,
+      derivedInput,
       storeInput,
     ],
   );
