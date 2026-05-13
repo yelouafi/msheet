@@ -19,11 +19,6 @@ export interface GridRootElementPropsInput {
   host: GridRootElementHostModel;
 }
 
-export interface GridRootFocusInput {
-  gridRef: RefObject<HTMLDivElement | null>;
-  isEditingCell: boolean;
-}
-
 export function getGridRootElementProps({
   gridRef,
   host,
@@ -35,12 +30,4 @@ export function getGridRootElementProps({
     style: host.style,
     tabIndex: host.tabIndex,
   };
-}
-
-export function syncGridRootFocus({
-  gridRef,
-  isEditingCell,
-}: GridRootFocusInput) {
-  if (isEditingCell) return;
-  gridRef.current?.focus();
 }

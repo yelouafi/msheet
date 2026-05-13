@@ -499,6 +499,36 @@ describe("grid runtime", () => {
     expect(nextSizes).toHaveLength(2);
   });
 
+  it("syncs root focus through the runtime", () => {
+    const runtime = createGridRuntime<
+      TestRootElement,
+      TestCanvasSurface,
+      { kind: "overlay" }
+    >();
+    const rootElement = createTestRootElement();
+
+    runtime.mount({
+      canvasElement: createTestCanvasSurface(),
+      rootElement,
+    });
+
+    runtime.syncRootFocus({
+      isEditingCell: true,
+    });
+    expect(rootElement.getFocusCount()).toBe(0);
+
+    runtime.syncRootFocus({
+      isEditingCell: false,
+    });
+    expect(rootElement.getFocusCount()).toBe(1);
+
+    runtime.dispose();
+    runtime.syncRootFocus({
+      isEditingCell: false,
+    });
+    expect(rootElement.getFocusCount()).toBe(1);
+  });
+
   it("clears handles on dispose and rejects further updates", () => {
     const runtime = createGridRuntime();
 
@@ -551,10 +581,12 @@ interface TestEventTarget {
 }
 
 interface TestRootElement extends TestEventTarget {
+  focus: () => void;
   getBoundingClientRect: () => {
     height: number;
     width: number;
   };
+  getFocusCount: () => number;
   kind: "root";
   setSize: (size: { height: number; width: number }) => void;
 }
@@ -624,9 +656,14 @@ function createTestRootElement(
   },
 ): TestRootElement {
   let size = initialSize;
+  let focusCount = 0;
   return {
     ...createTestEventTarget(),
+    focus: () => {
+      focusCount += 1;
+    },
     getBoundingClientRect: () => size,
+    getFocusCount: () => focusCount,
     kind: "root",
     setSize: (nextSize) => {
       size = nextSize;

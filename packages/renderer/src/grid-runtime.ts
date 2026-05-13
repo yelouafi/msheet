@@ -51,6 +51,9 @@ export type GridRuntimeViewportFallbackSizeProvider =
 export interface GridRuntimeViewportSizeController {
   applySize: (size: GridViewportSizeSnapshot) => void;
 }
+export interface GridRuntimeRootFocusInput {
+  isEditingCell: boolean;
+}
 export type GridRuntimeScrollInteractionController =
   GridRootScrollInteractionController;
 export type GridRuntimeRootInteractionController<
@@ -129,6 +132,9 @@ interface GridRuntimeViewportMeasurementHost {
 interface GridRuntimeViewportMeasurementRect {
   height: number;
   width: number;
+}
+interface GridRuntimeRootFocusTarget {
+  focus: () => void;
 }
 
 export interface GridRuntimeMountInput<
@@ -223,6 +229,7 @@ export interface GridRuntime<
     >,
   ) => void;
   repaint: () => boolean;
+  syncRootFocus: (input: GridRuntimeRootFocusInput) => void;
   update: <
     TReadModel extends CanvasCellSourceReadModel,
     TReadContext,
@@ -431,6 +438,10 @@ export function createGridRuntime<
       attachOverlayHostElement(input.overlayHostElement ?? null);
     },
     repaint,
+    syncRootFocus: ({ isEditingCell }) => {
+      if (status === "disposed" || isEditingCell) return;
+      getRootFocusTarget(rootElement)?.focus();
+    },
     update: (input) => {
       assertNotDisposed(status);
       rendererModel = createGridRendererRuntimeModel(input);
@@ -819,6 +830,15 @@ function getViewportMeasurementHost(
   }
 
   return candidate as GridRuntimeViewportMeasurementHost;
+}
+
+function getRootFocusTarget(element: unknown): GridRuntimeRootFocusTarget | null {
+  const candidate = element as Partial<GridRuntimeRootFocusTarget> | null;
+  if (!candidate || typeof candidate.focus !== "function") {
+    return null;
+  }
+
+  return candidate as GridRuntimeRootFocusTarget;
 }
 
 function getDefaultViewportFallbackSize(): GridViewportSizeSnapshot {

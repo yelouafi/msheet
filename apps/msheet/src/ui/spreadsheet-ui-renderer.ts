@@ -56,6 +56,7 @@ export {
   type GridRuntimeGlobalEventTargetName,
   type GridRuntimeGlobalEventTargetProvider,
   type GridRuntimeKeyboardClipboardController,
+  type GridRuntimeRootFocusInput,
   type GridRuntimeRootInteractionController,
   type GridRuntimeRootInteractionEventPredicate,
   type GridRuntimeScrollInteractionController,

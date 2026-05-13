@@ -213,7 +213,6 @@ export function useGridController() {
     rows,
   });
   const gridRootController = useGridRootController({
-    editingCell,
     gridRef,
     host: rendererRuntimeModel.gridRootHostModel.root,
     interactionSystem: rootInteractionSystem,
@@ -223,6 +222,14 @@ export function useGridController() {
     scrollController: gridWindowController.scrollController,
     virtualScrollController: gridWindowController.virtualScrollController,
   });
+  useLayoutEffect(() => {
+    gridRuntime.syncRootFocus({
+      isEditingCell: editingCell !== null,
+    });
+  }, [
+    editingCell,
+    gridRuntime,
+  ]);
   useLayoutEffect(() => {
     gridRuntime.attachKeyboardClipboardController(
       gridRootController.keyboardClipboardController,

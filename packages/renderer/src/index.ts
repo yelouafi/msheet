@@ -475,6 +475,7 @@ export {
   type GridRuntimeRepaintCallback,
   type GridRuntimeRepaintCancel,
   type GridRuntimeRepaintScheduler,
+  type GridRuntimeRootFocusInput,
   type GridRuntimeRootInteractionController,
   type GridRuntimeRootInteractionEventPredicate,
   type GridRuntimeScrollInteractionController,

@@ -1,5 +1,4 @@
 import {
-  useEffect,
   useMemo,
   useRef,
   type RefObject,
@@ -11,10 +10,8 @@ import {
   type GridRootElementHostModel,
   type GridRootVirtualScrollController,
 } from "./spreadsheet-ui-renderer";
-import type { CellCoord } from "./spreadsheet-ui-session";
 import {
   getGridRootElementProps,
-  syncGridRootFocus,
 } from "./grid-dom-bridge";
 import type {
   GridRootInteractionController,
@@ -26,7 +23,6 @@ import type {
 } from "./grid-root-interaction-types";
 
 interface UseGridRootControllerOptions {
-  editingCell: CellCoord | null;
   gridRef: RefObject<HTMLDivElement | null>;
   host: GridRootElementHostModel;
   interactionSystem?: GridRootInteractionSystem;
@@ -42,7 +38,6 @@ interface GridRootInteractionContext {
 }
 
 export function useGridRootController({
-  editingCell,
   gridRef,
   host,
   interactionSystem,
@@ -52,13 +47,6 @@ export function useGridRootController({
   scrollController,
   virtualScrollController,
 }: UseGridRootControllerOptions) {
-  useEffect(() => {
-    syncGridRootFocus({
-      gridRef,
-      isEditingCell: editingCell !== null,
-    });
-  }, [editingCell, gridRef]);
-
   const rootInteractionContextRef = useRef<GridRootInteractionContext>({
     interactionSystem,
   });
