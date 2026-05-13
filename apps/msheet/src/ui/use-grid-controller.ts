@@ -12,7 +12,7 @@ import { useGridResize } from "./use-grid-resize";
 import { useGridRootController } from "./use-grid-root-controller";
 import { useGridRootInteractionSystem } from "./use-grid-root-interaction-system";
 import { useTableResizeDrag } from "./use-table-resize-drag";
-import type { GridSurfaceInteractionInput } from "./use-grid-surface-controller";
+import { useGridSurfaceInteractionModel } from "./use-grid-surface-interaction-model";
 import { useGridActiveCellStoreBridge } from "./use-grid-active-cell-store-bridge";
 import { useGridActiveSheetKeysStoreBridge } from "./use-grid-active-sheet-keys-store-bridge";
 import { useGridDimensionsStoreBridge } from "./use-grid-dimensions-store-bridge";
@@ -27,7 +27,6 @@ import {
 import { useGridRendererSnapshot } from "./use-grid-renderer-snapshot";
 import {
   useGridCellPointResolver,
-  useGridInteractionResolver,
   useGridSheetPointResolver,
 } from "./use-grid-interaction-resolver";
 
@@ -165,12 +164,24 @@ export function useGridController() {
     layout,
     tableResizePreview,
   });
-  const selection = rendererSnapshot.overlays.fill.selection;
   const {
     frameModel,
     interactionFrameModel,
   } = useGridFrameModelsFromSnapshot({
     snapshot: rendererSnapshot,
+  });
+  const {
+    surfaceInteraction,
+  } = useGridSurfaceInteractionModel({
+    cols,
+    getCellFromPoint,
+    getSheetPointFromPoint,
+    gridRef,
+    interactionFrameModel,
+    rendererSnapshot,
+    rows,
+    startFillDrag,
+    startTableResizeDrag,
   });
   const viewportCanvasModel = useMemo(
     () => gridRenderController.createViewportCanvasModel({
@@ -185,31 +196,6 @@ export function useGridController() {
       frameModel,
       gridWindow.scrollbarModel,
       scrollbarOverlayVisible,
-    ],
-  );
-  const interactionResolver = useGridInteractionResolver({
-    getSheetPointFromPoint,
-    gridRef,
-    interactionFrameModel,
-  });
-  const surfaceInteraction = useMemo<GridSurfaceInteractionInput>(
-    () => ({
-      cols,
-      getCellFromPoint,
-      interactionResolver,
-      rows,
-      selection,
-      startFillDrag,
-      startTableResizeDrag,
-    }),
-    [
-      cols,
-      getCellFromPoint,
-      interactionResolver,
-      rows,
-      selection,
-      startFillDrag,
-      startTableResizeDrag,
     ],
   );
   const headerResizeController = useMemo<GridHeaderResizeController>(
