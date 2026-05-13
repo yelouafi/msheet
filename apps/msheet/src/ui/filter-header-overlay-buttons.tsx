@@ -7,15 +7,12 @@ import {
   MoveUpIcon,
 } from "./icons";
 import type { FilterHeaderOverlayColumn } from "./filter-header-overlay-columns";
-import { getInteractionLayerOverlayRectStyle } from "./interaction-layer-overlay-position";
-import type { GridRenderTransaction } from "./spreadsheet-ui-renderer";
 
 interface FilterHeaderOverlayButtonsProps {
   activeMenuCol: number | null;
   activeMenuTargetKey: string | null;
   columns: FilterHeaderOverlayColumn[];
   getColumnButtonLabel: (headerLabel: string) => string;
-  renderTransaction: GridRenderTransaction;
   onToggleMenu: (
     entry: FilterHeaderOverlayColumn,
     trigger: HTMLButtonElement,
@@ -36,7 +33,6 @@ export const FilterHeaderOverlayButtons = memo(function FilterHeaderOverlayButto
   activeMenuTargetKey,
   columns,
   getColumnButtonLabel,
-  renderTransaction,
   onToggleMenu,
 }: FilterHeaderOverlayButtonsProps) {
   return (
@@ -63,18 +59,15 @@ export const FilterHeaderOverlayButtons = memo(function FilterHeaderOverlayButto
                 : "border-slate-400 bg-slate-100 text-slate-700 hover:border-slate-500 hover:bg-white hover:text-slate-900"
             }`}
             style={{
-              ...getInteractionLayerOverlayRectStyle({
-                placement: entry,
-                rect: entry.buttonRect,
-                renderTransaction,
-              }),
               alignItems: "center",
               display: "flex",
               justifyContent: "center",
+              left: `${entry.rect.left}px`,
               pointerEvents: "auto",
               position: "absolute",
-              width: `${entry.buttonRect.width}px`,
-              height: `${entry.buttonRect.height}px`,
+              top: `${entry.rect.top}px`,
+              width: `${entry.rect.width}px`,
+              height: `${entry.rect.height}px`,
               zIndex: 35,
             }}
             onPointerDown={(event) => event.stopPropagation()}

@@ -657,6 +657,13 @@ export {
   type SelectionOverlaySpillAnchor,
 } from "./selection-overlay";
 export {
+  createGridFilterHeaderButtonViewModels,
+  type CreateGridFilterHeaderButtonViewModelsInput,
+  type GridFilterHeaderButtonSource,
+  type GridFilterHeaderButtonViewModel,
+  type GridFilterHeaderTargetKind,
+} from "./filter-header-overlay-view-model";
+export {
   createSheetCanvasPaintCaches,
   paintSheetCanvas,
   paintSheetCanvasContext,
