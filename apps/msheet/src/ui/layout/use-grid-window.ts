@@ -4,14 +4,11 @@ import type { FreezePaneMetrics } from "../freeze-pane-layout";
 import type { GridLayoutMetrics, LayoutOverscan } from "../spreadsheet-ui-layout";
 import {
   createGridViewportState,
-  createGridWindowRuntimeController,
-  type GridRootScrollController,
-  type GridRootVirtualScrollController,
-  type GridRuntimeViewportSizeController,
   type GridWindowModel,
-  type GridWindowRuntimeController,
+  type GridRuntimeWindowHostStateInput,
+  type GridRuntimeWindowState,
+  type GridRuntimeWindowStateInput,
   type GridViewportState,
-  type GridViewportSizeSnapshot,
 } from "../spreadsheet-ui-renderer";
 
 export const DEFAULT_GRID_OVERSCAN: LayoutOverscan = {
@@ -34,16 +31,14 @@ interface UseGridWindowOptions {
 }
 
 export interface GridWindowViewportRuntime {
-  attachViewportSizeController: (
-    controller: GridRuntimeViewportSizeController | null,
-  ) => void;
-  getViewportFallbackSize: () => GridViewportSizeSnapshot;
+  syncWindowHostState: (input: GridRuntimeWindowHostStateInput) => void;
+  syncWindowState: (
+    input: GridRuntimeWindowStateInput,
+  ) => GridRuntimeWindowState;
 }
 
 export interface GridWindowController {
   model: GridWindowModel;
-  scrollController: GridRootScrollController;
-  virtualScrollController: GridRootVirtualScrollController;
 }
 
 export function useGridWindowController({
@@ -71,63 +66,50 @@ export function useGridWindowController({
     },
     [],
   );
-  const runtimeController = useMemo<GridWindowRuntimeController>(
-    () => createGridWindowRuntimeController({
-      chrome: GRID_WINDOW_CHROME,
-      freeze,
-      getViewportState,
-      layout,
-      updateViewportState,
-    }),
+  const windowState = useMemo(
+    () =>
+      viewportRuntime.syncWindowState({
+        chrome: GRID_WINDOW_CHROME,
+        cols,
+        freeze,
+        getViewportState,
+        layout,
+        overscan,
+        rows,
+        updateViewportState,
+        viewport,
+      }),
     [
+      cols,
       freeze.frozenColumns,
       freeze.frozenRows,
       freeze.height,
       freeze.width,
       getViewportState,
       layout,
+      overscan,
+      rows,
       updateViewportState,
+      viewport,
+      viewportRuntime,
     ],
   );
   useLayoutEffect(() => {
-    viewportRuntime.attachViewportSizeController(
-      runtimeController.rootViewportController,
-    );
+    viewportRuntime.syncWindowHostState({
+      attached: true,
+    });
 
     return () => {
-      viewportRuntime.attachViewportSizeController(null);
+      viewportRuntime.syncWindowHostState({
+        attached: false,
+      });
     };
   }, [
-    runtimeController.rootViewportController,
     viewportRuntime,
+    windowState.viewportControllerRevision,
   ]);
 
-  const viewportFallbackSize = viewportRuntime.getViewportFallbackSize();
-  const windowModel = useMemo(
-    () => runtimeController.createWindowModel({
-      cols,
-      fallbackSize: viewportFallbackSize,
-      overscan,
-      rows,
-      viewport,
-    }),
-    [
-      cols,
-      freeze.frozenColumns,
-      freeze.frozenRows,
-      layout,
-      overscan,
-      rows,
-      runtimeController,
-      viewport,
-      viewportFallbackSize.height,
-      viewportFallbackSize.width,
-    ],
-  );
-
   return {
-    model: windowModel,
-    scrollController: runtimeController.scrollController,
-    virtualScrollController: runtimeController.virtualScrollController,
+    model: windowState.model,
   };
 }

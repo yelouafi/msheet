@@ -1,5 +1,9 @@
 import type { CellCoord } from "@msheet/core/types";
-import { getCellLayoutRect } from "@msheet/grid-layout";
+import {
+  getCellLayoutRect,
+  type GridLayoutMetrics,
+  type LayoutOverscan,
+} from "@msheet/grid-layout";
 import {
   createGridRendererRuntimeModel,
   type GridRendererRuntimeInput,
@@ -31,8 +35,21 @@ import {
   type GridRootWheelInteractionEvent,
 } from "./grid-root-scroll-interaction-controller";
 import type { GridRootVirtualScrollController } from "./grid-root-virtual-scroll-controller";
-import type { GridViewportSizeSnapshot } from "./grid-viewport-state";
+import type { GridRootViewportStateUpdater } from "./grid-root-viewport-controller";
+import type {
+  GridViewportSizeSnapshot,
+  GridViewportState,
+} from "./grid-viewport-state";
+import {
+  createGridWindowRuntimeController,
+  type GridWindowRuntimeController,
+} from "./grid-window-runtime-controller";
+import type { GridWindowModel } from "./grid-window-model";
 import type { CanvasCellSourceReadModel } from "./sheet-canvas-cell-model";
+import type {
+  FreezePaneMetrics,
+  RenderSurfaceChrome,
+} from "./transaction";
 
 const DEFAULT_SCROLLBAR_OVERLAY_VISIBLE_MS = 900;
 
@@ -71,8 +88,8 @@ export interface GridRuntimeViewportSizeController {
 }
 export interface GridRuntimeActiveCellIntoViewInput {
   activeCell: CellCoord;
-  scrollController: GridRootScrollController;
-  virtualScrollController: GridRootVirtualScrollController;
+  scrollController?: GridRootScrollController | null;
+  virtualScrollController?: GridRootVirtualScrollController | null;
 }
 export type GridRuntimeScrollInteractionController =
   GridRootScrollInteractionController;
@@ -138,8 +155,8 @@ export interface GridRuntimeHostStateInput<
       TWindowPointerEvent
     >
     | null;
-  scrollController: GridRootScrollController | null;
-  virtualScrollController: GridRootVirtualScrollController | null;
+  scrollController?: GridRootScrollController | null;
+  virtualScrollController?: GridRootVirtualScrollController | null;
 }
 
 interface GridRuntimeRootControllerSyncInput<
@@ -160,8 +177,43 @@ interface GridRuntimeRootControllerSyncInput<
       TWindowPointerEvent
     >
     | null;
-  scrollController: GridRootScrollController | null;
-  virtualScrollController: GridRootVirtualScrollController | null;
+  scrollController?: GridRootScrollController | null;
+  virtualScrollController?: GridRootVirtualScrollController | null;
+}
+
+export interface GridRuntimeWindowStateInput {
+  chrome: RenderSurfaceChrome;
+  cols: number;
+  freeze?: Pick<
+    FreezePaneMetrics,
+    "frozenColumns" | "frozenRows" | "height" | "width"
+  >;
+  getViewportState: () => GridViewportState;
+  layout: GridLayoutMetrics;
+  overscan?: LayoutOverscan;
+  rows: number;
+  updateViewportState: GridRootViewportStateUpdater;
+  viewport: GridViewportState;
+}
+
+export interface GridRuntimeWindowState {
+  model: GridWindowModel;
+  viewportControllerRevision: number;
+}
+
+export interface GridRuntimeWindowHostStateInput {
+  attached: boolean;
+}
+
+interface GridRuntimeWindowControllerKey {
+  chrome: RenderSurfaceChrome;
+  freeze?: Pick<
+    FreezePaneMetrics,
+    "frozenColumns" | "frozenRows" | "height" | "width"
+  >;
+  getViewportState: () => GridViewportState;
+  layout: GridLayoutMetrics;
+  updateViewportState: GridRootViewportStateUpdater;
 }
 
 type GridRuntimeRootElementEventType =
@@ -330,6 +382,10 @@ export interface GridRuntime<
       TClipboardEvent
     >,
   ) => void;
+  syncWindowHostState: (input: GridRuntimeWindowHostStateInput) => void;
+  syncWindowState: (
+    input: GridRuntimeWindowStateInput,
+  ) => GridRuntimeWindowState;
   update: <
     TReadModel extends CanvasCellSourceReadModel,
     TReadContext,
@@ -415,6 +471,11 @@ export function createGridRuntime<
   let runtimeVirtualScrollController:
     | GridRootVirtualScrollController
     | null = null;
+  let runtimeWindowController: GridWindowRuntimeController | null = null;
+  let runtimeWindowControllerKey:
+    | GridRuntimeWindowControllerKey
+    | null = null;
+  let runtimeWindowControllerRevision = 0;
   let rootInteractionController: GridRuntimeRootInteractionController<
     TRootMouseEvent,
     TWindowMouseEvent,
@@ -531,7 +592,9 @@ export function createGridRuntime<
   const attachViewportSizeController = (
     controller: GridRuntimeViewportSizeController | null,
   ) => {
-    if (status === "disposed") return;
+    if (status === "disposed" || viewportSizeController === controller) {
+      return;
+    }
     viewportSizeController = controller;
     bindViewportSizeListeners();
   };
@@ -587,6 +650,16 @@ export function createGridRuntime<
   }: GridRuntimeActiveCellIntoViewInput) => {
     if (status === "disposed" || !rendererModel) return false;
 
+    const activeScrollController =
+      scrollController ?? runtimeWindowController?.scrollController ?? null;
+    const activeVirtualScrollController =
+      virtualScrollController
+      ?? runtimeWindowController?.virtualScrollController
+      ?? null;
+    if (!activeScrollController || !activeVirtualScrollController) {
+      return false;
+    }
+
     const targetRect = getCellLayoutRect(
       rendererModel.frameModel.layout,
       activeCell,
@@ -594,16 +667,45 @@ export function createGridRuntime<
     const viewportSize = measureViewportSize();
     if (!targetRect || !viewportSize) return false;
 
-    const command = virtualScrollController.resolveScrollIntoViewCommand({
+    const command = activeVirtualScrollController.resolveScrollIntoViewCommand({
       targetRect,
       viewportSize,
     });
     applyGridRootScrollCommand({
       command,
-      scrollController,
+      scrollController: activeScrollController,
     });
 
     return command.type === "apply-scroll";
+  };
+  const syncWindowHostState = ({
+    attached,
+  }: GridRuntimeWindowHostStateInput) => {
+    if (status === "disposed") return;
+    attachViewportSizeController(
+      attached
+        ? runtimeWindowController?.rootViewportController ?? null
+        : null,
+    );
+  };
+  const syncWindowState = (
+    input: GridRuntimeWindowStateInput,
+  ): GridRuntimeWindowState => {
+    assertNotDisposed(status);
+
+    const windowController = resolveRuntimeWindowController(input);
+    const model = windowController.createWindowModel({
+      cols: input.cols,
+      fallbackSize: getViewportFallbackSize(),
+      overscan: input.overscan,
+      rows: input.rows,
+      viewport: input.viewport,
+    });
+
+    return {
+      model,
+      viewportControllerRevision: runtimeWindowControllerRevision,
+    };
   };
 
   return {
@@ -641,6 +743,9 @@ export function createGridRuntime<
       runtimeSurfaceController = null;
       runtimeSurfaceCursor = undefined;
       runtimeVirtualScrollController = null;
+      runtimeWindowController = null;
+      runtimeWindowControllerKey = null;
+      runtimeWindowControllerRevision = 0;
       rootInteractionController = null;
       rootElement = null;
       scrollInteractionController = null;
@@ -671,6 +776,8 @@ export function createGridRuntime<
     showScrollbarOverlay,
     syncActiveCellIntoView,
     syncHostState,
+    syncWindowHostState,
+    syncWindowState,
     update: (input) => {
       assertNotDisposed(status);
       rendererModel = createGridRendererRuntimeModel(input);
@@ -753,6 +860,36 @@ export function createGridRuntime<
     );
   }
 
+  function resolveRuntimeWindowController(
+    input: GridRuntimeWindowStateInput,
+  ): GridWindowRuntimeController {
+    if (
+      runtimeWindowController
+      && runtimeWindowControllerKey
+      && isSameRuntimeWindowControllerKey(runtimeWindowControllerKey, input)
+    ) {
+      return runtimeWindowController;
+    }
+
+    runtimeWindowControllerKey = {
+      chrome: input.chrome,
+      freeze: input.freeze,
+      getViewportState: input.getViewportState,
+      layout: input.layout,
+      updateViewportState: input.updateViewportState,
+    };
+    runtimeWindowController = createGridWindowRuntimeController({
+      chrome: input.chrome,
+      freeze: input.freeze,
+      getViewportState: input.getViewportState,
+      layout: input.layout,
+      updateViewportState: input.updateViewportState,
+    });
+    runtimeWindowControllerRevision += 1;
+
+    return runtimeWindowController;
+  }
+
   function resolveRuntimeScrollInteractionController({
     scrollController,
     virtualScrollController,
@@ -760,7 +897,13 @@ export function createGridRuntime<
     GridRuntimeRootControllerSyncInput,
     "scrollController" | "virtualScrollController"
   >): GridRuntimeScrollInteractionController | null {
-    if (!scrollController || !virtualScrollController) {
+    const activeScrollController =
+      scrollController ?? runtimeWindowController?.scrollController ?? null;
+    const activeVirtualScrollController =
+      virtualScrollController
+      ?? runtimeWindowController?.virtualScrollController
+      ?? null;
+    if (!activeScrollController || !activeVirtualScrollController) {
       runtimeScrollController = null;
       runtimeVirtualScrollController = null;
       runtimeScrollInteractionController = null;
@@ -769,20 +912,20 @@ export function createGridRuntime<
 
     if (
       runtimeScrollInteractionController
-      && runtimeScrollController === scrollController
-      && runtimeVirtualScrollController === virtualScrollController
+      && runtimeScrollController === activeScrollController
+      && runtimeVirtualScrollController === activeVirtualScrollController
     ) {
       return runtimeScrollInteractionController;
     }
 
-    runtimeScrollController = scrollController;
-    runtimeVirtualScrollController = virtualScrollController;
+    runtimeScrollController = activeScrollController;
+    runtimeVirtualScrollController = activeVirtualScrollController;
     runtimeScrollInteractionController =
       createGridRootScrollInteractionController({
         onScrollActivity: showScrollbarOverlay,
         scrollbarActive: isScrollbarOverlayVisible,
-        scrollController,
-        virtualScrollController,
+        scrollController: activeScrollController,
+        virtualScrollController: activeVirtualScrollController,
       });
 
     return runtimeScrollInteractionController;
@@ -1153,6 +1296,27 @@ function assertNotDisposed(status: GridRuntimeStatus) {
   if (status === "disposed") {
     throw new Error("Cannot use a disposed grid runtime");
   }
+}
+
+function isSameRuntimeWindowControllerKey(
+  key: GridRuntimeWindowControllerKey,
+  input: GridRuntimeWindowStateInput,
+): boolean {
+  return key.chrome === input.chrome
+    && key.getViewportState === input.getViewportState
+    && key.layout === input.layout
+    && key.updateViewportState === input.updateViewportState
+    && isSameRuntimeWindowFreeze(key.freeze, input.freeze);
+}
+
+function isSameRuntimeWindowFreeze(
+  a: GridRuntimeWindowControllerKey["freeze"],
+  b: GridRuntimeWindowControllerKey["freeze"],
+): boolean {
+  return (a?.frozenColumns ?? 0) === (b?.frozenColumns ?? 0)
+    && (a?.frozenRows ?? 0) === (b?.frozenRows ?? 0)
+    && (a?.height ?? 0) === (b?.height ?? 0)
+    && (a?.width ?? 0) === (b?.width ?? 0);
 }
 
 function getCanvasEventTarget(

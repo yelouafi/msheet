@@ -155,16 +155,12 @@ export function useGridController() {
   useLayoutEffect(() => {
     gridRuntime.syncActiveCellIntoView({
       activeCell,
-      scrollController: gridWindowController.scrollController,
-      virtualScrollController: gridWindowController.virtualScrollController,
     });
   }, [
     activeCell.col,
     activeCell.row,
     activeSheetId,
     gridRuntime,
-    gridWindowController.scrollController,
-    gridWindowController.virtualScrollController,
     layout,
   ]);
   useLayoutEffect(() => {
@@ -208,15 +204,11 @@ export function useGridController() {
       isEditingCell: editingCell !== null,
       interactionSystem: rootInteractionSystem,
       keyboardClipboardController: gridKeyboardClipboardHandlers,
-      scrollController: gridWindowController.scrollController,
-      virtualScrollController: gridWindowController.virtualScrollController,
     });
   }, [
     editingCell,
     gridKeyboardClipboardHandlers,
     gridRuntime,
-    gridWindowController.scrollController,
-    gridWindowController.virtualScrollController,
     rootInteractionSystem,
   ]);
 
