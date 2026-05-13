@@ -22,9 +22,9 @@ import { useGridScrollActiveCellIntoView } from "./use-grid-scroll-active-cell-i
 import { getFreezePaneMetrics } from "./freeze-pane-layout";
 import { useActiveFreezePaneStoreBridge } from "./use-active-freeze-pane-store-bridge";
 import {
-  useGridFrameModelsFromSnapshot,
+  useGridFrameModelsFromInput,
 } from "./use-grid-frame-models";
-import { useGridRendererSnapshot } from "./use-grid-renderer-snapshot";
+import { useGridRendererInput } from "./use-grid-renderer-input";
 
 const SCROLLBAR_OVERLAY_VISIBLE_MS = 900;
 
@@ -135,7 +135,7 @@ export function useGridController() {
     layout,
     pointModel,
   });
-  const rendererSnapshot = useGridRendererSnapshot({
+  const rendererInput = useGridRendererInput({
     fillPreview: dragModel.fillPreview,
     freeze,
     gridWindow,
@@ -145,8 +145,8 @@ export function useGridController() {
   const {
     frameModel,
     interactionFrameModel,
-  } = useGridFrameModelsFromSnapshot({
-    snapshot: rendererSnapshot,
+  } = useGridFrameModelsFromInput({
+    input: rendererInput,
   });
   const headerResizeController = useMemo<GridHeaderResizeController>(
     () => ({
@@ -172,7 +172,7 @@ export function useGridController() {
     onCloseContextMenu: closeContextMenu,
     onOpenContextMenu: openContextMenu,
     pointModel,
-    rendererSnapshot,
+    rendererInput,
     resizeController: headerResizeController,
     resizeDragController,
     rows,

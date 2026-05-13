@@ -5,6 +5,7 @@ import {
 export const gridInteractionController = createRendererGridInteractionController();
 
 export {
+  createGridFrameModelsFromRendererInput,
   createGridFrameModelsFromRendererSnapshot,
   createGridInteractionController,
   createGridRenderController,
@@ -36,6 +37,11 @@ export {
   type GridFrameModels,
   type GridFrameReferenceHighlightModel,
   type GridRendererCellSource,
+  type GridRendererInput,
+  type GridRendererInputCells,
+  type GridRendererInputHeaders,
+  type GridRendererInputOverlays,
+  type GridRendererInputTables,
   type GridRendererSnapshot,
   type GridRendererSnapshotCells,
   type GridRendererSnapshotHeaders,

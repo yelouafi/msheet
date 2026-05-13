@@ -2,13 +2,13 @@ import { describe, expect, it } from "vitest";
 import type {
   GridRendererCellsSource,
 } from "../grid-renderer-cell-source";
-import { createGridRendererSnapshot } from "../grid-renderer-snapshot-builder";
+import { createGridRendererInput } from "../grid-renderer-input-builder";
 import { gridRenderController } from "../grid-render-controller";
 import { buildGridLayoutMetrics } from "../spreadsheet-ui-layout";
 import type {
-  GridRendererSnapshotHeaders,
-  GridRendererSnapshotOverlays,
-  GridRendererSnapshotTables,
+  GridRendererInputHeaders,
+  GridRendererInputOverlays,
+  GridRendererInputTables,
 } from "../spreadsheet-ui-renderer";
 import type {
   CellData,
@@ -70,10 +70,10 @@ describe("grid renderer cell source", () => {
       renderKey: "cells-v1",
     };
     const overlays = createOverlays();
-    const headers: GridRendererSnapshotHeaders = {
+    const headers: GridRendererInputHeaders = {
       ranges: selection.ranges,
     };
-    const tables: GridRendererSnapshotTables = {
+    const tables: GridRendererInputTables = {
       activeCell: selection.activeCell,
       activeSheetId: "sheet-1",
       editingCell: null,
@@ -84,7 +84,7 @@ describe("grid renderer cell source", () => {
       bounds: createCellBounds(0, 0),
       sourceSheetId: "sheet-1",
     };
-    const snapshot = createGridRendererSnapshot({
+    const input = createGridRendererInput({
       borderOverlayKeys: overlays.borderOverlayKeys,
       cells,
       clipboard: {
@@ -108,9 +108,9 @@ describe("grid renderer cell source", () => {
     });
 
     const { frameModel } =
-      gridRenderController.createFrameModelsFromRendererSnapshot(snapshot);
+      gridRenderController.createFrameModelsFromRendererInput(input);
 
-    expect(snapshot.overlays.clipboard.clipboard).toEqual({
+    expect(input.overlays.clipboard.clipboard).toEqual({
       bounds: spreadsheetClipboard.bounds,
       sourceSheetId: spreadsheetClipboard.sourceSheetId,
     });
@@ -129,7 +129,7 @@ describe("grid renderer cell source", () => {
   });
 });
 
-function createOverlays(): GridRendererSnapshotOverlays {
+function createOverlays(): GridRendererInputOverlays {
   return {
     borderOverlayKeys: {
       borderEdgesKey: "{}",

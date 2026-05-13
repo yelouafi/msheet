@@ -8,7 +8,7 @@ import type { GridContextMenuState } from "./grid-context-menu-types";
 import type {
   GridInteractionFrameModel,
   GridFrameFillPreview,
-  GridRendererSnapshot,
+  GridRendererInput,
   GridWindowModel,
   TableResizePreview,
 } from "./spreadsheet-ui-renderer";
@@ -47,7 +47,7 @@ interface UseGridSurfaceInteractionModelInput {
   onCloseContextMenu: () => void;
   onOpenContextMenu: (state: GridContextMenuState) => void;
   pointModel: GridSurfacePointModel;
-  rendererSnapshot: GridRendererSnapshot<CellReadModel, CellReadContext>;
+  rendererInput: GridRendererInput<CellReadModel, CellReadContext>;
   resizeController: GridHeaderResizeController;
   resizeDragController: GridRootWindowDragController;
   rows: number;
@@ -143,7 +143,7 @@ export function useGridSurfaceInteractionModel({
   onCloseContextMenu,
   onOpenContextMenu,
   pointModel,
-  rendererSnapshot,
+  rendererInput,
   resizeController,
   resizeDragController,
   rows,
@@ -153,7 +153,7 @@ export function useGridSurfaceInteractionModel({
     gridRef,
     interactionFrameModel,
   });
-  const selection = rendererSnapshot.overlays.fill.selection;
+  const selection = rendererInput.overlays.fill.selection;
   const surfaceInteraction = useMemo<GridSurfaceInteractionInput>(
     () => ({
       cols,

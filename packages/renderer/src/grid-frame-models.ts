@@ -9,9 +9,9 @@ import {
   type GridInteractionFrameModel,
 } from "./grid-interaction-hit-testing";
 import {
-  createGridFrameSnapshotSectionsFromRendererSnapshot,
-  type GridRendererSnapshot,
-} from "./grid-renderer-snapshot";
+  createGridFrameSnapshotSectionsFromRendererInput,
+  type GridRendererInput,
+} from "./grid-renderer-input";
 import type { CanvasCellSourceReadModel } from "./sheet-canvas-cell-model";
 
 export interface GridFrameModels {
@@ -19,21 +19,26 @@ export interface GridFrameModels {
   interactionFrameModel: GridInteractionFrameModel;
 }
 
+export type CreateGridFrameModelsFromRendererInput<
+  TReadModel extends CanvasCellSourceReadModel,
+  TReadContext,
+> = GridRendererInput<TReadModel, TReadContext>;
+
 export type CreateGridFrameModelsFromRendererSnapshotInput<
   TReadModel extends CanvasCellSourceReadModel,
   TReadContext,
-> = GridRendererSnapshot<TReadModel, TReadContext>;
+> = CreateGridFrameModelsFromRendererInput<TReadModel, TReadContext>;
 
 export type CreateGridFrameModelsFromSectionsInput<TReadModel extends { bounds: RectBounds }> =
   CreateGridFrameSnapshotFromSectionsInput<TReadModel>;
 
-export function createGridFrameModelsFromRendererSnapshot<
+export function createGridFrameModelsFromRendererInput<
   TReadModel extends CanvasCellSourceReadModel,
   TReadContext,
 >(
-  input: CreateGridFrameModelsFromRendererSnapshotInput<TReadModel, TReadContext>,
+  input: CreateGridFrameModelsFromRendererInput<TReadModel, TReadContext>,
 ): GridFrameModels {
-  const sourceSections = createGridFrameSnapshotSectionsFromRendererSnapshot(input);
+  const sourceSections = createGridFrameSnapshotSectionsFromRendererInput(input);
 
   return {
     frameModel: createGridFrameSnapshotFromSections({
@@ -54,6 +59,9 @@ export function createGridFrameModelsFromRendererSnapshot<
     }),
   };
 }
+
+export const createGridFrameModelsFromRendererSnapshot =
+  createGridFrameModelsFromRendererInput;
 
 export function createGridFrameModelsFromSections<TReadModel extends { bounds: RectBounds }>(
   input: CreateGridFrameModelsFromSectionsInput<TReadModel>,

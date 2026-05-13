@@ -7,7 +7,10 @@ import {
   getSheetPointFromGridPoint,
 } from "./grid-hit-testing";
 import { createGridFrameSnapshot } from "./grid-frame-snapshot";
-import { createGridFrameModelsFromRendererSnapshot } from "./grid-frame-models";
+import {
+  createGridFrameModelsFromRendererInput,
+  createGridFrameModelsFromRendererSnapshot,
+} from "./grid-frame-models";
 import { createGridFrameModel } from "./grid-frame-model";
 import { createGridInteractionFrameModel } from "./grid-interaction-hit-testing";
 import {
@@ -55,6 +58,7 @@ export interface GridRenderController {
   createCanvasCellModelSource: typeof createCanvasCellModelSource;
   createCanvasCellSourceProvider: typeof createCanvasCellSourceProvider;
   createFrameModel: typeof createGridFrameModel;
+  createFrameModelsFromRendererInput: typeof createGridFrameModelsFromRendererInput;
   createFrameModelsFromRendererSnapshot: typeof createGridFrameModelsFromRendererSnapshot;
   createFrameSnapshot: typeof createGridFrameSnapshot;
   createInteractionFrame: typeof createGridInteractionFrameModel;
@@ -93,6 +97,7 @@ export function createGridRenderController(): GridRenderController {
     createCanvasCellModelSource,
     createCanvasCellSourceProvider,
     createFrameModel: createGridFrameModel,
+    createFrameModelsFromRendererInput: createGridFrameModelsFromRendererInput,
     createFrameModelsFromRendererSnapshot: createGridFrameModelsFromRendererSnapshot,
     createFrameSnapshot: createGridFrameSnapshot,
     createInteractionFrame: createGridInteractionFrameModel,

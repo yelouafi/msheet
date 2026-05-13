@@ -11,12 +11,12 @@ import {
   createGridFrameSnapshotSourceFromSections,
   type GridFrameSnapshotSource,
 } from "../grid-frame-snapshot";
-import { createGridFrameModelsFromRendererSnapshot } from "../grid-frame-models";
+import { createGridFrameModelsFromRendererInput } from "../grid-frame-models";
 import type {
   CanvasCellSourceProvider,
   CanvasCellSourceReadModel,
 } from "../sheet-canvas-cell-model";
-import type { GridRendererCellSource } from "../grid-renderer-snapshot";
+import type { GridRendererCellSource } from "../grid-renderer-input";
 import {
   buildGridRenderTransaction,
   type GridRenderTransaction,
@@ -194,12 +194,12 @@ describe("grid frame snapshot", () => {
     )).toBe(true);
   });
 
-  it("creates visual and interaction frame models from a renderer snapshot", () => {
+  it("creates visual and interaction frame models from a renderer input", () => {
     const layout = createLayout();
     const renderTransaction = createTransaction(layout);
     const source = createSource();
 
-    const models = createGridFrameModelsFromRendererSnapshot({
+    const models = createGridFrameModelsFromRendererInput({
       cells: {
         cellSource: emptyRendererCellSource,
       },

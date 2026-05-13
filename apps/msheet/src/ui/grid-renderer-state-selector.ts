@@ -1,13 +1,13 @@
 import type { SelectionSpillAnchor } from "../store/fill-handle-selectors";
 import type { SpreadsheetStore } from "../store/spreadsheet-store-types";
-import type { CreateGridRendererSnapshotInput } from "./grid-renderer-snapshot-builder";
+import type { CreateGridRendererInput } from "./grid-renderer-input-builder";
 import type {
   GridRendererCellReader,
   GridRendererDisplaySettings,
 } from "./grid-renderer-cell-source";
 
 export type GridRendererState = Pick<
-  CreateGridRendererSnapshotInput,
+  CreateGridRendererInput,
   | "borderOverlayKeys"
   | "cells"
   | "clipboard"
