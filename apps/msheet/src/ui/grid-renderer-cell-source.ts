@@ -1,5 +1,4 @@
 import { getCellTextAlign } from "./cell-text-layout";
-import type { GridRendererCellsSource } from "./grid-renderer-source";
 import { gridRenderController } from "./grid-render-controller";
 import { getOverflowTextClipRect } from "./overflow-clip";
 import type { GridLayoutMetrics } from "./spreadsheet-ui-layout";
@@ -9,8 +8,39 @@ import {
   getCellDisplayTextColor,
   type CellReadContext,
   type CellReadModel,
+  type CellReadOptions,
+  type RectBounds,
+  type SpreadsheetSettings,
 } from "./spreadsheet-ui-session";
 import type { GridRendererCellSource } from "./spreadsheet-ui-renderer";
+
+export interface GridRendererCellReader {
+  createReadContext: () => CellReadContext;
+  getCellReadModel: (
+    row: number,
+    col: number,
+    options?: CellReadOptions,
+  ) => CellReadModel;
+  getCellReadModels: (
+    bounds: RectBounds,
+    options?: CellReadOptions,
+  ) => CellReadModel[];
+}
+
+export type GridRendererDisplaySettings = Pick<
+  SpreadsheetSettings,
+  | "dateOrderPreference"
+  | "decimalSeparator"
+  | "functionLanguage"
+  | "locale"
+  | "thousandsSeparator"
+>;
+
+export interface GridRendererCellsSource {
+  displaySettings: GridRendererDisplaySettings;
+  reader: GridRendererCellReader;
+  renderKey: string;
+}
 
 export function createGridRendererCellSource(
   layout: GridLayoutMetrics,

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type {
   GridRendererCellsSource,
-} from "../grid-renderer-source";
+} from "../grid-renderer-cell-source";
 import { createGridRendererCellSource } from "../grid-renderer-cell-source";
 import { gridRenderController } from "../grid-render-controller";
 import { buildGridLayoutMetrics } from "../spreadsheet-ui-layout";

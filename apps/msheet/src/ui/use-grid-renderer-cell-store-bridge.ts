@@ -8,7 +8,7 @@ import { useSpreadsheetStore } from "../store/spreadsheet-store";
 import type {
   GridRendererCellReader,
   GridRendererDisplaySettings,
-} from "./grid-renderer-source";
+} from "./grid-renderer-cell-source";
 
 const GRID_RENDERER_CELL_READER: GridRendererCellReader = {
   createReadContext: createGridCellReadContext,
