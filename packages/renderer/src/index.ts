@@ -400,13 +400,10 @@ export {
 } from "./grid-frame-model";
 export {
   createGridFrameModelsFromRendererSnapshot,
-  createGridFrameModelsFromSections,
   type CreateGridFrameModelsFromRendererSnapshotInput,
-  type CreateGridFrameModelsFromSectionsInput,
   type GridFrameModels,
 } from "./grid-frame-models";
 export {
-  createGridFrameSnapshotSectionsFromRendererSnapshot,
   type GridRendererCellSource,
   type GridRendererSnapshot,
   type GridRendererSnapshotCells,
@@ -415,19 +412,7 @@ export {
   type GridRendererSnapshotTables,
 } from "./grid-renderer-snapshot";
 export {
-  createGridFrameSnapshotFromSections,
-  createGridFrameSnapshotSourceFromSections,
-  createGridFrameSnapshot,
-  type CreateGridFrameSnapshotFromSectionsInput,
-  type CreateGridFrameSnapshotInput,
   type GridFrameFillPreview,
-  type GridFrameSnapshot,
-  type GridFrameSnapshotCells,
-  type GridFrameSnapshotHeaders,
-  type GridFrameSnapshotOverlays,
-  type GridFrameSnapshotSource,
-  type GridFrameSnapshotSourceSections,
-  type GridFrameSnapshotTables,
 } from "./grid-frame-snapshot";
 export {
   GRID_TABLE_COLUMN_SELECTION_CURSOR,
@@ -463,7 +448,6 @@ export {
 } from "./grid-render-controller";
 export {
   createGridInteractionFrameModel,
-  createGridInteractionFrameModelFromSections,
   hitTestGridInteraction,
   resolveGridBodyOverlayHit,
   resolveGridCellHit,
@@ -481,10 +465,8 @@ export {
   type GridInteractionCellHitConfig,
   type GridInteractionFillModel,
   type GridInteractionFrameModel,
-  type GridInteractionFrameModelFromSectionsInput,
   type GridInteractionFrameModelInput,
   type GridInteractionFramePointInput,
-  type GridInteractionFrameSourceSections,
   type GridInteractionFillHandleHitConfig,
   type GridInteractionHeaderHitConfig,
   type GridInteractionHit,
