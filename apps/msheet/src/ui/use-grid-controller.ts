@@ -12,7 +12,10 @@ import { useGridResize } from "./use-grid-resize";
 import { useGridRootController } from "./use-grid-root-controller";
 import { useGridRootInteractionSystem } from "./use-grid-root-interaction-system";
 import { useTableResizeDrag } from "./use-table-resize-drag";
-import { useGridSurfaceInteractionModel } from "./use-grid-surface-interaction-model";
+import {
+  useGridSurfaceInteractionModel,
+  useGridSurfacePointModel,
+} from "./use-grid-surface-interaction-model";
 import { useGridActiveCellStoreBridge } from "./use-grid-active-cell-store-bridge";
 import { useGridActiveSheetKeysStoreBridge } from "./use-grid-active-sheet-keys-store-bridge";
 import { useGridDimensionsStoreBridge } from "./use-grid-dimensions-store-bridge";
@@ -25,10 +28,6 @@ import {
   useGridFrameModelsFromSnapshot,
 } from "./use-grid-frame-models";
 import { useGridRendererSnapshot } from "./use-grid-renderer-snapshot";
-import {
-  useGridCellPointResolver,
-  useGridSheetPointResolver,
-} from "./use-grid-interaction-resolver";
 
 const SCROLLBAR_OVERLAY_VISIBLE_MS = 900;
 
@@ -129,13 +128,14 @@ export function useGridController() {
     virtualScrollController: gridWindowController.virtualScrollController,
   });
 
-  const getSheetPointFromPoint = useGridSheetPointResolver({
-    gridWindow,
+  const pointModel = useGridSurfacePointModel({
     gridRef,
+    gridWindow,
+    layout,
   });
 
   const tableResizeDrag = useTableResizeDrag({
-    getSheetPointFromPoint,
+    getSheetPointFromPoint: pointModel.getSheetPointFromPoint,
     gridRef,
     layout,
   });
@@ -143,15 +143,9 @@ export function useGridController() {
     tableResizePreview,
     startTableResizeDrag,
   } = tableResizeDrag;
-  const getCellFromPoint = useGridCellPointResolver({
-    gridWindow,
-    gridRef,
-    layout,
-  });
-
   const autofillDrag = useGridAutofillDrag({
     gridRef,
-    getCellFromPoint,
+    getCellFromPoint: pointModel.getCellFromPoint,
   });
   const {
     fillPreview,
@@ -174,10 +168,9 @@ export function useGridController() {
     surfaceInteraction,
   } = useGridSurfaceInteractionModel({
     cols,
-    getCellFromPoint,
-    getSheetPointFromPoint,
     gridRef,
     interactionFrameModel,
+    pointModel,
     rendererSnapshot,
     rows,
     startFillDrag,
