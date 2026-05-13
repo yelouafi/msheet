@@ -465,6 +465,7 @@ export {
 } from "./grid-renderer-runtime";
 export {
   createGridRuntime,
+  type GridRuntimeActiveCellIntoViewInput,
   type GridRuntimeEventListener,
   type GridRuntimeEventListenerOptions,
   type GridRuntimeEventTarget,

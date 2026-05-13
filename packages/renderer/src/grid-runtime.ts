@@ -1,3 +1,5 @@
+import type { CellCoord } from "@msheet/core/types";
+import { getCellLayoutRect } from "@msheet/grid-layout";
 import {
   createGridRendererRuntimeModel,
   type GridRendererRuntimeInput,
@@ -13,15 +15,18 @@ import {
 import {
   createGridRootElementListeners,
   createGridRootGlobalListeners,
+  type GridRootScrollController,
   type GridRootInteractionController,
   GridRootSurfaceElementController,
 } from "./grid-root-interaction-controller";
-import type {
-  GridRootScrollInteractionController,
-  GridRootScrollbarPointerDownEvent,
-  GridRootScrollbarWindowPointerEvent,
-  GridRootWheelInteractionEvent,
+import {
+  applyGridRootScrollCommand,
+  type GridRootScrollInteractionController,
+  type GridRootScrollbarPointerDownEvent,
+  type GridRootScrollbarWindowPointerEvent,
+  type GridRootWheelInteractionEvent,
 } from "./grid-root-scroll-interaction-controller";
+import type { GridRootVirtualScrollController } from "./grid-root-virtual-scroll-controller";
 import type { GridViewportSizeSnapshot } from "./grid-viewport-state";
 import type { CanvasCellSourceReadModel } from "./sheet-canvas-cell-model";
 
@@ -59,6 +64,11 @@ export type GridRuntimeViewportFallbackSizeProvider =
   () => GridViewportSizeSnapshot;
 export interface GridRuntimeViewportSizeController {
   applySize: (size: GridViewportSizeSnapshot) => void;
+}
+export interface GridRuntimeActiveCellIntoViewInput {
+  activeCell: CellCoord;
+  scrollController: GridRootScrollController;
+  virtualScrollController: GridRootVirtualScrollController;
 }
 export type GridRuntimeScrollInteractionController =
   GridRootScrollInteractionController;
@@ -271,6 +281,9 @@ export interface GridRuntime<
   ) => void;
   repaint: () => boolean;
   showScrollbarOverlay: () => boolean;
+  syncActiveCellIntoView: (
+    input: GridRuntimeActiveCellIntoViewInput,
+  ) => boolean;
   syncHostState: (
     input: GridRuntimeHostStateInput<
       TCanvasPointerEvent,
@@ -498,6 +511,31 @@ export function createGridRuntime<
 
     return !wasVisible;
   };
+  const syncActiveCellIntoView = ({
+    activeCell,
+    scrollController,
+    virtualScrollController,
+  }: GridRuntimeActiveCellIntoViewInput) => {
+    if (status === "disposed" || !rendererModel) return false;
+
+    const targetRect = getCellLayoutRect(
+      rendererModel.frameModel.layout,
+      activeCell,
+    );
+    const viewportSize = measureViewportSize();
+    if (!targetRect || !viewportSize) return false;
+
+    const command = virtualScrollController.resolveScrollIntoViewCommand({
+      targetRect,
+      viewportSize,
+    });
+    applyGridRootScrollCommand({
+      command,
+      scrollController,
+    });
+
+    return command.type === "apply-scroll";
+  };
 
   return {
     attachCanvasElement,
@@ -556,6 +594,7 @@ export function createGridRuntime<
     },
     repaint,
     showScrollbarOverlay,
+    syncActiveCellIntoView,
     syncHostState,
     update: (input) => {
       assertNotDisposed(status);

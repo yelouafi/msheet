@@ -50,6 +50,7 @@ export {
   type GridRendererRuntimeSurfaceInteractionInput,
   type GridRendererRuntimeSurfaceInteractionModel,
   type GridRuntime,
+  type GridRuntimeActiveCellIntoViewInput,
   type GridRuntimeEventListener,
   type GridRuntimeEventListenerOptions,
   type GridRuntimeEventTarget,

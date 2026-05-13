@@ -14,6 +14,11 @@ import {
   createGridRendererInput,
   type GridRendererCellSource,
 } from "../grid-renderer-input";
+import {
+  createGridRootScrollContentSize,
+  createGridRootScrollModel,
+} from "../grid-root-scroll-model";
+import { createGridRootVirtualScrollController } from "../grid-root-virtual-scroll-controller";
 import type {
   CanvasCellSourceReadModel,
 } from "../sheet-canvas-cell-model";
@@ -176,6 +181,78 @@ describe("grid runtime", () => {
 
     runtime.dispose();
     expect(runtime.showScrollbarOverlay()).toBe(false);
+  });
+
+  it("scrolls the active cell into view through the runtime", () => {
+    const runtime = createGridRuntime<
+      TestRootElement,
+      TestCanvasSurface,
+      { kind: "overlay" }
+    >();
+    const rootElement = createTestRootElement({
+      height: 160,
+      width: 260,
+    });
+
+    runtime.mount({
+      canvasElement: createTestCanvasSurface(),
+      rootElement,
+    });
+
+    const rendererModel = runtime.update({
+      getGrid: () => null,
+      input: createRendererInput(),
+      paintCacheKey: "font-v1",
+    });
+    const contentSize = createGridRootScrollContentSize({
+      chrome,
+      freeze: rendererModel.frameModel.renderTransaction.freeze,
+      layout: rendererModel.frameModel.layout,
+    });
+    const scrolls: { scrollLeft: number; scrollTop: number }[] = [];
+    let currentScroll = {
+      scrollLeft: 0,
+      scrollTop: 0,
+    };
+    const scrollController = {
+      onScroll: (scroll: { scrollLeft: number; scrollTop: number }) => {
+        scrolls.push(scroll);
+        currentScroll = scroll;
+      },
+    };
+    const virtualScrollController = createGridRootVirtualScrollController({
+      chrome,
+      freeze: rendererModel.frameModel.renderTransaction.freeze,
+      getCurrentScroll: () => currentScroll,
+      getScrollModel: (viewportSize = rootElement.getBoundingClientRect()) =>
+        createGridRootScrollModel({
+          contentSize,
+          viewportSize,
+        }),
+    });
+
+    expect(runtime.syncActiveCellIntoView({
+      activeCell: {
+        col: 0,
+        row: 0,
+      },
+      scrollController,
+      virtualScrollController,
+    })).toBe(false);
+    expect(scrolls).toEqual([]);
+
+    expect(runtime.syncActiveCellIntoView({
+      activeCell: {
+        col: 3,
+        row: 3,
+      },
+      scrollController,
+      virtualScrollController,
+    })).toBe(true);
+    expect(scrolls).toEqual([{
+      scrollLeft: 190,
+      scrollTop: 0,
+    }]);
   });
 
   it("binds canvas surface events and cursor through the runtime", () => {

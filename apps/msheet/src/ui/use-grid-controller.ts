@@ -21,7 +21,6 @@ import { useGridActiveSheetKeysStoreBridge } from "./use-grid-active-sheet-keys-
 import { useGridDimensionsStoreBridge } from "./use-grid-dimensions-store-bridge";
 import { useGridDisplayResolverStoreBridge } from "./use-grid-display-resolver-store-bridge";
 import { useGridEditorStateStoreBridge } from "./use-grid-editor-state-store-bridge";
-import { useGridScrollActiveCellIntoView } from "./use-grid-scroll-active-cell-into-view";
 import { getFreezePaneMetrics } from "./freeze-pane-layout";
 import { useActiveFreezePaneStoreBridge } from "./use-active-freeze-pane-store-bridge";
 import {
@@ -104,14 +103,6 @@ export function useGridController() {
     viewportRuntime: gridRuntime,
   });
   const gridWindow = gridWindowController.model;
-  useGridScrollActiveCellIntoView({
-    activeCell,
-    activeSheetId,
-    gridRef,
-    layout,
-    scrollController: gridWindowController.scrollController,
-    virtualScrollController: gridWindowController.virtualScrollController,
-  });
 
   const pointModel = useGridSurfacePointModel({
     gridRef,
@@ -148,6 +139,21 @@ export function useGridController() {
       rendererInput,
     ],
   );
+  useLayoutEffect(() => {
+    gridRuntime.syncActiveCellIntoView({
+      activeCell,
+      scrollController: gridWindowController.scrollController,
+      virtualScrollController: gridWindowController.virtualScrollController,
+    });
+  }, [
+    activeCell.col,
+    activeCell.row,
+    activeSheetId,
+    gridRuntime,
+    gridWindowController.scrollController,
+    gridWindowController.virtualScrollController,
+    layout,
+  ]);
   useLayoutEffect(() => {
     gridRuntime.flushScheduledRepaint();
   }, [
