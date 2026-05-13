@@ -1,10 +1,12 @@
 import {
   useMemo,
   useRef,
-  type PointerEvent as ReactPointerEvent,
   type RefObject,
 } from "react";
 import type { CellCoord } from "./spreadsheet-ui-session";
+import type {
+  GridRootSurfacePointerEvent,
+} from "./grid-root-interaction-types";
 import {
   createGridSurfaceCellPointerController,
   type GridSurfaceCellPointerActions,
@@ -57,7 +59,7 @@ export function useGridPointerDrag({
   getCellFromPoint,
   onCloseContextMenu,
 }: UseGridPointerDragOptions): GridSurfaceCellPointerController<
-  ReactPointerEvent<HTMLElement>,
+  GridRootSurfacePointerEvent,
   PointerEvent
 > {
   const pointerStore = useGridPointerStoreBridge();
@@ -74,7 +76,7 @@ export function useGridPointerDrag({
     pointerStore,
   };
   const pointerController = useMemo<GridSurfaceCellPointerController<
-    ReactPointerEvent<HTMLElement>,
+    GridRootSurfacePointerEvent,
     PointerEvent
   >>(
     () => createGridSurfaceCellPointerController({

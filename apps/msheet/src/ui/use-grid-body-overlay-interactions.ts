@@ -1,12 +1,14 @@
 import {
   useMemo,
   useState,
-  type PointerEvent as ReactPointerEvent,
 } from "react";
 import {
   createGridSurfaceBodyOverlayController,
   type GridSurfaceBodyOverlayController,
 } from "./spreadsheet-ui-renderer";
+import type {
+  GridRootSurfacePointerEvent,
+} from "./grid-root-interaction-types";
 import type { GridInteractionResolver } from "./use-grid-interaction-resolver";
 import type { SpreadsheetTable } from "./spreadsheet-ui-session";
 
@@ -22,12 +24,12 @@ export function useGridBodyOverlayInteractions({
   startTableResizeDrag,
 }: UseGridBodyOverlayInteractionsOptions): {
   bodyOverlayCursor: string | null;
-  onBodyOverlayPointerDown: (event: ReactPointerEvent<HTMLElement>) => boolean;
+  onBodyOverlayPointerDown: (event: GridRootSurfacePointerEvent) => boolean;
   onBodyOverlayPointerLeave: () => void;
-  onBodyOverlayPointerMove: (event: ReactPointerEvent<HTMLElement>) => void;
+  onBodyOverlayPointerMove: (event: GridRootSurfacePointerEvent) => void;
 } {
   const [bodyOverlayCursor, setBodyOverlayCursor] = useState<string | null>(null);
-  const bodyOverlayController = useMemo<GridSurfaceBodyOverlayController<ReactPointerEvent<HTMLElement>>>(
+  const bodyOverlayController = useMemo<GridSurfaceBodyOverlayController<GridRootSurfacePointerEvent>>(
     () => createGridSurfaceBodyOverlayController({
       actions: {
         setCursor: setBodyOverlayCursor,

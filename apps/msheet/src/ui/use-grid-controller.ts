@@ -177,7 +177,7 @@ export function useGridController() {
     ],
   );
   useLayoutEffect(() => {
-    gridRuntime.repaint();
+    gridRuntime.flushScheduledRepaint();
   }, [
     gridRuntime,
     rendererRuntimeModel,
@@ -223,6 +223,16 @@ export function useGridController() {
     scrollController: gridWindowController.scrollController,
     virtualScrollController: gridWindowController.virtualScrollController,
   });
+  useLayoutEffect(() => {
+    gridRuntime.attachSurfaceController(gridRootController.surfaceController);
+
+    return () => {
+      gridRuntime.attachSurfaceController(null);
+    };
+  }, [
+    gridRootController.surfaceController,
+    gridRuntime,
+  ]);
 
   return {
     interactionLayerProps: {
@@ -241,7 +251,6 @@ export function useGridController() {
     viewportCanvasProps: {
       attachCanvasElement,
       model: rendererRuntimeModel.viewportCanvasModel,
-      surfaceController: gridRootController.surfaceController,
     },
     resizeOverlayProps: {
       gridRef,

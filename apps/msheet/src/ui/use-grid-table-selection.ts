@@ -1,14 +1,16 @@
 import {
   useMemo,
   useState,
-  type MouseEvent as ReactMouseEvent,
-  type PointerEvent as ReactPointerEvent,
 } from "react";
 import { useSpreadsheetStore } from "../store/spreadsheet-store";
 import {
   createGridSurfaceTableSelectionController,
   type GridSurfaceTableSelectionController,
 } from "./spreadsheet-ui-renderer";
+import type {
+  GridRootSurfaceMouseEvent,
+  GridRootSurfacePointerEvent,
+} from "./grid-root-interaction-types";
 import type { SelectionState } from "./spreadsheet-ui-session";
 import type { GridInteractionResolver } from "./use-grid-interaction-resolver";
 
@@ -22,15 +24,15 @@ export function useGridTableSelection({
   selection,
 }: UseGridTableSelectionOptions): {
   tableSelectionCursor: string | null;
-  isTableSelectionEvent: (event: ReactMouseEvent<HTMLElement>) => boolean;
-  onTableSelectionPointerDown: (event: ReactPointerEvent<HTMLElement>) => boolean;
+  isTableSelectionEvent: (event: GridRootSurfaceMouseEvent) => boolean;
+  onTableSelectionPointerDown: (event: GridRootSurfacePointerEvent) => boolean;
   onTableSelectionPointerLeave: () => void;
-  onTableSelectionPointerMove: (event: ReactPointerEvent<HTMLElement>) => void;
+  onTableSelectionPointerMove: (event: GridRootSurfacePointerEvent) => void;
 } {
   const [tableSelectionCursor, setTableSelectionCursor] = useState<string | null>(null);
   const tableSelectionController = useMemo<GridSurfaceTableSelectionController<
-    ReactPointerEvent<HTMLElement>,
-    ReactMouseEvent<HTMLElement>
+    GridRootSurfacePointerEvent,
+    GridRootSurfaceMouseEvent
   >>(
     () => createGridSurfaceTableSelectionController({
       actions: {

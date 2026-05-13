@@ -1,6 +1,5 @@
 import {
   type MouseEvent as ReactMouseEvent,
-  type PointerEvent as ReactPointerEvent,
 } from "react";
 import {
   type GridRootElementListener as RendererGridRootElementListener,
@@ -14,11 +13,13 @@ import {
 } from "./spreadsheet-ui-renderer";
 
 type GridRootMouseEvent = ReactMouseEvent<HTMLDivElement>;
-type GridRootSurfaceMouseEvent = ReactMouseEvent<HTMLElement>;
-type GridRootPointerEvent = ReactPointerEvent<HTMLElement>;
 type GridRootWindowMouseEvent = MouseEvent;
 type GridRootKeyboardEvent = KeyboardEvent;
 type GridRootWindowPointerEvent = PointerEvent;
+export type GridRootSurfacePointerEvent = PointerEvent & {
+  currentTarget: HTMLElement;
+};
+export type GridRootSurfaceMouseEvent = MouseEvent;
 
 export type GridRootWindowDragController =
   RendererGridRootWindowDragController<
@@ -38,7 +39,7 @@ export type GridRootInteractionSystem = RendererGridRootInteractionSystem<
   GridRootMouseEvent,
   GridRootWindowMouseEvent,
   GridRootKeyboardEvent,
-  GridRootPointerEvent,
+  GridRootSurfacePointerEvent,
   GridRootSurfaceMouseEvent,
   GridRootWindowPointerEvent
 >;
@@ -46,12 +47,12 @@ export type GridRootInteractionController = RendererGridRootInteractionControlle
   GridRootMouseEvent,
   GridRootWindowMouseEvent,
   GridRootKeyboardEvent,
-  GridRootPointerEvent,
+  GridRootSurfacePointerEvent,
   GridRootSurfaceMouseEvent,
   GridRootWindowPointerEvent
 >;
 export type GridRootSurfaceController = RendererGridRootSurfaceElementController<
-  GridRootPointerEvent,
+  GridRootSurfacePointerEvent,
   GridRootSurfaceMouseEvent,
   GridRootWindowPointerEvent
 >;

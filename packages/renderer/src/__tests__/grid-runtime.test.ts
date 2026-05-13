@@ -4,6 +4,7 @@ import type { SelectionState } from "@msheet/core/types";
 import { buildGridLayoutMetrics } from "@msheet/grid-layout";
 import {
   createGridRuntime,
+  type GridRuntimeSurfaceController,
 } from "../grid-runtime";
 import type { GridCanvasSurface } from "../canvas";
 import {
@@ -79,6 +80,108 @@ describe("grid runtime", () => {
     expect(runtime.repaint()).toBe(true);
   });
 
+  it("schedules runtime-owned paints", () => {
+    const callbacks: (() => void)[] = [];
+    let cancelCount = 0;
+    const runtime = createGridRuntime<
+      { kind: "root" },
+      TestCanvasSurface,
+      { kind: "overlay" }
+    >({
+      scheduleRepaint: (callback) => {
+        callbacks.push(callback);
+        return () => {
+          cancelCount += 1;
+        };
+      },
+    });
+
+    runtime.mount({
+      canvasElement: createTestCanvasSurface(),
+      rootElement: { kind: "root" },
+    });
+
+    expect(callbacks).toHaveLength(0);
+
+    runtime.update({
+      getGrid: () => null,
+      input: createRendererInput(),
+      paintCacheKey: "font-v1",
+    });
+    runtime.update({
+      getGrid: () => null,
+      input: createRendererInput(),
+      paintCacheKey: "font-v2",
+    });
+
+    expect(callbacks).toHaveLength(1);
+
+    callbacks[0]!();
+    runtime.update({
+      getGrid: () => null,
+      input: createRendererInput(),
+      paintCacheKey: "font-v3",
+    });
+
+    expect(callbacks).toHaveLength(2);
+
+    runtime.dispose();
+    expect(cancelCount).toBe(1);
+  });
+
+  it("binds canvas surface events and cursor through the runtime", () => {
+    const runtime = createGridRuntime<
+      { kind: "root" },
+      TestCanvasSurface,
+      { kind: "overlay" },
+      TestPointerEvent,
+      TestMouseEvent,
+      TestPointerEvent
+    >();
+    const canvasElement = createTestCanvasSurface();
+    const pointerEvents: TestPointerEvent[] = [];
+    const mouseEvents: TestMouseEvent[] = [];
+
+    runtime.mount({
+      canvasElement,
+      rootElement: { kind: "root" },
+    });
+    runtime.attachSurfaceController(createTestSurfaceController({
+      mouseEvents,
+      pointerEvents,
+      surfaceCursor: "crosshair",
+    }));
+
+    expect(canvasElement.style.cursor).toBe("crosshair");
+
+    const pointerEvent = { kind: "pointer-event" } as const;
+    const mouseEvent = { kind: "mouse-event" } as const;
+
+    canvasElement.dispatch("pointerdown", pointerEvent);
+    canvasElement.dispatch("pointermove", pointerEvent);
+    canvasElement.dispatch("dblclick", mouseEvent);
+    canvasElement.dispatch("contextmenu", mouseEvent);
+
+    expect(pointerEvents).toEqual([pointerEvent, pointerEvent]);
+    expect(mouseEvents).toEqual([mouseEvent, mouseEvent]);
+
+    const nextPointerEvents: TestPointerEvent[] = [];
+    runtime.attachSurfaceController(createTestSurfaceController({
+      pointerEvents: nextPointerEvents,
+      surfaceCursor: null,
+    }));
+
+    expect(canvasElement.style.cursor).toBe("");
+
+    canvasElement.dispatch("pointerdown", pointerEvent);
+    expect(pointerEvents).toHaveLength(2);
+    expect(nextPointerEvents).toEqual([pointerEvent]);
+
+    runtime.dispose();
+    canvasElement.dispatch("pointerdown", pointerEvent);
+    expect(nextPointerEvents).toHaveLength(1);
+  });
+
   it("clears handles on dispose and rejects further updates", () => {
     const runtime = createGridRuntime();
 
@@ -103,15 +206,91 @@ describe("grid runtime", () => {
 });
 
 interface TestCanvasSurface extends GridCanvasSurface {
+  addEventListener: (
+    type: TestCanvasEventType,
+    listener: TestCanvasEventListener,
+  ) => void;
+  dispatch: (type: TestCanvasEventType, event: unknown) => void;
   kind: "canvas";
+  removeEventListener: (
+    type: TestCanvasEventType,
+    listener: TestCanvasEventListener,
+  ) => void;
+  style: {
+    cursor: string;
+  };
 }
 
+type TestCanvasEventListener = (event: unknown) => void;
+type TestCanvasEventType =
+  | "contextmenu"
+  | "dblclick"
+  | "pointerdown"
+  | "pointerleave"
+  | "pointermove";
+type TestMouseEvent = { kind: "mouse-event" };
+type TestPointerEvent = { kind: "pointer-event" };
+
 function createTestCanvasSurface(): TestCanvasSurface {
+  const listeners = new Map<TestCanvasEventType, Set<TestCanvasEventListener>>();
+
   return {
+    addEventListener: (type, listener) => {
+      const eventListeners = listeners.get(type) ?? new Set();
+      eventListeners.add(listener);
+      listeners.set(type, eventListeners);
+    },
+    dispatch: (type, event) => {
+      for (const listener of listeners.get(type) ?? []) {
+        listener(event);
+      }
+    },
     height: 0,
     kind: "canvas",
+    removeEventListener: (type, listener) => {
+      listeners.get(type)?.delete(listener);
+    },
+    style: {
+      cursor: "",
+    },
     width: 0,
     getContext: () => null,
+  };
+}
+
+function createTestSurfaceController({
+  mouseEvents = [],
+  pointerEvents = [],
+  surfaceCursor,
+}: {
+  mouseEvents?: TestMouseEvent[];
+  pointerEvents?: TestPointerEvent[];
+  surfaceCursor: string | null;
+}): GridRuntimeSurfaceController<
+  TestPointerEvent,
+  TestMouseEvent,
+  TestPointerEvent
+> {
+  return {
+    onContextMenu: (event) => {
+      mouseEvents.push(event);
+    },
+    onDoubleClick: (event) => {
+      mouseEvents.push(event);
+    },
+    onPointerDown: (event) => {
+      pointerEvents.push(event);
+    },
+    onPointerLeave: (event) => {
+      pointerEvents.push(event);
+    },
+    onPointerMove: (event) => {
+      pointerEvents.push(event);
+    },
+    onWindowPointerCancel: () => undefined,
+    onWindowPointerMove: () => undefined,
+    onWindowPointerUp: () => undefined,
+    surfaceCursor,
   };
 }
 

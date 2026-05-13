@@ -1,22 +1,16 @@
 import { memo } from "react";
 import type { GridViewportCanvasModel } from "./spreadsheet-ui-renderer";
-import type { GridRootSurfaceController } from "./grid-root-interaction-types";
 
 interface GridViewportCanvasProps {
   attachCanvasElement: (canvas: HTMLCanvasElement | null) => void;
   model: GridViewportCanvasModel;
-  surfaceController: GridRootSurfaceController;
 }
 
 export const GridViewportCanvas = memo(function GridViewportCanvas({
   attachCanvasElement,
   model,
-  surfaceController,
 }: GridViewportCanvasProps) {
   const { host } = model;
-  const canvasStyle = surfaceController.surfaceCursor
-    ? { ...host.canvas.style, cursor: surfaceController.surfaceCursor }
-    : host.canvas.style;
 
   return (
     <div
@@ -28,12 +22,7 @@ export const GridViewportCanvas = memo(function GridViewportCanvas({
         ref={attachCanvasElement}
         data-testid={host.canvas.testId}
         className={host.canvas.className}
-        style={canvasStyle}
-        onPointerDown={surfaceController.onPointerDown}
-        onPointerMove={surfaceController.onPointerMove}
-        onPointerLeave={surfaceController.onPointerLeave}
-        onDoubleClick={surfaceController.onDoubleClick}
-        onContextMenu={surfaceController.onContextMenu}
+        style={host.canvas.style}
       />
     </div>
   );

@@ -1,7 +1,6 @@
 import {
   useMemo,
   type MouseEvent as ReactMouseEvent,
-  type PointerEvent as ReactPointerEvent,
   type RefObject,
 } from "react";
 import type { GridContextMenuState } from "./grid-context-menu-types";
@@ -9,6 +8,10 @@ import type {
   GridRootInteractionControllers as RendererGridRootInteractionControllers,
   GridSurfaceInteractionInput,
 } from "./spreadsheet-ui-renderer";
+import type {
+  GridRootSurfaceMouseEvent,
+  GridRootSurfacePointerEvent,
+} from "./grid-root-interaction-types";
 import {
   useGridHeaderInteractions,
   type GridHeaderResizeController,
@@ -28,8 +31,8 @@ interface UseGridInteractionControllersOptions {
 export type GridInteractionControllers = RendererGridRootInteractionControllers<
   ReactMouseEvent<HTMLDivElement>,
   MouseEvent,
-  ReactPointerEvent<HTMLElement>,
-  ReactMouseEvent<HTMLElement>,
+  GridRootSurfacePointerEvent,
+  GridRootSurfaceMouseEvent,
   PointerEvent
 >;
 

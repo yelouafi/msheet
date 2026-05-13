@@ -1,4 +1,4 @@
-import { useMemo, type MouseEvent as ReactMouseEvent, type RefObject } from "react";
+import { useMemo, type RefObject } from "react";
 import type { GridContextMenuState } from "./grid-context-menu-types";
 import {
   createGridSurfaceBodyController,
@@ -20,7 +20,7 @@ interface UseGridBodyInteractionsOptions {
   cols: number;
   getCellFromPoint: GetCellFromPoint;
   selection: SelectionState;
-  shouldSuppressDoubleClick?: (event: ReactMouseEvent<HTMLElement>) => boolean;
+  shouldSuppressDoubleClick?: (event: MouseEvent) => boolean;
   onCloseContextMenu: () => void;
   onOpenContextMenu: (state: GridContextMenuState) => void;
 }
@@ -35,13 +35,13 @@ export function useGridBodyInteractions({
   onCloseContextMenu,
   onOpenContextMenu,
 }: UseGridBodyInteractionsOptions): {
-  onDoubleClick: (event: ReactMouseEvent<HTMLElement>) => void;
-  onContextMenu: (event: ReactMouseEvent<HTMLElement>) => void;
+  onDoubleClick: (event: MouseEvent) => void;
+  onContextMenu: (event: MouseEvent) => void;
 } {
   const cellContextMenuStore = useGridCellContextMenuStoreBridge();
   const cellInteractionStore = useGridCellInteractionStoreBridge();
 
-  const bodyController = useMemo<GridSurfaceBodyController<ReactMouseEvent<HTMLElement>>>(
+  const bodyController = useMemo<GridSurfaceBodyController<MouseEvent>>(
     () => createGridSurfaceBodyController({
       actions: {
         closeContextMenu: onCloseContextMenu,

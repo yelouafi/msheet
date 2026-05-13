@@ -1,7 +1,5 @@
 import {
   useMemo,
-  type MouseEvent as ReactMouseEvent,
-  type PointerEvent as ReactPointerEvent,
   type RefObject,
 } from "react";
 import type { GridContextMenuState } from "./grid-context-menu-types";
@@ -14,9 +12,13 @@ import { useGridBodyInteractions } from "./use-grid-body-interactions";
 import { useGridBodyOverlayInteractions } from "./use-grid-body-overlay-interactions";
 import { useGridPointerDrag } from "./use-grid-pointer-drag";
 import { useGridTableSelection } from "./use-grid-table-selection";
+import type {
+  GridRootSurfaceMouseEvent,
+  GridRootSurfacePointerEvent,
+} from "./grid-root-interaction-types";
 
-type GridSurfacePointerEvent = ReactPointerEvent<HTMLElement>;
-type GridSurfaceMouseEvent = ReactMouseEvent<HTMLElement>;
+type GridSurfacePointerEvent = GridRootSurfacePointerEvent;
+type GridSurfaceMouseEvent = GridRootSurfaceMouseEvent;
 export type GridSurfaceController = RendererGridSurfaceController<
   GridSurfacePointerEvent,
   GridSurfaceMouseEvent,

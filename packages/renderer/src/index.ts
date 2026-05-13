@@ -453,8 +453,12 @@ export {
   createGridRuntime,
   type GridRuntime,
   type GridRuntimeMountInput,
+  type GridRuntimeRepaintCallback,
+  type GridRuntimeRepaintCancel,
+  type GridRuntimeRepaintScheduler,
   type GridRuntimeSnapshot,
   type GridRuntimeStatus,
+  type GridRuntimeSurfaceController,
 } from "./grid-runtime";
 export {
   type GridFrameFillPreview,
