@@ -4,6 +4,7 @@ import type {
   CellReadModel,
   SpreadsheetTable,
 } from "./spreadsheet-ui-session";
+import type { GridContextMenuState } from "./grid-context-menu-types";
 import type {
   GridInteractionFrameModel,
   GridFrameFillPreview,
@@ -18,6 +19,11 @@ import {
   type GridCellPointResolver,
   type GridSheetPointResolver,
 } from "./use-grid-interaction-resolver";
+import {
+  useGridInteractionControllers,
+  type GridInteractionControllers,
+} from "./use-grid-interaction-controllers";
+import type { GridHeaderResizeController } from "./use-grid-header-interactions";
 import type { GridLayoutMetrics } from "./spreadsheet-ui-layout";
 import { useGridAutofillDrag } from "./use-grid-autofill-drag";
 import type { GridSurfaceInteractionInput } from "./use-grid-surface-controller";
@@ -34,8 +40,11 @@ interface UseGridSurfaceInteractionModelInput {
   dragModel: GridSurfaceDragModel;
   gridRef: RefObject<HTMLDivElement | null>;
   interactionFrameModel: GridInteractionFrameModel;
+  onCloseContextMenu: () => void;
+  onOpenContextMenu: (state: GridContextMenuState) => void;
   pointModel: GridSurfacePointModel;
   rendererSnapshot: GridRendererSnapshot<CellReadModel, CellReadContext>;
+  resizeController: GridHeaderResizeController;
   rows: number;
 }
 
@@ -51,7 +60,7 @@ export interface GridSurfacePointModel {
 }
 
 export interface GridSurfaceInteractionModel {
-  surfaceInteraction: GridSurfaceInteractionInput;
+  interactionControllers: GridInteractionControllers;
 }
 
 export interface GridSurfaceDragModel {
@@ -126,8 +135,11 @@ export function useGridSurfaceInteractionModel({
   dragModel,
   gridRef,
   interactionFrameModel,
+  onCloseContextMenu,
+  onOpenContextMenu,
   pointModel,
   rendererSnapshot,
+  resizeController,
   rows,
 }: UseGridSurfaceInteractionModelInput): GridSurfaceInteractionModel {
   const interactionResolver = useGridInteractionResolver({
@@ -156,11 +168,18 @@ export function useGridSurfaceInteractionModel({
       selection,
     ],
   );
+  const interactionControllers = useGridInteractionControllers({
+    gridRef,
+    surfaceInteraction,
+    onCloseContextMenu,
+    onOpenContextMenu,
+    resizeController,
+  });
 
   return useMemo(
     () => ({
-      surfaceInteraction,
+      interactionControllers,
     }),
-    [surfaceInteraction],
+    [interactionControllers],
   );
 }

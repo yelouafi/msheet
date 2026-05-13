@@ -4,7 +4,6 @@ import { useGridWindowController } from "./layout/use-grid-window";
 import { useDocumentFontVersion } from "./use-document-font-version";
 import { gridRenderController } from "./grid-render-controller";
 import { useGridContextMenuController } from "./use-grid-context-menu-controller";
-import { useGridInteractionControllers } from "./use-grid-interaction-controllers";
 import { useGridKeyboardClipboardHandlers } from "./use-grid-keyboard-clipboard-handlers";
 import type { GridHeaderResizeController } from "./use-grid-header-interactions";
 import { useGridResize } from "./use-grid-resize";
@@ -150,15 +149,32 @@ export function useGridController() {
   } = useGridFrameModelsFromSnapshot({
     snapshot: rendererSnapshot,
   });
+  const headerResizeController = useMemo<GridHeaderResizeController>(
+    () => ({
+      onColumnResizeStart: handleColumnResizeStart,
+      onColumnResizeAutoFit: handleColumnResizeAutoFit,
+      onRowResizeStart: handleRowResizeStart,
+      onRowResizeAutoFit: handleRowResizeAutoFit,
+    }),
+    [
+      handleColumnResizeStart,
+      handleColumnResizeAutoFit,
+      handleRowResizeStart,
+      handleRowResizeAutoFit,
+    ],
+  );
   const {
-    surfaceInteraction,
+    interactionControllers,
   } = useGridSurfaceInteractionModel({
     cols,
     dragModel,
     gridRef,
     interactionFrameModel,
+    onCloseContextMenu: closeContextMenu,
+    onOpenContextMenu: openContextMenu,
     pointModel,
     rendererSnapshot,
+    resizeController: headerResizeController,
     rows,
   });
   const viewportCanvasModel = useMemo(
@@ -176,30 +192,9 @@ export function useGridController() {
       scrollbarOverlayVisible,
     ],
   );
-  const headerResizeController = useMemo<GridHeaderResizeController>(
-    () => ({
-      onColumnResizeStart: handleColumnResizeStart,
-      onColumnResizeAutoFit: handleColumnResizeAutoFit,
-      onRowResizeStart: handleRowResizeStart,
-      onRowResizeAutoFit: handleRowResizeAutoFit,
-    }),
-    [
-      handleColumnResizeStart,
-      handleColumnResizeAutoFit,
-      handleRowResizeStart,
-      handleRowResizeAutoFit,
-    ],
-  );
-  const gridInteractionControllers = useGridInteractionControllers({
-    gridRef,
-    surfaceInteraction,
-    onCloseContextMenu: closeContextMenu,
-    onOpenContextMenu: openContextMenu,
-    resizeController: headerResizeController,
-  });
   const gridRootInteractionSystem = useGridRootInteractionSystem({
     autofillDragController: dragModel.autofillDragController,
-    interactionControllers: gridInteractionControllers,
+    interactionControllers,
     resizeDragController,
     tableResizeDragController: dragModel.tableResizeDragController,
   });
