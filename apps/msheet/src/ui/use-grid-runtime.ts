@@ -24,7 +24,9 @@ export function useGridRuntime({
   gridRef,
 }: UseGridRuntimeInput) {
   const runtime = useMemo<SpreadsheetGridRuntime>(
-    () => createGridRuntime<HTMLDivElement, HTMLCanvasElement, HTMLElement>(),
+    () => createGridRuntime<HTMLDivElement, HTMLCanvasElement, HTMLElement>({
+      getPixelRatio: getCanvasPixelRatio,
+    }),
     [],
   );
   const canvasElementRef = useRef<HTMLCanvasElement | null>(null);
@@ -51,4 +53,8 @@ export function useGridRuntime({
     attachCanvasElement,
     runtime,
   };
+}
+
+function getCanvasPixelRatio(): number {
+  return globalThis.window?.devicePixelRatio || 1;
 }

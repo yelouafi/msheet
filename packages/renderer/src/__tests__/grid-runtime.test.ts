@@ -5,6 +5,7 @@ import { buildGridLayoutMetrics } from "@msheet/grid-layout";
 import {
   createGridRuntime,
 } from "../grid-runtime";
+import type { GridCanvasSurface } from "../canvas";
 import {
   createGridRendererInput,
   type GridRendererCellSource,
@@ -47,11 +48,11 @@ describe("grid runtime", () => {
   it("tracks host handles and updates the renderer runtime model", () => {
     const runtime = createGridRuntime<
       { kind: "root" },
-      { kind: "canvas" },
+      TestCanvasSurface,
       { kind: "overlay" }
     >();
     const rootElement = { kind: "root" } as const;
-    const canvasElement = { kind: "canvas" } as const;
+    const canvasElement = createTestCanvasSurface();
     const overlayHostElement = { kind: "overlay" } as const;
 
     runtime.mount({
@@ -75,13 +76,14 @@ describe("grid runtime", () => {
 
     expect(runtime.getRendererModel()).toBe(rendererModel);
     expect(rendererModel.viewportCanvasModel.paintCacheKey).toBe("font-v1");
+    expect(runtime.repaint()).toBe(true);
   });
 
   it("clears handles on dispose and rejects further updates", () => {
     const runtime = createGridRuntime();
 
     runtime.mount({
-      canvasElement: {},
+      canvasElement: createTestCanvasSurface(),
       rootElement: {},
     });
     runtime.dispose();
@@ -99,6 +101,19 @@ describe("grid runtime", () => {
     })).toThrow("Cannot use a disposed grid runtime");
   });
 });
+
+interface TestCanvasSurface extends GridCanvasSurface {
+  kind: "canvas";
+}
+
+function createTestCanvasSurface(): TestCanvasSurface {
+  return {
+    height: 0,
+    kind: "canvas",
+    width: 0,
+    getContext: () => null,
+  };
+}
 
 function createRendererInput() {
   const layout = buildGridLayoutMetrics({

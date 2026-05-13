@@ -1,5 +1,4 @@
-import { memo, useCallback } from "react";
-import { useGridViewportCanvasSurface } from "./use-grid-viewport-canvas-surface";
+import { memo } from "react";
 import type { GridViewportCanvasModel } from "./spreadsheet-ui-renderer";
 import type { GridRootSurfaceController } from "./grid-root-interaction-types";
 
@@ -15,19 +14,6 @@ export const GridViewportCanvas = memo(function GridViewportCanvas({
   surfaceController,
 }: GridViewportCanvasProps) {
   const { host } = model;
-  const attachCanvasSurface = useGridViewportCanvasSurface({
-    model,
-  });
-  const attachCanvas = useCallback(
-    (canvas: HTMLCanvasElement | null) => {
-      attachCanvasElement(canvas);
-      attachCanvasSurface(canvas);
-    },
-    [
-      attachCanvasElement,
-      attachCanvasSurface,
-    ],
-  );
   const canvasStyle = surfaceController.surfaceCursor
     ? { ...host.canvas.style, cursor: surfaceController.surfaceCursor }
     : host.canvas.style;
@@ -39,7 +25,7 @@ export const GridViewportCanvas = memo(function GridViewportCanvas({
       style={host.root.style}
     >
       <canvas
-        ref={attachCanvas}
+        ref={attachCanvasElement}
         data-testid={host.canvas.testId}
         className={host.canvas.className}
         style={canvasStyle}

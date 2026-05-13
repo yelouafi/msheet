@@ -1,4 +1,11 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { useActiveSheetLayoutMetrics } from "./layout/use-active-sheet-layout-metrics";
 import { useGridWindowController } from "./layout/use-grid-window";
 import { useDocumentFontVersion } from "./use-document-font-version";
@@ -169,6 +176,12 @@ export function useGridController() {
       scrollbarOverlayVisible,
     ],
   );
+  useLayoutEffect(() => {
+    gridRuntime.repaint();
+  }, [
+    gridRuntime,
+    rendererRuntimeModel,
+  ]);
   const headerResizeController = useMemo<GridHeaderResizeController>(
     () => ({
       onColumnResizeStart: handleColumnResizeStart,

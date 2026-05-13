@@ -155,7 +155,6 @@ export {
   type GridInteractionLayerHostModelInput,
   type GridInteractionLayerHostStyle,
   type GridViewportCanvasModel,
-  type GridViewportCanvasSurfaceController,
   type GridViewportSizeSnapshot,
   type GridViewportState,
   type GridWindowRuntimeController,

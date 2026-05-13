@@ -3,6 +3,12 @@ import {
   type GridRendererRuntimeInput,
   type GridRendererRuntimeModel,
 } from "./grid-renderer-runtime";
+import type { GridCanvasSurface } from "./canvas";
+import {
+  createGridViewportCanvasSurfaceController,
+  type GridViewportCanvasPixelRatioProvider,
+  type GridViewportCanvasSurfaceController,
+} from "./grid-viewport-canvas";
 import type { CanvasCellSourceReadModel } from "./sheet-canvas-cell-model";
 
 export type GridRuntimeStatus = "idle" | "mounted" | "disposed";
@@ -29,9 +35,13 @@ export interface GridRuntimeSnapshot<
   status: GridRuntimeStatus;
 }
 
+export interface GridRuntimeOptions {
+  getPixelRatio?: GridViewportCanvasPixelRatioProvider;
+}
+
 export interface GridRuntime<
   TRootElement = unknown,
-  TCanvasElement = unknown,
+  TCanvasElement extends GridCanvasSurface = GridCanvasSurface,
   TOverlayHostElement = unknown,
 > {
   attachCanvasElement: (element: TCanvasElement | null) => void;
@@ -51,6 +61,7 @@ export interface GridRuntime<
       TOverlayHostElement
     >,
   ) => void;
+  repaint: () => boolean;
   update: <
     TReadModel extends CanvasCellSourceReadModel,
     TReadContext,
@@ -61,10 +72,17 @@ export interface GridRuntime<
 
 export function createGridRuntime<
   TRootElement = unknown,
-  TCanvasElement = unknown,
+  TCanvasElement extends GridCanvasSurface = GridCanvasSurface,
   TOverlayHostElement = unknown,
->(): GridRuntime<TRootElement, TCanvasElement, TOverlayHostElement> {
+>({
+  getPixelRatio,
+}: GridRuntimeOptions = {}): GridRuntime<
+  TRootElement,
+  TCanvasElement,
+  TOverlayHostElement
+> {
   let canvasElement: TCanvasElement | null = null;
+  let canvasSurfaceController: GridViewportCanvasSurfaceController | null = null;
   let overlayHostElement: TOverlayHostElement | null = null;
   let rendererModel: GridRendererRuntimeModel | null = null;
   let rootElement: TRootElement | null = null;
@@ -77,6 +95,13 @@ export function createGridRuntime<
   const attachCanvasElement = (element: TCanvasElement | null) => {
     if (status === "disposed") return;
     canvasElement = element;
+    canvasSurfaceController = element
+      ? createGridViewportCanvasSurfaceController({
+          canvas: element,
+          getPixelRatio,
+        })
+      : null;
+    repaint();
   };
   const attachOverlayHostElement = (element: TOverlayHostElement | null) => {
     if (status === "disposed") return;
@@ -89,6 +114,7 @@ export function createGridRuntime<
     attachRootElement,
     dispose: () => {
       canvasElement = null;
+      canvasSurfaceController = null;
       overlayHostElement = null;
       rendererModel = null;
       rootElement = null;
@@ -108,12 +134,24 @@ export function createGridRuntime<
       attachCanvasElement(input.canvasElement ?? null);
       attachOverlayHostElement(input.overlayHostElement ?? null);
     },
+    repaint,
     update: (input) => {
       assertNotDisposed(status);
       rendererModel = createGridRendererRuntimeModel(input);
       return rendererModel;
     },
   };
+
+  function repaint(): boolean {
+    if (!canvasSurfaceController || !rendererModel) return false;
+
+    const model = rendererModel.viewportCanvasModel;
+    canvasSurfaceController.paint({
+      model,
+      paintCacheKey: model.paintCacheKey,
+    });
+    return true;
+  }
 }
 
 function assertNotDisposed(status: GridRuntimeStatus) {
