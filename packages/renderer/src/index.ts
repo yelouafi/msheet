@@ -450,6 +450,13 @@ export {
   type GridRendererRuntimeSurfaceInteractionModel,
 } from "./grid-renderer-runtime";
 export {
+  createGridRuntime,
+  type GridRuntime,
+  type GridRuntimeMountInput,
+  type GridRuntimeSnapshot,
+  type GridRuntimeStatus,
+} from "./grid-runtime";
+export {
   type GridFrameFillPreview,
 } from "./grid-frame-snapshot";
 export {

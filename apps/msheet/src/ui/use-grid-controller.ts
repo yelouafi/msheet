@@ -21,10 +21,10 @@ import { useGridScrollActiveCellIntoView } from "./use-grid-scroll-active-cell-i
 import { getFreezePaneMetrics } from "./freeze-pane-layout";
 import { useActiveFreezePaneStoreBridge } from "./use-active-freeze-pane-store-bridge";
 import {
-  createGridRendererRuntimeModel,
   createGridVirtualScrollPointHost,
 } from "./spreadsheet-ui-renderer";
 import { useGridRendererInput } from "./use-grid-renderer-input";
+import { useGridRuntime } from "./use-grid-runtime";
 
 const SCROLLBAR_OVERLAY_VISIBLE_MS = 900;
 
@@ -54,6 +54,12 @@ export function useGridController() {
     activeSheetId,
   });
   const gridRef = useRef<HTMLDivElement>(null);
+  const {
+    attachCanvasElement,
+    runtime: gridRuntime,
+  } = useGridRuntime({
+    gridRef,
+  });
   const [scrollbarOverlayVisible, setScrollbarOverlayVisible] = useState(false);
   const scrollbarOverlayTimeoutRef = useRef<number | null>(null);
   const showScrollbarOverlay = useCallback(() => {
@@ -143,7 +149,7 @@ export function useGridController() {
     tableResizePreview: dragModel.tableResizePreview,
   });
   const rendererRuntimeModel = useMemo(
-    () => createGridRendererRuntimeModel({
+    () => gridRuntime.update({
       getGrid: () => createGridVirtualScrollPointHost(
         gridRef.current,
         rendererInput.renderTransaction.viewport,
@@ -157,6 +163,7 @@ export function useGridController() {
     [
       fontVersion,
       gridRef,
+      gridRuntime,
       gridWindow.scrollbarModel,
       rendererInput,
       scrollbarOverlayVisible,
@@ -219,6 +226,7 @@ export function useGridController() {
     },
     rootProps: gridRootController.rootProps,
     viewportCanvasProps: {
+      attachCanvasElement,
       model: rendererRuntimeModel.viewportCanvasModel,
       surfaceController: gridRootController.surfaceController,
     },
