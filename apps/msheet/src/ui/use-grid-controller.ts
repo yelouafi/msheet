@@ -223,56 +223,20 @@ export function useGridController() {
     virtualScrollController: gridWindowController.virtualScrollController,
   });
   useLayoutEffect(() => {
-    gridRuntime.syncRootFocus({
+    gridRuntime.syncHostState({
       isEditingCell: editingCell !== null,
+      keyboardClipboardController:
+        gridRootController.keyboardClipboardController,
+      rootInteractionController: gridRootController.interactionController,
+      scrollInteractionController:
+        gridRootController.scrollInteractionController,
+      surfaceController: gridRootController.surfaceController,
     });
   }, [
     editingCell,
-    gridRuntime,
-  ]);
-  useLayoutEffect(() => {
-    gridRuntime.attachKeyboardClipboardController(
-      gridRootController.keyboardClipboardController,
-    );
-
-    return () => {
-      gridRuntime.attachKeyboardClipboardController(null);
-    };
-  }, [
     gridRootController.keyboardClipboardController,
-    gridRuntime,
-  ]);
-  useLayoutEffect(() => {
-    gridRuntime.attachRootInteractionController(
-      gridRootController.interactionController,
-    );
-
-    return () => {
-      gridRuntime.attachRootInteractionController(null);
-    };
-  }, [
     gridRootController.interactionController,
-    gridRuntime,
-  ]);
-  useLayoutEffect(() => {
-    gridRuntime.attachScrollInteractionController(
-      gridRootController.scrollInteractionController,
-    );
-
-    return () => {
-      gridRuntime.attachScrollInteractionController(null);
-    };
-  }, [
     gridRootController.scrollInteractionController,
-    gridRuntime,
-  ]);
-  useLayoutEffect(() => {
-    gridRuntime.attachSurfaceController(gridRootController.surfaceController);
-
-    return () => {
-      gridRuntime.attachSurfaceController(null);
-    };
-  }, [
     gridRootController.surfaceController,
     gridRuntime,
   ]);

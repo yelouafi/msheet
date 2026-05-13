@@ -51,9 +51,6 @@ export type GridRuntimeViewportFallbackSizeProvider =
 export interface GridRuntimeViewportSizeController {
   applySize: (size: GridViewportSizeSnapshot) => void;
 }
-export interface GridRuntimeRootFocusInput {
-  isEditingCell: boolean;
-}
 export type GridRuntimeScrollInteractionController =
   GridRootScrollInteractionController;
 export type GridRuntimeRootInteractionController<
@@ -80,6 +77,38 @@ export type GridRuntimeSurfaceController<
   TMouseEvent,
   TWindowPointerEvent
 >;
+export interface GridRuntimeHostStateInput<
+  TCanvasPointerEvent = unknown,
+  TCanvasMouseEvent = unknown,
+  TWindowPointerEvent = unknown,
+  TRootMouseEvent = unknown,
+  TWindowMouseEvent = unknown,
+  TKeyboardEvent = unknown,
+  TClipboardEvent = unknown,
+> {
+  isEditingCell: boolean;
+  keyboardClipboardController:
+    | GridRuntimeKeyboardClipboardController<TKeyboardEvent, TClipboardEvent>
+    | null;
+  rootInteractionController:
+    | GridRuntimeRootInteractionController<
+      TRootMouseEvent,
+      TWindowMouseEvent,
+      TKeyboardEvent,
+      TCanvasPointerEvent,
+      TCanvasMouseEvent,
+      TWindowPointerEvent
+    >
+    | null;
+  scrollInteractionController: GridRuntimeScrollInteractionController | null;
+  surfaceController:
+    | GridRuntimeSurfaceController<
+      TCanvasPointerEvent,
+      TCanvasMouseEvent,
+      TWindowPointerEvent
+    >
+    | null;
+}
 
 type GridRuntimeRootElementEventType =
   | "contextmenu"
@@ -229,7 +258,17 @@ export interface GridRuntime<
     >,
   ) => void;
   repaint: () => boolean;
-  syncRootFocus: (input: GridRuntimeRootFocusInput) => void;
+  syncHostState: (
+    input: GridRuntimeHostStateInput<
+      TCanvasPointerEvent,
+      TCanvasMouseEvent,
+      TWindowPointerEvent,
+      TRootMouseEvent,
+      TWindowMouseEvent,
+      TKeyboardEvent,
+      TClipboardEvent
+    >,
+  ) => void;
   update: <
     TReadModel extends CanvasCellSourceReadModel,
     TReadContext,
@@ -277,6 +316,7 @@ export function createGridRuntime<
   let keyboardClipboardController:
     | GridRuntimeKeyboardClipboardController<TKeyboardEvent, TClipboardEvent>
     | null = null;
+  let lastRootFocusEditingCell: boolean | null = null;
   let overlayHostElement: TOverlayHostElement | null = null;
   let repaintRequested = false;
   let rendererModel: GridRendererRuntimeModel | null = null;
@@ -303,6 +343,9 @@ export function createGridRuntime<
 
   const attachRootElement = (element: TRootElement | null) => {
     if (status === "disposed") return;
+    if (rootElement !== element) {
+      lastRootFocusEditingCell = null;
+    }
     detachRootInteractionListeners?.();
     detachRootInteractionListeners = null;
     detachRootKeyboardClipboardListeners?.();
@@ -342,7 +385,9 @@ export function createGridRuntime<
       TClipboardEvent
     > | null,
   ) => {
-    if (status === "disposed") return;
+    if (status === "disposed" || keyboardClipboardController === controller) {
+      return;
+    }
     keyboardClipboardController = controller;
     bindRootKeyboardClipboardListeners();
   };
@@ -356,14 +401,18 @@ export function createGridRuntime<
       TWindowPointerEvent
     > | null,
   ) => {
-    if (status === "disposed") return;
+    if (status === "disposed" || rootInteractionController === controller) {
+      return;
+    }
     rootInteractionController = controller;
     bindRootInteractionListeners();
   };
   const attachScrollInteractionController = (
     controller: GridRuntimeScrollInteractionController | null,
   ) => {
-    if (status === "disposed") return;
+    if (status === "disposed" || scrollInteractionController === controller) {
+      return;
+    }
     scrollInteractionController = controller;
     bindRootScrollInteractionListeners();
   };
@@ -374,7 +423,9 @@ export function createGridRuntime<
       TWindowPointerEvent
     > | null,
   ) => {
-    if (status === "disposed") return;
+    if (status === "disposed" || surfaceController === controller) {
+      return;
+    }
     surfaceController = controller;
     bindCanvasSurfaceListeners();
   };
@@ -384,6 +435,35 @@ export function createGridRuntime<
     if (status === "disposed") return;
     viewportSizeController = controller;
     bindViewportSizeListeners();
+  };
+  const syncRootFocus = ({ isEditingCell }: { isEditingCell: boolean }) => {
+    if (status === "disposed") return;
+    const shouldSyncFocus =
+      lastRootFocusEditingCell === null
+      || lastRootFocusEditingCell !== isEditingCell;
+    lastRootFocusEditingCell = isEditingCell;
+    if (!shouldSyncFocus || isEditingCell) return;
+    getRootFocusTarget(rootElement)?.focus();
+  };
+  const syncHostState = (
+    input: GridRuntimeHostStateInput<
+      TCanvasPointerEvent,
+      TCanvasMouseEvent,
+      TWindowPointerEvent,
+      TRootMouseEvent,
+      TWindowMouseEvent,
+      TKeyboardEvent,
+      TClipboardEvent
+    >,
+  ) => {
+    if (status === "disposed") return;
+    attachKeyboardClipboardController(input.keyboardClipboardController);
+    attachRootInteractionController(input.rootInteractionController);
+    attachScrollInteractionController(input.scrollInteractionController);
+    attachSurfaceController(input.surfaceController);
+    syncRootFocus({
+      isEditingCell: input.isEditingCell,
+    });
   };
 
   return {
@@ -411,6 +491,7 @@ export function createGridRuntime<
       canvasElement = null;
       canvasSurfaceController = null;
       keyboardClipboardController = null;
+      lastRootFocusEditingCell = null;
       overlayHostElement = null;
       rendererModel = null;
       rootInteractionController = null;
@@ -438,10 +519,7 @@ export function createGridRuntime<
       attachOverlayHostElement(input.overlayHostElement ?? null);
     },
     repaint,
-    syncRootFocus: ({ isEditingCell }) => {
-      if (status === "disposed" || isEditingCell) return;
-      getRootFocusTarget(rootElement)?.focus();
-    },
+    syncHostState,
     update: (input) => {
       assertNotDisposed(status);
       rendererModel = createGridRendererRuntimeModel(input);

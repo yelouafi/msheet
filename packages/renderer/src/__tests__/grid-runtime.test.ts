@@ -499,32 +499,93 @@ describe("grid runtime", () => {
     expect(nextSizes).toHaveLength(2);
   });
 
-  it("syncs root focus through the runtime", () => {
+  it("syncs host state through the runtime", () => {
     const runtime = createGridRuntime<
       TestRootElement,
       TestCanvasSurface,
-      { kind: "overlay" }
+      { kind: "overlay" },
+      TestPointerEvent,
+      TestMouseEvent,
+      TestWindowPointerEvent,
+      TestRootMouseEvent,
+      TestWindowMouseEvent,
+      TestKeyboardEvent,
+      TestClipboardEvent
     >();
     const rootElement = createTestRootElement();
+    const canvasElement = createTestCanvasSurface();
+    const keyboardEvents: TestKeyboardEvent[] = [];
+    const rootMouseEvents: TestRootMouseEvent[] = [];
+    const surfacePointerEvents: TestPointerEvent[] = [];
+    const wheelEvents: TestRootScrollEvent[] = [];
 
     runtime.mount({
-      canvasElement: createTestCanvasSurface(),
+      canvasElement,
       rootElement,
     });
 
-    runtime.syncRootFocus({
+    runtime.syncHostState({
       isEditingCell: true,
+      keyboardClipboardController: createTestKeyboardClipboardController({
+        keyboardEvents,
+      }),
+      rootInteractionController: createTestRootInteractionController({
+        rootMouseEvents,
+      }),
+      scrollInteractionController: createTestScrollInteractionController({
+        wheelEvents,
+      }),
+      surfaceController: createTestSurfaceController<TestWindowPointerEvent>({
+        pointerEvents: surfacePointerEvents,
+        surfaceCursor: "crosshair",
+      }),
     });
-    expect(rootElement.getFocusCount()).toBe(0);
 
-    runtime.syncRootFocus({
+    expect(rootElement.getFocusCount()).toBe(0);
+    expect(canvasElement.style.cursor).toBe("crosshair");
+
+    const keyboardEvent = { kind: "keyboard" } as const;
+    const rootMouseEvent = { kind: "root-mouse" } as const;
+    const pointerEvent = { kind: "pointer-event" } as const;
+    const wheelEvent = { kind: "root-scroll" } as const;
+
+    rootElement.dispatch("keydown", keyboardEvent);
+    rootElement.dispatch("mousedown", rootMouseEvent);
+    rootElement.dispatch("wheel", wheelEvent);
+    canvasElement.dispatch("pointerdown", pointerEvent);
+
+    expect(keyboardEvents).toEqual([keyboardEvent]);
+    expect(rootMouseEvents).toEqual([rootMouseEvent]);
+    expect(surfacePointerEvents).toEqual([pointerEvent]);
+    expect(wheelEvents).toEqual([wheelEvent]);
+
+    runtime.syncHostState({
       isEditingCell: false,
+      keyboardClipboardController: null,
+      rootInteractionController: null,
+      scrollInteractionController: null,
+      surfaceController: null,
     });
+
     expect(rootElement.getFocusCount()).toBe(1);
+    expect(canvasElement.style.cursor).toBe("");
 
     runtime.dispose();
-    runtime.syncRootFocus({
+    runtime.syncHostState({
       isEditingCell: false,
+      keyboardClipboardController: createTestKeyboardClipboardController({
+        keyboardEvents,
+      }),
+      rootInteractionController: createTestRootInteractionController({
+        rootMouseEvents,
+      }),
+      scrollInteractionController: createTestScrollInteractionController({
+        wheelEvents,
+      }),
+      surfaceController: createTestSurfaceController<TestWindowPointerEvent>({
+        pointerEvents: surfacePointerEvents,
+        surfaceCursor: "crosshair",
+      }),
     });
     expect(rootElement.getFocusCount()).toBe(1);
   });
@@ -671,7 +732,9 @@ function createTestRootElement(
   };
 }
 
-function createTestSurfaceController({
+function createTestSurfaceController<
+  TWindowPointerEvent = TestPointerEvent,
+>({
   mouseEvents = [],
   pointerEvents = [],
   surfaceCursor,
@@ -682,7 +745,7 @@ function createTestSurfaceController({
 }): GridRuntimeSurfaceController<
   TestPointerEvent,
   TestMouseEvent,
-  TestPointerEvent
+  TWindowPointerEvent
 > {
   return {
     onContextMenu: (event) => {
