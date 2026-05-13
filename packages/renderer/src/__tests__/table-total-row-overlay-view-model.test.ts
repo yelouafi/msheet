@@ -1,0 +1,133 @@
+import { describe, expect, it } from "vitest";
+import { buildGridLayoutMetrics } from "@msheet/grid-layout";
+import {
+  createGridTableTotalRowOverlayViewModel,
+  type GridTableTotalRowOverlayTableSource,
+} from "../table-total-row-overlay-view-model";
+import { buildGridRenderTransaction } from "../transaction";
+
+type TotalFunction = "none" | "sum";
+
+const chrome = {
+  columnHeaderHeight: 24,
+  rowHeaderWidth: 50,
+};
+
+describe("table total row overlay view model", () => {
+  it("projects the total row picker into the overlay host", () => {
+    const layout = createLayout();
+    const renderTransaction = buildGridRenderTransaction({
+      chrome,
+      layout,
+      viewport: {
+        height: 500,
+        scrollLeft: 100,
+        scrollTop: 0,
+        width: 420,
+      },
+    });
+    const table = createTable();
+
+    expect(createGridTableTotalRowOverlayViewModel({
+      activeCell: { row: 3, col: 2 },
+      activeSheetId: "sheet-1",
+      defaultTotalFunction: "none",
+      layout,
+      renderTransaction,
+      tables: [table],
+    })).toEqual({
+      activeCell: { row: 3, col: 2 },
+      buttonRect: {
+        height: 24,
+        left: 199,
+        top: 93,
+        width: 22,
+      },
+      columnIndex: 1,
+      id: "table-total-row-picker:table-1:1",
+      kind: "table-total-row-picker",
+      menuRect: {
+        height: 256,
+        left: 41,
+        top: 122,
+        width: 180,
+      },
+      table,
+      tableId: "table-1",
+      totalFunction: "sum",
+    });
+  });
+
+  it("returns null outside the active table total row", () => {
+    const layout = createLayout();
+    const renderTransaction = buildGridRenderTransaction({
+      chrome,
+      layout,
+      viewport: {
+        height: 500,
+        scrollLeft: 0,
+        scrollTop: 0,
+        width: 420,
+      },
+    });
+
+    expect(createGridTableTotalRowOverlayViewModel({
+      activeCell: { row: 2, col: 2 },
+      activeSheetId: "sheet-1",
+      defaultTotalFunction: "none",
+      layout,
+      renderTransaction,
+      tables: [createTable()],
+    })).toBeNull();
+  });
+
+  it("returns null while editing", () => {
+    const layout = createLayout();
+    const renderTransaction = buildGridRenderTransaction({
+      chrome,
+      layout,
+      viewport: {
+        height: 500,
+        scrollLeft: 0,
+        scrollTop: 0,
+        width: 420,
+      },
+    });
+
+    expect(createGridTableTotalRowOverlayViewModel({
+      activeCell: { row: 3, col: 2 },
+      activeSheetId: "sheet-1",
+      defaultTotalFunction: "none",
+      editingCell: { row: 3, col: 2 },
+      layout,
+      renderTransaction,
+      tables: [createTable()],
+    })).toBeNull();
+  });
+});
+
+function createLayout() {
+  return buildGridLayoutMetrics({
+    cols: 6,
+    defaultColumnWidth: 100,
+    defaultRowHeight: 30,
+    rows: 8,
+  });
+}
+
+function createTable(): GridTableTotalRowOverlayTableSource<TotalFunction> {
+  return {
+    columns: [
+      {},
+      { total: { function: "sum" } },
+      {},
+    ],
+    id: "table-1",
+    range: {
+      start: { row: 1, col: 1 },
+      end: { row: 3, col: 3 },
+    },
+    sheetId: "sheet-1",
+    showTotals: true,
+  };
+}

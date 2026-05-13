@@ -1,10 +1,8 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { gridRenderController } from "./grid-render-controller";
 import { CheckIcon, ChevronDownIcon } from "./icons";
 import type { GridLayoutMetrics } from "./spreadsheet-ui-layout";
 import type { GridWindowModel } from "./spreadsheet-ui-renderer";
 import type { SpreadsheetTableTotalFunction } from "./spreadsheet-ui-session";
-import { getInteractionLayerOverlayRectStyle } from "./interaction-layer-overlay-position";
 import {
   TABLE_TOTAL_FUNCTION_LABEL_KEYS,
   TABLE_TOTAL_FUNCTION_OPTIONS,
@@ -14,9 +12,6 @@ import { useTableTotalRowOverlayStoreBridge } from "./use-table-total-row-overla
 import { useUiStrings } from "./ui-i18n";
 
 const TABLE_TOTAL_MENU_OWNER_ID = "table-total-row-menu";
-const TABLE_TOTAL_PICKER_WIDTH = 22;
-const TABLE_TOTAL_MENU_WIDTH = 180;
-const TABLE_TOTAL_MENU_MAX_HEIGHT = 256;
 
 interface TableTotalRowOverlayProps {
   gridWindow: GridWindowModel;
@@ -40,10 +35,15 @@ export const TableTotalRowOverlay = memo(function TableTotalRowOverlay({
   const triggerRef = useRef<HTMLButtonElement | null>(null);
 
   const model = useMemo(
-    () => editingCell
-      ? null
-      : getTableTotalFunctionPickerModel(tables, activeSheetId, activeCell, layout),
-    [activeCell, activeSheetId, editingCell, layout, tables],
+    () => getTableTotalFunctionPickerModel(
+      tables,
+      activeSheetId,
+      activeCell,
+      editingCell,
+      layout,
+      renderTransaction,
+    ),
+    [activeCell, activeSheetId, editingCell, layout, renderTransaction, tables],
   );
 
   useEffect(() => {
@@ -84,17 +84,6 @@ export const TableTotalRowOverlay = memo(function TableTotalRowOverlay({
 
   if (!model) return null;
 
-  const buttonHeight = Math.max(18, Math.min(24, model.rect.height - 2));
-  const overlayModel = gridRenderController.createSheetOverlayDropdownModel({
-    anchorRect: model.rect,
-    buttonHeight,
-    buttonWidth: TABLE_TOTAL_PICKER_WIDTH,
-    menuMaxHeight: TABLE_TOTAL_MENU_MAX_HEIGHT,
-    menuWidth: TABLE_TOTAL_MENU_WIDTH,
-    renderTransaction,
-  });
-  if (!overlayModel) return null;
-
   return (
     <div
       className="pointer-events-none absolute left-0 top-0 z-[36]"
@@ -117,18 +106,15 @@ export const TableTotalRowOverlay = memo(function TableTotalRowOverlay({
         className="pointer-events-auto absolute flex items-center justify-center rounded-[2px] border border-slate-400 bg-white text-slate-700 shadow-sm transition hover:border-slate-500 hover:text-slate-900 focus:outline-none focus:ring-2 focus:ring-green-700/40"
         data-testid="table-total-function-button"
         style={{
-          ...getInteractionLayerOverlayRectStyle({
-            placement: overlayModel,
-            rect: overlayModel.buttonRect,
-            renderTransaction,
-          }),
           alignItems: "center",
           display: "flex",
-          height: `${overlayModel.buttonRect.height}px`,
+          height: `${model.buttonRect.height}px`,
           justifyContent: "center",
+          left: `${model.buttonRect.left}px`,
           pointerEvents: "auto",
           position: "absolute",
-          width: `${overlayModel.buttonRect.width}px`,
+          top: `${model.buttonRect.top}px`,
+          width: `${model.buttonRect.width}px`,
         }}
         title={t("toolbar.tableTotalFunction")}
         onPointerDown={(event) => event.stopPropagation()}
@@ -149,15 +135,12 @@ export const TableTotalRowOverlay = memo(function TableTotalRowOverlay({
           data-menu-owned-by={TABLE_TOTAL_MENU_OWNER_ID}
           data-testid="table-total-function-menu"
           style={{
-            ...getInteractionLayerOverlayRectStyle({
-              placement: overlayModel,
-              rect: overlayModel.menuRect,
-              renderTransaction,
-            }),
-            maxHeight: `${overlayModel.menuRect.height}px`,
+            left: `${model.menuRect.left}px`,
+            maxHeight: `${model.menuRect.height}px`,
             pointerEvents: "auto",
             position: "absolute",
-            width: `${overlayModel.menuRect.width}px`,
+            top: `${model.menuRect.top}px`,
+            width: `${model.menuRect.width}px`,
           }}
           onPointerDown={(event) => event.stopPropagation()}
           onMouseDown={(event) => event.stopPropagation()}

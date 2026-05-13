@@ -664,6 +664,13 @@ export {
   type GridFilterHeaderTargetKind,
 } from "./filter-header-overlay-view-model";
 export {
+  createGridTableTotalRowOverlayViewModel,
+  type CreateGridTableTotalRowOverlayViewModelInput,
+  type GridTableTotalRowOverlayColumnSource,
+  type GridTableTotalRowOverlayTableSource,
+  type GridTableTotalRowOverlayViewModel,
+} from "./table-total-row-overlay-view-model";
+export {
   createSheetCanvasPaintCaches,
   paintSheetCanvas,
   paintSheetCanvasContext,

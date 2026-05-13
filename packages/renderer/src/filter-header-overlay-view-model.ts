@@ -3,11 +3,11 @@ import {
   type GridLayoutMetrics,
   type LayoutRect,
 } from "@msheet/grid-layout";
-import { getGridOverlayViewportRect } from "./grid-hit-testing";
 import {
   createSheetOverlayButtonModel,
   type SheetOverlayButtonModel,
 } from "./overlay-commands";
+import { getSheetOverlayHostLocalRect } from "./sheet-overlay-view-model";
 import type { GridRenderTransaction } from "./transaction";
 
 const TABLE_FILTER_BUTTON_BOTTOM_INSET = 1;
@@ -128,17 +128,10 @@ function getOverlayHostLocalRect({
   model: SheetOverlayButtonModel;
   renderTransaction: GridRenderTransaction;
 }): LayoutRect | null {
-  const viewportRect = getGridOverlayViewportRect(renderTransaction, {
+  return getSheetOverlayHostLocalRect(renderTransaction, {
     ...model,
     rect: model.buttonRect,
   });
-  if (!viewportRect) return null;
-
-  return {
-    ...viewportRect,
-    left: viewportRect.left - renderTransaction.sheetSurfaceRect.left,
-    top: viewportRect.top - renderTransaction.sheetSurfaceRect.top,
-  };
 }
 
 function getFilterHeaderButtonSize(cellHeight: number): number {
