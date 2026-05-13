@@ -112,6 +112,34 @@ describe("grid root scroll interaction controller", () => {
       0,
     );
   });
+
+  it("checks scrollbar activity through a live provider", () => {
+    const scrollController = createTestScrollController();
+    let scrollbarActive = false;
+    const controller = createGridRootScrollInteractionController({
+      scrollbarActive: () => scrollbarActive,
+      scrollController,
+      virtualScrollController: createTestVirtualScrollController(),
+    });
+    const pointerDownEvent = createTestPointerEvent({
+      clientX: 195,
+      clientY: 5,
+      currentTarget: {
+        getBoundingClientRect: () => ({
+          left: 0,
+          top: 0,
+        }),
+      },
+    });
+
+    controller.onPointerDownCapture(pointerDownEvent);
+    expect(pointerDownEvent.preventDefault).not.toHaveBeenCalled();
+
+    scrollbarActive = true;
+    controller.onPointerDownCapture(pointerDownEvent);
+
+    expect(pointerDownEvent.preventDefault).toHaveBeenCalledTimes(1);
+  });
 });
 
 function createTestScrollController() {

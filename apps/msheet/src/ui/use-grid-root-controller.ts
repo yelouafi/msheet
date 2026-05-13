@@ -28,7 +28,7 @@ interface UseGridRootControllerOptions {
   interactionSystem?: GridRootInteractionSystem;
   keyboardClipboardController: GridRootKeyboardClipboardController;
   onScrollActivity?: () => void;
-  scrollbarActive?: boolean;
+  scrollbarActive?: boolean | (() => boolean);
   scrollController: GridRootScrollController;
   virtualScrollController: GridRootVirtualScrollController;
 }

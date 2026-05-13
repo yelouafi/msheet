@@ -52,6 +52,7 @@ export function useGridRuntime({
         getGlobalEventTarget,
         getPixelRatio: getCanvasPixelRatio,
         getViewportFallbackSize,
+        scheduleScrollbarOverlayHide: scheduleGridRuntimeTimeout,
         scheduleRepaint: scheduleCanvasRepaint,
         shouldHandleRootInteractionEvent,
       }),
@@ -160,5 +161,19 @@ function scheduleCanvasRepaint(callback: () => void): () => void {
 
   return () => {
     cancelled = true;
+  };
+}
+
+function scheduleGridRuntimeTimeout(
+  callback: () => void,
+  delayMs: number,
+): () => void {
+  const timeoutId = globalThis.window?.setTimeout(callback, delayMs);
+  if (timeoutId === undefined) {
+    return () => undefined;
+  }
+
+  return () => {
+    globalThis.window?.clearTimeout(timeoutId);
   };
 }

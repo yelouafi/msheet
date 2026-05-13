@@ -6,6 +6,7 @@ import {
 import type { GridCanvasSurface } from "./canvas";
 import {
   createGridViewportCanvasSurfaceController,
+  type GridViewportCanvasModel,
   type GridViewportCanvasPixelRatioProvider,
   type GridViewportCanvasSurfaceController,
 } from "./grid-viewport-canvas";
@@ -24,12 +25,20 @@ import type {
 import type { GridViewportSizeSnapshot } from "./grid-viewport-state";
 import type { CanvasCellSourceReadModel } from "./sheet-canvas-cell-model";
 
+const DEFAULT_SCROLLBAR_OVERLAY_VISIBLE_MS = 900;
+
 export type GridRuntimeStatus = "idle" | "mounted" | "disposed";
 export type GridRuntimeRepaintCallback = () => void;
 export type GridRuntimeRepaintCancel = () => void;
 export type GridRuntimeRepaintScheduler = (
   callback: GridRuntimeRepaintCallback,
 ) => GridRuntimeRepaintCancel;
+export type GridRuntimeTimeoutCallback = () => void;
+export type GridRuntimeTimeoutCancel = () => void;
+export type GridRuntimeTimeoutScheduler = (
+  callback: GridRuntimeTimeoutCallback,
+  delayMs: number,
+) => GridRuntimeTimeoutCancel;
 export type GridRuntimeGlobalEventTargetName = "document" | "window";
 export type GridRuntimeGlobalEventTargetProvider = (
   target: GridRuntimeGlobalEventTargetName,
@@ -192,7 +201,9 @@ export interface GridRuntimeOptions {
   getGlobalEventTarget?: GridRuntimeGlobalEventTargetProvider;
   getPixelRatio?: GridViewportCanvasPixelRatioProvider;
   getViewportFallbackSize?: GridRuntimeViewportFallbackSizeProvider;
+  scheduleScrollbarOverlayHide?: GridRuntimeTimeoutScheduler;
   scheduleRepaint?: GridRuntimeRepaintScheduler;
+  scrollbarOverlayVisibleMs?: number;
   shouldHandleRootInteractionEvent?: GridRuntimeRootInteractionEventPredicate;
 }
 
@@ -249,6 +260,7 @@ export interface GridRuntime<
     TOverlayHostElement
   >;
   getViewportFallbackSize: () => GridViewportSizeSnapshot;
+  isScrollbarOverlayVisible: () => boolean;
   measureViewportSize: () => GridViewportSizeSnapshot | null;
   mount: (
     input?: GridRuntimeMountInput<
@@ -258,6 +270,7 @@ export interface GridRuntime<
     >,
   ) => void;
   repaint: () => boolean;
+  showScrollbarOverlay: () => boolean;
   syncHostState: (
     input: GridRuntimeHostStateInput<
       TCanvasPointerEvent,
@@ -292,7 +305,9 @@ export function createGridRuntime<
   getGlobalEventTarget,
   getPixelRatio,
   getViewportFallbackSize = getDefaultViewportFallbackSize,
+  scheduleScrollbarOverlayHide,
   scheduleRepaint,
+  scrollbarOverlayVisibleMs = DEFAULT_SCROLLBAR_OVERLAY_VISIBLE_MS,
   shouldHandleRootInteractionEvent,
 }: GridRuntimeOptions = {}): GridRuntime<
   TRootElement,
@@ -330,9 +345,13 @@ export function createGridRuntime<
   > | null = null;
   let rootElement: TRootElement | null = null;
   let scheduledRepaintCancel: GridRuntimeRepaintCancel | null = null;
+  let scheduledScrollbarOverlayHideCancel:
+    | GridRuntimeTimeoutCancel
+    | null = null;
   let scrollInteractionController:
     | GridRuntimeScrollInteractionController
     | null = null;
+  let scrollbarOverlayVisible = false;
   let status: GridRuntimeStatus = "idle";
   let surfaceController: GridRuntimeSurfaceController<
     TCanvasPointerEvent,
@@ -465,6 +484,20 @@ export function createGridRuntime<
       isEditingCell: input.isEditingCell,
     });
   };
+  const isScrollbarOverlayVisible = () => scrollbarOverlayVisible;
+  const showScrollbarOverlay = () => {
+    if (status === "disposed") return false;
+
+    cancelScheduledScrollbarOverlayHide();
+    const wasVisible = scrollbarOverlayVisible;
+    scrollbarOverlayVisible = true;
+    scheduleScrollbarOverlayHideTimer();
+    if (!wasVisible) {
+      requestRepaint();
+    }
+
+    return !wasVisible;
+  };
 
   return {
     attachCanvasElement,
@@ -477,6 +510,7 @@ export function createGridRuntime<
     attachViewportSizeController,
     dispose: () => {
       cancelScheduledRepaint();
+      cancelScheduledScrollbarOverlayHide();
       detachCanvasSurfaceListeners?.();
       detachCanvasSurfaceListeners = null;
       detachRootInteractionListeners?.();
@@ -497,6 +531,7 @@ export function createGridRuntime<
       rootInteractionController = null;
       rootElement = null;
       scrollInteractionController = null;
+      scrollbarOverlayVisible = false;
       status = "disposed";
       surfaceController = null;
       viewportSizeController = null;
@@ -511,6 +546,7 @@ export function createGridRuntime<
       status,
     }),
     getViewportFallbackSize,
+    isScrollbarOverlayVisible,
     measureViewportSize,
     mount: (input = {}) => {
       status = "mounted";
@@ -519,6 +555,7 @@ export function createGridRuntime<
       attachOverlayHostElement(input.overlayHostElement ?? null);
     },
     repaint,
+    showScrollbarOverlay,
     syncHostState,
     update: (input) => {
       assertNotDisposed(status);
@@ -561,10 +598,23 @@ export function createGridRuntime<
 
     const model = rendererModel.viewportCanvasModel;
     canvasSurfaceController.paint({
-      model,
+      model: createScrollbarOverlayPaintModel(model),
       paintCacheKey: model.paintCacheKey,
     });
     return true;
+  }
+
+  function createScrollbarOverlayPaintModel(
+    model: GridViewportCanvasModel,
+  ): GridViewportCanvasModel {
+    if (scrollbarOverlayVisible || !model.scrollbarModel) {
+      return model;
+    }
+
+    return {
+      ...model,
+      scrollbarModel: undefined,
+    };
   }
 
   function bindCanvasSurfaceListeners(): void {
@@ -842,6 +892,30 @@ export function createGridRuntime<
     scheduledRepaintCancel?.();
     scheduledRepaintCancel = null;
     repaintRequested = false;
+  }
+
+  function scheduleScrollbarOverlayHideTimer(): void {
+    if (!scheduleScrollbarOverlayHide || scrollbarOverlayVisibleMs < 0) {
+      return;
+    }
+
+    scheduledScrollbarOverlayHideCancel = scheduleScrollbarOverlayHide(() => {
+      scheduledScrollbarOverlayHideCancel = null;
+      hideScrollbarOverlay();
+    }, scrollbarOverlayVisibleMs);
+  }
+
+  function cancelScheduledScrollbarOverlayHide(): void {
+    scheduledScrollbarOverlayHideCancel?.();
+    scheduledScrollbarOverlayHideCancel = null;
+  }
+
+  function hideScrollbarOverlay(): boolean {
+    if (status === "disposed" || !scrollbarOverlayVisible) return false;
+
+    scrollbarOverlayVisible = false;
+    requestRepaint();
+    return true;
   }
 
   function clearCanvasSurfaceCursor(): void {

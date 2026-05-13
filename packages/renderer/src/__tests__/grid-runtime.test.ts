@@ -132,6 +132,52 @@ describe("grid runtime", () => {
     expect(cancelCount).toBe(1);
   });
 
+  it("owns scrollbar overlay visibility timing", () => {
+    const hideCallbacks: {
+      callback: () => void;
+      delayMs: number;
+    }[] = [];
+    let hideCancelCount = 0;
+    const runtime = createGridRuntime<
+      TestRootElement,
+      TestCanvasSurface,
+      { kind: "overlay" }
+    >({
+      scheduleScrollbarOverlayHide: (callback, delayMs) => {
+        hideCallbacks.push({
+          callback,
+          delayMs,
+        });
+        return () => {
+          hideCancelCount += 1;
+        };
+      },
+      scrollbarOverlayVisibleMs: 123,
+    });
+
+    runtime.mount({
+      canvasElement: createTestCanvasSurface(),
+      rootElement: createTestRootElement(),
+    });
+
+    expect(runtime.isScrollbarOverlayVisible()).toBe(false);
+    expect(runtime.showScrollbarOverlay()).toBe(true);
+    expect(runtime.isScrollbarOverlayVisible()).toBe(true);
+    expect(hideCallbacks).toHaveLength(1);
+    expect(hideCallbacks[0]?.delayMs).toBe(123);
+
+    expect(runtime.showScrollbarOverlay()).toBe(false);
+    expect(hideCancelCount).toBe(1);
+    expect(hideCallbacks).toHaveLength(2);
+
+    hideCallbacks[1]?.callback();
+
+    expect(runtime.isScrollbarOverlayVisible()).toBe(false);
+
+    runtime.dispose();
+    expect(runtime.showScrollbarOverlay()).toBe(false);
+  });
+
   it("binds canvas surface events and cursor through the runtime", () => {
     const runtime = createGridRuntime<
       { kind: "root" },

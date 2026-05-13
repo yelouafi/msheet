@@ -34,10 +34,12 @@ export interface GridRootScrollInteractionController {
 
 export interface GridRootScrollInteractionControllerInput {
   onScrollActivity?: () => void;
-  scrollbarActive?: boolean;
+  scrollbarActive?: boolean | GridRootScrollbarActiveProvider;
   scrollController: GridRootScrollController;
   virtualScrollController: GridRootVirtualScrollController;
 }
+
+export type GridRootScrollbarActiveProvider = () => boolean;
 
 export interface GridRootWheelInteractionEvent {
   deltaMode: number;
@@ -125,7 +127,7 @@ export function createGridRootScrollInteractionController({
   return {
     onPointerDownCapture: (event) => {
       if (event.button !== 0 || !event.isPrimary) return;
-      if (!scrollbarActive) return;
+      if (!resolveGridRootScrollbarActive(scrollbarActive)) return;
 
       const point = getGridRootScrollbarPointerPoint(event);
       if (!point) return;
@@ -184,6 +186,14 @@ export function createGridRootScrollInteractionController({
     },
     onWindowPointerUp: handleWindowPointerUp,
   };
+}
+
+function resolveGridRootScrollbarActive(
+  scrollbarActive: boolean | GridRootScrollbarActiveProvider,
+): boolean {
+  return typeof scrollbarActive === "function"
+    ? scrollbarActive()
+    : scrollbarActive;
 }
 
 function getGridRootScrollbarPointerPoint(
