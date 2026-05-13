@@ -39,10 +39,6 @@ export interface CreateGridRendererInput {
   tableResizePreview: TableResizePreview | null;
 }
 
-export type GridRendererSnapshotClipboardInput = GridRendererInputClipboardInput;
-
-export type CreateGridRendererSnapshotInput = CreateGridRendererInput;
-
 export function createGridRendererInput({
   borderOverlayKeys,
   cells,
@@ -87,5 +83,3 @@ export function createGridRendererInput({
     visibleWindow: gridWindow.visibleWindow,
   };
 }
-
-export const createGridRendererSnapshot = createGridRendererInput;

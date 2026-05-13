@@ -24,11 +24,6 @@ export type CreateGridFrameModelsFromRendererInput<
   TReadContext,
 > = GridRendererInput<TReadModel, TReadContext>;
 
-export type CreateGridFrameModelsFromRendererSnapshotInput<
-  TReadModel extends CanvasCellSourceReadModel,
-  TReadContext,
-> = CreateGridFrameModelsFromRendererInput<TReadModel, TReadContext>;
-
 export type CreateGridFrameModelsFromSectionsInput<TReadModel extends { bounds: RectBounds }> =
   CreateGridFrameSnapshotFromSectionsInput<TReadModel>;
 
@@ -59,9 +54,6 @@ export function createGridFrameModelsFromRendererInput<
     }),
   };
 }
-
-export const createGridFrameModelsFromRendererSnapshot =
-  createGridFrameModelsFromRendererInput;
 
 export function createGridFrameModelsFromSections<TReadModel extends { bounds: RectBounds }>(
   input: CreateGridFrameModelsFromSectionsInput<TReadModel>,

@@ -402,9 +402,7 @@ export {
 } from "./grid-frame-model";
 export {
   createGridFrameModelsFromRendererInput,
-  createGridFrameModelsFromRendererSnapshot,
   type CreateGridFrameModelsFromRendererInput,
-  type CreateGridFrameModelsFromRendererSnapshotInput,
   type GridFrameModels,
 } from "./grid-frame-models";
 export {
@@ -414,11 +412,6 @@ export {
   type GridRendererInputHeaders,
   type GridRendererInputOverlays,
   type GridRendererInputTables,
-  type GridRendererSnapshot,
-  type GridRendererSnapshotCells,
-  type GridRendererSnapshotHeaders,
-  type GridRendererSnapshotOverlays,
-  type GridRendererSnapshotTables,
 } from "./grid-renderer-input";
 export {
   type GridFrameFillPreview,

@@ -77,22 +77,6 @@ export interface GridRendererInput<
   visibleWindow: GridWindow;
 }
 
-export type GridRendererSnapshotCells<
-  TReadModel extends CanvasCellSourceReadModel,
-  TReadContext,
-> = GridRendererInputCells<TReadModel, TReadContext>;
-
-export type GridRendererSnapshotHeaders = GridRendererInputHeaders;
-
-export type GridRendererSnapshotOverlays = GridRendererInputOverlays;
-
-export type GridRendererSnapshotTables = GridRendererInputTables;
-
-export type GridRendererSnapshot<
-  TReadModel extends CanvasCellSourceReadModel,
-  TReadContext,
-> = GridRendererInput<TReadModel, TReadContext>;
-
 export function createGridFrameSnapshotSectionsFromRendererInput<
   TReadModel extends CanvasCellSourceReadModel,
   TReadContext,
@@ -127,6 +111,3 @@ export function createGridFrameSnapshotSectionsFromRendererInput<
     },
   };
 }
-
-export const createGridFrameSnapshotSectionsFromRendererSnapshot =
-  createGridFrameSnapshotSectionsFromRendererInput;

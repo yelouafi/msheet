@@ -9,7 +9,6 @@ import {
 import { createGridFrameSnapshot } from "./grid-frame-snapshot";
 import {
   createGridFrameModelsFromRendererInput,
-  createGridFrameModelsFromRendererSnapshot,
 } from "./grid-frame-models";
 import { createGridFrameModel } from "./grid-frame-model";
 import { createGridInteractionFrameModel } from "./grid-interaction-hit-testing";
@@ -59,7 +58,6 @@ export interface GridRenderController {
   createCanvasCellSourceProvider: typeof createCanvasCellSourceProvider;
   createFrameModel: typeof createGridFrameModel;
   createFrameModelsFromRendererInput: typeof createGridFrameModelsFromRendererInput;
-  createFrameModelsFromRendererSnapshot: typeof createGridFrameModelsFromRendererSnapshot;
   createFrameSnapshot: typeof createGridFrameSnapshot;
   createInteractionFrame: typeof createGridInteractionFrameModel;
   createRootHostModel: typeof createGridRootHostModel;
@@ -98,7 +96,6 @@ export function createGridRenderController(): GridRenderController {
     createCanvasCellSourceProvider,
     createFrameModel: createGridFrameModel,
     createFrameModelsFromRendererInput: createGridFrameModelsFromRendererInput,
-    createFrameModelsFromRendererSnapshot: createGridFrameModelsFromRendererSnapshot,
     createFrameSnapshot: createGridFrameSnapshot,
     createInteractionFrame: createGridInteractionFrameModel,
     createRootHostModel: createGridRootHostModel,

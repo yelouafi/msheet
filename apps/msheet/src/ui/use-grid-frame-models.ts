@@ -4,15 +4,10 @@ import type { CellReadContext, CellReadModel } from "./spreadsheet-ui-session";
 import type {
   GridFrameModels,
   GridRendererInput,
-  GridRendererSnapshot,
 } from "./spreadsheet-ui-renderer";
 
 interface UseGridFrameModelsFromInputOptions {
   input: GridRendererInput<CellReadModel, CellReadContext>;
-}
-
-interface UseGridFrameModelsFromSnapshotOptions {
-  snapshot: GridRendererSnapshot<CellReadModel, CellReadContext>;
 }
 
 export function useGridFrameModelsFromInput({
@@ -24,10 +19,4 @@ export function useGridFrameModelsFromInput({
       input,
     ],
   );
-}
-
-export function useGridFrameModelsFromSnapshot({
-  snapshot,
-}: UseGridFrameModelsFromSnapshotOptions): GridFrameModels {
-  return useGridFrameModelsFromInput({ input: snapshot });
 }
