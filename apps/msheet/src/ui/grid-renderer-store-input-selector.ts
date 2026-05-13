@@ -1,8 +1,8 @@
 import type { SpreadsheetStore } from "../store/spreadsheet-store-types";
-import type { SelectGridRendererStateInput } from "./grid-renderer-state-selector";
+import type { SelectGridRendererBaseInput } from "./grid-renderer-base-input-selector";
 
 export type GridRendererStoreInput = Omit<
-  SelectGridRendererStateInput,
+  SelectGridRendererBaseInput,
   "cellFormulaRefs" | "spillAnchor"
 >;
 

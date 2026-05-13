@@ -9,7 +9,7 @@ import type {
   GridWindowModel,
   TableResizePreview,
 } from "./spreadsheet-ui-renderer";
-import { useGridRendererState } from "./use-grid-renderer-state";
+import { useGridRendererBaseInput } from "./use-grid-renderer-base-input";
 
 export interface UseGridRendererInputOptions {
   fillPreview: GridFrameFillPreview | null;
@@ -26,11 +26,11 @@ export function useGridRendererInput({
   layout,
   tableResizePreview,
 }: UseGridRendererInputOptions): GridRendererInput<CellReadModel, CellReadContext> {
-  const rendererState = useGridRendererState();
+  const rendererBaseInput = useGridRendererBaseInput();
 
   return useMemo(
     () => createGridRendererInput({
-      ...rendererState,
+      ...rendererBaseInput,
       fillPreview,
       freeze,
       gridWindow,
@@ -43,7 +43,7 @@ export function useGridRendererInput({
       gridWindow.renderTransaction,
       gridWindow.visibleWindow,
       layout,
-      rendererState,
+      rendererBaseInput,
       tableResizePreview,
     ],
   );

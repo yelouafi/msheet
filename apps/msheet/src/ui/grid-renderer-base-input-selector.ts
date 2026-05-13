@@ -6,7 +6,7 @@ import type {
   GridRendererDisplaySettings,
 } from "./grid-renderer-cell-source";
 
-export type GridRendererState = Pick<
+export type GridRendererBaseInput = Pick<
   CreateGridRendererInput,
   | "borderOverlayKeys"
   | "cells"
@@ -17,7 +17,7 @@ export type GridRendererState = Pick<
   | "tables"
 >;
 
-export interface SelectGridRendererStateInput {
+export interface SelectGridRendererBaseInput {
   activeSheet: SpreadsheetStore["sheets"][string] | undefined;
   activeSheetId: SpreadsheetStore["activeSheetId"];
   cellFormulaRefs: SpreadsheetStore["conditionalFormatInputRefs"];
@@ -38,7 +38,7 @@ export interface SelectGridRendererStateInput {
   thousandsSeparator: SpreadsheetStore["thousandsSeparator"];
 }
 
-export interface SelectGridRendererStateDeps {
+export interface SelectGridRendererBaseInputDeps {
   reader: GridRendererCellReader;
 }
 
@@ -50,7 +50,7 @@ export function createGridRendererRenderKey({
   selection,
   spreadsheetTables,
 }: Pick<
-  SelectGridRendererStateInput,
+  SelectGridRendererBaseInput,
   | "activeSheet"
   | "activeSheetId"
   | "editingCell"
@@ -77,7 +77,7 @@ export function createGridRendererRenderKey({
   });
 }
 
-export function selectGridRendererState(
+export function selectGridRendererBaseInput(
   {
     activeSheet,
     activeSheetId,
@@ -97,11 +97,11 @@ export function selectGridRendererState(
     spillAnchor,
     spreadsheetTables,
     thousandsSeparator,
-  }: SelectGridRendererStateInput,
+  }: SelectGridRendererBaseInput,
   {
     reader,
-  }: SelectGridRendererStateDeps,
-): GridRendererState {
+  }: SelectGridRendererBaseInputDeps,
+): GridRendererBaseInput {
   const displaySettings: GridRendererDisplaySettings = {
     dateOrderPreference,
     decimalSeparator,

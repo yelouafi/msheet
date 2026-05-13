@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
   createGridRendererRenderKey,
-  selectGridRendererState,
-  type SelectGridRendererStateInput,
-} from "../grid-renderer-state-selector";
+  selectGridRendererBaseInput,
+  type SelectGridRendererBaseInput,
+} from "../grid-renderer-base-input-selector";
 import {
   selectGridRendererStoreInput,
   type GridRendererStoreSelectorState,
@@ -26,8 +26,8 @@ const selection: SelectionState = {
 
 const reader = {} as GridRendererCellReader;
 
-describe("grid renderer state selector", () => {
-  it("builds canonical renderer state from store-shaped input", () => {
+describe("grid renderer base input selector", () => {
+  it("builds canonical renderer base input from store-shaped input", () => {
     const activeTable = createTable("table-1", "Revenue", "sheet-1");
     const otherSheetTable = createTable("table-2", "Ignored", "sheet-2");
     const conditionalFormatRefs = [createFormulaRef("A1")];
@@ -39,42 +39,42 @@ describe("grid renderer state selector", () => {
       },
     });
 
-    const state = selectGridRendererState(input, { reader });
-    const renderKey = JSON.parse(state.cells.renderKey);
+    const baseInput = selectGridRendererBaseInput(input, { reader });
+    const renderKey = JSON.parse(baseInput.cells.renderKey);
 
-    expect(state.cells.reader).toBe(reader);
-    expect(state.cells.displaySettings).toEqual({
+    expect(baseInput.cells.reader).toBe(reader);
+    expect(baseInput.cells.displaySettings).toEqual({
       dateOrderPreference: "browser",
       decimalSeparator: ".",
       functionLanguage: "en",
       locale: "en-US",
       thousandsSeparator: ",",
     });
-    expect(state.borderOverlayKeys).toEqual({
+    expect(baseInput.borderOverlayKeys).toEqual({
       borderEdgesKey: JSON.stringify(input.activeSheet?.borderEdges),
       filteredRowsKey: JSON.stringify(input.activeSheet?.filteredRows),
       hiddenColumnsKey: JSON.stringify(input.activeSheet?.hiddenColumns),
       hiddenRowsKey: JSON.stringify(input.activeSheet?.hiddenRows),
       mergesKey: JSON.stringify(input.activeSheet?.merges),
     });
-    expect(state.clipboard).toEqual({
+    expect(baseInput.clipboard).toEqual({
       activeSheetId: "sheet-1",
       clipboard: null,
       clipboardMode: null,
       showClipboardOverlay: false,
     });
-    expect(state.fill).toEqual({
+    expect(baseInput.fill).toEqual({
       editingCell: { row: 4, col: 3 },
       selection,
       spillAnchor: null,
     });
-    expect(state.headers).toBe(selection);
-    expect(state.referenceHighlights).toEqual({
+    expect(baseInput.headers).toBe(selection);
+    expect(baseInput.referenceHighlights).toEqual({
       activeSheetName: "Sheet1",
       editingSheetName: "Sheet2",
       formulaRefs: conditionalFormatRefs,
     });
-    expect(state.tables).toEqual({
+    expect(baseInput.tables).toEqual({
       activeCell: selection.activeCell,
       activeSheetId: "sheet-1",
       editingCell: { row: 4, col: 3 },
@@ -97,7 +97,7 @@ describe("grid renderer state selector", () => {
     const cellFormulaRefs = [createFormulaRef("B2")];
     const conditionalFormatInputRefs = [createFormulaRef("C3")];
 
-    const state = selectGridRendererState(
+    const baseInput = selectGridRendererBaseInput(
       createInput({
         cellFormulaRefs,
         conditionalFormatInputRefs,
@@ -105,7 +105,7 @@ describe("grid renderer state selector", () => {
       { reader },
     );
 
-    expect(state.referenceHighlights.formulaRefs).toBe(cellFormulaRefs);
+    expect(baseInput.referenceHighlights.formulaRefs).toBe(cellFormulaRefs);
   });
 
   it("keeps render-key table payload scoped to the active sheet", () => {
@@ -181,8 +181,8 @@ describe("grid renderer state selector", () => {
 });
 
 function createInput(
-  overrides: Partial<SelectGridRendererStateInput> = {},
-): SelectGridRendererStateInput {
+  overrides: Partial<SelectGridRendererBaseInput> = {},
+): SelectGridRendererBaseInput {
   return {
     activeSheet: createSheet("Sheet1"),
     activeSheetId: "sheet-1",

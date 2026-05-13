@@ -1,10 +1,10 @@
 import { useMemo } from "react";
 import { useSelectionSpillAnchor } from "../store/fill-handle-selectors";
 import { useFormulaRefs } from "../store/formula-editor-selectors";
-import type { SelectGridRendererStateInput } from "./grid-renderer-state-selector";
+import type { SelectGridRendererBaseInput } from "./grid-renderer-base-input-selector";
 
 export type GridRendererDerivedInput = Pick<
-  SelectGridRendererStateInput,
+  SelectGridRendererBaseInput,
   "cellFormulaRefs" | "spillAnchor"
 >;
 
