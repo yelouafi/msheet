@@ -3,7 +3,6 @@ import { useActiveSheetLayoutMetrics } from "./layout/use-active-sheet-layout-me
 import { useGridWindowController } from "./layout/use-grid-window";
 import { useDocumentFontVersion } from "./use-document-font-version";
 import { gridRenderController } from "./grid-render-controller";
-import { useGridAutofillDrag } from "./use-grid-autofill-drag";
 import { useGridContextMenuController } from "./use-grid-context-menu-controller";
 import { useGridInteractionControllers } from "./use-grid-interaction-controllers";
 import { useGridKeyboardClipboardHandlers } from "./use-grid-keyboard-clipboard-handlers";
@@ -11,8 +10,8 @@ import type { GridHeaderResizeController } from "./use-grid-header-interactions"
 import { useGridResize } from "./use-grid-resize";
 import { useGridRootController } from "./use-grid-root-controller";
 import { useGridRootInteractionSystem } from "./use-grid-root-interaction-system";
-import { useTableResizeDrag } from "./use-table-resize-drag";
 import {
+  useGridSurfaceDragModel,
   useGridSurfaceInteractionModel,
   useGridSurfacePointModel,
 } from "./use-grid-surface-interaction-model";
@@ -133,30 +132,17 @@ export function useGridController() {
     gridWindow,
     layout,
   });
-
-  const tableResizeDrag = useTableResizeDrag({
-    getSheetPointFromPoint: pointModel.getSheetPointFromPoint,
+  const dragModel = useGridSurfaceDragModel({
     gridRef,
     layout,
+    pointModel,
   });
-  const {
-    tableResizePreview,
-    startTableResizeDrag,
-  } = tableResizeDrag;
-  const autofillDrag = useGridAutofillDrag({
-    gridRef,
-    getCellFromPoint: pointModel.getCellFromPoint,
-  });
-  const {
-    fillPreview,
-    startFillDrag,
-  } = autofillDrag;
   const rendererSnapshot = useGridRendererSnapshot({
-    fillPreview,
+    fillPreview: dragModel.fillPreview,
     freeze,
     gridWindow,
     layout,
-    tableResizePreview,
+    tableResizePreview: dragModel.tableResizePreview,
   });
   const {
     frameModel,
@@ -168,13 +154,12 @@ export function useGridController() {
     surfaceInteraction,
   } = useGridSurfaceInteractionModel({
     cols,
+    dragModel,
     gridRef,
     interactionFrameModel,
     pointModel,
     rendererSnapshot,
     rows,
-    startFillDrag,
-    startTableResizeDrag,
   });
   const viewportCanvasModel = useMemo(
     () => gridRenderController.createViewportCanvasModel({
@@ -213,10 +198,10 @@ export function useGridController() {
     resizeController: headerResizeController,
   });
   const gridRootInteractionSystem = useGridRootInteractionSystem({
-    autofillDragController: autofillDrag,
+    autofillDragController: dragModel.autofillDragController,
     interactionControllers: gridInteractionControllers,
     resizeDragController,
-    tableResizeDragController: tableResizeDrag,
+    tableResizeDragController: dragModel.tableResizeDragController,
   });
   const gridRootHostModel = useMemo(
     () => gridRenderController.createRootHostModel({
