@@ -21,7 +21,7 @@ import type {
   GridRootElementListener,
   GridRootGlobalListener,
   GridRootScrollController,
-} from "./use-grid-root-interaction-system";
+} from "./grid-root-interaction-types";
 
 export interface GridRootKeyboardClipboardHandlers {
   onKeyDown: (event: ReactKeyboardEvent<HTMLDivElement>) => void;

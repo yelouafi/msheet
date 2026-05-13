@@ -16,7 +16,7 @@ import {
 import type { GridLayoutMetrics } from "./spreadsheet-ui-layout";
 import type { GridSheetPointResolver } from "./use-grid-interaction-resolver";
 import type { SpreadsheetTable } from "./spreadsheet-ui-session";
-import type { GridRootWindowDragController } from "./use-grid-root-interaction-system";
+import type { GridRootWindowDragController } from "./grid-root-interaction-types";
 
 interface UseTableResizeDragOptions {
   getSheetPointFromPoint: GridSheetPointResolver;

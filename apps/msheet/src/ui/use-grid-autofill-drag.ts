@@ -12,7 +12,7 @@ import {
   type GridFrameFillPreview,
 } from "./spreadsheet-ui-renderer";
 import { useGridAutofillStoreBridge } from "./use-grid-autofill-store-bridge";
-import type { GridRootWindowDragController } from "./use-grid-root-interaction-system";
+import type { GridRootWindowDragController } from "./grid-root-interaction-types";
 
 type GetCellFromPoint = (
   clientX: number,

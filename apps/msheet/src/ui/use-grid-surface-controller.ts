@@ -7,14 +7,9 @@ import {
 import type { GridContextMenuState } from "./grid-context-menu-types";
 import {
   createGridSurfaceController,
-  type GridCellPointResolver,
   type GridSurfaceController as RendererGridSurfaceController,
-  type GridSurfaceInteractionResolver,
+  type GridSurfaceInteractionInput,
 } from "./spreadsheet-ui-renderer";
-import type {
-  SelectionState,
-  SpreadsheetTable,
-} from "./spreadsheet-ui-session";
 import { useGridBodyInteractions } from "./use-grid-body-interactions";
 import { useGridBodyOverlayInteractions } from "./use-grid-body-overlay-interactions";
 import { useGridPointerDrag } from "./use-grid-pointer-drag";
@@ -27,16 +22,6 @@ export type GridSurfaceController = RendererGridSurfaceController<
   GridSurfaceMouseEvent,
   PointerEvent
 >;
-
-export interface GridSurfaceInteractionInput {
-  cols: number;
-  getCellFromPoint: GridCellPointResolver;
-  interactionResolver: GridSurfaceInteractionResolver;
-  rows: number;
-  selection: SelectionState;
-  startFillDrag: () => boolean;
-  startTableResizeDrag: (table: SpreadsheetTable) => boolean;
-}
 
 interface UseGridSurfaceControllerInput {
   gridRef: RefObject<HTMLDivElement | null>;

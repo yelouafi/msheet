@@ -13,6 +13,11 @@ import type {
   TableResizePreview,
 } from "./spreadsheet-ui-renderer";
 import {
+  createGridSurfaceInteractionInput,
+  createGridSurfaceRootInteractionSystem,
+  type GridSurfaceInteractionInput,
+} from "./spreadsheet-ui-renderer";
+import {
   useGridCellPointResolver,
   useGridInteractionResolver,
   useGridSheetPointResolver,
@@ -24,13 +29,11 @@ import {
 } from "./use-grid-interaction-controllers";
 import type { GridHeaderResizeController } from "./use-grid-header-interactions";
 import {
-  useGridRootInteractionSystem,
   type GridRootInteractionSystem,
   type GridRootWindowDragController,
-} from "./use-grid-root-interaction-system";
+} from "./grid-root-interaction-types";
 import type { GridLayoutMetrics } from "./spreadsheet-ui-layout";
 import { useGridAutofillDrag } from "./use-grid-autofill-drag";
-import type { GridSurfaceInteractionInput } from "./use-grid-surface-controller";
 import { useTableResizeDrag } from "./use-table-resize-drag";
 
 interface UseGridSurfacePointModelInput {
@@ -153,14 +156,13 @@ export function useGridSurfaceInteractionModel({
     gridRef,
     interactionFrameModel,
   });
-  const selection = rendererInput.overlays.fill.selection;
   const surfaceInteraction = useMemo<GridSurfaceInteractionInput>(
-    () => ({
+    () => createGridSurfaceInteractionInput({
       cols,
       getCellFromPoint: pointModel.getCellFromPoint,
       interactionResolver,
+      rendererInput,
       rows,
-      selection,
       startFillDrag: dragModel.startFillDrag,
       startTableResizeDrag: dragModel.startTableResizeDrag,
     }),
@@ -170,8 +172,8 @@ export function useGridSurfaceInteractionModel({
       dragModel.startTableResizeDrag,
       interactionResolver,
       pointModel.getCellFromPoint,
+      rendererInput,
       rows,
-      selection,
     ],
   );
   const interactionControllers = useGridInteractionControllers({
@@ -181,12 +183,20 @@ export function useGridSurfaceInteractionModel({
     onOpenContextMenu,
     resizeController,
   });
-  const rootInteractionSystem = useGridRootInteractionSystem({
-    autofillDragController: dragModel.autofillDragController,
-    interactionControllers,
-    resizeDragController,
-    tableResizeDragController: dragModel.tableResizeDragController,
-  });
+  const rootInteractionSystem = useMemo(
+    () => createGridSurfaceRootInteractionSystem({
+      autofillDragController: dragModel.autofillDragController,
+      interactionControllers,
+      resizeDragController,
+      tableResizeDragController: dragModel.tableResizeDragController,
+    }),
+    [
+      dragModel.autofillDragController,
+      dragModel.tableResizeDragController,
+      interactionControllers,
+      resizeDragController,
+    ],
+  );
 
   return useMemo(
     () => ({

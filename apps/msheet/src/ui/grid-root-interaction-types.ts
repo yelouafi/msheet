@@ -1,10 +1,8 @@
 import {
-  useMemo,
   type MouseEvent as ReactMouseEvent,
   type PointerEvent as ReactPointerEvent,
 } from "react";
 import {
-  createGridRootInteractionSystem,
   type GridRootElementListener as RendererGridRootElementListener,
   type GridRootGlobalListener as RendererGridRootGlobalListener,
   type GridRootInteractionController as RendererGridRootInteractionController,
@@ -14,7 +12,6 @@ import {
   type GridRootSurfaceElementController as RendererGridRootSurfaceElementController,
   type GridRootWindowDragController as RendererGridRootWindowDragController,
 } from "./spreadsheet-ui-renderer";
-import type { GridInteractionControllers } from "./use-grid-interaction-controllers";
 
 type GridRootMouseEvent = ReactMouseEvent<HTMLDivElement>;
 type GridRootSurfaceMouseEvent = ReactMouseEvent<HTMLElement>;
@@ -58,33 +55,3 @@ export type GridRootSurfaceController = RendererGridRootSurfaceElementController
   GridRootSurfaceMouseEvent,
   GridRootWindowPointerEvent
 >;
-
-interface UseGridRootInteractionSystemOptions {
-  autofillDragController: GridRootWindowDragController;
-  interactionControllers: GridInteractionControllers;
-  resizeDragController: GridRootWindowDragController;
-  tableResizeDragController: GridRootWindowDragController;
-}
-
-export function useGridRootInteractionSystem({
-  autofillDragController,
-  interactionControllers,
-  resizeDragController,
-  tableResizeDragController,
-}: UseGridRootInteractionSystemOptions): GridRootInteractionSystem {
-  return useMemo(
-    () =>
-      createGridRootInteractionSystem({
-        ...interactionControllers,
-        autofillDragController,
-        resizeDragController,
-        tableResizeDragController,
-      }),
-    [
-      autofillDragController,
-      interactionControllers,
-      resizeDragController,
-      tableResizeDragController,
-    ],
-  );
-}

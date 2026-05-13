@@ -6,7 +6,7 @@ import { useGridAutoExpandedRows, useGridResizeAutofit } from "./use-grid-resize
 import { useGridResizeCursorEffect } from "./use-grid-resize-cursor-effect";
 import { useGridResizeDrag } from "./use-grid-resize-drag";
 import { useGridResizeStoreBridge } from "./use-grid-resize-store-bridge";
-import type { GridRootWindowDragController } from "./use-grid-root-interaction-system";
+import type { GridRootWindowDragController } from "./grid-root-interaction-types";
 
 interface UseGridResizeOptions {
   layout: GridLayoutMetrics;

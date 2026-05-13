@@ -7,6 +7,7 @@ import {
 import type { GridContextMenuState } from "./grid-context-menu-types";
 import type {
   GridRootInteractionControllers as RendererGridRootInteractionControllers,
+  GridSurfaceInteractionInput,
 } from "./spreadsheet-ui-renderer";
 import {
   useGridHeaderInteractions,
@@ -14,7 +15,6 @@ import {
 } from "./use-grid-header-interactions";
 import {
   useGridSurfaceController,
-  type GridSurfaceInteractionInput,
 } from "./use-grid-surface-controller";
 
 interface UseGridInteractionControllersOptions {

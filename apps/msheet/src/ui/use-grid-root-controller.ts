@@ -24,7 +24,7 @@ import type {
   GridRootScrollController,
   GridRootInteractionSystem,
   GridRootSurfaceController,
-} from "./use-grid-root-interaction-system";
+} from "./grid-root-interaction-types";
 
 interface UseGridRootControllerOptions {
   editingCell: CellCoord | null;

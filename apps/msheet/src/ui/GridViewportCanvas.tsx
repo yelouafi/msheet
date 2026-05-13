@@ -1,7 +1,7 @@
 import { memo } from "react";
 import { useGridViewportCanvasSurface } from "./use-grid-viewport-canvas-surface";
 import type { GridViewportCanvasModel } from "./spreadsheet-ui-renderer";
-import type { GridRootSurfaceController } from "./use-grid-root-interaction-system";
+import type { GridRootSurfaceController } from "./grid-root-interaction-types";
 
 interface GridViewportCanvasProps {
   model: GridViewportCanvasModel;

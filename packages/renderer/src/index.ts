@@ -307,6 +307,13 @@ export {
   type GridSurfaceControllerInput,
 } from "./grid-surface-controller";
 export {
+  createGridSurfaceInteractionInput,
+  createGridSurfaceRootInteractionSystem,
+  type CreateGridSurfaceInteractionInputOptions,
+  type CreateGridSurfaceRootInteractionSystemInput,
+  type GridSurfaceInteractionInput,
+} from "./grid-surface-interaction-model";
+export {
   createGridSurfaceBodyOverlayController,
   type GridSurfaceBodyOverlayActions,
   type GridSurfaceBodyOverlayController,

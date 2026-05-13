@@ -3,7 +3,7 @@ import { applyGridRootScrollElementCommand } from "./grid-dom-bridge";
 import type { CellCoord } from "./spreadsheet-ui-session";
 import type { GridLayoutMetrics } from "./spreadsheet-ui-layout";
 import type { GridRootVirtualScrollController } from "./spreadsheet-ui-renderer";
-import type { GridRootScrollController } from "./use-grid-root-interaction-system";
+import type { GridRootScrollController } from "./grid-root-interaction-types";
 
 interface UseGridScrollActiveCellIntoViewOptions {
   activeCell: CellCoord;
