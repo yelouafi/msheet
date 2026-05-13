@@ -14,6 +14,9 @@ import type {
   WorksheetFilterTarget,
 } from "./spreadsheet-ui-session";
 
+const TABLE_FILTER_BUTTON_BOTTOM_INSET = 1;
+const TABLE_FILTER_BUTTON_RIGHT_INSET = 1;
+
 export interface FilterHeaderOverlayColumn extends OverlayPanePlacement {
   target: WorksheetFilterTarget;
   targetKey: string;
@@ -41,9 +44,13 @@ export function getFilterHeaderOverlayColumns(
       if (!rect || rect.width <= 0 || rect.height <= 0) return [];
 
       const size = getFilterHeaderButtonSize(rect.height);
+      const tableButtonPlacement = filterHeaderModel.target.kind === "table"
+        ? getTableFilterHeaderButtonPlacement(rect, size)
+        : {};
       const buttonModel = gridRenderController.createSheetOverlayButtonModel({
         anchorRect: rect,
         buttonHeight: size,
+        ...tableButtonPlacement,
         buttonWidth: size,
         renderTransaction,
       });
@@ -71,4 +78,14 @@ export function getFilterHeaderTargetKey(target: WorksheetFilterTarget): string 
 
 function getFilterHeaderButtonSize(cellHeight: number): number {
   return Math.min(18, Math.max(16, cellHeight - 8));
+}
+
+function getTableFilterHeaderButtonPlacement(
+  rect: LayoutRect,
+  size: number,
+) {
+  return {
+    buttonMinTopInset: Math.max(0, rect.height - size - TABLE_FILTER_BUTTON_BOTTOM_INSET),
+    buttonRightInset: TABLE_FILTER_BUTTON_RIGHT_INSET,
+  };
 }

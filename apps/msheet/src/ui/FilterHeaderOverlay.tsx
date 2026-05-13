@@ -69,6 +69,7 @@ export const FilterHeaderOverlay = memo(function FilterHeaderOverlay({
         activeMenuTargetKey={activeMenuTargetKey}
         columns={filterColumns}
         getColumnButtonLabel={getColumnButtonLabel}
+        renderTransaction={renderTransaction}
         onToggleMenu={toggleMenuForColumn}
       />
       {menu ? (

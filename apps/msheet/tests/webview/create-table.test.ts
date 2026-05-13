@@ -1,5 +1,7 @@
 import { expect, test } from "bun:test";
 import {
+  DEFAULT_COL_WIDTH,
+  DEFAULT_ROW_HEIGHT,
   captureFailure,
   ensureWebviewTmpDir,
   navigateEnglishSpreadsheet,
@@ -9,6 +11,7 @@ import {
   waitForExpression,
   waitForSelection,
 } from "./harness";
+import { COL_HEADER_HEIGHT, ROW_HEADER_WIDTH } from "../../src/ui/layout/grid-constants";
 
 test("creates a table from the Create Table dialog in a real browser", async () => {
   await ensureWebviewTmpDir();
@@ -89,6 +92,30 @@ test("creates a table from the Create Table dialog in a real browser", async () 
       view,
       `String(!document.querySelector('form[aria-label="Create Table"]'))`,
       "true",
+    );
+    await waitForExpression(
+      view,
+      `(() => {
+        const canvas = document.querySelector('[data-testid="grid-viewport-canvas"]');
+        const button = document.querySelector('[data-testid="filter-header-button-0"]');
+        if (!(canvas instanceof HTMLCanvasElement) || !(button instanceof HTMLButtonElement)) {
+          return 'missing';
+        }
+
+        const canvasRect = canvas.getBoundingClientRect();
+        const buttonRect = button.getBoundingClientRect();
+        const expectedRight = canvasRect.left + ${ROW_HEADER_WIDTH + DEFAULT_COL_WIDTH} - 1;
+        const expectedBottom = canvasRect.top + ${COL_HEADER_HEIGHT + DEFAULT_ROW_HEIGHT} - 1;
+
+        return JSON.stringify({
+          rightAligned: Math.abs(buttonRect.right - expectedRight) <= 1,
+          bottomAligned: Math.abs(buttonRect.bottom - expectedBottom) <= 1,
+        });
+      })()`,
+      JSON.stringify({
+        rightAligned: true,
+        bottomAligned: true,
+      }),
     );
     await waitForExpression(
       view,

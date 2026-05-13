@@ -1,15 +1,19 @@
 import { test } from "bun:test";
 import {
+  DEFAULT_COL_WIDTH,
+  DEFAULT_ROW_HEIGHT,
   captureFailure,
   clickCell,
   ensureWebviewTmpDir,
   origin,
   pressKey,
+  scrollGridViewport,
   setSelection,
   waitForActiveCellLabel,
   waitForExpression,
   waitForFormulaBarValue,
 } from "./harness";
+import { COL_HEADER_HEIGHT, ROW_HEADER_WIDTH } from "../../src/ui/layout/grid-constants";
 
 test("shows filter header buttons for explicit filter ranges and applies a column value", async () => {
   await ensureWebviewTmpDir();
@@ -26,24 +30,22 @@ test("shows filter header buttons for explicit filter ranges and applies a colum
 
     await view.evaluate(`(() => {
       localStorage.setItem('msheet-ui-settings', JSON.stringify({ displayLanguage: 'en' }));
+      localStorage.removeItem('msheet-data');
 
-      const raw = localStorage.getItem('msheet-data');
-      const data = raw
-        ? JSON.parse(raw)
-        : {
-            sheets: {
-              sheet_1: {
-                id: 'sheet_1',
-                name: 'Sheet1',
-                cells: {},
-                borderEdges: {},
-                merges: {},
-                columnWidths: {},
-                rowHeights: {},
-              },
-            },
-            sheetOrder: ['sheet_1'],
-          };
+      const data = {
+        sheets: {
+          sheet_1: {
+            id: 'sheet_1',
+            name: 'Sheet1',
+            cells: {},
+            borderEdges: {},
+            merges: {},
+            columnWidths: {},
+            rowHeights: {},
+          },
+        },
+        sheetOrder: ['sheet_1'],
+      };
       const sheetId = data.sheetOrder?.[0];
       if (!sheetId || !data.sheets?.[sheetId]) {
         throw new Error('Missing default sheet');
@@ -329,6 +331,111 @@ test("supports keyboard navigation inside the filter header menu in a real brows
     const screenshotPath = await captureFailure(view, "webview-filter-keyboard-navigation-failure");
     throw new Error(
       `Bun WebView filter keyboard navigation test failed. Screenshot: ${screenshotPath}\n${error instanceof Error ? error.message : String(error)}`,
+    );
+  }
+}, 20_000);
+
+test("keeps filter header buttons aligned while virtual scrolling", async () => {
+  await ensureWebviewTmpDir();
+
+  await using view = new Bun.WebView({
+    width: 1287,
+    height: 945,
+    dataStore: "ephemeral",
+  });
+
+  try {
+    await view.navigate(origin);
+    await waitForExpression(view, "document.title", "msheet");
+
+    await view.evaluate(`(() => {
+      localStorage.setItem('msheet-ui-settings', JSON.stringify({ displayLanguage: 'en' }));
+      localStorage.setItem('msheet-data', JSON.stringify({
+        sheets: {
+          sheet_1: {
+            id: 'sheet_1',
+            name: 'Sheet1',
+            cells: {
+              '20,5': { input: 'Product', value: 'Product' },
+              '20,6': { input: 'Qty', value: 'Qty' },
+              '20,7': { input: 'Date', value: 'Date' },
+              '21,5': { input: 'P1', value: 'P1' },
+              '21,6': { input: '9', value: 9 },
+              '21,7': { input: '01/03/2026', value: '01/03/2026' },
+              '22,5': { input: 'P2', value: 'P2' },
+              '22,6': { input: '66', value: 66 },
+              '22,7': { input: '05/02/2026', value: '05/02/2026' },
+            },
+            filters: {
+              range: {
+                start: { row: 20, col: 5 },
+                end: { row: 22, col: 7 },
+              },
+              criteria: {},
+            },
+            filteredRows: {},
+            borderEdges: {},
+            merges: {},
+            columnWidths: {},
+            rowHeights: {},
+          },
+        },
+        sheetOrder: ['sheet_1'],
+        activeSheetId: 'sheet_1',
+      }));
+    })()`);
+
+    await view.navigate(origin);
+    await waitForExpression(view, "document.title", "msheet");
+    await waitForExpression(
+      view,
+      `String(!!document.querySelector('[data-testid="filter-header-button-5"]'))`,
+      "true",
+    );
+
+    const scrollLeft = 4 * DEFAULT_COL_WIDTH;
+    const scrollTop = 18 * DEFAULT_ROW_HEIGHT;
+    await scrollGridViewport(view, { scrollLeft, scrollTop });
+
+    await waitForExpression(
+      view,
+      `(() => {
+        const canvas = document.querySelector('[data-testid="grid-viewport-canvas"]');
+        const button = document.querySelector('[data-testid="filter-header-button-5"]');
+        if (!(canvas instanceof HTMLCanvasElement) || !(button instanceof HTMLButtonElement)) {
+          return 'missing';
+        }
+
+        const canvasRect = canvas.getBoundingClientRect();
+        const buttonRect = button.getBoundingClientRect();
+        const expectedLeft = canvasRect.left + ${ROW_HEADER_WIDTH}
+          + (${5 * DEFAULT_COL_WIDTH} - ${scrollLeft})
+          + ${DEFAULT_COL_WIDTH}
+          - buttonRect.width
+          - 4;
+        const expectedTop = canvasRect.top + ${COL_HEADER_HEIGHT}
+          + (${20 * DEFAULT_ROW_HEIGHT} - ${scrollTop})
+          + Math.max(2, Math.round((${DEFAULT_ROW_HEIGHT} - buttonRect.height) / 2));
+
+        return JSON.stringify({
+          leftAligned: Math.abs(buttonRect.left - expectedLeft) <= 1,
+          topAligned: Math.abs(buttonRect.top - expectedTop) <= 1,
+          visible: buttonRect.left >= canvasRect.left
+            && buttonRect.top >= canvasRect.top
+            && buttonRect.right <= canvasRect.right
+            && buttonRect.bottom <= canvasRect.bottom,
+        });
+      })()`,
+      JSON.stringify({
+        leftAligned: true,
+        topAligned: true,
+        visible: true,
+      }),
+    );
+  } catch (error) {
+    const screenshotPath = await captureFailure(view, "webview-filter-button-scroll-alignment-failure");
+    throw new Error(
+      `Bun WebView filter button scroll alignment test failed. Screenshot: ${screenshotPath}\n${error instanceof Error ? error.message : String(error)}`,
     );
   }
 }, 20_000);

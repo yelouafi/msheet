@@ -1,5 +1,4 @@
 import { memo } from "react";
-import { gridRenderController } from "./grid-render-controller";
 import {
   ChevronDownIcon,
   ColorFilterIcon,
@@ -8,13 +7,15 @@ import {
   MoveUpIcon,
 } from "./icons";
 import type { FilterHeaderOverlayColumn } from "./filter-header-overlay-columns";
-import { GridStickyPane, getStickyPanePositionStyle } from "./GridStickyPane";
+import { getInteractionLayerOverlayRectStyle } from "./interaction-layer-overlay-position";
+import type { GridRenderTransaction } from "./spreadsheet-ui-renderer";
 
 interface FilterHeaderOverlayButtonsProps {
   activeMenuCol: number | null;
   activeMenuTargetKey: string | null;
   columns: FilterHeaderOverlayColumn[];
   getColumnButtonLabel: (headerLabel: string) => string;
+  renderTransaction: GridRenderTransaction;
   onToggleMenu: (
     entry: FilterHeaderOverlayColumn,
     trigger: HTMLButtonElement,
@@ -35,6 +36,7 @@ export const FilterHeaderOverlayButtons = memo(function FilterHeaderOverlayButto
   activeMenuTargetKey,
   columns,
   getColumnButtonLabel,
+  renderTransaction,
   onToggleMenu,
 }: FilterHeaderOverlayButtonsProps) {
   return (
@@ -42,9 +44,8 @@ export const FilterHeaderOverlayButtons = memo(function FilterHeaderOverlayButto
       {columns.map((entry) => {
         const menuIsActive = activeMenuTargetKey === entry.targetKey && activeMenuCol === entry.col;
         const active = entry.filtered || entry.sorted;
-        const { stickyX, stickyY } = gridRenderController.getOverlayPaneStickyAxes(entry);
 
-        const button = (
+        return (
           <button
             key={`${entry.targetKey}:${entry.col}`}
             type="button"
@@ -62,10 +63,10 @@ export const FilterHeaderOverlayButtons = memo(function FilterHeaderOverlayButto
                 : "border-slate-400 bg-slate-100 text-slate-700 hover:border-slate-500 hover:bg-white hover:text-slate-900"
             }`}
             style={{
-              ...getStickyPanePositionStyle({
-                left: entry.buttonRect.left,
+              ...getInteractionLayerOverlayRectStyle({
                 placement: entry,
-                top: entry.buttonRect.top,
+                rect: entry.buttonRect,
+                renderTransaction,
               }),
               alignItems: "center",
               display: "flex",
@@ -74,6 +75,7 @@ export const FilterHeaderOverlayButtons = memo(function FilterHeaderOverlayButto
               position: "absolute",
               width: `${entry.buttonRect.width}px`,
               height: `${entry.buttonRect.height}px`,
+              zIndex: 35,
             }}
             onPointerDown={(event) => event.stopPropagation()}
             onMouseDown={(event) => event.stopPropagation()}
@@ -84,18 +86,6 @@ export const FilterHeaderOverlayButtons = memo(function FilterHeaderOverlayButto
           >
             {getFilterHeaderButtonIcon(entry)}
           </button>
-        );
-
-        return (
-          <GridStickyPane
-            key={`${entry.targetKey}:${entry.col}`}
-            className="pointer-events-none"
-            stickyX={stickyX}
-            stickyY={stickyY}
-            zIndex={35}
-          >
-            {button}
-          </GridStickyPane>
         );
       })}
     </>
