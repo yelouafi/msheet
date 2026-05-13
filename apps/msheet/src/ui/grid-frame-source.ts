@@ -1,7 +1,7 @@
 import {
-  type GridFrameSnapshotHeaders,
-  type GridFrameSnapshotOverlays,
-  type GridFrameSnapshotTables,
+  type GridRendererSnapshotHeaders,
+  type GridRendererSnapshotOverlays,
+  type GridRendererSnapshotTables,
 } from "./spreadsheet-ui-renderer";
 import type {
   CellReadContext,
@@ -39,11 +39,11 @@ export interface GridFrameCellsSource {
   renderKey: string;
 }
 
-export type GridFrameOverlaySource = GridFrameSnapshotOverlays;
+export type GridFrameOverlaySource = GridRendererSnapshotOverlays;
 
-export type GridFrameHeaderSource = GridFrameSnapshotHeaders;
+export type GridFrameHeaderSource = GridRendererSnapshotHeaders;
 
-export type GridFrameTableSource = GridFrameSnapshotTables;
+export type GridFrameTableSource = GridRendererSnapshotTables;
 
 export interface GridFrameSource {
   cells: GridFrameCellsSource;

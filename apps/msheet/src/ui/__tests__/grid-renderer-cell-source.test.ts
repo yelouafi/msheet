@@ -57,17 +57,13 @@ describe("grid renderer cell source", () => {
     };
     const overlays = createOverlays();
     const headers: GridFrameHeaderSource = {
-      headerSelection: {
-        ranges: selection.ranges,
-      },
+      ranges: selection.ranges,
     };
     const tables: GridFrameTableSource = {
-      tableModel: {
-        activeCell: selection.activeCell,
-        activeSheetId: "sheet-1",
-        editingCell: null,
-        tables: [],
-      },
+      activeCell: selection.activeCell,
+      activeSheetId: "sheet-1",
+      editingCell: null,
+      tables: [],
     };
 
     const snapshotSections = createGridFrameSnapshotSectionsFromRendererSnapshot({
@@ -80,9 +76,12 @@ describe("grid renderer cell source", () => {
       tables,
     });
 
-    expect(snapshotSections.overlays).toBe(overlays);
-    expect(snapshotSections.headers).toBe(headers);
-    expect(snapshotSections.tables).toBe(tables);
+    expect(snapshotSections.overlays.borderOverlayKeys).toBe(overlays.borderOverlayKeys);
+    expect(snapshotSections.overlays.clipboardModel).toBe(overlays.clipboard);
+    expect(snapshotSections.overlays.fillModel).toBe(overlays.fill);
+    expect(snapshotSections.overlays.refHighlightModel).toBe(overlays.referenceHighlights);
+    expect(snapshotSections.headers.headerSelection).toBe(headers);
+    expect(snapshotSections.tables.tableModel).toBe(tables);
     expect(snapshotSections.cells.cellSourceProvider.getReadModels(bounds)).toEqual([readModel]);
     expect(getReadModelsCalls).toEqual([{
       bounds,
@@ -113,18 +112,18 @@ function createOverlays(): GridFrameOverlaySource {
       hiddenRowsKey: "{}",
       mergesKey: "{}",
     },
-    clipboardModel: {
+    clipboard: {
       activeSheetId: "sheet-1",
       clipboard: null,
       clipboardMode: null,
       showClipboardOverlay: false,
     },
-    fillModel: {
+    fill: {
       editingCell: null,
       selection,
       spillAnchor: null,
     },
-    refHighlightModel: {
+    referenceHighlights: {
       activeSheetName: "Sheet1",
       editingSheetName: "Sheet1",
       formulaRefs: [],

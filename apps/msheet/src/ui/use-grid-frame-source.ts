@@ -20,7 +20,7 @@ export function useGridFrameSource(): GridFrameSource {
   const fillBridge = useFillHandleOverlayStoreBridge();
   const refHighlightBridge = useRefHighlightOverlayStoreBridge();
   const tableModel = useGridTableModelStoreBridge();
-  const clipboardModel = useMemo(
+  const clipboard = useMemo(
     () => ({
       activeSheetId: clipboardBridge.activeSheetId,
       clipboard: clipboardBridge.clipboard
@@ -39,7 +39,7 @@ export function useGridFrameSource(): GridFrameSource {
       clipboardBridge.showClipboardOverlay,
     ],
   );
-  const fillModel = useMemo(
+  const fill = useMemo(
     () => ({
       editingCell: fillBridge.editingCell,
       selection: fillBridge.selection,
@@ -51,7 +51,7 @@ export function useGridFrameSource(): GridFrameSource {
       fillBridge.spillAnchor,
     ],
   );
-  const refHighlightModel = useMemo(
+  const referenceHighlights = useMemo(
     () => ({
       activeSheetName: refHighlightBridge.activeSheetName,
       editingSheetName: refHighlightBridge.editingSheetName,
@@ -78,42 +78,30 @@ export function useGridFrameSource(): GridFrameSource {
   const overlays = useMemo(
     () => ({
       borderOverlayKeys,
-      clipboardModel,
-      fillModel,
-      refHighlightModel,
+      clipboard,
+      fill,
+      referenceHighlights,
     }),
     [
       borderOverlayKeys,
-      clipboardModel,
-      fillModel,
-      refHighlightModel,
+      clipboard,
+      fill,
+      referenceHighlights,
     ],
-  );
-  const headers = useMemo(
-    () => ({
-      headerSelection,
-    }),
-    [headerSelection],
-  );
-  const tables = useMemo(
-    () => ({
-      tableModel,
-    }),
-    [tableModel],
   );
 
   return useMemo(
     () => ({
       cells,
-      headers,
+      headers: headerSelection,
       overlays,
-      tables,
+      tables: tableModel,
     }),
     [
       cells,
-      headers,
+      headerSelection,
       overlays,
-      tables,
+      tableModel,
     ],
   );
 }

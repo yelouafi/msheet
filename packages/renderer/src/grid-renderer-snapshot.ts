@@ -2,10 +2,18 @@ import type {
   GridLayoutMetrics,
   GridWindow,
 } from "@msheet/grid-layout";
+import type { BorderOverlayKeys } from "./border-overlay";
+import type {
+  GridFrameClipboardModel,
+  GridFrameFillModel,
+  GridFrameReferenceHighlightModel,
+  GridFrameTableModel,
+} from "./grid-frame-model";
 import type {
   GridFrameFillPreview,
   GridFrameSnapshotSourceSections,
 } from "./grid-frame-snapshot";
+import type { HeaderSelectionState } from "./header-canvas";
 import {
   createCanvasCellSourceProvider,
   type CanvasCellSourceProviderTextClipInput,
@@ -42,15 +50,29 @@ export interface GridRendererSnapshotCells<
   cellSource: GridRendererCellSource<TReadModel, TReadContext>;
 }
 
+export type GridRendererSnapshotHeaders = HeaderSelectionState;
+
+export interface GridRendererSnapshotOverlays {
+  borderOverlayKeys: BorderOverlayKeys;
+  clipboard: GridFrameClipboardModel;
+  fill: GridFrameFillModel;
+  referenceHighlights: GridFrameReferenceHighlightModel;
+}
+
+export type GridRendererSnapshotTables = GridFrameTableModel;
+
 export interface GridRendererSnapshot<
   TReadModel extends CanvasCellSourceReadModel,
   TReadContext,
-> extends Omit<GridFrameSnapshotSourceSections<TReadModel>, "cells"> {
+> {
   cells: GridRendererSnapshotCells<TReadModel, TReadContext>;
   fillPreview?: GridFrameFillPreview | null;
   freeze: Pick<FreezePaneMetrics, "frozenRows" | "frozenColumns">;
+  headers: GridRendererSnapshotHeaders;
   layout: GridLayoutMetrics;
+  overlays: GridRendererSnapshotOverlays;
   renderTransaction: GridRenderTransaction;
+  tables: GridRendererSnapshotTables;
   tableResizePreview?: TableResizePreview | null;
   visibleWindow: GridWindow;
 }
@@ -75,8 +97,17 @@ export function createGridFrameSnapshotSectionsFromRendererSnapshot<
         ...cells.cellSource,
       }),
     },
-    headers,
-    overlays,
-    tables,
+    headers: {
+      headerSelection: headers,
+    },
+    overlays: {
+      borderOverlayKeys: overlays.borderOverlayKeys,
+      clipboardModel: overlays.clipboard,
+      fillModel: overlays.fill,
+      refHighlightModel: overlays.referenceHighlights,
+    },
+    tables: {
+      tableModel: tables,
+    },
   };
 }

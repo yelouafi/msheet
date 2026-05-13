@@ -47,9 +47,9 @@ export function createGridFrameModelsFromRendererSnapshot<
     }),
     interactionFrameModel: createGridInteractionFrameModelFromSections({
       layout: input.layout,
-      overlays: input.overlays,
+      overlays: sourceSections.overlays,
       renderTransaction: input.renderTransaction,
-      tables: input.tables,
+      tables: sourceSections.tables,
       tableResizePreview: input.tableResizePreview,
     }),
   };

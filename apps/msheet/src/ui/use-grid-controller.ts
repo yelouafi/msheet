@@ -135,7 +135,7 @@ export function useGridController() {
   const {
     overlays,
   } = frameSource;
-  const selection = overlays.fillModel.selection;
+  const selection = overlays.fill.selection;
   const getSheetPointFromPoint = useGridSheetPointResolver({
     gridWindow,
     gridRef,

@@ -204,20 +204,16 @@ describe("grid frame snapshot", () => {
         cellSource: emptyRendererCellSource,
       },
       freeze: renderTransaction.freeze,
-      headers: {
-        headerSelection: source.headerSelection,
-      },
+      headers: source.headerSelection,
       layout,
       overlays: {
         borderOverlayKeys: source.borderOverlayKeys,
-        clipboardModel: source.clipboardModel,
-        fillModel: source.fillModel,
-        refHighlightModel: source.refHighlightModel,
+        clipboard: source.clipboardModel,
+        fill: source.fillModel,
+        referenceHighlights: source.refHighlightModel,
       },
       renderTransaction,
-      tables: {
-        tableModel: source.tableModel,
-      },
+      tables: source.tableModel,
       visibleWindow: getVisibleWindow(renderTransaction),
     });
 

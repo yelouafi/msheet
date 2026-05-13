@@ -410,6 +410,9 @@ export {
   type GridRendererCellSource,
   type GridRendererSnapshot,
   type GridRendererSnapshotCells,
+  type GridRendererSnapshotHeaders,
+  type GridRendererSnapshotOverlays,
+  type GridRendererSnapshotTables,
 } from "./grid-renderer-snapshot";
 export {
   createGridFrameSnapshotFromSections,
