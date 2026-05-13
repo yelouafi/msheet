@@ -21,9 +21,13 @@ import {
 } from "./use-grid-interaction-resolver";
 import {
   useGridInteractionControllers,
-  type GridInteractionControllers,
 } from "./use-grid-interaction-controllers";
 import type { GridHeaderResizeController } from "./use-grid-header-interactions";
+import {
+  useGridRootInteractionSystem,
+  type GridRootInteractionSystem,
+  type GridRootWindowDragController,
+} from "./use-grid-root-interaction-system";
 import type { GridLayoutMetrics } from "./spreadsheet-ui-layout";
 import { useGridAutofillDrag } from "./use-grid-autofill-drag";
 import type { GridSurfaceInteractionInput } from "./use-grid-surface-controller";
@@ -45,6 +49,7 @@ interface UseGridSurfaceInteractionModelInput {
   pointModel: GridSurfacePointModel;
   rendererSnapshot: GridRendererSnapshot<CellReadModel, CellReadContext>;
   resizeController: GridHeaderResizeController;
+  resizeDragController: GridRootWindowDragController;
   rows: number;
 }
 
@@ -60,7 +65,7 @@ export interface GridSurfacePointModel {
 }
 
 export interface GridSurfaceInteractionModel {
-  interactionControllers: GridInteractionControllers;
+  rootInteractionSystem: GridRootInteractionSystem;
 }
 
 export interface GridSurfaceDragModel {
@@ -140,6 +145,7 @@ export function useGridSurfaceInteractionModel({
   pointModel,
   rendererSnapshot,
   resizeController,
+  resizeDragController,
   rows,
 }: UseGridSurfaceInteractionModelInput): GridSurfaceInteractionModel {
   const interactionResolver = useGridInteractionResolver({
@@ -175,11 +181,17 @@ export function useGridSurfaceInteractionModel({
     onOpenContextMenu,
     resizeController,
   });
+  const rootInteractionSystem = useGridRootInteractionSystem({
+    autofillDragController: dragModel.autofillDragController,
+    interactionControllers,
+    resizeDragController,
+    tableResizeDragController: dragModel.tableResizeDragController,
+  });
 
   return useMemo(
     () => ({
-      interactionControllers,
+      rootInteractionSystem,
     }),
-    [interactionControllers],
+    [rootInteractionSystem],
   );
 }

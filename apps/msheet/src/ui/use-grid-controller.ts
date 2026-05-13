@@ -8,7 +8,6 @@ import { useGridKeyboardClipboardHandlers } from "./use-grid-keyboard-clipboard-
 import type { GridHeaderResizeController } from "./use-grid-header-interactions";
 import { useGridResize } from "./use-grid-resize";
 import { useGridRootController } from "./use-grid-root-controller";
-import { useGridRootInteractionSystem } from "./use-grid-root-interaction-system";
 import {
   useGridSurfaceDragModel,
   useGridSurfaceInteractionModel,
@@ -164,7 +163,7 @@ export function useGridController() {
     ],
   );
   const {
-    interactionControllers,
+    rootInteractionSystem,
   } = useGridSurfaceInteractionModel({
     cols,
     dragModel,
@@ -175,6 +174,7 @@ export function useGridController() {
     pointModel,
     rendererSnapshot,
     resizeController: headerResizeController,
+    resizeDragController,
     rows,
   });
   const viewportCanvasModel = useMemo(
@@ -192,12 +192,6 @@ export function useGridController() {
       scrollbarOverlayVisible,
     ],
   );
-  const gridRootInteractionSystem = useGridRootInteractionSystem({
-    autofillDragController: dragModel.autofillDragController,
-    interactionControllers,
-    resizeDragController,
-    tableResizeDragController: dragModel.tableResizeDragController,
-  });
   const gridRootHostModel = useMemo(
     () => gridRenderController.createRootHostModel({
       layout,
@@ -212,7 +206,7 @@ export function useGridController() {
     editingCell,
     gridRef,
     host: gridRootHostModel.root,
-    interactionSystem: gridRootInteractionSystem,
+    interactionSystem: rootInteractionSystem,
     keyboardClipboardHandlers: gridKeyboardClipboardHandlers,
     onScrollActivity: showScrollbarOverlay,
     scrollbarActive: scrollbarOverlayVisible,
