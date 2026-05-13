@@ -15,6 +15,12 @@ import {
   type GridRootInteractionController,
   GridRootSurfaceElementController,
 } from "./grid-root-interaction-controller";
+import type {
+  GridRootScrollInteractionController,
+  GridRootScrollbarPointerDownEvent,
+  GridRootScrollbarWindowPointerEvent,
+  GridRootWheelInteractionEvent,
+} from "./grid-root-scroll-interaction-controller";
 import type { CanvasCellSourceReadModel } from "./sheet-canvas-cell-model";
 
 export type GridRuntimeStatus = "idle" | "mounted" | "disposed";
@@ -30,6 +36,8 @@ export type GridRuntimeGlobalEventTargetProvider = (
 export type GridRuntimeRootInteractionEventPredicate = (
   event: unknown,
 ) => boolean;
+export type GridRuntimeScrollInteractionController =
+  GridRootScrollInteractionController;
 export type GridRuntimeRootInteractionController<
   TRootMouseEvent = unknown,
   TWindowMouseEvent = unknown,
@@ -68,15 +76,23 @@ type GridRuntimeCanvasEventType =
   | "pointerleave"
   | "pointermove";
 export type GridRuntimeEventListener = (event: unknown) => void;
+export type GridRuntimeEventListenerOptions =
+  | boolean
+  | {
+      capture?: boolean;
+      passive?: boolean;
+    };
 
 export interface GridRuntimeEventTarget {
   addEventListener: (
     type: string,
     listener: GridRuntimeEventListener,
+    options?: GridRuntimeEventListenerOptions,
   ) => void;
   removeEventListener: (
     type: string,
     listener: GridRuntimeEventListener,
+    options?: GridRuntimeEventListenerOptions,
   ) => void;
 }
 
@@ -141,6 +157,9 @@ export interface GridRuntime<
     > | null,
   ) => void;
   attachRootElement: (element: TRootElement | null) => void;
+  attachScrollInteractionController: (
+    controller: GridRuntimeScrollInteractionController | null,
+  ) => void;
   attachSurfaceController: (
     controller: GridRuntimeSurfaceController<
       TCanvasPointerEvent,
@@ -202,6 +221,7 @@ export function createGridRuntime<
   let canvasSurfaceController: GridViewportCanvasSurfaceController | null = null;
   let detachCanvasSurfaceListeners: (() => void) | null = null;
   let detachRootInteractionListeners: (() => void) | null = null;
+  let detachRootScrollInteractionListeners: (() => void) | null = null;
   let overlayHostElement: TOverlayHostElement | null = null;
   let repaintRequested = false;
   let rendererModel: GridRendererRuntimeModel | null = null;
@@ -215,6 +235,9 @@ export function createGridRuntime<
   > | null = null;
   let rootElement: TRootElement | null = null;
   let scheduledRepaintCancel: GridRuntimeRepaintCancel | null = null;
+  let scrollInteractionController:
+    | GridRuntimeScrollInteractionController
+    | null = null;
   let status: GridRuntimeStatus = "idle";
   let surfaceController: GridRuntimeSurfaceController<
     TCanvasPointerEvent,
@@ -226,8 +249,11 @@ export function createGridRuntime<
     if (status === "disposed") return;
     detachRootInteractionListeners?.();
     detachRootInteractionListeners = null;
+    detachRootScrollInteractionListeners?.();
+    detachRootScrollInteractionListeners = null;
     rootElement = element;
     bindRootInteractionListeners();
+    bindRootScrollInteractionListeners();
   };
   const attachCanvasElement = (element: TCanvasElement | null) => {
     if (status === "disposed") return;
@@ -262,6 +288,13 @@ export function createGridRuntime<
     rootInteractionController = controller;
     bindRootInteractionListeners();
   };
+  const attachScrollInteractionController = (
+    controller: GridRuntimeScrollInteractionController | null,
+  ) => {
+    if (status === "disposed") return;
+    scrollInteractionController = controller;
+    bindRootScrollInteractionListeners();
+  };
   const attachSurfaceController = (
     controller: GridRuntimeSurfaceController<
       TCanvasPointerEvent,
@@ -279,6 +312,7 @@ export function createGridRuntime<
     attachOverlayHostElement,
     attachRootInteractionController,
     attachRootElement,
+    attachScrollInteractionController,
     attachSurfaceController,
     dispose: () => {
       cancelScheduledRepaint();
@@ -286,6 +320,8 @@ export function createGridRuntime<
       detachCanvasSurfaceListeners = null;
       detachRootInteractionListeners?.();
       detachRootInteractionListeners = null;
+      detachRootScrollInteractionListeners?.();
+      detachRootScrollInteractionListeners = null;
       clearCanvasSurfaceCursor();
       canvasElement = null;
       canvasSurfaceController = null;
@@ -293,6 +329,7 @@ export function createGridRuntime<
       rendererModel = null;
       rootInteractionController = null;
       rootElement = null;
+      scrollInteractionController = null;
       status = "disposed";
       surfaceController = null;
     },
@@ -452,6 +489,77 @@ export function createGridRuntime<
     }
 
     detachRootInteractionListeners = () => {
+      for (const detach of detachFns) {
+        detach();
+      }
+    };
+  }
+
+  function bindRootScrollInteractionListeners(): void {
+    detachRootScrollInteractionListeners?.();
+    detachRootScrollInteractionListeners = null;
+
+    const controller = scrollInteractionController;
+    if (!controller) return;
+
+    const detachFns: (() => void)[] = [];
+    const rootTarget = getRootEventTarget(rootElement);
+    if (rootTarget) {
+      const wheelListener: GridRuntimeEventListener = (event) => {
+        if (!shouldHandleRootEvent(event)) return;
+        controller.onWheel(event as GridRootWheelInteractionEvent);
+      };
+      const pointerDownListener: GridRuntimeEventListener = (event) => {
+        if (!shouldHandleRootEvent(event)) return;
+        controller.onPointerDownCapture(
+          event as GridRootScrollbarPointerDownEvent,
+        );
+      };
+
+      rootTarget.addEventListener("wheel", wheelListener, {
+        passive: false,
+      });
+      rootTarget.addEventListener("pointerdown", pointerDownListener, true);
+      detachFns.push(() => {
+        rootTarget.removeEventListener("wheel", wheelListener, {
+          passive: false,
+        });
+        rootTarget.removeEventListener("pointerdown", pointerDownListener, true);
+      });
+    }
+
+    const documentTarget = getGlobalEventTarget?.("document");
+    if (documentTarget) {
+      const pointerMoveListener: GridRuntimeEventListener = (event) => {
+        controller.onWindowPointerMove(
+          event as GridRootScrollbarWindowPointerEvent,
+        );
+      };
+      const pointerUpListener: GridRuntimeEventListener = (event) => {
+        controller.onWindowPointerUp(
+          event as GridRootScrollbarWindowPointerEvent,
+        );
+      };
+      const pointerCancelListener: GridRuntimeEventListener = (event) => {
+        controller.onWindowPointerCancel(
+          event as GridRootScrollbarWindowPointerEvent,
+        );
+      };
+
+      documentTarget.addEventListener("pointermove", pointerMoveListener);
+      documentTarget.addEventListener("pointerup", pointerUpListener);
+      documentTarget.addEventListener("pointercancel", pointerCancelListener);
+      detachFns.push(() => {
+        documentTarget.removeEventListener("pointermove", pointerMoveListener);
+        documentTarget.removeEventListener("pointerup", pointerUpListener);
+        documentTarget.removeEventListener(
+          "pointercancel",
+          pointerCancelListener,
+        );
+      });
+    }
+
+    detachRootScrollInteractionListeners = () => {
       for (const detach of detachFns) {
         detach();
       }

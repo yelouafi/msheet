@@ -1,8 +1,10 @@
 import { useLayoutEffect, type RefObject } from "react";
-import { applyGridRootScrollElementCommand } from "./grid-dom-bridge";
 import type { CellCoord } from "./spreadsheet-ui-session";
 import type { GridLayoutMetrics } from "./spreadsheet-ui-layout";
-import type { GridRootVirtualScrollController } from "./spreadsheet-ui-renderer";
+import {
+  applyGridRootScrollCommand,
+  type GridRootVirtualScrollController,
+} from "./spreadsheet-ui-renderer";
 import type { GridRootScrollController } from "./grid-root-interaction-types";
 
 interface UseGridScrollActiveCellIntoViewOptions {
@@ -53,7 +55,7 @@ export function useGridScrollActiveCellIntoView({
       },
     });
 
-    applyGridRootScrollElementCommand({
+    applyGridRootScrollCommand({
       command,
       scrollController,
     });

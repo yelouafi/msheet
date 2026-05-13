@@ -211,6 +211,19 @@ export {
   type GridRootScrollCommandInput,
 } from "./grid-root-scroll-command";
 export {
+  applyGridRootScrollCommand,
+  createGridRootScrollInteractionController,
+  type ApplyGridRootScrollCommandInput,
+  type GridRootScrollbarPointerDownEvent,
+  type GridRootScrollbarPointerEvent,
+  type GridRootScrollbarPointerHost,
+  type GridRootScrollbarPointerHostRect,
+  type GridRootScrollbarWindowPointerEvent,
+  type GridRootScrollInteractionController,
+  type GridRootScrollInteractionControllerInput,
+  type GridRootWheelInteractionEvent,
+} from "./grid-root-scroll-interaction-controller";
+export {
   GRID_ROOT_SCROLLBAR_THUMB_COLOR,
   paintGridRootScrollbarCanvasContext,
   type GridRootScrollbarCanvasPaintInput,
@@ -452,6 +465,7 @@ export {
 export {
   createGridRuntime,
   type GridRuntimeEventListener,
+  type GridRuntimeEventListenerOptions,
   type GridRuntimeEventTarget,
   type GridRuntimeGlobalEventTargetName,
   type GridRuntimeGlobalEventTargetProvider,
@@ -462,6 +476,7 @@ export {
   type GridRuntimeRepaintScheduler,
   type GridRuntimeRootInteractionController,
   type GridRuntimeRootInteractionEventPredicate,
+  type GridRuntimeScrollInteractionController,
   type GridRuntimeSnapshot,
   type GridRuntimeStatus,
   type GridRuntimeSurfaceController,

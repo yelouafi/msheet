@@ -5,6 +5,7 @@ import { buildGridLayoutMetrics } from "@msheet/grid-layout";
 import {
   createGridRuntime,
   type GridRuntimeRootInteractionController,
+  type GridRuntimeScrollInteractionController,
   type GridRuntimeSurfaceController,
 } from "../grid-runtime";
 import type { GridCanvasSurface } from "../canvas";
@@ -280,6 +281,66 @@ describe("grid runtime", () => {
     expect(nextRootMouseEvents).toHaveLength(1);
   });
 
+  it("binds root scroll and scrollbar events through the runtime", () => {
+    const documentTarget = createTestEventTarget();
+    const runtime = createGridRuntime<
+      TestRootElement,
+      TestCanvasSurface,
+      { kind: "overlay" }
+    >({
+      getGlobalEventTarget: (target) =>
+        target === "document" ? documentTarget : null,
+      shouldHandleRootInteractionEvent: (event) =>
+        !(event as TestRootScrollEvent).blocked,
+    });
+    const rootElement = createTestRootElement();
+    const wheelEvents: TestRootScrollEvent[] = [];
+    const pointerEvents: TestRootScrollEvent[] = [];
+
+    runtime.mount({
+      canvasElement: createTestCanvasSurface(),
+      rootElement,
+    });
+    runtime.attachScrollInteractionController(createTestScrollInteractionController({
+      pointerEvents,
+      wheelEvents,
+    }));
+
+    const wheelEvent = { kind: "root-scroll" } as const;
+    const pointerEvent = { kind: "root-scroll" } as const;
+
+    rootElement.dispatch("wheel", wheelEvent);
+    rootElement.dispatch("pointerdown", pointerEvent);
+    rootElement.dispatch("wheel", {
+      blocked: true,
+      kind: "root-scroll",
+    } satisfies TestRootScrollEvent);
+    documentTarget.dispatch("pointermove", pointerEvent);
+    documentTarget.dispatch("pointerup", pointerEvent);
+    documentTarget.dispatch("pointercancel", pointerEvent);
+
+    expect(wheelEvents).toEqual([wheelEvent]);
+    expect(pointerEvents).toEqual([
+      pointerEvent,
+      pointerEvent,
+      pointerEvent,
+      pointerEvent,
+    ]);
+
+    const nextWheelEvents: TestRootScrollEvent[] = [];
+    runtime.attachScrollInteractionController(createTestScrollInteractionController({
+      wheelEvents: nextWheelEvents,
+    }));
+    rootElement.dispatch("wheel", wheelEvent);
+
+    expect(wheelEvents).toHaveLength(1);
+    expect(nextWheelEvents).toEqual([wheelEvent]);
+
+    runtime.dispose();
+    rootElement.dispatch("wheel", wheelEvent);
+    expect(nextWheelEvents).toHaveLength(1);
+  });
+
   it("clears handles on dispose and rejects further updates", () => {
     const runtime = createGridRuntime();
 
@@ -351,6 +412,7 @@ type TestRootMouseEvent = {
   cancelBubble?: boolean;
   kind: "root-mouse";
 };
+type TestRootScrollEvent = { blocked?: boolean; kind: "root-scroll" };
 type TestWindowMouseEvent = { kind: "window-mouse" };
 type TestWindowPointerEvent = { kind: "window-pointer" };
 
@@ -495,6 +557,32 @@ function createTestRootInteractionController({
       onWindowPointerUp: (event) => {
         windowPointerEvents.push(event);
       },
+    },
+  };
+}
+
+function createTestScrollInteractionController({
+  pointerEvents = [],
+  wheelEvents = [],
+}: {
+  pointerEvents?: TestRootScrollEvent[];
+  wheelEvents?: TestRootScrollEvent[];
+}): GridRuntimeScrollInteractionController {
+  return {
+    onPointerDownCapture: (event) => {
+      pointerEvents.push(event as unknown as TestRootScrollEvent);
+    },
+    onWheel: (event) => {
+      wheelEvents.push(event as unknown as TestRootScrollEvent);
+    },
+    onWindowPointerCancel: (event) => {
+      pointerEvents.push(event as unknown as TestRootScrollEvent);
+    },
+    onWindowPointerMove: (event) => {
+      pointerEvents.push(event as unknown as TestRootScrollEvent);
+    },
+    onWindowPointerUp: (event) => {
+      pointerEvents.push(event as unknown as TestRootScrollEvent);
     },
   };
 }

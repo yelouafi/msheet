@@ -6,6 +6,7 @@ import {
 } from "react";
 import {
   createGridRootInteractionController,
+  createGridRootScrollInteractionController,
   createGridRootSurfaceElementController,
   type GridRootElementHostModel,
   type GridRootVirtualScrollController,
@@ -20,6 +21,7 @@ import type {
   GridRootInteractionController,
   GridRootScrollController,
   GridRootInteractionSystem,
+  GridRootScrollInteractionController,
   GridRootSurfaceController,
 } from "./grid-root-interaction-types";
 
@@ -77,21 +79,29 @@ export function useGridRootController({
         gridRef,
         host,
         keyboardClipboardHandlers,
-        onScrollActivity,
-        scrollbarActive,
-        scrollController,
-        virtualScrollController,
       }),
     [
       gridRef,
       host,
       keyboardClipboardHandlers,
-      onScrollActivity,
-      scrollbarActive,
-      scrollController,
-      virtualScrollController,
     ],
   );
+  const rootScrollInteractionController =
+    useMemo<GridRootScrollInteractionController>(
+      () =>
+        createGridRootScrollInteractionController({
+          onScrollActivity,
+          scrollbarActive,
+          scrollController,
+          virtualScrollController,
+        }),
+      [
+        onScrollActivity,
+        scrollbarActive,
+        scrollController,
+        virtualScrollController,
+      ],
+    );
   const currentSurfaceCursor =
     interactionSystem?.surface.surfaceCursor ?? null;
   const rootSurfaceController = useMemo<GridRootSurfaceController>(
@@ -109,6 +119,7 @@ export function useGridRootController({
   return {
     interactionController: rootInteractionController,
     rootProps,
+    scrollInteractionController: rootScrollInteractionController,
     surfaceController: rootSurfaceController,
   };
 }

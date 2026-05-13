@@ -1,6 +1,7 @@
 import {
   type GridRootInteractionController as RendererGridRootInteractionController,
   type GridRootScrollController as RendererGridRootScrollController,
+  type GridRootScrollInteractionController as RendererGridRootScrollInteractionController,
   type GridRootScrollSnapshot as RendererGridRootScrollSnapshot,
   type GridRootInteractionSystem as RendererGridRootInteractionSystem,
   type GridRootSurfaceElementController as RendererGridRootSurfaceElementController,
@@ -22,6 +23,8 @@ export type GridRootWindowDragController =
     GridRootKeyboardEvent
   >;
 export type GridRootScrollController = RendererGridRootScrollController;
+export type GridRootScrollInteractionController =
+  RendererGridRootScrollInteractionController;
 export type GridRootScrollSnapshot = RendererGridRootScrollSnapshot;
 export type GridRootInteractionSystem = RendererGridRootInteractionSystem<
   GridRootMouseEvent,

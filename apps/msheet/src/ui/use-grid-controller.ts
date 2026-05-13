@@ -236,6 +236,18 @@ export function useGridController() {
     gridRuntime,
   ]);
   useLayoutEffect(() => {
+    gridRuntime.attachScrollInteractionController(
+      gridRootController.scrollInteractionController,
+    );
+
+    return () => {
+      gridRuntime.attachScrollInteractionController(null);
+    };
+  }, [
+    gridRootController.scrollInteractionController,
+    gridRuntime,
+  ]);
+  useLayoutEffect(() => {
     gridRuntime.attachSurfaceController(gridRootController.surfaceController);
 
     return () => {

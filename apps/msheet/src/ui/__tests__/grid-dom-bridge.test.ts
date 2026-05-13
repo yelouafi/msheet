@@ -2,7 +2,6 @@
 
 import { describe, expect, it, vi } from "vitest";
 import {
-  applyGridRootScrollElementCommand,
   attachGridViewportResizeListener,
   createGridViewportMeasurementController,
   getGridViewportFallbackSize,
@@ -53,42 +52,6 @@ describe("grid DOM bridge", () => {
     expect(handler).toHaveBeenCalledTimes(1);
   });
 
-  it("applies renderer scroll commands to the virtual scroll controller", () => {
-    const scrollController = {
-      onScroll: vi.fn(),
-    };
-
-    applyGridRootScrollElementCommand({
-      command: {
-        scroll: {
-          scrollLeft: 48,
-          scrollTop: 96,
-        },
-        type: "apply-scroll",
-      },
-      scrollController,
-    });
-
-    expect(scrollController.onScroll).toHaveBeenCalledWith({
-      scrollLeft: 48,
-      scrollTop: 96,
-    });
-  });
-
-  it("ignores empty renderer scroll commands", () => {
-    const scrollController = {
-      onScroll: vi.fn(),
-    };
-
-    applyGridRootScrollElementCommand({
-      command: {
-        type: "none",
-      },
-      scrollController,
-    });
-
-    expect(scrollController.onScroll).not.toHaveBeenCalled();
-  });
 });
 
 function createViewportHost(width: number, height: number) {
