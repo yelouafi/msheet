@@ -4,6 +4,7 @@ import type { SelectionState } from "@msheet/core/types";
 import { buildGridLayoutMetrics } from "@msheet/grid-layout";
 import {
   createGridRuntime,
+  type GridRuntimeKeyboardClipboardController,
   type GridRuntimeRootInteractionController,
   type GridRuntimeScrollInteractionController,
   type GridRuntimeSurfaceController,
@@ -341,6 +342,72 @@ describe("grid runtime", () => {
     expect(nextWheelEvents).toHaveLength(1);
   });
 
+  it("binds root keyboard and clipboard events through the runtime", () => {
+    const runtime = createGridRuntime<
+      TestRootElement,
+      TestCanvasSurface,
+      { kind: "overlay" },
+      TestPointerEvent,
+      TestMouseEvent,
+      TestWindowPointerEvent,
+      TestRootMouseEvent,
+      TestWindowMouseEvent,
+      TestKeyboardEvent,
+      TestClipboardEvent
+    >({
+      shouldHandleRootInteractionEvent: (event) =>
+        !(event as TestKeyboardEvent | TestClipboardEvent).blocked,
+    });
+    const rootElement = createTestRootElement();
+    const keyboardEvents: TestKeyboardEvent[] = [];
+    const clipboardEvents: TestClipboardEvent[] = [];
+
+    runtime.mount({
+      canvasElement: createTestCanvasSurface(),
+      rootElement,
+    });
+    runtime.attachKeyboardClipboardController(
+      createTestKeyboardClipboardController({
+        clipboardEvents,
+        keyboardEvents,
+      }),
+    );
+
+    const keyboardEvent = { kind: "keyboard" } as const;
+    const clipboardEvent = { kind: "clipboard" } as const;
+
+    rootElement.dispatch("keydown", keyboardEvent);
+    rootElement.dispatch("copy", clipboardEvent);
+    rootElement.dispatch("cut", clipboardEvent);
+    rootElement.dispatch("paste", clipboardEvent);
+    rootElement.dispatch("keydown", {
+      blocked: true,
+      kind: "keyboard",
+    } satisfies TestKeyboardEvent);
+
+    expect(keyboardEvents).toEqual([keyboardEvent]);
+    expect(clipboardEvents).toEqual([
+      clipboardEvent,
+      clipboardEvent,
+      clipboardEvent,
+    ]);
+
+    const nextKeyboardEvents: TestKeyboardEvent[] = [];
+    runtime.attachKeyboardClipboardController(
+      createTestKeyboardClipboardController({
+        keyboardEvents: nextKeyboardEvents,
+      }),
+    );
+    rootElement.dispatch("keydown", keyboardEvent);
+
+    expect(keyboardEvents).toHaveLength(1);
+    expect(nextKeyboardEvents).toEqual([keyboardEvent]);
+
+    runtime.dispose();
+    rootElement.dispatch("keydown", keyboardEvent);
+    expect(nextKeyboardEvents).toHaveLength(1);
+  });
+
   it("clears handles on dispose and rejects further updates", () => {
     const runtime = createGridRuntime();
 
@@ -404,7 +471,8 @@ type TestCanvasEventType =
   | "pointerdown"
   | "pointerleave"
   | "pointermove";
-type TestKeyboardEvent = { kind: "keyboard" };
+type TestKeyboardEvent = { blocked?: boolean; kind: "keyboard" };
+type TestClipboardEvent = { blocked?: boolean; kind: "clipboard" };
 type TestMouseEvent = { kind: "mouse-event" };
 type TestPointerEvent = { kind: "pointer-event" };
 type TestRootMouseEvent = {
@@ -583,6 +651,32 @@ function createTestScrollInteractionController({
     },
     onWindowPointerUp: (event) => {
       pointerEvents.push(event as unknown as TestRootScrollEvent);
+    },
+  };
+}
+
+function createTestKeyboardClipboardController({
+  clipboardEvents = [],
+  keyboardEvents = [],
+}: {
+  clipboardEvents?: TestClipboardEvent[];
+  keyboardEvents?: TestKeyboardEvent[];
+}): GridRuntimeKeyboardClipboardController<
+  TestKeyboardEvent,
+  TestClipboardEvent
+> {
+  return {
+    onCopy: (event) => {
+      clipboardEvents.push(event);
+    },
+    onCut: (event) => {
+      clipboardEvents.push(event);
+    },
+    onKeyDown: (event) => {
+      keyboardEvents.push(event);
+    },
+    onPaste: (event) => {
+      clipboardEvents.push(event);
     },
   };
 }

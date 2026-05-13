@@ -1,8 +1,5 @@
 import type {
-  ClipboardEvent as ReactClipboardEvent,
   CSSProperties,
-  HTMLAttributes,
-  KeyboardEvent as ReactKeyboardEvent,
   RefObject,
 } from "react";
 import {
@@ -10,32 +7,17 @@ import {
   type GridViewportSizeSnapshot,
 } from "./spreadsheet-ui-renderer";
 
-export interface GridRootKeyboardClipboardHandlers {
-  onKeyDown: (event: ReactKeyboardEvent<HTMLDivElement>) => void;
-  onCopy: (event: ReactClipboardEvent<HTMLDivElement>) => void;
-  onCut: (event: ReactClipboardEvent<HTMLDivElement>) => void;
-  onPaste: (event: ReactClipboardEvent<HTMLDivElement>) => void;
+export interface GridRootElementProps {
+  "data-testid": string;
+  className: string;
+  ref: RefObject<HTMLDivElement | null>;
+  style: CSSProperties;
+  tabIndex: number;
 }
-
-export type GridRootElementProps = Pick<
-  HTMLAttributes<HTMLDivElement>,
-  | "onCopy"
-  | "onCut"
-  | "onKeyDown"
-  | "onPaste"
->
-  & {
-    "data-testid": string;
-    className: string;
-    ref: RefObject<HTMLDivElement | null>;
-    style: CSSProperties;
-    tabIndex: number;
-  };
 
 export interface GridRootElementPropsInput {
   gridRef: RefObject<HTMLDivElement | null>;
   host: GridRootElementHostModel;
-  keyboardClipboardHandlers: GridRootKeyboardClipboardHandlers;
 }
 
 export interface GridRootFocusInput {
@@ -60,7 +42,6 @@ export interface GridViewportSizeHost {
 export function getGridRootElementProps({
   gridRef,
   host,
-  keyboardClipboardHandlers,
 }: GridRootElementPropsInput): GridRootElementProps {
   return {
     ref: gridRef,
@@ -68,10 +49,6 @@ export function getGridRootElementProps({
     className: host.className,
     style: host.style,
     tabIndex: host.tabIndex,
-    onKeyDown: keyboardClipboardHandlers.onKeyDown,
-    onCopy: keyboardClipboardHandlers.onCopy,
-    onCut: keyboardClipboardHandlers.onCut,
-    onPaste: keyboardClipboardHandlers.onPaste,
   };
 }
 

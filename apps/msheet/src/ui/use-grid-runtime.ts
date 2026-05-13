@@ -24,7 +24,8 @@ export type SpreadsheetGridRuntime = GridRuntime<
   PointerEvent,
   MouseEvent,
   MouseEvent,
-  KeyboardEvent
+  KeyboardEvent,
+  ClipboardEvent
 >;
 
 interface UseGridRuntimeInput {
@@ -45,7 +46,8 @@ export function useGridRuntime({
         PointerEvent,
         MouseEvent,
         MouseEvent,
-        KeyboardEvent
+        KeyboardEvent,
+        ClipboardEvent
       >({
         getGlobalEventTarget,
         getPixelRatio: getCanvasPixelRatio,

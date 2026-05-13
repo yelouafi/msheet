@@ -217,12 +217,24 @@ export function useGridController() {
     gridRef,
     host: rendererRuntimeModel.gridRootHostModel.root,
     interactionSystem: rootInteractionSystem,
-    keyboardClipboardHandlers: gridKeyboardClipboardHandlers,
+    keyboardClipboardController: gridKeyboardClipboardHandlers,
     onScrollActivity: showScrollbarOverlay,
     scrollbarActive: scrollbarOverlayVisible,
     scrollController: gridWindowController.scrollController,
     virtualScrollController: gridWindowController.virtualScrollController,
   });
+  useLayoutEffect(() => {
+    gridRuntime.attachKeyboardClipboardController(
+      gridRootController.keyboardClipboardController,
+    );
+
+    return () => {
+      gridRuntime.attachKeyboardClipboardController(null);
+    };
+  }, [
+    gridRootController.keyboardClipboardController,
+    gridRuntime,
+  ]);
   useLayoutEffect(() => {
     gridRuntime.attachRootInteractionController(
       gridRootController.interactionController,

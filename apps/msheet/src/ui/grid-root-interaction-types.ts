@@ -1,4 +1,5 @@
 import {
+  type GridRuntimeKeyboardClipboardController as RendererGridRuntimeKeyboardClipboardController,
   type GridRootInteractionController as RendererGridRootInteractionController,
   type GridRootScrollController as RendererGridRootScrollController,
   type GridRootScrollInteractionController as RendererGridRootScrollInteractionController,
@@ -21,6 +22,11 @@ export type GridRootWindowDragController =
   RendererGridRootWindowDragController<
     GridRootWindowMouseEvent,
     GridRootKeyboardEvent
+  >;
+export type GridRootKeyboardClipboardController =
+  RendererGridRuntimeKeyboardClipboardController<
+    GridRootKeyboardEvent,
+    ClipboardEvent
   >;
 export type GridRootScrollController = RendererGridRootScrollController;
 export type GridRootScrollInteractionController =

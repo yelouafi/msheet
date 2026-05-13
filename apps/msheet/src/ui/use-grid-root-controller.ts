@@ -15,10 +15,10 @@ import type { CellCoord } from "./spreadsheet-ui-session";
 import {
   getGridRootElementProps,
   syncGridRootFocus,
-  type GridRootKeyboardClipboardHandlers,
 } from "./grid-dom-bridge";
 import type {
   GridRootInteractionController,
+  GridRootKeyboardClipboardController,
   GridRootScrollController,
   GridRootInteractionSystem,
   GridRootScrollInteractionController,
@@ -30,7 +30,7 @@ interface UseGridRootControllerOptions {
   gridRef: RefObject<HTMLDivElement | null>;
   host: GridRootElementHostModel;
   interactionSystem?: GridRootInteractionSystem;
-  keyboardClipboardHandlers: GridRootKeyboardClipboardHandlers;
+  keyboardClipboardController: GridRootKeyboardClipboardController;
   onScrollActivity?: () => void;
   scrollbarActive?: boolean;
   scrollController: GridRootScrollController;
@@ -46,7 +46,7 @@ export function useGridRootController({
   gridRef,
   host,
   interactionSystem,
-  keyboardClipboardHandlers,
+  keyboardClipboardController,
   onScrollActivity,
   scrollbarActive,
   scrollController,
@@ -78,12 +78,10 @@ export function useGridRootController({
       getGridRootElementProps({
         gridRef,
         host,
-        keyboardClipboardHandlers,
       }),
     [
       gridRef,
       host,
-      keyboardClipboardHandlers,
     ],
   );
   const rootScrollInteractionController =
@@ -118,6 +116,7 @@ export function useGridRootController({
 
   return {
     interactionController: rootInteractionController,
+    keyboardClipboardController,
     rootProps,
     scrollInteractionController: rootScrollInteractionController,
     surfaceController: rootSurfaceController,

@@ -470,6 +470,7 @@ export {
   type GridRuntimeGlobalEventTargetName,
   type GridRuntimeGlobalEventTargetProvider,
   type GridRuntime,
+  type GridRuntimeKeyboardClipboardController,
   type GridRuntimeMountInput,
   type GridRuntimeRepaintCallback,
   type GridRuntimeRepaintCancel,

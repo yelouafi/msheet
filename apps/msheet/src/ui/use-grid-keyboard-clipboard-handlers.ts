@@ -1,7 +1,5 @@
 import {
   useCallback,
-  type ClipboardEvent as ReactClipboardEvent,
-  type KeyboardEvent as ReactKeyboardEvent,
   type RefObject,
 } from "react";
 import {
@@ -10,6 +8,7 @@ import {
 } from "./use-grid-clipboard-copy-store-bridge";
 import { useGridClipboardPasteStoreBridge } from "./use-grid-clipboard-paste-store-bridge";
 import { useGridKeyboardStoreBridge } from "./use-grid-keyboard-store-bridge";
+import type { GridRootKeyboardClipboardController } from "./grid-root-interaction-types";
 
 interface UseGridKeyboardClipboardHandlersOptions {
   gridRef: RefObject<HTMLDivElement | null>;
@@ -17,14 +16,14 @@ interface UseGridKeyboardClipboardHandlersOptions {
 }
 
 function writeClipboardSelection(
-  event: ReactClipboardEvent<HTMLDivElement>,
+  event: ClipboardEvent,
   selectionData: ClipboardSelectionData,
   clipboardMimeType: string,
 ): void {
-  event.clipboardData.setData("text/plain", selectionData.text);
+  event.clipboardData?.setData("text/plain", selectionData.text);
 
   if (selectionData.payload) {
-    event.clipboardData.setData(
+    event.clipboardData?.setData(
       clipboardMimeType,
       JSON.stringify(selectionData.payload),
     );
@@ -34,18 +33,13 @@ function writeClipboardSelection(
 export function useGridKeyboardClipboardHandlers({
   gridRef,
   onCloseContextMenu,
-}: UseGridKeyboardClipboardHandlersOptions): {
-  onKeyDown: (event: ReactKeyboardEvent<HTMLDivElement>) => void;
-  onCopy: (event: ReactClipboardEvent<HTMLDivElement>) => void;
-  onCut: (event: ReactClipboardEvent<HTMLDivElement>) => void;
-  onPaste: (event: ReactClipboardEvent<HTMLDivElement>) => void;
-} {
+}: UseGridKeyboardClipboardHandlersOptions): GridRootKeyboardClipboardController {
   const clipboardCopyStore = useGridClipboardCopyStoreBridge();
   const clipboardPasteStore = useGridClipboardPasteStoreBridge();
   const keyboardStore = useGridKeyboardStoreBridge();
 
   const onKeyDown = useCallback(
-    (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    (event: KeyboardEvent) => {
       if (gridRef.current && event.target instanceof Node && !gridRef.current.contains(event.target)) {
         return;
       }
@@ -64,7 +58,7 @@ export function useGridKeyboardClipboardHandlers({
     [gridRef, keyboardStore, onCloseContextMenu],
   );
 
-  const onCopy = useCallback((event: ReactClipboardEvent<HTMLDivElement>) => {
+  const onCopy = useCallback((event: ClipboardEvent) => {
     onCloseContextMenu();
     const selectionData = clipboardCopyStore.copySelectionForClipboard();
     if (!selectionData) return;
@@ -73,7 +67,7 @@ export function useGridKeyboardClipboardHandlers({
     event.preventDefault();
   }, [clipboardCopyStore, onCloseContextMenu]);
 
-  const onCut = useCallback((event: ReactClipboardEvent<HTMLDivElement>) => {
+  const onCut = useCallback((event: ClipboardEvent) => {
     onCloseContextMenu();
     const selectionData = clipboardCopyStore.cutSelectionForClipboard();
     if (!selectionData) return;
@@ -82,9 +76,10 @@ export function useGridKeyboardClipboardHandlers({
     event.preventDefault();
   }, [clipboardCopyStore, onCloseContextMenu]);
 
-  const onPaste = useCallback((event: ReactClipboardEvent<HTMLDivElement>) => {
+  const onPaste = useCallback((event: ClipboardEvent) => {
     onCloseContextMenu();
-    const richPayload = event.clipboardData.getData(clipboardCopyStore.clipboardMimeType);
+    const richPayload =
+      event.clipboardData?.getData(clipboardCopyStore.clipboardMimeType) ?? "";
     if (richPayload) {
       try {
         if (clipboardPasteStore.pasteFromClipboardPayload(JSON.parse(richPayload))) {
@@ -96,7 +91,7 @@ export function useGridKeyboardClipboardHandlers({
       }
     }
 
-    const text = event.clipboardData.getData("text/plain");
+    const text = event.clipboardData?.getData("text/plain") ?? "";
     if (text !== "" && clipboardPasteStore.pasteText(text)) {
       event.preventDefault();
       return;

@@ -36,6 +36,15 @@ export type GridRuntimeGlobalEventTargetProvider = (
 export type GridRuntimeRootInteractionEventPredicate = (
   event: unknown,
 ) => boolean;
+export interface GridRuntimeKeyboardClipboardController<
+  TKeyboardEvent = unknown,
+  TClipboardEvent = unknown,
+> {
+  onCopy: (event: TClipboardEvent) => void;
+  onCut: (event: TClipboardEvent) => void;
+  onKeyDown: (event: TKeyboardEvent) => void;
+  onPaste: (event: TClipboardEvent) => void;
+}
 export type GridRuntimeScrollInteractionController =
   GridRootScrollInteractionController;
 export type GridRuntimeRootInteractionController<
@@ -69,6 +78,11 @@ type GridRuntimeRootElementEventType =
   | "mousedown"
   | "mouseleave"
   | "mousemove";
+type GridRuntimeKeyboardClipboardEventType =
+  | "copy"
+  | "cut"
+  | "keydown"
+  | "paste";
 type GridRuntimeCanvasEventType =
   | "contextmenu"
   | "dblclick"
@@ -143,8 +157,15 @@ export interface GridRuntime<
   TRootMouseEvent = unknown,
   TWindowMouseEvent = unknown,
   TKeyboardEvent = unknown,
+  TClipboardEvent = unknown,
 > {
   attachCanvasElement: (element: TCanvasElement | null) => void;
+  attachKeyboardClipboardController: (
+    controller: GridRuntimeKeyboardClipboardController<
+      TKeyboardEvent,
+      TClipboardEvent
+    > | null,
+  ) => void;
   attachOverlayHostElement: (element: TOverlayHostElement | null) => void;
   attachRootInteractionController: (
     controller: GridRuntimeRootInteractionController<
@@ -201,6 +222,7 @@ export function createGridRuntime<
   TRootMouseEvent = unknown,
   TWindowMouseEvent = unknown,
   TKeyboardEvent = unknown,
+  TClipboardEvent = unknown,
 >({
   getGlobalEventTarget,
   getPixelRatio,
@@ -215,13 +237,18 @@ export function createGridRuntime<
   TWindowPointerEvent,
   TRootMouseEvent,
   TWindowMouseEvent,
-  TKeyboardEvent
+  TKeyboardEvent,
+  TClipboardEvent
 > {
   let canvasElement: TCanvasElement | null = null;
   let canvasSurfaceController: GridViewportCanvasSurfaceController | null = null;
   let detachCanvasSurfaceListeners: (() => void) | null = null;
   let detachRootInteractionListeners: (() => void) | null = null;
+  let detachRootKeyboardClipboardListeners: (() => void) | null = null;
   let detachRootScrollInteractionListeners: (() => void) | null = null;
+  let keyboardClipboardController:
+    | GridRuntimeKeyboardClipboardController<TKeyboardEvent, TClipboardEvent>
+    | null = null;
   let overlayHostElement: TOverlayHostElement | null = null;
   let repaintRequested = false;
   let rendererModel: GridRendererRuntimeModel | null = null;
@@ -249,10 +276,13 @@ export function createGridRuntime<
     if (status === "disposed") return;
     detachRootInteractionListeners?.();
     detachRootInteractionListeners = null;
+    detachRootKeyboardClipboardListeners?.();
+    detachRootKeyboardClipboardListeners = null;
     detachRootScrollInteractionListeners?.();
     detachRootScrollInteractionListeners = null;
     rootElement = element;
     bindRootInteractionListeners();
+    bindRootKeyboardClipboardListeners();
     bindRootScrollInteractionListeners();
   };
   const attachCanvasElement = (element: TCanvasElement | null) => {
@@ -273,6 +303,16 @@ export function createGridRuntime<
   const attachOverlayHostElement = (element: TOverlayHostElement | null) => {
     if (status === "disposed") return;
     overlayHostElement = element;
+  };
+  const attachKeyboardClipboardController = (
+    controller: GridRuntimeKeyboardClipboardController<
+      TKeyboardEvent,
+      TClipboardEvent
+    > | null,
+  ) => {
+    if (status === "disposed") return;
+    keyboardClipboardController = controller;
+    bindRootKeyboardClipboardListeners();
   };
   const attachRootInteractionController = (
     controller: GridRuntimeRootInteractionController<
@@ -309,6 +349,7 @@ export function createGridRuntime<
 
   return {
     attachCanvasElement,
+    attachKeyboardClipboardController,
     attachOverlayHostElement,
     attachRootInteractionController,
     attachRootElement,
@@ -320,11 +361,14 @@ export function createGridRuntime<
       detachCanvasSurfaceListeners = null;
       detachRootInteractionListeners?.();
       detachRootInteractionListeners = null;
+      detachRootKeyboardClipboardListeners?.();
+      detachRootKeyboardClipboardListeners = null;
       detachRootScrollInteractionListeners?.();
       detachRootScrollInteractionListeners = null;
       clearCanvasSurfaceCursor();
       canvasElement = null;
       canvasSurfaceController = null;
+      keyboardClipboardController = null;
       overlayHostElement = null;
       rendererModel = null;
       rootInteractionController = null;
@@ -491,6 +535,61 @@ export function createGridRuntime<
     detachRootInteractionListeners = () => {
       for (const detach of detachFns) {
         detach();
+      }
+    };
+  }
+
+  function bindRootKeyboardClipboardListeners(): void {
+    detachRootKeyboardClipboardListeners?.();
+    detachRootKeyboardClipboardListeners = null;
+
+    const controller = keyboardClipboardController;
+    if (!controller) return;
+
+    const rootTarget = getRootEventTarget(rootElement);
+    if (!rootTarget) return;
+
+    const listeners: readonly [
+      GridRuntimeKeyboardClipboardEventType,
+      GridRuntimeEventListener,
+    ][] = [
+      [
+        "keydown",
+        (event) => {
+          if (!shouldHandleRootEvent(event)) return;
+          controller.onKeyDown(event as TKeyboardEvent);
+        },
+      ],
+      [
+        "copy",
+        (event) => {
+          if (!shouldHandleRootEvent(event)) return;
+          controller.onCopy(event as TClipboardEvent);
+        },
+      ],
+      [
+        "cut",
+        (event) => {
+          if (!shouldHandleRootEvent(event)) return;
+          controller.onCut(event as TClipboardEvent);
+        },
+      ],
+      [
+        "paste",
+        (event) => {
+          if (!shouldHandleRootEvent(event)) return;
+          controller.onPaste(event as TClipboardEvent);
+        },
+      ],
+    ];
+
+    for (const [type, listener] of listeners) {
+      rootTarget.addEventListener(type, listener);
+    }
+
+    detachRootKeyboardClipboardListeners = () => {
+      for (const [type, listener] of listeners) {
+        rootTarget.removeEventListener(type, listener);
       }
     };
   }
