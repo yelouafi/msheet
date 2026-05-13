@@ -6,20 +6,10 @@ import {
   getGridOverlayViewportRect,
   getSheetPointFromGridPoint,
 } from "./grid-hit-testing";
-import {
-  createGridFrameSnapshot,
-  createGridFrameSnapshotFromSections,
-  createGridFrameSnapshotSourceFromSections,
-} from "./grid-frame-snapshot";
-import {
-  createGridFrameModelsFromRendererSnapshot,
-  createGridFrameModelsFromSections,
-} from "./grid-frame-models";
+import { createGridFrameSnapshot } from "./grid-frame-snapshot";
+import { createGridFrameModelsFromRendererSnapshot } from "./grid-frame-models";
 import { createGridFrameModel } from "./grid-frame-model";
-import {
-  createGridInteractionFrameModel,
-  createGridInteractionFrameModelFromSections,
-} from "./grid-interaction-hit-testing";
+import { createGridInteractionFrameModel } from "./grid-interaction-hit-testing";
 import {
   createGridRootScrollContentSize,
   createGridRootScrollModel,
@@ -66,12 +56,8 @@ export interface GridRenderController {
   createCanvasCellSourceProvider: typeof createCanvasCellSourceProvider;
   createFrameModel: typeof createGridFrameModel;
   createFrameModelsFromRendererSnapshot: typeof createGridFrameModelsFromRendererSnapshot;
-  createFrameModelsFromSections: typeof createGridFrameModelsFromSections;
   createFrameSnapshot: typeof createGridFrameSnapshot;
-  createFrameSnapshotFromSections: typeof createGridFrameSnapshotFromSections;
-  createFrameSnapshotSource: typeof createGridFrameSnapshotSourceFromSections;
   createInteractionFrame: typeof createGridInteractionFrameModel;
-  createInteractionFrameFromSections: typeof createGridInteractionFrameModelFromSections;
   createRootHostModel: typeof createGridRootHostModel;
   createRootScrollContentSize: typeof createGridRootScrollContentSize;
   createRootScrollbarModel: typeof createGridRootScrollbarModel;
@@ -108,12 +94,8 @@ export function createGridRenderController(): GridRenderController {
     createCanvasCellSourceProvider,
     createFrameModel: createGridFrameModel,
     createFrameModelsFromRendererSnapshot: createGridFrameModelsFromRendererSnapshot,
-    createFrameModelsFromSections: createGridFrameModelsFromSections,
     createFrameSnapshot: createGridFrameSnapshot,
-    createFrameSnapshotFromSections: createGridFrameSnapshotFromSections,
-    createFrameSnapshotSource: createGridFrameSnapshotSourceFromSections,
     createInteractionFrame: createGridInteractionFrameModel,
-    createInteractionFrameFromSections: createGridInteractionFrameModelFromSections,
     createRootHostModel: createGridRootHostModel,
     createRootScrollContentSize: createGridRootScrollContentSize,
     createRootScrollbarModel: createGridRootScrollbarModel,

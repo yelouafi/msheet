@@ -184,10 +184,10 @@ describe("grid render controller", () => {
     expect(frameModel.renderTransaction).toBe(renderTransaction);
     expect(frameModel.layout).toBe(layout);
     expect(typeof controller.createFrameSnapshot).toBe("function");
-    expect(typeof controller.createFrameModelsFromSections).toBe("function");
-    expect(typeof controller.createFrameSnapshotFromSections).toBe("function");
-    expect(typeof controller.createFrameSnapshotSource).toBe("function");
-    expect(typeof controller.createInteractionFrameFromSections).toBe("function");
+    expect(controller).not.toHaveProperty("createFrameModelsFromSections");
+    expect(controller).not.toHaveProperty("createFrameSnapshotFromSections");
+    expect(controller).not.toHaveProperty("createFrameSnapshotSource");
+    expect(controller).not.toHaveProperty("createInteractionFrameFromSections");
     expect(typeof controller.createRootHostModel).toBe("function");
     expect(typeof controller.createRootScrollContentSize).toBe("function");
     expect(typeof controller.createRootScrollbarModel).toBe("function");
