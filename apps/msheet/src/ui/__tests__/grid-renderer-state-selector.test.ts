@@ -4,6 +4,10 @@ import {
   selectGridRendererState,
   type SelectGridRendererStateInput,
 } from "../grid-renderer-state-selector";
+import {
+  selectGridRendererStoreInput,
+  type GridRendererStoreSelectorState,
+} from "../grid-renderer-store-input-selector";
 import type { GridRendererCellReader } from "../grid-renderer-cell-source";
 import type {
   FormulaRef,
@@ -126,6 +130,53 @@ describe("grid renderer state selector", () => {
       range: activeTable.range,
       hasHeaders: activeTable.hasHeaders,
     }]);
+  });
+
+  it("selects raw renderer input from store-shaped state", () => {
+    const activeSheet = createSheet("Sheet1");
+    const otherSheet = createSheet("Sheet2");
+    const table = createTable("table-1", "Revenue", "sheet-1");
+    const storeState: GridRendererStoreSelectorState = {
+      activeSheetId: "sheet-1",
+      clipboard: null,
+      clipboardMode: null,
+      conditionalFormatInputRefs: [createFormulaRef("A1")],
+      dateOrderPreference: "browser",
+      decimalSeparator: ".",
+      editingCell: { row: 3, col: 2 },
+      editingSheetId: "sheet-2",
+      functionLanguage: "en",
+      locale: "en-US",
+      selection,
+      sheets: {
+        "sheet-1": activeSheet,
+        "sheet-2": otherSheet,
+      },
+      showClipboardOverlay: true,
+      tables: {
+        [table.id]: table,
+      },
+      thousandsSeparator: ",",
+    };
+
+    expect(selectGridRendererStoreInput(storeState)).toEqual({
+      activeSheet,
+      activeSheetId: "sheet-1",
+      clipboard: null,
+      clipboardMode: null,
+      conditionalFormatInputRefs: storeState.conditionalFormatInputRefs,
+      dateOrderPreference: "browser",
+      decimalSeparator: ".",
+      editingCell: { row: 3, col: 2 },
+      editingSheetId: "sheet-2",
+      functionLanguage: "en",
+      locale: "en-US",
+      selection,
+      sheets: storeState.sheets,
+      showClipboardOverlay: true,
+      spreadsheetTables: storeState.tables,
+      thousandsSeparator: ",",
+    });
   });
 });
 
