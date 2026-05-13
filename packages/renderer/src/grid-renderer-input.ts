@@ -77,6 +77,83 @@ export interface GridRendererInput<
   visibleWindow: GridWindow;
 }
 
+export interface GridRendererInputClipboardInput {
+  activeSheetId: GridFrameClipboardModel["activeSheetId"];
+  clipboard: GridFrameClipboardModel["clipboard"];
+  clipboardMode: GridFrameClipboardModel["clipboardMode"];
+  showClipboardOverlay: GridFrameClipboardModel["showClipboardOverlay"];
+}
+
+export interface CreateGridRendererInput<
+  TReadModel extends CanvasCellSourceReadModel,
+  TReadContext,
+> {
+  borderOverlayKeys: GridRendererInputOverlays["borderOverlayKeys"];
+  cells: GridRendererInputCells<TReadModel, TReadContext>;
+  clipboard: GridRendererInputClipboardInput;
+  fill: GridFrameFillModel;
+  fillPreview: GridFrameFillPreview | null;
+  freeze: GridRendererInput<TReadModel, TReadContext>["freeze"];
+  gridWindow: Pick<
+    GridRendererInput<TReadModel, TReadContext>,
+    "renderTransaction" | "visibleWindow"
+  >;
+  headers: GridRendererInputHeaders;
+  layout: GridLayoutMetrics;
+  referenceHighlights: GridFrameReferenceHighlightModel;
+  tables: GridRendererInputTables;
+  tableResizePreview: TableResizePreview | null;
+}
+
+export function createGridRendererInput<
+  TReadModel extends CanvasCellSourceReadModel,
+  TReadContext,
+>({
+  borderOverlayKeys,
+  cells,
+  clipboard,
+  fill,
+  fillPreview,
+  freeze,
+  gridWindow,
+  headers,
+  layout,
+  referenceHighlights,
+  tables,
+  tableResizePreview,
+}: CreateGridRendererInput<TReadModel, TReadContext>): GridRendererInput<
+  TReadModel,
+  TReadContext
+> {
+  return {
+    cells,
+    fillPreview,
+    freeze,
+    headers,
+    layout,
+    overlays: {
+      borderOverlayKeys,
+      clipboard: {
+        activeSheetId: clipboard.activeSheetId,
+        clipboard: clipboard.clipboard
+          ? {
+              bounds: clipboard.clipboard.bounds,
+              sourceSheetId: clipboard.clipboard.sourceSheetId,
+            }
+          : null,
+        clipboardMode: clipboard.clipboardMode,
+        showClipboardOverlay: clipboard.showClipboardOverlay,
+      },
+      fill,
+      referenceHighlights,
+    },
+    renderTransaction: gridWindow.renderTransaction,
+    tables,
+    tableResizePreview,
+    visibleWindow: gridWindow.visibleWindow,
+  };
+}
+
 export function createGridFrameSnapshotSectionsFromRendererInput<
   TReadModel extends CanvasCellSourceReadModel,
   TReadContext,

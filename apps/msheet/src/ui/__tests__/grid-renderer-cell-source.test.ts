@@ -1,14 +1,15 @@
 import { describe, expect, it } from "vitest";
-import type {
-  GridRendererCellsSource,
+import {
+  createGridRendererCellSource,
+  type GridRendererCellsSource,
 } from "../grid-renderer-cell-source";
-import { createGridRendererInput } from "../grid-renderer-input-builder";
 import { gridRenderController } from "../grid-render-controller";
 import { buildGridLayoutMetrics } from "../spreadsheet-ui-layout";
-import type {
-  GridRendererInputHeaders,
-  GridRendererInputOverlays,
-  GridRendererInputTables,
+import {
+  createGridRendererInput,
+  type GridRendererInputHeaders,
+  type GridRendererInputOverlays,
+  type GridRendererInputTables,
 } from "../spreadsheet-ui-renderer";
 import type {
   CellData,
@@ -86,7 +87,9 @@ describe("grid renderer cell source", () => {
     };
     const input = createGridRendererInput({
       borderOverlayKeys: overlays.borderOverlayKeys,
-      cells,
+      cells: {
+        cellSource: createGridRendererCellSource(layout, cells),
+      },
       clipboard: {
         activeSheetId: "sheet-1",
         clipboard: spreadsheetClipboard,

@@ -16,7 +16,10 @@ import type {
   CanvasCellSourceProvider,
   CanvasCellSourceReadModel,
 } from "../sheet-canvas-cell-model";
-import type { GridRendererCellSource } from "../grid-renderer-input";
+import {
+  createGridRendererInput,
+  type GridRendererCellSource,
+} from "../grid-renderer-input";
 import {
   buildGridRenderTransaction,
   type GridRenderTransaction,
@@ -199,23 +202,26 @@ describe("grid frame snapshot", () => {
     const renderTransaction = createTransaction(layout);
     const source = createSource();
 
-    const models = createGridFrameModelsFromRendererInput({
+    const rendererInput = createGridRendererInput({
+      borderOverlayKeys: source.borderOverlayKeys,
       cells: {
         cellSource: emptyRendererCellSource,
       },
+      clipboard: source.clipboardModel,
+      fill: source.fillModel,
+      fillPreview: null,
       freeze: renderTransaction.freeze,
       headers: source.headerSelection,
-      layout,
-      overlays: {
-        borderOverlayKeys: source.borderOverlayKeys,
-        clipboard: source.clipboardModel,
-        fill: source.fillModel,
-        referenceHighlights: source.refHighlightModel,
+      gridWindow: {
+        renderTransaction,
+        visibleWindow: getVisibleWindow(renderTransaction),
       },
-      renderTransaction,
+      layout,
+      referenceHighlights: source.refHighlightModel,
       tables: source.tableModel,
-      visibleWindow: getVisibleWindow(renderTransaction),
+      tableResizePreview: null,
     });
+    const models = createGridFrameModelsFromRendererInput(rendererInput);
 
     expect(models.frameModel.renderTransaction).toBe(renderTransaction);
     expect(models.interactionFrameModel.renderTransaction).toBe(renderTransaction);

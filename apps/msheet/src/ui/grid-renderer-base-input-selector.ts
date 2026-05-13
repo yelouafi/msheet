@@ -1,21 +1,28 @@
 import type { SelectionSpillAnchor } from "../store/fill-handle-selectors";
 import type { SpreadsheetStore } from "../store/spreadsheet-store-types";
-import type { CreateGridRendererInput } from "./grid-renderer-input-builder";
 import type {
   GridRendererCellReader,
+  GridRendererCellsSource,
   GridRendererDisplaySettings,
 } from "./grid-renderer-cell-source";
+import type {
+  GridFrameFillModel,
+  GridFrameReferenceHighlightModel,
+  GridRendererInputClipboardInput,
+  GridRendererInputHeaders,
+  GridRendererInputOverlays,
+  GridRendererInputTables,
+} from "./spreadsheet-ui-renderer";
 
-export type GridRendererBaseInput = Pick<
-  CreateGridRendererInput,
-  | "borderOverlayKeys"
-  | "cells"
-  | "clipboard"
-  | "fill"
-  | "headers"
-  | "referenceHighlights"
-  | "tables"
->;
+export interface GridRendererBaseInput {
+  borderOverlayKeys: GridRendererInputOverlays["borderOverlayKeys"];
+  cells: GridRendererCellsSource;
+  clipboard: GridRendererInputClipboardInput;
+  fill: GridFrameFillModel;
+  headers: GridRendererInputHeaders;
+  referenceHighlights: GridFrameReferenceHighlightModel;
+  tables: GridRendererInputTables;
+}
 
 export interface SelectGridRendererBaseInput {
   activeSheet: SpreadsheetStore["sheets"][string] | undefined;

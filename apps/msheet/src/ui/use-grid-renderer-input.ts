@@ -1,13 +1,14 @@
 import { useMemo } from "react";
 import type { FreezePaneMetrics } from "./freeze-pane-layout";
-import { createGridRendererInput } from "./grid-renderer-input-builder";
+import { createGridRendererCellSource } from "./grid-renderer-cell-source";
 import type { GridLayoutMetrics } from "./spreadsheet-ui-layout";
 import type { CellReadContext, CellReadModel } from "./spreadsheet-ui-session";
-import type {
-  GridFrameFillPreview,
-  GridRendererInput,
-  GridWindowModel,
-  TableResizePreview,
+import {
+  createGridRendererInput,
+  type GridFrameFillPreview,
+  type GridRendererInput,
+  type GridWindowModel,
+  type TableResizePreview,
 } from "./spreadsheet-ui-renderer";
 import { useGridRendererBaseInput } from "./use-grid-renderer-base-input";
 
@@ -31,6 +32,9 @@ export function useGridRendererInput({
   return useMemo(
     () => createGridRendererInput({
       ...rendererBaseInput,
+      cells: {
+        cellSource: createGridRendererCellSource(layout, rendererBaseInput.cells),
+      },
       fillPreview,
       freeze,
       gridWindow,

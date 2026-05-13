@@ -406,9 +406,12 @@ export {
   type GridFrameModels,
 } from "./grid-frame-models";
 export {
+  createGridRendererInput,
   type GridRendererCellSource,
+  type CreateGridRendererInput,
   type GridRendererInput,
   type GridRendererInputCells,
+  type GridRendererInputClipboardInput,
   type GridRendererInputHeaders,
   type GridRendererInputOverlays,
   type GridRendererInputTables,
