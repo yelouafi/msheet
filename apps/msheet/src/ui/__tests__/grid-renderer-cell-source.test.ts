@@ -1,13 +1,15 @@
 import { describe, expect, it } from "vitest";
 import type {
   GridRendererCellsSource,
-  GridRendererHeaderSource,
-  GridRendererOverlaySource,
-  GridRendererTableSource,
 } from "../grid-renderer-source";
 import { createGridRendererCellSource } from "../grid-renderer-cell-source";
 import { gridRenderController } from "../grid-render-controller";
 import { buildGridLayoutMetrics } from "../spreadsheet-ui-layout";
+import type {
+  GridRendererSnapshotHeaders,
+  GridRendererSnapshotOverlays,
+  GridRendererSnapshotTables,
+} from "../spreadsheet-ui-renderer";
 import type {
   CellData,
   CellReadContext,
@@ -68,10 +70,10 @@ describe("grid renderer cell source", () => {
       renderKey: "cells-v1",
     };
     const overlays = createOverlays();
-    const headers: GridRendererHeaderSource = {
+    const headers: GridRendererSnapshotHeaders = {
       ranges: selection.ranges,
     };
-    const tables: GridRendererTableSource = {
+    const tables: GridRendererSnapshotTables = {
       activeCell: selection.activeCell,
       activeSheetId: "sheet-1",
       editingCell: null,
@@ -106,7 +108,7 @@ describe("grid renderer cell source", () => {
   });
 });
 
-function createOverlays(): GridRendererOverlaySource {
+function createOverlays(): GridRendererSnapshotOverlays {
   return {
     borderOverlayKeys: {
       borderEdgesKey: "{}",

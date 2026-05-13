@@ -24,7 +24,6 @@ import { useActiveFreezePaneStoreBridge } from "./use-active-freeze-pane-store-b
 import {
   useGridFrameModelsFromSnapshot,
 } from "./use-grid-frame-models";
-import { useGridRendererSource } from "./use-grid-renderer-source";
 import { useGridRendererSnapshot } from "./use-grid-renderer-snapshot";
 import {
   useGridCellPointResolver,
@@ -131,11 +130,6 @@ export function useGridController() {
     virtualScrollController: gridWindowController.virtualScrollController,
   });
 
-  const rendererSource = useGridRendererSource();
-  const {
-    overlays,
-  } = rendererSource;
-  const selection = overlays.fill.selection;
   const getSheetPointFromPoint = useGridSheetPointResolver({
     gridWindow,
     gridRef,
@@ -169,9 +163,9 @@ export function useGridController() {
     freeze,
     gridWindow,
     layout,
-    rendererSource,
     tableResizePreview,
   });
+  const selection = rendererSnapshot.overlays.fill.selection;
   const {
     frameModel,
     interactionFrameModel,
