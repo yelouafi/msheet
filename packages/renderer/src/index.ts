@@ -162,6 +162,12 @@ export {
   type GridWindowViewportInput,
 } from "./grid-window-model";
 export {
+  createGridWindowRuntimeController,
+  type GridWindowRuntimeController,
+  type GridWindowRuntimeControllerInput,
+  type GridWindowRuntimeModelInput,
+} from "./grid-window-runtime-controller";
+export {
   createGridHeaderController,
   type GridHeaderController,
   type GridHeaderControllerInput,

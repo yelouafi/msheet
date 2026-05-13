@@ -2,16 +2,14 @@ import { useCallback, useLayoutEffect, useMemo, useRef, useState, type RefObject
 import { COL_HEADER_HEIGHT, ROW_HEADER_WIDTH } from "./grid-constants";
 import type { FreezePaneMetrics } from "../freeze-pane-layout";
 import { createGridViewportMeasurementController } from "../grid-dom-bridge";
-import { gridRenderController } from "../grid-render-controller";
 import type { GridLayoutMetrics, LayoutOverscan } from "../spreadsheet-ui-layout";
 import {
-  createGridRootScrollController,
   createGridViewportState,
+  createGridWindowRuntimeController,
   type GridRootScrollController,
-  type GridRootScrollSnapshot,
   type GridRootVirtualScrollController,
-  type GridViewportSizeSnapshot,
   type GridWindowModel,
+  type GridWindowRuntimeController,
   type GridViewportState,
 } from "../spreadsheet-ui-renderer";
 
@@ -53,54 +51,34 @@ export function useGridWindowController({
   );
   const viewportRef = useRef(viewport);
   viewportRef.current = viewport;
-  const scrollContentSize = useMemo(
-    () => gridRenderController.createRootScrollContentSize({
-      chrome: GRID_WINDOW_CHROME,
-      freeze,
-      layout,
-    }),
-    [
-      freeze.height,
-      freeze.width,
-      layout,
-    ],
-  );
-  const getRootScrollModel = useCallback(
-    (viewportSize: GridViewportSizeSnapshot = viewportRef.current) =>
-      gridRenderController.createRootScrollModel({
-        contentSize: scrollContentSize,
-        viewportSize,
-      }),
-    [scrollContentSize],
-  );
-  const getCurrentVirtualScroll = useCallback(
-    () => ({
-      scrollLeft: viewportRef.current.scrollLeft,
-      scrollTop: viewportRef.current.scrollTop,
-    }),
+  const getViewportState = useCallback(
+    () => viewportRef.current,
     [],
   );
-  const rootViewportController = useMemo(
-    () =>
-      gridRenderController.createRootViewportController({
-        getScrollModel: getRootScrollModel,
-        updateViewportState: setViewport,
-      }),
-    [getRootScrollModel],
+  const updateViewportState = useCallback(
+    (update: (current: GridViewportState) => GridViewportState) => {
+      const next = update(viewportRef.current);
+      viewportRef.current = next;
+      setViewport(next);
+    },
+    [],
   );
-  const virtualScrollController = useMemo(
-    () =>
-      gridRenderController.createRootVirtualScrollController({
-        chrome: GRID_WINDOW_CHROME,
-        freeze,
-        getCurrentScroll: getCurrentVirtualScroll,
-        getScrollModel: getRootScrollModel,
-      }),
+  const runtimeController = useMemo<GridWindowRuntimeController>(
+    () => createGridWindowRuntimeController({
+      chrome: GRID_WINDOW_CHROME,
+      freeze,
+      getViewportState,
+      layout,
+      updateViewportState,
+    }),
     [
+      freeze.frozenColumns,
+      freeze.frozenRows,
       freeze.height,
       freeze.width,
-      getCurrentVirtualScroll,
-      getRootScrollModel,
+      getViewportState,
+      layout,
+      updateViewportState,
     ],
   );
   const viewportMeasurementController = useMemo(
@@ -112,8 +90,8 @@ export function useGridWindowController({
     const size = viewportMeasurementController.measureSize();
     if (!size) return;
 
-    rootViewportController.applySize(size);
-  }, [rootViewportController, viewportMeasurementController]);
+    runtimeController.rootViewportController.applySize(size);
+  }, [runtimeController, viewportMeasurementController]);
 
   useLayoutEffect(() => {
     measureViewportSize();
@@ -127,12 +105,9 @@ export function useGridWindowController({
 
   const viewportFallbackSize = viewportMeasurementController.getFallbackSize();
   const windowModel = useMemo(
-    () => gridRenderController.createWindowModel({
-      chrome: GRID_WINDOW_CHROME,
+    () => runtimeController.createWindowModel({
       cols,
       fallbackSize: viewportFallbackSize,
-      freeze,
-      layout,
       overscan,
       rows,
       viewport,
@@ -144,34 +119,16 @@ export function useGridWindowController({
       layout,
       overscan,
       rows,
+      runtimeController,
       viewport,
       viewportFallbackSize.height,
       viewportFallbackSize.width,
     ],
   );
 
-  const applyVirtualScroll = useCallback(
-    (scroll: GridRootScrollSnapshot) => {
-      viewportRef.current = {
-        ...viewportRef.current,
-        scrollLeft: scroll.scrollLeft,
-        scrollTop: scroll.scrollTop,
-      };
-      rootViewportController.applyScroll(scroll);
-    },
-    [rootViewportController],
-  );
-  const scrollController = useMemo(
-    () =>
-      createGridRootScrollController({
-        onViewportScroll: applyVirtualScroll,
-      }),
-    [applyVirtualScroll],
-  );
-
   return {
     model: windowModel,
-    scrollController,
-    virtualScrollController,
+    scrollController: runtimeController.scrollController,
+    virtualScrollController: runtimeController.virtualScrollController,
   };
 }
