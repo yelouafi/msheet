@@ -12,9 +12,8 @@ import type {
   TableResizePreview,
 } from "./spreadsheet-ui-renderer";
 import {
-  createGridSurfaceInteractionInput,
-  createGridSurfaceRootInteractionSystem,
-  type GridSurfaceInteractionInput,
+  createGridRendererRuntimeRootInteractionModel,
+  createGridRendererRuntimeSurfaceInteractionModel,
 } from "./spreadsheet-ui-renderer";
 import {
   useGridSurfacePointResolverModel,
@@ -130,12 +129,12 @@ export function useGridSurfaceInteractionModel({
   resizeDragController,
   rows,
 }: UseGridSurfaceInteractionModelInput): GridSurfaceInteractionModel {
-  const surfaceInteraction = useMemo<GridSurfaceInteractionInput>(
-    () => createGridSurfaceInteractionInput({
+  const surfaceInteractionModel = useMemo(
+    () => createGridRendererRuntimeSurfaceInteractionModel({
       cols,
       getCellFromPoint: pointModel.getCellFromPoint,
+      input: rendererInput,
       interactionResolver,
-      rendererInput,
       rows,
       startFillDrag: dragModel.startFillDrag,
       startTableResizeDrag: dragModel.startTableResizeDrag,
@@ -152,13 +151,13 @@ export function useGridSurfaceInteractionModel({
   );
   const interactionControllers = useGridInteractionControllers({
     gridRef,
-    surfaceInteraction,
+    surfaceInteraction: surfaceInteractionModel.surfaceInteraction,
     onCloseContextMenu,
     onOpenContextMenu,
     resizeController,
   });
-  const rootInteractionSystem = useMemo(
-    () => createGridSurfaceRootInteractionSystem({
+  return useMemo(
+    () => createGridRendererRuntimeRootInteractionModel({
       autofillDragController: dragModel.autofillDragController,
       interactionControllers,
       resizeDragController,
@@ -170,12 +169,5 @@ export function useGridSurfaceInteractionModel({
       interactionControllers,
       resizeDragController,
     ],
-  );
-
-  return useMemo(
-    () => ({
-      rootInteractionSystem,
-    }),
-    [rootInteractionSystem],
   );
 }

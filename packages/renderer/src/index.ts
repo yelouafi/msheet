@@ -433,9 +433,15 @@ export {
   type GridRendererInputTables,
 } from "./grid-renderer-input";
 export {
+  createGridRendererRuntimeRootInteractionModel,
   createGridRendererRuntimeModel,
+  createGridRendererRuntimeSurfaceInteractionModel,
+  type GridRendererRuntimeRootInteractionInput,
+  type GridRendererRuntimeRootInteractionModel,
   type GridRendererRuntimeInput,
   type GridRendererRuntimeModel,
+  type GridRendererRuntimeSurfaceInteractionInput,
+  type GridRendererRuntimeSurfaceInteractionModel,
 } from "./grid-renderer-runtime";
 export {
   type GridFrameFillPreview,
