@@ -2,29 +2,10 @@ import type { SelectionSpillAnchor } from "../store/fill-handle-selectors";
 import type { SpreadsheetStore } from "../store/spreadsheet-store-types";
 import type {
   GridRendererCellReader,
-  GridRendererCellsSource,
   GridRendererDisplaySettings,
 } from "./grid-renderer-cell-source";
-import type {
-  GridFrameFillModel,
-  GridFrameReferenceHighlightModel,
-  GridRendererInputClipboardInput,
-  GridRendererInputHeaders,
-  GridRendererInputOverlays,
-  GridRendererInputTables,
-} from "./spreadsheet-ui-renderer";
 
-export interface GridRendererBaseInput {
-  borderOverlayKeys: GridRendererInputOverlays["borderOverlayKeys"];
-  cells: GridRendererCellsSource;
-  clipboard: GridRendererInputClipboardInput;
-  fill: GridFrameFillModel;
-  headers: GridRendererInputHeaders;
-  referenceHighlights: GridFrameReferenceHighlightModel;
-  tables: GridRendererInputTables;
-}
-
-export interface SelectGridRendererBaseInput {
+export interface SelectGridRendererStoreAdapterInput {
   activeSheet: SpreadsheetStore["sheets"][string] | undefined;
   activeSheetId: SpreadsheetStore["activeSheetId"];
   cellFormulaRefs: SpreadsheetStore["conditionalFormatInputRefs"];
@@ -45,7 +26,7 @@ export interface SelectGridRendererBaseInput {
   thousandsSeparator: SpreadsheetStore["thousandsSeparator"];
 }
 
-export interface SelectGridRendererBaseInputDeps {
+export interface SelectGridRendererStoreAdapterDeps {
   reader: GridRendererCellReader;
 }
 
@@ -57,7 +38,7 @@ export function createGridRendererRenderKey({
   selection,
   spreadsheetTables,
 }: Pick<
-  SelectGridRendererBaseInput,
+  SelectGridRendererStoreAdapterInput,
   | "activeSheet"
   | "activeSheetId"
   | "editingCell"
@@ -84,7 +65,7 @@ export function createGridRendererRenderKey({
   });
 }
 
-export function selectGridRendererBaseInput(
+export function selectGridRendererStoreAdapter(
   {
     activeSheet,
     activeSheetId,
@@ -104,11 +85,11 @@ export function selectGridRendererBaseInput(
     spillAnchor,
     spreadsheetTables,
     thousandsSeparator,
-  }: SelectGridRendererBaseInput,
+  }: SelectGridRendererStoreAdapterInput,
   {
     reader,
-  }: SelectGridRendererBaseInputDeps,
-): GridRendererBaseInput {
+  }: SelectGridRendererStoreAdapterDeps,
+) {
   const displaySettings: GridRendererDisplaySettings = {
     dateOrderPreference,
     decimalSeparator,

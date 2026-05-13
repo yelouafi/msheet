@@ -1,6 +1,18 @@
 import { useMemo } from "react";
+import { useShallow } from "zustand/react/shallow";
+import {
+  createGridCellReadContext,
+  getGridCellReadModel,
+  getGridCellReadModels,
+} from "../store/grid-read-model";
+import { useSpreadsheetStore } from "../store/spreadsheet-store";
 import type { FreezePaneMetrics } from "./freeze-pane-layout";
-import { createGridRendererCellSource } from "./grid-renderer-cell-source";
+import {
+  createGridRendererCellSource,
+  type GridRendererCellReader,
+} from "./grid-renderer-cell-source";
+import { selectGridRendererStoreAdapter } from "./grid-renderer-store-adapter";
+import { selectGridRendererStoreInput } from "./grid-renderer-store-input-selector";
 import type { GridLayoutMetrics } from "./spreadsheet-ui-layout";
 import type { CellReadContext, CellReadModel } from "./spreadsheet-ui-session";
 import {
@@ -10,7 +22,13 @@ import {
   type GridWindowModel,
   type TableResizePreview,
 } from "./spreadsheet-ui-renderer";
-import { useGridRendererBaseInput } from "./use-grid-renderer-base-input";
+import { useGridRendererDerivedInput } from "./use-grid-renderer-derived-input";
+
+const GRID_RENDERER_CELL_READER: GridRendererCellReader = {
+  createReadContext: createGridCellReadContext,
+  getCellReadModel: getGridCellReadModel,
+  getCellReadModels: getGridCellReadModels,
+};
 
 export interface UseGridRendererInputOptions {
   fillPreview: GridFrameFillPreview | null;
@@ -27,27 +45,40 @@ export function useGridRendererInput({
   layout,
   tableResizePreview,
 }: UseGridRendererInputOptions): GridRendererInput<CellReadModel, CellReadContext> {
-  const rendererBaseInput = useGridRendererBaseInput();
+  const storeInput = useSpreadsheetStore(
+    useShallow(selectGridRendererStoreInput),
+  );
+  const derivedInput = useGridRendererDerivedInput();
 
   return useMemo(
-    () => createGridRendererInput({
-      ...rendererBaseInput,
-      cells: {
-        cellSource: createGridRendererCellSource(layout, rendererBaseInput.cells),
-      },
-      fillPreview,
-      freeze,
-      gridWindow,
-      layout,
-      tableResizePreview,
-    }),
+    () => {
+      const rendererParts = selectGridRendererStoreAdapter({
+        ...storeInput,
+        ...derivedInput,
+      }, {
+        reader: GRID_RENDERER_CELL_READER,
+      });
+
+      return createGridRendererInput({
+        ...rendererParts,
+        cells: {
+          cellSource: createGridRendererCellSource(layout, rendererParts.cells),
+        },
+        fillPreview,
+        freeze,
+        gridWindow,
+        layout,
+        tableResizePreview,
+      });
+    },
     [
+      derivedInput,
       fillPreview,
       freeze,
       gridWindow.renderTransaction,
       gridWindow.visibleWindow,
       layout,
-      rendererBaseInput,
+      storeInput,
       tableResizePreview,
     ],
   );

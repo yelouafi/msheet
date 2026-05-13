@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
   createGridRendererRenderKey,
-  selectGridRendererBaseInput,
-  type SelectGridRendererBaseInput,
-} from "../grid-renderer-base-input-selector";
+  selectGridRendererStoreAdapter,
+  type SelectGridRendererStoreAdapterInput,
+} from "../grid-renderer-store-adapter";
 import {
   selectGridRendererStoreInput,
   type GridRendererStoreSelectorState,
@@ -26,8 +26,8 @@ const selection: SelectionState = {
 
 const reader = {} as GridRendererCellReader;
 
-describe("grid renderer base input selector", () => {
-  it("builds canonical renderer base input from store-shaped input", () => {
+describe("grid renderer store adapter", () => {
+  it("builds renderer input pieces from store-shaped input", () => {
     const activeTable = createTable("table-1", "Revenue", "sheet-1");
     const otherSheetTable = createTable("table-2", "Ignored", "sheet-2");
     const conditionalFormatRefs = [createFormulaRef("A1")];
@@ -39,42 +39,42 @@ describe("grid renderer base input selector", () => {
       },
     });
 
-    const baseInput = selectGridRendererBaseInput(input, { reader });
-    const renderKey = JSON.parse(baseInput.cells.renderKey);
+    const rendererParts = selectGridRendererStoreAdapter(input, { reader });
+    const renderKey = JSON.parse(rendererParts.cells.renderKey);
 
-    expect(baseInput.cells.reader).toBe(reader);
-    expect(baseInput.cells.displaySettings).toEqual({
+    expect(rendererParts.cells.reader).toBe(reader);
+    expect(rendererParts.cells.displaySettings).toEqual({
       dateOrderPreference: "browser",
       decimalSeparator: ".",
       functionLanguage: "en",
       locale: "en-US",
       thousandsSeparator: ",",
     });
-    expect(baseInput.borderOverlayKeys).toEqual({
+    expect(rendererParts.borderOverlayKeys).toEqual({
       borderEdgesKey: JSON.stringify(input.activeSheet?.borderEdges),
       filteredRowsKey: JSON.stringify(input.activeSheet?.filteredRows),
       hiddenColumnsKey: JSON.stringify(input.activeSheet?.hiddenColumns),
       hiddenRowsKey: JSON.stringify(input.activeSheet?.hiddenRows),
       mergesKey: JSON.stringify(input.activeSheet?.merges),
     });
-    expect(baseInput.clipboard).toEqual({
+    expect(rendererParts.clipboard).toEqual({
       activeSheetId: "sheet-1",
       clipboard: null,
       clipboardMode: null,
       showClipboardOverlay: false,
     });
-    expect(baseInput.fill).toEqual({
+    expect(rendererParts.fill).toEqual({
       editingCell: { row: 4, col: 3 },
       selection,
       spillAnchor: null,
     });
-    expect(baseInput.headers).toBe(selection);
-    expect(baseInput.referenceHighlights).toEqual({
+    expect(rendererParts.headers).toBe(selection);
+    expect(rendererParts.referenceHighlights).toEqual({
       activeSheetName: "Sheet1",
       editingSheetName: "Sheet2",
       formulaRefs: conditionalFormatRefs,
     });
-    expect(baseInput.tables).toEqual({
+    expect(rendererParts.tables).toEqual({
       activeCell: selection.activeCell,
       activeSheetId: "sheet-1",
       editingCell: { row: 4, col: 3 },
@@ -97,7 +97,7 @@ describe("grid renderer base input selector", () => {
     const cellFormulaRefs = [createFormulaRef("B2")];
     const conditionalFormatInputRefs = [createFormulaRef("C3")];
 
-    const baseInput = selectGridRendererBaseInput(
+    const rendererParts = selectGridRendererStoreAdapter(
       createInput({
         cellFormulaRefs,
         conditionalFormatInputRefs,
@@ -105,7 +105,7 @@ describe("grid renderer base input selector", () => {
       { reader },
     );
 
-    expect(baseInput.referenceHighlights.formulaRefs).toBe(cellFormulaRefs);
+    expect(rendererParts.referenceHighlights.formulaRefs).toBe(cellFormulaRefs);
   });
 
   it("keeps render-key table payload scoped to the active sheet", () => {
@@ -181,8 +181,8 @@ describe("grid renderer base input selector", () => {
 });
 
 function createInput(
-  overrides: Partial<SelectGridRendererBaseInput> = {},
-): SelectGridRendererBaseInput {
+  overrides: Partial<SelectGridRendererStoreAdapterInput> = {},
+): SelectGridRendererStoreAdapterInput {
   return {
     activeSheet: createSheet("Sheet1"),
     activeSheetId: "sheet-1",
