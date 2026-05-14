@@ -53,6 +53,13 @@ export interface SpreadsheetTableColumnTotal {
   customFormula?: string;
 }
 
+export type SpreadsheetTableTotalRowCommand = {
+  kind: "setTableColumnTotal";
+  tableId: string;
+  columnIndex: number;
+  totalFunction: SpreadsheetTableTotalFunction;
+};
+
 export interface SpreadsheetTableFilter {
   criteria: Record<number, WorksheetFilterCriterion>;
   sort?: WorksheetFilterSort;

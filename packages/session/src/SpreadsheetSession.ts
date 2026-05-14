@@ -30,6 +30,7 @@ import type {
   SelectionState,
   SpreadsheetTable,
   SpreadsheetTableStyleOptions,
+  SpreadsheetTableTotalRowCommand,
   SpreadsheetTableTotalFunction,
   WorksheetColorTarget,
   WorksheetFilterCriterion,
@@ -2850,6 +2851,17 @@ export class SpreadsheetSession {
       () => this.engine.setTableColumnTotal(tableIdOrName, columnIdOrIndex, totalFunction),
       (table) => table !== null,
     );
+  }
+
+  executeTableTotalRowCommand(command: SpreadsheetTableTotalRowCommand): SpreadsheetTable | null {
+    switch (command.kind) {
+      case "setTableColumnTotal":
+        return this.setTableColumnTotal(
+          command.tableId,
+          command.columnIndex,
+          command.totalFunction,
+        );
+    }
   }
 
   setTableStyleOptions(

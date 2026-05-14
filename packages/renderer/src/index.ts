@@ -691,6 +691,7 @@ export {
 export {
   createGridTableTotalRowOverlayViewModel,
   type CreateGridTableTotalRowOverlayViewModelInput,
+  type GridTableTotalRowOverlayCommandModel,
   type GridTableTotalRowOverlayColumnSource,
   type GridTableTotalRowOverlayTableSource,
   type GridTableTotalRowOverlayViewModel,

@@ -129,6 +129,7 @@ export type {
   SpreadsheetTableSortKey,
   SpreadsheetTableSortResult,
   SpreadsheetTableStyleOptions,
+  SpreadsheetTableTotalRowCommand,
   SpreadsheetTableTotalFunction,
   Worksheet,
   WorksheetColorTarget,

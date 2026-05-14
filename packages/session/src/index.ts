@@ -173,6 +173,7 @@ export type {
   SpreadsheetTable,
   SpreadsheetTableColumnTotal,
   SpreadsheetTableStyleOptions,
+  SpreadsheetTableTotalRowCommand,
   SpreadsheetTableTotalFunction,
   Worksheet,
   WorksheetColorTarget,

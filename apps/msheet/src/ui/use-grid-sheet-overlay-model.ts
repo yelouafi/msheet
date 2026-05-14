@@ -3,7 +3,7 @@ import {
 } from "./filter-header-overlay-columns";
 import { useFilterHeaderMenuCommandDispatcher } from "./use-filter-header-menu-command-dispatcher";
 import { useFilterHeaderMenuState } from "./use-filter-header-menu-state";
-import { useTableTotalRowOverlayStoreBridge } from "./use-table-total-row-overlay-store-bridge";
+import { useTableTotalRowCommandDispatcher } from "./use-table-total-row-command-dispatcher";
 import type { AppGridRendererFilterHeaderMenuInput } from "./use-grid-renderer-input";
 import { useUiStrings } from "./ui-i18n";
 
@@ -17,9 +17,7 @@ export function useGridSheetOverlayModel() {
     toggleMenuForColumn,
   } = useFilterHeaderMenuState();
   const dispatchFilterHeaderMenuCommand = useFilterHeaderMenuCommandDispatcher();
-  const {
-    setTableColumnTotal,
-  } = useTableTotalRowOverlayStoreBridge();
+  const dispatchTableTotalRowCommand = useTableTotalRowCommandDispatcher();
   const filterHeaderMenu: AppGridRendererFilterHeaderMenuInput | null = menu
     ? {
         blanksLabel: t("filterMenu.blanks"),
@@ -40,7 +38,7 @@ export function useGridSheetOverlayModel() {
       toggleMenuForColumn,
     },
     tableTotalRow: {
-      setTableColumnTotal,
+      dispatchTableTotalRowCommand,
     },
   };
 }

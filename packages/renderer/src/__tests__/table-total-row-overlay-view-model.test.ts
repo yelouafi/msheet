@@ -28,14 +28,16 @@ describe("table total row overlay view model", () => {
     });
     const table = createTable();
 
-    expect(createGridTableTotalRowOverlayViewModel({
+    const model = createGridTableTotalRowOverlayViewModel({
       activeCell: { row: 3, col: 2 },
       activeSheetId: "sheet-1",
-      defaultTotalFunction: "none",
+      defaultTotalFunction: "none" as TotalFunction,
       layout,
       renderTransaction,
       tables: [table],
-    })).toEqual({
+    });
+
+    expect(model).toMatchObject({
       activeCell: { row: 3, col: 2 },
       buttonRect: {
         height: 24,
@@ -56,6 +58,12 @@ describe("table total row overlay view model", () => {
       tableId: "table-1",
       totalFunction: "sum",
     });
+    expect(model?.commands.createSetTotalCommand("none")).toEqual({
+      kind: "setTableColumnTotal",
+      tableId: "table-1",
+      columnIndex: 1,
+      totalFunction: "none",
+    });
   });
 
   it("returns null outside the active table total row", () => {
@@ -74,7 +82,7 @@ describe("table total row overlay view model", () => {
     expect(createGridTableTotalRowOverlayViewModel({
       activeCell: { row: 2, col: 2 },
       activeSheetId: "sheet-1",
-      defaultTotalFunction: "none",
+      defaultTotalFunction: "none" as TotalFunction,
       layout,
       renderTransaction,
       tables: [createTable()],
@@ -97,7 +105,7 @@ describe("table total row overlay view model", () => {
     expect(createGridTableTotalRowOverlayViewModel({
       activeCell: { row: 3, col: 2 },
       activeSheetId: "sheet-1",
-      defaultTotalFunction: "none",
+      defaultTotalFunction: "none" as TotalFunction,
       editingCell: { row: 3, col: 2 },
       layout,
       renderTransaction,

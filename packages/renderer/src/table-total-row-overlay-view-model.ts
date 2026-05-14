@@ -1,5 +1,10 @@
 import { normalizeBounds } from "@msheet/core/bounds";
-import type { CellCoord, CellRange } from "@msheet/core/types";
+import type {
+  CellCoord,
+  CellRange,
+  SpreadsheetTableTotalFunction,
+  SpreadsheetTableTotalRowCommand,
+} from "@msheet/core/types";
 import {
   getCellLayoutRect,
   type GridLayoutMetrics,
@@ -30,9 +35,17 @@ export interface GridTableTotalRowOverlayTableSource<TTotalFunction> {
   showTotals?: boolean;
 }
 
+export interface GridTableTotalRowOverlayCommandModel<
+  TTotalFunction extends SpreadsheetTableTotalFunction,
+> {
+  createSetTotalCommand: (
+    totalFunction: TTotalFunction,
+  ) => SpreadsheetTableTotalRowCommand;
+}
+
 export interface CreateGridTableTotalRowOverlayViewModelInput<
   TTable extends GridTableTotalRowOverlayTableSource<TTotalFunction>,
-  TTotalFunction,
+  TTotalFunction extends SpreadsheetTableTotalFunction,
 > {
   activeCell: CellCoord;
   activeSheetId: string;
@@ -45,11 +58,12 @@ export interface CreateGridTableTotalRowOverlayViewModelInput<
 
 export interface GridTableTotalRowOverlayViewModel<
   TTable,
-  TTotalFunction,
+  TTotalFunction extends SpreadsheetTableTotalFunction,
 > {
   activeCell: CellCoord;
   buttonRect: LayoutRect;
   columnIndex: number;
+  commands: GridTableTotalRowOverlayCommandModel<TTotalFunction>;
   id: string;
   kind: "table-total-row-picker";
   menuRect: LayoutRect;
@@ -60,7 +74,7 @@ export interface GridTableTotalRowOverlayViewModel<
 
 export function createGridTableTotalRowOverlayViewModel<
   TTable extends GridTableTotalRowOverlayTableSource<TTotalFunction>,
-  TTotalFunction,
+  TTotalFunction extends SpreadsheetTableTotalFunction,
 >({
   activeCell,
   activeSheetId,
@@ -116,6 +130,14 @@ export function createGridTableTotalRowOverlayViewModel<
       activeCell,
       buttonRect,
       columnIndex,
+      commands: {
+        createSetTotalCommand: (totalFunction) => ({
+          kind: "setTableColumnTotal",
+          tableId: table.id,
+          columnIndex,
+          totalFunction,
+        }),
+      },
       id: `table-total-row-picker:${table.id}:${columnIndex}`,
       kind: "table-total-row-picker",
       menuRect,

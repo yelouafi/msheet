@@ -2,6 +2,7 @@ import { memo, useCallback, useEffect, useRef, useState } from "react";
 import { CheckIcon, ChevronDownIcon } from "./icons";
 import type {
   SpreadsheetTable,
+  SpreadsheetTableTotalRowCommand,
   SpreadsheetTableTotalFunction,
 } from "./spreadsheet-ui-session";
 import type { GridTableTotalRowOverlayViewModel } from "./spreadsheet-ui-renderer";
@@ -9,7 +10,6 @@ import {
   TABLE_TOTAL_FUNCTION_LABEL_KEYS,
   TABLE_TOTAL_FUNCTION_OPTIONS,
 } from "./table-total-functions";
-import type { TableTotalRowOverlayStoreBridge } from "./use-table-total-row-overlay-store-bridge";
 import { useUiStrings } from "./ui-i18n";
 
 const TABLE_TOTAL_MENU_OWNER_ID = "table-total-row-menu";
@@ -21,12 +21,12 @@ type TableTotalFunctionPickerModel = GridTableTotalRowOverlayViewModel<
 
 export interface TableTotalRowOverlayProps {
   model: TableTotalFunctionPickerModel | null;
-  setTableColumnTotal: TableTotalRowOverlayStoreBridge["setTableColumnTotal"];
+  dispatchTableTotalRowCommand: (command: SpreadsheetTableTotalRowCommand) => void;
 }
 
 export const TableTotalRowOverlay = memo(function TableTotalRowOverlay({
   model,
-  setTableColumnTotal,
+  dispatchTableTotalRowCommand,
 }: TableTotalRowOverlayProps) {
   const { t } = useUiStrings();
   const [open, setOpen] = useState(false);
@@ -64,9 +64,9 @@ export const TableTotalRowOverlay = memo(function TableTotalRowOverlay({
     value: SpreadsheetTableTotalFunction,
   ) => {
     if (!model) return;
-    setTableColumnTotal(model.table.id, model.columnIndex, value);
+    dispatchTableTotalRowCommand(model.commands.createSetTotalCommand(value));
     setOpen(false);
-  }, [model, setTableColumnTotal]);
+  }, [dispatchTableTotalRowCommand, model]);
 
   if (!model) return null;
 

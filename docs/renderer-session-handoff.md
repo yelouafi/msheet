@@ -79,7 +79,7 @@ The remaining input gap is the second argument to `createGridRendererInputFromSe
 React -> raw SpreadsheetSession + transitional host/runtime inputs -> renderer derives models
 ```
 
-The output/view-model migration is also unfinished. Filter header buttons, the active filter menu read model, and the table total-row picker are now renderer-produced view models, but React/app still owns transitional DOM menu state/actions, menu labels, and table-total action callbacks.
+The output/view-model migration is also unfinished. Filter header buttons, the active filter menu read model, and the table total-row picker are now renderer-produced view models. Filter menu commands and table total-row picker commands are now semantic descriptors dispatched mechanically by React. React/app still owns transitional DOM menu state, focus, labels, keyboard handling, and some non-overlay toolbar/context-menu commands.
 
 ## Important Distinction
 
@@ -258,16 +258,20 @@ renderer/session input
 
 React should render DOM elements because browser inputs, buttons, menus, and focus still live in the DOM. But React should not decide where they belong, whether they should exist, or what spreadsheet entity they represent.
 
-View models may own semantic callbacks. React should own DOM mechanics.
+View models may own semantic command descriptors. React should own DOM mechanics.
 
 Good:
 
 ```ts
 {
   kind: "tableTotalPicker",
-  actions: {
-    setTotalFunction: (fn) => session.setTableColumnTotal(tableId, columnId, fn),
-    close: () => renderer.closeOverlay("tableTotalPicker"),
+  commands: {
+    createSetTotalCommand: (fn) => ({
+      kind: "setTableColumnTotal",
+      tableId,
+      columnIndex,
+      totalFunction: fn,
+    }),
   },
 }
 ```
@@ -275,34 +279,19 @@ Good:
 React wiring should be mechanical:
 
 ```tsx
-onChange={(fn) => model.actions.setTotalFunction(fn)}
+onChange={(fn) => dispatchTableTotalRowCommand(model.commands.createSetTotalCommand(fn))}
 ```
 
 React should still handle DOM-only details such as refs, stopping propagation, menu keyboard navigation, and focus restoration.
 
-Longer term, command descriptors may be cleaner than callbacks:
-
-```ts
-{
-  kind: "tableTotalPicker",
-  commands: {
-    setTotalFunction: {
-      type: "table.setColumnTotal",
-      tableId,
-      columnId,
-    },
-  },
-}
-```
-
-Then React dispatches the command without knowing the spreadsheet rule. This avoids renderer view models closing over app objects, but it adds ceremony. Near term, semantic callbacks are acceptable when they call session/renderer commands directly.
+Command descriptors avoid renderer view models closing over app objects while keeping React out of spreadsheet rules.
 
 ### Current Transitional Areas
 
 - `sheetOverlays` is no longer passed into `createGridRendererInputFromSession(...)`; the lower-level `createGridRendererInput(...)` still has a direct sheet-overlay input for non-session callers/tests.
-- Filter header buttons and the active filter menu read model are renderer-produced from session-owned filter models, but DOM focus/open state, labels, and menu actions are still app/React-owned.
-- Table total picker/dropdown is renderer-produced from the table model, but not all related action ownership is finalized.
-- Some overlay actions/handlers still originate as app bridge objects.
+- Filter header buttons and the active filter menu read model are renderer-produced from session-owned filter models, but DOM focus/open state, labels, and menu lifecycle are still app/React-owned.
+- Table total picker/dropdown is renderer-produced from the table model and now carries a semantic `createSetTotalCommand` descriptor.
+- Some non-overlay actions/handlers still originate as app bridge objects.
 - Some placement/visibility decisions are still coupled to React hooks or app-level bridge code.
 
 ### Target Overlay/View-Model Shape
@@ -379,12 +368,15 @@ This milestone is complete on the session-backed path. The next cleanup is to ke
 
 5. Normalize action handling.
 
-Short term, view models may carry callbacks that call session/renderer actions directly. Longer term, prefer command descriptors where useful, so React dispatches a renderer/session command instead of owning spreadsheet meaning.
+Prefer command descriptors where useful, so React dispatches a renderer/session command instead of owning spreadsheet meaning.
 
-Acceptable callback meanings:
+Current command descriptor meanings:
 
 - set this table total function
 - apply this filter/sort command
+
+Acceptable DOM/runtime callback meanings:
+
 - open or close this renderer overlay
 - commit/cancel this renderer-owned interaction
 
