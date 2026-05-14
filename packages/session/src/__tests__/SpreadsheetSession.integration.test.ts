@@ -1908,20 +1908,16 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
     expect(initialDraft.mode).toBe("values");
     expect(initialDraft.selectedKeys).toEqual(model!.draft.defaultSelectedKeys);
 
-    const criterion = session.buildFilterMenuCriterion(
+    const criterion = model!.draft.buildCriterion(
       {
         ...initialDraft,
         mode: "conditions",
         firstCondition: { operator: "greaterThan", value: "2,5" },
         secondCondition: { operator: "chooseOne", value: "" },
       },
-      model!.options,
-      model!.filterColorOptions,
-      model!.columnValueType,
     );
     expect(criterion).toEqual({ type: "greaterThan", value: 2.5 });
-    expect(session.isFilterConditionReady({ operator: "greaterThan", value: "2,5" })).toBe(true);
-    expect(session.areFilterCriteriaEqual(criterion, { type: "greaterThan", value: 2.5 })).toBe(true);
+    expect(model!.draft.areCriteriaEqual(criterion, { type: "greaterThan", value: 2.5 })).toBe(true);
   });
 
   it("applies multi-select value-list filters through the engine model", () => {

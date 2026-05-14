@@ -207,17 +207,14 @@ The menu model now also carries the condition-menu read helpers that used to be 
 - default selected keys
 - available condition operators with `needsValue` metadata
 - default condition value operator
+- criterion builder for the user's transient draft
+- criterion equality helper for dirty/auto-apply behavior
 
-React still owns the transient form draft while the menu is open, but it no longer asks the store to derive those condition-menu options/defaults.
+React still owns the transient form draft while the menu is open, but it no longer asks the app store to derive filter-menu business rules. The old `use-filter-header-condition-store-bridge` and filter-menu derived callback helper are gone.
 
-7. Continue shrinking filter-menu command/app callbacks.
+7. Continue shrinking filter-menu command callbacks.
 
-The remaining app-side filter menu bridge is now limited to:
-
-- building an applyable criterion from the user's transient draft
-- comparing draft/current criteria for dirty/auto-apply behavior
-
-Those still call the app store/session facade today. A later slice should move this behind a renderer/session-owned menu interaction model or command descriptor so React renders the menu and dispatches semantic actions without knowing filter business rules.
+The remaining filter-menu app callbacks are command side effects: sort, sort by color, apply criterion, clear filter, close menu, and focus return. React still wires those because they touch DOM menu lifecycle or dispatch commands into the current store/session facade. A later slice should turn the spreadsheet commands into renderer/session-owned command descriptors so React renders and dispatches them mechanically.
 
 8. Revisit the remaining second argument to `createGridRendererInputFromSession`.
 

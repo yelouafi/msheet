@@ -111,6 +111,13 @@ export interface FilterMenuConditionOperatorModel {
 }
 
 export interface FilterHeaderMenuDraftModel {
+  areCriteriaEqual: (
+    left: WorksheetFilterCriterion | null | undefined,
+    right: WorksheetFilterCriterion | null | undefined,
+  ) => boolean;
+  buildCriterion: (
+    draftInput: FilterMenuDraftInput,
+  ) => WorksheetFilterCriterion | null | undefined;
   conditionOperators: FilterMenuConditionOperatorModel[];
   defaultConditionValueOperator: FilterMenuConditionOperator;
   defaultSelectedKeys: Set<string>;

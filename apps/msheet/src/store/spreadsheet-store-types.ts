@@ -5,10 +5,6 @@ import type {
   CellData,
   CellFormat,
   ConditionalFormatCondition,
-  FilterColumnValueType,
-  FilterHeaderColorOption,
-  FilterHeaderOption,
-  FilterMenuDraftInput,
   NamedRange,
   RectBounds,
   SelectionRange,
@@ -266,16 +262,6 @@ export interface SpreadsheetStore {
   showHiddenRows: () => void;
   hideColumns: () => void;
   showHiddenColumns: () => void;
-  buildFilterMenuCriterion: (
-    draft: FilterMenuDraftInput,
-    options: FilterHeaderOption[],
-    filterColorOptions: FilterHeaderColorOption[],
-    columnValueType: FilterColumnValueType,
-  ) => WorksheetFilterCriterion | null | undefined;
-  areFilterCriteriaEqual: (
-    left: WorksheetFilterCriterion | null | undefined,
-    right: WorksheetFilterCriterion | null | undefined,
-  ) => boolean;
   canCreateRangeFilter: () => boolean;
   createRangeFilterFromSelection: () => boolean;
   canFilterBySelectedCellValue: () => boolean;

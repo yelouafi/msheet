@@ -83,9 +83,6 @@ export function FilterHeaderMenu({
     areCriteriaEqual,
   } = useFilterHeaderMenuModel({
     draft,
-    options,
-    filterColorOptions,
-    columnValueType,
   });
   const {
     autoApply,

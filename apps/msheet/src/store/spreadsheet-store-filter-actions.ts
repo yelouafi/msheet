@@ -3,8 +3,6 @@ import { session } from "./spreadsheet-runtime";
 
 type SpreadsheetStoreFilterActions = Pick<
   SpreadsheetStore,
-  | "buildFilterMenuCriterion"
-  | "areFilterCriteriaEqual"
   | "canCreateRangeFilter"
   | "createRangeFilterFromSelection"
   | "canFilterBySelectedCellValue"
@@ -26,10 +24,6 @@ export function createSpreadsheetStoreFilterActions(
   hideClipboardOverlay: () => void,
 ): SpreadsheetStoreFilterActions {
   return {
-    buildFilterMenuCriterion: (draft, options, filterColorOptions, columnValueType) =>
-      session.buildFilterMenuCriterion(draft, options, filterColorOptions, columnValueType),
-    areFilterCriteriaEqual: (left, right) =>
-      session.areFilterCriteriaEqual(left, right),
     canCreateRangeFilter: () => session.canCreateRangeFilter(),
     createRangeFilterFromSelection: () => {
       const created = session.createRangeFilterFromSelection();

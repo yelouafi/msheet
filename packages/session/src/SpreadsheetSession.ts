@@ -4166,6 +4166,13 @@ export class SpreadsheetSession {
     const conditionOperators = this.getFilterConditionOperatorModels(model.columnValueType);
 
     return {
+      areCriteriaEqual: (left, right) => this.areFilterCriteriaEqual(left, right),
+      buildCriterion: (draftInput) => this.buildFilterMenuCriterion(
+        draftInput,
+        model.options,
+        model.filterColorOptions,
+        model.columnValueType,
+      ),
       conditionOperators,
       defaultConditionValueOperator: this.getDefaultFilterConditionValueOperator(
         model.columnValueType,
