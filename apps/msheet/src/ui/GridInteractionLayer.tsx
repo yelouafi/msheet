@@ -1,19 +1,19 @@
-import { memo, useCallback } from "react";
+import { memo } from "react";
 import { CellEditor } from "./CellEditor";
-import { FilterHeaderOverlay } from "./FilterHeaderOverlay";
+import { FilterHeaderOverlay, type FilterHeaderOverlayProps } from "./FilterHeaderOverlay";
 import { GridContextMenuLayer } from "./GridContextMenuLayer";
-import { TableTotalRowOverlay } from "./TableTotalRowOverlay";
+import { TableTotalRowOverlay, type TableTotalRowOverlayProps } from "./TableTotalRowOverlay";
 import type { GridContextMenuState } from "./grid-context-menu-types";
 import {
   type GridInteractionLayerHostModel,
   type GridWindowModel,
 } from "./spreadsheet-ui-renderer";
-import type {
-  CellDisplayResolver,
-  FilterCellDisplayResolver,
-} from "./spreadsheet-ui-session";
 import type { GridLayoutMetrics } from "./spreadsheet-ui-layout";
-import { useGridSheetOverlayModel } from "./use-grid-sheet-overlay-model";
+
+export interface GridInteractionLayerSheetOverlayProps {
+  filterHeader: FilterHeaderOverlayProps;
+  tableTotalRow: TableTotalRowOverlayProps;
+}
 
 interface GridInteractionLayerProps {
   cols: number;
@@ -23,8 +23,8 @@ interface GridInteractionLayerProps {
   gridWindow: GridWindowModel;
   host: GridInteractionLayerHostModel;
   layout: GridLayoutMetrics;
-  resolveMeasuredDisplay: CellDisplayResolver;
   rows: number;
+  sheetOverlay: GridInteractionLayerSheetOverlayProps;
   onCloseContextMenu: () => void;
 }
 
@@ -36,20 +36,10 @@ export const GridInteractionLayer = memo(function GridInteractionLayer({
   gridWindow,
   host,
   layout,
-  resolveMeasuredDisplay,
   rows,
+  sheetOverlay,
   onCloseContextMenu,
 }: GridInteractionLayerProps) {
-  const resolveFilterDisplayText = useCallback<FilterCellDisplayResolver>(
-    (cell) => resolveMeasuredDisplay(cell).text,
-    [resolveMeasuredDisplay],
-  );
-  const sheetOverlay = useGridSheetOverlayModel({
-    gridWindow,
-    layout,
-    resolveDisplayText: resolveFilterDisplayText,
-  });
-
   return (
     <div
       data-testid={host.testId}

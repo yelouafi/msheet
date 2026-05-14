@@ -101,6 +101,19 @@ describe("grid renderer runtime", () => {
         editingSheetName: "Sheet1",
         formulaRefs: [],
       },
+      sheetOverlays: {
+        filterHeaderSources: [{
+          col: 1,
+          filtered: true,
+          headerLabel: "Status",
+          headerRow: 0,
+          sorted: false,
+          target: "range-filter",
+          targetKey: "range:sheet-1",
+          targetKind: "range",
+        }],
+        tableTotalRow: null,
+      },
       tables: {
         activeCell: selection.activeCell,
         activeSheetId: "sheet-1",
@@ -134,6 +147,14 @@ describe("grid renderer runtime", () => {
     );
     expect(runtime.viewportCanvasModel.frameModel).toBe(runtime.frameModel);
     expect(runtime.viewportCanvasModel.paintCacheKey).toBe("font-v1");
+    expect(runtime.sheetOverlayModel.filterHeaderButtons[0]).toMatchObject({
+      col: 1,
+      filtered: true,
+      headerLabel: "Status",
+      id: "filter-header-button:range:sheet-1:1",
+      target: "range-filter",
+      targetKey: "range:sheet-1",
+    });
     expect(runtime.surfaceResolverModel.getCellFromPoint(
       10 + chrome.rowHeaderWidth + 12,
       20 + chrome.columnHeaderHeight + 10,

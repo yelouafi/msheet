@@ -1,4 +1,5 @@
 import {
+  useCallback,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -23,6 +24,7 @@ import { useGridActiveSheetKeysStoreBridge } from "./use-grid-active-sheet-keys-
 import { useGridDimensionsStoreBridge } from "./use-grid-dimensions-store-bridge";
 import { useGridDisplayResolverStoreBridge } from "./use-grid-display-resolver-store-bridge";
 import { useGridEditorStateStoreBridge } from "./use-grid-editor-state-store-bridge";
+import type { FilterCellDisplayResolver } from "./spreadsheet-ui-session";
 import { getFreezePaneMetrics } from "./freeze-pane-layout";
 import { useActiveFreezePaneStoreBridge } from "./use-active-freeze-pane-store-bridge";
 import {
@@ -30,6 +32,7 @@ import {
 } from "./spreadsheet-ui-renderer";
 import { useGridRendererInput } from "./use-grid-renderer-input";
 import { useGridRuntime } from "./use-grid-runtime";
+import { useGridSheetOverlayModel } from "./use-grid-sheet-overlay-model";
 
 export function useGridController() {
   const {
@@ -105,6 +108,14 @@ export function useGridController() {
     viewportRuntime: gridRuntime,
   });
   const gridWindow = gridWindowController.model;
+  const resolveFilterDisplayText = useCallback<FilterCellDisplayResolver>(
+    (cell) => resolveMeasuredDisplay(cell).text,
+    [resolveMeasuredDisplay],
+  );
+  const sheetOverlayController = useGridSheetOverlayModel({
+    gridWindow,
+    resolveDisplayText: resolveFilterDisplayText,
+  });
 
   const pointModel = useGridSurfacePointModel({
     gridRef,
@@ -121,6 +132,7 @@ export function useGridController() {
     freeze,
     gridWindow,
     layout,
+    sheetOverlays: sheetOverlayController.input,
     tableResizePreview: dragModel.tableResizePreview,
   });
   const rendererRuntimeModel = useMemo(
@@ -221,8 +233,17 @@ export function useGridController() {
       layout,
       gridWindow,
       host: rendererRuntimeModel.gridRootHostModel.interactionLayer,
-      resolveMeasuredDisplay,
       rows,
+      sheetOverlay: {
+        filterHeader: {
+          ...sheetOverlayController.filterHeader,
+          buttons: rendererRuntimeModel.sheetOverlayModel.filterHeaderButtons,
+        },
+        tableTotalRow: {
+          ...sheetOverlayController.tableTotalRow,
+          model: rendererRuntimeModel.sheetOverlayModel.tableTotalRowPicker,
+        },
+      },
       onCloseContextMenu: closeContextMenu,
     },
     rootProps,

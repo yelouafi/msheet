@@ -19,7 +19,7 @@ type TableTotalFunctionPickerModel = GridTableTotalRowOverlayViewModel<
   SpreadsheetTableTotalFunction
 >;
 
-interface TableTotalRowOverlayProps {
+export interface TableTotalRowOverlayProps {
   model: TableTotalFunctionPickerModel | null;
   setTableColumnTotal: TableTotalRowOverlayStoreBridge["setTableColumnTotal"];
 }

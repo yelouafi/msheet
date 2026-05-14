@@ -14,15 +14,39 @@ import {
 import { selectGridRendererStoreAdapter } from "./grid-renderer-store-adapter";
 import { selectGridRendererStoreInput } from "./grid-renderer-store-input-selector";
 import type { GridLayoutMetrics } from "./spreadsheet-ui-layout";
-import type { CellReadContext, CellReadModel } from "./spreadsheet-ui-session";
+import type {
+  CellReadContext,
+  CellReadModel,
+  SpreadsheetTable,
+  SpreadsheetTableTotalFunction,
+  WorksheetFilterSort,
+  WorksheetFilterTarget,
+} from "./spreadsheet-ui-session";
 import {
   createGridRendererInput,
   type GridFrameFillPreview,
   type GridRendererInput,
+  type GridRendererInputSheetOverlays,
   type GridWindowModel,
   type TableResizePreview,
 } from "./spreadsheet-ui-renderer";
 import { useGridRendererDerivedInput } from "./use-grid-renderer-derived-input";
+
+export type AppGridRendererInput = GridRendererInput<
+  CellReadModel,
+  CellReadContext,
+  WorksheetFilterTarget,
+  WorksheetFilterSort,
+  SpreadsheetTableTotalFunction,
+  SpreadsheetTable
+>;
+
+export type AppGridRendererInputSheetOverlays = GridRendererInputSheetOverlays<
+  WorksheetFilterTarget,
+  WorksheetFilterSort,
+  SpreadsheetTableTotalFunction,
+  SpreadsheetTable
+>;
 
 const GRID_RENDERER_CELL_READER: GridRendererCellReader = {
   createReadContext: createGridCellReadContext,
@@ -35,6 +59,7 @@ export interface UseGridRendererInputOptions {
   freeze: FreezePaneMetrics;
   gridWindow: GridWindowModel;
   layout: GridLayoutMetrics;
+  sheetOverlays: AppGridRendererInputSheetOverlays;
   tableResizePreview: TableResizePreview | null;
 }
 
@@ -43,8 +68,9 @@ export function useGridRendererInput({
   freeze,
   gridWindow,
   layout,
+  sheetOverlays,
   tableResizePreview,
-}: UseGridRendererInputOptions): GridRendererInput<CellReadModel, CellReadContext> {
+}: UseGridRendererInputOptions): AppGridRendererInput {
   const storeInput = useSpreadsheetStore(
     useShallow(selectGridRendererStoreInput),
   );
@@ -68,6 +94,7 @@ export function useGridRendererInput({
         freeze,
         gridWindow,
         layout,
+        sheetOverlays,
         tableResizePreview,
       });
     },
@@ -78,6 +105,7 @@ export function useGridRendererInput({
       gridWindow.renderTransaction,
       gridWindow.visibleWindow,
       layout,
+      sheetOverlays,
       storeInput,
       tableResizePreview,
     ],

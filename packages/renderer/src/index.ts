@@ -450,6 +450,7 @@ export {
   type GridRendererInputClipboardInput,
   type GridRendererInputHeaders,
   type GridRendererInputOverlays,
+  type GridRendererInputSheetOverlays,
   type GridRendererInputTables,
 } from "./grid-renderer-input";
 export {

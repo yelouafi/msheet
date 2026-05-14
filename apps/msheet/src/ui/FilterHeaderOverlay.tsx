@@ -9,7 +9,7 @@ import type {
   FilterHeaderMenuState,
 } from "./filter-header-overlay-model-derived";
 
-interface FilterHeaderOverlayProps {
+export interface FilterHeaderOverlayProps {
   activeMenuTargetKey: string | null;
   buttons: FilterHeaderOverlayColumn[];
   closeMenu: () => void;

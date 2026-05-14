@@ -50,6 +50,7 @@ import {
 } from "./grid-window-runtime-controller";
 import type { GridWindowModel } from "./grid-window-model";
 import type { CanvasCellSourceReadModel } from "./sheet-canvas-cell-model";
+import type { GridTableTotalRowOverlayTableSource } from "./table-total-row-overlay-view-model";
 import type {
   FreezePaneMetrics,
   RenderSurfaceChrome,
@@ -389,9 +390,26 @@ export interface GridRuntime<
   update: <
     TReadModel extends CanvasCellSourceReadModel,
     TReadContext,
+    TFilterTarget = unknown,
+    TSort = unknown,
+    TTotalFunction = unknown,
+    TTable extends GridTableTotalRowOverlayTableSource<TTotalFunction> =
+      GridTableTotalRowOverlayTableSource<TTotalFunction>,
   >(
-    input: GridRendererRuntimeInput<TReadModel, TReadContext>,
-  ) => GridRendererRuntimeModel;
+    input: GridRendererRuntimeInput<
+      TReadModel,
+      TReadContext,
+      TFilterTarget,
+      TSort,
+      TTotalFunction,
+      TTable
+    >,
+  ) => GridRendererRuntimeModel<
+    TFilterTarget,
+    TSort,
+    TTotalFunction,
+    TTable
+  >;
 }
 
 export function createGridRuntime<
@@ -794,11 +812,36 @@ export function createGridRuntime<
     syncHostState,
     syncWindowHostState,
     syncWindowState,
-    update: (input) => {
+    update: <
+      TReadModel extends CanvasCellSourceReadModel,
+      TReadContext,
+      TFilterTarget = unknown,
+      TSort = unknown,
+      TTotalFunction = unknown,
+      TTable extends GridTableTotalRowOverlayTableSource<TTotalFunction> =
+        GridTableTotalRowOverlayTableSource<TTotalFunction>,
+    >(
+      input: GridRendererRuntimeInput<
+        TReadModel,
+        TReadContext,
+        TFilterTarget,
+        TSort,
+        TTotalFunction,
+        TTable
+      >,
+    ) => {
       assertNotDisposed(status);
-      rendererModel = createGridRendererRuntimeModel(input);
+      const nextModel = createGridRendererRuntimeModel<
+        TReadModel,
+        TReadContext,
+        TFilterTarget,
+        TSort,
+        TTotalFunction,
+        TTable
+      >(input);
+      rendererModel = nextModel;
       requestRepaint();
-      return rendererModel;
+      return nextModel;
     },
   };
 

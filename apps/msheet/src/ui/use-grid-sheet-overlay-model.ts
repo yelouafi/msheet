@@ -1,13 +1,7 @@
 import { useEffect, useMemo } from "react";
-import { createGridSheetOverlayViewModel } from "./spreadsheet-ui-renderer";
-import type { GridLayoutMetrics } from "./spreadsheet-ui-layout";
 import type { GridWindowModel } from "./spreadsheet-ui-renderer";
 import type {
   FilterCellDisplayResolver,
-  SpreadsheetTable,
-  SpreadsheetTableTotalFunction,
-  WorksheetFilterSort,
-  WorksheetFilterTarget,
 } from "./spreadsheet-ui-session";
 import {
   getFilterHeaderOverlaySources,
@@ -16,17 +10,16 @@ import {
 import { useFilterHeaderMenuState } from "./use-filter-header-menu-state";
 import { useFilterHeaderOverlayModel } from "./use-filter-header-overlay-model";
 import { useTableTotalRowOverlayStoreBridge } from "./use-table-total-row-overlay-store-bridge";
+import type { AppGridRendererInputSheetOverlays } from "./use-grid-renderer-input";
 import { useUiStrings } from "./ui-i18n";
 
 interface UseGridSheetOverlayModelOptions {
   gridWindow: GridWindowModel;
-  layout: GridLayoutMetrics;
   resolveDisplayText: FilterCellDisplayResolver;
 }
 
 export function useGridSheetOverlayModel({
   gridWindow,
-  layout,
   resolveDisplayText,
 }: UseGridSheetOverlayModelOptions) {
   const { renderTransaction, visibleWindow } = gridWindow;
@@ -66,16 +59,9 @@ export function useGridSheetOverlayModel({
     [filterHeaderModels],
   );
 
-  const model = useMemo(
-    () => createGridSheetOverlayViewModel<
-      WorksheetFilterTarget,
-      WorksheetFilterSort,
-      SpreadsheetTable,
-      SpreadsheetTableTotalFunction
-    >({
+  const input = useMemo<AppGridRendererInputSheetOverlays>(
+    () => ({
       filterHeaderSources,
-      layout,
-      renderTransaction,
       tableTotalRow: {
         activeCell,
         activeSheetId,
@@ -89,16 +75,14 @@ export function useGridSheetOverlayModel({
       activeSheetId,
       editingCell,
       filterHeaderSources,
-      layout,
-      renderTransaction,
       tables,
     ],
   );
 
   return {
+    input,
     filterHeader: {
       activeMenuTargetKey: menu ? getFilterHeaderTargetKey(menu.target) : null,
-      buttons: model.filterHeaderButtons,
       closeMenu,
       filterMenuActions,
       menu,
@@ -107,7 +91,6 @@ export function useGridSheetOverlayModel({
       toggleMenuForColumn,
     },
     tableTotalRow: {
-      model: model.tableTotalRowPicker,
       setTableColumnTotal,
     },
   };
