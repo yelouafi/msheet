@@ -118,6 +118,7 @@ export type {
   SpreadsheetSpecialCellOptions,
   SpreadsheetSpecialCellValueType,
   SpreadsheetPasteSpecialMode,
+  SpreadsheetReferenceHighlightSource,
   SpreadsheetSettings,
   SpreadsheetTable,
   SpreadsheetTableRemoveDuplicatesResult,

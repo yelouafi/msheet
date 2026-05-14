@@ -47,7 +47,6 @@ function syncStoreFromRuntime(): void {
     ...composeStoreState(),
     formulaAutocompleteIndex: -1,
     formulaSignatureOptionIndex: -1,
-    conditionalFormatInputRefs: [],
   });
 }
 
@@ -105,7 +104,6 @@ export const useSpreadsheetStore = create<SpreadsheetStore>((set, _get) => {
     ...composeStoreState(),
     formulaAutocompleteIndex: -1,
     formulaSignatureOptionIndex: -1,
-    conditionalFormatInputRefs: [],
 
     setDisplayLanguage: (value) => {
       displayLanguageSetting = normalizeDisplayLanguageSetting(value);

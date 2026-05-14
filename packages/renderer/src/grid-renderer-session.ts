@@ -56,15 +56,10 @@ export interface GridRendererSessionDisplaySettings {
   thousandsSeparator: string;
 }
 
-export interface GridRendererSessionUiState {
-  conditionalFormatInputRefs?: readonly ReferenceHighlight[];
-}
-
 export interface GridRendererSession {
+  getActiveReferenceHighlights: () => readonly ReferenceHighlight[];
   getDisplaySettings: () => GridRendererSessionDisplaySettings;
   getDocumentState: () => GridRendererSessionDocumentState;
-  getFormulaRefs?: () => readonly ReferenceHighlight[];
-  getRendererUiState?: () => GridRendererSessionUiState;
   getState: () => GridRendererSessionState;
   getStoredCellData: (
     row: number,
@@ -239,15 +234,13 @@ export function createGridRendererReferenceHighlightsFromSession(
 ): GridFrameReferenceHighlightModel {
   const { activeSheetId, editingSheetId } = session.getState();
   const { sheets } = session.getDocumentState();
-  const { conditionalFormatInputRefs = [] } = session.getRendererUiState?.() ?? {};
-  const formulaRefs = session.getFormulaRefs?.() ?? [];
 
   return {
     activeSheetName: sheets[activeSheetId]?.name,
     editingSheetName: editingSheetId
       ? sheets[editingSheetId]?.name
       : sheets[activeSheetId]?.name,
-    formulaRefs: formulaRefs.length > 0 ? formulaRefs : conditionalFormatInputRefs,
+    formulaRefs: session.getActiveReferenceHighlights(),
   };
 }
 

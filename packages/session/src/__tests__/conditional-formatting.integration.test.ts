@@ -506,6 +506,20 @@ describe("conditional formatting", () => {
         { row: 1, col: 1 },
       ],
     });
+    session.setReferenceHighlightSource({
+      kind: "conditionalFormat",
+      target: "applyRange",
+      ranges,
+    });
+    expect(session.getActiveReferenceHighlights()[0]).toMatchObject({
+      label: "A1:B2",
+      cells: [
+        { row: 0, col: 0 },
+        { row: 0, col: 1 },
+        { row: 1, col: 0 },
+        { row: 1, col: 1 },
+      ],
+    });
 
     expect(session.getFormulaArgumentSeparator()).toBe(";");
     expect(session.normalizeConditionalFormulaInputForUi("SOMME(A1;1,5)")).toBe("=SUM(A1,1.5)");
@@ -529,6 +543,20 @@ describe("conditional formatting", () => {
       { row: 1, col: 0 },
       { row: 1, col: 1 },
     ]);
+    session.setReferenceHighlightSource({
+      kind: "conditionalFormat",
+      target: "formulaInput",
+      input: "=Sales",
+    });
+    expect(session.getActiveReferenceHighlights().find((ref) => ref.label === "Sales")?.cells)
+      .toEqual([
+        { row: 0, col: 0 },
+        { row: 0, col: 1 },
+        { row: 1, col: 0 },
+        { row: 1, col: 1 },
+      ]);
+    session.clearReferenceHighlightSource("conditionalFormat");
+    expect(session.getActiveReferenceHighlights()).toEqual([]);
 
     const inserted = session.startConditionalFormulaReferenceEdit({
       value: "7",

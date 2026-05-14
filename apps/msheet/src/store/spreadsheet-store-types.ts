@@ -16,7 +16,6 @@ import type {
   FilterMenuConditionOperatorKey,
   FilterMenuDraftInput,
   FilterMenuDraftState,
-  FormulaRef,
   NamedRange,
   RectBounds,
   SelectionRange,
@@ -109,7 +108,6 @@ export interface SpreadsheetStore {
   formulaAutocompleteIndex: number;
   formulaSignatureOptionIndex: number;
   formulaReady: boolean;
-  conditionalFormatInputRefs: FormulaRef[];
   recentGoToTargets: string[];
 
   // Cell actions
@@ -257,7 +255,6 @@ export interface SpreadsheetStore {
   extendFormulaRef: (coord: CellCoord) => void;
   moveFormulaRef: (dRow: number, dCol: number, extend: boolean) => void;
   finishFormulaRef: () => void;
-  setConditionalFormatInputRefs: (refs: FormulaRef[]) => void;
 
   // Sheet actions
   addSheet: () => void;

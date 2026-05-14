@@ -72,8 +72,7 @@ describe("grid renderer session", () => {
   });
 
   it("derives clipboard and formula-reference highlights from session data", () => {
-    const formulaRefs = [createReferenceHighlight("B2")];
-    const conditionalFormatInputRefs = [createReferenceHighlight("C3")];
+    const activeReferenceHighlights = [createReferenceHighlight("B2")];
     const clipboard = {
       bounds: {
         topLeft: { row: 1, col: 1 },
@@ -85,8 +84,7 @@ describe("grid renderer session", () => {
       clipboard,
       clipboardMode: "copy",
       clipboardOverlayVisible: true,
-      conditionalFormatInputRefs,
-      formulaRefs,
+      activeReferenceHighlights,
     });
 
     expect(createGridRendererClipboardFromSession(session)).toEqual({
@@ -98,17 +96,16 @@ describe("grid renderer session", () => {
     expect(createGridRendererReferenceHighlightsFromSession(session)).toEqual({
       activeSheetName: "Sheet1",
       editingSheetName: "Sheet2",
-      formulaRefs,
+      formulaRefs: activeReferenceHighlights,
     });
   });
 
-  it("falls back to conditional-format refs when there are no live formula refs", () => {
-    const conditionalFormatInputRefs = [createReferenceHighlight("A1")];
+  it("reads conditional-format reference highlights from the active session source", () => {
+    const activeReferenceHighlights = [createReferenceHighlight("A1")];
 
     expect(createGridRendererReferenceHighlightsFromSession(createSession({
-      conditionalFormatInputRefs,
-      formulaRefs: [],
-    })).formulaRefs).toBe(conditionalFormatInputRefs);
+      activeReferenceHighlights,
+    })).formulaRefs).toBe(activeReferenceHighlights);
   });
 
   it("derives the fill model and spill anchor from session data", () => {
@@ -168,21 +165,21 @@ describe("grid renderer session", () => {
 });
 
 function createSession({
+  activeReferenceHighlights = [],
   activeSheetId = "sheet-1",
   cells = {},
   clipboard = null,
   clipboardMode = null,
   clipboardOverlayVisible = false,
-  conditionalFormatInputRefs = [],
   editingCell = null,
   editingSheetId = "sheet-2",
-  formulaRefs = [],
   sheets = {
     "sheet-1": createSheet("Sheet1"),
     "sheet-2": createSheet("Sheet2"),
   },
   tables = {},
 }: {
+  activeReferenceHighlights?: ReturnType<typeof createReferenceHighlight>[];
   activeSheetId?: string;
   cells?: Record<string, CellData>;
   clipboard?: {
@@ -194,14 +191,13 @@ function createSession({
   } | null;
   clipboardMode?: "copy" | "cut" | null;
   clipboardOverlayVisible?: boolean;
-  conditionalFormatInputRefs?: ReturnType<typeof createReferenceHighlight>[];
   editingCell?: CellCoord | null;
   editingSheetId?: string | null;
-  formulaRefs?: ReturnType<typeof createReferenceHighlight>[];
   sheets?: Record<string, Worksheet>;
   tables?: Record<string, SpreadsheetTable>;
 } = {}): GridRendererSession {
   return {
+    getActiveReferenceHighlights: () => activeReferenceHighlights,
     getDisplaySettings: () => ({
       dateOrderPreference: "browser",
       decimalSeparator: ".",
@@ -212,10 +208,6 @@ function createSession({
     getDocumentState: () => ({
       sheets,
       tables,
-    }),
-    getFormulaRefs: () => formulaRefs,
-    getRendererUiState: () => ({
-      conditionalFormatInputRefs,
     }),
     getState: () => ({
       activeSheetId,

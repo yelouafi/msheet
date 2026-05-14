@@ -36,8 +36,6 @@ const conditionalFormatSession: ConditionalFormatSessionBridge = {
     ranges.map(rangeLabel).join(`${separator} `)
   ),
   formatRanges: (ranges, separator = ",") => ranges.map(rangeLabel).join(`${separator} `),
-  getFormulaHighlightRefs: () => [],
-  getRangeHighlightRefs: () => [],
   isFormulaOperandInput: (value) => {
     const trimmed = value.trim();
     return trimmed.startsWith("=") || trimmed.startsWith("+");
@@ -54,6 +52,8 @@ const conditionalFormatSession: ConditionalFormatSessionBridge = {
   },
   parseRangeText: (text) => (text.trim() === "A1:B2" ? [range] : null),
   rulesIntersectRanges: (rules, ranges) => rules.length > 0 && ranges.length > 0,
+  setReferenceHighlightSource: () => {},
+  clearReferenceHighlightSource: () => {},
   startFormulaReferenceEdit: (input) => ({
     value: input.value,
     cursor: input.selectionEnd,

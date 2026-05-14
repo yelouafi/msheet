@@ -1,9 +1,9 @@
 import type {
   ConditionalFormatRule,
-  FormulaRef,
   FormulaReferenceEditInput,
   FormulaReferenceEditOutput,
   SelectionRange,
+  SpreadsheetReferenceHighlightSource,
 } from "./spreadsheet-ui-session";
 
 export type ConditionalFormatRange = Pick<SelectionRange, "start" | "end">;
@@ -26,13 +26,15 @@ export interface ConditionalFormatSessionBridge extends ConditionalFormatFormula
     ranges: ConditionalFormatRange[],
     separator?: string,
   ) => string;
-  getFormulaHighlightRefs: (input: string) => FormulaRef[];
-  getRangeHighlightRefs: (ranges: SelectionRange[] | null) => FormulaRef[];
   parseRangeText: (text: string, separator?: string) => SelectionRange[] | null;
   rulesIntersectRanges: (
     rules: ConditionalFormatRule[],
     ranges: SelectionRange[],
   ) => boolean;
+  setReferenceHighlightSource: (
+    source: SpreadsheetReferenceHighlightSource,
+  ) => void;
+  clearReferenceHighlightSource: () => void;
   startFormulaReferenceEdit: (
     input: FormulaReferenceEditInput,
   ) => FormulaReferenceEditOutput;

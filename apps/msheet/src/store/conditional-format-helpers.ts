@@ -1,9 +1,9 @@
 import type {
   ConditionalFormatRule,
-  FormulaRef,
   FormulaReferenceEditInput,
   FormulaReferenceEditOutput,
   SelectionRange,
+  SpreadsheetReferenceHighlightSource,
 } from "@msheet/session";
 import { session } from "./spreadsheet-runtime";
 
@@ -48,16 +48,6 @@ export function formatConditionalFormulaReferenceRanges(
   );
 }
 
-export function getConditionalFormatRangeHighlightRefs(
-  ranges: SelectionRange[] | null,
-): FormulaRef[] {
-  return session.getConditionalFormatRangeHighlightRefs(ranges);
-}
-
-export function getConditionalFormulaHighlightRefs(input: string): FormulaRef[] {
-  return session.getConditionalFormulaHighlightRefs(input);
-}
-
 export function isConditionalFormulaOperandInput(value: string): boolean {
   return session.isConditionalFormulaOperandInput(value);
 }
@@ -78,4 +68,14 @@ export function startConditionalFormulaReferenceEdit(
   input: FormulaReferenceEditInput,
 ): FormulaReferenceEditOutput {
   return session.startConditionalFormulaReferenceEdit(input);
+}
+
+export function setConditionalFormatReferenceHighlightSource(
+  source: SpreadsheetReferenceHighlightSource,
+): void {
+  session.setReferenceHighlightSource(source);
+}
+
+export function clearConditionalFormatReferenceHighlightSource(): void {
+  session.clearReferenceHighlightSource("conditionalFormat");
 }

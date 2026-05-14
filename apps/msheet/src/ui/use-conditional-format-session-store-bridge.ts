@@ -1,15 +1,15 @@
 import { useMemo } from "react";
 import {
   conditionalFormatRulesIntersectRanges,
+  clearConditionalFormatReferenceHighlightSource,
   formatConditionalFormatRanges,
   formatConditionalFormulaReferenceRanges,
-  getConditionalFormatRangeHighlightRefs,
-  getConditionalFormulaHighlightRefs,
   isConditionalFormulaOperandInput,
   isValidConditionalFormulaOperandInput,
   localizeConditionalFormulaForUi,
   normalizeConditionalFormulaInputForUi,
   parseConditionalFormatRangeText,
+  setConditionalFormatReferenceHighlightSource,
   startConditionalFormulaReferenceEdit,
 } from "../store/conditional-format-helpers";
 import type { ConditionalFormatSessionBridge } from "./conditional-format-session-bridge";
@@ -19,14 +19,14 @@ export function useConditionalFormatSessionStoreBridge(): ConditionalFormatSessi
     () => ({
       formatFormulaReferenceRanges: formatConditionalFormulaReferenceRanges,
       formatRanges: formatConditionalFormatRanges,
-      getFormulaHighlightRefs: getConditionalFormulaHighlightRefs,
-      getRangeHighlightRefs: getConditionalFormatRangeHighlightRefs,
       isFormulaOperandInput: isConditionalFormulaOperandInput,
       isValidFormulaOperandInput: isValidConditionalFormulaOperandInput,
       localizeFormulaForUi: localizeConditionalFormulaForUi,
       normalizeFormulaInputForUi: normalizeConditionalFormulaInputForUi,
       parseRangeText: parseConditionalFormatRangeText,
       rulesIntersectRanges: conditionalFormatRulesIntersectRanges,
+      setReferenceHighlightSource: setConditionalFormatReferenceHighlightSource,
+      clearReferenceHighlightSource: clearConditionalFormatReferenceHighlightSource,
       startFormulaReferenceEdit: startConditionalFormulaReferenceEdit,
     }),
     [],

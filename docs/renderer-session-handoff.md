@@ -65,20 +65,18 @@ createGridRendererInputFromSession(gridRendererSession, {
 - reference highlight model
 - active-sheet table model
 
-However, `apps/msheet/src/store/grid-renderer-session.ts` is still a transitional facade. It forwards most calls to the raw `session`, but still reads Zustand for:
+`apps/msheet/src/store/grid-renderer-session.ts` is now only a boundary-safe re-export of the raw `SpreadsheetSession`; it no longer assembles renderer state or reads Zustand.
 
-- conditional-format input reference highlights
-
-So the current state is better, but not final:
-
-```text
-React -> gridRendererSession facade -> renderer derives models
-```
-
-The desired next state is:
+So the current state is:
 
 ```text
 React -> raw SpreadsheetSession -> renderer derives models
+```
+
+The remaining input gap is the second argument to `createGridRendererInputFromSession(...)`:
+
+```text
+React -> raw SpreadsheetSession + transitional host/runtime inputs -> renderer derives models
 ```
 
 The output/view-model migration is also unfinished. We have moved some overlay thinking toward renderer-owned view models, but React/app still passes or builds transitional overlay sources in places. In particular, `sheetOverlays` remains an input to `createGridRendererInputFromSession(...)`, which means React is still feeding some overlay model data into the renderer instead of receiving it from the renderer.
@@ -131,16 +129,21 @@ session.dismissClipboardOverlay()
 
 Renderer derives clipboard painting directly from session.
 
-3. Replace conditional-format input refs with active reference highlights.
+3. Replace conditional-format input refs with active reference highlights. Done.
 
-Do not pass or store `conditionalFormatInputRefs` as renderer data. Instead, React reports the active conditional-format reference editing source to session:
+We no longer pass or store `conditionalFormatInputRefs` as renderer data. Instead, React reports the active conditional-format reference editing source to session:
 
 ```ts
 session.setReferenceHighlightSource({
   kind: "conditionalFormat",
-  target,
-  value,
+  target: "applyRange",
   ranges,
+});
+
+session.setReferenceHighlightSource({
+  kind: "conditionalFormat",
+  target: "formulaInput",
+  input,
 });
 ```
 
@@ -158,13 +161,19 @@ session.getActiveReferenceHighlights()
 
 Renderer uses that one semantic API for both normal formula editing and conditional-format reference editing.
 
-4. Delete the `gridRendererSession` facade.
+4. Delete the `gridRendererSession` facade. Done.
 
-Once active reference highlights are session-owned, React can pass the raw session object into `createGridRendererInputFromSession(...)`.
+The old facade logic is gone. The file remains as a boundary-safe alias:
+
+```ts
+export { session as gridRendererSession } from "./spreadsheet-runtime";
+```
+
+React is now passing the raw session object into `createGridRendererInputFromSession(...)`.
 
 5. Revisit the second argument to `createGridRendererInputFromSession`.
 
-After the first argument is honest, inspect the remaining params:
+Now that the first argument is honest, inspect the remaining params:
 
 - `cells`: still app-shaped because cell display/overflow source creation has app-side helpers.
 - `fillPreview`: likely renderer/runtime interaction state.

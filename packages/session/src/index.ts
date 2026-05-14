@@ -28,6 +28,7 @@ export {
   type FormulaSignatureHelpResult,
   type FormulaSignatureOption,
   type FormulaSignatureOptionState,
+  type SpreadsheetReferenceHighlightSource,
   type SpreadsheetSessionDisplaySettings,
   type SpreadsheetFindSessionOptions,
   type SpreadsheetReplaceAllResult,

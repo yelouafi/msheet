@@ -492,6 +492,18 @@ export type SpreadsheetSessionDisplaySettings = Pick<
   | "thousandsSeparator"
 >;
 
+export type SpreadsheetReferenceHighlightSource =
+  | {
+      kind: "conditionalFormat";
+      target: "applyRange";
+      ranges: SelectionRange[] | null;
+    }
+  | {
+      kind: "conditionalFormat";
+      target: "formulaInput";
+      input: string;
+    };
+
 export interface SessionState {
   activeSheetId: string;
   selection: SelectionState;
@@ -704,6 +716,7 @@ function formatSeriesValue(
 export class SpreadsheetSession {
   private state: SessionState;
   private listeners = new Set<SessionListener>();
+  private referenceHighlightSource: SpreadsheetReferenceHighlightSource | null = null;
   private selectionFocus: CellCoord;
 
   /**
@@ -907,6 +920,41 @@ export class SpreadsheetSession {
       locale: this.engine.getLocale(),
       decimalSeparator: settings.decimalSeparator,
     });
+  }
+
+  /**
+   * Sets the active non-cell-editor source used for grid reference highlights.
+   */
+  setReferenceHighlightSource(source: SpreadsheetReferenceHighlightSource): void {
+    this.referenceHighlightSource = cloneReferenceHighlightSource(source);
+    this.notify();
+  }
+
+  /**
+   * Clears the active reference highlight source.
+   */
+  clearReferenceHighlightSource(kind?: SpreadsheetReferenceHighlightSource["kind"]): void {
+    if (kind !== undefined && this.referenceHighlightSource?.kind !== kind) return;
+    if (!this.referenceHighlightSource) return;
+    this.referenceHighlightSource = null;
+    this.notify();
+  }
+
+  /**
+   * Returns the currently active grid reference highlights.
+   */
+  getActiveReferenceHighlights(): FormulaRef[] {
+    const formulaRefs = this.getFormulaRefs();
+    if (formulaRefs.length > 0) return formulaRefs;
+    if (!this.referenceHighlightSource) return [];
+
+    if (this.referenceHighlightSource.target === "applyRange") {
+      return this.getConditionalFormatRangeHighlightRefs(
+        this.referenceHighlightSource.ranges,
+      );
+    }
+
+    return this.getConditionalFormulaHighlightRefs(this.referenceHighlightSource.input);
   }
 
   /**
@@ -4768,4 +4816,25 @@ function shallowEqualSessionState(a: SessionState, b: SessionState): boolean {
     a.editorSelectionEnd === b.editorSelectionEnd &&
     a.recentGoToTargets === b.recentGoToTargets
   );
+}
+
+function cloneReferenceHighlightSource(
+  source: SpreadsheetReferenceHighlightSource,
+): SpreadsheetReferenceHighlightSource {
+  if (source.target === "formulaInput") {
+    return {
+      kind: source.kind,
+      target: source.target,
+      input: source.input,
+    };
+  }
+
+  return {
+    kind: source.kind,
+    target: source.target,
+    ranges: source.ranges?.map((range) => ({
+      start: { ...range.start },
+      end: { ...range.end },
+    })) ?? null,
+  };
 }

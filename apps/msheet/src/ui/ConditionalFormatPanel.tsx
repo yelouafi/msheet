@@ -2,7 +2,6 @@ import { useUiStrings } from "./ui-i18n";
 import { ConditionalFormatRuleFormFields } from "./conditional-format-rule-form-fields";
 import { ConditionalFormatRulesList } from "./conditional-format-rules-list";
 import { useConditionalFormatPanelModelStoreBridge } from "./use-conditional-format-panel-model-store-bridge";
-import { useConditionalFormatReferenceStoreBridge } from "./use-conditional-format-reference-store-bridge";
 import { useConditionalFormatReferenceEditing } from "./use-conditional-format-reference-editing";
 import { useConditionalFormatRuleCommandStoreBridge } from "./use-conditional-format-rule-command-store-bridge";
 import { useConditionalFormatRuleEditor } from "./use-conditional-format-rule-editor";
@@ -21,7 +20,6 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
   const panelModelStore = useConditionalFormatPanelModelStoreBridge();
   const conditionalFormatSession = useConditionalFormatSessionStoreBridge();
   const ruleCommandStore = useConditionalFormatRuleCommandStoreBridge();
-  const referenceStore = useConditionalFormatReferenceStoreBridge();
   const {
     allRules,
     customColors,
@@ -95,8 +93,6 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
     getReferenceTargetValue: ruleForm.getReferenceTargetValue,
     parsedRanges: ruleForm.parsedRanges,
     rangeSeparator,
-    referenceValues: ruleForm.referenceValues,
-    setConditionalFormatInputRefs: referenceStore.setConditionalFormatInputRefs,
     setRangeText: formFields.actions.setRangeText,
     setReferenceTargetValue: ruleForm.setReferenceTargetValue,
     subscribeSelectionRanges: selectionStore.subscribeSelectionRanges,

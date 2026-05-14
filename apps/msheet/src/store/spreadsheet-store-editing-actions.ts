@@ -38,7 +38,6 @@ type SpreadsheetStoreEditingActions = Pick<
   | "extendFormulaRef"
   | "moveFormulaRef"
   | "finishFormulaRef"
-  | "setConditionalFormatInputRefs"
 >;
 
 interface SpreadsheetStoreEditingActionDeps {
@@ -284,14 +283,6 @@ export function createSpreadsheetStoreEditingActions({
       session.finishFormulaRef();
       resetFormulaAssist();
       hideClipboardOverlay();
-    },
-    setConditionalFormatInputRefs: (refs) => {
-      set({
-        conditionalFormatInputRefs: refs.map((ref) => ({
-          ...ref,
-          cells: ref.cells.map((cell) => ({ ...cell })),
-        })),
-      });
     },
   };
 }

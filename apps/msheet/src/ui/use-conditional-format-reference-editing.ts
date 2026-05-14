@@ -7,9 +7,9 @@ import {
 } from "react";
 import {
   type CellCoord,
-  type FormulaRef,
   type FormulaReferenceEditState,
   type SelectionRange,
+  type SpreadsheetReferenceHighlightSource,
 } from "./spreadsheet-ui-session";
 import type { ConditionalFormatSessionBridge } from "./conditional-format-session-bridge";
 import {
@@ -17,8 +17,6 @@ import {
 } from "./conditional-format-operand-input";
 import type { ConditionalFormatReferenceTarget } from "./conditional-format-reference-target";
 import type { ConditionalFormatFormMode } from "./use-conditional-format-rule-form";
-
-type ConditionalFormatInputRefs = FormulaRef[];
 
 type SelectionRangesListener = (
   nextRanges: SelectionRange[],
@@ -33,8 +31,6 @@ interface UseConditionalFormatReferenceEditingArgs {
   getReferenceTargetValue: (target: ConditionalFormatReferenceTarget) => string;
   parsedRanges: SelectionRange[] | null;
   rangeSeparator: string;
-  referenceValues: Record<ConditionalFormatReferenceTarget, string>;
-  setConditionalFormatInputRefs: (refs: ConditionalFormatInputRefs) => void;
   setRangeText: (value: string) => void;
   setReferenceTargetValue: (
     target: ConditionalFormatReferenceTarget,
@@ -51,8 +47,6 @@ export function useConditionalFormatReferenceEditing({
   getReferenceTargetValue,
   parsedRanges,
   rangeSeparator,
-  referenceValues,
-  setConditionalFormatInputRefs,
   setRangeText,
   setReferenceTargetValue,
   subscribeSelectionRanges,
@@ -185,30 +179,47 @@ export function useConditionalFormatReferenceEditing({
     formulaReferenceEditRef.current = null;
   };
 
-  const activeInputRefs = useMemo(() => {
-    if (!formMode || !activeReferenceTarget) return [];
+  const activeReferenceTargetValue = activeReferenceTarget
+    && activeReferenceTarget !== "applyRange"
+    ? getReferenceTargetValue(activeReferenceTarget)
+    : "";
 
+  const activeReferenceHighlightSource = useMemo<
+    SpreadsheetReferenceHighlightSource | null
+  >(() => {
+    if (!formMode || !activeReferenceTarget) return null;
     if (activeReferenceTarget === "applyRange") {
-      return conditionalFormatSession.getRangeHighlightRefs(parsedRanges);
+      return {
+        kind: "conditionalFormat",
+        target: "applyRange",
+        ranges: parsedRanges,
+      };
     }
 
-    return conditionalFormatSession.getFormulaHighlightRefs(getReferenceTargetValue(activeReferenceTarget));
+    return {
+      kind: "conditionalFormat",
+      target: "formulaInput",
+      input: activeReferenceTargetValue,
+    };
   }, [
     activeReferenceTarget,
-    conditionalFormatSession,
+    activeReferenceTargetValue,
     formMode,
-    getReferenceTargetValue,
     parsedRanges,
-    referenceValues,
   ]);
 
   useEffect(() => {
-    setConditionalFormatInputRefs(activeInputRefs);
-  }, [activeInputRefs, setConditionalFormatInputRefs]);
+    if (activeReferenceHighlightSource) {
+      conditionalFormatSession.setReferenceHighlightSource(activeReferenceHighlightSource);
+      return;
+    }
+
+    conditionalFormatSession.clearReferenceHighlightSource();
+  }, [activeReferenceHighlightSource, conditionalFormatSession]);
 
   useEffect(() => () => {
-    setConditionalFormatInputRefs([]);
-  }, [setConditionalFormatInputRefs]);
+    conditionalFormatSession.clearReferenceHighlightSource();
+  }, [conditionalFormatSession]);
 
   useEffect(() => {
     if (!formMode || !activeReferenceTarget) return undefined;

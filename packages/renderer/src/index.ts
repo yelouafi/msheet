@@ -471,7 +471,6 @@ export {
   type GridRendererSessionDisplaySettings,
   type GridRendererSessionDocumentState,
   type GridRendererSessionState,
-  type GridRendererSessionUiState,
 } from "./grid-renderer-session";
 export {
   createGridRendererRuntimeRootInteractionModel,
