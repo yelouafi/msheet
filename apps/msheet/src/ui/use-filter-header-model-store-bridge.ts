@@ -20,6 +20,7 @@ export function useFilterHeaderModelStoreBridge() {
     return JSON.stringify({
       activeSheetId: state.activeSheetId,
       cells: sheet?.cells ?? {},
+      filterCriteria: sheet?.filters?.criteria ?? null,
       filterRange: sheet?.filters?.range ?? null,
       filterSort: sheet?.filters?.sort ?? null,
       tables: Object.values(state.tables).filter((table) => table.sheetId === state.activeSheetId),

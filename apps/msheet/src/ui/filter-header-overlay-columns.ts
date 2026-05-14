@@ -1,10 +1,7 @@
-import type { GridLayoutMetrics } from "./spreadsheet-ui-layout";
 import type {
   GridFilterHeaderButtonSource,
   GridFilterHeaderButtonViewModel,
-  GridWindowModel,
 } from "./spreadsheet-ui-renderer";
-import { createGridFilterHeaderButtonViewModels } from "./spreadsheet-ui-renderer";
 import type {
   FilterHeaderModel,
   WorksheetFilterSort,
@@ -16,18 +13,17 @@ export type FilterHeaderOverlayColumn = GridFilterHeaderButtonViewModel<
   WorksheetFilterSort
 >;
 
-export function getFilterHeaderOverlayColumns(
+export type FilterHeaderOverlaySource = GridFilterHeaderButtonSource<
+  WorksheetFilterTarget,
+  WorksheetFilterSort
+>;
+
+export function getFilterHeaderOverlaySources(
   filterHeaderModels: readonly FilterHeaderModel[],
-  gridWindow: GridWindowModel,
-  layout: GridLayoutMetrics,
-): FilterHeaderOverlayColumn[] {
-  const { renderTransaction } = gridWindow;
-  const sources = filterHeaderModels.flatMap((
+): FilterHeaderOverlaySource[] {
+  return filterHeaderModels.flatMap((
     filterHeaderModel,
-  ): GridFilterHeaderButtonSource<
-    WorksheetFilterTarget,
-    WorksheetFilterSort
-  >[] => {
+  ): FilterHeaderOverlaySource[] => {
     const targetKey = getFilterHeaderTargetKey(filterHeaderModel.target);
 
     return filterHeaderModel.columns.map((column) => ({
@@ -41,12 +37,6 @@ export function getFilterHeaderOverlayColumns(
       sorted: column.sorted,
       ...(column.sort !== undefined ? { sort: column.sort } : {}),
     }));
-  });
-
-  return createGridFilterHeaderButtonViewModels({
-    layout,
-    renderTransaction,
-    sources,
   });
 }
 

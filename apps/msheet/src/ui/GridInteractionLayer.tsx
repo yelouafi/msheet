@@ -1,4 +1,4 @@
-import { memo } from "react";
+import { memo, useCallback } from "react";
 import { CellEditor } from "./CellEditor";
 import { FilterHeaderOverlay } from "./FilterHeaderOverlay";
 import { GridContextMenuLayer } from "./GridContextMenuLayer";
@@ -8,8 +8,12 @@ import {
   type GridInteractionLayerHostModel,
   type GridWindowModel,
 } from "./spreadsheet-ui-renderer";
-import type { CellDisplayResolver } from "./spreadsheet-ui-session";
+import type {
+  CellDisplayResolver,
+  FilterCellDisplayResolver,
+} from "./spreadsheet-ui-session";
 import type { GridLayoutMetrics } from "./spreadsheet-ui-layout";
+import { useGridSheetOverlayModel } from "./use-grid-sheet-overlay-model";
 
 interface GridInteractionLayerProps {
   cols: number;
@@ -36,6 +40,16 @@ export const GridInteractionLayer = memo(function GridInteractionLayer({
   rows,
   onCloseContextMenu,
 }: GridInteractionLayerProps) {
+  const resolveFilterDisplayText = useCallback<FilterCellDisplayResolver>(
+    (cell) => resolveMeasuredDisplay(cell).text,
+    [resolveMeasuredDisplay],
+  );
+  const sheetOverlay = useGridSheetOverlayModel({
+    gridWindow,
+    layout,
+    resolveDisplayText: resolveFilterDisplayText,
+  });
+
   return (
     <div
       data-testid={host.testId}
@@ -43,13 +57,10 @@ export const GridInteractionLayer = memo(function GridInteractionLayer({
       style={host.style}
     >
       <FilterHeaderOverlay
-        gridWindow={gridWindow}
-        layout={layout}
-        resolveDisplayText={(cell) => resolveMeasuredDisplay(cell).text}
+        {...sheetOverlay.filterHeader}
       />
       <TableTotalRowOverlay
-        gridWindow={gridWindow}
-        layout={layout}
+        {...sheetOverlay.tableTotalRow}
       />
       <CellEditor
         gridWindow={gridWindow}

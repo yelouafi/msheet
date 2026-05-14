@@ -1,64 +1,45 @@
-import { memo, useCallback, useEffect, useMemo } from "react";
-import type { GridLayoutMetrics } from "./spreadsheet-ui-layout";
+import { memo, useCallback } from "react";
 import { FilterHeaderMenu } from "./FilterHeaderMenu";
-import type { FilterCellDisplayResolver } from "./spreadsheet-ui-session";
-import type { GridWindowModel } from "./spreadsheet-ui-renderer";
+import type { FilterHeaderMenuModel } from "./spreadsheet-ui-session";
 import { useUiStrings } from "./ui-i18n";
-import { useFilterHeaderOverlayModel } from "./use-filter-header-overlay-model";
 import { FilterHeaderOverlayButtons } from "./filter-header-overlay-buttons";
-import {
-  getFilterHeaderOverlayColumns,
-  getFilterHeaderTargetKey,
-} from "./filter-header-overlay-columns";
-import { useFilterHeaderMenuState } from "./use-filter-header-menu-state";
+import type { FilterHeaderOverlayColumn } from "./filter-header-overlay-columns";
+import type {
+  FilterHeaderMenuActions,
+  FilterHeaderMenuState,
+} from "./filter-header-overlay-model-derived";
 
 interface FilterHeaderOverlayProps {
-  gridWindow: GridWindowModel;
-  layout: GridLayoutMetrics;
-  resolveDisplayText: FilterCellDisplayResolver;
+  activeMenuTargetKey: string | null;
+  buttons: FilterHeaderOverlayColumn[];
+  closeMenu: () => void;
+  filterMenuActions: FilterHeaderMenuActions;
+  menu: FilterHeaderMenuState | null;
+  menuModel: FilterHeaderMenuModel | null;
+  returnFocusToMenuTrigger: () => void;
+  toggleMenuForColumn: (
+    entry: FilterHeaderOverlayColumn,
+    trigger: HTMLButtonElement,
+  ) => void;
 }
 
 export const FilterHeaderOverlay = memo(function FilterHeaderOverlay({
-  gridWindow,
-  layout,
-  resolveDisplayText,
+  activeMenuTargetKey,
+  buttons,
+  closeMenu,
+  filterMenuActions,
+  menu,
+  menuModel,
+  returnFocusToMenuTrigger,
+  toggleMenuForColumn,
 }: FilterHeaderOverlayProps) {
-  const { renderTransaction, visibleWindow } = gridWindow;
   const { t } = useUiStrings();
-  const blanksLabel = t("filterMenu.blanks");
-  const {
-    closeMenu,
-    menu,
-    returnFocusToMenuTrigger,
-    syncMenuToFilterBounds,
-    toggleMenuForColumn,
-  } = useFilterHeaderMenuState();
-  const {
-    filterHeaderModels,
-    menuModel,
-    filterMenuActions,
-  } = useFilterHeaderOverlayModel({
-    colStart: renderTransaction.freeze.frozenColumns > 0 ? 0 : visibleWindow.colStart,
-    colEnd: visibleWindow.colEnd,
-    resolveDisplayText,
-    blanksLabel,
-    menu,
-  });
-  const activeMenuTargetKey = menu ? getFilterHeaderTargetKey(menu.target) : null;
-
-  useEffect(() => {
-    syncMenuToFilterBounds(filterHeaderModels);
-  }, [filterHeaderModels, syncMenuToFilterBounds]);
-
-  const filterColumns = useMemo(() => {
-    return getFilterHeaderOverlayColumns(filterHeaderModels, gridWindow, layout);
-  }, [filterHeaderModels, gridWindow, layout]);
 
   const getColumnButtonLabel = useCallback((headerLabel: string) => (
     t("filterMenu.columnButton", { label: headerLabel })
   ), [t]);
 
-  if (filterHeaderModels.length === 0) {
+  if (buttons.length === 0) {
     return null;
   }
 
@@ -67,7 +48,7 @@ export const FilterHeaderOverlay = memo(function FilterHeaderOverlay({
       <FilterHeaderOverlayButtons
         activeMenuCol={menu?.col ?? null}
         activeMenuTargetKey={activeMenuTargetKey}
-        columns={filterColumns}
+        columns={buttons}
         getColumnButtonLabel={getColumnButtonLabel}
         onToggleMenu={toggleMenuForColumn}
       />

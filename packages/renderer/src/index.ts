@@ -671,6 +671,11 @@ export {
   type GridTableTotalRowOverlayViewModel,
 } from "./table-total-row-overlay-view-model";
 export {
+  createGridSheetOverlayViewModel,
+  type CreateGridSheetOverlayViewModelInput,
+  type GridSheetOverlayViewModel,
+} from "./grid-sheet-overlay-view-model";
+export {
   createSheetCanvasPaintCaches,
   paintSheetCanvas,
   paintSheetCanvasContext,

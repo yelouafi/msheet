@@ -1,0 +1,114 @@
+import { describe, expect, it } from "vitest";
+import { buildGridLayoutMetrics } from "@msheet/grid-layout";
+import {
+  createGridSheetOverlayViewModel,
+  type GridFilterHeaderButtonSource,
+  type GridTableTotalRowOverlayTableSource,
+} from "../index";
+import { buildGridRenderTransaction } from "../transaction";
+
+type TotalFunction = "none" | "sum";
+
+const chrome = {
+  columnHeaderHeight: 24,
+  rowHeaderWidth: 50,
+};
+
+describe("grid sheet overlay view model", () => {
+  it("composes filter header buttons and table total picker into one sheet overlay model", () => {
+    const layout = buildGridLayoutMetrics({
+      cols: 6,
+      defaultColumnWidth: 100,
+      defaultRowHeight: 30,
+      rows: 8,
+    });
+    const renderTransaction = buildGridRenderTransaction({
+      chrome,
+      layout,
+      viewport: {
+        height: 500,
+        scrollLeft: 100,
+        scrollTop: 0,
+        width: 420,
+      },
+    });
+    const table = createTable();
+    const filterHeaderSource: GridFilterHeaderButtonSource<string, null> = {
+      col: 3,
+      filtered: true,
+      headerLabel: "Amount",
+      headerRow: 0,
+      sorted: false,
+      target: "range-filter",
+      targetKey: "range:sheet-1",
+      targetKind: "range",
+    };
+
+    const model = createGridSheetOverlayViewModel({
+      filterHeaderSources: [filterHeaderSource],
+      layout,
+      renderTransaction,
+      tableTotalRow: {
+        activeCell: { row: 3, col: 2 },
+        activeSheetId: "sheet-1",
+        defaultTotalFunction: "none",
+        tables: [table],
+      },
+    });
+
+    expect(model.filterHeaderButtons).toEqual([{
+      col: 3,
+      filtered: true,
+      headerLabel: "Amount",
+      id: "filter-header-button:range:sheet-1:3",
+      kind: "filter-header-button",
+      rect: {
+        height: 18,
+        left: 278,
+        top: 6,
+        width: 18,
+      },
+      sorted: false,
+      target: "range-filter",
+      targetKey: "range:sheet-1",
+    }]);
+    expect(model.tableTotalRowPicker).toMatchObject({
+      activeCell: { row: 3, col: 2 },
+      buttonRect: {
+        height: 24,
+        left: 199,
+        top: 93,
+        width: 22,
+      },
+      columnIndex: 1,
+      id: "table-total-row-picker:table-1:1",
+      kind: "table-total-row-picker",
+      menuRect: {
+        height: 256,
+        left: 41,
+        top: 122,
+        width: 180,
+      },
+      table,
+      tableId: "table-1",
+      totalFunction: "sum",
+    });
+  });
+});
+
+function createTable(): GridTableTotalRowOverlayTableSource<TotalFunction> {
+  return {
+    columns: [
+      {},
+      { total: { function: "sum" } },
+      {},
+    ],
+    id: "table-1",
+    range: {
+      start: { row: 1, col: 1 },
+      end: { row: 3, col: 3 },
+    },
+    sheetId: "sheet-1",
+    showTotals: true,
+  };
+}

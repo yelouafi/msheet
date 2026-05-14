@@ -1,50 +1,36 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useRef, useState } from "react";
 import { CheckIcon, ChevronDownIcon } from "./icons";
-import type { GridLayoutMetrics } from "./spreadsheet-ui-layout";
-import type { GridWindowModel } from "./spreadsheet-ui-renderer";
-import type { SpreadsheetTableTotalFunction } from "./spreadsheet-ui-session";
+import type {
+  SpreadsheetTable,
+  SpreadsheetTableTotalFunction,
+} from "./spreadsheet-ui-session";
+import type { GridTableTotalRowOverlayViewModel } from "./spreadsheet-ui-renderer";
 import {
   TABLE_TOTAL_FUNCTION_LABEL_KEYS,
   TABLE_TOTAL_FUNCTION_OPTIONS,
 } from "./table-total-functions";
-import { getTableTotalFunctionPickerModel } from "./table-total-row-overlay-model";
-import { useTableTotalRowOverlayStoreBridge } from "./use-table-total-row-overlay-store-bridge";
+import type { TableTotalRowOverlayStoreBridge } from "./use-table-total-row-overlay-store-bridge";
 import { useUiStrings } from "./ui-i18n";
 
 const TABLE_TOTAL_MENU_OWNER_ID = "table-total-row-menu";
 
+type TableTotalFunctionPickerModel = GridTableTotalRowOverlayViewModel<
+  SpreadsheetTable,
+  SpreadsheetTableTotalFunction
+>;
+
 interface TableTotalRowOverlayProps {
-  gridWindow: GridWindowModel;
-  layout: GridLayoutMetrics;
+  model: TableTotalFunctionPickerModel | null;
+  setTableColumnTotal: TableTotalRowOverlayStoreBridge["setTableColumnTotal"];
 }
 
 export const TableTotalRowOverlay = memo(function TableTotalRowOverlay({
-  gridWindow,
-  layout,
+  model,
+  setTableColumnTotal,
 }: TableTotalRowOverlayProps) {
-  const { renderTransaction } = gridWindow;
   const { t } = useUiStrings();
-  const {
-    activeCell,
-    activeSheetId,
-    editingCell,
-    setTableColumnTotal,
-    tables,
-  } = useTableTotalRowOverlayStoreBridge();
   const [open, setOpen] = useState(false);
   const triggerRef = useRef<HTMLButtonElement | null>(null);
-
-  const model = useMemo(
-    () => getTableTotalFunctionPickerModel(
-      tables,
-      activeSheetId,
-      activeCell,
-      editingCell,
-      layout,
-      renderTransaction,
-    ),
-    [activeCell, activeSheetId, editingCell, layout, renderTransaction, tables],
-  );
 
   useEffect(() => {
     setOpen(false);
