@@ -1,5 +1,5 @@
 import { useCallback } from "react";
-import { useGridCommandStoreBridge } from "./use-grid-command-store-bridge";
+import { useToolbarClipboardCommandBridge } from "./use-toolbar-clipboard-command-bridge";
 import { useGridFocusReturn } from "./use-grid-focus-return";
 
 export function useToolbarClipboardCommands(): {
@@ -7,7 +7,7 @@ export function useToolbarClipboardCommands(): {
   onCut: () => void;
   onPaste: () => void;
 } {
-  const commands = useGridCommandStoreBridge();
+  const commands = useToolbarClipboardCommandBridge();
   const returnFocusToGrid = useGridFocusReturn();
 
   const onCopy = useCallback(() => {
