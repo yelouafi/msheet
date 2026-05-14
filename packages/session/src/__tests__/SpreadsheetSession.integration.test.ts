@@ -1753,6 +1753,29 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
       });
   });
 
+  it("executes grid context menu commands through session", () => {
+    const sheetId = activeSheetId(session);
+
+    session.insertText("Alpha");
+    session.commitEdit();
+
+    expect(session.executeGridContextMenuCommand({ kind: "copy" })).toBe(true);
+    expect(session.getState().clipboardMode).toBe("copy");
+    expect(session.getState().clipboardOverlayVisible).toBe(true);
+
+    session.setActiveCell({ row: 0, col: 1 });
+    expect(session.executeGridContextMenuCommand({ kind: "paste" })).toBe(true);
+    expect(cellValue(engine, session, 0, 1)).toBe("Alpha");
+    expect(session.getState().clipboardOverlayVisible).toBe(false);
+
+    expect(session.executeGridContextMenuCommand({ kind: "clearContent" })).toBe(true);
+    expect(cellValue(engine, session, 0, 1)).toBeNull();
+
+    session.setSelection({ row: 2, col: 0 }, { row: 2, col: 9 });
+    expect(session.executeGridContextMenuCommand({ kind: "hideRows" })).toBe(true);
+    expect(engine.getState().sheets[sheetId].hiddenRows?.[2]).toBe(true);
+  });
+
   it("restores manual row visibility through undo and redo", () => {
     const sheetId = activeSheetId(session);
     session.setSelection({ row: 2, col: 0 }, { row: 2, col: 9 });

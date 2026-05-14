@@ -200,6 +200,7 @@ import {
 } from "./filter-header-model";
 import {
   createGridContextMenuModel,
+  type GridContextMenuCommand,
   type GridContextMenuKind,
   type GridContextMenuModel,
 } from "./grid-context-menu-model";
@@ -4145,6 +4146,85 @@ export class SpreadsheetSession {
       rows: document.config.rows,
       selection: this.state.selection,
     });
+  }
+
+  executeGridContextMenuCommand(command: GridContextMenuCommand): boolean {
+    switch (command.kind) {
+      case "clearAll":
+        this.clearSelectedAll();
+        this.dismissClipboardOverlay();
+        return true;
+      case "clearContent":
+        this.clearSelection();
+        this.dismissClipboardOverlay();
+        return true;
+      case "clearFilter":
+        return this.executeClipboardDismissingCommand(() => this.clearRangeFilters());
+      case "clearFormatting":
+        this.clearSelectedFormatting();
+        this.dismissClipboardOverlay();
+        return true;
+      case "copy":
+        this.copy();
+        return true;
+      case "createFilter":
+        return this.executeClipboardDismissingCommand(() => this.createRangeFilterFromSelection());
+      case "cut":
+        this.cut();
+        return true;
+      case "deleteColumns":
+        return this.executeClipboardDismissingCommand(() => this.deleteColumns());
+      case "deleteRows":
+        return this.executeClipboardDismissingCommand(() => this.deleteRows());
+      case "deleteTableColumns":
+        return this.executeClipboardDismissingCommand(() => this.deleteTableColumns());
+      case "deleteTableRows":
+        return this.executeClipboardDismissingCommand(() => this.deleteTableRows());
+      case "filterByCellValue":
+        return this.executeClipboardDismissingCommand(() => this.filterBySelectedCellValue());
+      case "hideColumns":
+        return this.executeClipboardDismissingCommand(() => this.hideColumns());
+      case "hideRows":
+        return this.executeClipboardDismissingCommand(() => this.hideRows());
+      case "insertClipboardCells":
+        return this.insertClipboardCells(command.shift);
+      case "insertColumnsLeft":
+        return this.executeClipboardDismissingCommand(() => this.insertColumnsLeft());
+      case "insertColumnsRight":
+        return this.executeClipboardDismissingCommand(() => this.insertColumnsRight());
+      case "insertRowsAbove":
+        return this.executeClipboardDismissingCommand(() => this.insertRowsAbove());
+      case "insertRowsBelow":
+        return this.executeClipboardDismissingCommand(() => this.insertRowsBelow());
+      case "insertTableColumnsLeft":
+        return this.executeClipboardDismissingCommand(() => this.insertTableColumnsLeft());
+      case "insertTableColumnsRight":
+        return this.executeClipboardDismissingCommand(() => this.insertTableColumnsRight());
+      case "insertTableRowsAbove":
+        return this.executeClipboardDismissingCommand(() => this.insertTableRowsAbove());
+      case "insertTableRowsBelow":
+        return this.executeClipboardDismissingCommand(() => this.insertTableRowsBelow());
+      case "paste":
+        if (!this.state.clipboard || !this.state.clipboardMode) return false;
+        this.paste();
+        return true;
+      case "pasteSpecial":
+        if (!this.state.clipboard || !this.state.clipboardMode) return false;
+        this.pasteSpecial(command.mode);
+        return true;
+      case "showHiddenColumns":
+        return this.executeClipboardDismissingCommand(() => this.showHiddenColumns());
+      case "showHiddenRows":
+        return this.executeClipboardDismissingCommand(() => this.showHiddenRows());
+    }
+  }
+
+  private executeClipboardDismissingCommand(action: () => boolean): boolean {
+    const handled = action();
+    if (handled) {
+      this.dismissClipboardOverlay();
+    }
+    return handled;
   }
 
   getFilterHeaderModel(

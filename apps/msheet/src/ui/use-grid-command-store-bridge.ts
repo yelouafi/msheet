@@ -1,97 +1,43 @@
 import { useMemo } from "react";
 import { useSpreadsheetStore } from "../store/spreadsheet-store";
 import {
+  executeGridContextMenuCommand,
+  getGridContextMenuClipboardState,
+  getGridContextMenuClipboardText,
+  pasteGridContextMenuInternalClipboard,
+  pasteGridContextMenuText,
+} from "../store/grid-context-menu-command";
+import {
   executeCopyCommand,
   executeCutCommand,
   executePasteCommand,
+  writeTextToBrowserClipboard,
 } from "./clipboard-commands";
 import type { GridContextMenuCommand } from "./grid-context-menu-types";
 import type { SpreadsheetPasteSpecialMode } from "./spreadsheet-ui-session";
 
 function dispatchGridContextMenuCommand(command: GridContextMenuCommand): void {
-  const state = useSpreadsheetStore.getState();
+  const handled = executeGridContextMenuCommand(command);
 
   switch (command.kind) {
-    case "clearAll":
-      state.clearSelectedAll();
-      return;
-    case "clearContent":
-      state.clearSelectedCells();
-      return;
-    case "clearFilter":
-      state.clearRangeFilters();
-      return;
-    case "clearFormatting":
-      state.clearSelectedFormatting();
-      return;
     case "copy":
-      executeCopyCommand(state);
-      return;
-    case "createFilter":
-      state.createRangeFilterFromSelection();
-      return;
     case "cut":
-      executeCutCommand(state);
-      return;
-    case "deleteColumns":
-      state.deleteColumns();
-      return;
-    case "deleteRows":
-      state.deleteRows();
-      return;
-    case "deleteTableColumns":
-      state.deleteTableColumns();
-      return;
-    case "deleteTableRows":
-      state.deleteTableRows();
-      return;
-    case "filterByCellValue":
-      state.filterBySelectedCellValue();
-      return;
-    case "hideColumns":
-      state.hideColumns();
-      return;
-    case "hideRows":
-      state.hideRows();
-      return;
-    case "insertClipboardCells":
-      state.insertClipboardCells(command.shift);
-      return;
-    case "insertColumnsLeft":
-      state.insertColumnsLeft();
-      return;
-    case "insertColumnsRight":
-      state.insertColumnsRight();
-      return;
-    case "insertRowsAbove":
-      state.insertRowsAbove();
-      return;
-    case "insertRowsBelow":
-      state.insertRowsBelow();
-      return;
-    case "insertTableColumnsLeft":
-      state.insertTableColumnsLeft();
-      return;
-    case "insertTableColumnsRight":
-      state.insertTableColumnsRight();
-      return;
-    case "insertTableRowsAbove":
-      state.insertTableRowsAbove();
-      return;
-    case "insertTableRowsBelow":
-      state.insertTableRowsBelow();
+      if (handled) {
+        writeTextToBrowserClipboard(getGridContextMenuClipboardText());
+      }
       return;
     case "paste":
-      executePasteCommand(state);
+      if (!handled) {
+        const state = getGridContextMenuClipboardState();
+        executePasteCommand({
+          clipboard: state.clipboard,
+          clipboardMode: state.clipboardMode,
+          paste: pasteGridContextMenuInternalClipboard,
+          pasteText: pasteGridContextMenuText,
+        });
+      }
       return;
-    case "pasteSpecial":
-      state.pasteSpecial(command.mode);
-      return;
-    case "showHiddenColumns":
-      state.showHiddenColumns();
-      return;
-    case "showHiddenRows":
-      state.showHiddenRows();
+    default:
       return;
   }
 }

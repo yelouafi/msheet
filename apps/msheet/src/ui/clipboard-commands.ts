@@ -11,7 +11,7 @@ interface ClipboardReadCommands {
   pasteText: (text: string) => void;
 }
 
-function writeTextToBrowserClipboard(text: string): void {
+export function writeTextToBrowserClipboard(text: string): void {
   if (typeof navigator === "undefined" || !navigator.clipboard?.writeText) return;
   void navigator.clipboard.writeText(text).catch(() => {});
 }
