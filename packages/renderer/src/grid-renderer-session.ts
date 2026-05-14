@@ -1,4 +1,8 @@
 import type {
+  GridLayoutMetrics,
+  LayoutOverscan,
+} from "@msheet/grid-layout";
+import type {
   CellCoord,
   CellData,
   SelectionState,
@@ -33,6 +37,11 @@ import type {
   CanvasCellSourceReadModel,
 } from "./sheet-canvas-cell-model";
 import type { GridTableTotalRowOverlayCommandModel } from "./table-total-row-overlay-view-model";
+import {
+  getFreezePaneMetrics,
+  type FreezePaneMetrics,
+  type RenderSurfaceChrome,
+} from "./transaction";
 
 export interface GridRendererSessionClipboard {
   bounds: RectBounds;
@@ -108,6 +117,25 @@ export interface GridRendererSessionCellsInput<
   reader: CanvasCellSourceReader<TReadModel, TReadContext>;
 }
 
+export interface CreateGridRendererWindowStateInputFromSessionOptions {
+  chrome: RenderSurfaceChrome;
+  cols: number;
+  layout: GridLayoutMetrics;
+  onViewportChange?: () => void;
+  overscan?: LayoutOverscan;
+  rows: number;
+}
+
+export interface GridRendererWindowStateInput {
+  chrome: RenderSurfaceChrome;
+  cols: number;
+  freeze: FreezePaneMetrics;
+  layout: GridLayoutMetrics;
+  onViewportChange?: () => void;
+  overscan?: LayoutOverscan;
+  rows: number;
+}
+
 export type CreateGridRendererInputFromSessionOptions<
   TReadModel extends CanvasCellSourceReadModel,
   TReadContext,
@@ -141,6 +169,41 @@ export interface GridRendererSessionFilterHeaderMenuInput<
 > {
   col: number;
   target: TFilterTarget;
+}
+
+export function createGridRendererFreezeFromSession(
+  session: GridRendererSession,
+  layout: GridLayoutMetrics,
+): FreezePaneMetrics {
+  const { activeSheetId } = session.getState();
+  const activeSheet = session.getDocumentState().sheets[activeSheetId];
+
+  return getFreezePaneMetrics(layout, {
+    frozenColumns: activeSheet?.frozenColumns ?? 0,
+    frozenRows: activeSheet?.frozenRows ?? 0,
+  });
+}
+
+export function createGridRendererWindowStateInputFromSession(
+  session: GridRendererSession,
+  {
+    chrome,
+    cols,
+    layout,
+    onViewportChange,
+    overscan,
+    rows,
+  }: CreateGridRendererWindowStateInputFromSessionOptions,
+): GridRendererWindowStateInput {
+  return {
+    chrome,
+    cols,
+    freeze: createGridRendererFreezeFromSession(session, layout),
+    layout,
+    onViewportChange,
+    overscan,
+    rows,
+  };
 }
 
 export function createGridRendererInputFromSession<

@@ -1,8 +1,9 @@
 import { useLayoutEffect, useMemo, useReducer } from "react";
 import { COL_HEADER_HEIGHT, ROW_HEADER_WIDTH } from "./grid-constants";
-import type { FreezePaneMetrics } from "../freeze-pane-layout";
 import type { GridLayoutMetrics, LayoutOverscan } from "../spreadsheet-ui-layout";
 import {
+  createGridRendererWindowStateInputFromSession,
+  type GridRendererSession,
   type GridWindowModel,
   type GridRuntimeWindowHostStateInput,
   type GridRuntimeWindowState,
@@ -23,8 +24,8 @@ interface UseGridWindowOptions {
   layout: GridLayoutMetrics;
   rows: number;
   cols: number;
-  freeze?: Pick<FreezePaneMetrics, "frozenColumns" | "frozenRows" | "height" | "width">;
   overscan?: LayoutOverscan;
+  session: GridRendererSession;
   viewportRuntime: GridWindowViewportRuntime;
 }
 
@@ -43,34 +44,35 @@ export function useGridWindowController({
   layout,
   rows,
   cols,
-  freeze = { frozenColumns: 0, frozenRows: 0, height: 0, width: 0 },
   overscan = DEFAULT_GRID_OVERSCAN,
+  session,
   viewportRuntime,
 }: UseGridWindowOptions): GridWindowController {
   const [viewportRevision, markViewportChanged] = useReducer(
     (revision: number) => revision + 1,
     0,
   );
+  const windowStateInput = createGridRendererWindowStateInputFromSession(session, {
+    chrome: GRID_WINDOW_CHROME,
+    cols,
+    layout,
+    onViewportChange: markViewportChanged,
+    overscan,
+    rows,
+  });
   const windowState = useMemo(
     () =>
-      viewportRuntime.syncWindowState({
-        chrome: GRID_WINDOW_CHROME,
-        cols,
-        freeze,
-        layout,
-        onViewportChange: markViewportChanged,
-        overscan,
-        rows,
-      }),
+      viewportRuntime.syncWindowState(windowStateInput),
     [
       cols,
-      freeze.frozenColumns,
-      freeze.frozenRows,
-      freeze.height,
-      freeze.width,
+      windowStateInput.freeze.frozenColumns,
+      windowStateInput.freeze.frozenRows,
+      windowStateInput.freeze.height,
+      windowStateInput.freeze.width,
       layout,
       overscan,
       rows,
+      session,
       viewportRevision,
       viewportRuntime,
     ],

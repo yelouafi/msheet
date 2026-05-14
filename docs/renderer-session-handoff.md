@@ -266,8 +266,8 @@ Now that the first argument is honest, inspect the remaining params:
 
 - `cells`: still app-shaped because cell display/overflow source creation has app-side helpers.
 - `fillPreview`: likely renderer/runtime interaction state.
-- `freeze`: no longer passed separately into `createGridRendererInputFromSession`; renderer input now uses `gridWindow.renderTransaction.freeze`. React still helps compute the current `gridWindow` until window/scroll runtime ownership moves fully renderer-side.
-- `gridWindow` and `layout`: acceptable renderer/runtime geometry for now, but long term should be runtime-owned.
+- `freeze`: no longer passed separately into `createGridRendererInputFromSession`; renderer input now uses `gridWindow.renderTransaction.freeze`. The active-sheet freeze metrics are derived by renderer/session helpers when building the window-state input.
+- `gridWindow` and `layout`: React still hosts the window hook and passes layout/viewport runtime plumbing, but the window-state input is now assembled through renderer/session. Long term, window/scroll runtime ownership should move fully renderer-side.
 - `tableResizePreview`: likely renderer/runtime interaction state.
 
 Do this after the raw-session step, otherwise we risk moving in circles.

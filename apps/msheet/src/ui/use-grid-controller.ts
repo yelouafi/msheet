@@ -23,8 +23,7 @@ import { useGridActiveSheetKeysStoreBridge } from "./use-grid-active-sheet-keys-
 import { useGridDimensionsStoreBridge } from "./use-grid-dimensions-store-bridge";
 import { useGridDisplayResolverStoreBridge } from "./use-grid-display-resolver-store-bridge";
 import { useGridEditorStateStoreBridge } from "./use-grid-editor-state-store-bridge";
-import { getFreezePaneMetrics } from "./freeze-pane-layout";
-import { useActiveFreezePaneStoreBridge } from "./use-active-freeze-pane-store-bridge";
+import { gridRendererSession } from "../store/grid-renderer-session";
 import {
   createGridVirtualScrollPointHost,
 } from "./spreadsheet-ui-renderer";
@@ -65,8 +64,6 @@ export function useGridController() {
     gridRef,
   });
   const layout = useActiveSheetLayoutMetrics();
-  const freezePaneState = useActiveFreezePaneStoreBridge();
-  const freeze = getFreezePaneMetrics(layout, freezePaneState);
   const fontVersion = useDocumentFontVersion();
   const {
     closeContextMenu,
@@ -99,10 +96,10 @@ export function useGridController() {
   });
 
   const gridWindowController = useGridWindowController({
-    freeze,
     layout,
     rows,
     cols,
+    session: gridRendererSession,
     viewportRuntime: gridRuntime,
   });
   const gridWindow = gridWindowController.model;

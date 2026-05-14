@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import { getFreezePaneMetrics, normalizeFreezePaneState } from "../freeze-pane-layout";
 import { buildSheetLayoutMetrics } from "../layout/sheet-layout";
 import {
   DEFAULT_COL_WIDTH,
@@ -40,24 +39,5 @@ describe("sheet layout", () => {
     expect(layout.rowBoundaries).toEqual([0, DEFAULT_ROW_HEIGHT, DEFAULT_ROW_HEIGHT * 2]);
     expect(layout.width).toBe(DEFAULT_COL_WIDTH * 2);
     expect(layout.height).toBe(DEFAULT_ROW_HEIGHT * 2);
-  });
-
-  it("computes and clamps freeze pane metrics from layout boundaries", () => {
-    const layout = buildSheetLayoutMetrics(10, 10, null);
-    const state = normalizeFreezePaneState({
-      frozenRows: 99,
-      frozenColumns: 2.8,
-    }, 10, 10);
-
-    expect(state).toEqual({
-      frozenRows: 9,
-      frozenColumns: 2,
-    });
-    expect(getFreezePaneMetrics(layout, state)).toEqual({
-      frozenRows: 9,
-      frozenColumns: 2,
-      height: DEFAULT_ROW_HEIGHT * 9,
-      width: DEFAULT_COL_WIDTH * 2,
-    });
   });
 });

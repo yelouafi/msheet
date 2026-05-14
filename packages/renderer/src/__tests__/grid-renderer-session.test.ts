@@ -12,11 +12,13 @@ import {
   createGridRendererCellsSourceFromSession,
   createGridRendererClipboardFromSession,
   createGridRendererFillFromSession,
+  createGridRendererFreezeFromSession,
   createGridRendererInputFromSession,
   createGridRendererReferenceHighlightsFromSession,
   createGridRendererRenderKeyFromSession,
   createGridRendererSheetOverlaysFromSession,
   createGridRendererTablesFromSession,
+  createGridRendererWindowStateInputFromSession,
   type GridRendererSession,
 } from "../grid-renderer-session";
 import { buildGridRenderTransaction } from "../transaction";
@@ -213,6 +215,53 @@ describe("grid renderer session", () => {
     });
 
     expect(input.freeze).toEqual(renderTransaction.freeze);
+  });
+
+  it("derives freeze metrics and window input from the active sheet", () => {
+    const layout = buildGridLayoutMetrics({
+      cols: 5,
+      defaultColumnWidth: 100,
+      defaultRowHeight: 24,
+      rows: 5,
+    });
+    const session = createSession({
+      sheets: {
+        "sheet-1": {
+          ...createSheet("Sheet1"),
+          frozenColumns: 2,
+          frozenRows: 99,
+        },
+        "sheet-2": createSheet("Sheet2"),
+      },
+    });
+    const chrome = {
+      columnHeaderHeight: 24,
+      rowHeaderWidth: 50,
+    };
+
+    expect(createGridRendererFreezeFromSession(session, layout)).toEqual({
+      frozenColumns: 2,
+      frozenRows: 4,
+      height: 96,
+      width: 200,
+    });
+    expect(createGridRendererWindowStateInputFromSession(session, {
+      chrome,
+      cols: 5,
+      layout,
+      rows: 5,
+    })).toMatchObject({
+      chrome,
+      cols: 5,
+      freeze: {
+        frozenColumns: 2,
+        frozenRows: 4,
+        height: 96,
+        width: 200,
+      },
+      layout,
+      rows: 5,
+    });
   });
 
   it("derives filter header sheet overlays from the session visible columns", () => {
