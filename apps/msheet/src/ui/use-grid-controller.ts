@@ -113,7 +113,6 @@ export function useGridController() {
     [resolveMeasuredDisplay],
   );
   const sheetOverlayController = useGridSheetOverlayModel({
-    gridWindow,
     resolveDisplayText: resolveFilterDisplayText,
   });
 
@@ -132,7 +131,6 @@ export function useGridController() {
     freeze,
     gridWindow,
     layout,
-    sheetOverlays: sheetOverlayController.input,
     tableResizePreview: dragModel.tableResizePreview,
   });
   const rendererRuntimeModel = useMemo(
@@ -164,6 +162,14 @@ export function useGridController() {
       rendererRuntimeModel.gridRootHostModel.root,
     ],
   );
+  useLayoutEffect(() => {
+    sheetOverlayController.syncFilterMenuToButtons(
+      rendererRuntimeModel.sheetOverlayModel.filterHeaderButtons,
+    );
+  }, [
+    rendererRuntimeModel.sheetOverlayModel.filterHeaderButtons,
+    sheetOverlayController.syncFilterMenuToButtons,
+  ]);
   useLayoutEffect(() => {
     gridRuntime.syncActiveCellIntoView({
       activeCell,

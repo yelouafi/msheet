@@ -8,7 +8,10 @@ import type {
 import type { RectBounds } from "@msheet/core/bounds";
 import type { DateOrderPreference } from "@msheet/core/temporal";
 import type { BorderOverlayKeys } from "./border-overlay";
-import type { GridFilterHeaderTarget } from "./filter-header-overlay-view-model";
+import type {
+  GridFilterHeaderModel,
+  GridFilterHeaderTarget,
+} from "./filter-header-overlay-view-model";
 import type {
   GridFrameClipboardModel,
   GridFrameFillModel,
@@ -19,6 +22,7 @@ import {
   type CreateGridRendererInput,
   type GridRendererCellSource,
   type GridRendererInput,
+  type GridRendererInputSheetOverlays,
   type GridRendererInputTables,
 } from "./grid-renderer-input";
 import type { ReferenceHighlight } from "./overlay-commands";
@@ -60,6 +64,10 @@ export interface GridRendererSession {
   getActiveReferenceHighlights: () => readonly ReferenceHighlight[];
   getDisplaySettings: () => GridRendererSessionDisplaySettings;
   getDocumentState: () => GridRendererSessionDocumentState;
+  getFilterHeaderModels: (
+    visibleColStart: number,
+    visibleColEnd: number,
+  ) => readonly GridFilterHeaderModel[];
   getState: () => GridRendererSessionState;
   getStoredCellData: (
     row: number,
@@ -100,6 +108,7 @@ export type CreateGridRendererInputFromSessionOptions<
   | "fill"
   | "headers"
   | "referenceHighlights"
+  | "sheetOverlays"
   | "tables"
 > & {
   cells: GridRendererSessionCellsInput<TReadModel, TReadContext>;
@@ -134,6 +143,10 @@ export function createGridRendererInputFromSession<
     fill: createGridRendererFillFromSession(session),
     headers: createGridRendererHeadersFromSession(session),
     referenceHighlights: createGridRendererReferenceHighlightsFromSession(session),
+    sheetOverlays: createGridRendererSheetOverlaysFromSession<
+      TFilterTarget,
+      TSort
+    >(session, input.gridWindow),
     tables: createGridRendererTablesFromSession(session),
   });
 }
@@ -241,6 +254,31 @@ export function createGridRendererReferenceHighlightsFromSession(
       ? sheets[editingSheetId]?.name
       : sheets[activeSheetId]?.name,
     formulaRefs: session.getActiveReferenceHighlights(),
+  };
+}
+
+export function createGridRendererSheetOverlaysFromSession<
+  TFilterTarget extends GridFilterHeaderTarget = GridFilterHeaderTarget,
+  TSort = unknown,
+>(
+  session: GridRendererSession,
+  gridWindow: CreateGridRendererInput<
+    CanvasCellSourceReadModel,
+    unknown,
+    TFilterTarget,
+    TSort
+  >["gridWindow"],
+): GridRendererInputSheetOverlays<TFilterTarget, TSort> {
+  const { renderTransaction, visibleWindow } = gridWindow;
+  const visibleColStart = renderTransaction.freeze.frozenColumns > 0
+    ? 0
+    : visibleWindow.colStart;
+
+  return {
+    filterHeaders: session.getFilterHeaderModels(
+      visibleColStart,
+      visibleWindow.colEnd,
+    ) as readonly GridFilterHeaderModel<TFilterTarget, TSort>[],
   };
 }
 

@@ -1,5 +1,3 @@
-import { useEffect, useMemo } from "react";
-import type { GridWindowModel } from "./spreadsheet-ui-renderer";
 import type {
   FilterCellDisplayResolver,
 } from "./spreadsheet-ui-session";
@@ -9,34 +7,27 @@ import {
 import { useFilterHeaderMenuState } from "./use-filter-header-menu-state";
 import { useFilterHeaderOverlayModel } from "./use-filter-header-overlay-model";
 import { useTableTotalRowOverlayStoreBridge } from "./use-table-total-row-overlay-store-bridge";
-import type { AppGridRendererInputSheetOverlays } from "./use-grid-renderer-input";
 import { useUiStrings } from "./ui-i18n";
 
 interface UseGridSheetOverlayModelOptions {
-  gridWindow: GridWindowModel;
   resolveDisplayText: FilterCellDisplayResolver;
 }
 
 export function useGridSheetOverlayModel({
-  gridWindow,
   resolveDisplayText,
 }: UseGridSheetOverlayModelOptions) {
-  const { renderTransaction, visibleWindow } = gridWindow;
   const { t } = useUiStrings();
   const {
     closeMenu,
     menu,
     returnFocusToMenuTrigger,
-    syncMenuToFilterBounds,
+    syncFilterMenuToButtons,
     toggleMenuForColumn,
   } = useFilterHeaderMenuState();
   const {
-    filterHeaderModels,
     menuModel,
     filterMenuActions,
   } = useFilterHeaderOverlayModel({
-    colStart: renderTransaction.freeze.frozenColumns > 0 ? 0 : visibleWindow.colStart,
-    colEnd: visibleWindow.colEnd,
     resolveDisplayText,
     blanksLabel: t("filterMenu.blanks"),
     menu,
@@ -45,21 +36,8 @@ export function useGridSheetOverlayModel({
     setTableColumnTotal,
   } = useTableTotalRowOverlayStoreBridge();
 
-  useEffect(() => {
-    syncMenuToFilterBounds(filterHeaderModels);
-  }, [filterHeaderModels, syncMenuToFilterBounds]);
-
-  const input = useMemo<AppGridRendererInputSheetOverlays>(
-    () => ({
-      filterHeaders: filterHeaderModels,
-    }),
-    [
-      filterHeaderModels,
-    ],
-  );
-
   return {
-    input,
+    syncFilterMenuToButtons,
     filterHeader: {
       activeMenuTargetKey: menu ? getFilterHeaderTargetKey(menu.target) : null,
       closeMenu,

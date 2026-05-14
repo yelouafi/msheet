@@ -13,6 +13,7 @@ import {
   createGridRendererFillFromSession,
   createGridRendererReferenceHighlightsFromSession,
   createGridRendererRenderKeyFromSession,
+  createGridRendererSheetOverlaysFromSession,
   createGridRendererTablesFromSession,
   type GridRendererSession,
 } from "../grid-renderer-session";
@@ -162,6 +163,65 @@ describe("grid renderer session", () => {
       tables: [activeTable],
     });
   });
+
+  it("derives filter header sheet overlays from the session visible columns", () => {
+    const filterHeaderModels = [{
+      bounds: {
+        topLeft: { row: 0, col: 3 },
+        bottomRight: { row: 10, col: 6 },
+      },
+      columns: [{
+        col: 4,
+        filtered: true,
+        headerLabel: "Status",
+        sorted: false,
+      }],
+      target: {
+        kind: "range" as const,
+        sheetId: "sheet-1",
+      },
+    }];
+    const session = createSession({ filterHeaderModels });
+
+    expect(createGridRendererSheetOverlaysFromSession(session, {
+      renderTransaction: {
+        freeze: {
+          frozenColumns: 0,
+        },
+      } as never,
+      visibleWindow: {
+        colStart: 3,
+        colEnd: 8,
+      } as never,
+    })).toEqual({
+      filterHeaders: filterHeaderModels,
+    });
+    expect(session.lastFilterHeaderWindow).toEqual({
+      visibleColStart: 3,
+      visibleColEnd: 8,
+    });
+  });
+
+  it("includes frozen columns when deriving filter header sheet overlays", () => {
+    const session = createSession();
+
+    createGridRendererSheetOverlaysFromSession(session, {
+      renderTransaction: {
+        freeze: {
+          frozenColumns: 2,
+        },
+      } as never,
+      visibleWindow: {
+        colStart: 5,
+        colEnd: 9,
+      } as never,
+    });
+
+    expect(session.lastFilterHeaderWindow).toEqual({
+      visibleColStart: 0,
+      visibleColEnd: 9,
+    });
+  });
 });
 
 function createSession({
@@ -173,6 +233,7 @@ function createSession({
   clipboardOverlayVisible = false,
   editingCell = null,
   editingSheetId = "sheet-2",
+  filterHeaderModels = [],
   sheets = {
     "sheet-1": createSheet("Sheet1"),
     "sheet-2": createSheet("Sheet2"),
@@ -193,10 +254,17 @@ function createSession({
   clipboardOverlayVisible?: boolean;
   editingCell?: CellCoord | null;
   editingSheetId?: string | null;
+  filterHeaderModels?: ReturnType<typeof createFilterHeaderModel>[];
   sheets?: Record<string, Worksheet>;
   tables?: Record<string, SpreadsheetTable>;
-} = {}): GridRendererSession {
+} = {}): GridRendererSession & {
+  lastFilterHeaderWindow: {
+    visibleColStart: number;
+    visibleColEnd: number;
+  } | null;
+} {
   return {
+    lastFilterHeaderWindow: null,
     getActiveReferenceHighlights: () => activeReferenceHighlights,
     getDisplaySettings: () => ({
       dateOrderPreference: "browser",
@@ -209,6 +277,10 @@ function createSession({
       sheets,
       tables,
     }),
+    getFilterHeaderModels(visibleColStart, visibleColEnd) {
+      this.lastFilterHeaderWindow = { visibleColStart, visibleColEnd };
+      return filterHeaderModels;
+    },
     getState: () => ({
       activeSheetId,
       clipboard,
@@ -219,6 +291,25 @@ function createSession({
       selection,
     }),
     getStoredCellData: (row, col) => cells[`${row}:${col}`],
+  };
+}
+
+function createFilterHeaderModel() {
+  return {
+    bounds: {
+      topLeft: { row: 0, col: 0 },
+      bottomRight: { row: 10, col: 0 },
+    },
+    columns: [{
+      col: 0,
+      filtered: false,
+      headerLabel: "Name",
+      sorted: false,
+    }],
+    target: {
+      kind: "range" as const,
+      sheetId: "sheet-1",
+    },
   };
 }
 

@@ -9,7 +9,6 @@ import type {
   FilterColumnValueType,
   FilterHeaderColorOption,
   FilterHeaderMenuModel,
-  FilterHeaderModel,
   FilterHeaderOption,
   FilterMenuConditionDraft,
   FilterMenuConditionOperator,
@@ -273,16 +272,6 @@ export interface SpreadsheetStore {
   showHiddenRows: () => void;
   hideColumns: () => void;
   showHiddenColumns: () => void;
-  getFilterHeaderModel: (
-    visibleColStart: number,
-    visibleColEnd: number,
-    resolveDisplayText: FilterCellDisplayResolver,
-  ) => FilterHeaderModel | null;
-  getFilterHeaderModels: (
-    visibleColStart: number,
-    visibleColEnd: number,
-    resolveDisplayText: FilterCellDisplayResolver,
-  ) => FilterHeaderModel[];
   getFilterHeaderMenuModel: (
     target: WorksheetFilterTarget,
     col: number,

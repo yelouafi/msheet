@@ -462,6 +462,7 @@ export {
   createGridRendererInputFromSession,
   createGridRendererReferenceHighlightsFromSession,
   createGridRendererRenderKeyFromSession,
+  createGridRendererSheetOverlaysFromSession,
   createGridRendererTablesFromSession,
   type CreateGridRendererInputFromSessionOptions,
   type GridRendererSession,

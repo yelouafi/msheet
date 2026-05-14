@@ -1,5 +1,4 @@
 import { useCallback, useState } from "react";
-import type { FilterHeaderModel } from "./spreadsheet-ui-session";
 import {
   getFilterHeaderTargetKey,
   type FilterHeaderOverlayColumn,
@@ -9,21 +8,14 @@ import type { FilterHeaderMenuState } from "./filter-header-overlay-model-derive
 export function useFilterHeaderMenuState() {
   const [menu, setMenu] = useState<FilterHeaderMenuState | null>(null);
 
-  const syncMenuToFilterBounds = useCallback((filterModels: FilterHeaderModel[]) => {
+  const syncFilterMenuToButtons = useCallback((buttons: readonly FilterHeaderOverlayColumn[]) => {
     setMenu((current) => {
       if (!current) return null;
       const currentTargetKey = getFilterHeaderTargetKey(current.target);
-      const currentModel = filterModels.find((model) =>
-        getFilterHeaderTargetKey(model.target) === currentTargetKey
+      const currentButton = buttons.find((button) =>
+        button.targetKey === currentTargetKey && button.col === current.col
       );
-      if (!currentModel) return null;
-      if (
-        current.col < currentModel.bounds.topLeft.col
-        || current.col > currentModel.bounds.bottomRight.col
-      ) {
-        return null;
-      }
-      return current;
+      return currentButton ? current : null;
     });
   }, []);
 
@@ -62,7 +54,7 @@ export function useFilterHeaderMenuState() {
     closeMenu,
     menu,
     returnFocusToMenuTrigger,
-    syncMenuToFilterBounds,
+    syncFilterMenuToButtons,
     toggleMenuForColumn,
   };
 }

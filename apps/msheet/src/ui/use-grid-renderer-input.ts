@@ -22,7 +22,6 @@ import {
   createGridRendererInputFromSession,
   type GridFrameFillPreview,
   type GridRendererInput,
-  type GridRendererInputSheetOverlays,
   type GridWindowModel,
   type TableResizePreview,
 } from "./spreadsheet-ui-renderer";
@@ -30,11 +29,6 @@ import {
 export type AppGridRendererInput = GridRendererInput<
   CellReadModel,
   CellReadContext,
-  WorksheetFilterTarget,
-  WorksheetFilterSort
->;
-
-export type AppGridRendererInputSheetOverlays = GridRendererInputSheetOverlays<
   WorksheetFilterTarget,
   WorksheetFilterSort
 >;
@@ -50,7 +44,6 @@ export interface UseGridRendererInputOptions {
   freeze: FreezePaneMetrics;
   gridWindow: GridWindowModel;
   layout: GridLayoutMetrics;
-  sheetOverlays: AppGridRendererInputSheetOverlays;
   tableResizePreview: TableResizePreview | null;
 }
 
@@ -59,7 +52,6 @@ export function useGridRendererInput({
   freeze,
   gridWindow,
   layout,
-  sheetOverlays,
   tableResizePreview,
 }: UseGridRendererInputOptions): AppGridRendererInput {
   const rendererStoreState = useSpreadsheetStore();
@@ -74,7 +66,6 @@ export function useGridRendererInput({
       freeze,
       gridWindow,
       layout,
-      sheetOverlays,
       tableResizePreview,
     }),
     [
@@ -84,7 +75,6 @@ export function useGridRendererInput({
       gridWindow.visibleWindow,
       layout,
       rendererStoreState,
-      sheetOverlays,
       tableResizePreview,
     ],
   );

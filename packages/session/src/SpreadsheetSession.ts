@@ -166,6 +166,9 @@ import {
   type FilterMenuDraftState,
 } from "./filter-menu";
 import {
+  createCellDisplayResolver,
+} from "./cell-display";
+import {
   conditionalFormatRulesIntersectRanges as doConditionalFormatRulesIntersectRanges,
   formatConditionalFormatRanges as formatConditionalFormatRangeList,
   parseConditionalFormatRangeText as parseConditionalFormatRangeTextValue,
@@ -4086,13 +4089,13 @@ export class SpreadsheetSession {
   getFilterHeaderModel(
     visibleColStart: number,
     visibleColEnd: number,
-    resolveDisplayText: FilterCellDisplayResolver,
+    resolveDisplayText?: FilterCellDisplayResolver,
   ): FilterHeaderModel | null {
     return buildFilterHeaderModel(
       this.engine.getSheet(this.state.activeSheetId),
       visibleColStart,
       visibleColEnd,
-      resolveDisplayText,
+      resolveDisplayText ?? this.createFilterCellDisplayTextResolver(),
       this.engine.getTables(),
     );
   }
@@ -4100,26 +4103,26 @@ export class SpreadsheetSession {
   getFilterHeaderModels(
     visibleColStart: number,
     visibleColEnd: number,
-    resolveDisplayText: FilterCellDisplayResolver,
+    resolveDisplayText?: FilterCellDisplayResolver,
   ): FilterHeaderModel[] {
     return buildFilterHeaderModels(
       this.engine.getSheet(this.state.activeSheetId),
       visibleColStart,
       visibleColEnd,
-      resolveDisplayText,
+      resolveDisplayText ?? this.createFilterCellDisplayTextResolver(),
       this.engine.getTables(),
     );
   }
 
   getFilterHeaderMenuModel(
     col: number,
-    resolveDisplayText: FilterCellDisplayResolver,
+    resolveDisplayText?: FilterCellDisplayResolver,
     blanksLabel = "Blanks",
   ): FilterHeaderMenuModel | null {
     return buildFilterHeaderMenuModel(
       this.engine.getSheet(this.state.activeSheetId),
       col,
-      resolveDisplayText,
+      resolveDisplayText ?? this.createFilterCellDisplayTextResolver(),
       blanksLabel,
       this.engine.getTables(),
     );
@@ -4128,7 +4131,7 @@ export class SpreadsheetSession {
   getFilterTargetHeaderMenuModel(
     target: WorksheetFilterTarget,
     col: number,
-    resolveDisplayText: FilterCellDisplayResolver,
+    resolveDisplayText?: FilterCellDisplayResolver,
     blanksLabel = "Blanks",
   ): FilterHeaderMenuModel | null {
     return buildFilterHeaderMenuModelForRegion(
@@ -4136,9 +4139,27 @@ export class SpreadsheetSession {
       this.engine.getTables(),
       target,
       col,
-      resolveDisplayText,
+      resolveDisplayText ?? this.createFilterCellDisplayTextResolver(),
       blanksLabel,
     );
+  }
+
+  private createFilterCellDisplayTextResolver(): FilterCellDisplayResolver {
+    const {
+      dateOrderPreference,
+      decimalSeparator,
+      functionLanguage,
+      locale,
+      thousandsSeparator,
+    } = this.getDisplaySettings();
+    const resolveDisplay = createCellDisplayResolver(
+      locale,
+      dateOrderPreference,
+      decimalSeparator,
+      thousandsSeparator,
+      functionLanguage,
+    );
+    return (cell) => resolveDisplay(cell).text;
   }
 
   getFilterConditionOperators(

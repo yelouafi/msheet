@@ -6,15 +6,6 @@ import type {
 } from "./spreadsheet-ui-session";
 
 export function useFilterHeaderModelStoreBridge() {
-  const filterHeaderRenderKey = useSpreadsheetStore((state) => {
-    const sheet = state.sheets[state.activeSheetId];
-    return JSON.stringify({
-      activeSheetId: state.activeSheetId,
-      cells: sheet?.cells ?? {},
-      filters: sheet?.filters ?? null,
-      tables: Object.values(state.tables).filter((table) => table.sheetId === state.activeSheetId),
-    });
-  });
   const filterMenuDataKey = useSpreadsheetStore((state) => {
     const sheet = state.sheets[state.activeSheetId];
     return JSON.stringify({
@@ -33,30 +24,6 @@ export function useFilterHeaderModelStoreBridge() {
     s.thousandsSeparator,
   ].join("|"));
 
-  const getFilterHeaderModel = useCallback((
-    visibleColStart: number,
-    visibleColEnd: number,
-    resolveDisplayText: FilterCellDisplayResolver,
-  ) => (
-    useSpreadsheetStore.getState().getFilterHeaderModel(
-      visibleColStart,
-      visibleColEnd,
-      resolveDisplayText,
-    )
-  ), []);
-
-  const getFilterHeaderModels = useCallback((
-    visibleColStart: number,
-    visibleColEnd: number,
-    resolveDisplayText: FilterCellDisplayResolver,
-  ) => (
-    useSpreadsheetStore.getState().getFilterHeaderModels(
-      visibleColStart,
-      visibleColEnd,
-      resolveDisplayText,
-    )
-  ), []);
-
   const getFilterHeaderMenuModel = useCallback((
     target: WorksheetFilterTarget,
     col: number,
@@ -72,18 +39,12 @@ export function useFilterHeaderModelStoreBridge() {
   ), []);
 
   return useMemo(() => ({
-    filterHeaderRenderKey,
     filterMenuDataKey,
     filterMenuSettingsKey,
     getFilterHeaderMenuModel,
-    getFilterHeaderModel,
-    getFilterHeaderModels,
   }), [
-    filterHeaderRenderKey,
     filterMenuDataKey,
     filterMenuSettingsKey,
     getFilterHeaderMenuModel,
-    getFilterHeaderModel,
-    getFilterHeaderModels,
   ]);
 }

@@ -1728,6 +1728,13 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
         { col: 1, headerLabel: "Amount", filtered: false, sorted: false },
       ],
     });
+    expect(session.getFilterHeaderModel(0, 1)?.columns.map((column) => ({
+      col: column.col,
+      headerLabel: column.headerLabel,
+    }))).toEqual([
+      { col: 0, headerLabel: "Status" },
+      { col: 1, headerLabel: "Amount" },
+    ]);
 
     const statusModel = session.getFilterHeaderMenuModel(0, resolveDisplayText, "(Blanks)");
     expect(statusModel?.target).toEqual({ kind: "range", sheetId });

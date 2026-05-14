@@ -6,32 +6,25 @@ import {
   createFilterHeaderMenuActions,
   getFilterHeaderMenuColumn,
   getFilterHeaderMenuTarget,
-  getFilterHeaderOverlayHeaderModel,
   getFilterHeaderOverlayMenuModel,
   type FilterHeaderMenuState,
 } from "./filter-header-overlay-model-derived";
 
 interface UseFilterHeaderOverlayModelOptions {
-  colStart: number;
-  colEnd: number;
   resolveDisplayText: FilterCellDisplayResolver;
   blanksLabel: string;
   menu: FilterHeaderMenuState | null;
 }
 
 export function useFilterHeaderOverlayModel({
-  colStart,
-  colEnd,
   resolveDisplayText,
   blanksLabel,
   menu,
 }: UseFilterHeaderOverlayModelOptions) {
   const {
-    filterHeaderRenderKey,
     filterMenuDataKey,
     filterMenuSettingsKey,
     getFilterHeaderMenuModel,
-    getFilterHeaderModels,
   } = useFilterHeaderModelStoreBridge();
   const {
     clearFilterTargetColumn,
@@ -41,22 +34,6 @@ export function useFilterHeaderOverlayModel({
   } = useFilterHeaderCommandStoreBridge();
   const menuColumn = getFilterHeaderMenuColumn(menu);
   const menuTarget = getFilterHeaderMenuTarget(menu);
-
-  const filterHeaderModels = useMemo(
-    () => getFilterHeaderOverlayHeaderModel({
-      colStart,
-      colEnd,
-      resolveDisplayText,
-      getFilterHeaderModels,
-    }),
-    [
-      colEnd,
-      colStart,
-      filterHeaderRenderKey,
-      getFilterHeaderModels,
-      resolveDisplayText,
-    ],
-  );
 
   const menuModel = useMemo(
     () => getFilterHeaderOverlayMenuModel({
@@ -97,7 +74,6 @@ export function useFilterHeaderOverlayModel({
   );
 
   return {
-    filterHeaderModels,
     menuModel,
     filterMenuActions,
   };
