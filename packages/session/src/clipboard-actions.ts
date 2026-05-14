@@ -50,6 +50,7 @@ export interface ClipboardActionStatePatch {
   selection?: SelectionState;
   clipboard?: SpreadsheetClipboard | null;
   clipboardMode?: "copy" | "cut" | null;
+  clipboardOverlayVisible?: boolean;
 }
 
 export interface ClipboardActionContext {
@@ -966,6 +967,7 @@ function applyClipboardPaste(
   const shouldKeepClipboard = replaceClipboardState || mode !== "all" || clipboardMode === "cut";
   context.setState({
     selection: context.buildSelectionState(targetBounds.topLeft, targetBounds.bottomRight),
+    clipboardOverlayVisible: false,
     ...(shouldKeepClipboard
       ? {
           clipboard: shouldClearClipboard ? null : cloneClipboard(clipboard),
@@ -1092,6 +1094,7 @@ export function insertClipboardCells(
   context.setSelectionFocus(plan.targetBounds.topLeft);
   context.setState({
     selection: context.buildSelectionState(plan.targetBounds.topLeft, plan.targetBounds.bottomRight),
+    clipboardOverlayVisible: false,
     ...(clipboardMode === "cut"
       ? {
           clipboard: null,
@@ -1185,12 +1188,16 @@ export function copy(context: ClipboardActionContext): void {
       sourceSheetId: activeSheetId,
     },
     clipboardMode: "copy",
+    clipboardOverlayVisible: true,
   });
 }
 
 export function cut(context: ClipboardActionContext): void {
   copy(context);
-  context.setState({ clipboardMode: "cut" });
+  context.setState({
+    clipboardMode: "cut",
+    clipboardOverlayVisible: true,
+  });
 }
 
 export function copySelectionAsTSV(context: ClipboardActionContext): string {
@@ -1278,6 +1285,7 @@ export function pasteText(context: ClipboardActionContext, text: string): void {
   context.setSelectionFocus(targetBounds.topLeft);
   context.setState({
     selection: context.buildSelectionState(targetBounds.topLeft, targetBounds.bottomRight),
+    clipboardOverlayVisible: false,
   });
 }
 

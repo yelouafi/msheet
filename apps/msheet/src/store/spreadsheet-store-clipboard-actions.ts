@@ -17,54 +17,19 @@ type SpreadsheetStoreClipboardActions = Pick<
   | "redo"
 >;
 
-interface SpreadsheetStoreClipboardActionDeps {
-  hideClipboardOverlay: () => void;
-  showClipboardOverlay: () => void;
-}
-
-export function createSpreadsheetStoreClipboardActions({
-  hideClipboardOverlay,
-  showClipboardOverlay,
-}: SpreadsheetStoreClipboardActionDeps): SpreadsheetStoreClipboardActions {
+export function createSpreadsheetStoreClipboardActions(): SpreadsheetStoreClipboardActions {
   return {
-    copy: () => {
-      session.copy();
-      showClipboardOverlay();
-    },
-    cut: () => {
-      session.cut();
-      showClipboardOverlay();
-    },
-    paste: () => {
-      session.paste();
-      hideClipboardOverlay();
-    },
-    dismissClipboardOverlay: () => hideClipboardOverlay(),
+    copy: () => session.copy(),
+    cut: () => session.cut(),
+    paste: () => session.paste(),
+    dismissClipboardOverlay: () => session.dismissClipboardOverlay(),
     copySelectionAsTSV: () => session.copySelectionAsTSV(),
     getClipboardPayload: () => session.getClipboardPayload(),
-    pasteText: (text) => {
-      session.pasteText(text);
-      hideClipboardOverlay();
-    },
-    pasteClipboardPayload: (payload) => {
-      session.pasteClipboardPayload(payload);
-      hideClipboardOverlay();
-    },
-    insertClipboardCells: (shift) => {
-      session.insertClipboardCells(shift);
-      hideClipboardOverlay();
-    },
-    pasteSpecial: (mode) => {
-      session.pasteSpecial(mode);
-      hideClipboardOverlay();
-    },
-    undo: () => {
-      session.undo();
-      hideClipboardOverlay();
-    },
-    redo: () => {
-      session.redo();
-      hideClipboardOverlay();
-    },
+    pasteText: (text) => session.pasteText(text),
+    pasteClipboardPayload: (payload) => session.pasteClipboardPayload(payload),
+    insertClipboardCells: (shift) => session.insertClipboardCells(shift),
+    pasteSpecial: (mode) => session.pasteSpecial(mode),
+    undo: () => session.undo(),
+    redo: () => session.redo(),
   };
 }

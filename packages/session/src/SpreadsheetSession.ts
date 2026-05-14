@@ -508,6 +508,7 @@ export interface SessionState {
   redoStack: HistoryEntry[];
   clipboard: SpreadsheetClipboard | null;
   clipboardMode: "copy" | "cut" | null;
+  clipboardOverlayVisible: boolean;
   nextBorderColor: string;
   nextBorderWidth: number;
   nextBorderLineStyle: BorderLineStyle;
@@ -726,6 +727,7 @@ export class SpreadsheetSession {
       redoStack: [],
       clipboard: null,
       clipboardMode: null,
+      clipboardOverlayVisible: false,
       nextBorderColor: DEFAULT_BORDER_COLOR,
       nextBorderWidth: DEFAULT_BORDER_WIDTH,
       nextBorderLineStyle: DEFAULT_BORDER_LINE_STYLE,
@@ -3877,6 +3879,7 @@ export class SpreadsheetSession {
       (history) => this.setHistoryState(history),
       (document) => this.engine.replaceDocument(document),
     );
+    this.dismissClipboardOverlay();
   }
 
   /**
@@ -3888,6 +3891,7 @@ export class SpreadsheetSession {
       (history) => this.setHistoryState(history),
       (document) => this.engine.replaceDocument(document),
     );
+    this.dismissClipboardOverlay();
   }
 
   /**
@@ -4390,10 +4394,18 @@ export class SpreadsheetSession {
   }
 
   /**
+   * Hides the visual copy/cut source overlay while preserving clipboard data.
+   */
+  dismissClipboardOverlay(): void {
+    this.set({ clipboardOverlayVisible: false });
+  }
+
+  /**
    * Pastes raw TSV text into the grid starting at the active cell.
    */
   pasteText(text: string): void {
     clipboardActions.pasteText(this.getClipboardActionContext(), text);
+    this.dismissClipboardOverlay();
   }
 
   /**
@@ -4401,6 +4413,7 @@ export class SpreadsheetSession {
    */
   pasteClipboardPayload(payload: SpreadsheetClipboardPayload): void {
     clipboardActions.pasteClipboardPayload(this.getClipboardActionContext(), payload);
+    this.dismissClipboardOverlay();
   }
 
   /**
@@ -4408,13 +4421,16 @@ export class SpreadsheetSession {
    */
   paste(): void {
     clipboardActions.paste(this.getClipboardActionContext());
+    this.dismissClipboardOverlay();
   }
 
   /**
    * Inserts the current internal clipboard contents while shifting existing cells.
    */
   insertClipboardCells(shift: SpreadsheetClipboardInsertShift = "down"): boolean {
-    return clipboardActions.insertClipboardCells(this.getClipboardActionContext(), shift);
+    const inserted = clipboardActions.insertClipboardCells(this.getClipboardActionContext(), shift);
+    this.dismissClipboardOverlay();
+    return inserted;
   }
 
   /**
@@ -4422,6 +4438,7 @@ export class SpreadsheetSession {
    */
   pasteSpecial(mode: SpreadsheetPasteSpecialMode): void {
     clipboardActions.pasteSpecial(this.getClipboardActionContext(), mode);
+    this.dismissClipboardOverlay();
   }
 
   /**
@@ -4743,6 +4760,7 @@ function shallowEqualSessionState(a: SessionState, b: SessionState): boolean {
     a.redoStack === b.redoStack &&
     a.clipboard === b.clipboard &&
     a.clipboardMode === b.clipboardMode &&
+    a.clipboardOverlayVisible === b.clipboardOverlayVisible &&
     a.nextBorderColor === b.nextBorderColor &&
     a.nextBorderWidth === b.nextBorderWidth &&
     a.nextBorderLineStyle === b.nextBorderLineStyle &&

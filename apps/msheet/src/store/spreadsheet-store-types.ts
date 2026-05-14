@@ -96,7 +96,7 @@ export interface SpreadsheetStore {
   // Clipboard
   clipboard: SessionState["clipboard"];
   clipboardMode: SessionState["clipboardMode"];
-  showClipboardOverlay: boolean;
+  clipboardOverlayVisible: SessionState["clipboardOverlayVisible"];
   nextBorderColor: string;
   nextBorderWidth: number;
   nextBorderLineStyle: BorderLineStyle;

@@ -37,6 +37,7 @@ export interface GridRendererSessionState {
   activeSheetId: string;
   clipboard: GridRendererSessionClipboard | null;
   clipboardMode: "copy" | "cut" | null;
+  clipboardOverlayVisible: boolean;
   editingCell: CellCoord | null;
   editingSheetId: string | null;
   selection: SelectionState;
@@ -57,7 +58,6 @@ export interface GridRendererSessionDisplaySettings {
 
 export interface GridRendererSessionUiState {
   conditionalFormatInputRefs?: readonly ReferenceHighlight[];
-  showClipboardOverlay?: boolean;
 }
 
 export interface GridRendererSession {
@@ -201,14 +201,18 @@ export function createGridRendererBorderOverlayKeysFromSession(
 export function createGridRendererClipboardFromSession(
   session: GridRendererSession,
 ): GridFrameClipboardModel {
-  const { activeSheetId, clipboard, clipboardMode } = session.getState();
-  const { showClipboardOverlay = false } = session.getRendererUiState?.() ?? {};
+  const {
+    activeSheetId,
+    clipboard,
+    clipboardMode,
+    clipboardOverlayVisible,
+  } = session.getState();
 
   return {
     activeSheetId,
     clipboard,
     clipboardMode,
-    showClipboardOverlay,
+    showClipboardOverlay: clipboardOverlayVisible,
   };
 }
 

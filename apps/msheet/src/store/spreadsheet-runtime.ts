@@ -78,6 +78,7 @@ export interface SpreadsheetRuntimeSnapshot {
   redoStack: SessionState["redoStack"];
   clipboard: SessionState["clipboard"];
   clipboardMode: SessionState["clipboardMode"];
+  clipboardOverlayVisible: SessionState["clipboardOverlayVisible"];
   nextBorderColor: string;
   nextBorderWidth: number;
   nextBorderLineStyle: SessionState["nextBorderLineStyle"];
@@ -197,6 +198,7 @@ export function composeSpreadsheetRuntimeSnapshot(): SpreadsheetRuntimeSnapshot 
     redoStack: runtime.redoStack,
     clipboard: runtime.clipboard,
     clipboardMode: runtime.clipboardMode,
+    clipboardOverlayVisible: runtime.clipboardOverlayVisible,
     nextBorderColor: runtime.nextBorderColor,
     nextBorderWidth: runtime.nextBorderWidth,
     nextBorderLineStyle: runtime.nextBorderLineStyle,

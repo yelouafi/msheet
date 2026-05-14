@@ -5,17 +5,9 @@ export const gridRendererSession = {
   getDisplaySettings: () => session.getDisplaySettings(),
   getDocumentState: () => session.getDocumentState(),
   getFormulaRefs: () => session.getFormulaRefs(),
-  getRendererUiState: () => {
-    const {
-      conditionalFormatInputRefs,
-      showClipboardOverlay,
-    } = useSpreadsheetStore.getState();
-
-    return {
-      conditionalFormatInputRefs,
-      showClipboardOverlay,
-    };
-  },
+  getRendererUiState: () => ({
+    conditionalFormatInputRefs: useSpreadsheetStore.getState().conditionalFormatInputRefs,
+  }),
   getState: () => session.getState(),
   getStoredCellData: (
     row: number,

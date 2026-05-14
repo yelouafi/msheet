@@ -84,9 +84,9 @@ describe("grid renderer session", () => {
     const session = createSession({
       clipboard,
       clipboardMode: "copy",
+      clipboardOverlayVisible: true,
       conditionalFormatInputRefs,
       formulaRefs,
-      showClipboardOverlay: true,
     });
 
     expect(createGridRendererClipboardFromSession(session)).toEqual({
@@ -172,6 +172,7 @@ function createSession({
   cells = {},
   clipboard = null,
   clipboardMode = null,
+  clipboardOverlayVisible = false,
   conditionalFormatInputRefs = [],
   editingCell = null,
   editingSheetId = "sheet-2",
@@ -180,7 +181,6 @@ function createSession({
     "sheet-1": createSheet("Sheet1"),
     "sheet-2": createSheet("Sheet2"),
   },
-  showClipboardOverlay = false,
   tables = {},
 }: {
   activeSheetId?: string;
@@ -193,12 +193,12 @@ function createSession({
     sourceSheetId: string;
   } | null;
   clipboardMode?: "copy" | "cut" | null;
+  clipboardOverlayVisible?: boolean;
   conditionalFormatInputRefs?: ReturnType<typeof createReferenceHighlight>[];
   editingCell?: CellCoord | null;
   editingSheetId?: string | null;
   formulaRefs?: ReturnType<typeof createReferenceHighlight>[];
   sheets?: Record<string, Worksheet>;
-  showClipboardOverlay?: boolean;
   tables?: Record<string, SpreadsheetTable>;
 } = {}): GridRendererSession {
   return {
@@ -216,12 +216,12 @@ function createSession({
     getFormulaRefs: () => formulaRefs,
     getRendererUiState: () => ({
       conditionalFormatInputRefs,
-      showClipboardOverlay,
     }),
     getState: () => ({
       activeSheetId,
       clipboard,
       clipboardMode,
+      clipboardOverlayVisible,
       editingCell,
       editingSheetId,
       selection,

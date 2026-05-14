@@ -4,6 +4,7 @@ import {
   composeSpreadsheetRuntimeSnapshot,
   initializeSpreadsheetRuntime,
   resetSpreadsheetRuntime,
+  session,
 } from "./spreadsheet-runtime";
 import type {
   SpreadsheetStore,
@@ -46,7 +47,6 @@ function syncStoreFromRuntime(): void {
     ...composeStoreState(),
     formulaAutocompleteIndex: -1,
     formulaSignatureOptionIndex: -1,
-    showClipboardOverlay: false,
     conditionalFormatInputRefs: [],
   });
 }
@@ -98,13 +98,11 @@ export const useSpreadsheetStore = create<SpreadsheetStore>((set, _get) => {
   syncStoreState = set;
   attachStoreRuntimeListeners(set);
 
-  const hideClipboardOverlay = () => set({ showClipboardOverlay: false });
-  const showClipboardOverlay = () => set({ showClipboardOverlay: true });
+  const hideClipboardOverlay = () => session.dismissClipboardOverlay();
 
   return {
     // Compose current document, session, and interaction state explicitly.
     ...composeStoreState(),
-    showClipboardOverlay: false,
     formulaAutocompleteIndex: -1,
     formulaSignatureOptionIndex: -1,
     conditionalFormatInputRefs: [],
@@ -125,9 +123,6 @@ export const useSpreadsheetStore = create<SpreadsheetStore>((set, _get) => {
 
     ...createSpreadsheetStoreStructureActions(hideClipboardOverlay),
     ...createSpreadsheetStoreFilterActions(hideClipboardOverlay),
-    ...createSpreadsheetStoreClipboardActions({
-      hideClipboardOverlay,
-      showClipboardOverlay,
-    }),
+    ...createSpreadsheetStoreClipboardActions(),
   };
 });

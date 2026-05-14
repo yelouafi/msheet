@@ -67,7 +67,6 @@ createGridRendererInputFromSession(gridRendererSession, {
 
 However, `apps/msheet/src/store/grid-renderer-session.ts` is still a transitional facade. It forwards most calls to the raw `session`, but still reads Zustand for:
 
-- `showClipboardOverlay`
 - conditional-format input reference highlights
 
 So the current state is better, but not final:
@@ -119,18 +118,18 @@ session.getDisplaySettings()
 
 It returns locale, function language, date order, decimal separator, and thousands separator from the engine/settings. The app-side `gridRendererSession` facade now forwards this directly to session.
 
-2. Move clipboard overlay visibility out of Zustand.
+2. Move clipboard overlay visibility out of Zustand. Done.
 
-`showClipboardOverlay` means "paint the copy/cut source outline"; it is different from "clipboard payload exists." Copy/cut should make the overlay visible. Paste/undo/redo/dismiss should hide it.
+`clipboardOverlayVisible` means "paint the copy/cut source outline"; it is different from "clipboard payload exists." Copy/cut makes the overlay visible. Paste/undo/redo/dismiss hides it.
 
-Prefer a semantic session field/API:
+The semantic session field/API is:
 
 ```ts
 clipboardOverlayVisible
 session.dismissClipboardOverlay()
 ```
 
-Then renderer can derive clipboard painting directly from session.
+Renderer derives clipboard painting directly from session.
 
 3. Replace conditional-format input refs with active reference highlights.
 
@@ -161,7 +160,7 @@ Renderer uses that one semantic API for both normal formula editing and conditio
 
 4. Delete the `gridRendererSession` facade.
 
-Once clipboard overlay visibility and active reference highlights are session-owned, React can pass the raw session object into `createGridRendererInputFromSession(...)`.
+Once active reference highlights are session-owned, React can pass the raw session object into `createGridRendererInputFromSession(...)`.
 
 5. Revisit the second argument to `createGridRendererInputFromSession`.
 

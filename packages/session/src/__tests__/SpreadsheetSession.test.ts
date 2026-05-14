@@ -489,6 +489,7 @@ describe("SpreadsheetSession package", () => {
 
     session.setSelection({ row: 0, col: 0 }, { row: 0, col: 1 });
     session.copy();
+    expect(session.getState().clipboardOverlayVisible).toBe(true);
     session.setActiveCell({ row: 2, col: 2 });
     session.paste();
 
@@ -503,6 +504,7 @@ describe("SpreadsheetSession package", () => {
         },
       ],
     });
+    expect(session.getState().clipboardOverlayVisible).toBe(false);
   });
 
   it("cuts and pastes across sheets", () => {
@@ -510,6 +512,7 @@ describe("SpreadsheetSession package", () => {
     engine.setCellInput(sourceSheetId, 0, 0, "42");
     session.setActiveCell({ row: 0, col: 0 });
     session.cut();
+    expect(session.getState().clipboardOverlayVisible).toBe(true);
 
     session.addSheet();
     const targetSheetId = activeSheetId(session);
@@ -518,6 +521,36 @@ describe("SpreadsheetSession package", () => {
 
     expect(unwrapCellValue(engine.getCellData(targetSheetId, 2, 2)?.value ?? null)).toBe(42);
     expect(engine.getCellData(sourceSheetId, 0, 0)).toBeUndefined();
+    expect(session.getState().clipboardOverlayVisible).toBe(false);
+  });
+
+  it("dismisses clipboard overlay without clearing clipboard data", () => {
+    const sheetId = activeSheetId(session);
+    engine.setCellInput(sheetId, 0, 0, "A");
+
+    session.copy();
+    expect(session.getState().clipboard).not.toBeNull();
+    expect(session.getState().clipboardOverlayVisible).toBe(true);
+
+    session.dismissClipboardOverlay();
+    expect(session.getState().clipboard).not.toBeNull();
+    expect(session.getState().clipboardMode).toBe("copy");
+    expect(session.getState().clipboardOverlayVisible).toBe(false);
+  });
+
+  it("hides clipboard overlay after undo and redo", () => {
+    session.startEditing("123");
+    session.commitEdit();
+
+    session.copy();
+    expect(session.getState().clipboardOverlayVisible).toBe(true);
+    session.undo();
+    expect(session.getState().clipboardOverlayVisible).toBe(false);
+
+    session.copy();
+    expect(session.getState().clipboardOverlayVisible).toBe(true);
+    session.redo();
+    expect(session.getState().clipboardOverlayVisible).toBe(false);
   });
 
   it("returns stable cell and merge objects for render selectors", () => {
