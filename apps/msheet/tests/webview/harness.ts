@@ -510,6 +510,14 @@ export async function submitGoToSpecialKind(view: Bun.WebView, kind: string): Pr
     "true",
   );
   await view.click(`#go-to-special-${kind}`);
+  await waitForExpression(
+    view,
+    `(() => {
+      const input = document.querySelector('#go-to-special-${kind}');
+      return String(input instanceof HTMLInputElement && input.checked);
+    })()`,
+    "true",
+  );
   await view.evaluate(`(() => {
       const dialog = document.querySelector('form[aria-label="Go To Special"]');
       if (!(dialog instanceof HTMLFormElement)) {
@@ -592,6 +600,7 @@ export async function waitForGoToError(view: Bun.WebView, message: string): Prom
 }
 
 export async function rightClickCell(view: Bun.WebView, row: number, col: number): Promise<void> {
+  await waitForGridLayoutReady(view);
   await view.evaluate(`(() => {
       const grid = document.querySelector('[data-testid="grid-viewport-canvas"]');
       if (!(grid instanceof HTMLCanvasElement)) {
@@ -635,6 +644,7 @@ async function dispatchHeaderMouseEvent(
   eventName: "contextmenu" | "mousedown",
   button: 0 | 2,
 ): Promise<void> {
+  await waitForGridLayoutReady(view);
   await view.evaluate(`(async () => {
       const grid = document.querySelector('[data-testid="grid-root"]');
       if (!(grid instanceof HTMLElement)) {
@@ -672,14 +682,22 @@ async function dispatchHeaderMouseEvent(
         ? Math.round(rect.top + ${COL_HEADER_HEIGHT} + offset + (size / 2))
         : Math.round(rect.top + (${COL_HEADER_HEIGHT} / 2));
 
-      grid.dispatchEvent(new MouseEvent(${JSON.stringify(eventName)}, {
+      const eventInit = {
         bubbles: true,
         cancelable: true,
         clientX,
         clientY,
         button: ${button},
         buttons: ${button === 2 ? 2 : 1},
-      }));
+      };
+
+      grid.dispatchEvent(new MouseEvent(${JSON.stringify(eventName)}, eventInit));
+      if (${JSON.stringify(eventName)} === "mousedown") {
+        document.dispatchEvent(new MouseEvent("mouseup", {
+          ...eventInit,
+          buttons: 0,
+        }));
+      }
     })()`);
 }
 
