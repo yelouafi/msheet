@@ -1,4 +1,3 @@
-import type { SelectionSpillAnchor } from "../store/fill-handle-selectors";
 import type { SpreadsheetStore } from "../store/spreadsheet-store-types";
 import type {
   GridRendererCellReader,
@@ -21,7 +20,6 @@ export interface SelectGridRendererStoreAdapterInput {
   selection: SpreadsheetStore["selection"];
   sheets: SpreadsheetStore["sheets"];
   showClipboardOverlay: SpreadsheetStore["showClipboardOverlay"];
-  spillAnchor: SelectionSpillAnchor | null;
   spreadsheetTables: SpreadsheetStore["tables"];
   thousandsSeparator: SpreadsheetStore["thousandsSeparator"];
 }
@@ -82,7 +80,6 @@ export function selectGridRendererStoreAdapter(
     selection,
     sheets,
     showClipboardOverlay,
-    spillAnchor,
     spreadsheetTables,
     thousandsSeparator,
   }: SelectGridRendererStoreAdapterInput,
@@ -132,11 +129,6 @@ export function selectGridRendererStoreAdapter(
       clipboard,
       clipboardMode,
       showClipboardOverlay,
-    },
-    fill: {
-      editingCell,
-      selection,
-      spillAnchor,
     },
     headers: selection,
     referenceHighlights: {

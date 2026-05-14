@@ -4,18 +4,21 @@ import type {
   SpreadsheetTable,
 } from "@msheet/core/types";
 import type { GridFilterHeaderTarget } from "./filter-header-overlay-view-model";
+import type { GridFrameFillModel } from "./grid-frame-model";
 import {
   createGridRendererInput,
   type CreateGridRendererInput,
   type GridRendererInput,
   type GridRendererInputTables,
 } from "./grid-renderer-input";
+import type { SelectionOverlaySpillAnchor } from "./selection-overlay";
 import type { CanvasCellSourceReadModel } from "./sheet-canvas-cell-model";
 
 export interface GridRendererSessionSnapshot {
   activeSheetId: string;
   editingCell: CellCoord | null;
   selection: SelectionState;
+  spillAnchor: SelectionOverlaySpillAnchor | null;
   tables: Readonly<Record<string, SpreadsheetTable>>;
 }
 
@@ -26,7 +29,7 @@ export type CreateGridRendererInputFromSessionSnapshot<
   TSort = unknown,
 > = Omit<
   CreateGridRendererInput<TReadModel, TReadContext, TFilterTarget, TSort>,
-  "tables"
+  "fill" | "tables"
 > & {
   sessionSnapshot: GridRendererSessionSnapshot;
 };
@@ -47,8 +50,21 @@ export function createGridRendererInputFromSessionSnapshot<
 >): GridRendererInput<TReadModel, TReadContext, TFilterTarget, TSort> {
   return createGridRendererInput({
     ...input,
+    fill: createGridRendererFillFromSessionSnapshot(sessionSnapshot),
     tables: createGridRendererTablesFromSessionSnapshot(sessionSnapshot),
   });
+}
+
+export function createGridRendererFillFromSessionSnapshot({
+  editingCell,
+  selection,
+  spillAnchor,
+}: GridRendererSessionSnapshot): GridFrameFillModel {
+  return {
+    editingCell,
+    selection,
+    spillAnchor,
+  };
 }
 
 export function createGridRendererTablesFromSessionSnapshot({

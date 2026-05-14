@@ -3,7 +3,7 @@ import type { SelectGridRendererStoreAdapterInput } from "./grid-renderer-store-
 
 export type GridRendererStoreInput = Omit<
   SelectGridRendererStoreAdapterInput,
-  "cellFormulaRefs" | "spillAnchor"
+  "cellFormulaRefs"
 >;
 
 export interface GridRendererStoreSelectorState {

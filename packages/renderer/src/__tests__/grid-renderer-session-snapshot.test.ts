@@ -4,6 +4,7 @@ import type {
   SpreadsheetTable,
 } from "@msheet/core/types";
 import {
+  createGridRendererFillFromSessionSnapshot,
   createGridRendererTablesFromSessionSnapshot,
 } from "../grid-renderer-session-snapshot";
 
@@ -16,6 +17,28 @@ const selection: SelectionState = {
 };
 
 describe("grid renderer session snapshot", () => {
+  it("derives the fill model from canonical session state", () => {
+    const spillAnchor = {
+      coord: { row: 2, col: 2 },
+      state: {
+        height: 3,
+        width: 2,
+      },
+    };
+
+    expect(createGridRendererFillFromSessionSnapshot({
+      activeSheetId: "sheet-1",
+      editingCell: { row: 5, col: 3 },
+      selection,
+      spillAnchor,
+      tables: {},
+    })).toEqual({
+      editingCell: { row: 5, col: 3 },
+      selection,
+      spillAnchor,
+    });
+  });
+
   it("derives the active-sheet table model from canonical session state", () => {
     const activeTable = createTable("table-1", "sheet-1");
     const inactiveTable = createTable("table-2", "sheet-2");
@@ -24,6 +47,7 @@ describe("grid renderer session snapshot", () => {
       activeSheetId: "sheet-1",
       editingCell: { row: 5, col: 3 },
       selection,
+      spillAnchor: null,
       tables: {
         [activeTable.id]: activeTable,
         [inactiveTable.id]: inactiveTable,

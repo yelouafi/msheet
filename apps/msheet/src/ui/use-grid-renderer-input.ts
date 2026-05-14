@@ -86,7 +86,6 @@ export function useGridRendererInput({
           cellSource: createGridRendererCellSource(layout, rendererParts.cells),
         },
         clipboard: rendererParts.clipboard,
-        fill: rendererParts.fill,
         fillPreview,
         freeze,
         gridWindow,

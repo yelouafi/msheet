@@ -67,11 +67,6 @@ describe("grid renderer store adapter", () => {
       clipboardMode: null,
       showClipboardOverlay: false,
     });
-    expect(rendererParts.fill).toEqual({
-      editingCell: { row: 4, col: 3 },
-      selection,
-      spillAnchor: null,
-    });
     expect(rendererParts.headers).toBe(selection);
     expect(rendererParts.referenceHighlights).toEqual({
       activeSheetName: "Sheet1",
@@ -198,6 +193,7 @@ describe("grid renderer store adapter", () => {
       activeSheetId: "sheet-1",
       editingCell: { row: 3, col: 2 },
       selection,
+      spillAnchor: null,
       tables: {
         [table.id]: table,
       },
@@ -227,7 +223,6 @@ function createInput(
       "sheet-2": createSheet("Sheet2"),
     },
     showClipboardOverlay: false,
-    spillAnchor: null,
     spreadsheetTables: {},
     thousandsSeparator: ",",
     ...overrides,
