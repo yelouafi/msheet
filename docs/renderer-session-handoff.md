@@ -1,0 +1,336 @@
+# Renderer / Session Handoff
+
+Updated: 2026-05-14
+
+## Why This Exists
+
+We started the transactional canvas renderer because frozen panes exposed a deeper rendering ownership problem. Borders, headers, frozen cells, scrolled cells, and overlay UI were being coordinated across DOM scrolling, React, and canvas. That made visual artifacts likely: borders briefly leaking under frozen regions, blank reveals during scroll, and sticky areas drifting before settling.
+
+The goal is a renderer that treats a frame as one transaction: derive the frame model, draw headers/cells/borders/overlays together, and own grid interactions as much as possible. React should become a host for DOM nodes and app chrome, not the place where spreadsheet rendering state is derived.
+
+There are two connected migration tracks:
+
+1. Renderer input migration: React passes raw session state and renderer/runtime host objects; renderer derives frame input internally.
+2. Renderer output/view-model migration: renderer produces semantic UI/overlay view models; React renders those view models mechanically.
+
+## Final Shape We Want
+
+The ideal boundary is:
+
+```text
+React app
+  -> owns DOM mounting, panels, toolbar, and unavoidable DOM focus events
+  -> passes raw session plus renderer/runtime host objects
+
+@msheet/renderer
+  -> derives renderer input/model/view-models from session
+  -> owns canvas rendering, frame transactions, scrolling, hit testing, and renderer output view models
+  -> emits semantic DOM overlay view models where DOM is still required
+
+@msheet/session
+  -> owns semantic spreadsheet state and interaction state
+  -> exposes display settings, clipboard overlay state, and active reference highlights as session APIs
+```
+
+React should not assemble renderer-specific models such as table models, fill models, border keys, reference highlight arrays, or overlay placement data.
+
+For DOM overlays, React should not decide business meaning or placement. The renderer should output view models such as "filter button at this sheet/header target with this placement and handlers" or "table total picker at this cell with these actions." React should only mount DOM for those view models.
+
+## Current Truth
+
+We have removed the old app-side renderer store adapter path. The current call site is:
+
+```ts
+createGridRendererInputFromSession(gridRendererSession, {
+  cells: {
+    createCellSource: (cells) => createGridRendererCellSource(layout, cells),
+    reader: GRID_RENDERER_CELL_READER,
+  },
+  fillPreview,
+  freeze,
+  gridWindow,
+  layout,
+  sheetOverlays,
+  tableResizePreview,
+});
+```
+
+`packages/renderer/src/grid-renderer-session.ts` now derives these renderer models internally:
+
+- border overlay keys
+- cell render key and display settings payload
+- clipboard model
+- fill model and spill anchor
+- header selection model
+- reference highlight model
+- active-sheet table model
+
+However, `apps/msheet/src/store/grid-renderer-session.ts` is still a transitional facade. It forwards most calls to the raw `session`, but still reads Zustand for:
+
+- display settings
+- `showClipboardOverlay`
+- conditional-format input reference highlights
+
+So the current state is better, but not final:
+
+```text
+React -> gridRendererSession facade -> renderer derives models
+```
+
+The desired next state is:
+
+```text
+React -> raw SpreadsheetSession -> renderer derives models
+```
+
+The output/view-model migration is also unfinished. We have moved some overlay thinking toward renderer-owned view models, but React/app still passes or builds transitional overlay sources in places. In particular, `sheetOverlays` remains an input to `createGridRendererInputFromSession(...)`, which means React is still feeding some overlay model data into the renderer instead of receiving it from the renderer.
+
+## Important Distinction
+
+React inevitably owns DOM focus for DOM inputs. That does not mean React should compute renderer models.
+
+Good pattern:
+
+```text
+React DOM event
+  -> reports semantic interaction to session
+  -> session derives semantic spreadsheet state
+  -> renderer reads session and produces renderer models
+```
+
+Bad pattern:
+
+```text
+React DOM event
+  -> React derives FormulaRef[] / overlay models / renderer models
+  -> renderer paints what React assembled
+```
+
+For example, conditional-format input focus is DOM state. React should report "this conditional-format reference input is active with this value/target" to session. Session should compute active reference highlights. Renderer should ask session for active reference highlights.
+
+## Near-Term Plan
+
+1. Move display settings into `SpreadsheetSession`.
+
+Add a session API such as:
+
+```ts
+session.getDisplaySettings()
+```
+
+It should return locale, function language, date order, decimal separator, and thousands separator from the engine/settings. Then remove `getDisplaySettings` from the app-side `gridRendererSession` facade.
+
+2. Move clipboard overlay visibility out of Zustand.
+
+`showClipboardOverlay` means "paint the copy/cut source outline"; it is different from "clipboard payload exists." Copy/cut should make the overlay visible. Paste/undo/redo/dismiss should hide it.
+
+Prefer a semantic session field/API:
+
+```ts
+clipboardOverlayVisible
+session.dismissClipboardOverlay()
+```
+
+Then renderer can derive clipboard painting directly from session.
+
+3. Replace conditional-format input refs with active reference highlights.
+
+Do not pass or store `conditionalFormatInputRefs` as renderer data. Instead, React reports the active conditional-format reference editing source to session:
+
+```ts
+session.setReferenceHighlightSource({
+  kind: "conditionalFormat",
+  target,
+  value,
+  ranges,
+});
+```
+
+And clears it on blur/unmount:
+
+```ts
+session.clearReferenceHighlightSource("conditionalFormat");
+```
+
+Session exposes:
+
+```ts
+session.getActiveReferenceHighlights()
+```
+
+Renderer uses that one semantic API for both normal formula editing and conditional-format reference editing.
+
+4. Delete the `gridRendererSession` facade.
+
+Once display settings, clipboard overlay visibility, and active reference highlights are session-owned, React can pass the raw session object into `createGridRendererInputFromSession(...)`.
+
+5. Revisit the second argument to `createGridRendererInputFromSession`.
+
+After the first argument is honest, inspect the remaining params:
+
+- `cells`: still app-shaped because cell display/overflow source creation has app-side helpers.
+- `fillPreview`: likely renderer/runtime interaction state.
+- `freeze`: likely derivable from sheet/session plus layout.
+- `gridWindow` and `layout`: acceptable renderer/runtime geometry for now, but long term should be runtime-owned.
+- `sheetOverlays`: still transitional input; renderer should produce semantic overlay view models.
+- `tableResizePreview`: likely renderer/runtime interaction state.
+
+Do this after the raw-session step, otherwise we risk moving in circles.
+
+## View-Model Migration Track
+
+The output side should converge to:
+
+```text
+renderer/session input
+  -> renderer derives frame model
+  -> renderer derives semantic overlay/UI view models
+  -> React renders DOM overlays from renderer output
+```
+
+React should render DOM elements because browser inputs, buttons, menus, and focus still live in the DOM. But React should not decide where they belong, whether they should exist, or what spreadsheet entity they represent.
+
+### Current Transitional Areas
+
+- `sheetOverlays` is still passed into `createGridRendererInputFromSession(...)`.
+- Filter header button models are partly renderer-shaped, but the source still flows from app/React into renderer input.
+- Table total picker/dropdown work was started as a vertical slice, but not all related input/output ownership is finalized.
+- Some overlay actions/handlers still originate as app bridge objects.
+- Some placement/visibility decisions are still coupled to React hooks or app-level bridge code.
+
+### Target Overlay/View-Model Shape
+
+Renderer should produce semantic output like:
+
+```ts
+type GridOverlayViewModel =
+  | {
+      kind: "filterHeaderButton";
+      target: GridFilterHeaderTarget;
+      placement: OverlayPlacement;
+      menuModel: FilterMenuModel;
+      actions: FilterHeaderActions;
+    }
+  | {
+      kind: "tableTotalPicker";
+      tableId: string;
+      columnId: string;
+      placement: OverlayPlacement;
+      selectedFunction: SpreadsheetTableTotalFunction;
+      actions: TableTotalActions;
+    };
+```
+
+React then maps those models to DOM:
+
+```text
+viewModel.kind === "filterHeaderButton" -> render button/menu
+viewModel.kind === "tableTotalPicker" -> render picker/dropdown
+```
+
+React should not recompute sheet coordinates, table membership, frozen pane placement, or action meaning.
+
+### Remaining View-Model Work
+
+1. Inventory every DOM overlay currently connected to the grid.
+
+Known candidates:
+
+- filter header buttons and menus
+- table total row picker/dropdown
+- table resize handle/preview if DOM-backed pieces remain
+- active editor/formula input overlays if still grid-positioned
+- context menus or floating menus attached to sheet entities
+- any future table buttons/quick actions
+
+2. For each overlay, define the semantic renderer-owned view model.
+
+Each model should include:
+
+- stable `kind`
+- spreadsheet target identity, such as table id, column id, cell/range, filter target
+- renderer-owned placement/size
+- visibility state
+- required action callbacks or command descriptors
+- minimal display/menu data needed by React
+
+3. Move overlay derivation into renderer vertical slices.
+
+Prefer vertical slices where input and output move together. Example:
+
+```text
+table/session state
+  -> renderer derives table total picker view model
+  -> React renders picker from renderer output
+```
+
+Avoid moving only the output while the input still depends on a React-derived source; that causes circular-feeling progress.
+
+4. Replace `sheetOverlays` input with renderer output.
+
+This is a key milestone. Once renderer produces filter/table overlay view models itself, `sheetOverlays` should disappear from `createGridRendererInputFromSession(...)`.
+
+5. Normalize action handling.
+
+Short term, view models may carry callbacks that call app/session actions. Longer term, prefer command descriptors where useful, so React dispatches a renderer/session command instead of owning spreadsheet meaning.
+
+6. Add tests per vertical slice.
+
+Renderer tests should cover:
+
+- model visibility
+- target identity
+- placement in frozen and scrolled panes
+- hidden rows/columns
+- table/filter edge cases
+
+UI/webview tests should cover only integration risks, such as buttons appearing in the right place and invoking the intended command.
+
+## Current Files To Know
+
+- `packages/renderer/src/grid-renderer-session.ts`
+  Renderer-owned derivation from session-shaped input.
+
+- `apps/msheet/src/store/grid-renderer-session.ts`
+  Transitional app facade. The goal is to delete it.
+
+- `apps/msheet/src/ui/use-grid-renderer-input.ts`
+  Current React call site. It should eventually pass raw `session`.
+
+- `apps/msheet/src/ui/use-conditional-format-reference-editing.ts`
+  Current source of conditional-format reference editing DOM/focus events.
+
+- `packages/session/src/SpreadsheetSession.ts`
+  Best home for semantic APIs needed by renderer.
+
+- `packages/renderer/src/filter-header-overlay-view-model.ts`
+  Existing filter header view-model work; continue moving ownership renderer-side.
+
+- `packages/renderer/src/table-total-row-overlay-view-model.ts`
+  Existing table total picker view-model work; use it as one vertical-slice anchor.
+
+## Validation Baseline
+
+The current refactor was validated with:
+
+```bash
+npm --workspace @msheet/renderer run build
+npm --workspace @msheet/renderer run test -- grid-renderer-session
+npm --workspace @msheet/app run build
+npm --workspace @msheet/app run test
+npm run check
+bun test apps/msheet/tests/webview/grid.test.ts
+git diff --check
+```
+
+For any session behavior changes, add or update session/headless tests. For renderer derivation changes, keep `packages/renderer/src/__tests__/grid-renderer-session.test.ts` covering the boundary. For visual grid risk, use the repo-local Bun WebView checks.
+
+## Guardrails
+
+- Do not reintroduce React-side renderer derivation under a friendlier name.
+- Do not make renderer inspect DOM focus directly.
+- Use semantic state names: "active reference highlights" is better than "conditional format input refs" at the renderer boundary.
+- Treat renderer output view models as semantic contracts, not CSS positioning helpers.
+- Prefer vertical slices that migrate related input and output together.
+- Keep `displayLanguage` out of session/engine persistence; it is app chrome localization.
+- Keep `locale`, `functionLanguage`, and number/date formatting settings separate.
