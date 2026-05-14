@@ -6,7 +6,6 @@ import {
 } from "../store/grid-read-model";
 import { gridRendererSession } from "../store/grid-renderer-session";
 import { useSpreadsheetStore } from "../store/spreadsheet-store";
-import type { FreezePaneMetrics } from "./freeze-pane-layout";
 import {
   createGridRendererCellSource,
   type GridRendererCellReader,
@@ -44,7 +43,6 @@ const GRID_RENDERER_CELL_READER: GridRendererCellReader = {
 
 export interface UseGridRendererInputOptions {
   fillPreview: GridFrameFillPreview | null;
-  freeze: FreezePaneMetrics;
   gridWindow: GridWindowModel;
   layout: GridLayoutMetrics;
   tableResizePreview: TableResizePreview | null;
@@ -52,7 +50,6 @@ export interface UseGridRendererInputOptions {
 
 export function useGridRendererInput({
   fillPreview,
-  freeze,
   gridWindow,
   layout,
   tableResizePreview,
@@ -69,7 +66,6 @@ export function useGridRendererInput({
       },
       filterHeaderMenuBlanksLabel,
       fillPreview,
-      freeze,
       gridWindow,
       layout,
       tableResizePreview,
@@ -77,7 +73,6 @@ export function useGridRendererInput({
     [
       fillPreview,
       filterHeaderMenuBlanksLabel,
-      freeze,
       gridWindow.renderTransaction,
       gridWindow.visibleWindow,
       layout,

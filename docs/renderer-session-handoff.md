@@ -266,7 +266,7 @@ Now that the first argument is honest, inspect the remaining params:
 
 - `cells`: still app-shaped because cell display/overflow source creation has app-side helpers.
 - `fillPreview`: likely renderer/runtime interaction state.
-- `freeze`: likely derivable from sheet/session plus layout.
+- `freeze`: no longer passed separately into `createGridRendererInputFromSession`; renderer input now uses `gridWindow.renderTransaction.freeze`. React still helps compute the current `gridWindow` until window/scroll runtime ownership moves fully renderer-side.
 - `gridWindow` and `layout`: acceptable renderer/runtime geometry for now, but long term should be runtime-owned.
 - `tableResizePreview`: likely renderer/runtime interaction state.
 

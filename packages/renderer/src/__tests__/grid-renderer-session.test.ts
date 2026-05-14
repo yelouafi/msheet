@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { buildGridLayoutMetrics } from "@msheet/grid-layout";
 import type {
   CellCoord,
   CellData,
@@ -11,12 +12,14 @@ import {
   createGridRendererCellsSourceFromSession,
   createGridRendererClipboardFromSession,
   createGridRendererFillFromSession,
+  createGridRendererInputFromSession,
   createGridRendererReferenceHighlightsFromSession,
   createGridRendererRenderKeyFromSession,
   createGridRendererSheetOverlaysFromSession,
   createGridRendererTablesFromSession,
   type GridRendererSession,
 } from "../grid-renderer-session";
+import { buildGridRenderTransaction } from "../transaction";
 
 const selection: SelectionState = {
   activeCell: { row: 4, col: 2 },
@@ -162,6 +165,54 @@ describe("grid renderer session", () => {
       editingCell: { row: 5, col: 3 },
       tables: [activeTable],
     });
+  });
+
+  it("uses the grid window transaction freeze when creating renderer input from session", () => {
+    const layout = buildGridLayoutMetrics({
+      cols: 5,
+      defaultColumnWidth: 100,
+      defaultRowHeight: 24,
+      rows: 5,
+    });
+    const renderTransaction = buildGridRenderTransaction({
+      chrome: {
+        columnHeaderHeight: 24,
+        rowHeaderWidth: 50,
+      },
+      freeze: {
+        frozenColumns: 2,
+        frozenRows: 1,
+      },
+      layout,
+      viewport: {
+        height: 200,
+        scrollLeft: 0,
+        scrollTop: 0,
+        width: 400,
+      },
+    });
+
+    const input = createGridRendererInputFromSession(createSession(), {
+      cells: {
+        createCellSource: (cells) => ({
+          reader: cells.reader,
+          resolveDisplayText: () => "",
+          resolveTextAlign: () => "left",
+          resolveTextClipRect: ({ rect }) => rect,
+          resolveTextColorOverride: () => null,
+        }),
+        reader,
+      },
+      fillPreview: null,
+      gridWindow: {
+        renderTransaction,
+        visibleWindow: renderTransaction.cellPanes[0]!.window,
+      },
+      layout,
+      tableResizePreview: null,
+    });
+
+    expect(input.freeze).toEqual(renderTransaction.freeze);
   });
 
   it("derives filter header sheet overlays from the session visible columns", () => {

@@ -126,6 +126,7 @@ export type CreateGridRendererInputFromSessionOptions<
   | "cells"
   | "clipboard"
   | "fill"
+  | "freeze"
   | "headers"
   | "referenceHighlights"
   | "sheetOverlays"
@@ -178,6 +179,7 @@ export function createGridRendererInputFromSession<
     },
     clipboard: createGridRendererClipboardFromSession(session),
     fill: createGridRendererFillFromSession(session),
+    freeze: input.gridWindow.renderTransaction.freeze,
     headers: createGridRendererHeadersFromSession(session),
     referenceHighlights: createGridRendererReferenceHighlightsFromSession(session),
     sheetOverlays: createGridRendererSheetOverlaysFromSession<
