@@ -454,6 +454,7 @@ export {
   type GridRendererInputTables,
 } from "./grid-renderer-input";
 export {
+  DEFAULT_GRID_RENDER_WINDOW_OVERSCAN,
   createGridRendererBorderOverlayKeysFromSession,
   createGridRendererCellsSourceFromSession,
   createGridRendererClipboardFromSession,
@@ -466,6 +467,8 @@ export {
   createGridRendererSheetOverlaysFromSession,
   createGridRendererTablesFromSession,
   createGridRendererWindowStateInputFromSession,
+  syncGridRendererWindowHostState,
+  syncGridRendererWindowState,
   type CreateGridRendererInputFromSessionOptions,
   type CreateGridRendererWindowStateInputFromSessionOptions,
   type GridRendererSession,
@@ -476,7 +479,10 @@ export {
   type GridRendererSessionDocumentState,
   type GridRendererSessionFilterHeaderMenuInput,
   type GridRendererSessionState,
+  type GridRendererWindowHostStateInput,
   type GridRendererWindowStateInput,
+  type GridRendererWindowState,
+  type GridRendererWindowViewportRuntime,
 } from "./grid-renderer-session";
 export {
   createGridRendererRuntimeRootInteractionModel,

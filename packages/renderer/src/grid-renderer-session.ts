@@ -37,12 +37,21 @@ import type {
   CanvasCellSourceReadModel,
 } from "./sheet-canvas-cell-model";
 import type { GridTableTotalRowOverlayCommandModel } from "./table-total-row-overlay-view-model";
+import type {
+  GridRuntimeWindowHostStateInput,
+  GridRuntimeWindowState,
+} from "./grid-runtime";
 import {
   DEFAULT_GRID_RENDER_SURFACE_CHROME,
   getFreezePaneMetrics,
   type FreezePaneMetrics,
   type RenderSurfaceChrome,
 } from "./transaction";
+
+export const DEFAULT_GRID_RENDER_WINDOW_OVERSCAN: LayoutOverscan = {
+  x: 240,
+  y: 96,
+};
 
 export interface GridRendererSessionClipboard {
   bounds: RectBounds;
@@ -137,6 +146,14 @@ export interface GridRendererWindowStateInput {
   rows: number;
 }
 
+export type GridRendererWindowState = GridRuntimeWindowState;
+export type GridRendererWindowHostStateInput = GridRuntimeWindowHostStateInput;
+
+export interface GridRendererWindowViewportRuntime {
+  syncWindowHostState: (input: GridRendererWindowHostStateInput) => void;
+  syncWindowState: (input: GridRendererWindowStateInput) => GridRendererWindowState;
+}
+
 export type CreateGridRendererInputFromSessionOptions<
   TReadModel extends CanvasCellSourceReadModel,
   TReadContext,
@@ -192,7 +209,7 @@ export function createGridRendererWindowStateInputFromSession(
     cols,
     layout,
     onViewportChange,
-    overscan,
+    overscan = DEFAULT_GRID_RENDER_WINDOW_OVERSCAN,
     rows,
   }: CreateGridRendererWindowStateInputFromSessionOptions,
 ): GridRendererWindowStateInput {
@@ -205,6 +222,20 @@ export function createGridRendererWindowStateInputFromSession(
     overscan,
     rows,
   };
+}
+
+export function syncGridRendererWindowState(
+  viewportRuntime: GridRendererWindowViewportRuntime,
+  input: GridRendererWindowStateInput,
+): GridRendererWindowState {
+  return viewportRuntime.syncWindowState(input);
+}
+
+export function syncGridRendererWindowHostState(
+  viewportRuntime: GridRendererWindowViewportRuntime,
+  attached: boolean,
+): void {
+  viewportRuntime.syncWindowHostState({ attached });
 }
 
 export function createGridRendererInputFromSession<

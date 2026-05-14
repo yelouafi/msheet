@@ -3,16 +3,11 @@ import type { GridLayoutMetrics, LayoutOverscan } from "../spreadsheet-ui-layout
 import {
   createGridRendererWindowStateInputFromSession,
   type GridRendererSession,
+  type GridRendererWindowViewportRuntime,
   type GridWindowModel,
-  type GridRuntimeWindowHostStateInput,
-  type GridRuntimeWindowState,
-  type GridRuntimeWindowStateInput,
+  syncGridRendererWindowHostState,
+  syncGridRendererWindowState,
 } from "../spreadsheet-ui-renderer";
-
-export const DEFAULT_GRID_OVERSCAN: LayoutOverscan = {
-  x: 240,
-  y: 96,
-};
 
 interface UseGridWindowOptions {
   layout: GridLayoutMetrics;
@@ -20,14 +15,7 @@ interface UseGridWindowOptions {
   cols: number;
   overscan?: LayoutOverscan;
   session: GridRendererSession;
-  viewportRuntime: GridWindowViewportRuntime;
-}
-
-export interface GridWindowViewportRuntime {
-  syncWindowHostState: (input: GridRuntimeWindowHostStateInput) => void;
-  syncWindowState: (
-    input: GridRuntimeWindowStateInput,
-  ) => GridRuntimeWindowState;
+  viewportRuntime: GridRendererWindowViewportRuntime;
 }
 
 export interface GridWindowController {
@@ -38,7 +26,7 @@ export function useGridWindowController({
   layout,
   rows,
   cols,
-  overscan = DEFAULT_GRID_OVERSCAN,
+  overscan,
   session,
   viewportRuntime,
 }: UseGridWindowOptions): GridWindowController {
@@ -55,7 +43,7 @@ export function useGridWindowController({
   });
   const windowState = useMemo(
     () =>
-      viewportRuntime.syncWindowState(windowStateInput),
+      syncGridRendererWindowState(viewportRuntime, windowStateInput),
     [
       cols,
       windowStateInput.freeze.frozenColumns,
@@ -71,14 +59,10 @@ export function useGridWindowController({
     ],
   );
   useLayoutEffect(() => {
-    viewportRuntime.syncWindowHostState({
-      attached: true,
-    });
+    syncGridRendererWindowHostState(viewportRuntime, true);
 
     return () => {
-      viewportRuntime.syncWindowHostState({
-        attached: false,
-      });
+      syncGridRendererWindowHostState(viewportRuntime, false);
     };
   }, [
     viewportRuntime,

@@ -8,6 +8,7 @@ import type {
   Worksheet,
 } from "@msheet/core/types";
 import {
+  DEFAULT_GRID_RENDER_WINDOW_OVERSCAN,
   createGridRendererBorderOverlayKeysFromSession,
   createGridRendererCellsSourceFromSession,
   createGridRendererClipboardFromSession,
@@ -19,9 +20,14 @@ import {
   createGridRendererSheetOverlaysFromSession,
   createGridRendererTablesFromSession,
   createGridRendererWindowStateInputFromSession,
+  syncGridRendererWindowHostState,
+  syncGridRendererWindowState,
   type GridRendererSession,
 } from "../grid-renderer-session";
-import { buildGridRenderTransaction } from "../transaction";
+import {
+  DEFAULT_GRID_RENDER_SURFACE_CHROME,
+  buildGridRenderTransaction,
+} from "../transaction";
 
 const selection: SelectionState = {
   activeCell: { row: 4, col: 2 },
@@ -246,7 +252,6 @@ describe("grid renderer session", () => {
       width: 200,
     });
     expect(createGridRendererWindowStateInputFromSession(session, {
-      chrome,
       cols: 5,
       layout,
       rows: 5,
@@ -262,6 +267,44 @@ describe("grid renderer session", () => {
       layout,
       rows: 5,
     });
+  });
+
+  it("uses renderer window defaults and sync helpers", () => {
+    const layout = buildGridLayoutMetrics({
+      cols: 5,
+      defaultColumnWidth: 100,
+      defaultRowHeight: 24,
+      rows: 5,
+    });
+    const input = createGridRendererWindowStateInputFromSession(createSession(), {
+      cols: 5,
+      layout,
+      rows: 5,
+    });
+    let hostInput: unknown = null;
+    let stateInput: unknown = null;
+    const viewportRuntime = {
+      syncWindowHostState: (nextHostInput: unknown) => {
+        hostInput = nextHostInput;
+      },
+      syncWindowState: (nextStateInput: typeof input) => {
+        stateInput = nextStateInput;
+        return {
+          model: {} as never,
+          viewportControllerRevision: 3,
+        };
+      },
+    };
+
+    expect(input.chrome).toBe(DEFAULT_GRID_RENDER_SURFACE_CHROME);
+    expect(input.overscan).toBe(DEFAULT_GRID_RENDER_WINDOW_OVERSCAN);
+    expect(syncGridRendererWindowState(viewportRuntime, input)).toMatchObject({
+      viewportControllerRevision: 3,
+    });
+    expect(stateInput).toBe(input);
+
+    syncGridRendererWindowHostState(viewportRuntime, true);
+    expect(hostInput).toEqual({ attached: true });
   });
 
   it("derives filter header sheet overlays from the session visible columns", () => {
