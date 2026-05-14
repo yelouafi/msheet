@@ -3,6 +3,7 @@ import type {
   CellData,
   SelectionState,
   SpreadsheetTable,
+  SpreadsheetTableTotalFunction,
   Worksheet,
 } from "@msheet/core/types";
 import type { RectBounds } from "@msheet/core/bounds";
@@ -31,6 +32,7 @@ import type {
   CanvasCellSourceReader,
   CanvasCellSourceReadModel,
 } from "./sheet-canvas-cell-model";
+import type { GridTableTotalRowOverlayCommandModel } from "./table-total-row-overlay-view-model";
 
 export interface GridRendererSessionClipboard {
   bounds: RectBounds;
@@ -63,6 +65,10 @@ export interface GridRendererSessionDisplaySettings {
 export interface GridRendererSession {
   getActiveReferenceHighlights: () => readonly ReferenceHighlight[];
   getActiveFilterHeaderMenuSource: () => GridRendererSessionFilterHeaderMenuInput | null;
+  getTableTotalRowCommandModel: (
+    tableId: string,
+    columnIndex: number,
+  ) => GridTableTotalRowOverlayCommandModel<SpreadsheetTableTotalFunction>;
   getDisplaySettings: () => GridRendererSessionDisplaySettings;
   getDocumentState: () => GridRendererSessionDocumentState;
   getFilterHeaderModels: (
@@ -311,6 +317,10 @@ export function createGridRendererSheetOverlaysFromSession<
   const activeFilterHeaderMenuSource = session.getActiveFilterHeaderMenuSource();
 
   return {
+    createTableTotalRowCommandModel: (
+      tableId,
+      columnIndex,
+    ) => session.getTableTotalRowCommandModel(tableId, columnIndex),
     filterHeaderMenu: activeFilterHeaderMenuSource
       ? session.getFilterTargetHeaderMenuModel(
         activeFilterHeaderMenuSource.target,

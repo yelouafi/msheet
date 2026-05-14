@@ -543,6 +543,12 @@ export interface SpreadsheetFilterHeaderMenuSource {
   col: number;
 }
 
+export interface SpreadsheetTableTotalRowCommandModel {
+  createSetTotalCommand: (
+    totalFunction: SpreadsheetTableTotalFunction,
+  ) => SpreadsheetTableTotalRowCommand;
+}
+
 function cloneFilterHeaderMenuSource(
   source: SpreadsheetFilterHeaderMenuSource,
 ): SpreadsheetFilterHeaderMenuSource {
@@ -2907,6 +2913,20 @@ export class SpreadsheetSession {
           command.totalFunction,
         );
     }
+  }
+
+  getTableTotalRowCommandModel(
+    tableId: string,
+    columnIndex: number,
+  ): SpreadsheetTableTotalRowCommandModel {
+    return {
+      createSetTotalCommand: (totalFunction) => ({
+        kind: "setTableColumnTotal",
+        tableId,
+        columnIndex,
+        totalFunction,
+      }),
+    };
   }
 
   setTableStyleOptions(

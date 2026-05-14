@@ -2,6 +2,7 @@ import type {
   GridLayoutMetrics,
   GridWindow,
 } from "@msheet/grid-layout";
+import type { SpreadsheetTableTotalFunction } from "@msheet/core/types";
 import type { BorderOverlayKeys } from "./border-overlay";
 import type {
   GridFrameClipboardModel,
@@ -29,6 +30,7 @@ import type {
   CanvasCellTextClipRect,
 } from "./sheet-canvas-types";
 import type { TableResizePreview } from "./table-resize-overlay";
+import type { GridTableTotalRowOverlayCommandModelFactory } from "./table-total-row-overlay-view-model";
 import type {
   FreezePaneMetrics,
   GridRenderTransaction,
@@ -70,6 +72,9 @@ export interface GridRendererInputSheetOverlays<
   TSort,
   TFilterMenu = unknown,
 > {
+  createTableTotalRowCommandModel?: GridTableTotalRowOverlayCommandModelFactory<
+    SpreadsheetTableTotalFunction
+  >;
   filterHeaderMenu?: TFilterMenu | null;
   filterHeaders: readonly GridFilterHeaderModel<TFilterTarget, TSort>[];
 }

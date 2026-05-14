@@ -94,6 +94,7 @@ export type {
   FormulaReferenceEditState,
   FormulaSignatureHelpResult,
   SpreadsheetFilterHeaderMenuSource,
+  SpreadsheetTableTotalRowCommandModel,
   GridContextMenuCommand,
   GridContextMenuCommandItem,
   GridContextMenuCommandItemKind,

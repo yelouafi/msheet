@@ -285,7 +285,7 @@ renderer/session input
 
 React should render DOM elements because browser inputs, buttons, menus, and focus still live in the DOM. But React should not decide where they belong, whether they should exist, or what spreadsheet entity they represent.
 
-View models may own semantic command descriptors. React should own DOM mechanics.
+View models may carry semantic command descriptors created by session. React should own DOM mechanics.
 
 Good:
 
@@ -317,7 +317,7 @@ Command descriptors avoid renderer view models closing over app objects while ke
 
 - `sheetOverlays` is no longer passed into `createGridRendererInputFromSession(...)`; the lower-level `createGridRendererInput(...)` still has a direct sheet-overlay input for non-session callers/tests.
 - Filter header buttons and the active filter menu read model are renderer-produced from session-owned filter models, but DOM focus/open state, labels, and menu lifecycle are still app/React-owned.
-- Table total picker/dropdown is renderer-produced from the table model and now carries a semantic `createSetTotalCommand` descriptor.
+- Table total picker/dropdown is renderer-produced from the table model. Its placement is renderer-owned, and its semantic `createSetTotalCommand` descriptor comes from session through the renderer-session input.
 - Grid context-menu availability, semantic sections/items, and command execution are session-owned; React now maps that tree to labels/icons/DOM, while DOM positioning/open state and browser clipboard access still belong to React.
 - Some non-overlay toolbar actions/handlers still originate as app bridge objects.
 - Some placement/visibility decisions are still coupled to React hooks or app-level bridge code.

@@ -52,6 +52,7 @@ export {
   type SpreadsheetCreateTableErrorCode,
   type SpreadsheetCreateTableResult,
   type SpreadsheetFilterHeaderMenuSource,
+  type SpreadsheetTableTotalRowCommandModel,
   type MergeSelectionMode,
   type SpreadsheetGoToSpecialOptions,
   type SpreadsheetGoToSpecialKind,

@@ -43,12 +43,20 @@ export interface GridTableTotalRowOverlayCommandModel<
   ) => SpreadsheetTableTotalRowCommand;
 }
 
+export type GridTableTotalRowOverlayCommandModelFactory<
+  TTotalFunction extends SpreadsheetTableTotalFunction,
+> = (
+  tableId: string,
+  columnIndex: number,
+) => GridTableTotalRowOverlayCommandModel<TTotalFunction>;
+
 export interface CreateGridTableTotalRowOverlayViewModelInput<
   TTable extends GridTableTotalRowOverlayTableSource<TTotalFunction>,
   TTotalFunction extends SpreadsheetTableTotalFunction,
 > {
   activeCell: CellCoord;
   activeSheetId: string;
+  createCommandModel?: GridTableTotalRowOverlayCommandModelFactory<TTotalFunction>;
   defaultTotalFunction: TTotalFunction;
   editingCell?: CellCoord | null;
   layout: GridLayoutMetrics;
@@ -78,6 +86,7 @@ export function createGridTableTotalRowOverlayViewModel<
 >({
   activeCell,
   activeSheetId,
+  createCommandModel = createDefaultGridTableTotalRowOverlayCommandModel,
   defaultTotalFunction,
   editingCell,
   layout,
@@ -130,14 +139,7 @@ export function createGridTableTotalRowOverlayViewModel<
       activeCell,
       buttonRect,
       columnIndex,
-      commands: {
-        createSetTotalCommand: (totalFunction) => ({
-          kind: "setTableColumnTotal",
-          tableId: table.id,
-          columnIndex,
-          totalFunction,
-        }),
-      },
+      commands: createCommandModel(table.id, columnIndex),
       id: `table-total-row-picker:${table.id}:${columnIndex}`,
       kind: "table-total-row-picker",
       menuRect,
@@ -148,6 +150,22 @@ export function createGridTableTotalRowOverlayViewModel<
   }
 
   return null;
+}
+
+export function createDefaultGridTableTotalRowOverlayCommandModel<
+  TTotalFunction extends SpreadsheetTableTotalFunction,
+>(
+  tableId: string,
+  columnIndex: number,
+): GridTableTotalRowOverlayCommandModel<TTotalFunction> {
+  return {
+    createSetTotalCommand: (totalFunction) => ({
+      kind: "setTableColumnTotal",
+      tableId,
+      columnIndex,
+      totalFunction,
+    }),
+  };
 }
 
 function createTableTotalRowDropdownModel({

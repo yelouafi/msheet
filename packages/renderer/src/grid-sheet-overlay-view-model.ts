@@ -12,6 +12,7 @@ import {
 import type { GridFrameTableModel } from "./grid-frame-model";
 import {
   createGridTableTotalRowOverlayViewModel,
+  type GridTableTotalRowOverlayCommandModelFactory,
   type GridTableTotalRowOverlayViewModel,
 } from "./table-total-row-overlay-view-model";
 import type { GridRenderTransaction } from "./transaction";
@@ -36,6 +37,9 @@ export interface CreateGridSheetOverlayViewModelInput<
 > {
   filterHeaderMenu?: TFilterMenu | null;
   filterHeaders?: readonly GridFilterHeaderModel<TFilterTarget, TSort>[];
+  createTableTotalRowCommandModel?: GridTableTotalRowOverlayCommandModelFactory<
+    SpreadsheetTableTotalFunction
+  >;
   layout: GridLayoutMetrics;
   renderTransaction: GridRenderTransaction;
   tableModel: GridFrameTableModel;
@@ -46,6 +50,7 @@ export function createGridSheetOverlayViewModel<
   TSort,
   TFilterMenu = unknown,
 >({
+  createTableTotalRowCommandModel,
   filterHeaderMenu = null,
   filterHeaders = [],
   layout,
@@ -69,6 +74,7 @@ export function createGridSheetOverlayViewModel<
     >({
       activeCell: tableModel.activeCell,
       activeSheetId: tableModel.activeSheetId,
+      createCommandModel: createTableTotalRowCommandModel,
       defaultTotalFunction: "none",
       editingCell: tableModel.editingCell,
       layout,

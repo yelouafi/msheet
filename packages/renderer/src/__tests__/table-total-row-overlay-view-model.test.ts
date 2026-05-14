@@ -66,6 +66,49 @@ describe("table total row overlay view model", () => {
     });
   });
 
+  it("uses the provided semantic command model", () => {
+    const layout = createLayout();
+    const renderTransaction = buildGridRenderTransaction({
+      chrome,
+      layout,
+      viewport: {
+        height: 500,
+        scrollLeft: 100,
+        scrollTop: 0,
+        width: 420,
+      },
+    });
+    let commandInput: { tableId: string; columnIndex: number } | null = null;
+
+    const model = createGridTableTotalRowOverlayViewModel({
+      activeCell: { row: 3, col: 2 },
+      activeSheetId: "sheet-1",
+      createCommandModel: (tableId, columnIndex) => {
+        commandInput = { tableId, columnIndex };
+        return {
+          createSetTotalCommand: (totalFunction) => ({
+            kind: "setTableColumnTotal",
+            tableId,
+            columnIndex,
+            totalFunction,
+          }),
+        };
+      },
+      defaultTotalFunction: "none" as TotalFunction,
+      layout,
+      renderTransaction,
+      tables: [createTable()],
+    });
+
+    expect(model?.commands.createSetTotalCommand("sum")).toEqual({
+      kind: "setTableColumnTotal",
+      tableId: "table-1",
+      columnIndex: 1,
+      totalFunction: "sum",
+    });
+    expect(commandInput).toEqual({ tableId: "table-1", columnIndex: 1 });
+  });
+
   it("returns null outside the active table total row", () => {
     const layout = createLayout();
     const renderTransaction = buildGridRenderTransaction({

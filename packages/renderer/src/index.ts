@@ -689,9 +689,11 @@ export {
   type GridFilterHeaderTargetKind,
 } from "./filter-header-overlay-view-model";
 export {
+  createDefaultGridTableTotalRowOverlayCommandModel,
   createGridTableTotalRowOverlayViewModel,
   type CreateGridTableTotalRowOverlayViewModelInput,
   type GridTableTotalRowOverlayCommandModel,
+  type GridTableTotalRowOverlayCommandModelFactory,
   type GridTableTotalRowOverlayColumnSource,
   type GridTableTotalRowOverlayTableSource,
   type GridTableTotalRowOverlayViewModel,

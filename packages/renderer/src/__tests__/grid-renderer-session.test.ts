@@ -194,6 +194,7 @@ describe("grid renderer session", () => {
         colEnd: 8,
       } as never,
     })).toEqual({
+      createTableTotalRowCommandModel: expect.any(Function),
       filterHeaderMenu: null,
       filterHeaders: filterHeaderModels,
     });
@@ -260,6 +261,34 @@ describe("grid renderer session", () => {
       target,
     });
   });
+
+  it("derives table total-row command models from the session", () => {
+    const session = createSession();
+
+    const sheetOverlays = createGridRendererSheetOverlaysFromSession(session, {
+      renderTransaction: {
+        freeze: {
+          frozenColumns: 0,
+        },
+      } as never,
+      visibleWindow: {
+        colStart: 0,
+        colEnd: 4,
+      } as never,
+    });
+    const commands = sheetOverlays.createTableTotalRowCommandModel?.("table-1", 2);
+
+    expect(commands?.createSetTotalCommand("sum")).toEqual({
+      kind: "setTableColumnTotal",
+      tableId: "table-1",
+      columnIndex: 2,
+      totalFunction: "sum",
+    });
+    expect(session.lastTableTotalRowCommandInput).toEqual({
+      tableId: "table-1",
+      columnIndex: 2,
+    });
+  });
 });
 
 function createSession({
@@ -315,10 +344,15 @@ function createSession({
     col: number;
     target: unknown;
   } | null;
+  lastTableTotalRowCommandInput: {
+    columnIndex: number;
+    tableId: string;
+  } | null;
 } {
   return {
     lastFilterHeaderWindow: null,
     lastFilterMenuInput: null,
+    lastTableTotalRowCommandInput: null,
     getActiveReferenceHighlights: () => activeReferenceHighlights,
     getActiveFilterHeaderMenuSource: () => activeFilterHeaderMenuSource,
     getDisplaySettings: () => ({
@@ -339,6 +373,17 @@ function createSession({
     getFilterTargetHeaderMenuModel(target, col, _resolveDisplayText, blanksLabel) {
       this.lastFilterMenuInput = { blanksLabel, col, target };
       return filterHeaderMenuModel;
+    },
+    getTableTotalRowCommandModel(tableId, columnIndex) {
+      this.lastTableTotalRowCommandInput = { tableId, columnIndex };
+      return {
+        createSetTotalCommand: (totalFunction) => ({
+          kind: "setTableColumnTotal",
+          tableId,
+          columnIndex,
+          totalFunction,
+        }),
+      };
     },
     getState: () => ({
       activeSheetId,

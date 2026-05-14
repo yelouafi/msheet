@@ -541,12 +541,17 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
     });
     expect(engine.getCellData(sheetId, 3, 0)?.input).toBe("Total");
 
-    expect(session.executeTableTotalRowCommand({
+    const commandModel = session.getTableTotalRowCommandModel(table!.id, 1);
+    expect(commandModel.createSetTotalCommand("sum")).toEqual({
       kind: "setTableColumnTotal",
       tableId: table!.id,
       columnIndex: 1,
       totalFunction: "sum",
-    })?.columns[1].total)
+    });
+
+    expect(session.executeTableTotalRowCommand(
+      commandModel.createSetTotalCommand("sum"),
+    )?.columns[1].total)
       .toEqual({ function: "sum" });
     expect(engine.getCellData(sheetId, 3, 1)?.input).toBe("=SUBTOTAL(109,[Amount])");
     expect(cellValue(engine, session, 3, 1)).toBe(30);
