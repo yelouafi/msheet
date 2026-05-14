@@ -454,12 +454,25 @@ export {
   type GridRendererInputTables,
 } from "./grid-renderer-input";
 export {
-  createGridRendererFillFromSessionAdapter,
-  createGridRendererInputFromSessionAdapter,
-  createGridRendererTablesFromSessionAdapter,
-  type CreateGridRendererInputFromSessionAdapter,
-  type GridRendererSessionAdapter,
-} from "./grid-renderer-session-adapter";
+  createGridRendererBorderOverlayKeysFromSession,
+  createGridRendererCellsSourceFromSession,
+  createGridRendererClipboardFromSession,
+  createGridRendererFillFromSession,
+  createGridRendererHeadersFromSession,
+  createGridRendererInputFromSession,
+  createGridRendererReferenceHighlightsFromSession,
+  createGridRendererRenderKeyFromSession,
+  createGridRendererTablesFromSession,
+  type CreateGridRendererInputFromSessionOptions,
+  type GridRendererSession,
+  type GridRendererSessionCellsInput,
+  type GridRendererSessionCellsSource,
+  type GridRendererSessionClipboard,
+  type GridRendererSessionDisplaySettings,
+  type GridRendererSessionDocumentState,
+  type GridRendererSessionState,
+  type GridRendererSessionUiState,
+} from "./grid-renderer-session";
 export {
   createGridRendererRuntimeRootInteractionModel,
   createGridRendererRuntimeModel,

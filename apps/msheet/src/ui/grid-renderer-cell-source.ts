@@ -10,9 +10,11 @@ import {
   type CellReadModel,
   type CellReadOptions,
   type RectBounds,
-  type SpreadsheetSettings,
 } from "./spreadsheet-ui-session";
-import type { GridRendererCellSource } from "./spreadsheet-ui-renderer";
+import type {
+  GridRendererCellSource,
+  GridRendererSessionCellsSource,
+} from "./spreadsheet-ui-renderer";
 
 export interface GridRendererCellReader {
   createReadContext: () => CellReadContext;
@@ -27,20 +29,10 @@ export interface GridRendererCellReader {
   ) => CellReadModel[];
 }
 
-export type GridRendererDisplaySettings = Pick<
-  SpreadsheetSettings,
-  | "dateOrderPreference"
-  | "decimalSeparator"
-  | "functionLanguage"
-  | "locale"
-  | "thousandsSeparator"
+export type GridRendererCellsSource = GridRendererSessionCellsSource<
+  CellReadModel,
+  CellReadContext
 >;
-
-export interface GridRendererCellsSource {
-  displaySettings: GridRendererDisplaySettings;
-  reader: GridRendererCellReader;
-  renderKey: string;
-}
 
 export function createGridRendererCellSource(
   layout: GridLayoutMetrics,

@@ -1,0 +1,316 @@
+import type {
+  CellCoord,
+  CellData,
+  SelectionState,
+  SpreadsheetTable,
+  Worksheet,
+} from "@msheet/core/types";
+import type { RectBounds } from "@msheet/core/bounds";
+import type { DateOrderPreference } from "@msheet/core/temporal";
+import type { BorderOverlayKeys } from "./border-overlay";
+import type { GridFilterHeaderTarget } from "./filter-header-overlay-view-model";
+import type {
+  GridFrameClipboardModel,
+  GridFrameFillModel,
+  GridFrameReferenceHighlightModel,
+} from "./grid-frame-model";
+import {
+  createGridRendererInput,
+  type CreateGridRendererInput,
+  type GridRendererCellSource,
+  type GridRendererInput,
+  type GridRendererInputTables,
+} from "./grid-renderer-input";
+import type { ReferenceHighlight } from "./overlay-commands";
+import type { SelectionOverlaySpillAnchor } from "./selection-overlay";
+import type {
+  CanvasCellSourceReader,
+  CanvasCellSourceReadModel,
+} from "./sheet-canvas-cell-model";
+
+export interface GridRendererSessionClipboard {
+  bounds: RectBounds;
+  sourceSheetId: string;
+}
+
+export interface GridRendererSessionState {
+  activeSheetId: string;
+  clipboard: GridRendererSessionClipboard | null;
+  clipboardMode: "copy" | "cut" | null;
+  editingCell: CellCoord | null;
+  editingSheetId: string | null;
+  selection: SelectionState;
+}
+
+export interface GridRendererSessionDocumentState {
+  sheets: Readonly<Record<string, Worksheet>>;
+  tables: Readonly<Record<string, SpreadsheetTable>>;
+}
+
+export interface GridRendererSessionDisplaySettings {
+  dateOrderPreference: DateOrderPreference;
+  decimalSeparator: string;
+  functionLanguage: string;
+  locale: string;
+  thousandsSeparator: string;
+}
+
+export interface GridRendererSessionUiState {
+  conditionalFormatInputRefs?: readonly ReferenceHighlight[];
+  showClipboardOverlay?: boolean;
+}
+
+export interface GridRendererSession {
+  getDisplaySettings?: () => GridRendererSessionDisplaySettings;
+  getDocumentState: () => GridRendererSessionDocumentState;
+  getFormulaRefs?: () => readonly ReferenceHighlight[];
+  getRendererUiState?: () => GridRendererSessionUiState;
+  getState: () => GridRendererSessionState;
+  getStoredCellData: (
+    row: number,
+    col: number,
+    sheetId?: string,
+  ) => CellData | undefined;
+}
+
+export interface GridRendererSessionCellsSource<
+  TReadModel extends CanvasCellSourceReadModel,
+  TReadContext,
+> {
+  displaySettings: GridRendererSessionDisplaySettings;
+  reader: CanvasCellSourceReader<TReadModel, TReadContext>;
+  renderKey: string;
+}
+
+export interface GridRendererSessionCellsInput<
+  TReadModel extends CanvasCellSourceReadModel,
+  TReadContext,
+> {
+  createCellSource: (
+    cells: GridRendererSessionCellsSource<TReadModel, TReadContext>,
+  ) => GridRendererCellSource<TReadModel, TReadContext>;
+  reader: CanvasCellSourceReader<TReadModel, TReadContext>;
+}
+
+export type CreateGridRendererInputFromSessionOptions<
+  TReadModel extends CanvasCellSourceReadModel,
+  TReadContext,
+  TFilterTarget extends GridFilterHeaderTarget = GridFilterHeaderTarget,
+  TSort = unknown,
+> = Omit<
+  CreateGridRendererInput<TReadModel, TReadContext, TFilterTarget, TSort>,
+  | "borderOverlayKeys"
+  | "cells"
+  | "clipboard"
+  | "fill"
+  | "headers"
+  | "referenceHighlights"
+  | "tables"
+> & {
+  cells: GridRendererSessionCellsInput<TReadModel, TReadContext>;
+};
+
+export function createGridRendererInputFromSession<
+  TReadModel extends CanvasCellSourceReadModel,
+  TReadContext,
+  TFilterTarget extends GridFilterHeaderTarget = GridFilterHeaderTarget,
+  TSort = unknown,
+>(
+  session: GridRendererSession,
+  {
+    cells,
+    ...input
+  }: CreateGridRendererInputFromSessionOptions<
+      TReadModel,
+      TReadContext,
+      TFilterTarget,
+      TSort
+    >,
+): GridRendererInput<TReadModel, TReadContext, TFilterTarget, TSort> {
+  return createGridRendererInput({
+    ...input,
+    borderOverlayKeys: createGridRendererBorderOverlayKeysFromSession(session),
+    cells: {
+      cellSource: cells.createCellSource(
+        createGridRendererCellsSourceFromSession(session, cells.reader),
+      ),
+    },
+    clipboard: createGridRendererClipboardFromSession(session),
+    fill: createGridRendererFillFromSession(session),
+    headers: createGridRendererHeadersFromSession(session),
+    referenceHighlights: createGridRendererReferenceHighlightsFromSession(session),
+    tables: createGridRendererTablesFromSession(session),
+  });
+}
+
+export function createGridRendererCellsSourceFromSession<
+  TReadModel extends CanvasCellSourceReadModel,
+  TReadContext,
+>(
+  session: GridRendererSession,
+  reader: CanvasCellSourceReader<TReadModel, TReadContext>,
+): GridRendererSessionCellsSource<TReadModel, TReadContext> {
+  return {
+    displaySettings: getDisplaySettings(session),
+    reader,
+    renderKey: createGridRendererRenderKeyFromSession(session),
+  };
+}
+
+export function createGridRendererRenderKeyFromSession(
+  session: GridRendererSession,
+): string {
+  const { activeSheetId, editingCell, editingSheetId, selection } = session.getState();
+  const { sheets, tables } = session.getDocumentState();
+  const activeSheet = sheets[activeSheetId];
+
+  return JSON.stringify({
+    activeSheetId,
+    cells: activeSheet?.cells ?? {},
+    conditionalFormats: activeSheet?.conditionalFormats ?? [],
+    editingCell,
+    editingSheetId,
+    merges: activeSheet?.merges ?? {},
+    selection,
+    tables: Object.values(tables)
+      .filter((table) => table.sheetId === activeSheetId)
+      .map((table) => ({
+        id: table.id,
+        name: table.name,
+        range: table.range,
+        hasHeaders: table.hasHeaders,
+      })),
+  });
+}
+
+export function createGridRendererBorderOverlayKeysFromSession(
+  session: GridRendererSession,
+): BorderOverlayKeys {
+  const { activeSheetId } = session.getState();
+  const activeSheet = session.getDocumentState().sheets[activeSheetId];
+
+  return {
+    borderEdgesKey: JSON.stringify(activeSheet?.borderEdges ?? {}),
+    filteredRowsKey: JSON.stringify(activeSheet?.filteredRows ?? {}),
+    hiddenColumnsKey: JSON.stringify(activeSheet?.hiddenColumns ?? {}),
+    hiddenRowsKey: JSON.stringify(activeSheet?.hiddenRows ?? {}),
+    mergesKey: JSON.stringify(activeSheet?.merges ?? {}),
+  };
+}
+
+export function createGridRendererClipboardFromSession(
+  session: GridRendererSession,
+): GridFrameClipboardModel {
+  const { activeSheetId, clipboard, clipboardMode } = session.getState();
+  const { showClipboardOverlay = false } = session.getRendererUiState?.() ?? {};
+
+  return {
+    activeSheetId,
+    clipboard,
+    clipboardMode,
+    showClipboardOverlay,
+  };
+}
+
+export function createGridRendererFillFromSession(
+  session: GridRendererSession,
+): GridFrameFillModel {
+  const { editingCell, selection } = session.getState();
+
+  return {
+    editingCell,
+    selection,
+    spillAnchor: getSelectionSpillAnchor(session),
+  };
+}
+
+export function createGridRendererHeadersFromSession(
+  session: GridRendererSession,
+): SelectionState {
+  return session.getState().selection;
+}
+
+export function createGridRendererReferenceHighlightsFromSession(
+  session: GridRendererSession,
+): GridFrameReferenceHighlightModel {
+  const { activeSheetId, editingSheetId } = session.getState();
+  const { sheets } = session.getDocumentState();
+  const { conditionalFormatInputRefs = [] } = session.getRendererUiState?.() ?? {};
+  const formulaRefs = session.getFormulaRefs?.() ?? [];
+
+  return {
+    activeSheetName: sheets[activeSheetId]?.name,
+    editingSheetName: editingSheetId
+      ? sheets[editingSheetId]?.name
+      : sheets[activeSheetId]?.name,
+    formulaRefs: formulaRefs.length > 0 ? formulaRefs : conditionalFormatInputRefs,
+  };
+}
+
+export function createGridRendererTablesFromSession(
+  session: GridRendererSession,
+): GridRendererInputTables {
+  const { activeSheetId, editingCell, selection } = session.getState();
+  const { tables } = session.getDocumentState();
+
+  return {
+    activeCell: selection.activeCell,
+    activeSheetId,
+    editingCell,
+    tables: Object.values(tables).filter((table) => table.sheetId === activeSheetId),
+  };
+}
+
+function getSelectionSpillAnchor(
+  session: GridRendererSession,
+): SelectionOverlaySpillAnchor | null {
+  const { activeSheetId, selection } = session.getState();
+  const { activeCell } = selection;
+  const activeCellData = session.getStoredCellData(
+    activeCell.row,
+    activeCell.col,
+    activeSheetId,
+  );
+  const spillAnchorCoord = activeCellData?.spill?.kind === "anchor"
+    ? activeCell
+    : activeCellData?.spill?.kind === "child"
+      ? activeCellData.spill.anchor
+      : null;
+  if (!spillAnchorCoord) return null;
+
+  const spillAnchorCell = areCellCoordsEqual(spillAnchorCoord, activeCell)
+    ? activeCellData
+    : session.getStoredCellData(
+        spillAnchorCoord.row,
+        spillAnchorCoord.col,
+        activeSheetId,
+      );
+  const spillAnchorState = spillAnchorCell?.spill?.kind === "anchor"
+    ? spillAnchorCell.spill
+    : null;
+  if (!spillAnchorState) return null;
+
+  return {
+    coord: { ...spillAnchorCoord },
+    state: {
+      height: spillAnchorState.height,
+      width: spillAnchorState.width,
+    },
+  };
+}
+
+function areCellCoordsEqual(left: CellCoord, right: CellCoord): boolean {
+  return left.row === right.row && left.col === right.col;
+}
+
+function getDisplaySettings(
+  session: GridRendererSession,
+): GridRendererSessionDisplaySettings {
+  return session.getDisplaySettings?.() ?? {
+    dateOrderPreference: "browser",
+    decimalSeparator: "",
+    functionLanguage: "",
+    locale: "en-US",
+    thousandsSeparator: "",
+  };
+}
