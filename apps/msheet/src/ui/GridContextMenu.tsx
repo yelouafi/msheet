@@ -60,33 +60,7 @@ export function GridContextMenu({
   canClearFilter,
   clipboardMode,
   onClose,
-  onClearContent,
-  onCreateFilter,
-  onFilterByCellValue,
-  onClearFilter,
-  onCopy,
-  onCut,
-  onClearFormatting,
-  onClearAll,
-  onInsertClipboardCells,
-  onPaste,
-  onPasteSpecial,
-  onHideRows,
-  onShowHiddenRows,
-  onInsertRowsAbove,
-  onInsertRowsBelow,
-  onDeleteRows,
-  onInsertTableRowsAbove,
-  onInsertTableRowsBelow,
-  onDeleteTableRows,
-  onInsertTableColumnsLeft,
-  onInsertTableColumnsRight,
-  onDeleteTableColumns,
-  onHideColumns,
-  onShowHiddenColumns,
-  onInsertColumnsLeft,
-  onInsertColumnsRight,
-  onDeleteColumns,
+  dispatchCommand,
 }: GridContextMenuProps) {
   const { t } = useUiStrings();
   const {
@@ -145,18 +119,12 @@ export function GridContextMenu({
         submenuPosition={submenuPosition}
         setSubmenuOpen={setSubmenuOpen}
         onClose={onClose}
-        onCopy={onCopy}
-        onCut={onCut}
-        onInsertClipboardCells={onInsertClipboardCells}
-        onPaste={onPaste}
-        onPasteSpecial={onPasteSpecial}
+        dispatchCommand={dispatchCommand}
       />
       <GridContextMenuSeparator />
       <GridContextMenuClearSection
         onClose={onClose}
-        onClearAll={onClearAll}
-        onClearContent={onClearContent}
-        onClearFormatting={onClearFormatting}
+        dispatchCommand={dispatchCommand}
       />
       {visibility.showFilterActions ? (
         <>
@@ -166,9 +134,7 @@ export function GridContextMenu({
             canCreateFilter={canCreateFilter}
             canFilterByCellValue={canFilterByCellValue}
             onClose={onClose}
-            onClearFilter={onClearFilter}
-            onCreateFilter={onCreateFilter}
-            onFilterByCellValue={onFilterByCellValue}
+            dispatchCommand={dispatchCommand}
           />
         </>
       ) : null}
@@ -183,8 +149,7 @@ export function GridContextMenu({
             canHideRows={canHideRows}
             canShowHiddenRows={canShowHiddenRows}
             onClose={onClose}
-            onHideRows={onHideRows}
-            onShowHiddenRows={onShowHiddenRows}
+            dispatchCommand={dispatchCommand}
           />
           {visibility.showStructuralActions ? (
             <GridContextMenuSeparator />
@@ -197,8 +162,7 @@ export function GridContextMenu({
             canHideColumns={canHideColumns}
             canShowHiddenColumns={canShowHiddenColumns}
             onClose={onClose}
-            onHideColumns={onHideColumns}
-            onShowHiddenColumns={onShowHiddenColumns}
+            dispatchCommand={dispatchCommand}
           />
           {visibility.showStructuralActions ? (
             <GridContextMenuSeparator />
@@ -211,15 +175,7 @@ export function GridContextMenu({
           canEditTableRows={canEditTableRows}
           canEditTableColumns={canEditTableColumns}
           onClose={onClose}
-          onDeleteRows={onDeleteRows}
-          onDeleteTableRows={onDeleteTableRows}
-          onDeleteTableColumns={onDeleteTableColumns}
-          onInsertRowsAbove={onInsertRowsAbove}
-          onInsertRowsBelow={onInsertRowsBelow}
-          onInsertTableRowsAbove={onInsertTableRowsAbove}
-          onInsertTableRowsBelow={onInsertTableRowsBelow}
-          onInsertTableColumnsLeft={onInsertTableColumnsLeft}
-          onInsertTableColumnsRight={onInsertTableColumnsRight}
+          dispatchCommand={dispatchCommand}
         />
       ) : null}
       {visibility.showRowActions && visibility.showColumnActions ? (
@@ -230,12 +186,7 @@ export function GridContextMenu({
           canStructuralEdit={canStructuralEdit}
           canEditTableColumns={visibility.showRowActions ? false : canEditTableColumns}
           onClose={onClose}
-          onDeleteColumns={onDeleteColumns}
-          onDeleteTableColumns={onDeleteTableColumns}
-          onInsertColumnsLeft={onInsertColumnsLeft}
-          onInsertColumnsRight={onInsertColumnsRight}
-          onInsertTableColumnsLeft={onInsertTableColumnsLeft}
-          onInsertTableColumnsRight={onInsertTableColumnsRight}
+          dispatchCommand={dispatchCommand}
         />
       ) : null}
     </div>,

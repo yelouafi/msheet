@@ -5,7 +5,96 @@ import {
   executeCutCommand,
   executePasteCommand,
 } from "./clipboard-commands";
+import type { GridContextMenuCommand } from "./grid-context-menu-types";
 import type { SpreadsheetPasteSpecialMode } from "./spreadsheet-ui-session";
+
+function dispatchGridContextMenuCommand(command: GridContextMenuCommand): void {
+  const state = useSpreadsheetStore.getState();
+
+  switch (command.kind) {
+    case "clearAll":
+      state.clearSelectedAll();
+      return;
+    case "clearContent":
+      state.clearSelectedCells();
+      return;
+    case "clearFilter":
+      state.clearRangeFilters();
+      return;
+    case "clearFormatting":
+      state.clearSelectedFormatting();
+      return;
+    case "copy":
+      executeCopyCommand(state);
+      return;
+    case "createFilter":
+      state.createRangeFilterFromSelection();
+      return;
+    case "cut":
+      executeCutCommand(state);
+      return;
+    case "deleteColumns":
+      state.deleteColumns();
+      return;
+    case "deleteRows":
+      state.deleteRows();
+      return;
+    case "deleteTableColumns":
+      state.deleteTableColumns();
+      return;
+    case "deleteTableRows":
+      state.deleteTableRows();
+      return;
+    case "filterByCellValue":
+      state.filterBySelectedCellValue();
+      return;
+    case "hideColumns":
+      state.hideColumns();
+      return;
+    case "hideRows":
+      state.hideRows();
+      return;
+    case "insertClipboardCells":
+      state.insertClipboardCells(command.shift);
+      return;
+    case "insertColumnsLeft":
+      state.insertColumnsLeft();
+      return;
+    case "insertColumnsRight":
+      state.insertColumnsRight();
+      return;
+    case "insertRowsAbove":
+      state.insertRowsAbove();
+      return;
+    case "insertRowsBelow":
+      state.insertRowsBelow();
+      return;
+    case "insertTableColumnsLeft":
+      state.insertTableColumnsLeft();
+      return;
+    case "insertTableColumnsRight":
+      state.insertTableColumnsRight();
+      return;
+    case "insertTableRowsAbove":
+      state.insertTableRowsAbove();
+      return;
+    case "insertTableRowsBelow":
+      state.insertTableRowsBelow();
+      return;
+    case "paste":
+      executePasteCommand(state);
+      return;
+    case "pasteSpecial":
+      state.pasteSpecial(command.mode);
+      return;
+    case "showHiddenColumns":
+      state.showHiddenColumns();
+      return;
+    case "showHiddenRows":
+      state.showHiddenRows();
+      return;
+  }
+}
 
 export function useGridCommandStoreBridge() {
   return useMemo(
@@ -21,6 +110,7 @@ export function useGridCommandStoreBridge() {
       deleteRows: () => useSpreadsheetStore.getState().deleteRows(),
       deleteTableColumns: () => useSpreadsheetStore.getState().deleteTableColumns(),
       deleteTableRows: () => useSpreadsheetStore.getState().deleteTableRows(),
+      dispatchGridContextMenuCommand,
       filterBySelectedCellValue: () => useSpreadsheetStore.getState().filterBySelectedCellValue(),
       hideColumns: () => useSpreadsheetStore.getState().hideColumns(),
       hideRows: () => useSpreadsheetStore.getState().hideRows(),

@@ -2,6 +2,37 @@ import type { SpreadsheetPasteSpecialMode } from "./spreadsheet-ui-session";
 
 export type GridContextMenuKind = "cell" | "row" | "column";
 
+export type GridContextMenuCommand =
+  | { kind: "clearAll" }
+  | { kind: "clearContent" }
+  | { kind: "clearFilter" }
+  | { kind: "clearFormatting" }
+  | { kind: "copy" }
+  | { kind: "createFilter" }
+  | { kind: "cut" }
+  | { kind: "deleteColumns" }
+  | { kind: "deleteRows" }
+  | { kind: "deleteTableColumns" }
+  | { kind: "deleteTableRows" }
+  | { kind: "filterByCellValue" }
+  | { kind: "hideColumns" }
+  | { kind: "hideRows" }
+  | { kind: "insertClipboardCells"; shift: "down" | "right" }
+  | { kind: "insertColumnsLeft" }
+  | { kind: "insertColumnsRight" }
+  | { kind: "insertRowsAbove" }
+  | { kind: "insertRowsBelow" }
+  | { kind: "insertTableColumnsLeft" }
+  | { kind: "insertTableColumnsRight" }
+  | { kind: "insertTableRowsAbove" }
+  | { kind: "insertTableRowsBelow" }
+  | { kind: "paste" }
+  | { kind: "pasteSpecial"; mode: SpreadsheetPasteSpecialMode }
+  | { kind: "showHiddenColumns" }
+  | { kind: "showHiddenRows" };
+
+export type GridContextMenuCommandDispatcher = (command: GridContextMenuCommand) => void;
+
 export interface GridContextMenuState {
   x: number;
   y: number;
@@ -9,31 +40,5 @@ export interface GridContextMenuState {
 }
 
 export interface GridContextMenuActions {
-  onClearContent: () => void;
-  onClearFormatting: () => void;
-  onClearAll: () => void;
-  onCreateFilter: () => void;
-  onFilterByCellValue: () => void;
-  onClearFilter: () => void;
-  onCopy: () => void;
-  onCut: () => void;
-  onInsertClipboardCells: (shift: "down" | "right") => void;
-  onPaste: () => void;
-  onPasteSpecial: (mode: SpreadsheetPasteSpecialMode) => void;
-  onHideRows: () => void;
-  onShowHiddenRows: () => void;
-  onInsertRowsAbove: () => void;
-  onInsertRowsBelow: () => void;
-  onDeleteRows: () => void;
-  onInsertTableRowsAbove: () => void;
-  onInsertTableRowsBelow: () => void;
-  onDeleteTableRows: () => void;
-  onInsertTableColumnsLeft: () => void;
-  onInsertTableColumnsRight: () => void;
-  onDeleteTableColumns: () => void;
-  onHideColumns: () => void;
-  onShowHiddenColumns: () => void;
-  onInsertColumnsLeft: () => void;
-  onInsertColumnsRight: () => void;
-  onDeleteColumns: () => void;
+  dispatchCommand: GridContextMenuCommandDispatcher;
 }

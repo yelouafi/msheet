@@ -26,19 +26,28 @@ import {
   getGridContextMenuSubmenuPosition,
   getInitialGridContextMenuSubmenuPosition,
 } from "./grid-context-menu-layout";
+import type {
+  GridContextMenuCommand,
+  GridContextMenuCommandDispatcher,
+} from "./grid-context-menu-types";
 
 const TABLE_CONTEXT_MENU_SUBMENU_WIDTH = 244;
 
+function runContextMenuCommand(
+  dispatchCommand: GridContextMenuCommandDispatcher,
+  command: GridContextMenuCommand,
+  onClose: () => void,
+) {
+  dispatchCommand(command);
+  onClose();
+}
+
 export function GridContextMenuClearSection({
   onClose,
-  onClearAll,
-  onClearContent,
-  onClearFormatting,
+  dispatchCommand,
 }: {
   onClose: () => void;
-  onClearAll: () => void;
-  onClearContent: () => void;
-  onClearFormatting: () => void;
+  dispatchCommand: GridContextMenuCommandDispatcher;
 }) {
   const { t } = useUiStrings();
 
@@ -48,8 +57,7 @@ export function GridContextMenuClearSection({
         icon={<ClearContentIcon />}
         testId="grid-context-menu-clear-content"
         onClick={() => {
-          onClearContent();
-          onClose();
+          runContextMenuCommand(dispatchCommand, { kind: "clearContent" }, onClose);
         }}
       >
         {t("contextMenu.clearContent")}
@@ -58,8 +66,7 @@ export function GridContextMenuClearSection({
         icon={<ClearFormattingIcon />}
         testId="grid-context-menu-clear-formatting"
         onClick={() => {
-          onClearFormatting();
-          onClose();
+          runContextMenuCommand(dispatchCommand, { kind: "clearFormatting" }, onClose);
         }}
       >
         {t("contextMenu.clearFormatting")}
@@ -68,8 +75,7 @@ export function GridContextMenuClearSection({
         icon={<ClearAllIcon />}
         testId="grid-context-menu-clear-all"
         onClick={() => {
-          onClearAll();
-          onClose();
+          runContextMenuCommand(dispatchCommand, { kind: "clearAll" }, onClose);
         }}
       >
         {t("contextMenu.clearAll")}
@@ -83,17 +89,13 @@ export function GridContextMenuFilterSection({
   canCreateFilter,
   canFilterByCellValue,
   onClose,
-  onClearFilter,
-  onCreateFilter,
-  onFilterByCellValue,
+  dispatchCommand,
 }: {
   canClearFilter: boolean;
   canCreateFilter: boolean;
   canFilterByCellValue: boolean;
   onClose: () => void;
-  onClearFilter: () => void;
-  onCreateFilter: () => void;
-  onFilterByCellValue: () => void;
+  dispatchCommand: GridContextMenuCommandDispatcher;
 }) {
   const { t } = useUiStrings();
 
@@ -104,8 +106,7 @@ export function GridContextMenuFilterSection({
           icon={<FilterIcon />}
           testId="grid-context-menu-create-filter"
           onClick={() => {
-            onCreateFilter();
-            onClose();
+            runContextMenuCommand(dispatchCommand, { kind: "createFilter" }, onClose);
           }}
         >
           {t("contextMenu.createFilter")}
@@ -116,8 +117,7 @@ export function GridContextMenuFilterSection({
           icon={<FilterIcon />}
           testId="grid-context-menu-filter-by-cell-value"
           onClick={() => {
-            onFilterByCellValue();
-            onClose();
+            runContextMenuCommand(dispatchCommand, { kind: "filterByCellValue" }, onClose);
           }}
         >
           {t("contextMenu.filterByCellValue")}
@@ -128,8 +128,7 @@ export function GridContextMenuFilterSection({
           icon={<ClearFilterIcon />}
           testId="grid-context-menu-clear-filter"
           onClick={() => {
-            onClearFilter();
-            onClose();
+            runContextMenuCommand(dispatchCommand, { kind: "clearFilter" }, onClose);
           }}
         >
           {t("contextMenu.clearFilter")}
@@ -143,14 +142,12 @@ export function GridContextMenuRowVisibilitySection({
   canHideRows,
   canShowHiddenRows,
   onClose,
-  onHideRows,
-  onShowHiddenRows,
+  dispatchCommand,
 }: {
   canHideRows: boolean;
   canShowHiddenRows: boolean;
   onClose: () => void;
-  onHideRows: () => void;
-  onShowHiddenRows: () => void;
+  dispatchCommand: GridContextMenuCommandDispatcher;
 }) {
   const { t } = useUiStrings();
 
@@ -161,8 +158,7 @@ export function GridContextMenuRowVisibilitySection({
           icon={<HideIcon />}
           testId="grid-context-menu-hide-rows"
           onClick={() => {
-            onHideRows();
-            onClose();
+            runContextMenuCommand(dispatchCommand, { kind: "hideRows" }, onClose);
           }}
         >
           {t("contextMenu.hideRows")}
@@ -173,8 +169,7 @@ export function GridContextMenuRowVisibilitySection({
           icon={<ShowIcon />}
           testId="grid-context-menu-show-hidden-rows"
           onClick={() => {
-            onShowHiddenRows();
-            onClose();
+            runContextMenuCommand(dispatchCommand, { kind: "showHiddenRows" }, onClose);
           }}
         >
           {t("contextMenu.showHiddenRows")}
@@ -188,14 +183,12 @@ export function GridContextMenuColumnVisibilitySection({
   canHideColumns,
   canShowHiddenColumns,
   onClose,
-  onHideColumns,
-  onShowHiddenColumns,
+  dispatchCommand,
 }: {
   canHideColumns: boolean;
   canShowHiddenColumns: boolean;
   onClose: () => void;
-  onHideColumns: () => void;
-  onShowHiddenColumns: () => void;
+  dispatchCommand: GridContextMenuCommandDispatcher;
 }) {
   const { t } = useUiStrings();
 
@@ -206,8 +199,7 @@ export function GridContextMenuColumnVisibilitySection({
           icon={<HideIcon />}
           testId="grid-context-menu-hide-columns"
           onClick={() => {
-            onHideColumns();
-            onClose();
+            runContextMenuCommand(dispatchCommand, { kind: "hideColumns" }, onClose);
           }}
         >
           {t("contextMenu.hideColumns")}
@@ -218,8 +210,7 @@ export function GridContextMenuColumnVisibilitySection({
           icon={<ShowIcon />}
           testId="grid-context-menu-show-hidden-columns"
           onClick={() => {
-            onShowHiddenColumns();
-            onClose();
+            runContextMenuCommand(dispatchCommand, { kind: "showHiddenColumns" }, onClose);
           }}
         >
           {t("contextMenu.showHiddenColumns")}
@@ -233,22 +224,12 @@ function GridContextMenuTableStructuralSubmenu({
   canEditTableColumns,
   canEditTableRows,
   onClose,
-  onDeleteTableColumns,
-  onDeleteTableRows,
-  onInsertTableColumnsLeft,
-  onInsertTableColumnsRight,
-  onInsertTableRowsAbove,
-  onInsertTableRowsBelow,
+  dispatchCommand,
 }: {
   canEditTableColumns: boolean;
   canEditTableRows: boolean;
   onClose: () => void;
-  onDeleteTableColumns: () => void;
-  onDeleteTableRows: () => void;
-  onInsertTableColumnsLeft: () => void;
-  onInsertTableColumnsRight: () => void;
-  onInsertTableRowsAbove: () => void;
-  onInsertTableRowsBelow: () => void;
+  dispatchCommand: GridContextMenuCommandDispatcher;
 }) {
   const { t } = useUiStrings();
   const tableTriggerRef = useRef<HTMLDivElement>(null);
@@ -337,8 +318,11 @@ function GridContextMenuTableStructuralSubmenu({
                   icon={<RowInsertAboveIcon />}
                   testId="grid-context-menu-insert-table-rows-above"
                   onClick={() => {
-                    onInsertTableRowsAbove();
-                    onClose();
+                    runContextMenuCommand(
+                      dispatchCommand,
+                      { kind: "insertTableRowsAbove" },
+                      onClose,
+                    );
                   }}
                 >
                   {t("contextMenu.insertRowsAbove")}
@@ -347,8 +331,11 @@ function GridContextMenuTableStructuralSubmenu({
                   icon={<RowInsertBelowIcon />}
                   testId="grid-context-menu-insert-table-rows-below"
                   onClick={() => {
-                    onInsertTableRowsBelow();
-                    onClose();
+                    runContextMenuCommand(
+                      dispatchCommand,
+                      { kind: "insertTableRowsBelow" },
+                      onClose,
+                    );
                   }}
                 >
                   {t("contextMenu.insertRowsBelow")}
@@ -357,8 +344,11 @@ function GridContextMenuTableStructuralSubmenu({
                   icon={<RowDeleteIcon />}
                   testId="grid-context-menu-delete-table-rows"
                   onClick={() => {
-                    onDeleteTableRows();
-                    onClose();
+                    runContextMenuCommand(
+                      dispatchCommand,
+                      { kind: "deleteTableRows" },
+                      onClose,
+                    );
                   }}
                 >
                   {t("contextMenu.deleteRows")}
@@ -372,8 +362,11 @@ function GridContextMenuTableStructuralSubmenu({
                   icon={<ColumnInsertLeftIcon />}
                   testId="grid-context-menu-insert-table-columns-left"
                   onClick={() => {
-                    onInsertTableColumnsLeft();
-                    onClose();
+                    runContextMenuCommand(
+                      dispatchCommand,
+                      { kind: "insertTableColumnsLeft" },
+                      onClose,
+                    );
                   }}
                 >
                   {t("contextMenu.insertColumnsLeft")}
@@ -382,8 +375,11 @@ function GridContextMenuTableStructuralSubmenu({
                   icon={<ColumnInsertRightIcon />}
                   testId="grid-context-menu-insert-table-columns-right"
                   onClick={() => {
-                    onInsertTableColumnsRight();
-                    onClose();
+                    runContextMenuCommand(
+                      dispatchCommand,
+                      { kind: "insertTableColumnsRight" },
+                      onClose,
+                    );
                   }}
                 >
                   {t("contextMenu.insertColumnsRight")}
@@ -392,8 +388,11 @@ function GridContextMenuTableStructuralSubmenu({
                   icon={<ColumnDeleteIcon />}
                   testId="grid-context-menu-delete-table-columns"
                   onClick={() => {
-                    onDeleteTableColumns();
-                    onClose();
+                    runContextMenuCommand(
+                      dispatchCommand,
+                      { kind: "deleteTableColumns" },
+                      onClose,
+                    );
                   }}
                 >
                   {t("contextMenu.deleteColumns")}
@@ -413,29 +412,13 @@ export function GridContextMenuRowStructuralSection({
   canEditTableRows,
   canStructuralEdit,
   onClose,
-  onDeleteTableColumns,
-  onDeleteRows,
-  onDeleteTableRows,
-  onInsertTableColumnsLeft,
-  onInsertTableColumnsRight,
-  onInsertRowsAbove,
-  onInsertRowsBelow,
-  onInsertTableRowsAbove,
-  onInsertTableRowsBelow,
+  dispatchCommand,
 }: {
   canEditTableColumns: boolean;
   canEditTableRows: boolean;
   canStructuralEdit: boolean;
   onClose: () => void;
-  onDeleteTableColumns: () => void;
-  onDeleteRows: () => void;
-  onDeleteTableRows: () => void;
-  onInsertTableColumnsLeft: () => void;
-  onInsertTableColumnsRight: () => void;
-  onInsertRowsAbove: () => void;
-  onInsertRowsBelow: () => void;
-  onInsertTableRowsAbove: () => void;
-  onInsertTableRowsBelow: () => void;
+  dispatchCommand: GridContextMenuCommandDispatcher;
 }) {
   const { t } = useUiStrings();
 
@@ -445,20 +428,14 @@ export function GridContextMenuRowStructuralSection({
         canEditTableColumns={canEditTableColumns}
         canEditTableRows={canEditTableRows}
         onClose={onClose}
-        onDeleteTableColumns={onDeleteTableColumns}
-        onDeleteTableRows={onDeleteTableRows}
-        onInsertTableColumnsLeft={onInsertTableColumnsLeft}
-        onInsertTableColumnsRight={onInsertTableColumnsRight}
-        onInsertTableRowsAbove={onInsertTableRowsAbove}
-        onInsertTableRowsBelow={onInsertTableRowsBelow}
+        dispatchCommand={dispatchCommand}
       />
       <GridContextMenuButton
         icon={<RowInsertAboveIcon />}
         testId="grid-context-menu-insert-rows-above"
         disabled={!canStructuralEdit}
         onClick={() => {
-          onInsertRowsAbove();
-          onClose();
+          runContextMenuCommand(dispatchCommand, { kind: "insertRowsAbove" }, onClose);
         }}
       >
         {t("contextMenu.insertRowsAbove")}
@@ -468,8 +445,7 @@ export function GridContextMenuRowStructuralSection({
         testId="grid-context-menu-insert-rows-below"
         disabled={!canStructuralEdit}
         onClick={() => {
-          onInsertRowsBelow();
-          onClose();
+          runContextMenuCommand(dispatchCommand, { kind: "insertRowsBelow" }, onClose);
         }}
       >
         {t("contextMenu.insertRowsBelow")}
@@ -479,8 +455,7 @@ export function GridContextMenuRowStructuralSection({
         testId="grid-context-menu-delete-rows"
         disabled={!canStructuralEdit}
         onClick={() => {
-          onDeleteRows();
-          onClose();
+          runContextMenuCommand(dispatchCommand, { kind: "deleteRows" }, onClose);
         }}
       >
         {t("contextMenu.deleteRows")}
@@ -493,22 +468,12 @@ export function GridContextMenuColumnStructuralSection({
   canEditTableColumns,
   canStructuralEdit,
   onClose,
-  onDeleteColumns,
-  onDeleteTableColumns,
-  onInsertColumnsLeft,
-  onInsertColumnsRight,
-  onInsertTableColumnsLeft,
-  onInsertTableColumnsRight,
+  dispatchCommand,
 }: {
   canEditTableColumns: boolean;
   canStructuralEdit: boolean;
   onClose: () => void;
-  onDeleteColumns: () => void;
-  onDeleteTableColumns: () => void;
-  onInsertColumnsLeft: () => void;
-  onInsertColumnsRight: () => void;
-  onInsertTableColumnsLeft: () => void;
-  onInsertTableColumnsRight: () => void;
+  dispatchCommand: GridContextMenuCommandDispatcher;
 }) {
   const { t } = useUiStrings();
 
@@ -518,20 +483,14 @@ export function GridContextMenuColumnStructuralSection({
         canEditTableColumns={canEditTableColumns}
         canEditTableRows={false}
         onClose={onClose}
-        onDeleteTableColumns={onDeleteTableColumns}
-        onDeleteTableRows={() => undefined}
-        onInsertTableColumnsLeft={onInsertTableColumnsLeft}
-        onInsertTableColumnsRight={onInsertTableColumnsRight}
-        onInsertTableRowsAbove={() => undefined}
-        onInsertTableRowsBelow={() => undefined}
+        dispatchCommand={dispatchCommand}
       />
       <GridContextMenuButton
         icon={<ColumnInsertLeftIcon />}
         testId="grid-context-menu-insert-columns-left"
         disabled={!canStructuralEdit}
         onClick={() => {
-          onInsertColumnsLeft();
-          onClose();
+          runContextMenuCommand(dispatchCommand, { kind: "insertColumnsLeft" }, onClose);
         }}
       >
         {t("contextMenu.insertColumnsLeft")}
@@ -541,8 +500,7 @@ export function GridContextMenuColumnStructuralSection({
         testId="grid-context-menu-insert-columns-right"
         disabled={!canStructuralEdit}
         onClick={() => {
-          onInsertColumnsRight();
-          onClose();
+          runContextMenuCommand(dispatchCommand, { kind: "insertColumnsRight" }, onClose);
         }}
       >
         {t("contextMenu.insertColumnsRight")}
@@ -552,8 +510,7 @@ export function GridContextMenuColumnStructuralSection({
         testId="grid-context-menu-delete-columns"
         disabled={!canStructuralEdit}
         onClick={() => {
-          onDeleteColumns();
-          onClose();
+          runContextMenuCommand(dispatchCommand, { kind: "deleteColumns" }, onClose);
         }}
       >
         {t("contextMenu.deleteColumns")}
