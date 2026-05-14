@@ -376,6 +376,7 @@ export function buildFilterHeaderMenuModelForRegion(
 
   return {
     target: region.target,
+    col,
     options,
     sortColorOptions: colorOptions,
     filterColorOptions: colorOptions,

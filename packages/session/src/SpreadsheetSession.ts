@@ -156,6 +156,8 @@ import {
   type FilterCellDisplayResolver,
   type FilterColumnValueType,
   type FilterHeaderColorOption,
+  type FilterHeaderMenuCommand,
+  type FilterHeaderMenuCommandModel,
   type FilterHeaderMenuBaseModel,
   type FilterHeaderMenuDraftModel,
   type FilterHeaderMenuModel,
@@ -440,6 +442,8 @@ export type {
   FilterCellDisplayResolver,
   FilterColumnValueType,
   FilterHeaderColorOption,
+  FilterHeaderMenuCommand,
+  FilterHeaderMenuCommandModel,
   FilterHeaderMenuDraftModel,
   FilterHeaderMenuModel,
   FilterHeaderModel,
@@ -4156,7 +4160,52 @@ export class SpreadsheetSession {
 
     return {
       ...baseModel,
+      commands: this.createFilterHeaderMenuCommandModel(baseModel),
       draft: this.createFilterHeaderMenuDraftModel(baseModel),
+    };
+  }
+
+  private createFilterHeaderMenuCommandModel(
+    model: FilterHeaderMenuBaseModel,
+  ): FilterHeaderMenuCommandModel {
+    const source = {
+      filterTarget: model.target,
+      col: model.col,
+    };
+
+    return {
+      clearFilter: {
+        kind: "clearFilterColumn",
+        ...source,
+      },
+      createApplyCriterionCommand: (criterion) => (
+        criterion
+          ? {
+              kind: "setFilterCriterion",
+              ...source,
+              criterion,
+            }
+          : {
+              kind: "clearFilterColumn",
+              ...source,
+            }
+      ),
+      createSortByColorCommand: (colorTarget, color) => ({
+        kind: "sortByColor",
+        ...source,
+        colorTarget,
+        ...(color ? { color } : {}),
+      }),
+      sortAscending: {
+        kind: "sortByColumn",
+        ...source,
+        order: "asc",
+      },
+      sortDescending: {
+        kind: "sortByColumn",
+        ...source,
+        order: "desc",
+      },
     };
   }
 
@@ -4296,6 +4345,32 @@ export class SpreadsheetSession {
 
   filterBySelectedCellValue(): boolean {
     return filterActions.filterBySelectedCellValue(this.getFilterActionContext());
+  }
+
+  executeFilterHeaderMenuCommand(command: FilterHeaderMenuCommand): boolean {
+    switch (command.kind) {
+      case "clearFilterColumn":
+        return this.clearFilterTargetColumn(command.filterTarget, command.col);
+      case "setFilterCriterion":
+        return this.setFilterTargetColumnCriterion(
+          command.filterTarget,
+          command.col,
+          command.criterion,
+        );
+      case "sortByColumn":
+        return this.sortFilterTargetByColumn(
+          command.filterTarget,
+          command.col,
+          command.order,
+        );
+      case "sortByColor":
+        return this.sortFilterTargetByColor(
+          command.filterTarget,
+          command.col,
+          command.colorTarget,
+          command.color,
+        );
+    }
   }
 
   applyRangeFilter(

@@ -209,12 +209,29 @@ The menu model now also carries the condition-menu read helpers that used to be 
 - default condition value operator
 - criterion builder for the user's transient draft
 - criterion equality helper for dirty/auto-apply behavior
+- semantic command descriptors for sort/apply/clear filter actions
 
 React still owns the transient form draft while the menu is open, but it no longer asks the app store to derive filter-menu business rules. The old `use-filter-header-condition-store-bridge` and filter-menu derived callback helper are gone.
 
-7. Continue shrinking filter-menu command callbacks.
+7. Move filter-menu command side effects behind semantic descriptors. Done.
 
-The remaining filter-menu app callbacks are command side effects: sort, sort by color, apply criterion, clear filter, close menu, and focus return. React still wires those because they touch DOM menu lifecycle or dispatch commands into the current store/session facade. A later slice should turn the spreadsheet commands into renderer/session-owned command descriptors so React renders and dispatches them mechanically.
+The session-produced menu model exposes `commands`:
+
+```ts
+menuModel.commands.sortAscending;
+menuModel.commands.sortDescending;
+menuModel.commands.clearFilter;
+menuModel.commands.createSortByColorCommand(target, color);
+menuModel.commands.createApplyCriterionCommand(criterion);
+```
+
+React now dispatches these through one generic app/store bridge:
+
+```ts
+dispatchFilterHeaderMenuCommand(command);
+```
+
+The app bridge calls `session.executeFilterHeaderMenuCommand(command)` and only keeps the clipboard-overlay side effect. The old per-action filter menu bridges are gone. React still owns DOM menu lifecycle: open/close, focus return, keyboard handling, and transient input state.
 
 8. Revisit the remaining second argument to `createGridRendererInputFromSession`.
 

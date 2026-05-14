@@ -3,7 +3,16 @@ import {
   getFilterHeaderTargetKey,
   type FilterHeaderOverlayColumn,
 } from "./filter-header-overlay-columns";
-import type { FilterHeaderMenuState } from "./filter-header-overlay-model-derived";
+import type { WorksheetFilterTarget } from "./spreadsheet-ui-session";
+
+export interface FilterHeaderMenuState {
+  target: WorksheetFilterTarget;
+  col: number;
+  x: number;
+  y: number;
+  columnLabel: string;
+  trigger: HTMLButtonElement | null;
+}
 
 export function useFilterHeaderMenuState() {
   const [menu, setMenu] = useState<FilterHeaderMenuState | null>(null);

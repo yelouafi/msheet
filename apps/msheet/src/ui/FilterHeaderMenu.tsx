@@ -7,9 +7,10 @@ import {
 import type {
   FilterColumnValueType,
   FilterHeaderColorOption,
+  FilterHeaderMenuCommand,
+  FilterHeaderMenuCommandModel,
   FilterHeaderMenuDraftModel,
   FilterHeaderOption,
-  WorksheetColorTarget,
   WorksheetFilterCriterion,
   WorksheetFilterSort,
 } from "./spreadsheet-ui-session";
@@ -41,14 +42,11 @@ interface FilterHeaderMenuProps {
   sortColorOptions: FilterHeaderColorOption[];
   filterColorOptions: FilterHeaderColorOption[];
   draft: FilterHeaderMenuDraftModel;
+  commands: FilterHeaderMenuCommandModel;
   columnValueType: FilterColumnValueType;
   activeCriterion?: WorksheetFilterCriterion;
   activeSort?: WorksheetFilterSort;
-  onSortAscending: () => boolean;
-  onSortDescending: () => boolean;
-  onSortByColor: (target: WorksheetColorTarget, color?: string) => boolean;
-  onApplyCriterion: (criterion: WorksheetFilterCriterion | null) => void;
-  onClearFilter: () => void;
+  onDispatchCommand: (command: FilterHeaderMenuCommand) => boolean;
   onClose: () => void;
   onReturnFocus?: () => void;
 }
@@ -61,14 +59,11 @@ export function FilterHeaderMenu({
   sortColorOptions,
   filterColorOptions,
   draft,
+  commands,
   columnValueType,
   activeCriterion,
   activeSort,
-  onSortAscending,
-  onSortDescending,
-  onSortByColor,
-  onApplyCriterion,
-  onClearFilter,
+  onDispatchCommand,
   onClose,
   onReturnFocus,
 }: FilterHeaderMenuProps) {
@@ -84,6 +79,12 @@ export function FilterHeaderMenu({
   } = useFilterHeaderMenuModel({
     draft,
   });
+  const onApplyCriterion = useCallback((criterion: WorksheetFilterCriterion | null) => {
+    onDispatchCommand(commands.createApplyCriterionCommand(criterion));
+  }, [commands, onDispatchCommand]);
+  const onClearFilter = useCallback(() => {
+    onDispatchCommand(commands.clearFilter);
+  }, [commands.clearFilter, onDispatchCommand]);
   const {
     autoApply,
     canApply,
@@ -134,6 +135,14 @@ export function FilterHeaderMenu({
       ?? ((callback: FrameRequestCallback) => window.setTimeout(() => callback(0), 0));
     schedule(() => onReturnFocus());
   }, [onClose, onReturnFocus]);
+
+  const dispatchAndRestoreFocus = useCallback((command: FilterHeaderMenuCommand) => {
+    const handled = onDispatchCommand(command);
+    if (handled) {
+      closeAndRestoreFocus();
+    }
+    return handled;
+  }, [closeAndRestoreFocus, onDispatchCommand]);
 
   useEffect(() => {
     setMenuDismissTick(0);
@@ -202,10 +211,11 @@ export function FilterHeaderMenu({
         menuDismissTick={menuDismissTick}
         sortColorOptions={sortColorOptions}
         activeSort={activeSort}
-        onSortAscending={onSortAscending}
-        onSortDescending={onSortDescending}
-        onSortByColor={onSortByColor}
-        onCloseAndRestoreFocus={closeAndRestoreFocus}
+        onSortAscending={() => dispatchAndRestoreFocus(commands.sortAscending)}
+        onSortDescending={() => dispatchAndRestoreFocus(commands.sortDescending)}
+        onSortByColor={(target, color) => (
+          dispatchAndRestoreFocus(commands.createSortByColorCommand(target, color))
+        )}
       />
 
       <div className="my-3 h-px bg-gray-200" />

@@ -7,17 +7,9 @@ type SpreadsheetStoreFilterActions = Pick<
   | "createRangeFilterFromSelection"
   | "canFilterBySelectedCellValue"
   | "filterBySelectedCellValue"
-  | "sortFilterRangeByColumn"
-  | "sortFilterRangeByColor"
-  | "sortFilterTargetByColumn"
-  | "sortFilterTargetByColor"
-  | "setFilterColumnCriterion"
-  | "setFilterTargetColumnCriterion"
-  | "clearFilterColumn"
-  | "clearFilterTargetColumn"
+  | "dispatchFilterHeaderMenuCommand"
   | "canClearRangeFilters"
   | "clearRangeFilters"
-  | "clearFilterTarget"
 >;
 
 export function createSpreadsheetStoreFilterActions(
@@ -40,72 +32,16 @@ export function createSpreadsheetStoreFilterActions(
       }
       return filtered;
     },
-    sortFilterRangeByColumn: (col, order) => {
-      const sorted = session.sortFilterRangeByColumn(col, order);
-      if (sorted) {
+    dispatchFilterHeaderMenuCommand: (command) => {
+      const handled = session.executeFilterHeaderMenuCommand(command);
+      if (handled) {
         hideClipboardOverlay();
       }
-      return sorted;
-    },
-    sortFilterRangeByColor: (col, target, color) => {
-      const sorted = session.sortFilterRangeByColor(col, target, color);
-      if (sorted) {
-        hideClipboardOverlay();
-      }
-      return sorted;
-    },
-    sortFilterTargetByColumn: (target, col, order) => {
-      const sorted = session.sortFilterTargetByColumn(target, col, order);
-      if (sorted) {
-        hideClipboardOverlay();
-      }
-      return sorted;
-    },
-    sortFilterTargetByColor: (filterTarget, col, target, color) => {
-      const sorted = session.sortFilterTargetByColor(filterTarget, col, target, color);
-      if (sorted) {
-        hideClipboardOverlay();
-      }
-      return sorted;
-    },
-    setFilterColumnCriterion: (col, criterion) => {
-      const updated = session.setFilterColumnCriterion(col, criterion);
-      if (updated) {
-        hideClipboardOverlay();
-      }
-      return updated;
-    },
-    setFilterTargetColumnCriterion: (target, col, criterion) => {
-      const updated = session.setFilterTargetColumnCriterion(target, col, criterion);
-      if (updated) {
-        hideClipboardOverlay();
-      }
-      return updated;
-    },
-    clearFilterColumn: (col) => {
-      const cleared = session.clearFilterColumn(col);
-      if (cleared) {
-        hideClipboardOverlay();
-      }
-      return cleared;
-    },
-    clearFilterTargetColumn: (target, col) => {
-      const cleared = session.clearFilterTargetColumn(target, col);
-      if (cleared) {
-        hideClipboardOverlay();
-      }
-      return cleared;
+      return handled;
     },
     canClearRangeFilters: () => session.canClearRangeFilters(),
     clearRangeFilters: () => {
       const cleared = session.clearRangeFilters();
-      if (cleared) {
-        hideClipboardOverlay();
-      }
-      return cleared;
-    },
-    clearFilterTarget: (target) => {
-      const cleared = session.clearFilterTarget(target);
       if (cleared) {
         hideClipboardOverlay();
       }

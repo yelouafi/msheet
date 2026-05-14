@@ -3153,11 +3153,12 @@ describe("Spreadsheet DOM interactions", () => {
 
     act(() => {
       const store = useSpreadsheetStore.getState();
-      expect(store.setFilterTargetColumnCriterion(
-        { kind: "table", sheetId: store.activeSheetId, tableId },
-        0,
-        { type: "equals", value: "Tea" },
-      )).toBe(true);
+      expect(store.dispatchFilterHeaderMenuCommand({
+        kind: "setFilterCriterion",
+        filterTarget: { kind: "table", sheetId: store.activeSheetId, tableId },
+        col: 0,
+        criterion: { type: "equals", value: "Tea" },
+      })).toBe(true);
     });
     await waitFor(() => {
       const state = useSpreadsheetStore.getState();

@@ -53,6 +53,7 @@ export interface FilterHeaderColorOption {
 
 export interface FilterHeaderMenuBaseModel {
   target: WorksheetFilterTarget;
+  col: number;
   options: FilterHeaderOption[];
   sortColorOptions: FilterHeaderColorOption[];
   filterColorOptions: FilterHeaderColorOption[];
@@ -124,7 +125,47 @@ export interface FilterHeaderMenuDraftModel {
   initialDraftState: FilterMenuDraftState;
 }
 
+export type FilterHeaderMenuCommand =
+  | {
+      kind: "clearFilterColumn";
+      filterTarget: WorksheetFilterTarget;
+      col: number;
+    }
+  | {
+      kind: "setFilterCriterion";
+      filterTarget: WorksheetFilterTarget;
+      col: number;
+      criterion: WorksheetFilterCriterion;
+    }
+  | {
+      kind: "sortByColumn";
+      filterTarget: WorksheetFilterTarget;
+      col: number;
+      order: "asc" | "desc";
+    }
+  | {
+      kind: "sortByColor";
+      filterTarget: WorksheetFilterTarget;
+      col: number;
+      colorTarget: WorksheetColorTarget;
+      color?: string;
+    };
+
+export interface FilterHeaderMenuCommandModel {
+  clearFilter: FilterHeaderMenuCommand;
+  createApplyCriterionCommand: (
+    criterion: WorksheetFilterCriterion | null,
+  ) => FilterHeaderMenuCommand;
+  createSortByColorCommand: (
+    target: WorksheetColorTarget,
+    color?: string,
+  ) => FilterHeaderMenuCommand;
+  sortAscending: FilterHeaderMenuCommand;
+  sortDescending: FilterHeaderMenuCommand;
+}
+
 export interface FilterHeaderMenuModel extends FilterHeaderMenuBaseModel {
+  commands: FilterHeaderMenuCommandModel;
   draft: FilterHeaderMenuDraftModel;
 }
 

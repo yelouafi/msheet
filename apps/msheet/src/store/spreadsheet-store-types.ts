@@ -5,6 +5,7 @@ import type {
   CellData,
   CellFormat,
   ConditionalFormatCondition,
+  FilterHeaderMenuCommand,
   NamedRange,
   RectBounds,
   SelectionRange,
@@ -30,9 +31,6 @@ import type {
   SpreadsheetTableStyleOptions,
   SpreadsheetTableTotalFunction,
   Worksheet,
-  WorksheetColorTarget,
-  WorksheetFilterCriterion,
-  WorksheetFilterTarget,
 } from "@msheet/session";
 import type {
   EditorSurface,
@@ -266,30 +264,9 @@ export interface SpreadsheetStore {
   createRangeFilterFromSelection: () => boolean;
   canFilterBySelectedCellValue: () => boolean;
   filterBySelectedCellValue: () => boolean;
-  sortFilterRangeByColumn: (col: number, order: "asc" | "desc") => boolean;
-  sortFilterRangeByColor: (col: number, target: WorksheetColorTarget, color?: string) => boolean;
-  sortFilterTargetByColumn: (
-    target: WorksheetFilterTarget,
-    col: number,
-    order: "asc" | "desc",
-  ) => boolean;
-  sortFilterTargetByColor: (
-    filterTarget: WorksheetFilterTarget,
-    col: number,
-    target: WorksheetColorTarget,
-    color?: string,
-  ) => boolean;
-  setFilterColumnCriterion: (col: number, criterion: WorksheetFilterCriterion) => boolean;
-  setFilterTargetColumnCriterion: (
-    target: WorksheetFilterTarget,
-    col: number,
-    criterion: WorksheetFilterCriterion,
-  ) => boolean;
-  clearFilterColumn: (col: number) => boolean;
-  clearFilterTargetColumn: (target: WorksheetFilterTarget, col: number) => boolean;
+  dispatchFilterHeaderMenuCommand: (command: FilterHeaderMenuCommand) => boolean;
   canClearRangeFilters: () => boolean;
   clearRangeFilters: () => boolean;
-  clearFilterTarget: (target: WorksheetFilterTarget) => boolean;
   insertRowsAbove: () => void;
   insertRowsBelow: () => void;
   deleteRows: () => void;

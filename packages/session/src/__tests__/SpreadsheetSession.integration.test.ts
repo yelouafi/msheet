@@ -1891,7 +1891,14 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
 
     const resolveDisplayText = (cell: CellData | undefined) => cell?.input ?? "";
     const model = session.getFilterHeaderMenuModel(0, resolveDisplayText);
+    expect(model?.col).toBe(0);
     expect(model?.columnValueType).toBe("number");
+    expect(model!.commands.sortAscending).toEqual({
+      kind: "sortByColumn",
+      filterTarget: model!.target,
+      col: 0,
+      order: "asc",
+    });
     expect(model!.draft.conditionOperators).toEqual([
       { operator: "equals", needsValue: true },
       { operator: "notEquals", needsValue: true },
@@ -1917,7 +1924,22 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
       },
     );
     expect(criterion).toEqual({ type: "greaterThan", value: 2.5 });
+    expect(model!.commands.createApplyCriterionCommand(criterion!)).toEqual({
+      kind: "setFilterCriterion",
+      filterTarget: model!.target,
+      col: 0,
+      criterion,
+    });
     expect(model!.draft.areCriteriaEqual(criterion, { type: "greaterThan", value: 2.5 })).toBe(true);
+    expect(session.executeFilterHeaderMenuCommand(
+      model!.commands.createApplyCriterionCommand(criterion!),
+    )).toBe(true);
+    expect(engine.getState().sheets[sheetId].filters?.criteria[0]).toEqual({
+      type: "greaterThan",
+      value: 2.5,
+    });
+    expect(session.executeFilterHeaderMenuCommand(model!.commands.clearFilter)).toBe(true);
+    expect(engine.getState().sheets[sheetId].filters?.criteria).toEqual({});
   });
 
   it("applies multi-select value-list filters through the engine model", () => {

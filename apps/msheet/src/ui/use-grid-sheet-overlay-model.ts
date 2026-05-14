@@ -1,8 +1,8 @@
 import {
   getFilterHeaderTargetKey,
 } from "./filter-header-overlay-columns";
+import { useFilterHeaderMenuCommandDispatcher } from "./use-filter-header-menu-command-dispatcher";
 import { useFilterHeaderMenuState } from "./use-filter-header-menu-state";
-import { useFilterHeaderOverlayModel } from "./use-filter-header-overlay-model";
 import { useTableTotalRowOverlayStoreBridge } from "./use-table-total-row-overlay-store-bridge";
 import type { AppGridRendererFilterHeaderMenuInput } from "./use-grid-renderer-input";
 import { useUiStrings } from "./ui-i18n";
@@ -16,11 +16,7 @@ export function useGridSheetOverlayModel() {
     syncFilterMenuToButtons,
     toggleMenuForColumn,
   } = useFilterHeaderMenuState();
-  const {
-    filterMenuActions,
-  } = useFilterHeaderOverlayModel({
-    menu,
-  });
+  const dispatchFilterHeaderMenuCommand = useFilterHeaderMenuCommandDispatcher();
   const {
     setTableColumnTotal,
   } = useTableTotalRowOverlayStoreBridge();
@@ -38,7 +34,7 @@ export function useGridSheetOverlayModel() {
     filterHeader: {
       activeMenuTargetKey: menu ? getFilterHeaderTargetKey(menu.target) : null,
       closeMenu,
-      filterMenuActions,
+      dispatchFilterHeaderMenuCommand,
       menu,
       returnFocusToMenuTrigger,
       toggleMenuForColumn,

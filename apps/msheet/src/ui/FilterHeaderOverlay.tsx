@@ -1,19 +1,19 @@
 import { memo, useCallback } from "react";
 import { FilterHeaderMenu } from "./FilterHeaderMenu";
-import type { FilterHeaderMenuModel } from "./spreadsheet-ui-session";
+import type {
+  FilterHeaderMenuCommand,
+  FilterHeaderMenuModel,
+} from "./spreadsheet-ui-session";
 import { useUiStrings } from "./ui-i18n";
 import { FilterHeaderOverlayButtons } from "./filter-header-overlay-buttons";
 import type { FilterHeaderOverlayColumn } from "./filter-header-overlay-columns";
-import type {
-  FilterHeaderMenuActions,
-  FilterHeaderMenuState,
-} from "./filter-header-overlay-model-derived";
+import type { FilterHeaderMenuState } from "./use-filter-header-menu-state";
 
 export interface FilterHeaderOverlayProps {
   activeMenuTargetKey: string | null;
   buttons: FilterHeaderOverlayColumn[];
   closeMenu: () => void;
-  filterMenuActions: FilterHeaderMenuActions;
+  dispatchFilterHeaderMenuCommand: (command: FilterHeaderMenuCommand) => boolean;
   menu: FilterHeaderMenuState | null;
   menuModel: FilterHeaderMenuModel | null;
   returnFocusToMenuTrigger: () => void;
@@ -27,7 +27,7 @@ export const FilterHeaderOverlay = memo(function FilterHeaderOverlay({
   activeMenuTargetKey,
   buttons,
   closeMenu,
-  filterMenuActions,
+  dispatchFilterHeaderMenuCommand,
   menu,
   menuModel,
   returnFocusToMenuTrigger,
@@ -65,7 +65,8 @@ export const FilterHeaderOverlay = memo(function FilterHeaderOverlay({
           columnValueType={menuModel.columnValueType}
           activeCriterion={menuModel.activeCriterion}
           activeSort={menuModel.activeSort}
-          {...filterMenuActions}
+          commands={menuModel.commands}
+          onDispatchCommand={dispatchFilterHeaderMenuCommand}
           onClose={closeMenu}
           onReturnFocus={returnFocusToMenuTrigger}
         />

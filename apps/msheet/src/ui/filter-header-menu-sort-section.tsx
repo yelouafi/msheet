@@ -27,7 +27,6 @@ interface FilterHeaderMenuSortSectionProps {
   onSortAscending: () => boolean;
   onSortDescending: () => boolean;
   onSortByColor: (target: WorksheetColorTarget, color?: string) => boolean;
-  onCloseAndRestoreFocus: () => void;
 }
 
 export function FilterHeaderMenuSortSection({
@@ -38,7 +37,6 @@ export function FilterHeaderMenuSortSection({
   onSortAscending,
   onSortDescending,
   onSortByColor,
-  onCloseAndRestoreFocus,
 }: FilterHeaderMenuSortSectionProps) {
   const { t } = useUiStrings();
   const sortColorGroups = useMemo(() => groupColorOptions(sortColorOptions), [sortColorOptions]);
@@ -68,22 +66,14 @@ export function FilterHeaderMenuSortSection({
           testId="filter-header-menu-sort-ascending"
           icon={<SortAscendingIcon />}
           label={t("filterMenu.sortAscending")}
-          onClick={() => {
-            if (onSortAscending()) {
-              onCloseAndRestoreFocus();
-            }
-          }}
+          onClick={onSortAscending}
         />
         <SortButton
           active={activeSort?.kind === "value" && activeSort.order === "desc"}
           testId="filter-header-menu-sort-descending"
           icon={<SortDescendingIcon />}
           label={t("filterMenu.sortDescending")}
-          onClick={() => {
-            if (onSortDescending()) {
-              onCloseAndRestoreFocus();
-            }
-          }}
+          onClick={onSortDescending}
         />
       </div>
       <div className="grid grid-cols-[78px_minmax(0,1fr)] items-center gap-2">
@@ -107,7 +97,6 @@ export function FilterHeaderMenuSortSection({
           onSelectColor={(target, option, close) => {
             if (onSortByColor(target, option.color)) {
               close();
-              onCloseAndRestoreFocus();
             }
           }}
         />

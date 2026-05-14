@@ -9,6 +9,8 @@ export {
   type FilterColumnValueType,
   type FilterHeaderColorOption,
   type FilterHeaderColumnModel,
+  type FilterHeaderMenuCommand,
+  type FilterHeaderMenuCommandModel,
   type FilterHeaderMenuDraftModel,
   type FilterHeaderMenuModel,
   type FilterHeaderModel,
