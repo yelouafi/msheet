@@ -454,6 +454,12 @@ export {
   type GridRendererInputTables,
 } from "./grid-renderer-input";
 export {
+  createGridRendererInputFromSessionSnapshot,
+  createGridRendererTablesFromSessionSnapshot,
+  type CreateGridRendererInputFromSessionSnapshot,
+  type GridRendererSessionSnapshot,
+} from "./grid-renderer-session-snapshot";
+export {
   createGridRendererRuntimeRootInteractionModel,
   createGridRendererRuntimeModel,
   createGridRendererRuntimeSurfaceInteractionModel,

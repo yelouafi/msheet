@@ -21,7 +21,7 @@ import type {
   WorksheetFilterTarget,
 } from "./spreadsheet-ui-session";
 import {
-  createGridRendererInput,
+  createGridRendererInputFromSessionSnapshot,
   type GridFrameFillPreview,
   type GridRendererInput,
   type GridRendererInputSheetOverlays,
@@ -29,6 +29,7 @@ import {
   type TableResizePreview,
 } from "./spreadsheet-ui-renderer";
 import { useGridRendererDerivedInput } from "./use-grid-renderer-derived-input";
+import { useGridRendererSessionSnapshot } from "./use-grid-renderer-session-snapshot";
 
 export type AppGridRendererInput = GridRendererInput<
   CellReadModel,
@@ -69,6 +70,7 @@ export function useGridRendererInput({
     useShallow(selectGridRendererStoreInput),
   );
   const derivedInput = useGridRendererDerivedInput();
+  const sessionSnapshot = useGridRendererSessionSnapshot();
 
   return useMemo(
     () => {
@@ -78,16 +80,20 @@ export function useGridRendererInput({
       }, {
         reader: GRID_RENDERER_CELL_READER,
       });
-
-      return createGridRendererInput({
-        ...rendererParts,
+      return createGridRendererInputFromSessionSnapshot({
+        borderOverlayKeys: rendererParts.borderOverlayKeys,
         cells: {
           cellSource: createGridRendererCellSource(layout, rendererParts.cells),
         },
+        clipboard: rendererParts.clipboard,
+        fill: rendererParts.fill,
         fillPreview,
         freeze,
         gridWindow,
+        headers: rendererParts.headers,
         layout,
+        referenceHighlights: rendererParts.referenceHighlights,
+        sessionSnapshot,
         sheetOverlays,
         tableResizePreview,
       });
@@ -99,6 +105,7 @@ export function useGridRendererInput({
       gridWindow.renderTransaction,
       gridWindow.visibleWindow,
       layout,
+      sessionSnapshot,
       sheetOverlays,
       storeInput,
       tableResizePreview,

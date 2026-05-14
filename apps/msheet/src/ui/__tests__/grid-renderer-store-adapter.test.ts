@@ -8,6 +8,10 @@ import {
   selectGridRendererStoreInput,
   type GridRendererStoreSelectorState,
 } from "../grid-renderer-store-input-selector";
+import {
+  selectGridRendererSessionSnapshot,
+  type GridRendererSessionSnapshotSelectorState,
+} from "../use-grid-renderer-session-snapshot";
 import type { GridRendererCellReader } from "../grid-renderer-cell-source";
 import type {
   FormulaRef,
@@ -176,6 +180,27 @@ describe("grid renderer store adapter", () => {
       showClipboardOverlay: true,
       spreadsheetTables: storeState.tables,
       thousandsSeparator: ",",
+    });
+  });
+
+  it("selects a canonical renderer session snapshot from store-shaped state", () => {
+    const table = createTable("table-1", "Revenue", "sheet-1");
+    const storeState: GridRendererSessionSnapshotSelectorState = {
+      activeSheetId: "sheet-1",
+      editingCell: { row: 3, col: 2 },
+      selection,
+      tables: {
+        [table.id]: table,
+      },
+    };
+
+    expect(selectGridRendererSessionSnapshot(storeState)).toEqual({
+      activeSheetId: "sheet-1",
+      editingCell: { row: 3, col: 2 },
+      selection,
+      tables: {
+        [table.id]: table,
+      },
     });
   });
 });
