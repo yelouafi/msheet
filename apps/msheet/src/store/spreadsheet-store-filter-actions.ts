@@ -3,7 +3,6 @@ import { session } from "./spreadsheet-runtime";
 
 type SpreadsheetStoreFilterActions = Pick<
   SpreadsheetStore,
-  | "getFilterHeaderMenuModel"
   | "getFilterConditionOperators"
   | "filterConditionOperatorNeedsValue"
   | "getDefaultFilterConditionValueOperator"
@@ -33,8 +32,6 @@ export function createSpreadsheetStoreFilterActions(
   hideClipboardOverlay: () => void,
 ): SpreadsheetStoreFilterActions {
   return {
-    getFilterHeaderMenuModel: (target, col, resolveDisplayText, blanksLabel) =>
-      session.getFilterTargetHeaderMenuModel(target, col, resolveDisplayText, blanksLabel),
     getFilterConditionOperators: (columnValueType) =>
       session.getFilterConditionOperators(columnValueType),
     filterConditionOperatorNeedsValue: (operator) =>

@@ -392,16 +392,19 @@ export interface GridRuntime<
     TReadContext,
     TFilterTarget extends GridFilterHeaderTarget = GridFilterHeaderTarget,
     TSort = unknown,
+    TFilterMenu = unknown,
   >(
     input: GridRendererRuntimeInput<
       TReadModel,
       TReadContext,
       TFilterTarget,
-      TSort
+      TSort,
+      TFilterMenu
     >,
   ) => GridRendererRuntimeModel<
     TFilterTarget,
-    TSort
+    TSort,
+    TFilterMenu
   >;
 }
 
@@ -810,12 +813,14 @@ export function createGridRuntime<
       TReadContext,
       TFilterTarget extends GridFilterHeaderTarget = GridFilterHeaderTarget,
       TSort = unknown,
+      TFilterMenu = unknown,
     >(
       input: GridRendererRuntimeInput<
         TReadModel,
         TReadContext,
         TFilterTarget,
-        TSort
+        TSort,
+        TFilterMenu
       >,
     ) => {
       assertNotDisposed(status);
@@ -823,7 +828,8 @@ export function createGridRuntime<
         TReadModel,
         TReadContext,
         TFilterTarget,
-        TSort
+        TSort,
+        TFilterMenu
       >(input);
       rendererModel = nextModel;
       requestRepaint();

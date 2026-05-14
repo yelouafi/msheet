@@ -42,13 +42,15 @@ export interface GridRendererRuntimeInput<
   TReadContext,
   TFilterTarget extends GridFilterHeaderTarget = GridFilterHeaderTarget,
   TSort = unknown,
+  TFilterMenu = unknown,
 > {
   getGrid: () => GridClientPointHost | null;
   input: GridRendererInput<
     TReadModel,
     TReadContext,
     TFilterTarget,
-    TSort
+    TSort,
+    TFilterMenu
   >;
   paintCacheKey?: unknown;
   scrollbarModel?: GridRootScrollbarModel;
@@ -57,6 +59,7 @@ export interface GridRendererRuntimeInput<
 export interface GridRendererRuntimeModel<
   TFilterTarget extends GridFilterHeaderTarget = GridFilterHeaderTarget,
   TSort = unknown,
+  TFilterMenu = unknown,
 > {
   frameModel: GridFrameModels["frameModel"];
   frameModels: GridFrameModels;
@@ -64,7 +67,8 @@ export interface GridRendererRuntimeModel<
   interactionFrameModel: GridFrameModels["interactionFrameModel"];
   sheetOverlayModel: GridSheetOverlayViewModel<
     TFilterTarget,
-    TSort
+    TSort,
+    TFilterMenu
   >;
   surfaceResolverModel: GridSurfaceResolverModel;
   viewportCanvasModel: GridViewportCanvasModel;
@@ -139,6 +143,7 @@ export function createGridRendererRuntimeModel<
   TReadContext,
   TFilterTarget extends GridFilterHeaderTarget = GridFilterHeaderTarget,
   TSort = unknown,
+  TFilterMenu = unknown,
 >({
   getGrid,
   input,
@@ -148,8 +153,9 @@ export function createGridRendererRuntimeModel<
   TReadModel,
   TReadContext,
   TFilterTarget,
-  TSort
->): GridRendererRuntimeModel<TFilterTarget, TSort> {
+  TSort,
+  TFilterMenu
+>): GridRendererRuntimeModel<TFilterTarget, TSort, TFilterMenu> {
   const frameModels = createGridFrameModelsFromRendererInput(input);
   const gridRootHostModel = createGridRootHostModel({
     layout: input.layout,

@@ -68,7 +68,9 @@ export type GridRendererInputTables = GridFrameTableModel;
 export interface GridRendererInputSheetOverlays<
   TFilterTarget extends GridFilterHeaderTarget,
   TSort,
+  TFilterMenu = unknown,
 > {
+  filterHeaderMenu?: TFilterMenu | null;
   filterHeaders: readonly GridFilterHeaderModel<TFilterTarget, TSort>[];
 }
 
@@ -77,6 +79,7 @@ export interface GridRendererInput<
   TReadContext,
   TFilterTarget extends GridFilterHeaderTarget = GridFilterHeaderTarget,
   TSort = unknown,
+  TFilterMenu = unknown,
 > {
   cells: GridRendererInputCells<TReadModel, TReadContext>;
   fillPreview?: GridFrameFillPreview | null;
@@ -87,7 +90,8 @@ export interface GridRendererInput<
   renderTransaction: GridRenderTransaction;
   sheetOverlays: GridRendererInputSheetOverlays<
     TFilterTarget,
-    TSort
+    TSort,
+    TFilterMenu
   >;
   tables: GridRendererInputTables;
   tableResizePreview?: TableResizePreview | null;
@@ -106,6 +110,7 @@ export interface CreateGridRendererInput<
   TReadContext,
   TFilterTarget extends GridFilterHeaderTarget = GridFilterHeaderTarget,
   TSort = unknown,
+  TFilterMenu = unknown,
 > {
   borderOverlayKeys: GridRendererInputOverlays["borderOverlayKeys"];
   cells: GridRendererInputCells<TReadModel, TReadContext>;
@@ -116,14 +121,16 @@ export interface CreateGridRendererInput<
     TReadModel,
     TReadContext,
     TFilterTarget,
-    TSort
+    TSort,
+    TFilterMenu
   >["freeze"];
   gridWindow: Pick<
     GridRendererInput<
       TReadModel,
       TReadContext,
       TFilterTarget,
-      TSort
+      TSort,
+      TFilterMenu
     >,
     "renderTransaction" | "visibleWindow"
   >;
@@ -132,7 +139,8 @@ export interface CreateGridRendererInput<
   referenceHighlights: GridFrameReferenceHighlightModel;
   sheetOverlays?: GridRendererInputSheetOverlays<
     TFilterTarget,
-    TSort
+    TSort,
+    TFilterMenu
   >;
   tables: GridRendererInputTables;
   tableResizePreview: TableResizePreview | null;
@@ -143,6 +151,7 @@ export function createGridRendererInput<
   TReadContext,
   TFilterTarget extends GridFilterHeaderTarget = GridFilterHeaderTarget,
   TSort = unknown,
+  TFilterMenu = unknown,
 >({
   borderOverlayKeys,
   cells,
@@ -161,12 +170,14 @@ export function createGridRendererInput<
   TReadModel,
   TReadContext,
   TFilterTarget,
-  TSort
+  TSort,
+  TFilterMenu
 >): GridRendererInput<
   TReadModel,
   TReadContext,
   TFilterTarget,
-  TSort
+  TSort,
+  TFilterMenu
 > {
   return {
     cells,
@@ -192,6 +203,7 @@ export function createGridRendererInput<
     },
     renderTransaction: gridWindow.renderTransaction,
     sheetOverlays: sheetOverlays ?? {
+      filterHeaderMenu: null,
       filterHeaders: [],
     },
     tables,

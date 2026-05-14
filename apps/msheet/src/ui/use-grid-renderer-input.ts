@@ -15,6 +15,7 @@ import type { GridLayoutMetrics } from "./spreadsheet-ui-layout";
 import type {
   CellReadContext,
   CellReadModel,
+  FilterHeaderMenuModel,
   WorksheetFilterSort,
   WorksheetFilterTarget,
 } from "./spreadsheet-ui-session";
@@ -22,6 +23,7 @@ import {
   createGridRendererInputFromSession,
   type GridFrameFillPreview,
   type GridRendererInput,
+  type GridRendererSessionFilterHeaderMenuInput,
   type GridWindowModel,
   type TableResizePreview,
 } from "./spreadsheet-ui-renderer";
@@ -30,8 +32,12 @@ export type AppGridRendererInput = GridRendererInput<
   CellReadModel,
   CellReadContext,
   WorksheetFilterTarget,
-  WorksheetFilterSort
+  WorksheetFilterSort,
+  FilterHeaderMenuModel
 >;
+
+export type AppGridRendererFilterHeaderMenuInput =
+  GridRendererSessionFilterHeaderMenuInput<WorksheetFilterTarget>;
 
 const GRID_RENDERER_CELL_READER: GridRendererCellReader = {
   createReadContext: createGridCellReadContext,
@@ -41,6 +47,7 @@ const GRID_RENDERER_CELL_READER: GridRendererCellReader = {
 
 export interface UseGridRendererInputOptions {
   fillPreview: GridFrameFillPreview | null;
+  filterHeaderMenu: AppGridRendererFilterHeaderMenuInput | null;
   freeze: FreezePaneMetrics;
   gridWindow: GridWindowModel;
   layout: GridLayoutMetrics;
@@ -49,6 +56,7 @@ export interface UseGridRendererInputOptions {
 
 export function useGridRendererInput({
   fillPreview,
+  filterHeaderMenu,
   freeze,
   gridWindow,
   layout,
@@ -62,6 +70,7 @@ export function useGridRendererInput({
         createCellSource: (cells) => createGridRendererCellSource(layout, cells),
         reader: GRID_RENDERER_CELL_READER,
       },
+      filterHeaderMenu,
       fillPreview,
       freeze,
       gridWindow,
@@ -70,6 +79,7 @@ export function useGridRendererInput({
     }),
     [
       fillPreview,
+      filterHeaderMenu,
       freeze,
       gridWindow.renderTransaction,
       gridWindow.visibleWindow,

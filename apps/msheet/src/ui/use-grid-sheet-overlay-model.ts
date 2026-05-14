@@ -1,21 +1,13 @@
-import type {
-  FilterCellDisplayResolver,
-} from "./spreadsheet-ui-session";
 import {
   getFilterHeaderTargetKey,
 } from "./filter-header-overlay-columns";
 import { useFilterHeaderMenuState } from "./use-filter-header-menu-state";
 import { useFilterHeaderOverlayModel } from "./use-filter-header-overlay-model";
 import { useTableTotalRowOverlayStoreBridge } from "./use-table-total-row-overlay-store-bridge";
+import type { AppGridRendererFilterHeaderMenuInput } from "./use-grid-renderer-input";
 import { useUiStrings } from "./ui-i18n";
 
-interface UseGridSheetOverlayModelOptions {
-  resolveDisplayText: FilterCellDisplayResolver;
-}
-
-export function useGridSheetOverlayModel({
-  resolveDisplayText,
-}: UseGridSheetOverlayModelOptions) {
+export function useGridSheetOverlayModel() {
   const { t } = useUiStrings();
   const {
     closeMenu,
@@ -25,25 +17,29 @@ export function useGridSheetOverlayModel({
     toggleMenuForColumn,
   } = useFilterHeaderMenuState();
   const {
-    menuModel,
     filterMenuActions,
   } = useFilterHeaderOverlayModel({
-    resolveDisplayText,
-    blanksLabel: t("filterMenu.blanks"),
     menu,
   });
   const {
     setTableColumnTotal,
   } = useTableTotalRowOverlayStoreBridge();
+  const filterHeaderMenu: AppGridRendererFilterHeaderMenuInput | null = menu
+    ? {
+        blanksLabel: t("filterMenu.blanks"),
+        col: menu.col,
+        target: menu.target,
+      }
+    : null;
 
   return {
+    filterHeaderMenu,
     syncFilterMenuToButtons,
     filterHeader: {
       activeMenuTargetKey: menu ? getFilterHeaderTargetKey(menu.target) : null,
       closeMenu,
       filterMenuActions,
       menu,
-      menuModel,
       returnFocusToMenuTrigger,
       toggleMenuForColumn,
     },

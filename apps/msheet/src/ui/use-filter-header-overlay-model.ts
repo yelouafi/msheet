@@ -1,31 +1,19 @@
 import { useMemo } from "react";
-import type { FilterCellDisplayResolver } from "./spreadsheet-ui-session";
 import { useFilterHeaderCommandStoreBridge } from "./use-filter-header-command-store-bridge";
-import { useFilterHeaderModelStoreBridge } from "./use-filter-header-model-store-bridge";
 import {
   createFilterHeaderMenuActions,
   getFilterHeaderMenuColumn,
   getFilterHeaderMenuTarget,
-  getFilterHeaderOverlayMenuModel,
   type FilterHeaderMenuState,
 } from "./filter-header-overlay-model-derived";
 
 interface UseFilterHeaderOverlayModelOptions {
-  resolveDisplayText: FilterCellDisplayResolver;
-  blanksLabel: string;
   menu: FilterHeaderMenuState | null;
 }
 
 export function useFilterHeaderOverlayModel({
-  resolveDisplayText,
-  blanksLabel,
   menu,
 }: UseFilterHeaderOverlayModelOptions) {
-  const {
-    filterMenuDataKey,
-    filterMenuSettingsKey,
-    getFilterHeaderMenuModel,
-  } = useFilterHeaderModelStoreBridge();
   const {
     clearFilterTargetColumn,
     setFilterTargetColumnCriterion,
@@ -34,25 +22,6 @@ export function useFilterHeaderOverlayModel({
   } = useFilterHeaderCommandStoreBridge();
   const menuColumn = getFilterHeaderMenuColumn(menu);
   const menuTarget = getFilterHeaderMenuTarget(menu);
-
-  const menuModel = useMemo(
-    () => getFilterHeaderOverlayMenuModel({
-      blanksLabel,
-      menuColumn,
-      menuTarget,
-      resolveDisplayText,
-      getFilterHeaderMenuModel,
-    }),
-    [
-      blanksLabel,
-      filterMenuDataKey,
-      filterMenuSettingsKey,
-      getFilterHeaderMenuModel,
-      menuColumn,
-      menuTarget,
-      resolveDisplayText,
-    ],
-  );
 
   const filterMenuActions = useMemo(
     () => createFilterHeaderMenuActions({
@@ -74,7 +43,6 @@ export function useFilterHeaderOverlayModel({
   );
 
   return {
-    menuModel,
     filterMenuActions,
   };
 }

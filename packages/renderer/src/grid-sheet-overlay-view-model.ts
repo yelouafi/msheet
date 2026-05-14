@@ -19,8 +19,10 @@ import type { GridRenderTransaction } from "./transaction";
 export interface GridSheetOverlayViewModel<
   TFilterTarget extends GridFilterHeaderTarget,
   TSort,
+  TFilterMenu = unknown,
 > {
   filterHeaderButtons: GridFilterHeaderButtonViewModel<TFilterTarget, TSort>[];
+  filterHeaderMenu: TFilterMenu | null;
   tableTotalRowPicker: GridTableTotalRowOverlayViewModel<
     SpreadsheetTable,
     SpreadsheetTableTotalFunction
@@ -30,7 +32,9 @@ export interface GridSheetOverlayViewModel<
 export interface CreateGridSheetOverlayViewModelInput<
   TFilterTarget extends GridFilterHeaderTarget,
   TSort,
+  TFilterMenu = unknown,
 > {
+  filterHeaderMenu?: TFilterMenu | null;
   filterHeaders?: readonly GridFilterHeaderModel<TFilterTarget, TSort>[];
   layout: GridLayoutMetrics;
   renderTransaction: GridRenderTransaction;
@@ -40,21 +44,25 @@ export interface CreateGridSheetOverlayViewModelInput<
 export function createGridSheetOverlayViewModel<
   TFilterTarget extends GridFilterHeaderTarget,
   TSort,
+  TFilterMenu = unknown,
 >({
+  filterHeaderMenu = null,
   filterHeaders = [],
   layout,
   renderTransaction,
   tableModel,
 }: CreateGridSheetOverlayViewModelInput<
   TFilterTarget,
-  TSort
->): GridSheetOverlayViewModel<TFilterTarget, TSort> {
+  TSort,
+  TFilterMenu
+>): GridSheetOverlayViewModel<TFilterTarget, TSort, TFilterMenu> {
   return {
     filterHeaderButtons: createGridFilterHeaderButtonViewModels({
       filterHeaders,
       layout,
       renderTransaction,
     }),
+    filterHeaderMenu,
     tableTotalRowPicker: createGridTableTotalRowOverlayViewModel<
       SpreadsheetTable,
       SpreadsheetTableTotalFunction

@@ -471,6 +471,7 @@ export {
   type GridRendererSessionClipboard,
   type GridRendererSessionDisplaySettings,
   type GridRendererSessionDocumentState,
+  type GridRendererSessionFilterHeaderMenuInput,
   type GridRendererSessionState,
 } from "./grid-renderer-session";
 export {

@@ -1,6 +1,4 @@
 import type {
-  FilterCellDisplayResolver,
-  FilterHeaderMenuModel,
   WorksheetColorTarget,
   WorksheetFilterCriterion,
   WorksheetFilterTarget,
@@ -13,19 +11,6 @@ export interface FilterHeaderMenuState {
   y: number;
   columnLabel: string;
   trigger: HTMLButtonElement | null;
-}
-
-interface FilterHeaderMenuModelInput {
-  blanksLabel: string;
-  menuColumn: number | null;
-  menuTarget: WorksheetFilterTarget | null;
-  resolveDisplayText: FilterCellDisplayResolver;
-  getFilterHeaderMenuModel: (
-    target: WorksheetFilterTarget,
-    col: number,
-    resolveDisplayText: FilterCellDisplayResolver,
-    blanksLabel: string,
-  ) => FilterHeaderMenuModel | null;
 }
 
 interface FilterHeaderMenuActionsInput {
@@ -64,23 +49,6 @@ export function getFilterHeaderMenuColumn(menu: FilterHeaderMenuState | null): n
 
 export function getFilterHeaderMenuTarget(menu: FilterHeaderMenuState | null): WorksheetFilterTarget | null {
   return menu?.target ?? null;
-}
-
-export function getFilterHeaderOverlayMenuModel({
-  blanksLabel,
-  menuColumn,
-  menuTarget,
-  resolveDisplayText,
-  getFilterHeaderMenuModel,
-}: FilterHeaderMenuModelInput): FilterHeaderMenuModel | null {
-  if (menuColumn === null || !menuTarget) return null;
-
-  return getFilterHeaderMenuModel(
-    menuTarget,
-    menuColumn,
-    resolveDisplayText,
-    blanksLabel,
-  );
 }
 
 export function createFilterHeaderMenuActions({

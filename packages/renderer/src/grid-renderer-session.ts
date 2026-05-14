@@ -68,6 +68,12 @@ export interface GridRendererSession {
     visibleColStart: number,
     visibleColEnd: number,
   ) => readonly GridFilterHeaderModel[];
+  getFilterTargetHeaderMenuModel: (
+    target: GridFilterHeaderTarget,
+    col: number,
+    resolveDisplayText?: undefined,
+    blanksLabel?: string,
+  ) => unknown | null;
   getState: () => GridRendererSessionState;
   getStoredCellData: (
     row: number,
@@ -100,8 +106,15 @@ export type CreateGridRendererInputFromSessionOptions<
   TReadContext,
   TFilterTarget extends GridFilterHeaderTarget = GridFilterHeaderTarget,
   TSort = unknown,
+  TFilterMenu = unknown,
 > = Omit<
-  CreateGridRendererInput<TReadModel, TReadContext, TFilterTarget, TSort>,
+  CreateGridRendererInput<
+    TReadModel,
+    TReadContext,
+    TFilterTarget,
+    TSort,
+    TFilterMenu
+  >,
   | "borderOverlayKeys"
   | "cells"
   | "clipboard"
@@ -112,25 +125,43 @@ export type CreateGridRendererInputFromSessionOptions<
   | "tables"
 > & {
   cells: GridRendererSessionCellsInput<TReadModel, TReadContext>;
+  filterHeaderMenu?: GridRendererSessionFilterHeaderMenuInput<TFilterTarget> | null;
 };
+
+export interface GridRendererSessionFilterHeaderMenuInput<
+  TFilterTarget extends GridFilterHeaderTarget = GridFilterHeaderTarget,
+> {
+  blanksLabel?: string;
+  col: number;
+  target: TFilterTarget;
+}
 
 export function createGridRendererInputFromSession<
   TReadModel extends CanvasCellSourceReadModel,
   TReadContext,
   TFilterTarget extends GridFilterHeaderTarget = GridFilterHeaderTarget,
   TSort = unknown,
+  TFilterMenu = unknown,
 >(
   session: GridRendererSession,
   {
     cells,
+    filterHeaderMenu,
     ...input
   }: CreateGridRendererInputFromSessionOptions<
       TReadModel,
       TReadContext,
       TFilterTarget,
-      TSort
+      TSort,
+      TFilterMenu
     >,
-): GridRendererInput<TReadModel, TReadContext, TFilterTarget, TSort> {
+): GridRendererInput<
+  TReadModel,
+  TReadContext,
+  TFilterTarget,
+  TSort,
+  TFilterMenu
+> {
   return createGridRendererInput({
     ...input,
     borderOverlayKeys: createGridRendererBorderOverlayKeysFromSession(session),
@@ -145,8 +176,9 @@ export function createGridRendererInputFromSession<
     referenceHighlights: createGridRendererReferenceHighlightsFromSession(session),
     sheetOverlays: createGridRendererSheetOverlaysFromSession<
       TFilterTarget,
-      TSort
-    >(session, input.gridWindow),
+      TSort,
+      TFilterMenu
+    >(session, input.gridWindow, filterHeaderMenu),
     tables: createGridRendererTablesFromSession(session),
   });
 }
@@ -260,21 +292,32 @@ export function createGridRendererReferenceHighlightsFromSession(
 export function createGridRendererSheetOverlaysFromSession<
   TFilterTarget extends GridFilterHeaderTarget = GridFilterHeaderTarget,
   TSort = unknown,
+  TFilterMenu = unknown,
 >(
   session: GridRendererSession,
   gridWindow: CreateGridRendererInput<
     CanvasCellSourceReadModel,
     unknown,
     TFilterTarget,
-    TSort
+    TSort,
+    TFilterMenu
   >["gridWindow"],
-): GridRendererInputSheetOverlays<TFilterTarget, TSort> {
+  filterHeaderMenu?: GridRendererSessionFilterHeaderMenuInput<TFilterTarget> | null,
+): GridRendererInputSheetOverlays<TFilterTarget, TSort, TFilterMenu> {
   const { renderTransaction, visibleWindow } = gridWindow;
   const visibleColStart = renderTransaction.freeze.frozenColumns > 0
     ? 0
     : visibleWindow.colStart;
 
   return {
+    filterHeaderMenu: filterHeaderMenu
+      ? session.getFilterTargetHeaderMenuModel(
+        filterHeaderMenu.target,
+        filterHeaderMenu.col,
+        undefined,
+        filterHeaderMenu.blanksLabel,
+      ) as TFilterMenu | null
+      : null,
     filterHeaders: session.getFilterHeaderModels(
       visibleColStart,
       visibleWindow.colEnd,

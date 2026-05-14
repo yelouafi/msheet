@@ -5,10 +5,8 @@ import type {
   CellData,
   CellFormat,
   ConditionalFormatCondition,
-  FilterCellDisplayResolver,
   FilterColumnValueType,
   FilterHeaderColorOption,
-  FilterHeaderMenuModel,
   FilterHeaderOption,
   FilterMenuConditionDraft,
   FilterMenuConditionOperator,
@@ -272,12 +270,6 @@ export interface SpreadsheetStore {
   showHiddenRows: () => void;
   hideColumns: () => void;
   showHiddenColumns: () => void;
-  getFilterHeaderMenuModel: (
-    target: WorksheetFilterTarget,
-    col: number,
-    resolveDisplayText: FilterCellDisplayResolver,
-    blanksLabel?: string,
-  ) => FilterHeaderMenuModel | null;
   getFilterConditionOperators: (
     columnValueType: FilterColumnValueType,
   ) => FilterMenuConditionOperator[];

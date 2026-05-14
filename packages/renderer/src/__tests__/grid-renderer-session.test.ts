@@ -194,6 +194,7 @@ describe("grid renderer session", () => {
         colEnd: 8,
       } as never,
     })).toEqual({
+      filterHeaderMenu: null,
       filterHeaders: filterHeaderModels,
     });
     expect(session.lastFilterHeaderWindow).toEqual({
@@ -222,6 +223,41 @@ describe("grid renderer session", () => {
       visibleColEnd: 9,
     });
   });
+
+  it("derives the active filter header menu model from the session source", () => {
+    const filterHeaderMenuModel = {
+      activeCriterion: { type: "equals", value: "Open" },
+      options: [],
+    };
+    const session = createSession({ filterHeaderMenuModel });
+    const target = {
+      kind: "range" as const,
+      sheetId: "sheet-1",
+    };
+
+    expect(createGridRendererSheetOverlaysFromSession(session, {
+      renderTransaction: {
+        freeze: {
+          frozenColumns: 0,
+        },
+      } as never,
+      visibleWindow: {
+        colStart: 0,
+        colEnd: 4,
+      } as never,
+    }, {
+      blanksLabel: "(Blanks)",
+      col: 2,
+      target,
+    })).toMatchObject({
+      filterHeaderMenu: filterHeaderMenuModel,
+    });
+    expect(session.lastFilterMenuInput).toEqual({
+      blanksLabel: "(Blanks)",
+      col: 2,
+      target,
+    });
+  });
 });
 
 function createSession({
@@ -233,6 +269,7 @@ function createSession({
   clipboardOverlayVisible = false,
   editingCell = null,
   editingSheetId = "sheet-2",
+  filterHeaderMenuModel = null,
   filterHeaderModels = [],
   sheets = {
     "sheet-1": createSheet("Sheet1"),
@@ -254,6 +291,7 @@ function createSession({
   clipboardOverlayVisible?: boolean;
   editingCell?: CellCoord | null;
   editingSheetId?: string | null;
+  filterHeaderMenuModel?: unknown;
   filterHeaderModels?: ReturnType<typeof createFilterHeaderModel>[];
   sheets?: Record<string, Worksheet>;
   tables?: Record<string, SpreadsheetTable>;
@@ -262,9 +300,15 @@ function createSession({
     visibleColStart: number;
     visibleColEnd: number;
   } | null;
+  lastFilterMenuInput: {
+    blanksLabel: string | undefined;
+    col: number;
+    target: unknown;
+  } | null;
 } {
   return {
     lastFilterHeaderWindow: null,
+    lastFilterMenuInput: null,
     getActiveReferenceHighlights: () => activeReferenceHighlights,
     getDisplaySettings: () => ({
       dateOrderPreference: "browser",
@@ -280,6 +324,10 @@ function createSession({
     getFilterHeaderModels(visibleColStart, visibleColEnd) {
       this.lastFilterHeaderWindow = { visibleColStart, visibleColEnd };
       return filterHeaderModels;
+    },
+    getFilterTargetHeaderMenuModel(target, col, _resolveDisplayText, blanksLabel) {
+      this.lastFilterMenuInput = { blanksLabel, col, target };
+      return filterHeaderMenuModel;
     },
     getState: () => ({
       activeSheetId,

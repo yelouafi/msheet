@@ -79,7 +79,7 @@ The remaining input gap is the second argument to `createGridRendererInputFromSe
 React -> raw SpreadsheetSession + transitional host/runtime inputs -> renderer derives models
 ```
 
-The output/view-model migration is also unfinished. Filter header buttons and table total-row picker are now renderer-produced view models, but React/app still owns transitional DOM menu state/actions and table-total action callbacks.
+The output/view-model migration is also unfinished. Filter header buttons, the active filter menu read model, and the table total-row picker are now renderer-produced view models, but React/app still owns transitional DOM menu state/actions, menu labels, and table-total action callbacks.
 
 ## Important Distinction
 
@@ -181,7 +181,27 @@ session.getFilterHeaderModels(visibleColStart, visibleColEnd)
 
 Then renderer produces the filter button view models with placement. React still owns the DOM filter menu state, focus return, menu labels, and filter command callbacks.
 
-6. Revisit the remaining second argument to `createGridRendererInputFromSession`.
+6. Move active filter menu read-model derivation into renderer/session. Done.
+
+React reports only the open menu source:
+
+```ts
+{
+  target,
+  col,
+  blanksLabel,
+}
+```
+
+Renderer asks session for the matching menu model:
+
+```ts
+session.getFilterTargetHeaderMenuModel(target, col, undefined, blanksLabel)
+```
+
+and exposes it on `sheetOverlayModel.filterHeaderMenu`. React still decides when the DOM menu is open and handles focus/keyboard/menu command callbacks.
+
+7. Revisit the remaining second argument to `createGridRendererInputFromSession`.
 
 Now that the first argument is honest, inspect the remaining params:
 
@@ -248,7 +268,7 @@ Then React dispatches the command without knowing the spreadsheet rule. This avo
 ### Current Transitional Areas
 
 - `sheetOverlays` is no longer passed into `createGridRendererInputFromSession(...)`; the lower-level `createGridRendererInput(...)` still has a direct sheet-overlay input for non-session callers/tests.
-- Filter header buttons are renderer-produced from session-owned filter header models, but the filter menu model, DOM focus, and menu actions are still app/React-owned.
+- Filter header buttons and the active filter menu read model are renderer-produced from session-owned filter models, but DOM focus/open state, labels, and menu actions are still app/React-owned.
 - Table total picker/dropdown is renderer-produced from the table model, but not all related action ownership is finalized.
 - Some overlay actions/handlers still originate as app bridge objects.
 - Some placement/visibility decisions are still coupled to React hooks or app-level bridge code.

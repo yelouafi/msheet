@@ -1,5 +1,4 @@
 import {
-  useCallback,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -24,7 +23,6 @@ import { useGridActiveSheetKeysStoreBridge } from "./use-grid-active-sheet-keys-
 import { useGridDimensionsStoreBridge } from "./use-grid-dimensions-store-bridge";
 import { useGridDisplayResolverStoreBridge } from "./use-grid-display-resolver-store-bridge";
 import { useGridEditorStateStoreBridge } from "./use-grid-editor-state-store-bridge";
-import type { FilterCellDisplayResolver } from "./spreadsheet-ui-session";
 import { getFreezePaneMetrics } from "./freeze-pane-layout";
 import { useActiveFreezePaneStoreBridge } from "./use-active-freeze-pane-store-bridge";
 import {
@@ -108,13 +106,7 @@ export function useGridController() {
     viewportRuntime: gridRuntime,
   });
   const gridWindow = gridWindowController.model;
-  const resolveFilterDisplayText = useCallback<FilterCellDisplayResolver>(
-    (cell) => resolveMeasuredDisplay(cell).text,
-    [resolveMeasuredDisplay],
-  );
-  const sheetOverlayController = useGridSheetOverlayModel({
-    resolveDisplayText: resolveFilterDisplayText,
-  });
+  const sheetOverlayController = useGridSheetOverlayModel();
 
   const pointModel = useGridSurfacePointModel({
     gridRef,
@@ -128,6 +120,7 @@ export function useGridController() {
   });
   const rendererInput = useGridRendererInput({
     fillPreview: dragModel.fillPreview,
+    filterHeaderMenu: sheetOverlayController.filterHeaderMenu,
     freeze,
     gridWindow,
     layout,
@@ -244,6 +237,7 @@ export function useGridController() {
         filterHeader: {
           ...sheetOverlayController.filterHeader,
           buttons: rendererRuntimeModel.sheetOverlayModel.filterHeaderButtons,
+          menuModel: rendererRuntimeModel.sheetOverlayModel.filterHeaderMenu,
         },
         tableTotalRow: {
           ...sheetOverlayController.tableTotalRow,
