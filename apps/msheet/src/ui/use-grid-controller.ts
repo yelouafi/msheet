@@ -120,7 +120,6 @@ export function useGridController() {
   });
   const rendererInput = useGridRendererInput({
     fillPreview: dragModel.fillPreview,
-    filterHeaderMenu: sheetOverlayController.filterHeaderMenu,
     freeze,
     gridWindow,
     layout,

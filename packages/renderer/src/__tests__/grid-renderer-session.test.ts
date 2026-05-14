@@ -229,11 +229,17 @@ describe("grid renderer session", () => {
       activeCriterion: { type: "equals", value: "Open" },
       options: [],
     };
-    const session = createSession({ filterHeaderMenuModel });
     const target = {
       kind: "range" as const,
       sheetId: "sheet-1",
     };
+    const session = createSession({
+      activeFilterHeaderMenuSource: {
+        col: 2,
+        target,
+      },
+      filterHeaderMenuModel,
+    });
 
     expect(createGridRendererSheetOverlaysFromSession(session, {
       renderTransaction: {
@@ -245,11 +251,7 @@ describe("grid renderer session", () => {
         colStart: 0,
         colEnd: 4,
       } as never,
-    }, {
-      blanksLabel: "(Blanks)",
-      col: 2,
-      target,
-    })).toMatchObject({
+    }, "(Blanks)")).toMatchObject({
       filterHeaderMenu: filterHeaderMenuModel,
     });
     expect(session.lastFilterMenuInput).toEqual({
@@ -262,6 +264,7 @@ describe("grid renderer session", () => {
 
 function createSession({
   activeReferenceHighlights = [],
+  activeFilterHeaderMenuSource = null,
   activeSheetId = "sheet-1",
   cells = {},
   clipboard = null,
@@ -278,6 +281,13 @@ function createSession({
   tables = {},
 }: {
   activeReferenceHighlights?: ReturnType<typeof createReferenceHighlight>[];
+  activeFilterHeaderMenuSource?: {
+    col: number;
+    target: {
+      kind: "range";
+      sheetId: string;
+    };
+  } | null;
   activeSheetId?: string;
   cells?: Record<string, CellData>;
   clipboard?: {
@@ -310,6 +320,7 @@ function createSession({
     lastFilterHeaderWindow: null,
     lastFilterMenuInput: null,
     getActiveReferenceHighlights: () => activeReferenceHighlights,
+    getActiveFilterHeaderMenuSource: () => activeFilterHeaderMenuSource,
     getDisplaySettings: () => ({
       dateOrderPreference: "browser",
       decimalSeparator: ".",

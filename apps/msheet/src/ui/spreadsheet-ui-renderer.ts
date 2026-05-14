@@ -49,7 +49,6 @@ export {
   type GridRendererSession,
   type GridRendererSessionCellsSource,
   type GridRendererSessionDisplaySettings,
-  type GridRendererSessionFilterHeaderMenuInput,
   type GridRendererRuntimeRootInteractionInput,
   type GridRendererRuntimeRootInteractionModel,
   type GridRendererRuntimeInput,

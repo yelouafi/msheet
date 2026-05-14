@@ -144,6 +144,7 @@ import {
   getSpreadsheetTableVisibleBounds,
   normalizeSpreadsheetTableNameKey,
 } from "@msheet/core/tables";
+import { worksheetFilterTargetsEqual } from "@msheet/core/worksheet-filters";
 import type { StructuredReferenceNode } from "@msheet/formula/ast";
 import {
   areFilterCriteriaEqual as areWorksheetFilterCriteriaEqual,
@@ -537,6 +538,29 @@ export type SpreadsheetReferenceHighlightSource =
       input: string;
     };
 
+export interface SpreadsheetFilterHeaderMenuSource {
+  target: WorksheetFilterTarget;
+  col: number;
+}
+
+function cloneFilterHeaderMenuSource(
+  source: SpreadsheetFilterHeaderMenuSource,
+): SpreadsheetFilterHeaderMenuSource {
+  return {
+    col: source.col,
+    target: { ...source.target },
+  };
+}
+
+function areFilterHeaderMenuSourcesEqual(
+  left: SpreadsheetFilterHeaderMenuSource | null,
+  right: SpreadsheetFilterHeaderMenuSource | null,
+): boolean {
+  if (left === right) return true;
+  if (!left || !right) return false;
+  return left.col === right.col && worksheetFilterTargetsEqual(left.target, right.target);
+}
+
 export interface SessionState {
   activeSheetId: string;
   selection: SelectionState;
@@ -750,6 +774,7 @@ export class SpreadsheetSession {
   private state: SessionState;
   private listeners = new Set<SessionListener>();
   private referenceHighlightSource: SpreadsheetReferenceHighlightSource | null = null;
+  private activeFilterHeaderMenuSource: SpreadsheetFilterHeaderMenuSource | null = null;
   private selectionFocus: CellCoord;
 
   /**
@@ -4225,6 +4250,24 @@ export class SpreadsheetSession {
       this.dismissClipboardOverlay();
     }
     return handled;
+  }
+
+  getActiveFilterHeaderMenuSource(): SpreadsheetFilterHeaderMenuSource | null {
+    return this.activeFilterHeaderMenuSource
+      ? cloneFilterHeaderMenuSource(this.activeFilterHeaderMenuSource)
+      : null;
+  }
+
+  setActiveFilterHeaderMenuSource(source: SpreadsheetFilterHeaderMenuSource | null): void {
+    const next = source ? cloneFilterHeaderMenuSource(source) : null;
+    if (areFilterHeaderMenuSourcesEqual(this.activeFilterHeaderMenuSource, next)) return;
+
+    this.activeFilterHeaderMenuSource = next;
+    this.notify();
+  }
+
+  clearActiveFilterHeaderMenuSource(): void {
+    this.setActiveFilterHeaderMenuSource(null);
   }
 
   getFilterHeaderModel(

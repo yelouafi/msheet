@@ -62,6 +62,7 @@ export interface GridRendererSessionDisplaySettings {
 
 export interface GridRendererSession {
   getActiveReferenceHighlights: () => readonly ReferenceHighlight[];
+  getActiveFilterHeaderMenuSource: () => GridRendererSessionFilterHeaderMenuInput | null;
   getDisplaySettings: () => GridRendererSessionDisplaySettings;
   getDocumentState: () => GridRendererSessionDocumentState;
   getFilterHeaderModels: (
@@ -125,13 +126,12 @@ export type CreateGridRendererInputFromSessionOptions<
   | "tables"
 > & {
   cells: GridRendererSessionCellsInput<TReadModel, TReadContext>;
-  filterHeaderMenu?: GridRendererSessionFilterHeaderMenuInput<TFilterTarget> | null;
+  filterHeaderMenuBlanksLabel?: string;
 };
 
 export interface GridRendererSessionFilterHeaderMenuInput<
   TFilterTarget extends GridFilterHeaderTarget = GridFilterHeaderTarget,
 > {
-  blanksLabel?: string;
   col: number;
   target: TFilterTarget;
 }
@@ -146,7 +146,7 @@ export function createGridRendererInputFromSession<
   session: GridRendererSession,
   {
     cells,
-    filterHeaderMenu,
+    filterHeaderMenuBlanksLabel,
     ...input
   }: CreateGridRendererInputFromSessionOptions<
       TReadModel,
@@ -178,7 +178,7 @@ export function createGridRendererInputFromSession<
       TFilterTarget,
       TSort,
       TFilterMenu
-    >(session, input.gridWindow, filterHeaderMenu),
+    >(session, input.gridWindow, filterHeaderMenuBlanksLabel),
     tables: createGridRendererTablesFromSession(session),
   });
 }
@@ -302,20 +302,21 @@ export function createGridRendererSheetOverlaysFromSession<
     TSort,
     TFilterMenu
   >["gridWindow"],
-  filterHeaderMenu?: GridRendererSessionFilterHeaderMenuInput<TFilterTarget> | null,
+  filterHeaderMenuBlanksLabel?: string,
 ): GridRendererInputSheetOverlays<TFilterTarget, TSort, TFilterMenu> {
   const { renderTransaction, visibleWindow } = gridWindow;
   const visibleColStart = renderTransaction.freeze.frozenColumns > 0
     ? 0
     : visibleWindow.colStart;
+  const activeFilterHeaderMenuSource = session.getActiveFilterHeaderMenuSource();
 
   return {
-    filterHeaderMenu: filterHeaderMenu
+    filterHeaderMenu: activeFilterHeaderMenuSource
       ? session.getFilterTargetHeaderMenuModel(
-        filterHeaderMenu.target,
-        filterHeaderMenu.col,
+        activeFilterHeaderMenuSource.target,
+        activeFilterHeaderMenuSource.col,
         undefined,
-        filterHeaderMenu.blanksLabel,
+        filterHeaderMenuBlanksLabel,
       ) as TFilterMenu | null
       : null,
     filterHeaders: session.getFilterHeaderModels(

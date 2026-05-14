@@ -1,4 +1,5 @@
-import { useCallback, useState } from "react";
+import { useCallback, useLayoutEffect, useState } from "react";
+import { setActiveFilterHeaderMenuSource } from "../store/filter-header-menu-source";
 import {
   getFilterHeaderTargetKey,
   type FilterHeaderOverlayColumn,
@@ -16,6 +17,19 @@ export interface FilterHeaderMenuState {
 
 export function useFilterHeaderMenuState() {
   const [menu, setMenu] = useState<FilterHeaderMenuState | null>(null);
+
+  useLayoutEffect(() => {
+    setActiveFilterHeaderMenuSource(menu
+      ? {
+          col: menu.col,
+          target: menu.target,
+        }
+      : null);
+  }, [menu]);
+
+  useLayoutEffect(() => (
+    () => setActiveFilterHeaderMenuSource(null)
+  ), []);
 
   const syncFilterMenuToButtons = useCallback((buttons: readonly FilterHeaderOverlayColumn[]) => {
     setMenu((current) => {

@@ -19,11 +19,11 @@ import type {
   WorksheetFilterSort,
   WorksheetFilterTarget,
 } from "./spreadsheet-ui-session";
+import { useUiStrings } from "./ui-i18n";
 import {
   createGridRendererInputFromSession,
   type GridFrameFillPreview,
   type GridRendererInput,
-  type GridRendererSessionFilterHeaderMenuInput,
   type GridWindowModel,
   type TableResizePreview,
 } from "./spreadsheet-ui-renderer";
@@ -36,9 +36,6 @@ export type AppGridRendererInput = GridRendererInput<
   FilterHeaderMenuModel
 >;
 
-export type AppGridRendererFilterHeaderMenuInput =
-  GridRendererSessionFilterHeaderMenuInput<WorksheetFilterTarget>;
-
 const GRID_RENDERER_CELL_READER: GridRendererCellReader = {
   createReadContext: createGridCellReadContext,
   getCellReadModel: getGridCellReadModel,
@@ -47,7 +44,6 @@ const GRID_RENDERER_CELL_READER: GridRendererCellReader = {
 
 export interface UseGridRendererInputOptions {
   fillPreview: GridFrameFillPreview | null;
-  filterHeaderMenu: AppGridRendererFilterHeaderMenuInput | null;
   freeze: FreezePaneMetrics;
   gridWindow: GridWindowModel;
   layout: GridLayoutMetrics;
@@ -56,13 +52,14 @@ export interface UseGridRendererInputOptions {
 
 export function useGridRendererInput({
   fillPreview,
-  filterHeaderMenu,
   freeze,
   gridWindow,
   layout,
   tableResizePreview,
 }: UseGridRendererInputOptions): AppGridRendererInput {
   const rendererStoreState = useSpreadsheetStore();
+  const { t } = useUiStrings();
+  const filterHeaderMenuBlanksLabel = t("filterMenu.blanks");
 
   return useMemo(
     () => createGridRendererInputFromSession(gridRendererSession, {
@@ -70,7 +67,7 @@ export function useGridRendererInput({
         createCellSource: (cells) => createGridRendererCellSource(layout, cells),
         reader: GRID_RENDERER_CELL_READER,
       },
-      filterHeaderMenu,
+      filterHeaderMenuBlanksLabel,
       fillPreview,
       freeze,
       gridWindow,
@@ -79,7 +76,7 @@ export function useGridRendererInput({
     }),
     [
       fillPreview,
-      filterHeaderMenu,
+      filterHeaderMenuBlanksLabel,
       freeze,
       gridWindow.renderTransaction,
       gridWindow.visibleWindow,

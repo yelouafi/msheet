@@ -51,6 +51,7 @@ export {
   type SpreadsheetReplaceSessionOptions,
   type SpreadsheetCreateTableErrorCode,
   type SpreadsheetCreateTableResult,
+  type SpreadsheetFilterHeaderMenuSource,
   type MergeSelectionMode,
   type SpreadsheetGoToSpecialOptions,
   type SpreadsheetGoToSpecialKind,

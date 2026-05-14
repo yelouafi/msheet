@@ -1935,6 +1935,41 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
       .toBe("number");
   });
 
+  it("tracks the active filter header menu source for renderer derivation", () => {
+    const sheetId = activeSheetId(session);
+    const source = {
+      target: { kind: "range" as const, sheetId },
+      col: 1,
+    };
+    let notifications = 0;
+    const unsubscribe = session.subscribe(() => {
+      notifications += 1;
+    });
+
+    session.setActiveFilterHeaderMenuSource(source);
+
+    expect(session.getActiveFilterHeaderMenuSource()).toEqual(source);
+    expect(notifications).toBe(1);
+
+    const returnedSource = session.getActiveFilterHeaderMenuSource();
+    expect(returnedSource).not.toBeNull();
+    returnedSource!.col = 9;
+    returnedSource!.target = { kind: "range", sheetId: "mutated-sheet" };
+    expect(session.getActiveFilterHeaderMenuSource()).toEqual(source);
+
+    session.setActiveFilterHeaderMenuSource({
+      target: { kind: "range", sheetId },
+      col: 1,
+    });
+    expect(notifications).toBe(1);
+
+    session.clearActiveFilterHeaderMenuSource();
+
+    expect(session.getActiveFilterHeaderMenuSource()).toBeNull();
+    expect(notifications).toBe(2);
+    unsubscribe();
+  });
+
   it("serves table filter header models and targets table criteria", () => {
     const sheetId = activeSheetId(session);
     engine.setCellInput(sheetId, 0, 0, "Status");
