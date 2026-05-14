@@ -190,6 +190,45 @@ renderer/session input
 
 React should render DOM elements because browser inputs, buttons, menus, and focus still live in the DOM. But React should not decide where they belong, whether they should exist, or what spreadsheet entity they represent.
 
+View models may own semantic callbacks. React should own DOM mechanics.
+
+Good:
+
+```ts
+{
+  kind: "tableTotalPicker",
+  actions: {
+    setTotalFunction: (fn) => session.setTableColumnTotal(tableId, columnId, fn),
+    close: () => renderer.closeOverlay("tableTotalPicker"),
+  },
+}
+```
+
+React wiring should be mechanical:
+
+```tsx
+onChange={(fn) => model.actions.setTotalFunction(fn)}
+```
+
+React should still handle DOM-only details such as refs, stopping propagation, menu keyboard navigation, and focus restoration.
+
+Longer term, command descriptors may be cleaner than callbacks:
+
+```ts
+{
+  kind: "tableTotalPicker",
+  commands: {
+    setTotalFunction: {
+      type: "table.setColumnTotal",
+      tableId,
+      columnId,
+    },
+  },
+}
+```
+
+Then React dispatches the command without knowing the spreadsheet rule. This avoids renderer view models closing over app objects, but it adds ceremony. Near term, semantic callbacks are acceptable when they call session/renderer commands directly.
+
 ### Current Transitional Areas
 
 - `sheetOverlays` is still passed into `createGridRendererInputFromSession(...)`.
@@ -272,7 +311,21 @@ This is a key milestone. Once renderer produces filter/table overlay view models
 
 5. Normalize action handling.
 
-Short term, view models may carry callbacks that call app/session actions. Longer term, prefer command descriptors where useful, so React dispatches a renderer/session command instead of owning spreadsheet meaning.
+Short term, view models may carry callbacks that call session/renderer actions directly. Longer term, prefer command descriptors where useful, so React dispatches a renderer/session command instead of owning spreadsheet meaning.
+
+Acceptable callback meanings:
+
+- set this table total function
+- apply this filter/sort command
+- open or close this renderer overlay
+- commit/cancel this renderer-owned interaction
+
+Avoid callbacks that require React to:
+
+- recompute table/filter/selection meaning
+- recompute overlay placement
+- inspect frozen/scrolled pane geometry
+- know spreadsheet business rules beyond passing user intent through
 
 6. Add tests per vertical slice.
 
@@ -331,6 +384,7 @@ For any session behavior changes, add or update session/headless tests. For rend
 - Do not make renderer inspect DOM focus directly.
 - Use semantic state names: "active reference highlights" is better than "conditional format input refs" at the renderer boundary.
 - Treat renderer output view models as semantic contracts, not CSS positioning helpers.
+- Let view models own semantic actions; let React own DOM mechanics.
 - Prefer vertical slices that migrate related input and output together.
 - Keep `displayLanguage` out of session/engine persistence; it is app chrome localization.
 - Keep `locale`, `functionLanguage`, and number/date formatting settings separate.
