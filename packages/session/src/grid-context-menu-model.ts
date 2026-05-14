@@ -4,6 +4,17 @@ import type {
 } from "@msheet/core/types";
 import type { SpreadsheetClipboard } from "./clipboard";
 
+export type GridContextMenuKind = "cell" | "row" | "column";
+
+export interface GridContextMenuSectionVisibility {
+  showColumnActions: boolean;
+  showColumnVisibilityActions: boolean;
+  showFilterActions: boolean;
+  showRowActions: boolean;
+  showRowVisibilityActions: boolean;
+  showStructuralActions: boolean;
+}
+
 export interface GridContextMenuModel {
   canClearFilter: boolean;
   canEditTableColumns: boolean;
@@ -18,6 +29,7 @@ export interface GridContextMenuModel {
   canShowHiddenRows: boolean;
   canStructuralEdit: boolean;
   clipboardMode: "copy" | "cut" | null;
+  visibility: GridContextMenuSectionVisibility;
 }
 
 export interface GridContextMenuModelInput {
@@ -31,6 +43,7 @@ export interface GridContextMenuModelInput {
   cols: number;
   hiddenColumns: Record<number, boolean>;
   hiddenRows: Record<number, boolean>;
+  kind: GridContextMenuKind;
   rows: number;
   selection: SelectionState;
 }
@@ -93,6 +106,42 @@ function hasAdjacentHiddenAxisEntries(
   return (start > 0 && !!hiddenMap[start - 1]) || (end < total - 1 && !!hiddenMap[end + 1]);
 }
 
+export function createGridContextMenuSectionVisibility({
+  canClearFilter,
+  canCreateFilter,
+  canFilterByCellValue,
+  canHideColumns,
+  canHideRows,
+  canShowHiddenColumns,
+  canShowHiddenRows,
+  kind,
+}: Pick<
+  GridContextMenuModel,
+  | "canClearFilter"
+  | "canCreateFilter"
+  | "canFilterByCellValue"
+  | "canHideColumns"
+  | "canHideRows"
+  | "canShowHiddenColumns"
+  | "canShowHiddenRows"
+> & {
+  kind: GridContextMenuKind;
+}): GridContextMenuSectionVisibility {
+  const showRowActions = kind !== "column";
+  const showColumnActions = kind !== "row";
+
+  return {
+    showColumnActions,
+    showColumnVisibilityActions: kind === "column" && (canHideColumns || canShowHiddenColumns),
+    showFilterActions: kind === "cell" && (
+      canCreateFilter || canFilterByCellValue || canClearFilter
+    ),
+    showRowActions,
+    showRowVisibilityActions: kind === "row" && (canHideRows || canShowHiddenRows),
+    showStructuralActions: showRowActions || showColumnActions,
+  };
+}
+
 export function createGridContextMenuModel({
   canClearFilter,
   canEditTableColumns,
@@ -104,11 +153,44 @@ export function createGridContextMenuModel({
   cols,
   hiddenColumns,
   hiddenRows,
+  kind,
   rows,
   selection,
 }: GridContextMenuModelInput): GridContextMenuModel {
   const rowSelectionBounds = getWholeRowSelectionBounds(selection, cols);
   const columnSelectionBounds = getWholeColumnSelectionBounds(selection, rows);
+  const canHideColumns = columnSelectionBounds
+    ? canHideAxisSelection(
+        hiddenColumns,
+        columnSelectionBounds.topLeft.col,
+        columnSelectionBounds.bottomRight.col,
+        cols,
+      )
+    : false;
+  const canHideRows = rowSelectionBounds
+    ? canHideAxisSelection(
+        hiddenRows,
+        rowSelectionBounds.topLeft.row,
+        rowSelectionBounds.bottomRight.row,
+        rows,
+      )
+    : false;
+  const canShowHiddenColumns = columnSelectionBounds
+    ? hasAdjacentHiddenAxisEntries(
+        hiddenColumns,
+        columnSelectionBounds.topLeft.col,
+        columnSelectionBounds.bottomRight.col,
+        cols,
+      )
+    : false;
+  const canShowHiddenRows = rowSelectionBounds
+    ? hasAdjacentHiddenAxisEntries(
+        hiddenRows,
+        rowSelectionBounds.topLeft.row,
+        rowSelectionBounds.bottomRight.row,
+        rows,
+      )
+    : false;
 
   return {
     canClearFilter,
@@ -116,41 +198,23 @@ export function createGridContextMenuModel({
     canEditTableColumns,
     canEditTableRows,
     canFilterByCellValue,
-    canHideColumns: columnSelectionBounds
-      ? canHideAxisSelection(
-          hiddenColumns,
-          columnSelectionBounds.topLeft.col,
-          columnSelectionBounds.bottomRight.col,
-          cols,
-        )
-      : false,
-    canHideRows: rowSelectionBounds
-      ? canHideAxisSelection(
-          hiddenRows,
-          rowSelectionBounds.topLeft.row,
-          rowSelectionBounds.bottomRight.row,
-          rows,
-        )
-      : false,
+    canHideColumns,
+    canHideRows,
     canInsertClipboardCells: !!clipboard && !!clipboardMode,
     canPasteSpecial: !!clipboard && !!clipboardMode,
-    canShowHiddenColumns: columnSelectionBounds
-      ? hasAdjacentHiddenAxisEntries(
-          hiddenColumns,
-          columnSelectionBounds.topLeft.col,
-          columnSelectionBounds.bottomRight.col,
-          cols,
-        )
-      : false,
-    canShowHiddenRows: rowSelectionBounds
-      ? hasAdjacentHiddenAxisEntries(
-          hiddenRows,
-          rowSelectionBounds.topLeft.row,
-          rowSelectionBounds.bottomRight.row,
-          rows,
-        )
-      : false,
+    canShowHiddenColumns,
+    canShowHiddenRows,
     canStructuralEdit: selection.ranges.length === 1,
     clipboardMode,
+    visibility: createGridContextMenuSectionVisibility({
+      canClearFilter,
+      canCreateFilter,
+      canFilterByCellValue,
+      canHideColumns,
+      canHideRows,
+      canShowHiddenColumns,
+      canShowHiddenRows,
+      kind,
+    }),
   };
 }

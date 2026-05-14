@@ -12,10 +12,10 @@ export function GridContextMenuLayer({
   contextMenu,
   onClose,
 }: GridContextMenuLayerProps) {
-  const contextMenuModel = useGridContextMenuModel();
+  const contextMenuModel = useGridContextMenuModel(contextMenu?.kind ?? null);
   const contextMenuActions = useGridContextMenuActions();
 
-  if (!contextMenu) return null;
+  if (!contextMenu || !contextMenuModel) return null;
 
   return (
     <GridContextMenu

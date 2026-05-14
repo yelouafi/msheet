@@ -79,7 +79,7 @@ The remaining input gap is the second argument to `createGridRendererInputFromSe
 React -> raw SpreadsheetSession + transitional host/runtime inputs -> renderer derives models
 ```
 
-The output/view-model migration is also unfinished. Filter header buttons, the active filter menu read model, and the table total-row picker are now renderer-produced view models. Filter menu commands and table total-row picker commands are now semantic descriptors dispatched mechanically by React. Grid context-menu availability is session-owned, and grid context-menu actions are dispatched as semantic command descriptors. React/app still owns transitional DOM menu state, focus, labels, keyboard handling, and some non-overlay toolbar commands.
+The output/view-model migration is also unfinished. Filter header buttons, the active filter menu read model, and the table total-row picker are now renderer-produced view models. Filter menu commands and table total-row picker commands are now semantic descriptors dispatched mechanically by React. Grid context-menu availability and section visibility are session-owned, and grid context-menu actions are dispatched as semantic command descriptors. React/app still owns transitional DOM menu state, focus, labels, keyboard handling, and some non-overlay toolbar commands.
 
 ## Important Distinction
 
@@ -250,10 +250,10 @@ This is still transitional because the dispatcher still bridges to Zustand/store
 The app-side `grid-context-menu-model-derived` and `use-grid-context-menu-store-bridge` are gone. The React hook now subscribes for rerenders and reads:
 
 ```ts
-session.getGridContextMenuModel()
+session.getGridContextMenuModel(kind)
 ```
 
-Session owns the questions about selected whole rows/columns, adjacent hidden axes, clipboard mode, filter command availability, and active table edit availability.
+Session owns the questions about selected whole rows/columns, adjacent hidden axes, clipboard mode, filter command availability, active table edit availability, and which semantic menu sections should exist for `cell`, `row`, or `column` menus. The model now carries a `visibility` object for row/column/filter/structural sections.
 
 10. Revisit the remaining second argument to `createGridRendererInputFromSession`.
 
@@ -313,7 +313,7 @@ Command descriptors avoid renderer view models closing over app objects while ke
 - `sheetOverlays` is no longer passed into `createGridRendererInputFromSession(...)`; the lower-level `createGridRendererInput(...)` still has a direct sheet-overlay input for non-session callers/tests.
 - Filter header buttons and the active filter menu read model are renderer-produced from session-owned filter models, but DOM focus/open state, labels, and menu lifecycle are still app/React-owned.
 - Table total picker/dropdown is renderer-produced from the table model and now carries a semantic `createSetTotalCommand` descriptor.
-- Grid context-menu availability is session-derived and actions are command descriptors; DOM positioning/open state still belongs to React.
+- Grid context-menu availability and section visibility are session-derived, and actions are command descriptors; DOM positioning/open state still belongs to React.
 - Some non-overlay toolbar actions/handlers still originate as app bridge objects.
 - Some placement/visibility decisions are still coupled to React hooks or app-level bridge code.
 

@@ -1,6 +1,15 @@
-import type { SpreadsheetPasteSpecialMode } from "./spreadsheet-ui-session";
+import type {
+  GridContextMenuKind,
+  GridContextMenuModel,
+  GridContextMenuSectionVisibility,
+  SpreadsheetPasteSpecialMode,
+} from "./spreadsheet-ui-session";
 
-export type GridContextMenuKind = "cell" | "row" | "column";
+export type {
+  GridContextMenuKind,
+  GridContextMenuModel,
+  GridContextMenuSectionVisibility,
+};
 
 export type GridContextMenuCommand =
   | { kind: "clearAll" }

@@ -2,6 +2,7 @@ import { createPortal } from "react-dom";
 import type {
   GridContextMenuActions,
   GridContextMenuKind,
+  GridContextMenuSectionVisibility,
 } from "./grid-context-menu-types";
 import {
   GridContextMenuClearSection,
@@ -19,8 +20,7 @@ import { useGridContextMenuPosition } from "./use-grid-context-menu-position";
 import { useGridContextMenuDismissal } from "./use-grid-context-menu-dismissal";
 import {
   getGridContextMenuAriaLabelKey,
-  getGridContextMenuVisibility,
-} from "./grid-context-menu-visibility";
+} from "./grid-context-menu-labels";
 
 interface GridContextMenuProps extends GridContextMenuActions {
   x: number;
@@ -39,6 +39,7 @@ interface GridContextMenuProps extends GridContextMenuActions {
   canFilterByCellValue: boolean;
   canClearFilter: boolean;
   clipboardMode: "copy" | "cut" | null;
+  visibility: GridContextMenuSectionVisibility;
   onClose: () => void;
 }
 
@@ -59,6 +60,7 @@ export function GridContextMenu({
   canFilterByCellValue,
   canClearFilter,
   clipboardMode,
+  visibility,
   onClose,
   dispatchCommand,
 }: GridContextMenuProps) {
@@ -72,16 +74,6 @@ export function GridContextMenu({
     submenuPosition,
     submenuRef,
   } = useGridContextMenuPosition({ x, y });
-  const visibility = getGridContextMenuVisibility({
-    canClearFilter,
-    canCreateFilter,
-    canFilterByCellValue,
-    canHideColumns,
-    canHideRows,
-    canShowHiddenColumns,
-    canShowHiddenRows,
-    kind,
-  });
   const ariaLabel = t(getGridContextMenuAriaLabelKey(kind));
 
   useGridContextMenuDismissal({

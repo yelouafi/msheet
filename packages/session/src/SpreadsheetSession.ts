@@ -200,6 +200,7 @@ import {
 } from "./filter-header-model";
 import {
   createGridContextMenuModel,
+  type GridContextMenuKind,
   type GridContextMenuModel,
 } from "./grid-context-menu-model";
 import * as clipboardActions from "./clipboard-actions";
@@ -464,7 +465,9 @@ export type {
 } from "./filter-menu";
 
 export type {
+  GridContextMenuKind,
   GridContextMenuModel,
+  GridContextMenuSectionVisibility,
 } from "./grid-context-menu-model";
 
 export type { FilterHeaderColumnModel } from "./filter-menu";
@@ -4115,7 +4118,7 @@ export class SpreadsheetSession {
     return structuralActions.showHiddenRows(this.getStructuralActionContext());
   }
 
-  getGridContextMenuModel(): GridContextMenuModel {
+  getGridContextMenuModel(kind: GridContextMenuKind): GridContextMenuModel {
     const document = this.engine.getState();
     const sheet = document.sheets[this.state.activeSheetId];
 
@@ -4130,6 +4133,7 @@ export class SpreadsheetSession {
       cols: document.config.cols,
       hiddenColumns: sheet?.hiddenColumns ?? {},
       hiddenRows: sheet?.hiddenRows ?? {},
+      kind,
       rows: document.config.rows,
       selection: this.state.selection,
     });

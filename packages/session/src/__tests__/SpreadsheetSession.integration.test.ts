@@ -1606,35 +1606,58 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
     const sheetId = activeSheetId(session);
 
     session.setSelection({ row: 2, col: 0 }, { row: 2, col: 9 });
-    expect(session.getGridContextMenuModel()).toMatchObject({
+    expect(session.getGridContextMenuModel("row")).toMatchObject({
       canHideRows: true,
       canShowHiddenRows: false,
       canStructuralEdit: true,
+      visibility: {
+        showColumnActions: false,
+        showRowActions: true,
+        showRowVisibilityActions: true,
+        showStructuralActions: true,
+      },
     });
 
     expect(engine.hideRows(sheetId, 1)).toBe(true);
-    expect(session.getGridContextMenuModel()).toMatchObject({
+    expect(session.getGridContextMenuModel("row")).toMatchObject({
       canHideRows: true,
       canShowHiddenRows: true,
+      visibility: {
+        showRowVisibilityActions: true,
+      },
     });
 
     session.setSelection({ row: 0, col: 2 }, { row: 19, col: 2 });
-    expect(session.getGridContextMenuModel()).toMatchObject({
+    expect(session.getGridContextMenuModel("column")).toMatchObject({
       canHideColumns: true,
       canShowHiddenColumns: false,
+      visibility: {
+        showColumnActions: true,
+        showColumnVisibilityActions: true,
+        showRowActions: false,
+        showStructuralActions: true,
+      },
     });
 
     expect(engine.hideColumns(sheetId, 1)).toBe(true);
-    expect(session.getGridContextMenuModel()).toMatchObject({
+    expect(session.getGridContextMenuModel("column")).toMatchObject({
       canHideColumns: true,
       canShowHiddenColumns: true,
+      visibility: {
+        showColumnVisibilityActions: true,
+      },
     });
 
     session.copy();
-    expect(session.getGridContextMenuModel()).toMatchObject({
+    expect(session.getGridContextMenuModel("cell")).toMatchObject({
       canInsertClipboardCells: true,
       canPasteSpecial: true,
       clipboardMode: "copy",
+      visibility: {
+        showColumnActions: true,
+        showRowActions: true,
+        showStructuralActions: true,
+      },
     });
   });
 
