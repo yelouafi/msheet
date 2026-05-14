@@ -1610,6 +1610,11 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
       canHideRows: true,
       canShowHiddenRows: false,
       canStructuralEdit: true,
+      commands: {
+        copy: { kind: "copy" },
+        insertClipboardCells: { kind: "insertClipboardCells", shift: "down" },
+        pasteSpecialModes: ["values", "formats", "formula"],
+      },
       visibility: {
         showColumnActions: false,
         showRowActions: true,
@@ -1631,6 +1636,10 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
     expect(session.getGridContextMenuModel("column")).toMatchObject({
       canHideColumns: true,
       canShowHiddenColumns: false,
+      commands: {
+        insertClipboardCells: { kind: "insertClipboardCells", shift: "right" },
+        pasteSpecialModes: ["values", "formats", "formula", "column-width"],
+      },
       visibility: {
         showColumnActions: true,
         showColumnVisibilityActions: true,
@@ -1653,12 +1662,18 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
       canInsertClipboardCells: true,
       canPasteSpecial: true,
       clipboardMode: "copy",
+      commands: {
+        pasteSpecialModes: ["values", "formats", "formula", "column-width"],
+      },
       visibility: {
         showColumnActions: true,
         showRowActions: true,
         showStructuralActions: true,
       },
     });
+    expect(
+      session.getGridContextMenuModel("cell").commands.createPasteSpecialCommand("values"),
+    ).toEqual({ kind: "pasteSpecial", mode: "values" });
   });
 
   it("restores manual row visibility through undo and redo", () => {

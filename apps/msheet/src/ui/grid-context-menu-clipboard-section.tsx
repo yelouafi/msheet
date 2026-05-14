@@ -17,7 +17,7 @@ import {
 import type {
   GridContextMenuCommand,
   GridContextMenuCommandDispatcher,
-  GridContextMenuKind,
+  GridContextMenuCommandModel,
 } from "./grid-context-menu-types";
 import {
   GridContextMenuButton,
@@ -41,12 +41,6 @@ function runContextMenuCommand(
   onClose();
 }
 
-function getPasteSpecialModes(kind: GridContextMenuKind): readonly SpreadsheetPasteSpecialMode[] {
-  return kind === "row"
-    ? ["values", "formats", "formula"]
-    : ["values", "formats", "formula", "column-width"];
-}
-
 function getPasteSpecialIcon(mode: SpreadsheetPasteSpecialMode) {
   switch (mode) {
     case "values":
@@ -61,9 +55,9 @@ function getPasteSpecialIcon(mode: SpreadsheetPasteSpecialMode) {
 }
 
 export function GridContextMenuClipboardSection({
-  kind,
   canInsertClipboardCells,
   canPasteSpecial,
+  commands,
   clipboardMode,
   pasteSpecialRef,
   submenuRef,
@@ -73,9 +67,9 @@ export function GridContextMenuClipboardSection({
   onClose,
   dispatchCommand,
 }: {
-  kind: GridContextMenuKind;
   canInsertClipboardCells: boolean;
   canPasteSpecial: boolean;
+  commands: GridContextMenuCommandModel;
   clipboardMode: "copy" | "cut" | null;
   pasteSpecialRef: RefObject<HTMLDivElement | null>;
   submenuRef: RefObject<HTMLDivElement | null>;
@@ -89,7 +83,6 @@ export function GridContextMenuClipboardSection({
   const insertClipboardLabel = clipboardMode === "cut"
     ? t("contextMenu.insertCutCells")
     : t("contextMenu.insertCopiedCells");
-  const insertClipboardShift = kind === "column" ? "right" : "down";
 
   const getPasteSpecialLabel = (mode: SpreadsheetPasteSpecialMode) => {
     switch (mode) {
@@ -110,7 +103,7 @@ export function GridContextMenuClipboardSection({
         icon={<CutIcon />}
         testId="grid-context-menu-cut"
         onClick={() => {
-          runContextMenuCommand(dispatchCommand, { kind: "cut" }, onClose);
+          runContextMenuCommand(dispatchCommand, commands.cut, onClose);
         }}
       >
         {t("toolbar.cut")}
@@ -119,7 +112,7 @@ export function GridContextMenuClipboardSection({
         icon={<CopyIcon />}
         testId="grid-context-menu-copy"
         onClick={() => {
-          runContextMenuCommand(dispatchCommand, { kind: "copy" }, onClose);
+          runContextMenuCommand(dispatchCommand, commands.copy, onClose);
         }}
       >
         {t("toolbar.copy")}
@@ -128,7 +121,7 @@ export function GridContextMenuClipboardSection({
         icon={<PasteIcon />}
         testId="grid-context-menu-paste"
         onClick={() => {
-          runContextMenuCommand(dispatchCommand, { kind: "paste" }, onClose);
+          runContextMenuCommand(dispatchCommand, commands.paste, onClose);
         }}
       >
         {t("toolbar.paste")}
@@ -139,11 +132,7 @@ export function GridContextMenuClipboardSection({
         testId="grid-context-menu-insert-clipboard-cells"
         onClick={() => {
           if (!canInsertClipboardCells) return;
-          runContextMenuCommand(
-            dispatchCommand,
-            { kind: "insertClipboardCells", shift: insertClipboardShift },
-            onClose,
-          );
+          runContextMenuCommand(dispatchCommand, commands.insertClipboardCells, onClose);
         }}
       >
         {insertClipboardLabel}
@@ -213,7 +202,7 @@ export function GridContextMenuClipboardSection({
               width: "172px",
             }}
           >
-            {getPasteSpecialModes(kind).map((mode) => (
+            {commands.pasteSpecialModes.map((mode) => (
               <GridContextMenuButton
                 key={mode}
                 icon={getPasteSpecialIcon(mode)}
@@ -221,7 +210,7 @@ export function GridContextMenuClipboardSection({
                 onClick={() => {
                   runContextMenuCommand(
                     dispatchCommand,
-                    { kind: "pasteSpecial", mode },
+                    commands.createPasteSpecialCommand(mode),
                     onClose,
                   );
                 }}

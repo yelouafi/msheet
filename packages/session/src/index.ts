@@ -32,6 +32,8 @@ export {
   type FormulaSignatureHelpResult,
   type FormulaSignatureOption,
   type FormulaSignatureOptionState,
+  type GridContextMenuCommand,
+  type GridContextMenuCommandModel,
   type GridContextMenuKind,
   type GridContextMenuModel,
   type GridContextMenuSectionVisibility,

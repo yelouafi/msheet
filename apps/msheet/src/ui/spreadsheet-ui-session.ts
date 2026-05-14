@@ -93,6 +93,8 @@ export type {
   FormulaReferenceEditOutput,
   FormulaReferenceEditState,
   FormulaSignatureHelpResult,
+  GridContextMenuCommand,
+  GridContextMenuCommandModel,
   GridContextMenuKind,
   GridContextMenuModel,
   GridContextMenuSectionVisibility,

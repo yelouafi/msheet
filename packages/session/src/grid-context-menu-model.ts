@@ -2,9 +2,73 @@ import { normalizeBounds, type RectBounds } from "@msheet/core/bounds";
 import type {
   SelectionState,
 } from "@msheet/core/types";
-import type { SpreadsheetClipboard } from "./clipboard";
+import type {
+  SpreadsheetClipboard,
+  SpreadsheetClipboardInsertShift,
+  SpreadsheetPasteSpecialMode,
+} from "./clipboard";
 
 export type GridContextMenuKind = "cell" | "row" | "column";
+
+export type GridContextMenuCommand =
+  | { kind: "clearAll" }
+  | { kind: "clearContent" }
+  | { kind: "clearFilter" }
+  | { kind: "clearFormatting" }
+  | { kind: "copy" }
+  | { kind: "createFilter" }
+  | { kind: "cut" }
+  | { kind: "deleteColumns" }
+  | { kind: "deleteRows" }
+  | { kind: "deleteTableColumns" }
+  | { kind: "deleteTableRows" }
+  | { kind: "filterByCellValue" }
+  | { kind: "hideColumns" }
+  | { kind: "hideRows" }
+  | { kind: "insertClipboardCells"; shift: SpreadsheetClipboardInsertShift }
+  | { kind: "insertColumnsLeft" }
+  | { kind: "insertColumnsRight" }
+  | { kind: "insertRowsAbove" }
+  | { kind: "insertRowsBelow" }
+  | { kind: "insertTableColumnsLeft" }
+  | { kind: "insertTableColumnsRight" }
+  | { kind: "insertTableRowsAbove" }
+  | { kind: "insertTableRowsBelow" }
+  | { kind: "paste" }
+  | { kind: "pasteSpecial"; mode: SpreadsheetPasteSpecialMode }
+  | { kind: "showHiddenColumns" }
+  | { kind: "showHiddenRows" };
+
+export interface GridContextMenuCommandModel {
+  clearAll: GridContextMenuCommand;
+  clearContent: GridContextMenuCommand;
+  clearFilter: GridContextMenuCommand;
+  clearFormatting: GridContextMenuCommand;
+  copy: GridContextMenuCommand;
+  createFilter: GridContextMenuCommand;
+  createPasteSpecialCommand: (mode: SpreadsheetPasteSpecialMode) => GridContextMenuCommand;
+  cut: GridContextMenuCommand;
+  deleteColumns: GridContextMenuCommand;
+  deleteRows: GridContextMenuCommand;
+  deleteTableColumns: GridContextMenuCommand;
+  deleteTableRows: GridContextMenuCommand;
+  filterByCellValue: GridContextMenuCommand;
+  hideColumns: GridContextMenuCommand;
+  hideRows: GridContextMenuCommand;
+  insertClipboardCells: GridContextMenuCommand;
+  insertColumnsLeft: GridContextMenuCommand;
+  insertColumnsRight: GridContextMenuCommand;
+  insertRowsAbove: GridContextMenuCommand;
+  insertRowsBelow: GridContextMenuCommand;
+  insertTableColumnsLeft: GridContextMenuCommand;
+  insertTableColumnsRight: GridContextMenuCommand;
+  insertTableRowsAbove: GridContextMenuCommand;
+  insertTableRowsBelow: GridContextMenuCommand;
+  paste: GridContextMenuCommand;
+  pasteSpecialModes: readonly SpreadsheetPasteSpecialMode[];
+  showHiddenColumns: GridContextMenuCommand;
+  showHiddenRows: GridContextMenuCommand;
+}
 
 export interface GridContextMenuSectionVisibility {
   showColumnActions: boolean;
@@ -29,6 +93,7 @@ export interface GridContextMenuModel {
   canShowHiddenRows: boolean;
   canStructuralEdit: boolean;
   clipboardMode: "copy" | "cut" | null;
+  commands: GridContextMenuCommandModel;
   visibility: GridContextMenuSectionVisibility;
 }
 
@@ -104,6 +169,54 @@ function hasAdjacentHiddenAxisEntries(
   total: number,
 ): boolean {
   return (start > 0 && !!hiddenMap[start - 1]) || (end < total - 1 && !!hiddenMap[end + 1]);
+}
+
+function getPasteSpecialModes(kind: GridContextMenuKind): readonly SpreadsheetPasteSpecialMode[] {
+  return kind === "row"
+    ? ["values", "formats", "formula"]
+    : ["values", "formats", "formula", "column-width"];
+}
+
+function getInsertClipboardCellsShift(kind: GridContextMenuKind): SpreadsheetClipboardInsertShift {
+  return kind === "column" ? "right" : "down";
+}
+
+export function createGridContextMenuCommandModel(
+  kind: GridContextMenuKind,
+): GridContextMenuCommandModel {
+  return {
+    clearAll: { kind: "clearAll" },
+    clearContent: { kind: "clearContent" },
+    clearFilter: { kind: "clearFilter" },
+    clearFormatting: { kind: "clearFormatting" },
+    copy: { kind: "copy" },
+    createFilter: { kind: "createFilter" },
+    createPasteSpecialCommand: (mode) => ({ kind: "pasteSpecial", mode }),
+    cut: { kind: "cut" },
+    deleteColumns: { kind: "deleteColumns" },
+    deleteRows: { kind: "deleteRows" },
+    deleteTableColumns: { kind: "deleteTableColumns" },
+    deleteTableRows: { kind: "deleteTableRows" },
+    filterByCellValue: { kind: "filterByCellValue" },
+    hideColumns: { kind: "hideColumns" },
+    hideRows: { kind: "hideRows" },
+    insertClipboardCells: {
+      kind: "insertClipboardCells",
+      shift: getInsertClipboardCellsShift(kind),
+    },
+    insertColumnsLeft: { kind: "insertColumnsLeft" },
+    insertColumnsRight: { kind: "insertColumnsRight" },
+    insertRowsAbove: { kind: "insertRowsAbove" },
+    insertRowsBelow: { kind: "insertRowsBelow" },
+    insertTableColumnsLeft: { kind: "insertTableColumnsLeft" },
+    insertTableColumnsRight: { kind: "insertTableColumnsRight" },
+    insertTableRowsAbove: { kind: "insertTableRowsAbove" },
+    insertTableRowsBelow: { kind: "insertTableRowsBelow" },
+    paste: { kind: "paste" },
+    pasteSpecialModes: getPasteSpecialModes(kind),
+    showHiddenColumns: { kind: "showHiddenColumns" },
+    showHiddenRows: { kind: "showHiddenRows" },
+  };
 }
 
 export function createGridContextMenuSectionVisibility({
@@ -206,6 +319,7 @@ export function createGridContextMenuModel({
     canShowHiddenRows,
     canStructuralEdit: selection.ranges.length === 1,
     clipboardMode,
+    commands: createGridContextMenuCommandModel(kind),
     visibility: createGridContextMenuSectionVisibility({
       canClearFilter,
       canCreateFilter,

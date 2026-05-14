@@ -465,6 +465,8 @@ export type {
 } from "./filter-menu";
 
 export type {
+  GridContextMenuCommand,
+  GridContextMenuCommandModel,
   GridContextMenuKind,
   GridContextMenuModel,
   GridContextMenuSectionVisibility,

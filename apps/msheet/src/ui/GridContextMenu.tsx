@@ -1,6 +1,7 @@
 import { createPortal } from "react-dom";
 import type {
   GridContextMenuActions,
+  GridContextMenuCommandModel,
   GridContextMenuKind,
   GridContextMenuSectionVisibility,
 } from "./grid-context-menu-types";
@@ -39,6 +40,7 @@ interface GridContextMenuProps extends GridContextMenuActions {
   canFilterByCellValue: boolean;
   canClearFilter: boolean;
   clipboardMode: "copy" | "cut" | null;
+  commands: GridContextMenuCommandModel;
   visibility: GridContextMenuSectionVisibility;
   onClose: () => void;
 }
@@ -60,6 +62,7 @@ export function GridContextMenu({
   canFilterByCellValue,
   canClearFilter,
   clipboardMode,
+  commands,
   visibility,
   onClose,
   dispatchCommand,
@@ -101,9 +104,9 @@ export function GridContextMenu({
       }}
     >
       <GridContextMenuClipboardSection
-        kind={kind}
         canInsertClipboardCells={canInsertClipboardCells}
         canPasteSpecial={canPasteSpecial}
+        commands={commands}
         clipboardMode={clipboardMode}
         pasteSpecialRef={pasteSpecialRef}
         submenuRef={submenuRef}
@@ -116,6 +119,7 @@ export function GridContextMenu({
       <GridContextMenuSeparator />
       <GridContextMenuClearSection
         onClose={onClose}
+        commands={commands}
         dispatchCommand={dispatchCommand}
       />
       {visibility.showFilterActions ? (
@@ -126,6 +130,7 @@ export function GridContextMenu({
             canCreateFilter={canCreateFilter}
             canFilterByCellValue={canFilterByCellValue}
             onClose={onClose}
+            commands={commands}
             dispatchCommand={dispatchCommand}
           />
         </>
@@ -141,6 +146,7 @@ export function GridContextMenu({
             canHideRows={canHideRows}
             canShowHiddenRows={canShowHiddenRows}
             onClose={onClose}
+            commands={commands}
             dispatchCommand={dispatchCommand}
           />
           {visibility.showStructuralActions ? (
@@ -154,6 +160,7 @@ export function GridContextMenu({
             canHideColumns={canHideColumns}
             canShowHiddenColumns={canShowHiddenColumns}
             onClose={onClose}
+            commands={commands}
             dispatchCommand={dispatchCommand}
           />
           {visibility.showStructuralActions ? (
@@ -167,6 +174,7 @@ export function GridContextMenu({
           canEditTableRows={canEditTableRows}
           canEditTableColumns={canEditTableColumns}
           onClose={onClose}
+          commands={commands}
           dispatchCommand={dispatchCommand}
         />
       ) : null}
@@ -178,6 +186,7 @@ export function GridContextMenu({
           canStructuralEdit={canStructuralEdit}
           canEditTableColumns={visibility.showRowActions ? false : canEditTableColumns}
           onClose={onClose}
+          commands={commands}
           dispatchCommand={dispatchCommand}
         />
       ) : null}
