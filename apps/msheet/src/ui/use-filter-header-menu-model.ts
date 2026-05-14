@@ -1,55 +1,57 @@
-import { useMemo } from "react";
+import { useCallback, useMemo } from "react";
 import type {
   FilterColumnValueType,
   FilterHeaderColorOption,
+  FilterHeaderMenuDraftModel,
   FilterHeaderOption,
-  WorksheetFilterCriterion,
+  FilterMenuConditionDraft,
+  FilterMenuConditionOperatorKey,
 } from "./spreadsheet-ui-session";
 import { useFilterHeaderConditionStoreBridge } from "./use-filter-header-condition-store-bridge";
 import {
   createFilterHeaderMenuModelCallbacks,
-  getFilterHeaderMenuConditionOperators,
-  getFilterHeaderMenuInitialDraftState,
 } from "./filter-header-menu-model-derived";
 
 interface UseFilterHeaderMenuModelOptions {
+  draft: FilterHeaderMenuDraftModel;
   options: FilterHeaderOption[];
   filterColorOptions: FilterHeaderColorOption[];
   columnValueType: FilterColumnValueType;
-  activeCriterion?: WorksheetFilterCriterion;
 }
 
 export function useFilterHeaderMenuModel({
+  draft,
   options,
   filterColorOptions,
   columnValueType,
-  activeCriterion,
 }: UseFilterHeaderMenuModelOptions) {
   const services = useFilterHeaderConditionStoreBridge();
 
-  const initialDraftState = useMemo(
-    () => getFilterHeaderMenuInitialDraftState({
-      services,
-      options,
-      filterColorOptions,
-      columnValueType,
-      activeCriterion,
-    }),
-    [
-      activeCriterion,
-      columnValueType,
-      filterColorOptions,
-      options,
-      services,
-    ],
+  const conditionOperators = useMemo(
+    () => draft.conditionOperators.map(({ operator }) => operator),
+    [draft.conditionOperators],
   );
 
-  const conditionOperators = useMemo(
-    () => getFilterHeaderMenuConditionOperators({
-      services,
-      columnValueType,
-    }),
-    [columnValueType, services],
+  const conditionOperatorNeedsValue = useCallback((
+    operator: FilterMenuConditionOperatorKey,
+  ) => {
+    if (operator === "chooseOne") return false;
+    return draft.conditionOperators.find((item) => item.operator === operator)?.needsValue ?? true;
+  }, [draft.conditionOperators]);
+
+  const isConditionReady = useCallback((condition: FilterMenuConditionDraft) => (
+    condition.operator !== "chooseOne"
+    && (!conditionOperatorNeedsValue(condition.operator) || condition.value.trim() !== "")
+  ), [conditionOperatorNeedsValue]);
+
+  const getDefaultConditionValueOperator = useCallback(
+    () => draft.defaultConditionValueOperator,
+    [draft.defaultConditionValueOperator],
+  );
+
+  const getDefaultSelectedKeys = useCallback(
+    () => new Set(draft.defaultSelectedKeys),
+    [draft.defaultSelectedKeys],
   );
 
   const callbacks = useMemo(
@@ -63,8 +65,12 @@ export function useFilterHeaderMenuModel({
   );
 
   return {
-    initialDraftState,
+    initialDraftState: draft.initialDraftState,
     conditionOperators,
+    conditionOperatorNeedsValue,
+    getDefaultConditionValueOperator,
+    getDefaultSelectedKeys,
+    isConditionReady,
     ...callbacks,
   };
 }

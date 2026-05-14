@@ -8,11 +8,7 @@ import type {
   FilterColumnValueType,
   FilterHeaderColorOption,
   FilterHeaderOption,
-  FilterMenuConditionDraft,
-  FilterMenuConditionOperator,
-  FilterMenuConditionOperatorKey,
   FilterMenuDraftInput,
-  FilterMenuDraftState,
   NamedRange,
   RectBounds,
   SelectionRange,
@@ -270,21 +266,6 @@ export interface SpreadsheetStore {
   showHiddenRows: () => void;
   hideColumns: () => void;
   showHiddenColumns: () => void;
-  getFilterConditionOperators: (
-    columnValueType: FilterColumnValueType,
-  ) => FilterMenuConditionOperator[];
-  filterConditionOperatorNeedsValue: (operator: FilterMenuConditionOperatorKey) => boolean;
-  getDefaultFilterConditionValueOperator: (
-    columnValueType: FilterColumnValueType,
-  ) => FilterMenuConditionOperator;
-  getDefaultFilterMenuSelectedKeys: (options: FilterHeaderOption[]) => Set<string>;
-  getInitialFilterMenuDraftState: (
-    options: FilterHeaderOption[],
-    filterColorOptions: FilterHeaderColorOption[],
-    columnValueType: FilterColumnValueType,
-    activeCriterion?: WorksheetFilterCriterion,
-  ) => FilterMenuDraftState;
-  isFilterConditionReady: (draft: FilterMenuConditionDraft) => boolean;
   buildFilterMenuCriterion: (
     draft: FilterMenuDraftInput,
     options: FilterHeaderOption[],

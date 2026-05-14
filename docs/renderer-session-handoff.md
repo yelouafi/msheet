@@ -201,7 +201,25 @@ session.getFilterTargetHeaderMenuModel(target, col, undefined, blanksLabel)
 
 and exposes it on `sheetOverlayModel.filterHeaderMenu`. React still decides when the DOM menu is open and handles focus/keyboard/menu command callbacks.
 
-7. Revisit the remaining second argument to `createGridRendererInputFromSession`.
+The menu model now also carries the condition-menu read helpers that used to be derived through React/store bridges:
+
+- initial draft state
+- default selected keys
+- available condition operators with `needsValue` metadata
+- default condition value operator
+
+React still owns the transient form draft while the menu is open, but it no longer asks the store to derive those condition-menu options/defaults.
+
+7. Continue shrinking filter-menu command/app callbacks.
+
+The remaining app-side filter menu bridge is now limited to:
+
+- building an applyable criterion from the user's transient draft
+- comparing draft/current criteria for dirty/auto-apply behavior
+
+Those still call the app store/session facade today. A later slice should move this behind a renderer/session-owned menu interaction model or command descriptor so React renders the menu and dispatches semantic actions without knowing filter business rules.
+
+8. Revisit the remaining second argument to `createGridRendererInputFromSession`.
 
 Now that the first argument is honest, inspect the remaining params:
 

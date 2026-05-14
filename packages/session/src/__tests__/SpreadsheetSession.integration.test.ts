@@ -1892,27 +1892,21 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
     const resolveDisplayText = (cell: CellData | undefined) => cell?.input ?? "";
     const model = session.getFilterHeaderMenuModel(0, resolveDisplayText);
     expect(model?.columnValueType).toBe("number");
-    expect(session.getFilterConditionOperators(model!.columnValueType)).toEqual([
-      "equals",
-      "notEquals",
-      "greaterThan",
-      "greaterThanOrEqual",
-      "lessThan",
-      "lessThanOrEqual",
-      "blank",
-      "nonBlank",
+    expect(model!.draft.conditionOperators).toEqual([
+      { operator: "equals", needsValue: true },
+      { operator: "notEquals", needsValue: true },
+      { operator: "greaterThan", needsValue: true },
+      { operator: "greaterThanOrEqual", needsValue: true },
+      { operator: "lessThan", needsValue: true },
+      { operator: "lessThanOrEqual", needsValue: true },
+      { operator: "blank", needsValue: false },
+      { operator: "nonBlank", needsValue: false },
     ]);
-    expect(session.filterConditionOperatorNeedsValue("blank")).toBe(false);
-    expect(session.getDefaultFilterConditionValueOperator(model!.columnValueType)).toBe("equals");
+    expect(model!.draft.defaultConditionValueOperator).toBe("equals");
 
-    const initialDraft = session.getInitialFilterMenuDraftState(
-      model!.options,
-      model!.filterColorOptions,
-      model!.columnValueType,
-      model!.activeCriterion,
-    );
+    const initialDraft = model!.draft.initialDraftState;
     expect(initialDraft.mode).toBe("values");
-    expect(initialDraft.selectedKeys).toEqual(session.getDefaultFilterMenuSelectedKeys(model!.options));
+    expect(initialDraft.selectedKeys).toEqual(model!.draft.defaultSelectedKeys);
 
     const criterion = session.buildFilterMenuCriterion(
       {

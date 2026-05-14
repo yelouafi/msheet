@@ -3,12 +3,6 @@ import { session } from "./spreadsheet-runtime";
 
 type SpreadsheetStoreFilterActions = Pick<
   SpreadsheetStore,
-  | "getFilterConditionOperators"
-  | "filterConditionOperatorNeedsValue"
-  | "getDefaultFilterConditionValueOperator"
-  | "getDefaultFilterMenuSelectedKeys"
-  | "getInitialFilterMenuDraftState"
-  | "isFilterConditionReady"
   | "buildFilterMenuCriterion"
   | "areFilterCriteriaEqual"
   | "canCreateRangeFilter"
@@ -32,17 +26,6 @@ export function createSpreadsheetStoreFilterActions(
   hideClipboardOverlay: () => void,
 ): SpreadsheetStoreFilterActions {
   return {
-    getFilterConditionOperators: (columnValueType) =>
-      session.getFilterConditionOperators(columnValueType),
-    filterConditionOperatorNeedsValue: (operator) =>
-      session.filterConditionOperatorNeedsValue(operator),
-    getDefaultFilterConditionValueOperator: (columnValueType) =>
-      session.getDefaultFilterConditionValueOperator(columnValueType),
-    getDefaultFilterMenuSelectedKeys: (options) =>
-      session.getDefaultFilterMenuSelectedKeys(options),
-    getInitialFilterMenuDraftState: (options, filterColorOptions, columnValueType, activeCriterion) =>
-      session.getInitialFilterMenuDraftState(options, filterColorOptions, columnValueType, activeCriterion),
-    isFilterConditionReady: (draft) => session.isFilterConditionReady(draft),
     buildFilterMenuCriterion: (draft, options, filterColorOptions, columnValueType) =>
       session.buildFilterMenuCriterion(draft, options, filterColorOptions, columnValueType),
     areFilterCriteriaEqual: (left, right) =>

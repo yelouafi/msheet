@@ -7,6 +7,7 @@ import {
 import type {
   FilterColumnValueType,
   FilterHeaderColorOption,
+  FilterHeaderMenuDraftModel,
   FilterHeaderOption,
   WorksheetColorTarget,
   WorksheetFilterCriterion,
@@ -39,6 +40,7 @@ interface FilterHeaderMenuProps {
   options: FilterHeaderOption[];
   sortColorOptions: FilterHeaderColorOption[];
   filterColorOptions: FilterHeaderColorOption[];
+  draft: FilterHeaderMenuDraftModel;
   columnValueType: FilterColumnValueType;
   activeCriterion?: WorksheetFilterCriterion;
   activeSort?: WorksheetFilterSort;
@@ -58,6 +60,7 @@ export function FilterHeaderMenu({
   options,
   sortColorOptions,
   filterColorOptions,
+  draft,
   columnValueType,
   activeCriterion,
   activeSort,
@@ -79,10 +82,10 @@ export function FilterHeaderMenu({
     buildCriterion,
     areCriteriaEqual,
   } = useFilterHeaderMenuModel({
+    draft,
     options,
     filterColorOptions,
     columnValueType,
-    activeCriterion,
   });
   const {
     autoApply,

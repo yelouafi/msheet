@@ -51,7 +51,7 @@ export interface FilterHeaderColorOption {
   color: string;
 }
 
-export interface FilterHeaderMenuModel {
+export interface FilterHeaderMenuBaseModel {
   target: WorksheetFilterTarget;
   options: FilterHeaderOption[];
   sortColorOptions: FilterHeaderColorOption[];
@@ -103,6 +103,22 @@ export interface FilterMenuDraftInput {
 
 export interface FilterMenuDraftState extends Omit<FilterMenuDraftInput, "selectedKeys"> {
   selectedKeys: Set<string>;
+}
+
+export interface FilterMenuConditionOperatorModel {
+  operator: FilterMenuConditionOperator;
+  needsValue: boolean;
+}
+
+export interface FilterHeaderMenuDraftModel {
+  conditionOperators: FilterMenuConditionOperatorModel[];
+  defaultConditionValueOperator: FilterMenuConditionOperator;
+  defaultSelectedKeys: Set<string>;
+  initialDraftState: FilterMenuDraftState;
+}
+
+export interface FilterHeaderMenuModel extends FilterHeaderMenuBaseModel {
+  draft: FilterHeaderMenuDraftModel;
 }
 
 type EmptyFilterMenuConditionOperator = Extract<FilterMenuConditionOperatorKey, "blank" | "nonBlank">;

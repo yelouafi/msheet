@@ -52,18 +52,19 @@ export const FilterHeaderOverlay = memo(function FilterHeaderOverlay({
         getColumnButtonLabel={getColumnButtonLabel}
         onToggleMenu={toggleMenuForColumn}
       />
-      {menu ? (
+      {menu && menuModel ? (
         <FilterHeaderMenu
           key={`${activeMenuTargetKey}:${menu.col}`}
           x={menu.x}
           y={menu.y}
           columnLabel={menu.columnLabel}
-          options={menuModel?.options ?? []}
-          sortColorOptions={menuModel?.sortColorOptions ?? []}
-          filterColorOptions={menuModel?.filterColorOptions ?? []}
-          columnValueType={menuModel?.columnValueType ?? "text"}
-          activeCriterion={menuModel?.activeCriterion}
-          activeSort={menuModel?.activeSort}
+          options={menuModel.options}
+          sortColorOptions={menuModel.sortColorOptions}
+          filterColorOptions={menuModel.filterColorOptions}
+          draft={menuModel.draft}
+          columnValueType={menuModel.columnValueType}
+          activeCriterion={menuModel.activeCriterion}
+          activeSort={menuModel.activeSort}
           {...filterMenuActions}
           onClose={closeMenu}
           onReturnFocus={returnFocusToMenuTrigger}

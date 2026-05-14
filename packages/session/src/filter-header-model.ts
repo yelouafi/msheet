@@ -21,7 +21,7 @@ import type {
   FilterCellDisplayResolver,
   FilterColumnValueType,
   FilterHeaderColorOption,
-  FilterHeaderMenuModel,
+  FilterHeaderMenuBaseModel,
   FilterHeaderModel,
   FilterHeaderOption,
 } from "./filter-menu";
@@ -288,7 +288,7 @@ export function buildFilterHeaderMenuModel(
   resolveDisplayText: FilterCellDisplayResolver,
   blanksLabel = "Blanks",
   tables: Record<string, SpreadsheetTable> | undefined = undefined,
-): FilterHeaderMenuModel | null {
+): FilterHeaderMenuBaseModel | null {
   const region = getWorksheetFilterRegionsForSheet(sheet, tables)[0];
   return region
     ? buildFilterHeaderMenuModelForRegion(
@@ -309,7 +309,7 @@ export function buildFilterHeaderMenuModelForRegion(
   col: number,
   resolveDisplayText: FilterCellDisplayResolver,
   blanksLabel = "Blanks",
-): FilterHeaderMenuModel | null {
+): FilterHeaderMenuBaseModel | null {
   const region = getWorksheetFilterRegionsForSheet(sheet, tables)
     .find((candidate) => worksheetFilterTargetsEqual(candidate.target, target));
   if (!sheet || !region) return null;

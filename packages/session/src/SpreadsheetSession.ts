@@ -156,10 +156,13 @@ import {
   type FilterCellDisplayResolver,
   type FilterColumnValueType,
   type FilterHeaderColorOption,
+  type FilterHeaderMenuBaseModel,
+  type FilterHeaderMenuDraftModel,
   type FilterHeaderMenuModel,
   type FilterHeaderModel,
   type FilterHeaderOption,
   type FilterMenuConditionDraft,
+  type FilterMenuConditionOperatorModel,
   type FilterMenuConditionOperator,
   type FilterMenuConditionOperatorKey,
   type FilterMenuDraftInput,
@@ -437,9 +440,11 @@ export type {
   FilterCellDisplayResolver,
   FilterColumnValueType,
   FilterHeaderColorOption,
+  FilterHeaderMenuDraftModel,
   FilterHeaderMenuModel,
   FilterHeaderModel,
   FilterHeaderOption,
+  FilterMenuConditionOperatorModel,
   FilterMenuConditionDraft,
   FilterMenuConditionOperator,
   FilterMenuConditionOperatorKey,
@@ -4119,13 +4124,13 @@ export class SpreadsheetSession {
     resolveDisplayText?: FilterCellDisplayResolver,
     blanksLabel = "Blanks",
   ): FilterHeaderMenuModel | null {
-    return buildFilterHeaderMenuModel(
+    return this.createFilterHeaderMenuModel(buildFilterHeaderMenuModel(
       this.engine.getSheet(this.state.activeSheetId),
       col,
       resolveDisplayText ?? this.createFilterCellDisplayTextResolver(),
       blanksLabel,
       this.engine.getTables(),
-    );
+    ));
   }
 
   getFilterTargetHeaderMenuModel(
@@ -4134,14 +4139,54 @@ export class SpreadsheetSession {
     resolveDisplayText?: FilterCellDisplayResolver,
     blanksLabel = "Blanks",
   ): FilterHeaderMenuModel | null {
-    return buildFilterHeaderMenuModelForRegion(
+    return this.createFilterHeaderMenuModel(buildFilterHeaderMenuModelForRegion(
       this.engine.getSheet(target.sheetId),
       this.engine.getTables(),
       target,
       col,
       resolveDisplayText ?? this.createFilterCellDisplayTextResolver(),
       blanksLabel,
-    );
+    ));
+  }
+
+  private createFilterHeaderMenuModel(
+    baseModel: FilterHeaderMenuBaseModel | null,
+  ): FilterHeaderMenuModel | null {
+    if (!baseModel) return null;
+
+    return {
+      ...baseModel,
+      draft: this.createFilterHeaderMenuDraftModel(baseModel),
+    };
+  }
+
+  private createFilterHeaderMenuDraftModel(
+    model: FilterHeaderMenuBaseModel,
+  ): FilterHeaderMenuDraftModel {
+    const conditionOperators = this.getFilterConditionOperatorModels(model.columnValueType);
+
+    return {
+      conditionOperators,
+      defaultConditionValueOperator: this.getDefaultFilterConditionValueOperator(
+        model.columnValueType,
+      ),
+      defaultSelectedKeys: this.getDefaultFilterMenuSelectedKeys(model.options),
+      initialDraftState: this.getInitialFilterMenuDraftState(
+        model.options,
+        model.filterColorOptions,
+        model.columnValueType,
+        model.activeCriterion,
+      ),
+    };
+  }
+
+  private getFilterConditionOperatorModels(
+    columnValueType: FilterColumnValueType,
+  ): FilterMenuConditionOperatorModel[] {
+    return this.getFilterConditionOperators(columnValueType).map((operator) => ({
+      operator,
+      needsValue: this.filterConditionOperatorNeedsValue(operator),
+    }));
   }
 
   private createFilterCellDisplayTextResolver(): FilterCellDisplayResolver {
