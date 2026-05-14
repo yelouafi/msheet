@@ -822,6 +822,7 @@ export {
   type StrokeAxis,
 } from "./stroke";
 export {
+  DEFAULT_GRID_RENDER_SURFACE_CHROME,
   buildGridRenderTransaction,
   clipLayoutRect,
   getFreezePaneMetrics,

@@ -21,6 +21,11 @@ export interface RenderSurfaceChrome {
   columnHeaderHeight: number;
 }
 
+export const DEFAULT_GRID_RENDER_SURFACE_CHROME: RenderSurfaceChrome = {
+  columnHeaderHeight: 24,
+  rowHeaderWidth: 50,
+};
+
 export interface FreezePaneState {
   frozenRows: number;
   frozenColumns: number;

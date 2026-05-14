@@ -38,6 +38,7 @@ import type {
 } from "./sheet-canvas-cell-model";
 import type { GridTableTotalRowOverlayCommandModel } from "./table-total-row-overlay-view-model";
 import {
+  DEFAULT_GRID_RENDER_SURFACE_CHROME,
   getFreezePaneMetrics,
   type FreezePaneMetrics,
   type RenderSurfaceChrome,
@@ -118,7 +119,7 @@ export interface GridRendererSessionCellsInput<
 }
 
 export interface CreateGridRendererWindowStateInputFromSessionOptions {
-  chrome: RenderSurfaceChrome;
+  chrome?: RenderSurfaceChrome;
   cols: number;
   layout: GridLayoutMetrics;
   onViewportChange?: () => void;
@@ -187,7 +188,7 @@ export function createGridRendererFreezeFromSession(
 export function createGridRendererWindowStateInputFromSession(
   session: GridRendererSession,
   {
-    chrome,
+    chrome = DEFAULT_GRID_RENDER_SURFACE_CHROME,
     cols,
     layout,
     onViewportChange,

@@ -1,5 +1,4 @@
 import { useLayoutEffect, useMemo, useReducer } from "react";
-import { COL_HEADER_HEIGHT, ROW_HEADER_WIDTH } from "./grid-constants";
 import type { GridLayoutMetrics, LayoutOverscan } from "../spreadsheet-ui-layout";
 import {
   createGridRendererWindowStateInputFromSession,
@@ -13,11 +12,6 @@ import {
 export const DEFAULT_GRID_OVERSCAN: LayoutOverscan = {
   x: 240,
   y: 96,
-};
-
-const GRID_WINDOW_CHROME = {
-  columnHeaderHeight: COL_HEADER_HEIGHT,
-  rowHeaderWidth: ROW_HEADER_WIDTH,
 };
 
 interface UseGridWindowOptions {
@@ -53,7 +47,6 @@ export function useGridWindowController({
     0,
   );
   const windowStateInput = createGridRendererWindowStateInputFromSession(session, {
-    chrome: GRID_WINDOW_CHROME,
     cols,
     layout,
     onViewportChange: markViewportChanged,

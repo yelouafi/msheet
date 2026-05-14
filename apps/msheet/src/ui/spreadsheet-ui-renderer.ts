@@ -9,6 +9,7 @@ export {
   createGridRendererWindowStateInputFromSession,
   createGridRendererInput,
   createGridVirtualScrollPointHost,
+  DEFAULT_GRID_RENDER_SURFACE_CHROME,
   createGridInteractionController,
   getGridFilterHeaderTargetKey,
   createGridRenderController,

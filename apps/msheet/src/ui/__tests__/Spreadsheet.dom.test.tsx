@@ -9,10 +9,7 @@ import { ConditionalFormatPanel } from "../ConditionalFormatPanel";
 import { initializeSpreadsheetStore, resetSpreadsheetStore, useSpreadsheetStore } from "../../store/spreadsheet-store";
 import { DEFAULT_COL_WIDTH, DEFAULT_ROW_HEIGHT, MIN_ROW_HEIGHT } from "@msheet/core/spreadsheet-defaults";
 import type { PersistenceAdapter, PersistedState } from "@msheet/workbook";
-import {
-  COL_HEADER_HEIGHT,
-  ROW_HEADER_WIDTH,
-} from "../layout/grid-constants";
+import { DEFAULT_GRID_RENDER_SURFACE_CHROME } from "../spreadsheet-ui-renderer";
 import { getEffectiveCellFormat } from "@msheet/conditional-formatting";
 import { DISPLAY_FORMAT_PERCENT_VALUE } from "@msheet/session";
 import { getCellBorderStyle } from "@msheet/core/borders";
@@ -43,6 +40,8 @@ import {
 const NORMAL_RANGE_SELECTION_FILL = "#e8f0fe";
 const GRID_TEST_EDGE_FUZZ = 4;
 const HEADER_TEST_STROKE_FUZZ = 1;
+const COL_HEADER_HEIGHT = DEFAULT_GRID_RENDER_SURFACE_CHROME.columnHeaderHeight;
+const ROW_HEADER_WIDTH = DEFAULT_GRID_RENDER_SURFACE_CHROME.rowHeaderWidth;
 
 type CanvasOperation =
   | {
