@@ -28,7 +28,10 @@ import {
   createGridVirtualScrollPointHost,
 } from "./spreadsheet-ui-renderer";
 import { useGridRendererInput } from "./use-grid-renderer-input";
-import { useGridRuntime } from "./use-grid-runtime";
+import {
+  useGridRuntime,
+  useGridRuntimeSheetOverlayModel,
+} from "./use-grid-runtime";
 import { useGridSheetOverlayModel } from "./use-grid-sheet-overlay-model";
 
 export function useGridController() {
@@ -139,6 +142,10 @@ export function useGridController() {
       rendererInput,
     ],
   );
+  const sheetOverlayModel = useGridRuntimeSheetOverlayModel(
+    gridRuntime,
+    rendererRuntimeModel.sheetOverlayModel,
+  );
   const rootProps = useMemo(
     () =>
       getGridRootElementProps({
@@ -152,10 +159,10 @@ export function useGridController() {
   );
   useLayoutEffect(() => {
     sheetOverlayController.syncFilterMenuToButtons(
-      rendererRuntimeModel.sheetOverlayModel.filterHeaderButtons,
+      sheetOverlayModel.filterHeaderButtons,
     );
   }, [
-    rendererRuntimeModel.sheetOverlayModel.filterHeaderButtons,
+    sheetOverlayModel.filterHeaderButtons,
     sheetOverlayController.syncFilterMenuToButtons,
   ]);
   useLayoutEffect(() => {
@@ -227,12 +234,12 @@ export function useGridController() {
       sheetOverlay: {
         filterHeader: {
           ...sheetOverlayController.filterHeader,
-          buttons: rendererRuntimeModel.sheetOverlayModel.filterHeaderButtons,
-          menuModel: rendererRuntimeModel.sheetOverlayModel.filterHeaderMenu,
+          buttons: sheetOverlayModel.filterHeaderButtons,
+          menuModel: sheetOverlayModel.filterHeaderMenu,
         },
         tableTotalRow: {
           ...sheetOverlayController.tableTotalRow,
-          model: rendererRuntimeModel.sheetOverlayModel.tableTotalRowPicker,
+          model: sheetOverlayModel.tableTotalRowPicker,
         },
       },
       onCloseContextMenu: closeContextMenu,

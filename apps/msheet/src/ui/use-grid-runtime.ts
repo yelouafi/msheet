@@ -3,12 +3,14 @@ import {
   useLayoutEffect,
   useMemo,
   useRef,
+  useSyncExternalStore,
   type RefObject,
 } from "react";
 import {
   createGridRuntime,
   type GridRuntime,
   type GridRuntimeGlobalEventTargetName,
+  type GridRuntimeSheetOverlayModel,
 } from "./spreadsheet-ui-renderer";
 import type {
   GridRootSurfaceMouseEvent,
@@ -82,6 +84,33 @@ export function useGridRuntime({
     attachCanvasElement,
     runtime,
   };
+}
+
+export function useGridRuntimeSheetOverlayModel<
+  TSheetOverlayModel extends GridRuntimeSheetOverlayModel,
+>(
+  runtime: SpreadsheetGridRuntime,
+  fallback: TSheetOverlayModel,
+): TSheetOverlayModel {
+  const getSnapshot = useCallback(
+    () =>
+      (runtime.getSheetOverlayModel() as TSheetOverlayModel | null)
+      ?? fallback,
+    [
+      fallback,
+      runtime,
+    ],
+  );
+  const getServerSnapshot = useCallback(
+    () => fallback,
+    [fallback],
+  );
+
+  return useSyncExternalStore(
+    runtime.subscribeSheetOverlayModel,
+    getSnapshot,
+    getServerSnapshot,
+  );
 }
 
 function getCanvasPixelRatio(): number {

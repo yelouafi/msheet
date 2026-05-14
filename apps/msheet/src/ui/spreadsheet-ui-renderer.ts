@@ -77,6 +77,8 @@ export {
   type GridRuntimeTimeoutCallback,
   type GridRuntimeTimeoutCancel,
   type GridRuntimeTimeoutScheduler,
+  type GridRuntimeSheetOverlayModel,
+  type GridRuntimeSheetOverlayModelListener,
   type GridRuntimeRootInteractionSystem,
   type GridRuntimeRootInteractionController,
   type GridRuntimeRootInteractionEventPredicate,

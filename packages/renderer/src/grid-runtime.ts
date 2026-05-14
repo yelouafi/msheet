@@ -9,6 +9,7 @@ import {
   type GridRendererRuntimeInput,
   type GridRendererRuntimeModel,
 } from "./grid-renderer-runtime";
+import type { GridSheetOverlayViewModel } from "./grid-sheet-overlay-view-model";
 import type { GridCanvasSurface } from "./canvas";
 import {
   createGridViewportCanvasSurfaceController,
@@ -96,6 +97,12 @@ export interface GridRuntimeActiveCellIntoViewInput {
   scrollController?: GridRootScrollController | null;
   virtualScrollController?: GridRootVirtualScrollController | null;
 }
+export type GridRuntimeSheetOverlayModel = GridSheetOverlayViewModel<
+  GridFilterHeaderTarget,
+  unknown,
+  unknown
+>;
+export type GridRuntimeSheetOverlayModelListener = () => void;
 export type GridRuntimeScrollInteractionController =
   GridRootScrollInteractionController;
 export type GridRuntimeRootInteractionSystem<
@@ -352,6 +359,7 @@ export interface GridRuntime<
   dispose: () => void;
   flushScheduledRepaint: () => boolean;
   getRendererModel: () => GridRendererRuntimeModel | null;
+  getSheetOverlayModel: () => GridRuntimeSheetOverlayModel | null;
   getSnapshot: () => GridRuntimeSnapshot<
     TRootElement,
     TCanvasElement,
@@ -369,6 +377,9 @@ export interface GridRuntime<
   ) => void;
   repaint: () => boolean;
   showScrollbarOverlay: () => boolean;
+  subscribeSheetOverlayModel: (
+    listener: GridRuntimeSheetOverlayModelListener,
+  ) => () => void;
   syncActiveCellIntoView: (
     input: GridRuntimeActiveCellIntoViewInput,
   ) => boolean;
@@ -453,6 +464,9 @@ export function createGridRuntime<
   let overlayHostElement: TOverlayHostElement | null = null;
   let repaintRequested = false;
   let rendererModel: GridRendererRuntimeModel | null = null;
+  const sheetOverlayModelListeners =
+    new Set<GridRuntimeSheetOverlayModelListener>();
+  let sheetOverlayModelNotificationQueued = false;
   let runtimeRootInteractionSystem: GridRuntimeRootInteractionSystem<
     TRootMouseEvent,
     TWindowMouseEvent,
@@ -765,6 +779,8 @@ export function createGridRuntime<
       lastRootFocusEditingCell = null;
       overlayHostElement = null;
       rendererModel = null;
+      sheetOverlayModelListeners.clear();
+      sheetOverlayModelNotificationQueued = false;
       runtimeRootInteractionSystem = null;
       runtimeScrollController = null;
       runtimeScrollInteractionController = null;
@@ -786,6 +802,7 @@ export function createGridRuntime<
     },
     flushScheduledRepaint,
     getRendererModel: () => rendererModel,
+    getSheetOverlayModel: () => rendererModel?.sheetOverlayModel ?? null,
     getSnapshot: () => ({
       canvasElement,
       overlayHostElement,
@@ -804,6 +821,13 @@ export function createGridRuntime<
     },
     repaint,
     showScrollbarOverlay,
+    subscribeSheetOverlayModel: (listener) => {
+      if (status === "disposed") return () => undefined;
+      sheetOverlayModelListeners.add(listener);
+      return () => {
+        sheetOverlayModelListeners.delete(listener);
+      };
+    },
     syncActiveCellIntoView,
     syncHostState,
     syncWindowHostState,
@@ -832,10 +856,31 @@ export function createGridRuntime<
         TFilterMenu
       >(input);
       rendererModel = nextModel;
+      requestSheetOverlayModelNotification();
       requestRepaint();
       return nextModel;
     },
   };
+
+  function requestSheetOverlayModelNotification(): void {
+    if (
+      status === "disposed"
+      || sheetOverlayModelNotificationQueued
+      || sheetOverlayModelListeners.size === 0
+    ) {
+      return;
+    }
+
+    sheetOverlayModelNotificationQueued = true;
+    scheduleMicrotask(() => {
+      sheetOverlayModelNotificationQueued = false;
+      if (status === "disposed") return;
+
+      for (const listener of Array.from(sheetOverlayModelListeners)) {
+        listener();
+      }
+    });
+  }
 
   function requestRepaint(): boolean {
     if (!canvasSurfaceController || !rendererModel) return false;
@@ -1435,6 +1480,18 @@ function getDefaultViewportFallbackSize(): GridViewportSizeSnapshot {
     height: 0,
     width: 0,
   };
+}
+
+function scheduleMicrotask(callback: () => void): void {
+  const host = globalThis as {
+    queueMicrotask?: (callback: () => void) => void;
+  };
+  if (typeof host.queueMicrotask === "function") {
+    host.queueMicrotask(callback);
+    return;
+  }
+
+  Promise.resolve().then(callback);
 }
 
 function isEventPropagationStopped(event: unknown): boolean {

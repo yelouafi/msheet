@@ -87,6 +87,54 @@ describe("grid runtime", () => {
     expect(runtime.repaint()).toBe(true);
   });
 
+  it("publishes sheet overlay model updates", async () => {
+    const runtime = createGridRuntime<
+      { kind: "root" },
+      TestCanvasSurface,
+      { kind: "overlay" }
+    >();
+    const snapshots: unknown[] = [];
+    const unsubscribe = runtime.subscribeSheetOverlayModel(() => {
+      snapshots.push(runtime.getSheetOverlayModel());
+    });
+
+    runtime.mount({
+      canvasElement: createTestCanvasSurface(),
+      rootElement: { kind: "root" },
+    });
+
+    expect(runtime.getSheetOverlayModel()).toBeNull();
+
+    const rendererModel = runtime.update({
+      getGrid: () => null,
+      input: createRendererInput(),
+      paintCacheKey: "font-v1",
+    });
+
+    expect(runtime.getSheetOverlayModel()).toBe(
+      rendererModel.sheetOverlayModel,
+    );
+    expect(snapshots).toHaveLength(0);
+
+    await flushRuntimeMicrotasks();
+
+    expect(snapshots).toEqual([rendererModel.sheetOverlayModel]);
+
+    unsubscribe();
+
+    const nextRendererModel = runtime.update({
+      getGrid: () => null,
+      input: createRendererInput(),
+      paintCacheKey: "font-v2",
+    });
+    await flushRuntimeMicrotasks();
+
+    expect(runtime.getSheetOverlayModel()).toBe(
+      nextRendererModel.sheetOverlayModel,
+    );
+    expect(snapshots).toHaveLength(1);
+  });
+
   it("schedules runtime-owned paints", () => {
     const callbacks: (() => void)[] = [];
     let cancelCount = 0;
@@ -1179,6 +1227,20 @@ function createRendererInput() {
       tables: [],
     },
     tableResizePreview: null,
+  });
+}
+
+function flushRuntimeMicrotasks(): Promise<void> {
+  return new Promise((resolve) => {
+    const host = globalThis as {
+      queueMicrotask?: (callback: () => void) => void;
+    };
+    if (typeof host.queueMicrotask === "function") {
+      host.queueMicrotask(resolve);
+      return;
+    }
+
+    Promise.resolve().then(resolve);
   });
 }
 
