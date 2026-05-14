@@ -1602,6 +1602,42 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
     });
   });
 
+  it("derives grid context menu availability from session state", () => {
+    const sheetId = activeSheetId(session);
+
+    session.setSelection({ row: 2, col: 0 }, { row: 2, col: 9 });
+    expect(session.getGridContextMenuModel()).toMatchObject({
+      canHideRows: true,
+      canShowHiddenRows: false,
+      canStructuralEdit: true,
+    });
+
+    expect(engine.hideRows(sheetId, 1)).toBe(true);
+    expect(session.getGridContextMenuModel()).toMatchObject({
+      canHideRows: true,
+      canShowHiddenRows: true,
+    });
+
+    session.setSelection({ row: 0, col: 2 }, { row: 19, col: 2 });
+    expect(session.getGridContextMenuModel()).toMatchObject({
+      canHideColumns: true,
+      canShowHiddenColumns: false,
+    });
+
+    expect(engine.hideColumns(sheetId, 1)).toBe(true);
+    expect(session.getGridContextMenuModel()).toMatchObject({
+      canHideColumns: true,
+      canShowHiddenColumns: true,
+    });
+
+    session.copy();
+    expect(session.getGridContextMenuModel()).toMatchObject({
+      canInsertClipboardCells: true,
+      canPasteSpecial: true,
+      clipboardMode: "copy",
+    });
+  });
+
   it("restores manual row visibility through undo and redo", () => {
     const sheetId = activeSheetId(session);
     session.setSelection({ row: 2, col: 0 }, { row: 2, col: 9 });

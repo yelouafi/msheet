@@ -16,27 +16,19 @@ export interface GridInteractionLayerSheetOverlayProps {
 }
 
 interface GridInteractionLayerProps {
-  cols: number;
   contextMenu: GridContextMenuState | null;
-  hiddenColumnsKey: string;
-  hiddenRowsKey: string;
   gridWindow: GridWindowModel;
   host: GridInteractionLayerHostModel;
   layout: GridLayoutMetrics;
-  rows: number;
   sheetOverlay: GridInteractionLayerSheetOverlayProps;
   onCloseContextMenu: () => void;
 }
 
 export const GridInteractionLayer = memo(function GridInteractionLayer({
-  cols,
   contextMenu,
-  hiddenColumnsKey,
-  hiddenRowsKey,
   gridWindow,
   host,
   layout,
-  rows,
   sheetOverlay,
   onCloseContextMenu,
 }: GridInteractionLayerProps) {
@@ -57,12 +49,8 @@ export const GridInteractionLayer = memo(function GridInteractionLayer({
         layout={layout}
       />
       <GridContextMenuLayer
-        cols={cols}
         contextMenu={contextMenu}
-        hiddenColumnsKey={hiddenColumnsKey}
-        hiddenRowsKey={hiddenRowsKey}
         onClose={onCloseContextMenu}
-        rows={rows}
       />
     </div>
   );

@@ -32,6 +32,7 @@ export {
   type FormulaSignatureHelpResult,
   type FormulaSignatureOption,
   type FormulaSignatureOptionState,
+  type GridContextMenuModel,
   type SpreadsheetReferenceHighlightSource,
   type SpreadsheetSessionDisplaySettings,
   type SpreadsheetFindSessionOptions,

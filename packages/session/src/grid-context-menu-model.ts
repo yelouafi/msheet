@@ -1,8 +1,8 @@
-import {
-  normalizeBounds,
-  type RectBounds,
-  type SelectionState,
-} from "./spreadsheet-ui-session";
+import { normalizeBounds, type RectBounds } from "@msheet/core/bounds";
+import type {
+  SelectionState,
+} from "@msheet/core/types";
+import type { SpreadsheetClipboard } from "./clipboard";
 
 export interface GridContextMenuModel {
   canClearFilter: boolean;
@@ -20,24 +20,19 @@ export interface GridContextMenuModel {
   clipboardMode: "copy" | "cut" | null;
 }
 
-interface GridContextMenuModelInput {
+export interface GridContextMenuModelInput {
   canClearFilter: boolean;
   canEditTableColumns: boolean;
   canCreateFilter: boolean;
   canEditTableRows: boolean;
   canFilterByCellValue: boolean;
-  canInsertClipboardCells: boolean;
-  canPasteSpecial: boolean;
+  clipboard: SpreadsheetClipboard | null;
   clipboardMode: "copy" | "cut" | null;
   cols: number;
   hiddenColumns: Record<number, boolean>;
   hiddenRows: Record<number, boolean>;
   rows: number;
   selection: SelectionState;
-}
-
-export function parseHiddenAxisMap(hiddenAxisKey: string): Record<number, boolean> {
-  return JSON.parse(hiddenAxisKey) as Record<number, boolean>;
 }
 
 function getWholeRowSelectionBounds(
@@ -98,14 +93,13 @@ function hasAdjacentHiddenAxisEntries(
   return (start > 0 && !!hiddenMap[start - 1]) || (end < total - 1 && !!hiddenMap[end + 1]);
 }
 
-export function getGridContextMenuModel({
+export function createGridContextMenuModel({
   canClearFilter,
   canEditTableColumns,
   canCreateFilter,
   canEditTableRows,
   canFilterByCellValue,
-  canInsertClipboardCells,
-  canPasteSpecial,
+  clipboard,
   clipboardMode,
   cols,
   hiddenColumns,
@@ -138,8 +132,8 @@ export function getGridContextMenuModel({
           rows,
         )
       : false,
-    canInsertClipboardCells,
-    canPasteSpecial,
+    canInsertClipboardCells: !!clipboard && !!clipboardMode,
+    canPasteSpecial: !!clipboard && !!clipboardMode,
     canShowHiddenColumns: columnSelectionBounds
       ? hasAdjacentHiddenAxisEntries(
           hiddenColumns,

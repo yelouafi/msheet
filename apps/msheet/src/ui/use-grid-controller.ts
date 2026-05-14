@@ -225,14 +225,10 @@ export function useGridController() {
 
   return {
     interactionLayerProps: {
-      cols,
       contextMenu,
-      hiddenColumnsKey: activeSheetHiddenColumnsKey,
-      hiddenRowsKey: activeSheetHiddenRowsKey,
       layout,
       gridWindow,
       host: rendererRuntimeModel.gridRootHostModel.interactionLayer,
-      rows,
       sheetOverlay: {
         filterHeader: {
           ...sheetOverlayController.filterHeader,

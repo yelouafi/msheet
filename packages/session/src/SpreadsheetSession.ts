@@ -198,6 +198,10 @@ import {
   buildFilterHeaderModels,
   buildFilterHeaderModel,
 } from "./filter-header-model";
+import {
+  createGridContextMenuModel,
+  type GridContextMenuModel,
+} from "./grid-context-menu-model";
 import * as clipboardActions from "./clipboard-actions";
 import * as filterActions from "./filter-actions";
 import * as structuralActions from "./structural-actions";
@@ -458,6 +462,10 @@ export type {
   FilterMenuDraftState,
   FilterMenuMode,
 } from "./filter-menu";
+
+export type {
+  GridContextMenuModel,
+} from "./grid-context-menu-model";
 
 export type { FilterHeaderColumnModel } from "./filter-menu";
 
@@ -4105,6 +4113,26 @@ export class SpreadsheetSession {
 
   showHiddenRows(): boolean {
     return structuralActions.showHiddenRows(this.getStructuralActionContext());
+  }
+
+  getGridContextMenuModel(): GridContextMenuModel {
+    const document = this.engine.getState();
+    const sheet = document.sheets[this.state.activeSheetId];
+
+    return createGridContextMenuModel({
+      canClearFilter: this.canClearRangeFilters(),
+      canCreateFilter: this.canCreateRangeFilter(),
+      canEditTableColumns: this.canEditActiveTableColumns(),
+      canEditTableRows: this.canEditActiveTableRows(),
+      canFilterByCellValue: this.canFilterBySelectedCellValue(),
+      clipboard: this.state.clipboard,
+      clipboardMode: this.state.clipboardMode,
+      cols: document.config.cols,
+      hiddenColumns: sheet?.hiddenColumns ?? {},
+      hiddenRows: sheet?.hiddenRows ?? {},
+      rows: document.config.rows,
+      selection: this.state.selection,
+    });
   }
 
   getFilterHeaderModel(

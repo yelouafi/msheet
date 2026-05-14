@@ -93,6 +93,7 @@ export type {
   FormulaReferenceEditOutput,
   FormulaReferenceEditState,
   FormulaSignatureHelpResult,
+  GridContextMenuModel,
   MergeSelectionMode,
   MergeRegion,
   RectBounds,

@@ -4,28 +4,15 @@ import { useGridContextMenuActions } from "./use-grid-context-menu-actions";
 import { useGridContextMenuModel } from "./use-grid-context-menu-model";
 
 interface GridContextMenuLayerProps {
-  cols: number;
   contextMenu: GridContextMenuState | null;
-  hiddenColumnsKey: string;
-  hiddenRowsKey: string;
   onClose: () => void;
-  rows: number;
 }
 
 export function GridContextMenuLayer({
-  cols,
   contextMenu,
-  hiddenColumnsKey,
-  hiddenRowsKey,
   onClose,
-  rows,
 }: GridContextMenuLayerProps) {
-  const contextMenuModel = useGridContextMenuModel({
-    cols,
-    hiddenColumnsKey,
-    hiddenRowsKey,
-    rows,
-  });
+  const contextMenuModel = useGridContextMenuModel();
   const contextMenuActions = useGridContextMenuActions();
 
   if (!contextMenu) return null;
