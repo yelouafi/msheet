@@ -5,7 +5,7 @@ import {
 export const gridInteractionController = createRendererGridInteractionController();
 
 export {
-  createGridRendererInputFromSessionSnapshot,
+  createGridRendererInputFromSessionAdapter,
   createGridRendererInput,
   createGridVirtualScrollPointHost,
   createGridInteractionController,
@@ -46,7 +46,7 @@ export {
   type GridRendererInputOverlays,
   type GridRendererInputSheetOverlays,
   type GridRendererInputTables,
-  type GridRendererSessionSnapshot,
+  type GridRendererSessionAdapter,
   type GridRendererRuntimeRootInteractionInput,
   type GridRendererRuntimeRootInteractionModel,
   type GridRendererRuntimeInput,

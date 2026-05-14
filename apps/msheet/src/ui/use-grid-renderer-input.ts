@@ -13,6 +13,7 @@ import {
 } from "./grid-renderer-cell-source";
 import { selectGridRendererStoreAdapter } from "./grid-renderer-store-adapter";
 import { selectGridRendererStoreInput } from "./grid-renderer-store-input-selector";
+import { getGridRendererSessionAdapter } from "../store/grid-renderer-session-adapter";
 import type { GridLayoutMetrics } from "./spreadsheet-ui-layout";
 import type {
   CellReadContext,
@@ -21,7 +22,7 @@ import type {
   WorksheetFilterTarget,
 } from "./spreadsheet-ui-session";
 import {
-  createGridRendererInputFromSessionSnapshot,
+  createGridRendererInputFromSessionAdapter,
   type GridFrameFillPreview,
   type GridRendererInput,
   type GridRendererInputSheetOverlays,
@@ -29,7 +30,6 @@ import {
   type TableResizePreview,
 } from "./spreadsheet-ui-renderer";
 import { useGridRendererDerivedInput } from "./use-grid-renderer-derived-input";
-import { useGridRendererSessionSnapshot } from "./use-grid-renderer-session-snapshot";
 
 export type AppGridRendererInput = GridRendererInput<
   CellReadModel,
@@ -70,7 +70,6 @@ export function useGridRendererInput({
     useShallow(selectGridRendererStoreInput),
   );
   const derivedInput = useGridRendererDerivedInput();
-  const sessionSnapshot = useGridRendererSessionSnapshot();
 
   return useMemo(
     () => {
@@ -80,7 +79,7 @@ export function useGridRendererInput({
       }, {
         reader: GRID_RENDERER_CELL_READER,
       });
-      return createGridRendererInputFromSessionSnapshot({
+      return createGridRendererInputFromSessionAdapter({
         borderOverlayKeys: rendererParts.borderOverlayKeys,
         cells: {
           cellSource: createGridRendererCellSource(layout, rendererParts.cells),
@@ -92,7 +91,7 @@ export function useGridRendererInput({
         headers: rendererParts.headers,
         layout,
         referenceHighlights: rendererParts.referenceHighlights,
-        sessionSnapshot,
+        sessionAdapter: getGridRendererSessionAdapter(),
         sheetOverlays,
         tableResizePreview,
       });
@@ -104,7 +103,6 @@ export function useGridRendererInput({
       gridWindow.renderTransaction,
       gridWindow.visibleWindow,
       layout,
-      sessionSnapshot,
       sheetOverlays,
       storeInput,
       tableResizePreview,

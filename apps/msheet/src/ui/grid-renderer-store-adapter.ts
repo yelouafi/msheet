@@ -94,8 +94,6 @@ export function selectGridRendererStoreAdapter(
     locale,
     thousandsSeparator,
   };
-  const activeSheetTables = Object.values(spreadsheetTables)
-    .filter((table) => table.sheetId === activeSheetId);
   const activeSheetName = sheets[activeSheetId]?.name;
   const editingSheetName = editingSheetId
     ? sheets[editingSheetId]?.name
@@ -135,12 +133,6 @@ export function selectGridRendererStoreAdapter(
       activeSheetName,
       editingSheetName,
       formulaRefs,
-    },
-    tables: {
-      activeCell: selection.activeCell,
-      activeSheetId,
-      editingCell,
-      tables: activeSheetTables,
     },
   };
 }
