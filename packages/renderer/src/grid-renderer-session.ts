@@ -61,7 +61,7 @@ export interface GridRendererSessionUiState {
 }
 
 export interface GridRendererSession {
-  getDisplaySettings?: () => GridRendererSessionDisplaySettings;
+  getDisplaySettings: () => GridRendererSessionDisplaySettings;
   getDocumentState: () => GridRendererSessionDocumentState;
   getFormulaRefs?: () => readonly ReferenceHighlight[];
   getRendererUiState?: () => GridRendererSessionUiState;
@@ -151,7 +151,7 @@ export function createGridRendererCellsSourceFromSession<
   reader: CanvasCellSourceReader<TReadModel, TReadContext>,
 ): GridRendererSessionCellsSource<TReadModel, TReadContext> {
   return {
-    displaySettings: getDisplaySettings(session),
+    displaySettings: session.getDisplaySettings(),
     reader,
     renderKey: createGridRendererRenderKeyFromSession(session),
   };
@@ -301,16 +301,4 @@ function getSelectionSpillAnchor(
 
 function areCellCoordsEqual(left: CellCoord, right: CellCoord): boolean {
   return left.row === right.row && left.col === right.col;
-}
-
-function getDisplaySettings(
-  session: GridRendererSession,
-): GridRendererSessionDisplaySettings {
-  return session.getDisplaySettings?.() ?? {
-    dateOrderPreference: "browser",
-    decimalSeparator: "",
-    functionLanguage: "",
-    locale: "en-US",
-    thousandsSeparator: "",
-  };
 }

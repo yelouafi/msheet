@@ -2,23 +2,7 @@ import { useSpreadsheetStore } from "./spreadsheet-store";
 import { session } from "./spreadsheet-runtime";
 
 export const gridRendererSession = {
-  getDisplaySettings: () => {
-    const {
-      dateOrderPreference,
-      decimalSeparator,
-      functionLanguage,
-      locale,
-      thousandsSeparator,
-    } = useSpreadsheetStore.getState();
-
-    return {
-      dateOrderPreference,
-      decimalSeparator,
-      functionLanguage,
-      locale,
-      thousandsSeparator,
-    };
-  },
+  getDisplaySettings: () => session.getDisplaySettings(),
   getDocumentState: () => session.getDocumentState(),
   getFormulaRefs: () => session.getFormulaRefs(),
   getRendererUiState: () => {

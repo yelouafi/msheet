@@ -67,7 +67,6 @@ createGridRendererInputFromSession(gridRendererSession, {
 
 However, `apps/msheet/src/store/grid-renderer-session.ts` is still a transitional facade. It forwards most calls to the raw `session`, but still reads Zustand for:
 
-- display settings
 - `showClipboardOverlay`
 - conditional-format input reference highlights
 
@@ -110,15 +109,15 @@ For example, conditional-format input focus is DOM state. React should report "t
 
 ## Near-Term Plan
 
-1. Move display settings into `SpreadsheetSession`.
+1. Move display settings into `SpreadsheetSession`. Done.
 
-Add a session API such as:
+The session API is:
 
 ```ts
 session.getDisplaySettings()
 ```
 
-It should return locale, function language, date order, decimal separator, and thousands separator from the engine/settings. Then remove `getDisplaySettings` from the app-side `gridRendererSession` facade.
+It returns locale, function language, date order, decimal separator, and thousands separator from the engine/settings. The app-side `gridRendererSession` facade now forwards this directly to session.
 
 2. Move clipboard overlay visibility out of Zustand.
 
@@ -162,7 +161,7 @@ Renderer uses that one semantic API for both normal formula editing and conditio
 
 4. Delete the `gridRendererSession` facade.
 
-Once display settings, clipboard overlay visibility, and active reference highlights are session-owned, React can pass the raw session object into `createGridRendererInputFromSession(...)`.
+Once clipboard overlay visibility and active reference highlights are session-owned, React can pass the raw session object into `createGridRendererInputFromSession(...)`.
 
 5. Revisit the second argument to `createGridRendererInputFromSession`.
 

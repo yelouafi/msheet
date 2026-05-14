@@ -67,6 +67,28 @@ describe("SpreadsheetSession package", () => {
     expect(cellValue(engine, session, 0, 0)).toBe(50);
   });
 
+  it("exposes display settings from the backing engine", () => {
+    const engine = new SpreadsheetEngine({
+      persistence: null,
+      rows: 20,
+      cols: 10,
+      locale: "fr-FR",
+      functionLanguage: "fr",
+      dateOrderPreference: "dmy",
+      decimalSeparator: ",",
+      thousandsSeparator: " ",
+    });
+    const session = new SpreadsheetSession(engine);
+
+    expect(session.getDisplaySettings()).toEqual({
+      dateOrderPreference: "dmy",
+      decimalSeparator: ",",
+      functionLanguage: "fr",
+      locale: "fr-FR",
+      thousandsSeparator: " ",
+    });
+  });
+
   it("replaces the selected editor range when inserting text", () => {
     session.startEditing("=SUM()");
     session.setEditorSelection(5, 5);

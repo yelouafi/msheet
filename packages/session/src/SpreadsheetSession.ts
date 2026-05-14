@@ -49,6 +49,7 @@ import type {
   SpreadsheetSpecialCellKind,
   SpreadsheetDocumentState,
   SpreadsheetEngine,
+  SpreadsheetSettings,
   SpreadsheetTableRemoveDuplicatesResult,
   SpreadsheetTableSortKey,
   SpreadsheetTableSortResult,
@@ -482,6 +483,15 @@ export interface FormulaReferenceEditOutput {
   referenceState: FormulaReferenceEditState;
 }
 
+export type SpreadsheetSessionDisplaySettings = Pick<
+  SpreadsheetSettings,
+  | "dateOrderPreference"
+  | "decimalSeparator"
+  | "functionLanguage"
+  | "locale"
+  | "thousandsSeparator"
+>;
+
 export interface SessionState {
   activeSheetId: string;
   selection: SelectionState;
@@ -741,6 +751,27 @@ export class SpreadsheetSession {
    */
   getDocumentState(): SpreadsheetDocumentState {
     return this.engine.getState();
+  }
+
+  /**
+   * Returns spreadsheet display/formatting settings used by UI renderers.
+   */
+  getDisplaySettings(): SpreadsheetSessionDisplaySettings {
+    const {
+      dateOrderPreference,
+      decimalSeparator,
+      functionLanguage,
+      locale,
+      thousandsSeparator,
+    } = this.engine.getSettings();
+
+    return {
+      dateOrderPreference,
+      decimalSeparator,
+      functionLanguage,
+      locale,
+      thousandsSeparator,
+    };
   }
 
   /**
