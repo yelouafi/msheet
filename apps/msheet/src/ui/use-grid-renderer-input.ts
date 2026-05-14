@@ -17,8 +17,6 @@ import type { GridLayoutMetrics } from "./spreadsheet-ui-layout";
 import type {
   CellReadContext,
   CellReadModel,
-  SpreadsheetTable,
-  SpreadsheetTableTotalFunction,
   WorksheetFilterSort,
   WorksheetFilterTarget,
 } from "./spreadsheet-ui-session";
@@ -36,16 +34,12 @@ export type AppGridRendererInput = GridRendererInput<
   CellReadModel,
   CellReadContext,
   WorksheetFilterTarget,
-  WorksheetFilterSort,
-  SpreadsheetTableTotalFunction,
-  SpreadsheetTable
+  WorksheetFilterSort
 >;
 
 export type AppGridRendererInputSheetOverlays = GridRendererInputSheetOverlays<
   WorksheetFilterTarget,
-  WorksheetFilterSort,
-  SpreadsheetTableTotalFunction,
-  SpreadsheetTable
+  WorksheetFilterSort
 >;
 
 const GRID_RENDERER_CELL_READER: GridRendererCellReader = {

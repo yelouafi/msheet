@@ -27,10 +27,6 @@ import type {
 } from "./sheet-canvas-types";
 import type { TableResizePreview } from "./table-resize-overlay";
 import type {
-  CreateGridTableTotalRowOverlayViewModelInput,
-  GridTableTotalRowOverlayTableSource,
-} from "./table-total-row-overlay-view-model";
-import type {
   FreezePaneMetrics,
   GridRenderTransaction,
 } from "./transaction";
@@ -69,14 +65,8 @@ export type GridRendererInputTables = GridFrameTableModel;
 export interface GridRendererInputSheetOverlays<
   TFilterTarget,
   TSort,
-  TTotalFunction,
-  TTable extends GridTableTotalRowOverlayTableSource<TTotalFunction>,
 > {
   filterHeaderSources: readonly GridFilterHeaderButtonSource<TFilterTarget, TSort>[];
-  tableTotalRow: Omit<
-    CreateGridTableTotalRowOverlayViewModelInput<TTable, TTotalFunction>,
-    "layout" | "renderTransaction"
-  > | null;
 }
 
 export interface GridRendererInput<
@@ -84,9 +74,6 @@ export interface GridRendererInput<
   TReadContext,
   TFilterTarget = unknown,
   TSort = unknown,
-  TTotalFunction = unknown,
-  TTable extends GridTableTotalRowOverlayTableSource<TTotalFunction> =
-    GridTableTotalRowOverlayTableSource<TTotalFunction>,
 > {
   cells: GridRendererInputCells<TReadModel, TReadContext>;
   fillPreview?: GridFrameFillPreview | null;
@@ -97,9 +84,7 @@ export interface GridRendererInput<
   renderTransaction: GridRenderTransaction;
   sheetOverlays: GridRendererInputSheetOverlays<
     TFilterTarget,
-    TSort,
-    TTotalFunction,
-    TTable
+    TSort
   >;
   tables: GridRendererInputTables;
   tableResizePreview?: TableResizePreview | null;
@@ -118,9 +103,6 @@ export interface CreateGridRendererInput<
   TReadContext,
   TFilterTarget = unknown,
   TSort = unknown,
-  TTotalFunction = unknown,
-  TTable extends GridTableTotalRowOverlayTableSource<TTotalFunction> =
-    GridTableTotalRowOverlayTableSource<TTotalFunction>,
 > {
   borderOverlayKeys: GridRendererInputOverlays["borderOverlayKeys"];
   cells: GridRendererInputCells<TReadModel, TReadContext>;
@@ -131,18 +113,14 @@ export interface CreateGridRendererInput<
     TReadModel,
     TReadContext,
     TFilterTarget,
-    TSort,
-    TTotalFunction,
-    TTable
+    TSort
   >["freeze"];
   gridWindow: Pick<
     GridRendererInput<
       TReadModel,
       TReadContext,
       TFilterTarget,
-      TSort,
-      TTotalFunction,
-      TTable
+      TSort
     >,
     "renderTransaction" | "visibleWindow"
   >;
@@ -151,9 +129,7 @@ export interface CreateGridRendererInput<
   referenceHighlights: GridFrameReferenceHighlightModel;
   sheetOverlays?: GridRendererInputSheetOverlays<
     TFilterTarget,
-    TSort,
-    TTotalFunction,
-    TTable
+    TSort
   >;
   tables: GridRendererInputTables;
   tableResizePreview: TableResizePreview | null;
@@ -164,9 +140,6 @@ export function createGridRendererInput<
   TReadContext,
   TFilterTarget = unknown,
   TSort = unknown,
-  TTotalFunction = unknown,
-  TTable extends GridTableTotalRowOverlayTableSource<TTotalFunction> =
-    GridTableTotalRowOverlayTableSource<TTotalFunction>,
 >({
   borderOverlayKeys,
   cells,
@@ -185,16 +158,12 @@ export function createGridRendererInput<
   TReadModel,
   TReadContext,
   TFilterTarget,
-  TSort,
-  TTotalFunction,
-  TTable
+  TSort
 >): GridRendererInput<
   TReadModel,
   TReadContext,
   TFilterTarget,
-  TSort,
-  TTotalFunction,
-  TTable
+  TSort
 > {
   return {
     cells,
@@ -221,7 +190,6 @@ export function createGridRendererInput<
     renderTransaction: gridWindow.renderTransaction,
     sheetOverlays: sheetOverlays ?? {
       filterHeaderSources: [],
-      tableTotalRow: null,
     },
     tables,
     tableResizePreview,

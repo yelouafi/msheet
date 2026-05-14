@@ -112,7 +112,6 @@ describe("grid renderer runtime", () => {
           targetKey: "range:sheet-1",
           targetKind: "range",
         }],
-        tableTotalRow: null,
       },
       tables: {
         activeCell: selection.activeCell,

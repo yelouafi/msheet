@@ -31,7 +31,6 @@ import {
   type GridSheetOverlayViewModel,
 } from "./grid-sheet-overlay-view-model";
 import type { CanvasCellSourceReadModel } from "./sheet-canvas-cell-model";
-import type { GridTableTotalRowOverlayTableSource } from "./table-total-row-overlay-view-model";
 import {
   createGridViewportCanvasModel,
   type GridViewportCanvasModel,
@@ -42,18 +41,13 @@ export interface GridRendererRuntimeInput<
   TReadContext,
   TFilterTarget = unknown,
   TSort = unknown,
-  TTotalFunction = unknown,
-  TTable extends GridTableTotalRowOverlayTableSource<TTotalFunction> =
-    GridTableTotalRowOverlayTableSource<TTotalFunction>,
 > {
   getGrid: () => GridClientPointHost | null;
   input: GridRendererInput<
     TReadModel,
     TReadContext,
     TFilterTarget,
-    TSort,
-    TTotalFunction,
-    TTable
+    TSort
   >;
   paintCacheKey?: unknown;
   scrollbarModel?: GridRootScrollbarModel;
@@ -62,9 +56,6 @@ export interface GridRendererRuntimeInput<
 export interface GridRendererRuntimeModel<
   TFilterTarget = unknown,
   TSort = unknown,
-  TTotalFunction = unknown,
-  TTable extends GridTableTotalRowOverlayTableSource<TTotalFunction> =
-    GridTableTotalRowOverlayTableSource<TTotalFunction>,
 > {
   frameModel: GridFrameModels["frameModel"];
   frameModels: GridFrameModels;
@@ -72,9 +63,7 @@ export interface GridRendererRuntimeModel<
   interactionFrameModel: GridFrameModels["interactionFrameModel"];
   sheetOverlayModel: GridSheetOverlayViewModel<
     TFilterTarget,
-    TSort,
-    TTable,
-    TTotalFunction
+    TSort
   >;
   surfaceResolverModel: GridSurfaceResolverModel;
   viewportCanvasModel: GridViewportCanvasModel;
@@ -149,9 +138,6 @@ export function createGridRendererRuntimeModel<
   TReadContext,
   TFilterTarget = unknown,
   TSort = unknown,
-  TTotalFunction = unknown,
-  TTable extends GridTableTotalRowOverlayTableSource<TTotalFunction> =
-    GridTableTotalRowOverlayTableSource<TTotalFunction>,
 >({
   getGrid,
   input,
@@ -161,10 +147,8 @@ export function createGridRendererRuntimeModel<
   TReadModel,
   TReadContext,
   TFilterTarget,
-  TSort,
-  TTotalFunction,
-  TTable
->): GridRendererRuntimeModel<TFilterTarget, TSort, TTotalFunction, TTable> {
+  TSort
+>): GridRendererRuntimeModel<TFilterTarget, TSort> {
   const frameModels = createGridFrameModelsFromRendererInput(input);
   const gridRootHostModel = createGridRootHostModel({
     layout: input.layout,
@@ -180,6 +164,7 @@ export function createGridRendererRuntimeModel<
       ...input.sheetOverlays,
       layout: input.layout,
       renderTransaction: input.renderTransaction,
+      tableModel: input.tables,
     }),
     surfaceResolverModel: createGridSurfaceResolverModel({
       getGrid,

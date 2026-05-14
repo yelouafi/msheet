@@ -1,13 +1,11 @@
 import { describe, expect, it } from "vitest";
+import type { SpreadsheetTable } from "@msheet/core/types";
 import { buildGridLayoutMetrics } from "@msheet/grid-layout";
 import {
   createGridSheetOverlayViewModel,
   type GridFilterHeaderButtonSource,
-  type GridTableTotalRowOverlayTableSource,
 } from "../index";
 import { buildGridRenderTransaction } from "../transaction";
-
-type TotalFunction = "none" | "sum";
 
 const chrome = {
   columnHeaderHeight: 24,
@@ -48,10 +46,10 @@ describe("grid sheet overlay view model", () => {
       filterHeaderSources: [filterHeaderSource],
       layout,
       renderTransaction,
-      tableTotalRow: {
+      tableModel: {
         activeCell: { row: 3, col: 2 },
         activeSheetId: "sheet-1",
-        defaultTotalFunction: "none",
+        editingCell: null,
         tables: [table],
       },
     });
@@ -96,14 +94,16 @@ describe("grid sheet overlay view model", () => {
   });
 });
 
-function createTable(): GridTableTotalRowOverlayTableSource<TotalFunction> {
+function createTable(): SpreadsheetTable {
   return {
     columns: [
-      {},
-      { total: { function: "sum" } },
-      {},
+      { id: "column-1", index: 0, name: "Name" },
+      { id: "column-2", index: 1, name: "Amount", total: { function: "sum" } },
+      { id: "column-3", index: 2, name: "Date" },
     ],
+    hasHeaders: true,
     id: "table-1",
+    name: "Table1",
     range: {
       start: { row: 1, col: 1 },
       end: { row: 3, col: 3 },

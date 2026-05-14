@@ -1,13 +1,16 @@
+import type {
+  SpreadsheetTable,
+  SpreadsheetTableTotalFunction,
+} from "@msheet/core/types";
 import type { GridLayoutMetrics } from "@msheet/grid-layout";
 import {
   createGridFilterHeaderButtonViewModels,
   type GridFilterHeaderButtonSource,
   type GridFilterHeaderButtonViewModel,
 } from "./filter-header-overlay-view-model";
+import type { GridFrameTableModel } from "./grid-frame-model";
 import {
   createGridTableTotalRowOverlayViewModel,
-  type CreateGridTableTotalRowOverlayViewModelInput,
-  type GridTableTotalRowOverlayTableSource,
   type GridTableTotalRowOverlayViewModel,
 } from "./table-total-row-overlay-view-model";
 import type { GridRenderTransaction } from "./transaction";
@@ -15,56 +18,53 @@ import type { GridRenderTransaction } from "./transaction";
 export interface GridSheetOverlayViewModel<
   TFilterTarget,
   TSort,
-  TTable,
-  TTotalFunction,
 > {
   filterHeaderButtons: GridFilterHeaderButtonViewModel<TFilterTarget, TSort>[];
-  tableTotalRowPicker: GridTableTotalRowOverlayViewModel<TTable, TTotalFunction> | null;
+  tableTotalRowPicker: GridTableTotalRowOverlayViewModel<
+    SpreadsheetTable,
+    SpreadsheetTableTotalFunction
+  > | null;
 }
 
 export interface CreateGridSheetOverlayViewModelInput<
   TFilterTarget,
   TSort,
-  TTable extends GridTableTotalRowOverlayTableSource<TTotalFunction>,
-  TTotalFunction,
 > {
   filterHeaderSources?: readonly GridFilterHeaderButtonSource<TFilterTarget, TSort>[];
   layout: GridLayoutMetrics;
   renderTransaction: GridRenderTransaction;
-  tableTotalRow?: Omit<
-    CreateGridTableTotalRowOverlayViewModelInput<TTable, TTotalFunction>,
-    "layout" | "renderTransaction"
-  > | null;
+  tableModel: GridFrameTableModel;
 }
 
 export function createGridSheetOverlayViewModel<
   TFilterTarget,
   TSort,
-  TTable extends GridTableTotalRowOverlayTableSource<TTotalFunction>,
-  TTotalFunction,
 >({
   filterHeaderSources = [],
   layout,
   renderTransaction,
-  tableTotalRow = null,
+  tableModel,
 }: CreateGridSheetOverlayViewModelInput<
   TFilterTarget,
-  TSort,
-  TTable,
-  TTotalFunction
->): GridSheetOverlayViewModel<TFilterTarget, TSort, TTable, TTotalFunction> {
+  TSort
+>): GridSheetOverlayViewModel<TFilterTarget, TSort> {
   return {
     filterHeaderButtons: createGridFilterHeaderButtonViewModels({
       layout,
       renderTransaction,
       sources: filterHeaderSources,
     }),
-    tableTotalRowPicker: tableTotalRow
-      ? createGridTableTotalRowOverlayViewModel({
-          ...tableTotalRow,
-          layout,
-          renderTransaction,
-        })
-      : null,
+    tableTotalRowPicker: createGridTableTotalRowOverlayViewModel<
+      SpreadsheetTable,
+      SpreadsheetTableTotalFunction
+    >({
+      activeCell: tableModel.activeCell,
+      activeSheetId: tableModel.activeSheetId,
+      defaultTotalFunction: "none",
+      editingCell: tableModel.editingCell,
+      layout,
+      renderTransaction,
+      tables: tableModel.tables,
+    }),
   };
 }

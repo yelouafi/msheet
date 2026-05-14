@@ -43,11 +43,7 @@ export function useGridSheetOverlayModel({
     menu,
   });
   const {
-    activeCell,
-    activeSheetId,
-    editingCell,
     setTableColumnTotal,
-    tables,
   } = useTableTotalRowOverlayStoreBridge();
 
   useEffect(() => {
@@ -62,20 +58,9 @@ export function useGridSheetOverlayModel({
   const input = useMemo<AppGridRendererInputSheetOverlays>(
     () => ({
       filterHeaderSources,
-      tableTotalRow: {
-        activeCell,
-        activeSheetId,
-        defaultTotalFunction: "none",
-        editingCell,
-        tables,
-      },
     }),
     [
-      activeCell,
-      activeSheetId,
-      editingCell,
       filterHeaderSources,
-      tables,
     ],
   );
 

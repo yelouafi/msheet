@@ -50,7 +50,6 @@ import {
 } from "./grid-window-runtime-controller";
 import type { GridWindowModel } from "./grid-window-model";
 import type { CanvasCellSourceReadModel } from "./sheet-canvas-cell-model";
-import type { GridTableTotalRowOverlayTableSource } from "./table-total-row-overlay-view-model";
 import type {
   FreezePaneMetrics,
   RenderSurfaceChrome,
@@ -392,23 +391,16 @@ export interface GridRuntime<
     TReadContext,
     TFilterTarget = unknown,
     TSort = unknown,
-    TTotalFunction = unknown,
-    TTable extends GridTableTotalRowOverlayTableSource<TTotalFunction> =
-      GridTableTotalRowOverlayTableSource<TTotalFunction>,
   >(
     input: GridRendererRuntimeInput<
       TReadModel,
       TReadContext,
       TFilterTarget,
-      TSort,
-      TTotalFunction,
-      TTable
+      TSort
     >,
   ) => GridRendererRuntimeModel<
     TFilterTarget,
-    TSort,
-    TTotalFunction,
-    TTable
+    TSort
   >;
 }
 
@@ -817,17 +809,12 @@ export function createGridRuntime<
       TReadContext,
       TFilterTarget = unknown,
       TSort = unknown,
-      TTotalFunction = unknown,
-      TTable extends GridTableTotalRowOverlayTableSource<TTotalFunction> =
-        GridTableTotalRowOverlayTableSource<TTotalFunction>,
     >(
       input: GridRendererRuntimeInput<
         TReadModel,
         TReadContext,
         TFilterTarget,
-        TSort,
-        TTotalFunction,
-        TTable
+        TSort
       >,
     ) => {
       assertNotDisposed(status);
@@ -835,9 +822,7 @@ export function createGridRuntime<
         TReadModel,
         TReadContext,
         TFilterTarget,
-        TSort,
-        TTotalFunction,
-        TTable
+        TSort
       >(input);
       rendererModel = nextModel;
       requestRepaint();
