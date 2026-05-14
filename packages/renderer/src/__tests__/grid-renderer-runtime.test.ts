@@ -102,15 +102,21 @@ describe("grid renderer runtime", () => {
         formulaRefs: [],
       },
       sheetOverlays: {
-        filterHeaderSources: [{
-          col: 1,
-          filtered: true,
-          headerLabel: "Status",
-          headerRow: 0,
-          sorted: false,
-          target: "range-filter",
-          targetKey: "range:sheet-1",
-          targetKind: "range",
+        filterHeaders: [{
+          bounds: {
+            topLeft: { row: 0, col: 0 },
+            bottomRight: { row: 5, col: 2 },
+          },
+          columns: [{
+            col: 1,
+            filtered: true,
+            headerLabel: "Status",
+            sorted: false,
+          }],
+          target: {
+            kind: "range",
+            sheetId: "sheet-1",
+          },
         }],
       },
       tables: {
@@ -151,7 +157,10 @@ describe("grid renderer runtime", () => {
       filtered: true,
       headerLabel: "Status",
       id: "filter-header-button:range:sheet-1:1",
-      target: "range-filter",
+      target: {
+        kind: "range",
+        sheetId: "sheet-1",
+      },
       targetKey: "range:sheet-1",
     });
     expect(runtime.surfaceResolverModel.getCellFromPoint(

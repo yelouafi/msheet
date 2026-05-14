@@ -30,6 +30,7 @@ import {
   createGridSheetOverlayViewModel,
   type GridSheetOverlayViewModel,
 } from "./grid-sheet-overlay-view-model";
+import type { GridFilterHeaderTarget } from "./filter-header-overlay-view-model";
 import type { CanvasCellSourceReadModel } from "./sheet-canvas-cell-model";
 import {
   createGridViewportCanvasModel,
@@ -39,7 +40,7 @@ import {
 export interface GridRendererRuntimeInput<
   TReadModel extends CanvasCellSourceReadModel,
   TReadContext,
-  TFilterTarget = unknown,
+  TFilterTarget extends GridFilterHeaderTarget = GridFilterHeaderTarget,
   TSort = unknown,
 > {
   getGrid: () => GridClientPointHost | null;
@@ -54,7 +55,7 @@ export interface GridRendererRuntimeInput<
 }
 
 export interface GridRendererRuntimeModel<
-  TFilterTarget = unknown,
+  TFilterTarget extends GridFilterHeaderTarget = GridFilterHeaderTarget,
   TSort = unknown,
 > {
   frameModel: GridFrameModels["frameModel"];
@@ -136,7 +137,7 @@ export interface GridRendererRuntimeRootInteractionModel<
 export function createGridRendererRuntimeModel<
   TReadModel extends CanvasCellSourceReadModel,
   TReadContext,
-  TFilterTarget = unknown,
+  TFilterTarget extends GridFilterHeaderTarget = GridFilterHeaderTarget,
   TSort = unknown,
 >({
   getGrid,

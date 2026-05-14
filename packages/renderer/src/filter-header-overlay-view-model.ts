@@ -1,3 +1,4 @@
+import type { RectBounds } from "@msheet/core/bounds";
 import {
   getCellLayoutRect,
   type GridLayoutMetrics,
@@ -15,19 +16,38 @@ const TABLE_FILTER_BUTTON_RIGHT_INSET = 1;
 
 export type GridFilterHeaderTargetKind = "range" | "table";
 
-export interface GridFilterHeaderButtonSource<TTarget, TSort> {
+export type GridFilterHeaderTarget =
+  | {
+      kind: "range";
+      sheetId: string;
+    }
+  | {
+      kind: "table";
+      sheetId: string;
+      tableId: string;
+    };
+
+export interface GridFilterHeaderColumnModel<TSort = unknown> {
   col: number;
   filtered: boolean;
   headerLabel: string;
-  headerRow: number;
   sorted: boolean;
   sort?: TSort;
-  target: TTarget;
-  targetKey: string;
-  targetKind: GridFilterHeaderTargetKind;
 }
 
-export interface GridFilterHeaderButtonViewModel<TTarget, TSort> {
+export interface GridFilterHeaderModel<
+  TTarget extends GridFilterHeaderTarget = GridFilterHeaderTarget,
+  TSort = unknown,
+> {
+  bounds: RectBounds;
+  columns: readonly GridFilterHeaderColumnModel<TSort>[];
+  target: TTarget;
+}
+
+export interface GridFilterHeaderButtonViewModel<
+  TTarget extends GridFilterHeaderTarget = GridFilterHeaderTarget,
+  TSort = unknown,
+> {
   col: number;
   filtered: boolean;
   headerLabel: string;
@@ -41,57 +61,72 @@ export interface GridFilterHeaderButtonViewModel<TTarget, TSort> {
 }
 
 export interface CreateGridFilterHeaderButtonViewModelsInput<
-  TTarget,
+  TTarget extends GridFilterHeaderTarget,
   TSort,
 > {
+  filterHeaders: readonly GridFilterHeaderModel<TTarget, TSort>[];
   layout: GridLayoutMetrics;
   renderTransaction: GridRenderTransaction;
-  sources: readonly GridFilterHeaderButtonSource<TTarget, TSort>[];
 }
 
-export function createGridFilterHeaderButtonViewModels<TTarget, TSort>({
+export function createGridFilterHeaderButtonViewModels<
+  TTarget extends GridFilterHeaderTarget,
+  TSort,
+>({
+  filterHeaders,
   layout,
   renderTransaction,
-  sources,
 }: CreateGridFilterHeaderButtonViewModelsInput<
   TTarget,
   TSort
 >): GridFilterHeaderButtonViewModel<TTarget, TSort>[] {
   const models: GridFilterHeaderButtonViewModel<TTarget, TSort>[] = [];
 
-  for (const source of sources) {
-    const anchorRect = getCellLayoutRect(layout, {
-      row: source.headerRow,
-      col: source.col,
-    });
-    const buttonModel = createFilterHeaderButtonModel({
-      anchorRect,
-      renderTransaction,
-      targetKind: source.targetKind,
-    });
-    if (!buttonModel) continue;
+  for (const filterHeader of filterHeaders) {
+    const targetKey = getGridFilterHeaderTargetKey(filterHeader.target);
 
-    const rect = getOverlayHostLocalRect({
-      model: buttonModel,
-      renderTransaction,
-    });
-    if (!rect) continue;
+    for (const column of filterHeader.columns) {
+      const anchorRect = getCellLayoutRect(layout, {
+        row: filterHeader.bounds.topLeft.row,
+        col: column.col,
+      });
+      const buttonModel = createFilterHeaderButtonModel({
+        anchorRect,
+        renderTransaction,
+        targetKind: filterHeader.target.kind,
+      });
+      if (!buttonModel) continue;
 
-    models.push({
-      col: source.col,
-      filtered: source.filtered,
-      headerLabel: source.headerLabel,
-      id: `filter-header-button:${source.targetKey}:${source.col}`,
-      kind: "filter-header-button",
-      rect,
-      sorted: source.sorted,
-      ...(source.sort !== undefined ? { sort: source.sort } : {}),
-      target: source.target,
-      targetKey: source.targetKey,
-    });
+      const rect = getOverlayHostLocalRect({
+        model: buttonModel,
+        renderTransaction,
+      });
+      if (!rect) continue;
+
+      models.push({
+        col: column.col,
+        filtered: column.filtered,
+        headerLabel: column.headerLabel,
+        id: `filter-header-button:${targetKey}:${column.col}`,
+        kind: "filter-header-button",
+        rect,
+        sorted: column.sorted,
+        ...(column.sort !== undefined ? { sort: column.sort } : {}),
+        target: filterHeader.target,
+        targetKey,
+      });
+    }
   }
 
   return models;
+}
+
+export function getGridFilterHeaderTargetKey(
+  target: GridFilterHeaderTarget,
+): string {
+  return target.kind === "range"
+    ? `range:${target.sheetId}`
+    : `table:${target.sheetId}:${target.tableId}`;
 }
 
 function createFilterHeaderButtonModel({

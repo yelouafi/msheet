@@ -3,7 +3,6 @@ import type { SpreadsheetTable } from "@msheet/core/types";
 import { buildGridLayoutMetrics } from "@msheet/grid-layout";
 import {
   createGridSheetOverlayViewModel,
-  type GridFilterHeaderButtonSource,
 } from "../index";
 import { buildGridRenderTransaction } from "../transaction";
 
@@ -31,19 +30,23 @@ describe("grid sheet overlay view model", () => {
       },
     });
     const table = createTable();
-    const filterHeaderSource: GridFilterHeaderButtonSource<string, null> = {
-      col: 3,
-      filtered: true,
-      headerLabel: "Amount",
-      headerRow: 0,
-      sorted: false,
-      target: "range-filter",
-      targetKey: "range:sheet-1",
-      targetKind: "range",
-    };
-
     const model = createGridSheetOverlayViewModel({
-      filterHeaderSources: [filterHeaderSource],
+      filterHeaders: [{
+        bounds: {
+          topLeft: { row: 0, col: 1 },
+          bottomRight: { row: 5, col: 3 },
+        },
+        columns: [{
+          col: 3,
+          filtered: true,
+          headerLabel: "Amount",
+          sorted: false,
+        }],
+        target: {
+          kind: "range",
+          sheetId: "sheet-1",
+        },
+      }],
       layout,
       renderTransaction,
       tableModel: {
@@ -67,7 +70,10 @@ describe("grid sheet overlay view model", () => {
         width: 18,
       },
       sorted: false,
-      target: "range-filter",
+      target: {
+        kind: "range",
+        sheetId: "sheet-1",
+      },
       targetKey: "range:sheet-1",
     }]);
     expect(model.tableTotalRowPicker).toMatchObject({

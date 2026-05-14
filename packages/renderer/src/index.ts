@@ -659,9 +659,12 @@ export {
 } from "./selection-overlay";
 export {
   createGridFilterHeaderButtonViewModels,
+  getGridFilterHeaderTargetKey,
   type CreateGridFilterHeaderButtonViewModelsInput,
-  type GridFilterHeaderButtonSource,
   type GridFilterHeaderButtonViewModel,
+  type GridFilterHeaderColumnModel,
+  type GridFilterHeaderModel,
+  type GridFilterHeaderTarget,
   type GridFilterHeaderTargetKind,
 } from "./filter-header-overlay-view-model";
 export {

@@ -49,6 +49,7 @@ import {
   type GridWindowRuntimeController,
 } from "./grid-window-runtime-controller";
 import type { GridWindowModel } from "./grid-window-model";
+import type { GridFilterHeaderTarget } from "./filter-header-overlay-view-model";
 import type { CanvasCellSourceReadModel } from "./sheet-canvas-cell-model";
 import type {
   FreezePaneMetrics,
@@ -389,7 +390,7 @@ export interface GridRuntime<
   update: <
     TReadModel extends CanvasCellSourceReadModel,
     TReadContext,
-    TFilterTarget = unknown,
+    TFilterTarget extends GridFilterHeaderTarget = GridFilterHeaderTarget,
     TSort = unknown,
   >(
     input: GridRendererRuntimeInput<
@@ -807,7 +808,7 @@ export function createGridRuntime<
     update: <
       TReadModel extends CanvasCellSourceReadModel,
       TReadContext,
-      TFilterTarget = unknown,
+      TFilterTarget extends GridFilterHeaderTarget = GridFilterHeaderTarget,
       TSort = unknown,
     >(
       input: GridRendererRuntimeInput<

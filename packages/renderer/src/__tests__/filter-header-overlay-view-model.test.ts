@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { buildGridLayoutMetrics } from "@msheet/grid-layout";
 import {
   createGridFilterHeaderButtonViewModels,
-  type GridFilterHeaderButtonSource,
+  type GridFilterHeaderModel,
 } from "../filter-header-overlay-view-model";
 import { buildGridRenderTransaction } from "../transaction";
 
@@ -29,21 +29,27 @@ describe("filter header overlay view model", () => {
         width: 260,
       },
     });
-    const sources: GridFilterHeaderButtonSource<string, null>[] = [{
-      col: 3,
-      filtered: true,
-      headerLabel: "Amount",
-      headerRow: 0,
-      sorted: false,
-      target: "range-filter",
-      targetKey: "range:sheet-1",
-      targetKind: "range",
+    const filterHeaders: GridFilterHeaderModel[] = [{
+      bounds: {
+        topLeft: { row: 0, col: 1 },
+        bottomRight: { row: 5, col: 3 },
+      },
+      columns: [{
+        col: 3,
+        filtered: true,
+        headerLabel: "Amount",
+        sorted: false,
+      }],
+      target: {
+        kind: "range",
+        sheetId: "sheet-1",
+      },
     }];
 
     expect(createGridFilterHeaderButtonViewModels({
+      filterHeaders,
       layout,
       renderTransaction,
-      sources,
     })).toEqual([{
       col: 3,
       filtered: true,
@@ -57,7 +63,10 @@ describe("filter header overlay view model", () => {
         width: 18,
       },
       sorted: false,
-      target: "range-filter",
+      target: {
+        kind: "range",
+        sheetId: "sheet-1",
+      },
       targetKey: "range:sheet-1",
     }]);
   });
@@ -80,29 +89,39 @@ describe("filter header overlay view model", () => {
       },
     });
     const common = {
-      col: 0,
-      filtered: false,
-      headerLabel: "Product",
-      headerRow: 0,
-      sorted: false,
-      target: "filter",
-      targetKey: "filter",
+      bounds: {
+        topLeft: { row: 0, col: 0 },
+        bottomRight: { row: 1, col: 1 },
+      },
+      columns: [{
+        col: 0,
+        filtered: false,
+        headerLabel: "Product",
+        sorted: false,
+      }],
     };
     const rangeButton = createGridFilterHeaderButtonViewModels({
+      filterHeaders: [{
+        ...common,
+        target: {
+          kind: "range",
+          sheetId: "sheet-1",
+        },
+      }],
       layout,
       renderTransaction,
-      sources: [{
-        ...common,
-        targetKind: "range",
-      }],
     })[0];
     const tableButton = createGridFilterHeaderButtonViewModels({
+      filterHeaders: [{
+        ...common,
+        target: {
+          kind: "table",
+          sheetId: "sheet-1",
+          tableId: "table-1",
+        },
+      }],
       layout,
       renderTransaction,
-      sources: [{
-        ...common,
-        targetKind: "table",
-      }],
     })[0];
 
     expect(tableButton?.rect.top).toBeGreaterThan(rangeButton?.rect.top ?? 0);

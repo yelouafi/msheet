@@ -13,7 +13,10 @@ import type {
   GridFrameFillPreview,
   GridFrameSnapshotSourceSections,
 } from "./grid-frame-snapshot";
-import type { GridFilterHeaderButtonSource } from "./filter-header-overlay-view-model";
+import type {
+  GridFilterHeaderModel,
+  GridFilterHeaderTarget,
+} from "./filter-header-overlay-view-model";
 import type { HeaderSelectionState } from "./header-canvas";
 import {
   createCanvasCellSourceProvider,
@@ -63,16 +66,16 @@ export interface GridRendererInputOverlays {
 export type GridRendererInputTables = GridFrameTableModel;
 
 export interface GridRendererInputSheetOverlays<
-  TFilterTarget,
+  TFilterTarget extends GridFilterHeaderTarget,
   TSort,
 > {
-  filterHeaderSources: readonly GridFilterHeaderButtonSource<TFilterTarget, TSort>[];
+  filterHeaders: readonly GridFilterHeaderModel<TFilterTarget, TSort>[];
 }
 
 export interface GridRendererInput<
   TReadModel extends CanvasCellSourceReadModel,
   TReadContext,
-  TFilterTarget = unknown,
+  TFilterTarget extends GridFilterHeaderTarget = GridFilterHeaderTarget,
   TSort = unknown,
 > {
   cells: GridRendererInputCells<TReadModel, TReadContext>;
@@ -101,7 +104,7 @@ export interface GridRendererInputClipboardInput {
 export interface CreateGridRendererInput<
   TReadModel extends CanvasCellSourceReadModel,
   TReadContext,
-  TFilterTarget = unknown,
+  TFilterTarget extends GridFilterHeaderTarget = GridFilterHeaderTarget,
   TSort = unknown,
 > {
   borderOverlayKeys: GridRendererInputOverlays["borderOverlayKeys"];
@@ -138,7 +141,7 @@ export interface CreateGridRendererInput<
 export function createGridRendererInput<
   TReadModel extends CanvasCellSourceReadModel,
   TReadContext,
-  TFilterTarget = unknown,
+  TFilterTarget extends GridFilterHeaderTarget = GridFilterHeaderTarget,
   TSort = unknown,
 >({
   borderOverlayKeys,
@@ -189,7 +192,7 @@ export function createGridRendererInput<
     },
     renderTransaction: gridWindow.renderTransaction,
     sheetOverlays: sheetOverlays ?? {
-      filterHeaderSources: [],
+      filterHeaders: [],
     },
     tables,
     tableResizePreview,

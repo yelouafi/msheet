@@ -5,7 +5,8 @@ import type {
 import type { GridLayoutMetrics } from "@msheet/grid-layout";
 import {
   createGridFilterHeaderButtonViewModels,
-  type GridFilterHeaderButtonSource,
+  type GridFilterHeaderModel,
+  type GridFilterHeaderTarget,
   type GridFilterHeaderButtonViewModel,
 } from "./filter-header-overlay-view-model";
 import type { GridFrameTableModel } from "./grid-frame-model";
@@ -16,7 +17,7 @@ import {
 import type { GridRenderTransaction } from "./transaction";
 
 export interface GridSheetOverlayViewModel<
-  TFilterTarget,
+  TFilterTarget extends GridFilterHeaderTarget,
   TSort,
 > {
   filterHeaderButtons: GridFilterHeaderButtonViewModel<TFilterTarget, TSort>[];
@@ -27,20 +28,20 @@ export interface GridSheetOverlayViewModel<
 }
 
 export interface CreateGridSheetOverlayViewModelInput<
-  TFilterTarget,
+  TFilterTarget extends GridFilterHeaderTarget,
   TSort,
 > {
-  filterHeaderSources?: readonly GridFilterHeaderButtonSource<TFilterTarget, TSort>[];
+  filterHeaders?: readonly GridFilterHeaderModel<TFilterTarget, TSort>[];
   layout: GridLayoutMetrics;
   renderTransaction: GridRenderTransaction;
   tableModel: GridFrameTableModel;
 }
 
 export function createGridSheetOverlayViewModel<
-  TFilterTarget,
+  TFilterTarget extends GridFilterHeaderTarget,
   TSort,
 >({
-  filterHeaderSources = [],
+  filterHeaders = [],
   layout,
   renderTransaction,
   tableModel,
@@ -50,9 +51,9 @@ export function createGridSheetOverlayViewModel<
 >): GridSheetOverlayViewModel<TFilterTarget, TSort> {
   return {
     filterHeaderButtons: createGridFilterHeaderButtonViewModels({
+      filterHeaders,
       layout,
       renderTransaction,
-      sources: filterHeaderSources,
     }),
     tableTotalRowPicker: createGridTableTotalRowOverlayViewModel<
       SpreadsheetTable,

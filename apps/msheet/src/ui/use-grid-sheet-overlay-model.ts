@@ -4,7 +4,6 @@ import type {
   FilterCellDisplayResolver,
 } from "./spreadsheet-ui-session";
 import {
-  getFilterHeaderOverlaySources,
   getFilterHeaderTargetKey,
 } from "./filter-header-overlay-columns";
 import { useFilterHeaderMenuState } from "./use-filter-header-menu-state";
@@ -50,17 +49,12 @@ export function useGridSheetOverlayModel({
     syncMenuToFilterBounds(filterHeaderModels);
   }, [filterHeaderModels, syncMenuToFilterBounds]);
 
-  const filterHeaderSources = useMemo(
-    () => getFilterHeaderOverlaySources(filterHeaderModels),
-    [filterHeaderModels],
-  );
-
   const input = useMemo<AppGridRendererInputSheetOverlays>(
     () => ({
-      filterHeaderSources,
+      filterHeaders: filterHeaderModels,
     }),
     [
-      filterHeaderSources,
+      filterHeaderModels,
     ],
   );
 
