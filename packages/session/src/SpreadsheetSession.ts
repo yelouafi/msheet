@@ -468,7 +468,6 @@ export type {
   GridContextMenuCommand,
   GridContextMenuCommandItem,
   GridContextMenuCommandItemKind,
-  GridContextMenuCommandModel,
   GridContextMenuItem,
   GridContextMenuKind,
   GridContextMenuModel,
@@ -476,7 +475,6 @@ export type {
   GridContextMenuPasteSpecialModeItem,
   GridContextMenuSection,
   GridContextMenuSectionKind,
-  GridContextMenuSectionVisibility,
   GridContextMenuTableStructuralItem,
 } from "./grid-context-menu-model";
 

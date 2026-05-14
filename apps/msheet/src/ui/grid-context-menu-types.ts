@@ -2,7 +2,6 @@ import type {
   GridContextMenuCommand,
   GridContextMenuCommandItem,
   GridContextMenuCommandItemKind,
-  GridContextMenuCommandModel,
   GridContextMenuItem,
   GridContextMenuKind,
   GridContextMenuModel,
@@ -10,7 +9,6 @@ import type {
   GridContextMenuPasteSpecialModeItem,
   GridContextMenuSection,
   GridContextMenuSectionKind,
-  GridContextMenuSectionVisibility,
   GridContextMenuTableStructuralItem,
 } from "./spreadsheet-ui-session";
 
@@ -18,7 +16,6 @@ export type {
   GridContextMenuCommand,
   GridContextMenuCommandItem,
   GridContextMenuCommandItemKind,
-  GridContextMenuCommandModel,
   GridContextMenuItem,
   GridContextMenuKind,
   GridContextMenuModel,
@@ -26,7 +23,6 @@ export type {
   GridContextMenuPasteSpecialModeItem,
   GridContextMenuSection,
   GridContextMenuSectionKind,
-  GridContextMenuSectionVisibility,
   GridContextMenuTableStructuralItem,
 };
 

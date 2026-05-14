@@ -1602,33 +1602,39 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
     });
   });
 
-  it("derives grid context menu availability from session state", () => {
+  it("derives grid context menu sections from session state", () => {
     const sheetId = activeSheetId(session);
 
     session.setSelection({ row: 2, col: 0 }, { row: 2, col: 9 });
     const rowContextMenuModel = session.getGridContextMenuModel("row");
-    expect(rowContextMenuModel).toMatchObject({
-      canHideRows: true,
-      canShowHiddenRows: false,
-      canStructuralEdit: true,
-      commands: {
-        copy: { kind: "copy" },
-        insertClipboardCells: { kind: "insertClipboardCells", shift: "down" },
-        pasteSpecialModes: ["values", "formats", "formula"],
-      },
-      visibility: {
-        showColumnActions: false,
-        showRowActions: true,
-        showRowVisibilityActions: true,
-        showStructuralActions: true,
-      },
-    });
     expect(rowContextMenuModel.sections.map((section) => section.kind)).toEqual([
       "clipboard",
       "clear",
       "rowVisibility",
       "rowStructural",
     ]);
+    expect(rowContextMenuModel.sections.find((section) => section.kind === "clipboard"))
+      .toMatchObject({
+        items: [
+          { kind: "cut", command: { kind: "cut" }, enabled: true },
+          { kind: "copy", command: { kind: "copy" }, enabled: true },
+          { kind: "paste", command: { kind: "paste" }, enabled: true },
+          {
+            kind: "insertClipboardCells",
+            command: { kind: "insertClipboardCells", shift: "down" },
+            enabled: false,
+          },
+          {
+            kind: "pasteSpecial",
+            enabled: false,
+            items: [
+              { kind: "pasteSpecialMode", mode: "values", enabled: false },
+              { kind: "pasteSpecialMode", mode: "formats", enabled: false },
+              { kind: "pasteSpecialMode", mode: "formula", enabled: false },
+            ],
+          },
+        ],
+      });
     expect(rowContextMenuModel.sections.find((section) => section.kind === "rowVisibility"))
       .toMatchObject({
         items: [{ kind: "hideRows", enabled: true }],
@@ -1644,13 +1650,6 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
 
     expect(engine.hideRows(sheetId, 1)).toBe(true);
     const rowContextMenuModelWithHiddenNeighbor = session.getGridContextMenuModel("row");
-    expect(rowContextMenuModelWithHiddenNeighbor).toMatchObject({
-      canHideRows: true,
-      canShowHiddenRows: true,
-      visibility: {
-        showRowVisibilityActions: true,
-      },
-    });
     expect(
       rowContextMenuModelWithHiddenNeighbor.sections.find(
         (section) => section.kind === "rowVisibility",
@@ -1664,26 +1663,35 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
 
     session.setSelection({ row: 0, col: 2 }, { row: 19, col: 2 });
     const columnContextMenuModel = session.getGridContextMenuModel("column");
-    expect(columnContextMenuModel).toMatchObject({
-      canHideColumns: true,
-      canShowHiddenColumns: false,
-      commands: {
-        insertClipboardCells: { kind: "insertClipboardCells", shift: "right" },
-        pasteSpecialModes: ["values", "formats", "formula", "column-width"],
-      },
-      visibility: {
-        showColumnActions: true,
-        showColumnVisibilityActions: true,
-        showRowActions: false,
-        showStructuralActions: true,
-      },
-    });
     expect(columnContextMenuModel.sections.map((section) => section.kind)).toEqual([
       "clipboard",
       "clear",
       "columnVisibility",
       "columnStructural",
     ]);
+    expect(columnContextMenuModel.sections.find((section) => section.kind === "clipboard"))
+      .toMatchObject({
+        items: [
+          { kind: "cut", command: { kind: "cut" }, enabled: true },
+          { kind: "copy", command: { kind: "copy" }, enabled: true },
+          { kind: "paste", command: { kind: "paste" }, enabled: true },
+          {
+            kind: "insertClipboardCells",
+            command: { kind: "insertClipboardCells", shift: "right" },
+            enabled: false,
+          },
+          {
+            kind: "pasteSpecial",
+            enabled: false,
+            items: [
+              { kind: "pasteSpecialMode", mode: "values", enabled: false },
+              { kind: "pasteSpecialMode", mode: "formats", enabled: false },
+              { kind: "pasteSpecialMode", mode: "formula", enabled: false },
+              { kind: "pasteSpecialMode", mode: "column-width", enabled: false },
+            ],
+          },
+        ],
+      });
     expect(columnContextMenuModel.sections.find((section) => section.kind === "columnVisibility"))
       .toMatchObject({
         items: [{ kind: "hideColumns", enabled: true }],
@@ -1699,13 +1707,6 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
 
     expect(engine.hideColumns(sheetId, 1)).toBe(true);
     const columnContextMenuModelWithHiddenNeighbor = session.getGridContextMenuModel("column");
-    expect(columnContextMenuModelWithHiddenNeighbor).toMatchObject({
-      canHideColumns: true,
-      canShowHiddenColumns: true,
-      visibility: {
-        showColumnVisibilityActions: true,
-      },
-    });
     expect(
       columnContextMenuModelWithHiddenNeighbor.sections.find(
         (section) => section.kind === "columnVisibility",
@@ -1720,30 +1721,29 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
     session.copy();
     const cellContextMenuModel = session.getGridContextMenuModel("cell");
     expect(cellContextMenuModel).toMatchObject({
-      canInsertClipboardCells: true,
-      canPasteSpecial: true,
       clipboardMode: "copy",
-      commands: {
-        pasteSpecialModes: ["values", "formats", "formula", "column-width"],
-      },
-      visibility: {
-        showColumnActions: true,
-        showRowActions: true,
-        showStructuralActions: true,
-      },
     });
     expect(cellContextMenuModel.sections.find((section) => section.kind === "clipboard"))
       .toMatchObject({
         items: [
-          { kind: "cut", enabled: true },
-          { kind: "copy", enabled: true },
-          { kind: "paste", enabled: true },
-          { kind: "insertClipboardCells", enabled: true },
+          { kind: "cut", command: { kind: "cut" }, enabled: true },
+          { kind: "copy", command: { kind: "copy" }, enabled: true },
+          { kind: "paste", command: { kind: "paste" }, enabled: true },
+          {
+            kind: "insertClipboardCells",
+            command: { kind: "insertClipboardCells", shift: "down" },
+            enabled: true,
+          },
           {
             kind: "pasteSpecial",
             enabled: true,
             items: [
-              { kind: "pasteSpecialMode", mode: "values", enabled: true },
+              {
+                kind: "pasteSpecialMode",
+                mode: "values",
+                command: { kind: "pasteSpecial", mode: "values" },
+                enabled: true,
+              },
               { kind: "pasteSpecialMode", mode: "formats", enabled: true },
               { kind: "pasteSpecialMode", mode: "formula", enabled: true },
               { kind: "pasteSpecialMode", mode: "column-width", enabled: true },
@@ -1751,9 +1751,6 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
           },
         ],
       });
-    expect(
-      cellContextMenuModel.commands.createPasteSpecialCommand("values"),
-    ).toEqual({ kind: "pasteSpecial", mode: "values" });
   });
 
   it("restores manual row visibility through undo and redo", () => {

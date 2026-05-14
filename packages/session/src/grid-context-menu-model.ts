@@ -39,7 +39,7 @@ export type GridContextMenuCommand =
   | { kind: "showHiddenColumns" }
   | { kind: "showHiddenRows" };
 
-export interface GridContextMenuCommandModel {
+interface GridContextMenuCommandModel {
   clearAll: GridContextMenuCommand;
   clearContent: GridContextMenuCommand;
   clearFilter: GridContextMenuCommand;
@@ -142,7 +142,7 @@ export interface GridContextMenuSection {
   items: readonly GridContextMenuItem[];
 }
 
-export interface GridContextMenuSectionVisibility {
+interface GridContextMenuSectionVisibility {
   showColumnActions: boolean;
   showColumnVisibilityActions: boolean;
   showFilterActions: boolean;
@@ -152,22 +152,8 @@ export interface GridContextMenuSectionVisibility {
 }
 
 export interface GridContextMenuModel {
-  canClearFilter: boolean;
-  canEditTableColumns: boolean;
-  canCreateFilter: boolean;
-  canEditTableRows: boolean;
-  canFilterByCellValue: boolean;
-  canHideColumns: boolean;
-  canHideRows: boolean;
-  canInsertClipboardCells: boolean;
-  canPasteSpecial: boolean;
-  canShowHiddenColumns: boolean;
-  canShowHiddenRows: boolean;
-  canStructuralEdit: boolean;
   clipboardMode: "copy" | "cut" | null;
-  commands: GridContextMenuCommandModel;
   sections: readonly GridContextMenuSection[];
-  visibility: GridContextMenuSectionVisibility;
 }
 
 export interface GridContextMenuModelInput {
@@ -254,7 +240,7 @@ function getInsertClipboardCellsShift(kind: GridContextMenuKind): SpreadsheetCli
   return kind === "column" ? "right" : "down";
 }
 
-export function createGridContextMenuCommandModel(
+function createGridContextMenuCommandModel(
   kind: GridContextMenuKind,
 ): GridContextMenuCommandModel {
   return {
@@ -292,7 +278,7 @@ export function createGridContextMenuCommandModel(
   };
 }
 
-export function createGridContextMenuSectionVisibility({
+function createGridContextMenuSectionVisibility({
   canClearFilter,
   canCreateFilter,
   canFilterByCellValue,
@@ -301,16 +287,14 @@ export function createGridContextMenuSectionVisibility({
   canShowHiddenColumns,
   canShowHiddenRows,
   kind,
-}: Pick<
-  GridContextMenuModel,
-  | "canClearFilter"
-  | "canCreateFilter"
-  | "canFilterByCellValue"
-  | "canHideColumns"
-  | "canHideRows"
-  | "canShowHiddenColumns"
-  | "canShowHiddenRows"
-> & {
+}: {
+  canClearFilter: boolean;
+  canCreateFilter: boolean;
+  canFilterByCellValue: boolean;
+  canHideColumns: boolean;
+  canHideRows: boolean;
+  canShowHiddenColumns: boolean;
+  canShowHiddenRows: boolean;
   kind: GridContextMenuKind;
 }): GridContextMenuSectionVisibility {
   const showRowActions = kind !== "column";
@@ -389,7 +373,24 @@ function createTableStructuralItem({
     : null;
 }
 
-export function createGridContextMenuSections({
+interface GridContextMenuSectionsInput {
+  canClearFilter: boolean;
+  canCreateFilter: boolean;
+  canEditTableColumns: boolean;
+  canEditTableRows: boolean;
+  canFilterByCellValue: boolean;
+  canHideColumns: boolean;
+  canHideRows: boolean;
+  canInsertClipboardCells: boolean;
+  canPasteSpecial: boolean;
+  canShowHiddenColumns: boolean;
+  canShowHiddenRows: boolean;
+  canStructuralEdit: boolean;
+  commands: GridContextMenuCommandModel;
+  visibility: GridContextMenuSectionVisibility;
+}
+
+function createGridContextMenuSections({
   canClearFilter,
   canCreateFilter,
   canEditTableColumns,
@@ -404,23 +405,7 @@ export function createGridContextMenuSections({
   canStructuralEdit,
   commands,
   visibility,
-}: Pick<
-  GridContextMenuModel,
-  | "canClearFilter"
-  | "canCreateFilter"
-  | "canEditTableColumns"
-  | "canEditTableRows"
-  | "canFilterByCellValue"
-  | "canHideColumns"
-  | "canHideRows"
-  | "canInsertClipboardCells"
-  | "canPasteSpecial"
-  | "canShowHiddenColumns"
-  | "canShowHiddenRows"
-  | "canStructuralEdit"
-  | "commands"
-  | "visibility"
->): readonly GridContextMenuSection[] {
+}: GridContextMenuSectionsInput): readonly GridContextMenuSection[] {
   const sections: GridContextMenuSection[] = [
     {
       kind: "clipboard",
@@ -595,20 +580,7 @@ export function createGridContextMenuModel({
   });
 
   return {
-    canClearFilter,
-    canCreateFilter,
-    canEditTableColumns,
-    canEditTableRows,
-    canFilterByCellValue,
-    canHideColumns,
-    canHideRows,
-    canInsertClipboardCells,
-    canPasteSpecial,
-    canShowHiddenColumns,
-    canShowHiddenRows,
-    canStructuralEdit,
     clipboardMode,
-    commands,
     sections: createGridContextMenuSections({
       canClearFilter,
       canCreateFilter,
@@ -625,6 +597,5 @@ export function createGridContextMenuModel({
       commands,
       visibility,
     }),
-    visibility,
   };
 }
