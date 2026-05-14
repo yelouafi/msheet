@@ -70,6 +70,78 @@ export interface GridContextMenuCommandModel {
   showHiddenRows: GridContextMenuCommand;
 }
 
+export type GridContextMenuCommandItemKind =
+  | "clearAll"
+  | "clearContent"
+  | "clearFormatting"
+  | "clearFilter"
+  | "copy"
+  | "createFilter"
+  | "cut"
+  | "deleteColumns"
+  | "deleteRows"
+  | "deleteTableColumns"
+  | "deleteTableRows"
+  | "filterByCellValue"
+  | "hideColumns"
+  | "hideRows"
+  | "insertClipboardCells"
+  | "insertColumnsLeft"
+  | "insertColumnsRight"
+  | "insertRowsAbove"
+  | "insertRowsBelow"
+  | "insertTableColumnsLeft"
+  | "insertTableColumnsRight"
+  | "insertTableRowsAbove"
+  | "insertTableRowsBelow"
+  | "paste"
+  | "showHiddenColumns"
+  | "showHiddenRows";
+
+export interface GridContextMenuCommandItem {
+  kind: GridContextMenuCommandItemKind;
+  command: GridContextMenuCommand;
+  enabled: boolean;
+}
+
+export interface GridContextMenuPasteSpecialModeItem {
+  kind: "pasteSpecialMode";
+  mode: SpreadsheetPasteSpecialMode;
+  command: GridContextMenuCommand;
+  enabled: boolean;
+}
+
+export interface GridContextMenuPasteSpecialItem {
+  kind: "pasteSpecial";
+  enabled: boolean;
+  items: readonly GridContextMenuPasteSpecialModeItem[];
+}
+
+export interface GridContextMenuTableStructuralItem {
+  kind: "tableStructural";
+  columnItems: readonly GridContextMenuCommandItem[];
+  rowItems: readonly GridContextMenuCommandItem[];
+}
+
+export type GridContextMenuItem =
+  | GridContextMenuCommandItem
+  | GridContextMenuPasteSpecialItem
+  | GridContextMenuTableStructuralItem;
+
+export type GridContextMenuSectionKind =
+  | "clipboard"
+  | "clear"
+  | "filter"
+  | "rowVisibility"
+  | "columnVisibility"
+  | "rowStructural"
+  | "columnStructural";
+
+export interface GridContextMenuSection {
+  kind: GridContextMenuSectionKind;
+  items: readonly GridContextMenuItem[];
+}
+
 export interface GridContextMenuSectionVisibility {
   showColumnActions: boolean;
   showColumnVisibilityActions: boolean;
@@ -94,6 +166,7 @@ export interface GridContextMenuModel {
   canStructuralEdit: boolean;
   clipboardMode: "copy" | "cut" | null;
   commands: GridContextMenuCommandModel;
+  sections: readonly GridContextMenuSection[];
   visibility: GridContextMenuSectionVisibility;
 }
 
@@ -255,6 +328,208 @@ export function createGridContextMenuSectionVisibility({
   };
 }
 
+function createCommandItem(
+  kind: GridContextMenuCommandItemKind,
+  command: GridContextMenuCommand,
+  enabled = true,
+): GridContextMenuCommandItem {
+  return {
+    kind,
+    command,
+    enabled,
+  };
+}
+
+function createPasteSpecialItem(
+  commands: GridContextMenuCommandModel,
+  enabled: boolean,
+): GridContextMenuPasteSpecialItem {
+  return {
+    kind: "pasteSpecial",
+    enabled,
+    items: commands.pasteSpecialModes.map((mode) => ({
+      kind: "pasteSpecialMode",
+      mode,
+      command: commands.createPasteSpecialCommand(mode),
+      enabled,
+    })),
+  };
+}
+
+function createTableStructuralItem({
+  canEditTableColumns,
+  canEditTableRows,
+  commands,
+}: {
+  canEditTableColumns: boolean;
+  canEditTableRows: boolean;
+  commands: GridContextMenuCommandModel;
+}): GridContextMenuTableStructuralItem | null {
+  const rowItems = canEditTableRows
+    ? [
+        createCommandItem("insertTableRowsAbove", commands.insertTableRowsAbove),
+        createCommandItem("insertTableRowsBelow", commands.insertTableRowsBelow),
+        createCommandItem("deleteTableRows", commands.deleteTableRows),
+      ]
+    : [];
+  const columnItems = canEditTableColumns
+    ? [
+        createCommandItem("insertTableColumnsLeft", commands.insertTableColumnsLeft),
+        createCommandItem("insertTableColumnsRight", commands.insertTableColumnsRight),
+        createCommandItem("deleteTableColumns", commands.deleteTableColumns),
+      ]
+    : [];
+
+  return rowItems.length > 0 || columnItems.length > 0
+    ? {
+        kind: "tableStructural",
+        columnItems,
+        rowItems,
+      }
+    : null;
+}
+
+export function createGridContextMenuSections({
+  canClearFilter,
+  canCreateFilter,
+  canEditTableColumns,
+  canEditTableRows,
+  canFilterByCellValue,
+  canHideColumns,
+  canHideRows,
+  canInsertClipboardCells,
+  canPasteSpecial,
+  canShowHiddenColumns,
+  canShowHiddenRows,
+  canStructuralEdit,
+  commands,
+  visibility,
+}: Pick<
+  GridContextMenuModel,
+  | "canClearFilter"
+  | "canCreateFilter"
+  | "canEditTableColumns"
+  | "canEditTableRows"
+  | "canFilterByCellValue"
+  | "canHideColumns"
+  | "canHideRows"
+  | "canInsertClipboardCells"
+  | "canPasteSpecial"
+  | "canShowHiddenColumns"
+  | "canShowHiddenRows"
+  | "canStructuralEdit"
+  | "commands"
+  | "visibility"
+>): readonly GridContextMenuSection[] {
+  const sections: GridContextMenuSection[] = [
+    {
+      kind: "clipboard",
+      items: [
+        createCommandItem("cut", commands.cut),
+        createCommandItem("copy", commands.copy),
+        createCommandItem("paste", commands.paste),
+        createCommandItem(
+          "insertClipboardCells",
+          commands.insertClipboardCells,
+          canInsertClipboardCells,
+        ),
+        createPasteSpecialItem(commands, canPasteSpecial),
+      ],
+    },
+    {
+      kind: "clear",
+      items: [
+        createCommandItem("clearContent", commands.clearContent),
+        createCommandItem("clearFormatting", commands.clearFormatting),
+        createCommandItem("clearAll", commands.clearAll),
+      ],
+    },
+  ];
+
+  if (visibility.showFilterActions) {
+    sections.push({
+      kind: "filter",
+      items: [
+        ...(canCreateFilter
+          ? [createCommandItem("createFilter", commands.createFilter)]
+          : []),
+        ...(canFilterByCellValue
+          ? [createCommandItem("filterByCellValue", commands.filterByCellValue)]
+          : []),
+        ...(canClearFilter
+          ? [createCommandItem("clearFilter", commands.clearFilter)]
+          : []),
+      ],
+    });
+  }
+
+  if (visibility.showRowVisibilityActions) {
+    sections.push({
+      kind: "rowVisibility",
+      items: [
+        ...(canHideRows
+          ? [createCommandItem("hideRows", commands.hideRows)]
+          : []),
+        ...(canShowHiddenRows
+          ? [createCommandItem("showHiddenRows", commands.showHiddenRows)]
+          : []),
+      ],
+    });
+  }
+
+  if (visibility.showColumnVisibilityActions) {
+    sections.push({
+      kind: "columnVisibility",
+      items: [
+        ...(canHideColumns
+          ? [createCommandItem("hideColumns", commands.hideColumns)]
+          : []),
+        ...(canShowHiddenColumns
+          ? [createCommandItem("showHiddenColumns", commands.showHiddenColumns)]
+          : []),
+      ],
+    });
+  }
+
+  if (visibility.showRowActions) {
+    const tableItem = createTableStructuralItem({
+      canEditTableColumns,
+      canEditTableRows,
+      commands,
+    });
+
+    sections.push({
+      kind: "rowStructural",
+      items: [
+        ...(tableItem ? [tableItem] : []),
+        createCommandItem("insertRowsAbove", commands.insertRowsAbove, canStructuralEdit),
+        createCommandItem("insertRowsBelow", commands.insertRowsBelow, canStructuralEdit),
+        createCommandItem("deleteRows", commands.deleteRows, canStructuralEdit),
+      ],
+    });
+  }
+
+  if (visibility.showColumnActions) {
+    const tableItem = createTableStructuralItem({
+      canEditTableColumns: visibility.showRowActions ? false : canEditTableColumns,
+      canEditTableRows: false,
+      commands,
+    });
+
+    sections.push({
+      kind: "columnStructural",
+      items: [
+        ...(tableItem ? [tableItem] : []),
+        createCommandItem("insertColumnsLeft", commands.insertColumnsLeft, canStructuralEdit),
+        createCommandItem("insertColumnsRight", commands.insertColumnsRight, canStructuralEdit),
+        createCommandItem("deleteColumns", commands.deleteColumns, canStructuralEdit),
+      ],
+    });
+  }
+
+  return sections;
+}
+
 export function createGridContextMenuModel({
   canClearFilter,
   canEditTableColumns,
@@ -304,6 +579,20 @@ export function createGridContextMenuModel({
         rows,
       )
     : false;
+  const canInsertClipboardCells = !!clipboard && !!clipboardMode;
+  const canPasteSpecial = !!clipboard && !!clipboardMode;
+  const canStructuralEdit = selection.ranges.length === 1;
+  const commands = createGridContextMenuCommandModel(kind);
+  const visibility = createGridContextMenuSectionVisibility({
+    canClearFilter,
+    canCreateFilter,
+    canFilterByCellValue,
+    canHideColumns,
+    canHideRows,
+    canShowHiddenColumns,
+    canShowHiddenRows,
+    kind,
+  });
 
   return {
     canClearFilter,
@@ -313,22 +602,29 @@ export function createGridContextMenuModel({
     canFilterByCellValue,
     canHideColumns,
     canHideRows,
-    canInsertClipboardCells: !!clipboard && !!clipboardMode,
-    canPasteSpecial: !!clipboard && !!clipboardMode,
+    canInsertClipboardCells,
+    canPasteSpecial,
     canShowHiddenColumns,
     canShowHiddenRows,
-    canStructuralEdit: selection.ranges.length === 1,
+    canStructuralEdit,
     clipboardMode,
-    commands: createGridContextMenuCommandModel(kind),
-    visibility: createGridContextMenuSectionVisibility({
+    commands,
+    sections: createGridContextMenuSections({
       canClearFilter,
       canCreateFilter,
+      canEditTableColumns,
+      canEditTableRows,
       canFilterByCellValue,
       canHideColumns,
       canHideRows,
+      canInsertClipboardCells,
+      canPasteSpecial,
       canShowHiddenColumns,
       canShowHiddenRows,
-      kind,
+      canStructuralEdit,
+      commands,
+      visibility,
     }),
+    visibility,
   };
 }

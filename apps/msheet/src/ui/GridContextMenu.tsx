@@ -1,9 +1,9 @@
+import { Fragment } from "react";
 import { createPortal } from "react-dom";
 import type {
   GridContextMenuActions,
-  GridContextMenuCommandModel,
   GridContextMenuKind,
-  GridContextMenuSectionVisibility,
+  GridContextMenuSection,
 } from "./grid-context-menu-types";
 import {
   GridContextMenuClearSection,
@@ -27,21 +27,8 @@ interface GridContextMenuProps extends GridContextMenuActions {
   x: number;
   y: number;
   kind: GridContextMenuKind;
-  canInsertClipboardCells: boolean;
-  canPasteSpecial: boolean;
-  canStructuralEdit: boolean;
-  canEditTableRows: boolean;
-  canEditTableColumns: boolean;
-  canHideRows: boolean;
-  canShowHiddenRows: boolean;
-  canHideColumns: boolean;
-  canShowHiddenColumns: boolean;
-  canCreateFilter: boolean;
-  canFilterByCellValue: boolean;
-  canClearFilter: boolean;
   clipboardMode: "copy" | "cut" | null;
-  commands: GridContextMenuCommandModel;
-  visibility: GridContextMenuSectionVisibility;
+  sections: readonly GridContextMenuSection[];
   onClose: () => void;
 }
 
@@ -49,21 +36,8 @@ export function GridContextMenu({
   x,
   y,
   kind,
-  canInsertClipboardCells,
-  canPasteSpecial,
-  canStructuralEdit,
-  canEditTableRows,
-  canEditTableColumns,
-  canHideRows,
-  canShowHiddenRows,
-  canHideColumns,
-  canShowHiddenColumns,
-  canCreateFilter,
-  canFilterByCellValue,
-  canClearFilter,
   clipboardMode,
-  commands,
-  visibility,
+  sections,
   onClose,
   dispatchCommand,
 }: GridContextMenuProps) {
@@ -88,6 +62,73 @@ export function GridContextMenu({
     return null;
   }
 
+  const renderSection = (section: GridContextMenuSection) => {
+    switch (section.kind) {
+      case "clipboard":
+        return (
+          <GridContextMenuClipboardSection
+            section={section}
+            clipboardMode={clipboardMode}
+            pasteSpecialRef={pasteSpecialRef}
+            submenuRef={submenuRef}
+            submenuOpen={submenuOpen}
+            submenuPosition={submenuPosition}
+            setSubmenuOpen={setSubmenuOpen}
+            onClose={onClose}
+            dispatchCommand={dispatchCommand}
+          />
+        );
+      case "clear":
+        return (
+          <GridContextMenuClearSection
+            section={section}
+            onClose={onClose}
+            dispatchCommand={dispatchCommand}
+          />
+        );
+      case "filter":
+        return (
+          <GridContextMenuFilterSection
+            section={section}
+            onClose={onClose}
+            dispatchCommand={dispatchCommand}
+          />
+        );
+      case "rowVisibility":
+        return (
+          <GridContextMenuRowVisibilitySection
+            section={section}
+            onClose={onClose}
+            dispatchCommand={dispatchCommand}
+          />
+        );
+      case "columnVisibility":
+        return (
+          <GridContextMenuColumnVisibilitySection
+            section={section}
+            onClose={onClose}
+            dispatchCommand={dispatchCommand}
+          />
+        );
+      case "rowStructural":
+        return (
+          <GridContextMenuRowStructuralSection
+            section={section}
+            onClose={onClose}
+            dispatchCommand={dispatchCommand}
+          />
+        );
+      case "columnStructural":
+        return (
+          <GridContextMenuColumnStructuralSection
+            section={section}
+            onClose={onClose}
+            dispatchCommand={dispatchCommand}
+          />
+        );
+    }
+  };
+
   return createPortal(
     <div
       ref={rootRef}
@@ -103,93 +144,12 @@ export function GridContextMenu({
         width: `${GRID_CONTEXT_MENU_WIDTH}px`,
       }}
     >
-      <GridContextMenuClipboardSection
-        canInsertClipboardCells={canInsertClipboardCells}
-        canPasteSpecial={canPasteSpecial}
-        commands={commands}
-        clipboardMode={clipboardMode}
-        pasteSpecialRef={pasteSpecialRef}
-        submenuRef={submenuRef}
-        submenuOpen={submenuOpen}
-        submenuPosition={submenuPosition}
-        setSubmenuOpen={setSubmenuOpen}
-        onClose={onClose}
-        dispatchCommand={dispatchCommand}
-      />
-      <GridContextMenuSeparator />
-      <GridContextMenuClearSection
-        onClose={onClose}
-        commands={commands}
-        dispatchCommand={dispatchCommand}
-      />
-      {visibility.showFilterActions ? (
-        <>
-          <GridContextMenuSeparator />
-          <GridContextMenuFilterSection
-            canClearFilter={canClearFilter}
-            canCreateFilter={canCreateFilter}
-            canFilterByCellValue={canFilterByCellValue}
-            onClose={onClose}
-            commands={commands}
-            dispatchCommand={dispatchCommand}
-          />
-        </>
-      ) : null}
-      {visibility.showRowVisibilityActions
-      || visibility.showColumnVisibilityActions
-      || visibility.showStructuralActions ? (
-        <GridContextMenuSeparator />
-      ) : null}
-      {visibility.showRowVisibilityActions ? (
-        <>
-          <GridContextMenuRowVisibilitySection
-            canHideRows={canHideRows}
-            canShowHiddenRows={canShowHiddenRows}
-            onClose={onClose}
-            commands={commands}
-            dispatchCommand={dispatchCommand}
-          />
-          {visibility.showStructuralActions ? (
-            <GridContextMenuSeparator />
-          ) : null}
-        </>
-      ) : null}
-      {visibility.showColumnVisibilityActions ? (
-        <>
-          <GridContextMenuColumnVisibilitySection
-            canHideColumns={canHideColumns}
-            canShowHiddenColumns={canShowHiddenColumns}
-            onClose={onClose}
-            commands={commands}
-            dispatchCommand={dispatchCommand}
-          />
-          {visibility.showStructuralActions ? (
-            <GridContextMenuSeparator />
-          ) : null}
-        </>
-      ) : null}
-      {visibility.showRowActions ? (
-        <GridContextMenuRowStructuralSection
-          canStructuralEdit={canStructuralEdit}
-          canEditTableRows={canEditTableRows}
-          canEditTableColumns={canEditTableColumns}
-          onClose={onClose}
-          commands={commands}
-          dispatchCommand={dispatchCommand}
-        />
-      ) : null}
-      {visibility.showRowActions && visibility.showColumnActions ? (
-        <GridContextMenuSeparator />
-      ) : null}
-      {visibility.showColumnActions ? (
-        <GridContextMenuColumnStructuralSection
-          canStructuralEdit={canStructuralEdit}
-          canEditTableColumns={visibility.showRowActions ? false : canEditTableColumns}
-          onClose={onClose}
-          commands={commands}
-          dispatchCommand={dispatchCommand}
-        />
-      ) : null}
+      {sections.map((section, index) => (
+        <Fragment key={section.kind}>
+          {index > 0 ? <GridContextMenuSeparator /> : null}
+          {renderSection(section)}
+        </Fragment>
+      ))}
     </div>,
     document.body,
   );

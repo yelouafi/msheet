@@ -466,10 +466,18 @@ export type {
 
 export type {
   GridContextMenuCommand,
+  GridContextMenuCommandItem,
+  GridContextMenuCommandItemKind,
   GridContextMenuCommandModel,
+  GridContextMenuItem,
   GridContextMenuKind,
   GridContextMenuModel,
+  GridContextMenuPasteSpecialItem,
+  GridContextMenuPasteSpecialModeItem,
+  GridContextMenuSection,
+  GridContextMenuSectionKind,
   GridContextMenuSectionVisibility,
+  GridContextMenuTableStructuralItem,
 } from "./grid-context-menu-model";
 
 export type { FilterHeaderColumnModel } from "./filter-menu";
