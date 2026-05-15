@@ -155,10 +155,6 @@ describe("grid renderer runtime", () => {
           x: 280,
           y: 170,
         },
-        viewportSize: {
-          height: 500,
-          width: 320,
-        },
       },
       getGrid: () => grid,
       input: rendererInput,
@@ -166,23 +162,18 @@ describe("grid renderer runtime", () => {
     });
 
     expect(runtime.contextMenu).toEqual({
+      anchorPoint: {
+        x: 280,
+        y: 170,
+      },
       model: {
         id: "context-menu:cell",
         kind: "cell",
-      },
-      rootRect: {
-        left: 56,
-        top: 170,
-        width: 256,
       },
       state: {
         kind: "cell",
         x: 280,
         y: 170,
-      },
-      submenus: {
-        pasteSpecial: null,
-        tableStructural: null,
       },
     });
     expect(runtime.frameModels.frameModel).toBe(runtime.frameModel);

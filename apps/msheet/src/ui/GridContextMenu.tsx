@@ -1,6 +1,5 @@
 import {
   Fragment,
-  useRef,
 } from "react";
 import { createPortal } from "react-dom";
 import type {
@@ -19,35 +18,36 @@ import {
 import { GridContextMenuClipboardSection } from "./grid-context-menu-clipboard-section";
 import { GridContextMenuSeparator } from "./grid-context-menu-primitives";
 import { useUiStrings } from "./ui-i18n";
+import {
+  GRID_CONTEXT_MENU_MIN_WIDTH,
+} from "./grid-context-menu-layout";
+import { useGridContextMenuPosition } from "./use-grid-context-menu-position";
 import { useGridContextMenuDismissal } from "./use-grid-context-menu-dismissal";
 import {
   getGridContextMenuAriaLabelKey,
 } from "./grid-context-menu-labels";
-import type {
-  GridContextMenuRootRect,
-  GridContextMenuSubmenuViewModels,
-} from "./spreadsheet-ui-renderer";
+import type { GridContextMenuAnchorPoint } from "./spreadsheet-ui-renderer";
 
 interface GridContextMenuProps extends GridContextMenuActions {
   kind: GridContextMenuKind;
+  anchorPoint: GridContextMenuAnchorPoint;
   clipboardMode: "copy" | "cut" | null;
-  rootRect: GridContextMenuRootRect;
   sections: readonly GridContextMenuSection[];
-  submenus: GridContextMenuSubmenuViewModels;
   onClose: () => void;
 }
 
 export function GridContextMenu({
   kind,
+  anchorPoint,
   clipboardMode,
-  rootRect,
   sections,
-  submenus,
   onClose,
   dispatchCommand,
 }: GridContextMenuProps) {
   const { t } = useUiStrings();
-  const rootRef = useRef<HTMLDivElement>(null);
+  const { rootPosition, rootRef } = useGridContextMenuPosition({
+    anchorPoint,
+  });
   const ariaLabel = t(getGridContextMenuAriaLabelKey(kind));
 
   useGridContextMenuDismissal({
@@ -66,7 +66,6 @@ export function GridContextMenu({
           <GridContextMenuClipboardSection
             section={section}
             clipboardMode={clipboardMode}
-            submenuRect={submenus.pasteSpecial}
             onClose={onClose}
             dispatchCommand={dispatchCommand}
           />
@@ -107,7 +106,6 @@ export function GridContextMenu({
         return (
           <GridContextMenuRowStructuralSection
             section={section}
-            tableSubmenuRect={submenus.tableStructural}
             onClose={onClose}
             dispatchCommand={dispatchCommand}
           />
@@ -116,7 +114,6 @@ export function GridContextMenu({
         return (
           <GridContextMenuColumnStructuralSection
             section={section}
-            tableSubmenuRect={submenus.tableStructural}
             onClose={onClose}
             dispatchCommand={dispatchCommand}
           />
@@ -132,11 +129,11 @@ export function GridContextMenu({
       aria-label={ariaLabel}
       onPointerDown={(event) => event.stopPropagation()}
       onMouseDown={(event) => event.stopPropagation()}
-      className="fixed z-[70] min-w-[256px] rounded-md border border-gray-300 bg-white p-1 shadow-[0_10px_32px_rgba(15,23,42,0.18)]"
+      className="fixed z-[70] rounded-md border border-gray-300 bg-white p-1 shadow-[0_10px_32px_rgba(15,23,42,0.18)]"
       style={{
-        left: `${rootRect.left}px`,
-        top: `${rootRect.top}px`,
-        width: `${rootRect.width}px`,
+        left: `${rootPosition.left}px`,
+        minWidth: `${GRID_CONTEXT_MENU_MIN_WIDTH}px`,
+        top: `${rootPosition.top}px`,
       }}
     >
       {sections.map((section, index) => (

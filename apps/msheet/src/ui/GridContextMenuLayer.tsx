@@ -20,17 +20,15 @@ export function GridContextMenuLayer({
   if (!contextMenu) return null;
 
   const {
+    anchorPoint,
     model,
-    rootRect,
     state,
-    submenus,
   } = contextMenu;
 
   return (
     <GridContextMenu
       kind={state.kind}
-      rootRect={rootRect}
-      submenus={submenus}
+      anchorPoint={anchorPoint}
       onClose={onClose}
       {...model}
       {...contextMenuActions}

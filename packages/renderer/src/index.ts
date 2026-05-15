@@ -82,18 +82,11 @@ export {
   type GridCellPointerDragUpdateIntent,
 } from "./cell-pointer-drag";
 export {
-  GRID_CONTEXT_MENU_WIDTH,
-  GRID_CONTEXT_MENU_PASTE_SPECIAL_SUBMENU_WIDTH,
-  GRID_CONTEXT_MENU_TABLE_SUBMENU_WIDTH,
   createGridContextMenuViewModel,
   type CreateGridContextMenuViewModelInput,
+  type GridContextMenuAnchorPoint,
   type GridContextMenuPlacementState,
-  type GridContextMenuRootRect,
-  type GridContextMenuSubmenuKind,
-  type GridContextMenuSubmenuRect,
-  type GridContextMenuSubmenuViewModels,
   type GridContextMenuViewModel,
-  type GridContextMenuViewportSize,
 } from "./grid-context-menu-view-model";
 export {
   HEADER_THIN_STROKE_WIDTH,

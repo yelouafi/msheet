@@ -3280,7 +3280,7 @@ describe("Spreadsheet DOM interactions", () => {
     expect(tableTrigger).toBeTruthy();
     await user.hover(tableTrigger);
     let tableMenu = await within(document.body).findByTestId("grid-context-menu-table");
-    expect(tableMenu.style.width).toBe("244px");
+    expect(tableMenu.style.minWidth).toBe("244px");
     expect(within(tableMenu).getByRole("menuitem", { name: "Insert rows above" })).toBeTruthy();
     expect(within(tableMenu).getByRole("menuitem", { name: "Insert rows below" })).toBeTruthy();
     expect(within(tableMenu).getByRole("menuitem", { name: "Delete rows" })).toBeTruthy();

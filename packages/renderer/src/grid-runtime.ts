@@ -910,7 +910,6 @@ export function createGridRuntime<
               state: contextMenuState as
                 | GridRuntimeContextMenuState<TContextMenuKind>
                 | null,
-              viewportSize: getViewportFallbackSize(),
             },
           }
         : input;

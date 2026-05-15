@@ -198,23 +198,18 @@ describe("grid runtime", () => {
     });
 
     expect(rendererModel.contextMenu).toEqual({
+      anchorPoint: {
+        x: 12,
+        y: 24,
+      },
       model: {
         id: "context-menu:cell",
         kind: "cell",
-      },
-      rootRect: {
-        left: 12,
-        top: 24,
-        width: 256,
       },
       state: {
         kind: "cell",
         x: 12,
         y: 24,
-      },
-      submenus: {
-        pasteSpecial: null,
-        tableStructural: null,
       },
     });
     expect(runtime.openContextMenu({

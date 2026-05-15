@@ -34,7 +34,6 @@ import {
   createGridContextMenuViewModel,
   type GridContextMenuPlacementState,
   type GridContextMenuViewModel,
-  type GridContextMenuViewportSize,
 } from "./grid-context-menu-view-model";
 import {
   createGridSheetOverlayViewModel,
@@ -78,7 +77,6 @@ export interface GridRendererRuntimeContextMenuInput<
 > {
   session: GridRendererContextMenuSession<TContextMenuKind, TContextMenuModel>;
   state?: GridContextMenuPlacementState<TContextMenuKind> | null;
-  viewportSize?: GridContextMenuViewportSize;
 }
 
 export interface GridRendererRuntimeModel<
@@ -212,7 +210,6 @@ export function createGridRendererRuntimeModel<
     contextMenu: createGridContextMenuViewModel({
       model: contextMenuModel,
       state: contextMenu?.state ?? null,
-      viewportSize: contextMenu?.viewportSize ?? { height: 0, width: 0 },
     }),
     frameModel: frameModels.frameModel,
     frameModels,

@@ -1,4 +1,7 @@
-import { useState } from "react";
+import {
+  useRef,
+  useState,
+} from "react";
 import {
   ChevronRightIcon,
   CopyIcon,
@@ -24,7 +27,10 @@ import {
   GridContextMenuSeparator,
 } from "./grid-context-menu-primitives";
 import type { SpreadsheetPasteSpecialMode } from "./spreadsheet-ui-session";
-import type { GridContextMenuSubmenuRect } from "./spreadsheet-ui-renderer";
+import {
+  GRID_CONTEXT_MENU_PASTE_SPECIAL_SUBMENU_MIN_WIDTH,
+} from "./grid-context-menu-layout";
+import { useGridContextMenuSubmenuPosition } from "./use-grid-context-menu-submenu-position";
 import { useUiStrings } from "./ui-i18n";
 
 function runContextMenuCommand(
@@ -68,18 +74,24 @@ function getPasteSpecialIcon(mode: SpreadsheetPasteSpecialMode) {
 export function GridContextMenuClipboardSection({
   clipboardMode,
   section,
-  submenuRect,
   onClose,
   dispatchCommand,
 }: {
   clipboardMode: "copy" | "cut" | null;
   section: GridContextMenuSection;
-  submenuRect: GridContextMenuSubmenuRect | null;
   onClose: () => void;
   dispatchCommand: GridContextMenuCommandDispatcher;
 }) {
   const { t } = useUiStrings();
+  const pasteSpecialRef = useRef<HTMLDivElement>(null);
+  const submenuRef = useRef<HTMLDivElement>(null);
   const [submenuOpen, setSubmenuOpen] = useState(false);
+  const submenuPosition = useGridContextMenuSubmenuPosition({
+    fallbackWidth: GRID_CONTEXT_MENU_PASTE_SPECIAL_SUBMENU_MIN_WIDTH,
+    open: submenuOpen,
+    submenuRef,
+    triggerRef: pasteSpecialRef,
+  });
   const cutItem = getCommandItem(section, "cut");
   const copyItem = getCommandItem(section, "copy");
   const pasteItem = getCommandItem(section, "paste");
@@ -159,6 +171,7 @@ export function GridContextMenuClipboardSection({
       ) : null}
       <GridContextMenuSeparator />
       <div
+        ref={pasteSpecialRef}
         className="relative"
         onMouseEnter={() => {
           if (!canPasteSpecial) return;
@@ -208,16 +221,17 @@ export function GridContextMenuClipboardSection({
           </span>
           <ChevronRightIcon className="text-gray-400" />
         </button>
-        {submenuOpen && pasteSpecialItem?.enabled && submenuRect ? (
+        {submenuOpen && pasteSpecialItem?.enabled ? (
           <div
+            ref={submenuRef}
             data-testid="grid-context-menu-paste-special"
             role="menu"
             aria-label={t("toolbar.pasteSpecialOptions")}
             className="absolute z-[71] rounded-md border border-gray-300 bg-white p-1 shadow-[0_10px_32px_rgba(15,23,42,0.18)]"
             style={{
-              left: `${submenuRect.left}px`,
-              top: `${submenuRect.top}px`,
-              width: `${submenuRect.width}px`,
+              left: `${submenuPosition.left}px`,
+              minWidth: `${GRID_CONTEXT_MENU_PASTE_SPECIAL_SUBMENU_MIN_WIDTH}px`,
+              top: `${submenuPosition.top}px`,
             }}
           >
             {pasteSpecialItem.items.map((item) => (

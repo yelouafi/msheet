@@ -1,4 +1,5 @@
 import {
+  useRef,
   useState,
   type ReactNode,
 } from "react";
@@ -24,7 +25,11 @@ import {
   GridContextMenuIcon,
   GridContextMenuSeparator,
 } from "./grid-context-menu-primitives";
+import {
+  GRID_CONTEXT_MENU_TABLE_SUBMENU_MIN_WIDTH,
+} from "./grid-context-menu-layout";
 import { useUiStrings } from "./ui-i18n";
+import { useGridContextMenuSubmenuPosition } from "./use-grid-context-menu-submenu-position";
 import type {
   GridContextMenuCommand,
   GridContextMenuCommandItem,
@@ -33,7 +38,6 @@ import type {
   GridContextMenuSection,
   GridContextMenuTableStructuralItem,
 } from "./grid-context-menu-types";
-import type { GridContextMenuSubmenuRect } from "./spreadsheet-ui-renderer";
 
 function runContextMenuCommand(
   dispatchCommand: GridContextMenuCommandDispatcher,
@@ -280,23 +284,30 @@ export function GridContextMenuColumnVisibilitySection({
 
 function GridContextMenuTableStructuralSubmenu({
   item,
-  submenuRect,
   onClose,
   dispatchCommand,
 }: {
   item: GridContextMenuTableStructuralItem;
-  submenuRect: GridContextMenuSubmenuRect | null;
   onClose: () => void;
   dispatchCommand: GridContextMenuCommandDispatcher;
 }) {
   const { t } = useUiStrings();
+  const tableTriggerRef = useRef<HTMLDivElement>(null);
+  const tableSubmenuRef = useRef<HTMLDivElement>(null);
   const [tableSubmenuOpen, setTableSubmenuOpen] = useState(false);
+  const tableSubmenuPosition = useGridContextMenuSubmenuPosition({
+    fallbackWidth: GRID_CONTEXT_MENU_TABLE_SUBMENU_MIN_WIDTH,
+    open: tableSubmenuOpen,
+    submenuRef: tableSubmenuRef,
+    triggerRef: tableTriggerRef,
+  });
 
   if (item.rowItems.length === 0 && item.columnItems.length === 0) return null;
 
   return (
     <>
       <div
+        ref={tableTriggerRef}
         className="relative"
         onMouseEnter={() => setTableSubmenuOpen(true)}
         onFocusCapture={() => setTableSubmenuOpen(true)}
@@ -336,16 +347,17 @@ function GridContextMenuTableStructuralSubmenu({
           </span>
           <ChevronRightIcon className="text-gray-400" />
         </button>
-        {tableSubmenuOpen && submenuRect ? (
+        {tableSubmenuOpen ? (
           <div
+            ref={tableSubmenuRef}
             data-testid="grid-context-menu-table"
             role="menu"
             aria-label={t("contextMenu.tableOptions")}
             className="absolute z-[71] rounded-md border border-gray-300 bg-white p-1 shadow-[0_10px_32px_rgba(15,23,42,0.18)]"
             style={{
-              left: `${submenuRect.left}px`,
-              top: `${submenuRect.top}px`,
-              width: `${submenuRect.width}px`,
+              left: `${tableSubmenuPosition.left}px`,
+              minWidth: `${GRID_CONTEXT_MENU_TABLE_SUBMENU_MIN_WIDTH}px`,
+              top: `${tableSubmenuPosition.top}px`,
             }}
           >
             {item.rowItems.length > 0 ? (
@@ -460,12 +472,10 @@ function GridContextMenuTableStructuralSubmenu({
 export function GridContextMenuRowStructuralSection({
   onClose,
   section,
-  tableSubmenuRect,
   dispatchCommand,
 }: {
   onClose: () => void;
   section: GridContextMenuSection;
-  tableSubmenuRect: GridContextMenuSubmenuRect | null;
   dispatchCommand: GridContextMenuCommandDispatcher;
 }) {
   const { t } = useUiStrings();
@@ -479,7 +489,6 @@ export function GridContextMenuRowStructuralSection({
       {tableItem ? (
         <GridContextMenuTableStructuralSubmenu
           item={tableItem}
-          submenuRect={tableSubmenuRect}
           onClose={onClose}
           dispatchCommand={dispatchCommand}
         />
@@ -524,12 +533,10 @@ export function GridContextMenuRowStructuralSection({
 export function GridContextMenuColumnStructuralSection({
   onClose,
   section,
-  tableSubmenuRect,
   dispatchCommand,
 }: {
   onClose: () => void;
   section: GridContextMenuSection;
-  tableSubmenuRect: GridContextMenuSubmenuRect | null;
   dispatchCommand: GridContextMenuCommandDispatcher;
 }) {
   const { t } = useUiStrings();
@@ -543,7 +550,6 @@ export function GridContextMenuColumnStructuralSection({
       {tableItem ? (
         <GridContextMenuTableStructuralSubmenu
           item={tableItem}
-          submenuRect={tableSubmenuRect}
           onClose={onClose}
           dispatchCommand={dispatchCommand}
         />
