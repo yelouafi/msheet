@@ -316,7 +316,7 @@ Command descriptors avoid renderer view models closing over app objects while ke
 ### Current Transitional Areas
 
 - `sheetOverlays` is no longer passed into `createGridRendererInputFromSession(...)`; the lower-level `createGridRendererInput(...)` still has a direct sheet-overlay input for non-session callers/tests.
-- Filter header buttons and the active filter menu read model are renderer-produced from session-owned filter models, but DOM focus/open state, labels, and menu lifecycle are still app/React-owned.
+- Filter header overlay now arrives as one renderer-owned `sheetOverlayModel.filterHeader` view model: buttons, active menu anchor, menu read model, and command model. Renderer/session owns button placement plus open/close/toggle command semantics. React still owns localized button labels, DOM menu rendering, refs, focus return, and hidden-menu cleanup.
 - Table total picker/dropdown is renderer-produced from the table model. Its placement is renderer-owned, and its semantic `createSetTotalCommand` descriptor comes from session through the renderer-session input.
 - Grid context-menu availability, semantic sections/items, and command execution are session-owned; React now maps that tree to labels/icons/DOM, while DOM positioning/open state and browser clipboard access still belong to React.
 - Some non-overlay toolbar actions/handlers still originate as app bridge objects.
@@ -406,7 +406,7 @@ Current command descriptor meanings:
 
 Acceptable DOM/runtime callback meanings:
 
-- open or close this renderer overlay
+- open, close, or toggle this renderer overlay
 - commit/cancel this renderer-owned interaction
 
 Avoid callbacks that require React to:

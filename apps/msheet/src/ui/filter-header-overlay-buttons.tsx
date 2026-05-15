@@ -6,14 +6,19 @@ import {
   MoveDownIcon,
   MoveUpIcon,
 } from "./icons";
-import type { FilterHeaderOverlayColumn } from "./filter-header-overlay-columns";
 import type {
+  GridFilterHeaderButtonViewModel,
   GridFilterHeaderMenuAnchorViewModel,
 } from "./spreadsheet-ui-renderer";
 import type {
   WorksheetFilterSort,
   WorksheetFilterTarget,
 } from "./spreadsheet-ui-session";
+
+type FilterHeaderOverlayButton = GridFilterHeaderButtonViewModel<
+  WorksheetFilterTarget,
+  WorksheetFilterSort
+>;
 
 type FilterHeaderMenuAnchor = GridFilterHeaderMenuAnchorViewModel<
   WorksheetFilterTarget,
@@ -22,12 +27,12 @@ type FilterHeaderMenuAnchor = GridFilterHeaderMenuAnchorViewModel<
 
 interface FilterHeaderOverlayButtonsProps {
   activeMenuAnchor: FilterHeaderMenuAnchor | null;
-  columns: FilterHeaderOverlayColumn[];
+  columns: FilterHeaderOverlayButton[];
   getColumnButtonLabel: (headerLabel: string) => string;
-  onToggleMenu: (entry: FilterHeaderOverlayColumn) => void;
+  onToggleMenu: (entry: FilterHeaderOverlayButton) => void;
 }
 
-function getFilterHeaderButtonIcon(entry: FilterHeaderOverlayColumn) {
+function getFilterHeaderButtonIcon(entry: FilterHeaderOverlayButton) {
   if (entry.filtered) return <FilterIcon />;
   if (entry.sort?.kind === "value") {
     return entry.sort.order === "asc" ? <MoveUpIcon /> : <MoveDownIcon />;

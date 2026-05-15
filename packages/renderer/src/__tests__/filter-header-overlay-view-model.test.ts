@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { buildGridLayoutMetrics } from "@msheet/grid-layout";
 import {
   createGridFilterHeaderButtonViewModels,
+  createGridFilterHeaderOverlayViewModel,
   type GridFilterHeaderModel,
 } from "../filter-header-overlay-view-model";
 import { buildGridRenderTransaction } from "../transaction";
@@ -126,5 +127,67 @@ describe("filter header overlay view model", () => {
 
     expect(tableButton?.rect.top).toBeGreaterThan(rangeButton?.rect.top ?? 0);
     expect(tableButton?.rect.left).toBeGreaterThan(rangeButton?.rect.left ?? 0);
+  });
+
+  it("groups filter header buttons, active menu anchor, commands, and menu data", () => {
+    const layout = buildGridLayoutMetrics({
+      cols: 6,
+      defaultColumnWidth: 100,
+      defaultRowHeight: 30,
+      rows: 6,
+    });
+    const renderTransaction = buildGridRenderTransaction({
+      chrome,
+      layout,
+      viewport: {
+        height: 160,
+        scrollLeft: 100,
+        scrollTop: 0,
+        width: 260,
+      },
+    });
+    const filterHeaders: GridFilterHeaderModel[] = [{
+      bounds: {
+        topLeft: { row: 0, col: 1 },
+        bottomRight: { row: 5, col: 3 },
+      },
+      columns: [{
+        col: 3,
+        filtered: false,
+        headerLabel: "Amount",
+        sorted: true,
+      }],
+      target: {
+        kind: "range",
+        sheetId: "sheet-1",
+      },
+    }];
+    const commands = {
+      closeMenu: () => undefined,
+      dispatchCommand: () => true,
+      openMenuForButton: () => undefined,
+      toggleMenuForButton: () => undefined,
+    };
+    const menu = { options: ["A"] };
+
+    const model = createGridFilterHeaderOverlayViewModel({
+      activeMenuSource: {
+        col: 3,
+        target: {
+          kind: "range",
+          sheetId: "sheet-1",
+        },
+      },
+      commands,
+      filterHeaders,
+      layout,
+      menu,
+      renderTransaction,
+    });
+
+    expect(model.buttons).toHaveLength(1);
+    expect(model.activeMenuAnchor?.button).toBe(model.buttons[0]);
+    expect(model.commands).toBe(commands);
+    expect(model.menu).toBe(menu);
   });
 });

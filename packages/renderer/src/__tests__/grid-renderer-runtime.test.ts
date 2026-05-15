@@ -187,7 +187,7 @@ describe("grid renderer runtime", () => {
     );
     expect(runtime.viewportCanvasModel.frameModel).toBe(runtime.frameModel);
     expect(runtime.viewportCanvasModel.paintCacheKey).toBe("font-v1");
-    expect(runtime.sheetOverlayModel.filterHeaderButtons[0]).toMatchObject({
+    expect(runtime.sheetOverlayModel.filterHeader.buttons[0]).toMatchObject({
       col: 1,
       filtered: true,
       headerLabel: "Status",
@@ -198,8 +198,8 @@ describe("grid renderer runtime", () => {
       },
       targetKey: "range:sheet-1",
     });
-    expect(runtime.sheetOverlayModel.activeFilterHeaderMenuAnchor?.button).toBe(
-      runtime.sheetOverlayModel.filterHeaderButtons[0],
+    expect(runtime.sheetOverlayModel.filterHeader.activeMenuAnchor?.button).toBe(
+      runtime.sheetOverlayModel.filterHeader.buttons[0],
     );
     expect(runtime.surfaceResolverModel.getCellFromPoint(
       10 + chrome.rowHeaderWidth + 12,

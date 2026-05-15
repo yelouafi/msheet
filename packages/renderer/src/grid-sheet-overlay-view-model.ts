@@ -5,15 +5,12 @@ import type {
 import type { GridLayoutMetrics } from "@msheet/grid-layout";
 import {
   createDefaultGridFilterHeaderMenuCommandModel,
-  createGridFilterHeaderButtonViewModels,
-  createGridFilterHeaderMenuAnchorViewModel,
-  getGridFilterHeaderTargetKey,
+  createGridFilterHeaderOverlayViewModel,
+  type GridFilterHeaderOverlayViewModel,
   type GridFilterHeaderMenuCommandModel,
   type GridFilterHeaderModel,
-  type GridFilterHeaderMenuAnchorViewModel,
   type GridFilterHeaderMenuSource,
   type GridFilterHeaderTarget,
-  type GridFilterHeaderButtonViewModel,
 } from "./filter-header-overlay-view-model";
 import type { GridFrameTableModel } from "./grid-frame-model";
 import {
@@ -28,13 +25,11 @@ export interface GridSheetOverlayViewModel<
   TSort,
   TFilterMenu = unknown,
 > {
-  activeFilterHeaderMenuAnchor: GridFilterHeaderMenuAnchorViewModel<
+  filterHeader: GridFilterHeaderOverlayViewModel<
     TFilterTarget,
-    TSort
-  > | null;
-  filterHeaderButtons: GridFilterHeaderButtonViewModel<TFilterTarget, TSort>[];
-  filterHeaderMenuCommands: GridFilterHeaderMenuCommandModel;
-  filterHeaderMenu: TFilterMenu | null;
+    TSort,
+    TFilterMenu
+  >;
   tableTotalRowPicker: GridTableTotalRowOverlayViewModel<
     SpreadsheetTable,
     SpreadsheetTableTotalFunction
@@ -79,23 +74,15 @@ export function createGridSheetOverlayViewModel<
   TSort,
   TFilterMenu
 >): GridSheetOverlayViewModel<TFilterTarget, TSort, TFilterMenu> {
-  const filterHeaderButtons = createGridFilterHeaderButtonViewModels({
-    filterHeaders,
-    layout,
-    renderTransaction,
-  });
-  const activeFilterHeaderButton = findActiveFilterHeaderButton({
-    buttons: filterHeaderButtons,
-    source: activeFilterHeaderMenuSource,
-  });
-
   return {
-    activeFilterHeaderMenuAnchor: activeFilterHeaderButton
-      ? createGridFilterHeaderMenuAnchorViewModel(activeFilterHeaderButton)
-      : null,
-    filterHeaderButtons,
-    filterHeaderMenuCommands,
-    filterHeaderMenu,
+    filterHeader: createGridFilterHeaderOverlayViewModel({
+      activeMenuSource: activeFilterHeaderMenuSource,
+      commands: filterHeaderMenuCommands,
+      filterHeaders,
+      layout,
+      menu: filterHeaderMenu,
+      renderTransaction,
+    }),
     tableTotalRowPicker: createGridTableTotalRowOverlayViewModel<
       SpreadsheetTable,
       SpreadsheetTableTotalFunction
@@ -110,22 +97,4 @@ export function createGridSheetOverlayViewModel<
       tables: tableModel.tables,
     }),
   };
-}
-
-function findActiveFilterHeaderButton<
-  TFilterTarget extends GridFilterHeaderTarget,
-  TSort,
->({
-  buttons,
-  source,
-}: {
-  buttons: readonly GridFilterHeaderButtonViewModel<TFilterTarget, TSort>[];
-  source: GridFilterHeaderMenuSource<TFilterTarget> | null;
-}): GridFilterHeaderButtonViewModel<TFilterTarget, TSort> | null {
-  if (!source) return null;
-
-  const targetKey = getGridFilterHeaderTargetKey(source.target);
-  return buttons.find((button) =>
-    button.col === source.col && button.targetKey === targetKey
-  ) ?? null;
 }

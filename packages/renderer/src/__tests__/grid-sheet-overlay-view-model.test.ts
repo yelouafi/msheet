@@ -64,7 +64,7 @@ describe("grid sheet overlay view model", () => {
       },
     });
 
-    expect(model.filterHeaderButtons).toEqual([{
+    expect(model.filterHeader.buttons).toEqual([{
       col: 3,
       filtered: true,
       headerLabel: "Amount",
@@ -83,8 +83,8 @@ describe("grid sheet overlay view model", () => {
       },
       targetKey: "range:sheet-1",
     }]);
-    expect(model.activeFilterHeaderMenuAnchor).toEqual({
-      button: model.filterHeaderButtons[0],
+    expect(model.filterHeader.activeMenuAnchor).toEqual({
+      button: model.filterHeader.buttons[0],
       id: "filter-header-menu-anchor:range:sheet-1:3",
       kind: "filter-header-menu-anchor",
       position: {

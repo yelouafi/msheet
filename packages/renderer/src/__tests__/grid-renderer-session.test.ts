@@ -485,13 +485,12 @@ describe("grid renderer session", () => {
       kind: "range" as const,
       sheetId: "sheet-1",
     };
-
-    sheetOverlays.filterHeaderMenuCommands?.openMenuForButton({
+    const button = {
       col: 2,
       filtered: false,
       headerLabel: "Status",
       id: "filter-header-button:range:sheet-1:2",
-      kind: "filter-header-button",
+      kind: "filter-header-button" as const,
       rect: {
         height: 18,
         left: 0,
@@ -501,7 +500,18 @@ describe("grid renderer session", () => {
       sorted: false,
       target,
       targetKey: "range:sheet-1",
+    };
+
+    sheetOverlays.filterHeaderMenuCommands?.openMenuForButton(button);
+    expect(session.getLastActiveFilterHeaderMenuSource()).toEqual({
+      col: 2,
+      target,
     });
+
+    sheetOverlays.filterHeaderMenuCommands?.toggleMenuForButton(button);
+    expect(session.getLastActiveFilterHeaderMenuSource()).toBeNull();
+
+    sheetOverlays.filterHeaderMenuCommands?.toggleMenuForButton(button);
     expect(session.getLastActiveFilterHeaderMenuSource()).toEqual({
       col: 2,
       target,

@@ -88,6 +88,20 @@ export interface GridFilterHeaderMenuCommandModel {
   openMenuForButton: (
     button: GridFilterHeaderButtonViewModel,
   ) => void;
+  toggleMenuForButton: (
+    button: GridFilterHeaderButtonViewModel,
+  ) => void;
+}
+
+export interface GridFilterHeaderOverlayViewModel<
+  TTarget extends GridFilterHeaderTarget = GridFilterHeaderTarget,
+  TSort = unknown,
+  TFilterMenu = unknown,
+> {
+  activeMenuAnchor: GridFilterHeaderMenuAnchorViewModel<TTarget, TSort> | null;
+  buttons: GridFilterHeaderButtonViewModel<TTarget, TSort>[];
+  commands: GridFilterHeaderMenuCommandModel;
+  menu: TFilterMenu | null;
 }
 
 export interface CreateGridFilterHeaderButtonViewModelsInput<
@@ -97,6 +111,55 @@ export interface CreateGridFilterHeaderButtonViewModelsInput<
   filterHeaders: readonly GridFilterHeaderModel<TTarget, TSort>[];
   layout: GridLayoutMetrics;
   renderTransaction: GridRenderTransaction;
+}
+
+export interface CreateGridFilterHeaderOverlayViewModelInput<
+  TTarget extends GridFilterHeaderTarget,
+  TSort,
+  TFilterMenu = unknown,
+> {
+  activeMenuSource?: GridFilterHeaderMenuSource<TTarget> | null;
+  commands?: GridFilterHeaderMenuCommandModel;
+  filterHeaders?: readonly GridFilterHeaderModel<TTarget, TSort>[];
+  layout: GridLayoutMetrics;
+  menu?: TFilterMenu | null;
+  renderTransaction: GridRenderTransaction;
+}
+
+export function createGridFilterHeaderOverlayViewModel<
+  TTarget extends GridFilterHeaderTarget,
+  TSort,
+  TFilterMenu = unknown,
+>({
+  activeMenuSource = null,
+  commands = createDefaultGridFilterHeaderMenuCommandModel(),
+  filterHeaders = [],
+  layout,
+  menu = null,
+  renderTransaction,
+}: CreateGridFilterHeaderOverlayViewModelInput<
+  TTarget,
+  TSort,
+  TFilterMenu
+>): GridFilterHeaderOverlayViewModel<TTarget, TSort, TFilterMenu> {
+  const buttons = createGridFilterHeaderButtonViewModels({
+    filterHeaders,
+    layout,
+    renderTransaction,
+  });
+  const activeButton = findFilterHeaderButtonForSource({
+    buttons,
+    source: activeMenuSource,
+  });
+
+  return {
+    activeMenuAnchor: activeButton
+      ? createGridFilterHeaderMenuAnchorViewModel(activeButton)
+      : null,
+    buttons,
+    commands,
+    menu,
+  };
 }
 
 export function createGridFilterHeaderButtonViewModels<
@@ -182,7 +245,26 @@ export function createDefaultGridFilterHeaderMenuCommandModel(): GridFilterHeade
     closeMenu: () => undefined,
     dispatchCommand: () => false,
     openMenuForButton: () => undefined,
+    toggleMenuForButton: () => undefined,
   };
+}
+
+function findFilterHeaderButtonForSource<
+  TTarget extends GridFilterHeaderTarget,
+  TSort,
+>({
+  buttons,
+  source,
+}: {
+  buttons: readonly GridFilterHeaderButtonViewModel<TTarget, TSort>[];
+  source: GridFilterHeaderMenuSource<TTarget> | null;
+}): GridFilterHeaderButtonViewModel<TTarget, TSort> | null {
+  if (!source) return null;
+
+  const targetKey = getGridFilterHeaderTargetKey(source.target);
+  return buttons.find((button) =>
+    button.col === source.col && button.targetKey === targetKey
+  ) ?? null;
 }
 
 function createFilterHeaderButtonModel({

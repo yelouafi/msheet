@@ -2,47 +2,42 @@ import { memo, useCallback } from "react";
 import type { RefObject } from "react";
 import { FilterHeaderMenu } from "./FilterHeaderMenu";
 import type {
-  FilterHeaderMenuCommand,
   FilterHeaderMenuModel,
 } from "./spreadsheet-ui-session";
 import { useUiStrings } from "./ui-i18n";
 import { FilterHeaderOverlayButtons } from "./filter-header-overlay-buttons";
-import type { FilterHeaderOverlayColumn } from "./filter-header-overlay-columns";
 import type {
-  GridFilterHeaderMenuAnchorViewModel,
+  GridRendererRuntimeModel,
 } from "./spreadsheet-ui-renderer";
 import type {
   WorksheetFilterSort,
   WorksheetFilterTarget,
 } from "./spreadsheet-ui-session";
 
-type FilterHeaderMenuAnchor = GridFilterHeaderMenuAnchorViewModel<
+type FilterHeaderOverlayModel = GridRendererRuntimeModel<
   WorksheetFilterTarget,
-  WorksheetFilterSort
->;
+  WorksheetFilterSort,
+  FilterHeaderMenuModel
+>["sheetOverlayModel"]["filterHeader"];
 
 export interface FilterHeaderOverlayProps {
-  activeMenuAnchor: FilterHeaderMenuAnchor | null;
-  buttons: FilterHeaderOverlayColumn[];
-  closeMenu: () => void;
-  dispatchFilterHeaderMenuCommand: (command: FilterHeaderMenuCommand) => boolean;
-  menuModel: FilterHeaderMenuModel | null;
+  model: FilterHeaderOverlayModel;
   overlayHostRef: RefObject<HTMLDivElement | null>;
   returnFocusToMenuTrigger: () => void;
-  toggleMenuForColumn: (entry: FilterHeaderOverlayColumn) => void;
 }
 
 export const FilterHeaderOverlay = memo(function FilterHeaderOverlay({
-  activeMenuAnchor,
-  buttons,
-  closeMenu,
-  dispatchFilterHeaderMenuCommand,
-  menuModel,
+  model,
   overlayHostRef,
   returnFocusToMenuTrigger,
-  toggleMenuForColumn,
 }: FilterHeaderOverlayProps) {
   const { t } = useUiStrings();
+  const {
+    activeMenuAnchor,
+    buttons,
+    commands,
+    menu,
+  } = model;
 
   const getColumnButtonLabel = useCallback((headerLabel: string) => (
     t("filterMenu.columnButton", { label: headerLabel })
@@ -58,24 +53,24 @@ export const FilterHeaderOverlay = memo(function FilterHeaderOverlay({
         activeMenuAnchor={activeMenuAnchor}
         columns={buttons}
         getColumnButtonLabel={getColumnButtonLabel}
-        onToggleMenu={toggleMenuForColumn}
+        onToggleMenu={commands.toggleMenuForButton}
       />
-      {activeMenuAnchor && menuModel ? (
+      {activeMenuAnchor && menu ? (
         <FilterHeaderMenu
           key={activeMenuAnchor.id}
           anchor={activeMenuAnchor}
           overlayHostRef={overlayHostRef}
           columnLabel={activeMenuAnchor.button.headerLabel}
-          options={menuModel.options}
-          sortColorOptions={menuModel.sortColorOptions}
-          filterColorOptions={menuModel.filterColorOptions}
-          draft={menuModel.draft}
-          columnValueType={menuModel.columnValueType}
-          activeCriterion={menuModel.activeCriterion}
-          activeSort={menuModel.activeSort}
-          commands={menuModel.commands}
-          onDispatchCommand={dispatchFilterHeaderMenuCommand}
-          onClose={closeMenu}
+          options={menu.options}
+          sortColorOptions={menu.sortColorOptions}
+          filterColorOptions={menu.filterColorOptions}
+          draft={menu.draft}
+          columnValueType={menu.columnValueType}
+          activeCriterion={menu.activeCriterion}
+          activeSort={menu.activeSort}
+          commands={menu.commands}
+          onDispatchCommand={commands.dispatchCommand}
+          onClose={commands.closeMenu}
           onReturnFocus={returnFocusToMenuTrigger}
         />
       ) : null}

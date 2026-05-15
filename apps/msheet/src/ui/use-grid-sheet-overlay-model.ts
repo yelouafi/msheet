@@ -21,50 +21,32 @@ type AppGridSheetOverlayModel = GridRendererRuntimeModel<
 export function useGridSheetOverlayModel(
   sheetOverlayModel: AppGridSheetOverlayModel,
 ) {
-  const {
-    activeFilterHeaderMenuAnchor,
-    filterHeaderMenuCommands,
-  } = sheetOverlayModel;
-  const filterHeaderMenuCommandsRef = useRef(filterHeaderMenuCommands);
+  const { filterHeader } = sheetOverlayModel;
+  const { commands } = filterHeader;
+  const filterHeaderMenuCommandsRef = useRef(commands);
 
   useLayoutEffect(() => {
-    filterHeaderMenuCommandsRef.current = filterHeaderMenuCommands;
-  }, [filterHeaderMenuCommands]);
+    filterHeaderMenuCommandsRef.current = commands;
+  }, [commands]);
 
   useLayoutEffect(() => (
     () => filterHeaderMenuCommandsRef.current.closeMenu()
   ), []);
 
   useLayoutEffect(() => {
-    if (activeFilterHeaderMenuAnchor || !sheetOverlayModel.filterHeaderMenu) {
+    if (filterHeader.activeMenuAnchor || !filterHeader.menu) {
       return;
     }
 
-    filterHeaderMenuCommands.closeMenu();
+    commands.closeMenu();
   }, [
-    activeFilterHeaderMenuAnchor,
-    filterHeaderMenuCommands,
-    sheetOverlayModel.filterHeaderMenu,
+    commands,
+    filterHeader.activeMenuAnchor,
+    filterHeader.menu,
   ]);
 
-  const closeMenu = useCallback(() => {
-    filterHeaderMenuCommands.closeMenu();
-  }, [filterHeaderMenuCommands]);
-  const toggleMenuForColumn = useCallback((
-    entry: AppGridSheetOverlayModel["filterHeaderButtons"][number],
-  ) => {
-    if (activeFilterHeaderMenuAnchor?.button.id === entry.id) {
-      filterHeaderMenuCommands.closeMenu();
-      return;
-    }
-
-    filterHeaderMenuCommands.openMenuForButton(entry);
-  }, [
-    activeFilterHeaderMenuAnchor,
-    filterHeaderMenuCommands,
-  ]);
   const returnFocusToMenuTrigger = useCallback(() => {
-    const button = activeFilterHeaderMenuAnchor?.button;
+    const button = filterHeader.activeMenuAnchor?.button;
     if (typeof document === "undefined" || !button) return;
 
     document
@@ -72,18 +54,12 @@ export function useGridSheetOverlayModel(
         `[data-testid="filter-header-button-${button.col}"][data-filter-target="${button.targetKey}"]`,
       )
       ?.focus();
-  }, [activeFilterHeaderMenuAnchor]);
+  }, [filterHeader.activeMenuAnchor]);
 
   return {
     filterHeader: {
-      activeMenuAnchor: activeFilterHeaderMenuAnchor,
-      buttons: sheetOverlayModel.filterHeaderButtons,
-      closeMenu,
-      dispatchFilterHeaderMenuCommand:
-        filterHeaderMenuCommands.dispatchCommand,
-      menuModel: sheetOverlayModel.filterHeaderMenu,
+      model: filterHeader,
       returnFocusToMenuTrigger,
-      toggleMenuForColumn,
     },
     tableTotalRow: {
       model: sheetOverlayModel.tableTotalRowPicker,

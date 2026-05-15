@@ -13,11 +13,13 @@ import type {
 import type { RectBounds } from "@msheet/core/bounds";
 import type { DateOrderPreference } from "@msheet/core/temporal";
 import type { BorderOverlayKeys } from "./border-overlay";
-import type {
-  GridFilterHeaderMenuCommandModel,
-  GridFilterHeaderModel,
-  GridFilterHeaderMenuSource,
-  GridFilterHeaderTarget,
+import {
+  getGridFilterHeaderTargetKey,
+  type GridFilterHeaderButtonViewModel,
+  type GridFilterHeaderMenuCommandModel,
+  type GridFilterHeaderModel,
+  type GridFilterHeaderMenuSource,
+  type GridFilterHeaderTarget,
 } from "./filter-header-overlay-view-model";
 import type {
   GridFrameClipboardModel,
@@ -463,6 +465,15 @@ export function createGridRendererSheetOverlaysFromSession<
 function createFilterHeaderMenuCommandModel(
   session: GridRendererSession,
 ): GridFilterHeaderMenuCommandModel {
+  const openMenuForButton = (
+    button: GridFilterHeaderButtonViewModel,
+  ) => {
+    session.setActiveFilterHeaderMenuSource({
+      col: button.col,
+      target: button.target,
+    });
+  };
+
   return {
     closeMenu: () => {
       session.clearActiveFilterHeaderMenuSource();
@@ -470,11 +481,20 @@ function createFilterHeaderMenuCommandModel(
     dispatchCommand: (command) => session.dispatchFilterHeaderMenuCommand(
       command,
     ),
-    openMenuForButton: (button) => {
-      session.setActiveFilterHeaderMenuSource({
-        col: button.col,
-        target: button.target,
-      });
+    openMenuForButton,
+    toggleMenuForButton: (button) => {
+      const activeSource = session.getActiveFilterHeaderMenuSource();
+      if (
+        activeSource
+        && activeSource.col === button.col
+        && getGridFilterHeaderTargetKey(activeSource.target)
+          === button.targetKey
+      ) {
+        session.clearActiveFilterHeaderMenuSource();
+        return;
+      }
+
+      openMenuForButton(button);
     },
   };
 }
