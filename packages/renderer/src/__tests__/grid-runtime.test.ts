@@ -1076,6 +1076,78 @@ describe("grid runtime", () => {
     expect(rootElement.getFocusCount()).toBe(1);
   });
 
+  it("creates and syncs the interaction system from the runtime renderer model", () => {
+    const runtime = createGridRuntime<
+      TestRootElement,
+      TestCanvasSurface,
+      { kind: "overlay" },
+      TestPointerEvent,
+      TestMouseEvent,
+      TestWindowPointerEvent,
+      TestRootMouseEvent,
+      TestWindowMouseEvent,
+      TestKeyboardEvent,
+      TestClipboardEvent
+    >();
+    const rootElement = createTestRootElement();
+    const canvasElement = createTestCanvasSurface();
+    const rootMouseEvents: TestRootMouseEvent[] = [];
+    const surfacePointerEvents: TestPointerEvent[] = [];
+    const rootSystem = createTestRootInteractionSystem({
+      rootMouseEvents,
+      surfaceCursor: "crosshair",
+      surfacePointerEvents,
+    });
+
+    runtime.mount({
+      canvasElement,
+      rootElement,
+    });
+    runtime.update({
+      input: createRendererInput(),
+    });
+
+    const surfaceInteractionModel = runtime.createSurfaceInteractionModel({
+      cols: 4,
+      rows: 4,
+      startFillDrag: () => false,
+      startTableResizeDrag: () => false,
+    });
+    expect(surfaceInteractionModel.surfaceInteraction.selection).toBe(selection);
+
+    const rootInteractionModel = runtime.syncInteractionSystem({
+      autofillDragController: {},
+      interactionControllers: {
+        header: rootSystem.header,
+        surface: rootSystem.surface,
+      },
+      resizeDragController: {},
+      tableResizeDragController: {},
+    });
+    expect(rootInteractionModel?.rootInteractionSystem.header).toBe(
+      rootSystem.header,
+    );
+
+    const rootMouseEvent = { kind: "root-mouse" } as const;
+    const pointerEvent = { kind: "pointer-event" } as const;
+    rootElement.dispatch("mousedown", rootMouseEvent);
+    canvasElement.dispatch("pointerdown", pointerEvent);
+
+    expect(rootMouseEvents).toEqual([rootMouseEvent]);
+    expect(surfacePointerEvents).toEqual([pointerEvent]);
+
+    runtime.syncHostState({
+      isEditingCell: true,
+      keyboardClipboardController: null,
+    });
+    rootElement.dispatch("mousedown", rootMouseEvent);
+    expect(rootMouseEvents).toEqual([rootMouseEvent, rootMouseEvent]);
+
+    expect(runtime.syncInteractionSystem(null)).toBeNull();
+    rootElement.dispatch("mousedown", rootMouseEvent);
+    expect(rootMouseEvents).toHaveLength(2);
+  });
+
   it("clears handles on dispose and rejects further updates", () => {
     const runtime = createGridRuntime();
 

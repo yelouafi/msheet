@@ -1,4 +1,7 @@
-import type { CellCoord } from "@msheet/core/types";
+import type {
+  CellCoord,
+  SelectionState,
+} from "@msheet/core/types";
 import {
   getCellLayoutRect,
   type GridLayoutMetrics,
@@ -11,9 +14,15 @@ import {
 } from "./grid-client-point";
 import {
   createGridRendererRuntimeModel,
+  createGridRendererRuntimeRootInteractionModel,
+  createGridRendererRuntimeSurfaceInteractionModel,
+  type GridRendererRuntimeRootInteractionInput,
+  type GridRendererRuntimeRootInteractionModel,
   type GridRendererRuntimeContextMenuInput,
   type GridRendererRuntimeInput,
   type GridRendererRuntimeModel,
+  type GridRendererRuntimeSurfaceInteractionInput,
+  type GridRendererRuntimeSurfaceInteractionModel,
 } from "./grid-renderer-runtime";
 import {
   createGridRendererInputFromSession,
@@ -49,6 +58,11 @@ import {
   type GridRootWheelInteractionEvent,
 } from "./grid-root-scroll-interaction-controller";
 import type { GridRootScrollbarModel } from "./grid-root-scrollbar-model";
+import type {
+  GridCellPointResolver,
+  GridSheetPointResolver,
+  GridSurfaceInteractionResolver,
+} from "./grid-surface-interaction-resolver";
 import type { GridRootVirtualScrollController } from "./grid-root-virtual-scroll-controller";
 import type {
   GridRootViewportStateUpdate,
@@ -69,9 +83,17 @@ import type { CanvasCellSourceReadModel } from "./sheet-canvas-cell-model";
 import type {
   FreezePaneMetrics,
   RenderSurfaceChrome,
+  SheetPoint,
 } from "./transaction";
 
 const DEFAULT_SCROLLBAR_OVERLAY_VISIBLE_MS = 900;
+const EMPTY_SELECTION: SelectionState = {
+  activeCell: {
+    col: 0,
+    row: 0,
+  },
+  ranges: [],
+};
 
 export type GridRuntimeStatus = "idle" | "mounted" | "disposed";
 export type GridRuntimeRepaintCallback = () => void;
@@ -127,6 +149,15 @@ export interface GridRuntimeContextMenuState<TContextMenuKind = unknown> {
 export type GridRuntimeContextMenuStateListener = () => void;
 export type GridRuntimeScrollInteractionController =
   GridRootScrollInteractionController;
+export type GridRuntimeSurfaceInteractionModel =
+  GridRendererRuntimeSurfaceInteractionModel;
+export type GridRuntimeSurfaceInteractionModelInput = Pick<
+  GridRendererRuntimeSurfaceInteractionInput,
+  | "cols"
+  | "rows"
+  | "startFillDrag"
+  | "startTableResizeDrag"
+>;
 export type GridRuntimeRootInteractionSystem<
   TRootMouseEvent = unknown,
   TWindowMouseEvent = unknown,
@@ -135,6 +166,21 @@ export type GridRuntimeRootInteractionSystem<
   TCanvasMouseEvent = unknown,
   TWindowPointerEvent = unknown,
 > = GridRootInteractionSystem<
+  TRootMouseEvent,
+  TWindowMouseEvent,
+  TKeyboardEvent,
+  TCanvasPointerEvent,
+  TCanvasMouseEvent,
+  TWindowPointerEvent
+>;
+export type GridRuntimeInteractionSystemInput<
+  TRootMouseEvent = unknown,
+  TWindowMouseEvent = unknown,
+  TKeyboardEvent = unknown,
+  TCanvasPointerEvent = unknown,
+  TCanvasMouseEvent = unknown,
+  TWindowPointerEvent = unknown,
+> = GridRendererRuntimeRootInteractionInput<
   TRootMouseEvent,
   TWindowMouseEvent,
   TKeyboardEvent,
@@ -179,7 +225,7 @@ export interface GridRuntimeHostStateInput<
   keyboardClipboardController:
     | GridRuntimeKeyboardClipboardController<TKeyboardEvent, TClipboardEvent>
     | null;
-  interactionSystem:
+  interactionSystem?:
     | GridRuntimeRootInteractionSystem<
       TRootMouseEvent,
       TWindowMouseEvent,
@@ -407,8 +453,13 @@ export interface GridRuntime<
   dispose: () => void;
   flushScheduledRepaint: () => boolean;
   closeContextMenu: () => boolean;
+  createSurfaceInteractionModel: (
+    input: GridRuntimeSurfaceInteractionModelInput,
+  ) => GridRuntimeSurfaceInteractionModel;
+  getCellFromPoint: GridCellPointResolver;
   getContextMenuState: () => GridRuntimeContextMenuState | null;
   getRendererModel: () => GridRendererRuntimeModel | null;
+  getSheetPointFromPoint: GridSheetPointResolver;
   getSheetOverlayModel: () => GridRuntimeSheetOverlayModel | null;
   getSnapshot: () => GridRuntimeSnapshot<
     TRootElement,
@@ -432,6 +483,23 @@ export interface GridRuntime<
   setFillPreview: (preview: GridFrameFillPreview | null) => boolean;
   setTableResizePreview: (preview: TableResizePreview | null) => boolean;
   showScrollbarOverlay: () => boolean;
+  syncInteractionSystem: (
+    input: GridRuntimeInteractionSystemInput<
+      TRootMouseEvent,
+      TWindowMouseEvent,
+      TKeyboardEvent,
+      TCanvasPointerEvent,
+      TCanvasMouseEvent,
+      TWindowPointerEvent
+    > | null,
+  ) => GridRendererRuntimeRootInteractionModel<
+    TRootMouseEvent,
+    TWindowMouseEvent,
+    TKeyboardEvent,
+    TCanvasPointerEvent,
+    TCanvasMouseEvent,
+    TWindowPointerEvent
+  > | null;
   subscribeContextMenuState: (
     listener: GridRuntimeContextMenuStateListener,
   ) => () => void;
@@ -762,14 +830,77 @@ export function createGridRuntime<
   ) => {
     if (status === "disposed") return;
     attachKeyboardClipboardController(input.keyboardClipboardController);
-    syncRuntimeRootControllers({
-      interactionSystem: input.interactionSystem,
-      scrollController: input.scrollController,
-      virtualScrollController: input.virtualScrollController,
-    });
+    if ("interactionSystem" in input) {
+      syncRuntimeRootControllers({
+        interactionSystem: input.interactionSystem ?? null,
+        scrollController: input.scrollController,
+        virtualScrollController: input.virtualScrollController,
+      });
+    }
     syncRootFocus({
       isEditingCell: input.isEditingCell,
     });
+  };
+  const getCellFromPoint: GridCellPointResolver = (
+    clientX,
+    clientY,
+    clampToGrid,
+  ) =>
+    rendererModel?.surfaceResolverModel.getCellFromPoint(
+      clientX,
+      clientY,
+      clampToGrid,
+    ) ?? null;
+  const getSheetPointFromPoint: GridSheetPointResolver = (
+    clientX,
+    clientY,
+  ): SheetPoint | null =>
+    rendererModel?.surfaceResolverModel.getSheetPointFromPoint(
+      clientX,
+      clientY,
+    ) ?? null;
+  const createSurfaceInteractionModel = (
+    input: GridRuntimeSurfaceInteractionModelInput,
+  ) => {
+    return createGridRendererRuntimeSurfaceInteractionModel({
+      cols: input.cols,
+      getCellFromPoint,
+      interactionResolver: rendererModel?.surfaceResolverModel.interactionResolver
+        ?? createEmptySurfaceInteractionResolver(),
+      rows: input.rows,
+      selection: rendererModel?.interactionFrameModel.fillModel.selection
+        ?? EMPTY_SELECTION,
+      startFillDrag: input.startFillDrag,
+      startTableResizeDrag: input.startTableResizeDrag,
+    });
+  };
+  const syncInteractionSystem = (
+    input: GridRuntimeInteractionSystemInput<
+      TRootMouseEvent,
+      TWindowMouseEvent,
+      TKeyboardEvent,
+      TCanvasPointerEvent,
+      TCanvasMouseEvent,
+      TWindowPointerEvent
+    > | null,
+  ): GridRendererRuntimeRootInteractionModel<
+    TRootMouseEvent,
+    TWindowMouseEvent,
+    TKeyboardEvent,
+    TCanvasPointerEvent,
+    TCanvasMouseEvent,
+    TWindowPointerEvent
+  > | null => {
+    if (status === "disposed") return null;
+
+    const rootInteractionModel = input
+      ? createGridRendererRuntimeRootInteractionModel(input)
+      : null;
+    syncRuntimeRootControllers({
+      interactionSystem: rootInteractionModel?.rootInteractionSystem ?? null,
+    });
+
+    return rootInteractionModel;
   };
   const isScrollbarOverlayVisible = () => scrollbarOverlayVisible;
   const showScrollbarOverlay = () => {
@@ -901,6 +1032,7 @@ export function createGridRuntime<
     attachSurfaceController,
     attachViewportSizeController,
     closeContextMenu,
+    createSurfaceInteractionModel,
     dispose: () => {
       cancelScheduledRepaint();
       cancelScheduledScrollbarOverlayHide();
@@ -951,8 +1083,10 @@ export function createGridRuntime<
       viewportSizeController = null;
     },
     flushScheduledRepaint,
+    getCellFromPoint,
     getContextMenuState: () => contextMenuState,
     getRendererModel: () => rendererModel,
+    getSheetPointFromPoint,
     getSheetOverlayModel: () => rendererModel?.sheetOverlayModel ?? null,
     getSnapshot: () => ({
       canvasElement,
@@ -977,6 +1111,7 @@ export function createGridRuntime<
     setFillPreview,
     setTableResizePreview,
     showScrollbarOverlay,
+    syncInteractionSystem,
     subscribeContextMenuState: (listener) => {
       if (status === "disposed") return () => undefined;
       contextMenuStateListeners.add(listener);
@@ -1901,6 +2036,18 @@ function getDefaultViewportFallbackSize(): GridViewportSizeSnapshot {
   return {
     height: 0,
     width: 0,
+  };
+}
+
+function createEmptySurfaceInteractionResolver(): GridSurfaceInteractionResolver {
+  return {
+    getBodyOverlayHit: () => null,
+    getCellFromPoint: () => null,
+    getColumnHeaderFromPoint: () => null,
+    getHeaderHit: () => null,
+    getRowHeaderFromPoint: () => null,
+    getSheetPointFromPoint: () => null,
+    getTableSelectionHit: () => null,
   };
 }
 

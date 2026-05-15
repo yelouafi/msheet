@@ -141,7 +141,6 @@ export function useGridController() {
     rendererRuntimeFallbackModel,
   );
   const gridWindow = rendererRuntimeModel.gridWindow;
-  const pointModel = rendererRuntimeModel.surfaceResolverModel;
   const { freeze } = gridWindow.renderTransaction;
   useLayoutEffect(() => {
     gridRuntime.syncWindowHostState({
@@ -163,8 +162,8 @@ export function useGridController() {
   ]);
   const dragModel = useGridSurfaceDragModel({
     gridRef,
+    gridRuntime,
     layout,
-    pointModel,
     setFillPreview: gridRuntime.setFillPreview,
     setTableResizePreview: gridRuntime.setTableResizePreview,
   });
@@ -215,32 +214,38 @@ export function useGridController() {
     ],
   );
   const {
-    rootInteractionSystem,
+    rootInteractionInput,
   } = useGridSurfaceInteractionModel({
     cols,
     dragModel,
     gridRef,
-    interactionResolver:
-      rendererRuntimeModel.surfaceResolverModel.interactionResolver,
+    gridRuntime,
     onCloseContextMenu: closeContextMenu,
     onOpenContextMenu: openContextMenu,
-    pointModel,
+    rendererModelRevision: rendererRuntimeModel,
     resizeController: headerResizeController,
     resizeDragController,
     rows,
-    selection: rendererRuntimeModel.interactionFrameModel.fillModel.selection,
   });
+  useLayoutEffect(() => {
+    gridRuntime.syncInteractionSystem(rootInteractionInput);
+
+    return () => {
+      gridRuntime.syncInteractionSystem(null);
+    };
+  }, [
+    gridRuntime,
+    rootInteractionInput,
+  ]);
   useLayoutEffect(() => {
     gridRuntime.syncHostState({
       isEditingCell: editingCell !== null,
-      interactionSystem: rootInteractionSystem,
       keyboardClipboardController: gridKeyboardClipboardHandlers,
     });
   }, [
     editingCell,
     gridKeyboardClipboardHandlers,
     gridRuntime,
-    rootInteractionSystem,
   ]);
 
   return {

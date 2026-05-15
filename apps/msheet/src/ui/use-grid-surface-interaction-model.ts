@@ -1,57 +1,57 @@
 import { useMemo, type RefObject } from "react";
-import type {
-  SelectionState,
-  SpreadsheetTable,
-} from "./spreadsheet-ui-session";
+import type { SpreadsheetTable } from "./spreadsheet-ui-session";
 import type { GridContextMenuRuntimeState } from "./grid-context-menu-types";
 import type {
   GridFrameFillPreview,
-  GridSurfaceInteractionResolver,
-  GridSurfacePointResolverModel,
+  GridRuntimeInteractionSystemInput,
   TableResizePreview,
-} from "./spreadsheet-ui-renderer";
-import {
-  createGridRendererRuntimeRootInteractionModel,
-  createGridRendererRuntimeSurfaceInteractionModel,
 } from "./spreadsheet-ui-renderer";
 import {
   useGridInteractionControllers,
 } from "./use-grid-interaction-controllers";
 import type { GridHeaderResizeController } from "./use-grid-header-interactions";
 import {
-  type GridRootInteractionSystem,
+  type GridRootSurfaceMouseEvent,
+  type GridRootSurfacePointerEvent,
   type GridRootWindowDragController,
 } from "./grid-root-interaction-types";
 import type { GridLayoutMetrics } from "./spreadsheet-ui-layout";
 import { useGridAutofillDrag } from "./use-grid-autofill-drag";
 import { useTableResizeDrag } from "./use-table-resize-drag";
+import type { SpreadsheetGridRuntime } from "./use-grid-runtime";
 
 interface UseGridSurfaceInteractionModelInput {
   cols: number;
   dragModel: GridSurfaceDragModel;
   gridRef: RefObject<HTMLDivElement | null>;
-  interactionResolver: GridSurfaceInteractionResolver;
+  gridRuntime: SpreadsheetGridRuntime;
   onCloseContextMenu: () => void;
   onOpenContextMenu: (state: GridContextMenuRuntimeState) => void;
-  pointModel: GridSurfacePointModel;
+  rendererModelRevision: unknown;
   resizeController: GridHeaderResizeController;
   resizeDragController: GridRootWindowDragController;
   rows: number;
-  selection: SelectionState;
 }
 
 interface UseGridSurfaceDragModelInput {
   gridRef: RefObject<HTMLDivElement | null>;
+  gridRuntime: SpreadsheetGridRuntime;
   layout: GridLayoutMetrics;
-  pointModel: GridSurfacePointModel;
   setFillPreview: (preview: GridFrameFillPreview | null) => void;
   setTableResizePreview: (preview: TableResizePreview | null) => void;
 }
 
-export type GridSurfacePointModel = GridSurfacePointResolverModel;
+export type GridSurfaceInteractionSystemInput = GridRuntimeInteractionSystemInput<
+  MouseEvent,
+  MouseEvent,
+  KeyboardEvent,
+  GridRootSurfacePointerEvent,
+  GridRootSurfaceMouseEvent,
+  PointerEvent
+>;
 
 export interface GridSurfaceInteractionModel {
-  rootInteractionSystem: GridRootInteractionSystem;
+  rootInteractionInput: GridSurfaceInteractionSystemInput;
 }
 
 export interface GridSurfaceDragModel {
@@ -63,20 +63,20 @@ export interface GridSurfaceDragModel {
 
 export function useGridSurfaceDragModel({
   gridRef,
+  gridRuntime,
   layout,
-  pointModel,
   setFillPreview,
   setTableResizePreview,
 }: UseGridSurfaceDragModelInput): GridSurfaceDragModel {
   const tableResizeDragController = useTableResizeDrag({
-    getSheetPointFromPoint: pointModel.getSheetPointFromPoint,
+    getSheetPointFromPoint: gridRuntime.getSheetPointFromPoint,
     gridRef,
     layout,
     setTableResizePreview,
   });
   const autofillDragController = useGridAutofillDrag({
     gridRef,
-    getCellFromPoint: pointModel.getCellFromPoint,
+    getCellFromPoint: gridRuntime.getCellFromPoint,
     setFillPreview,
   });
 
@@ -98,22 +98,18 @@ export function useGridSurfaceInteractionModel({
   cols,
   dragModel,
   gridRef,
-  interactionResolver,
+  gridRuntime,
   onCloseContextMenu,
   onOpenContextMenu,
-  pointModel,
+  rendererModelRevision,
   resizeController,
   resizeDragController,
   rows,
-  selection,
 }: UseGridSurfaceInteractionModelInput): GridSurfaceInteractionModel {
   const surfaceInteractionModel = useMemo(
-    () => createGridRendererRuntimeSurfaceInteractionModel({
+    () => gridRuntime.createSurfaceInteractionModel({
       cols,
-      getCellFromPoint: pointModel.getCellFromPoint,
-      interactionResolver,
       rows,
-      selection,
       startFillDrag: dragModel.startFillDrag,
       startTableResizeDrag: dragModel.startTableResizeDrag,
     }),
@@ -121,10 +117,9 @@ export function useGridSurfaceInteractionModel({
       cols,
       dragModel.startFillDrag,
       dragModel.startTableResizeDrag,
-      interactionResolver,
-      pointModel.getCellFromPoint,
+      gridRuntime,
+      rendererModelRevision,
       rows,
-      selection,
     ],
   );
   const interactionControllers = useGridInteractionControllers({
@@ -135,11 +130,13 @@ export function useGridSurfaceInteractionModel({
     resizeController,
   });
   return useMemo(
-    () => createGridRendererRuntimeRootInteractionModel({
-      autofillDragController: dragModel.autofillDragController,
-      interactionControllers,
-      resizeDragController,
-      tableResizeDragController: dragModel.tableResizeDragController,
+    (): GridSurfaceInteractionModel => ({
+      rootInteractionInput: {
+        autofillDragController: dragModel.autofillDragController,
+        interactionControllers,
+        resizeDragController,
+        tableResizeDragController: dragModel.tableResizeDragController,
+      },
     }),
     [
       dragModel.autofillDragController,
