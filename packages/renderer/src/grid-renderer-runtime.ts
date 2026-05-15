@@ -70,7 +70,7 @@ export interface GridRendererRuntimeContextMenuInput<
   TContextMenuKind,
   TContextMenuModel,
 > {
-  kind: TContextMenuKind | null;
+  kind?: TContextMenuKind | null;
   session: GridRendererContextMenuSession<TContextMenuKind, TContextMenuModel>;
 }
 

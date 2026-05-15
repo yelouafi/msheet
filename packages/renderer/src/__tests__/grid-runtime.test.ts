@@ -135,6 +135,69 @@ describe("grid runtime", () => {
     expect(snapshots).toHaveLength(1);
   });
 
+  it("owns context menu state and derives the runtime context menu model", () => {
+    const runtime = createGridRuntime<
+      { kind: "root" },
+      TestCanvasSurface,
+      { kind: "overlay" }
+    >();
+    const snapshots: unknown[] = [];
+    const unsubscribe = runtime.subscribeContextMenuState(() => {
+      snapshots.push(runtime.getContextMenuState());
+    });
+
+    runtime.mount({
+      canvasElement: createTestCanvasSurface(),
+      rootElement: { kind: "root" },
+    });
+
+    expect(runtime.getContextMenuState()).toBeNull();
+    expect(runtime.openContextMenu({
+      kind: "cell",
+      x: 12,
+      y: 24,
+    })).toBe(true);
+    expect(runtime.getContextMenuState()).toEqual({
+      kind: "cell",
+      x: 12,
+      y: 24,
+    });
+    expect(snapshots).toEqual([{
+      kind: "cell",
+      x: 12,
+      y: 24,
+    }]);
+
+    const rendererModel = runtime.update({
+      contextMenu: {
+        session: {
+          getGridContextMenuModel: (kind: string) => ({
+            id: `context-menu:${kind}`,
+            kind,
+          }),
+        },
+      },
+      getGrid: () => null,
+      input: createRendererInput(),
+      paintCacheKey: "font-v1",
+    });
+
+    expect(rendererModel.contextMenuModel).toEqual({
+      id: "context-menu:cell",
+      kind: "cell",
+    });
+    expect(runtime.openContextMenu({
+      kind: "cell",
+      x: 12,
+      y: 24,
+    })).toBe(false);
+    expect(runtime.closeContextMenu()).toBe(true);
+    expect(runtime.getContextMenuState()).toBeNull();
+    expect(snapshots).toHaveLength(2);
+
+    unsubscribe();
+  });
+
   it("schedules runtime-owned paints", () => {
     const callbacks: (() => void)[] = [];
     let cancelCount = 0;

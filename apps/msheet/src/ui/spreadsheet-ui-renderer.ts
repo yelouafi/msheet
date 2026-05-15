@@ -66,6 +66,8 @@ export {
   type GridRendererRuntimeSurfaceInteractionInput,
   type GridRendererRuntimeSurfaceInteractionModel,
   type GridRuntime,
+  type GridRuntimeContextMenuState,
+  type GridRuntimeContextMenuStateListener,
   type GridRuntimeActiveCellIntoViewInput,
   type GridRuntimeEventListener,
   type GridRuntimeEventListenerOptions,

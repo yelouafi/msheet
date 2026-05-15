@@ -509,6 +509,8 @@ export {
   type GridRuntimeHostStateInput,
   type GridRuntime,
   type GridRuntimeKeyboardClipboardController,
+  type GridRuntimeContextMenuState,
+  type GridRuntimeContextMenuStateListener,
   type GridRuntimeMountInput,
   type GridRuntimeRepaintCallback,
   type GridRuntimeRepaintCancel,

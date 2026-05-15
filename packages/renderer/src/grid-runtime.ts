@@ -103,6 +103,12 @@ export type GridRuntimeSheetOverlayModel = GridSheetOverlayViewModel<
   unknown
 >;
 export type GridRuntimeSheetOverlayModelListener = () => void;
+export interface GridRuntimeContextMenuState<TContextMenuKind = unknown> {
+  kind: TContextMenuKind;
+  x: number;
+  y: number;
+}
+export type GridRuntimeContextMenuStateListener = () => void;
 export type GridRuntimeScrollInteractionController =
   GridRootScrollInteractionController;
 export type GridRuntimeRootInteractionSystem<
@@ -358,6 +364,8 @@ export interface GridRuntime<
   ) => void;
   dispose: () => void;
   flushScheduledRepaint: () => boolean;
+  closeContextMenu: () => boolean;
+  getContextMenuState: () => GridRuntimeContextMenuState | null;
   getRendererModel: () => GridRendererRuntimeModel | null;
   getSheetOverlayModel: () => GridRuntimeSheetOverlayModel | null;
   getSnapshot: () => GridRuntimeSnapshot<
@@ -376,7 +384,11 @@ export interface GridRuntime<
     >,
   ) => void;
   repaint: () => boolean;
+  openContextMenu: (state: GridRuntimeContextMenuState) => boolean;
   showScrollbarOverlay: () => boolean;
+  subscribeContextMenuState: (
+    listener: GridRuntimeContextMenuStateListener,
+  ) => () => void;
   subscribeSheetOverlayModel: (
     listener: GridRuntimeSheetOverlayModelListener,
   ) => () => void;
@@ -469,6 +481,9 @@ export function createGridRuntime<
   let overlayHostElement: TOverlayHostElement | null = null;
   let repaintRequested = false;
   let rendererModel: GridRendererRuntimeModel | null = null;
+  let contextMenuState: GridRuntimeContextMenuState | null = null;
+  const contextMenuStateListeners =
+    new Set<GridRuntimeContextMenuStateListener>();
   const sheetOverlayModelListeners =
     new Set<GridRuntimeSheetOverlayModelListener>();
   let sheetOverlayModelNotificationQueued = false;
@@ -754,6 +769,23 @@ export function createGridRuntime<
       viewportControllerRevision: runtimeWindowControllerRevision,
     };
   };
+  const openContextMenu = (
+    nextState: GridRuntimeContextMenuState,
+  ): boolean => {
+    if (status === "disposed") return false;
+    if (isSameContextMenuState(contextMenuState, nextState)) return false;
+
+    contextMenuState = { ...nextState };
+    notifyContextMenuStateListeners();
+    return true;
+  };
+  const closeContextMenu = (): boolean => {
+    if (status === "disposed" || contextMenuState === null) return false;
+
+    contextMenuState = null;
+    notifyContextMenuStateListeners();
+    return true;
+  };
 
   return {
     attachCanvasElement,
@@ -764,6 +796,7 @@ export function createGridRuntime<
     attachScrollInteractionController,
     attachSurfaceController,
     attachViewportSizeController,
+    closeContextMenu,
     dispose: () => {
       cancelScheduledRepaint();
       cancelScheduledScrollbarOverlayHide();
@@ -780,6 +813,8 @@ export function createGridRuntime<
       clearCanvasSurfaceCursor();
       canvasElement = null;
       canvasSurfaceController = null;
+      contextMenuState = null;
+      contextMenuStateListeners.clear();
       keyboardClipboardController = null;
       lastRootFocusEditingCell = null;
       overlayHostElement = null;
@@ -806,6 +841,7 @@ export function createGridRuntime<
       viewportSizeController = null;
     },
     flushScheduledRepaint,
+    getContextMenuState: () => contextMenuState,
     getRendererModel: () => rendererModel,
     getSheetOverlayModel: () => rendererModel?.sheetOverlayModel ?? null,
     getSnapshot: () => ({
@@ -824,8 +860,16 @@ export function createGridRuntime<
       attachCanvasElement(input.canvasElement ?? null);
       attachOverlayHostElement(input.overlayHostElement ?? null);
     },
+    openContextMenu,
     repaint,
     showScrollbarOverlay,
+    subscribeContextMenuState: (listener) => {
+      if (status === "disposed") return () => undefined;
+      contextMenuStateListeners.add(listener);
+      return () => {
+        contextMenuStateListeners.delete(listener);
+      };
+    },
     subscribeSheetOverlayModel: (listener) => {
       if (status === "disposed") return () => undefined;
       sheetOverlayModelListeners.add(listener);
@@ -857,6 +901,15 @@ export function createGridRuntime<
       >,
     ) => {
       assertNotDisposed(status);
+      const nextInput = input.contextMenu
+        ? {
+            ...input,
+            contextMenu: {
+              ...input.contextMenu,
+              kind: contextMenuState?.kind as TContextMenuKind | null,
+            },
+          }
+        : input;
       const nextModel = createGridRendererRuntimeModel<
         TReadModel,
         TReadContext,
@@ -865,7 +918,7 @@ export function createGridRuntime<
         TFilterMenu,
         TContextMenuKind,
         TContextMenuModel
-      >(input);
+      >(nextInput);
       rendererModel = nextModel;
       requestSheetOverlayModelNotification();
       requestRepaint();
@@ -891,6 +944,14 @@ export function createGridRuntime<
         listener();
       }
     });
+  }
+
+  function notifyContextMenuStateListeners(): void {
+    if (status === "disposed") return;
+
+    for (const listener of Array.from(contextMenuStateListeners)) {
+      listener();
+    }
   }
 
   function requestRepaint(): boolean {
@@ -1420,6 +1481,15 @@ function isSameRuntimeViewportState(
     && a.scrollLeft === b.scrollLeft
     && a.scrollTop === b.scrollTop
     && a.width === b.width;
+}
+
+function isSameContextMenuState(
+  a: GridRuntimeContextMenuState | null,
+  b: GridRuntimeContextMenuState | null,
+): boolean {
+  return a?.kind === b?.kind
+    && a?.x === b?.x
+    && a?.y === b?.y;
 }
 
 function isSameRuntimeWindowFreeze(

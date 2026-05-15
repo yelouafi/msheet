@@ -6,7 +6,6 @@ import {
 import { useActiveSheetLayoutMetrics } from "./layout/use-active-sheet-layout-metrics";
 import { useGridWindowController } from "./layout/use-grid-window";
 import { useDocumentFontVersion } from "./use-document-font-version";
-import { useGridContextMenuController } from "./use-grid-context-menu-controller";
 import { useGridKeyboardClipboardHandlers } from "./use-grid-keyboard-clipboard-handlers";
 import type { GridHeaderResizeController } from "./use-grid-header-interactions";
 import { useGridResize } from "./use-grid-resize";
@@ -30,9 +29,11 @@ import {
 import { useGridRendererInput } from "./use-grid-renderer-input";
 import {
   useGridRuntime,
+  useGridRuntimeContextMenuState,
   useGridRuntimeSheetOverlayModel,
 } from "./use-grid-runtime";
 import { useGridSheetOverlayModel } from "./use-grid-sheet-overlay-model";
+import type { GridContextMenuKind } from "./grid-context-menu-types";
 
 export function useGridController() {
   const {
@@ -66,13 +67,15 @@ export function useGridController() {
   } = useGridRuntime({
     gridRef,
   });
-  const layout = useActiveSheetLayoutMetrics();
-  const fontVersion = useDocumentFontVersion();
+  const contextMenu = useGridRuntimeContextMenuState<GridContextMenuKind>(
+    gridRuntime,
+  );
   const {
     closeContextMenu,
-    contextMenu,
     openContextMenu,
-  } = useGridContextMenuController();
+  } = gridRuntime;
+  const layout = useActiveSheetLayoutMetrics();
+  const fontVersion = useDocumentFontVersion();
   const gridKeyboardClipboardHandlers = useGridKeyboardClipboardHandlers({
     gridRef,
     onCloseContextMenu: closeContextMenu,
@@ -130,7 +133,6 @@ export function useGridController() {
         rendererInput.renderTransaction.viewport,
       ),
       contextMenu: {
-        kind: contextMenu?.kind ?? null,
         session: gridRendererSession,
       },
       input: rendererInput,
