@@ -216,9 +216,10 @@ export function createGridRendererRuntimeModel<
     gridRootHostModel,
     interactionFrameModel: frameModels.interactionFrameModel,
     sheetOverlayModel: createGridSheetOverlayViewModel({
-      ...input.sheetOverlays,
+      filterHeader: input.sheetOverlays.filterHeader,
       layout: input.layout,
       renderTransaction: input.renderTransaction,
+      tableTotalRow: input.sheetOverlays.tableTotalRow,
       tableModel: input.tables,
     }),
     surfaceResolverModel: createGridSurfaceResolverModel({

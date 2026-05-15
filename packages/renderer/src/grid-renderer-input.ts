@@ -69,20 +69,36 @@ export interface GridRendererInputOverlays {
 
 export type GridRendererInputTables = GridFrameTableModel;
 
+export interface GridRendererInputFilterHeaderOverlay<
+  TFilterTarget extends GridFilterHeaderTarget,
+  TSort,
+  TFilterMenu = unknown,
+> {
+  activeMenuSource?:
+    | GridFilterHeaderMenuSource<TFilterTarget>
+    | null;
+  commands?: GridFilterHeaderMenuCommandModel;
+  headers: readonly GridFilterHeaderModel<TFilterTarget, TSort>[];
+  menu?: TFilterMenu | null;
+}
+
+export interface GridRendererInputTableTotalRowOverlay {
+  createCommandModel?: GridTableTotalRowOverlayCommandModelFactory<
+    SpreadsheetTableTotalFunction
+  >;
+}
+
 export interface GridRendererInputSheetOverlays<
   TFilterTarget extends GridFilterHeaderTarget,
   TSort,
   TFilterMenu = unknown,
 > {
-  activeFilterHeaderMenuSource?:
-    | GridFilterHeaderMenuSource<TFilterTarget>
-    | null;
-  createTableTotalRowCommandModel?: GridTableTotalRowOverlayCommandModelFactory<
-    SpreadsheetTableTotalFunction
+  filterHeader: GridRendererInputFilterHeaderOverlay<
+    TFilterTarget,
+    TSort,
+    TFilterMenu
   >;
-  filterHeaderMenu?: TFilterMenu | null;
-  filterHeaderMenuCommands?: GridFilterHeaderMenuCommandModel;
-  filterHeaders: readonly GridFilterHeaderModel<TFilterTarget, TSort>[];
+  tableTotalRow: GridRendererInputTableTotalRowOverlay;
 }
 
 export interface GridRendererInput<
@@ -214,9 +230,12 @@ export function createGridRendererInput<
     },
     renderTransaction: gridWindow.renderTransaction,
     sheetOverlays: sheetOverlays ?? {
-      activeFilterHeaderMenuSource: null,
-      filterHeaderMenu: null,
-      filterHeaders: [],
+      filterHeader: {
+        activeMenuSource: null,
+        headers: [],
+        menu: null,
+      },
+      tableTotalRow: {},
     },
     tables,
     tableResizePreview,

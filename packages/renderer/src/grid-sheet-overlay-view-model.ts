@@ -4,18 +4,17 @@ import type {
 } from "@msheet/core/types";
 import type { GridLayoutMetrics } from "@msheet/grid-layout";
 import {
-  createDefaultGridFilterHeaderMenuCommandModel,
   createGridFilterHeaderOverlayViewModel,
   type GridFilterHeaderOverlayViewModel,
-  type GridFilterHeaderMenuCommandModel,
-  type GridFilterHeaderModel,
-  type GridFilterHeaderMenuSource,
   type GridFilterHeaderTarget,
 } from "./filter-header-overlay-view-model";
 import type { GridFrameTableModel } from "./grid-frame-model";
+import type {
+  GridRendererInputFilterHeaderOverlay,
+  GridRendererInputTableTotalRowOverlay,
+} from "./grid-renderer-input";
 import {
   createGridTableTotalRowOverlayViewModel,
-  type GridTableTotalRowOverlayCommandModelFactory,
   type GridTableTotalRowOverlayViewModel,
 } from "./table-total-row-overlay-view-model";
 import type { GridRenderTransaction } from "./transaction";
@@ -41,17 +40,14 @@ export interface CreateGridSheetOverlayViewModelInput<
   TSort,
   TFilterMenu = unknown,
 > {
-  activeFilterHeaderMenuSource?:
-    | GridFilterHeaderMenuSource<TFilterTarget>
-    | null;
-  filterHeaderMenuCommands?: GridFilterHeaderMenuCommandModel;
-  filterHeaderMenu?: TFilterMenu | null;
-  filterHeaders?: readonly GridFilterHeaderModel<TFilterTarget, TSort>[];
-  createTableTotalRowCommandModel?: GridTableTotalRowOverlayCommandModelFactory<
-    SpreadsheetTableTotalFunction
+  filterHeader: GridRendererInputFilterHeaderOverlay<
+    TFilterTarget,
+    TSort,
+    TFilterMenu
   >;
   layout: GridLayoutMetrics;
   renderTransaction: GridRenderTransaction;
+  tableTotalRow: GridRendererInputTableTotalRowOverlay;
   tableModel: GridFrameTableModel;
 }
 
@@ -60,14 +56,10 @@ export function createGridSheetOverlayViewModel<
   TSort,
   TFilterMenu = unknown,
 >({
-  activeFilterHeaderMenuSource = null,
-  createTableTotalRowCommandModel,
-  filterHeaderMenu = null,
-  filterHeaderMenuCommands =
-    createDefaultGridFilterHeaderMenuCommandModel(),
-  filterHeaders = [],
+  filterHeader,
   layout,
   renderTransaction,
+  tableTotalRow,
   tableModel,
 }: CreateGridSheetOverlayViewModelInput<
   TFilterTarget,
@@ -76,11 +68,11 @@ export function createGridSheetOverlayViewModel<
 >): GridSheetOverlayViewModel<TFilterTarget, TSort, TFilterMenu> {
   return {
     filterHeader: createGridFilterHeaderOverlayViewModel({
-      activeMenuSource: activeFilterHeaderMenuSource,
-      commands: filterHeaderMenuCommands,
-      filterHeaders,
+      activeMenuSource: filterHeader.activeMenuSource ?? null,
+      commands: filterHeader.commands,
+      filterHeaders: filterHeader.headers,
       layout,
-      menu: filterHeaderMenu,
+      menu: filterHeader.menu ?? null,
       renderTransaction,
     }),
     tableTotalRowPicker: createGridTableTotalRowOverlayViewModel<
@@ -89,7 +81,7 @@ export function createGridSheetOverlayViewModel<
     >({
       activeCell: tableModel.activeCell,
       activeSheetId: tableModel.activeSheetId,
-      createCommandModel: createTableTotalRowCommandModel,
+      createCommandModel: tableTotalRow.createCommandModel,
       defaultTotalFunction: "none",
       editingCell: tableModel.editingCell,
       layout,

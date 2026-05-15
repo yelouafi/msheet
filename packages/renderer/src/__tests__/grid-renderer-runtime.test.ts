@@ -102,29 +102,32 @@ describe("grid renderer runtime", () => {
         formulaRefs: [],
       },
       sheetOverlays: {
-        activeFilterHeaderMenuSource: {
-          col: 1,
-          target: {
-            kind: "range",
-            sheetId: "sheet-1",
-          },
-        },
-        filterHeaders: [{
-          bounds: {
-            topLeft: { row: 0, col: 0 },
-            bottomRight: { row: 5, col: 2 },
-          },
-          columns: [{
+        filterHeader: {
+          activeMenuSource: {
             col: 1,
-            filtered: true,
-            headerLabel: "Status",
-            sorted: false,
-          }],
-          target: {
-            kind: "range",
-            sheetId: "sheet-1",
+            target: {
+              kind: "range",
+              sheetId: "sheet-1",
+            },
           },
-        }],
+          headers: [{
+            bounds: {
+              topLeft: { row: 0, col: 0 },
+              bottomRight: { row: 5, col: 2 },
+            },
+            columns: [{
+              col: 1,
+              filtered: true,
+              headerLabel: "Status",
+              sorted: false,
+            }],
+            target: {
+              kind: "range",
+              sheetId: "sheet-1",
+            },
+          }],
+        },
+        tableTotalRow: {},
       },
       tables: {
         activeCell: selection.activeCell,

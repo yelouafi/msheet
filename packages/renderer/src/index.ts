@@ -455,9 +455,11 @@ export {
   type GridRendererInput,
   type GridRendererInputCells,
   type GridRendererInputClipboardInput,
+  type GridRendererInputFilterHeaderOverlay,
   type GridRendererInputHeaders,
   type GridRendererInputOverlays,
   type GridRendererInputSheetOverlays,
+  type GridRendererInputTableTotalRowOverlay,
   type GridRendererInputTables,
 } from "./grid-renderer-input";
 export {

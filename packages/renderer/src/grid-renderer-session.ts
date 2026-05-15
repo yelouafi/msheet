@@ -438,27 +438,31 @@ export function createGridRendererSheetOverlaysFromSession<
   const activeFilterHeaderMenuSource = session.getActiveFilterHeaderMenuSource();
 
   return {
-    activeFilterHeaderMenuSource:
-      activeFilterHeaderMenuSource as
-        | GridFilterHeaderMenuSource<TFilterTarget>
-        | null,
-    createTableTotalRowCommandModel: (
-      tableId,
-      columnIndex,
-    ) => session.getTableTotalRowCommandModel(tableId, columnIndex),
-    filterHeaderMenu: activeFilterHeaderMenuSource
-      ? session.getFilterTargetHeaderMenuModel(
-        activeFilterHeaderMenuSource.target,
-        activeFilterHeaderMenuSource.col,
-        undefined,
-        filterHeaderMenuBlanksLabel,
-      ) as TFilterMenu | null
-      : null,
-    filterHeaderMenuCommands: createFilterHeaderMenuCommandModel(session),
-    filterHeaders: session.getFilterHeaderModels(
-      visibleColStart,
-      visibleWindow.colEnd,
-    ) as readonly GridFilterHeaderModel<TFilterTarget, TSort>[],
+    filterHeader: {
+      activeMenuSource:
+        activeFilterHeaderMenuSource as
+          | GridFilterHeaderMenuSource<TFilterTarget>
+          | null,
+      commands: createFilterHeaderMenuCommandModel(session),
+      headers: session.getFilterHeaderModels(
+        visibleColStart,
+        visibleWindow.colEnd,
+      ) as readonly GridFilterHeaderModel<TFilterTarget, TSort>[],
+      menu: activeFilterHeaderMenuSource
+        ? session.getFilterTargetHeaderMenuModel(
+          activeFilterHeaderMenuSource.target,
+          activeFilterHeaderMenuSource.col,
+          undefined,
+          filterHeaderMenuBlanksLabel,
+        ) as TFilterMenu | null
+        : null,
+    },
+    tableTotalRow: {
+      createCommandModel: (
+        tableId,
+        columnIndex,
+      ) => session.getTableTotalRowCommandModel(tableId, columnIndex),
+    },
   };
 }
 

@@ -360,11 +360,15 @@ describe("grid renderer session", () => {
         colEnd: 8,
       } as never,
     })).toEqual({
-      activeFilterHeaderMenuSource: null,
-      createTableTotalRowCommandModel: expect.any(Function),
-      filterHeaderMenu: null,
-      filterHeaderMenuCommands: expect.any(Object),
-      filterHeaders: filterHeaderModels,
+      filterHeader: {
+        activeMenuSource: null,
+        commands: expect.any(Object),
+        headers: filterHeaderModels,
+        menu: null,
+      },
+      tableTotalRow: {
+        createCommandModel: expect.any(Function),
+      },
     });
     expect(session.lastFilterHeaderWindow).toEqual({
       visibleColStart: 3,
@@ -421,11 +425,13 @@ describe("grid renderer session", () => {
         colEnd: 4,
       } as never,
     }, "(Blanks)")).toMatchObject({
-      activeFilterHeaderMenuSource: {
-        col: 2,
-        target,
+      filterHeader: {
+        activeMenuSource: {
+          col: 2,
+          target,
+        },
+        menu: filterHeaderMenuModel,
       },
-      filterHeaderMenu: filterHeaderMenuModel,
     });
     expect(session.lastFilterMenuInput).toEqual({
       blanksLabel: "(Blanks)",
@@ -448,7 +454,7 @@ describe("grid renderer session", () => {
         colEnd: 4,
       } as never,
     });
-    const commands = sheetOverlays.createTableTotalRowCommandModel?.("table-1", 2);
+    const commands = sheetOverlays.tableTotalRow.createCommandModel?.("table-1", 2);
 
     expect(commands?.createSetTotalCommand("sum")).toEqual({
       kind: "setTableColumnTotal",
@@ -502,22 +508,22 @@ describe("grid renderer session", () => {
       targetKey: "range:sheet-1",
     };
 
-    sheetOverlays.filterHeaderMenuCommands?.openMenuForButton(button);
+    sheetOverlays.filterHeader.commands?.openMenuForButton(button);
     expect(session.getLastActiveFilterHeaderMenuSource()).toEqual({
       col: 2,
       target,
     });
 
-    sheetOverlays.filterHeaderMenuCommands?.toggleMenuForButton(button);
+    sheetOverlays.filterHeader.commands?.toggleMenuForButton(button);
     expect(session.getLastActiveFilterHeaderMenuSource()).toBeNull();
 
-    sheetOverlays.filterHeaderMenuCommands?.toggleMenuForButton(button);
+    sheetOverlays.filterHeader.commands?.toggleMenuForButton(button);
     expect(session.getLastActiveFilterHeaderMenuSource()).toEqual({
       col: 2,
       target,
     });
 
-    sheetOverlays.filterHeaderMenuCommands?.closeMenu();
+    sheetOverlays.filterHeader.commands?.closeMenu();
     expect(session.getLastActiveFilterHeaderMenuSource()).toBeNull();
 
     const command = {
@@ -526,7 +532,7 @@ describe("grid renderer session", () => {
       filterTarget: target,
     };
     expect(
-      sheetOverlays.filterHeaderMenuCommands?.dispatchCommand(command),
+      sheetOverlays.filterHeader.commands?.dispatchCommand(command),
     ).toBe(true);
     expect(session.lastFilterHeaderMenuCommand).toBe(command);
   });

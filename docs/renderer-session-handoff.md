@@ -315,7 +315,7 @@ Command descriptors avoid renderer view models closing over app objects while ke
 
 ### Current Transitional Areas
 
-- `sheetOverlays` is no longer passed into `createGridRendererInputFromSession(...)`; the lower-level `createGridRendererInput(...)` still has a direct sheet-overlay input for non-session callers/tests.
+- `sheetOverlays` is no longer passed into `createGridRendererInputFromSession(...)`; the lower-level `createGridRendererInput(...)` still has a direct sheet-overlay input for non-session callers/tests, but that input now mirrors the renderer output shape with `filterHeader` and `tableTotalRow` groups.
 - Filter header overlay now arrives as one renderer-owned `sheetOverlayModel.filterHeader` view model: buttons, active menu anchor, menu read model, and command model. Renderer/session owns button placement plus open/close/toggle command semantics. React still owns localized button labels, DOM menu rendering, refs, focus return, and hidden-menu cleanup.
 - Table total picker/dropdown is renderer-produced from the table model. Its placement is renderer-owned, and its semantic `createSetTotalCommand` descriptor comes from session through the renderer-session input.
 - Grid context-menu availability, semantic sections/items, and command execution are session-owned; React now maps that tree to labels/icons/DOM, while DOM positioning/open state and browser clipboard access still belong to React.
@@ -392,7 +392,7 @@ Avoid moving only the output while the input still depends on a React-derived so
 
 4. Replace `sheetOverlays` input with renderer output. Done for `createGridRendererInputFromSession(...)`.
 
-This milestone is complete on the session-backed path. The next cleanup is to keep shrinking app-owned menu/action bridges around the renderer-produced overlay view models.
+This milestone is complete on the session-backed path. The direct renderer input has also been normalized so its `sheetOverlays` input mirrors the renderer output groups.
 
 5. Normalize action handling.
 

@@ -31,31 +31,34 @@ describe("grid sheet overlay view model", () => {
     });
     const table = createTable();
     const model = createGridSheetOverlayViewModel({
-      activeFilterHeaderMenuSource: {
-        col: 3,
-        target: {
-          kind: "range",
-          sheetId: "sheet-1",
-        },
-      },
-      filterHeaders: [{
-        bounds: {
-          topLeft: { row: 0, col: 1 },
-          bottomRight: { row: 5, col: 3 },
-        },
-        columns: [{
+      filterHeader: {
+        activeMenuSource: {
           col: 3,
-          filtered: true,
-          headerLabel: "Amount",
-          sorted: false,
-        }],
-        target: {
-          kind: "range",
-          sheetId: "sheet-1",
+          target: {
+            kind: "range",
+            sheetId: "sheet-1",
+          },
         },
-      }],
+        headers: [{
+          bounds: {
+            topLeft: { row: 0, col: 1 },
+            bottomRight: { row: 5, col: 3 },
+          },
+          columns: [{
+            col: 3,
+            filtered: true,
+            headerLabel: "Amount",
+            sorted: false,
+          }],
+          target: {
+            kind: "range",
+            sheetId: "sheet-1",
+          },
+        }],
+      },
       layout,
       renderTransaction,
+      tableTotalRow: {},
       tableModel: {
         activeCell: { row: 3, col: 2 },
         activeSheetId: "sheet-1",
