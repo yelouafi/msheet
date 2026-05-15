@@ -1148,6 +1148,40 @@ describe("grid runtime", () => {
     expect(rootMouseEvents).toHaveLength(2);
   });
 
+  it("owns body overlay cursor updates through runtime handlers", () => {
+    const runtime = createGridRuntime<
+      TestRootElement,
+      TestCanvasSurface,
+      { kind: "overlay" }
+    >();
+    const canvasElement = createTestCanvasSurface();
+
+    runtime.mount({
+      canvasElement,
+      rootElement: createTestRootElement({
+        height: 160,
+        width: 260,
+      }),
+    });
+    runtime.update({
+      input: createRendererInput(),
+    });
+
+    const bodyOverlay = runtime.createBodyOverlayInteractionHandlers({
+      startFillDrag: () => false,
+      startTableResizeDrag: () => false,
+    });
+
+    bodyOverlay.onPointerMove(createTestBodyOverlayPointerEvent({
+      clientX: chrome.rowHeaderWidth + 100 - 1,
+      clientY: chrome.columnHeaderHeight + 24 - 1,
+    }));
+    expect(canvasElement.style.cursor).toBe("crosshair");
+
+    bodyOverlay.onPointerLeave();
+    expect(canvasElement.style.cursor).toBe("");
+  });
+
   it("clears handles on dispose and rejects further updates", () => {
     const runtime = createGridRuntime();
 
@@ -1293,6 +1327,31 @@ function createTestRootElement(
     setSize: (nextSize) => {
       size = nextSize;
     },
+  };
+}
+
+function createTestBodyOverlayPointerEvent(
+  overrides: Partial<{
+    button: number;
+    buttons: number;
+    clientX: number;
+    clientY: number;
+    isPrimary: boolean;
+    pointerType: string;
+    preventDefault: () => void;
+    stopPropagation: () => void;
+  }> = {},
+) {
+  return {
+    button: 0,
+    buttons: 0,
+    clientX: 0,
+    clientY: 0,
+    isPrimary: true,
+    pointerType: "mouse",
+    preventDefault: () => undefined,
+    stopPropagation: () => undefined,
+    ...overrides,
   };
 }
 

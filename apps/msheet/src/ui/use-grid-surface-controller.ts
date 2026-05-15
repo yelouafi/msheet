@@ -5,11 +5,11 @@ import {
 import type { GridContextMenuRuntimeState } from "./grid-context-menu-types";
 import {
   createGridSurfaceController,
+  type GridRuntimeBodyOverlayInteractionHandlers,
   type GridSurfaceController as RendererGridSurfaceController,
   type GridSurfaceInteractionInput,
 } from "./spreadsheet-ui-renderer";
 import { useGridBodyInteractions } from "./use-grid-body-interactions";
-import { useGridBodyOverlayInteractions } from "./use-grid-body-overlay-interactions";
 import { useGridPointerDrag } from "./use-grid-pointer-drag";
 import { useGridTableSelection } from "./use-grid-table-selection";
 import type {
@@ -26,6 +26,9 @@ export type GridSurfaceController = RendererGridSurfaceController<
 >;
 
 interface UseGridSurfaceControllerInput {
+  bodyOverlay: GridRuntimeBodyOverlayInteractionHandlers<
+    GridRootSurfacePointerEvent
+  >;
   gridRef: RefObject<HTMLDivElement | null>;
   interaction: GridSurfaceInteractionInput;
   onCloseContextMenu: () => void;
@@ -33,6 +36,7 @@ interface UseGridSurfaceControllerInput {
 }
 
 export function useGridSurfaceController({
+  bodyOverlay,
   gridRef,
   interaction,
   onCloseContextMenu,
@@ -44,14 +48,7 @@ export function useGridSurfaceController({
     interactionResolver,
     rows,
     selection,
-    startFillDrag,
-    startTableResizeDrag,
   } = interaction;
-  const bodyOverlay = useGridBodyOverlayInteractions({
-    interactionResolver,
-    startFillDrag,
-    startTableResizeDrag,
-  });
   const tableSelection = useGridTableSelection({
     interactionResolver,
     selection,
@@ -82,10 +79,10 @@ export function useGridSurfaceController({
         onDoubleClick,
       },
       bodyOverlay: {
-        cursor: bodyOverlay.bodyOverlayCursor,
-        onPointerDown: bodyOverlay.onBodyOverlayPointerDown,
-        onPointerLeave: bodyOverlay.onBodyOverlayPointerLeave,
-        onPointerMove: bodyOverlay.onBodyOverlayPointerMove,
+        cursor: bodyOverlay.cursor,
+        onPointerDown: bodyOverlay.onPointerDown,
+        onPointerLeave: bodyOverlay.onPointerLeave,
+        onPointerMove: bodyOverlay.onPointerMove,
       },
       cell: {
         onPointerDown: cellPointer.onPointerDown,
@@ -102,10 +99,10 @@ export function useGridSurfaceController({
       },
     }),
     [
-      bodyOverlay.bodyOverlayCursor,
-      bodyOverlay.onBodyOverlayPointerDown,
-      bodyOverlay.onBodyOverlayPointerLeave,
-      bodyOverlay.onBodyOverlayPointerMove,
+      bodyOverlay.cursor,
+      bodyOverlay.onPointerDown,
+      bodyOverlay.onPointerLeave,
+      bodyOverlay.onPointerMove,
       cellPointer.onPointerDown,
       cellPointer.onWindowBlur,
       cellPointer.onWindowPointerCancel,

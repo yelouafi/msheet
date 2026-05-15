@@ -4,6 +4,7 @@ import {
 } from "react";
 import type { GridContextMenuRuntimeState } from "./grid-context-menu-types";
 import type {
+  GridRuntimeBodyOverlayInteractionHandlers,
   GridRootInteractionControllers as RendererGridRootInteractionControllers,
   GridSurfaceInteractionInput,
 } from "./spreadsheet-ui-renderer";
@@ -20,6 +21,9 @@ import {
 } from "./use-grid-surface-controller";
 
 interface UseGridInteractionControllersOptions {
+  bodyOverlay: GridRuntimeBodyOverlayInteractionHandlers<
+    GridRootSurfacePointerEvent
+  >;
   gridRef: RefObject<HTMLDivElement | null>;
   surfaceInteraction: GridSurfaceInteractionInput;
   onCloseContextMenu: () => void;
@@ -36,6 +40,7 @@ export type GridInteractionControllers = RendererGridRootInteractionControllers<
 >;
 
 export function useGridInteractionControllers({
+  bodyOverlay,
   gridRef,
   surfaceInteraction,
   onCloseContextMenu,
@@ -56,6 +61,7 @@ export function useGridInteractionControllers({
     resizeController,
   });
   const surface = useGridSurfaceController({
+    bodyOverlay,
     gridRef,
     interaction: surfaceInteraction,
     onCloseContextMenu,
@@ -68,6 +74,7 @@ export function useGridInteractionControllers({
       surface,
     }),
     [
+      bodyOverlay,
       header,
       surface,
     ],

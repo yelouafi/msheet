@@ -122,7 +122,20 @@ export function useGridSurfaceInteractionModel({
       rows,
     ],
   );
+  const bodyOverlay = useMemo(
+    () => gridRuntime.createBodyOverlayInteractionHandlers({
+      startFillDrag: dragModel.startFillDrag,
+      startTableResizeDrag: dragModel.startTableResizeDrag,
+    }),
+    [
+      dragModel.startFillDrag,
+      dragModel.startTableResizeDrag,
+      gridRuntime,
+      rendererModelRevision,
+    ],
+  );
   const interactionControllers = useGridInteractionControllers({
+    bodyOverlay,
     gridRef,
     surfaceInteraction: surfaceInteractionModel.surfaceInteraction,
     onCloseContextMenu,

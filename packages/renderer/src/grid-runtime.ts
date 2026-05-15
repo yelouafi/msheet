@@ -1,6 +1,7 @@
 import type {
   CellCoord,
   SelectionState,
+  SpreadsheetTable,
 } from "@msheet/core/types";
 import {
   getCellLayoutRect,
@@ -63,6 +64,13 @@ import type {
   GridSheetPointResolver,
   GridSurfaceInteractionResolver,
 } from "./grid-surface-interaction-resolver";
+import {
+  createGridSurfaceBodyOverlayController,
+  type GridSurfaceBodyOverlayPointerEvent,
+} from "./grid-surface-body-overlay-controller";
+import type {
+  GridSurfaceBodyOverlayInteractionHandlers,
+} from "./grid-surface-interaction-adapter";
 import type { GridRootVirtualScrollController } from "./grid-root-virtual-scroll-controller";
 import type {
   GridRootViewportStateUpdate,
@@ -158,6 +166,12 @@ export type GridRuntimeSurfaceInteractionModelInput = Pick<
   | "startFillDrag"
   | "startTableResizeDrag"
 >;
+export interface GridRuntimeBodyOverlayInteractionInput {
+  startFillDrag: () => boolean;
+  startTableResizeDrag: (table: SpreadsheetTable) => boolean;
+}
+export type GridRuntimeBodyOverlayInteractionHandlers<TPointerEvent = unknown> =
+  GridSurfaceBodyOverlayInteractionHandlers<TPointerEvent>;
 export type GridRuntimeRootInteractionSystem<
   TRootMouseEvent = unknown,
   TWindowMouseEvent = unknown,
@@ -453,6 +467,9 @@ export interface GridRuntime<
   dispose: () => void;
   flushScheduledRepaint: () => boolean;
   closeContextMenu: () => boolean;
+  createBodyOverlayInteractionHandlers: (
+    input: GridRuntimeBodyOverlayInteractionInput,
+  ) => GridRuntimeBodyOverlayInteractionHandlers<TCanvasPointerEvent>;
   createSurfaceInteractionModel: (
     input: GridRuntimeSurfaceInteractionModelInput,
   ) => GridRuntimeSurfaceInteractionModel;
@@ -622,6 +639,7 @@ export function createGridRuntime<
   let overlayHostElement: TOverlayHostElement | null = null;
   let repaintRequested = false;
   let rendererModel: GridRendererRuntimeModel | null = null;
+  let runtimeBodyOverlayCursor: string | null = null;
   let refreshRendererModel: ((
     options?: GridRuntimeRendererModelRefreshOptions,
   ) => GridRendererRuntimeModel) | null = null;
@@ -874,6 +892,34 @@ export function createGridRuntime<
       startTableResizeDrag: input.startTableResizeDrag,
     });
   };
+  const createBodyOverlayInteractionHandlers = ({
+    startFillDrag,
+    startTableResizeDrag,
+  }: GridRuntimeBodyOverlayInteractionInput):
+    GridRuntimeBodyOverlayInteractionHandlers<TCanvasPointerEvent> => {
+    const controller =
+      createGridSurfaceBodyOverlayController<GridSurfaceBodyOverlayPointerEvent>({
+        actions: {
+          setCursor: setRuntimeBodyOverlayCursor,
+          startFillDrag,
+          startTableResizeDrag,
+        },
+        getInteractionResolver: () =>
+          rendererModel?.surfaceResolverModel.interactionResolver
+          ?? createEmptySurfaceInteractionResolver(),
+      });
+
+    return {
+      cursor: null,
+      onPointerDown: (event) => controller.onPointerDown(
+        event as unknown as GridSurfaceBodyOverlayPointerEvent,
+      ),
+      onPointerLeave: () => controller.onPointerLeave(),
+      onPointerMove: (event) => controller.onPointerMove(
+        event as unknown as GridSurfaceBodyOverlayPointerEvent,
+      ),
+    };
+  };
   const syncInteractionSystem = (
     input: GridRuntimeInteractionSystemInput<
       TRootMouseEvent,
@@ -1032,6 +1078,7 @@ export function createGridRuntime<
     attachSurfaceController,
     attachViewportSizeController,
     closeContextMenu,
+    createBodyOverlayInteractionHandlers,
     createSurfaceInteractionModel,
     dispose: () => {
       cancelScheduledRepaint();
@@ -1057,6 +1104,7 @@ export function createGridRuntime<
       overlayHostElement = null;
       refreshRendererModel = null;
       rendererModel = null;
+      runtimeBodyOverlayCursor = null;
       rendererModelListeners.clear();
       rendererModelNotificationQueued = false;
       sheetOverlayModelListeners.clear();
@@ -1462,6 +1510,13 @@ export function createGridRuntime<
     attachSurfaceController(
       resolveRuntimeSurfaceController(input.interactionSystem),
     );
+  }
+
+  function setRuntimeBodyOverlayCursor(cursor: string | null): void {
+    if (status === "disposed" || runtimeBodyOverlayCursor === cursor) return;
+
+    runtimeBodyOverlayCursor = cursor;
+    syncCanvasSurfaceCursor();
   }
 
   function resolveRuntimeWindowController(
@@ -1889,7 +1944,10 @@ export function createGridRuntime<
   function syncCanvasSurfaceCursor(): void {
     const target = getCanvasEventTarget(canvasElement);
     if (target?.style) {
-      target.style.cursor = surfaceController?.surfaceCursor ?? "";
+      target.style.cursor =
+        runtimeBodyOverlayCursor
+        ?? surfaceController?.surfaceCursor
+        ?? "";
     }
   }
 }
