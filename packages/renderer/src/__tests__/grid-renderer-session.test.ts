@@ -23,6 +23,7 @@ import {
   syncGridRendererWindowHostState,
   syncGridRendererWindowState,
   type GridRendererSession,
+  type GridRendererSessionFilterHeaderMenuInput,
 } from "../grid-renderer-session";
 import {
   DEFAULT_GRID_RENDER_SURFACE_CHROME,
@@ -340,6 +341,7 @@ describe("grid renderer session", () => {
       activeFilterHeaderMenuSource: null,
       createTableTotalRowCommandModel: expect.any(Function),
       filterHeaderMenu: null,
+      filterHeaderMenuCommands: expect.any(Object),
       filterHeaders: filterHeaderModels,
     });
     expect(session.lastFilterHeaderWindow).toEqual({
@@ -437,6 +439,49 @@ describe("grid renderer session", () => {
       columnIndex: 2,
     });
   });
+
+  it("derives filter header menu commands from the session", () => {
+    const session = createSession();
+    const sheetOverlays = createGridRendererSheetOverlaysFromSession(session, {
+      renderTransaction: {
+        freeze: {
+          frozenColumns: 0,
+        },
+      } as never,
+      visibleWindow: {
+        colStart: 0,
+        colEnd: 4,
+      } as never,
+    });
+    const target = {
+      kind: "range" as const,
+      sheetId: "sheet-1",
+    };
+
+    sheetOverlays.filterHeaderMenuCommands?.openMenuForButton({
+      col: 2,
+      filtered: false,
+      headerLabel: "Status",
+      id: "filter-header-button:range:sheet-1:2",
+      kind: "filter-header-button",
+      rect: {
+        height: 18,
+        left: 0,
+        top: 0,
+        width: 18,
+      },
+      sorted: false,
+      target,
+      targetKey: "range:sheet-1",
+    });
+    expect(session.getLastActiveFilterHeaderMenuSource()).toEqual({
+      col: 2,
+      target,
+    });
+
+    sheetOverlays.filterHeaderMenuCommands?.closeMenu();
+    expect(session.getLastActiveFilterHeaderMenuSource()).toBeNull();
+  });
 });
 
 function createSession({
@@ -483,6 +528,8 @@ function createSession({
   sheets?: Record<string, Worksheet>;
   tables?: Record<string, SpreadsheetTable>;
 } = {}): GridRendererSession & {
+  getLastActiveFilterHeaderMenuSource:
+    () => GridRendererSessionFilterHeaderMenuInput | null;
   lastFilterHeaderWindow: {
     visibleColStart: number;
     visibleColEnd: number;
@@ -497,12 +544,20 @@ function createSession({
     tableId: string;
   } | null;
 } {
+  let lastActiveFilterHeaderMenuSource:
+    GridRendererSessionFilterHeaderMenuInput | null =
+      activeFilterHeaderMenuSource;
+
   return {
+    getLastActiveFilterHeaderMenuSource: () => lastActiveFilterHeaderMenuSource,
     lastFilterHeaderWindow: null,
     lastFilterMenuInput: null,
     lastTableTotalRowCommandInput: null,
+    clearActiveFilterHeaderMenuSource: () => {
+      lastActiveFilterHeaderMenuSource = null;
+    },
     getActiveReferenceHighlights: () => activeReferenceHighlights,
-    getActiveFilterHeaderMenuSource: () => activeFilterHeaderMenuSource,
+    getActiveFilterHeaderMenuSource: () => lastActiveFilterHeaderMenuSource,
     getDisplaySettings: () => ({
       dateOrderPreference: "browser",
       decimalSeparator: ".",
@@ -543,6 +598,9 @@ function createSession({
       selection,
     }),
     getStoredCellData: (row, col) => cells[`${row}:${col}`],
+    setActiveFilterHeaderMenuSource: (source) => {
+      lastActiveFilterHeaderMenuSource = source;
+    },
   };
 }
 

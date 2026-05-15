@@ -27,6 +27,7 @@ export function useGridSheetOverlayModel(
   } = useFilterHeaderMenuState({
     activeButton: sheetOverlayModel.activeFilterHeaderButton,
     buttons: sheetOverlayModel.filterHeaderButtons,
+    commands: sheetOverlayModel.filterHeaderMenuCommands,
   });
   const dispatchFilterHeaderMenuCommand = useFilterHeaderMenuCommandDispatcher();
   const dispatchTableTotalRowCommand = useTableTotalRowCommandDispatcher();

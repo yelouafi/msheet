@@ -82,6 +82,13 @@ export interface GridFilterHeaderMenuAnchorViewModel<
   rect: LayoutRect;
 }
 
+export interface GridFilterHeaderMenuCommandModel {
+  closeMenu: () => void;
+  openMenuForButton: (
+    button: GridFilterHeaderButtonViewModel,
+  ) => void;
+}
+
 export interface CreateGridFilterHeaderButtonViewModelsInput<
   TTarget extends GridFilterHeaderTarget,
   TSort,
@@ -166,6 +173,13 @@ export function createGridFilterHeaderMenuAnchorViewModel<
       top: button.rect.top + button.rect.height + FILTER_HEADER_MENU_ANCHOR_GAP,
     },
     rect: button.rect,
+  };
+}
+
+export function createDefaultGridFilterHeaderMenuCommandModel(): GridFilterHeaderMenuCommandModel {
+  return {
+    closeMenu: () => undefined,
+    openMenuForButton: () => undefined,
   };
 }
 

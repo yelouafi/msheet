@@ -14,6 +14,7 @@ import type { RectBounds } from "@msheet/core/bounds";
 import type { DateOrderPreference } from "@msheet/core/temporal";
 import type { BorderOverlayKeys } from "./border-overlay";
 import type {
+  GridFilterHeaderMenuCommandModel,
   GridFilterHeaderModel,
   GridFilterHeaderMenuSource,
   GridFilterHeaderTarget,
@@ -85,6 +86,7 @@ export interface GridRendererSessionDisplaySettings {
 export interface GridRendererSession {
   getActiveReferenceHighlights: () => readonly ReferenceHighlight[];
   getActiveFilterHeaderMenuSource: () => GridRendererSessionFilterHeaderMenuInput | null;
+  clearActiveFilterHeaderMenuSource: () => void;
   getTableTotalRowCommandModel: (
     tableId: string,
     columnIndex: number,
@@ -107,6 +109,9 @@ export interface GridRendererSession {
     col: number,
     sheetId?: string,
   ) => CellData | undefined;
+  setActiveFilterHeaderMenuSource: (
+    source: GridRendererSessionFilterHeaderMenuInput | null,
+  ) => void;
 }
 
 export interface GridRendererSessionCellsSource<
@@ -431,10 +436,27 @@ export function createGridRendererSheetOverlaysFromSession<
         filterHeaderMenuBlanksLabel,
       ) as TFilterMenu | null
       : null,
+    filterHeaderMenuCommands: createFilterHeaderMenuCommandModel(session),
     filterHeaders: session.getFilterHeaderModels(
       visibleColStart,
       visibleWindow.colEnd,
     ) as readonly GridFilterHeaderModel<TFilterTarget, TSort>[],
+  };
+}
+
+function createFilterHeaderMenuCommandModel(
+  session: GridRendererSession,
+): GridFilterHeaderMenuCommandModel {
+  return {
+    closeMenu: () => {
+      session.clearActiveFilterHeaderMenuSource();
+    },
+    openMenuForButton: (button) => {
+      session.setActiveFilterHeaderMenuSource({
+        col: button.col,
+        target: button.target,
+      });
+    },
   };
 }
 

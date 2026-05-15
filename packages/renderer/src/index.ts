@@ -691,12 +691,14 @@ export {
   type SelectionOverlaySpillAnchor,
 } from "./selection-overlay";
 export {
+  createDefaultGridFilterHeaderMenuCommandModel,
   createGridFilterHeaderButtonViewModels,
   createGridFilterHeaderMenuAnchorViewModel,
   getGridFilterHeaderTargetKey,
   type CreateGridFilterHeaderButtonViewModelsInput,
   type GridFilterHeaderButtonViewModel,
   type GridFilterHeaderColumnModel,
+  type GridFilterHeaderMenuCommandModel,
   type GridFilterHeaderMenuAnchorViewModel,
   type GridFilterHeaderMenuSource,
   type GridFilterHeaderModel,

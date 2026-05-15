@@ -15,6 +15,7 @@ import type {
   GridFrameSnapshotSourceSections,
 } from "./grid-frame-snapshot";
 import type {
+  GridFilterHeaderMenuCommandModel,
   GridFilterHeaderModel,
   GridFilterHeaderMenuSource,
   GridFilterHeaderTarget,
@@ -80,6 +81,7 @@ export interface GridRendererInputSheetOverlays<
     SpreadsheetTableTotalFunction
   >;
   filterHeaderMenu?: TFilterMenu | null;
+  filterHeaderMenuCommands?: GridFilterHeaderMenuCommandModel;
   filterHeaders: readonly GridFilterHeaderModel<TFilterTarget, TSort>[];
 }
 

@@ -196,6 +196,7 @@ export {
   type GridFilterHeaderButtonViewModel,
   type GridFilterHeaderColumnModel,
   type GridFilterHeaderMenuAnchorViewModel,
+  type GridFilterHeaderMenuCommandModel,
   type GridFilterHeaderMenuSource,
   type GridFilterHeaderModel,
   type GridFilterHeaderTarget,
