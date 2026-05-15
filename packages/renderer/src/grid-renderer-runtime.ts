@@ -59,7 +59,7 @@ export interface GridRendererRuntimeInput<
     TContextMenuKind,
     TContextMenuModel
   >;
-  getGrid: () => GridClientPointHost | null;
+  getGrid?: () => GridClientPointHost | null;
   input: GridRendererInput<
     TReadModel,
     TReadContext,
@@ -223,7 +223,7 @@ export function createGridRendererRuntimeModel<
       tableModel: input.tables,
     }),
     surfaceResolverModel: createGridSurfaceResolverModel({
-      getGrid,
+      getGrid: getGrid ?? (() => null),
       interactionFrameModel: frameModels.interactionFrameModel,
     }),
     viewportCanvasModel: createGridViewportCanvasModel({

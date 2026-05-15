@@ -22,9 +22,6 @@ import { useGridDimensionsStoreBridge } from "./use-grid-dimensions-store-bridge
 import { useGridDisplayResolverStoreBridge } from "./use-grid-display-resolver-store-bridge";
 import { useGridEditorStateStoreBridge } from "./use-grid-editor-state-store-bridge";
 import { gridRendererSession } from "../store/grid-renderer-session";
-import {
-  createGridVirtualScrollPointHost,
-} from "./spreadsheet-ui-renderer";
 import { useGridRendererInput } from "./use-grid-renderer-input";
 import {
   useGridRuntime,
@@ -114,10 +111,6 @@ export function useGridController() {
   });
   const rendererRuntimeModel = useMemo(
     () => gridRuntime.update({
-      getGrid: () => createGridVirtualScrollPointHost(
-        gridRef.current,
-        rendererInput.renderTransaction.viewport,
-      ),
       contextMenu: {
         session: gridRendererSession,
       },

@@ -127,6 +127,31 @@ describe("grid runtime", () => {
     );
   });
 
+  it("creates the default point host from the mounted root and renderer viewport", () => {
+    const runtime = createGridRuntime<
+      TestRootElement,
+      TestCanvasSurface,
+      { kind: "overlay" }
+    >();
+
+    runtime.mount({
+      canvasElement: createTestCanvasSurface(),
+      rootElement: createTestRootElement({
+        height: 160,
+        width: 260,
+      }),
+    });
+
+    const rendererModel = runtime.update({
+      input: createRendererInput(),
+    });
+
+    expect(rendererModel.surfaceResolverModel.getCellFromPoint(
+      chrome.rowHeaderWidth + 12,
+      chrome.columnHeaderHeight + 10,
+    )).toEqual({ row: 0, col: 0 });
+  });
+
   it("publishes sheet overlay model updates", async () => {
     const runtime = createGridRuntime<
       { kind: "root" },
@@ -1021,6 +1046,8 @@ interface TestRootElement extends TestEventTarget {
   focus: () => void;
   getBoundingClientRect: () => {
     height: number;
+    left: number;
+    top: number;
     width: number;
   };
   getFocusCount: () => number;
@@ -1099,7 +1126,11 @@ function createTestRootElement(
     focus: () => {
       focusCount += 1;
     },
-    getBoundingClientRect: () => size,
+    getBoundingClientRect: () => ({
+      left: 0,
+      top: 0,
+      ...size,
+    }),
     getFocusCount: () => focusCount,
     kind: "root",
     setSize: (nextSize) => {

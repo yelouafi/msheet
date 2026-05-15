@@ -5,6 +5,11 @@ import {
   type LayoutOverscan,
 } from "@msheet/grid-layout";
 import {
+  createGridVirtualScrollPointHost,
+  type GridClientRectHost,
+  type GridVirtualScrollViewport,
+} from "./grid-client-point";
+import {
   createGridRendererRuntimeModel,
   type GridRendererRuntimeInput,
   type GridRendererRuntimeModel,
@@ -1014,6 +1019,8 @@ export function createGridRuntime<
               | null,
           }
         : undefined,
+      getGrid: input.getGrid
+        ?? (() => createRuntimeGridPointHost(input.input.renderTransaction.viewport)),
       input: {
         ...input.input,
         fillPreview,
@@ -1021,6 +1028,13 @@ export function createGridRuntime<
       },
       scrollbarModel: runtimeScrollbarModel ?? input.scrollbarModel,
     };
+  }
+
+  function createRuntimeGridPointHost(viewport: GridVirtualScrollViewport) {
+    return createGridVirtualScrollPointHost(
+      getGridClientRectHost(rootElement),
+      viewport,
+    );
   }
 
   function requestSheetOverlayModelNotification(): void {
@@ -1553,6 +1567,19 @@ export function createGridRuntime<
       target.style.cursor = surfaceController?.surfaceCursor ?? "";
     }
   }
+}
+
+function getGridClientRectHost(element: unknown): GridClientRectHost | null {
+  if (
+    !element
+    || typeof element !== "object"
+    || !("getBoundingClientRect" in element)
+    || typeof element.getBoundingClientRect !== "function"
+  ) {
+    return null;
+  }
+
+  return element as GridClientRectHost;
 }
 
 function isSameTableResizePreview(
