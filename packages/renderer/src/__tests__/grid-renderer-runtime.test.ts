@@ -102,6 +102,13 @@ describe("grid renderer runtime", () => {
         formulaRefs: [],
       },
       sheetOverlays: {
+        activeFilterHeaderMenuSource: {
+          col: 1,
+          target: {
+            kind: "range",
+            sheetId: "sheet-1",
+          },
+        },
         filterHeaders: [{
           bounds: {
             topLeft: { row: 0, col: 0 },
@@ -163,6 +170,9 @@ describe("grid renderer runtime", () => {
       },
       targetKey: "range:sheet-1",
     });
+    expect(runtime.sheetOverlayModel.activeFilterHeaderButton).toBe(
+      runtime.sheetOverlayModel.filterHeaderButtons[0],
+    );
     expect(runtime.surfaceResolverModel.getCellFromPoint(
       10 + chrome.rowHeaderWidth + 12,
       20 + chrome.columnHeaderHeight + 10,

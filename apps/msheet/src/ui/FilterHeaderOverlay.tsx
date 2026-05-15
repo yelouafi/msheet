@@ -10,7 +10,7 @@ import type { FilterHeaderOverlayColumn } from "./filter-header-overlay-columns"
 import type { FilterHeaderMenuState } from "./use-filter-header-menu-state";
 
 export interface FilterHeaderOverlayProps {
-  activeMenuTargetKey: string | null;
+  activeMenuButton: FilterHeaderOverlayColumn | null;
   buttons: FilterHeaderOverlayColumn[];
   closeMenu: () => void;
   dispatchFilterHeaderMenuCommand: (command: FilterHeaderMenuCommand) => boolean;
@@ -24,7 +24,7 @@ export interface FilterHeaderOverlayProps {
 }
 
 export const FilterHeaderOverlay = memo(function FilterHeaderOverlay({
-  activeMenuTargetKey,
+  activeMenuButton,
   buttons,
   closeMenu,
   dispatchFilterHeaderMenuCommand,
@@ -46,15 +46,14 @@ export const FilterHeaderOverlay = memo(function FilterHeaderOverlay({
   return (
     <>
       <FilterHeaderOverlayButtons
-        activeMenuCol={menu?.col ?? null}
-        activeMenuTargetKey={activeMenuTargetKey}
+        activeMenuButton={activeMenuButton}
         columns={buttons}
         getColumnButtonLabel={getColumnButtonLabel}
         onToggleMenu={toggleMenuForColumn}
       />
       {menu && menuModel ? (
         <FilterHeaderMenu
-          key={`${activeMenuTargetKey}:${menu.col}`}
+          key={activeMenuButton?.id ?? `${menu.target.kind}:${menu.col}`}
           x={menu.x}
           y={menu.y}
           columnLabel={menu.columnLabel}

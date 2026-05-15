@@ -106,7 +106,6 @@ export function useGridController() {
     viewportRuntime: gridRuntime,
   });
   const gridWindow = gridWindowController.model;
-  const sheetOverlayController = useGridSheetOverlayModel();
 
   const pointModel = useGridSurfacePointModel({
     gridRef,
@@ -146,6 +145,7 @@ export function useGridController() {
     gridRuntime,
     rendererRuntimeModel.sheetOverlayModel,
   );
+  const sheetOverlay = useGridSheetOverlayModel(sheetOverlayModel);
   const rootProps = useMemo(
     () =>
       getGridRootElementProps({
@@ -157,14 +157,6 @@ export function useGridController() {
       rendererRuntimeModel.gridRootHostModel.root,
     ],
   );
-  useLayoutEffect(() => {
-    sheetOverlayController.syncFilterMenuToButtons(
-      sheetOverlayModel.filterHeaderButtons,
-    );
-  }, [
-    sheetOverlayModel.filterHeaderButtons,
-    sheetOverlayController.syncFilterMenuToButtons,
-  ]);
   useLayoutEffect(() => {
     gridRuntime.syncActiveCellIntoView({
       activeCell,
@@ -231,17 +223,7 @@ export function useGridController() {
       layout,
       gridWindow,
       host: rendererRuntimeModel.gridRootHostModel.interactionLayer,
-      sheetOverlay: {
-        filterHeader: {
-          ...sheetOverlayController.filterHeader,
-          buttons: sheetOverlayModel.filterHeaderButtons,
-          menuModel: sheetOverlayModel.filterHeaderMenu,
-        },
-        tableTotalRow: {
-          ...sheetOverlayController.tableTotalRow,
-          model: sheetOverlayModel.tableTotalRowPicker,
-        },
-      },
+      sheetOverlay,
       onCloseContextMenu: closeContextMenu,
     },
     rootProps,

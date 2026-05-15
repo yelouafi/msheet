@@ -696,6 +696,7 @@ export {
   type CreateGridFilterHeaderButtonViewModelsInput,
   type GridFilterHeaderButtonViewModel,
   type GridFilterHeaderColumnModel,
+  type GridFilterHeaderMenuSource,
   type GridFilterHeaderModel,
   type GridFilterHeaderTarget,
   type GridFilterHeaderTargetKind,

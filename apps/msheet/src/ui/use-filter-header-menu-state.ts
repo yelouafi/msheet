@@ -15,7 +15,15 @@ export interface FilterHeaderMenuState {
   trigger: HTMLButtonElement | null;
 }
 
-export function useFilterHeaderMenuState() {
+interface UseFilterHeaderMenuStateOptions {
+  activeButton: FilterHeaderOverlayColumn | null;
+  buttons: readonly FilterHeaderOverlayColumn[];
+}
+
+export function useFilterHeaderMenuState({
+  activeButton,
+  buttons,
+}: UseFilterHeaderMenuStateOptions) {
   const [menu, setMenu] = useState<FilterHeaderMenuState | null>(null);
 
   useLayoutEffect(() => {
@@ -31,18 +39,25 @@ export function useFilterHeaderMenuState() {
     () => setActiveFilterHeaderMenuSource(null)
   ), []);
 
-  const syncFilterMenuToButtons = useCallback((buttons: readonly FilterHeaderOverlayColumn[]) => {
+  useLayoutEffect(() => {
     setMenu((current) => {
       if (!current) return null;
       const currentTargetKey = getFilterHeaderTargetKey(current.target);
+      if (
+        activeButton?.targetKey === currentTargetKey
+        && activeButton.col === current.col
+      ) {
+        return current;
+      }
       const currentButton = buttons.find((button) =>
         button.targetKey === currentTargetKey && button.col === current.col
       );
       return currentButton ? current : null;
     });
-  }, []);
+  }, [activeButton, buttons]);
 
   const closeMenu = useCallback(() => {
+    setActiveFilterHeaderMenuSource(null);
     setMenu(null);
   }, []);
 
@@ -51,8 +66,8 @@ export function useFilterHeaderMenuState() {
     trigger: HTMLButtonElement,
   ) => {
     const rect = trigger.getBoundingClientRect();
-    setMenu((current) => current?.col === entry.col
-      && getFilterHeaderTargetKey(current.target) === entry.targetKey
+    const next = menu?.col === entry.col
+      && getFilterHeaderTargetKey(menu.target) === entry.targetKey
       ? null
       : {
           target: entry.target,
@@ -61,8 +76,15 @@ export function useFilterHeaderMenuState() {
           y: rect.bottom + 4,
           columnLabel: entry.headerLabel,
           trigger,
-        });
-  }, []);
+        };
+    setActiveFilterHeaderMenuSource(next
+      ? {
+          col: next.col,
+          target: next.target,
+        }
+      : null);
+    setMenu(next);
+  }, [menu]);
 
   const returnFocusToMenuTrigger = useCallback(() => {
     const currentTrigger = typeof document === "undefined" || !menu
@@ -77,7 +99,6 @@ export function useFilterHeaderMenuState() {
     closeMenu,
     menu,
     returnFocusToMenuTrigger,
-    syncFilterMenuToButtons,
     toggleMenuForColumn,
   };
 }

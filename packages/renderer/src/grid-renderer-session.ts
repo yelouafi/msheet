@@ -15,6 +15,7 @@ import type { DateOrderPreference } from "@msheet/core/temporal";
 import type { BorderOverlayKeys } from "./border-overlay";
 import type {
   GridFilterHeaderModel,
+  GridFilterHeaderMenuSource,
   GridFilterHeaderTarget,
 } from "./filter-header-overlay-view-model";
 import type {
@@ -414,6 +415,10 @@ export function createGridRendererSheetOverlaysFromSession<
   const activeFilterHeaderMenuSource = session.getActiveFilterHeaderMenuSource();
 
   return {
+    activeFilterHeaderMenuSource:
+      activeFilterHeaderMenuSource as
+        | GridFilterHeaderMenuSource<TFilterTarget>
+        | null,
     createTableTotalRowCommandModel: (
       tableId,
       columnIndex,

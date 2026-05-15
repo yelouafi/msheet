@@ -16,6 +16,7 @@ import type {
 } from "./grid-frame-snapshot";
 import type {
   GridFilterHeaderModel,
+  GridFilterHeaderMenuSource,
   GridFilterHeaderTarget,
 } from "./filter-header-overlay-view-model";
 import type { HeaderSelectionState } from "./header-canvas";
@@ -72,6 +73,9 @@ export interface GridRendererInputSheetOverlays<
   TSort,
   TFilterMenu = unknown,
 > {
+  activeFilterHeaderMenuSource?:
+    | GridFilterHeaderMenuSource<TFilterTarget>
+    | null;
   createTableTotalRowCommandModel?: GridTableTotalRowOverlayCommandModelFactory<
     SpreadsheetTableTotalFunction
   >;
@@ -208,6 +212,7 @@ export function createGridRendererInput<
     },
     renderTransaction: gridWindow.renderTransaction,
     sheetOverlays: sheetOverlays ?? {
+      activeFilterHeaderMenuSource: null,
       filterHeaderMenu: null,
       filterHeaders: [],
     },

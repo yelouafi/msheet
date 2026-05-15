@@ -5,7 +5,9 @@ import type {
 import type { GridLayoutMetrics } from "@msheet/grid-layout";
 import {
   createGridFilterHeaderButtonViewModels,
+  getGridFilterHeaderTargetKey,
   type GridFilterHeaderModel,
+  type GridFilterHeaderMenuSource,
   type GridFilterHeaderTarget,
   type GridFilterHeaderButtonViewModel,
 } from "./filter-header-overlay-view-model";
@@ -22,6 +24,10 @@ export interface GridSheetOverlayViewModel<
   TSort,
   TFilterMenu = unknown,
 > {
+  activeFilterHeaderButton: GridFilterHeaderButtonViewModel<
+    TFilterTarget,
+    TSort
+  > | null;
   filterHeaderButtons: GridFilterHeaderButtonViewModel<TFilterTarget, TSort>[];
   filterHeaderMenu: TFilterMenu | null;
   tableTotalRowPicker: GridTableTotalRowOverlayViewModel<
@@ -35,6 +41,9 @@ export interface CreateGridSheetOverlayViewModelInput<
   TSort,
   TFilterMenu = unknown,
 > {
+  activeFilterHeaderMenuSource?:
+    | GridFilterHeaderMenuSource<TFilterTarget>
+    | null;
   filterHeaderMenu?: TFilterMenu | null;
   filterHeaders?: readonly GridFilterHeaderModel<TFilterTarget, TSort>[];
   createTableTotalRowCommandModel?: GridTableTotalRowOverlayCommandModelFactory<
@@ -50,6 +59,7 @@ export function createGridSheetOverlayViewModel<
   TSort,
   TFilterMenu = unknown,
 >({
+  activeFilterHeaderMenuSource = null,
   createTableTotalRowCommandModel,
   filterHeaderMenu = null,
   filterHeaders = [],
@@ -61,12 +71,18 @@ export function createGridSheetOverlayViewModel<
   TSort,
   TFilterMenu
 >): GridSheetOverlayViewModel<TFilterTarget, TSort, TFilterMenu> {
+  const filterHeaderButtons = createGridFilterHeaderButtonViewModels({
+    filterHeaders,
+    layout,
+    renderTransaction,
+  });
+
   return {
-    filterHeaderButtons: createGridFilterHeaderButtonViewModels({
-      filterHeaders,
-      layout,
-      renderTransaction,
+    activeFilterHeaderButton: findActiveFilterHeaderButton({
+      buttons: filterHeaderButtons,
+      source: activeFilterHeaderMenuSource,
     }),
+    filterHeaderButtons,
     filterHeaderMenu,
     tableTotalRowPicker: createGridTableTotalRowOverlayViewModel<
       SpreadsheetTable,
@@ -82,4 +98,22 @@ export function createGridSheetOverlayViewModel<
       tables: tableModel.tables,
     }),
   };
+}
+
+function findActiveFilterHeaderButton<
+  TFilterTarget extends GridFilterHeaderTarget,
+  TSort,
+>({
+  buttons,
+  source,
+}: {
+  buttons: readonly GridFilterHeaderButtonViewModel<TFilterTarget, TSort>[];
+  source: GridFilterHeaderMenuSource<TFilterTarget> | null;
+}): GridFilterHeaderButtonViewModel<TFilterTarget, TSort> | null {
+  if (!source) return null;
+
+  const targetKey = getGridFilterHeaderTargetKey(source.target);
+  return buttons.find((button) =>
+    button.col === source.col && button.targetKey === targetKey
+  ) ?? null;
 }

@@ -337,6 +337,7 @@ describe("grid renderer session", () => {
         colEnd: 8,
       } as never,
     })).toEqual({
+      activeFilterHeaderMenuSource: null,
       createTableTotalRowCommandModel: expect.any(Function),
       filterHeaderMenu: null,
       filterHeaders: filterHeaderModels,
@@ -396,6 +397,10 @@ describe("grid renderer session", () => {
         colEnd: 4,
       } as never,
     }, "(Blanks)")).toMatchObject({
+      activeFilterHeaderMenuSource: {
+        col: 2,
+        target,
+      },
       filterHeaderMenu: filterHeaderMenuModel,
     });
     expect(session.lastFilterMenuInput).toEqual({

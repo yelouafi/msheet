@@ -9,8 +9,7 @@ import {
 import type { FilterHeaderOverlayColumn } from "./filter-header-overlay-columns";
 
 interface FilterHeaderOverlayButtonsProps {
-  activeMenuCol: number | null;
-  activeMenuTargetKey: string | null;
+  activeMenuButton: FilterHeaderOverlayColumn | null;
   columns: FilterHeaderOverlayColumn[];
   getColumnButtonLabel: (headerLabel: string) => string;
   onToggleMenu: (
@@ -29,8 +28,7 @@ function getFilterHeaderButtonIcon(entry: FilterHeaderOverlayColumn) {
 }
 
 export const FilterHeaderOverlayButtons = memo(function FilterHeaderOverlayButtons({
-  activeMenuCol,
-  activeMenuTargetKey,
+  activeMenuButton,
   columns,
   getColumnButtonLabel,
   onToggleMenu,
@@ -38,7 +36,7 @@ export const FilterHeaderOverlayButtons = memo(function FilterHeaderOverlayButto
   return (
     <>
       {columns.map((entry) => {
-        const menuIsActive = activeMenuTargetKey === entry.targetKey && activeMenuCol === entry.col;
+        const menuIsActive = activeMenuButton?.id === entry.id;
         const active = entry.filtered || entry.sorted;
 
         return (

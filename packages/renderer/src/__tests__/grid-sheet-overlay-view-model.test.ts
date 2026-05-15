@@ -31,6 +31,13 @@ describe("grid sheet overlay view model", () => {
     });
     const table = createTable();
     const model = createGridSheetOverlayViewModel({
+      activeFilterHeaderMenuSource: {
+        col: 3,
+        target: {
+          kind: "range",
+          sheetId: "sheet-1",
+        },
+      },
       filterHeaders: [{
         bounds: {
           topLeft: { row: 0, col: 1 },
@@ -76,6 +83,7 @@ describe("grid sheet overlay view model", () => {
       },
       targetKey: "range:sheet-1",
     }]);
+    expect(model.activeFilterHeaderButton).toBe(model.filterHeaderButtons[0]);
     expect(model.tableTotalRowPicker).toMatchObject({
       activeCell: { row: 3, col: 2 },
       buttonRect: {

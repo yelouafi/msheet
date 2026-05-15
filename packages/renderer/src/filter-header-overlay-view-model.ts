@@ -27,6 +27,13 @@ export type GridFilterHeaderTarget =
       tableId: string;
     };
 
+export interface GridFilterHeaderMenuSource<
+  TTarget extends GridFilterHeaderTarget = GridFilterHeaderTarget,
+> {
+  col: number;
+  target: TTarget;
+}
+
 export interface GridFilterHeaderColumnModel<TSort = unknown> {
   col: number;
   filtered: boolean;
