@@ -107,8 +107,6 @@ export interface GridRendererSession {
   getFilterTargetHeaderMenuModel: (
     target: GridFilterHeaderTarget,
     col: number,
-    resolveDisplayText?: undefined,
-    blanksLabel?: string,
   ) => unknown | null;
   getState: () => GridRendererSessionState;
   getStoredCellData: (
@@ -208,9 +206,7 @@ export type CreateGridRendererInputFromSessionOptions<
   | "referenceHighlights"
   | "sheetOverlays"
   | "tables"
-> & {
-  filterHeaderMenuBlanksLabel?: string;
-};
+>;
 
 export interface GridRendererSessionFilterHeaderMenuInput<
   TFilterTarget extends GridFilterHeaderTarget = GridFilterHeaderTarget,
@@ -276,16 +272,13 @@ export function createGridRendererInputFromSession<
   TFilterMenu = unknown,
 >(
   session: GridRendererSessionWithCells<TReadModel, TReadContext>,
-  {
-    filterHeaderMenuBlanksLabel,
-    ...input
-  }: CreateGridRendererInputFromSessionOptions<
-      TReadModel,
-      TReadContext,
-      TFilterTarget,
-      TSort,
-      TFilterMenu
-    >,
+  input: CreateGridRendererInputFromSessionOptions<
+    TReadModel,
+    TReadContext,
+    TFilterTarget,
+    TSort,
+    TFilterMenu
+  >,
 ): GridRendererInput<
   TReadModel,
   TReadContext,
@@ -308,7 +301,7 @@ export function createGridRendererInputFromSession<
       TFilterTarget,
       TSort,
       TFilterMenu
-    >(session, input.gridWindow, filterHeaderMenuBlanksLabel),
+    >(session, input.gridWindow),
     tables: createGridRendererTablesFromSession(session),
   });
 }
@@ -432,7 +425,6 @@ export function createGridRendererSheetOverlaysFromSession<
     TSort,
     TFilterMenu
   >["gridWindow"],
-  filterHeaderMenuBlanksLabel?: string,
 ): GridRendererInputSheetOverlays<TFilterTarget, TSort, TFilterMenu> {
   const { renderTransaction, visibleWindow } = gridWindow;
   const visibleColStart = renderTransaction.freeze.frozenColumns > 0
@@ -455,8 +447,6 @@ export function createGridRendererSheetOverlaysFromSession<
         ? session.getFilterTargetHeaderMenuModel(
           activeFilterHeaderMenuSource.target,
           activeFilterHeaderMenuSource.col,
-          undefined,
-          filterHeaderMenuBlanksLabel,
         ) as TFilterMenu | null
         : null,
     },

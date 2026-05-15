@@ -9,7 +9,6 @@ import type {
   WorksheetFilterSort,
   WorksheetFilterTarget,
 } from "./spreadsheet-ui-session";
-import { useUiStrings } from "./ui-i18n";
 import {
   createGridRendererInputFromSession,
   type GridFrameFillPreview,
@@ -40,12 +39,9 @@ export function useGridRendererInput({
   tableResizePreview,
 }: UseGridRendererInputOptions): AppGridRendererInput {
   const rendererStoreState = useSpreadsheetStore();
-  const { t } = useUiStrings();
-  const filterHeaderMenuBlanksLabel = t("filterMenu.blanks");
 
   return useMemo(
     () => createGridRendererInputFromSession(gridRendererSession, {
-      filterHeaderMenuBlanksLabel,
       fillPreview,
       gridWindow,
       layout,
@@ -53,7 +49,6 @@ export function useGridRendererInput({
     }),
     [
       fillPreview,
-      filterHeaderMenuBlanksLabel,
       gridWindow.renderTransaction,
       gridWindow.visibleWindow,
       layout,

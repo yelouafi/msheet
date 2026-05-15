@@ -415,7 +415,7 @@ describe("grid renderer session", () => {
         colStart: 0,
         colEnd: 4,
       } as never,
-    }, "(Blanks)")).toMatchObject({
+    })).toMatchObject({
       filterHeader: {
         activeMenuSource: {
           col: 2,
@@ -425,7 +425,6 @@ describe("grid renderer session", () => {
       },
     });
     expect(session.lastFilterMenuInput).toEqual({
-      blanksLabel: "(Blanks)",
       col: 2,
       target,
     });
@@ -580,7 +579,6 @@ function createSession({
     visibleColEnd: number;
   } | null;
   lastFilterMenuInput: {
-    blanksLabel: string | undefined;
     col: number;
     target: unknown;
   } | null;
@@ -627,8 +625,8 @@ function createSession({
       this.lastFilterHeaderWindow = { visibleColStart, visibleColEnd };
       return filterHeaderModels;
     },
-    getFilterTargetHeaderMenuModel(target, col, _resolveDisplayText, blanksLabel) {
-      this.lastFilterMenuInput = { blanksLabel, col, target };
+    getFilterTargetHeaderMenuModel(target, col) {
+      this.lastFilterMenuInput = { col, target };
       return filterHeaderMenuModel;
     },
     dispatchFilterHeaderMenuCommand(command) {

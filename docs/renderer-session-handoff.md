@@ -188,10 +188,10 @@ Renderer reads that source back from session and asks session for the matching m
 
 ```ts
 const source = session.getActiveFilterHeaderMenuSource();
-session.getFilterTargetHeaderMenuModel(source.target, source.col, undefined, blanksLabel)
+session.getFilterTargetHeaderMenuModel(source.target, source.col)
 ```
 
-and exposes it on `sheetOverlayModel.filterHeader.menu` inside the renderer-owned filter-header overlay view model. React still owns menu DOM lifecycle: x/y positioning, focus return, keyboard handling, transient form draft, and UI-only menu labels such as the localized blanks label.
+and exposes it on `sheetOverlayModel.filterHeader.menu` inside the renderer-owned filter-header overlay view model. React still owns menu DOM lifecycle: x/y positioning, focus return, keyboard handling, transient form draft, and localized presentation labels such as the blank-option label.
 
 The menu model now also carries the condition-menu read helpers that used to be derived through React/store bridges:
 

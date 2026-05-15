@@ -2,6 +2,7 @@ import {
   memo,
   useCallback,
   useLayoutEffect,
+  useMemo,
   useRef,
 } from "react";
 import type { RefObject } from "react";
@@ -64,6 +65,17 @@ export const FilterHeaderOverlay = memo(function FilterHeaderOverlay({
   const getColumnButtonLabel = useCallback((headerLabel: string) => (
     t("filterMenu.columnButton", { label: headerLabel })
   ), [t]);
+  const blankOptionLabel = t("filterMenu.blanks");
+  const localizedMenuOptions = useMemo(() => (
+    menu?.options.map((option) => {
+      if (option.criterion.type !== "blank") return option;
+      if (option.label === blankOptionLabel) return option;
+      return {
+        ...option,
+        label: blankOptionLabel,
+      };
+    }) ?? []
+  ), [blankOptionLabel, menu?.options]);
   const returnFocusToMenuTrigger = useCallback(() => {
     const button = activeMenuAnchor?.button;
     if (typeof document === "undefined" || !button) return;
@@ -93,7 +105,7 @@ export const FilterHeaderOverlay = memo(function FilterHeaderOverlay({
           anchor={activeMenuAnchor}
           overlayHostRef={overlayHostRef}
           columnLabel={activeMenuAnchor.button.headerLabel}
-          options={menu.options}
+          options={localizedMenuOptions}
           sortColorOptions={menu.sortColorOptions}
           filterColorOptions={menu.filterColorOptions}
           draft={menu.draft}
