@@ -12,8 +12,7 @@ import type {
   WorksheetFilterTarget,
 } from "./spreadsheet-ui-session";
 import { FILTER_HEADER_MENU_WIDTH } from "./filter-header-menu-shell";
-
-const VIEWPORT_PADDING = 8;
+import { getPointOverlayMenuPosition } from "./overlay-menu-position";
 
 type FilterHeaderMenuAnchor = GridFilterHeaderMenuAnchorViewModel<
   WorksheetFilterTarget,
@@ -42,16 +41,21 @@ export function useFilterHeaderMenuPosition({
     if (typeof window === "undefined") return;
 
     const target = getViewportMenuPosition(anchor, overlayHostRef);
-    const menuHeight = rootRef.current?.offsetHeight ?? 640;
-    const left = Math.min(
-      window.innerWidth - FILTER_HEADER_MENU_WIDTH - VIEWPORT_PADDING,
-      Math.max(VIEWPORT_PADDING, target.left),
-    );
-    const top = Math.min(
-      window.innerHeight - menuHeight - VIEWPORT_PADDING,
-      Math.max(VIEWPORT_PADDING, target.top),
-    );
-    setPosition({ left, top });
+    setPosition(getPointOverlayMenuPosition({
+      fallbackSize: {
+        height: 640,
+        width: FILTER_HEADER_MENU_WIDTH,
+      },
+      menuRect: rootRef.current?.getBoundingClientRect(),
+      point: {
+        x: target.left,
+        y: target.top,
+      },
+      viewportSize: {
+        height: window.innerHeight,
+        width: window.innerWidth,
+      },
+    }));
   }, [
     anchor.position.left,
     anchor.position.top,

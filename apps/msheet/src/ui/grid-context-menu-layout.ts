@@ -1,10 +1,13 @@
 import type { GridContextMenuAnchorPoint } from "./spreadsheet-ui-renderer";
+import {
+  getPointOverlayMenuPosition,
+  getSubmenuOverlayMenuPosition,
+} from "./overlay-menu-position";
 
 export const GRID_CONTEXT_MENU_MIN_WIDTH = 256;
 export const GRID_CONTEXT_MENU_PASTE_SPECIAL_SUBMENU_MIN_WIDTH = 172;
 export const GRID_CONTEXT_MENU_TABLE_SUBMENU_MIN_WIDTH = 244;
 
-const GRID_CONTEXT_MENU_VIEWPORT_PADDING = 8;
 const DEFAULT_CONTEXT_MENU_HEIGHT = 240;
 const DEFAULT_SUBMENU_HEIGHT = 160;
 const SUBMENU_VERTICAL_OFFSET = 4;
@@ -45,13 +48,18 @@ export function getGridContextMenuRootPosition({
   viewportHeight,
   viewportWidth,
 }: GridContextMenuRootPositionInput): GridContextMenuPosition {
-  const menuHeight = menuRect?.height || DEFAULT_CONTEXT_MENU_HEIGHT;
-  const menuWidth = menuRect?.width || GRID_CONTEXT_MENU_MIN_WIDTH;
-
-  return {
-    left: clampOverlayStart(anchorPoint.x, menuWidth, viewportWidth),
-    top: clampOverlayStart(anchorPoint.y, menuHeight, viewportHeight),
-  };
+  return getPointOverlayMenuPosition({
+    fallbackSize: {
+      height: DEFAULT_CONTEXT_MENU_HEIGHT,
+      width: GRID_CONTEXT_MENU_MIN_WIDTH,
+    },
+    menuRect,
+    point: anchorPoint,
+    viewportSize: {
+      height: viewportHeight,
+      width: viewportWidth,
+    },
+  });
 }
 
 export function getInitialGridContextMenuSubmenuPosition(): GridContextMenuPosition {
@@ -68,38 +76,18 @@ export function getGridContextMenuSubmenuPosition({
   viewportHeight,
   viewportWidth,
 }: GridContextMenuSubmenuPositionInput): GridContextMenuPosition {
-  const submenuHeight = submenuRect?.height || DEFAULT_SUBMENU_HEIGHT;
-  const submenuWidth = submenuRect?.width || fallbackWidth;
-  const openRight = (
-    triggerRect.right + submenuWidth
-    <= viewportWidth - GRID_CONTEXT_MENU_VIEWPORT_PADDING
-  );
-  const viewportTop = clampOverlayStart(
-    triggerRect.top - SUBMENU_VERTICAL_OFFSET,
-    submenuHeight,
-    viewportHeight,
-  );
-
-  return {
-    left: openRight
-      ? triggerRect.width - SUBMENU_HORIZONTAL_OVERLAP
-      : -submenuWidth + SUBMENU_HORIZONTAL_OVERLAP,
-    top: viewportTop - triggerRect.top,
-  };
-}
-
-function clampOverlayStart(
-  preferredStart: number,
-  overlaySize: number,
-  viewportSize: number,
-): number {
-  const maxStart = Math.max(
-    GRID_CONTEXT_MENU_VIEWPORT_PADDING,
-    viewportSize - overlaySize - GRID_CONTEXT_MENU_VIEWPORT_PADDING,
-  );
-
-  return Math.min(
-    maxStart,
-    Math.max(GRID_CONTEXT_MENU_VIEWPORT_PADDING, preferredStart),
-  );
+  return getSubmenuOverlayMenuPosition({
+    fallbackSize: {
+      height: DEFAULT_SUBMENU_HEIGHT,
+      width: fallbackWidth,
+    },
+    horizontalOverlap: SUBMENU_HORIZONTAL_OVERLAP,
+    menuRect: submenuRect,
+    triggerRect,
+    verticalOffset: SUBMENU_VERTICAL_OFFSET,
+    viewportSize: {
+      height: viewportHeight,
+      width: viewportWidth,
+    },
+  });
 }

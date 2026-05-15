@@ -17,13 +17,13 @@ import {
   TABLE_TOTAL_FUNCTION_LABEL_KEYS,
   TABLE_TOTAL_FUNCTION_OPTIONS,
 } from "./table-total-functions";
+import { getDropdownOverlayMenuPosition } from "./overlay-menu-position";
 import { useUiStrings } from "./ui-i18n";
 
 const TABLE_TOTAL_MENU_OWNER_ID = "table-total-row-menu";
 const TABLE_TOTAL_MENU_MIN_WIDTH = 180;
 const TABLE_TOTAL_MENU_MAX_HEIGHT = 256;
 const TABLE_TOTAL_MENU_GAP = 2;
-const TABLE_TOTAL_MENU_VIEWPORT_PADDING = 8;
 
 type TableTotalFunctionPickerModel = GridTableTotalRowOverlayViewModel<
   SpreadsheetTable,
@@ -58,13 +58,26 @@ export const TableTotalRowOverlay = memo(function TableTotalRowOverlay({
     const triggerRect = triggerRef.current?.getBoundingClientRect();
     const hostRect = overlayHostRef.current?.getBoundingClientRect();
     if (!triggerRect || !hostRect) return;
+    const menuRect = menuRef.current?.getBoundingClientRect();
 
-    setMenuPosition(getTableTotalMenuPosition({
+    setMenuPosition(getDropdownOverlayMenuPosition({
+      fallbackSize: {
+        height: TABLE_TOTAL_MENU_MAX_HEIGHT,
+        width: TABLE_TOTAL_MENU_MIN_WIDTH,
+      },
+      gap: TABLE_TOTAL_MENU_GAP,
       hostRect,
-      menuRect: menuRef.current?.getBoundingClientRect(),
+      menuRect: menuRect
+        ? {
+            height: Math.min(menuRect.height, TABLE_TOTAL_MENU_MAX_HEIGHT),
+            width: menuRect.width,
+          }
+        : null,
       triggerRect,
-      viewportHeight: window.innerHeight,
-      viewportWidth: window.innerWidth,
+      viewportSize: {
+        height: window.innerHeight,
+        width: window.innerWidth,
+      },
     }));
   }, [model?.id, open, overlayHostRef]);
 
@@ -203,58 +216,4 @@ function getInitialTableTotalMenuPosition(
     left: model.buttonRect.left + model.buttonRect.width - TABLE_TOTAL_MENU_MIN_WIDTH,
     top: model.buttonRect.top + model.buttonRect.height + TABLE_TOTAL_MENU_GAP,
   };
-}
-
-function getTableTotalMenuPosition({
-  hostRect,
-  menuRect,
-  triggerRect,
-  viewportHeight,
-  viewportWidth,
-}: {
-  hostRect: Pick<DOMRect, "left" | "top">;
-  menuRect?: Pick<DOMRect, "height" | "width"> | null;
-  triggerRect: Pick<DOMRect, "bottom" | "left" | "right" | "top">;
-  viewportHeight: number;
-  viewportWidth: number;
-}) {
-  const menuHeight = Math.min(
-    menuRect?.height || TABLE_TOTAL_MENU_MAX_HEIGHT,
-    TABLE_TOTAL_MENU_MAX_HEIGHT,
-  );
-  const menuWidth = menuRect?.width || TABLE_TOTAL_MENU_MIN_WIDTH;
-  const preferredLeft = triggerRect.right - menuWidth;
-  const viewportLeft = clampTableTotalMenuStart(
-    preferredLeft,
-    menuWidth,
-    viewportWidth,
-  );
-  const preferredTop = triggerRect.bottom + TABLE_TOTAL_MENU_GAP;
-  const opensBelow = preferredTop + menuHeight
-    <= viewportHeight - TABLE_TOTAL_MENU_VIEWPORT_PADDING;
-  const viewportTop = opensBelow
-    ? preferredTop
-    : Math.max(
-        TABLE_TOTAL_MENU_VIEWPORT_PADDING,
-        triggerRect.top - menuHeight - TABLE_TOTAL_MENU_GAP,
-      );
-
-  return {
-    left: viewportLeft - hostRect.left,
-    top: viewportTop - hostRect.top,
-  };
-}
-
-function clampTableTotalMenuStart(
-  preferredStart: number,
-  menuSize: number,
-  viewportSize: number,
-): number {
-  return Math.min(
-    Math.max(
-      TABLE_TOTAL_MENU_VIEWPORT_PADDING,
-      viewportSize - menuSize - TABLE_TOTAL_MENU_VIEWPORT_PADDING,
-    ),
-    Math.max(TABLE_TOTAL_MENU_VIEWPORT_PADDING, preferredStart),
-  );
 }
