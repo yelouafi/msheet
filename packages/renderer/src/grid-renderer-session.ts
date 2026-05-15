@@ -206,6 +206,7 @@ export type CreateGridRendererInputFromSessionOptions<
   | "referenceHighlights"
   | "sheetOverlays"
   | "tables"
+  | "tableResizePreview"
 >;
 
 export interface GridRendererSessionFilterHeaderMenuInput<

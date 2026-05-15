@@ -118,12 +118,12 @@ export function useGridController() {
     gridRef,
     layout,
     pointModel,
+    setTableResizePreview: gridRuntime.setTableResizePreview,
   });
   const rendererInput = useGridRendererInput({
     fillPreview: dragModel.fillPreview,
     gridWindow,
     layout,
-    tableResizePreview: dragModel.tableResizePreview,
   });
   const rendererRuntimeModel = useMemo(
     () => gridRuntime.update({

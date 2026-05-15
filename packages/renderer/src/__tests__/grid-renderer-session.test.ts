@@ -230,7 +230,6 @@ describe("grid renderer session", () => {
         visibleWindow: renderTransaction.cellPanes[0]!.window,
       },
       layout,
-      tableResizePreview: null,
     });
 
     expect(input.freeze).toEqual(renderTransaction.freeze);

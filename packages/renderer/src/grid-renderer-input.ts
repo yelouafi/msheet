@@ -170,7 +170,7 @@ export interface CreateGridRendererInput<
     TFilterMenu
   >;
   tables: GridRendererInputTables;
-  tableResizePreview: TableResizePreview | null;
+  tableResizePreview?: TableResizePreview | null;
 }
 
 export function createGridRendererInput<
@@ -192,7 +192,7 @@ export function createGridRendererInput<
   referenceHighlights,
   sheetOverlays,
   tables,
-  tableResizePreview,
+  tableResizePreview = null,
 }: CreateGridRendererInput<
   TReadModel,
   TReadContext,

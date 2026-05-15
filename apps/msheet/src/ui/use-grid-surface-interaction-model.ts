@@ -56,6 +56,7 @@ interface UseGridSurfaceDragModelInput {
   gridRef: RefObject<HTMLDivElement | null>;
   layout: GridLayoutMetrics;
   pointModel: GridSurfacePointModel;
+  setTableResizePreview: (preview: TableResizePreview | null) => void;
 }
 
 export type GridSurfacePointModel = GridSurfacePointResolverModel;
@@ -70,7 +71,6 @@ export interface GridSurfaceDragModel {
   startFillDrag: () => boolean;
   startTableResizeDrag: (table: SpreadsheetTable) => boolean;
   tableResizeDragController: ReturnType<typeof useTableResizeDrag>;
-  tableResizePreview: TableResizePreview | null;
 }
 
 export function useGridSurfacePointModel({
@@ -89,11 +89,13 @@ export function useGridSurfaceDragModel({
   gridRef,
   layout,
   pointModel,
+  setTableResizePreview,
 }: UseGridSurfaceDragModelInput): GridSurfaceDragModel {
   const tableResizeDragController = useTableResizeDrag({
     getSheetPointFromPoint: pointModel.getSheetPointFromPoint,
     gridRef,
     layout,
+    setTableResizePreview,
   });
   const autofillDragController = useGridAutofillDrag({
     gridRef,
@@ -107,7 +109,6 @@ export function useGridSurfaceDragModel({
       startFillDrag: autofillDragController.startFillDrag,
       startTableResizeDrag: tableResizeDragController.startTableResizeDrag,
       tableResizeDragController,
-      tableResizePreview: tableResizeDragController.tableResizePreview,
     }),
     [
       autofillDragController,

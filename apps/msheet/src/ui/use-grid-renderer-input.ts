@@ -14,7 +14,6 @@ import {
   type GridFrameFillPreview,
   type GridRendererInput,
   type GridWindowModel,
-  type TableResizePreview,
 } from "./spreadsheet-ui-renderer";
 
 export type AppGridRendererInput = GridRendererInput<
@@ -29,14 +28,12 @@ export interface UseGridRendererInputOptions {
   fillPreview: GridFrameFillPreview | null;
   gridWindow: GridWindowModel;
   layout: GridLayoutMetrics;
-  tableResizePreview: TableResizePreview | null;
 }
 
 export function useGridRendererInput({
   fillPreview,
   gridWindow,
   layout,
-  tableResizePreview,
 }: UseGridRendererInputOptions): AppGridRendererInput {
   const rendererStoreState = useSpreadsheetStore();
 
@@ -45,7 +42,6 @@ export function useGridRendererInput({
       fillPreview,
       gridWindow,
       layout,
-      tableResizePreview,
     }),
     [
       fillPreview,
@@ -53,7 +49,6 @@ export function useGridRendererInput({
       gridWindow.visibleWindow,
       layout,
       rendererStoreState,
-      tableResizePreview,
     ],
   );
 }

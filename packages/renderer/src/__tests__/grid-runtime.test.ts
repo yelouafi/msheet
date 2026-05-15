@@ -273,6 +273,47 @@ describe("grid runtime", () => {
     expect(cancelCount).toBe(1);
   });
 
+  it("owns table resize preview and refreshes the renderer model", () => {
+    const runtime = createGridRuntime<
+      { kind: "root" },
+      TestCanvasSurface,
+      { kind: "overlay" }
+    >();
+
+    runtime.mount({
+      canvasElement: createTestCanvasSurface(),
+      rootElement: { kind: "root" },
+    });
+
+    const rendererModel = runtime.update({
+      getGrid: () => null,
+      input: createRendererInput(),
+      paintCacheKey: "font-v1",
+    });
+    expect(runtime.getTableResizePreview()).toBeNull();
+    expect(rendererModel.interactionFrameModel.tableResizePreview).toBeNull();
+
+    const preview = {
+      tableId: "table-1",
+      bounds: createBounds(0, 0, 2, 2),
+    };
+    expect(runtime.setTableResizePreview(preview)).toBe(true);
+    expect(runtime.getTableResizePreview()).toBe(preview);
+    expect(runtime.getRendererModel()).not.toBe(rendererModel);
+    expect(
+      runtime.getRendererModel()?.interactionFrameModel.tableResizePreview,
+    ).toEqual(preview);
+
+    expect(runtime.setTableResizePreview({
+      tableId: "table-1",
+      bounds: createBounds(0, 0, 2, 2),
+    })).toBe(false);
+
+    expect(runtime.setTableResizePreview(null)).toBe(true);
+    expect(runtime.getRendererModel()?.interactionFrameModel.tableResizePreview)
+      .toBeNull();
+  });
+
   it("owns scrollbar overlay visibility timing", () => {
     const hideCallbacks: {
       callback: () => void;

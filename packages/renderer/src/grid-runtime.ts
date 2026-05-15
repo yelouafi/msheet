@@ -10,6 +10,7 @@ import {
   type GridRendererRuntimeModel,
 } from "./grid-renderer-runtime";
 import type { GridSheetOverlayViewModel } from "./grid-sheet-overlay-view-model";
+import type { TableResizePreview } from "./table-resize-overlay";
 import type { GridCanvasSurface } from "./canvas";
 import {
   createGridViewportCanvasSurfaceController,
@@ -199,6 +200,10 @@ interface GridRuntimeRootControllerSyncInput<
   virtualScrollController?: GridRootVirtualScrollController | null;
 }
 
+interface GridRuntimeRendererModelRefreshOptions {
+  notifySheetOverlay?: boolean;
+}
+
 export interface GridRuntimeWindowStateInput {
   chrome: RenderSurfaceChrome;
   cols: number;
@@ -373,6 +378,7 @@ export interface GridRuntime<
     TCanvasElement,
     TOverlayHostElement
   >;
+  getTableResizePreview: () => TableResizePreview | null;
   getViewportFallbackSize: () => GridViewportSizeSnapshot;
   isScrollbarOverlayVisible: () => boolean;
   measureViewportSize: () => GridViewportSizeSnapshot | null;
@@ -385,6 +391,7 @@ export interface GridRuntime<
   ) => void;
   repaint: () => boolean;
   openContextMenu: (state: GridRuntimeContextMenuState) => boolean;
+  setTableResizePreview: (preview: TableResizePreview | null) => boolean;
   showScrollbarOverlay: () => boolean;
   subscribeContextMenuState: (
     listener: GridRuntimeContextMenuStateListener,
@@ -482,6 +489,9 @@ export function createGridRuntime<
   let overlayHostElement: TOverlayHostElement | null = null;
   let repaintRequested = false;
   let rendererModel: GridRendererRuntimeModel | null = null;
+  let refreshRendererModel: ((
+    options?: GridRuntimeRendererModelRefreshOptions,
+  ) => GridRendererRuntimeModel) | null = null;
   let contextMenuState: GridRuntimeContextMenuState | null = null;
   const contextMenuStateListeners =
     new Set<GridRuntimeContextMenuStateListener>();
@@ -545,6 +555,7 @@ export function createGridRuntime<
     | null = null;
   let scrollbarOverlayVisible = false;
   let status: GridRuntimeStatus = "idle";
+  let tableResizePreview: TableResizePreview | null = null;
   let surfaceController: GridRuntimeSurfaceController<
     TCanvasPointerEvent,
     TCanvasMouseEvent,
@@ -787,6 +798,17 @@ export function createGridRuntime<
     notifyContextMenuStateListeners();
     return true;
   };
+  const setTableResizePreview = (
+    preview: TableResizePreview | null,
+  ): boolean => {
+    if (status === "disposed") return false;
+    if (isSameTableResizePreview(tableResizePreview, preview)) return false;
+
+    tableResizePreview = preview;
+    refreshRendererModel?.({ notifySheetOverlay: false });
+    flushScheduledRepaint();
+    return true;
+  };
 
   return {
     attachCanvasElement,
@@ -819,6 +841,7 @@ export function createGridRuntime<
       keyboardClipboardController = null;
       lastRootFocusEditingCell = null;
       overlayHostElement = null;
+      refreshRendererModel = null;
       rendererModel = null;
       sheetOverlayModelListeners.clear();
       sheetOverlayModelNotificationQueued = false;
@@ -839,6 +862,7 @@ export function createGridRuntime<
       scrollbarOverlayVisible = false;
       status = "disposed";
       surfaceController = null;
+      tableResizePreview = null;
       viewportSizeController = null;
     },
     flushScheduledRepaint,
@@ -852,6 +876,7 @@ export function createGridRuntime<
       rootElement,
       status,
     }),
+    getTableResizePreview: () => tableResizePreview,
     getViewportFallbackSize,
     isScrollbarOverlayVisible,
     measureViewportSize,
@@ -863,6 +888,7 @@ export function createGridRuntime<
     },
     openContextMenu,
     repaint,
+    setTableResizePreview,
     showScrollbarOverlay,
     subscribeContextMenuState: (listener) => {
       if (status === "disposed") return () => undefined;
@@ -902,32 +928,76 @@ export function createGridRuntime<
       >,
     ) => {
       assertNotDisposed(status);
-      const nextInput = input.contextMenu
-        ? {
-            ...input,
-            contextMenu: {
-              ...input.contextMenu,
-              state: contextMenuState as
-                | GridRuntimeContextMenuState<TContextMenuKind>
-                | null,
-            },
-          }
-        : input;
-      const nextModel = createGridRendererRuntimeModel<
-        TReadModel,
-        TReadContext,
-        TFilterTarget,
-        TSort,
-        TFilterMenu,
-        TContextMenuKind,
-        TContextMenuModel
-      >(nextInput);
-      rendererModel = nextModel;
-      requestSheetOverlayModelNotification();
-      requestRepaint();
-      return nextModel;
+      const updateRendererModel = ({
+        notifySheetOverlay = true,
+      }: GridRuntimeRendererModelRefreshOptions = {}) => {
+        const nextInput = createRuntimeRendererInput(input);
+        const nextModel = createGridRendererRuntimeModel<
+          TReadModel,
+          TReadContext,
+          TFilterTarget,
+          TSort,
+          TFilterMenu,
+          TContextMenuKind,
+          TContextMenuModel
+        >(nextInput);
+        rendererModel = nextModel;
+        if (notifySheetOverlay) {
+          requestSheetOverlayModelNotification();
+        }
+        requestRepaint();
+        return nextModel;
+      };
+      refreshRendererModel = updateRendererModel as (
+        options?: GridRuntimeRendererModelRefreshOptions,
+      ) => GridRendererRuntimeModel;
+      return updateRendererModel();
     },
   };
+
+  function createRuntimeRendererInput<
+    TReadModel extends CanvasCellSourceReadModel,
+    TReadContext,
+    TFilterTarget extends GridFilterHeaderTarget = GridFilterHeaderTarget,
+    TSort = unknown,
+    TFilterMenu = unknown,
+    TContextMenuKind = unknown,
+    TContextMenuModel = unknown,
+  >(
+    input: GridRendererRuntimeInput<
+      TReadModel,
+      TReadContext,
+      TFilterTarget,
+      TSort,
+      TFilterMenu,
+      TContextMenuKind,
+      TContextMenuModel
+    >,
+  ): GridRendererRuntimeInput<
+    TReadModel,
+    TReadContext,
+    TFilterTarget,
+    TSort,
+    TFilterMenu,
+    TContextMenuKind,
+    TContextMenuModel
+  > {
+    return {
+      ...input,
+      contextMenu: input.contextMenu
+        ? {
+            ...input.contextMenu,
+            state: contextMenuState as
+              | GridRuntimeContextMenuState<TContextMenuKind>
+              | null,
+          }
+        : undefined,
+      input: {
+        ...input.input,
+        tableResizePreview,
+      },
+    };
+  }
 
   function requestSheetOverlayModelNotification(): void {
     if (
@@ -1459,6 +1529,20 @@ export function createGridRuntime<
       target.style.cursor = surfaceController?.surfaceCursor ?? "";
     }
   }
+}
+
+function isSameTableResizePreview(
+  current: TableResizePreview | null,
+  next: TableResizePreview | null,
+): boolean {
+  if (current === next) return true;
+  if (!current || !next) return false;
+
+  return current.tableId === next.tableId
+    && current.bounds.topLeft.row === next.bounds.topLeft.row
+    && current.bounds.topLeft.col === next.bounds.topLeft.col
+    && current.bounds.bottomRight.row === next.bounds.bottomRight.row
+    && current.bounds.bottomRight.col === next.bounds.bottomRight.col;
 }
 
 function assertNotDisposed(status: GridRuntimeStatus) {

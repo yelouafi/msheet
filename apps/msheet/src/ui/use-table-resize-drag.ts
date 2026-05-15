@@ -3,7 +3,6 @@ import {
   useEffect,
   useMemo,
   useRef,
-  useState,
   type RefObject,
 } from "react";
 import { useSpreadsheetStore } from "../store/spreadsheet-store";
@@ -22,6 +21,7 @@ interface UseTableResizeDragOptions {
   getSheetPointFromPoint: GridSheetPointResolver;
   gridRef: RefObject<HTMLDivElement | null>;
   layout: GridLayoutMetrics;
+  setTableResizePreview: (preview: TableResizePreview | null) => void;
 }
 
 interface TableResizeDragControllerContext {
@@ -38,13 +38,12 @@ export function useTableResizeDrag({
   getSheetPointFromPoint,
   gridRef,
   layout,
+  setTableResizePreview,
 }: UseTableResizeDragOptions): {
-  tableResizePreview: TableResizePreview | null;
   startTableResizeDrag: (table: SpreadsheetTable) => boolean;
 } & GridRootWindowDragController {
   const resizeTable = useSpreadsheetStore((state) => state.resizeTable);
   const previousBodyCursorRef = useRef<string | null>(null);
-  const [tableResizePreview, setTableResizePreview] = useState<TableResizePreview | null>(null);
   const setBodyResizeCursor = useCallback(() => {
     if (previousBodyCursorRef.current !== null) return;
 
@@ -61,9 +60,10 @@ export function useTableResizeDrag({
 
   useEffect(() => {
     return () => {
+      setTableResizePreview(null);
       restoreBodyCursor();
     };
-  }, [restoreBodyCursor]);
+  }, [restoreBodyCursor, setTableResizePreview]);
   const controllerContextRef = useRef<TableResizeDragControllerContext>({
     getSheetPointFromPoint,
     gridRef,
@@ -98,7 +98,6 @@ export function useTableResizeDrag({
     onWindowKeyDown: tableResizeController.onWindowKeyDown,
     onWindowMouseMove: tableResizeController.onWindowMouseMove,
     onWindowMouseUp: tableResizeController.onWindowMouseUp,
-    tableResizePreview,
     startTableResizeDrag: tableResizeController.startTableResizeDrag,
   };
 }
