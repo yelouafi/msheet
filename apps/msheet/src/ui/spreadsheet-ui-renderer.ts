@@ -6,6 +6,7 @@ export const gridInteractionController = createRendererGridInteractionController
 
 export {
   createGridRendererInputFromSession,
+  createGridRendererCellsSourceFromSession,
   createGridRendererWindowStateInputFromSession,
   createGridRendererInput,
   createGridVirtualScrollPointHost,
@@ -56,8 +57,10 @@ export {
   type GridContextMenuAnchorPoint,
   type GridContextMenuViewModel,
   type GridRendererSession,
+  type GridRendererSessionCellSourceProvider,
   type GridRendererSessionCellsSource,
   type GridRendererSessionDisplaySettings,
+  type GridRendererSessionWithCells,
   type GridRendererWindowHostStateInput,
   type GridRendererWindowState,
   type GridRendererWindowStateInput,

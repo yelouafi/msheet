@@ -42,12 +42,7 @@ We have removed the old app-side renderer store adapter path. The current call s
 
 ```ts
 createGridRendererInputFromSession(gridRendererSession, {
-  cells: {
-    createCellSource: (cells) => createGridRendererCellSource(layout, cells),
-    reader: GRID_RENDERER_CELL_READER,
-  },
   fillPreview,
-  freeze,
   gridWindow,
   layout,
   tableResizePreview,
@@ -57,7 +52,7 @@ createGridRendererInputFromSession(gridRendererSession, {
 `packages/renderer/src/grid-renderer-session.ts` now derives these renderer models internally:
 
 - border overlay keys
-- cell render key and display settings payload
+- cell render source via the session-provided cell-source adapter
 - clipboard model
 - fill model and spill anchor
 - header selection model
@@ -65,18 +60,18 @@ createGridRendererInputFromSession(gridRendererSession, {
 - filter header sheet overlay input
 - active-sheet table model
 
-`apps/msheet/src/store/grid-renderer-session.ts` is now only a boundary-safe re-export of the raw `SpreadsheetSession`; it no longer assembles renderer state or reads Zustand.
+`apps/msheet/src/store/grid-renderer-session.ts` now augments the raw `SpreadsheetSession` with the app-specific cell-source adapter. React no longer passes cell readers or cell-source factories into `createGridRendererInputFromSession(...)`.
 
 So the current state is:
 
 ```text
-React -> raw SpreadsheetSession -> renderer derives models
+React -> renderer session adapter -> renderer derives models
 ```
 
 The remaining input gap is the second argument to `createGridRendererInputFromSession(...)`:
 
 ```text
-React -> raw SpreadsheetSession + transitional host/runtime inputs -> renderer derives models
+React -> renderer session adapter + transitional host/runtime inputs -> renderer derives models
 ```
 
 The output/view-model migration is also unfinished. Filter header buttons, the active filter menu read model, and the table total-row picker are now renderer-produced view models. Filter menu commands and table total-row picker commands are now semantic descriptors dispatched mechanically by React. Grid context-menu sections/items are session-owned, and grid context-menu actions execute through `session.executeGridContextMenuCommand(...)`. React/app still owns transitional DOM menu state, focus, labels, keyboard handling, browser clipboard access, and some non-overlay toolbar commands.

@@ -1,1 +1,53 @@
-export { session as gridRendererSession } from "./spreadsheet-runtime";
+import {
+  createGridCellReadContext,
+  getGridCellReadModel,
+  getGridCellReadModels,
+} from "./grid-read-model";
+import { session } from "./spreadsheet-runtime";
+import {
+  createGridRendererCellSource,
+  type GridRendererCellReader,
+} from "../ui/grid-renderer-cell-source";
+import type { GridLayoutMetrics } from "../ui/spreadsheet-ui-layout";
+import type {
+  CellReadContext,
+  CellReadModel,
+} from "../ui/spreadsheet-ui-session";
+import {
+  createGridRendererCellsSourceFromSession,
+  type GridRendererSessionWithCells,
+} from "../ui/spreadsheet-ui-renderer";
+
+const GRID_RENDERER_CELL_READER: GridRendererCellReader = {
+  createReadContext: createGridCellReadContext,
+  getCellReadModel: getGridCellReadModel,
+  getCellReadModels: getGridCellReadModels,
+};
+
+type AppGridRendererSession = typeof session & GridRendererSessionWithCells<
+  CellReadModel,
+  CellReadContext
+>;
+
+// Tests and persistence can replace the runtime session; delegate through the
+// live binding so renderer calls always hit the current session instance.
+export const gridRendererSession = new Proxy({} as AppGridRendererSession, {
+  get(_target, property) {
+    if (property === "getGridRendererCellSource") {
+      return (layout: GridLayoutMetrics) =>
+        createGridRendererCellSource(
+          layout,
+          createGridRendererCellsSourceFromSession(
+            session,
+            GRID_RENDERER_CELL_READER,
+          ),
+        );
+    }
+
+    const value = Reflect.get(session, property);
+    return typeof value === "function" ? value.bind(session) : value;
+  },
+  set(_target, property, value) {
+    return Reflect.set(session, property, value);
+  },
+}) as AppGridRendererSession;

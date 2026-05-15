@@ -23,7 +23,7 @@ import {
   createGridRendererWindowStateInputFromSession,
   syncGridRendererWindowHostState,
   syncGridRendererWindowState,
-  type GridRendererSession,
+  type GridRendererSessionWithCells,
   type GridRendererSessionFilterHeaderMenuInput,
 } from "../grid-renderer-session";
 import {
@@ -224,16 +224,6 @@ describe("grid renderer session", () => {
     });
 
     const input = createGridRendererInputFromSession(createSession(), {
-      cells: {
-        createCellSource: (cells) => ({
-          reader: cells.reader,
-          resolveDisplayText: () => "",
-          resolveTextAlign: () => "left",
-          resolveTextClipRect: ({ rect }) => rect,
-          resolveTextColorOverride: () => null,
-        }),
-        reader,
-      },
       fillPreview: null,
       gridWindow: {
         renderTransaction,
@@ -244,6 +234,7 @@ describe("grid renderer session", () => {
     });
 
     expect(input.freeze).toEqual(renderTransaction.freeze);
+    expect(input.cells.cellSource.reader).toBe(reader);
   });
 
   it("derives freeze metrics and window input from the active sheet", () => {
@@ -581,7 +572,7 @@ function createSession({
   filterHeaderModels?: ReturnType<typeof createFilterHeaderModel>[];
   sheets?: Record<string, Worksheet>;
   tables?: Record<string, SpreadsheetTable>;
-} = {}): GridRendererSession & {
+} = {}): GridRendererSessionWithCells<ReturnType<typeof reader.getCellReadModel>, undefined> & {
   getLastActiveFilterHeaderMenuSource:
     () => GridRendererSessionFilterHeaderMenuInput | null;
   lastFilterHeaderWindow: {
@@ -612,6 +603,13 @@ function createSession({
     clearActiveFilterHeaderMenuSource: () => {
       lastActiveFilterHeaderMenuSource = null;
     },
+    getGridRendererCellSource: () => ({
+      reader,
+      resolveDisplayText: () => "",
+      resolveTextAlign: () => "left",
+      resolveTextClipRect: ({ rect }) => rect,
+      resolveTextColorOverride: () => null,
+    }),
     getActiveReferenceHighlights: () => activeReferenceHighlights,
     getActiveFilterHeaderMenuSource: () => lastActiveFilterHeaderMenuSource,
     getDisplaySettings: () => ({

@@ -141,15 +141,22 @@ export interface GridRendererSessionCellsSource<
   renderKey: string;
 }
 
-export interface GridRendererSessionCellsInput<
+export interface GridRendererSessionCellSourceProvider<
   TReadModel extends CanvasCellSourceReadModel,
   TReadContext,
 > {
-  createCellSource: (
-    cells: GridRendererSessionCellsSource<TReadModel, TReadContext>,
+  getGridRendererCellSource: (
+    layout: GridLayoutMetrics,
   ) => GridRendererCellSource<TReadModel, TReadContext>;
-  reader: CanvasCellSourceReader<TReadModel, TReadContext>;
 }
+
+export type GridRendererSessionWithCells<
+  TReadModel extends CanvasCellSourceReadModel,
+  TReadContext,
+> = GridRendererSession & GridRendererSessionCellSourceProvider<
+  TReadModel,
+  TReadContext
+>;
 
 export interface CreateGridRendererWindowStateInputFromSessionOptions {
   chrome?: RenderSurfaceChrome;
@@ -202,7 +209,6 @@ export type CreateGridRendererInputFromSessionOptions<
   | "sheetOverlays"
   | "tables"
 > & {
-  cells: GridRendererSessionCellsInput<TReadModel, TReadContext>;
   filterHeaderMenuBlanksLabel?: string;
 };
 
@@ -269,9 +275,8 @@ export function createGridRendererInputFromSession<
   TSort = unknown,
   TFilterMenu = unknown,
 >(
-  session: GridRendererSession,
+  session: GridRendererSessionWithCells<TReadModel, TReadContext>,
   {
-    cells,
     filterHeaderMenuBlanksLabel,
     ...input
   }: CreateGridRendererInputFromSessionOptions<
@@ -292,9 +297,7 @@ export function createGridRendererInputFromSession<
     ...input,
     borderOverlayKeys: createGridRendererBorderOverlayKeysFromSession(session),
     cells: {
-      cellSource: cells.createCellSource(
-        createGridRendererCellsSourceFromSession(session, cells.reader),
-      ),
+      cellSource: session.getGridRendererCellSource(input.layout),
     },
     clipboard: createGridRendererClipboardFromSession(session),
     fill: createGridRendererFillFromSession(session),
