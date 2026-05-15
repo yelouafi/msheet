@@ -1,4 +1,9 @@
-import { memo, useCallback } from "react";
+import {
+  memo,
+  useCallback,
+  useLayoutEffect,
+  useRef,
+} from "react";
 import type { RefObject } from "react";
 import { FilterHeaderMenu } from "./FilterHeaderMenu";
 import type {
@@ -23,13 +28,11 @@ type FilterHeaderOverlayModel = GridRendererRuntimeModel<
 export interface FilterHeaderOverlayProps {
   model: FilterHeaderOverlayModel;
   overlayHostRef: RefObject<HTMLDivElement | null>;
-  returnFocusToMenuTrigger: () => void;
 }
 
 export const FilterHeaderOverlay = memo(function FilterHeaderOverlay({
   model,
   overlayHostRef,
-  returnFocusToMenuTrigger,
 }: FilterHeaderOverlayProps) {
   const { t } = useUiStrings();
   const {
@@ -38,10 +41,39 @@ export const FilterHeaderOverlay = memo(function FilterHeaderOverlay({
     commands,
     menu,
   } = model;
+  const commandsRef = useRef(commands);
+
+  useLayoutEffect(() => {
+    commandsRef.current = commands;
+  }, [commands]);
+
+  useLayoutEffect(() => (
+    () => commandsRef.current.closeMenu()
+  ), []);
+
+  useLayoutEffect(() => {
+    if (activeMenuAnchor || !menu) return;
+
+    commands.closeMenu();
+  }, [
+    activeMenuAnchor,
+    commands,
+    menu,
+  ]);
 
   const getColumnButtonLabel = useCallback((headerLabel: string) => (
     t("filterMenu.columnButton", { label: headerLabel })
   ), [t]);
+  const returnFocusToMenuTrigger = useCallback(() => {
+    const button = activeMenuAnchor?.button;
+    if (typeof document === "undefined" || !button) return;
+
+    document
+      .querySelector<HTMLButtonElement>(
+        `[data-testid="filter-header-button-${button.col}"][data-filter-target="${button.targetKey}"]`,
+      )
+      ?.focus();
+  }, [activeMenuAnchor]);
 
   if (buttons.length === 0) {
     return null;

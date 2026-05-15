@@ -32,7 +32,6 @@ import {
   useGridRuntimeContextMenuState,
   useGridRuntimeSheetOverlayModel,
 } from "./use-grid-runtime";
-import { useGridSheetOverlayModel } from "./use-grid-sheet-overlay-model";
 import type { GridContextMenuKind } from "./grid-context-menu-types";
 
 export function useGridController() {
@@ -154,7 +153,6 @@ export function useGridController() {
     gridRuntime,
     rendererRuntimeModel.sheetOverlayModel,
   );
-  const sheetOverlay = useGridSheetOverlayModel(sheetOverlayModel);
   const rootProps = useMemo(
     () =>
       getGridRootElementProps({
@@ -232,7 +230,7 @@ export function useGridController() {
       layout,
       gridWindow,
       host: rendererRuntimeModel.gridRootHostModel.interactionLayer,
-      sheetOverlay,
+      sheetOverlayModel,
       onCloseContextMenu: closeContextMenu,
     },
     rootProps,

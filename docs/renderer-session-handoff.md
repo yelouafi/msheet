@@ -183,7 +183,7 @@ Then renderer produces the filter button view models with placement. React still
 
 6. Move active filter menu read-model derivation into renderer/session. Done.
 
-React mirrors only the open menu source into session:
+Renderer/session command handling stores the open menu source in session:
 
 ```ts
 session.setActiveFilterHeaderMenuSource({ target, col });
@@ -196,7 +196,7 @@ const source = session.getActiveFilterHeaderMenuSource();
 session.getFilterTargetHeaderMenuModel(source.target, source.col, undefined, blanksLabel)
 ```
 
-and exposes it on `sheetOverlayModel.filterHeaderMenu`. React still owns menu DOM lifecycle: x/y positioning, focus return, keyboard handling, transient form draft, and UI-only menu labels such as the localized blanks label.
+and exposes it on `sheetOverlayModel.filterHeader.menu` inside the renderer-owned filter-header overlay view model. React still owns menu DOM lifecycle: x/y positioning, focus return, keyboard handling, transient form draft, and UI-only menu labels such as the localized blanks label.
 
 The menu model now also carries the condition-menu read helpers that used to be derived through React/store bridges:
 

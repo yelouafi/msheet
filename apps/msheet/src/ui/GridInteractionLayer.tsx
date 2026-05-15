@@ -1,28 +1,35 @@
 import { memo, useRef } from "react";
 import { CellEditor } from "./CellEditor";
-import { FilterHeaderOverlay, type FilterHeaderOverlayProps } from "./FilterHeaderOverlay";
+import { FilterHeaderOverlay } from "./FilterHeaderOverlay";
 import { GridContextMenuLayer } from "./GridContextMenuLayer";
-import { TableTotalRowOverlay, type TableTotalRowOverlayProps } from "./TableTotalRowOverlay";
+import { TableTotalRowOverlay } from "./TableTotalRowOverlay";
 import type {
   GridContextMenuRuntimePayload,
 } from "./grid-context-menu-types";
 import {
   type GridInteractionLayerHostModel,
+  type GridRendererRuntimeModel,
   type GridWindowModel,
 } from "./spreadsheet-ui-renderer";
 import type { GridLayoutMetrics } from "./spreadsheet-ui-layout";
+import type {
+  FilterHeaderMenuModel,
+  WorksheetFilterSort,
+  WorksheetFilterTarget,
+} from "./spreadsheet-ui-session";
 
-export interface GridInteractionLayerSheetOverlayProps {
-  filterHeader: Omit<FilterHeaderOverlayProps, "overlayHostRef">;
-  tableTotalRow: Omit<TableTotalRowOverlayProps, "overlayHostRef">;
-}
+type GridInteractionLayerSheetOverlayModel = GridRendererRuntimeModel<
+  WorksheetFilterTarget,
+  WorksheetFilterSort,
+  FilterHeaderMenuModel
+>["sheetOverlayModel"];
 
 interface GridInteractionLayerProps {
   contextMenu: GridContextMenuRuntimePayload | null;
   gridWindow: GridWindowModel;
   host: GridInteractionLayerHostModel;
   layout: GridLayoutMetrics;
-  sheetOverlay: GridInteractionLayerSheetOverlayProps;
+  sheetOverlayModel: GridInteractionLayerSheetOverlayModel;
   onCloseContextMenu: () => void;
 }
 
@@ -31,7 +38,7 @@ export const GridInteractionLayer = memo(function GridInteractionLayer({
   gridWindow,
   host,
   layout,
-  sheetOverlay,
+  sheetOverlayModel,
   onCloseContextMenu,
 }: GridInteractionLayerProps) {
   const overlayHostRef = useRef<HTMLDivElement | null>(null);
@@ -44,11 +51,11 @@ export const GridInteractionLayer = memo(function GridInteractionLayer({
       style={host.style}
     >
       <FilterHeaderOverlay
-        {...sheetOverlay.filterHeader}
+        model={sheetOverlayModel.filterHeader}
         overlayHostRef={overlayHostRef}
       />
       <TableTotalRowOverlay
-        {...sheetOverlay.tableTotalRow}
+        model={sheetOverlayModel.tableTotalRowPicker}
         overlayHostRef={overlayHostRef}
       />
       <CellEditor
