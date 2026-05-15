@@ -38,12 +38,15 @@ For DOM overlays, React should not decide business meaning or placement. The ren
 
 ## Current Truth
 
-We have removed the old app-side renderer store adapter path. The current call site is:
+We have removed the old app-side renderer store adapter path. The current app
+call site is now the renderer runtime:
 
 ```ts
-createGridRendererInputFromSession(gridRendererSession, {
-  gridWindow,
+gridRuntime.updateFromSession({
+  session: gridRendererSession,
   layout,
+  rows,
+  cols,
 });
 ```
 
@@ -63,13 +66,15 @@ createGridRendererInputFromSession(gridRendererSession, {
 So the current state is:
 
 ```text
-React -> renderer session adapter -> renderer derives models
+React -> grid runtime -> renderer session adapter -> renderer derives models
 ```
 
-The remaining input gap is the second argument to `createGridRendererInputFromSession(...)`:
+The runtime now derives/syncs the `GridWindowModel` and calls
+`createGridRendererInputFromSession(...)` internally. The remaining input gap is
+the host/runtime data still supplied to `updateFromSession(...)`:
 
 ```text
-React -> renderer session adapter + transitional host/runtime inputs -> renderer derives models
+React -> session + layout/size counts + transitional viewport rerender signal -> runtime/renderer derives models
 ```
 
 The output/view-model migration is also unfinished. Filter header buttons, the active filter menu read model, and the table total-row picker are now renderer-produced view models. Filter menu commands and table total-row picker commands are now semantic descriptors dispatched mechanically by React. Grid context-menu sections/items are session-owned, and grid context-menu actions execute through `session.executeGridContextMenuCommand(...)`. React/app still owns transitional DOM menu state, focus, labels, keyboard handling, browser clipboard access, and some non-overlay toolbar commands.
@@ -260,7 +265,7 @@ Now that the first argument is honest, inspect the remaining params:
 - `cells`: no longer passed as a React-side renderer input; the app-specific cell display/overflow helpers still live behind the session adapter.
 - `fillPreview`: no longer passed into `createGridRendererInputFromSession`; the grid runtime owns this drag preview state and refreshes/repaints its renderer model when the autofill drag controller updates it.
 - `freeze`: no longer passed separately into `createGridRendererInputFromSession`; renderer input now uses `gridWindow.renderTransaction.freeze`. The active-sheet freeze metrics are derived by renderer/session helpers when building the window-state input.
-- `gridWindow` and `layout`: React still hosts the window hook and passes layout/viewport runtime plumbing, but the window-state input is now assembled and synced through renderer/session helpers. Renderer also owns the default grid chrome dimensions, default overscan, the scrollbar model captured during runtime window sync, the default virtual-scroll point host, and the surface point resolver used by drag/interactions. Long term, window/scroll runtime ownership should move fully renderer-side.
+- `gridWindow` and `layout`: React no longer hosts the window hook or calls `createGridRendererInputFromSession(...)` directly. It calls `gridRuntime.updateFromSession(...)` with session, layout, row/column counts, and a transitional viewport rerender callback. Renderer/runtime now derives the window model, renderer input, scrollbar model, default grid chrome dimensions, default overscan, default virtual-scroll point host, and surface point resolver. Long term, the remaining viewport rerender signal should move behind a renderer/runtime subscription or renderer-owned interaction system.
 - `tableResizePreview`: no longer passed into `createGridRendererInputFromSession`; the grid runtime owns this drag preview state and refreshes/repaints its renderer model when the table-resize drag controller updates it.
 
 Do this after the raw-session step, otherwise we risk moving in circles.

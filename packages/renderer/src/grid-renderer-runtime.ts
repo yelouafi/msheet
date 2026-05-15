@@ -1,4 +1,4 @@
-import type { SpreadsheetTable } from "@msheet/core/types";
+import type { SelectionState, SpreadsheetTable } from "@msheet/core/types";
 import type { GridClientPointHost } from "./grid-client-point";
 import {
   createGridFrameModelsFromRendererInput,
@@ -46,6 +46,11 @@ import {
   type GridViewportCanvasModel,
 } from "./grid-viewport-canvas";
 
+export type GridRendererRuntimeWindowModel = Pick<
+  GridRendererInput<CanvasCellSourceReadModel, unknown>,
+  "renderTransaction" | "visibleWindow"
+>;
+
 export interface GridRendererRuntimeInput<
   TReadModel extends CanvasCellSourceReadModel,
   TReadContext,
@@ -92,6 +97,7 @@ export interface GridRendererRuntimeModel<
   > | null;
   frameModel: GridFrameModels["frameModel"];
   frameModels: GridFrameModels;
+  gridWindow: GridRendererRuntimeWindowModel;
   gridRootHostModel: GridRootHostModel;
   interactionFrameModel: GridFrameModels["interactionFrameModel"];
   sheetOverlayModel: GridSheetOverlayViewModel<
@@ -103,15 +109,12 @@ export interface GridRendererRuntimeModel<
   viewportCanvasModel: GridViewportCanvasModel;
 }
 
-export interface GridRendererRuntimeSurfaceInteractionInput<
-  TReadModel extends CanvasCellSourceReadModel,
-  TReadContext,
-> {
+export interface GridRendererRuntimeSurfaceInteractionInput {
   cols: number;
   getCellFromPoint: GridCellPointResolver;
-  input: GridRendererInput<TReadModel, TReadContext>;
   interactionResolver: GridSurfaceInteractionResolver;
   rows: number;
+  selection: SelectionState;
   startFillDrag: () => boolean;
   startTableResizeDrag: (table: SpreadsheetTable) => boolean;
 }
@@ -213,6 +216,10 @@ export function createGridRendererRuntimeModel<
     }),
     frameModel: frameModels.frameModel,
     frameModels,
+    gridWindow: {
+      renderTransaction: input.renderTransaction,
+      visibleWindow: input.visibleWindow,
+    },
     gridRootHostModel,
     interactionFrameModel: frameModels.interactionFrameModel,
     sheetOverlayModel: createGridSheetOverlayViewModel({
@@ -234,28 +241,22 @@ export function createGridRendererRuntimeModel<
   };
 }
 
-export function createGridRendererRuntimeSurfaceInteractionModel<
-  TReadModel extends CanvasCellSourceReadModel,
-  TReadContext,
->({
+export function createGridRendererRuntimeSurfaceInteractionModel({
   cols,
   getCellFromPoint,
-  input,
   interactionResolver,
   rows,
+  selection,
   startFillDrag,
   startTableResizeDrag,
-}: GridRendererRuntimeSurfaceInteractionInput<
-  TReadModel,
-  TReadContext
->): GridRendererRuntimeSurfaceInteractionModel {
+}: GridRendererRuntimeSurfaceInteractionInput): GridRendererRuntimeSurfaceInteractionModel {
   return {
     surfaceInteraction: createGridSurfaceInteractionInput({
       cols,
       getCellFromPoint,
       interactionResolver,
-      rendererInput: input,
       rows,
+      selection,
       startFillDrag,
       startTableResizeDrag,
     }),

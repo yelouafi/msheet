@@ -285,9 +285,9 @@ describe("grid renderer runtime", () => {
     const surfaceModel = createGridRendererRuntimeSurfaceInteractionModel({
       cols: 10,
       getCellFromPoint,
-      input: rendererInput,
       interactionResolver,
       rows: 20,
+      selection: rendererInput.overlays.fill.selection,
       startFillDrag,
       startTableResizeDrag,
     });

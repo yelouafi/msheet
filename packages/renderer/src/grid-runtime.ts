@@ -11,9 +11,15 @@ import {
 } from "./grid-client-point";
 import {
   createGridRendererRuntimeModel,
+  type GridRendererRuntimeContextMenuInput,
   type GridRendererRuntimeInput,
   type GridRendererRuntimeModel,
 } from "./grid-renderer-runtime";
+import {
+  createGridRendererInputFromSession,
+  createGridRendererWindowStateInputFromSession,
+  type GridRendererSessionWithCells,
+} from "./grid-renderer-session";
 import type { GridFrameFillPreview } from "./grid-frame-snapshot";
 import type { GridSheetOverlayViewModel } from "./grid-sheet-overlay-view-model";
 import type { TableResizePreview } from "./table-resize-overlay";
@@ -222,6 +228,29 @@ export interface GridRuntimeWindowStateInput {
   onViewportChange?: () => void;
   overscan?: LayoutOverscan;
   rows: number;
+}
+
+export interface GridRuntimeSessionUpdateInput<
+  TReadModel extends CanvasCellSourceReadModel,
+  TReadContext,
+  TContextMenuKind = unknown,
+  TContextMenuModel = unknown,
+> {
+  chrome?: RenderSurfaceChrome;
+  cols: number;
+  contextMenu?: Omit<
+    GridRendererRuntimeContextMenuInput<
+      TContextMenuKind,
+      TContextMenuModel
+    >,
+    "state"
+  >;
+  layout: GridLayoutMetrics;
+  onViewportChange?: () => void;
+  overscan?: LayoutOverscan;
+  paintCacheKey?: unknown;
+  rows: number;
+  session: GridRendererSessionWithCells<TReadModel, TReadContext>;
 }
 
 export interface GridRuntimeWindowState {
@@ -441,6 +470,28 @@ export interface GridRuntime<
       TFilterTarget,
       TSort,
       TFilterMenu,
+      TContextMenuKind,
+      TContextMenuModel
+    >,
+  ) => GridRendererRuntimeModel<
+    TFilterTarget,
+    TSort,
+    TFilterMenu,
+    TContextMenuKind,
+    TContextMenuModel
+  >;
+  updateFromSession: <
+    TReadModel extends CanvasCellSourceReadModel,
+    TReadContext,
+    TFilterTarget extends GridFilterHeaderTarget = GridFilterHeaderTarget,
+    TSort = unknown,
+    TFilterMenu = unknown,
+    TContextMenuKind = unknown,
+    TContextMenuModel = unknown,
+  >(
+    input: GridRuntimeSessionUpdateInput<
+      TReadModel,
+      TReadContext,
       TContextMenuKind,
       TContextMenuModel
     >,
@@ -980,6 +1031,56 @@ export function createGridRuntime<
       ) => GridRendererRuntimeModel;
       return updateRendererModel();
     },
+    updateFromSession: <
+      TReadModel extends CanvasCellSourceReadModel,
+      TReadContext,
+      TFilterTarget extends GridFilterHeaderTarget = GridFilterHeaderTarget,
+      TSort = unknown,
+      TFilterMenu = unknown,
+      TContextMenuKind = unknown,
+      TContextMenuModel = unknown,
+    >(
+      input: GridRuntimeSessionUpdateInput<
+        TReadModel,
+        TReadContext,
+        TContextMenuKind,
+        TContextMenuModel
+      >,
+    ) => {
+      assertNotDisposed(status);
+      const updateRendererModel = ({
+        notifySheetOverlay = true,
+      }: GridRuntimeRendererModelRefreshOptions = {}) => {
+        const nextInput = createRuntimeRendererInputFromSession<
+          TReadModel,
+          TReadContext,
+          TFilterTarget,
+          TSort,
+          TFilterMenu,
+          TContextMenuKind,
+          TContextMenuModel
+        >(input);
+        const nextModel = createGridRendererRuntimeModel<
+          TReadModel,
+          TReadContext,
+          TFilterTarget,
+          TSort,
+          TFilterMenu,
+          TContextMenuKind,
+          TContextMenuModel
+        >(nextInput);
+        rendererModel = nextModel;
+        if (notifySheetOverlay) {
+          requestSheetOverlayModelNotification();
+        }
+        requestRepaint();
+        return nextModel;
+      };
+      refreshRendererModel = updateRendererModel as (
+        options?: GridRuntimeRendererModelRefreshOptions,
+      ) => GridRendererRuntimeModel;
+      return updateRendererModel();
+    },
   };
 
   function createRuntimeRendererInput<
@@ -1028,6 +1129,60 @@ export function createGridRuntime<
       },
       scrollbarModel: runtimeScrollbarModel ?? input.scrollbarModel,
     };
+  }
+
+  function createRuntimeRendererInputFromSession<
+    TReadModel extends CanvasCellSourceReadModel,
+    TReadContext,
+    TFilterTarget extends GridFilterHeaderTarget = GridFilterHeaderTarget,
+    TSort = unknown,
+    TFilterMenu = unknown,
+    TContextMenuKind = unknown,
+    TContextMenuModel = unknown,
+  >(
+    input: GridRuntimeSessionUpdateInput<
+      TReadModel,
+      TReadContext,
+      TContextMenuKind,
+      TContextMenuModel
+    >,
+  ): GridRendererRuntimeInput<
+    TReadModel,
+    TReadContext,
+    TFilterTarget,
+    TSort,
+    TFilterMenu,
+    TContextMenuKind,
+    TContextMenuModel
+  > {
+    const windowState = syncWindowState(
+      createGridRendererWindowStateInputFromSession(input.session, {
+        chrome: input.chrome,
+        cols: input.cols,
+        layout: input.layout,
+        onViewportChange: () => {
+          input.onViewportChange?.();
+          refreshRendererModel?.();
+        },
+        overscan: input.overscan,
+        rows: input.rows,
+      }),
+    );
+
+    return createRuntimeRendererInput({
+      contextMenu: input.contextMenu,
+      input: createGridRendererInputFromSession<
+        TReadModel,
+        TReadContext,
+        TFilterTarget,
+        TSort,
+        TFilterMenu
+      >(input.session, {
+        gridWindow: windowState.model,
+        layout: input.layout,
+      }),
+      paintCacheKey: input.paintCacheKey,
+    });
   }
 
   function createRuntimeGridPointHost(viewport: GridVirtualScrollViewport) {

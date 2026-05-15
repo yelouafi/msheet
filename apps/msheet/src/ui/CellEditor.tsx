@@ -6,7 +6,7 @@ import {
 import { gridRenderController } from "./grid-render-controller";
 import {
   type GridRenderTransaction,
-  type GridWindowModel,
+  type GridRendererRuntimeWindowModel,
 } from "./spreadsheet-ui-renderer";
 import {
   CELL_EDITOR_BORDER_WIDTH,
@@ -30,7 +30,7 @@ import {
 import { CellEditorSurface } from "./cell-editor-surface";
 
 interface CellEditorProps {
-  gridWindow: GridWindowModel;
+  gridWindow: GridRendererRuntimeWindowModel;
   layout: GridLayoutMetrics;
 }
 

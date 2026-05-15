@@ -1,12 +1,10 @@
 import { useMemo, type RefObject } from "react";
 import type {
-  CellReadContext,
-  CellReadModel,
+  SelectionState,
   SpreadsheetTable,
 } from "./spreadsheet-ui-session";
 import type { GridContextMenuRuntimeState } from "./grid-context-menu-types";
 import type {
-  GridRendererInput,
   GridFrameFillPreview,
   GridSurfaceInteractionResolver,
   GridSurfacePointResolverModel,
@@ -36,10 +34,10 @@ interface UseGridSurfaceInteractionModelInput {
   onCloseContextMenu: () => void;
   onOpenContextMenu: (state: GridContextMenuRuntimeState) => void;
   pointModel: GridSurfacePointModel;
-  rendererInput: GridRendererInput<CellReadModel, CellReadContext>;
   resizeController: GridHeaderResizeController;
   resizeDragController: GridRootWindowDragController;
   rows: number;
+  selection: SelectionState;
 }
 
 interface UseGridSurfaceDragModelInput {
@@ -104,18 +102,18 @@ export function useGridSurfaceInteractionModel({
   onCloseContextMenu,
   onOpenContextMenu,
   pointModel,
-  rendererInput,
   resizeController,
   resizeDragController,
   rows,
+  selection,
 }: UseGridSurfaceInteractionModelInput): GridSurfaceInteractionModel {
   const surfaceInteractionModel = useMemo(
     () => createGridRendererRuntimeSurfaceInteractionModel({
       cols,
       getCellFromPoint: pointModel.getCellFromPoint,
-      input: rendererInput,
       interactionResolver,
       rows,
+      selection,
       startFillDrag: dragModel.startFillDrag,
       startTableResizeDrag: dragModel.startTableResizeDrag,
     }),
@@ -125,8 +123,8 @@ export function useGridSurfaceInteractionModel({
       dragModel.startTableResizeDrag,
       interactionResolver,
       pointModel.getCellFromPoint,
-      rendererInput,
       rows,
+      selection,
     ],
   );
   const interactionControllers = useGridInteractionControllers({

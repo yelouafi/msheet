@@ -5,12 +5,10 @@ import type {
   GridRootWindowDragController,
 } from "./grid-root-interaction-system";
 import { createGridRootInteractionSystem } from "./grid-root-interaction-system";
-import type { GridRendererInput } from "./grid-renderer-input";
 import type {
   GridCellPointResolver,
   GridSurfaceInteractionResolver,
 } from "./grid-surface-interaction-resolver";
-import type { CanvasCellSourceReadModel } from "./sheet-canvas-cell-model";
 
 export interface GridSurfaceInteractionInput {
   cols: number;
@@ -22,40 +20,31 @@ export interface GridSurfaceInteractionInput {
   startTableResizeDrag: (table: SpreadsheetTable) => boolean;
 }
 
-export interface CreateGridSurfaceInteractionInputOptions<
-  TReadModel extends CanvasCellSourceReadModel,
-  TReadContext,
-> {
+export interface CreateGridSurfaceInteractionInputOptions {
   cols: number;
   getCellFromPoint: GridCellPointResolver;
   interactionResolver: GridSurfaceInteractionResolver;
-  rendererInput: Pick<GridRendererInput<TReadModel, TReadContext>, "overlays">;
   rows: number;
+  selection: SelectionState;
   startFillDrag: () => boolean;
   startTableResizeDrag: (table: SpreadsheetTable) => boolean;
 }
 
-export function createGridSurfaceInteractionInput<
-  TReadModel extends CanvasCellSourceReadModel,
-  TReadContext,
->({
+export function createGridSurfaceInteractionInput({
   cols,
   getCellFromPoint,
   interactionResolver,
-  rendererInput,
   rows,
+  selection,
   startFillDrag,
   startTableResizeDrag,
-}: CreateGridSurfaceInteractionInputOptions<
-  TReadModel,
-  TReadContext
->): GridSurfaceInteractionInput {
+}: CreateGridSurfaceInteractionInputOptions): GridSurfaceInteractionInput {
   return {
     cols,
     getCellFromPoint,
     interactionResolver,
     rows,
-    selection: rendererInput.overlays.fill.selection,
+    selection,
     startFillDrag,
     startTableResizeDrag,
   };

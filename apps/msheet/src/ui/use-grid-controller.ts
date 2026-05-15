@@ -1,10 +1,10 @@
 import {
   useLayoutEffect,
   useMemo,
+  useReducer,
   useRef,
 } from "react";
 import { useActiveSheetLayoutMetrics } from "./layout/use-active-sheet-layout-metrics";
-import { useGridWindowController } from "./layout/use-grid-window";
 import { useDocumentFontVersion } from "./use-document-font-version";
 import { useGridKeyboardClipboardHandlers } from "./use-grid-keyboard-clipboard-handlers";
 import type { GridHeaderResizeController } from "./use-grid-header-interactions";
@@ -22,13 +22,21 @@ import { useGridDimensionsStoreBridge } from "./use-grid-dimensions-store-bridge
 import { useGridDisplayResolverStoreBridge } from "./use-grid-display-resolver-store-bridge";
 import { useGridEditorStateStoreBridge } from "./use-grid-editor-state-store-bridge";
 import { gridRendererSession } from "../store/grid-renderer-session";
-import { useGridRendererInput } from "./use-grid-renderer-input";
+import { useSpreadsheetStore } from "../store/spreadsheet-store";
 import {
   useGridRuntime,
   useGridRuntimeContextMenuState,
   useGridRuntimeSheetOverlayModel,
 } from "./use-grid-runtime";
 import type { GridContextMenuKind } from "./grid-context-menu-types";
+import type {
+  CellReadContext,
+  CellReadModel,
+  FilterHeaderMenuModel,
+  GridContextMenuModel,
+  WorksheetFilterSort,
+  WorksheetFilterTarget,
+} from "./spreadsheet-ui-session";
 
 export function useGridController() {
   const {
@@ -71,6 +79,11 @@ export function useGridController() {
   } = gridRuntime;
   const layout = useActiveSheetLayoutMetrics();
   const fontVersion = useDocumentFontVersion();
+  const rendererStoreState = useSpreadsheetStore();
+  const [viewportRevision, markViewportChanged] = useReducer(
+    (revision: number) => revision + 1,
+    0,
+  );
   const gridKeyboardClipboardHandlers = useGridKeyboardClipboardHandlers({
     gridRef,
     onCloseContextMenu: closeContextMenu,
@@ -95,39 +108,61 @@ export function useGridController() {
     fontVersion,
     resolveMeasuredDisplay,
   });
-
-  const gridWindowController = useGridWindowController({
-    layout,
-    rows,
-    cols,
-    session: gridRendererSession,
-    viewportRuntime: gridRuntime,
-  });
-  const gridWindow = gridWindowController.model;
-
-  const rendererInput = useGridRendererInput({
-    gridWindow,
-    layout,
-  });
   const rendererRuntimeModel = useMemo(
-    () => gridRuntime.update({
+    () => gridRuntime.updateFromSession<
+      CellReadModel,
+      CellReadContext,
+      WorksheetFilterTarget,
+      WorksheetFilterSort,
+      FilterHeaderMenuModel,
+      GridContextMenuKind,
+      GridContextMenuModel
+    >({
+      cols,
       contextMenu: {
         session: gridRendererSession,
       },
-      input: rendererInput,
+      layout,
+      onViewportChange: markViewportChanged,
       paintCacheKey: fontVersion,
+      rows,
+      session: gridRendererSession,
     }),
     [
+      cols,
       fontVersion,
       gridRef,
       gridRuntime,
       contextMenu?.kind,
       contextMenu?.x,
       contextMenu?.y,
-      rendererInput,
+      layout,
+      rendererStoreState,
+      rows,
+      viewportRevision,
     ],
   );
+  const gridWindow = rendererRuntimeModel.gridWindow;
   const pointModel = rendererRuntimeModel.surfaceResolverModel;
+  const { freeze } = gridWindow.renderTransaction;
+  useLayoutEffect(() => {
+    gridRuntime.syncWindowHostState({
+      attached: true,
+    });
+
+    return () => {
+      gridRuntime.syncWindowHostState({
+        attached: false,
+      });
+    };
+  }, [
+    freeze.frozenColumns,
+    freeze.frozenRows,
+    freeze.height,
+    freeze.width,
+    gridRuntime,
+    layout,
+  ]);
   const dragModel = useGridSurfaceDragModel({
     gridRef,
     layout,
@@ -192,10 +227,10 @@ export function useGridController() {
     onCloseContextMenu: closeContextMenu,
     onOpenContextMenu: openContextMenu,
     pointModel,
-    rendererInput,
     resizeController: headerResizeController,
     resizeDragController,
     rows,
+    selection: rendererRuntimeModel.interactionFrameModel.fillModel.selection,
   });
   useLayoutEffect(() => {
     gridRuntime.syncHostState({

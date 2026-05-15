@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 import type { RectBounds } from "@msheet/core/bounds";
-import type { SelectionState } from "@msheet/core/types";
+import type {
+  CellData,
+  SelectionState,
+  SpreadsheetTable,
+  Worksheet,
+} from "@msheet/core/types";
 import { buildGridLayoutMetrics } from "@msheet/grid-layout";
 import {
   createGridRuntime,
@@ -15,6 +20,7 @@ import {
   createGridRendererInput,
   type GridRendererCellSource,
 } from "../grid-renderer-input";
+import type { GridRendererSessionWithCells } from "../grid-renderer-session";
 import {
   type GridRootVirtualScrollController,
 } from "../grid-root-virtual-scroll-controller";
@@ -150,6 +156,78 @@ describe("grid runtime", () => {
       chrome.rowHeaderWidth + 12,
       chrome.columnHeaderHeight + 10,
     )).toEqual({ row: 0, col: 0 });
+  });
+
+  it("derives the renderer model from session and runtime window state", () => {
+    const runtime = createGridRuntime<
+      TestRootElement,
+      TestCanvasSurface,
+      { kind: "overlay" }
+    >({
+      getViewportFallbackSize: () => ({
+        height: 160,
+        width: 260,
+      }),
+    });
+    const layout = buildGridLayoutMetrics({
+      cols: 4,
+      defaultColumnWidth: 100,
+      defaultRowHeight: 24,
+      rows: 4,
+    });
+    const session = createTestRendererSession();
+    let viewportChanges = 0;
+
+    runtime.mount({
+      canvasElement: createTestCanvasSurface(),
+      rootElement: createTestRootElement({
+        height: 160,
+        width: 260,
+      }),
+    });
+
+    const rendererModel = runtime.updateFromSession({
+      cols: 4,
+      layout,
+      onViewportChange: () => {
+        viewportChanges += 1;
+      },
+      paintCacheKey: "font-v1",
+      rows: 4,
+      session,
+    });
+
+    expect(runtime.getRendererModel()).toBe(rendererModel);
+    expect(rendererModel.gridWindow.renderTransaction.viewport).toMatchObject({
+      height: 160,
+      scrollLeft: 0,
+      scrollTop: 0,
+      width: 260,
+    });
+    expect(rendererModel.gridWindow.visibleWindow).toBe(
+      rendererModel.frameModel.visibleWindow,
+    );
+    expect(rendererModel.viewportCanvasModel.paintCacheKey).toBe("font-v1");
+
+    runtime.syncWindowHostState({
+      attached: true,
+    });
+    viewportChanges = 0;
+    const beforeScroll = runtime.getRendererModel();
+
+    expect(runtime.syncActiveCellIntoView({
+      activeCell: {
+        col: 3,
+        row: 3,
+      },
+    })).toBe(true);
+    expect(viewportChanges).toBe(1);
+    expect(runtime.getRendererModel()).not.toBe(beforeScroll);
+    expect(runtime.getRendererModel()?.gridWindow.renderTransaction.viewport)
+      .toMatchObject({
+        scrollLeft: 190,
+        scrollTop: 0,
+      });
   });
 
   it("publishes sheet overlay model updates", async () => {
@@ -1458,6 +1536,75 @@ function createRendererInput() {
     },
     tableResizePreview: null,
   });
+}
+
+function createTestRendererSession({
+  cells = {},
+  sheets = {
+    "sheet-1": createTestSheet("sheet-1", "Sheet1"),
+  },
+  tables = {},
+}: {
+  cells?: Record<string, CellData>;
+  sheets?: Record<string, Worksheet>;
+  tables?: Record<string, SpreadsheetTable>;
+} = {}): GridRendererSessionWithCells<CanvasCellSourceReadModel, null> {
+  return {
+    clearActiveFilterHeaderMenuSource: () => undefined,
+    dispatchFilterHeaderMenuCommand: () => true,
+    getActiveFilterHeaderMenuSource: () => null,
+    getActiveReferenceHighlights: () => [],
+    getDisplaySettings: () => ({
+      dateOrderPreference: "browser",
+      decimalSeparator: ".",
+      functionLanguage: "en",
+      locale: "en-US",
+      thousandsSeparator: ",",
+    }),
+    getDocumentState: () => ({
+      sheets,
+      tables,
+    }),
+    getFilterHeaderModels: () => [],
+    getFilterTargetHeaderMenuModel: () => null,
+    getGridRendererCellSource: () => emptyRendererCellSource,
+    getState: () => ({
+      activeSheetId: "sheet-1",
+      clipboard: null,
+      clipboardMode: null,
+      clipboardOverlayVisible: false,
+      editingCell: null,
+      editingSheetId: null,
+      selection,
+    }),
+    getStoredCellData: (row, col) => cells[`${row}:${col}`],
+    getTableTotalRowCommandModel: (tableId, columnIndex) => ({
+      createSetTotalCommand: (totalFunction) => ({
+        columnIndex,
+        kind: "setTableColumnTotal",
+        tableId,
+        totalFunction,
+      }),
+      dispatchCommand: () => true,
+    }),
+    setActiveFilterHeaderMenuSource: () => undefined,
+  };
+}
+
+function createTestSheet(id: string, name: string): Worksheet {
+  return {
+    id,
+    name,
+    borderEdges: {},
+    cells: {},
+    columnWidths: {},
+    conditionalFormats: [],
+    filteredRows: {},
+    hiddenColumns: {},
+    hiddenRows: {},
+    merges: {},
+    rowHeights: {},
+  };
 }
 
 function flushRuntimeMicrotasks(): Promise<void> {

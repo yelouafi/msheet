@@ -4,15 +4,13 @@ import {
   createGridSurfaceRootInteractionSystem,
 } from "../grid-surface-interaction-model";
 import type { GridRootInteractionControllers } from "../grid-root-interaction-system";
-import type { GridRendererInput } from "../grid-renderer-input";
 import type { GridSurfaceInteractionResolver } from "../grid-surface-interaction-resolver";
-import type { CanvasCellSourceReadModel } from "../sheet-canvas-cell-model";
 
 type TestMouseEvent = { kind: "mouse" };
 type TestPointerEvent = { kind: "pointer" };
 
 describe("grid surface interaction model", () => {
-  it("builds surface interaction input from renderer input selection", () => {
+  it("builds surface interaction input from renderer-owned selection", () => {
     const selection = {
       activeCell: { row: 1, col: 2 },
       ranges: [{
@@ -29,16 +27,8 @@ describe("grid surface interaction model", () => {
       cols: 10,
       getCellFromPoint,
       interactionResolver,
-      rendererInput: {
-        overlays: {
-          fill: {
-            editingCell: null,
-            selection,
-            spillAnchor: null,
-          },
-        },
-      } as Pick<GridRendererInput<CanvasCellSourceReadModel, null>, "overlays">,
       rows: 20,
+      selection,
       startFillDrag,
       startTableResizeDrag,
     });

@@ -9,7 +9,7 @@ import type {
 import {
   type GridInteractionLayerHostModel,
   type GridRendererRuntimeModel,
-  type GridWindowModel,
+  type GridRendererRuntimeWindowModel,
 } from "./spreadsheet-ui-renderer";
 import type { GridLayoutMetrics } from "./spreadsheet-ui-layout";
 import type {
@@ -26,7 +26,7 @@ type GridInteractionLayerSheetOverlayModel = GridRendererRuntimeModel<
 
 interface GridInteractionLayerProps {
   contextMenu: GridContextMenuRuntimePayload | null;
-  gridWindow: GridWindowModel;
+  gridWindow: GridRendererRuntimeWindowModel;
   host: GridInteractionLayerHostModel;
   layout: GridLayoutMetrics;
   sheetOverlayModel: GridInteractionLayerSheetOverlayModel;

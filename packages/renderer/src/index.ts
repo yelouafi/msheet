@@ -507,6 +507,7 @@ export {
   type GridRendererRuntimeModel,
   type GridRendererRuntimeSurfaceInteractionInput,
   type GridRendererRuntimeSurfaceInteractionModel,
+  type GridRendererRuntimeWindowModel,
 } from "./grid-renderer-runtime";
 export {
   createGridRuntime,
@@ -537,6 +538,7 @@ export {
   type GridRuntimeSnapshot,
   type GridRuntimeStatus,
   type GridRuntimeSurfaceController,
+  type GridRuntimeSessionUpdateInput,
   type GridRuntimeViewportFallbackSizeProvider,
   type GridRuntimeViewportSizeController,
   type GridRuntimeWindowHostStateInput,
