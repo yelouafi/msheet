@@ -1,4 +1,7 @@
-import { Fragment } from "react";
+import {
+  Fragment,
+  useRef,
+} from "react";
 import { createPortal } from "react-dom";
 import type {
   GridContextMenuActions,
@@ -16,18 +19,21 @@ import {
 import { GridContextMenuClipboardSection } from "./grid-context-menu-clipboard-section";
 import { GridContextMenuSeparator } from "./grid-context-menu-primitives";
 import { useUiStrings } from "./ui-i18n";
-import { useGridContextMenuPosition } from "./use-grid-context-menu-position";
 import { useGridContextMenuDismissal } from "./use-grid-context-menu-dismissal";
 import {
   getGridContextMenuAriaLabelKey,
 } from "./grid-context-menu-labels";
-import type { GridContextMenuRootRect } from "./spreadsheet-ui-renderer";
+import type {
+  GridContextMenuRootRect,
+  GridContextMenuSubmenuViewModels,
+} from "./spreadsheet-ui-renderer";
 
 interface GridContextMenuProps extends GridContextMenuActions {
   kind: GridContextMenuKind;
   clipboardMode: "copy" | "cut" | null;
   rootRect: GridContextMenuRootRect;
   sections: readonly GridContextMenuSection[];
+  submenus: GridContextMenuSubmenuViewModels;
   onClose: () => void;
 }
 
@@ -36,18 +42,12 @@ export function GridContextMenu({
   clipboardMode,
   rootRect,
   sections,
+  submenus,
   onClose,
   dispatchCommand,
 }: GridContextMenuProps) {
   const { t } = useUiStrings();
-  const {
-    pasteSpecialRef,
-    rootRef,
-    setSubmenuOpen,
-    submenuOpen,
-    submenuPosition,
-    submenuRef,
-  } = useGridContextMenuPosition({ rootRect });
+  const rootRef = useRef<HTMLDivElement>(null);
   const ariaLabel = t(getGridContextMenuAriaLabelKey(kind));
 
   useGridContextMenuDismissal({
@@ -66,11 +66,7 @@ export function GridContextMenu({
           <GridContextMenuClipboardSection
             section={section}
             clipboardMode={clipboardMode}
-            pasteSpecialRef={pasteSpecialRef}
-            submenuRef={submenuRef}
-            submenuOpen={submenuOpen}
-            submenuPosition={submenuPosition}
-            setSubmenuOpen={setSubmenuOpen}
+            submenuRect={submenus.pasteSpecial}
             onClose={onClose}
             dispatchCommand={dispatchCommand}
           />
@@ -111,6 +107,7 @@ export function GridContextMenu({
         return (
           <GridContextMenuRowStructuralSection
             section={section}
+            tableSubmenuRect={submenus.tableStructural}
             onClose={onClose}
             dispatchCommand={dispatchCommand}
           />
@@ -119,6 +116,7 @@ export function GridContextMenu({
         return (
           <GridContextMenuColumnStructuralSection
             section={section}
+            tableSubmenuRect={submenus.tableStructural}
             onClose={onClose}
             dispatchCommand={dispatchCommand}
           />

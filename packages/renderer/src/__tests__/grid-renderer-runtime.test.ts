@@ -180,6 +180,10 @@ describe("grid renderer runtime", () => {
         x: 280,
         y: 170,
       },
+      submenus: {
+        pasteSpecial: null,
+        tableStructural: null,
+      },
     });
     expect(runtime.frameModels.frameModel).toBe(runtime.frameModel);
     expect(runtime.frameModels.interactionFrameModel).toBe(

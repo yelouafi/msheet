@@ -212,6 +212,10 @@ describe("grid runtime", () => {
         x: 12,
         y: 24,
       },
+      submenus: {
+        pasteSpecial: null,
+        tableStructural: null,
+      },
     });
     expect(runtime.openContextMenu({
       kind: "cell",
