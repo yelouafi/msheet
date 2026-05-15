@@ -7,19 +7,15 @@ import type {
 import type { GridContextMenuRuntimeState } from "./grid-context-menu-types";
 import type {
   GridRendererInput,
-  GridWindowModel,
   GridFrameFillPreview,
+  GridSurfaceInteractionResolver,
+  GridSurfacePointResolverModel,
   TableResizePreview,
 } from "./spreadsheet-ui-renderer";
 import {
   createGridRendererRuntimeRootInteractionModel,
   createGridRendererRuntimeSurfaceInteractionModel,
 } from "./spreadsheet-ui-renderer";
-import {
-  useGridSurfacePointResolverModel,
-  type GridInteractionResolver,
-  type GridSurfacePointResolverModel,
-} from "./use-grid-interaction-resolver";
 import {
   useGridInteractionControllers,
 } from "./use-grid-interaction-controllers";
@@ -32,17 +28,11 @@ import type { GridLayoutMetrics } from "./spreadsheet-ui-layout";
 import { useGridAutofillDrag } from "./use-grid-autofill-drag";
 import { useTableResizeDrag } from "./use-table-resize-drag";
 
-interface UseGridSurfacePointModelInput {
-  gridRef: RefObject<HTMLDivElement | null>;
-  gridWindow: GridWindowModel;
-  layout: GridLayoutMetrics;
-}
-
 interface UseGridSurfaceInteractionModelInput {
   cols: number;
   dragModel: GridSurfaceDragModel;
   gridRef: RefObject<HTMLDivElement | null>;
-  interactionResolver: GridInteractionResolver;
+  interactionResolver: GridSurfaceInteractionResolver;
   onCloseContextMenu: () => void;
   onOpenContextMenu: (state: GridContextMenuRuntimeState) => void;
   pointModel: GridSurfacePointModel;
@@ -71,18 +61,6 @@ export interface GridSurfaceDragModel {
   startFillDrag: () => boolean;
   startTableResizeDrag: (table: SpreadsheetTable) => boolean;
   tableResizeDragController: ReturnType<typeof useTableResizeDrag>;
-}
-
-export function useGridSurfacePointModel({
-  gridRef,
-  gridWindow,
-  layout,
-}: UseGridSurfacePointModelInput): GridSurfacePointModel {
-  return useGridSurfacePointResolverModel({
-    gridWindow,
-    gridRef,
-    layout,
-  });
 }
 
 export function useGridSurfaceDragModel({

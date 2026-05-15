@@ -12,7 +12,6 @@ import { useGridResize } from "./use-grid-resize";
 import {
   useGridSurfaceDragModel,
   useGridSurfaceInteractionModel,
-  useGridSurfacePointModel,
 } from "./use-grid-surface-interaction-model";
 import {
   getGridRootElementProps,
@@ -109,18 +108,6 @@ export function useGridController() {
   });
   const gridWindow = gridWindowController.model;
 
-  const pointModel = useGridSurfacePointModel({
-    gridRef,
-    gridWindow,
-    layout,
-  });
-  const dragModel = useGridSurfaceDragModel({
-    gridRef,
-    layout,
-    pointModel,
-    setFillPreview: gridRuntime.setFillPreview,
-    setTableResizePreview: gridRuntime.setTableResizePreview,
-  });
   const rendererInput = useGridRendererInput({
     gridWindow,
     layout,
@@ -147,6 +134,14 @@ export function useGridController() {
       rendererInput,
     ],
   );
+  const pointModel = rendererRuntimeModel.surfaceResolverModel;
+  const dragModel = useGridSurfaceDragModel({
+    gridRef,
+    layout,
+    pointModel,
+    setFillPreview: gridRuntime.setFillPreview,
+    setTableResizePreview: gridRuntime.setTableResizePreview,
+  });
   const sheetOverlayModel = useGridRuntimeSheetOverlayModel(
     gridRuntime,
     rendererRuntimeModel.sheetOverlayModel,

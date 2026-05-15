@@ -5,11 +5,11 @@ import {
 import {
   createGridSurfaceBodyOverlayController,
   type GridSurfaceBodyOverlayController,
+  type GridSurfaceInteractionResolver as GridInteractionResolver,
 } from "./spreadsheet-ui-renderer";
 import type {
   GridRootSurfacePointerEvent,
 } from "./grid-root-interaction-types";
-import type { GridInteractionResolver } from "./use-grid-interaction-resolver";
 import type { SpreadsheetTable } from "./spreadsheet-ui-session";
 
 interface UseGridBodyOverlayInteractionsOptions {

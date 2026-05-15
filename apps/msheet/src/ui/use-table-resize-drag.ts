@@ -8,12 +8,12 @@ import {
 import { useSpreadsheetStore } from "../store/spreadsheet-store";
 import {
   createGridTableResizeDragController,
+  type GridSheetPointResolver,
   type GridTableResizeDragActions,
   type GridTableResizeDragController,
   type TableResizePreview,
 } from "./spreadsheet-ui-renderer";
 import type { GridLayoutMetrics } from "./spreadsheet-ui-layout";
-import type { GridSheetPointResolver } from "./use-grid-interaction-resolver";
 import type { SpreadsheetTable } from "./spreadsheet-ui-session";
 import type { GridRootWindowDragController } from "./grid-root-interaction-types";
 

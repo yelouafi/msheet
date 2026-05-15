@@ -5,6 +5,7 @@ import {
 import { useSpreadsheetStore } from "../store/spreadsheet-store";
 import {
   createGridSurfaceTableSelectionController,
+  type GridSurfaceInteractionResolver as GridInteractionResolver,
   type GridSurfaceTableSelectionController,
 } from "./spreadsheet-ui-renderer";
 import type {
@@ -12,7 +13,6 @@ import type {
   GridRootSurfacePointerEvent,
 } from "./grid-root-interaction-types";
 import type { SelectionState } from "./spreadsheet-ui-session";
-import type { GridInteractionResolver } from "./use-grid-interaction-resolver";
 
 interface UseGridTableSelectionOptions {
   interactionResolver: GridInteractionResolver;

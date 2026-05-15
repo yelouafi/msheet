@@ -9,9 +9,9 @@ import {
   createGridHeaderController,
   type GridHeaderController as RendererGridHeaderController,
   type GridHeaderInteractionActions,
+  type GridSurfaceInteractionResolver as GridInteractionResolver,
   type GridHeaderSelectionDragIntent,
 } from "./spreadsheet-ui-renderer";
-import type { GridInteractionResolver } from "./use-grid-interaction-resolver";
 import { useGridHeaderContextMenuStoreBridge } from "./use-grid-header-context-menu-store-bridge";
 import { useGridHeaderDragStoreBridge } from "./use-grid-header-drag-store-bridge";
 import { useGridHeaderSelectionStoreBridge } from "./use-grid-header-selection-store-bridge";
