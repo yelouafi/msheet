@@ -13,7 +13,7 @@ export function GridContextMenuLayer({
   onClose,
 }: GridContextMenuLayerProps) {
   const contextMenuModel = useGridContextMenuModel(contextMenu?.kind ?? null);
-  const contextMenuActions = useGridContextMenuActions();
+  const contextMenuActions = useGridContextMenuActions(contextMenuModel);
 
   if (!contextMenu || !contextMenuModel) return null;
 

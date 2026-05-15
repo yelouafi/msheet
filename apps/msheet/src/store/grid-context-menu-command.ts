@@ -1,9 +1,4 @@
-import type { GridContextMenuCommand } from "@msheet/session";
 import { session } from "./spreadsheet-runtime";
-
-export function executeGridContextMenuCommand(command: GridContextMenuCommand): boolean {
-  return session.executeGridContextMenuCommand(command);
-}
 
 export function getGridContextMenuClipboardText(): string {
   return session.copySelectionAsTSV();

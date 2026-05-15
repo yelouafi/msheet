@@ -1,6 +1,5 @@
 import { useMemo } from "react";
 import {
-  executeGridContextMenuCommand,
   getGridContextMenuClipboardState,
   getGridContextMenuClipboardText,
   pasteGridContextMenuInternalClipboard,
@@ -13,10 +12,14 @@ import {
 import type {
   GridContextMenuActions,
   GridContextMenuCommand,
+  GridContextMenuModel,
 } from "./grid-context-menu-types";
 
-function dispatchGridContextMenuCommand(command: GridContextMenuCommand): void {
-  const handled = executeGridContextMenuCommand(command);
+function dispatchGridContextMenuCommand(
+  command: GridContextMenuCommand,
+  dispatchCommand: GridContextMenuModel["dispatchCommand"],
+): void {
+  const handled = dispatchCommand(command);
 
   switch (command.kind) {
     case "copy":
@@ -41,11 +44,16 @@ function dispatchGridContextMenuCommand(command: GridContextMenuCommand): void {
   }
 }
 
-export function useGridContextMenuActions(): GridContextMenuActions {
+export function useGridContextMenuActions(
+  model: GridContextMenuModel | null,
+): GridContextMenuActions {
   return useMemo(
     () => ({
-      dispatchCommand: dispatchGridContextMenuCommand,
+      dispatchCommand: (command) => dispatchGridContextMenuCommand(
+        command,
+        model?.dispatchCommand ?? (() => false),
+      ),
     }),
-    [],
+    [model?.dispatchCommand],
   );
 }

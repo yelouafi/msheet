@@ -153,6 +153,7 @@ interface GridContextMenuSectionVisibility {
 
 export interface GridContextMenuModel {
   clipboardMode: "copy" | "cut" | null;
+  dispatchCommand: (command: GridContextMenuCommand) => boolean;
   sections: readonly GridContextMenuSection[];
 }
 
@@ -165,6 +166,7 @@ export interface GridContextMenuModelInput {
   clipboard: SpreadsheetClipboard | null;
   clipboardMode: "copy" | "cut" | null;
   cols: number;
+  dispatchCommand?: (command: GridContextMenuCommand) => boolean;
   hiddenColumns: Record<number, boolean>;
   hiddenRows: Record<number, boolean>;
   kind: GridContextMenuKind;
@@ -524,6 +526,7 @@ export function createGridContextMenuModel({
   clipboard,
   clipboardMode,
   cols,
+  dispatchCommand = () => false,
   hiddenColumns,
   hiddenRows,
   kind,
@@ -581,6 +584,7 @@ export function createGridContextMenuModel({
 
   return {
     clipboardMode,
+    dispatchCommand,
     sections: createGridContextMenuSections({
       canClearFilter,
       canCreateFilter,

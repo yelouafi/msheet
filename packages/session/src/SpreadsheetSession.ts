@@ -4195,6 +4195,7 @@ export class SpreadsheetSession {
       clipboard: this.state.clipboard,
       clipboardMode: this.state.clipboardMode,
       cols: document.config.cols,
+      dispatchCommand: (command) => this.executeGridContextMenuCommand(command),
       hiddenColumns: sheet?.hiddenColumns ?? {},
       hiddenRows: sheet?.hiddenRows ?? {},
       kind,
