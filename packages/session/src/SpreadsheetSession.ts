@@ -547,6 +547,7 @@ export interface SpreadsheetTableTotalRowCommandModel {
   createSetTotalCommand: (
     totalFunction: SpreadsheetTableTotalFunction,
   ) => SpreadsheetTableTotalRowCommand;
+  dispatchCommand: (command: SpreadsheetTableTotalRowCommand) => boolean;
 }
 
 function cloneFilterHeaderMenuSource(
@@ -2915,6 +2916,14 @@ export class SpreadsheetSession {
     }
   }
 
+  dispatchTableTotalRowCommand(command: SpreadsheetTableTotalRowCommand): boolean {
+    const table = this.executeTableTotalRowCommand(command);
+    if (table) {
+      this.dismissClipboardOverlay();
+    }
+    return table !== null;
+  }
+
   getTableTotalRowCommandModel(
     tableId: string,
     columnIndex: number,
@@ -2926,6 +2935,7 @@ export class SpreadsheetSession {
         columnIndex,
         totalFunction,
       }),
+      dispatchCommand: (command) => this.dispatchTableTotalRowCommand(command),
     };
   }
 

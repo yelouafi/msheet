@@ -549,9 +549,10 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
       totalFunction: "sum",
     });
 
-    expect(session.executeTableTotalRowCommand(
+    expect(commandModel.dispatchCommand(
       commandModel.createSetTotalCommand("sum"),
-    )?.columns[1].total)
+    )).toBe(true);
+    expect(engine.getTable(table!.id)?.columns[1].total)
       .toEqual({ function: "sum" });
     expect(engine.getCellData(sheetId, 3, 1)?.input).toBe("=SUBTOTAL(109,[Amount])");
     expect(cellValue(engine, session, 3, 1)).toBe(30);

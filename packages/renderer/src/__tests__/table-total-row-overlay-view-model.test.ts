@@ -64,6 +64,12 @@ describe("table total row overlay view model", () => {
       columnIndex: 1,
       totalFunction: "none",
     });
+    expect(model?.commands.dispatchCommand({
+      kind: "setTableColumnTotal",
+      tableId: "table-1",
+      columnIndex: 1,
+      totalFunction: "sum",
+    })).toBe(false);
   });
 
   it("uses the provided semantic command model", () => {
@@ -79,6 +85,7 @@ describe("table total row overlay view model", () => {
       },
     });
     let commandInput: { tableId: string; columnIndex: number } | null = null;
+    let dispatchedTotalFunction: TotalFunction | null = null;
 
     const model = createGridTableTotalRowOverlayViewModel({
       activeCell: { row: 3, col: 2 },
@@ -92,6 +99,10 @@ describe("table total row overlay view model", () => {
             columnIndex,
             totalFunction,
           }),
+          dispatchCommand: (command) => {
+            dispatchedTotalFunction = command.totalFunction as TotalFunction;
+            return true;
+          },
         };
       },
       defaultTotalFunction: "none" as TotalFunction,
@@ -106,6 +117,10 @@ describe("table total row overlay view model", () => {
       columnIndex: 1,
       totalFunction: "sum",
     });
+    expect(model?.commands.dispatchCommand(
+      model.commands.createSetTotalCommand("sum"),
+    )).toBe(true);
+    expect(dispatchedTotalFunction).toBe("sum");
     expect(commandInput).toEqual({ tableId: "table-1", columnIndex: 1 });
   });
 

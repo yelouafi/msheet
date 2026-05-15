@@ -29,7 +29,6 @@ import type {
   SpreadsheetTableSortKey,
   SpreadsheetTableSortResult,
   SpreadsheetTableStyleOptions,
-  SpreadsheetTableTotalRowCommand,
   SpreadsheetTableTotalFunction,
   Worksheet,
 } from "@msheet/session";
@@ -114,7 +113,6 @@ export interface SpreadsheetStore {
     columnIdOrIndex: string | number,
     totalFunction: SpreadsheetTableTotalFunction,
   ) => SpreadsheetTable | null;
-  dispatchTableTotalRowCommand: (command: SpreadsheetTableTotalRowCommand) => SpreadsheetTable | null;
   setTableStyleOptions: (
     tableIdOrName: string,
     options: Partial<SpreadsheetTableStyleOptions>,

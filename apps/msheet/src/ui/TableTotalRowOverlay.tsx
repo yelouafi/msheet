@@ -2,7 +2,6 @@ import { memo, useCallback, useEffect, useRef, useState } from "react";
 import { CheckIcon, ChevronDownIcon } from "./icons";
 import type {
   SpreadsheetTable,
-  SpreadsheetTableTotalRowCommand,
   SpreadsheetTableTotalFunction,
 } from "./spreadsheet-ui-session";
 import type { GridTableTotalRowOverlayViewModel } from "./spreadsheet-ui-renderer";
@@ -21,12 +20,10 @@ type TableTotalFunctionPickerModel = GridTableTotalRowOverlayViewModel<
 
 export interface TableTotalRowOverlayProps {
   model: TableTotalFunctionPickerModel | null;
-  dispatchTableTotalRowCommand: (command: SpreadsheetTableTotalRowCommand) => void;
 }
 
 export const TableTotalRowOverlay = memo(function TableTotalRowOverlay({
   model,
-  dispatchTableTotalRowCommand,
 }: TableTotalRowOverlayProps) {
   const { t } = useUiStrings();
   const [open, setOpen] = useState(false);
@@ -64,9 +61,9 @@ export const TableTotalRowOverlay = memo(function TableTotalRowOverlay({
     value: SpreadsheetTableTotalFunction,
   ) => {
     if (!model) return;
-    dispatchTableTotalRowCommand(model.commands.createSetTotalCommand(value));
+    model.commands.dispatchCommand(model.commands.createSetTotalCommand(value));
     setOpen(false);
-  }, [dispatchTableTotalRowCommand, model]);
+  }, [model]);
 
   if (!model) return null;
 

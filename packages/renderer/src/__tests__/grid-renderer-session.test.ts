@@ -434,6 +434,12 @@ describe("grid renderer session", () => {
       columnIndex: 2,
       totalFunction: "sum",
     });
+    expect(commands?.dispatchCommand({
+      kind: "setTableColumnTotal",
+      tableId: "table-1",
+      columnIndex: 2,
+      totalFunction: "sum",
+    })).toBe(true);
     expect(session.lastTableTotalRowCommandInput).toEqual({
       tableId: "table-1",
       columnIndex: 2,
@@ -602,6 +608,7 @@ function createSession({
           columnIndex,
           totalFunction,
         }),
+        dispatchCommand: () => true,
       };
     },
     getState: () => ({

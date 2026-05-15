@@ -13,7 +13,6 @@ type SpreadsheetStoreCellActions = Pick<
   | "resizeTable"
   | "setTableTotalRow"
   | "setTableColumnTotal"
-  | "dispatchTableTotalRowCommand"
   | "setTableStyleOptions"
   | "renameTable"
   | "removeTable"
@@ -109,14 +108,6 @@ export function createSpreadsheetStoreCellActions(
     },
     setTableColumnTotal: (tableIdOrName, columnIdOrIndex, totalFunction) => {
       const table = session.setTableColumnTotal(tableIdOrName, columnIdOrIndex, totalFunction);
-      if (table) {
-        interaction.focusGrid();
-        hideClipboardOverlay();
-      }
-      return table;
-    },
-    dispatchTableTotalRowCommand: (command) => {
-      const table = session.executeTableTotalRowCommand(command);
       if (table) {
         interaction.focusGrid();
         hideClipboardOverlay();

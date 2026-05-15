@@ -7,7 +7,6 @@ import type {
   GridRendererRuntimeModel,
 } from "./spreadsheet-ui-renderer";
 import { useFilterHeaderMenuState } from "./use-filter-header-menu-state";
-import { useTableTotalRowCommandDispatcher } from "./use-table-total-row-command-dispatcher";
 
 type AppGridSheetOverlayModel = GridRendererRuntimeModel<
   WorksheetFilterTarget,
@@ -28,8 +27,6 @@ export function useGridSheetOverlayModel(
     buttons: sheetOverlayModel.filterHeaderButtons,
     commands: sheetOverlayModel.filterHeaderMenuCommands,
   });
-  const dispatchTableTotalRowCommand = useTableTotalRowCommandDispatcher();
-
   return {
     filterHeader: {
       activeMenuAnchor: menu
@@ -45,7 +42,6 @@ export function useGridSheetOverlayModel(
       toggleMenuForColumn,
     },
     tableTotalRow: {
-      dispatchTableTotalRowCommand,
       model: sheetOverlayModel.tableTotalRowPicker,
     },
   };

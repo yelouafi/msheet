@@ -41,6 +41,7 @@ export interface GridTableTotalRowOverlayCommandModel<
   createSetTotalCommand: (
     totalFunction: TTotalFunction,
   ) => SpreadsheetTableTotalRowCommand;
+  dispatchCommand: (command: SpreadsheetTableTotalRowCommand) => boolean;
 }
 
 export type GridTableTotalRowOverlayCommandModelFactory<
@@ -165,6 +166,7 @@ export function createDefaultGridTableTotalRowOverlayCommandModel<
       columnIndex,
       totalFunction,
     }),
+    dispatchCommand: () => false,
   };
 }
 
