@@ -29,7 +29,7 @@ export interface GridSheetOverlayViewModel<
     TSort,
     TFilterMenu
   >;
-  tableTotalRowPicker: GridTableTotalRowOverlayViewModel<
+  tableTotalRow: GridTableTotalRowOverlayViewModel<
     SpreadsheetTable,
     SpreadsheetTableTotalFunction
   > | null;
@@ -75,7 +75,7 @@ export function createGridSheetOverlayViewModel<
       menu: filterHeader.menu ?? null,
       renderTransaction,
     }),
-    tableTotalRowPicker: createGridTableTotalRowOverlayViewModel<
+    tableTotalRow: createGridTableTotalRowOverlayViewModel<
       SpreadsheetTable,
       SpreadsheetTableTotalFunction
     >({

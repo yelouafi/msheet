@@ -55,7 +55,7 @@ export const GridInteractionLayer = memo(function GridInteractionLayer({
         overlayHostRef={overlayHostRef}
       />
       <TableTotalRowOverlay
-        model={sheetOverlayModel.tableTotalRowPicker}
+        model={sheetOverlayModel.tableTotalRow}
         overlayHostRef={overlayHostRef}
       />
       <CellEditor
