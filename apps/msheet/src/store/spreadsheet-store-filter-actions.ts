@@ -32,13 +32,8 @@ export function createSpreadsheetStoreFilterActions(
       }
       return filtered;
     },
-    dispatchFilterHeaderMenuCommand: (command) => {
-      const handled = session.executeFilterHeaderMenuCommand(command);
-      if (handled) {
-        hideClipboardOverlay();
-      }
-      return handled;
-    },
+    dispatchFilterHeaderMenuCommand: (command) =>
+      session.dispatchFilterHeaderMenuCommand(command),
     canClearRangeFilters: () => session.canClearRangeFilters(),
     clearRangeFilters: () => {
       const cleared = session.clearRangeFilters();

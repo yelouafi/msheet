@@ -481,6 +481,16 @@ describe("grid renderer session", () => {
 
     sheetOverlays.filterHeaderMenuCommands?.closeMenu();
     expect(session.getLastActiveFilterHeaderMenuSource()).toBeNull();
+
+    const command = {
+      kind: "clearFilterColumn",
+      col: 2,
+      filterTarget: target,
+    };
+    expect(
+      sheetOverlays.filterHeaderMenuCommands?.dispatchCommand(command),
+    ).toBe(true);
+    expect(session.lastFilterHeaderMenuCommand).toBe(command);
   });
 });
 
@@ -539,6 +549,7 @@ function createSession({
     col: number;
     target: unknown;
   } | null;
+  lastFilterHeaderMenuCommand: unknown;
   lastTableTotalRowCommandInput: {
     columnIndex: number;
     tableId: string;
@@ -551,6 +562,7 @@ function createSession({
   return {
     getLastActiveFilterHeaderMenuSource: () => lastActiveFilterHeaderMenuSource,
     lastFilterHeaderWindow: null,
+    lastFilterHeaderMenuCommand: null,
     lastFilterMenuInput: null,
     lastTableTotalRowCommandInput: null,
     clearActiveFilterHeaderMenuSource: () => {
@@ -576,6 +588,10 @@ function createSession({
     getFilterTargetHeaderMenuModel(target, col, _resolveDisplayText, blanksLabel) {
       this.lastFilterMenuInput = { blanksLabel, col, target };
       return filterHeaderMenuModel;
+    },
+    dispatchFilterHeaderMenuCommand(command) {
+      this.lastFilterHeaderMenuCommand = command;
+      return true;
     },
     getTableTotalRowCommandModel(tableId, columnIndex) {
       this.lastTableTotalRowCommandInput = { tableId, columnIndex };

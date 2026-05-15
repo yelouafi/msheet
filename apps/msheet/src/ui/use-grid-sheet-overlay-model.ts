@@ -6,7 +6,6 @@ import type {
 import type {
   GridRendererRuntimeModel,
 } from "./spreadsheet-ui-renderer";
-import { useFilterHeaderMenuCommandDispatcher } from "./use-filter-header-menu-command-dispatcher";
 import { useFilterHeaderMenuState } from "./use-filter-header-menu-state";
 import { useTableTotalRowCommandDispatcher } from "./use-table-total-row-command-dispatcher";
 
@@ -29,7 +28,6 @@ export function useGridSheetOverlayModel(
     buttons: sheetOverlayModel.filterHeaderButtons,
     commands: sheetOverlayModel.filterHeaderMenuCommands,
   });
-  const dispatchFilterHeaderMenuCommand = useFilterHeaderMenuCommandDispatcher();
   const dispatchTableTotalRowCommand = useTableTotalRowCommandDispatcher();
 
   return {
@@ -39,7 +37,8 @@ export function useGridSheetOverlayModel(
         : null,
       buttons: sheetOverlayModel.filterHeaderButtons,
       closeMenu,
-      dispatchFilterHeaderMenuCommand,
+      dispatchFilterHeaderMenuCommand:
+        sheetOverlayModel.filterHeaderMenuCommands.dispatchCommand,
       menu,
       menuModel: sheetOverlayModel.filterHeaderMenu,
       returnFocusToMenuTrigger,

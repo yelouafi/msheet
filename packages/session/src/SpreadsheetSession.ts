@@ -4568,6 +4568,16 @@ export class SpreadsheetSession {
     }
   }
 
+  dispatchFilterHeaderMenuCommand(command: unknown): boolean {
+    if (!isFilterHeaderMenuCommand(command)) return false;
+
+    const handled = this.executeFilterHeaderMenuCommand(command);
+    if (handled) {
+      this.dismissClipboardOverlay();
+    }
+    return handled;
+  }
+
   applyRangeFilter(
     bounds: RectBounds,
     criteria: Record<number, WorksheetFilterCriterion>,
@@ -5132,6 +5142,19 @@ export class SpreadsheetSession {
   getCellData(sheetId: string, row: number, col: number) {
     return this.engine.getCellData(sheetId, row, col);
   }
+}
+
+function isFilterHeaderMenuCommand(
+  command: unknown,
+): command is FilterHeaderMenuCommand {
+  if (!command || typeof command !== "object" || !("kind" in command)) {
+    return false;
+  }
+
+  return command.kind === "clearFilterColumn"
+    || command.kind === "setFilterCriterion"
+    || command.kind === "sortByColumn"
+    || command.kind === "sortByColor";
 }
 
 function shallowEqualSessionState(a: SessionState, b: SessionState): boolean {

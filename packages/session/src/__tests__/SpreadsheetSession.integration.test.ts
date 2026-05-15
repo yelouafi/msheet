@@ -2150,15 +2150,16 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
       criterion,
     });
     expect(model!.draft.areCriteriaEqual(criterion, { type: "greaterThan", value: 2.5 })).toBe(true);
-    expect(session.executeFilterHeaderMenuCommand(
+    expect(session.dispatchFilterHeaderMenuCommand(
       model!.commands.createApplyCriterionCommand(criterion!),
     )).toBe(true);
     expect(engine.getState().sheets[sheetId].filters?.criteria[0]).toEqual({
       type: "greaterThan",
       value: 2.5,
     });
-    expect(session.executeFilterHeaderMenuCommand(model!.commands.clearFilter)).toBe(true);
+    expect(session.dispatchFilterHeaderMenuCommand(model!.commands.clearFilter)).toBe(true);
     expect(engine.getState().sheets[sheetId].filters?.criteria).toEqual({});
+    expect(session.dispatchFilterHeaderMenuCommand({ kind: "unknown" })).toBe(false);
   });
 
   it("applies multi-select value-list filters through the engine model", () => {

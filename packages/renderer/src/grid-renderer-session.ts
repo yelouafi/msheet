@@ -87,6 +87,7 @@ export interface GridRendererSession {
   getActiveReferenceHighlights: () => readonly ReferenceHighlight[];
   getActiveFilterHeaderMenuSource: () => GridRendererSessionFilterHeaderMenuInput | null;
   clearActiveFilterHeaderMenuSource: () => void;
+  dispatchFilterHeaderMenuCommand: (command: unknown) => boolean;
   getTableTotalRowCommandModel: (
     tableId: string,
     columnIndex: number,
@@ -451,6 +452,9 @@ function createFilterHeaderMenuCommandModel(
     closeMenu: () => {
       session.clearActiveFilterHeaderMenuSource();
     },
+    dispatchCommand: (command) => session.dispatchFilterHeaderMenuCommand(
+      command,
+    ),
     openMenuForButton: (button) => {
       session.setActiveFilterHeaderMenuSource({
         col: button.col,

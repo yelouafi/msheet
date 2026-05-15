@@ -84,6 +84,7 @@ export interface GridFilterHeaderMenuAnchorViewModel<
 
 export interface GridFilterHeaderMenuCommandModel {
   closeMenu: () => void;
+  dispatchCommand: (command: unknown) => boolean;
   openMenuForButton: (
     button: GridFilterHeaderButtonViewModel,
   ) => void;
@@ -179,6 +180,7 @@ export function createGridFilterHeaderMenuAnchorViewModel<
 export function createDefaultGridFilterHeaderMenuCommandModel(): GridFilterHeaderMenuCommandModel {
   return {
     closeMenu: () => undefined,
+    dispatchCommand: () => false,
     openMenuForButton: () => undefined,
   };
 }
