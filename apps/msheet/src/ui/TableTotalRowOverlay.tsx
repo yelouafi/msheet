@@ -1,4 +1,12 @@
-import { memo, useCallback, useEffect, useRef, useState } from "react";
+import {
+  memo,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type RefObject,
+} from "react";
 import { CheckIcon, ChevronDownIcon } from "./icons";
 import type {
   SpreadsheetTable,
@@ -12,6 +20,10 @@ import {
 import { useUiStrings } from "./ui-i18n";
 
 const TABLE_TOTAL_MENU_OWNER_ID = "table-total-row-menu";
+const TABLE_TOTAL_MENU_MIN_WIDTH = 180;
+const TABLE_TOTAL_MENU_MAX_HEIGHT = 256;
+const TABLE_TOTAL_MENU_GAP = 2;
+const TABLE_TOTAL_MENU_VIEWPORT_PADDING = 8;
 
 type TableTotalFunctionPickerModel = GridTableTotalRowOverlayViewModel<
   SpreadsheetTable,
@@ -20,18 +32,41 @@ type TableTotalFunctionPickerModel = GridTableTotalRowOverlayViewModel<
 
 export interface TableTotalRowOverlayProps {
   model: TableTotalFunctionPickerModel | null;
+  overlayHostRef: RefObject<HTMLElement | null>;
 }
 
 export const TableTotalRowOverlay = memo(function TableTotalRowOverlay({
   model,
+  overlayHostRef,
 }: TableTotalRowOverlayProps) {
   const { t } = useUiStrings();
   const [open, setOpen] = useState(false);
+  const menuRef = useRef<HTMLDivElement | null>(null);
   const triggerRef = useRef<HTMLButtonElement | null>(null);
+  const [menuPosition, setMenuPosition] = useState(() =>
+    getInitialTableTotalMenuPosition(model)
+  );
 
   useEffect(() => {
     setOpen(false);
+    setMenuPosition(getInitialTableTotalMenuPosition(model));
   }, [model?.table.id, model?.columnIndex]);
+
+  useLayoutEffect(() => {
+    if (!open || typeof window === "undefined") return;
+
+    const triggerRect = triggerRef.current?.getBoundingClientRect();
+    const hostRect = overlayHostRef.current?.getBoundingClientRect();
+    if (!triggerRect || !hostRect) return;
+
+    setMenuPosition(getTableTotalMenuPosition({
+      hostRect,
+      menuRect: menuRef.current?.getBoundingClientRect(),
+      triggerRect,
+      viewportHeight: window.innerHeight,
+      viewportWidth: window.innerWidth,
+    }));
+  }, [model?.id, open, overlayHostRef]);
 
   useEffect(() => {
     if (!open) return;
@@ -112,18 +147,19 @@ export const TableTotalRowOverlay = memo(function TableTotalRowOverlay({
 
       {open ? (
         <div
+          ref={menuRef}
           role="menu"
           aria-label={t("toolbar.tableTotalFunction")}
           className="pointer-events-auto absolute overflow-y-auto rounded-md border border-gray-300 bg-white py-1 text-[12px] text-gray-800 shadow-[0_10px_24px_rgba(15,23,42,0.18)]"
           data-menu-owned-by={TABLE_TOTAL_MENU_OWNER_ID}
           data-testid="table-total-function-menu"
           style={{
-            left: `${model.menuRect.left}px`,
-            maxHeight: `${model.menuRect.height}px`,
+            left: `${menuPosition.left}px`,
+            maxHeight: `${TABLE_TOTAL_MENU_MAX_HEIGHT}px`,
+            minWidth: `${TABLE_TOTAL_MENU_MIN_WIDTH}px`,
             pointerEvents: "auto",
             position: "absolute",
-            top: `${model.menuRect.top}px`,
-            width: `${model.menuRect.width}px`,
+            top: `${menuPosition.top}px`,
           }}
           onPointerDown={(event) => event.stopPropagation()}
           onMouseDown={(event) => event.stopPropagation()}
@@ -157,3 +193,68 @@ export const TableTotalRowOverlay = memo(function TableTotalRowOverlay({
     </div>
   );
 });
+
+function getInitialTableTotalMenuPosition(
+  model: TableTotalFunctionPickerModel | null,
+) {
+  if (!model) return { left: 0, top: 0 };
+
+  return {
+    left: model.buttonRect.left + model.buttonRect.width - TABLE_TOTAL_MENU_MIN_WIDTH,
+    top: model.buttonRect.top + model.buttonRect.height + TABLE_TOTAL_MENU_GAP,
+  };
+}
+
+function getTableTotalMenuPosition({
+  hostRect,
+  menuRect,
+  triggerRect,
+  viewportHeight,
+  viewportWidth,
+}: {
+  hostRect: Pick<DOMRect, "left" | "top">;
+  menuRect?: Pick<DOMRect, "height" | "width"> | null;
+  triggerRect: Pick<DOMRect, "bottom" | "left" | "right" | "top">;
+  viewportHeight: number;
+  viewportWidth: number;
+}) {
+  const menuHeight = Math.min(
+    menuRect?.height || TABLE_TOTAL_MENU_MAX_HEIGHT,
+    TABLE_TOTAL_MENU_MAX_HEIGHT,
+  );
+  const menuWidth = menuRect?.width || TABLE_TOTAL_MENU_MIN_WIDTH;
+  const preferredLeft = triggerRect.right - menuWidth;
+  const viewportLeft = clampTableTotalMenuStart(
+    preferredLeft,
+    menuWidth,
+    viewportWidth,
+  );
+  const preferredTop = triggerRect.bottom + TABLE_TOTAL_MENU_GAP;
+  const opensBelow = preferredTop + menuHeight
+    <= viewportHeight - TABLE_TOTAL_MENU_VIEWPORT_PADDING;
+  const viewportTop = opensBelow
+    ? preferredTop
+    : Math.max(
+        TABLE_TOTAL_MENU_VIEWPORT_PADDING,
+        triggerRect.top - menuHeight - TABLE_TOTAL_MENU_GAP,
+      );
+
+  return {
+    left: viewportLeft - hostRect.left,
+    top: viewportTop - hostRect.top,
+  };
+}
+
+function clampTableTotalMenuStart(
+  preferredStart: number,
+  menuSize: number,
+  viewportSize: number,
+): number {
+  return Math.min(
+    Math.max(
+      TABLE_TOTAL_MENU_VIEWPORT_PADDING,
+      viewportSize - menuSize - TABLE_TOTAL_MENU_VIEWPORT_PADDING,
+    ),
+    Math.max(TABLE_TOTAL_MENU_VIEWPORT_PADDING, preferredStart),
+  );
+}

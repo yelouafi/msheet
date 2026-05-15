@@ -109,12 +109,6 @@ describe("grid sheet overlay view model", () => {
       columnIndex: 1,
       id: "table-total-row-picker:table-1:1",
       kind: "table-total-row-picker",
-      menuRect: {
-        height: 256,
-        left: 41,
-        top: 122,
-        width: 180,
-      },
       table,
       tableId: "table-1",
       totalFunction: "sum",

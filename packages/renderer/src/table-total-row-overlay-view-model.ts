@@ -11,15 +11,13 @@ import {
   type LayoutRect,
 } from "@msheet/grid-layout";
 import {
-  createSheetOverlayDropdownModel,
-  type SheetOverlayDropdownModel,
+  createSheetOverlayButtonModel,
+  type SheetOverlayButtonModel,
 } from "./overlay-commands";
 import { getSheetOverlayHostLocalRect } from "./sheet-overlay-view-model";
 import type { GridRenderTransaction } from "./transaction";
 
 const TABLE_TOTAL_PICKER_WIDTH = 22;
-const TABLE_TOTAL_MENU_WIDTH = 180;
-const TABLE_TOTAL_MENU_MAX_HEIGHT = 256;
 
 export interface GridTableTotalRowOverlayColumnSource<TTotalFunction> {
   total?: {
@@ -75,7 +73,6 @@ export interface GridTableTotalRowOverlayViewModel<
   commands: GridTableTotalRowOverlayCommandModel<TTotalFunction>;
   id: string;
   kind: "table-total-row-picker";
-  menuRect: LayoutRect;
   table: TTable;
   tableId: string;
   totalFunction: TTotalFunction;
@@ -118,23 +115,17 @@ export function createGridTableTotalRowOverlayViewModel<
     if (!column) continue;
 
     const anchorRect = getCellLayoutRect(layout, activeCell);
-    const dropdownModel = createTableTotalRowDropdownModel({
+    const buttonModel = createTableTotalRowButtonModel({
       anchorRect,
       renderTransaction,
     });
-    if (!dropdownModel) return null;
+    if (!buttonModel) return null;
 
     const buttonRect = getOverlayHostLocalRect({
-      model: dropdownModel,
-      rect: dropdownModel.buttonRect,
+      model: buttonModel,
       renderTransaction,
     });
-    const menuRect = getOverlayHostLocalRect({
-      model: dropdownModel,
-      rect: dropdownModel.menuRect,
-      renderTransaction,
-    });
-    if (!buttonRect || !menuRect) return null;
+    if (!buttonRect) return null;
 
     return {
       activeCell,
@@ -143,7 +134,6 @@ export function createGridTableTotalRowOverlayViewModel<
       commands: createCommandModel(table.id, columnIndex),
       id: `table-total-row-picker:${table.id}:${columnIndex}`,
       kind: "table-total-row-picker",
-      menuRect,
       table,
       tableId: table.id,
       totalFunction: column.total?.function ?? defaultTotalFunction,
@@ -170,39 +160,37 @@ export function createDefaultGridTableTotalRowOverlayCommandModel<
   };
 }
 
-function createTableTotalRowDropdownModel({
+function createTableTotalRowButtonModel({
   anchorRect,
   renderTransaction,
 }: {
   anchorRect: LayoutRect | null;
   renderTransaction: GridRenderTransaction;
-}): SheetOverlayDropdownModel | null {
+}): SheetOverlayButtonModel | null {
   if (!anchorRect || anchorRect.width <= 0 || anchorRect.height <= 0) {
     return null;
   }
 
-  return createSheetOverlayDropdownModel({
+  return createSheetOverlayButtonModel({
     anchorRect,
     buttonHeight: getTableTotalPickerButtonHeight(anchorRect.height),
+    buttonMinTopInset: 1,
+    buttonOutsideOffset: -1,
     buttonWidth: TABLE_TOTAL_PICKER_WIDTH,
-    menuMaxHeight: TABLE_TOTAL_MENU_MAX_HEIGHT,
-    menuWidth: TABLE_TOTAL_MENU_WIDTH,
     renderTransaction,
   });
 }
 
 function getOverlayHostLocalRect({
   model,
-  rect,
   renderTransaction,
 }: {
-  model: SheetOverlayDropdownModel;
-  rect: LayoutRect;
+  model: SheetOverlayButtonModel;
   renderTransaction: GridRenderTransaction;
 }): LayoutRect | null {
   return getSheetOverlayHostLocalRect(renderTransaction, {
     ...model,
-    rect,
+    rect: model.buttonRect,
   });
 }
 

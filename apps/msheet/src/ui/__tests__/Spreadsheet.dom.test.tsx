@@ -3526,7 +3526,7 @@ describe("Spreadsheet DOM interactions", () => {
     await user.click(await within(container).findByTestId("table-total-function-button"));
 
     const menu = within(container).getByTestId("table-total-function-menu");
-    expect(menu.style.width).toBe("180px");
+    expect(menu.style.minWidth).toBe("180px");
     const countNumbersOption = within(menu).getByRole("menuitemradio", {
       name: "Nombre de nombres",
     });

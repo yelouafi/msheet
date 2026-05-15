@@ -100,7 +100,9 @@ export interface BoundsCornerHandleCommandInput extends BoundsCornerHandleModelI
 export interface SheetOverlayButtonModelInput {
   anchorRect: LayoutRect | null;
   buttonHeight: number;
+  buttonInset?: number;
   buttonMinTopInset?: number;
+  buttonOutsideOffset?: number;
   buttonRightInset?: number;
   buttonStartInset?: number;
   buttonWidth: number;
@@ -364,7 +366,9 @@ export function createBoundsCornerHandleCommands({
 export function createSheetOverlayButtonModel({
   anchorRect,
   buttonHeight,
+  buttonInset = 2,
   buttonMinTopInset = 2,
+  buttonOutsideOffset,
   buttonRightInset = 4,
   buttonStartInset = 2,
   buttonWidth,
@@ -386,15 +390,26 @@ export function createSheetOverlayButtonModel({
   const normalizedStartInset = Math.max(0, buttonStartInset);
   const normalizedRightInset = Math.max(0, buttonRightInset);
   const normalizedTopInset = Math.max(0, buttonMinTopInset);
+  const normalizedButtonInset = Math.max(0, buttonInset);
+  const preferredButtonLeft = buttonOutsideOffset === undefined
+    ? Math.max(
+        geometry.rect.left + normalizedStartInset,
+        geometry.rect.left + geometry.rect.width - buttonWidth - normalizedRightInset,
+      )
+    : geometry.rect.left + geometry.rect.width + buttonOutsideOffset;
+  const clipRight = geometry.clipBounds.left + geometry.clipBounds.width;
 
   return {
     ...getPanePlacement(geometry),
     buttonRect: {
       height: buttonHeight,
-      left: Math.max(
-        geometry.rect.left + normalizedStartInset,
-        geometry.rect.left + geometry.rect.width - buttonWidth - normalizedRightInset,
-      ),
+      left: buttonOutsideOffset === undefined
+        ? preferredButtonLeft
+        : clampLayoutValue(
+            preferredButtonLeft,
+            geometry.clipBounds.left + normalizedButtonInset,
+            clipRight - buttonWidth - normalizedButtonInset,
+          ),
       top: geometry.rect.top + Math.max(
         normalizedTopInset,
         Math.round((geometry.rect.height - buttonHeight) / 2),

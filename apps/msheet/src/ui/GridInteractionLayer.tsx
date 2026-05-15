@@ -14,7 +14,7 @@ import type { GridLayoutMetrics } from "./spreadsheet-ui-layout";
 
 export interface GridInteractionLayerSheetOverlayProps {
   filterHeader: Omit<FilterHeaderOverlayProps, "overlayHostRef">;
-  tableTotalRow: TableTotalRowOverlayProps;
+  tableTotalRow: Omit<TableTotalRowOverlayProps, "overlayHostRef">;
 }
 
 interface GridInteractionLayerProps {
@@ -49,6 +49,7 @@ export const GridInteractionLayer = memo(function GridInteractionLayer({
       />
       <TableTotalRowOverlay
         {...sheetOverlay.tableTotalRow}
+        overlayHostRef={overlayHostRef}
       />
       <CellEditor
         gridWindow={gridWindow}
