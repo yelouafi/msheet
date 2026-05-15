@@ -2,7 +2,7 @@ import {
   useMemo,
   type RefObject,
 } from "react";
-import type { GridContextMenuState } from "./grid-context-menu-types";
+import type { GridContextMenuRuntimeState } from "./grid-context-menu-types";
 import {
   createGridSurfaceController,
   type GridSurfaceController as RendererGridSurfaceController,
@@ -29,7 +29,7 @@ interface UseGridSurfaceControllerInput {
   gridRef: RefObject<HTMLDivElement | null>;
   interaction: GridSurfaceInteractionInput;
   onCloseContextMenu: () => void;
-  onOpenContextMenu: (state: GridContextMenuState) => void;
+  onOpenContextMenu: (state: GridContextMenuRuntimeState) => void;
 }
 
 export function useGridSurfaceController({

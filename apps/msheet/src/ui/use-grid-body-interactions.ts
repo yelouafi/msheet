@@ -1,5 +1,5 @@
 import { useMemo, type RefObject } from "react";
-import type { GridContextMenuState } from "./grid-context-menu-types";
+import type { GridContextMenuRuntimeState } from "./grid-context-menu-types";
 import {
   createGridSurfaceBodyController,
   type GridSurfaceBodyController,
@@ -22,7 +22,7 @@ interface UseGridBodyInteractionsOptions {
   selection: SelectionState;
   shouldSuppressDoubleClick?: (event: MouseEvent) => boolean;
   onCloseContextMenu: () => void;
-  onOpenContextMenu: (state: GridContextMenuState) => void;
+  onOpenContextMenu: (state: GridContextMenuRuntimeState) => void;
 }
 
 export function useGridBodyInteractions({

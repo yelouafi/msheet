@@ -4,7 +4,7 @@ import type {
   CellReadModel,
   SpreadsheetTable,
 } from "./spreadsheet-ui-session";
-import type { GridContextMenuState } from "./grid-context-menu-types";
+import type { GridContextMenuRuntimeState } from "./grid-context-menu-types";
 import type {
   GridFrameFillPreview,
   GridRendererInput,
@@ -44,7 +44,7 @@ interface UseGridSurfaceInteractionModelInput {
   gridRef: RefObject<HTMLDivElement | null>;
   interactionResolver: GridInteractionResolver;
   onCloseContextMenu: () => void;
-  onOpenContextMenu: (state: GridContextMenuState) => void;
+  onOpenContextMenu: (state: GridContextMenuRuntimeState) => void;
   pointModel: GridSurfacePointModel;
   rendererInput: GridRendererInput<CellReadModel, CellReadContext>;
   resizeController: GridHeaderResizeController;

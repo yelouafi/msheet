@@ -226,8 +226,12 @@ export function useGridController() {
 
   return {
     interactionLayerProps: {
-      contextMenu,
-      contextMenuModel: rendererRuntimeModel.contextMenuModel,
+      contextMenu: contextMenu && rendererRuntimeModel.contextMenuModel
+        ? {
+            model: rendererRuntimeModel.contextMenuModel,
+            state: contextMenu,
+          }
+        : null,
       layout,
       gridWindow,
       host: rendererRuntimeModel.gridRootHostModel.interactionLayer,

@@ -1,30 +1,34 @@
 import { GridContextMenu } from "./GridContextMenu";
 import type {
-  GridContextMenuModel,
-  GridContextMenuState,
+  GridContextMenuRuntimePayload,
 } from "./grid-context-menu-types";
 import { useGridContextMenuActions } from "./use-grid-context-menu-actions";
 
 interface GridContextMenuLayerProps {
-  contextMenu: GridContextMenuState | null;
-  model: GridContextMenuModel | null;
+  contextMenu: GridContextMenuRuntimePayload | null;
   onClose: () => void;
 }
 
 export function GridContextMenuLayer({
   contextMenu,
-  model,
   onClose,
 }: GridContextMenuLayerProps) {
-  const contextMenuActions = useGridContextMenuActions(model);
+  const contextMenuActions = useGridContextMenuActions(
+    contextMenu?.model ?? null,
+  );
 
-  if (!contextMenu || !model) return null;
+  if (!contextMenu) return null;
+
+  const {
+    model,
+    state,
+  } = contextMenu;
 
   return (
     <GridContextMenu
-      x={contextMenu.x}
-      y={contextMenu.y}
-      kind={contextMenu.kind}
+      x={state.x}
+      y={state.y}
+      kind={state.kind}
       onClose={onClose}
       {...model}
       {...contextMenuActions}

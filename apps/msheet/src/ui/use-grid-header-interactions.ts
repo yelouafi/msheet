@@ -4,7 +4,7 @@ import {
   useRef,
   type RefObject,
 } from "react";
-import type { GridContextMenuState } from "./grid-context-menu-types";
+import type { GridContextMenuRuntimeState } from "./grid-context-menu-types";
 import {
   createGridHeaderController,
   type GridHeaderController as RendererGridHeaderController,
@@ -28,7 +28,7 @@ interface UseGridHeaderInteractionsOptions {
   interactionResolver: GridInteractionResolver;
   rows: number;
   cols: number;
-  onOpenContextMenu: (state: GridContextMenuState) => void;
+  onOpenContextMenu: (state: GridContextMenuRuntimeState) => void;
   resizeController: GridHeaderResizeController;
 }
 

@@ -11,6 +11,7 @@ import type {
   GridContextMenuSectionKind,
   GridContextMenuTableStructuralItem,
 } from "./spreadsheet-ui-session";
+import type { GridRuntimeContextMenuState } from "./spreadsheet-ui-renderer";
 
 export type {
   GridContextMenuCommand,
@@ -28,10 +29,12 @@ export type {
 
 export type GridContextMenuCommandDispatcher = (command: GridContextMenuCommand) => void;
 
-export interface GridContextMenuState {
-  x: number;
-  y: number;
-  kind: GridContextMenuKind;
+export type GridContextMenuRuntimeState =
+  GridRuntimeContextMenuState<GridContextMenuKind>;
+
+export interface GridContextMenuRuntimePayload {
+  model: GridContextMenuModel;
+  state: GridContextMenuRuntimeState;
 }
 
 export interface GridContextMenuActions {

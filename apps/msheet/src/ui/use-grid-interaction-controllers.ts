@@ -2,7 +2,7 @@ import {
   useMemo,
   type RefObject,
 } from "react";
-import type { GridContextMenuState } from "./grid-context-menu-types";
+import type { GridContextMenuRuntimeState } from "./grid-context-menu-types";
 import type {
   GridRootInteractionControllers as RendererGridRootInteractionControllers,
   GridSurfaceInteractionInput,
@@ -23,7 +23,7 @@ interface UseGridInteractionControllersOptions {
   gridRef: RefObject<HTMLDivElement | null>;
   surfaceInteraction: GridSurfaceInteractionInput;
   onCloseContextMenu: () => void;
-  onOpenContextMenu: (state: GridContextMenuState) => void;
+  onOpenContextMenu: (state: GridContextMenuRuntimeState) => void;
   resizeController: GridHeaderResizeController;
 }
 
