@@ -11,7 +11,6 @@ import type { FilterHeaderOverlayColumn } from "./filter-header-overlay-columns"
 import type {
   GridFilterHeaderMenuAnchorViewModel,
 } from "./spreadsheet-ui-renderer";
-import type { FilterHeaderMenuState } from "./use-filter-header-menu-state";
 import type {
   WorksheetFilterSort,
   WorksheetFilterTarget,
@@ -27,14 +26,10 @@ export interface FilterHeaderOverlayProps {
   buttons: FilterHeaderOverlayColumn[];
   closeMenu: () => void;
   dispatchFilterHeaderMenuCommand: (command: FilterHeaderMenuCommand) => boolean;
-  menu: FilterHeaderMenuState | null;
   menuModel: FilterHeaderMenuModel | null;
   overlayHostRef: RefObject<HTMLDivElement | null>;
   returnFocusToMenuTrigger: () => void;
-  toggleMenuForColumn: (
-    entry: FilterHeaderOverlayColumn,
-    trigger: HTMLButtonElement,
-  ) => void;
+  toggleMenuForColumn: (entry: FilterHeaderOverlayColumn) => void;
 }
 
 export const FilterHeaderOverlay = memo(function FilterHeaderOverlay({
@@ -42,7 +37,6 @@ export const FilterHeaderOverlay = memo(function FilterHeaderOverlay({
   buttons,
   closeMenu,
   dispatchFilterHeaderMenuCommand,
-  menu,
   menuModel,
   overlayHostRef,
   returnFocusToMenuTrigger,
@@ -66,7 +60,7 @@ export const FilterHeaderOverlay = memo(function FilterHeaderOverlay({
         getColumnButtonLabel={getColumnButtonLabel}
         onToggleMenu={toggleMenuForColumn}
       />
-      {menu && menuModel && activeMenuAnchor ? (
+      {activeMenuAnchor && menuModel ? (
         <FilterHeaderMenu
           key={activeMenuAnchor.id}
           anchor={activeMenuAnchor}

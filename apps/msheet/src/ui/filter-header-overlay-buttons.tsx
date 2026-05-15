@@ -24,10 +24,7 @@ interface FilterHeaderOverlayButtonsProps {
   activeMenuAnchor: FilterHeaderMenuAnchor | null;
   columns: FilterHeaderOverlayColumn[];
   getColumnButtonLabel: (headerLabel: string) => string;
-  onToggleMenu: (
-    entry: FilterHeaderOverlayColumn,
-    trigger: HTMLButtonElement,
-  ) => void;
+  onToggleMenu: (entry: FilterHeaderOverlayColumn) => void;
 }
 
 function getFilterHeaderButtonIcon(entry: FilterHeaderOverlayColumn) {
@@ -84,7 +81,7 @@ export const FilterHeaderOverlayButtons = memo(function FilterHeaderOverlayButto
             onMouseDown={(event) => event.stopPropagation()}
             onClick={(event) => {
               event.stopPropagation();
-              onToggleMenu(entry, event.currentTarget);
+              onToggleMenu(entry);
             }}
           >
             {getFilterHeaderButtonIcon(entry)}

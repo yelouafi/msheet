@@ -28,10 +28,6 @@ export interface GridSheetOverlayViewModel<
   TSort,
   TFilterMenu = unknown,
 > {
-  activeFilterHeaderButton: GridFilterHeaderButtonViewModel<
-    TFilterTarget,
-    TSort
-  > | null;
   activeFilterHeaderMenuAnchor: GridFilterHeaderMenuAnchorViewModel<
     TFilterTarget,
     TSort
@@ -94,7 +90,6 @@ export function createGridSheetOverlayViewModel<
   });
 
   return {
-    activeFilterHeaderButton,
     activeFilterHeaderMenuAnchor: activeFilterHeaderButton
       ? createGridFilterHeaderMenuAnchorViewModel(activeFilterHeaderButton)
       : null,

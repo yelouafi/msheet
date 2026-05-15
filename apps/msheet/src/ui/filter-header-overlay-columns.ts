@@ -1,7 +1,6 @@
 import type {
   GridFilterHeaderButtonViewModel,
 } from "./spreadsheet-ui-renderer";
-import { getGridFilterHeaderTargetKey } from "./spreadsheet-ui-renderer";
 import type {
   WorksheetFilterSort,
   WorksheetFilterTarget,
@@ -11,5 +10,3 @@ export type FilterHeaderOverlayColumn = GridFilterHeaderButtonViewModel<
   WorksheetFilterTarget,
   WorksheetFilterSort
 >;
-
-export const getFilterHeaderTargetKey = getGridFilterHeaderTargetKey;

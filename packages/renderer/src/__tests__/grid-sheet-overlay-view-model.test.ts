@@ -83,7 +83,6 @@ describe("grid sheet overlay view model", () => {
       },
       targetKey: "range:sheet-1",
     }]);
-    expect(model.activeFilterHeaderButton).toBe(model.filterHeaderButtons[0]);
     expect(model.activeFilterHeaderMenuAnchor).toEqual({
       button: model.filterHeaderButtons[0],
       id: "filter-header-menu-anchor:range:sheet-1:3",

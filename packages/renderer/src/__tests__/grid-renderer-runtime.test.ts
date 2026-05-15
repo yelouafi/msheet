@@ -198,9 +198,6 @@ describe("grid renderer runtime", () => {
       },
       targetKey: "range:sheet-1",
     });
-    expect(runtime.sheetOverlayModel.activeFilterHeaderButton).toBe(
-      runtime.sheetOverlayModel.filterHeaderButtons[0],
-    );
     expect(runtime.sheetOverlayModel.activeFilterHeaderMenuAnchor?.button).toBe(
       runtime.sheetOverlayModel.filterHeaderButtons[0],
     );
