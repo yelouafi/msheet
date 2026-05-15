@@ -158,7 +158,7 @@ describe("grid runtime", () => {
     )).toEqual({ row: 0, col: 0 });
   });
 
-  it("derives the renderer model from session and runtime window state", () => {
+  it("derives the renderer model from session and runtime window state", async () => {
     const runtime = createGridRuntime<
       TestRootElement,
       TestCanvasSurface,
@@ -176,7 +176,10 @@ describe("grid runtime", () => {
       rows: 4,
     });
     const session = createTestRendererSession();
-    let viewportChanges = 0;
+    const snapshots: unknown[] = [];
+    const unsubscribe = runtime.subscribeRendererModel(() => {
+      snapshots.push(runtime.getRendererModel());
+    });
 
     runtime.mount({
       canvasElement: createTestCanvasSurface(),
@@ -189,9 +192,6 @@ describe("grid runtime", () => {
     const rendererModel = runtime.updateFromSession({
       cols: 4,
       layout,
-      onViewportChange: () => {
-        viewportChanges += 1;
-      },
       paintCacheKey: "font-v1",
       rows: 4,
       session,
@@ -208,11 +208,12 @@ describe("grid runtime", () => {
       rendererModel.frameModel.visibleWindow,
     );
     expect(rendererModel.viewportCanvasModel.paintCacheKey).toBe("font-v1");
+    await flushRuntimeMicrotasks();
+    expect(snapshots).toEqual([rendererModel]);
 
     runtime.syncWindowHostState({
       attached: true,
     });
-    viewportChanges = 0;
     const beforeScroll = runtime.getRendererModel();
 
     expect(runtime.syncActiveCellIntoView({
@@ -221,13 +222,19 @@ describe("grid runtime", () => {
         row: 3,
       },
     })).toBe(true);
-    expect(viewportChanges).toBe(1);
     expect(runtime.getRendererModel()).not.toBe(beforeScroll);
     expect(runtime.getRendererModel()?.gridWindow.renderTransaction.viewport)
       .toMatchObject({
         scrollLeft: 190,
         scrollTop: 0,
       });
+
+    await flushRuntimeMicrotasks();
+    expect(snapshots).toEqual([
+      rendererModel,
+      runtime.getRendererModel(),
+    ]);
+    unsubscribe();
   });
 
   it("publishes sheet overlay model updates", async () => {

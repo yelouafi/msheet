@@ -1,7 +1,6 @@
 import {
   useLayoutEffect,
   useMemo,
-  useReducer,
   useRef,
 } from "react";
 import { useActiveSheetLayoutMetrics } from "./layout/use-active-sheet-layout-metrics";
@@ -26,6 +25,7 @@ import { useSpreadsheetStore } from "../store/spreadsheet-store";
 import {
   useGridRuntime,
   useGridRuntimeContextMenuState,
+  useGridRuntimeRendererModel,
   useGridRuntimeSheetOverlayModel,
 } from "./use-grid-runtime";
 import type { GridContextMenuKind } from "./grid-context-menu-types";
@@ -80,10 +80,6 @@ export function useGridController() {
   const layout = useActiveSheetLayoutMetrics();
   const fontVersion = useDocumentFontVersion();
   const rendererStoreState = useSpreadsheetStore();
-  const [viewportRevision, markViewportChanged] = useReducer(
-    (revision: number) => revision + 1,
-    0,
-  );
   const gridKeyboardClipboardHandlers = useGridKeyboardClipboardHandlers({
     gridRef,
     onCloseContextMenu: closeContextMenu,
@@ -108,7 +104,7 @@ export function useGridController() {
     fontVersion,
     resolveMeasuredDisplay,
   });
-  const rendererRuntimeModel = useMemo(
+  const rendererRuntimeFallbackModel = useMemo(
     () => gridRuntime.updateFromSession<
       CellReadModel,
       CellReadContext,
@@ -123,7 +119,6 @@ export function useGridController() {
         session: gridRendererSession,
       },
       layout,
-      onViewportChange: markViewportChanged,
       paintCacheKey: fontVersion,
       rows,
       session: gridRendererSession,
@@ -139,8 +134,11 @@ export function useGridController() {
       layout,
       rendererStoreState,
       rows,
-      viewportRevision,
     ],
+  );
+  const rendererRuntimeModel = useGridRuntimeRendererModel(
+    gridRuntime,
+    rendererRuntimeFallbackModel,
   );
   const gridWindow = rendererRuntimeModel.gridWindow;
   const pointModel = rendererRuntimeModel.surfaceResolverModel;

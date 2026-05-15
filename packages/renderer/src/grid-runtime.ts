@@ -116,6 +116,8 @@ export type GridRuntimeSheetOverlayModel = GridSheetOverlayViewModel<
   unknown,
   unknown
 >;
+export type GridRuntimeRendererModel = GridRendererRuntimeModel;
+export type GridRuntimeRendererModelListener = () => void;
 export type GridRuntimeSheetOverlayModelListener = () => void;
 export interface GridRuntimeContextMenuState<TContextMenuKind = unknown> {
   kind: TContextMenuKind;
@@ -246,7 +248,6 @@ export interface GridRuntimeSessionUpdateInput<
     "state"
   >;
   layout: GridLayoutMetrics;
-  onViewportChange?: () => void;
   overscan?: LayoutOverscan;
   paintCacheKey?: unknown;
   rows: number;
@@ -434,6 +435,9 @@ export interface GridRuntime<
   subscribeContextMenuState: (
     listener: GridRuntimeContextMenuStateListener,
   ) => () => void;
+  subscribeRendererModel: (
+    listener: GridRuntimeRendererModelListener,
+  ) => () => void;
   subscribeSheetOverlayModel: (
     listener: GridRuntimeSheetOverlayModelListener,
   ) => () => void;
@@ -556,8 +560,11 @@ export function createGridRuntime<
   let contextMenuState: GridRuntimeContextMenuState | null = null;
   const contextMenuStateListeners =
     new Set<GridRuntimeContextMenuStateListener>();
+  const rendererModelListeners =
+    new Set<GridRuntimeRendererModelListener>();
   const sheetOverlayModelListeners =
     new Set<GridRuntimeSheetOverlayModelListener>();
+  let rendererModelNotificationQueued = false;
   let sheetOverlayModelNotificationQueued = false;
   let runtimeRootInteractionSystem: GridRuntimeRootInteractionSystem<
     TRootMouseEvent,
@@ -918,6 +925,8 @@ export function createGridRuntime<
       overlayHostElement = null;
       refreshRendererModel = null;
       rendererModel = null;
+      rendererModelListeners.clear();
+      rendererModelNotificationQueued = false;
       sheetOverlayModelListeners.clear();
       sheetOverlayModelNotificationQueued = false;
       runtimeRootInteractionSystem = null;
@@ -975,6 +984,13 @@ export function createGridRuntime<
         contextMenuStateListeners.delete(listener);
       };
     },
+    subscribeRendererModel: (listener) => {
+      if (status === "disposed") return () => undefined;
+      rendererModelListeners.add(listener);
+      return () => {
+        rendererModelListeners.delete(listener);
+      };
+    },
     subscribeSheetOverlayModel: (listener) => {
       if (status === "disposed") return () => undefined;
       sheetOverlayModelListeners.add(listener);
@@ -1020,6 +1036,7 @@ export function createGridRuntime<
           TContextMenuModel
         >(nextInput);
         rendererModel = nextModel;
+        requestRendererModelNotification();
         if (notifySheetOverlay) {
           requestSheetOverlayModelNotification();
         }
@@ -1070,6 +1087,7 @@ export function createGridRuntime<
           TContextMenuModel
         >(nextInput);
         rendererModel = nextModel;
+        requestRendererModelNotification();
         if (notifySheetOverlay) {
           requestSheetOverlayModelNotification();
         }
@@ -1160,10 +1178,7 @@ export function createGridRuntime<
         chrome: input.chrome,
         cols: input.cols,
         layout: input.layout,
-        onViewportChange: () => {
-          input.onViewportChange?.();
-          refreshRendererModel?.();
-        },
+        onViewportChange: () => refreshRendererModel?.(),
         overscan: input.overscan,
         rows: input.rows,
       }),
@@ -1190,6 +1205,26 @@ export function createGridRuntime<
       getGridClientRectHost(rootElement),
       viewport,
     );
+  }
+
+  function requestRendererModelNotification(): void {
+    if (
+      status === "disposed"
+      || rendererModelNotificationQueued
+      || rendererModelListeners.size === 0
+    ) {
+      return;
+    }
+
+    rendererModelNotificationQueued = true;
+    scheduleMicrotask(() => {
+      rendererModelNotificationQueued = false;
+      if (status === "disposed") return;
+
+      for (const listener of Array.from(rendererModelListeners)) {
+        listener();
+      }
+    });
   }
 
   function requestSheetOverlayModelNotification(): void {

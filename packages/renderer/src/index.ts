@@ -523,6 +523,8 @@ export {
   type GridRuntimeContextMenuState,
   type GridRuntimeContextMenuStateListener,
   type GridRuntimeMountInput,
+  type GridRuntimeRendererModel,
+  type GridRuntimeRendererModelListener,
   type GridRuntimeRepaintCallback,
   type GridRuntimeRepaintCancel,
   type GridRuntimeRepaintScheduler,

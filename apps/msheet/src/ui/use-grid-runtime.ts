@@ -11,6 +11,7 @@ import {
   type GridRuntime,
   type GridRuntimeContextMenuState,
   type GridRuntimeGlobalEventTargetName,
+  type GridRuntimeRendererModel,
   type GridRuntimeSheetOverlayModel,
 } from "./spreadsheet-ui-renderer";
 import type {
@@ -109,6 +110,33 @@ export function useGridRuntimeSheetOverlayModel<
 
   return useSyncExternalStore(
     runtime.subscribeSheetOverlayModel,
+    getSnapshot,
+    getServerSnapshot,
+  );
+}
+
+export function useGridRuntimeRendererModel<
+  TRendererModel extends GridRuntimeRendererModel,
+>(
+  runtime: SpreadsheetGridRuntime,
+  fallback: TRendererModel,
+): TRendererModel {
+  const getSnapshot = useCallback(
+    () =>
+      (runtime.getRendererModel() as TRendererModel | null)
+      ?? fallback,
+    [
+      fallback,
+      runtime,
+    ],
+  );
+  const getServerSnapshot = useCallback(
+    () => fallback,
+    [fallback],
+  );
+
+  return useSyncExternalStore(
+    runtime.subscribeRendererModel,
     getSnapshot,
     getServerSnapshot,
   );
