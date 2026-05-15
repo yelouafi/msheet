@@ -1,7 +1,7 @@
 import {
+  useEffect,
   useMemo,
   useRef,
-  useState,
   type RefObject,
 } from "react";
 import type { AutofillPlan, CellCoord } from "./spreadsheet-ui-session";
@@ -23,23 +23,23 @@ type GetCellFromPoint = (
 interface UseGridAutofillDragOptions {
   gridRef: RefObject<HTMLDivElement | null>;
   getCellFromPoint: GetCellFromPoint;
+  setFillPreview: (preview: GridFrameFillPreview | null) => void;
 }
 
 interface GridAutofillDragControllerContext {
   autofillStore: ReturnType<typeof useGridAutofillStoreBridge>;
   getCellFromPoint: GetCellFromPoint;
   gridRef: RefObject<HTMLDivElement | null>;
-  setFillPreview: (preview: AutofillPlan | null) => void;
+  setFillPreview: (preview: GridFrameFillPreview | null) => void;
 }
 
 export function useGridAutofillDrag({
   gridRef,
   getCellFromPoint,
+  setFillPreview,
 }: UseGridAutofillDragOptions): {
-  fillPreview: GridFrameFillPreview | null;
   startFillDrag: () => boolean;
 } & GridRootWindowDragController {
-  const [fillPreview, setFillPreview] = useState<AutofillPlan | null>(null);
   const autofillStore = useGridAutofillStoreBridge();
   const controllerContextRef = useRef<GridAutofillDragControllerContext>({
     autofillStore,
@@ -53,6 +53,11 @@ export function useGridAutofillDrag({
     gridRef,
     setFillPreview,
   };
+  useEffect(() => {
+    return () => {
+      setFillPreview(null);
+    };
+  }, [setFillPreview]);
   const autofillController = useMemo<GridAutofillDragController<
     MouseEvent,
     KeyboardEvent
@@ -65,7 +70,6 @@ export function useGridAutofillDrag({
   );
 
   return {
-    fillPreview,
     onWindowKeyDown: autofillController.onWindowKeyDown,
     onWindowMouseMove: autofillController.onWindowMouseMove,
     onWindowMouseUp: autofillController.onWindowMouseUp,

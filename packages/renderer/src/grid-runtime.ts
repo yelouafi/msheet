@@ -9,6 +9,7 @@ import {
   type GridRendererRuntimeInput,
   type GridRendererRuntimeModel,
 } from "./grid-renderer-runtime";
+import type { GridFrameFillPreview } from "./grid-frame-snapshot";
 import type { GridSheetOverlayViewModel } from "./grid-sheet-overlay-view-model";
 import type { TableResizePreview } from "./table-resize-overlay";
 import type { GridCanvasSurface } from "./canvas";
@@ -378,6 +379,7 @@ export interface GridRuntime<
     TCanvasElement,
     TOverlayHostElement
   >;
+  getFillPreview: () => GridFrameFillPreview | null;
   getTableResizePreview: () => TableResizePreview | null;
   getViewportFallbackSize: () => GridViewportSizeSnapshot;
   isScrollbarOverlayVisible: () => boolean;
@@ -391,6 +393,7 @@ export interface GridRuntime<
   ) => void;
   repaint: () => boolean;
   openContextMenu: (state: GridRuntimeContextMenuState) => boolean;
+  setFillPreview: (preview: GridFrameFillPreview | null) => boolean;
   setTableResizePreview: (preview: TableResizePreview | null) => boolean;
   showScrollbarOverlay: () => boolean;
   subscribeContextMenuState: (
@@ -482,6 +485,7 @@ export function createGridRuntime<
   let detachRootKeyboardClipboardListeners: (() => void) | null = null;
   let detachRootScrollInteractionListeners: (() => void) | null = null;
   let detachViewportSizeListeners: (() => void) | null = null;
+  let fillPreview: GridFrameFillPreview | null = null;
   let keyboardClipboardController:
     | GridRuntimeKeyboardClipboardController<TKeyboardEvent, TClipboardEvent>
     | null = null;
@@ -809,6 +813,17 @@ export function createGridRuntime<
     flushScheduledRepaint();
     return true;
   };
+  const setFillPreview = (
+    preview: GridFrameFillPreview | null,
+  ): boolean => {
+    if (status === "disposed") return false;
+    if (isSameFillPreview(fillPreview, preview)) return false;
+
+    fillPreview = preview;
+    refreshRendererModel?.({ notifySheetOverlay: false });
+    flushScheduledRepaint();
+    return true;
+  };
 
   return {
     attachCanvasElement,
@@ -833,6 +848,7 @@ export function createGridRuntime<
       detachRootScrollInteractionListeners = null;
       detachViewportSizeListeners?.();
       detachViewportSizeListeners = null;
+      fillPreview = null;
       clearCanvasSurfaceCursor();
       canvasElement = null;
       canvasSurfaceController = null;
@@ -876,6 +892,7 @@ export function createGridRuntime<
       rootElement,
       status,
     }),
+    getFillPreview: () => fillPreview,
     getTableResizePreview: () => tableResizePreview,
     getViewportFallbackSize,
     isScrollbarOverlayVisible,
@@ -888,6 +905,7 @@ export function createGridRuntime<
     },
     openContextMenu,
     repaint,
+    setFillPreview,
     setTableResizePreview,
     showScrollbarOverlay,
     subscribeContextMenuState: (listener) => {
@@ -994,6 +1012,7 @@ export function createGridRuntime<
         : undefined,
       input: {
         ...input.input,
+        fillPreview,
         tableResizePreview,
       },
     };
@@ -1543,6 +1562,19 @@ function isSameTableResizePreview(
     && current.bounds.topLeft.col === next.bounds.topLeft.col
     && current.bounds.bottomRight.row === next.bounds.bottomRight.row
     && current.bounds.bottomRight.col === next.bounds.bottomRight.col;
+}
+
+function isSameFillPreview(
+  current: GridFrameFillPreview | null,
+  next: GridFrameFillPreview | null,
+): boolean {
+  if (current === next) return true;
+  if (!current || !next) return false;
+
+  return current.expanded.topLeft.row === next.expanded.topLeft.row
+    && current.expanded.topLeft.col === next.expanded.topLeft.col
+    && current.expanded.bottomRight.row === next.expanded.bottomRight.row
+    && current.expanded.bottomRight.col === next.expanded.bottomRight.col;
 }
 
 function assertNotDisposed(status: GridRuntimeStatus) {

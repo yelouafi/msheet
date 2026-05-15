@@ -42,7 +42,6 @@ We have removed the old app-side renderer store adapter path. The current call s
 
 ```ts
 createGridRendererInputFromSession(gridRendererSession, {
-  fillPreview,
   gridWindow,
   layout,
 });
@@ -259,7 +258,7 @@ Session owns the questions about selected whole rows/columns, adjacent hidden ax
 Now that the first argument is honest, inspect the remaining params:
 
 - `cells`: no longer passed as a React-side renderer input; the app-specific cell display/overflow helpers still live behind the session adapter.
-- `fillPreview`: likely renderer/runtime interaction state.
+- `fillPreview`: no longer passed into `createGridRendererInputFromSession`; the grid runtime owns this drag preview state and refreshes/repaints its renderer model when the autofill drag controller updates it.
 - `freeze`: no longer passed separately into `createGridRendererInputFromSession`; renderer input now uses `gridWindow.renderTransaction.freeze`. The active-sheet freeze metrics are derived by renderer/session helpers when building the window-state input.
 - `gridWindow` and `layout`: React still hosts the window hook and passes layout/viewport runtime plumbing, but the window-state input is now assembled and synced through renderer/session helpers. Renderer also owns the default grid chrome dimensions and default overscan. Long term, window/scroll runtime ownership should move fully renderer-side.
 - `tableResizePreview`: no longer passed into `createGridRendererInputFromSession`; the grid runtime owns this drag preview state and refreshes/repaints its renderer model when the table-resize drag controller updates it.

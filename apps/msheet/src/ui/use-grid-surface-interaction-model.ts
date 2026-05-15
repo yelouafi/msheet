@@ -6,9 +6,9 @@ import type {
 } from "./spreadsheet-ui-session";
 import type { GridContextMenuRuntimeState } from "./grid-context-menu-types";
 import type {
-  GridFrameFillPreview,
   GridRendererInput,
   GridWindowModel,
+  GridFrameFillPreview,
   TableResizePreview,
 } from "./spreadsheet-ui-renderer";
 import {
@@ -56,6 +56,7 @@ interface UseGridSurfaceDragModelInput {
   gridRef: RefObject<HTMLDivElement | null>;
   layout: GridLayoutMetrics;
   pointModel: GridSurfacePointModel;
+  setFillPreview: (preview: GridFrameFillPreview | null) => void;
   setTableResizePreview: (preview: TableResizePreview | null) => void;
 }
 
@@ -67,7 +68,6 @@ export interface GridSurfaceInteractionModel {
 
 export interface GridSurfaceDragModel {
   autofillDragController: ReturnType<typeof useGridAutofillDrag>;
-  fillPreview: GridFrameFillPreview | null;
   startFillDrag: () => boolean;
   startTableResizeDrag: (table: SpreadsheetTable) => boolean;
   tableResizeDragController: ReturnType<typeof useTableResizeDrag>;
@@ -89,6 +89,7 @@ export function useGridSurfaceDragModel({
   gridRef,
   layout,
   pointModel,
+  setFillPreview,
   setTableResizePreview,
 }: UseGridSurfaceDragModelInput): GridSurfaceDragModel {
   const tableResizeDragController = useTableResizeDrag({
@@ -100,12 +101,12 @@ export function useGridSurfaceDragModel({
   const autofillDragController = useGridAutofillDrag({
     gridRef,
     getCellFromPoint: pointModel.getCellFromPoint,
+    setFillPreview,
   });
 
   return useMemo(
     () => ({
       autofillDragController,
-      fillPreview: autofillDragController.fillPreview,
       startFillDrag: autofillDragController.startFillDrag,
       startTableResizeDrag: tableResizeDragController.startTableResizeDrag,
       tableResizeDragController,

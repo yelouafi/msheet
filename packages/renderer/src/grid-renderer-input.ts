@@ -143,7 +143,7 @@ export interface CreateGridRendererInput<
   cells: GridRendererInputCells<TReadModel, TReadContext>;
   clipboard: GridRendererInputClipboardInput;
   fill: GridFrameFillModel;
-  fillPreview: GridFrameFillPreview | null;
+  fillPreview?: GridFrameFillPreview | null;
   freeze: GridRendererInput<
     TReadModel,
     TReadContext,
@@ -184,7 +184,7 @@ export function createGridRendererInput<
   cells,
   clipboard,
   fill,
-  fillPreview,
+  fillPreview = null,
   freeze,
   gridWindow,
   headers,

@@ -11,7 +11,6 @@ import type {
 } from "./spreadsheet-ui-session";
 import {
   createGridRendererInputFromSession,
-  type GridFrameFillPreview,
   type GridRendererInput,
   type GridWindowModel,
 } from "./spreadsheet-ui-renderer";
@@ -25,13 +24,11 @@ export type AppGridRendererInput = GridRendererInput<
 >;
 
 export interface UseGridRendererInputOptions {
-  fillPreview: GridFrameFillPreview | null;
   gridWindow: GridWindowModel;
   layout: GridLayoutMetrics;
 }
 
 export function useGridRendererInput({
-  fillPreview,
   gridWindow,
   layout,
 }: UseGridRendererInputOptions): AppGridRendererInput {
@@ -39,12 +36,10 @@ export function useGridRendererInput({
 
   return useMemo(
     () => createGridRendererInputFromSession(gridRendererSession, {
-      fillPreview,
       gridWindow,
       layout,
     }),
     [
-      fillPreview,
       gridWindow.renderTransaction,
       gridWindow.visibleWindow,
       layout,

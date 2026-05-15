@@ -224,7 +224,6 @@ describe("grid renderer session", () => {
     });
 
     const input = createGridRendererInputFromSession(createSession(), {
-      fillPreview: null,
       gridWindow: {
         renderTransaction,
         visibleWindow: renderTransaction.cellPanes[0]!.window,

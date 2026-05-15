@@ -314,6 +314,40 @@ describe("grid runtime", () => {
       .toBeNull();
   });
 
+  it("owns fill preview and refreshes the renderer model", () => {
+    const runtime = createGridRuntime<
+      { kind: "root" },
+      TestCanvasSurface,
+      { kind: "overlay" }
+    >();
+
+    runtime.mount({
+      canvasElement: createTestCanvasSurface(),
+      rootElement: { kind: "root" },
+    });
+
+    const rendererModel = runtime.update({
+      getGrid: () => null,
+      input: createRendererInput(),
+      paintCacheKey: "font-v1",
+    });
+    expect(runtime.getFillPreview()).toBeNull();
+
+    const preview = {
+      expanded: createBounds(0, 0, 2, 0),
+    };
+    expect(runtime.setFillPreview(preview)).toBe(true);
+    expect(runtime.getFillPreview()).toBe(preview);
+    expect(runtime.getRendererModel()).not.toBe(rendererModel);
+
+    expect(runtime.setFillPreview({
+      expanded: createBounds(0, 0, 2, 0),
+    })).toBe(false);
+
+    expect(runtime.setFillPreview(null)).toBe(true);
+    expect(runtime.getFillPreview()).toBeNull();
+  });
+
   it("owns scrollbar overlay visibility timing", () => {
     const hideCallbacks: {
       callback: () => void;

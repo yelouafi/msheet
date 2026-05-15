@@ -201,6 +201,7 @@ export type CreateGridRendererInputFromSessionOptions<
   | "cells"
   | "clipboard"
   | "fill"
+  | "fillPreview"
   | "freeze"
   | "headers"
   | "referenceHighlights"
