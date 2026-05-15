@@ -1,21 +1,24 @@
 import { GridContextMenu } from "./GridContextMenu";
-import type { GridContextMenuState } from "./grid-context-menu-types";
+import type {
+  GridContextMenuModel,
+  GridContextMenuState,
+} from "./grid-context-menu-types";
 import { useGridContextMenuActions } from "./use-grid-context-menu-actions";
-import { useGridContextMenuModel } from "./use-grid-context-menu-model";
 
 interface GridContextMenuLayerProps {
   contextMenu: GridContextMenuState | null;
+  model: GridContextMenuModel | null;
   onClose: () => void;
 }
 
 export function GridContextMenuLayer({
   contextMenu,
+  model,
   onClose,
 }: GridContextMenuLayerProps) {
-  const contextMenuModel = useGridContextMenuModel(contextMenu?.kind ?? null);
-  const contextMenuActions = useGridContextMenuActions(contextMenuModel);
+  const contextMenuActions = useGridContextMenuActions(model);
 
-  if (!contextMenu || !contextMenuModel) return null;
+  if (!contextMenu || !model) return null;
 
   return (
     <GridContextMenu
@@ -23,7 +26,7 @@ export function GridContextMenuLayer({
       y={contextMenu.y}
       kind={contextMenu.kind}
       onClose={onClose}
-      {...contextMenuModel}
+      {...model}
       {...contextMenuActions}
     />
   );

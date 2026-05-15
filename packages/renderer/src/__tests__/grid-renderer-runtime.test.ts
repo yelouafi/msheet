@@ -143,11 +143,24 @@ describe("grid renderer runtime", () => {
       scrollTop: 0,
     };
     const runtime = createGridRendererRuntimeModel({
+      contextMenu: {
+        kind: "cell" as const,
+        session: {
+          getGridContextMenuModel: (kind: "cell") => ({
+            id: `context-menu:${kind}`,
+            kind,
+          }),
+        },
+      },
       getGrid: () => grid,
       input: rendererInput,
       paintCacheKey: "font-v1",
     });
 
+    expect(runtime.contextMenuModel).toEqual({
+      id: "context-menu:cell",
+      kind: "cell",
+    });
     expect(runtime.frameModels.frameModel).toBe(runtime.frameModel);
     expect(runtime.frameModels.interactionFrameModel).toBe(
       runtime.interactionFrameModel,

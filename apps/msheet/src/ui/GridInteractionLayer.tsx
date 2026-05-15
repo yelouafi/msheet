@@ -3,7 +3,10 @@ import { CellEditor } from "./CellEditor";
 import { FilterHeaderOverlay, type FilterHeaderOverlayProps } from "./FilterHeaderOverlay";
 import { GridContextMenuLayer } from "./GridContextMenuLayer";
 import { TableTotalRowOverlay, type TableTotalRowOverlayProps } from "./TableTotalRowOverlay";
-import type { GridContextMenuState } from "./grid-context-menu-types";
+import type {
+  GridContextMenuModel,
+  GridContextMenuState,
+} from "./grid-context-menu-types";
 import {
   type GridInteractionLayerHostModel,
   type GridWindowModel,
@@ -17,6 +20,7 @@ export interface GridInteractionLayerSheetOverlayProps {
 
 interface GridInteractionLayerProps {
   contextMenu: GridContextMenuState | null;
+  contextMenuModel: GridContextMenuModel | null;
   gridWindow: GridWindowModel;
   host: GridInteractionLayerHostModel;
   layout: GridLayoutMetrics;
@@ -26,6 +30,7 @@ interface GridInteractionLayerProps {
 
 export const GridInteractionLayer = memo(function GridInteractionLayer({
   contextMenu,
+  contextMenuModel,
   gridWindow,
   host,
   layout,
@@ -54,6 +59,7 @@ export const GridInteractionLayer = memo(function GridInteractionLayer({
       />
       <GridContextMenuLayer
         contextMenu={contextMenu}
+        model={contextMenuModel}
         onClose={onCloseContextMenu}
       />
     </div>

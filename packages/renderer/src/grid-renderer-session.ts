@@ -83,6 +83,10 @@ export interface GridRendererSessionDisplaySettings {
   thousandsSeparator: string;
 }
 
+export interface GridRendererContextMenuSession<TContextMenuKind, TContextMenuModel> {
+  getGridContextMenuModel: (kind: TContextMenuKind) => TContextMenuModel;
+}
+
 export interface GridRendererSession {
   getActiveReferenceHighlights: () => readonly ReferenceHighlight[];
   getActiveFilterHeaderMenuSource: () => GridRendererSessionFilterHeaderMenuInput | null;
@@ -113,6 +117,17 @@ export interface GridRendererSession {
   setActiveFilterHeaderMenuSource: (
     source: GridRendererSessionFilterHeaderMenuInput | null,
   ) => void;
+}
+
+export function createGridRendererContextMenuModelFromSession<
+  TContextMenuKind,
+  TContextMenuModel,
+>(
+  session: GridRendererContextMenuSession<TContextMenuKind, TContextMenuModel> | null | undefined,
+  kind: TContextMenuKind | null | undefined,
+): TContextMenuModel | null {
+  if (!session || kind == null) return null;
+  return session.getGridContextMenuModel(kind);
 }
 
 export interface GridRendererSessionCellsSource<

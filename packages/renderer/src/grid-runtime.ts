@@ -404,18 +404,23 @@ export interface GridRuntime<
     TFilterTarget extends GridFilterHeaderTarget = GridFilterHeaderTarget,
     TSort = unknown,
     TFilterMenu = unknown,
+    TContextMenuKind = never,
+    TContextMenuModel = unknown,
   >(
     input: GridRendererRuntimeInput<
       TReadModel,
       TReadContext,
       TFilterTarget,
       TSort,
-      TFilterMenu
+      TFilterMenu,
+      TContextMenuKind,
+      TContextMenuModel
     >,
   ) => GridRendererRuntimeModel<
     TFilterTarget,
     TSort,
-    TFilterMenu
+    TFilterMenu,
+    TContextMenuModel
   >;
 }
 
@@ -838,13 +843,17 @@ export function createGridRuntime<
       TFilterTarget extends GridFilterHeaderTarget = GridFilterHeaderTarget,
       TSort = unknown,
       TFilterMenu = unknown,
+      TContextMenuKind = never,
+      TContextMenuModel = unknown,
     >(
       input: GridRendererRuntimeInput<
         TReadModel,
         TReadContext,
         TFilterTarget,
         TSort,
-        TFilterMenu
+        TFilterMenu,
+        TContextMenuKind,
+        TContextMenuModel
       >,
     ) => {
       assertNotDisposed(status);
@@ -853,7 +862,9 @@ export function createGridRuntime<
         TReadContext,
         TFilterTarget,
         TSort,
-        TFilterMenu
+        TFilterMenu,
+        TContextMenuKind,
+        TContextMenuModel
       >(input);
       rendererModel = nextModel;
       requestSheetOverlayModelNotification();

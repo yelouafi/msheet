@@ -27,6 +27,10 @@ import {
 } from "./grid-surface-interaction-model";
 import type { GridRendererInput } from "./grid-renderer-input";
 import {
+  createGridRendererContextMenuModelFromSession,
+  type GridRendererContextMenuSession,
+} from "./grid-renderer-session";
+import {
   createGridSheetOverlayViewModel,
   type GridSheetOverlayViewModel,
 } from "./grid-sheet-overlay-view-model";
@@ -43,7 +47,13 @@ export interface GridRendererRuntimeInput<
   TFilterTarget extends GridFilterHeaderTarget = GridFilterHeaderTarget,
   TSort = unknown,
   TFilterMenu = unknown,
+  TContextMenuKind = never,
+  TContextMenuModel = unknown,
 > {
+  contextMenu?: GridRendererRuntimeContextMenuInput<
+    TContextMenuKind,
+    TContextMenuModel
+  >;
   getGrid: () => GridClientPointHost | null;
   input: GridRendererInput<
     TReadModel,
@@ -56,11 +66,21 @@ export interface GridRendererRuntimeInput<
   scrollbarModel?: GridRootScrollbarModel;
 }
 
+export interface GridRendererRuntimeContextMenuInput<
+  TContextMenuKind,
+  TContextMenuModel,
+> {
+  kind: TContextMenuKind | null;
+  session: GridRendererContextMenuSession<TContextMenuKind, TContextMenuModel>;
+}
+
 export interface GridRendererRuntimeModel<
   TFilterTarget extends GridFilterHeaderTarget = GridFilterHeaderTarget,
   TSort = unknown,
   TFilterMenu = unknown,
+  TContextMenuModel = unknown,
 > {
+  contextMenuModel: TContextMenuModel | null;
   frameModel: GridFrameModels["frameModel"];
   frameModels: GridFrameModels;
   gridRootHostModel: GridRootHostModel;
@@ -144,7 +164,10 @@ export function createGridRendererRuntimeModel<
   TFilterTarget extends GridFilterHeaderTarget = GridFilterHeaderTarget,
   TSort = unknown,
   TFilterMenu = unknown,
+  TContextMenuKind = never,
+  TContextMenuModel = unknown,
 >({
+  contextMenu,
   getGrid,
   input,
   paintCacheKey,
@@ -154,8 +177,10 @@ export function createGridRendererRuntimeModel<
   TReadContext,
   TFilterTarget,
   TSort,
-  TFilterMenu
->): GridRendererRuntimeModel<TFilterTarget, TSort, TFilterMenu> {
+  TFilterMenu,
+  TContextMenuKind,
+  TContextMenuModel
+>): GridRendererRuntimeModel<TFilterTarget, TSort, TFilterMenu, TContextMenuModel> {
   const frameModels = createGridFrameModelsFromRendererInput(input);
   const gridRootHostModel = createGridRootHostModel({
     layout: input.layout,
@@ -163,6 +188,10 @@ export function createGridRendererRuntimeModel<
   });
 
   return {
+    contextMenuModel: createGridRendererContextMenuModelFromSession(
+      contextMenu?.session,
+      contextMenu?.kind,
+    ),
     frameModel: frameModels.frameModel,
     frameModels,
     gridRootHostModel,

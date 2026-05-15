@@ -455,6 +455,7 @@ export {
 } from "./grid-renderer-input";
 export {
   DEFAULT_GRID_RENDER_WINDOW_OVERSCAN,
+  createGridRendererContextMenuModelFromSession,
   createGridRendererBorderOverlayKeysFromSession,
   createGridRendererCellsSourceFromSession,
   createGridRendererClipboardFromSession,
@@ -471,6 +472,7 @@ export {
   syncGridRendererWindowState,
   type CreateGridRendererInputFromSessionOptions,
   type CreateGridRendererWindowStateInputFromSessionOptions,
+  type GridRendererContextMenuSession,
   type GridRendererSession,
   type GridRendererSessionCellsInput,
   type GridRendererSessionCellsSource,
@@ -490,6 +492,7 @@ export {
   createGridRendererRuntimeSurfaceInteractionModel,
   type GridRendererRuntimeRootInteractionInput,
   type GridRendererRuntimeRootInteractionModel,
+  type GridRendererRuntimeContextMenuInput,
   type GridRendererRuntimeInput,
   type GridRendererRuntimeModel,
   type GridRendererRuntimeSurfaceInteractionInput,

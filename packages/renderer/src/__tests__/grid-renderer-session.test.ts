@@ -12,6 +12,7 @@ import {
   createGridRendererBorderOverlayKeysFromSession,
   createGridRendererCellsSourceFromSession,
   createGridRendererClipboardFromSession,
+  createGridRendererContextMenuModelFromSession,
   createGridRendererFillFromSession,
   createGridRendererFreezeFromSession,
   createGridRendererInputFromSession,
@@ -39,6 +40,27 @@ const selection: SelectionState = {
 };
 
 describe("grid renderer session", () => {
+  it("derives a context menu model from the provided session and kind", () => {
+    const session = {
+      getGridContextMenuModel: (kind: "cell" | "row") => ({
+        id: `context-menu:${kind}`,
+        kind,
+      }),
+    };
+
+    expect(createGridRendererContextMenuModelFromSession(
+      session,
+      "cell",
+    )).toEqual({
+      id: "context-menu:cell",
+      kind: "cell",
+    });
+    expect(createGridRendererContextMenuModelFromSession(
+      session,
+      null,
+    )).toBeNull();
+  });
+
   it("derives border keys, display settings, and render key from session data", () => {
     const activeTable = createTable("table-1", "sheet-1");
     const inactiveTable = createTable("table-2", "sheet-2");

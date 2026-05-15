@@ -129,6 +129,10 @@ export function useGridController() {
         gridRef.current,
         rendererInput.renderTransaction.viewport,
       ),
+      contextMenu: {
+        kind: contextMenu?.kind ?? null,
+        session: gridRendererSession,
+      },
       input: rendererInput,
       paintCacheKey: fontVersion,
       scrollbarModel: gridWindow.scrollbarModel,
@@ -138,6 +142,7 @@ export function useGridController() {
       gridRef,
       gridRuntime,
       gridWindow.scrollbarModel,
+      contextMenu?.kind,
       rendererInput,
     ],
   );
@@ -220,6 +225,7 @@ export function useGridController() {
   return {
     interactionLayerProps: {
       contextMenu,
+      contextMenuModel: rendererRuntimeModel.contextMenuModel,
       layout,
       gridWindow,
       host: rendererRuntimeModel.gridRootHostModel.interactionLayer,
