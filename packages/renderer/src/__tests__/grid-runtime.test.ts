@@ -92,6 +92,41 @@ describe("grid runtime", () => {
     expect(runtime.repaint()).toBe(true);
   });
 
+  it("uses the synced window scrollbar model when updating the renderer model", () => {
+    const runtime = createGridRuntime<
+      { kind: "root" },
+      TestCanvasSurface,
+      { kind: "overlay" }
+    >({
+      getViewportFallbackSize: () => ({
+        height: 160,
+        width: 260,
+      }),
+    });
+    const rendererInput = createRendererInput();
+
+    runtime.mount({
+      canvasElement: createTestCanvasSurface(),
+      rootElement: { kind: "root" },
+    });
+    const windowState = runtime.syncWindowState({
+      chrome,
+      cols: 4,
+      freeze: rendererInput.renderTransaction.freeze,
+      layout: rendererInput.layout,
+      rows: 4,
+    });
+
+    const rendererModel = runtime.update({
+      getGrid: () => null,
+      input: rendererInput,
+    });
+
+    expect(rendererModel.viewportCanvasModel.scrollbarModel).toBe(
+      windowState.model.scrollbarModel,
+    );
+  });
+
   it("publishes sheet overlay model updates", async () => {
     const runtime = createGridRuntime<
       { kind: "root" },

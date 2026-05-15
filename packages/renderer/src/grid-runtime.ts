@@ -37,6 +37,7 @@ import {
   type GridRootScrollbarWindowPointerEvent,
   type GridRootWheelInteractionEvent,
 } from "./grid-root-scroll-interaction-controller";
+import type { GridRootScrollbarModel } from "./grid-root-scrollbar-model";
 import type { GridRootVirtualScrollController } from "./grid-root-virtual-scroll-controller";
 import type {
   GridRootViewportStateUpdate,
@@ -525,6 +526,7 @@ export function createGridRuntime<
   let runtimeScrollInteractionController:
     | GridRuntimeScrollInteractionController
     | null = null;
+  let runtimeScrollbarModel: GridRootScrollbarModel | null = null;
   let runtimeSurfaceController: GridRuntimeSurfaceController<
     TCanvasPointerEvent,
     TCanvasMouseEvent,
@@ -779,6 +781,7 @@ export function createGridRuntime<
       rows: input.rows,
       viewport: runtimeViewportState,
     });
+    runtimeScrollbarModel = model.scrollbarModel;
 
     return {
       model,
@@ -864,6 +867,7 @@ export function createGridRuntime<
       runtimeRootInteractionSystem = null;
       runtimeScrollController = null;
       runtimeScrollInteractionController = null;
+      runtimeScrollbarModel = null;
       runtimeSurfaceController = null;
       runtimeSurfaceCursor = undefined;
       runtimeVirtualScrollController = null;
@@ -1015,6 +1019,7 @@ export function createGridRuntime<
         fillPreview,
         tableResizePreview,
       },
+      scrollbarModel: runtimeScrollbarModel ?? input.scrollbarModel,
     };
   }
 

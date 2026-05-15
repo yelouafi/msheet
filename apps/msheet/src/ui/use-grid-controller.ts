@@ -136,13 +136,11 @@ export function useGridController() {
       },
       input: rendererInput,
       paintCacheKey: fontVersion,
-      scrollbarModel: gridWindow.scrollbarModel,
     }),
     [
       fontVersion,
       gridRef,
       gridRuntime,
-      gridWindow.scrollbarModel,
       contextMenu?.kind,
       contextMenu?.x,
       contextMenu?.y,
