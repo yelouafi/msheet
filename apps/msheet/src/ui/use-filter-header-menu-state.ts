@@ -9,9 +9,6 @@ import type { WorksheetFilterTarget } from "./spreadsheet-ui-session";
 export interface FilterHeaderMenuState {
   target: WorksheetFilterTarget;
   col: number;
-  x: number;
-  y: number;
-  columnLabel: string;
   trigger: HTMLButtonElement | null;
 }
 
@@ -65,16 +62,12 @@ export function useFilterHeaderMenuState({
     entry: FilterHeaderOverlayColumn,
     trigger: HTMLButtonElement,
   ) => {
-    const rect = trigger.getBoundingClientRect();
     const next = menu?.col === entry.col
       && getFilterHeaderTargetKey(menu.target) === entry.targetKey
       ? null
       : {
           target: entry.target,
           col: entry.col,
-          x: rect.left,
-          y: rect.bottom + 4,
-          columnLabel: entry.headerLabel,
           trigger,
         };
     setActiveFilterHeaderMenuSource(next

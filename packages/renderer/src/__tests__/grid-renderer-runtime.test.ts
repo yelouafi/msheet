@@ -173,6 +173,9 @@ describe("grid renderer runtime", () => {
     expect(runtime.sheetOverlayModel.activeFilterHeaderButton).toBe(
       runtime.sheetOverlayModel.filterHeaderButtons[0],
     );
+    expect(runtime.sheetOverlayModel.activeFilterHeaderMenuAnchor?.button).toBe(
+      runtime.sheetOverlayModel.filterHeaderButtons[0],
+    );
     expect(runtime.surfaceResolverModel.getCellFromPoint(
       10 + chrome.rowHeaderWidth + 12,
       20 + chrome.columnHeaderHeight + 10,

@@ -1,4 +1,5 @@
 import { memo, useCallback } from "react";
+import type { RefObject } from "react";
 import { FilterHeaderMenu } from "./FilterHeaderMenu";
 import type {
   FilterHeaderMenuCommand,
@@ -7,15 +8,28 @@ import type {
 import { useUiStrings } from "./ui-i18n";
 import { FilterHeaderOverlayButtons } from "./filter-header-overlay-buttons";
 import type { FilterHeaderOverlayColumn } from "./filter-header-overlay-columns";
+import type {
+  GridFilterHeaderMenuAnchorViewModel,
+} from "./spreadsheet-ui-renderer";
 import type { FilterHeaderMenuState } from "./use-filter-header-menu-state";
+import type {
+  WorksheetFilterSort,
+  WorksheetFilterTarget,
+} from "./spreadsheet-ui-session";
+
+type FilterHeaderMenuAnchor = GridFilterHeaderMenuAnchorViewModel<
+  WorksheetFilterTarget,
+  WorksheetFilterSort
+>;
 
 export interface FilterHeaderOverlayProps {
-  activeMenuButton: FilterHeaderOverlayColumn | null;
+  activeMenuAnchor: FilterHeaderMenuAnchor | null;
   buttons: FilterHeaderOverlayColumn[];
   closeMenu: () => void;
   dispatchFilterHeaderMenuCommand: (command: FilterHeaderMenuCommand) => boolean;
   menu: FilterHeaderMenuState | null;
   menuModel: FilterHeaderMenuModel | null;
+  overlayHostRef: RefObject<HTMLDivElement | null>;
   returnFocusToMenuTrigger: () => void;
   toggleMenuForColumn: (
     entry: FilterHeaderOverlayColumn,
@@ -24,12 +38,13 @@ export interface FilterHeaderOverlayProps {
 }
 
 export const FilterHeaderOverlay = memo(function FilterHeaderOverlay({
-  activeMenuButton,
+  activeMenuAnchor,
   buttons,
   closeMenu,
   dispatchFilterHeaderMenuCommand,
   menu,
   menuModel,
+  overlayHostRef,
   returnFocusToMenuTrigger,
   toggleMenuForColumn,
 }: FilterHeaderOverlayProps) {
@@ -46,17 +61,17 @@ export const FilterHeaderOverlay = memo(function FilterHeaderOverlay({
   return (
     <>
       <FilterHeaderOverlayButtons
-        activeMenuButton={activeMenuButton}
+        activeMenuAnchor={activeMenuAnchor}
         columns={buttons}
         getColumnButtonLabel={getColumnButtonLabel}
         onToggleMenu={toggleMenuForColumn}
       />
-      {menu && menuModel ? (
+      {menu && menuModel && activeMenuAnchor ? (
         <FilterHeaderMenu
-          key={activeMenuButton?.id ?? `${menu.target.kind}:${menu.col}`}
-          x={menu.x}
-          y={menu.y}
-          columnLabel={menu.columnLabel}
+          key={activeMenuAnchor.id}
+          anchor={activeMenuAnchor}
+          overlayHostRef={overlayHostRef}
+          columnLabel={activeMenuAnchor.button.headerLabel}
           options={menuModel.options}
           sortColorOptions={menuModel.sortColorOptions}
           filterColorOptions={menuModel.filterColorOptions}

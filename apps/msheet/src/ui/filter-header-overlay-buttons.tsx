@@ -7,9 +7,21 @@ import {
   MoveUpIcon,
 } from "./icons";
 import type { FilterHeaderOverlayColumn } from "./filter-header-overlay-columns";
+import type {
+  GridFilterHeaderMenuAnchorViewModel,
+} from "./spreadsheet-ui-renderer";
+import type {
+  WorksheetFilterSort,
+  WorksheetFilterTarget,
+} from "./spreadsheet-ui-session";
+
+type FilterHeaderMenuAnchor = GridFilterHeaderMenuAnchorViewModel<
+  WorksheetFilterTarget,
+  WorksheetFilterSort
+>;
 
 interface FilterHeaderOverlayButtonsProps {
-  activeMenuButton: FilterHeaderOverlayColumn | null;
+  activeMenuAnchor: FilterHeaderMenuAnchor | null;
   columns: FilterHeaderOverlayColumn[];
   getColumnButtonLabel: (headerLabel: string) => string;
   onToggleMenu: (
@@ -28,7 +40,7 @@ function getFilterHeaderButtonIcon(entry: FilterHeaderOverlayColumn) {
 }
 
 export const FilterHeaderOverlayButtons = memo(function FilterHeaderOverlayButtons({
-  activeMenuButton,
+  activeMenuAnchor,
   columns,
   getColumnButtonLabel,
   onToggleMenu,
@@ -36,7 +48,7 @@ export const FilterHeaderOverlayButtons = memo(function FilterHeaderOverlayButto
   return (
     <>
       {columns.map((entry) => {
-        const menuIsActive = activeMenuButton?.id === entry.id;
+        const menuIsActive = activeMenuAnchor?.button.id === entry.id;
         const active = entry.filtered || entry.sorted;
 
         return (

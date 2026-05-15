@@ -3,6 +3,7 @@ import {
   useEffect,
   useState,
   type KeyboardEvent as ReactKeyboardEvent,
+  type RefObject,
 } from "react";
 import type {
   FilterColumnValueType,
@@ -13,7 +14,11 @@ import type {
   FilterHeaderOption,
   WorksheetFilterCriterion,
   WorksheetFilterSort,
+  WorksheetFilterTarget,
 } from "./spreadsheet-ui-session";
+import type {
+  GridFilterHeaderMenuAnchorViewModel,
+} from "./spreadsheet-ui-renderer";
 import {
   focusMenuElement,
   focusRelativeMenuElement,
@@ -35,8 +40,10 @@ import {
 } from "./filter-header-menu-utils";
 
 interface FilterHeaderMenuProps {
-  x: number;
-  y: number;
+  anchor: GridFilterHeaderMenuAnchorViewModel<
+    WorksheetFilterTarget,
+    WorksheetFilterSort
+  >;
   columnLabel: string;
   options: FilterHeaderOption[];
   sortColorOptions: FilterHeaderColorOption[];
@@ -46,14 +53,14 @@ interface FilterHeaderMenuProps {
   columnValueType: FilterColumnValueType;
   activeCriterion?: WorksheetFilterCriterion;
   activeSort?: WorksheetFilterSort;
+  overlayHostRef: RefObject<HTMLElement | null>;
   onDispatchCommand: (command: FilterHeaderMenuCommand) => boolean;
   onClose: () => void;
   onReturnFocus?: () => void;
 }
 
 export function FilterHeaderMenu({
-  x,
-  y,
+  anchor,
   columnLabel,
   options,
   sortColorOptions,
@@ -63,6 +70,7 @@ export function FilterHeaderMenu({
   columnValueType,
   activeCriterion,
   activeSort,
+  overlayHostRef,
   onDispatchCommand,
   onClose,
   onReturnFocus,
@@ -121,10 +129,10 @@ export function FilterHeaderMenu({
   });
   const [menuDismissTick, setMenuDismissTick] = useState(0);
   const { position, rootRef } = useFilterHeaderMenuPosition({
+    anchor,
     deferredSearch,
     optionsCount: options.length,
-    x,
-    y,
+    overlayHostRef,
   });
 
   const closeAndRestoreFocus = useCallback(() => {

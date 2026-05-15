@@ -84,6 +84,21 @@ describe("grid sheet overlay view model", () => {
       targetKey: "range:sheet-1",
     }]);
     expect(model.activeFilterHeaderButton).toBe(model.filterHeaderButtons[0]);
+    expect(model.activeFilterHeaderMenuAnchor).toEqual({
+      button: model.filterHeaderButtons[0],
+      id: "filter-header-menu-anchor:range:sheet-1:3",
+      kind: "filter-header-menu-anchor",
+      position: {
+        left: 278,
+        top: 28,
+      },
+      rect: {
+        height: 18,
+        left: 278,
+        top: 6,
+        width: 18,
+      },
+    });
     expect(model.tableTotalRowPicker).toMatchObject({
       activeCell: { row: 3, col: 2 },
       buttonRect: {

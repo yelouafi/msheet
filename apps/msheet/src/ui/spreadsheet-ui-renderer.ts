@@ -195,6 +195,7 @@ export {
   type GridRootWindowDragController,
   type GridFilterHeaderButtonViewModel,
   type GridFilterHeaderColumnModel,
+  type GridFilterHeaderMenuAnchorViewModel,
   type GridFilterHeaderMenuSource,
   type GridFilterHeaderModel,
   type GridFilterHeaderTarget,

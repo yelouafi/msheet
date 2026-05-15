@@ -33,8 +33,8 @@ export function useGridSheetOverlayModel(
 
   return {
     filterHeader: {
-      activeMenuButton: menu
-        ? sheetOverlayModel.activeFilterHeaderButton
+      activeMenuAnchor: menu
+        ? sheetOverlayModel.activeFilterHeaderMenuAnchor
         : null,
       buttons: sheetOverlayModel.filterHeaderButtons,
       closeMenu,

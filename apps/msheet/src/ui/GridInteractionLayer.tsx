@@ -1,4 +1,4 @@
-import { memo } from "react";
+import { memo, useRef } from "react";
 import { CellEditor } from "./CellEditor";
 import { FilterHeaderOverlay, type FilterHeaderOverlayProps } from "./FilterHeaderOverlay";
 import { GridContextMenuLayer } from "./GridContextMenuLayer";
@@ -11,7 +11,7 @@ import {
 import type { GridLayoutMetrics } from "./spreadsheet-ui-layout";
 
 export interface GridInteractionLayerSheetOverlayProps {
-  filterHeader: FilterHeaderOverlayProps;
+  filterHeader: Omit<FilterHeaderOverlayProps, "overlayHostRef">;
   tableTotalRow: TableTotalRowOverlayProps;
 }
 
@@ -32,14 +32,18 @@ export const GridInteractionLayer = memo(function GridInteractionLayer({
   sheetOverlay,
   onCloseContextMenu,
 }: GridInteractionLayerProps) {
+  const overlayHostRef = useRef<HTMLDivElement | null>(null);
+
   return (
     <div
+      ref={overlayHostRef}
       data-testid={host.testId}
       className={host.className}
       style={host.style}
     >
       <FilterHeaderOverlay
         {...sheetOverlay.filterHeader}
+        overlayHostRef={overlayHostRef}
       />
       <TableTotalRowOverlay
         {...sheetOverlay.tableTotalRow}

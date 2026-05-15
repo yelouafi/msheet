@@ -13,6 +13,7 @@ import type { GridRenderTransaction } from "./transaction";
 
 const TABLE_FILTER_BUTTON_BOTTOM_INSET = 1;
 const TABLE_FILTER_BUTTON_RIGHT_INSET = 1;
+const FILTER_HEADER_MENU_ANCHOR_GAP = 4;
 
 export type GridFilterHeaderTargetKind = "range" | "table";
 
@@ -65,6 +66,20 @@ export interface GridFilterHeaderButtonViewModel<
   sort?: TSort;
   target: TTarget;
   targetKey: string;
+}
+
+export interface GridFilterHeaderMenuAnchorViewModel<
+  TTarget extends GridFilterHeaderTarget = GridFilterHeaderTarget,
+  TSort = unknown,
+> {
+  button: GridFilterHeaderButtonViewModel<TTarget, TSort>;
+  id: string;
+  kind: "filter-header-menu-anchor";
+  position: {
+    left: number;
+    top: number;
+  };
+  rect: LayoutRect;
 }
 
 export interface CreateGridFilterHeaderButtonViewModelsInput<
@@ -134,6 +149,24 @@ export function getGridFilterHeaderTargetKey(
   return target.kind === "range"
     ? `range:${target.sheetId}`
     : `table:${target.sheetId}:${target.tableId}`;
+}
+
+export function createGridFilterHeaderMenuAnchorViewModel<
+  TTarget extends GridFilterHeaderTarget,
+  TSort,
+>(
+  button: GridFilterHeaderButtonViewModel<TTarget, TSort>,
+): GridFilterHeaderMenuAnchorViewModel<TTarget, TSort> {
+  return {
+    button,
+    id: `filter-header-menu-anchor:${button.targetKey}:${button.col}`,
+    kind: "filter-header-menu-anchor",
+    position: {
+      left: button.rect.left,
+      top: button.rect.top + button.rect.height + FILTER_HEADER_MENU_ANCHOR_GAP,
+    },
+    rect: button.rect,
+  };
 }
 
 function createFilterHeaderButtonModel({

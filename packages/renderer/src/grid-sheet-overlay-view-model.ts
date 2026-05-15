@@ -5,8 +5,10 @@ import type {
 import type { GridLayoutMetrics } from "@msheet/grid-layout";
 import {
   createGridFilterHeaderButtonViewModels,
+  createGridFilterHeaderMenuAnchorViewModel,
   getGridFilterHeaderTargetKey,
   type GridFilterHeaderModel,
+  type GridFilterHeaderMenuAnchorViewModel,
   type GridFilterHeaderMenuSource,
   type GridFilterHeaderTarget,
   type GridFilterHeaderButtonViewModel,
@@ -25,6 +27,10 @@ export interface GridSheetOverlayViewModel<
   TFilterMenu = unknown,
 > {
   activeFilterHeaderButton: GridFilterHeaderButtonViewModel<
+    TFilterTarget,
+    TSort
+  > | null;
+  activeFilterHeaderMenuAnchor: GridFilterHeaderMenuAnchorViewModel<
     TFilterTarget,
     TSort
   > | null;
@@ -76,12 +82,16 @@ export function createGridSheetOverlayViewModel<
     layout,
     renderTransaction,
   });
+  const activeFilterHeaderButton = findActiveFilterHeaderButton({
+    buttons: filterHeaderButtons,
+    source: activeFilterHeaderMenuSource,
+  });
 
   return {
-    activeFilterHeaderButton: findActiveFilterHeaderButton({
-      buttons: filterHeaderButtons,
-      source: activeFilterHeaderMenuSource,
-    }),
+    activeFilterHeaderButton,
+    activeFilterHeaderMenuAnchor: activeFilterHeaderButton
+      ? createGridFilterHeaderMenuAnchorViewModel(activeFilterHeaderButton)
+      : null,
     filterHeaderButtons,
     filterHeaderMenu,
     tableTotalRowPicker: createGridTableTotalRowOverlayViewModel<
