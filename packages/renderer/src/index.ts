@@ -82,6 +82,15 @@ export {
   type GridCellPointerDragUpdateIntent,
 } from "./cell-pointer-drag";
 export {
+  GRID_CONTEXT_MENU_WIDTH,
+  createGridContextMenuViewModel,
+  type CreateGridContextMenuViewModelInput,
+  type GridContextMenuPlacementState,
+  type GridContextMenuRootRect,
+  type GridContextMenuViewModel,
+  type GridContextMenuViewportSize,
+} from "./grid-context-menu-view-model";
+export {
   HEADER_THIN_STROKE_WIDTH,
   paintColumnHeaderCanvas,
   paintColumnHeaderCanvasContext,

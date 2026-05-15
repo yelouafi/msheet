@@ -1,8 +1,8 @@
-export const GRID_CONTEXT_MENU_WIDTH = 256;
+import { GRID_CONTEXT_MENU_WIDTH } from "./spreadsheet-ui-renderer";
+
 export const GRID_CONTEXT_MENU_SUBMENU_WIDTH = 172;
 
 const GRID_CONTEXT_MENU_VIEWPORT_PADDING = 8;
-const DEFAULT_CONTEXT_MENU_HEIGHT = 240;
 const DEFAULT_SUBMENU_HEIGHT = 160;
 const SUBMENU_VERTICAL_OFFSET = 4;
 const SUBMENU_HORIZONTAL_OVERLAP = 6;
@@ -10,14 +10,6 @@ const SUBMENU_HORIZONTAL_OVERLAP = 6;
 export interface GridContextMenuPosition {
   left: number;
   top: number;
-}
-
-interface GridContextMenuPositionInput {
-  menuHeight?: number;
-  viewportHeight: number;
-  viewportWidth: number;
-  x: number;
-  y: number;
 }
 
 interface GridContextMenuSubmenuPositionInput {
@@ -32,25 +24,6 @@ export function getInitialGridContextMenuSubmenuPosition(): GridContextMenuPosit
   return {
     left: GRID_CONTEXT_MENU_WIDTH - SUBMENU_HORIZONTAL_OVERLAP,
     top: 0,
-  };
-}
-
-export function getGridContextMenuPosition({
-  menuHeight = DEFAULT_CONTEXT_MENU_HEIGHT,
-  viewportHeight,
-  viewportWidth,
-  x,
-  y,
-}: GridContextMenuPositionInput): GridContextMenuPosition {
-  return {
-    left: Math.min(
-      viewportWidth - GRID_CONTEXT_MENU_WIDTH - GRID_CONTEXT_MENU_VIEWPORT_PADDING,
-      Math.max(GRID_CONTEXT_MENU_VIEWPORT_PADDING, x),
-    ),
-    top: Math.min(
-      viewportHeight - menuHeight - GRID_CONTEXT_MENU_VIEWPORT_PADDING,
-      Math.max(GRID_CONTEXT_MENU_VIEWPORT_PADDING, y),
-    ),
   };
 }
 

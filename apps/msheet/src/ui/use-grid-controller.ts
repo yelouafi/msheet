@@ -145,6 +145,8 @@ export function useGridController() {
       gridRuntime,
       gridWindow.scrollbarModel,
       contextMenu?.kind,
+      contextMenu?.x,
+      contextMenu?.y,
       rendererInput,
     ],
   );
@@ -226,12 +228,7 @@ export function useGridController() {
 
   return {
     interactionLayerProps: {
-      contextMenu: contextMenu && rendererRuntimeModel.contextMenuModel
-        ? {
-            model: rendererRuntimeModel.contextMenuModel,
-            state: contextMenu,
-          }
-        : null,
+      contextMenu: rendererRuntimeModel.contextMenu,
       layout,
       gridWindow,
       host: rendererRuntimeModel.gridRootHostModel.interactionLayer,

@@ -21,14 +21,14 @@ export function GridContextMenuLayer({
 
   const {
     model,
+    rootRect,
     state,
   } = contextMenu;
 
   return (
     <GridContextMenu
-      x={state.x}
-      y={state.y}
       kind={state.kind}
+      rootRect={rootRect}
       onClose={onClose}
       {...model}
       {...contextMenuActions}

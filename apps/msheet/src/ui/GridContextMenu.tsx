@@ -16,27 +16,25 @@ import {
 import { GridContextMenuClipboardSection } from "./grid-context-menu-clipboard-section";
 import { GridContextMenuSeparator } from "./grid-context-menu-primitives";
 import { useUiStrings } from "./ui-i18n";
-import { GRID_CONTEXT_MENU_WIDTH } from "./grid-context-menu-layout";
 import { useGridContextMenuPosition } from "./use-grid-context-menu-position";
 import { useGridContextMenuDismissal } from "./use-grid-context-menu-dismissal";
 import {
   getGridContextMenuAriaLabelKey,
 } from "./grid-context-menu-labels";
+import type { GridContextMenuRootRect } from "./spreadsheet-ui-renderer";
 
 interface GridContextMenuProps extends GridContextMenuActions {
-  x: number;
-  y: number;
   kind: GridContextMenuKind;
   clipboardMode: "copy" | "cut" | null;
+  rootRect: GridContextMenuRootRect;
   sections: readonly GridContextMenuSection[];
   onClose: () => void;
 }
 
 export function GridContextMenu({
-  x,
-  y,
   kind,
   clipboardMode,
+  rootRect,
   sections,
   onClose,
   dispatchCommand,
@@ -44,13 +42,12 @@ export function GridContextMenu({
   const { t } = useUiStrings();
   const {
     pasteSpecialRef,
-    position,
     rootRef,
     setSubmenuOpen,
     submenuOpen,
     submenuPosition,
     submenuRef,
-  } = useGridContextMenuPosition({ x, y });
+  } = useGridContextMenuPosition({ rootRect });
   const ariaLabel = t(getGridContextMenuAriaLabelKey(kind));
 
   useGridContextMenuDismissal({
@@ -139,9 +136,9 @@ export function GridContextMenu({
       onMouseDown={(event) => event.stopPropagation()}
       className="fixed z-[70] min-w-[256px] rounded-md border border-gray-300 bg-white p-1 shadow-[0_10px_32px_rgba(15,23,42,0.18)]"
       style={{
-        left: `${position.left}px`,
-        top: `${position.top}px`,
-        width: `${GRID_CONTEXT_MENU_WIDTH}px`,
+        left: `${rootRect.left}px`,
+        top: `${rootRect.top}px`,
+        width: `${rootRect.width}px`,
       }}
     >
       {sections.map((section, index) => (

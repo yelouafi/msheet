@@ -416,7 +416,7 @@ export interface GridRuntime<
     TFilterTarget extends GridFilterHeaderTarget = GridFilterHeaderTarget,
     TSort = unknown,
     TFilterMenu = unknown,
-    TContextMenuKind = never,
+    TContextMenuKind = unknown,
     TContextMenuModel = unknown,
   >(
     input: GridRendererRuntimeInput<
@@ -432,6 +432,7 @@ export interface GridRuntime<
     TFilterTarget,
     TSort,
     TFilterMenu,
+    TContextMenuKind,
     TContextMenuModel
   >;
 }
@@ -887,7 +888,7 @@ export function createGridRuntime<
       TFilterTarget extends GridFilterHeaderTarget = GridFilterHeaderTarget,
       TSort = unknown,
       TFilterMenu = unknown,
-      TContextMenuKind = never,
+      TContextMenuKind = unknown,
       TContextMenuModel = unknown,
     >(
       input: GridRendererRuntimeInput<
@@ -906,7 +907,10 @@ export function createGridRuntime<
             ...input,
             contextMenu: {
               ...input.contextMenu,
-              kind: contextMenuState?.kind as TContextMenuKind | null,
+              state: contextMenuState as
+                | GridRuntimeContextMenuState<TContextMenuKind>
+                | null,
+              viewportSize: getViewportFallbackSize(),
             },
           }
         : input;

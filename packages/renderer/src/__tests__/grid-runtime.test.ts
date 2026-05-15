@@ -58,7 +58,12 @@ describe("grid runtime", () => {
       { kind: "root" },
       TestCanvasSurface,
       { kind: "overlay" }
-    >();
+    >({
+      getViewportFallbackSize: () => ({
+        height: 500,
+        width: 320,
+      }),
+    });
     const rootElement = { kind: "root" } as const;
     const canvasElement = createTestCanvasSurface();
     const overlayHostElement = { kind: "overlay" } as const;
@@ -92,7 +97,12 @@ describe("grid runtime", () => {
       { kind: "root" },
       TestCanvasSurface,
       { kind: "overlay" }
-    >();
+    >({
+      getViewportFallbackSize: () => ({
+        height: 500,
+        width: 320,
+      }),
+    });
     const snapshots: unknown[] = [];
     const unsubscribe = runtime.subscribeSheetOverlayModel(() => {
       snapshots.push(runtime.getSheetOverlayModel());
@@ -140,7 +150,12 @@ describe("grid runtime", () => {
       { kind: "root" },
       TestCanvasSurface,
       { kind: "overlay" }
-    >();
+    >({
+      getViewportFallbackSize: () => ({
+        height: 500,
+        width: 320,
+      }),
+    });
     const snapshots: unknown[] = [];
     const unsubscribe = runtime.subscribeContextMenuState(() => {
       snapshots.push(runtime.getContextMenuState());
@@ -182,9 +197,21 @@ describe("grid runtime", () => {
       paintCacheKey: "font-v1",
     });
 
-    expect(rendererModel.contextMenuModel).toEqual({
-      id: "context-menu:cell",
-      kind: "cell",
+    expect(rendererModel.contextMenu).toEqual({
+      model: {
+        id: "context-menu:cell",
+        kind: "cell",
+      },
+      rootRect: {
+        left: 12,
+        top: 24,
+        width: 256,
+      },
+      state: {
+        kind: "cell",
+        x: 12,
+        y: 24,
+      },
     });
     expect(runtime.openContextMenu({
       kind: "cell",

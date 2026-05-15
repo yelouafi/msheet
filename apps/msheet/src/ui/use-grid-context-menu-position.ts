@@ -1,39 +1,24 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import {
-  getGridContextMenuPosition,
   getGridContextMenuSubmenuPosition,
   getInitialGridContextMenuSubmenuPosition,
 } from "./grid-context-menu-layout";
+import type { GridContextMenuRootRect } from "./spreadsheet-ui-renderer";
 
 interface UseGridContextMenuPositionOptions {
-  x: number;
-  y: number;
+  rootRect: GridContextMenuRootRect;
 }
 
 export function useGridContextMenuPosition({
-  x,
-  y,
+  rootRect,
 }: UseGridContextMenuPositionOptions) {
   const rootRef = useRef<HTMLDivElement>(null);
   const pasteSpecialRef = useRef<HTMLDivElement>(null);
   const submenuRef = useRef<HTMLDivElement>(null);
   const [submenuOpen, setSubmenuOpen] = useState(false);
-  const [position, setPosition] = useState({ left: x, top: y });
   const [submenuPosition, setSubmenuPosition] = useState(
     getInitialGridContextMenuSubmenuPosition,
   );
-
-  useLayoutEffect(() => {
-    if (typeof window === "undefined") return;
-
-    setPosition(getGridContextMenuPosition({
-      menuHeight: rootRef.current?.offsetHeight,
-      viewportHeight: window.innerHeight,
-      viewportWidth: window.innerWidth,
-      x,
-      y,
-    }));
-  }, [x, y]);
 
   useLayoutEffect(() => {
     if (!submenuOpen || typeof window === "undefined") return;
@@ -45,13 +30,12 @@ export function useGridContextMenuPosition({
       submenuHeight: submenuRef.current?.offsetHeight,
       triggerRect: trigger.getBoundingClientRect(),
       viewportHeight: window.innerHeight,
-      viewportWidth: window.innerWidth,
-    }));
-  }, [submenuOpen, position.left, position.top]);
+        viewportWidth: window.innerWidth,
+      }));
+  }, [rootRect.left, rootRect.top, submenuOpen]);
 
   return {
     pasteSpecialRef,
-    position,
     rootRef,
     setSubmenuOpen,
     submenuOpen,
