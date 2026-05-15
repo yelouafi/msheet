@@ -658,7 +658,6 @@ export {
   createFreezePaneDividerCommands,
   createReferenceHighlightOverlayCommands,
   createSheetOverlayButtonModel,
-  createSheetOverlayDropdownModel,
   getOverlayPaneLocalPosition,
   getOverlayPaneLocalRect,
   getOverlayPaneStickyAxes,
@@ -676,8 +675,6 @@ export {
   type PlacedOverlayCanvasCommand,
   type ReferenceHighlight,
   type ReferenceHighlightCommandInput,
-  type SheetOverlayDropdownModel,
-  type SheetOverlayDropdownModelInput,
 } from "./overlay-commands";
 export {
   FILL_HANDLE_SIZE,

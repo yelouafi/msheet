@@ -31,7 +31,6 @@ import {
 } from "./grid-viewport-canvas";
 import {
   createSheetOverlayButtonModel,
-  createSheetOverlayDropdownModel,
   getOverlayPaneLocalPosition,
   getOverlayPaneLocalRect,
   getOverlayPaneStickyAxes,
@@ -72,7 +71,6 @@ export interface GridRenderController {
   createViewportCanvasModel: typeof createGridViewportCanvasModel;
   createWindowModel: typeof createGridWindowModel;
   createSheetOverlayButtonModel: typeof createSheetOverlayButtonModel;
-  createSheetOverlayDropdownModel: typeof createSheetOverlayDropdownModel;
   getGridOverlayViewportRect: typeof getGridOverlayViewportRect;
   getOverlayPaneLocalPosition: typeof getOverlayPaneLocalPosition;
   getOverlayPaneLocalRect: typeof getOverlayPaneLocalRect;
@@ -110,7 +108,6 @@ export function createGridRenderController(): GridRenderController {
     createViewportCanvasModel: createGridViewportCanvasModel,
     createWindowModel: createGridWindowModel,
     createSheetOverlayButtonModel,
-    createSheetOverlayDropdownModel,
     getGridOverlayViewportRect,
     getOverlayPaneLocalPosition,
     getOverlayPaneLocalRect,
