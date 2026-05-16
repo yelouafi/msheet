@@ -4,6 +4,7 @@ import type { GridContextMenuRuntimeState } from "./grid-context-menu-types";
 import {
   type GridRuntimeBodyInteractionInput,
   type GridRuntimeCellPointerInteractionInput,
+  type GridRuntimeEditorSelectionRange,
   type GridRuntimeHeaderInteractionInput,
 } from "./spreadsheet-ui-renderer";
 
@@ -21,17 +22,9 @@ export interface GridHeaderResizeController {
   onRowResizeStart: (row: number, startClientY: number, startHeight: number) => void;
 }
 
-export interface GridPointerEditorSelectionRange {
-  end: number;
-  start: number;
-}
-
 export interface GridRuntimeActionBridge {
   body: GridRuntimeBodyInteractionInput;
-  cellPointer: GridRuntimeCellPointerInteractionInput<
-    Element | null,
-    GridPointerEditorSelectionRange
-  >;
+  cellPointer: GridRuntimeCellPointerInteractionInput<Element | null>;
   focusGrid: () => void;
   header: GridRuntimeHeaderInteractionInput;
 }
@@ -64,40 +57,14 @@ export function useGridRuntimeActionBridge({
     ],
   );
   const cellPointer = useMemo<
-    GridRuntimeCellPointerInteractionInput<
-      Element | null,
-      GridPointerEditorSelectionRange
-    >
+    GridRuntimeCellPointerInteractionInput<Element | null>
   >(
     () => ({
-      beginPointerDrag: (coord, shift, additive) => {
-        const state = useSpreadsheetStore.getState();
-        const editorSelectionRange = state.isFormulaMode()
-          ? {
-              end: state.editorSelectionEnd,
-              start: state.editorSelectionStart,
-            }
-          : null;
-
-        state.pointerDownOnCell(coord, shift, additive);
-
-        return {
-          editorSelectionRange,
-          shouldRestoreEditorFocus:
-            useSpreadsheetStore.getState().pointerMode === "formulaRef",
-        };
-      },
       closeContextMenu: onCloseContextMenu,
       focusGrid: () => {
         gridRef.current?.focus();
       },
       getEditorRestoreTarget: () => document.activeElement,
-      pointerMoveToCell: (coord) => {
-        useSpreadsheetStore.getState().pointerMoveToCell(coord);
-      },
-      pointerUp: () => {
-        useSpreadsheetStore.getState().pointerUp();
-      },
       restoreEditorFocus,
     }),
     [
@@ -151,7 +118,7 @@ export function useGridRuntimeActionBridge({
 
 function restoreEditorFocus(
   target: Element | null,
-  selectionRange: GridPointerEditorSelectionRange | null,
+  selectionRange: GridRuntimeEditorSelectionRange | null,
 ) {
   if (!(target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement)) {
     return;

@@ -86,7 +86,6 @@ import {
 } from "./grid-surface-body-controller";
 import {
   createGridSurfaceCellPointerController,
-  type GridSurfaceCellPointerActions,
   type GridSurfaceCellPointerEvent,
   type GridSurfaceCellPointerWindowEvent,
 } from "./grid-surface-cell-pointer-controller";
@@ -216,10 +215,19 @@ export interface GridRuntimeBodyInteractionInput {
 }
 export type GridRuntimeBodyInteractionHandlers<TMouseEvent = unknown> =
   GridSurfaceBodyInteractionHandlers<TMouseEvent>;
-export type GridRuntimeCellPointerInteractionInput<
-  TEditorTarget,
-  TEditorSelectionRange,
-> = GridSurfaceCellPointerActions<TEditorTarget, TEditorSelectionRange>;
+export interface GridRuntimeEditorSelectionRange {
+  end: number;
+  start: number;
+}
+export interface GridRuntimeCellPointerInteractionInput<TEditorTarget> {
+  closeContextMenu: () => void;
+  focusGrid: () => void;
+  getEditorRestoreTarget: () => TEditorTarget;
+  restoreEditorFocus: (
+    target: TEditorTarget,
+    selectionRange: GridRuntimeEditorSelectionRange | null,
+  ) => void;
+}
 export interface GridRuntimeCellPointerInteractionHandlers<
   TPointerEvent = unknown,
   TWindowPointerEvent = unknown,
@@ -561,12 +569,8 @@ export interface GridRuntime<
   ) => GridRuntimeBodyInteractionHandlers<TCanvasMouseEvent>;
   createCellPointerInteractionHandlers: <
     TEditorTarget,
-    TEditorSelectionRange,
   >(
-    input: GridRuntimeCellPointerInteractionInput<
-      TEditorTarget,
-      TEditorSelectionRange
-    >,
+    input: GridRuntimeCellPointerInteractionInput<TEditorTarget>,
   ) => GridRuntimeCellPointerInteractionHandlers<
     TCanvasPointerEvent,
     TWindowPointerEvent
@@ -1093,12 +1097,8 @@ export function createGridRuntime<
   };
   const createCellPointerInteractionHandlers = <
     TEditorTarget,
-    TEditorSelectionRange,
   >(
-    input: GridRuntimeCellPointerInteractionInput<
-      TEditorTarget,
-      TEditorSelectionRange
-    >,
+    input: GridRuntimeCellPointerInteractionInput<TEditorTarget>,
   ): GridRuntimeCellPointerInteractionHandlers<
     TCanvasPointerEvent,
     TWindowPointerEvent
@@ -1108,9 +1108,39 @@ export function createGridRuntime<
         GridSurfaceCellPointerEvent,
         GridSurfaceCellPointerWindowEvent,
         TEditorTarget,
-        TEditorSelectionRange
+        GridRuntimeEditorSelectionRange
       >({
-        getActions: () => input,
+        getActions: () => ({
+          ...input,
+          beginPointerDrag: (coord, shift, additive) => {
+            const sessionState = rendererSession?.getState();
+            const shouldRestoreEditorFocus =
+              rendererSession?.isFormulaMode() ?? false;
+            const editorSelectionRange =
+              shouldRestoreEditorFocus && sessionState
+                ? {
+                    end: sessionState.editorSelectionEnd,
+                    start: sessionState.editorSelectionStart,
+                  }
+                : null;
+
+            rendererSession?.pointerDownOnCell(coord, shift, additive);
+            refreshRendererModel?.({ notifySheetOverlay: false });
+
+            return {
+              editorSelectionRange,
+              shouldRestoreEditorFocus,
+            };
+          },
+          pointerMoveToCell: (coord) => {
+            rendererSession?.pointerMoveToCell(coord);
+            refreshRendererModel?.({ notifySheetOverlay: false });
+          },
+          pointerUp: () => {
+            rendererSession?.pointerUp();
+            refreshRendererModel?.({ notifySheetOverlay: false });
+          },
+        }),
         getCellFromPoint: () => getCellFromPoint,
       });
 

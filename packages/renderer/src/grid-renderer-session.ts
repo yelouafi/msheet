@@ -67,6 +67,8 @@ export interface GridRendererSessionState {
   clipboard: GridRendererSessionClipboard | null;
   clipboardMode: "copy" | "cut" | null;
   clipboardOverlayVisible: boolean;
+  editorSelectionEnd: number;
+  editorSelectionStart: number;
   editingCell: CellCoord | null;
   editingSheetId: string | null;
   selection: SelectionState;
@@ -118,6 +120,13 @@ export interface GridRendererSession {
   isFormulaMode: () => boolean;
   extendColumnHeaderSelection: (col: number, rows: number) => boolean;
   extendRowHeaderSelection: (row: number, cols: number) => boolean;
+  pointerDownOnCell: (
+    coord: CellCoord,
+    shift?: boolean,
+    additive?: boolean,
+  ) => void;
+  pointerMoveToCell: (coord: CellCoord) => void;
+  pointerUp: () => void;
   prepareBodyContextMenuSelection: (coord: CellCoord, selected: boolean) => boolean;
   prepareColumnHeaderContextMenuSelection: (col: number, rows: number) => boolean;
   prepareRowHeaderContextMenuSelection: (row: number, cols: number) => boolean;

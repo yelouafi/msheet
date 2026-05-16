@@ -1366,15 +1366,17 @@ describe("grid runtime", () => {
       TestCanvasSurface,
       { kind: "overlay" }
     >();
-    const beginPointerDrag = vi.fn(() => ({
-      editorSelectionRange: null,
-      shouldRestoreEditorFocus: false,
-    }));
     const closeContextMenu = vi.fn();
     const focusGrid = vi.fn();
+    const pointerDownOnCell = vi.fn();
     const pointerMoveToCell = vi.fn();
     const pointerUp = vi.fn();
     const captureTarget = createTestPointerCaptureTarget();
+    const session = createTestRendererSession({
+      pointerDownOnCell,
+      pointerMoveToCell,
+      pointerUp,
+    });
 
     runtime.mount({
       canvasElement: createTestCanvasSurface(),
@@ -1383,17 +1385,23 @@ describe("grid runtime", () => {
         width: 260,
       }),
     });
-    runtime.update({
-      input: createRendererInput(),
+    runtime.updateFromSession({
+      chrome,
+      cols: 4,
+      layout: buildGridLayoutMetrics({
+        cols: 4,
+        defaultColumnWidth: 100,
+        defaultRowHeight: 24,
+        rows: 4,
+      }),
+      rows: 4,
+      session,
     });
 
     const cellPointer = runtime.createCellPointerInteractionHandlers({
-      beginPointerDrag,
       closeContextMenu,
       focusGrid,
       getEditorRestoreTarget: () => null,
-      pointerMoveToCell,
-      pointerUp,
       restoreEditorFocus: vi.fn(),
     });
     const pointerDown = createTestCellPointerEvent({
@@ -1407,7 +1415,7 @@ describe("grid runtime", () => {
     expect(cellPointer.onPointerDown(pointerDown)).toBe(true);
     expect(closeContextMenu).toHaveBeenCalledTimes(1);
     expect(pointerDown.preventDefault).toHaveBeenCalledTimes(1);
-    expect(beginPointerDrag).toHaveBeenCalledWith({ row: 0, col: 0 }, true, false);
+    expect(pointerDownOnCell).toHaveBeenCalledWith({ row: 0, col: 0 }, true, false);
     expect(focusGrid).toHaveBeenCalledTimes(1);
     expect(captureTarget.setPointerCapture).toHaveBeenCalledWith(9);
 
@@ -1427,6 +1435,64 @@ describe("grid runtime", () => {
     expect(pointerMoveToCell).toHaveBeenNthCalledWith(2, { row: 2, col: 2 });
     expect(pointerUp).toHaveBeenCalledTimes(1);
     expect(captureTarget.releasePointerCapture).toHaveBeenCalledWith(9);
+  });
+
+  it("restores editor focus from renderer-owned formula reference drags", () => {
+    const runtime = createGridRuntime<
+      TestRootElement,
+      TestCanvasSurface,
+      { kind: "overlay" }
+    >();
+    const editorTarget = { id: "editor" };
+    const focusGrid = vi.fn();
+    const pointerDownOnCell = vi.fn();
+    const restoreEditorFocus = vi.fn();
+    const session = createTestRendererSession({
+      editorSelectionEnd: 5,
+      editorSelectionStart: 2,
+      isFormulaMode: () => true,
+      pointerDownOnCell,
+    });
+
+    runtime.mount({
+      canvasElement: createTestCanvasSurface(),
+      rootElement: createTestRootElement({
+        height: 160,
+        width: 260,
+      }),
+    });
+    runtime.updateFromSession({
+      chrome,
+      cols: 4,
+      layout: buildGridLayoutMetrics({
+        cols: 4,
+        defaultColumnWidth: 100,
+        defaultRowHeight: 24,
+        rows: 4,
+      }),
+      rows: 4,
+      session,
+    });
+
+    const cellPointer = runtime.createCellPointerInteractionHandlers({
+      closeContextMenu: vi.fn(),
+      focusGrid,
+      getEditorRestoreTarget: () => editorTarget,
+      restoreEditorFocus,
+    });
+    const pointerDown = createTestCellPointerEvent({
+      clientX: chrome.rowHeaderWidth + 1,
+      clientY: chrome.columnHeaderHeight + 1,
+    });
+
+    expect(cellPointer.onPointerDown(pointerDown)).toBe(true);
+    expect(pointerDownOnCell).toHaveBeenCalledWith({ row: 0, col: 0 }, false, false);
+    expect(pointerDown.stopPropagation).toHaveBeenCalledTimes(1);
+    expect(focusGrid).not.toHaveBeenCalled();
+    expect(restoreEditorFocus).toHaveBeenCalledWith(editorTarget, {
+      end: 5,
+      start: 2,
+    });
   });
 
   it("owns header cursor and selection drag through runtime handlers", () => {
@@ -2165,8 +2231,14 @@ function createTestTable(): SpreadsheetTable {
 function createTestRendererSession({
   cells = {},
   doubleClickCell = () => undefined,
+  editorSelectionEnd = 0,
+  editorSelectionStart = 0,
   extendColumnHeaderSelection = () => true,
   extendRowHeaderSelection = () => true,
+  isFormulaMode = () => false,
+  pointerDownOnCell = () => undefined,
+  pointerMoveToCell = () => undefined,
+  pointerUp = () => undefined,
   prepareBodyContextMenuSelection = () => true,
   prepareColumnHeaderContextMenuSelection = () => true,
   prepareRowHeaderContextMenuSelection = () => true,
@@ -2184,6 +2256,8 @@ function createTestRendererSession({
     CanvasCellSourceReadModel,
     null
   >["doubleClickCell"];
+  editorSelectionEnd?: number;
+  editorSelectionStart?: number;
   extendColumnHeaderSelection?: GridRendererSessionWithCells<
     CanvasCellSourceReadModel,
     null
@@ -2192,6 +2266,22 @@ function createTestRendererSession({
     CanvasCellSourceReadModel,
     null
   >["extendRowHeaderSelection"];
+  isFormulaMode?: GridRendererSessionWithCells<
+    CanvasCellSourceReadModel,
+    null
+  >["isFormulaMode"];
+  pointerDownOnCell?: GridRendererSessionWithCells<
+    CanvasCellSourceReadModel,
+    null
+  >["pointerDownOnCell"];
+  pointerMoveToCell?: GridRendererSessionWithCells<
+    CanvasCellSourceReadModel,
+    null
+  >["pointerMoveToCell"];
+  pointerUp?: GridRendererSessionWithCells<
+    CanvasCellSourceReadModel,
+    null
+  >["pointerUp"];
   prepareBodyContextMenuSelection?: GridRendererSessionWithCells<
     CanvasCellSourceReadModel,
     null
@@ -2248,14 +2338,19 @@ function createTestRendererSession({
       clipboard: null,
       clipboardMode: null,
       clipboardOverlayVisible: false,
+      editorSelectionEnd,
+      editorSelectionStart,
       editingCell: null,
       editingSheetId: null,
       selection,
     }),
     getStoredCellData: (row, col) => cells[`${row}:${col}`],
-    isFormulaMode: () => false,
+    isFormulaMode,
     extendColumnHeaderSelection,
     extendRowHeaderSelection,
+    pointerDownOnCell,
+    pointerMoveToCell,
+    pointerUp,
     prepareBodyContextMenuSelection,
     prepareColumnHeaderContextMenuSelection,
     prepareRowHeaderContextMenuSelection,

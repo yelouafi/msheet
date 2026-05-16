@@ -3,7 +3,7 @@ import {
   getGridCellReadModel,
   getGridCellReadModels,
 } from "./grid-read-model";
-import { session } from "./spreadsheet-runtime";
+import { interaction, session } from "./spreadsheet-runtime";
 import {
   createGridRendererCellSource,
   type GridRendererCellReader,
@@ -38,10 +38,22 @@ export const gridRendererSession = new Proxy({} as AppGridRendererSession, {
         createGridRendererCellSource(
           layout,
           createGridRendererCellsSourceFromSession(
-            session,
+            gridRendererSession,
             GRID_RENDERER_CELL_READER,
           ),
         );
+    }
+
+    if (property === "pointerDownOnCell") {
+      return interaction.pointerDownOnCell.bind(interaction);
+    }
+
+    if (property === "pointerMoveToCell") {
+      return interaction.pointerMoveToCell.bind(interaction);
+    }
+
+    if (property === "pointerUp") {
+      return interaction.pointerUp.bind(interaction);
     }
 
     const value = Reflect.get(session, property);

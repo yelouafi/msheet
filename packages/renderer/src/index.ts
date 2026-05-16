@@ -525,6 +525,7 @@ export {
   type GridRuntimeBodyOverlayInteractionInput,
   type GridRuntimeCellPointerInteractionHandlers,
   type GridRuntimeCellPointerInteractionInput,
+  type GridRuntimeEditorSelectionRange,
   type GridRuntimeHeaderInteractionHandlers,
   type GridRuntimeHeaderInteractionInput,
   type GridRuntimeTableSelectionInteractionHandlers,
