@@ -2,6 +2,7 @@ import { memo, useRef } from "react";
 import { CellEditor } from "./CellEditor";
 import { FilterHeaderOverlay } from "./FilterHeaderOverlay";
 import { GridContextMenuLayer } from "./GridContextMenuLayer";
+import { GridResizeOverlay } from "./GridResizeOverlay";
 import { TableTotalRowOverlay } from "./TableTotalRowOverlay";
 import type {
   GridContextMenuRuntimePayload,
@@ -58,6 +59,7 @@ export const GridInteractionLayer = memo(function GridInteractionLayer({
         model={sheetOverlayModel.tableTotalRow}
         overlayHostRef={overlayHostRef}
       />
+      <GridResizeOverlay model={sheetOverlayModel.resizePreview} />
       <CellEditor
         gridWindow={gridWindow}
         layout={layout}

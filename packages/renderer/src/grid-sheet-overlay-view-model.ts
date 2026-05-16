@@ -17,6 +17,7 @@ import {
   createGridTableTotalRowOverlayViewModel,
   type GridTableTotalRowOverlayViewModel,
 } from "./table-total-row-overlay-view-model";
+import type { GridResizeOverlayViewModel } from "./grid-resize-overlay-view-model";
 import type { GridRenderTransaction } from "./transaction";
 
 export interface GridSheetOverlayViewModel<
@@ -29,6 +30,7 @@ export interface GridSheetOverlayViewModel<
     TSort,
     TFilterMenu
   >;
+  resizePreview: GridResizeOverlayViewModel | null;
   tableTotalRow: GridTableTotalRowOverlayViewModel<
     SpreadsheetTable,
     SpreadsheetTableTotalFunction
@@ -75,6 +77,7 @@ export function createGridSheetOverlayViewModel<
       menu: filterHeader.menu ?? null,
       renderTransaction,
     }),
+    resizePreview: null,
     tableTotalRow: createGridTableTotalRowOverlayViewModel<
       SpreadsheetTable,
       SpreadsheetTableTotalFunction

@@ -550,7 +550,6 @@ export {
   type GridRuntimeRepaintScheduler,
   type GridRuntimeResizeMeasurementHostProvider,
   type GridRuntimeResizePreview,
-  type GridRuntimeResizePreviewListener,
   type GridRuntimeTimeoutCallback,
   type GridRuntimeTimeoutCancel,
   type GridRuntimeTimeoutScheduler,
@@ -764,6 +763,14 @@ export {
   type CreateGridSheetOverlayViewModelInput,
   type GridSheetOverlayViewModel,
 } from "./grid-sheet-overlay-view-model";
+export {
+  createGridResizeOverlayViewModel,
+  type CreateGridResizeOverlayViewModelInput,
+  type GridResizeOverlayPoint,
+  type GridResizeOverlayRect,
+  type GridResizeOverlayRootRect,
+  type GridResizeOverlayViewModel,
+} from "./grid-resize-overlay-view-model";
 export {
   createSheetCanvasPaintCaches,
   paintSheetCanvas,

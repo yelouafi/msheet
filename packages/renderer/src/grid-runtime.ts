@@ -145,6 +145,10 @@ import {
   recomputeAutoExpandedRowHeightsFromSession,
   type GridResizeMeasurementHost,
 } from "./grid-resize-measurement";
+import {
+  createGridResizeOverlayViewModel,
+  type GridResizeOverlayRootRect,
+} from "./grid-resize-overlay-view-model";
 import type {
   GridRootWindowDragController,
 } from "./grid-root-interaction-system";
@@ -222,7 +226,6 @@ export type GridRuntimeRendererModel = GridRendererRuntimeModel;
 export type GridRuntimeRendererModelListener = () => void;
 export type GridRuntimeSheetOverlayModelListener = () => void;
 export type GridRuntimeResizePreview = GridResizePreview;
-export type GridRuntimeResizePreviewListener = () => void;
 export interface GridRuntimeContextMenuState<TContextMenuKind = unknown> {
   kind: TContextMenuKind;
   x: number;
@@ -515,6 +518,8 @@ interface GridRuntimeViewportMeasurementHost {
 }
 interface GridRuntimeViewportMeasurementRect {
   height: number;
+  left?: number;
+  top?: number;
   width: number;
 }
 interface GridRuntimeRootFocusTarget {
@@ -704,9 +709,6 @@ export interface GridRuntime<
   subscribeRendererModel: (
     listener: GridRuntimeRendererModelListener,
   ) => () => void;
-  subscribeResizePreview: (
-    listener: GridRuntimeResizePreviewListener,
-  ) => () => void;
   subscribeSheetOverlayModel: (
     listener: GridRuntimeSheetOverlayModelListener,
   ) => () => void;
@@ -825,6 +827,7 @@ export function createGridRuntime<
   let repaintRequested = false;
   let rendererModel: GridRendererRuntimeModel | null = null;
   let rendererSession: GridRuntimeRendererSessionWithCells | null = null;
+  let runtimeSheetOverlayModel: GridRuntimeSheetOverlayModel | null = null;
   let runtimeGridSize: { rows: number; cols: number } = {
     cols: 0,
     rows: 0,
@@ -840,8 +843,6 @@ export function createGridRuntime<
     new Set<GridRuntimeContextMenuStateListener>();
   const rendererModelListeners =
     new Set<GridRuntimeRendererModelListener>();
-  const resizePreviewListeners =
-    new Set<GridRuntimeResizePreviewListener>();
   const sheetOverlayModelListeners =
     new Set<GridRuntimeSheetOverlayModelListener>();
   let rendererModelNotificationQueued = false;
@@ -937,6 +938,10 @@ export function createGridRuntime<
     clearRootHeaderCursor();
     rootElement = element;
     syncRootHeaderCursor();
+    if (resizePreview) {
+      syncRuntimeSheetOverlayModel();
+      requestSheetOverlayModelNotification();
+    }
     bindRootInteractionListeners();
     bindRootKeyboardClipboardListeners();
     bindRootScrollInteractionListeners();
@@ -1551,7 +1556,8 @@ export function createGridRuntime<
     if (!preview) {
       endRuntimeHeaderResizeDragCursor();
     }
-    notifyResizePreviewListeners();
+    syncRuntimeSheetOverlayModel();
+    notifySheetOverlayModelListeners();
     return true;
   };
   const runtimeHeaderResizeDragController = createGridResizeDragController<
@@ -1676,6 +1682,7 @@ export function createGridRuntime<
       refreshRendererModel = null;
       rendererModel = null;
       rendererSession = null;
+      runtimeSheetOverlayModel = null;
       runtimeGridSize = {
         cols: 0,
         rows: 0,
@@ -1686,7 +1693,6 @@ export function createGridRuntime<
       rendererModelListeners.clear();
       rendererModelNotificationQueued = false;
       resizePreview = null;
-      resizePreviewListeners.clear();
       sheetOverlayModelListeners.clear();
       sheetOverlayModelNotificationQueued = false;
       runtimeRootInteractionSystem = null;
@@ -1733,7 +1739,7 @@ export function createGridRuntime<
     getRendererModel: () => rendererModel,
     getResizePreview: () => resizePreview,
     getSheetPointFromPoint,
-    getSheetOverlayModel: () => rendererModel?.sheetOverlayModel ?? null,
+    getSheetOverlayModel: () => runtimeSheetOverlayModel,
     getSnapshot: () => ({
       canvasElement,
       overlayHostElement,
@@ -1770,13 +1776,6 @@ export function createGridRuntime<
       rendererModelListeners.add(listener);
       return () => {
         rendererModelListeners.delete(listener);
-      };
-    },
-    subscribeResizePreview: (listener) => {
-      if (status === "disposed") return () => undefined;
-      resizePreviewListeners.add(listener);
-      return () => {
-        resizePreviewListeners.delete(listener);
       };
     },
     subscribeSheetOverlayModel: (listener) => {
@@ -1828,6 +1827,7 @@ export function createGridRuntime<
           TContextMenuModel
         >(nextInput);
         rendererModel = nextModel;
+        syncRuntimeSheetOverlayModel();
         requestRendererModelNotification();
         if (notifySheetOverlay) {
           requestSheetOverlayModelNotification();
@@ -1884,6 +1884,7 @@ export function createGridRuntime<
           TContextMenuModel
         >(nextInput);
         rendererModel = nextModel;
+        syncRuntimeSheetOverlayModel();
         requestRendererModelNotification();
         if (notifySheetOverlay) {
           requestSheetOverlayModelNotification();
@@ -2005,6 +2006,25 @@ export function createGridRuntime<
     );
   }
 
+  function syncRuntimeSheetOverlayModel(): void {
+    const baseModel = rendererModel?.sheetOverlayModel ?? null;
+    if (!baseModel) {
+      runtimeSheetOverlayModel = null;
+      return;
+    }
+
+    const previewModel = createGridResizeOverlayViewModel({
+      preview: resizePreview,
+      rootRect: getGridResizeOverlayRootRect(rootElement),
+    });
+    runtimeSheetOverlayModel = previewModel
+      ? {
+          ...baseModel,
+          resizePreview: previewModel,
+        }
+      : baseModel;
+  }
+
   function requestRendererModelNotification(): void {
     if (
       status === "disposed"
@@ -2039,24 +2059,22 @@ export function createGridRuntime<
       sheetOverlayModelNotificationQueued = false;
       if (status === "disposed") return;
 
-      for (const listener of Array.from(sheetOverlayModelListeners)) {
-        listener();
-      }
+      notifySheetOverlayModelListeners();
     });
+  }
+
+  function notifySheetOverlayModelListeners(): void {
+    if (status === "disposed") return;
+
+    for (const listener of Array.from(sheetOverlayModelListeners)) {
+      listener();
+    }
   }
 
   function notifyContextMenuStateListeners(): void {
     if (status === "disposed") return;
 
     for (const listener of Array.from(contextMenuStateListeners)) {
-      listener();
-    }
-  }
-
-  function notifyResizePreviewListeners(): void {
-    if (status === "disposed") return;
-
-    for (const listener of Array.from(resizePreviewListeners)) {
       listener();
     }
   }
@@ -2893,6 +2911,30 @@ function getGridClientRectHost(element: unknown): GridClientRectHost | null {
   }
 
   return element as GridClientRectHost;
+}
+
+function getGridResizeOverlayRootRect(
+  element: unknown,
+): GridResizeOverlayRootRect | null {
+  const host = getViewportMeasurementHost(element);
+  if (!host) return null;
+
+  const rect = host.getBoundingClientRect();
+  if (
+    typeof rect.left !== "number"
+    || typeof rect.top !== "number"
+    || typeof rect.width !== "number"
+    || typeof rect.height !== "number"
+  ) {
+    return null;
+  }
+
+  return {
+    height: rect.height,
+    left: rect.left,
+    top: rect.top,
+    width: rect.width,
+  };
 }
 
 function isSameTableResizePreview(

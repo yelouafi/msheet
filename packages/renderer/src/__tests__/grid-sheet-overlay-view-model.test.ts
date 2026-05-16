@@ -101,6 +101,7 @@ describe("grid sheet overlay view model", () => {
         width: 18,
       },
     });
+    expect(model.resizePreview).toBeNull();
     expect(model.tableTotalRow).toMatchObject({
       activeCell: { row: 3, col: 2 },
       buttonRect: {

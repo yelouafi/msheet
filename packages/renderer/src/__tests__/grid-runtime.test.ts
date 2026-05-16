@@ -1726,7 +1726,7 @@ describe("grid runtime", () => {
     expect(rootElement.getFocusCount()).toBe(2);
   });
 
-  it("owns header resize drag preview and commits selected targets through session", () => {
+  it("owns header resize drag preview and publishes it through sheet overlays", async () => {
     const runtime = createGridRuntime<
       TestRootElement,
       TestCanvasSurface,
@@ -1742,7 +1742,7 @@ describe("grid runtime", () => {
       width: 260,
     });
     const setColumnWidth = vi.fn();
-    const resizePreviewListener = vi.fn();
+    const sheetOverlayModelListener = vi.fn();
     const session = createTestRendererSession({
       selectionState: {
         activeCell: { row: 0, col: 1 },
@@ -1777,7 +1777,9 @@ describe("grid runtime", () => {
       rows: 4,
       session,
     });
-    const unsubscribe = runtime.subscribeResizePreview(resizePreviewListener);
+    const unsubscribe = runtime.subscribeSheetOverlayModel(
+      sheetOverlayModelListener,
+    );
 
     const header = runtime.createHeaderInteractionHandlers({
       openColumnContextMenu: vi.fn(),
@@ -1795,6 +1797,22 @@ describe("grid runtime", () => {
       currentClientPos: startX,
       size: 100,
     });
+    expect(runtime.getSheetOverlayModel()?.resizePreview).toMatchObject({
+      axis: "column",
+      badgePosition: {
+        left: startX + 8,
+        top: 8,
+      },
+      cursor: "col-resize",
+      guideRect: {
+        height: 160,
+        left: startX,
+        top: 0,
+        transform: "translateX(-1px)",
+        width: 2,
+      },
+      label: "100px",
+    });
     expect(rootElement.style.cursor).toBe("col-resize");
 
     runtime.getHeaderResizeDragController().onWindowMouseMove?.({
@@ -1807,16 +1825,24 @@ describe("grid runtime", () => {
       currentClientPos: nextX,
       size: 120,
     });
+    expect(runtime.getSheetOverlayModel()?.resizePreview).toMatchObject({
+      guideRect: {
+        left: nextX,
+      },
+      label: "120px",
+    });
 
     runtime.getHeaderResizeDragController().onWindowMouseUp?.({
       clientX: nextX,
       clientY: 8,
     });
     expect(runtime.getResizePreview()).toBeNull();
+    expect(runtime.getSheetOverlayModel()?.resizePreview).toBeNull();
     expect(rootElement.style.cursor).toBe("");
     expect(setColumnWidth).toHaveBeenNthCalledWith(1, 1, 120);
     expect(setColumnWidth).toHaveBeenNthCalledWith(2, 3, 120);
-    expect(resizePreviewListener).toHaveBeenCalled();
+    await flushRuntimeMicrotasks();
+    expect(sheetOverlayModelListener).toHaveBeenCalled();
 
     unsubscribe();
   });

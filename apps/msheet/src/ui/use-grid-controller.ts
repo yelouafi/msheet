@@ -21,7 +21,6 @@ import {
   useGridRuntime,
   useGridRuntimeContextMenuState,
   useGridRuntimeRendererModel,
-  useGridRuntimeResizePreview,
   useGridRuntimeSheetOverlayModel,
 } from "./use-grid-runtime";
 import type { GridContextMenuKind } from "./grid-context-menu-types";
@@ -67,7 +66,6 @@ export function useGridController() {
     gridRef,
     onCloseContextMenu: closeContextMenu,
   });
-  const resizePreview = useGridRuntimeResizePreview(gridRuntime);
   const rendererRuntimeFallbackModel = useMemo(
     () => gridRuntime.updateFromSession<
       CellReadModel,
@@ -199,10 +197,6 @@ export function useGridController() {
     viewportCanvasProps: {
       attachCanvasElement,
       model: rendererRuntimeModel.viewportCanvasModel,
-    },
-    resizeOverlayProps: {
-      gridRef,
-      resizePreview,
     },
   };
 }
