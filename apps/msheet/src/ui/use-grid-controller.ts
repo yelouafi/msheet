@@ -216,7 +216,6 @@ export function useGridController() {
   const {
     rootInteractionInput,
   } = useGridSurfaceInteractionModel({
-    cols,
     dragModel,
     gridRef,
     gridRuntime,
@@ -225,7 +224,6 @@ export function useGridController() {
     rendererModelRevision: rendererRuntimeModel,
     resizeController: headerResizeController,
     resizeDragController,
-    rows,
   });
   useLayoutEffect(() => {
     gridRuntime.syncInteractionSystem(rootInteractionInput);

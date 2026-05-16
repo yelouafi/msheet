@@ -235,9 +235,11 @@ export interface GridRuntimeCellPointerInteractionHandlers<
   onWindowPointerUp: (event: TWindowPointerEvent) => void;
 }
 export interface GridRuntimeHeaderInteractionInput
-  extends Omit<GridHeaderInteractionActions, "setCursor"> {
-  extendColumnHeaderSelection: (col: number) => void;
-  extendRowHeaderSelection: (row: number) => void;
+  extends Omit<
+    GridHeaderInteractionActions,
+    "selectAll" | "selectColumn" | "selectRow" | "setCursor"
+  > {
+  focusGrid?: () => void;
 }
 export type GridRuntimeHeaderInteractionHandlers<
   TMouseEvent = unknown,
@@ -1117,8 +1119,9 @@ export function createGridRuntime<
     };
   };
   const createHeaderInteractionHandlers = ({
-    extendColumnHeaderSelection,
-    extendRowHeaderSelection,
+    focusGrid,
+    openColumnContextMenu,
+    openRowContextMenu,
     ...actions
   }: GridRuntimeHeaderInteractionInput):
     GridRuntimeHeaderInteractionHandlers<TRootMouseEvent, TWindowMouseEvent> => {
@@ -1128,13 +1131,69 @@ export function createGridRuntime<
     >({
       getActions: () => ({
         ...actions,
+        openColumnContextMenu: (action) => {
+          const prepared =
+            rendererSession?.prepareColumnHeaderContextMenuSelection(
+              action.col,
+              runtimeGridSize.rows,
+            )
+            ?? false;
+          if (!prepared) return;
+
+          syncRuntimeGridFocus(focusGrid);
+          refreshRendererModel?.({ notifySheetOverlay: false });
+          openColumnContextMenu(action);
+        },
+        openRowContextMenu: (action) => {
+          const prepared =
+            rendererSession?.prepareRowHeaderContextMenuSelection(
+              action.row,
+              runtimeGridSize.cols,
+            )
+            ?? false;
+          if (!prepared) return;
+
+          syncRuntimeGridFocus(focusGrid);
+          refreshRendererModel?.({ notifySheetOverlay: false });
+          openRowContextMenu(action);
+        },
+        selectAll: () =>
+          applyRuntimeHeaderSelectionResult(
+            rendererSession?.selectAllHeaders(
+              runtimeGridSize.rows,
+              runtimeGridSize.cols,
+            )
+            ?? false,
+            focusGrid,
+          ),
+        selectColumn: ({ additive, col, shift }) =>
+          applyRuntimeHeaderSelectionResult(
+            rendererSession?.selectColumnHeader(
+              col,
+              runtimeGridSize.rows,
+              shift,
+              additive,
+            )
+            ?? false,
+            focusGrid,
+          ),
+        selectRow: ({ additive, row, shift }) =>
+          applyRuntimeHeaderSelectionResult(
+            rendererSession?.selectRowHeader(
+              row,
+              runtimeGridSize.cols,
+              shift,
+              additive,
+            )
+            ?? false,
+            focusGrid,
+          ),
         setCursor: setRuntimeHeaderCursor,
       }),
       getInteractionResolver: getRuntimeInteractionResolver,
       onSelectionDragIntent: (intent) => {
         applyRuntimeHeaderDragIntent({
-          extendColumnHeaderSelection,
-          extendRowHeaderSelection,
+          focusGrid,
           intent,
         });
       },
@@ -1843,21 +1902,40 @@ export function createGridRuntime<
     });
   }
 
+  function syncRuntimeGridFocus(focusGrid?: () => void): void {
+    focusGrid?.();
+    getRootFocusTarget(rootElement)?.focus();
+  }
+
+  function applyRuntimeHeaderSelectionResult(
+    selected: boolean,
+    focusGrid?: () => void,
+  ): boolean {
+    if (!selected) return false;
+
+    syncRuntimeGridFocus(focusGrid);
+    refreshRendererModel?.({ notifySheetOverlay: false });
+    return true;
+  }
+
   function applyRuntimeHeaderDragIntent({
-    extendColumnHeaderSelection,
-    extendRowHeaderSelection,
+    focusGrid,
     intent,
   }: {
-    extendColumnHeaderSelection: (col: number) => void;
-    extendRowHeaderSelection: (row: number) => void;
+    focusGrid?: () => void;
     intent: GridHeaderSelectionDragIntent;
   }): void {
-    if (intent.kind === "extend-column-header-selection") {
-      extendColumnHeaderSelection(intent.col);
-      return;
-    }
+    const selected = intent.kind === "extend-column-header-selection"
+      ? rendererSession?.extendColumnHeaderSelection(
+        intent.col,
+        runtimeGridSize.rows,
+      )
+      : rendererSession?.extendRowHeaderSelection(
+        intent.row,
+        runtimeGridSize.cols,
+      );
 
-    extendRowHeaderSelection(intent.row);
+    applyRuntimeHeaderSelectionResult(selected ?? false, focusGrid);
   }
 
   function resolveRuntimeWindowController(

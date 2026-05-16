@@ -24,7 +24,6 @@ import {
 } from "./use-grid-runtime-action-bridge";
 
 interface UseGridSurfaceInteractionModelInput {
-  cols: number;
   dragModel: GridSurfaceDragModel;
   gridRef: RefObject<HTMLDivElement | null>;
   gridRuntime: SpreadsheetGridRuntime;
@@ -33,7 +32,6 @@ interface UseGridSurfaceInteractionModelInput {
   rendererModelRevision: unknown;
   resizeController: GridHeaderResizeController;
   resizeDragController: GridRootWindowDragController;
-  rows: number;
 }
 
 interface UseGridSurfaceDragModelInput {
@@ -98,7 +96,6 @@ export function useGridSurfaceDragModel({
 }
 
 export function useGridSurfaceInteractionModel({
-  cols,
   dragModel,
   gridRef,
   gridRuntime,
@@ -107,15 +104,12 @@ export function useGridSurfaceInteractionModel({
   rendererModelRevision,
   resizeController,
   resizeDragController,
-  rows,
 }: UseGridSurfaceInteractionModelInput): GridSurfaceInteractionModel {
   const actions = useGridRuntimeActionBridge({
-    cols,
     gridRef,
     onCloseContextMenu,
     onOpenContextMenu,
     resizeController,
-    rows,
   });
   const bodyOverlay = useMemo(
     () => gridRuntime.createBodyOverlayInteractionHandlers({

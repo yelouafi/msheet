@@ -115,6 +115,23 @@ export interface GridRendererSession {
     sheetId?: string,
   ) => CellData | undefined;
   isFormulaMode: () => boolean;
+  extendColumnHeaderSelection: (col: number, rows: number) => boolean;
+  extendRowHeaderSelection: (row: number, cols: number) => boolean;
+  prepareColumnHeaderContextMenuSelection: (col: number, rows: number) => boolean;
+  prepareRowHeaderContextMenuSelection: (row: number, cols: number) => boolean;
+  selectAllHeaders: (rows: number, cols: number) => boolean;
+  selectColumnHeader: (
+    col: number,
+    rows: number,
+    shift?: boolean,
+    additive?: boolean,
+  ) => boolean;
+  selectRowHeader: (
+    row: number,
+    cols: number,
+    shift?: boolean,
+    additive?: boolean,
+  ) => boolean;
   selectTableRange: (bounds: RectBounds, additive?: boolean) => boolean;
   setActiveFilterHeaderMenuSource: (
     source: GridRendererSessionFilterHeaderMenuInput | null,

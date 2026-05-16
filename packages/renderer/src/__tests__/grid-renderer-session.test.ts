@@ -654,6 +654,13 @@ function createSession({
     }),
     getStoredCellData: (row, col) => cells[`${row}:${col}`],
     isFormulaMode: () => false,
+    extendColumnHeaderSelection: () => true,
+    extendRowHeaderSelection: () => true,
+    prepareColumnHeaderContextMenuSelection: () => true,
+    prepareRowHeaderContextMenuSelection: () => true,
+    selectAllHeaders: () => true,
+    selectColumnHeader: () => true,
+    selectRowHeader: () => true,
     selectTableRange: () => true,
     setActiveFilterHeaderMenuSource: (source) => {
       lastActiveFilterHeaderMenuSource = source;

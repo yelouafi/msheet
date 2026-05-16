@@ -263,6 +263,102 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
     });
   });
 
+  it("selects all cells, columns, and rows from grid headers", () => {
+    expect(session.selectAllHeaders(20, 10)).toBe(true);
+    expect(session.getState().selection).toEqual({
+      activeCell: { row: 0, col: 0 },
+      ranges: [{
+        start: { row: 0, col: 0 },
+        end: { row: 19, col: 9 },
+      }],
+    });
+
+    expect(session.selectColumnHeader(2, 20)).toBe(true);
+    expect(session.getState().selection).toEqual({
+      activeCell: { row: 0, col: 2 },
+      ranges: [{
+        start: { row: 0, col: 2 },
+        end: { row: 19, col: 2 },
+      }],
+    });
+
+    expect(session.selectRowHeader(3, 10)).toBe(true);
+    expect(session.getState().selection).toEqual({
+      activeCell: { row: 3, col: 0 },
+      ranges: [{
+        start: { row: 3, col: 0 },
+        end: { row: 3, col: 9 },
+      }],
+    });
+  });
+
+  it("supports additive and shift header selections", () => {
+    session.selectColumnHeader(1, 20);
+
+    expect(session.selectColumnHeader(3, 20, false, true)).toBe(true);
+    expect(session.getState().selection).toEqual({
+      activeCell: { row: 0, col: 3 },
+      ranges: [
+        {
+          start: { row: 0, col: 1 },
+          end: { row: 19, col: 1 },
+        },
+        {
+          start: { row: 0, col: 3 },
+          end: { row: 19, col: 3 },
+        },
+      ],
+    });
+
+    expect(session.selectColumnHeader(4, 20, true, false)).toBe(true);
+    expect(session.getState().selection).toEqual({
+      activeCell: { row: 0, col: 3 },
+      ranges: [{
+        start: { row: 0, col: 3 },
+        end: { row: 19, col: 4 },
+      }],
+    });
+  });
+
+  it("extends header selections during header drag", () => {
+    session.selectColumnHeader(1, 20);
+
+    expect(session.extendColumnHeaderSelection(3, 20)).toBe(true);
+    expect(session.getState().selection).toEqual({
+      activeCell: { row: 0, col: 1 },
+      ranges: [{
+        start: { row: 0, col: 1 },
+        end: { row: 19, col: 3 },
+      }],
+    });
+
+    session.selectRowHeader(2, 10);
+    expect(session.extendRowHeaderSelection(4, 10)).toBe(true);
+    expect(session.getState().selection).toEqual({
+      activeCell: { row: 2, col: 0 },
+      ranges: [{
+        start: { row: 2, col: 0 },
+        end: { row: 4, col: 9 },
+      }],
+    });
+  });
+
+  it("prepares header context menu selection without committing edits", () => {
+    expect(session.prepareColumnHeaderContextMenuSelection(2, 20)).toBe(true);
+    expect(session.getState().selection).toEqual({
+      activeCell: { row: 0, col: 2 },
+      ranges: [{
+        start: { row: 0, col: 2 },
+        end: { row: 19, col: 2 },
+      }],
+    });
+
+    session.startEditing("draft");
+    expect(session.prepareRowHeaderContextMenuSelection(3, 10)).toBe(false);
+    expect(session.getState().editingCell).toEqual({ row: 0, col: 2 });
+    expect(session.getState().editValue).toBe("draft");
+  });
+
   it("selects a renderer table range and commits a pending non-formula edit", () => {
     session.startEditing("42");
 

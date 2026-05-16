@@ -138,7 +138,12 @@ describe("grid runtime", () => {
       TestRootElement,
       TestCanvasSurface,
       { kind: "overlay" }
-    >();
+    >({
+      getViewportFallbackSize: () => ({
+        height: 160,
+        width: 260,
+      }),
+    });
 
     runtime.mount({
       canvasElement: createTestCanvasSurface(),
@@ -1298,6 +1303,7 @@ describe("grid runtime", () => {
       rootElement,
     });
     runtime.updateFromSession({
+      chrome,
       cols: 4,
       layout: buildGridLayoutMetrics({
         cols: 4,
@@ -1409,13 +1415,23 @@ describe("grid runtime", () => {
       TestRootElement,
       TestCanvasSurface,
       { kind: "overlay" }
-    >();
+    >({
+      getViewportFallbackSize: () => ({
+        height: 160,
+        width: 260,
+      }),
+    });
     const rootElement = createTestRootElement({
       height: 160,
       width: 260,
     });
-    const selectColumn = vi.fn(() => true);
-    const extendColumnHeaderSelection = vi.fn();
+    const focusGrid = vi.fn();
+    const selectColumnHeader = vi.fn(() => true);
+    const extendColumnHeaderSelection = vi.fn(() => true);
+    const session = createTestRendererSession({
+      extendColumnHeaderSelection,
+      selectColumnHeader,
+    });
 
     runtime.mount({
       canvasElement: createTestCanvasSurface(),
@@ -1428,15 +1444,11 @@ describe("grid runtime", () => {
     const header = runtime.createHeaderInteractionHandlers({
       autofitColumn: vi.fn(),
       autofitRow: vi.fn(),
-      extendColumnHeaderSelection,
-      extendRowHeaderSelection: vi.fn(),
+      focusGrid,
       openColumnContextMenu: vi.fn(),
       openRowContextMenu: vi.fn(),
       resizeColumn: vi.fn(),
       resizeRow: vi.fn(),
-      selectAll: vi.fn(),
-      selectColumn,
-      selectRow: vi.fn(),
     });
 
     header.onMouseMove(createTestHeaderMouseEvent({
@@ -1448,23 +1460,47 @@ describe("grid runtime", () => {
     header.onMouseLeave();
     expect(rootElement.style.cursor).toBe("");
 
-    header.onMouseDown(createTestHeaderMouseEvent({
-      clientX: chrome.rowHeaderWidth + 150,
+    runtime.syncWindowHostState({ attached: true });
+    runtime.updateFromSession({
+      chrome,
+      cols: 4,
+      layout: buildGridLayoutMetrics({
+        cols: 4,
+        defaultColumnWidth: 100,
+        defaultRowHeight: 24,
+        rows: 4,
+      }),
+      rows: 4,
+      session,
+    });
+
+    const sessionHeader = runtime.createHeaderInteractionHandlers({
+      autofitColumn: vi.fn(),
+      autofitRow: vi.fn(),
+      focusGrid,
+      openColumnContextMenu: vi.fn(),
+      openRowContextMenu: vi.fn(),
+      resizeColumn: vi.fn(),
+      resizeRow: vi.fn(),
+    });
+
+    sessionHeader.onMouseDown(createTestHeaderMouseEvent({
+      clientX: chrome.rowHeaderWidth + 50,
       clientY: 8,
       shiftKey: true,
     }));
-    expect(selectColumn).toHaveBeenCalledWith({
-      additive: false,
-      col: 1,
-      shift: true,
-    });
+    expect(selectColumnHeader).toHaveBeenCalledWith(0, 4, true, false);
+    expect(focusGrid).toHaveBeenCalledTimes(1);
+    expect(rootElement.getFocusCount()).toBe(1);
 
-    header.onWindowMouseMove({
+    sessionHeader.onWindowMouseMove({
       buttons: 1,
-      clientX: chrome.rowHeaderWidth + 250,
+      clientX: chrome.rowHeaderWidth + 150,
       clientY: 8,
     });
-    expect(extendColumnHeaderSelection).toHaveBeenCalledWith(2);
+    expect(extendColumnHeaderSelection).toHaveBeenCalledWith(1, 4);
+    expect(focusGrid).toHaveBeenCalledTimes(2);
+    expect(rootElement.getFocusCount()).toBe(2);
   });
 
   it("clears handles on dispose and rejects further updates", () => {
@@ -2109,6 +2145,13 @@ function createTestTable(): SpreadsheetTable {
 
 function createTestRendererSession({
   cells = {},
+  extendColumnHeaderSelection = () => true,
+  extendRowHeaderSelection = () => true,
+  prepareColumnHeaderContextMenuSelection = () => true,
+  prepareRowHeaderContextMenuSelection = () => true,
+  selectAllHeaders = () => true,
+  selectColumnHeader = () => true,
+  selectRowHeader = () => true,
   selectTableRange = () => true,
   sheets = {
     "sheet-1": createTestSheet("sheet-1", "Sheet1"),
@@ -2116,6 +2159,34 @@ function createTestRendererSession({
   tables = {},
 }: {
   cells?: Record<string, CellData>;
+  extendColumnHeaderSelection?: GridRendererSessionWithCells<
+    CanvasCellSourceReadModel,
+    null
+  >["extendColumnHeaderSelection"];
+  extendRowHeaderSelection?: GridRendererSessionWithCells<
+    CanvasCellSourceReadModel,
+    null
+  >["extendRowHeaderSelection"];
+  prepareColumnHeaderContextMenuSelection?: GridRendererSessionWithCells<
+    CanvasCellSourceReadModel,
+    null
+  >["prepareColumnHeaderContextMenuSelection"];
+  prepareRowHeaderContextMenuSelection?: GridRendererSessionWithCells<
+    CanvasCellSourceReadModel,
+    null
+  >["prepareRowHeaderContextMenuSelection"];
+  selectAllHeaders?: GridRendererSessionWithCells<
+    CanvasCellSourceReadModel,
+    null
+  >["selectAllHeaders"];
+  selectColumnHeader?: GridRendererSessionWithCells<
+    CanvasCellSourceReadModel,
+    null
+  >["selectColumnHeader"];
+  selectRowHeader?: GridRendererSessionWithCells<
+    CanvasCellSourceReadModel,
+    null
+  >["selectRowHeader"];
   selectTableRange?: GridRendererSessionWithCells<
     CanvasCellSourceReadModel,
     null
@@ -2153,6 +2224,13 @@ function createTestRendererSession({
     }),
     getStoredCellData: (row, col) => cells[`${row}:${col}`],
     isFormulaMode: () => false,
+    extendColumnHeaderSelection,
+    extendRowHeaderSelection,
+    prepareColumnHeaderContextMenuSelection,
+    prepareRowHeaderContextMenuSelection,
+    selectAllHeaders,
+    selectColumnHeader,
+    selectRowHeader,
     selectTableRange,
     getTableTotalRowCommandModel: (tableId, columnIndex) => ({
       createSetTotalCommand: (totalFunction) => ({

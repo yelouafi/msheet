@@ -2197,6 +2197,47 @@ export class SpreadsheetSession {
     );
   }
 
+  private prepareHeaderSelection(): boolean {
+    if (this.isFormulaMode()) return false;
+
+    if (this.state.editingCell) {
+      this.commitEdit();
+    }
+    return true;
+  }
+
+  private isSelectionWholeColumn(
+    selection: SelectionState,
+    col: number,
+    rows: number,
+  ): boolean {
+    return selection.ranges.some((range) => {
+      const bounds = normalizeBounds(range);
+      return (
+        bounds.topLeft.row === 0
+        && bounds.bottomRight.row === rows - 1
+        && col >= bounds.topLeft.col
+        && col <= bounds.bottomRight.col
+      );
+    });
+  }
+
+  private isSelectionWholeRow(
+    selection: SelectionState,
+    row: number,
+    cols: number,
+  ): boolean {
+    return selection.ranges.some((range) => {
+      const bounds = normalizeBounds(range);
+      return (
+        bounds.topLeft.col === 0
+        && bounds.bottomRight.col === cols - 1
+        && row >= bounds.topLeft.row
+        && row <= bounds.bottomRight.row
+      );
+    });
+  }
+
   private getHiddenAxisMap(
     axis: "row" | "column",
     sheetId: string = this.state.activeSheetId,
@@ -2757,6 +2798,133 @@ export class SpreadsheetSession {
         ranges: nextRanges,
       },
     });
+  }
+
+  /**
+   * Selects every visible spreadsheet cell from the grid headers.
+   */
+  selectAllHeaders(rows: number, cols: number): boolean {
+    if (!this.prepareHeaderSelection()) return false;
+
+    this.setSelection(
+      { row: 0, col: 0 },
+      { row: rows - 1, col: cols - 1 },
+    );
+    return true;
+  }
+
+  /**
+   * Selects a whole column from the grid column header.
+   */
+  selectColumnHeader(
+    col: number,
+    rows: number,
+    shift = false,
+    additive = false,
+  ): boolean {
+    if (!this.prepareHeaderSelection()) return false;
+
+    if (shift) {
+      const anchorCol = this.state.selection.activeCell.col;
+      this.setSelection(
+        { row: 0, col: anchorCol },
+        { row: rows - 1, col },
+      );
+    } else if (additive) {
+      this.addSelectionRange(
+        { row: 0, col },
+        { row: rows - 1, col },
+      );
+    } else {
+      this.setSelection(
+        { row: 0, col },
+        { row: rows - 1, col },
+      );
+    }
+
+    return true;
+  }
+
+  /**
+   * Selects a whole row from the grid row header.
+   */
+  selectRowHeader(
+    row: number,
+    cols: number,
+    shift = false,
+    additive = false,
+  ): boolean {
+    if (!this.prepareHeaderSelection()) return false;
+
+    if (shift) {
+      const anchorRow = this.state.selection.activeCell.row;
+      this.setSelection(
+        { row: anchorRow, col: 0 },
+        { row, col: cols - 1 },
+      );
+    } else if (additive) {
+      this.addSelectionRange(
+        { row, col: 0 },
+        { row, col: cols - 1 },
+      );
+    } else {
+      this.setSelection(
+        { row, col: 0 },
+        { row, col: cols - 1 },
+      );
+    }
+
+    return true;
+  }
+
+  /**
+   * Extends the active column-header selection during header drag.
+   */
+  extendColumnHeaderSelection(col: number, rows: number): boolean {
+    if (!this.prepareHeaderSelection()) return false;
+
+    this.extendSelection({ row: rows - 1, col });
+    return true;
+  }
+
+  /**
+   * Extends the active row-header selection during header drag.
+   */
+  extendRowHeaderSelection(row: number, cols: number): boolean {
+    if (!this.prepareHeaderSelection()) return false;
+
+    this.extendSelection({ row, col: cols - 1 });
+    return true;
+  }
+
+  /**
+   * Ensures a column context menu opens with the clicked column selected.
+   */
+  prepareColumnHeaderContextMenuSelection(col: number, rows: number): boolean {
+    if (this.state.editingCell || this.isFormulaMode()) {
+      return false;
+    }
+
+    if (!this.isSelectionWholeColumn(this.state.selection, col, rows)) {
+      return this.selectColumnHeader(col, rows, false, false);
+    }
+
+    return true;
+  }
+
+  /**
+   * Ensures a row context menu opens with the clicked row selected.
+   */
+  prepareRowHeaderContextMenuSelection(row: number, cols: number): boolean {
+    if (this.state.editingCell || this.isFormulaMode()) {
+      return false;
+    }
+
+    if (!this.isSelectionWholeRow(this.state.selection, row, cols)) {
+      return this.selectRowHeader(row, cols, false, false);
+    }
+
+    return true;
   }
 
   /**
