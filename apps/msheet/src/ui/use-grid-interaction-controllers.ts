@@ -4,6 +4,7 @@ import {
 } from "react";
 import type { GridContextMenuRuntimeState } from "./grid-context-menu-types";
 import type {
+  GridRuntimeBodyInteractionHandlers,
   GridRuntimeBodyOverlayInteractionHandlers,
   GridRuntimeTableSelectionInteractionHandlers,
   GridRootInteractionControllers as RendererGridRootInteractionControllers,
@@ -22,6 +23,7 @@ import {
 } from "./use-grid-surface-controller";
 
 interface UseGridInteractionControllersOptions {
+  body: GridRuntimeBodyInteractionHandlers<GridRootSurfaceMouseEvent>;
   bodyOverlay: GridRuntimeBodyOverlayInteractionHandlers<
     GridRootSurfacePointerEvent
   >;
@@ -45,6 +47,7 @@ export type GridInteractionControllers = RendererGridRootInteractionControllers<
 >;
 
 export function useGridInteractionControllers({
+  body,
   bodyOverlay,
   gridRef,
   surfaceInteraction,
@@ -67,12 +70,12 @@ export function useGridInteractionControllers({
     resizeController,
   });
   const surface = useGridSurfaceController({
+    body,
     bodyOverlay,
     gridRef,
     interaction: surfaceInteraction,
     tableSelection,
     onCloseContextMenu,
-    onOpenContextMenu,
   });
 
   return useMemo(
@@ -81,6 +84,7 @@ export function useGridInteractionControllers({
       surface,
     }),
     [
+      body,
       bodyOverlay,
       header,
       surface,

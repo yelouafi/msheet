@@ -2,15 +2,14 @@ import {
   useMemo,
   type RefObject,
 } from "react";
-import type { GridContextMenuRuntimeState } from "./grid-context-menu-types";
 import {
   createGridSurfaceController,
+  type GridRuntimeBodyInteractionHandlers,
   type GridRuntimeBodyOverlayInteractionHandlers,
   type GridRuntimeTableSelectionInteractionHandlers,
   type GridSurfaceController as RendererGridSurfaceController,
   type GridSurfaceInteractionInput,
 } from "./spreadsheet-ui-renderer";
-import { useGridBodyInteractions } from "./use-grid-body-interactions";
 import { useGridPointerDrag } from "./use-grid-pointer-drag";
 import type {
   GridRootSurfaceMouseEvent,
@@ -26,6 +25,7 @@ export type GridSurfaceController = RendererGridSurfaceController<
 >;
 
 interface UseGridSurfaceControllerInput {
+  body: GridRuntimeBodyInteractionHandlers<GridRootSurfaceMouseEvent>;
   bodyOverlay: GridRuntimeBodyOverlayInteractionHandlers<
     GridRootSurfacePointerEvent
   >;
@@ -36,47 +36,30 @@ interface UseGridSurfaceControllerInput {
     GridRootSurfaceMouseEvent
   >;
   onCloseContextMenu: () => void;
-  onOpenContextMenu: (state: GridContextMenuRuntimeState) => void;
 }
 
 export function useGridSurfaceController({
+  body,
   bodyOverlay,
   gridRef,
   interaction,
   tableSelection,
   onCloseContextMenu,
-  onOpenContextMenu,
 }: UseGridSurfaceControllerInput): GridSurfaceController {
   const {
-    cols,
     getCellFromPoint,
-    rows,
-    selection,
   } = interaction;
   const cellPointer = useGridPointerDrag({
     gridRef,
     getCellFromPoint,
     onCloseContextMenu,
   });
-  const {
-    onContextMenu,
-    onDoubleClick,
-  } = useGridBodyInteractions({
-    gridRef,
-    rows,
-    cols,
-    getCellFromPoint,
-    selection,
-    shouldSuppressDoubleClick: tableSelection.isTableSelectionEvent,
-    onCloseContextMenu,
-    onOpenContextMenu,
-  });
 
   return useMemo(
     () => createGridSurfaceController({
       body: {
-        onContextMenu,
-        onDoubleClick,
+        onContextMenu: body.onContextMenu,
+        onDoubleClick: body.onDoubleClick,
       },
       bodyOverlay: {
         cursor: bodyOverlay.cursor,
@@ -108,8 +91,8 @@ export function useGridSurfaceController({
       cellPointer.onWindowPointerCancel,
       cellPointer.onWindowPointerMove,
       cellPointer.onWindowPointerUp,
-      onContextMenu,
-      onDoubleClick,
+      body.onContextMenu,
+      body.onDoubleClick,
       tableSelection.cursor,
       tableSelection.onPointerDown,
       tableSelection.onPointerLeave,

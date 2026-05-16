@@ -90,6 +90,8 @@ export {
   type GridRuntimeTimeoutScheduler,
   type GridRuntimeRendererModel,
   type GridRuntimeRendererModelListener,
+  type GridRuntimeBodyInteractionHandlers,
+  type GridRuntimeBodyInteractionInput,
   type GridRuntimeBodyOverlayInteractionHandlers,
   type GridRuntimeBodyOverlayInteractionInput,
   type GridRuntimeTableSelectionInteractionHandlers,

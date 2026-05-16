@@ -33,6 +33,7 @@ import {
 } from "./grid-renderer-session";
 import type {
   GridTableSelectionPointerDownIntent,
+  GridBodyContextMenuTarget,
 } from "./grid-interaction-intents";
 import type { GridFrameFillPreview } from "./grid-frame-snapshot";
 import type { GridSheetOverlayViewModel } from "./grid-sheet-overlay-view-model";
@@ -69,6 +70,11 @@ import type {
   GridSurfaceInteractionResolver,
 } from "./grid-surface-interaction-resolver";
 import {
+  createGridSurfaceBodyController,
+  type GridSurfaceBodyContextMenuAction,
+  type GridSurfaceBodyMouseEvent,
+} from "./grid-surface-body-controller";
+import {
   createGridSurfaceBodyOverlayController,
   type GridSurfaceBodyOverlayPointerEvent,
 } from "./grid-surface-body-overlay-controller";
@@ -79,8 +85,12 @@ import {
 } from "./grid-surface-table-selection-controller";
 import type {
   GridSurfaceBodyOverlayInteractionHandlers,
+  GridSurfaceBodyInteractionHandlers,
   GridSurfaceTableSelectionInteractionHandlers,
 } from "./grid-surface-interaction-adapter";
+import {
+  isGridSurfaceTableSelectionEvent,
+} from "./grid-surface-interaction-intents";
 import type { GridRootVirtualScrollController } from "./grid-root-virtual-scroll-controller";
 import type {
   GridRootViewportStateUpdate,
@@ -182,6 +192,15 @@ export interface GridRuntimeBodyOverlayInteractionInput {
 }
 export type GridRuntimeBodyOverlayInteractionHandlers<TPointerEvent = unknown> =
   GridSurfaceBodyOverlayInteractionHandlers<TPointerEvent>;
+export interface GridRuntimeBodyInteractionInput {
+  closeContextMenu: () => void;
+  doubleClickCell: (coord: CellCoord) => void;
+  focusGrid: () => void;
+  openContextMenu: (action: GridSurfaceBodyContextMenuAction) => void;
+  prepareContextMenu: (target: GridBodyContextMenuTarget) => boolean;
+}
+export type GridRuntimeBodyInteractionHandlers<TMouseEvent = unknown> =
+  GridSurfaceBodyInteractionHandlers<TMouseEvent>;
 export interface GridRuntimeTableSelectionInteractionInput {
   selectTableRange: (
     intent: GridTableSelectionPointerDownIntent,
@@ -492,6 +511,9 @@ export interface GridRuntime<
   createBodyOverlayInteractionHandlers: (
     input: GridRuntimeBodyOverlayInteractionInput,
   ) => GridRuntimeBodyOverlayInteractionHandlers<TCanvasPointerEvent>;
+  createBodyInteractionHandlers: (
+    input: GridRuntimeBodyInteractionInput,
+  ) => GridRuntimeBodyInteractionHandlers<TCanvasMouseEvent>;
   createTableSelectionInteractionHandlers: (
     input: GridRuntimeTableSelectionInteractionInput,
   ) => GridRuntimeTableSelectionInteractionHandlers<
@@ -668,6 +690,10 @@ export function createGridRuntime<
   let repaintRequested = false;
   let rendererModel: GridRendererRuntimeModel | null = null;
   let rendererSession: GridRendererSession | null = null;
+  let runtimeGridSize: { rows: number; cols: number } = {
+    cols: 0,
+    rows: 0,
+  };
   let runtimeBodyOverlayCursor: string | null = null;
   let runtimeTableSelectionCursor: string | null = null;
   let refreshRendererModel: ((
@@ -950,6 +976,39 @@ export function createGridRuntime<
       ),
     };
   };
+  const createBodyInteractionHandlers = ({
+    closeContextMenu,
+    doubleClickCell,
+    focusGrid,
+    openContextMenu,
+    prepareContextMenu,
+  }: GridRuntimeBodyInteractionInput):
+    GridRuntimeBodyInteractionHandlers<TCanvasMouseEvent> => {
+    const createController = () =>
+      createGridSurfaceBodyController<GridSurfaceBodyMouseEvent>({
+        actions: {
+          closeContextMenu,
+          doubleClickCell,
+          focusGrid,
+          openContextMenu,
+          prepareContextMenu,
+          shouldSuppressDoubleClick: isRuntimeTableSelectionEvent,
+        },
+        cols: runtimeGridSize.cols,
+        getCellFromPoint,
+        rows: runtimeGridSize.rows,
+        selection: getRuntimeSelection(),
+      });
+
+    return {
+      onContextMenu: (event) => createController().onContextMenu(
+        event as unknown as GridSurfaceBodyMouseEvent,
+      ),
+      onDoubleClick: (event) => createController().onDoubleClick(
+        event as unknown as GridSurfaceBodyMouseEvent,
+      ),
+    };
+  };
   const createTableSelectionInteractionHandlers = ({
     selectTableRange,
   }: GridRuntimeTableSelectionInteractionInput):
@@ -968,11 +1027,8 @@ export function createGridRuntime<
         },
         getFormulaMode: () => rendererSession?.isFormulaMode() ?? false,
         getInteractionResolver: () =>
-          rendererModel?.surfaceResolverModel.interactionResolver
-          ?? createEmptySurfaceInteractionResolver(),
-        getSelection: () =>
-          rendererModel?.interactionFrameModel.fillModel.selection
-          ?? EMPTY_SELECTION,
+          getRuntimeInteractionResolver(),
+        getSelection: getRuntimeSelection,
       });
 
     return {
@@ -1148,6 +1204,7 @@ export function createGridRuntime<
     attachSurfaceController,
     attachViewportSizeController,
     closeContextMenu,
+    createBodyInteractionHandlers,
     createBodyOverlayInteractionHandlers,
     createTableSelectionInteractionHandlers,
     createSurfaceInteractionModel,
@@ -1176,6 +1233,10 @@ export function createGridRuntime<
       refreshRendererModel = null;
       rendererModel = null;
       rendererSession = null;
+      runtimeGridSize = {
+        cols: 0,
+        rows: 0,
+      };
       runtimeBodyOverlayCursor = null;
       runtimeTableSelectionCursor = null;
       rendererModelListeners.clear();
@@ -1279,6 +1340,7 @@ export function createGridRuntime<
     ) => {
       assertNotDisposed(status);
       rendererSession = null;
+      runtimeGridSize = getGridSizeFromLayout(input.input.layout);
       const updateRendererModel = ({
         notifySheetOverlay = true,
       }: GridRuntimeRendererModelRefreshOptions = {}) => {
@@ -1323,6 +1385,10 @@ export function createGridRuntime<
     ) => {
       assertNotDisposed(status);
       rendererSession = input.session;
+      runtimeGridSize = {
+        cols: input.cols,
+        rows: input.rows,
+      };
       const updateRendererModel = ({
         notifySheetOverlay = true,
       }: GridRuntimeRendererModelRefreshOptions = {}) => {
@@ -1599,6 +1665,27 @@ export function createGridRuntime<
 
     runtimeTableSelectionCursor = cursor;
     syncCanvasSurfaceCursor();
+  }
+
+  function getRuntimeInteractionResolver(): GridSurfaceInteractionResolver {
+    return rendererModel?.surfaceResolverModel.interactionResolver
+      ?? createEmptySurfaceInteractionResolver();
+  }
+
+  function getRuntimeSelection(): SelectionState {
+    return rendererModel?.interactionFrameModel.fillModel.selection
+      ?? EMPTY_SELECTION;
+  }
+
+  function isRuntimeTableSelectionEvent(
+    event: GridSurfaceTableSelectionMouseEvent,
+  ): boolean {
+    return isGridSurfaceTableSelectionEvent({
+      clientX: event.clientX,
+      clientY: event.clientY,
+      formulaMode: rendererSession?.isFormulaMode() ?? false,
+      interactionResolver: getRuntimeInteractionResolver(),
+    });
   }
 
   function resolveRuntimeWindowController(
@@ -2177,6 +2264,15 @@ function getDefaultViewportFallbackSize(): GridViewportSizeSnapshot {
   return {
     height: 0,
     width: 0,
+  };
+}
+
+function getGridSizeFromLayout(
+  layout: GridLayoutMetrics,
+): { rows: number; cols: number } {
+  return {
+    cols: Math.max(0, layout.columnBoundaries.length - 1),
+    rows: Math.max(0, layout.rowBoundaries.length - 1),
   };
 }
 

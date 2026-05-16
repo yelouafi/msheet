@@ -519,6 +519,8 @@ export {
   type GridRuntimeGlobalEventTargetProvider,
   type GridRuntimeHostStateInput,
   type GridRuntime,
+  type GridRuntimeBodyInteractionHandlers,
+  type GridRuntimeBodyInteractionInput,
   type GridRuntimeBodyOverlayInteractionHandlers,
   type GridRuntimeBodyOverlayInteractionInput,
   type GridRuntimeTableSelectionInteractionHandlers,

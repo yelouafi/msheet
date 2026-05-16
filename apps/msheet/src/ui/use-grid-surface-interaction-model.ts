@@ -135,6 +135,37 @@ export function useGridSurfaceInteractionModel({
       rendererModelRevision,
     ],
   );
+  const body = useMemo(
+    () => gridRuntime.createBodyInteractionHandlers({
+      closeContextMenu: onCloseContextMenu,
+      doubleClickCell: (coord) => {
+        useSpreadsheetStore.getState().doubleClickCell(coord);
+      },
+      focusGrid: () => {
+        gridRef.current?.focus();
+      },
+      openContextMenu: onOpenContextMenu,
+      prepareContextMenu: (target) => {
+        const state = useSpreadsheetStore.getState();
+        if (state.editingCell || state.isFormulaMode()) {
+          return false;
+        }
+
+        if (!target.selected) {
+          state.setActiveCell(target.coord);
+        }
+
+        state.focusGrid();
+        return true;
+      },
+    }),
+    [
+      gridRef,
+      gridRuntime,
+      onCloseContextMenu,
+      onOpenContextMenu,
+    ],
+  );
   const tableSelection = useMemo(
     () => gridRuntime.createTableSelectionInteractionHandlers({
       selectTableRange: (intent, additive) => {
@@ -164,6 +195,7 @@ export function useGridSurfaceInteractionModel({
     ],
   );
   const interactionControllers = useGridInteractionControllers({
+    body,
     bodyOverlay,
     gridRef,
     surfaceInteraction: surfaceInteractionModel.surfaceInteraction,

@@ -1182,6 +1182,97 @@ describe("grid runtime", () => {
     expect(canvasElement.style.cursor).toBe("");
   });
 
+  it("owns body double click and context menu target derivation through runtime handlers", () => {
+    const runtime = createGridRuntime<
+      TestRootElement,
+      TestCanvasSurface,
+      { kind: "overlay" }
+    >();
+    const closeContextMenu = vi.fn();
+    const doubleClickCell = vi.fn();
+    const focusGrid = vi.fn();
+    const openContextMenu = vi.fn();
+    const prepareContextMenu = vi.fn(() => true);
+
+    runtime.mount({
+      canvasElement: createTestCanvasSurface(),
+      rootElement: createTestRootElement({
+        height: 160,
+        width: 260,
+      }),
+    });
+    runtime.update({
+      input: createRendererInput(),
+    });
+
+    const body = runtime.createBodyInteractionHandlers({
+      closeContextMenu,
+      doubleClickCell,
+      focusGrid,
+      openContextMenu,
+      prepareContextMenu,
+    });
+    const event = createTestBodyMouseEvent({
+      clientX: chrome.rowHeaderWidth + 100 + 1,
+      clientY: chrome.columnHeaderHeight + 1,
+    });
+
+    body.onDoubleClick(event);
+    expect(closeContextMenu).toHaveBeenCalledTimes(1);
+    expect(doubleClickCell).toHaveBeenCalledWith({ row: 0, col: 1 });
+
+    body.onContextMenu(event);
+    expect(prepareContextMenu).toHaveBeenCalledWith({
+      coord: { row: 0, col: 1 },
+      kind: "cell",
+      selected: false,
+    });
+    expect(event.preventDefault).toHaveBeenCalledTimes(1);
+    expect(focusGrid).toHaveBeenCalledTimes(1);
+    expect(openContextMenu).toHaveBeenCalledWith({
+      kind: "cell",
+      x: chrome.rowHeaderWidth + 100 + 1,
+      y: chrome.columnHeaderHeight + 1,
+    });
+  });
+
+  it("suppresses body double clicks on runtime-owned table selection hits", () => {
+    const runtime = createGridRuntime<
+      TestRootElement,
+      TestCanvasSurface,
+      { kind: "overlay" }
+    >();
+    const doubleClickCell = vi.fn();
+    const event = createTestBodyMouseEvent({
+      clientX: chrome.rowHeaderWidth + 1,
+      clientY: chrome.columnHeaderHeight + 1,
+    });
+
+    runtime.mount({
+      canvasElement: createTestCanvasSurface(),
+      rootElement: createTestRootElement({
+        height: 160,
+        width: 260,
+      }),
+    });
+    runtime.update({
+      input: createRendererInput({
+        tables: [createTestTable()],
+      }),
+    });
+
+    runtime.createBodyInteractionHandlers({
+      closeContextMenu: vi.fn(),
+      doubleClickCell,
+      focusGrid: vi.fn(),
+      openContextMenu: vi.fn(),
+      prepareContextMenu: vi.fn(() => true),
+    }).onDoubleClick(event);
+
+    expect(event.preventDefault).toHaveBeenCalledTimes(1);
+    expect(doubleClickCell).not.toHaveBeenCalled();
+  });
+
   it("owns table selection cursor and pointer down handling through runtime handlers", () => {
     const runtime = createGridRuntime<
       TestRootElement,
@@ -1403,6 +1494,21 @@ function createTestBodyOverlayPointerEvent(
     pointerType: "mouse",
     preventDefault: () => undefined,
     stopPropagation: () => undefined,
+    ...overrides,
+  };
+}
+
+function createTestBodyMouseEvent(
+  overrides: Partial<{
+    clientX: number;
+    clientY: number;
+    preventDefault: () => void;
+  }> = {},
+) {
+  return {
+    clientX: 0,
+    clientY: 0,
+    preventDefault: vi.fn(),
     ...overrides,
   };
 }
