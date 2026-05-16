@@ -110,6 +110,8 @@ export interface GridRendererSessionClipboardSelectionData {
   text: string;
 }
 
+export type GridRendererSessionInvalidationListener = () => void;
+
 export interface GridRendererContextMenuSession<TContextMenuKind, TContextMenuModel> {
   getGridContextMenuModel: (kind: TContextMenuKind) => TContextMenuModel;
 }
@@ -188,6 +190,9 @@ export interface GridRendererSession {
   ) => void;
   setColumnWidth: (col: number, width: number) => void;
   setRowHeight: (row: number, height: number) => void;
+  subscribeRendererInvalidation?: (
+    listener: GridRendererSessionInvalidationListener,
+  ) => () => void;
 }
 
 export function createGridRendererContextMenuModelFromSession<

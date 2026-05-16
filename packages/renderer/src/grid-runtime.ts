@@ -881,6 +881,8 @@ export function createGridRuntime<
     key: string;
     layout: GridLayoutMetrics;
   } | null = null;
+  let runtimeSessionInvalidationSession: GridRuntimeRendererSessionWithCells | null = null;
+  let detachRuntimeSessionInvalidation: (() => void) | null = null;
   let runtimeSheetOverlayModel: GridRuntimeSheetOverlayModel | null = null;
   let runtimeGridSize: { rows: number; cols: number } = {
     cols: 0,
@@ -1913,6 +1915,7 @@ export function createGridRuntime<
       detachRootScrollInteractionListeners = null;
       detachViewportSizeListeners?.();
       detachViewportSizeListeners = null;
+      detachRuntimeSessionInvalidationSubscription();
       endRuntimeTableResizeDragCursor();
       fillPreview = null;
       clearCanvasSurfaceCursor();
@@ -2052,6 +2055,7 @@ export function createGridRuntime<
     ) => {
       assertNotDisposed(status);
       cancelScheduledAutoExpandedRowHeightsRecompute();
+      detachRuntimeSessionInvalidationSubscription();
       rendererSession = null;
       lastSessionActiveCellIntoView = null;
       runtimeSessionLayoutCache = null;
@@ -2137,6 +2141,7 @@ export function createGridRuntime<
       refreshRendererModel = updateRendererModel as (
         options?: GridRuntimeRendererModelRefreshOptions,
       ) => GridRendererRuntimeModel;
+      syncRuntimeSessionInvalidationSubscription(rendererSession);
       return updateRendererModel();
     },
   };
@@ -2266,6 +2271,32 @@ export function createGridRuntime<
       layout,
     };
     return layout;
+  }
+
+  function syncRuntimeSessionInvalidationSubscription(
+    session: GridRuntimeRendererSessionWithCells,
+  ): void {
+    if (runtimeSessionInvalidationSession === session) return;
+
+    detachRuntimeSessionInvalidationSubscription();
+    runtimeSessionInvalidationSession = session;
+    detachRuntimeSessionInvalidation =
+      session.subscribeRendererInvalidation?.(
+        refreshRuntimeRendererModelFromSession,
+      ) ?? null;
+  }
+
+  function detachRuntimeSessionInvalidationSubscription(): void {
+    detachRuntimeSessionInvalidation?.();
+    detachRuntimeSessionInvalidation = null;
+    runtimeSessionInvalidationSession = null;
+  }
+
+  function refreshRuntimeRendererModelFromSession(): void {
+    if (status === "disposed") return;
+
+    refreshRendererModel?.();
+    flushScheduledRepaint();
   }
 
   function createRuntimeGridPointHost(viewport: GridVirtualScrollViewport) {

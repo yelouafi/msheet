@@ -15,6 +15,7 @@ import type {
 } from "../ui/spreadsheet-ui-session";
 import {
   createGridRendererCellsSourceFromSession,
+  type GridRendererSessionInvalidationListener,
   type GridRendererSessionWithCells,
 } from "../ui/spreadsheet-ui-renderer";
 import { useSpreadsheetStore } from "./spreadsheet-store";
@@ -29,6 +30,22 @@ type AppGridRendererSession = typeof session & GridRendererSessionWithCells<
   CellReadModel,
   CellReadContext
 >;
+
+function subscribeGridRendererSessionInvalidation(
+  listener: GridRendererSessionInvalidationListener,
+): () => void {
+  const unsubscribers = [
+    engine.subscribe(listener),
+    session.subscribe(listener),
+    interaction.subscribe(listener),
+  ];
+
+  return () => {
+    for (const unsubscribe of unsubscribers) {
+      unsubscribe();
+    }
+  };
+}
 
 // Tests and persistence can replace the runtime session; delegate through the
 // live binding so renderer calls always hit the current session instance.
@@ -66,6 +83,10 @@ export const gridRendererSession = new Proxy({} as AppGridRendererSession, {
         const { cols, rows } = engine.getState().config;
         return { cols, rows };
       };
+    }
+
+    if (property === "subscribeRendererInvalidation") {
+      return subscribeGridRendererSessionInvalidation;
     }
 
     const value = Reflect.get(session, property);

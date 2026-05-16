@@ -501,6 +501,7 @@ export {
   type GridRendererSessionDisplaySettings,
   type GridRendererSessionDocumentState,
   type GridRendererSessionGridSize,
+  type GridRendererSessionInvalidationListener,
   type GridRendererSessionLayoutSheet,
   type GridRendererSessionWithCells,
   type GridRendererSessionFilterHeaderMenuInput,

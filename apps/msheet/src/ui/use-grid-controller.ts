@@ -40,7 +40,6 @@ export function useGridController() {
     closeContextMenu,
   } = gridRuntime;
   const fontVersion = useDocumentFontVersion();
-  const rendererStoreState = useSpreadsheetStore();
   const rendererRuntimeFallbackModel = useMemo(
     () => gridRuntime.updateFromSession<
       CellReadModel,
@@ -61,7 +60,6 @@ export function useGridController() {
       fontVersion,
       gridRef,
       gridRuntime,
-      rendererStoreState,
     ],
   );
   const rendererRuntimeModel = useGridRuntimeRendererModel(

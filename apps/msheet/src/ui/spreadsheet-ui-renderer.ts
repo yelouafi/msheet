@@ -64,6 +64,7 @@ export {
   type GridRendererSessionCellsSource,
   type GridRendererSessionDisplaySettings,
   type GridRendererSessionGridSize,
+  type GridRendererSessionInvalidationListener,
   type GridRendererSessionLayoutSheet,
   type GridRendererSessionWithCells,
   type GridRendererWindowHostStateInput,

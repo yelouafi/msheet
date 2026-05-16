@@ -242,6 +242,76 @@ describe("grid runtime", () => {
     unsubscribe();
   });
 
+  it("refreshes session-derived renderer models from session invalidation", async () => {
+    const runtime = createGridRuntime<
+      TestRootElement,
+      TestCanvasSurface,
+      { kind: "overlay" }
+    >({
+      getViewportFallbackSize: () => ({
+        height: 160,
+        width: 260,
+      }),
+    });
+    const sheets = {
+      "sheet-1": createTestSheet("sheet-1", "Sheet1"),
+    };
+    const invalidationRef: { current: (() => void) | null } = {
+      current: null,
+    };
+    const detachInvalidation = vi.fn();
+    const subscribeRendererInvalidation = vi.fn((listener: () => void) => {
+      invalidationRef.current = listener;
+      return detachInvalidation;
+    });
+    const session = createTestRendererSession({
+      sheets,
+      subscribeRendererInvalidation,
+    });
+
+    runtime.mount({
+      canvasElement: createTestCanvasSurface(),
+      rootElement: createTestRootElement({
+        height: 160,
+        width: 260,
+      }),
+    });
+
+    const initialModel = runtime.updateFromSession({
+      paintCacheKey: "font-v1",
+      session,
+    });
+    const snapshots: unknown[] = [];
+    const unsubscribe = runtime.subscribeRendererModel(() => {
+      snapshots.push(runtime.getRendererModel());
+    });
+
+    expect(subscribeRendererInvalidation).toHaveBeenCalledTimes(1);
+    expect(initialModel.frameModel.layout.width).toBe(400);
+
+    sheets["sheet-1"] = {
+      ...sheets["sheet-1"],
+      columnWidths: { 0: 150 },
+    };
+    const triggerInvalidation = invalidationRef.current;
+    if (!triggerInvalidation) {
+      throw new Error("expected runtime to subscribe to session invalidation");
+    }
+    triggerInvalidation();
+    await flushRuntimeMicrotasks();
+
+    const refreshedModel = runtime.getRendererModel();
+    expect(refreshedModel).not.toBe(initialModel);
+    expect(refreshedModel?.frameModel.layout.width).toBe(450);
+    expect(snapshots).toEqual([refreshedModel]);
+
+    runtime.update({
+      input: createRendererInput(),
+    });
+    expect(detachInvalidation).toHaveBeenCalledTimes(1);
+    unsubscribe();
+  });
+
   it("publishes sheet overlay model updates", async () => {
     const runtime = createGridRuntime<
       { kind: "root" },
@@ -2869,6 +2939,7 @@ function createTestRendererSession({
   selectionState = selection,
   setColumnWidth = () => undefined,
   setRowHeight = () => undefined,
+  subscribeRendererInvalidation = () => () => undefined,
   sheets = {
     "sheet-1": createTestSheet("sheet-1", "Sheet1"),
   },
@@ -2996,6 +3067,10 @@ function createTestRendererSession({
     CanvasCellSourceReadModel,
     null
   >["setRowHeight"];
+  subscribeRendererInvalidation?: NonNullable<GridRendererSessionWithCells<
+    CanvasCellSourceReadModel,
+    null
+  >["subscribeRendererInvalidation"]>;
   sheets?: Record<string, Worksheet>;
   tables?: Record<string, SpreadsheetTable>;
 } = {}): GridRendererSessionWithCells<CanvasCellSourceReadModel, null> {
@@ -3059,6 +3134,7 @@ function createTestRendererSession({
     selectTableRange,
     setColumnWidth,
     setRowHeight,
+    subscribeRendererInvalidation,
     getTableTotalRowCommandModel: (tableId, columnIndex) => ({
       createSetTotalCommand: (totalFunction) => ({
         columnIndex,
