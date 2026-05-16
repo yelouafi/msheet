@@ -1393,6 +1393,7 @@ describe("grid runtime", () => {
     const focusGrid = vi.fn();
     const selectColumnHeader = vi.fn(() => true);
     const session = createTestRendererSession({
+      focusGrid,
       selectColumnHeader,
     });
 
@@ -1414,8 +1415,6 @@ describe("grid runtime", () => {
     });
 
     const rootInteractionModel = runtime.syncInteractionHostActions({
-      focusEditor: vi.fn(),
-      focusGrid,
       getEditorRestoreTarget: () => null,
       restoreEditorFocus: vi.fn(),
     });
@@ -2898,6 +2897,8 @@ function createTestRendererSession({
   editingCell = null,
   extendColumnHeaderSelection = () => true,
   extendRowHeaderSelection = () => true,
+  focusEditor = () => undefined,
+  focusGrid = () => undefined,
   getAutofillPlan = () => null,
   getClipboardMimeType = () => "application/x-msheet-test",
   getClipboardPayload = () => null,
@@ -2960,6 +2961,14 @@ function createTestRendererSession({
     CanvasCellSourceReadModel,
     null
   >["extendRowHeaderSelection"];
+  focusEditor?: GridRendererSessionWithCells<
+    CanvasCellSourceReadModel,
+    null
+  >["focusEditor"];
+  focusGrid?: GridRendererSessionWithCells<
+    CanvasCellSourceReadModel,
+    null
+  >["focusGrid"];
   getAutofillPlan?: GridRendererSessionWithCells<
     CanvasCellSourceReadModel,
     null
@@ -3065,6 +3074,8 @@ function createTestRendererSession({
     cut,
     dispatchFilterHeaderMenuCommand: () => true,
     doubleClickCell,
+    focusEditor,
+    focusGrid,
     getActiveFilterHeaderMenuSource: () => null,
     getActiveReferenceHighlights: () => [],
     getDisplaySettings: () => ({

@@ -78,6 +78,14 @@ export const gridRendererSession = new Proxy({} as AppGridRendererSession, {
       return useSpreadsheetStore.getState().handleGridKey;
     }
 
+    if (property === "focusEditor") {
+      return interaction.focusEditor.bind(interaction);
+    }
+
+    if (property === "focusGrid") {
+      return interaction.focusGrid.bind(interaction);
+    }
+
     if (property === "getGridSize") {
       return () => {
         const { cols, rows } = engine.getState().config;

@@ -636,6 +636,8 @@ function createSession({
     copySelectionAsTSV: () => "",
     cut: () => undefined,
     doubleClickCell: () => undefined,
+    focusEditor: () => undefined,
+    focusGrid: () => undefined,
     getGridRendererCellSource: () => ({
       reader,
       resolveDisplayText: () => "",

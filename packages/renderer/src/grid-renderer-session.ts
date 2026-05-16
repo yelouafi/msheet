@@ -124,6 +124,8 @@ export interface GridRendererSession {
   cut: () => void;
   dispatchFilterHeaderMenuCommand: (command: unknown) => boolean;
   doubleClickCell: (coord: CellCoord) => void;
+  focusEditor: (start?: number, end?: number) => void;
+  focusGrid: () => void;
   autofillSelectionTo: (target: CellCoord) => void;
   getAutofillPlan: (target: CellCoord) => { expanded: RectBounds } | null;
   getClipboardMimeType: () => string;

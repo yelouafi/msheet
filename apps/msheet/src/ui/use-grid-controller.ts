@@ -4,7 +4,6 @@ import {
 } from "react";
 import { useDocumentFontVersion } from "./use-document-font-version";
 import { gridRendererSession } from "../store/grid-renderer-session";
-import { useSpreadsheetStore } from "../store/spreadsheet-store";
 import {
   getGridRuntimeRootElementProps,
   useGridRuntime,
@@ -81,12 +80,6 @@ export function useGridController() {
     GridRuntimeInteractionHostActions<Element>
   >(
     () => ({
-      focusEditor: () => {
-        useSpreadsheetStore.getState().focusEditor();
-      },
-      focusGrid: () => {
-        useSpreadsheetStore.getState().focusGrid();
-      },
       getEditorRestoreTarget: () =>
         globalThis.document?.activeElement ?? null,
       restoreEditorFocus,

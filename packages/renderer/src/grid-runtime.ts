@@ -265,8 +265,6 @@ export interface GridRuntimeEditorSelectionRange {
   start: number;
 }
 export interface GridRuntimeInteractionHostActions<TEditorTarget = unknown> {
-  focusEditor?: () => void;
-  focusGrid?: () => void;
   getEditorRestoreTarget?: () => TEditorTarget | null;
   restoreEditorFocus?: (
     target: TEditorTarget | null,
@@ -1212,7 +1210,7 @@ export function createGridRuntime<
             if (!rendererSession) return;
 
             rendererSession.doubleClickCell(coord);
-            focusEditor?.();
+            syncRuntimeEditorFocus(focusEditor);
             refreshRendererModel?.({ notifySheetOverlay: false });
           },
           focusGrid: () => syncRuntimeGridFocus(focusGrid),
@@ -1440,8 +1438,7 @@ export function createGridRuntime<
               ?? false;
             if (!selected) return;
 
-            focusGrid?.();
-            getRootFocusTarget(rootElement)?.focus();
+            syncRuntimeGridFocus(focusGrid);
             refreshRendererModel?.({ notifySheetOverlay: false });
           },
           setCursor: setRuntimeTableSelectionCursor,
@@ -1520,8 +1517,6 @@ export function createGridRuntime<
     const bodyOverlay = createBodyOverlayInteractionHandlers();
     const body = createBodyInteractionHandlers({
       closeContextMenu,
-      focusEditor: hostActions.focusEditor,
-      focusGrid: hostActions.focusGrid,
       openContextMenu: (action) => {
         openContextMenu(action);
       },
@@ -1529,9 +1524,7 @@ export function createGridRuntime<
     const cellPointer =
       createCellPointerInteractionHandlers<TEditorTarget | null>({
         closeContextMenu,
-        focusGrid: () => {
-          getRootFocusTarget(rootElement)?.focus();
-        },
+        focusGrid: () => syncRuntimeGridFocus(),
         getEditorRestoreTarget: () =>
           hostActions.getEditorRestoreTarget?.() ?? null,
         restoreEditorFocus: (target, selectionRange) => {
@@ -1539,7 +1532,6 @@ export function createGridRuntime<
         },
       });
     const header = createHeaderInteractionHandlers({
-      focusGrid: hostActions.focusGrid,
       openColumnContextMenu: ({ clientX, clientY }) => {
         openContextMenu({
           kind: "column",
@@ -1555,9 +1547,7 @@ export function createGridRuntime<
         });
       },
     });
-    const tableSelection = createTableSelectionInteractionHandlers({
-      focusGrid: hostActions.focusGrid,
-    });
+    const tableSelection = createTableSelectionInteractionHandlers();
 
     return {
       autofillDragController:
@@ -2850,9 +2840,15 @@ export function createGridRuntime<
     };
   }
 
-  function syncRuntimeGridFocus(focusGrid?: () => void): void {
+  function syncRuntimeGridFocus(focusGrid = rendererSession?.focusGrid): void {
     focusGrid?.();
     getRootFocusTarget(rootElement)?.focus();
+  }
+
+  function syncRuntimeEditorFocus(
+    focusEditor = rendererSession?.focusEditor,
+  ): void {
+    focusEditor?.();
   }
 
   function applyRuntimeHeaderSelectionResult(
