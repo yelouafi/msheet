@@ -1200,6 +1200,7 @@ describe("grid runtime", () => {
     });
     const closeContextMenu = vi.fn();
     const doubleClickCell = vi.fn();
+    const focusEditor = vi.fn();
     const focusGrid = vi.fn();
     const openContextMenu = vi.fn();
     const prepareBodyContextMenuSelection = vi.fn(() => true);
@@ -1208,6 +1209,7 @@ describe("grid runtime", () => {
       width: 260,
     });
     const session = createTestRendererSession({
+      doubleClickCell,
       prepareBodyContextMenuSelection,
     });
 
@@ -1230,7 +1232,7 @@ describe("grid runtime", () => {
 
     const body = runtime.createBodyInteractionHandlers({
       closeContextMenu,
-      doubleClickCell,
+      focusEditor,
       focusGrid,
       openContextMenu,
     });
@@ -1242,6 +1244,7 @@ describe("grid runtime", () => {
     body.onDoubleClick(event);
     expect(closeContextMenu).toHaveBeenCalledTimes(1);
     expect(doubleClickCell).toHaveBeenCalledWith({ row: 0, col: 1 });
+    expect(focusEditor).toHaveBeenCalledTimes(1);
 
     body.onContextMenu(event);
     expect(prepareBodyContextMenuSelection).toHaveBeenCalledWith(
@@ -1264,7 +1267,7 @@ describe("grid runtime", () => {
       TestCanvasSurface,
       { kind: "overlay" }
     >();
-    const doubleClickCell = vi.fn();
+    const focusEditor = vi.fn();
     const event = createTestBodyMouseEvent({
       clientX: chrome.rowHeaderWidth + 1,
       clientY: chrome.columnHeaderHeight + 1,
@@ -1285,13 +1288,13 @@ describe("grid runtime", () => {
 
     runtime.createBodyInteractionHandlers({
       closeContextMenu: vi.fn(),
-      doubleClickCell,
+      focusEditor,
       focusGrid: vi.fn(),
       openContextMenu: vi.fn(),
     }).onDoubleClick(event);
 
     expect(event.preventDefault).toHaveBeenCalledTimes(1);
-    expect(doubleClickCell).not.toHaveBeenCalled();
+    expect(focusEditor).not.toHaveBeenCalled();
   });
 
   it("owns table selection cursor and pointer down handling through runtime handlers", () => {
@@ -2161,6 +2164,7 @@ function createTestTable(): SpreadsheetTable {
 
 function createTestRendererSession({
   cells = {},
+  doubleClickCell = () => undefined,
   extendColumnHeaderSelection = () => true,
   extendRowHeaderSelection = () => true,
   prepareBodyContextMenuSelection = () => true,
@@ -2176,6 +2180,10 @@ function createTestRendererSession({
   tables = {},
 }: {
   cells?: Record<string, CellData>;
+  doubleClickCell?: GridRendererSessionWithCells<
+    CanvasCellSourceReadModel,
+    null
+  >["doubleClickCell"];
   extendColumnHeaderSelection?: GridRendererSessionWithCells<
     CanvasCellSourceReadModel,
     null
@@ -2218,6 +2226,7 @@ function createTestRendererSession({
   return {
     clearActiveFilterHeaderMenuSource: () => undefined,
     dispatchFilterHeaderMenuCommand: () => true,
+    doubleClickCell,
     getActiveFilterHeaderMenuSource: () => null,
     getActiveReferenceHighlights: () => [],
     getDisplaySettings: () => ({

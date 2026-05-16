@@ -51,8 +51,8 @@ export function useGridRuntimeActionBridge({
   const body = useMemo<GridRuntimeBodyInteractionInput>(
     () => ({
       closeContextMenu: onCloseContextMenu,
-      doubleClickCell: (coord) => {
-        useSpreadsheetStore.getState().doubleClickCell(coord);
+      focusEditor: () => {
+        useSpreadsheetStore.getState().focusEditor();
       },
       focusGrid,
       openContextMenu: onOpenContextMenu,

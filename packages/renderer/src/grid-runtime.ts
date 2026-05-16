@@ -210,7 +210,7 @@ export type GridRuntimeBodyOverlayInteractionHandlers<TPointerEvent = unknown> =
   GridSurfaceBodyOverlayInteractionHandlers<TPointerEvent>;
 export interface GridRuntimeBodyInteractionInput {
   closeContextMenu: () => void;
-  doubleClickCell: (coord: CellCoord) => void;
+  focusEditor?: () => void;
   focusGrid?: () => void;
   openContextMenu: (action: GridSurfaceBodyContextMenuAction) => void;
 }
@@ -1044,7 +1044,7 @@ export function createGridRuntime<
   };
   const createBodyInteractionHandlers = ({
     closeContextMenu,
-    doubleClickCell,
+    focusEditor,
     focusGrid,
     openContextMenu,
   }: GridRuntimeBodyInteractionInput):
@@ -1053,7 +1053,13 @@ export function createGridRuntime<
       createGridSurfaceBodyController<GridSurfaceBodyMouseEvent>({
         actions: {
           closeContextMenu,
-          doubleClickCell,
+          doubleClickCell: (coord) => {
+            if (!rendererSession) return;
+
+            rendererSession.doubleClickCell(coord);
+            focusEditor?.();
+            refreshRendererModel?.({ notifySheetOverlay: false });
+          },
           focusGrid: () => syncRuntimeGridFocus(focusGrid),
           openContextMenu,
           prepareContextMenu: (target) => {

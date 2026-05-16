@@ -94,6 +94,7 @@ export interface GridRendererSession {
   getActiveFilterHeaderMenuSource: () => GridRendererSessionFilterHeaderMenuInput | null;
   clearActiveFilterHeaderMenuSource: () => void;
   dispatchFilterHeaderMenuCommand: (command: unknown) => boolean;
+  doubleClickCell: (coord: CellCoord) => void;
   getTableTotalRowCommandModel: (
     tableId: string,
     columnIndex: number,

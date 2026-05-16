@@ -599,6 +599,7 @@ function createSession({
     clearActiveFilterHeaderMenuSource: () => {
       lastActiveFilterHeaderMenuSource = null;
     },
+    doubleClickCell: () => undefined,
     getGridRendererCellSource: () => ({
       reader,
       resolveDisplayText: () => "",
