@@ -656,6 +656,7 @@ function createSession({
     isFormulaMode: () => false,
     extendColumnHeaderSelection: () => true,
     extendRowHeaderSelection: () => true,
+    prepareBodyContextMenuSelection: () => true,
     prepareColumnHeaderContextMenuSelection: () => true,
     prepareRowHeaderContextMenuSelection: () => true,
     selectAllHeaders: () => true,

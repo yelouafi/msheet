@@ -31,9 +31,6 @@ import {
   type GridRendererSession,
   type GridRendererSessionWithCells,
 } from "./grid-renderer-session";
-import type {
-  GridBodyContextMenuTarget,
-} from "./grid-interaction-intents";
 import {
   createGridHeaderController,
   type GridHeaderController,
@@ -214,9 +211,8 @@ export type GridRuntimeBodyOverlayInteractionHandlers<TPointerEvent = unknown> =
 export interface GridRuntimeBodyInteractionInput {
   closeContextMenu: () => void;
   doubleClickCell: (coord: CellCoord) => void;
-  focusGrid: () => void;
+  focusGrid?: () => void;
   openContextMenu: (action: GridSurfaceBodyContextMenuAction) => void;
-  prepareContextMenu: (target: GridBodyContextMenuTarget) => boolean;
 }
 export type GridRuntimeBodyInteractionHandlers<TMouseEvent = unknown> =
   GridSurfaceBodyInteractionHandlers<TMouseEvent>;
@@ -1051,7 +1047,6 @@ export function createGridRuntime<
     doubleClickCell,
     focusGrid,
     openContextMenu,
-    prepareContextMenu,
   }: GridRuntimeBodyInteractionInput):
     GridRuntimeBodyInteractionHandlers<TCanvasMouseEvent> => {
     const createController = () =>
@@ -1059,9 +1054,20 @@ export function createGridRuntime<
         actions: {
           closeContextMenu,
           doubleClickCell,
-          focusGrid,
+          focusGrid: () => syncRuntimeGridFocus(focusGrid),
           openContextMenu,
-          prepareContextMenu,
+          prepareContextMenu: (target) => {
+            const prepared =
+              rendererSession?.prepareBodyContextMenuSelection(
+                target.coord,
+                target.selected,
+              )
+              ?? false;
+            if (!prepared) return false;
+
+            refreshRendererModel?.({ notifySheetOverlay: false });
+            return true;
+          },
           shouldSuppressDoubleClick: isRuntimeTableSelectionEvent,
         },
         cols: runtimeGridSize.cols,

@@ -1192,22 +1192,40 @@ describe("grid runtime", () => {
       TestRootElement,
       TestCanvasSurface,
       { kind: "overlay" }
-    >();
-    const closeContextMenu = vi.fn();
-    const doubleClickCell = vi.fn();
-    const focusGrid = vi.fn();
-    const openContextMenu = vi.fn();
-    const prepareContextMenu = vi.fn(() => true);
-
-    runtime.mount({
-      canvasElement: createTestCanvasSurface(),
-      rootElement: createTestRootElement({
+    >({
+      getViewportFallbackSize: () => ({
         height: 160,
         width: 260,
       }),
     });
-    runtime.update({
-      input: createRendererInput(),
+    const closeContextMenu = vi.fn();
+    const doubleClickCell = vi.fn();
+    const focusGrid = vi.fn();
+    const openContextMenu = vi.fn();
+    const prepareBodyContextMenuSelection = vi.fn(() => true);
+    const rootElement = createTestRootElement({
+      height: 160,
+      width: 260,
+    });
+    const session = createTestRendererSession({
+      prepareBodyContextMenuSelection,
+    });
+
+    runtime.mount({
+      canvasElement: createTestCanvasSurface(),
+      rootElement,
+    });
+    runtime.updateFromSession({
+      chrome,
+      cols: 4,
+      layout: buildGridLayoutMetrics({
+        cols: 4,
+        defaultColumnWidth: 100,
+        defaultRowHeight: 24,
+        rows: 4,
+      }),
+      rows: 4,
+      session,
     });
 
     const body = runtime.createBodyInteractionHandlers({
@@ -1215,7 +1233,6 @@ describe("grid runtime", () => {
       doubleClickCell,
       focusGrid,
       openContextMenu,
-      prepareContextMenu,
     });
     const event = createTestBodyMouseEvent({
       clientX: chrome.rowHeaderWidth + 100 + 1,
@@ -1227,13 +1244,13 @@ describe("grid runtime", () => {
     expect(doubleClickCell).toHaveBeenCalledWith({ row: 0, col: 1 });
 
     body.onContextMenu(event);
-    expect(prepareContextMenu).toHaveBeenCalledWith({
-      coord: { row: 0, col: 1 },
-      kind: "cell",
-      selected: false,
-    });
+    expect(prepareBodyContextMenuSelection).toHaveBeenCalledWith(
+      { row: 0, col: 1 },
+      false,
+    );
     expect(event.preventDefault).toHaveBeenCalledTimes(1);
     expect(focusGrid).toHaveBeenCalledTimes(1);
+    expect(rootElement.getFocusCount()).toBe(1);
     expect(openContextMenu).toHaveBeenCalledWith({
       kind: "cell",
       x: chrome.rowHeaderWidth + 100 + 1,
@@ -1271,7 +1288,6 @@ describe("grid runtime", () => {
       doubleClickCell,
       focusGrid: vi.fn(),
       openContextMenu: vi.fn(),
-      prepareContextMenu: vi.fn(() => true),
     }).onDoubleClick(event);
 
     expect(event.preventDefault).toHaveBeenCalledTimes(1);
@@ -2147,6 +2163,7 @@ function createTestRendererSession({
   cells = {},
   extendColumnHeaderSelection = () => true,
   extendRowHeaderSelection = () => true,
+  prepareBodyContextMenuSelection = () => true,
   prepareColumnHeaderContextMenuSelection = () => true,
   prepareRowHeaderContextMenuSelection = () => true,
   selectAllHeaders = () => true,
@@ -2167,6 +2184,10 @@ function createTestRendererSession({
     CanvasCellSourceReadModel,
     null
   >["extendRowHeaderSelection"];
+  prepareBodyContextMenuSelection?: GridRendererSessionWithCells<
+    CanvasCellSourceReadModel,
+    null
+  >["prepareBodyContextMenuSelection"];
   prepareColumnHeaderContextMenuSelection?: GridRendererSessionWithCells<
     CanvasCellSourceReadModel,
     null
@@ -2226,6 +2247,7 @@ function createTestRendererSession({
     isFormulaMode: () => false,
     extendColumnHeaderSelection,
     extendRowHeaderSelection,
+    prepareBodyContextMenuSelection,
     prepareColumnHeaderContextMenuSelection,
     prepareRowHeaderContextMenuSelection,
     selectAllHeaders,

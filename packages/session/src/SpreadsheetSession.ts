@@ -2928,6 +2928,20 @@ export class SpreadsheetSession {
   }
 
   /**
+   * Ensures a body context menu opens with the target cell represented.
+   */
+  prepareBodyContextMenuSelection(coord: CellCoord, selected: boolean): boolean {
+    if (this.state.editingCell || this.isFormulaMode()) {
+      return false;
+    }
+
+    if (!selected) {
+      this.setActiveCell(coord);
+    }
+    return true;
+  }
+
+  /**
    * Selects a table hit-test range from the renderer/runtime.
    */
   selectTableRange(bounds: RectBounds, additive = false): boolean {

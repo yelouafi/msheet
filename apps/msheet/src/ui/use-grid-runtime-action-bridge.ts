@@ -54,26 +54,11 @@ export function useGridRuntimeActionBridge({
       doubleClickCell: (coord) => {
         useSpreadsheetStore.getState().doubleClickCell(coord);
       },
-      focusGrid: () => {
-        gridRef.current?.focus();
-      },
+      focusGrid,
       openContextMenu: onOpenContextMenu,
-      prepareContextMenu: (target) => {
-        const state = useSpreadsheetStore.getState();
-        if (state.editingCell || state.isFormulaMode()) {
-          return false;
-        }
-
-        if (!target.selected) {
-          state.setActiveCell(target.coord);
-        }
-
-        state.focusGrid();
-        return true;
-      },
     }),
     [
-      gridRef,
+      focusGrid,
       onCloseContextMenu,
       onOpenContextMenu,
     ],

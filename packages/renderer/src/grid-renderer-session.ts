@@ -117,6 +117,7 @@ export interface GridRendererSession {
   isFormulaMode: () => boolean;
   extendColumnHeaderSelection: (col: number, rows: number) => boolean;
   extendRowHeaderSelection: (row: number, cols: number) => boolean;
+  prepareBodyContextMenuSelection: (coord: CellCoord, selected: boolean) => boolean;
   prepareColumnHeaderContextMenuSelection: (col: number, rows: number) => boolean;
   prepareRowHeaderContextMenuSelection: (row: number, cols: number) => boolean;
   selectAllHeaders: (rows: number, cols: number) => boolean;

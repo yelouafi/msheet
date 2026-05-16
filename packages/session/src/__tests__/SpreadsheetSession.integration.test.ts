@@ -359,6 +359,40 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
     expect(session.getState().editValue).toBe("draft");
   });
 
+  it("prepares body context menu selection from renderer targets", () => {
+    expect(session.prepareBodyContextMenuSelection(
+      { row: 2, col: 3 },
+      false,
+    )).toBe(true);
+    expect(session.getState().selection).toEqual({
+      activeCell: { row: 2, col: 3 },
+      ranges: [{
+        start: { row: 2, col: 3 },
+        end: { row: 2, col: 3 },
+      }],
+    });
+
+    expect(session.prepareBodyContextMenuSelection(
+      { row: 4, col: 5 },
+      true,
+    )).toBe(true);
+    expect(session.getState().selection).toEqual({
+      activeCell: { row: 2, col: 3 },
+      ranges: [{
+        start: { row: 2, col: 3 },
+        end: { row: 2, col: 3 },
+      }],
+    });
+
+    session.startEditing("draft");
+    expect(session.prepareBodyContextMenuSelection(
+      { row: 4, col: 5 },
+      false,
+    )).toBe(false);
+    expect(session.getState().editingCell).toEqual({ row: 2, col: 3 });
+    expect(session.getState().editValue).toBe("draft");
+  });
+
   it("selects a renderer table range and commits a pending non-formula edit", () => {
     session.startEditing("42");
 
