@@ -5692,36 +5692,39 @@ describe("Spreadsheet DOM interactions", () => {
     })).toBeTruthy();
   });
 
-  it("omits redundant top and left baseline seams while keeping internal strokes aligned", () => {
+  it("omits redundant top and left baseline seams while keeping internal strokes aligned", async () => {
     const { container } = render(<Spreadsheet />);
-    const gridOps = getCurrentCanvasFillRectOperations(getGridCanvas(container)).filter(
-      (operation) => operation.fillStyle === "#e5e7eb",
-    );
 
-    expect(gridOps.some((operation) =>
-      Object.is(operation.x, -0) &&
-      Object.is(operation.y, -0) &&
-      operation.width === 101 &&
-      operation.height === 1,
-    )).toBe(false);
-    expect(gridOps.some((operation) =>
-      operation.x === 100 &&
-      Object.is(operation.y, -0) &&
-      operation.width === 1 &&
-      operation.height === 25,
-    )).toBe(true);
-    expect(gridOps.some((operation) =>
-      Object.is(operation.x, -0) &&
-      operation.y === 24 &&
-      operation.width === 101 &&
-      operation.height === 1,
-    )).toBe(true);
-    expect(gridOps.some((operation) =>
-      Object.is(operation.x, -0) &&
-      Object.is(operation.y, -0) &&
-      operation.width === 1 &&
-      operation.height === 25,
-    )).toBe(false);
+    await waitFor(() => {
+      const gridOps = getCurrentCanvasFillRectOperations(getGridCanvas(container)).filter(
+        (operation) => operation.fillStyle === "#e5e7eb",
+      );
+
+      expect(gridOps.some((operation) =>
+        Object.is(operation.x, -0) &&
+        Object.is(operation.y, -0) &&
+        operation.width === 101 &&
+        operation.height === 1,
+      )).toBe(false);
+      expect(gridOps.some((operation) =>
+        operation.x === 100 &&
+        Object.is(operation.y, -0) &&
+        operation.width === 1 &&
+        operation.height === 25,
+      )).toBe(true);
+      expect(gridOps.some((operation) =>
+        Object.is(operation.x, -0) &&
+        operation.y === 24 &&
+        operation.width === 101 &&
+        operation.height === 1,
+      )).toBe(true);
+      expect(gridOps.some((operation) =>
+        Object.is(operation.x, -0) &&
+        Object.is(operation.y, -0) &&
+        operation.width === 1 &&
+        operation.height === 25,
+      )).toBe(false);
+    });
   });
 
   it("renders formula reference highlights on the same centered edge geometry", async () => {
@@ -5887,23 +5890,25 @@ describe("Spreadsheet DOM interactions", () => {
     });
   });
 
-  it("renders header chrome and labels on canvas", () => {
+  it("renders header chrome and labels on canvas", async () => {
     const { container } = render(<Spreadsheet />);
     const columnCanvas = getColumnHeaderCanvas(container);
     const rowCanvas = getRowHeaderCanvas(container);
     const cornerCanvas = getCornerHeaderCanvas(container);
 
-    expect(
-      getCurrentCanvasTextOperations(columnCanvas).some((operation) => operation.text === "A"),
-    ).toBe(true);
-    expect(
-      getCurrentCanvasTextOperations(rowCanvas).some((operation) => operation.text === "1"),
-    ).toBe(true);
-    expect(
-      getCurrentCanvasFillRectOperations(cornerCanvas).some(
-        (operation) => operation.fillStyle === "#e5e7eb" && operation.width === 1,
-      ),
-    ).toBe(true);
+    await waitFor(() => {
+      expect(
+        getCurrentCanvasTextOperations(columnCanvas).some((operation) => operation.text === "A"),
+      ).toBe(true);
+      expect(
+        getCurrentCanvasTextOperations(rowCanvas).some((operation) => operation.text === "1"),
+      ).toBe(true);
+      expect(
+        getCurrentCanvasFillRectOperations(cornerCanvas).some(
+          (operation) => operation.fillStyle === "#e5e7eb" && operation.width === 1,
+        ),
+      ).toBe(true);
+    });
   });
 
   it("highlights the selected row and column headers on canvas", () => {

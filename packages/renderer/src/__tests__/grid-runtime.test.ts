@@ -703,28 +703,22 @@ describe("grid runtime", () => {
       rows: 4,
       session,
     });
-    let viewportChangeCount = 0;
-    const syncWindow = () => runtime.syncWindowState({
-      chrome,
-      cols: 4,
-      freeze: rendererModel.frameModel.renderTransaction.freeze,
-      layout,
-      onViewportChange: () => {
-        viewportChangeCount += 1;
-      },
-      rows: 4,
-    });
-    syncWindow();
-
-    expect(runtime.syncSessionActiveCellIntoView()).toBe(true);
-    expect(viewportChangeCount).toBe(1);
-    expect(syncWindow().model.viewport).toMatchObject({
+    expect(rendererModel.gridWindow.renderTransaction.viewport).toMatchObject({
       scrollLeft: 190,
       scrollTop: 0,
     });
 
-    expect(runtime.syncSessionActiveCellIntoView()).toBe(false);
-    expect(viewportChangeCount).toBe(1);
+    const refreshedModel = runtime.updateFromSession({
+      chrome,
+      cols: 4,
+      layout,
+      rows: 4,
+      session,
+    });
+    expect(refreshedModel.gridWindow.renderTransaction.viewport).toMatchObject({
+      scrollLeft: 190,
+      scrollTop: 0,
+    });
   });
 
   it("binds canvas surface events and cursor through the runtime", () => {
@@ -1052,8 +1046,6 @@ describe("grid runtime", () => {
       rows: 4,
       session,
     });
-    runtime.syncSessionHostState();
-
     const keyPreventDefault = vi.fn();
     rootElement.dispatch("keydown", {
       ctrlKey: true,

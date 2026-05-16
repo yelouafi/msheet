@@ -77,19 +77,6 @@ export function useGridController() {
       rendererRuntimeModel.gridRootHostModel.root,
     ],
   );
-  useLayoutEffect(() => {
-    gridRuntime.flushScheduledRepaint();
-  }, [
-    gridRuntime,
-    rendererRuntimeModel,
-  ]);
-  useLayoutEffect(() => {
-    gridRuntime.syncSessionHostState();
-    gridRuntime.syncSessionActiveCellIntoView();
-  }, [
-    gridRuntime,
-    rendererRuntimeModel,
-  ]);
   const interactionHostActions = useMemo<
     GridRuntimeInteractionHostActions<Element>
   >(

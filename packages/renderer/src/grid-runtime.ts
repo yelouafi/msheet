@@ -561,6 +561,17 @@ interface GridRuntimeViewportMeasurementRect {
 interface GridRuntimeRootFocusTarget {
   focus: () => void;
 }
+
+interface GridRuntimeActiveElementHost {
+  ownerDocument?: {
+    activeElement?: unknown;
+  } | null;
+}
+
+interface GridRuntimeTextInputTarget {
+  isConnected?: boolean;
+  matches?: (selector: string) => boolean;
+}
 interface GridRuntimeRootCursorTarget {
   style?: {
     cursor: string;
@@ -648,7 +659,6 @@ export interface GridRuntime<
     > | null,
   ) => void;
   dispose: () => void;
-  flushScheduledRepaint: () => boolean;
   closeContextMenu: () => boolean;
   getAutofillDragController: () => GridRootWindowDragController<
     TWindowMouseEvent,
@@ -754,7 +764,6 @@ export interface GridRuntime<
   syncActiveCellIntoView: (
     input: GridRuntimeActiveCellIntoViewInput,
   ) => boolean;
-  syncSessionActiveCellIntoView: () => boolean;
   syncHostState: (
     input: GridRuntimeHostStateInput<
       TCanvasPointerEvent,
@@ -766,7 +775,6 @@ export interface GridRuntime<
       TClipboardEvent
     >,
   ) => void;
-  syncSessionHostState: () => void;
   syncWindowState: (
     input: GridRuntimeWindowStateInput,
   ) => GridRuntimeWindowState;
@@ -956,6 +964,8 @@ export function createGridRuntime<
   let scheduledAutoExpandedRowHeightsCancel:
     | GridRuntimeRepaintCancel
     | null = null;
+  let autoExpandedRowHeightsRecomputeDirty = false;
+  let autoExpandedRowHeightsRecomputeWasEditing = false;
   let headerResizeDragCursorTargets:
     GridRuntimeResizeCursorTargetSnapshot[] = [];
   let resizePreview: GridResizePreview | null = null;
@@ -1092,11 +1102,15 @@ export function createGridRuntime<
   };
   const syncRootFocus = ({ isEditingCell }: { isEditingCell: boolean }) => {
     if (status === "disposed") return;
-    const shouldSyncFocus =
-      lastRootFocusEditingCell === null
-      || lastRootFocusEditingCell !== isEditingCell;
+    if (lastRootFocusEditingCell === null) {
+      lastRootFocusEditingCell = isEditingCell;
+      return;
+    }
+
+    const shouldSyncFocus = lastRootFocusEditingCell !== isEditingCell;
     lastRootFocusEditingCell = isEditingCell;
     if (!shouldSyncFocus || isEditingCell) return;
+    if (hasRuntimeActiveTextInput(rootElement)) return;
     getRootFocusTarget(rootElement)?.focus();
   };
   const syncHostState = (
@@ -1629,7 +1643,11 @@ export function createGridRuntime<
 
     return command.type === "apply-scroll";
   };
-  const syncSessionActiveCellIntoView = () => {
+  const syncRuntimeSessionActiveCellIntoView = ({
+    notifyViewportChange = true,
+  }: {
+    notifyViewportChange?: boolean;
+  } = {}) => {
     if (status === "disposed" || !rendererSession || !rendererModel) {
       return false;
     }
@@ -1660,11 +1678,15 @@ export function createGridRuntime<
     const viewportSize = measureViewportSize();
     if (!targetRect || !viewportSize) return false;
 
-    const applied = syncActiveCellIntoView({
-      activeCell,
-      scrollController: activeScrollController,
-      virtualScrollController: activeVirtualScrollController,
-    });
+    const sync = () =>
+      syncActiveCellIntoView({
+        activeCell,
+        scrollController: activeScrollController,
+        virtualScrollController: activeVirtualScrollController,
+      });
+    const applied = notifyViewportChange
+      ? sync()
+      : runWithRuntimeViewportChangeListenerSuppressed(sync);
     lastSessionActiveCellIntoView = {
       activeSheetId: sessionState.activeSheetId,
       col: activeCell.col,
@@ -1916,6 +1938,7 @@ export function createGridRuntime<
       contextMenuState = null;
       headerResizeDragCursorTargets = [];
       autoExpandedRowBaseHeights.clear();
+      autoExpandedRowHeightsRecomputeWasEditing = false;
       keyboardClipboardController = null;
       lastSessionActiveCellIntoView = null;
       lastRootFocusEditingCell = null;
@@ -1960,7 +1983,6 @@ export function createGridRuntime<
       tableResizePreview = null;
       viewportSizeController = null;
     },
-    flushScheduledRepaint,
     getAutofillDragController: () =>
       runtimeAutofillDragController as unknown as GridRootWindowDragController<
         TWindowMouseEvent,
@@ -2021,9 +2043,7 @@ export function createGridRuntime<
       };
     },
     syncActiveCellIntoView,
-    syncSessionActiveCellIntoView,
     syncHostState,
-    syncSessionHostState: syncRuntimeSessionHostState,
     syncWindowState,
     update: <
       TReadModel extends CanvasCellSourceReadModel,
@@ -2051,6 +2071,7 @@ export function createGridRuntime<
       lastSessionActiveCellIntoView = null;
       runtimeSessionLayoutCache = null;
       autoExpandedRowBaseHeights.clear();
+      autoExpandedRowHeightsRecomputeWasEditing = false;
       runtimeGridSize = getGridSizeFromLayout(input.input.layout);
       const updateRendererModel = ({
         notifySheetOverlay = true,
@@ -2067,6 +2088,7 @@ export function createGridRuntime<
         >(nextInput);
         rendererModel = nextModel;
         syncRuntimeSheetOverlayModel();
+        syncRuntimeSessionHostState();
         requestRendererModelNotification();
         if (notifySheetOverlay) {
           requestSheetOverlayModelNotification();
@@ -2101,32 +2123,55 @@ export function createGridRuntime<
       const updateRendererModel = ({
         notifySheetOverlay = true,
       }: GridRuntimeRendererModelRefreshOptions = {}) => {
-        const nextInput = createRuntimeRendererInputFromSession<
-          TReadModel,
-          TReadContext,
-          TFilterTarget,
-          TSort,
-          TFilterMenu,
-          TContextMenuKind,
-          TContextMenuModel
-        >(input);
-        const nextModel = createGridRendererRuntimeModel<
-          TReadModel,
-          TReadContext,
-          TFilterTarget,
-          TSort,
-          TFilterMenu,
-          TContextMenuKind,
-          TContextMenuModel
-        >(nextInput);
+        const wasEditingForAutoHeight =
+          autoExpandedRowHeightsRecomputeWasEditing;
+        const createNextModel = () =>
+          createGridRendererRuntimeModel<
+            TReadModel,
+            TReadContext,
+            TFilterTarget,
+            TSort,
+            TFilterMenu,
+            TContextMenuKind,
+            TContextMenuModel
+          >(createRuntimeRendererInputFromSession<
+            TReadModel,
+            TReadContext,
+            TFilterTarget,
+            TSort,
+            TFilterMenu,
+            TContextMenuKind,
+            TContextMenuModel
+          >(input));
+        let nextModel = createNextModel();
         rendererModel = nextModel;
         syncRuntimeSheetOverlayModel();
+        syncRuntimeSessionHostState();
+        if (syncRuntimeSessionActiveCellIntoView({
+          notifyViewportChange: false,
+        })) {
+          nextModel = createNextModel();
+          rendererModel = nextModel;
+          syncRuntimeSheetOverlayModel();
+        }
         requestRendererModelNotification();
         if (notifySheetOverlay) {
           requestSheetOverlayModelNotification();
         }
         requestRepaint();
-        scheduleAutoExpandedRowHeightsRecompute();
+        const isEditingForAutoHeight =
+          isRuntimeAutoExpandedRowHeightsRecomputeBlocked();
+        autoExpandedRowHeightsRecomputeWasEditing = isEditingForAutoHeight;
+        if (
+          wasEditingForAutoHeight
+          && !isEditingForAutoHeight
+          && autoExpandedRowHeightsRecomputeDirty
+        ) {
+          cancelScheduledAutoExpandedRowHeightsRecompute();
+          recomputeRuntimeAutoExpandedRowHeights();
+        } else {
+          scheduleAutoExpandedRowHeightsRecompute();
+        }
         return nextModel;
       };
       refreshRendererModel = updateRendererModel as (
@@ -2377,13 +2422,30 @@ export function createGridRuntime<
   }
 
   function scheduleAutoExpandedRowHeightsRecompute(): void {
-    if (status === "disposed" || scheduledAutoExpandedRowHeightsCancel) {
+    if (status === "disposed") {
+      return;
+    }
+    if (isRuntimeAutoExpandedRowHeightsRecomputeBlocked()) {
+      autoExpandedRowHeightsRecomputeDirty = true;
+      return;
+    }
+    if (scheduledAutoExpandedRowHeightsCancel) {
+      autoExpandedRowHeightsRecomputeDirty = true;
       return;
     }
 
     const run = () => {
       scheduledAutoExpandedRowHeightsCancel = null;
+      if (isRuntimeAutoExpandedRowHeightsRecomputeBlocked()) {
+        autoExpandedRowHeightsRecomputeDirty = true;
+        return;
+      }
+      autoExpandedRowHeightsRecomputeDirty = false;
       recomputeRuntimeAutoExpandedRowHeights();
+      if (!autoExpandedRowHeightsRecomputeDirty) return;
+
+      autoExpandedRowHeightsRecomputeDirty = false;
+      scheduleAutoExpandedRowHeightsRecompute();
     };
 
     if (scheduleRepaint) {
@@ -2400,16 +2462,21 @@ export function createGridRuntime<
     });
   }
 
+  function isRuntimeAutoExpandedRowHeightsRecomputeBlocked(): boolean {
+    return rendererSession?.getState().editingCell != null;
+  }
+
   function recomputeRuntimeAutoExpandedRowHeights(): boolean {
     if (!rendererSession || !rendererModel) return false;
 
     const measurementHost = getRuntimeResizeMeasurementHost();
     if (!measurementHost) return false;
 
+    const layout = createGridRendererLayoutFromSession(rendererSession);
     const changed = recomputeAutoExpandedRowHeightsFromSession({
       autoExpandedRowBaseHeights,
       cols: runtimeGridSize.cols,
-      layout: rendererModel.frameModel.layout,
+      layout,
       measurementHost,
       rows: runtimeGridSize.rows,
       session: rendererSession,
@@ -3214,11 +3281,20 @@ export function createGridRuntime<
       return;
     }
 
+    runWithRuntimeViewportChangeListenerSuppressed(() => {
+      controller.applySize(size);
+    });
+  }
+
+  function runWithRuntimeViewportChangeListenerSuppressed<T>(
+    run: () => T,
+  ): T {
+    const previous = runtimeViewportChangeListenerSuppressed;
     runtimeViewportChangeListenerSuppressed = true;
     try {
-      controller.applySize(size);
+      return run();
     } finally {
-      runtimeViewportChangeListenerSuppressed = false;
+      runtimeViewportChangeListenerSuppressed = previous;
     }
   }
 
@@ -3247,6 +3323,7 @@ export function createGridRuntime<
   function cancelScheduledAutoExpandedRowHeightsRecompute(): void {
     scheduledAutoExpandedRowHeightsCancel?.();
     scheduledAutoExpandedRowHeightsCancel = null;
+    autoExpandedRowHeightsRecomputeDirty = false;
   }
 
   function scheduleScrollbarOverlayHideTimer(): void {
@@ -3478,6 +3555,22 @@ function getRootFocusTarget(element: unknown): GridRuntimeRootFocusTarget | null
   }
 
   return candidate as GridRuntimeRootFocusTarget;
+}
+
+function hasRuntimeActiveTextInput(rootElement: unknown): boolean {
+  const documentHost =
+    (rootElement as GridRuntimeActiveElementHost | null)?.ownerDocument ?? null;
+  const activeElement = documentHost?.activeElement;
+  const candidate = activeElement as GridRuntimeTextInputTarget | null;
+  if (
+    !candidate
+    || candidate.isConnected === false
+    || typeof candidate.matches !== "function"
+  ) {
+    return false;
+  }
+
+  return candidate.matches("input, textarea, [contenteditable='true']");
 }
 
 function getRuntimeClipboardData(
