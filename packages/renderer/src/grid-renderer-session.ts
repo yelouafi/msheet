@@ -47,7 +47,6 @@ import type {
 } from "./sheet-canvas-cell-model";
 import type { GridTableTotalRowOverlayCommandModel } from "./table-total-row-overlay-view-model";
 import type {
-  GridRuntimeWindowHostStateInput,
   GridRuntimeWindowState,
 } from "./grid-runtime";
 import {
@@ -260,10 +259,8 @@ export interface GridRendererWindowStateInput {
 }
 
 export type GridRendererWindowState = GridRuntimeWindowState;
-export type GridRendererWindowHostStateInput = GridRuntimeWindowHostStateInput;
 
 export interface GridRendererWindowViewportRuntime {
-  syncWindowHostState: (input: GridRendererWindowHostStateInput) => void;
   syncWindowState: (input: GridRendererWindowStateInput) => GridRendererWindowState;
 }
 
@@ -406,13 +403,6 @@ export function syncGridRendererWindowState(
   input: GridRendererWindowStateInput,
 ): GridRendererWindowState {
   return viewportRuntime.syncWindowState(input);
-}
-
-export function syncGridRendererWindowHostState(
-  viewportRuntime: GridRendererWindowViewportRuntime,
-  attached: boolean,
-): void {
-  viewportRuntime.syncWindowHostState({ attached });
 }
 
 export function createGridRendererInputFromSession<

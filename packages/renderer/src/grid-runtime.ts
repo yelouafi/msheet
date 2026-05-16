@@ -218,7 +218,7 @@ export interface GridRuntimeKeyboardClipboardController<
 }
 export type GridRuntimeViewportFallbackSizeProvider =
   () => GridViewportSizeSnapshot;
-export interface GridRuntimeViewportSizeController {
+interface GridRuntimeViewportSizeController {
   applySize: (size: GridViewportSizeSnapshot) => void;
 }
 export interface GridRuntimeActiveCellIntoViewInput {
@@ -472,10 +472,6 @@ export interface GridRuntimeWindowState {
   viewportControllerRevision: number;
 }
 
-export interface GridRuntimeWindowHostStateInput {
-  attached: boolean;
-}
-
 interface GridRuntimeWindowControllerKey {
   chrome: RenderSurfaceChrome;
   freeze?: Pick<
@@ -651,9 +647,6 @@ export interface GridRuntime<
       TWindowPointerEvent
     > | null,
   ) => void;
-  attachViewportSizeController: (
-    controller: GridRuntimeViewportSizeController | null,
-  ) => void;
   dispose: () => void;
   flushScheduledRepaint: () => boolean;
   closeContextMenu: () => boolean;
@@ -774,7 +767,6 @@ export interface GridRuntime<
     >,
   ) => void;
   syncSessionHostState: () => void;
-  syncWindowHostState: (input: GridRuntimeWindowHostStateInput) => void;
   syncWindowState: (
     input: GridRuntimeWindowStateInput,
   ) => GridRuntimeWindowState;
@@ -936,6 +928,7 @@ export function createGridRuntime<
     | null = null;
   let runtimeViewportState = createGridViewportState();
   let runtimeViewportChangeListener: (() => void) | null = null;
+  let runtimeViewportChangeListenerSuppressed = false;
   let runtimeWindowController: GridWindowRuntimeController | null = null;
   let runtimeWindowControllerKey:
     | GridRuntimeWindowControllerKey
@@ -987,8 +980,6 @@ export function createGridRuntime<
     detachRootKeyboardClipboardListeners = null;
     detachRootScrollInteractionListeners?.();
     detachRootScrollInteractionListeners = null;
-    detachViewportSizeListeners?.();
-    detachViewportSizeListeners = null;
     clearRootHeaderCursor();
     rootElement = element;
     syncRootHeaderCursor();
@@ -999,7 +990,7 @@ export function createGridRuntime<
     bindRootInteractionListeners();
     bindRootKeyboardClipboardListeners();
     bindRootScrollInteractionListeners();
-    bindViewportSizeListeners();
+    syncRuntimeViewportSizeController({ force: true });
     syncRuntimeSessionHostState();
   };
   const attachCanvasElement = (element: TCanvasElement | null) => {
@@ -1071,14 +1062,20 @@ export function createGridRuntime<
     surfaceController = controller;
     bindCanvasSurfaceListeners();
   };
-  const attachViewportSizeController = (
-    controller: GridRuntimeViewportSizeController | null,
-  ) => {
-    if (status === "disposed" || viewportSizeController === controller) {
-      return;
-    }
+  const attachViewportSizeController = ({
+    controller,
+    force = false,
+    measure = true,
+  }: {
+    controller: GridRuntimeViewportSizeController | null;
+    force?: boolean;
+    measure?: boolean;
+  }) => {
+    if (status === "disposed") return;
+    if (!force && viewportSizeController === controller) return;
+
     viewportSizeController = controller;
-    bindViewportSizeListeners();
+    bindViewportSizeListeners({ measure });
   };
   const getRuntimeViewportState = () => runtimeViewportState;
   const updateRuntimeViewportState: GridRootViewportStateUpdater = (
@@ -1089,7 +1086,9 @@ export function createGridRuntime<
     if (isSameRuntimeViewportState(runtimeViewportState, next)) return;
 
     runtimeViewportState = next;
-    runtimeViewportChangeListener?.();
+    if (!runtimeViewportChangeListenerSuppressed) {
+      runtimeViewportChangeListener?.();
+    }
   };
   const syncRootFocus = ({ isEditingCell }: { isEditingCell: boolean }) => {
     if (status === "disposed") return;
@@ -1675,16 +1674,6 @@ export function createGridRuntime<
 
     return applied;
   };
-  const syncWindowHostState = ({
-    attached,
-  }: GridRuntimeWindowHostStateInput) => {
-    if (status === "disposed") return;
-    attachViewportSizeController(
-      attached
-        ? runtimeWindowController?.rootViewportController ?? null
-        : null,
-    );
-  };
   const syncWindowState = (
     input: GridRuntimeWindowStateInput,
   ): GridRuntimeWindowState => {
@@ -1692,6 +1681,9 @@ export function createGridRuntime<
 
     runtimeViewportChangeListener = input.onViewportChange ?? null;
     const windowController = resolveRuntimeWindowController(input);
+    applyMeasuredViewportSize(windowController.rootViewportController, {
+      notify: false,
+    });
     const model = windowController.createWindowModel({
       cols: input.cols,
       fallbackSize: getViewportFallbackSize(),
@@ -1700,6 +1692,7 @@ export function createGridRuntime<
       viewport: runtimeViewportState,
     });
     runtimeScrollbarModel = model.scrollbarModel;
+    syncRuntimeViewportSizeController();
 
     return {
       model,
@@ -1892,7 +1885,6 @@ export function createGridRuntime<
     attachRootElement,
     attachScrollInteractionController,
     attachSurfaceController,
-    attachViewportSizeController,
     closeContextMenu,
     createBodyInteractionHandlers,
     createBodyOverlayInteractionHandlers,
@@ -2032,7 +2024,6 @@ export function createGridRuntime<
     syncSessionActiveCellIntoView,
     syncHostState,
     syncSessionHostState: syncRuntimeSessionHostState,
-    syncWindowHostState,
     syncWindowState,
     update: <
       TReadModel extends CanvasCellSourceReadModel,
@@ -3167,14 +3158,33 @@ export function createGridRuntime<
     };
   }
 
-  function bindViewportSizeListeners(): void {
+  function syncRuntimeViewportSizeController({
+    force = false,
+  }: {
+    force?: boolean;
+  } = {}): void {
+    attachViewportSizeController({
+      controller: rootElement
+        ? runtimeWindowController?.rootViewportController ?? null
+        : null,
+      force,
+    });
+  }
+
+  function bindViewportSizeListeners({
+    measure = true,
+  }: {
+    measure?: boolean;
+  } = {}): void {
     detachViewportSizeListeners?.();
     detachViewportSizeListeners = null;
 
     const controller = viewportSizeController;
     if (!controller) return;
 
-    applyMeasuredViewportSize(controller);
+    if (measure) {
+      applyMeasuredViewportSize(controller);
+    }
 
     const windowTarget = getGlobalEventTarget?.("window");
     if (!windowTarget) return;
@@ -3190,11 +3200,26 @@ export function createGridRuntime<
 
   function applyMeasuredViewportSize(
     controller: GridRuntimeViewportSizeController,
+    {
+      notify = true,
+    }: {
+      notify?: boolean;
+    } = {},
   ): void {
     const size = measureViewportSize();
     if (!size) return;
 
-    controller.applySize(size);
+    if (notify) {
+      controller.applySize(size);
+      return;
+    }
+
+    runtimeViewportChangeListenerSuppressed = true;
+    try {
+      controller.applySize(size);
+    } finally {
+      runtimeViewportChangeListenerSuppressed = false;
+    }
   }
 
   function measureViewportSize(): GridViewportSizeSnapshot | null {

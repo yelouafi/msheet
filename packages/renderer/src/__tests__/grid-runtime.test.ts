@@ -216,9 +216,6 @@ describe("grid runtime", () => {
     await flushRuntimeMicrotasks();
     expect(snapshots).toEqual([rendererModel]);
 
-    runtime.syncWindowHostState({
-      attached: true,
-    });
     const beforeScroll = runtime.getRendererModel();
 
     expect(runtime.syncActiveCellIntoView({
@@ -1107,7 +1104,7 @@ describe("grid runtime", () => {
     expect(textPasteEvent.preventDefault).toHaveBeenCalledTimes(1);
   });
 
-  it("measures viewport size and binds resize through the runtime", () => {
+  it("measures viewport size and binds resize through the window controller", () => {
     const windowTarget = createTestEventTarget();
     const runtime = createGridRuntime<
       TestRootElement,
@@ -1125,7 +1122,23 @@ describe("grid runtime", () => {
       height: 180,
       width: 320,
     });
-    const sizes: { height: number; width: number }[] = [];
+    const layout = buildGridLayoutMetrics({
+      cols: 4,
+      defaultColumnWidth: 100,
+      defaultRowHeight: 24,
+      rows: 4,
+    });
+    let viewportChanges = 0;
+    const syncWindowState = () =>
+      runtime.syncWindowState({
+        chrome,
+        cols: 4,
+        layout,
+        onViewportChange: () => {
+          viewportChanges += 1;
+        },
+        rows: 4,
+      });
 
     runtime.mount({
       canvasElement: createTestCanvasSurface(),
@@ -1141,16 +1154,11 @@ describe("grid runtime", () => {
       width: 123,
     });
 
-    runtime.attachViewportSizeController({
-      applySize: (size) => {
-        sizes.push(size);
-      },
-    });
-
-    expect(sizes).toEqual([{
+    expect(syncWindowState().model.renderTransaction.viewport).toMatchObject({
       height: 180,
       width: 320,
-    }]);
+    });
+    expect(viewportChanges).toBe(0);
 
     rootElement.setSize({
       height: 240,
@@ -1158,44 +1166,31 @@ describe("grid runtime", () => {
     });
     windowTarget.dispatch("resize");
 
-    expect(sizes).toEqual([
-      {
-        height: 180,
-        width: 320,
-      },
-      {
-        height: 240,
-        width: 480,
-      },
-    ]);
-
-    const nextSizes: { height: number; width: number }[] = [];
-    runtime.attachViewportSizeController({
-      applySize: (size) => {
-        nextSizes.push(size);
-      },
+    expect(viewportChanges).toBe(1);
+    expect(syncWindowState().model.renderTransaction.viewport).toMatchObject({
+      height: 240,
+      width: 480,
     });
-    rootElement.setSize({
+
+    const nextRootElement = createTestRootElement({
       height: 300,
       width: 600,
     });
-    windowTarget.dispatch("resize");
+    runtime.attachRootElement(nextRootElement);
 
-    expect(sizes).toHaveLength(2);
-    expect(nextSizes).toEqual([
-      {
-        height: 240,
-        width: 480,
-      },
-      {
-        height: 300,
-        width: 600,
-      },
-    ]);
+    expect(viewportChanges).toBe(2);
+    expect(syncWindowState().model.renderTransaction.viewport).toMatchObject({
+      height: 300,
+      width: 600,
+    });
 
     runtime.dispose();
+    nextRootElement.setSize({
+      height: 360,
+      width: 720,
+    });
     windowTarget.dispatch("resize");
-    expect(nextSizes).toHaveLength(2);
+    expect(viewportChanges).toBe(2);
   });
 
   it("syncs host state through the runtime", () => {
@@ -1413,7 +1408,6 @@ describe("grid runtime", () => {
       canvasElement,
       rootElement,
     });
-    runtime.syncWindowHostState({ attached: true });
     runtime.updateFromSession({
       chrome,
       cols: 4,
@@ -1986,7 +1980,6 @@ describe("grid runtime", () => {
     header.onMouseLeave();
     expect(rootElement.style.cursor).toBe("");
 
-    runtime.syncWindowHostState({ attached: true });
     runtime.updateFromSession({
       chrome,
       cols: 4,
@@ -2063,7 +2056,6 @@ describe("grid runtime", () => {
       canvasElement: createTestCanvasSurface(),
       rootElement,
     });
-    runtime.syncWindowHostState({ attached: true });
     runtime.updateFromSession({
       chrome,
       cols: 4,
@@ -2194,7 +2186,6 @@ describe("grid runtime", () => {
         width: 260,
       }),
     });
-    runtime.syncWindowHostState({ attached: true });
     runtime.updateFromSession({
       chrome,
       cols: 4,

@@ -62,25 +62,6 @@ export function useGridController() {
   );
   const layout = rendererRuntimeModel.frameModel.layout;
   const gridWindow = rendererRuntimeModel.gridWindow;
-  const { freeze } = gridWindow.renderTransaction;
-  useLayoutEffect(() => {
-    gridRuntime.syncWindowHostState({
-      attached: true,
-    });
-
-    return () => {
-      gridRuntime.syncWindowHostState({
-        attached: false,
-      });
-    };
-  }, [
-    freeze.frozenColumns,
-    freeze.frozenRows,
-    freeze.height,
-    freeze.width,
-    gridRuntime,
-    layout,
-  ]);
   const sheetOverlayModel = useGridRuntimeSheetOverlayModel(
     gridRuntime,
     rendererRuntimeModel.sheetOverlayModel,

@@ -27,7 +27,6 @@ import {
   createGridRendererSheetOverlaysFromSession,
   createGridRendererTablesFromSession,
   createGridRendererWindowStateInputFromSession,
-  syncGridRendererWindowHostState,
   syncGridRendererWindowState,
   type GridRendererSessionWithCells,
   type GridRendererSessionFilterHeaderMenuInput,
@@ -333,12 +332,8 @@ describe("grid renderer session", () => {
       layout,
       rows: 5,
     });
-    let hostInput: unknown = null;
     let stateInput: unknown = null;
     const viewportRuntime = {
-      syncWindowHostState: (nextHostInput: unknown) => {
-        hostInput = nextHostInput;
-      },
       syncWindowState: (nextStateInput: typeof input) => {
         stateInput = nextStateInput;
         return {
@@ -354,9 +349,6 @@ describe("grid renderer session", () => {
       viewportControllerRevision: 3,
     });
     expect(stateInput).toBe(input);
-
-    syncGridRendererWindowHostState(viewportRuntime, true);
-    expect(hostInput).toEqual({ attached: true });
   });
 
   it("derives filter header sheet overlays from the session visible columns", () => {
