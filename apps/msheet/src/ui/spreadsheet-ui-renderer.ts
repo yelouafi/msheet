@@ -96,6 +96,8 @@ export {
   type GridRuntimeBodyOverlayInteractionInput,
   type GridRuntimeCellPointerInteractionHandlers,
   type GridRuntimeCellPointerInteractionInput,
+  type GridRuntimeHeaderInteractionHandlers,
+  type GridRuntimeHeaderInteractionInput,
   type GridRuntimeTableSelectionInteractionHandlers,
   type GridRuntimeTableSelectionInteractionInput,
   type GridRuntimeInteractionSystemInput,

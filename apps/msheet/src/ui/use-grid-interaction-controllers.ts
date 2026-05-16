@@ -1,24 +1,16 @@
-import {
-  useMemo,
-  type RefObject,
-} from "react";
-import type { GridContextMenuRuntimeState } from "./grid-context-menu-types";
+import { useMemo } from "react";
 import type {
   GridRuntimeBodyInteractionHandlers,
   GridRuntimeBodyOverlayInteractionHandlers,
   GridRuntimeCellPointerInteractionHandlers,
+  GridRuntimeHeaderInteractionHandlers,
   GridRuntimeTableSelectionInteractionHandlers,
   GridRootInteractionControllers as RendererGridRootInteractionControllers,
-  GridSurfaceInteractionInput,
 } from "./spreadsheet-ui-renderer";
 import type {
   GridRootSurfaceMouseEvent,
   GridRootSurfacePointerEvent,
 } from "./grid-root-interaction-types";
-import {
-  useGridHeaderInteractions,
-  type GridHeaderResizeController,
-} from "./use-grid-header-interactions";
 import {
   useGridSurfaceController,
 } from "./use-grid-surface-controller";
@@ -32,14 +24,11 @@ interface UseGridInteractionControllersOptions {
     GridRootSurfacePointerEvent,
     PointerEvent
   >;
-  gridRef: RefObject<HTMLDivElement | null>;
-  surfaceInteraction: GridSurfaceInteractionInput;
+  header: GridRuntimeHeaderInteractionHandlers<MouseEvent, MouseEvent>;
   tableSelection: GridRuntimeTableSelectionInteractionHandlers<
     GridRootSurfacePointerEvent,
     GridRootSurfaceMouseEvent
   >;
-  onOpenContextMenu: (state: GridContextMenuRuntimeState) => void;
-  resizeController: GridHeaderResizeController;
 }
 
 export type GridInteractionControllers = RendererGridRootInteractionControllers<
@@ -54,25 +43,9 @@ export function useGridInteractionControllers({
   body,
   bodyOverlay,
   cellPointer,
-  gridRef,
-  surfaceInteraction,
+  header,
   tableSelection,
-  onOpenContextMenu,
-  resizeController,
 }: UseGridInteractionControllersOptions): GridInteractionControllers {
-  const {
-    cols,
-    interactionResolver,
-    rows,
-  } = surfaceInteraction;
-  const header = useGridHeaderInteractions({
-    gridRef,
-    interactionResolver,
-    rows,
-    cols,
-    onOpenContextMenu,
-    resizeController,
-  });
   const surface = useGridSurfaceController({
     body,
     bodyOverlay,

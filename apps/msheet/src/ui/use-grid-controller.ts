@@ -6,9 +6,9 @@ import {
 import { useActiveSheetLayoutMetrics } from "./layout/use-active-sheet-layout-metrics";
 import { useDocumentFontVersion } from "./use-document-font-version";
 import { useGridKeyboardClipboardHandlers } from "./use-grid-keyboard-clipboard-handlers";
-import type { GridHeaderResizeController } from "./use-grid-header-interactions";
 import { useGridResize } from "./use-grid-resize";
 import {
+  type GridHeaderResizeController,
   useGridSurfaceDragModel,
   useGridSurfaceInteractionModel,
 } from "./use-grid-surface-interaction-model";

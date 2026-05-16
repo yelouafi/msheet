@@ -35,6 +35,20 @@ import type {
   GridTableSelectionPointerDownIntent,
   GridBodyContextMenuTarget,
 } from "./grid-interaction-intents";
+import {
+  createGridHeaderController,
+  type GridHeaderController,
+} from "./grid-header-controller";
+import type {
+  GridHeaderInteractionActions,
+  GridHeaderInteractionMouseEvent,
+} from "./grid-header-interaction-adapter";
+import type {
+  GridHeaderSelectionDragIntent,
+} from "./header-selection-drag";
+import type {
+  GridHeaderSelectionDragWindowMouseEvent,
+} from "./grid-header-selection-drag-adapter";
 import type { GridFrameFillPreview } from "./grid-frame-snapshot";
 import type { GridSheetOverlayViewModel } from "./grid-sheet-overlay-view-model";
 import type { TableResizePreview } from "./table-resize-overlay";
@@ -221,6 +235,18 @@ export interface GridRuntimeCellPointerInteractionHandlers<
   onWindowPointerMove: (event: TWindowPointerEvent) => void;
   onWindowPointerUp: (event: TWindowPointerEvent) => void;
 }
+export interface GridRuntimeHeaderInteractionInput
+  extends Omit<GridHeaderInteractionActions, "setCursor"> {
+  extendColumnHeaderSelection: (col: number) => void;
+  extendRowHeaderSelection: (row: number) => void;
+}
+export type GridRuntimeHeaderInteractionHandlers<
+  TMouseEvent = unknown,
+  TWindowMouseEvent = unknown,
+> = GridHeaderController<
+  TMouseEvent & GridHeaderInteractionMouseEvent,
+  TWindowMouseEvent & GridHeaderSelectionDragWindowMouseEvent
+>;
 export interface GridRuntimeTableSelectionInteractionInput {
   selectTableRange: (
     intent: GridTableSelectionPointerDownIntent,
@@ -448,6 +474,11 @@ interface GridRuntimeViewportMeasurementRect {
 interface GridRuntimeRootFocusTarget {
   focus: () => void;
 }
+interface GridRuntimeRootCursorTarget {
+  style?: {
+    cursor: string;
+  };
+}
 
 export interface GridRuntimeMountInput<
   TRootElement,
@@ -545,6 +576,12 @@ export interface GridRuntime<
   ) => GridRuntimeCellPointerInteractionHandlers<
     TCanvasPointerEvent,
     TWindowPointerEvent
+  >;
+  createHeaderInteractionHandlers: (
+    input: GridRuntimeHeaderInteractionInput,
+  ) => GridRuntimeHeaderInteractionHandlers<
+    TRootMouseEvent,
+    TWindowMouseEvent
   >;
   createTableSelectionInteractionHandlers: (
     input: GridRuntimeTableSelectionInteractionInput,
@@ -727,6 +764,7 @@ export function createGridRuntime<
     rows: 0,
   };
   let runtimeBodyOverlayCursor: string | null = null;
+  let runtimeHeaderCursor: string | null = null;
   let runtimeTableSelectionCursor: string | null = null;
   let refreshRendererModel: ((
     options?: GridRuntimeRendererModelRefreshOptions,
@@ -819,7 +857,9 @@ export function createGridRuntime<
     detachRootScrollInteractionListeners = null;
     detachViewportSizeListeners?.();
     detachViewportSizeListeners = null;
+    clearRootHeaderCursor();
     rootElement = element;
+    syncRootHeaderCursor();
     bindRootInteractionListeners();
     bindRootKeyboardClipboardListeners();
     bindRootScrollInteractionListeners();
@@ -1080,6 +1120,35 @@ export function createGridRuntime<
       ),
     };
   };
+  const createHeaderInteractionHandlers = ({
+    extendColumnHeaderSelection,
+    extendRowHeaderSelection,
+    ...actions
+  }: GridRuntimeHeaderInteractionInput):
+    GridRuntimeHeaderInteractionHandlers<TRootMouseEvent, TWindowMouseEvent> => {
+    const controller = createGridHeaderController<
+      GridHeaderInteractionMouseEvent,
+      GridHeaderSelectionDragWindowMouseEvent
+    >({
+      getActions: () => ({
+        ...actions,
+        setCursor: setRuntimeHeaderCursor,
+      }),
+      getInteractionResolver: getRuntimeInteractionResolver,
+      onSelectionDragIntent: (intent) => {
+        applyRuntimeHeaderDragIntent({
+          extendColumnHeaderSelection,
+          extendRowHeaderSelection,
+          intent,
+        });
+      },
+    });
+
+    return controller as unknown as GridRuntimeHeaderInteractionHandlers<
+      TRootMouseEvent,
+      TWindowMouseEvent
+    >;
+  };
   const createTableSelectionInteractionHandlers = ({
     selectTableRange,
   }: GridRuntimeTableSelectionInteractionInput):
@@ -1278,6 +1347,7 @@ export function createGridRuntime<
     createBodyInteractionHandlers,
     createBodyOverlayInteractionHandlers,
     createCellPointerInteractionHandlers,
+    createHeaderInteractionHandlers,
     createTableSelectionInteractionHandlers,
     createSurfaceInteractionModel,
     dispose: () => {
@@ -1310,6 +1380,7 @@ export function createGridRuntime<
         rows: 0,
       };
       runtimeBodyOverlayCursor = null;
+      runtimeHeaderCursor = null;
       runtimeTableSelectionCursor = null;
       rendererModelListeners.clear();
       rendererModelNotificationQueued = false;
@@ -1732,6 +1803,13 @@ export function createGridRuntime<
     syncCanvasSurfaceCursor();
   }
 
+  function setRuntimeHeaderCursor(cursor: string | null): void {
+    if (status === "disposed" || runtimeHeaderCursor === cursor) return;
+
+    runtimeHeaderCursor = cursor;
+    syncRootHeaderCursor();
+  }
+
   function setRuntimeTableSelectionCursor(cursor: string | null): void {
     if (status === "disposed" || runtimeTableSelectionCursor === cursor) return;
 
@@ -1758,6 +1836,23 @@ export function createGridRuntime<
       formulaMode: rendererSession?.isFormulaMode() ?? false,
       interactionResolver: getRuntimeInteractionResolver(),
     });
+  }
+
+  function applyRuntimeHeaderDragIntent({
+    extendColumnHeaderSelection,
+    extendRowHeaderSelection,
+    intent,
+  }: {
+    extendColumnHeaderSelection: (col: number) => void;
+    extendRowHeaderSelection: (row: number) => void;
+    intent: GridHeaderSelectionDragIntent;
+  }): void {
+    if (intent.kind === "extend-column-header-selection") {
+      extendColumnHeaderSelection(intent.col);
+      return;
+    }
+
+    extendRowHeaderSelection(intent.row);
   }
 
   function resolveRuntimeWindowController(
@@ -2182,6 +2277,20 @@ export function createGridRuntime<
     }
   }
 
+  function clearRootHeaderCursor(): void {
+    const target = getRootCursorTarget(rootElement);
+    if (target?.style) {
+      target.style.cursor = "";
+    }
+  }
+
+  function syncRootHeaderCursor(): void {
+    const target = getRootCursorTarget(rootElement);
+    if (target?.style) {
+      target.style.cursor = runtimeHeaderCursor ?? "";
+    }
+  }
+
   function syncCanvasSurfaceCursor(): void {
     const target = getCanvasEventTarget(canvasElement);
     if (target?.style) {
@@ -2330,6 +2439,15 @@ function getRootFocusTarget(element: unknown): GridRuntimeRootFocusTarget | null
   }
 
   return candidate as GridRuntimeRootFocusTarget;
+}
+
+function getRootCursorTarget(element: unknown): GridRuntimeRootCursorTarget | null {
+  const candidate = element as Partial<GridRuntimeRootCursorTarget> | null;
+  if (!candidate || !candidate.style) {
+    return null;
+  }
+
+  return candidate as GridRuntimeRootCursorTarget;
 }
 
 function getDefaultViewportFallbackSize(): GridViewportSizeSnapshot {

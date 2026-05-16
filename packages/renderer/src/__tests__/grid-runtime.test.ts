@@ -1394,6 +1394,69 @@ describe("grid runtime", () => {
     expect(captureTarget.releasePointerCapture).toHaveBeenCalledWith(9);
   });
 
+  it("owns header cursor and selection drag through runtime handlers", () => {
+    const runtime = createGridRuntime<
+      TestRootElement,
+      TestCanvasSurface,
+      { kind: "overlay" }
+    >();
+    const rootElement = createTestRootElement({
+      height: 160,
+      width: 260,
+    });
+    const selectColumn = vi.fn(() => true);
+    const extendColumnHeaderSelection = vi.fn();
+
+    runtime.mount({
+      canvasElement: createTestCanvasSurface(),
+      rootElement,
+    });
+    runtime.update({
+      input: createRendererInput(),
+    });
+
+    const header = runtime.createHeaderInteractionHandlers({
+      autofitColumn: vi.fn(),
+      autofitRow: vi.fn(),
+      extendColumnHeaderSelection,
+      extendRowHeaderSelection: vi.fn(),
+      openColumnContextMenu: vi.fn(),
+      openRowContextMenu: vi.fn(),
+      resizeColumn: vi.fn(),
+      resizeRow: vi.fn(),
+      selectAll: vi.fn(),
+      selectColumn,
+      selectRow: vi.fn(),
+    });
+
+    header.onMouseMove(createTestHeaderMouseEvent({
+      clientX: chrome.rowHeaderWidth + 100,
+      clientY: 8,
+    }));
+    expect(rootElement.style.cursor).toBe("col-resize");
+
+    header.onMouseLeave();
+    expect(rootElement.style.cursor).toBe("");
+
+    header.onMouseDown(createTestHeaderMouseEvent({
+      clientX: chrome.rowHeaderWidth + 150,
+      clientY: 8,
+      shiftKey: true,
+    }));
+    expect(selectColumn).toHaveBeenCalledWith({
+      additive: false,
+      col: 1,
+      shift: true,
+    });
+
+    header.onWindowMouseMove({
+      buttons: 1,
+      clientX: chrome.rowHeaderWidth + 250,
+      clientY: 8,
+    });
+    expect(extendColumnHeaderSelection).toHaveBeenCalledWith(2);
+  });
+
   it("clears handles on dispose and rejects further updates", () => {
     const runtime = createGridRuntime();
 
@@ -1456,6 +1519,9 @@ interface TestRootElement extends TestEventTarget {
   getFocusCount: () => number;
   kind: "root";
   setSize: (size: { height: number; width: number }) => void;
+  style: {
+    cursor: string;
+  };
 }
 
 type TestEventListener = (event: unknown) => void;
@@ -1539,6 +1605,9 @@ function createTestRootElement(
     setSize: (nextSize) => {
       size = nextSize;
     },
+    style: {
+      cursor: "",
+    },
   };
 }
 
@@ -1578,6 +1647,31 @@ function createTestBodyMouseEvent(
     clientX: 0,
     clientY: 0,
     preventDefault: vi.fn(),
+    ...overrides,
+  };
+}
+
+function createTestHeaderMouseEvent(
+  overrides: Partial<{
+    button: number;
+    clientX: number;
+    clientY: number;
+    ctrlKey: boolean;
+    metaKey: boolean;
+    preventDefault: () => void;
+    shiftKey: boolean;
+    stopPropagation: () => void;
+  }> = {},
+) {
+  return {
+    button: 0,
+    clientX: 0,
+    clientY: 0,
+    ctrlKey: false,
+    metaKey: false,
+    preventDefault: vi.fn(),
+    shiftKey: false,
+    stopPropagation: vi.fn(),
     ...overrides,
   };
 }
