@@ -27,7 +27,6 @@ import {
 import {
   createGridRendererInputFromSession,
   createGridRendererWindowStateInputFromSession,
-  type GridRendererSession,
   type GridRendererSessionWithCells,
 } from "./grid-renderer-session";
 import {
@@ -135,10 +134,17 @@ import {
   type GridResizeDragMouseEvent,
 } from "./grid-resize-drag-controller";
 import {
+  createAutoExpandedRowKey,
   getGridResizeCursor,
   type GridResizeAxis,
   type GridResizePreview,
 } from "./grid-resize-model";
+import {
+  createGridResizeDomMeasurementHost,
+  getGridAutoFitSizeFromSession,
+  recomputeAutoExpandedRowHeightsFromSession,
+  type GridResizeMeasurementHost,
+} from "./grid-resize-measurement";
 import type {
   GridRootWindowDragController,
 } from "./grid-root-interaction-system";
@@ -179,6 +185,8 @@ export type GridRuntimeTimeoutScheduler = (
   callback: GridRuntimeTimeoutCallback,
   delayMs: number,
 ) => GridRuntimeTimeoutCancel;
+export type GridRuntimeResizeMeasurementHostProvider =
+  () => GridResizeMeasurementHost | null;
 export type GridRuntimeGlobalEventTargetName = "document" | "window";
 export type GridRuntimeGlobalEventTargetProvider = (
   target: GridRuntimeGlobalEventTargetName,
@@ -267,6 +275,8 @@ export interface GridRuntimeCellPointerInteractionHandlers<
 export interface GridRuntimeHeaderInteractionInput
   extends Omit<
     GridHeaderInteractionActions,
+    | "autofitColumn"
+    | "autofitRow"
     | "resizeColumn"
     | "resizeRow"
     | "selectAll"
@@ -274,13 +284,7 @@ export interface GridRuntimeHeaderInteractionInput
     | "selectRow"
     | "setCursor"
   > {
-  beforeResizeCommit?: (intent: GridRuntimeHeaderResizeCommitIntent) => void;
   focusGrid?: () => void;
-}
-export interface GridRuntimeHeaderResizeCommitIntent {
-  axis: GridResizeAxis;
-  size: number;
-  targetIndexes: readonly number[];
 }
 export type GridRuntimeHeaderInteractionHandlers<
   TMouseEvent = unknown,
@@ -404,6 +408,9 @@ interface GridRuntimeRootControllerSyncInput<
 interface GridRuntimeRendererModelRefreshOptions {
   notifySheetOverlay?: boolean;
 }
+
+type GridRuntimeRendererSessionWithCells =
+  GridRendererSessionWithCells<CanvasCellSourceReadModel, unknown>;
 
 export interface GridRuntimeWindowStateInput {
   chrome: RenderSurfaceChrome;
@@ -550,6 +557,7 @@ export interface GridRuntimeSnapshot<
 export interface GridRuntimeOptions {
   getGlobalEventTarget?: GridRuntimeGlobalEventTargetProvider;
   getPixelRatio?: GridViewportCanvasPixelRatioProvider;
+  getResizeMeasurementHost?: GridRuntimeResizeMeasurementHostProvider;
   getViewportFallbackSize?: GridRuntimeViewportFallbackSizeProvider;
   scheduleScrollbarOverlayHide?: GridRuntimeTimeoutScheduler;
   scheduleRepaint?: GridRuntimeRepaintScheduler;
@@ -783,6 +791,7 @@ export function createGridRuntime<
 >({
   getGlobalEventTarget,
   getPixelRatio,
+  getResizeMeasurementHost,
   getViewportFallbackSize = getDefaultViewportFallbackSize,
   scheduleScrollbarOverlayHide,
   scheduleRepaint,
@@ -815,7 +824,7 @@ export function createGridRuntime<
   let overlayHostElement: TOverlayHostElement | null = null;
   let repaintRequested = false;
   let rendererModel: GridRendererRuntimeModel | null = null;
-  let rendererSession: GridRendererSession | null = null;
+  let rendererSession: GridRuntimeRendererSessionWithCells | null = null;
   let runtimeGridSize: { rows: number; cols: number } = {
     cols: 0,
     rows: 0,
@@ -895,8 +904,9 @@ export function createGridRuntime<
     | null = null;
   let scrollbarOverlayVisible = false;
   let status: GridRuntimeStatus = "idle";
-  let headerResizeBeforeCommit:
-    | ((intent: GridRuntimeHeaderResizeCommitIntent) => void)
+  const autoExpandedRowBaseHeights = new Map<string, number>();
+  let scheduledAutoExpandedRowHeightsCancel:
+    | GridRuntimeRepaintCancel
     | null = null;
   let headerResizeDragCursorTargets:
     GridRuntimeResizeCursorTargetSnapshot[] = [];
@@ -1229,15 +1239,11 @@ export function createGridRuntime<
     };
   };
   const createHeaderInteractionHandlers = ({
-    autofitColumn,
-    autofitRow,
-    beforeResizeCommit,
     focusGrid,
     openColumnContextMenu,
     openRowContextMenu,
   }: GridRuntimeHeaderInteractionInput):
     GridRuntimeHeaderInteractionHandlers<TRootMouseEvent, TWindowMouseEvent> => {
-    headerResizeBeforeCommit = beforeResizeCommit ?? null;
     const controller = createGridHeaderController<
       GridHeaderInteractionMouseEvent,
       GridHeaderSelectionDragWindowMouseEvent
@@ -1245,11 +1251,11 @@ export function createGridRuntime<
       getActions: () => ({
         autofitColumn: (action) => {
           runtimeHeaderResizeDragController.finishResizeDrag(false);
-          autofitColumn(action);
+          autofitRuntimeHeaderResize("column", action.col);
         },
         autofitRow: (action) => {
           runtimeHeaderResizeDragController.finishResizeDrag(false);
-          autofitRow(action);
+          autofitRuntimeHeaderResize("row", action.row);
         },
         openColumnContextMenu: (action) => {
           const prepared =
@@ -1555,17 +1561,14 @@ export function createGridRuntime<
     getActions: () => ({
       commitResize: (intent) => {
         const targetIndexes = [...intent.targetIndexes];
-        headerResizeBeforeCommit?.({
-          axis: intent.axis,
-          size: intent.size,
-          targetIndexes,
-        });
-
         if (intent.axis === "column") {
           for (const col of targetIndexes) {
             rendererSession?.setColumnWidth(col, intent.size);
           }
         } else {
+          for (const row of targetIndexes) {
+            clearRuntimeAutoExpandedRow(row);
+          }
           for (const row of targetIndexes) {
             rendererSession?.setRowHeight(row, intent.size);
           }
@@ -1645,6 +1648,7 @@ export function createGridRuntime<
     createSurfaceInteractionModel,
     dispose: () => {
       runtimeHeaderResizeDragController.finishResizeDrag(false);
+      cancelScheduledAutoExpandedRowHeightsRecompute();
       cancelScheduledRepaint();
       cancelScheduledScrollbarOverlayHide();
       detachCanvasSurfaceListeners?.();
@@ -1664,8 +1668,8 @@ export function createGridRuntime<
       canvasSurfaceController = null;
       contextMenuState = null;
       contextMenuStateListeners.clear();
-      headerResizeBeforeCommit = null;
       headerResizeDragCursorTargets = [];
+      autoExpandedRowBaseHeights.clear();
       keyboardClipboardController = null;
       lastRootFocusEditingCell = null;
       overlayHostElement = null;
@@ -1806,7 +1810,9 @@ export function createGridRuntime<
       >,
     ) => {
       assertNotDisposed(status);
+      cancelScheduledAutoExpandedRowHeightsRecompute();
       rendererSession = null;
+      autoExpandedRowBaseHeights.clear();
       runtimeGridSize = getGridSizeFromLayout(input.input.layout);
       const updateRendererModel = ({
         notifySheetOverlay = true,
@@ -1851,7 +1857,7 @@ export function createGridRuntime<
       >,
     ) => {
       assertNotDisposed(status);
-      rendererSession = input.session;
+      rendererSession = input.session as unknown as GridRuntimeRendererSessionWithCells;
       runtimeGridSize = {
         cols: input.cols,
         rows: input.rows,
@@ -1883,6 +1889,7 @@ export function createGridRuntime<
           requestSheetOverlayModelNotification();
         }
         requestRepaint();
+        scheduleAutoExpandedRowHeightsRecompute();
         return nextModel;
       };
       refreshRendererModel = updateRendererModel as (
@@ -2052,6 +2059,56 @@ export function createGridRuntime<
     for (const listener of Array.from(resizePreviewListeners)) {
       listener();
     }
+  }
+
+  function scheduleAutoExpandedRowHeightsRecompute(): void {
+    if (status === "disposed" || scheduledAutoExpandedRowHeightsCancel) {
+      return;
+    }
+
+    const run = () => {
+      scheduledAutoExpandedRowHeightsCancel = null;
+      recomputeRuntimeAutoExpandedRowHeights();
+    };
+
+    if (scheduleRepaint) {
+      scheduledAutoExpandedRowHeightsCancel = scheduleRepaint(run);
+      return;
+    }
+
+    let cancelled = false;
+    scheduledAutoExpandedRowHeightsCancel = () => {
+      cancelled = true;
+    };
+    scheduleMicrotask(() => {
+      if (!cancelled) run();
+    });
+  }
+
+  function recomputeRuntimeAutoExpandedRowHeights(): boolean {
+    if (!rendererSession || !rendererModel) return false;
+
+    const measurementHost = getRuntimeResizeMeasurementHost();
+    if (!measurementHost) return false;
+
+    const changed = recomputeAutoExpandedRowHeightsFromSession({
+      autoExpandedRowBaseHeights,
+      cols: runtimeGridSize.cols,
+      layout: rendererModel.frameModel.layout,
+      measurementHost,
+      rows: runtimeGridSize.rows,
+      session: rendererSession,
+    });
+    if (changed) {
+      refreshRendererModel?.({ notifySheetOverlay: false });
+    }
+
+    return changed;
+  }
+
+  function getRuntimeResizeMeasurementHost(): GridResizeMeasurementHost | null {
+    return getResizeMeasurementHost?.()
+      ?? createGridResizeDomMeasurementHost(getGlobalEventTarget?.("document"));
   }
 
   function requestRepaint(): boolean {
@@ -2280,6 +2337,49 @@ export function createGridRuntime<
     }
 
     return [...targetIndexes].sort((a, b) => a - b);
+  }
+
+  function autofitRuntimeHeaderResize(
+    axis: GridResizeAxis,
+    index: number,
+  ): void {
+    if (!rendererSession || !rendererModel) return;
+
+    const measurementHost = getRuntimeResizeMeasurementHost();
+    if (!measurementHost) return;
+
+    const targetIndexes = getRuntimeResizeTargetIndexes(axis, index);
+    for (const targetIndex of targetIndexes) {
+      const size = getGridAutoFitSizeFromSession({
+        axis,
+        cols: runtimeGridSize.cols,
+        index: targetIndex,
+        layout: rendererModel.frameModel.layout,
+        measurementHost,
+        rows: runtimeGridSize.rows,
+        session: rendererSession,
+      });
+
+      if (axis === "column") {
+        rendererSession.setColumnWidth(targetIndex, size);
+      } else {
+        clearRuntimeAutoExpandedRow(targetIndex);
+        rendererSession.setRowHeight(targetIndex, size);
+      }
+    }
+
+    if (!recomputeRuntimeAutoExpandedRowHeights()) {
+      refreshRendererModel?.({ notifySheetOverlay: false });
+    }
+  }
+
+  function clearRuntimeAutoExpandedRow(row: number): void {
+    const activeSheetId = rendererSession?.getState().activeSheetId;
+    if (!activeSheetId) return;
+
+    autoExpandedRowBaseHeights.delete(
+      createAutoExpandedRowKey(activeSheetId, row),
+    );
   }
 
   function isRuntimeTableSelectionEvent(
@@ -2718,6 +2818,11 @@ export function createGridRuntime<
     scheduledRepaintCancel?.();
     scheduledRepaintCancel = null;
     repaintRequested = false;
+  }
+
+  function cancelScheduledAutoExpandedRowHeightsRecompute(): void {
+    scheduledAutoExpandedRowHeightsCancel?.();
+    scheduledAutoExpandedRowHeightsCancel = null;
   }
 
   function scheduleScrollbarOverlayHideTimer(): void {

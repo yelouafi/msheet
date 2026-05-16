@@ -1,9 +1,9 @@
 import type { RefObject } from "react";
-import type { GridResizePreview } from "./grid-resize-types";
+import type { GridRuntimeResizePreview } from "./spreadsheet-ui-renderer";
 
 interface GridResizeOverlayProps {
   gridRef: RefObject<HTMLDivElement | null>;
-  resizePreview: GridResizePreview | null;
+  resizePreview: GridRuntimeResizePreview | null;
 }
 
 export function GridResizeOverlay({

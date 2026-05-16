@@ -62,6 +62,14 @@ export {
   type GridResizeDragMouseEvent,
 } from "./grid-resize-drag-controller";
 export {
+  createGridResizeDomMeasurementHost,
+  getGridAutoFitSizeFromSession,
+  recomputeAutoExpandedRowHeightsFromSession,
+  type GridResizeMeasuredSize,
+  type GridResizeMeasureCellTextInput,
+  type GridResizeMeasurementHost,
+} from "./grid-resize-measurement";
+export {
   normalizePixelRatio,
   prepareGridCanvasContext,
   type GridCanvasContext2D,
@@ -528,7 +536,6 @@ export {
   type GridRuntimeEditorSelectionRange,
   type GridRuntimeHeaderInteractionHandlers,
   type GridRuntimeHeaderInteractionInput,
-  type GridRuntimeHeaderResizeCommitIntent,
   type GridRuntimeTableSelectionInteractionHandlers,
   type GridRuntimeTableSelectionInteractionInput,
   type GridRuntimeInteractionSystemInput,
@@ -541,6 +548,7 @@ export {
   type GridRuntimeRepaintCallback,
   type GridRuntimeRepaintCancel,
   type GridRuntimeRepaintScheduler,
+  type GridRuntimeResizeMeasurementHostProvider,
   type GridRuntimeResizePreview,
   type GridRuntimeResizePreviewListener,
   type GridRuntimeTimeoutCallback,

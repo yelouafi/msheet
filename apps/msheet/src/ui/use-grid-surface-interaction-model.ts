@@ -11,10 +11,7 @@ import {
   type GridRootSurfacePointerEvent,
 } from "./grid-root-interaction-types";
 import type { SpreadsheetGridRuntime } from "./use-grid-runtime";
-import {
-  type GridHeaderResizeController,
-  useGridRuntimeActionBridge,
-} from "./use-grid-runtime-action-bridge";
+import { useGridRuntimeActionBridge } from "./use-grid-runtime-action-bridge";
 
 interface UseGridSurfaceInteractionModelInput {
   gridRef: RefObject<HTMLDivElement | null>;
@@ -22,7 +19,6 @@ interface UseGridSurfaceInteractionModelInput {
   onCloseContextMenu: () => void;
   onOpenContextMenu: (state: GridContextMenuRuntimeState) => void;
   rendererModelRevision: unknown;
-  resizeController: GridHeaderResizeController;
 }
 
 export type GridSurfaceInteractionSystemInput = GridRuntimeInteractionSystemInput<
@@ -44,13 +40,11 @@ export function useGridSurfaceInteractionModel({
   onCloseContextMenu,
   onOpenContextMenu,
   rendererModelRevision,
-  resizeController,
 }: UseGridSurfaceInteractionModelInput): GridSurfaceInteractionModel {
   const actions = useGridRuntimeActionBridge({
     gridRef,
     onCloseContextMenu,
     onOpenContextMenu,
-    resizeController,
   });
   const bodyOverlay = useMemo(
     () => gridRuntime.createBodyOverlayInteractionHandlers(),

@@ -5,7 +5,6 @@ import {
   type GridRuntimeBodyInteractionInput,
   type GridRuntimeCellPointerInteractionInput,
   type GridRuntimeEditorSelectionRange,
-  type GridRuntimeHeaderResizeCommitIntent,
   type GridRuntimeHeaderInteractionInput,
 } from "./spreadsheet-ui-renderer";
 
@@ -13,13 +12,6 @@ interface UseGridRuntimeActionBridgeInput {
   gridRef: RefObject<HTMLDivElement | null>;
   onCloseContextMenu: () => void;
   onOpenContextMenu: (state: GridContextMenuRuntimeState) => void;
-  resizeController: GridHeaderResizeController;
-}
-
-export interface GridHeaderResizeController {
-  onBeforeResizeCommit: (intent: GridRuntimeHeaderResizeCommitIntent) => void;
-  onColumnResizeAutoFit: (col: number) => void;
-  onRowResizeAutoFit: (row: number) => void;
 }
 
 export interface GridRuntimeActionBridge {
@@ -33,7 +25,6 @@ export function useGridRuntimeActionBridge({
   gridRef,
   onCloseContextMenu,
   onOpenContextMenu,
-  resizeController,
 }: UseGridRuntimeActionBridgeInput): GridRuntimeActionBridge {
   const focusGrid = useMemo(
     () => () => {
@@ -74,13 +65,6 @@ export function useGridRuntimeActionBridge({
   );
   const header = useMemo<GridRuntimeHeaderInteractionInput>(
     () => ({
-      autofitColumn: ({ col }) => {
-        resizeController.onColumnResizeAutoFit(col);
-      },
-      autofitRow: ({ row }) => {
-        resizeController.onRowResizeAutoFit(row);
-      },
-      beforeResizeCommit: resizeController.onBeforeResizeCommit,
       focusGrid,
       openColumnContextMenu: ({ clientX, clientY }) => {
         onOpenContextMenu({ x: clientX, y: clientY, kind: "column" });
@@ -92,7 +76,6 @@ export function useGridRuntimeActionBridge({
     [
       focusGrid,
       onOpenContextMenu,
-      resizeController,
     ],
   );
   return useMemo(

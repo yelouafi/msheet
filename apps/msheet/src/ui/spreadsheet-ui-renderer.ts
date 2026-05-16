@@ -98,7 +98,6 @@ export {
   type GridRuntimeEditorSelectionRange,
   type GridRuntimeHeaderInteractionHandlers,
   type GridRuntimeHeaderInteractionInput,
-  type GridRuntimeHeaderResizeCommitIntent,
   type GridRuntimeTableSelectionInteractionHandlers,
   type GridRuntimeTableSelectionInteractionInput,
   type GridRuntimeInteractionSystemInput,

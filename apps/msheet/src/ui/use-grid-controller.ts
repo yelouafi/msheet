@@ -6,18 +6,14 @@ import {
 import { useActiveSheetLayoutMetrics } from "./layout/use-active-sheet-layout-metrics";
 import { useDocumentFontVersion } from "./use-document-font-version";
 import { useGridKeyboardClipboardHandlers } from "./use-grid-keyboard-clipboard-handlers";
-import { useGridResize } from "./use-grid-resize";
 import {
   useGridSurfaceInteractionModel,
 } from "./use-grid-surface-interaction-model";
-import type { GridHeaderResizeController } from "./use-grid-runtime-action-bridge";
 import {
   getGridRootElementProps,
 } from "./grid-dom-bridge";
 import { useGridActiveCellStoreBridge } from "./use-grid-active-cell-store-bridge";
-import { useGridActiveSheetKeysStoreBridge } from "./use-grid-active-sheet-keys-store-bridge";
 import { useGridDimensionsStoreBridge } from "./use-grid-dimensions-store-bridge";
-import { useGridDisplayResolverStoreBridge } from "./use-grid-display-resolver-store-bridge";
 import { useGridEditorStateStoreBridge } from "./use-grid-editor-state-store-bridge";
 import { gridRendererSession } from "../store/grid-renderer-session";
 import { useSpreadsheetStore } from "../store/spreadsheet-store";
@@ -44,25 +40,11 @@ export function useGridController() {
     rows,
   } = useGridDimensionsStoreBridge();
   const {
-    activeSheetCellsKey,
-    activeSheetColumnWidthsKey,
-    activeSheetHiddenColumnsKey,
-    activeSheetHiddenRowsKey,
-    activeSheetId,
-    activeSheetMergesKey,
-  } = useGridActiveSheetKeysStoreBridge();
-  const {
     editingCell,
   } = useGridEditorStateStoreBridge();
   const {
     activeCell,
   } = useGridActiveCellStoreBridge();
-  const {
-    resolveMeasuredDisplay,
-  } = useGridDisplayResolverStoreBridge({
-    activeSheetCellsKey,
-    activeSheetId,
-  });
   const gridRef = useRef<HTMLDivElement>(null);
   const {
     attachCanvasElement,
@@ -80,26 +62,10 @@ export function useGridController() {
   const layout = useActiveSheetLayoutMetrics();
   const fontVersion = useDocumentFontVersion();
   const rendererStoreState = useSpreadsheetStore();
+  const activeSheetId = rendererStoreState.activeSheetId;
   const gridKeyboardClipboardHandlers = useGridKeyboardClipboardHandlers({
     gridRef,
     onCloseContextMenu: closeContextMenu,
-  });
-  const {
-    onBeforeResizeCommit: handleBeforeResizeCommit,
-    onColumnResizeAutoFit: handleColumnResizeAutoFit,
-    onRowResizeAutoFit: handleRowResizeAutoFit,
-  } = useGridResize({
-    layout,
-    rows,
-    cols,
-    activeSheetId,
-    activeSheetCellsKey,
-    activeSheetColumnWidthsKey,
-    activeSheetHiddenColumnsKey,
-    activeSheetHiddenRowsKey,
-    activeSheetMergesKey,
-    fontVersion,
-    resolveMeasuredDisplay,
   });
   const resizePreview = useGridRuntimeResizePreview(gridRuntime);
   const rendererRuntimeFallbackModel = useMemo(
@@ -190,18 +156,6 @@ export function useGridController() {
     gridRuntime,
     rendererRuntimeModel,
   ]);
-  const headerResizeController = useMemo<GridHeaderResizeController>(
-    () => ({
-      onBeforeResizeCommit: handleBeforeResizeCommit,
-      onColumnResizeAutoFit: handleColumnResizeAutoFit,
-      onRowResizeAutoFit: handleRowResizeAutoFit,
-    }),
-    [
-      handleBeforeResizeCommit,
-      handleColumnResizeAutoFit,
-      handleRowResizeAutoFit,
-    ],
-  );
   const {
     rootInteractionInput,
   } = useGridSurfaceInteractionModel({
@@ -210,7 +164,6 @@ export function useGridController() {
     onCloseContextMenu: closeContextMenu,
     onOpenContextMenu: openContextMenu,
     rendererModelRevision: rendererRuntimeModel,
-    resizeController: headerResizeController,
   });
   useLayoutEffect(() => {
     gridRuntime.syncInteractionSystem(rootInteractionInput);

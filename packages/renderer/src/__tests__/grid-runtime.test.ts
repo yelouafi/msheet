@@ -1673,8 +1673,6 @@ describe("grid runtime", () => {
     });
 
     const header = runtime.createHeaderInteractionHandlers({
-      autofitColumn: vi.fn(),
-      autofitRow: vi.fn(),
       focusGrid,
       openColumnContextMenu: vi.fn(),
       openRowContextMenu: vi.fn(),
@@ -1704,8 +1702,6 @@ describe("grid runtime", () => {
     });
 
     const sessionHeader = runtime.createHeaderInteractionHandlers({
-      autofitColumn: vi.fn(),
-      autofitRow: vi.fn(),
       focusGrid,
       openColumnContextMenu: vi.fn(),
       openRowContextMenu: vi.fn(),
@@ -1746,7 +1742,6 @@ describe("grid runtime", () => {
       width: 260,
     });
     const setColumnWidth = vi.fn();
-    const beforeResizeCommit = vi.fn();
     const resizePreviewListener = vi.fn();
     const session = createTestRendererSession({
       selectionState: {
@@ -1785,9 +1780,6 @@ describe("grid runtime", () => {
     const unsubscribe = runtime.subscribeResizePreview(resizePreviewListener);
 
     const header = runtime.createHeaderInteractionHandlers({
-      autofitColumn: vi.fn(),
-      autofitRow: vi.fn(),
-      beforeResizeCommit,
       openColumnContextMenu: vi.fn(),
       openRowContextMenu: vi.fn(),
     });
@@ -1822,16 +1814,85 @@ describe("grid runtime", () => {
     });
     expect(runtime.getResizePreview()).toBeNull();
     expect(rootElement.style.cursor).toBe("");
-    expect(beforeResizeCommit).toHaveBeenCalledWith({
-      axis: "column",
-      size: 120,
-      targetIndexes: [1, 3],
-    });
     expect(setColumnWidth).toHaveBeenNthCalledWith(1, 1, 120);
     expect(setColumnWidth).toHaveBeenNthCalledWith(2, 3, 120);
     expect(resizePreviewListener).toHaveBeenCalled();
 
     unsubscribe();
+  });
+
+  it("owns header autofit measurement and commits through session", () => {
+    const runtime = createGridRuntime<
+      TestRootElement,
+      TestCanvasSurface,
+      { kind: "overlay" }
+    >({
+      getResizeMeasurementHost: () => ({
+        measureCellText: ({ text, wrapStyle }) => ({
+          height: wrapStyle === "wrap" ? 44 : 32,
+          width: text.length * 8 + 12,
+        }),
+      }),
+      getViewportFallbackSize: () => ({
+        height: 160,
+        width: 260,
+      }),
+    });
+    const setColumnWidth = vi.fn();
+    const getGridRendererCellSource = () => ({
+      ...emptyRendererCellSource,
+      reader: {
+        createReadContext: () => null,
+        getCellReadModel: (row: number, col: number) => ({
+          bounds: createBounds(row, col, row, col),
+          cell: row === 0 && col === 0
+            ? { input: "Long value", value: "Long value" }
+            : undefined,
+          isActive: false,
+          isEditing: false,
+          isSelected: false,
+        }),
+        getCellReadModels: () => [],
+      },
+      resolveDisplayText: (model: CanvasCellSourceReadModel) =>
+        model.cell?.input ?? "",
+    });
+    const session = createTestRendererSession({
+      getGridRendererCellSource,
+      setColumnWidth,
+    });
+
+    runtime.mount({
+      canvasElement: createTestCanvasSurface(),
+      rootElement: createTestRootElement({
+        height: 160,
+        width: 260,
+      }),
+    });
+    runtime.syncWindowHostState({ attached: true });
+    runtime.updateFromSession({
+      chrome,
+      cols: 4,
+      layout: buildGridLayoutMetrics({
+        cols: 4,
+        defaultColumnWidth: 100,
+        defaultRowHeight: 24,
+        rows: 4,
+      }),
+      rows: 4,
+      session,
+    });
+
+    const header = runtime.createHeaderInteractionHandlers({
+      openColumnContextMenu: vi.fn(),
+      openRowContextMenu: vi.fn(),
+    });
+    header.onDoubleClick(createTestHeaderMouseEvent({
+      clientX: chrome.rowHeaderWidth + 100,
+      clientY: 8,
+    }));
+
+    expect(setColumnWidth).toHaveBeenCalledWith(0, 92);
   });
 
   it("clears handles on dispose and rejects further updates", () => {
@@ -2487,6 +2548,7 @@ function createTestRendererSession({
   extendColumnHeaderSelection = () => true,
   extendRowHeaderSelection = () => true,
   getAutofillPlan = () => null,
+  getGridRendererCellSource = () => emptyRendererCellSource,
   isFormulaMode = () => false,
   pointerDownOnCell = () => undefined,
   pointerMoveToCell = () => undefined,
@@ -2530,6 +2592,10 @@ function createTestRendererSession({
     CanvasCellSourceReadModel,
     null
   >["getAutofillPlan"];
+  getGridRendererCellSource?: GridRendererSessionWithCells<
+    CanvasCellSourceReadModel,
+    null
+  >["getGridRendererCellSource"];
   isFormulaMode?: GridRendererSessionWithCells<
     CanvasCellSourceReadModel,
     null
@@ -2611,7 +2677,7 @@ function createTestRendererSession({
     getFilterHeaderModels: () => [],
     getFilterTargetHeaderMenuModel: () => null,
     getAutofillPlan,
-    getGridRendererCellSource: () => emptyRendererCellSource,
+    getGridRendererCellSource,
     getState: () => ({
       activeSheetId: "sheet-1",
       clipboard: null,
