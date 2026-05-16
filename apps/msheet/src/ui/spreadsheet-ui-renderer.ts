@@ -92,6 +92,8 @@ export {
   type GridRuntimeRendererModelListener,
   type GridRuntimeBodyOverlayInteractionHandlers,
   type GridRuntimeBodyOverlayInteractionInput,
+  type GridRuntimeTableSelectionInteractionHandlers,
+  type GridRuntimeTableSelectionInteractionInput,
   type GridRuntimeInteractionSystemInput,
   type GridRuntimeSheetOverlayModel,
   type GridRuntimeSheetOverlayModelListener,

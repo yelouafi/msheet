@@ -6,6 +6,7 @@ import type {
   GridRuntimeInteractionSystemInput,
   TableResizePreview,
 } from "./spreadsheet-ui-renderer";
+import { useSpreadsheetStore } from "../store/spreadsheet-store";
 import {
   useGridInteractionControllers,
 } from "./use-grid-interaction-controllers";
@@ -134,10 +135,39 @@ export function useGridSurfaceInteractionModel({
       rendererModelRevision,
     ],
   );
+  const tableSelection = useMemo(
+    () => gridRuntime.createTableSelectionInteractionHandlers({
+      selectTableRange: (intent, additive) => {
+        const state = useSpreadsheetStore.getState();
+        if (state.editingCell) {
+          state.commitEdit();
+        }
+
+        const nextState = useSpreadsheetStore.getState();
+        if (additive) {
+          nextState.addSelectionRange(
+            intent.hit.bounds.topLeft,
+            intent.hit.bounds.bottomRight,
+          );
+        } else {
+          nextState.setSelection(
+            intent.hit.bounds.topLeft,
+            intent.hit.bounds.bottomRight,
+          );
+        }
+        nextState.focusGrid();
+      },
+    }),
+    [
+      gridRuntime,
+      rendererModelRevision,
+    ],
+  );
   const interactionControllers = useGridInteractionControllers({
     bodyOverlay,
     gridRef,
     surfaceInteraction: surfaceInteractionModel.surfaceInteraction,
+    tableSelection,
     onCloseContextMenu,
     onOpenContextMenu,
     resizeController,

@@ -521,6 +521,8 @@ export {
   type GridRuntime,
   type GridRuntimeBodyOverlayInteractionHandlers,
   type GridRuntimeBodyOverlayInteractionInput,
+  type GridRuntimeTableSelectionInteractionHandlers,
+  type GridRuntimeTableSelectionInteractionInput,
   type GridRuntimeInteractionSystemInput,
   type GridRuntimeKeyboardClipboardController,
   type GridRuntimeContextMenuState,

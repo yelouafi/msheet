@@ -6,12 +6,12 @@ import type { GridContextMenuRuntimeState } from "./grid-context-menu-types";
 import {
   createGridSurfaceController,
   type GridRuntimeBodyOverlayInteractionHandlers,
+  type GridRuntimeTableSelectionInteractionHandlers,
   type GridSurfaceController as RendererGridSurfaceController,
   type GridSurfaceInteractionInput,
 } from "./spreadsheet-ui-renderer";
 import { useGridBodyInteractions } from "./use-grid-body-interactions";
 import { useGridPointerDrag } from "./use-grid-pointer-drag";
-import { useGridTableSelection } from "./use-grid-table-selection";
 import type {
   GridRootSurfaceMouseEvent,
   GridRootSurfacePointerEvent,
@@ -31,6 +31,10 @@ interface UseGridSurfaceControllerInput {
   >;
   gridRef: RefObject<HTMLDivElement | null>;
   interaction: GridSurfaceInteractionInput;
+  tableSelection: GridRuntimeTableSelectionInteractionHandlers<
+    GridRootSurfacePointerEvent,
+    GridRootSurfaceMouseEvent
+  >;
   onCloseContextMenu: () => void;
   onOpenContextMenu: (state: GridContextMenuRuntimeState) => void;
 }
@@ -39,20 +43,16 @@ export function useGridSurfaceController({
   bodyOverlay,
   gridRef,
   interaction,
+  tableSelection,
   onCloseContextMenu,
   onOpenContextMenu,
 }: UseGridSurfaceControllerInput): GridSurfaceController {
   const {
     cols,
     getCellFromPoint,
-    interactionResolver,
     rows,
     selection,
   } = interaction;
-  const tableSelection = useGridTableSelection({
-    interactionResolver,
-    selection,
-  });
   const cellPointer = useGridPointerDrag({
     gridRef,
     getCellFromPoint,
@@ -92,10 +92,10 @@ export function useGridSurfaceController({
         onWindowPointerUp: cellPointer.onWindowPointerUp,
       },
       tableSelection: {
-        cursor: tableSelection.tableSelectionCursor,
-        onPointerDown: tableSelection.onTableSelectionPointerDown,
-        onPointerLeave: tableSelection.onTableSelectionPointerLeave,
-        onPointerMove: tableSelection.onTableSelectionPointerMove,
+        cursor: tableSelection.cursor,
+        onPointerDown: tableSelection.onPointerDown,
+        onPointerLeave: tableSelection.onPointerLeave,
+        onPointerMove: tableSelection.onPointerMove,
       },
     }),
     [
@@ -110,10 +110,10 @@ export function useGridSurfaceController({
       cellPointer.onWindowPointerUp,
       onContextMenu,
       onDoubleClick,
-      tableSelection.onTableSelectionPointerDown,
-      tableSelection.onTableSelectionPointerLeave,
-      tableSelection.onTableSelectionPointerMove,
-      tableSelection.tableSelectionCursor,
+      tableSelection.cursor,
+      tableSelection.onPointerDown,
+      tableSelection.onPointerLeave,
+      tableSelection.onPointerMove,
     ],
   );
 }

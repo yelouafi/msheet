@@ -653,6 +653,7 @@ function createSession({
       selection,
     }),
     getStoredCellData: (row, col) => cells[`${row}:${col}`],
+    isFormulaMode: () => false,
     setActiveFilterHeaderMenuSource: (source) => {
       lastActiveFilterHeaderMenuSource = source;
     },

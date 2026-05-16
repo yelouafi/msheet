@@ -5,6 +5,7 @@ import {
 import type { GridContextMenuRuntimeState } from "./grid-context-menu-types";
 import type {
   GridRuntimeBodyOverlayInteractionHandlers,
+  GridRuntimeTableSelectionInteractionHandlers,
   GridRootInteractionControllers as RendererGridRootInteractionControllers,
   GridSurfaceInteractionInput,
 } from "./spreadsheet-ui-renderer";
@@ -26,6 +27,10 @@ interface UseGridInteractionControllersOptions {
   >;
   gridRef: RefObject<HTMLDivElement | null>;
   surfaceInteraction: GridSurfaceInteractionInput;
+  tableSelection: GridRuntimeTableSelectionInteractionHandlers<
+    GridRootSurfacePointerEvent,
+    GridRootSurfaceMouseEvent
+  >;
   onCloseContextMenu: () => void;
   onOpenContextMenu: (state: GridContextMenuRuntimeState) => void;
   resizeController: GridHeaderResizeController;
@@ -43,6 +48,7 @@ export function useGridInteractionControllers({
   bodyOverlay,
   gridRef,
   surfaceInteraction,
+  tableSelection,
   onCloseContextMenu,
   onOpenContextMenu,
   resizeController,
@@ -64,6 +70,7 @@ export function useGridInteractionControllers({
     bodyOverlay,
     gridRef,
     interaction: surfaceInteraction,
+    tableSelection,
     onCloseContextMenu,
     onOpenContextMenu,
   });
@@ -77,6 +84,7 @@ export function useGridInteractionControllers({
       bodyOverlay,
       header,
       surface,
+      tableSelection,
     ],
   );
 }

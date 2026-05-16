@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { RectBounds } from "@msheet/core/bounds";
 import type {
   CellData,
@@ -1182,6 +1182,58 @@ describe("grid runtime", () => {
     expect(canvasElement.style.cursor).toBe("");
   });
 
+  it("owns table selection cursor and pointer down handling through runtime handlers", () => {
+    const runtime = createGridRuntime<
+      TestRootElement,
+      TestCanvasSurface,
+      { kind: "overlay" }
+    >();
+    const canvasElement = createTestCanvasSurface();
+    const selectTableRange = vi.fn();
+
+    runtime.mount({
+      canvasElement,
+      rootElement: createTestRootElement({
+        height: 160,
+        width: 260,
+      }),
+    });
+    runtime.update({
+      input: createRendererInput({
+        tables: [createTestTable()],
+      }),
+    });
+
+    const tableSelection = runtime.createTableSelectionInteractionHandlers({
+      selectTableRange,
+    });
+    const pointerEvent = createTestTableSelectionPointerEvent({
+      clientX: chrome.rowHeaderWidth + 1,
+      clientY: chrome.columnHeaderHeight + 1,
+    });
+
+    expect(tableSelection.isTableSelectionEvent(pointerEvent)).toBe(true);
+
+    tableSelection.onPointerMove(pointerEvent);
+    expect(canvasElement.style.cursor).toBe("cell");
+
+    expect(tableSelection.onPointerDown(pointerEvent)).toBe(true);
+    expect(pointerEvent.preventDefault).toHaveBeenCalledTimes(1);
+    expect(selectTableRange).toHaveBeenCalledWith(
+      expect.objectContaining({
+        hit: expect.objectContaining({
+          bounds: createBounds(1, 0, 3, 2),
+          kind: "table",
+          tableId: "table-1",
+        }),
+      }),
+      false,
+    );
+
+    tableSelection.onPointerLeave();
+    expect(canvasElement.style.cursor).toBe("");
+  });
+
   it("clears handles on dispose and rejects further updates", () => {
     const runtime = createGridRuntime();
 
@@ -1351,6 +1403,35 @@ function createTestBodyOverlayPointerEvent(
     pointerType: "mouse",
     preventDefault: () => undefined,
     stopPropagation: () => undefined,
+    ...overrides,
+  };
+}
+
+function createTestTableSelectionPointerEvent(
+  overrides: Partial<{
+    button: number;
+    buttons: number;
+    clientX: number;
+    clientY: number;
+    ctrlKey: boolean;
+    detail: number;
+    isPrimary: boolean;
+    metaKey: boolean;
+    pointerType: string;
+    preventDefault: () => void;
+  }> = {},
+) {
+  return {
+    button: 0,
+    buttons: 0,
+    clientX: 0,
+    clientY: 0,
+    ctrlKey: false,
+    detail: 1,
+    isPrimary: true,
+    metaKey: false,
+    pointerType: "mouse",
+    preventDefault: vi.fn(),
     ...overrides,
   };
 }
@@ -1611,7 +1692,11 @@ function createTestKeyboardClipboardController({
   };
 }
 
-function createRendererInput() {
+function createRendererInput({
+  tables = [],
+}: {
+  tables?: SpreadsheetTable[];
+} = {}) {
   const layout = buildGridLayoutMetrics({
     cols: 4,
     defaultColumnWidth: 100,
@@ -1670,10 +1755,28 @@ function createRendererInput() {
       activeCell: selection.activeCell,
       activeSheetId: "sheet-1",
       editingCell: null,
-      tables: [],
+      tables,
     },
     tableResizePreview: null,
   });
+}
+
+function createTestTable(): SpreadsheetTable {
+  return {
+    id: "table-1",
+    name: "Table1",
+    sheetId: "sheet-1",
+    range: {
+      start: { row: 0, col: 0 },
+      end: { row: 3, col: 2 },
+    },
+    hasHeaders: true,
+    columns: [
+      { id: "col-1", index: 0, name: "A" },
+      { id: "col-2", index: 1, name: "B" },
+      { id: "col-3", index: 2, name: "C" },
+    ],
+  };
 }
 
 function createTestRendererSession({
@@ -1716,6 +1819,7 @@ function createTestRendererSession({
       selection,
     }),
     getStoredCellData: (row, col) => cells[`${row}:${col}`],
+    isFormulaMode: () => false,
     getTableTotalRowCommandModel: (tableId, columnIndex) => ({
       createSetTotalCommand: (totalFunction) => ({
         columnIndex,

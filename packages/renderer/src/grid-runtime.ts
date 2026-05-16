@@ -28,8 +28,12 @@ import {
 import {
   createGridRendererInputFromSession,
   createGridRendererWindowStateInputFromSession,
+  type GridRendererSession,
   type GridRendererSessionWithCells,
 } from "./grid-renderer-session";
+import type {
+  GridTableSelectionPointerDownIntent,
+} from "./grid-interaction-intents";
 import type { GridFrameFillPreview } from "./grid-frame-snapshot";
 import type { GridSheetOverlayViewModel } from "./grid-sheet-overlay-view-model";
 import type { TableResizePreview } from "./table-resize-overlay";
@@ -68,8 +72,14 @@ import {
   createGridSurfaceBodyOverlayController,
   type GridSurfaceBodyOverlayPointerEvent,
 } from "./grid-surface-body-overlay-controller";
+import {
+  createGridSurfaceTableSelectionController,
+  type GridSurfaceTableSelectionMouseEvent,
+  type GridSurfaceTableSelectionPointerEvent,
+} from "./grid-surface-table-selection-controller";
 import type {
   GridSurfaceBodyOverlayInteractionHandlers,
+  GridSurfaceTableSelectionInteractionHandlers,
 } from "./grid-surface-interaction-adapter";
 import type { GridRootVirtualScrollController } from "./grid-root-virtual-scroll-controller";
 import type {
@@ -172,6 +182,18 @@ export interface GridRuntimeBodyOverlayInteractionInput {
 }
 export type GridRuntimeBodyOverlayInteractionHandlers<TPointerEvent = unknown> =
   GridSurfaceBodyOverlayInteractionHandlers<TPointerEvent>;
+export interface GridRuntimeTableSelectionInteractionInput {
+  selectTableRange: (
+    intent: GridTableSelectionPointerDownIntent,
+    additive: boolean,
+  ) => void;
+}
+export type GridRuntimeTableSelectionInteractionHandlers<
+  TPointerEvent = unknown,
+  TMouseEvent = unknown,
+> = GridSurfaceTableSelectionInteractionHandlers<TPointerEvent> & {
+  isTableSelectionEvent: (event: TMouseEvent) => boolean;
+};
 export type GridRuntimeRootInteractionSystem<
   TRootMouseEvent = unknown,
   TWindowMouseEvent = unknown,
@@ -470,6 +492,12 @@ export interface GridRuntime<
   createBodyOverlayInteractionHandlers: (
     input: GridRuntimeBodyOverlayInteractionInput,
   ) => GridRuntimeBodyOverlayInteractionHandlers<TCanvasPointerEvent>;
+  createTableSelectionInteractionHandlers: (
+    input: GridRuntimeTableSelectionInteractionInput,
+  ) => GridRuntimeTableSelectionInteractionHandlers<
+    TCanvasPointerEvent,
+    TCanvasMouseEvent
+  >;
   createSurfaceInteractionModel: (
     input: GridRuntimeSurfaceInteractionModelInput,
   ) => GridRuntimeSurfaceInteractionModel;
@@ -639,7 +667,9 @@ export function createGridRuntime<
   let overlayHostElement: TOverlayHostElement | null = null;
   let repaintRequested = false;
   let rendererModel: GridRendererRuntimeModel | null = null;
+  let rendererSession: GridRendererSession | null = null;
   let runtimeBodyOverlayCursor: string | null = null;
+  let runtimeTableSelectionCursor: string | null = null;
   let refreshRendererModel: ((
     options?: GridRuntimeRendererModelRefreshOptions,
   ) => GridRendererRuntimeModel) | null = null;
@@ -920,6 +950,46 @@ export function createGridRuntime<
       ),
     };
   };
+  const createTableSelectionInteractionHandlers = ({
+    selectTableRange,
+  }: GridRuntimeTableSelectionInteractionInput):
+    GridRuntimeTableSelectionInteractionHandlers<
+      TCanvasPointerEvent,
+      TCanvasMouseEvent
+    > => {
+    const controller =
+      createGridSurfaceTableSelectionController<
+        GridSurfaceTableSelectionPointerEvent,
+        GridSurfaceTableSelectionMouseEvent
+      >({
+        actions: {
+          selectTableRange,
+          setCursor: setRuntimeTableSelectionCursor,
+        },
+        getFormulaMode: () => rendererSession?.isFormulaMode() ?? false,
+        getInteractionResolver: () =>
+          rendererModel?.surfaceResolverModel.interactionResolver
+          ?? createEmptySurfaceInteractionResolver(),
+        getSelection: () =>
+          rendererModel?.interactionFrameModel.fillModel.selection
+          ?? EMPTY_SELECTION,
+      });
+
+    return {
+      cursor: null,
+      isTableSelectionEvent: (event) =>
+        controller.isTableSelectionEvent(
+          event as unknown as GridSurfaceTableSelectionMouseEvent,
+        ),
+      onPointerDown: (event) => controller.onPointerDown(
+        event as unknown as GridSurfaceTableSelectionPointerEvent,
+      ),
+      onPointerLeave: () => controller.onPointerLeave(),
+      onPointerMove: (event) => controller.onPointerMove(
+        event as unknown as GridSurfaceTableSelectionPointerEvent,
+      ),
+    };
+  };
   const syncInteractionSystem = (
     input: GridRuntimeInteractionSystemInput<
       TRootMouseEvent,
@@ -1079,6 +1149,7 @@ export function createGridRuntime<
     attachViewportSizeController,
     closeContextMenu,
     createBodyOverlayInteractionHandlers,
+    createTableSelectionInteractionHandlers,
     createSurfaceInteractionModel,
     dispose: () => {
       cancelScheduledRepaint();
@@ -1104,7 +1175,9 @@ export function createGridRuntime<
       overlayHostElement = null;
       refreshRendererModel = null;
       rendererModel = null;
+      rendererSession = null;
       runtimeBodyOverlayCursor = null;
+      runtimeTableSelectionCursor = null;
       rendererModelListeners.clear();
       rendererModelNotificationQueued = false;
       sheetOverlayModelListeners.clear();
@@ -1205,6 +1278,7 @@ export function createGridRuntime<
       >,
     ) => {
       assertNotDisposed(status);
+      rendererSession = null;
       const updateRendererModel = ({
         notifySheetOverlay = true,
       }: GridRuntimeRendererModelRefreshOptions = {}) => {
@@ -1248,6 +1322,7 @@ export function createGridRuntime<
       >,
     ) => {
       assertNotDisposed(status);
+      rendererSession = input.session;
       const updateRendererModel = ({
         notifySheetOverlay = true,
       }: GridRuntimeRendererModelRefreshOptions = {}) => {
@@ -1516,6 +1591,13 @@ export function createGridRuntime<
     if (status === "disposed" || runtimeBodyOverlayCursor === cursor) return;
 
     runtimeBodyOverlayCursor = cursor;
+    syncCanvasSurfaceCursor();
+  }
+
+  function setRuntimeTableSelectionCursor(cursor: string | null): void {
+    if (status === "disposed" || runtimeTableSelectionCursor === cursor) return;
+
+    runtimeTableSelectionCursor = cursor;
     syncCanvasSurfaceCursor();
   }
 
@@ -1946,6 +2028,7 @@ export function createGridRuntime<
     if (target?.style) {
       target.style.cursor =
         runtimeBodyOverlayCursor
+        ?? runtimeTableSelectionCursor
         ?? surfaceController?.surfaceCursor
         ?? "";
     }

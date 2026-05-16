@@ -114,6 +114,7 @@ export interface GridRendererSession {
     col: number,
     sheetId?: string,
   ) => CellData | undefined;
+  isFormulaMode: () => boolean;
   setActiveFilterHeaderMenuSource: (
     source: GridRendererSessionFilterHeaderMenuInput | null,
   ) => void;
