@@ -2759,6 +2759,24 @@ export class SpreadsheetSession {
     });
   }
 
+  /**
+   * Selects a table hit-test range from the renderer/runtime.
+   */
+  selectTableRange(bounds: RectBounds, additive = false): boolean {
+    if (this.isFormulaMode()) return false;
+
+    if (this.state.editingCell) {
+      this.commitEdit();
+    }
+
+    if (additive) {
+      this.addSelectionRange(bounds.topLeft, bounds.bottomRight);
+    } else {
+      this.setSelection(bounds.topLeft, bounds.bottomRight);
+    }
+    return true;
+  }
+
   defineNamedRange(name: string): boolean {
     if (this.state.selection.ranges.length !== 1) return false;
 

@@ -6,7 +6,6 @@ import {
   type GridRuntimeBodyInteractionInput,
   type GridRuntimeCellPointerInteractionInput,
   type GridRuntimeHeaderInteractionInput,
-  type GridRuntimeTableSelectionInteractionInput,
 } from "./spreadsheet-ui-renderer";
 
 interface UseGridRuntimeActionBridgeInput {
@@ -36,8 +35,8 @@ export interface GridRuntimeActionBridge {
     Element | null,
     GridPointerEditorSelectionRange
   >;
+  focusGrid: () => void;
   header: GridRuntimeHeaderInteractionInput;
-  tableSelection: GridRuntimeTableSelectionInteractionInput;
 }
 
 export function useGridRuntimeActionBridge({
@@ -48,6 +47,12 @@ export function useGridRuntimeActionBridge({
   resizeController,
   rows,
 }: UseGridRuntimeActionBridgeInput): GridRuntimeActionBridge {
+  const focusGrid = useMemo(
+    () => () => {
+      useSpreadsheetStore.getState().focusGrid();
+    },
+    [],
+  );
   const body = useMemo<GridRuntimeBodyInteractionInput>(
     () => ({
       closeContextMenu: onCloseContextMenu,
@@ -181,44 +186,18 @@ export function useGridRuntimeActionBridge({
       rows,
     ],
   );
-  const tableSelection = useMemo<GridRuntimeTableSelectionInteractionInput>(
-    () => ({
-      selectTableRange: (intent, additive) => {
-        const state = useSpreadsheetStore.getState();
-        if (state.editingCell) {
-          state.commitEdit();
-        }
-
-        const nextState = useSpreadsheetStore.getState();
-        if (additive) {
-          nextState.addSelectionRange(
-            intent.hit.bounds.topLeft,
-            intent.hit.bounds.bottomRight,
-          );
-        } else {
-          nextState.setSelection(
-            intent.hit.bounds.topLeft,
-            intent.hit.bounds.bottomRight,
-          );
-        }
-        nextState.focusGrid();
-      },
-    }),
-    [],
-  );
-
   return useMemo(
     () => ({
       body,
       cellPointer,
+      focusGrid,
       header,
-      tableSelection,
     }),
     [
       body,
       cellPointer,
+      focusGrid,
       header,
-      tableSelection,
     ],
   );
 }

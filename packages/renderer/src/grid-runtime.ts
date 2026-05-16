@@ -32,7 +32,6 @@ import {
   type GridRendererSessionWithCells,
 } from "./grid-renderer-session";
 import type {
-  GridTableSelectionPointerDownIntent,
   GridBodyContextMenuTarget,
 } from "./grid-interaction-intents";
 import {
@@ -248,10 +247,7 @@ export type GridRuntimeHeaderInteractionHandlers<
   TWindowMouseEvent & GridHeaderSelectionDragWindowMouseEvent
 >;
 export interface GridRuntimeTableSelectionInteractionInput {
-  selectTableRange: (
-    intent: GridTableSelectionPointerDownIntent,
-    additive: boolean,
-  ) => void;
+  focusGrid?: () => void;
 }
 export type GridRuntimeTableSelectionInteractionHandlers<
   TPointerEvent = unknown,
@@ -584,7 +580,7 @@ export interface GridRuntime<
     TWindowMouseEvent
   >;
   createTableSelectionInteractionHandlers: (
-    input: GridRuntimeTableSelectionInteractionInput,
+    input?: GridRuntimeTableSelectionInteractionInput,
   ) => GridRuntimeTableSelectionInteractionHandlers<
     TCanvasPointerEvent,
     TCanvasMouseEvent
@@ -1150,8 +1146,8 @@ export function createGridRuntime<
     >;
   };
   const createTableSelectionInteractionHandlers = ({
-    selectTableRange,
-  }: GridRuntimeTableSelectionInteractionInput):
+    focusGrid,
+  }: GridRuntimeTableSelectionInteractionInput = {}):
     GridRuntimeTableSelectionInteractionHandlers<
       TCanvasPointerEvent,
       TCanvasMouseEvent
@@ -1162,7 +1158,16 @@ export function createGridRuntime<
         GridSurfaceTableSelectionMouseEvent
       >({
         actions: {
-          selectTableRange,
+          selectTableRange: (intent, additive) => {
+            const selected =
+              rendererSession?.selectTableRange(intent.hit.bounds, additive)
+              ?? false;
+            if (!selected) return;
+
+            focusGrid?.();
+            getRootFocusTarget(rootElement)?.focus();
+            refreshRendererModel?.({ notifySheetOverlay: false });
+          },
           setCursor: setRuntimeTableSelectionCursor,
         },
         getFormulaMode: () => rendererSession?.isFormulaMode() ?? false,

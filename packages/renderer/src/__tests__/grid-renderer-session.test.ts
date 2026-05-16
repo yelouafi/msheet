@@ -654,6 +654,7 @@ function createSession({
     }),
     getStoredCellData: (row, col) => cells[`${row}:${col}`],
     isFormulaMode: () => false,
+    selectTableRange: () => true,
     setActiveFilterHeaderMenuSource: (source) => {
       lastActiveFilterHeaderMenuSource = source;
     },

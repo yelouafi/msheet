@@ -1280,23 +1280,37 @@ describe("grid runtime", () => {
       { kind: "overlay" }
     >();
     const canvasElement = createTestCanvasSurface();
-    const selectTableRange = vi.fn();
+    const focusGrid = vi.fn();
+    const rootElement = createTestRootElement({
+      height: 160,
+      width: 260,
+    });
+    const selectTableRange = vi.fn(() => true);
+    const session = createTestRendererSession({
+      selectTableRange,
+      tables: {
+        "table-1": createTestTable(),
+      },
+    });
 
     runtime.mount({
       canvasElement,
-      rootElement: createTestRootElement({
-        height: 160,
-        width: 260,
-      }),
+      rootElement,
     });
-    runtime.update({
-      input: createRendererInput({
-        tables: [createTestTable()],
+    runtime.updateFromSession({
+      cols: 4,
+      layout: buildGridLayoutMetrics({
+        cols: 4,
+        defaultColumnWidth: 100,
+        defaultRowHeight: 24,
+        rows: 4,
       }),
+      rows: 4,
+      session,
     });
 
     const tableSelection = runtime.createTableSelectionInteractionHandlers({
-      selectTableRange,
+      focusGrid,
     });
     const pointerEvent = createTestTableSelectionPointerEvent({
       clientX: chrome.rowHeaderWidth + 1,
@@ -1311,15 +1325,11 @@ describe("grid runtime", () => {
     expect(tableSelection.onPointerDown(pointerEvent)).toBe(true);
     expect(pointerEvent.preventDefault).toHaveBeenCalledTimes(1);
     expect(selectTableRange).toHaveBeenCalledWith(
-      expect.objectContaining({
-        hit: expect.objectContaining({
-          bounds: createBounds(1, 0, 3, 2),
-          kind: "table",
-          tableId: "table-1",
-        }),
-      }),
+      createBounds(1, 0, 3, 2),
       false,
     );
+    expect(focusGrid).toHaveBeenCalledTimes(1);
+    expect(rootElement.getFocusCount()).toBe(1);
 
     tableSelection.onPointerLeave();
     expect(canvasElement.style.cursor).toBe("");
@@ -2099,12 +2109,17 @@ function createTestTable(): SpreadsheetTable {
 
 function createTestRendererSession({
   cells = {},
+  selectTableRange = () => true,
   sheets = {
     "sheet-1": createTestSheet("sheet-1", "Sheet1"),
   },
   tables = {},
 }: {
   cells?: Record<string, CellData>;
+  selectTableRange?: GridRendererSessionWithCells<
+    CanvasCellSourceReadModel,
+    null
+  >["selectTableRange"];
   sheets?: Record<string, Worksheet>;
   tables?: Record<string, SpreadsheetTable>;
 } = {}): GridRendererSessionWithCells<CanvasCellSourceReadModel, null> {
@@ -2138,6 +2153,7 @@ function createTestRendererSession({
     }),
     getStoredCellData: (row, col) => cells[`${row}:${col}`],
     isFormulaMode: () => false,
+    selectTableRange,
     getTableTotalRowCommandModel: (tableId, columnIndex) => ({
       createSetTotalCommand: (totalFunction) => ({
         columnIndex,

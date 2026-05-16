@@ -263,6 +263,66 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
     });
   });
 
+  it("selects a renderer table range and commits a pending non-formula edit", () => {
+    session.startEditing("42");
+
+    expect(session.selectTableRange({
+      topLeft: { row: 1, col: 0 },
+      bottomRight: { row: 3, col: 2 },
+    })).toBe(true);
+
+    expect(engine.getCellData(activeSheetId(session), 0, 0)?.input).toBe("42");
+    expect(session.getState().editingCell).toBeNull();
+    expect(session.getState().selection).toEqual({
+      activeCell: { row: 1, col: 0 },
+      ranges: [{
+        start: { row: 1, col: 0 },
+        end: { row: 3, col: 2 },
+      }],
+    });
+  });
+
+  it("adds renderer table ranges to the existing selection when additive", () => {
+    session.setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
+
+    expect(session.selectTableRange({
+      topLeft: { row: 1, col: 0 },
+      bottomRight: { row: 3, col: 2 },
+    }, true)).toBe(true);
+
+    expect(session.getState().selection).toEqual({
+      activeCell: { row: 1, col: 0 },
+      ranges: [
+        {
+          start: { row: 0, col: 0 },
+          end: { row: 0, col: 0 },
+        },
+        {
+          start: { row: 1, col: 0 },
+          end: { row: 3, col: 2 },
+        },
+      ],
+    });
+  });
+
+  it("does not select renderer table ranges while editing a formula", () => {
+    session.startEditing("=SUM(");
+
+    expect(session.selectTableRange({
+      topLeft: { row: 1, col: 0 },
+      bottomRight: { row: 3, col: 2 },
+    })).toBe(false);
+
+    expect(session.getState().editingCell).toEqual({ row: 0, col: 0 });
+    expect(session.getState().selection).toEqual({
+      activeCell: { row: 0, col: 0 },
+      ranges: [{
+        start: { row: 0, col: 0 },
+        end: { row: 0, col: 0 },
+      }],
+    });
+  });
+
   it("defines and selects named ranges from the session selection", () => {
     const sheetId = activeSheetId(session);
 

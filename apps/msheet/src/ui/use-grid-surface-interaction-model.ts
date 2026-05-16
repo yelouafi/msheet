@@ -151,9 +151,11 @@ export function useGridSurfaceInteractionModel({
     ],
   );
   const tableSelection = useMemo(
-    () => gridRuntime.createTableSelectionInteractionHandlers(actions.tableSelection),
+    () => gridRuntime.createTableSelectionInteractionHandlers({
+      focusGrid: actions.focusGrid,
+    }),
     [
-      actions.tableSelection,
+      actions.focusGrid,
       gridRuntime,
       rendererModelRevision,
     ],

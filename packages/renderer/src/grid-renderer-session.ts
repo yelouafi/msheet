@@ -115,6 +115,7 @@ export interface GridRendererSession {
     sheetId?: string,
   ) => CellData | undefined;
   isFormulaMode: () => boolean;
+  selectTableRange: (bounds: RectBounds, additive?: boolean) => boolean;
   setActiveFilterHeaderMenuSource: (
     source: GridRendererSessionFilterHeaderMenuInput | null,
   ) => void;
