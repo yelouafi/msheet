@@ -598,6 +598,69 @@ describe("grid runtime", () => {
     });
   });
 
+  it("scrolls the session active cell into view through the runtime", () => {
+    const runtime = createGridRuntime<
+      TestRootElement,
+      TestCanvasSurface,
+      { kind: "overlay" }
+    >();
+    const rootElement = createTestRootElement({
+      height: 160,
+      width: 260,
+    });
+    const activeSelection: SelectionState = {
+      activeCell: { row: 3, col: 3 },
+      ranges: [{
+        start: { row: 3, col: 3 },
+        end: { row: 3, col: 3 },
+      }],
+    };
+    const layout = buildGridLayoutMetrics({
+      cols: 4,
+      defaultColumnWidth: 100,
+      defaultRowHeight: 24,
+      rows: 4,
+    });
+    const session = createTestRendererSession({
+      selectionState: activeSelection,
+    });
+
+    runtime.mount({
+      canvasElement: createTestCanvasSurface(),
+      rootElement,
+    });
+
+    const rendererModel = runtime.updateFromSession({
+      chrome,
+      cols: 4,
+      layout,
+      rows: 4,
+      session,
+    });
+    let viewportChangeCount = 0;
+    const syncWindow = () => runtime.syncWindowState({
+      chrome,
+      cols: 4,
+      freeze: rendererModel.frameModel.renderTransaction.freeze,
+      layout,
+      onViewportChange: () => {
+        viewportChangeCount += 1;
+      },
+      rows: 4,
+    });
+    syncWindow();
+
+    expect(runtime.syncSessionActiveCellIntoView()).toBe(true);
+    expect(viewportChangeCount).toBe(1);
+    expect(syncWindow().model.viewport).toMatchObject({
+      scrollLeft: 190,
+      scrollTop: 0,
+    });
+
+    expect(runtime.syncSessionActiveCellIntoView()).toBe(false);
+    expect(viewportChangeCount).toBe(1);
+  });
+
   it("binds canvas surface events and cursor through the runtime", () => {
     const runtime = createGridRuntime<
       { kind: "root" },

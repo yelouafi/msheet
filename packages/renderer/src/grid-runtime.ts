@@ -481,6 +481,13 @@ interface GridRuntimeWindowControllerKey {
   layout: GridLayoutMetrics;
 }
 
+interface GridRuntimeSessionActiveCellIntoViewSnapshot {
+  activeSheetId: string;
+  col: number;
+  layout: GridLayoutMetrics;
+  row: number;
+}
+
 type GridRuntimeRootElementEventType =
   | "contextmenu"
   | "dblclick"
@@ -750,6 +757,7 @@ export interface GridRuntime<
   syncActiveCellIntoView: (
     input: GridRuntimeActiveCellIntoViewInput,
   ) => boolean;
+  syncSessionActiveCellIntoView: () => boolean;
   syncHostState: (
     input: GridRuntimeHostStateInput<
       TCanvasPointerEvent,
@@ -863,6 +871,8 @@ export function createGridRuntime<
   let repaintRequested = false;
   let rendererModel: GridRendererRuntimeModel | null = null;
   let rendererSession: GridRuntimeRendererSessionWithCells | null = null;
+  let lastSessionActiveCellIntoView:
+    GridRuntimeSessionActiveCellIntoViewSnapshot | null = null;
   let runtimeSheetOverlayModel: GridRuntimeSheetOverlayModel | null = null;
   let runtimeGridSize: { rows: number; cols: number } = {
     cols: 0,
@@ -1610,6 +1620,51 @@ export function createGridRuntime<
 
     return command.type === "apply-scroll";
   };
+  const syncSessionActiveCellIntoView = () => {
+    if (status === "disposed" || !rendererSession || !rendererModel) {
+      return false;
+    }
+
+    const sessionState = rendererSession.getState();
+    const { activeCell } = sessionState.selection;
+    const layout = rendererModel.frameModel.layout;
+    if (
+      lastSessionActiveCellIntoView
+      && lastSessionActiveCellIntoView.activeSheetId
+        === sessionState.activeSheetId
+      && lastSessionActiveCellIntoView.col === activeCell.col
+      && lastSessionActiveCellIntoView.row === activeCell.row
+      && lastSessionActiveCellIntoView.layout === layout
+    ) {
+      return false;
+    }
+
+    const activeScrollController =
+      runtimeWindowController?.scrollController ?? null;
+    const activeVirtualScrollController =
+      runtimeWindowController?.virtualScrollController ?? null;
+    if (!activeScrollController || !activeVirtualScrollController) {
+      return false;
+    }
+
+    const targetRect = getCellLayoutRect(layout, activeCell);
+    const viewportSize = measureViewportSize();
+    if (!targetRect || !viewportSize) return false;
+
+    const applied = syncActiveCellIntoView({
+      activeCell,
+      scrollController: activeScrollController,
+      virtualScrollController: activeVirtualScrollController,
+    });
+    lastSessionActiveCellIntoView = {
+      activeSheetId: sessionState.activeSheetId,
+      col: activeCell.col,
+      layout,
+      row: activeCell.row,
+    };
+
+    return applied;
+  };
   const syncWindowHostState = ({
     attached,
   }: GridRuntimeWindowHostStateInput) => {
@@ -1859,6 +1914,7 @@ export function createGridRuntime<
       headerResizeDragCursorTargets = [];
       autoExpandedRowBaseHeights.clear();
       keyboardClipboardController = null;
+      lastSessionActiveCellIntoView = null;
       lastRootFocusEditingCell = null;
       overlayHostElement = null;
       refreshRendererModel = null;
@@ -1961,6 +2017,7 @@ export function createGridRuntime<
       };
     },
     syncActiveCellIntoView,
+    syncSessionActiveCellIntoView,
     syncHostState,
     syncSessionHostState: syncRuntimeSessionHostState,
     syncWindowHostState,
@@ -1987,6 +2044,7 @@ export function createGridRuntime<
       assertNotDisposed(status);
       cancelScheduledAutoExpandedRowHeightsRecompute();
       rendererSession = null;
+      lastSessionActiveCellIntoView = null;
       autoExpandedRowBaseHeights.clear();
       runtimeGridSize = getGridSizeFromLayout(input.input.layout);
       const updateRendererModel = ({

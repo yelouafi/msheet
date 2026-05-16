@@ -8,7 +8,6 @@ import { useDocumentFontVersion } from "./use-document-font-version";
 import {
   getGridRootElementProps,
 } from "./grid-dom-bridge";
-import { useGridActiveCellStoreBridge } from "./use-grid-active-cell-store-bridge";
 import { useGridDimensionsStoreBridge } from "./use-grid-dimensions-store-bridge";
 import { gridRendererSession } from "../store/grid-renderer-session";
 import { useSpreadsheetStore } from "../store/spreadsheet-store";
@@ -36,9 +35,6 @@ export function useGridController() {
     cols,
     rows,
   } = useGridDimensionsStoreBridge();
-  const {
-    activeCell,
-  } = useGridActiveCellStoreBridge();
   const gridRef = useRef<HTMLDivElement>(null);
   const {
     attachCanvasElement,
@@ -52,7 +48,6 @@ export function useGridController() {
   const layout = useActiveSheetLayoutMetrics();
   const fontVersion = useDocumentFontVersion();
   const rendererStoreState = useSpreadsheetStore();
-  const activeSheetId = rendererStoreState.activeSheetId;
   const rendererRuntimeFallbackModel = useMemo(
     () => gridRuntime.updateFromSession<
       CellReadModel,
@@ -122,17 +117,6 @@ export function useGridController() {
     ],
   );
   useLayoutEffect(() => {
-    gridRuntime.syncActiveCellIntoView({
-      activeCell,
-    });
-  }, [
-    activeCell.col,
-    activeCell.row,
-    activeSheetId,
-    gridRuntime,
-    layout,
-  ]);
-  useLayoutEffect(() => {
     gridRuntime.flushScheduledRepaint();
   }, [
     gridRuntime,
@@ -140,6 +124,7 @@ export function useGridController() {
   ]);
   useLayoutEffect(() => {
     gridRuntime.syncSessionHostState();
+    gridRuntime.syncSessionActiveCellIntoView();
   }, [
     gridRuntime,
     rendererRuntimeModel,
