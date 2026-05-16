@@ -9,7 +9,6 @@ import {
 import {
   createGridRuntime,
   type GridRuntime,
-  type GridRuntimeContextMenuState,
   type GridRuntimeGlobalEventTargetName,
   type GridRuntimeRendererModel,
   type GridRuntimeSheetOverlayModel,
@@ -137,27 +136,6 @@ export function useGridRuntimeRendererModel<
 
   return useSyncExternalStore(
     runtime.subscribeRendererModel,
-    getSnapshot,
-    getServerSnapshot,
-  );
-}
-
-export function useGridRuntimeContextMenuState<TContextMenuKind>(
-  runtime: SpreadsheetGridRuntime,
-): GridRuntimeContextMenuState<TContextMenuKind> | null {
-  const getSnapshot = useCallback(
-    () => runtime.getContextMenuState() as
-      | GridRuntimeContextMenuState<TContextMenuKind>
-      | null,
-    [runtime],
-  );
-  const getServerSnapshot = useCallback(
-    () => null,
-    [],
-  );
-
-  return useSyncExternalStore(
-    runtime.subscribeContextMenuState,
     getSnapshot,
     getServerSnapshot,
   );

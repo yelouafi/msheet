@@ -19,7 +19,6 @@ import { gridRendererSession } from "../store/grid-renderer-session";
 import { useSpreadsheetStore } from "../store/spreadsheet-store";
 import {
   useGridRuntime,
-  useGridRuntimeContextMenuState,
   useGridRuntimeRendererModel,
   useGridRuntimeSheetOverlayModel,
 } from "./use-grid-runtime";
@@ -51,9 +50,6 @@ export function useGridController() {
   } = useGridRuntime({
     gridRef,
   });
-  const contextMenu = useGridRuntimeContextMenuState<GridContextMenuKind>(
-    gridRuntime,
-  );
   const {
     closeContextMenu,
     openContextMenu,
@@ -90,9 +86,6 @@ export function useGridController() {
       fontVersion,
       gridRef,
       gridRuntime,
-      contextMenu?.kind,
-      contextMenu?.x,
-      contextMenu?.y,
       layout,
       rendererStoreState,
       rows,

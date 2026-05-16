@@ -231,7 +231,6 @@ export interface GridRuntimeContextMenuState<TContextMenuKind = unknown> {
   x: number;
   y: number;
 }
-export type GridRuntimeContextMenuStateListener = () => void;
 export type GridRuntimeScrollInteractionController =
   GridRootScrollInteractionController;
 export type GridRuntimeSurfaceInteractionModel =
@@ -659,7 +658,6 @@ export interface GridRuntime<
     input: GridRuntimeSurfaceInteractionModelInput,
   ) => GridRuntimeSurfaceInteractionModel;
   getCellFromPoint: GridCellPointResolver;
-  getContextMenuState: () => GridRuntimeContextMenuState | null;
   getRendererModel: () => GridRendererRuntimeModel | null;
   getResizePreview: () => GridRuntimeResizePreview | null;
   getSheetPointFromPoint: GridSheetPointResolver;
@@ -703,9 +701,6 @@ export interface GridRuntime<
     TCanvasMouseEvent,
     TWindowPointerEvent
   > | null;
-  subscribeContextMenuState: (
-    listener: GridRuntimeContextMenuStateListener,
-  ) => () => void;
   subscribeRendererModel: (
     listener: GridRuntimeRendererModelListener,
   ) => () => void;
@@ -839,8 +834,6 @@ export function createGridRuntime<
     options?: GridRuntimeRendererModelRefreshOptions,
   ) => GridRendererRuntimeModel) | null = null;
   let contextMenuState: GridRuntimeContextMenuState | null = null;
-  const contextMenuStateListeners =
-    new Set<GridRuntimeContextMenuStateListener>();
   const rendererModelListeners =
     new Set<GridRuntimeRendererModelListener>();
   const sheetOverlayModelListeners =
@@ -1514,14 +1507,16 @@ export function createGridRuntime<
     if (isSameContextMenuState(contextMenuState, nextState)) return false;
 
     contextMenuState = { ...nextState };
-    notifyContextMenuStateListeners();
+    refreshRendererModel?.({ notifySheetOverlay: false });
+    flushRendererModelNotification();
     return true;
   };
   const closeContextMenu = (): boolean => {
     if (status === "disposed" || contextMenuState === null) return false;
 
     contextMenuState = null;
-    notifyContextMenuStateListeners();
+    refreshRendererModel?.({ notifySheetOverlay: false });
+    flushRendererModelNotification();
     return true;
   };
   const setTableResizePreview = (
@@ -1673,7 +1668,6 @@ export function createGridRuntime<
       canvasElement = null;
       canvasSurfaceController = null;
       contextMenuState = null;
-      contextMenuStateListeners.clear();
       headerResizeDragCursorTargets = [];
       autoExpandedRowBaseHeights.clear();
       keyboardClipboardController = null;
@@ -1735,7 +1729,6 @@ export function createGridRuntime<
         TKeyboardEvent
       >,
     getCellFromPoint,
-    getContextMenuState: () => contextMenuState,
     getRendererModel: () => rendererModel,
     getResizePreview: () => resizePreview,
     getSheetPointFromPoint,
@@ -1764,13 +1757,6 @@ export function createGridRuntime<
     setTableResizePreview,
     showScrollbarOverlay,
     syncInteractionSystem,
-    subscribeContextMenuState: (listener) => {
-      if (status === "disposed") return () => undefined;
-      contextMenuStateListeners.add(listener);
-      return () => {
-        contextMenuStateListeners.delete(listener);
-      };
-    },
     subscribeRendererModel: (listener) => {
       if (status === "disposed") return () => undefined;
       rendererModelListeners.add(listener);
@@ -2036,13 +2022,27 @@ export function createGridRuntime<
 
     rendererModelNotificationQueued = true;
     scheduleMicrotask(() => {
+      if (!rendererModelNotificationQueued) return;
       rendererModelNotificationQueued = false;
       if (status === "disposed") return;
 
-      for (const listener of Array.from(rendererModelListeners)) {
-        listener();
-      }
+      notifyRendererModelListeners();
     });
+  }
+
+  function flushRendererModelNotification(): void {
+    if (!rendererModelNotificationQueued) return;
+
+    rendererModelNotificationQueued = false;
+    notifyRendererModelListeners();
+  }
+
+  function notifyRendererModelListeners(): void {
+    if (status === "disposed") return;
+
+    for (const listener of Array.from(rendererModelListeners)) {
+      listener();
+    }
   }
 
   function requestSheetOverlayModelNotification(): void {
@@ -2067,14 +2067,6 @@ export function createGridRuntime<
     if (status === "disposed") return;
 
     for (const listener of Array.from(sheetOverlayModelListeners)) {
-      listener();
-    }
-  }
-
-  function notifyContextMenuStateListeners(): void {
-    if (status === "disposed") return;
-
-    for (const listener of Array.from(contextMenuStateListeners)) {
       listener();
     }
   }

@@ -296,7 +296,7 @@ describe("grid runtime", () => {
     expect(snapshots).toHaveLength(1);
   });
 
-  it("owns context menu state and derives the runtime context menu model", () => {
+  it("owns context menu state and publishes it through the renderer model", async () => {
     const runtime = createGridRuntime<
       { kind: "root" },
       TestCanvasSurface,
@@ -308,31 +308,11 @@ describe("grid runtime", () => {
       }),
     });
     const snapshots: unknown[] = [];
-    const unsubscribe = runtime.subscribeContextMenuState(() => {
-      snapshots.push(runtime.getContextMenuState());
-    });
 
     runtime.mount({
       canvasElement: createTestCanvasSurface(),
       rootElement: { kind: "root" },
     });
-
-    expect(runtime.getContextMenuState()).toBeNull();
-    expect(runtime.openContextMenu({
-      kind: "cell",
-      x: 12,
-      y: 24,
-    })).toBe(true);
-    expect(runtime.getContextMenuState()).toEqual({
-      kind: "cell",
-      x: 12,
-      y: 24,
-    });
-    expect(snapshots).toEqual([{
-      kind: "cell",
-      x: 12,
-      y: 24,
-    }]);
 
     const rendererModel = runtime.update({
       contextMenu: {
@@ -347,8 +327,19 @@ describe("grid runtime", () => {
       input: createRendererInput(),
       paintCacheKey: "font-v1",
     });
+    expect(rendererModel.contextMenu).toBeNull();
+    const unsubscribe = runtime.subscribeRendererModel(() => {
+      snapshots.push(runtime.getRendererModel()?.contextMenu ?? null);
+    });
 
-    expect(rendererModel.contextMenu).toEqual({
+    expect(runtime.openContextMenu({
+      kind: "cell",
+      x: 12,
+      y: 24,
+    })).toBe(true);
+
+    const openModel = runtime.getRendererModel();
+    expect(openModel?.contextMenu).toEqual({
       anchorPoint: {
         x: 12,
         y: 24,
@@ -363,14 +354,18 @@ describe("grid runtime", () => {
         y: 24,
       },
     });
+    await flushRuntimeMicrotasks();
+    expect(snapshots).toEqual([openModel?.contextMenu]);
+
     expect(runtime.openContextMenu({
       kind: "cell",
       x: 12,
       y: 24,
     })).toBe(false);
     expect(runtime.closeContextMenu()).toBe(true);
-    expect(runtime.getContextMenuState()).toBeNull();
-    expect(snapshots).toHaveLength(2);
+    expect(runtime.getRendererModel()?.contextMenu).toBeNull();
+    await flushRuntimeMicrotasks();
+    expect(snapshots).toEqual([openModel?.contextMenu, null]);
 
     unsubscribe();
   });

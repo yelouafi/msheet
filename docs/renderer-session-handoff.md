@@ -77,7 +77,7 @@ the host/runtime data still supplied to `updateFromSession(...)`:
 React -> session + layout/size counts -> runtime/renderer derives models
 ```
 
-The output/view-model migration is also unfinished. Filter header buttons, the active filter menu read model, and the table total-row picker are now renderer-produced view models. Filter menu commands and table total-row picker commands are now semantic descriptors dispatched mechanically by React. Grid context-menu sections/items are session-owned, and grid context-menu actions execute through `session.executeGridContextMenuCommand(...)`. React/app still owns transitional DOM menu state, focus, labels, keyboard handling, browser clipboard access, and some non-overlay toolbar commands.
+The output/view-model migration is also unfinished. Filter header buttons, the active filter menu read model, and the table total-row picker are now renderer-produced view models. Filter menu commands and table total-row picker commands are now semantic descriptors dispatched mechanically by React. Grid context-menu sections/items are session-owned, context-menu open/close placement state is runtime-owned, and grid context-menu actions execute through `session.executeGridContextMenuCommand(...)`. React/app still owns DOM menu rendering, focus, labels, keyboard handling, browser clipboard access, and some non-overlay toolbar commands.
 
 ## Important Distinction
 
@@ -250,7 +250,7 @@ The dispatcher now calls `session.executeGridContextMenuCommand(command)`. The a
 
 9. Move grid context-menu availability/read-model derivation into session. Done.
 
-The app-side `grid-context-menu-model-derived` and `use-grid-context-menu-store-bridge` are gone. The React hook now subscribes for rerenders and reads:
+The app-side `grid-context-menu-model-derived` and `use-grid-context-menu-store-bridge` are gone. Runtime now refreshes the renderer model when context-menu state opens or closes, and renderer/session reads:
 
 ```ts
 session.getGridContextMenuModel(kind)

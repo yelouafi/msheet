@@ -75,7 +75,6 @@ export {
   type GridRendererRuntimeWindowModel,
   type GridRuntime,
   type GridRuntimeContextMenuState,
-  type GridRuntimeContextMenuStateListener,
   type GridRuntimeActiveCellIntoViewInput,
   type GridRuntimeEventListener,
   type GridRuntimeEventListenerOptions,

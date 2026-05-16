@@ -541,7 +541,6 @@ export {
   type GridRuntimeInteractionSystemInput,
   type GridRuntimeKeyboardClipboardController,
   type GridRuntimeContextMenuState,
-  type GridRuntimeContextMenuStateListener,
   type GridRuntimeMountInput,
   type GridRuntimeRendererModel,
   type GridRuntimeRendererModelListener,
