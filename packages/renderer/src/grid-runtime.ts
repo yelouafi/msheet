@@ -120,6 +120,14 @@ import {
   createGridWindowRuntimeController,
   type GridWindowRuntimeController,
 } from "./grid-window-runtime-controller";
+import {
+  createGridAutofillDragController,
+  type GridAutofillDragKeyboardEvent,
+  type GridAutofillDragMouseEvent,
+} from "./grid-autofill-drag-controller";
+import type {
+  GridRootWindowDragController,
+} from "./grid-root-interaction-system";
 import type { GridWindowModel } from "./grid-window-model";
 import type { GridFilterHeaderTarget } from "./filter-header-overlay-view-model";
 import type { CanvasCellSourceReadModel } from "./sheet-canvas-cell-model";
@@ -198,11 +206,9 @@ export type GridRuntimeSurfaceInteractionModelInput = Pick<
   GridRendererRuntimeSurfaceInteractionInput,
   | "cols"
   | "rows"
-  | "startFillDrag"
   | "startTableResizeDrag"
 >;
 export interface GridRuntimeBodyOverlayInteractionInput {
-  startFillDrag: () => boolean;
   startTableResizeDrag: (table: SpreadsheetTable) => boolean;
 }
 export type GridRuntimeBodyOverlayInteractionHandlers<TPointerEvent = unknown> =
@@ -561,6 +567,10 @@ export interface GridRuntime<
   dispose: () => void;
   flushScheduledRepaint: () => boolean;
   closeContextMenu: () => boolean;
+  getAutofillDragController: () => GridRootWindowDragController<
+    TWindowMouseEvent,
+    TKeyboardEvent
+  >;
   createBodyOverlayInteractionHandlers: (
     input: GridRuntimeBodyOverlayInteractionInput,
   ) => GridRuntimeBodyOverlayInteractionHandlers<TCanvasPointerEvent>;
@@ -1014,12 +1024,11 @@ export function createGridRuntime<
       rows: input.rows,
       selection: rendererModel?.interactionFrameModel.fillModel.selection
         ?? EMPTY_SELECTION,
-      startFillDrag: input.startFillDrag,
+      startFillDrag: runtimeAutofillDragController.startFillDrag,
       startTableResizeDrag: input.startTableResizeDrag,
     });
   };
   const createBodyOverlayInteractionHandlers = ({
-    startFillDrag,
     startTableResizeDrag,
   }: GridRuntimeBodyOverlayInteractionInput):
     GridRuntimeBodyOverlayInteractionHandlers<TCanvasPointerEvent> => {
@@ -1027,7 +1036,7 @@ export function createGridRuntime<
       createGridSurfaceBodyOverlayController<GridSurfaceBodyOverlayPointerEvent>({
         actions: {
           setCursor: setRuntimeBodyOverlayCursor,
-          startFillDrag,
+          startFillDrag: runtimeAutofillDragController.startFillDrag,
           startTableResizeDrag,
         },
         getInteractionResolver: () =>
@@ -1439,6 +1448,36 @@ export function createGridRuntime<
     flushScheduledRepaint();
     return true;
   };
+  const runtimeAutofillDragController = createGridAutofillDragController<
+    GridFrameFillPreview,
+    GridAutofillDragMouseEvent,
+    GridAutofillDragKeyboardEvent
+  >({
+    getActions: () => ({
+      canStartAutofillDrag: () => {
+        const state = rendererSession?.getState();
+        return Boolean(
+          rendererSession
+          && state
+          && !state.editingCell
+          && !rendererSession.isFormulaMode(),
+        );
+      },
+      commitAutofill: (target) => {
+        if (!rendererSession?.getAutofillPlan(target)) return;
+
+        rendererSession.autofillSelectionTo(target);
+        refreshRendererModel?.({ notifySheetOverlay: false });
+      },
+      focusGrid: () => {
+        syncRuntimeGridFocus();
+      },
+      resolvePreview: (target) =>
+        rendererSession?.getAutofillPlan(target) ?? null,
+      setFillPreview,
+    }),
+    getCellFromPoint: () => getCellFromPoint,
+  });
 
   return {
     attachCanvasElement,
@@ -1514,6 +1553,11 @@ export function createGridRuntime<
       viewportSizeController = null;
     },
     flushScheduledRepaint,
+    getAutofillDragController: () =>
+      runtimeAutofillDragController as unknown as GridRootWindowDragController<
+        TWindowMouseEvent,
+        TKeyboardEvent
+      >,
     getCellFromPoint,
     getContextMenuState: () => contextMenuState,
     getRendererModel: () => rendererModel,

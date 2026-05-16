@@ -2,7 +2,6 @@ import { useMemo, type RefObject } from "react";
 import type { SpreadsheetTable } from "./spreadsheet-ui-session";
 import type { GridContextMenuRuntimeState } from "./grid-context-menu-types";
 import type {
-  GridFrameFillPreview,
   GridRuntimeInteractionSystemInput,
   TableResizePreview,
 } from "./spreadsheet-ui-renderer";
@@ -15,7 +14,6 @@ import {
   type GridRootWindowDragController,
 } from "./grid-root-interaction-types";
 import type { GridLayoutMetrics } from "./spreadsheet-ui-layout";
-import { useGridAutofillDrag } from "./use-grid-autofill-drag";
 import { useTableResizeDrag } from "./use-table-resize-drag";
 import type { SpreadsheetGridRuntime } from "./use-grid-runtime";
 import {
@@ -38,7 +36,6 @@ interface UseGridSurfaceDragModelInput {
   gridRef: RefObject<HTMLDivElement | null>;
   gridRuntime: SpreadsheetGridRuntime;
   layout: GridLayoutMetrics;
-  setFillPreview: (preview: GridFrameFillPreview | null) => void;
   setTableResizePreview: (preview: TableResizePreview | null) => void;
 }
 
@@ -56,8 +53,6 @@ export interface GridSurfaceInteractionModel {
 }
 
 export interface GridSurfaceDragModel {
-  autofillDragController: ReturnType<typeof useGridAutofillDrag>;
-  startFillDrag: () => boolean;
   startTableResizeDrag: (table: SpreadsheetTable) => boolean;
   tableResizeDragController: ReturnType<typeof useTableResizeDrag>;
 }
@@ -66,7 +61,6 @@ export function useGridSurfaceDragModel({
   gridRef,
   gridRuntime,
   layout,
-  setFillPreview,
   setTableResizePreview,
 }: UseGridSurfaceDragModelInput): GridSurfaceDragModel {
   const tableResizeDragController = useTableResizeDrag({
@@ -75,21 +69,13 @@ export function useGridSurfaceDragModel({
     layout,
     setTableResizePreview,
   });
-  const autofillDragController = useGridAutofillDrag({
-    gridRef,
-    getCellFromPoint: gridRuntime.getCellFromPoint,
-    setFillPreview,
-  });
 
   return useMemo(
     () => ({
-      autofillDragController,
-      startFillDrag: autofillDragController.startFillDrag,
       startTableResizeDrag: tableResizeDragController.startTableResizeDrag,
       tableResizeDragController,
     }),
     [
-      autofillDragController,
       tableResizeDragController,
     ],
   );
@@ -113,11 +99,9 @@ export function useGridSurfaceInteractionModel({
   });
   const bodyOverlay = useMemo(
     () => gridRuntime.createBodyOverlayInteractionHandlers({
-      startFillDrag: dragModel.startFillDrag,
       startTableResizeDrag: dragModel.startTableResizeDrag,
     }),
     [
-      dragModel.startFillDrag,
       dragModel.startTableResizeDrag,
       gridRuntime,
       rendererModelRevision,
@@ -164,15 +148,15 @@ export function useGridSurfaceInteractionModel({
   return useMemo(
     (): GridSurfaceInteractionModel => ({
       rootInteractionInput: {
-        autofillDragController: dragModel.autofillDragController,
+        autofillDragController: gridRuntime.getAutofillDragController(),
         interactionControllers,
         resizeDragController,
         tableResizeDragController: dragModel.tableResizeDragController,
       },
     }),
     [
-      dragModel.autofillDragController,
       dragModel.tableResizeDragController,
+      gridRuntime,
       interactionControllers,
       resizeDragController,
     ],

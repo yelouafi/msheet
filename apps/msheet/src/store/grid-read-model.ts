@@ -1,6 +1,4 @@
 import type {
-  AutofillPlan,
-  CellCoord,
   CellReadContext,
   CellReadModel,
   CellReadOptions,
@@ -25,10 +23,6 @@ export function getGridCellReadModels(
   options?: CellReadOptions,
 ): CellReadModel[] {
   return session.getCellReadModels(bounds, options);
-}
-
-export function getGridAutofillPlan(target: CellCoord): AutofillPlan | null {
-  return session.getAutofillPlan(target);
 }
 
 export function isGridCellSelected(row: number, col: number): boolean {

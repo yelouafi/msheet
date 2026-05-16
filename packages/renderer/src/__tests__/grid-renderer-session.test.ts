@@ -591,6 +591,7 @@ function createSession({
       activeFilterHeaderMenuSource;
 
   return {
+    autofillSelectionTo: () => undefined,
     getLastActiveFilterHeaderMenuSource: () => lastActiveFilterHeaderMenuSource,
     lastFilterHeaderWindow: null,
     lastFilterHeaderMenuCommand: null,
@@ -624,6 +625,7 @@ function createSession({
       this.lastFilterHeaderWindow = { visibleColStart, visibleColEnd };
       return filterHeaderModels;
     },
+    getAutofillPlan: () => null,
     getFilterTargetHeaderMenuModel(target, col) {
       this.lastFilterMenuInput = { col, target };
       return filterHeaderMenuModel;

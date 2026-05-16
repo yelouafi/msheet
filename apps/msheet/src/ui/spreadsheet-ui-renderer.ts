@@ -38,7 +38,6 @@ export {
   type CellRenderPane,
   type GridHitTestPoint,
   type GridFrameClipboardModel,
-  type GridFrameFillPreview,
   type GridFrameFillModel,
   type GridFrameModel,
   type GridFrameReferenceHighlightModel,

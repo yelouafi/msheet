@@ -164,7 +164,6 @@ export function useGridController() {
     gridRef,
     gridRuntime,
     layout,
-    setFillPreview: gridRuntime.setFillPreview,
     setTableResizePreview: gridRuntime.setTableResizePreview,
   });
   const sheetOverlayModel = useGridRuntimeSheetOverlayModel(

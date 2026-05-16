@@ -97,6 +97,8 @@ export interface GridRendererSession {
   clearActiveFilterHeaderMenuSource: () => void;
   dispatchFilterHeaderMenuCommand: (command: unknown) => boolean;
   doubleClickCell: (coord: CellCoord) => void;
+  autofillSelectionTo: (target: CellCoord) => void;
+  getAutofillPlan: (target: CellCoord) => { expanded: RectBounds } | null;
   getTableTotalRowCommandModel: (
     tableId: string,
     columnIndex: number,

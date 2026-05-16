@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import type { RectBounds } from "@msheet/core/bounds";
 import type {
+  CellCoord,
   CellData,
   SelectionState,
   SpreadsheetTable,
@@ -1115,7 +1116,6 @@ describe("grid runtime", () => {
     const surfaceInteractionModel = runtime.createSurfaceInteractionModel({
       cols: 4,
       rows: 4,
-      startFillDrag: () => false,
       startTableResizeDrag: () => false,
     });
     expect(surfaceInteractionModel.surfaceInteraction.selection).toBe(selection);
@@ -1173,7 +1173,6 @@ describe("grid runtime", () => {
     });
 
     const bodyOverlay = runtime.createBodyOverlayInteractionHandlers({
-      startFillDrag: () => false,
       startTableResizeDrag: () => false,
     });
 
@@ -1185,6 +1184,79 @@ describe("grid runtime", () => {
 
     bodyOverlay.onPointerLeave();
     expect(canvasElement.style.cursor).toBe("");
+  });
+
+  it("owns autofill drag preview and commit through runtime handlers", () => {
+    const runtime = createGridRuntime<
+      TestRootElement,
+      TestCanvasSurface,
+      { kind: "overlay" },
+      TestPointerEvent,
+      TestMouseEvent,
+      TestWindowPointerEvent,
+      TestRootMouseEvent,
+      TestWindowMouseEvent,
+      TestKeyboardEvent,
+      TestClipboardEvent
+    >();
+    const autofillSelectionTo = vi.fn();
+    const getAutofillPlan = vi.fn((target: CellCoord) => ({
+      expanded: createBounds(0, 0, target.row, target.col),
+    }));
+    const rootElement = createTestRootElement({
+      height: 160,
+      width: 260,
+    });
+    const session = createTestRendererSession({
+      autofillSelectionTo,
+      getAutofillPlan,
+    });
+
+    runtime.mount({
+      canvasElement: createTestCanvasSurface(),
+      rootElement,
+    });
+    runtime.updateFromSession({
+      chrome,
+      cols: 4,
+      layout: buildGridLayoutMetrics({
+        cols: 4,
+        defaultColumnWidth: 100,
+        defaultRowHeight: 24,
+        rows: 4,
+      }),
+      rows: 4,
+      session,
+    });
+
+    const surfaceInteractionModel = runtime.createSurfaceInteractionModel({
+      cols: 4,
+      rows: 4,
+      startTableResizeDrag: () => false,
+    });
+    expect(
+      surfaceInteractionModel.surfaceInteraction.startFillDrag(),
+    ).toBe(true);
+    expect(rootElement.getFocusCount()).toBe(1);
+    expect(runtime.getFillPreview()).toBeNull();
+
+    const autofillDragController = runtime.getAutofillDragController();
+    autofillDragController.onWindowMouseMove?.({
+      clientX: chrome.rowHeaderWidth + 200 + 1,
+      clientY: chrome.columnHeaderHeight + 48 + 1,
+      kind: "window-mouse",
+    });
+    expect(runtime.getFillPreview()).toEqual({
+      expanded: createBounds(0, 0, 2, 2),
+    });
+
+    autofillDragController.onWindowMouseUp?.({
+      clientX: chrome.rowHeaderWidth + 300 + 1,
+      clientY: chrome.columnHeaderHeight + 72 + 1,
+      kind: "window-mouse",
+    });
+    expect(autofillSelectionTo).toHaveBeenCalledWith({ row: 3, col: 3 });
+    expect(runtime.getFillPreview()).toBeNull();
   });
 
   it("owns body double click and context menu target derivation through runtime handlers", () => {
@@ -1673,7 +1745,11 @@ type TestRootMouseEvent = {
   kind: "root-mouse";
 };
 type TestRootScrollEvent = { blocked?: boolean; kind: "root-scroll" };
-type TestWindowMouseEvent = { kind: "window-mouse" };
+type TestWindowMouseEvent = {
+  clientX?: number;
+  clientY?: number;
+  kind: "window-mouse";
+};
 type TestWindowPointerEvent = { kind: "window-pointer" };
 
 function createTestCanvasSurface(): TestCanvasSurface {
@@ -2229,12 +2305,14 @@ function createTestTable(): SpreadsheetTable {
 }
 
 function createTestRendererSession({
+  autofillSelectionTo = () => undefined,
   cells = {},
   doubleClickCell = () => undefined,
   editorSelectionEnd = 0,
   editorSelectionStart = 0,
   extendColumnHeaderSelection = () => true,
   extendRowHeaderSelection = () => true,
+  getAutofillPlan = () => null,
   isFormulaMode = () => false,
   pointerDownOnCell = () => undefined,
   pointerMoveToCell = () => undefined,
@@ -2251,6 +2329,10 @@ function createTestRendererSession({
   },
   tables = {},
 }: {
+  autofillSelectionTo?: GridRendererSessionWithCells<
+    CanvasCellSourceReadModel,
+    null
+  >["autofillSelectionTo"];
   cells?: Record<string, CellData>;
   doubleClickCell?: GridRendererSessionWithCells<
     CanvasCellSourceReadModel,
@@ -2266,6 +2348,10 @@ function createTestRendererSession({
     CanvasCellSourceReadModel,
     null
   >["extendRowHeaderSelection"];
+  getAutofillPlan?: GridRendererSessionWithCells<
+    CanvasCellSourceReadModel,
+    null
+  >["getAutofillPlan"];
   isFormulaMode?: GridRendererSessionWithCells<
     CanvasCellSourceReadModel,
     null
@@ -2314,6 +2400,7 @@ function createTestRendererSession({
   tables?: Record<string, SpreadsheetTable>;
 } = {}): GridRendererSessionWithCells<CanvasCellSourceReadModel, null> {
   return {
+    autofillSelectionTo,
     clearActiveFilterHeaderMenuSource: () => undefined,
     dispatchFilterHeaderMenuCommand: () => true,
     doubleClickCell,
@@ -2332,6 +2419,7 @@ function createTestRendererSession({
     }),
     getFilterHeaderModels: () => [],
     getFilterTargetHeaderMenuModel: () => null,
+    getAutofillPlan,
     getGridRendererCellSource: () => emptyRendererCellSource,
     getState: () => ({
       activeSheetId: "sheet-1",
