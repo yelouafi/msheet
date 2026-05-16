@@ -62,7 +62,10 @@ export const gridRendererSession = new Proxy({} as AppGridRendererSession, {
     }
 
     if (property === "getGridSize") {
-      return () => engine.getState().config;
+      return () => {
+        const { cols, rows } = engine.getState().config;
+        return { cols, rows };
+      };
     }
 
     const value = Reflect.get(session, property);

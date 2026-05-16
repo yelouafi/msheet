@@ -1,7 +1,12 @@
-import type {
-  GridLayoutMetrics,
-  LayoutOverscan,
+import {
+  buildGridLayoutMetrics,
+  type GridLayoutMetrics,
+  type LayoutOverscan,
 } from "@msheet/grid-layout";
+import {
+  DEFAULT_COL_WIDTH,
+  DEFAULT_ROW_HEIGHT,
+} from "@msheet/core/spreadsheet-defaults";
 import type {
   CellCoord,
   CellData,
@@ -222,10 +227,18 @@ export type GridRendererSessionWithCells<
   TReadContext
 >;
 
+export type GridRendererSessionLayoutSheet =
+  Pick<
+    Worksheet,
+    "columnWidths" | "rowHeights" | "hiddenColumns" | "hiddenRows" | "filteredRows"
+  >
+  | null
+  | undefined;
+
 export interface CreateGridRendererWindowStateInputFromSessionOptions {
   chrome?: RenderSurfaceChrome;
   cols?: number;
-  layout: GridLayoutMetrics;
+  layout?: GridLayoutMetrics;
   onViewportChange?: () => void;
   overscan?: LayoutOverscan;
   rows?: number;
@@ -307,6 +320,57 @@ export function getGridRendererGridSizeFromSession(
   };
 }
 
+export function createGridRendererLayoutMetrics(
+  rows: number,
+  cols: number,
+  sheet: GridRendererSessionLayoutSheet,
+): GridLayoutMetrics {
+  const effectiveHiddenRows = {
+    ...(sheet?.hiddenRows ?? {}),
+    ...(sheet?.filteredRows ?? {}),
+  };
+
+  return buildGridLayoutMetrics({
+    rows,
+    cols,
+    columnWidths: sheet?.columnWidths,
+    rowHeights: sheet?.rowHeights,
+    hiddenColumns: sheet?.hiddenColumns,
+    hiddenRows: effectiveHiddenRows,
+    defaultColumnWidth: DEFAULT_COL_WIDTH,
+    defaultRowHeight: DEFAULT_ROW_HEIGHT,
+  });
+}
+
+export function createGridRendererLayoutFromSession(
+  session: GridRendererSession,
+): GridLayoutMetrics {
+  const { cols, rows } = getGridRendererGridSizeFromSession(session);
+  const { activeSheetId } = session.getState();
+  const activeSheet = session.getDocumentState().sheets[activeSheetId];
+
+  return createGridRendererLayoutMetrics(rows, cols, activeSheet);
+}
+
+export function createGridRendererLayoutKeyFromSession(
+  session: GridRendererSession,
+): string {
+  const { cols, rows } = getGridRendererGridSizeFromSession(session);
+  const { activeSheetId } = session.getState();
+  const activeSheet = session.getDocumentState().sheets[activeSheetId];
+
+  return JSON.stringify({
+    activeSheetId,
+    cols,
+    rows,
+    columnWidths: activeSheet?.columnWidths ?? {},
+    filteredRows: activeSheet?.filteredRows ?? {},
+    hiddenColumns: activeSheet?.hiddenColumns ?? {},
+    hiddenRows: activeSheet?.hiddenRows ?? {},
+    rowHeights: activeSheet?.rowHeights ?? {},
+  });
+}
+
 export function createGridRendererWindowStateInputFromSession(
   session: GridRendererSession,
   {
@@ -319,12 +383,13 @@ export function createGridRendererWindowStateInputFromSession(
   }: CreateGridRendererWindowStateInputFromSessionOptions,
 ): GridRendererWindowStateInput {
   const gridSize = getGridRendererGridSizeFromSession(session);
+  const resolvedLayout = layout ?? createGridRendererLayoutFromSession(session);
 
   return {
     chrome,
     cols: cols ?? gridSize.cols,
-    freeze: createGridRendererFreezeFromSession(session, layout),
-    layout,
+    freeze: createGridRendererFreezeFromSession(session, resolvedLayout),
+    layout: resolvedLayout,
     onViewportChange,
     overscan,
     rows: rows ?? gridSize.rows,

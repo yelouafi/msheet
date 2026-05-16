@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { buildGridLayoutMetrics } from "@msheet/grid-layout";
+import {
+  DEFAULT_COL_WIDTH,
+  DEFAULT_ROW_HEIGHT,
+} from "@msheet/core/spreadsheet-defaults";
 import type {
   CellCoord,
   CellData,
@@ -16,6 +20,8 @@ import {
   createGridRendererFillFromSession,
   createGridRendererFreezeFromSession,
   createGridRendererInputFromSession,
+  createGridRendererLayoutFromSession,
+  createGridRendererLayoutMetrics,
   createGridRendererReferenceHighlightsFromSession,
   createGridRendererRenderKeyFromSession,
   createGridRendererSheetOverlaysFromSession,
@@ -59,6 +65,40 @@ describe("grid renderer session", () => {
       session,
       null,
     )).toBeNull();
+  });
+
+  it("derives active sheet layout metrics from session state", () => {
+    const activeSheet = {
+      ...createSheet("Sheet1"),
+      columnWidths: { 1: 150 },
+      filteredRows: { 3: true },
+      hiddenColumns: { 2: true },
+      hiddenRows: { 1: true },
+      rowHeights: { 2: 40 },
+    };
+    const session = createSession({
+      sheets: {
+        "sheet-1": activeSheet,
+      },
+    });
+
+    expect(createGridRendererLayoutFromSession(session)).toEqual(
+      createGridRendererLayoutMetrics(4, 4, activeSheet),
+    );
+    expect(createGridRendererLayoutFromSession(session).columnBoundaries).toEqual([
+      0,
+      DEFAULT_COL_WIDTH,
+      DEFAULT_COL_WIDTH + 150,
+      DEFAULT_COL_WIDTH + 150,
+      (DEFAULT_COL_WIDTH * 2) + 150,
+    ]);
+    expect(createGridRendererLayoutFromSession(session).rowBoundaries).toEqual([
+      0,
+      DEFAULT_ROW_HEIGHT,
+      DEFAULT_ROW_HEIGHT,
+      DEFAULT_ROW_HEIGHT + 40,
+      DEFAULT_ROW_HEIGHT + 40,
+    ]);
   });
 
   it("derives border keys, display settings, and render key from session data", () => {

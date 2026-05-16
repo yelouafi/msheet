@@ -208,6 +208,7 @@ describe("grid runtime", () => {
       scrollTop: 0,
       width: 260,
     });
+    expect(rendererModel.frameModel.layout).toEqual(layout);
     expect(rendererModel.gridWindow.visibleWindow).toBe(
       rendererModel.frameModel.visibleWindow,
     );

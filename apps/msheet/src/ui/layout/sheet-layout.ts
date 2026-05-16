@@ -1,43 +1,9 @@
-import {
-  buildGridLayoutMetrics,
-  type GridLayoutMetrics,
-  type LayoutRect,
-} from "../spreadsheet-ui-layout";
-import {
-  DEFAULT_COL_WIDTH,
-  DEFAULT_ROW_HEIGHT,
-  type Worksheet,
-} from "../spreadsheet-ui-session";
+import type { LayoutRect } from "../spreadsheet-ui-layout";
 
-export type SheetLayoutSource =
-  Pick<
-    Worksheet,
-    "columnWidths" | "rowHeights" | "hiddenColumns" | "hiddenRows" | "filteredRows"
-  >
-  | null
-  | undefined;
-
-export function buildSheetLayoutMetrics(
-  rows: number,
-  cols: number,
-  sheet: SheetLayoutSource,
-): GridLayoutMetrics {
-  const effectiveHiddenRows = {
-    ...(sheet?.hiddenRows ?? {}),
-    ...(sheet?.filteredRows ?? {}),
-  };
-
-  return buildGridLayoutMetrics({
-    rows,
-    cols,
-    columnWidths: sheet?.columnWidths,
-    rowHeights: sheet?.rowHeights,
-    hiddenColumns: sheet?.hiddenColumns,
-    hiddenRows: effectiveHiddenRows,
-    defaultColumnWidth: DEFAULT_COL_WIDTH,
-    defaultRowHeight: DEFAULT_ROW_HEIGHT,
-  });
-}
+export {
+  createGridRendererLayoutMetrics as buildSheetLayoutMetrics,
+  type GridRendererSessionLayoutSheet as SheetLayoutSource,
+} from "../spreadsheet-ui-renderer";
 
 export function rectToStyle(rect: LayoutRect): Record<"left" | "top" | "width" | "height", string> {
   return {

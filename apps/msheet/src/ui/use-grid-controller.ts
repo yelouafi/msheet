@@ -3,7 +3,6 @@ import {
   useMemo,
   useRef,
 } from "react";
-import { useActiveSheetLayoutMetrics } from "./layout/use-active-sheet-layout-metrics";
 import { useDocumentFontVersion } from "./use-document-font-version";
 import {
   getGridRootElementProps,
@@ -40,7 +39,6 @@ export function useGridController() {
   const {
     closeContextMenu,
   } = gridRuntime;
-  const layout = useActiveSheetLayoutMetrics();
   const fontVersion = useDocumentFontVersion();
   const rendererStoreState = useSpreadsheetStore();
   const rendererRuntimeFallbackModel = useMemo(
@@ -56,7 +54,6 @@ export function useGridController() {
       contextMenu: {
         session: gridRendererSession,
       },
-      layout,
       paintCacheKey: fontVersion,
       session: gridRendererSession,
     }),
@@ -64,7 +61,6 @@ export function useGridController() {
       fontVersion,
       gridRef,
       gridRuntime,
-      layout,
       rendererStoreState,
     ],
   );
@@ -72,6 +68,7 @@ export function useGridController() {
     gridRuntime,
     rendererRuntimeFallbackModel,
   );
+  const layout = rendererRuntimeModel.frameModel.layout;
   const gridWindow = rendererRuntimeModel.gridWindow;
   const { freeze } = gridWindow.renderTransaction;
   useLayoutEffect(() => {

@@ -44,7 +44,6 @@ call site is now the renderer runtime:
 ```ts
 gridRuntime.updateFromSession({
   session: gridRendererSession,
-  layout,
 });
 ```
 
@@ -69,10 +68,10 @@ React -> grid runtime -> renderer session adapter -> renderer derives models
 
 The runtime now derives/syncs the `GridWindowModel` and calls
 `createGridRendererInputFromSession(...)` internally. The remaining input gap is
-the host/runtime data still supplied to `updateFromSession(...)`:
+the host/runtime data still supplied around `updateFromSession(...)`:
 
 ```text
-React -> session + layout -> runtime/renderer derives models
+React -> session -> runtime/renderer derives models
 ```
 
 The output/view-model migration is also unfinished. Filter header buttons, the active filter menu read model, and the table total-row picker are now renderer-produced view models. Filter menu commands and table total-row picker commands are now semantic descriptors dispatched mechanically by React. Grid context-menu sections/items are session-owned, context-menu open/close placement state is runtime-owned, and grid context-menu actions execute through `session.executeGridContextMenuCommand(...)`. React/app still owns DOM menu rendering, focus, labels, keyboard handling, browser clipboard access, and some non-overlay toolbar commands.
@@ -263,7 +262,7 @@ Now that the first argument is honest, inspect the remaining params:
 - `cells`: no longer passed as a React-side renderer input; the app-specific cell display/overflow helpers still live behind the session adapter.
 - `fillPreview`: no longer passed into `createGridRendererInputFromSession`; the grid runtime owns this drag preview state, creates the autofill drag controller, derives previews through `session.getAutofillPlan(...)`, and commits through `session.autofillSelectionTo(...)`.
 - `freeze`: no longer passed separately into `createGridRendererInputFromSession`; renderer input now uses `gridWindow.renderTransaction.freeze`. The active-sheet freeze metrics are derived by renderer/session helpers when building the window-state input.
-- `gridWindow` and `layout`: React no longer hosts the window hook or calls `createGridRendererInputFromSession(...)` directly. It calls `gridRuntime.updateFromSession(...)` with session and layout. Renderer/runtime now derives the sheet size from `session.getGridSize()`, then derives the window model, renderer input, scrollbar model, default grid chrome dimensions, default overscan, default virtual-scroll point host, and surface point resolver. Viewport changes refresh the renderer model inside runtime and React reads the refreshed model through `runtime.subscribeRendererModel(...)`.
+- `gridWindow` and `layout`: React no longer hosts the window hook or calls `createGridRendererInputFromSession(...)` directly. It calls `gridRuntime.updateFromSession(...)` with the renderer session. Renderer/runtime now derives the sheet size from `session.getGridSize()`, builds active-sheet layout metrics from the session document, then derives the window model, renderer input, scrollbar model, default grid chrome dimensions, default overscan, default virtual-scroll point host, and surface point resolver. Viewport changes refresh the renderer model inside runtime and React reads the refreshed model through `runtime.subscribeRendererModel(...)`.
 - `interaction system`: React no longer passes point models, interaction resolvers, selection, active-cell scroll state, keyboard/clipboard controllers, edit-focus state, or prebuilt handler groups into the interaction assembly path. Runtime exposes point accessors for drag hooks, creates the surface-interaction model from the current renderer model, and owns `syncInteractionHostActions(...)` for creating handlers, composing the root interaction system, and attaching it to the mounted root/canvas. Runtime also owns body double-click target lookup and edit-state mutation through `session.doubleClickCell(...)`, body context-menu target derivation and selection preparation through `session.prepareBodyContextMenuSelection(...)`, cell pointer drag capture/lifecycle/final-target lookup plus pointer mutation through renderer-session pointer APIs, active-cell scroll-into-view through `session.getState().selection.activeCell`, keyboard shortcut dispatch through `session.handleGridKey(...)`, copy/cut/paste event handling through renderer-session clipboard APIs, autofill drag preview/commit through renderer-session autofill APIs, table-resize drag preview/commit through `session.resizeTable(...)`, header hover/context/double-click/mouse-down hit testing, header selection-drag lifecycle, header selection mutations through session header APIs, header resize drag preview/target resolution/commit through `session.setColumnWidth(...)` and `session.setRowHeight(...)`, header autofit measurement/commit, automatic wrapped-row height recomputation, body-overlay fill-handle/table-resize hover and pointer-down handling, table-selection hover/pointer-down hit testing, table-selection range mutation through `session.selectTableRange(...)`, and the body/table/header cursor overrides. React only passes the remaining host callbacks for DOM editor-focus restoration, app grid focus, and browser focus targets. Formula-mode, edit state, selection, and hit geometry are read by the runtime from session/model state.
 - `tableResizePreview`: no longer passed into `createGridRendererInputFromSession`; the grid runtime owns this drag preview state, creates the table-resize drag controller, and commits through `session.resizeTable(...)`.
 - `resizePreview`: no longer owned by `useGridResize` or a dedicated React subscription. The grid runtime owns header resize drag preview state, converts it into `sheetOverlayModel.resizePreview`, and React renders the guide/badge from the normal sheet-overlay model.
@@ -439,7 +438,7 @@ UI/webview tests should cover only integration risks, such as buttons appearing 
   Runtime owner for canvas mounting, session-to-renderer updates, viewport/scroll state, renderer-model refreshes, interaction assembly, active-cell scroll sync, keyboard/clipboard root events, edit-focus host sync, and runtime-owned drag previews.
 
 - `apps/msheet/src/ui/use-grid-controller.ts`
-  App boundary that passes the raw renderer session plus layout into runtime and registers the remaining host callbacks through `gridRuntime.syncInteractionHostActions(...)`. Sheet-size lookup, interaction handler creation, active-cell scroll sync, keyboard/clipboard handling, edit-focus sync, and root-system composition are renderer-owned.
+  App boundary that passes the raw renderer session into runtime and registers the remaining host callbacks through `gridRuntime.syncInteractionHostActions(...)`. Sheet-size lookup, layout derivation, interaction handler creation, active-cell scroll sync, keyboard/clipboard handling, edit-focus sync, and root-system composition are renderer-owned.
 
 - `apps/msheet/src/ui/use-conditional-format-reference-editing.ts`
   Current source of conditional-format reference editing DOM/focus events.

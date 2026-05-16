@@ -25,6 +25,8 @@ import {
   type GridRendererRuntimeSurfaceInteractionModel,
 } from "./grid-renderer-runtime";
 import {
+  createGridRendererLayoutFromSession,
+  createGridRendererLayoutKeyFromSession,
   createGridRendererInputFromSession,
   createGridRendererWindowStateInputFromSession,
   getGridRendererGridSizeFromSession,
@@ -458,7 +460,7 @@ export interface GridRuntimeSessionUpdateInput<
     >,
     "state"
   >;
-  layout: GridLayoutMetrics;
+  layout?: GridLayoutMetrics;
   overscan?: LayoutOverscan;
   paintCacheKey?: unknown;
   rows?: number;
@@ -875,6 +877,10 @@ export function createGridRuntime<
   let rendererSession: GridRuntimeRendererSessionWithCells | null = null;
   let lastSessionActiveCellIntoView:
     GridRuntimeSessionActiveCellIntoViewSnapshot | null = null;
+  let runtimeSessionLayoutCache: {
+    key: string;
+    layout: GridLayoutMetrics;
+  } | null = null;
   let runtimeSheetOverlayModel: GridRuntimeSheetOverlayModel | null = null;
   let runtimeGridSize: { rows: number; cols: number } = {
     cols: 0,
@@ -1922,6 +1928,7 @@ export function createGridRuntime<
       refreshRendererModel = null;
       rendererModel = null;
       rendererSession = null;
+      runtimeSessionLayoutCache = null;
       runtimeSheetOverlayModel = null;
       runtimeGridSize = {
         cols: 0,
@@ -2047,6 +2054,7 @@ export function createGridRuntime<
       cancelScheduledAutoExpandedRowHeightsRecompute();
       rendererSession = null;
       lastSessionActiveCellIntoView = null;
+      runtimeSessionLayoutCache = null;
       autoExpandedRowBaseHeights.clear();
       runtimeGridSize = getGridSizeFromLayout(input.input.layout);
       const updateRendererModel = ({
@@ -2205,11 +2213,12 @@ export function createGridRuntime<
     TContextMenuKind,
     TContextMenuModel
   > {
+    const layout = resolveGridRuntimeSessionLayout(input);
     const windowState = syncWindowState(
       createGridRendererWindowStateInputFromSession(input.session, {
         chrome: input.chrome,
         cols: runtimeGridSize.cols,
-        layout: input.layout,
+        layout,
         onViewportChange: () => refreshRendererModel?.(),
         overscan: input.overscan,
         rows: runtimeGridSize.rows,
@@ -2226,10 +2235,37 @@ export function createGridRuntime<
         TFilterMenu
       >(input.session, {
         gridWindow: windowState.model,
-        layout: input.layout,
+        layout,
       }),
       paintCacheKey: input.paintCacheKey,
     });
+  }
+
+  function resolveGridRuntimeSessionLayout<
+    TReadModel extends CanvasCellSourceReadModel,
+    TReadContext,
+  >(
+    input: Pick<
+      GridRuntimeSessionUpdateInput<TReadModel, TReadContext>,
+      "layout" | "session"
+    >,
+  ): GridLayoutMetrics {
+    if (input.layout) {
+      runtimeSessionLayoutCache = null;
+      return input.layout;
+    }
+
+    const key = createGridRendererLayoutKeyFromSession(input.session);
+    if (runtimeSessionLayoutCache?.key === key) {
+      return runtimeSessionLayoutCache.layout;
+    }
+
+    const layout = createGridRendererLayoutFromSession(input.session);
+    runtimeSessionLayoutCache = {
+      key,
+      layout,
+    };
+    return layout;
   }
 
   function createRuntimeGridPointHost(viewport: GridVirtualScrollViewport) {
