@@ -17,6 +17,7 @@ import {
   createGridRendererCellsSourceFromSession,
   type GridRendererSessionWithCells,
 } from "../ui/spreadsheet-ui-renderer";
+import { useSpreadsheetStore } from "./spreadsheet-store";
 
 const GRID_RENDERER_CELL_READER: GridRendererCellReader = {
   createReadContext: createGridCellReadContext,
@@ -54,6 +55,10 @@ export const gridRendererSession = new Proxy({} as AppGridRendererSession, {
 
     if (property === "pointerUp") {
       return interaction.pointerUp.bind(interaction);
+    }
+
+    if (property === "handleGridKey") {
+      return useSpreadsheetStore.getState().handleGridKey;
     }
 
     const value = Reflect.get(session, property);

@@ -27,6 +27,8 @@ import {
 import {
   createGridRendererInputFromSession,
   createGridRendererWindowStateInputFromSession,
+  type GridRendererSessionClipboardSelectionData,
+  type GridRendererSessionKeyInput,
   type GridRendererSessionWithCells,
 } from "./grid-renderer-session";
 import {
@@ -490,6 +492,22 @@ type GridRuntimeKeyboardClipboardEventType =
   | "cut"
   | "keydown"
   | "paste";
+interface GridRuntimeKeyboardEventInput {
+  altKey?: boolean;
+  ctrlKey?: boolean;
+  key?: string;
+  metaKey?: boolean;
+  preventDefault?: () => void;
+  shiftKey?: boolean;
+}
+interface GridRuntimeClipboardDataTransfer {
+  getData: (type: string) => string;
+  setData: (type: string, data: string) => void;
+}
+interface GridRuntimeClipboardEventInput {
+  clipboardData?: GridRuntimeClipboardDataTransfer | null;
+  preventDefault?: () => void;
+}
 type GridRuntimeCanvasEventType =
   | "contextmenu"
   | "dblclick"
@@ -743,6 +761,7 @@ export interface GridRuntime<
       TClipboardEvent
     >,
   ) => void;
+  syncSessionHostState: () => void;
   syncWindowHostState: (input: GridRuntimeWindowHostStateInput) => void;
   syncWindowState: (
     input: GridRuntimeWindowStateInput,
@@ -961,6 +980,7 @@ export function createGridRuntime<
     bindRootKeyboardClipboardListeners();
     bindRootScrollInteractionListeners();
     bindViewportSizeListeners();
+    syncRuntimeSessionHostState();
   };
   const attachCanvasElement = (element: TCanvasElement | null) => {
     if (status === "disposed") return;
@@ -1640,6 +1660,53 @@ export function createGridRuntime<
     flushRendererModelNotification();
     return true;
   };
+  const runtimeSessionKeyboardClipboardController:
+    GridRuntimeKeyboardClipboardController<TKeyboardEvent, TClipboardEvent> = {
+      onCopy: (event) => {
+        closeContextMenu();
+        const selectionData =
+          getRuntimeClipboardSelectionData("copy");
+        if (!selectionData) return;
+
+        writeRuntimeClipboardSelectionData(event, selectionData);
+        preventRuntimeEventDefault(event);
+      },
+      onCut: (event) => {
+        closeContextMenu();
+        const selectionData =
+          getRuntimeClipboardSelectionData("cut");
+        if (!selectionData) return;
+
+        writeRuntimeClipboardSelectionData(event, selectionData);
+        preventRuntimeEventDefault(event);
+      },
+      onKeyDown: (event) => {
+        const input = getRuntimeKeyboardInput(event);
+        if (!input) return;
+
+        closeContextMenu();
+        if (rendererSession?.handleGridKey(input)) {
+          preventRuntimeEventDefault(event);
+        }
+      },
+      onPaste: (event) => {
+        closeContextMenu();
+        if (!pasteRuntimeClipboardData(event)) return;
+
+        preventRuntimeEventDefault(event);
+      },
+    };
+  const syncRuntimeSessionHostState = () => {
+    if (status === "disposed") return;
+    attachKeyboardClipboardController(
+      rendererSession ? runtimeSessionKeyboardClipboardController : null,
+    );
+    if (!rendererSession) return;
+
+    syncRootFocus({
+      isEditingCell: rendererSession.getState().editingCell !== null,
+    });
+  };
   const setTableResizePreview = (
     preview: TableResizePreview | null,
   ): boolean => {
@@ -1895,6 +1962,7 @@ export function createGridRuntime<
     },
     syncActiveCellIntoView,
     syncHostState,
+    syncSessionHostState: syncRuntimeSessionHostState,
     syncWindowHostState,
     syncWindowState,
     update: <
@@ -2523,6 +2591,81 @@ export function createGridRuntime<
       formulaMode: rendererSession?.isFormulaMode() ?? false,
       interactionResolver: getRuntimeInteractionResolver(),
     });
+  }
+
+  function getRuntimeClipboardSelectionData(
+    mode: "copy" | "cut",
+  ): GridRendererSessionClipboardSelectionData | null {
+    const session = rendererSession;
+    if (!session || session.getState().editingCell) return null;
+
+    if (mode === "copy") {
+      session.copy();
+    } else {
+      session.cut();
+    }
+
+    return {
+      payload: session.getClipboardPayload(),
+      text: session.copySelectionAsTSV(),
+    };
+  }
+
+  function writeRuntimeClipboardSelectionData(
+    event: TClipboardEvent,
+    selectionData: GridRendererSessionClipboardSelectionData,
+  ): void {
+    const clipboardData = getRuntimeClipboardData(event);
+    if (!clipboardData) return;
+
+    clipboardData.setData("text/plain", selectionData.text);
+    if (selectionData.payload) {
+      clipboardData.setData(
+        rendererSession?.getClipboardMimeType() ?? "",
+        JSON.stringify(selectionData.payload),
+      );
+    }
+  }
+
+  function pasteRuntimeClipboardData(event: TClipboardEvent): boolean {
+    const session = rendererSession;
+    if (!session || session.getState().editingCell) return false;
+
+    const clipboardData = getRuntimeClipboardData(event);
+    const clipboardMimeType = session.getClipboardMimeType();
+    const richPayload = clipboardData?.getData(clipboardMimeType) ?? "";
+    if (richPayload) {
+      try {
+        session.pasteClipboardPayload(JSON.parse(richPayload));
+        return true;
+      } catch {
+        // Fall back to plain text below.
+      }
+    }
+
+    const text = clipboardData?.getData("text/plain") ?? "";
+    if (text !== "") {
+      session.pasteText(text);
+      return true;
+    }
+
+    session.paste();
+    return true;
+  }
+
+  function getRuntimeKeyboardInput(
+    event: TKeyboardEvent,
+  ): GridRendererSessionKeyInput | null {
+    const keyboardEvent = event as GridRuntimeKeyboardEventInput;
+    if (typeof keyboardEvent.key !== "string") return null;
+
+    return {
+      alt: keyboardEvent.altKey ?? false,
+      ctrl: keyboardEvent.ctrlKey ?? false,
+      key: keyboardEvent.key,
+      meta: keyboardEvent.metaKey ?? false,
+      shift: keyboardEvent.shiftKey ?? false,
+    };
   }
 
   function syncRuntimeGridFocus(focusGrid?: () => void): void {
@@ -3186,6 +3329,29 @@ function getRootFocusTarget(element: unknown): GridRuntimeRootFocusTarget | null
   }
 
   return candidate as GridRuntimeRootFocusTarget;
+}
+
+function getRuntimeClipboardData(
+  event: unknown,
+): GridRuntimeClipboardDataTransfer | null {
+  const candidate =
+    (event as GridRuntimeClipboardEventInput | null)?.clipboardData ?? null;
+  if (
+    !candidate
+    || typeof candidate.getData !== "function"
+    || typeof candidate.setData !== "function"
+  ) {
+    return null;
+  }
+
+  return candidate;
+}
+
+function preventRuntimeEventDefault(event: unknown): void {
+  const candidate = event as { preventDefault?: unknown } | null;
+  if (typeof candidate?.preventDefault === "function") {
+    candidate.preventDefault();
+  }
 }
 
 function getRootCursorTarget(element: unknown): GridRuntimeRootCursorTarget | null {

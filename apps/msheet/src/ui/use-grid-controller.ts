@@ -5,13 +5,11 @@ import {
 } from "react";
 import { useActiveSheetLayoutMetrics } from "./layout/use-active-sheet-layout-metrics";
 import { useDocumentFontVersion } from "./use-document-font-version";
-import { useGridKeyboardClipboardHandlers } from "./use-grid-keyboard-clipboard-handlers";
 import {
   getGridRootElementProps,
 } from "./grid-dom-bridge";
 import { useGridActiveCellStoreBridge } from "./use-grid-active-cell-store-bridge";
 import { useGridDimensionsStoreBridge } from "./use-grid-dimensions-store-bridge";
-import { useGridEditorStateStoreBridge } from "./use-grid-editor-state-store-bridge";
 import { gridRendererSession } from "../store/grid-renderer-session";
 import { useSpreadsheetStore } from "../store/spreadsheet-store";
 import {
@@ -39,9 +37,6 @@ export function useGridController() {
     rows,
   } = useGridDimensionsStoreBridge();
   const {
-    editingCell,
-  } = useGridEditorStateStoreBridge();
-  const {
     activeCell,
   } = useGridActiveCellStoreBridge();
   const gridRef = useRef<HTMLDivElement>(null);
@@ -58,10 +53,6 @@ export function useGridController() {
   const fontVersion = useDocumentFontVersion();
   const rendererStoreState = useSpreadsheetStore();
   const activeSheetId = rendererStoreState.activeSheetId;
-  const gridKeyboardClipboardHandlers = useGridKeyboardClipboardHandlers({
-    gridRef,
-    onCloseContextMenu: closeContextMenu,
-  });
   const rendererRuntimeFallbackModel = useMemo(
     () => gridRuntime.updateFromSession<
       CellReadModel,
@@ -147,6 +138,12 @@ export function useGridController() {
     gridRuntime,
     rendererRuntimeModel,
   ]);
+  useLayoutEffect(() => {
+    gridRuntime.syncSessionHostState();
+  }, [
+    gridRuntime,
+    rendererRuntimeModel,
+  ]);
   const interactionHostActions = useMemo<
     GridRuntimeInteractionHostActions<Element>
   >(
@@ -173,17 +170,6 @@ export function useGridController() {
     gridRuntime,
     interactionHostActions,
   ]);
-  useLayoutEffect(() => {
-    gridRuntime.syncHostState({
-      isEditingCell: editingCell !== null,
-      keyboardClipboardController: gridKeyboardClipboardHandlers,
-    });
-  }, [
-    editingCell,
-    gridKeyboardClipboardHandlers,
-    gridRuntime,
-  ]);
-
   return {
     interactionLayerProps: {
       contextMenu: rendererRuntimeModel.contextMenu,

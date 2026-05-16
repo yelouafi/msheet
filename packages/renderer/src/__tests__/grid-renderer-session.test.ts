@@ -600,6 +600,9 @@ function createSession({
     clearActiveFilterHeaderMenuSource: () => {
       lastActiveFilterHeaderMenuSource = null;
     },
+    copy: () => undefined,
+    copySelectionAsTSV: () => "",
+    cut: () => undefined,
     doubleClickCell: () => undefined,
     getGridRendererCellSource: () => ({
       reader,
@@ -621,6 +624,8 @@ function createSession({
       sheets,
       tables,
     }),
+    getClipboardMimeType: () => "application/x-msheet-test",
+    getClipboardPayload: () => null,
     getFilterHeaderModels(visibleColStart, visibleColEnd) {
       this.lastFilterHeaderWindow = { visibleColStart, visibleColEnd };
       return filterHeaderModels;
@@ -658,7 +663,11 @@ function createSession({
       selection,
     }),
     getStoredCellData: (row, col) => cells[`${row}:${col}`],
+    handleGridKey: () => false,
     isFormulaMode: () => false,
+    paste: () => undefined,
+    pasteClipboardPayload: () => undefined,
+    pasteText: () => undefined,
     extendColumnHeaderSelection: () => true,
     extendRowHeaderSelection: () => true,
     pointerDownOnCell: () => undefined,

@@ -874,6 +874,107 @@ describe("grid runtime", () => {
     expect(nextKeyboardEvents).toHaveLength(1);
   });
 
+  it("creates root keyboard and clipboard handlers from the renderer session", () => {
+    const runtime = createGridRuntime<
+      TestRootElement,
+      TestCanvasSurface,
+      { kind: "overlay" },
+      TestPointerEvent,
+      TestMouseEvent,
+      TestWindowPointerEvent,
+      TestRootMouseEvent,
+      TestWindowMouseEvent,
+      TestKeyboardEvent,
+      TestClipboardEvent
+    >();
+    const rootElement = createTestRootElement();
+    const clipboardMimeType = "application/x-msheet-test";
+    const handleGridKey = vi.fn(() => true);
+    const copy = vi.fn();
+    const cut = vi.fn();
+    const paste = vi.fn();
+    const pasteClipboardPayload = vi.fn();
+    const pasteText = vi.fn();
+    const session = createTestRendererSession({
+      copy,
+      copySelectionAsTSV: () => "A1\tB1",
+      cut,
+      getClipboardMimeType: () => clipboardMimeType,
+      getClipboardPayload: () => ({ cells: [[1]] }),
+      handleGridKey,
+      paste,
+      pasteClipboardPayload,
+      pasteText,
+    });
+
+    runtime.mount({
+      canvasElement: createTestCanvasSurface(),
+      rootElement,
+    });
+    runtime.updateFromSession({
+      chrome,
+      cols: 4,
+      layout: buildGridLayoutMetrics({
+        cols: 4,
+        defaultColumnWidth: 100,
+        defaultRowHeight: 24,
+        rows: 4,
+      }),
+      rows: 4,
+      session,
+    });
+    runtime.syncSessionHostState();
+
+    const keyPreventDefault = vi.fn();
+    rootElement.dispatch("keydown", {
+      ctrlKey: true,
+      key: "b",
+      kind: "keyboard",
+      preventDefault: keyPreventDefault,
+      shiftKey: true,
+    } satisfies TestKeyboardEvent);
+    expect(handleGridKey).toHaveBeenCalledWith({
+      alt: false,
+      ctrl: true,
+      key: "b",
+      meta: false,
+      shift: true,
+    });
+    expect(keyPreventDefault).toHaveBeenCalledTimes(1);
+
+    const copyEvent = createTestClipboardEvent();
+    rootElement.dispatch("copy", copyEvent);
+    expect(copy).toHaveBeenCalledTimes(1);
+    expect(copyEvent.getWrittenData()).toEqual({
+      "text/plain": "A1\tB1",
+      [clipboardMimeType]: JSON.stringify({ cells: [[1]] }),
+    });
+    expect(copyEvent.preventDefault).toHaveBeenCalledTimes(1);
+
+    const cutEvent = createTestClipboardEvent();
+    rootElement.dispatch("cut", cutEvent);
+    expect(cut).toHaveBeenCalledTimes(1);
+    expect(cutEvent.getWrittenData()["text/plain"]).toBe("A1\tB1");
+    expect(cutEvent.preventDefault).toHaveBeenCalledTimes(1);
+
+    const richPayload = { cells: [[2]] };
+    const richPasteEvent = createTestClipboardEvent({
+      [clipboardMimeType]: JSON.stringify(richPayload),
+    });
+    rootElement.dispatch("paste", richPasteEvent);
+    expect(pasteClipboardPayload).toHaveBeenCalledWith(richPayload);
+    expect(pasteText).not.toHaveBeenCalled();
+    expect(paste).not.toHaveBeenCalled();
+    expect(richPasteEvent.preventDefault).toHaveBeenCalledTimes(1);
+
+    const textPasteEvent = createTestClipboardEvent({
+      "text/plain": "plain",
+    });
+    rootElement.dispatch("paste", textPasteEvent);
+    expect(pasteText).toHaveBeenCalledWith("plain");
+    expect(textPasteEvent.preventDefault).toHaveBeenCalledTimes(1);
+  });
+
   it("measures viewport size and binds resize through the runtime", () => {
     const windowTarget = createTestEventTarget();
     const runtime = createGridRuntime<
@@ -2062,8 +2163,25 @@ type TestCanvasEventType =
   | "pointerdown"
   | "pointerleave"
   | "pointermove";
-type TestKeyboardEvent = { blocked?: boolean; kind: "keyboard" };
-type TestClipboardEvent = { blocked?: boolean; kind: "clipboard" };
+type TestKeyboardEvent = {
+  altKey?: boolean;
+  blocked?: boolean;
+  ctrlKey?: boolean;
+  key?: string;
+  kind: "keyboard";
+  metaKey?: boolean;
+  preventDefault?: () => void;
+  shiftKey?: boolean;
+};
+type TestClipboardEvent = {
+  blocked?: boolean;
+  clipboardData?: {
+    getData: (type: string) => string;
+    setData: (type: string, data: string) => void;
+  };
+  kind: "clipboard";
+  preventDefault?: () => void;
+};
 type TestMouseEvent = { kind: "mouse-event" };
 type TestPointerEvent = { kind: "pointer-event" };
 type TestRootMouseEvent = {
@@ -2182,6 +2300,28 @@ function createTestBodyMouseEvent(
     clientY: 0,
     preventDefault: vi.fn(),
     ...overrides,
+  };
+}
+
+function createTestClipboardEvent(
+  readData: Record<string, string> = {},
+): TestClipboardEvent & {
+  getWrittenData: () => Record<string, string>;
+  preventDefault: ReturnType<typeof vi.fn>;
+} {
+  const writtenData: Record<string, string> = {};
+  const preventDefault = vi.fn();
+
+  return {
+    clipboardData: {
+      getData: (type) => readData[type] ?? "",
+      setData: (type, data) => {
+        writtenData[type] = data;
+      },
+    },
+    getWrittenData: () => writtenData,
+    kind: "clipboard",
+    preventDefault,
   };
 }
 
@@ -2634,14 +2774,24 @@ function createTestTable(): SpreadsheetTable {
 function createTestRendererSession({
   autofillSelectionTo = () => undefined,
   cells = {},
+  copy = () => undefined,
+  copySelectionAsTSV = () => "",
+  cut = () => undefined,
   doubleClickCell = () => undefined,
   editorSelectionEnd = 0,
   editorSelectionStart = 0,
+  editingCell = null,
   extendColumnHeaderSelection = () => true,
   extendRowHeaderSelection = () => true,
   getAutofillPlan = () => null,
+  getClipboardMimeType = () => "application/x-msheet-test",
+  getClipboardPayload = () => null,
   getGridRendererCellSource = () => emptyRendererCellSource,
+  handleGridKey = () => false,
   isFormulaMode = () => false,
+  paste = () => undefined,
+  pasteClipboardPayload = () => undefined,
+  pasteText = () => undefined,
   pointerDownOnCell = () => undefined,
   pointerMoveToCell = () => undefined,
   pointerUp = () => undefined,
@@ -2666,12 +2816,25 @@ function createTestRendererSession({
     null
   >["autofillSelectionTo"];
   cells?: Record<string, CellData>;
+  copy?: GridRendererSessionWithCells<
+    CanvasCellSourceReadModel,
+    null
+  >["copy"];
+  copySelectionAsTSV?: GridRendererSessionWithCells<
+    CanvasCellSourceReadModel,
+    null
+  >["copySelectionAsTSV"];
+  cut?: GridRendererSessionWithCells<
+    CanvasCellSourceReadModel,
+    null
+  >["cut"];
   doubleClickCell?: GridRendererSessionWithCells<
     CanvasCellSourceReadModel,
     null
   >["doubleClickCell"];
   editorSelectionEnd?: number;
   editorSelectionStart?: number;
+  editingCell?: CellCoord | null;
   extendColumnHeaderSelection?: GridRendererSessionWithCells<
     CanvasCellSourceReadModel,
     null
@@ -2684,14 +2847,38 @@ function createTestRendererSession({
     CanvasCellSourceReadModel,
     null
   >["getAutofillPlan"];
+  getClipboardMimeType?: GridRendererSessionWithCells<
+    CanvasCellSourceReadModel,
+    null
+  >["getClipboardMimeType"];
+  getClipboardPayload?: GridRendererSessionWithCells<
+    CanvasCellSourceReadModel,
+    null
+  >["getClipboardPayload"];
   getGridRendererCellSource?: GridRendererSessionWithCells<
     CanvasCellSourceReadModel,
     null
   >["getGridRendererCellSource"];
+  handleGridKey?: GridRendererSessionWithCells<
+    CanvasCellSourceReadModel,
+    null
+  >["handleGridKey"];
   isFormulaMode?: GridRendererSessionWithCells<
     CanvasCellSourceReadModel,
     null
   >["isFormulaMode"];
+  paste?: GridRendererSessionWithCells<
+    CanvasCellSourceReadModel,
+    null
+  >["paste"];
+  pasteClipboardPayload?: GridRendererSessionWithCells<
+    CanvasCellSourceReadModel,
+    null
+  >["pasteClipboardPayload"];
+  pasteText?: GridRendererSessionWithCells<
+    CanvasCellSourceReadModel,
+    null
+  >["pasteText"];
   pointerDownOnCell?: GridRendererSessionWithCells<
     CanvasCellSourceReadModel,
     null
@@ -2751,6 +2938,9 @@ function createTestRendererSession({
   return {
     autofillSelectionTo,
     clearActiveFilterHeaderMenuSource: () => undefined,
+    copy,
+    copySelectionAsTSV,
+    cut,
     dispatchFilterHeaderMenuCommand: () => true,
     doubleClickCell,
     getActiveFilterHeaderMenuSource: () => null,
@@ -2766,6 +2956,8 @@ function createTestRendererSession({
       sheets,
       tables,
     }),
+    getClipboardMimeType,
+    getClipboardPayload,
     getFilterHeaderModels: () => [],
     getFilterTargetHeaderMenuModel: () => null,
     getAutofillPlan,
@@ -2777,12 +2969,16 @@ function createTestRendererSession({
       clipboardOverlayVisible: false,
       editorSelectionEnd,
       editorSelectionStart,
-      editingCell: null,
+      editingCell,
       editingSheetId: null,
       selection: selectionState,
     }),
     getStoredCellData: (row, col) => cells[`${row}:${col}`],
+    handleGridKey,
     isFormulaMode,
+    paste,
+    pasteClipboardPayload,
+    pasteText,
     extendColumnHeaderSelection,
     extendRowHeaderSelection,
     pointerDownOnCell,

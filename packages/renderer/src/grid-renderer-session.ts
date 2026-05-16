@@ -87,6 +87,19 @@ export interface GridRendererSessionDisplaySettings {
   thousandsSeparator: string;
 }
 
+export interface GridRendererSessionKeyInput {
+  alt?: boolean;
+  ctrl?: boolean;
+  key: string;
+  meta?: boolean;
+  shift?: boolean;
+}
+
+export interface GridRendererSessionClipboardSelectionData {
+  payload: unknown | null;
+  text: string;
+}
+
 export interface GridRendererContextMenuSession<TContextMenuKind, TContextMenuModel> {
   getGridContextMenuModel: (kind: TContextMenuKind) => TContextMenuModel;
 }
@@ -95,10 +108,15 @@ export interface GridRendererSession {
   getActiveReferenceHighlights: () => readonly ReferenceHighlight[];
   getActiveFilterHeaderMenuSource: () => GridRendererSessionFilterHeaderMenuInput | null;
   clearActiveFilterHeaderMenuSource: () => void;
+  copy: () => void;
+  copySelectionAsTSV: () => string;
+  cut: () => void;
   dispatchFilterHeaderMenuCommand: (command: unknown) => boolean;
   doubleClickCell: (coord: CellCoord) => void;
   autofillSelectionTo: (target: CellCoord) => void;
   getAutofillPlan: (target: CellCoord) => { expanded: RectBounds } | null;
+  getClipboardMimeType: () => string;
+  getClipboardPayload: () => unknown | null;
   resizeTable: (
     tableIdOrName: string,
     bounds: RectBounds,
@@ -124,6 +142,10 @@ export interface GridRendererSession {
     sheetId?: string,
   ) => CellData | undefined;
   isFormulaMode: () => boolean;
+  handleGridKey: (input: GridRendererSessionKeyInput) => boolean;
+  paste: () => void;
+  pasteClipboardPayload: (payload: unknown) => void;
+  pasteText: (text: string) => void;
   extendColumnHeaderSelection: (col: number, rows: number) => boolean;
   extendRowHeaderSelection: (row: number, cols: number) => boolean;
   pointerDownOnCell: (
