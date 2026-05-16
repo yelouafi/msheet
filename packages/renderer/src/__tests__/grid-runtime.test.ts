@@ -1325,6 +1325,75 @@ describe("grid runtime", () => {
     expect(canvasElement.style.cursor).toBe("");
   });
 
+  it("owns cell pointer drag lifecycle through runtime handlers", () => {
+    const runtime = createGridRuntime<
+      TestRootElement,
+      TestCanvasSurface,
+      { kind: "overlay" }
+    >();
+    const beginPointerDrag = vi.fn(() => ({
+      editorSelectionRange: null,
+      shouldRestoreEditorFocus: false,
+    }));
+    const closeContextMenu = vi.fn();
+    const focusGrid = vi.fn();
+    const pointerMoveToCell = vi.fn();
+    const pointerUp = vi.fn();
+    const captureTarget = createTestPointerCaptureTarget();
+
+    runtime.mount({
+      canvasElement: createTestCanvasSurface(),
+      rootElement: createTestRootElement({
+        height: 160,
+        width: 260,
+      }),
+    });
+    runtime.update({
+      input: createRendererInput(),
+    });
+
+    const cellPointer = runtime.createCellPointerInteractionHandlers({
+      beginPointerDrag,
+      closeContextMenu,
+      focusGrid,
+      getEditorRestoreTarget: () => null,
+      pointerMoveToCell,
+      pointerUp,
+      restoreEditorFocus: vi.fn(),
+    });
+    const pointerDown = createTestCellPointerEvent({
+      clientX: chrome.rowHeaderWidth + 1,
+      clientY: chrome.columnHeaderHeight + 1,
+      currentTarget: captureTarget,
+      pointerId: 9,
+      shiftKey: true,
+    });
+
+    expect(cellPointer.onPointerDown(pointerDown)).toBe(true);
+    expect(closeContextMenu).toHaveBeenCalledTimes(1);
+    expect(pointerDown.preventDefault).toHaveBeenCalledTimes(1);
+    expect(beginPointerDrag).toHaveBeenCalledWith({ row: 0, col: 0 }, true, false);
+    expect(focusGrid).toHaveBeenCalledTimes(1);
+    expect(captureTarget.setPointerCapture).toHaveBeenCalledWith(9);
+
+    cellPointer.onWindowPointerMove({
+      clientX: chrome.rowHeaderWidth + 100 + 1,
+      clientY: chrome.columnHeaderHeight + 24 + 1,
+      pointerId: 9,
+    });
+    cellPointer.onWindowPointerUp({
+      clientX: chrome.rowHeaderWidth + 200 + 1,
+      clientY: chrome.columnHeaderHeight + 48 + 1,
+      pointerId: 9,
+    });
+
+    expect(pointerMoveToCell).toHaveBeenCalledTimes(2);
+    expect(pointerMoveToCell).toHaveBeenNthCalledWith(1, { row: 1, col: 1 });
+    expect(pointerMoveToCell).toHaveBeenNthCalledWith(2, { row: 2, col: 2 });
+    expect(pointerUp).toHaveBeenCalledTimes(1);
+    expect(captureTarget.releasePointerCapture).toHaveBeenCalledWith(9);
+  });
+
   it("clears handles on dispose and rejects further updates", () => {
     const runtime = createGridRuntime();
 
@@ -1509,6 +1578,55 @@ function createTestBodyMouseEvent(
     clientX: 0,
     clientY: 0,
     preventDefault: vi.fn(),
+    ...overrides,
+  };
+}
+
+function createTestPointerCaptureTarget() {
+  const capturedPointerIds = new Set<number>();
+
+  return {
+    hasPointerCapture: vi.fn((pointerId: number) =>
+      capturedPointerIds.has(pointerId),
+    ),
+    releasePointerCapture: vi.fn((pointerId: number) => {
+      capturedPointerIds.delete(pointerId);
+    }),
+    setPointerCapture: vi.fn((pointerId: number) => {
+      capturedPointerIds.add(pointerId);
+    }),
+  };
+}
+
+function createTestCellPointerEvent(
+  overrides: Partial<{
+    button: number;
+    clientX: number;
+    clientY: number;
+    ctrlKey: boolean;
+    currentTarget: ReturnType<typeof createTestPointerCaptureTarget>;
+    isPrimary: boolean;
+    metaKey: boolean;
+    pointerId: number;
+    pointerType: string;
+    preventDefault: () => void;
+    shiftKey: boolean;
+    stopPropagation: () => void;
+  }> = {},
+) {
+  return {
+    button: 0,
+    clientX: 0,
+    clientY: 0,
+    ctrlKey: false,
+    currentTarget: createTestPointerCaptureTarget(),
+    isPrimary: true,
+    metaKey: false,
+    pointerId: 1,
+    pointerType: "mouse",
+    preventDefault: vi.fn(),
+    shiftKey: false,
+    stopPropagation: vi.fn(),
     ...overrides,
   };
 }

@@ -6,6 +6,7 @@ import type { GridContextMenuRuntimeState } from "./grid-context-menu-types";
 import type {
   GridRuntimeBodyInteractionHandlers,
   GridRuntimeBodyOverlayInteractionHandlers,
+  GridRuntimeCellPointerInteractionHandlers,
   GridRuntimeTableSelectionInteractionHandlers,
   GridRootInteractionControllers as RendererGridRootInteractionControllers,
   GridSurfaceInteractionInput,
@@ -27,13 +28,16 @@ interface UseGridInteractionControllersOptions {
   bodyOverlay: GridRuntimeBodyOverlayInteractionHandlers<
     GridRootSurfacePointerEvent
   >;
+  cellPointer: GridRuntimeCellPointerInteractionHandlers<
+    GridRootSurfacePointerEvent,
+    PointerEvent
+  >;
   gridRef: RefObject<HTMLDivElement | null>;
   surfaceInteraction: GridSurfaceInteractionInput;
   tableSelection: GridRuntimeTableSelectionInteractionHandlers<
     GridRootSurfacePointerEvent,
     GridRootSurfaceMouseEvent
   >;
-  onCloseContextMenu: () => void;
   onOpenContextMenu: (state: GridContextMenuRuntimeState) => void;
   resizeController: GridHeaderResizeController;
 }
@@ -49,10 +53,10 @@ export type GridInteractionControllers = RendererGridRootInteractionControllers<
 export function useGridInteractionControllers({
   body,
   bodyOverlay,
+  cellPointer,
   gridRef,
   surfaceInteraction,
   tableSelection,
-  onCloseContextMenu,
   onOpenContextMenu,
   resizeController,
 }: UseGridInteractionControllersOptions): GridInteractionControllers {
@@ -72,10 +76,8 @@ export function useGridInteractionControllers({
   const surface = useGridSurfaceController({
     body,
     bodyOverlay,
-    gridRef,
-    interaction: surfaceInteraction,
+    cellPointer,
     tableSelection,
-    onCloseContextMenu,
   });
 
   return useMemo(
@@ -86,6 +88,7 @@ export function useGridInteractionControllers({
     [
       body,
       bodyOverlay,
+      cellPointer,
       header,
       surface,
       tableSelection,

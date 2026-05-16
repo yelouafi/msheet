@@ -523,6 +523,8 @@ export {
   type GridRuntimeBodyInteractionInput,
   type GridRuntimeBodyOverlayInteractionHandlers,
   type GridRuntimeBodyOverlayInteractionInput,
+  type GridRuntimeCellPointerInteractionHandlers,
+  type GridRuntimeCellPointerInteractionInput,
   type GridRuntimeTableSelectionInteractionHandlers,
   type GridRuntimeTableSelectionInteractionInput,
   type GridRuntimeInteractionSystemInput,

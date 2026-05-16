@@ -1,16 +1,12 @@
-import {
-  useMemo,
-  type RefObject,
-} from "react";
+import { useMemo } from "react";
 import {
   createGridSurfaceController,
   type GridRuntimeBodyInteractionHandlers,
   type GridRuntimeBodyOverlayInteractionHandlers,
+  type GridRuntimeCellPointerInteractionHandlers,
   type GridRuntimeTableSelectionInteractionHandlers,
   type GridSurfaceController as RendererGridSurfaceController,
-  type GridSurfaceInteractionInput,
 } from "./spreadsheet-ui-renderer";
-import { useGridPointerDrag } from "./use-grid-pointer-drag";
 import type {
   GridRootSurfaceMouseEvent,
   GridRootSurfacePointerEvent,
@@ -29,32 +25,22 @@ interface UseGridSurfaceControllerInput {
   bodyOverlay: GridRuntimeBodyOverlayInteractionHandlers<
     GridRootSurfacePointerEvent
   >;
-  gridRef: RefObject<HTMLDivElement | null>;
-  interaction: GridSurfaceInteractionInput;
+  cellPointer: GridRuntimeCellPointerInteractionHandlers<
+    GridRootSurfacePointerEvent,
+    PointerEvent
+  >;
   tableSelection: GridRuntimeTableSelectionInteractionHandlers<
     GridRootSurfacePointerEvent,
     GridRootSurfaceMouseEvent
   >;
-  onCloseContextMenu: () => void;
 }
 
 export function useGridSurfaceController({
   body,
   bodyOverlay,
-  gridRef,
-  interaction,
+  cellPointer,
   tableSelection,
-  onCloseContextMenu,
 }: UseGridSurfaceControllerInput): GridSurfaceController {
-  const {
-    getCellFromPoint,
-  } = interaction;
-  const cellPointer = useGridPointerDrag({
-    gridRef,
-    getCellFromPoint,
-    onCloseContextMenu,
-  });
-
   return useMemo(
     () => createGridSurfaceController({
       body: {

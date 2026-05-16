@@ -42,6 +42,11 @@ interface UseGridSurfaceDragModelInput {
   setTableResizePreview: (preview: TableResizePreview | null) => void;
 }
 
+interface GridPointerEditorSelectionRange {
+  end: number;
+  start: number;
+}
+
 export type GridSurfaceInteractionSystemInput = GridRuntimeInteractionSystemInput<
   MouseEvent,
   MouseEvent,
@@ -166,6 +171,47 @@ export function useGridSurfaceInteractionModel({
       onOpenContextMenu,
     ],
   );
+  const cellPointer = useMemo(
+    () => gridRuntime.createCellPointerInteractionHandlers<
+      Element | null,
+      GridPointerEditorSelectionRange
+    >({
+      beginPointerDrag: (coord, shift, additive) => {
+        const state = useSpreadsheetStore.getState();
+        const editorSelectionRange = state.isFormulaMode()
+          ? {
+              end: state.editorSelectionEnd,
+              start: state.editorSelectionStart,
+            }
+          : null;
+
+        state.pointerDownOnCell(coord, shift, additive);
+
+        return {
+          editorSelectionRange,
+          shouldRestoreEditorFocus:
+            useSpreadsheetStore.getState().pointerMode === "formulaRef",
+        };
+      },
+      closeContextMenu: onCloseContextMenu,
+      focusGrid: () => {
+        gridRef.current?.focus();
+      },
+      getEditorRestoreTarget: () => document.activeElement,
+      pointerMoveToCell: (coord) => {
+        useSpreadsheetStore.getState().pointerMoveToCell(coord);
+      },
+      pointerUp: () => {
+        useSpreadsheetStore.getState().pointerUp();
+      },
+      restoreEditorFocus,
+    }),
+    [
+      gridRef,
+      gridRuntime,
+      onCloseContextMenu,
+    ],
+  );
   const tableSelection = useMemo(
     () => gridRuntime.createTableSelectionInteractionHandlers({
       selectTableRange: (intent, additive) => {
@@ -197,10 +243,10 @@ export function useGridSurfaceInteractionModel({
   const interactionControllers = useGridInteractionControllers({
     body,
     bodyOverlay,
+    cellPointer,
     gridRef,
     surfaceInteraction: surfaceInteractionModel.surfaceInteraction,
     tableSelection,
-    onCloseContextMenu,
     onOpenContextMenu,
     resizeController,
   });
@@ -220,4 +266,22 @@ export function useGridSurfaceInteractionModel({
       resizeDragController,
     ],
   );
+}
+
+function restoreEditorFocus(
+  target: Element | null,
+  selectionRange: GridPointerEditorSelectionRange | null,
+) {
+  if (!(target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement)) {
+    return;
+  }
+
+  requestAnimationFrame(() => {
+    if (!target.isConnected) return;
+    target.focus();
+
+    if (selectionRange && typeof target.setSelectionRange === "function") {
+      target.setSelectionRange(selectionRange.start, selectionRange.end);
+    }
+  });
 }

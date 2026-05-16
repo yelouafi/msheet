@@ -75,6 +75,12 @@ import {
   type GridSurfaceBodyMouseEvent,
 } from "./grid-surface-body-controller";
 import {
+  createGridSurfaceCellPointerController,
+  type GridSurfaceCellPointerActions,
+  type GridSurfaceCellPointerEvent,
+  type GridSurfaceCellPointerWindowEvent,
+} from "./grid-surface-cell-pointer-controller";
+import {
   createGridSurfaceBodyOverlayController,
   type GridSurfaceBodyOverlayPointerEvent,
 } from "./grid-surface-body-overlay-controller";
@@ -201,6 +207,20 @@ export interface GridRuntimeBodyInteractionInput {
 }
 export type GridRuntimeBodyInteractionHandlers<TMouseEvent = unknown> =
   GridSurfaceBodyInteractionHandlers<TMouseEvent>;
+export type GridRuntimeCellPointerInteractionInput<
+  TEditorTarget,
+  TEditorSelectionRange,
+> = GridSurfaceCellPointerActions<TEditorTarget, TEditorSelectionRange>;
+export interface GridRuntimeCellPointerInteractionHandlers<
+  TPointerEvent = unknown,
+  TWindowPointerEvent = unknown,
+> {
+  onPointerDown: (event: TPointerEvent) => boolean;
+  onWindowBlur: () => void;
+  onWindowPointerCancel: (event: TWindowPointerEvent) => void;
+  onWindowPointerMove: (event: TWindowPointerEvent) => void;
+  onWindowPointerUp: (event: TWindowPointerEvent) => void;
+}
 export interface GridRuntimeTableSelectionInteractionInput {
   selectTableRange: (
     intent: GridTableSelectionPointerDownIntent,
@@ -514,6 +534,18 @@ export interface GridRuntime<
   createBodyInteractionHandlers: (
     input: GridRuntimeBodyInteractionInput,
   ) => GridRuntimeBodyInteractionHandlers<TCanvasMouseEvent>;
+  createCellPointerInteractionHandlers: <
+    TEditorTarget,
+    TEditorSelectionRange,
+  >(
+    input: GridRuntimeCellPointerInteractionInput<
+      TEditorTarget,
+      TEditorSelectionRange
+    >,
+  ) => GridRuntimeCellPointerInteractionHandlers<
+    TCanvasPointerEvent,
+    TWindowPointerEvent
+  >;
   createTableSelectionInteractionHandlers: (
     input: GridRuntimeTableSelectionInteractionInput,
   ) => GridRuntimeTableSelectionInteractionHandlers<
@@ -1009,6 +1041,45 @@ export function createGridRuntime<
       ),
     };
   };
+  const createCellPointerInteractionHandlers = <
+    TEditorTarget,
+    TEditorSelectionRange,
+  >(
+    input: GridRuntimeCellPointerInteractionInput<
+      TEditorTarget,
+      TEditorSelectionRange
+    >,
+  ): GridRuntimeCellPointerInteractionHandlers<
+    TCanvasPointerEvent,
+    TWindowPointerEvent
+  > => {
+    const controller =
+      createGridSurfaceCellPointerController<
+        GridSurfaceCellPointerEvent,
+        GridSurfaceCellPointerWindowEvent,
+        TEditorTarget,
+        TEditorSelectionRange
+      >({
+        getActions: () => input,
+        getCellFromPoint: () => getCellFromPoint,
+      });
+
+    return {
+      onPointerDown: (event) => controller.onPointerDown(
+        event as unknown as GridSurfaceCellPointerEvent,
+      ),
+      onWindowBlur: () => controller.onWindowBlur(),
+      onWindowPointerCancel: (event) => controller.onWindowPointerCancel(
+        event as unknown as GridSurfaceCellPointerWindowEvent,
+      ),
+      onWindowPointerMove: (event) => controller.onWindowPointerMove(
+        event as unknown as GridSurfaceCellPointerWindowEvent,
+      ),
+      onWindowPointerUp: (event) => controller.onWindowPointerUp(
+        event as unknown as GridSurfaceCellPointerWindowEvent,
+      ),
+    };
+  };
   const createTableSelectionInteractionHandlers = ({
     selectTableRange,
   }: GridRuntimeTableSelectionInteractionInput):
@@ -1206,6 +1277,7 @@ export function createGridRuntime<
     closeContextMenu,
     createBodyInteractionHandlers,
     createBodyOverlayInteractionHandlers,
+    createCellPointerInteractionHandlers,
     createTableSelectionInteractionHandlers,
     createSurfaceInteractionModel,
     dispose: () => {
