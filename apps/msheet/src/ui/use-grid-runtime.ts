@@ -4,13 +4,14 @@ import {
   useMemo,
   useRef,
   useSyncExternalStore,
-  type RefObject,
+  type CSSProperties,
 } from "react";
 import {
   createGridRuntime,
   type GridRuntime,
   type GridRuntimeGlobalEventTargetName,
   type GridRuntimeRendererModel,
+  type GridRootElementHostModel,
   type GridRuntimeSheetOverlayModel,
 } from "./spreadsheet-ui-renderer";
 import type {
@@ -31,13 +32,20 @@ export type SpreadsheetGridRuntime = GridRuntime<
   ClipboardEvent
 >;
 
-interface UseGridRuntimeInput {
-  gridRef: RefObject<HTMLDivElement | null>;
+export interface GridRuntimeRootElementProps {
+  "data-testid": string;
+  className: string;
+  ref: (root: HTMLDivElement | null) => void;
+  style: CSSProperties;
+  tabIndex: number;
 }
 
-export function useGridRuntime({
-  gridRef,
-}: UseGridRuntimeInput) {
+export interface GridRuntimeRootElementPropsInput {
+  attachRootElement: (root: HTMLDivElement | null) => void;
+  host: GridRootElementHostModel;
+}
+
+export function useGridRuntime() {
   const runtime = useMemo<SpreadsheetGridRuntime>(
     () =>
       createGridRuntime<
@@ -61,7 +69,15 @@ export function useGridRuntime({
       }),
     [],
   );
+  const rootElementRef = useRef<HTMLDivElement | null>(null);
   const canvasElementRef = useRef<HTMLCanvasElement | null>(null);
+  const attachRootElement = useCallback(
+    (root: HTMLDivElement | null) => {
+      rootElementRef.current = root;
+      runtime.attachRootElement(root);
+    },
+    [runtime],
+  );
   const attachCanvasElement = useCallback(
     (canvas: HTMLCanvasElement | null) => {
       canvasElementRef.current = canvas;
@@ -73,17 +89,31 @@ export function useGridRuntime({
   useLayoutEffect(() => {
     runtime.mount({
       canvasElement: canvasElementRef.current,
-      rootElement: gridRef.current,
+      rootElement: rootElementRef.current,
     });
 
     return () => {
       runtime.dispose();
     };
-  }, [gridRef, runtime]);
+  }, [runtime]);
 
   return {
     attachCanvasElement,
+    attachRootElement,
     runtime,
+  };
+}
+
+export function getGridRuntimeRootElementProps({
+  attachRootElement,
+  host,
+}: GridRuntimeRootElementPropsInput): GridRuntimeRootElementProps {
+  return {
+    ref: attachRootElement,
+    "data-testid": host.testId,
+    className: host.className,
+    style: host.style,
+    tabIndex: host.tabIndex,
   };
 }
 

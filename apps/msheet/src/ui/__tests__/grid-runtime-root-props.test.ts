@@ -2,16 +2,14 @@
 
 import { describe, expect, it } from "vitest";
 import {
-  getGridRootElementProps,
-} from "../grid-dom-bridge";
+  getGridRuntimeRootElementProps,
+} from "../use-grid-runtime";
 
-describe("grid DOM bridge", () => {
+describe("grid runtime root props", () => {
   it("creates root element host props without interaction listeners", () => {
-    const gridRef = {
-      current: document.createElement("div"),
-    };
-    const props = getGridRootElementProps({
-      gridRef,
+    const attachRootElement = () => undefined;
+    const props = getGridRuntimeRootElementProps({
+      attachRootElement,
       host: {
         className: "grid-root",
         style: {
@@ -30,7 +28,7 @@ describe("grid DOM bridge", () => {
     expect(props).toEqual({
       "data-testid": "grid-root",
       className: "grid-root",
-      ref: gridRef,
+      ref: attachRootElement,
       style: {
         flex: "1 1 0%",
         minWidth: "0",
@@ -44,5 +42,4 @@ describe("grid DOM bridge", () => {
     expect("onKeyDown" in props).toBe(false);
     expect("onWheel" in props).toBe(false);
   });
-
 });

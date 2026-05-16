@@ -1,15 +1,12 @@
 import {
   useLayoutEffect,
   useMemo,
-  useRef,
 } from "react";
 import { useDocumentFontVersion } from "./use-document-font-version";
-import {
-  getGridRootElementProps,
-} from "./grid-dom-bridge";
 import { gridRendererSession } from "../store/grid-renderer-session";
 import { useSpreadsheetStore } from "../store/spreadsheet-store";
 import {
+  getGridRuntimeRootElementProps,
   useGridRuntime,
   useGridRuntimeRendererModel,
   useGridRuntimeSheetOverlayModel,
@@ -29,13 +26,11 @@ import type {
 } from "./spreadsheet-ui-session";
 
 export function useGridController() {
-  const gridRef = useRef<HTMLDivElement>(null);
   const {
     attachCanvasElement,
+    attachRootElement,
     runtime: gridRuntime,
-  } = useGridRuntime({
-    gridRef,
-  });
+  } = useGridRuntime();
   const {
     closeContextMenu,
   } = gridRuntime;
@@ -58,7 +53,6 @@ export function useGridController() {
     }),
     [
       fontVersion,
-      gridRef,
       gridRuntime,
     ],
   );
@@ -93,12 +87,12 @@ export function useGridController() {
   );
   const rootProps = useMemo(
     () =>
-      getGridRootElementProps({
-        gridRef,
+      getGridRuntimeRootElementProps({
+        attachRootElement,
         host: rendererRuntimeModel.gridRootHostModel.root,
       }),
     [
-      gridRef,
+      attachRootElement,
       rendererRuntimeModel.gridRootHostModel.root,
     ],
   );
