@@ -27,6 +27,8 @@ import {
 import {
   createGridRendererInputFromSession,
   createGridRendererWindowStateInputFromSession,
+  getGridRendererGridSizeFromSession,
+  type GridRendererSession,
   type GridRendererSessionClipboardSelectionData,
   type GridRendererSessionKeyInput,
   type GridRendererSessionWithCells,
@@ -448,7 +450,7 @@ export interface GridRuntimeSessionUpdateInput<
   TContextMenuModel = unknown,
 > {
   chrome?: RenderSurfaceChrome;
-  cols: number;
+  cols?: number;
   contextMenu?: Omit<
     GridRendererRuntimeContextMenuInput<
       TContextMenuKind,
@@ -459,7 +461,7 @@ export interface GridRuntimeSessionUpdateInput<
   layout: GridLayoutMetrics;
   overscan?: LayoutOverscan;
   paintCacheKey?: unknown;
-  rows: number;
+  rows?: number;
   session: GridRendererSessionWithCells<TReadModel, TReadContext>;
 }
 
@@ -2092,10 +2094,7 @@ export function createGridRuntime<
     ) => {
       assertNotDisposed(status);
       rendererSession = input.session as unknown as GridRuntimeRendererSessionWithCells;
-      runtimeGridSize = {
-        cols: input.cols,
-        rows: input.rows,
-      };
+      runtimeGridSize = resolveGridRuntimeSessionGridSize(input);
       const updateRendererModel = ({
         notifySheetOverlay = true,
       }: GridRuntimeRendererModelRefreshOptions = {}) => {
@@ -2209,11 +2208,11 @@ export function createGridRuntime<
     const windowState = syncWindowState(
       createGridRendererWindowStateInputFromSession(input.session, {
         chrome: input.chrome,
-        cols: input.cols,
+        cols: runtimeGridSize.cols,
         layout: input.layout,
         onViewportChange: () => refreshRendererModel?.(),
         overscan: input.overscan,
-        rows: input.rows,
+        rows: runtimeGridSize.rows,
       }),
     );
 
@@ -3460,6 +3459,21 @@ function getGridSizeFromLayout(
   return {
     cols: Math.max(0, layout.columnBoundaries.length - 1),
     rows: Math.max(0, layout.rowBoundaries.length - 1),
+  };
+}
+
+function resolveGridRuntimeSessionGridSize(
+  input: {
+    cols?: number;
+    rows?: number;
+    session: GridRendererSession;
+  },
+): { rows: number; cols: number } {
+  const gridSize = getGridRendererGridSizeFromSession(input.session);
+
+  return {
+    cols: input.cols ?? gridSize.cols,
+    rows: input.rows ?? gridSize.rows,
   };
 }
 

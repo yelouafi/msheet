@@ -3,7 +3,7 @@ import {
   getGridCellReadModel,
   getGridCellReadModels,
 } from "./grid-read-model";
-import { interaction, session } from "./spreadsheet-runtime";
+import { engine, interaction, session } from "./spreadsheet-runtime";
 import {
   createGridRendererCellSource,
   type GridRendererCellReader,
@@ -59,6 +59,10 @@ export const gridRendererSession = new Proxy({} as AppGridRendererSession, {
 
     if (property === "handleGridKey") {
       return useSpreadsheetStore.getState().handleGridKey;
+    }
+
+    if (property === "getGridSize") {
+      return () => engine.getState().config;
     }
 
     const value = Reflect.get(session, property);

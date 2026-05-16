@@ -8,7 +8,6 @@ import { useDocumentFontVersion } from "./use-document-font-version";
 import {
   getGridRootElementProps,
 } from "./grid-dom-bridge";
-import { useGridDimensionsStoreBridge } from "./use-grid-dimensions-store-bridge";
 import { gridRendererSession } from "../store/grid-renderer-session";
 import { useSpreadsheetStore } from "../store/spreadsheet-store";
 import {
@@ -31,10 +30,6 @@ import type {
 } from "./spreadsheet-ui-session";
 
 export function useGridController() {
-  const {
-    cols,
-    rows,
-  } = useGridDimensionsStoreBridge();
   const gridRef = useRef<HTMLDivElement>(null);
   const {
     attachCanvasElement,
@@ -58,23 +53,19 @@ export function useGridController() {
       GridContextMenuKind,
       GridContextMenuModel
     >({
-      cols,
       contextMenu: {
         session: gridRendererSession,
       },
       layout,
       paintCacheKey: fontVersion,
-      rows,
       session: gridRendererSession,
     }),
     [
-      cols,
       fontVersion,
       gridRef,
       gridRuntime,
       layout,
       rendererStoreState,
-      rows,
     ],
   );
   const rendererRuntimeModel = useGridRuntimeRendererModel(

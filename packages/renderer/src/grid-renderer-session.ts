@@ -87,6 +87,11 @@ export interface GridRendererSessionDisplaySettings {
   thousandsSeparator: string;
 }
 
+export interface GridRendererSessionGridSize {
+  cols: number;
+  rows: number;
+}
+
 export interface GridRendererSessionKeyInput {
   alt?: boolean;
   ctrl?: boolean;
@@ -135,6 +140,7 @@ export interface GridRendererSession {
     target: GridFilterHeaderTarget,
     col: number,
   ) => unknown | null;
+  getGridSize: () => GridRendererSessionGridSize;
   getState: () => GridRendererSessionState;
   getStoredCellData: (
     row: number,
@@ -218,11 +224,11 @@ export type GridRendererSessionWithCells<
 
 export interface CreateGridRendererWindowStateInputFromSessionOptions {
   chrome?: RenderSurfaceChrome;
-  cols: number;
+  cols?: number;
   layout: GridLayoutMetrics;
   onViewportChange?: () => void;
   overscan?: LayoutOverscan;
-  rows: number;
+  rows?: number;
 }
 
 export interface GridRendererWindowStateInput {
@@ -290,6 +296,17 @@ export function createGridRendererFreezeFromSession(
   });
 }
 
+export function getGridRendererGridSizeFromSession(
+  session: GridRendererSession,
+): GridRendererSessionGridSize {
+  const { cols, rows } = session.getGridSize();
+
+  return {
+    cols: Math.max(0, cols),
+    rows: Math.max(0, rows),
+  };
+}
+
 export function createGridRendererWindowStateInputFromSession(
   session: GridRendererSession,
   {
@@ -301,14 +318,16 @@ export function createGridRendererWindowStateInputFromSession(
     rows,
   }: CreateGridRendererWindowStateInputFromSessionOptions,
 ): GridRendererWindowStateInput {
+  const gridSize = getGridRendererGridSizeFromSession(session);
+
   return {
     chrome,
-    cols,
+    cols: cols ?? gridSize.cols,
     freeze: createGridRendererFreezeFromSession(session, layout),
     layout,
     onViewportChange,
     overscan,
-    rows,
+    rows: rows ?? gridSize.rows,
   };
 }
 

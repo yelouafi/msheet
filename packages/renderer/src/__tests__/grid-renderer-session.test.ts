@@ -635,6 +635,7 @@ function createSession({
       this.lastFilterMenuInput = { col, target };
       return filterHeaderMenuModel;
     },
+    getGridSize: () => ({ cols: 4, rows: 4 }),
     dispatchFilterHeaderMenuCommand(command) {
       this.lastFilterHeaderMenuCommand = command;
       return true;

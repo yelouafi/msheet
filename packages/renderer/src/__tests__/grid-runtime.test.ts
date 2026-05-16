@@ -196,10 +196,8 @@ describe("grid runtime", () => {
     });
 
     const rendererModel = runtime.updateFromSession({
-      cols: 4,
       layout,
       paintCacheKey: "font-v1",
-      rows: 4,
       session,
     });
 
@@ -2849,6 +2847,7 @@ function createTestRendererSession({
   getAutofillPlan = () => null,
   getClipboardMimeType = () => "application/x-msheet-test",
   getClipboardPayload = () => null,
+  gridSize = { cols: 4, rows: 4 },
   getGridRendererCellSource = () => emptyRendererCellSource,
   handleGridKey = () => false,
   isFormulaMode = () => false,
@@ -2918,6 +2917,7 @@ function createTestRendererSession({
     CanvasCellSourceReadModel,
     null
   >["getClipboardPayload"];
+  gridSize?: { cols: number; rows: number };
   getGridRendererCellSource?: GridRendererSessionWithCells<
     CanvasCellSourceReadModel,
     null
@@ -3024,6 +3024,7 @@ function createTestRendererSession({
     getFilterHeaderModels: () => [],
     getFilterTargetHeaderMenuModel: () => null,
     getAutofillPlan,
+    getGridSize: () => gridSize,
     getGridRendererCellSource,
     getState: () => ({
       activeSheetId: "sheet-1",
