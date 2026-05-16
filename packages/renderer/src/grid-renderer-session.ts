@@ -99,6 +99,10 @@ export interface GridRendererSession {
   doubleClickCell: (coord: CellCoord) => void;
   autofillSelectionTo: (target: CellCoord) => void;
   getAutofillPlan: (target: CellCoord) => { expanded: RectBounds } | null;
+  resizeTable: (
+    tableIdOrName: string,
+    bounds: RectBounds,
+  ) => SpreadsheetTable | null;
   getTableTotalRowCommandModel: (
     tableId: string,
     columnIndex: number,

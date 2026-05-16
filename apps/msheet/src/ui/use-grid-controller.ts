@@ -8,7 +8,6 @@ import { useDocumentFontVersion } from "./use-document-font-version";
 import { useGridKeyboardClipboardHandlers } from "./use-grid-keyboard-clipboard-handlers";
 import { useGridResize } from "./use-grid-resize";
 import {
-  useGridSurfaceDragModel,
   useGridSurfaceInteractionModel,
 } from "./use-grid-surface-interaction-model";
 import type { GridHeaderResizeController } from "./use-grid-runtime-action-bridge";
@@ -160,12 +159,6 @@ export function useGridController() {
     gridRuntime,
     layout,
   ]);
-  const dragModel = useGridSurfaceDragModel({
-    gridRef,
-    gridRuntime,
-    layout,
-    setTableResizePreview: gridRuntime.setTableResizePreview,
-  });
   const sheetOverlayModel = useGridRuntimeSheetOverlayModel(
     gridRuntime,
     rendererRuntimeModel.sheetOverlayModel,
@@ -215,7 +208,6 @@ export function useGridController() {
   const {
     rootInteractionInput,
   } = useGridSurfaceInteractionModel({
-    dragModel,
     gridRef,
     gridRuntime,
     onCloseContextMenu: closeContextMenu,

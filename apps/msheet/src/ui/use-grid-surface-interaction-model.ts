@@ -1,9 +1,7 @@
 import { useMemo, type RefObject } from "react";
-import type { SpreadsheetTable } from "./spreadsheet-ui-session";
 import type { GridContextMenuRuntimeState } from "./grid-context-menu-types";
 import type {
   GridRuntimeInteractionSystemInput,
-  TableResizePreview,
 } from "./spreadsheet-ui-renderer";
 import {
   useGridInteractionControllers,
@@ -13,8 +11,6 @@ import {
   type GridRootSurfacePointerEvent,
   type GridRootWindowDragController,
 } from "./grid-root-interaction-types";
-import type { GridLayoutMetrics } from "./spreadsheet-ui-layout";
-import { useTableResizeDrag } from "./use-table-resize-drag";
 import type { SpreadsheetGridRuntime } from "./use-grid-runtime";
 import {
   type GridHeaderResizeController,
@@ -22,7 +18,6 @@ import {
 } from "./use-grid-runtime-action-bridge";
 
 interface UseGridSurfaceInteractionModelInput {
-  dragModel: GridSurfaceDragModel;
   gridRef: RefObject<HTMLDivElement | null>;
   gridRuntime: SpreadsheetGridRuntime;
   onCloseContextMenu: () => void;
@@ -30,13 +25,6 @@ interface UseGridSurfaceInteractionModelInput {
   rendererModelRevision: unknown;
   resizeController: GridHeaderResizeController;
   resizeDragController: GridRootWindowDragController;
-}
-
-interface UseGridSurfaceDragModelInput {
-  gridRef: RefObject<HTMLDivElement | null>;
-  gridRuntime: SpreadsheetGridRuntime;
-  layout: GridLayoutMetrics;
-  setTableResizePreview: (preview: TableResizePreview | null) => void;
 }
 
 export type GridSurfaceInteractionSystemInput = GridRuntimeInteractionSystemInput<
@@ -52,37 +40,7 @@ export interface GridSurfaceInteractionModel {
   rootInteractionInput: GridSurfaceInteractionSystemInput;
 }
 
-export interface GridSurfaceDragModel {
-  startTableResizeDrag: (table: SpreadsheetTable) => boolean;
-  tableResizeDragController: ReturnType<typeof useTableResizeDrag>;
-}
-
-export function useGridSurfaceDragModel({
-  gridRef,
-  gridRuntime,
-  layout,
-  setTableResizePreview,
-}: UseGridSurfaceDragModelInput): GridSurfaceDragModel {
-  const tableResizeDragController = useTableResizeDrag({
-    getSheetPointFromPoint: gridRuntime.getSheetPointFromPoint,
-    gridRef,
-    layout,
-    setTableResizePreview,
-  });
-
-  return useMemo(
-    () => ({
-      startTableResizeDrag: tableResizeDragController.startTableResizeDrag,
-      tableResizeDragController,
-    }),
-    [
-      tableResizeDragController,
-    ],
-  );
-}
-
 export function useGridSurfaceInteractionModel({
-  dragModel,
   gridRef,
   gridRuntime,
   onCloseContextMenu,
@@ -98,11 +56,8 @@ export function useGridSurfaceInteractionModel({
     resizeController,
   });
   const bodyOverlay = useMemo(
-    () => gridRuntime.createBodyOverlayInteractionHandlers({
-      startTableResizeDrag: dragModel.startTableResizeDrag,
-    }),
+    () => gridRuntime.createBodyOverlayInteractionHandlers(),
     [
-      dragModel.startTableResizeDrag,
       gridRuntime,
       rendererModelRevision,
     ],
@@ -151,11 +106,10 @@ export function useGridSurfaceInteractionModel({
         autofillDragController: gridRuntime.getAutofillDragController(),
         interactionControllers,
         resizeDragController,
-        tableResizeDragController: dragModel.tableResizeDragController,
+        tableResizeDragController: gridRuntime.getTableResizeDragController(),
       },
     }),
     [
-      dragModel.tableResizeDragController,
       gridRuntime,
       interactionControllers,
       resizeDragController,

@@ -1116,7 +1116,6 @@ describe("grid runtime", () => {
     const surfaceInteractionModel = runtime.createSurfaceInteractionModel({
       cols: 4,
       rows: 4,
-      startTableResizeDrag: () => false,
     });
     expect(surfaceInteractionModel.surfaceInteraction.selection).toBe(selection);
 
@@ -1172,9 +1171,7 @@ describe("grid runtime", () => {
       input: createRendererInput(),
     });
 
-    const bodyOverlay = runtime.createBodyOverlayInteractionHandlers({
-      startTableResizeDrag: () => false,
-    });
+    const bodyOverlay = runtime.createBodyOverlayInteractionHandlers();
 
     bodyOverlay.onPointerMove(createTestBodyOverlayPointerEvent({
       clientX: chrome.rowHeaderWidth + 100 - 1,
@@ -1232,7 +1229,6 @@ describe("grid runtime", () => {
     const surfaceInteractionModel = runtime.createSurfaceInteractionModel({
       cols: 4,
       rows: 4,
-      startTableResizeDrag: () => false,
     });
     expect(
       surfaceInteractionModel.surfaceInteraction.startFillDrag(),
@@ -1257,6 +1253,84 @@ describe("grid runtime", () => {
     });
     expect(autofillSelectionTo).toHaveBeenCalledWith({ row: 3, col: 3 });
     expect(runtime.getFillPreview()).toBeNull();
+  });
+
+  it("owns table resize drag preview and commit through runtime handlers", () => {
+    const runtime = createGridRuntime<
+      TestRootElement,
+      TestCanvasSurface,
+      { kind: "overlay" },
+      TestPointerEvent,
+      TestMouseEvent,
+      TestWindowPointerEvent,
+      TestRootMouseEvent,
+      TestWindowMouseEvent,
+      TestKeyboardEvent,
+      TestClipboardEvent
+    >();
+    const resizeTable = vi.fn();
+    const rootElement = createTestRootElement({
+      height: 160,
+      width: 520,
+    });
+    const session = createTestRendererSession({
+      resizeTable,
+    });
+
+    runtime.mount({
+      canvasElement: createTestCanvasSurface(),
+      rootElement,
+    });
+    runtime.updateFromSession({
+      chrome,
+      cols: 6,
+      layout: buildGridLayoutMetrics({
+        cols: 6,
+        defaultColumnWidth: 100,
+        defaultRowHeight: 24,
+        rows: 8,
+      }),
+      rows: 8,
+      session,
+    });
+
+    const surfaceInteractionModel = runtime.createSurfaceInteractionModel({
+      cols: 6,
+      rows: 8,
+    });
+    const table = createTestTable();
+    expect(
+      surfaceInteractionModel.surfaceInteraction.startTableResizeDrag(table),
+    ).toBe(true);
+    expect(rootElement.getFocusCount()).toBe(1);
+    expect(rootElement.style.cursor).toBe("nwse-resize");
+    expect(runtime.getTableResizePreview()).toEqual({
+      tableId: table.id,
+      bounds: createBounds(0, 0, 3, 2),
+    });
+
+    const tableResizeDragController = runtime.getTableResizeDragController();
+    tableResizeDragController.onWindowMouseMove?.({
+      clientX: chrome.rowHeaderWidth + 351,
+      clientY: chrome.columnHeaderHeight + 110,
+      kind: "window-mouse",
+    });
+    expect(runtime.getTableResizePreview()).toEqual({
+      tableId: table.id,
+      bounds: createBounds(0, 0, 4, 3),
+    });
+
+    tableResizeDragController.onWindowMouseUp?.({
+      clientX: chrome.rowHeaderWidth + 351,
+      clientY: chrome.columnHeaderHeight + 110,
+      kind: "window-mouse",
+    });
+    expect(resizeTable).toHaveBeenCalledWith(
+      table.id,
+      createBounds(0, 0, 4, 3),
+    );
+    expect(runtime.getTableResizePreview()).toBeNull();
+    expect(rootElement.style.cursor).toBe("");
   });
 
   it("owns body double click and context menu target derivation through runtime handlers", () => {
@@ -2320,6 +2394,7 @@ function createTestRendererSession({
   prepareBodyContextMenuSelection = () => true,
   prepareColumnHeaderContextMenuSelection = () => true,
   prepareRowHeaderContextMenuSelection = () => true,
+  resizeTable = () => null,
   selectAllHeaders = () => true,
   selectColumnHeader = () => true,
   selectRowHeader = () => true,
@@ -2380,6 +2455,10 @@ function createTestRendererSession({
     CanvasCellSourceReadModel,
     null
   >["prepareRowHeaderContextMenuSelection"];
+  resizeTable?: GridRendererSessionWithCells<
+    CanvasCellSourceReadModel,
+    null
+  >["resizeTable"];
   selectAllHeaders?: GridRendererSessionWithCells<
     CanvasCellSourceReadModel,
     null
@@ -2442,6 +2521,7 @@ function createTestRendererSession({
     prepareBodyContextMenuSelection,
     prepareColumnHeaderContextMenuSelection,
     prepareRowHeaderContextMenuSelection,
+    resizeTable,
     selectAllHeaders,
     selectColumnHeader,
     selectRowHeader,

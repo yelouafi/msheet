@@ -667,6 +667,7 @@ function createSession({
     prepareBodyContextMenuSelection: () => true,
     prepareColumnHeaderContextMenuSelection: () => true,
     prepareRowHeaderContextMenuSelection: () => true,
+    resizeTable: () => null,
     selectAllHeaders: () => true,
     selectColumnHeader: () => true,
     selectRowHeader: () => true,
