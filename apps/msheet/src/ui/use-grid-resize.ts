@@ -1,12 +1,12 @@
 import { useCallback } from "react";
 import type { CellDisplayResolver } from "./spreadsheet-ui-session";
 import type { GridLayoutMetrics } from "./spreadsheet-ui-layout";
-import type { GridResizeAxis, GridResizePreview } from "./grid-resize-types";
+import type {
+  GridRuntimeHeaderResizeCommitIntent,
+} from "./spreadsheet-ui-renderer";
+import type { GridResizeAxis } from "./grid-resize-types";
 import { useGridAutoExpandedRows, useGridResizeAutofit } from "./use-grid-resize-autofit";
-import { useGridResizeCursorEffect } from "./use-grid-resize-cursor-effect";
-import { useGridResizeDrag } from "./use-grid-resize-drag";
 import { useGridResizeStoreBridge } from "./use-grid-resize-store-bridge";
-import type { GridRootWindowDragController } from "./grid-root-interaction-types";
 
 interface UseGridResizeOptions {
   layout: GridLayoutMetrics;
@@ -35,11 +35,8 @@ export function useGridResize({
   fontVersion,
   resolveMeasuredDisplay,
 }: UseGridResizeOptions): {
-  resizeDragController: GridRootWindowDragController;
-  resizePreview: GridResizePreview | null;
-  onColumnResizeStart: (col: number, startClientX: number, startWidth: number) => void;
+  onBeforeResizeCommit: (intent: GridRuntimeHeaderResizeCommitIntent) => void;
   onColumnResizeAutoFit: (col: number) => void;
-  onRowResizeStart: (row: number, startClientY: number, startHeight: number) => void;
   onRowResizeAutoFit: (row: number) => void;
 } {
   const resizeStore = useGridResizeStoreBridge();
@@ -53,16 +50,6 @@ export function useGridResize({
   }, [cols, resizeStore, rows]);
 
   const {
-    finishResizeDrag,
-    resizeDragController,
-    resizePreview,
-    startResizeDrag,
-  } = useGridResizeDrag({
-    clearAutoExpandedRow,
-    getResizeTargetIndexes,
-    resizeStore,
-  });
-  const {
     onColumnResizeAutoFit,
     onRowResizeAutoFit,
   } = useGridResizeAutofit({
@@ -75,7 +62,6 @@ export function useGridResize({
     autoExpandedRowBaseHeights,
     clearAutoExpandedRow,
     cols,
-    finishResizeDrag,
     fontVersion,
     getResizeTargetIndexes,
     layout,
@@ -84,22 +70,21 @@ export function useGridResize({
     rows,
   });
 
-  useGridResizeCursorEffect(resizePreview);
+  const onBeforeResizeCommit = useCallback((intent: GridRuntimeHeaderResizeCommitIntent) => {
+    if (intent.axis !== "row") return;
 
-  const onColumnResizeStart = useCallback((col: number, startClientX: number, startWidth: number) => {
-    startResizeDrag("column", col, startClientX, startWidth);
-  }, [startResizeDrag]);
-
-  const onRowResizeStart = useCallback((row: number, startClientY: number, startHeight: number) => {
-    startResizeDrag("row", row, startClientY, startHeight);
-  }, [startResizeDrag]);
+    const sheetId = resizeStore.getActiveSheetId();
+    for (const row of intent.targetIndexes) {
+      clearAutoExpandedRow(sheetId, row);
+    }
+  }, [
+    clearAutoExpandedRow,
+    resizeStore,
+  ]);
 
   return {
-    resizeDragController,
-    resizePreview,
-    onColumnResizeStart,
+    onBeforeResizeCommit,
     onColumnResizeAutoFit,
-    onRowResizeStart,
     onRowResizeAutoFit,
   };
 }

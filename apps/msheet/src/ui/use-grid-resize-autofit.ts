@@ -24,7 +24,6 @@ interface UseGridResizeAutofitOptions {
   autoExpandedRowBaseHeights: Map<string, number>;
   clearAutoExpandedRow: (sheetId: string, row: number) => void;
   cols: number;
-  finishResizeDrag: (commit: boolean) => void;
   fontVersion: number;
   getResizeTargetIndexes: (axis: GridResizeAxis, index: number) => number[];
   layout: GridLayoutMetrics;
@@ -55,7 +54,6 @@ export function useGridResizeAutofit({
   autoExpandedRowBaseHeights,
   clearAutoExpandedRow,
   cols,
-  finishResizeDrag,
   fontVersion,
   getResizeTargetIndexes,
   layout,
@@ -80,8 +78,6 @@ export function useGridResizeAutofit({
   }, [cols, layout, resizeStore, resolveMeasuredDisplay, rows]);
 
   const autoFitResize = useCallback((axis: GridResizeAxis, index: number) => {
-    finishResizeDrag(false);
-
     const targetIndexes = getResizeTargetIndexes(axis, index);
     if (axis === "column") {
       for (const targetIndex of targetIndexes) {
@@ -94,7 +90,7 @@ export function useGridResizeAutofit({
         resizeStore.setRowHeight(targetIndex, getAutoFitSize(axis, targetIndex));
       }
     }
-  }, [clearAutoExpandedRow, finishResizeDrag, getAutoFitSize, getResizeTargetIndexes, resizeStore]);
+  }, [clearAutoExpandedRow, getAutoFitSize, getResizeTargetIndexes, resizeStore]);
 
   const recomputeAutoExpandedRowHeights = useCallback((sheetId: string) => {
     const rowHeights = resizeStore.getActiveSheetRowHeights(sheetId);

@@ -12,6 +12,7 @@ import {
   type GridRuntimeContextMenuState,
   type GridRuntimeGlobalEventTargetName,
   type GridRuntimeRendererModel,
+  type GridRuntimeResizePreview,
   type GridRuntimeSheetOverlayModel,
 } from "./spreadsheet-ui-renderer";
 import type {
@@ -137,6 +138,25 @@ export function useGridRuntimeRendererModel<
 
   return useSyncExternalStore(
     runtime.subscribeRendererModel,
+    getSnapshot,
+    getServerSnapshot,
+  );
+}
+
+export function useGridRuntimeResizePreview(
+  runtime: SpreadsheetGridRuntime,
+): GridRuntimeResizePreview | null {
+  const getSnapshot = useCallback(
+    () => runtime.getResizePreview(),
+    [runtime],
+  );
+  const getServerSnapshot = useCallback(
+    () => null,
+    [],
+  );
+
+  return useSyncExternalStore(
+    runtime.subscribeResizePreview,
     getSnapshot,
     getServerSnapshot,
   );

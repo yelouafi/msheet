@@ -153,6 +153,8 @@ export interface GridRendererSession {
   setActiveFilterHeaderMenuSource: (
     source: GridRendererSessionFilterHeaderMenuInput | null,
   ) => void;
+  setColumnWidth: (col: number, width: number) => void;
+  setRowHeight: (row: number, height: number) => void;
 }
 
 export function createGridRendererContextMenuModelFromSession<

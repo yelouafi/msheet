@@ -62,20 +62,8 @@ export function useGridResizeStoreBridge() {
       setColumnWidth: (col: number, width: number) => {
         useSpreadsheetStore.getState().setColumnWidth(col, width);
       },
-      setColumnWidths: (cols: number[], width: number) => {
-        const state = useSpreadsheetStore.getState();
-        for (const col of cols) {
-          state.setColumnWidth(col, width);
-        }
-      },
       setRowHeight: (row: number, height: number) => {
         useSpreadsheetStore.getState().setRowHeight(row, height);
-      },
-      setRowHeights: (rows: number[], height: number) => {
-        const state = useSpreadsheetStore.getState();
-        for (const row of rows) {
-          state.setRowHeight(row, height);
-        }
       },
     }),
     [],

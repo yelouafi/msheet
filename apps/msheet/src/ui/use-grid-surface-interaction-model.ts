@@ -9,7 +9,6 @@ import {
 import {
   type GridRootSurfaceMouseEvent,
   type GridRootSurfacePointerEvent,
-  type GridRootWindowDragController,
 } from "./grid-root-interaction-types";
 import type { SpreadsheetGridRuntime } from "./use-grid-runtime";
 import {
@@ -24,7 +23,6 @@ interface UseGridSurfaceInteractionModelInput {
   onOpenContextMenu: (state: GridContextMenuRuntimeState) => void;
   rendererModelRevision: unknown;
   resizeController: GridHeaderResizeController;
-  resizeDragController: GridRootWindowDragController;
 }
 
 export type GridSurfaceInteractionSystemInput = GridRuntimeInteractionSystemInput<
@@ -47,7 +45,6 @@ export function useGridSurfaceInteractionModel({
   onOpenContextMenu,
   rendererModelRevision,
   resizeController,
-  resizeDragController,
 }: UseGridSurfaceInteractionModelInput): GridSurfaceInteractionModel {
   const actions = useGridRuntimeActionBridge({
     gridRef,
@@ -105,14 +102,13 @@ export function useGridSurfaceInteractionModel({
       rootInteractionInput: {
         autofillDragController: gridRuntime.getAutofillDragController(),
         interactionControllers,
-        resizeDragController,
+        resizeDragController: gridRuntime.getHeaderResizeDragController(),
         tableResizeDragController: gridRuntime.getTableResizeDragController(),
       },
     }),
     [
       gridRuntime,
       interactionControllers,
-      resizeDragController,
     ],
   );
 }

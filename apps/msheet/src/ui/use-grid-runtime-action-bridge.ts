@@ -5,6 +5,7 @@ import {
   type GridRuntimeBodyInteractionInput,
   type GridRuntimeCellPointerInteractionInput,
   type GridRuntimeEditorSelectionRange,
+  type GridRuntimeHeaderResizeCommitIntent,
   type GridRuntimeHeaderInteractionInput,
 } from "./spreadsheet-ui-renderer";
 
@@ -16,10 +17,9 @@ interface UseGridRuntimeActionBridgeInput {
 }
 
 export interface GridHeaderResizeController {
+  onBeforeResizeCommit: (intent: GridRuntimeHeaderResizeCommitIntent) => void;
   onColumnResizeAutoFit: (col: number) => void;
-  onColumnResizeStart: (col: number, startClientX: number, startWidth: number) => void;
   onRowResizeAutoFit: (row: number) => void;
-  onRowResizeStart: (row: number, startClientY: number, startHeight: number) => void;
 }
 
 export interface GridRuntimeActionBridge {
@@ -80,18 +80,13 @@ export function useGridRuntimeActionBridge({
       autofitRow: ({ row }) => {
         resizeController.onRowResizeAutoFit(row);
       },
+      beforeResizeCommit: resizeController.onBeforeResizeCommit,
       focusGrid,
       openColumnContextMenu: ({ clientX, clientY }) => {
         onOpenContextMenu({ x: clientX, y: clientY, kind: "column" });
       },
       openRowContextMenu: ({ clientX, clientY }) => {
         onOpenContextMenu({ x: clientX, y: clientY, kind: "row" });
-      },
-      resizeColumn: ({ col, startClientX, startWidth }) => {
-        resizeController.onColumnResizeStart(col, startClientX, startWidth);
-      },
-      resizeRow: ({ row, startClientY, startHeight }) => {
-        resizeController.onRowResizeStart(row, startClientY, startHeight);
       },
     }),
     [

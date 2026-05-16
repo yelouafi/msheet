@@ -1678,8 +1678,6 @@ describe("grid runtime", () => {
       focusGrid,
       openColumnContextMenu: vi.fn(),
       openRowContextMenu: vi.fn(),
-      resizeColumn: vi.fn(),
-      resizeRow: vi.fn(),
     });
 
     header.onMouseMove(createTestHeaderMouseEvent({
@@ -1711,8 +1709,6 @@ describe("grid runtime", () => {
       focusGrid,
       openColumnContextMenu: vi.fn(),
       openRowContextMenu: vi.fn(),
-      resizeColumn: vi.fn(),
-      resizeRow: vi.fn(),
     });
 
     sessionHeader.onMouseDown(createTestHeaderMouseEvent({
@@ -1732,6 +1728,110 @@ describe("grid runtime", () => {
     expect(extendColumnHeaderSelection).toHaveBeenCalledWith(1, 4);
     expect(focusGrid).toHaveBeenCalledTimes(2);
     expect(rootElement.getFocusCount()).toBe(2);
+  });
+
+  it("owns header resize drag preview and commits selected targets through session", () => {
+    const runtime = createGridRuntime<
+      TestRootElement,
+      TestCanvasSurface,
+      { kind: "overlay" }
+    >({
+      getViewportFallbackSize: () => ({
+        height: 160,
+        width: 260,
+      }),
+    });
+    const rootElement = createTestRootElement({
+      height: 160,
+      width: 260,
+    });
+    const setColumnWidth = vi.fn();
+    const beforeResizeCommit = vi.fn();
+    const resizePreviewListener = vi.fn();
+    const session = createTestRendererSession({
+      selectionState: {
+        activeCell: { row: 0, col: 1 },
+        ranges: [
+          {
+            start: { row: 0, col: 1 },
+            end: { row: 3, col: 1 },
+          },
+          {
+            start: { row: 0, col: 3 },
+            end: { row: 3, col: 3 },
+          },
+        ],
+      },
+      setColumnWidth,
+    });
+
+    runtime.mount({
+      canvasElement: createTestCanvasSurface(),
+      rootElement,
+    });
+    runtime.syncWindowHostState({ attached: true });
+    runtime.updateFromSession({
+      chrome,
+      cols: 4,
+      layout: buildGridLayoutMetrics({
+        cols: 4,
+        defaultColumnWidth: 100,
+        defaultRowHeight: 24,
+        rows: 4,
+      }),
+      rows: 4,
+      session,
+    });
+    const unsubscribe = runtime.subscribeResizePreview(resizePreviewListener);
+
+    const header = runtime.createHeaderInteractionHandlers({
+      autofitColumn: vi.fn(),
+      autofitRow: vi.fn(),
+      beforeResizeCommit,
+      openColumnContextMenu: vi.fn(),
+      openRowContextMenu: vi.fn(),
+    });
+    const startX = chrome.rowHeaderWidth + 200;
+    const nextX = startX + 20;
+
+    header.onMouseDown(createTestHeaderMouseEvent({
+      clientX: startX,
+      clientY: 8,
+    }));
+    expect(runtime.getResizePreview()).toEqual({
+      axis: "column",
+      currentClientPos: startX,
+      size: 100,
+    });
+    expect(rootElement.style.cursor).toBe("col-resize");
+
+    runtime.getHeaderResizeDragController().onWindowMouseMove?.({
+      clientX: nextX,
+      clientY: 8,
+      preventDefault: vi.fn(),
+    });
+    expect(runtime.getResizePreview()).toEqual({
+      axis: "column",
+      currentClientPos: nextX,
+      size: 120,
+    });
+
+    runtime.getHeaderResizeDragController().onWindowMouseUp?.({
+      clientX: nextX,
+      clientY: 8,
+    });
+    expect(runtime.getResizePreview()).toBeNull();
+    expect(rootElement.style.cursor).toBe("");
+    expect(beforeResizeCommit).toHaveBeenCalledWith({
+      axis: "column",
+      size: 120,
+      targetIndexes: [1, 3],
+    });
+    expect(setColumnWidth).toHaveBeenNthCalledWith(1, 1, 120);
+    expect(setColumnWidth).toHaveBeenNthCalledWith(2, 3, 120);
+    expect(resizePreviewListener).toHaveBeenCalled();
+
+    unsubscribe();
   });
 
   it("clears handles on dispose and rejects further updates", () => {
@@ -2399,6 +2499,9 @@ function createTestRendererSession({
   selectColumnHeader = () => true,
   selectRowHeader = () => true,
   selectTableRange = () => true,
+  selectionState = selection,
+  setColumnWidth = () => undefined,
+  setRowHeight = () => undefined,
   sheets = {
     "sheet-1": createTestSheet("sheet-1", "Sheet1"),
   },
@@ -2475,6 +2578,15 @@ function createTestRendererSession({
     CanvasCellSourceReadModel,
     null
   >["selectTableRange"];
+  selectionState?: SelectionState;
+  setColumnWidth?: GridRendererSessionWithCells<
+    CanvasCellSourceReadModel,
+    null
+  >["setColumnWidth"];
+  setRowHeight?: GridRendererSessionWithCells<
+    CanvasCellSourceReadModel,
+    null
+  >["setRowHeight"];
   sheets?: Record<string, Worksheet>;
   tables?: Record<string, SpreadsheetTable>;
 } = {}): GridRendererSessionWithCells<CanvasCellSourceReadModel, null> {
@@ -2509,7 +2621,7 @@ function createTestRendererSession({
       editorSelectionStart,
       editingCell: null,
       editingSheetId: null,
-      selection,
+      selection: selectionState,
     }),
     getStoredCellData: (row, col) => cells[`${row}:${col}`],
     isFormulaMode,
@@ -2526,6 +2638,8 @@ function createTestRendererSession({
     selectColumnHeader,
     selectRowHeader,
     selectTableRange,
+    setColumnWidth,
+    setRowHeight,
     getTableTotalRowCommandModel: (tableId, columnIndex) => ({
       createSetTotalCommand: (totalFunction) => ({
         columnIndex,

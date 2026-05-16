@@ -675,6 +675,8 @@ function createSession({
     setActiveFilterHeaderMenuSource: (source) => {
       lastActiveFilterHeaderMenuSource = source;
     },
+    setColumnWidth: () => undefined,
+    setRowHeight: () => undefined,
   };
 }
 

@@ -129,6 +129,16 @@ import {
   type GridTableResizeDragKeyboardEvent,
   type GridTableResizeDragMouseEvent,
 } from "./grid-table-resize-drag-controller";
+import {
+  createGridResizeDragController,
+  type GridResizeDragKeyboardEvent,
+  type GridResizeDragMouseEvent,
+} from "./grid-resize-drag-controller";
+import {
+  getGridResizeCursor,
+  type GridResizeAxis,
+  type GridResizePreview,
+} from "./grid-resize-model";
 import type {
   GridRootWindowDragController,
 } from "./grid-root-interaction-system";
@@ -203,6 +213,8 @@ export type GridRuntimeSheetOverlayModel = GridSheetOverlayViewModel<
 export type GridRuntimeRendererModel = GridRendererRuntimeModel;
 export type GridRuntimeRendererModelListener = () => void;
 export type GridRuntimeSheetOverlayModelListener = () => void;
+export type GridRuntimeResizePreview = GridResizePreview;
+export type GridRuntimeResizePreviewListener = () => void;
 export interface GridRuntimeContextMenuState<TContextMenuKind = unknown> {
   kind: TContextMenuKind;
   x: number;
@@ -255,9 +267,20 @@ export interface GridRuntimeCellPointerInteractionHandlers<
 export interface GridRuntimeHeaderInteractionInput
   extends Omit<
     GridHeaderInteractionActions,
-    "selectAll" | "selectColumn" | "selectRow" | "setCursor"
+    | "resizeColumn"
+    | "resizeRow"
+    | "selectAll"
+    | "selectColumn"
+    | "selectRow"
+    | "setCursor"
   > {
+  beforeResizeCommit?: (intent: GridRuntimeHeaderResizeCommitIntent) => void;
   focusGrid?: () => void;
+}
+export interface GridRuntimeHeaderResizeCommitIntent {
+  axis: GridResizeAxis;
+  size: number;
+  targetIndexes: readonly number[];
 }
 export type GridRuntimeHeaderInteractionHandlers<
   TMouseEvent = unknown,
@@ -493,7 +516,13 @@ interface GridRuntimeRootFocusTarget {
 interface GridRuntimeRootCursorTarget {
   style?: {
     cursor: string;
+    userSelect?: string;
   };
+}
+interface GridRuntimeResizeCursorTargetSnapshot {
+  previousCursor: string;
+  previousUserSelect: string | null;
+  target: GridRuntimeRootCursorTarget;
 }
 
 export interface GridRuntimeMountInput<
@@ -579,6 +608,10 @@ export interface GridRuntime<
     TWindowMouseEvent,
     TKeyboardEvent
   >;
+  getHeaderResizeDragController: () => GridRootWindowDragController<
+    TWindowMouseEvent,
+    TKeyboardEvent
+  >;
   getTableResizeDragController: () => GridRootWindowDragController<
     TWindowMouseEvent,
     TKeyboardEvent
@@ -615,6 +648,7 @@ export interface GridRuntime<
   getCellFromPoint: GridCellPointResolver;
   getContextMenuState: () => GridRuntimeContextMenuState | null;
   getRendererModel: () => GridRendererRuntimeModel | null;
+  getResizePreview: () => GridRuntimeResizePreview | null;
   getSheetPointFromPoint: GridSheetPointResolver;
   getSheetOverlayModel: () => GridRuntimeSheetOverlayModel | null;
   getSnapshot: () => GridRuntimeSnapshot<
@@ -661,6 +695,9 @@ export interface GridRuntime<
   ) => () => void;
   subscribeRendererModel: (
     listener: GridRuntimeRendererModelListener,
+  ) => () => void;
+  subscribeResizePreview: (
+    listener: GridRuntimeResizePreviewListener,
   ) => () => void;
   subscribeSheetOverlayModel: (
     listener: GridRuntimeSheetOverlayModelListener,
@@ -794,6 +831,8 @@ export function createGridRuntime<
     new Set<GridRuntimeContextMenuStateListener>();
   const rendererModelListeners =
     new Set<GridRuntimeRendererModelListener>();
+  const resizePreviewListeners =
+    new Set<GridRuntimeResizePreviewListener>();
   const sheetOverlayModelListeners =
     new Set<GridRuntimeSheetOverlayModelListener>();
   let rendererModelNotificationQueued = false;
@@ -856,6 +895,12 @@ export function createGridRuntime<
     | null = null;
   let scrollbarOverlayVisible = false;
   let status: GridRuntimeStatus = "idle";
+  let headerResizeBeforeCommit:
+    | ((intent: GridRuntimeHeaderResizeCommitIntent) => void)
+    | null = null;
+  let headerResizeDragCursorTargets:
+    GridRuntimeResizeCursorTargetSnapshot[] = [];
+  let resizePreview: GridResizePreview | null = null;
   let tableResizeDragCursorTarget: GridRuntimeRootCursorTarget | null = null;
   let tableResizeDragPreviousCursor: string | null = null;
   let tableResizePreview: TableResizePreview | null = null;
@@ -1184,18 +1229,28 @@ export function createGridRuntime<
     };
   };
   const createHeaderInteractionHandlers = ({
+    autofitColumn,
+    autofitRow,
+    beforeResizeCommit,
     focusGrid,
     openColumnContextMenu,
     openRowContextMenu,
-    ...actions
   }: GridRuntimeHeaderInteractionInput):
     GridRuntimeHeaderInteractionHandlers<TRootMouseEvent, TWindowMouseEvent> => {
+    headerResizeBeforeCommit = beforeResizeCommit ?? null;
     const controller = createGridHeaderController<
       GridHeaderInteractionMouseEvent,
       GridHeaderSelectionDragWindowMouseEvent
     >({
       getActions: () => ({
-        ...actions,
+        autofitColumn: (action) => {
+          runtimeHeaderResizeDragController.finishResizeDrag(false);
+          autofitColumn(action);
+        },
+        autofitRow: (action) => {
+          runtimeHeaderResizeDragController.finishResizeDrag(false);
+          autofitRow(action);
+        },
         openColumnContextMenu: (action) => {
           const prepared =
             rendererSession?.prepareColumnHeaderContextMenuSelection(
@@ -1221,6 +1276,24 @@ export function createGridRuntime<
           syncRuntimeGridFocus(focusGrid);
           refreshRendererModel?.({ notifySheetOverlay: false });
           openRowContextMenu(action);
+        },
+        resizeColumn: ({ col, startClientX, startWidth }) => {
+          beginRuntimeHeaderResizeDragCursor("column");
+          runtimeHeaderResizeDragController.startResizeDrag(
+            "column",
+            col,
+            startClientX,
+            startWidth,
+          );
+        },
+        resizeRow: ({ row, startClientY, startHeight }) => {
+          beginRuntimeHeaderResizeDragCursor("row");
+          runtimeHeaderResizeDragController.startResizeDrag(
+            "row",
+            row,
+            startClientY,
+            startHeight,
+          );
         },
         selectAll: () =>
           applyRuntimeHeaderSelectionResult(
@@ -1462,6 +1535,48 @@ export function createGridRuntime<
     flushScheduledRepaint();
     return true;
   };
+  const setResizePreview = (
+    preview: GridResizePreview | null,
+  ): boolean => {
+    if (status === "disposed") return false;
+    if (isSameResizePreview(resizePreview, preview)) return false;
+
+    resizePreview = preview;
+    if (!preview) {
+      endRuntimeHeaderResizeDragCursor();
+    }
+    notifyResizePreviewListeners();
+    return true;
+  };
+  const runtimeHeaderResizeDragController = createGridResizeDragController<
+    GridResizeDragMouseEvent,
+    GridResizeDragKeyboardEvent
+  >({
+    getActions: () => ({
+      commitResize: (intent) => {
+        const targetIndexes = [...intent.targetIndexes];
+        headerResizeBeforeCommit?.({
+          axis: intent.axis,
+          size: intent.size,
+          targetIndexes,
+        });
+
+        if (intent.axis === "column") {
+          for (const col of targetIndexes) {
+            rendererSession?.setColumnWidth(col, intent.size);
+          }
+        } else {
+          for (const row of targetIndexes) {
+            rendererSession?.setRowHeight(row, intent.size);
+          }
+        }
+
+        refreshRendererModel?.({ notifySheetOverlay: false });
+      },
+      getResizeTargetIndexes: getRuntimeResizeTargetIndexes,
+      setResizePreview,
+    }),
+  });
   const runtimeAutofillDragController = createGridAutofillDragController<
     GridFrameFillPreview,
     GridAutofillDragMouseEvent,
@@ -1529,6 +1644,7 @@ export function createGridRuntime<
     createTableSelectionInteractionHandlers,
     createSurfaceInteractionModel,
     dispose: () => {
+      runtimeHeaderResizeDragController.finishResizeDrag(false);
       cancelScheduledRepaint();
       cancelScheduledScrollbarOverlayHide();
       detachCanvasSurfaceListeners?.();
@@ -1548,6 +1664,8 @@ export function createGridRuntime<
       canvasSurfaceController = null;
       contextMenuState = null;
       contextMenuStateListeners.clear();
+      headerResizeBeforeCommit = null;
+      headerResizeDragCursorTargets = [];
       keyboardClipboardController = null;
       lastRootFocusEditingCell = null;
       overlayHostElement = null;
@@ -1563,6 +1681,8 @@ export function createGridRuntime<
       runtimeTableSelectionCursor = null;
       rendererModelListeners.clear();
       rendererModelNotificationQueued = false;
+      resizePreview = null;
+      resizePreviewListeners.clear();
       sheetOverlayModelListeners.clear();
       sheetOverlayModelNotificationQueued = false;
       runtimeRootInteractionSystem = null;
@@ -1594,6 +1714,11 @@ export function createGridRuntime<
         TWindowMouseEvent,
         TKeyboardEvent
       >,
+    getHeaderResizeDragController: () =>
+      runtimeHeaderResizeDragController as unknown as GridRootWindowDragController<
+        TWindowMouseEvent,
+        TKeyboardEvent
+      >,
     getTableResizeDragController: () =>
       runtimeTableResizeDragController as unknown as GridRootWindowDragController<
         TWindowMouseEvent,
@@ -1602,6 +1727,7 @@ export function createGridRuntime<
     getCellFromPoint,
     getContextMenuState: () => contextMenuState,
     getRendererModel: () => rendererModel,
+    getResizePreview: () => resizePreview,
     getSheetPointFromPoint,
     getSheetOverlayModel: () => rendererModel?.sheetOverlayModel ?? null,
     getSnapshot: () => ({
@@ -1640,6 +1766,13 @@ export function createGridRuntime<
       rendererModelListeners.add(listener);
       return () => {
         rendererModelListeners.delete(listener);
+      };
+    },
+    subscribeResizePreview: (listener) => {
+      if (status === "disposed") return () => undefined;
+      resizePreviewListeners.add(listener);
+      return () => {
+        resizePreviewListeners.delete(listener);
       };
     },
     subscribeSheetOverlayModel: (listener) => {
@@ -1913,6 +2046,14 @@ export function createGridRuntime<
     }
   }
 
+  function notifyResizePreviewListeners(): void {
+    if (status === "disposed") return;
+
+    for (const listener of Array.from(resizePreviewListeners)) {
+      listener();
+    }
+  }
+
   function requestRepaint(): boolean {
     if (!canvasSurfaceController || !rendererModel) return false;
     repaintRequested = true;
@@ -2008,6 +2149,71 @@ export function createGridRuntime<
     syncCanvasSurfaceCursor();
   }
 
+  function beginRuntimeHeaderResizeDragCursor(axis: GridResizeAxis): void {
+    if (status === "disposed" || headerResizeDragCursorTargets.length > 0) {
+      return;
+    }
+
+    const cursor = getGridResizeCursor(axis);
+    const documentTarget = getGlobalEventTarget?.("document");
+    addRuntimeHeaderResizeDragCursorTarget(
+      getDocumentElementCursorTarget(documentTarget),
+      cursor,
+      false,
+    );
+    addRuntimeHeaderResizeDragCursorTarget(
+      getDocumentBodyCursorTarget(documentTarget),
+      cursor,
+      true,
+    );
+    addRuntimeHeaderResizeDragCursorTarget(
+      getRootCursorTarget(rootElement),
+      cursor,
+      false,
+    );
+  }
+
+  function addRuntimeHeaderResizeDragCursorTarget(
+    target: GridRuntimeRootCursorTarget | null,
+    cursor: string,
+    disableUserSelect: boolean,
+  ): void {
+    if (!target?.style) return;
+    if (
+      headerResizeDragCursorTargets.some((snapshot) => snapshot.target === target)
+    ) {
+      return;
+    }
+
+    const previousUserSelect = disableUserSelect
+      ? target.style.userSelect ?? ""
+      : null;
+    headerResizeDragCursorTargets.push({
+      previousCursor: target.style.cursor,
+      previousUserSelect,
+      target,
+    });
+    target.style.cursor = cursor;
+    if (disableUserSelect) {
+      target.style.userSelect = "none";
+    }
+  }
+
+  function endRuntimeHeaderResizeDragCursor(): void {
+    for (const {
+      previousCursor,
+      previousUserSelect,
+      target,
+    } of headerResizeDragCursorTargets) {
+      if (!target.style) continue;
+      target.style.cursor = previousCursor;
+      if (previousUserSelect !== null) {
+        target.style.userSelect = previousUserSelect;
+      }
+    }
+    headerResizeDragCursorTargets = [];
+  }
+
   function beginRuntimeTableResizeDragCursor(): void {
     if (status === "disposed" || tableResizeDragPreviousCursor !== null) return;
 
@@ -2040,6 +2246,40 @@ export function createGridRuntime<
   function getRuntimeSelection(): SelectionState {
     return rendererModel?.interactionFrameModel.fillModel.selection
       ?? EMPTY_SELECTION;
+  }
+
+  function getRuntimeResizeTargetIndexes(
+    axis: GridResizeAxis,
+    index: number,
+  ): number[] {
+    const selection = getRuntimeSelection();
+    const targetIndexes = new Set<number>();
+
+    for (const range of selection.ranges) {
+      const startRow = Math.min(range.start.row, range.end.row);
+      const endRow = Math.max(range.start.row, range.end.row);
+      const startCol = Math.min(range.start.col, range.end.col);
+      const endCol = Math.max(range.start.col, range.end.col);
+
+      if (axis === "column") {
+        if (startRow !== 0 || endRow !== runtimeGridSize.rows - 1) continue;
+        for (let col = startCol; col <= endCol; col++) {
+          targetIndexes.add(col);
+        }
+        continue;
+      }
+
+      if (startCol !== 0 || endCol !== runtimeGridSize.cols - 1) continue;
+      for (let row = startRow; row <= endRow; row++) {
+        targetIndexes.add(row);
+      }
+    }
+
+    if (!targetIndexes.has(index)) {
+      return [index];
+    }
+
+    return [...targetIndexes].sort((a, b) => a - b);
   }
 
   function isRuntimeTableSelectionEvent(
@@ -2564,6 +2804,18 @@ function isSameTableResizePreview(
     && current.bounds.bottomRight.col === next.bounds.bottomRight.col;
 }
 
+function isSameResizePreview(
+  current: GridResizePreview | null,
+  next: GridResizePreview | null,
+): boolean {
+  if (current === next) return true;
+  if (!current || !next) return false;
+
+  return current.axis === next.axis
+    && current.currentClientPos === next.currentClientPos
+    && current.size === next.size;
+}
+
 function isSameFillPreview(
   current: GridFrameFillPreview | null,
   next: GridFrameFillPreview | null,
@@ -2695,6 +2947,19 @@ function getDocumentBodyCursorTarget(
   }
 
   return getRootCursorTarget(candidate.body);
+}
+
+function getDocumentElementCursorTarget(
+  documentTarget: unknown,
+): GridRuntimeRootCursorTarget | null {
+  const candidate = documentTarget as
+    | Partial<{ documentElement: unknown }>
+    | null;
+  if (!candidate || !("documentElement" in candidate)) {
+    return null;
+  }
+
+  return getRootCursorTarget(candidate.documentElement);
 }
 
 function getDefaultViewportFallbackSize(): GridViewportSizeSnapshot {

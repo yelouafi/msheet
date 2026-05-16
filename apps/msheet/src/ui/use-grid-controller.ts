@@ -25,6 +25,7 @@ import {
   useGridRuntime,
   useGridRuntimeContextMenuState,
   useGridRuntimeRendererModel,
+  useGridRuntimeResizePreview,
   useGridRuntimeSheetOverlayModel,
 } from "./use-grid-runtime";
 import type { GridContextMenuKind } from "./grid-context-menu-types";
@@ -84,11 +85,8 @@ export function useGridController() {
     onCloseContextMenu: closeContextMenu,
   });
   const {
-    resizeDragController,
-    resizePreview,
-    onColumnResizeStart: handleColumnResizeStart,
+    onBeforeResizeCommit: handleBeforeResizeCommit,
     onColumnResizeAutoFit: handleColumnResizeAutoFit,
-    onRowResizeStart: handleRowResizeStart,
     onRowResizeAutoFit: handleRowResizeAutoFit,
   } = useGridResize({
     layout,
@@ -103,6 +101,7 @@ export function useGridController() {
     fontVersion,
     resolveMeasuredDisplay,
   });
+  const resizePreview = useGridRuntimeResizePreview(gridRuntime);
   const rendererRuntimeFallbackModel = useMemo(
     () => gridRuntime.updateFromSession<
       CellReadModel,
@@ -193,15 +192,13 @@ export function useGridController() {
   ]);
   const headerResizeController = useMemo<GridHeaderResizeController>(
     () => ({
-      onColumnResizeStart: handleColumnResizeStart,
+      onBeforeResizeCommit: handleBeforeResizeCommit,
       onColumnResizeAutoFit: handleColumnResizeAutoFit,
-      onRowResizeStart: handleRowResizeStart,
       onRowResizeAutoFit: handleRowResizeAutoFit,
     }),
     [
-      handleColumnResizeStart,
+      handleBeforeResizeCommit,
       handleColumnResizeAutoFit,
-      handleRowResizeStart,
       handleRowResizeAutoFit,
     ],
   );
@@ -214,7 +211,6 @@ export function useGridController() {
     onOpenContextMenu: openContextMenu,
     rendererModelRevision: rendererRuntimeModel,
     resizeController: headerResizeController,
-    resizeDragController,
   });
   useLayoutEffect(() => {
     gridRuntime.syncInteractionSystem(rootInteractionInput);
