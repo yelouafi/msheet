@@ -1,5 +1,4 @@
 import {
-  useLayoutEffect,
   useMemo,
 } from "react";
 import { useDocumentFontVersion } from "./use-document-font-version";
@@ -11,10 +10,6 @@ import {
   useGridRuntimeSheetOverlayModel,
 } from "./use-grid-runtime";
 import type { GridContextMenuKind } from "./grid-context-menu-types";
-import type {
-  GridRuntimeEditorSelectionRange,
-  GridRuntimeInteractionHostActions,
-} from "./spreadsheet-ui-renderer";
 import type {
   CellReadContext,
   CellReadModel,
@@ -76,26 +71,6 @@ export function useGridController() {
       rendererRuntimeModel.gridRootHostModel.root,
     ],
   );
-  const interactionHostActions = useMemo<
-    GridRuntimeInteractionHostActions<Element>
-  >(
-    () => ({
-      getEditorRestoreTarget: () =>
-        globalThis.document?.activeElement ?? null,
-      restoreEditorFocus,
-    }),
-    [],
-  );
-  useLayoutEffect(() => {
-    gridRuntime.syncInteractionHostActions(interactionHostActions);
-
-    return () => {
-      gridRuntime.syncInteractionHostActions(null);
-    };
-  }, [
-    gridRuntime,
-    interactionHostActions,
-  ]);
   return {
     interactionLayerProps: {
       contextMenu: rendererRuntimeModel.contextMenu,
@@ -111,22 +86,4 @@ export function useGridController() {
       model: rendererRuntimeModel.viewportCanvasModel,
     },
   };
-}
-
-function restoreEditorFocus(
-  target: Element | null,
-  selectionRange: GridRuntimeEditorSelectionRange | null,
-) {
-  if (!(target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement)) {
-    return;
-  }
-
-  requestAnimationFrame(() => {
-    if (!target.isConnected) return;
-    target.focus();
-
-    if (selectionRange && typeof target.setSelectionRange === "function") {
-      target.setSelectionRange(selectionRange.start, selectionRange.end);
-    }
-  });
 }

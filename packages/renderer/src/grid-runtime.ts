@@ -264,13 +264,7 @@ export interface GridRuntimeEditorSelectionRange {
   end: number;
   start: number;
 }
-export interface GridRuntimeInteractionHostActions<TEditorTarget = unknown> {
-  getEditorRestoreTarget?: () => TEditorTarget | null;
-  restoreEditorFocus?: (
-    target: TEditorTarget | null,
-    selectionRange: GridRuntimeEditorSelectionRange | null,
-  ) => void;
-}
+export type GridRuntimeInteractionHostActions = Record<string, never>;
 export interface GridRuntimeCellPointerInteractionInput<TEditorTarget> {
   closeContextMenu: () => void;
   focusGrid: () => void;
@@ -561,14 +555,21 @@ interface GridRuntimeRootFocusTarget {
 }
 
 interface GridRuntimeActiveElementHost {
+  activeElement?: unknown;
   ownerDocument?: {
     activeElement?: unknown;
   } | null;
 }
 
 interface GridRuntimeTextInputTarget {
+  focus?: () => void;
   isConnected?: boolean;
   matches?: (selector: string) => boolean;
+  setSelectionRange?: (start: number, end: number) => void;
+}
+
+interface GridRuntimeAnimationFrameHost {
+  requestAnimationFrame?: (callback: () => void) => unknown;
 }
 interface GridRuntimeRootCursorTarget {
   style?: {
@@ -743,8 +744,8 @@ export interface GridRuntime<
     TCanvasMouseEvent,
     TWindowPointerEvent
   > | null;
-  syncInteractionHostActions: <TEditorTarget>(
-    input: GridRuntimeInteractionHostActions<TEditorTarget> | null,
+  syncInteractionHostActions: (
+    input?: GridRuntimeInteractionHostActions | null,
   ) => GridRendererRuntimeRootInteractionModel<
     TRootMouseEvent,
     TWindowMouseEvent,
@@ -1492,9 +1493,8 @@ export function createGridRuntime<
 
     return rootInteractionModel;
   };
-  const createRuntimeInteractionSystemInput = <TEditorTarget>(
-    hostActions: GridRuntimeInteractionHostActions<TEditorTarget>,
-  ): GridRuntimeInteractionSystemInput<
+  const createRuntimeInteractionSystemInput = ():
+    GridRuntimeInteractionSystemInput<
     TRootMouseEvent,
     TWindowMouseEvent,
     TKeyboardEvent,
@@ -1522,14 +1522,11 @@ export function createGridRuntime<
       },
     });
     const cellPointer =
-      createCellPointerInteractionHandlers<TEditorTarget | null>({
+      createCellPointerInteractionHandlers<GridRuntimeTextInputTarget | null>({
         closeContextMenu,
         focusGrid: () => syncRuntimeGridFocus(),
-        getEditorRestoreTarget: () =>
-          hostActions.getEditorRestoreTarget?.() ?? null,
-        restoreEditorFocus: (target, selectionRange) => {
-          hostActions.restoreEditorFocus?.(target, selectionRange);
-        },
+        getEditorRestoreTarget: getRuntimeEditorRestoreTarget,
+        restoreEditorFocus: restoreRuntimeEditorFocus,
       });
     const header = createHeaderInteractionHandlers({
       openColumnContextMenu: ({ clientX, clientY }) => {
@@ -1570,8 +1567,8 @@ export function createGridRuntime<
           RuntimeWindowDragController,
     };
   };
-  const syncInteractionHostActions = <TEditorTarget>(
-    input: GridRuntimeInteractionHostActions<TEditorTarget> | null,
+  const syncInteractionHostActions = (
+    input: GridRuntimeInteractionHostActions | null = {},
   ): GridRendererRuntimeRootInteractionModel<
     TRootMouseEvent,
     TWindowMouseEvent,
@@ -1581,8 +1578,24 @@ export function createGridRuntime<
     TWindowPointerEvent
   > | null => {
     return syncInteractionSystem(
-      input ? createRuntimeInteractionSystemInput(input) : null,
+      input === null ? null : createRuntimeInteractionSystemInput(),
     );
+  };
+  const syncRuntimeDefaultInteractionSystem = ():
+    GridRendererRuntimeRootInteractionModel<
+      TRootMouseEvent,
+      TWindowMouseEvent,
+      TKeyboardEvent,
+      TCanvasPointerEvent,
+      TCanvasMouseEvent,
+      TWindowPointerEvent
+    > | null => {
+    if (!rendererSession) return null;
+    if (runtimeRootInteractionSystem) {
+      return null;
+    }
+
+    return syncInteractionSystem(createRuntimeInteractionSystemInput());
   };
   const isScrollbarOverlayVisible = () => scrollbarOverlayVisible;
   const showScrollbarOverlay = () => {
@@ -2062,6 +2075,7 @@ export function createGridRuntime<
       runtimeSessionLayoutCache = null;
       autoExpandedRowBaseHeights.clear();
       autoExpandedRowHeightsRecomputeWasEditing = false;
+      syncInteractionSystem(null);
       runtimeGridSize = getGridSizeFromLayout(input.input.layout);
       const updateRendererModel = ({
         notifySheetOverlay = true,
@@ -2144,6 +2158,7 @@ export function createGridRuntime<
           rendererModel = nextModel;
           syncRuntimeSheetOverlayModel();
         }
+        syncRuntimeDefaultInteractionSystem();
         requestRendererModelNotification();
         if (notifySheetOverlay) {
           requestSheetOverlayModelNotification();
@@ -2851,6 +2866,52 @@ export function createGridRuntime<
     focusEditor?.();
   }
 
+  function getRuntimeEditorRestoreTarget(): GridRuntimeTextInputTarget | null {
+    const documentTarget =
+      getGlobalEventTarget?.("document") as GridRuntimeActiveElementHost | null
+        | undefined;
+    return getRuntimeTextInputTarget(
+      documentTarget?.activeElement
+        ?? (rootElement as GridRuntimeActiveElementHost | null)
+          ?.ownerDocument?.activeElement
+        ?? null,
+    );
+  }
+
+  function restoreRuntimeEditorFocus(
+    target: GridRuntimeTextInputTarget | null,
+    selectionRange: GridRuntimeEditorSelectionRange | null,
+  ): void {
+    if (!target || typeof target.focus !== "function") return;
+
+    scheduleRuntimeEditorFocusRestore(() => {
+      if (
+        status === "disposed"
+        || target.isConnected === false
+        || typeof target.focus !== "function"
+      ) {
+        return;
+      }
+
+      target.focus();
+      if (selectionRange && typeof target.setSelectionRange === "function") {
+        target.setSelectionRange(selectionRange.start, selectionRange.end);
+      }
+    });
+  }
+
+  function scheduleRuntimeEditorFocusRestore(callback: () => void): void {
+    const windowTarget =
+      getGlobalEventTarget?.("window") as GridRuntimeAnimationFrameHost | null
+        | undefined;
+    if (typeof windowTarget?.requestAnimationFrame === "function") {
+      windowTarget.requestAnimationFrame(callback);
+      return;
+    }
+
+    scheduleMicrotask(callback);
+  }
+
   function applyRuntimeHeaderSelectionResult(
     selected: boolean,
     focusGrid?: () => void,
@@ -3556,17 +3617,21 @@ function getRootFocusTarget(element: unknown): GridRuntimeRootFocusTarget | null
 function hasRuntimeActiveTextInput(rootElement: unknown): boolean {
   const documentHost =
     (rootElement as GridRuntimeActiveElementHost | null)?.ownerDocument ?? null;
-  const activeElement = documentHost?.activeElement;
-  const candidate = activeElement as GridRuntimeTextInputTarget | null;
+  return Boolean(getRuntimeTextInputTarget(documentHost?.activeElement));
+}
+
+function getRuntimeTextInputTarget(target: unknown): GridRuntimeTextInputTarget | null {
+  const candidate = target as GridRuntimeTextInputTarget | null;
   if (
     !candidate
     || candidate.isConnected === false
     || typeof candidate.matches !== "function"
+    || !candidate.matches("input, textarea, [contenteditable='true']")
   ) {
-    return false;
+    return null;
   }
 
-  return candidate.matches("input, textarea, [contenteditable='true']");
+  return candidate;
 }
 
 function getRuntimeClipboardData(

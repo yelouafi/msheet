@@ -1414,10 +1414,7 @@ describe("grid runtime", () => {
       session,
     });
 
-    const rootInteractionModel = runtime.syncInteractionHostActions({
-      getEditorRestoreTarget: () => null,
-      restoreEditorFocus: vi.fn(),
-    });
+    const rootInteractionModel = runtime.syncInteractionHostActions();
     expect(rootInteractionModel?.rootInteractionSystem.header).toBeTruthy();
 
     rootElement.dispatch("mousedown", createTestHeaderMouseEvent({
@@ -1867,25 +1864,38 @@ describe("grid runtime", () => {
     expect(captureTarget.releasePointerCapture).toHaveBeenCalledWith(9);
   });
 
-  it("restores editor focus from renderer-owned formula reference drags", () => {
+  it("restores editor focus from renderer-owned formula reference drags", async () => {
+    const editorTarget = {
+      focus: vi.fn(),
+      isConnected: true,
+      matches: vi.fn(() => true),
+      setSelectionRange: vi.fn(),
+    };
+    const documentTarget = {
+      ...createTestEventTarget(),
+      activeElement: editorTarget,
+    };
     const runtime = createGridRuntime<
       TestRootElement,
       TestCanvasSurface,
       { kind: "overlay" }
-    >();
-    const editorTarget = { id: "editor" };
+    >({
+      getGlobalEventTarget: (target) =>
+        target === "document" ? documentTarget : null,
+    });
+    const canvasElement = createTestCanvasSurface();
     const focusGrid = vi.fn();
     const pointerDownOnCell = vi.fn();
-    const restoreEditorFocus = vi.fn();
     const session = createTestRendererSession({
       editorSelectionEnd: 5,
       editorSelectionStart: 2,
+      focusGrid,
       isFormulaMode: () => true,
       pointerDownOnCell,
     });
 
     runtime.mount({
-      canvasElement: createTestCanvasSurface(),
+      canvasElement,
       rootElement: createTestRootElement({
         height: 160,
         width: 260,
@@ -1904,25 +1914,19 @@ describe("grid runtime", () => {
       session,
     });
 
-    const cellPointer = runtime.createCellPointerInteractionHandlers({
-      closeContextMenu: vi.fn(),
-      focusGrid,
-      getEditorRestoreTarget: () => editorTarget,
-      restoreEditorFocus,
-    });
     const pointerDown = createTestCellPointerEvent({
       clientX: chrome.rowHeaderWidth + 1,
       clientY: chrome.columnHeaderHeight + 1,
     });
 
-    expect(cellPointer.onPointerDown(pointerDown)).toBe(true);
+    canvasElement.dispatch("pointerdown", pointerDown);
+    await flushRuntimeMicrotasks();
+
     expect(pointerDownOnCell).toHaveBeenCalledWith({ row: 0, col: 0 }, false, false);
     expect(pointerDown.stopPropagation).toHaveBeenCalledTimes(1);
     expect(focusGrid).not.toHaveBeenCalled();
-    expect(restoreEditorFocus).toHaveBeenCalledWith(editorTarget, {
-      end: 5,
-      start: 2,
-    });
+    expect(editorTarget.focus).toHaveBeenCalledTimes(1);
+    expect(editorTarget.setSelectionRange).toHaveBeenCalledWith(2, 5);
   });
 
   it("owns header cursor and selection drag through runtime handlers", () => {
