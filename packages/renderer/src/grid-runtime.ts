@@ -92,6 +92,9 @@ import {
   type GridSurfaceBodyOverlayPointerEvent,
 } from "./grid-surface-body-overlay-controller";
 import {
+  createGridSurfaceController,
+} from "./grid-surface-controller";
+import {
   createGridSurfaceTableSelectionController,
   type GridSurfaceTableSelectionMouseEvent,
   type GridSurfaceTableSelectionPointerEvent,
@@ -254,6 +257,15 @@ export type GridRuntimeBodyInteractionHandlers<TMouseEvent = unknown> =
 export interface GridRuntimeEditorSelectionRange {
   end: number;
   start: number;
+}
+export interface GridRuntimeInteractionHostActions<TEditorTarget = unknown> {
+  focusEditor?: () => void;
+  focusGrid?: () => void;
+  getEditorRestoreTarget?: () => TEditorTarget | null;
+  restoreEditorFocus?: (
+    target: TEditorTarget | null,
+    selectionRange: GridRuntimeEditorSelectionRange | null,
+  ) => void;
 }
 export interface GridRuntimeCellPointerInteractionInput<TEditorTarget> {
   closeContextMenu: () => void;
@@ -693,6 +705,16 @@ export interface GridRuntime<
       TCanvasMouseEvent,
       TWindowPointerEvent
     > | null,
+  ) => GridRendererRuntimeRootInteractionModel<
+    TRootMouseEvent,
+    TWindowMouseEvent,
+    TKeyboardEvent,
+    TCanvasPointerEvent,
+    TCanvasMouseEvent,
+    TWindowPointerEvent
+  > | null;
+  syncInteractionHostActions: <TEditorTarget>(
+    input: GridRuntimeInteractionHostActions<TEditorTarget> | null,
   ) => GridRendererRuntimeRootInteractionModel<
     TRootMouseEvent,
     TWindowMouseEvent,
@@ -1420,6 +1442,105 @@ export function createGridRuntime<
 
     return rootInteractionModel;
   };
+  const createRuntimeInteractionSystemInput = <TEditorTarget>(
+    hostActions: GridRuntimeInteractionHostActions<TEditorTarget>,
+  ): GridRuntimeInteractionSystemInput<
+    TRootMouseEvent,
+    TWindowMouseEvent,
+    TKeyboardEvent,
+    TCanvasPointerEvent,
+    TCanvasMouseEvent,
+    TWindowPointerEvent
+  > => {
+    type RuntimeRootInteractionInput = GridRuntimeInteractionSystemInput<
+      TRootMouseEvent,
+      TWindowMouseEvent,
+      TKeyboardEvent,
+      TCanvasPointerEvent,
+      TCanvasMouseEvent,
+      TWindowPointerEvent
+    >;
+    type RuntimeWindowDragController = GridRootWindowDragController<
+      TWindowMouseEvent,
+      TKeyboardEvent
+    >;
+    const bodyOverlay = createBodyOverlayInteractionHandlers();
+    const body = createBodyInteractionHandlers({
+      closeContextMenu,
+      focusEditor: hostActions.focusEditor,
+      focusGrid: hostActions.focusGrid,
+      openContextMenu: (action) => {
+        openContextMenu(action);
+      },
+    });
+    const cellPointer =
+      createCellPointerInteractionHandlers<TEditorTarget | null>({
+        closeContextMenu,
+        focusGrid: () => {
+          getRootFocusTarget(rootElement)?.focus();
+        },
+        getEditorRestoreTarget: () =>
+          hostActions.getEditorRestoreTarget?.() ?? null,
+        restoreEditorFocus: (target, selectionRange) => {
+          hostActions.restoreEditorFocus?.(target, selectionRange);
+        },
+      });
+    const header = createHeaderInteractionHandlers({
+      focusGrid: hostActions.focusGrid,
+      openColumnContextMenu: ({ clientX, clientY }) => {
+        openContextMenu({
+          kind: "column",
+          x: clientX,
+          y: clientY,
+        });
+      },
+      openRowContextMenu: ({ clientX, clientY }) => {
+        openContextMenu({
+          kind: "row",
+          x: clientX,
+          y: clientY,
+        });
+      },
+    });
+    const tableSelection = createTableSelectionInteractionHandlers({
+      focusGrid: hostActions.focusGrid,
+    });
+
+    return {
+      autofillDragController:
+        runtimeAutofillDragController as unknown as RuntimeWindowDragController,
+      interactionControllers: {
+        header: header as unknown as
+          RuntimeRootInteractionInput["interactionControllers"]["header"],
+        surface: createGridSurfaceController({
+          body,
+          bodyOverlay,
+          cell: cellPointer,
+          tableSelection,
+        }),
+      },
+      resizeDragController:
+        runtimeHeaderResizeDragController as unknown as
+          RuntimeWindowDragController,
+      tableResizeDragController:
+        runtimeTableResizeDragController as unknown as
+          RuntimeWindowDragController,
+    };
+  };
+  const syncInteractionHostActions = <TEditorTarget>(
+    input: GridRuntimeInteractionHostActions<TEditorTarget> | null,
+  ): GridRendererRuntimeRootInteractionModel<
+    TRootMouseEvent,
+    TWindowMouseEvent,
+    TKeyboardEvent,
+    TCanvasPointerEvent,
+    TCanvasMouseEvent,
+    TWindowPointerEvent
+  > | null => {
+    return syncInteractionSystem(
+      input ? createRuntimeInteractionSystemInput(input) : null,
+    );
+  };
   const isScrollbarOverlayVisible = () => scrollbarOverlayVisible;
   const showScrollbarOverlay = () => {
     if (status === "disposed") return false;
@@ -1756,6 +1877,7 @@ export function createGridRuntime<
     setFillPreview,
     setTableResizePreview,
     showScrollbarOverlay,
+    syncInteractionHostActions,
     syncInteractionSystem,
     subscribeRendererModel: (listener) => {
       if (status === "disposed") return () => undefined;

@@ -7,9 +7,6 @@ import { useActiveSheetLayoutMetrics } from "./layout/use-active-sheet-layout-me
 import { useDocumentFontVersion } from "./use-document-font-version";
 import { useGridKeyboardClipboardHandlers } from "./use-grid-keyboard-clipboard-handlers";
 import {
-  useGridSurfaceInteractionModel,
-} from "./use-grid-surface-interaction-model";
-import {
   getGridRootElementProps,
 } from "./grid-dom-bridge";
 import { useGridActiveCellStoreBridge } from "./use-grid-active-cell-store-bridge";
@@ -23,6 +20,10 @@ import {
   useGridRuntimeSheetOverlayModel,
 } from "./use-grid-runtime";
 import type { GridContextMenuKind } from "./grid-context-menu-types";
+import type {
+  GridRuntimeEditorSelectionRange,
+  GridRuntimeInteractionHostActions,
+} from "./spreadsheet-ui-renderer";
 import type {
   CellReadContext,
   CellReadModel,
@@ -52,7 +53,6 @@ export function useGridController() {
   });
   const {
     closeContextMenu,
-    openContextMenu,
   } = gridRuntime;
   const layout = useActiveSheetLayoutMetrics();
   const fontVersion = useDocumentFontVersion();
@@ -147,24 +147,31 @@ export function useGridController() {
     gridRuntime,
     rendererRuntimeModel,
   ]);
-  const {
-    rootInteractionInput,
-  } = useGridSurfaceInteractionModel({
-    gridRef,
-    gridRuntime,
-    onCloseContextMenu: closeContextMenu,
-    onOpenContextMenu: openContextMenu,
-    rendererModelRevision: rendererRuntimeModel,
-  });
+  const interactionHostActions = useMemo<
+    GridRuntimeInteractionHostActions<Element>
+  >(
+    () => ({
+      focusEditor: () => {
+        useSpreadsheetStore.getState().focusEditor();
+      },
+      focusGrid: () => {
+        useSpreadsheetStore.getState().focusGrid();
+      },
+      getEditorRestoreTarget: () =>
+        globalThis.document?.activeElement ?? null,
+      restoreEditorFocus,
+    }),
+    [],
+  );
   useLayoutEffect(() => {
-    gridRuntime.syncInteractionSystem(rootInteractionInput);
+    gridRuntime.syncInteractionHostActions(interactionHostActions);
 
     return () => {
-      gridRuntime.syncInteractionSystem(null);
+      gridRuntime.syncInteractionHostActions(null);
     };
   }, [
     gridRuntime,
-    rootInteractionInput,
+    interactionHostActions,
   ]);
   useLayoutEffect(() => {
     gridRuntime.syncHostState({
@@ -192,4 +199,22 @@ export function useGridController() {
       model: rendererRuntimeModel.viewportCanvasModel,
     },
   };
+}
+
+function restoreEditorFocus(
+  target: Element | null,
+  selectionRange: GridRuntimeEditorSelectionRange | null,
+) {
+  if (!(target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement)) {
+    return;
+  }
+
+  requestAnimationFrame(() => {
+    if (!target.isConnected) return;
+    target.focus();
+
+    if (selectionRange && typeof target.setSelectionRange === "function") {
+      target.setSelectionRange(selectionRange.start, selectionRange.end);
+    }
+  });
 }

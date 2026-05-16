@@ -1147,6 +1147,77 @@ describe("grid runtime", () => {
     expect(rootMouseEvents).toHaveLength(2);
   });
 
+  it("assembles and syncs the interaction system from host actions", () => {
+    const runtime = createGridRuntime<
+      TestRootElement,
+      TestCanvasSurface,
+      { kind: "overlay" },
+      TestPointerEvent,
+      TestMouseEvent,
+      TestWindowPointerEvent,
+      TestRootMouseEvent,
+      TestWindowMouseEvent,
+      TestKeyboardEvent,
+      TestClipboardEvent
+    >({
+      getViewportFallbackSize: () => ({
+        height: 160,
+        width: 260,
+      }),
+    });
+    const rootElement = createTestRootElement({
+      height: 160,
+      width: 260,
+    });
+    const canvasElement = createTestCanvasSurface();
+    const focusGrid = vi.fn();
+    const selectColumnHeader = vi.fn(() => true);
+    const session = createTestRendererSession({
+      selectColumnHeader,
+    });
+
+    runtime.mount({
+      canvasElement,
+      rootElement,
+    });
+    runtime.syncWindowHostState({ attached: true });
+    runtime.updateFromSession({
+      chrome,
+      cols: 4,
+      layout: buildGridLayoutMetrics({
+        cols: 4,
+        defaultColumnWidth: 100,
+        defaultRowHeight: 24,
+        rows: 4,
+      }),
+      rows: 4,
+      session,
+    });
+
+    const rootInteractionModel = runtime.syncInteractionHostActions({
+      focusEditor: vi.fn(),
+      focusGrid,
+      getEditorRestoreTarget: () => null,
+      restoreEditorFocus: vi.fn(),
+    });
+    expect(rootInteractionModel?.rootInteractionSystem.header).toBeTruthy();
+
+    rootElement.dispatch("mousedown", createTestHeaderMouseEvent({
+      clientX: chrome.rowHeaderWidth + 50,
+      clientY: 8,
+    }));
+    expect(selectColumnHeader).toHaveBeenCalledWith(0, 4, false, false);
+    expect(focusGrid).toHaveBeenCalledTimes(1);
+    expect(rootElement.getFocusCount()).toBe(1);
+
+    expect(runtime.syncInteractionHostActions(null)).toBeNull();
+    rootElement.dispatch("mousedown", createTestHeaderMouseEvent({
+      clientX: chrome.rowHeaderWidth + 50,
+      clientY: 8,
+    }));
+    expect(selectColumnHeader).toHaveBeenCalledTimes(1);
+  });
+
   it("owns body overlay cursor updates through runtime handlers", () => {
     const runtime = createGridRuntime<
       TestRootElement,
