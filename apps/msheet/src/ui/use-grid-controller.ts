@@ -8,10 +8,10 @@ import { useDocumentFontVersion } from "./use-document-font-version";
 import { useGridKeyboardClipboardHandlers } from "./use-grid-keyboard-clipboard-handlers";
 import { useGridResize } from "./use-grid-resize";
 import {
-  type GridHeaderResizeController,
   useGridSurfaceDragModel,
   useGridSurfaceInteractionModel,
 } from "./use-grid-surface-interaction-model";
+import type { GridHeaderResizeController } from "./use-grid-runtime-action-bridge";
 import {
   getGridRootElementProps,
 } from "./grid-dom-bridge";

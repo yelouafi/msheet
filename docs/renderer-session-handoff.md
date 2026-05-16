@@ -1,6 +1,6 @@
 # Renderer / Session Handoff
 
-Updated: 2026-05-15
+Updated: 2026-05-16
 
 ## Why This Exists
 
@@ -266,7 +266,7 @@ Now that the first argument is honest, inspect the remaining params:
 - `fillPreview`: no longer passed into `createGridRendererInputFromSession`; the grid runtime owns this drag preview state and refreshes/repaints its renderer model when the autofill drag controller updates it.
 - `freeze`: no longer passed separately into `createGridRendererInputFromSession`; renderer input now uses `gridWindow.renderTransaction.freeze`. The active-sheet freeze metrics are derived by renderer/session helpers when building the window-state input.
 - `gridWindow` and `layout`: React no longer hosts the window hook or calls `createGridRendererInputFromSession(...)` directly. It calls `gridRuntime.updateFromSession(...)` with session, layout, and row/column counts. Renderer/runtime now derives the window model, renderer input, scrollbar model, default grid chrome dimensions, default overscan, default virtual-scroll point host, and surface point resolver. Viewport changes refresh the renderer model inside runtime and React reads the refreshed model through `runtime.subscribeRendererModel(...)`.
-- `interaction system`: React no longer passes point models, interaction resolvers, or selection into the interaction assembly path. Runtime exposes point accessors for drag hooks, creates the surface-interaction model from the current renderer model, and owns `syncInteractionSystem(...)` for composing/attaching the root interaction system. Runtime also owns body double-click target lookup, body context-menu target derivation, cell pointer drag capture/lifecycle/final-target lookup, header hover/context/double-click/mouse-down hit testing, header selection-drag lifecycle, body-overlay fill-handle/table-resize hover and pointer-down handling, table-selection hover/pointer-down hit testing, and the body/table/header cursor overrides. React still creates app-specific callbacks for cell edit, grid focus, menu opening/preparation, table-selection range mutation, cell pointer session mutation, header selection/resize/menu actions, and DOM editor-focus restoration because those paths still call app/session bridges or browser DOM APIs. Formula-mode, selection, and hit geometry are read by the runtime from session/model state.
+- `interaction system`: React no longer passes point models, interaction resolvers, or selection into the interaction assembly path. Runtime exposes point accessors for drag hooks, creates the surface-interaction model from the current renderer model, and owns `syncInteractionSystem(...)` for composing/attaching the root interaction system. Runtime also owns body double-click target lookup, body context-menu target derivation, cell pointer drag capture/lifecycle/final-target lookup, header hover/context/double-click/mouse-down hit testing, header selection-drag lifecycle, body-overlay fill-handle/table-resize hover and pointer-down handling, table-selection hover/pointer-down hit testing, and the body/table/header cursor overrides. React still creates app-specific callbacks for cell edit, grid focus, menu opening/preparation, table-selection range mutation, cell pointer session mutation, header selection/resize/menu actions, and DOM editor-focus restoration because those paths still call app/session bridges or browser DOM APIs. Those callbacks are now isolated in `use-grid-runtime-action-bridge.ts` as grouped runtime action inputs (`body`, `cellPointer`, `header`, `tableSelection`), so `use-grid-surface-interaction-model.ts` only asks the runtime to create handlers and assemble the root interaction input. Formula-mode, selection, and hit geometry are read by the runtime from session/model state.
 - `tableResizePreview`: no longer passed into `createGridRendererInputFromSession`; the grid runtime owns this drag preview state and refreshes/repaints its renderer model when the table-resize drag controller updates it.
 
 Do this after the raw-session step, otherwise we risk moving in circles.
@@ -439,7 +439,10 @@ UI/webview tests should cover only integration risks, such as buttons appearing 
   Runtime owner for canvas mounting, session-to-renderer updates, viewport/scroll state, renderer-model refreshes, interaction assembly, and runtime-owned drag previews.
 
 - `apps/msheet/src/ui/use-grid-surface-interaction-model.ts`
-  Transitional React wiring that creates the remaining app-specific interaction controllers and passes them into the runtime/root interaction system.
+  Transitional React wiring that asks runtime to create interaction handlers and passes them into the runtime/root interaction system.
+
+- `apps/msheet/src/ui/use-grid-runtime-action-bridge.ts`
+  Transitional app/session side-effect bridge for runtime interaction intents. It groups the remaining host actions by surface area: body, cell pointer, header, and table selection.
 
 - `apps/msheet/src/ui/use-conditional-format-reference-editing.ts`
   Current source of conditional-format reference editing DOM/focus events.
