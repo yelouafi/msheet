@@ -11,6 +11,7 @@ import { createTableFromReference } from "../../store/create-table-dialog-model"
 import { defineNamedRange } from "../../store/formula-name-box-model";
 import { getFormulaAssistState, setFormulaAutocompleteIndex } from "../../store/formula-assist-model";
 import { applyBorderPreset } from "../../store/toolbar-border-model";
+import { undo } from "../../store/toolbar-history-model";
 import { mergeSelectedCells } from "../../store/toolbar-merge-model";
 import {
   commitEdit,
@@ -2723,7 +2724,7 @@ describe("Spreadsheet DOM interactions", () => {
     });
 
     act(() => {
-      useSpreadsheetStore.getState().undo();
+      undo();
     });
 
     await waitFor(() => {

@@ -214,10 +214,6 @@ export interface SpreadsheetStore {
   insertClipboardCells: (shift?: SpreadsheetClipboardInsertShift) => void;
   pasteSpecial: (mode: SpreadsheetPasteSpecialMode) => void;
 
-  // History actions
-  undo: () => void;
-  redo: () => void;
-
   // Helpers
   getActiveSheet: () => Worksheet;
   getCellData: (sheetId: string, row: number, col: number) => CellData | undefined;

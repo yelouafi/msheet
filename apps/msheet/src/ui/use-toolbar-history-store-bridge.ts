@@ -1,33 +1,27 @@
 import { useCallback } from "react";
-import { useSpreadsheetStore } from "../store/spreadsheet-store";
+import { redo as redoCommand, undo as undoCommand } from "../store/toolbar-history-model";
 import { useGridFocusReturn } from "./use-grid-focus-return";
 
-type SpreadsheetStoreState = ReturnType<typeof useSpreadsheetStore.getState>;
-
 export interface ToolbarHistoryStoreBridge {
-  redo: SpreadsheetStoreState["redo"];
-  undo: SpreadsheetStoreState["undo"];
+  redo: () => void;
+  undo: () => void;
 }
 
 export function useToolbarHistoryStoreBridge(): ToolbarHistoryStoreBridge {
-  const rawUndo = useSpreadsheetStore((state) => state.undo);
-  const rawRedo = useSpreadsheetStore((state) => state.redo);
   const returnFocusToGrid = useGridFocusReturn();
   const undo = useCallback<ToolbarHistoryStoreBridge["undo"]>(
-    (...args) => {
-      const result = rawUndo(...args);
+    () => {
+      undoCommand();
       returnFocusToGrid();
-      return result;
     },
-    [rawUndo, returnFocusToGrid],
+    [returnFocusToGrid],
   );
   const redo = useCallback<ToolbarHistoryStoreBridge["redo"]>(
-    (...args) => {
-      const result = rawRedo(...args);
+    () => {
+      redoCommand();
       returnFocusToGrid();
-      return result;
     },
-    [rawRedo, returnFocusToGrid],
+    [returnFocusToGrid],
   );
 
   return {
