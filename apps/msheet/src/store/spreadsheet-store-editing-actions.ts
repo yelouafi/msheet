@@ -14,8 +14,6 @@ type SpreadsheetStoreEditingActions = Pick<
   | "insertText"
   | "getSelectionLabel"
   | "getSelectionNameBoxLabel"
-  | "getFormulaArgumentSeparator"
-  | "getFormulaBarDisplayValue"
   | "handleGridKey"
   | "handleEditorKey"
   | "pointerDownOnCell"
@@ -96,8 +94,6 @@ export function createSpreadsheetStoreEditingActions({
     },
     getSelectionLabel: () => session.getSelectionLabel(),
     getSelectionNameBoxLabel: () => session.getSelectionNameBoxLabel(),
-    getFormulaArgumentSeparator: () => session.getFormulaArgumentSeparator(),
-    getFormulaBarDisplayValue: () => session.getFormulaBarDisplayValue(),
     handleGridKey: (input) => {
       const handled = interaction.handleGridKey(input);
       if (handled) {

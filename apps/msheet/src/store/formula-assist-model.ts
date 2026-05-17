@@ -8,6 +8,14 @@ export function getFormulaAssistState() {
   return session.getFormulaAssistState();
 }
 
+export function getFormulaArgumentSeparator(): string {
+  return session.getFormulaArgumentSeparator();
+}
+
+export function getFormulaBarDisplayValue(): string {
+  return session.getFormulaBarDisplayValue();
+}
+
 export function setFormulaAutocompleteIndex(index: number): void {
   session.setFormulaAutocompleteIndex(index);
 }

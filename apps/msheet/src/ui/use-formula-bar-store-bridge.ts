@@ -1,7 +1,9 @@
 import {
   applyFormulaAutocomplete,
   applyFormulaSignatureOption,
+  getFormulaArgumentSeparator,
   getFormulaAssistModel,
+  getFormulaBarDisplayValue,
   setFormulaAutocompleteIndex,
   setFormulaSignatureOptionIndex,
 } from "../store/formula-assist-model";
@@ -17,10 +19,10 @@ export function useFormulaBarStoreBridge() {
     activeSheetId: store.activeSheetId,
     applyFormulaAutocomplete,
     applyFormulaSignatureOption,
-    argumentSeparator: formulaAssist.argumentSeparator,
+    argumentSeparator: getFormulaArgumentSeparator(),
     defineNamedRange: store.defineNamedRange,
     displayLanguage: store.displayLanguage,
-    displayValue: store.getFormulaBarDisplayValue(),
+    displayValue: getFormulaBarDisplayValue(),
     editingCell: store.editingCell,
     editingSheetId: store.editingSheetId,
     editorSelectionEnd: store.editorSelectionEnd,

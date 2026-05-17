@@ -217,8 +217,6 @@ export interface SpreadsheetStore {
   insertText: (text: string) => void;
   getSelectionLabel: () => string;
   getSelectionNameBoxLabel: () => string;
-  getFormulaArgumentSeparator: () => string;
-  getFormulaBarDisplayValue: () => string;
   getCreateTableRangeLabel: () => string;
   handleGridKey: (input: KeyInput) => boolean;
   handleEditorKey: (input: KeyInput, surface: EditorSurface) => boolean;
