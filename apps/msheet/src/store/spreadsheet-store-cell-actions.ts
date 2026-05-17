@@ -16,7 +16,6 @@ type SpreadsheetStoreCellActions = Pick<
   | "removeTable"
   | "removeTableDuplicates"
   | "sortTableByColumns"
-  | "formatSelectedCells"
   | "setActiveCell"
   | "setSelection"
   | "addSelectionRange"
@@ -115,10 +114,6 @@ export function createSpreadsheetStoreCellActions(
         hideClipboardOverlay();
       }
       return result;
-    },
-    formatSelectedCells: (format) => {
-      session.formatSelectedCells(format);
-      hideClipboardOverlay();
     },
     setActiveCell: (coord) => {
       session.setActiveCell(coord);

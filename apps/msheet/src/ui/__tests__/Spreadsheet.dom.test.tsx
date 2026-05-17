@@ -11,6 +11,7 @@ import { createTableFromReference } from "../../store/create-table-dialog-model"
 import { defineNamedRange } from "../../store/formula-name-box-model";
 import { getFormulaAssistState, setFormulaAutocompleteIndex } from "../../store/formula-assist-model";
 import { applyBorderPreset } from "../../store/toolbar-border-model";
+import { formatSelectedCells } from "../../store/toolbar-formatting-model";
 import { undo } from "../../store/toolbar-history-model";
 import { mergeSelectedCells } from "../../store/toolbar-merge-model";
 import {
@@ -1952,9 +1953,9 @@ describe("Spreadsheet DOM interactions", () => {
       store.setCellInput(3, 0, "P3");
 
       store.setSelection({ row: 1, col: 0 }, { row: 1, col: 0 });
-      store.formatSelectedCells({ bgColor: "#34A853" });
+      formatSelectedCells({ bgColor: "#34A853" });
       store.setSelection({ row: 3, col: 0 }, { row: 3, col: 0 });
-      store.formatSelectedCells({ bgColor: "#34A853" });
+      formatSelectedCells({ bgColor: "#34A853" });
       store.setSelection({ row: 0, col: 0 }, { row: 3, col: 0 });
     });
 
@@ -2005,7 +2006,7 @@ describe("Spreadsheet DOM interactions", () => {
       store.setCellInput(3, 0, "P3");
 
       store.setSelection({ row: 1, col: 0 }, { row: 1, col: 0 });
-      store.formatSelectedCells({ bgColor: "#34A853" });
+      formatSelectedCells({ bgColor: "#34A853" });
       store.setSelection({ row: 0, col: 0 }, { row: 3, col: 0 });
     });
 
@@ -2063,7 +2064,7 @@ describe("Spreadsheet DOM interactions", () => {
       store.setCellInput(3, 0, "Closed");
 
       store.setSelection({ row: 2, col: 0 }, { row: 2, col: 0 });
-      store.formatSelectedCells({ bgColor: "#34A853" });
+      formatSelectedCells({ bgColor: "#34A853" });
       store.setSelection({ row: 0, col: 0 }, { row: 3, col: 0 });
     });
 
@@ -6035,7 +6036,7 @@ describe("Spreadsheet DOM interactions", () => {
       store.setCellInput(0, 0, "120000");
       store.setCellInput(1, 0, "=A1/1,3");
       store.setSelection({ row: 1, col: 0 }, { row: 1, col: 0 });
-      store.formatSelectedCells({ displayFormat: "#,##0.00" });
+      formatSelectedCells({ displayFormat: "#,##0.00" });
     });
 
     clickCell(container, 1, 0);
@@ -6171,7 +6172,7 @@ describe("Spreadsheet DOM interactions", () => {
       act(() => {
         const store = useSpreadsheetStore.getState();
         store.setCellInput(0, 0, "Hello");
-        store.formatSelectedCells({ fontFamily: "Montserrat, sans-serif" });
+        formatSelectedCells({ fontFamily: "Montserrat, sans-serif" });
       });
 
       await waitFor(() => {
@@ -8669,7 +8670,7 @@ describe("Spreadsheet DOM interactions", () => {
     act(() => {
       const store = useSpreadsheetStore.getState();
       store.setCellInput(0, 0, "1000.12");
-      store.formatSelectedCells({
+      formatSelectedCells({
         bold: true,
         bgColor: "#ff00ff",
         displayFormat: "0.00E+00",
@@ -8706,7 +8707,7 @@ describe("Spreadsheet DOM interactions", () => {
     act(() => {
       const store = useSpreadsheetStore.getState();
       store.setCellInput(0, 0, "1000.12");
-      store.formatSelectedCells({
+      formatSelectedCells({
         bold: true,
         bgColor: "#ff00ff",
       });
@@ -8751,7 +8752,7 @@ describe("Spreadsheet DOM interactions", () => {
     act(() => {
       const store = useSpreadsheetStore.getState();
       store.setSelection({ row: 0, col: 0 }, { row: 1, col: 0 });
-      store.formatSelectedCells({ bgColor: "#ff00ff" });
+      formatSelectedCells({ bgColor: "#ff00ff" });
       store.setSelection({ row: 0, col: 1 }, { row: 0, col: 1 });
     });
 
@@ -8770,7 +8771,7 @@ describe("Spreadsheet DOM interactions", () => {
     act(() => {
       const store = useSpreadsheetStore.getState();
       store.setSelection({ row: 0, col: 0 }, { row: 1, col: 0 });
-      store.formatSelectedCells({ bgColor: "#ff00ff" });
+      formatSelectedCells({ bgColor: "#ff00ff" });
     });
 
     await waitFor(() => {
@@ -8833,7 +8834,7 @@ describe("Spreadsheet DOM interactions", () => {
     expect(useSpreadsheetStore.getState().getActiveSheet().rowHeights[0]).toBeUndefined();
 
     act(() => {
-      useSpreadsheetStore.getState().formatSelectedCells({ wrapStyle: "wrap" });
+      formatSelectedCells({ wrapStyle: "wrap" });
     });
 
     await waitFor(() => {
@@ -8849,7 +8850,7 @@ describe("Spreadsheet DOM interactions", () => {
       store.setCellInput(0, 0, "hello world");
       store.setColumnWidth(0, 48);
       store.setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
-      store.formatSelectedCells({ wrapStyle: "wrap" });
+      formatSelectedCells({ wrapStyle: "wrap" });
     });
 
     await waitFor(() => {
@@ -8873,7 +8874,7 @@ describe("Spreadsheet DOM interactions", () => {
       store.setCellInput(0, 0, "hello world");
       store.setColumnWidth(0, 72);
       store.setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
-      store.formatSelectedCells({ wrapStyle: "wrap" });
+      formatSelectedCells({ wrapStyle: "wrap" });
     });
 
     await waitFor(() => {
@@ -8881,7 +8882,7 @@ describe("Spreadsheet DOM interactions", () => {
     });
 
     act(() => {
-      useSpreadsheetStore.getState().formatSelectedCells({ fontSize: 18 });
+      formatSelectedCells({ fontSize: 18 });
     });
 
     await waitFor(() => {
@@ -8901,7 +8902,7 @@ describe("Spreadsheet DOM interactions", () => {
     expect(useSpreadsheetStore.getState().getActiveSheet().rowHeights[0]).toBeUndefined();
 
     act(() => {
-      useSpreadsheetStore.getState().formatSelectedCells({ fontSize: 24 });
+      formatSelectedCells({ fontSize: 24 });
     });
 
     await waitFor(() => {
@@ -8916,7 +8917,7 @@ describe("Spreadsheet DOM interactions", () => {
       const store = useSpreadsheetStore.getState();
       store.setCellInput(0, 0, "Hello");
       store.setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
-      store.formatSelectedCells({
+      formatSelectedCells({
         align: "right",
         bold: true,
         italic: true,
@@ -8968,7 +8969,7 @@ describe("Spreadsheet DOM interactions", () => {
       store.setCellInput(0, 0, "salut");
       store.setRowHeight(0, 60);
       store.setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
-      store.formatSelectedCells({ verticalAlign: "top" });
+      formatSelectedCells({ verticalAlign: "top" });
       doubleClickCell({ row: 0, col: 0 });
     });
 
@@ -8979,9 +8980,8 @@ describe("Spreadsheet DOM interactions", () => {
     });
 
     act(() => {
-      const store = useSpreadsheetStore.getState();
       commitEdit();
-      store.formatSelectedCells({ verticalAlign: "bottom" });
+      formatSelectedCells({ verticalAlign: "bottom" });
       doubleClickCell({ row: 0, col: 0 });
     });
 
@@ -9017,7 +9017,7 @@ describe("Spreadsheet DOM interactions", () => {
 
     act(() => {
       useSpreadsheetStore.getState().setColumnWidth(0, 72);
-      useSpreadsheetStore.getState().formatSelectedCells({ wrapStyle: "wrap" });
+      formatSelectedCells({ wrapStyle: "wrap" });
     });
 
     (grid as HTMLDivElement).focus();

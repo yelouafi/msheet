@@ -6,6 +6,7 @@ import {
   useActiveCellValue,
 } from "../store/toolbar-selectors";
 import { useSpreadsheetStore } from "../store/spreadsheet-store";
+import { formatSelectedCells as formatSelectedCellsCommand } from "../store/toolbar-formatting-model";
 import { CELL_TEXT_SIZE } from "./cell-text-layout";
 import type {
   CellData,
@@ -30,7 +31,7 @@ export interface ToolbarFormattingStoreBridge {
   currentWrapStyle: CellWrapStyle;
   dateOrderPreference: SpreadsheetSettings["dateOrderPreference"];
   decimalSeparator: SpreadsheetSettings["decimalSeparator"];
-  formatSelectedCells: SpreadsheetStoreState["formatSelectedCells"];
+  formatSelectedCells: (format: Partial<CellFormat>) => void;
   functionLanguage: SpreadsheetSettings["functionLanguage"];
   locale: SpreadsheetSettings["locale"];
   rememberCustomColor: SpreadsheetStoreState["rememberCustomColor"];
@@ -44,7 +45,6 @@ export function useToolbarFormattingStoreBridge(): ToolbarFormattingStoreBridge 
   const currencySymbol = useSpreadsheetStore((state) => state.currencySymbol);
   const locale = useSpreadsheetStore((state) => state.locale);
   const functionLanguage = useSpreadsheetStore((state) => state.functionLanguage);
-  const rawFormatSelectedCells = useSpreadsheetStore((state) => state.formatSelectedCells);
   const customColors = useSpreadsheetStore((state) => state.customColors);
   const rememberCustomColor = useSpreadsheetStore((state) => state.rememberCustomColor);
   const returnFocusToGrid = useGridFocusReturn();
@@ -65,10 +65,10 @@ export function useToolbarFormattingStoreBridge(): ToolbarFormattingStoreBridge 
   }, [activeCellInput, activeCellValue, activeCellFormat]);
   const formatSelectedCells = useCallback<ToolbarFormattingStoreBridge["formatSelectedCells"]>(
     (format) => {
-      rawFormatSelectedCells(format);
+      formatSelectedCellsCommand(format);
       returnFocusToGrid();
     },
-    [rawFormatSelectedCells, returnFocusToGrid],
+    [returnFocusToGrid],
   );
 
   return {
