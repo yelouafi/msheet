@@ -13,7 +13,6 @@ import type {
 } from "./spreadsheet-store-types";
 import { createSpreadsheetStoreCellActions } from "./spreadsheet-store-cell-actions";
 import { createSpreadsheetStoreClipboardActions } from "./spreadsheet-store-clipboard-actions";
-import { createSpreadsheetStoreConditionalFormatActions } from "./spreadsheet-store-conditional-format-actions";
 import { createSpreadsheetStoreFilterActions } from "./spreadsheet-store-filter-actions";
 import { createSpreadsheetStoreStructureActions } from "./spreadsheet-store-structure-actions";
 import { loadPersistedDisplayLanguage, savePersistedDisplayLanguage } from "./display-language-persistence";
@@ -107,7 +106,6 @@ export const useSpreadsheetStore = create<SpreadsheetStore>((set, _get) => {
       hideClipboardOverlay();
     },
     ...createSpreadsheetStoreCellActions(hideClipboardOverlay),
-    ...createSpreadsheetStoreConditionalFormatActions(hideClipboardOverlay),
 
     ...createSpreadsheetStoreStructureActions(hideClipboardOverlay),
     ...createSpreadsheetStoreFilterActions(hideClipboardOverlay),

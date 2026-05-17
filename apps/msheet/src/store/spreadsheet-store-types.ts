@@ -2,12 +2,9 @@ import type {
   BorderLineStyle,
   CellCoord,
   CellData,
-  CellFormat,
-  ConditionalFormatCondition,
   FilterHeaderMenuCommand,
   NamedRange,
   RectBounds,
-  SelectionRange,
   SelectionState,
   SessionState,
   SpreadsheetClipboardInsertShift,
@@ -111,50 +108,6 @@ export interface SpreadsheetStore {
   ) => SpreadsheetTableSortResult | null;
   canEditActiveTableRows: () => boolean;
   canEditActiveTableColumns: () => boolean;
-  addConditionalFormatRule: (
-    condition: ConditionalFormatCondition,
-    format: Partial<CellFormat>,
-    ranges?: SelectionRange[],
-    stopIfTrue?: boolean,
-  ) => boolean;
-  addCellValueConditionalFormatRule: (
-    condition: ConditionalFormatCondition,
-    format: Partial<CellFormat>,
-    ranges?: SelectionRange[],
-    stopIfTrue?: boolean,
-  ) => boolean;
-  addGreaterThanConditionalFormatRule: (
-    value: number,
-    format: Partial<CellFormat>,
-    ranges?: SelectionRange[],
-    stopIfTrue?: boolean,
-  ) => boolean;
-  updateConditionalFormatRule: (
-    ruleId: string,
-    condition: ConditionalFormatCondition,
-    format: Partial<CellFormat>,
-    ranges?: SelectionRange[],
-    stopIfTrue?: boolean,
-  ) => boolean;
-  updateCellValueConditionalFormatRule: (
-    ruleId: string,
-    condition: ConditionalFormatCondition,
-    format: Partial<CellFormat>,
-    ranges?: SelectionRange[],
-    stopIfTrue?: boolean,
-  ) => boolean;
-  updateGreaterThanConditionalFormatRule: (
-    ruleId: string,
-    value: number,
-    format: Partial<CellFormat>,
-    ranges?: SelectionRange[],
-    stopIfTrue?: boolean,
-  ) => boolean;
-  duplicateConditionalFormatRule: (ruleId: string) => boolean;
-  deleteConditionalFormatRule: (ruleId: string) => boolean;
-  clearSelectedConditionalFormatRules: () => boolean;
-  clearAllConditionalFormatRules: () => boolean;
-  moveConditionalFormatRule: (ruleId: string, direction: "up" | "down") => boolean;
 
   // Selection actions
   setActiveCell: (coord: CellCoord) => void;

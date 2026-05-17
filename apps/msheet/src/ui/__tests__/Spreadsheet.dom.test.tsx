@@ -7,6 +7,10 @@ import { Profiler } from "react";
 import { Spreadsheet } from "../Spreadsheet";
 import { ConditionalFormatPanel } from "../ConditionalFormatPanel";
 import { initializeSpreadsheetStore, resetSpreadsheetStore, useSpreadsheetStore } from "../../store/spreadsheet-store";
+import {
+  addConditionalFormatRule,
+  addGreaterThanConditionalFormatRule,
+} from "../../store/conditional-format-rule-command-model";
 import { createTableFromReference } from "../../store/create-table-dialog-model";
 import { defineNamedRange } from "../../store/formula-name-box-model";
 import { getFormulaAssistState, setFormulaAutocompleteIndex } from "../../store/formula-assist-model";
@@ -7900,7 +7904,7 @@ describe("Spreadsheet DOM interactions", () => {
       const store = useSpreadsheetStore.getState();
       store.setSettings({ locale: "fr-FR", functionLanguage: "en", decimalSeparator: "," });
       store.setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
-      store.addConditionalFormatRule(
+      addConditionalFormatRule(
         {
           type: "cellValue",
           operator: "greaterThan",
@@ -7937,7 +7941,7 @@ describe("Spreadsheet DOM interactions", () => {
       const store = useSpreadsheetStore.getState();
       store.setSettings({ locale: "fr-FR", functionLanguage: "en", decimalSeparator: "," });
       store.setSelection({ row: 0, col: 0 }, { row: 1, col: 0 });
-      store.addConditionalFormatRule(
+      addConditionalFormatRule(
         {
           type: "formula",
           formula: "=SUM(A1,B1)>1.5",
@@ -8136,12 +8140,12 @@ describe("Spreadsheet DOM interactions", () => {
       const store = useSpreadsheetStore.getState();
       store.setCellInput(0, 0, "9");
       store.setCellInput(0, 1, "9");
-      store.addGreaterThanConditionalFormatRule(
+      addGreaterThanConditionalFormatRule(
         5,
         { bgColor: "#fce8e6" },
         [{ start: { row: 0, col: 0 }, end: { row: 0, col: 0 } }],
       );
-      store.addGreaterThanConditionalFormatRule(
+      addGreaterThanConditionalFormatRule(
         7,
         { bgColor: "#d7f4df" },
         [{ start: { row: 0, col: 1 }, end: { row: 0, col: 1 } }],
@@ -8183,7 +8187,7 @@ describe("Spreadsheet DOM interactions", () => {
       store.setCellInput(0, 0, "9");
       store.setCellInput(0, 1, "4");
       store.setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
-      store.addGreaterThanConditionalFormatRule(5, {
+      addGreaterThanConditionalFormatRule(5, {
         bgColor: "#fce8e6",
         textColor: "#a50e0e",
       });
@@ -8230,7 +8234,7 @@ describe("Spreadsheet DOM interactions", () => {
       store.setCellInput(0, 0, "9");
       store.setCellInput(0, 1, "9");
       store.setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
-      store.addGreaterThanConditionalFormatRule(5, {
+      addGreaterThanConditionalFormatRule(5, {
         bgColor: "#fce8e6",
         textColor: "#a50e0e",
       });
@@ -8282,7 +8286,7 @@ describe("Spreadsheet DOM interactions", () => {
       const store = useSpreadsheetStore.getState();
       store.setCellInput(0, 0, "9");
       store.setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
-      store.addGreaterThanConditionalFormatRule(5, {
+      addGreaterThanConditionalFormatRule(5, {
         bgColor: "#fce8e6",
         textColor: "#a50e0e",
         italic: true,
@@ -8290,7 +8294,7 @@ describe("Spreadsheet DOM interactions", () => {
         fontSize: 18,
         wrapStyle: "wrap",
       });
-      store.addGreaterThanConditionalFormatRule(3, {
+      addGreaterThanConditionalFormatRule(3, {
         bgColor: "#d7f4df",
         textColor: "#0b8043",
       });
@@ -8366,7 +8370,7 @@ describe("Spreadsheet DOM interactions", () => {
       store.setCellInput(0, 0, "9");
       store.setCellInput(0, 1, "9");
       store.setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
-      store.addGreaterThanConditionalFormatRule(5, {
+      addGreaterThanConditionalFormatRule(5, {
         bgColor: "#fce8e6",
       });
       store.setSelection({ row: 0, col: 1 }, { row: 0, col: 1 });
@@ -8407,10 +8411,10 @@ describe("Spreadsheet DOM interactions", () => {
       const store = useSpreadsheetStore.getState();
       store.setCellInput(0, 0, "9");
       store.setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
-      store.addGreaterThanConditionalFormatRule(5, {
+      addGreaterThanConditionalFormatRule(5, {
         bgColor: "#fce8e6",
       });
-      store.addGreaterThanConditionalFormatRule(3, {
+      addGreaterThanConditionalFormatRule(3, {
         textColor: "#0b8043",
       });
     });
@@ -8442,7 +8446,7 @@ describe("Spreadsheet DOM interactions", () => {
       const store = useSpreadsheetStore.getState();
       store.setCellInput(0, 0, "9");
       store.setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
-      store.addGreaterThanConditionalFormatRule(5, {
+      addGreaterThanConditionalFormatRule(5, {
         bold: true,
         fontFamily: "Georgia, serif",
         fontSize: 18,
@@ -8492,7 +8496,7 @@ describe("Spreadsheet DOM interactions", () => {
       const store = useSpreadsheetStore.getState();
       store.setCellInput(0, 0, "9");
       store.setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
-      store.addGreaterThanConditionalFormatRule(5, {
+      addGreaterThanConditionalFormatRule(5, {
         bgColor: "#fce8e6",
         textColor: "#a50e0e",
         bold: true,
@@ -8525,7 +8529,7 @@ describe("Spreadsheet DOM interactions", () => {
       const store = useSpreadsheetStore.getState();
       store.setCellInput(0, 0, "9");
       store.setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
-      store.addGreaterThanConditionalFormatRule(5, {
+      addGreaterThanConditionalFormatRule(5, {
         bgColor: "#fce8e6",
         textColor: "#a50e0e",
       }, undefined, true);
@@ -8676,7 +8680,7 @@ describe("Spreadsheet DOM interactions", () => {
         displayFormat: "0.00E+00",
       });
       applyBorderPreset("all");
-      store.addGreaterThanConditionalFormatRule(500, { textColor: "#0b8043" });
+      addGreaterThanConditionalFormatRule(500, { textColor: "#0b8043" });
     });
 
     clickCell(container, 0, 0);
@@ -8712,7 +8716,7 @@ describe("Spreadsheet DOM interactions", () => {
         bgColor: "#ff00ff",
       });
       applyBorderPreset("all");
-      store.addGreaterThanConditionalFormatRule(500, { textColor: "#0b8043" });
+      addGreaterThanConditionalFormatRule(500, { textColor: "#0b8043" });
     });
 
     clickCell(container, 0, 0);
