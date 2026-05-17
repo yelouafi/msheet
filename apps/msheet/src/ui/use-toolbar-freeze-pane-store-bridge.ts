@@ -1,3 +1,9 @@
+import {
+  freezeFirstColumn,
+  freezePanesAtActiveCell,
+  freezeTopRow,
+  unfreezePanes,
+} from "../store/toolbar-freeze-pane-model";
 import { useSpreadsheetStore } from "../store/spreadsheet-store";
 
 export interface ToolbarFreezePaneStoreBridge {
@@ -16,10 +22,6 @@ export function useToolbarFreezePaneStoreBridge(): ToolbarFreezePaneStoreBridge 
   const frozenColumns = useSpreadsheetStore((state) =>
     state.sheets[state.activeSheetId]?.frozenColumns ?? 0
   );
-  const freezeTopRow = useSpreadsheetStore((state) => state.freezeTopRow);
-  const freezeFirstColumn = useSpreadsheetStore((state) => state.freezeFirstColumn);
-  const freezePanesAtActiveCell = useSpreadsheetStore((state) => state.freezePanesAtActiveCell);
-  const unfreezePanes = useSpreadsheetStore((state) => state.unfreezePanes);
 
   return {
     frozenColumns,

@@ -170,10 +170,6 @@ export interface SpreadsheetStore {
   removeSheet: (sheetId: string) => void;
   renameSheet: (sheetId: string, name: string) => void;
   setActiveSheet: (sheetId: string) => void;
-  freezeTopRow: () => boolean;
-  freezeFirstColumn: () => boolean;
-  freezePanesAtActiveCell: () => boolean;
-  unfreezePanes: () => boolean;
 
   // Resize actions
   setColumnWidth: (col: number, width: number) => void;
