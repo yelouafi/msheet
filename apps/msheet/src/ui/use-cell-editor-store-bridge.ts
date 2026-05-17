@@ -5,10 +5,6 @@ import {
   useFormulaSignatureHelp,
   useFormulaSignatureOptionIndex,
 } from "../store/formula-editor-selectors";
-import {
-  useVisibleEditingCellData,
-  useVisibleEditingCellMergeBounds,
-} from "../store/cell-editor-selectors";
 import { useSpreadsheetStore } from "../store/spreadsheet-store";
 
 export function useCellEditorStoreBridge() {
@@ -43,8 +39,6 @@ export function useCellEditorStoreBridge() {
   const formulaSignatureHelp = useFormulaSignatureHelp();
   const activeFormulaSignatureOptionIndex = useFormulaSignatureOptionIndex(formulaSignatureHelp);
   const argumentSeparator = useFormulaArgumentSeparator();
-  const bounds = useVisibleEditingCellMergeBounds();
-  const cell = useVisibleEditingCellData();
 
   return {
     activeFormulaAutocompleteIndex,
@@ -53,8 +47,6 @@ export function useCellEditorStoreBridge() {
     applyFormulaAutocomplete,
     applyFormulaSignatureOption,
     argumentSeparator,
-    bounds,
-    cell,
     commitEdit,
     displayLanguage,
     editingCell,

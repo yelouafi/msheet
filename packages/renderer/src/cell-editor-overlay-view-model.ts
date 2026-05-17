@@ -1,0 +1,223 @@
+import { isNumericValue } from "@msheet/core/numeric";
+import type { RectBounds } from "@msheet/core/bounds";
+import type {
+  CellCoord,
+  CellData,
+} from "@msheet/core/types";
+import {
+  getBoundsLayoutRect,
+  type GridLayoutMetrics,
+  type LayoutRect,
+} from "@msheet/grid-layout";
+import {
+  getCanvasCellFontFamily,
+  getCanvasCellFontStyle,
+  getCanvasCellFontWeight,
+  getCanvasCellLineHeight,
+  getCanvasCellTextDecorationLine,
+  getCanvasCellTextSize,
+  getCanvasCellVerticalAlign,
+  type CanvasCellTextDecorationLine,
+} from "./sheet-canvas-cell-style";
+import {
+  getSheetOverlayRenderGeometry,
+  type GridRenderTransaction,
+} from "./transaction";
+
+const DISPLAY_FORMAT_PLAIN_TEXT = "@";
+
+export const GRID_CELL_EDITOR_BORDER_WIDTH = 2;
+export const GRID_CELL_EDITOR_PADDING_X = 4;
+export const GRID_CELL_EDITOR_PADDING_Y = 2;
+
+export type GridCellEditorTextAlign = "left" | "center" | "right";
+export type GridCellEditorVerticalAlign = "top" | "middle" | "bottom";
+export type GridCellEditorFontStyle = "normal" | "italic";
+
+export interface GridCellEditorTextInsets {
+  x: number;
+  y: number;
+}
+
+export interface GridCellEditorVerticalInsets {
+  top: number;
+  bottom: number;
+}
+
+export interface GridCellEditorTextStyle {
+  fontFamily: string;
+  fontSize: string;
+  fontStyle: GridCellEditorFontStyle;
+  fontWeight: string;
+  lineHeight: string;
+  paddingBottom: string;
+  paddingLeft: string;
+  paddingRight: string;
+  paddingTop: string;
+  textAlign: GridCellEditorTextAlign;
+  textDecorationLine: CanvasCellTextDecorationLine;
+  whiteSpace: "pre";
+}
+
+export interface GridCellEditorOverlaySource {
+  bounds: RectBounds;
+  cell: CellData | undefined;
+  editingCell: CellCoord;
+  sheetId: string;
+}
+
+export interface GridCellEditorOverlayViewModel {
+  anchorRect: LayoutRect;
+  bounds: RectBounds;
+  cellHeight: number;
+  cellWidth: number;
+  editingCell: CellCoord;
+  editorTextStyle: GridCellEditorTextStyle;
+  id: string;
+  kind: "cell-editor";
+  lineHeight: number;
+  rect: LayoutRect;
+  sheetId: string;
+  textColor: string;
+  verticalAlign: GridCellEditorVerticalAlign;
+}
+
+export interface CreateGridCellEditorOverlayViewModelInput {
+  layout: GridLayoutMetrics;
+  renderTransaction: GridRenderTransaction;
+  source?: GridCellEditorOverlaySource | null;
+}
+
+export function createGridCellEditorOverlayViewModel({
+  layout,
+  renderTransaction,
+  source,
+}: CreateGridCellEditorOverlayViewModelInput): GridCellEditorOverlayViewModel | null {
+  if (!source) return null;
+
+  const anchorRect = getBoundsLayoutRect(layout, source.bounds);
+  if (!anchorRect) return null;
+
+  const rect = getSheetOverlayRenderGeometry(
+    renderTransaction,
+    anchorRect,
+    { anchorRect },
+  )?.rect ?? anchorRect;
+  const cellWidth = anchorRect.width;
+  const cellHeight = anchorRect.height;
+  const lineHeight = getCanvasCellLineHeight(source.cell);
+  const verticalAlign = getCanvasCellVerticalAlign(source.cell);
+
+  return {
+    anchorRect,
+    bounds: source.bounds,
+    cellHeight,
+    cellWidth,
+    editingCell: { ...source.editingCell },
+    editorTextStyle: createGridCellEditorTextStyle({
+      cell: source.cell,
+      cellHeight,
+      contentHeight: lineHeight,
+      verticalAlign,
+    }),
+    id: `cell-editor:${source.sheetId}:${source.editingCell.row}:${source.editingCell.col}`,
+    kind: "cell-editor",
+    lineHeight,
+    rect,
+    sheetId: source.sheetId,
+    textColor: source.cell?.format?.textColor ?? "#000",
+    verticalAlign,
+  };
+}
+
+export function createGridCellEditorTextStyle({
+  cell,
+  cellHeight,
+  contentHeight,
+  verticalAlign,
+}: {
+  cell: CellData | undefined;
+  cellHeight: number;
+  contentHeight: number;
+  verticalAlign: GridCellEditorVerticalAlign;
+}): GridCellEditorTextStyle {
+  const textInsets = getGridCellEditorTextInsets();
+  const verticalInsets = getGridCellEditorVerticalInsets(
+    cellHeight,
+    contentHeight,
+    verticalAlign,
+  );
+
+  return {
+    fontFamily: getCanvasCellFontFamily(cell),
+    fontSize: `${getCanvasCellTextSize(cell)}px`,
+    fontStyle: getCanvasCellFontStyle(cell),
+    fontWeight: `${getCanvasCellFontWeight(cell)}`,
+    lineHeight: `${getCanvasCellLineHeight(cell)}px`,
+    paddingBottom: `${verticalInsets.bottom}px`,
+    paddingLeft: `${textInsets.x}px`,
+    paddingRight: `${textInsets.x}px`,
+    paddingTop: `${verticalInsets.top}px`,
+    textAlign: getGridCellEditorTextAlign(cell),
+    textDecorationLine: getCanvasCellTextDecorationLine(cell),
+    whiteSpace: "pre",
+  };
+}
+
+export function getGridCellEditorTextInsets(
+  borderWidth: number = GRID_CELL_EDITOR_BORDER_WIDTH,
+): GridCellEditorTextInsets {
+  return {
+    x: Math.max(0, GRID_CELL_EDITOR_PADDING_X - borderWidth),
+    y: Math.max(0, GRID_CELL_EDITOR_PADDING_Y - borderWidth),
+  };
+}
+
+export function getGridCellEditorVerticalInsets(
+  cellHeight: number,
+  contentHeight: number,
+  verticalAlign: GridCellEditorVerticalAlign,
+  borderWidth: number = GRID_CELL_EDITOR_BORDER_WIDTH,
+): GridCellEditorVerticalInsets {
+  const outerInsets = getGridCellVerticalInsets(
+    cellHeight,
+    contentHeight,
+    verticalAlign,
+  );
+  return {
+    top: Math.max(0, outerInsets.top - borderWidth),
+    bottom: Math.max(0, outerInsets.bottom - borderWidth),
+  };
+}
+
+export function getGridCellVerticalInsets(
+  cellHeight: number,
+  contentHeight: number,
+  verticalAlign: GridCellEditorVerticalAlign,
+): GridCellEditorVerticalInsets {
+  let top = GRID_CELL_EDITOR_PADDING_Y;
+  if (verticalAlign === "middle") {
+    top = Math.max(
+      GRID_CELL_EDITOR_PADDING_Y,
+      (cellHeight - contentHeight) / 2,
+    );
+  } else if (verticalAlign === "bottom") {
+    top = Math.max(
+      GRID_CELL_EDITOR_PADDING_Y,
+      cellHeight - contentHeight - GRID_CELL_EDITOR_PADDING_Y,
+    );
+  }
+
+  return {
+    top,
+    bottom: Math.max(0, cellHeight - contentHeight - top),
+  };
+}
+
+export function getGridCellEditorTextAlign(
+  cell: CellData | undefined,
+): GridCellEditorTextAlign {
+  if (cell?.format?.align) return cell.format.align;
+  if (cell?.format?.displayFormat === DISPLAY_FORMAT_PLAIN_TEXT) return "left";
+  return isNumericValue(cell?.value) ? "right" : "left";
+}

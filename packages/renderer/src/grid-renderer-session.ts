@@ -18,6 +18,7 @@ import type {
 import type { RectBounds } from "@msheet/core/bounds";
 import type { DateOrderPreference } from "@msheet/core/temporal";
 import type { BorderOverlayKeys } from "./border-overlay";
+import type { GridCellEditorOverlaySource } from "./cell-editor-overlay-view-model";
 import {
   getGridFilterHeaderTargetKey,
   type GridFilterHeaderButtonViewModel,
@@ -115,6 +116,11 @@ export interface GridRendererContextMenuSession<TContextMenuKind, TContextMenuMo
   getGridContextMenuModel: (kind: TContextMenuKind) => TContextMenuModel;
 }
 
+export interface GridRendererSessionCellReadModel {
+  bounds: RectBounds;
+  cell: CellData | undefined;
+}
+
 export interface GridRendererSession {
   getActiveReferenceHighlights: () => readonly ReferenceHighlight[];
   getActiveFilterHeaderMenuSource: () => GridRendererSessionFilterHeaderMenuInput | null;
@@ -149,6 +155,11 @@ export interface GridRendererSession {
     col: number,
   ) => unknown | null;
   getGridSize: () => GridRendererSessionGridSize;
+  getCellReadModel: (
+    row: number,
+    col: number,
+    options?: { sheetId?: string },
+  ) => GridRendererSessionCellReadModel;
   getState: () => GridRendererSessionState;
   getStoredCellData: (
     row: number,
@@ -576,6 +587,7 @@ export function createGridRendererSheetOverlaysFromSession<
   const activeFilterHeaderMenuSource = session.getActiveFilterHeaderMenuSource();
 
   return {
+    cellEditor: createGridRendererCellEditorOverlayFromSession(session),
     filterHeader: {
       activeMenuSource:
         activeFilterHeaderMenuSource as
@@ -599,6 +611,26 @@ export function createGridRendererSheetOverlaysFromSession<
         columnIndex,
       ) => session.getTableTotalRowCommandModel(tableId, columnIndex),
     },
+  };
+}
+
+export function createGridRendererCellEditorOverlayFromSession(
+  session: GridRendererSession,
+): GridCellEditorOverlaySource | null {
+  const { activeSheetId, editingCell, editingSheetId } = session.getState();
+  if (!editingCell || activeSheetId !== editingSheetId) return null;
+
+  const readModel = session.getCellReadModel(
+    editingCell.row,
+    editingCell.col,
+    { sheetId: editingSheetId },
+  );
+
+  return {
+    bounds: readModel.bounds,
+    cell: readModel.cell,
+    editingCell: { ...editingCell },
+    sheetId: editingSheetId,
   };
 }
 

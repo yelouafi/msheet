@@ -2337,6 +2337,8 @@ export function createGridRuntime<
     if (status === "disposed") return;
 
     refreshRendererModel?.();
+    flushRendererModelNotification();
+    flushSheetOverlayModelNotification();
     flushScheduledRepaint();
   }
 
@@ -2416,6 +2418,13 @@ export function createGridRuntime<
 
       notifySheetOverlayModelListeners();
     });
+  }
+
+  function flushSheetOverlayModelNotification(): void {
+    if (!sheetOverlayModelNotificationQueued) return;
+
+    sheetOverlayModelNotificationQueued = false;
+    notifySheetOverlayModelListeners();
   }
 
   function notifySheetOverlayModelListeners(): void {

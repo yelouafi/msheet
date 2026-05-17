@@ -54,8 +54,6 @@ export function useGridController() {
     gridRuntime,
     rendererRuntimeFallbackModel,
   );
-  const layout = rendererRuntimeModel.frameModel.layout;
-  const gridWindow = rendererRuntimeModel.gridWindow;
   const sheetOverlayModel = useGridRuntimeSheetOverlayModel(
     gridRuntime,
     rendererRuntimeModel.sheetOverlayModel,
@@ -74,8 +72,6 @@ export function useGridController() {
   return {
     interactionLayerProps: {
       contextMenu: rendererRuntimeModel.contextMenu,
-      layout,
-      gridWindow,
       host: rendererRuntimeModel.gridRootHostModel.interactionLayer,
       sheetOverlayModel,
       onCloseContextMenu: closeContextMenu,

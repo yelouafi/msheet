@@ -10,9 +10,7 @@ import type {
 import {
   type GridInteractionLayerHostModel,
   type GridRendererRuntimeModel,
-  type GridRendererRuntimeWindowModel,
 } from "./spreadsheet-ui-renderer";
-import type { GridLayoutMetrics } from "./spreadsheet-ui-layout";
 import type {
   FilterHeaderMenuModel,
   WorksheetFilterSort,
@@ -27,18 +25,14 @@ type GridInteractionLayerSheetOverlayModel = GridRendererRuntimeModel<
 
 interface GridInteractionLayerProps {
   contextMenu: GridContextMenuRuntimePayload | null;
-  gridWindow: GridRendererRuntimeWindowModel;
   host: GridInteractionLayerHostModel;
-  layout: GridLayoutMetrics;
   sheetOverlayModel: GridInteractionLayerSheetOverlayModel;
   onCloseContextMenu: () => void;
 }
 
 export const GridInteractionLayer = memo(function GridInteractionLayer({
   contextMenu,
-  gridWindow,
   host,
-  layout,
   sheetOverlayModel,
   onCloseContextMenu,
 }: GridInteractionLayerProps) {
@@ -60,10 +54,7 @@ export const GridInteractionLayer = memo(function GridInteractionLayer({
         overlayHostRef={overlayHostRef}
       />
       <GridResizeOverlay model={sheetOverlayModel.resizePreview} />
-      <CellEditor
-        gridWindow={gridWindow}
-        layout={layout}
-      />
+      <CellEditor model={sheetOverlayModel.cellEditor} />
       <GridContextMenuLayer
         contextMenu={contextMenu}
         onClose={onCloseContextMenu}

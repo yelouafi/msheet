@@ -3098,6 +3098,10 @@ function createTestRendererSession({
     getFilterHeaderModels: () => [],
     getFilterTargetHeaderMenuModel: () => null,
     getAutofillPlan,
+    getCellReadModel: (row, col) => ({
+      bounds: createBounds(row, col, row, col),
+      cell: cells[`${row}:${col}`],
+    }),
     getGridSize: () => gridSize,
     getGridRendererCellSource,
     getState: () => ({

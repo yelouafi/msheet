@@ -8,9 +8,14 @@ import {
   type GridFilterHeaderOverlayViewModel,
   type GridFilterHeaderTarget,
 } from "./filter-header-overlay-view-model";
+import {
+  createGridCellEditorOverlayViewModel,
+  type GridCellEditorOverlayViewModel,
+} from "./cell-editor-overlay-view-model";
 import type { GridFrameTableModel } from "./grid-frame-model";
 import type {
   GridRendererInputFilterHeaderOverlay,
+  GridRendererInputSheetOverlays,
   GridRendererInputTableTotalRowOverlay,
 } from "./grid-renderer-input";
 import {
@@ -25,6 +30,7 @@ export interface GridSheetOverlayViewModel<
   TSort,
   TFilterMenu = unknown,
 > {
+  cellEditor: GridCellEditorOverlayViewModel | null;
   filterHeader: GridFilterHeaderOverlayViewModel<
     TFilterTarget,
     TSort,
@@ -42,6 +48,11 @@ export interface CreateGridSheetOverlayViewModelInput<
   TSort,
   TFilterMenu = unknown,
 > {
+  cellEditor?: GridRendererInputSheetOverlays<
+    TFilterTarget,
+    TSort,
+    TFilterMenu
+  >["cellEditor"];
   filterHeader: GridRendererInputFilterHeaderOverlay<
     TFilterTarget,
     TSort,
@@ -58,6 +69,7 @@ export function createGridSheetOverlayViewModel<
   TSort,
   TFilterMenu = unknown,
 >({
+  cellEditor = null,
   filterHeader,
   layout,
   renderTransaction,
@@ -69,6 +81,11 @@ export function createGridSheetOverlayViewModel<
   TFilterMenu
 >): GridSheetOverlayViewModel<TFilterTarget, TSort, TFilterMenu> {
   return {
+    cellEditor: createGridCellEditorOverlayViewModel({
+      layout,
+      renderTransaction,
+      source: cellEditor,
+    }),
     filterHeader: createGridFilterHeaderOverlayViewModel({
       activeMenuSource: filterHeader.activeMenuSource ?? null,
       commands: filterHeader.commands,

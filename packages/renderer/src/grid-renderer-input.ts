@@ -14,6 +14,7 @@ import type {
   GridFrameFillPreview,
   GridFrameSnapshotSourceSections,
 } from "./grid-frame-snapshot";
+import type { GridCellEditorOverlaySource } from "./cell-editor-overlay-view-model";
 import type {
   GridFilterHeaderMenuCommandModel,
   GridFilterHeaderModel,
@@ -93,6 +94,7 @@ export interface GridRendererInputSheetOverlays<
   TSort,
   TFilterMenu = unknown,
 > {
+  cellEditor?: GridCellEditorOverlaySource | null;
   filterHeader: GridRendererInputFilterHeaderOverlay<
     TFilterTarget,
     TSort,
@@ -230,6 +232,7 @@ export function createGridRendererInput<
     },
     renderTransaction: gridWindow.renderTransaction,
     sheetOverlays: sheetOverlays ?? {
+      cellEditor: null,
       filterHeader: {
         activeMenuSource: null,
         headers: [],

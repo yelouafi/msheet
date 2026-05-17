@@ -1,17 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import {
-  type GridLayoutMetrics,
-  type LayoutRect,
-} from "./spreadsheet-ui-layout";
-import { gridRenderController } from "./grid-render-controller";
-import {
-  type GridRenderTransaction,
-  type GridRendererRuntimeWindowModel,
+  getGridCellEditorVerticalInsets,
+  type GridCellEditorOverlayViewModel,
+  type GridCellEditorTextStyle,
 } from "./spreadsheet-ui-renderer";
 import {
   CELL_EDITOR_BORDER_WIDTH,
-  getCellLineHeight,
-  getEditorVerticalInsets,
+  CELL_LINE_HEIGHT,
 } from "./cell-text-layout";
 import {
   FormulaAutocompleteMenu,
@@ -22,7 +17,6 @@ import { useCellEditorEventHandlers } from "./use-cell-editor-event-handlers";
 import { useCellEditorStoreBridge } from "./use-cell-editor-store-bridge";
 import { useCellEditorSelectionSync } from "./use-cell-editor-selection-sync";
 import {
-  getCellEditorLayoutModel,
   getCellEditorMenuVisibility,
   getCellEditorPreferredSignaturePlacement,
   isFormulaBarActiveElement,
@@ -30,25 +24,18 @@ import {
 import { CellEditorSurface } from "./cell-editor-surface";
 
 interface CellEditorProps {
-  gridWindow: GridRendererRuntimeWindowModel;
-  layout: GridLayoutMetrics;
+  model: GridCellEditorOverlayViewModel | null;
 }
 
-export function CellEditor({ gridWindow, layout }: CellEditorProps) {
-  const { renderTransaction } = gridWindow;
+export function CellEditor({ model }: CellEditorProps) {
   const {
     activeFormulaAutocompleteIndex,
     activeFormulaSignatureOptionIndex,
-    activeSheetId,
     applyFormulaAutocomplete,
     applyFormulaSignatureOption,
     argumentSeparator,
-    bounds,
-    cell,
     commitEdit,
     displayLanguage,
-    editingCell,
-    editingSheetId,
     editorSelectionEnd,
     editorSelectionStart,
     editValue,
@@ -66,44 +53,37 @@ export function CellEditor({ gridWindow, layout }: CellEditorProps) {
   const [measuredWidth, setMeasuredWidth] = useState<number | null>(null);
   const [isEditorFocused, setIsEditorFocused] = useState(false);
   const [autocompletePlacement, setAutocompletePlacement] = useState<FormulaAutocompleteMenuPlacement | null>(null);
-  const initialLineHeight = getCellLineHeight(cell);
-  const [measuredContentHeight, setMeasuredContentHeight] = useState(initialLineHeight);
-  const isVisible = editingCell !== null && activeSheetId === editingSheetId;
-  const layoutModel = getCellEditorLayoutModel({
-    bounds,
-    cell,
-    layout,
+  const lineHeight = model?.lineHeight ?? CELL_LINE_HEIGHT;
+  const [measuredContentHeight, setMeasuredContentHeight] = useState(lineHeight);
+  const {
+    cellHeight,
+    cellWidth,
+    editorContainerStyle,
+    editorHeight,
+    editorTextStyle,
+    editorWidth,
+    rect,
+    textColor,
+    verticalAlign,
+  } = getMeasuredCellEditorModel(model, {
     measuredContentHeight,
     measuredHeight,
     measuredWidth,
   });
-  const {
+  const verticalInsets = getGridCellEditorVerticalInsets(
     cellHeight,
-    cellWidth,
-    editorHeight,
-    editorTextStyle,
-    editorWidth,
-    lineHeight,
-    rect,
-    textColor,
+    measuredContentHeight,
     verticalAlign,
-  } = layoutModel;
-  const editorContainerStyle = rect
-    ? {
-        ...layoutModel.editorContainerStyle,
-        ...getEditorRenderRect(renderTransaction, rect, editorWidth, editorHeight),
-      }
-    : layoutModel.editorContainerStyle;
-  const verticalInsets = getEditorVerticalInsets(cellHeight, measuredContentHeight, verticalAlign);
+  );
   const {
     applySelectionFromStore,
     markHandledEditorKey,
     markUnhandledEditorKey,
     syncSelectionToStore,
   } = useCellEditorSelectionSync({
-    activeSheetId,
-    editingCell,
-    editingSheetId,
+    activeSheetId: model?.sheetId ?? "",
+    editingCell: model?.editingCell ?? null,
+    editingSheetId: model?.sheetId ?? null,
     editorSelectionEnd,
     editorSelectionStart,
     editValue,
@@ -121,7 +101,7 @@ export function CellEditor({ gridWindow, layout }: CellEditorProps) {
 
   const resizeEditorToFitContent = () => {
     const input = inputRef.current;
-    if (!input || !isVisible) return;
+    if (!input || !model) return;
 
     input.style.width = `${cellWidth}px`;
     input.style.height = "0px";
@@ -133,7 +113,11 @@ export function CellEditor({ gridWindow, layout }: CellEditorProps) {
       lineHeight,
       input.scrollHeight - verticalInsets.top - verticalInsets.bottom,
     );
-    const nextVerticalInsets = getEditorVerticalInsets(cellHeight, contentHeight, verticalAlign);
+    const nextVerticalInsets = getGridCellEditorVerticalInsets(
+      cellHeight,
+      contentHeight,
+      verticalAlign,
+    );
     const nextHeight = Math.max(
       cellHeight,
       contentHeight + nextVerticalInsets.top + nextVerticalInsets.bottom + (CELL_EDITOR_BORDER_WIDTH * 2),
@@ -146,17 +130,23 @@ export function CellEditor({ gridWindow, layout }: CellEditorProps) {
   };
 
   useEffect(() => {
-    if (editingCell && inputRef.current && activeSheetId === editingSheetId) {
+    if (model && inputRef.current) {
       // Don't steal focus from formula bar or other inputs
       const active = document.activeElement;
       if (!(active instanceof HTMLInputElement || active instanceof HTMLTextAreaElement)) {
         inputRef.current.focus();
       }
     }
-  }, [editingCell, activeSheetId, editingSheetId]);
+  }, [model?.id]);
 
   useEffect(() => {
-    if (!isVisible) {
+    setMeasuredHeight(null);
+    setMeasuredWidth(null);
+    setMeasuredContentHeight(lineHeight);
+  }, [lineHeight, model?.id]);
+
+  useEffect(() => {
+    if (!model) {
       setMeasuredHeight(null);
       setMeasuredWidth(null);
       setMeasuredContentHeight(lineHeight);
@@ -164,10 +154,10 @@ export function CellEditor({ gridWindow, layout }: CellEditorProps) {
     }
 
     resizeEditorToFitContent();
-  }, [cellHeight, cellWidth, editValue, isVisible, lineHeight, verticalAlign]);
+  }, [cellHeight, cellWidth, editValue, lineHeight, model?.id, verticalAlign]);
 
   // Hide in-cell editor when viewing a different sheet during cross-sheet formula editing
-  if (!editingCell || activeSheetId !== editingSheetId || !bounds || !rect) return null;
+  if (!model || !rect) return null;
 
   const isFormulaBarActive = isFormulaBarActiveElement(
     typeof document === "undefined" ? null : document.activeElement,
@@ -244,23 +234,59 @@ export function CellEditor({ gridWindow, layout }: CellEditorProps) {
   );
 }
 
-function getEditorRenderRect(
-  renderTransaction: GridRenderTransaction,
-  anchorRect: LayoutRect,
-  editorWidth: number,
-  editorHeight: number,
-): LayoutRect {
-  return gridRenderController.getSheetOverlayRenderGeometry(
-    renderTransaction,
-    {
-      ...anchorRect,
-      width: editorWidth,
-      height: editorHeight,
-    },
-    { anchorRect },
-  )?.rect ?? {
-    ...anchorRect,
-    width: editorWidth,
-    height: editorHeight,
+function getMeasuredCellEditorModel(
+  model: GridCellEditorOverlayViewModel | null,
+  {
+    measuredContentHeight,
+    measuredHeight,
+    measuredWidth,
+  }: {
+    measuredContentHeight: number;
+    measuredHeight: number | null;
+    measuredWidth: number | null;
+  },
+) {
+  const cellWidth = model?.cellWidth ?? 0;
+  const cellHeight = model?.cellHeight ?? 0;
+  const editorWidth = Math.max(cellWidth, measuredWidth ?? cellWidth);
+  const editorHeight = Math.max(cellHeight, measuredHeight ?? cellHeight);
+  const rect = model
+    ? {
+        ...model.rect,
+        width: editorWidth,
+        height: editorHeight,
+      }
+    : null;
+  const verticalAlign = model?.verticalAlign ?? "middle";
+  const verticalInsets = getGridCellEditorVerticalInsets(
+    cellHeight,
+    measuredContentHeight,
+    verticalAlign,
+  );
+
+  return {
+    cellHeight,
+    cellWidth,
+    editorContainerStyle: rect
+      ? {
+          left: `${rect.left}px`,
+          top: `${rect.top}px`,
+          width: `${rect.width}px`,
+          height: `${rect.height}px`,
+        }
+      : {},
+    editorHeight,
+    editorTextStyle: model
+      ? ({
+          ...model.editorTextStyle,
+          paddingBottom: `${verticalInsets.bottom}px`,
+          paddingTop: `${verticalInsets.top}px`,
+        } satisfies GridCellEditorTextStyle)
+      : {},
+    editorWidth,
+    lineHeight: model?.lineHeight ?? CELL_LINE_HEIGHT,
+    rect,
+    textColor: model?.textColor ?? "#000",
+    verticalAlign,
   };
 }

@@ -30,7 +30,28 @@ describe("grid sheet overlay view model", () => {
       },
     });
     const table = createTable();
+    const editorCell = {
+      input: "100",
+      value: { kind: "number" as const, value: 100 },
+      format: {
+        bold: true,
+        fontFamily: "Georgia, serif",
+        fontSize: 18,
+        italic: true,
+        textColor: "#123456",
+        underline: true,
+      },
+    };
     const model = createGridSheetOverlayViewModel({
+      cellEditor: {
+        bounds: {
+          topLeft: { row: 1, col: 0 },
+          bottomRight: { row: 1, col: 0 },
+        },
+        cell: editorCell,
+        editingCell: { row: 1, col: 0 },
+        sheetId: "sheet-1",
+      },
       filterHeader: {
         activeMenuSource: {
           col: 3,
@@ -67,6 +88,39 @@ describe("grid sheet overlay view model", () => {
       },
     });
 
+    expect(model.cellEditor).toMatchObject({
+      anchorRect: {
+        height: 30,
+        left: 0,
+        top: 30,
+        width: 100,
+      },
+      cellHeight: 30,
+      cellWidth: 100,
+      editingCell: { row: 1, col: 0 },
+      id: "cell-editor:sheet-1:1:0",
+      kind: "cell-editor",
+      lineHeight: 28,
+      rect: {
+        height: 30,
+        left: 0,
+        top: 30,
+        width: 100,
+      },
+      sheetId: "sheet-1",
+      textColor: "#123456",
+      verticalAlign: "middle",
+    });
+    expect(model.cellEditor?.editorTextStyle).toMatchObject({
+      fontFamily: "Georgia, serif",
+      fontSize: "18px",
+      fontStyle: "italic",
+      fontWeight: "700",
+      lineHeight: "28px",
+      textAlign: "right",
+      textDecorationLine: "underline",
+      whiteSpace: "pre",
+    });
     expect(model.filterHeader.buttons).toEqual([{
       col: 3,
       filtered: true,

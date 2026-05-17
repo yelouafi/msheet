@@ -14,6 +14,7 @@ import type {
 import {
   DEFAULT_GRID_RENDER_WINDOW_OVERSCAN,
   createGridRendererBorderOverlayKeysFromSession,
+  createGridRendererCellEditorOverlayFromSession,
   createGridRendererCellsSourceFromSession,
   createGridRendererClipboardFromSession,
   createGridRendererContextMenuModelFromSession,
@@ -381,6 +382,7 @@ describe("grid renderer session", () => {
         colEnd: 8,
       } as never,
     })).toEqual({
+      cellEditor: null,
       filterHeader: {
         activeMenuSource: null,
         commands: expect.any(Object),
@@ -492,6 +494,38 @@ describe("grid renderer session", () => {
       tableId: "table-1",
       columnIndex: 2,
     });
+  });
+
+  it("derives the visible cell-editor overlay source from the session", () => {
+    const editingCell = { row: 1, col: 1 };
+    const cell: CellData = {
+      input: "42",
+      value: { kind: "number", value: 42 },
+      format: { bold: true },
+    };
+    const session = createSession({
+      activeSheetId: "sheet-1",
+      cells: {
+        "1:1": cell,
+      },
+      editingCell,
+      editingSheetId: "sheet-1",
+    });
+
+    expect(createGridRendererCellEditorOverlayFromSession(session)).toEqual({
+      bounds: {
+        topLeft: { row: 1, col: 1 },
+        bottomRight: { row: 1, col: 2 },
+      },
+      cell,
+      editingCell,
+      sheetId: "sheet-1",
+    });
+    expect(createGridRendererCellEditorOverlayFromSession(createSession({
+      activeSheetId: "sheet-1",
+      editingCell,
+      editingSheetId: "sheet-2",
+    }))).toBeNull();
   });
 
   it("derives filter header menu commands from the session", () => {
@@ -665,6 +699,29 @@ function createSession({
       return filterHeaderModels;
     },
     getAutofillPlan: () => null,
+    getCellReadModel: (row, col, options) => {
+      const sheet = sheets[options?.sheetId ?? activeSheetId];
+      const cell = cells[`${row}:${col}`] ?? sheet?.cells[`${row}:${col}`];
+      const merge = Object.values(sheet?.merges ?? {}).find((candidate) =>
+        row >= candidate.start.row
+        && row <= candidate.end.row
+        && col >= candidate.start.col
+        && col <= candidate.end.col
+      );
+
+      return {
+        bounds: merge
+          ? {
+              topLeft: { ...merge.start },
+              bottomRight: { ...merge.end },
+            }
+          : {
+              topLeft: { row, col },
+              bottomRight: { row, col },
+            },
+        cell,
+      };
+    },
     getFilterTargetHeaderMenuModel(target, col) {
       this.lastFilterMenuInput = { col, target };
       return filterHeaderMenuModel;
