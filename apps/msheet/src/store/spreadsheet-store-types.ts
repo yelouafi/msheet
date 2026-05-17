@@ -129,13 +129,9 @@ export interface SpreadsheetStore {
   showHiddenRows: () => void;
   hideColumns: () => void;
   showHiddenColumns: () => void;
-  canCreateRangeFilter: () => boolean;
-  createRangeFilterFromSelection: () => boolean;
   canFilterBySelectedCellValue: () => boolean;
   filterBySelectedCellValue: () => boolean;
   dispatchFilterHeaderMenuCommand: (command: FilterHeaderMenuCommand) => boolean;
-  canClearRangeFilters: () => boolean;
-  clearRangeFilters: () => boolean;
   insertRowsAbove: () => void;
   insertRowsBelow: () => void;
   deleteRows: () => void;

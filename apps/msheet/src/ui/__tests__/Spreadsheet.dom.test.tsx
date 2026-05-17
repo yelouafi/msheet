@@ -16,6 +16,7 @@ import { defineNamedRange } from "../../store/formula-name-box-model";
 import { getFormulaAssistState, setFormulaAutocompleteIndex } from "../../store/formula-assist-model";
 import { applyBorderPreset } from "../../store/toolbar-border-model";
 import { formatSelectedCells } from "../../store/toolbar-formatting-model";
+import { canClearRangeFilters } from "../../store/toolbar-filter-model";
 import { undo } from "../../store/toolbar-history-model";
 import { mergeSelectedCells } from "../../store/toolbar-merge-model";
 import {
@@ -3592,7 +3593,7 @@ describe("Spreadsheet DOM interactions", () => {
       });
       expect(state.getActiveSheet().filters).toBeUndefined();
       expect(state.getActiveSheet().filteredRows).toEqual({ 2: true });
-      expect(state.canClearRangeFilters()).toBe(false);
+      expect(canClearRangeFilters()).toBe(false);
     });
 
     await user.click(within(filterDialog).getByRole("button", { name: "Clear Filter" }));

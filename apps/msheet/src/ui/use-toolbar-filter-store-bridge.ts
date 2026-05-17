@@ -1,34 +1,34 @@
 import { useCallback } from "react";
 import { useSpreadsheetStore } from "../store/spreadsheet-store";
+import {
+  canClearRangeFilters,
+  canCreateRangeFilter,
+  clearRangeFilters,
+  createRangeFilterFromSelection,
+} from "../store/toolbar-filter-model";
 import { useGridFocusReturn } from "./use-grid-focus-return";
-
-type SpreadsheetStoreState = ReturnType<typeof useSpreadsheetStore.getState>;
 
 export interface ToolbarFilterStoreBridge {
   canClearFilters: boolean;
   canCreateFilter: boolean;
-  clearRangeFilters: SpreadsheetStoreState["clearRangeFilters"];
-  createFilterFromSelection: SpreadsheetStoreState["createRangeFilterFromSelection"];
+  clearRangeFilters: () => boolean;
+  createFilterFromSelection: () => boolean;
 }
 
 export function useToolbarFilterStoreBridge(): ToolbarFilterStoreBridge {
-  const canCreateFilter = useSpreadsheetStore((state) => state.canCreateRangeFilter());
-  const createFilterFromSelection = useSpreadsheetStore(
-    (state) => state.createRangeFilterFromSelection,
-  );
-  const canClearFilters = useSpreadsheetStore((state) => state.canClearRangeFilters());
-  const clearRangeFilters = useSpreadsheetStore((state) => state.clearRangeFilters);
+  const canCreateFilter = useSpreadsheetStore(() => canCreateRangeFilter());
+  const canClearFilters = useSpreadsheetStore(() => canClearRangeFilters());
   const returnFocusToGrid = useGridFocusReturn();
   const clearRangeFiltersAndFocus = useCallback(() => {
     const result = clearRangeFilters();
     if (result) returnFocusToGrid();
     return result;
-  }, [clearRangeFilters, returnFocusToGrid]);
+  }, [returnFocusToGrid]);
   const createFilterFromSelectionAndFocus = useCallback(() => {
-    const result = createFilterFromSelection();
+    const result = createRangeFilterFromSelection();
     if (result) returnFocusToGrid();
     return result;
-  }, [createFilterFromSelection, returnFocusToGrid]);
+  }, [returnFocusToGrid]);
 
   return {
     canClearFilters,
