@@ -1,3 +1,4 @@
+import { rememberCustomColor } from "../store/custom-color-model";
 import { useSpreadsheetStore } from "../store/spreadsheet-store";
 
 export function useConditionalFormatRuleCommandStoreBridge() {
@@ -22,7 +23,6 @@ export function useConditionalFormatRuleCommandStoreBridge() {
   const moveConditionalFormatRule = useSpreadsheetStore(
     (state) => state.moveConditionalFormatRule,
   );
-  const rememberCustomColor = useSpreadsheetStore((state) => state.rememberCustomColor);
 
   return {
     addConditionalFormatRule,

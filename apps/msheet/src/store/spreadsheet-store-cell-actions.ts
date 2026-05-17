@@ -6,7 +6,6 @@ type SpreadsheetStoreCellActions = Pick<
   | "setCellInput"
   | "setDateOrderPreference"
   | "setSettings"
-  | "rememberCustomColor"
   | "selectNamedRange"
   | "resizeTable"
   | "setTableTotalRow"
@@ -39,10 +38,6 @@ export function createSpreadsheetStoreCellActions(
     },
     setSettings: (settings) => {
       engine.setSettings(settings);
-      hideClipboardOverlay();
-    },
-    rememberCustomColor: (color) => {
-      engine.rememberCustomColor(color);
       hideClipboardOverlay();
     },
     selectNamedRange: (name) => {

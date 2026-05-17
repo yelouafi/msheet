@@ -6,6 +6,7 @@ import {
   useActiveCellValue,
 } from "../store/toolbar-selectors";
 import { useSpreadsheetStore } from "../store/spreadsheet-store";
+import { rememberCustomColor } from "../store/custom-color-model";
 import { formatSelectedCells as formatSelectedCellsCommand } from "../store/toolbar-formatting-model";
 import { CELL_TEXT_SIZE } from "./cell-text-layout";
 import type {
@@ -34,7 +35,7 @@ export interface ToolbarFormattingStoreBridge {
   formatSelectedCells: (format: Partial<CellFormat>) => void;
   functionLanguage: SpreadsheetSettings["functionLanguage"];
   locale: SpreadsheetSettings["locale"];
-  rememberCustomColor: SpreadsheetStoreState["rememberCustomColor"];
+  rememberCustomColor: (color: string) => void;
   thousandsSeparator: SpreadsheetSettings["thousandsSeparator"];
 }
 
@@ -46,7 +47,6 @@ export function useToolbarFormattingStoreBridge(): ToolbarFormattingStoreBridge 
   const locale = useSpreadsheetStore((state) => state.locale);
   const functionLanguage = useSpreadsheetStore((state) => state.functionLanguage);
   const customColors = useSpreadsheetStore((state) => state.customColors);
-  const rememberCustomColor = useSpreadsheetStore((state) => state.rememberCustomColor);
   const returnFocusToGrid = useGridFocusReturn();
   const activeCellLabel = useActiveCellLabel();
   const activeCellInput = useActiveCellInput();

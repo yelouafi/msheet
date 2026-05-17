@@ -87,7 +87,6 @@ export interface SpreadsheetStore {
   setDateOrderPreference: (value: SpreadsheetSettings["dateOrderPreference"]) => void;
   setSettings: (settings: Partial<SpreadsheetSettings>) => void;
   setDisplayLanguage: (value: DisplayLanguageSetting) => void;
-  rememberCustomColor: (color: string) => void;
   selectNamedRange: (name: string) => boolean;
   resizeTable: (tableIdOrName: string, bounds: RectBounds) => SpreadsheetTable | null;
   setTableTotalRow: (tableIdOrName: string, showTotals: boolean) => SpreadsheetTable | null;
