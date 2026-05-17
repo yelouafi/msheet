@@ -59,7 +59,7 @@ gridRuntime.updateFromSession({
 - active-sheet table model
 - in-cell editor overlay model, including formula assist read models
 
-`apps/msheet/src/store/grid-renderer-session.ts` now augments the live `SpreadsheetSession` with the app-specific renderer boundary pieces that are not yet pure session APIs: the cell-source adapter, a small formula-assist state reader, and invalidation for that formula-assist state. React no longer passes cell readers, cell-source factories, or formula assist overlay models into `createGridRendererInputFromSession(...)`.
+`apps/msheet/src/store/grid-renderer-session.ts` now augments the live `SpreadsheetSession` with the app-specific renderer boundary pieces that are not yet pure session APIs: mainly the cell-source adapter and app-specific interaction bindings. Formula assist selection state is now session-owned, so the renderer boundary no longer reads autocomplete/signature indices from Zustand. React no longer passes cell readers, cell-source factories, or formula assist overlay models into `createGridRendererInputFromSession(...)`.
 
 So the current state is:
 
@@ -171,7 +171,7 @@ The old React-assembled renderer input path is gone, but the file is still a bou
 gridRendererSession
   -> live SpreadsheetSession methods
   -> app cell-source adapter
-  -> formula-assist UI state reader/invalidation
+  -> app interaction bindings still not pure session methods
 ```
 
 The target is still to keep shrinking this until React can pass a plain session/runtime object without app-side renderer derivation.
@@ -326,7 +326,7 @@ Command descriptors avoid renderer view models closing over app objects while ke
 - `sheetOverlays` is no longer passed into `createGridRendererInputFromSession(...)`; the lower-level `createGridRendererInput(...)` still has a direct sheet-overlay input for non-session callers/tests, but that input now mirrors the renderer output shape with `cellEditor`, `filterHeader`, and `tableTotalRow` groups.
 - Filter header overlay now arrives as one renderer-owned `sheetOverlayModel.filterHeader` view model: buttons, active menu anchor, menu read model, and command model. Renderer/session owns button placement plus open/close/toggle command semantics. React still owns localized button labels, DOM menu rendering, refs, focus return, and hidden-menu cleanup.
 - Table total picker/dropdown is renderer-produced from the table model. Its placement is renderer-owned, and its semantic `createSetTotalCommand` descriptor comes from session through the renderer-session input.
-- In-cell editor grid placement/style and formula assist read models now arrive as `sheetOverlayModel.cellEditor`. Renderer/session owns visible editor source, merge bounds, effective cell style, sheet rect, frozen/scroll placement, text metrics, formula autocomplete/signature results, active assist indices, argument separator, and formula reference text segments. React still owns the actual textarea, DOM focus, selection syncing, content measurement, autocomplete/signature DOM rendering, hover/click/key DOM events, and edit value event wiring.
+- In-cell editor grid placement/style and formula assist read models now arrive as `sheetOverlayModel.cellEditor`. Renderer/session owns visible editor source, merge bounds, effective cell style, sheet rect, frozen/scroll placement, text metrics, formula autocomplete/signature results, active assist indices, argument separator, and formula reference text segments. The active autocomplete/signature indices live in session state and flow to Zustand only as a compatibility snapshot for existing app selectors/tests. React still owns the actual textarea, DOM focus, selection syncing, content measurement, autocomplete/signature DOM rendering, hover/click/key DOM events, and edit value event wiring.
 - Formula bar formula assist is still transitional: it continues to use app-side selectors for autocomplete/signature/ref assist because that surface is outside the grid overlay model moved in this slice.
 - Grid context-menu availability, semantic sections/items, and command execution are session-owned; React now maps that tree to labels/icons/DOM, while DOM positioning/open state and browser clipboard access still belong to React.
 - Some non-overlay toolbar actions/handlers still originate as app bridge objects.
@@ -444,7 +444,7 @@ UI/webview tests should cover only integration risks, such as buttons appearing 
   Renderer-owned derivation from session-shaped input.
 
 - `apps/msheet/src/store/grid-renderer-session.ts`
-  App renderer-session boundary used by the grid runtime. It proxies the live session and currently supplies the app cell-source adapter plus formula-assist state invalidation until those last pieces are fully session/runtime-owned.
+  App renderer-session boundary used by the grid runtime. It proxies the live session and currently supplies the app cell-source adapter plus a few app interaction bindings until those last pieces are fully session/runtime-owned.
 
 - `packages/renderer/src/grid-runtime.ts`
   Runtime owner for root/canvas mounting, viewport-size attachment, session-to-renderer updates, viewport/scroll state, renderer-model refreshes, post-model host/focus/active-cell sync, interaction assembly, keyboard/clipboard root events, runtime-owned drag previews, and synchronous runtime model notification flushes after session invalidation.

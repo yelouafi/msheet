@@ -86,6 +86,8 @@ export interface SpreadsheetRuntimeSnapshot {
   pointerMode: PointerMode;
   editorSelectionStart: number;
   editorSelectionEnd: number;
+  formulaAutocompleteIndex: number;
+  formulaSignatureOptionIndex: number;
   recentGoToTargets: string[];
   formulaReady: boolean;
 }
@@ -206,6 +208,8 @@ export function composeSpreadsheetRuntimeSnapshot(): SpreadsheetRuntimeSnapshot 
     pointerMode: interactionState.pointerMode,
     editorSelectionStart: runtime.editorSelectionStart,
     editorSelectionEnd: runtime.editorSelectionEnd,
+    formulaAutocompleteIndex: runtime.formulaAutocompleteIndex,
+    formulaSignatureOptionIndex: runtime.formulaSignatureOptionIndex,
     recentGoToTargets: runtime.recentGoToTargets,
     formulaReady,
   };

@@ -521,7 +521,6 @@ describe("grid renderer session", () => {
       editingSheetId: "sheet-1",
       formulaAssistState: {
         autocompleteIndex: 1,
-        formulaReady: true,
         signatureOptionIndex: 0,
       },
       formulaAutocompleteResult: createFormulaAutocompleteResult(),
@@ -649,7 +648,6 @@ function createSession({
   filterHeaderModels = [],
   formulaAssistState = {
     autocompleteIndex: -1,
-    formulaReady: true,
     signatureOptionIndex: -1,
   },
   formulaAutocompleteResult = null,
@@ -688,7 +686,6 @@ function createSession({
   filterHeaderModels?: ReturnType<typeof createFilterHeaderModel>[];
   formulaAssistState?: {
     autocompleteIndex: number;
-    formulaReady: boolean;
     signatureOptionIndex: number;
   };
   formulaAutocompleteResult?: FormulaAutocompleteResult | null;

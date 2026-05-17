@@ -45,8 +45,6 @@ function syncStoreFromRuntime(): void {
   attachStoreRuntimeListeners(syncStoreState);
   useSpreadsheetStore.setState({
     ...composeStoreState(),
-    formulaAutocompleteIndex: -1,
-    formulaSignatureOptionIndex: -1,
   });
 }
 
@@ -102,8 +100,6 @@ export const useSpreadsheetStore = create<SpreadsheetStore>((set, _get) => {
   return {
     // Compose current document, session, and interaction state explicitly.
     ...composeStoreState(),
-    formulaAutocompleteIndex: -1,
-    formulaSignatureOptionIndex: -1,
 
     setDisplayLanguage: (value) => {
       displayLanguageSetting = normalizeDisplayLanguageSetting(value);
@@ -114,7 +110,6 @@ export const useSpreadsheetStore = create<SpreadsheetStore>((set, _get) => {
     ...createSpreadsheetStoreCellActions(hideClipboardOverlay),
     ...createSpreadsheetStoreConditionalFormatActions(hideClipboardOverlay),
     ...createSpreadsheetStoreEditingActions({
-      set,
       get: _get,
       hideClipboardOverlay,
     }),

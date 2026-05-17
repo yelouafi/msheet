@@ -166,6 +166,42 @@ describe("SpreadsheetSession editing lifecycle", () => {
     });
   });
 
+  it("owns formula assist selection state", () => {
+    session.startEditing("=SU");
+    session.setEditorSelection(3, 3);
+
+    const result = session.getFormulaAutocompleteResult();
+    const sumIndex = result?.suggestions.findIndex((suggestion) => suggestion.label === "SUM") ?? -1;
+    expect(sumIndex).toBeGreaterThanOrEqual(0);
+
+    session.setFormulaAutocompleteIndex(sumIndex);
+    expect(session.getFormulaAssistState()).toEqual({
+      autocompleteIndex: sumIndex,
+      signatureOptionIndex: -1,
+    });
+
+    expect(session.applyFormulaAutocomplete()).toBe(true);
+    expect(session.getState()).toMatchObject({
+      editValue: "=SUM(",
+      formulaAutocompleteIndex: -1,
+      formulaSignatureOptionIndex: -1,
+    });
+
+    session.setFormulaSignatureOptionIndex(2);
+    expect(session.getFormulaAssistState()).toEqual({
+      autocompleteIndex: -1,
+      signatureOptionIndex: 2,
+    });
+
+    session.setFormulaAutocompleteIndex(0);
+    session.setFormulaSignatureOptionIndex(3);
+    session.setEditorSelection(5, 5, true);
+    expect(session.getFormulaAssistState()).toEqual({
+      autocompleteIndex: -1,
+      signatureOptionIndex: -1,
+    });
+  });
+
   it("serves signature option help and applies a selected option", () => {
     session.startEditing("=SUBTOTAL(10,A1:A3)");
     session.setEditorSelection(12, 12);

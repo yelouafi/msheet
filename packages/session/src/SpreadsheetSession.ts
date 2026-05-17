@@ -494,6 +494,11 @@ export interface FormulaSignatureOptionState {
   activeIndex: number;
 }
 
+export interface FormulaAssistState {
+  autocompleteIndex: number;
+  signatureOptionIndex: number;
+}
+
 export interface FormulaRefTextSegment {
   text: string;
   color?: string;
@@ -590,6 +595,8 @@ export interface SessionState {
   nextBorderLineStyle: BorderLineStyle;
   editorSelectionStart: number;
   editorSelectionEnd: number;
+  formulaAutocompleteIndex: number;
+  formulaSignatureOptionIndex: number;
   recentGoToTargets: string[];
 }
 
@@ -811,6 +818,8 @@ export class SpreadsheetSession {
       nextBorderLineStyle: DEFAULT_BORDER_LINE_STYLE,
       editorSelectionStart: 0,
       editorSelectionEnd: 0,
+      formulaAutocompleteIndex: -1,
+      formulaSignatureOptionIndex: -1,
       recentGoToTargets: [],
     };
     this.selectionFocus = { row: 0, col: 0 };
@@ -2025,13 +2034,48 @@ export class SpreadsheetSession {
     return { start: min, end: max };
   }
 
-  private setEditorSelectionState(start: number, end: number): void {
+  private setEditorSelectionState(
+    start: number,
+    end: number,
+    preserveFormulaAutocomplete = false,
+  ): void {
     const next = this.clampSelection(start, end);
     this.set({
       editorSelectionStart: next.start,
       editorSelectionEnd: next.end,
       editCursorPos: next.end,
+      ...(preserveFormulaAutocomplete
+        ? this.resetFormulaSignatureOptionState()
+        : this.resetFormulaAssistState()),
     });
+  }
+
+  private resetFormulaAutocompleteState(): Pick<
+    SessionState,
+    "formulaAutocompleteIndex"
+  > {
+    return {
+      formulaAutocompleteIndex: -1,
+    };
+  }
+
+  private resetFormulaSignatureOptionState(): Pick<
+    SessionState,
+    "formulaSignatureOptionIndex"
+  > {
+    return {
+      formulaSignatureOptionIndex: -1,
+    };
+  }
+
+  private resetFormulaAssistState(): Pick<
+    SessionState,
+    "formulaAutocompleteIndex" | "formulaSignatureOptionIndex"
+  > {
+    return {
+      ...this.resetFormulaAutocompleteState(),
+      ...this.resetFormulaSignatureOptionState(),
+    };
   }
 
   private resetFormulaRefState(): Pick<
@@ -2082,6 +2126,7 @@ export class SpreadsheetSession {
       ...this.resetFormulaRefState(),
       editorSelectionStart: 0,
       editorSelectionEnd: 0,
+      ...this.resetFormulaAssistState(),
     };
   }
 
@@ -2488,6 +2533,35 @@ export class SpreadsheetSession {
     return resolveFormulaSignatureOptionIndex(input, help, preferredIndex);
   }
 
+  getFormulaAssistState(): FormulaAssistState {
+    return {
+      autocompleteIndex: this.state.formulaAutocompleteIndex,
+      signatureOptionIndex: this.state.formulaSignatureOptionIndex,
+    };
+  }
+
+  setFormulaAutocompleteIndex(index: number): void {
+    this.set({
+      formulaAutocompleteIndex: Math.max(0, index),
+      formulaSignatureOptionIndex: -1,
+    });
+  }
+
+  setFormulaSignatureOptionIndex(index: number): void {
+    this.set({
+      formulaSignatureOptionIndex: Math.max(0, index),
+      formulaAutocompleteIndex: -1,
+    });
+  }
+
+  dismissFormulaAutocomplete(): void {
+    this.set(this.resetFormulaAutocompleteState());
+  }
+
+  resetFormulaAssist(): void {
+    this.set(this.resetFormulaAssistState());
+  }
+
   getFormulaSignatureOptionState(preferredIndex: number = -1): FormulaSignatureOptionState | null {
     const help = this.getFormulaSignatureHelpResult();
     if (!help || help.activeParameterIndex === null) return null;
@@ -2580,7 +2654,9 @@ export class SpreadsheetSession {
     return segments;
   }
 
-  applyFormulaAutocomplete(index: number = 0): boolean {
+  applyFormulaAutocomplete(index: number = this.state.formulaAutocompleteIndex): boolean {
+    if (index < 0) return false;
+
     const result = this.getFormulaAutocompleteResult();
     if (!result || result.suggestions.length === 0) return false;
 
@@ -2595,7 +2671,14 @@ export class SpreadsheetSession {
       editorSelectionEnd: applied.cursor,
       editCursorPos: applied.cursor,
       ...this.resetFormulaRefState(),
+      ...this.resetFormulaAssistState(),
     });
+    if (suggestion.continueAutocomplete && this.getFormulaAutocompleteResult()) {
+      this.set({
+        formulaAutocompleteIndex: 0,
+        formulaSignatureOptionIndex: -1,
+      });
+    }
     return true;
   }
 
@@ -2615,6 +2698,7 @@ export class SpreadsheetSession {
       editorSelectionEnd: applied.cursor,
       editCursorPos: applied.cursor,
       ...this.resetFormulaRefState(),
+      ...this.resetFormulaAssistState(),
     });
     return true;
   }
@@ -2641,6 +2725,7 @@ export class SpreadsheetSession {
       editValue: value,
       editCursorPos: value.length,
       ...this.resetFormulaRefState(),
+      ...this.resetFormulaAssistState(),
       editorSelectionStart: value.length,
       editorSelectionEnd: value.length,
     });
@@ -2657,9 +2742,13 @@ export class SpreadsheetSession {
   /**
    * Updates the current editor selection range.
    */
-  setEditorSelection(start: number, end: number = start): void {
+  setEditorSelection(
+    start: number,
+    end: number = start,
+    preserveFormulaAutocomplete = false,
+  ): void {
     if (!this.state.editingCell) return;
-    this.setEditorSelectionState(start, end);
+    this.setEditorSelectionState(start, end, preserveFormulaAutocomplete);
   }
 
   /**
@@ -2679,6 +2768,7 @@ export class SpreadsheetSession {
       editorSelectionStart: nextStart,
       editorSelectionEnd: nextEnd,
       editCursorPos: nextEnd,
+      ...this.resetFormulaAssistState(),
     });
   }
 
@@ -2710,6 +2800,7 @@ export class SpreadsheetSession {
       editorSelectionStart: nextPos,
       editorSelectionEnd: nextPos,
       editCursorPos: nextPos,
+      ...this.resetFormulaAssistState(),
     });
   }
 
@@ -2767,6 +2858,7 @@ export class SpreadsheetSession {
       editingCell: null,
       editorSelectionStart: 0,
       editorSelectionEnd: 0,
+      ...this.resetFormulaAssistState(),
     });
   }
 
@@ -5251,6 +5343,7 @@ export class SpreadsheetSession {
       ...this.toRuntimeFormulaRefState(edit.referenceState),
       editorSelectionStart: edit.cursor,
       editorSelectionEnd: edit.cursor,
+      ...this.resetFormulaAssistState(),
     });
   }
 
@@ -5281,6 +5374,7 @@ export class SpreadsheetSession {
       ...this.toRuntimeFormulaRefState(edit.referenceState),
       editorSelectionStart: edit.cursor,
       editorSelectionEnd: edit.cursor,
+      ...this.resetFormulaAssistState(),
     });
   }
 
@@ -5324,6 +5418,7 @@ export class SpreadsheetSession {
       ...this.toRuntimeFormulaRefState(edit.referenceState),
       editorSelectionStart: edit.cursor,
       editorSelectionEnd: edit.cursor,
+      ...this.resetFormulaAssistState(),
     });
   }
 
@@ -5337,6 +5432,7 @@ export class SpreadsheetSession {
       formulaRefSheetId: null,
       editorSelectionStart: this.state.editCursorPos,
       editorSelectionEnd: this.state.editCursorPos,
+      ...this.resetFormulaAssistState(),
     });
   }
 
@@ -5391,6 +5487,8 @@ function shallowEqualSessionState(a: SessionState, b: SessionState): boolean {
     a.nextBorderLineStyle === b.nextBorderLineStyle &&
     a.editorSelectionStart === b.editorSelectionStart &&
     a.editorSelectionEnd === b.editorSelectionEnd &&
+    a.formulaAutocompleteIndex === b.formulaAutocompleteIndex &&
+    a.formulaSignatureOptionIndex === b.formulaSignatureOptionIndex &&
     a.recentGoToTargets === b.recentGoToTargets
   );
 }

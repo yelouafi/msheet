@@ -24,6 +24,7 @@ export {
   type FilterMenuDraftState,
   type FilterMenuMode,
   type FormulaAutocompleteResult,
+  type FormulaAssistState,
   type FormulaRef,
   type FormulaReferenceEditInput,
   type FormulaReferenceEditOutput,

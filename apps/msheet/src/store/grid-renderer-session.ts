@@ -31,34 +31,6 @@ type AppGridRendererSession = typeof session & GridRendererSessionWithCells<
   CellReadContext
 >;
 
-function getFormulaAssistInvalidationKey(): string {
-  const {
-    formulaAutocompleteIndex,
-    formulaReady,
-    formulaSignatureOptionIndex,
-  } = useSpreadsheetStore.getState();
-
-  return [
-    formulaReady ? "1" : "0",
-    formulaAutocompleteIndex,
-    formulaSignatureOptionIndex,
-  ].join(":");
-}
-
-function subscribeFormulaAssistInvalidation(
-  listener: GridRendererSessionInvalidationListener,
-): () => void {
-  let previousKey = getFormulaAssistInvalidationKey();
-
-  return useSpreadsheetStore.subscribe(() => {
-    const nextKey = getFormulaAssistInvalidationKey();
-    if (nextKey === previousKey) return;
-
-    previousKey = nextKey;
-    listener();
-  });
-}
-
 function subscribeGridRendererSessionInvalidation(
   listener: GridRendererSessionInvalidationListener,
 ): () => void {
@@ -66,7 +38,6 @@ function subscribeGridRendererSessionInvalidation(
     engine.subscribe(listener),
     session.subscribe(listener),
     interaction.subscribe(listener),
-    subscribeFormulaAssistInvalidation(listener),
   ];
 
   return () => {
@@ -119,21 +90,6 @@ export const gridRendererSession = new Proxy({} as AppGridRendererSession, {
       return () => {
         const { cols, rows } = engine.getState().config;
         return { cols, rows };
-      };
-    }
-
-    if (property === "getFormulaAssistState") {
-      return () => {
-        const {
-          formulaAutocompleteIndex,
-          formulaReady,
-          formulaSignatureOptionIndex,
-        } = useSpreadsheetStore.getState();
-        return {
-          autocompleteIndex: formulaAutocompleteIndex,
-          formulaReady,
-          signatureOptionIndex: formulaSignatureOptionIndex,
-        };
       };
     }
 

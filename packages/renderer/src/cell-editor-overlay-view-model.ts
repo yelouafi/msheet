@@ -209,7 +209,6 @@ export function createGridCellEditorOverlayViewModel({
 export function createGridCellEditorFormulaAssistViewModel({
   argumentSeparator,
   autocompleteIndex,
-  formulaReady,
   getAutocompleteResult,
   getFormulaRefs,
   getRefTextSegments,
@@ -219,7 +218,6 @@ export function createGridCellEditorFormulaAssistViewModel({
 }: {
   argumentSeparator: string;
   autocompleteIndex: number;
-  formulaReady: boolean;
   getAutocompleteResult: () => GridCellEditorFormulaAutocompleteResult | null;
   getFormulaRefs: () => readonly GridCellEditorFormulaRef[];
   getRefTextSegments: (
@@ -232,10 +230,10 @@ export function createGridCellEditorFormulaAssistViewModel({
   ) => number | null;
   signatureOptionIndex: number;
 }): GridCellEditorFormulaAssistViewModel {
-  const autocompleteResult = formulaReady && autocompleteIndex >= 0
+  const autocompleteResult = autocompleteIndex >= 0
     ? getAutocompleteResult()
     : null;
-  const signatureHelpResult = formulaReady ? getSignatureHelpResult() : null;
+  const signatureHelpResult = getSignatureHelpResult();
   const formulaRefs = getFormulaRefs();
 
   return {

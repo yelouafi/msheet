@@ -130,7 +130,6 @@ export interface GridRendererSessionCellReadModel {
 
 export interface GridRendererSessionFormulaAssistState {
   autocompleteIndex: number;
-  formulaReady: boolean;
   signatureOptionIndex: number;
 }
 
@@ -666,14 +665,12 @@ export function createGridRendererCellEditorFormulaAssistFromSession(
 ) {
   const {
     autocompleteIndex,
-    formulaReady,
     signatureOptionIndex,
   } = session.getFormulaAssistState();
 
   return createGridCellEditorFormulaAssistViewModel({
     argumentSeparator: session.getFormulaArgumentSeparator(),
     autocompleteIndex,
-    formulaReady,
     getAutocompleteResult: () => session.getFormulaAutocompleteResult(),
     getFormulaRefs: () => session.getFormulaRefs(),
     getRefTextSegments: (refs) => session.getFormulaRefTextSegments(refs),

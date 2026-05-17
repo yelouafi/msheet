@@ -3105,7 +3105,6 @@ function createTestRendererSession({
     getFormulaArgumentSeparator: () => ",",
     getFormulaAssistState: () => ({
       autocompleteIndex: -1,
-      formulaReady: true,
       signatureOptionIndex: -1,
     }),
     getFormulaAutocompleteResult: () => null,
