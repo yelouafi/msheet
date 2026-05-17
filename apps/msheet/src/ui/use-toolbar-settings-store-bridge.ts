@@ -1,12 +1,12 @@
+import { setDisplayLanguage } from "../store/display-language-model";
 import { useSpreadsheetStore } from "../store/spreadsheet-store";
 import { setSettings } from "../store/toolbar-settings-model";
+import type { DisplayLanguageSetting } from "./display-language";
 import type { SpreadsheetSettings } from "./spreadsheet-ui-session";
 
-type SpreadsheetStoreState = ReturnType<typeof useSpreadsheetStore.getState>;
-
 export interface ToolbarSettingsStoreBridge {
-  displayLanguage: SpreadsheetStoreState["displayLanguage"];
-  setDisplayLanguage: SpreadsheetStoreState["setDisplayLanguage"];
+  displayLanguage: DisplayLanguageSetting;
+  setDisplayLanguage: (value: DisplayLanguageSetting) => void;
   setSettings: (settings: Partial<SpreadsheetSettings>) => void;
   settings: SpreadsheetSettings;
 }
@@ -19,7 +19,6 @@ export function useToolbarSettingsStoreBridge(): ToolbarSettingsStoreBridge {
   const locale = useSpreadsheetStore((state) => state.locale);
   const functionLanguage = useSpreadsheetStore((state) => state.functionLanguage);
   const displayLanguage = useSpreadsheetStore((state) => state.displayLanguage);
-  const setDisplayLanguage = useSpreadsheetStore((state) => state.setDisplayLanguage);
 
   return {
     displayLanguage,

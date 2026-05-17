@@ -15,17 +15,19 @@ import { createSpreadsheetStoreCellActions } from "./spreadsheet-store-cell-acti
 import { createSpreadsheetStoreClipboardActions } from "./spreadsheet-store-clipboard-actions";
 import { createSpreadsheetStoreFilterActions } from "./spreadsheet-store-filter-actions";
 import { createSpreadsheetStoreStructureActions } from "./spreadsheet-store-structure-actions";
-import { loadPersistedDisplayLanguage, savePersistedDisplayLanguage } from "./display-language-persistence";
-import { normalizeDisplayLanguageSetting } from "../ui/display-language";
-
-let displayLanguageSetting = loadPersistedDisplayLanguage();
+import {
+  getDisplayLanguage,
+  resetDisplayLanguage,
+  subscribeDisplayLanguage,
+} from "./display-language-model";
 
 let syncStoreState: ((partial: Partial<SpreadsheetStore>) => void) | null = null;
+let detachStoreDisplayLanguageListener = () => {};
 
 function composeStoreState(): SpreadsheetStoreSnapshot {
   return {
     ...composeSpreadsheetRuntimeSnapshot(),
-    displayLanguage: displayLanguageSetting,
+    displayLanguage: getDisplayLanguage(),
   };
 }
 
@@ -33,8 +35,12 @@ function attachStoreRuntimeListeners(set: (partial: Partial<SpreadsheetStore>) =
   attachSpreadsheetRuntimeListeners((snapshot) => {
     set({
       ...snapshot,
-      displayLanguage: displayLanguageSetting,
+      displayLanguage: getDisplayLanguage(),
     });
+  });
+  detachStoreDisplayLanguageListener();
+  detachStoreDisplayLanguageListener = subscribeDisplayLanguage((displayLanguage) => {
+    set({ displayLanguage });
   });
 }
 
@@ -47,9 +53,7 @@ function syncStoreFromRuntime(): void {
 }
 
 export function resetSpreadsheetStore(options: SpreadsheetStoreRuntimeOptions = {}): void {
-  displayLanguageSetting = options.displayLanguage === undefined
-    ? loadPersistedDisplayLanguage()
-    : normalizeDisplayLanguageSetting(options.displayLanguage);
+  resetDisplayLanguage(options.displayLanguage);
   resetSpreadsheetRuntime({
     persistence: options.persistence ?? null,
     rows: options.rows,
@@ -67,9 +71,7 @@ export function resetSpreadsheetStore(options: SpreadsheetStoreRuntimeOptions = 
 }
 
 export async function initializeSpreadsheetStore(options: SpreadsheetStoreRuntimeOptions = {}): Promise<void> {
-  displayLanguageSetting = options.displayLanguage === undefined
-    ? loadPersistedDisplayLanguage()
-    : normalizeDisplayLanguageSetting(options.displayLanguage);
+  resetDisplayLanguage(options.displayLanguage);
   const formulaHydration = initializeSpreadsheetRuntime({
     persistence: options.persistence,
     rows: options.rows,
@@ -92,19 +94,12 @@ export async function initializeSpreadsheetStore(options: SpreadsheetStoreRuntim
 export const useSpreadsheetStore = create<SpreadsheetStore>((set, _get) => {
   syncStoreState = set;
   attachStoreRuntimeListeners(set);
-
   const hideClipboardOverlay = () => session.dismissClipboardOverlay();
 
   return {
     // Compose current document, session, and interaction state explicitly.
     ...composeStoreState(),
 
-    setDisplayLanguage: (value) => {
-      displayLanguageSetting = normalizeDisplayLanguageSetting(value);
-      savePersistedDisplayLanguage(displayLanguageSetting);
-      set({ displayLanguage: displayLanguageSetting });
-      hideClipboardOverlay();
-    },
     ...createSpreadsheetStoreCellActions(hideClipboardOverlay),
 
     ...createSpreadsheetStoreStructureActions(hideClipboardOverlay),
