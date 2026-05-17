@@ -10,6 +10,7 @@ import { initializeSpreadsheetStore, resetSpreadsheetStore, useSpreadsheetStore 
 import { createTableFromReference } from "../../store/create-table-dialog-model";
 import { defineNamedRange } from "../../store/formula-name-box-model";
 import { getFormulaAssistState, setFormulaAutocompleteIndex } from "../../store/formula-assist-model";
+import { applyBorderPreset } from "../../store/toolbar-border-model";
 import { mergeSelectedCells } from "../../store/toolbar-merge-model";
 import {
   commitEdit,
@@ -5456,7 +5457,7 @@ describe("Spreadsheet DOM interactions", () => {
     act(() => {
       const store = useSpreadsheetStore.getState();
       store.setSelection({ row: 0, col: 0 }, { row: 1, col: 1 });
-      store.applyBorderPreset("all");
+      applyBorderPreset("all");
     });
 
     await user.click(within(container).getByRole("button", { name: "Borders" }));
@@ -5505,7 +5506,7 @@ describe("Spreadsheet DOM interactions", () => {
     act(() => {
       const store = useSpreadsheetStore.getState();
       store.setSelection({ row: 0, col: 0 }, { row: 1, col: 1 });
-      store.applyBorderPreset("all");
+      applyBorderPreset("all");
       mergeSelectedCells();
     });
 
@@ -5539,7 +5540,7 @@ describe("Spreadsheet DOM interactions", () => {
     act(() => {
       const store = useSpreadsheetStore.getState();
       store.setActiveCell({ row: 1, col: 2 });
-      store.applyBorderPreset("right");
+      applyBorderPreset("right");
     });
 
     expect(findBorderCanvasFillRect(container, {
@@ -5569,7 +5570,7 @@ describe("Spreadsheet DOM interactions", () => {
     act(() => {
       const store = useSpreadsheetStore.getState();
       store.setActiveCell({ row: 1, col: 3 });
-      store.applyBorderPreset("left");
+      applyBorderPreset("left");
       store.setSelection({ row: 0, col: 2 }, { row: 19, col: 2 });
       store.hideColumns();
     });
@@ -5591,7 +5592,7 @@ describe("Spreadsheet DOM interactions", () => {
     act(() => {
       const store = useSpreadsheetStore.getState();
       store.setActiveCell({ row: 2, col: 1 });
-      store.applyBorderPreset("bottom");
+      applyBorderPreset("bottom");
     });
 
     expect(findBorderCanvasFillRect(container, {
@@ -5621,7 +5622,7 @@ describe("Spreadsheet DOM interactions", () => {
     act(() => {
       const store = useSpreadsheetStore.getState();
       store.setActiveCell({ row: 3, col: 1 });
-      store.applyBorderPreset("top");
+      applyBorderPreset("top");
       store.setSelection({ row: 2, col: 0 }, { row: 2, col: 9 });
       store.hideRows();
     });
@@ -8672,7 +8673,7 @@ describe("Spreadsheet DOM interactions", () => {
         bgColor: "#ff00ff",
         displayFormat: "0.00E+00",
       });
-      store.applyBorderPreset("all");
+      applyBorderPreset("all");
       store.addGreaterThanConditionalFormatRule(500, { textColor: "#0b8043" });
     });
 
@@ -8708,7 +8709,7 @@ describe("Spreadsheet DOM interactions", () => {
         bold: true,
         bgColor: "#ff00ff",
       });
-      store.applyBorderPreset("all");
+      applyBorderPreset("all");
       store.addGreaterThanConditionalFormatRule(500, { textColor: "#0b8043" });
     });
 

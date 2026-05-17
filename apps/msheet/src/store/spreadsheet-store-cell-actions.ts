@@ -17,10 +17,6 @@ type SpreadsheetStoreCellActions = Pick<
   | "removeTableDuplicates"
   | "sortTableByColumns"
   | "formatSelectedCells"
-  | "setNextBorderColor"
-  | "setNextBorderWidth"
-  | "setNextBorderLineStyle"
-  | "applyBorderPreset"
   | "setActiveCell"
   | "setSelection"
   | "addSelectionRange"
@@ -122,22 +118,6 @@ export function createSpreadsheetStoreCellActions(
     },
     formatSelectedCells: (format) => {
       session.formatSelectedCells(format);
-      hideClipboardOverlay();
-    },
-    setNextBorderColor: (color) => {
-      session.setNextBorderColor(color);
-      hideClipboardOverlay();
-    },
-    setNextBorderWidth: (width) => {
-      session.setNextBorderWidth(width);
-      hideClipboardOverlay();
-    },
-    setNextBorderLineStyle: (lineStyle) => {
-      session.setNextBorderLineStyle(lineStyle);
-      hideClipboardOverlay();
-    },
-    applyBorderPreset: (preset) => {
-      session.applyBorderPreset(preset);
       hideClipboardOverlay();
     },
     setActiveCell: (coord) => {

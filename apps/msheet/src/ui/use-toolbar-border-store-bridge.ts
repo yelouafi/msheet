@@ -1,6 +1,12 @@
 import { useCallback } from "react";
 import { useHasBorderInSelection } from "../store/toolbar-selectors";
 import { useSpreadsheetStore } from "../store/spreadsheet-store";
+import {
+  applyBorderPreset as applyBorderPresetCommand,
+  setNextBorderColor,
+  setNextBorderLineStyle,
+  setNextBorderWidth,
+} from "../store/toolbar-border-model";
 import type { BorderLineStyle, BorderPreset } from "./spreadsheet-ui-session";
 import { useGridFocusReturn } from "./use-grid-focus-return";
 
@@ -19,18 +25,14 @@ export function useToolbarBorderStoreBridge(): ToolbarBorderStoreBridge {
   const nextBorderColor = useSpreadsheetStore((state) => state.nextBorderColor);
   const nextBorderWidth = useSpreadsheetStore((state) => state.nextBorderWidth);
   const nextBorderLineStyle = useSpreadsheetStore((state) => state.nextBorderLineStyle);
-  const setNextBorderColor = useSpreadsheetStore((state) => state.setNextBorderColor);
-  const setNextBorderWidth = useSpreadsheetStore((state) => state.setNextBorderWidth);
-  const setNextBorderLineStyle = useSpreadsheetStore((state) => state.setNextBorderLineStyle);
-  const rawApplyBorderPreset = useSpreadsheetStore((state) => state.applyBorderPreset);
   const hasSelectionBorders = useHasBorderInSelection();
   const returnFocusToGrid = useGridFocusReturn();
   const applyBorderPreset = useCallback<ToolbarBorderStoreBridge["applyBorderPreset"]>(
     (preset) => {
-      rawApplyBorderPreset(preset);
+      applyBorderPresetCommand(preset);
       returnFocusToGrid();
     },
-    [rawApplyBorderPreset, returnFocusToGrid],
+    [returnFocusToGrid],
   );
 
   return {

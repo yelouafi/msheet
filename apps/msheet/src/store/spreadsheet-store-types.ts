@@ -1,6 +1,5 @@
 import type {
   BorderLineStyle,
-  BorderPreset,
   CellCoord,
   CellData,
   CellFormat,
@@ -158,10 +157,6 @@ export interface SpreadsheetStore {
   clearSelectedConditionalFormatRules: () => boolean;
   clearAllConditionalFormatRules: () => boolean;
   moveConditionalFormatRule: (ruleId: string, direction: "up" | "down") => boolean;
-  setNextBorderColor: (color: string) => void;
-  setNextBorderWidth: (width: number) => void;
-  setNextBorderLineStyle: (lineStyle: BorderLineStyle) => void;
-  applyBorderPreset: (preset: BorderPreset) => void;
 
   // Selection actions
   setActiveCell: (coord: CellCoord) => void;
