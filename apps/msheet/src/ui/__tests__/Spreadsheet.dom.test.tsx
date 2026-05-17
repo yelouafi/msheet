@@ -7,6 +7,7 @@ import { Profiler } from "react";
 import { Spreadsheet } from "../Spreadsheet";
 import { ConditionalFormatPanel } from "../ConditionalFormatPanel";
 import { initializeSpreadsheetStore, resetSpreadsheetStore, useSpreadsheetStore } from "../../store/spreadsheet-store";
+import { session } from "../../store/spreadsheet-runtime";
 import { DEFAULT_COL_WIDTH, DEFAULT_ROW_HEIGHT, MIN_ROW_HEIGHT } from "@msheet/core/spreadsheet-defaults";
 import type { PersistenceAdapter, PersistedState } from "@msheet/workbook";
 import { DEFAULT_GRID_RENDER_SURFACE_CHROME } from "../spreadsheet-ui-renderer";
@@ -4348,7 +4349,7 @@ describe("Spreadsheet DOM interactions", () => {
     await user.keyboard("{ArrowDown}");
     await waitFor(() => {
       expect(getOption("2").getAttribute("aria-selected")).toBe("true");
-      expect(useSpreadsheetStore.getState().formulaSignatureOptionIndex).toBe(1);
+      expect(session.getFormulaAssistState().signatureOptionIndex).toBe(1);
     });
 
     await user.keyboard("{Enter}");
@@ -4528,19 +4529,19 @@ describe("Spreadsheet DOM interactions", () => {
     await user.keyboard("{ArrowDown}");
     await waitFor(() => {
       expect(getAutocompleteOption(1).getAttribute("aria-selected")).toBe("true");
-      expect(useSpreadsheetStore.getState().formulaAutocompleteIndex).toBe(1);
+      expect(session.getFormulaAssistState().autocompleteIndex).toBe(1);
     });
 
     await user.keyboard("{ArrowDown}");
     await waitFor(() => {
       expect(getAutocompleteOption(2).getAttribute("aria-selected")).toBe("true");
-      expect(useSpreadsheetStore.getState().formulaAutocompleteIndex).toBe(2);
+      expect(session.getFormulaAssistState().autocompleteIndex).toBe(2);
     });
 
     await user.keyboard("{Escape}");
     await waitFor(() => {
       expect(within(document.body).queryByTestId("formula-autocomplete-menu")).toBeNull();
-      expect(useSpreadsheetStore.getState().formulaAutocompleteIndex).toBe(-1);
+      expect(session.getFormulaAssistState().autocompleteIndex).toBe(-1);
     });
     expect(useSpreadsheetStore.getState().editValue).toBe("=su");
   });

@@ -92,8 +92,6 @@ export interface SpreadsheetStore {
   pointerMode: PointerMode;
   editorSelectionStart: number;
   editorSelectionEnd: number;
-  formulaAutocompleteIndex: number;
-  formulaSignatureOptionIndex: number;
   formulaReady: boolean;
   recentGoToTargets: string[];
 
