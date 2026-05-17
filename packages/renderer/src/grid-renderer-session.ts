@@ -18,7 +18,14 @@ import type {
 import type { RectBounds } from "@msheet/core/bounds";
 import type { DateOrderPreference } from "@msheet/core/temporal";
 import type { BorderOverlayKeys } from "./border-overlay";
-import type { GridCellEditorOverlaySource } from "./cell-editor-overlay-view-model";
+import {
+  createGridCellEditorFormulaAssistViewModel,
+  type GridCellEditorFormulaAutocompleteResult,
+  type GridCellEditorFormulaRef,
+  type GridCellEditorFormulaRefTextSegment,
+  type GridCellEditorOverlaySource,
+  type GridCellEditorFormulaSignatureHelpResult,
+} from "./cell-editor-overlay-view-model";
 import {
   getGridFilterHeaderTargetKey,
   type GridFilterHeaderButtonViewModel,
@@ -121,6 +128,12 @@ export interface GridRendererSessionCellReadModel {
   cell: CellData | undefined;
 }
 
+export interface GridRendererSessionFormulaAssistState {
+  autocompleteIndex: number;
+  formulaReady: boolean;
+  signatureOptionIndex: number;
+}
+
 export interface GridRendererSession {
   getActiveReferenceHighlights: () => readonly ReferenceHighlight[];
   getActiveFilterHeaderMenuSource: () => GridRendererSessionFilterHeaderMenuInput | null;
@@ -154,6 +167,14 @@ export interface GridRendererSession {
     target: GridFilterHeaderTarget,
     col: number,
   ) => unknown | null;
+  getFormulaArgumentSeparator: () => string;
+  getFormulaAssistState: () => GridRendererSessionFormulaAssistState;
+  getFormulaAutocompleteResult: () => GridCellEditorFormulaAutocompleteResult | null;
+  getFormulaRefs: () => readonly GridCellEditorFormulaRef[];
+  getFormulaRefTextSegments: (
+    refs: readonly GridCellEditorFormulaRef[],
+  ) => readonly GridCellEditorFormulaRefTextSegment[];
+  getFormulaSignatureHelpResult: () => GridCellEditorFormulaSignatureHelpResult | null;
   getGridSize: () => GridRendererSessionGridSize;
   getCellReadModel: (
     row: number,
@@ -168,6 +189,11 @@ export interface GridRendererSession {
   ) => CellData | undefined;
   isFormulaMode: () => boolean;
   handleGridKey: (input: GridRendererSessionKeyInput) => boolean;
+  resolveFormulaSignatureOptionIndex: (
+    help: GridCellEditorFormulaSignatureHelpResult,
+    preferredIndex?: number,
+    input?: string,
+  ) => number | null;
   paste: () => void;
   pasteClipboardPayload: (payload: unknown) => void;
   pasteText: (text: string) => void;
@@ -630,8 +656,32 @@ export function createGridRendererCellEditorOverlayFromSession(
     bounds: readModel.bounds,
     cell: readModel.cell,
     editingCell: { ...editingCell },
+    formulaAssist: createGridRendererCellEditorFormulaAssistFromSession(session),
     sheetId: editingSheetId,
   };
+}
+
+export function createGridRendererCellEditorFormulaAssistFromSession(
+  session: GridRendererSession,
+) {
+  const {
+    autocompleteIndex,
+    formulaReady,
+    signatureOptionIndex,
+  } = session.getFormulaAssistState();
+
+  return createGridCellEditorFormulaAssistViewModel({
+    argumentSeparator: session.getFormulaArgumentSeparator(),
+    autocompleteIndex,
+    formulaReady,
+    getAutocompleteResult: () => session.getFormulaAutocompleteResult(),
+    getFormulaRefs: () => session.getFormulaRefs(),
+    getRefTextSegments: (refs) => session.getFormulaRefTextSegments(refs),
+    getSignatureHelpResult: () => session.getFormulaSignatureHelpResult(),
+    resolveSignatureOptionIndex: (help, preferredIndex) =>
+      session.resolveFormulaSignatureOptionIndex(help, preferredIndex),
+    signatureOptionIndex,
+  });
 }
 
 function createFilterHeaderMenuCommandModel(

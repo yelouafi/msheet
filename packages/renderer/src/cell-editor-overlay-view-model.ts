@@ -59,10 +59,84 @@ export interface GridCellEditorTextStyle {
   whiteSpace: "pre";
 }
 
+export interface GridCellEditorFormulaRefTextSegment {
+  text: string;
+  color?: string;
+}
+
+export type GridCellEditorFormulaRef = unknown;
+
+export interface GridCellEditorFormulaAutocompleteSuggestion {
+  key: string;
+  kind: "function" | "name" | "table" | "tableColumn" | "structuredReference";
+  label: string;
+  detail: string;
+  insertText?: string;
+  continueAutocomplete?: boolean;
+}
+
+export interface GridCellEditorFormulaAutocompleteResult {
+  query: string;
+  replaceStart: number;
+  replaceEnd: number;
+  suggestions: GridCellEditorFormulaAutocompleteSuggestion[];
+}
+
+export interface GridCellEditorFormulaAutocompleteViewModel {
+  activeIndex: number;
+  result: GridCellEditorFormulaAutocompleteResult | null;
+}
+
+export type GridCellEditorFormulaSignatureOptionAnnotation =
+  | "ignore_hidden_rows";
+
+export interface GridCellEditorFormulaSignatureOption {
+  value: string;
+  label: string;
+  annotation?: GridCellEditorFormulaSignatureOptionAnnotation;
+}
+
+export interface GridCellEditorFormulaSignatureParameter {
+  id: string;
+  label: string;
+  optional: boolean;
+  options?: readonly GridCellEditorFormulaSignatureOption[];
+}
+
+export interface GridCellEditorFormulaSignature {
+  functionId: string;
+  displayName: string;
+  parameters: readonly GridCellEditorFormulaSignatureParameter[];
+  repeatableParameterStart: number | null;
+}
+
+export interface GridCellEditorFormulaSignatureHelpResult {
+  functionId: string;
+  sourceName: string;
+  argumentIndex: number;
+  argumentStart: number;
+  argumentEnd: number;
+  activeParameterIndex: number | null;
+  signature: GridCellEditorFormulaSignature;
+}
+
+export interface GridCellEditorFormulaSignatureHelpViewModel {
+  activeOptionIndex: number;
+  result: GridCellEditorFormulaSignatureHelpResult | null;
+}
+
+export interface GridCellEditorFormulaAssistViewModel {
+  argumentSeparator: string;
+  autocomplete: GridCellEditorFormulaAutocompleteViewModel;
+  refTextSegments: readonly GridCellEditorFormulaRefTextSegment[];
+  signatureHelp: GridCellEditorFormulaSignatureHelpViewModel;
+}
+
 export interface GridCellEditorOverlaySource {
   bounds: RectBounds;
   cell: CellData | undefined;
   editingCell: CellCoord;
+  formulaAssist?: GridCellEditorFormulaAssistViewModel;
   sheetId: string;
 }
 
@@ -73,6 +147,7 @@ export interface GridCellEditorOverlayViewModel {
   cellWidth: number;
   editingCell: CellCoord;
   editorTextStyle: GridCellEditorTextStyle;
+  formulaAssist: GridCellEditorFormulaAssistViewModel;
   id: string;
   kind: "cell-editor";
   lineHeight: number;
@@ -120,6 +195,7 @@ export function createGridCellEditorOverlayViewModel({
       contentHeight: lineHeight,
       verticalAlign,
     }),
+    formulaAssist: source.formulaAssist ?? createEmptyGridCellEditorFormulaAssist(),
     id: `cell-editor:${source.sheetId}:${source.editingCell.row}:${source.editingCell.col}`,
     kind: "cell-editor",
     lineHeight,
@@ -127,6 +203,79 @@ export function createGridCellEditorOverlayViewModel({
     sheetId: source.sheetId,
     textColor: source.cell?.format?.textColor ?? "#000",
     verticalAlign,
+  };
+}
+
+export function createGridCellEditorFormulaAssistViewModel({
+  argumentSeparator,
+  autocompleteIndex,
+  formulaReady,
+  getAutocompleteResult,
+  getFormulaRefs,
+  getRefTextSegments,
+  getSignatureHelpResult,
+  resolveSignatureOptionIndex,
+  signatureOptionIndex,
+}: {
+  argumentSeparator: string;
+  autocompleteIndex: number;
+  formulaReady: boolean;
+  getAutocompleteResult: () => GridCellEditorFormulaAutocompleteResult | null;
+  getFormulaRefs: () => readonly GridCellEditorFormulaRef[];
+  getRefTextSegments: (
+    refs: readonly GridCellEditorFormulaRef[],
+  ) => readonly GridCellEditorFormulaRefTextSegment[];
+  getSignatureHelpResult: () => GridCellEditorFormulaSignatureHelpResult | null;
+  resolveSignatureOptionIndex: (
+    help: GridCellEditorFormulaSignatureHelpResult,
+    preferredIndex: number,
+  ) => number | null;
+  signatureOptionIndex: number;
+}): GridCellEditorFormulaAssistViewModel {
+  const autocompleteResult = formulaReady && autocompleteIndex >= 0
+    ? getAutocompleteResult()
+    : null;
+  const signatureHelpResult = formulaReady ? getSignatureHelpResult() : null;
+  const formulaRefs = getFormulaRefs();
+
+  return {
+    argumentSeparator,
+    autocomplete: {
+      activeIndex: autocompleteResult
+        ? Math.max(
+            0,
+            Math.min(autocompleteIndex, autocompleteResult.suggestions.length - 1),
+          )
+        : 0,
+      result: autocompleteResult,
+    },
+    refTextSegments: formulaRefs.length > 0
+      ? getRefTextSegments(formulaRefs)
+      : [],
+    signatureHelp: {
+      activeOptionIndex: signatureHelpResult
+        ? resolveSignatureOptionIndex(
+            signatureHelpResult,
+            signatureOptionIndex,
+          ) ?? -1
+        : -1,
+      result: signatureHelpResult,
+    },
+  };
+}
+
+export function createEmptyGridCellEditorFormulaAssist(): GridCellEditorFormulaAssistViewModel {
+  return {
+    argumentSeparator: ",",
+    autocomplete: {
+      activeIndex: 0,
+      result: null,
+    },
+    refTextSegments: [],
+    signatureHelp: {
+      activeOptionIndex: -1,
+      result: null,
+    },
   };
 }
 

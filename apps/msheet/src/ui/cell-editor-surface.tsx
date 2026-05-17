@@ -18,7 +18,7 @@ interface CellEditorSurfaceProps {
   editorHeight: number;
   editorTextStyle: CSSProperties;
   editorWidth: number;
-  formulaRefTextSegments: FormulaRefTextSegment[];
+  formulaRefTextSegments: readonly FormulaRefTextSegment[];
   inputRef: RefObject<HTMLTextAreaElement | null>;
   textColor: string;
   onBlur: FocusEventHandler<HTMLTextAreaElement>;

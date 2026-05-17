@@ -3,73 +3,11 @@ import { session } from "./spreadsheet-runtime";
 import { useSpreadsheetStore } from "./spreadsheet-store";
 import type {
   FormulaAutocompleteResult,
-  FormulaRef,
-  FormulaRefTextSegment,
   FormulaSignatureHelpResult,
 } from "@msheet/session";
 
 export function useFormulaArgumentSeparator(): string {
   return useSpreadsheetStore(() => session.getFormulaArgumentSeparator());
-}
-
-export function useFormulaRefs(): FormulaRef[] {
-  const editValue = useSpreadsheetStore((s) => s.editValue);
-  const editingCell = useSpreadsheetStore((s) => s.editingCell);
-  const locale = useSpreadsheetStore((s) => s.locale);
-  const decimalSeparator = useSpreadsheetStore((s) => s.decimalSeparator);
-  const namedRanges = useSpreadsheetStore((s) => s.namedRanges);
-  const sheetNamesKey = useSpreadsheetStore((s) =>
-    s.sheetOrder
-      .map((sheetId) => `${sheetId}:${s.sheets[sheetId]?.name ?? ""}`)
-      .join("\u0001"),
-  );
-  const prevRef = useRef<{ key: string; refs: FormulaRef[] }>({ key: "", refs: [] });
-
-  if (!editingCell) {
-    if (prevRef.current.refs.length > 0) {
-      prevRef.current = { key: "", refs: [] };
-    }
-    return prevRef.current.refs;
-  }
-
-  const namedRangesKey = Object.entries(namedRanges)
-    .sort(([left], [right]) => left.localeCompare(right))
-    .map(([key, namedRange]) =>
-      `${key}:${namedRange.sheetId}:${namedRange.start.row},${namedRange.start.col}:${namedRange.end.row},${namedRange.end.col}`,
-    )
-    .join("\u0001");
-  const key = `${locale}\u0000${decimalSeparator}\u0000${sheetNamesKey}\u0000${namedRangesKey}\u0000${editValue}`;
-  if (key === prevRef.current.key) return prevRef.current.refs;
-
-  const refs = session.getFormulaRefs();
-  prevRef.current = { key, refs };
-  return refs;
-}
-
-export function useFormulaRefTextSegments(): FormulaRefTextSegment[] {
-  const editValue = useSpreadsheetStore((s) => s.editValue);
-  const refs = useFormulaRefs();
-  const prevRef = useRef<{ key: string; segments: FormulaRefTextSegment[] }>({
-    key: "",
-    segments: [],
-  });
-
-  if (refs.length === 0) {
-    if (prevRef.current.segments.length > 0) {
-      prevRef.current = { key: "", segments: [] };
-    }
-    return prevRef.current.segments;
-  }
-
-  const refsKey = refs
-    .map((ref) => `${ref.start}:${ref.end}:${ref.label}:${ref.color}`)
-    .join("\u0001");
-  const key = `${editValue}\u0000${refsKey}`;
-  if (key === prevRef.current.key) return prevRef.current.segments;
-
-  const segments = session.getFormulaRefTextSegments(refs);
-  prevRef.current = { key, segments };
-  return segments;
 }
 
 export function useFormulaAutocomplete():

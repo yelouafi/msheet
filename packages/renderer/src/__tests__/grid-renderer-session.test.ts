@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { buildGridLayoutMetrics } from "@msheet/grid-layout";
+import type {
+  FormulaAutocompleteResult,
+  FormulaRef,
+  FormulaSignatureHelpResult,
+} from "@msheet/formula-language";
 import {
   DEFAULT_COL_WIDTH,
   DEFAULT_ROW_HEIGHT,
@@ -32,6 +37,9 @@ import {
   type GridRendererSessionWithCells,
   type GridRendererSessionFilterHeaderMenuInput,
 } from "../grid-renderer-session";
+import type {
+  GridCellEditorFormulaRefTextSegment,
+} from "../cell-editor-overlay-view-model";
 import {
   DEFAULT_GRID_RENDER_SURFACE_CHROME,
   buildGridRenderTransaction,
@@ -505,11 +513,30 @@ describe("grid renderer session", () => {
     };
     const session = createSession({
       activeSheetId: "sheet-1",
+      argumentSeparator: ";",
       cells: {
         "1:1": cell,
       },
       editingCell,
       editingSheetId: "sheet-1",
+      formulaAssistState: {
+        autocompleteIndex: 1,
+        formulaReady: true,
+        signatureOptionIndex: 0,
+      },
+      formulaAutocompleteResult: createFormulaAutocompleteResult(),
+      formulaRefs: [{
+        cells: [{ row: 0, col: 0 }],
+        color: "#2563eb",
+        end: 3,
+        label: "A1",
+        start: 1,
+      }],
+      formulaRefTextSegments: [
+        { text: "=" },
+        { text: "A1", color: "#2563eb" },
+      ],
+      formulaSignatureHelpResult: createFormulaSignatureHelpResult(),
     });
 
     expect(createGridRendererCellEditorOverlayFromSession(session)).toEqual({
@@ -519,6 +546,21 @@ describe("grid renderer session", () => {
       },
       cell,
       editingCell,
+      formulaAssist: {
+        argumentSeparator: ";",
+        autocomplete: {
+          activeIndex: 1,
+          result: createFormulaAutocompleteResult(),
+        },
+        refTextSegments: [
+          { text: "=" },
+          { text: "A1", color: "#2563eb" },
+        ],
+        signatureHelp: {
+          activeOptionIndex: 0,
+          result: createFormulaSignatureHelpResult(),
+        },
+      },
       sheetId: "sheet-1",
     });
     expect(createGridRendererCellEditorOverlayFromSession(createSession({
@@ -596,6 +638,7 @@ function createSession({
   activeReferenceHighlights = [],
   activeFilterHeaderMenuSource = null,
   activeSheetId = "sheet-1",
+  argumentSeparator = ",",
   cells = {},
   clipboard = null,
   clipboardMode = null,
@@ -604,6 +647,15 @@ function createSession({
   editingSheetId = "sheet-2",
   filterHeaderMenuModel = null,
   filterHeaderModels = [],
+  formulaAssistState = {
+    autocompleteIndex: -1,
+    formulaReady: true,
+    signatureOptionIndex: -1,
+  },
+  formulaAutocompleteResult = null,
+  formulaRefs = [],
+  formulaRefTextSegments = [],
+  formulaSignatureHelpResult = null,
   sheets = {
     "sheet-1": createSheet("Sheet1"),
     "sheet-2": createSheet("Sheet2"),
@@ -619,6 +671,7 @@ function createSession({
     };
   } | null;
   activeSheetId?: string;
+  argumentSeparator?: string;
   cells?: Record<string, CellData>;
   clipboard?: {
     bounds: {
@@ -633,6 +686,15 @@ function createSession({
   editingSheetId?: string | null;
   filterHeaderMenuModel?: unknown;
   filterHeaderModels?: ReturnType<typeof createFilterHeaderModel>[];
+  formulaAssistState?: {
+    autocompleteIndex: number;
+    formulaReady: boolean;
+    signatureOptionIndex: number;
+  };
+  formulaAutocompleteResult?: FormulaAutocompleteResult | null;
+  formulaRefs?: FormulaRef[];
+  formulaRefTextSegments?: GridCellEditorFormulaRefTextSegment[];
+  formulaSignatureHelpResult?: FormulaSignatureHelpResult | null;
   sheets?: Record<string, Worksheet>;
   tables?: Record<string, SpreadsheetTable>;
 } = {}): GridRendererSessionWithCells<ReturnType<typeof reader.getCellReadModel>, undefined> & {
@@ -726,6 +788,12 @@ function createSession({
       this.lastFilterMenuInput = { col, target };
       return filterHeaderMenuModel;
     },
+    getFormulaArgumentSeparator: () => argumentSeparator,
+    getFormulaAssistState: () => formulaAssistState,
+    getFormulaAutocompleteResult: () => formulaAutocompleteResult,
+    getFormulaRefs: () => formulaRefs,
+    getFormulaRefTextSegments: () => formulaRefTextSegments,
+    getFormulaSignatureHelpResult: () => formulaSignatureHelpResult,
     getGridSize: () => ({ cols: 4, rows: 4 }),
     dispatchFilterHeaderMenuCommand(command) {
       this.lastFilterHeaderMenuCommand = command;
@@ -757,6 +825,8 @@ function createSession({
     getStoredCellData: (row, col) => cells[`${row}:${col}`],
     handleGridKey: () => false,
     isFormulaMode: () => false,
+    resolveFormulaSignatureOptionIndex: (_help, preferredIndex = -1) =>
+      preferredIndex >= 0 ? preferredIndex : null,
     paste: () => undefined,
     pasteClipboardPayload: () => undefined,
     pasteText: () => undefined,
@@ -886,5 +956,52 @@ function createReferenceHighlight(label: string) {
     label,
     color: "#2563eb",
     cells: [{ row: 0, col: 0 }],
+  };
+}
+
+function createFormulaAutocompleteResult(): FormulaAutocompleteResult {
+  return {
+    query: "S",
+    replaceStart: 1,
+    replaceEnd: 2,
+    suggestions: [
+      {
+        detail: "SUM(number1, [number2], ...)",
+        key: "function:SUM",
+        kind: "function",
+        label: "SUM",
+      },
+      {
+        detail: "SUBTOTAL(function_num, ref1, ...)",
+        key: "function:SUBTOTAL",
+        kind: "function",
+        label: "SUBTOTAL",
+      },
+    ],
+  };
+}
+
+function createFormulaSignatureHelpResult(): FormulaSignatureHelpResult {
+  return {
+    activeParameterIndex: 0,
+    argumentEnd: 5,
+    argumentIndex: 0,
+    argumentStart: 4,
+    functionId: "SUM",
+    signature: {
+      displayName: "SUM",
+      functionId: "SUM",
+      parameters: [{
+        id: "number1",
+        label: "number1",
+        optional: false,
+        options: [{
+          label: "All values",
+          value: "all",
+        }],
+      }],
+      repeatableParameterStart: null,
+    },
+    sourceName: "SUM",
   };
 }

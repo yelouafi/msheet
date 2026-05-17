@@ -1,22 +1,12 @@
-import {
-  useFormulaArgumentSeparator,
-  useFormulaAutocomplete,
-  useFormulaRefTextSegments,
-  useFormulaSignatureHelp,
-  useFormulaSignatureOptionIndex,
-} from "../store/formula-editor-selectors";
 import { useSpreadsheetStore } from "../store/spreadsheet-store";
 
 export function useCellEditorStoreBridge() {
-  const editingCell = useSpreadsheetStore((state) => state.editingCell);
   const editValue = useSpreadsheetStore((state) => state.editValue);
   const setEditValue = useSpreadsheetStore((state) => state.setEditValue);
   const editorSelectionStart = useSpreadsheetStore((state) => state.editorSelectionStart);
   const editorSelectionEnd = useSpreadsheetStore((state) => state.editorSelectionEnd);
   const setEditorSelection = useSpreadsheetStore((state) => state.setEditorSelection);
   const commitEdit = useSpreadsheetStore((state) => state.commitEdit);
-  const activeSheetId = useSpreadsheetStore((state) => state.activeSheetId);
-  const editingSheetId = useSpreadsheetStore((state) => state.editingSheetId);
   const keyboardTarget = useSpreadsheetStore((state) => state.keyboardTarget);
   const displayLanguage = useSpreadsheetStore((state) => state.displayLanguage);
   const setFormulaAutocompleteIndex = useSpreadsheetStore(
@@ -31,32 +21,14 @@ export function useCellEditorStoreBridge() {
   const setFormulaSignatureOptionIndex = useSpreadsheetStore(
     (state) => state.setFormulaSignatureOptionIndex,
   );
-  const formulaRefTextSegments = useFormulaRefTextSegments();
-  const {
-    result: formulaAutocomplete,
-    activeIndex: activeFormulaAutocompleteIndex,
-  } = useFormulaAutocomplete();
-  const formulaSignatureHelp = useFormulaSignatureHelp();
-  const activeFormulaSignatureOptionIndex = useFormulaSignatureOptionIndex(formulaSignatureHelp);
-  const argumentSeparator = useFormulaArgumentSeparator();
-
   return {
-    activeFormulaAutocompleteIndex,
-    activeFormulaSignatureOptionIndex,
-    activeSheetId,
     applyFormulaAutocomplete,
     applyFormulaSignatureOption,
-    argumentSeparator,
     commitEdit,
     displayLanguage,
-    editingCell,
-    editingSheetId,
     editorSelectionEnd,
     editorSelectionStart,
     editValue,
-    formulaAutocomplete,
-    formulaRefTextSegments,
-    formulaSignatureHelp,
     keyboardTarget,
     setEditorSelection,
     setEditValue,

@@ -29,19 +29,13 @@ interface CellEditorProps {
 
 export function CellEditor({ model }: CellEditorProps) {
   const {
-    activeFormulaAutocompleteIndex,
-    activeFormulaSignatureOptionIndex,
     applyFormulaAutocomplete,
     applyFormulaSignatureOption,
-    argumentSeparator,
     commitEdit,
     displayLanguage,
     editorSelectionEnd,
     editorSelectionStart,
     editValue,
-    formulaAutocomplete,
-    formulaRefTextSegments,
-    formulaSignatureHelp,
     keyboardTarget,
     setEditorSelection,
     setEditValue,
@@ -54,6 +48,7 @@ export function CellEditor({ model }: CellEditorProps) {
   const [isEditorFocused, setIsEditorFocused] = useState(false);
   const [autocompletePlacement, setAutocompletePlacement] = useState<FormulaAutocompleteMenuPlacement | null>(null);
   const lineHeight = model?.lineHeight ?? CELL_LINE_HEIGHT;
+  const formulaAssist = model?.formulaAssist ?? null;
   const [measuredContentHeight, setMeasuredContentHeight] = useState(lineHeight);
   const {
     cellHeight,
@@ -163,7 +158,7 @@ export function CellEditor({ model }: CellEditorProps) {
     typeof document === "undefined" ? null : document.activeElement,
   );
   const { showAutocompleteMenu, showSignatureHelp } = getCellEditorMenuVisibility({
-    formulaAutocompleteAvailable: Boolean(formulaAutocomplete),
+    formulaAutocompleteAvailable: Boolean(formulaAssist?.autocomplete.result),
     isEditorFocused,
     isFormulaBarActive,
     keyboardTarget,
@@ -179,7 +174,7 @@ export function CellEditor({ model }: CellEditorProps) {
         editorHeight={editorHeight}
         editorTextStyle={editorTextStyle}
         editorWidth={editorWidth}
-        formulaRefTextSegments={formulaRefTextSegments}
+        formulaRefTextSegments={formulaAssist?.refTextSegments ?? []}
         inputRef={inputRef}
         textColor={textColor}
         onBlur={cellEditorEvents.onBlur}
@@ -211,8 +206,8 @@ export function CellEditor({ model }: CellEditorProps) {
       />
       <FormulaAutocompleteMenu
         anchorRef={inputRef}
-        result={formulaAutocomplete}
-        activeIndex={activeFormulaAutocompleteIndex}
+        result={formulaAssist?.autocomplete.result ?? null}
+        activeIndex={formulaAssist?.autocomplete.activeIndex ?? 0}
         visible={showAutocompleteMenu}
         displayLanguage={displayLanguage}
         onHover={setFormulaAutocompleteIndex}
@@ -221,11 +216,11 @@ export function CellEditor({ model }: CellEditorProps) {
       />
       <FormulaSignatureHelp
         anchorRef={inputRef}
-        help={formulaSignatureHelp}
+        help={formulaAssist?.signatureHelp.result ?? null}
         visible={showSignatureHelp}
         displayLanguage={displayLanguage}
-        argumentSeparator={argumentSeparator}
-        activeOptionIndex={activeFormulaSignatureOptionIndex}
+        argumentSeparator={formulaAssist?.argumentSeparator ?? ","}
+        activeOptionIndex={formulaAssist?.signatureHelp.activeOptionIndex ?? -1}
         onHoverOption={setFormulaSignatureOptionIndex}
         onSelectOption={applyFormulaSignatureOption}
         preferredPlacement={getCellEditorPreferredSignaturePlacement(autocompletePlacement)}
