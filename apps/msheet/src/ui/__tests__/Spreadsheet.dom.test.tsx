@@ -8,6 +8,7 @@ import { Spreadsheet } from "../Spreadsheet";
 import { ConditionalFormatPanel } from "../ConditionalFormatPanel";
 import { initializeSpreadsheetStore, resetSpreadsheetStore, useSpreadsheetStore } from "../../store/spreadsheet-store";
 import { createTableFromReference } from "../../store/create-table-dialog-model";
+import { defineNamedRange } from "../../store/formula-name-box-model";
 import { getFormulaAssistState, setFormulaAutocompleteIndex } from "../../store/formula-assist-model";
 import {
   commitEdit,
@@ -2369,7 +2370,7 @@ describe("Spreadsheet DOM interactions", () => {
       const store = useSpreadsheetStore.getState();
       store.setActiveCell({ row: 3, col: 1 });
       store.setSelection({ row: 1, col: 1 }, { row: 1, col: 1 });
-      expect(store.defineNamedRange("Revenue")).toBe(true);
+      expect(defineNamedRange("Revenue")).toBe(true);
       store.setActiveCell({ row: 3, col: 1 });
     });
 
@@ -2499,7 +2500,7 @@ describe("Spreadsheet DOM interactions", () => {
       store.renameSheet(targetSheetId, "Input");
       store.setActiveSheet(targetSheetId);
       store.setSelection({ row: 1, col: 1 }, { row: 2, col: 2 });
-      expect(store.defineNamedRange("Budget")).toBe(true);
+      expect(defineNamedRange("Budget")).toBe(true);
       store.setActiveSheet(store.sheetOrder[0]!);
       store.setActiveCell({ row: 4, col: 4 });
     });
@@ -4123,7 +4124,7 @@ describe("Spreadsheet DOM interactions", () => {
     const formulaBarInput = getFormulaBarInput(container);
 
     act(() => {
-      expect(useSpreadsheetStore.getState().defineNamedRange("Budget")).toBe(true);
+      expect(defineNamedRange("Budget")).toBe(true);
     });
 
     await user.click(formulaBarInput);
@@ -4176,7 +4177,7 @@ describe("Spreadsheet DOM interactions", () => {
 
     act(() => {
       const store = useSpreadsheetStore.getState();
-      expect(store.defineNamedRange("Budget")).toBe(true);
+      expect(defineNamedRange("Budget")).toBe(true);
       store.setActiveCell({ row: 0, col: 1 });
     });
 
@@ -4452,7 +4453,7 @@ describe("Spreadsheet DOM interactions", () => {
     act(() => {
       const store = useSpreadsheetStore.getState();
       store.setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
-      expect(store.defineNamedRange("HT")).toBe(true);
+      expect(defineNamedRange("HT")).toBe(true);
       store.setCellInput(0, 1, '=IF(HT>100, "gt 100", "lt 100")');
       doubleClickCell({ row: 0, col: 1 });
     });
@@ -4487,7 +4488,7 @@ describe("Spreadsheet DOM interactions", () => {
     act(() => {
       const store = useSpreadsheetStore.getState();
       store.setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
-      expect(store.defineNamedRange("HT")).toBe(true);
+      expect(defineNamedRange("HT")).toBe(true);
       store.setCellInput(0, 1, '=IF(HT>100, "gt 100", "lt 100")');
       store.setActiveCell({ row: 0, col: 1 });
     });
@@ -4568,7 +4569,7 @@ describe("Spreadsheet DOM interactions", () => {
       const grid = getGrid(container);
 
       act(() => {
-        expect(useSpreadsheetStore.getState().defineNamedRange("Sales")).toBe(true);
+        expect(defineNamedRange("Sales")).toBe(true);
       });
 
       grid.focus();
@@ -5773,7 +5774,7 @@ describe("Spreadsheet DOM interactions", () => {
 
     act(() => {
       const store = useSpreadsheetStore.getState();
-      expect(store.defineNamedRange("Revenue")).toBe(true);
+      expect(defineNamedRange("Revenue")).toBe(true);
       store.setActiveCell({ row: 0, col: 2 });
     });
 
@@ -7172,7 +7173,7 @@ describe("Spreadsheet DOM interactions", () => {
       store.setCellInput(0, 0, "Project Alpha");
       store.setCellInput(0, 1, "Alpha");
       store.setSelection({ row: 0, col: 1 }, { row: 0, col: 1 });
-      expect(store.defineNamedRange("Needle")).toBe(true);
+      expect(defineNamedRange("Needle")).toBe(true);
       store.setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
     });
 

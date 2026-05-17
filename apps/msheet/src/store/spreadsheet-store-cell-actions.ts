@@ -7,7 +7,6 @@ type SpreadsheetStoreCellActions = Pick<
   | "setDateOrderPreference"
   | "setSettings"
   | "rememberCustomColor"
-  | "defineNamedRange"
   | "selectNamedRange"
   | "resizeTable"
   | "setTableTotalRow"
@@ -65,13 +64,6 @@ export function createSpreadsheetStoreCellActions(
     rememberCustomColor: (color) => {
       engine.rememberCustomColor(color);
       hideClipboardOverlay();
-    },
-    defineNamedRange: (name) => {
-      const defined = session.defineNamedRange(name);
-      if (defined) {
-        hideClipboardOverlay();
-      }
-      return defined;
     },
     selectNamedRange: (name) => {
       const selected = session.selectNamedRange(name);

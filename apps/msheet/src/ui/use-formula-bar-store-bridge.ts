@@ -12,7 +12,11 @@ import {
   setEditValue,
   startEditing,
 } from "../store/editor-session-model";
-import { getSelectionNameBoxLabel } from "../store/selection-display-model";
+import {
+  defineNamedRange,
+  getSelectionNameBoxLabel,
+  goToNameBoxTarget,
+} from "../store/formula-name-box-model";
 import { useSpreadsheetStore } from "../store/spreadsheet-store";
 
 export function useFormulaBarStoreBridge() {
@@ -26,7 +30,7 @@ export function useFormulaBarStoreBridge() {
     applyFormulaAutocomplete,
     applyFormulaSignatureOption,
     argumentSeparator: getFormulaArgumentSeparator(),
-    defineNamedRange: store.defineNamedRange,
+    defineNamedRange,
     displayLanguage: store.displayLanguage,
     displayValue: getFormulaBarDisplayValue(),
     editingCell: store.editingCell,
@@ -36,7 +40,7 @@ export function useFormulaBarStoreBridge() {
     editValue: store.editValue,
     formulaAutocomplete: formulaAssist.autocomplete.result,
     formulaSignatureHelp: formulaAssist.signatureHelp.result,
-    goTo: store.goTo,
+    goTo: goToNameBoxTarget,
     keyboardTarget: store.keyboardTarget,
     nameBoxDisplay: getSelectionNameBoxLabel(),
     setEditorSelection,
