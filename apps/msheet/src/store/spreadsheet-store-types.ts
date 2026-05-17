@@ -113,9 +113,6 @@ export interface SpreadsheetStore {
   ) => SpreadsheetTableSortResult | null;
   canEditActiveTableRows: () => boolean;
   canEditActiveTableColumns: () => boolean;
-  clearSelectedCells: () => void;
-  clearSelectedFormatting: () => void;
-  clearSelectedAll: () => void;
   formatSelectedCells: (format: Partial<CellFormat>) => void;
   addConditionalFormatRule: (
     condition: ConditionalFormatCondition,

@@ -16,9 +16,6 @@ type SpreadsheetStoreCellActions = Pick<
   | "removeTable"
   | "removeTableDuplicates"
   | "sortTableByColumns"
-  | "clearSelectedCells"
-  | "clearSelectedFormatting"
-  | "clearSelectedAll"
   | "formatSelectedCells"
   | "setNextBorderColor"
   | "setNextBorderWidth"
@@ -126,18 +123,6 @@ export function createSpreadsheetStoreCellActions(
         hideClipboardOverlay();
       }
       return result;
-    },
-    clearSelectedCells: () => {
-      session.clearSelection();
-      hideClipboardOverlay();
-    },
-    clearSelectedFormatting: () => {
-      session.clearSelectedFormatting();
-      hideClipboardOverlay();
-    },
-    clearSelectedAll: () => {
-      session.clearSelectedAll();
-      hideClipboardOverlay();
     },
     formatSelectedCells: (format) => {
       session.formatSelectedCells(format);

@@ -1,19 +1,18 @@
 import { useCallback } from "react";
-import { useSpreadsheetStore } from "../store/spreadsheet-store";
+import {
+  clearSelectedAll,
+  clearSelectedCells,
+  clearSelectedFormatting,
+} from "../store/toolbar-clear-model";
 import { useGridFocusReturn } from "./use-grid-focus-return";
 
-type SpreadsheetStoreState = ReturnType<typeof useSpreadsheetStore.getState>;
-
 export interface ToolbarClearStoreBridge {
-  clearSelectedAll: SpreadsheetStoreState["clearSelectedAll"];
-  clearSelectedCells: SpreadsheetStoreState["clearSelectedCells"];
-  clearSelectedFormatting: SpreadsheetStoreState["clearSelectedFormatting"];
+  clearSelectedAll: () => void;
+  clearSelectedCells: () => void;
+  clearSelectedFormatting: () => void;
 }
 
 export function useToolbarClearStoreBridge(): ToolbarClearStoreBridge {
-  const clearSelectedCells = useSpreadsheetStore((state) => state.clearSelectedCells);
-  const clearSelectedFormatting = useSpreadsheetStore((state) => state.clearSelectedFormatting);
-  const clearSelectedAll = useSpreadsheetStore((state) => state.clearSelectedAll);
   const returnFocusToGrid = useGridFocusReturn();
   const clearSelectedAllAndFocus = useCallback(() => {
     clearSelectedAll();
