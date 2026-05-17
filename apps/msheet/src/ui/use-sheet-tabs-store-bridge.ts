@@ -1,7 +1,12 @@
 import { useRef } from "react";
+import {
+  addSheet,
+  removeSheet,
+  renameSheet,
+  setActiveSheet,
+} from "../store/sheet-tabs-model";
 import { useSpreadsheetStore } from "../store/spreadsheet-store";
 
-type SpreadsheetStoreState = ReturnType<typeof useSpreadsheetStore.getState>;
 type SheetTab = { id: string; name: string };
 
 function useActiveSheetId(): string {
@@ -26,20 +31,16 @@ function useSheetNames(): SheetTab[] {
 
 export interface SheetTabsStoreBridge {
   activeSheetId: string;
-  addSheet: SpreadsheetStoreState["addSheet"];
-  removeSheet: SpreadsheetStoreState["removeSheet"];
-  renameSheet: SpreadsheetStoreState["renameSheet"];
-  setActiveSheet: SpreadsheetStoreState["setActiveSheet"];
+  addSheet: () => void;
+  removeSheet: (sheetId: string) => void;
+  renameSheet: (sheetId: string, name: string) => void;
+  setActiveSheet: (sheetId: string) => void;
   sheetNames: SheetTab[];
 }
 
 export function useSheetTabsStoreBridge(): SheetTabsStoreBridge {
   const sheetNames = useSheetNames();
   const activeSheetId = useActiveSheetId();
-  const setActiveSheet = useSpreadsheetStore((state) => state.setActiveSheet);
-  const addSheet = useSpreadsheetStore((state) => state.addSheet);
-  const removeSheet = useSpreadsheetStore((state) => state.removeSheet);
-  const renameSheet = useSpreadsheetStore((state) => state.renameSheet);
 
   return {
     activeSheetId,

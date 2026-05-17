@@ -115,12 +115,6 @@ export interface SpreadsheetStore {
   extendSelection: (extent: CellCoord) => void;
   autofillSelectionTo: (coord: CellCoord) => void;
 
-  // Sheet actions
-  addSheet: () => void;
-  removeSheet: (sheetId: string) => void;
-  renameSheet: (sheetId: string, name: string) => void;
-  setActiveSheet: (sheetId: string) => void;
-
   // Resize actions
   setColumnWidth: (col: number, width: number) => void;
   setRowHeight: (row: number, height: number) => void;

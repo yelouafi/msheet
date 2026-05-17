@@ -20,6 +20,11 @@ import { canClearRangeFilters } from "../../store/toolbar-filter-model";
 import { undo } from "../../store/toolbar-history-model";
 import { mergeSelectedCells } from "../../store/toolbar-merge-model";
 import {
+  addSheet,
+  renameSheet,
+  setActiveSheet,
+} from "../../store/sheet-tabs-model";
+import {
   commitEdit,
   doubleClickCell,
   setEditorSelection,
@@ -2499,18 +2504,17 @@ describe("Spreadsheet DOM interactions", () => {
 
     let targetSheetId = "";
     act(() => {
-      const store = useSpreadsheetStore.getState();
-      store.addSheet();
+      addSheet();
       targetSheetId = useSpreadsheetStore.getState().activeSheetId;
     });
 
     act(() => {
       const store = useSpreadsheetStore.getState();
-      store.renameSheet(targetSheetId, "Input");
-      store.setActiveSheet(targetSheetId);
+      renameSheet(targetSheetId, "Input");
+      setActiveSheet(targetSheetId);
       store.setSelection({ row: 1, col: 1 }, { row: 2, col: 2 });
       expect(defineNamedRange("Budget")).toBe(true);
-      store.setActiveSheet(store.sheetOrder[0]!);
+      setActiveSheet(store.sheetOrder[0]!);
       store.setActiveCell({ row: 4, col: 4 });
     });
 
@@ -4710,7 +4714,7 @@ describe("Spreadsheet DOM interactions", () => {
       const store = useSpreadsheetStore.getState();
       sheet1Id = store.activeSheetId;
       store.setCellInput(0, 0, "50");
-      store.addSheet();
+      addSheet();
       sheet2Id = useSpreadsheetStore.getState().activeSheetId;
       useSpreadsheetStore.getState().setActiveCell({ row: 0, col: 0 });
     });
@@ -4719,7 +4723,7 @@ describe("Spreadsheet DOM interactions", () => {
     await user.keyboard("=");
 
     act(() => {
-      useSpreadsheetStore.getState().setActiveSheet(sheet1Id);
+      setActiveSheet(sheet1Id);
     });
 
     await waitFor(() => {

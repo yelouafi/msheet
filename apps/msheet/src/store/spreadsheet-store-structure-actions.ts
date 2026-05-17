@@ -3,10 +3,6 @@ import { session } from "./spreadsheet-runtime";
 
 type SpreadsheetStoreStructureActions = Pick<
   SpreadsheetStore,
-  | "addSheet"
-  | "removeSheet"
-  | "renameSheet"
-  | "setActiveSheet"
   | "setColumnWidth"
   | "setRowHeight"
   | "hideRows"
@@ -33,21 +29,6 @@ export function createSpreadsheetStoreStructureActions(
   hideClipboardOverlay: () => void,
 ): SpreadsheetStoreStructureActions {
   return {
-    addSheet: () => {
-      session.addSheet();
-      hideClipboardOverlay();
-    },
-    removeSheet: (sheetId) => {
-      session.removeSheet(sheetId);
-      hideClipboardOverlay();
-    },
-    renameSheet: (sheetId, name) => {
-      session.renameSheet(sheetId, name);
-      hideClipboardOverlay();
-    },
-    setActiveSheet: (sheetId) => {
-      session.setActiveSheet(sheetId);
-    },
     setColumnWidth: (col, width) => {
       session.setColumnWidth(col, width);
       hideClipboardOverlay();
