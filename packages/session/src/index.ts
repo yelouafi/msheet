@@ -26,6 +26,7 @@ export {
   type FormulaAutocompleteResult,
   type FormulaAssistModel,
   type FormulaAssistState,
+  type FormulaAssistKeyInput,
   type FormulaAutocompleteAssistModel,
   type FormulaRef,
   type FormulaReferenceEditInput,

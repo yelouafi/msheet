@@ -213,6 +213,37 @@ describe("SpreadsheetSession editing lifecycle", () => {
     });
   });
 
+  it("handles formula assist keyboard navigation and apply actions", () => {
+    session.startEditing("=SU");
+    session.setEditorSelection(3, 3);
+
+    const result = session.getFormulaAutocompleteResult();
+    expect(result?.suggestions.length).toBeGreaterThan(1);
+    session.setFormulaAutocompleteIndex(0);
+
+    expect(session.handleFormulaAssistKey({ key: "ArrowDown" })).toBe(true);
+    expect(session.getFormulaAssistState().autocompleteIndex).toBe(1);
+    expect(session.handleFormulaAssistKey({ key: "ArrowUp" })).toBe(true);
+    expect(session.getFormulaAssistState().autocompleteIndex).toBe(0);
+    expect(session.handleFormulaAssistKey({ key: "Escape" })).toBe(true);
+    expect(session.getFormulaAssistState().autocompleteIndex).toBe(-1);
+
+    session.setFormulaAutocompleteIndex(0);
+    expect(session.handleFormulaAssistKey({ key: "Tab" })).toBe(true);
+    expect(session.getState().editValue).toBe("=SUM(");
+
+    session.startEditing("=SUBTOTAL(");
+    session.setEditorSelection(10, 10);
+
+    expect(session.handleFormulaAssistKey({ key: "ArrowDown" })).toBe(true);
+    expect(session.getFormulaAssistState()).toEqual({
+      autocompleteIndex: -1,
+      signatureOptionIndex: 1,
+    });
+    expect(session.handleFormulaAssistKey({ key: "Tab" })).toBe(true);
+    expect(session.getState().editValue).toBe("=SUBTOTAL(2");
+  });
+
   it("serves signature option help and applies a selected option", () => {
     session.startEditing("=SUBTOTAL(10,A1:A3)");
     session.setEditorSelection(12, 12);

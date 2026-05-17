@@ -56,18 +56,6 @@ export function createSpreadsheetStoreEditingActions({
   get,
   hideClipboardOverlay,
 }: SpreadsheetStoreEditingActionDeps): SpreadsheetStoreEditingActions {
-  const getFormulaAutocompleteResult = () => {
-    if (!get().formulaReady || session.getFormulaAssistState().autocompleteIndex < 0) return null;
-    return session.getFormulaAutocompleteResult();
-  };
-
-  const getFormulaSignatureOptionState = () => {
-    if (!get().formulaReady) return null;
-    return session.getFormulaSignatureOptionState(
-      session.getFormulaAssistState().signatureOptionIndex,
-    );
-  };
-
   return {
     startEditing: (initialValue?) => {
       session.startEditing(initialValue);
@@ -129,7 +117,6 @@ export function createSpreadsheetStoreEditingActions({
       return true;
     },
     applyFormulaSignatureOption: (value) => {
-      if (!get().formulaReady) return false;
       const applied = session.applyFormulaSignatureOption(value);
       if (!applied) return false;
       hideClipboardOverlay();
@@ -139,53 +126,11 @@ export function createSpreadsheetStoreEditingActions({
       session.dismissFormulaAutocomplete();
     },
     handleFormulaAutocompleteKey: (input) => {
-      const result = getFormulaAutocompleteResult();
-      if (result && result.suggestions.length > 0) {
-        const { autocompleteIndex } = session.getFormulaAssistState();
-        switch (input.key) {
-          case "ArrowDown":
-            session.setFormulaAutocompleteIndex(
-              (autocompleteIndex + 1) % result.suggestions.length,
-            );
-            return true;
-          case "ArrowUp":
-            session.setFormulaAutocompleteIndex(
-              (autocompleteIndex + result.suggestions.length - 1) % result.suggestions.length,
-            );
-            return true;
-          case "Enter":
-          case "Tab":
-            return get().applyFormulaAutocomplete();
-          case "Escape":
-            get().dismissFormulaAutocomplete();
-            return true;
-          default:
-            return false;
-        }
+      const handled = session.handleFormulaAssistKey(input);
+      if (handled && (input.key === "Enter" || input.key === "Tab")) {
+        hideClipboardOverlay();
       }
-
-      const optionState = getFormulaSignatureOptionState();
-      if (!optionState) return false;
-
-      switch (input.key) {
-        case "ArrowDown":
-          get().setFormulaSignatureOptionIndex(
-            (optionState.activeIndex + 1) % optionState.options.length,
-          );
-          return true;
-        case "ArrowUp":
-          get().setFormulaSignatureOptionIndex(
-            (optionState.activeIndex + optionState.options.length - 1) % optionState.options.length,
-          );
-          return true;
-        case "Enter":
-        case "Tab":
-          return get().applyFormulaSignatureOption(
-            optionState.options[optionState.activeIndex]?.value ?? "",
-          );
-        default:
-          return false;
-      }
+      return handled;
     },
     handleGridKey: (input) => {
       const handled = interaction.handleGridKey(input);

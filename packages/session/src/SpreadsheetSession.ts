@@ -515,6 +515,10 @@ export interface FormulaAssistModel {
   signatureHelp: FormulaSignatureHelpAssistModel;
 }
 
+export interface FormulaAssistKeyInput {
+  key: string;
+}
+
 export interface FormulaRefTextSegment {
   text: string;
   color?: string;
@@ -2609,6 +2613,67 @@ export class SpreadsheetSession {
 
   resetFormulaAssist(): void {
     this.set(this.resetFormulaAssistState());
+  }
+
+  handleFormulaAssistKey(input: FormulaAssistKeyInput): boolean {
+    const { autocompleteIndex, signatureOptionIndex } = this.getFormulaAssistState();
+    const autocompleteResult = autocompleteIndex >= 0
+      ? this.getFormulaAutocompleteResult()
+      : null;
+
+    if (autocompleteResult && autocompleteResult.suggestions.length > 0) {
+      switch (input.key) {
+        case "ArrowDown":
+          this.setFormulaAutocompleteIndex(
+            (autocompleteIndex + 1) % autocompleteResult.suggestions.length,
+          );
+          return true;
+        case "ArrowUp":
+          this.setFormulaAutocompleteIndex(
+            (
+              autocompleteIndex
+              + autocompleteResult.suggestions.length
+              - 1
+            ) % autocompleteResult.suggestions.length,
+          );
+          return true;
+        case "Enter":
+        case "Tab":
+          return this.applyFormulaAutocomplete();
+        case "Escape":
+          this.dismissFormulaAutocomplete();
+          return true;
+        default:
+          return false;
+      }
+    }
+
+    const optionState = this.getFormulaSignatureOptionState(signatureOptionIndex);
+    if (!optionState) return false;
+
+    switch (input.key) {
+      case "ArrowDown":
+        this.setFormulaSignatureOptionIndex(
+          (optionState.activeIndex + 1) % optionState.options.length,
+        );
+        return true;
+      case "ArrowUp":
+        this.setFormulaSignatureOptionIndex(
+          (
+            optionState.activeIndex
+            + optionState.options.length
+            - 1
+          ) % optionState.options.length,
+        );
+        return true;
+      case "Enter":
+      case "Tab":
+        return this.applyFormulaSignatureOption(
+          optionState.options[optionState.activeIndex]?.value ?? "",
+        );
+      default:
+        return false;
+    }
   }
 
   getFormulaSignatureOptionState(preferredIndex: number = -1): FormulaSignatureOptionState | null {
