@@ -19,9 +19,6 @@ import type {
   SpreadsheetReplaceAllResult,
   SpreadsheetReplaceResult,
   SpreadsheetReplaceSessionOptions,
-  SpreadsheetGoToResult,
-  SpreadsheetGoToSpecialKind,
-  SpreadsheetGoToSpecialOptions,
   SpreadsheetPasteSpecialMode,
   SpreadsheetTable,
   SpreadsheetTableRemoveDuplicatesResult,
@@ -122,11 +119,6 @@ export interface SpreadsheetStore {
   ) => SpreadsheetTableSortResult | null;
   canEditActiveTableRows: () => boolean;
   canEditActiveTableColumns: () => boolean;
-  goTo: (target: string) => SpreadsheetGoToResult;
-  goToSpecial: (
-    kind: SpreadsheetGoToSpecialKind,
-    options?: SpreadsheetGoToSpecialOptions,
-  ) => SpreadsheetGoToResult;
   findAll: (options: SpreadsheetFindSessionOptions) => SpreadsheetFindMatch[];
   findNext: (options: SpreadsheetFindSessionOptions) => SpreadsheetFindNextResult;
   replaceMatch: (

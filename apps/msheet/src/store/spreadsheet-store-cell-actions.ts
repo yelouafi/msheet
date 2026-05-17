@@ -16,8 +16,6 @@ type SpreadsheetStoreCellActions = Pick<
   | "removeTable"
   | "removeTableDuplicates"
   | "sortTableByColumns"
-  | "goTo"
-  | "goToSpecial"
   | "findAll"
   | "findNext"
   | "replaceMatch"
@@ -130,22 +128,6 @@ export function createSpreadsheetStoreCellActions(
     sortTableByColumns: (tableIdOrName, sortKeys) => {
       const result = session.sortTableByColumns(tableIdOrName, sortKeys);
       if (result) {
-        interaction.focusGrid();
-        hideClipboardOverlay();
-      }
-      return result;
-    },
-    goTo: (target) => {
-      const result = session.goTo(target);
-      if (result.ok) {
-        interaction.focusGrid();
-        hideClipboardOverlay();
-      }
-      return result;
-    },
-    goToSpecial: (kind, options) => {
-      const result = session.goToSpecial(kind, options);
-      if (result.ok) {
         interaction.focusGrid();
         hideClipboardOverlay();
       }
