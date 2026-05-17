@@ -1,4 +1,10 @@
 import { useSpreadsheetStore } from "../store/spreadsheet-store";
+import {
+  applyFormulaAutocomplete,
+  applyFormulaSignatureOption,
+  setFormulaAutocompleteIndex,
+  setFormulaSignatureOptionIndex,
+} from "../store/formula-assist-model";
 
 export function useCellEditorStoreBridge() {
   const editValue = useSpreadsheetStore((state) => state.editValue);
@@ -9,18 +15,6 @@ export function useCellEditorStoreBridge() {
   const commitEdit = useSpreadsheetStore((state) => state.commitEdit);
   const keyboardTarget = useSpreadsheetStore((state) => state.keyboardTarget);
   const displayLanguage = useSpreadsheetStore((state) => state.displayLanguage);
-  const setFormulaAutocompleteIndex = useSpreadsheetStore(
-    (state) => state.setFormulaAutocompleteIndex,
-  );
-  const applyFormulaAutocomplete = useSpreadsheetStore(
-    (state) => state.applyFormulaAutocomplete,
-  );
-  const applyFormulaSignatureOption = useSpreadsheetStore(
-    (state) => state.applyFormulaSignatureOption,
-  );
-  const setFormulaSignatureOptionIndex = useSpreadsheetStore(
-    (state) => state.setFormulaSignatureOptionIndex,
-  );
   return {
     applyFormulaAutocomplete,
     applyFormulaSignatureOption,

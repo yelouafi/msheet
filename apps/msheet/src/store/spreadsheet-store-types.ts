@@ -220,12 +220,6 @@ export interface SpreadsheetStore {
   getFormulaArgumentSeparator: () => string;
   getFormulaBarDisplayValue: () => string;
   getCreateTableRangeLabel: () => string;
-  setFormulaAutocompleteIndex: (index: number) => void;
-  setFormulaSignatureOptionIndex: (index: number) => void;
-  applyFormulaAutocomplete: (index?: number) => boolean;
-  applyFormulaSignatureOption: (value: string) => boolean;
-  dismissFormulaAutocomplete: () => void;
-  handleFormulaAutocompleteKey: (input: Pick<KeyInput, "key">) => boolean;
   handleGridKey: (input: KeyInput) => boolean;
   handleEditorKey: (input: KeyInput, surface: EditorSurface) => boolean;
   pointerDownOnCell: (coord: CellCoord, shift?: boolean, additive?: boolean) => void;

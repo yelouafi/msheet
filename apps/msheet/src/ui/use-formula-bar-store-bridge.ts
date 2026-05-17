@@ -1,4 +1,10 @@
-import { getFormulaAssistModel } from "../store/formula-assist-model";
+import {
+  applyFormulaAutocomplete,
+  applyFormulaSignatureOption,
+  getFormulaAssistModel,
+  setFormulaAutocompleteIndex,
+  setFormulaSignatureOptionIndex,
+} from "../store/formula-assist-model";
 import { useSpreadsheetStore } from "../store/spreadsheet-store";
 
 export function useFormulaBarStoreBridge() {
@@ -9,8 +15,8 @@ export function useFormulaBarStoreBridge() {
     activeFormulaAutocompleteIndex: formulaAssist.autocomplete.activeIndex,
     activeFormulaSignatureOptionIndex: formulaAssist.signatureHelp.activeOptionIndex,
     activeSheetId: store.activeSheetId,
-    applyFormulaAutocomplete: store.applyFormulaAutocomplete,
-    applyFormulaSignatureOption: store.applyFormulaSignatureOption,
+    applyFormulaAutocomplete,
+    applyFormulaSignatureOption,
     argumentSeparator: formulaAssist.argumentSeparator,
     defineNamedRange: store.defineNamedRange,
     displayLanguage: store.displayLanguage,
@@ -27,8 +33,8 @@ export function useFormulaBarStoreBridge() {
     nameBoxDisplay: store.getSelectionNameBoxLabel(),
     setEditorSelection: store.setEditorSelection,
     setEditValue: store.setEditValue,
-    setFormulaAutocompleteIndex: store.setFormulaAutocompleteIndex,
-    setFormulaSignatureOptionIndex: store.setFormulaSignatureOptionIndex,
+    setFormulaAutocompleteIndex,
+    setFormulaSignatureOptionIndex,
     startEditing: store.startEditing,
   };
 }

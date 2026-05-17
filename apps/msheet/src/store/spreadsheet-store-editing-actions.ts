@@ -16,12 +16,6 @@ type SpreadsheetStoreEditingActions = Pick<
   | "getSelectionNameBoxLabel"
   | "getFormulaArgumentSeparator"
   | "getFormulaBarDisplayValue"
-  | "setFormulaAutocompleteIndex"
-  | "setFormulaSignatureOptionIndex"
-  | "applyFormulaAutocomplete"
-  | "applyFormulaSignatureOption"
-  | "dismissFormulaAutocomplete"
-  | "handleFormulaAutocompleteKey"
   | "handleGridKey"
   | "handleEditorKey"
   | "pointerDownOnCell"
@@ -104,34 +98,6 @@ export function createSpreadsheetStoreEditingActions({
     getSelectionNameBoxLabel: () => session.getSelectionNameBoxLabel(),
     getFormulaArgumentSeparator: () => session.getFormulaArgumentSeparator(),
     getFormulaBarDisplayValue: () => session.getFormulaBarDisplayValue(),
-    setFormulaAutocompleteIndex: (index) => {
-      session.setFormulaAutocompleteIndex(index);
-    },
-    setFormulaSignatureOptionIndex: (index) => {
-      session.setFormulaSignatureOptionIndex(index);
-    },
-    applyFormulaAutocomplete: (index) => {
-      const applied = session.applyFormulaAutocomplete(index);
-      if (!applied) return false;
-      hideClipboardOverlay();
-      return true;
-    },
-    applyFormulaSignatureOption: (value) => {
-      const applied = session.applyFormulaSignatureOption(value);
-      if (!applied) return false;
-      hideClipboardOverlay();
-      return true;
-    },
-    dismissFormulaAutocomplete: () => {
-      session.dismissFormulaAutocomplete();
-    },
-    handleFormulaAutocompleteKey: (input) => {
-      const handled = session.handleFormulaAssistKey(input);
-      if (handled && (input.key === "Enter" || input.key === "Tab")) {
-        hideClipboardOverlay();
-      }
-      return handled;
-    },
     handleGridKey: (input) => {
       const handled = interaction.handleGridKey(input);
       if (handled) {

@@ -15,7 +15,7 @@ export function useFormulaBarKeyboardHandlers({
   const editorKeyboard = useEditorKeyboardStoreBridge();
 
   const onKeyDown = useCallback((event: ReactKeyboardEvent<HTMLTextAreaElement>) => {
-    if (editorKeyboard.handleFormulaAutocompleteKey(event.key)) {
+    if (editorKeyboard.handleFormulaAssistKey(event.key)) {
       onHandledEditorKey();
       event.preventDefault();
       event.stopPropagation();

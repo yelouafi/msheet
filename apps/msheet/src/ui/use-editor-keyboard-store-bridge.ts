@@ -1,4 +1,5 @@
 import { useMemo } from "react";
+import { handleFormulaAssistKey } from "../store/formula-assist-model";
 import { useSpreadsheetStore } from "../store/spreadsheet-store";
 
 type EditorSurface = "cell" | "formulaBar";
@@ -17,9 +18,7 @@ export function useEditorKeyboardStoreBridge() {
       handleEditorKey: (input: EditorKeyInput, surface: EditorSurface): boolean => (
         useSpreadsheetStore.getState().handleEditorKey(input, surface)
       ),
-      handleFormulaAutocompleteKey: (key: string): boolean => (
-        useSpreadsheetStore.getState().handleFormulaAutocompleteKey({ key })
-      ),
+      handleFormulaAssistKey,
       shouldCommitCellEditorBlur: (): boolean => {
         const store = useSpreadsheetStore.getState();
         return !!store.editingCell && !store.isFormulaMode();
