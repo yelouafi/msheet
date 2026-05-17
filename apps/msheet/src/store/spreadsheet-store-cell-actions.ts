@@ -9,7 +9,6 @@ type SpreadsheetStoreCellActions = Pick<
   | "rememberCustomColor"
   | "defineNamedRange"
   | "selectNamedRange"
-  | "createTableFromReference"
   | "resizeTable"
   | "setTableTotalRow"
   | "setTableColumnTotal"
@@ -80,14 +79,6 @@ export function createSpreadsheetStoreCellActions(
       interaction.focusGrid();
       hideClipboardOverlay();
       return true;
-    },
-    createTableFromReference: (reference, hasHeaders) => {
-      const result = session.createTableFromReference(reference, { hasHeaders });
-      if (result.ok) {
-        interaction.focusGrid();
-        hideClipboardOverlay();
-      }
-      return result;
     },
     resizeTable: (tableIdOrName, bounds) => {
       const table = session.resizeTable(tableIdOrName, bounds);

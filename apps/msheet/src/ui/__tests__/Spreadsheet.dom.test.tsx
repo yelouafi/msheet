@@ -7,6 +7,7 @@ import { Profiler } from "react";
 import { Spreadsheet } from "../Spreadsheet";
 import { ConditionalFormatPanel } from "../ConditionalFormatPanel";
 import { initializeSpreadsheetStore, resetSpreadsheetStore, useSpreadsheetStore } from "../../store/spreadsheet-store";
+import { createTableFromReference } from "../../store/create-table-dialog-model";
 import { getFormulaAssistState, setFormulaAutocompleteIndex } from "../../store/formula-assist-model";
 import {
   commitEdit,
@@ -2877,7 +2878,7 @@ describe("Spreadsheet DOM interactions", () => {
       store.setCellInput(0, 1, "Qty");
       store.setCellInput(1, 0, "Tea");
       store.setCellInput(1, 1, "3");
-      expect(store.createTableFromReference("A1:B2", true).ok).toBe(true);
+      expect(createTableFromReference("A1:B2", true).ok).toBe(true);
     });
 
     expect(within(container).queryByTestId("toolbar-table-context")).toBeNull();
@@ -2952,7 +2953,7 @@ describe("Spreadsheet DOM interactions", () => {
       store.setCellInput(4, 0, "Mint");
       store.setCellInput(4, 1, "4");
       store.setCellInput(4, 2, "11");
-      expect(store.createTableFromReference("A1:C5", true).ok).toBe(true);
+      expect(createTableFromReference("A1:C5", true).ok).toBe(true);
       store.setActiveCell({ row: 1, col: 0 });
     });
 
@@ -3004,7 +3005,7 @@ describe("Spreadsheet DOM interactions", () => {
       store.setCellInput(3, 0, "East");
       store.setCellInput(3, 1, "Banana");
       store.setCellInput(3, 2, "5");
-      expect(store.createTableFromReference("A1:C4", true).ok).toBe(true);
+      expect(createTableFromReference("A1:C4", true).ok).toBe(true);
       store.setActiveCell({ row: 1, col: 0 });
     });
 
@@ -3052,7 +3053,7 @@ describe("Spreadsheet DOM interactions", () => {
       store.setCellInput(0, 1, "Product");
       store.setCellInput(1, 0, "West");
       store.setCellInput(1, 1, "Tea");
-      expect(store.createTableFromReference("A1:B2", true).ok).toBe(true);
+      expect(createTableFromReference("A1:B2", true).ok).toBe(true);
       store.setActiveCell({ row: 1, col: 0 });
     });
 
@@ -3088,7 +3089,7 @@ describe("Spreadsheet DOM interactions", () => {
       store.setCellInput(0, 1, "Qty");
       store.setCellInput(1, 0, "Tea");
       store.setCellInput(1, 1, "3");
-      expect(store.createTableFromReference("A1:B2", true).ok).toBe(true);
+      expect(createTableFromReference("A1:B2", true).ok).toBe(true);
       store.setActiveCell({ row: 0, col: 1 });
     });
 
@@ -3140,7 +3141,7 @@ describe("Spreadsheet DOM interactions", () => {
       store.setCellInput(2, 1, "2");
       store.setCellInput(2, 2, "20");
       store.setCellInput(2, 3, "2");
-      expect(store.createTableFromReference("A1:D3", true).ok).toBe(true);
+      expect(createTableFromReference("A1:D3", true).ok).toBe(true);
       store.setActiveCell({ row: 1, col: 0 });
     });
 
@@ -3239,7 +3240,7 @@ describe("Spreadsheet DOM interactions", () => {
       store.setCellInput(2, 0, "Coffee");
       store.setCellInput(2, 1, "3");
       store.setCellInput(2, 2, "7");
-      expect(store.createTableFromReference("A1:D3", true).ok).toBe(true);
+      expect(createTableFromReference("A1:D3", true).ok).toBe(true);
       store.setActiveCell({ row: 1, col: 3 });
     });
 
@@ -3273,7 +3274,7 @@ describe("Spreadsheet DOM interactions", () => {
       store.setCellInput(1, 1, "3");
       store.setCellInput(2, 0, "Coffee");
       store.setCellInput(2, 1, "4");
-      expect(store.createTableFromReference("A1:B3", true).ok).toBe(true);
+      expect(createTableFromReference("A1:B3", true).ok).toBe(true);
       const table = Object.values(useSpreadsheetStore.getState().tables)[0];
       expect(table).toBeTruthy();
       expect(store.setTableTotalRow(table!.id, true)).toBeTruthy();
@@ -3341,7 +3342,7 @@ describe("Spreadsheet DOM interactions", () => {
       store.setCellInput(2, 0, "Coffee");
       store.setCellInput(2, 1, "3");
       store.setCellInput(2, 2, "7");
-      expect(store.createTableFromReference("A1:C3", true).ok).toBe(true);
+      expect(createTableFromReference("A1:C3", true).ok).toBe(true);
       const table = Object.values(useSpreadsheetStore.getState().tables)[0];
       expect(table).toBeTruthy();
       expect(store.setTableTotalRow(table!.id, true)).toBeTruthy();
@@ -3413,7 +3414,7 @@ describe("Spreadsheet DOM interactions", () => {
       store.setCellInput(2, 0, "Coffee");
       store.setCellInput(2, 1, "3");
       store.setCellInput(2, 2, "7");
-      expect(store.createTableFromReference("A1:C3", true).ok).toBe(true);
+      expect(createTableFromReference("A1:C3", true).ok).toBe(true);
       const table = Object.values(useSpreadsheetStore.getState().tables)[0];
       expect(table).toBeTruthy();
       expect(store.setTableStyleOptions(table!.id, { showHeaderRow: false })).toBeTruthy();
@@ -3480,7 +3481,7 @@ describe("Spreadsheet DOM interactions", () => {
       store.setCellInput(0, 1, "Qty");
       store.setCellInput(1, 0, "Tea");
       store.setCellInput(1, 1, "3");
-      expect(store.createTableFromReference("A1:B2", true).ok).toBe(true);
+      expect(createTableFromReference("A1:B2", true).ok).toBe(true);
       const table = Object.values(useSpreadsheetStore.getState().tables)[0];
       expect(table).toBeTruthy();
       expect(store.setTableTotalRow(table!.id, true)).toMatchObject({
@@ -3521,7 +3522,7 @@ describe("Spreadsheet DOM interactions", () => {
       store.setCellInput(0, 1, "Quantite");
       store.setCellInput(1, 0, "P1");
       store.setCellInput(1, 1, "3");
-      expect(store.createTableFromReference("A1:B2", true).ok).toBe(true);
+      expect(createTableFromReference("A1:B2", true).ok).toBe(true);
       const table = Object.values(useSpreadsheetStore.getState().tables)[0];
       expect(table).toBeTruthy();
       expect(store.setTableTotalRow(table!.id, true)).toMatchObject({
@@ -3555,7 +3556,7 @@ describe("Spreadsheet DOM interactions", () => {
       store.setCellInput(2, 1, "20");
       store.setCellInput(3, 0, "Open");
       store.setCellInput(3, 1, "30");
-      expect(store.createTableFromReference("A1:B4", true).ok).toBe(true);
+      expect(createTableFromReference("A1:B4", true).ok).toBe(true);
     });
 
     let tableId = "";
@@ -3607,7 +3608,7 @@ describe("Spreadsheet DOM interactions", () => {
       store.setCellInput(2, 1, "10");
       store.setCellInput(3, 0, "Closed");
       store.setCellInput(3, 1, "20");
-      expect(store.createTableFromReference("A1:B4", true).ok).toBe(true);
+      expect(createTableFromReference("A1:B4", true).ok).toBe(true);
     });
 
     let tableId = "";
@@ -3659,7 +3660,7 @@ describe("Spreadsheet DOM interactions", () => {
       store.setCellInput(1, 0, "Tea");
       store.setCellInput(1, 1, "3");
       store.setCellInput(1, 2, "West");
-      expect(store.createTableFromReference("A1:B2", true).ok).toBe(true);
+      expect(createTableFromReference("A1:B2", true).ok).toBe(true);
     });
 
     expect(within(container).queryByTestId("table-resize-handle")).toBeNull();
@@ -3737,7 +3738,7 @@ describe("Spreadsheet DOM interactions", () => {
       store.setCellInput(2, 0, "Coffee");
       store.setCellInput(2, 1, "7");
       store.setCellInput(2, 2, "East");
-      expect(store.createTableFromReference("A1:C3", true).ok).toBe(true);
+      expect(createTableFromReference("A1:C3", true).ok).toBe(true);
     });
 
     const clientX = ROW_HEADER_WIDTH + DEFAULT_COL_WIDTH + 12;
@@ -3785,7 +3786,7 @@ describe("Spreadsheet DOM interactions", () => {
       store.setCellInput(2, 0, "Coffee");
       store.setCellInput(2, 1, "7");
       store.setCellInput(2, 2, "East");
-      expect(store.createTableFromReference("A1:C3", true).ok).toBe(true);
+      expect(createTableFromReference("A1:C3", true).ok).toBe(true);
       store.setSelection({ row: 4, col: 4 }, { row: 5, col: 4 });
     });
 
@@ -3830,7 +3831,7 @@ describe("Spreadsheet DOM interactions", () => {
       store.setCellInput(2, 0, "Coffee");
       store.setCellInput(2, 1, "7");
       store.setCellInput(2, 2, "East");
-      expect(store.createTableFromReference("A1:C3", true).ok).toBe(true);
+      expect(createTableFromReference("A1:C3", true).ok).toBe(true);
     });
 
     clickGridCanvasPoint(
@@ -3862,7 +3863,7 @@ describe("Spreadsheet DOM interactions", () => {
       store.setCellInput(2, 0, "Coffee");
       store.setCellInput(2, 1, "7");
       store.setCellInput(2, 2, "East");
-      expect(store.createTableFromReference("A1:C3", true).ok).toBe(true);
+      expect(createTableFromReference("A1:C3", true).ok).toBe(true);
     });
 
     const clientX = ROW_HEADER_WIDTH + 2;
@@ -4212,7 +4213,7 @@ describe("Spreadsheet DOM interactions", () => {
       store.setCellInput(0, 2, "Amount");
       store.setCellInput(1, 0, "Tea");
       store.setCellInput(1, 1, "3");
-      expect(store.createTableFromReference("A1:C2", true).ok).toBe(true);
+      expect(createTableFromReference("A1:C2", true).ok).toBe(true);
       store.setActiveCell({ row: 1, col: 2 });
       startEditing("=[@");
       setEditorSelection(3, 3);
@@ -4250,7 +4251,7 @@ describe("Spreadsheet DOM interactions", () => {
       store.setCellInput(0, 2, "Amount");
       store.setCellInput(1, 0, "Tea");
       store.setCellInput(1, 1, "3");
-      expect(store.createTableFromReference("A1:C2", true).ok).toBe(true);
+      expect(createTableFromReference("A1:C2", true).ok).toBe(true);
       tableName = Object.values(useSpreadsheetStore.getState().tables)[0]?.name ?? tableName;
       store.setActiveCell({ row: 4, col: 0 });
       startEditing(`=${tableName}[`);
@@ -5809,7 +5810,7 @@ describe("Spreadsheet DOM interactions", () => {
       store.setCellInput(0, 2, "Amount");
       store.setCellInput(1, 0, "Tea");
       store.setCellInput(1, 1, "3");
-      expect(store.createTableFromReference("A1:C2", true).ok).toBe(true);
+      expect(createTableFromReference("A1:C2", true).ok).toBe(true);
       store.setActiveCell({ row: 1, col: 2 });
     });
 

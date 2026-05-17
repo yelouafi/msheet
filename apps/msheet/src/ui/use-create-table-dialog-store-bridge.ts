@@ -1,9 +1,11 @@
-import { getCreateTableRangeLabel } from "../store/create-table-dialog-model";
-import { useSpreadsheetStore } from "../store/spreadsheet-store";
+import {
+  createTableFromReference,
+  getCreateTableRangeLabel,
+} from "../store/create-table-dialog-model";
 
 export function useCreateTableDialogStoreBridge() {
   return {
     getInitialRangeLabel: getCreateTableRangeLabel,
-    createTableFromReference: useSpreadsheetStore((state) => state.createTableFromReference),
+    createTableFromReference,
   };
 }

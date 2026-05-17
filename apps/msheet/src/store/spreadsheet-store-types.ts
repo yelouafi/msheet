@@ -13,7 +13,6 @@ import type {
   SessionState,
   SpreadsheetClipboardInsertShift,
   SpreadsheetClipboardPayload,
-  SpreadsheetCreateTableResult,
   SpreadsheetFindMatch,
   SpreadsheetFindNextResult,
   SpreadsheetFindSessionOptions,
@@ -101,7 +100,6 @@ export interface SpreadsheetStore {
   rememberCustomColor: (color: string) => void;
   defineNamedRange: (name: string) => boolean;
   selectNamedRange: (name: string) => boolean;
-  createTableFromReference: (reference: string, hasHeaders: boolean) => SpreadsheetCreateTableResult;
   resizeTable: (tableIdOrName: string, bounds: RectBounds) => SpreadsheetTable | null;
   setTableTotalRow: (tableIdOrName: string, showTotals: boolean) => SpreadsheetTable | null;
   setTableColumnTotal: (
