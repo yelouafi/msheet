@@ -13,12 +13,6 @@ import type {
   SessionState,
   SpreadsheetClipboardInsertShift,
   SpreadsheetClipboardPayload,
-  SpreadsheetFindMatch,
-  SpreadsheetFindNextResult,
-  SpreadsheetFindSessionOptions,
-  SpreadsheetReplaceAllResult,
-  SpreadsheetReplaceResult,
-  SpreadsheetReplaceSessionOptions,
   SpreadsheetPasteSpecialMode,
   SpreadsheetTable,
   SpreadsheetTableRemoveDuplicatesResult,
@@ -119,15 +113,6 @@ export interface SpreadsheetStore {
   ) => SpreadsheetTableSortResult | null;
   canEditActiveTableRows: () => boolean;
   canEditActiveTableColumns: () => boolean;
-  findAll: (options: SpreadsheetFindSessionOptions) => SpreadsheetFindMatch[];
-  findNext: (options: SpreadsheetFindSessionOptions) => SpreadsheetFindNextResult;
-  replaceMatch: (
-    match: SpreadsheetFindMatch,
-    options: SpreadsheetReplaceSessionOptions,
-  ) => SpreadsheetReplaceResult;
-  replaceNext: (options: SpreadsheetReplaceSessionOptions) => SpreadsheetReplaceResult;
-  replaceAll: (options: SpreadsheetReplaceSessionOptions) => SpreadsheetReplaceAllResult;
-  selectFindMatch: (match: SpreadsheetFindMatch) => boolean;
   clearSelectedCells: () => void;
   clearSelectedFormatting: () => void;
   clearSelectedAll: () => void;

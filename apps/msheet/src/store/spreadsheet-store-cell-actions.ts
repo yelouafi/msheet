@@ -16,12 +16,6 @@ type SpreadsheetStoreCellActions = Pick<
   | "removeTable"
   | "removeTableDuplicates"
   | "sortTableByColumns"
-  | "findAll"
-  | "findNext"
-  | "replaceMatch"
-  | "replaceNext"
-  | "replaceAll"
-  | "selectFindMatch"
   | "clearSelectedCells"
   | "clearSelectedFormatting"
   | "clearSelectedAll"
@@ -132,42 +126,6 @@ export function createSpreadsheetStoreCellActions(
         hideClipboardOverlay();
       }
       return result;
-    },
-    findAll: (options) => session.findAll(options),
-    findNext: (options) => {
-      const result = session.findNext(options);
-      if (result.ok) {
-        hideClipboardOverlay();
-      }
-      return result;
-    },
-    replaceNext: (options) => {
-      const result = session.replaceNext(options);
-      if (result.ok) {
-        hideClipboardOverlay();
-      }
-      return result;
-    },
-    replaceMatch: (match, options) => {
-      const result = session.replaceMatch(match, options);
-      if (result.ok) {
-        hideClipboardOverlay();
-      }
-      return result;
-    },
-    replaceAll: (options) => {
-      const result = session.replaceAll(options);
-      if (result.ok) {
-        hideClipboardOverlay();
-      }
-      return result;
-    },
-    selectFindMatch: (match) => {
-      const selected = session.selectFindMatch(match);
-      if (selected) {
-        hideClipboardOverlay();
-      }
-      return selected;
     },
     clearSelectedCells: () => {
       session.clearSelection();
