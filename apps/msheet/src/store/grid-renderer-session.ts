@@ -18,7 +18,7 @@ import {
   type GridRendererSessionInvalidationListener,
   type GridRendererSessionWithCells,
 } from "../ui/spreadsheet-ui-renderer";
-import { useSpreadsheetStore } from "./spreadsheet-store";
+import { handleGridKey } from "./grid-interaction-model";
 
 const GRID_RENDERER_CELL_READER: GridRendererCellReader = {
   createReadContext: createGridCellReadContext,
@@ -75,7 +75,7 @@ export const gridRendererSession = new Proxy({} as AppGridRendererSession, {
     }
 
     if (property === "handleGridKey") {
-      return useSpreadsheetStore.getState().handleGridKey;
+      return handleGridKey;
     }
 
     if (property === "focusEditor") {

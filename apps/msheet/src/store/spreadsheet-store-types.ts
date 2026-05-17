@@ -34,7 +34,6 @@ import type {
 } from "@msheet/session";
 import type {
   KeyboardTarget,
-  KeyInput,
   PointerMode,
   SpreadsheetRuntimeOptions,
   SpreadsheetRuntimeSnapshot,
@@ -217,7 +216,6 @@ export interface SpreadsheetStore {
   getSelectionLabel: () => string;
   getSelectionNameBoxLabel: () => string;
   getCreateTableRangeLabel: () => string;
-  handleGridKey: (input: KeyInput) => boolean;
   pointerDownOnCell: (coord: CellCoord, shift?: boolean, additive?: boolean) => void;
   pointerMoveToCell: (coord: CellCoord) => void;
   pointerUp: () => void;

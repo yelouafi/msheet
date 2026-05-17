@@ -1,5 +1,5 @@
 import type { SpreadsheetStore } from "./spreadsheet-store-types";
-import { interaction, session, type KeyInput } from "./spreadsheet-runtime";
+import { interaction, session } from "./spreadsheet-runtime";
 
 type SpreadsheetStoreEditingActions = Pick<
   SpreadsheetStore,
@@ -14,7 +14,6 @@ type SpreadsheetStoreEditingActions = Pick<
   | "insertText"
   | "getSelectionLabel"
   | "getSelectionNameBoxLabel"
-  | "handleGridKey"
   | "pointerDownOnCell"
   | "pointerMoveToCell"
   | "pointerUp"
@@ -24,17 +23,6 @@ type SpreadsheetStoreEditingActions = Pick<
 interface SpreadsheetStoreEditingActionDeps {
   get: () => SpreadsheetStore;
   hideClipboardOverlay: () => void;
-}
-
-function shouldPreserveClipboardOverlayForGridKey(input: KeyInput): boolean {
-  const { key, shift = false, meta = false, ctrl = false, alt = false } = input;
-  if (alt) return false;
-  if (key === "ArrowUp" || key === "ArrowDown" || key === "ArrowLeft" || key === "ArrowRight") {
-    return true;
-  }
-  if (key === "Tab") return true;
-  if (key === "Enter" && shift && !meta && !ctrl) return true;
-  return false;
 }
 
 export function createSpreadsheetStoreEditingActions({
@@ -87,15 +75,6 @@ export function createSpreadsheetStoreEditingActions({
     },
     getSelectionLabel: () => session.getSelectionLabel(),
     getSelectionNameBoxLabel: () => session.getSelectionNameBoxLabel(),
-    handleGridKey: (input) => {
-      const handled = interaction.handleGridKey(input);
-      if (handled) {
-        if (!shouldPreserveClipboardOverlayForGridKey(input)) {
-          hideClipboardOverlay();
-        }
-      }
-      return handled;
-    },
     pointerDownOnCell: (coord, shift, additive) => {
       interaction.pointerDownOnCell(coord, shift, additive);
     },
