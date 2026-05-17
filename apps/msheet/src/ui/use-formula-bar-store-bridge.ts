@@ -12,6 +12,7 @@ import {
   setEditValue,
   startEditing,
 } from "../store/editor-session-model";
+import { getSelectionNameBoxLabel } from "../store/selection-display-model";
 import { useSpreadsheetStore } from "../store/spreadsheet-store";
 
 export function useFormulaBarStoreBridge() {
@@ -37,7 +38,7 @@ export function useFormulaBarStoreBridge() {
     formulaSignatureHelp: formulaAssist.signatureHelp.result,
     goTo: store.goTo,
     keyboardTarget: store.keyboardTarget,
-    nameBoxDisplay: store.getSelectionNameBoxLabel(),
+    nameBoxDisplay: getSelectionNameBoxLabel(),
     setEditorSelection,
     setEditValue,
     setFormulaAutocompleteIndex,

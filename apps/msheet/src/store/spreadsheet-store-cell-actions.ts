@@ -43,7 +43,6 @@ type SpreadsheetStoreCellActions = Pick<
   | "addSelectionRange"
   | "extendSelection"
   | "autofillSelectionTo"
-  | "getCreateTableRangeLabel"
   | "getActiveSheet"
   | "getCellData"
 >;
@@ -270,7 +269,6 @@ export function createSpreadsheetStoreCellActions(
       session.autofillSelectionTo(coord);
       hideClipboardOverlay();
     },
-    getCreateTableRangeLabel: () => session.getCreateTableRangeLabel(),
     getActiveSheet: () => session.getActiveSheet(),
     getCellData: (sheetId, row, col) => session.getCellData(sheetId, row, col),
   };

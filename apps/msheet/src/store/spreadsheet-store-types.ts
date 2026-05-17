@@ -203,10 +203,6 @@ export interface SpreadsheetStore {
   extendSelection: (extent: CellCoord) => void;
   autofillSelectionTo: (coord: CellCoord) => void;
 
-  // Editing actions
-  getSelectionNameBoxLabel: () => string;
-  getCreateTableRangeLabel: () => string;
-
   // Sheet actions
   addSheet: () => void;
   removeSheet: (sheetId: string) => void;
