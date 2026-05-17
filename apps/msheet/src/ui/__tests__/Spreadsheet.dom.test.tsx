@@ -17,6 +17,7 @@ import { getFormulaAssistState, setFormulaAutocompleteIndex } from "../../store/
 import { applyBorderPreset } from "../../store/toolbar-border-model";
 import { formatSelectedCells } from "../../store/toolbar-formatting-model";
 import { canClearRangeFilters } from "../../store/toolbar-filter-model";
+import { dispatchFilterHeaderMenuCommand } from "../../store/filter-header-menu-command-model";
 import { undo } from "../../store/toolbar-history-model";
 import { mergeSelectedCells } from "../../store/toolbar-merge-model";
 import {
@@ -3183,7 +3184,7 @@ describe("Spreadsheet DOM interactions", () => {
 
     act(() => {
       const store = useSpreadsheetStore.getState();
-      expect(store.dispatchFilterHeaderMenuCommand({
+      expect(dispatchFilterHeaderMenuCommand({
         kind: "setFilterCriterion",
         filterTarget: { kind: "table", sheetId: store.activeSheetId, tableId },
         col: 0,

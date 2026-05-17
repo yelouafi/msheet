@@ -228,13 +228,13 @@ menuModel.commands.createSortByColorCommand(target, color);
 menuModel.commands.createApplyCriterionCommand(criterion);
 ```
 
-React now dispatches these through one generic app/store bridge:
+React dispatches these through the renderer/session command model:
 
 ```ts
 dispatchFilterHeaderMenuCommand(command);
 ```
 
-The app bridge calls `session.executeFilterHeaderMenuCommand(command)` and only keeps the clipboard-overlay side effect. The old per-action filter menu bridges are gone. React still owns DOM menu lifecycle: open/close, focus return, keyboard handling, and transient input state.
+The renderer/session bridge calls `session.dispatchFilterHeaderMenuCommand(command)`, so the clipboard-overlay side effect stays with session and the broad Zustand store no longer exposes filter menu commands. The old per-action filter menu bridges are gone. React still owns DOM menu lifecycle: open/close, focus return, keyboard handling, and transient input state.
 
 8. Convert grid context-menu actions to semantic descriptors. Done.
 

@@ -2,7 +2,6 @@ import type {
   BorderLineStyle,
   CellCoord,
   CellData,
-  FilterHeaderMenuCommand,
   NamedRange,
   RectBounds,
   SelectionState,
@@ -99,9 +98,6 @@ export interface SpreadsheetStore {
   showHiddenRows: () => void;
   hideColumns: () => void;
   showHiddenColumns: () => void;
-  canFilterBySelectedCellValue: () => boolean;
-  filterBySelectedCellValue: () => boolean;
-  dispatchFilterHeaderMenuCommand: (command: FilterHeaderMenuCommand) => boolean;
   insertRowsAbove: () => void;
   insertRowsBelow: () => void;
   deleteRows: () => void;
