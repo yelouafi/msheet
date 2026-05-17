@@ -249,7 +249,10 @@ test("shows row and column scoped menus when right-clicking inside selected axes
       view,
       `(async () => {
         const { useSpreadsheetStore } = await import('/src/store/spreadsheet-store.ts');
-        const sheet = useSpreadsheetStore.getState().getActiveSheet();
+      const { getActiveSheet, getCellData, setCellInput } = await import('/src/store/cell-model.ts');
+      const { setActiveCell, setSelection } = await import('/src/store/selection-model.ts');
+      const { setTableColumnTotal } = await import('/src/store/table-structure-model.ts');
+        const sheet = getActiveSheet();
         return String(sheet.hiddenColumns?.[1] === true);
       })()`,
       "true",

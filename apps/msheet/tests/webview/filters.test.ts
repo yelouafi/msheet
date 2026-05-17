@@ -12,8 +12,9 @@ import {
   waitForActiveCellLabel,
   waitForExpression,
   waitForFormulaBarValue,
+  COL_HEADER_HEIGHT,
+  ROW_HEADER_WIDTH,
 } from "./harness";
-import { COL_HEADER_HEIGHT, ROW_HEADER_WIDTH } from "../../src/ui/layout/grid-constants";
 
 test("shows filter header buttons for explicit filter ranges and applies a column value", async () => {
   await ensureWebviewTmpDir();

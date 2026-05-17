@@ -11,9 +11,10 @@ import {
   waitForActiveCellLabel,
   waitForExpression,
   waitForGridLayoutReady,
+  COL_HEADER_HEIGHT,
+  ROW_HEADER_WIDTH,
 } from "./harness";
 import type { GridViewportScrollTarget } from "./harness";
-import { COL_HEADER_HEIGHT, ROW_HEADER_WIDTH } from "../../src/ui/layout/grid-constants";
 
 async function clickCellThroughGridPointerHandler(
   view: Bun.WebView,
@@ -32,7 +33,10 @@ async function clickCellThroughGridPointerHandler(
     }
 
     const { useSpreadsheetStore } = await import('/src/store/spreadsheet-store.ts');
-    const sheet = useSpreadsheetStore.getState().getActiveSheet();
+      const { getActiveSheet, getCellData, setCellInput } = await import('/src/store/cell-model.ts');
+      const { setActiveCell, setSelection } = await import('/src/store/selection-model.ts');
+      const { setTableColumnTotal } = await import('/src/store/table-structure-model.ts');
+    const sheet = getActiveSheet();
     const surfaceRect = surface.getBoundingClientRect();
     const frozenColumns = sheet.frozenColumns ?? 0;
     const frozenRows = sheet.frozenRows ?? 0;
@@ -593,7 +597,10 @@ test("clips scrolled body borders at frozen pane boundaries", async () => {
     );
     await view.evaluate(`(async () => {
       const { useSpreadsheetStore } = await import('/src/store/spreadsheet-store.ts');
-      useSpreadsheetStore.getState().setActiveCell({ row: 0, col: 0 });
+      const { getActiveSheet, getCellData, setCellInput } = await import('/src/store/cell-model.ts');
+      const { setActiveCell, setSelection } = await import('/src/store/selection-model.ts');
+      const { setTableColumnTotal } = await import('/src/store/table-structure-model.ts');
+      setActiveCell({ row: 0, col: 0 });
     })()`);
     await waitForActiveCellLabel(view, "A1");
     await waitForGridLayoutReady(view);
@@ -681,15 +688,21 @@ test("keeps frozen panes interactive after scrolling in a real browser", async (
 
     await view.evaluate(`(async () => {
       const { useSpreadsheetStore } = await import('/src/store/spreadsheet-store.ts');
-      const store = useSpreadsheetStore.getState();
-      store.setActiveCell({ row: 2, col: 1 });
-      store.freezePanesAtActiveCell();
+      const { getActiveSheet, getCellData, setCellInput } = await import('/src/store/cell-model.ts');
+      const { setActiveCell, setSelection } = await import('/src/store/selection-model.ts');
+      const { setTableColumnTotal } = await import('/src/store/table-structure-model.ts');
+      const { freezePanesAtActiveCell } = await import('/src/store/toolbar-freeze-pane-model.ts');
+      setActiveCell({ row: 2, col: 1 });
+      freezePanesAtActiveCell();
     })()`);
     await waitForExpression(
       view,
       `(async () => {
         const { useSpreadsheetStore } = await import('/src/store/spreadsheet-store.ts');
-        const sheet = useSpreadsheetStore.getState().getActiveSheet();
+      const { getActiveSheet, getCellData, setCellInput } = await import('/src/store/cell-model.ts');
+      const { setActiveCell, setSelection } = await import('/src/store/selection-model.ts');
+      const { setTableColumnTotal } = await import('/src/store/table-structure-model.ts');
+        const sheet = getActiveSheet();
         return JSON.stringify({
           rows: sheet.frozenRows,
           cols: sheet.frozenColumns,
@@ -721,7 +734,10 @@ test("keeps frozen panes interactive after scrolling in a real browser", async (
     );
     await view.evaluate(`(async () => {
       const { useSpreadsheetStore } = await import('/src/store/spreadsheet-store.ts');
-      useSpreadsheetStore.getState().setActiveCell({ row: 0, col: 0 });
+      const { getActiveSheet, getCellData, setCellInput } = await import('/src/store/cell-model.ts');
+      const { setActiveCell, setSelection } = await import('/src/store/selection-model.ts');
+      const { setTableColumnTotal } = await import('/src/store/table-structure-model.ts');
+      setActiveCell({ row: 0, col: 0 });
     })()`);
     await waitForActiveCellLabel(view, "A1");
 
@@ -768,9 +784,12 @@ test("keeps frozen panes visually pinned during virtual scrolling", async () => 
 
     await view.evaluate(`(async () => {
       const { useSpreadsheetStore } = await import('/src/store/spreadsheet-store.ts');
-      const store = useSpreadsheetStore.getState();
-      store.setActiveCell({ row: 2, col: 1 });
-      store.freezePanesAtActiveCell();
+      const { getActiveSheet, getCellData, setCellInput } = await import('/src/store/cell-model.ts');
+      const { setActiveCell, setSelection } = await import('/src/store/selection-model.ts');
+      const { setTableColumnTotal } = await import('/src/store/table-structure-model.ts');
+      const { freezePanesAtActiveCell } = await import('/src/store/toolbar-freeze-pane-model.ts');
+      setActiveCell({ row: 2, col: 1 });
+      freezePanesAtActiveCell();
     })()`);
     await waitForExpression(
       view,

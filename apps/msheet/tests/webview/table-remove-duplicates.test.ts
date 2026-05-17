@@ -19,25 +19,28 @@ test("removes table duplicates from the toolbar dialog in a real browser", async
     await navigateEnglishSpreadsheet(view);
     await view.evaluate(`(async () => {
       const { useSpreadsheetStore } = await import('/src/store/spreadsheet-store.ts');
-      const store = useSpreadsheetStore.getState();
-      store.setCellInput(0, 0, 'Product');
-      store.setCellInput(0, 1, 'Qty');
-      store.setCellInput(0, 2, 'Price');
-      store.setCellInput(1, 0, 'Tea');
-      store.setCellInput(1, 1, '2');
-      store.setCellInput(1, 2, '5');
-      store.setCellInput(2, 0, 'Coffee');
-      store.setCellInput(2, 1, '3');
-      store.setCellInput(2, 2, '7');
-      store.setCellInput(3, 0, 'tea');
-      store.setCellInput(3, 1, '2');
-      store.setCellInput(3, 2, '9');
-      store.setCellInput(3, 4, 'outside');
-      store.setCellInput(4, 0, 'Mint');
-      store.setCellInput(4, 1, '4');
-      store.setCellInput(4, 2, '11');
-      store.createTableFromReference('A1:C5', true);
-      store.setActiveCell({ row: 1, col: 0 });
+      const { getActiveSheet, getCellData, setCellInput } = await import('/src/store/cell-model.ts');
+      const { setActiveCell, setSelection } = await import('/src/store/selection-model.ts');
+      const { setTableColumnTotal } = await import('/src/store/table-structure-model.ts');
+      const { createTableFromReference } = await import('/src/store/create-table-dialog-model.ts');
+      setCellInput(0, 0, 'Product');
+      setCellInput(0, 1, 'Qty');
+      setCellInput(0, 2, 'Price');
+      setCellInput(1, 0, 'Tea');
+      setCellInput(1, 1, '2');
+      setCellInput(1, 2, '5');
+      setCellInput(2, 0, 'Coffee');
+      setCellInput(2, 1, '3');
+      setCellInput(2, 2, '7');
+      setCellInput(3, 0, 'tea');
+      setCellInput(3, 1, '2');
+      setCellInput(3, 2, '9');
+      setCellInput(3, 4, 'outside');
+      setCellInput(4, 0, 'Mint');
+      setCellInput(4, 1, '4');
+      setCellInput(4, 2, '11');
+      createTableFromReference('A1:C5', true);
+      setActiveCell({ row: 1, col: 0 });
     })()`);
 
     await waitForExpression(
@@ -99,16 +102,19 @@ test("removes table duplicates from the toolbar dialog in a real browser", async
       view,
       `(async () => {
         const { useSpreadsheetStore } = await import('/src/store/spreadsheet-store.ts');
+      const { getActiveSheet, getCellData, setCellInput } = await import('/src/store/cell-model.ts');
+      const { setActiveCell, setSelection } = await import('/src/store/selection-model.ts');
+      const { setTableColumnTotal } = await import('/src/store/table-structure-model.ts');
         const state = useSpreadsheetStore.getState();
         const table = Object.values(state.tables)[0];
         return JSON.stringify({
           tableRange: table?.range ?? null,
           rows: [1, 2, 3, 4].map((row) => ({
-            product: state.getCellData(state.activeSheetId, row, 0)?.input ?? null,
-            qty: state.getCellData(state.activeSheetId, row, 1)?.input ?? null,
-            price: state.getCellData(state.activeSheetId, row, 2)?.input ?? null,
+            product: getCellData(state.activeSheetId, row, 0)?.input ?? null,
+            qty: getCellData(state.activeSheetId, row, 1)?.input ?? null,
+            price: getCellData(state.activeSheetId, row, 2)?.input ?? null,
           })),
-          outside: state.getCellData(state.activeSheetId, 3, 4)?.input ?? null,
+          outside: getCellData(state.activeSheetId, 3, 4)?.input ?? null,
           dialogOpen: !!document.querySelector('[data-testid="remove-duplicates-dialog"]'),
         });
       })()`,

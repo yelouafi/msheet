@@ -44,34 +44,38 @@ test("tabs from an edited last table data cell into a new row in a real browser"
     await navigateEnglishSpreadsheet(view);
     await view.evaluate(`(async () => {
       const { useSpreadsheetStore } = await import('/src/store/spreadsheet-store.ts');
-      const store = useSpreadsheetStore.getState();
-      store.setCellInput(0, 0, 'Product');
-      store.setCellInput(0, 1, 'Qty');
-      store.setCellInput(0, 2, 'Amount');
-      store.setCellInput(0, 3, 'Note');
-      store.setCellInput(1, 0, 'Tea');
-      store.setCellInput(1, 1, '2');
-      store.setCellInput(1, 3, 'old');
-      store.setCellInput(2, 0, 'Coffee');
-      store.setCellInput(2, 1, '3');
-      store.setCellInput(2, 3, 'draft');
-      const result = store.createTableFromReference('A1:D3', true);
+      const { getActiveSheet, getCellData, setCellInput } = await import('/src/store/cell-model.ts');
+      const { setActiveCell, setSelection } = await import('/src/store/selection-model.ts');
+      const { setTableColumnTotal } = await import('/src/store/table-structure-model.ts');
+      const { createTableFromReference } = await import('/src/store/create-table-dialog-model.ts');
+      const { setTableTotalRow } = await import('/src/store/toolbar-table-model.ts');
+      setCellInput(0, 0, 'Product');
+      setCellInput(0, 1, 'Qty');
+      setCellInput(0, 2, 'Amount');
+      setCellInput(0, 3, 'Note');
+      setCellInput(1, 0, 'Tea');
+      setCellInput(1, 1, '2');
+      setCellInput(1, 3, 'old');
+      setCellInput(2, 0, 'Coffee');
+      setCellInput(2, 1, '3');
+      setCellInput(2, 3, 'draft');
+      const result = createTableFromReference('A1:D3', true);
       if (!result.ok) {
         throw new Error('Failed to create table: ' + result.code);
       }
-      store.setActiveCell({ row: 1, col: 2 });
-      store.setCellInput(1, 2, '=[@Qty]*2');
+      setActiveCell({ row: 1, col: 2 });
+      setCellInput(1, 2, '=[@Qty]*2');
       const table = Object.values(useSpreadsheetStore.getState().tables)[0];
       if (!table) {
         throw new Error('Missing table after setup');
       }
-      if (!store.setTableTotalRow(table.id, true)) {
+      if (!setTableTotalRow(table.id, true)) {
         throw new Error('Failed to enable total row');
       }
-      if (!store.setTableColumnTotal(table.id, 2, 'sum')) {
+      if (!setTableColumnTotal(table.id, 2, 'sum')) {
         throw new Error('Failed to set total function');
       }
-      store.setActiveCell({ row: 2, col: 3 });
+      setActiveCell({ row: 2, col: 3 });
     })()`);
 
     await waitForActiveCellLabel(view, "D3");
@@ -108,16 +112,19 @@ test("tabs from an edited last table data cell into a new row in a real browser"
       view,
       `(async () => {
         const { useSpreadsheetStore } = await import('/src/store/spreadsheet-store.ts');
+      const { getActiveSheet, getCellData, setCellInput } = await import('/src/store/cell-model.ts');
+      const { setActiveCell, setSelection } = await import('/src/store/selection-model.ts');
+      const { setTableColumnTotal } = await import('/src/store/table-structure-model.ts');
         const state = useSpreadsheetStore.getState();
         const table = Object.values(state.tables)[0];
         return JSON.stringify({
           tableRange: table?.range ?? null,
           activeCell: state.selection.activeCell,
           amountFormula: table?.columns[2]?.calculatedFormula ?? null,
-          editedNote: state.getCellData(state.activeSheetId, 2, 3)?.input ?? null,
-          newAmount: state.getCellData(state.activeSheetId, 3, 2)?.input ?? null,
-          totalLabel: state.getCellData(state.activeSheetId, 4, 0)?.input ?? null,
-          totalFormula: state.getCellData(state.activeSheetId, 4, 2)?.input ?? null,
+          editedNote: getCellData(state.activeSheetId, 2, 3)?.input ?? null,
+          newAmount: getCellData(state.activeSheetId, 3, 2)?.input ?? null,
+          totalLabel: getCellData(state.activeSheetId, 4, 0)?.input ?? null,
+          totalFormula: getCellData(state.activeSheetId, 4, 2)?.input ?? null,
           editorOpen: !!document.querySelector('textarea[aria-label="Cell editor"]'),
         });
       })()`,
@@ -156,33 +163,38 @@ test("pastes rows below a table through the grid paste path in a real browser", 
     await navigateEnglishSpreadsheet(view);
     await view.evaluate(`(async () => {
       const { useSpreadsheetStore } = await import('/src/store/spreadsheet-store.ts');
-      const store = useSpreadsheetStore.getState();
-      store.setCellInput(0, 0, 'Product');
-      store.setCellInput(0, 1, 'Qty');
-      store.setCellInput(0, 2, 'Price');
-      store.setCellInput(0, 3, 'Amount');
-      store.setCellInput(1, 0, 'Tea');
-      store.setCellInput(1, 1, '2');
-      store.setCellInput(1, 2, '5');
-      store.setCellInput(2, 0, 'Coffee');
-      store.setCellInput(2, 1, '3');
-      store.setCellInput(2, 2, '7');
-      const result = store.createTableFromReference('A1:D3', true);
+      const { getActiveSheet, getCellData, setCellInput } = await import('/src/store/cell-model.ts');
+      const { setActiveCell, setSelection } = await import('/src/store/selection-model.ts');
+      const { setTableColumnTotal } = await import('/src/store/table-structure-model.ts');
+      const { createTableFromReference } = await import('/src/store/create-table-dialog-model.ts');
+      const { dispatchFilterHeaderMenuCommand } = await import('/src/store/filter-header-menu-command-model.ts');
+      setCellInput(0, 0, 'Product');
+      setCellInput(0, 1, 'Qty');
+      setCellInput(0, 2, 'Price');
+      setCellInput(0, 3, 'Amount');
+      setCellInput(1, 0, 'Tea');
+      setCellInput(1, 1, '2');
+      setCellInput(1, 2, '5');
+      setCellInput(2, 0, 'Coffee');
+      setCellInput(2, 1, '3');
+      setCellInput(2, 2, '7');
+      const result = createTableFromReference('A1:D3', true);
       if (!result.ok) {
         throw new Error('Failed to create table: ' + result.code);
       }
-      store.setActiveCell({ row: 1, col: 3 });
-      store.setCellInput(1, 3, '=[@Qty]*[@Price]');
+      setActiveCell({ row: 1, col: 3 });
+      setCellInput(1, 3, '=[@Qty]*[@Price]');
       const table = Object.values(useSpreadsheetStore.getState().tables)[0];
       if (!table) {
         throw new Error('Missing table after setup');
       }
-      store.setFilterTargetColumnCriterion(
-        { kind: 'table', sheetId: store.activeSheetId, tableId: table.id },
-        0,
-        { type: 'equals', value: 'Tea' },
-      );
-      store.setActiveCell({ row: 3, col: 0 });
+      dispatchFilterHeaderMenuCommand({
+        kind: 'setFilterCriterion',
+        filterTarget: { kind: 'table', sheetId: table.sheetId, tableId: table.id },
+        col: 0,
+        criterion: { type: 'equals', value: 'Tea' },
+      });
+      setActiveCell({ row: 3, col: 0 });
     })()`);
 
     await waitForActiveCellLabel(view, "A4");
@@ -192,6 +204,9 @@ test("pastes rows below a table through the grid paste path in a real browser", 
       view,
       `(async () => {
         const { useSpreadsheetStore } = await import('/src/store/spreadsheet-store.ts');
+      const { getActiveSheet, getCellData, setCellInput } = await import('/src/store/cell-model.ts');
+      const { setActiveCell, setSelection } = await import('/src/store/selection-model.ts');
+      const { setTableColumnTotal } = await import('/src/store/table-structure-model.ts');
         const state = useSpreadsheetStore.getState();
         const table = Object.values(state.tables)[0];
         return JSON.stringify({
@@ -199,13 +214,13 @@ test("pastes rows below a table through the grid paste path in a real browser", 
           activeCell: state.selection.activeCell,
           amountFormula: table?.columns[3]?.calculatedFormula ?? null,
           row4: {
-            product: state.getCellData(state.activeSheetId, 3, 0)?.input ?? null,
-            qty: state.getCellData(state.activeSheetId, 3, 1)?.input ?? null,
-            price: state.getCellData(state.activeSheetId, 3, 2)?.input ?? null,
-            amount: state.getCellData(state.activeSheetId, 3, 3)?.input ?? null,
+            product: getCellData(state.activeSheetId, 3, 0)?.input ?? null,
+            qty: getCellData(state.activeSheetId, 3, 1)?.input ?? null,
+            price: getCellData(state.activeSheetId, 3, 2)?.input ?? null,
+            amount: getCellData(state.activeSheetId, 3, 3)?.input ?? null,
           },
-          row5Amount: state.getCellData(state.activeSheetId, 4, 3)?.input ?? null,
-          filteredRows: state.getActiveSheet().filteredRows,
+          row5Amount: getCellData(state.activeSheetId, 4, 3)?.input ?? null,
+          filteredRows: getActiveSheet().filteredRows,
           editorOpen: !!document.querySelector('textarea[aria-label="Cell editor"]'),
         });
       })()`,
@@ -248,14 +263,18 @@ test("pastes a calculated column beside a total-row table in a real browser", as
     await navigateEnglishSpreadsheet(view);
     await view.evaluate(`(async () => {
       const { useSpreadsheetStore } = await import('/src/store/spreadsheet-store.ts');
-      const store = useSpreadsheetStore.getState();
-      store.setCellInput(0, 0, 'Product');
-      store.setCellInput(0, 1, 'Amount');
-      store.setCellInput(1, 0, 'Tea');
-      store.setCellInput(1, 1, '10');
-      store.setCellInput(2, 0, 'Coffee');
-      store.setCellInput(2, 1, '20');
-      const result = store.createTableFromReference('A1:B3', true);
+      const { getActiveSheet, getCellData, setCellInput } = await import('/src/store/cell-model.ts');
+      const { setActiveCell, setSelection } = await import('/src/store/selection-model.ts');
+      const { setTableColumnTotal } = await import('/src/store/table-structure-model.ts');
+      const { createTableFromReference } = await import('/src/store/create-table-dialog-model.ts');
+      const { setTableTotalRow } = await import('/src/store/toolbar-table-model.ts');
+      setCellInput(0, 0, 'Product');
+      setCellInput(0, 1, 'Amount');
+      setCellInput(1, 0, 'Tea');
+      setCellInput(1, 1, '10');
+      setCellInput(2, 0, 'Coffee');
+      setCellInput(2, 1, '20');
+      const result = createTableFromReference('A1:B3', true);
       if (!result.ok) {
         throw new Error('Failed to create table: ' + result.code);
       }
@@ -263,13 +282,13 @@ test("pastes a calculated column beside a total-row table in a real browser", as
       if (!table) {
         throw new Error('Missing table after setup');
       }
-      if (!store.setTableTotalRow(table.id, true)) {
+      if (!setTableTotalRow(table.id, true)) {
         throw new Error('Failed to enable total row');
       }
-      if (!store.setTableColumnTotal(table.id, 1, 'sum')) {
+      if (!setTableColumnTotal(table.id, 1, 'sum')) {
         throw new Error('Failed to set total function');
       }
-      store.setActiveCell({ row: 0, col: 2 });
+      setActiveCell({ row: 0, col: 2 });
     })()`);
 
     await waitForActiveCellLabel(view, "C1");
@@ -279,6 +298,9 @@ test("pastes a calculated column beside a total-row table in a real browser", as
       view,
       `(async () => {
         const { useSpreadsheetStore } = await import('/src/store/spreadsheet-store.ts');
+      const { getActiveSheet, getCellData, setCellInput } = await import('/src/store/cell-model.ts');
+      const { setActiveCell, setSelection } = await import('/src/store/selection-model.ts');
+      const { setTableColumnTotal } = await import('/src/store/table-structure-model.ts');
         const state = useSpreadsheetStore.getState();
         const table = Object.values(state.tables)[0];
         return JSON.stringify({
@@ -289,11 +311,11 @@ test("pastes a calculated column beside a total-row table in a real browser", as
             formula: column.calculatedFormula ?? null,
             total: column.total ?? null,
           })) ?? [],
-          c2: state.getCellData(state.activeSheetId, 1, 2)?.input ?? null,
-          c3: state.getCellData(state.activeSheetId, 2, 2)?.input ?? null,
-          totalLabel: state.getCellData(state.activeSheetId, 3, 0)?.input ?? null,
-          amountTotal: state.getCellData(state.activeSheetId, 3, 1)?.input ?? null,
-          taxTotal: state.getCellData(state.activeSheetId, 3, 2)?.input ?? null,
+          c2: getCellData(state.activeSheetId, 1, 2)?.input ?? null,
+          c3: getCellData(state.activeSheetId, 2, 2)?.input ?? null,
+          totalLabel: getCellData(state.activeSheetId, 3, 0)?.input ?? null,
+          amountTotal: getCellData(state.activeSheetId, 3, 1)?.input ?? null,
+          taxTotal: getCellData(state.activeSheetId, 3, 2)?.input ?? null,
         });
       })()`,
       JSON.stringify({

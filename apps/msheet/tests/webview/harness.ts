@@ -3,9 +3,11 @@ import { mkdir } from "node:fs/promises";
 import { createServer } from "node:net";
 import { resolve } from "node:path";
 import { DEFAULT_COL_WIDTH, DEFAULT_ROW_HEIGHT } from "@msheet/core/spreadsheet-defaults";
-import { COL_HEADER_HEIGHT, ROW_HEADER_WIDTH } from "../../src/ui/layout/grid-constants";
+import { DEFAULT_GRID_RENDER_SURFACE_CHROME } from "../../src/ui/spreadsheet-ui-renderer";
 
 export { DEFAULT_COL_WIDTH, DEFAULT_ROW_HEIGHT };
+export const COL_HEADER_HEIGHT = DEFAULT_GRID_RENDER_SURFACE_CHROME.columnHeaderHeight;
+export const ROW_HEADER_WIDTH = DEFAULT_GRID_RENDER_SURFACE_CHROME.rowHeaderWidth;
 
 export const ROOT_DIR = resolve(import.meta.dir, "../..");
 const HOST = "127.0.0.1";
@@ -385,7 +387,10 @@ export async function clickCellThroughHitTarget(
 export async function setSelection(view: Bun.WebView, startRow: number, startCol: number, endRow: number, endCol: number): Promise<void> {
   await view.evaluate(`(async () => {
       const { useSpreadsheetStore } = await import("/src/store/spreadsheet-store.ts");
-      useSpreadsheetStore.getState().setSelection(
+      const { getActiveSheet, getCellData, setCellInput } = await import("/src/store/cell-model.ts");
+      const { setActiveCell, setSelection } = await import("/src/store/selection-model.ts");
+      const { setTableColumnTotal } = await import("/src/store/table-structure-model.ts");
+      setSelection(
         { row: ${startRow}, col: ${startCol} },
         { row: ${endRow}, col: ${endCol} },
       );
@@ -395,7 +400,10 @@ export async function setSelection(view: Bun.WebView, startRow: number, startCol
 export async function setActiveCellFromStore(view: Bun.WebView, row: number, col: number): Promise<void> {
   await view.evaluate(`(async () => {
       const { useSpreadsheetStore } = await import("/src/store/spreadsheet-store.ts");
-      useSpreadsheetStore.getState().setActiveCell({ row: ${row}, col: ${col} });
+      const { getActiveSheet, getCellData, setCellInput } = await import("/src/store/cell-model.ts");
+      const { setActiveCell, setSelection } = await import("/src/store/selection-model.ts");
+      const { setTableColumnTotal } = await import("/src/store/table-structure-model.ts");
+      setActiveCell({ row: ${row}, col: ${col} });
     })()`);
 }
 
@@ -407,7 +415,10 @@ export async function setCellInputFromStore(
 ): Promise<void> {
   await view.evaluate(`(async () => {
       const { useSpreadsheetStore } = await import("/src/store/spreadsheet-store.ts");
-      useSpreadsheetStore.getState().setCellInput(${row}, ${col}, ${JSON.stringify(input)});
+      const { getActiveSheet, getCellData, setCellInput } = await import("/src/store/cell-model.ts");
+      const { setActiveCell, setSelection } = await import("/src/store/selection-model.ts");
+      const { setTableColumnTotal } = await import("/src/store/table-structure-model.ts");
+      setCellInput(${row}, ${col}, ${JSON.stringify(input)});
     })()`);
 }
 
@@ -426,6 +437,9 @@ export async function waitForSelection(view: Bun.WebView, expected: ExpectedSele
     view,
     `(async () => {
       const { useSpreadsheetStore } = await import('/src/store/spreadsheet-store.ts');
+      const { getActiveSheet, getCellData, setCellInput } = await import('/src/store/cell-model.ts');
+      const { setActiveCell, setSelection } = await import('/src/store/selection-model.ts');
+      const { setTableColumnTotal } = await import('/src/store/table-structure-model.ts');
       const { selection } = useSpreadsheetStore.getState();
       return JSON.stringify({
         activeCell: selection.activeCell,
@@ -652,7 +666,10 @@ async function dispatchHeaderMouseEvent(
       }
 
       const { useSpreadsheetStore } = await import("/src/store/spreadsheet-store.ts");
-      const sheet = useSpreadsheetStore.getState().getActiveSheet();
+      const { getActiveSheet, getCellData, setCellInput } = await import("/src/store/cell-model.ts");
+      const { setActiveCell, setSelection } = await import("/src/store/selection-model.ts");
+      const { setTableColumnTotal } = await import("/src/store/table-structure-model.ts");
+      const sheet = getActiveSheet();
       const axis = ${JSON.stringify(axis)};
       const targetIndex = ${index};
       let offset = 0;
@@ -730,8 +747,11 @@ export async function rightClickActiveSelection(view: Bun.WebView): Promise<void
       }
 
       const { useSpreadsheetStore } = await import("/src/store/spreadsheet-store.ts");
+      const { getActiveSheet, getCellData, setCellInput } = await import("/src/store/cell-model.ts");
+      const { setActiveCell, setSelection } = await import("/src/store/selection-model.ts");
+      const { setTableColumnTotal } = await import("/src/store/table-structure-model.ts");
       const state = useSpreadsheetStore.getState();
-      const sheet = state.getActiveSheet();
+      const sheet = getActiveSheet();
       const { activeCell } = state.selection;
       const width = sheet.columnWidths?.[activeCell.col] ?? ${DEFAULT_COL_WIDTH};
       const height = sheet.rowHeights?.[activeCell.row] ?? ${DEFAULT_ROW_HEIGHT};

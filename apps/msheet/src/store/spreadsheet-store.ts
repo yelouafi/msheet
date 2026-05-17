@@ -4,14 +4,12 @@ import {
   composeSpreadsheetRuntimeSnapshot,
   initializeSpreadsheetRuntime,
   resetSpreadsheetRuntime,
-  session,
 } from "./spreadsheet-runtime";
 import type {
   SpreadsheetStore,
   SpreadsheetStoreRuntimeOptions,
   SpreadsheetStoreSnapshot,
 } from "./spreadsheet-store-types";
-import { createSpreadsheetStoreCellActions } from "./spreadsheet-store-cell-actions";
 import {
   getDisplayLanguage,
   resetDisplayLanguage,
@@ -91,12 +89,9 @@ export async function initializeSpreadsheetStore(options: SpreadsheetStoreRuntim
 export const useSpreadsheetStore = create<SpreadsheetStore>((set, _get) => {
   syncStoreState = set;
   attachStoreRuntimeListeners(set);
-  const hideClipboardOverlay = () => session.dismissClipboardOverlay();
 
   return {
     // Compose current document, session, and interaction state explicitly.
     ...composeStoreState(),
-
-    ...createSpreadsheetStoreCellActions(hideClipboardOverlay),
   };
 });

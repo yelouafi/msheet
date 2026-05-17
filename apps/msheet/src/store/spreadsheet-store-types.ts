@@ -1,13 +1,10 @@
 import type {
   BorderLineStyle,
   CellCoord,
-  CellData,
   NamedRange,
-  RectBounds,
   SelectionState,
   SessionState,
   SpreadsheetTable,
-  SpreadsheetTableTotalFunction,
   Worksheet,
 } from "@msheet/session";
 import type {
@@ -70,28 +67,6 @@ export interface SpreadsheetStore {
   editorSelectionEnd: number;
   formulaReady: boolean;
   recentGoToTargets: string[];
-
-  // Cell actions
-  setCellInput: (row: number, col: number, input: string) => void;
-  setDateOrderPreference: (value: SpreadsheetSettings["dateOrderPreference"]) => void;
-  selectNamedRange: (name: string) => boolean;
-  resizeTable: (tableIdOrName: string, bounds: RectBounds) => SpreadsheetTable | null;
-  setTableColumnTotal: (
-    tableIdOrName: string,
-    columnIdOrIndex: string | number,
-    totalFunction: SpreadsheetTableTotalFunction,
-  ) => SpreadsheetTable | null;
-
-  // Selection actions
-  setActiveCell: (coord: CellCoord) => void;
-  setSelection: (anchor: CellCoord, extent: CellCoord) => void;
-  addSelectionRange: (anchor: CellCoord, extent?: CellCoord) => void;
-  extendSelection: (extent: CellCoord) => void;
-  autofillSelectionTo: (coord: CellCoord) => void;
-
-  // Helpers
-  getActiveSheet: () => Worksheet;
-  getCellData: (sheetId: string, row: number, col: number) => CellData | undefined;
 }
 
 export type SpreadsheetStoreSnapshot = SpreadsheetRuntimeSnapshot & Pick<SpreadsheetStore, "displayLanguage">;

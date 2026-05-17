@@ -50,11 +50,14 @@ test("navigates references and named ranges from Go To in a real browser", async
     await setSelection(view, 1, 1, 2, 2);
     await view.evaluate(`(async () => {
       const { useSpreadsheetStore } = await import('/src/store/spreadsheet-store.ts');
-      const store = useSpreadsheetStore.getState();
-      if (!store.defineNamedRange('Block')) {
+      const { getActiveSheet, getCellData, setCellInput } = await import('/src/store/cell-model.ts');
+      const { setActiveCell, setSelection } = await import('/src/store/selection-model.ts');
+      const { setTableColumnTotal } = await import('/src/store/table-structure-model.ts');
+      const { defineNamedRange } = await import('/src/store/formula-name-box-model.ts');
+      if (!defineNamedRange('Block')) {
         throw new Error('Unable to define Block named range');
       }
-      store.setActiveCell({ row: 0, col: 0 });
+      setActiveCell({ row: 0, col: 0 });
     })()`);
 
     await submitGoToTarget(view, "block");

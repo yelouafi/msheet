@@ -14,6 +14,11 @@ import {
 import { createTableFromReference } from "../../store/create-table-dialog-model";
 import { defineNamedRange } from "../../store/formula-name-box-model";
 import { getFormulaAssistState, setFormulaAutocompleteIndex } from "../../store/formula-assist-model";
+import {
+  getActiveSheet,
+  getCellData,
+  setCellInput,
+} from "../../store/cell-model";
 import { applyBorderPreset } from "../../store/toolbar-border-model";
 import { formatSelectedCells } from "../../store/toolbar-formatting-model";
 import { canClearRangeFilters } from "../../store/toolbar-filter-model";
@@ -46,6 +51,12 @@ import {
   setColumnWidth,
   setRowHeight,
 } from "../../store/structure-model";
+import {
+  addSelectionRange,
+  setActiveCell,
+  setSelection,
+} from "../../store/selection-model";
+import { setTableColumnTotal } from "../../store/table-structure-model";
 import { DEFAULT_COL_WIDTH, DEFAULT_ROW_HEIGHT, MIN_ROW_HEIGHT } from "@msheet/core/spreadsheet-defaults";
 import type { PersistenceAdapter, PersistedState } from "@msheet/workbook";
 import { DEFAULT_GRID_RENDER_SURFACE_CHROME } from "../spreadsheet-ui-renderer";
@@ -523,7 +534,7 @@ function getFormulaSignatureOptions() {
 }
 
 function getColumnHeaderClientX(col: number, edge: "center" | "resize" = "center") {
-  const sheet = useSpreadsheetStore.getState().getActiveSheet();
+  const sheet = getActiveSheet();
   let left = ROW_HEADER_WIDTH;
   for (let index = 0; index < col; index += 1) {
     if (sheet.hiddenColumns?.[index]) continue;
@@ -535,7 +546,7 @@ function getColumnHeaderClientX(col: number, edge: "center" | "resize" = "center
 }
 
 function getRowHeaderClientY(row: number, edge: "center" | "resize" = "center") {
-  const sheet = useSpreadsheetStore.getState().getActiveSheet();
+  const sheet = getActiveSheet();
   let top = COL_HEADER_HEIGHT;
   for (let index = 0; index < row; index += 1) {
     if (sheet.hiddenRows?.[index]) continue;
@@ -1096,7 +1107,7 @@ describe("Spreadsheet DOM interactions", () => {
 
     const store = useSpreadsheetStore.getState();
     expect(store.activeSheetId).toBe("sheet1");
-    expect(unwrapCellValue(store.getCellData("sheet1", 0, 0)?.value ?? null)).toBe(3);
+    expect(unwrapCellValue(getCellData("sheet1", 0, 0)?.value ?? null)).toBe(3);
   });
 
   it("restores persisted tables from local storage on reload", async () => {
@@ -1167,13 +1178,13 @@ describe("Spreadsheet DOM interactions", () => {
     const { container } = render(<Spreadsheet />);
 
     act(() => {
-      useSpreadsheetStore.getState().setActiveCell({ row: 2, col: 1 });
+      setActiveCell({ row: 2, col: 1 });
     });
 
     await user.click(within(container).getByRole("button", { name: "Freeze panes" }));
     await user.click(within(container).getByRole("menuitemradio", { name: "Freeze panes at active cell" }));
 
-    expect(useSpreadsheetStore.getState().getActiveSheet()).toMatchObject({
+    expect(getActiveSheet()).toMatchObject({
       frozenRows: 2,
       frozenColumns: 1,
     });
@@ -1182,7 +1193,7 @@ describe("Spreadsheet DOM interactions", () => {
     await user.click(within(container).getByRole("button", { name: "Freeze panes" }));
     await user.click(within(container).getByRole("menuitemradio", { name: "Unfreeze panes" }));
 
-    expect(useSpreadsheetStore.getState().getActiveSheet()).toMatchObject({
+    expect(getActiveSheet()).toMatchObject({
       frozenRows: 0,
       frozenColumns: 0,
     });
@@ -1195,9 +1206,9 @@ describe("Spreadsheet DOM interactions", () => {
     const grid = getGrid(container);
 
     act(() => {
-      useSpreadsheetStore.getState().setActiveCell({ row: 0, col: 2 });
-      useSpreadsheetStore.getState().setCellInput(0, 0, "10");
-      useSpreadsheetStore.getState().setCellInput(0, 1, "20");
+      setActiveCell({ row: 0, col: 2 });
+      setCellInput(0, 0, "10");
+      setCellInput(0, 1, "20");
     });
 
     (grid as HTMLDivElement).focus();
@@ -1229,9 +1240,8 @@ describe("Spreadsheet DOM interactions", () => {
     const grid = getGrid(container);
 
     act(() => {
-      const store = useSpreadsheetStore.getState();
-      store.setCellInput(0, 0, "Hello");
-      store.setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
+      setCellInput(0, 0, "Hello");
+      setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
       copyClipboard();
     });
 
@@ -1250,9 +1260,9 @@ describe("Spreadsheet DOM interactions", () => {
     const formulaBarInput = getFormulaBarInput(container);
 
     act(() => {
-      useSpreadsheetStore.getState().setActiveCell({ row: 0, col: 2 });
-      useSpreadsheetStore.getState().setCellInput(0, 0, "10");
-      useSpreadsheetStore.getState().setCellInput(0, 1, "20");
+      setActiveCell({ row: 0, col: 2 });
+      setCellInput(0, 0, "10");
+      setCellInput(0, 1, "20");
     });
 
     await user.click(formulaBarInput);
@@ -1285,7 +1295,7 @@ describe("Spreadsheet DOM interactions", () => {
     const { container } = render(<Spreadsheet />);
 
     act(() => {
-      useSpreadsheetStore.getState().setCellInput(0, 0, "=1+1");
+      setCellInput(0, 0, "=1+1");
     });
 
     rightClickCell(container, 0, 0);
@@ -1318,7 +1328,7 @@ describe("Spreadsheet DOM interactions", () => {
     fireEvent.click(within(pasteSpecialMenu).getByRole("menuitem", { name: "Values" }));
 
     await waitFor(() => {
-      const sheet = useSpreadsheetStore.getState().getActiveSheet();
+      const sheet = getActiveSheet();
       expect(sheet.cells["0,0"]?.input).toBe("=1+1");
       expect(sheet.cells["0,1"]?.input).toBe("2");
     });
@@ -1328,7 +1338,7 @@ describe("Spreadsheet DOM interactions", () => {
     await user.click(within(menu).getByRole("menuitem", { name: "Clear content" }));
 
     await waitFor(() => {
-      const sheet = useSpreadsheetStore.getState().getActiveSheet();
+      const sheet = getActiveSheet();
       expect(sheet.cells["0,1"]?.input).toBe("");
       expect(sheet.cells["0,1"]?.value).toBeNull();
     });
@@ -1344,10 +1354,9 @@ describe("Spreadsheet DOM interactions", () => {
     const { container } = render(<Spreadsheet />);
 
     act(() => {
-      const state = useSpreadsheetStore.getState();
-      state.setCellInput(0, 0, "10");
-      state.setCellInput(1, 0, "20");
-      state.setCellInput(0, 2, "Copied");
+      setCellInput(0, 0, "10");
+      setCellInput(1, 0, "20");
+      setCellInput(0, 2, "Copied");
     });
 
     rightClickCell(container, 0, 2);
@@ -1359,9 +1368,9 @@ describe("Spreadsheet DOM interactions", () => {
 
     await waitFor(() => {
       const state = useSpreadsheetStore.getState();
-      expect(state.getCellData(state.activeSheetId, 0, 0)?.input).toBe("Copied");
-      expect(state.getCellData(state.activeSheetId, 1, 0)?.input).toBe("10");
-      expect(state.getCellData(state.activeSheetId, 2, 0)?.input).toBe("20");
+      expect(getCellData(state.activeSheetId, 0, 0)?.input).toBe("Copied");
+      expect(getCellData(state.activeSheetId, 1, 0)?.input).toBe("10");
+      expect(getCellData(state.activeSheetId, 2, 0)?.input).toBe("20");
     });
   });
 
@@ -1370,7 +1379,7 @@ describe("Spreadsheet DOM interactions", () => {
     const { container } = render(<Spreadsheet />);
 
     act(() => {
-      useSpreadsheetStore.getState().setCellInput(1, 0, "20");
+      setCellInput(1, 0, "20");
     });
 
     rightClickRowHeader(container, 1);
@@ -1387,8 +1396,8 @@ describe("Spreadsheet DOM interactions", () => {
 
     await waitFor(() => {
       const state = useSpreadsheetStore.getState();
-      expect(state.getCellData(state.activeSheetId, 2, 0)?.input).toBe("20");
-      expect(state.getCellData(state.activeSheetId, 1, 0)).toBeUndefined();
+      expect(getCellData(state.activeSheetId, 2, 0)?.input).toBe("20");
+      expect(getCellData(state.activeSheetId, 1, 0)).toBeUndefined();
       expect(state.selection.ranges[0]).toEqual({
         start: { row: 1, col: 0 },
         end: { row: 1, col: 9 },
@@ -1401,7 +1410,7 @@ describe("Spreadsheet DOM interactions", () => {
     const { container } = render(<Spreadsheet />);
 
     act(() => {
-      useSpreadsheetStore.getState().setCellInput(0, 1, "20");
+      setCellInput(0, 1, "20");
     });
 
     rightClickColumnHeader(container, 1);
@@ -1418,8 +1427,8 @@ describe("Spreadsheet DOM interactions", () => {
 
     await waitFor(() => {
       const state = useSpreadsheetStore.getState();
-      expect(state.getCellData(state.activeSheetId, 0, 2)?.input).toBe("20");
-      expect(state.getCellData(state.activeSheetId, 0, 1)).toBeUndefined();
+      expect(getCellData(state.activeSheetId, 0, 2)?.input).toBe("20");
+      expect(getCellData(state.activeSheetId, 0, 1)).toBeUndefined();
       expect(state.selection.ranges[0]).toEqual({
         start: { row: 0, col: 1 },
         end: { row: 19, col: 1 },
@@ -1432,9 +1441,8 @@ describe("Spreadsheet DOM interactions", () => {
     const { container } = render(<Spreadsheet />);
 
     act(() => {
-      const state = useSpreadsheetStore.getState();
-      state.setCellInput(1, 0, "20");
-      state.setCellInput(1, 1, "30");
+      setCellInput(1, 0, "20");
+      setCellInput(1, 1, "30");
     });
 
     rightClickRowHeader(container, 1);
@@ -1460,9 +1468,8 @@ describe("Spreadsheet DOM interactions", () => {
     const { container } = render(<Spreadsheet />);
 
     act(() => {
-      const state = useSpreadsheetStore.getState();
-      state.setCellInput(0, 1, "20");
-      state.setCellInput(1, 1, "30");
+      setCellInput(0, 1, "20");
+      setCellInput(1, 1, "30");
     });
 
     rightClickColumnHeader(container, 1);
@@ -1488,10 +1495,9 @@ describe("Spreadsheet DOM interactions", () => {
     const { container } = render(<Spreadsheet />);
 
     act(() => {
-      const state = useSpreadsheetStore.getState();
-      state.setCellInput(0, 0, "20");
-      state.setCellInput(0, 1, "30");
-      state.setSelection({ row: 0, col: 0 }, { row: 0, col: 1 });
+      setCellInput(0, 0, "20");
+      setCellInput(0, 1, "30");
+      setSelection({ row: 0, col: 0 }, { row: 0, col: 1 });
     });
 
     rightClickCell(container, 0, 0);
@@ -1503,8 +1509,8 @@ describe("Spreadsheet DOM interactions", () => {
 
     await waitFor(() => {
       const state = useSpreadsheetStore.getState();
-      expect(state.getCellData(state.activeSheetId, 2, 0)?.input).toBe("20");
-      expect(state.getCellData(state.activeSheetId, 2, 1)?.input).toBe("30");
+      expect(getCellData(state.activeSheetId, 2, 0)?.input).toBe("20");
+      expect(getCellData(state.activeSheetId, 2, 1)?.input).toBe("30");
       expect(state.selection.ranges[0]).toEqual({
         start: { row: 2, col: 0 },
         end: { row: 2, col: 1 },
@@ -1517,10 +1523,9 @@ describe("Spreadsheet DOM interactions", () => {
     const { container } = render(<Spreadsheet />);
 
     act(() => {
-      const state = useSpreadsheetStore.getState();
-      state.setCellInput(0, 0, "20");
-      state.setCellInput(0, 1, "30");
-      state.setSelection({ row: 0, col: 0 }, { row: 0, col: 1 });
+      setCellInput(0, 0, "20");
+      setCellInput(0, 1, "30");
+      setSelection({ row: 0, col: 0 }, { row: 0, col: 1 });
     });
 
     rightClickCell(container, 2, 0);
@@ -1542,10 +1547,9 @@ describe("Spreadsheet DOM interactions", () => {
     const { container } = render(<Spreadsheet />);
 
     act(() => {
-      const state = useSpreadsheetStore.getState();
-      state.setCellInput(0, 0, "=1+1");
-      state.setCellInput(0, 1, "=2+2");
-      state.setSelection({ row: 0, col: 0 }, { row: 0, col: 1 });
+      setCellInput(0, 0, "=1+1");
+      setCellInput(0, 1, "=2+2");
+      setSelection({ row: 0, col: 0 }, { row: 0, col: 1 });
     });
 
     rightClickCell(container, 0, 0);
@@ -1559,8 +1563,8 @@ describe("Spreadsheet DOM interactions", () => {
 
     await waitFor(() => {
       const state = useSpreadsheetStore.getState();
-      expect(state.getCellData(state.activeSheetId, 2, 0)?.input).toBe("2");
-      expect(state.getCellData(state.activeSheetId, 2, 1)?.input).toBe("4");
+      expect(getCellData(state.activeSheetId, 2, 0)?.input).toBe("2");
+      expect(getCellData(state.activeSheetId, 2, 1)?.input).toBe("4");
       expect(state.selection.ranges[0]).toEqual({
         start: { row: 2, col: 0 },
         end: { row: 2, col: 1 },
@@ -1573,10 +1577,9 @@ describe("Spreadsheet DOM interactions", () => {
     const { container } = render(<Spreadsheet />);
 
     act(() => {
-      const state = useSpreadsheetStore.getState();
-      state.setCellInput(0, 0, "20");
-      state.setCellInput(1, 0, "30");
-      state.setSelection({ row: 0, col: 0 }, { row: 1, col: 0 });
+      setCellInput(0, 0, "20");
+      setCellInput(1, 0, "30");
+      setSelection({ row: 0, col: 0 }, { row: 1, col: 0 });
     });
 
     rightClickCell(container, 0, 0);
@@ -1588,8 +1591,8 @@ describe("Spreadsheet DOM interactions", () => {
 
     await waitFor(() => {
       const state = useSpreadsheetStore.getState();
-      expect(state.getCellData(state.activeSheetId, 0, 2)?.input).toBe("20");
-      expect(state.getCellData(state.activeSheetId, 1, 2)?.input).toBe("30");
+      expect(getCellData(state.activeSheetId, 0, 2)?.input).toBe("20");
+      expect(getCellData(state.activeSheetId, 1, 2)?.input).toBe("30");
       expect(state.selection.ranges[0]).toEqual({
         start: { row: 0, col: 2 },
         end: { row: 1, col: 2 },
@@ -1602,10 +1605,9 @@ describe("Spreadsheet DOM interactions", () => {
     const { container } = render(<Spreadsheet />);
 
     act(() => {
-      const state = useSpreadsheetStore.getState();
-      state.setCellInput(0, 0, "20");
-      state.setCellInput(1, 0, "30");
-      state.setSelection({ row: 0, col: 0 }, { row: 1, col: 0 });
+      setCellInput(0, 0, "20");
+      setCellInput(1, 0, "30");
+      setSelection({ row: 0, col: 0 }, { row: 1, col: 0 });
     });
 
     rightClickCell(container, 0, 0);
@@ -1629,7 +1631,7 @@ describe("Spreadsheet DOM interactions", () => {
     const { container } = render(<Spreadsheet />);
 
     act(() => {
-      useSpreadsheetStore.getState().setSelection(
+      setSelection(
         { row: 0, col: 1 },
         { row: 19, col: 1 },
       );
@@ -1654,7 +1656,7 @@ describe("Spreadsheet DOM interactions", () => {
     const { container } = render(<Spreadsheet />);
 
     act(() => {
-      useSpreadsheetStore.getState().setSelection(
+      setSelection(
         { row: 4, col: 0 },
         { row: 4, col: 9 },
       );
@@ -1680,12 +1682,11 @@ describe("Spreadsheet DOM interactions", () => {
     const { container } = render(<Spreadsheet />);
 
     act(() => {
-      const store = useSpreadsheetStore.getState();
-      store.setCellInput(0, 0, "Status");
-      store.setCellInput(1, 0, "Open");
-      store.setCellInput(2, 0, "Closed");
-      store.setCellInput(3, 0, "Open");
-      store.setActiveCell({ row: 2, col: 0 });
+      setCellInput(0, 0, "Status");
+      setCellInput(1, 0, "Open");
+      setCellInput(2, 0, "Closed");
+      setCellInput(3, 0, "Open");
+      setActiveCell({ row: 2, col: 0 });
     });
 
     rightClickCell(container, 2, 0);
@@ -1693,7 +1694,7 @@ describe("Spreadsheet DOM interactions", () => {
     await user.click(within(menu).getByRole("menuitem", { name: "Filter by cell value" }));
 
     await waitFor(() => {
-      const sheet = useSpreadsheetStore.getState().getActiveSheet();
+      const sheet = getActiveSheet();
       expect(sheet.filters?.criteria[0]).toEqual({ type: "equals", value: "Closed" });
       expect(sheet.filteredRows).toEqual({ 1: true, 3: true });
     });
@@ -1703,7 +1704,7 @@ describe("Spreadsheet DOM interactions", () => {
     await user.click(within(menu).getByRole("menuitem", { name: "Clear filter" }));
 
     await waitFor(() => {
-      const sheet = useSpreadsheetStore.getState().getActiveSheet();
+      const sheet = getActiveSheet();
       expect(sheet.filters).toBeUndefined();
       expect(sheet.filteredRows).toEqual({});
     });
@@ -1717,24 +1718,23 @@ describe("Spreadsheet DOM interactions", () => {
     const { container } = render(<Spreadsheet />);
 
     act(() => {
-      const store = useSpreadsheetStore.getState();
-      store.setCellInput(0, 0, "Scenario");
-      store.setCellInput(1, 0, "Keep me");
-      store.setCellInput(2, 0, "Also keep me");
+      setCellInput(0, 0, "Scenario");
+      setCellInput(1, 0, "Keep me");
+      setCellInput(2, 0, "Also keep me");
 
-      store.setCellInput(21, 5, "P1");
-      store.setCellInput(21, 6, "12");
-      store.setCellInput(22, 5, "P3");
-      store.setCellInput(22, 6, "44");
-      store.setCellInput(23, 5, "P1");
-      store.setCellInput(23, 6, "55");
-      store.setCellInput(24, 5, "P2");
-      store.setCellInput(24, 6, "66");
-      store.setCellInput(25, 5, "P3");
-      store.setCellInput(25, 6, "77");
-      store.setCellInput(26, 5, "P1");
-      store.setCellInput(26, 6, "9");
-      store.setActiveCell({ row: 23, col: 5 });
+      setCellInput(21, 5, "P1");
+      setCellInput(21, 6, "12");
+      setCellInput(22, 5, "P3");
+      setCellInput(22, 6, "44");
+      setCellInput(23, 5, "P1");
+      setCellInput(23, 6, "55");
+      setCellInput(24, 5, "P2");
+      setCellInput(24, 6, "66");
+      setCellInput(25, 5, "P3");
+      setCellInput(25, 6, "77");
+      setCellInput(26, 5, "P1");
+      setCellInput(26, 6, "9");
+      setActiveCell({ row: 23, col: 5 });
     });
 
     rightClickCell(container, 23, 5);
@@ -1742,7 +1742,7 @@ describe("Spreadsheet DOM interactions", () => {
     await user.click(within(menu).getByRole("menuitem", { name: "Filter by cell value" }));
 
     await waitFor(() => {
-      const sheet = useSpreadsheetStore.getState().getActiveSheet();
+      const sheet = getActiveSheet();
       expect(sheet.filters?.range).toEqual({
         start: { row: 21, col: 5 },
         end: { row: 26, col: 6 },
@@ -1760,18 +1760,17 @@ describe("Spreadsheet DOM interactions", () => {
     const { container } = render(<Spreadsheet />);
 
     act(() => {
-      const store = useSpreadsheetStore.getState();
-      store.setCellInput(0, 0, "Status");
-      store.setCellInput(0, 1, "Amount");
-      store.setCellInput(1, 0, "Open");
-      store.setCellInput(1, 1, "10");
-      store.setCellInput(2, 0, "Closed");
-      store.setCellInput(2, 1, "20");
-      store.setCellInput(3, 0, "Pending");
-      store.setCellInput(3, 1, "30");
-      store.setCellInput(4, 0, "Open");
-      store.setCellInput(4, 1, "40");
-      store.setSelection({ row: 0, col: 0 }, { row: 4, col: 1 });
+      setCellInput(0, 0, "Status");
+      setCellInput(0, 1, "Amount");
+      setCellInput(1, 0, "Open");
+      setCellInput(1, 1, "10");
+      setCellInput(2, 0, "Closed");
+      setCellInput(2, 1, "20");
+      setCellInput(3, 0, "Pending");
+      setCellInput(3, 1, "30");
+      setCellInput(4, 0, "Open");
+      setCellInput(4, 1, "40");
+      setSelection({ row: 0, col: 0 }, { row: 4, col: 1 });
     });
 
     rightClickCell(container, 2, 0);
@@ -1779,7 +1778,7 @@ describe("Spreadsheet DOM interactions", () => {
     await user.click(within(menu).getByRole("menuitem", { name: "Create filter" }));
 
     await waitFor(() => {
-      const sheet = useSpreadsheetStore.getState().getActiveSheet();
+      const sheet = getActiveSheet();
       expect(sheet.filters?.range).toEqual({
         start: { row: 0, col: 0 },
         end: { row: 4, col: 1 },
@@ -1806,7 +1805,7 @@ describe("Spreadsheet DOM interactions", () => {
     await user.click(within(filterDialog).getByRole("button", { name: "Apply Filter" }));
 
     await waitFor(() => {
-      const sheet = useSpreadsheetStore.getState().getActiveSheet();
+      const sheet = getActiveSheet();
       expect(sheet.filters?.criteria[0]).toEqual({ type: "equals", value: "Closed" });
       expect(sheet.filteredRows).toEqual({ 1: true, 3: true, 4: true });
     });
@@ -1815,7 +1814,7 @@ describe("Spreadsheet DOM interactions", () => {
     await user.click(within(filterDialog).getByRole("button", { name: "Clear Filter" }));
 
     await waitFor(() => {
-      const sheet = useSpreadsheetStore.getState().getActiveSheet();
+      const sheet = getActiveSheet();
       expect(sheet.filters?.criteria).toEqual({});
       expect(sheet.filteredRows).toEqual({});
     });
@@ -1829,12 +1828,11 @@ describe("Spreadsheet DOM interactions", () => {
     const { container } = render(<Spreadsheet />);
 
     act(() => {
-      const store = useSpreadsheetStore.getState();
-      store.setCellInput(0, 0, "Status");
-      store.setCellInput(1, 0, "Open");
-      store.setCellInput(2, 0, "Closed");
-      store.setCellInput(3, 0, "Pending");
-      store.setSelection({ row: 0, col: 0 }, { row: 3, col: 0 });
+      setCellInput(0, 0, "Status");
+      setCellInput(1, 0, "Open");
+      setCellInput(2, 0, "Closed");
+      setCellInput(3, 0, "Pending");
+      setSelection({ row: 0, col: 0 }, { row: 3, col: 0 });
     });
 
     rightClickCell(container, 1, 0);
@@ -1864,7 +1862,7 @@ describe("Spreadsheet DOM interactions", () => {
     await user.keyboard("{Enter}");
     await waitFor(() => {
       expect(closed.checked).toBe(false);
-      expect(useSpreadsheetStore.getState().getActiveSheet().filters?.criteria[0]).toEqual({
+      expect(getActiveSheet().filters?.criteria[0]).toEqual({
         type: "oneOf",
         values: ["Open", "Pending"],
         includeBlank: undefined,
@@ -1903,13 +1901,12 @@ describe("Spreadsheet DOM interactions", () => {
     const { container } = render(<Spreadsheet />);
 
     act(() => {
-      const store = useSpreadsheetStore.getState();
-      store.setCellInput(0, 0, "Status");
-      store.setCellInput(1, 0, "P1");
-      store.setCellInput(2, 0, "Q1");
-      store.setCellInput(3, 0, "P2");
-      store.setCellInput(4, 0, "R3");
-      store.setSelection({ row: 0, col: 0 }, { row: 4, col: 0 });
+      setCellInput(0, 0, "Status");
+      setCellInput(1, 0, "P1");
+      setCellInput(2, 0, "Q1");
+      setCellInput(3, 0, "P2");
+      setCellInput(4, 0, "R3");
+      setSelection({ row: 0, col: 0 }, { row: 4, col: 0 });
     });
 
     rightClickCell(container, 1, 0);
@@ -1938,7 +1935,7 @@ describe("Spreadsheet DOM interactions", () => {
     });
 
     await waitFor(() => {
-      const sheet = useSpreadsheetStore.getState().getActiveSheet();
+      const sheet = getActiveSheet();
       expect(sheet.filters?.criteria[0]).toEqual({ type: "beginsWith", value: "P" });
       expect(sheet.filteredRows).toEqual({ 2: true, 4: true });
     });
@@ -1951,7 +1948,7 @@ describe("Spreadsheet DOM interactions", () => {
     await user.type(within(filterDialog).getByTestId("filter-header-menu-condition-1-value"), "3");
 
     await waitFor(() => {
-      const sheet = useSpreadsheetStore.getState().getActiveSheet();
+      const sheet = getActiveSheet();
       expect(sheet.filters?.criteria[0]).toEqual({
         type: "compound",
         operator: "or",
@@ -1972,17 +1969,16 @@ describe("Spreadsheet DOM interactions", () => {
     const { container } = render(<Spreadsheet />);
 
     act(() => {
-      const store = useSpreadsheetStore.getState();
-      store.setCellInput(0, 0, "Status");
-      store.setCellInput(1, 0, "P1");
-      store.setCellInput(2, 0, "P2");
-      store.setCellInput(3, 0, "P3");
+      setCellInput(0, 0, "Status");
+      setCellInput(1, 0, "P1");
+      setCellInput(2, 0, "P2");
+      setCellInput(3, 0, "P3");
 
-      store.setSelection({ row: 1, col: 0 }, { row: 1, col: 0 });
+      setSelection({ row: 1, col: 0 }, { row: 1, col: 0 });
       formatSelectedCells({ bgColor: "#34A853" });
-      store.setSelection({ row: 3, col: 0 }, { row: 3, col: 0 });
+      setSelection({ row: 3, col: 0 }, { row: 3, col: 0 });
       formatSelectedCells({ bgColor: "#34A853" });
-      store.setSelection({ row: 0, col: 0 }, { row: 3, col: 0 });
+      setSelection({ row: 0, col: 0 }, { row: 3, col: 0 });
     });
 
     rightClickCell(container, 1, 0);
@@ -2007,7 +2003,7 @@ describe("Spreadsheet DOM interactions", () => {
     await user.click(within(document.body).getByTestId("filter-header-menu-filter-color-option-bgColor-34a853"));
 
     await waitFor(() => {
-      const sheet = useSpreadsheetStore.getState().getActiveSheet();
+      const sheet = getActiveSheet();
       expect(sheet.filters?.criteria[0]).toEqual({
         type: "color",
         target: "bgColor",
@@ -2025,15 +2021,14 @@ describe("Spreadsheet DOM interactions", () => {
     const { container } = render(<Spreadsheet />);
 
     act(() => {
-      const store = useSpreadsheetStore.getState();
-      store.setCellInput(0, 0, "Status");
-      store.setCellInput(1, 0, "P1");
-      store.setCellInput(2, 0, "P2");
-      store.setCellInput(3, 0, "P3");
+      setCellInput(0, 0, "Status");
+      setCellInput(1, 0, "P1");
+      setCellInput(2, 0, "P2");
+      setCellInput(3, 0, "P3");
 
-      store.setSelection({ row: 1, col: 0 }, { row: 1, col: 0 });
+      setSelection({ row: 1, col: 0 }, { row: 1, col: 0 });
       formatSelectedCells({ bgColor: "#34A853" });
-      store.setSelection({ row: 0, col: 0 }, { row: 3, col: 0 });
+      setSelection({ row: 0, col: 0 }, { row: 3, col: 0 });
     });
 
     rightClickCell(container, 1, 0);
@@ -2083,15 +2078,14 @@ describe("Spreadsheet DOM interactions", () => {
     const { container } = render(<Spreadsheet />);
 
     act(() => {
-      const store = useSpreadsheetStore.getState();
-      store.setCellInput(0, 0, "Status");
-      store.setCellInput(1, 0, "Pending");
-      store.setCellInput(2, 0, "Open");
-      store.setCellInput(3, 0, "Closed");
+      setCellInput(0, 0, "Status");
+      setCellInput(1, 0, "Pending");
+      setCellInput(2, 0, "Open");
+      setCellInput(3, 0, "Closed");
 
-      store.setSelection({ row: 2, col: 0 }, { row: 2, col: 0 });
+      setSelection({ row: 2, col: 0 }, { row: 2, col: 0 });
       formatSelectedCells({ bgColor: "#34A853" });
-      store.setSelection({ row: 0, col: 0 }, { row: 3, col: 0 });
+      setSelection({ row: 0, col: 0 }, { row: 3, col: 0 });
     });
 
     rightClickCell(container, 1, 0);
@@ -2111,8 +2105,8 @@ describe("Spreadsheet DOM interactions", () => {
 
     await waitFor(() => {
       const store = useSpreadsheetStore.getState();
-      expect(store.getCellData(store.activeSheetId, 1, 0)?.input).toBe("Open");
-      expect(store.getCellData(store.activeSheetId, 1, 0)?.format?.bgColor).toBe("#34A853");
+      expect(getCellData(store.activeSheetId, 1, 0)?.input).toBe("Open");
+      expect(getCellData(store.activeSheetId, 1, 0)?.format?.bgColor).toBe("#34A853");
     });
 
     await user.click(within(container).getByTestId("filter-header-button-0"));
@@ -2128,16 +2122,15 @@ describe("Spreadsheet DOM interactions", () => {
     const { container } = render(<Spreadsheet />);
 
     act(() => {
-      const store = useSpreadsheetStore.getState();
-      store.setCellInput(0, 0, "Status");
-      store.setCellInput(0, 1, "Amount");
-      store.setCellInput(1, 0, "Pending");
-      store.setCellInput(1, 1, "30");
-      store.setCellInput(2, 0, "Open");
-      store.setCellInput(2, 1, "10");
-      store.setCellInput(3, 0, "Closed");
-      store.setCellInput(3, 1, "20");
-      store.setSelection({ row: 0, col: 0 }, { row: 3, col: 1 });
+      setCellInput(0, 0, "Status");
+      setCellInput(0, 1, "Amount");
+      setCellInput(1, 0, "Pending");
+      setCellInput(1, 1, "30");
+      setCellInput(2, 0, "Open");
+      setCellInput(2, 1, "10");
+      setCellInput(3, 0, "Closed");
+      setCellInput(3, 1, "20");
+      setSelection({ row: 0, col: 0 }, { row: 3, col: 1 });
     });
 
     rightClickCell(container, 2, 0);
@@ -2154,9 +2147,9 @@ describe("Spreadsheet DOM interactions", () => {
 
     await waitFor(() => {
       const store = useSpreadsheetStore.getState();
-      expect(store.getCellData(store.activeSheetId, 1, 0)?.input).toBe("Closed");
-      expect(store.getCellData(store.activeSheetId, 2, 0)?.input).toBe("Open");
-      expect(store.getCellData(store.activeSheetId, 3, 0)?.input).toBe("Pending");
+      expect(getCellData(store.activeSheetId, 1, 0)?.input).toBe("Closed");
+      expect(getCellData(store.activeSheetId, 2, 0)?.input).toBe("Open");
+      expect(getCellData(store.activeSheetId, 3, 0)?.input).toBe("Pending");
     });
   });
 
@@ -2176,16 +2169,15 @@ describe("Spreadsheet DOM interactions", () => {
     const { container } = render(<Spreadsheet />);
 
     act(() => {
-      const store = useSpreadsheetStore.getState();
-      store.setCellInput(0, 0, "Product");
-      store.setCellInput(0, 1, "Amount");
-      store.setCellInput(1, 0, "P1");
-      store.setCellInput(1, 1, "1,5");
-      store.setCellInput(2, 0, "P2");
-      store.setCellInput(2, 1, "3");
-      store.setCellInput(3, 0, "P3");
-      store.setCellInput(3, 1, "12,5");
-      store.setSelection({ row: 0, col: 0 }, { row: 3, col: 1 });
+      setCellInput(0, 0, "Product");
+      setCellInput(0, 1, "Amount");
+      setCellInput(1, 0, "P1");
+      setCellInput(1, 1, "1,5");
+      setCellInput(2, 0, "P2");
+      setCellInput(2, 1, "3");
+      setCellInput(3, 0, "P3");
+      setCellInput(3, 1, "12,5");
+      setSelection({ row: 0, col: 0 }, { row: 3, col: 1 });
     });
 
     rightClickCell(container, 1, 0);
@@ -2231,7 +2223,7 @@ describe("Spreadsheet DOM interactions", () => {
     expect(useSpreadsheetStore.getState().thousandsSeparator).toBe(".");
 
     await waitFor(() => {
-      const sheet = useSpreadsheetStore.getState().getActiveSheet();
+      const sheet = getActiveSheet();
       expect(sheet.filters?.criteria[1]).toEqual({ type: "greaterThan", value: 2.5 });
       expect(sheet.filteredRows).toEqual({ 1: true });
     });
@@ -2247,7 +2239,7 @@ describe("Spreadsheet DOM interactions", () => {
 
     await waitFor(() => {
       const state = useSpreadsheetStore.getState();
-      expect(state.getActiveSheet().hiddenRows?.[2]).toBe(true);
+      expect(getActiveSheet().hiddenRows?.[2]).toBe(true);
       expect(state.selection.ranges[0]).toEqual({
         start: { row: 3, col: 0 },
         end: { row: 3, col: 9 },
@@ -2261,7 +2253,7 @@ describe("Spreadsheet DOM interactions", () => {
 
     await waitFor(() => {
       const state = useSpreadsheetStore.getState();
-      expect(state.getActiveSheet().hiddenRows?.[2]).toBeUndefined();
+      expect(getActiveSheet().hiddenRows?.[2]).toBeUndefined();
       expect(state.selection.ranges[0]).toEqual({
         start: { row: 3, col: 0 },
         end: { row: 3, col: 9 },
@@ -2279,7 +2271,7 @@ describe("Spreadsheet DOM interactions", () => {
 
     await waitFor(() => {
       const state = useSpreadsheetStore.getState();
-      expect(state.getActiveSheet().hiddenColumns?.[2]).toBe(true);
+      expect(getActiveSheet().hiddenColumns?.[2]).toBe(true);
       expect(state.selection.ranges[0]).toEqual({
         start: { row: 0, col: 3 },
         end: { row: 19, col: 3 },
@@ -2293,7 +2285,7 @@ describe("Spreadsheet DOM interactions", () => {
 
     await waitFor(() => {
       const state = useSpreadsheetStore.getState();
-      expect(state.getActiveSheet().hiddenColumns?.[2]).toBeUndefined();
+      expect(getActiveSheet().hiddenColumns?.[2]).toBeUndefined();
       expect(state.selection.ranges[0]).toEqual({
         start: { row: 0, col: 3 },
         end: { row: 19, col: 3 },
@@ -2310,10 +2302,9 @@ describe("Spreadsheet DOM interactions", () => {
     const formulaBarInput = getFormulaBarInput(container);
 
     act(() => {
-      const store = useSpreadsheetStore.getState();
-      store.setActiveCell({ row: 0, col: 2 });
-      store.setCellInput(0, 0, "10");
-      store.setCellInput(0, 1, "20");
+      setActiveCell({ row: 0, col: 2 });
+      setCellInput(0, 0, "10");
+      setCellInput(0, 1, "20");
     });
 
     await user.click(formulaBarInput);
@@ -2337,7 +2328,7 @@ describe("Spreadsheet DOM interactions", () => {
 
     await waitFor(() => {
       const store = useSpreadsheetStore.getState();
-      expect(store.getCellData(store.activeSheetId, 0, 2)?.input).toBe("=SUM(A1,B1)");
+      expect(getCellData(store.activeSheetId, 0, 2)?.input).toBe("=SUM(A1,B1)");
       expect(formulaBarInput.value).toBe("=SOMME(A1;B1)");
     });
   });
@@ -2353,8 +2344,8 @@ describe("Spreadsheet DOM interactions", () => {
     await waitFor(() => {
       const store = useSpreadsheetStore.getState();
       expect(store.selection.activeCell).toEqual({ row: 0, col: 0 });
-      expect(store.getCellData(store.activeSheetId, 0, 0)?.input).toBe("12");
-      expect(unwrapCellValue(store.getCellData(store.activeSheetId, 0, 0)?.value ?? null)).toBe(12);
+      expect(getCellData(store.activeSheetId, 0, 0)?.input).toBe("12");
+      expect(unwrapCellValue(getCellData(store.activeSheetId, 0, 0)?.value ?? null)).toBe(12);
       expect(formulaBarInput.value).toBe("12");
     });
 
@@ -2369,8 +2360,8 @@ describe("Spreadsheet DOM interactions", () => {
     await waitFor(() => {
       const store = useSpreadsheetStore.getState();
       expect(store.selection.activeCell).toEqual({ row: 0, col: 1 });
-      expect(store.getCellData(store.activeSheetId, 0, 1)?.input).toBe("=A1^2");
-      expect(unwrapCellValue(store.getCellData(store.activeSheetId, 0, 1)?.value ?? null)).toBe(144);
+      expect(getCellData(store.activeSheetId, 0, 1)?.input).toBe("=A1^2");
+      expect(unwrapCellValue(getCellData(store.activeSheetId, 0, 1)?.value ?? null)).toBe(144);
       expect(formulaBarInput.value).toBe("=A1^2");
     });
 
@@ -2385,8 +2376,8 @@ describe("Spreadsheet DOM interactions", () => {
     await waitFor(() => {
       const store = useSpreadsheetStore.getState();
       expect(store.selection.activeCell).toEqual({ row: 0, col: 2 });
-      expect(store.getCellData(store.activeSheetId, 0, 2)?.input).toBe("=(A1+5)%");
-      expect(unwrapCellValue(store.getCellData(store.activeSheetId, 0, 2)?.value ?? null)).toBe(0.17);
+      expect(getCellData(store.activeSheetId, 0, 2)?.input).toBe("=(A1+5)%");
+      expect(unwrapCellValue(getCellData(store.activeSheetId, 0, 2)?.value ?? null)).toBe(0.17);
       expect(formulaBarInput.value).toBe("=(A1+5)%");
     });
   });
@@ -2397,11 +2388,10 @@ describe("Spreadsheet DOM interactions", () => {
     const grid = getGrid(container);
 
     act(() => {
-      const store = useSpreadsheetStore.getState();
-      store.setActiveCell({ row: 3, col: 1 });
-      store.setSelection({ row: 1, col: 1 }, { row: 1, col: 1 });
+      setActiveCell({ row: 3, col: 1 });
+      setSelection({ row: 1, col: 1 }, { row: 1, col: 1 });
       expect(defineNamedRange("Revenue")).toBe(true);
-      store.setActiveCell({ row: 3, col: 1 });
+      setActiveCell({ row: 3, col: 1 });
     });
 
     grid.focus();
@@ -2438,7 +2428,7 @@ describe("Spreadsheet DOM interactions", () => {
     const nameBox = getNameBoxInput(container);
 
     act(() => {
-      useSpreadsheetStore.getState().setSelection({ row: 0, col: 0 }, { row: 1, col: 1 });
+      setSelection({ row: 0, col: 0 }, { row: 1, col: 1 });
     });
 
     expect(nameBox.value).toBe("A1:B2");
@@ -2460,12 +2450,12 @@ describe("Spreadsheet DOM interactions", () => {
     expect(nameBox.value).toBe("Sales");
 
     act(() => {
-      useSpreadsheetStore.getState().setActiveCell({ row: 2, col: 2 });
+      setActiveCell({ row: 2, col: 2 });
     });
     expect(nameBox.value).toBe("C3");
 
     act(() => {
-      useSpreadsheetStore.getState().setSelection({ row: 0, col: 0 }, { row: 1, col: 1 });
+      setSelection({ row: 0, col: 0 }, { row: 1, col: 1 });
     });
     expect(nameBox.value).toBe("Sales");
   });
@@ -2489,7 +2479,7 @@ describe("Spreadsheet DOM interactions", () => {
     });
 
     act(() => {
-      useSpreadsheetStore.getState().setActiveCell({ row: 2, col: 2 });
+      setActiveCell({ row: 2, col: 2 });
     });
     expect(nameBox.value).toBe("C3");
 
@@ -2528,10 +2518,10 @@ describe("Spreadsheet DOM interactions", () => {
       const store = useSpreadsheetStore.getState();
       renameSheet(targetSheetId, "Input");
       setActiveSheet(targetSheetId);
-      store.setSelection({ row: 1, col: 1 }, { row: 2, col: 2 });
+      setSelection({ row: 1, col: 1 }, { row: 2, col: 2 });
       expect(defineNamedRange("Budget")).toBe(true);
       setActiveSheet(store.sheetOrder[0]!);
-      store.setActiveCell({ row: 4, col: 4 });
+      setActiveCell({ row: 4, col: 4 });
     });
 
     expect(useSpreadsheetStore.getState().activeSheetId).not.toBe(targetSheetId);
@@ -2597,11 +2587,10 @@ describe("Spreadsheet DOM interactions", () => {
     render(<Spreadsheet />);
 
     act(() => {
-      const store = useSpreadsheetStore.getState();
-      store.setCellInput(0, 0, "needle");
-      store.setCellInput(0, 2, "needle");
-      store.setCellInput(1, 0, "=SUM(2,3)");
-      store.setActiveCell({ row: 0, col: 0 });
+      setCellInput(0, 0, "needle");
+      setCellInput(0, 2, "needle");
+      setCellInput(1, 0, "=SUM(2,3)");
+      setActiveCell({ row: 0, col: 0 });
     });
 
     fireEvent.keyDown(document, { key: "f", ctrlKey: true });
@@ -2729,9 +2718,8 @@ describe("Spreadsheet DOM interactions", () => {
     render(<Spreadsheet />);
 
     act(() => {
-      const store = useSpreadsheetStore.getState();
-      store.setCellInput(0, 0, "old old");
-      store.setCellInput(0, 1, "old");
+      setCellInput(0, 0, "old old");
+      setCellInput(0, 1, "old");
     });
 
     fireEvent.keyDown(document, { key: "h", ctrlKey: true });
@@ -2766,10 +2754,9 @@ describe("Spreadsheet DOM interactions", () => {
     render(<Spreadsheet />);
 
     act(() => {
-      const store = useSpreadsheetStore.getState();
-      store.setCellInput(0, 0, "old");
-      store.setCellInput(0, 1, "old");
-      store.setActiveCell({ row: 0, col: 0 });
+      setCellInput(0, 0, "old");
+      setCellInput(0, 1, "old");
+      setActiveCell({ row: 0, col: 0 });
     });
 
     fireEvent.keyDown(document, { key: "f", ctrlKey: true });
@@ -2851,12 +2838,11 @@ describe("Spreadsheet DOM interactions", () => {
     const { container } = render(<Spreadsheet />);
 
     act(() => {
-      const store = useSpreadsheetStore.getState();
-      store.setCellInput(0, 0, "Product");
-      store.setCellInput(0, 1, "Qty");
-      store.setCellInput(1, 0, "Tea");
-      store.setCellInput(1, 1, "3");
-      store.setActiveCell({ row: 1, col: 1 });
+      setCellInput(0, 0, "Product");
+      setCellInput(0, 1, "Qty");
+      setCellInput(1, 0, "Tea");
+      setCellInput(1, 1, "3");
+      setActiveCell({ row: 1, col: 1 });
     });
 
     fireEvent.keyDown(document, { key: "t", ctrlKey: true });
@@ -2903,11 +2889,10 @@ describe("Spreadsheet DOM interactions", () => {
     const { container } = render(<Spreadsheet />);
 
     act(() => {
-      const store = useSpreadsheetStore.getState();
-      store.setCellInput(0, 0, "Product");
-      store.setCellInput(0, 1, "Qty");
-      store.setCellInput(1, 0, "Tea");
-      store.setCellInput(1, 1, "3");
+      setCellInput(0, 0, "Product");
+      setCellInput(0, 1, "Qty");
+      setCellInput(1, 0, "Tea");
+      setCellInput(1, 1, "3");
       expect(createTableFromReference("A1:B2", true).ok).toBe(true);
     });
 
@@ -2949,7 +2934,7 @@ describe("Spreadsheet DOM interactions", () => {
     await waitFor(() => {
       expect(Object.values(useSpreadsheetStore.getState().tables)).toHaveLength(0);
     });
-    expect(useSpreadsheetStore.getState().getCellData(
+    expect(getCellData(
       useSpreadsheetStore.getState().activeSheetId,
       0,
       0,
@@ -2966,25 +2951,24 @@ describe("Spreadsheet DOM interactions", () => {
     const { container } = render(<Spreadsheet />);
 
     act(() => {
-      const store = useSpreadsheetStore.getState();
-      store.setCellInput(0, 0, "Product");
-      store.setCellInput(0, 1, "Qty");
-      store.setCellInput(0, 2, "Price");
-      store.setCellInput(1, 0, "Tea");
-      store.setCellInput(1, 1, "2");
-      store.setCellInput(1, 2, "5");
-      store.setCellInput(2, 0, "Coffee");
-      store.setCellInput(2, 1, "3");
-      store.setCellInput(2, 2, "7");
-      store.setCellInput(3, 0, "Tea");
-      store.setCellInput(3, 1, "2");
-      store.setCellInput(3, 2, "9");
-      store.setCellInput(3, 4, "outside");
-      store.setCellInput(4, 0, "Mint");
-      store.setCellInput(4, 1, "4");
-      store.setCellInput(4, 2, "11");
+      setCellInput(0, 0, "Product");
+      setCellInput(0, 1, "Qty");
+      setCellInput(0, 2, "Price");
+      setCellInput(1, 0, "Tea");
+      setCellInput(1, 1, "2");
+      setCellInput(1, 2, "5");
+      setCellInput(2, 0, "Coffee");
+      setCellInput(2, 1, "3");
+      setCellInput(2, 2, "7");
+      setCellInput(3, 0, "Tea");
+      setCellInput(3, 1, "2");
+      setCellInput(3, 2, "9");
+      setCellInput(3, 4, "outside");
+      setCellInput(4, 0, "Mint");
+      setCellInput(4, 1, "4");
+      setCellInput(4, 2, "11");
       expect(createTableFromReference("A1:C5", true).ok).toBe(true);
-      store.setActiveCell({ row: 1, col: 0 });
+      setActiveCell({ row: 1, col: 0 });
     });
 
     await user.click(within(container).getByTestId("toolbar-table-options"));
@@ -3004,11 +2988,11 @@ describe("Spreadsheet DOM interactions", () => {
         start: { row: 0, col: 0 },
         end: { row: 3, col: 2 },
       });
-      expect(state.getCellData(state.activeSheetId, 1, 0)?.input).toBe("Tea");
-      expect(state.getCellData(state.activeSheetId, 2, 0)?.input).toBe("Coffee");
-      expect(state.getCellData(state.activeSheetId, 3, 0)?.input).toBe("Mint");
-      expect(state.getCellData(state.activeSheetId, 3, 4)?.input).toBe("outside");
-      expect(state.getCellData(state.activeSheetId, 4, 0)).toBeUndefined();
+      expect(getCellData(state.activeSheetId, 1, 0)?.input).toBe("Tea");
+      expect(getCellData(state.activeSheetId, 2, 0)?.input).toBe("Coffee");
+      expect(getCellData(state.activeSheetId, 3, 0)?.input).toBe("Mint");
+      expect(getCellData(state.activeSheetId, 3, 4)?.input).toBe("outside");
+      expect(getCellData(state.activeSheetId, 4, 0)).toBeUndefined();
     });
     await waitFor(() => {
       expect(within(document.body).queryByRole("dialog", { name: "Remove Duplicates" })).toBeNull();
@@ -3021,22 +3005,21 @@ describe("Spreadsheet DOM interactions", () => {
     const { container } = render(<Spreadsheet />);
 
     act(() => {
-      const store = useSpreadsheetStore.getState();
-      store.setCellInput(0, 0, "Region");
-      store.setCellInput(0, 1, "Product");
-      store.setCellInput(0, 2, "Qty");
-      store.setCellInput(1, 0, "West");
-      store.setCellInput(1, 1, "Tea");
-      store.setCellInput(1, 2, "1");
-      store.setCellInput(2, 0, "East");
-      store.setCellInput(2, 1, "Pear");
-      store.setCellInput(2, 2, "2");
-      store.setCellInput(2, 4, "outside");
-      store.setCellInput(3, 0, "East");
-      store.setCellInput(3, 1, "Banana");
-      store.setCellInput(3, 2, "5");
+      setCellInput(0, 0, "Region");
+      setCellInput(0, 1, "Product");
+      setCellInput(0, 2, "Qty");
+      setCellInput(1, 0, "West");
+      setCellInput(1, 1, "Tea");
+      setCellInput(1, 2, "1");
+      setCellInput(2, 0, "East");
+      setCellInput(2, 1, "Pear");
+      setCellInput(2, 2, "2");
+      setCellInput(2, 4, "outside");
+      setCellInput(3, 0, "East");
+      setCellInput(3, 1, "Banana");
+      setCellInput(3, 2, "5");
       expect(createTableFromReference("A1:C4", true).ok).toBe(true);
-      store.setActiveCell({ row: 1, col: 0 });
+      setActiveCell({ row: 1, col: 0 });
     });
 
     await user.click(within(container).getByTestId("toolbar-table-options"));
@@ -3056,10 +3039,10 @@ describe("Spreadsheet DOM interactions", () => {
 
     await waitFor(() => {
       const state = useSpreadsheetStore.getState();
-      expect(state.getCellData(state.activeSheetId, 1, 1)?.input).toBe("Banana");
-      expect(state.getCellData(state.activeSheetId, 2, 1)?.input).toBe("Pear");
-      expect(state.getCellData(state.activeSheetId, 3, 1)?.input).toBe("Tea");
-      expect(state.getCellData(state.activeSheetId, 2, 4)?.input).toBe("outside");
+      expect(getCellData(state.activeSheetId, 1, 1)?.input).toBe("Banana");
+      expect(getCellData(state.activeSheetId, 2, 1)?.input).toBe("Pear");
+      expect(getCellData(state.activeSheetId, 3, 1)?.input).toBe("Tea");
+      expect(getCellData(state.activeSheetId, 2, 4)?.input).toBe("outside");
       expect(Object.values(state.tables)[0]?.filter?.sort).toEqual({
         kind: "value",
         col: 0,
@@ -3078,13 +3061,12 @@ describe("Spreadsheet DOM interactions", () => {
     const grid = within(document.body).getByTestId("grid-root");
 
     act(() => {
-      const store = useSpreadsheetStore.getState();
-      store.setCellInput(0, 0, "Region");
-      store.setCellInput(0, 1, "Product");
-      store.setCellInput(1, 0, "West");
-      store.setCellInput(1, 1, "Tea");
+      setCellInput(0, 0, "Region");
+      setCellInput(0, 1, "Product");
+      setCellInput(1, 0, "West");
+      setCellInput(1, 1, "Tea");
       expect(createTableFromReference("A1:B2", true).ok).toBe(true);
-      store.setActiveCell({ row: 1, col: 0 });
+      setActiveCell({ row: 1, col: 0 });
     });
 
     await user.click(within(container).getByTestId("toolbar-table-options"));
@@ -3114,13 +3096,12 @@ describe("Spreadsheet DOM interactions", () => {
     const { container } = render(<Spreadsheet />);
 
     act(() => {
-      const store = useSpreadsheetStore.getState();
-      store.setCellInput(0, 0, "Product");
-      store.setCellInput(0, 1, "Qty");
-      store.setCellInput(1, 0, "Tea");
-      store.setCellInput(1, 1, "3");
+      setCellInput(0, 0, "Product");
+      setCellInput(0, 1, "Qty");
+      setCellInput(1, 0, "Tea");
+      setCellInput(1, 1, "3");
       expect(createTableFromReference("A1:B2", true).ok).toBe(true);
-      store.setActiveCell({ row: 0, col: 1 });
+      setActiveCell({ row: 0, col: 1 });
     });
 
     await user.click(within(container).getByTestId("toolbar-table-options"));
@@ -3136,7 +3117,7 @@ describe("Spreadsheet DOM interactions", () => {
       const state = useSpreadsheetStore.getState();
       const table = Object.values(state.tables)[0];
       expect(table?.showTotals).toBe(true);
-      expect(state.getCellData(state.activeSheetId, 2, 0)?.input).toBe("Total");
+      expect(getCellData(state.activeSheetId, 2, 0)?.input).toBe("Total");
     });
 
     expect(within(tableMenu).queryByTestId("toolbar-table-total-function")).toBeNull();
@@ -3158,21 +3139,20 @@ describe("Spreadsheet DOM interactions", () => {
     const { container } = render(<Spreadsheet />);
 
     act(() => {
-      const store = useSpreadsheetStore.getState();
-      store.setCellInput(0, 0, "Product");
-      store.setCellInput(0, 1, "Qty");
-      store.setCellInput(0, 2, "Amount");
-      store.setCellInput(0, 3, "Tax");
-      store.setCellInput(1, 0, "Tea");
-      store.setCellInput(1, 1, "3");
-      store.setCellInput(1, 2, "30");
-      store.setCellInput(1, 3, "3");
-      store.setCellInput(2, 0, "Coffee");
-      store.setCellInput(2, 1, "2");
-      store.setCellInput(2, 2, "20");
-      store.setCellInput(2, 3, "2");
+      setCellInput(0, 0, "Product");
+      setCellInput(0, 1, "Qty");
+      setCellInput(0, 2, "Amount");
+      setCellInput(0, 3, "Tax");
+      setCellInput(1, 0, "Tea");
+      setCellInput(1, 1, "3");
+      setCellInput(1, 2, "30");
+      setCellInput(1, 3, "3");
+      setCellInput(2, 0, "Coffee");
+      setCellInput(2, 1, "2");
+      setCellInput(2, 2, "20");
+      setCellInput(2, 3, "2");
       expect(createTableFromReference("A1:D3", true).ok).toBe(true);
-      store.setActiveCell({ row: 1, col: 0 });
+      setActiveCell({ row: 1, col: 0 });
     });
 
     let tableId = "";
@@ -3200,7 +3180,7 @@ describe("Spreadsheet DOM interactions", () => {
     await waitFor(() => {
       const state = useSpreadsheetStore.getState();
       expect(state.tables[tableId]?.filter?.criteria[0]).toEqual({ type: "equals", value: "Tea" });
-      expect(state.getActiveSheet().filteredRows).toEqual({ 2: true });
+      expect(getActiveSheet().filteredRows).toEqual({ 2: true });
     });
 
     await user.click(within(container).getByTestId("toolbar-table-options"));
@@ -3238,7 +3218,7 @@ describe("Spreadsheet DOM interactions", () => {
         lastColumn: true,
       });
       expect(table?.filter).toBeUndefined();
-      expect(state.getActiveSheet().filteredRows).toEqual({});
+      expect(getActiveSheet().filteredRows).toEqual({});
     });
     expect(within(container).queryByTestId("filter-header-button-0")).toBeNull();
 
@@ -3259,19 +3239,18 @@ describe("Spreadsheet DOM interactions", () => {
     const { container } = render(<Spreadsheet />);
 
     act(() => {
-      const store = useSpreadsheetStore.getState();
-      store.setCellInput(0, 0, "Product");
-      store.setCellInput(0, 1, "Qty");
-      store.setCellInput(0, 2, "Price");
-      store.setCellInput(0, 3, "Amount");
-      store.setCellInput(1, 0, "Tea");
-      store.setCellInput(1, 1, "2");
-      store.setCellInput(1, 2, "5");
-      store.setCellInput(2, 0, "Coffee");
-      store.setCellInput(2, 1, "3");
-      store.setCellInput(2, 2, "7");
+      setCellInput(0, 0, "Product");
+      setCellInput(0, 1, "Qty");
+      setCellInput(0, 2, "Price");
+      setCellInput(0, 3, "Amount");
+      setCellInput(1, 0, "Tea");
+      setCellInput(1, 1, "2");
+      setCellInput(1, 2, "5");
+      setCellInput(2, 0, "Coffee");
+      setCellInput(2, 1, "3");
+      setCellInput(2, 2, "7");
       expect(createTableFromReference("A1:D3", true).ok).toBe(true);
-      store.setActiveCell({ row: 1, col: 3 });
+      setActiveCell({ row: 1, col: 3 });
     });
 
     const formulaBarInput = getFormulaBarInput(container);
@@ -3285,10 +3264,10 @@ describe("Spreadsheet DOM interactions", () => {
       const state = useSpreadsheetStore.getState();
       const table = Object.values(state.tables)[0];
       expect(table?.columns[3]?.calculatedFormula).toBe("=[@Qty]*[@Price]");
-      expect(state.getCellData(state.activeSheetId, 1, 3)?.input).toBe("=[@Qty]*[@Price]");
-      expect(state.getCellData(state.activeSheetId, 2, 3)?.input).toBe("=[@Qty]*[@Price]");
-      expect(unwrapCellValue(state.getCellData(state.activeSheetId, 1, 3)?.value ?? null)).toBe(10);
-      expect(unwrapCellValue(state.getCellData(state.activeSheetId, 2, 3)?.value ?? null)).toBe(21);
+      expect(getCellData(state.activeSheetId, 1, 3)?.input).toBe("=[@Qty]*[@Price]");
+      expect(getCellData(state.activeSheetId, 2, 3)?.input).toBe("=[@Qty]*[@Price]");
+      expect(unwrapCellValue(getCellData(state.activeSheetId, 1, 3)?.value ?? null)).toBe(10);
+      expect(unwrapCellValue(getCellData(state.activeSheetId, 2, 3)?.value ?? null)).toBe(21);
     });
   });
 
@@ -3297,19 +3276,18 @@ describe("Spreadsheet DOM interactions", () => {
     const { container } = render(<Spreadsheet />);
 
     act(() => {
-      const store = useSpreadsheetStore.getState();
-      store.setCellInput(0, 0, "Product");
-      store.setCellInput(0, 1, "Qty");
-      store.setCellInput(1, 0, "Tea");
-      store.setCellInput(1, 1, "3");
-      store.setCellInput(2, 0, "Coffee");
-      store.setCellInput(2, 1, "4");
+      setCellInput(0, 0, "Product");
+      setCellInput(0, 1, "Qty");
+      setCellInput(1, 0, "Tea");
+      setCellInput(1, 1, "3");
+      setCellInput(2, 0, "Coffee");
+      setCellInput(2, 1, "4");
       expect(createTableFromReference("A1:B3", true).ok).toBe(true);
       const table = Object.values(useSpreadsheetStore.getState().tables)[0];
       expect(table).toBeTruthy();
       expect(setTableTotalRow(table!.id, true)).toBeTruthy();
-      expect(store.setTableColumnTotal(table!.id, 1, "sum")).toBeTruthy();
-      store.setActiveCell({ row: 1, col: 0 });
+      expect(setTableColumnTotal(table!.id, 1, "sum")).toBeTruthy();
+      setActiveCell({ row: 1, col: 0 });
     });
 
     rightClickCell(container, 1, 0);
@@ -3332,8 +3310,8 @@ describe("Spreadsheet DOM interactions", () => {
         start: { row: 0, col: 0 },
         end: { row: 4, col: 1 },
       });
-      expect(state.getCellData(state.activeSheetId, 2, 0)).toBeUndefined();
-      expect(state.getCellData(state.activeSheetId, 4, 1)?.input).toBe("=SUBTOTAL(109,[Qty])");
+      expect(getCellData(state.activeSheetId, 2, 0)).toBeUndefined();
+      expect(getCellData(state.activeSheetId, 4, 1)?.input).toBe("=SUBTOTAL(109,[Qty])");
       expect(state.selection.ranges[0]).toEqual({
         start: { row: 2, col: 0 },
         end: { row: 2, col: 1 },
@@ -3353,7 +3331,7 @@ describe("Spreadsheet DOM interactions", () => {
         start: { row: 0, col: 0 },
         end: { row: 3, col: 1 },
       });
-      expect(state.getCellData(state.activeSheetId, 3, 1)?.input).toBe("=SUBTOTAL(109,[Qty])");
+      expect(getCellData(state.activeSheetId, 3, 1)?.input).toBe("=SUBTOTAL(109,[Qty])");
     });
   });
 
@@ -3362,22 +3340,21 @@ describe("Spreadsheet DOM interactions", () => {
     const { container } = render(<Spreadsheet />);
 
     act(() => {
-      const store = useSpreadsheetStore.getState();
-      store.setCellInput(0, 0, "Product");
-      store.setCellInput(0, 1, "Qty");
-      store.setCellInput(0, 2, "Price");
-      store.setCellInput(1, 0, "Tea");
-      store.setCellInput(1, 1, "2");
-      store.setCellInput(1, 2, "5");
-      store.setCellInput(2, 0, "Coffee");
-      store.setCellInput(2, 1, "3");
-      store.setCellInput(2, 2, "7");
+      setCellInput(0, 0, "Product");
+      setCellInput(0, 1, "Qty");
+      setCellInput(0, 2, "Price");
+      setCellInput(1, 0, "Tea");
+      setCellInput(1, 1, "2");
+      setCellInput(1, 2, "5");
+      setCellInput(2, 0, "Coffee");
+      setCellInput(2, 1, "3");
+      setCellInput(2, 2, "7");
       expect(createTableFromReference("A1:C3", true).ok).toBe(true);
       const table = Object.values(useSpreadsheetStore.getState().tables)[0];
       expect(table).toBeTruthy();
       expect(setTableTotalRow(table!.id, true)).toBeTruthy();
-      expect(store.setTableColumnTotal(table!.id, 2, "sum")).toBeTruthy();
-      store.setActiveCell({ row: 1, col: 1 });
+      expect(setTableColumnTotal(table!.id, 2, "sum")).toBeTruthy();
+      setActiveCell({ row: 1, col: 1 });
     });
 
     rightClickCell(container, 1, 1);
@@ -3403,8 +3380,8 @@ describe("Spreadsheet DOM interactions", () => {
         "Qty",
         "Price",
       ]);
-      expect(state.getCellData(state.activeSheetId, 0, 1)?.input).toBe("Column2");
-      expect(state.getCellData(state.activeSheetId, 3, 3)?.input).toBe("=SUBTOTAL(109,[Price])");
+      expect(getCellData(state.activeSheetId, 0, 1)?.input).toBe("Column2");
+      expect(getCellData(state.activeSheetId, 3, 3)?.input).toBe("=SUBTOTAL(109,[Price])");
       expect(state.selection.ranges[0]).toEqual({
         start: { row: 0, col: 1 },
         end: { row: 3, col: 1 },
@@ -3425,7 +3402,7 @@ describe("Spreadsheet DOM interactions", () => {
         end: { row: 3, col: 2 },
       });
       expect(table?.columns.map((column) => column.name)).toEqual(["Product", "Qty", "Price"]);
-      expect(state.getCellData(state.activeSheetId, 3, 2)?.input).toBe("=SUBTOTAL(109,[Price])");
+      expect(getCellData(state.activeSheetId, 3, 2)?.input).toBe("=SUBTOTAL(109,[Price])");
     });
   });
 
@@ -3434,21 +3411,20 @@ describe("Spreadsheet DOM interactions", () => {
     const { container } = render(<Spreadsheet />);
 
     act(() => {
-      const store = useSpreadsheetStore.getState();
-      store.setCellInput(0, 0, "Product");
-      store.setCellInput(0, 1, "Qty");
-      store.setCellInput(0, 2, "Price");
-      store.setCellInput(1, 0, "Tea");
-      store.setCellInput(1, 1, "2");
-      store.setCellInput(1, 2, "5");
-      store.setCellInput(2, 0, "Coffee");
-      store.setCellInput(2, 1, "3");
-      store.setCellInput(2, 2, "7");
+      setCellInput(0, 0, "Product");
+      setCellInput(0, 1, "Qty");
+      setCellInput(0, 2, "Price");
+      setCellInput(1, 0, "Tea");
+      setCellInput(1, 1, "2");
+      setCellInput(1, 2, "5");
+      setCellInput(2, 0, "Coffee");
+      setCellInput(2, 1, "3");
+      setCellInput(2, 2, "7");
       expect(createTableFromReference("A1:C3", true).ok).toBe(true);
       const table = Object.values(useSpreadsheetStore.getState().tables)[0];
       expect(table).toBeTruthy();
       expect(setTableStyleOptions(table!.id, { showHeaderRow: false })).toBeTruthy();
-      store.setActiveCell({ row: 1, col: 1 });
+      setActiveCell({ row: 1, col: 1 });
     });
 
     rightClickCell(container, 0, 1);
@@ -3506,18 +3482,17 @@ describe("Spreadsheet DOM interactions", () => {
     const { container } = render(<Spreadsheet />);
 
     act(() => {
-      const store = useSpreadsheetStore.getState();
-      store.setCellInput(0, 0, "Product");
-      store.setCellInput(0, 1, "Qty");
-      store.setCellInput(1, 0, "Tea");
-      store.setCellInput(1, 1, "3");
+      setCellInput(0, 0, "Product");
+      setCellInput(0, 1, "Qty");
+      setCellInput(1, 0, "Tea");
+      setCellInput(1, 1, "3");
       expect(createTableFromReference("A1:B2", true).ok).toBe(true);
       const table = Object.values(useSpreadsheetStore.getState().tables)[0];
       expect(table).toBeTruthy();
       expect(setTableTotalRow(table!.id, true)).toMatchObject({
         showTotals: true,
       });
-      store.setActiveCell({ row: 2, col: 1 });
+      setActiveCell({ row: 2, col: 1 });
     });
 
     const trigger = await within(container).findByTestId("table-total-function-button");
@@ -3536,7 +3511,7 @@ describe("Spreadsheet DOM interactions", () => {
       const state = useSpreadsheetStore.getState();
       const table = Object.values(state.tables)[0];
       expect(table?.columns[1].total).toEqual({ function: "average" });
-      expect(state.getCellData(state.activeSheetId, 2, 1)?.input).toBe("=SUBTOTAL(101,[Qty])");
+      expect(getCellData(state.activeSheetId, 2, 1)?.input).toBe("=SUBTOTAL(101,[Qty])");
       expect(within(container).queryByTestId("table-total-function-menu")).toBeNull();
     });
   });
@@ -3547,18 +3522,17 @@ describe("Spreadsheet DOM interactions", () => {
     const { container } = render(<Spreadsheet />);
 
     act(() => {
-      const store = useSpreadsheetStore.getState();
-      store.setCellInput(0, 0, "Produit");
-      store.setCellInput(0, 1, "Quantite");
-      store.setCellInput(1, 0, "P1");
-      store.setCellInput(1, 1, "3");
+      setCellInput(0, 0, "Produit");
+      setCellInput(0, 1, "Quantite");
+      setCellInput(1, 0, "P1");
+      setCellInput(1, 1, "3");
       expect(createTableFromReference("A1:B2", true).ok).toBe(true);
       const table = Object.values(useSpreadsheetStore.getState().tables)[0];
       expect(table).toBeTruthy();
       expect(setTableTotalRow(table!.id, true)).toMatchObject({
         showTotals: true,
       });
-      store.setActiveCell({ row: 2, col: 1 });
+      setActiveCell({ row: 2, col: 1 });
     });
 
     await user.click(await within(container).findByTestId("table-total-function-button"));
@@ -3577,15 +3551,14 @@ describe("Spreadsheet DOM interactions", () => {
     const { container } = render(<Spreadsheet />);
 
     act(() => {
-      const store = useSpreadsheetStore.getState();
-      store.setCellInput(0, 0, "Status");
-      store.setCellInput(0, 1, "Amount");
-      store.setCellInput(1, 0, "Open");
-      store.setCellInput(1, 1, "10");
-      store.setCellInput(2, 0, "Closed");
-      store.setCellInput(2, 1, "20");
-      store.setCellInput(3, 0, "Open");
-      store.setCellInput(3, 1, "30");
+      setCellInput(0, 0, "Status");
+      setCellInput(0, 1, "Amount");
+      setCellInput(1, 0, "Open");
+      setCellInput(1, 1, "10");
+      setCellInput(2, 0, "Closed");
+      setCellInput(2, 1, "20");
+      setCellInput(3, 0, "Open");
+      setCellInput(3, 1, "30");
       expect(createTableFromReference("A1:B4", true).ok).toBe(true);
     });
 
@@ -3611,8 +3584,8 @@ describe("Spreadsheet DOM interactions", () => {
         type: "equals",
         value: "Open",
       });
-      expect(state.getActiveSheet().filters).toBeUndefined();
-      expect(state.getActiveSheet().filteredRows).toEqual({ 2: true });
+      expect(getActiveSheet().filters).toBeUndefined();
+      expect(getActiveSheet().filteredRows).toEqual({ 2: true });
       expect(canClearRangeFilters()).toBe(false);
     });
 
@@ -3620,7 +3593,7 @@ describe("Spreadsheet DOM interactions", () => {
     await waitFor(() => {
       const state = useSpreadsheetStore.getState();
       expect(state.tables[tableId]?.filter).toBeUndefined();
-      expect(state.getActiveSheet().filteredRows).toEqual({});
+      expect(getActiveSheet().filteredRows).toEqual({});
     });
   });
 
@@ -3629,15 +3602,14 @@ describe("Spreadsheet DOM interactions", () => {
     const { container } = render(<Spreadsheet />);
 
     act(() => {
-      const store = useSpreadsheetStore.getState();
-      store.setCellInput(0, 0, "Status");
-      store.setCellInput(0, 1, "Amount");
-      store.setCellInput(1, 0, "Pending");
-      store.setCellInput(1, 1, "30");
-      store.setCellInput(2, 0, "Open");
-      store.setCellInput(2, 1, "10");
-      store.setCellInput(3, 0, "Closed");
-      store.setCellInput(3, 1, "20");
+      setCellInput(0, 0, "Status");
+      setCellInput(0, 1, "Amount");
+      setCellInput(1, 0, "Pending");
+      setCellInput(1, 1, "30");
+      setCellInput(2, 0, "Open");
+      setCellInput(2, 1, "10");
+      setCellInput(3, 0, "Closed");
+      setCellInput(3, 1, "20");
       expect(createTableFromReference("A1:B4", true).ok).toBe(true);
     });
 
@@ -3658,15 +3630,15 @@ describe("Spreadsheet DOM interactions", () => {
 
     await waitFor(() => {
       const state = useSpreadsheetStore.getState();
-      expect(state.getCellData(state.activeSheetId, 1, 0)?.input).toBe("Open");
-      expect(state.getCellData(state.activeSheetId, 2, 0)?.input).toBe("Closed");
-      expect(state.getCellData(state.activeSheetId, 3, 0)?.input).toBe("Pending");
+      expect(getCellData(state.activeSheetId, 1, 0)?.input).toBe("Open");
+      expect(getCellData(state.activeSheetId, 2, 0)?.input).toBe("Closed");
+      expect(getCellData(state.activeSheetId, 3, 0)?.input).toBe("Pending");
       expect(state.tables[tableId]?.filter?.sort).toEqual({
         kind: "value",
         col: 1,
         order: "asc",
       });
-      expect(state.getActiveSheet().filters).toBeUndefined();
+      expect(getActiveSheet().filters).toBeUndefined();
       const amountFilterButton = within(container).getByTestId("filter-header-button-1");
       expect(amountFilterButton.getAttribute("data-sorted")).toBe("true");
       expect(amountFilterButton.className).toContain("bg-white");
@@ -3683,13 +3655,12 @@ describe("Spreadsheet DOM interactions", () => {
     const { container } = render(<Spreadsheet />);
 
     act(() => {
-      const store = useSpreadsheetStore.getState();
-      store.setCellInput(0, 0, "Product");
-      store.setCellInput(0, 1, "Qty");
-      store.setCellInput(0, 2, "Region");
-      store.setCellInput(1, 0, "Tea");
-      store.setCellInput(1, 1, "3");
-      store.setCellInput(1, 2, "West");
+      setCellInput(0, 0, "Product");
+      setCellInput(0, 1, "Qty");
+      setCellInput(0, 2, "Region");
+      setCellInput(1, 0, "Tea");
+      setCellInput(1, 1, "3");
+      setCellInput(1, 2, "West");
       expect(createTableFromReference("A1:B2", true).ok).toBe(true);
     });
 
@@ -3758,16 +3729,15 @@ describe("Spreadsheet DOM interactions", () => {
     const { container } = render(<Spreadsheet />);
 
     act(() => {
-      const store = useSpreadsheetStore.getState();
-      store.setCellInput(0, 0, "Product");
-      store.setCellInput(0, 1, "Qty");
-      store.setCellInput(0, 2, "Region");
-      store.setCellInput(1, 0, "Tea");
-      store.setCellInput(1, 1, "3");
-      store.setCellInput(1, 2, "West");
-      store.setCellInput(2, 0, "Coffee");
-      store.setCellInput(2, 1, "7");
-      store.setCellInput(2, 2, "East");
+      setCellInput(0, 0, "Product");
+      setCellInput(0, 1, "Qty");
+      setCellInput(0, 2, "Region");
+      setCellInput(1, 0, "Tea");
+      setCellInput(1, 1, "3");
+      setCellInput(1, 2, "West");
+      setCellInput(2, 0, "Coffee");
+      setCellInput(2, 1, "7");
+      setCellInput(2, 2, "East");
       expect(createTableFromReference("A1:C3", true).ok).toBe(true);
     });
 
@@ -3806,18 +3776,17 @@ describe("Spreadsheet DOM interactions", () => {
     const canvas = getGridCanvas(container);
 
     act(() => {
-      const store = useSpreadsheetStore.getState();
-      store.setCellInput(0, 0, "Product");
-      store.setCellInput(0, 1, "Qty");
-      store.setCellInput(0, 2, "Region");
-      store.setCellInput(1, 0, "Tea");
-      store.setCellInput(1, 1, "3");
-      store.setCellInput(1, 2, "West");
-      store.setCellInput(2, 0, "Coffee");
-      store.setCellInput(2, 1, "7");
-      store.setCellInput(2, 2, "East");
+      setCellInput(0, 0, "Product");
+      setCellInput(0, 1, "Qty");
+      setCellInput(0, 2, "Region");
+      setCellInput(1, 0, "Tea");
+      setCellInput(1, 1, "3");
+      setCellInput(1, 2, "West");
+      setCellInput(2, 0, "Coffee");
+      setCellInput(2, 1, "7");
+      setCellInput(2, 2, "East");
       expect(createTableFromReference("A1:C3", true).ok).toBe(true);
-      store.setSelection({ row: 4, col: 4 }, { row: 5, col: 4 });
+      setSelection({ row: 4, col: 4 }, { row: 5, col: 4 });
     });
 
     await waitFor(() => {
@@ -3851,16 +3820,15 @@ describe("Spreadsheet DOM interactions", () => {
     const { container } = render(<Spreadsheet />);
 
     act(() => {
-      const store = useSpreadsheetStore.getState();
-      store.setCellInput(0, 0, "Product");
-      store.setCellInput(0, 1, "Qty");
-      store.setCellInput(0, 2, "Region");
-      store.setCellInput(1, 0, "Tea");
-      store.setCellInput(1, 1, "3");
-      store.setCellInput(1, 2, "West");
-      store.setCellInput(2, 0, "Coffee");
-      store.setCellInput(2, 1, "7");
-      store.setCellInput(2, 2, "East");
+      setCellInput(0, 0, "Product");
+      setCellInput(0, 1, "Qty");
+      setCellInput(0, 2, "Region");
+      setCellInput(1, 0, "Tea");
+      setCellInput(1, 1, "3");
+      setCellInput(1, 2, "West");
+      setCellInput(2, 0, "Coffee");
+      setCellInput(2, 1, "7");
+      setCellInput(2, 2, "East");
       expect(createTableFromReference("A1:C3", true).ok).toBe(true);
     });
 
@@ -3883,16 +3851,15 @@ describe("Spreadsheet DOM interactions", () => {
     const { container } = render(<Spreadsheet />);
 
     act(() => {
-      const store = useSpreadsheetStore.getState();
-      store.setCellInput(0, 0, "Product");
-      store.setCellInput(0, 1, "Qty");
-      store.setCellInput(0, 2, "Region");
-      store.setCellInput(1, 0, "Tea");
-      store.setCellInput(1, 1, "3");
-      store.setCellInput(1, 2, "West");
-      store.setCellInput(2, 0, "Coffee");
-      store.setCellInput(2, 1, "7");
-      store.setCellInput(2, 2, "East");
+      setCellInput(0, 0, "Product");
+      setCellInput(0, 1, "Qty");
+      setCellInput(0, 2, "Region");
+      setCellInput(1, 0, "Tea");
+      setCellInput(1, 1, "3");
+      setCellInput(1, 2, "West");
+      setCellInput(2, 0, "Coffee");
+      setCellInput(2, 1, "7");
+      setCellInput(2, 2, "East");
       expect(createTableFromReference("A1:C3", true).ok).toBe(true);
     });
 
@@ -3923,13 +3890,12 @@ describe("Spreadsheet DOM interactions", () => {
     const { container } = render(<Spreadsheet />);
 
     act(() => {
-      const store = useSpreadsheetStore.getState();
-      store.setCellInput(0, 0, "Region");
-      store.setCellInput(0, 1, "Value");
-      store.setCellInput(1, 0, "North");
-      store.setCellInput(1, 1, "10");
-      store.setCellInput(6, 3, "Tail");
-      store.setActiveCell({ row: 1, col: 1 });
+      setCellInput(0, 0, "Region");
+      setCellInput(0, 1, "Value");
+      setCellInput(1, 0, "North");
+      setCellInput(1, 1, "10");
+      setCellInput(6, 3, "Tail");
+      setActiveCell({ row: 1, col: 1 });
     });
 
     fireEvent.keyDown(document, { key: "F5" });
@@ -3969,7 +3935,7 @@ describe("Spreadsheet DOM interactions", () => {
     const { container } = render(<Spreadsheet />);
 
     act(() => {
-      useSpreadsheetStore.getState().setActiveCell({ row: 99, col: 15 });
+      setActiveCell({ row: 99, col: 15 });
     });
 
     fireEvent.keyDown(document, { key: "F5" });
@@ -3993,10 +3959,9 @@ describe("Spreadsheet DOM interactions", () => {
     const { container } = render(<Spreadsheet />);
 
     act(() => {
-      const store = useSpreadsheetStore.getState();
-      store.setCellInput(0, 0, "10");
-      store.setCellInput(0, 1, "=A1+5");
-      store.setActiveCell({ row: 0, col: 0 });
+      setCellInput(0, 0, "10");
+      setCellInput(0, 1, "=A1+5");
+      setActiveCell({ row: 0, col: 0 });
     });
 
     fireEvent.keyDown(document, { key: "F5" });
@@ -4042,7 +4007,7 @@ describe("Spreadsheet DOM interactions", () => {
 
     const store = useSpreadsheetStore.getState();
     expect(store.editingCell).toBeNull();
-    expect(store.getCellData(store.activeSheetId, 0, 0)?.input).toBe("hello\nworld");
+    expect(getCellData(store.activeSheetId, 0, 0)?.input).toBe("hello\nworld");
     await waitFor(() => {
       const textOps = getCurrentCanvasTextOperations(getGridCanvas(container));
       expect(textOps.some((operation) => operation.text === "hello")).toBe(true);
@@ -4078,7 +4043,7 @@ describe("Spreadsheet DOM interactions", () => {
     const store = useSpreadsheetStore.getState();
     expect(store.editingCell).toBeNull();
     expect(store.selection.activeCell).toEqual({ row: 0, col: 0 });
-    expect(store.getCellData(store.activeSheetId, 0, 0)?.input).toBe("hello\nworld");
+    expect(getCellData(store.activeSheetId, 0, 0)?.input).toBe("hello\nworld");
   });
 
   it("autocompletes function names in the formula bar", async () => {
@@ -4205,9 +4170,8 @@ describe("Spreadsheet DOM interactions", () => {
     const formulaBar = getFormulaBar(container);
 
     act(() => {
-      const store = useSpreadsheetStore.getState();
       expect(defineNamedRange("Budget")).toBe(true);
-      store.setActiveCell({ row: 0, col: 1 });
+      setActiveCell({ row: 0, col: 1 });
     });
 
     grid.focus();
@@ -4237,14 +4201,13 @@ describe("Spreadsheet DOM interactions", () => {
     const grid = getGrid(container);
 
     act(() => {
-      const store = useSpreadsheetStore.getState();
-      store.setCellInput(0, 0, "Product");
-      store.setCellInput(0, 1, "Qty");
-      store.setCellInput(0, 2, "Amount");
-      store.setCellInput(1, 0, "Tea");
-      store.setCellInput(1, 1, "3");
+      setCellInput(0, 0, "Product");
+      setCellInput(0, 1, "Qty");
+      setCellInput(0, 2, "Amount");
+      setCellInput(1, 0, "Tea");
+      setCellInput(1, 1, "3");
       expect(createTableFromReference("A1:C2", true).ok).toBe(true);
-      store.setActiveCell({ row: 1, col: 2 });
+      setActiveCell({ row: 1, col: 2 });
       startEditing("=[@");
       setEditorSelection(3, 3);
       setFormulaAutocompleteIndex(0);
@@ -4275,15 +4238,14 @@ describe("Spreadsheet DOM interactions", () => {
     let tableName = "Table1";
 
     act(() => {
-      const store = useSpreadsheetStore.getState();
-      store.setCellInput(0, 0, "Product");
-      store.setCellInput(0, 1, "Qty");
-      store.setCellInput(0, 2, "Amount");
-      store.setCellInput(1, 0, "Tea");
-      store.setCellInput(1, 1, "3");
+      setCellInput(0, 0, "Product");
+      setCellInput(0, 1, "Qty");
+      setCellInput(0, 2, "Amount");
+      setCellInput(1, 0, "Tea");
+      setCellInput(1, 1, "3");
       expect(createTableFromReference("A1:C2", true).ok).toBe(true);
       tableName = Object.values(useSpreadsheetStore.getState().tables)[0]?.name ?? tableName;
-      store.setActiveCell({ row: 4, col: 0 });
+      setActiveCell({ row: 4, col: 0 });
       startEditing(`=${tableName}[`);
       setEditorSelection(tableName.length + 2, tableName.length + 2);
       setFormulaAutocompleteIndex(0);
@@ -4430,10 +4392,9 @@ describe("Spreadsheet DOM interactions", () => {
     const formulaBarInput = getFormulaBarInput(container);
 
     act(() => {
-      const store = useSpreadsheetStore.getState();
       setSettings({ decimalSeparator: "," });
-      store.setCellInput(0, 0, "=SUM(A1;B1)");
-      store.setActiveCell({ row: 0, col: 0 });
+      setCellInput(0, 0, "=SUM(A1;B1)");
+      setActiveCell({ row: 0, col: 0 });
     });
 
     await waitFor(() => {
@@ -4480,10 +4441,9 @@ describe("Spreadsheet DOM interactions", () => {
     const { container } = render(<Spreadsheet />);
 
     act(() => {
-      const store = useSpreadsheetStore.getState();
-      store.setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
+      setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
       expect(defineNamedRange("HT")).toBe(true);
-      store.setCellInput(0, 1, '=IF(HT>100, "gt 100", "lt 100")');
+      setCellInput(0, 1, '=IF(HT>100, "gt 100", "lt 100")');
       doubleClickCell({ row: 0, col: 1 });
     });
 
@@ -4515,11 +4475,10 @@ describe("Spreadsheet DOM interactions", () => {
     const { container } = render(<Spreadsheet />);
 
     act(() => {
-      const store = useSpreadsheetStore.getState();
-      store.setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
+      setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
       expect(defineNamedRange("HT")).toBe(true);
-      store.setCellInput(0, 1, '=IF(HT>100, "gt 100", "lt 100")');
-      store.setActiveCell({ row: 0, col: 1 });
+      setCellInput(0, 1, '=IF(HT>100, "gt 100", "lt 100")');
+      setActiveCell({ row: 0, col: 1 });
     });
 
     const formulaBar = within(container).getByLabelText("Formula bar") as HTMLTextAreaElement;
@@ -4645,7 +4604,7 @@ describe("Spreadsheet DOM interactions", () => {
     await user.keyboard("{Enter}");
 
     await waitFor(() => {
-      expect(useSpreadsheetStore.getState().getActiveSheet().rowHeights[0]).toBe(44);
+      expect(getActiveSheet().rowHeights[0]).toBe(44);
     });
   });
 
@@ -4668,7 +4627,7 @@ describe("Spreadsheet DOM interactions", () => {
     await user.keyboard("{Enter}");
 
     await waitFor(() => {
-      expect(useSpreadsheetStore.getState().getActiveSheet().rowHeights[0]).toBe(44);
+      expect(getActiveSheet().rowHeights[0]).toBe(44);
     });
 
     clickCell(container, 0, 0);
@@ -4678,7 +4637,7 @@ describe("Spreadsheet DOM interactions", () => {
     await user.keyboard("{Enter}");
 
     await waitFor(() => {
-      expect(useSpreadsheetStore.getState().getActiveSheet().rowHeights[0]).toBe(DEFAULT_ROW_HEIGHT);
+      expect(getActiveSheet().rowHeights[0]).toBe(DEFAULT_ROW_HEIGHT);
     });
   });
 
@@ -4705,7 +4664,7 @@ describe("Spreadsheet DOM interactions", () => {
     await user.keyboard("{Enter}");
 
     await waitFor(() => {
-      expect(useSpreadsheetStore.getState().getActiveSheet().rowHeights[0]).toBe(60);
+      expect(getActiveSheet().rowHeights[0]).toBe(60);
     });
 
     clickCell(container, 0, 0);
@@ -4715,7 +4674,7 @@ describe("Spreadsheet DOM interactions", () => {
     await user.keyboard("{Enter}");
 
     await waitFor(() => {
-      expect(useSpreadsheetStore.getState().getActiveSheet().rowHeights[0]).toBe(40);
+      expect(getActiveSheet().rowHeights[0]).toBe(40);
     });
   });
 
@@ -4729,10 +4688,10 @@ describe("Spreadsheet DOM interactions", () => {
     act(() => {
       const store = useSpreadsheetStore.getState();
       sheet1Id = store.activeSheetId;
-      store.setCellInput(0, 0, "50");
+      setCellInput(0, 0, "50");
       addSheet();
       sheet2Id = useSpreadsheetStore.getState().activeSheetId;
-      useSpreadsheetStore.getState().setActiveCell({ row: 0, col: 0 });
+      setActiveCell({ row: 0, col: 0 });
     });
 
     await user.click(formulaBarInput);
@@ -4758,17 +4717,16 @@ describe("Spreadsheet DOM interactions", () => {
     await user.keyboard("+1{Enter}");
 
     expect(useSpreadsheetStore.getState().editingCell).toBeNull();
-    expect(useSpreadsheetStore.getState().getCellData(sheet2Id, 0, 0)?.input).toBe("=Sheet1!A1+1");
-    expect(unwrapCellValue(useSpreadsheetStore.getState().getCellData(sheet2Id, 0, 0)?.value ?? null)).toBe(51);
+    expect(getCellData(sheet2Id, 0, 0)?.input).toBe("=Sheet1!A1+1");
+    expect(unwrapCellValue(getCellData(sheet2Id, 0, 0)?.value ?? null)).toBe(51);
   });
 
   it("activates the merge anchor when clicking a covered merged cell", async () => {
     const { container } = render(<Spreadsheet />);
 
     act(() => {
-      const store = useSpreadsheetStore.getState();
-      store.setCellInput(0, 0, "Merged");
-      store.setSelection({ row: 0, col: 0 }, { row: 1, col: 1 });
+      setCellInput(0, 0, "Merged");
+      setSelection({ row: 0, col: 0 }, { row: 1, col: 1 });
       mergeSelectedCells();
     });
 
@@ -4783,7 +4741,7 @@ describe("Spreadsheet DOM interactions", () => {
     const { container } = render(<Spreadsheet />);
 
     act(() => {
-      useSpreadsheetStore.getState().setSelection({ row: 0, col: 0 }, { row: 1, col: 1 });
+      setSelection({ row: 0, col: 0 }, { row: 1, col: 1 });
     });
 
     const mergeButton = within(container).getByRole("button", { name: "Merge selected cells" });
@@ -4793,7 +4751,7 @@ describe("Spreadsheet DOM interactions", () => {
     await user.click(mergeButton);
 
     await waitFor(() => {
-      expect(useSpreadsheetStore.getState().getActiveSheet().merges["0,0"]).toBeDefined();
+      expect(getActiveSheet().merges["0,0"]).toBeDefined();
     });
 
     const splitButton = within(container).getByRole("button", { name: "Split merged cells in selection" });
@@ -4803,7 +4761,7 @@ describe("Spreadsheet DOM interactions", () => {
     await user.click(splitButton);
 
     await waitFor(() => {
-      expect(useSpreadsheetStore.getState().getActiveSheet().merges).toEqual({});
+      expect(getActiveSheet().merges).toEqual({});
     });
 
     expect((within(container).getByRole("button", { name: "Merge selected cells" }) as HTMLButtonElement).disabled).toBe(false);
@@ -4814,14 +4772,14 @@ describe("Spreadsheet DOM interactions", () => {
     const { container } = render(<Spreadsheet />);
 
     act(() => {
-      useSpreadsheetStore.getState().setSelection({ row: 0, col: 0 }, { row: 1, col: 1 });
+      setSelection({ row: 0, col: 0 }, { row: 1, col: 1 });
     });
 
     await user.click(within(container).getByRole("button", { name: "Merge options" }));
     await user.click(within(container).getByRole("menuitem", { name: "Merge horizontally" }));
 
     await waitFor(() => {
-      expect(useSpreadsheetStore.getState().getActiveSheet().merges).toEqual({
+      expect(getActiveSheet().merges).toEqual({
         "0,0": {
           start: { row: 0, col: 0 },
           end: { row: 0, col: 1 },
@@ -4843,14 +4801,14 @@ describe("Spreadsheet DOM interactions", () => {
     const { container } = render(<Spreadsheet />);
 
     act(() => {
-      useSpreadsheetStore.getState().setSelection({ row: 0, col: 0 }, { row: 1, col: 1 });
+      setSelection({ row: 0, col: 0 }, { row: 1, col: 1 });
     });
 
     await user.click(within(container).getByRole("button", { name: "Merge options" }));
     await user.click(within(container).getByRole("menuitem", { name: "Merge vertically" }));
 
     await waitFor(() => {
-      expect(useSpreadsheetStore.getState().getActiveSheet().merges).toEqual({
+      expect(getActiveSheet().merges).toEqual({
         "0,0": {
           start: { row: 0, col: 0 },
           end: { row: 1, col: 0 },
@@ -4966,8 +4924,8 @@ describe("Spreadsheet DOM interactions", () => {
     const targetY = COL_HEADER_HEIGHT + DEFAULT_ROW_HEIGHT + 6;
 
     act(() => {
-      useSpreadsheetStore.getState().setCellInput(0, 0, "1");
-      useSpreadsheetStore.getState().setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
+      setCellInput(0, 0, "1");
+      setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
     });
     expect(within(container).queryByTestId("fill-handle")).toBeNull();
     expect(getSelectionCanvasFillRects(container).some((operation) => operation.fillStyle === "#1a73e8")).toBe(true);
@@ -5000,7 +4958,7 @@ describe("Spreadsheet DOM interactions", () => {
     const state = useSpreadsheetStore.getState();
     expect(state.selection.activeCell).toEqual({ row: 0, col: 0 });
     expect(state.selection.ranges[0].end).toEqual({ row: 1, col: 0 });
-    expect(unwrapCellValue(state.getCellData(state.activeSheetId, 1, 0)?.value ?? null)).toBe(1);
+    expect(unwrapCellValue(getCellData(state.activeSheetId, 1, 0)?.value ?? null)).toBe(1);
   });
 
   it("shows a ghost guide for column resize and commits once on mouseup", () => {
@@ -5022,7 +4980,7 @@ describe("Spreadsheet DOM interactions", () => {
       buttons: 1,
     });
 
-    expect(useSpreadsheetStore.getState().getActiveSheet().columnWidths[0]).toBeUndefined();
+    expect(getActiveSheet().columnWidths[0]).toBeUndefined();
     expect((within(container).getByTestId("resize-ghost-line") as HTMLDivElement).style.left).toBe(`${nextX}px`);
     expect(within(container).getByTestId("resize-size-badge").textContent).toBe("140px");
 
@@ -5032,7 +4990,7 @@ describe("Spreadsheet DOM interactions", () => {
       button: 0,
     });
 
-    expect(useSpreadsheetStore.getState().getActiveSheet().columnWidths[0]).toBe(140);
+    expect(getActiveSheet().columnWidths[0]).toBe(140);
     expect(within(container).queryByTestId("resize-overlay")).toBeNull();
     expect(document.body.style.cursor).toBe("");
   });
@@ -5056,7 +5014,7 @@ describe("Spreadsheet DOM interactions", () => {
       buttons: 1,
     });
 
-    expect(useSpreadsheetStore.getState().getActiveSheet().rowHeights[0]).toBeUndefined();
+    expect(getActiveSheet().rowHeights[0]).toBeUndefined();
     expect((within(container).getByTestId("resize-ghost-line") as HTMLDivElement).style.top).toBe(`${nextY}px`);
     expect(within(container).getByTestId("resize-size-badge").textContent).toBe("42px");
 
@@ -5066,7 +5024,7 @@ describe("Spreadsheet DOM interactions", () => {
       button: 0,
     });
 
-    expect(useSpreadsheetStore.getState().getActiveSheet().rowHeights[0]).toBe(42);
+    expect(getActiveSheet().rowHeights[0]).toBe(42);
     expect(within(container).queryByTestId("resize-overlay")).toBeNull();
     expect(document.body.style.cursor).toBe("");
   });
@@ -5096,16 +5054,15 @@ describe("Spreadsheet DOM interactions", () => {
       button: 0,
     });
 
-    expect(useSpreadsheetStore.getState().getActiveSheet().rowHeights[0]).toBe(MIN_ROW_HEIGHT);
+    expect(getActiveSheet().rowHeights[0]).toBe(MIN_ROW_HEIGHT);
   });
 
   it("resizes all selected columns when dragging a selected column handle", () => {
     const { container } = render(<Spreadsheet />);
 
     act(() => {
-      const store = useSpreadsheetStore.getState();
-      store.setSelection({ row: 0, col: 1 }, { row: 19, col: 1 });
-      store.addSelectionRange({ row: 0, col: 3 }, { row: 19, col: 3 });
+      setSelection({ row: 0, col: 1 }, { row: 19, col: 1 });
+      addSelectionRange({ row: 0, col: 3 }, { row: 19, col: 3 });
     });
 
     const startX = ROW_HEADER_WIDTH + (DEFAULT_COL_WIDTH * 4);
@@ -5126,7 +5083,7 @@ describe("Spreadsheet DOM interactions", () => {
       button: 0,
     });
 
-    const sheet = useSpreadsheetStore.getState().getActiveSheet();
+    const sheet = getActiveSheet();
     expect(sheet.columnWidths[1]).toBe(120);
     expect(sheet.columnWidths[3]).toBe(120);
     expect(sheet.columnWidths[2]).toBeUndefined();
@@ -5136,7 +5093,7 @@ describe("Spreadsheet DOM interactions", () => {
     const { container } = render(<Spreadsheet />);
 
     act(() => {
-      useSpreadsheetStore.getState().setSelection({ row: 1, col: 0 }, { row: 3, col: 9 });
+      setSelection({ row: 1, col: 0 }, { row: 3, col: 9 });
     });
 
     const startY = COL_HEADER_HEIGHT + (DEFAULT_ROW_HEIGHT * 4);
@@ -5157,7 +5114,7 @@ describe("Spreadsheet DOM interactions", () => {
       button: 0,
     });
 
-    const sheet = useSpreadsheetStore.getState().getActiveSheet();
+    const sheet = getActiveSheet();
     expect(sheet.rowHeights[1]).toBe(42);
     expect(sheet.rowHeights[2]).toBe(42);
     expect(sheet.rowHeights[3]).toBe(42);
@@ -5168,43 +5125,41 @@ describe("Spreadsheet DOM interactions", () => {
     const { container } = render(<Spreadsheet />);
 
     act(() => {
-      const store = useSpreadsheetStore.getState();
-      store.setCellInput(0, 0, "A somewhat longer value");
+      setCellInput(0, 0, "A somewhat longer value");
       setColumnWidth(0, 260);
     });
 
     doubleClickColumnResizeHandle(container, 0);
 
-    expect(useSpreadsheetStore.getState().getActiveSheet().columnWidths[0]).toBe(196);
+    expect(getActiveSheet().columnWidths[0]).toBe(196);
   });
 
   it("double-click auto-fits a column narrower than the default width", () => {
     const { container } = render(<Spreadsheet />);
 
     act(() => {
-      useSpreadsheetStore.getState().setCellInput(0, 0, "B");
+      setCellInput(0, 0, "B");
     });
 
     doubleClickColumnResizeHandle(container, 0);
 
-    expect(useSpreadsheetStore.getState().getActiveSheet().columnWidths[0]).toBe(30);
+    expect(getActiveSheet().columnWidths[0]).toBe(30);
   });
 
   it("double-click auto-fits all selected columns", () => {
     const { container } = render(<Spreadsheet />);
 
     act(() => {
-      const store = useSpreadsheetStore.getState();
-      store.setSelection({ row: 0, col: 1 }, { row: 19, col: 2 });
-      store.setCellInput(0, 1, "ABCDEFGHIJKLM");
-      store.setCellInput(0, 2, "ABCDEFGHIJKLMNOPQRST");
+      setSelection({ row: 0, col: 1 }, { row: 19, col: 2 });
+      setCellInput(0, 1, "ABCDEFGHIJKLM");
+      setCellInput(0, 2, "ABCDEFGHIJKLMNOPQRST");
       setColumnWidth(1, 260);
       setColumnWidth(2, 260);
     });
 
     doubleClickColumnResizeHandle(container, 1);
 
-    const sheet = useSpreadsheetStore.getState().getActiveSheet();
+    const sheet = getActiveSheet();
     expect(sheet.columnWidths[1]).toBe(116);
     expect(sheet.columnWidths[2]).toBe(172);
   });
@@ -5213,31 +5168,29 @@ describe("Spreadsheet DOM interactions", () => {
     const { container } = render(<Spreadsheet />);
 
     act(() => {
-      const store = useSpreadsheetStore.getState();
-      store.setCellInput(0, 0, "Row content");
+      setCellInput(0, 0, "Row content");
       setRowHeight(0, 60);
     });
 
     doubleClickRowResizeHandle(container, 0);
 
-    expect(useSpreadsheetStore.getState().getActiveSheet().rowHeights[0]).toBe(32);
+    expect(getActiveSheet().rowHeights[0]).toBe(32);
   });
 
   it("double-click auto-fits all selected rows", () => {
     const { container } = render(<Spreadsheet />);
 
     act(() => {
-      const store = useSpreadsheetStore.getState();
-      store.setSelection({ row: 1, col: 0 }, { row: 2, col: 9 });
-      store.setCellInput(1, 0, "Row content");
-      store.setCellInput(2, 0, "line1\nline2");
+      setSelection({ row: 1, col: 0 }, { row: 2, col: 9 });
+      setCellInput(1, 0, "Row content");
+      setCellInput(2, 0, "line1\nline2");
       setRowHeight(1, 60);
       setRowHeight(2, 60);
     });
 
     doubleClickRowResizeHandle(container, 1);
 
-    const sheet = useSpreadsheetStore.getState().getActiveSheet();
+    const sheet = getActiveSheet();
     expect(sheet.rowHeights[1]).toBe(32);
     expect(sheet.rowHeights[2]).toBe(72);
   });
@@ -5378,7 +5331,7 @@ describe("Spreadsheet DOM interactions", () => {
     const { container } = render(<Spreadsheet />);
 
     act(() => {
-      useSpreadsheetStore.getState().setSelection({ row: 2, col: 2 }, { row: 4, col: 4 });
+      setSelection({ row: 2, col: 2 }, { row: 4, col: 4 });
     });
 
     fireEvent.mouseDown(getGrid(container), {
@@ -5407,7 +5360,7 @@ describe("Spreadsheet DOM interactions", () => {
     await user.click(within(container).getByRole("button", { name: "Borders" }));
     await user.click(within(container).getByRole("menuitem", { name: "All Borders" }));
 
-    const sheet = useSpreadsheetStore.getState().getActiveSheet();
+    const sheet = getActiveSheet();
     expect(getCellBorderStyle(sheet.borderEdges, 0, 0, "top")).toMatchObject({ color: "#111827", width: 1 });
     expect(getCellBorderStyle(sheet.borderEdges, 0, 0, "right")).toMatchObject({ color: "#111827", width: 1 });
     expect(getCellBorderStyle(sheet.borderEdges, 0, 0, "bottom")).toMatchObject({ color: "#111827", width: 1 });
@@ -5419,13 +5372,13 @@ describe("Spreadsheet DOM interactions", () => {
     const { container } = render(<Spreadsheet />);
 
     act(() => {
-      useSpreadsheetStore.getState().setSelection({ row: 0, col: 0 }, { row: 1, col: 1 });
+      setSelection({ row: 0, col: 0 }, { row: 1, col: 1 });
     });
 
     await user.click(within(container).getByRole("button", { name: "Borders" }));
     await user.click(within(container).getByRole("menuitem", { name: "Inner Horizontal Borders" }));
 
-    const sheet = useSpreadsheetStore.getState().getActiveSheet();
+    const sheet = getActiveSheet();
     expect(getCellBorderStyle(sheet.borderEdges, 0, 0, "bottom")).toMatchObject({ color: "#111827", width: 1 });
     expect(getCellBorderStyle(sheet.borderEdges, 0, 1, "bottom")).toMatchObject({ color: "#111827", width: 1 });
     expect(getCellBorderStyle(sheet.borderEdges, 1, 0, "top")).toMatchObject({ color: "#111827", width: 1 });
@@ -5447,7 +5400,7 @@ describe("Spreadsheet DOM interactions", () => {
     await chooseBorderStroke(container, user, "Thick");
     await user.click(within(container).getByRole("menuitem", { name: "All Borders" }));
 
-    const sheet = useSpreadsheetStore.getState().getActiveSheet();
+    const sheet = getActiveSheet();
     expect(getCellBorderStyle(sheet.borderEdges, 0, 0, "top")).toMatchObject({ color: "#ff0000", width: 3, lineStyle: "solid" });
     expect(getCellBorderStyle(sheet.borderEdges, 0, 0, "right")).toMatchObject({ color: "#ff0000", width: 3, lineStyle: "solid" });
     expect(getCellBorderStyle(sheet.borderEdges, 0, 0, "bottom")).toMatchObject({ color: "#ff0000", width: 3, lineStyle: "solid" });
@@ -5467,7 +5420,7 @@ describe("Spreadsheet DOM interactions", () => {
     await chooseBorderStroke(container, user, "Dashed");
     await user.click(within(container).getByRole("menuitem", { name: "All Borders" }));
 
-    const sheet = useSpreadsheetStore.getState().getActiveSheet();
+    const sheet = getActiveSheet();
     expect(getCellBorderStyle(sheet.borderEdges, 1, 1, "top")).toMatchObject({ color: "#ff0000", width: 1, lineStyle: "dashed" });
 
     const redSegments = getBorderCanvasFillRects(container).filter((operation) =>
@@ -5482,8 +5435,7 @@ describe("Spreadsheet DOM interactions", () => {
     const { container } = render(<Spreadsheet />);
 
     act(() => {
-      const store = useSpreadsheetStore.getState();
-      store.setSelection({ row: 0, col: 0 }, { row: 1, col: 1 });
+      setSelection({ row: 0, col: 0 }, { row: 1, col: 1 });
       applyBorderPreset("all");
     });
 
@@ -5494,7 +5446,7 @@ describe("Spreadsheet DOM interactions", () => {
     await chooseBorderStroke(container, user, "Thick");
     await user.click(within(container).getByRole("menuitem", { name: "Outside Borders" }));
 
-    const sheet = useSpreadsheetStore.getState().getActiveSheet();
+    const sheet = getActiveSheet();
     expect(getCellBorderStyle(sheet.borderEdges, 0, 0, "top")).toMatchObject({ color: "#ff0000", width: 3, lineStyle: "solid" });
     expect(getCellBorderStyle(sheet.borderEdges, 0, 0, "left")).toMatchObject({ color: "#ff0000", width: 3, lineStyle: "solid" });
     expect(getCellBorderStyle(sheet.borderEdges, 0, 0, "right")).toMatchObject({ color: "#111827", width: 1, lineStyle: "solid" });
@@ -5531,13 +5483,12 @@ describe("Spreadsheet DOM interactions", () => {
     const { container } = render(<Spreadsheet />);
 
     act(() => {
-      const store = useSpreadsheetStore.getState();
-      store.setSelection({ row: 0, col: 0 }, { row: 1, col: 1 });
+      setSelection({ row: 0, col: 0 }, { row: 1, col: 1 });
       applyBorderPreset("all");
       mergeSelectedCells();
     });
 
-    const sheet = useSpreadsheetStore.getState().getActiveSheet();
+    const sheet = getActiveSheet();
     expect(getCellBorderStyle(sheet.borderEdges, 0, 0, "bottom")).toMatchObject({
       color: "#111827",
       width: 1,
@@ -5565,8 +5516,7 @@ describe("Spreadsheet DOM interactions", () => {
     const { container } = render(<Spreadsheet />);
 
     act(() => {
-      const store = useSpreadsheetStore.getState();
-      store.setActiveCell({ row: 1, col: 2 });
+      setActiveCell({ row: 1, col: 2 });
       applyBorderPreset("right");
     });
 
@@ -5579,8 +5529,7 @@ describe("Spreadsheet DOM interactions", () => {
     })).toBeTruthy();
 
     act(() => {
-      const store = useSpreadsheetStore.getState();
-      store.setSelection({ row: 0, col: 2 }, { row: 19, col: 2 });
+      setSelection({ row: 0, col: 2 }, { row: 19, col: 2 });
       hideColumns();
     });
 
@@ -5595,10 +5544,9 @@ describe("Spreadsheet DOM interactions", () => {
     const { container } = render(<Spreadsheet />);
 
     act(() => {
-      const store = useSpreadsheetStore.getState();
-      store.setActiveCell({ row: 1, col: 3 });
+      setActiveCell({ row: 1, col: 3 });
       applyBorderPreset("left");
-      store.setSelection({ row: 0, col: 2 }, { row: 19, col: 2 });
+      setSelection({ row: 0, col: 2 }, { row: 19, col: 2 });
       hideColumns();
     });
 
@@ -5617,8 +5565,7 @@ describe("Spreadsheet DOM interactions", () => {
     const { container } = render(<Spreadsheet />);
 
     act(() => {
-      const store = useSpreadsheetStore.getState();
-      store.setActiveCell({ row: 2, col: 1 });
+      setActiveCell({ row: 2, col: 1 });
       applyBorderPreset("bottom");
     });
 
@@ -5631,8 +5578,7 @@ describe("Spreadsheet DOM interactions", () => {
     })).toBeTruthy();
 
     act(() => {
-      const store = useSpreadsheetStore.getState();
-      store.setSelection({ row: 2, col: 0 }, { row: 2, col: 9 });
+      setSelection({ row: 2, col: 0 }, { row: 2, col: 9 });
       hideRows();
     });
 
@@ -5647,10 +5593,9 @@ describe("Spreadsheet DOM interactions", () => {
     const { container } = render(<Spreadsheet />);
 
     act(() => {
-      const store = useSpreadsheetStore.getState();
-      store.setActiveCell({ row: 3, col: 1 });
+      setActiveCell({ row: 3, col: 1 });
       applyBorderPreset("top");
-      store.setSelection({ row: 2, col: 0 }, { row: 2, col: 9 });
+      setSelection({ row: 2, col: 0 }, { row: 2, col: 9 });
       hideRows();
     });
 
@@ -5683,15 +5628,14 @@ describe("Spreadsheet DOM interactions", () => {
     const grid = getGrid(container);
 
     act(() => {
-      const store = useSpreadsheetStore.getState();
-      store.setCellInput(5, 3, "1");
-      store.setCellInput(6, 3, "2");
-      store.setCellInput(7, 3, "3");
-      store.setCellInput(8, 3, "4");
-      store.setCellInput(9, 3, "5");
-      store.setCellInput(10, 3, "6");
-      store.setCellInput(11, 3, "7");
-      store.setCellInput(13, 3, "=FILTER(D6:D12,D6:D12>0)");
+      setCellInput(5, 3, "1");
+      setCellInput(6, 3, "2");
+      setCellInput(7, 3, "3");
+      setCellInput(8, 3, "4");
+      setCellInput(9, 3, "5");
+      setCellInput(10, 3, "6");
+      setCellInput(11, 3, "7");
+      setCellInput(13, 3, "=FILTER(D6:D12,D6:D12>0)");
     });
 
     clickCell(container, 15, 3);
@@ -5771,7 +5715,7 @@ describe("Spreadsheet DOM interactions", () => {
     const grid = getGrid(container);
 
     act(() => {
-      useSpreadsheetStore.getState().setActiveCell({ row: 0, col: 2 });
+      setActiveCell({ row: 0, col: 2 });
     });
 
     grid.focus();
@@ -5802,9 +5746,8 @@ describe("Spreadsheet DOM interactions", () => {
     const grid = getGrid(container);
 
     act(() => {
-      const store = useSpreadsheetStore.getState();
       expect(defineNamedRange("Revenue")).toBe(true);
-      store.setActiveCell({ row: 0, col: 2 });
+      setActiveCell({ row: 0, col: 2 });
     });
 
     grid.focus();
@@ -5834,14 +5777,13 @@ describe("Spreadsheet DOM interactions", () => {
     const user = userEvent.setup();
 
     act(() => {
-      const store = useSpreadsheetStore.getState();
-      store.setCellInput(0, 0, "Product");
-      store.setCellInput(0, 1, "Qty");
-      store.setCellInput(0, 2, "Amount");
-      store.setCellInput(1, 0, "Tea");
-      store.setCellInput(1, 1, "3");
+      setCellInput(0, 0, "Product");
+      setCellInput(0, 1, "Qty");
+      setCellInput(0, 2, "Amount");
+      setCellInput(1, 0, "Tea");
+      setCellInput(1, 1, "3");
       expect(createTableFromReference("A1:C2", true).ok).toBe(true);
-      store.setActiveCell({ row: 1, col: 2 });
+      setActiveCell({ row: 1, col: 2 });
     });
 
     const { container } = render(<Spreadsheet />);
@@ -5874,7 +5816,7 @@ describe("Spreadsheet DOM interactions", () => {
     resetSpreadsheetStore({ persistence: null, rows: 100, cols: 40 });
 
     act(() => {
-      useSpreadsheetStore.getState().setCellInput(50, 20, "FarCell");
+      setCellInput(50, 20, "FarCell");
     });
 
     const { container } = render(<Spreadsheet />);
@@ -5953,7 +5895,7 @@ describe("Spreadsheet DOM interactions", () => {
     const { container } = render(<Spreadsheet />);
 
     act(() => {
-      useSpreadsheetStore.getState().setSelection({ row: 1, col: 1 }, { row: 2, col: 3 });
+      setSelection({ row: 1, col: 1 }, { row: 2, col: 3 });
     });
 
     const columnCanvas = getColumnHeaderCanvas(container);
@@ -6009,7 +5951,7 @@ describe("Spreadsheet DOM interactions", () => {
     const { container } = render(<Spreadsheet />);
 
     act(() => {
-      useSpreadsheetStore.getState().setCellInput(0, 0, "Hello");
+      setCellInput(0, 0, "Hello");
     });
 
     clickCell(container, 0, 0);
@@ -6019,7 +5961,7 @@ describe("Spreadsheet DOM interactions", () => {
     await user.click(within(container).getByTitle("Paste"));
 
     await waitFor(() => {
-      expect(useSpreadsheetStore.getState().getActiveSheet().cells["2,2"]?.input).toBe("Hello");
+      expect(getActiveSheet().cells["2,2"]?.input).toBe("Hello");
     });
   });
 
@@ -6028,16 +5970,15 @@ describe("Spreadsheet DOM interactions", () => {
     const { container } = render(<Spreadsheet />);
 
     act(() => {
-      const store = useSpreadsheetStore.getState();
-      store.setCellInput(0, 0, "10");
-      store.setCellInput(0, 1, "=A1*2");
+      setCellInput(0, 0, "10");
+      setCellInput(0, 1, "=A1*2");
     });
 
     clickCell(container, 0, 1);
     await user.click(within(container).getByTitle("Copy"));
 
     act(() => {
-      useSpreadsheetStore.getState().setCellInput(0, 0, "30");
+      setCellInput(0, 0, "30");
     });
 
     clickCell(container, 2, 2);
@@ -6045,7 +5986,7 @@ describe("Spreadsheet DOM interactions", () => {
     await user.click(within(container).getByRole("menuitem", { name: "Values" }));
 
     await waitFor(() => {
-      expect(useSpreadsheetStore.getState().getActiveSheet().cells["2,2"]?.input).toBe("20");
+      expect(getActiveSheet().cells["2,2"]?.input).toBe("20");
     });
   });
 
@@ -6057,10 +5998,9 @@ describe("Spreadsheet DOM interactions", () => {
     const { container } = render(<Spreadsheet />);
 
     act(() => {
-      const store = useSpreadsheetStore.getState();
-      store.setCellInput(0, 0, "120000");
-      store.setCellInput(1, 0, "=A1/1,3");
-      store.setSelection({ row: 1, col: 0 }, { row: 1, col: 0 });
+      setCellInput(0, 0, "120000");
+      setCellInput(1, 0, "=A1/1,3");
+      setSelection({ row: 1, col: 0 }, { row: 1, col: 0 });
       formatSelectedCells({ displayFormat: "#,##0.00" });
     });
 
@@ -6072,7 +6012,7 @@ describe("Spreadsheet DOM interactions", () => {
     await user.click(within(container).getByRole("menuitem", { name: "Values" }));
 
     await waitFor(() => {
-      const pasted = useSpreadsheetStore.getState().getActiveSheet().cells["3,0"];
+      const pasted = getActiveSheet().cells["3,0"];
       expect(pasted?.input).toBe("92307,69");
       expect(unwrapCellValue(pasted?.value ?? null)).toBe(92307.69);
     });
@@ -6096,16 +6036,15 @@ describe("Spreadsheet DOM interactions", () => {
     const { container } = render(<Spreadsheet />);
 
     act(() => {
-      const store = useSpreadsheetStore.getState();
-      store.setCellInput(0, 0, "Status");
-      store.setCellInput(0, 1, "Amount");
-      store.setCellInput(1, 0, "Open");
-      store.setCellInput(1, 1, "10");
-      store.setCellInput(2, 0, "Closed");
-      store.setCellInput(2, 1, "20");
-      store.setCellInput(3, 0, "Pending");
-      store.setCellInput(3, 1, "30");
-      store.setSelection({ row: 2, col: 1 }, { row: 2, col: 1 });
+      setCellInput(0, 0, "Status");
+      setCellInput(0, 1, "Amount");
+      setCellInput(1, 0, "Open");
+      setCellInput(1, 1, "10");
+      setCellInput(2, 0, "Closed");
+      setCellInput(2, 1, "20");
+      setCellInput(3, 0, "Pending");
+      setCellInput(3, 1, "30");
+      setSelection({ row: 2, col: 1 }, { row: 2, col: 1 });
     });
 
     const createButton = within(container).getByTestId("toolbar-filter-toggle");
@@ -6113,7 +6052,7 @@ describe("Spreadsheet DOM interactions", () => {
     await user.click(createButton);
 
     await waitFor(() => {
-      const sheet = useSpreadsheetStore.getState().getActiveSheet();
+      const sheet = getActiveSheet();
       expect(sheet.filters?.range).toEqual({
         start: { row: 0, col: 0 },
         end: { row: 3, col: 1 },
@@ -6128,7 +6067,7 @@ describe("Spreadsheet DOM interactions", () => {
     await user.click(clearButton);
 
     await waitFor(() => {
-      const sheet = useSpreadsheetStore.getState().getActiveSheet();
+      const sheet = getActiveSheet();
       expect(sheet.filters).toBeUndefined();
       expect(sheet.filteredRows).toEqual({});
     });
@@ -6140,7 +6079,7 @@ describe("Spreadsheet DOM interactions", () => {
     const canvas = getGridCanvas(container);
 
     act(() => {
-      useSpreadsheetStore.getState().setCellInput(0, 0, "Hello");
+      setCellInput(0, 0, "Hello");
     });
 
     clickCell(container, 0, 0);
@@ -6161,7 +6100,7 @@ describe("Spreadsheet DOM interactions", () => {
     const canvas = getGridCanvas(container);
 
     act(() => {
-      useSpreadsheetStore.getState().setCellInput(0, 0, "Hello");
+      setCellInput(0, 0, "Hello");
     });
 
     clickCell(container, 0, 0);
@@ -6169,14 +6108,14 @@ describe("Spreadsheet DOM interactions", () => {
     await user.click(within(container).getByRole("menuitemradio", { name: "Font family option: Georgia" }));
     await waitFor(() => {
       expect(findLastCanvasTextOperation(canvas, "Hello")?.font).toContain("Georgia, serif");
-      expect(useSpreadsheetStore.getState().getActiveSheet().cells["0,0"]?.format?.fontFamily).toBe("Georgia, serif");
+      expect(getActiveSheet().cells["0,0"]?.format?.fontFamily).toBe("Georgia, serif");
       expect(within(container).getByRole("button", { name: "Font family: Georgia" })).toBeTruthy();
     });
 
     await user.click(within(container).getByRole("button", { name: "Font family: Georgia" }));
     await user.click(within(container).getByRole("menuitemradio", { name: "Font family option: Default" }));
     await waitFor(() => {
-      expect(useSpreadsheetStore.getState().getActiveSheet().cells["0,0"]?.format?.fontFamily).toBeUndefined();
+      expect(getActiveSheet().cells["0,0"]?.format?.fontFamily).toBeUndefined();
       expect(findLastCanvasTextOperation(canvas, "Hello")?.font).toContain(CELL_FONT_FAMILY);
       expect(within(container).getByRole("button", { name: "Font family: Default" })).toBeTruthy();
     });
@@ -6195,8 +6134,7 @@ describe("Spreadsheet DOM interactions", () => {
       const canvas = getGridCanvas(container);
 
       act(() => {
-        const store = useSpreadsheetStore.getState();
-        store.setCellInput(0, 0, "Hello");
+        setCellInput(0, 0, "Hello");
         formatSelectedCells({ fontFamily: "Montserrat, sans-serif" });
       });
 
@@ -6234,7 +6172,7 @@ describe("Spreadsheet DOM interactions", () => {
     const canvas = getGridCanvas(container);
 
     act(() => {
-      useSpreadsheetStore.getState().setCellInput(0, 0, "Hello");
+      setCellInput(0, 0, "Hello");
     });
 
     clickCell(container, 0, 0);
@@ -6243,20 +6181,20 @@ describe("Spreadsheet DOM interactions", () => {
     await user.type(fontSizeInput, "18{enter}");
     await waitFor(() => {
       expect(findLastCanvasTextOperation(canvas, "Hello")?.font).toContain("18px");
-      expect(useSpreadsheetStore.getState().getActiveSheet().cells["0,0"]?.format?.fontSize).toBe(18);
+      expect(getActiveSheet().cells["0,0"]?.format?.fontSize).toBe(18);
     });
 
     await user.click(within(container).getByTitle("Decrease font size"));
     await waitFor(() => {
       expect(findLastCanvasTextOperation(canvas, "Hello")?.font).toContain("17px");
-      expect(useSpreadsheetStore.getState().getActiveSheet().cells["0,0"]?.format?.fontSize).toBe(17);
+      expect(getActiveSheet().cells["0,0"]?.format?.fontSize).toBe(17);
     });
 
     await user.clear(fontSizeInput);
     await user.type(fontSizeInput, "13{enter}");
     await waitFor(() => {
       expect(findLastCanvasTextOperation(canvas, "Hello")?.font).toContain("13px");
-      expect(useSpreadsheetStore.getState().getActiveSheet().cells["0,0"]?.format?.fontSize).toBeUndefined();
+      expect(getActiveSheet().cells["0,0"]?.format?.fontSize).toBeUndefined();
     });
   });
 
@@ -6266,7 +6204,7 @@ describe("Spreadsheet DOM interactions", () => {
     const canvas = getGridCanvas(container);
 
     act(() => {
-      useSpreadsheetStore.getState().setCellInput(0, 0, "1000.12");
+      setCellInput(0, 0, "1000.12");
     });
 
     clickCell(container, 0, 0);
@@ -6278,7 +6216,7 @@ describe("Spreadsheet DOM interactions", () => {
     await user.click(within(container).getByRole("menuitemradio", { name: /Scientific/ }));
     await waitFor(() => {
       expect(findLastCanvasTextOperation(canvas, "1.00E+03")).toBeDefined();
-      expect(useSpreadsheetStore.getState().getActiveSheet().cells["0,0"]?.format?.displayFormat).toBe("0.00E+00");
+      expect(getActiveSheet().cells["0,0"]?.format?.displayFormat).toBe("0.00E+00");
       expect(within(container).getByRole("button", { name: "Number format: Scientific" })).toBeTruthy();
     });
   });
@@ -6356,20 +6294,20 @@ describe("Spreadsheet DOM interactions", () => {
     const canvas = getGridCanvas(container);
 
     act(() => {
-      useSpreadsheetStore.getState().setCellInput(0, 0, "0.1012");
+      setCellInput(0, 0, "0.1012");
     });
 
     clickCell(container, 0, 0);
     await user.click(within(container).getByTitle("Percent format"));
     await waitFor(() => {
       expect(findLastCanvasTextOperation(canvas, "10.12%")).toBeDefined();
-      expect(useSpreadsheetStore.getState().getActiveSheet().cells["0,0"]?.format?.displayFormat).toBe("0.00%");
+      expect(getActiveSheet().cells["0,0"]?.format?.displayFormat).toBe("0.00%");
     });
 
     await user.click(within(container).getByTitle("Increase decimal places"));
     await waitFor(() => {
       expect(findLastCanvasTextOperation(canvas, "10.120%")).toBeDefined();
-      expect(useSpreadsheetStore.getState().getActiveSheet().cells["0,0"]?.format?.displayFormat).toBe("0.000%");
+      expect(getActiveSheet().cells["0,0"]?.format?.displayFormat).toBe("0.000%");
     });
   });
 
@@ -6379,7 +6317,7 @@ describe("Spreadsheet DOM interactions", () => {
     const canvas = getGridCanvas(container);
 
     act(() => {
-      useSpreadsheetStore.getState().setCellInput(0, 0, "39717.665972222225");
+      setCellInput(0, 0, "39717.665972222225");
     });
 
     clickCell(container, 0, 0);
@@ -6388,7 +6326,7 @@ describe("Spreadsheet DOM interactions", () => {
 
     await waitFor(() => {
       expect(findLastCanvasTextOperation(canvas, "9/26/2008 3:59:00 PM")).toBeDefined();
-      expect(useSpreadsheetStore.getState().getActiveSheet().cells["0,0"]?.format?.displayFormat).toBe("m/d/yyyy h:mm:ss AM/PM");
+      expect(getActiveSheet().cells["0,0"]?.format?.displayFormat).toBe("m/d/yyyy h:mm:ss AM/PM");
     });
   });
 
@@ -6398,7 +6336,7 @@ describe("Spreadsheet DOM interactions", () => {
     const canvas = getGridCanvas(container);
 
     act(() => {
-      useSpreadsheetStore.getState().setCellInput(0, 0, "1000.12");
+      setCellInput(0, 0, "1000.12");
     });
 
     clickCell(container, 0, 0);
@@ -6417,7 +6355,7 @@ describe("Spreadsheet DOM interactions", () => {
 
     await waitFor(() => {
       expect(findLastCanvasTextOperation(canvas, "1,000.1200")).toBeDefined();
-      expect(useSpreadsheetStore.getState().getActiveSheet().cells["0,0"]?.format?.displayFormat).toBe("#,##0.0000");
+      expect(getActiveSheet().cells["0,0"]?.format?.displayFormat).toBe("#,##0.0000");
       expect(within(container).getByRole("button", { name: "Number format: Custom" })).toBeTruthy();
     });
 
@@ -6432,10 +6370,9 @@ describe("Spreadsheet DOM interactions", () => {
     const formulaBarInput = getFormulaBarInput(container);
 
     act(() => {
-      const store = useSpreadsheetStore.getState();
-      store.setCellInput(0, 0, "2/1/2024");
-      store.setCellInput(0, 1, "1.234,5");
-      store.setCellInput(0, 2, "=SUM(1,2)");
+      setCellInput(0, 0, "2/1/2024");
+      setCellInput(0, 1, "1.234,5");
+      setCellInput(0, 2, "=SUM(1,2)");
     });
 
     clickCell(container, 0, 0);
@@ -6461,12 +6398,12 @@ describe("Spreadsheet DOM interactions", () => {
       expect(store.thousandsSeparator).toBe(".");
       expect(
         unwrapCellValue(
-          store.getActiveSheet().cells["0,0"]?.value ?? null,
+          getActiveSheet().cells["0,0"]?.value ?? null,
         ),
       ).toBe(buildDateSerial(2024, 2, 1));
       expect(
         unwrapCellValue(
-          store.getActiveSheet().cells["0,1"]?.value ?? null,
+          getActiveSheet().cells["0,1"]?.value ?? null,
         ),
       ).toBe("1.234,5");
       expect(findLastCanvasTextOperation(canvas, "01/02/2024")).toBeDefined();
@@ -6489,10 +6426,9 @@ describe("Spreadsheet DOM interactions", () => {
     const formulaBarInput = getFormulaBarInput(container);
 
     act(() => {
-      const store = useSpreadsheetStore.getState();
-      store.setCellInput(0, 0, "2/1/2024");
-      store.setCellInput(0, 1, "TRUE");
-      store.setCellInput(0, 2, "=SUM(1,2)");
+      setCellInput(0, 0, "2/1/2024");
+      setCellInput(0, 1, "TRUE");
+      setCellInput(0, 2, "=SUM(1,2)");
     });
 
     clickCell(container, 0, 0);
@@ -6564,7 +6500,7 @@ describe("Spreadsheet DOM interactions", () => {
     fireEvent.keyDown(document, { key: "Escape" });
 
     act(() => {
-      useSpreadsheetStore.getState().setSelection({ row: 0, col: 0 }, { row: 1, col: 1 });
+      setSelection({ row: 0, col: 0 }, { row: 1, col: 1 });
     });
 
     expect(within(container).getByRole("button", { name: "Fusionner les cellules sélectionnées" })).toBeTruthy();
@@ -6586,9 +6522,8 @@ describe("Spreadsheet DOM interactions", () => {
     const canvas = getGridCanvas(container);
 
     act(() => {
-      const store = useSpreadsheetStore.getState();
       setSettings({ currencySymbol: "€" });
-      store.setCellInput(0, 0, "1000.12");
+      setCellInput(0, 0, "1000.12");
     });
 
     clickCell(container, 0, 0);
@@ -6596,7 +6531,7 @@ describe("Spreadsheet DOM interactions", () => {
 
     await waitFor(() => {
       expect(findLastCanvasTextOperation(canvas, "€1,000.12")).toBeDefined();
-      expect(useSpreadsheetStore.getState().getActiveSheet().cells["0,0"]?.format?.displayFormat).toBe("\"€\"#,##0.00");
+      expect(getActiveSheet().cells["0,0"]?.format?.displayFormat).toBe("\"€\"#,##0.00");
       expect(within(container).getByRole("button", { name: "Number format: Currency" })).toBeTruthy();
     });
   });
@@ -6606,9 +6541,8 @@ describe("Spreadsheet DOM interactions", () => {
     const canvas = getGridCanvas(container);
 
     act(() => {
-      const store = useSpreadsheetStore.getState();
-      store.setCellInput(0, 1, "95.3846153846154");
-      store.setActiveCell({ row: 0, col: 0 });
+      setCellInput(0, 1, "95.3846153846154");
+      setActiveCell({ row: 0, col: 0 });
     });
 
     await waitFor(() => {
@@ -6625,8 +6559,7 @@ describe("Spreadsheet DOM interactions", () => {
     const canvas = getGridCanvas(container);
 
     act(() => {
-      const store = useSpreadsheetStore.getState();
-      store.setCellInput(0, 0, "Hello");
+      setCellInput(0, 0, "Hello");
       setRowHeight(0, 60);
     });
 
@@ -6648,7 +6581,7 @@ describe("Spreadsheet DOM interactions", () => {
     const canvas = getGridCanvas(container);
 
     act(() => {
-      useSpreadsheetStore.getState().setCellInput(0, 0, "Hello");
+      setCellInput(0, 0, "Hello");
     });
 
     clickCell(container, 0, 0);
@@ -6656,14 +6589,14 @@ describe("Spreadsheet DOM interactions", () => {
     await waitFor(() => {
       const decorations = getCanvasDecorationOperations(canvas, "Hello");
       expect(decorations).toHaveLength(1);
-      expect(useSpreadsheetStore.getState().getActiveSheet().cells["0,0"]?.format?.underline).toBe(true);
+      expect(getActiveSheet().cells["0,0"]?.format?.underline).toBe(true);
     });
 
     await user.click(within(container).getByTitle("Strikethrough"));
     await waitFor(() => {
       const decorations = getCanvasDecorationOperations(canvas, "Hello");
       expect(decorations).toHaveLength(2);
-      expect(useSpreadsheetStore.getState().getActiveSheet().cells["0,0"]?.format?.strikethrough).toBe(true);
+      expect(getActiveSheet().cells["0,0"]?.format?.strikethrough).toBe(true);
     });
   });
 
@@ -6685,10 +6618,9 @@ describe("Spreadsheet DOM interactions", () => {
     const canvas = getGridCanvas(container);
 
     act(() => {
-      const store = useSpreadsheetStore.getState();
-      store.setCellInput(0, 0, "4");
-      store.setCellInput(1, 0, "8");
-      store.setSelection({ row: 0, col: 0 }, { row: 1, col: 0 });
+      setCellInput(0, 0, "4");
+      setCellInput(1, 0, "8");
+      setSelection({ row: 0, col: 0 }, { row: 1, col: 0 });
     });
 
     await user.click(within(container).getByRole("button", { name: "Conditional formatting" }));
@@ -6720,7 +6652,7 @@ describe("Spreadsheet DOM interactions", () => {
     await user.click(within(panel).getByRole("button", { name: "Add rule" }));
 
     await waitFor(() => {
-      const sheet = useSpreadsheetStore.getState().getActiveSheet();
+      const sheet = getActiveSheet();
       expect(sheet.conditionalFormats).toHaveLength(1);
       expect(sheet.conditionalFormats?.[0]?.stopIfTrue).toBe(true);
       expect(sheet.conditionalFormats?.[0]?.format).toMatchObject({
@@ -6775,7 +6707,7 @@ describe("Spreadsheet DOM interactions", () => {
     await user.click(within(panel).getByRole("button", { name: "Add rule" }));
 
     await waitFor(() => {
-      expect(useSpreadsheetStore.getState().getActiveSheet().conditionalFormats?.[0]?.ranges).toEqual([
+      expect(getActiveSheet().conditionalFormats?.[0]?.ranges).toEqual([
         { start: { row: 0, col: 0 }, end: { row: 0, col: 0 } },
         { start: { row: 0, col: 2 }, end: { row: 0, col: 2 } },
       ]);
@@ -6788,10 +6720,9 @@ describe("Spreadsheet DOM interactions", () => {
     const { container } = render(<Spreadsheet />);
 
     act(() => {
-      const store = useSpreadsheetStore.getState();
-      store.setCellInput(0, 0, "4");
-      store.setCellInput(1, 0, "8");
-      store.setSelection({ row: 0, col: 0 }, { row: 1, col: 0 });
+      setCellInput(0, 0, "4");
+      setCellInput(1, 0, "8");
+      setSelection({ row: 0, col: 0 }, { row: 1, col: 0 });
     });
 
     await user.click(within(container).getByRole("button", { name: "Conditional formatting" }));
@@ -6812,7 +6743,7 @@ describe("Spreadsheet DOM interactions", () => {
     await user.click(addRule);
 
     await waitFor(() => {
-      const sheet = useSpreadsheetStore.getState().getActiveSheet();
+      const sheet = getActiveSheet();
       expect(sheet.conditionalFormats?.[0]?.format).toEqual({ bold: true });
       expect(getEffectiveCellFormat(sheet, { row: 0, col: 0 }, sheet.cells["0,0"]?.format)?.bold).toBeUndefined();
       expect(getEffectiveCellFormat(sheet, { row: 1, col: 0 }, sheet.cells["1,0"]?.format)).toMatchObject({
@@ -6828,10 +6759,9 @@ describe("Spreadsheet DOM interactions", () => {
     const { container } = render(<Spreadsheet />);
 
     act(() => {
-      const store = useSpreadsheetStore.getState();
-      store.setCellInput(0, 0, "4");
-      store.setCellInput(1, 0, "8");
-      store.setSelection({ row: 0, col: 0 }, { row: 1, col: 0 });
+      setCellInput(0, 0, "4");
+      setCellInput(1, 0, "8");
+      setSelection({ row: 0, col: 0 }, { row: 1, col: 0 });
     });
 
     await user.click(within(container).getByRole("button", { name: "Conditional formatting" }));
@@ -6851,7 +6781,7 @@ describe("Spreadsheet DOM interactions", () => {
     await user.click(within(panel).getByRole("button", { name: "Add rule" }));
 
     await waitFor(() => {
-      const sheet = useSpreadsheetStore.getState().getActiveSheet();
+      const sheet = getActiveSheet();
       expect(sheet.conditionalFormats?.[0]?.format).toEqual({
         displayFormat: DISPLAY_FORMAT_PERCENT_VALUE,
         align: "right",
@@ -6871,10 +6801,9 @@ describe("Spreadsheet DOM interactions", () => {
     const { container } = render(<Spreadsheet />);
 
     act(() => {
-      const store = useSpreadsheetStore.getState();
-      store.setCellInput(0, 0, "4");
-      store.setCellInput(1, 0, "8");
-      store.setSelection({ row: 0, col: 0 }, { row: 1, col: 0 });
+      setCellInput(0, 0, "4");
+      setCellInput(1, 0, "8");
+      setSelection({ row: 0, col: 0 }, { row: 1, col: 0 });
     });
 
     await user.click(within(container).getByRole("button", { name: "Conditional formatting" }));
@@ -6896,7 +6825,7 @@ describe("Spreadsheet DOM interactions", () => {
     await user.click(within(panel).getByRole("button", { name: "Add rule" }));
 
     await waitFor(() => {
-      const sheet = useSpreadsheetStore.getState().getActiveSheet();
+      const sheet = getActiveSheet();
       expect(sheet.conditionalFormats?.[0]?.format).toEqual({
         fontFamily: "Georgia, serif",
         fontSize: 18,
@@ -6916,12 +6845,11 @@ describe("Spreadsheet DOM interactions", () => {
     const { container } = render(<Spreadsheet />);
 
     act(() => {
-      const store = useSpreadsheetStore.getState();
-      store.setCellInput(0, 0, "3");
-      store.setCellInput(1, 0, "7");
-      store.setCellInput(0, 1, "4");
-      store.setCellInput(1, 1, "6");
-      store.setSelection({ row: 0, col: 0 }, { row: 1, col: 0 });
+      setCellInput(0, 0, "3");
+      setCellInput(1, 0, "7");
+      setCellInput(0, 1, "4");
+      setCellInput(1, 1, "6");
+      setSelection({ row: 0, col: 0 }, { row: 1, col: 0 });
     });
 
     await user.click(within(container).getByRole("button", { name: "Conditional formatting" }));
@@ -6934,7 +6862,7 @@ describe("Spreadsheet DOM interactions", () => {
     await user.click(within(panel).getByRole("button", { name: "Add rule" }));
 
     await waitFor(() => {
-      const sheet = useSpreadsheetStore.getState().getActiveSheet();
+      const sheet = getActiveSheet();
       expect(sheet.conditionalFormats?.[0]?.condition).toEqual({
         type: "cellValue",
         operator: "greaterThan",
@@ -6951,10 +6879,9 @@ describe("Spreadsheet DOM interactions", () => {
     const { container } = render(<Spreadsheet />);
 
     act(() => {
-      const store = useSpreadsheetStore.getState();
-      store.setCellInput(0, 0, "7");
-      store.setCellInput(0, 1, "5");
-      store.setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
+      setCellInput(0, 0, "7");
+      setCellInput(0, 1, "5");
+      setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
     });
 
     await user.click(within(container).getByRole("button", { name: "Conditional formatting" }));
@@ -6981,7 +6908,7 @@ describe("Spreadsheet DOM interactions", () => {
     await user.click(addButton);
 
     await waitFor(() => {
-      const sheet = useSpreadsheetStore.getState().getActiveSheet();
+      const sheet = getActiveSheet();
       expect(sheet.conditionalFormats?.[0]?.condition).toEqual({
         type: "cellValue",
         operator: "greaterThan",
@@ -6997,9 +6924,8 @@ describe("Spreadsheet DOM interactions", () => {
     const { container } = render(<Spreadsheet />);
 
     act(() => {
-      const store = useSpreadsheetStore.getState();
-      store.setCellInput(0, 0, "7");
-      store.setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
+      setCellInput(0, 0, "7");
+      setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
     });
 
     await user.click(within(container).getByRole("button", { name: "Conditional formatting" }));
@@ -7015,7 +6941,7 @@ describe("Spreadsheet DOM interactions", () => {
     await user.click(within(panel).getByRole("button", { name: "Add rule" }));
 
     await waitFor(() => {
-      const sheet = useSpreadsheetStore.getState().getActiveSheet();
+      const sheet = getActiveSheet();
       expect(sheet.conditionalFormats?.[0]?.condition).toEqual({
         type: "cellValue",
         operator: "between",
@@ -7035,7 +6961,7 @@ describe("Spreadsheet DOM interactions", () => {
     await user.click(within(panel).getByRole("button", { name: "Save rule" }));
 
     await waitFor(() => {
-      const sheet = useSpreadsheetStore.getState().getActiveSheet();
+      const sheet = getActiveSheet();
       expect(sheet.conditionalFormats?.[0]?.condition).toEqual({
         type: "cellValue",
         operator: "lessThanOrEqual",
@@ -7051,7 +6977,7 @@ describe("Spreadsheet DOM interactions", () => {
     const { container } = render(<Spreadsheet />);
 
     act(() => {
-      useSpreadsheetStore.getState().setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
+      setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
     });
 
     await user.click(within(container).getByRole("button", { name: "Conditional formatting" }));
@@ -7109,9 +7035,8 @@ describe("Spreadsheet DOM interactions", () => {
     const { container } = render(<Spreadsheet />);
 
     act(() => {
-      const store = useSpreadsheetStore.getState();
-      store.setCellInput(0, 0, "Project Alpha");
-      store.setSelection({ row: 0, col: 0 }, { row: 1, col: 0 });
+      setCellInput(0, 0, "Project Alpha");
+      setSelection({ row: 0, col: 0 }, { row: 1, col: 0 });
     });
 
     await user.click(within(container).getByRole("button", { name: "Conditional formatting" }));
@@ -7123,7 +7048,7 @@ describe("Spreadsheet DOM interactions", () => {
     await user.click(within(panel).getByRole("button", { name: "Add rule" }));
 
     await waitFor(() => {
-      const sheet = useSpreadsheetStore.getState().getActiveSheet();
+      const sheet = getActiveSheet();
       expect(sheet.conditionalFormats?.[0]?.condition).toEqual({
         type: "text",
         operator: "contains",
@@ -7140,7 +7065,7 @@ describe("Spreadsheet DOM interactions", () => {
     await user.click(within(panel).getByRole("button", { name: "Add rule" }));
 
     await waitFor(() => {
-      const sheet = useSpreadsheetStore.getState().getActiveSheet();
+      const sheet = getActiveSheet();
       expect(sheet.conditionalFormats?.[0]?.condition).toEqual({
         type: "blank",
         operator: "blank",
@@ -7155,10 +7080,9 @@ describe("Spreadsheet DOM interactions", () => {
     const { container } = render(<Spreadsheet />);
 
     act(() => {
-      const store = useSpreadsheetStore.getState();
-      store.setCellInput(0, 0, "Project Alpha");
-      store.setCellInput(0, 1, "Alpha");
-      store.setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
+      setCellInput(0, 0, "Project Alpha");
+      setCellInput(0, 1, "Alpha");
+      setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
     });
 
     await user.click(within(container).getByRole("button", { name: "Conditional formatting" }));
@@ -7180,7 +7104,7 @@ describe("Spreadsheet DOM interactions", () => {
     await user.click(within(panel).getByRole("button", { name: "Add rule" }));
 
     await waitFor(() => {
-      const sheet = useSpreadsheetStore.getState().getActiveSheet();
+      const sheet = getActiveSheet();
       expect(sheet.conditionalFormats?.[0]?.condition).toEqual({
         type: "text",
         operator: "contains",
@@ -7197,12 +7121,11 @@ describe("Spreadsheet DOM interactions", () => {
     const canvas = getGridCanvas(container);
 
     act(() => {
-      const store = useSpreadsheetStore.getState();
-      store.setCellInput(0, 0, "Project Alpha");
-      store.setCellInput(0, 1, "Alpha");
-      store.setSelection({ row: 0, col: 1 }, { row: 0, col: 1 });
+      setCellInput(0, 0, "Project Alpha");
+      setCellInput(0, 1, "Alpha");
+      setSelection({ row: 0, col: 1 }, { row: 0, col: 1 });
       expect(defineNamedRange("Needle")).toBe(true);
-      store.setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
+      setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
     });
 
     await user.click(within(container).getByRole("button", { name: "Conditional formatting" }));
@@ -7224,7 +7147,7 @@ describe("Spreadsheet DOM interactions", () => {
     await user.click(within(panel).getByRole("button", { name: "Add rule" }));
 
     await waitFor(() => {
-      const sheet = useSpreadsheetStore.getState().getActiveSheet();
+      const sheet = getActiveSheet();
       expect(sheet.conditionalFormats?.[0]?.condition).toEqual({
         type: "text",
         operator: "contains",
@@ -7239,14 +7162,13 @@ describe("Spreadsheet DOM interactions", () => {
     const { container } = render(<Spreadsheet />);
 
     act(() => {
-      const store = useSpreadsheetStore.getState();
-      store.setCellInput(0, 0, "5");
-      store.setCellInput(1, 0, "9");
-      store.setCellInput(0, 1, "4");
-      store.setCellInput(1, 1, "6");
-      store.setCellInput(0, 2, "10");
-      store.setCellInput(1, 2, "8");
-      store.setSelection({ row: 0, col: 0 }, { row: 1, col: 0 });
+      setCellInput(0, 0, "5");
+      setCellInput(1, 0, "9");
+      setCellInput(0, 1, "4");
+      setCellInput(1, 1, "6");
+      setCellInput(0, 2, "10");
+      setCellInput(1, 2, "8");
+      setSelection({ row: 0, col: 0 }, { row: 1, col: 0 });
     });
 
     await user.click(within(container).getByRole("button", { name: "Conditional formatting" }));
@@ -7265,7 +7187,7 @@ describe("Spreadsheet DOM interactions", () => {
     await user.click(within(panel).getByRole("button", { name: "Add rule" }));
 
     await waitFor(() => {
-      const sheet = useSpreadsheetStore.getState().getActiveSheet();
+      const sheet = getActiveSheet();
       expect(sheet.conditionalFormats?.[0]?.condition).toEqual({
         type: "cellValue",
         operator: "between",
@@ -7280,11 +7202,10 @@ describe("Spreadsheet DOM interactions", () => {
     const { container } = render(<Spreadsheet />);
 
     act(() => {
-      const store = useSpreadsheetStore.getState();
-      store.setCellInput(0, 0, "Alpha");
-      store.setCellInput(1, 0, "alpha");
-      store.setCellInput(2, 0, "Beta");
-      store.setSelection({ row: 0, col: 0 }, { row: 3, col: 0 });
+      setCellInput(0, 0, "Alpha");
+      setCellInput(1, 0, "alpha");
+      setCellInput(2, 0, "Beta");
+      setSelection({ row: 0, col: 0 }, { row: 3, col: 0 });
     });
 
     await user.click(within(container).getByRole("button", { name: "Conditional formatting" }));
@@ -7295,7 +7216,7 @@ describe("Spreadsheet DOM interactions", () => {
     await user.click(within(panel).getByRole("button", { name: "Add rule" }));
 
     await waitFor(() => {
-      const sheet = useSpreadsheetStore.getState().getActiveSheet();
+      const sheet = getActiveSheet();
       expect(sheet.conditionalFormats?.[0]?.condition).toEqual({
         type: "duplicateValues",
         operator: "duplicate",
@@ -7326,7 +7247,7 @@ describe("Spreadsheet DOM interactions", () => {
     await user.click(within(panel).getByRole("button", { name: "Add rule" }));
 
     await waitFor(() => {
-      const sheet = useSpreadsheetStore.getState().getActiveSheet();
+      const sheet = getActiveSheet();
       expect(sheet.conditionalFormats?.[0]?.condition).toEqual({
         type: "duplicateValues",
         operator: "unique",
@@ -7344,11 +7265,10 @@ describe("Spreadsheet DOM interactions", () => {
     const { container } = render(<Spreadsheet />);
 
     act(() => {
-      const store = useSpreadsheetStore.getState();
-      store.setCellInput(0, 0, "=1/0");
-      store.setCellInput(1, 0, "Done");
-      store.setCellInput(2, 0, "=2+2");
-      store.setSelection({ row: 0, col: 0 }, { row: 2, col: 0 });
+      setCellInput(0, 0, "=1/0");
+      setCellInput(1, 0, "Done");
+      setCellInput(2, 0, "=2+2");
+      setSelection({ row: 0, col: 0 }, { row: 2, col: 0 });
     });
 
     await user.click(within(container).getByRole("button", { name: "Conditional formatting" }));
@@ -7359,7 +7279,7 @@ describe("Spreadsheet DOM interactions", () => {
     await user.click(within(panel).getByRole("button", { name: "Add rule" }));
 
     await waitFor(() => {
-      const sheet = useSpreadsheetStore.getState().getActiveSheet();
+      const sheet = getActiveSheet();
       expect(sheet.conditionalFormats?.[0]?.condition).toEqual({
         type: "error",
         operator: "error",
@@ -7389,7 +7309,7 @@ describe("Spreadsheet DOM interactions", () => {
     await user.click(within(panel).getByRole("button", { name: "Add rule" }));
 
     await waitFor(() => {
-      const sheet = useSpreadsheetStore.getState().getActiveSheet();
+      const sheet = getActiveSheet();
       expect(sheet.conditionalFormats?.[0]?.condition).toEqual({
         type: "error",
         operator: "nonError",
@@ -7408,12 +7328,11 @@ describe("Spreadsheet DOM interactions", () => {
     const { container } = render(<Spreadsheet />);
 
     act(() => {
-      const store = useSpreadsheetStore.getState();
-      store.setCellInput(0, 0, "0");
-      store.setCellInput(1, 0, "50");
-      store.setCellInput(2, 0, "100");
-      store.setCellInput(3, 0, "Text");
-      store.setSelection({ row: 0, col: 0 }, { row: 3, col: 0 });
+      setCellInput(0, 0, "0");
+      setCellInput(1, 0, "50");
+      setCellInput(2, 0, "100");
+      setCellInput(3, 0, "Text");
+      setSelection({ row: 0, col: 0 }, { row: 3, col: 0 });
     });
 
     await user.click(within(container).getByRole("button", { name: "Conditional formatting" }));
@@ -7430,7 +7349,7 @@ describe("Spreadsheet DOM interactions", () => {
     await user.click(within(panel).getByRole("button", { name: "Add rule" }));
 
     await waitFor(() => {
-      const sheet = useSpreadsheetStore.getState().getActiveSheet();
+      const sheet = getActiveSheet();
       expect(sheet.conditionalFormats?.[0]?.condition).toEqual({
         type: "colorScale",
         minColor: "#000000",
@@ -7449,13 +7368,12 @@ describe("Spreadsheet DOM interactions", () => {
     const { container } = render(<Spreadsheet />);
 
     act(() => {
-      const store = useSpreadsheetStore.getState();
-      store.setCellInput(0, 0, "0");
-      store.setCellInput(1, 0, "50");
-      store.setCellInput(2, 0, "100");
-      store.setCellInput(0, 1, "25");
-      store.setCellInput(0, 2, "75");
-      store.setSelection({ row: 0, col: 0 }, { row: 2, col: 0 });
+      setCellInput(0, 0, "0");
+      setCellInput(1, 0, "50");
+      setCellInput(2, 0, "100");
+      setCellInput(0, 1, "25");
+      setCellInput(0, 2, "75");
+      setSelection({ row: 0, col: 0 }, { row: 2, col: 0 });
     });
 
     await user.click(within(container).getByRole("button", { name: "Conditional formatting" }));
@@ -7483,7 +7401,7 @@ describe("Spreadsheet DOM interactions", () => {
     await user.click(within(panel).getByRole("button", { name: "Add rule" }));
 
     await waitFor(() => {
-      const sheet = useSpreadsheetStore.getState().getActiveSheet();
+      const sheet = getActiveSheet();
       expect(sheet.conditionalFormats?.[0]?.condition).toEqual({
         type: "colorScale",
         minColor: "#000000",
@@ -7502,13 +7420,12 @@ describe("Spreadsheet DOM interactions", () => {
     const { container } = render(<Spreadsheet />);
 
     act(() => {
-      const store = useSpreadsheetStore.getState();
-      store.setCellInput(0, 0, "0");
-      store.setCellInput(1, 0, "25");
-      store.setCellInput(2, 0, "50");
-      store.setCellInput(3, 0, "75");
-      store.setCellInput(4, 0, "100");
-      store.setSelection({ row: 0, col: 0 }, { row: 4, col: 0 });
+      setCellInput(0, 0, "0");
+      setCellInput(1, 0, "25");
+      setCellInput(2, 0, "50");
+      setCellInput(3, 0, "75");
+      setCellInput(4, 0, "100");
+      setSelection({ row: 0, col: 0 }, { row: 4, col: 0 });
     });
 
     await user.click(within(container).getByRole("button", { name: "Conditional formatting" }));
@@ -7536,7 +7453,7 @@ describe("Spreadsheet DOM interactions", () => {
     await user.click(within(panel).getByRole("button", { name: "Add rule" }));
 
     await waitFor(() => {
-      const sheet = useSpreadsheetStore.getState().getActiveSheet();
+      const sheet = getActiveSheet();
       expect(sheet.conditionalFormats?.[0]?.condition).toEqual({
         type: "colorScale",
         minColor: "#000000",
@@ -7555,13 +7472,12 @@ describe("Spreadsheet DOM interactions", () => {
     const { container } = render(<Spreadsheet />);
 
     act(() => {
-      const store = useSpreadsheetStore.getState();
-      store.setCellInput(0, 0, "0");
-      store.setCellInput(1, 0, "25");
-      store.setCellInput(2, 0, "50");
-      store.setCellInput(3, 0, "75");
-      store.setCellInput(4, 0, "100");
-      store.setSelection({ row: 0, col: 0 }, { row: 4, col: 0 });
+      setCellInput(0, 0, "0");
+      setCellInput(1, 0, "25");
+      setCellInput(2, 0, "50");
+      setCellInput(3, 0, "75");
+      setCellInput(4, 0, "100");
+      setSelection({ row: 0, col: 0 }, { row: 4, col: 0 });
     });
 
     await user.click(within(container).getByRole("button", { name: "Conditional formatting" }));
@@ -7581,7 +7497,7 @@ describe("Spreadsheet DOM interactions", () => {
     await user.click(within(panel).getByRole("button", { name: "Add rule" }));
 
     await waitFor(() => {
-      const sheet = useSpreadsheetStore.getState().getActiveSheet();
+      const sheet = getActiveSheet();
       expect(sheet.conditionalFormats?.[0]?.condition).toEqual({
         type: "colorScale",
         minColor: "#000000",
@@ -7605,14 +7521,13 @@ describe("Spreadsheet DOM interactions", () => {
     const { container } = render(<Spreadsheet />);
 
     act(() => {
-      const store = useSpreadsheetStore.getState();
-      store.setCellInput(0, 0, "0");
-      store.setCellInput(1, 0, "25");
-      store.setCellInput(2, 0, "50");
-      store.setCellInput(3, 0, "75");
-      store.setCellInput(4, 0, "100");
-      store.setCellInput(0, 1, "25");
-      store.setSelection({ row: 0, col: 0 }, { row: 4, col: 0 });
+      setCellInput(0, 0, "0");
+      setCellInput(1, 0, "25");
+      setCellInput(2, 0, "50");
+      setCellInput(3, 0, "75");
+      setCellInput(4, 0, "100");
+      setCellInput(0, 1, "25");
+      setSelection({ row: 0, col: 0 }, { row: 4, col: 0 });
     });
 
     await user.click(within(container).getByRole("button", { name: "Conditional formatting" }));
@@ -7638,7 +7553,7 @@ describe("Spreadsheet DOM interactions", () => {
     await user.click(within(panel).getByRole("button", { name: "Add rule" }));
 
     await waitFor(() => {
-      const sheet = useSpreadsheetStore.getState().getActiveSheet();
+      const sheet = getActiveSheet();
       expect(sheet.conditionalFormats?.[0]?.condition).toEqual({
         type: "colorScale",
         minColor: "#000000",
@@ -7657,11 +7572,10 @@ describe("Spreadsheet DOM interactions", () => {
     const { container } = render(<Spreadsheet />);
 
     act(() => {
-      const store = useSpreadsheetStore.getState();
-      store.setCellInput(0, 0, "0");
-      store.setCellInput(1, 0, "50");
-      store.setCellInput(2, 0, "100");
-      store.setSelection({ row: 0, col: 0 }, { row: 2, col: 0 });
+      setCellInput(0, 0, "0");
+      setCellInput(1, 0, "50");
+      setCellInput(2, 0, "100");
+      setSelection({ row: 0, col: 0 }, { row: 2, col: 0 });
     });
 
     await user.click(within(container).getByRole("button", { name: "Conditional formatting" }));
@@ -7687,7 +7601,7 @@ describe("Spreadsheet DOM interactions", () => {
     await user.click(within(panel).getByRole("button", { name: "Add rule" }));
 
     await waitFor(() => {
-      const sheet = useSpreadsheetStore.getState().getActiveSheet();
+      const sheet = getActiveSheet();
       const canvas = getGridCanvas(container);
       expect(sheet.conditionalFormats?.[0]?.condition).toEqual({
         type: "dataBar",
@@ -7722,13 +7636,12 @@ describe("Spreadsheet DOM interactions", () => {
     const { container } = render(<Spreadsheet />);
 
     act(() => {
-      const store = useSpreadsheetStore.getState();
-      store.setCellInput(0, 0, "-100");
-      store.setCellInput(1, 0, "-50");
-      store.setCellInput(2, 0, "0");
-      store.setCellInput(3, 0, "50");
-      store.setCellInput(4, 0, "100");
-      store.setSelection({ row: 0, col: 0 }, { row: 4, col: 0 });
+      setCellInput(0, 0, "-100");
+      setCellInput(1, 0, "-50");
+      setCellInput(2, 0, "0");
+      setCellInput(3, 0, "50");
+      setCellInput(4, 0, "100");
+      setSelection({ row: 0, col: 0 }, { row: 4, col: 0 });
     });
 
     await user.click(within(container).getByRole("button", { name: "Conditional formatting" }));
@@ -7747,7 +7660,7 @@ describe("Spreadsheet DOM interactions", () => {
     await user.click(within(panel).getByRole("button", { name: "Add rule" }));
 
     await waitFor(() => {
-      const sheet = useSpreadsheetStore.getState().getActiveSheet();
+      const sheet = getActiveSheet();
       const canvas = getGridCanvas(container);
       expect(sheet.conditionalFormats?.[0]?.condition).toEqual({
         type: "dataBar",
@@ -7782,14 +7695,13 @@ describe("Spreadsheet DOM interactions", () => {
     const { container } = render(<Spreadsheet />);
 
     act(() => {
-      const store = useSpreadsheetStore.getState();
-      store.setCellInput(0, 0, "1");
-      store.setCellInput(1, 0, "2");
-      store.setCellInput(2, 0, "2");
-      store.setCellInput(3, 0, "3");
-      store.setCellInput(4, 0, "4");
-      store.setCellInput(5, 0, "Text");
-      store.setSelection({ row: 0, col: 0 }, { row: 5, col: 0 });
+      setCellInput(0, 0, "1");
+      setCellInput(1, 0, "2");
+      setCellInput(2, 0, "2");
+      setCellInput(3, 0, "3");
+      setCellInput(4, 0, "4");
+      setCellInput(5, 0, "Text");
+      setSelection({ row: 0, col: 0 }, { row: 5, col: 0 });
     });
 
     await user.click(within(container).getByRole("button", { name: "Conditional formatting" }));
@@ -7817,7 +7729,7 @@ describe("Spreadsheet DOM interactions", () => {
     await user.click(within(panel).getByRole("button", { name: "Add rule" }));
 
     await waitFor(() => {
-      const sheet = useSpreadsheetStore.getState().getActiveSheet();
+      const sheet = getActiveSheet();
       expect(sheet.conditionalFormats?.[0]?.condition).toEqual({
         type: "rankedValues",
         direction: "bottom",
@@ -7838,13 +7750,12 @@ describe("Spreadsheet DOM interactions", () => {
     const { container } = render(<Spreadsheet />);
 
     act(() => {
-      const store = useSpreadsheetStore.getState();
-      store.setCellInput(0, 0, "1");
-      store.setCellInput(1, 0, "2");
-      store.setCellInput(2, 0, "3");
-      store.setCellInput(3, 0, "4");
-      store.setCellInput(4, 0, "Text");
-      store.setSelection({ row: 0, col: 0 }, { row: 4, col: 0 });
+      setCellInput(0, 0, "1");
+      setCellInput(1, 0, "2");
+      setCellInput(2, 0, "3");
+      setCellInput(3, 0, "4");
+      setCellInput(4, 0, "Text");
+      setSelection({ row: 0, col: 0 }, { row: 4, col: 0 });
     });
 
     await user.click(within(container).getByRole("button", { name: "Conditional formatting" }));
@@ -7862,7 +7773,7 @@ describe("Spreadsheet DOM interactions", () => {
     await user.click(within(panel).getByRole("button", { name: "Add rule" }));
 
     await waitFor(() => {
-      const sheet = useSpreadsheetStore.getState().getActiveSheet();
+      const sheet = getActiveSheet();
       expect(sheet.conditionalFormats?.[0]?.condition).toEqual({
         type: "averageValues",
         operator: "aboveAverage",
@@ -7881,10 +7792,9 @@ describe("Spreadsheet DOM interactions", () => {
     const { container } = render(<Spreadsheet />);
 
     act(() => {
-      const store = useSpreadsheetStore.getState();
-      store.setCellInput(0, 0, "4");
-      store.setCellInput(1, 0, "8");
-      store.setSelection({ row: 0, col: 0 }, { row: 1, col: 0 });
+      setCellInput(0, 0, "4");
+      setCellInput(1, 0, "8");
+      setSelection({ row: 0, col: 0 }, { row: 1, col: 0 });
     });
 
     await user.click(within(container).getByRole("button", { name: "Conditional formatting" }));
@@ -7905,7 +7815,7 @@ describe("Spreadsheet DOM interactions", () => {
     await user.click(addButton);
 
     await waitFor(() => {
-      const sheet = useSpreadsheetStore.getState().getActiveSheet();
+      const sheet = getActiveSheet();
       expect(sheet.conditionalFormats?.[0]?.condition).toEqual({
         type: "formula",
         formula: "=A1>5",
@@ -7921,9 +7831,8 @@ describe("Spreadsheet DOM interactions", () => {
     const { container } = render(<Spreadsheet />);
 
     act(() => {
-      const store = useSpreadsheetStore.getState();
       setSettings({ locale: "fr-FR", functionLanguage: "en", decimalSeparator: "," });
-      store.setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
+      setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
       addConditionalFormatRule(
         {
           type: "cellValue",
@@ -7945,7 +7854,7 @@ describe("Spreadsheet DOM interactions", () => {
     await user.click(within(panel).getByRole("button", { name: "Save rule" }));
 
     await waitFor(() => {
-      expect(useSpreadsheetStore.getState().getActiveSheet().conditionalFormats?.[0]?.condition).toEqual({
+      expect(getActiveSheet().conditionalFormats?.[0]?.condition).toEqual({
         type: "cellValue",
         operator: "greaterThan",
         value: { kind: "formula", formula: "=SUM(B1,C1)" },
@@ -7958,9 +7867,8 @@ describe("Spreadsheet DOM interactions", () => {
     const { container } = render(<Spreadsheet />);
 
     act(() => {
-      const store = useSpreadsheetStore.getState();
       setSettings({ locale: "fr-FR", functionLanguage: "en", decimalSeparator: "," });
-      store.setSelection({ row: 0, col: 0 }, { row: 1, col: 0 });
+      setSelection({ row: 0, col: 0 }, { row: 1, col: 0 });
       addConditionalFormatRule(
         {
           type: "formula",
@@ -7981,7 +7889,7 @@ describe("Spreadsheet DOM interactions", () => {
     await user.click(within(panel).getByRole("button", { name: "Save rule" }));
 
     await waitFor(() => {
-      expect(useSpreadsheetStore.getState().getActiveSheet().conditionalFormats?.[0]?.condition).toEqual({
+      expect(getActiveSheet().conditionalFormats?.[0]?.condition).toEqual({
         type: "formula",
         formula: "=SUM(A1,B1)>1.5",
       });
@@ -7993,8 +7901,7 @@ describe("Spreadsheet DOM interactions", () => {
     const { container } = render(<Spreadsheet />);
 
     act(() => {
-      const store = useSpreadsheetStore.getState();
-      store.setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
+      setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
     });
 
     await user.click(within(container).getByRole("button", { name: "Conditional formatting" }));
@@ -8027,10 +7934,9 @@ describe("Spreadsheet DOM interactions", () => {
     const { container } = render(<Spreadsheet />);
 
     act(() => {
-      const store = useSpreadsheetStore.getState();
-      store.setCellInput(0, 0, "2026-04-28");
-      store.setCellInput(1, 0, "2026-04-29");
-      store.setSelection({ row: 0, col: 0 }, { row: 1, col: 0 });
+      setCellInput(0, 0, "2026-04-28");
+      setCellInput(1, 0, "2026-04-29");
+      setSelection({ row: 0, col: 0 }, { row: 1, col: 0 });
     });
 
     await user.click(within(container).getByRole("button", { name: "Conditional formatting" }));
@@ -8043,7 +7949,7 @@ describe("Spreadsheet DOM interactions", () => {
     await user.click(within(panel).getByRole("button", { name: "Add rule" }));
 
     await waitFor(() => {
-      const sheet = useSpreadsheetStore.getState().getActiveSheet();
+      const sheet = getActiveSheet();
       expect(sheet.conditionalFormats?.[0]?.condition).toEqual({
         type: "date",
         operator: "dateIs",
@@ -8063,11 +7969,10 @@ describe("Spreadsheet DOM interactions", () => {
     const sixDaysAgo = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 6);
 
     act(() => {
-      const store = useSpreadsheetStore.getState();
-      store.setCellInput(0, 0, String(buildDateSerialFromDate(eightDaysAgo)));
-      store.setCellInput(1, 0, String(buildDateSerialFromDate(sixDaysAgo)));
-      store.setCellInput(2, 0, String(buildDateSerialFromDate(today)));
-      store.setSelection({ row: 0, col: 0 }, { row: 2, col: 0 });
+      setCellInput(0, 0, String(buildDateSerialFromDate(eightDaysAgo)));
+      setCellInput(1, 0, String(buildDateSerialFromDate(sixDaysAgo)));
+      setCellInput(2, 0, String(buildDateSerialFromDate(today)));
+      setSelection({ row: 0, col: 0 }, { row: 2, col: 0 });
     });
 
     await user.click(within(container).getByRole("button", { name: "Conditional formatting" }));
@@ -8078,7 +7983,7 @@ describe("Spreadsheet DOM interactions", () => {
     await user.click(within(panel).getByRole("button", { name: "Add rule" }));
 
     await waitFor(() => {
-      const sheet = useSpreadsheetStore.getState().getActiveSheet();
+      const sheet = getActiveSheet();
       expect(sheet.conditionalFormats?.[0]?.condition).toEqual({
         type: "date",
         operator: "last7Days",
@@ -8095,10 +8000,9 @@ describe("Spreadsheet DOM interactions", () => {
     const { container } = render(<Spreadsheet />);
 
     act(() => {
-      const store = useSpreadsheetStore.getState();
-      store.setCellInput(0, 0, "2026-04-28");
-      store.setCellInput(0, 1, "2026-04-28");
-      store.setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
+      setCellInput(0, 0, "2026-04-28");
+      setCellInput(0, 1, "2026-04-28");
+      setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
     });
 
     await user.click(within(container).getByRole("button", { name: "Conditional formatting" }));
@@ -8120,7 +8024,7 @@ describe("Spreadsheet DOM interactions", () => {
     await user.click(within(panel).getByRole("button", { name: "Add rule" }));
 
     await waitFor(() => {
-      const sheet = useSpreadsheetStore.getState().getActiveSheet();
+      const sheet = getActiveSheet();
       expect(sheet.conditionalFormats?.[0]?.condition).toEqual({
         type: "date",
         operator: "dateIs",
@@ -8146,7 +8050,7 @@ describe("Spreadsheet DOM interactions", () => {
 
     const renderCountAfterMount = renderCount;
     act(() => {
-      useSpreadsheetStore.getState().setSelection({ row: 0, col: 1 }, { row: 0, col: 1 });
+      setSelection({ row: 0, col: 1 }, { row: 0, col: 1 });
     });
 
     expect(renderCount).toBe(renderCountAfterMount);
@@ -8157,9 +8061,8 @@ describe("Spreadsheet DOM interactions", () => {
     const { container } = render(<Spreadsheet />);
 
     act(() => {
-      const store = useSpreadsheetStore.getState();
-      store.setCellInput(0, 0, "9");
-      store.setCellInput(0, 1, "9");
+      setCellInput(0, 0, "9");
+      setCellInput(0, 1, "9");
       addGreaterThanConditionalFormatRule(
         5,
         { bgColor: "#fce8e6" },
@@ -8170,7 +8073,7 @@ describe("Spreadsheet DOM interactions", () => {
         { bgColor: "#d7f4df" },
         [{ start: { row: 0, col: 1 }, end: { row: 0, col: 1 } }],
       );
-      store.setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
+      setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
     });
 
     await user.click(within(container).getByRole("button", { name: "Conditional formatting" }));
@@ -8185,7 +8088,7 @@ describe("Spreadsheet DOM interactions", () => {
     expect(within(panel).queryByText("Greater than 7")).toBeNull();
 
     act(() => {
-      useSpreadsheetStore.getState().setSelection({ row: 0, col: 1 }, { row: 0, col: 1 });
+      setSelection({ row: 0, col: 1 }, { row: 0, col: 1 });
     });
 
     await waitFor(() => {
@@ -8203,10 +8106,9 @@ describe("Spreadsheet DOM interactions", () => {
     const { container } = render(<Spreadsheet />);
 
     act(() => {
-      const store = useSpreadsheetStore.getState();
-      store.setCellInput(0, 0, "9");
-      store.setCellInput(0, 1, "4");
-      store.setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
+      setCellInput(0, 0, "9");
+      setCellInput(0, 1, "4");
+      setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
       addGreaterThanConditionalFormatRule(5, {
         bgColor: "#fce8e6",
         textColor: "#a50e0e",
@@ -8250,10 +8152,9 @@ describe("Spreadsheet DOM interactions", () => {
     const { container } = render(<Spreadsheet />);
 
     act(() => {
-      const store = useSpreadsheetStore.getState();
-      store.setCellInput(0, 0, "9");
-      store.setCellInput(0, 1, "9");
-      store.setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
+      setCellInput(0, 0, "9");
+      setCellInput(0, 1, "9");
+      setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
       addGreaterThanConditionalFormatRule(5, {
         bgColor: "#fce8e6",
         textColor: "#a50e0e",
@@ -8287,7 +8188,7 @@ describe("Spreadsheet DOM interactions", () => {
     await user.click(saveButton);
 
     await waitFor(() => {
-      const sheet = useSpreadsheetStore.getState().getActiveSheet();
+      const sheet = getActiveSheet();
       expect(sheet.conditionalFormats?.[0]?.ranges).toEqual([
         { start: { row: 0, col: 1 }, end: { row: 0, col: 1 } },
       ]);
@@ -8303,9 +8204,8 @@ describe("Spreadsheet DOM interactions", () => {
     const canvas = getGridCanvas(container);
 
     act(() => {
-      const store = useSpreadsheetStore.getState();
-      store.setCellInput(0, 0, "9");
-      store.setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
+      setCellInput(0, 0, "9");
+      setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
       addGreaterThanConditionalFormatRule(5, {
         bgColor: "#fce8e6",
         textColor: "#a50e0e",
@@ -8330,7 +8230,7 @@ describe("Spreadsheet DOM interactions", () => {
     await user.click(within(panel).getByRole("button", { name: "Move rule down Greater than 3" }));
 
     await waitFor(() => {
-      const sheet = useSpreadsheetStore.getState().getActiveSheet();
+      const sheet = getActiveSheet();
       expect(sheet.conditionalFormats?.map((rule) => (
         rule.condition.type === "cellValue" ? rule.condition.value : null
       ))).toEqual([5, 3]);
@@ -8353,7 +8253,7 @@ describe("Spreadsheet DOM interactions", () => {
     await user.click(within(panel).getByRole("button", { name: "Save rule" }));
 
     await waitFor(() => {
-      const sheet = useSpreadsheetStore.getState().getActiveSheet();
+      const sheet = getActiveSheet();
       expect(sheet.conditionalFormats?.map((rule) => (
         rule.condition.type === "cellValue" ? rule.condition.value : null
       ))).toEqual([10, 3]);
@@ -8372,7 +8272,7 @@ describe("Spreadsheet DOM interactions", () => {
     await user.click(within(panel).getByRole("button", { name: "Delete rule Greater than 3" }));
 
     await waitFor(() => {
-      const sheet = useSpreadsheetStore.getState().getActiveSheet();
+      const sheet = getActiveSheet();
       expect(sheet.conditionalFormats?.map((rule) => (
         rule.condition.type === "cellValue" ? rule.condition.value : null
       ))).toEqual([10]);
@@ -8386,14 +8286,13 @@ describe("Spreadsheet DOM interactions", () => {
     const { container } = render(<Spreadsheet />);
 
     act(() => {
-      const store = useSpreadsheetStore.getState();
-      store.setCellInput(0, 0, "9");
-      store.setCellInput(0, 1, "9");
-      store.setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
+      setCellInput(0, 0, "9");
+      setCellInput(0, 1, "9");
+      setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
       addGreaterThanConditionalFormatRule(5, {
         bgColor: "#fce8e6",
       });
-      store.setSelection({ row: 0, col: 1 }, { row: 0, col: 1 });
+      setSelection({ row: 0, col: 1 }, { row: 0, col: 1 });
     });
 
     await user.click(within(container).getByRole("button", { name: "Conditional formatting" }));
@@ -8407,13 +8306,13 @@ describe("Spreadsheet DOM interactions", () => {
     fireEvent.keyDown(document, { key: "Escape" });
 
     act(() => {
-      useSpreadsheetStore.getState().setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
+      setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
     });
     await user.click(within(panel).getByRole("button", { name: "Rule actions" }));
     await user.click(within(panel).getByRole("menuitem", { name: "Clear rules from selected range" }));
 
     await waitFor(() => {
-      const sheet = useSpreadsheetStore.getState().getActiveSheet();
+      const sheet = getActiveSheet();
       expect(sheet.conditionalFormats ?? []).toEqual([]);
       expect(within(panel).getByText("No conditional format rules")).toBeTruthy();
       expect(getEffectiveCellFormat(sheet, { row: 0, col: 0 }, sheet.cells["0,0"]?.format)?.bgColor).toBeUndefined();
@@ -8428,9 +8327,8 @@ describe("Spreadsheet DOM interactions", () => {
     const { container } = render(<Spreadsheet />);
 
     act(() => {
-      const store = useSpreadsheetStore.getState();
-      store.setCellInput(0, 0, "9");
-      store.setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
+      setCellInput(0, 0, "9");
+      setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
       addGreaterThanConditionalFormatRule(5, {
         bgColor: "#fce8e6",
       });
@@ -8447,13 +8345,13 @@ describe("Spreadsheet DOM interactions", () => {
     await user.click(within(panel).getByRole("button", { name: "Rule actions" }));
     await user.click(within(panel).getByRole("menuitem", { name: "Clear all rules on this sheet" }));
     expect(confirm).toHaveBeenCalledWith("Clear all conditional format rules on this sheet?");
-    expect(useSpreadsheetStore.getState().getActiveSheet().conditionalFormats).toHaveLength(2);
+    expect(getActiveSheet().conditionalFormats).toHaveLength(2);
 
     await user.click(within(panel).getByRole("button", { name: "Rule actions" }));
     await user.click(within(panel).getByRole("menuitem", { name: "Clear all rules on this sheet" }));
 
     await waitFor(() => {
-      expect(useSpreadsheetStore.getState().getActiveSheet().conditionalFormats ?? []).toEqual([]);
+      expect(getActiveSheet().conditionalFormats ?? []).toEqual([]);
       expect(within(panel).getByText("No conditional format rules")).toBeTruthy();
     });
   });
@@ -8463,9 +8361,8 @@ describe("Spreadsheet DOM interactions", () => {
     const { container } = render(<Spreadsheet />);
 
     act(() => {
-      const store = useSpreadsheetStore.getState();
-      store.setCellInput(0, 0, "9");
-      store.setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
+      setCellInput(0, 0, "9");
+      setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
       addGreaterThanConditionalFormatRule(5, {
         bold: true,
         fontFamily: "Georgia, serif",
@@ -8484,7 +8381,7 @@ describe("Spreadsheet DOM interactions", () => {
     await user.click(within(panel).getByRole("button", { name: "Save rule" }));
 
     await waitFor(() => {
-      const sheet = useSpreadsheetStore.getState().getActiveSheet();
+      const sheet = getActiveSheet();
       expect(sheet.conditionalFormats?.[0]?.format).toEqual({
         bold: true,
         fontFamily: "Georgia, serif",
@@ -8513,9 +8410,8 @@ describe("Spreadsheet DOM interactions", () => {
     const { container } = render(<Spreadsheet />);
 
     act(() => {
-      const store = useSpreadsheetStore.getState();
-      store.setCellInput(0, 0, "9");
-      store.setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
+      setCellInput(0, 0, "9");
+      setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
       addGreaterThanConditionalFormatRule(5, {
         bgColor: "#fce8e6",
         textColor: "#a50e0e",
@@ -8532,7 +8428,7 @@ describe("Spreadsheet DOM interactions", () => {
     await user.click(within(panel).getByRole("button", { name: "Save rule" }));
 
     await waitFor(() => {
-      const sheet = useSpreadsheetStore.getState().getActiveSheet();
+      const sheet = getActiveSheet();
       expect(sheet.conditionalFormats?.[0]?.format).toEqual({ bold: true });
       const effective = getEffectiveCellFormat(sheet, { row: 0, col: 0 }, sheet.cells["0,0"]?.format);
       expect(effective?.bold).toBe(true);
@@ -8546,9 +8442,8 @@ describe("Spreadsheet DOM interactions", () => {
     const { container } = render(<Spreadsheet />);
 
     act(() => {
-      const store = useSpreadsheetStore.getState();
-      store.setCellInput(0, 0, "9");
-      store.setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
+      setCellInput(0, 0, "9");
+      setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
       addGreaterThanConditionalFormatRule(5, {
         bgColor: "#fce8e6",
         textColor: "#a50e0e",
@@ -8565,14 +8460,14 @@ describe("Spreadsheet DOM interactions", () => {
     await user.click(within(panel).getByRole("button", { name: "Save rule" }));
 
     await waitFor(() => {
-      const sheet = useSpreadsheetStore.getState().getActiveSheet();
+      const sheet = getActiveSheet();
       expect(sheet.conditionalFormats?.[0]?.stopIfTrue).toBeUndefined();
     });
 
     await user.click(within(panel).getByRole("button", { name: "Duplicate rule Greater than 5" }));
 
     await waitFor(() => {
-      const sheet = useSpreadsheetStore.getState().getActiveSheet();
+      const sheet = getActiveSheet();
       expect(sheet.conditionalFormats).toHaveLength(2);
       expect(sheet.conditionalFormats?.[0]?.id).not.toBe(sheet.conditionalFormats?.[1]?.id);
       expect(sheet.conditionalFormats?.[1]?.condition).toEqual(sheet.conditionalFormats?.[0]?.condition);
@@ -8587,7 +8482,7 @@ describe("Spreadsheet DOM interactions", () => {
     const canvas = getGridCanvas(container);
 
     act(() => {
-      useSpreadsheetStore.getState().setCellInput(0, 0, "Hello");
+      setCellInput(0, 0, "Hello");
     });
 
     clickCell(container, 0, 0);
@@ -8596,7 +8491,7 @@ describe("Spreadsheet DOM interactions", () => {
     await user.click(within(container).getByRole("menuitemradio", { name: "Use text color #34a853" }));
 
     await waitFor(() => {
-      expect(useSpreadsheetStore.getState().getActiveSheet().cells["0,0"]?.format?.textColor).toBe("#34a853");
+      expect(getActiveSheet().cells["0,0"]?.format?.textColor).toBe("#34a853");
       expect(findLastCanvasTextOperation(canvas, "Hello")?.fillStyle).toBe("#34a853");
     });
 
@@ -8604,7 +8499,7 @@ describe("Spreadsheet DOM interactions", () => {
     await user.click(within(container).getByRole("menuitemradio", { name: "Use background color #fbbc04" }));
 
     await waitFor(() => {
-      expect(useSpreadsheetStore.getState().getActiveSheet().cells["0,0"]?.format?.bgColor).toBe("#fbbc04");
+      expect(getActiveSheet().cells["0,0"]?.format?.bgColor).toBe("#fbbc04");
       expect(findLastCanvasFillRectIndex(canvas, "#fbbc04")).toBeGreaterThanOrEqual(0);
     });
 
@@ -8612,7 +8507,7 @@ describe("Spreadsheet DOM interactions", () => {
     await user.click(within(container).getByRole("button", { name: "Reset" }));
 
     await waitFor(() => {
-      expect(useSpreadsheetStore.getState().getActiveSheet().cells["0,0"]?.format?.textColor).toBeUndefined();
+      expect(getActiveSheet().cells["0,0"]?.format?.textColor).toBeUndefined();
       expect(findLastCanvasTextOperation(canvas, "Hello")?.fillStyle).toBe("#000");
     });
 
@@ -8620,7 +8515,7 @@ describe("Spreadsheet DOM interactions", () => {
     await user.click(within(container).getByRole("button", { name: "Reset" }));
 
     await waitFor(() => {
-      expect(useSpreadsheetStore.getState().getActiveSheet().cells["0,0"]?.format?.bgColor).toBeUndefined();
+      expect(getActiveSheet().cells["0,0"]?.format?.bgColor).toBeUndefined();
     });
   });
 
@@ -8629,7 +8524,7 @@ describe("Spreadsheet DOM interactions", () => {
     const { container } = render(<Spreadsheet />);
 
     act(() => {
-      useSpreadsheetStore.getState().setCellInput(0, 0, "Hello");
+      setCellInput(0, 0, "Hello");
     });
 
     clickCell(container, 0, 0);
@@ -8640,7 +8535,7 @@ describe("Spreadsheet DOM interactions", () => {
     });
 
     await waitFor(() => {
-      expect(useSpreadsheetStore.getState().getActiveSheet().cells["0,0"]?.format?.textColor).toBe("#123456");
+      expect(getActiveSheet().cells["0,0"]?.format?.textColor).toBe("#123456");
       expect(useSpreadsheetStore.getState().customColors).toEqual(["#123456"]);
     });
 
@@ -8649,7 +8544,7 @@ describe("Spreadsheet DOM interactions", () => {
     await user.click(within(container).getByRole("menuitemradio", { name: "Use background color #123456" }));
 
     await waitFor(() => {
-      expect(useSpreadsheetStore.getState().getActiveSheet().cells["0,0"]?.format?.bgColor).toBe("#123456");
+      expect(getActiveSheet().cells["0,0"]?.format?.bgColor).toBe("#123456");
     });
   });
 
@@ -8659,7 +8554,7 @@ describe("Spreadsheet DOM interactions", () => {
     const { container } = render(<Spreadsheet />);
 
     act(() => {
-      useSpreadsheetStore.getState().setCellInput(0, 0, "Bonjour");
+      setCellInput(0, 0, "Bonjour");
     });
 
     clickCell(container, 0, 0);
@@ -8692,8 +8587,7 @@ describe("Spreadsheet DOM interactions", () => {
     const canvas = getGridCanvas(container);
 
     act(() => {
-      const store = useSpreadsheetStore.getState();
-      store.setCellInput(0, 0, "1000.12");
+      setCellInput(0, 0, "1000.12");
       formatSelectedCells({
         bold: true,
         bgColor: "#ff00ff",
@@ -8713,7 +8607,7 @@ describe("Spreadsheet DOM interactions", () => {
     await user.click(within(container).getByTestId("toolbar-clear-formatting"));
 
     await waitFor(() => {
-      const sheet = useSpreadsheetStore.getState().getActiveSheet();
+      const sheet = getActiveSheet();
       expect(sheet.cells["0,0"]?.input).toBe("1000.12");
       expect(sheet.cells["0,0"]?.format).toBeUndefined();
       expect(sheet.conditionalFormats ?? []).toEqual([]);
@@ -8729,8 +8623,7 @@ describe("Spreadsheet DOM interactions", () => {
     const { container } = render(<Spreadsheet />);
 
     act(() => {
-      const store = useSpreadsheetStore.getState();
-      store.setCellInput(0, 0, "1000.12");
+      setCellInput(0, 0, "1000.12");
       formatSelectedCells({
         bold: true,
         bgColor: "#ff00ff",
@@ -8744,7 +8637,7 @@ describe("Spreadsheet DOM interactions", () => {
     await user.click(within(container).getByTestId("toolbar-clear-all"));
 
     await waitFor(() => {
-      const sheet = useSpreadsheetStore.getState().getActiveSheet();
+      const sheet = getActiveSheet();
       expect(sheet.cells["0,0"]?.input).toBe("");
       expect(sheet.cells["0,0"]?.format).toBeUndefined();
       expect(sheet.conditionalFormats ?? []).toEqual([]);
@@ -8757,7 +8650,7 @@ describe("Spreadsheet DOM interactions", () => {
     const canvas = getGridCanvas(container);
 
     act(() => {
-      useSpreadsheetStore.getState().setSelection({ row: 0, col: 0 }, { row: 1, col: 0 });
+      setSelection({ row: 0, col: 0 }, { row: 1, col: 0 });
     });
 
     await waitFor(() => {
@@ -8774,10 +8667,9 @@ describe("Spreadsheet DOM interactions", () => {
     const canvas = getGridCanvas(container);
 
     act(() => {
-      const store = useSpreadsheetStore.getState();
-      store.setSelection({ row: 0, col: 0 }, { row: 1, col: 0 });
+      setSelection({ row: 0, col: 0 }, { row: 1, col: 0 });
       formatSelectedCells({ bgColor: "#ff00ff" });
-      store.setSelection({ row: 0, col: 1 }, { row: 0, col: 1 });
+      setSelection({ row: 0, col: 1 }, { row: 0, col: 1 });
     });
 
     await waitFor(() => {
@@ -8793,8 +8685,7 @@ describe("Spreadsheet DOM interactions", () => {
     const canvas = getGridCanvas(container);
 
     act(() => {
-      const store = useSpreadsheetStore.getState();
-      store.setSelection({ row: 0, col: 0 }, { row: 1, col: 0 });
+      setSelection({ row: 0, col: 0 }, { row: 1, col: 0 });
       formatSelectedCells({ bgColor: "#ff00ff" });
     });
 
@@ -8815,8 +8706,7 @@ describe("Spreadsheet DOM interactions", () => {
     const canvas = getGridCanvas(container);
 
     act(() => {
-      const store = useSpreadsheetStore.getState();
-      store.setCellInput(0, 0, "hello world");
+      setCellInput(0, 0, "hello world");
       setColumnWidth(0, 72);
     });
 
@@ -8837,32 +8727,31 @@ describe("Spreadsheet DOM interactions", () => {
         .filter((operation) => operation.text === "hello " || operation.text === "world");
       expect(wrappedOps).toHaveLength(2);
       expect(findLastCanvasTextOperation(canvas, "hello world")).toBeUndefined();
-      expect(useSpreadsheetStore.getState().getActiveSheet().cells["0,0"]?.format?.wrapStyle).toBe("wrap");
+      expect(getActiveSheet().cells["0,0"]?.format?.wrapStyle).toBe("wrap");
     });
 
     await user.click(wrapButton);
     await user.click(within(container).getByRole("menuitemradio", { name: "Clip" }));
-    expect(useSpreadsheetStore.getState().getActiveSheet().cells["0,0"]?.format?.wrapStyle).toBe("clip");
+    expect(getActiveSheet().cells["0,0"]?.format?.wrapStyle).toBe("clip");
   });
 
   it("auto-expands the row immediately when switching a long cell to wrap", async () => {
     render(<Spreadsheet />);
 
     act(() => {
-      const store = useSpreadsheetStore.getState();
-      store.setCellInput(0, 0, "hello world");
+      setCellInput(0, 0, "hello world");
       setColumnWidth(0, 72);
-      store.setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
+      setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
     });
 
-    expect(useSpreadsheetStore.getState().getActiveSheet().rowHeights[0]).toBeUndefined();
+    expect(getActiveSheet().rowHeights[0]).toBeUndefined();
 
     act(() => {
       formatSelectedCells({ wrapStyle: "wrap" });
     });
 
     await waitFor(() => {
-      expect(useSpreadsheetStore.getState().getActiveSheet().rowHeights[0]).toBe(52);
+      expect(getActiveSheet().rowHeights[0]).toBe(52);
     });
   });
 
@@ -8870,15 +8759,14 @@ describe("Spreadsheet DOM interactions", () => {
     render(<Spreadsheet />);
 
     act(() => {
-      const store = useSpreadsheetStore.getState();
-      store.setCellInput(0, 0, "hello world");
+      setCellInput(0, 0, "hello world");
       setColumnWidth(0, 48);
-      store.setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
+      setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
       formatSelectedCells({ wrapStyle: "wrap" });
     });
 
     await waitFor(() => {
-      expect(useSpreadsheetStore.getState().getActiveSheet().rowHeights[0]).toBe(72);
+      expect(getActiveSheet().rowHeights[0]).toBe(72);
     });
 
     act(() => {
@@ -8886,7 +8774,7 @@ describe("Spreadsheet DOM interactions", () => {
     });
 
     await waitFor(() => {
-      expect(useSpreadsheetStore.getState().getActiveSheet().rowHeights[0]).toBe(52);
+      expect(getActiveSheet().rowHeights[0]).toBe(52);
     });
   });
 
@@ -8894,15 +8782,14 @@ describe("Spreadsheet DOM interactions", () => {
     render(<Spreadsheet />);
 
     act(() => {
-      const store = useSpreadsheetStore.getState();
-      store.setCellInput(0, 0, "hello world");
+      setCellInput(0, 0, "hello world");
       setColumnWidth(0, 72);
-      store.setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
+      setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
       formatSelectedCells({ wrapStyle: "wrap" });
     });
 
     await waitFor(() => {
-      expect(useSpreadsheetStore.getState().getActiveSheet().rowHeights[0]).toBe(52);
+      expect(getActiveSheet().rowHeights[0]).toBe(52);
     });
 
     act(() => {
@@ -8910,7 +8797,7 @@ describe("Spreadsheet DOM interactions", () => {
     });
 
     await waitFor(() => {
-      expect(useSpreadsheetStore.getState().getActiveSheet().rowHeights[0]).toBe(68);
+      expect(getActiveSheet().rowHeights[0]).toBe(68);
     });
   });
 
@@ -8918,19 +8805,18 @@ describe("Spreadsheet DOM interactions", () => {
     render(<Spreadsheet />);
 
     act(() => {
-      const store = useSpreadsheetStore.getState();
-      store.setCellInput(0, 0, "Hello");
-      store.setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
+      setCellInput(0, 0, "Hello");
+      setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
     });
 
-    expect(useSpreadsheetStore.getState().getActiveSheet().rowHeights[0]).toBeUndefined();
+    expect(getActiveSheet().rowHeights[0]).toBeUndefined();
 
     act(() => {
       formatSelectedCells({ fontSize: 24 });
     });
 
     await waitFor(() => {
-      expect(useSpreadsheetStore.getState().getActiveSheet().rowHeights[0]).toBe(41);
+      expect(getActiveSheet().rowHeights[0]).toBe(41);
     });
   });
 
@@ -8938,9 +8824,8 @@ describe("Spreadsheet DOM interactions", () => {
     const { container } = render(<Spreadsheet />);
 
     act(() => {
-      const store = useSpreadsheetStore.getState();
-      store.setCellInput(0, 0, "Hello");
-      store.setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
+      setCellInput(0, 0, "Hello");
+      setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
       formatSelectedCells({
         align: "right",
         bold: true,
@@ -8971,8 +8856,7 @@ describe("Spreadsheet DOM interactions", () => {
     const { container } = render(<Spreadsheet />);
 
     act(() => {
-      const store = useSpreadsheetStore.getState();
-      store.setCellInput(0, 0, "hello world again");
+      setCellInput(0, 0, "hello world again");
       doubleClickCell({ row: 0, col: 0 });
     });
 
@@ -8989,10 +8873,9 @@ describe("Spreadsheet DOM interactions", () => {
     const { container } = render(<Spreadsheet />);
 
     act(() => {
-      const store = useSpreadsheetStore.getState();
-      store.setCellInput(0, 0, "salut");
+      setCellInput(0, 0, "salut");
       setRowHeight(0, 60);
-      store.setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
+      setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
       formatSelectedCells({ verticalAlign: "top" });
       doubleClickCell({ row: 0, col: 0 });
     });
@@ -9020,8 +8903,7 @@ describe("Spreadsheet DOM interactions", () => {
     const { container } = render(<Spreadsheet />);
 
     act(() => {
-      const store = useSpreadsheetStore.getState();
-      store.setCellInput(0, 0, "salut");
+      setCellInput(0, 0, "salut");
       setRowHeight(0, 60);
       doubleClickCell({ row: 0, col: 0 });
     });
@@ -9049,7 +8931,7 @@ describe("Spreadsheet DOM interactions", () => {
     await user.keyboard("{Enter}");
 
     await waitFor(() => {
-      expect(useSpreadsheetStore.getState().getActiveSheet().rowHeights[0]).toBe(52);
+      expect(getActiveSheet().rowHeights[0]).toBe(52);
     });
   });
 
@@ -9058,7 +8940,7 @@ describe("Spreadsheet DOM interactions", () => {
     const canvas = getGridCanvas(container);
 
     act(() => {
-      useSpreadsheetStore.getState().setCellInput(0, 0, "Hello");
+      setCellInput(0, 0, "Hello");
     });
 
     await waitFor(() => {
@@ -9073,9 +8955,8 @@ describe("Spreadsheet DOM interactions", () => {
     const canvas = getGridCanvas(container);
 
     act(() => {
-      const store = useSpreadsheetStore.getState();
-      store.setCellInput(0, 0, "Hello");
-      store.setCellInput(0, 1, "yyy");
+      setCellInput(0, 0, "Hello");
+      setCellInput(0, 1, "yyy");
     });
 
     await waitFor(() => {

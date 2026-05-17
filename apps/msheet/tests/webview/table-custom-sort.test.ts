@@ -19,22 +19,25 @@ test("sorts a table with multiple keys from the toolbar dialog in a real browser
     await navigateEnglishSpreadsheet(view);
     await view.evaluate(`(async () => {
       const { useSpreadsheetStore } = await import('/src/store/spreadsheet-store.ts');
-      const store = useSpreadsheetStore.getState();
-      store.setCellInput(0, 0, 'Region');
-      store.setCellInput(0, 1, 'Product');
-      store.setCellInput(0, 2, 'Qty');
-      store.setCellInput(1, 0, 'West');
-      store.setCellInput(1, 1, 'Tea');
-      store.setCellInput(1, 2, '1');
-      store.setCellInput(2, 0, 'East');
-      store.setCellInput(2, 1, 'Pear');
-      store.setCellInput(2, 2, '2');
-      store.setCellInput(2, 4, 'outside');
-      store.setCellInput(3, 0, 'East');
-      store.setCellInput(3, 1, 'Banana');
-      store.setCellInput(3, 2, '5');
-      store.createTableFromReference('A1:C4', true);
-      store.setActiveCell({ row: 1, col: 0 });
+      const { getActiveSheet, getCellData, setCellInput } = await import('/src/store/cell-model.ts');
+      const { setActiveCell, setSelection } = await import('/src/store/selection-model.ts');
+      const { setTableColumnTotal } = await import('/src/store/table-structure-model.ts');
+      const { createTableFromReference } = await import('/src/store/create-table-dialog-model.ts');
+      setCellInput(0, 0, 'Region');
+      setCellInput(0, 1, 'Product');
+      setCellInput(0, 2, 'Qty');
+      setCellInput(1, 0, 'West');
+      setCellInput(1, 1, 'Tea');
+      setCellInput(1, 2, '1');
+      setCellInput(2, 0, 'East');
+      setCellInput(2, 1, 'Pear');
+      setCellInput(2, 2, '2');
+      setCellInput(2, 4, 'outside');
+      setCellInput(3, 0, 'East');
+      setCellInput(3, 1, 'Banana');
+      setCellInput(3, 2, '5');
+      createTableFromReference('A1:C4', true);
+      setActiveCell({ row: 1, col: 0 });
     })()`);
 
     await waitForExpression(
@@ -118,15 +121,18 @@ test("sorts a table with multiple keys from the toolbar dialog in a real browser
       view,
       `(async () => {
         const { useSpreadsheetStore } = await import('/src/store/spreadsheet-store.ts');
+      const { getActiveSheet, getCellData, setCellInput } = await import('/src/store/cell-model.ts');
+      const { setActiveCell, setSelection } = await import('/src/store/selection-model.ts');
+      const { setTableColumnTotal } = await import('/src/store/table-structure-model.ts');
         const state = useSpreadsheetStore.getState();
         const table = Object.values(state.tables)[0];
         return JSON.stringify({
           rows: [1, 2, 3].map((row) => ({
-            region: state.getCellData(state.activeSheetId, row, 0)?.input ?? null,
-            product: state.getCellData(state.activeSheetId, row, 1)?.input ?? null,
-            qty: state.getCellData(state.activeSheetId, row, 2)?.input ?? null,
+            region: getCellData(state.activeSheetId, row, 0)?.input ?? null,
+            product: getCellData(state.activeSheetId, row, 1)?.input ?? null,
+            qty: getCellData(state.activeSheetId, row, 2)?.input ?? null,
           })),
-          outside: state.getCellData(state.activeSheetId, 2, 4)?.input ?? null,
+          outside: getCellData(state.activeSheetId, 2, 4)?.input ?? null,
           sort: table?.filter?.sort ?? null,
           dialogOpen: !!document.querySelector('[data-testid="sort-table-dialog"]'),
         });

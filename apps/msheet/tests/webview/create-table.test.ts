@@ -10,8 +10,9 @@ import {
   setCellInputFromStore,
   waitForExpression,
   waitForSelection,
+  COL_HEADER_HEIGHT,
+  ROW_HEADER_WIDTH,
 } from "./harness";
-import { COL_HEADER_HEIGHT, ROW_HEADER_WIDTH } from "../../src/ui/layout/grid-constants";
 
 test("creates a table from the Create Table dialog in a real browser", async () => {
   await ensureWebviewTmpDir();
@@ -64,6 +65,9 @@ test("creates a table from the Create Table dialog in a real browser", async () 
       view,
       `(async () => {
         const { useSpreadsheetStore } = await import('/src/store/spreadsheet-store.ts');
+      const { getActiveSheet, getCellData, setCellInput } = await import('/src/store/cell-model.ts');
+      const { setActiveCell, setSelection } = await import('/src/store/selection-model.ts');
+      const { setTableColumnTotal } = await import('/src/store/table-structure-model.ts');
         const table = Object.values(useSpreadsheetStore.getState().tables)[0];
         return table ? JSON.stringify({
           name: table.name,
@@ -144,19 +148,24 @@ test("restores table metadata after a real browser reload", async () => {
 
     await view.evaluate(`(async () => {
       const { useSpreadsheetStore } = await import('/src/store/spreadsheet-store.ts');
-      const store = useSpreadsheetStore.getState();
+      const { getActiveSheet, getCellData, setCellInput } = await import('/src/store/cell-model.ts');
+      const { setActiveCell, setSelection } = await import('/src/store/selection-model.ts');
+      const { setTableColumnTotal } = await import('/src/store/table-structure-model.ts');
+      const { createTableFromReference } = await import('/src/store/create-table-dialog-model.ts');
+      const { dispatchFilterHeaderMenuCommand } = await import('/src/store/filter-header-menu-command-model.ts');
+      const { setTableStyleOptions, setTableTotalRow } = await import('/src/store/toolbar-table-model.ts');
 
-      store.setCellInput(0, 0, 'Product');
-      store.setCellInput(0, 1, 'Qty');
-      store.setCellInput(0, 2, 'Price');
-      store.setCellInput(0, 3, 'Amount');
-      store.setCellInput(1, 0, 'Tea');
-      store.setCellInput(1, 1, '2');
-      store.setCellInput(1, 2, '5');
-      store.setCellInput(2, 0, 'Coffee');
-      store.setCellInput(2, 1, '3');
-      store.setCellInput(2, 2, '7');
-      const result = store.createTableFromReference('A1:D3', true);
+      setCellInput(0, 0, 'Product');
+      setCellInput(0, 1, 'Qty');
+      setCellInput(0, 2, 'Price');
+      setCellInput(0, 3, 'Amount');
+      setCellInput(1, 0, 'Tea');
+      setCellInput(1, 1, '2');
+      setCellInput(1, 2, '5');
+      setCellInput(2, 0, 'Coffee');
+      setCellInput(2, 1, '3');
+      setCellInput(2, 2, '7');
+      const result = createTableFromReference('A1:D3', true);
       if (!result.ok) {
         throw new Error('Expected table creation to succeed.');
       }
@@ -166,25 +175,28 @@ test("restores table metadata after a real browser reload", async () => {
         throw new Error('Expected created table.');
       }
 
-      store.setCellInput(1, 3, '=[@Qty]*[@Price]');
-      store.setTableTotalRow(table.id, true);
-      store.setTableColumnTotal(table.id, 3, 'sum');
-      store.setTableStyleOptions(table.id, {
+      setCellInput(1, 3, '=[@Qty]*[@Price]');
+      setTableTotalRow(table.id, true);
+      setTableColumnTotal(table.id, 3, 'sum');
+      setTableStyleOptions(table.id, {
         bandedRows: false,
         bandedColumns: true,
         firstColumn: true,
         lastColumn: true,
       });
-      store.sortFilterTargetByColumn(
-        { kind: 'table', sheetId: store.activeSheetId, tableId: table.id },
-        1,
-        'desc',
-      );
-      store.setFilterTargetColumnCriterion(
-        { kind: 'table', sheetId: store.activeSheetId, tableId: table.id },
-        0,
-        { type: 'equals', value: 'Coffee' },
-      );
+      const filterTarget = { kind: 'table', sheetId: table.sheetId, tableId: table.id };
+      dispatchFilterHeaderMenuCommand({
+        kind: 'sortByColumn',
+        filterTarget,
+        col: 1,
+        order: 'desc',
+      });
+      dispatchFilterHeaderMenuCommand({
+        kind: 'setFilterCriterion',
+        filterTarget,
+        col: 0,
+        criterion: { type: 'equals', value: 'Coffee' },
+      });
     })()`);
 
     await waitForExpression(
@@ -219,6 +231,9 @@ test("restores table metadata after a real browser reload", async () => {
       view,
       `(async () => {
         const { useSpreadsheetStore } = await import('/src/store/spreadsheet-store.ts');
+      const { getActiveSheet, getCellData, setCellInput } = await import('/src/store/cell-model.ts');
+      const { setActiveCell, setSelection } = await import('/src/store/selection-model.ts');
+      const { setTableColumnTotal } = await import('/src/store/table-structure-model.ts');
         const state = useSpreadsheetStore.getState();
         const table = Object.values(state.tables)[0];
         const toolbarOptions = document.querySelector('[data-testid="toolbar-table-options"]');
@@ -231,10 +246,10 @@ test("restores table metadata after a real browser reload", async () => {
           calculatedFormula: table.columns[3]?.calculatedFormula ?? null,
           total: table.columns[3]?.total ?? null,
           filter: table.filter ?? null,
-          amountRow1: state.getCellData(state.activeSheetId, 1, 3)?.input ?? null,
-          amountRow2: state.getCellData(state.activeSheetId, 2, 3)?.input ?? null,
-          totalInput: state.getCellData(state.activeSheetId, 3, 3)?.input ?? null,
-          filteredRows: state.getActiveSheet().filteredRows,
+          amountRow1: getCellData(state.activeSheetId, 1, 3)?.input ?? null,
+          amountRow2: getCellData(state.activeSheetId, 2, 3)?.input ?? null,
+          totalInput: getCellData(state.activeSheetId, 3, 3)?.input ?? null,
+          filteredRows: getActiveSheet().filteredRows,
           toolbarEnabled: toolbarOptions instanceof HTMLButtonElement && !toolbarOptions.disabled,
           productFilterButton: productFilterButton instanceof HTMLElement,
           qtyHeaderSorted: qtyFilterButton instanceof HTMLElement
