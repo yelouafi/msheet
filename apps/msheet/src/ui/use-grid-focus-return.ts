@@ -1,5 +1,5 @@
 import { useCallback } from "react";
-import { useSpreadsheetStore } from "../store/spreadsheet-store";
+import { focusGrid } from "../store/grid-interaction-model";
 
 function focusGridElement() {
   const grid = document.querySelector('[data-testid="grid-root"]');
@@ -9,10 +9,8 @@ function focusGridElement() {
 }
 
 export function useGridFocusReturn() {
-  const focusGrid = useSpreadsheetStore((state) => state.focusGrid);
-
   return useCallback(() => {
     focusGrid();
     requestAnimationFrame(focusGridElement);
-  }, [focusGrid]);
+  }, []);
 }

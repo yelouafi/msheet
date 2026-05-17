@@ -18,3 +18,7 @@ export function handleGridKey(input: KeyInput): boolean {
   }
   return handled;
 }
+
+export function focusGrid(): void {
+  interaction.focusGrid();
+}

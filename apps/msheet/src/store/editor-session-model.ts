@@ -1,4 +1,5 @@
 import { interaction, session, type EditorSurface, type KeyInput } from "./spreadsheet-runtime";
+import type { CellCoord } from "@msheet/session";
 
 export function startEditing(initialValue?: string): void {
   session.startEditing(initialValue);
@@ -26,6 +27,12 @@ export function setEditorSelection(
 
 export function commitEdit(): void {
   session.commitEdit();
+  session.dismissClipboardOverlay();
+}
+
+export function doubleClickCell(coord: CellCoord): void {
+  session.doubleClickCell(coord);
+  interaction.focusEditor();
   session.dismissClipboardOverlay();
 }
 

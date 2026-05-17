@@ -10,6 +10,7 @@ import { initializeSpreadsheetStore, resetSpreadsheetStore, useSpreadsheetStore 
 import { getFormulaAssistState, setFormulaAutocompleteIndex } from "../../store/formula-assist-model";
 import {
   commitEdit,
+  doubleClickCell,
   setEditorSelection,
   startEditing,
 } from "../../store/editor-session-model";
@@ -4452,7 +4453,7 @@ describe("Spreadsheet DOM interactions", () => {
       store.setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
       expect(store.defineNamedRange("HT")).toBe(true);
       store.setCellInput(0, 1, '=IF(HT>100, "gt 100", "lt 100")');
-      store.doubleClickCell({ row: 0, col: 1 });
+      doubleClickCell({ row: 0, col: 1 });
     });
 
     const editor = within(getGrid(container)).getByLabelText("Cell editor") as HTMLTextAreaElement;
@@ -8920,7 +8921,7 @@ describe("Spreadsheet DOM interactions", () => {
         fontSize: 18,
         textColor: "#123456",
       });
-      store.doubleClickCell({ row: 0, col: 0 });
+      doubleClickCell({ row: 0, col: 0 });
     });
 
     const editor = within(getGrid(container)).getByLabelText("Cell editor") as HTMLTextAreaElement;
@@ -8942,7 +8943,7 @@ describe("Spreadsheet DOM interactions", () => {
     act(() => {
       const store = useSpreadsheetStore.getState();
       store.setCellInput(0, 0, "hello world again");
-      store.doubleClickCell({ row: 0, col: 0 });
+      doubleClickCell({ row: 0, col: 0 });
     });
 
     const editor = within(getGrid(container)).getByLabelText("Cell editor") as HTMLTextAreaElement;
@@ -8963,7 +8964,7 @@ describe("Spreadsheet DOM interactions", () => {
       store.setRowHeight(0, 60);
       store.setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
       store.formatSelectedCells({ verticalAlign: "top" });
-      store.doubleClickCell({ row: 0, col: 0 });
+      doubleClickCell({ row: 0, col: 0 });
     });
 
     let editor = within(getGrid(container)).getByLabelText("Cell editor") as HTMLTextAreaElement;
@@ -8976,7 +8977,7 @@ describe("Spreadsheet DOM interactions", () => {
       const store = useSpreadsheetStore.getState();
       commitEdit();
       store.formatSelectedCells({ verticalAlign: "bottom" });
-      store.doubleClickCell({ row: 0, col: 0 });
+      doubleClickCell({ row: 0, col: 0 });
     });
 
     editor = within(getGrid(container)).getByLabelText("Cell editor") as HTMLTextAreaElement;
@@ -8993,7 +8994,7 @@ describe("Spreadsheet DOM interactions", () => {
       const store = useSpreadsheetStore.getState();
       store.setCellInput(0, 0, "salut");
       store.setRowHeight(0, 60);
-      store.doubleClickCell({ row: 0, col: 0 });
+      doubleClickCell({ row: 0, col: 0 });
     });
 
     const editor = within(getGrid(container)).getByLabelText("Cell editor") as HTMLTextAreaElement;

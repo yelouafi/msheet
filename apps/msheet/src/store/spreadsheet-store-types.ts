@@ -204,17 +204,8 @@ export interface SpreadsheetStore {
   autofillSelectionTo: (coord: CellCoord) => void;
 
   // Editing actions
-  cancelEdit: () => void;
-  focusGrid: () => void;
-  focusEditor: (start?: number, end?: number) => void;
-  insertText: (text: string) => void;
-  getSelectionLabel: () => string;
   getSelectionNameBoxLabel: () => string;
   getCreateTableRangeLabel: () => string;
-  pointerDownOnCell: (coord: CellCoord, shift?: boolean, additive?: boolean) => void;
-  pointerMoveToCell: (coord: CellCoord) => void;
-  pointerUp: () => void;
-  doubleClickCell: (coord: CellCoord) => void;
 
   // Sheet actions
   addSheet: () => void;
