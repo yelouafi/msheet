@@ -81,8 +81,6 @@ export interface SpreadsheetStore {
     columnIdOrIndex: string | number,
     totalFunction: SpreadsheetTableTotalFunction,
   ) => SpreadsheetTable | null;
-  canEditActiveTableRows: () => boolean;
-  canEditActiveTableColumns: () => boolean;
 
   // Selection actions
   setActiveCell: (coord: CellCoord) => void;
@@ -90,26 +88,6 @@ export interface SpreadsheetStore {
   addSelectionRange: (anchor: CellCoord, extent?: CellCoord) => void;
   extendSelection: (extent: CellCoord) => void;
   autofillSelectionTo: (coord: CellCoord) => void;
-
-  // Resize actions
-  setColumnWidth: (col: number, width: number) => void;
-  setRowHeight: (row: number, height: number) => void;
-  hideRows: () => void;
-  showHiddenRows: () => void;
-  hideColumns: () => void;
-  showHiddenColumns: () => void;
-  insertRowsAbove: () => void;
-  insertRowsBelow: () => void;
-  deleteRows: () => void;
-  insertTableRowsAbove: () => void;
-  insertTableRowsBelow: () => void;
-  deleteTableRows: () => void;
-  insertTableColumnsLeft: () => void;
-  insertTableColumnsRight: () => void;
-  deleteTableColumns: () => void;
-  insertColumnsLeft: () => void;
-  insertColumnsRight: () => void;
-  deleteColumns: () => void;
 
   // Helpers
   getActiveSheet: () => Worksheet;

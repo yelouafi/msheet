@@ -366,7 +366,7 @@ const appUiFacadeRules = [
       "apps/msheet/src/store/filter-header-menu-command-model.ts",
       "apps/msheet/src/store/spreadsheet-store.ts",
       "apps/msheet/src/store/spreadsheet-store-cell-actions.ts",
-      "apps/msheet/src/store/spreadsheet-store-structure-actions.ts",
+      "apps/msheet/src/store/structure-model.ts",
     ],
     forbiddenImports: [
       "@msheet/formula-packs-full-preset",
@@ -406,7 +406,6 @@ const appUiFacadeRules = [
       "./selectors",
       "./spreadsheet-store",
       "./spreadsheet-store-cell-actions",
-      "./spreadsheet-store-structure-actions",
       "./spreadsheet-store-types",
     ],
   },

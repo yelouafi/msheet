@@ -12,7 +12,6 @@ import type {
   SpreadsheetStoreSnapshot,
 } from "./spreadsheet-store-types";
 import { createSpreadsheetStoreCellActions } from "./spreadsheet-store-cell-actions";
-import { createSpreadsheetStoreStructureActions } from "./spreadsheet-store-structure-actions";
 import {
   getDisplayLanguage,
   resetDisplayLanguage,
@@ -99,7 +98,5 @@ export const useSpreadsheetStore = create<SpreadsheetStore>((set, _get) => {
     ...composeStoreState(),
 
     ...createSpreadsheetStoreCellActions(hideClipboardOverlay),
-
-    ...createSpreadsheetStoreStructureActions(hideClipboardOverlay),
   };
 });

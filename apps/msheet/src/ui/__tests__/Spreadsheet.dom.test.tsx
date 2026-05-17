@@ -40,6 +40,12 @@ import {
   setEditorSelection,
   startEditing,
 } from "../../store/editor-session-model";
+import {
+  hideColumns,
+  hideRows,
+  setColumnWidth,
+  setRowHeight,
+} from "../../store/structure-model";
 import { DEFAULT_COL_WIDTH, DEFAULT_ROW_HEIGHT, MIN_ROW_HEIGHT } from "@msheet/core/spreadsheet-defaults";
 import type { PersistenceAdapter, PersistedState } from "@msheet/workbook";
 import { DEFAULT_GRID_RENDER_SURFACE_CHROME } from "../spreadsheet-ui-renderer";
@@ -4682,7 +4688,7 @@ describe("Spreadsheet DOM interactions", () => {
     const grid = getGrid(container);
 
     act(() => {
-      useSpreadsheetStore.getState().setRowHeight(0, 40);
+      setRowHeight(0, 40);
     });
 
     clickCell(container, 0, 0);
@@ -5164,7 +5170,7 @@ describe("Spreadsheet DOM interactions", () => {
     act(() => {
       const store = useSpreadsheetStore.getState();
       store.setCellInput(0, 0, "A somewhat longer value");
-      store.setColumnWidth(0, 260);
+      setColumnWidth(0, 260);
     });
 
     doubleClickColumnResizeHandle(container, 0);
@@ -5192,8 +5198,8 @@ describe("Spreadsheet DOM interactions", () => {
       store.setSelection({ row: 0, col: 1 }, { row: 19, col: 2 });
       store.setCellInput(0, 1, "ABCDEFGHIJKLM");
       store.setCellInput(0, 2, "ABCDEFGHIJKLMNOPQRST");
-      store.setColumnWidth(1, 260);
-      store.setColumnWidth(2, 260);
+      setColumnWidth(1, 260);
+      setColumnWidth(2, 260);
     });
 
     doubleClickColumnResizeHandle(container, 1);
@@ -5209,7 +5215,7 @@ describe("Spreadsheet DOM interactions", () => {
     act(() => {
       const store = useSpreadsheetStore.getState();
       store.setCellInput(0, 0, "Row content");
-      store.setRowHeight(0, 60);
+      setRowHeight(0, 60);
     });
 
     doubleClickRowResizeHandle(container, 0);
@@ -5225,8 +5231,8 @@ describe("Spreadsheet DOM interactions", () => {
       store.setSelection({ row: 1, col: 0 }, { row: 2, col: 9 });
       store.setCellInput(1, 0, "Row content");
       store.setCellInput(2, 0, "line1\nline2");
-      store.setRowHeight(1, 60);
-      store.setRowHeight(2, 60);
+      setRowHeight(1, 60);
+      setRowHeight(2, 60);
     });
 
     doubleClickRowResizeHandle(container, 1);
@@ -5575,7 +5581,7 @@ describe("Spreadsheet DOM interactions", () => {
     act(() => {
       const store = useSpreadsheetStore.getState();
       store.setSelection({ row: 0, col: 2 }, { row: 19, col: 2 });
-      store.hideColumns();
+      hideColumns();
     });
 
     await waitFor(() => {
@@ -5593,7 +5599,7 @@ describe("Spreadsheet DOM interactions", () => {
       store.setActiveCell({ row: 1, col: 3 });
       applyBorderPreset("left");
       store.setSelection({ row: 0, col: 2 }, { row: 19, col: 2 });
-      store.hideColumns();
+      hideColumns();
     });
 
     await waitFor(() => {
@@ -5627,7 +5633,7 @@ describe("Spreadsheet DOM interactions", () => {
     act(() => {
       const store = useSpreadsheetStore.getState();
       store.setSelection({ row: 2, col: 0 }, { row: 2, col: 9 });
-      store.hideRows();
+      hideRows();
     });
 
     await waitFor(() => {
@@ -5645,7 +5651,7 @@ describe("Spreadsheet DOM interactions", () => {
       store.setActiveCell({ row: 3, col: 1 });
       applyBorderPreset("top");
       store.setSelection({ row: 2, col: 0 }, { row: 2, col: 9 });
-      store.hideRows();
+      hideRows();
     });
 
     await waitFor(() => {
@@ -6621,7 +6627,7 @@ describe("Spreadsheet DOM interactions", () => {
     act(() => {
       const store = useSpreadsheetStore.getState();
       store.setCellInput(0, 0, "Hello");
-      store.setRowHeight(0, 60);
+      setRowHeight(0, 60);
     });
 
     clickCell(container, 0, 0);
@@ -8811,7 +8817,7 @@ describe("Spreadsheet DOM interactions", () => {
     act(() => {
       const store = useSpreadsheetStore.getState();
       store.setCellInput(0, 0, "hello world");
-      store.setColumnWidth(0, 72);
+      setColumnWidth(0, 72);
     });
 
     clickCell(container, 0, 0);
@@ -8845,7 +8851,7 @@ describe("Spreadsheet DOM interactions", () => {
     act(() => {
       const store = useSpreadsheetStore.getState();
       store.setCellInput(0, 0, "hello world");
-      store.setColumnWidth(0, 72);
+      setColumnWidth(0, 72);
       store.setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
     });
 
@@ -8866,7 +8872,7 @@ describe("Spreadsheet DOM interactions", () => {
     act(() => {
       const store = useSpreadsheetStore.getState();
       store.setCellInput(0, 0, "hello world");
-      store.setColumnWidth(0, 48);
+      setColumnWidth(0, 48);
       store.setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
       formatSelectedCells({ wrapStyle: "wrap" });
     });
@@ -8876,7 +8882,7 @@ describe("Spreadsheet DOM interactions", () => {
     });
 
     act(() => {
-      useSpreadsheetStore.getState().setColumnWidth(0, 72);
+      setColumnWidth(0, 72);
     });
 
     await waitFor(() => {
@@ -8890,7 +8896,7 @@ describe("Spreadsheet DOM interactions", () => {
     act(() => {
       const store = useSpreadsheetStore.getState();
       store.setCellInput(0, 0, "hello world");
-      store.setColumnWidth(0, 72);
+      setColumnWidth(0, 72);
       store.setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
       formatSelectedCells({ wrapStyle: "wrap" });
     });
@@ -8985,7 +8991,7 @@ describe("Spreadsheet DOM interactions", () => {
     act(() => {
       const store = useSpreadsheetStore.getState();
       store.setCellInput(0, 0, "salut");
-      store.setRowHeight(0, 60);
+      setRowHeight(0, 60);
       store.setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
       formatSelectedCells({ verticalAlign: "top" });
       doubleClickCell({ row: 0, col: 0 });
@@ -9016,7 +9022,7 @@ describe("Spreadsheet DOM interactions", () => {
     act(() => {
       const store = useSpreadsheetStore.getState();
       store.setCellInput(0, 0, "salut");
-      store.setRowHeight(0, 60);
+      setRowHeight(0, 60);
       doubleClickCell({ row: 0, col: 0 });
     });
 
@@ -9034,7 +9040,7 @@ describe("Spreadsheet DOM interactions", () => {
     const grid = getGrid(container);
 
     act(() => {
-      useSpreadsheetStore.getState().setColumnWidth(0, 72);
+      setColumnWidth(0, 72);
       formatSelectedCells({ wrapStyle: "wrap" });
     });
 
