@@ -12,7 +12,6 @@ type SpreadsheetStoreClipboardActions = Pick<
   | "insertClipboardCells"
   | "pasteText"
   | "pasteClipboardPayload"
-  | "pasteSpecial"
 >;
 
 export function createSpreadsheetStoreClipboardActions(): SpreadsheetStoreClipboardActions {
@@ -26,6 +25,5 @@ export function createSpreadsheetStoreClipboardActions(): SpreadsheetStoreClipbo
     pasteText: (text) => session.pasteText(text),
     pasteClipboardPayload: (payload) => session.pasteClipboardPayload(payload),
     insertClipboardCells: (shift) => session.insertClipboardCells(shift),
-    pasteSpecial: (mode) => session.pasteSpecial(mode),
   };
 }

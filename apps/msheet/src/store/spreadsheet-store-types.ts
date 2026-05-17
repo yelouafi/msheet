@@ -9,7 +9,6 @@ import type {
   SessionState,
   SpreadsheetClipboardInsertShift,
   SpreadsheetClipboardPayload,
-  SpreadsheetPasteSpecialMode,
   SpreadsheetTable,
   SpreadsheetTableRemoveDuplicatesResult,
   SpreadsheetTableSortKey,
@@ -155,7 +154,6 @@ export interface SpreadsheetStore {
   pasteText: (text: string) => void;
   pasteClipboardPayload: (payload: SpreadsheetClipboardPayload) => void;
   insertClipboardCells: (shift?: SpreadsheetClipboardInsertShift) => void;
-  pasteSpecial: (mode: SpreadsheetPasteSpecialMode) => void;
 
   // Helpers
   getActiveSheet: () => Worksheet;
