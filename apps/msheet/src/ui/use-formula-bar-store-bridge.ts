@@ -1,70 +1,34 @@
-import {
-  useFormulaAutocomplete,
-  useFormulaSignatureHelp,
-  useFormulaSignatureOptionIndex,
-} from "../store/formula-editor-selectors";
+import { getFormulaAssistModel } from "../store/formula-assist-model";
 import { useSpreadsheetStore } from "../store/spreadsheet-store";
 
 export function useFormulaBarStoreBridge() {
-  const editingCell = useSpreadsheetStore((state) => state.editingCell);
-  const editValue = useSpreadsheetStore((state) => state.editValue);
-  const activeSheetId = useSpreadsheetStore((state) => state.activeSheetId);
-  const editingSheetId = useSpreadsheetStore((state) => state.editingSheetId);
-  const keyboardTarget = useSpreadsheetStore((state) => state.keyboardTarget);
-  const displayLanguage = useSpreadsheetStore((state) => state.displayLanguage);
-  const displayValue = useSpreadsheetStore((state) => state.getFormulaBarDisplayValue());
-  const nameBoxDisplay = useSpreadsheetStore((state) => state.getSelectionNameBoxLabel());
-  const argumentSeparator = useSpreadsheetStore((state) => state.getFormulaArgumentSeparator());
-  const defineNamedRange = useSpreadsheetStore((state) => state.defineNamedRange);
-  const goTo = useSpreadsheetStore((state) => state.goTo);
-  const setEditValue = useSpreadsheetStore((state) => state.setEditValue);
-  const editorSelectionStart = useSpreadsheetStore((state) => state.editorSelectionStart);
-  const editorSelectionEnd = useSpreadsheetStore((state) => state.editorSelectionEnd);
-  const setEditorSelection = useSpreadsheetStore((state) => state.setEditorSelection);
-  const setFormulaAutocompleteIndex = useSpreadsheetStore(
-    (state) => state.setFormulaAutocompleteIndex,
-  );
-  const applyFormulaAutocomplete = useSpreadsheetStore(
-    (state) => state.applyFormulaAutocomplete,
-  );
-  const applyFormulaSignatureOption = useSpreadsheetStore(
-    (state) => state.applyFormulaSignatureOption,
-  );
-  const setFormulaSignatureOptionIndex = useSpreadsheetStore(
-    (state) => state.setFormulaSignatureOptionIndex,
-  );
-  const startEditing = useSpreadsheetStore((state) => state.startEditing);
-  const {
-    result: formulaAutocomplete,
-    activeIndex: activeFormulaAutocompleteIndex,
-  } = useFormulaAutocomplete();
-  const formulaSignatureHelp = useFormulaSignatureHelp();
-  const activeFormulaSignatureOptionIndex = useFormulaSignatureOptionIndex(formulaSignatureHelp);
+  const store = useSpreadsheetStore();
+  const formulaAssist = getFormulaAssistModel();
 
   return {
-    activeFormulaAutocompleteIndex,
-    activeFormulaSignatureOptionIndex,
-    activeSheetId,
-    applyFormulaAutocomplete,
-    applyFormulaSignatureOption,
-    argumentSeparator,
-    defineNamedRange,
-    displayLanguage,
-    displayValue,
-    editingCell,
-    editingSheetId,
-    editorSelectionEnd,
-    editorSelectionStart,
-    editValue,
-    formulaAutocomplete,
-    formulaSignatureHelp,
-    goTo,
-    keyboardTarget,
-    nameBoxDisplay,
-    setEditorSelection,
-    setEditValue,
-    setFormulaAutocompleteIndex,
-    setFormulaSignatureOptionIndex,
-    startEditing,
+    activeFormulaAutocompleteIndex: formulaAssist.autocomplete.activeIndex,
+    activeFormulaSignatureOptionIndex: formulaAssist.signatureHelp.activeOptionIndex,
+    activeSheetId: store.activeSheetId,
+    applyFormulaAutocomplete: store.applyFormulaAutocomplete,
+    applyFormulaSignatureOption: store.applyFormulaSignatureOption,
+    argumentSeparator: formulaAssist.argumentSeparator,
+    defineNamedRange: store.defineNamedRange,
+    displayLanguage: store.displayLanguage,
+    displayValue: store.getFormulaBarDisplayValue(),
+    editingCell: store.editingCell,
+    editingSheetId: store.editingSheetId,
+    editorSelectionEnd: store.editorSelectionEnd,
+    editorSelectionStart: store.editorSelectionStart,
+    editValue: store.editValue,
+    formulaAutocomplete: formulaAssist.autocomplete.result,
+    formulaSignatureHelp: formulaAssist.signatureHelp.result,
+    goTo: store.goTo,
+    keyboardTarget: store.keyboardTarget,
+    nameBoxDisplay: store.getSelectionNameBoxLabel(),
+    setEditorSelection: store.setEditorSelection,
+    setEditValue: store.setEditValue,
+    setFormulaAutocompleteIndex: store.setFormulaAutocompleteIndex,
+    setFormulaSignatureOptionIndex: store.setFormulaSignatureOptionIndex,
+    startEditing: store.startEditing,
   };
 }

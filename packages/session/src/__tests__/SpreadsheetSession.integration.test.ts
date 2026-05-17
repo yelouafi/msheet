@@ -179,6 +179,10 @@ describe("SpreadsheetSession editing lifecycle", () => {
       autocompleteIndex: sumIndex,
       signatureOptionIndex: -1,
     });
+    expect(session.getFormulaAssistModel().autocomplete).toMatchObject({
+      activeIndex: sumIndex,
+      result,
+    });
 
     expect(session.applyFormulaAutocomplete()).toBe(true);
     expect(session.getState()).toMatchObject({
@@ -191,6 +195,13 @@ describe("SpreadsheetSession editing lifecycle", () => {
     expect(session.getFormulaAssistState()).toEqual({
       autocompleteIndex: -1,
       signatureOptionIndex: 2,
+    });
+    expect(session.getFormulaAssistModel()).toMatchObject({
+      argumentSeparator: ",",
+      autocomplete: {
+        activeIndex: 0,
+        result: null,
+      },
     });
 
     session.setFormulaAutocompleteIndex(0);

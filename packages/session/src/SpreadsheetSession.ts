@@ -499,6 +499,22 @@ export interface FormulaAssistState {
   signatureOptionIndex: number;
 }
 
+export interface FormulaAutocompleteAssistModel {
+  activeIndex: number;
+  result: FormulaAutocompleteResult | null;
+}
+
+export interface FormulaSignatureHelpAssistModel {
+  activeOptionIndex: number;
+  result: FormulaSignatureHelpResult | null;
+}
+
+export interface FormulaAssistModel {
+  argumentSeparator: string;
+  autocomplete: FormulaAutocompleteAssistModel;
+  signatureHelp: FormulaSignatureHelpAssistModel;
+}
+
 export interface FormulaRefTextSegment {
   text: string;
   color?: string;
@@ -2537,6 +2553,39 @@ export class SpreadsheetSession {
     return {
       autocompleteIndex: this.state.formulaAutocompleteIndex,
       signatureOptionIndex: this.state.formulaSignatureOptionIndex,
+    };
+  }
+
+  getFormulaAssistModel(): FormulaAssistModel {
+    const {
+      autocompleteIndex,
+      signatureOptionIndex,
+    } = this.getFormulaAssistState();
+    const autocompleteResult = autocompleteIndex >= 0
+      ? this.getFormulaAutocompleteResult()
+      : null;
+    const signatureHelpResult = this.getFormulaSignatureHelpResult();
+
+    return {
+      argumentSeparator: this.getFormulaArgumentSeparator(),
+      autocomplete: {
+        activeIndex: autocompleteResult
+          ? Math.max(
+              0,
+              Math.min(autocompleteIndex, autocompleteResult.suggestions.length - 1),
+            )
+          : 0,
+        result: autocompleteResult,
+      },
+      signatureHelp: {
+        activeOptionIndex: signatureHelpResult
+          ? this.resolveFormulaSignatureOptionIndex(
+              signatureHelpResult,
+              signatureOptionIndex,
+            ) ?? -1
+          : -1,
+        result: signatureHelpResult,
+      },
     };
   }
 
