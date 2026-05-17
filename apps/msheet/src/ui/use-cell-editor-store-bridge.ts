@@ -1,5 +1,10 @@
 import { useSpreadsheetStore } from "../store/spreadsheet-store";
 import {
+  commitEdit,
+  setEditorSelection,
+  setEditValue,
+} from "../store/editor-session-model";
+import {
   applyFormulaAutocomplete,
   applyFormulaSignatureOption,
   setFormulaAutocompleteIndex,
@@ -8,11 +13,8 @@ import {
 
 export function useCellEditorStoreBridge() {
   const editValue = useSpreadsheetStore((state) => state.editValue);
-  const setEditValue = useSpreadsheetStore((state) => state.setEditValue);
   const editorSelectionStart = useSpreadsheetStore((state) => state.editorSelectionStart);
   const editorSelectionEnd = useSpreadsheetStore((state) => state.editorSelectionEnd);
-  const setEditorSelection = useSpreadsheetStore((state) => state.setEditorSelection);
-  const commitEdit = useSpreadsheetStore((state) => state.commitEdit);
   const keyboardTarget = useSpreadsheetStore((state) => state.keyboardTarget);
   const displayLanguage = useSpreadsheetStore((state) => state.displayLanguage);
   return {

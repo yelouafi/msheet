@@ -204,11 +204,6 @@ export interface SpreadsheetStore {
   autofillSelectionTo: (coord: CellCoord) => void;
 
   // Editing actions
-  startEditing: (initialValue?: string) => void;
-  setEditValue: (value: string) => void;
-  setEditCursorPos: (pos: number) => void;
-  setEditorSelection: (start: number, end?: number, preserveFormulaAutocomplete?: boolean) => void;
-  commitEdit: () => void;
   cancelEdit: () => void;
   focusGrid: () => void;
   focusEditor: (start?: number, end?: number) => void;

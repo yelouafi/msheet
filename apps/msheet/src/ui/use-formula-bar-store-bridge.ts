@@ -7,6 +7,11 @@ import {
   setFormulaAutocompleteIndex,
   setFormulaSignatureOptionIndex,
 } from "../store/formula-assist-model";
+import {
+  setEditorSelection,
+  setEditValue,
+  startEditing,
+} from "../store/editor-session-model";
 import { useSpreadsheetStore } from "../store/spreadsheet-store";
 
 export function useFormulaBarStoreBridge() {
@@ -33,10 +38,10 @@ export function useFormulaBarStoreBridge() {
     goTo: store.goTo,
     keyboardTarget: store.keyboardTarget,
     nameBoxDisplay: store.getSelectionNameBoxLabel(),
-    setEditorSelection: store.setEditorSelection,
-    setEditValue: store.setEditValue,
+    setEditorSelection,
+    setEditValue,
     setFormulaAutocompleteIndex,
     setFormulaSignatureOptionIndex,
-    startEditing: store.startEditing,
+    startEditing,
   };
 }

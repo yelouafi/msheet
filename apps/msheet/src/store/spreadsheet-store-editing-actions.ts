@@ -3,11 +3,6 @@ import { interaction, session } from "./spreadsheet-runtime";
 
 type SpreadsheetStoreEditingActions = Pick<
   SpreadsheetStore,
-  | "startEditing"
-  | "setEditValue"
-  | "setEditCursorPos"
-  | "setEditorSelection"
-  | "commitEdit"
   | "cancelEdit"
   | "focusGrid"
   | "focusEditor"
@@ -21,45 +16,13 @@ type SpreadsheetStoreEditingActions = Pick<
 >;
 
 interface SpreadsheetStoreEditingActionDeps {
-  get: () => SpreadsheetStore;
   hideClipboardOverlay: () => void;
 }
 
 export function createSpreadsheetStoreEditingActions({
-  get,
   hideClipboardOverlay,
 }: SpreadsheetStoreEditingActionDeps): SpreadsheetStoreEditingActions {
   return {
-    startEditing: (initialValue?) => {
-      session.startEditing(initialValue);
-      interaction.focusEditor();
-      hideClipboardOverlay();
-    },
-    setEditValue: (value) => {
-      session.setEditValue(value);
-      hideClipboardOverlay();
-    },
-    setEditCursorPos: (pos) => {
-      const state = get();
-      if (state.editorSelectionStart === pos && state.editorSelectionEnd === pos) {
-        return;
-      }
-      session.setEditorSelection(pos, pos);
-      hideClipboardOverlay();
-    },
-    setEditorSelection: (start, end, preserveFormulaAutocomplete = false) => {
-      const nextEnd = end ?? start;
-      const state = get();
-      if (state.editorSelectionStart === start && state.editorSelectionEnd === nextEnd) {
-        return;
-      }
-      session.setEditorSelection(start, nextEnd, preserveFormulaAutocomplete);
-      hideClipboardOverlay();
-    },
-    commitEdit: () => {
-      session.commitEdit();
-      hideClipboardOverlay();
-    },
     cancelEdit: () => {
       session.cancelEdit();
       hideClipboardOverlay();

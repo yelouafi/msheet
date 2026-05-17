@@ -8,6 +8,11 @@ import { Spreadsheet } from "../Spreadsheet";
 import { ConditionalFormatPanel } from "../ConditionalFormatPanel";
 import { initializeSpreadsheetStore, resetSpreadsheetStore, useSpreadsheetStore } from "../../store/spreadsheet-store";
 import { getFormulaAssistState, setFormulaAutocompleteIndex } from "../../store/formula-assist-model";
+import {
+  commitEdit,
+  setEditorSelection,
+  startEditing,
+} from "../../store/editor-session-model";
 import { DEFAULT_COL_WIDTH, DEFAULT_ROW_HEIGHT, MIN_ROW_HEIGHT } from "@msheet/core/spreadsheet-defaults";
 import type { PersistenceAdapter, PersistedState } from "@msheet/workbook";
 import { DEFAULT_GRID_RENDER_SURFACE_CHROME } from "../spreadsheet-ui-renderer";
@@ -4208,8 +4213,8 @@ describe("Spreadsheet DOM interactions", () => {
       store.setCellInput(1, 1, "3");
       expect(store.createTableFromReference("A1:C2", true).ok).toBe(true);
       store.setActiveCell({ row: 1, col: 2 });
-      store.startEditing("=[@");
-      store.setEditorSelection(3, 3);
+      startEditing("=[@");
+      setEditorSelection(3, 3);
       setFormulaAutocompleteIndex(0);
     });
 
@@ -4247,8 +4252,8 @@ describe("Spreadsheet DOM interactions", () => {
       expect(store.createTableFromReference("A1:C2", true).ok).toBe(true);
       tableName = Object.values(useSpreadsheetStore.getState().tables)[0]?.name ?? tableName;
       store.setActiveCell({ row: 4, col: 0 });
-      store.startEditing(`=${tableName}[`);
-      store.setEditorSelection(tableName.length + 2, tableName.length + 2);
+      startEditing(`=${tableName}[`);
+      setEditorSelection(tableName.length + 2, tableName.length + 2);
       setFormulaAutocompleteIndex(0);
     });
 
@@ -8969,7 +8974,7 @@ describe("Spreadsheet DOM interactions", () => {
 
     act(() => {
       const store = useSpreadsheetStore.getState();
-      store.commitEdit();
+      commitEdit();
       store.formatSelectedCells({ verticalAlign: "bottom" });
       store.doubleClickCell({ row: 0, col: 0 });
     });

@@ -110,7 +110,6 @@ export const useSpreadsheetStore = create<SpreadsheetStore>((set, _get) => {
     ...createSpreadsheetStoreCellActions(hideClipboardOverlay),
     ...createSpreadsheetStoreConditionalFormatActions(hideClipboardOverlay),
     ...createSpreadsheetStoreEditingActions({
-      get: _get,
       hideClipboardOverlay,
     }),
 
