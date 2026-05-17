@@ -10,10 +10,6 @@ import type {
   SpreadsheetClipboardInsertShift,
   SpreadsheetClipboardPayload,
   SpreadsheetTable,
-  SpreadsheetTableRemoveDuplicatesResult,
-  SpreadsheetTableSortKey,
-  SpreadsheetTableSortResult,
-  SpreadsheetTableStyleOptions,
   SpreadsheetTableTotalFunction,
   Worksheet,
 } from "@msheet/session";
@@ -85,26 +81,11 @@ export interface SpreadsheetStore {
   setDisplayLanguage: (value: DisplayLanguageSetting) => void;
   selectNamedRange: (name: string) => boolean;
   resizeTable: (tableIdOrName: string, bounds: RectBounds) => SpreadsheetTable | null;
-  setTableTotalRow: (tableIdOrName: string, showTotals: boolean) => SpreadsheetTable | null;
   setTableColumnTotal: (
     tableIdOrName: string,
     columnIdOrIndex: string | number,
     totalFunction: SpreadsheetTableTotalFunction,
   ) => SpreadsheetTable | null;
-  setTableStyleOptions: (
-    tableIdOrName: string,
-    options: Partial<SpreadsheetTableStyleOptions>,
-  ) => SpreadsheetTable | null;
-  renameTable: (tableIdOrName: string, name: string) => boolean;
-  removeTable: (tableIdOrName: string) => boolean;
-  removeTableDuplicates: (
-    tableIdOrName: string,
-    columnIndexes: readonly number[],
-  ) => SpreadsheetTableRemoveDuplicatesResult | null;
-  sortTableByColumns: (
-    tableIdOrName: string,
-    sortKeys: readonly SpreadsheetTableSortKey[],
-  ) => SpreadsheetTableSortResult | null;
   canEditActiveTableRows: () => boolean;
   canEditActiveTableColumns: () => boolean;
 

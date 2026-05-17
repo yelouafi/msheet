@@ -8,13 +8,7 @@ type SpreadsheetStoreCellActions = Pick<
   | "setSettings"
   | "selectNamedRange"
   | "resizeTable"
-  | "setTableTotalRow"
   | "setTableColumnTotal"
-  | "setTableStyleOptions"
-  | "renameTable"
-  | "removeTable"
-  | "removeTableDuplicates"
-  | "sortTableByColumns"
   | "setActiveCell"
   | "setSelection"
   | "addSelectionRange"
@@ -55,14 +49,6 @@ export function createSpreadsheetStoreCellActions(
       }
       return table;
     },
-    setTableTotalRow: (tableIdOrName, showTotals) => {
-      const table = session.setTableTotalRow(tableIdOrName, showTotals);
-      if (table) {
-        interaction.focusGrid();
-        hideClipboardOverlay();
-      }
-      return table;
-    },
     setTableColumnTotal: (tableIdOrName, columnIdOrIndex, totalFunction) => {
       const table = session.setTableColumnTotal(tableIdOrName, columnIdOrIndex, totalFunction);
       if (table) {
@@ -70,45 +56,6 @@ export function createSpreadsheetStoreCellActions(
         hideClipboardOverlay();
       }
       return table;
-    },
-    setTableStyleOptions: (tableIdOrName, options) => {
-      const table = session.setTableStyleOptions(tableIdOrName, options);
-      if (table) {
-        interaction.focusGrid();
-        hideClipboardOverlay();
-      }
-      return table;
-    },
-    renameTable: (tableIdOrName, name) => {
-      const renamed = session.renameTable(tableIdOrName, name);
-      if (renamed) {
-        hideClipboardOverlay();
-      }
-      return renamed;
-    },
-    removeTable: (tableIdOrName) => {
-      const removed = session.removeTable(tableIdOrName);
-      if (removed) {
-        interaction.focusGrid();
-        hideClipboardOverlay();
-      }
-      return removed;
-    },
-    removeTableDuplicates: (tableIdOrName, columnIndexes) => {
-      const result = session.removeTableDuplicates(tableIdOrName, columnIndexes);
-      if (result && result.removedRowCount > 0) {
-        interaction.focusGrid();
-        hideClipboardOverlay();
-      }
-      return result;
-    },
-    sortTableByColumns: (tableIdOrName, sortKeys) => {
-      const result = session.sortTableByColumns(tableIdOrName, sortKeys);
-      if (result) {
-        interaction.focusGrid();
-        hideClipboardOverlay();
-      }
-      return result;
     },
     setActiveCell: (coord) => {
       session.setActiveCell(coord);

@@ -20,6 +20,10 @@ import { canClearRangeFilters } from "../../store/toolbar-filter-model";
 import { undo } from "../../store/toolbar-history-model";
 import { mergeSelectedCells } from "../../store/toolbar-merge-model";
 import {
+  setTableStyleOptions,
+  setTableTotalRow,
+} from "../../store/toolbar-table-model";
+import {
   addSheet,
   renameSheet,
   setActiveSheet,
@@ -3291,7 +3295,7 @@ describe("Spreadsheet DOM interactions", () => {
       expect(createTableFromReference("A1:B3", true).ok).toBe(true);
       const table = Object.values(useSpreadsheetStore.getState().tables)[0];
       expect(table).toBeTruthy();
-      expect(store.setTableTotalRow(table!.id, true)).toBeTruthy();
+      expect(setTableTotalRow(table!.id, true)).toBeTruthy();
       expect(store.setTableColumnTotal(table!.id, 1, "sum")).toBeTruthy();
       store.setActiveCell({ row: 1, col: 0 });
     });
@@ -3359,7 +3363,7 @@ describe("Spreadsheet DOM interactions", () => {
       expect(createTableFromReference("A1:C3", true).ok).toBe(true);
       const table = Object.values(useSpreadsheetStore.getState().tables)[0];
       expect(table).toBeTruthy();
-      expect(store.setTableTotalRow(table!.id, true)).toBeTruthy();
+      expect(setTableTotalRow(table!.id, true)).toBeTruthy();
       expect(store.setTableColumnTotal(table!.id, 2, "sum")).toBeTruthy();
       store.setActiveCell({ row: 1, col: 1 });
     });
@@ -3431,7 +3435,7 @@ describe("Spreadsheet DOM interactions", () => {
       expect(createTableFromReference("A1:C3", true).ok).toBe(true);
       const table = Object.values(useSpreadsheetStore.getState().tables)[0];
       expect(table).toBeTruthy();
-      expect(store.setTableStyleOptions(table!.id, { showHeaderRow: false })).toBeTruthy();
+      expect(setTableStyleOptions(table!.id, { showHeaderRow: false })).toBeTruthy();
       store.setActiveCell({ row: 1, col: 1 });
     });
 
@@ -3498,7 +3502,7 @@ describe("Spreadsheet DOM interactions", () => {
       expect(createTableFromReference("A1:B2", true).ok).toBe(true);
       const table = Object.values(useSpreadsheetStore.getState().tables)[0];
       expect(table).toBeTruthy();
-      expect(store.setTableTotalRow(table!.id, true)).toMatchObject({
+      expect(setTableTotalRow(table!.id, true)).toMatchObject({
         showTotals: true,
       });
       store.setActiveCell({ row: 2, col: 1 });
@@ -3539,7 +3543,7 @@ describe("Spreadsheet DOM interactions", () => {
       expect(createTableFromReference("A1:B2", true).ok).toBe(true);
       const table = Object.values(useSpreadsheetStore.getState().tables)[0];
       expect(table).toBeTruthy();
-      expect(store.setTableTotalRow(table!.id, true)).toMatchObject({
+      expect(setTableTotalRow(table!.id, true)).toMatchObject({
         showTotals: true,
       });
       store.setActiveCell({ row: 2, col: 1 });

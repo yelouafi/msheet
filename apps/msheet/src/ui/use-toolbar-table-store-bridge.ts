@@ -1,19 +1,25 @@
 import { useCallback, useMemo } from "react";
 import { useSpreadsheetStore } from "../store/spreadsheet-store";
+import {
+  removeTable as removeTableCommand,
+  removeTableDuplicates as removeTableDuplicatesCommand,
+  renameTable,
+  setTableStyleOptions as setTableStyleOptionsCommand,
+  setTableTotalRow as setTableTotalRowCommand,
+  sortTableByColumns as sortTableByColumnsCommand,
+} from "../store/toolbar-table-model";
 import { gridInteractionController } from "./spreadsheet-ui-renderer";
 import type { SpreadsheetTable } from "./spreadsheet-ui-session";
 import { useGridFocusReturn } from "./use-grid-focus-return";
 
-type SpreadsheetStoreState = ReturnType<typeof useSpreadsheetStore.getState>;
-
 export interface ToolbarTableStoreBridge {
   activeTable: SpreadsheetTable | null;
-  removeTable: SpreadsheetStoreState["removeTable"];
-  removeTableDuplicates: SpreadsheetStoreState["removeTableDuplicates"];
-  renameTable: SpreadsheetStoreState["renameTable"];
-  sortTableByColumns: SpreadsheetStoreState["sortTableByColumns"];
-  setTableTotalRow: SpreadsheetStoreState["setTableTotalRow"];
-  setTableStyleOptions: SpreadsheetStoreState["setTableStyleOptions"];
+  removeTable: typeof removeTableCommand;
+  removeTableDuplicates: typeof removeTableDuplicatesCommand;
+  renameTable: typeof renameTable;
+  sortTableByColumns: typeof sortTableByColumnsCommand;
+  setTableTotalRow: typeof setTableTotalRowCommand;
+  setTableStyleOptions: typeof setTableStyleOptionsCommand;
 }
 
 export function useToolbarTableStoreBridge(): ToolbarTableStoreBridge {
@@ -21,12 +27,6 @@ export function useToolbarTableStoreBridge(): ToolbarTableStoreBridge {
   const activeSheetId = useSpreadsheetStore((state) => state.activeSheetId);
   const editingCell = useSpreadsheetStore((state) => state.editingCell);
   const allTables = useSpreadsheetStore((state) => state.tables);
-  const rawRemoveTable = useSpreadsheetStore((state) => state.removeTable);
-  const rawRemoveTableDuplicates = useSpreadsheetStore((state) => state.removeTableDuplicates);
-  const renameTable = useSpreadsheetStore((state) => state.renameTable);
-  const rawSortTableByColumns = useSpreadsheetStore((state) => state.sortTableByColumns);
-  const rawSetTableTotalRow = useSpreadsheetStore((state) => state.setTableTotalRow);
-  const rawSetTableStyleOptions = useSpreadsheetStore((state) => state.setTableStyleOptions);
   const returnFocusToGrid = useGridFocusReturn();
 
   const activeTable = useMemo(() => {
@@ -39,43 +39,43 @@ export function useToolbarTableStoreBridge(): ToolbarTableStoreBridge {
   }, [activeCell, activeSheetId, allTables, editingCell]);
   const removeTable = useCallback<ToolbarTableStoreBridge["removeTable"]>(
     (...args) => {
-      const result = rawRemoveTable(...args);
+      const result = removeTableCommand(...args);
       if (result) returnFocusToGrid();
       return result;
     },
-    [rawRemoveTable, returnFocusToGrid],
+    [returnFocusToGrid],
   );
   const removeTableDuplicates = useCallback<ToolbarTableStoreBridge["removeTableDuplicates"]>(
     (...args) => {
-      const result = rawRemoveTableDuplicates(...args);
+      const result = removeTableDuplicatesCommand(...args);
       if (result) returnFocusToGrid();
       return result;
     },
-    [rawRemoveTableDuplicates, returnFocusToGrid],
+    [returnFocusToGrid],
   );
   const sortTableByColumns = useCallback<ToolbarTableStoreBridge["sortTableByColumns"]>(
     (...args) => {
-      const result = rawSortTableByColumns(...args);
+      const result = sortTableByColumnsCommand(...args);
       if (result) returnFocusToGrid();
       return result;
     },
-    [rawSortTableByColumns, returnFocusToGrid],
+    [returnFocusToGrid],
   );
   const setTableTotalRow = useCallback<ToolbarTableStoreBridge["setTableTotalRow"]>(
     (...args) => {
-      const result = rawSetTableTotalRow(...args);
+      const result = setTableTotalRowCommand(...args);
       returnFocusToGrid();
       return result;
     },
-    [rawSetTableTotalRow, returnFocusToGrid],
+    [returnFocusToGrid],
   );
   const setTableStyleOptions = useCallback<ToolbarTableStoreBridge["setTableStyleOptions"]>(
     (...args) => {
-      const result = rawSetTableStyleOptions(...args);
+      const result = setTableStyleOptionsCommand(...args);
       returnFocusToGrid();
       return result;
     },
-    [rawSetTableStyleOptions, returnFocusToGrid],
+    [returnFocusToGrid],
   );
 
   return {
