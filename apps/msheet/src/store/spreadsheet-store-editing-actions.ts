@@ -15,7 +15,6 @@ type SpreadsheetStoreEditingActions = Pick<
   | "getSelectionLabel"
   | "getSelectionNameBoxLabel"
   | "handleGridKey"
-  | "handleEditorKey"
   | "pointerDownOnCell"
   | "pointerMoveToCell"
   | "pointerUp"
@@ -94,13 +93,6 @@ export function createSpreadsheetStoreEditingActions({
         if (!shouldPreserveClipboardOverlayForGridKey(input)) {
           hideClipboardOverlay();
         }
-      }
-      return handled;
-    },
-    handleEditorKey: (input, surface) => {
-      const handled = interaction.handleEditorKey(input, surface);
-      if (handled) {
-        hideClipboardOverlay();
       }
       return handled;
     },
