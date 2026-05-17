@@ -1,6 +1,6 @@
 import { useCallback } from "react";
 import { useSpreadsheetStore } from "../store/spreadsheet-store";
-import { pasteSpecial as pasteSpecialCommand } from "../store/toolbar-clipboard-model";
+import { pasteSpecial as pasteSpecialCommand } from "../store/clipboard-model";
 import type { SpreadsheetPasteSpecialMode } from "./spreadsheet-ui-session";
 import { useGridFocusReturn } from "./use-grid-focus-return";
 

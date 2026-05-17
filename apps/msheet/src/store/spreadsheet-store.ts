@@ -12,7 +12,6 @@ import type {
   SpreadsheetStoreSnapshot,
 } from "./spreadsheet-store-types";
 import { createSpreadsheetStoreCellActions } from "./spreadsheet-store-cell-actions";
-import { createSpreadsheetStoreClipboardActions } from "./spreadsheet-store-clipboard-actions";
 import { createSpreadsheetStoreFilterActions } from "./spreadsheet-store-filter-actions";
 import { createSpreadsheetStoreStructureActions } from "./spreadsheet-store-structure-actions";
 import {
@@ -104,6 +103,5 @@ export const useSpreadsheetStore = create<SpreadsheetStore>((set, _get) => {
 
     ...createSpreadsheetStoreStructureActions(hideClipboardOverlay),
     ...createSpreadsheetStoreFilterActions(hideClipboardOverlay),
-    ...createSpreadsheetStoreClipboardActions(),
   };
 });

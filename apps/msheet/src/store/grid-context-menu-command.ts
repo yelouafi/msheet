@@ -1,24 +1,25 @@
-import { session } from "./spreadsheet-runtime";
+import {
+  copySelectionAsTSV,
+  getClipboardState,
+  paste,
+  pasteText,
+} from "./clipboard-model";
 
 export function getGridContextMenuClipboardText(): string {
-  return session.copySelectionAsTSV();
+  return copySelectionAsTSV();
 }
 
 export function getGridContextMenuClipboardState(): {
   clipboard: unknown;
   clipboardMode: "copy" | "cut" | null;
 } {
-  const state = session.getState();
-  return {
-    clipboard: state.clipboard,
-    clipboardMode: state.clipboardMode,
-  };
+  return getClipboardState();
 }
 
 export function pasteGridContextMenuInternalClipboard(): void {
-  session.paste();
+  paste();
 }
 
 export function pasteGridContextMenuText(text: string): void {
-  session.pasteText(text);
+  pasteText(text);
 }

@@ -20,6 +20,10 @@ import { canClearRangeFilters } from "../../store/toolbar-filter-model";
 import { undo } from "../../store/toolbar-history-model";
 import { mergeSelectedCells } from "../../store/toolbar-merge-model";
 import {
+  copy as copyClipboard,
+  getClipboardPayload,
+} from "../../store/clipboard-model";
+import {
   setTableStyleOptions,
   setTableTotalRow,
 } from "../../store/toolbar-table-model";
@@ -1221,7 +1225,7 @@ describe("Spreadsheet DOM interactions", () => {
       const store = useSpreadsheetStore.getState();
       store.setCellInput(0, 0, "Hello");
       store.setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
-      store.copy();
+      copyClipboard();
     });
 
     expectClipboardCanvas(container);
@@ -1432,7 +1436,7 @@ describe("Spreadsheet DOM interactions", () => {
 
     await waitFor(() => {
       const state = useSpreadsheetStore.getState();
-      const payload = state.getClipboardPayload();
+      const payload = getClipboardPayload();
       expect(state.clipboardMode).toBe("copy");
       expect(payload?.clipboardMode).toBe("copy");
       expect(payload?.clipboard.bounds).toEqual({
@@ -1460,7 +1464,7 @@ describe("Spreadsheet DOM interactions", () => {
 
     await waitFor(() => {
       const state = useSpreadsheetStore.getState();
-      const payload = state.getClipboardPayload();
+      const payload = getClipboardPayload();
       expect(state.clipboardMode).toBe("cut");
       expect(payload?.clipboardMode).toBe("cut");
       expect(payload?.clipboard.bounds).toEqual({

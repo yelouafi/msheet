@@ -1,5 +1,12 @@
 import { useMemo } from "react";
-import { useSpreadsheetStore } from "../store/spreadsheet-store";
+import {
+  copy,
+  copySelectionAsTSV,
+  cut,
+  getClipboardState,
+  paste,
+  pasteText,
+} from "../store/clipboard-model";
 import {
   executeCopyCommand,
   executeCutCommand,
@@ -13,9 +20,13 @@ export function useToolbarClipboardCommandBridge(): {
 } {
   return useMemo(
     () => ({
-      copy: () => executeCopyCommand(useSpreadsheetStore.getState()),
-      cut: () => executeCutCommand(useSpreadsheetStore.getState()),
-      paste: () => executePasteCommand(useSpreadsheetStore.getState()),
+      copy: () => executeCopyCommand({ copy, copySelectionAsTSV, cut }),
+      cut: () => executeCutCommand({ copy, copySelectionAsTSV, cut }),
+      paste: () => executePasteCommand({
+        ...getClipboardState(),
+        paste,
+        pasteText,
+      }),
     }),
     [],
   );

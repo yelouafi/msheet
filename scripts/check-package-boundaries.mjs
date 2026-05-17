@@ -362,9 +362,9 @@ const appUiFacadeRules = [
     name: "app store runtime composition boundary",
     reason: "should compose engine/session/interaction through apps/msheet/src/store/spreadsheet-runtime.ts.",
     files: [
+      "apps/msheet/src/store/clipboard-model.ts",
       "apps/msheet/src/store/spreadsheet-store.ts",
       "apps/msheet/src/store/spreadsheet-store-cell-actions.ts",
-      "apps/msheet/src/store/spreadsheet-store-clipboard-actions.ts",
       "apps/msheet/src/store/spreadsheet-store-filter-actions.ts",
       "apps/msheet/src/store/spreadsheet-store-structure-actions.ts",
     ],
@@ -406,7 +406,6 @@ const appUiFacadeRules = [
       "./selectors",
       "./spreadsheet-store",
       "./spreadsheet-store-cell-actions",
-      "./spreadsheet-store-clipboard-actions",
       "./spreadsheet-store-filter-actions",
       "./spreadsheet-store-structure-actions",
       "./spreadsheet-store-types",

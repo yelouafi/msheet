@@ -7,8 +7,6 @@ import type {
   RectBounds,
   SelectionState,
   SessionState,
-  SpreadsheetClipboardInsertShift,
-  SpreadsheetClipboardPayload,
   SpreadsheetTable,
   SpreadsheetTableTotalFunction,
   Worksheet,
@@ -116,17 +114,6 @@ export interface SpreadsheetStore {
   insertColumnsLeft: () => void;
   insertColumnsRight: () => void;
   deleteColumns: () => void;
-
-  // Clipboard actions
-  copy: () => void;
-  cut: () => void;
-  paste: () => void;
-  dismissClipboardOverlay: () => void;
-  copySelectionAsTSV: () => string;
-  getClipboardPayload: () => SpreadsheetClipboardPayload | null;
-  pasteText: (text: string) => void;
-  pasteClipboardPayload: (payload: SpreadsheetClipboardPayload) => void;
-  insertClipboardCells: (shift?: SpreadsheetClipboardInsertShift) => void;
 
   // Helpers
   getActiveSheet: () => Worksheet;
