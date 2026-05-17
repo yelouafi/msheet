@@ -5,7 +5,6 @@ type SpreadsheetStoreCellActions = Pick<
   SpreadsheetStore,
   | "setCellInput"
   | "setDateOrderPreference"
-  | "setSettings"
   | "selectNamedRange"
   | "resizeTable"
   | "setTableColumnTotal"
@@ -28,10 +27,6 @@ export function createSpreadsheetStoreCellActions(
     },
     setDateOrderPreference: (value) => {
       engine.setDateOrderPreference(value);
-      hideClipboardOverlay();
-    },
-    setSettings: (settings) => {
-      engine.setSettings(settings);
       hideClipboardOverlay();
     },
     selectNamedRange: (name) => {

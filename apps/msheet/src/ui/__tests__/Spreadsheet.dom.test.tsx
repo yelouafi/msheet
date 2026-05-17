@@ -23,6 +23,7 @@ import {
   setTableStyleOptions,
   setTableTotalRow,
 } from "../../store/toolbar-table-model";
+import { setSettings } from "../../store/toolbar-settings-model";
 import {
   addSheet,
   renameSheet,
@@ -4419,7 +4420,7 @@ describe("Spreadsheet DOM interactions", () => {
 
     act(() => {
       const store = useSpreadsheetStore.getState();
-      store.setSettings({ decimalSeparator: "," });
+      setSettings({ decimalSeparator: "," });
       store.setCellInput(0, 0, "=SUM(A1;B1)");
       store.setActiveCell({ row: 0, col: 0 });
     });
@@ -6575,7 +6576,7 @@ describe("Spreadsheet DOM interactions", () => {
 
     act(() => {
       const store = useSpreadsheetStore.getState();
-      store.setSettings({ currencySymbol: "€" });
+      setSettings({ currencySymbol: "€" });
       store.setCellInput(0, 0, "1000.12");
     });
 
@@ -6737,8 +6738,7 @@ describe("Spreadsheet DOM interactions", () => {
     const { container } = render(<Spreadsheet />);
 
     act(() => {
-      const store = useSpreadsheetStore.getState();
-      store.setSettings({ locale: "fr-FR", decimalSeparator: "," });
+      setSettings({ locale: "fr-FR", decimalSeparator: "," });
       useSpreadsheetStore.setState({
         selection: {
           activeCell: { row: 0, col: 2 },
@@ -7911,7 +7911,7 @@ describe("Spreadsheet DOM interactions", () => {
 
     act(() => {
       const store = useSpreadsheetStore.getState();
-      store.setSettings({ locale: "fr-FR", functionLanguage: "en", decimalSeparator: "," });
+      setSettings({ locale: "fr-FR", functionLanguage: "en", decimalSeparator: "," });
       store.setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
       addConditionalFormatRule(
         {
@@ -7948,7 +7948,7 @@ describe("Spreadsheet DOM interactions", () => {
 
     act(() => {
       const store = useSpreadsheetStore.getState();
-      store.setSettings({ locale: "fr-FR", functionLanguage: "en", decimalSeparator: "," });
+      setSettings({ locale: "fr-FR", functionLanguage: "en", decimalSeparator: "," });
       store.setSelection({ row: 0, col: 0 }, { row: 1, col: 0 });
       addConditionalFormatRule(
         {

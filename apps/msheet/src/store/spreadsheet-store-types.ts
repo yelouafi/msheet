@@ -77,7 +77,6 @@ export interface SpreadsheetStore {
   // Cell actions
   setCellInput: (row: number, col: number, input: string) => void;
   setDateOrderPreference: (value: SpreadsheetSettings["dateOrderPreference"]) => void;
-  setSettings: (settings: Partial<SpreadsheetSettings>) => void;
   setDisplayLanguage: (value: DisplayLanguageSetting) => void;
   selectNamedRange: (name: string) => boolean;
   resizeTable: (tableIdOrName: string, bounds: RectBounds) => SpreadsheetTable | null;
