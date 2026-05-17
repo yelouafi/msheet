@@ -21,10 +21,6 @@ type SpreadsheetStoreCellActions = Pick<
   | "setNextBorderWidth"
   | "setNextBorderLineStyle"
   | "applyBorderPreset"
-  | "mergeSelectedCells"
-  | "mergeSelectedCellsHorizontally"
-  | "mergeSelectedCellsVertically"
-  | "splitSelectedCells"
   | "setActiveCell"
   | "setSelection"
   | "addSelectionRange"
@@ -142,22 +138,6 @@ export function createSpreadsheetStoreCellActions(
     },
     applyBorderPreset: (preset) => {
       session.applyBorderPreset(preset);
-      hideClipboardOverlay();
-    },
-    mergeSelectedCells: () => {
-      session.mergeSelection();
-      hideClipboardOverlay();
-    },
-    mergeSelectedCellsHorizontally: () => {
-      session.mergeSelection("horizontal");
-      hideClipboardOverlay();
-    },
-    mergeSelectedCellsVertically: () => {
-      session.mergeSelection("vertical");
-      hideClipboardOverlay();
-    },
-    splitSelectedCells: () => {
-      session.splitSelection();
       hideClipboardOverlay();
     },
     setActiveCell: (coord) => {

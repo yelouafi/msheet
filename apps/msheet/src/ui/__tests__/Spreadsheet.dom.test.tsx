@@ -10,6 +10,7 @@ import { initializeSpreadsheetStore, resetSpreadsheetStore, useSpreadsheetStore 
 import { createTableFromReference } from "../../store/create-table-dialog-model";
 import { defineNamedRange } from "../../store/formula-name-box-model";
 import { getFormulaAssistState, setFormulaAutocompleteIndex } from "../../store/formula-assist-model";
+import { mergeSelectedCells } from "../../store/toolbar-merge-model";
 import {
   commitEdit,
   doubleClickCell,
@@ -4740,7 +4741,7 @@ describe("Spreadsheet DOM interactions", () => {
       const store = useSpreadsheetStore.getState();
       store.setCellInput(0, 0, "Merged");
       store.setSelection({ row: 0, col: 0 }, { row: 1, col: 1 });
-      store.mergeSelectedCells();
+      mergeSelectedCells();
     });
 
     clickCell(container, 0, 1);
@@ -5505,7 +5506,7 @@ describe("Spreadsheet DOM interactions", () => {
       const store = useSpreadsheetStore.getState();
       store.setSelection({ row: 0, col: 0 }, { row: 1, col: 1 });
       store.applyBorderPreset("all");
-      store.mergeSelectedCells();
+      mergeSelectedCells();
     });
 
     const sheet = useSpreadsheetStore.getState().getActiveSheet();

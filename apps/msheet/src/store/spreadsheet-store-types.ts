@@ -162,10 +162,6 @@ export interface SpreadsheetStore {
   setNextBorderWidth: (width: number) => void;
   setNextBorderLineStyle: (lineStyle: BorderLineStyle) => void;
   applyBorderPreset: (preset: BorderPreset) => void;
-  mergeSelectedCells: () => void;
-  mergeSelectedCellsHorizontally: () => void;
-  mergeSelectedCellsVertically: () => void;
-  splitSelectedCells: () => void;
 
   // Selection actions
   setActiveCell: (coord: CellCoord) => void;

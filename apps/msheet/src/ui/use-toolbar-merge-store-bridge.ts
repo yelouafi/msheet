@@ -4,10 +4,13 @@ import {
   useHasMergeInSelection,
   useHasSingleSelectionRange,
 } from "../store/toolbar-selectors";
-import { useSpreadsheetStore } from "../store/spreadsheet-store";
+import {
+  mergeSelectedCells,
+  mergeSelectedCellsHorizontally,
+  mergeSelectedCellsVertically,
+  splitSelectedCells,
+} from "../store/toolbar-merge-model";
 import { useGridFocusReturn } from "./use-grid-focus-return";
-
-type SpreadsheetStoreState = ReturnType<typeof useSpreadsheetStore.getState>;
 
 export interface ToolbarMergeStoreBridge {
   canMergeAll: boolean;
@@ -15,21 +18,13 @@ export interface ToolbarMergeStoreBridge {
   canMergeVertically: boolean;
   hasMerge: boolean;
   hasSingleSelectionRange: boolean;
-  mergeSelectedCells: SpreadsheetStoreState["mergeSelectedCells"];
-  mergeSelectedCellsHorizontally: SpreadsheetStoreState["mergeSelectedCellsHorizontally"];
-  mergeSelectedCellsVertically: SpreadsheetStoreState["mergeSelectedCellsVertically"];
-  splitSelectedCells: SpreadsheetStoreState["splitSelectedCells"];
+  mergeSelectedCells: () => void;
+  mergeSelectedCellsHorizontally: () => void;
+  mergeSelectedCellsVertically: () => void;
+  splitSelectedCells: () => void;
 }
 
 export function useToolbarMergeStoreBridge(): ToolbarMergeStoreBridge {
-  const mergeSelectedCells = useSpreadsheetStore((state) => state.mergeSelectedCells);
-  const mergeSelectedCellsHorizontally = useSpreadsheetStore(
-    (state) => state.mergeSelectedCellsHorizontally,
-  );
-  const mergeSelectedCellsVertically = useSpreadsheetStore(
-    (state) => state.mergeSelectedCellsVertically,
-  );
-  const splitSelectedCells = useSpreadsheetStore((state) => state.splitSelectedCells);
   const hasSingleSelectionRange = useHasSingleSelectionRange();
   const canMergeAll = useCanMergeSelection("all");
   const canMergeHorizontally = useCanMergeSelection("horizontal");
