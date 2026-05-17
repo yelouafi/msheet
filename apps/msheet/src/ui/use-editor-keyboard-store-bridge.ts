@@ -1,4 +1,5 @@
 import { useMemo } from "react";
+import { shouldCommitCellEditorBlur } from "../store/editor-session-model";
 import { handleFormulaAssistKey } from "../store/formula-assist-model";
 import { useSpreadsheetStore } from "../store/spreadsheet-store";
 
@@ -19,10 +20,7 @@ export function useEditorKeyboardStoreBridge() {
         useSpreadsheetStore.getState().handleEditorKey(input, surface)
       ),
       handleFormulaAssistKey,
-      shouldCommitCellEditorBlur: (): boolean => {
-        const store = useSpreadsheetStore.getState();
-        return !!store.editingCell && !store.isFormulaMode();
-      },
+      shouldCommitCellEditorBlur,
     }),
     [],
   );

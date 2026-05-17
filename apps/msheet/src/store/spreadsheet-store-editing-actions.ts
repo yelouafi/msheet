@@ -20,12 +20,6 @@ type SpreadsheetStoreEditingActions = Pick<
   | "pointerMoveToCell"
   | "pointerUp"
   | "doubleClickCell"
-  | "isFormulaMode"
-  | "isAtRefInsertPoint"
-  | "insertFormulaRef"
-  | "extendFormulaRef"
-  | "moveFormulaRef"
-  | "finishFormulaRef"
 >;
 
 interface SpreadsheetStoreEditingActionDeps {
@@ -118,24 +112,6 @@ export function createSpreadsheetStoreEditingActions({
     doubleClickCell: (coord) => {
       session.doubleClickCell(coord);
       interaction.focusEditor();
-      hideClipboardOverlay();
-    },
-    isFormulaMode: () => session.isFormulaMode(),
-    isAtRefInsertPoint: () => session.isAtRefInsertPoint(),
-    insertFormulaRef: (coord) => {
-      session.insertFormulaRef(coord);
-      hideClipboardOverlay();
-    },
-    extendFormulaRef: (coord) => {
-      session.extendFormulaRef(coord);
-      hideClipboardOverlay();
-    },
-    moveFormulaRef: (dRow, dCol, extend) => {
-      session.moveFormulaRef(dRow, dCol, extend);
-      hideClipboardOverlay();
-    },
-    finishFormulaRef: () => {
-      session.finishFormulaRef();
       hideClipboardOverlay();
     },
   };

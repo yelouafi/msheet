@@ -225,14 +225,6 @@ export interface SpreadsheetStore {
   pointerUp: () => void;
   doubleClickCell: (coord: CellCoord) => void;
 
-  // Formula ref insertion
-  isFormulaMode: () => boolean;
-  isAtRefInsertPoint: () => boolean;
-  insertFormulaRef: (coord: CellCoord) => void;
-  extendFormulaRef: (coord: CellCoord) => void;
-  moveFormulaRef: (dRow: number, dCol: number, extend: boolean) => void;
-  finishFormulaRef: () => void;
-
   // Sheet actions
   addSheet: () => void;
   removeSheet: (sheetId: string) => void;
