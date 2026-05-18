@@ -1,24 +1,13 @@
-import { useMemo } from "react";
 import {
-  getGoToNamedRangeNames,
-  goTo,
-  goToSpecial,
+  createGoToDialogModel,
+  type GoToDialogModel,
 } from "../store/go-to-dialog-model";
 import { useSpreadsheetStore } from "../store/spreadsheet-store";
 
-export function useGoToDialogStoreBridge() {
-  const recentTargets = useSpreadsheetStore((state) => state.recentGoToTargets);
-  const namedRanges = useSpreadsheetStore((state) => state.namedRanges);
+export type GoToDialogStoreBridge = GoToDialogModel;
 
-  const namedRangeNames = useMemo(
-    () => getGoToNamedRangeNames(namedRanges),
-    [namedRanges],
-  );
+export function useGoToDialogStoreBridge(): GoToDialogStoreBridge {
+  useSpreadsheetStore();
 
-  return {
-    goTo,
-    goToSpecial,
-    namedRangeNames,
-    recentTargets,
-  };
+  return createGoToDialogModel();
 }

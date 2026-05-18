@@ -271,11 +271,17 @@ function renderTargetButtons(
 export function GoToDialog({ onClose }: GoToDialogProps) {
   const { t } = useUiStrings();
   const {
+    actions,
+    viewModel,
+  } = useGoToDialogStoreBridge();
+  const {
     goTo,
     goToSpecial,
+  } = actions;
+  const {
     namedRangeNames,
     recentTargets,
-  } = useGoToDialogStoreBridge();
+  } = viewModel;
   const returnFocusToGrid = useGridFocusReturn();
   const dialogId = useId();
   const inputId = useId();
