@@ -15,7 +15,7 @@ import {
 } from "./spreadsheet-ui-session";
 import { useUiStrings } from "./ui-i18n";
 import { useGridFocusReturn } from "./use-grid-focus-return";
-import type { ToolbarTableStoreBridge } from "./use-toolbar-table-store-bridge";
+import type { ToolbarTableStoreBridge } from "./use-toolbar-actions-store-bridge";
 
 interface ToolbarTableSectionProps {
   disabled: boolean;

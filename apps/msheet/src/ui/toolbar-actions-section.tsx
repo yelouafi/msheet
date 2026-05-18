@@ -11,38 +11,56 @@ import {
 } from "./toolbar-primitives";
 import { SettingsModal } from "./toolbar-settings-modal";
 import { useUiStrings } from "./ui-i18n";
-import type { ToolbarClearStoreBridge } from "./use-toolbar-clear-store-bridge";
-import type { ToolbarFilterStoreBridge } from "./use-toolbar-filter-store-bridge";
-import type { ToolbarFreezePaneStoreBridge } from "./use-toolbar-freeze-pane-store-bridge";
-import type { ToolbarMergeStoreBridge } from "./use-toolbar-merge-store-bridge";
-import type { ToolbarSettingsStoreBridge } from "./use-toolbar-settings-store-bridge";
-import type { ToolbarTableStoreBridge } from "./use-toolbar-table-store-bridge";
+import type {
+  ToolbarActionsStoreBridge,
+  ToolbarFilterStoreBridge,
+  ToolbarFreezePaneStoreBridge,
+  ToolbarMergeStoreBridge,
+  ToolbarSettingsStoreBridge,
+  ToolbarTableStoreBridge,
+} from "./use-toolbar-actions-store-bridge";
 
 interface ToolbarActionsSectionProps {
-  clear: ToolbarClearStoreBridge;
-  disabled: boolean;
-  filter: ToolbarFilterStoreBridge;
-  freeze: ToolbarFreezePaneStoreBridge;
-  merge: ToolbarMergeStoreBridge;
+  model: ToolbarActionsStoreBridge;
   onCreateTable: () => void;
   onFind: () => void;
-  settings: ToolbarSettingsStoreBridge;
-  table: ToolbarTableStoreBridge;
 }
 
 export function ToolbarActionsSection({
-  clear,
-  disabled,
-  filter,
-  freeze,
-  merge,
+  model,
   onCreateTable,
   onFind,
-  settings,
-  table,
 }: ToolbarActionsSectionProps) {
   const { t } = useUiStrings();
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const {
+    actions,
+    viewModel,
+  } = model;
+  const {
+    isEditing,
+  } = viewModel;
+  const clear = actions.clear;
+  const filter: ToolbarFilterStoreBridge = {
+    ...viewModel.filter,
+    ...actions.filter,
+  };
+  const freeze: ToolbarFreezePaneStoreBridge = {
+    ...viewModel.freeze,
+    ...actions.freeze,
+  };
+  const merge: ToolbarMergeStoreBridge = {
+    ...viewModel.merge,
+    ...actions.merge,
+  };
+  const settings: ToolbarSettingsStoreBridge = {
+    ...viewModel.settings,
+    ...actions.settings,
+  };
+  const table: ToolbarTableStoreBridge = {
+    ...viewModel.table,
+    ...actions.table,
+  };
 
   return (
     <>
@@ -58,7 +76,7 @@ export function ToolbarActionsSection({
         onSplit={merge.splitSelectedCells}
       />
       <FilterToolbarButton
-        disabled={disabled}
+        disabled={isEditing}
         active={filter.canClearFilters}
         canCreateFilter={filter.canCreateFilter}
         canClearFilters={filter.canClearFilters}
@@ -66,11 +84,11 @@ export function ToolbarActionsSection({
         onClearFilters={filter.clearRangeFilters}
       />
       <ToolbarTablePicker
-        disabled={disabled}
+        disabled={isEditing}
         onCreateTable={onCreateTable}
         table={table}
       />
-      <FreezePanePicker disabled={disabled} freeze={freeze} />
+      <FreezePanePicker disabled={isEditing} freeze={freeze} />
       <Separator />
 
       <ClearPicker
@@ -79,7 +97,7 @@ export function ToolbarActionsSection({
         onClearAll={clear.clearSelectedAll}
       />
       <Separator />
-      <ToolButton title={t("toolbar.find")} onClick={onFind} disabled={disabled}>
+      <ToolButton title={t("toolbar.find")} onClick={onFind} disabled={isEditing}>
         <SearchIcon />
       </ToolButton>
       <ToolButton title={t("toolbar.settings")} onClick={() => setSettingsOpen(true)}>

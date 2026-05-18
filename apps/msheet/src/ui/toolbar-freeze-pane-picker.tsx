@@ -5,7 +5,7 @@ import {
   useDismissibleMenu,
 } from "./toolbar-primitives";
 import { useUiStrings } from "./ui-i18n";
-import type { ToolbarFreezePaneStoreBridge } from "./use-toolbar-freeze-pane-store-bridge";
+import type { ToolbarFreezePaneStoreBridge } from "./use-toolbar-actions-store-bridge";
 
 interface FreezePanePickerProps {
   disabled: boolean;
