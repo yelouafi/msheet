@@ -4,13 +4,19 @@ import { useSheetTabsStoreBridge } from "./use-sheet-tabs-store-bridge";
 
 export function SheetTabs() {
   const {
+    actions,
+    viewModel,
+  } = useSheetTabsStoreBridge();
+  const {
     activeSheetId,
+    sheetNames,
+  } = viewModel;
+  const {
     addSheet,
     removeSheet,
     renameSheet,
     setActiveSheet,
-    sheetNames,
-  } = useSheetTabsStoreBridge();
+  } = actions;
   const { t } = useUiStrings();
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editName, setEditName] = useState("");
