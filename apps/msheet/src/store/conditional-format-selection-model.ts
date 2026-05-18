@@ -1,22 +1,12 @@
 import type {
-  ConditionalFormatRule,
   SelectionRange,
 } from "@msheet/session";
-import {
-  conditionalFormatRulesIntersectRanges,
-  formatConditionalFormatRanges,
-} from "./conditional-format-helpers";
-import { useSpreadsheetStore } from "./spreadsheet-store";
+import { session } from "./spreadsheet-runtime";
 
 export type ConditionalFormatSelectionRangesListener = (
   nextRanges: SelectionRange[],
   activeSheetId: string,
 ) => void;
-
-interface RulesMenuSnapshot {
-  currentRules: ConditionalFormatRule[];
-  selectionRanges: SelectionRange[];
-}
 
 export interface ConditionalFormatSelectionModel {
   getActiveSheetId: () => string;
@@ -31,40 +21,31 @@ export interface ConditionalFormatSelectionModel {
   ) => () => void;
 }
 
-function getRulesMenuSnapshot(): RulesMenuSnapshot {
-  const state = useSpreadsheetStore.getState();
-
-  return {
-    currentRules: state.sheets[state.activeSheetId]?.conditionalFormats ?? [],
-    selectionRanges: state.selection.ranges,
-  };
-}
-
 export function createConditionalFormatSelectionModel(
   rangeSeparator: string,
 ): ConditionalFormatSelectionModel {
-  const getActiveSheetId = () => useSpreadsheetStore.getState().activeSheetId;
-  const getCurrentSelectionRanges = () => useSpreadsheetStore.getState().selection.ranges;
+  const getSelectionViewModel = () => session.getConditionalFormatSelectionViewModel(rangeSeparator);
 
   return {
-    getActiveSheetId,
-    getCurrentSelectionRanges,
-    getCurrentSelectionRangeText: () => (
-      formatConditionalFormatRanges(getCurrentSelectionRanges(), rangeSeparator)
-    ),
-    getRulesMenuAvailability: () => {
-      const { currentRules, selectionRanges } = getRulesMenuSnapshot();
-      return {
-        clearSelected: conditionalFormatRulesIntersectRanges(currentRules, selectionRanges),
-        clearAll: currentRules.length > 0,
-      };
+    getActiveSheetId: () => getSelectionViewModel().activeSheetId,
+    getCurrentSelectionRanges: () => getSelectionViewModel().selectionRanges,
+    getCurrentSelectionRangeText: () => getSelectionViewModel().selectionRangeText,
+    getRulesMenuAvailability: () => getSelectionViewModel().rulesMenuAvailability,
+    subscribeSelectionRanges: (listener) => {
+      let previous = getSelectionViewModel();
+
+      return session.subscribe(() => {
+        const next = getSelectionViewModel();
+        if (
+          next.selectionRanges === previous.selectionRanges
+          && next.activeSheetId === previous.activeSheetId
+        ) {
+          return;
+        }
+
+        previous = next;
+        listener(next.selectionRanges, next.activeSheetId);
+      });
     },
-    subscribeSelectionRanges: (listener) => (
-      useSpreadsheetStore.subscribe((state, previousState) => {
-        const nextRanges = state.selection.ranges;
-        if (nextRanges === previousState.selection.ranges) return;
-        listener(nextRanges, state.activeSheetId);
-      })
-    ),
   };
 }

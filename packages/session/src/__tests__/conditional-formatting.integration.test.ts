@@ -583,6 +583,56 @@ describe("conditional formatting", () => {
     expect(replaced.value).toBe("=B2:C3");
   });
 
+  it("derives conditional-format panel and selection read models", () => {
+    const { engine, session } = createHarness({
+      locale: "fr-FR",
+      functionLanguage: "fr",
+      decimalSeparator: ",",
+      thousandsSeparator: " ",
+      currencySymbol: "€",
+    });
+    const sheetId = activeSheetId(session);
+
+    session.rememberCustomColor("#ABCDEF");
+    session.setSelection({ row: 0, col: 0 }, { row: 1, col: 1 });
+    expect(session.addGreaterThanConditionalFormatRule(5, { bgColor: "#fce8e6" })).toBe(true);
+
+    const panelModel = session.getConditionalFormatPanelViewModel();
+    expect(panelModel).toMatchObject({
+      customColors: ["#abcdef"],
+      formatSettings: {
+        currencySymbol: "€",
+        dateOrderPreference: "browser",
+        decimalSeparator: ",",
+        functionLanguage: "fr",
+        locale: "fr-FR",
+        thousandsSeparator: " ",
+      },
+      rangeSeparator: ";",
+    });
+    expect(panelModel.allRules).toBe(engine.getState().sheets[sheetId].conditionalFormats);
+    expect(panelModel.allRules).toHaveLength(1);
+
+    let selectionModel = session.getConditionalFormatSelectionViewModel(";");
+    expect(selectionModel).toEqual({
+      activeSheetId: sheetId,
+      rulesMenuAvailability: {
+        clearAll: true,
+        clearSelected: true,
+      },
+      selectionRangeText: "A1:B2",
+      selectionRanges: session.getState().selection.ranges,
+    });
+
+    session.setSelection({ row: 4, col: 4 }, { row: 4, col: 4 });
+    selectionModel = session.getConditionalFormatSelectionViewModel(";");
+    expect(selectionModel.rulesMenuAvailability).toEqual({
+      clearAll: true,
+      clearSelected: false,
+    });
+    expect(selectionModel.selectionRangeText).toBe("E5");
+  });
+
   it("evaluates text formula operands", () => {
     const { engine, session } = createHarness();
     const sheetId = activeSheetId(session);

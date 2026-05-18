@@ -655,6 +655,27 @@ export interface SpreadsheetToolbarFormattingModel {
   formatting: SpreadsheetToolbarFormattingViewModel;
 }
 
+export type SpreadsheetConditionalFormatPanelFormatSettings = SpreadsheetToolbarSettings;
+
+export interface SpreadsheetConditionalFormatPanelViewModel {
+  allRules: ConditionalFormatRule[];
+  customColors: string[];
+  formatSettings: SpreadsheetConditionalFormatPanelFormatSettings;
+  rangeSeparator: string;
+}
+
+export interface SpreadsheetConditionalFormatRulesMenuAvailability {
+  clearAll: boolean;
+  clearSelected: boolean;
+}
+
+export interface SpreadsheetConditionalFormatSelectionViewModel {
+  activeSheetId: string;
+  rulesMenuAvailability: SpreadsheetConditionalFormatRulesMenuAvailability;
+  selectionRangeText: string;
+  selectionRanges: SelectionRange[];
+}
+
 function cloneFilterHeaderMenuSource(
   source: SpreadsheetFilterHeaderMenuSource,
 ): SpreadsheetFilterHeaderMenuSource {
@@ -744,6 +765,7 @@ const DELTAS: Record<Direction, [number, number]> = {
 
 const SERIES_EPSILON = 1e-9;
 const ALL_BORDER_SIDES: BorderSide[] = ["top", "right", "bottom", "left"];
+const EMPTY_CONDITIONAL_FORMAT_RULES: ConditionalFormatRule[] = [];
 const CLEAR_CELL_FORMAT: Partial<CellFormat> = {
   bold: undefined,
   italic: undefined,
@@ -1204,6 +1226,48 @@ export class SpreadsheetSession {
     ranges: SelectionRange[],
   ): boolean {
     return doConditionalFormatRulesIntersectRanges(rules, ranges);
+  }
+
+  /**
+   * Returns the semantic conditional-format panel state for app chrome.
+   */
+  getConditionalFormatPanelViewModel(): SpreadsheetConditionalFormatPanelViewModel {
+    return {
+      allRules: this.getActiveConditionalFormatRules(),
+      customColors: this.engine.getCustomColors(),
+      formatSettings: this.getToolbarSettings(),
+      rangeSeparator: this.getFormulaArgumentSeparator(),
+    };
+  }
+
+  /**
+   * Returns availability for conditional-format rule menu actions.
+   */
+  getConditionalFormatRulesMenuAvailability(
+    ranges: SelectionRange[] = this.state.selection.ranges,
+  ): SpreadsheetConditionalFormatRulesMenuAvailability {
+    const currentRules = this.getActiveConditionalFormatRules();
+
+    return {
+      clearAll: currentRules.length > 0,
+      clearSelected: this.conditionalFormatRulesIntersectRanges(currentRules, ranges),
+    };
+  }
+
+  /**
+   * Returns the active conditional-format selection read model.
+   */
+  getConditionalFormatSelectionViewModel(
+    rangeSeparator: string = this.getFormulaArgumentSeparator(),
+  ): SpreadsheetConditionalFormatSelectionViewModel {
+    const selectionRanges = this.state.selection.ranges;
+
+    return {
+      activeSheetId: this.state.activeSheetId,
+      rulesMenuAvailability: this.getConditionalFormatRulesMenuAvailability(selectionRanges),
+      selectionRangeText: this.formatConditionalFormatRanges(selectionRanges, rangeSeparator),
+      selectionRanges,
+    };
   }
 
   /**
@@ -1829,6 +1893,11 @@ export class SpreadsheetSession {
       ...this.resetEditingState(sheetId),
     });
     return table;
+  }
+
+  private getActiveConditionalFormatRules(): ConditionalFormatRule[] {
+    return this.engine.getSheet(this.state.activeSheetId)?.conditionalFormats
+      ?? EMPTY_CONDITIONAL_FORMAT_RULES;
   }
 
   private getActiveVisibleTable(): SpreadsheetTable | null {

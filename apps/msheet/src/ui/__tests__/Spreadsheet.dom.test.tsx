@@ -6682,15 +6682,8 @@ describe("Spreadsheet DOM interactions", () => {
 
     act(() => {
       setSettings({ locale: "fr-FR", decimalSeparator: "," });
-      useSpreadsheetStore.setState({
-        selection: {
-          activeCell: { row: 0, col: 2 },
-          ranges: [
-            { start: { row: 0, col: 0 }, end: { row: 0, col: 0 } },
-            { start: { row: 0, col: 2 }, end: { row: 0, col: 2 } },
-          ],
-        },
-      });
+      setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
+      addSelectionRange({ row: 0, col: 2 }, { row: 0, col: 2 });
     });
 
     await user.click(within(container).getByRole("button", { name: "Conditional formatting" }));
