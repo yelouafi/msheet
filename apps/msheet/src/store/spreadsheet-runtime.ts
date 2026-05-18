@@ -44,13 +44,20 @@ export interface SpreadsheetRuntimeOptions {
   formulaFunctionPacks?: EngineOptions["formulaFunctionPacks"];
 }
 
+export type SpreadsheetRuntimeInvalidationListener = () => void;
+
 export interface SpreadsheetRuntime {
+  id: number;
   engine: SpreadsheetEngine;
   session: SpreadsheetSession;
   interaction: SpreadsheetInteractionController;
+  subscribeInvalidation: (
+    listener: SpreadsheetRuntimeInvalidationListener,
+  ) => () => void;
 }
 
 export interface SpreadsheetRuntimeSnapshot {
+  runtimeId: number;
   sheets: Record<string, Worksheet>;
   sheetOrder: string[];
   namedRanges: Record<string, NamedRange>;
@@ -99,6 +106,7 @@ let formulaFunctionPacks: NonNullable<EngineOptions["formulaFunctionPacks"]> = [
 let formulaReady = formulaFunctionPacks.length > 0;
 let fullPresetFormulaFunctionPacksPromise: Promise<NonNullable<EngineOptions["formulaFunctionPacks"]>> | null = null;
 let formulaHydrationPromise: Promise<void> | null = null;
+let nextRuntimeId = 1;
 
 function setSpreadsheetRuntimeFormulaFunctionPacks(
   packs: NonNullable<EngineOptions["formulaFunctionPacks"]>,
@@ -134,6 +142,8 @@ function resolveInitializationPersistence(
 }
 
 export function createSpreadsheetRuntime(options: SpreadsheetRuntimeOptions): SpreadsheetRuntime {
+  const id = nextRuntimeId;
+  nextRuntimeId += 1;
   const resolvedFormulaFunctionPacks = options.formulaFunctionPacks ?? formulaFunctionPacks;
   const engine = new SpreadsheetEngine({
     persistence: options.persistence,
@@ -151,7 +161,19 @@ export function createSpreadsheetRuntime(options: SpreadsheetRuntimeOptions): Sp
   formulaReady = resolvedFormulaFunctionPacks.length > 0;
   const session = new SpreadsheetSession(engine);
   const interaction = new SpreadsheetInteractionController(session);
-  return { engine, session, interaction };
+  return {
+    id,
+    engine,
+    session,
+    interaction,
+    subscribeInvalidation: (listener) =>
+      subscribeSpreadsheetRuntimeInvalidation(
+        engine,
+        session,
+        interaction,
+        listener,
+      ),
+  };
 }
 
 const initialRuntime = createSpreadsheetRuntime({
@@ -163,6 +185,7 @@ export let engine = initialRuntime.engine;
 export let session = initialRuntime.session;
 export let interaction = initialRuntime.interaction;
 
+let spreadsheetRuntime = initialRuntime;
 let detachRuntimeListeners = () => {};
 
 export function composeSpreadsheetRuntimeSnapshot(): SpreadsheetRuntimeSnapshot {
@@ -171,6 +194,7 @@ export function composeSpreadsheetRuntimeSnapshot(): SpreadsheetRuntimeSnapshot 
   const interactionState = interaction.getState();
   const settings = engine.getSettings();
   return {
+    runtimeId: spreadsheetRuntime.id,
     sheets: document.sheets,
     sheetOrder: document.sheetOrder,
     namedRanges: document.namedRanges,
@@ -211,9 +235,30 @@ export function composeSpreadsheetRuntimeSnapshot(): SpreadsheetRuntimeSnapshot 
   };
 }
 
+export function getSpreadsheetRuntime(): SpreadsheetRuntime {
+  return spreadsheetRuntime;
+}
+
 export function detachSpreadsheetRuntimeListeners(): void {
   detachRuntimeListeners();
   detachRuntimeListeners = () => {};
+}
+
+function subscribeSpreadsheetRuntimeInvalidation(
+  runtimeEngine: SpreadsheetEngine,
+  runtimeSession: SpreadsheetSession,
+  runtimeInteraction: SpreadsheetInteractionController,
+  listener: SpreadsheetRuntimeInvalidationListener,
+): () => void {
+  const unsubscribers = [
+    runtimeEngine.subscribe(listener),
+    runtimeSession.subscribe(listener),
+    runtimeInteraction.subscribe(listener),
+  ];
+
+  return () => {
+    for (const unsubscribe of unsubscribers) unsubscribe();
+  };
 }
 
 export function attachSpreadsheetRuntimeListeners(
@@ -221,14 +266,7 @@ export function attachSpreadsheetRuntimeListeners(
 ): void {
   detachSpreadsheetRuntimeListeners();
   const sync = () => syncSnapshot(composeSpreadsheetRuntimeSnapshot());
-  const unsubscribers = [
-    engine.subscribe(sync),
-    session.subscribe(sync),
-    interaction.subscribe(sync),
-  ];
-  detachRuntimeListeners = () => {
-    for (const unsubscribe of unsubscribers) unsubscribe();
-  };
+  detachRuntimeListeners = spreadsheetRuntime.subscribeInvalidation(sync);
 }
 
 export function resetSpreadsheetRuntime(options: Partial<SpreadsheetRuntimeOptions> = {}): void {
@@ -245,6 +283,7 @@ export function resetSpreadsheetRuntime(options: Partial<SpreadsheetRuntimeOptio
     currencySymbol: options.currencySymbol,
     formulaFunctionPacks: options.formulaFunctionPacks,
   });
+  spreadsheetRuntime = runtime;
   engine = runtime.engine;
   session = runtime.session;
   interaction = runtime.interaction;

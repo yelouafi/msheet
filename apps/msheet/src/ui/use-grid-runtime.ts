@@ -45,7 +45,7 @@ export interface GridRuntimeRootElementPropsInput {
   host: GridRootElementHostModel;
 }
 
-export function useGridRuntime() {
+export function useGridRuntime(runtimeId: number) {
   const runtime = useMemo<SpreadsheetGridRuntime>(
     () =>
       createGridRuntime<
@@ -67,7 +67,7 @@ export function useGridRuntime() {
         scheduleRepaint: scheduleCanvasRepaint,
         shouldHandleRootInteractionEvent,
       }),
-    [],
+    [runtimeId],
   );
   const rootElementRef = useRef<HTMLDivElement | null>(null);
   const canvasElementRef = useRef<HTMLCanvasElement | null>(null);

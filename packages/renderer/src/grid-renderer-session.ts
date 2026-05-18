@@ -119,7 +119,28 @@ export interface GridRendererSessionClipboardSelectionData {
   text: string;
 }
 
+export type GridRendererSessionClipboardPayload = any;
+
 export type GridRendererSessionInvalidationListener = () => void;
+
+export interface GridRendererInteractionSession {
+  focusEditor: (start?: number, end?: number) => void;
+  focusGrid: () => void;
+  handleGridKey: (input: GridRendererSessionKeyInput) => boolean;
+  pointerDownOnCell: (
+    coord: CellCoord,
+    shift?: boolean,
+    additive?: boolean,
+  ) => void;
+  pointerMoveToCell: (coord: CellCoord) => void;
+  pointerUp: () => void;
+}
+
+export interface GridRendererInvalidationSource {
+  subscribeRendererInvalidation: (
+    listener: GridRendererSessionInvalidationListener,
+  ) => () => void;
+}
 
 export interface GridRendererContextMenuSession<TContextMenuKind, TContextMenuModel> {
   getGridContextMenuModel: (kind: TContextMenuKind) => TContextMenuModel;
@@ -160,12 +181,10 @@ export interface GridRendererSession {
   cut: () => void;
   dispatchFilterHeaderMenuCommand: (command: unknown) => boolean;
   doubleClickCell: (coord: CellCoord) => void;
-  focusEditor: (start?: number, end?: number) => void;
-  focusGrid: () => void;
   autofillSelectionTo: (target: CellCoord) => void;
   getAutofillPlan: (target: CellCoord) => { expanded: RectBounds } | null;
   getClipboardMimeType: () => string;
-  getClipboardPayload: () => unknown | null;
+  getClipboardPayload: () => GridRendererSessionClipboardPayload | null;
   resizeTable: (
     tableIdOrName: string,
     bounds: RectBounds,
@@ -218,24 +237,16 @@ export interface GridRendererSession {
     sheetId?: string,
   ) => CellData | undefined;
   isFormulaMode: () => boolean;
-  handleGridKey: (input: GridRendererSessionKeyInput) => boolean;
   resolveFormulaSignatureOptionIndex: (
     help: GridCellEditorFormulaSignatureHelpResult,
     preferredIndex?: number,
     input?: string,
   ) => number | null;
   paste: () => void;
-  pasteClipboardPayload: (payload: unknown) => void;
+  pasteClipboardPayload: (payload: GridRendererSessionClipboardPayload) => void;
   pasteText: (text: string) => void;
   extendColumnHeaderSelection: (col: number, rows: number) => boolean;
   extendRowHeaderSelection: (row: number, cols: number) => boolean;
-  pointerDownOnCell: (
-    coord: CellCoord,
-    shift?: boolean,
-    additive?: boolean,
-  ) => void;
-  pointerMoveToCell: (coord: CellCoord) => void;
-  pointerUp: () => void;
   prepareBodyContextMenuSelection: (coord: CellCoord, selected: boolean) => boolean;
   prepareColumnHeaderContextMenuSelection: (col: number, rows: number) => boolean;
   prepareRowHeaderContextMenuSelection: (row: number, cols: number) => boolean;
@@ -258,9 +269,6 @@ export interface GridRendererSession {
   ) => void;
   setColumnWidth: (col: number, width: number) => void;
   setRowHeight: (row: number, height: number) => void;
-  subscribeRendererInvalidation?: (
-    listener: GridRendererSessionInvalidationListener,
-  ) => () => void;
 }
 
 export function createGridRendererContextMenuModelFromSession<

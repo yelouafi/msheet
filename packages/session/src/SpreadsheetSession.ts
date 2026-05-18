@@ -3893,7 +3893,9 @@ export class SpreadsheetSession {
     });
   }
 
-  getFormulaRefTextSegments(refs: FormulaRef[] = this.getFormulaRefs()): FormulaRefTextSegment[] {
+  getFormulaRefTextSegments(
+    refs: readonly FormulaRef[] = this.getFormulaRefs(),
+  ): FormulaRefTextSegment[] {
     const formula = getFormulaInputParts(this.state.editValue);
     if (!formula || refs.length === 0) {
       return [{ text: this.state.editValue }];

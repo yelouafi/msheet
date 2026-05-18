@@ -19,6 +19,7 @@ import type { DisplayLanguageSetting } from "../ui/display-language";
 // Store interface — thin facade over the headless engine/session APIs.
 export interface SpreadsheetStore {
   // Data
+  runtimeId: number;
   sheets: Record<string, Worksheet>;
   sheetOrder: string[];
   namedRanges: Record<string, NamedRange>;

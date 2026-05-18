@@ -2,7 +2,8 @@ import {
   useMemo,
 } from "react";
 import { useDocumentFontVersion } from "./use-document-font-version";
-import { gridRendererSession } from "../store/grid-renderer-session";
+import { useSpreadsheetStore } from "../store/spreadsheet-store";
+import { getGridRendererRuntimeBinding } from "../store/grid-renderer-runtime-binding";
 import {
   getGridRuntimeRootElementProps,
   useGridRuntime,
@@ -20,11 +21,16 @@ import type {
 } from "./spreadsheet-ui-session";
 
 export function useGridController() {
+  const runtimeId = useSpreadsheetStore((state) => state.runtimeId);
+  const gridRendererRuntime = useMemo(
+    () => getGridRendererRuntimeBinding(),
+    [runtimeId],
+  );
   const {
     attachCanvasElement,
     attachRootElement,
     runtime: gridRuntime,
-  } = useGridRuntime();
+  } = useGridRuntime(runtimeId);
   const {
     closeContextMenu,
   } = gridRuntime;
@@ -40,13 +46,16 @@ export function useGridController() {
       GridContextMenuModel
     >({
       contextMenu: {
-        session: gridRendererSession,
+        session: gridRendererRuntime.session,
       },
+      interaction: gridRendererRuntime.interaction,
+      invalidation: gridRendererRuntime.invalidation,
       paintCacheKey: fontVersion,
-      session: gridRendererSession,
+      session: gridRendererRuntime.session,
     }),
     [
       fontVersion,
+      gridRendererRuntime,
       gridRuntime,
     ],
   );

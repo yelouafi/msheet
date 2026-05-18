@@ -64,7 +64,14 @@ export interface GridCellEditorFormulaRefTextSegment {
   color?: string;
 }
 
-export type GridCellEditorFormulaRef = unknown;
+export interface GridCellEditorFormulaRef {
+  start: number;
+  end: number;
+  label: string;
+  color: string;
+  cells: CellCoord[];
+  sheet?: string;
+}
 
 export interface GridCellEditorFormulaAutocompleteSuggestion {
   key: string;

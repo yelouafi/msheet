@@ -21,7 +21,11 @@ import {
   createGridRendererInput,
   type GridRendererCellSource,
 } from "../grid-renderer-input";
-import type { GridRendererSessionWithCells } from "../grid-renderer-session";
+import type {
+  GridRendererInteractionSession,
+  GridRendererInvalidationSource,
+  GridRendererSessionWithCells,
+} from "../grid-renderer-session";
 import {
   type GridRootVirtualScrollController,
 } from "../grid-root-virtual-scroll-controller";
@@ -263,8 +267,10 @@ describe("grid runtime", () => {
     });
     const session = createTestRendererSession({
       sheets,
-      subscribeRendererInvalidation,
     });
+    const invalidation: GridRendererInvalidationSource = {
+      subscribeRendererInvalidation,
+    };
 
     runtime.mount({
       canvasElement: createTestCanvasSurface(),
@@ -275,6 +281,7 @@ describe("grid runtime", () => {
     });
 
     const initialModel = runtime.updateFromSession({
+      invalidation,
       paintCacheKey: "font-v1",
       session,
     });
@@ -1024,10 +1031,12 @@ describe("grid runtime", () => {
       cut,
       getClipboardMimeType: () => clipboardMimeType,
       getClipboardPayload: () => ({ cells: [[1]] }),
-      handleGridKey,
       paste,
       pasteClipboardPayload,
       pasteText,
+    });
+    const interaction = createTestRendererInteraction({
+      handleGridKey,
     });
 
     runtime.mount({
@@ -1043,6 +1052,7 @@ describe("grid runtime", () => {
         defaultRowHeight: 24,
         rows: 4,
       }),
+      interaction,
       rows: 4,
       session,
     });
@@ -1393,8 +1403,10 @@ describe("grid runtime", () => {
     const focusGrid = vi.fn();
     const selectColumnHeader = vi.fn(() => true);
     const session = createTestRendererSession({
-      focusGrid,
       selectColumnHeader,
+    });
+    const interaction = createTestRendererInteraction({
+      focusGrid,
     });
 
     runtime.mount({
@@ -1410,6 +1422,7 @@ describe("grid runtime", () => {
         defaultRowHeight: 24,
         rows: 4,
       }),
+      interaction,
       rows: 4,
       session,
     });
@@ -1800,6 +1813,8 @@ describe("grid runtime", () => {
     const pointerUp = vi.fn();
     const captureTarget = createTestPointerCaptureTarget();
     const session = createTestRendererSession({
+    });
+    const interaction = createTestRendererInteraction({
       pointerDownOnCell,
       pointerMoveToCell,
       pointerUp,
@@ -1821,6 +1836,7 @@ describe("grid runtime", () => {
         defaultRowHeight: 24,
         rows: 4,
       }),
+      interaction,
       rows: 4,
       session,
     });
@@ -1889,8 +1905,10 @@ describe("grid runtime", () => {
     const session = createTestRendererSession({
       editorSelectionEnd: 5,
       editorSelectionStart: 2,
-      focusGrid,
       isFormulaMode: () => true,
+    });
+    const interaction = createTestRendererInteraction({
+      focusGrid,
       pointerDownOnCell,
     });
 
@@ -1910,6 +1928,7 @@ describe("grid runtime", () => {
         defaultRowHeight: 24,
         rows: 4,
       }),
+      interaction,
       rows: 4,
       session,
     });
@@ -2885,20 +2904,14 @@ function createTestRendererSession({
   editingCell = null,
   extendColumnHeaderSelection = () => true,
   extendRowHeaderSelection = () => true,
-  focusEditor = () => undefined,
-  focusGrid = () => undefined,
   getAutofillPlan = () => null,
   getClipboardMimeType = () => "application/x-msheet-test",
   getClipboardPayload = () => null,
   gridSize = { cols: 4, rows: 4 },
-  handleGridKey = () => false,
   isFormulaMode = () => false,
   paste = () => undefined,
   pasteClipboardPayload = () => undefined,
   pasteText = () => undefined,
-  pointerDownOnCell = () => undefined,
-  pointerMoveToCell = () => undefined,
-  pointerUp = () => undefined,
   prepareBodyContextMenuSelection = () => true,
   prepareColumnHeaderContextMenuSelection = () => true,
   prepareRowHeaderContextMenuSelection = () => true,
@@ -2910,7 +2923,6 @@ function createTestRendererSession({
   selectionState = selection,
   setColumnWidth = () => undefined,
   setRowHeight = () => undefined,
-  subscribeRendererInvalidation = () => () => undefined,
   sheets = {
     "sheet-1": createTestSheet("sheet-1", "Sheet1"),
   },
@@ -2948,14 +2960,6 @@ function createTestRendererSession({
     CanvasCellSourceReadModel,
     null
   >["extendRowHeaderSelection"];
-  focusEditor?: GridRendererSessionWithCells<
-    CanvasCellSourceReadModel,
-    null
-  >["focusEditor"];
-  focusGrid?: GridRendererSessionWithCells<
-    CanvasCellSourceReadModel,
-    null
-  >["focusGrid"];
   getAutofillPlan?: GridRendererSessionWithCells<
     CanvasCellSourceReadModel,
     null
@@ -2969,10 +2973,6 @@ function createTestRendererSession({
     null
   >["getClipboardPayload"];
   gridSize?: { cols: number; rows: number };
-  handleGridKey?: GridRendererSessionWithCells<
-    CanvasCellSourceReadModel,
-    null
-  >["handleGridKey"];
   isFormulaMode?: GridRendererSessionWithCells<
     CanvasCellSourceReadModel,
     null
@@ -2989,18 +2989,6 @@ function createTestRendererSession({
     CanvasCellSourceReadModel,
     null
   >["pasteText"];
-  pointerDownOnCell?: GridRendererSessionWithCells<
-    CanvasCellSourceReadModel,
-    null
-  >["pointerDownOnCell"];
-  pointerMoveToCell?: GridRendererSessionWithCells<
-    CanvasCellSourceReadModel,
-    null
-  >["pointerMoveToCell"];
-  pointerUp?: GridRendererSessionWithCells<
-    CanvasCellSourceReadModel,
-    null
-  >["pointerUp"];
   prepareBodyContextMenuSelection?: GridRendererSessionWithCells<
     CanvasCellSourceReadModel,
     null
@@ -3042,10 +3030,6 @@ function createTestRendererSession({
     CanvasCellSourceReadModel,
     null
   >["setRowHeight"];
-  subscribeRendererInvalidation?: NonNullable<GridRendererSessionWithCells<
-    CanvasCellSourceReadModel,
-    null
-  >["subscribeRendererInvalidation"]>;
   sheets?: Record<string, Worksheet>;
   tables?: Record<string, SpreadsheetTable>;
 } = {}): GridRendererSessionWithCells<CanvasCellSourceReadModel, null> {
@@ -3057,8 +3041,6 @@ function createTestRendererSession({
     cut,
     dispatchFilterHeaderMenuCommand: () => true,
     doubleClickCell,
-    focusEditor,
-    focusGrid,
     getActiveFilterHeaderMenuSource: () => null,
     getActiveReferenceHighlights: () => [],
     createCellDisplayResolver: () => (cell) => ({
@@ -3124,7 +3106,6 @@ function createTestRendererSession({
       selection: selectionState,
     }),
     getStoredCellData: (row, col) => cells[`${row}:${col}`],
-    handleGridKey,
     isFormulaMode,
     resolveFormulaSignatureOptionIndex: () => null,
     paste,
@@ -3132,9 +3113,6 @@ function createTestRendererSession({
     pasteText,
     extendColumnHeaderSelection,
     extendRowHeaderSelection,
-    pointerDownOnCell,
-    pointerMoveToCell,
-    pointerUp,
     prepareBodyContextMenuSelection,
     prepareColumnHeaderContextMenuSelection,
     prepareRowHeaderContextMenuSelection,
@@ -3145,7 +3123,6 @@ function createTestRendererSession({
     selectTableRange,
     setColumnWidth,
     setRowHeight,
-    subscribeRendererInvalidation,
     getTableTotalRowCommandModel: (tableId, columnIndex) => ({
       createSetTotalCommand: (totalFunction) => ({
         columnIndex,
@@ -3156,6 +3133,24 @@ function createTestRendererSession({
       dispatchCommand: () => true,
     }),
     setActiveFilterHeaderMenuSource: () => undefined,
+  };
+}
+
+function createTestRendererInteraction({
+  focusEditor = () => undefined,
+  focusGrid = () => undefined,
+  handleGridKey = () => false,
+  pointerDownOnCell = () => undefined,
+  pointerMoveToCell = () => undefined,
+  pointerUp = () => undefined,
+}: Partial<GridRendererInteractionSession> = {}): GridRendererInteractionSession {
+  return {
+    focusEditor,
+    focusGrid,
+    handleGridKey,
+    pointerDownOnCell,
+    pointerMoveToCell,
+    pointerUp,
   };
 }
 

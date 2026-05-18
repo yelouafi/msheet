@@ -729,8 +729,6 @@ function createSession({
     copySelectionAsTSV: () => "",
     cut: () => undefined,
     doubleClickCell: () => undefined,
-    focusEditor: () => undefined,
-    focusGrid: () => undefined,
     getActiveReferenceHighlights: () => activeReferenceHighlights,
     getActiveFilterHeaderMenuSource: () => lastActiveFilterHeaderMenuSource,
     createCellDisplayResolver: () => (cell) => ({
@@ -831,7 +829,6 @@ function createSession({
       selection,
     }),
     getStoredCellData: (row, col) => cells[`${row}:${col}`],
-    handleGridKey: () => false,
     isFormulaMode: () => false,
     resolveFormulaSignatureOptionIndex: (_help, preferredIndex = -1) =>
       preferredIndex >= 0 ? preferredIndex : null,
@@ -840,9 +837,6 @@ function createSession({
     pasteText: () => undefined,
     extendColumnHeaderSelection: () => true,
     extendRowHeaderSelection: () => true,
-    pointerDownOnCell: () => undefined,
-    pointerMoveToCell: () => undefined,
-    pointerUp: () => undefined,
     prepareBodyContextMenuSelection: () => true,
     prepareColumnHeaderContextMenuSelection: () => true,
     prepareRowHeaderContextMenuSelection: () => true,

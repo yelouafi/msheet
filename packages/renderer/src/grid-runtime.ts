@@ -30,6 +30,8 @@ import {
   createGridRendererInputFromSession,
   createGridRendererWindowStateInputFromSession,
   getGridRendererGridSizeFromSession,
+  type GridRendererInteractionSession,
+  type GridRendererInvalidationSource,
   type GridRendererSession,
   type GridRendererSessionClipboardSelectionData,
   type GridRendererSessionKeyInput,
@@ -455,6 +457,8 @@ export interface GridRuntimeSessionUpdateInput<
   layout?: GridLayoutMetrics;
   overscan?: LayoutOverscan;
   paintCacheKey?: unknown;
+  interaction?: GridRendererInteractionSession | null;
+  invalidation?: GridRendererInvalidationSource | null;
   rows?: number;
   session: GridRendererSessionWithCells<TReadModel, TReadContext>;
 }
@@ -873,6 +877,7 @@ export function createGridRuntime<
   let overlayHostElement: TOverlayHostElement | null = null;
   let repaintRequested = false;
   let rendererModel: GridRendererRuntimeModel | null = null;
+  let rendererInteraction: GridRendererInteractionSession | null = null;
   let rendererSession: GridRuntimeRendererSessionWithCells | null = null;
   let lastSessionActiveCellIntoView:
     GridRuntimeSessionActiveCellIntoViewSnapshot | null = null;
@@ -880,7 +885,7 @@ export function createGridRuntime<
     key: string;
     layout: GridLayoutMetrics;
   } | null = null;
-  let runtimeSessionInvalidationSession: GridRuntimeRendererSessionWithCells | null = null;
+  let runtimeSessionInvalidationSource: GridRendererInvalidationSource | null = null;
   let detachRuntimeSessionInvalidation: (() => void) | null = null;
   let runtimeSheetOverlayModel: GridRuntimeSheetOverlayModel | null = null;
   let runtimeGridSize: { rows: number; cols: number } = {
@@ -1274,7 +1279,7 @@ export function createGridRuntime<
                   }
                 : null;
 
-            rendererSession?.pointerDownOnCell(coord, shift, additive);
+            rendererInteraction?.pointerDownOnCell(coord, shift, additive);
             refreshRendererModel?.({ notifySheetOverlay: false });
 
             return {
@@ -1283,11 +1288,11 @@ export function createGridRuntime<
             };
           },
           pointerMoveToCell: (coord) => {
-            rendererSession?.pointerMoveToCell(coord);
+            rendererInteraction?.pointerMoveToCell(coord);
             refreshRendererModel?.({ notifySheetOverlay: false });
           },
           pointerUp: () => {
-            rendererSession?.pointerUp();
+            rendererInteraction?.pointerUp();
             refreshRendererModel?.({ notifySheetOverlay: false });
           },
         }),
@@ -1768,7 +1773,7 @@ export function createGridRuntime<
         if (!input) return;
 
         closeContextMenu();
-        if (rendererSession?.handleGridKey(input)) {
+        if (rendererInteraction?.handleGridKey(input)) {
           preventRuntimeEventDefault(event);
         }
       },
@@ -1948,6 +1953,7 @@ export function createGridRuntime<
       overlayHostElement = null;
       refreshRendererModel = null;
       rendererModel = null;
+      rendererInteraction = null;
       rendererSession = null;
       runtimeSessionLayoutCache = null;
       runtimeSheetOverlayModel = null;
@@ -2070,6 +2076,7 @@ export function createGridRuntime<
       assertNotDisposed(status);
       cancelScheduledAutoExpandedRowHeightsRecompute();
       detachRuntimeSessionInvalidationSubscription();
+      rendererInteraction = null;
       rendererSession = null;
       lastSessionActiveCellIntoView = null;
       runtimeSessionLayoutCache = null;
@@ -2122,6 +2129,7 @@ export function createGridRuntime<
       >,
     ) => {
       assertNotDisposed(status);
+      rendererInteraction = input.interaction ?? null;
       rendererSession = input.session as unknown as GridRuntimeRendererSessionWithCells;
       runtimeGridSize = resolveGridRuntimeSessionGridSize(input);
       const updateRendererModel = ({
@@ -2182,7 +2190,7 @@ export function createGridRuntime<
       refreshRendererModel = updateRendererModel as (
         options?: GridRuntimeRendererModelRefreshOptions,
       ) => GridRendererRuntimeModel;
-      syncRuntimeSessionInvalidationSubscription(rendererSession);
+      syncRuntimeSessionInvalidationSubscription(input.invalidation ?? null);
       return updateRendererModel();
     },
   };
@@ -2315,14 +2323,14 @@ export function createGridRuntime<
   }
 
   function syncRuntimeSessionInvalidationSubscription(
-    session: GridRuntimeRendererSessionWithCells,
+    source: GridRendererInvalidationSource | null,
   ): void {
-    if (runtimeSessionInvalidationSession === session) return;
+    if (runtimeSessionInvalidationSource === source) return;
 
     detachRuntimeSessionInvalidationSubscription();
-    runtimeSessionInvalidationSession = session;
+    runtimeSessionInvalidationSource = source;
     detachRuntimeSessionInvalidation =
-      session.subscribeRendererInvalidation?.(
+      source?.subscribeRendererInvalidation(
         refreshRuntimeRendererModelFromSession,
       ) ?? null;
   }
@@ -2330,7 +2338,7 @@ export function createGridRuntime<
   function detachRuntimeSessionInvalidationSubscription(): void {
     detachRuntimeSessionInvalidation?.();
     detachRuntimeSessionInvalidation = null;
-    runtimeSessionInvalidationSession = null;
+    runtimeSessionInvalidationSource = null;
   }
 
   function refreshRuntimeRendererModelFromSession(): void {
@@ -2864,15 +2872,23 @@ export function createGridRuntime<
     };
   }
 
-  function syncRuntimeGridFocus(focusGrid = rendererSession?.focusGrid): void {
-    focusGrid?.();
+  function syncRuntimeGridFocus(focusGrid?: () => void): void {
+    if (focusGrid) {
+      focusGrid();
+    } else {
+      rendererInteraction?.focusGrid();
+    }
     getRootFocusTarget(rootElement)?.focus();
   }
 
   function syncRuntimeEditorFocus(
-    focusEditor = rendererSession?.focusEditor,
+    focusEditor?: () => void,
   ): void {
-    focusEditor?.();
+    if (focusEditor) {
+      focusEditor();
+    } else {
+      rendererInteraction?.focusEditor();
+    }
   }
 
   function getRuntimeEditorRestoreTarget(): GridRuntimeTextInputTarget | null {
