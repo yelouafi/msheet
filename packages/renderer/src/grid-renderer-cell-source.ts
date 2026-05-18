@@ -1,0 +1,92 @@
+import type { CellData } from "@msheet/core/types";
+import type { GridLayoutMetrics } from "@msheet/grid-layout";
+import type {
+  GridRendererCellSource,
+} from "./grid-renderer-input";
+import {
+  getCanvasCellWrapStyle,
+} from "./sheet-canvas-cell-style";
+import {
+  getCanvasOverflowTextClipRectForReader,
+} from "./sheet-canvas-overflow-clip";
+import type {
+  CanvasCell,
+} from "./sheet-canvas-types";
+import type {
+  CanvasCellSourceReadModel,
+} from "./sheet-canvas-cell-model";
+import type {
+  GridRendererSessionCellDisplay,
+  GridRendererSessionCellsSource,
+} from "./grid-renderer-session";
+
+const EMPTY_GRID_RENDERER_CELL_DISPLAY: GridRendererSessionCellDisplay =
+  Object.freeze({ text: "" });
+
+export function createGridRendererCellSource<
+  TReadModel extends CanvasCellSourceReadModel,
+  TReadContext,
+>(
+  layout: GridLayoutMetrics,
+  cells: GridRendererSessionCellsSource<TReadModel, TReadContext>,
+): GridRendererCellSource<TReadModel, TReadContext> {
+  const resolveModelDisplay = (model: TReadModel) =>
+    model.isEditing
+      ? EMPTY_GRID_RENDERER_CELL_DISPLAY
+      : cells.resolveCellDisplay(model.cell);
+
+  return {
+    reader: cells.reader,
+    resolveDisplayText: (model) => resolveModelDisplay(model).text,
+    resolveTextAlign: (model) => cells.resolveCellTextAlign(model.cell),
+    resolveTextClipRect: ({ model, rect, resolveCellReadModel }) =>
+      getCanvasOverflowTextClipRectForReader({
+        bounds: model.bounds,
+        layout,
+        rect,
+        resolveCellBackgroundColor: (readModel) =>
+          getGridRendererCellBackgroundColor(
+            readModel.cell,
+            readModel.isActive,
+            readModel.isSelected,
+          ),
+        resolveCellDataBar: (readModel) => readModel.cell?.format?.dataBar,
+        resolveCellDisplayText: (readModel) => resolveModelDisplay(readModel).text,
+        resolveCellIsBlank: (readModel) =>
+          isGridRendererCellBlankForDisplay(readModel.cell),
+        resolveCellIsMerged: (readModel) => isGridRendererCellMerged(readModel),
+        resolveCellReadModel,
+        textAlign: cells.resolveCellTextAlign(model.cell),
+        wrapStyle: getCanvasCellWrapStyle(model.cell),
+      }),
+    resolveTextColorOverride: (model) =>
+      cells.resolveCellTextColor(model.cell, resolveModelDisplay(model)) || null,
+  };
+}
+
+function getGridRendererCellBackgroundColor(
+  cell: CellData | undefined,
+  isActive: boolean,
+  isSelected: boolean,
+): string | null {
+  if (cell?.format?.bgColor) return cell.format.bgColor;
+  if (isActive) return "#fff";
+  if (isSelected) return "#e8f0fe";
+  return null;
+}
+
+function isGridRendererCellBlankForDisplay(cell: CellData | undefined): boolean {
+  if (!cell) return true;
+  if (cell.input !== "") return false;
+  if (cell.format?.displayFormat) return false;
+  return cell.value === null || cell.value === undefined || cell.value === "";
+}
+
+function isGridRendererCellMerged(model: CanvasCellSourceReadModel): boolean {
+  return Boolean(
+    "isMerged" in model
+    && (model as Partial<{ isMerged: boolean }>).isMerged,
+  );
+}
+
+export type GridRendererCellTextAlign = CanvasCell["textAlign"];

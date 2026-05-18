@@ -40,6 +40,9 @@ import {
 import type {
   GridCellEditorFormulaRefTextSegment,
 } from "../cell-editor-overlay-view-model";
+import type {
+  CanvasCellSourceReadModel,
+} from "../sheet-canvas-cell-model";
 import {
   DEFAULT_GRID_RENDER_SURFACE_CHROME,
   buildGridRenderTransaction,
@@ -122,17 +125,14 @@ describe("grid renderer session", () => {
         [inactiveTable.id]: inactiveTable,
       },
     });
-    const cells = createGridRendererCellsSourceFromSession(session, reader);
+    const cells = createGridRendererCellsSourceFromSession(session);
     const renderKey = JSON.parse(cells.renderKey);
 
-    expect(cells.displaySettings).toEqual({
-      dateOrderPreference: "browser",
-      decimalSeparator: ".",
-      functionLanguage: "en",
-      locale: "en-US",
-      thousandsSeparator: ",",
-    });
-    expect(cells.reader).toBe(reader);
+    expect(cells.reader.createReadContext()).toBe(undefined);
+    expect(cells.resolveCellDisplay({ input: "display", value: "display" }).text)
+      .toBe("display");
+    expect(cells.resolveCellTextAlign(undefined)).toBe("left");
+    expect(cells.resolveCellTextColor(undefined)).toBe("");
     expect(createGridRendererBorderOverlayKeysFromSession(session)).toEqual({
       borderEdgesKey: JSON.stringify(session.getDocumentState().sheets["sheet-1"]?.borderEdges),
       filteredRowsKey: JSON.stringify(session.getDocumentState().sheets["sheet-1"]?.filteredRows),
@@ -280,7 +280,7 @@ describe("grid renderer session", () => {
     });
 
     expect(input.freeze).toEqual(renderTransaction.freeze);
-    expect(input.cells.cellSource.reader).toBe(reader);
+    expect(input.cells.cellSource.reader.createReadContext()).toBe(undefined);
   });
 
   it("derives freeze metrics and window input from the active sheet", () => {
@@ -694,7 +694,7 @@ function createSession({
   formulaSignatureHelpResult?: FormulaSignatureHelpResult | null;
   sheets?: Record<string, Worksheet>;
   tables?: Record<string, SpreadsheetTable>;
-} = {}): GridRendererSessionWithCells<ReturnType<typeof reader.getCellReadModel>, undefined> & {
+} = {}): GridRendererSessionWithCells<CanvasCellSourceReadModel, undefined> & {
   getLastActiveFilterHeaderMenuSource:
     () => GridRendererSessionFilterHeaderMenuInput | null;
   lastFilterHeaderWindow: {
@@ -731,15 +731,14 @@ function createSession({
     doubleClickCell: () => undefined,
     focusEditor: () => undefined,
     focusGrid: () => undefined,
-    getGridRendererCellSource: () => ({
-      reader,
-      resolveDisplayText: () => "",
-      resolveTextAlign: () => "left",
-      resolveTextClipRect: ({ rect }) => rect,
-      resolveTextColorOverride: () => null,
-    }),
     getActiveReferenceHighlights: () => activeReferenceHighlights,
     getActiveFilterHeaderMenuSource: () => lastActiveFilterHeaderMenuSource,
+    createCellDisplayResolver: () => (cell) => ({
+      text: cell?.input ?? "",
+    }),
+    createCellReadContext: () => undefined,
+    getCellDisplayTextAlign: () => "left",
+    getCellDisplayTextColor: () => "",
     getDisplaySettings: () => ({
       dateOrderPreference: "browser",
       decimalSeparator: ".",
@@ -779,7 +778,19 @@ function createSession({
               bottomRight: { row, col },
             },
         cell,
+        isActive: row === selection.activeCell.row && col === selection.activeCell.col,
+        isEditing: editingCell?.row === row && editingCell.col === col,
+        isSelected: false,
       };
+    },
+    getCellReadModels(bounds, options) {
+      const models = [];
+      for (let row = bounds.topLeft.row; row <= bounds.bottomRight.row; row += 1) {
+        for (let col = bounds.topLeft.col; col <= bounds.bottomRight.col; col += 1) {
+          models.push(this.getCellReadModel(row, col, options));
+        }
+      }
+      return models;
     },
     getFilterTargetHeaderMenuModel(target, col) {
       this.lastFilterMenuInput = { col, target };
@@ -866,21 +877,6 @@ function createFilterHeaderModel() {
     },
   };
 }
-
-const reader = {
-  createReadContext: () => undefined,
-  getCellReadModel: () => ({
-    bounds: {
-      topLeft: { row: 0, col: 0 },
-      bottomRight: { row: 0, col: 0 },
-    },
-    cell: undefined,
-    isActive: false,
-    isEditing: false,
-    isSelected: false,
-  }),
-  getCellReadModels: () => [],
-};
 
 function createSheet(name: string): Worksheet {
   return {

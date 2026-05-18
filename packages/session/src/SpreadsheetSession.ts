@@ -173,7 +173,11 @@ import {
   type FilterMenuDraftState,
 } from "./filter-menu";
 import {
-  createCellDisplayResolver,
+  createCellDisplayResolver as createCellDisplayResolverForSettings,
+  getCellDisplayTextAlign as getResolvedCellDisplayTextAlign,
+  getCellDisplayTextColor as getResolvedCellDisplayTextColor,
+  type CellDisplayResolver,
+  type FormattedCellDisplay,
 } from "./cell-display";
 import {
   conditionalFormatRulesIntersectRanges as doConditionalFormatRulesIntersectRanges,
@@ -881,6 +885,44 @@ export class SpreadsheetSession {
       locale,
       thousandsSeparator,
     };
+  }
+
+  /**
+   * Creates a display resolver using the current spreadsheet display settings.
+   */
+  createCellDisplayResolver(): CellDisplayResolver {
+    const {
+      dateOrderPreference,
+      decimalSeparator,
+      functionLanguage,
+      locale,
+      thousandsSeparator,
+    } = this.getDisplaySettings();
+
+    return createCellDisplayResolverForSettings(
+      locale,
+      dateOrderPreference,
+      decimalSeparator,
+      thousandsSeparator,
+      functionLanguage,
+    );
+  }
+
+  /**
+   * Returns the semantic text alignment for a cell's displayed value.
+   */
+  getCellDisplayTextAlign(cell: CellData | undefined): "left" | "center" | "right" {
+    return getResolvedCellDisplayTextAlign(cell);
+  }
+
+  /**
+   * Returns the display text color, including value-derived colors such as errors.
+   */
+  getCellDisplayTextColor(
+    cell: CellData | undefined,
+    display?: FormattedCellDisplay,
+  ): string {
+    return getResolvedCellDisplayTextColor(cell, display, "");
   }
 
   /**
@@ -4865,7 +4907,7 @@ export class SpreadsheetSession {
       locale,
       thousandsSeparator,
     } = this.getDisplaySettings();
-    const resolveDisplay = createCellDisplayResolver(
+    const resolveDisplay = createCellDisplayResolverForSettings(
       locale,
       dateOrderPreference,
       decimalSeparator,

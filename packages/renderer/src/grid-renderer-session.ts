@@ -42,11 +42,13 @@ import type {
 import {
   createGridRendererInput,
   type CreateGridRendererInput,
-  type GridRendererCellSource,
   type GridRendererInput,
   type GridRendererInputSheetOverlays,
   type GridRendererInputTables,
 } from "./grid-renderer-input";
+import {
+  createGridRendererCellSource,
+} from "./grid-renderer-cell-source";
 import type { ReferenceHighlight } from "./overlay-commands";
 import type { SelectionOverlaySpillAnchor } from "./selection-overlay";
 import type {
@@ -128,6 +130,22 @@ export interface GridRendererSessionCellReadModel {
   cell: CellData | undefined;
 }
 
+export interface GridRendererSessionCellDisplay {
+  color?: string;
+  text: string;
+}
+
+export type GridRendererSessionCellDisplayResolver =
+  (cell: CellData | undefined) => GridRendererSessionCellDisplay;
+
+export type GridRendererSessionCellTextAlign = "left" | "center" | "right";
+
+export interface GridRendererSessionCellReadOptions<TReadContext = any> {
+  context?: TReadContext;
+  resolveMergeAnchor?: boolean;
+  sheetId?: string;
+}
+
 export interface GridRendererSessionFormulaAssistState {
   autocompleteIndex: number;
   signatureOptionIndex: number;
@@ -156,6 +174,15 @@ export interface GridRendererSession {
     tableId: string,
     columnIndex: number,
   ) => GridTableTotalRowOverlayCommandModel<SpreadsheetTableTotalFunction>;
+  createCellDisplayResolver: () => GridRendererSessionCellDisplayResolver;
+  createCellReadContext: () => unknown;
+  getCellDisplayTextAlign: (
+    cell: CellData | undefined,
+  ) => GridRendererSessionCellTextAlign;
+  getCellDisplayTextColor: (
+    cell: CellData | undefined,
+    display?: GridRendererSessionCellDisplay,
+  ) => string;
   getDisplaySettings: () => GridRendererSessionDisplaySettings;
   getDocumentState: () => GridRendererSessionDocumentState;
   getFilterHeaderModels: (
@@ -178,8 +205,12 @@ export interface GridRendererSession {
   getCellReadModel: (
     row: number,
     col: number,
-    options?: { sheetId?: string },
+    options?: GridRendererSessionCellReadOptions,
   ) => GridRendererSessionCellReadModel;
+  getCellReadModels: (
+    bounds: RectBounds,
+    options?: GridRendererSessionCellReadOptions,
+  ) => readonly GridRendererSessionCellReadModel[];
   getState: () => GridRendererSessionState;
   getStoredCellData: (
     row: number,
@@ -247,27 +278,41 @@ export interface GridRendererSessionCellsSource<
   TReadModel extends CanvasCellSourceReadModel,
   TReadContext,
 > {
-  displaySettings: GridRendererSessionDisplaySettings;
   reader: CanvasCellSourceReader<TReadModel, TReadContext>;
+  resolveCellDisplay: GridRendererSessionCellDisplayResolver;
+  resolveCellTextAlign: (
+    cell: CellData | undefined,
+  ) => GridRendererSessionCellTextAlign;
+  resolveCellTextColor: (
+    cell: CellData | undefined,
+    display?: GridRendererSessionCellDisplay,
+  ) => string;
   renderKey: string;
 }
 
-export interface GridRendererSessionCellSourceProvider<
+export interface GridRendererSessionCellReadProvider<
   TReadModel extends CanvasCellSourceReadModel,
   TReadContext,
 > {
-  getGridRendererCellSource: (
-    layout: GridLayoutMetrics,
-  ) => GridRendererCellSource<TReadModel, TReadContext>;
+  createCellReadContext: () => TReadContext;
+  getCellReadModel: (
+    row: number,
+    col: number,
+    options?: GridRendererSessionCellReadOptions<TReadContext>,
+  ) => TReadModel;
+  getCellReadModels: (
+    bounds: RectBounds,
+    options?: GridRendererSessionCellReadOptions<TReadContext>,
+  ) => readonly TReadModel[];
 }
 
 export type GridRendererSessionWithCells<
   TReadModel extends CanvasCellSourceReadModel,
   TReadContext,
-> = GridRendererSession & GridRendererSessionCellSourceProvider<
-  TReadModel,
-  TReadContext
->;
+> = Omit<
+  GridRendererSession,
+  "createCellReadContext" | "getCellReadModel" | "getCellReadModels"
+> & GridRendererSessionCellReadProvider<TReadModel, TReadContext>;
 
 export type GridRendererSessionLayoutSheet =
   Pick<
@@ -469,7 +514,10 @@ export function createGridRendererInputFromSession<
     ...input,
     borderOverlayKeys: createGridRendererBorderOverlayKeysFromSession(session),
     cells: {
-      cellSource: session.getGridRendererCellSource(input.layout),
+      cellSource: createGridRendererCellSource(
+        input.layout,
+        createGridRendererCellsSourceFromSession(session),
+      ),
     },
     clipboard: createGridRendererClipboardFromSession(session),
     fill: createGridRendererFillFromSession(session),
@@ -489,12 +537,20 @@ export function createGridRendererCellsSourceFromSession<
   TReadModel extends CanvasCellSourceReadModel,
   TReadContext,
 >(
-  session: GridRendererSession,
-  reader: CanvasCellSourceReader<TReadModel, TReadContext>,
+  session: GridRendererSessionWithCells<TReadModel, TReadContext>,
 ): GridRendererSessionCellsSource<TReadModel, TReadContext> {
   return {
-    displaySettings: session.getDisplaySettings(),
-    reader,
+    reader: {
+      createReadContext: () => session.createCellReadContext(),
+      getCellReadModel: (row, col, options) =>
+        session.getCellReadModel(row, col, options),
+      getCellReadModels: (bounds, options) =>
+        session.getCellReadModels(bounds, options),
+    },
+    resolveCellDisplay: session.createCellDisplayResolver(),
+    resolveCellTextAlign: (cell) => session.getCellDisplayTextAlign(cell),
+    resolveCellTextColor: (cell, display) =>
+      session.getCellDisplayTextColor(cell, display),
     renderKey: createGridRendererRenderKeyFromSession(session),
   };
 }

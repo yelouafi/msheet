@@ -505,6 +505,10 @@ export {
   type GridRendererInputTables,
 } from "./grid-renderer-input";
 export {
+  createGridRendererCellSource,
+  type GridRendererCellTextAlign,
+} from "./grid-renderer-cell-source";
+export {
   DEFAULT_GRID_RENDER_WINDOW_OVERSCAN,
   createGridRendererContextMenuModelFromSession,
   createGridRendererBorderOverlayKeysFromSession,
@@ -530,9 +534,13 @@ export {
   type CreateGridRendererWindowStateInputFromSessionOptions,
   type GridRendererContextMenuSession,
   type GridRendererSession,
-  type GridRendererSessionCellSourceProvider,
+  type GridRendererSessionCellDisplay,
+  type GridRendererSessionCellDisplayResolver,
+  type GridRendererSessionCellReadOptions,
+  type GridRendererSessionCellReadProvider,
   type GridRendererSessionCellReadModel,
   type GridRendererSessionCellsSource,
+  type GridRendererSessionCellTextAlign,
   type GridRendererSessionClipboard,
   type GridRendererSessionDisplaySettings,
   type GridRendererSessionFormulaAssistState,

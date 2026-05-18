@@ -2151,26 +2151,10 @@ describe("grid runtime", () => {
       }),
     });
     const setColumnWidth = vi.fn();
-    const getGridRendererCellSource = () => ({
-      ...emptyRendererCellSource,
-      reader: {
-        createReadContext: () => null,
-        getCellReadModel: (row: number, col: number) => ({
-          bounds: createBounds(row, col, row, col),
-          cell: row === 0 && col === 0
-            ? { input: "Long value", value: "Long value" }
-            : undefined,
-          isActive: false,
-          isEditing: false,
-          isSelected: false,
-        }),
-        getCellReadModels: () => [],
-      },
-      resolveDisplayText: (model: CanvasCellSourceReadModel) =>
-        model.cell?.input ?? "",
-    });
     const session = createTestRendererSession({
-      getGridRendererCellSource,
+      cells: {
+        "0:0": { input: "Long value", value: "Long value" },
+      },
       setColumnWidth,
     });
 
@@ -2907,7 +2891,6 @@ function createTestRendererSession({
   getClipboardMimeType = () => "application/x-msheet-test",
   getClipboardPayload = () => null,
   gridSize = { cols: 4, rows: 4 },
-  getGridRendererCellSource = () => emptyRendererCellSource,
   handleGridKey = () => false,
   isFormulaMode = () => false,
   paste = () => undefined,
@@ -2986,10 +2969,6 @@ function createTestRendererSession({
     null
   >["getClipboardPayload"];
   gridSize?: { cols: number; rows: number };
-  getGridRendererCellSource?: GridRendererSessionWithCells<
-    CanvasCellSourceReadModel,
-    null
-  >["getGridRendererCellSource"];
   handleGridKey?: GridRendererSessionWithCells<
     CanvasCellSourceReadModel,
     null
@@ -3082,6 +3061,13 @@ function createTestRendererSession({
     focusGrid,
     getActiveFilterHeaderMenuSource: () => null,
     getActiveReferenceHighlights: () => [],
+    createCellDisplayResolver: () => (cell) => ({
+      text: cell?.input ?? "",
+    }),
+    createCellReadContext: () => null,
+    getCellDisplayTextAlign: () => "left",
+    getCellDisplayTextColor: (cell, display) =>
+      display?.color ?? cell?.format?.textColor ?? "",
     getDisplaySettings: () => ({
       dateOrderPreference: "browser",
       decimalSeparator: ".",
@@ -3101,7 +3087,21 @@ function createTestRendererSession({
     getCellReadModel: (row, col) => ({
       bounds: createBounds(row, col, row, col),
       cell: cells[`${row}:${col}`],
+      isActive:
+        selectionState.activeCell.row === row
+        && selectionState.activeCell.col === col,
+      isEditing: editingCell?.row === row && editingCell.col === col,
+      isSelected: false,
     }),
+    getCellReadModels(bounds) {
+      const models = [];
+      for (let row = bounds.topLeft.row; row <= bounds.bottomRight.row; row += 1) {
+        for (let col = bounds.topLeft.col; col <= bounds.bottomRight.col; col += 1) {
+          models.push(this.getCellReadModel(row, col));
+        }
+      }
+      return models;
+    },
     getFormulaArgumentSeparator: () => ",",
     getFormulaAssistState: () => ({
       autocompleteIndex: -1,
@@ -3112,7 +3112,6 @@ function createTestRendererSession({
     getFormulaRefTextSegments: () => [],
     getFormulaSignatureHelpResult: () => null,
     getGridSize: () => gridSize,
-    getGridRendererCellSource,
     getState: () => ({
       activeSheetId: "sheet-1",
       clipboard: null,

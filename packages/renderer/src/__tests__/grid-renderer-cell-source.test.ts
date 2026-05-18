@@ -1,23 +1,31 @@
 import { describe, expect, it } from "vitest";
+import { buildGridLayoutMetrics } from "@msheet/grid-layout";
+import type {
+  CellData,
+  SelectionState,
+} from "@msheet/core/types";
+import type { RectBounds } from "@msheet/core/bounds";
 import {
   createGridRendererCellSource,
-  type GridRendererCellsSource,
 } from "../grid-renderer-cell-source";
-import { gridRenderController } from "../grid-render-controller";
-import { buildGridLayoutMetrics } from "../spreadsheet-ui-layout";
 import {
   createGridRendererInput,
   type GridRendererInputHeaders,
   type GridRendererInputOverlays,
   type GridRendererInputTables,
-} from "../spreadsheet-ui-renderer";
+} from "../grid-renderer-input";
 import type {
-  CellData,
-  CellReadContext,
-  CellReadModel,
-  RectBounds,
-  SelectionState,
-} from "../spreadsheet-ui-session";
+  GridRendererSessionCellsSource,
+} from "../grid-renderer-session";
+import {
+  buildGridRenderTransaction,
+} from "../transaction";
+import {
+  createGridFrameModelsFromRendererInput,
+} from "../grid-frame-models";
+import type {
+  CanvasCellSourceReadModel,
+} from "../sheet-canvas-cell-model";
 
 const selection: SelectionState = {
   activeCell: { row: 0, col: 0 },
@@ -28,14 +36,14 @@ const selection: SelectionState = {
 };
 
 describe("grid renderer cell source", () => {
-  it("lets renderer create the canvas cell provider from app cell semantics", () => {
+  it("lets renderer create the canvas cell provider from session cell semantics", () => {
     const layout = buildGridLayoutMetrics({
       cols: 4,
       rows: 4,
       defaultColumnWidth: 100,
       defaultRowHeight: 24,
     });
-    const renderTransaction = gridRenderController.buildRenderTransaction({
+    const renderTransaction = buildGridRenderTransaction({
       chrome: {
         columnHeaderHeight: 24,
         rowHeaderWidth: 50,
@@ -50,16 +58,12 @@ describe("grid renderer cell source", () => {
     });
     const cell = createCell("Hello");
     const readModel = createReadModel(cell);
-    const readContext = {} as CellReadContext;
+    const readContext = {};
     const getReadModelsCalls: unknown[] = [];
-    const cells: GridRendererCellsSource = {
-      displaySettings: {
-        dateOrderPreference: "browser",
-        decimalSeparator: "",
-        functionLanguage: "",
-        locale: "en-US",
-        thousandsSeparator: "",
-      },
+    const cells: GridRendererSessionCellsSource<
+      CanvasCellSourceReadModel,
+      typeof readContext
+    > = {
       reader: {
         createReadContext: () => readContext,
         getCellReadModel: (row, col) => createReadModel(undefined, row, col),
@@ -69,6 +73,11 @@ describe("grid renderer cell source", () => {
         },
       },
       renderKey: "cells-v1",
+      resolveCellDisplay: (sourceCell) => ({
+        text: String(sourceCell?.value ?? sourceCell?.input ?? ""),
+      }),
+      resolveCellTextAlign: () => "left",
+      resolveCellTextColor: (sourceCell) => sourceCell?.format?.textColor ?? "",
     };
     const overlays = createOverlays();
     const headers: GridRendererInputHeaders = {
@@ -110,8 +119,7 @@ describe("grid renderer cell source", () => {
       tableResizePreview: null,
     });
 
-    const { frameModel } =
-      gridRenderController.createFrameModelsFromRendererInput(input);
+    const { frameModel } = createGridFrameModelsFromRendererInput(input);
 
     expect(input.overlays.clipboard.clipboard).toEqual({
       bounds: spreadsheetClipboard.bounds,
@@ -174,17 +182,12 @@ function createReadModel(
   cell: CellData | undefined,
   row = 0,
   col = 0,
-): CellReadModel {
+): CanvasCellSourceReadModel {
   return {
-    anchor: { row, col },
     bounds: createCellBounds(row, col),
     cell,
-    coord: { row, col },
     isActive: row === 0 && col === 0,
-    isAnchor: true,
-    isCovered: false,
     isEditing: false,
-    isMerged: false,
     isSelected: row === 0 && col === 0,
   };
 }
@@ -196,7 +199,9 @@ function createCellBounds(row: number, col: number): RectBounds {
   };
 }
 
-function getVisibleWindow(renderTransaction: ReturnType<typeof gridRenderController.buildRenderTransaction>) {
+function getVisibleWindow(
+  renderTransaction: ReturnType<typeof buildGridRenderTransaction>,
+) {
   const bodyPane = renderTransaction.cellPanes.find((pane) => pane.id === "body");
   if (!bodyPane) throw new Error("Expected body pane");
   return bodyPane.window;

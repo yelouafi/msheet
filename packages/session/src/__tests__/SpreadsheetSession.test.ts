@@ -89,6 +89,20 @@ describe("SpreadsheetSession package", () => {
     });
   });
 
+  it("creates cell display helpers for renderer cell reads", () => {
+    const sheetId = activeSheetId(session);
+    engine.setCellInput(sheetId, 0, 0, "42");
+    session.formatSelectedCells({ textColor: "#123456" });
+    const cell = engine.getCellData(sheetId, 0, 0);
+
+    const resolveDisplay = session.createCellDisplayResolver();
+    const display = resolveDisplay(cell);
+
+    expect(display.text).toBe("42");
+    expect(session.getCellDisplayTextAlign(cell)).toBe("right");
+    expect(session.getCellDisplayTextColor(cell, display)).toBe("#123456");
+  });
+
   it("replaces the selected editor range when inserting text", () => {
     session.startEditing("=SUM()");
     session.setEditorSelection(5, 5);

@@ -1,30 +1,13 @@
-import {
-  createGridCellReadContext,
-  getGridCellReadModel,
-  getGridCellReadModels,
-} from "./grid-read-model";
 import { engine, interaction, session } from "./spreadsheet-runtime";
-import {
-  createGridRendererCellSource,
-  type GridRendererCellReader,
-} from "../ui/grid-renderer-cell-source";
-import type { GridLayoutMetrics } from "../ui/spreadsheet-ui-layout";
 import type {
   CellReadContext,
   CellReadModel,
 } from "../ui/spreadsheet-ui-session";
 import {
-  createGridRendererCellsSourceFromSession,
   type GridRendererSessionInvalidationListener,
   type GridRendererSessionWithCells,
 } from "../ui/spreadsheet-ui-renderer";
 import { handleGridKey } from "./grid-interaction-model";
-
-const GRID_RENDERER_CELL_READER: GridRendererCellReader = {
-  createReadContext: createGridCellReadContext,
-  getCellReadModel: getGridCellReadModel,
-  getCellReadModels: getGridCellReadModels,
-};
 
 type AppGridRendererSession = typeof session & GridRendererSessionWithCells<
   CellReadModel,
@@ -51,17 +34,6 @@ function subscribeGridRendererSessionInvalidation(
 // live binding so renderer calls always hit the current session instance.
 export const gridRendererSession = new Proxy({} as AppGridRendererSession, {
   get(_target, property) {
-    if (property === "getGridRendererCellSource") {
-      return (layout: GridLayoutMetrics) =>
-        createGridRendererCellSource(
-          layout,
-          createGridRendererCellsSourceFromSession(
-            gridRendererSession,
-            GRID_RENDERER_CELL_READER,
-          ),
-        );
-    }
-
     if (property === "pointerDownOnCell") {
       return interaction.pointerDownOnCell.bind(interaction);
     }

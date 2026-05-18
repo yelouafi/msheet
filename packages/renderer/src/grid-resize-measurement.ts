@@ -14,7 +14,13 @@ import {
   createAutoExpandedRowKey,
   type GridResizeAxis,
 } from "./grid-resize-model";
-import type { GridRendererSessionWithCells } from "./grid-renderer-session";
+import {
+  createGridRendererCellsSourceFromSession,
+  type GridRendererSessionWithCells,
+} from "./grid-renderer-session";
+import {
+  createGridRendererCellSource,
+} from "./grid-renderer-cell-source";
 import type { GridRendererCellSource } from "./grid-renderer-input";
 import type {
   CanvasCellSourceReadModel,
@@ -127,7 +133,10 @@ export function getGridAutoFitSizeFromSession<
     return axis === "column" ? DEFAULT_COL_WIDTH : DEFAULT_ROW_HEIGHT;
   }
 
-  const cellSource = session.getGridRendererCellSource(layout);
+  const cellSource = createGridRendererCellSource(
+    layout,
+    createGridRendererCellsSourceFromSession(session),
+  );
   const readContext = cellSource.reader.createReadContext();
   const fallback = axis === "column" ? DEFAULT_COL_WIDTH : DEFAULT_ROW_HEIGHT;
   const limit = axis === "column" ? rows : cols;
@@ -196,7 +205,10 @@ export function recomputeAutoExpandedRowHeightsFromSession<
   const rowHeights = session.getDocumentState().sheets[activeSheetId]?.rowHeights;
   if (!rowHeights) return false;
 
-  const cellSource = session.getGridRendererCellSource(layout);
+  const cellSource = createGridRendererCellSource(
+    layout,
+    createGridRendererCellsSourceFromSession(session),
+  );
   const readContext = cellSource.reader.createReadContext();
   let changed = false;
 
