@@ -35,7 +35,7 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
     moveConditionalFormatRule,
     rememberCustomColor,
     updateConditionalFormatRule,
-  } = ruleCommandStore;
+  } = ruleCommandStore.actions;
   const selectionStore = useConditionalFormatSelectionStoreBridge(rangeSeparator);
   const ruleForm = useConditionalFormatRuleForm({
     allRules,

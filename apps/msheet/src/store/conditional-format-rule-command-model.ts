@@ -3,6 +3,7 @@ import type {
   ConditionalFormatCondition,
   SelectionRange,
 } from "@msheet/session";
+import { rememberCustomColor } from "./custom-color-model";
 import { session } from "./spreadsheet-runtime";
 
 function dismissClipboardOverlayIfChanged(changed: boolean): boolean {
@@ -102,4 +103,36 @@ export function moveConditionalFormatRule(
   direction: "up" | "down",
 ): boolean {
   return dismissClipboardOverlayIfChanged(session.moveConditionalFormatRule(ruleId, direction));
+}
+
+export interface ConditionalFormatRuleCommandActions {
+  addConditionalFormatRule: typeof addConditionalFormatRule;
+  clearAllConditionalFormatRules: typeof clearAllConditionalFormatRules;
+  clearSelectedConditionalFormatRules: typeof clearSelectedConditionalFormatRules;
+  deleteConditionalFormatRule: typeof deleteConditionalFormatRule;
+  duplicateConditionalFormatRule: typeof duplicateConditionalFormatRule;
+  moveConditionalFormatRule: typeof moveConditionalFormatRule;
+  rememberCustomColor: typeof rememberCustomColor;
+  updateConditionalFormatRule: typeof updateConditionalFormatRule;
+}
+
+export interface ConditionalFormatRuleCommandModel {
+  actions: ConditionalFormatRuleCommandActions;
+}
+
+export const conditionalFormatRuleCommandActions: ConditionalFormatRuleCommandActions = {
+  addConditionalFormatRule,
+  clearAllConditionalFormatRules,
+  clearSelectedConditionalFormatRules,
+  deleteConditionalFormatRule,
+  duplicateConditionalFormatRule,
+  moveConditionalFormatRule,
+  rememberCustomColor,
+  updateConditionalFormatRule,
+};
+
+export function createConditionalFormatRuleCommandModel(): ConditionalFormatRuleCommandModel {
+  return {
+    actions: conditionalFormatRuleCommandActions,
+  };
 }
