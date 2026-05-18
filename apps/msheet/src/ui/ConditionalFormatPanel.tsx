@@ -25,7 +25,7 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
     customColors,
     formatSettings,
     rangeSeparator,
-  } = panelModelStore;
+  } = panelModelStore.viewModel;
   const {
     addConditionalFormatRule,
     clearAllConditionalFormatRules,
