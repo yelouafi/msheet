@@ -426,6 +426,13 @@ interface GridRuntimeRendererModelRefreshOptions {
 type GridRuntimeRendererSessionWithCells =
   GridRendererSessionWithCells<CanvasCellSourceReadModel, unknown>;
 
+type GridRuntimeBoundSession = GridRuntimeSessionBinding<
+  CanvasCellSourceReadModel,
+  unknown,
+  unknown,
+  unknown
+>;
+
 export interface GridRuntimeWindowStateInput {
   chrome: RenderSurfaceChrome;
   cols: number;
@@ -439,14 +446,12 @@ export interface GridRuntimeWindowStateInput {
   rows: number;
 }
 
-export interface GridRuntimeSessionUpdateInput<
+export interface GridRuntimeSessionBinding<
   TReadModel extends CanvasCellSourceReadModel,
   TReadContext,
   TContextMenuKind = unknown,
   TContextMenuModel = unknown,
 > {
-  chrome?: RenderSurfaceChrome;
-  cols?: number;
   contextMenu?: Omit<
     GridRendererRuntimeContextMenuInput<
       TContextMenuKind,
@@ -454,13 +459,18 @@ export interface GridRuntimeSessionUpdateInput<
     >,
     "state"
   >;
+  interaction: GridRendererInteractionSession;
+  invalidation: GridRendererInvalidationSource;
+  session: GridRendererSessionWithCells<TReadModel, TReadContext>;
+}
+
+export interface GridRuntimeSessionFrameInput {
+  chrome?: RenderSurfaceChrome;
+  cols?: number;
   layout?: GridLayoutMetrics;
   overscan?: LayoutOverscan;
   paintCacheKey?: unknown;
-  interaction?: GridRendererInteractionSession | null;
-  invalidation?: GridRendererInvalidationSource | null;
   rows?: number;
-  session: GridRendererSessionWithCells<TReadModel, TReadContext>;
 }
 
 export interface GridRuntimeWindowState {
@@ -781,6 +791,19 @@ export interface GridRuntime<
   syncWindowState: (
     input: GridRuntimeWindowStateInput,
   ) => GridRuntimeWindowState;
+  bindSessionRuntime: <
+    TReadModel extends CanvasCellSourceReadModel,
+    TReadContext,
+    TContextMenuKind = unknown,
+    TContextMenuModel = unknown,
+  >(
+    input: GridRuntimeSessionBinding<
+      TReadModel,
+      TReadContext,
+      TContextMenuKind,
+      TContextMenuModel
+    >,
+  ) => void;
   update: <
     TReadModel extends CanvasCellSourceReadModel,
     TReadContext,
@@ -806,21 +829,14 @@ export interface GridRuntime<
     TContextMenuKind,
     TContextMenuModel
   >;
-  updateFromSession: <
-    TReadModel extends CanvasCellSourceReadModel,
-    TReadContext,
+  updateSessionFrame: <
     TFilterTarget extends GridFilterHeaderTarget = GridFilterHeaderTarget,
     TSort = unknown,
     TFilterMenu = unknown,
     TContextMenuKind = unknown,
     TContextMenuModel = unknown,
   >(
-    input: GridRuntimeSessionUpdateInput<
-      TReadModel,
-      TReadContext,
-      TContextMenuKind,
-      TContextMenuModel
-    >,
+    input?: GridRuntimeSessionFrameInput,
   ) => GridRendererRuntimeModel<
     TFilterTarget,
     TSort,
@@ -879,6 +895,7 @@ export function createGridRuntime<
   let rendererModel: GridRendererRuntimeModel | null = null;
   let rendererInteraction: GridRendererInteractionSession | null = null;
   let rendererSession: GridRuntimeRendererSessionWithCells | null = null;
+  let runtimeSessionBinding: GridRuntimeBoundSession | null = null;
   let lastSessionActiveCellIntoView:
     GridRuntimeSessionActiveCellIntoViewSnapshot | null = null;
   let runtimeSessionLayoutCache: {
@@ -1955,6 +1972,7 @@ export function createGridRuntime<
       rendererModel = null;
       rendererInteraction = null;
       rendererSession = null;
+      runtimeSessionBinding = null;
       runtimeSessionLayoutCache = null;
       runtimeSheetOverlayModel = null;
       runtimeGridSize = {
@@ -2078,6 +2096,7 @@ export function createGridRuntime<
       detachRuntimeSessionInvalidationSubscription();
       rendererInteraction = null;
       rendererSession = null;
+      runtimeSessionBinding = null;
       lastSessionActiveCellIntoView = null;
       runtimeSessionLayoutCache = null;
       autoExpandedRowBaseHeights.clear();
@@ -2112,16 +2131,13 @@ export function createGridRuntime<
       ) => GridRendererRuntimeModel;
       return updateRendererModel();
     },
-    updateFromSession: <
+    bindSessionRuntime: <
       TReadModel extends CanvasCellSourceReadModel,
       TReadContext,
-      TFilterTarget extends GridFilterHeaderTarget = GridFilterHeaderTarget,
-      TSort = unknown,
-      TFilterMenu = unknown,
       TContextMenuKind = unknown,
       TContextMenuModel = unknown,
     >(
-      input: GridRuntimeSessionUpdateInput<
+      input: GridRuntimeSessionBinding<
         TReadModel,
         TReadContext,
         TContextMenuKind,
@@ -2129,32 +2145,72 @@ export function createGridRuntime<
       >,
     ) => {
       assertNotDisposed(status);
-      rendererInteraction = input.interaction ?? null;
-      rendererSession = input.session as unknown as GridRuntimeRendererSessionWithCells;
-      runtimeGridSize = resolveGridRuntimeSessionGridSize(input);
+      const nextSession =
+        input.session as unknown as GridRuntimeRendererSessionWithCells;
+      const sessionChanged = rendererSession !== nextSession;
+
+      runtimeSessionBinding = input as unknown as GridRuntimeBoundSession;
+      rendererInteraction = input.interaction;
+      rendererSession = nextSession;
+
+      if (sessionChanged) {
+        lastSessionActiveCellIntoView = null;
+        runtimeSessionLayoutCache = null;
+        autoExpandedRowBaseHeights.clear();
+        autoExpandedRowHeightsRecomputeWasEditing = false;
+      }
+
+      syncRuntimeSessionInvalidationSubscription(input.invalidation);
+    },
+    updateSessionFrame: <
+      TFilterTarget extends GridFilterHeaderTarget = GridFilterHeaderTarget,
+      TSort = unknown,
+      TFilterMenu = unknown,
+      TContextMenuKind = unknown,
+      TContextMenuModel = unknown,
+    >(
+      input: GridRuntimeSessionFrameInput = {},
+    ) => {
+      assertNotDisposed(status);
+      const boundSession = getRuntimeSessionBinding<
+        CanvasCellSourceReadModel,
+        unknown,
+        TContextMenuKind,
+        TContextMenuModel
+      >();
+      runtimeGridSize = resolveGridRuntimeSessionGridSize({
+        ...input,
+        session: boundSession.session,
+      });
       const updateRendererModel = ({
         notifySheetOverlay = true,
       }: GridRuntimeRendererModelRefreshOptions = {}) => {
+        const binding = getRuntimeSessionBinding<
+          CanvasCellSourceReadModel,
+          unknown,
+          TContextMenuKind,
+          TContextMenuModel
+        >();
         const wasEditingForAutoHeight =
           autoExpandedRowHeightsRecomputeWasEditing;
         const createNextModel = () =>
           createGridRendererRuntimeModel<
-            TReadModel,
-            TReadContext,
+            CanvasCellSourceReadModel,
+            unknown,
             TFilterTarget,
             TSort,
             TFilterMenu,
             TContextMenuKind,
             TContextMenuModel
           >(createRuntimeRendererInputFromSession<
-            TReadModel,
-            TReadContext,
+            CanvasCellSourceReadModel,
+            unknown,
             TFilterTarget,
             TSort,
             TFilterMenu,
             TContextMenuKind,
             TContextMenuModel
-          >(input));
+          >(binding, input));
         let nextModel = createNextModel();
         rendererModel = nextModel;
         syncRuntimeSheetOverlayModel();
@@ -2190,7 +2246,6 @@ export function createGridRuntime<
       refreshRendererModel = updateRendererModel as (
         options?: GridRuntimeRendererModelRefreshOptions,
       ) => GridRendererRuntimeModel;
-      syncRuntimeSessionInvalidationSubscription(input.invalidation ?? null);
       return updateRendererModel();
     },
   };
@@ -2252,12 +2307,13 @@ export function createGridRuntime<
     TContextMenuKind = unknown,
     TContextMenuModel = unknown,
   >(
-    input: GridRuntimeSessionUpdateInput<
+    binding: GridRuntimeSessionBinding<
       TReadModel,
       TReadContext,
       TContextMenuKind,
       TContextMenuModel
     >,
+    input: GridRuntimeSessionFrameInput,
   ): GridRendererRuntimeInput<
     TReadModel,
     TReadContext,
@@ -2267,9 +2323,12 @@ export function createGridRuntime<
     TContextMenuKind,
     TContextMenuModel
   > {
-    const layout = resolveGridRuntimeSessionLayout(input);
+    const layout = resolveGridRuntimeSessionLayout({
+      layout: input.layout,
+      session: binding.session,
+    });
     const windowState = syncWindowState(
-      createGridRendererWindowStateInputFromSession(input.session, {
+      createGridRendererWindowStateInputFromSession(binding.session, {
         chrome: input.chrome,
         cols: runtimeGridSize.cols,
         layout,
@@ -2280,14 +2339,14 @@ export function createGridRuntime<
     );
 
     return createRuntimeRendererInput({
-      contextMenu: input.contextMenu,
+      contextMenu: binding.contextMenu,
       input: createGridRendererInputFromSession<
         TReadModel,
         TReadContext,
         TFilterTarget,
         TSort,
         TFilterMenu
-      >(input.session, {
+      >(binding.session, {
         gridWindow: windowState.model,
         layout,
       }),
@@ -2295,12 +2354,36 @@ export function createGridRuntime<
     });
   }
 
+  function getRuntimeSessionBinding<
+    TReadModel extends CanvasCellSourceReadModel,
+    TReadContext,
+    TContextMenuKind = unknown,
+    TContextMenuModel = unknown,
+  >(): GridRuntimeSessionBinding<
+    TReadModel,
+    TReadContext,
+    TContextMenuKind,
+    TContextMenuModel
+  > {
+    if (!runtimeSessionBinding) {
+      throw new Error("Grid runtime session is not bound");
+    }
+
+    return runtimeSessionBinding as unknown as GridRuntimeSessionBinding<
+      TReadModel,
+      TReadContext,
+      TContextMenuKind,
+      TContextMenuModel
+    >;
+  }
+
   function resolveGridRuntimeSessionLayout<
     TReadModel extends CanvasCellSourceReadModel,
     TReadContext,
   >(
     input: Pick<
-      GridRuntimeSessionUpdateInput<TReadModel, TReadContext>,
+      GridRuntimeSessionBinding<TReadModel, TReadContext>
+        & GridRuntimeSessionFrameInput,
       "layout" | "session"
     >,
   ): GridLayoutMetrics {

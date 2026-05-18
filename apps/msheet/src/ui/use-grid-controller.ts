@@ -36,23 +36,31 @@ export function useGridController() {
   } = gridRuntime;
   const fontVersion = useDocumentFontVersion();
   const rendererRuntimeFallbackModel = useMemo(
-    () => gridRuntime.updateFromSession<
-      CellReadModel,
-      CellReadContext,
-      WorksheetFilterTarget,
-      WorksheetFilterSort,
-      FilterHeaderMenuModel,
-      GridContextMenuKind,
-      GridContextMenuModel
-    >({
-      contextMenu: {
+    () => {
+      gridRuntime.bindSessionRuntime<
+        CellReadModel,
+        CellReadContext,
+        GridContextMenuKind,
+        GridContextMenuModel
+      >({
+        contextMenu: {
+          session: gridRendererRuntime.session,
+        },
+        interaction: gridRendererRuntime.interaction,
+        invalidation: gridRendererRuntime.invalidation,
         session: gridRendererRuntime.session,
-      },
-      interaction: gridRendererRuntime.interaction,
-      invalidation: gridRendererRuntime.invalidation,
-      paintCacheKey: fontVersion,
-      session: gridRendererRuntime.session,
-    }),
+      });
+
+      return gridRuntime.updateSessionFrame<
+        WorksheetFilterTarget,
+        WorksheetFilterSort,
+        FilterHeaderMenuModel,
+        GridContextMenuKind,
+        GridContextMenuModel
+      >({
+        paintCacheKey: fontVersion,
+      });
+    },
     [
       fontVersion,
       gridRendererRuntime,

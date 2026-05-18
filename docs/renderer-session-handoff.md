@@ -42,11 +42,12 @@ We have removed the old app-side renderer store adapter path. The current app
 call site is now the renderer runtime:
 
 ```ts
-gridRuntime.updateFromSession({
+gridRuntime.bindSessionRuntime({
   session: gridRendererRuntime.session,
   interaction: gridRendererRuntime.interaction,
   invalidation: gridRendererRuntime.invalidation,
 });
+gridRuntime.updateSessionFrame({ paintCacheKey });
 ```
 
 `packages/renderer/src/grid-renderer-session.ts` now derives these renderer models internally:
@@ -72,13 +73,13 @@ React -> store runtime binding -> grid runtime -> renderer derives models
 
 The grid runtime also subscribes to explicit runtime invalidation from the app
 runtime handle. React no longer subscribes to the entire Zustand store just to
-force `gridRuntime.updateFromSession(...)` to run; session/engine/interaction
+force a session-frame update to run; session/engine/interaction
 changes refresh the runtime model directly, and React observes the renderer
 output through `runtime.subscribeRendererModel(...)`.
 
 The runtime now derives/syncs the `GridWindowModel` and calls
 `createGridRendererInputFromSession(...)` internally. The remaining input gap is
-the host/runtime data still supplied around `updateFromSession(...)`:
+the host/runtime data still supplied around `updateSessionFrame(...)`:
 
 ```text
 React -> session -> runtime/renderer derives models
@@ -174,11 +175,12 @@ been deleted. `SpreadsheetRuntime` now has a stable `id` plus
 changes.
 
 ```ts
-gridRuntime.updateFromSession({
+gridRuntime.bindSessionRuntime({
   session,
   interaction,
   invalidation,
 });
+gridRuntime.updateSessionFrame({ paintCacheKey });
 ```
 
 Renderer `GridRendererSession` now describes semantic session reads/commands
@@ -282,7 +284,7 @@ Now that the first argument is honest, inspect the remaining params:
 - `cells`: no longer passed as a React-side renderer input, and the app-specific cell-source adapter is gone. Renderer builds the cell source from session cell reads, session display helpers, and renderer-owned overflow clipping.
 - `fillPreview`: no longer passed into `createGridRendererInputFromSession`; the grid runtime owns this drag preview state, creates the autofill drag controller, derives previews through `session.getAutofillPlan(...)`, and commits through `session.autofillSelectionTo(...)`.
 - `freeze`: no longer passed separately into `createGridRendererInputFromSession`; renderer input now uses `gridWindow.renderTransaction.freeze`. The active-sheet freeze metrics are derived by renderer/session helpers when building the window-state input.
-- `gridWindow`, `layout`, and invalidation: React no longer hosts the window hook, subscribes to the full store for grid invalidation, calls `createGridRendererInputFromSession(...)` directly, or attaches the viewport-size controller through a window-host bridge. It calls `gridRuntime.updateFromSession(...)` with the session plus explicit interaction and invalidation inputs. Renderer/runtime subscribes to the runtime invalidation source, derives the sheet size from `session.getGridSize()`, builds active-sheet layout metrics from the session document, then derives the window model, renderer input, scrollbar model, default grid chrome dimensions, default overscan, default virtual-scroll point host, and surface point resolver. Runtime attaches the viewport-size controller from its own root element and current window controller, so root attach/detach, window-model changes, and resize events stay renderer-owned. Runtime also performs the post-model session host sync, active-cell scroll-into-view, and repaint scheduling from the refresh path. Viewport changes and runtime invalidations refresh the renderer model inside runtime, and React reads the refreshed model through `runtime.subscribeRendererModel(...)`.
+- `gridWindow`, `layout`, and invalidation: React no longer hosts the window hook, subscribes to the full store for grid invalidation, calls `createGridRendererInputFromSession(...)` directly, or attaches the viewport-size controller through a window-host bridge. It binds the session, interaction controller, and invalidation source through `gridRuntime.bindSessionRuntime(...)`, then refreshes frame-only inputs through `gridRuntime.updateSessionFrame(...)`. Renderer/runtime subscribes to the runtime invalidation source, derives the sheet size from `session.getGridSize()`, builds active-sheet layout metrics from the session document, then derives the window model, renderer input, scrollbar model, default grid chrome dimensions, default overscan, default virtual-scroll point host, and surface point resolver. Runtime attaches the viewport-size controller from its own root element and current window controller, so root attach/detach, window-model changes, and resize events stay renderer-owned. Runtime also performs the post-model session host sync, active-cell scroll-into-view, and repaint scheduling from the refresh path. Viewport changes and runtime invalidations refresh the renderer model inside runtime, and React reads the refreshed model through `runtime.subscribeRendererModel(...)`.
 - `interaction system`: React no longer passes point models, interaction resolvers, selection, active-cell scroll state, keyboard/clipboard controllers, edit-focus state, semantic grid/editor focus actions, browser DOM editor-focus restoration callbacks, or prebuilt handler groups into the interaction assembly path. Runtime exposes point accessors for drag hooks, creates and keeps the root interaction system synced from the current renderer model/session, and owns root-element attachment through the runtime root ref callback. Runtime also owns body double-click target lookup and edit-state mutation through `session.doubleClickCell(...)`, body context-menu target derivation and selection preparation through `session.prepareBodyContextMenuSelection(...)`, cell pointer drag capture/lifecycle/final-target lookup plus pointer mutation through the interaction input, active-cell scroll-into-view through `session.getState().selection.activeCell`, keyboard shortcut dispatch through the interaction controller, copy/cut/paste event handling through session clipboard APIs, autofill drag preview/commit through session autofill APIs, table-resize drag preview/commit through `session.resizeTable(...)`, header hover/context/double-click/mouse-down hit testing, header selection-drag lifecycle, header selection mutations through session header APIs, header resize drag preview/target resolution/commit through `session.setColumnWidth(...)` and `session.setRowHeight(...)`, header autofit measurement/commit, automatic wrapped-row height recomputation, body-overlay fill-handle/table-resize hover and pointer-down handling, table-selection hover/pointer-down hit testing, table-selection range mutation through `session.selectTableRange(...)`, semantic focus through the interaction controller, browser active-element capture/restore for formula-reference drags, and the body/table/header cursor overrides. Formula-mode, edit state, selection, and hit geometry are read by the runtime from session/model state.
 - `tableResizePreview`: no longer passed into `createGridRendererInputFromSession`; the grid runtime owns this drag preview state, creates the table-resize drag controller, and commits through `session.resizeTable(...)`.
 - `resizePreview`: no longer owned by `useGridResize` or a dedicated React subscription. The grid runtime owns header resize drag preview state, converts it into `sheetOverlayModel.resizePreview`, and React renders the guide/badge from the normal sheet-overlay model.

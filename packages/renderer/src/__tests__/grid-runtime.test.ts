@@ -10,6 +10,7 @@ import type {
 import { buildGridLayoutMetrics } from "@msheet/grid-layout";
 import {
   createGridRuntime,
+  type GridRuntimeSessionBinding,
   type GridRuntimeKeyboardClipboardController,
   type GridRuntimeRootInteractionSystem,
   type GridRuntimeRootInteractionController,
@@ -199,10 +200,10 @@ describe("grid runtime", () => {
       }),
     });
 
-    const rendererModel = runtime.updateFromSession({
+    bindTestRendererSession(runtime, session);
+    const rendererModel = runtime.updateSessionFrame({
       layout,
       paintCacheKey: "font-v1",
-      session,
     });
 
     expect(runtime.getRendererModel()).toBe(rendererModel);
@@ -280,10 +281,11 @@ describe("grid runtime", () => {
       }),
     });
 
-    const initialModel = runtime.updateFromSession({
+    bindTestRendererSession(runtime, session, {
       invalidation,
+    });
+    const initialModel = runtime.updateSessionFrame({
       paintCacheKey: "font-v1",
-      session,
     });
     const snapshots: unknown[] = [];
     const unsubscribe = runtime.subscribeRendererModel(() => {
@@ -314,6 +316,41 @@ describe("grid runtime", () => {
     });
     expect(detachInvalidation).toHaveBeenCalledTimes(1);
     unsubscribe();
+  });
+
+  it("detaches old session invalidation when rebinding or disposing", () => {
+    const runtime = createGridRuntime<
+      TestRootElement,
+      TestCanvasSurface,
+      { kind: "overlay" }
+    >();
+    const firstDetach = vi.fn();
+    const secondDetach = vi.fn();
+    const firstInvalidation: GridRendererInvalidationSource = {
+      subscribeRendererInvalidation: vi.fn(() => firstDetach),
+    };
+    const secondInvalidation: GridRendererInvalidationSource = {
+      subscribeRendererInvalidation: vi.fn(() => secondDetach),
+    };
+
+    runtime.mount({
+      canvasElement: createTestCanvasSurface(),
+      rootElement: createTestRootElement(),
+    });
+
+    bindTestRendererSession(runtime, createTestRendererSession(), {
+      invalidation: firstInvalidation,
+    });
+    expect(firstInvalidation.subscribeRendererInvalidation).toHaveBeenCalledTimes(1);
+
+    bindTestRendererSession(runtime, createTestRendererSession(), {
+      invalidation: secondInvalidation,
+    });
+    expect(firstDetach).toHaveBeenCalledTimes(1);
+    expect(secondInvalidation.subscribeRendererInvalidation).toHaveBeenCalledTimes(1);
+
+    runtime.dispose();
+    expect(secondDetach).toHaveBeenCalledTimes(1);
   });
 
   it("publishes sheet overlay model updates", async () => {
@@ -703,24 +740,23 @@ describe("grid runtime", () => {
       rootElement,
     });
 
-    const rendererModel = runtime.updateFromSession({
+    bindTestRendererSession(runtime, session);
+    const rendererModel = runtime.updateSessionFrame({
       chrome,
       cols: 4,
       layout,
       rows: 4,
-      session,
     });
     expect(rendererModel.gridWindow.renderTransaction.viewport).toMatchObject({
       scrollLeft: 190,
       scrollTop: 0,
     });
 
-    const refreshedModel = runtime.updateFromSession({
+    const refreshedModel = runtime.updateSessionFrame({
       chrome,
       cols: 4,
       layout,
       rows: 4,
-      session,
     });
     expect(refreshedModel.gridWindow.renderTransaction.viewport).toMatchObject({
       scrollLeft: 190,
@@ -1043,7 +1079,10 @@ describe("grid runtime", () => {
       canvasElement: createTestCanvasSurface(),
       rootElement,
     });
-    runtime.updateFromSession({
+    bindTestRendererSession(runtime, session, {
+      interaction,
+    });
+    runtime.updateSessionFrame({
       chrome,
       cols: 4,
       layout: buildGridLayoutMetrics({
@@ -1052,9 +1091,7 @@ describe("grid runtime", () => {
         defaultRowHeight: 24,
         rows: 4,
       }),
-      interaction,
       rows: 4,
-      session,
     });
     const keyPreventDefault = vi.fn();
     rootElement.dispatch("keydown", {
@@ -1413,7 +1450,10 @@ describe("grid runtime", () => {
       canvasElement,
       rootElement,
     });
-    runtime.updateFromSession({
+    bindTestRendererSession(runtime, session, {
+      interaction,
+    });
+    runtime.updateSessionFrame({
       chrome,
       cols: 4,
       layout: buildGridLayoutMetrics({
@@ -1422,9 +1462,7 @@ describe("grid runtime", () => {
         defaultRowHeight: 24,
         rows: 4,
       }),
-      interaction,
       rows: 4,
-      session,
     });
 
     const rootInteractionModel = runtime.syncInteractionHostActions();
@@ -1507,7 +1545,8 @@ describe("grid runtime", () => {
       canvasElement: createTestCanvasSurface(),
       rootElement,
     });
-    runtime.updateFromSession({
+    bindTestRendererSession(runtime, session);
+    runtime.updateSessionFrame({
       chrome,
       cols: 4,
       layout: buildGridLayoutMetrics({
@@ -1517,7 +1556,6 @@ describe("grid runtime", () => {
         rows: 4,
       }),
       rows: 4,
-      session,
     });
 
     const surfaceInteractionModel = runtime.createSurfaceInteractionModel({
@@ -1575,7 +1613,8 @@ describe("grid runtime", () => {
       canvasElement: createTestCanvasSurface(),
       rootElement,
     });
-    runtime.updateFromSession({
+    bindTestRendererSession(runtime, session);
+    runtime.updateSessionFrame({
       chrome,
       cols: 6,
       layout: buildGridLayoutMetrics({
@@ -1585,7 +1624,6 @@ describe("grid runtime", () => {
         rows: 8,
       }),
       rows: 8,
-      session,
     });
 
     const surfaceInteractionModel = runtime.createSurfaceInteractionModel({
@@ -1657,7 +1695,8 @@ describe("grid runtime", () => {
       canvasElement: createTestCanvasSurface(),
       rootElement,
     });
-    runtime.updateFromSession({
+    bindTestRendererSession(runtime, session);
+    runtime.updateSessionFrame({
       chrome,
       cols: 4,
       layout: buildGridLayoutMetrics({
@@ -1667,7 +1706,6 @@ describe("grid runtime", () => {
         rows: 4,
       }),
       rows: 4,
-      session,
     });
 
     const body = runtime.createBodyInteractionHandlers({
@@ -1761,7 +1799,8 @@ describe("grid runtime", () => {
       canvasElement,
       rootElement,
     });
-    runtime.updateFromSession({
+    bindTestRendererSession(runtime, session);
+    runtime.updateSessionFrame({
       chrome,
       cols: 4,
       layout: buildGridLayoutMetrics({
@@ -1771,7 +1810,6 @@ describe("grid runtime", () => {
         rows: 4,
       }),
       rows: 4,
-      session,
     });
 
     const tableSelection = runtime.createTableSelectionInteractionHandlers({
@@ -1827,7 +1865,10 @@ describe("grid runtime", () => {
         width: 260,
       }),
     });
-    runtime.updateFromSession({
+    bindTestRendererSession(runtime, session, {
+      interaction,
+    });
+    runtime.updateSessionFrame({
       chrome,
       cols: 4,
       layout: buildGridLayoutMetrics({
@@ -1836,9 +1877,7 @@ describe("grid runtime", () => {
         defaultRowHeight: 24,
         rows: 4,
       }),
-      interaction,
       rows: 4,
-      session,
     });
 
     const cellPointer = runtime.createCellPointerInteractionHandlers({
@@ -1919,7 +1958,10 @@ describe("grid runtime", () => {
         width: 260,
       }),
     });
-    runtime.updateFromSession({
+    bindTestRendererSession(runtime, session, {
+      interaction,
+    });
+    runtime.updateSessionFrame({
       chrome,
       cols: 4,
       layout: buildGridLayoutMetrics({
@@ -1928,9 +1970,7 @@ describe("grid runtime", () => {
         defaultRowHeight: 24,
         rows: 4,
       }),
-      interaction,
       rows: 4,
-      session,
     });
 
     const pointerDown = createTestCellPointerEvent({
@@ -1994,7 +2034,8 @@ describe("grid runtime", () => {
     header.onMouseLeave();
     expect(rootElement.style.cursor).toBe("");
 
-    runtime.updateFromSession({
+    bindTestRendererSession(runtime, session);
+    runtime.updateSessionFrame({
       chrome,
       cols: 4,
       layout: buildGridLayoutMetrics({
@@ -2004,7 +2045,6 @@ describe("grid runtime", () => {
         rows: 4,
       }),
       rows: 4,
-      session,
     });
 
     const sessionHeader = runtime.createHeaderInteractionHandlers({
@@ -2070,7 +2110,8 @@ describe("grid runtime", () => {
       canvasElement: createTestCanvasSurface(),
       rootElement,
     });
-    runtime.updateFromSession({
+    bindTestRendererSession(runtime, session);
+    runtime.updateSessionFrame({
       chrome,
       cols: 4,
       layout: buildGridLayoutMetrics({
@@ -2080,7 +2121,6 @@ describe("grid runtime", () => {
         rows: 4,
       }),
       rows: 4,
-      session,
     });
     const unsubscribe = runtime.subscribeSheetOverlayModel(
       sheetOverlayModelListener,
@@ -2184,7 +2224,8 @@ describe("grid runtime", () => {
         width: 260,
       }),
     });
-    runtime.updateFromSession({
+    bindTestRendererSession(runtime, session);
+    runtime.updateSessionFrame({
       chrome,
       cols: 4,
       layout: buildGridLayoutMetrics({
@@ -2194,7 +2235,6 @@ describe("grid runtime", () => {
         rows: 4,
       }),
       rows: 4,
-      session,
     });
 
     const header = runtime.createHeaderInteractionHandlers({
@@ -3152,6 +3192,39 @@ function createTestRendererInteraction({
     pointerMoveToCell,
     pointerUp,
   };
+}
+
+function createTestRendererInvalidation(): GridRendererInvalidationSource {
+  return {
+    subscribeRendererInvalidation: () => () => undefined,
+  };
+}
+
+function bindTestRendererSession(
+  runtime: {
+    bindSessionRuntime: (
+      input: GridRuntimeSessionBinding<
+        CanvasCellSourceReadModel,
+        null,
+        unknown,
+        unknown
+      >,
+    ) => void;
+  },
+  session: GridRendererSessionWithCells<CanvasCellSourceReadModel, null>,
+  {
+    interaction = createTestRendererInteraction(),
+    invalidation = createTestRendererInvalidation(),
+  }: {
+    interaction?: GridRendererInteractionSession;
+    invalidation?: GridRendererInvalidationSource;
+  } = {},
+): void {
+  runtime.bindSessionRuntime({
+    interaction,
+    invalidation,
+    session,
+  });
 }
 
 function createTestSheet(id: string, name: string): Worksheet {
