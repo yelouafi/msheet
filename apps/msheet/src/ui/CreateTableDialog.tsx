@@ -35,14 +35,22 @@ function errorCodeToMessageKey(code: SpreadsheetCreateTableErrorCode): UiMessage
 
 export function CreateTableDialog({ onClose }: CreateTableDialogProps) {
   const { t } = useUiStrings();
-  const { createTableFromReference, getInitialRangeLabel } = useCreateTableDialogStoreBridge();
+  const {
+    actions,
+    viewModel,
+  } = useCreateTableDialogStoreBridge();
+  const {
+    createTableFromReference,
+  } = actions;
+  const {
+    initialRangeLabel,
+  } = viewModel;
   const returnFocusToGrid = useGridFocusReturn();
   const dialogId = useId();
   const inputId = useId();
   const headersId = useId();
   const errorId = useId();
   const inputRef = useRef<HTMLInputElement>(null);
-  const initialRangeLabel = getInitialRangeLabel();
   const [draft, setDraft] = useState(initialRangeLabel);
   const [hasHeaders, setHasHeaders] = useState(true);
   const [errorCode, setErrorCode] = useState<SpreadsheetCreateTableErrorCode | null>(null);
@@ -130,7 +138,7 @@ export function CreateTableDialog({ onClose }: CreateTableDialogProps) {
                 title={t("createTable.useCurrentSelection")}
                 aria-label={t("createTable.useCurrentSelection")}
                 onClick={() => {
-                  setDraft(getInitialRangeLabel());
+                  setDraft(initialRangeLabel);
                   setErrorCode(null);
                   requestAnimationFrame(() => inputRef.current?.select());
                 }}
