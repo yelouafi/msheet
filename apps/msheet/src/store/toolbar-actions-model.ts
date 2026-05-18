@@ -1,9 +1,14 @@
 import type {
-  SpreadsheetTable,
-  SpreadsheetTableRemoveDuplicatesResult,
-  SpreadsheetTableSortKey,
-  SpreadsheetTableSortResult,
-  SpreadsheetTableStyleOptions,
+  SpreadsheetToolbarClearCommand,
+  SpreadsheetToolbarClearViewModel,
+  SpreadsheetToolbarFilterCommand,
+  SpreadsheetToolbarFilterViewModel,
+  SpreadsheetToolbarFreezePaneCommand,
+  SpreadsheetToolbarFreezePaneViewModel,
+  SpreadsheetToolbarMergeCommand,
+  SpreadsheetToolbarMergeViewModel,
+  SpreadsheetToolbarTableCommand,
+  SpreadsheetToolbarTableViewModel,
 } from "@msheet/session";
 import type { DisplayLanguageSetting } from "../ui/display-language";
 import type {
@@ -17,77 +22,44 @@ import {
   setDisplayLanguage,
 } from "./display-language-model";
 import {
-  clearSelectedAll,
-  clearSelectedCells,
-  clearSelectedFormatting,
+  dispatchToolbarClearCommand,
 } from "./toolbar-clear-model";
 import {
-  clearRangeFilters,
-  createRangeFilterFromSelection,
+  dispatchToolbarFilterCommand,
 } from "./toolbar-filter-model";
 import {
-  freezeFirstColumn,
-  freezePanesAtActiveCell,
-  freezeTopRow,
-  unfreezePanes,
+  dispatchToolbarFreezePaneCommand,
 } from "./toolbar-freeze-pane-model";
 import {
-  mergeSelectedCells,
-  mergeSelectedCellsHorizontally,
-  mergeSelectedCellsVertically,
-  splitSelectedCells,
+  dispatchToolbarMergeCommand,
 } from "./toolbar-merge-model";
 import { setSettings } from "./toolbar-settings-model";
 import {
-  removeTable,
-  removeTableDuplicates,
-  renameTable,
-  setTableStyleOptions,
-  setTableTotalRow,
-  sortTableByColumns,
+  dispatchToolbarTableCommand,
 } from "./toolbar-table-model";
 
+export type ToolbarClearViewModel = SpreadsheetToolbarClearViewModel;
+
 export interface ToolbarClearActions {
-  clearSelectedAll: () => void;
-  clearSelectedCells: () => void;
-  clearSelectedFormatting: () => void;
+  dispatchCommand: (command: SpreadsheetToolbarClearCommand) => boolean;
 }
 
-export interface ToolbarFilterViewModel {
-  canClearFilters: boolean;
-  canCreateFilter: boolean;
-}
+export type ToolbarFilterViewModel = SpreadsheetToolbarFilterViewModel;
 
 export interface ToolbarFilterActions {
-  clearRangeFilters: () => boolean;
-  createFilterFromSelection: () => boolean;
+  dispatchCommand: (command: SpreadsheetToolbarFilterCommand) => boolean;
 }
 
-export interface ToolbarFreezePaneViewModel {
-  frozenColumns: number;
-  frozenRows: number;
-}
+export type ToolbarFreezePaneViewModel = SpreadsheetToolbarFreezePaneViewModel;
 
 export interface ToolbarFreezePaneActions {
-  freezeFirstColumn: () => boolean;
-  freezePanesAtActiveCell: () => boolean;
-  freezeTopRow: () => boolean;
-  unfreezePanes: () => boolean;
+  dispatchCommand: (command: SpreadsheetToolbarFreezePaneCommand) => boolean;
 }
 
-export interface ToolbarMergeViewModel {
-  canMergeAll: boolean;
-  canMergeHorizontally: boolean;
-  canMergeVertically: boolean;
-  hasMerge: boolean;
-  hasSingleSelectionRange: boolean;
-}
+export type ToolbarMergeViewModel = SpreadsheetToolbarMergeViewModel;
 
 export interface ToolbarMergeActions {
-  mergeSelectedCells: () => boolean;
-  mergeSelectedCellsHorizontally: () => boolean;
-  mergeSelectedCellsVertically: () => boolean;
-  splitSelectedCells: () => boolean;
+  dispatchCommand: (command: SpreadsheetToolbarMergeCommand) => boolean;
 }
 
 export interface ToolbarSettingsViewModel {
@@ -100,32 +72,14 @@ export interface ToolbarSettingsActions {
   setSettings: (settings: Partial<SpreadsheetSettings>) => void;
 }
 
-export interface ToolbarTableViewModel {
-  activeTable: SpreadsheetTable | null;
-}
+export type ToolbarTableViewModel = SpreadsheetToolbarTableViewModel;
 
 export interface ToolbarTableActions {
-  removeTable: (tableIdOrName: string) => boolean;
-  removeTableDuplicates: (
-    tableIdOrName: string,
-    columnIndexes: readonly number[],
-  ) => SpreadsheetTableRemoveDuplicatesResult | null;
-  renameTable: (tableIdOrName: string, name: string) => boolean;
-  setTableStyleOptions: (
-    tableIdOrName: string,
-    options: Partial<SpreadsheetTableStyleOptions>,
-  ) => SpreadsheetTable | null;
-  setTableTotalRow: (
-    tableIdOrName: string,
-    showTotals: boolean,
-  ) => SpreadsheetTable | null;
-  sortTableByColumns: (
-    tableIdOrName: string,
-    sortKeys: readonly SpreadsheetTableSortKey[],
-  ) => SpreadsheetTableSortResult | null;
+  dispatchCommand: (command: SpreadsheetToolbarTableCommand) => boolean;
 }
 
 export interface ToolbarActionsViewModel {
+  clear: ToolbarClearViewModel;
   filter: ToolbarFilterViewModel;
   freeze: ToolbarFreezePaneViewModel;
   isEditing: boolean;
@@ -152,6 +106,7 @@ export function createToolbarActionsViewModel(): ToolbarActionsViewModel {
   const toolbar = session.getToolbarActionsViewModel();
 
   return {
+    clear: toolbar.clear,
     filter: toolbar.filter,
     freeze: toolbar.freeze,
     isEditing: toolbar.isEditing,
@@ -166,37 +121,23 @@ export function createToolbarActionsViewModel(): ToolbarActionsViewModel {
 
 export const toolbarActions: ToolbarActions = {
   clear: {
-    clearSelectedAll,
-    clearSelectedCells,
-    clearSelectedFormatting,
+    dispatchCommand: dispatchToolbarClearCommand,
   },
   filter: {
-    clearRangeFilters,
-    createFilterFromSelection: createRangeFilterFromSelection,
+    dispatchCommand: dispatchToolbarFilterCommand,
   },
   freeze: {
-    freezeFirstColumn,
-    freezePanesAtActiveCell,
-    freezeTopRow,
-    unfreezePanes,
+    dispatchCommand: dispatchToolbarFreezePaneCommand,
   },
   merge: {
-    mergeSelectedCells,
-    mergeSelectedCellsHorizontally,
-    mergeSelectedCellsVertically,
-    splitSelectedCells,
+    dispatchCommand: dispatchToolbarMergeCommand,
   },
   settings: {
     setDisplayLanguage,
     setSettings,
   },
   table: {
-    removeTable,
-    removeTableDuplicates,
-    renameTable,
-    setTableStyleOptions,
-    setTableTotalRow,
-    sortTableByColumns,
+    dispatchCommand: dispatchToolbarTableCommand,
   },
 };
 

@@ -1,23 +1,26 @@
-import type { SpreadsheetGoToResult } from "@msheet/session";
+import type {
+  SpreadsheetNameBoxCommand,
+  SpreadsheetNameBoxCommitResult,
+} from "@msheet/session";
 import { interaction, session } from "./spreadsheet-runtime";
 
 export function getSelectionNameBoxLabel(): string {
   return session.getSelectionNameBoxLabel();
 }
 
-export function goToNameBoxTarget(target: string): SpreadsheetGoToResult {
-  const result = session.goTo(target);
-  if (result.ok) {
+export function dispatchNameBoxCommand(
+  command: SpreadsheetNameBoxCommand,
+): SpreadsheetNameBoxCommitResult {
+  const result = session.dispatchNameBoxCommand(command);
+  if (result.ok && result.mode === "goTo") {
     interaction.focusGrid();
-    session.dismissClipboardOverlay();
   }
   return result;
 }
 
-export function defineNamedRange(name: string): boolean {
-  const defined = session.defineNamedRange(name);
-  if (defined) {
-    session.dismissClipboardOverlay();
-  }
-  return defined;
+export function commitNameBoxValue(value: string): SpreadsheetNameBoxCommitResult {
+  return dispatchNameBoxCommand({
+    kind: "commitNameBoxValue",
+    value,
+  });
 }

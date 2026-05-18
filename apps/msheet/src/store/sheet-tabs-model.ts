@@ -1,3 +1,4 @@
+import type { SpreadsheetSheetTabCommand } from "@msheet/session";
 import { session } from "./spreadsheet-runtime";
 
 export interface SheetTabViewModel {
@@ -11,10 +12,7 @@ export interface SheetTabsViewModel {
 }
 
 export interface SheetTabsActions {
-  addSheet: () => void;
-  removeSheet: (sheetId: string) => void;
-  renameSheet: (sheetId: string, name: string) => void;
-  setActiveSheet: (sheetId: string) => void;
+  dispatchCommand: (command: SpreadsheetSheetTabCommand) => boolean;
 }
 
 export interface SheetTabsModel {
@@ -35,30 +33,12 @@ export function createSheetTabsViewModel(): SheetTabsViewModel {
   };
 }
 
-export function addSheet(): void {
-  session.addSheet();
-  session.dismissClipboardOverlay();
-}
-
-export function removeSheet(sheetId: string): void {
-  session.removeSheet(sheetId);
-  session.dismissClipboardOverlay();
-}
-
-export function renameSheet(sheetId: string, name: string): void {
-  session.renameSheet(sheetId, name);
-  session.dismissClipboardOverlay();
-}
-
-export function setActiveSheet(sheetId: string): void {
-  session.setActiveSheet(sheetId);
+export function dispatchSheetTabCommand(command: SpreadsheetSheetTabCommand): boolean {
+  return session.dispatchSheetTabCommand(command);
 }
 
 export const sheetTabsActions: SheetTabsActions = {
-  addSheet,
-  removeSheet,
-  renameSheet,
-  setActiveSheet,
+  dispatchCommand: dispatchSheetTabCommand,
 };
 
 export function createSheetTabsModel(): SheetTabsModel {

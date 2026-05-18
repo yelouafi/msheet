@@ -1,9 +1,15 @@
 import type {
   BorderLineStyle,
-  BorderPreset,
   CellData,
   CellFormat,
   CellWrapStyle,
+  SpreadsheetToolbarBorderCommand,
+  SpreadsheetToolbarDisplayFormatShortcut,
+  SpreadsheetToolbarFormattingCommand,
+  SpreadsheetToolbarHorizontalAlignOption,
+  SpreadsheetToolbarTextStyleOption,
+  SpreadsheetToolbarVerticalAlignOption,
+  SpreadsheetToolbarWrapStyleOption,
 } from "@msheet/session";
 import {
   session,
@@ -11,10 +17,7 @@ import {
 } from "./spreadsheet-runtime";
 import { rememberCustomColor } from "./custom-color-model";
 import {
-  applyBorderPreset,
-  setNextBorderColor,
-  setNextBorderLineStyle,
-  setNextBorderWidth,
+  dispatchToolbarBorderCommand,
 } from "./toolbar-border-model";
 
 export interface ToolbarFormattingViewModel {
@@ -29,9 +32,15 @@ export interface ToolbarFormattingViewModel {
   currentWrapStyle: CellWrapStyle;
   dateOrderPreference: SpreadsheetSettings["dateOrderPreference"];
   decimalSeparator: SpreadsheetSettings["decimalSeparator"];
+  displayFormatShortcuts: readonly SpreadsheetToolbarDisplayFormatShortcut[];
   functionLanguage: SpreadsheetSettings["functionLanguage"];
+  horizontalAligns: readonly SpreadsheetToolbarHorizontalAlignOption[];
   locale: SpreadsheetSettings["locale"];
+  resolvedCurrencySymbol: string;
+  textStyles: readonly SpreadsheetToolbarTextStyleOption[];
   thousandsSeparator: SpreadsheetSettings["thousandsSeparator"];
+  verticalAligns: readonly SpreadsheetToolbarVerticalAlignOption[];
+  wrapStyles: readonly SpreadsheetToolbarWrapStyleOption[];
 }
 
 export interface ToolbarBorderViewModel {
@@ -42,15 +51,12 @@ export interface ToolbarBorderViewModel {
 }
 
 export interface ToolbarFormattingActions {
-  formatSelectedCells: (format: Partial<CellFormat>) => void;
+  dispatchCommand: (command: SpreadsheetToolbarFormattingCommand) => boolean;
   rememberCustomColor: (color: string) => void;
 }
 
 export interface ToolbarBorderActions {
-  applyBorderPreset: (preset: BorderPreset) => void;
-  setNextBorderColor: (color: string) => void;
-  setNextBorderLineStyle: (lineStyle: BorderLineStyle) => void;
-  setNextBorderWidth: (width: number) => void;
+  dispatchCommand: (command: SpreadsheetToolbarBorderCommand) => boolean;
 }
 
 export interface ToolbarFormattingModel {
@@ -64,9 +70,10 @@ export interface ToolbarFormattingModel {
   };
 }
 
-export function formatSelectedCells(format: Partial<CellFormat>): void {
-  session.formatSelectedCells(format);
-  session.dismissClipboardOverlay();
+export function dispatchToolbarFormattingCommand(
+  command: SpreadsheetToolbarFormattingCommand,
+): boolean {
+  return session.dispatchToolbarFormattingCommand(command);
 }
 
 export function createToolbarFormattingViewModel(): ToolbarFormattingModel["viewModel"] {
@@ -75,13 +82,10 @@ export function createToolbarFormattingViewModel(): ToolbarFormattingModel["view
 
 export const toolbarFormattingActions: ToolbarFormattingModel["actions"] = {
   border: {
-    applyBorderPreset,
-    setNextBorderColor,
-    setNextBorderLineStyle,
-    setNextBorderWidth,
+    dispatchCommand: dispatchToolbarBorderCommand,
   },
   formatting: {
-    formatSelectedCells,
+    dispatchCommand: dispatchToolbarFormattingCommand,
     rememberCustomColor,
   },
 };

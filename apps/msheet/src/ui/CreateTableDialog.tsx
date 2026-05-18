@@ -40,7 +40,7 @@ export function CreateTableDialog({ onClose }: CreateTableDialogProps) {
     viewModel,
   } = useCreateTableDialogStoreBridge();
   const {
-    createTableFromReference,
+    dispatchCommand,
   } = actions;
   const {
     initialRangeLabel,
@@ -78,7 +78,11 @@ export function CreateTableDialog({ onClose }: CreateTableDialogProps) {
   }, [closeDialog]);
 
   const submit = () => {
-    const result = createTableFromReference(draft, hasHeaders);
+    const result = dispatchCommand({
+      kind: "createTableFromReference",
+      reference: draft,
+      hasHeaders,
+    });
     if (result.ok) {
       closeDialog();
       return;

@@ -7,13 +7,10 @@ import {
 } from "react";
 import { DeleteIcon, SortAscendingIcon } from "./icons";
 import {
-  normalizeSpreadsheetTableStyleOptions,
   type SpreadsheetTable,
-  type SpreadsheetTableRemoveDuplicatesResult,
   type SpreadsheetTableSortKey,
-  type SpreadsheetTableSortResult,
 } from "./spreadsheet-ui-session";
-import { useUiStrings } from "./ui-i18n";
+import { useUiStrings, type UiMessageKey } from "./ui-i18n";
 import { useGridFocusReturn } from "./use-grid-focus-return";
 import type { ToolbarTableStoreBridge } from "./use-toolbar-actions-store-bridge";
 
@@ -21,6 +18,16 @@ interface ToolbarTableSectionProps {
   disabled: boolean;
   table: ToolbarTableStoreBridge;
 }
+
+const TABLE_STYLE_LABEL_KEYS: Record<NonNullable<ToolbarTableStoreBridge["styleOptions"]>["options"][number]["id"], UiMessageKey> = {
+  bandedColumns: "toolbar.tableBandedColumns",
+  bandedRows: "toolbar.tableBandedRows",
+  filterButton: "toolbar.tableFilterButton",
+  firstColumn: "toolbar.tableFirstColumn",
+  headerRow: "toolbar.tableHeaderRow",
+  lastColumn: "toolbar.tableLastColumn",
+  totalRow: "toolbar.tableTotalRow",
+};
 
 export function ToolbarTableSection({ disabled, table }: ToolbarTableSectionProps) {
   const { t } = useUiStrings();
@@ -48,7 +55,7 @@ export function ToolbarTableSection({ disabled, table }: ToolbarTableSectionProp
     setSortOpen(false);
   }, [activeTable?.id, activeTable?.name]);
 
-  if (!activeTable) return null;
+  if (!activeTable || !table.styleOptions) return null;
 
   const commitRename = () => {
     const nextName = draftName.trim();
@@ -58,7 +65,11 @@ export function ToolbarTableSection({ disabled, table }: ToolbarTableSectionProp
       return;
     }
 
-    const renamed = table.renameTable(activeTable.id, nextName);
+    const renamed = table.dispatchCommand({
+      kind: "renameTable",
+      tableId: activeTable.id,
+      name: nextName,
+    });
     setInvalid(!renamed);
   };
 
@@ -83,10 +94,6 @@ export function ToolbarTableSection({ disabled, table }: ToolbarTableSectionProp
     }
   };
 
-  const style = normalizeSpreadsheetTableStyleOptions(undefined, activeTable.style);
-  const toggleStyle = (key: keyof typeof style, value: boolean) => {
-    table.setTableStyleOptions(activeTable.id, { [key]: value });
-  };
   const styleToggleClass =
     "flex h-[28px] items-center gap-2 whitespace-nowrap rounded px-1 text-[12px] text-gray-700 hover:bg-green-50";
 
@@ -120,55 +127,16 @@ export function ToolbarTableSection({ disabled, table }: ToolbarTableSectionProp
         />
       </label>
       <div className="grid grid-cols-2 gap-x-3 gap-y-1" aria-label={t("toolbar.tableStyleOptions")}>
-        <TableStyleCheckbox
-          checked={style.showHeaderRow}
-          disabled={disabled || !activeTable.hasHeaders}
-          label={t("toolbar.tableHeaderRow")}
-          className={styleToggleClass}
-          onChange={(checked) => toggleStyle("showHeaderRow", checked)}
-        />
-        <TableStyleCheckbox
-          checked={!!activeTable.showTotals}
-          disabled={disabled}
-          label={t("toolbar.tableTotalRow")}
-          className={styleToggleClass}
-          onChange={(checked) => table.setTableTotalRow(activeTable.id, checked)}
-        />
-        <TableStyleCheckbox
-          checked={style.bandedRows}
-          disabled={disabled}
-          label={t("toolbar.tableBandedRows")}
-          className={styleToggleClass}
-          onChange={(checked) => toggleStyle("bandedRows", checked)}
-        />
-        <TableStyleCheckbox
-          checked={style.bandedColumns}
-          disabled={disabled}
-          label={t("toolbar.tableBandedColumns")}
-          className={styleToggleClass}
-          onChange={(checked) => toggleStyle("bandedColumns", checked)}
-        />
-        <TableStyleCheckbox
-          checked={style.firstColumn}
-          disabled={disabled}
-          label={t("toolbar.tableFirstColumn")}
-          className={styleToggleClass}
-          onChange={(checked) => toggleStyle("firstColumn", checked)}
-        />
-        <TableStyleCheckbox
-          checked={style.lastColumn}
-          disabled={disabled}
-          label={t("toolbar.tableLastColumn")}
-          className={styleToggleClass}
-          onChange={(checked) => toggleStyle("lastColumn", checked)}
-        />
-        <TableStyleCheckbox
-          checked={style.showFilterButtons}
-          disabled={disabled || !style.showHeaderRow}
-          label={t("toolbar.tableFilterButton")}
-          className={`${styleToggleClass} col-span-2`}
-          onChange={(checked) => toggleStyle("showFilterButtons", checked)}
-        />
+        {table.styleOptions.options.map((option) => (
+          <TableStyleCheckbox
+            key={option.id}
+            checked={option.checked}
+            disabled={disabled || !option.enabled}
+            label={t(TABLE_STYLE_LABEL_KEYS[option.id])}
+            className={`${styleToggleClass}${option.id === "filterButton" ? " col-span-2" : ""}`}
+            onChange={() => table.dispatchCommand(option.command)}
+          />
+        ))}
       </div>
       <button
         type="button"
@@ -197,7 +165,11 @@ export function ToolbarTableSection({ disabled, table }: ToolbarTableSectionProp
         className="mt-1 flex h-[28px] w-full items-center justify-center gap-2 rounded-md border border-red-200 px-2 text-[12px] font-medium text-red-600 hover:bg-red-50 active:bg-red-100 disabled:cursor-not-allowed disabled:border-gray-200 disabled:text-gray-400"
         title={t("toolbar.convertTableToRange")}
         aria-label={t("toolbar.convertTableToRange")}
-        onClick={() => table.removeTable(activeTable.id)}
+        onClick={() => {
+          if (table.convertToRangeCommand) {
+            table.dispatchCommand(table.convertToRangeCommand);
+          }
+        }}
         disabled={disabled}
       >
         <DeleteIcon />
@@ -208,11 +180,15 @@ export function ToolbarTableSection({ disabled, table }: ToolbarTableSectionProp
           table={activeTable}
           onCancel={closeRemoveDuplicatesDialog}
           onSubmit={(columnIndexes) => {
-            const result = table.removeTableDuplicates(activeTable.id, columnIndexes);
-            if (result) {
+            const handled = table.dispatchCommand({
+              kind: "removeTableDuplicates",
+              tableId: activeTable.id,
+              columnIndexes,
+            });
+            if (handled) {
               setRemoveDuplicatesOpen(false);
             }
-            return result;
+            return handled;
           }}
         />
       ) : null}
@@ -221,8 +197,13 @@ export function ToolbarTableSection({ disabled, table }: ToolbarTableSectionProp
           table={activeTable}
           onCancel={closeSortDialog}
           onSubmit={(sortKeys) => {
-            table.sortTableByColumns(activeTable.id, sortKeys);
-            setSortOpen(false);
+            if (table.dispatchCommand({
+              kind: "sortTableByColumns",
+              tableId: activeTable.id,
+              sortKeys,
+            })) {
+              setSortOpen(false);
+            }
           }}
         />
       ) : null}
@@ -237,7 +218,7 @@ interface SortLevel extends SpreadsheetTableSortKey {
 interface SortTableDialogProps {
   table: SpreadsheetTable;
   onCancel: () => void;
-  onSubmit: (sortKeys: readonly SpreadsheetTableSortKey[]) => SpreadsheetTableSortResult | null | void;
+  onSubmit: (sortKeys: readonly SpreadsheetTableSortKey[]) => void;
 }
 
 function getInitialSortLevels(table: SpreadsheetTable): SortLevel[] {
@@ -409,7 +390,7 @@ function SortTableDialog({
 interface RemoveDuplicatesDialogProps {
   table: SpreadsheetTable;
   onCancel: () => void;
-  onSubmit: (columnIndexes: readonly number[]) => SpreadsheetTableRemoveDuplicatesResult | null;
+  onSubmit: (columnIndexes: readonly number[]) => boolean;
 }
 
 function RemoveDuplicatesDialog({

@@ -40,12 +40,7 @@ export function FindDialog({ onClose, initialMode = "find" }: FindDialogProps) {
     actions,
   } = useFindDialogStoreBridge();
   const {
-    findAll,
-    findNext,
-    replaceAll,
-    replaceMatch,
-    replaceNext,
-    selectFindMatch,
+    dispatchCommand,
   } = actions;
   const returnFocusToGrid = useGridFocusReturn();
   const dialogId = useId();
@@ -127,7 +122,10 @@ export function FindDialog({ onClose, initialMode = "find" }: FindDialogProps) {
   };
 
   const runFindNext = () => {
-    const result = findNext(buildOptions());
+    const result = dispatchCommand({
+      kind: "findNext",
+      options: buildOptions(),
+    });
     if (result.ok) {
       setErrorCode(null);
       setMatches(null);
@@ -154,7 +152,10 @@ export function FindDialog({ onClose, initialMode = "find" }: FindDialogProps) {
       return;
     }
 
-    const nextMatches = findAll(buildOptions());
+    const nextMatches = dispatchCommand({
+      kind: "findAll",
+      options: buildOptions(),
+    });
     if (nextMatches.length === 0) {
       setErrorCode("noMatch");
       setMatches(null);
@@ -170,10 +171,20 @@ export function FindDialog({ onClose, initialMode = "find" }: FindDialogProps) {
 
   const runReplaceNext = () => {
     const result = currentMatch
-      ? replaceMatch(currentMatch, buildReplaceOptions())
-      : replaceNext(buildReplaceOptions());
+      ? dispatchCommand({
+          kind: "replaceMatch",
+          match: currentMatch,
+          options: buildReplaceOptions(),
+        })
+      : dispatchCommand({
+          kind: "replaceNext",
+          options: buildReplaceOptions(),
+        });
     if (result.ok) {
-      const nextResult = findNext(buildReplaceFindOptions());
+      const nextResult = dispatchCommand({
+        kind: "findNext",
+        options: buildReplaceFindOptions(),
+      });
       setErrorCode(null);
       setMatches(null);
       setReplacementCount(result.replacementCount);
@@ -190,7 +201,10 @@ export function FindDialog({ onClose, initialMode = "find" }: FindDialogProps) {
   };
 
   const runReplaceAll = () => {
-    const result = replaceAll(buildReplaceOptions());
+    const result = dispatchCommand({
+      kind: "replaceAll",
+      options: buildReplaceOptions(),
+    });
     if (result.ok) {
       setErrorCode(null);
       setMatches(null);
@@ -408,7 +422,10 @@ export function FindDialog({ onClose, initialMode = "find" }: FindDialogProps) {
                   type="button"
                   className="grid w-full grid-cols-[92px_1fr] gap-2 border-b border-gray-100 px-2 py-1.5 text-left text-[12px] last:border-b-0 hover:bg-green-50"
                   onClick={() => {
-                    if (selectFindMatch(match)) {
+                    if (dispatchCommand({
+                      kind: "selectFindMatch",
+                      match,
+                    })) {
                       setCurrentMatch(match);
                       requestAnimationFrame(() => inputRef.current?.focus());
                     }

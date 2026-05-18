@@ -13,6 +13,7 @@ import { SettingsModal } from "./toolbar-settings-modal";
 import { useUiStrings } from "./ui-i18n";
 import type {
   ToolbarActionsStoreBridge,
+  ToolbarClearStoreBridge,
   ToolbarFilterStoreBridge,
   ToolbarFreezePaneStoreBridge,
   ToolbarMergeStoreBridge,
@@ -40,7 +41,10 @@ export function ToolbarActionsSection({
   const {
     isEditing,
   } = viewModel;
-  const clear = actions.clear;
+  const clear: ToolbarClearStoreBridge = {
+    ...viewModel.clear,
+    ...actions.clear,
+  };
   const filter: ToolbarFilterStoreBridge = {
     ...viewModel.filter,
     ...actions.filter,
@@ -65,36 +69,21 @@ export function ToolbarActionsSection({
   return (
     <>
       <MergePicker
-        hasMerge={merge.hasMerge}
-        hasSingleSelectionRange={merge.hasSingleSelectionRange}
-        canMergeAll={merge.canMergeAll}
-        canMergeHorizontally={merge.canMergeHorizontally}
-        canMergeVertically={merge.canMergeVertically}
-        onMergeAll={merge.mergeSelectedCells}
-        onMergeHorizontally={merge.mergeSelectedCellsHorizontally}
-        onMergeVertically={merge.mergeSelectedCellsVertically}
-        onSplit={merge.splitSelectedCells}
+        merge={merge}
       />
       <FilterToolbarButton
-        disabled={isEditing}
-        active={filter.canClearFilters}
-        canCreateFilter={filter.canCreateFilter}
-        canClearFilters={filter.canClearFilters}
-        onCreateFilter={filter.createFilterFromSelection}
-        onClearFilters={filter.clearRangeFilters}
+        filter={filter}
       />
       <ToolbarTablePicker
         disabled={isEditing}
         onCreateTable={onCreateTable}
         table={table}
       />
-      <FreezePanePicker disabled={isEditing} freeze={freeze} />
+      <FreezePanePicker freeze={freeze} />
       <Separator />
 
       <ClearPicker
-        onClearContent={clear.clearSelectedCells}
-        onClearFormatting={clear.clearSelectedFormatting}
-        onClearAll={clear.clearSelectedAll}
+        clear={clear}
       />
       <Separator />
       <ToolButton title={t("toolbar.find")} onClick={onFind} disabled={isEditing}>

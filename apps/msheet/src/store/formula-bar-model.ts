@@ -2,7 +2,7 @@ import type {
   CellCoord,
   FormulaAutocompleteResult,
   FormulaSignatureHelpResult,
-  SpreadsheetGoToResult,
+  SpreadsheetNameBoxCommitResult,
 } from "@msheet/session";
 import type { DisplayLanguageSetting } from "../ui/display-language";
 import {
@@ -24,9 +24,8 @@ import {
   type EditorKeyboardActions,
 } from "./editor-keyboard-model";
 import {
-  defineNamedRange,
+  commitNameBoxValue,
   getSelectionNameBoxLabel,
-  goToNameBoxTarget,
 } from "./formula-name-box-model";
 import { getDisplayLanguage } from "./display-language-model";
 import { interaction, session, type KeyboardTarget } from "./spreadsheet-runtime";
@@ -52,8 +51,7 @@ export interface FormulaBarViewModel {
 export interface FormulaBarActions {
   applyFormulaAutocomplete: (index?: number) => boolean;
   applyFormulaSignatureOption: (value: string) => boolean;
-  defineNamedRange: (name: string) => boolean;
-  goTo: (target: string) => SpreadsheetGoToResult;
+  commitNameBoxValue: (value: string) => SpreadsheetNameBoxCommitResult;
   keyboard: EditorKeyboardActions;
   setEditorSelection: (
     start: number,
@@ -121,8 +119,7 @@ function startEditingAtSelection(start: number, end: number = start): void {
 export const formulaBarActions: FormulaBarActions = {
   applyFormulaAutocomplete,
   applyFormulaSignatureOption,
-  defineNamedRange,
-  goTo: goToNameBoxTarget,
+  commitNameBoxValue,
   keyboard: editorKeyboardActions,
   setEditorSelection,
   setFormulaAutocompleteIndex,

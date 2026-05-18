@@ -39,19 +39,46 @@ export function ToolbarTextStyleSection({
     ...formatting.actions.border,
   };
   const fmt = formattingModel.activeCellFormat;
+  const textStyles = new Map(
+    formattingModel.textStyles.map((option) => [option.style, option]),
+  );
+  const bold = textStyles.get("bold");
+  const italic = textStyles.get("italic");
+  const underline = textStyles.get("underline");
+  const strikethrough = textStyles.get("strikethrough");
 
   return (
     <>
-      <ToolButton title={t("toolbar.bold")} active={!!fmt?.bold} onClick={() => formattingModel.formatSelectedCells({ bold: !fmt?.bold })}>
+      <ToolButton
+        title={t("toolbar.bold")}
+        active={bold?.active}
+        disabled={!bold?.enabled}
+        onClick={() => bold ? formattingModel.dispatchCommand(bold.command) : undefined}
+      >
         <BoldIcon />
       </ToolButton>
-      <ToolButton title={t("toolbar.italic")} active={!!fmt?.italic} onClick={() => formattingModel.formatSelectedCells({ italic: !fmt?.italic })}>
+      <ToolButton
+        title={t("toolbar.italic")}
+        active={italic?.active}
+        disabled={!italic?.enabled}
+        onClick={() => italic ? formattingModel.dispatchCommand(italic.command) : undefined}
+      >
         <ItalicIcon />
       </ToolButton>
-      <ToolButton title={t("toolbar.underline")} active={!!fmt?.underline} onClick={() => formattingModel.formatSelectedCells({ underline: !fmt?.underline })}>
+      <ToolButton
+        title={t("toolbar.underline")}
+        active={underline?.active}
+        disabled={!underline?.enabled}
+        onClick={() => underline ? formattingModel.dispatchCommand(underline.command) : undefined}
+      >
         <UnderlineIcon />
       </ToolButton>
-      <ToolButton title={t("toolbar.strikethrough")} active={!!fmt?.strikethrough} onClick={() => formattingModel.formatSelectedCells({ strikethrough: !fmt?.strikethrough })}>
+      <ToolButton
+        title={t("toolbar.strikethrough")}
+        active={strikethrough?.active}
+        disabled={!strikethrough?.enabled}
+        onClick={() => strikethrough ? formattingModel.dispatchCommand(strikethrough.command) : undefined}
+      >
         <StrikethroughIcon />
       </ToolButton>
       <ColorPickerButton
@@ -67,7 +94,7 @@ export function ToolbarTextStyleSection({
         defaultColor="#000000"
         customColors={formattingModel.customColors}
         icon={<TextColorIcon color={fmt?.textColor} />}
-        onChange={(textColor) => formattingModel.formatSelectedCells({ textColor })}
+        onChange={(color) => formattingModel.dispatchCommand({ kind: "setTextColor", color })}
         onRememberCustomColor={formattingModel.rememberCustomColor}
       />
       <ColorPickerButton
@@ -83,7 +110,7 @@ export function ToolbarTextStyleSection({
         defaultColor="#ffffff"
         customColors={formattingModel.customColors}
         icon={<FillColorIcon color={fmt?.bgColor} />}
-        onChange={(bgColor) => formattingModel.formatSelectedCells({ bgColor })}
+        onChange={(color) => formattingModel.dispatchCommand({ kind: "setBackgroundColor", color })}
         onRememberCustomColor={formattingModel.rememberCustomColor}
       />
       <ToolButton
@@ -99,10 +126,11 @@ export function ToolbarTextStyleSection({
         color={border.nextBorderColor}
         width={border.nextBorderWidth}
         lineStyle={border.nextBorderLineStyle}
-        onColorChange={border.setNextBorderColor}
-        onWidthChange={border.setNextBorderWidth}
-        onLineStyleChange={border.setNextBorderLineStyle}
-        onApply={border.applyBorderPreset}
+        onColorChange={(color) => border.dispatchCommand({ kind: "setNextBorderColor", color })}
+        onWidthChange={(width) => border.dispatchCommand({ kind: "setNextBorderWidth", width })}
+        onLineStyleChange={(lineStyle) =>
+          border.dispatchCommand({ kind: "setNextBorderLineStyle", lineStyle })}
+        onApply={(preset) => border.dispatchCommand({ kind: "applyBorderPreset", preset })}
       />
       <Separator />
     </>

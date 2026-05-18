@@ -8,7 +8,8 @@ import { useSpreadsheetStore } from "../store/spreadsheet-store";
 import { useGridFocusReturn } from "./use-grid-focus-return";
 
 export type ToolbarActionsStoreBridge = ToolbarActionsModel;
-export type ToolbarClearStoreBridge = ToolbarActions["clear"];
+export type ToolbarClearStoreBridge =
+  ToolbarActionsViewModel["clear"] & ToolbarActions["clear"];
 export type ToolbarFilterStoreBridge =
   ToolbarActionsViewModel["filter"] & ToolbarActions["filter"];
 export type ToolbarFreezePaneStoreBridge =
@@ -28,79 +29,37 @@ export function useToolbarActionsStoreBridge(): ToolbarActionsStoreBridge {
   const { actions } = model;
   const focusedActions: ToolbarActions = {
     clear: {
-      clearSelectedAll: () => {
-        actions.clear.clearSelectedAll();
-        returnFocusToGrid();
-      },
-      clearSelectedCells: () => {
-        actions.clear.clearSelectedCells();
-        returnFocusToGrid();
-      },
-      clearSelectedFormatting: () => {
-        actions.clear.clearSelectedFormatting();
-        returnFocusToGrid();
+      dispatchCommand: (command) => {
+        const result = actions.clear.dispatchCommand(command);
+        if (result) returnFocusToGrid();
+        return result;
       },
     },
     filter: {
-      clearRangeFilters: () => {
-        const result = actions.filter.clearRangeFilters();
-        if (result) returnFocusToGrid();
-        return result;
-      },
-      createFilterFromSelection: () => {
-        const result = actions.filter.createFilterFromSelection();
+      dispatchCommand: (command) => {
+        const result = actions.filter.dispatchCommand(command);
         if (result) returnFocusToGrid();
         return result;
       },
     },
-    freeze: actions.freeze,
+    freeze: {
+      dispatchCommand: (command) => {
+        const result = actions.freeze.dispatchCommand(command);
+        if (result) returnFocusToGrid();
+        return result;
+      },
+    },
     merge: {
-      mergeSelectedCells: () => {
-        const result = actions.merge.mergeSelectedCells();
-        returnFocusToGrid();
-        return result;
-      },
-      mergeSelectedCellsHorizontally: () => {
-        const result = actions.merge.mergeSelectedCellsHorizontally();
-        returnFocusToGrid();
-        return result;
-      },
-      mergeSelectedCellsVertically: () => {
-        const result = actions.merge.mergeSelectedCellsVertically();
-        returnFocusToGrid();
-        return result;
-      },
-      splitSelectedCells: () => {
-        const result = actions.merge.splitSelectedCells();
-        returnFocusToGrid();
+      dispatchCommand: (command) => {
+        const result = actions.merge.dispatchCommand(command);
+        if (result) returnFocusToGrid();
         return result;
       },
     },
     settings: actions.settings,
     table: {
-      removeTable: (...args) => {
-        const result = actions.table.removeTable(...args);
-        if (result) returnFocusToGrid();
-        return result;
-      },
-      removeTableDuplicates: (...args) => {
-        const result = actions.table.removeTableDuplicates(...args);
-        if (result) returnFocusToGrid();
-        return result;
-      },
-      renameTable: actions.table.renameTable,
-      setTableStyleOptions: (...args) => {
-        const result = actions.table.setTableStyleOptions(...args);
-        returnFocusToGrid();
-        return result;
-      },
-      setTableTotalRow: (...args) => {
-        const result = actions.table.setTableTotalRow(...args);
-        returnFocusToGrid();
-        return result;
-      },
-      sortTableByColumns: (...args) => {
-        const result = actions.table.sortTableByColumns(...args);
+      dispatchCommand: (command) => {
+        const result = actions.table.dispatchCommand(command);
         if (result) returnFocusToGrid();
         return result;
       },

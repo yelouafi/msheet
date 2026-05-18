@@ -4,10 +4,10 @@ import {
   useRef,
   useState,
 } from "react";
-import type { MergeSelectionMode } from "./spreadsheet-ui-session";
 import { ChevronDownIcon } from "./icons";
 import { useUiStrings, type UiMessageKey } from "./ui-i18n";
 import { useDismissibleMenu } from "./toolbar-primitives";
+import type { ToolbarMergeStoreBridge } from "./use-toolbar-actions-store-bridge";
 
 function MergeSplitIcon() {
   return (
@@ -32,100 +32,76 @@ function MergeSplitIcon() {
   );
 }
 
-const MERGE_OPTION_LABEL_KEYS: Record<MergeSelectionMode, UiMessageKey> = {
+const MERGE_OPTION_LABEL_KEYS: Record<ToolbarMergeStoreBridge["options"][number]["mode"], UiMessageKey> = {
   all: "toolbar.merge.all",
   horizontal: "toolbar.merge.horizontal",
   vertical: "toolbar.merge.vertical",
 };
 
+const MERGE_PRIMARY_TITLE_KEYS: Record<ToolbarMergeStoreBridge["primary"]["state"], UiMessageKey> = {
+  allUnavailable: "toolbar.merge.allUnavailable",
+  editingUnavailable: "toolbar.merge.editingUnavailable",
+  selectedCells: "toolbar.merge.selectedCells",
+  singleRangeUnavailable: "toolbar.merge.singleRangeUnavailable",
+  splitSelection: "toolbar.merge.splitSelection",
+};
+
+const MERGE_MENU_TITLE_KEYS: Record<ToolbarMergeStoreBridge["menu"]["state"], UiMessageKey> = {
+  available: "toolbar.merge.options",
+  editingUnavailable: "toolbar.merge.editingUnavailable",
+  noOptions: "toolbar.merge.noOptions",
+  singleRangeUnavailable: "toolbar.merge.optionsSingleRangeUnavailable",
+};
+
 interface MergePickerProps {
-  hasMerge: boolean;
-  hasSingleSelectionRange: boolean;
-  canMergeAll: boolean;
-  canMergeHorizontally: boolean;
-  canMergeVertically: boolean;
-  onMergeAll: () => void;
-  onMergeHorizontally: () => void;
-  onMergeVertically: () => void;
-  onSplit: () => void;
+  merge: ToolbarMergeStoreBridge;
 }
 
 export function MergePicker({
-  hasMerge,
-  hasSingleSelectionRange,
-  canMergeAll,
-  canMergeHorizontally,
-  canMergeVertically,
-  onMergeAll,
-  onMergeHorizontally,
-  onMergeVertically,
-  onSplit,
+  merge,
 }: MergePickerProps) {
   const { t } = useUiStrings();
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const menuId = useId();
-  const canOpenMenu =
-    hasSingleSelectionRange &&
-    (canMergeAll || canMergeHorizontally || canMergeVertically);
-  const primaryDisabled = hasMerge ? false : !canMergeAll;
-  const primaryTitle = hasMerge
-    ? t("toolbar.merge.splitSelection")
-    : !hasSingleSelectionRange
-      ? t("toolbar.merge.singleRangeUnavailable")
-      : canMergeAll
-        ? t("toolbar.merge.selectedCells")
-        : t("toolbar.merge.allUnavailable");
-  const menuTitle = !hasSingleSelectionRange
-    ? t("toolbar.merge.optionsSingleRangeUnavailable")
-    : canOpenMenu
-      ? t("toolbar.merge.options")
-      : t("toolbar.merge.noOptions");
-  const options: Array<{
-    mode: MergeSelectionMode;
-    enabled: boolean;
-    onSelect: () => void;
-  }> = [
-    { mode: "all", enabled: canMergeAll, onSelect: onMergeAll },
-    { mode: "horizontal", enabled: canMergeHorizontally, onSelect: onMergeHorizontally },
-    { mode: "vertical", enabled: canMergeVertically, onSelect: onMergeVertically },
-  ];
+  const primaryTitle = t(MERGE_PRIMARY_TITLE_KEYS[merge.primary.state]);
+  const menuTitle = t(MERGE_MENU_TITLE_KEYS[merge.menu.state]);
   useDismissibleMenu(open, rootRef, setOpen);
 
   useEffect(() => {
-    if (canOpenMenu) return;
+    if (merge.menu.enabled) return;
     setOpen(false);
-  }, [canOpenMenu]);
+  }, [merge.menu.enabled]);
 
   return (
     <div ref={rootRef} className="relative flex rounded-md border border-gray-300 bg-white">
       <button
         type="button"
         className={`px-2 py-1 text-[13px] min-w-[28px] h-[26px] flex items-center justify-center ${
-          primaryDisabled
+          !merge.primary.enabled
             ? "text-gray-400 cursor-not-allowed"
-            : hasMerge
+            : merge.primary.active
               ? "bg-blue-100 text-blue-900 hover:bg-blue-200 active:bg-blue-300"
               : "text-gray-700 hover:bg-gray-100 active:bg-gray-200"
         }`}
-        onClick={hasMerge ? onSplit : onMergeAll}
+        onClick={() => merge.dispatchCommand(merge.primary.command)}
         title={primaryTitle}
         aria-label={primaryTitle}
-        disabled={primaryDisabled}
+        disabled={!merge.primary.enabled}
       >
         <MergeSplitIcon />
       </button>
       <button
         type="button"
         className={`px-2 py-1 text-[13px] h-[26px] flex items-center justify-center border-l border-gray-300 ${
-          canOpenMenu
-            ? hasMerge
+          merge.menu.enabled
+            ? merge.primary.active
               ? "bg-blue-100 text-blue-900 hover:bg-blue-200 active:bg-blue-300"
               : "text-gray-700 hover:bg-gray-100 active:bg-gray-200"
             : "text-gray-400 cursor-not-allowed"
         }`}
         onClick={() => {
-          if (!canOpenMenu) return;
+          if (!merge.menu.enabled) return;
           setOpen((value) => !value);
         }}
         title={menuTitle}
@@ -133,7 +109,7 @@ export function MergePicker({
         aria-haspopup="menu"
         aria-expanded={open}
         aria-controls={menuId}
-        disabled={!canOpenMenu}
+        disabled={!merge.menu.enabled}
       >
         <ChevronDownIcon />
       </button>
@@ -144,7 +120,7 @@ export function MergePicker({
           aria-label={t("toolbar.merge.options")}
           className="absolute left-0 top-full z-40 mt-1 w-[188px] rounded-md border border-gray-300 bg-white p-1 shadow-lg"
         >
-          {options.map((option) => {
+          {merge.options.map((option) => {
             const label = t(MERGE_OPTION_LABEL_KEYS[option.mode]);
             return (
               <button
@@ -159,7 +135,7 @@ export function MergePicker({
                 }`}
                 onClick={() => {
                   if (!option.enabled) return;
-                  option.onSelect();
+                  merge.dispatchCommand(option.command);
                   setOpen(false);
                 }}
                 disabled={!option.enabled}

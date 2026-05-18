@@ -22,16 +22,18 @@ export function useToolbarFormattingStoreBridge(): ToolbarFormattingStoreBridge 
   const model = createToolbarFormattingModel();
   const focusedFormatting: ToolbarFormattingActions = {
     ...model.actions.formatting,
-    formatSelectedCells: (format) => {
-      model.actions.formatting.formatSelectedCells(format);
-      returnFocusToGrid();
+    dispatchCommand: (command) => {
+      const result = model.actions.formatting.dispatchCommand(command);
+      if (result) returnFocusToGrid();
+      return result;
     },
   };
   const focusedBorder: ToolbarBorderActions = {
     ...model.actions.border,
-    applyBorderPreset: (preset) => {
-      model.actions.border.applyBorderPreset(preset);
-      returnFocusToGrid();
+    dispatchCommand: (command) => {
+      const result = model.actions.border.dispatchCommand(command);
+      if (result && command.kind === "applyBorderPreset") returnFocusToGrid();
+      return result;
     },
   };
 

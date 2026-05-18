@@ -1,16 +1,14 @@
 import { useEffect, useState } from "react";
-import type { SpreadsheetGoToResult } from "./spreadsheet-ui-session";
+import type { SpreadsheetNameBoxCommitResult } from "./spreadsheet-ui-session";
 
 interface FormulaBarNameBoxProps {
-  defineNamedRange: (name: string) => boolean;
-  goTo: (target: string) => SpreadsheetGoToResult;
+  commitNameBoxValue: (value: string) => SpreadsheetNameBoxCommitResult;
   isEditing: boolean;
   nameBoxDisplay: string;
 }
 
 export function FormulaBarNameBox({
-  defineNamedRange,
-  goTo,
+  commitNameBoxValue: commitNameBoxCommand,
   isEditing,
   nameBoxDisplay,
 }: FormulaBarNameBoxProps) {
@@ -29,23 +27,12 @@ export function FormulaBarNameBox({
     setIsNameBoxInvalid(false);
   };
 
-  const commitNameBoxValue = (
+  const commitDraftValue = (
     nextValue: string,
     preserveInvalidState: boolean,
   ): boolean => {
-    const nextName = nextValue.trim();
-    if (nextName === "" || nextName === nameBoxDisplay) {
-      setIsNameBoxInvalid(false);
-      return true;
-    }
-
-    if (goTo(nextName).ok) {
-      setIsNameBoxInvalid(false);
-      return true;
-    }
-
-    const defined = defineNamedRange(nextName);
-    if (defined) {
+    const result = commitNameBoxCommand(nextValue);
+    if (result.ok) {
       setIsNameBoxInvalid(false);
       return true;
     }
@@ -83,13 +70,13 @@ export function FormulaBarNameBox({
       onBlur={(event) => {
         setIsNameBoxFocused(false);
         if (nameBoxValue !== nameBoxDisplay) {
-          commitNameBoxValue(event.currentTarget.value, false);
+          commitDraftValue(event.currentTarget.value, false);
         }
       }}
       onKeyDown={(event) => {
         if (event.key === "Enter") {
           event.preventDefault();
-          if (commitNameBoxValue(event.currentTarget.value, true)) {
+          if (commitDraftValue(event.currentTarget.value, true)) {
             event.currentTarget.blur();
           } else {
             requestAnimationFrame(() => event.currentTarget.select());

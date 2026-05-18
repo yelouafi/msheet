@@ -4,79 +4,41 @@ import {
   ToolButton,
   useDismissibleMenu,
 } from "./toolbar-primitives";
-import { useUiStrings } from "./ui-i18n";
+import { useUiStrings, type UiMessageKey } from "./ui-i18n";
 import type { ToolbarFreezePaneStoreBridge } from "./use-toolbar-actions-store-bridge";
 
 interface FreezePanePickerProps {
-  disabled: boolean;
   freeze: ToolbarFreezePaneStoreBridge;
 }
 
-type FreezePaneOptionKey =
-  | "freeze-panes"
-  | "freeze-top-row"
-  | "freeze-first-column"
-  | "unfreeze";
+const FREEZE_OPTION_LABEL_KEYS: Record<ToolbarFreezePaneStoreBridge["options"][number]["id"], UiMessageKey> = {
+  "freeze-first-column": "toolbar.freezeFirstColumn",
+  "freeze-panes": "toolbar.freezePanes",
+  "freeze-top-row": "toolbar.freezeTopRow",
+  unfreeze: "toolbar.unfreezePanes",
+};
 
 export function FreezePanePicker({
-  disabled,
   freeze,
 }: FreezePanePickerProps) {
   const { t } = useUiStrings();
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const menuId = useId();
-  const hasFrozenPanes = freeze.frozenRows > 0 || freeze.frozenColumns > 0;
 
   useDismissibleMenu(open, rootRef, setOpen);
 
-  const selectOption = (key: FreezePaneOptionKey) => {
-    if (key === "freeze-panes") {
-      freeze.freezePanesAtActiveCell();
-    } else if (key === "freeze-top-row") {
-      freeze.freezeTopRow();
-    } else if (key === "freeze-first-column") {
-      freeze.freezeFirstColumn();
-    } else {
-      freeze.unfreezePanes();
-    }
+  const selectOption = (option: ToolbarFreezePaneStoreBridge["options"][number]) => {
+    if (!option.enabled) return;
+    freeze.dispatchCommand(option.command);
     setOpen(false);
   };
-
-  const options: Array<{
-    key: FreezePaneOptionKey;
-    label: string;
-    active: boolean;
-    disabled?: boolean;
-  }> = [
-    {
-      key: "freeze-panes",
-      label: t("toolbar.freezePanes"),
-      active: freeze.frozenRows > 0 && freeze.frozenColumns > 0,
-    },
-    {
-      key: "freeze-top-row",
-      label: t("toolbar.freezeTopRow"),
-      active: freeze.frozenRows === 1 && freeze.frozenColumns === 0,
-    },
-    {
-      key: "freeze-first-column",
-      label: t("toolbar.freezeFirstColumn"),
-      active: freeze.frozenRows === 0 && freeze.frozenColumns === 1,
-    },
-    {
-      key: "unfreeze",
-      label: t("toolbar.unfreezePanes"),
-      active: false,
-      disabled: !hasFrozenPanes,
-    },
-  ];
 
   return (
     <div ref={rootRef} className="relative inline-flex">
       <ToolButton
-        active={hasFrozenPanes}
-        disabled={disabled}
+        active={freeze.hasFrozenPanes}
+        disabled={!freeze.enabled}
         title={t("toolbar.freezePanesOptions")}
         onClick={() => setOpen((value) => !value)}
         className="gap-1"
@@ -92,27 +54,30 @@ export function FreezePanePicker({
           className="absolute right-0 top-[30px] z-50 min-w-[188px] overflow-hidden rounded-md border border-gray-300 bg-white py-1 text-[12px] text-gray-800 shadow-[0_10px_24px_rgba(15,23,42,0.18)]"
           data-testid="toolbar-freeze-pane-menu"
         >
-          {options.map((option) => (
-            <button
-              key={option.key}
-              type="button"
-              role="menuitemradio"
-              aria-checked={option.active}
-              disabled={option.disabled}
-              data-testid={`toolbar-${option.key}`}
-              className={`flex h-8 w-full items-center gap-2 px-2.5 text-left ${
-                option.disabled
-                  ? "cursor-not-allowed text-gray-400"
-                  : "hover:bg-blue-50 focus:bg-blue-50 focus:outline-none"
-              }`}
-              onClick={() => selectOption(option.key)}
-            >
-              <span className="flex h-4 w-4 items-center justify-center text-blue-700">
-                {option.active ? <CheckIcon /> : null}
-              </span>
-              <span className="whitespace-nowrap">{option.label}</span>
-            </button>
-          ))}
+          {freeze.options.map((option) => {
+            const label = t(FREEZE_OPTION_LABEL_KEYS[option.id]);
+            return (
+              <button
+                key={option.id}
+                type="button"
+                role="menuitemradio"
+                aria-checked={option.active}
+                disabled={!option.enabled}
+                data-testid={`toolbar-${option.id}`}
+                className={`flex h-8 w-full items-center gap-2 px-2.5 text-left ${
+                  option.enabled
+                    ? "hover:bg-blue-50 focus:bg-blue-50 focus:outline-none"
+                    : "cursor-not-allowed text-gray-400"
+                }`}
+                onClick={() => selectOption(option)}
+              >
+                <span className="flex h-4 w-4 items-center justify-center text-blue-700">
+                  {option.active ? <CheckIcon /> : null}
+                </span>
+                <span className="whitespace-nowrap">{label}</span>
+              </button>
+            );
+          })}
         </div>
       ) : null}
     </div>

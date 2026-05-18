@@ -78,8 +78,7 @@ export function FormulaBar() {
       style={{ height: `${FORMULA_BAR_HEIGHT}px` }}
     >
       <FormulaBarNameBox
-        defineNamedRange={actions.defineNamedRange}
-        goTo={actions.goTo}
+        commitNameBoxValue={actions.commitNameBoxValue}
         isEditing={Boolean(editingCell)}
         nameBoxDisplay={nameBoxDisplay}
       />

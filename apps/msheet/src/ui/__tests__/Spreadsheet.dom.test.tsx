@@ -11,33 +11,30 @@ import {
   addConditionalFormatRule,
   addGreaterThanConditionalFormatRule,
 } from "../../store/conditional-format-rule-command-model";
-import { createTableFromReference } from "../../store/create-table-dialog-model";
-import { defineNamedRange } from "../../store/formula-name-box-model";
+import { dispatchCreateTableCommand } from "../../store/create-table-dialog-model";
+import { commitNameBoxValue } from "../../store/formula-name-box-model";
 import { getFormulaAssistState, setFormulaAutocompleteIndex } from "../../store/formula-assist-model";
 import {
   getActiveSheet,
   getCellData,
   setCellInput,
 } from "../../store/cell-model";
-import { applyBorderPreset } from "../../store/toolbar-border-model";
-import { formatSelectedCells } from "../../store/toolbar-formatting-model";
-import { canClearRangeFilters } from "../../store/toolbar-filter-model";
+import { dispatchToolbarBorderCommand } from "../../store/toolbar-border-model";
+import { dispatchToolbarFormattingCommand } from "../../store/toolbar-formatting-model";
+import { createToolbarActionsViewModel } from "../../store/toolbar-actions-model";
 import { dispatchFilterHeaderMenuCommand } from "../../store/filter-header-menu-command-model";
 import { undo } from "../../store/toolbar-history-model";
-import { mergeSelectedCells } from "../../store/toolbar-merge-model";
+import { dispatchToolbarMergeCommand } from "../../store/toolbar-merge-model";
 import {
   copy as copyClipboard,
   getClipboardPayload,
 } from "../../store/clipboard-model";
 import {
-  setTableStyleOptions,
-  setTableTotalRow,
+  dispatchToolbarTableCommand,
 } from "../../store/toolbar-table-model";
 import { setSettings } from "../../store/toolbar-settings-model";
 import {
-  addSheet,
-  renameSheet,
-  setActiveSheet,
+  dispatchSheetTabCommand,
 } from "../../store/sheet-tabs-model";
 import {
   commitEdit,
@@ -61,7 +58,7 @@ import { DEFAULT_COL_WIDTH, DEFAULT_ROW_HEIGHT, MIN_ROW_HEIGHT } from "@msheet/c
 import type { PersistenceAdapter, PersistedState } from "@msheet/workbook";
 import { DEFAULT_GRID_RENDER_SURFACE_CHROME } from "../spreadsheet-ui-renderer";
 import { getEffectiveCellFormat } from "@msheet/conditional-formatting";
-import { DISPLAY_FORMAT_PERCENT_VALUE } from "@msheet/session";
+import { DISPLAY_FORMAT_PERCENT_VALUE, type BorderPreset, type CellFormat } from "@msheet/session";
 import { getCellBorderStyle } from "@msheet/core/borders";
 import { cellKey } from "@msheet/core/cell-address";
 import { buildDateSerial, buildDateSerialFromDate } from "@msheet/core/temporal";
@@ -92,6 +89,97 @@ const GRID_TEST_EDGE_FUZZ = 4;
 const HEADER_TEST_STROKE_FUZZ = 1;
 const COL_HEADER_HEIGHT = DEFAULT_GRID_RENDER_SURFACE_CHROME.columnHeaderHeight;
 const ROW_HEADER_WIDTH = DEFAULT_GRID_RENDER_SURFACE_CHROME.rowHeaderWidth;
+
+function defineNamedRange(name: string): boolean {
+  return commitNameBoxValue(name).ok;
+}
+
+function formatSelectedCells(format: Partial<CellFormat>): void {
+  if ("displayFormat" in format) {
+    dispatchToolbarFormattingCommand({
+      kind: "setDisplayFormat",
+      displayFormat: format.displayFormat,
+    });
+  }
+  if ("bgColor" in format) {
+    dispatchToolbarFormattingCommand({
+      kind: "setBackgroundColor",
+      color: format.bgColor,
+    });
+  }
+  if ("fontFamily" in format) {
+    dispatchToolbarFormattingCommand({
+      kind: "setFontFamily",
+      fontFamily: format.fontFamily,
+    });
+  }
+  if ("fontSize" in format) {
+    dispatchToolbarFormattingCommand({
+      kind: "setFontSize",
+      fontSize: format.fontSize,
+    });
+  }
+  if ("align" in format && format.align) {
+    dispatchToolbarFormattingCommand({
+      kind: "setHorizontalAlign",
+      align: format.align,
+    });
+  }
+  if ("verticalAlign" in format && format.verticalAlign) {
+    dispatchToolbarFormattingCommand({
+      kind: "setVerticalAlign",
+      verticalAlign: format.verticalAlign,
+    });
+  }
+  if ("wrapStyle" in format && format.wrapStyle) {
+    dispatchToolbarFormattingCommand({
+      kind: "setWrapStyle",
+      wrapStyle: format.wrapStyle,
+    });
+  }
+  if ("textColor" in format) {
+    dispatchToolbarFormattingCommand({
+      kind: "setTextColor",
+      color: format.textColor,
+    });
+  }
+  if (format.bold) {
+    dispatchToolbarFormattingCommand({ kind: "toggleTextStyle", style: "bold" });
+  }
+  if (format.italic) {
+    dispatchToolbarFormattingCommand({ kind: "toggleTextStyle", style: "italic" });
+  }
+  if (format.underline) {
+    dispatchToolbarFormattingCommand({ kind: "toggleTextStyle", style: "underline" });
+  }
+  if (format.strikethrough) {
+    dispatchToolbarFormattingCommand({ kind: "toggleTextStyle", style: "strikethrough" });
+  }
+}
+
+function applyBorderPreset(preset: BorderPreset): void {
+  dispatchToolbarBorderCommand({ kind: "applyBorderPreset", preset });
+}
+
+function addSheet(): void {
+  dispatchSheetTabCommand({ kind: "addSheet" });
+}
+
+function renameSheet(sheetId: string, name: string): void {
+  dispatchSheetTabCommand({ kind: "renameSheet", sheetId, name });
+}
+
+function setActiveSheet(sheetId: string): void {
+  dispatchSheetTabCommand({ kind: "setActiveSheet", sheetId });
+}
+
+function createTableFromReference(reference: string, hasHeaders: boolean) {
+  return dispatchCreateTableCommand({
+    kind: "createTableFromReference",
+    reference,
+    hasHeaders,
+  });
+}
 
 type CanvasOperation =
   | {
@@ -3285,7 +3373,11 @@ describe("Spreadsheet DOM interactions", () => {
       expect(createTableFromReference("A1:B3", true).ok).toBe(true);
       const table = Object.values(useSpreadsheetStore.getState().tables)[0];
       expect(table).toBeTruthy();
-      expect(setTableTotalRow(table!.id, true)).toBeTruthy();
+      expect(dispatchToolbarTableCommand({
+        kind: "setTableTotalRow",
+        tableId: table!.id,
+        value: true,
+      })).toBe(true);
       expect(setTableColumnTotal(table!.id, 1, "sum")).toBeTruthy();
       setActiveCell({ row: 1, col: 0 });
     });
@@ -3352,7 +3444,11 @@ describe("Spreadsheet DOM interactions", () => {
       expect(createTableFromReference("A1:C3", true).ok).toBe(true);
       const table = Object.values(useSpreadsheetStore.getState().tables)[0];
       expect(table).toBeTruthy();
-      expect(setTableTotalRow(table!.id, true)).toBeTruthy();
+      expect(dispatchToolbarTableCommand({
+        kind: "setTableTotalRow",
+        tableId: table!.id,
+        value: true,
+      })).toBe(true);
       expect(setTableColumnTotal(table!.id, 2, "sum")).toBeTruthy();
       setActiveCell({ row: 1, col: 1 });
     });
@@ -3423,7 +3519,12 @@ describe("Spreadsheet DOM interactions", () => {
       expect(createTableFromReference("A1:C3", true).ok).toBe(true);
       const table = Object.values(useSpreadsheetStore.getState().tables)[0];
       expect(table).toBeTruthy();
-      expect(setTableStyleOptions(table!.id, { showHeaderRow: false })).toBeTruthy();
+      expect(dispatchToolbarTableCommand({
+        kind: "setTableStyleOption",
+        option: "showHeaderRow",
+        tableId: table!.id,
+        value: false,
+      })).toBe(true);
       setActiveCell({ row: 1, col: 1 });
     });
 
@@ -3489,9 +3590,12 @@ describe("Spreadsheet DOM interactions", () => {
       expect(createTableFromReference("A1:B2", true).ok).toBe(true);
       const table = Object.values(useSpreadsheetStore.getState().tables)[0];
       expect(table).toBeTruthy();
-      expect(setTableTotalRow(table!.id, true)).toMatchObject({
-        showTotals: true,
-      });
+      expect(dispatchToolbarTableCommand({
+        kind: "setTableTotalRow",
+        tableId: table!.id,
+        value: true,
+      })).toBe(true);
+      expect(useSpreadsheetStore.getState().tables[table!.id]?.showTotals).toBe(true);
       setActiveCell({ row: 2, col: 1 });
     });
 
@@ -3529,9 +3633,12 @@ describe("Spreadsheet DOM interactions", () => {
       expect(createTableFromReference("A1:B2", true).ok).toBe(true);
       const table = Object.values(useSpreadsheetStore.getState().tables)[0];
       expect(table).toBeTruthy();
-      expect(setTableTotalRow(table!.id, true)).toMatchObject({
-        showTotals: true,
-      });
+      expect(dispatchToolbarTableCommand({
+        kind: "setTableTotalRow",
+        tableId: table!.id,
+        value: true,
+      })).toBe(true);
+      expect(useSpreadsheetStore.getState().tables[table!.id]?.showTotals).toBe(true);
       setActiveCell({ row: 2, col: 1 });
     });
 
@@ -3586,7 +3693,7 @@ describe("Spreadsheet DOM interactions", () => {
       });
       expect(getActiveSheet().filters).toBeUndefined();
       expect(getActiveSheet().filteredRows).toEqual({ 2: true });
-      expect(canClearRangeFilters()).toBe(false);
+      expect(createToolbarActionsViewModel().filter.canClearFilters).toBe(false);
     });
 
     await user.click(within(filterDialog).getByRole("button", { name: "Clear Filter" }));
@@ -4727,7 +4834,7 @@ describe("Spreadsheet DOM interactions", () => {
     act(() => {
       setCellInput(0, 0, "Merged");
       setSelection({ row: 0, col: 0 }, { row: 1, col: 1 });
-      mergeSelectedCells();
+      dispatchToolbarMergeCommand({ kind: "mergeSelection", mode: "all" });
     });
 
     clickCell(container, 0, 1);
@@ -5485,7 +5592,7 @@ describe("Spreadsheet DOM interactions", () => {
     act(() => {
       setSelection({ row: 0, col: 0 }, { row: 1, col: 1 });
       applyBorderPreset("all");
-      mergeSelectedCells();
+      dispatchToolbarMergeCommand({ kind: "mergeSelection", mode: "all" });
     });
 
     const sheet = getActiveSheet();

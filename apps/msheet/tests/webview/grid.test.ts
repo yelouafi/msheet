@@ -691,9 +691,9 @@ test("keeps frozen panes interactive after scrolling in a real browser", async (
       const { getActiveSheet, getCellData, setCellInput } = await import('/src/store/cell-model.ts');
       const { setActiveCell, setSelection } = await import('/src/store/selection-model.ts');
       const { setTableColumnTotal } = await import('/src/store/table-structure-model.ts');
-      const { freezePanesAtActiveCell } = await import('/src/store/toolbar-freeze-pane-model.ts');
+      const { dispatchToolbarFreezePaneCommand } = await import('/src/store/toolbar-freeze-pane-model.ts');
       setActiveCell({ row: 2, col: 1 });
-      freezePanesAtActiveCell();
+      dispatchToolbarFreezePaneCommand({ kind: 'freezePanesAtActiveCell' });
     })()`);
     await waitForExpression(
       view,
@@ -787,9 +787,9 @@ test("keeps frozen panes visually pinned during virtual scrolling", async () => 
       const { getActiveSheet, getCellData, setCellInput } = await import('/src/store/cell-model.ts');
       const { setActiveCell, setSelection } = await import('/src/store/selection-model.ts');
       const { setTableColumnTotal } = await import('/src/store/table-structure-model.ts');
-      const { freezePanesAtActiveCell } = await import('/src/store/toolbar-freeze-pane-model.ts');
+      const { dispatchToolbarFreezePaneCommand } = await import('/src/store/toolbar-freeze-pane-model.ts');
       setActiveCell({ row: 2, col: 1 });
-      freezePanesAtActiveCell();
+      dispatchToolbarFreezePaneCommand({ kind: 'freezePanesAtActiveCell' });
     })()`);
     await waitForExpression(
       view,

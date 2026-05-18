@@ -1,15 +1,15 @@
-import type { SpreadsheetCreateTableResult } from "@msheet/session";
-import { interaction, session } from "./spreadsheet-runtime";
+import type {
+  SpreadsheetCreateTableCommand,
+  SpreadsheetCreateTableResult,
+} from "@msheet/session";
+import { session } from "./spreadsheet-runtime";
 
 export interface CreateTableDialogViewModel {
   initialRangeLabel: string;
 }
 
 export interface CreateTableDialogActions {
-  createTableFromReference: (
-    reference: string,
-    hasHeaders: boolean,
-  ) => SpreadsheetCreateTableResult;
+  dispatchCommand: (command: SpreadsheetCreateTableCommand) => SpreadsheetCreateTableResult;
 }
 
 export interface CreateTableDialogModel {
@@ -27,20 +27,14 @@ export function createCreateTableDialogViewModel(): CreateTableDialogViewModel {
   };
 }
 
-export function createTableFromReference(
-  reference: string,
-  hasHeaders: boolean,
+export function dispatchCreateTableCommand(
+  command: SpreadsheetCreateTableCommand,
 ): SpreadsheetCreateTableResult {
-  const result = session.createTableFromReference(reference, { hasHeaders });
-  if (result.ok) {
-    interaction.focusGrid();
-    session.dismissClipboardOverlay();
-  }
-  return result;
+  return session.dispatchCreateTableCommand(command);
 }
 
 export const createTableDialogActions: CreateTableDialogActions = {
-  createTableFromReference,
+  dispatchCommand: dispatchCreateTableCommand,
 };
 
 export function createCreateTableDialogModel(): CreateTableDialogModel {

@@ -4,12 +4,11 @@ import {
   useState,
 } from "react";
 import {
-  DISPLAY_FORMAT_PERCENT_VALUE,
-  getCurrencyDisplayFormatValue,
   getDisplayFormatUiLabel,
-  stepDisplayFormatDecimalPlaces,
   type CellData,
   type SpreadsheetSettings,
+  type SpreadsheetToolbarDisplayFormatShortcut,
+  type SpreadsheetToolbarFormattingCommand,
 } from "./spreadsheet-ui-session";
 import { ChevronDownIcon } from "./icons";
 import { useUiStrings } from "./ui-i18n";
@@ -31,7 +30,8 @@ export function DisplayFormatControls({
   previewCell,
   previewCellLabel,
   value,
-  onChange,
+  shortcuts,
+  onDispatchCommand,
 }: {
   currencySymbol: string;
   locale?: string;
@@ -42,7 +42,8 @@ export function DisplayFormatControls({
   previewCell?: CellData;
   previewCellLabel: string;
   value: string | undefined;
-  onChange: (value: string | undefined) => void;
+  shortcuts: readonly SpreadsheetToolbarDisplayFormatShortcut[];
+  onDispatchCommand: (command: SpreadsheetToolbarFormattingCommand) => void;
 }) {
   const { t } = useUiStrings();
   const [open, setOpen] = useState(false);
@@ -50,35 +51,45 @@ export function DisplayFormatControls({
   const rootRef = useRef<HTMLDivElement>(null);
   const menuId = useId();
   const currentLabel = getDisplayFormatUiLabel(value, currencySymbol, locale, dateOrderPreference, t);
-  const currencyDisplayFormat = getCurrencyDisplayFormatValue(currencySymbol);
-  const currencyRoundedDisplayFormat = getCurrencyDisplayFormatValue(currencySymbol, true);
+  const currencyShortcut = shortcuts.find((shortcut) => shortcut.id === "currency");
+  const percentShortcut = shortcuts.find((shortcut) => shortcut.id === "percent");
+  const decreaseDecimalShortcut = shortcuts.find((shortcut) => shortcut.id === "decreaseDecimalPlaces");
+  const increaseDecimalShortcut = shortcuts.find((shortcut) => shortcut.id === "increaseDecimalPlaces");
   useDismissibleMenu(open, rootRef, setOpen);
 
   return (
     <div ref={rootRef} className="relative flex items-center gap-1">
       <FormatShortcutButton
         title={t("toolbar.currencyFormat")}
-        active={value === currencyDisplayFormat || value === currencyRoundedDisplayFormat}
-        onClick={() => onChange(currencyDisplayFormat)}
+        active={currencyShortcut?.active}
+        disabled={!currencyShortcut?.enabled}
+        onClick={() => currencyShortcut ? onDispatchCommand(currencyShortcut.command) : undefined}
       >
         {currencySymbol}
       </FormatShortcutButton>
       <FormatShortcutButton
         title={t("toolbar.percentFormat")}
-        active={value === DISPLAY_FORMAT_PERCENT_VALUE}
-        onClick={() => onChange(DISPLAY_FORMAT_PERCENT_VALUE)}
+        active={percentShortcut?.active}
+        disabled={!percentShortcut?.enabled}
+        onClick={() => percentShortcut ? onDispatchCommand(percentShortcut.command) : undefined}
       >
         %
       </FormatShortcutButton>
       <FormatShortcutButton
         title={t("toolbar.decreaseDecimalPlaces")}
-        onClick={() => onChange(stepDisplayFormatDecimalPlaces(value, -1))}
+        disabled={!decreaseDecimalShortcut?.enabled}
+        onClick={() => decreaseDecimalShortcut
+          ? onDispatchCommand(decreaseDecimalShortcut.command)
+          : undefined}
       >
         <DecimalStepIcon direction="down" />
       </FormatShortcutButton>
       <FormatShortcutButton
         title={t("toolbar.increaseDecimalPlaces")}
-        onClick={() => onChange(stepDisplayFormatDecimalPlaces(value, 1))}
+        disabled={!increaseDecimalShortcut?.enabled}
+        onClick={() => increaseDecimalShortcut
+          ? onDispatchCommand(increaseDecimalShortcut.command)
+          : undefined}
       >
         <DecimalStepIcon direction="up" />
       </FormatShortcutButton>
@@ -117,7 +128,7 @@ export function DisplayFormatControls({
             setCustomFormatOpen(true);
           }}
           onSelectFormat={(displayFormat) => {
-            onChange(displayFormat);
+            onDispatchCommand({ kind: "setDisplayFormat", displayFormat });
             setOpen(false);
           }}
         />
@@ -134,7 +145,7 @@ export function DisplayFormatControls({
           previewCellLabel={previewCellLabel}
           onCancel={() => setCustomFormatOpen(false)}
           onSave={(nextValue) => {
-            onChange(nextValue);
+            onDispatchCommand({ kind: "setDisplayFormat", displayFormat: nextValue });
             setCustomFormatOpen(false);
           }}
         />

@@ -275,8 +275,7 @@ export function GoToDialog({ onClose }: GoToDialogProps) {
     viewModel,
   } = useGoToDialogStoreBridge();
   const {
-    goTo,
-    goToSpecial,
+    dispatchCommand,
   } = actions;
   const {
     namedRangeNames,
@@ -341,7 +340,7 @@ export function GoToDialog({ onClose }: GoToDialogProps) {
   };
 
   const submitTarget = (target: string) => {
-    handleResult(goTo(target), "input");
+    handleResult(dispatchCommand({ kind: "goTo", target }), "input");
   };
 
   const submitSpecialTarget = () => {
@@ -350,7 +349,11 @@ export function GoToDialog({ onClose }: GoToDialogProps) {
       : selectedSpecialKind === "formulas"
         ? { valueTypes: formulaValueTypes }
         : undefined;
-    const result = goToSpecial(selectedSpecialKind, options);
+    const result = dispatchCommand({
+      kind: "goToSpecial",
+      specialKind: selectedSpecialKind,
+      options,
+    });
     if (!result.ok) setSpecialDialogOpen(false);
     handleResult(result, "special");
   };

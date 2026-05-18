@@ -2,15 +2,15 @@ import type {
   CellFormat,
   ConditionalFormatCondition,
   SelectionRange,
+  SpreadsheetConditionalFormatRuleCommand,
 } from "@msheet/session";
 import { rememberCustomColor } from "./custom-color-model";
 import { session } from "./spreadsheet-runtime";
 
-function dismissClipboardOverlayIfChanged(changed: boolean): boolean {
-  if (changed) {
-    session.dismissClipboardOverlay();
-  }
-  return changed;
+export function dispatchConditionalFormatRuleCommand(
+  command: SpreadsheetConditionalFormatRuleCommand,
+): boolean {
+  return session.dispatchConditionalFormatRuleCommand(command);
 }
 
 export function addConditionalFormatRule(
@@ -19,9 +19,13 @@ export function addConditionalFormatRule(
   ranges?: SelectionRange[],
   stopIfTrue?: boolean,
 ): boolean {
-  return dismissClipboardOverlayIfChanged(
-    session.addConditionalFormatRule(condition, format, ranges, stopIfTrue),
-  );
+  return dispatchConditionalFormatRuleCommand({
+    kind: "addConditionalFormatRule",
+    condition,
+    format,
+    ranges,
+    stopIfTrue,
+  });
 }
 
 export function addCellValueConditionalFormatRule(
@@ -30,9 +34,13 @@ export function addCellValueConditionalFormatRule(
   ranges?: SelectionRange[],
   stopIfTrue?: boolean,
 ): boolean {
-  return dismissClipboardOverlayIfChanged(
-    session.addCellValueConditionalFormatRule(condition, format, ranges, stopIfTrue),
-  );
+  return dispatchConditionalFormatRuleCommand({
+    kind: "addCellValueConditionalFormatRule",
+    condition,
+    format,
+    ranges,
+    stopIfTrue,
+  });
 }
 
 export function addGreaterThanConditionalFormatRule(
@@ -41,9 +49,13 @@ export function addGreaterThanConditionalFormatRule(
   ranges?: SelectionRange[],
   stopIfTrue?: boolean,
 ): boolean {
-  return dismissClipboardOverlayIfChanged(
-    session.addGreaterThanConditionalFormatRule(value, format, ranges, stopIfTrue),
-  );
+  return dispatchConditionalFormatRuleCommand({
+    kind: "addGreaterThanConditionalFormatRule",
+    value,
+    format,
+    ranges,
+    stopIfTrue,
+  });
 }
 
 export function updateConditionalFormatRule(
@@ -53,9 +65,14 @@ export function updateConditionalFormatRule(
   ranges?: SelectionRange[],
   stopIfTrue?: boolean,
 ): boolean {
-  return dismissClipboardOverlayIfChanged(
-    session.updateConditionalFormatRule(ruleId, condition, format, ranges, stopIfTrue),
-  );
+  return dispatchConditionalFormatRuleCommand({
+    kind: "updateConditionalFormatRule",
+    ruleId,
+    condition,
+    format,
+    ranges,
+    stopIfTrue,
+  });
 }
 
 export function updateCellValueConditionalFormatRule(
@@ -65,9 +82,14 @@ export function updateCellValueConditionalFormatRule(
   ranges?: SelectionRange[],
   stopIfTrue?: boolean,
 ): boolean {
-  return dismissClipboardOverlayIfChanged(
-    session.updateCellValueConditionalFormatRule(ruleId, condition, format, ranges, stopIfTrue),
-  );
+  return dispatchConditionalFormatRuleCommand({
+    kind: "updateCellValueConditionalFormatRule",
+    ruleId,
+    condition,
+    format,
+    ranges,
+    stopIfTrue,
+  });
 }
 
 export function updateGreaterThanConditionalFormatRule(
@@ -77,32 +99,51 @@ export function updateGreaterThanConditionalFormatRule(
   ranges?: SelectionRange[],
   stopIfTrue?: boolean,
 ): boolean {
-  return dismissClipboardOverlayIfChanged(
-    session.updateGreaterThanConditionalFormatRule(ruleId, value, format, ranges, stopIfTrue),
-  );
+  return dispatchConditionalFormatRuleCommand({
+    kind: "updateGreaterThanConditionalFormatRule",
+    ruleId,
+    value,
+    format,
+    ranges,
+    stopIfTrue,
+  });
 }
 
 export function duplicateConditionalFormatRule(ruleId: string): boolean {
-  return dismissClipboardOverlayIfChanged(session.duplicateConditionalFormatRule(ruleId));
+  return dispatchConditionalFormatRuleCommand({
+    kind: "duplicateConditionalFormatRule",
+    ruleId,
+  });
 }
 
 export function deleteConditionalFormatRule(ruleId: string): boolean {
-  return dismissClipboardOverlayIfChanged(session.deleteConditionalFormatRule(ruleId));
+  return dispatchConditionalFormatRuleCommand({
+    kind: "deleteConditionalFormatRule",
+    ruleId,
+  });
 }
 
 export function clearSelectedConditionalFormatRules(): boolean {
-  return dismissClipboardOverlayIfChanged(session.clearSelectedConditionalFormatRules());
+  return dispatchConditionalFormatRuleCommand({
+    kind: "clearSelectedConditionalFormatRules",
+  });
 }
 
 export function clearAllConditionalFormatRules(): boolean {
-  return dismissClipboardOverlayIfChanged(session.clearAllConditionalFormatRules());
+  return dispatchConditionalFormatRuleCommand({
+    kind: "clearAllConditionalFormatRules",
+  });
 }
 
 export function moveConditionalFormatRule(
   ruleId: string,
   direction: "up" | "down",
 ): boolean {
-  return dismissClipboardOverlayIfChanged(session.moveConditionalFormatRule(ruleId, direction));
+  return dispatchConditionalFormatRuleCommand({
+    kind: "moveConditionalFormatRule",
+    ruleId,
+    direction,
+  });
 }
 
 export interface ConditionalFormatRuleCommandActions {
@@ -110,6 +151,7 @@ export interface ConditionalFormatRuleCommandActions {
   clearAllConditionalFormatRules: typeof clearAllConditionalFormatRules;
   clearSelectedConditionalFormatRules: typeof clearSelectedConditionalFormatRules;
   deleteConditionalFormatRule: typeof deleteConditionalFormatRule;
+  dispatchCommand: typeof dispatchConditionalFormatRuleCommand;
   duplicateConditionalFormatRule: typeof duplicateConditionalFormatRule;
   moveConditionalFormatRule: typeof moveConditionalFormatRule;
   rememberCustomColor: typeof rememberCustomColor;
@@ -125,6 +167,7 @@ export const conditionalFormatRuleCommandActions: ConditionalFormatRuleCommandAc
   clearAllConditionalFormatRules,
   clearSelectedConditionalFormatRules,
   deleteConditionalFormatRule,
+  dispatchCommand: dispatchConditionalFormatRuleCommand,
   duplicateConditionalFormatRule,
   moveConditionalFormatRule,
   rememberCustomColor,

@@ -211,6 +211,7 @@ export type UiMessageKey =
   | "toolbar.merge.singleRangeUnavailable"
   | "toolbar.merge.selectedCells"
   | "toolbar.merge.allUnavailable"
+  | "toolbar.merge.editingUnavailable"
   | "toolbar.merge.optionsSingleRangeUnavailable"
   | "toolbar.merge.options"
   | "toolbar.merge.noOptions"
@@ -235,6 +236,7 @@ export type UiMessageKey =
   | "toolbar.clearFormatting"
   | "toolbar.clearAll"
   | "toolbar.clearOptions"
+  | "toolbar.filterUnavailableWhileEditing"
   | "toolbar.createTable"
   | "toolbar.tableLabel"
   | "toolbar.tableName"
@@ -767,6 +769,7 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "toolbar.merge.singleRangeUnavailable": "Merge and split are only available for a single range",
     "toolbar.merge.selectedCells": "Merge selected cells",
     "toolbar.merge.allUnavailable": "Merge selected cells (all) is unavailable for this selection",
+    "toolbar.merge.editingUnavailable": "Merge is unavailable while editing",
     "toolbar.merge.optionsSingleRangeUnavailable": "Merge options are only available for a single range",
     "toolbar.merge.options": "Merge options",
     "toolbar.merge.noOptions": "No merge options are available for this selection",
@@ -791,6 +794,7 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "toolbar.clearFormatting": "Clear formatting",
     "toolbar.clearAll": "Clear all",
     "toolbar.clearOptions": "Clear options",
+    "toolbar.filterUnavailableWhileEditing": "Filter is unavailable while editing",
     "toolbar.createTable": "Create table",
     "toolbar.tableLabel": "Table",
     "toolbar.tableName": "Table name",
@@ -1320,6 +1324,7 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "toolbar.merge.singleRangeUnavailable": "La fusion et la scission ne sont disponibles que pour une seule plage",
     "toolbar.merge.selectedCells": "Fusionner les cellules sélectionnées",
     "toolbar.merge.allUnavailable": "Fusionner les cellules sélectionnées (tout) est indisponible pour cette sélection",
+    "toolbar.merge.editingUnavailable": "La fusion est indisponible pendant l'édition",
     "toolbar.merge.optionsSingleRangeUnavailable": "Les options de fusion ne sont disponibles que pour une seule plage",
     "toolbar.merge.options": "Options de fusion",
     "toolbar.merge.noOptions": "Aucune option de fusion n'est disponible pour cette sélection",
@@ -1344,6 +1349,7 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "toolbar.clearFormatting": "Effacer la mise en forme",
     "toolbar.clearAll": "Tout effacer",
     "toolbar.clearOptions": "Options d'effacement",
+    "toolbar.filterUnavailableWhileEditing": "Le filtre est indisponible pendant l'édition",
     "toolbar.createTable": "Créer un tableau",
     "toolbar.tableLabel": "Tableau",
     "toolbar.tableName": "Nom du tableau",

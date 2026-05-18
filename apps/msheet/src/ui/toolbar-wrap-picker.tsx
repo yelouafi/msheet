@@ -8,24 +8,32 @@ import {
   ChevronDownIcon,
   WrapStyleIcon,
 } from "./icons";
-import type { CellWrapStyle } from "./spreadsheet-ui-session";
+import type {
+  CellWrapStyle,
+  SpreadsheetToolbarFormattingCommand,
+  SpreadsheetToolbarWrapStyleOption,
+} from "./spreadsheet-ui-session";
 import { useDismissibleMenu } from "./toolbar-primitives";
 import { useUiStrings } from "./ui-i18n";
 
 interface WrapPickerProps {
+  options: readonly SpreadsheetToolbarWrapStyleOption[];
   value: CellWrapStyle;
-  onChange: (value: CellWrapStyle) => void;
+  onSelect: (command: SpreadsheetToolbarFormattingCommand) => void;
 }
 
 export function WrapPicker({
+  options,
   value,
-  onChange,
+  onSelect,
 }: WrapPickerProps) {
   const { t } = useUiStrings();
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const menuId = useId();
-  const options = getTextWrapOptions(t);
+  const labelByValue = new Map(
+    getTextWrapOptions(t).map((option) => [option.value, option.label]),
+  );
   useDismissibleMenu(open, rootRef, setOpen);
 
   return (
@@ -52,28 +60,34 @@ export function WrapPicker({
           className="absolute left-0 top-full z-40 mt-1.5 w-[220px] rounded-lg border border-gray-300 bg-white p-2 shadow-lg"
         >
           {options.map((option) => {
-            const selected = option.value === value;
+            const label = labelByValue.get(option.wrapStyle) ?? option.wrapStyle;
             return (
               <button
-                key={option.value}
+                key={option.wrapStyle}
                 type="button"
                 role="menuitemradio"
-                aria-checked={selected}
-                className="relative flex w-full items-center gap-3 rounded-md py-2 pl-5 pr-3 text-left text-[13px] hover:bg-gray-100"
+                aria-checked={option.active}
+                disabled={!option.enabled}
+                className={`relative flex w-full items-center gap-3 rounded-md py-2 pl-5 pr-3 text-left text-[13px] ${
+                  option.enabled
+                    ? "hover:bg-gray-100"
+                    : "cursor-not-allowed text-gray-400"
+                }`}
                 onClick={() => {
-                  onChange(option.value);
+                  if (!option.enabled) return;
+                  onSelect(option.command);
                   setOpen(false);
                 }}
               >
-                {selected ? (
+                {option.active ? (
                   <span className="absolute left-1.5 top-1/2 -translate-y-1/2 text-[13px] text-blue-600" aria-hidden="true">
                     {"\u2713"}
                   </span>
                 ) : null}
                 <span className="shrink-0">
-                  <WrapStyleIcon value={option.value} />
+                  <WrapStyleIcon value={option.wrapStyle} />
                 </span>
-                <span className="whitespace-nowrap">{option.label}</span>
+                <span className="whitespace-nowrap">{label}</span>
               </button>
             );
           })}

@@ -1,4 +1,3 @@
-import { getResolvedCurrencySymbol } from "./spreadsheet-ui-session";
 import { DisplayFormatControls } from "./toolbar-display-format-controls";
 import { FontFamilyPicker } from "./toolbar-font-family-picker";
 import { FontSizeControls } from "./toolbar-font-size-controls";
@@ -18,15 +17,10 @@ export function ToolbarNumberFontSection({
     ...formatting.viewModel.formatting,
     ...formatting.actions.formatting,
   };
-  const effectiveCurrencySymbol = getResolvedCurrencySymbol(
-    formattingModel.locale,
-    formattingModel.currencySymbol,
-  );
-
   return (
     <>
       <DisplayFormatControls
-        currencySymbol={effectiveCurrencySymbol}
+        currencySymbol={formattingModel.resolvedCurrencySymbol}
         locale={formattingModel.locale}
         functionLanguage={formattingModel.functionLanguage}
         dateOrderPreference={formattingModel.dateOrderPreference}
@@ -35,15 +29,16 @@ export function ToolbarNumberFontSection({
         previewCell={formattingModel.activeCellData}
         previewCellLabel={formattingModel.activeCellLabel}
         value={formattingModel.currentDisplayFormat}
-        onChange={(displayFormat) => formattingModel.formatSelectedCells({ displayFormat })}
+        shortcuts={formattingModel.displayFormatShortcuts}
+        onDispatchCommand={formattingModel.dispatchCommand}
       />
       <FontFamilyPicker
         value={formattingModel.currentFontFamily}
-        onChange={(fontFamily) => formattingModel.formatSelectedCells({ fontFamily })}
+        onChange={(fontFamily) => formattingModel.dispatchCommand({ kind: "setFontFamily", fontFamily })}
       />
       <FontSizeControls
         value={formattingModel.currentFontSize}
-        onChange={(fontSize) => formattingModel.formatSelectedCells({ fontSize })}
+        onChange={(fontSize) => formattingModel.dispatchCommand({ kind: "setFontSize", fontSize })}
       />
       <Separator />
     </>
