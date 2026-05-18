@@ -6,7 +6,7 @@ The repo is split into headless packages plus a React app shell. Keep ownership 
 
 - `packages/workbook`: durable workbook/document engine. Owns sheets, cells, formulas/recalc, tables, filters, formatting, conditional formats, named ranges, workbook settings, persistence adapters, and custom colors. It is DOM-free and React-free.
 - `packages/session`: semantic spreadsheet session on top of workbook. Owns active sheet, selection, editing state, formula assist, clipboard state/overlay visibility, undo/redo session history, reference highlights, spreadsheet commands, and app/renderer read models that describe spreadsheet meaning. It is the preferred home for behavior currently being derived by the app store.
-- `packages/interaction`: headless input-intent controller. Converts semantic key/pointer/editor inputs into session actions and owns interaction state such as keyboard target and pointer mode. It does not know about DOM nodes or React events directly.
+- `packages/interaction`: headless input-intent controller. Converts semantic key/pointer/editor inputs into session commands and owns interaction state such as keyboard target and pointer mode. It does not know about DOM nodes or React events directly.
 - `packages/renderer`: canvas grid runtime and view-model layer. Owns frame transactions, grid/window/scroll state, layout and hit testing, canvas drawing, drag previews, renderer-owned placement, and semantic overlay view models derived from session. React should render these view models mechanically rather than recomputing sheet geometry or spreadsheet meaning.
 - `packages/formula*`, `packages/formula-language`, `packages/conditional-formatting`, `packages/grid-layout`, and `packages/core`: shared headless domain libraries used by workbook/session/renderer. Keep them focused and independently testable.
 - `apps/msheet`: React, DOM, and app chrome. Owns mounting, panels, toolbar presentation, browser clipboard access, browser/local persistence, DOM focus, transient form state, and `displayLanguage`. Zustand is a subscription/snapshot bridge for React, not the source of spreadsheet behavior.
@@ -28,6 +28,22 @@ The repo is split into headless packages plus a React app shell. Keep ownership 
 - Renderer view models answer "where and how should this appear in the grid?" They can include viewport visibility, pane-aware placement, hit-test targets, overlay anchor rects, canvas/layout geometry, and visual grouping for DOM overlays. If scroll, frozen panes, hidden rows/columns, or layout changes the answer, it belongs in renderer.
 - React/app answers "how does the browser element behave?" It owns DOM focus, refs, pointer capture mechanics, browser clipboard, transient form drafts, keyboard menu mechanics, and localized presentation labels.
 - Anything that changes spreadsheet state should be a session method or semantic command descriptor dispatched back to session. View-model callbacks are only for DOM/runtime mechanics such as open, close, toggle, measure, focus, scroll, capture, or release.
+
+### Ubiquitous language
+
+Use these terms consistently:
+
+- `read model`: a headless semantic snapshot for UI consumption. Prefer this for session-owned state such as toolbar availability, formula assist, filter menus, conditional-format panels, active table, and dialog data.
+- `view model`: a renderer-owned presentation model. Use this when geometry, viewport visibility, pane placement, hit testing, or overlay anchoring is part of the answer.
+- `command`: a spreadsheet mutation or semantic operation owned by session/workbook, such as merge cells, apply filter, sort table, update conditional-format rule, or set table total function.
+- `command descriptor`: serializable/plain data that describes a command for React to dispatch back to session. Prefer this over callbacks when a renderer/session model exposes user-invokable spreadsheet behavior.
+- `intent`: normalized input meaning handled by interaction, such as grid key, editor key, pointer down on cell, or drag movement.
+- `handler` or `callback`: DOM/runtime mechanics only. Use for focus, refs, open/close/toggle, measuring, scrolling, pointer capture, browser clipboard, and transient drafts.
+- `effect`: browser or host side effect that must stay app-side, such as reading the system clipboard, writing local storage, or restoring DOM focus.
+- `store snapshot`: Zustand's React subscription mirror. It should reflect runtime/session/workbook state, not become an owner of spreadsheet behavior.
+- `adapter` or `bridge`: temporary boundary glue between layers. Keep these small and shrink them as session/interaction/renderer APIs become explicit.
+
+Avoid using `action` for new cross-layer APIs because it is ambiguous. Prefer `command` for spreadsheet changes, `intent` for normalized input, and `handler` for DOM mechanics. Existing `actions` objects in app bridges are transitional and should not set the vocabulary for new architecture.
 
 ### Migration direction
 
