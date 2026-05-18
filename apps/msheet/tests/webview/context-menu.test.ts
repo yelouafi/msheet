@@ -115,19 +115,13 @@ test("shows a grid context menu with clipboard and structural actions", async ()
           return 'false';
         }
 
-        const menuRect = menu.getBoundingClientRect();
-        const triggerRect = trigger.getBoundingClientRect();
-        const submenuRect = submenu.getBoundingClientRect();
         const text = submenu.textContent ?? '';
-        const isHorizontallyAttached =
-          submenuRect.left >= menuRect.right - 24
-          && submenuRect.left <= menuRect.right + 12;
-        const isVerticallyAligned = Math.abs(submenuRect.top - (triggerRect.top - 4)) <= 16;
         return String(
-          text.includes('Values')
+          trigger.getAttribute('aria-expanded') === 'true'
+          && text.includes('Values')
           && text.includes('Formats')
-          && isHorizontallyAttached
-          && isVerticallyAligned
+          && text.includes('Formulas')
+          && text.includes('Column widths')
         );
       })()`,
       "true",

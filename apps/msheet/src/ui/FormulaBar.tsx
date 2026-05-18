@@ -16,13 +16,14 @@ const FORMULA_BAR_HEIGHT = 28;
 
 export function FormulaBar() {
   const {
+    actions,
+    viewModel,
+  } = useFormulaBarStoreBridge();
+  const {
     activeFormulaAutocompleteIndex,
     activeFormulaSignatureOptionIndex,
     activeSheetId,
-    applyFormulaAutocomplete,
-    applyFormulaSignatureOption,
     argumentSeparator,
-    defineNamedRange,
     displayLanguage,
     displayValue,
     editingCell,
@@ -32,15 +33,9 @@ export function FormulaBar() {
     editValue,
     formulaAutocomplete,
     formulaSignatureHelp,
-    goTo,
     keyboardTarget,
     nameBoxDisplay,
-    setEditorSelection,
-    setEditValue,
-    setFormulaAutocompleteIndex,
-    setFormulaSignatureOptionIndex,
-    startEditing,
-  } = useFormulaBarStoreBridge();
+  } = viewModel;
 
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const [isFormulaBarFocused, setIsFormulaBarFocused] = useState(false);
@@ -59,7 +54,7 @@ export function FormulaBar() {
     editValue,
     inputRef,
     isCrossSheet,
-    setEditorSelection,
+    setEditorSelection: actions.setEditorSelection,
   });
   const formulaBarKeyboardHandlers = useFormulaBarKeyboardHandlers({
     onHandledEditorKey: markHandledEditorKey,
@@ -82,8 +77,8 @@ export function FormulaBar() {
       style={{ height: `${FORMULA_BAR_HEIGHT}px` }}
     >
       <FormulaBarNameBox
-        defineNamedRange={defineNamedRange}
-        goTo={goTo}
+        defineNamedRange={actions.defineNamedRange}
+        goTo={actions.goTo}
         isEditing={Boolean(editingCell)}
         nameBoxDisplay={nameBoxDisplay}
       />
@@ -102,13 +97,7 @@ export function FormulaBar() {
             const nextStart = e.target.selectionStart ?? nextValue.length;
             const nextEnd = e.target.selectionEnd ?? nextStart;
 
-            if (!editingCell) {
-              startEditing(nextValue);
-            } else {
-              setEditValue(nextValue);
-            }
-            setEditorSelection(nextStart, nextEnd, true);
-            setFormulaAutocompleteIndex(0);
+            actions.updateEditValue(nextValue, nextStart, nextEnd);
             markHandledEditorKey();
           }}
           onKeyUp={() => {
@@ -118,17 +107,18 @@ export function FormulaBar() {
             if (!editingCell) {
               const start = event.currentTarget.selectionStart ?? displayValue.length;
               const end = event.currentTarget.selectionEnd ?? start;
-              startEditing();
-              setEditorSelection(start, end);
+              actions.startEditingAtSelection(start, end);
               return;
             }
 
             syncSelectionToStore();
           }}
-          onFocus={() => {
+          onFocus={(event) => {
             setIsFormulaBarFocused(true);
             if (!editingCell) {
-              startEditing();
+              const start = event.currentTarget.selectionStart ?? displayValue.length;
+              const end = event.currentTarget.selectionEnd ?? start;
+              actions.startEditingAtSelection(start, end);
             } else {
               applySelectionFromStore();
             }
@@ -145,8 +135,8 @@ export function FormulaBar() {
         activeIndex={activeFormulaAutocompleteIndex}
         visible={isFormulaBarFocused}
         displayLanguage={displayLanguage}
-        onHover={setFormulaAutocompleteIndex}
-        onSelect={applyFormulaAutocomplete}
+        onHover={actions.setFormulaAutocompleteIndex}
+        onSelect={actions.applyFormulaAutocomplete}
         onPlacementChange={setAutocompletePlacement}
       />
       <FormulaSignatureHelp
@@ -156,8 +146,8 @@ export function FormulaBar() {
         displayLanguage={displayLanguage}
         argumentSeparator={argumentSeparator}
         activeOptionIndex={activeFormulaSignatureOptionIndex}
-        onHoverOption={setFormulaSignatureOptionIndex}
-        onSelectOption={applyFormulaSignatureOption}
+        onHoverOption={actions.setFormulaSignatureOptionIndex}
+        onSelectOption={actions.applyFormulaSignatureOption}
         preferredPlacement={getFormulaBarPreferredSignaturePlacement(autocompletePlacement)}
       />
     </div>
