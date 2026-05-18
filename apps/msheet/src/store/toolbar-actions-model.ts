@@ -1,21 +1,15 @@
 import type {
-  CellCoord,
-  RectBounds,
   SpreadsheetTable,
   SpreadsheetTableRemoveDuplicatesResult,
   SpreadsheetTableSortKey,
   SpreadsheetTableSortResult,
   SpreadsheetTableStyleOptions,
 } from "@msheet/session";
-import {
-  getSpreadsheetTableVisibleBounds,
-} from "@msheet/session";
 import type { DisplayLanguageSetting } from "../ui/display-language";
 import type {
   SpreadsheetSettings,
 } from "./spreadsheet-runtime";
 import {
-  engine,
   session,
 } from "./spreadsheet-runtime";
 import {
@@ -28,8 +22,6 @@ import {
   clearSelectedFormatting,
 } from "./toolbar-clear-model";
 import {
-  canClearRangeFilters,
-  canCreateRangeFilter,
   clearRangeFilters,
   createRangeFilterFromSelection,
 } from "./toolbar-filter-model";
@@ -156,62 +148,19 @@ export interface ToolbarActionsModel {
   viewModel: ToolbarActionsViewModel;
 }
 
-function getActiveTable(): SpreadsheetTable | null {
-  const runtime = session.getState();
-  if (runtime.editingCell) return null;
-
-  const { activeCell } = runtime.selection;
-  const tables = Object.values(engine.getTables());
-  return tables.find((table) => {
-    if (table.sheetId !== runtime.activeSheetId) return false;
-    const visibleBounds = getSpreadsheetTableVisibleBounds(table);
-    return !!visibleBounds && isCoordInBounds(activeCell, visibleBounds);
-  }) ?? null;
-}
-
-function isCoordInBounds(coord: CellCoord, bounds: RectBounds): boolean {
-  return coord.row >= bounds.topLeft.row
-    && coord.row <= bounds.bottomRight.row
-    && coord.col >= bounds.topLeft.col
-    && coord.col <= bounds.bottomRight.col;
-}
-
 export function createToolbarActionsViewModel(): ToolbarActionsViewModel {
-  const runtime = session.getState();
-  const sheet = engine.getSheet(runtime.activeSheetId);
-  const settings = engine.getSettings();
+  const toolbar = session.getToolbarActionsViewModel();
 
   return {
-    filter: {
-      canClearFilters: canClearRangeFilters(),
-      canCreateFilter: canCreateRangeFilter(),
-    },
-    freeze: {
-      frozenColumns: sheet?.frozenColumns ?? 0,
-      frozenRows: sheet?.frozenRows ?? 0,
-    },
-    isEditing: runtime.editingCell !== null,
-    merge: {
-      canMergeAll: session.canMergeSelection("all"),
-      canMergeHorizontally: session.canMergeSelection("horizontal"),
-      canMergeVertically: session.canMergeSelection("vertical"),
-      hasMerge: session.hasMergeInSelection(),
-      hasSingleSelectionRange: session.hasSingleSelectionRange(),
-    },
+    filter: toolbar.filter,
+    freeze: toolbar.freeze,
+    isEditing: toolbar.isEditing,
+    merge: toolbar.merge,
     settings: {
       displayLanguage: getDisplayLanguage(),
-      settings: {
-        currencySymbol: settings.currencySymbol,
-        dateOrderPreference: settings.dateOrderPreference,
-        decimalSeparator: settings.decimalSeparator,
-        functionLanguage: settings.functionLanguage,
-        locale: settings.locale,
-        thousandsSeparator: settings.thousandsSeparator,
-      },
+      settings: toolbar.settings.settings,
     },
-    table: {
-      activeTable: getActiveTable(),
-    },
+    table: toolbar.table,
   };
 }
 

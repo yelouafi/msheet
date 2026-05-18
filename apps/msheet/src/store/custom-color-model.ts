@@ -1,6 +1,6 @@
-import { engine, session } from "./spreadsheet-runtime";
+import { session } from "./spreadsheet-runtime";
 
 export function rememberCustomColor(color: string): void {
-  engine.rememberCustomColor(color);
+  session.rememberCustomColor(color);
   session.dismissClipboardOverlay();
 }

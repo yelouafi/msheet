@@ -98,6 +98,110 @@ describe("SpreadsheetSession package", () => {
     });
   });
 
+  it("derives toolbar action state from session and workbook state", () => {
+    session.setSettings({
+      currencySymbol: "€",
+      dateOrderPreference: "dmy",
+      decimalSeparator: ",",
+      functionLanguage: "fr",
+      locale: "fr-FR",
+      thousandsSeparator: " ",
+    });
+
+    session.setActiveCell({ row: 3, col: 2 });
+    expect(session.freezePanesAtActiveCell()).toBe(true);
+
+    const sheetId = activeSheetId(session);
+    engine.setCellInput(sheetId, 0, 0, "Name");
+    engine.setCellInput(sheetId, 0, 1, "Amount");
+    engine.setCellInput(sheetId, 1, 0, "North");
+    engine.setCellInput(sheetId, 1, 1, "42");
+    session.setSelection({ row: 0, col: 0 }, { row: 1, col: 1 });
+    const table = session.createTableFromSelection({ name: "SalesData" });
+
+    const model = session.getToolbarActionsViewModel();
+
+    expect(model.freeze).toEqual({
+      frozenColumns: 2,
+      frozenRows: 3,
+    });
+    expect(model.settings.settings).toEqual({
+      currencySymbol: "€",
+      dateOrderPreference: "dmy",
+      decimalSeparator: ",",
+      functionLanguage: "fr",
+      locale: "fr-FR",
+      thousandsSeparator: " ",
+    });
+    expect(model.table.activeTable?.id).toBe(table?.id);
+    expect(model.isEditing).toBe(false);
+
+    session.startEditing();
+
+    expect(session.getToolbarActionsViewModel()).toMatchObject({
+      isEditing: true,
+      table: {
+        activeTable: null,
+      },
+    });
+  });
+
+  it("derives toolbar formatting state from session and workbook state", () => {
+    session.setSettings({
+      currencySymbol: "€",
+      dateOrderPreference: "dmy",
+      decimalSeparator: ",",
+      functionLanguage: "fr",
+      locale: "fr-FR",
+      thousandsSeparator: " ",
+    });
+    session.rememberCustomColor("#ABCDEF");
+
+    const sheetId = activeSheetId(session);
+    engine.setCellInput(sheetId, 0, 0, "42");
+    session.formatSelectedCells({
+      displayFormat: "#,##0.00",
+      fontFamily: "Georgia, serif",
+      fontSize: 18,
+      textColor: "#123456",
+      wrapStyle: "wrap",
+    });
+    session.setNextBorderColor("#445566");
+    session.setNextBorderWidth(3);
+    session.setNextBorderLineStyle("dashed");
+    session.applyBorderPreset("outer");
+
+    const model = session.getToolbarFormattingViewModel();
+
+    expect(model.border).toEqual({
+      hasSelectionBorders: true,
+      nextBorderColor: "#445566",
+      nextBorderLineStyle: "dashed",
+      nextBorderWidth: 3,
+    });
+    expect(model.formatting).toMatchObject({
+      activeCellLabel: "A1",
+      currencySymbol: "€",
+      customColors: ["#abcdef"],
+      currentDisplayFormat: "#,##0.00",
+      currentFontFamily: "Georgia, serif",
+      currentFontSize: 18,
+      currentWrapStyle: "wrap",
+      dateOrderPreference: "dmy",
+      decimalSeparator: ",",
+      functionLanguage: "fr",
+      locale: "fr-FR",
+      thousandsSeparator: " ",
+    });
+    expect(model.formatting.activeCellData?.format).toMatchObject({
+      displayFormat: "#,##0.00",
+      fontFamily: "Georgia, serif",
+      fontSize: 18,
+      textColor: "#123456",
+      wrapStyle: "wrap",
+    });
+  });
+
   it("creates cell display helpers for renderer cell reads", () => {
     const sheetId = activeSheetId(session);
     engine.setCellInput(sheetId, 0, 0, "42");

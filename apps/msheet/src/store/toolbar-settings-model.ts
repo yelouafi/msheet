@@ -1,6 +1,6 @@
-import { engine, session, type SpreadsheetSettings } from "./spreadsheet-runtime";
+import { session, type SpreadsheetSettings } from "./spreadsheet-runtime";
 
 export function setSettings(settings: Partial<SpreadsheetSettings>): void {
-  engine.setSettings(settings);
+  session.setSettings(settings);
   session.dismissClipboardOverlay();
 }

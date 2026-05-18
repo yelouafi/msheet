@@ -1,6 +1,6 @@
 # Renderer / Session Handoff
 
-Updated: 2026-05-17
+Updated: 2026-05-18
 
 ## Why This Exists
 
@@ -343,6 +343,7 @@ Command descriptors avoid renderer view models closing over app objects while ke
 - Toolbar history commands now use a focused toolbar history model. The broad Zustand store no longer exposes `undo(...)` or `redo(...)`.
 - Toolbar freeze-pane commands now use a focused toolbar freeze-pane model. The broad Zustand store no longer exposes `freezeTopRow(...)`, `freezeFirstColumn(...)`, `freezePanesAtActiveCell(...)`, or `unfreezePanes(...)`; the toolbar bridge still subscribes to frozen row/column counts for UI updates.
 - Toolbar selected-cell formatting now uses a focused toolbar formatting model. The broad Zustand store no longer exposes `formatSelectedCells(...)`; the toolbar bridge still subscribes to active-cell formatting/settings/custom-color read state.
+- Toolbar action and formatting read models are now session-owned through `session.getToolbarActionsViewModel()` and `session.getToolbarFormattingViewModel()`. The app bridge still adds `displayLanguage`, because display language is UI chrome state, and still wraps actions for DOM focus return/browser clipboard mechanics.
 - Toolbar range-filter create/clear commands now use a focused toolbar filter model. The broad Zustand store no longer exposes `canCreateRangeFilter(...)`, `createRangeFilterFromSelection(...)`, `canClearRangeFilters(...)`, or `clearRangeFilters(...)`; the toolbar bridge still uses the store as an invalidation source for availability booleans.
 - Toolbar copy/cut/paste and Paste Special now use a focused clipboard model. The broad Zustand store no longer exposes copy/cut/paste, paste-special, or clipboard payload helper commands; toolbar and context-menu browser clipboard glue call the narrow clipboard model/session boundary instead.
 - Toolbar table commands now use a focused toolbar table model. The broad Zustand store no longer exposes `renameTable(...)`, `removeTable(...)`, `removeTableDuplicates(...)`, `sortTableByColumns(...)`, `setTableTotalRow(...)`, or `setTableStyleOptions(...)`; the toolbar bridge still subscribes to table/read state for active-table detection.

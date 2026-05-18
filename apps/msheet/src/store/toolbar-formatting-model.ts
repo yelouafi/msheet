@@ -6,10 +6,6 @@ import type {
   CellWrapStyle,
 } from "@msheet/session";
 import {
-  DEFAULT_CELL_FONT_SIZE,
-} from "@msheet/session";
-import {
-  engine,
   session,
   type SpreadsheetSettings,
 } from "./spreadsheet-runtime";
@@ -74,35 +70,7 @@ export function formatSelectedCells(format: Partial<CellFormat>): void {
 }
 
 export function createToolbarFormattingViewModel(): ToolbarFormattingModel["viewModel"] {
-  const runtime = session.getState();
-  const settings = engine.getSettings();
-  const activeCellData = session.getActiveCellData();
-  const activeCellFormat = activeCellData?.format;
-
-  return {
-    border: {
-      hasSelectionBorders: session.hasBorderInSelection(),
-      nextBorderColor: runtime.nextBorderColor,
-      nextBorderLineStyle: runtime.nextBorderLineStyle,
-      nextBorderWidth: runtime.nextBorderWidth,
-    },
-    formatting: {
-      activeCellData,
-      activeCellFormat,
-      activeCellLabel: session.getActiveCellLabel(),
-      currencySymbol: settings.currencySymbol,
-      customColors: engine.getCustomColors(),
-      currentDisplayFormat: activeCellFormat?.displayFormat,
-      currentFontFamily: activeCellFormat?.fontFamily,
-      currentFontSize: activeCellFormat?.fontSize ?? DEFAULT_CELL_FONT_SIZE,
-      currentWrapStyle: activeCellFormat?.wrapStyle ?? "overflow",
-      dateOrderPreference: settings.dateOrderPreference,
-      decimalSeparator: settings.decimalSeparator,
-      functionLanguage: settings.functionLanguage,
-      locale: settings.locale,
-      thousandsSeparator: settings.thousandsSeparator,
-    },
-  };
+  return session.getToolbarFormattingViewModel();
 }
 
 export const toolbarFormattingActions: ToolbarFormattingModel["actions"] = {

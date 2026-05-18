@@ -22,6 +22,7 @@ import type {
   CellCoord,
   CellData,
   CellFormat,
+  CellWrapStyle,
   CellRange,
   CellValue,
   ConditionalFormatCondition,
@@ -36,6 +37,7 @@ import type {
   WorksheetFilterCriterion,
   WorksheetFilterTarget,
 } from "@msheet/core/types";
+import { DEFAULT_CELL_FONT_SIZE } from "@msheet/core/cell-format";
 import type {
   CellWrite,
   CreateSpreadsheetTableOptions,
@@ -579,6 +581,80 @@ export interface SpreadsheetTableTotalRowCommandModel {
   dispatchCommand: (command: SpreadsheetTableTotalRowCommand) => boolean;
 }
 
+export type SpreadsheetToolbarSettings = Pick<
+  SpreadsheetSettings,
+  | "currencySymbol"
+  | "dateOrderPreference"
+  | "decimalSeparator"
+  | "functionLanguage"
+  | "locale"
+  | "thousandsSeparator"
+>;
+
+export interface SpreadsheetToolbarFilterViewModel {
+  canClearFilters: boolean;
+  canCreateFilter: boolean;
+}
+
+export interface SpreadsheetToolbarFreezePaneViewModel {
+  frozenColumns: number;
+  frozenRows: number;
+}
+
+export interface SpreadsheetToolbarMergeViewModel {
+  canMergeAll: boolean;
+  canMergeHorizontally: boolean;
+  canMergeVertically: boolean;
+  hasMerge: boolean;
+  hasSingleSelectionRange: boolean;
+}
+
+export interface SpreadsheetToolbarSettingsViewModel {
+  settings: SpreadsheetToolbarSettings;
+}
+
+export interface SpreadsheetToolbarTableViewModel {
+  activeTable: SpreadsheetTable | null;
+}
+
+export interface SpreadsheetToolbarActionsViewModel {
+  filter: SpreadsheetToolbarFilterViewModel;
+  freeze: SpreadsheetToolbarFreezePaneViewModel;
+  isEditing: boolean;
+  merge: SpreadsheetToolbarMergeViewModel;
+  settings: SpreadsheetToolbarSettingsViewModel;
+  table: SpreadsheetToolbarTableViewModel;
+}
+
+export interface SpreadsheetToolbarFormattingViewModel {
+  activeCellData: CellData | undefined;
+  activeCellFormat: CellFormat | undefined;
+  activeCellLabel: string;
+  currencySymbol: SpreadsheetToolbarSettings["currencySymbol"];
+  customColors: string[];
+  currentDisplayFormat: string | undefined;
+  currentFontFamily: string | undefined;
+  currentFontSize: number;
+  currentWrapStyle: CellWrapStyle;
+  dateOrderPreference: SpreadsheetToolbarSettings["dateOrderPreference"];
+  decimalSeparator: SpreadsheetToolbarSettings["decimalSeparator"];
+  functionLanguage: SpreadsheetToolbarSettings["functionLanguage"];
+  locale: SpreadsheetToolbarSettings["locale"];
+  thousandsSeparator: SpreadsheetToolbarSettings["thousandsSeparator"];
+}
+
+export interface SpreadsheetToolbarBorderViewModel {
+  hasSelectionBorders: boolean;
+  nextBorderColor: string;
+  nextBorderLineStyle: BorderLineStyle;
+  nextBorderWidth: number;
+}
+
+export interface SpreadsheetToolbarFormattingModel {
+  border: SpreadsheetToolbarBorderViewModel;
+  formatting: SpreadsheetToolbarFormattingViewModel;
+}
+
 function cloneFilterHeaderMenuSource(
   source: SpreadsheetFilterHeaderMenuSource,
 ): SpreadsheetFilterHeaderMenuSource {
@@ -893,6 +969,109 @@ export class SpreadsheetSession {
       locale,
       thousandsSeparator,
     };
+  }
+
+  /**
+   * Returns spreadsheet settings used by app toolbar controls.
+   */
+  getToolbarSettings(): SpreadsheetToolbarSettings {
+    const {
+      currencySymbol,
+      dateOrderPreference,
+      decimalSeparator,
+      functionLanguage,
+      locale,
+      thousandsSeparator,
+    } = this.engine.getSettings();
+
+    return {
+      currencySymbol,
+      dateOrderPreference,
+      decimalSeparator,
+      functionLanguage,
+      locale,
+      thousandsSeparator,
+    };
+  }
+
+  /**
+   * Returns the semantic toolbar action state for app chrome.
+   */
+  getToolbarActionsViewModel(): SpreadsheetToolbarActionsViewModel {
+    const sheet = this.engine.getSheet(this.state.activeSheetId);
+
+    return {
+      filter: {
+        canClearFilters: this.canClearRangeFilters(),
+        canCreateFilter: this.canCreateRangeFilter(),
+      },
+      freeze: {
+        frozenColumns: sheet?.frozenColumns ?? 0,
+        frozenRows: sheet?.frozenRows ?? 0,
+      },
+      isEditing: this.state.editingCell !== null,
+      merge: {
+        canMergeAll: this.canMergeSelection("all"),
+        canMergeHorizontally: this.canMergeSelection("horizontal"),
+        canMergeVertically: this.canMergeSelection("vertical"),
+        hasMerge: this.hasMergeInSelection(),
+        hasSingleSelectionRange: this.hasSingleSelectionRange(),
+      },
+      settings: {
+        settings: this.getToolbarSettings(),
+      },
+      table: {
+        activeTable: this.getActiveVisibleTable(),
+      },
+    };
+  }
+
+  /**
+   * Returns the semantic toolbar formatting state for app chrome.
+   */
+  getToolbarFormattingViewModel(): SpreadsheetToolbarFormattingModel {
+    const toolbarSettings = this.getToolbarSettings();
+    const activeCellData = this.getActiveCellData();
+    const activeCellFormat = activeCellData?.format;
+
+    return {
+      border: {
+        hasSelectionBorders: this.hasBorderInSelection(),
+        nextBorderColor: this.state.nextBorderColor,
+        nextBorderLineStyle: this.state.nextBorderLineStyle,
+        nextBorderWidth: this.state.nextBorderWidth,
+      },
+      formatting: {
+        activeCellData,
+        activeCellFormat,
+        activeCellLabel: this.getActiveCellLabel(),
+        currencySymbol: toolbarSettings.currencySymbol,
+        customColors: this.engine.getCustomColors(),
+        currentDisplayFormat: activeCellFormat?.displayFormat,
+        currentFontFamily: activeCellFormat?.fontFamily,
+        currentFontSize: activeCellFormat?.fontSize ?? DEFAULT_CELL_FONT_SIZE,
+        currentWrapStyle: activeCellFormat?.wrapStyle ?? "overflow",
+        dateOrderPreference: toolbarSettings.dateOrderPreference,
+        decimalSeparator: toolbarSettings.decimalSeparator,
+        functionLanguage: toolbarSettings.functionLanguage,
+        locale: toolbarSettings.locale,
+        thousandsSeparator: toolbarSettings.thousandsSeparator,
+      },
+    };
+  }
+
+  /**
+   * Updates workbook settings through the session boundary.
+   */
+  setSettings(settings: Partial<SpreadsheetSettings>): void {
+    this.engine.setSettings(settings);
+  }
+
+  /**
+   * Remembers a custom color through the session boundary.
+   */
+  rememberCustomColor(color: string): void {
+    this.engine.rememberCustomColor(color);
   }
 
   /**
@@ -1650,6 +1829,15 @@ export class SpreadsheetSession {
       ...this.resetEditingState(sheetId),
     });
     return table;
+  }
+
+  private getActiveVisibleTable(): SpreadsheetTable | null {
+    if (this.state.editingCell) return null;
+    return findCurrentStructuredReferenceTable(
+      this.engine.getState().tables,
+      this.state.activeSheetId,
+      this.state.selection.activeCell,
+    ) ?? null;
   }
 
   private getActiveTableBodyRowContext(): ActiveTableBodyRowContext | null {
