@@ -24,6 +24,22 @@ function shouldInsertSoftLineBreak(input: KeyInput): boolean {
   return input.key === "Enter" && Boolean(input.alt || input.ctrl || input.meta);
 }
 
+function shouldPreserveClipboardOverlayForGridKey(input: KeyInput): boolean {
+  const { key, shift = false, meta = false, ctrl = false, alt = false } = input;
+  if (alt) return false;
+  if (
+    key === "ArrowUp"
+    || key === "ArrowDown"
+    || key === "ArrowLeft"
+    || key === "ArrowRight"
+  ) {
+    return true;
+  }
+  if (key === "Tab") return true;
+  if (key === "Enter" && shift && !meta && !ctrl) return true;
+  return false;
+}
+
 /**
  * Headless controller that maps keyboard and pointer events onto a spreadsheet session.
  */
@@ -109,6 +125,14 @@ export class SpreadsheetInteractionController {
    * Handles a key press while the grid surface owns keyboard focus.
    */
   handleGridKey(input: KeyInput): boolean {
+    const handled = this.handleGridKeyAction(input);
+    if (handled && !shouldPreserveClipboardOverlayForGridKey(input)) {
+      this.session.dismissClipboardOverlay();
+    }
+    return handled;
+  }
+
+  private handleGridKeyAction(input: KeyInput): boolean {
     const { key, shift = false, meta = false, ctrl = false, alt = false } = input;
     const state = this.session.getState();
     if (state.editingCell) return false;

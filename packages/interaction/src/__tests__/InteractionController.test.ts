@@ -52,6 +52,17 @@ describe("SpreadsheetInteractionController keyboard routing", () => {
     expect(controller.getState().keyboardTarget).toBe("grid");
   });
 
+  it("preserves clipboard overlays for navigation keys and dismisses them for edits", () => {
+    session.copy();
+    expect(session.getState().clipboardOverlayVisible).toBe(true);
+
+    expect(controller.handleGridKey({ key: "ArrowRight" })).toBe(true);
+    expect(session.getState().clipboardOverlayVisible).toBe(true);
+
+    expect(controller.handleGridKey({ key: "x" })).toBe(true);
+    expect(session.getState().clipboardOverlayVisible).toBe(false);
+  });
+
   it("commits from the cell editor and moves selection", () => {
     session.startEditing("42");
 

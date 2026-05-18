@@ -1,5 +1,5 @@
 import { useCallback } from "react";
-import { focusGrid } from "../store/grid-interaction-model";
+import { focusGrid } from "../store/grid-focus-model";
 
 function focusGridElement() {
   const grid = document.querySelector('[data-testid="grid-root"]');

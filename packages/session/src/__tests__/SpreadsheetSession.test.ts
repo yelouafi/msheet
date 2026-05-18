@@ -89,6 +89,15 @@ describe("SpreadsheetSession package", () => {
     });
   });
 
+  it("exposes grid size from the backing engine", () => {
+    const { session } = createHarness();
+
+    expect(session.getGridSize()).toEqual({
+      cols: 10,
+      rows: 20,
+    });
+  });
+
   it("creates cell display helpers for renderer cell reads", () => {
     const sheetId = activeSheetId(session);
     engine.setCellInput(sheetId, 0, 0, "42");

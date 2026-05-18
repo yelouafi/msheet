@@ -7,7 +7,6 @@ import {
   type GridRendererSessionInvalidationListener,
   type GridRendererSessionWithCells,
 } from "../ui/spreadsheet-ui-renderer";
-import { handleGridKey } from "./grid-interaction-model";
 
 type AppGridRendererSession = typeof session & GridRendererSessionWithCells<
   CellReadModel,
@@ -47,7 +46,7 @@ export const gridRendererSession = new Proxy({} as AppGridRendererSession, {
     }
 
     if (property === "handleGridKey") {
-      return handleGridKey;
+      return interaction.handleGridKey.bind(interaction);
     }
 
     if (property === "focusEditor") {
@@ -56,13 +55,6 @@ export const gridRendererSession = new Proxy({} as AppGridRendererSession, {
 
     if (property === "focusGrid") {
       return interaction.focusGrid.bind(interaction);
-    }
-
-    if (property === "getGridSize") {
-      return () => {
-        const { cols, rows } = engine.getState().config;
-        return { cols, rows };
-      };
     }
 
     if (property === "subscribeRendererInvalidation") {

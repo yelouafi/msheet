@@ -867,6 +867,14 @@ export class SpreadsheetSession {
   }
 
   /**
+   * Returns the configured grid dimensions for the workbook.
+   */
+  getGridSize(): { cols: number; rows: number } {
+    const { cols, rows } = this.engine.getState().config;
+    return { cols, rows };
+  }
+
+  /**
    * Returns spreadsheet display/formatting settings used by UI renderers.
    */
   getDisplaySettings(): SpreadsheetSessionDisplaySettings {
