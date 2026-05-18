@@ -57,6 +57,7 @@ export function FormulaBar() {
     setEditorSelection: actions.setEditorSelection,
   });
   const formulaBarKeyboardHandlers = useFormulaBarKeyboardHandlers({
+    keyboardActions: actions.keyboard,
     onHandledEditorKey: markHandledEditorKey,
     onReturnFocusToGrid: returnFocusToGrid,
     onUnhandledEditorKey: markUnhandledEditorKey,

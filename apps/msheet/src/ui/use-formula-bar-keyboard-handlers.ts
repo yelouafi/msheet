@@ -1,29 +1,29 @@
 import { useCallback, type KeyboardEvent as ReactKeyboardEvent } from "react";
-import { useEditorKeyboardStoreBridge } from "./use-editor-keyboard-store-bridge";
+import type { EditorKeyboardActions } from "../store/editor-keyboard-model";
 
 interface UseFormulaBarKeyboardHandlersOptions {
+  keyboardActions: EditorKeyboardActions;
   onHandledEditorKey: () => void;
   onReturnFocusToGrid: () => void;
   onUnhandledEditorKey: () => void;
 }
 
 export function useFormulaBarKeyboardHandlers({
+  keyboardActions,
   onHandledEditorKey,
   onReturnFocusToGrid,
   onUnhandledEditorKey,
 }: UseFormulaBarKeyboardHandlersOptions): {
   onKeyDown: (event: ReactKeyboardEvent<HTMLTextAreaElement>) => void;
 } {
-  const editorKeyboard = useEditorKeyboardStoreBridge();
-
   const onKeyDown = useCallback((event: ReactKeyboardEvent<HTMLTextAreaElement>) => {
-    if (editorKeyboard.handleFormulaAssistKey(event.key)) {
+    if (keyboardActions.handleFormulaAssistKey(event.key)) {
       onHandledEditorKey();
       event.preventDefault();
       event.stopPropagation();
       return;
     }
-    if (editorKeyboard.handleEditorKey({
+    if (keyboardActions.handleEditorKey({
       key: event.key,
       shift: event.shiftKey,
       meta: event.metaKey,
@@ -48,7 +48,7 @@ export function useFormulaBarKeyboardHandlers({
     }
 
     onUnhandledEditorKey();
-  }, [editorKeyboard, onHandledEditorKey, onReturnFocusToGrid, onUnhandledEditorKey]);
+  }, [keyboardActions, onHandledEditorKey, onReturnFocusToGrid, onUnhandledEditorKey]);
 
   return { onKeyDown };
 }

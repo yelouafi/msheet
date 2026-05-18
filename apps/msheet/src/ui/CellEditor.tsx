@@ -84,6 +84,7 @@ export function CellEditor({ model }: CellEditorProps) {
   });
   const cellEditorEvents = useCellEditorEventHandlers({
     commitEdit: actions.commitEdit,
+    keyboardActions: actions.keyboard,
     onEditorBlur: () => {
       setIsEditorFocused(false);
     },

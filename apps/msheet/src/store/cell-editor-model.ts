@@ -10,6 +10,10 @@ import {
   setEditorSelection,
   setEditValue,
 } from "./editor-session-model";
+import {
+  editorKeyboardActions,
+  type EditorKeyboardActions,
+} from "./editor-keyboard-model";
 import { getDisplayLanguage } from "./display-language-model";
 import { interaction, session, type KeyboardTarget } from "./spreadsheet-runtime";
 
@@ -25,6 +29,7 @@ export interface CellEditorActions {
   applyFormulaAutocomplete: (index?: number) => boolean;
   applyFormulaSignatureOption: (value: string) => boolean;
   commitEdit: () => void;
+  keyboard: EditorKeyboardActions;
   setEditorSelection: (
     start: number,
     end?: number,
@@ -70,6 +75,7 @@ export const cellEditorActions: CellEditorActions = {
   applyFormulaAutocomplete,
   applyFormulaSignatureOption,
   commitEdit,
+  keyboard: editorKeyboardActions,
   setEditorSelection,
   setFormulaAutocompleteIndex,
   setFormulaSignatureOptionIndex,

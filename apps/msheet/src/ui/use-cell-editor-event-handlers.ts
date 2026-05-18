@@ -1,8 +1,9 @@
 import { useCallback, type KeyboardEvent as ReactKeyboardEvent } from "react";
-import { useEditorKeyboardStoreBridge } from "./use-editor-keyboard-store-bridge";
+import type { EditorKeyboardActions } from "../store/editor-keyboard-model";
 
 interface UseCellEditorEventHandlersOptions {
   commitEdit: () => void;
+  keyboardActions: EditorKeyboardActions;
   onEditorBlur: () => void;
   onHandledEditorKey: () => void;
   onUnhandledEditorKey: () => void;
@@ -10,6 +11,7 @@ interface UseCellEditorEventHandlersOptions {
 
 export function useCellEditorEventHandlers({
   commitEdit,
+  keyboardActions,
   onEditorBlur,
   onHandledEditorKey,
   onUnhandledEditorKey,
@@ -17,16 +19,14 @@ export function useCellEditorEventHandlers({
   onBlur: () => void;
   onKeyDown: (event: ReactKeyboardEvent<HTMLTextAreaElement>) => void;
 } {
-  const editorKeyboard = useEditorKeyboardStoreBridge();
-
   const onKeyDown = useCallback((event: ReactKeyboardEvent<HTMLTextAreaElement>) => {
-    if (editorKeyboard.handleFormulaAssistKey(event.key)) {
+    if (keyboardActions.handleFormulaAssistKey(event.key)) {
       onHandledEditorKey();
       event.preventDefault();
       event.stopPropagation();
       return;
     }
-    if (editorKeyboard.handleEditorKey({
+    if (keyboardActions.handleEditorKey({
       key: event.key,
       shift: event.shiftKey,
       meta: event.metaKey,
@@ -40,15 +40,15 @@ export function useCellEditorEventHandlers({
     }
 
     onUnhandledEditorKey();
-  }, [editorKeyboard, onHandledEditorKey, onUnhandledEditorKey]);
+  }, [keyboardActions, onHandledEditorKey, onUnhandledEditorKey]);
 
   const onBlur = useCallback(() => {
     onEditorBlur();
     setTimeout(() => {
-      if (!editorKeyboard.shouldCommitCellEditorBlur()) return;
+      if (!keyboardActions.shouldCommitCellEditorBlur()) return;
       commitEdit();
     }, 150);
-  }, [commitEdit, editorKeyboard, onEditorBlur]);
+  }, [commitEdit, keyboardActions, onEditorBlur]);
 
   return { onBlur, onKeyDown };
 }

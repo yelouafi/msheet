@@ -20,6 +20,10 @@ import {
   startEditing,
 } from "./editor-session-model";
 import {
+  editorKeyboardActions,
+  type EditorKeyboardActions,
+} from "./editor-keyboard-model";
+import {
   defineNamedRange,
   getSelectionNameBoxLabel,
   goToNameBoxTarget,
@@ -50,6 +54,7 @@ export interface FormulaBarActions {
   applyFormulaSignatureOption: (value: string) => boolean;
   defineNamedRange: (name: string) => boolean;
   goTo: (target: string) => SpreadsheetGoToResult;
+  keyboard: EditorKeyboardActions;
   setEditorSelection: (
     start: number,
     end?: number,
@@ -118,6 +123,7 @@ export const formulaBarActions: FormulaBarActions = {
   applyFormulaSignatureOption,
   defineNamedRange,
   goTo: goToNameBoxTarget,
+  keyboard: editorKeyboardActions,
   setEditorSelection,
   setFormulaAutocompleteIndex,
   setFormulaSignatureOptionIndex,
