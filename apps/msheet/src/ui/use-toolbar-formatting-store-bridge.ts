@@ -1,92 +1,45 @@
-import { useCallback, useMemo } from "react";
-import {
-  useActiveCellFormat,
-  useActiveCellInput,
-  useActiveCellLabel,
-  useActiveCellValue,
-} from "../store/toolbar-selectors";
-import { useSpreadsheetStore } from "../store/spreadsheet-store";
-import { rememberCustomColor } from "../store/custom-color-model";
-import { formatSelectedCells as formatSelectedCellsCommand } from "../store/toolbar-formatting-model";
-import { CELL_TEXT_SIZE } from "./cell-text-layout";
 import type {
-  CellData,
-  CellFormat,
-  CellWrapStyle,
-  SpreadsheetSettings,
-} from "./spreadsheet-ui-session";
+  ToolbarBorderActions,
+  ToolbarBorderViewModel,
+  ToolbarFormattingActions,
+  ToolbarFormattingModel,
+  ToolbarFormattingViewModel,
+} from "../store/toolbar-formatting-model";
+import { createToolbarFormattingModel } from "../store/toolbar-formatting-model";
+import { useSpreadsheetStore } from "../store/spreadsheet-store";
 import { useGridFocusReturn } from "./use-grid-focus-return";
 
-type SpreadsheetStoreState = ReturnType<typeof useSpreadsheetStore.getState>;
-type ActiveCellFormat = CellFormat | undefined;
-
-export interface ToolbarFormattingStoreBridge {
-  activeCellData: CellData | undefined;
-  activeCellFormat: ActiveCellFormat;
-  activeCellLabel: string;
-  currencySymbol: SpreadsheetSettings["currencySymbol"];
-  customColors: SpreadsheetStoreState["customColors"];
-  currentDisplayFormat: string | undefined;
-  currentFontFamily: string | undefined;
-  currentFontSize: number;
-  currentWrapStyle: CellWrapStyle;
-  dateOrderPreference: SpreadsheetSettings["dateOrderPreference"];
-  decimalSeparator: SpreadsheetSettings["decimalSeparator"];
-  formatSelectedCells: (format: Partial<CellFormat>) => void;
-  functionLanguage: SpreadsheetSettings["functionLanguage"];
-  locale: SpreadsheetSettings["locale"];
-  rememberCustomColor: (color: string) => void;
-  thousandsSeparator: SpreadsheetSettings["thousandsSeparator"];
-}
+export type ToolbarFormattingStoreBridge = ToolbarFormattingModel;
+export type ToolbarFormattingControlsModel =
+  ToolbarFormattingViewModel & ToolbarFormattingActions;
+export type ToolbarBorderControlsModel =
+  ToolbarBorderViewModel & ToolbarBorderActions;
 
 export function useToolbarFormattingStoreBridge(): ToolbarFormattingStoreBridge {
-  const dateOrderPreference = useSpreadsheetStore((state) => state.dateOrderPreference);
-  const decimalSeparator = useSpreadsheetStore((state) => state.decimalSeparator);
-  const thousandsSeparator = useSpreadsheetStore((state) => state.thousandsSeparator);
-  const currencySymbol = useSpreadsheetStore((state) => state.currencySymbol);
-  const locale = useSpreadsheetStore((state) => state.locale);
-  const functionLanguage = useSpreadsheetStore((state) => state.functionLanguage);
-  const customColors = useSpreadsheetStore((state) => state.customColors);
-  const returnFocusToGrid = useGridFocusReturn();
-  const activeCellLabel = useActiveCellLabel();
-  const activeCellInput = useActiveCellInput();
-  const activeCellValue = useActiveCellValue();
-  const activeCellFormat = useActiveCellFormat();
-  const activeCellData = useMemo<CellData | undefined>(() => {
-    if (activeCellInput === "" && activeCellValue === null && !activeCellFormat) {
-      return undefined;
-    }
+  useSpreadsheetStore();
 
-    return {
-      input: activeCellInput,
-      value: activeCellValue,
-      ...(activeCellFormat ? { format: activeCellFormat } : {}),
-    };
-  }, [activeCellInput, activeCellValue, activeCellFormat]);
-  const formatSelectedCells = useCallback<ToolbarFormattingStoreBridge["formatSelectedCells"]>(
-    (format) => {
-      formatSelectedCellsCommand(format);
+  const returnFocusToGrid = useGridFocusReturn();
+  const model = createToolbarFormattingModel();
+  const focusedFormatting: ToolbarFormattingActions = {
+    ...model.actions.formatting,
+    formatSelectedCells: (format) => {
+      model.actions.formatting.formatSelectedCells(format);
       returnFocusToGrid();
     },
-    [returnFocusToGrid],
-  );
+  };
+  const focusedBorder: ToolbarBorderActions = {
+    ...model.actions.border,
+    applyBorderPreset: (preset) => {
+      model.actions.border.applyBorderPreset(preset);
+      returnFocusToGrid();
+    },
+  };
 
   return {
-    activeCellData,
-    activeCellFormat,
-    activeCellLabel,
-    currencySymbol,
-    customColors,
-    currentDisplayFormat: activeCellFormat?.displayFormat,
-    currentFontFamily: activeCellFormat?.fontFamily,
-    currentFontSize: activeCellFormat?.fontSize ?? CELL_TEXT_SIZE,
-    currentWrapStyle: activeCellFormat?.wrapStyle ?? "overflow",
-    dateOrderPreference,
-    decimalSeparator,
-    formatSelectedCells,
-    functionLanguage,
-    locale,
-    rememberCustomColor,
-    thousandsSeparator,
+    actions: {
+      border: focusedBorder,
+      formatting: focusedFormatting,
+    },
+    viewModel: model.viewModel,
   };
 }

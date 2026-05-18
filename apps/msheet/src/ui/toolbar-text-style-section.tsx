@@ -14,11 +14,9 @@ import {
   ToolButton,
 } from "./toolbar-primitives";
 import { useUiStrings } from "./ui-i18n";
-import type { ToolbarBorderStoreBridge } from "./use-toolbar-border-store-bridge";
 import type { ToolbarFormattingStoreBridge } from "./use-toolbar-formatting-store-bridge";
 
 interface ToolbarTextStyleSectionProps {
-  border: ToolbarBorderStoreBridge;
   conditionalFormatPanelOpen: boolean;
   disabled: boolean;
   formatting: ToolbarFormattingStoreBridge;
@@ -26,27 +24,34 @@ interface ToolbarTextStyleSectionProps {
 }
 
 export function ToolbarTextStyleSection({
-  border,
   conditionalFormatPanelOpen,
   disabled,
   formatting,
   onToggleConditionalFormatPanel,
 }: ToolbarTextStyleSectionProps) {
   const { t } = useUiStrings();
-  const fmt = formatting.activeCellFormat;
+  const formattingModel = {
+    ...formatting.viewModel.formatting,
+    ...formatting.actions.formatting,
+  };
+  const border = {
+    ...formatting.viewModel.border,
+    ...formatting.actions.border,
+  };
+  const fmt = formattingModel.activeCellFormat;
 
   return (
     <>
-      <ToolButton title={t("toolbar.bold")} active={!!fmt?.bold} onClick={() => formatting.formatSelectedCells({ bold: !fmt?.bold })}>
+      <ToolButton title={t("toolbar.bold")} active={!!fmt?.bold} onClick={() => formattingModel.formatSelectedCells({ bold: !fmt?.bold })}>
         <BoldIcon />
       </ToolButton>
-      <ToolButton title={t("toolbar.italic")} active={!!fmt?.italic} onClick={() => formatting.formatSelectedCells({ italic: !fmt?.italic })}>
+      <ToolButton title={t("toolbar.italic")} active={!!fmt?.italic} onClick={() => formattingModel.formatSelectedCells({ italic: !fmt?.italic })}>
         <ItalicIcon />
       </ToolButton>
-      <ToolButton title={t("toolbar.underline")} active={!!fmt?.underline} onClick={() => formatting.formatSelectedCells({ underline: !fmt?.underline })}>
+      <ToolButton title={t("toolbar.underline")} active={!!fmt?.underline} onClick={() => formattingModel.formatSelectedCells({ underline: !fmt?.underline })}>
         <UnderlineIcon />
       </ToolButton>
-      <ToolButton title={t("toolbar.strikethrough")} active={!!fmt?.strikethrough} onClick={() => formatting.formatSelectedCells({ strikethrough: !fmt?.strikethrough })}>
+      <ToolButton title={t("toolbar.strikethrough")} active={!!fmt?.strikethrough} onClick={() => formattingModel.formatSelectedCells({ strikethrough: !fmt?.strikethrough })}>
         <StrikethroughIcon />
       </ToolButton>
       <ColorPickerButton
@@ -60,10 +65,10 @@ export function ToolbarTextStyleSection({
         moreColorsInputTestId="text-color-more-input"
         color={fmt?.textColor}
         defaultColor="#000000"
-        customColors={formatting.customColors}
+        customColors={formattingModel.customColors}
         icon={<TextColorIcon color={fmt?.textColor} />}
-        onChange={(textColor) => formatting.formatSelectedCells({ textColor })}
-        onRememberCustomColor={formatting.rememberCustomColor}
+        onChange={(textColor) => formattingModel.formatSelectedCells({ textColor })}
+        onRememberCustomColor={formattingModel.rememberCustomColor}
       />
       <ColorPickerButton
         title={t("toolbar.backgroundColor")}
@@ -76,10 +81,10 @@ export function ToolbarTextStyleSection({
         moreColorsInputTestId="background-color-more-input"
         color={fmt?.bgColor}
         defaultColor="#ffffff"
-        customColors={formatting.customColors}
+        customColors={formattingModel.customColors}
         icon={<FillColorIcon color={fmt?.bgColor} />}
-        onChange={(bgColor) => formatting.formatSelectedCells({ bgColor })}
-        onRememberCustomColor={formatting.rememberCustomColor}
+        onChange={(bgColor) => formattingModel.formatSelectedCells({ bgColor })}
+        onRememberCustomColor={formattingModel.rememberCustomColor}
       />
       <ToolButton
         title={t("toolbar.conditionalFormatting")}

@@ -4,7 +4,6 @@ import { ToolbarHistoryClipboardSection } from "./toolbar-history-clipboard-sect
 import { ToolbarNumberFontSection } from "./toolbar-number-font-section";
 import { ToolbarTextStyleSection } from "./toolbar-text-style-section";
 import { useToolbarActionsStoreBridge } from "./use-toolbar-actions-store-bridge";
-import { useToolbarBorderStoreBridge } from "./use-toolbar-border-store-bridge";
 import { useToolbarFormattingStoreBridge } from "./use-toolbar-formatting-store-bridge";
 import { useToolbarHistoryClipboardStoreBridge } from "./use-toolbar-history-clipboard-store-bridge";
 
@@ -25,7 +24,6 @@ export function Toolbar({
   const { isEditing } = historyClipboard.viewModel;
   const actions = useToolbarActionsStoreBridge();
   const formatting = useToolbarFormattingStoreBridge();
-  const border = useToolbarBorderStoreBridge();
 
   return (
     <div className="border-b border-gray-300 bg-gray-50">
@@ -38,7 +36,6 @@ export function Toolbar({
         />
         <ToolbarNumberFontSection formatting={formatting} />
         <ToolbarTextStyleSection
-          border={border}
           conditionalFormatPanelOpen={conditionalFormatPanelOpen}
           disabled={isEditing}
           formatting={formatting}
