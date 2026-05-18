@@ -8,6 +8,22 @@ import type {
 } from "@msheet/session";
 import { session } from "./spreadsheet-runtime";
 
+export interface FindDialogActions {
+  findAll: (options: SpreadsheetFindSessionOptions) => SpreadsheetFindMatch[];
+  findNext: (options: SpreadsheetFindSessionOptions) => SpreadsheetFindNextResult;
+  replaceAll: (options: SpreadsheetReplaceSessionOptions) => SpreadsheetReplaceAllResult;
+  replaceMatch: (
+    match: SpreadsheetFindMatch,
+    options: SpreadsheetReplaceSessionOptions,
+  ) => SpreadsheetReplaceResult;
+  replaceNext: (options: SpreadsheetReplaceSessionOptions) => SpreadsheetReplaceResult;
+  selectFindMatch: (match: SpreadsheetFindMatch) => boolean;
+}
+
+export interface FindDialogModel {
+  actions: FindDialogActions;
+}
+
 export function findAll(options: SpreadsheetFindSessionOptions): SpreadsheetFindMatch[] {
   return session.findAll(options);
 }
@@ -53,4 +69,19 @@ export function selectFindMatch(match: SpreadsheetFindMatch): boolean {
     session.dismissClipboardOverlay();
   }
   return selected;
+}
+
+export const findDialogActions: FindDialogActions = {
+  findAll,
+  findNext,
+  replaceAll,
+  replaceMatch,
+  replaceNext,
+  selectFindMatch,
+};
+
+export function createFindDialogModel(): FindDialogModel {
+  return {
+    actions: findDialogActions,
+  };
 }

@@ -1,19 +1,10 @@
 import {
-  findAll,
-  findNext,
-  replaceAll,
-  replaceMatch,
-  replaceNext,
-  selectFindMatch,
+  createFindDialogModel,
+  type FindDialogModel,
 } from "../store/find-dialog-model";
 
-export function useFindDialogStoreBridge() {
-  return {
-    findAll,
-    findNext,
-    replaceAll,
-    replaceMatch,
-    replaceNext,
-    selectFindMatch,
-  };
+export type FindDialogStoreBridge = FindDialogModel;
+
+export function useFindDialogStoreBridge(): FindDialogStoreBridge {
+  return createFindDialogModel();
 }

@@ -36,8 +36,17 @@ function errorCodeToMessageKey(code: SpreadsheetFindErrorCode): UiMessageKey {
 
 export function FindDialog({ onClose, initialMode = "find" }: FindDialogProps) {
   const { t } = useUiStrings();
-  const { findAll, findNext, replaceAll, replaceMatch, replaceNext, selectFindMatch } =
-    useFindDialogStoreBridge();
+  const {
+    actions,
+  } = useFindDialogStoreBridge();
+  const {
+    findAll,
+    findNext,
+    replaceAll,
+    replaceMatch,
+    replaceNext,
+    selectFindMatch,
+  } = actions;
   const returnFocusToGrid = useGridFocusReturn();
   const dialogId = useId();
   const inputId = useId();
