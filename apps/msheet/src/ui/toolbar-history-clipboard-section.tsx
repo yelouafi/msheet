@@ -10,49 +10,46 @@ import {
   ToolButton,
 } from "./toolbar-primitives";
 import { useUiStrings } from "./ui-i18n";
-import type { ToolbarClipboardStoreBridge } from "./use-toolbar-clipboard-store-bridge";
-import type { ToolbarHistoryStoreBridge } from "./use-toolbar-history-store-bridge";
+import type { ToolbarHistoryClipboardStoreBridge } from "./use-toolbar-history-clipboard-store-bridge";
 
 interface ToolbarHistoryClipboardSectionProps {
-  clipboard: ToolbarClipboardStoreBridge;
-  disabled: boolean;
-  history: ToolbarHistoryStoreBridge;
-  onCopy: () => void;
-  onCut: () => void;
-  onPaste: () => void;
+  model: ToolbarHistoryClipboardStoreBridge;
 }
 
 export function ToolbarHistoryClipboardSection({
-  clipboard,
-  disabled,
-  history,
-  onCopy,
-  onCut,
-  onPaste,
+  model,
 }: ToolbarHistoryClipboardSectionProps) {
   const { t } = useUiStrings();
+  const {
+    actions,
+    viewModel,
+  } = model;
+  const {
+    hasClipboard,
+    isEditing,
+  } = viewModel;
 
   return (
     <>
-      <ToolButton title={`${t("toolbar.undo")} (Ctrl+Z)`} onClick={history.undo}>
+      <ToolButton title={`${t("toolbar.undo")} (Ctrl+Z)`} onClick={actions.undo}>
         <UndoIcon />
       </ToolButton>
-      <ToolButton title={`${t("toolbar.redo")} (Ctrl+Shift+Z)`} onClick={history.redo}>
+      <ToolButton title={`${t("toolbar.redo")} (Ctrl+Shift+Z)`} onClick={actions.redo}>
         <RedoIcon />
       </ToolButton>
       <Separator />
 
-      <ToolButton title={t("toolbar.copy")} onClick={onCopy} disabled={disabled}>
+      <ToolButton title={t("toolbar.copy")} onClick={actions.copy} disabled={isEditing}>
         <CopyIcon />
       </ToolButton>
-      <ToolButton title={t("toolbar.cut")} onClick={onCut} disabled={disabled}>
+      <ToolButton title={t("toolbar.cut")} onClick={actions.cut} disabled={isEditing}>
         <CutIcon />
       </ToolButton>
       <PasteSpecialPicker
-        disabled={disabled}
-        canPasteSpecial={clipboard.hasClipboard}
-        onPaste={onPaste}
-        onPasteSpecial={clipboard.pasteSpecial}
+        disabled={isEditing}
+        canPasteSpecial={hasClipboard}
+        onPaste={actions.paste}
+        onPasteSpecial={actions.pasteSpecial}
       />
       <Separator />
     </>

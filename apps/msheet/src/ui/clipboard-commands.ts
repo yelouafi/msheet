@@ -16,6 +16,17 @@ export function writeTextToBrowserClipboard(text: string): void {
   void navigator.clipboard.writeText(text).catch(() => {});
 }
 
+export function readTextFromBrowserClipboard(onText: (text: string) => void): void {
+  if (typeof navigator === "undefined" || !navigator.clipboard?.readText) return;
+  void navigator.clipboard.readText()
+    .then((text) => {
+      if (text !== "") {
+        onText(text);
+      }
+    })
+    .catch(() => {});
+}
+
 export function executeCopyCommand(commands: ClipboardWriteCommands): void {
   commands.copy();
   writeTextToBrowserClipboard(commands.copySelectionAsTSV());
@@ -31,12 +42,5 @@ export function executePasteCommand(commands: ClipboardReadCommands): void {
     commands.paste();
     return;
   }
-  if (typeof navigator === "undefined" || !navigator.clipboard?.readText) return;
-  void navigator.clipboard.readText()
-    .then((text) => {
-      if (text !== "") {
-        commands.pasteText(text);
-      }
-    })
-    .catch(() => {});
+  readTextFromBrowserClipboard(commands.pasteText);
 }

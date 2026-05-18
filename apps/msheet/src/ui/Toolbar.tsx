@@ -3,15 +3,12 @@ import { ToolbarAlignmentSection } from "./toolbar-alignment-section";
 import { ToolbarHistoryClipboardSection } from "./toolbar-history-clipboard-section";
 import { ToolbarNumberFontSection } from "./toolbar-number-font-section";
 import { ToolbarTextStyleSection } from "./toolbar-text-style-section";
-import { useToolbarClipboardCommands } from "./use-toolbar-clipboard-commands";
 import { useToolbarBorderStoreBridge } from "./use-toolbar-border-store-bridge";
 import { useToolbarClearStoreBridge } from "./use-toolbar-clear-store-bridge";
-import { useToolbarClipboardStoreBridge } from "./use-toolbar-clipboard-store-bridge";
-import { useToolbarEditingStoreBridge } from "./use-toolbar-editing-store-bridge";
 import { useToolbarFilterStoreBridge } from "./use-toolbar-filter-store-bridge";
 import { useToolbarFormattingStoreBridge } from "./use-toolbar-formatting-store-bridge";
 import { useToolbarFreezePaneStoreBridge } from "./use-toolbar-freeze-pane-store-bridge";
-import { useToolbarHistoryStoreBridge } from "./use-toolbar-history-store-bridge";
+import { useToolbarHistoryClipboardStoreBridge } from "./use-toolbar-history-clipboard-store-bridge";
 import { useToolbarMergeStoreBridge } from "./use-toolbar-merge-store-bridge";
 import { useToolbarSettingsStoreBridge } from "./use-toolbar-settings-store-bridge";
 import { useToolbarTableStoreBridge } from "./use-toolbar-table-store-bridge";
@@ -29,9 +26,8 @@ export function Toolbar({
   onFind,
   onToggleConditionalFormatPanel,
 }: ToolbarProps) {
-  const { isEditing } = useToolbarEditingStoreBridge();
-  const history = useToolbarHistoryStoreBridge();
-  const clipboard = useToolbarClipboardStoreBridge();
+  const historyClipboard = useToolbarHistoryClipboardStoreBridge();
+  const { isEditing } = historyClipboard.viewModel;
   const formatting = useToolbarFormattingStoreBridge();
   const border = useToolbarBorderStoreBridge();
   const merge = useToolbarMergeStoreBridge();
@@ -40,7 +36,6 @@ export function Toolbar({
   const clear = useToolbarClearStoreBridge();
   const settings = useToolbarSettingsStoreBridge();
   const table = useToolbarTableStoreBridge();
-  const clipboardCommands = useToolbarClipboardCommands();
 
   return (
     <div className="border-b border-gray-300 bg-gray-50">
@@ -49,12 +44,7 @@ export function Toolbar({
         data-testid="toolbar-main"
       >
         <ToolbarHistoryClipboardSection
-          clipboard={clipboard}
-          disabled={isEditing}
-          history={history}
-          onCopy={clipboardCommands.onCopy}
-          onCut={clipboardCommands.onCut}
-          onPaste={clipboardCommands.onPaste}
+          model={historyClipboard}
         />
         <ToolbarNumberFontSection formatting={formatting} />
         <ToolbarTextStyleSection
