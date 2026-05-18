@@ -3,11 +3,13 @@ import { useEditorKeyboardStoreBridge } from "./use-editor-keyboard-store-bridge
 
 interface UseFormulaBarKeyboardHandlersOptions {
   onHandledEditorKey: () => void;
+  onReturnFocusToGrid: () => void;
   onUnhandledEditorKey: () => void;
 }
 
 export function useFormulaBarKeyboardHandlers({
   onHandledEditorKey,
+  onReturnFocusToGrid,
   onUnhandledEditorKey,
 }: UseFormulaBarKeyboardHandlersOptions): {
   onKeyDown: (event: ReactKeyboardEvent<HTMLTextAreaElement>) => void;
@@ -29,13 +31,24 @@ export function useFormulaBarKeyboardHandlers({
       alt: event.altKey,
     }, "formulaBar")) {
       onHandledEditorKey();
+      if (
+        event.key === "Escape"
+        || (
+          event.key === "Enter"
+          && !event.altKey
+          && !event.ctrlKey
+          && !event.metaKey
+        )
+      ) {
+        onReturnFocusToGrid();
+      }
       event.preventDefault();
       event.stopPropagation();
       return;
     }
 
     onUnhandledEditorKey();
-  }, [editorKeyboard, onHandledEditorKey, onUnhandledEditorKey]);
+  }, [editorKeyboard, onHandledEditorKey, onReturnFocusToGrid, onUnhandledEditorKey]);
 
   return { onKeyDown };
 }

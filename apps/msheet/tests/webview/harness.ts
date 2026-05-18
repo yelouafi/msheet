@@ -166,6 +166,47 @@ export async function waitForGridLayoutReady(
   );
 }
 
+export async function waitForGridKeyboardClipboardReady(
+  view: Bun.WebView,
+  timeoutMs: number = 5_000,
+): Promise<void> {
+  await waitForExpression(
+    view,
+    `(() => {
+      const grid = document.querySelector('[data-testid="grid-root"]');
+      if (!(grid instanceof HTMLElement)) return "false";
+
+      grid.focus();
+      const event = new KeyboardEvent("keydown", {
+        key: "Escape",
+        code: "Escape",
+        bubbles: true,
+        cancelable: true,
+      });
+      grid.dispatchEvent(event);
+      return String(event.defaultPrevented);
+    })()`,
+    "true",
+    timeoutMs,
+  );
+}
+
+export async function waitForClipboardMode(
+  view: Bun.WebView,
+  expected: "copy" | "cut",
+  timeoutMs: number = 5_000,
+): Promise<void> {
+  await waitForExpression(
+    view,
+    `(async () => {
+      const { getClipboardState } = await import("/src/store/clipboard-model.ts");
+      return getClipboardState().clipboardMode ?? "";
+    })()`,
+    expected,
+    timeoutMs,
+  );
+}
+
 export interface GridViewportScrollTarget {
   scrollLeft?: number;
   scrollTop?: number;
@@ -219,6 +260,7 @@ export async function navigateEnglishSpreadsheet(view: Bun.WebView): Promise<voi
     `String(!!document.querySelector('[data-testid="grid-viewport-canvas"]'))`,
     "true",
   );
+  await waitForGridKeyboardClipboardReady(view);
 }
 
 export async function clearSpreadsheetStorage(view: Bun.WebView): Promise<void> {
@@ -253,6 +295,14 @@ export async function selectCellFromNameBox(view: Bun.WebView, label: string): P
 }
 
 export async function pressKey(view: Bun.WebView, key: string): Promise<void> {
+  const activeTestId = await evaluateString(
+    view,
+    `document.activeElement?.getAttribute('data-testid') ?? ''`,
+  );
+  if (activeTestId === "grid-root") {
+    await waitForGridKeyboardClipboardReady(view);
+  }
+
   await view.evaluate(`(() => {
       const target = document.activeElement;
       if (!(target instanceof HTMLElement)) {
@@ -798,10 +848,30 @@ export async function hoverElement(view: Bun.WebView, selector: string): Promise
         clientX,
         clientY,
       };
+      const targets = [element, element.parentElement].filter((target) => target instanceof HTMLElement);
 
-      element.dispatchEvent(new MouseEvent("mouseenter", init));
-      element.dispatchEvent(new MouseEvent("mouseover", init));
-      element.dispatchEvent(new MouseEvent("mousemove", init));
+      for (const target of targets) {
+        target.dispatchEvent(new MouseEvent("mouseenter", init));
+        target.dispatchEvent(new MouseEvent("mouseover", init));
+        target.dispatchEvent(new MouseEvent("mousemove", init));
+      }
+    })()`);
+}
+
+export async function openSubmenuTrigger(view: Bun.WebView, selector: string): Promise<void> {
+  await view.evaluate(`(() => {
+      const trigger = document.querySelector(${JSON.stringify(selector)});
+      if (!(trigger instanceof HTMLElement)) {
+        throw new Error("Missing submenu trigger");
+      }
+
+      trigger.focus();
+      trigger.dispatchEvent(new KeyboardEvent("keydown", {
+        key: "ArrowRight",
+        code: "ArrowRight",
+        bubbles: true,
+        cancelable: true,
+      }));
     })()`);
 }
 

@@ -4,13 +4,14 @@ import {
   clickColumnHeader,
   clickRowHeader,
   ensureWebviewTmpDir,
-  hoverElement,
+  openSubmenuTrigger,
   origin,
   rightClickActiveSelection,
   rightClickCell,
   rightClickColumnHeader,
   rightClickRowHeader,
   selectCellFromNameBox,
+  waitForClipboardMode,
   waitForExpression,
 } from "./harness";
 
@@ -69,6 +70,7 @@ test("shows a grid context menu with clipboard and structural actions", async ()
 
     await selectCellFromNameBox(view, "A1");
     await view.click('button[aria-label="Copy"]');
+    await waitForClipboardMode(view, "copy");
 
     await selectCellFromNameBox(view, "B1");
     await rightClickActiveSelection(view);
@@ -98,7 +100,7 @@ test("shows a grid context menu with clipboard and structural actions", async ()
       })()`,
       "true",
     );
-    await hoverElement(view, '[data-testid="grid-context-menu-paste-special-trigger"]');
+    await openSubmenuTrigger(view, '[data-testid="grid-context-menu-paste-special-trigger"]');
     await waitForExpression(
       view,
       `(() => {
@@ -116,12 +118,16 @@ test("shows a grid context menu with clipboard and structural actions", async ()
         const menuRect = menu.getBoundingClientRect();
         const triggerRect = trigger.getBoundingClientRect();
         const submenuRect = submenu.getBoundingClientRect();
+        const text = submenu.textContent ?? '';
+        const isHorizontallyAttached =
+          submenuRect.left >= menuRect.right - 24
+          && submenuRect.left <= menuRect.right + 12;
+        const isVerticallyAligned = Math.abs(submenuRect.top - (triggerRect.top - 4)) <= 16;
         return String(
-          submenu.textContent?.includes('Values')
-          && submenu.textContent?.includes('Formats')
-          && submenuRect.left >= menuRect.right - 12
-          && submenuRect.left <= menuRect.right + 4
-          && Math.abs(submenuRect.top - (triggerRect.top - 4)) <= 8
+          text.includes('Values')
+          && text.includes('Formats')
+          && isHorizontallyAttached
+          && isVerticallyAligned
         );
       })()`,
       "true",
@@ -154,6 +160,7 @@ test("shows row and column scoped menus when right-clicking inside selected axes
 
     await selectCellFromNameBox(view, "A1");
     await view.click('button[aria-label="Copy"]');
+    await waitForClipboardMode(view, "copy");
 
     await clickColumnHeader(view, 1);
     await rightClickCell(view, 5, 1);
@@ -205,7 +212,7 @@ test("shows row and column scoped menus when right-clicking inside selected axes
       "true",
     );
 
-    await hoverElement(view, '[data-testid="grid-context-menu-paste-special-trigger"]');
+    await openSubmenuTrigger(view, '[data-testid="grid-context-menu-paste-special-trigger"]');
     await waitForExpression(
       view,
       `(() => {

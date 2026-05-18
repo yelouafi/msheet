@@ -7,9 +7,11 @@ import {
   typeIntoCellEditor,
   waitForActiveCellLabel,
   waitForExpression,
+  waitForGridKeyboardClipboardReady,
 } from "./harness";
 
 async function pastePlainText(view: Bun.WebView, text: string): Promise<void> {
+  await waitForGridKeyboardClipboardReady(view);
   await view.evaluate(`(() => {
     const grid = document.querySelector('[data-testid="grid-root"]');
     if (!(grid instanceof HTMLElement)) {

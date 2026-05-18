@@ -10,6 +10,7 @@ import { FormulaBarNameBox } from "./formula-bar-name-box";
 import { useFormulaBarKeyboardHandlers } from "./use-formula-bar-keyboard-handlers";
 import { useFormulaBarSelectionSync } from "./use-formula-bar-selection-sync";
 import { useFormulaBarStoreBridge } from "./use-formula-bar-store-bridge";
+import { useGridFocusReturn } from "./use-grid-focus-return";
 
 const FORMULA_BAR_HEIGHT = 28;
 
@@ -44,6 +45,7 @@ export function FormulaBar() {
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const [isFormulaBarFocused, setIsFormulaBarFocused] = useState(false);
   const [autocompletePlacement, setAutocompletePlacement] = useState<FormulaAutocompleteMenuPlacement | null>(null);
+  const returnFocusToGrid = useGridFocusReturn();
   const isCrossSheet = Boolean(editingCell && editingSheetId && activeSheetId !== editingSheetId);
   const {
     applySelectionFromStore,
@@ -61,6 +63,7 @@ export function FormulaBar() {
   });
   const formulaBarKeyboardHandlers = useFormulaBarKeyboardHandlers({
     onHandledEditorKey: markHandledEditorKey,
+    onReturnFocusToGrid: returnFocusToGrid,
     onUnhandledEditorKey: markUnhandledEditorKey,
   });
 
@@ -111,7 +114,15 @@ export function FormulaBar() {
           onKeyUp={() => {
             syncSelectionToStore();
           }}
-          onClick={() => {
+          onClick={(event) => {
+            if (!editingCell) {
+              const start = event.currentTarget.selectionStart ?? displayValue.length;
+              const end = event.currentTarget.selectionEnd ?? start;
+              startEditing();
+              setEditorSelection(start, end);
+              return;
+            }
+
             syncSelectionToStore();
           }}
           onFocus={() => {
