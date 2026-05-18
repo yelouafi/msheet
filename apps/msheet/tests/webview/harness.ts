@@ -790,6 +790,7 @@ export async function rightClickSelector(view: Bun.WebView, selector: string): P
 }
 
 export async function rightClickActiveSelection(view: Bun.WebView): Promise<void> {
+  await waitForGridLayoutReady(view);
   await view.evaluate(`(async () => {
       const grid = document.querySelector('[data-testid="grid-viewport-canvas"]');
       if (!(grid instanceof HTMLCanvasElement)) {
@@ -865,13 +866,21 @@ export async function openSubmenuTrigger(view: Bun.WebView, selector: string): P
         throw new Error("Missing submenu trigger");
       }
 
-      trigger.focus();
-      trigger.dispatchEvent(new KeyboardEvent("keydown", {
-        key: "ArrowRight",
-        code: "ArrowRight",
+      const rect = trigger.getBoundingClientRect();
+      const init = {
         bubbles: true,
         cancelable: true,
-      }));
+        clientX: Math.round(rect.left + (rect.width / 2)),
+        clientY: Math.round(rect.top + (rect.height / 2)),
+      };
+      const targets = [trigger, trigger.parentElement]
+        .filter((target) => target instanceof HTMLElement);
+
+      for (const target of targets) {
+        target.dispatchEvent(new MouseEvent("mouseenter", init));
+        target.dispatchEvent(new MouseEvent("mouseover", init));
+        target.dispatchEvent(new MouseEvent("mousemove", init));
+      }
     })()`);
 }
 
