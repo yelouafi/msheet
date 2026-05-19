@@ -94,6 +94,13 @@ passes those.
 
 The output/view-model migration is also unfinished. Filter header buttons, the active filter menu read model, and the table total-row picker are now renderer-produced view models. Filter menu commands and table total-row picker commands are now semantic descriptors dispatched mechanically by React. Grid context-menu sections/items are session-owned, context-menu open/close anchor state is runtime-owned, and grid context-menu actions execute through `session.executeGridContextMenuCommand(...)`. React/app still owns DOM menu rendering, focus, labels, keyboard handling, browser clipboard access, menu collision positioning, and non-overlay toolbar glue.
 
+The latest bridge cleanup removed the remaining production broad bridge-hook
+subscriptions to `useSpreadsheetStore(...)`. Sheet tabs, Go To, create-table,
+and the conditional-format panel now subscribe through focused runtime-backed
+external models. In production React code, the only `useSpreadsheetStore(...)`
+selectors left are the intentional `runtimeId` read in `use-grid-controller.ts`
+and the intentional `displayLanguage` read in `ui-i18n.ts`.
+
 ## Important Distinction
 
 React inevitably owns DOM focus for DOM inputs. That does not mean React should compute renderer models.
@@ -376,7 +383,14 @@ Command descriptors avoid renderer view models closing over app objects while ke
 - Grid focus return and editor double-click helpers are no longer exposed through the broad Zustand store API. React uses narrow grid/editor bridges, while renderer/runtime already calls interaction/session directly for pointer capture, pointer movement, pointer release, focus, and double-click entry.
 - Grid context-menu availability, semantic sections/items, and command execution are session-owned; React now maps that tree to labels/icons/DOM, while DOM positioning/open state and browser clipboard access still belong to React.
 - Remaining non-overlay toolbar bridge objects are still present for actions, formatting, settings, history/clipboard, focus return, display-language, and browser clipboard glue. Spreadsheet toolbar command descriptors for clear, filter, freeze, merge, border, formatting, and table controls are session-owned, and the toolbar bridge slice no longer uses broad Zustand subscriptions.
-- Some placement/visibility decisions are still coupled to React hooks or app-level bridge code.
+- Focused app-side wrappers still import the mutable current runtime/session globals
+  for some read models and command dispatchers. That is acceptable for now, but
+  it is the next architectural smell to shrink: delete or inline temporary
+  wrappers when a UI slice can consume an explicit session/runtime service
+  directly.
+- Browser-owned placement/visibility decisions remain in React where they depend
+  on actual DOM measurement, focus, outside-click handling, keyboard menu
+  behavior, transient drafts, or browser clipboard APIs.
 
 ## Remaining Bridge Inventory Map
 
@@ -412,9 +426,11 @@ DOM, browser APIs, transient drafts, or display-language state.
 ### Delete or Collapse by Migration
 
 These modules mostly exist because components still ask a focused app module to
-call a session read model or dispatch a session command. Do not over-engineer
-them; delete or inline them when the surrounding UI slice moves to a direct
-session/renderer contract.
+call a session read model or dispatch a session command. Some now provide
+focused runtime-backed external subscriptions, but they are still temporary
+wrappers rather than long-term owners. Do not over-engineer them; delete or
+inline them when the surrounding UI slice moves to a direct session/renderer
+contract or to an explicit app-side runtime service.
 
 - One-line command dispatchers:
   `filter-header-menu-command-model.ts`. The toolbar one-line dispatch modules
@@ -502,10 +518,12 @@ glue or make a real session/renderer read model explicit. Avoid doing a general
 2. Collapse one-line command dispatch modules opportunistically as their UI
    slices change. Do not spend a standalone refactor on them. The toolbar
    dispatch modules have already been collapsed.
-3. Target mixed production bridges by feature slice when the surrounding UI is
-   already changing. Conditional-format panel, sheet/dialog, toolbar, and
-   formula/editor bridge slices no longer use broad Zustand subscriptions.
-4. Only after the transitional bridges shrink, revisit replacing module-level
+3. Shrink focused panel/dialog/sheet wrappers by feature slice when the
+   surrounding UI is already changing. Conditional-format panel, sheet/dialog,
+   toolbar, and formula/editor bridge slices no longer use broad Zustand
+   subscriptions, so the remaining goal is wrapper deletion or a cleaner
+   explicit runtime/session service.
+4. Only after the transitional wrappers shrink, revisit replacing module-level
    runtime imports with explicit current-runtime injection. At that point the
    injected surface should be small enough to be worth making formal.
 
@@ -543,15 +561,19 @@ React should not recompute sheet coordinates, table membership, frozen pane plac
 
 ### Remaining View-Model Work
 
-1. Inventory every DOM overlay currently connected to the grid.
+1. Keep the DOM-overlay inventory current.
 
-Known candidates:
+Already renderer/session-owned on the production path:
 
 - filter header buttons and menus
 - table total row picker/dropdown
-- table resize handle/preview if DOM-backed pieces remain
-- context menus or floating menus attached to sheet entities
-- any future table buttons/quick actions
+- grid context menu semantic model and runtime-owned open/close anchor state
+- in-cell editor grid placement and formula-assist read models
+- resize/fill/table-resize previews that are part of renderer/runtime state
+
+Future candidates are new table buttons, quick actions, or floating sheet-entity
+menus. They should start as renderer/session view models rather than React-side
+sheet coordinate derivation.
 
 2. For each overlay, define the semantic renderer-owned view model.
 
@@ -656,6 +678,14 @@ npm --workspace @msheet/app run test
 npm run check
 bun test apps/msheet/tests/webview/grid.test.ts
 git diff --check
+```
+
+The latest bridge-cleanup status was checked with:
+
+```bash
+npm run check
+npm --workspace @msheet/app run build
+npm --workspace @msheet/app run test -- src/ui/__tests__/Spreadsheet.dom.test.tsx
 ```
 
 For any session behavior changes, add or update session/headless tests. For renderer derivation changes, keep `packages/renderer/src/__tests__/grid-renderer-session.test.ts` and `packages/renderer/src/__tests__/grid-runtime.test.ts` covering the boundary. For visual grid risk, use the repo-local Bun WebView checks.
