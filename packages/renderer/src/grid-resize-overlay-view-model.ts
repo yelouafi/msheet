@@ -1,5 +1,5 @@
 import type { GridResizePreview } from "./grid-resize-model";
-import type { GridOverlayViewModelBase } from "./grid-sheet-overlay-view-model";
+import type { GridOverlayViewModelBase } from "./grid-overlay-view-model";
 
 export interface GridResizeOverlayRootRect {
   height: number;

@@ -9,7 +9,7 @@ import {
   type SheetOverlayButtonModel,
 } from "./overlay-commands";
 import { getSheetOverlayHostLocalRect } from "./sheet-overlay-view-model";
-import type { GridOverlayViewModelBase } from "./grid-sheet-overlay-view-model";
+import type { GridOverlayViewModelBase } from "./grid-overlay-view-model";
 import type { GridRenderTransaction } from "./transaction";
 
 const TABLE_FILTER_BUTTON_BOTTOM_INSET = 1;

@@ -1,4 +1,4 @@
-import type { GridOverlayViewModelBase } from "./grid-sheet-overlay-view-model";
+import type { GridOverlayViewModelBase } from "./grid-overlay-view-model";
 
 export interface GridContextMenuPlacementState<TContextMenuKind> {
   kind: TContextMenuKind;

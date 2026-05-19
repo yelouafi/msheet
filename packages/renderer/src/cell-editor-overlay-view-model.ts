@@ -23,7 +23,7 @@ import {
   getSheetOverlayRenderGeometry,
   type GridRenderTransaction,
 } from "./transaction";
-import type { GridOverlayViewModelBase } from "./grid-sheet-overlay-view-model";
+import type { GridOverlayViewModelBase } from "./grid-overlay-view-model";
 
 const DISPLAY_FORMAT_PLAIN_TEXT = "@";
 

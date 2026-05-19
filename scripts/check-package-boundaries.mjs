@@ -336,15 +336,19 @@ function collectAppUiComponentFiles() {
   return collectAppUiSourceFiles({ extensions: [".tsx"] });
 }
 
-function collectAppOverlayReactFiles() {
+function collectAppOverlayAndMenuSourceFiles() {
   const files = new Set([
-    ...collectAppUiComponentFiles()
+    ...collectAppUiSourceFiles({
+      except: ["apps/msheet/src/ui/spreadsheet-ui-renderer.ts"],
+    })
       .filter((file) => {
         const basename = path.basename(file);
         const lowerBasename = basename.toLowerCase();
         return (
           lowerBasename.includes("overlay")
           || lowerBasename.includes("context-menu")
+          || lowerBasename.includes("filter-header-menu")
+          || basename.startsWith("FilterHeaderMenu")
           || basename.startsWith("GridContextMenu")
         );
       }),
@@ -417,7 +421,7 @@ const appUiFacadeRules = [
   {
     name: "app overlay renderer view-model boundary",
     reason: "should consume renderer overlay view models through apps/msheet/src/ui/spreadsheet-ui-renderer.ts and avoid sheet layout derivation in React overlays.",
-    files: collectAppOverlayReactFiles(),
+    files: collectAppOverlayAndMenuSourceFiles(),
     forbiddenImports: [
       "@msheet/grid-layout",
       "@msheet/renderer",
