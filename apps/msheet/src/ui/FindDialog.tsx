@@ -14,7 +14,7 @@ import type {
   SpreadsheetFindWithin,
   SpreadsheetReplaceSessionOptions,
 } from "./spreadsheet-ui-session";
-import { useFindDialogStoreBridge } from "./use-find-dialog-store-bridge";
+import { useFindDialogModel } from "./use-find-dialog-model";
 import { useGridFocusReturn } from "./use-grid-focus-return";
 import { useUiStrings, type UiMessageKey } from "./ui-i18n";
 
@@ -38,7 +38,7 @@ export function FindDialog({ onClose, initialMode = "find" }: FindDialogProps) {
   const { t } = useUiStrings();
   const {
     actions,
-  } = useFindDialogStoreBridge();
+  } = useFindDialogModel();
   const {
     dispatchCommand,
   } = actions;

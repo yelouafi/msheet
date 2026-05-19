@@ -8,12 +8,12 @@ import { ChevronDownIcon, TableCreateIcon } from "./icons";
 import { ToolbarTableSection } from "./toolbar-table-section";
 import { useDismissibleMenu } from "./toolbar-primitives";
 import { useUiStrings } from "./ui-i18n";
-import type { ToolbarTableStoreBridge } from "./use-toolbar-actions-store-bridge";
+import type { ToolbarTableModel } from "./use-toolbar-actions-model";
 
 interface ToolbarTablePickerProps {
   disabled: boolean;
   onCreateTable: () => void;
-  table: ToolbarTableStoreBridge;
+  table: ToolbarTableModel;
 }
 
 export function ToolbarTablePicker({

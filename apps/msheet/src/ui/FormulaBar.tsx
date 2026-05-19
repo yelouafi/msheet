@@ -8,8 +8,8 @@ import {
 } from "./formula-bar-model";
 import { FormulaBarNameBox } from "./formula-bar-name-box";
 import { useFormulaBarKeyboardHandlers } from "./use-formula-bar-keyboard-handlers";
+import { useFormulaBarModel } from "./use-formula-bar-model";
 import { useFormulaBarSelectionSync } from "./use-formula-bar-selection-sync";
-import { useFormulaBarStoreBridge } from "./use-formula-bar-store-bridge";
 import { useGridFocusReturn } from "./use-grid-focus-return";
 
 const FORMULA_BAR_HEIGHT = 28;
@@ -18,7 +18,7 @@ export function FormulaBar() {
   const {
     actions,
     viewModel,
-  } = useFormulaBarStoreBridge();
+  } = useFormulaBarModel();
   const {
     activeFormulaAutocompleteIndex,
     activeFormulaSignatureOptionIndex,

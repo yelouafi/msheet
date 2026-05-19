@@ -1,42 +1,40 @@
+import {
+  useMemo,
+} from "react";
 import type {
   CellCoord,
   FormulaAutocompleteResult,
   FormulaSignatureHelpResult,
+  SpreadsheetNameBoxCommand,
   SpreadsheetNameBoxCommitResult,
-} from "@msheet/session";
-import type { DisplayLanguageSetting } from "../ui/display-language";
+} from "./spreadsheet-ui-session";
+import type { DisplayLanguageSetting } from "./display-language";
+import type { KeyboardTarget } from "@msheet/interaction";
 import {
   applyFormulaAutocomplete,
   applyFormulaSignatureOption,
+  editorKeyboardActions,
   getFormulaArgumentSeparator,
   getFormulaAssistModel,
   getFormulaBarDisplayValue,
-  setFormulaAutocompleteIndex,
-  setFormulaSignatureOptionIndex,
-} from "./formula-assist-model";
-import {
   setEditorSelection,
   setEditValue,
+  setFormulaAutocompleteIndex,
+  setFormulaSignatureOptionIndex,
   startEditing,
-} from "./editor-session-model";
-import {
-  editorKeyboardActions,
   type EditorKeyboardActions,
-} from "./editor-keyboard-model";
-import {
-  commitNameBoxValue,
-  getSelectionNameBoxLabel,
-} from "./formula-name-box-model";
+} from "./spreadsheet-editor-actions";
 import {
   getDisplayLanguage,
   subscribeDisplayLanguage,
-} from "./display-language-model";
+} from "../store/display-language-model";
 import {
-  interaction,
-  session,
-  subscribeCurrentSpreadsheetRuntimeInvalidation,
-  type KeyboardTarget,
-} from "./spreadsheet-runtime";
+  getSpreadsheetSessionRuntimeBinding,
+  subscribeSpreadsheetSessionRuntimeInvalidation,
+} from "../store/spreadsheet-session-runtime-binding";
+import {
+  useFocusedExternalModel,
+} from "./use-focused-external-model";
 
 export interface FormulaBarViewModel {
   activeFormulaAutocompleteIndex: number;
@@ -81,7 +79,12 @@ export interface FormulaBarModel {
   viewModel: FormulaBarViewModel;
 }
 
-export function createFormulaBarViewModel(): FormulaBarViewModel {
+function getBinding() {
+  return getSpreadsheetSessionRuntimeBinding();
+}
+
+function createFormulaBarViewModel(): FormulaBarViewModel {
+  const { interaction, session } = getBinding();
   const state = session.getState();
   const formulaAssist = getFormulaAssistModel();
 
@@ -100,12 +103,12 @@ export function createFormulaBarViewModel(): FormulaBarViewModel {
     formulaAutocomplete: formulaAssist.autocomplete.result,
     formulaSignatureHelp: formulaAssist.signatureHelp.result,
     keyboardTarget: interaction.getState().keyboardTarget,
-    nameBoxDisplay: getSelectionNameBoxLabel(),
+    nameBoxDisplay: session.getSelectionNameBoxLabel(),
   };
 }
 
-export function subscribeFormulaBarViewModel(listener: () => void): () => void {
-  const unsubscribeRuntime = subscribeCurrentSpreadsheetRuntimeInvalidation(listener);
+function subscribeFormulaBarViewModel(listener: () => void): () => void {
+  const unsubscribeRuntime = subscribeSpreadsheetSessionRuntimeInvalidation(listener);
   const unsubscribeDisplayLanguage = subscribeDisplayLanguage(listener);
 
   return () => {
@@ -119,6 +122,7 @@ function updateEditValue(
   selectionStart: number,
   selectionEnd: number = selectionStart,
 ): void {
+  const { session } = getBinding();
   if (!session.getState().editingCell) {
     startEditing(value);
   } else {
@@ -129,26 +133,48 @@ function updateEditValue(
   setFormulaAutocompleteIndex(0);
 }
 
+function dispatchNameBoxCommand(
+  command: SpreadsheetNameBoxCommand,
+): SpreadsheetNameBoxCommitResult {
+  const { interaction, session } = getBinding();
+  const result = session.dispatchNameBoxCommand(command);
+  if (result.ok && result.mode === "goTo") {
+    interaction.focusGrid();
+  }
+  return result;
+}
+
+function commitNameBoxValue(value: string): SpreadsheetNameBoxCommitResult {
+  return dispatchNameBoxCommand({
+    kind: "commitNameBoxValue",
+    value,
+  });
+}
+
 function startEditingAtSelection(start: number, end: number = start): void {
   startEditing();
   setEditorSelection(start, end);
 }
 
-export const formulaBarActions: FormulaBarActions = {
-  applyFormulaAutocomplete,
-  applyFormulaSignatureOption,
-  commitNameBoxValue,
-  keyboard: editorKeyboardActions,
-  setEditorSelection,
-  setFormulaAutocompleteIndex,
-  setFormulaSignatureOptionIndex,
-  startEditingAtSelection,
-  updateEditValue,
-};
+export function useFormulaBarModel(): FormulaBarModel {
+  const viewModel = useFocusedExternalModel(
+    subscribeFormulaBarViewModel,
+    createFormulaBarViewModel,
+  );
+  const actions = useMemo<FormulaBarActions>(() => ({
+    applyFormulaAutocomplete,
+    applyFormulaSignatureOption,
+    commitNameBoxValue,
+    keyboard: editorKeyboardActions,
+    setEditorSelection,
+    setFormulaAutocompleteIndex,
+    setFormulaSignatureOptionIndex,
+    startEditingAtSelection,
+    updateEditValue,
+  }), []);
 
-export function createFormulaBarModel(): FormulaBarModel {
   return {
-    actions: formulaBarActions,
-    viewModel: createFormulaBarViewModel(),
+    actions,
+    viewModel,
   };
 }

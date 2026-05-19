@@ -10,10 +10,10 @@ import {
   ToolButton,
 } from "./toolbar-primitives";
 import { useUiStrings } from "./ui-i18n";
-import type { ToolbarHistoryClipboardStoreBridge } from "./use-toolbar-history-clipboard-store-bridge";
+import type { ToolbarHistoryClipboardModel } from "./use-toolbar-history-clipboard-model";
 
 interface ToolbarHistoryClipboardSectionProps {
-  model: ToolbarHistoryClipboardStoreBridge;
+  model: ToolbarHistoryClipboardModel;
 }
 
 export function ToolbarHistoryClipboardSection({

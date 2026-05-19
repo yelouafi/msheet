@@ -3,9 +3,9 @@ import { ToolbarAlignmentSection } from "./toolbar-alignment-section";
 import { ToolbarHistoryClipboardSection } from "./toolbar-history-clipboard-section";
 import { ToolbarNumberFontSection } from "./toolbar-number-font-section";
 import { ToolbarTextStyleSection } from "./toolbar-text-style-section";
-import { useToolbarActionsStoreBridge } from "./use-toolbar-actions-store-bridge";
-import { useToolbarFormattingStoreBridge } from "./use-toolbar-formatting-store-bridge";
-import { useToolbarHistoryClipboardStoreBridge } from "./use-toolbar-history-clipboard-store-bridge";
+import { useToolbarActionsModel } from "./use-toolbar-actions-model";
+import { useToolbarFormattingModel } from "./use-toolbar-formatting-model";
+import { useToolbarHistoryClipboardModel } from "./use-toolbar-history-clipboard-model";
 
 interface ToolbarProps {
   conditionalFormatPanelOpen: boolean;
@@ -20,10 +20,10 @@ export function Toolbar({
   onFind,
   onToggleConditionalFormatPanel,
 }: ToolbarProps) {
-  const historyClipboard = useToolbarHistoryClipboardStoreBridge();
+  const historyClipboard = useToolbarHistoryClipboardModel();
   const { isEditing } = historyClipboard.viewModel;
-  const actions = useToolbarActionsStoreBridge();
-  const formatting = useToolbarFormattingStoreBridge();
+  const actions = useToolbarActionsModel();
+  const formatting = useToolbarFormattingModel();
 
   return (
     <div className="border-b border-gray-300 bg-gray-50">

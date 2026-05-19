@@ -1,10 +1,7 @@
 import { useMemo } from "react";
 import {
-  getGridContextMenuClipboardState,
-  getGridContextMenuClipboardText,
-  pasteGridContextMenuInternalClipboard,
-  pasteGridContextMenuText,
-} from "../store/grid-context-menu-command";
+  getSpreadsheetSessionRuntimeBinding,
+} from "../store/spreadsheet-session-runtime-binding";
 import {
   executePasteCommand,
   writeTextToBrowserClipboard,
@@ -14,6 +11,34 @@ import type {
   GridContextMenuCommand,
   GridContextMenuModel,
 } from "./grid-context-menu-types";
+
+function getSession() {
+  return getSpreadsheetSessionRuntimeBinding().session;
+}
+
+function getGridContextMenuClipboardText(): string {
+  return getSession().copySelectionAsTSV();
+}
+
+function getGridContextMenuClipboardState(): {
+  clipboard: unknown;
+  clipboardMode: "copy" | "cut" | null;
+} {
+  const state = getSession().getState();
+
+  return {
+    clipboard: state.clipboard,
+    clipboardMode: state.clipboardMode,
+  };
+}
+
+function pasteGridContextMenuInternalClipboard(): void {
+  getSession().paste();
+}
+
+function pasteGridContextMenuText(text: string): void {
+  getSession().pasteText(text);
+}
 
 function dispatchGridContextMenuCommand(
   command: GridContextMenuCommand,

@@ -1,0 +1,131 @@
+import {
+  useMemo,
+} from "react";
+import type {
+  CellFormat,
+  ConditionalFormatCondition,
+  SelectionRange,
+  SpreadsheetConditionalFormatRuleCommand,
+} from "./spreadsheet-ui-session";
+import {
+  getSpreadsheetSessionRuntimeBinding,
+} from "../store/spreadsheet-session-runtime-binding";
+
+function getSession() {
+  return getSpreadsheetSessionRuntimeBinding().session;
+}
+
+function dispatchConditionalFormatRuleCommand(
+  command: SpreadsheetConditionalFormatRuleCommand,
+): boolean {
+  return getSession().dispatchConditionalFormatRuleCommand(command);
+}
+
+function rememberCustomColor(color: string): void {
+  const session = getSession();
+  session.rememberCustomColor(color);
+  session.dismissClipboardOverlay();
+}
+
+function addConditionalFormatRule(
+  condition: ConditionalFormatCondition,
+  format: Partial<CellFormat>,
+  ranges?: SelectionRange[],
+  stopIfTrue?: boolean,
+): boolean {
+  return dispatchConditionalFormatRuleCommand({
+    kind: "addConditionalFormatRule",
+    condition,
+    format,
+    ranges,
+    stopIfTrue,
+  });
+}
+
+function updateConditionalFormatRule(
+  ruleId: string,
+  condition: ConditionalFormatCondition,
+  format: Partial<CellFormat>,
+  ranges?: SelectionRange[],
+  stopIfTrue?: boolean,
+): boolean {
+  return dispatchConditionalFormatRuleCommand({
+    kind: "updateConditionalFormatRule",
+    ruleId,
+    condition,
+    format,
+    ranges,
+    stopIfTrue,
+  });
+}
+
+function duplicateConditionalFormatRule(ruleId: string): boolean {
+  return dispatchConditionalFormatRuleCommand({
+    kind: "duplicateConditionalFormatRule",
+    ruleId,
+  });
+}
+
+function deleteConditionalFormatRule(ruleId: string): boolean {
+  return dispatchConditionalFormatRuleCommand({
+    kind: "deleteConditionalFormatRule",
+    ruleId,
+  });
+}
+
+function clearSelectedConditionalFormatRules(): boolean {
+  return dispatchConditionalFormatRuleCommand({
+    kind: "clearSelectedConditionalFormatRules",
+  });
+}
+
+function clearAllConditionalFormatRules(): boolean {
+  return dispatchConditionalFormatRuleCommand({
+    kind: "clearAllConditionalFormatRules",
+  });
+}
+
+function moveConditionalFormatRule(
+  ruleId: string,
+  direction: "up" | "down",
+): boolean {
+  return dispatchConditionalFormatRuleCommand({
+    kind: "moveConditionalFormatRule",
+    ruleId,
+    direction,
+  });
+}
+
+export interface ConditionalFormatRuleCommandActions {
+  addConditionalFormatRule: typeof addConditionalFormatRule;
+  clearAllConditionalFormatRules: typeof clearAllConditionalFormatRules;
+  clearSelectedConditionalFormatRules: typeof clearSelectedConditionalFormatRules;
+  deleteConditionalFormatRule: typeof deleteConditionalFormatRule;
+  dispatchCommand: typeof dispatchConditionalFormatRuleCommand;
+  duplicateConditionalFormatRule: typeof duplicateConditionalFormatRule;
+  moveConditionalFormatRule: typeof moveConditionalFormatRule;
+  rememberCustomColor: typeof rememberCustomColor;
+  updateConditionalFormatRule: typeof updateConditionalFormatRule;
+}
+
+export interface ConditionalFormatRuleCommandModel {
+  actions: ConditionalFormatRuleCommandActions;
+}
+
+export function useConditionalFormatRuleCommandModel(): ConditionalFormatRuleCommandModel {
+  const actions = useMemo<ConditionalFormatRuleCommandActions>(() => ({
+    addConditionalFormatRule,
+    clearAllConditionalFormatRules,
+    clearSelectedConditionalFormatRules,
+    deleteConditionalFormatRule,
+    dispatchCommand: dispatchConditionalFormatRuleCommand,
+    duplicateConditionalFormatRule,
+    moveConditionalFormatRule,
+    rememberCustomColor,
+    updateConditionalFormatRule,
+  }), []);
+
+  return {
+    actions,
+  };
+}

@@ -14,12 +14,12 @@ import {
   ToolButton,
 } from "./toolbar-primitives";
 import { useUiStrings } from "./ui-i18n";
-import type { ToolbarFormattingStoreBridge } from "./use-toolbar-formatting-store-bridge";
+import type { ToolbarFormattingModel } from "./use-toolbar-formatting-model";
 
 interface ToolbarTextStyleSectionProps {
   conditionalFormatPanelOpen: boolean;
   disabled: boolean;
-  formatting: ToolbarFormattingStoreBridge;
+  formatting: ToolbarFormattingModel;
   onToggleConditionalFormatPanel: () => void;
 }
 

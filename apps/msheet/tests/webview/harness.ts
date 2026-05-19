@@ -199,7 +199,7 @@ export async function waitForClipboardMode(
   await waitForExpression(
     view,
     `(async () => {
-      const { getClipboardState } = await import("/src/store/clipboard-model.ts");
+      const { getClipboardState } = await import("/src/test-utils/spreadsheet-test-commands.ts");
       return getClipboardState().clipboardMode ?? "";
     })()`,
     expected,
@@ -437,9 +437,9 @@ export async function clickCellThroughHitTarget(
 export async function setSelection(view: Bun.WebView, startRow: number, startCol: number, endRow: number, endCol: number): Promise<void> {
   await view.evaluate(`(async () => {
       const { useSpreadsheetStore } = await import("/src/store/spreadsheet-store.ts");
-      const { getActiveSheet, getCellData, setCellInput } = await import("/src/store/cell-model.ts");
-      const { setActiveCell, setSelection } = await import("/src/store/selection-model.ts");
-      const { setTableColumnTotal } = await import("/src/store/table-structure-model.ts");
+      const { getActiveSheet, getCellData, setCellInput } = await import("/src/test-utils/spreadsheet-test-commands.ts");
+      const { setActiveCell, setSelection } = await import("/src/test-utils/spreadsheet-test-commands.ts");
+      const { setTableColumnTotal } = await import("/src/test-utils/spreadsheet-test-commands.ts");
       setSelection(
         { row: ${startRow}, col: ${startCol} },
         { row: ${endRow}, col: ${endCol} },
@@ -450,9 +450,9 @@ export async function setSelection(view: Bun.WebView, startRow: number, startCol
 export async function setActiveCellFromStore(view: Bun.WebView, row: number, col: number): Promise<void> {
   await view.evaluate(`(async () => {
       const { useSpreadsheetStore } = await import("/src/store/spreadsheet-store.ts");
-      const { getActiveSheet, getCellData, setCellInput } = await import("/src/store/cell-model.ts");
-      const { setActiveCell, setSelection } = await import("/src/store/selection-model.ts");
-      const { setTableColumnTotal } = await import("/src/store/table-structure-model.ts");
+      const { getActiveSheet, getCellData, setCellInput } = await import("/src/test-utils/spreadsheet-test-commands.ts");
+      const { setActiveCell, setSelection } = await import("/src/test-utils/spreadsheet-test-commands.ts");
+      const { setTableColumnTotal } = await import("/src/test-utils/spreadsheet-test-commands.ts");
       setActiveCell({ row: ${row}, col: ${col} });
     })()`);
 }
@@ -465,9 +465,9 @@ export async function setCellInputFromStore(
 ): Promise<void> {
   await view.evaluate(`(async () => {
       const { useSpreadsheetStore } = await import("/src/store/spreadsheet-store.ts");
-      const { getActiveSheet, getCellData, setCellInput } = await import("/src/store/cell-model.ts");
-      const { setActiveCell, setSelection } = await import("/src/store/selection-model.ts");
-      const { setTableColumnTotal } = await import("/src/store/table-structure-model.ts");
+      const { getActiveSheet, getCellData, setCellInput } = await import("/src/test-utils/spreadsheet-test-commands.ts");
+      const { setActiveCell, setSelection } = await import("/src/test-utils/spreadsheet-test-commands.ts");
+      const { setTableColumnTotal } = await import("/src/test-utils/spreadsheet-test-commands.ts");
       setCellInput(${row}, ${col}, ${JSON.stringify(input)});
     })()`);
 }
@@ -487,9 +487,9 @@ export async function waitForSelection(view: Bun.WebView, expected: ExpectedSele
     view,
     `(async () => {
       const { useSpreadsheetStore } = await import('/src/store/spreadsheet-store.ts');
-      const { getActiveSheet, getCellData, setCellInput } = await import('/src/store/cell-model.ts');
-      const { setActiveCell, setSelection } = await import('/src/store/selection-model.ts');
-      const { setTableColumnTotal } = await import('/src/store/table-structure-model.ts');
+      const { getActiveSheet, getCellData, setCellInput } = await import('/src/test-utils/spreadsheet-test-commands.ts');
+      const { setActiveCell, setSelection } = await import('/src/test-utils/spreadsheet-test-commands.ts');
+      const { setTableColumnTotal } = await import('/src/test-utils/spreadsheet-test-commands.ts');
       const { selection } = useSpreadsheetStore.getState();
       return JSON.stringify({
         activeCell: selection.activeCell,
@@ -716,9 +716,9 @@ async function dispatchHeaderMouseEvent(
       }
 
       const { useSpreadsheetStore } = await import("/src/store/spreadsheet-store.ts");
-      const { getActiveSheet, getCellData, setCellInput } = await import("/src/store/cell-model.ts");
-      const { setActiveCell, setSelection } = await import("/src/store/selection-model.ts");
-      const { setTableColumnTotal } = await import("/src/store/table-structure-model.ts");
+      const { getActiveSheet, getCellData, setCellInput } = await import("/src/test-utils/spreadsheet-test-commands.ts");
+      const { setActiveCell, setSelection } = await import("/src/test-utils/spreadsheet-test-commands.ts");
+      const { setTableColumnTotal } = await import("/src/test-utils/spreadsheet-test-commands.ts");
       const sheet = getActiveSheet();
       const axis = ${JSON.stringify(axis)};
       const targetIndex = ${index};
@@ -798,9 +798,9 @@ export async function rightClickActiveSelection(view: Bun.WebView): Promise<void
       }
 
       const { useSpreadsheetStore } = await import("/src/store/spreadsheet-store.ts");
-      const { getActiveSheet, getCellData, setCellInput } = await import("/src/store/cell-model.ts");
-      const { setActiveCell, setSelection } = await import("/src/store/selection-model.ts");
-      const { setTableColumnTotal } = await import("/src/store/table-structure-model.ts");
+      const { getActiveSheet, getCellData, setCellInput } = await import("/src/test-utils/spreadsheet-test-commands.ts");
+      const { setActiveCell, setSelection } = await import("/src/test-utils/spreadsheet-test-commands.ts");
+      const { setTableColumnTotal } = await import("/src/test-utils/spreadsheet-test-commands.ts");
       const state = useSpreadsheetStore.getState();
       const sheet = getActiveSheet();
       const { activeCell } = state.selection;

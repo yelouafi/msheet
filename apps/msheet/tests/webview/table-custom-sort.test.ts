@@ -19,10 +19,10 @@ test("sorts a table with multiple keys from the toolbar dialog in a real browser
     await navigateEnglishSpreadsheet(view);
     await view.evaluate(`(async () => {
       const { useSpreadsheetStore } = await import('/src/store/spreadsheet-store.ts');
-      const { getActiveSheet, getCellData, setCellInput } = await import('/src/store/cell-model.ts');
-      const { setActiveCell, setSelection } = await import('/src/store/selection-model.ts');
-      const { setTableColumnTotal } = await import('/src/store/table-structure-model.ts');
-      const { dispatchCreateTableCommand } = await import('/src/store/create-table-dialog-model.ts');
+      const { getActiveSheet, getCellData, setCellInput } = await import('/src/test-utils/spreadsheet-test-commands.ts');
+      const { setActiveCell, setSelection } = await import('/src/test-utils/spreadsheet-test-commands.ts');
+      const { setTableColumnTotal } = await import('/src/test-utils/spreadsheet-test-commands.ts');
+      const { dispatchCreateTableCommand } = await import('/src/test-utils/spreadsheet-test-commands.ts');
       const createTableFromReference = (reference, hasHeaders) =>
         dispatchCreateTableCommand({ kind: 'createTableFromReference', reference, hasHeaders });
       setCellInput(0, 0, 'Region');
@@ -123,9 +123,9 @@ test("sorts a table with multiple keys from the toolbar dialog in a real browser
       view,
       `(async () => {
         const { useSpreadsheetStore } = await import('/src/store/spreadsheet-store.ts');
-      const { getActiveSheet, getCellData, setCellInput } = await import('/src/store/cell-model.ts');
-      const { setActiveCell, setSelection } = await import('/src/store/selection-model.ts');
-      const { setTableColumnTotal } = await import('/src/store/table-structure-model.ts');
+      const { getActiveSheet, getCellData, setCellInput } = await import('/src/test-utils/spreadsheet-test-commands.ts');
+      const { setActiveCell, setSelection } = await import('/src/test-utils/spreadsheet-test-commands.ts');
+      const { setTableColumnTotal } = await import('/src/test-utils/spreadsheet-test-commands.ts');
         const state = useSpreadsheetStore.getState();
         const table = Object.values(state.tables)[0];
         return JSON.stringify({

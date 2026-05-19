@@ -7,7 +7,7 @@ import {
 } from "react";
 import { RangeSelectIcon } from "./icons";
 import type { SpreadsheetCreateTableErrorCode } from "./spreadsheet-ui-session";
-import { useCreateTableDialogStoreBridge } from "./use-create-table-dialog-store-bridge";
+import { useCreateTableDialogModel } from "./use-create-table-dialog-model";
 import { useGridFocusReturn } from "./use-grid-focus-return";
 import { useUiStrings, type UiMessageKey } from "./ui-i18n";
 
@@ -38,7 +38,7 @@ export function CreateTableDialog({ onClose }: CreateTableDialogProps) {
   const {
     actions,
     viewModel,
-  } = useCreateTableDialogStoreBridge();
+  } = useCreateTableDialogModel();
   const {
     dispatchCommand,
   } = actions;

@@ -1462,12 +1462,34 @@ describe("SpreadsheetSession package", () => {
 
   it("dispatches sheet tab command descriptors", () => {
     const firstSheetId = activeSheetId(session);
+    expect(session.getSheetTabsViewModel()).toEqual({
+      activeSheetId: firstSheetId,
+      sheetTabs: [
+        {
+          id: firstSheetId,
+          name: "Sheet1",
+        },
+      ],
+    });
     session.copy();
     expect(session.getState().clipboardOverlayVisible).toBe(true);
 
     expect(session.dispatchSheetTabCommand({ kind: "addSheet" })).toBe(true);
     const secondSheetId = activeSheetId(session);
     expect(secondSheetId).not.toBe(firstSheetId);
+    expect(session.getSheetTabsViewModel()).toEqual({
+      activeSheetId: secondSheetId,
+      sheetTabs: [
+        {
+          id: firstSheetId,
+          name: "Sheet1",
+        },
+        {
+          id: secondSheetId,
+          name: "Sheet2",
+        },
+      ],
+    });
     expect(session.getState().clipboardOverlayVisible).toBe(false);
 
     expect(session.dispatchSheetTabCommand({
@@ -1476,6 +1498,10 @@ describe("SpreadsheetSession package", () => {
       name: "Input",
     })).toBe(true);
     expect(engine.getSheet(secondSheetId)?.name).toBe("Input");
+    expect(session.getSheetTabsViewModel().sheetTabs[1]).toEqual({
+      id: secondSheetId,
+      name: "Input",
+    });
 
     expect(session.dispatchSheetTabCommand({
       kind: "setActiveSheet",
@@ -1505,6 +1531,18 @@ describe("SpreadsheetSession package", () => {
   it("dispatches Go To command descriptors", () => {
     const sheetId = activeSheetId(session);
     engine.setCellInput(sheetId, 4, 2, "target");
+    expect(session.getGoToDialogViewModel()).toEqual({
+      namedRangeNames: [],
+      recentTargets: [],
+    });
+    session.setSelection({ row: 1, col: 1 }, { row: 1, col: 1 });
+    expect(session.defineNamedRange("Revenue")).toBe(true);
+    session.setSelection({ row: 2, col: 2 }, { row: 2, col: 2 });
+    expect(session.defineNamedRange("Budget")).toBe(true);
+    expect(session.getGoToDialogViewModel()).toEqual({
+      namedRangeNames: ["Budget", "Revenue"],
+      recentTargets: [],
+    });
     session.copy();
     expect(session.getState().clipboardOverlayVisible).toBe(true);
 
@@ -1516,6 +1554,7 @@ describe("SpreadsheetSession package", () => {
       activeCell: { row: 4, col: 2 },
       ranges: [{ start: { row: 4, col: 2 }, end: { row: 4, col: 2 } }],
     });
+    expect(session.getGoToDialogViewModel().recentTargets).toEqual(["C5"]);
     expect(session.getState().clipboardOverlayVisible).toBe(false);
 
     session.setActiveCell({ row: 0, col: 0 });
@@ -1524,6 +1563,7 @@ describe("SpreadsheetSession package", () => {
       specialKind: "lastCell",
     })).toMatchObject({ ok: true });
     expect(session.getState().selection.activeCell).toEqual({ row: 4, col: 2 });
+    expect(session.getGoToDialogViewModel().recentTargets).toEqual(["C5"]);
 
     expect(session.dispatchGoToCommand({
       kind: "goToSpecial",

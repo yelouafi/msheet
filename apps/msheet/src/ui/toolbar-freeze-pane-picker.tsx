@@ -5,13 +5,13 @@ import {
   useDismissibleMenu,
 } from "./toolbar-primitives";
 import { useUiStrings, type UiMessageKey } from "./ui-i18n";
-import type { ToolbarFreezePaneStoreBridge } from "./use-toolbar-actions-store-bridge";
+import type { ToolbarFreezePaneModel } from "./use-toolbar-actions-model";
 
 interface FreezePanePickerProps {
-  freeze: ToolbarFreezePaneStoreBridge;
+  freeze: ToolbarFreezePaneModel;
 }
 
-const FREEZE_OPTION_LABEL_KEYS: Record<ToolbarFreezePaneStoreBridge["options"][number]["id"], UiMessageKey> = {
+const FREEZE_OPTION_LABEL_KEYS: Record<ToolbarFreezePaneModel["options"][number]["id"], UiMessageKey> = {
   "freeze-first-column": "toolbar.freezeFirstColumn",
   "freeze-panes": "toolbar.freezePanes",
   "freeze-top-row": "toolbar.freezeTopRow",
@@ -28,7 +28,7 @@ export function FreezePanePicker({
 
   useDismissibleMenu(open, rootRef, setOpen);
 
-  const selectOption = (option: ToolbarFreezePaneStoreBridge["options"][number]) => {
+  const selectOption = (option: ToolbarFreezePaneModel["options"][number]) => {
     if (!option.enabled) return;
     freeze.dispatchCommand(option.command);
     setOpen(false);

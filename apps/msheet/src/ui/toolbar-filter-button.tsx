@@ -3,13 +3,13 @@ import {
   FilterIcon,
 } from "./icons";
 import { useUiStrings, type UiMessageKey } from "./ui-i18n";
-import type { ToolbarFilterStoreBridge } from "./use-toolbar-actions-store-bridge";
+import type { ToolbarFilterModel } from "./use-toolbar-actions-model";
 
 interface FilterToolbarButtonProps {
-  filter: ToolbarFilterStoreBridge;
+  filter: ToolbarFilterModel;
 }
 
-const FILTER_PRIMARY_TITLE_KEYS: Record<ToolbarFilterStoreBridge["primary"]["state"], UiMessageKey> = {
+const FILTER_PRIMARY_TITLE_KEYS: Record<ToolbarFilterModel["primary"]["state"], UiMessageKey> = {
   clearFilter: "contextMenu.clearFilter",
   createFilter: "contextMenu.createFilter",
   editingUnavailable: "toolbar.filterUnavailableWhileEditing",

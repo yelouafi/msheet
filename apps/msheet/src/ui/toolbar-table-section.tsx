@@ -12,14 +12,14 @@ import {
 } from "./spreadsheet-ui-session";
 import { useUiStrings, type UiMessageKey } from "./ui-i18n";
 import { useGridFocusReturn } from "./use-grid-focus-return";
-import type { ToolbarTableStoreBridge } from "./use-toolbar-actions-store-bridge";
+import type { ToolbarTableModel } from "./use-toolbar-actions-model";
 
 interface ToolbarTableSectionProps {
   disabled: boolean;
-  table: ToolbarTableStoreBridge;
+  table: ToolbarTableModel;
 }
 
-const TABLE_STYLE_LABEL_KEYS: Record<NonNullable<ToolbarTableStoreBridge["styleOptions"]>["options"][number]["id"], UiMessageKey> = {
+const TABLE_STYLE_LABEL_KEYS: Record<NonNullable<ToolbarTableModel["styleOptions"]>["options"][number]["id"], UiMessageKey> = {
   bandedColumns: "toolbar.tableBandedColumns",
   bandedRows: "toolbar.tableBandedRows",
   filterButton: "toolbar.tableFilterButton",

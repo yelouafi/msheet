@@ -241,6 +241,10 @@ export type SpreadsheetGoToCommand =
       options?: SpreadsheetGoToSpecialOptions;
       specialKind: SpreadsheetGoToSpecialKind;
     };
+export interface SpreadsheetGoToDialogViewModel {
+  namedRangeNames: string[];
+  recentTargets: string[];
+}
 export type SpreadsheetNameBoxCommand = {
   kind: "commitNameBoxValue";
   value: string;
@@ -1119,6 +1123,16 @@ export type SpreadsheetSheetTabCommand =
       kind: "setActiveSheet";
       sheetId: string;
     };
+
+export interface SpreadsheetSheetTabViewModel {
+  id: string;
+  name: string;
+}
+
+export interface SpreadsheetSheetTabsViewModel {
+  activeSheetId: string;
+  sheetTabs: SpreadsheetSheetTabViewModel[];
+}
 
 export type SpreadsheetConditionalFormatPanelFormatSettings = SpreadsheetToolbarSettings;
 
@@ -4749,6 +4763,17 @@ export class SpreadsheetSession {
     return [...this.state.recentGoToTargets];
   }
 
+  getGoToDialogViewModel(): SpreadsheetGoToDialogViewModel {
+    const { namedRanges } = this.engine.getState();
+
+    return {
+      namedRangeNames: Object.values(namedRanges)
+        .map((namedRange) => namedRange.name)
+        .sort((left, right) => left.localeCompare(right)),
+      recentTargets: this.getRecentGoToTargets(),
+    };
+  }
+
   /**
    * Resolves a Go To target and moves the active selection to it.
    */
@@ -5974,6 +5999,19 @@ export class SpreadsheetSession {
       (document) => this.engine.replaceDocument(document),
     );
     this.dismissClipboardOverlay();
+  }
+
+  getSheetTabsViewModel(): SpreadsheetSheetTabsViewModel {
+    const { activeSheetId } = this.state;
+    const { sheetOrder, sheets } = this.engine.getState();
+
+    return {
+      activeSheetId,
+      sheetTabs: sheetOrder.map((id) => ({
+        id,
+        name: sheets[id]?.name ?? id,
+      })),
+    };
   }
 
   /**

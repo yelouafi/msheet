@@ -10,52 +10,37 @@ import { initializeSpreadsheetStore, resetSpreadsheetStore, useSpreadsheetStore 
 import {
   addConditionalFormatRule,
   addGreaterThanConditionalFormatRule,
-} from "../../store/conditional-format-rule-command-model";
-import { dispatchCreateTableCommand } from "../../store/create-table-dialog-model";
-import { commitNameBoxValue } from "../../store/formula-name-box-model";
-import { getFormulaAssistState, setFormulaAutocompleteIndex } from "../../store/formula-assist-model";
-import {
-  getActiveSheet,
-  getCellData,
-  setCellInput,
-} from "../../store/cell-model";
-import {
+  addSelectionRange,
+  commitNameBoxValue,
+  commitEdit,
+  copy as copyClipboard,
+  createToolbarActionsViewModel,
+  doubleClickCell,
+  dispatchCreateTableCommand,
+  dispatchFilterHeaderMenuCommand,
+  dispatchSheetTabCommand,
   dispatchToolbarBorderCommand,
   dispatchToolbarFormattingCommand,
-} from "../../store/toolbar-formatting-model";
-import {
-  createToolbarActionsViewModel,
   dispatchToolbarMergeCommand,
   dispatchToolbarTableCommand,
-} from "../../store/toolbar-actions-model";
-import { dispatchFilterHeaderMenuCommand } from "../../store/filter-header-menu-command-model";
-import { undo } from "../../store/toolbar-history-clipboard-model";
-import {
-  copy as copyClipboard,
+  getActiveSheet,
+  getCellData,
   getClipboardPayload,
-} from "../../store/clipboard-model";
-import { setSettings } from "../../store/toolbar-settings-model";
-import {
-  dispatchSheetTabCommand,
-} from "../../store/sheet-tabs-model";
-import {
-  commitEdit,
-  doubleClickCell,
-  setEditorSelection,
-  startEditing,
-} from "../../store/editor-session-model";
-import {
   hideColumns,
   hideRows,
-  setColumnWidth,
-  setRowHeight,
-} from "../../store/structure-model";
-import {
-  addSelectionRange,
+  undo,
   setActiveCell,
+  setCellInput,
+  setColumnWidth,
+  setEditorSelection,
+  setFormulaAutocompleteIndex,
+  setRowHeight,
+  setSettings,
   setSelection,
-} from "../../store/selection-model";
-import { setTableColumnTotal } from "../../store/table-structure-model";
+  setTableColumnTotal,
+  startEditing,
+  getFormulaAssistState,
+} from "../../test-utils/spreadsheet-test-commands";
 import { DEFAULT_COL_WIDTH, DEFAULT_ROW_HEIGHT, MIN_ROW_HEIGHT } from "@msheet/core/spreadsheet-defaults";
 import type { PersistenceAdapter, PersistedState } from "@msheet/workbook";
 import { DEFAULT_GRID_RENDER_SURFACE_CHROME } from "../spreadsheet-ui-renderer";

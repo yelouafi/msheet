@@ -7,7 +7,7 @@ import {
 import { ChevronDownIcon } from "./icons";
 import { useUiStrings, type UiMessageKey } from "./ui-i18n";
 import { useDismissibleMenu } from "./toolbar-primitives";
-import type { ToolbarMergeStoreBridge } from "./use-toolbar-actions-store-bridge";
+import type { ToolbarMergeModel } from "./use-toolbar-actions-model";
 
 function MergeSplitIcon() {
   return (
@@ -32,13 +32,13 @@ function MergeSplitIcon() {
   );
 }
 
-const MERGE_OPTION_LABEL_KEYS: Record<ToolbarMergeStoreBridge["options"][number]["mode"], UiMessageKey> = {
+const MERGE_OPTION_LABEL_KEYS: Record<ToolbarMergeModel["options"][number]["mode"], UiMessageKey> = {
   all: "toolbar.merge.all",
   horizontal: "toolbar.merge.horizontal",
   vertical: "toolbar.merge.vertical",
 };
 
-const MERGE_PRIMARY_TITLE_KEYS: Record<ToolbarMergeStoreBridge["primary"]["state"], UiMessageKey> = {
+const MERGE_PRIMARY_TITLE_KEYS: Record<ToolbarMergeModel["primary"]["state"], UiMessageKey> = {
   allUnavailable: "toolbar.merge.allUnavailable",
   editingUnavailable: "toolbar.merge.editingUnavailable",
   selectedCells: "toolbar.merge.selectedCells",
@@ -46,7 +46,7 @@ const MERGE_PRIMARY_TITLE_KEYS: Record<ToolbarMergeStoreBridge["primary"]["state
   splitSelection: "toolbar.merge.splitSelection",
 };
 
-const MERGE_MENU_TITLE_KEYS: Record<ToolbarMergeStoreBridge["menu"]["state"], UiMessageKey> = {
+const MERGE_MENU_TITLE_KEYS: Record<ToolbarMergeModel["menu"]["state"], UiMessageKey> = {
   available: "toolbar.merge.options",
   editingUnavailable: "toolbar.merge.editingUnavailable",
   noOptions: "toolbar.merge.noOptions",
@@ -54,7 +54,7 @@ const MERGE_MENU_TITLE_KEYS: Record<ToolbarMergeStoreBridge["menu"]["state"], Ui
 };
 
 interface MergePickerProps {
-  merge: ToolbarMergeStoreBridge;
+  merge: ToolbarMergeModel;
 }
 
 export function MergePicker({

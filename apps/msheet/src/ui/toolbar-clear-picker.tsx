@@ -12,34 +12,34 @@ import {
 } from "./icons";
 import { useUiStrings, type UiMessageKey } from "./ui-i18n";
 import { useDismissibleMenu } from "./toolbar-primitives";
-import type { ToolbarClearStoreBridge } from "./use-toolbar-actions-store-bridge";
+import type { ToolbarClearModel } from "./use-toolbar-actions-model";
 
-const CLEAR_OPTION_LABEL_KEYS: Record<ToolbarClearStoreBridge["options"][number]["id"], UiMessageKey> = {
+const CLEAR_OPTION_LABEL_KEYS: Record<ToolbarClearModel["options"][number]["id"], UiMessageKey> = {
   all: "toolbar.clearAll",
   content: "toolbar.clearContent",
   formatting: "toolbar.clearFormatting",
 };
 
-const CLEAR_OPTION_ICONS: Record<ToolbarClearStoreBridge["options"][number]["id"], ReactNode> = {
+const CLEAR_OPTION_ICONS: Record<ToolbarClearModel["options"][number]["id"], ReactNode> = {
   all: <ClearAllIcon />,
   content: <ClearContentIcon />,
   formatting: <ClearFormattingIcon />,
 };
 
-const CLEAR_OPTION_TEST_IDS: Record<ToolbarClearStoreBridge["options"][number]["id"], string> = {
+const CLEAR_OPTION_TEST_IDS: Record<ToolbarClearModel["options"][number]["id"], string> = {
   all: "toolbar-clear-all",
   content: "toolbar-clear-content",
   formatting: "toolbar-clear-formatting",
 };
 
-const CLEAR_OPTION_PRIMARY_TEST_IDS: Record<ToolbarClearStoreBridge["options"][number]["id"], string> = {
+const CLEAR_OPTION_PRIMARY_TEST_IDS: Record<ToolbarClearModel["options"][number]["id"], string> = {
   all: "toolbar-clear-all",
   content: "toolbar-clear-content",
   formatting: "toolbar-clear-formatting",
 };
 
 interface ClearPickerProps {
-  clear: ToolbarClearStoreBridge;
+  clear: ToolbarClearModel;
 }
 
 export function ClearPicker({
@@ -51,7 +51,7 @@ export function ClearPicker({
   const menuId = useId();
   useDismissibleMenu(open, rootRef, setOpen);
 
-  const runCommand = (option: ToolbarClearStoreBridge["options"][number]) => {
+  const runCommand = (option: ToolbarClearModel["options"][number]) => {
     if (!option.enabled) return;
     clear.dispatchCommand(option.command);
     setOpen(false);

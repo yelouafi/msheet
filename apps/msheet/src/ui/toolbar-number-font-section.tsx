@@ -3,11 +3,11 @@ import { FontFamilyPicker } from "./toolbar-font-family-picker";
 import { FontSizeControls } from "./toolbar-font-size-controls";
 import { Separator } from "./toolbar-primitives";
 import type {
-  ToolbarFormattingStoreBridge,
-} from "./use-toolbar-formatting-store-bridge";
+  ToolbarFormattingModel,
+} from "./use-toolbar-formatting-model";
 
 interface ToolbarNumberFontSectionProps {
-  formatting: ToolbarFormattingStoreBridge;
+  formatting: ToolbarFormattingModel;
 }
 
 export function ToolbarNumberFontSection({

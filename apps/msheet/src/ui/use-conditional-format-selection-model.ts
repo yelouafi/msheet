@@ -1,7 +1,12 @@
+import {
+  useMemo,
+} from "react";
 import type {
   SelectionRange,
-} from "@msheet/session";
-import { session } from "./spreadsheet-runtime";
+} from "./spreadsheet-ui-session";
+import {
+  getSpreadsheetSessionRuntimeBinding,
+} from "../store/spreadsheet-session-runtime-binding";
 
 export type ConditionalFormatSelectionRangesListener = (
   nextRanges: SelectionRange[],
@@ -21,10 +26,12 @@ export interface ConditionalFormatSelectionModel {
   ) => () => void;
 }
 
-export function createConditionalFormatSelectionModel(
+function createConditionalFormatSelectionModel(
   rangeSeparator: string,
 ): ConditionalFormatSelectionModel {
-  const getSelectionViewModel = () => session.getConditionalFormatSelectionViewModel(rangeSeparator);
+  const getSession = () => getSpreadsheetSessionRuntimeBinding().session;
+  const getSelectionViewModel = () =>
+    getSession().getConditionalFormatSelectionViewModel(rangeSeparator);
 
   return {
     getActiveSheetId: () => getSelectionViewModel().activeSheetId,
@@ -34,7 +41,7 @@ export function createConditionalFormatSelectionModel(
     subscribeSelectionRanges: (listener) => {
       let previous = getSelectionViewModel();
 
-      return session.subscribe(() => {
+      return getSession().subscribe(() => {
         const next = getSelectionViewModel();
         if (
           next.selectionRanges === previous.selectionRanges
@@ -48,4 +55,13 @@ export function createConditionalFormatSelectionModel(
       });
     },
   };
+}
+
+export function useConditionalFormatSelectionModel(
+  rangeSeparator: string,
+): ConditionalFormatSelectionModel {
+  return useMemo(
+    () => createConditionalFormatSelectionModel(rangeSeparator),
+    [rangeSeparator],
+  );
 }

@@ -14,7 +14,7 @@ import {
 } from "./FormulaAutocompleteMenu";
 import { FormulaSignatureHelp } from "./FormulaSignatureHelp";
 import { useCellEditorEventHandlers } from "./use-cell-editor-event-handlers";
-import { useCellEditorStoreBridge } from "./use-cell-editor-store-bridge";
+import { useCellEditorModel } from "./use-cell-editor-model";
 import { useCellEditorSelectionSync } from "./use-cell-editor-selection-sync";
 import {
   getCellEditorMenuVisibility,
@@ -31,7 +31,7 @@ export function CellEditor({ model }: CellEditorProps) {
   const {
     actions,
     viewModel,
-  } = useCellEditorStoreBridge();
+  } = useCellEditorModel();
   const {
     displayLanguage,
     editorSelectionEnd,

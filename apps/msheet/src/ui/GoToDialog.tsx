@@ -11,7 +11,7 @@ import type {
   SpreadsheetGoToSpecialKind,
   SpreadsheetSpecialCellValueType,
 } from "./spreadsheet-ui-session";
-import { useGoToDialogStoreBridge } from "./use-go-to-dialog-store-bridge";
+import { useGoToDialogModel } from "./use-go-to-dialog-model";
 import { useGridFocusReturn } from "./use-grid-focus-return";
 import { useUiStrings, type UiMessageKey } from "./ui-i18n";
 
@@ -273,7 +273,7 @@ export function GoToDialog({ onClose }: GoToDialogProps) {
   const {
     actions,
     viewModel,
-  } = useGoToDialogStoreBridge();
+  } = useGoToDialogModel();
   const {
     dispatchCommand,
   } = actions;

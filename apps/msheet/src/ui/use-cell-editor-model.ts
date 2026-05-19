@@ -1,29 +1,30 @@
-import type { DisplayLanguageSetting } from "../ui/display-language";
+import {
+  useMemo,
+} from "react";
+import type { DisplayLanguageSetting } from "./display-language";
+import type { KeyboardTarget } from "@msheet/interaction";
 import {
   applyFormulaAutocomplete,
   applyFormulaSignatureOption,
-  setFormulaAutocompleteIndex,
-  setFormulaSignatureOptionIndex,
-} from "./formula-assist-model";
-import {
   commitEdit,
+  editorKeyboardActions,
   setEditorSelection,
   setEditValue,
-} from "./editor-session-model";
-import {
-  editorKeyboardActions,
+  setFormulaAutocompleteIndex,
+  setFormulaSignatureOptionIndex,
   type EditorKeyboardActions,
-} from "./editor-keyboard-model";
+} from "./spreadsheet-editor-actions";
 import {
   getDisplayLanguage,
   subscribeDisplayLanguage,
-} from "./display-language-model";
+} from "../store/display-language-model";
 import {
-  interaction,
-  session,
-  subscribeCurrentSpreadsheetRuntimeInvalidation,
-  type KeyboardTarget,
-} from "./spreadsheet-runtime";
+  getSpreadsheetSessionRuntimeBinding,
+  subscribeSpreadsheetSessionRuntimeInvalidation,
+} from "../store/spreadsheet-session-runtime-binding";
+import {
+  useFocusedExternalModel,
+} from "./use-focused-external-model";
 
 export interface CellEditorViewModel {
   displayLanguage: DisplayLanguageSetting;
@@ -57,7 +58,8 @@ export interface CellEditorModel {
   viewModel: CellEditorViewModel;
 }
 
-export function createCellEditorViewModel(): CellEditorViewModel {
+function createCellEditorViewModel(): CellEditorViewModel {
+  const { interaction, session } = getSpreadsheetSessionRuntimeBinding();
   const state = session.getState();
 
   return {
@@ -69,8 +71,8 @@ export function createCellEditorViewModel(): CellEditorViewModel {
   };
 }
 
-export function subscribeCellEditorViewModel(listener: () => void): () => void {
-  const unsubscribeRuntime = subscribeCurrentSpreadsheetRuntimeInvalidation(listener);
+function subscribeCellEditorViewModel(listener: () => void): () => void {
+  const unsubscribeRuntime = subscribeSpreadsheetSessionRuntimeInvalidation(listener);
   const unsubscribeDisplayLanguage = subscribeDisplayLanguage(listener);
 
   return () => {
@@ -89,20 +91,24 @@ function updateEditValue(
   setFormulaAutocompleteIndex(0);
 }
 
-export const cellEditorActions: CellEditorActions = {
-  applyFormulaAutocomplete,
-  applyFormulaSignatureOption,
-  commitEdit,
-  keyboard: editorKeyboardActions,
-  setEditorSelection,
-  setFormulaAutocompleteIndex,
-  setFormulaSignatureOptionIndex,
-  updateEditValue,
-};
+export function useCellEditorModel(): CellEditorModel {
+  const viewModel = useFocusedExternalModel(
+    subscribeCellEditorViewModel,
+    createCellEditorViewModel,
+  );
+  const actions = useMemo<CellEditorActions>(() => ({
+    applyFormulaAutocomplete,
+    applyFormulaSignatureOption,
+    commitEdit,
+    keyboard: editorKeyboardActions,
+    setEditorSelection,
+    setFormulaAutocompleteIndex,
+    setFormulaSignatureOptionIndex,
+    updateEditValue,
+  }), []);
 
-export function createCellEditorModel(): CellEditorModel {
   return {
-    actions: cellEditorActions,
-    viewModel: createCellEditorViewModel(),
+    actions,
+    viewModel,
   };
 }

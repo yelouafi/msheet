@@ -1,0 +1,201 @@
+import {
+  useCallback,
+  useMemo,
+} from "react";
+import type { DisplayLanguageSetting } from "./display-language";
+import type {
+  SpreadsheetSettings,
+  SpreadsheetToolbarClearCommand,
+  SpreadsheetToolbarClearViewModel,
+  SpreadsheetToolbarFilterCommand,
+  SpreadsheetToolbarFilterViewModel,
+  SpreadsheetToolbarFreezePaneCommand,
+  SpreadsheetToolbarFreezePaneViewModel,
+  SpreadsheetToolbarMergeCommand,
+  SpreadsheetToolbarMergeViewModel,
+  SpreadsheetToolbarTableCommand,
+  SpreadsheetToolbarTableViewModel,
+} from "./spreadsheet-ui-session";
+import {
+  getDisplayLanguage,
+  setDisplayLanguage,
+  subscribeDisplayLanguage,
+} from "../store/display-language-model";
+import {
+  getSpreadsheetSessionRuntimeBinding,
+  subscribeSpreadsheetSessionRuntimeInvalidation,
+} from "../store/spreadsheet-session-runtime-binding";
+import {
+  useFocusedExternalModel,
+} from "./use-focused-external-model";
+import { useGridFocusReturn } from "./use-grid-focus-return";
+
+export type ToolbarClearViewModel = SpreadsheetToolbarClearViewModel;
+
+export interface ToolbarClearActions {
+  dispatchCommand: (command: SpreadsheetToolbarClearCommand) => boolean;
+}
+
+export type ToolbarClearModel = ToolbarClearViewModel & ToolbarClearActions;
+
+export type ToolbarFilterViewModel = SpreadsheetToolbarFilterViewModel;
+
+export interface ToolbarFilterActions {
+  dispatchCommand: (command: SpreadsheetToolbarFilterCommand) => boolean;
+}
+
+export type ToolbarFilterModel = ToolbarFilterViewModel & ToolbarFilterActions;
+
+export type ToolbarFreezePaneViewModel = SpreadsheetToolbarFreezePaneViewModel;
+
+export interface ToolbarFreezePaneActions {
+  dispatchCommand: (command: SpreadsheetToolbarFreezePaneCommand) => boolean;
+}
+
+export type ToolbarFreezePaneModel = ToolbarFreezePaneViewModel & ToolbarFreezePaneActions;
+
+export type ToolbarMergeViewModel = SpreadsheetToolbarMergeViewModel;
+
+export interface ToolbarMergeActions {
+  dispatchCommand: (command: SpreadsheetToolbarMergeCommand) => boolean;
+}
+
+export type ToolbarMergeModel = ToolbarMergeViewModel & ToolbarMergeActions;
+
+export interface ToolbarSettingsViewModel {
+  displayLanguage: DisplayLanguageSetting;
+  settings: SpreadsheetSettings;
+}
+
+export interface ToolbarSettingsActions {
+  setDisplayLanguage: (value: DisplayLanguageSetting) => void;
+  setSettings: (settings: Partial<SpreadsheetSettings>) => void;
+}
+
+export type ToolbarSettingsModel = ToolbarSettingsViewModel & ToolbarSettingsActions;
+
+export type ToolbarTableViewModel = SpreadsheetToolbarTableViewModel;
+
+export interface ToolbarTableActions {
+  dispatchCommand: (command: SpreadsheetToolbarTableCommand) => boolean;
+}
+
+export type ToolbarTableModel = ToolbarTableViewModel & ToolbarTableActions;
+
+export interface ToolbarActionsViewModel {
+  clear: ToolbarClearViewModel;
+  filter: ToolbarFilterViewModel;
+  freeze: ToolbarFreezePaneViewModel;
+  isEditing: boolean;
+  merge: ToolbarMergeViewModel;
+  settings: ToolbarSettingsViewModel;
+  table: ToolbarTableViewModel;
+}
+
+export interface ToolbarActions {
+  clear: ToolbarClearActions;
+  filter: ToolbarFilterActions;
+  freeze: ToolbarFreezePaneActions;
+  merge: ToolbarMergeActions;
+  settings: ToolbarSettingsActions;
+  table: ToolbarTableActions;
+}
+
+export interface ToolbarActionsModel {
+  actions: ToolbarActions;
+  viewModel: ToolbarActionsViewModel;
+}
+
+function getSession() {
+  return getSpreadsheetSessionRuntimeBinding().session;
+}
+
+function createToolbarActionsViewModel(): ToolbarActionsViewModel {
+  const toolbar = getSession().getToolbarActionsViewModel();
+
+  return {
+    clear: toolbar.clear,
+    filter: toolbar.filter,
+    freeze: toolbar.freeze,
+    isEditing: toolbar.isEditing,
+    merge: toolbar.merge,
+    settings: {
+      displayLanguage: getDisplayLanguage(),
+      settings: toolbar.settings.settings,
+    },
+    table: toolbar.table,
+  };
+}
+
+function subscribeToolbarActionsViewModel(listener: () => void): () => void {
+  const unsubscribeRuntime = subscribeSpreadsheetSessionRuntimeInvalidation(listener);
+  const unsubscribeDisplayLanguage = subscribeDisplayLanguage(listener);
+
+  return () => {
+    unsubscribeRuntime();
+    unsubscribeDisplayLanguage();
+  };
+}
+
+function dispatchWithGridFocus(
+  dispatchCommand: () => boolean,
+  returnFocusToGrid: () => void,
+): boolean {
+  const result = dispatchCommand();
+  if (result) returnFocusToGrid();
+  return result;
+}
+
+export function useToolbarActionsModel(): ToolbarActionsModel {
+  const returnFocusToGrid = useGridFocusReturn();
+  const viewModel = useFocusedExternalModel(
+    subscribeToolbarActionsViewModel,
+    createToolbarActionsViewModel,
+  );
+  const setSettings = useCallback((settings: Partial<SpreadsheetSettings>) => {
+    const session = getSession();
+    session.setSettings(settings);
+    session.dismissClipboardOverlay();
+  }, []);
+  const actions = useMemo<ToolbarActions>(() => ({
+    clear: {
+      dispatchCommand: (command) => dispatchWithGridFocus(
+        () => getSession().dispatchToolbarClearCommand(command),
+        returnFocusToGrid,
+      ),
+    },
+    filter: {
+      dispatchCommand: (command) => dispatchWithGridFocus(
+        () => getSession().dispatchToolbarFilterCommand(command),
+        returnFocusToGrid,
+      ),
+    },
+    freeze: {
+      dispatchCommand: (command) => dispatchWithGridFocus(
+        () => getSession().dispatchToolbarFreezePaneCommand(command),
+        returnFocusToGrid,
+      ),
+    },
+    merge: {
+      dispatchCommand: (command) => dispatchWithGridFocus(
+        () => getSession().dispatchToolbarMergeCommand(command),
+        returnFocusToGrid,
+      ),
+    },
+    settings: {
+      setDisplayLanguage,
+      setSettings,
+    },
+    table: {
+      dispatchCommand: (command) => dispatchWithGridFocus(
+        () => getSession().dispatchToolbarTableCommand(command),
+        returnFocusToGrid,
+      ),
+    },
+  }), [returnFocusToGrid, setSettings]);
+
+  return {
+    actions,
+    viewModel,
+  };
+}

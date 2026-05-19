@@ -65,9 +65,9 @@ test("creates a table from the Create Table dialog in a real browser", async () 
       view,
       `(async () => {
         const { useSpreadsheetStore } = await import('/src/store/spreadsheet-store.ts');
-      const { getActiveSheet, getCellData, setCellInput } = await import('/src/store/cell-model.ts');
-      const { setActiveCell, setSelection } = await import('/src/store/selection-model.ts');
-      const { setTableColumnTotal } = await import('/src/store/table-structure-model.ts');
+      const { getActiveSheet, getCellData, setCellInput } = await import('/src/test-utils/spreadsheet-test-commands.ts');
+      const { setActiveCell, setSelection } = await import('/src/test-utils/spreadsheet-test-commands.ts');
+      const { setTableColumnTotal } = await import('/src/test-utils/spreadsheet-test-commands.ts');
         const table = Object.values(useSpreadsheetStore.getState().tables)[0];
         return table ? JSON.stringify({
           name: table.name,
@@ -148,12 +148,12 @@ test("restores table metadata after a real browser reload", async () => {
 
     await view.evaluate(`(async () => {
       const { useSpreadsheetStore } = await import('/src/store/spreadsheet-store.ts');
-      const { getActiveSheet, getCellData, setCellInput } = await import('/src/store/cell-model.ts');
-      const { setActiveCell, setSelection } = await import('/src/store/selection-model.ts');
-      const { setTableColumnTotal } = await import('/src/store/table-structure-model.ts');
-      const { dispatchCreateTableCommand } = await import('/src/store/create-table-dialog-model.ts');
-      const { dispatchFilterHeaderMenuCommand } = await import('/src/store/filter-header-menu-command-model.ts');
-      const { dispatchToolbarTableCommand } = await import('/src/store/toolbar-actions-model.ts');
+      const { getActiveSheet, getCellData, setCellInput } = await import('/src/test-utils/spreadsheet-test-commands.ts');
+      const { setActiveCell, setSelection } = await import('/src/test-utils/spreadsheet-test-commands.ts');
+      const { setTableColumnTotal } = await import('/src/test-utils/spreadsheet-test-commands.ts');
+      const { dispatchCreateTableCommand } = await import('/src/test-utils/spreadsheet-test-commands.ts');
+      const { dispatchFilterHeaderMenuCommand } = await import('/src/test-utils/spreadsheet-test-commands.ts');
+      const { dispatchToolbarTableCommand } = await import('/src/test-utils/spreadsheet-test-commands.ts');
       const createTableFromReference = (reference, hasHeaders) =>
         dispatchCreateTableCommand({ kind: 'createTableFromReference', reference, hasHeaders });
       const setTableTotalRow = (tableId, value) =>
@@ -239,9 +239,9 @@ test("restores table metadata after a real browser reload", async () => {
       view,
       `(async () => {
         const { useSpreadsheetStore } = await import('/src/store/spreadsheet-store.ts');
-      const { getActiveSheet, getCellData, setCellInput } = await import('/src/store/cell-model.ts');
-      const { setActiveCell, setSelection } = await import('/src/store/selection-model.ts');
-      const { setTableColumnTotal } = await import('/src/store/table-structure-model.ts');
+      const { getActiveSheet, getCellData, setCellInput } = await import('/src/test-utils/spreadsheet-test-commands.ts');
+      const { setActiveCell, setSelection } = await import('/src/test-utils/spreadsheet-test-commands.ts');
+      const { setTableColumnTotal } = await import('/src/test-utils/spreadsheet-test-commands.ts');
         const state = useSpreadsheetStore.getState();
         const table = Object.values(state.tables)[0];
         const toolbarOptions = document.querySelector('[data-testid="toolbar-table-options"]');

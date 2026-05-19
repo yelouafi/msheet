@@ -12,17 +12,17 @@ import {
 import { SettingsModal } from "./toolbar-settings-modal";
 import { useUiStrings } from "./ui-i18n";
 import type {
-  ToolbarActionsStoreBridge,
-  ToolbarClearStoreBridge,
-  ToolbarFilterStoreBridge,
-  ToolbarFreezePaneStoreBridge,
-  ToolbarMergeStoreBridge,
-  ToolbarSettingsStoreBridge,
-  ToolbarTableStoreBridge,
-} from "./use-toolbar-actions-store-bridge";
+  ToolbarActionsModel,
+  ToolbarClearModel,
+  ToolbarFilterModel,
+  ToolbarFreezePaneModel,
+  ToolbarMergeModel,
+  ToolbarSettingsModel,
+  ToolbarTableModel,
+} from "./use-toolbar-actions-model";
 
 interface ToolbarActionsSectionProps {
-  model: ToolbarActionsStoreBridge;
+  model: ToolbarActionsModel;
   onCreateTable: () => void;
   onFind: () => void;
 }
@@ -41,27 +41,27 @@ export function ToolbarActionsSection({
   const {
     isEditing,
   } = viewModel;
-  const clear: ToolbarClearStoreBridge = {
+  const clear: ToolbarClearModel = {
     ...viewModel.clear,
     ...actions.clear,
   };
-  const filter: ToolbarFilterStoreBridge = {
+  const filter: ToolbarFilterModel = {
     ...viewModel.filter,
     ...actions.filter,
   };
-  const freeze: ToolbarFreezePaneStoreBridge = {
+  const freeze: ToolbarFreezePaneModel = {
     ...viewModel.freeze,
     ...actions.freeze,
   };
-  const merge: ToolbarMergeStoreBridge = {
+  const merge: ToolbarMergeModel = {
     ...viewModel.merge,
     ...actions.merge,
   };
-  const settings: ToolbarSettingsStoreBridge = {
+  const settings: ToolbarSettingsModel = {
     ...viewModel.settings,
     ...actions.settings,
   };
-  const table: ToolbarTableStoreBridge = {
+  const table: ToolbarTableModel = {
     ...viewModel.table,
     ...actions.table,
   };

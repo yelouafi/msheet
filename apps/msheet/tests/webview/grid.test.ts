@@ -33,9 +33,9 @@ async function clickCellThroughGridPointerHandler(
     }
 
     const { useSpreadsheetStore } = await import('/src/store/spreadsheet-store.ts');
-      const { getActiveSheet, getCellData, setCellInput } = await import('/src/store/cell-model.ts');
-      const { setActiveCell, setSelection } = await import('/src/store/selection-model.ts');
-      const { setTableColumnTotal } = await import('/src/store/table-structure-model.ts');
+      const { getActiveSheet, getCellData, setCellInput } = await import('/src/test-utils/spreadsheet-test-commands.ts');
+      const { setActiveCell, setSelection } = await import('/src/test-utils/spreadsheet-test-commands.ts');
+      const { setTableColumnTotal } = await import('/src/test-utils/spreadsheet-test-commands.ts');
     const sheet = getActiveSheet();
     const surfaceRect = surface.getBoundingClientRect();
     const frozenColumns = sheet.frozenColumns ?? 0;
@@ -597,9 +597,9 @@ test("clips scrolled body borders at frozen pane boundaries", async () => {
     );
     await view.evaluate(`(async () => {
       const { useSpreadsheetStore } = await import('/src/store/spreadsheet-store.ts');
-      const { getActiveSheet, getCellData, setCellInput } = await import('/src/store/cell-model.ts');
-      const { setActiveCell, setSelection } = await import('/src/store/selection-model.ts');
-      const { setTableColumnTotal } = await import('/src/store/table-structure-model.ts');
+      const { getActiveSheet, getCellData, setCellInput } = await import('/src/test-utils/spreadsheet-test-commands.ts');
+      const { setActiveCell, setSelection } = await import('/src/test-utils/spreadsheet-test-commands.ts');
+      const { setTableColumnTotal } = await import('/src/test-utils/spreadsheet-test-commands.ts');
       setActiveCell({ row: 0, col: 0 });
     })()`);
     await waitForActiveCellLabel(view, "A1");
@@ -688,10 +688,10 @@ test("keeps frozen panes interactive after scrolling in a real browser", async (
 
     await view.evaluate(`(async () => {
       const { useSpreadsheetStore } = await import('/src/store/spreadsheet-store.ts');
-      const { getActiveSheet, getCellData, setCellInput } = await import('/src/store/cell-model.ts');
-      const { setActiveCell, setSelection } = await import('/src/store/selection-model.ts');
-      const { setTableColumnTotal } = await import('/src/store/table-structure-model.ts');
-      const { dispatchToolbarFreezePaneCommand } = await import('/src/store/toolbar-actions-model.ts');
+      const { getActiveSheet, getCellData, setCellInput } = await import('/src/test-utils/spreadsheet-test-commands.ts');
+      const { setActiveCell, setSelection } = await import('/src/test-utils/spreadsheet-test-commands.ts');
+      const { setTableColumnTotal } = await import('/src/test-utils/spreadsheet-test-commands.ts');
+      const { dispatchToolbarFreezePaneCommand } = await import('/src/test-utils/spreadsheet-test-commands.ts');
       setActiveCell({ row: 2, col: 1 });
       dispatchToolbarFreezePaneCommand({ kind: 'freezePanesAtActiveCell' });
     })()`);
@@ -699,9 +699,9 @@ test("keeps frozen panes interactive after scrolling in a real browser", async (
       view,
       `(async () => {
         const { useSpreadsheetStore } = await import('/src/store/spreadsheet-store.ts');
-      const { getActiveSheet, getCellData, setCellInput } = await import('/src/store/cell-model.ts');
-      const { setActiveCell, setSelection } = await import('/src/store/selection-model.ts');
-      const { setTableColumnTotal } = await import('/src/store/table-structure-model.ts');
+      const { getActiveSheet, getCellData, setCellInput } = await import('/src/test-utils/spreadsheet-test-commands.ts');
+      const { setActiveCell, setSelection } = await import('/src/test-utils/spreadsheet-test-commands.ts');
+      const { setTableColumnTotal } = await import('/src/test-utils/spreadsheet-test-commands.ts');
         const sheet = getActiveSheet();
         return JSON.stringify({
           rows: sheet.frozenRows,
@@ -734,9 +734,9 @@ test("keeps frozen panes interactive after scrolling in a real browser", async (
     );
     await view.evaluate(`(async () => {
       const { useSpreadsheetStore } = await import('/src/store/spreadsheet-store.ts');
-      const { getActiveSheet, getCellData, setCellInput } = await import('/src/store/cell-model.ts');
-      const { setActiveCell, setSelection } = await import('/src/store/selection-model.ts');
-      const { setTableColumnTotal } = await import('/src/store/table-structure-model.ts');
+      const { getActiveSheet, getCellData, setCellInput } = await import('/src/test-utils/spreadsheet-test-commands.ts');
+      const { setActiveCell, setSelection } = await import('/src/test-utils/spreadsheet-test-commands.ts');
+      const { setTableColumnTotal } = await import('/src/test-utils/spreadsheet-test-commands.ts');
       setActiveCell({ row: 0, col: 0 });
     })()`);
     await waitForActiveCellLabel(view, "A1");
@@ -784,10 +784,10 @@ test("keeps frozen panes visually pinned during virtual scrolling", async () => 
 
     await view.evaluate(`(async () => {
       const { useSpreadsheetStore } = await import('/src/store/spreadsheet-store.ts');
-      const { getActiveSheet, getCellData, setCellInput } = await import('/src/store/cell-model.ts');
-      const { setActiveCell, setSelection } = await import('/src/store/selection-model.ts');
-      const { setTableColumnTotal } = await import('/src/store/table-structure-model.ts');
-      const { dispatchToolbarFreezePaneCommand } = await import('/src/store/toolbar-actions-model.ts');
+      const { getActiveSheet, getCellData, setCellInput } = await import('/src/test-utils/spreadsheet-test-commands.ts');
+      const { setActiveCell, setSelection } = await import('/src/test-utils/spreadsheet-test-commands.ts');
+      const { setTableColumnTotal } = await import('/src/test-utils/spreadsheet-test-commands.ts');
+      const { dispatchToolbarFreezePaneCommand } = await import('/src/test-utils/spreadsheet-test-commands.ts');
       setActiveCell({ row: 2, col: 1 });
       dispatchToolbarFreezePaneCommand({ kind: 'freezePanesAtActiveCell' });
     })()`);

@@ -1,15 +1,15 @@
 import { useUiStrings } from "./ui-i18n";
 import { ConditionalFormatRuleFormFields } from "./conditional-format-rule-form-fields";
 import { ConditionalFormatRulesList } from "./conditional-format-rules-list";
-import { useConditionalFormatPanelModelStoreBridge } from "./use-conditional-format-panel-model-store-bridge";
+import { useConditionalFormatPanelModel } from "./use-conditional-format-panel-model";
 import { useConditionalFormatReferenceEditing } from "./use-conditional-format-reference-editing";
-import { useConditionalFormatRuleCommandStoreBridge } from "./use-conditional-format-rule-command-store-bridge";
+import { useConditionalFormatRuleCommandModel } from "./use-conditional-format-rule-command-model";
 import { useConditionalFormatRuleEditor } from "./use-conditional-format-rule-editor";
 import { useConditionalFormatRuleForm } from "./use-conditional-format-rule-form";
 import { useConditionalFormatRuleOptions } from "./use-conditional-format-rule-options";
 import { useConditionalFormatRulesPanel } from "./use-conditional-format-rules-panel";
-import { useConditionalFormatSessionStoreBridge } from "./use-conditional-format-session-store-bridge";
-import { useConditionalFormatSelectionStoreBridge } from "./use-conditional-format-selection-store-bridge";
+import { useConditionalFormatSessionModel } from "./use-conditional-format-session-model";
+import { useConditionalFormatSelectionModel } from "./use-conditional-format-selection-model";
 
 interface ConditionalFormatPanelProps {
   onClose: () => void;
@@ -17,15 +17,15 @@ interface ConditionalFormatPanelProps {
 
 export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps) {
   const { t } = useUiStrings();
-  const panelModelStore = useConditionalFormatPanelModelStoreBridge();
-  const conditionalFormatSession = useConditionalFormatSessionStoreBridge();
-  const ruleCommandStore = useConditionalFormatRuleCommandStoreBridge();
+  const panelModel = useConditionalFormatPanelModel();
+  const conditionalFormatSession = useConditionalFormatSessionModel();
+  const ruleCommandModel = useConditionalFormatRuleCommandModel();
   const {
     allRules,
     customColors,
     formatSettings,
     rangeSeparator,
-  } = panelModelStore.viewModel;
+  } = panelModel.viewModel;
   const {
     addConditionalFormatRule,
     clearAllConditionalFormatRules,
@@ -35,8 +35,8 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
     moveConditionalFormatRule,
     rememberCustomColor,
     updateConditionalFormatRule,
-  } = ruleCommandStore.actions;
-  const selectionStore = useConditionalFormatSelectionStoreBridge(rangeSeparator);
+  } = ruleCommandModel.actions;
+  const selectionStore = useConditionalFormatSelectionModel(rangeSeparator);
   const ruleForm = useConditionalFormatRuleForm({
     allRules,
     conditionalFormatSession,

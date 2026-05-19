@@ -1,5 +1,5 @@
 import { useCallback, type KeyboardEvent as ReactKeyboardEvent } from "react";
-import type { EditorKeyboardActions } from "../store/editor-keyboard-model";
+import type { EditorKeyboardActions } from "./spreadsheet-editor-actions";
 
 interface UseFormulaBarKeyboardHandlersOptions {
   keyboardActions: EditorKeyboardActions;

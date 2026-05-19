@@ -362,13 +362,7 @@ const appUiFacadeRules = [
     name: "app store runtime composition boundary",
     reason: "should compose engine/session/interaction through apps/msheet/src/store/spreadsheet-runtime.ts.",
     files: [
-      "apps/msheet/src/store/cell-model.ts",
-      "apps/msheet/src/store/clipboard-model.ts",
-      "apps/msheet/src/store/filter-header-menu-command-model.ts",
-      "apps/msheet/src/store/selection-model.ts",
       "apps/msheet/src/store/spreadsheet-store.ts",
-      "apps/msheet/src/store/structure-model.ts",
-      "apps/msheet/src/store/table-structure-model.ts",
     ],
     forbiddenImports: [
       "@msheet/formula-packs-full-preset",
@@ -403,7 +397,6 @@ const appUiFacadeRules = [
       "apps/msheet/src/store/spreadsheet-runtime.ts",
     ],
     forbiddenImports: [
-      "./conditional-format-helpers",
       "./grid-read-model",
       "./selectors",
       "./spreadsheet-store",

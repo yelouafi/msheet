@@ -1,15 +1,15 @@
 import { useState, useRef } from "react";
 import { useUiStrings } from "./ui-i18n";
-import { useSheetTabsStoreBridge } from "./use-sheet-tabs-store-bridge";
+import { useSheetTabsModel } from "./use-sheet-tabs-model";
 
 export function SheetTabs() {
   const {
     actions,
     viewModel,
-  } = useSheetTabsStoreBridge();
+  } = useSheetTabsModel();
   const {
     activeSheetId,
-    sheetNames,
+    sheetTabs,
   } = viewModel;
   const {
     dispatchCommand,
@@ -21,7 +21,7 @@ export function SheetTabs() {
 
   return (
     <div className="flex items-center h-[30px] bg-gray-100 border-t border-gray-300 px-1 gap-1">
-      {sheetNames.map(({ id, name }) => (
+      {sheetTabs.map(({ id, name }) => (
         <div
           key={id}
           data-testid="sheet-tab"
@@ -35,7 +35,7 @@ export function SheetTabs() {
           }}
           onContextMenu={(e) => {
             e.preventDefault();
-            if (sheetNames.length > 1 && confirm(t("sheet.deleteConfirm", { name }))) {
+            if (sheetTabs.length > 1 && confirm(t("sheet.deleteConfirm", { name }))) {
               dispatchCommand({ kind: "removeSheet", sheetId: id });
             }
           }}

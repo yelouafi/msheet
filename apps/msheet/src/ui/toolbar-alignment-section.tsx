@@ -8,10 +8,10 @@ import {
 } from "./toolbar-primitives";
 import { WrapPicker } from "./toolbar-wrap-picker";
 import { useUiStrings } from "./ui-i18n";
-import type { ToolbarFormattingStoreBridge } from "./use-toolbar-formatting-store-bridge";
+import type { ToolbarFormattingModel } from "./use-toolbar-formatting-model";
 
 interface ToolbarAlignmentSectionProps {
-  formatting: ToolbarFormattingStoreBridge;
+  formatting: ToolbarFormattingModel;
 }
 
 export function ToolbarAlignmentSection({

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ConditionalFormatRule, SelectionRange } from "./spreadsheet-ui-session";
 import type { ConditionalFormatRuleScope } from "./conditional-format-rules-list";
-import type { ConditionalFormatSelectionStoreBridge } from "./use-conditional-format-selection-store-bridge";
+import type { ConditionalFormatSelectionModel } from "./use-conditional-format-selection-model";
 import { useUiStrings } from "./ui-i18n";
 
 interface UseConditionalFormatRulesPanelArgs {
@@ -13,7 +13,7 @@ interface UseConditionalFormatRulesPanelArgs {
     rules: ConditionalFormatRule[],
     ranges: SelectionRange[],
   ) => boolean;
-  selectionStore: ConditionalFormatSelectionStoreBridge;
+  selectionStore: ConditionalFormatSelectionModel;
 }
 
 export function useConditionalFormatRulesPanel({
