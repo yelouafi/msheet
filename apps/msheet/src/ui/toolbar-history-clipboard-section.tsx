@@ -4,6 +4,10 @@ import {
   RedoIcon,
   UndoIcon,
 } from "./icons";
+import {
+  readTextFromBrowserClipboard,
+  writeTextToBrowserClipboard,
+} from "./clipboard-commands";
 import { PasteSpecialPicker } from "./toolbar-paste-special-picker";
 import {
   Separator,
@@ -11,6 +15,7 @@ import {
 } from "./toolbar-primitives";
 import { useUiStrings } from "./ui-i18n";
 import type { ToolbarHistoryClipboardModel } from "./use-toolbar-history-clipboard-model";
+import { useGridFocusReturn } from "./use-grid-focus-return";
 
 interface ToolbarHistoryClipboardSectionProps {
   model: ToolbarHistoryClipboardModel;
@@ -20,36 +25,71 @@ export function ToolbarHistoryClipboardSection({
   model,
 }: ToolbarHistoryClipboardSectionProps) {
   const { t } = useUiStrings();
+  const returnFocusToGrid = useGridFocusReturn();
   const {
-    actions,
+    commands,
     viewModel,
   } = model;
   const {
     hasClipboard,
     isEditing,
   } = viewModel;
+  const dispatchAndReturnFocus = (command: Parameters<typeof commands.dispatchCommand>[0]) => {
+    const result = commands.dispatchCommand(command);
+    if (result.handled) returnFocusToGrid();
+    return result;
+  };
+  const copy = () => {
+    const result = dispatchAndReturnFocus(commands.copyCommand);
+    if (result.clipboardText !== undefined) {
+      writeTextToBrowserClipboard(result.clipboardText);
+    }
+  };
+  const cut = () => {
+    const result = dispatchAndReturnFocus(commands.cutCommand);
+    if (result.clipboardText !== undefined) {
+      writeTextToBrowserClipboard(result.clipboardText);
+    }
+  };
+  const paste = () => {
+    const result = commands.dispatchCommand(commands.pasteCommand);
+    if (result.handled) {
+      returnFocusToGrid();
+      return;
+    }
+    readTextFromBrowserClipboard((text) => {
+      commands.dispatchCommand(commands.createPasteTextCommand(text));
+    });
+    returnFocusToGrid();
+  };
 
   return (
     <>
-      <ToolButton title={`${t("toolbar.undo")} (Ctrl+Z)`} onClick={actions.undo}>
+      <ToolButton
+        title={`${t("toolbar.undo")} (Ctrl+Z)`}
+        onClick={() => dispatchAndReturnFocus(commands.undoCommand)}
+      >
         <UndoIcon />
       </ToolButton>
-      <ToolButton title={`${t("toolbar.redo")} (Ctrl+Shift+Z)`} onClick={actions.redo}>
+      <ToolButton
+        title={`${t("toolbar.redo")} (Ctrl+Shift+Z)`}
+        onClick={() => dispatchAndReturnFocus(commands.redoCommand)}
+      >
         <RedoIcon />
       </ToolButton>
       <Separator />
 
-      <ToolButton title={t("toolbar.copy")} onClick={actions.copy} disabled={isEditing}>
+      <ToolButton title={t("toolbar.copy")} onClick={copy} disabled={isEditing}>
         <CopyIcon />
       </ToolButton>
-      <ToolButton title={t("toolbar.cut")} onClick={actions.cut} disabled={isEditing}>
+      <ToolButton title={t("toolbar.cut")} onClick={cut} disabled={isEditing}>
         <CutIcon />
       </ToolButton>
       <PasteSpecialPicker
         disabled={isEditing}
         canPasteSpecial={hasClipboard}
-        onPaste={actions.paste}
-        onPasteSpecial={actions.pasteSpecial}
+        onPaste={paste}
+        onPasteSpecial={(mode) => dispatchAndReturnFocus(commands.createPasteSpecialCommand(mode))}
       />
       <Separator />
     </>

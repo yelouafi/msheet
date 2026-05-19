@@ -71,6 +71,63 @@ describe("SpreadsheetSession package", () => {
     expect(cellValue(engine, session, 0, 0)).toBe(50);
   });
 
+  it("dispatches editor command descriptors", () => {
+    session.copy();
+    expect(session.getState().clipboardOverlayVisible).toBe(true);
+
+    expect(session.dispatchEditorCommand({
+      kind: "startEditing",
+      initialValue: "draft",
+    })).toEqual({ handled: true });
+    expect(session.getState()).toMatchObject({
+      editingCell: { row: 0, col: 0 },
+      editValue: "draft",
+      editorSelectionStart: 5,
+      editorSelectionEnd: 5,
+      clipboardOverlayVisible: false,
+    });
+
+    expect(session.dispatchEditorCommand({
+      kind: "updateEditValue",
+      value: "draft text",
+      selectionStart: 5,
+      selectionEnd: 10,
+    })).toEqual({ handled: true });
+    expect(session.getState()).toMatchObject({
+      editValue: "draft text",
+      editorSelectionStart: 5,
+      editorSelectionEnd: 10,
+      formulaAutocompleteIndex: 0,
+    });
+
+    expect(session.dispatchEditorCommand({
+      kind: "setEditorSelection",
+      start: 5,
+      end: 10,
+    })).toEqual({ handled: false });
+
+    expect(session.dispatchEditorCommand({
+      kind: "setFormulaSignatureOptionIndex",
+      index: 3,
+    })).toEqual({ handled: true });
+    expect(session.getState()).toMatchObject({
+      formulaAutocompleteIndex: -1,
+      formulaSignatureOptionIndex: 3,
+    });
+
+    expect(session.dispatchEditorCommand({ kind: "commitEdit" })).toEqual({
+      handled: true,
+    });
+    expect(cellValue(engine, session, 0, 0)).toBe("draft text");
+    expect(session.dispatchEditorCommand({ kind: "commitEdit" })).toEqual({
+      handled: false,
+    });
+    expect(session.dispatchEditorCommand({
+      kind: "applyFormulaAutocomplete",
+      index: "0",
+    })).toEqual({ handled: false });
+  });
+
   it("exposes display settings from the backing engine", () => {
     const engine = new SpreadsheetEngine({
       persistence: null,
@@ -150,6 +207,41 @@ describe("SpreadsheetSession package", () => {
         activeTable: null,
       },
     });
+  });
+
+  it("dispatches toolbar settings command descriptors", () => {
+    session.copy();
+    expect(session.getState().clipboardOverlayVisible).toBe(true);
+
+    expect(session.dispatchToolbarSettingsCommand({
+      kind: "setToolbarSettings",
+      settings: {
+        currencySymbol: "€",
+        dateOrderPreference: "dmy",
+        decimalSeparator: ",",
+        functionLanguage: "fr",
+        locale: "fr-FR",
+        thousandsSeparator: " ",
+      },
+    })).toBe(true);
+
+    expect(session.getToolbarActionsViewModel().settings.settings).toEqual({
+      currencySymbol: "€",
+      dateOrderPreference: "dmy",
+      decimalSeparator: ",",
+      functionLanguage: "fr",
+      locale: "fr-FR",
+      thousandsSeparator: " ",
+    });
+    expect(session.getState().clipboardOverlayVisible).toBe(false);
+    expect(session.dispatchToolbarSettingsCommand({
+      kind: "setToolbarSettings",
+      settings: { functionLanguage: "es" },
+    })).toBe(false);
+    expect(session.dispatchToolbarSettingsCommand({
+      kind: "setToolbarSettings",
+      settings: {},
+    })).toBe(false);
   });
 
   it("derives and dispatches toolbar freeze-pane command descriptors", () => {
@@ -773,6 +865,25 @@ describe("SpreadsheetSession package", () => {
       textColor: "#123456",
       wrapStyle: "wrap",
     });
+  });
+
+  it("dispatches custom color command descriptors", () => {
+    session.copy();
+    expect(session.getState().clipboardOverlayVisible).toBe(true);
+
+    expect(session.dispatchCustomColorCommand({
+      kind: "rememberCustomColor",
+      color: "#ABCDEF",
+    })).toBe(true);
+
+    expect(session.getToolbarFormattingViewModel().formatting.customColors).toEqual([
+      "#abcdef",
+    ]);
+    expect(session.getState().clipboardOverlayVisible).toBe(false);
+    expect(session.dispatchCustomColorCommand({
+      kind: "rememberCustomColor",
+      color: 123,
+    })).toBe(false);
   });
 
   it("dispatches toolbar text-style command descriptors", () => {
@@ -1441,6 +1552,53 @@ describe("SpreadsheetSession package", () => {
       ],
     });
     expect(session.getState().clipboardOverlayVisible).toBe(false);
+  });
+
+  it("dispatches toolbar history and clipboard command descriptors", () => {
+    const sheetId = activeSheetId(session);
+    engine.setCellInput(sheetId, 0, 0, "A");
+
+    session.setActiveCell({ row: 0, col: 0 });
+    expect(session.dispatchToolbarHistoryClipboardCommand({ kind: "copy" })).toEqual({
+      clipboardText: "A",
+      handled: true,
+    });
+    expect(session.getState()).toMatchObject({
+      clipboardMode: "copy",
+      clipboardOverlayVisible: true,
+    });
+
+    session.setActiveCell({ row: 1, col: 0 });
+    expect(session.dispatchToolbarHistoryClipboardCommand({ kind: "paste" })).toEqual({
+      handled: true,
+    });
+    expect(cellValue(engine, session, 1, 0)).toBe("A");
+    expect(session.getState().clipboardOverlayVisible).toBe(false);
+
+    session.setActiveCell({ row: 2, col: 0 });
+    expect(session.dispatchToolbarHistoryClipboardCommand({
+      kind: "pasteText",
+      text: "B",
+    })).toEqual({ handled: true });
+    expect(cellValue(engine, session, 2, 0)).toBe("B");
+
+    expect(session.dispatchToolbarHistoryClipboardCommand({ kind: "undo" })).toEqual({
+      handled: true,
+    });
+    expect(cellValue(engine, session, 2, 0)).toBeNull();
+    expect(session.dispatchToolbarHistoryClipboardCommand({ kind: "redo" })).toEqual({
+      handled: true,
+    });
+    expect(cellValue(engine, session, 2, 0)).toBe("B");
+
+    session.startEditing("=");
+    expect(session.dispatchToolbarHistoryClipboardCommand({ kind: "copy" })).toEqual({
+      handled: false,
+    });
+    expect(session.dispatchToolbarHistoryClipboardCommand({
+      kind: "pasteSpecial",
+      mode: "unsupported",
+    })).toEqual({ handled: false });
   });
 
   it("cuts and pastes across sheets", () => {

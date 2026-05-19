@@ -33,7 +33,6 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
     deleteConditionalFormatRule,
     duplicateConditionalFormatRule,
     moveConditionalFormatRule,
-    rememberCustomColor,
     updateConditionalFormatRule,
   } = ruleCommandModel.actions;
   const selectionStore = useConditionalFormatSelectionModel(rangeSeparator);
@@ -101,7 +100,7 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
     addConditionalFormatRule,
     clearReferenceTarget,
     closeRulesMenu,
-    rememberCustomColor,
+    customColorCommands: ruleCommandModel.customColorCommands,
     resolveRuleFamilyOperator,
     ruleForm,
     updateConditionalFormatRule,

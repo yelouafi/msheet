@@ -15,6 +15,7 @@ import type {
   SpreadsheetToolbarMergeViewModel,
   SpreadsheetToolbarTableCommand,
   SpreadsheetToolbarTableViewModel,
+  SpreadsheetToolbarSettingsCommand,
 } from "./spreadsheet-ui-session";
 import {
   getDisplayLanguage,
@@ -68,8 +69,9 @@ export interface ToolbarSettingsViewModel {
 }
 
 export interface ToolbarSettingsActions {
+  createSetSettingsCommand: (settings: Partial<SpreadsheetSettings>) => SpreadsheetToolbarSettingsCommand;
+  dispatchCommand: (command: SpreadsheetToolbarSettingsCommand) => boolean;
   setDisplayLanguage: (value: DisplayLanguageSetting) => void;
-  setSettings: (settings: Partial<SpreadsheetSettings>) => void;
 }
 
 export type ToolbarSettingsModel = ToolbarSettingsViewModel & ToolbarSettingsActions;
@@ -146,17 +148,25 @@ function dispatchWithGridFocus(
   return result;
 }
 
+function createSetSettingsCommand(
+  settings: Partial<SpreadsheetSettings>,
+): SpreadsheetToolbarSettingsCommand {
+  return {
+    kind: "setToolbarSettings",
+    settings,
+  };
+}
+
 export function useToolbarActionsModel(): ToolbarActionsModel {
   const returnFocusToGrid = useGridFocusReturn();
   const viewModel = useFocusedExternalModel(
     subscribeToolbarActionsViewModel,
     createToolbarActionsViewModel,
   );
-  const setSettings = useCallback((settings: Partial<SpreadsheetSettings>) => {
-    const session = getSession();
-    session.setSettings(settings);
-    session.dismissClipboardOverlay();
-  }, []);
+  const dispatchSettingsCommand = useCallback(
+    (command: SpreadsheetToolbarSettingsCommand) => getSession().dispatchToolbarSettingsCommand(command),
+    [],
+  );
   const actions = useMemo<ToolbarActions>(() => ({
     clear: {
       dispatchCommand: (command) => dispatchWithGridFocus(
@@ -183,8 +193,9 @@ export function useToolbarActionsModel(): ToolbarActionsModel {
       ),
     },
     settings: {
+      createSetSettingsCommand,
+      dispatchCommand: dispatchSettingsCommand,
       setDisplayLanguage,
-      setSettings,
     },
     table: {
       dispatchCommand: (command) => dispatchWithGridFocus(
@@ -192,7 +203,7 @@ export function useToolbarActionsModel(): ToolbarActionsModel {
         returnFocusToGrid,
       ),
     },
-  }), [returnFocusToGrid, setSettings]);
+  }), [dispatchSettingsCommand, returnFocusToGrid]);
 
   return {
     actions,

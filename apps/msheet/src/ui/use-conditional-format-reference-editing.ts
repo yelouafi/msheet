@@ -210,15 +210,21 @@ export function useConditionalFormatReferenceEditing({
 
   useEffect(() => {
     if (activeReferenceHighlightSource) {
-      conditionalFormatSession.setReferenceHighlightSource(activeReferenceHighlightSource);
+      conditionalFormatSession.dispatchReferenceHighlightCommand(
+        conditionalFormatSession.createSetReferenceHighlightCommand(activeReferenceHighlightSource),
+      );
       return;
     }
 
-    conditionalFormatSession.clearReferenceHighlightSource();
+    conditionalFormatSession.dispatchReferenceHighlightCommand(
+      conditionalFormatSession.clearReferenceHighlightCommand,
+    );
   }, [activeReferenceHighlightSource, conditionalFormatSession]);
 
   useEffect(() => () => {
-    conditionalFormatSession.clearReferenceHighlightSource();
+    conditionalFormatSession.dispatchReferenceHighlightCommand(
+      conditionalFormatSession.clearReferenceHighlightCommand,
+    );
   }, [conditionalFormatSession]);
 
   useEffect(() => {

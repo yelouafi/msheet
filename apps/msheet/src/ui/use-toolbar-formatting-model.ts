@@ -2,6 +2,7 @@ import {
   useMemo,
 } from "react";
 import type {
+  SpreadsheetCustomColorCommand,
   SpreadsheetToolbarBorderCommand,
   SpreadsheetToolbarFormattingCommand,
   SpreadsheetToolbarFormattingModel as SpreadsheetToolbarFormattingViewModel,
@@ -16,8 +17,9 @@ import {
 import { useGridFocusReturn } from "./use-grid-focus-return";
 
 export interface ToolbarFormattingActions {
+  createRememberCustomColorCommand: (color: string) => SpreadsheetCustomColorCommand;
+  dispatchCustomColorCommand: (command: SpreadsheetCustomColorCommand) => boolean;
   dispatchCommand: (command: SpreadsheetToolbarFormattingCommand) => boolean;
-  rememberCustomColor: (color: string) => void;
 }
 
 export interface ToolbarBorderActions {
@@ -45,10 +47,11 @@ function createToolbarFormattingViewModel(): SpreadsheetToolbarFormattingViewMod
   return getSession().getToolbarFormattingViewModel();
 }
 
-function rememberCustomColor(color: string): void {
-  const session = getSession();
-  session.rememberCustomColor(color);
-  session.dismissClipboardOverlay();
+function createRememberCustomColorCommand(color: string): SpreadsheetCustomColorCommand {
+  return {
+    kind: "rememberCustomColor",
+    color,
+  };
 }
 
 export function useToolbarFormattingModel(): ToolbarFormattingModel {
@@ -58,12 +61,13 @@ export function useToolbarFormattingModel(): ToolbarFormattingModel {
     createToolbarFormattingViewModel,
   );
   const focusedFormatting = useMemo<ToolbarFormattingActions>(() => ({
+    createRememberCustomColorCommand,
+    dispatchCustomColorCommand: (command) => getSession().dispatchCustomColorCommand(command),
     dispatchCommand: (command) => {
       const result = getSession().dispatchToolbarFormattingCommand(command);
       if (result) returnFocusToGrid();
       return result;
     },
-    rememberCustomColor,
   }), [returnFocusToGrid]);
   const focusedBorder = useMemo<ToolbarBorderActions>(() => ({
     dispatchCommand: (command) => {

@@ -3,6 +3,7 @@ import type {
   ConditionalFormatCondition,
   ConditionalFormatRule,
   SelectionRange,
+  SpreadsheetCustomColorCommand,
 } from "./spreadsheet-ui-session";
 import type {
   ConditionalFormatConditionOption,
@@ -23,7 +24,10 @@ interface UseConditionalFormatRuleEditorArgs {
   ) => boolean;
   clearReferenceTarget: () => void;
   closeRulesMenu: () => void;
-  rememberCustomColor: (color: string) => void;
+  customColorCommands: {
+    createRememberCustomColorCommand: (color: string) => SpreadsheetCustomColorCommand;
+    dispatchCommand: (command: SpreadsheetCustomColorCommand) => boolean;
+  };
   resolveRuleFamilyOperator: (
     groupId: RulePickerGroupId,
   ) => ConditionalFormatConditionOption | null;
@@ -41,7 +45,7 @@ export function useConditionalFormatRuleEditor({
   addConditionalFormatRule,
   clearReferenceTarget,
   closeRulesMenu,
-  rememberCustomColor,
+  customColorCommands,
   resolveRuleFamilyOperator,
   ruleForm,
   updateConditionalFormatRule,
@@ -134,6 +138,12 @@ export function useConditionalFormatRuleEditor({
     if (added) {
       closeForm();
     }
+  };
+
+  const rememberCustomColor = (color: string) => {
+    customColorCommands.dispatchCommand(
+      customColorCommands.createRememberCustomColorCommand(color),
+    );
   };
 
   const formActions: ConditionalFormatRuleFormActions = {

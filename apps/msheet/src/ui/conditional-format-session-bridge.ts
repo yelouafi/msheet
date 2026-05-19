@@ -3,6 +3,7 @@ import type {
   FormulaReferenceEditInput,
   FormulaReferenceEditOutput,
   SelectionRange,
+  SpreadsheetReferenceHighlightCommand,
   SpreadsheetReferenceHighlightSource,
 } from "./spreadsheet-ui-session";
 
@@ -31,10 +32,13 @@ export interface ConditionalFormatSessionBridge extends ConditionalFormatFormula
     rules: ConditionalFormatRule[],
     ranges: SelectionRange[],
   ) => boolean;
-  setReferenceHighlightSource: (
+  createSetReferenceHighlightCommand: (
     source: SpreadsheetReferenceHighlightSource,
-  ) => void;
-  clearReferenceHighlightSource: () => void;
+  ) => SpreadsheetReferenceHighlightCommand;
+  clearReferenceHighlightCommand: SpreadsheetReferenceHighlightCommand;
+  dispatchReferenceHighlightCommand: (
+    command: SpreadsheetReferenceHighlightCommand,
+  ) => boolean;
   startFormulaReferenceEdit: (
     input: FormulaReferenceEditInput,
   ) => FormulaReferenceEditOutput;

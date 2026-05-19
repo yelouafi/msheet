@@ -6,6 +6,7 @@ import type {
   FormulaReferenceEditInput,
   FormulaReferenceEditOutput,
   SelectionRange,
+  SpreadsheetReferenceHighlightCommand,
   SpreadsheetReferenceHighlightSource,
 } from "./spreadsheet-ui-session";
 import {
@@ -76,14 +77,19 @@ function startConditionalFormulaReferenceEdit(
   return getSession().startConditionalFormulaReferenceEdit(input);
 }
 
-function setConditionalFormatReferenceHighlightSource(
+function createSetConditionalFormatReferenceHighlightCommand(
   source: SpreadsheetReferenceHighlightSource,
-): void {
-  getSession().setReferenceHighlightSource(source);
+): SpreadsheetReferenceHighlightCommand {
+  return {
+    kind: "setReferenceHighlightSource",
+    source,
+  };
 }
 
-function clearConditionalFormatReferenceHighlightSource(): void {
-  getSession().clearReferenceHighlightSource("conditionalFormat");
+function dispatchConditionalFormatReferenceHighlightCommand(
+  command: SpreadsheetReferenceHighlightCommand,
+): boolean {
+  return getSession().dispatchReferenceHighlightCommand(command);
 }
 
 export function useConditionalFormatSessionModel(): ConditionalFormatSessionBridge {
@@ -97,8 +103,12 @@ export function useConditionalFormatSessionModel(): ConditionalFormatSessionBrid
       normalizeFormulaInputForUi: normalizeConditionalFormulaInputForUi,
       parseRangeText: parseConditionalFormatRangeText,
       rulesIntersectRanges: conditionalFormatRulesIntersectRanges,
-      setReferenceHighlightSource: setConditionalFormatReferenceHighlightSource,
-      clearReferenceHighlightSource: clearConditionalFormatReferenceHighlightSource,
+      createSetReferenceHighlightCommand: createSetConditionalFormatReferenceHighlightCommand,
+      clearReferenceHighlightCommand: {
+        kind: "clearReferenceHighlightSource",
+        sourceKind: "conditionalFormat",
+      },
+      dispatchReferenceHighlightCommand: dispatchConditionalFormatReferenceHighlightCommand,
       startFormulaReferenceEdit: startConditionalFormulaReferenceEdit,
     }),
     [],

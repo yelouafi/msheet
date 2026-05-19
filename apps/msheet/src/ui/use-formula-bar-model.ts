@@ -18,10 +18,10 @@ import {
   getFormulaAssistModel,
   getFormulaBarDisplayValue,
   setEditorSelection,
-  setEditValue,
   setFormulaAutocompleteIndex,
   setFormulaSignatureOptionIndex,
   startEditing,
+  updateEditValue as dispatchUpdateEditValue,
   type EditorKeyboardActions,
 } from "./spreadsheet-editor-actions";
 import {
@@ -122,15 +122,7 @@ function updateEditValue(
   selectionStart: number,
   selectionEnd: number = selectionStart,
 ): void {
-  const { session } = getBinding();
-  if (!session.getState().editingCell) {
-    startEditing(value);
-  } else {
-    setEditValue(value);
-  }
-
-  setEditorSelection(selectionStart, selectionEnd, true);
-  setFormulaAutocompleteIndex(0);
+  dispatchUpdateEditValue(value, selectionStart, selectionEnd, true);
 }
 
 function dispatchNameBoxCommand(

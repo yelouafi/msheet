@@ -98,7 +98,7 @@ export function ToolbarActionsSection({
           initialDisplayLanguage={settings.displayLanguage}
           onCancel={() => setSettingsOpen(false)}
           onSave={(nextSettings, nextDisplayLanguage) => {
-            settings.setSettings(nextSettings);
+            settings.dispatchCommand(settings.createSetSettingsCommand(nextSettings));
             settings.setDisplayLanguage(nextDisplayLanguage);
             setSettingsOpen(false);
           }}

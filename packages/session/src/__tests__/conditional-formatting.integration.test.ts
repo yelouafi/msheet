@@ -506,11 +506,14 @@ describe("conditional formatting", () => {
         { row: 1, col: 1 },
       ],
     });
-    session.setReferenceHighlightSource({
+    expect(session.dispatchReferenceHighlightCommand({
+      kind: "setReferenceHighlightSource",
+      source: {
       kind: "conditionalFormat",
       target: "applyRange",
       ranges,
-    });
+      },
+    })).toBe(true);
     expect(session.getActiveReferenceHighlights()[0]).toMatchObject({
       label: "A1:B2",
       cells: [
@@ -543,11 +546,14 @@ describe("conditional formatting", () => {
       { row: 1, col: 0 },
       { row: 1, col: 1 },
     ]);
-    session.setReferenceHighlightSource({
+    expect(session.dispatchReferenceHighlightCommand({
+      kind: "setReferenceHighlightSource",
+      source: {
       kind: "conditionalFormat",
       target: "formulaInput",
       input: "=Sales",
-    });
+      },
+    })).toBe(true);
     expect(session.getActiveReferenceHighlights().find((ref) => ref.label === "Sales")?.cells)
       .toEqual([
         { row: 0, col: 0 },
@@ -555,8 +561,19 @@ describe("conditional formatting", () => {
         { row: 1, col: 0 },
         { row: 1, col: 1 },
       ]);
-    session.clearReferenceHighlightSource("conditionalFormat");
+    expect(session.dispatchReferenceHighlightCommand({
+      kind: "clearReferenceHighlightSource",
+      sourceKind: "conditionalFormat",
+    })).toBe(true);
     expect(session.getActiveReferenceHighlights()).toEqual([]);
+    expect(session.dispatchReferenceHighlightCommand({
+      kind: "setReferenceHighlightSource",
+      source: {
+        kind: "conditionalFormat",
+        target: "formulaInput",
+        input: 123,
+      },
+    })).toBe(false);
 
     const inserted = session.startConditionalFormulaReferenceEdit({
       value: "7",

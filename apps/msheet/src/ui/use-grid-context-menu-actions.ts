@@ -33,11 +33,11 @@ function getGridContextMenuClipboardState(): {
 }
 
 function pasteGridContextMenuInternalClipboard(): void {
-  getSession().paste();
+  getSession().dispatchToolbarHistoryClipboardCommand({ kind: "paste" });
 }
 
 function pasteGridContextMenuText(text: string): void {
-  getSession().pasteText(text);
+  getSession().dispatchToolbarHistoryClipboardCommand({ kind: "pasteText", text });
 }
 
 function dispatchGridContextMenuCommand(

@@ -46,6 +46,11 @@ export function ToolbarTextStyleSection({
   const italic = textStyles.get("italic");
   const underline = textStyles.get("underline");
   const strikethrough = textStyles.get("strikethrough");
+  const rememberCustomColor = (color: string) => {
+    formattingModel.dispatchCustomColorCommand(
+      formattingModel.createRememberCustomColorCommand(color),
+    );
+  };
 
   return (
     <>
@@ -95,7 +100,7 @@ export function ToolbarTextStyleSection({
         customColors={formattingModel.customColors}
         icon={<TextColorIcon color={fmt?.textColor} />}
         onChange={(color) => formattingModel.dispatchCommand({ kind: "setTextColor", color })}
-        onRememberCustomColor={formattingModel.rememberCustomColor}
+        onRememberCustomColor={rememberCustomColor}
       />
       <ColorPickerButton
         title={t("toolbar.backgroundColor")}
@@ -111,7 +116,7 @@ export function ToolbarTextStyleSection({
         customColors={formattingModel.customColors}
         icon={<FillColorIcon color={fmt?.bgColor} />}
         onChange={(color) => formattingModel.dispatchCommand({ kind: "setBackgroundColor", color })}
-        onRememberCustomColor={formattingModel.rememberCustomColor}
+        onRememberCustomColor={rememberCustomColor}
       />
       <ToolButton
         title={t("toolbar.conditionalFormatting")}

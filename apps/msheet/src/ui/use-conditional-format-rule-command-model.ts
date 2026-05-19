@@ -6,6 +6,7 @@ import type {
   ConditionalFormatCondition,
   SelectionRange,
   SpreadsheetConditionalFormatRuleCommand,
+  SpreadsheetCustomColorCommand,
 } from "./spreadsheet-ui-session";
 import {
   getSpreadsheetSessionRuntimeBinding,
@@ -21,10 +22,15 @@ function dispatchConditionalFormatRuleCommand(
   return getSession().dispatchConditionalFormatRuleCommand(command);
 }
 
-function rememberCustomColor(color: string): void {
-  const session = getSession();
-  session.rememberCustomColor(color);
-  session.dismissClipboardOverlay();
+function createRememberCustomColorCommand(color: string): SpreadsheetCustomColorCommand {
+  return {
+    kind: "rememberCustomColor",
+    color,
+  };
+}
+
+function dispatchCustomColorCommand(command: SpreadsheetCustomColorCommand): boolean {
+  return getSession().dispatchCustomColorCommand(command);
 }
 
 function addConditionalFormatRule(
@@ -104,12 +110,17 @@ export interface ConditionalFormatRuleCommandActions {
   dispatchCommand: typeof dispatchConditionalFormatRuleCommand;
   duplicateConditionalFormatRule: typeof duplicateConditionalFormatRule;
   moveConditionalFormatRule: typeof moveConditionalFormatRule;
-  rememberCustomColor: typeof rememberCustomColor;
   updateConditionalFormatRule: typeof updateConditionalFormatRule;
+}
+
+export interface ConditionalFormatCustomColorCommands {
+  createRememberCustomColorCommand: typeof createRememberCustomColorCommand;
+  dispatchCommand: typeof dispatchCustomColorCommand;
 }
 
 export interface ConditionalFormatRuleCommandModel {
   actions: ConditionalFormatRuleCommandActions;
+  customColorCommands: ConditionalFormatCustomColorCommands;
 }
 
 export function useConditionalFormatRuleCommandModel(): ConditionalFormatRuleCommandModel {
@@ -121,11 +132,15 @@ export function useConditionalFormatRuleCommandModel(): ConditionalFormatRuleCom
     dispatchCommand: dispatchConditionalFormatRuleCommand,
     duplicateConditionalFormatRule,
     moveConditionalFormatRule,
-    rememberCustomColor,
     updateConditionalFormatRule,
+  }), []);
+  const customColorCommands = useMemo<ConditionalFormatCustomColorCommands>(() => ({
+    createRememberCustomColorCommand,
+    dispatchCommand: dispatchCustomColorCommand,
   }), []);
 
   return {
     actions,
+    customColorCommands,
   };
 }

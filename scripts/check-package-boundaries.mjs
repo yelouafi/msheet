@@ -373,6 +373,20 @@ function collectAppUiSourceFiles({
     .sort();
 }
 
+function collectCommandDescriptorModelSurfaceFiles() {
+  const sessionModelFiles = collectSourceFiles(repoPath("packages/session/src"))
+    .map(relativeRepoPath)
+    .filter((file) => path.basename(file).endsWith("model.ts"));
+  const rendererViewModelFiles = collectSourceFiles(repoPath("packages/renderer/src"))
+    .map(relativeRepoPath)
+    .filter((file) => path.basename(file).endsWith("view-model.ts"));
+
+  return [
+    ...sessionModelFiles,
+    ...rendererViewModelFiles,
+  ].sort();
+}
+
 const appUiFacadeRules = [
   {
     name: "app toolbar/session facade boundary",
@@ -468,6 +482,28 @@ const appUiFacadeRules = [
       {
         name: "useSpreadsheetStore.subscribe()",
         pattern: /useSpreadsheetStore\s*\.\s*subscribe\s*\(/,
+      },
+    ],
+  },
+  {
+    name: "app command descriptor crossing boundary",
+    reason: "should send spreadsheet settings, custom-color, history, and clipboard mutations through session command descriptors instead of direct app-side session mutation calls.",
+    files: collectAppUiSourceFiles(),
+    forbiddenText: [
+      {
+        name: "direct session command-descriptor mutation",
+        pattern: /(?:\bgetSession\(\)|\bgetBinding\(\)\.session|\bsession)\s*\.\s*(?:applyFormulaAutocomplete|applyFormulaSignatureOption|clearReferenceHighlightSource|commitEdit|copy|cut|doubleClickCell|handleFormulaAssistKey|paste|pasteText|pasteSpecial|redo|rememberCustomColor|setEditValue|setEditorSelection|setFormulaAutocompleteIndex|setFormulaSignatureOptionIndex|setReferenceHighlightSource|setSettings|startEditing|undo)\s*\(/,
+      },
+    ],
+  },
+  {
+    name: "session/renderer view-model command descriptor boundary",
+    reason: "should expose spreadsheet behavior as command descriptors under commands, not callback actions.",
+    files: collectCommandDescriptorModelSurfaceFiles(),
+    forbiddenText: [
+      {
+        name: "actions field",
+        pattern: /\bactions\s*:/,
       },
     ],
   },

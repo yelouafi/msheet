@@ -609,6 +609,56 @@ export interface FormulaAssistKeyInput {
   key: string;
 }
 
+export type SpreadsheetEditorCommand =
+  | {
+      kind: "applyFormulaAutocomplete";
+      index?: number;
+    }
+  | {
+      kind: "applyFormulaSignatureOption";
+      value: string;
+    }
+  | {
+      kind: "commitEdit";
+    }
+  | {
+      coord: CellCoord;
+      kind: "doubleClickCell";
+    }
+  | {
+      key: string;
+      kind: "handleFormulaAssistKey";
+    }
+  | {
+      initialValue?: string;
+      kind: "startEditing";
+    }
+  | {
+      index: number;
+      kind: "setFormulaAutocompleteIndex";
+    }
+  | {
+      index: number;
+      kind: "setFormulaSignatureOptionIndex";
+    }
+  | {
+      end?: number;
+      kind: "setEditorSelection";
+      preserveFormulaAutocomplete?: boolean;
+      start: number;
+    }
+  | {
+      kind: "updateEditValue";
+      selectionEnd?: number;
+      selectionStart: number;
+      startIfNotEditing?: boolean;
+      value: string;
+    };
+
+export interface SpreadsheetEditorCommandResult {
+  handled: boolean;
+}
+
 export interface FormulaRefTextSegment {
   text: string;
   color?: string;
@@ -651,6 +701,16 @@ export type SpreadsheetReferenceHighlightSource =
       kind: "conditionalFormat";
       target: "formulaInput";
       input: string;
+    };
+
+export type SpreadsheetReferenceHighlightCommand =
+  | {
+      kind: "setReferenceHighlightSource";
+      source: SpreadsheetReferenceHighlightSource;
+    }
+  | {
+      kind: "clearReferenceHighlightSource";
+      sourceKind?: SpreadsheetReferenceHighlightSource["kind"];
     };
 
 export type SpreadsheetConditionalFormatRuleCommand =
@@ -753,6 +813,46 @@ export type SpreadsheetToolbarSettings = Pick<
   | "locale"
   | "thousandsSeparator"
 >;
+
+export type SpreadsheetToolbarSettingsCommand = {
+  kind: "setToolbarSettings";
+  settings: Partial<SpreadsheetToolbarSettings>;
+};
+
+export type SpreadsheetCustomColorCommand = {
+  kind: "rememberCustomColor";
+  color: string;
+};
+
+export type SpreadsheetToolbarHistoryClipboardCommand =
+  | {
+      kind: "copy";
+    }
+  | {
+      kind: "cut";
+    }
+  | {
+      kind: "paste";
+    }
+  | {
+      kind: "pasteText";
+      text: string;
+    }
+  | {
+      kind: "pasteSpecial";
+      mode: SpreadsheetPasteSpecialMode;
+    }
+  | {
+      kind: "redo";
+    }
+  | {
+      kind: "undo";
+    };
+
+export interface SpreadsheetToolbarHistoryClipboardCommandResult {
+  handled: boolean;
+  clipboardText?: string;
+}
 
 export interface SpreadsheetToolbarFilterViewModel {
   canClearFilters: boolean;
@@ -1950,11 +2050,47 @@ export class SpreadsheetSession {
     this.engine.setSettings(settings);
   }
 
+  executeToolbarSettingsCommand(command: SpreadsheetToolbarSettingsCommand): boolean {
+    switch (command.kind) {
+      case "setToolbarSettings":
+        this.setSettings(command.settings);
+        return true;
+    }
+  }
+
+  dispatchToolbarSettingsCommand(command: unknown): boolean {
+    if (!isSpreadsheetToolbarSettingsCommand(command)) return false;
+
+    const handled = this.executeToolbarSettingsCommand(command);
+    if (handled) {
+      this.dismissClipboardOverlay();
+    }
+    return handled;
+  }
+
   /**
    * Remembers a custom color through the session boundary.
    */
   rememberCustomColor(color: string): void {
     this.engine.rememberCustomColor(color);
+  }
+
+  executeCustomColorCommand(command: SpreadsheetCustomColorCommand): boolean {
+    switch (command.kind) {
+      case "rememberCustomColor":
+        this.rememberCustomColor(command.color);
+        return true;
+    }
+  }
+
+  dispatchCustomColorCommand(command: unknown): boolean {
+    if (!isSpreadsheetCustomColorCommand(command)) return false;
+
+    const handled = this.executeCustomColorCommand(command);
+    if (handled) {
+      this.dismissClipboardOverlay();
+    }
+    return handled;
   }
 
   /**
@@ -2186,6 +2322,22 @@ export class SpreadsheetSession {
     if (!this.referenceHighlightSource) return;
     this.referenceHighlightSource = null;
     this.notify();
+  }
+
+  executeReferenceHighlightCommand(command: SpreadsheetReferenceHighlightCommand): boolean {
+    switch (command.kind) {
+      case "setReferenceHighlightSource":
+        this.setReferenceHighlightSource(command.source);
+        return true;
+      case "clearReferenceHighlightSource":
+        this.clearReferenceHighlightSource(command.sourceKind);
+        return true;
+    }
+  }
+
+  dispatchReferenceHighlightCommand(command: unknown): boolean {
+    if (!isSpreadsheetReferenceHighlightCommand(command)) return false;
+    return this.executeReferenceHighlightCommand(command);
   }
 
   /**
@@ -3985,6 +4137,91 @@ export class SpreadsheetSession {
       ...this.resetFormulaAssistState(),
     });
     return true;
+  }
+
+  executeEditorCommand(command: SpreadsheetEditorCommand): SpreadsheetEditorCommandResult {
+    switch (command.kind) {
+      case "applyFormulaAutocomplete": {
+        const applied = command.index === undefined
+          ? this.applyFormulaAutocomplete()
+          : this.applyFormulaAutocomplete(command.index);
+        if (applied) {
+          this.dismissClipboardOverlay();
+        }
+        return { handled: applied };
+      }
+      case "applyFormulaSignatureOption": {
+        const applied = this.applyFormulaSignatureOption(command.value);
+        if (applied) {
+          this.dismissClipboardOverlay();
+        }
+        return { handled: applied };
+      }
+      case "commitEdit":
+        if (!this.state.editingCell) return { handled: false };
+        this.commitEdit();
+        this.dismissClipboardOverlay();
+        return { handled: true };
+      case "doubleClickCell":
+        this.doubleClickCell(command.coord);
+        this.dismissClipboardOverlay();
+        return { handled: true };
+      case "handleFormulaAssistKey": {
+        const handled = this.handleFormulaAssistKey({ key: command.key });
+        if (handled && (command.key === "Enter" || command.key === "Tab")) {
+          this.dismissClipboardOverlay();
+        }
+        return { handled };
+      }
+      case "setEditorSelection": {
+        if (!this.state.editingCell) return { handled: false };
+        const end = command.end ?? command.start;
+        if (
+          this.state.editorSelectionStart === command.start
+          && this.state.editorSelectionEnd === end
+        ) {
+          return { handled: false };
+        }
+        this.setEditorSelection(
+          command.start,
+          end,
+          command.preserveFormulaAutocomplete === true,
+        );
+        this.dismissClipboardOverlay();
+        return { handled: true };
+      }
+      case "setFormulaAutocompleteIndex":
+        this.setFormulaAutocompleteIndex(command.index);
+        return { handled: true };
+      case "setFormulaSignatureOptionIndex":
+        this.setFormulaSignatureOptionIndex(command.index);
+        return { handled: true };
+      case "startEditing":
+        this.startEditing(command.initialValue);
+        this.dismissClipboardOverlay();
+        return { handled: true };
+      case "updateEditValue": {
+        if (!this.state.editingCell) {
+          if (!command.startIfNotEditing) return { handled: false };
+          this.startEditing(command.value);
+        } else {
+          this.setEditValue(command.value);
+        }
+        this.setEditorSelection(
+          command.selectionStart,
+          command.selectionEnd ?? command.selectionStart,
+          true,
+        );
+        this.setFormulaAutocompleteIndex(0);
+        this.dismissClipboardOverlay();
+        return { handled: true };
+      }
+    }
+  }
+
+  dispatchEditorCommand(command: unknown): SpreadsheetEditorCommandResult {
+    if (!isSpreadsheetEditorCommand(command)) return { handled: false };
+    return this.executeEditorCommand(command);
   }
 
   /**
@@ -6001,6 +6238,59 @@ export class SpreadsheetSession {
     this.dismissClipboardOverlay();
   }
 
+  executeToolbarHistoryClipboardCommand(
+    command: SpreadsheetToolbarHistoryClipboardCommand,
+  ): SpreadsheetToolbarHistoryClipboardCommandResult {
+    switch (command.kind) {
+      case "copy":
+        if (this.state.editingCell) return { handled: false };
+        this.copy();
+        return {
+          clipboardText: this.copySelectionAsTSV(),
+          handled: true,
+        };
+      case "cut":
+        if (this.state.editingCell) return { handled: false };
+        this.cut();
+        return {
+          clipboardText: this.copySelectionAsTSV(),
+          handled: true,
+        };
+      case "paste":
+        if (this.state.editingCell || !this.state.clipboard || !this.state.clipboardMode) {
+          return { handled: false };
+        }
+        this.paste();
+        return { handled: true };
+      case "pasteText":
+        if (this.state.editingCell) return { handled: false };
+        this.pasteText(command.text);
+        return { handled: true };
+      case "pasteSpecial":
+        if (this.state.editingCell || !this.state.clipboard || !this.state.clipboardMode) {
+          return { handled: false };
+        }
+        this.pasteSpecial(command.mode);
+        return { handled: true };
+      case "redo":
+        this.redo();
+        return { handled: true };
+      case "undo":
+        this.undo();
+        return { handled: true };
+    }
+  }
+
+  dispatchToolbarHistoryClipboardCommand(
+    command: unknown,
+  ): SpreadsheetToolbarHistoryClipboardCommandResult {
+    if (!isSpreadsheetToolbarHistoryClipboardCommand(command)) {
+      return { handled: false };
+    }
+
+    return this.executeToolbarHistoryClipboardCommand(command);
+  }
+
   getSheetTabsViewModel(): SpreadsheetSheetTabsViewModel {
     const { activeSheetId } = this.state;
     const { sheetOrder, sheets } = this.engine.getState();
@@ -7253,6 +7543,245 @@ function isSpreadsheetToolbarFilterCommand(
 
   return command.kind === "clearRangeFilters"
     || command.kind === "createRangeFilterFromSelection";
+}
+
+function isSpreadsheetToolbarSettingsCommand(
+  command: unknown,
+): command is SpreadsheetToolbarSettingsCommand {
+  if (!command || typeof command !== "object" || !("kind" in command)) {
+    return false;
+  }
+  if (command.kind !== "setToolbarSettings" || !("settings" in command)) {
+    return false;
+  }
+
+  return isPartialSpreadsheetToolbarSettings(command.settings);
+}
+
+function isPartialSpreadsheetToolbarSettings(
+  settings: unknown,
+): settings is Partial<SpreadsheetToolbarSettings> {
+  if (!settings || typeof settings !== "object") return false;
+
+  const allowedKeys = new Set([
+    "currencySymbol",
+    "dateOrderPreference",
+    "decimalSeparator",
+    "functionLanguage",
+    "locale",
+    "thousandsSeparator",
+  ]);
+  const keys = Object.keys(settings);
+  if (keys.length === 0) return false;
+  if (keys.some((key) => !allowedKeys.has(key))) return false;
+
+  if ("currencySymbol" in settings && typeof settings.currencySymbol !== "string") {
+    return false;
+  }
+  if ("dateOrderPreference" in settings && !isDateOrderPreference(settings.dateOrderPreference)) {
+    return false;
+  }
+  if ("decimalSeparator" in settings && typeof settings.decimalSeparator !== "string") {
+    return false;
+  }
+  if ("functionLanguage" in settings && !isFunctionLanguageSetting(settings.functionLanguage)) {
+    return false;
+  }
+  if ("locale" in settings && typeof settings.locale !== "string") {
+    return false;
+  }
+  if ("thousandsSeparator" in settings && typeof settings.thousandsSeparator !== "string") {
+    return false;
+  }
+
+  return true;
+}
+
+function isDateOrderPreference(value: unknown): value is SpreadsheetToolbarSettings["dateOrderPreference"] {
+  return value === "browser"
+    || value === "dmy"
+    || value === "mdy"
+    || value === "ymd";
+}
+
+function isFunctionLanguageSetting(value: unknown): value is SpreadsheetToolbarSettings["functionLanguage"] {
+  return value === ""
+    || value === "en"
+    || value === "fr";
+}
+
+function isSpreadsheetCustomColorCommand(
+  command: unknown,
+): command is SpreadsheetCustomColorCommand {
+  if (!command || typeof command !== "object" || !("kind" in command)) {
+    return false;
+  }
+
+  return command.kind === "rememberCustomColor"
+    && "color" in command
+    && typeof command.color === "string";
+}
+
+function isSpreadsheetReferenceHighlightCommand(
+  command: unknown,
+): command is SpreadsheetReferenceHighlightCommand {
+  if (!command || typeof command !== "object" || !("kind" in command)) {
+    return false;
+  }
+
+  if (command.kind === "setReferenceHighlightSource" && "source" in command) {
+    return isSpreadsheetReferenceHighlightSource(command.source);
+  }
+  if (command.kind === "clearReferenceHighlightSource") {
+    return !("sourceKind" in command)
+      || command.sourceKind === undefined
+      || command.sourceKind === "conditionalFormat";
+  }
+
+  return false;
+}
+
+function isSpreadsheetReferenceHighlightSource(
+  source: unknown,
+): source is SpreadsheetReferenceHighlightSource {
+  if (!source || typeof source !== "object" || !("kind" in source) || !("target" in source)) {
+    return false;
+  }
+  if (source.kind !== "conditionalFormat") return false;
+
+  if (source.target === "applyRange" && "ranges" in source) {
+    return source.ranges === null
+      || (
+        Array.isArray(source.ranges)
+        && source.ranges.every(isSelectionRange)
+      );
+  }
+  if (source.target === "formulaInput" && "input" in source) {
+    return typeof source.input === "string";
+  }
+
+  return false;
+}
+
+function isSpreadsheetToolbarHistoryClipboardCommand(
+  command: unknown,
+): command is SpreadsheetToolbarHistoryClipboardCommand {
+  if (!command || typeof command !== "object" || !("kind" in command)) {
+    return false;
+  }
+
+  if (
+    command.kind === "copy"
+    || command.kind === "cut"
+    || command.kind === "paste"
+    || command.kind === "redo"
+    || command.kind === "undo"
+  ) {
+    return true;
+  }
+  if (command.kind === "pasteText" && "text" in command) {
+    return typeof command.text === "string";
+  }
+  if (command.kind === "pasteSpecial" && "mode" in command) {
+    return isSpreadsheetPasteSpecialMode(command.mode);
+  }
+
+  return false;
+}
+
+function isSpreadsheetPasteSpecialMode(value: unknown): value is SpreadsheetPasteSpecialMode {
+  return value === "values"
+    || value === "formats"
+    || value === "formula"
+    || value === "column-width";
+}
+
+function isSpreadsheetEditorCommand(
+  command: unknown,
+): command is SpreadsheetEditorCommand {
+  if (!command || typeof command !== "object" || !("kind" in command)) {
+    return false;
+  }
+
+  if (command.kind === "applyFormulaAutocomplete") {
+    return !("index" in command)
+      || command.index === undefined
+      || isFiniteNumber(command.index);
+  }
+  if (command.kind === "applyFormulaSignatureOption" && "value" in command) {
+    return typeof command.value === "string";
+  }
+  if (command.kind === "commitEdit") {
+    return true;
+  }
+  if (command.kind === "doubleClickCell" && "coord" in command) {
+    return isCellCoord(command.coord);
+  }
+  if (command.kind === "handleFormulaAssistKey" && "key" in command) {
+    return typeof command.key === "string";
+  }
+  if (command.kind === "startEditing") {
+    return !("initialValue" in command)
+      || command.initialValue === undefined
+      || typeof command.initialValue === "string";
+  }
+  if (command.kind === "setFormulaAutocompleteIndex" && "index" in command) {
+    return isFiniteNumber(command.index);
+  }
+  if (command.kind === "setFormulaSignatureOptionIndex" && "index" in command) {
+    return isFiniteNumber(command.index);
+  }
+  if (command.kind === "setEditorSelection" && "start" in command) {
+    return isFiniteNumber(command.start)
+      && (!("end" in command) || command.end === undefined || isFiniteNumber(command.end))
+      && (
+        !("preserveFormulaAutocomplete" in command)
+        || command.preserveFormulaAutocomplete === undefined
+        || typeof command.preserveFormulaAutocomplete === "boolean"
+      );
+  }
+  if (
+    command.kind === "updateEditValue"
+    && "value" in command
+    && "selectionStart" in command
+  ) {
+    return typeof command.value === "string"
+      && isFiniteNumber(command.selectionStart)
+      && (
+        !("selectionEnd" in command)
+        || command.selectionEnd === undefined
+        || isFiniteNumber(command.selectionEnd)
+      )
+      && (
+        !("startIfNotEditing" in command)
+        || command.startIfNotEditing === undefined
+        || typeof command.startIfNotEditing === "boolean"
+      );
+  }
+
+  return false;
+}
+
+function isFiniteNumber(value: unknown): value is number {
+  return typeof value === "number" && Number.isFinite(value);
+}
+
+function isCellCoord(value: unknown): value is CellCoord {
+  return !!value
+    && typeof value === "object"
+    && "row" in value
+    && "col" in value
+    && isFiniteNumber(value.row)
+    && isFiniteNumber(value.col);
+}
+
+function isSelectionRange(value: unknown): value is SelectionRange {
+  return !!value
+    && typeof value === "object"
+    && "start" in value
+    && "end" in value
+    && isCellCoord(value.start)
+    && isCellCoord(value.end);
 }
 
 function isSpreadsheetToolbarFormattingCommand(

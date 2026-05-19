@@ -1086,6 +1086,30 @@ async function chooseBorderStroke(
   await user.click(within(container).getByRole("menuitemradio", { name: label }));
 }
 
+function installMockBrowserClipboard() {
+  const originalClipboardDescriptor = Object.getOwnPropertyDescriptor(navigator, "clipboard");
+  const clipboard = {
+    readText: vi.fn<() => Promise<string>>().mockResolvedValue(""),
+    writeText: vi.fn<(text: string) => Promise<void>>().mockResolvedValue(undefined),
+  };
+
+  Object.defineProperty(navigator, "clipboard", {
+    configurable: true,
+    value: clipboard,
+  });
+
+  return {
+    clipboard,
+    restore() {
+      if (originalClipboardDescriptor) {
+        Object.defineProperty(navigator, "clipboard", originalClipboardDescriptor);
+        return;
+      }
+      Reflect.deleteProperty(navigator, "clipboard");
+    },
+  };
+}
+
 describe("Spreadsheet DOM interactions", () => {
   beforeAll(async () => {
     await initializeSpreadsheetStore({ persistence: null });
@@ -6058,6 +6082,25 @@ describe("Spreadsheet DOM interactions", () => {
     await waitFor(() => {
       expect(getActiveSheet().cells["2,2"]?.input).toBe("Hello");
     });
+  });
+
+  it("writes blank toolbar copy and cut results to the browser clipboard", async () => {
+    const user = userEvent.setup();
+    const { clipboard, restore } = installMockBrowserClipboard();
+
+    try {
+      const { container } = render(<Spreadsheet />);
+
+      clickCell(container, 0, 0);
+      await user.click(within(container).getByTitle("Copy"));
+      expect(clipboard.writeText).toHaveBeenLastCalledWith("");
+
+      await user.click(within(container).getByTitle("Cut"));
+      expect(clipboard.writeText).toHaveBeenLastCalledWith("");
+      expect(clipboard.writeText).toHaveBeenCalledTimes(2);
+    } finally {
+      restore();
+    }
   });
 
   it("runs paste special values from the toolbar menu", async () => {

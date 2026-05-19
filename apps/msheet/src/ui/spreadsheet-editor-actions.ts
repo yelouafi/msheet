@@ -2,7 +2,11 @@ import type {
   EditorSurface,
   KeyInput,
 } from "@msheet/interaction";
-import type { CellCoord } from "./spreadsheet-ui-session";
+import type {
+  CellCoord,
+  SpreadsheetEditorCommand,
+  SpreadsheetEditorCommandResult,
+} from "./spreadsheet-ui-session";
 import {
   getSpreadsheetSessionRuntimeBinding,
 } from "../store/spreadsheet-session-runtime-binding";
@@ -17,17 +21,32 @@ function getBinding() {
   return getSpreadsheetSessionRuntimeBinding();
 }
 
+export function dispatchEditorCommand(
+  command: SpreadsheetEditorCommand,
+): SpreadsheetEditorCommandResult {
+  return getBinding().session.dispatchEditorCommand(command);
+}
+
 export function startEditing(initialValue?: string): void {
-  const { interaction, session } = getBinding();
-  session.startEditing(initialValue);
-  interaction.focusEditor();
-  session.dismissClipboardOverlay();
+  const { interaction } = getBinding();
+  const result = dispatchEditorCommand({
+    kind: "startEditing",
+    initialValue,
+  });
+  if (result.handled) {
+    interaction.focusEditor();
+  }
 }
 
 export function setEditValue(value: string): void {
   const { session } = getBinding();
-  session.setEditValue(value);
-  session.dismissClipboardOverlay();
+  const state = session.getState();
+  dispatchEditorCommand({
+    kind: "updateEditValue",
+    value,
+    selectionStart: state.editorSelectionStart,
+    selectionEnd: state.editorSelectionEnd,
+  });
 }
 
 export function setEditorSelection(
@@ -35,26 +54,27 @@ export function setEditorSelection(
   end: number = start,
   preserveFormulaAutocomplete = false,
 ): void {
-  const { session } = getBinding();
-  const state = session.getState();
-  if (state.editorSelectionStart === start && state.editorSelectionEnd === end) {
-    return;
-  }
-  session.setEditorSelection(start, end, preserveFormulaAutocomplete);
-  session.dismissClipboardOverlay();
+  dispatchEditorCommand({
+    kind: "setEditorSelection",
+    start,
+    end,
+    preserveFormulaAutocomplete,
+  });
 }
 
 export function commitEdit(): void {
-  const { session } = getBinding();
-  session.commitEdit();
-  session.dismissClipboardOverlay();
+  dispatchEditorCommand({ kind: "commitEdit" });
 }
 
 export function doubleClickCell(coord: CellCoord): void {
-  const { interaction, session } = getBinding();
-  session.doubleClickCell(coord);
-  interaction.focusEditor();
-  session.dismissClipboardOverlay();
+  const { interaction } = getBinding();
+  const result = dispatchEditorCommand({
+    kind: "doubleClickCell",
+    coord,
+  });
+  if (result.handled) {
+    interaction.focusEditor();
+  }
 }
 
 export function handleEditorKey(input: KeyInput, surface: EditorSurface): boolean {
@@ -83,34 +103,53 @@ export function getFormulaBarDisplayValue(): string {
 }
 
 export function setFormulaAutocompleteIndex(index: number): void {
-  getBinding().session.setFormulaAutocompleteIndex(index);
+  dispatchEditorCommand({
+    kind: "setFormulaAutocompleteIndex",
+    index,
+  });
 }
 
 export function setFormulaSignatureOptionIndex(index: number): void {
-  getBinding().session.setFormulaSignatureOptionIndex(index);
+  dispatchEditorCommand({
+    kind: "setFormulaSignatureOptionIndex",
+    index,
+  });
 }
 
 export function applyFormulaAutocomplete(index?: number): boolean {
-  const { session } = getBinding();
-  const applied = session.applyFormulaAutocomplete(index);
-  if (applied) session.dismissClipboardOverlay();
-  return applied;
+  return dispatchEditorCommand({
+    kind: "applyFormulaAutocomplete",
+    index,
+  }).handled;
 }
 
 export function applyFormulaSignatureOption(value: string): boolean {
-  const { session } = getBinding();
-  const applied = session.applyFormulaSignatureOption(value);
-  if (applied) session.dismissClipboardOverlay();
-  return applied;
+  return dispatchEditorCommand({
+    kind: "applyFormulaSignatureOption",
+    value,
+  }).handled;
 }
 
 export function handleFormulaAssistKey(key: string): boolean {
-  const { session } = getBinding();
-  const handled = session.handleFormulaAssistKey({ key });
-  if (handled && (key === "Enter" || key === "Tab")) {
-    session.dismissClipboardOverlay();
-  }
-  return handled;
+  return dispatchEditorCommand({
+    kind: "handleFormulaAssistKey",
+    key,
+  }).handled;
+}
+
+export function updateEditValue(
+  value: string,
+  selectionStart: number,
+  selectionEnd: number = selectionStart,
+  startIfNotEditing = false,
+): boolean {
+  return dispatchEditorCommand({
+    kind: "updateEditValue",
+    value,
+    selectionStart,
+    selectionEnd,
+    startIfNotEditing,
+  }).handled;
 }
 
 export const editorKeyboardActions: EditorKeyboardActions = {
