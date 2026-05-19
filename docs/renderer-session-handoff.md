@@ -461,6 +461,10 @@ host behavior. They can be renamed or slimmed, but their responsibility stays in
   `editor-keyboard-model.ts`, `formula-bar-model.ts`, and the focus-return part
   of `formula-name-box-model.ts`. Session/interaction own editing semantics;
   React owns textareas, DOM selection sync, focus, and display-language inputs.
+  The `use-cell-editor-store-bridge.ts` and
+  `use-formula-bar-store-bridge.ts` hooks now subscribe through focused
+  runtime/display-language external model subscriptions instead of the broad
+  Zustand snapshot.
 - Conditional-format form and reference-input bridge:
   `conditional-format-helpers.ts`,
   `conditional-format-session-bridge.ts`,
@@ -479,8 +483,6 @@ host behavior. They can be renamed or slimmed, but their responsibility stays in
 Production app code still has broad invalidation subscriptions in the focused
 bridge hooks:
 
-- `use-cell-editor-store-bridge.ts`
-- `use-formula-bar-store-bridge.ts`
 - `use-sheet-tabs-store-bridge.ts`
 - `use-go-to-dialog-store-bridge.ts`
 - `use-create-table-dialog-store-bridge.ts`
@@ -503,8 +505,8 @@ transitional.
    slices change. Do not spend a standalone refactor on them. The toolbar
    dispatch modules have already been collapsed.
 3. Target mixed production bridges by feature slice:
-   formula/editor, conditional-format panel, then sheet/dialogs. The toolbar
-   bridge slice no longer uses broad Zustand subscriptions.
+   conditional-format panel, then sheet/dialogs. The toolbar and
+   formula/editor bridge slices no longer use broad Zustand subscriptions.
 4. Only after the transitional bridges shrink, revisit replacing module-level
    runtime imports with explicit current-runtime injection. At that point the
    injected surface should be small enough to be worth making formal.

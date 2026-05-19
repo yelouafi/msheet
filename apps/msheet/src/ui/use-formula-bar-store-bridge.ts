@@ -1,8 +1,21 @@
-import { createFormulaBarModel } from "../store/formula-bar-model";
-import { useSpreadsheetStore } from "../store/spreadsheet-store";
+import {
+  createFormulaBarViewModel,
+  formulaBarActions,
+  subscribeFormulaBarViewModel,
+} from "../store/formula-bar-model";
+import type { FormulaBarModel } from "../store/formula-bar-model";
+import {
+  useFocusedExternalModel,
+} from "./use-focused-external-model";
 
-export function useFormulaBarStoreBridge() {
-  useSpreadsheetStore();
+export function useFormulaBarStoreBridge(): FormulaBarModel {
+  const viewModel = useFocusedExternalModel(
+    subscribeFormulaBarViewModel,
+    createFormulaBarViewModel,
+  );
 
-  return createFormulaBarModel();
+  return {
+    actions: formulaBarActions,
+    viewModel,
+  };
 }

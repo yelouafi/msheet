@@ -27,8 +27,16 @@ import {
   commitNameBoxValue,
   getSelectionNameBoxLabel,
 } from "./formula-name-box-model";
-import { getDisplayLanguage } from "./display-language-model";
-import { interaction, session, type KeyboardTarget } from "./spreadsheet-runtime";
+import {
+  getDisplayLanguage,
+  subscribeDisplayLanguage,
+} from "./display-language-model";
+import {
+  interaction,
+  session,
+  subscribeCurrentSpreadsheetRuntimeInvalidation,
+  type KeyboardTarget,
+} from "./spreadsheet-runtime";
 
 export interface FormulaBarViewModel {
   activeFormulaAutocompleteIndex: number;
@@ -93,6 +101,16 @@ export function createFormulaBarViewModel(): FormulaBarViewModel {
     formulaSignatureHelp: formulaAssist.signatureHelp.result,
     keyboardTarget: interaction.getState().keyboardTarget,
     nameBoxDisplay: getSelectionNameBoxLabel(),
+  };
+}
+
+export function subscribeFormulaBarViewModel(listener: () => void): () => void {
+  const unsubscribeRuntime = subscribeCurrentSpreadsheetRuntimeInvalidation(listener);
+  const unsubscribeDisplayLanguage = subscribeDisplayLanguage(listener);
+
+  return () => {
+    unsubscribeRuntime();
+    unsubscribeDisplayLanguage();
   };
 }
 

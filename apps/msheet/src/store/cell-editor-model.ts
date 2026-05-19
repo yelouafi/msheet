@@ -14,8 +14,16 @@ import {
   editorKeyboardActions,
   type EditorKeyboardActions,
 } from "./editor-keyboard-model";
-import { getDisplayLanguage } from "./display-language-model";
-import { interaction, session, type KeyboardTarget } from "./spreadsheet-runtime";
+import {
+  getDisplayLanguage,
+  subscribeDisplayLanguage,
+} from "./display-language-model";
+import {
+  interaction,
+  session,
+  subscribeCurrentSpreadsheetRuntimeInvalidation,
+  type KeyboardTarget,
+} from "./spreadsheet-runtime";
 
 export interface CellEditorViewModel {
   displayLanguage: DisplayLanguageSetting;
@@ -58,6 +66,16 @@ export function createCellEditorViewModel(): CellEditorViewModel {
     editorSelectionStart: state.editorSelectionStart,
     editValue: state.editValue,
     keyboardTarget: interaction.getState().keyboardTarget,
+  };
+}
+
+export function subscribeCellEditorViewModel(listener: () => void): () => void {
+  const unsubscribeRuntime = subscribeCurrentSpreadsheetRuntimeInvalidation(listener);
+  const unsubscribeDisplayLanguage = subscribeDisplayLanguage(listener);
+
+  return () => {
+    unsubscribeRuntime();
+    unsubscribeDisplayLanguage();
   };
 }
 
