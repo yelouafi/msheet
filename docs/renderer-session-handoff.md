@@ -8,10 +8,11 @@ We started the transactional canvas renderer because frozen panes exposed a deep
 
 The goal is a renderer that treats a frame as one transaction: derive the frame model, draw headers/cells/borders/overlays together, and own grid interactions as much as possible. React should become a host for DOM nodes and app chrome, not the place where spreadsheet rendering state is derived.
 
-There are two connected migration tracks:
+There are two connected migration tracks. The first is closed on the
+production path; the second remains the active migration boundary:
 
-1. Renderer input migration: React passes raw session state and renderer/runtime host objects; renderer derives frame input internally.
-2. Renderer output/view-model migration: renderer produces semantic UI/overlay view models; React renders those view models mechanically.
+1. Renderer input handoff (closed): React passes the current session, interaction controller, runtime invalidation source, and renderer/runtime host objects; renderer/runtime derives frame input internally.
+2. Renderer output/view-model migration (active): renderer produces semantic UI/overlay view models; React renders those view models mechanically.
 
 ## Final Shape We Want
 
@@ -92,7 +93,11 @@ The `updateSessionFrame(...)` API still accepts direct chrome/layout/size
 overrides for renderer tests and non-session callers, but app code no longer
 passes those.
 
-The output/view-model migration is also unfinished. Filter header buttons, the active filter menu read model, and the table total-row picker are now renderer-produced view models. Filter menu commands and table total-row picker commands are now semantic descriptors dispatched mechanically by React. Grid context-menu sections/items are session-owned, context-menu open/close anchor state is runtime-owned, and grid context-menu actions execute through `session.executeGridContextMenuCommand(...)`. React/app still owns DOM menu rendering, focus, labels, keyboard handling, browser clipboard access, menu collision positioning, and non-overlay toolbar glue.
+This closes the renderer input handoff for production app code: React no
+longer assembles session-frame inputs, and `createGridRendererInputFromSession(...)`
+is only called by renderer/runtime code and renderer tests.
+
+The output/view-model migration is the remaining active track. Filter header buttons, the active filter menu read model, and the table total-row picker are now renderer-produced view models. Filter menu commands and table total-row picker commands are now semantic descriptors dispatched mechanically by React. Grid context-menu sections/items are session-owned, context-menu open/close anchor state is runtime-owned, and grid context-menu actions execute through `session.executeGridContextMenuCommand(...)`. React/app still owns DOM menu rendering, focus, labels, keyboard handling, browser clipboard access, menu collision positioning, and non-overlay toolbar glue.
 
 The latest bridge cleanup removed the remaining production broad bridge-hook
 subscriptions to `useSpreadsheetStore(...)`. Sheet tabs, Go To, create-table,
@@ -291,9 +296,10 @@ session.getGridContextMenuModel(kind)
 
 Session owns the questions about selected whole rows/columns, adjacent hidden axes, clipboard mode, filter command availability, active table edit availability, which semantic menu sections should exist for `cell`, `row`, or `column` menus, and which commands belong to those menu items. The public model is now the semantic `sections` tree plus `clipboardMode`; the old availability booleans, visibility flags, and command bag are private derivation details.
 
-10. Revisit the remaining second argument to `createGridRendererInputFromSession`.
+10. Close the renderer input handoff. Done.
 
-Now that the first argument is honest, inspect the remaining params:
+The remaining second-argument params to `createGridRendererInputFromSession(...)`
+have been reviewed:
 
 - `cells`: no longer passed as a React-side renderer input, and the app-specific cell-source adapter is gone. Renderer builds the cell source from session cell reads, session display helpers, and renderer-owned overflow clipping.
 - `fillPreview`: no longer passed into `createGridRendererInputFromSession`; the grid runtime owns this drag preview state, creates the autofill drag controller, derives previews through `session.getAutofillPlan(...)`, and commits through `session.autofillSelectionTo(...)`.
@@ -304,7 +310,9 @@ Now that the first argument is honest, inspect the remaining params:
 - `resizePreview`: no longer owned by `useGridResize` or a dedicated React subscription. The grid runtime owns header resize drag preview state, converts it into `sheetOverlayModel.resizePreview`, and React renders the guide/badge from the normal sheet-overlay model.
 - header autofit and auto-expanded rows: no longer owned by React hooks. Runtime resolves selected resize targets, measures cell text through a renderer measurement host, commits autofit sizes through session, and keeps the auto-expanded row base-height map internally.
 
-Do this after the raw-session step, otherwise we risk moving in circles.
+With these checks, the renderer input migration is closed on the production
+path. Future work should treat React-derived frame input as a regression unless
+it is an explicit non-session renderer test or caller.
 
 ## View-Model Migration Track
 
@@ -515,32 +523,31 @@ glue or make a real session/renderer read model explicit. Avoid doing a general
 
 ### Target Overlay/View-Model Shape
 
-Renderer should produce semantic output like:
+The current overlay contract is intentionally grouped instead of flattened into
+a generic overlay array:
 
 ```ts
-type GridOverlayViewModel =
-  | {
-      kind: "filterHeaderButton";
-      target: GridFilterHeaderTarget;
-      placement: OverlayPlacement;
-      menuModel: FilterMenuModel;
-      actions: FilterHeaderActions;
-    }
-  | {
-      kind: "tableTotalPicker";
-      tableId: string;
-      columnId: string;
-      placement: OverlayPlacement;
-      selectedFunction: SpreadsheetTableTotalFunction;
-      actions: TableTotalActions;
-    };
+sheetOverlayModel = {
+  cellEditor,
+  filterHeader,
+  tableTotalRow,
+  resizePreview,
+}
+contextMenu
 ```
 
-React then maps those models to DOM:
+This overlay contract is closed for the current production set. Renderable
+overlay view models expose a stable `kind`, stable `id`, target identity where
+there is a sheet entity target, renderer-owned placement/anchor data, and
+semantic command descriptors where spreadsheet mutation is possible.
+
+Examples:
 
 ```text
-viewModel.kind === "filterHeaderButton" -> render button/menu
-viewModel.kind === "tableTotalPicker" -> render picker/dropdown
+sheetOverlayModel.filterHeader.kind === "filter-header-overlay"
+sheetOverlayModel.tableTotalRow.kind === "table-total-row-picker"
+sheetOverlayModel.resizePreview.kind === "resize-preview"
+contextMenu.kind === "grid-context-menu"
 ```
 
 React should not recompute sheet coordinates, table membership, frozen pane placement, or action meaning.
@@ -563,14 +570,18 @@ sheet coordinate derivation.
 
 2. For each overlay, define the semantic renderer-owned view model.
 
-Each model should include:
+The closed contract for each new renderable overlay model is:
 
 - stable `kind`
+- stable `id`
 - spreadsheet target identity, such as table id, column id, cell/range, filter target
 - renderer-owned placement/size
 - visibility state
 - required action callbacks or command descriptors
 - minimal display/menu data needed by React
+
+Do not flatten the grouped sheet overlay model unless a future renderer feature
+needs generic overlay ordering/composition enough to justify that churn.
 
 3. Move overlay derivation into renderer vertical slices.
 
@@ -672,6 +683,21 @@ The latest bridge-cleanup status was checked with:
 npm run check
 npm --workspace @msheet/app run build
 npm --workspace @msheet/app run test -- src/ui/__tests__/Spreadsheet.dom.test.tsx
+```
+
+The renderer input handoff closeout was checked with:
+
+```bash
+rg -n "createGridRendererInputFromSession\\(|bindSessionRuntime\\(|updateSessionFrame\\(|sheetOverlays|gridRendererSession" apps/msheet/src packages/renderer/src docs/renderer-session-handoff.md
+npm run check
+```
+
+The overlay contract closeout was checked with:
+
+```bash
+npm --workspace @msheet/renderer run test -- grid-sheet-overlay-view-model filter-header-overlay-view-model table-total-row-overlay-view-model grid-context-menu-view-model grid-resize-overlay-view-model
+npm run check
+git diff --check
 ```
 
 For any session behavior changes, add or update session/headless tests. For renderer derivation changes, keep `packages/renderer/src/__tests__/grid-renderer-session.test.ts` and `packages/renderer/src/__tests__/grid-runtime.test.ts` covering the boundary. For visual grid risk, use the repo-local Bun WebView checks.

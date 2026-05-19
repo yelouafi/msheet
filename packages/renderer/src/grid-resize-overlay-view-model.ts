@@ -1,4 +1,5 @@
 import type { GridResizePreview } from "./grid-resize-model";
+import type { GridOverlayViewModelBase } from "./grid-sheet-overlay-view-model";
 
 export interface GridResizeOverlayRootRect {
   height: number;
@@ -20,7 +21,8 @@ export interface GridResizeOverlayPoint {
   top: number;
 }
 
-export interface GridResizeOverlayViewModel {
+export interface GridResizeOverlayViewModel
+  extends GridOverlayViewModelBase<"resize-preview"> {
   axis: GridResizePreview["axis"];
   badgePosition: GridResizeOverlayPoint;
   cursor: "col-resize" | "row-resize";
@@ -55,6 +57,8 @@ export function createGridResizeOverlayViewModel({
         transform: "translateX(-1px)",
         width: 2,
       },
+      id: `resize-preview:${preview.axis}`,
+      kind: "resize-preview",
       label: `${preview.size}px`,
       preview,
     };
@@ -74,6 +78,8 @@ export function createGridResizeOverlayViewModel({
       transform: "translateY(-1px)",
       width: rootRect.width,
     },
+    id: `resize-preview:${preview.axis}`,
+    kind: "resize-preview",
     label: `${preview.size}px`,
     preview,
   };

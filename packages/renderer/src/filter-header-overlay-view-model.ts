@@ -9,6 +9,7 @@ import {
   type SheetOverlayButtonModel,
 } from "./overlay-commands";
 import { getSheetOverlayHostLocalRect } from "./sheet-overlay-view-model";
+import type { GridOverlayViewModelBase } from "./grid-sheet-overlay-view-model";
 import type { GridRenderTransaction } from "./transaction";
 
 const TABLE_FILTER_BUTTON_BOTTOM_INSET = 1;
@@ -55,12 +56,10 @@ export interface GridFilterHeaderModel<
 export interface GridFilterHeaderButtonViewModel<
   TTarget extends GridFilterHeaderTarget = GridFilterHeaderTarget,
   TSort = unknown,
-> {
+> extends GridOverlayViewModelBase<"filter-header-button"> {
   col: number;
   filtered: boolean;
   headerLabel: string;
-  id: string;
-  kind: "filter-header-button";
   rect: LayoutRect;
   sorted: boolean;
   sort?: TSort;
@@ -71,10 +70,8 @@ export interface GridFilterHeaderButtonViewModel<
 export interface GridFilterHeaderMenuAnchorViewModel<
   TTarget extends GridFilterHeaderTarget = GridFilterHeaderTarget,
   TSort = unknown,
-> {
+> extends GridOverlayViewModelBase<"filter-header-menu-anchor"> {
   button: GridFilterHeaderButtonViewModel<TTarget, TSort>;
-  id: string;
-  kind: "filter-header-menu-anchor";
   position: {
     left: number;
     top: number;
@@ -97,7 +94,7 @@ export interface GridFilterHeaderOverlayViewModel<
   TTarget extends GridFilterHeaderTarget = GridFilterHeaderTarget,
   TSort = unknown,
   TFilterMenu = unknown,
-> {
+> extends GridOverlayViewModelBase<"filter-header-overlay"> {
   activeMenuAnchor: GridFilterHeaderMenuAnchorViewModel<TTarget, TSort> | null;
   buttons: GridFilterHeaderButtonViewModel<TTarget, TSort>[];
   commands: GridFilterHeaderMenuCommandModel;
@@ -158,6 +155,8 @@ export function createGridFilterHeaderOverlayViewModel<
       : null,
     buttons,
     commands,
+    id: "filter-header-overlay",
+    kind: "filter-header-overlay",
     menu,
   };
 }

@@ -25,6 +25,11 @@ import {
 import type { GridResizeOverlayViewModel } from "./grid-resize-overlay-view-model";
 import type { GridRenderTransaction } from "./transaction";
 
+export interface GridOverlayViewModelBase<TKind extends string> {
+  id: string;
+  kind: TKind;
+}
+
 export interface GridSheetOverlayViewModel<
   TFilterTarget extends GridFilterHeaderTarget,
   TSort,

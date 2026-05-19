@@ -23,6 +23,7 @@ import {
   getSheetOverlayRenderGeometry,
   type GridRenderTransaction,
 } from "./transaction";
+import type { GridOverlayViewModelBase } from "./grid-sheet-overlay-view-model";
 
 const DISPLAY_FORMAT_PLAIN_TEXT = "@";
 
@@ -147,7 +148,8 @@ export interface GridCellEditorOverlaySource {
   sheetId: string;
 }
 
-export interface GridCellEditorOverlayViewModel {
+export interface GridCellEditorOverlayViewModel
+  extends GridOverlayViewModelBase<"cell-editor"> {
   anchorRect: LayoutRect;
   bounds: RectBounds;
   cellHeight: number;
@@ -155,8 +157,6 @@ export interface GridCellEditorOverlayViewModel {
   editingCell: CellCoord;
   editorTextStyle: GridCellEditorTextStyle;
   formulaAssist: GridCellEditorFormulaAssistViewModel;
-  id: string;
-  kind: "cell-editor";
   lineHeight: number;
   rect: LayoutRect;
   sheetId: string;

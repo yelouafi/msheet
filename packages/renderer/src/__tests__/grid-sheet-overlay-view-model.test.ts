@@ -121,6 +121,10 @@ describe("grid sheet overlay view model", () => {
       textDecorationLine: "underline",
       whiteSpace: "pre",
     });
+    expect(model.filterHeader).toMatchObject({
+      id: "filter-header-overlay",
+      kind: "filter-header-overlay",
+    });
     expect(model.filterHeader.buttons).toEqual([{
       col: 3,
       filtered: true,

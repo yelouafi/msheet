@@ -169,6 +169,8 @@ describe("grid renderer runtime", () => {
         x: 280,
         y: 170,
       },
+      id: "grid-context-menu:cell",
+      kind: "grid-context-menu",
       model: {
         id: "context-menu:cell",
         kind: "cell",

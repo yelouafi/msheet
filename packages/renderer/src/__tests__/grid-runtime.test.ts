@@ -454,6 +454,8 @@ describe("grid runtime", () => {
         x: 12,
         y: 24,
       },
+      id: "grid-context-menu:cell",
+      kind: "grid-context-menu",
       model: {
         id: "context-menu:cell",
         kind: "cell",
@@ -2156,6 +2158,8 @@ describe("grid runtime", () => {
         transform: "translateX(-1px)",
         width: 2,
       },
+      id: "resize-preview:column",
+      kind: "resize-preview",
       label: "100px",
     });
     expect(rootElement.style.cursor).toBe("col-resize");

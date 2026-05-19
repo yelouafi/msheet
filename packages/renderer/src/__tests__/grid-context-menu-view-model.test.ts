@@ -5,7 +5,14 @@ describe("grid context menu view model", () => {
   it("wraps the session menu model with the renderer-owned anchor", () => {
     expect(createGridContextMenuViewModel({
       model: {
-        sections: [],
+        sections: [{
+          kind: "clipboard",
+          items: [{
+            command: { kind: "copy" },
+            enabled: true,
+            kind: "copy",
+          }],
+        }],
       },
       state: {
         kind: "cell",
@@ -17,8 +24,17 @@ describe("grid context menu view model", () => {
         x: 280,
         y: 170,
       },
+      id: "grid-context-menu:cell",
+      kind: "grid-context-menu",
       model: {
-        sections: [],
+        sections: [{
+          kind: "clipboard",
+          items: [{
+            command: { kind: "copy" },
+            enabled: true,
+            kind: "copy",
+          }],
+        }],
       },
       state: {
         kind: "cell",

@@ -168,7 +168,15 @@ describe("filter header overlay view model", () => {
       openMenuForButton: () => undefined,
       toggleMenuForButton: () => undefined,
     };
-    const menu = { options: ["A"] };
+    const menu = {
+      commands: {
+        sortAscending: {
+          kind: "sort" as const,
+          order: "asc" as const,
+        },
+      },
+      options: ["A"],
+    };
 
     const model = createGridFilterHeaderOverlayViewModel({
       activeMenuSource: {
@@ -185,6 +193,10 @@ describe("filter header overlay view model", () => {
       renderTransaction,
     });
 
+    expect(model).toMatchObject({
+      id: "filter-header-overlay",
+      kind: "filter-header-overlay",
+    });
     expect(model.buttons).toHaveLength(1);
     expect(model.activeMenuAnchor?.button).toBe(model.buttons[0]);
     expect(model.commands).toBe(commands);

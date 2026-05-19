@@ -814,6 +814,7 @@ export {
 export {
   createGridSheetOverlayViewModel,
   type CreateGridSheetOverlayViewModelInput,
+  type GridOverlayViewModelBase,
   type GridSheetOverlayViewModel,
 } from "./grid-sheet-overlay-view-model";
 export {

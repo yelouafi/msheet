@@ -1,3 +1,5 @@
+import type { GridOverlayViewModelBase } from "./grid-sheet-overlay-view-model";
+
 export interface GridContextMenuPlacementState<TContextMenuKind> {
   kind: TContextMenuKind;
   x: number;
@@ -9,7 +11,8 @@ export interface GridContextMenuAnchorPoint {
   y: number;
 }
 
-export interface GridContextMenuViewModel<TContextMenuKind, TContextMenuModel> {
+export interface GridContextMenuViewModel<TContextMenuKind, TContextMenuModel>
+  extends GridOverlayViewModelBase<"grid-context-menu"> {
   anchorPoint: GridContextMenuAnchorPoint;
   model: TContextMenuModel;
   state: GridContextMenuPlacementState<TContextMenuKind>;
@@ -40,6 +43,8 @@ export function createGridContextMenuViewModel<
       x: state.x,
       y: state.y,
     },
+    id: `grid-context-menu:${String(state.kind)}`,
+    kind: "grid-context-menu",
     model,
     state,
   };

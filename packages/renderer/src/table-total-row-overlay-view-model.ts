@@ -15,6 +15,7 @@ import {
   type SheetOverlayButtonModel,
 } from "./overlay-commands";
 import { getSheetOverlayHostLocalRect } from "./sheet-overlay-view-model";
+import type { GridOverlayViewModelBase } from "./grid-sheet-overlay-view-model";
 import type { GridRenderTransaction } from "./transaction";
 
 const TABLE_TOTAL_PICKER_WIDTH = 22;
@@ -66,13 +67,11 @@ export interface CreateGridTableTotalRowOverlayViewModelInput<
 export interface GridTableTotalRowOverlayViewModel<
   TTable,
   TTotalFunction extends SpreadsheetTableTotalFunction,
-> {
+> extends GridOverlayViewModelBase<"table-total-row-picker"> {
   activeCell: CellCoord;
   buttonRect: LayoutRect;
   columnIndex: number;
   commands: GridTableTotalRowOverlayCommandModel<TTotalFunction>;
-  id: string;
-  kind: "table-total-row-picker";
   table: TTable;
   tableId: string;
   totalFunction: TTotalFunction;
