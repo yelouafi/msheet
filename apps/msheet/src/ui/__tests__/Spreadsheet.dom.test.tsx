@@ -19,19 +19,21 @@ import {
   getCellData,
   setCellInput,
 } from "../../store/cell-model";
-import { dispatchToolbarBorderCommand } from "../../store/toolbar-border-model";
-import { dispatchToolbarFormattingCommand } from "../../store/toolbar-formatting-model";
-import { createToolbarActionsViewModel } from "../../store/toolbar-actions-model";
+import {
+  dispatchToolbarBorderCommand,
+  dispatchToolbarFormattingCommand,
+} from "../../store/toolbar-formatting-model";
+import {
+  createToolbarActionsViewModel,
+  dispatchToolbarMergeCommand,
+  dispatchToolbarTableCommand,
+} from "../../store/toolbar-actions-model";
 import { dispatchFilterHeaderMenuCommand } from "../../store/filter-header-menu-command-model";
-import { undo } from "../../store/toolbar-history-model";
-import { dispatchToolbarMergeCommand } from "../../store/toolbar-merge-model";
+import { undo } from "../../store/toolbar-history-clipboard-model";
 import {
   copy as copyClipboard,
   getClipboardPayload,
 } from "../../store/clipboard-model";
-import {
-  dispatchToolbarTableCommand,
-} from "../../store/toolbar-table-model";
 import { setSettings } from "../../store/toolbar-settings-model";
 import {
   dispatchSheetTabCommand,

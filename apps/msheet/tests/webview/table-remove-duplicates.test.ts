@@ -22,7 +22,9 @@ test("removes table duplicates from the toolbar dialog in a real browser", async
       const { getActiveSheet, getCellData, setCellInput } = await import('/src/store/cell-model.ts');
       const { setActiveCell, setSelection } = await import('/src/store/selection-model.ts');
       const { setTableColumnTotal } = await import('/src/store/table-structure-model.ts');
-      const { createTableFromReference } = await import('/src/store/create-table-dialog-model.ts');
+      const { dispatchCreateTableCommand } = await import('/src/store/create-table-dialog-model.ts');
+      const createTableFromReference = (reference, hasHeaders) =>
+        dispatchCreateTableCommand({ kind: 'createTableFromReference', reference, hasHeaders });
       setCellInput(0, 0, 'Product');
       setCellInput(0, 1, 'Qty');
       setCellInput(0, 2, 'Price');

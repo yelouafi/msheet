@@ -1,62 +1,75 @@
+import {
+  useMemo,
+} from "react";
 import type {
   ToolbarHistoryClipboardActions,
   ToolbarHistoryClipboardModel,
 } from "../store/toolbar-history-clipboard-model";
-import { createToolbarHistoryClipboardModel } from "../store/toolbar-history-clipboard-model";
-import { useSpreadsheetStore } from "../store/spreadsheet-store";
+import {
+  createToolbarHistoryClipboardViewModel,
+  subscribeToolbarHistoryClipboardViewModel,
+  toolbarHistoryClipboardActions,
+} from "../store/toolbar-history-clipboard-model";
 import {
   readTextFromBrowserClipboard,
   writeTextToBrowserClipboard,
 } from "./clipboard-commands";
+import {
+  useFocusedExternalModel,
+} from "./use-focused-external-model";
 import { useGridFocusReturn } from "./use-grid-focus-return";
 
 export type ToolbarHistoryClipboardStoreBridge = ToolbarHistoryClipboardModel;
 
 export function useToolbarHistoryClipboardStoreBridge(): ToolbarHistoryClipboardStoreBridge {
-  useSpreadsheetStore();
-
   const returnFocusToGrid = useGridFocusReturn();
-  const model = createToolbarHistoryClipboardModel();
-  const actions: ToolbarHistoryClipboardActions = {
-    ...model.actions,
+  const viewModel = useFocusedExternalModel(
+    subscribeToolbarHistoryClipboardViewModel,
+    createToolbarHistoryClipboardViewModel,
+  );
+  const actions = useMemo<ToolbarHistoryClipboardActions>(() => ({
+    ...toolbarHistoryClipboardActions,
     copy: () => {
-      const text = model.actions.copy();
+      const text = toolbarHistoryClipboardActions.copy();
       writeTextToBrowserClipboard(text);
       returnFocusToGrid();
       return text;
     },
     cut: () => {
-      const text = model.actions.cut();
+      const text = toolbarHistoryClipboardActions.cut();
       writeTextToBrowserClipboard(text);
       returnFocusToGrid();
       return text;
     },
     paste: () => {
-      if (model.viewModel.hasClipboard) {
-        model.actions.paste();
+      if (viewModel.hasClipboard) {
+        toolbarHistoryClipboardActions.paste();
       } else {
         readTextFromBrowserClipboard((text) => {
-          model.actions.paste(text);
+          toolbarHistoryClipboardActions.paste(text);
         });
       }
       returnFocusToGrid();
     },
     pasteSpecial: (mode) => {
-      model.actions.pasteSpecial(mode);
+      toolbarHistoryClipboardActions.pasteSpecial(mode);
       returnFocusToGrid();
     },
     redo: () => {
-      model.actions.redo();
+      toolbarHistoryClipboardActions.redo();
       returnFocusToGrid();
     },
     undo: () => {
-      model.actions.undo();
+      toolbarHistoryClipboardActions.undo();
       returnFocusToGrid();
     },
-  };
+  }), [
+    returnFocusToGrid,
+    viewModel.hasClipboard,
+  ]);
 
   return {
     actions,
-    viewModel: model.viewModel,
+    viewModel,
   };
 }

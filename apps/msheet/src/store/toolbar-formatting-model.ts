@@ -13,12 +13,10 @@ import type {
 } from "@msheet/session";
 import {
   session,
+  subscribeCurrentSpreadsheetRuntimeInvalidation,
   type SpreadsheetSettings,
 } from "./spreadsheet-runtime";
 import { rememberCustomColor } from "./custom-color-model";
-import {
-  dispatchToolbarBorderCommand,
-} from "./toolbar-border-model";
 
 export interface ToolbarFormattingViewModel {
   activeCellData: CellData | undefined;
@@ -76,8 +74,18 @@ export function dispatchToolbarFormattingCommand(
   return session.dispatchToolbarFormattingCommand(command);
 }
 
+export function dispatchToolbarBorderCommand(
+  command: SpreadsheetToolbarBorderCommand,
+): boolean {
+  return session.dispatchToolbarBorderCommand(command);
+}
+
 export function createToolbarFormattingViewModel(): ToolbarFormattingModel["viewModel"] {
   return session.getToolbarFormattingViewModel();
+}
+
+export function subscribeToolbarFormattingViewModel(listener: () => void): () => void {
+  return subscribeCurrentSpreadsheetRuntimeInvalidation(listener);
 }
 
 export const toolbarFormattingActions: ToolbarFormattingModel["actions"] = {

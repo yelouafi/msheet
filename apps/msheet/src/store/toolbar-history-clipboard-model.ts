@@ -9,10 +9,9 @@ import {
   pasteText,
 } from "./clipboard-model";
 import {
-  redo,
-  undo,
-} from "./toolbar-history-model";
-import { session } from "./spreadsheet-runtime";
+  session,
+  subscribeCurrentSpreadsheetRuntimeInvalidation,
+} from "./spreadsheet-runtime";
 
 export interface ToolbarHistoryClipboardViewModel {
   hasClipboard: boolean;
@@ -42,6 +41,10 @@ export function createToolbarHistoryClipboardViewModel(): ToolbarHistoryClipboar
   };
 }
 
+export function subscribeToolbarHistoryClipboardViewModel(listener: () => void): () => void {
+  return subscribeCurrentSpreadsheetRuntimeInvalidation(listener);
+}
+
 function copyForExternalClipboard(): string {
   copy();
   return copySelectionAsTSV();
@@ -62,6 +65,14 @@ function pasteFromToolbar(externalText?: string): void {
   if (externalText) {
     pasteText(externalText);
   }
+}
+
+export function undo(): void {
+  session.undo();
+}
+
+export function redo(): void {
+  session.redo();
 }
 
 export const toolbarHistoryClipboardActions: ToolbarHistoryClipboardActions = {

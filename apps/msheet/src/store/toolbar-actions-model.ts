@@ -11,32 +11,17 @@ import type {
   SpreadsheetToolbarTableViewModel,
 } from "@msheet/session";
 import type { DisplayLanguageSetting } from "../ui/display-language";
-import type {
-  SpreadsheetSettings,
-} from "./spreadsheet-runtime";
 import {
   session,
+  subscribeCurrentSpreadsheetRuntimeInvalidation,
+  type SpreadsheetSettings,
 } from "./spreadsheet-runtime";
 import {
   getDisplayLanguage,
   setDisplayLanguage,
+  subscribeDisplayLanguage,
 } from "./display-language-model";
-import {
-  dispatchToolbarClearCommand,
-} from "./toolbar-clear-model";
-import {
-  dispatchToolbarFilterCommand,
-} from "./toolbar-filter-model";
-import {
-  dispatchToolbarFreezePaneCommand,
-} from "./toolbar-freeze-pane-model";
-import {
-  dispatchToolbarMergeCommand,
-} from "./toolbar-merge-model";
 import { setSettings } from "./toolbar-settings-model";
-import {
-  dispatchToolbarTableCommand,
-} from "./toolbar-table-model";
 
 export type ToolbarClearViewModel = SpreadsheetToolbarClearViewModel;
 
@@ -117,6 +102,46 @@ export function createToolbarActionsViewModel(): ToolbarActionsViewModel {
     },
     table: toolbar.table,
   };
+}
+
+export function subscribeToolbarActionsViewModel(listener: () => void): () => void {
+  const unsubscribeRuntime = subscribeCurrentSpreadsheetRuntimeInvalidation(listener);
+  const unsubscribeDisplayLanguage = subscribeDisplayLanguage(listener);
+
+  return () => {
+    unsubscribeRuntime();
+    unsubscribeDisplayLanguage();
+  };
+}
+
+export function dispatchToolbarClearCommand(
+  command: SpreadsheetToolbarClearCommand,
+): boolean {
+  return session.dispatchToolbarClearCommand(command);
+}
+
+export function dispatchToolbarFilterCommand(
+  command: SpreadsheetToolbarFilterCommand,
+): boolean {
+  return session.dispatchToolbarFilterCommand(command);
+}
+
+export function dispatchToolbarFreezePaneCommand(
+  command: SpreadsheetToolbarFreezePaneCommand,
+): boolean {
+  return session.dispatchToolbarFreezePaneCommand(command);
+}
+
+export function dispatchToolbarMergeCommand(
+  command: SpreadsheetToolbarMergeCommand,
+): boolean {
+  return session.dispatchToolbarMergeCommand(command);
+}
+
+export function dispatchToolbarTableCommand(
+  command: SpreadsheetToolbarTableCommand,
+): boolean {
+  return session.dispatchToolbarTableCommand(command);
 }
 
 export const toolbarActions: ToolbarActions = {

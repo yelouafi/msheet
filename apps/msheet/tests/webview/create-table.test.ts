@@ -151,9 +151,17 @@ test("restores table metadata after a real browser reload", async () => {
       const { getActiveSheet, getCellData, setCellInput } = await import('/src/store/cell-model.ts');
       const { setActiveCell, setSelection } = await import('/src/store/selection-model.ts');
       const { setTableColumnTotal } = await import('/src/store/table-structure-model.ts');
-      const { createTableFromReference } = await import('/src/store/create-table-dialog-model.ts');
+      const { dispatchCreateTableCommand } = await import('/src/store/create-table-dialog-model.ts');
       const { dispatchFilterHeaderMenuCommand } = await import('/src/store/filter-header-menu-command-model.ts');
-      const { setTableStyleOptions, setTableTotalRow } = await import('/src/store/toolbar-table-model.ts');
+      const { dispatchToolbarTableCommand } = await import('/src/store/toolbar-actions-model.ts');
+      const createTableFromReference = (reference, hasHeaders) =>
+        dispatchCreateTableCommand({ kind: 'createTableFromReference', reference, hasHeaders });
+      const setTableTotalRow = (tableId, value) =>
+        dispatchToolbarTableCommand({ kind: 'setTableTotalRow', tableId, value });
+      const setTableStyleOptions = (tableId, options) =>
+        Object.entries(options).every(([option, value]) =>
+          dispatchToolbarTableCommand({ kind: 'setTableStyleOption', tableId, option, value })
+        );
 
       setCellInput(0, 0, 'Product');
       setCellInput(0, 1, 'Qty');

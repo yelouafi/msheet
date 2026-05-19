@@ -49,8 +49,12 @@ test("tabs from an edited last table data cell into a new row in a real browser"
       const { getActiveSheet, getCellData, setCellInput } = await import('/src/store/cell-model.ts');
       const { setActiveCell, setSelection } = await import('/src/store/selection-model.ts');
       const { setTableColumnTotal } = await import('/src/store/table-structure-model.ts');
-      const { createTableFromReference } = await import('/src/store/create-table-dialog-model.ts');
-      const { setTableTotalRow } = await import('/src/store/toolbar-table-model.ts');
+      const { dispatchCreateTableCommand } = await import('/src/store/create-table-dialog-model.ts');
+      const { dispatchToolbarTableCommand } = await import('/src/store/toolbar-actions-model.ts');
+      const createTableFromReference = (reference, hasHeaders) =>
+        dispatchCreateTableCommand({ kind: 'createTableFromReference', reference, hasHeaders });
+      const setTableTotalRow = (tableId, value) =>
+        dispatchToolbarTableCommand({ kind: 'setTableTotalRow', tableId, value });
       setCellInput(0, 0, 'Product');
       setCellInput(0, 1, 'Qty');
       setCellInput(0, 2, 'Amount');
@@ -168,8 +172,10 @@ test("pastes rows below a table through the grid paste path in a real browser", 
       const { getActiveSheet, getCellData, setCellInput } = await import('/src/store/cell-model.ts');
       const { setActiveCell, setSelection } = await import('/src/store/selection-model.ts');
       const { setTableColumnTotal } = await import('/src/store/table-structure-model.ts');
-      const { createTableFromReference } = await import('/src/store/create-table-dialog-model.ts');
+      const { dispatchCreateTableCommand } = await import('/src/store/create-table-dialog-model.ts');
       const { dispatchFilterHeaderMenuCommand } = await import('/src/store/filter-header-menu-command-model.ts');
+      const createTableFromReference = (reference, hasHeaders) =>
+        dispatchCreateTableCommand({ kind: 'createTableFromReference', reference, hasHeaders });
       setCellInput(0, 0, 'Product');
       setCellInput(0, 1, 'Qty');
       setCellInput(0, 2, 'Price');
@@ -268,8 +274,12 @@ test("pastes a calculated column beside a total-row table in a real browser", as
       const { getActiveSheet, getCellData, setCellInput } = await import('/src/store/cell-model.ts');
       const { setActiveCell, setSelection } = await import('/src/store/selection-model.ts');
       const { setTableColumnTotal } = await import('/src/store/table-structure-model.ts');
-      const { createTableFromReference } = await import('/src/store/create-table-dialog-model.ts');
-      const { setTableTotalRow } = await import('/src/store/toolbar-table-model.ts');
+      const { dispatchCreateTableCommand } = await import('/src/store/create-table-dialog-model.ts');
+      const { dispatchToolbarTableCommand } = await import('/src/store/toolbar-actions-model.ts');
+      const createTableFromReference = (reference, hasHeaders) =>
+        dispatchCreateTableCommand({ kind: 'createTableFromReference', reference, hasHeaders });
+      const setTableTotalRow = (tableId, value) =>
+        dispatchToolbarTableCommand({ kind: 'setTableTotalRow', tableId, value });
       setCellInput(0, 0, 'Product');
       setCellInput(0, 1, 'Amount');
       setCellInput(1, 0, 'Tea');

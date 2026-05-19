@@ -187,6 +187,7 @@ export let interaction = initialRuntime.interaction;
 
 let spreadsheetRuntime = initialRuntime;
 let detachRuntimeListeners = () => {};
+const runtimeReplacementListeners = new Set<SpreadsheetRuntimeInvalidationListener>();
 
 export function composeSpreadsheetRuntimeSnapshot(): SpreadsheetRuntimeSnapshot {
   const document = engine.getState();
@@ -244,6 +245,27 @@ export function detachSpreadsheetRuntimeListeners(): void {
   detachRuntimeListeners = () => {};
 }
 
+function notifySpreadsheetRuntimeReplacement(): void {
+  for (const listener of runtimeReplacementListeners) listener();
+}
+
+export function subscribeCurrentSpreadsheetRuntimeInvalidation(
+  listener: SpreadsheetRuntimeInvalidationListener,
+): () => void {
+  let detachCurrentRuntime = spreadsheetRuntime.subscribeInvalidation(listener);
+  const handleRuntimeReplacement = () => {
+    detachCurrentRuntime();
+    detachCurrentRuntime = spreadsheetRuntime.subscribeInvalidation(listener);
+    listener();
+  };
+
+  runtimeReplacementListeners.add(handleRuntimeReplacement);
+  return () => {
+    detachCurrentRuntime();
+    runtimeReplacementListeners.delete(handleRuntimeReplacement);
+  };
+}
+
 function subscribeSpreadsheetRuntimeInvalidation(
   runtimeEngine: SpreadsheetEngine,
   runtimeSession: SpreadsheetSession,
@@ -287,6 +309,7 @@ export function resetSpreadsheetRuntime(options: Partial<SpreadsheetRuntimeOptio
   engine = runtime.engine;
   session = runtime.session;
   interaction = runtime.interaction;
+  notifySpreadsheetRuntimeReplacement();
 }
 
 export async function initializeSpreadsheetRuntime(
