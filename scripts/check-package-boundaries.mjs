@@ -161,6 +161,10 @@ const sourceRules = [
       "@msheet/core",
       "@msheet/formula",
       "@msheet/formula-language",
+      "./test-utils",
+      "../test-utils",
+      "../../test-utils",
+      "/src/test-utils",
     ],
   },
 ];
@@ -432,6 +436,18 @@ const appUiFacadeRules = [
   },
 ];
 
+const appStoreAllowedFiles = [
+  "apps/msheet/src/store/display-language-model.ts",
+  "apps/msheet/src/store/display-language-persistence.ts",
+  "apps/msheet/src/store/grid-focus-model.ts",
+  "apps/msheet/src/store/grid-renderer-runtime-binding.ts",
+  "apps/msheet/src/store/persistence.ts",
+  "apps/msheet/src/store/spreadsheet-runtime.ts",
+  "apps/msheet/src/store/spreadsheet-session-runtime-binding.ts",
+  "apps/msheet/src/store/spreadsheet-store-types.ts",
+  "apps/msheet/src/store/spreadsheet-store.ts",
+];
+
 function repoPath(...parts) {
   return path.join(repoRoot, ...parts);
 }
@@ -657,6 +673,29 @@ function checkExplicitFileImportRules(rules, issues) {
   }
 }
 
+function checkAppStoreAllowlist(issues) {
+  const allowed = new Set(appStoreAllowedFiles);
+  const actual = collectSourceFiles(repoPath("apps/msheet/src/store"))
+    .map(relativeRepoPath)
+    .sort();
+
+  for (const file of actual) {
+    if (!allowed.has(file)) {
+      issues.push(
+        `${file} is not in the app store allowlist. apps/msheet/src/store should stay limited to runtime composition, persistence/bootstrap, snapshot mirroring, display-language state, focus glue, and runtime bindings.`,
+      );
+    }
+  }
+
+  for (const file of appStoreAllowedFiles) {
+    if (!fs.existsSync(repoPath(file))) {
+      issues.push(
+        `${file} is listed in the app store allowlist but does not exist.`,
+      );
+    }
+  }
+}
+
 const issues = [];
 for (const rule of sourceRules) {
   checkSourceRule(rule, issues);
@@ -667,6 +706,7 @@ for (const rule of manifestRules) {
 checkImportSurfaceRules(importSurfaceRules, issues);
 checkReexportSurfaceRules(reexportSurfaceRules, issues);
 checkExplicitFileImportRules(appUiFacadeRules, issues);
+checkAppStoreAllowlist(issues);
 
 if (issues.length > 0) {
   console.error("Package boundary check failed:");

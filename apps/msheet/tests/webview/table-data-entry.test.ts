@@ -45,7 +45,7 @@ test("tabs from an edited last table data cell into a new row in a real browser"
   try {
     await navigateEnglishSpreadsheet(view);
     await view.evaluate(`(async () => {
-      const { useSpreadsheetStore } = await import('/src/store/spreadsheet-store.ts');
+      const { getSpreadsheetStoreDebugSnapshot } = await import('/tests/spreadsheet-store-debug.ts');
       const { getActiveSheet, getCellData, setCellInput } = await import('/src/test-utils/spreadsheet-test-commands.ts');
       const { setActiveCell, setSelection } = await import('/src/test-utils/spreadsheet-test-commands.ts');
       const { setTableColumnTotal } = await import('/src/test-utils/spreadsheet-test-commands.ts');
@@ -71,7 +71,7 @@ test("tabs from an edited last table data cell into a new row in a real browser"
       }
       setActiveCell({ row: 1, col: 2 });
       setCellInput(1, 2, '=[@Qty]*2');
-      const table = Object.values(useSpreadsheetStore.getState().tables)[0];
+      const table = Object.values(getSpreadsheetStoreDebugSnapshot().tables)[0];
       if (!table) {
         throw new Error('Missing table after setup');
       }
@@ -117,11 +117,11 @@ test("tabs from an edited last table data cell into a new row in a real browser"
     await waitForExpression(
       view,
       `(async () => {
-        const { useSpreadsheetStore } = await import('/src/store/spreadsheet-store.ts');
+        const { getSpreadsheetStoreDebugSnapshot } = await import('/tests/spreadsheet-store-debug.ts');
       const { getActiveSheet, getCellData, setCellInput } = await import('/src/test-utils/spreadsheet-test-commands.ts');
       const { setActiveCell, setSelection } = await import('/src/test-utils/spreadsheet-test-commands.ts');
       const { setTableColumnTotal } = await import('/src/test-utils/spreadsheet-test-commands.ts');
-        const state = useSpreadsheetStore.getState();
+        const state = getSpreadsheetStoreDebugSnapshot();
         const table = Object.values(state.tables)[0];
         return JSON.stringify({
           tableRange: table?.range ?? null,
@@ -168,7 +168,7 @@ test("pastes rows below a table through the grid paste path in a real browser", 
   try {
     await navigateEnglishSpreadsheet(view);
     await view.evaluate(`(async () => {
-      const { useSpreadsheetStore } = await import('/src/store/spreadsheet-store.ts');
+      const { getSpreadsheetStoreDebugSnapshot } = await import('/tests/spreadsheet-store-debug.ts');
       const { getActiveSheet, getCellData, setCellInput } = await import('/src/test-utils/spreadsheet-test-commands.ts');
       const { setActiveCell, setSelection } = await import('/src/test-utils/spreadsheet-test-commands.ts');
       const { setTableColumnTotal } = await import('/src/test-utils/spreadsheet-test-commands.ts');
@@ -192,7 +192,7 @@ test("pastes rows below a table through the grid paste path in a real browser", 
       }
       setActiveCell({ row: 1, col: 3 });
       setCellInput(1, 3, '=[@Qty]*[@Price]');
-      const table = Object.values(useSpreadsheetStore.getState().tables)[0];
+      const table = Object.values(getSpreadsheetStoreDebugSnapshot().tables)[0];
       if (!table) {
         throw new Error('Missing table after setup');
       }
@@ -211,11 +211,11 @@ test("pastes rows below a table through the grid paste path in a real browser", 
     await waitForExpression(
       view,
       `(async () => {
-        const { useSpreadsheetStore } = await import('/src/store/spreadsheet-store.ts');
+        const { getSpreadsheetStoreDebugSnapshot } = await import('/tests/spreadsheet-store-debug.ts');
       const { getActiveSheet, getCellData, setCellInput } = await import('/src/test-utils/spreadsheet-test-commands.ts');
       const { setActiveCell, setSelection } = await import('/src/test-utils/spreadsheet-test-commands.ts');
       const { setTableColumnTotal } = await import('/src/test-utils/spreadsheet-test-commands.ts');
-        const state = useSpreadsheetStore.getState();
+        const state = getSpreadsheetStoreDebugSnapshot();
         const table = Object.values(state.tables)[0];
         return JSON.stringify({
           tableRange: table?.range ?? null,
@@ -270,7 +270,7 @@ test("pastes a calculated column beside a total-row table in a real browser", as
   try {
     await navigateEnglishSpreadsheet(view);
     await view.evaluate(`(async () => {
-      const { useSpreadsheetStore } = await import('/src/store/spreadsheet-store.ts');
+      const { getSpreadsheetStoreDebugSnapshot } = await import('/tests/spreadsheet-store-debug.ts');
       const { getActiveSheet, getCellData, setCellInput } = await import('/src/test-utils/spreadsheet-test-commands.ts');
       const { setActiveCell, setSelection } = await import('/src/test-utils/spreadsheet-test-commands.ts');
       const { setTableColumnTotal } = await import('/src/test-utils/spreadsheet-test-commands.ts');
@@ -290,7 +290,7 @@ test("pastes a calculated column beside a total-row table in a real browser", as
       if (!result.ok) {
         throw new Error('Failed to create table: ' + result.code);
       }
-      const table = Object.values(useSpreadsheetStore.getState().tables)[0];
+      const table = Object.values(getSpreadsheetStoreDebugSnapshot().tables)[0];
       if (!table) {
         throw new Error('Missing table after setup');
       }
@@ -309,11 +309,11 @@ test("pastes a calculated column beside a total-row table in a real browser", as
     await waitForExpression(
       view,
       `(async () => {
-        const { useSpreadsheetStore } = await import('/src/store/spreadsheet-store.ts');
+        const { getSpreadsheetStoreDebugSnapshot } = await import('/tests/spreadsheet-store-debug.ts');
       const { getActiveSheet, getCellData, setCellInput } = await import('/src/test-utils/spreadsheet-test-commands.ts');
       const { setActiveCell, setSelection } = await import('/src/test-utils/spreadsheet-test-commands.ts');
       const { setTableColumnTotal } = await import('/src/test-utils/spreadsheet-test-commands.ts');
-        const state = useSpreadsheetStore.getState();
+        const state = getSpreadsheetStoreDebugSnapshot();
         const table = Object.values(state.tables)[0];
         return JSON.stringify({
           tableRange: table?.range ?? null,

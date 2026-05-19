@@ -436,7 +436,6 @@ export async function clickCellThroughHitTarget(
 
 export async function setSelection(view: Bun.WebView, startRow: number, startCol: number, endRow: number, endCol: number): Promise<void> {
   await view.evaluate(`(async () => {
-      const { useSpreadsheetStore } = await import("/src/store/spreadsheet-store.ts");
       const { getActiveSheet, getCellData, setCellInput } = await import("/src/test-utils/spreadsheet-test-commands.ts");
       const { setActiveCell, setSelection } = await import("/src/test-utils/spreadsheet-test-commands.ts");
       const { setTableColumnTotal } = await import("/src/test-utils/spreadsheet-test-commands.ts");
@@ -449,7 +448,6 @@ export async function setSelection(view: Bun.WebView, startRow: number, startCol
 
 export async function setActiveCellFromStore(view: Bun.WebView, row: number, col: number): Promise<void> {
   await view.evaluate(`(async () => {
-      const { useSpreadsheetStore } = await import("/src/store/spreadsheet-store.ts");
       const { getActiveSheet, getCellData, setCellInput } = await import("/src/test-utils/spreadsheet-test-commands.ts");
       const { setActiveCell, setSelection } = await import("/src/test-utils/spreadsheet-test-commands.ts");
       const { setTableColumnTotal } = await import("/src/test-utils/spreadsheet-test-commands.ts");
@@ -464,7 +462,6 @@ export async function setCellInputFromStore(
   input: string,
 ): Promise<void> {
   await view.evaluate(`(async () => {
-      const { useSpreadsheetStore } = await import("/src/store/spreadsheet-store.ts");
       const { getActiveSheet, getCellData, setCellInput } = await import("/src/test-utils/spreadsheet-test-commands.ts");
       const { setActiveCell, setSelection } = await import("/src/test-utils/spreadsheet-test-commands.ts");
       const { setTableColumnTotal } = await import("/src/test-utils/spreadsheet-test-commands.ts");
@@ -486,11 +483,11 @@ export async function waitForSelection(view: Bun.WebView, expected: ExpectedSele
   await waitForExpression(
     view,
     `(async () => {
-      const { useSpreadsheetStore } = await import('/src/store/spreadsheet-store.ts');
+      const { getSpreadsheetStoreDebugSnapshot } = await import('/tests/spreadsheet-store-debug.ts');
       const { getActiveSheet, getCellData, setCellInput } = await import('/src/test-utils/spreadsheet-test-commands.ts');
       const { setActiveCell, setSelection } = await import('/src/test-utils/spreadsheet-test-commands.ts');
       const { setTableColumnTotal } = await import('/src/test-utils/spreadsheet-test-commands.ts');
-      const { selection } = useSpreadsheetStore.getState();
+      const { selection } = getSpreadsheetStoreDebugSnapshot();
       return JSON.stringify({
         activeCell: selection.activeCell,
         ranges: selection.ranges,
@@ -715,7 +712,6 @@ async function dispatchHeaderMouseEvent(
         throw new Error("Missing grid root");
       }
 
-      const { useSpreadsheetStore } = await import("/src/store/spreadsheet-store.ts");
       const { getActiveSheet, getCellData, setCellInput } = await import("/src/test-utils/spreadsheet-test-commands.ts");
       const { setActiveCell, setSelection } = await import("/src/test-utils/spreadsheet-test-commands.ts");
       const { setTableColumnTotal } = await import("/src/test-utils/spreadsheet-test-commands.ts");
@@ -797,11 +793,11 @@ export async function rightClickActiveSelection(view: Bun.WebView): Promise<void
         throw new Error("Missing grid canvas");
       }
 
-      const { useSpreadsheetStore } = await import("/src/store/spreadsheet-store.ts");
+      const { getSpreadsheetStoreDebugSnapshot } = await import("/tests/spreadsheet-store-debug.ts");
       const { getActiveSheet, getCellData, setCellInput } = await import("/src/test-utils/spreadsheet-test-commands.ts");
       const { setActiveCell, setSelection } = await import("/src/test-utils/spreadsheet-test-commands.ts");
       const { setTableColumnTotal } = await import("/src/test-utils/spreadsheet-test-commands.ts");
-      const state = useSpreadsheetStore.getState();
+      const state = getSpreadsheetStoreDebugSnapshot();
       const sheet = getActiveSheet();
       const { activeCell } = state.selection;
       const width = sheet.columnWidths?.[activeCell.col] ?? ${DEFAULT_COL_WIDTH};

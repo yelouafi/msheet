@@ -1,7 +1,6 @@
 import { create } from "zustand";
 import {
-  attachSpreadsheetRuntimeListeners,
-  composeSpreadsheetRuntimeSnapshot,
+  getSpreadsheetRuntime,
   initializeSpreadsheetRuntime,
   resetSpreadsheetRuntime,
 } from "./spreadsheet-runtime";
@@ -21,18 +20,12 @@ let detachStoreDisplayLanguageListener = () => {};
 
 function composeStoreState(): SpreadsheetStoreSnapshot {
   return {
-    ...composeSpreadsheetRuntimeSnapshot(),
+    runtimeId: getSpreadsheetRuntime().id,
     displayLanguage: getDisplayLanguage(),
   };
 }
 
-function attachStoreRuntimeListeners(set: (partial: Partial<SpreadsheetStore>) => void) {
-  attachSpreadsheetRuntimeListeners((snapshot) => {
-    set({
-      ...snapshot,
-      displayLanguage: getDisplayLanguage(),
-    });
-  });
+function attachStoreDisplayLanguageListener(set: (partial: Partial<SpreadsheetStore>) => void) {
   detachStoreDisplayLanguageListener();
   detachStoreDisplayLanguageListener = subscribeDisplayLanguage((displayLanguage) => {
     set({ displayLanguage });
@@ -41,7 +34,6 @@ function attachStoreRuntimeListeners(set: (partial: Partial<SpreadsheetStore>) =
 
 function syncStoreFromRuntime(): void {
   if (!syncStoreState) return;
-  attachStoreRuntimeListeners(syncStoreState);
   useSpreadsheetStore.setState({
     ...composeStoreState(),
   });
@@ -84,14 +76,13 @@ export async function initializeSpreadsheetStore(options: SpreadsheetStoreRuntim
 }
 
 // ---------------------------------------------------------------------------
-// Zustand store — thin wrapper that syncs from engine state
+// Zustand store — React host snapshot for runtime replacement and UI settings
 // ---------------------------------------------------------------------------
 export const useSpreadsheetStore = create<SpreadsheetStore>((set, _get) => {
   syncStoreState = set;
-  attachStoreRuntimeListeners(set);
+  attachStoreDisplayLanguageListener(set);
 
   return {
-    // Compose current document, session, and interaction state explicitly.
     ...composeStoreState(),
   };
 });

@@ -353,41 +353,37 @@ Command descriptors avoid renderer view models closing over app objects while ke
 - Filter header overlay now arrives as one renderer-owned `sheetOverlayModel.filterHeader` view model: buttons, active menu anchor, menu read model, and command model. Renderer/session owns button placement, active menu source, and open/close/toggle command semantics. React still owns localized button labels, DOM menu rendering, menu collision positioning, refs, focus return, and hidden-menu cleanup.
 - Table total picker trigger is renderer-produced from the table model. The trigger placement is renderer-owned, and its semantic `createSetTotalCommand` descriptor comes from session through the renderer-session input. React still owns the dropdown's open state, DOM menu positioning/collision behavior, labels, focus, and outside-click/Escape handling.
 - In-cell editor grid placement/style and formula assist read models now arrive as `sheetOverlayModel.cellEditor`. Renderer/session owns visible editor source, merge bounds, effective cell style, sheet rect, frozen/scroll placement, text metrics, formula autocomplete/signature results, active assist indices, argument separator, formula reference text segments, and formula assist keyboard navigation/apply/dismiss behavior. The active autocomplete/signature indices live only in session state now; they are no longer mirrored into the Zustand app snapshot. React still owns the actual textarea, DOM focus, selection syncing, content measurement, autocomplete/signature DOM rendering, hover/click DOM events, key event forwarding, and edit value event wiring.
-- Formula bar/editor formula assist now reads `session.getFormulaAssistModel()`, formula argument separators, and formula-bar display values through the narrow `formula-assist-model` bridge, and autocomplete/signature hover/apply/key events forward through that same bridge into session. React still owns formula-bar DOM focus and menu rendering, but formula assist no longer lives on the broad Zustand store API and React no longer derives autocomplete/signature results, active option indices, or assist keyboard behavior through app selectors/actions. The old `formula-editor-selectors.ts` file is gone.
+- Formula bar/editor formula assist now reads `session.getFormulaAssistModel()`, formula argument separators, and formula-bar display values through UI-local editor/model hooks (`spreadsheet-editor-actions.ts`, `use-formula-bar-model.ts`, and `use-cell-editor-model.ts`). React still owns formula-bar DOM focus, textarea selection sync, menu rendering, and display-language input, but formula assist no longer lives on the broad Zustand store API and React no longer derives autocomplete/signature results, active option indices, or assist keyboard behavior through app selectors/actions. The old `formula-editor-selectors.ts` file is gone, and the old store-side formula/editor bridge modules are gone.
 - Formula-reference insertion is no longer exposed through the broad Zustand store API. Runtime/interaction call session directly for formula-mode checks, reference insertion/extension/movement, and finishing reference picks; the only remaining React-side formula-mode read is the narrow cell-editor blur helper.
-- Editor key handling and core editor mutations are no longer exposed through the broad Zustand store API. Formula bar and in-cell editor DOM events forward through the narrow editor bridge, which calls session/interaction for start editing, edit value updates, editor selection sync, commit, key handling, blur checks, and clipboard-overlay cleanup.
-- The broad editing action factory is gone. Formula-bar name-box display and create-table initial range labels now use narrow focused bridges instead of being exposed as Zustand store helpers.
+- Editor key handling and core editor mutations are no longer exposed through the broad Zustand store API. Formula bar and in-cell editor DOM events forward through the UI-local editor action service, which calls session/interaction for start editing, edit value updates, editor selection sync, commit, key handling, blur checks, and clipboard-overlay cleanup.
+- The broad editing action factory is gone. Formula-bar name-box display and create-table initial range labels now use UI-local focused models instead of being exposed as Zustand store helpers.
 - Create-table dialog submit now dispatches a session-owned `SpreadsheetCreateTableCommand` descriptor through the focused create-table model, and the dialog reads its initial range through a focused runtime-backed subscription. The broad Zustand store no longer exposes `createTableFromReference(...)` for the dialog or test setup; React still owns dialog open/close, range draft text, header checkbox state, and error rendering.
 - Formula-bar name-box display, reference/name navigation, and named-range creation now use a focused name-box model. The broad Zustand store no longer exposes `defineNamedRange(...)`.
 - Go To dialog commands and named-range name sorting now use a focused Go To model with session-owned `SpreadsheetGoToCommand` descriptors and a focused runtime-backed subscription. The broad Zustand store no longer exposes `goTo(...)` or `goToSpecial(...)`; React still owns dialog open/close, text drafts, special-selection drafts, and error rendering. The formula-bar name box now dispatches `SpreadsheetNameBoxCommand`, so session owns the "navigate or define named range" decision while React only keeps the draft/invalid/focus behavior.
 - Find/replace dialog operations now dispatch typed `SpreadsheetFindDialogCommand` descriptors. Session owns selection-changing find/replace behavior and clipboard overlay dismissal, while React keeps dialog mode, draft text, option controls, focus restoration, and result/error rendering.
 - Find/Replace dialog commands now use a focused Find dialog model. The broad Zustand store no longer exposes `findAll(...)`, `findNext(...)`, `replaceMatch(...)`, `replaceNext(...)`, `replaceAll(...)`, or `selectFindMatch(...)`.
 - Sheet-tab commands now use session-owned `SpreadsheetSheetTabCommand` descriptors through a focused sheet tabs model and a focused runtime-backed subscription. The broad Zustand store no longer exposes `addSheet(...)`, `removeSheet(...)`, `renameSheet(...)`, or `setActiveSheet(...)`; React still owns rename draft state and delete confirmation.
-- Toolbar clear options, primary command, availability, and command descriptors are now session-owned through the toolbar actions read model. The app bridge dispatches `SpreadsheetToolbarClearCommand` descriptors and only adds focus return. The broad Zustand store no longer exposes `clearSelectedCells(...)`, `clearSelectedFormatting(...)`, or `clearSelectedAll(...)`.
-- Toolbar merge/split primary state, menu options, availability, and command descriptors are now session-owned through the toolbar actions read model. The app bridge dispatches `SpreadsheetToolbarMergeCommand` descriptors and only adds focus return. The broad Zustand store no longer exposes `mergeSelectedCells(...)`, `mergeSelectedCellsHorizontally(...)`, `mergeSelectedCellsVertically(...)`, or `splitSelectedCells(...)`.
-- Toolbar border commands now use session-owned `SpreadsheetToolbarBorderCommand` descriptors through the focused toolbar formatting model. The broad Zustand store no longer exposes `setNextBorderColor(...)`, `setNextBorderWidth(...)`, `setNextBorderLineStyle(...)`, or `applyBorderPreset(...)`; the toolbar formatting bridge now subscribes through a focused runtime-backed toolbar model and only adds focus return for applying a border preset.
+- Toolbar clear options, primary command, availability, and command descriptors are now session-owned through the toolbar actions read model. The UI toolbar hook dispatches `SpreadsheetToolbarClearCommand` descriptors and only adds focus return. The broad Zustand store no longer exposes `clearSelectedCells(...)`, `clearSelectedFormatting(...)`, or `clearSelectedAll(...)`.
+- Toolbar merge/split primary state, menu options, availability, and command descriptors are now session-owned through the toolbar actions read model. The UI toolbar hook dispatches `SpreadsheetToolbarMergeCommand` descriptors and only adds focus return. The broad Zustand store no longer exposes `mergeSelectedCells(...)`, `mergeSelectedCellsHorizontally(...)`, `mergeSelectedCellsVertically(...)`, or `splitSelectedCells(...)`.
+- Toolbar border commands now use session-owned `SpreadsheetToolbarBorderCommand` descriptors through the focused toolbar formatting model. The broad Zustand store no longer exposes `setNextBorderColor(...)`, `setNextBorderWidth(...)`, `setNextBorderLineStyle(...)`, or `applyBorderPreset(...)`; the toolbar formatting hook now subscribes through a focused runtime-backed toolbar model and only adds focus return for applying a border preset.
 - Toolbar history commands now use a focused toolbar history model. The broad Zustand store no longer exposes `undo(...)` or `redo(...)`.
-- Toolbar freeze-pane options and command descriptors are now session-owned through the toolbar actions read model. The app bridge dispatches `SpreadsheetToolbarFreezePaneCommand` descriptors and only adds focus return. The broad Zustand store no longer exposes `freezeTopRow(...)`, `freezeFirstColumn(...)`, `freezePanesAtActiveCell(...)`, or `unfreezePanes(...)`.
-- Toolbar selected-cell formatting now uses a focused toolbar formatting model. Text-style, alignment, wrapping, font/color commits, and display-format command descriptors are session-owned through the toolbar formatting read model; the app bridge dispatches `SpreadsheetToolbarFormattingCommand` descriptors and only adds focus return. The broad Zustand store no longer exposes `formatSelectedCells(...)`; picker/modal drafts and custom-color remembering still stay in focused app-side toolbar glue where React owns the transient UI input.
-- Toolbar action and formatting read models are now session-owned through `session.getToolbarActionsViewModel()` and `session.getToolbarFormattingViewModel()`. The app bridge still adds `displayLanguage`, because display language is UI chrome state, and still wraps actions for DOM focus return. Browser clipboard mechanics live in the separate history/clipboard bridge. The toolbar action, formatting, and history/clipboard hooks now use focused external model subscriptions instead of subscribing to the whole Zustand snapshot.
-- Toolbar range-filter primary state, availability, and command descriptors are now session-owned through the toolbar actions read model. The app bridge dispatches `SpreadsheetToolbarFilterCommand` descriptors and only adds focus return. The broad Zustand store no longer exposes `canCreateRangeFilter(...)`, `createRangeFilterFromSelection(...)`, `canClearRangeFilters(...)`, or `clearRangeFilters(...)`.
-- Toolbar copy/cut/paste and Paste Special now use a focused clipboard model. The broad Zustand store no longer exposes copy/cut/paste, paste-special, or clipboard payload helper commands; toolbar and context-menu browser clipboard glue call the narrow clipboard model/session boundary instead.
-- Toolbar table commands now use a focused toolbar table model. Table style option state, availability, convert-to-range, rename, sort, remove-duplicates, and command descriptors are session-owned through the toolbar actions read model; the app bridge dispatches `SpreadsheetToolbarTableCommand` descriptors and only adds focus return. The broad Zustand store no longer exposes `renameTable(...)`, `removeTable(...)`, `removeTableDuplicates(...)`, `sortTableByColumns(...)`, `setTableTotalRow(...)`, or `setTableStyleOptions(...)`; React still owns table dialog/modal open state and form drafts.
-- Cell, selection, and table-structure helpers now use focused `cell-model`, `selection-model`, and `table-structure-model` modules. These helpers are now mainly app test/setup glue; production grid resizing, selection, and table-total paths flow through renderer/session APIs. Table resize and total-column mutation dispatch session-owned `SpreadsheetTableStructureCommand` descriptors, with React/app only adding focus return where needed. The broad Zustand store no longer exposes `setCellInput(...)`, date-order writes, named-range selection, active selection mutation, table resize, table total-column mutation, or `getActiveSheet(...)`/`getCellData(...)` helpers; it is now a read snapshot plus display-language mirror.
-- Toolbar spreadsheet settings now use a focused toolbar settings model. The broad Zustand store no longer exposes `setSettings(...)`.
+- Toolbar freeze-pane options and command descriptors are now session-owned through the toolbar actions read model. The UI toolbar hook dispatches `SpreadsheetToolbarFreezePaneCommand` descriptors and only adds focus return. The broad Zustand store no longer exposes `freezeTopRow(...)`, `freezeFirstColumn(...)`, `freezePanesAtActiveCell(...)`, or `unfreezePanes(...)`.
+- Toolbar selected-cell formatting now uses a focused toolbar formatting model. Text-style, alignment, wrapping, font/color commits, and display-format command descriptors are session-owned through the toolbar formatting read model; the UI toolbar hook dispatches `SpreadsheetToolbarFormattingCommand` descriptors and only adds focus return. The broad Zustand store no longer exposes `formatSelectedCells(...)`; picker/modal drafts and custom-color remembering still stay in focused app-side toolbar glue where React owns the transient UI input.
+- Toolbar action and formatting read models are now session-owned through `session.getToolbarActionsViewModel()` and `session.getToolbarFormattingViewModel()`. UI-local toolbar hooks add `displayLanguage`, because display language is UI chrome state, and wrap commands for DOM focus return. Browser clipboard mechanics live in the UI history/clipboard hook. The toolbar action, formatting, and history/clipboard hooks now use focused external model subscriptions instead of subscribing to the whole Zustand snapshot.
+- Toolbar range-filter primary state, availability, and command descriptors are now session-owned through the toolbar actions read model. The UI toolbar hook dispatches `SpreadsheetToolbarFilterCommand` descriptors and only adds focus return. The broad Zustand store no longer exposes `canCreateRangeFilter(...)`, `createRangeFilterFromSelection(...)`, `canClearRangeFilters(...)`, or `clearRangeFilters(...)`.
+- Toolbar copy/cut/paste and Paste Special now use UI-local browser clipboard glue plus session clipboard methods. The broad Zustand store no longer exposes copy/cut/paste, paste-special, or clipboard payload helper commands; toolbar and context-menu browser clipboard glue call session through focused UI hooks instead.
+- Toolbar table commands now use a focused toolbar table model. Table style option state, availability, convert-to-range, rename, sort, remove-duplicates, and command descriptors are session-owned through the toolbar actions read model; the UI toolbar hook dispatches `SpreadsheetToolbarTableCommand` descriptors and only adds focus return. The broad Zustand store no longer exposes `renameTable(...)`, `removeTable(...)`, `removeTableDuplicates(...)`, `sortTableByColumns(...)`, `setTableTotalRow(...)`, or `setTableStyleOptions(...)`; React still owns table dialog/modal open state and form drafts.
+- Cell, selection, table-structure, clipboard, editor, toolbar, sheet, dialog, and conditional-format test/setup helpers now live in `apps/msheet/src/test-utils/spreadsheet-test-commands.ts`, outside production architecture. Production grid resizing, selection, structure, and table-total paths flow through renderer/session APIs. Table resize and total-column mutation dispatch session-owned `SpreadsheetTableStructureCommand` descriptors, with React/app only adding focus return where needed. The broad Zustand store no longer exposes `setCellInput(...)`, date-order writes, named-range selection, active selection mutation, table resize, table total-column mutation, or `getActiveSheet(...)`/`getCellData(...)` helpers; it is now a read snapshot plus display-language mirror.
+- Toolbar spreadsheet settings are folded into the UI-local toolbar actions hook. The broad Zustand store no longer exposes `setSettings(...)`.
 - Display-language updates now use a focused UI display-language model. The broad Zustand store no longer exposes `setDisplayLanguage(...)`; it still mirrors `displayLanguage` read state for UI subscriptions, and display language remains outside session/engine persistence.
-- Custom-color remembering now uses a focused shared custom-color model across toolbar formatting and conditional-format UI. The broad Zustand store no longer exposes `rememberCustomColor(...)`; custom-color palette reads now flow through focused runtime-backed toolbar and conditional-format panel view models.
-- Conditional-format rule commands now use session-owned `SpreadsheetConditionalFormatRuleCommand` descriptors through a focused conditional-format rule command model. The broad Zustand store no longer exposes add/update/duplicate/delete/clear/move conditional-format rule commands. Conditional-format panel and selection read models are now session-owned through `session.getConditionalFormatPanelViewModel()` and `session.getConditionalFormatSelectionViewModel(...)`; the panel model uses a focused runtime-backed subscription. React still owns panel DOM state, form drafts, focus, custom-color memory, and reference input refs.
-- Row/column structure setup helpers now use a focused structure model that is currently test/setup glue. The broad Zustand store no longer exposes row/column resize, hide/show, insert/delete, or table row/column structure commands; production grid resizing and context-menu structure commands already flow through renderer/session descriptors.
+- Custom-color remembering is handled inside the toolbar formatting and conditional-format rule command UI hooks. The broad Zustand store no longer exposes `rememberCustomColor(...)`; custom-color palette reads now flow through focused runtime-backed toolbar and conditional-format panel view models.
+- Conditional-format rule commands now use session-owned `SpreadsheetConditionalFormatRuleCommand` descriptors through UI-local conditional-format hooks. The broad Zustand store no longer exposes add/update/duplicate/delete/clear/move conditional-format rule commands. Conditional-format panel and selection read models are now session-owned through `session.getConditionalFormatPanelViewModel()` and `session.getConditionalFormatSelectionViewModel(...)`; the panel model uses a focused runtime-backed subscription. React still owns panel DOM state, form drafts, focus, custom-color memory, and reference input refs.
+- Row/column structure setup helpers now live in test utilities. The broad Zustand store no longer exposes row/column resize, hide/show, insert/delete, or table row/column structure commands; production grid resizing and context-menu structure commands already flow through renderer/session descriptors.
 - Grid key handling is no longer exposed through the broad Zustand store API. The renderer session adapter calls the interaction controller directly; the controller now owns the clipboard-overlay preservation rules for navigation keys.
-- Grid focus return and editor double-click helpers are no longer exposed through the broad Zustand store API. React uses narrow grid/editor bridges, while renderer/runtime already calls interaction/session directly for pointer capture, pointer movement, pointer release, focus, and double-click entry.
+- Grid focus return and editor double-click helpers are no longer exposed through the broad Zustand store API. React uses narrow focus/editor UI glue, while renderer/runtime already calls interaction/session directly for pointer capture, pointer movement, pointer release, focus, and double-click entry.
 - Grid context-menu availability, semantic sections/items, and command execution are session-owned; React now maps that tree to labels/icons/DOM, while DOM positioning/open state and browser clipboard access still belong to React.
-- Remaining non-overlay toolbar bridge objects are still present for actions, formatting, settings, history/clipboard, focus return, display-language, and browser clipboard glue. Spreadsheet toolbar command descriptors for clear, filter, freeze, merge, border, formatting, and table controls are session-owned, and the toolbar bridge slice no longer uses broad Zustand subscriptions.
-- Focused app-side wrappers still import the mutable current runtime/session globals
-  for some read models and command dispatchers. That is acceptable for now, but
-  it is the next architectural smell to shrink: delete or inline temporary
-  wrappers when a UI slice can consume an explicit session/runtime service
-  directly.
+- The old non-overlay toolbar store bridge objects are gone. Spreadsheet toolbar command descriptors for clear, filter, freeze, merge, border, formatting, and table controls are session-owned, and UI hooks add only host behavior such as focus return, browser clipboard access, display-language composition, and transient picker/modal state.
+- Production app-side feature hooks now consume the current runtime through explicit binding modules instead of importing `engine`/`session`/`interaction` globals directly. Keep that boundary narrow: new spreadsheet behavior should still be expressed as session read models or command descriptors rather than app-side store models.
 - Browser-owned placement/visibility decisions remain in React where they depend
   on actual DOM measurement, focus, outside-click handling, keyboard menu
   behavior, transient drafts, or browser clipboard APIs.
@@ -423,34 +419,35 @@ DOM, browser APIs, transient drafts, or display-language state.
   over `@msheet/session`. It is not an ownership problem by itself. Splitting it
   can wait unless it starts hiding behavior or circular dependencies.
 
-### Delete or Collapse by Migration
+### Completed Host-Shell Cleanup
 
-These modules mostly exist because components still ask a focused app module to
-call a session read model or dispatch a session command. Some now provide
-focused runtime-backed external subscriptions, but they are still temporary
-wrappers rather than long-term owners. Do not over-engineer them; delete or
-inline them when the surrounding UI slice moves to a direct session/renderer
-contract or to an explicit app-side runtime service.
+The old production store feature modules and `use-*-store-bridge` hooks have
+been deleted. `apps/msheet/src/store` is now intentionally limited to:
 
-- One-line command dispatchers:
-  `filter-header-menu-command-model.ts`. The toolbar one-line dispatch modules
-  have been collapsed into the toolbar action, formatting, and
-  history/clipboard model modules.
-- Session-owned panel/dialog/sheet models:
-  `conditional-format-panel-model.ts`,
-  `conditional-format-selection-model.ts`,
-  `conditional-format-rule-command-model.ts`,
-  `create-table-dialog-model.ts`, `find-dialog-model.ts`,
-  `go-to-dialog-model.ts`, and `sheet-tabs-model.ts`.
-- Thin formula/session facades:
-  `formula-assist-model.ts` and the semantic part of
-  `formula-name-box-model.ts`.
-- Test-only helper imports at the moment:
-  `cell-model.ts`, `selection-model.ts`, `structure-model.ts`,
-  `table-structure-model.ts`, and `filter-header-menu-command-model.ts` are
-  currently production-free and are pulled mainly by app DOM tests. When those
-  tests are touched, prefer test utilities or direct session setup instead of
-  preserving these as product architecture.
+- `spreadsheet-runtime.ts`, `spreadsheet-store.ts`, and
+  `spreadsheet-store-types.ts` for runtime composition and snapshot mirroring
+- `spreadsheet-session-runtime-binding.ts` and
+  `grid-renderer-runtime-binding.ts` for explicit current-runtime bindings
+- `persistence.ts`, `display-language-model.ts`,
+  `display-language-persistence.ts`, and `grid-focus-model.ts` for host-side
+  persistence, UI chrome state, and DOM focus glue
+
+Production feature UI now talks to session/renderer through UI-local hooks such
+as `use-toolbar-actions-model.ts`, `use-toolbar-formatting-model.ts`,
+`use-toolbar-history-clipboard-model.ts`, `use-create-table-dialog-model.ts`,
+`use-find-dialog-model.ts`, `use-go-to-dialog-model.ts`,
+`use-sheet-tabs-model.ts`, `use-formula-bar-model.ts`,
+`use-cell-editor-model.ts`, and the conditional-format `use-*-model.ts` hooks.
+These hooks should stay thin: they may add host behavior such as browser
+clipboard access, DOM focus return, display-language composition, and transient
+draft wiring, but spreadsheet meaning should remain in session read models and
+command descriptors.
+
+Test/setup helpers that used to live as product-facing store modules now live in
+`apps/msheet/src/test-utils/spreadsheet-test-commands.ts`. Production code must
+not import that file. The boundary checker enforces both this test-util rule and
+an allowlist for `apps/msheet/src/store`, so reintroducing `src/store/foo-model.ts`
+or importing test commands into production should fail `npm run check`.
 
 ### Keep App-Side
 
@@ -460,9 +457,7 @@ host behavior. They can be renamed or slimmed, but their responsibility stays in
 
 - Browser clipboard glue:
   `apps/msheet/src/ui/clipboard-commands.ts`,
-  `apps/msheet/src/store/clipboard-model.ts`,
-  `apps/msheet/src/store/toolbar-history-clipboard-model.ts`,
-  `apps/msheet/src/store/grid-context-menu-command.ts`, and
+  `apps/msheet/src/ui/use-toolbar-history-clipboard-model.ts`, and
   `apps/msheet/src/ui/use-grid-context-menu-actions.ts`. Session owns clipboard
   semantics; the app owns `navigator.clipboard` reads/writes and paste fallback.
 - DOM focus glue:
@@ -473,26 +468,21 @@ host behavior. They can be renamed or slimmed, but their responsibility stays in
   `ui-i18n.ts`. `displayLanguage` remains app chrome state and stays out of
   session/workbook persistence.
 - Editor and formula-bar DOM bridges:
-  `cell-editor-model.ts`, `editor-session-model.ts`,
-  `editor-keyboard-model.ts`, `formula-bar-model.ts`, and the focus-return part
-  of `formula-name-box-model.ts`. Session/interaction own editing semantics;
-  React owns textareas, DOM selection sync, focus, and display-language inputs.
-  The `use-cell-editor-store-bridge.ts` and
-  `use-formula-bar-store-bridge.ts` hooks now subscribe through focused
-  runtime/display-language external model subscriptions instead of the broad
-  Zustand snapshot.
+  `spreadsheet-editor-actions.ts`, `use-cell-editor-model.ts`, and
+  `use-formula-bar-model.ts`. Session/interaction own editing semantics; React
+  owns textareas, DOM selection sync, focus, and display-language inputs.
 - Conditional-format form and reference-input bridge:
-  `conditional-format-helpers.ts`,
   `conditional-format-session-bridge.ts`,
-  `use-conditional-format-session-store-bridge.ts`, and the conditional-format
-  rule form/draft files. The panel form drafts and reference input DOM state are
+  `use-conditional-format-session-model.ts`, and the conditional-format rule
+  form/draft files. The panel form drafts and reference input DOM state are
   app-side. The helper bundle should shrink only when the panel consumes a
   cleaner session service directly.
 - Toolbar app glue:
-  `toolbar-actions-model.ts`, `toolbar-formatting-model.ts`,
-  `toolbar-settings-model.ts`, and `custom-color-model.ts`. Session already owns
-  the command descriptors and read models. The app keeps settings modal drafts,
-  display-language controls, color-picker memory, and focus return.
+  `use-toolbar-actions-model.ts`, `use-toolbar-formatting-model.ts`, and
+  `use-toolbar-history-clipboard-model.ts`. Session already owns the command
+  descriptors and read models. The app keeps settings modal drafts,
+  display-language controls, color-picker memory, browser clipboard access, and
+  focus return.
 
 ### Broad Store Subscriptions Still Visible
 
@@ -513,19 +503,15 @@ glue or make a real session/renderer read model explicit. Avoid doing a general
 
 ### Suggested Order
 
-1. Clean up test-only helpers when those tests are next touched. This lowers
-   noise without perturbing production boundaries.
-2. Collapse one-line command dispatch modules opportunistically as their UI
-   slices change. Do not spend a standalone refactor on them. The toolbar
-   dispatch modules have already been collapsed.
-3. Shrink focused panel/dialog/sheet wrappers by feature slice when the
-   surrounding UI is already changing. Conditional-format panel, sheet/dialog,
-   toolbar, and formula/editor bridge slices no longer use broad Zustand
-   subscriptions, so the remaining goal is wrapper deletion or a cleaner
-   explicit runtime/session service.
-4. Only after the transitional wrappers shrink, revisit replacing module-level
-   runtime imports with explicit current-runtime injection. At that point the
-   injected surface should be small enough to be worth making formal.
+1. Keep the store allowlist and test-util import guard current in
+   `scripts/check-package-boundaries.mjs`. Any new store file should be treated
+   as an architecture decision, not incidental feature glue.
+2. When adding spreadsheet behavior, start in session/workbook/renderer and
+   expose a read model or command descriptor. UI hooks may compose host-only
+   behavior, but should not become a second spreadsheet API.
+3. Continue shrinking UI hooks only when the surrounding feature changes. The
+   goal is not generic runtime injection; it is keeping each boundary honest and
+   small.
 
 ### Target Overlay/View-Model Shape
 

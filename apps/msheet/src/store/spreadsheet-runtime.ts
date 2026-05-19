@@ -1,17 +1,5 @@
-import {
-  SpreadsheetInteractionController,
-  type KeyboardTarget,
-  type PointerMode,
-} from "@msheet/interaction";
-import {
-  SpreadsheetSession,
-  type CellCoord,
-  type NamedRange,
-  type SelectionState,
-  type SessionState,
-  type SpreadsheetTable,
-  type Worksheet,
-} from "@msheet/session";
+import { SpreadsheetInteractionController } from "@msheet/interaction";
+import { SpreadsheetSession } from "@msheet/session";
 import {
   SpreadsheetEngine,
   type EngineOptions,
@@ -56,47 +44,6 @@ export interface SpreadsheetRuntime {
   ) => () => void;
 }
 
-export interface SpreadsheetRuntimeSnapshot {
-  runtimeId: number;
-  sheets: Record<string, Worksheet>;
-  sheetOrder: string[];
-  namedRanges: Record<string, NamedRange>;
-  tables: Record<string, SpreadsheetTable>;
-  config: { rows: number; cols: number };
-  locale: string;
-  functionLanguage: SpreadsheetSettings["functionLanguage"];
-  dateOrderPreference: SpreadsheetSettings["dateOrderPreference"];
-  decimalSeparator: string;
-  thousandsSeparator: string;
-  currencySymbol: string;
-  customColors: string[];
-  activeSheetId: string;
-  selection: SelectionState;
-  editingCell: CellCoord | null;
-  editingSheetId: string | null;
-  editValue: string;
-  editCursorPos: number;
-  formulaRefAnchor: CellCoord | null;
-  formulaRefCurrent: CellCoord | null;
-  formulaRefSheetId: string | null;
-  formulaRefInsertPos: number;
-  formulaRefLength: number;
-  undoStack: SessionState["undoStack"];
-  redoStack: SessionState["redoStack"];
-  clipboard: SessionState["clipboard"];
-  clipboardMode: SessionState["clipboardMode"];
-  clipboardOverlayVisible: SessionState["clipboardOverlayVisible"];
-  nextBorderColor: string;
-  nextBorderWidth: number;
-  nextBorderLineStyle: SessionState["nextBorderLineStyle"];
-  keyboardTarget: KeyboardTarget;
-  pointerMode: PointerMode;
-  editorSelectionStart: number;
-  editorSelectionEnd: number;
-  recentGoToTargets: string[];
-  formulaReady: boolean;
-}
-
 const localStorageAdapter: PersistenceAdapter = {
   load: loadState,
   save: debouncedSave,
@@ -133,6 +80,10 @@ export function hydrateSpreadsheetRuntimeFormulaFunctionPacks(): Promise<void> {
       formulaHydrationPromise = null;
     });
   return formulaHydrationPromise;
+}
+
+export function isSpreadsheetRuntimeFormulaReady(): boolean {
+  return formulaReady;
 }
 
 function resolveInitializationPersistence(
@@ -186,63 +137,10 @@ export let session = initialRuntime.session;
 export let interaction = initialRuntime.interaction;
 
 let spreadsheetRuntime = initialRuntime;
-let detachRuntimeListeners = () => {};
 const runtimeReplacementListeners = new Set<SpreadsheetRuntimeInvalidationListener>();
-
-export function composeSpreadsheetRuntimeSnapshot(): SpreadsheetRuntimeSnapshot {
-  const document = engine.getState();
-  const runtime = session.getState();
-  const interactionState = interaction.getState();
-  const settings = engine.getSettings();
-  return {
-    runtimeId: spreadsheetRuntime.id,
-    sheets: document.sheets,
-    sheetOrder: document.sheetOrder,
-    namedRanges: document.namedRanges,
-    tables: document.tables,
-    config: document.config,
-    locale: engine.getLocale() ?? new Intl.DateTimeFormat().resolvedOptions().locale,
-    functionLanguage: settings.functionLanguage,
-    dateOrderPreference: settings.dateOrderPreference,
-    decimalSeparator: settings.decimalSeparator,
-    thousandsSeparator: settings.thousandsSeparator,
-    currencySymbol: settings.currencySymbol,
-    customColors: engine.getCustomColors(),
-    activeSheetId: runtime.activeSheetId,
-    selection: runtime.selection,
-    editingCell: runtime.editingCell,
-    editingSheetId: runtime.editingSheetId,
-    editValue: runtime.editValue,
-    editCursorPos: runtime.editCursorPos,
-    formulaRefAnchor: runtime.formulaRefAnchor,
-    formulaRefCurrent: runtime.formulaRefCurrent,
-    formulaRefSheetId: runtime.formulaRefSheetId,
-    formulaRefInsertPos: runtime.formulaRefInsertPos,
-    formulaRefLength: runtime.formulaRefLength,
-    undoStack: runtime.undoStack,
-    redoStack: runtime.redoStack,
-    clipboard: runtime.clipboard,
-    clipboardMode: runtime.clipboardMode,
-    clipboardOverlayVisible: runtime.clipboardOverlayVisible,
-    nextBorderColor: runtime.nextBorderColor,
-    nextBorderWidth: runtime.nextBorderWidth,
-    nextBorderLineStyle: runtime.nextBorderLineStyle,
-    keyboardTarget: interactionState.keyboardTarget,
-    pointerMode: interactionState.pointerMode,
-    editorSelectionStart: runtime.editorSelectionStart,
-    editorSelectionEnd: runtime.editorSelectionEnd,
-    recentGoToTargets: runtime.recentGoToTargets,
-    formulaReady,
-  };
-}
 
 export function getSpreadsheetRuntime(): SpreadsheetRuntime {
   return spreadsheetRuntime;
-}
-
-export function detachSpreadsheetRuntimeListeners(): void {
-  detachRuntimeListeners();
-  detachRuntimeListeners = () => {};
 }
 
 function notifySpreadsheetRuntimeReplacement(): void {
@@ -283,16 +181,7 @@ function subscribeSpreadsheetRuntimeInvalidation(
   };
 }
 
-export function attachSpreadsheetRuntimeListeners(
-  syncSnapshot: (snapshot: SpreadsheetRuntimeSnapshot) => void,
-): void {
-  detachSpreadsheetRuntimeListeners();
-  const sync = () => syncSnapshot(composeSpreadsheetRuntimeSnapshot());
-  detachRuntimeListeners = spreadsheetRuntime.subscribeInvalidation(sync);
-}
-
 export function resetSpreadsheetRuntime(options: Partial<SpreadsheetRuntimeOptions> = {}): void {
-  detachSpreadsheetRuntimeListeners();
   const runtime = createSpreadsheetRuntime({
     persistence: options.persistence ?? null,
     rows: options.rows,

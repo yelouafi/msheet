@@ -18,7 +18,6 @@ test("sorts a table with multiple keys from the toolbar dialog in a real browser
   try {
     await navigateEnglishSpreadsheet(view);
     await view.evaluate(`(async () => {
-      const { useSpreadsheetStore } = await import('/src/store/spreadsheet-store.ts');
       const { getActiveSheet, getCellData, setCellInput } = await import('/src/test-utils/spreadsheet-test-commands.ts');
       const { setActiveCell, setSelection } = await import('/src/test-utils/spreadsheet-test-commands.ts');
       const { setTableColumnTotal } = await import('/src/test-utils/spreadsheet-test-commands.ts');
@@ -122,11 +121,11 @@ test("sorts a table with multiple keys from the toolbar dialog in a real browser
     await waitForExpression(
       view,
       `(async () => {
-        const { useSpreadsheetStore } = await import('/src/store/spreadsheet-store.ts');
+        const { getSpreadsheetStoreDebugSnapshot } = await import('/tests/spreadsheet-store-debug.ts');
       const { getActiveSheet, getCellData, setCellInput } = await import('/src/test-utils/spreadsheet-test-commands.ts');
       const { setActiveCell, setSelection } = await import('/src/test-utils/spreadsheet-test-commands.ts');
       const { setTableColumnTotal } = await import('/src/test-utils/spreadsheet-test-commands.ts');
-        const state = useSpreadsheetStore.getState();
+        const state = getSpreadsheetStoreDebugSnapshot();
         const table = Object.values(state.tables)[0];
         return JSON.stringify({
           rows: [1, 2, 3].map((row) => ({

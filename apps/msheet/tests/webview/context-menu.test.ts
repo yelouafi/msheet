@@ -249,7 +249,6 @@ test("shows row and column scoped menus when right-clicking inside selected axes
     await waitForExpression(
       view,
       `(async () => {
-        const { useSpreadsheetStore } = await import('/src/store/spreadsheet-store.ts');
       const { getActiveSheet, getCellData, setCellInput } = await import('/src/test-utils/spreadsheet-test-commands.ts');
       const { setActiveCell, setSelection } = await import('/src/test-utils/spreadsheet-test-commands.ts');
       const { setTableColumnTotal } = await import('/src/test-utils/spreadsheet-test-commands.ts');

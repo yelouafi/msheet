@@ -64,11 +64,11 @@ test("creates a table from the Create Table dialog in a real browser", async () 
     await waitForExpression(
       view,
       `(async () => {
-        const { useSpreadsheetStore } = await import('/src/store/spreadsheet-store.ts');
+        const { getSpreadsheetStoreDebugSnapshot } = await import('/tests/spreadsheet-store-debug.ts');
       const { getActiveSheet, getCellData, setCellInput } = await import('/src/test-utils/spreadsheet-test-commands.ts');
       const { setActiveCell, setSelection } = await import('/src/test-utils/spreadsheet-test-commands.ts');
       const { setTableColumnTotal } = await import('/src/test-utils/spreadsheet-test-commands.ts');
-        const table = Object.values(useSpreadsheetStore.getState().tables)[0];
+        const table = Object.values(getSpreadsheetStoreDebugSnapshot().tables)[0];
         return table ? JSON.stringify({
           name: table.name,
           hasHeaders: table.hasHeaders,
@@ -147,7 +147,7 @@ test("restores table metadata after a real browser reload", async () => {
     await navigateEnglishSpreadsheet(view);
 
     await view.evaluate(`(async () => {
-      const { useSpreadsheetStore } = await import('/src/store/spreadsheet-store.ts');
+      const { getSpreadsheetStoreDebugSnapshot } = await import('/tests/spreadsheet-store-debug.ts');
       const { getActiveSheet, getCellData, setCellInput } = await import('/src/test-utils/spreadsheet-test-commands.ts');
       const { setActiveCell, setSelection } = await import('/src/test-utils/spreadsheet-test-commands.ts');
       const { setTableColumnTotal } = await import('/src/test-utils/spreadsheet-test-commands.ts');
@@ -178,7 +178,7 @@ test("restores table metadata after a real browser reload", async () => {
         throw new Error('Expected table creation to succeed.');
       }
 
-      const table = Object.values(useSpreadsheetStore.getState().tables)[0];
+      const table = Object.values(getSpreadsheetStoreDebugSnapshot().tables)[0];
       if (!table) {
         throw new Error('Expected created table.');
       }
@@ -238,11 +238,11 @@ test("restores table metadata after a real browser reload", async () => {
     await waitForExpression(
       view,
       `(async () => {
-        const { useSpreadsheetStore } = await import('/src/store/spreadsheet-store.ts');
+        const { getSpreadsheetStoreDebugSnapshot } = await import('/tests/spreadsheet-store-debug.ts');
       const { getActiveSheet, getCellData, setCellInput } = await import('/src/test-utils/spreadsheet-test-commands.ts');
       const { setActiveCell, setSelection } = await import('/src/test-utils/spreadsheet-test-commands.ts');
       const { setTableColumnTotal } = await import('/src/test-utils/spreadsheet-test-commands.ts');
-        const state = useSpreadsheetStore.getState();
+        const state = getSpreadsheetStoreDebugSnapshot();
         const table = Object.values(state.tables)[0];
         const toolbarOptions = document.querySelector('[data-testid="toolbar-table-options"]');
         const productFilterButton = document.querySelector('[data-testid="filter-header-button-0"]');

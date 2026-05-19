@@ -31,8 +31,6 @@ async function clickCellThroughGridPointerHandler(
     if (!(surface instanceof HTMLCanvasElement)) {
       throw new Error('Missing grid canvas');
     }
-
-    const { useSpreadsheetStore } = await import('/src/store/spreadsheet-store.ts');
       const { getActiveSheet, getCellData, setCellInput } = await import('/src/test-utils/spreadsheet-test-commands.ts');
       const { setActiveCell, setSelection } = await import('/src/test-utils/spreadsheet-test-commands.ts');
       const { setTableColumnTotal } = await import('/src/test-utils/spreadsheet-test-commands.ts');
@@ -596,7 +594,6 @@ test("clips scrolled body borders at frozen pane boundaries", async () => {
       "true",
     );
     await view.evaluate(`(async () => {
-      const { useSpreadsheetStore } = await import('/src/store/spreadsheet-store.ts');
       const { getActiveSheet, getCellData, setCellInput } = await import('/src/test-utils/spreadsheet-test-commands.ts');
       const { setActiveCell, setSelection } = await import('/src/test-utils/spreadsheet-test-commands.ts');
       const { setTableColumnTotal } = await import('/src/test-utils/spreadsheet-test-commands.ts');
@@ -687,7 +684,6 @@ test("keeps frozen panes interactive after scrolling in a real browser", async (
     );
 
     await view.evaluate(`(async () => {
-      const { useSpreadsheetStore } = await import('/src/store/spreadsheet-store.ts');
       const { getActiveSheet, getCellData, setCellInput } = await import('/src/test-utils/spreadsheet-test-commands.ts');
       const { setActiveCell, setSelection } = await import('/src/test-utils/spreadsheet-test-commands.ts');
       const { setTableColumnTotal } = await import('/src/test-utils/spreadsheet-test-commands.ts');
@@ -698,7 +694,6 @@ test("keeps frozen panes interactive after scrolling in a real browser", async (
     await waitForExpression(
       view,
       `(async () => {
-        const { useSpreadsheetStore } = await import('/src/store/spreadsheet-store.ts');
       const { getActiveSheet, getCellData, setCellInput } = await import('/src/test-utils/spreadsheet-test-commands.ts');
       const { setActiveCell, setSelection } = await import('/src/test-utils/spreadsheet-test-commands.ts');
       const { setTableColumnTotal } = await import('/src/test-utils/spreadsheet-test-commands.ts');
@@ -733,7 +728,6 @@ test("keeps frozen panes interactive after scrolling in a real browser", async (
       JSON.stringify({ canvasOwnsHeaders: true, columnsAbut: true, rowsAbut: true }),
     );
     await view.evaluate(`(async () => {
-      const { useSpreadsheetStore } = await import('/src/store/spreadsheet-store.ts');
       const { getActiveSheet, getCellData, setCellInput } = await import('/src/test-utils/spreadsheet-test-commands.ts');
       const { setActiveCell, setSelection } = await import('/src/test-utils/spreadsheet-test-commands.ts');
       const { setTableColumnTotal } = await import('/src/test-utils/spreadsheet-test-commands.ts');
@@ -783,7 +777,6 @@ test("keeps frozen panes visually pinned during virtual scrolling", async () => 
     );
 
     await view.evaluate(`(async () => {
-      const { useSpreadsheetStore } = await import('/src/store/spreadsheet-store.ts');
       const { getActiveSheet, getCellData, setCellInput } = await import('/src/test-utils/spreadsheet-test-commands.ts');
       const { setActiveCell, setSelection } = await import('/src/test-utils/spreadsheet-test-commands.ts');
       const { setTableColumnTotal } = await import('/src/test-utils/spreadsheet-test-commands.ts');
