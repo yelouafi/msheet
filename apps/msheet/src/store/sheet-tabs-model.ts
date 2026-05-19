@@ -1,5 +1,8 @@
 import type { SpreadsheetSheetTabCommand } from "@msheet/session";
-import { session } from "./spreadsheet-runtime";
+import {
+  session,
+  subscribeCurrentSpreadsheetRuntimeInvalidation,
+} from "./spreadsheet-runtime";
 
 export interface SheetTabViewModel {
   id: string;
@@ -31,6 +34,10 @@ export function createSheetTabsViewModel(): SheetTabsViewModel {
       name: sheets[id]?.name ?? id,
     })),
   };
+}
+
+export function subscribeSheetTabsViewModel(listener: () => void): () => void {
+  return subscribeCurrentSpreadsheetRuntimeInvalidation(listener);
 }
 
 export function dispatchSheetTabCommand(command: SpreadsheetSheetTabCommand): boolean {

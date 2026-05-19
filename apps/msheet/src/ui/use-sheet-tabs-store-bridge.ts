@@ -1,13 +1,23 @@
 import {
-  createSheetTabsModel,
+  createSheetTabsViewModel,
+  sheetTabsActions,
+  subscribeSheetTabsViewModel,
   type SheetTabsModel,
 } from "../store/sheet-tabs-model";
-import { useSpreadsheetStore } from "../store/spreadsheet-store";
+import {
+  useFocusedExternalModel,
+} from "./use-focused-external-model";
 
 export type SheetTabsStoreBridge = SheetTabsModel;
 
 export function useSheetTabsStoreBridge(): SheetTabsStoreBridge {
-  useSpreadsheetStore();
+  const viewModel = useFocusedExternalModel(
+    subscribeSheetTabsViewModel,
+    createSheetTabsViewModel,
+  );
 
-  return createSheetTabsModel();
+  return {
+    actions: sheetTabsActions,
+    viewModel,
+  };
 }

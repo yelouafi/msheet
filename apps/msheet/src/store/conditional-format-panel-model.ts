@@ -2,7 +2,10 @@ import type {
   SpreadsheetConditionalFormatPanelFormatSettings as ConditionalFormatPanelFormatSettings,
   SpreadsheetConditionalFormatPanelViewModel as ConditionalFormatPanelViewModel,
 } from "@msheet/session";
-import { session } from "./spreadsheet-runtime";
+import {
+  session,
+  subscribeCurrentSpreadsheetRuntimeInvalidation,
+} from "./spreadsheet-runtime";
 
 export type { ConditionalFormatPanelFormatSettings, ConditionalFormatPanelViewModel };
 
@@ -12,6 +15,10 @@ export interface ConditionalFormatPanelModel {
 
 export function createConditionalFormatPanelViewModel(): ConditionalFormatPanelViewModel {
   return session.getConditionalFormatPanelViewModel();
+}
+
+export function subscribeConditionalFormatPanelViewModel(listener: () => void): () => void {
+  return subscribeCurrentSpreadsheetRuntimeInvalidation(listener);
 }
 
 export function createConditionalFormatPanelModel(): ConditionalFormatPanelModel {

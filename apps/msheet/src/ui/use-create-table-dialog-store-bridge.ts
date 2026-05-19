@@ -1,13 +1,23 @@
 import {
-  createCreateTableDialogModel,
+  createCreateTableDialogViewModel,
+  createTableDialogActions,
+  subscribeCreateTableDialogViewModel,
   type CreateTableDialogModel,
 } from "../store/create-table-dialog-model";
-import { useSpreadsheetStore } from "../store/spreadsheet-store";
+import {
+  useFocusedExternalModel,
+} from "./use-focused-external-model";
 
 export type CreateTableDialogStoreBridge = CreateTableDialogModel;
 
 export function useCreateTableDialogStoreBridge(): CreateTableDialogStoreBridge {
-  useSpreadsheetStore();
+  const viewModel = useFocusedExternalModel(
+    subscribeCreateTableDialogViewModel,
+    createCreateTableDialogViewModel,
+  );
 
-  return createCreateTableDialogModel();
+  return {
+    actions: createTableDialogActions,
+    viewModel,
+  };
 }

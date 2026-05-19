@@ -1,13 +1,23 @@
 import {
-  createGoToDialogModel,
+  createGoToDialogViewModel,
+  goToDialogActions,
+  subscribeGoToDialogViewModel,
   type GoToDialogModel,
 } from "../store/go-to-dialog-model";
-import { useSpreadsheetStore } from "../store/spreadsheet-store";
+import {
+  useFocusedExternalModel,
+} from "./use-focused-external-model";
 
 export type GoToDialogStoreBridge = GoToDialogModel;
 
 export function useGoToDialogStoreBridge(): GoToDialogStoreBridge {
-  useSpreadsheetStore();
+  const viewModel = useFocusedExternalModel(
+    subscribeGoToDialogViewModel,
+    createGoToDialogViewModel,
+  );
 
-  return createGoToDialogModel();
+  return {
+    actions: goToDialogActions,
+    viewModel,
+  };
 }

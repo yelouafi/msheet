@@ -2,7 +2,10 @@ import type {
   SpreadsheetGoToCommand,
   SpreadsheetGoToResult,
 } from "@msheet/session";
-import { session } from "./spreadsheet-runtime";
+import {
+  session,
+  subscribeCurrentSpreadsheetRuntimeInvalidation,
+} from "./spreadsheet-runtime";
 
 export interface GoToDialogViewModel {
   namedRangeNames: string[];
@@ -33,6 +36,10 @@ export function createGoToDialogViewModel(): GoToDialogViewModel {
     namedRangeNames: getGoToNamedRangeNames(),
     recentTargets: recentGoToTargets,
   };
+}
+
+export function subscribeGoToDialogViewModel(listener: () => void): () => void {
+  return subscribeCurrentSpreadsheetRuntimeInvalidation(listener);
 }
 
 export const goToDialogActions: GoToDialogActions = {
