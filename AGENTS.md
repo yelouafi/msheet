@@ -43,7 +43,7 @@ Use these terms consistently:
 - `store snapshot`: Zustand's React subscription mirror. It should reflect runtime/session/workbook state, not become an owner of spreadsheet behavior.
 - `adapter` or `bridge`: boundary glue between layers. Keep these small, and replace them with explicit session/interaction/renderer APIs when they start carrying spreadsheet behavior.
 
-Avoid using `action` for new cross-layer APIs because it is ambiguous. Prefer `command` for spreadsheet changes, `intent` for normalized input, and `handler` for DOM mechanics. Existing `actions` names in app host glue are legacy naming for DOM/runtime mechanics and should not set the vocabulary for new architecture.
+Avoid using `action` for new cross-layer APIs because it is ambiguous. Prefer `command` for spreadsheet changes, `intent` for normalized input, and `handler` for DOM mechanics. Existing `actions` names in app host glue are legacy app-host wiring names; they may wrap command descriptor dispatch and host mechanics, but should not set the vocabulary for new architecture.
 
 ### Migration direction
 
