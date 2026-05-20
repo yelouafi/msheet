@@ -33,7 +33,7 @@ function getSession() {
 
 function createCreateTableDialogViewModel(): CreateTableDialogViewModel {
   return {
-    initialRangeLabel: getSession().getCreateTableRangeLabel(),
+    initialRangeLabel: getSession().tables.getCreateRangeLabel(),
   };
 }
 
@@ -43,7 +43,7 @@ export function useCreateTableDialogModel(): CreateTableDialogModel {
     createCreateTableDialogViewModel,
   );
   const dispatchCommand = useCallback(
-    (command: SpreadsheetCreateTableCommand) => getSession().dispatchCreateTableCommand(command),
+    (command: SpreadsheetCreateTableCommand) => getSession().tables.dispatchCreateCommand(command),
     [],
   );
   const actions = useMemo<CreateTableDialogActions>(() => ({

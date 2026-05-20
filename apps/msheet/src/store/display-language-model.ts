@@ -35,7 +35,7 @@ export function setDisplayLanguage(displayLanguage: DisplayLanguageSetting): voi
   displayLanguageSetting = normalizeDisplayLanguageSetting(displayLanguage);
   savePersistedDisplayLanguage(displayLanguageSetting);
   notifyDisplayLanguageListeners();
-  session.dismissClipboardOverlay();
+  session.clipboard.dismissOverlay();
 }
 
 export function subscribeDisplayLanguage(

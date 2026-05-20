@@ -89,7 +89,7 @@ function createSetConditionalFormatReferenceHighlightCommand(
 function dispatchConditionalFormatReferenceHighlightCommand(
   command: SpreadsheetReferenceHighlightCommand,
 ): boolean {
-  return getSession().dispatchReferenceHighlightCommand(command);
+  return getSession().referenceHighlights.dispatch(command);
 }
 
 export function useConditionalFormatSessionModel(): ConditionalFormatSessionBridge {

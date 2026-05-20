@@ -304,16 +304,16 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
   });
 
   it("navigates the active cell without entering edit mode", () => {
-    session.navigate("right");
-    session.navigate("down");
+    session.selection.navigate("right");
+    session.selection.navigate("down");
 
     expect(session.getState().selection.activeCell).toEqual({ row: 1, col: 1 });
     expect(session.getState().editingCell).toBeNull();
   });
 
   it("extends the selection with shift navigation", () => {
-    session.navigate("right", true);
-    session.navigate("down", true);
+    session.selection.navigate("right", true);
+    session.selection.navigate("down", true);
 
     const s = session.getState();
     expect(s.selection.activeCell).toEqual({ row: 0, col: 0 });
@@ -322,9 +322,9 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
   });
 
   it("adds a disjoint range and keeps extending only the most recent range", () => {
-    session.setSelection({ row: 0, col: 0 }, { row: 0, col: 1 });
-    session.addSelectionRange({ row: 2, col: 2 });
-    session.extendSelection({ row: 3, col: 3 });
+    session.selection.setRange({ row: 0, col: 0 }, { row: 0, col: 1 });
+    session.selection.addRange({ row: 2, col: 2 });
+    session.selection.extend({ row: 3, col: 3 });
 
     expect(session.getState().selection).toEqual({
       activeCell: { row: 2, col: 2 },
@@ -342,7 +342,7 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
   });
 
   it("selects all cells, columns, and rows from grid headers", () => {
-    expect(session.selectAllHeaders(20, 10)).toBe(true);
+    expect(session.selection.selectAllHeaders(20, 10)).toBe(true);
     expect(session.getState().selection).toEqual({
       activeCell: { row: 0, col: 0 },
       ranges: [{
@@ -351,7 +351,7 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
       }],
     });
 
-    expect(session.selectColumnHeader(2, 20)).toBe(true);
+    expect(session.selection.selectColumnHeader(2, 20)).toBe(true);
     expect(session.getState().selection).toEqual({
       activeCell: { row: 0, col: 2 },
       ranges: [{
@@ -360,7 +360,7 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
       }],
     });
 
-    expect(session.selectRowHeader(3, 10)).toBe(true);
+    expect(session.selection.selectRowHeader(3, 10)).toBe(true);
     expect(session.getState().selection).toEqual({
       activeCell: { row: 3, col: 0 },
       ranges: [{
@@ -371,9 +371,9 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
   });
 
   it("supports additive and shift header selections", () => {
-    session.selectColumnHeader(1, 20);
+    session.selection.selectColumnHeader(1, 20);
 
-    expect(session.selectColumnHeader(3, 20, false, true)).toBe(true);
+    expect(session.selection.selectColumnHeader(3, 20, false, true)).toBe(true);
     expect(session.getState().selection).toEqual({
       activeCell: { row: 0, col: 3 },
       ranges: [
@@ -388,7 +388,7 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
       ],
     });
 
-    expect(session.selectColumnHeader(4, 20, true, false)).toBe(true);
+    expect(session.selection.selectColumnHeader(4, 20, true, false)).toBe(true);
     expect(session.getState().selection).toEqual({
       activeCell: { row: 0, col: 3 },
       ranges: [{
@@ -399,9 +399,9 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
   });
 
   it("extends header selections during header drag", () => {
-    session.selectColumnHeader(1, 20);
+    session.selection.selectColumnHeader(1, 20);
 
-    expect(session.extendColumnHeaderSelection(3, 20)).toBe(true);
+    expect(session.selection.extendColumnHeaderSelection(3, 20)).toBe(true);
     expect(session.getState().selection).toEqual({
       activeCell: { row: 0, col: 1 },
       ranges: [{
@@ -410,8 +410,8 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
       }],
     });
 
-    session.selectRowHeader(2, 10);
-    expect(session.extendRowHeaderSelection(4, 10)).toBe(true);
+    session.selection.selectRowHeader(2, 10);
+    expect(session.selection.extendRowHeaderSelection(4, 10)).toBe(true);
     expect(session.getState().selection).toEqual({
       activeCell: { row: 2, col: 0 },
       ranges: [{
@@ -422,7 +422,7 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
   });
 
   it("prepares header context menu selection without committing edits", () => {
-    expect(session.prepareColumnHeaderContextMenuSelection(2, 20)).toBe(true);
+    expect(session.selection.prepareColumnHeaderContextMenuSelection(2, 20)).toBe(true);
     expect(session.getState().selection).toEqual({
       activeCell: { row: 0, col: 2 },
       ranges: [{
@@ -432,13 +432,13 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
     });
 
     session.startEditing("draft");
-    expect(session.prepareRowHeaderContextMenuSelection(3, 10)).toBe(false);
+    expect(session.selection.prepareRowHeaderContextMenuSelection(3, 10)).toBe(false);
     expect(session.getState().editingCell).toEqual({ row: 0, col: 2 });
     expect(session.getState().editValue).toBe("draft");
   });
 
   it("prepares body context menu selection from renderer targets", () => {
-    expect(session.prepareBodyContextMenuSelection(
+    expect(session.selection.prepareBodyContextMenuSelection(
       { row: 2, col: 3 },
       false,
     )).toBe(true);
@@ -450,7 +450,7 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
       }],
     });
 
-    expect(session.prepareBodyContextMenuSelection(
+    expect(session.selection.prepareBodyContextMenuSelection(
       { row: 4, col: 5 },
       true,
     )).toBe(true);
@@ -463,7 +463,7 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
     });
 
     session.startEditing("draft");
-    expect(session.prepareBodyContextMenuSelection(
+    expect(session.selection.prepareBodyContextMenuSelection(
       { row: 4, col: 5 },
       false,
     )).toBe(false);
@@ -474,7 +474,7 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
   it("selects a renderer table range and commits a pending non-formula edit", () => {
     session.startEditing("42");
 
-    expect(session.selectTableRange({
+    expect(session.selection.selectTableRange({
       topLeft: { row: 1, col: 0 },
       bottomRight: { row: 3, col: 2 },
     })).toBe(true);
@@ -491,9 +491,9 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
   });
 
   it("adds renderer table ranges to the existing selection when additive", () => {
-    session.setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
+    session.selection.setRange({ row: 0, col: 0 }, { row: 0, col: 0 });
 
-    expect(session.selectTableRange({
+    expect(session.selection.selectTableRange({
       topLeft: { row: 1, col: 0 },
       bottomRight: { row: 3, col: 2 },
     }, true)).toBe(true);
@@ -516,7 +516,7 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
   it("does not select renderer table ranges while editing a formula", () => {
     session.startEditing("=SUM(");
 
-    expect(session.selectTableRange({
+    expect(session.selection.selectTableRange({
       topLeft: { row: 1, col: 0 },
       bottomRight: { row: 3, col: 2 },
     })).toBe(false);
@@ -1311,7 +1311,7 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
     const otherSheetId = engine.addSheet();
     expect(engine.renameSheet(otherSheetId, "Sales Q1")).toBe(true);
 
-    expect(session.goTo("'Sales Q1'!B4")).toMatchObject({
+    expect(session.goTo.goTo("'Sales Q1'!B4")).toMatchObject({
       ok: true,
       target: {
         sheetId: otherSheetId,
@@ -1333,7 +1333,7 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
     expect(session.defineNamedRange("Block")).toBe(true);
     session.setActiveCell({ row: 0, col: 0 });
 
-    expect(session.goTo("block")).toMatchObject({
+    expect(session.goTo.goTo("block")).toMatchObject({
       ok: true,
       target: {
         kind: "namedRange",
@@ -1354,7 +1354,7 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
   it("leaves the current selection untouched when Go To cannot resolve a target", () => {
     session.setSelection({ row: 1, col: 1 }, { row: 2, col: 2 });
 
-    expect(session.goTo("A999")).toEqual({ ok: false, code: "invalidReference" });
+    expect(session.goTo.goTo("A999")).toEqual({ ok: false, code: "invalidReference" });
     expect(session.getState().selection).toEqual({
       activeCell: { row: 1, col: 1 },
       ranges: [{
@@ -1812,17 +1812,27 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
   it("serves formula bar selection labels, name-box labels, and display values", () => {
     const sheetId = activeSheetId(session);
 
-    expect(session.getSelectionLabel()).toBe("A1");
-    expect(session.getSelectionNameBoxLabel()).toBe("A1");
+    expect(session.selection.getLabel()).toBe("A1");
+    expect(session.selection.getNameBoxLabel()).toBe("A1");
 
-    session.setSelection({ row: 1, col: 1 }, { row: 2, col: 2 });
+    session.selection.setRange({ row: 1, col: 1 }, { row: 2, col: 2 });
 
-    expect(session.getSelectionLabel()).toBe("B2:C3");
+    expect(session.selection.getLabel()).toBe("B2:C3");
     expect(session.defineNamedRange("Block")).toBe(true);
-    expect(session.getSelectionNameBoxLabel()).toBe("Block");
+    expect(session.selection.getModel()).toMatchObject({
+      activeCell: { row: 1, col: 1 },
+      activeCellLabel: "B2",
+      bounds: {
+        topLeft: { row: 1, col: 1 },
+        bottomRight: { row: 2, col: 2 },
+      },
+      hasSingleRange: true,
+      label: "B2:C3",
+      nameBoxLabel: "Block",
+    });
 
     engine.setCellInput(sheetId, 0, 0, "hello");
-    session.setActiveCell({ row: 0, col: 0 });
+    session.selection.setActiveCell({ row: 0, col: 0 });
     expect(session.getFormulaBarDisplayValue()).toBe("hello");
 
     session.startEditing("draft");
@@ -2100,7 +2110,7 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
     engine.setCellInput(sheetId, 2, 0, "Closed");
     engine.setCellInput(sheetId, 3, 0, "open");
 
-    expect(session.applyRangeFilter(
+    expect(session.filters.applyRangeFilter(
       normalizeBounds({
         start: { row: 0, col: 0 },
         end: { row: 3, col: 0 },
@@ -2134,27 +2144,30 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
 
     session.setActiveCell({ row: 1, col: 0 });
 
-    expect(session.canCreateRangeFilter()).toBe(true);
-    expect(session.createRangeFilterFromSelection()).toBe(true);
+    expect(session.filters.canCreateRangeFilter()).toBe(true);
+    expect(session.filters.createRangeFilterFromSelection()).toBe(true);
     expect(engine.getState().sheets[sheetId].filters?.range).toEqual({
       start: { row: 0, col: 0 },
       end: { row: 3, col: 0 },
     });
 
-    expect(session.canFilterBySelectedCellValue()).toBe(true);
-    expect(session.filterBySelectedCellValue()).toBe(true);
+    expect(session.filters.canFilterBySelectedCellValue()).toBe(true);
+    expect(session.filters.filterBySelectedCellValue()).toBe(true);
     expect(engine.getState().sheets[sheetId].filters?.criteria[0]).toEqual({
       type: "equals",
       value: "Open",
     });
     expect(engine.getState().sheets[sheetId].filteredRows).toEqual({ 2: true });
 
-    expect(session.setFilterColumnCriterion(0, { type: "equals", value: "Closed" })).toBe(true);
+    expect(session.filters.setFilterColumnCriterion(
+      0,
+      { type: "equals", value: "Closed" },
+    )).toBe(true);
     expect(engine.getState().sheets[sheetId].filteredRows).toEqual({ 1: true, 3: true });
 
-    expect(session.clearFilterColumn(0)).toBe(true);
+    expect(session.filters.clearFilterColumn(0)).toBe(true);
     expect(engine.getState().sheets[sheetId].filters?.criteria).toEqual({});
-    expect(session.canClearRangeFilters()).toBe(true);
+    expect(session.filters.canClearRangeFilters()).toBe(true);
   });
 
   it("serves worksheet filter header and menu read models", () => {
@@ -2228,26 +2241,26 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
       notifications += 1;
     });
 
-    session.setActiveFilterHeaderMenuSource(source);
+    session.filters.setActiveHeaderMenuSource(source);
 
-    expect(session.getActiveFilterHeaderMenuSource()).toEqual(source);
+    expect(session.filters.getActiveHeaderMenuSource()).toEqual(source);
     expect(notifications).toBe(1);
 
-    const returnedSource = session.getActiveFilterHeaderMenuSource();
+    const returnedSource = session.filters.getActiveHeaderMenuSource();
     expect(returnedSource).not.toBeNull();
     returnedSource!.col = 9;
     returnedSource!.target = { kind: "range", sheetId: "mutated-sheet" };
-    expect(session.getActiveFilterHeaderMenuSource()).toEqual(source);
+    expect(session.filters.getActiveHeaderMenuSource()).toEqual(source);
 
-    session.setActiveFilterHeaderMenuSource({
+    session.filters.setActiveHeaderMenuSource({
       target: { kind: "range", sheetId },
       col: 1,
     });
     expect(notifications).toBe(1);
 
-    session.clearActiveFilterHeaderMenuSource();
+    session.filters.clearActiveHeaderMenuSource();
 
-    expect(session.getActiveFilterHeaderMenuSource()).toBeNull();
+    expect(session.filters.getActiveHeaderMenuSource()).toBeNull();
     expect(notifications).toBe(2);
     unsubscribe();
   });
@@ -2270,7 +2283,7 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
     expect(table).not.toBeNull();
 
     const resolveDisplayText = (cell: CellData | undefined) => cell?.input ?? "";
-    const [model] = session.getFilterHeaderModels(0, 1, resolveDisplayText);
+    const [model] = session.filters.getHeaderModels(0, 1, resolveDisplayText);
     expect(model).toMatchObject({
       target: { kind: "table", sheetId, tableId: table!.id },
       bounds: {
@@ -2283,7 +2296,7 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
       ],
     });
 
-    expect(session.setFilterTargetColumnCriterion(
+    expect(session.filters.setFilterTargetColumnCriterion(
       model!.target,
       0,
       { type: "equals", value: "Open" },
@@ -2293,9 +2306,9 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
       value: "Open",
     });
     expect(engine.getState().sheets[sheetId].filteredRows).toEqual({ 2: true });
-    expect(session.canClearRangeFilters()).toBe(false);
+    expect(session.filters.canClearRangeFilters()).toBe(false);
 
-    const menuModel = session.getFilterTargetHeaderMenuModel(
+    const menuModel = session.filters.getTargetHeaderMenuModel(
       model!.target,
       0,
       resolveDisplayText,
@@ -2386,7 +2399,7 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
     )).toBe(true);
 
     const resolveDisplayText = (cell: CellData | undefined) => cell?.input ?? "";
-    const model = session.getFilterHeaderMenuModel(0, resolveDisplayText);
+    const model = session.filters.getHeaderMenuModel(0, resolveDisplayText);
     expect(model?.col).toBe(0);
     expect(model?.columnValueType).toBe("number");
     expect(model!.commands.sortAscending).toEqual({
@@ -2427,16 +2440,16 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
       criterion,
     });
     expect(model!.draft.areCriteriaEqual(criterion, { type: "greaterThan", value: 2.5 })).toBe(true);
-    expect(session.dispatchFilterHeaderMenuCommand(
+    expect(session.filters.dispatchHeaderMenuCommand(
       model!.commands.createApplyCriterionCommand(criterion!),
     )).toBe(true);
     expect(engine.getState().sheets[sheetId].filters?.criteria[0]).toEqual({
       type: "greaterThan",
       value: 2.5,
     });
-    expect(session.dispatchFilterHeaderMenuCommand(model!.commands.clearFilter)).toBe(true);
+    expect(session.filters.dispatchHeaderMenuCommand(model!.commands.clearFilter)).toBe(true);
     expect(engine.getState().sheets[sheetId].filters?.criteria).toEqual({});
-    expect(session.dispatchFilterHeaderMenuCommand({ kind: "unknown" })).toBe(false);
+    expect(session.filters.dispatchHeaderMenuCommand({ kind: "unknown" })).toBe(false);
   });
 
   it("applies multi-select value-list filters through the engine model", () => {
@@ -3702,6 +3715,53 @@ describe("SpreadsheetSession sheet and clipboard commands", () => {
     expect(engine.getState().sheetOrder).toEqual([firstSheetId]);
   });
 
+  it("exposes sheet tabs and commands through the sheets facet", () => {
+    const firstSheetId = activeSheetId(session);
+    session.copy();
+    expect(session.getState().clipboardOverlayVisible).toBe(true);
+
+    expect(session.sheets.getTabsModel()).toEqual({
+      activeSheetId: firstSheetId,
+      sheetTabs: [
+        {
+          id: firstSheetId,
+          name: "Sheet1",
+        },
+      ],
+    });
+
+    expect(session.sheets.dispatch({ kind: "addSheet" })).toBe(true);
+    const secondSheetId = activeSheetId(session);
+    expect(secondSheetId).not.toBe(firstSheetId);
+    expect(session.getState().clipboardOverlayVisible).toBe(false);
+
+    expect(session.sheets.execute({
+      kind: "renameSheet",
+      sheetId: secondSheetId,
+      name: "Planning",
+    })).toBe(true);
+    expect(session.sheets.getTabsModel()).toMatchObject({
+      activeSheetId: secondSheetId,
+      sheetTabs: [
+        { id: firstSheetId, name: "Sheet1" },
+        { id: secondSheetId, name: "Planning" },
+      ],
+    });
+
+    expect(session.sheets.dispatch({
+      kind: "setActiveSheet",
+      sheetId: firstSheetId,
+    })).toBe(true);
+    expect(activeSheetId(session)).toBe(firstSheetId);
+
+    expect(session.sheets.dispatch({
+      kind: "removeSheet",
+      sheetId: secondSheetId,
+    })).toBe(true);
+    expect(engine.getState().sheetOrder).toEqual([firstSheetId]);
+    expect(session.sheets.dispatch({ kind: "renameSheet", sheetId: 1 })).toBe(false);
+  });
+
   it("copies and pastes through the session clipboard API", () => {
     const sheetId = activeSheetId(session);
     engine.setCellInput(sheetId, 0, 0, "A");
@@ -3720,6 +3780,38 @@ describe("SpreadsheetSession sheet and clipboard commands", () => {
       start: { row: 2, col: 2 },
       end: { row: 2, col: 3 },
     });
+  });
+
+  it("exposes clipboard commands and overlay state through the clipboard facet", () => {
+    const sheetId = activeSheetId(session);
+    engine.setCellInput(sheetId, 0, 0, "A");
+    engine.setCellInput(sheetId, 0, 1, "B");
+
+    session.setSelection({ row: 0, col: 0 }, { row: 0, col: 1 });
+    session.clipboard.copy();
+
+    expect(session.clipboard.copySelectionAsTSV()).toBe("A\tB");
+    expect(session.clipboard.getPayload()?.clipboardMode).toBe("copy");
+    expect(session.clipboard.getOverlayModel()).toEqual({
+      hasClipboard: true,
+      mode: "copy",
+      visible: true,
+    });
+
+    session.setActiveCell({ row: 2, col: 2 });
+    session.clipboard.paste();
+
+    expect(cellValue(engine, session, 2, 2)).toBe("A");
+    expect(cellValue(engine, session, 2, 3)).toBe("B");
+    expect(session.clipboard.getOverlayModel()).toEqual({
+      hasClipboard: true,
+      mode: "copy",
+      visible: false,
+    });
+
+    expect(session.clipboard.execute({ kind: "pasteText", text: "C\tD" })).toBe(true);
+    expect(cellValue(engine, session, 2, 2)).toBe("C");
+    expect(cellValue(engine, session, 2, 3)).toBe("D");
   });
 
   it("tiles a copied single cell across the selected paste range", () => {

@@ -116,7 +116,7 @@ export class SpreadsheetInteractionController {
    */
   focusEditor(start?: number, end?: number): void {
     if (start !== undefined || end !== undefined) {
-      this.session.focusEditor(start, end);
+      this.session.editor.focusEditor(start, end);
     }
     this.set({ keyboardTarget: "editor" });
   }
@@ -127,7 +127,7 @@ export class SpreadsheetInteractionController {
   handleGridKey(input: KeyInput): boolean {
     const handled = this.handleGridKeyAction(input);
     if (handled && !shouldPreserveClipboardOverlayForGridKey(input)) {
-      this.session.dismissClipboardOverlay();
+      this.session.clipboard.dismissOverlay();
     }
     return handled;
   }
@@ -157,22 +157,22 @@ export class SpreadsheetInteractionController {
 
     switch (key) {
       case "ArrowUp":
-        this.session.navigate("up", shift);
+        this.session.selection.navigate("up", shift);
         return true;
       case "ArrowDown":
-        this.session.navigate("down", shift);
+        this.session.selection.navigate("down", shift);
         return true;
       case "ArrowLeft":
-        this.session.navigate("left", shift);
+        this.session.selection.navigate("left", shift);
         return true;
       case "ArrowRight":
-        this.session.navigate("right", shift);
+        this.session.selection.navigate("right", shift);
         return true;
       case "Tab":
-        this.session.tab(shift);
+        this.session.selection.tab(shift);
         return true;
       case "Enter":
-        this.session.enterFromGrid(shift);
+        this.session.selection.enterFromGrid(shift);
         if (!shift) this.set({ keyboardTarget: "editor", pointerMode: "idle" });
         return true;
       case "Escape":
@@ -188,7 +188,7 @@ export class SpreadsheetInteractionController {
         return true;
       default:
         if (key.length === 1 && !meta && !ctrl && !alt) {
-          this.session.startEditing(key);
+          this.session.editor.startEditing(key);
           this.set({ keyboardTarget: "editor", pointerMode: "idle" });
           return true;
         }
@@ -203,7 +203,7 @@ export class SpreadsheetInteractionController {
     const { key, shift = false, meta = false, ctrl = false, alt = false } = input;
 
     if (shouldInsertSoftLineBreak(input)) {
-      this.session.insertText("\n");
+      this.session.editor.insertText("\n");
       this.set({ keyboardTarget: "editor", pointerMode: "idle" });
       return true;
     }
@@ -217,35 +217,39 @@ export class SpreadsheetInteractionController {
       ArrowRight: "right",
     };
     const direction = arrowDirection[key];
-    if (direction && this.session.isFormulaMode() && this.session.isAtRefInsertPoint()) {
-      this.session.navigate(direction, shift);
+    if (
+      direction
+      && this.session.editor.isFormulaMode()
+      && this.session.editor.isAtRefInsertPoint()
+    ) {
+      this.session.selection.navigate(direction, shift);
       this.set({ keyboardTarget: "editor", pointerMode: "formulaRef" });
       return true;
     }
 
     if (this.session.getState().formulaRefAnchor && key !== "Shift") {
-      this.session.finishFormulaRef();
+      this.session.editor.finishFormulaRef();
       this.set({ pointerMode: "idle" });
     }
 
     if (key === "Enter") {
       if (surface === "cell") {
-        this.session.commitEditAndMove(shift ? -1 : 1, 0);
+        this.session.editor.commitEditAndMove(shift ? -1 : 1, 0);
       } else {
-        this.session.commitEdit();
+        this.session.editor.commitEdit();
       }
       this.set({ keyboardTarget: "grid", pointerMode: "idle" });
       return true;
     }
 
     if (key === "Tab" && surface === "cell") {
-      this.session.commitEditAndMove(0, shift ? -1 : 1);
+      this.session.editor.commitEditAndMove(0, shift ? -1 : 1);
       this.set({ keyboardTarget: "grid", pointerMode: "idle" });
       return true;
     }
 
     if (key === "Escape") {
-      this.session.cancelEdit();
+      this.session.editor.cancelEdit();
       this.set({ keyboardTarget: "grid", pointerMode: "idle" });
       return true;
     }
@@ -263,8 +267,8 @@ export class SpreadsheetInteractionController {
   ): void {
     const sessionState = this.session.getState();
 
-    if (this.session.isFormulaMode()) {
-      this.session.insertFormulaRef(coord);
+    if (this.session.editor.isFormulaMode()) {
+      this.session.editor.insertFormulaRef(coord);
       this.set({
         keyboardTarget: "editor",
         pointerMode: "formulaRef",
@@ -273,15 +277,15 @@ export class SpreadsheetInteractionController {
     }
 
     if (sessionState.editingCell) {
-      this.session.commitEdit();
+      this.session.editor.commitEdit();
     }
 
     if (shift) {
-      this.session.extendSelection(coord);
+      this.session.selection.extend(coord);
     } else if (additive) {
-      this.session.addSelectionRange(coord);
+      this.session.selection.addRange(coord);
     } else {
-      this.session.setActiveCell(coord);
+      this.session.selection.setActiveCell(coord);
     }
 
     this.set({
@@ -295,12 +299,12 @@ export class SpreadsheetInteractionController {
    */
   pointerMoveToCell(coord: CellCoord): void {
     if (this.state.pointerMode === "formulaRef") {
-      this.session.extendFormulaRef(coord);
+      this.session.editor.extendFormulaRef(coord);
       return;
     }
 
     if (this.state.pointerMode === "selecting") {
-      this.session.extendSelection(coord);
+      this.session.selection.extend(coord);
     }
   }
 
@@ -309,7 +313,7 @@ export class SpreadsheetInteractionController {
    */
   pointerUp(): void {
     if (this.state.pointerMode === "formulaRef") {
-      this.session.finishFormulaRef();
+      this.session.editor.finishFormulaRef();
     }
 
     if (this.state.pointerMode !== "fill") {

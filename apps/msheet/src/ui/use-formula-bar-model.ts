@@ -103,7 +103,7 @@ function createFormulaBarViewModel(): FormulaBarViewModel {
     formulaAutocomplete: formulaAssist.autocomplete.result,
     formulaSignatureHelp: formulaAssist.signatureHelp.result,
     keyboardTarget: interaction.getState().keyboardTarget,
-    nameBoxDisplay: session.getSelectionNameBoxLabel(),
+    nameBoxDisplay: session.selection.getNameBoxLabel(),
   };
 }
 
@@ -129,7 +129,7 @@ function dispatchNameBoxCommand(
   command: SpreadsheetNameBoxCommand,
 ): SpreadsheetNameBoxCommitResult {
   const { interaction, session } = getBinding();
-  const result = session.dispatchNameBoxCommand(command);
+  const result = session.goTo.dispatchNameBoxCommand(command);
   if (result.ok && result.mode === "goTo") {
     interaction.focusGrid();
   }

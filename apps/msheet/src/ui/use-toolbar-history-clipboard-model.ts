@@ -43,10 +43,11 @@ function getSession() {
 }
 
 function createToolbarHistoryClipboardViewModel(): ToolbarHistoryClipboardViewModel {
-  const state = getSession().getState();
+  const session = getSession();
+  const state = session.getState();
 
   return {
-    hasClipboard: state.clipboard !== null && state.clipboardMode !== null,
+    hasClipboard: session.clipboard.getOverlayModel().hasClipboard,
     isEditing: state.editingCell !== null,
   };
 }
@@ -58,7 +59,7 @@ export function useToolbarHistoryClipboardModel(): ToolbarHistoryClipboardModel 
   );
   const dispatchCommand = useCallback((
     command: SpreadsheetToolbarHistoryClipboardCommand,
-  ) => getSession().dispatchToolbarHistoryClipboardCommand(command), []);
+  ) => getSession().toolbar.dispatchHistoryClipboardCommand(command), []);
   const commands = useMemo<ToolbarHistoryClipboardCommands>(() => ({
     copyCommand: { kind: "copy" },
     createPasteSpecialCommand: (mode) => ({ kind: "pasteSpecial", mode }),

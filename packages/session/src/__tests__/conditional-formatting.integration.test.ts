@@ -506,7 +506,7 @@ describe("conditional formatting", () => {
         { row: 1, col: 1 },
       ],
     });
-    expect(session.dispatchReferenceHighlightCommand({
+    expect(session.referenceHighlights.dispatch({
       kind: "setReferenceHighlightSource",
       source: {
       kind: "conditionalFormat",
@@ -514,7 +514,7 @@ describe("conditional formatting", () => {
       ranges,
       },
     })).toBe(true);
-    expect(session.getActiveReferenceHighlights()[0]).toMatchObject({
+    expect(session.referenceHighlights.getActiveHighlights()[0]).toMatchObject({
       label: "A1:B2",
       cells: [
         { row: 0, col: 0 },
@@ -546,7 +546,7 @@ describe("conditional formatting", () => {
       { row: 1, col: 0 },
       { row: 1, col: 1 },
     ]);
-    expect(session.dispatchReferenceHighlightCommand({
+    expect(session.referenceHighlights.dispatch({
       kind: "setReferenceHighlightSource",
       source: {
       kind: "conditionalFormat",
@@ -561,12 +561,12 @@ describe("conditional formatting", () => {
         { row: 1, col: 0 },
         { row: 1, col: 1 },
       ]);
-    expect(session.dispatchReferenceHighlightCommand({
+    expect(session.referenceHighlights.dispatch({
       kind: "clearReferenceHighlightSource",
       sourceKind: "conditionalFormat",
     })).toBe(true);
-    expect(session.getActiveReferenceHighlights()).toEqual([]);
-    expect(session.dispatchReferenceHighlightCommand({
+    expect(session.referenceHighlights.getActiveHighlights()).toEqual([]);
+    expect(session.referenceHighlights.dispatch({
       kind: "setReferenceHighlightSource",
       source: {
         kind: "conditionalFormat",

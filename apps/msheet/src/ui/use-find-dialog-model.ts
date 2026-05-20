@@ -27,7 +27,7 @@ function getSession() {
 export function useFindDialogModel(): FindDialogModel {
   const dispatchCommand = useCallback(<T extends SpreadsheetFindDialogCommand>(
     command: T,
-  ) => getSession().dispatchFindDialogCommand(command), []);
+  ) => getSession().find.dispatch(command), []);
   const actions = useMemo<FindDialogActions>(() => ({
     dispatchCommand,
   }), [dispatchCommand]);

@@ -113,7 +113,7 @@ function getSession() {
 }
 
 function createToolbarActionsViewModel(): ToolbarActionsViewModel {
-  const toolbar = getSession().getToolbarActionsViewModel();
+  const toolbar = getSession().toolbar.getActionsModel();
 
   return {
     clear: toolbar.clear,
@@ -164,31 +164,32 @@ export function useToolbarActionsModel(): ToolbarActionsModel {
     createToolbarActionsViewModel,
   );
   const dispatchSettingsCommand = useCallback(
-    (command: SpreadsheetToolbarSettingsCommand) => getSession().dispatchToolbarSettingsCommand(command),
+    (command: SpreadsheetToolbarSettingsCommand) =>
+      getSession().toolbar.dispatchSettingsCommand(command),
     [],
   );
   const actions = useMemo<ToolbarActions>(() => ({
     clear: {
       dispatchCommand: (command) => dispatchWithGridFocus(
-        () => getSession().dispatchToolbarClearCommand(command),
+        () => getSession().toolbar.dispatchClearCommand(command),
         returnFocusToGrid,
       ),
     },
     filter: {
       dispatchCommand: (command) => dispatchWithGridFocus(
-        () => getSession().dispatchToolbarFilterCommand(command),
+        () => getSession().toolbar.dispatchFilterCommand(command),
         returnFocusToGrid,
       ),
     },
     freeze: {
       dispatchCommand: (command) => dispatchWithGridFocus(
-        () => getSession().dispatchToolbarFreezePaneCommand(command),
+        () => getSession().toolbar.dispatchFreezePaneCommand(command),
         returnFocusToGrid,
       ),
     },
     merge: {
       dispatchCommand: (command) => dispatchWithGridFocus(
-        () => getSession().dispatchToolbarMergeCommand(command),
+        () => getSession().toolbar.dispatchMergeCommand(command),
         returnFocusToGrid,
       ),
     },
@@ -199,7 +200,7 @@ export function useToolbarActionsModel(): ToolbarActionsModel {
     },
     table: {
       dispatchCommand: (command) => dispatchWithGridFocus(
-        () => getSession().dispatchToolbarTableCommand(command),
+        () => getSession().toolbar.dispatchTableCommand(command),
         returnFocusToGrid,
       ),
     },

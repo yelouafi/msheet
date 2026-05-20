@@ -36,24 +36,26 @@ export interface ClipboardState {
 
 export function setCellInput(row: number, col: number, input: string): void {
   engine.setCellInput(session.getState().activeSheetId, row, col, input);
-  session.dismissClipboardOverlay();
+  session.clipboard.dismissOverlay();
 }
 
 export function setSettings(settings: Partial<SpreadsheetSettings>): void {
-  session.setSettings(settings);
-  session.dismissClipboardOverlay();
+  session.toolbar.dispatchSettingsCommand({
+    kind: "setToolbarSettings",
+    settings,
+  });
 }
 
 export function dispatchFilterHeaderMenuCommand(
   command: FilterHeaderMenuCommand,
 ): boolean {
-  return session.dispatchFilterHeaderMenuCommand(command);
+  return session.filters.dispatchHeaderMenuCommand(command);
 }
 
 export function dispatchCreateTableCommand(
   command: SpreadsheetCreateTableCommand,
 ): SpreadsheetCreateTableResult {
-  return session.dispatchCreateTableCommand(command);
+  return session.tables.dispatchCreateCommand(command);
 }
 
 export function dispatchSheetTabCommand(command: SpreadsheetSheetTabCommand): boolean {
@@ -61,49 +63,49 @@ export function dispatchSheetTabCommand(command: SpreadsheetSheetTabCommand): bo
 }
 
 export function createToolbarActionsViewModel(): SpreadsheetToolbarActionsViewModel {
-  return session.getToolbarActionsViewModel();
+  return session.toolbar.getActionsModel();
 }
 
 export function dispatchToolbarClearCommand(
   command: SpreadsheetToolbarClearCommand,
 ): boolean {
-  return session.dispatchToolbarClearCommand(command);
+  return session.toolbar.dispatchClearCommand(command);
 }
 
 export function dispatchToolbarFilterCommand(
   command: SpreadsheetToolbarFilterCommand,
 ): boolean {
-  return session.dispatchToolbarFilterCommand(command);
+  return session.toolbar.dispatchFilterCommand(command);
 }
 
 export function dispatchToolbarFreezePaneCommand(
   command: SpreadsheetToolbarFreezePaneCommand,
 ): boolean {
-  return session.dispatchToolbarFreezePaneCommand(command);
+  return session.toolbar.dispatchFreezePaneCommand(command);
 }
 
 export function dispatchToolbarMergeCommand(
   command: SpreadsheetToolbarMergeCommand,
 ): boolean {
-  return session.dispatchToolbarMergeCommand(command);
+  return session.toolbar.dispatchMergeCommand(command);
 }
 
 export function dispatchToolbarTableCommand(
   command: SpreadsheetToolbarTableCommand,
 ): boolean {
-  return session.dispatchToolbarTableCommand(command);
+  return session.toolbar.dispatchTableCommand(command);
 }
 
 export function dispatchToolbarFormattingCommand(
   command: SpreadsheetToolbarFormattingCommand,
 ): boolean {
-  return session.dispatchToolbarFormattingCommand(command);
+  return session.toolbar.dispatchFormattingCommand(command);
 }
 
 export function dispatchToolbarBorderCommand(
   command: SpreadsheetToolbarBorderCommand,
 ): boolean {
-  return session.dispatchToolbarBorderCommand(command);
+  return session.toolbar.dispatchBorderCommand(command);
 }
 
 export function undo(): void {
@@ -151,14 +153,14 @@ export function pasteText(text: string): void {
 }
 
 export function startEditing(initialValue?: string): void {
-  session.startEditing(initialValue);
+  session.editor.startEditing(initialValue);
   interaction.focusEditor();
-  session.dismissClipboardOverlay();
+  session.clipboard.dismissOverlay();
 }
 
 export function setEditValue(value: string): void {
-  session.setEditValue(value);
-  session.dismissClipboardOverlay();
+  session.editor.setEditValue(value);
+  session.clipboard.dismissOverlay();
 }
 
 export function setEditorSelection(
@@ -170,27 +172,27 @@ export function setEditorSelection(
   if (state.editorSelectionStart === start && state.editorSelectionEnd === end) {
     return;
   }
-  session.setEditorSelection(start, end, preserveFormulaAutocomplete);
-  session.dismissClipboardOverlay();
+  session.editor.setEditorSelection(start, end, preserveFormulaAutocomplete);
+  session.clipboard.dismissOverlay();
 }
 
 export function commitEdit(): void {
-  session.commitEdit();
-  session.dismissClipboardOverlay();
+  session.editor.commitEdit();
+  session.clipboard.dismissOverlay();
 }
 
 export function doubleClickCell(coord: CellCoord): void {
-  session.doubleClickCell(coord);
+  session.editor.doubleClickCell(coord);
   interaction.focusEditor();
-  session.dismissClipboardOverlay();
+  session.clipboard.dismissOverlay();
 }
 
 export function getFormulaAssistState() {
-  return session.getFormulaAssistState();
+  return session.editor.getFormulaAssistState();
 }
 
 export function setFormulaAutocompleteIndex(index: number): void {
-  session.setFormulaAutocompleteIndex(index);
+  session.editor.setFormulaAutocompleteIndex(index);
 }
 
 export function defineNamedRange(name: string): boolean {
@@ -198,7 +200,7 @@ export function defineNamedRange(name: string): boolean {
 }
 
 export function commitNameBoxValue(value: string): SpreadsheetNameBoxCommitResult {
-  return session.dispatchNameBoxCommand({
+  return session.goTo.dispatchNameBoxCommand({
     kind: "commitNameBoxValue",
     value,
   });
@@ -217,31 +219,31 @@ export function getCellData(
 }
 
 export function setActiveCell(coord: CellCoord): void {
-  session.setActiveCell(coord);
+  session.selection.setActiveCell(coord);
   interaction.focusGrid();
 }
 
 export function setSelection(anchor: CellCoord, extent: CellCoord): void {
-  session.setSelection(anchor, extent);
+  session.selection.setRange(anchor, extent);
 }
 
 export function addSelectionRange(anchor: CellCoord, extent?: CellCoord): void {
-  session.addSelectionRange(anchor, extent);
+  session.selection.addRange(anchor, extent);
 }
 
 export function setColumnWidth(col: number, width: number): void {
   session.setColumnWidth(col, width);
-  session.dismissClipboardOverlay();
+  session.clipboard.dismissOverlay();
 }
 
 export function setRowHeight(row: number, height: number): void {
   session.setRowHeight(row, height);
-  session.dismissClipboardOverlay();
+  session.clipboard.dismissOverlay();
 }
 
 function dismissClipboardOverlayIfChanged(changed: boolean): boolean {
   if (changed) {
-    session.dismissClipboardOverlay();
+    session.clipboard.dismissOverlay();
   }
   return changed;
 }
@@ -257,7 +259,7 @@ export function hideColumns(): boolean {
 export function dispatchTableStructureCommand(
   command: SpreadsheetTableStructureCommand,
 ): SpreadsheetTable | null {
-  const table = session.dispatchTableStructureCommand(command);
+  const table = session.tables.dispatchStructureCommand(command);
   if (table) {
     interaction.focusGrid();
   }

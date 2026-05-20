@@ -59,6 +59,7 @@ export interface ClipboardActionContext {
   selection: SelectionState;
   clipboard: SpreadsheetClipboard | null;
   clipboardMode: "copy" | "cut" | null;
+  clipboardOverlayVisible: boolean;
   withDocumentHistory: (action: () => void) => void;
   setSelectionFocus: (coord: CellCoord) => CellCoord;
   setState: (partial: ClipboardActionStatePatch) => void;

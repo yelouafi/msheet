@@ -28,7 +28,7 @@ function getSession() {
 }
 
 function getSheetTabsViewModel(): SpreadsheetSheetTabsViewModel {
-  return getSession().getSheetTabsViewModel();
+  return getSession().sheets.getTabsModel();
 }
 
 export function useSheetTabsModel(): SheetTabsModel {
@@ -37,7 +37,7 @@ export function useSheetTabsModel(): SheetTabsModel {
     getSheetTabsViewModel,
   );
   const dispatchCommand = useCallback(
-    (command: SpreadsheetSheetTabCommand) => getSession().dispatchSheetTabCommand(command),
+    (command: SpreadsheetSheetTabCommand) => getSession().sheets.dispatch(command),
     [],
   );
   const actions = useMemo<SheetTabsActions>(() => ({

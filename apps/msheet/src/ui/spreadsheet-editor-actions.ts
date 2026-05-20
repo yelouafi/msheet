@@ -24,7 +24,7 @@ function getBinding() {
 export function dispatchEditorCommand(
   command: SpreadsheetEditorCommand,
 ): SpreadsheetEditorCommandResult {
-  return getBinding().session.dispatchEditorCommand(command);
+  return getBinding().session.editor.dispatch(command);
 }
 
 export function startEditing(initialValue?: string): void {
@@ -80,26 +80,26 @@ export function doubleClickCell(coord: CellCoord): void {
 export function handleEditorKey(input: KeyInput, surface: EditorSurface): boolean {
   const { interaction, session } = getBinding();
   const handled = interaction.handleEditorKey(input, surface);
-  if (handled) session.dismissClipboardOverlay();
+  if (handled) session.clipboard.dismissOverlay();
   return handled;
 }
 
 export function shouldCommitCellEditorBlur(): boolean {
   const { session } = getBinding();
   const state = session.getState();
-  return !!state.editingCell && !session.isFormulaMode();
+  return !!state.editingCell && !session.editor.isFormulaMode();
 }
 
 export function getFormulaAssistModel() {
-  return getBinding().session.getFormulaAssistModel();
+  return getBinding().session.editor.getFormulaAssistModel();
 }
 
 export function getFormulaArgumentSeparator(): string {
-  return getBinding().session.getFormulaArgumentSeparator();
+  return getBinding().session.editor.getFormulaArgumentSeparator();
 }
 
 export function getFormulaBarDisplayValue(): string {
-  return getBinding().session.getFormulaBarDisplayValue();
+  return getBinding().session.editor.getFormulaBarDisplayValue();
 }
 
 export function setFormulaAutocompleteIndex(index: number): void {

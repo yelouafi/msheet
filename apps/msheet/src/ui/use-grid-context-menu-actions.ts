@@ -17,27 +17,27 @@ function getSession() {
 }
 
 function getGridContextMenuClipboardText(): string {
-  return getSession().copySelectionAsTSV();
+  return getSession().clipboard.copySelectionAsTSV();
 }
 
 function getGridContextMenuClipboardState(): {
   clipboard: unknown;
   clipboardMode: "copy" | "cut" | null;
 } {
-  const state = getSession().getState();
+  const overlay = getSession().clipboard.getOverlayModel();
 
   return {
-    clipboard: state.clipboard,
-    clipboardMode: state.clipboardMode,
+    clipboard: overlay.hasClipboard,
+    clipboardMode: overlay.mode,
   };
 }
 
 function pasteGridContextMenuInternalClipboard(): void {
-  getSession().dispatchToolbarHistoryClipboardCommand({ kind: "paste" });
+  getSession().clipboard.paste();
 }
 
 function pasteGridContextMenuText(text: string): void {
-  getSession().dispatchToolbarHistoryClipboardCommand({ kind: "pasteText", text });
+  getSession().clipboard.pasteText(text);
 }
 
 function dispatchGridContextMenuCommand(

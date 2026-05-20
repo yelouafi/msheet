@@ -44,7 +44,7 @@ function getSession() {
 }
 
 function createToolbarFormattingViewModel(): SpreadsheetToolbarFormattingViewModel {
-  return getSession().getToolbarFormattingViewModel();
+  return getSession().toolbar.getFormattingModel();
 }
 
 function createRememberCustomColorCommand(color: string): SpreadsheetCustomColorCommand {
@@ -62,16 +62,17 @@ export function useToolbarFormattingModel(): ToolbarFormattingModel {
   );
   const focusedFormatting = useMemo<ToolbarFormattingActions>(() => ({
     createRememberCustomColorCommand,
-    dispatchCustomColorCommand: (command) => getSession().dispatchCustomColorCommand(command),
+    dispatchCustomColorCommand: (command) =>
+      getSession().toolbar.dispatchCustomColorCommand(command),
     dispatchCommand: (command) => {
-      const result = getSession().dispatchToolbarFormattingCommand(command);
+      const result = getSession().toolbar.dispatchFormattingCommand(command);
       if (result) returnFocusToGrid();
       return result;
     },
   }), [returnFocusToGrid]);
   const focusedBorder = useMemo<ToolbarBorderActions>(() => ({
     dispatchCommand: (command) => {
-      const result = getSession().dispatchToolbarBorderCommand(command);
+      const result = getSession().toolbar.dispatchBorderCommand(command);
       if (result && command.kind === "applyBorderPreset") returnFocusToGrid();
       return result;
     },

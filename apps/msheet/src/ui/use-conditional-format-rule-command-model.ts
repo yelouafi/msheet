@@ -30,7 +30,7 @@ function createRememberCustomColorCommand(color: string): SpreadsheetCustomColor
 }
 
 function dispatchCustomColorCommand(command: SpreadsheetCustomColorCommand): boolean {
-  return getSession().dispatchCustomColorCommand(command);
+  return getSession().toolbar.dispatchCustomColorCommand(command);
 }
 
 function addConditionalFormatRule(

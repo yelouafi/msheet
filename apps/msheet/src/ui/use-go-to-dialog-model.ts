@@ -29,7 +29,7 @@ function getSession() {
 }
 
 function getGoToDialogViewModel(): SpreadsheetGoToDialogViewModel {
-  return getSession().getGoToDialogViewModel();
+  return getSession().goTo.getDialogModel();
 }
 
 export function useGoToDialogModel(): GoToDialogModel {
@@ -38,7 +38,7 @@ export function useGoToDialogModel(): GoToDialogModel {
     getGoToDialogViewModel,
   );
   const dispatchCommand = useCallback(
-    (command: SpreadsheetGoToCommand) => getSession().dispatchGoToCommand(command),
+    (command: SpreadsheetGoToCommand) => getSession().goTo.dispatch(command),
     [],
   );
   const actions = useMemo<GoToDialogActions>(() => ({
