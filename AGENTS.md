@@ -41,9 +41,9 @@ Use these terms consistently:
 - `handler` or `callback`: DOM/runtime mechanics only. Use for focus, refs, open/close/toggle, measuring, scrolling, pointer capture, browser clipboard, and transient drafts.
 - `effect`: browser or host side effect that must stay app-side, such as reading the system clipboard, writing local storage, or restoring DOM focus.
 - `store snapshot`: Zustand's React subscription mirror. It should reflect runtime/session/workbook state, not become an owner of spreadsheet behavior.
-- `adapter` or `bridge`: temporary boundary glue between layers. Keep these small and shrink them as session/interaction/renderer APIs become explicit.
+- `adapter` or `bridge`: boundary glue between layers. Keep these small, and replace them with explicit session/interaction/renderer APIs when they start carrying spreadsheet behavior.
 
-Avoid using `action` for new cross-layer APIs because it is ambiguous. Prefer `command` for spreadsheet changes, `intent` for normalized input, and `handler` for DOM mechanics. Existing `actions` objects in app bridges are transitional and should not set the vocabulary for new architecture.
+Avoid using `action` for new cross-layer APIs because it is ambiguous. Prefer `command` for spreadsheet changes, `intent` for normalized input, and `handler` for DOM mechanics. Existing `actions` names in app host glue are legacy naming for DOM/runtime mechanics and should not set the vocabulary for new architecture.
 
 ### Migration direction
 

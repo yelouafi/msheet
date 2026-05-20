@@ -1,6 +1,6 @@
 # Renderer / Session Handoff
 
-Updated: 2026-05-19
+Updated: 2026-05-20
 
 ## Why This Exists
 
@@ -8,11 +8,11 @@ We started the transactional canvas renderer because frozen panes exposed a deep
 
 The goal is a renderer that treats a frame as one transaction: derive the frame model, draw headers/cells/borders/overlays together, and own grid interactions as much as possible. React should become a host for DOM nodes and app chrome, not the place where spreadsheet rendering state is derived.
 
-There are two connected migration tracks. The first is closed on the
-production path; the second remains the active migration boundary:
+There were two connected migration tracks. Both are closed on the current
+production path:
 
 1. Renderer input handoff (closed): React passes the current session, interaction controller, runtime invalidation source, and renderer/runtime host objects; renderer/runtime derives frame input internally.
-2. Renderer output/view-model migration (active): renderer produces semantic UI/overlay view models; React renders those view models mechanically.
+2. Renderer output/view-model migration (closed for the current production surface): renderer produces semantic UI/overlay view models for the production overlay set; React renders those view models mechanically and keeps only browser/DOM mechanics.
 
 ## Final Shape We Want
 
@@ -97,7 +97,7 @@ This closes the renderer input handoff for production app code: React no
 longer assembles session-frame inputs, and `createGridRendererInputFromSession(...)`
 is only called by renderer/runtime code and renderer tests.
 
-The output/view-model migration is the remaining active track. Filter header buttons, the active filter menu read model, and the table total-row picker are now renderer-produced view models. Filter menu commands and table total-row picker commands are now semantic descriptors dispatched mechanically by React. Grid context-menu sections/items are session-owned, context-menu open/close anchor state is runtime-owned, and grid context-menu actions execute through `session.executeGridContextMenuCommand(...)`. React/app still owns DOM menu rendering, focus, labels, keyboard handling, browser clipboard access, menu collision positioning, and non-overlay toolbar glue.
+The output/view-model migration is also closed for current production paths. Filter header buttons, the active filter menu read model, the table total-row picker, the in-cell editor overlay, resize previews, and the grid context menu now arrive as renderer/session-owned models. Filter menu commands, table total-row picker commands, editor commands, and context-menu commands are semantic descriptors dispatched mechanically by React. Grid context-menu sections/items are session-owned, context-menu open/close anchor state is runtime-owned, and grid context-menu actions execute through `session.executeGridContextMenuCommand(...)`. React/app still owns DOM menu rendering, focus, labels, keyboard handling, browser clipboard access, menu collision positioning, textareas, transient drafts, and non-overlay toolbar glue.
 
 The latest bridge cleanup removed the remaining production broad bridge-hook
 subscriptions to `useSpreadsheetStore(...)`. Sheet tabs, Go To, create-table,
@@ -323,9 +323,9 @@ With these checks, the renderer input migration is closed on the production
 path. Future work should treat React-derived frame input as a regression unless
 it is an explicit non-session renderer test or caller.
 
-## View-Model Migration Track
+## Overlay/View-Model Contract
 
-The output side should converge to:
+The output side has converged for the current production surface:
 
 ```text
 renderer/session input
@@ -364,7 +364,7 @@ React should still handle DOM-only details such as refs, stopping propagation, m
 
 Command descriptors avoid renderer view models closing over app objects while keeping React out of spreadsheet rules.
 
-### Current Transitional Areas
+### Closed Production Areas
 
 - `sheetOverlays` is no longer passed into `createGridRendererInputFromSession(...)`; the lower-level `createGridRendererInput(...)` still has a direct sheet-overlay input for non-session callers/tests, but that input now mirrors the renderer output shape with `cellEditor`, `filterHeader`, and `tableTotalRow` groups.
 - Filter header overlay now arrives as one renderer-owned `sheetOverlayModel.filterHeader` view model: buttons, active menu anchor, menu read model, and command model. Renderer/session owns button placement, active menu source, and open/close/toggle command semantics. React still owns localized button labels, DOM menu rendering, menu collision positioning, refs, focus return, and hidden-menu cleanup.
@@ -405,23 +405,23 @@ Command descriptors avoid renderer view models closing over app objects while ke
   on actual DOM measurement, focus, outside-click handling, keyboard menu
   behavior, transient drafts, or browser clipboard APIs.
 
-## Remaining Bridge Inventory Map
+## Final Bridge Audit
 
-Read this section as a triage map, not as a request to polish temporary code.
-The smell we are trying to remove is app modules importing mutable global
-runtime objects and wrapping session/renderer behavior. Some of those modules
-are transitional and should disappear as vertical slices move into
-session/renderer. Others are legitimate app-side boundaries because they own
-DOM, browser APIs, transient drafts, or display-language state.
+Read this section as the intentional app-boundary inventory after the current
+production migration, not as a list of open migration blockers. The remaining
+app-side glue is legitimate only when it owns DOM, browser APIs, transient
+drafts, display-language state, or the runtime composition boundary. New
+spreadsheet behavior should still move through session/renderer read models and
+command descriptors.
 
 ### Runtime and Store Spine
 
 - `apps/msheet/src/store/spreadsheet-runtime.ts`: app composition root for the
   current workbook runtime. It creates the engine, session, interaction
   controller, persistence adapter, formula-pack hydration, runtime id, and
-  invalidation subscription. Keep this app-side for now. Longer term, prefer
-  passing a runtime handle through focused boundaries instead of importing
-  mutable `engine`/`session`/`interaction` globals from feature modules.
+  invalidation subscription. Keep this app-side. Feature modules should consume
+  focused runtime-backed models instead of importing mutable
+  `engine`/`session`/`interaction` globals directly.
 - `apps/msheet/src/store/spreadsheet-store.ts` and
   `apps/msheet/src/store/spreadsheet-store-types.ts`: Zustand snapshot bridge.
   This should remain a read mirror plus `displayLanguage`, not regain
@@ -490,7 +490,7 @@ Allowed host-side callbacks:
 
 - Menu open/close/toggle, DOM focus restoration, DOM selection sync, overlay
   measurement/placement, pointer capture/release, browser clipboard reads and
-  writes, display-language state, and transient dialog/form drafts.
+  writes, display-language state, textareas, and transient dialog/form drafts.
 
 Remaining reviewed direct session calls from app hooks are read-only semantic
 queries or focused dispatch bridges: read models, formatting/parsing helpers,
@@ -504,6 +504,42 @@ Test/setup helpers that used to live as product-facing store modules now live in
 not import that file. The boundary checker enforces both this test-util rule and
 an allowlist for `apps/msheet/src/store`, so reintroducing `src/store/foo-model.ts`
 or importing test commands into production should fail `npm run check`.
+
+### Final Bridge Audit Status
+
+The 2026-05-20 closeout audit reconfirmed the remaining app-side glue is
+intentional:
+
+- Production `useSpreadsheetStore(...)` subscriptions are limited to
+  `runtimeId` in `use-grid-controller.ts` and `displayLanguage` in `ui-i18n.ts`.
+- `apps/msheet/src/store` remains limited to runtime composition, explicit
+  runtime bindings, persistence, display-language state, grid focus, and the
+  Zustand snapshot mirror.
+- Browser clipboard glue lives in app UI files such as `clipboard-commands.ts`,
+  `use-toolbar-history-clipboard-model.ts`, `toolbar-history-clipboard-section.tsx`,
+  and `use-grid-context-menu-actions.ts`. Session keeps clipboard semantics and
+  payload state; renderer runtime handles event-shaped clipboard plumbing without
+  browser clipboard APIs.
+- DOM focus and textarea mechanics remain app/host behavior: `grid-focus-model.ts`,
+  `use-grid-focus-return.ts`, `FormulaBar.tsx`, `CellEditor.tsx`,
+  `use-formula-bar-selection-sync.ts`, and `use-cell-editor-selection-sync.ts`
+  own focus calls, textarea refs, browser selections, and selection-range sync.
+  Session receives selection offsets through command descriptors rather than DOM
+  nodes.
+- Menu positioning that depends on actual browser measurement stays app-side in
+  `overlay-menu-position.ts`, `use-filter-header-menu-position.ts`,
+  `use-grid-context-menu-position.ts`,
+  `use-grid-context-menu-submenu-position.ts`, `use-floating-overlay-layout.ts`,
+  `TableTotalRowOverlay.tsx`, and picker/dropdown helpers. Renderer supplies the
+  sheet target and anchor model; React clamps and measures real DOM.
+- Transient drafts remain app-side for open dialogs, filter menus, toolbar
+  pickers/modals, table rename/sort/remove-duplicates panels, find/go-to
+  dialogs, create-table range input, and conditional-format forms. Session
+  supplies initial state, validation helpers, read models, and command
+  descriptors where spreadsheet meaning is involved.
+- `displayLanguage` remains UI chrome state in `display-language-model.ts`,
+  `display-language-persistence.ts`, `ui-i18n.ts`, and UI composition hooks. It
+  is not a session/workbook setting and is not persisted in workbook data.
 
 ### Keep App-Side
 
@@ -551,11 +587,11 @@ are intentional:
 - `ui-i18n.ts` reads `displayLanguage`, which is app chrome state and must stay
   outside session/workbook persistence.
 
-The sheet-tabs, Go To, create-table, and conditional-format panel bridge hooks
-now subscribe through focused runtime-backed model subscriptions. The rule of
-thumb remains: remove or narrow a bridge when it lets us delete temporary app
-glue or make a real session/renderer read model explicit. Avoid doing a general
-"inject runtime everywhere" cleanup while these bridges are still transitional.
+The sheet-tabs, Go To, create-table, and conditional-format panel hooks now
+subscribe through focused runtime-backed model subscriptions. Keep this shape
+unless a feature change needs a more explicit session/renderer read model.
+Avoid doing a general "inject runtime everywhere" cleanup; the closeout target
+is keeping each boundary honest and small.
 
 ### Suggested Order
 
@@ -600,9 +636,10 @@ contextMenu.kind === "grid-context-menu"
 
 React should not recompute sheet coordinates, table membership, frozen pane placement, or action meaning.
 
-### Remaining View-Model Work
+### Future Overlay Contract
 
-1. Keep the DOM-overlay inventory current.
+Future overlays must follow the closed production contract before React renders
+them. Keep the DOM-overlay inventory current as new overlay families are added.
 
 Current production inventory:
 
@@ -618,9 +655,9 @@ Current production inventory:
 | Table resize handle and preview | Session/workbook owns table resize semantics. | Renderer owns active-table handle hit geometry and canvas preview placement. | Runtime commits through `session.resizeTable(...)`. | Browser pointer capture/release only. |
 | Clipboard overlay | Session owns clipboard source, mode, and overlay visibility. | Renderer derives the canvas overlay frame and label across panes. | Clipboard commands are session-owned; browser clipboard read/write stays app-side. | Browser clipboard access and root keyboard event defaults. |
 | Formula and conditional-format reference highlights | Session owns the active reference highlight source and turns formula/conditional-format inputs into semantic reference ranges. | Renderer derives dashed canvas highlight frames with pane-aware geometry and active-sheet visibility. | React uses `SpreadsheetReferenceHighlightCommand` descriptors to set/clear non-editor highlight sources. | Conditional-format form refs, focus, and transient input selection state. |
-| Future quick/table buttons or sheet-entity menus | Session/workbook should own the target entity and command descriptors. | Renderer should introduce a grouped view model with target identity, visibility, and pane-aware placement before React renders it. | Prefer command descriptors under `commands`. | DOM refs, focus, keyboard menu behavior, collision positioning, and transient drafts only. |
+| Future quick/table buttons or sheet-entity menus | Session/workbook must own the target entity and command descriptors. | Renderer must introduce a grouped view model with target identity, visibility, and pane-aware placement before React renders it. | Prefer command descriptors under `commands`. | DOM refs, focus, keyboard menu behavior, collision positioning, and transient drafts only. |
 
-2. For each overlay, define the semantic renderer-owned view model.
+For each new overlay, define the semantic renderer-owned view model first.
 
 The closed contract for each new renderable overlay model is:
 
@@ -629,13 +666,13 @@ The closed contract for each new renderable overlay model is:
 - spreadsheet target identity, such as table id, column id, cell/range, filter target
 - renderer-owned placement/size
 - visibility state
-- required action callbacks or command descriptors
+- required host callbacks or command descriptors
 - minimal display/menu data needed by React
 
 Do not flatten the grouped sheet overlay model unless a future renderer feature
 needs generic overlay ordering/composition enough to justify that churn.
 
-3. Move overlay derivation into renderer vertical slices.
+Move overlay derivation into renderer vertical slices.
 
 Prefer vertical slices where input and output move together. Example:
 
@@ -647,11 +684,11 @@ table/session state
 
 Avoid moving only the output while the input still depends on a React-derived source; that causes circular-feeling progress.
 
-4. Replace `sheetOverlays` input with renderer output. Done for `createGridRendererInputFromSession(...)`.
+Replace `sheetOverlays` input with renderer output. Done for `createGridRendererInputFromSession(...)`.
 
 This milestone is complete on the session-backed path. The direct renderer input has also been normalized so its `sheetOverlays` input mirrors the renderer output groups.
 
-5. Normalize action handling.
+Keep action handling normalized.
 
 Prefer command descriptors where useful, so React dispatches a renderer/session command instead of owning spreadsheet meaning.
 
@@ -673,7 +710,7 @@ Avoid callbacks that require React to:
 - inspect frozen/scrolled pane geometry
 - know spreadsheet business rules beyond passing user intent through
 
-6. Add tests per vertical slice.
+Add tests per vertical slice.
 
 Renderer tests should cover:
 
@@ -710,47 +747,35 @@ UI/webview tests should cover only integration risks, such as buttons appearing 
   Best home for semantic APIs needed by renderer.
 
 - `packages/renderer/src/filter-header-overlay-view-model.ts`
-  Existing filter header view-model work; continue moving ownership renderer-side.
+  Renderer-owned filter header overlay view model for the closed production path.
 
 - `packages/renderer/src/table-total-row-overlay-view-model.ts`
-  Existing table total picker view-model work; use it as one vertical-slice anchor.
+  Renderer-owned table total picker view model for the closed production path.
 
 ## Validation Baseline
 
-The current refactor was validated with:
+Final migration closeout uses this baseline:
 
 ```bash
-npm --workspace @msheet/renderer run build
-npm --workspace @msheet/renderer run test -- grid-runtime
-npm --workspace @msheet/app run build
-npm --workspace @msheet/app run test
 npm run check
+npm --workspace @msheet/session run build
+npm --workspace @msheet/renderer run build
+npm --workspace @msheet/app run build
+npm --workspace @msheet/session run test
+npm --workspace @msheet/renderer run test
+npm --workspace @msheet/app run test
 bun test apps/msheet/tests/webview/grid.test.ts
 git diff --check
 ```
 
-The latest bridge-cleanup status was checked with:
-
-```bash
-npm run check
-npm --workspace @msheet/app run build
-npm --workspace @msheet/app run test -- src/ui/__tests__/Spreadsheet.dom.test.tsx
-```
-
-The renderer input handoff closeout was checked with:
+The closeout audit also uses targeted source checks when the ledger changes:
 
 ```bash
 rg -n "createGridRendererInputFromSession\\(|bindSessionRuntime\\(|updateSessionFrame\\(|sheetOverlays|gridRendererSession" apps/msheet/src packages/renderer/src docs/renderer-session-handoff.md
-npm run check
 ```
 
-The overlay contract closeout was checked with:
-
-```bash
-npm --workspace @msheet/renderer run test -- grid-sheet-overlay-view-model filter-header-overlay-view-model table-total-row-overlay-view-model grid-context-menu-view-model grid-resize-overlay-view-model
-npm run check
-git diff --check
-```
+Also search the docs/app/session/renderer sources for stale migration wording
+before declaring the handoff closed.
 
 For any session behavior changes, add or update session/headless tests. For renderer derivation changes, keep `packages/renderer/src/__tests__/grid-renderer-session.test.ts` and `packages/renderer/src/__tests__/grid-runtime.test.ts` covering the boundary. For visual grid risk, use the repo-local Bun WebView checks.
 
