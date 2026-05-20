@@ -604,17 +604,21 @@ React should not recompute sheet coordinates, table membership, frozen pane plac
 
 1. Keep the DOM-overlay inventory current.
 
-Already renderer/session-owned on the production path:
+Current production inventory:
 
-- filter header buttons and menus
-- table total row picker/dropdown
-- grid context menu semantic model and runtime-owned open/close anchor state
-- in-cell editor grid placement and formula-assist read models
-- resize/fill/table-resize previews that are part of renderer/runtime state
-
-Future candidates are new table buttons, quick actions, or floating sheet-entity
-menus. They should start as renderer/session view models rather than React-side
-sheet coordinate derivation.
+| Overlay or floating grid UI | Target identity and meaning | Placement and visibility | Spreadsheet command path | React-only mechanics |
+| --- | --- | --- | --- | --- |
+| Filter header buttons and menu | Session provides range/table filter targets, column labels, active criteria, sort state, filter menu data, and filter command descriptors. | Renderer derives visible buttons, pane-aware button rects, active menu anchor, and hidden/scrolled/frozen visibility. | React dispatches the session-owned filter command descriptors through the renderer command model. | Button DOM, localized labels, menu refs, focus return, outside-menu cleanup, keyboard navigation, and viewport collision positioning. |
+| Table total row picker/dropdown | Session/workbook owns the active table, total row semantics, current total function, and set-total command descriptor. | Renderer derives whether the active cell is in a visible total row and computes the pane-aware picker rect. | React dispatches `setTableColumnTotal` descriptors from `model.commands`. | Dropdown open state, labels, refs, outside click/Escape handling, and DOM collision positioning. |
+| In-cell editor | Session owns editing sheet/cell, merged bounds, edit value, formula assist state, reference text segments, and editor/formula command descriptors. | Renderer derives the editor source, cell bounds, text style, cell metrics, and frozen/scroll-aware editor rect. | Editor DOM events forward session-owned editor/formula commands through UI-local command glue. | Textarea ref, focus, browser selection sync, content measurement, resize-to-content, and key event forwarding. |
+| Formula assist autocomplete and signature help | Session owns autocomplete/signature results, active indices, argument separators, and apply/hover/key semantics. | The assist belongs to the renderer-owned cell editor view model; popup collision is DOM measurement because it follows the live textarea size. | React forwards hover/select to session-owned formula command descriptors. | Portal rendering, menu scroll-to-active, live textarea measurement, display-language labels, and collision positioning. |
+| Grid context menu | Renderer hit testing identifies cell/row/column targets; session owns selection preparation, semantic menu sections, availability, and command descriptors. | Runtime owns open/close state and viewport anchor point; React only clamps the menu to the browser viewport. | React dispatches session-owned context-menu command descriptors, adding browser clipboard glue where required. | Portal DOM, labels/icons, submenu keyboard/hover mechanics, outside click/Escape dismissal, and browser clipboard read/write. |
+| Header resize preview | Session/workbook owns row/column size commits. | Runtime owns drag state; renderer publishes `sheetOverlayModel.resizePreview` with fixed guide/badge geometry. | Runtime commits through `session.setColumnWidth(...)` or `session.setRowHeight(...)`. | React renders the fixed guide and badge mechanically. |
+| Fill handle and autofill preview | Session owns selection, spill anchor, autofill plan, and commit semantics. | Renderer owns fill handle hit geometry and canvas preview/selection overlay placement. | Runtime commits through session autofill APIs. | Browser pointer capture/release only. |
+| Table resize handle and preview | Session/workbook owns table resize semantics. | Renderer owns active-table handle hit geometry and canvas preview placement. | Runtime commits through `session.resizeTable(...)`. | Browser pointer capture/release only. |
+| Clipboard overlay | Session owns clipboard source, mode, and overlay visibility. | Renderer derives the canvas overlay frame and label across panes. | Clipboard commands are session-owned; browser clipboard read/write stays app-side. | Browser clipboard access and root keyboard event defaults. |
+| Formula and conditional-format reference highlights | Session owns the active reference highlight source and turns formula/conditional-format inputs into semantic reference ranges. | Renderer derives dashed canvas highlight frames with pane-aware geometry and active-sheet visibility. | React uses `SpreadsheetReferenceHighlightCommand` descriptors to set/clear non-editor highlight sources. | Conditional-format form refs, focus, and transient input selection state. |
+| Future quick/table buttons or sheet-entity menus | Session/workbook should own the target entity and command descriptors. | Renderer should introduce a grouped view model with target identity, visibility, and pane-aware placement before React renders it. | Prefer command descriptors under `commands`. | DOM refs, focus, keyboard menu behavior, collision positioning, and transient drafts only. |
 
 2. For each overlay, define the semantic renderer-owned view model.
 

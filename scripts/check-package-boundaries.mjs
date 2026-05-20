@@ -345,9 +345,16 @@ function collectAppOverlayAndMenuSourceFiles() {
         const basename = path.basename(file);
         const lowerBasename = basename.toLowerCase();
         return (
-          lowerBasename.includes("overlay")
+          basename === "CellEditor.tsx"
+          || basename.startsWith("FormulaAutocomplete")
+          || basename.startsWith("FormulaSignature")
+          || lowerBasename.includes("cell-editor")
+          || lowerBasename.includes("overlay")
           || lowerBasename.includes("context-menu")
           || lowerBasename.includes("filter-header-menu")
+          || lowerBasename.includes("quick-action")
+          || lowerBasename.includes("quick-button")
+          || lowerBasename.includes("table-button")
           || basename.startsWith("FilterHeaderMenu")
           || basename.startsWith("GridContextMenu")
         );
@@ -443,6 +450,33 @@ const appUiFacadeRules = [
       "../spreadsheet-ui-layout",
       "./layout/sheet-layout",
       "../layout/sheet-layout",
+    ],
+  },
+  {
+    name: "app overlay sheet-geometry derivation boundary",
+    reason: "grid-adjacent DOM overlays should render session/renderer view models and must not recompute sheet geometry, pane placement, table membership, or filter visibility in React.",
+    files: collectAppOverlayAndMenuSourceFiles(),
+    forbiddenText: [
+      {
+        name: "layout helper call",
+        pattern: /\b(?:getCellLayoutRect|getBoundsLayoutRect|getBoundsSideLayoutRect|normalizeBounds)\s*\(/,
+      },
+      {
+        name: "renderer geometry field",
+        pattern: /\b(?:columnBoundaries|rowBoundaries|visibleWindow|renderTransaction|sheetSurfaceRect|frozenRows|frozenColumns|scrollLeft|scrollTop)\b/,
+      },
+      {
+        name: "spreadsheet semantic derivation helper",
+        pattern: /\b(?:findActiveTable|getTableBounds|getWorksheetFilterRegionsForSheet|worksheetFilterTargetsEqual)\s*\(/,
+      },
+      {
+        name: "raw table range derivation",
+        pattern: /\b[A-Za-z_$][\w$]*\.range\s*\.\s*(?:start|end)\s*\.\s*(?:row|col)\b/,
+      },
+      {
+        name: "raw sheet visibility state",
+        pattern: /\b(?:filteredRows|hiddenRows|hiddenColumns)\b/,
+      },
     ],
   },
   {
