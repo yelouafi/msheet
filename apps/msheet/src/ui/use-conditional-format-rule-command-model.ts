@@ -19,7 +19,7 @@ function getSession() {
 function dispatchConditionalFormatRuleCommand(
   command: SpreadsheetConditionalFormatRuleCommand,
 ): boolean {
-  return getSession().dispatchConditionalFormatRuleCommand(command);
+  return getSession().conditionalFormats.dispatchRuleCommand(command);
 }
 
 function createRememberCustomColorCommand(color: string): SpreadsheetCustomColorCommand {

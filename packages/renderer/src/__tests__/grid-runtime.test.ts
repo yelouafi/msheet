@@ -427,10 +427,12 @@ describe("grid runtime", () => {
     const rendererModel = runtime.update({
       contextMenu: {
         session: {
-          getGridContextMenuModel: (kind: string) => ({
-            id: `context-menu:${kind}`,
-            kind,
-          }),
+          gridContextMenu: {
+            getModel: (kind: string) => ({
+              id: `context-menu:${kind}`,
+              kind,
+            }),
+          },
         },
       },
       getGrid: () => null,
@@ -2992,7 +2994,7 @@ function createTestRendererSession({
   doubleClickCell?: GridRendererSessionWithCells<
     CanvasCellSourceReadModel,
     null
-  >["doubleClickCell"];
+  >["editor"]["doubleClickCell"];
   editorSelectionEnd?: number;
   editorSelectionStart?: number;
   editingCell?: CellCoord | null;
@@ -3020,7 +3022,7 @@ function createTestRendererSession({
   isFormulaMode?: GridRendererSessionWithCells<
     CanvasCellSourceReadModel,
     null
-  >["isFormulaMode"];
+  >["editor"]["isFormulaMode"];
   paste?: GridRendererSessionWithCells<
     CanvasCellSourceReadModel,
     null
@@ -3079,13 +3081,41 @@ function createTestRendererSession({
 } = {}): GridRendererSessionWithCells<CanvasCellSourceReadModel, null> {
   return {
     autofillSelectionTo,
-    clearActiveFilterHeaderMenuSource: () => undefined,
+    clipboard: {
+      copy,
+      copySelectionAsTSV,
+      cut,
+      getMimeType: getClipboardMimeType,
+      getPayload: getClipboardPayload,
+      paste,
+      pastePayload: pasteClipboardPayload,
+      pasteText,
+    },
     copy,
     copySelectionAsTSV,
     cut,
-    dispatchFilterHeaderMenuCommand: () => true,
-    doubleClickCell,
-    getActiveFilterHeaderMenuSource: () => null,
+    editor: {
+      doubleClickCell,
+      getFormulaArgumentSeparator: () => ",",
+      getFormulaAssistState: () => ({
+        autocompleteIndex: -1,
+        signatureOptionIndex: -1,
+      }),
+      getFormulaAutocompleteResult: () => null,
+      getFormulaRefs: () => [],
+      getFormulaRefTextSegments: () => [],
+      getFormulaSignatureHelpResult: () => null,
+      isFormulaMode,
+      resolveFormulaSignatureOptionIndex: () => null,
+    },
+    filters: {
+      clearActiveHeaderMenuSource: () => undefined,
+      dispatchHeaderMenuCommand: () => true,
+      getActiveHeaderMenuSource: () => null,
+      getHeaderModels: () => [],
+      getTargetHeaderMenuModel: () => null,
+      setActiveHeaderMenuSource: () => undefined,
+    },
     getActiveReferenceHighlights: () => [],
     createCellDisplayResolver: () => (cell) => ({
       text: cell?.input ?? "",
@@ -3107,8 +3137,6 @@ function createTestRendererSession({
     }),
     getClipboardMimeType,
     getClipboardPayload,
-    getFilterHeaderModels: () => [],
-    getFilterTargetHeaderMenuModel: () => null,
     getAutofillPlan,
     getCellReadModel: (row, col) => ({
       bounds: createBounds(row, col, row, col),
@@ -3128,15 +3156,6 @@ function createTestRendererSession({
       }
       return models;
     },
-    getFormulaArgumentSeparator: () => ",",
-    getFormulaAssistState: () => ({
-      autocompleteIndex: -1,
-      signatureOptionIndex: -1,
-    }),
-    getFormulaAutocompleteResult: () => null,
-    getFormulaRefs: () => [],
-    getFormulaRefTextSegments: () => [],
-    getFormulaSignatureHelpResult: () => null,
     getGridSize: () => gridSize,
     getState: () => ({
       activeSheetId: "sheet-1",
@@ -3150,8 +3169,6 @@ function createTestRendererSession({
       selection: selectionState,
     }),
     getStoredCellData: (row, col) => cells[`${row}:${col}`],
-    isFormulaMode,
-    resolveFormulaSignatureOptionIndex: () => null,
     paste,
     pasteClipboardPayload,
     pasteText,
@@ -3165,6 +3182,10 @@ function createTestRendererSession({
     selectColumnHeader,
     selectRowHeader,
     selectTableRange,
+    structural: {
+      setColumnWidth,
+      setRowHeight,
+    },
     setColumnWidth,
     setRowHeight,
     getTableTotalRowCommandModel: (tableId, columnIndex) => ({
@@ -3176,7 +3197,6 @@ function createTestRendererSession({
       }),
       dispatchCommand: () => true,
     }),
-    setActiveFilterHeaderMenuSource: () => undefined,
   };
 }
 

@@ -138,20 +138,21 @@ export class SpreadsheetInteractionController {
     if (state.editingCell) return false;
 
     if ((meta || ctrl) && key === "z") {
-      if (shift) this.session.redo();
-      else this.session.undo();
+      this.session.toolbar.executeHistoryClipboardCommand({
+        kind: shift ? "redo" : "undo",
+      });
       return true;
     }
     if ((meta || ctrl) && key === "b") {
-      this.session.toggleFormat("bold");
+      this.session.toolbar.toggleFormat("bold");
       return true;
     }
     if ((meta || ctrl) && key === "i") {
-      this.session.toggleFormat("italic");
+      this.session.toolbar.toggleFormat("italic");
       return true;
     }
     if ((meta || ctrl) && key === "u") {
-      this.session.toggleFormat("underline");
+      this.session.toolbar.toggleFormat("underline");
       return true;
     }
 
@@ -179,12 +180,12 @@ export class SpreadsheetInteractionController {
         this.focusGrid();
         return true;
       case "F2":
-        this.session.editCell();
+        this.session.editor.startEditing();
         this.set({ keyboardTarget: "editor", pointerMode: "idle" });
         return true;
       case "Delete":
       case "Backspace":
-        this.session.clearSelection();
+        this.session.toolbar.clearSelection();
         return true;
       default:
         if (key.length === 1 && !meta && !ctrl && !alt) {

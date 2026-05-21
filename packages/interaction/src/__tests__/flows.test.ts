@@ -53,13 +53,13 @@ describe("headless spreadsheet flows", () => {
     const sheetId = session.getState().activeSheetId;
     engine.setCellInput(sheetId, 0, 0, "10");
     engine.setCellInput(sheetId, 0, 1, "20");
-    session.setActiveCell({ row: 0, col: 2 });
+    session.selection.setActiveCell({ row: 0, col: 2 });
 
     expect(controller.handleGridKey({ key: "=" })).toBe(true);
     controller.pointerDownOnCell({ row: 0, col: 0 });
     controller.pointerUp();
 
-    session.insertText("+");
+    session.editor.insertText("+");
 
     controller.pointerDownOnCell({ row: 0, col: 1 });
     controller.pointerUp();
@@ -77,7 +77,7 @@ describe("headless spreadsheet flows", () => {
       sheetId,
       start: { row: 0, col: 0 },
     });
-    session.setActiveCell({ row: 0, col: 1 });
+    session.selection.setActiveCell({ row: 0, col: 1 });
 
     expect(controller.handleGridKey({ key: "=" })).toBe(true);
     controller.pointerDownOnCell({ row: 0, col: 0 });
@@ -93,16 +93,16 @@ describe("headless spreadsheet flows", () => {
     engine.setCellInput(sheetId, 0, 0, "5");
     engine.setCellInput(sheetId, 1, 0, "10");
     engine.setCellInput(sheetId, 2, 0, "15");
-    session.setActiveCell({ row: 3, col: 0 });
+    session.selection.setActiveCell({ row: 3, col: 0 });
 
     expect(controller.handleGridKey({ key: "=" })).toBe(true);
-    session.insertText("SUM(");
+    session.editor.insertText("SUM(");
 
     expect(controller.handleEditorKey({ key: "ArrowUp" }, "cell")).toBe(true);
     expect(controller.handleEditorKey({ key: "ArrowUp", shift: true }, "cell")).toBe(true);
     expect(session.getState().editValue).toBe("=SUM(A3:A2");
 
-    session.insertText(")");
+    session.editor.insertText(")");
 
     expect(controller.handleEditorKey({ key: "Enter" }, "cell")).toBe(true);
     expect(cellValue(engine, session, 3, 0)).toBe(25);
@@ -118,10 +118,10 @@ describe("headless spreadsheet flows", () => {
       start: { row: 1, col: 0 },
       end: { row: 2, col: 0 },
     });
-    session.setActiveCell({ row: 3, col: 0 });
+    session.selection.setActiveCell({ row: 3, col: 0 });
 
     expect(controller.handleGridKey({ key: "=" })).toBe(true);
-    session.insertText("SUM(");
+    session.editor.insertText("SUM(");
 
     expect(controller.handleEditorKey({ key: "ArrowUp" }, "cell")).toBe(true);
     expect(session.getState().editValue).toBe("=SUM(A3");
@@ -129,7 +129,7 @@ describe("headless spreadsheet flows", () => {
     expect(controller.handleEditorKey({ key: "ArrowUp", shift: true }, "cell")).toBe(true);
     expect(session.getState().editValue).toBe("=SUM(Sales");
 
-    session.insertText(")");
+    session.editor.insertText(")");
 
     expect(controller.handleEditorKey({ key: "Enter" }, "cell")).toBe(true);
     expect(cellValue(engine, session, 3, 0)).toBe(25);
@@ -139,19 +139,19 @@ describe("headless spreadsheet flows", () => {
     const sheet1Id = session.getState().activeSheetId;
     engine.setCellInput(sheet1Id, 0, 0, "50");
 
-    session.addSheet();
+    session.sheets.addSheet();
     const sheet2Id = session.getState().activeSheetId;
-    session.setActiveCell({ row: 0, col: 0 });
+    session.selection.setActiveCell({ row: 0, col: 0 });
 
     expect(controller.handleGridKey({ key: "=" })).toBe(true);
 
-    session.setActiveSheet(sheet1Id);
+    session.sheets.setActiveSheet(sheet1Id);
     controller.pointerDownOnCell({ row: 0, col: 0 });
     controller.pointerUp();
     expect(session.getState().editValue).toBe("=Sheet1!A1");
 
-    session.insertText("+1");
-    session.setActiveSheet(sheet2Id);
+    session.editor.insertText("+1");
+    session.sheets.setActiveSheet(sheet2Id);
 
     expect(controller.handleEditorKey({ key: "Enter" }, "formulaBar")).toBe(true);
     expect(engine.getCellData(sheet2Id, 0, 0)?.input).toBe("=Sheet1!A1+1");
@@ -162,23 +162,23 @@ describe("headless spreadsheet flows", () => {
     const sheetId = session.getState().activeSheetId;
     engine.setCellInput(sheetId, 0, 0, "A");
     engine.setCellInput(sheetId, 0, 1, "B");
-    session.setSelection({ row: 0, col: 0 }, { row: 0, col: 1 });
-    session.copy();
+    session.selection.setRange({ row: 0, col: 0 }, { row: 0, col: 1 });
+    session.clipboard.copy();
 
     expect(controller.handleGridKey({ key: "ArrowDown" })).toBe(true);
     expect(controller.handleGridKey({ key: "ArrowDown" })).toBe(true);
     expect(controller.handleGridKey({ key: "ArrowRight" })).toBe(true);
     expect(controller.handleGridKey({ key: "ArrowRight" })).toBe(true);
 
-    session.paste();
+    session.clipboard.paste();
     expect(cellValue(engine, session, 2, 2)).toBe("A");
     expect(cellValue(engine, session, 2, 3)).toBe("B");
 
-    session.undo();
+    session.toolbar.executeHistoryClipboardCommand({ kind: "undo" });
     expect(cellValue(engine, session, 2, 2)).toBeNull();
     expect(cellValue(engine, session, 2, 3)).toBeNull();
 
-    session.redo();
+    session.toolbar.executeHistoryClipboardCommand({ kind: "redo" });
     expect(cellValue(engine, session, 2, 2)).toBe("A");
     expect(cellValue(engine, session, 2, 3)).toBe("B");
   });

@@ -11,6 +11,21 @@ import type {
   SpreadsheetSettings,
 } from "@msheet/workbook";
 import {
+  isFormulaReferenceInput,
+  REF_COLORS,
+  type FormulaRef,
+} from "@msheet/formula-language";
+import {
+  formatConditionalFormulaReferenceRanges as formatConditionalFormulaReferenceRangeList,
+  getConditionalFormatRangeHighlightRefs as buildConditionalFormatRangeHighlightRefs,
+  getConditionalFormulaHighlightRefs as buildConditionalFormulaHighlightRefs,
+  localizeConditionalFormulaForUi as localizeConditionalFormulaInputForUi,
+  normalizeConditionalFormulaInputForUi as normalizeConditionalFormulaInputValueForUi,
+  startConditionalFormulaReferenceEdit as startConditionalFormulaReferenceEditValue,
+  type ConditionalFormulaReferenceEditInput,
+  type ConditionalFormulaReferenceEditOutput,
+} from "./conditional-format-formulas";
+import {
   conditionalFormatRulesIntersectRanges,
   formatConditionalFormatRanges,
   normalizeConditionalFormatRanges,
@@ -116,6 +131,10 @@ export interface SpreadsheetConditionalFormatSelectionViewModel {
   selectionRanges: SelectionRange[];
 }
 
+export type FormulaReferenceEditInput = ConditionalFormulaReferenceEditInput;
+
+export type FormulaReferenceEditOutput = ConditionalFormulaReferenceEditOutput;
+
 export interface ConditionalFormatSessionState {
   activeSheetId: string;
   editingCell: CellCoord | null;
@@ -150,7 +169,20 @@ export interface SpreadsheetConditionalFormatSessionApi {
     ranges?: SelectionRange[],
   ): SpreadsheetConditionalFormatRulesMenuAvailability;
   getSelectionViewModel(rangeSeparator?: string): SpreadsheetConditionalFormatSelectionViewModel;
+  formatFormulaReferenceRanges(
+    ranges: Array<Pick<CellRange, "start" | "end">>,
+    refSheetId: string,
+    separator?: string,
+    editingSheetId?: string | null,
+  ): string;
   getActiveRules(): ConditionalFormatRule[];
+  getRangeHighlightRefs(ranges: SelectionRange[] | null): FormulaRef[];
+  getFormulaHighlightRefs(input: string): FormulaRef[];
+  isFormulaOperandInput(value: string): boolean;
+  normalizeFormulaInputForUi(value: string): string | null;
+  isValidFormulaOperandInput(value: string): boolean;
+  localizeFormulaForUi(formula: string): string;
+  startFormulaReferenceEdit(input: FormulaReferenceEditInput): FormulaReferenceEditOutput;
   addRule(
     condition: ConditionalFormatCondition,
     format: Partial<CellFormat>,
@@ -265,6 +297,61 @@ export class ConditionalFormatSessionFacet implements SpreadsheetConditionalForm
     const state = this.context.getState();
     return this.context.engine.getSheet(state.activeSheetId)?.conditionalFormats
       ?? EMPTY_CONDITIONAL_FORMAT_RULES;
+  }
+
+  formatFormulaReferenceRanges(
+    ranges: Array<Pick<CellRange, "start" | "end">>,
+    refSheetId: string,
+    separator: string = this.context.getFormulaArgumentSeparator(),
+    editingSheetId: string | null = this.context.getState().activeSheetId,
+  ): string {
+    return formatConditionalFormulaReferenceRangeList(
+      ranges,
+      refSheetId,
+      separator,
+      editingSheetId,
+      this.context.engine.getState(),
+    );
+  }
+
+  getRangeHighlightRefs(ranges: SelectionRange[] | null): FormulaRef[] {
+    return buildConditionalFormatRangeHighlightRefs(ranges, REF_COLORS);
+  }
+
+  getFormulaHighlightRefs(input: string): FormulaRef[] {
+    const settings = this.context.engine.getSettings();
+    return buildConditionalFormulaHighlightRefs(input, {
+      document: this.context.engine.getState(),
+      locale: this.context.engine.getLocale(),
+      decimalSeparator: settings.decimalSeparator,
+    });
+  }
+
+  isFormulaOperandInput(value: string): boolean {
+    return isFormulaReferenceInput(value);
+  }
+
+  normalizeFormulaInputForUi(value: string): string | null {
+    return normalizeConditionalFormulaInputValueForUi(value, {
+      dialectOptions: this.getFormulaDialectFunctionOptions(),
+      functionRegistry: this.context.engine.getFormulaFunctionRegistry(),
+    });
+  }
+
+  isValidFormulaOperandInput(value: string): boolean {
+    return this.isFormulaOperandInput(value)
+      && this.normalizeFormulaInputForUi(value) !== null;
+  }
+
+  localizeFormulaForUi(formula: string): string {
+    return localizeConditionalFormulaInputForUi(
+      formula,
+      this.getFormulaDialectFunctionOptions(),
+    );
+  }
+
+  startFormulaReferenceEdit(input: FormulaReferenceEditInput): FormulaReferenceEditOutput {
+    return startConditionalFormulaReferenceEditValue(input);
   }
 
   addRule(
@@ -574,5 +661,15 @@ export class ConditionalFormatSessionFacet implements SpreadsheetConditionalForm
       this.context.dismissClipboardOverlay();
     }
     return changed;
+  }
+
+  private getFormulaDialectFunctionOptions() {
+    const settings = this.context.engine.getSettings();
+    return {
+      locale: this.context.engine.getLocale(),
+      functionLanguage: settings.functionLanguage,
+      decimalSeparator: settings.decimalSeparator,
+      functionRegistry: this.context.engine.getFormulaFunctionRegistry(),
+    };
   }
 }

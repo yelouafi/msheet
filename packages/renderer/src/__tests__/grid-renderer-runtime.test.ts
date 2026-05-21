@@ -148,10 +148,12 @@ describe("grid renderer runtime", () => {
     const runtime = createGridRendererRuntimeModel({
       contextMenu: {
         session: {
-          getGridContextMenuModel: (kind: "cell") => ({
-            id: `context-menu:${kind}`,
-            kind,
-          }),
+          gridContextMenu: {
+            getModel: (kind: "cell") => ({
+              id: `context-menu:${kind}`,
+              kind,
+            }),
+          },
         },
         state: {
           kind: "cell" as const,

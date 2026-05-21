@@ -1,0 +1,197 @@
+import type { SelectionState } from "@msheet/core/types";
+import type { SpreadsheetClipboard } from "./clipboard";
+import type { SpreadsheetClipboardSessionApi } from "./clipboard-session";
+import type { SpreadsheetFilterSessionApi } from "./filter-session";
+import {
+  createGridContextMenuModel,
+  type GridContextMenuCommand,
+  type GridContextMenuKind,
+  type GridContextMenuModel,
+} from "./grid-context-menu-model";
+import type { SessionKernel } from "./session-kernel";
+import type { SpreadsheetStructuralSessionApi } from "./structural-session";
+import type { SpreadsheetTableSessionApi } from "./table-session";
+import type { SpreadsheetToolbarSessionApi } from "./toolbar-session";
+
+export interface GridContextMenuSessionState {
+  activeSheetId: string;
+  clipboard: SpreadsheetClipboard | null;
+  clipboardMode: "copy" | "cut" | null;
+  selection: SelectionState;
+}
+
+export interface GridContextMenuSessionContext
+  extends Pick<
+    SessionKernel<GridContextMenuSessionState, never>,
+    "dismissClipboardOverlay" | "engine" | "getState"
+  > {
+  clipboard: SpreadsheetClipboardSessionApi;
+  filters: SpreadsheetFilterSessionApi;
+  structural: SpreadsheetStructuralSessionApi;
+  tables: SpreadsheetTableSessionApi;
+  toolbar: SpreadsheetToolbarSessionApi;
+}
+
+export interface SpreadsheetGridContextMenuSessionApi {
+  dispatch(command: unknown): boolean;
+  execute(command: GridContextMenuCommand): boolean;
+  getModel(kind: GridContextMenuKind): GridContextMenuModel;
+}
+
+export class GridContextMenuSessionFacet implements SpreadsheetGridContextMenuSessionApi {
+  constructor(private readonly context: GridContextMenuSessionContext) {}
+
+  getModel(kind: GridContextMenuKind): GridContextMenuModel {
+    const document = this.context.engine.getState();
+    const state = this.context.getState();
+    const sheet = document.sheets[state.activeSheetId];
+
+    return createGridContextMenuModel({
+      canClearFilter: this.context.filters.canClearRangeFilters(),
+      canCreateFilter: this.context.filters.canCreateRangeFilter(),
+      canEditTableColumns: this.context.tables.canEditActiveColumns(),
+      canEditTableRows: this.context.tables.canEditActiveRows(),
+      canFilterByCellValue: this.context.filters.canFilterBySelectedCellValue(),
+      clipboard: state.clipboard,
+      clipboardMode: state.clipboardMode,
+      cols: document.config.cols,
+      dispatchCommand: (command) => this.execute(command),
+      hiddenColumns: sheet?.hiddenColumns ?? {},
+      hiddenRows: sheet?.hiddenRows ?? {},
+      kind,
+      rows: document.config.rows,
+      selection: state.selection,
+    });
+  }
+
+  execute(command: GridContextMenuCommand): boolean {
+    switch (command.kind) {
+      case "clearAll":
+        this.context.toolbar.clearSelectedAll();
+        this.context.dismissClipboardOverlay();
+        return true;
+      case "clearContent":
+        this.context.toolbar.clearSelection();
+        this.context.dismissClipboardOverlay();
+        return true;
+      case "clearFilter":
+        return this.executeClipboardDismissingCommand(() =>
+          this.context.filters.clearRangeFilters()
+        );
+      case "clearFormatting":
+        this.context.toolbar.clearSelectedFormatting();
+        this.context.dismissClipboardOverlay();
+        return true;
+      case "copy":
+        this.context.clipboard.copy();
+        return true;
+      case "createFilter":
+        return this.executeClipboardDismissingCommand(() =>
+          this.context.filters.createRangeFilterFromSelection()
+        );
+      case "cut":
+        this.context.clipboard.cut();
+        return true;
+      case "deleteColumns":
+      case "deleteRows":
+      case "hideColumns":
+      case "hideRows":
+      case "insertColumnsLeft":
+      case "insertColumnsRight":
+      case "insertRowsAbove":
+      case "insertRowsBelow":
+      case "showHiddenColumns":
+      case "showHiddenRows":
+        return this.context.structural.dispatch(command);
+      case "deleteTableColumns":
+        return this.executeClipboardDismissingCommand(() =>
+          this.context.tables.deleteColumns()
+        );
+      case "deleteTableRows":
+        return this.executeClipboardDismissingCommand(() =>
+          this.context.tables.deleteRows()
+        );
+      case "filterByCellValue":
+        return this.executeClipboardDismissingCommand(() =>
+          this.context.filters.filterBySelectedCellValue()
+        );
+      case "insertClipboardCells":
+        return this.context.clipboard.insertCells(command.shift);
+      case "insertTableColumnsLeft":
+        return this.executeClipboardDismissingCommand(() =>
+          this.context.tables.insertColumnsLeft()
+        );
+      case "insertTableColumnsRight":
+        return this.executeClipboardDismissingCommand(() =>
+          this.context.tables.insertColumnsRight()
+        );
+      case "insertTableRowsAbove":
+        return this.executeClipboardDismissingCommand(() =>
+          this.context.tables.insertRowsAbove()
+        );
+      case "insertTableRowsBelow":
+        return this.executeClipboardDismissingCommand(() =>
+          this.context.tables.insertRowsBelow()
+        );
+      case "paste": {
+        const state = this.context.getState();
+        if (!state.clipboard || !state.clipboardMode) return false;
+        this.context.clipboard.paste();
+        return true;
+      }
+      case "pasteSpecial": {
+        const state = this.context.getState();
+        if (!state.clipboard || !state.clipboardMode) return false;
+        this.context.clipboard.pasteSpecial(command.mode);
+        return true;
+      }
+    }
+  }
+
+  dispatch(command: unknown): boolean {
+    if (!isGridContextMenuCommand(command)) return false;
+    return this.execute(command);
+  }
+
+  private executeClipboardDismissingCommand(action: () => boolean): boolean {
+    const handled = action();
+    if (handled) {
+      this.context.dismissClipboardOverlay();
+    }
+    return handled;
+  }
+}
+
+function isGridContextMenuCommand(command: unknown): command is GridContextMenuCommand {
+  if (!command || typeof command !== "object" || !("kind" in command)) {
+    return false;
+  }
+
+  return command.kind === "clearAll"
+    || command.kind === "clearContent"
+    || command.kind === "clearFilter"
+    || command.kind === "clearFormatting"
+    || command.kind === "copy"
+    || command.kind === "createFilter"
+    || command.kind === "cut"
+    || command.kind === "deleteColumns"
+    || command.kind === "deleteRows"
+    || command.kind === "deleteTableColumns"
+    || command.kind === "deleteTableRows"
+    || command.kind === "filterByCellValue"
+    || command.kind === "hideColumns"
+    || command.kind === "hideRows"
+    || command.kind === "insertClipboardCells"
+    || command.kind === "insertColumnsLeft"
+    || command.kind === "insertColumnsRight"
+    || command.kind === "insertRowsAbove"
+    || command.kind === "insertRowsBelow"
+    || command.kind === "insertTableColumnsLeft"
+    || command.kind === "insertTableColumnsRight"
+    || command.kind === "insertTableRowsAbove"
+    || command.kind === "insertTableRowsBelow"
+    || command.kind === "paste"
+    || command.kind === "pasteSpecial"
+    || command.kind === "showHiddenColumns"
+    || command.kind === "showHiddenRows";
+}

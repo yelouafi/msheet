@@ -56,8 +56,8 @@ describe("SpreadsheetSession package", () => {
   });
 
   it("starts editing from typed text and commits to the active cell", () => {
-    session.insertText("5");
-    session.insertText("0");
+    session.editor.insertText("5");
+    session.editor.insertText("0");
 
     expect(session.getState()).toMatchObject({
       editingCell: { row: 0, col: 0 },
@@ -66,13 +66,13 @@ describe("SpreadsheetSession package", () => {
       editorSelectionEnd: 2,
     });
 
-    session.commitEdit();
+    session.editor.commitEdit();
 
     expect(cellValue(engine, session, 0, 0)).toBe(50);
   });
 
   it("dispatches editor command descriptors through the editor facet", () => {
-    session.copy();
+    session.clipboard.copy();
     expect(session.getState().clipboardOverlayVisible).toBe(true);
 
     expect(session.editor.dispatch({
@@ -128,8 +128,8 @@ describe("SpreadsheetSession package", () => {
     })).toEqual({ handled: false });
   });
 
-  it("keeps legacy editor command dispatch delegated to the editor facet", () => {
-    expect(session.dispatchEditorCommand({
+  it("keeps editor command state changes on the editor facet", () => {
+    expect(session.editor.dispatch({
       kind: "startEditing",
       initialValue: "=SU",
     })).toEqual({ handled: true });
@@ -178,27 +178,30 @@ describe("SpreadsheetSession package", () => {
   });
 
   it("derives toolbar action state from session and workbook state", () => {
-    session.setSettings({
-      currencySymbol: "€",
-      dateOrderPreference: "dmy",
-      decimalSeparator: ",",
-      functionLanguage: "fr",
-      locale: "fr-FR",
-      thousandsSeparator: " ",
+    session.toolbar.executeSettingsCommand({
+      kind: "setToolbarSettings",
+      settings: {
+        currencySymbol: "€",
+        dateOrderPreference: "dmy",
+        decimalSeparator: ",",
+        functionLanguage: "fr",
+        locale: "fr-FR",
+        thousandsSeparator: " ",
+      },
     });
 
-    session.setActiveCell({ row: 3, col: 2 });
-    expect(session.freezePanesAtActiveCell()).toBe(true);
+    session.selection.setActiveCell({ row: 3, col: 2 });
+    expect(session.toolbar.freezePanesAtActiveCell()).toBe(true);
 
     const sheetId = activeSheetId(session);
     engine.setCellInput(sheetId, 0, 0, "Name");
     engine.setCellInput(sheetId, 0, 1, "Amount");
     engine.setCellInput(sheetId, 1, 0, "North");
     engine.setCellInput(sheetId, 1, 1, "42");
-    session.setSelection({ row: 0, col: 0 }, { row: 1, col: 1 });
-    const table = session.createTableFromSelection({ name: "SalesData" });
+    session.selection.setRange({ row: 0, col: 0 }, { row: 1, col: 1 });
+    const table = session.tables.createFromSelection({ name: "SalesData" });
 
-    const model = session.getToolbarActionsViewModel();
+    const model = session.toolbar.getActionsModel();
 
     expect(model.freeze).toMatchObject({
       enabled: true,
@@ -217,9 +220,9 @@ describe("SpreadsheetSession package", () => {
     expect(model.table.activeTable?.id).toBe(table?.id);
     expect(model.isEditing).toBe(false);
 
-    session.startEditing();
+    session.editor.startEditing();
 
-    expect(session.getToolbarActionsViewModel()).toMatchObject({
+    expect(session.toolbar.getActionsModel()).toMatchObject({
       isEditing: true,
       table: {
         activeTable: null,
@@ -228,10 +231,10 @@ describe("SpreadsheetSession package", () => {
   });
 
   it("dispatches toolbar settings command descriptors", () => {
-    session.copy();
+    session.clipboard.copy();
     expect(session.getState().clipboardOverlayVisible).toBe(true);
 
-    expect(session.dispatchToolbarSettingsCommand({
+    expect(session.toolbar.dispatchSettingsCommand({
       kind: "setToolbarSettings",
       settings: {
         currencySymbol: "€",
@@ -243,7 +246,7 @@ describe("SpreadsheetSession package", () => {
       },
     })).toBe(true);
 
-    expect(session.getToolbarActionsViewModel().settings.settings).toEqual({
+    expect(session.toolbar.getActionsModel().settings.settings).toEqual({
       currencySymbol: "€",
       dateOrderPreference: "dmy",
       decimalSeparator: ",",
@@ -252,22 +255,22 @@ describe("SpreadsheetSession package", () => {
       thousandsSeparator: " ",
     });
     expect(session.getState().clipboardOverlayVisible).toBe(false);
-    expect(session.dispatchToolbarSettingsCommand({
+    expect(session.toolbar.dispatchSettingsCommand({
       kind: "setToolbarSettings",
       settings: { functionLanguage: "es" },
     })).toBe(false);
-    expect(session.dispatchToolbarSettingsCommand({
+    expect(session.toolbar.dispatchSettingsCommand({
       kind: "setToolbarSettings",
       settings: {},
     })).toBe(false);
   });
 
   it("exposes toolbar read models and command dispatch through the toolbar facet", () => {
-    session.copy();
+    session.clipboard.copy();
     expect(session.getState().clipboardOverlayVisible).toBe(true);
 
     expect(session.toolbar.getActionsModel().settings.settings).toEqual(
-      session.getToolbarActionsViewModel().settings.settings,
+      session.toolbar.getActionsModel().settings.settings,
     );
     expect(session.toolbar.dispatchSettingsCommand({
       kind: "setToolbarSettings",
@@ -285,7 +288,7 @@ describe("SpreadsheetSession package", () => {
   });
 
   it("derives and dispatches toolbar freeze-pane command descriptors", () => {
-    let freeze = session.getToolbarActionsViewModel().freeze;
+    let freeze = session.toolbar.getActionsModel().freeze;
 
     expect(freeze).toMatchObject({
       enabled: true,
@@ -320,19 +323,19 @@ describe("SpreadsheetSession package", () => {
       },
     ]);
 
-    session.copy();
+    session.clipboard.copy();
     expect(session.getState().clipboardOverlayVisible).toBe(true);
 
     const freezeTopRowCommand = freeze.options.find((option) => option.id === "freeze-top-row")?.command;
     expect(freezeTopRowCommand).toEqual({ kind: "freezeTopRow" });
-    expect(session.dispatchToolbarFreezePaneCommand(freezeTopRowCommand)).toBe(true);
+    expect(session.toolbar.dispatchFreezePaneCommand(freezeTopRowCommand)).toBe(true);
     expect(engine.getState().sheets[activeSheetId(session)]).toMatchObject({
       frozenColumns: 0,
       frozenRows: 1,
     });
     expect(session.getState().clipboardOverlayVisible).toBe(false);
 
-    freeze = session.getToolbarActionsViewModel().freeze;
+    freeze = session.toolbar.getActionsModel().freeze;
     expect(freeze).toMatchObject({
       frozenColumns: 0,
       frozenRows: 1,
@@ -348,13 +351,13 @@ describe("SpreadsheetSession package", () => {
       command: { kind: "unfreezePanes" },
     });
 
-    expect(session.dispatchToolbarFreezePaneCommand({ kind: "notToolbarFreeze" })).toBe(false);
+    expect(session.toolbar.dispatchFreezePaneCommand({ kind: "notToolbarFreeze" })).toBe(false);
 
-    session.startEditing();
-    freeze = session.getToolbarActionsViewModel().freeze;
+    session.editor.startEditing();
+    freeze = session.toolbar.getActionsModel().freeze;
     expect(freeze.enabled).toBe(false);
     expect(freeze.options.every((option) => !option.enabled)).toBe(true);
-    expect(session.dispatchToolbarFreezePaneCommand({ kind: "unfreezePanes" })).toBe(false);
+    expect(session.toolbar.dispatchFreezePaneCommand({ kind: "unfreezePanes" })).toBe(false);
     expect(engine.getState().sheets[activeSheetId(session)]).toMatchObject({
       frozenColumns: 0,
       frozenRows: 1,
@@ -364,9 +367,9 @@ describe("SpreadsheetSession package", () => {
   it("derives and dispatches toolbar clear command descriptors", () => {
     const sheetId = activeSheetId(session);
     engine.setCellInput(sheetId, 0, 0, "42");
-    session.formatSelectedCells({ bold: true });
+    session.toolbar.formatSelectedCells({ bold: true });
 
-    const clear = session.getToolbarActionsViewModel().clear;
+    const clear = session.toolbar.getActionsModel().clear;
 
     expect(clear).toEqual({
       enabled: true,
@@ -394,19 +397,19 @@ describe("SpreadsheetSession package", () => {
       },
     });
 
-    session.copy();
+    session.clipboard.copy();
     expect(session.getState().clipboardOverlayVisible).toBe(true);
-    expect(session.dispatchToolbarClearCommand(clear.options[0].command)).toBe(true);
+    expect(session.toolbar.dispatchClearCommand(clear.options[0].command)).toBe(true);
     expect(cellValue(engine, session, 0, 0)).toBeNull();
     expect(session.getState().clipboardOverlayVisible).toBe(false);
 
-    expect(session.dispatchToolbarClearCommand({ kind: "notClear" })).toBe(false);
+    expect(session.toolbar.dispatchClearCommand({ kind: "notClear" })).toBe(false);
 
-    session.startEditing();
-    const editingClear = session.getToolbarActionsViewModel().clear;
+    session.editor.startEditing();
+    const editingClear = session.toolbar.getActionsModel().clear;
     expect(editingClear.enabled).toBe(false);
     expect(editingClear.options.every((option) => !option.enabled)).toBe(true);
-    expect(session.dispatchToolbarClearCommand({ kind: "clearAll" })).toBe(false);
+    expect(session.toolbar.dispatchClearCommand({ kind: "clearAll" })).toBe(false);
   });
 
   it("derives and dispatches toolbar range-filter command descriptors", () => {
@@ -415,9 +418,9 @@ describe("SpreadsheetSession package", () => {
     engine.setCellInput(sheetId, 0, 1, "Amount");
     engine.setCellInput(sheetId, 1, 0, "North");
     engine.setCellInput(sheetId, 1, 1, "42");
-    session.setSelection({ row: 0, col: 0 }, { row: 1, col: 1 });
+    session.selection.setRange({ row: 0, col: 0 }, { row: 1, col: 1 });
 
-    let filter = session.getToolbarActionsViewModel().filter;
+    let filter = session.toolbar.getActionsModel().filter;
     expect(filter).toEqual({
       canClearFilters: false,
       canCreateFilter: true,
@@ -429,13 +432,13 @@ describe("SpreadsheetSession package", () => {
       },
     });
 
-    session.copy();
+    session.clipboard.copy();
     expect(session.getState().clipboardOverlayVisible).toBe(true);
     expect(session.filters.dispatchToolbarCommand(filter.primary.command)).toBe(true);
     expect(session.filters.canClearRangeFilters()).toBe(true);
     expect(session.getState().clipboardOverlayVisible).toBe(false);
 
-    filter = session.getToolbarActionsViewModel().filter;
+    filter = session.toolbar.getActionsModel().filter;
     expect(filter.primary).toEqual({
       active: true,
       command: { kind: "clearRangeFilters" },
@@ -447,8 +450,8 @@ describe("SpreadsheetSession package", () => {
 
     expect(session.filters.dispatchToolbarCommand({ kind: "notFilter" })).toBe(false);
 
-    session.startEditing();
-    filter = session.getToolbarActionsViewModel().filter;
+    session.editor.startEditing();
+    filter = session.toolbar.getActionsModel().filter;
     expect(filter.primary).toMatchObject({
       enabled: false,
       state: "editingUnavailable",
@@ -464,7 +467,7 @@ describe("SpreadsheetSession package", () => {
     engine.setCellInput(sheetId, 0, 1, "Amount");
     engine.setCellInput(sheetId, 1, 0, "North");
     engine.setCellInput(sheetId, 1, 1, "42");
-    session.copy();
+    session.clipboard.copy();
     expect(session.getState().clipboardOverlayVisible).toBe(true);
 
     const result = session.tables.dispatchCreateCommand({
@@ -495,11 +498,11 @@ describe("SpreadsheetSession package", () => {
     engine.setCellInput(sheetId, 0, 1, "Amount");
     engine.setCellInput(sheetId, 1, 0, "North");
     engine.setCellInput(sheetId, 1, 1, "42");
-    session.setSelection({ row: 0, col: 0 }, { row: 1, col: 1 });
+    session.selection.setRange({ row: 0, col: 0 }, { row: 1, col: 1 });
     const createdTable = session.tables.createFromSelection({ name: "SalesData" });
     expect(createdTable).not.toBeNull();
 
-    session.copy();
+    session.clipboard.copy();
     expect(session.tables.dispatchStructureCommand({
       kind: "resizeTable",
       tableId: createdTable!.id,
@@ -514,7 +517,7 @@ describe("SpreadsheetSession package", () => {
     expect(session.getState().clipboardOverlayVisible).toBe(false);
 
     expect(session.tables.setTotalRow(createdTable!.id, true)).not.toBeNull();
-    session.copy();
+    session.clipboard.copy();
     expect(session.tables.dispatchStructureCommand({
       kind: "setTableColumnTotal",
       tableId: createdTable!.id,
@@ -531,10 +534,10 @@ describe("SpreadsheetSession package", () => {
     engine.setCellInput(sheetId, 0, 1, "Amount");
     engine.setCellInput(sheetId, 1, 0, "North");
     engine.setCellInput(sheetId, 1, 1, "42");
-    session.setSelection({ row: 0, col: 0 }, { row: 1, col: 1 });
+    session.selection.setRange({ row: 0, col: 0 }, { row: 1, col: 1 });
     const createdTable = session.tables.createFromSelection({ name: "SalesData" });
 
-    let tableModel = session.getToolbarActionsViewModel().table;
+    let tableModel = session.toolbar.getActionsModel().table;
     expect(tableModel.activeTable?.id).toBe(createdTable?.id);
     expect(tableModel.convertToRangeCommand).toEqual({
       kind: "removeTable",
@@ -622,13 +625,13 @@ describe("SpreadsheetSession package", () => {
 
     const bandedColumns = tableModel.styleOptions?.options.find((option) => option.id === "bandedColumns");
     const totalRow = tableModel.styleOptions?.options.find((option) => option.id === "totalRow");
-    session.copy();
+    session.clipboard.copy();
     expect(session.getState().clipboardOverlayVisible).toBe(true);
     expect(session.tables.dispatchToolbarCommand(bandedColumns?.command)).toBe(true);
     expect(session.tables.dispatchToolbarCommand(totalRow?.command)).toBe(true);
     expect(session.getState().clipboardOverlayVisible).toBe(false);
 
-    tableModel = session.getToolbarActionsViewModel().table;
+    tableModel = session.toolbar.getActionsModel().table;
     expect(tableModel.activeTable?.showTotals).toBe(true);
     expect(tableModel.styleOptions?.options.find((option) => option.id === "bandedColumns")).toMatchObject({
       checked: true,
@@ -672,11 +675,11 @@ describe("SpreadsheetSession package", () => {
     engine.setCellInput(sheetId, 4, 0, "Mint");
     engine.setCellInput(sheetId, 4, 1, "4");
     engine.setCellInput(sheetId, 4, 2, "11");
-    session.setSelection({ row: 0, col: 0 }, { row: 4, col: 2 });
+    session.selection.setRange({ row: 0, col: 0 }, { row: 4, col: 2 });
     const createdTable = session.tables.createFromSelection({ name: "SalesData" });
     expect(createdTable).toBeTruthy();
 
-    session.copy();
+    session.clipboard.copy();
     expect(session.getState().clipboardOverlayVisible).toBe(true);
     expect(session.tables.dispatchToolbarCommand({
       kind: "renameTable",
@@ -723,8 +726,8 @@ describe("SpreadsheetSession package", () => {
   });
 
   it("derives and dispatches toolbar merge command descriptors", () => {
-    session.setSelection({ row: 0, col: 0 }, { row: 1, col: 1 });
-    let merge = session.getToolbarActionsViewModel().merge;
+    session.selection.setRange({ row: 0, col: 0 }, { row: 1, col: 1 });
+    let merge = session.toolbar.getActionsModel().merge;
 
     expect(merge.primary).toEqual({
       active: false,
@@ -754,27 +757,27 @@ describe("SpreadsheetSession package", () => {
       },
     ]);
 
-    session.copy();
+    session.clipboard.copy();
     expect(session.getState().clipboardOverlayVisible).toBe(true);
-    expect(session.dispatchToolbarMergeCommand(merge.primary.command)).toBe(true);
-    expect(session.hasMergeInSelection()).toBe(true);
+    expect(session.toolbar.dispatchMergeCommand(merge.primary.command)).toBe(true);
+    expect(session.toolbar.hasMergeInSelection()).toBe(true);
     expect(session.getState().clipboardOverlayVisible).toBe(false);
 
-    merge = session.getToolbarActionsViewModel().merge;
+    merge = session.toolbar.getActionsModel().merge;
     expect(merge.primary).toEqual({
       active: true,
       command: { kind: "splitSelection" },
       enabled: true,
       state: "splitSelection",
     });
-    expect(session.dispatchToolbarMergeCommand(merge.primary.command)).toBe(true);
-    expect(session.hasMergeInSelection()).toBe(false);
+    expect(session.toolbar.dispatchMergeCommand(merge.primary.command)).toBe(true);
+    expect(session.toolbar.hasMergeInSelection()).toBe(false);
 
-    expect(session.dispatchToolbarMergeCommand({ kind: "mergeSelection", mode: "diagonal" })).toBe(false);
+    expect(session.toolbar.dispatchMergeCommand({ kind: "mergeSelection", mode: "diagonal" })).toBe(false);
 
-    session.setSelection({ row: 0, col: 0 }, { row: 1, col: 1 });
-    session.startEditing();
-    merge = session.getToolbarActionsViewModel().merge;
+    session.selection.setRange({ row: 0, col: 0 }, { row: 1, col: 1 });
+    session.editor.startEditing();
+    merge = session.toolbar.getActionsModel().merge;
     expect(merge.primary).toMatchObject({
       enabled: false,
       state: "editingUnavailable",
@@ -784,36 +787,42 @@ describe("SpreadsheetSession package", () => {
       state: "editingUnavailable",
     });
     expect(merge.options.every((option) => !option.enabled)).toBe(true);
-    expect(session.dispatchToolbarMergeCommand({ kind: "mergeSelection", mode: "all" })).toBe(false);
-    expect(session.hasMergeInSelection()).toBe(false);
+    expect(session.toolbar.dispatchMergeCommand({ kind: "mergeSelection", mode: "all" })).toBe(false);
+    expect(session.toolbar.hasMergeInSelection()).toBe(false);
   });
 
   it("derives toolbar formatting state from session and workbook state", () => {
-    session.setSettings({
-      currencySymbol: "€",
-      dateOrderPreference: "dmy",
-      decimalSeparator: ",",
-      functionLanguage: "fr",
-      locale: "fr-FR",
-      thousandsSeparator: " ",
+    session.toolbar.executeSettingsCommand({
+      kind: "setToolbarSettings",
+      settings: {
+        currencySymbol: "€",
+        dateOrderPreference: "dmy",
+        decimalSeparator: ",",
+        functionLanguage: "fr",
+        locale: "fr-FR",
+        thousandsSeparator: " ",
+      },
     });
-    session.rememberCustomColor("#ABCDEF");
+    session.toolbar.executeCustomColorCommand({
+      kind: "rememberCustomColor",
+      color: "#ABCDEF",
+    });
 
     const sheetId = activeSheetId(session);
     engine.setCellInput(sheetId, 0, 0, "42");
-    session.formatSelectedCells({
+    session.toolbar.formatSelectedCells({
       displayFormat: "#,##0.00",
       fontFamily: "Georgia, serif",
       fontSize: 18,
       textColor: "#123456",
       wrapStyle: "wrap",
     });
-    session.setNextBorderColor("#445566");
-    session.setNextBorderWidth(3);
-    session.setNextBorderLineStyle("dashed");
-    session.applyBorderPreset("outer");
+    session.toolbar.setNextBorderColor("#445566");
+    session.toolbar.setNextBorderWidth(3);
+    session.toolbar.setNextBorderLineStyle("dashed");
+    session.toolbar.applyBorderPreset("outer");
 
-    const model = session.getToolbarFormattingViewModel();
+    const model = session.toolbar.getFormattingModel();
 
     expect(model.border).toEqual({
       hasSelectionBorders: true,
@@ -910,29 +919,29 @@ describe("SpreadsheetSession package", () => {
   });
 
   it("dispatches custom color command descriptors", () => {
-    session.copy();
+    session.clipboard.copy();
     expect(session.getState().clipboardOverlayVisible).toBe(true);
 
-    expect(session.dispatchCustomColorCommand({
+    expect(session.toolbar.dispatchCustomColorCommand({
       kind: "rememberCustomColor",
       color: "#ABCDEF",
     })).toBe(true);
 
-    expect(session.getToolbarFormattingViewModel().formatting.customColors).toEqual([
+    expect(session.toolbar.getFormattingModel().formatting.customColors).toEqual([
       "#abcdef",
     ]);
     expect(session.getState().clipboardOverlayVisible).toBe(false);
-    expect(session.dispatchCustomColorCommand({
+    expect(session.toolbar.dispatchCustomColorCommand({
       kind: "rememberCustomColor",
       color: 123,
     })).toBe(false);
   });
 
   it("dispatches toolbar text-style command descriptors", () => {
-    session.copy();
+    session.clipboard.copy();
     expect(session.getState().clipboardOverlayVisible).toBe(true);
 
-    const bold = session.getToolbarFormattingViewModel()
+    const bold = session.toolbar.getFormattingModel()
       .formatting
       .textStyles
       .find((option) => option.style === "bold");
@@ -942,24 +951,27 @@ describe("SpreadsheetSession package", () => {
       enabled: true,
     });
 
-    expect(session.dispatchToolbarFormattingCommand(bold?.command)).toBe(true);
-    expect(session.getToolbarFormattingViewModel().formatting.textStyles[0]).toMatchObject({
+    expect(session.toolbar.dispatchFormattingCommand(bold?.command)).toBe(true);
+    expect(session.toolbar.getFormattingModel().formatting.textStyles[0]).toMatchObject({
       active: true,
       style: "bold",
     });
     expect(session.getState().clipboardOverlayVisible).toBe(false);
 
-    expect(session.dispatchToolbarFormattingCommand({ kind: "toggleTextStyle", style: "outline" })).toBe(false);
+    expect(session.toolbar.dispatchFormattingCommand({ kind: "toggleTextStyle", style: "outline" })).toBe(false);
   });
 
   it("derives and dispatches toolbar display-format shortcut descriptors", () => {
-    session.setSettings({
-      currencySymbol: "€",
-      locale: "fr-FR",
+    session.toolbar.executeSettingsCommand({
+      kind: "setToolbarSettings",
+      settings: {
+        currencySymbol: "€",
+        locale: "fr-FR",
+      },
     });
-    session.copy();
+    session.clipboard.copy();
 
-    let formatting = session.getToolbarFormattingViewModel().formatting;
+    let formatting = session.toolbar.getFormattingModel().formatting;
     const currency = formatting.displayFormatShortcuts.find((option) => option.id === "currency");
     const percent = formatting.displayFormatShortcuts.find((option) => option.id === "percent");
     const increaseDecimalPlaces = formatting.displayFormatShortcuts
@@ -982,106 +994,106 @@ describe("SpreadsheetSession package", () => {
       enabled: true,
     });
 
-    expect(session.dispatchToolbarFormattingCommand(currency?.command)).toBe(true);
-    formatting = session.getToolbarFormattingViewModel().formatting;
+    expect(session.toolbar.dispatchFormattingCommand(currency?.command)).toBe(true);
+    formatting = session.toolbar.getFormattingModel().formatting;
     expect(formatting.currentDisplayFormat).toBe(getCurrencyDisplayFormatValue("€"));
     expect(formatting.displayFormatShortcuts.find((option) => option.id === "currency")?.active).toBe(true);
     expect(session.getState().clipboardOverlayVisible).toBe(false);
 
-    expect(session.dispatchToolbarFormattingCommand(percent?.command)).toBe(true);
-    formatting = session.getToolbarFormattingViewModel().formatting;
+    expect(session.toolbar.dispatchFormattingCommand(percent?.command)).toBe(true);
+    formatting = session.toolbar.getFormattingModel().formatting;
     expect(formatting.currentDisplayFormat).toBe(DISPLAY_FORMAT_PERCENT_VALUE);
     expect(formatting.displayFormatShortcuts.find((option) => option.id === "percent")?.active).toBe(true);
 
-    expect(session.dispatchToolbarFormattingCommand(increaseDecimalPlaces?.command)).toBe(true);
-    expect(session.getToolbarFormattingViewModel().formatting.currentDisplayFormat).toBe("0.000%");
+    expect(session.toolbar.dispatchFormattingCommand(increaseDecimalPlaces?.command)).toBe(true);
+    expect(session.toolbar.getFormattingModel().formatting.currentDisplayFormat).toBe("0.000%");
 
-    expect(session.dispatchToolbarFormattingCommand({ kind: "stepDisplayFormatDecimalPlaces", delta: 0 })).toBe(false);
-    expect(session.dispatchToolbarFormattingCommand({ kind: "setDisplayFormat", displayFormat: 12 })).toBe(false);
+    expect(session.toolbar.dispatchFormattingCommand({ kind: "stepDisplayFormatDecimalPlaces", delta: 0 })).toBe(false);
+    expect(session.toolbar.dispatchFormattingCommand({ kind: "setDisplayFormat", displayFormat: 12 })).toBe(false);
   });
 
   it("dispatches typed toolbar format value command descriptors", () => {
-    expect(session.dispatchToolbarFormattingCommand({
+    expect(session.toolbar.dispatchFormattingCommand({
       kind: "setTextColor",
       color: "#123456",
     })).toBe(true);
-    expect(session.dispatchToolbarFormattingCommand({
+    expect(session.toolbar.dispatchFormattingCommand({
       kind: "setBackgroundColor",
       color: "#abcdef",
     })).toBe(true);
-    expect(session.dispatchToolbarFormattingCommand({
+    expect(session.toolbar.dispatchFormattingCommand({
       kind: "setFontFamily",
       fontFamily: "Georgia, serif",
     })).toBe(true);
-    expect(session.dispatchToolbarFormattingCommand({
+    expect(session.toolbar.dispatchFormattingCommand({
       kind: "setFontSize",
       fontSize: 18,
     })).toBe(true);
 
-    expect(session.getToolbarFormattingViewModel().formatting.activeCellFormat).toMatchObject({
+    expect(session.toolbar.getFormattingModel().formatting.activeCellFormat).toMatchObject({
       bgColor: "#abcdef",
       fontFamily: "Georgia, serif",
       fontSize: 18,
       textColor: "#123456",
     });
 
-    expect(session.dispatchToolbarFormattingCommand({
+    expect(session.toolbar.dispatchFormattingCommand({
       kind: "setFontSize",
       fontSize: undefined,
     })).toBe(true);
-    expect(session.getToolbarFormattingViewModel().formatting.activeCellFormat?.fontSize)
+    expect(session.toolbar.getFormattingModel().formatting.activeCellFormat?.fontSize)
       .toBeUndefined();
 
-    expect(session.dispatchToolbarFormattingCommand({ kind: "setFontSize", fontSize: "18" })).toBe(false);
-    expect(session.dispatchToolbarFormattingCommand({ kind: "setTextColor", color: 123 })).toBe(false);
+    expect(session.toolbar.dispatchFormattingCommand({ kind: "setFontSize", fontSize: "18" })).toBe(false);
+    expect(session.toolbar.dispatchFormattingCommand({ kind: "setTextColor", color: 123 })).toBe(false);
   });
 
   it("dispatches toolbar border command descriptors", () => {
-    session.setSelection({ row: 0, col: 0 }, { row: 1, col: 1 });
-    session.copy();
+    session.selection.setRange({ row: 0, col: 0 }, { row: 1, col: 1 });
+    session.clipboard.copy();
     expect(session.getState().clipboardOverlayVisible).toBe(true);
 
-    expect(session.dispatchToolbarBorderCommand({
+    expect(session.toolbar.dispatchBorderCommand({
       kind: "setNextBorderColor",
       color: "#123456",
     })).toBe(true);
-    expect(session.dispatchToolbarBorderCommand({
+    expect(session.toolbar.dispatchBorderCommand({
       kind: "setNextBorderWidth",
       width: 2,
     })).toBe(true);
-    expect(session.dispatchToolbarBorderCommand({
+    expect(session.toolbar.dispatchBorderCommand({
       kind: "setNextBorderLineStyle",
       lineStyle: "dashed",
     })).toBe(true);
 
-    expect(session.getToolbarFormattingViewModel().border).toMatchObject({
+    expect(session.toolbar.getFormattingModel().border).toMatchObject({
       nextBorderColor: "#123456",
       nextBorderLineStyle: "dashed",
       nextBorderWidth: 2,
     });
-    expect(session.dispatchToolbarBorderCommand({
+    expect(session.toolbar.dispatchBorderCommand({
       kind: "applyBorderPreset",
       preset: "outer",
     })).toBe(true);
-    expect(session.hasBorderInSelection()).toBe(true);
+    expect(session.toolbar.hasBorderInSelection()).toBe(true);
     expect(session.getState().clipboardOverlayVisible).toBe(false);
 
-    expect(session.dispatchToolbarBorderCommand({
+    expect(session.toolbar.dispatchBorderCommand({
       kind: "setNextBorderLineStyle",
       lineStyle: "wavy",
     })).toBe(false);
-    expect(session.dispatchToolbarBorderCommand({
+    expect(session.toolbar.dispatchBorderCommand({
       kind: "setNextBorderWidth",
       width: Number.NaN,
     })).toBe(false);
-    expect(session.dispatchToolbarBorderCommand({
+    expect(session.toolbar.dispatchBorderCommand({
       kind: "applyBorderPreset",
       preset: "diagonal",
     })).toBe(false);
   });
 
   it("derives and dispatches toolbar alignment and wrapping command descriptors", () => {
-    let formatting = session.getToolbarFormattingViewModel().formatting;
+    let formatting = session.toolbar.getFormattingModel().formatting;
 
     expect(formatting.horizontalAligns).toEqual([
       {
@@ -1147,11 +1159,11 @@ describe("SpreadsheetSession package", () => {
     const center = formatting.horizontalAligns.find((option) => option.align === "center");
     const bottom = formatting.verticalAligns.find((option) => option.verticalAlign === "bottom");
     const wrap = formatting.wrapStyles.find((option) => option.wrapStyle === "wrap");
-    expect(session.dispatchToolbarFormattingCommand(center?.command)).toBe(true);
-    expect(session.dispatchToolbarFormattingCommand(bottom?.command)).toBe(true);
-    expect(session.dispatchToolbarFormattingCommand(wrap?.command)).toBe(true);
+    expect(session.toolbar.dispatchFormattingCommand(center?.command)).toBe(true);
+    expect(session.toolbar.dispatchFormattingCommand(bottom?.command)).toBe(true);
+    expect(session.toolbar.dispatchFormattingCommand(wrap?.command)).toBe(true);
 
-    formatting = session.getToolbarFormattingViewModel().formatting;
+    formatting = session.toolbar.getFormattingModel().formatting;
     expect(formatting.activeCellFormat).toMatchObject({
       align: "center",
       verticalAlign: "bottom",
@@ -1161,13 +1173,13 @@ describe("SpreadsheetSession package", () => {
     expect(formatting.verticalAligns.find((option) => option.verticalAlign === "bottom")?.active).toBe(true);
     expect(formatting.wrapStyles.find((option) => option.wrapStyle === "wrap")?.active).toBe(true);
 
-    expect(session.dispatchToolbarFormattingCommand({ kind: "setWrapStyle", wrapStyle: "balance" })).toBe(false);
+    expect(session.toolbar.dispatchFormattingCommand({ kind: "setWrapStyle", wrapStyle: "balance" })).toBe(false);
   });
 
   it("creates cell display helpers for renderer cell reads", () => {
     const sheetId = activeSheetId(session);
     engine.setCellInput(sheetId, 0, 0, "42");
-    session.formatSelectedCells({ textColor: "#123456" });
+    session.toolbar.formatSelectedCells({ textColor: "#123456" });
     const cell = engine.getCellData(sheetId, 0, 0);
 
     const resolveDisplay = session.createCellDisplayResolver();
@@ -1179,9 +1191,9 @@ describe("SpreadsheetSession package", () => {
   });
 
   it("replaces the selected editor range when inserting text", () => {
-    session.startEditing("=SUM()");
-    session.setEditorSelection(5, 5);
-    session.insertText("A1");
+    session.editor.startEditing("=SUM()");
+    session.editor.setEditorSelection(5, 5);
+    session.editor.insertText("A1");
 
     expect(session.getState()).toMatchObject({
       editValue: "=SUM(A1)",
@@ -1191,13 +1203,13 @@ describe("SpreadsheetSession package", () => {
   });
 
   it("navigates and extends selections without entering edit mode", () => {
-    session.navigate("right");
-    session.navigate("down");
+    session.selection.navigate("right");
+    session.selection.navigate("down");
 
     expect(session.getState().selection.activeCell).toEqual({ row: 1, col: 1 });
     expect(session.getState().editingCell).toBeNull();
 
-    session.navigate("left", true);
+    session.selection.navigate("left", true);
     expect(session.getState().selection).toEqual({
       activeCell: { row: 1, col: 1 },
       ranges: [
@@ -1210,27 +1222,27 @@ describe("SpreadsheetSession package", () => {
   });
 
   it("freezes panes from the active cell and records document history", () => {
-    session.setActiveCell({ row: 3, col: 2 });
+    session.selection.setActiveCell({ row: 3, col: 2 });
 
-    expect(session.freezePanesAtActiveCell()).toBe(true);
+    expect(session.toolbar.freezePanesAtActiveCell()).toBe(true);
     expect(engine.getState().sheets[activeSheetId(session)]).toMatchObject({
       frozenRows: 3,
       frozenColumns: 2,
     });
 
-    session.undo();
+    session.toolbar.executeHistoryClipboardCommand({ kind: "undo" });
     expect(engine.getState().sheets[activeSheetId(session)]).toMatchObject({
       frozenRows: 0,
       frozenColumns: 0,
     });
 
-    session.redo();
+    session.toolbar.executeHistoryClipboardCommand({ kind: "redo" });
     expect(engine.getState().sheets[activeSheetId(session)]).toMatchObject({
       frozenRows: 3,
       frozenColumns: 2,
     });
 
-    expect(session.unfreezePanes()).toBe(true);
+    expect(session.toolbar.unfreezePanes()).toBe(true);
     expect(engine.getState().sheets[activeSheetId(session)]).toMatchObject({
       frozenRows: 0,
       frozenColumns: 0,
@@ -1238,9 +1250,9 @@ describe("SpreadsheetSession package", () => {
   });
 
   it("tracks multiple disjoint ranges and extends the most recent range", () => {
-    session.setSelection({ row: 0, col: 0 }, { row: 0, col: 1 });
-    session.addSelectionRange({ row: 2, col: 2 });
-    session.extendSelection({ row: 3, col: 3 });
+    session.selection.setRange({ row: 0, col: 0 }, { row: 0, col: 1 });
+    session.selection.addRange({ row: 2, col: 2 });
+    session.selection.extend({ row: 3, col: 3 });
 
     expect(session.getState().selection).toEqual({
       activeCell: { row: 2, col: 2 },
@@ -1258,15 +1270,15 @@ describe("SpreadsheetSession package", () => {
   });
 
   it("proxies history operations through the session API", () => {
-    session.insertText("5");
-    session.commitEdit();
+    session.editor.insertText("5");
+    session.editor.commitEdit();
 
     expect(cellValue(engine, session, 0, 0)).toBe(5);
 
-    session.undo();
+    session.toolbar.executeHistoryClipboardCommand({ kind: "undo" });
     expect(engine.getCellData(activeSheetId(session), 0, 0)).toBeUndefined();
 
-    session.redo();
+    session.toolbar.executeHistoryClipboardCommand({ kind: "redo" });
     expect(cellValue(engine, session, 0, 0)).toBe(5);
   });
 
@@ -1274,10 +1286,10 @@ describe("SpreadsheetSession package", () => {
     const sheetId = activeSheetId(session);
     engine.setCellInput(sheetId, 1, 1, "42");
 
-    session.startEditing("+");
-    session.insertFormulaRef({ row: 1, col: 1 });
-    session.finishFormulaRef();
-    session.commitEdit();
+    session.editor.startEditing("+");
+    session.editor.insertFormulaRef({ row: 1, col: 1 });
+    session.editor.finishFormulaRef();
+    session.editor.commitEdit();
 
     expect(engine.getCellData(sheetId, 0, 0)?.input).toBe("=B2");
     expect(cellValue(engine, session, 0, 0)).toBe(42);
@@ -1301,14 +1313,14 @@ describe("SpreadsheetSession package", () => {
       { name: "SalesData" },
     )).not.toBeNull();
 
-    session.setActiveCell({ row: 1, col: 2 });
-    session.startEditing("=");
-    session.insertFormulaRef({ row: 1, col: 1 });
+    session.selection.setActiveCell({ row: 1, col: 2 });
+    session.editor.startEditing("=");
+    session.editor.insertFormulaRef({ row: 1, col: 1 });
 
     expect(session.getState().editValue).toBe("=[@Qty]");
 
-    session.finishFormulaRef();
-    session.commitEdit();
+    session.editor.finishFormulaRef();
+    session.editor.commitEdit();
 
     expect(engine.getCellData(sheetId, 1, 2)?.input).toBe("=[@Qty]");
     expect(cellValue(engine, session, 1, 2)).toBe(3);
@@ -1332,10 +1344,10 @@ describe("SpreadsheetSession package", () => {
       { name: "SalesData" },
     )).not.toBeNull();
 
-    session.setActiveCell({ row: 1, col: 2 });
-    session.startEditing("=[@Qty]+SUM(SalesData[Qty])");
+    session.selection.setActiveCell({ row: 1, col: 2 });
+    session.editor.startEditing("=[@Qty]+SUM(SalesData[Qty])");
 
-    expect(session.getFormulaRefs()).toMatchObject([
+    expect(session.editor.getFormulaRefs()).toMatchObject([
       {
         label: "[@Qty]",
         cells: [{ row: 1, col: 1 }],
@@ -1370,10 +1382,10 @@ describe("SpreadsheetSession package", () => {
       { name: "SalesData" },
     )).not.toBeNull();
 
-    session.setActiveCell({ row: 1, col: 2 });
-    session.startEditing("=[@[Sales Amount]]+SUM(SalesData[[#Data],[Sales Amount]:[Tax %]])");
+    session.selection.setActiveCell({ row: 1, col: 2 });
+    session.editor.startEditing("=[@[Sales Amount]]+SUM(SalesData[[#Data],[Sales Amount]:[Tax %]])");
 
-    expect(session.getFormulaRefs()).toMatchObject([
+    expect(session.editor.getFormulaRefs()).toMatchObject([
       {
         label: "[@[Sales Amount]]",
         cells: [{ row: 1, col: 1 }],
@@ -1410,14 +1422,14 @@ describe("SpreadsheetSession package", () => {
     expect(table).not.toBeNull();
     expect(engine.setTableStyleOptions(table!.id, { showHeaderRow: false })).not.toBeNull();
 
-    session.setActiveCell({ row: 0, col: 2 });
-    session.startEditing("=[Qty]");
-    expect(session.getFormulaRefs()).toEqual([]);
+    session.selection.setActiveCell({ row: 0, col: 2 });
+    session.editor.startEditing("=[Qty]");
+    expect(session.editor.getFormulaRefs()).toEqual([]);
 
-    session.setActiveCell({ row: 1, col: 2 });
-    session.startEditing("=SUM(SalesData[#All])+SUM(SalesData[#Headers])");
+    session.selection.setActiveCell({ row: 1, col: 2 });
+    session.editor.startEditing("=SUM(SalesData[#All])+SUM(SalesData[#Headers])");
 
-    expect(session.getFormulaRefs()).toMatchObject([
+    expect(session.editor.getFormulaRefs()).toMatchObject([
       {
         label: "SalesData[#All]",
         cells: [
@@ -1448,11 +1460,11 @@ describe("SpreadsheetSession package", () => {
       { name: "SalesData" },
     )).not.toBeNull();
 
-    session.setActiveCell({ row: 1, col: 2 });
-    session.startEditing("=[@");
-    session.setEditorSelection(3, 3);
+    session.selection.setActiveCell({ row: 1, col: 2 });
+    session.editor.startEditing("=[@");
+    session.editor.setEditorSelection(3, 3);
 
-    const currentRowResult = session.getFormulaAutocompleteResult();
+    const currentRowResult = session.editor.getFormulaAutocompleteResult();
     expect(currentRowResult?.suggestions).toContainEqual(expect.objectContaining({
       kind: "tableColumn",
       label: "Qty",
@@ -1463,18 +1475,18 @@ describe("SpreadsheetSession package", () => {
       suggestion.label === "Qty"
     ) ?? -1;
     expect(qtyIndex).toBeGreaterThanOrEqual(0);
-    expect(session.applyFormulaAutocomplete(qtyIndex)).toBe(true);
+    expect(session.editor.applyFormulaAutocomplete(qtyIndex)).toBe(true);
     expect(session.getState()).toMatchObject({
       editValue: "=[@Qty]",
       editorSelectionStart: 7,
       editorSelectionEnd: 7,
     });
 
-    session.setActiveCell({ row: 4, col: 0 });
-    session.startEditing("=SalesData[");
-    session.setEditorSelection(11, 11);
+    session.selection.setActiveCell({ row: 4, col: 0 });
+    session.editor.startEditing("=SalesData[");
+    session.editor.setEditorSelection(11, 11);
 
-    const tableResult = session.getFormulaAutocompleteResult();
+    const tableResult = session.editor.getFormulaAutocompleteResult();
     expect(tableResult?.suggestions).toContainEqual(expect.objectContaining({
       kind: "structuredReference",
       label: "@ - This Row",
@@ -1492,14 +1504,14 @@ describe("SpreadsheetSession package", () => {
       suggestion.label === "@ - This Row"
     ) ?? -1;
     expect(thisRowIndex).toBeGreaterThanOrEqual(0);
-    expect(session.applyFormulaAutocomplete(thisRowIndex)).toBe(true);
+    expect(session.editor.applyFormulaAutocomplete(thisRowIndex)).toBe(true);
     expect(session.getState()).toMatchObject({
       editValue: "=SalesData[@",
       editorSelectionStart: 12,
       editorSelectionEnd: 12,
     });
 
-    const explicitCurrentRowResult = session.getFormulaAutocompleteResult();
+    const explicitCurrentRowResult = session.editor.getFormulaAutocompleteResult();
     expect(explicitCurrentRowResult?.suggestions).toContainEqual(expect.objectContaining({
       kind: "tableColumn",
       label: "Qty",
@@ -1510,7 +1522,7 @@ describe("SpreadsheetSession package", () => {
       suggestion.label === "Qty"
     ) ?? -1;
     expect(explicitQtyIndex).toBeGreaterThanOrEqual(0);
-    expect(session.applyFormulaAutocomplete(explicitQtyIndex)).toBe(true);
+    expect(session.editor.applyFormulaAutocomplete(explicitQtyIndex)).toBe(true);
     expect(session.getState()).toMatchObject({
       editValue: "=SalesData[@Qty]",
       editorSelectionStart: 16,
@@ -1535,17 +1547,17 @@ describe("SpreadsheetSession package", () => {
       { name: "SalesData" },
     )).not.toBeNull();
 
-    session.setActiveCell({ row: 4, col: 0 });
-    session.startEditing("=SUM(");
-    session.insertFormulaRef({ row: 1, col: 1 });
+    session.selection.setActiveCell({ row: 4, col: 0 });
+    session.editor.startEditing("=SUM(");
+    session.editor.insertFormulaRef({ row: 1, col: 1 });
     expect(session.getState().editValue).toBe("=SUM(B2");
 
-    session.extendFormulaRef({ row: 2, col: 1 });
+    session.editor.extendFormulaRef({ row: 2, col: 1 });
     expect(session.getState().editValue).toBe("=SUM(SalesData[Qty]");
 
-    session.finishFormulaRef();
-    session.setEditValue(`${session.getState().editValue})`);
-    session.commitEdit();
+    session.editor.finishFormulaRef();
+    session.editor.setEditValue(`${session.getState().editValue})`);
+    session.editor.commitEdit();
 
     expect(engine.getCellData(sheetId, 4, 0)?.input).toBe("=SUM(SalesData[Qty])");
     expect(cellValue(engine, session, 4, 0)).toBe(10);
@@ -1555,18 +1567,18 @@ describe("SpreadsheetSession package", () => {
     const sheetId = activeSheetId(session);
     engine.setCellInput(sheetId, 1, 0, "10");
     engine.setCellInput(sheetId, 2, 0, "15");
-    session.setActiveCell({ row: 3, col: 0 });
-    session.startEditing("=(");
+    session.selection.setActiveCell({ row: 3, col: 0 });
+    session.editor.startEditing("=(");
 
-    session.navigate("up");
+    session.selection.navigate("up");
     expect(session.getState().editValue).toBe("=(A3");
 
-    session.navigate("up", true);
+    session.selection.navigate("up", true);
     expect(session.getState().editValue).toBe("=(A3:A2");
 
-    session.finishFormulaRef();
-    session.setEditValue("=(A3+A2)");
-    session.commitEdit();
+    session.editor.finishFormulaRef();
+    session.editor.setEditValue("=(A3+A2)");
+    session.editor.commitEdit();
 
     expect(cellValue(engine, session, 3, 0)).toBe(25);
   });
@@ -1576,11 +1588,11 @@ describe("SpreadsheetSession package", () => {
     engine.setCellInput(sheetId, 0, 0, "A");
     engine.setCellInput(sheetId, 0, 1, "B");
 
-    session.setSelection({ row: 0, col: 0 }, { row: 0, col: 1 });
-    session.copy();
+    session.selection.setRange({ row: 0, col: 0 }, { row: 0, col: 1 });
+    session.clipboard.copy();
     expect(session.getState().clipboardOverlayVisible).toBe(true);
-    session.setActiveCell({ row: 2, col: 2 });
-    session.paste();
+    session.selection.setActiveCell({ row: 2, col: 2 });
+    session.clipboard.paste();
 
     expect(cellValue(engine, session, 2, 2)).toBe("A");
     expect(cellValue(engine, session, 2, 3)).toBe("B");
@@ -1600,8 +1612,8 @@ describe("SpreadsheetSession package", () => {
     const sheetId = activeSheetId(session);
     engine.setCellInput(sheetId, 0, 0, "A");
 
-    session.setActiveCell({ row: 0, col: 0 });
-    expect(session.dispatchToolbarHistoryClipboardCommand({ kind: "copy" })).toEqual({
+    session.selection.setActiveCell({ row: 0, col: 0 });
+    expect(session.toolbar.dispatchHistoryClipboardCommand({ kind: "copy" })).toEqual({
       clipboardText: "A",
       handled: true,
     });
@@ -1610,34 +1622,34 @@ describe("SpreadsheetSession package", () => {
       clipboardOverlayVisible: true,
     });
 
-    session.setActiveCell({ row: 1, col: 0 });
-    expect(session.dispatchToolbarHistoryClipboardCommand({ kind: "paste" })).toEqual({
+    session.selection.setActiveCell({ row: 1, col: 0 });
+    expect(session.toolbar.dispatchHistoryClipboardCommand({ kind: "paste" })).toEqual({
       handled: true,
     });
     expect(cellValue(engine, session, 1, 0)).toBe("A");
     expect(session.getState().clipboardOverlayVisible).toBe(false);
 
-    session.setActiveCell({ row: 2, col: 0 });
-    expect(session.dispatchToolbarHistoryClipboardCommand({
+    session.selection.setActiveCell({ row: 2, col: 0 });
+    expect(session.toolbar.dispatchHistoryClipboardCommand({
       kind: "pasteText",
       text: "B",
     })).toEqual({ handled: true });
     expect(cellValue(engine, session, 2, 0)).toBe("B");
 
-    expect(session.dispatchToolbarHistoryClipboardCommand({ kind: "undo" })).toEqual({
+    expect(session.toolbar.dispatchHistoryClipboardCommand({ kind: "undo" })).toEqual({
       handled: true,
     });
     expect(cellValue(engine, session, 2, 0)).toBeNull();
-    expect(session.dispatchToolbarHistoryClipboardCommand({ kind: "redo" })).toEqual({
+    expect(session.toolbar.dispatchHistoryClipboardCommand({ kind: "redo" })).toEqual({
       handled: true,
     });
     expect(cellValue(engine, session, 2, 0)).toBe("B");
 
-    session.startEditing("=");
-    expect(session.dispatchToolbarHistoryClipboardCommand({ kind: "copy" })).toEqual({
+    session.editor.startEditing("=");
+    expect(session.toolbar.dispatchHistoryClipboardCommand({ kind: "copy" })).toEqual({
       handled: false,
     });
-    expect(session.dispatchToolbarHistoryClipboardCommand({
+    expect(session.toolbar.dispatchHistoryClipboardCommand({
       kind: "pasteSpecial",
       mode: "unsupported",
     })).toEqual({ handled: false });
@@ -1646,14 +1658,14 @@ describe("SpreadsheetSession package", () => {
   it("cuts and pastes across sheets", () => {
     const sourceSheetId = activeSheetId(session);
     engine.setCellInput(sourceSheetId, 0, 0, "42");
-    session.setActiveCell({ row: 0, col: 0 });
-    session.cut();
+    session.selection.setActiveCell({ row: 0, col: 0 });
+    session.clipboard.cut();
     expect(session.getState().clipboardOverlayVisible).toBe(true);
 
-    session.addSheet();
+    session.sheets.addSheet();
     const targetSheetId = activeSheetId(session);
-    session.setActiveCell({ row: 2, col: 2 });
-    session.paste();
+    session.selection.setActiveCell({ row: 2, col: 2 });
+    session.clipboard.paste();
 
     expect(unwrapCellValue(engine.getCellData(targetSheetId, 2, 2)?.value ?? null)).toBe(42);
     expect(engine.getCellData(sourceSheetId, 0, 0)).toBeUndefined();
@@ -1662,7 +1674,7 @@ describe("SpreadsheetSession package", () => {
 
   it("dispatches sheet tab command descriptors", () => {
     const firstSheetId = activeSheetId(session);
-    expect(session.getSheetTabsViewModel()).toEqual({
+    expect(session.sheets.getTabsModel()).toEqual({
       activeSheetId: firstSheetId,
       sheetTabs: [
         {
@@ -1671,13 +1683,13 @@ describe("SpreadsheetSession package", () => {
         },
       ],
     });
-    session.copy();
+    session.clipboard.copy();
     expect(session.getState().clipboardOverlayVisible).toBe(true);
 
-    expect(session.dispatchSheetTabCommand({ kind: "addSheet" })).toBe(true);
+    expect(session.sheets.dispatch({ kind: "addSheet" })).toBe(true);
     const secondSheetId = activeSheetId(session);
     expect(secondSheetId).not.toBe(firstSheetId);
-    expect(session.getSheetTabsViewModel()).toEqual({
+    expect(session.sheets.getTabsModel()).toEqual({
       activeSheetId: secondSheetId,
       sheetTabs: [
         {
@@ -1692,36 +1704,36 @@ describe("SpreadsheetSession package", () => {
     });
     expect(session.getState().clipboardOverlayVisible).toBe(false);
 
-    expect(session.dispatchSheetTabCommand({
+    expect(session.sheets.dispatch({
       kind: "renameSheet",
       sheetId: secondSheetId,
       name: "Input",
     })).toBe(true);
     expect(engine.getSheet(secondSheetId)?.name).toBe("Input");
-    expect(session.getSheetTabsViewModel().sheetTabs[1]).toEqual({
+    expect(session.sheets.getTabsModel().sheetTabs[1]).toEqual({
       id: secondSheetId,
       name: "Input",
     });
 
-    expect(session.dispatchSheetTabCommand({
+    expect(session.sheets.dispatch({
       kind: "setActiveSheet",
       sheetId: firstSheetId,
     })).toBe(true);
     expect(activeSheetId(session)).toBe(firstSheetId);
 
-    session.copy();
-    expect(session.dispatchSheetTabCommand({
+    session.clipboard.copy();
+    expect(session.sheets.dispatch({
       kind: "removeSheet",
       sheetId: secondSheetId,
     })).toBe(true);
     expect(engine.getSheet(secondSheetId)).toBeUndefined();
     expect(session.getState().clipboardOverlayVisible).toBe(false);
 
-    expect(session.dispatchSheetTabCommand({
+    expect(session.sheets.dispatch({
       kind: "setActiveSheet",
       sheetId: secondSheetId,
     })).toBe(false);
-    expect(session.dispatchSheetTabCommand({
+    expect(session.sheets.dispatch({
       kind: "renameSheet",
       sheetId: firstSheetId,
       name: 42,
@@ -1735,15 +1747,15 @@ describe("SpreadsheetSession package", () => {
       namedRangeNames: [],
       recentTargets: [],
     });
-    session.setSelection({ row: 1, col: 1 }, { row: 1, col: 1 });
-    expect(session.defineNamedRange("Revenue")).toBe(true);
-    session.setSelection({ row: 2, col: 2 }, { row: 2, col: 2 });
-    expect(session.defineNamedRange("Budget")).toBe(true);
+    session.selection.setRange({ row: 1, col: 1 }, { row: 1, col: 1 });
+    expect(session.goTo.defineNamedRange("Revenue")).toBe(true);
+    session.selection.setRange({ row: 2, col: 2 }, { row: 2, col: 2 });
+    expect(session.goTo.defineNamedRange("Budget")).toBe(true);
     expect(session.goTo.getDialogModel()).toEqual({
       namedRangeNames: ["Budget", "Revenue"],
       recentTargets: [],
     });
-    session.copy();
+    session.clipboard.copy();
     expect(session.getState().clipboardOverlayVisible).toBe(true);
 
     expect(session.goTo.dispatch({
@@ -1757,7 +1769,7 @@ describe("SpreadsheetSession package", () => {
     expect(session.goTo.getDialogModel().recentTargets).toEqual(["C5"]);
     expect(session.getState().clipboardOverlayVisible).toBe(false);
 
-    session.setActiveCell({ row: 0, col: 0 });
+    session.selection.setActiveCell({ row: 0, col: 0 });
     expect(session.goTo.dispatch({
       kind: "goToSpecial",
       specialKind: "lastCell",
@@ -1777,8 +1789,8 @@ describe("SpreadsheetSession package", () => {
 
   it("dispatches name-box command descriptors", () => {
     const sheetId = activeSheetId(session);
-    session.setSelection({ row: 1, col: 1 }, { row: 2, col: 2 });
-    session.copy();
+    session.selection.setRange({ row: 1, col: 1 }, { row: 2, col: 2 });
+    session.clipboard.copy();
     expect(session.getState().clipboardOverlayVisible).toBe(true);
 
     expect(session.goTo.dispatchNameBoxCommand({
@@ -1792,7 +1804,7 @@ describe("SpreadsheetSession package", () => {
     });
     expect(session.getState().clipboardOverlayVisible).toBe(false);
 
-    session.copy();
+    session.clipboard.copy();
     expect(session.goTo.dispatchNameBoxCommand({
       kind: "commitNameBoxValue",
       value: "Budget",
@@ -1823,7 +1835,7 @@ describe("SpreadsheetSession package", () => {
     const sheetId = activeSheetId(session);
     engine.setCellInput(sheetId, 0, 0, "old");
     engine.setCellInput(sheetId, 1, 0, "old");
-    session.copy();
+    session.clipboard.copy();
     expect(session.getState().clipboardOverlayVisible).toBe(true);
 
     expect(session.find.dispatch({
@@ -1841,7 +1853,7 @@ describe("SpreadsheetSession package", () => {
     });
     expect(session.getState().clipboardOverlayVisible).toBe(false);
 
-    session.copy();
+    session.clipboard.copy();
     expect(session.find.dispatch({
       kind: "replaceAll",
       options: { query: "old", replacement: "new" },
@@ -1853,7 +1865,7 @@ describe("SpreadsheetSession package", () => {
     expect(engine.getCellData(sheetId, 0, 0)?.input).toBe("new");
     expect(engine.getCellData(sheetId, 1, 0)?.input).toBe("new");
 
-    session.copy();
+    session.clipboard.copy();
     const [firstMatch] = session.find.dispatch({
       kind: "findAll",
       options: { query: "new" },
@@ -1869,7 +1881,7 @@ describe("SpreadsheetSession package", () => {
 
   it("dispatches conditional-format rule command descriptors through the conditional formats facet", () => {
     const sheetId = activeSheetId(session);
-    session.copy();
+    session.clipboard.copy();
     expect(session.conditionalFormats.dispatchRuleCommand({
       kind: "addGreaterThanConditionalFormatRule",
       value: 10,
@@ -1880,7 +1892,7 @@ describe("SpreadsheetSession package", () => {
     const rule = engine.getSheet(sheetId)?.conditionalFormats?.[0];
     expect(rule).toBeDefined();
 
-    session.copy();
+    session.clipboard.copy();
     expect(session.conditionalFormats.dispatchRuleCommand({
       kind: "updateGreaterThanConditionalFormatRule",
       ruleId: rule!.id,
@@ -1889,7 +1901,7 @@ describe("SpreadsheetSession package", () => {
     })).toBe(true);
     expect(session.getState().clipboardOverlayVisible).toBe(false);
 
-    session.copy();
+    session.clipboard.copy();
     expect(session.conditionalFormats.dispatchRuleCommand({
       kind: "duplicateConditionalFormatRule",
       ruleId: rule!.id,
@@ -1897,7 +1909,7 @@ describe("SpreadsheetSession package", () => {
     expect(engine.getSheet(sheetId)?.conditionalFormats).toHaveLength(2);
     expect(session.getState().clipboardOverlayVisible).toBe(false);
 
-    session.copy();
+    session.clipboard.copy();
     expect(session.conditionalFormats.dispatchRuleCommand({
       kind: "moveConditionalFormatRule",
       ruleId: rule!.id,
@@ -1905,7 +1917,7 @@ describe("SpreadsheetSession package", () => {
     })).toBe(true);
     expect(session.getState().clipboardOverlayVisible).toBe(false);
 
-    session.copy();
+    session.clipboard.copy();
     expect(session.conditionalFormats.dispatchRuleCommand({
       kind: "clearAllConditionalFormatRules",
     })).toBe(true);
@@ -1917,28 +1929,28 @@ describe("SpreadsheetSession package", () => {
     const sheetId = activeSheetId(session);
     engine.setCellInput(sheetId, 0, 0, "A");
 
-    session.copy();
+    session.clipboard.copy();
     expect(session.getState().clipboard).not.toBeNull();
     expect(session.getState().clipboardOverlayVisible).toBe(true);
 
-    session.dismissClipboardOverlay();
+    session.clipboard.dismissOverlay();
     expect(session.getState().clipboard).not.toBeNull();
     expect(session.getState().clipboardMode).toBe("copy");
     expect(session.getState().clipboardOverlayVisible).toBe(false);
   });
 
   it("hides clipboard overlay after undo and redo", () => {
-    session.startEditing("123");
-    session.commitEdit();
+    session.editor.startEditing("123");
+    session.editor.commitEdit();
 
-    session.copy();
+    session.clipboard.copy();
     expect(session.getState().clipboardOverlayVisible).toBe(true);
-    session.undo();
+    session.toolbar.executeHistoryClipboardCommand({ kind: "undo" });
     expect(session.getState().clipboardOverlayVisible).toBe(false);
 
-    session.copy();
+    session.clipboard.copy();
     expect(session.getState().clipboardOverlayVisible).toBe(true);
-    session.redo();
+    session.toolbar.executeHistoryClipboardCommand({ kind: "redo" });
     expect(session.getState().clipboardOverlayVisible).toBe(false);
   });
 
@@ -1959,8 +1971,8 @@ describe("SpreadsheetSession package", () => {
     const firstMerge = session.getStableCellMergeState(1, 1);
     expect(session.getStableCellMergeState(1, 1, firstMerge)).toBe(firstMerge);
 
-    session.setSelection({ row: 1, col: 1 }, { row: 1, col: 2 });
-    expect(session.mergeSelection()).toBe(true);
+    session.selection.setRange({ row: 1, col: 1 }, { row: 1, col: 2 });
+    expect(session.toolbar.mergeSelection()).toBe(true);
     const merged = session.getStableCellMergeState(1, 1, firstMerge);
     expect(merged).not.toBe(firstMerge);
     expect(merged.colSpan).toBe(2);
@@ -1968,9 +1980,9 @@ describe("SpreadsheetSession package", () => {
 
   it("adds, updates, duplicates, deletes, and restores conditional format rules", () => {
     const sheetId = activeSheetId(session);
-    session.setSelection({ row: 0, col: 0 }, { row: 1, col: 0 });
+    session.selection.setRange({ row: 0, col: 0 }, { row: 1, col: 0 });
 
-    expect(session.addGreaterThanConditionalFormatRule(5, { bgColor: "#fce8e6" })).toBe(true);
+    expect(session.conditionalFormats.addGreaterThanRule(5, { bgColor: "#fce8e6" })).toBe(true);
     const firstRule = engine.getState().sheets[sheetId].conditionalFormats?.[0];
     expect(firstRule).toMatchObject({
       ranges: [{ start: { row: 0, col: 0 }, end: { row: 1, col: 0 } }],
@@ -1983,7 +1995,7 @@ describe("SpreadsheetSession package", () => {
     });
     expect(firstRule?.id).toBeTruthy();
 
-    expect(session.updateGreaterThanConditionalFormatRule(
+    expect(session.conditionalFormats.updateGreaterThanRule(
       firstRule!.id,
       10,
       { textColor: "#0b8043" },
@@ -1999,13 +2011,13 @@ describe("SpreadsheetSession package", () => {
       format: { textColor: "#0b8043" },
     });
 
-    expect(session.duplicateConditionalFormatRule(firstRule!.id)).toBe(true);
+    expect(session.conditionalFormats.duplicateRule(firstRule!.id)).toBe(true);
     expect(engine.getState().sheets[sheetId].conditionalFormats).toHaveLength(2);
 
-    expect(session.deleteConditionalFormatRule(firstRule!.id)).toBe(true);
+    expect(session.conditionalFormats.deleteRule(firstRule!.id)).toBe(true);
     expect(engine.getState().sheets[sheetId].conditionalFormats).toHaveLength(1);
 
-    session.undo();
+    session.toolbar.executeHistoryClipboardCommand({ kind: "undo" });
     expect(engine.getState().sheets[sheetId].conditionalFormats).toHaveLength(2);
   });
 });

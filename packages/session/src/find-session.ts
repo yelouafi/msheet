@@ -1,9 +1,17 @@
+import { cellKey } from "@msheet/core/cell-address";
+import type { CellCoord, SelectionState } from "@msheet/core/types";
 import type {
+  CellWrite,
   SpreadsheetFindErrorCode,
   SpreadsheetFindMatch,
   SpreadsheetFindNextResult,
   SpreadsheetFindOptions,
 } from "@msheet/workbook";
+import {
+  replaceSpreadsheetFindText,
+  type SpreadsheetEngine,
+} from "@msheet/workbook";
+import type { SessionKernel } from "./session-kernel";
 
 export type SpreadsheetFindSessionOptions = Omit<SpreadsheetFindOptions, "sheetId" | "startAfter">;
 export type SpreadsheetReplaceSessionOptions =
@@ -69,17 +77,31 @@ export type SpreadsheetFindDialogCommandResult<
           ? boolean
           : never;
 
-export interface FindSessionContext {
-  dismissClipboardOverlay(): void;
-  findAll(options: SpreadsheetFindSessionOptions): SpreadsheetFindMatch[];
-  findNext(options: SpreadsheetFindSessionOptions): SpreadsheetFindNextResult;
-  replaceAll(options: SpreadsheetReplaceSessionOptions): SpreadsheetReplaceAllResult;
-  replaceMatch(
-    match: SpreadsheetFindMatch,
-    options: SpreadsheetReplaceSessionOptions,
-  ): SpreadsheetReplaceResult;
-  replaceNext(options: SpreadsheetReplaceSessionOptions): SpreadsheetReplaceResult;
-  selectMatch(match: SpreadsheetFindMatch): boolean;
+export interface FindSessionState {
+  activeSheetId: string;
+  editCursorPos: number;
+  editingCell: CellCoord | null;
+  editingSheetId: string | null;
+  editValue: string;
+  editorSelectionEnd: number;
+  editorSelectionStart: number;
+  formulaAutocompleteIndex: number;
+  formulaRefAnchor: CellCoord | null;
+  formulaRefCurrent: CellCoord | null;
+  formulaRefInsertPos: number;
+  formulaRefLength: number;
+  formulaRefSheetId: string | null;
+  formulaSignatureOptionIndex: number;
+  selection: SelectionState;
+}
+
+export type FindSessionStatePatch = Partial<FindSessionState>;
+
+export interface FindSessionContext
+  extends SessionKernel<FindSessionState, FindSessionStatePatch> {
+  readonly engine: SpreadsheetEngine;
+  buildSelectionState(anchor: CellCoord, extent: CellCoord, sheetId?: string): SelectionState;
+  setSelectionFocus(coord: CellCoord, sheetId?: string): CellCoord;
 }
 
 export interface SpreadsheetFindSessionApi {
@@ -104,30 +126,236 @@ export class FindSessionFacet implements SpreadsheetFindSessionApi {
   constructor(private readonly context: FindSessionContext) {}
 
   findAll(options: SpreadsheetFindSessionOptions): SpreadsheetFindMatch[] {
-    return this.context.findAll(options);
+    return this.context.engine.findCells({
+      ...options,
+      sheetId: this.context.getState().activeSheetId,
+    });
   }
 
   findNext(options: SpreadsheetFindSessionOptions): SpreadsheetFindNextResult {
-    return this.context.findNext(options);
+    const state = this.context.getState();
+    const { activeCell } = state.selection;
+    const result = this.context.engine.findNextCell({
+      ...options,
+      sheetId: state.activeSheetId,
+      startAfter: {
+        sheetId: state.activeSheetId,
+        row: activeCell.row,
+        col: activeCell.col,
+      },
+    });
+    if (!result.ok) return result;
+
+    this.selectMatch(result.match);
+
+    return result;
   }
 
   replaceAll(options: SpreadsheetReplaceSessionOptions): SpreadsheetReplaceAllResult {
-    return this.context.replaceAll(options);
+    const { replacement, ...findOptions } = options;
+    if (findOptions.query === "") return { ok: false, code: "empty" };
+
+    const matches = this.context.engine.findCells({
+      ...findOptions,
+      lookIn: "formulas",
+      sheetId: this.context.getState().activeSheetId,
+    });
+    if (matches.length === 0) return { ok: false, code: "noMatch" };
+
+    const writes: CellWrite[] = [];
+    let replacementCount = 0;
+    for (const match of matches) {
+      const replacementResult = replaceSpreadsheetFindText(
+        match.text,
+        findOptions.query,
+        replacement,
+        {
+          matchCase: findOptions.matchCase,
+          matchEntireCell: findOptions.matchEntireCell,
+          replaceAllOccurrences: true,
+        },
+      );
+      if (!replacementResult || replacementResult.count === 0) continue;
+
+      const write = this.createReplaceCellWrite(match, replacementResult.text);
+      if (!write) continue;
+
+      writes.push(write);
+      replacementCount += replacementResult.count;
+    }
+
+    const appliedCount = this.context.withDocumentHistoryResult(
+      () => {
+        if (writes.length > 0) {
+          this.context.engine.writeCells(writes);
+        }
+        return replacementCount;
+      },
+      (count) => count > 0,
+    );
+
+    return {
+      ok: true,
+      replacementCount: appliedCount,
+    };
   }
 
   replaceMatch(
     match: SpreadsheetFindMatch,
     options: SpreadsheetReplaceSessionOptions,
   ): SpreadsheetReplaceResult {
-    return this.context.replaceMatch(match, options);
+    const { replacement, ...findOptions } = options;
+    if (findOptions.query === "") return { ok: false, code: "empty" };
+
+    const currentMatch = this.findCurrentReplaceMatch(match, findOptions);
+    if (!currentMatch) return { ok: false, code: "noMatch" };
+
+    return this.replaceResolvedMatch(currentMatch, findOptions, replacement);
   }
 
   replaceNext(options: SpreadsheetReplaceSessionOptions): SpreadsheetReplaceResult {
-    return this.context.replaceNext(options);
+    const { replacement, ...findOptions } = options;
+    const state = this.context.getState();
+    const { activeCell } = state.selection;
+    const result = this.context.engine.findNextCell({
+      ...findOptions,
+      lookIn: "formulas",
+      sheetId: state.activeSheetId,
+      startAfter: {
+        sheetId: state.activeSheetId,
+        row: activeCell.row,
+        col: activeCell.col,
+      },
+    });
+    if (!result.ok) return result;
+
+    return this.replaceResolvedMatch(result.match, findOptions, replacement);
   }
 
   selectMatch(match: SpreadsheetFindMatch): boolean {
-    return this.context.selectMatch(match);
+    const document = this.context.engine.getState();
+    if (!document.sheets[match.sheetId]) return false;
+    if (
+      !Number.isInteger(match.row)
+      || !Number.isInteger(match.col)
+      || match.row < 0
+      || match.col < 0
+      || match.row >= document.config.rows
+      || match.col >= document.config.cols
+    ) {
+      return false;
+    }
+
+    const coord = { row: match.row, col: match.col };
+    const selection = this.context.buildSelectionState(coord, coord, match.sheetId);
+    this.context.setSelectionFocus(selection.activeCell, match.sheetId);
+    this.context.setState({
+      ...this.resetEditingState(match.sheetId),
+      selection,
+    });
+
+    return true;
+  }
+
+  private createReplaceCellWrite(match: SpreadsheetFindMatch, input: string): CellWrite | null {
+    const sheet = this.context.engine.getState().sheets[match.sheetId];
+    const cell = sheet?.cells[cellKey(match.row, match.col)];
+    if (!cell) return null;
+
+    if (input.trim() === "") {
+      return {
+        kind: "clear-input",
+        sheetId: match.sheetId,
+        row: match.row,
+        col: match.col,
+      };
+    }
+
+    return {
+      kind: "input",
+      sheetId: match.sheetId,
+      row: match.row,
+      col: match.col,
+      input,
+      format: cell.format,
+    };
+  }
+
+  private findCurrentReplaceMatch(
+    match: SpreadsheetFindMatch,
+    options: Omit<SpreadsheetReplaceSessionOptions, "replacement">,
+  ): SpreadsheetFindMatch | null {
+    return this.context.engine.findCells({
+      ...options,
+      lookIn: "formulas",
+      sheetId: match.sheetId,
+      within: "sheet",
+      range: {
+        start: { row: match.row, col: match.col },
+        end: { row: match.row, col: match.col },
+      },
+    })[0] ?? null;
+  }
+
+  private replaceResolvedMatch(
+    match: SpreadsheetFindMatch,
+    options: Omit<SpreadsheetReplaceSessionOptions, "replacement">,
+    replacement: string,
+  ): SpreadsheetReplaceResult {
+    const replacementResult = replaceSpreadsheetFindText(
+      match.text,
+      options.query,
+      replacement,
+      {
+        matchCase: options.matchCase,
+        matchEntireCell: options.matchEntireCell,
+      },
+    );
+    if (!replacementResult || replacementResult.count === 0) {
+      this.selectMatch(match);
+      return {
+        ok: true,
+        match,
+        replacementCount: 0,
+      };
+    }
+
+    const write = this.createReplaceCellWrite(match, replacementResult.text);
+    const replacementCount = this.context.withDocumentHistoryResult(
+      () => {
+        if (!write) return 0;
+        this.context.engine.writeCells([write]);
+        return replacementResult.count;
+      },
+      (count) => count > 0,
+    );
+
+    this.selectMatch(match);
+
+    return {
+      ok: true,
+      match,
+      replacementCount,
+    };
+  }
+
+  private resetEditingState(activeSheetId: string): FindSessionStatePatch {
+    return {
+      activeSheetId,
+      editingCell: null,
+      editingSheetId: null,
+      editValue: "",
+      editCursorPos: 0,
+      formulaRefAnchor: null,
+      formulaRefCurrent: null,
+      formulaRefSheetId: null,
+      formulaRefInsertPos: 0,
+      formulaRefLength: 0,
+      editorSelectionStart: 0,
+      editorSelectionEnd: 0,
+      formulaAutocompleteIndex: -1,
+      formulaSignatureOptionIndex: -1,
+    };
   }
 
   execute<T extends SpreadsheetFindDialogCommand>(

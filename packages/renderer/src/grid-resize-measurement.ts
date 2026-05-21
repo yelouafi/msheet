@@ -269,7 +269,7 @@ export function recomputeAutoExpandedRowHeightsFromSession<
     if (nextHeight > baseHeight) {
       autoExpandedRowBaseHeights.set(key, baseHeight);
       if (currentHeight !== nextHeight) {
-        session.setRowHeight(row, nextHeight);
+        session.structural.setRowHeight(row, nextHeight);
         changed = true;
       }
       continue;
@@ -277,7 +277,7 @@ export function recomputeAutoExpandedRowHeightsFromSession<
 
     autoExpandedRowBaseHeights.delete(key);
     if (currentHeight !== baseHeight) {
-      session.setRowHeight(row, baseHeight);
+      session.structural.setRowHeight(row, baseHeight);
       changed = true;
     }
   }

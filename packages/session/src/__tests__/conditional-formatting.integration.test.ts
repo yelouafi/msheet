@@ -74,8 +74,8 @@ describe("conditional formatting", () => {
       storedCell?.format,
     );
 
-    session.setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
-    expect(session.addGreaterThanConditionalFormatRule(5, { bgColor: "#fce8e6" })).toBe(true);
+    session.selection.setRange({ row: 0, col: 0 }, { row: 0, col: 0 });
+    expect(session.conditionalFormats.addGreaterThanRule(5, { bgColor: "#fce8e6" })).toBe(true);
 
     sheet = engine.getState().sheets[sheetId];
     storedCell = sheet.cells["0,0"];
@@ -92,9 +92,9 @@ describe("conditional formatting", () => {
     engine.setCellInput(sheetId, 0, 0, "4");
     engine.setCellInput(sheetId, 1, 0, "8");
     engine.formatCells(sheetId, [{ row: 1, col: 0 }], { bold: true });
-    session.setSelection({ row: 0, col: 0 }, { row: 1, col: 0 });
+    session.selection.setRange({ row: 0, col: 0 }, { row: 1, col: 0 });
 
-    const added = session.addGreaterThanConditionalFormatRule(5, {
+    const added = session.conditionalFormats.addGreaterThanRule(5, {
       bgColor: "#fce8e6",
       textColor: "#a50e0e",
     });
@@ -115,9 +115,9 @@ describe("conditional formatting", () => {
 
     engine.setCellInput(sheetId, 0, 0, "4");
     engine.setCellInput(sheetId, 1, 0, "8");
-    session.setSelection({ row: 0, col: 0 }, { row: 1, col: 0 });
+    session.selection.setRange({ row: 0, col: 0 }, { row: 1, col: 0 });
 
-    expect(session.addGreaterThanConditionalFormatRule(5, {
+    expect(session.conditionalFormats.addGreaterThanRule(5, {
       bgColor: "#fce8e6",
       textColor: "#a50e0e",
     })).toBe(true);
@@ -141,9 +141,9 @@ describe("conditional formatting", () => {
 
     engine.setCellInput(sheetId, 0, 0, "8");
     engine.setCellInput(sheetId, 1, 0, "4");
-    session.setSelection({ row: 0, col: 0 }, { row: 1, col: 0 });
+    session.selection.setRange({ row: 0, col: 0 }, { row: 1, col: 0 });
 
-    expect(session.addGreaterThanConditionalFormatRule(5, {
+    expect(session.conditionalFormats.addGreaterThanRule(5, {
       bold: true,
       italic: true,
       underline: true,
@@ -168,9 +168,9 @@ describe("conditional formatting", () => {
     const sheetId = activeSheetId(session);
 
     engine.setCellInput(sheetId, 0, 0, "8");
-    session.setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
+    session.selection.setRange({ row: 0, col: 0 }, { row: 0, col: 0 });
 
-    expect(session.addGreaterThanConditionalFormatRule(5, {})).toBe(false);
+    expect(session.conditionalFormats.addGreaterThanRule(5, {})).toBe(false);
     expect(engine.getState().sheets[sheetId].conditionalFormats ?? []).toEqual([]);
   });
 
@@ -179,14 +179,14 @@ describe("conditional formatting", () => {
     const sheetId = activeSheetId(session);
 
     engine.setCellInput(sheetId, 0, 0, "9");
-    session.setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
-    session.addGreaterThanConditionalFormatRule(5, { bgColor: "#fce8e6" });
+    session.selection.setRange({ row: 0, col: 0 }, { row: 0, col: 0 });
+    session.conditionalFormats.addGreaterThanRule(5, { bgColor: "#fce8e6" });
 
     expect(effectiveFormat(engine, session, 0, 0)?.bgColor).toBe("#fce8e6");
-    session.undo();
+    session.toolbar.executeHistoryClipboardCommand({ kind: "undo" });
     expect(engine.getState().sheets[sheetId].conditionalFormats ?? []).toEqual([]);
     expect(effectiveFormat(engine, session, 0, 0)?.bgColor).toBeUndefined();
-    session.redo();
+    session.toolbar.executeHistoryClipboardCommand({ kind: "redo" });
     expect(effectiveFormat(engine, session, 0, 0)?.bgColor).toBe("#fce8e6");
   });
 
@@ -197,10 +197,10 @@ describe("conditional formatting", () => {
 
     engine.setCellInput(sheetId, 0, 0, "9");
 
-    expect(session.addGreaterThanConditionalFormatRule(5, {
+    expect(session.conditionalFormats.addGreaterThanRule(5, {
       textColor: "#0b8043",
     }, range)).toBe(true);
-    expect(session.addGreaterThanConditionalFormatRule(5, {
+    expect(session.conditionalFormats.addGreaterThanRule(5, {
       bgColor: "#fce8e6",
     }, range, true)).toBe(true);
 
@@ -213,7 +213,7 @@ describe("conditional formatting", () => {
     });
     expect(effectiveFormat(engine, session, 0, 0)?.textColor).toBeUndefined();
 
-    expect(session.updateGreaterThanConditionalFormatRule(topRuleId, 5, {
+    expect(session.conditionalFormats.updateGreaterThanRule(topRuleId, 5, {
       bgColor: "#fce8e6",
     }, range, false)).toBe(true);
     expect(engine.getState().sheets[sheetId].conditionalFormats?.[0]?.stopIfTrue).toBeUndefined();
@@ -301,8 +301,8 @@ describe("conditional formatting", () => {
       const sheetId = activeSheetId(session);
 
       engine.setCellInput(sheetId, 0, 0, "5");
-      session.setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
-      expect(session.addCellValueConditionalFormatRule(condition, { bgColor: "#fce8e6" })).toBe(true);
+      session.selection.setRange({ row: 0, col: 0 }, { row: 0, col: 0 });
+      expect(session.conditionalFormats.addCellValueRule(condition, { bgColor: "#fce8e6" })).toBe(true);
       expect(effectiveFormat(engine, session, 0, 0)?.bgColor, name).toBe(
         expected ? "#fce8e6" : undefined,
       );
@@ -314,8 +314,8 @@ describe("conditional formatting", () => {
     const sheetId = activeSheetId(session);
 
     engine.setCellInput(sheetId, 0, 0, "7");
-    session.setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
-    expect(session.addCellValueConditionalFormatRule(
+    session.selection.setRange({ row: 0, col: 0 }, { row: 0, col: 0 });
+    expect(session.conditionalFormats.addCellValueRule(
       { type: "cellValue", operator: "between", value: 10, value2: 5 },
       { bgColor: "#fce8e6" },
     )).toBe(true);
@@ -337,9 +337,9 @@ describe("conditional formatting", () => {
     engine.setCellInput(sheetId, 1, 0, "7");
     engine.setCellInput(sheetId, 0, 1, "4");
     engine.setCellInput(sheetId, 1, 1, "6");
-    session.setSelection({ row: 0, col: 0 }, { row: 1, col: 0 });
+    session.selection.setRange({ row: 0, col: 0 }, { row: 1, col: 0 });
 
-    expect(session.addCellValueConditionalFormatRule(
+    expect(session.conditionalFormats.addCellValueRule(
       {
         type: "cellValue",
         operator: "greaterThan",
@@ -367,9 +367,9 @@ describe("conditional formatting", () => {
     engine.setCellInput(sheetId, 1, 1, "6");
     engine.setCellInput(sheetId, 0, 2, "10");
     engine.setCellInput(sheetId, 1, 2, "8");
-    session.setSelection({ row: 0, col: 0 }, { row: 1, col: 0 });
+    session.selection.setRange({ row: 0, col: 0 }, { row: 1, col: 0 });
 
-    expect(session.addCellValueConditionalFormatRule(
+    expect(session.conditionalFormats.addCellValueRule(
       {
         type: "cellValue",
         operator: "between",
@@ -397,9 +397,9 @@ describe("conditional formatting", () => {
       sheetId,
       start: { row: 0, col: 1 },
     })).toBe(true);
-    session.setSelection({ row: 0, col: 0 }, { row: 1, col: 0 });
+    session.selection.setRange({ row: 0, col: 0 }, { row: 1, col: 0 });
 
-    expect(session.addCellValueConditionalFormatRule(
+    expect(session.conditionalFormats.addCellValueRule(
       {
         type: "cellValue",
         operator: "greaterThan",
@@ -407,7 +407,7 @@ describe("conditional formatting", () => {
       },
       { bgColor: "#fce8e6" },
     )).toBe(true);
-    expect(session.addCellValueConditionalFormatRule(
+    expect(session.conditionalFormats.addCellValueRule(
       {
         type: "cellValue",
         operator: "greaterThan",
@@ -432,9 +432,9 @@ describe("conditional formatting", () => {
     engine.setCellInput(sheetId, 1, 0, "9");
     engine.setCellInput(sheetId, 0, 1, "5");
     engine.setCellInput(sheetId, 1, 1, "10");
-    session.setSelection({ row: 0, col: 0 }, { row: 1, col: 0 });
+    session.selection.setRange({ row: 0, col: 0 }, { row: 1, col: 0 });
 
-    expect(session.addCellValueConditionalFormatRule(
+    expect(session.conditionalFormats.addCellValueRule(
       {
         type: "cellValue",
         operator: "greaterThan",
@@ -442,7 +442,7 @@ describe("conditional formatting", () => {
       },
       { bgColor: "#fce8e6" },
     )).toBe(true);
-    expect(session.addCellValueConditionalFormatRule(
+    expect(session.conditionalFormats.addCellValueRule(
       {
         type: "cellValue",
         operator: "greaterThan",
@@ -463,13 +463,13 @@ describe("conditional formatting", () => {
     const sheetId = activeSheetId(session);
 
     engine.setCellInput(sheetId, 0, 0, "7");
-    session.setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
+    session.selection.setRange({ row: 0, col: 0 }, { row: 0, col: 0 });
 
-    expect(session.addConditionalFormatRule(
+    expect(session.conditionalFormats.addRule(
       { type: "formula", formula: "=A1>" },
       { bgColor: "#fce8e6" },
     )).toBe(false);
-    expect(session.addCellValueConditionalFormatRule(
+    expect(session.conditionalFormats.addCellValueRule(
       {
         type: "cellValue",
         operator: "greaterThan",
@@ -488,15 +488,15 @@ describe("conditional formatting", () => {
     });
     const sheetId = activeSheetId(session);
 
-    const ranges = session.parseConditionalFormatRangeText("A1:B2; C3", ";");
+    const ranges = session.conditionalFormats.parseRangeText("A1:B2; C3", ";");
     expect(ranges).toEqual([
       { start: { row: 0, col: 0 }, end: { row: 1, col: 1 } },
       { start: { row: 2, col: 2 }, end: { row: 2, col: 2 } },
     ]);
-    expect(session.formatConditionalFormatRanges(ranges ?? [], ";")).toBe("A1:B2; C3");
-    expect(session.parseConditionalFormatRangeText("A1; Z99", ";")).toBeNull();
+    expect(session.conditionalFormats.formatRanges(ranges ?? [], ";")).toBe("A1:B2; C3");
+    expect(session.conditionalFormats.parseRangeText("A1; Z99", ";")).toBeNull();
 
-    const rangeRefs = session.getConditionalFormatRangeHighlightRefs(ranges);
+    const rangeRefs = session.conditionalFormats.getRangeHighlightRefs(ranges);
     expect(rangeRefs[0]).toMatchObject({
       label: "A1:B2",
       cells: [
@@ -524,21 +524,21 @@ describe("conditional formatting", () => {
       ],
     });
 
-    expect(session.getFormulaArgumentSeparator()).toBe(";");
-    expect(session.normalizeConditionalFormulaInputForUi("SOMME(A1;1,5)")).toBe("=SUM(A1,1.5)");
-    expect(session.localizeConditionalFormulaForUi("=SUM(A1,1.5)")).toBe("=SOMME(A1;1,5)");
-    expect(session.isConditionalFormulaOperandInput("=A1")).toBe(true);
-    expect(session.isConditionalFormulaOperandInput("A1")).toBe(false);
-    expect(session.isValidConditionalFormulaOperandInput("=A1")).toBe(true);
+    expect(session.editor.getFormulaArgumentSeparator()).toBe(";");
+    expect(session.conditionalFormats.normalizeFormulaInputForUi("SOMME(A1;1,5)")).toBe("=SUM(A1,1.5)");
+    expect(session.conditionalFormats.localizeFormulaForUi("=SUM(A1,1.5)")).toBe("=SOMME(A1;1,5)");
+    expect(session.conditionalFormats.isFormulaOperandInput("=A1")).toBe(true);
+    expect(session.conditionalFormats.isFormulaOperandInput("A1")).toBe(false);
+    expect(session.conditionalFormats.isValidFormulaOperandInput("=A1")).toBe(true);
 
     expect(engine.defineNamedRange("Sales", {
       sheetId,
       start: { row: 0, col: 0 },
       end: { row: 1, col: 1 },
     })).toBe(true);
-    expect(session.formatConditionalFormulaReferenceRanges(ranges?.slice(0, 1) ?? [], sheetId, ";"))
+    expect(session.conditionalFormats.formatFormulaReferenceRanges(ranges?.slice(0, 1) ?? [], sheetId, ";"))
       .toBe("Sales");
-    const namedRangeRef = session.getConditionalFormulaHighlightRefs("=Sales")
+    const namedRangeRef = session.conditionalFormats.getFormulaHighlightRefs("=Sales")
       .find((ref) => ref.label === "Sales");
     expect(namedRangeRef?.cells).toEqual([
       { row: 0, col: 0 },
@@ -554,7 +554,7 @@ describe("conditional formatting", () => {
       input: "=Sales",
       },
     })).toBe(true);
-    expect(session.getActiveReferenceHighlights().find((ref) => ref.label === "Sales")?.cells)
+    expect(session.referenceHighlights.getActiveHighlights().find((ref) => ref.label === "Sales")?.cells)
       .toEqual([
         { row: 0, col: 0 },
         { row: 0, col: 1 },
@@ -575,7 +575,7 @@ describe("conditional formatting", () => {
       },
     })).toBe(false);
 
-    const inserted = session.startConditionalFormulaReferenceEdit({
+    const inserted = session.conditionalFormats.startFormulaReferenceEdit({
       value: "7",
       label: "B2",
       selectionStart: 1,
@@ -587,7 +587,7 @@ describe("conditional formatting", () => {
     });
     expect(inserted.value).toBe("=B2");
 
-    const replaced = session.startConditionalFormulaReferenceEdit({
+    const replaced = session.conditionalFormats.startFormulaReferenceEdit({
       value: inserted.value,
       label: "B2:C3",
       selectionStart: inserted.cursor,
@@ -610,11 +610,14 @@ describe("conditional formatting", () => {
     });
     const sheetId = activeSheetId(session);
 
-    session.rememberCustomColor("#ABCDEF");
-    session.setSelection({ row: 0, col: 0 }, { row: 1, col: 1 });
-    expect(session.addGreaterThanConditionalFormatRule(5, { bgColor: "#fce8e6" })).toBe(true);
+    session.toolbar.executeCustomColorCommand({
+      kind: "rememberCustomColor",
+      color: "#ABCDEF",
+    });
+    session.selection.setRange({ row: 0, col: 0 }, { row: 1, col: 1 });
+    expect(session.conditionalFormats.addGreaterThanRule(5, { bgColor: "#fce8e6" })).toBe(true);
 
-    const panelModel = session.getConditionalFormatPanelViewModel();
+    const panelModel = session.conditionalFormats.getPanelViewModel();
     expect(panelModel).toMatchObject({
       customColors: ["#abcdef"],
       formatSettings: {
@@ -630,7 +633,7 @@ describe("conditional formatting", () => {
     expect(panelModel.allRules).toBe(engine.getState().sheets[sheetId].conditionalFormats);
     expect(panelModel.allRules).toHaveLength(1);
 
-    let selectionModel = session.getConditionalFormatSelectionViewModel(";");
+    let selectionModel = session.conditionalFormats.getSelectionViewModel(";");
     expect(selectionModel).toEqual({
       activeSheetId: sheetId,
       rulesMenuAvailability: {
@@ -641,8 +644,8 @@ describe("conditional formatting", () => {
       selectionRanges: session.getState().selection.ranges,
     });
 
-    session.setSelection({ row: 4, col: 4 }, { row: 4, col: 4 });
-    selectionModel = session.getConditionalFormatSelectionViewModel(";");
+    session.selection.setRange({ row: 4, col: 4 }, { row: 4, col: 4 });
+    selectionModel = session.conditionalFormats.getSelectionViewModel(";");
     expect(selectionModel.rulesMenuAvailability).toEqual({
       clearAll: true,
       clearSelected: false,
@@ -656,9 +659,9 @@ describe("conditional formatting", () => {
 
     engine.setCellInput(sheetId, 0, 0, "Project Alpha");
     engine.setCellInput(sheetId, 0, 1, "alpha");
-    session.setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
+    session.selection.setRange({ row: 0, col: 0 }, { row: 0, col: 0 });
 
-    expect(session.addConditionalFormatRule(
+    expect(session.conditionalFormats.addRule(
       {
         type: "text",
         operator: "contains",
@@ -756,8 +759,8 @@ describe("conditional formatting", () => {
       if (input !== undefined) {
         engine.setCellInput(sheetId, 0, 0, input);
       }
-      session.setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
-      expect(session.addConditionalFormatRule(condition, { bgColor: "#fce8e6" })).toBe(true);
+      session.selection.setRange({ row: 0, col: 0 }, { row: 0, col: 0 });
+      expect(session.conditionalFormats.addRule(condition, { bgColor: "#fce8e6" })).toBe(true);
       expect(effectiveFormat(engine, session, 0, 0)?.bgColor, name).toBe(
         expected ? "#fce8e6" : undefined,
       );
@@ -773,9 +776,9 @@ describe("conditional formatting", () => {
     engine.setCellInput(sheetId, 2, 0, "Beta");
     engine.setCellInput(sheetId, 3, 0, "5");
     engine.setCellInput(sheetId, 4, 0, "5");
-    session.setSelection({ row: 0, col: 0 }, { row: 5, col: 0 });
+    session.selection.setRange({ row: 0, col: 0 }, { row: 5, col: 0 });
 
-    expect(session.addConditionalFormatRule(
+    expect(session.conditionalFormats.addRule(
       { type: "duplicateValues", operator: "duplicate" },
       { bgColor: "#fce8e6" },
     )).toBe(true);
@@ -787,7 +790,7 @@ describe("conditional formatting", () => {
     expect(effectiveFormat(engine, session, 4, 0)?.bgColor).toBe("#fce8e6");
     expect(effectiveFormat(engine, session, 5, 0)?.bgColor).toBeUndefined();
 
-    expect(session.addConditionalFormatRule(
+    expect(session.conditionalFormats.addRule(
       { type: "duplicateValues", operator: "unique" },
       { textColor: "#0b8043" },
     )).toBe(true);
@@ -805,9 +808,9 @@ describe("conditional formatting", () => {
     engine.setCellInput(sheetId, 1, 0, "50");
     engine.setCellInput(sheetId, 2, 0, "100");
     engine.setCellInput(sheetId, 3, 0, "Text");
-    session.setSelection({ row: 0, col: 0 }, { row: 4, col: 0 });
+    session.selection.setRange({ row: 0, col: 0 }, { row: 4, col: 0 });
 
-    expect(session.addConditionalFormatRule(
+    expect(session.conditionalFormats.addRule(
       { type: "colorScale", minColor: "#000", maxColor: "#fff" },
       {},
     )).toBe(true);
@@ -832,9 +835,9 @@ describe("conditional formatting", () => {
 
     engine.setCellInput(sheetId, 0, 0, "5");
     engine.setCellInput(sheetId, 1, 0, "5");
-    session.setSelection({ row: 0, col: 0 }, { row: 1, col: 0 });
+    session.selection.setRange({ row: 0, col: 0 }, { row: 1, col: 0 });
 
-    expect(session.addConditionalFormatRule(
+    expect(session.conditionalFormats.addRule(
       { type: "colorScale", minColor: "#112233", maxColor: "#445566" },
       {},
     )).toBe(true);
@@ -852,9 +855,9 @@ describe("conditional formatting", () => {
     engine.setCellInput(sheetId, 2, 0, "50");
     engine.setCellInput(sheetId, 3, 0, "75");
     engine.setCellInput(sheetId, 4, 0, "100");
-    session.setSelection({ row: 0, col: 0 }, { row: 4, col: 0 });
+    session.selection.setRange({ row: 0, col: 0 }, { row: 4, col: 0 });
 
-    expect(session.addConditionalFormatRule(
+    expect(session.conditionalFormats.addRule(
       {
         type: "colorScale",
         minColor: "#000",
@@ -889,9 +892,9 @@ describe("conditional formatting", () => {
     engine.setCellInput(sheetId, 2, 0, "50");
     engine.setCellInput(sheetId, 3, 0, "75");
     engine.setCellInput(sheetId, 4, 0, "100");
-    session.setSelection({ row: 0, col: 0 }, { row: 4, col: 0 });
+    session.selection.setRange({ row: 0, col: 0 }, { row: 4, col: 0 });
 
-    expect(session.addConditionalFormatRule(
+    expect(session.conditionalFormats.addRule(
       {
         type: "colorScale",
         minColor: "#000",
@@ -926,9 +929,9 @@ describe("conditional formatting", () => {
     engine.setCellInput(sheetId, 2, 0, "100");
     engine.setCellInput(sheetId, 0, 1, "25");
     engine.setCellInput(sheetId, 0, 2, "75");
-    session.setSelection({ row: 0, col: 0 }, { row: 2, col: 0 });
+    session.selection.setRange({ row: 0, col: 0 }, { row: 2, col: 0 });
 
-    expect(session.addConditionalFormatRule(
+    expect(session.conditionalFormats.addRule(
       {
         type: "colorScale",
         minColor: "#000",
@@ -949,9 +952,9 @@ describe("conditional formatting", () => {
     const sheetId = activeSheetId(session);
 
     engine.setCellInput(sheetId, 0, 0, "0");
-    session.setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
+    session.selection.setRange({ row: 0, col: 0 }, { row: 0, col: 0 });
 
-    expect(session.addConditionalFormatRule(
+    expect(session.conditionalFormats.addRule(
       {
         type: "colorScale",
         minColor: "#000",
@@ -962,7 +965,7 @@ describe("conditional formatting", () => {
     )).toBe(false);
     expect(engine.getState().sheets[sheetId].conditionalFormats ?? []).toEqual([]);
 
-    expect(session.addConditionalFormatRule(
+    expect(session.conditionalFormats.addRule(
       {
         type: "colorScale",
         minColor: "#000",
@@ -971,7 +974,7 @@ describe("conditional formatting", () => {
       },
       {},
     )).toBe(false);
-    expect(session.addConditionalFormatRule(
+    expect(session.conditionalFormats.addRule(
       {
         type: "colorScale",
         minColor: "#000",
@@ -992,9 +995,9 @@ describe("conditional formatting", () => {
     engine.setCellInput(sheetId, 2, 0, "50");
     engine.setCellInput(sheetId, 3, 0, "75");
     engine.setCellInput(sheetId, 4, 0, "100");
-    session.setSelection({ row: 0, col: 0 }, { row: 4, col: 0 });
+    session.selection.setRange({ row: 0, col: 0 }, { row: 4, col: 0 });
 
-    expect(session.addConditionalFormatRule(
+    expect(session.conditionalFormats.addRule(
       {
         type: "colorScale",
         minColor: "#000",
@@ -1028,9 +1031,9 @@ describe("conditional formatting", () => {
     engine.setCellInput(sheetId, 3, 0, "75");
     engine.setCellInput(sheetId, 4, 0, "100");
     engine.setCellInput(sheetId, 0, 1, "25");
-    session.setSelection({ row: 0, col: 0 }, { row: 4, col: 0 });
+    session.selection.setRange({ row: 0, col: 0 }, { row: 4, col: 0 });
 
-    expect(session.addConditionalFormatRule(
+    expect(session.conditionalFormats.addRule(
       {
         type: "colorScale",
         minColor: "#000",
@@ -1065,9 +1068,9 @@ describe("conditional formatting", () => {
     engine.setCellInput(sheetId, 3, 0, "100");
     engine.setCellInput(sheetId, 4, 0, "-20");
     engine.setCellInput(sheetId, 5, 0, "Text");
-    session.setSelection({ row: 0, col: 0 }, { row: 5, col: 0 });
+    session.selection.setRange({ row: 0, col: 0 }, { row: 5, col: 0 });
 
-    expect(session.addConditionalFormatRule(
+    expect(session.conditionalFormats.addRule(
       { type: "dataBar", color: "#4f86f7" },
       {},
     )).toBe(true);
@@ -1131,9 +1134,9 @@ describe("conditional formatting", () => {
     engine.setCellInput(sheetId, 3, 0, "100");
     engine.setCellInput(sheetId, 0, 1, "25");
     engine.setCellInput(sheetId, 0, 2, "75");
-    session.setSelection({ row: 0, col: 0 }, { row: 3, col: 0 });
+    session.selection.setRange({ row: 0, col: 0 }, { row: 3, col: 0 });
 
-    expect(session.addConditionalFormatRule(
+    expect(session.conditionalFormats.addRule(
       {
         type: "dataBar",
         color: "#34a853",
@@ -1179,9 +1182,9 @@ describe("conditional formatting", () => {
     engine.setCellInput(sheetId, 2, 0, "0");
     engine.setCellInput(sheetId, 3, 0, "50");
     engine.setCellInput(sheetId, 4, 0, "100");
-    session.setSelection({ row: 0, col: 0 }, { row: 4, col: 0 });
+    session.selection.setRange({ row: 0, col: 0 }, { row: 4, col: 0 });
 
-    expect(session.addConditionalFormatRule(
+    expect(session.conditionalFormats.addRule(
       {
         type: "dataBar",
         color: "#4f86f7",
@@ -1237,9 +1240,9 @@ describe("conditional formatting", () => {
     const sheetId = activeSheetId(session);
 
     engine.setCellInput(sheetId, 0, 0, "1");
-    session.setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
+    session.selection.setRange({ row: 0, col: 0 }, { row: 0, col: 0 });
 
-    expect(session.addConditionalFormatRule(
+    expect(session.conditionalFormats.addRule(
       {
         type: "dataBar",
         color: "#4f86f7",
@@ -1247,7 +1250,7 @@ describe("conditional formatting", () => {
       },
       {},
     )).toBe(false);
-    expect(session.addConditionalFormatRule(
+    expect(session.conditionalFormats.addRule(
       {
         type: "dataBar",
         color: "#4f86f7",
@@ -1255,11 +1258,11 @@ describe("conditional formatting", () => {
       },
       {},
     )).toBe(false);
-    expect(session.addConditionalFormatRule(
+    expect(session.conditionalFormats.addRule(
       { type: "dataBar", color: "not-a-color" },
       {},
     )).toBe(false);
-    expect(session.addConditionalFormatRule(
+    expect(session.conditionalFormats.addRule(
       { type: "dataBar", color: "#4f86f7", negativeColor: "not-a-color" },
       {},
     )).toBe(false);
@@ -1275,9 +1278,9 @@ describe("conditional formatting", () => {
     engine.setCellInput(sheetId, 2, 0, "90");
     engine.setCellInput(sheetId, 3, 0, "80");
     engine.setCellInput(sheetId, 4, 0, "Text");
-    session.setSelection({ row: 0, col: 0 }, { row: 4, col: 0 });
+    session.selection.setRange({ row: 0, col: 0 }, { row: 4, col: 0 });
 
-    expect(session.addConditionalFormatRule(
+    expect(session.conditionalFormats.addRule(
       { type: "rankedValues", direction: "top", mode: "count", value: 2 },
       { bgColor: "#fce8e6" },
     )).toBe(true);
@@ -1298,9 +1301,9 @@ describe("conditional formatting", () => {
     engine.setCellInput(sheetId, 2, 0, "2");
     engine.setCellInput(sheetId, 3, 0, "3");
     engine.setCellInput(sheetId, 4, 0, "4");
-    session.setSelection({ row: 0, col: 0 }, { row: 4, col: 0 });
+    session.selection.setRange({ row: 0, col: 0 }, { row: 4, col: 0 });
 
-    expect(session.addConditionalFormatRule(
+    expect(session.conditionalFormats.addRule(
       { type: "rankedValues", direction: "bottom", mode: "percent", value: 40 },
       { textColor: "#0b8043" },
     )).toBe(true);
@@ -1315,11 +1318,11 @@ describe("conditional formatting", () => {
   it("rejects invalid ranked value conditional format rules", () => {
     const { session } = createHarness();
 
-    expect(session.addConditionalFormatRule(
+    expect(session.conditionalFormats.addRule(
       { type: "rankedValues", direction: "top", mode: "count", value: 0 },
       { bgColor: "#fce8e6" },
     )).toBe(false);
-    expect(session.addConditionalFormatRule(
+    expect(session.conditionalFormats.addRule(
       { type: "rankedValues", direction: "bottom", mode: "percent", value: 101 },
       { bgColor: "#fce8e6" },
     )).toBe(false);
@@ -1347,16 +1350,16 @@ describe("conditional formatting", () => {
         engine.setCellInput(sheetId, 2, 0, "3");
         engine.setCellInput(sheetId, 3, 0, "4");
         engine.setCellInput(sheetId, 4, 0, "Text");
-        session.setSelection({ row: 0, col: 0 }, { row: 4, col: 0 });
+        session.selection.setRange({ row: 0, col: 0 }, { row: 4, col: 0 });
       } else {
         engine.setCellInput(sheetId, 0, 0, "1");
         engine.setCellInput(sheetId, 1, 0, "2");
         engine.setCellInput(sheetId, 2, 0, "3");
         engine.setCellInput(sheetId, 3, 0, "Text");
-        session.setSelection({ row: 0, col: 0 }, { row: 3, col: 0 });
+        session.selection.setRange({ row: 0, col: 0 }, { row: 3, col: 0 });
       }
 
-      expect(session.addConditionalFormatRule(
+      expect(session.conditionalFormats.addRule(
         { type: "averageValues", operator },
         { bgColor: "#fce8e6" },
       )).toBe(true);
@@ -1374,9 +1377,9 @@ describe("conditional formatting", () => {
     const sheetId = activeSheetId(session);
 
     engine.setCellInput(sheetId, 0, 0, "Text");
-    session.setSelection({ row: 0, col: 0 }, { row: 1, col: 0 });
+    session.selection.setRange({ row: 0, col: 0 }, { row: 1, col: 0 });
 
-    expect(session.addConditionalFormatRule(
+    expect(session.conditionalFormats.addRule(
       { type: "averageValues", operator: "aboveAverage" },
       { bgColor: "#fce8e6" },
     )).toBe(true);
@@ -1390,9 +1393,9 @@ describe("conditional formatting", () => {
 
     engine.setCellInput(sheetId, 0, 0, "4");
     engine.setCellInput(sheetId, 1, 0, "8");
-    session.setSelection({ row: 0, col: 0 }, { row: 1, col: 0 });
+    session.selection.setRange({ row: 0, col: 0 }, { row: 1, col: 0 });
 
-    expect(session.addConditionalFormatRule(
+    expect(session.conditionalFormats.addRule(
       { type: "formula", formula: "=A1>5" },
       { bgColor: "#fce8e6" },
     )).toBe(true);
@@ -1411,9 +1414,9 @@ describe("conditional formatting", () => {
 
     engine.setCellInput(sheetId, 0, 0, "Done");
     engine.setCellInput(sheetId, 1, 0, "Todo");
-    session.setSelection({ row: 0, col: 0 }, { row: 1, col: 2 });
+    session.selection.setRange({ row: 0, col: 0 }, { row: 1, col: 2 });
 
-    expect(session.addConditionalFormatRule(
+    expect(session.conditionalFormats.addRule(
       { type: "formula", formula: '=$A1="Done"' },
       { bgColor: "#fce8e6" },
     )).toBe(true);
@@ -1429,9 +1432,9 @@ describe("conditional formatting", () => {
     const sheetId = activeSheetId(session);
 
     engine.setCellInput(sheetId, 0, 0, "8");
-    session.setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
+    session.selection.setRange({ row: 0, col: 0 }, { row: 0, col: 0 });
 
-    expect(session.addConditionalFormatRule(
+    expect(session.conditionalFormats.addRule(
       { type: "formula", formula: "=1/0" },
       { bgColor: "#fce8e6" },
     )).toBe(true);
@@ -1482,8 +1485,8 @@ describe("conditional formatting", () => {
       const sheetId = activeSheetId(session);
 
       engine.setCellInput(sheetId, 0, 0, "2026-04-28 13:30");
-      session.setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
-      expect(session.addConditionalFormatRule(condition, { bgColor: "#fce8e6" })).toBe(true);
+      session.selection.setRange({ row: 0, col: 0 }, { row: 0, col: 0 });
+      expect(session.conditionalFormats.addRule(condition, { bgColor: "#fce8e6" })).toBe(true);
       expect(effectiveFormat(engine, session, 0, 0)?.bgColor, name).toBe(
         expected ? "#fce8e6" : undefined,
       );
@@ -1495,9 +1498,9 @@ describe("conditional formatting", () => {
     const sheetId = activeSheetId(session);
 
     engine.setCellInput(sheetId, 0, 0, "2026-04-28");
-    session.setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
+    session.selection.setRange({ row: 0, col: 0 }, { row: 0, col: 0 });
 
-    expect(session.addConditionalFormatRule(
+    expect(session.conditionalFormats.addRule(
       {
         type: "date",
         operator: "dateAfter",
@@ -1546,9 +1549,9 @@ describe("conditional formatting", () => {
       for (const [row, input] of inputs.entries()) {
         engine.setCellInput(sheetId, row, 0, input);
       }
-      session.setSelection({ row: 0, col: 0 }, { row: inputs.length - 1, col: 0 });
+      session.selection.setRange({ row: 0, col: 0 }, { row: inputs.length - 1, col: 0 });
 
-      expect(session.addConditionalFormatRule(
+      expect(session.conditionalFormats.addRule(
         { type: "date", operator },
         { bgColor: "#fce8e6" },
       )).toBe(true);
@@ -1567,9 +1570,9 @@ describe("conditional formatting", () => {
 
     engine.setCellInput(sheetId, 0, 0, "2026-04-26");
     engine.setCellInput(sheetId, 1, 0, "2026-04-27");
-    session.setSelection({ row: 0, col: 0 }, { row: 1, col: 0 });
+    session.selection.setRange({ row: 0, col: 0 }, { row: 1, col: 0 });
 
-    expect(session.addConditionalFormatRule(
+    expect(session.conditionalFormats.addRule(
       { type: "date", operator: "thisWeek" },
       { bgColor: "#fce8e6" },
     )).toBe(true);
@@ -1583,39 +1586,39 @@ describe("conditional formatting", () => {
     const sheetId = activeSheetId(session);
 
     engine.setCellInput(sheetId, 0, 0, "9");
-    session.setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
-    session.addGreaterThanConditionalFormatRule(5, { bgColor: "#fce8e6" });
+    session.selection.setRange({ row: 0, col: 0 }, { row: 0, col: 0 });
+    session.conditionalFormats.addGreaterThanRule(5, { bgColor: "#fce8e6" });
     const firstRuleId = engine.getState().sheets[sheetId].conditionalFormats?.[0]?.id;
-    session.addGreaterThanConditionalFormatRule(3, { bgColor: "#d7f4df" });
+    session.conditionalFormats.addGreaterThanRule(3, { bgColor: "#d7f4df" });
     const secondRuleId = engine.getState().sheets[sheetId].conditionalFormats?.[0]?.id;
 
     if (!firstRuleId || !secondRuleId) throw new Error("Expected rule ids");
     expect(effectiveFormat(engine, session, 0, 0)?.bgColor).toBe("#d7f4df");
 
-    expect(session.moveConditionalFormatRule(secondRuleId, "down")).toBe(true);
+    expect(session.conditionalFormats.moveRule(secondRuleId, "down")).toBe(true);
     expect(engine.getState().sheets[sheetId].conditionalFormats?.map((rule) => rule.id)).toEqual([
       firstRuleId,
       secondRuleId,
     ]);
     expect(effectiveFormat(engine, session, 0, 0)?.bgColor).toBe("#fce8e6");
 
-    expect(session.updateGreaterThanConditionalFormatRule(firstRuleId, 10, {
+    expect(session.conditionalFormats.updateGreaterThanRule(firstRuleId, 10, {
       bgColor: "#fff4cc",
     })).toBe(true);
     expect(effectiveFormat(engine, session, 0, 0)?.bgColor).toBe("#d7f4df");
 
-    session.undo();
+    session.toolbar.executeHistoryClipboardCommand({ kind: "undo" });
     expect(effectiveFormat(engine, session, 0, 0)?.bgColor).toBe("#fce8e6");
-    session.redo();
+    session.toolbar.executeHistoryClipboardCommand({ kind: "redo" });
     expect(effectiveFormat(engine, session, 0, 0)?.bgColor).toBe("#d7f4df");
 
-    expect(session.deleteConditionalFormatRule(secondRuleId)).toBe(true);
+    expect(session.conditionalFormats.deleteRule(secondRuleId)).toBe(true);
     expect(engine.getState().sheets[sheetId].conditionalFormats?.map((rule) => rule.id)).toEqual([
       firstRuleId,
     ]);
     expect(effectiveFormat(engine, session, 0, 0)?.bgColor).toBeUndefined();
 
-    session.undo();
+    session.toolbar.executeHistoryClipboardCommand({ kind: "undo" });
     expect(engine.getState().sheets[sheetId].conditionalFormats?.map((rule) => rule.id)).toEqual([
       firstRuleId,
       secondRuleId,
@@ -1628,8 +1631,8 @@ describe("conditional formatting", () => {
     const sheetId = activeSheetId(session);
 
     engine.setCellInput(sheetId, 0, 0, "9");
-    session.setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
-    expect(session.addGreaterThanConditionalFormatRule(5, {
+    session.selection.setRange({ row: 0, col: 0 }, { row: 0, col: 0 });
+    expect(session.conditionalFormats.addGreaterThanRule(5, {
       bgColor: "#fce8e6",
       italic: true,
     }, undefined, true)).toBe(true);
@@ -1637,7 +1640,7 @@ describe("conditional formatting", () => {
     const sourceRule = engine.getState().sheets[sheetId].conditionalFormats?.[0];
     if (!sourceRule) throw new Error("Expected source rule");
 
-    expect(session.duplicateConditionalFormatRule(sourceRule.id)).toBe(true);
+    expect(session.conditionalFormats.duplicateRule(sourceRule.id)).toBe(true);
     const rules = engine.getState().sheets[sheetId].conditionalFormats ?? [];
     expect(rules).toHaveLength(2);
     expect(rules[0].id).toBe(sourceRule.id);
@@ -1647,9 +1650,9 @@ describe("conditional formatting", () => {
     expect(rules[1].ranges).toEqual(sourceRule.ranges);
     expect(rules[1].stopIfTrue).toBe(true);
 
-    session.undo();
+    session.toolbar.executeHistoryClipboardCommand({ kind: "undo" });
     expect(engine.getState().sheets[sheetId].conditionalFormats).toHaveLength(1);
-    session.redo();
+    session.toolbar.executeHistoryClipboardCommand({ kind: "redo" });
     expect(engine.getState().sheets[sheetId].conditionalFormats).toHaveLength(2);
   });
 
@@ -1659,9 +1662,9 @@ describe("conditional formatting", () => {
 
     engine.setCellInput(sheetId, 0, 0, "9");
     engine.setCellInput(sheetId, 0, 1, "9");
-    session.setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
+    session.selection.setRange({ row: 0, col: 0 }, { row: 0, col: 0 });
 
-    expect(session.addGreaterThanConditionalFormatRule(
+    expect(session.conditionalFormats.addGreaterThanRule(
       5,
       { bgColor: "#fce8e6" },
       [{ start: { row: 0, col: 1 }, end: { row: 0, col: 1 } }],
@@ -1672,7 +1675,7 @@ describe("conditional formatting", () => {
     expect(effectiveFormat(engine, session, 0, 0)?.bgColor).toBeUndefined();
     expect(effectiveFormat(engine, session, 0, 1)?.bgColor).toBe("#fce8e6");
 
-    expect(session.updateGreaterThanConditionalFormatRule(
+    expect(session.conditionalFormats.updateGreaterThanRule(
       ruleId,
       5,
       { bgColor: "#d7f4df" },
@@ -1684,7 +1687,7 @@ describe("conditional formatting", () => {
       { start: { row: 0, col: 0 }, end: { row: 0, col: 0 } },
     ]);
 
-    session.undo();
+    session.toolbar.executeHistoryClipboardCommand({ kind: "undo" });
     expect(effectiveFormat(engine, session, 0, 0)?.bgColor).toBeUndefined();
     expect(effectiveFormat(engine, session, 0, 1)?.bgColor).toBe("#fce8e6");
   });
@@ -1693,7 +1696,7 @@ describe("conditional formatting", () => {
     const { engine, session } = createHarness();
     const sheetId = activeSheetId(session);
 
-    expect(session.addGreaterThanConditionalFormatRule(
+    expect(session.conditionalFormats.addGreaterThanRule(
       5,
       { bgColor: "#fce8e6" },
       [{ start: { row: -1, col: 0 }, end: { row: 0, col: 0 } }],
@@ -1706,15 +1709,15 @@ describe("conditional formatting", () => {
     const sheetId = activeSheetId(session);
 
     engine.setCellInput(sheetId, 0, 0, "9");
-    session.setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
-    expect(session.addGreaterThanConditionalFormatRule(5, { bgColor: "#fce8e6" })).toBe(true);
+    session.selection.setRange({ row: 0, col: 0 }, { row: 0, col: 0 });
+    expect(session.conditionalFormats.addGreaterThanRule(5, { bgColor: "#fce8e6" })).toBe(true);
     expect(effectiveFormat(engine, session, 0, 0)?.bgColor).toBe("#fce8e6");
 
-    expect(session.clearSelectedConditionalFormatRules()).toBe(true);
+    expect(session.conditionalFormats.clearSelectedRules()).toBe(true);
     expect(engine.getState().sheets[sheetId].conditionalFormats ?? []).toEqual([]);
     expect(effectiveFormat(engine, session, 0, 0)?.bgColor).toBeUndefined();
 
-    session.undo();
+    session.toolbar.executeHistoryClipboardCommand({ kind: "undo" });
     expect(engine.getState().sheets[sheetId].conditionalFormats).toHaveLength(1);
     expect(effectiveFormat(engine, session, 0, 0)?.bgColor).toBe("#fce8e6");
   });
@@ -1729,14 +1732,14 @@ describe("conditional formatting", () => {
       }
     }
 
-    expect(session.addGreaterThanConditionalFormatRule(
+    expect(session.conditionalFormats.addGreaterThanRule(
       5,
       { bgColor: "#fce8e6" },
       [{ start: { row: 0, col: 0 }, end: { row: 2, col: 2 } }],
     )).toBe(true);
 
-    session.setSelection({ row: 1, col: 1 }, { row: 1, col: 1 });
-    expect(session.clearSelectedConditionalFormatRules()).toBe(true);
+    session.selection.setRange({ row: 1, col: 1 }, { row: 1, col: 1 });
+    expect(session.conditionalFormats.clearSelectedRules()).toBe(true);
 
     expect(engine.getState().sheets[sheetId].conditionalFormats?.[0]?.ranges).toEqual([
       { start: { row: 0, col: 0 }, end: { row: 0, col: 2 } },
@@ -1758,7 +1761,7 @@ describe("conditional formatting", () => {
     engine.setCellInput(sheetId, 0, 2, "9");
     engine.setCellInput(sheetId, 1, 2, "9");
 
-    expect(session.addGreaterThanConditionalFormatRule(
+    expect(session.conditionalFormats.addGreaterThanRule(
       5,
       { bgColor: "#fce8e6" },
       [
@@ -1767,8 +1770,8 @@ describe("conditional formatting", () => {
       ],
     )).toBe(true);
 
-    session.setSelection({ row: 0, col: 0 }, { row: 1, col: 0 });
-    expect(session.clearSelectedConditionalFormatRules()).toBe(true);
+    session.selection.setRange({ row: 0, col: 0 }, { row: 1, col: 0 });
+    expect(session.conditionalFormats.clearSelectedRules()).toBe(true);
 
     expect(engine.getState().sheets[sheetId].conditionalFormats?.[0]?.ranges).toEqual([
       { start: { row: 0, col: 2 }, end: { row: 1, col: 2 } },
@@ -1782,16 +1785,16 @@ describe("conditional formatting", () => {
     const sheetId = activeSheetId(session);
 
     engine.setCellInput(sheetId, 0, 0, "9");
-    session.setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
-    expect(session.addGreaterThanConditionalFormatRule(5, { bgColor: "#fce8e6" })).toBe(true);
-    expect(session.addGreaterThanConditionalFormatRule(3, { textColor: "#0b8043" })).toBe(true);
+    session.selection.setRange({ row: 0, col: 0 }, { row: 0, col: 0 });
+    expect(session.conditionalFormats.addGreaterThanRule(5, { bgColor: "#fce8e6" })).toBe(true);
+    expect(session.conditionalFormats.addGreaterThanRule(3, { textColor: "#0b8043" })).toBe(true);
 
-    expect(session.clearAllConditionalFormatRules()).toBe(true);
+    expect(session.conditionalFormats.clearAllRules()).toBe(true);
     expect(engine.getState().sheets[sheetId].conditionalFormats ?? []).toEqual([]);
     expect(effectiveFormat(engine, session, 0, 0)?.bgColor).toBeUndefined();
     expect(effectiveFormat(engine, session, 0, 0)?.textColor).toBeUndefined();
 
-    session.undo();
+    session.toolbar.executeHistoryClipboardCommand({ kind: "undo" });
     expect(engine.getState().sheets[sheetId].conditionalFormats).toHaveLength(2);
   });
 
@@ -1801,9 +1804,9 @@ describe("conditional formatting", () => {
 
     engine.setCellInput(sheetId, 1, 1, "Done");
     engine.setCellInput(sheetId, 2, 1, "Todo");
-    session.setSelection({ row: 1, col: 0 }, { row: 2, col: 0 });
+    session.selection.setRange({ row: 1, col: 0 }, { row: 2, col: 0 });
 
-    expect(session.addConditionalFormatRule(
+    expect(session.conditionalFormats.addRule(
       { type: "formula", formula: '=$B2="Done"' },
       { bgColor: "#fce8e6" },
     )).toBe(true);
@@ -1833,9 +1836,9 @@ describe("conditional formatting", () => {
     engine.setCellInput(sheetId, 1, 0, "2");
     engine.setCellInput(sheetId, 0, 1, "1");
     engine.setCellInput(sheetId, 1, 1, "3");
-    session.setSelection({ row: 0, col: 0 }, { row: 1, col: 0 });
+    session.selection.setRange({ row: 0, col: 0 }, { row: 1, col: 0 });
 
-    expect(session.addConditionalFormatRule(
+    expect(session.conditionalFormats.addRule(
       {
         type: "cellValue",
         operator: "greaterThan",
@@ -1866,9 +1869,9 @@ describe("conditional formatting", () => {
     const { engine, session } = createHarness();
     const sheetId = activeSheetId(session);
 
-    session.setSelection({ row: 0, col: 0 }, { row: 1, col: 0 });
+    session.selection.setRange({ row: 0, col: 0 }, { row: 1, col: 0 });
 
-    expect(session.addConditionalFormatRule(
+    expect(session.conditionalFormats.addRule(
       {
         type: "colorScale",
         minColor: "#f8696b",
@@ -1878,7 +1881,7 @@ describe("conditional formatting", () => {
       },
       {},
     )).toBe(true);
-    expect(session.addConditionalFormatRule(
+    expect(session.conditionalFormats.addRule(
       {
         type: "dataBar",
         color: "#4f86f7",
@@ -1920,12 +1923,12 @@ describe("conditional formatting", () => {
     const sheet1Id = activeSheetId(session);
 
     engine.setCellInput(sheet1Id, 0, 0, "1");
-    session.addSheet();
+    session.sheets.addSheet();
     const sheet2Id = activeSheetId(session);
 
     engine.setCellInput(sheet2Id, 0, 0, "x");
-    session.setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
-    expect(session.addConditionalFormatRule(
+    session.selection.setRange({ row: 0, col: 0 }, { row: 0, col: 0 });
+    expect(session.conditionalFormats.addRule(
       { type: "formula", formula: "=Sheet1!A1>0" },
       { bgColor: "#fce8e6" },
     )).toBe(true);
@@ -1954,8 +1957,8 @@ describe("conditional formatting", () => {
     const sheetId = activeSheetId(session);
 
     engine.setCellInput(sheetId, 0, 0, "7");
-    session.setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
-    session.addGreaterThanConditionalFormatRule(5, { bgColor: "#fce8e6" });
+    session.selection.setRange({ row: 0, col: 0 }, { row: 0, col: 0 });
+    session.conditionalFormats.addGreaterThanRule(5, { bgColor: "#fce8e6" });
 
     if (!saved) throw new Error("Expected conditional formatting state to be persisted");
     const savedState = saved;

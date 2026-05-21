@@ -80,8 +80,8 @@ describe("SpreadsheetSession editing lifecycle", () => {
   });
 
   it("starts editing when text is inserted into the active cell", () => {
-    session.insertText("5");
-    session.insertText("0");
+    session.editor.insertText("5");
+    session.editor.insertText("0");
 
     expect(session.getState().editingCell).toEqual({ row: 0, col: 0 });
     expect(session.getState().editValue).toBe("50");
@@ -90,14 +90,14 @@ describe("SpreadsheetSession editing lifecycle", () => {
       editorSelectionEnd: 2,
     });
 
-    session.commitEdit();
+    session.editor.commitEdit();
     expect(cellValue(engine, session, 0, 0)).toBe(50);
   });
 
   it("replaces the selected editor range when inserting text", () => {
-    session.startEditing("=SUM()");
-    session.setEditorSelection(5, 5);
-    session.insertText("A1");
+    session.editor.startEditing("=SUM()");
+    session.editor.setEditorSelection(5, 5);
+    session.editor.insertText("A1");
 
     expect(session.getState().editValue).toBe("=SUM(A1)");
     expect(session.getState()).toMatchObject({
@@ -107,8 +107,8 @@ describe("SpreadsheetSession editing lifecycle", () => {
   });
 
   it("commits multiline text as a literal string value", () => {
-    session.startEditing("hello");
-    session.insertText("\nworld");
+    session.editor.startEditing("hello");
+    session.editor.insertText("\nworld");
 
     expect(session.getState().editValue).toBe("hello\nworld");
     expect(session.getState()).toMatchObject({
@@ -116,7 +116,7 @@ describe("SpreadsheetSession editing lifecycle", () => {
       editorSelectionEnd: 11,
     });
 
-    session.commitEdit();
+    session.editor.commitEdit();
 
     const cell = engine.getCellData(activeSheetId(session), 0, 0);
     expect(cell?.input).toBe("hello\nworld");
@@ -124,11 +124,11 @@ describe("SpreadsheetSession editing lifecycle", () => {
   });
 
   it("finishes active formula ref insertion before accepting more typed text", () => {
-    session.startEditing("=");
-    session.insertFormulaRef({ row: 0, col: 0 });
+    session.editor.startEditing("=");
+    session.editor.insertFormulaRef({ row: 0, col: 0 });
     expect(session.getState().formulaRefAnchor).toEqual({ row: 0, col: 0 });
 
-    session.insertText("+");
+    session.editor.insertText("+");
     expect(session.getState().formulaRefAnchor).toBeNull();
     expect(session.getState().editValue).toBe("=A1+");
     expect(session.getState()).toMatchObject({
@@ -138,10 +138,10 @@ describe("SpreadsheetSession editing lifecycle", () => {
   });
 
   it("resets logical editor selection when editing is cancelled", () => {
-    session.startEditing("hello");
-    session.setEditorSelection(1, 4);
+    session.editor.startEditing("hello");
+    session.editor.setEditorSelection(1, 4);
 
-    session.cancelEdit();
+    session.editor.cancelEdit();
 
     expect(session.getState().editingCell).toBeNull();
     expect(session.getState()).toMatchObject({
@@ -151,14 +151,14 @@ describe("SpreadsheetSession editing lifecycle", () => {
   });
 
   it("serves formula autocomplete and applies a selected suggestion", () => {
-    session.startEditing("=SU");
-    session.setEditorSelection(3, 3);
+    session.editor.startEditing("=SU");
+    session.editor.setEditorSelection(3, 3);
 
-    const result = session.getFormulaAutocompleteResult();
+    const result = session.editor.getFormulaAutocompleteResult();
     const sumIndex = result?.suggestions.findIndex((suggestion) => suggestion.label === "SUM") ?? -1;
 
     expect(sumIndex).toBeGreaterThanOrEqual(0);
-    expect(session.applyFormulaAutocomplete(sumIndex)).toBe(true);
+    expect(session.editor.applyFormulaAutocomplete(sumIndex)).toBe(true);
     expect(session.getState()).toMatchObject({
       editValue: "=SUM(",
       editorSelectionStart: 5,
@@ -167,36 +167,36 @@ describe("SpreadsheetSession editing lifecycle", () => {
   });
 
   it("owns formula assist selection state", () => {
-    session.startEditing("=SU");
-    session.setEditorSelection(3, 3);
+    session.editor.startEditing("=SU");
+    session.editor.setEditorSelection(3, 3);
 
-    const result = session.getFormulaAutocompleteResult();
+    const result = session.editor.getFormulaAutocompleteResult();
     const sumIndex = result?.suggestions.findIndex((suggestion) => suggestion.label === "SUM") ?? -1;
     expect(sumIndex).toBeGreaterThanOrEqual(0);
 
-    session.setFormulaAutocompleteIndex(sumIndex);
-    expect(session.getFormulaAssistState()).toEqual({
+    session.editor.setFormulaAutocompleteIndex(sumIndex);
+    expect(session.editor.getFormulaAssistState()).toEqual({
       autocompleteIndex: sumIndex,
       signatureOptionIndex: -1,
     });
-    expect(session.getFormulaAssistModel().autocomplete).toMatchObject({
+    expect(session.editor.getFormulaAssistModel().autocomplete).toMatchObject({
       activeIndex: sumIndex,
       result,
     });
 
-    expect(session.applyFormulaAutocomplete()).toBe(true);
+    expect(session.editor.applyFormulaAutocomplete()).toBe(true);
     expect(session.getState()).toMatchObject({
       editValue: "=SUM(",
       formulaAutocompleteIndex: -1,
       formulaSignatureOptionIndex: -1,
     });
 
-    session.setFormulaSignatureOptionIndex(2);
-    expect(session.getFormulaAssistState()).toEqual({
+    session.editor.setFormulaSignatureOptionIndex(2);
+    expect(session.editor.getFormulaAssistState()).toEqual({
       autocompleteIndex: -1,
       signatureOptionIndex: 2,
     });
-    expect(session.getFormulaAssistModel()).toMatchObject({
+    expect(session.editor.getFormulaAssistModel()).toMatchObject({
       argumentSeparator: ",",
       autocomplete: {
         activeIndex: 0,
@@ -204,59 +204,59 @@ describe("SpreadsheetSession editing lifecycle", () => {
       },
     });
 
-    session.setFormulaAutocompleteIndex(0);
-    session.setFormulaSignatureOptionIndex(3);
-    session.setEditorSelection(5, 5, true);
-    expect(session.getFormulaAssistState()).toEqual({
+    session.editor.setFormulaAutocompleteIndex(0);
+    session.editor.setFormulaSignatureOptionIndex(3);
+    session.editor.setEditorSelection(5, 5, true);
+    expect(session.editor.getFormulaAssistState()).toEqual({
       autocompleteIndex: -1,
       signatureOptionIndex: -1,
     });
   });
 
   it("handles formula assist keyboard navigation and apply actions", () => {
-    session.startEditing("=SU");
-    session.setEditorSelection(3, 3);
+    session.editor.startEditing("=SU");
+    session.editor.setEditorSelection(3, 3);
 
-    const result = session.getFormulaAutocompleteResult();
+    const result = session.editor.getFormulaAutocompleteResult();
     expect(result?.suggestions.length).toBeGreaterThan(1);
-    session.setFormulaAutocompleteIndex(0);
+    session.editor.setFormulaAutocompleteIndex(0);
 
-    expect(session.handleFormulaAssistKey({ key: "ArrowDown" })).toBe(true);
-    expect(session.getFormulaAssistState().autocompleteIndex).toBe(1);
-    expect(session.handleFormulaAssistKey({ key: "ArrowUp" })).toBe(true);
-    expect(session.getFormulaAssistState().autocompleteIndex).toBe(0);
-    expect(session.handleFormulaAssistKey({ key: "Escape" })).toBe(true);
-    expect(session.getFormulaAssistState().autocompleteIndex).toBe(-1);
+    expect(session.editor.handleFormulaAssistKey({ key: "ArrowDown" })).toBe(true);
+    expect(session.editor.getFormulaAssistState().autocompleteIndex).toBe(1);
+    expect(session.editor.handleFormulaAssistKey({ key: "ArrowUp" })).toBe(true);
+    expect(session.editor.getFormulaAssistState().autocompleteIndex).toBe(0);
+    expect(session.editor.handleFormulaAssistKey({ key: "Escape" })).toBe(true);
+    expect(session.editor.getFormulaAssistState().autocompleteIndex).toBe(-1);
 
-    session.setFormulaAutocompleteIndex(0);
-    expect(session.handleFormulaAssistKey({ key: "Tab" })).toBe(true);
+    session.editor.setFormulaAutocompleteIndex(0);
+    expect(session.editor.handleFormulaAssistKey({ key: "Tab" })).toBe(true);
     expect(session.getState().editValue).toBe("=SUM(");
 
-    session.startEditing("=SUBTOTAL(");
-    session.setEditorSelection(10, 10);
+    session.editor.startEditing("=SUBTOTAL(");
+    session.editor.setEditorSelection(10, 10);
 
-    expect(session.handleFormulaAssistKey({ key: "ArrowDown" })).toBe(true);
-    expect(session.getFormulaAssistState()).toEqual({
+    expect(session.editor.handleFormulaAssistKey({ key: "ArrowDown" })).toBe(true);
+    expect(session.editor.getFormulaAssistState()).toEqual({
       autocompleteIndex: -1,
       signatureOptionIndex: 1,
     });
-    expect(session.handleFormulaAssistKey({ key: "Tab" })).toBe(true);
+    expect(session.editor.handleFormulaAssistKey({ key: "Tab" })).toBe(true);
     expect(session.getState().editValue).toBe("=SUBTOTAL(2");
   });
 
   it("serves signature option help and applies a selected option", () => {
-    session.startEditing("=SUBTOTAL(10,A1:A3)");
-    session.setEditorSelection(12, 12);
+    session.editor.startEditing("=SUBTOTAL(10,A1:A3)");
+    session.editor.setEditorSelection(12, 12);
 
-    const help = session.getFormulaSignatureHelpResult();
-    const optionState = session.getFormulaSignatureOptionState();
+    const help = session.editor.getFormulaSignatureHelpResult();
+    const optionState = session.editor.getFormulaSignatureOptionState();
 
     expect(help).toMatchObject({
       functionId: "subtotal",
       activeParameterIndex: 0,
     });
     expect(optionState?.options.some((option) => option.value === "109")).toBe(true);
-    expect(session.applyFormulaSignatureOption("109")).toBe(true);
+    expect(session.editor.applyFormulaSignatureOption("109")).toBe(true);
     expect(session.getState()).toMatchObject({
       editValue: "=SUBTOTAL(109,A1:A3)",
       editorSelectionStart: 13,
@@ -266,13 +266,13 @@ describe("SpreadsheetSession editing lifecycle", () => {
 
   it("extracts formula refs and text segments from the current edit buffer", () => {
     const sheetId = activeSheetId(session);
-    session.setSelection({ row: 1, col: 1 }, { row: 2, col: 2 });
-    expect(session.defineNamedRange("Sales")).toBe(true);
+    session.selection.setRange({ row: 1, col: 1 }, { row: 2, col: 2 });
+    expect(session.goTo.defineNamedRange("Sales")).toBe(true);
 
-    session.setActiveCell({ row: 0, col: 0 });
-    session.startEditing("=SUM(Sales)+A1");
+    session.selection.setActiveCell({ row: 0, col: 0 });
+    session.editor.startEditing("=SUM(Sales)+A1");
 
-    const refs = session.getFormulaRefs();
+    const refs = session.editor.getFormulaRefs();
 
     expect(refs.map((ref) => ref.label)).toEqual(["Sales", "A1"]);
     expect(refs[0]).toMatchObject({
@@ -285,7 +285,7 @@ describe("SpreadsheetSession editing lifecycle", () => {
       sheet: engine.getState().sheets[sheetId].name,
     });
 
-    expect(session.getFormulaRefTextSegments(refs)).toEqual([
+    expect(session.editor.getFormulaRefTextSegments(refs)).toEqual([
       { text: "=" },
       { text: "SUM(" },
       { text: "Sales", color: refs[0]?.color },
@@ -431,7 +431,7 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
       }],
     });
 
-    session.startEditing("draft");
+    session.editor.startEditing("draft");
     expect(session.selection.prepareRowHeaderContextMenuSelection(3, 10)).toBe(false);
     expect(session.getState().editingCell).toEqual({ row: 0, col: 2 });
     expect(session.getState().editValue).toBe("draft");
@@ -462,7 +462,7 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
       }],
     });
 
-    session.startEditing("draft");
+    session.editor.startEditing("draft");
     expect(session.selection.prepareBodyContextMenuSelection(
       { row: 4, col: 5 },
       false,
@@ -472,7 +472,7 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
   });
 
   it("selects a renderer table range and commits a pending non-formula edit", () => {
-    session.startEditing("42");
+    session.editor.startEditing("42");
 
     expect(session.selection.selectTableRange({
       topLeft: { row: 1, col: 0 },
@@ -514,7 +514,7 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
   });
 
   it("does not select renderer table ranges while editing a formula", () => {
-    session.startEditing("=SUM(");
+    session.editor.startEditing("=SUM(");
 
     expect(session.selection.selectTableRange({
       topLeft: { row: 1, col: 0 },
@@ -534,9 +534,9 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
   it("defines and selects named ranges from the session selection", () => {
     const sheetId = activeSheetId(session);
 
-    session.setSelection({ row: 1, col: 1 }, { row: 2, col: 2 });
+    session.selection.setRange({ row: 1, col: 1 }, { row: 2, col: 2 });
 
-    expect(session.defineNamedRange("Block")).toBe(true);
+    expect(session.goTo.defineNamedRange("Block")).toBe(true);
     expect(engine.getNamedRange("Block")).toEqual({
       name: "Block",
       sheetId,
@@ -544,9 +544,9 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
       end: { row: 2, col: 2 },
     });
 
-    session.setActiveCell({ row: 0, col: 0 });
+    session.selection.setActiveCell({ row: 0, col: 0 });
 
-    expect(session.selectNamedRange("Block")).toBe(true);
+    expect(session.goTo.goTo("Block").ok).toBe(true);
     expect(session.getState().selection).toEqual({
       activeCell: { row: 1, col: 1 },
       ranges: [{
@@ -565,11 +565,11 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
     engine.setCellInput(sheetId, 2, 0, "South");
     engine.setCellInput(sheetId, 2, 1, "20");
 
-    session.setSelection({ row: 0, col: 0 }, { row: 2, col: 1 });
+    session.selection.setRange({ row: 0, col: 0 }, { row: 2, col: 1 });
 
-    expect(session.getCreateTableRangeLabel()).toBe("=$A$1:$B$3");
+    expect(session.tables.getCreateRangeLabel()).toBe("=$A$1:$B$3");
 
-    const table = session.createTableFromSelection({ name: "SalesData" });
+    const table = session.tables.createFromSelection({ name: "SalesData" });
 
     expect(table).toMatchObject({
       name: "SalesData",
@@ -596,11 +596,11 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
       }],
     });
 
-    session.undo();
+    session.toolbar.executeHistoryClipboardCommand({ kind: "undo" });
     expect(engine.getTable("SalesData")).toBeUndefined();
     expect(engine.getCellData(sheetId, 1, 0)?.input).toBe("North");
 
-    session.redo();
+    session.toolbar.executeHistoryClipboardCommand({ kind: "redo" });
     expect(engine.getTable("SalesData")?.columns.map((column) => column.name)).toEqual([
       "Region",
       "Amount",
@@ -614,11 +614,11 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
     engine.setCellInput(sheetId, 1, 0, "Tea");
     engine.setCellInput(sheetId, 1, 1, "3");
     engine.setCellInput(sheetId, 0, 3, "Separate");
-    session.setActiveCell({ row: 1, col: 1 });
+    session.selection.setActiveCell({ row: 1, col: 1 });
 
-    expect(session.getCreateTableRangeLabel()).toBe("=$A$1:$B$2");
+    expect(session.tables.getCreateRangeLabel()).toBe("=$A$1:$B$2");
 
-    const table = session.createTableFromSelection();
+    const table = session.tables.createFromSelection();
 
     expect(table).toMatchObject({
       name: "Table1",
@@ -644,7 +644,7 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
     engine.setCellInput(sheetId, 1, 0, "Tea");
     engine.setCellInput(sheetId, 1, 1, "3");
 
-    const result = session.createTableFromReference("=$A$1:$B$2", { hasHeaders: false });
+    const result = session.tables.createFromReference("=$A$1:$B$2", { hasHeaders: false });
 
     expect(result).toMatchObject({
       ok: true,
@@ -673,20 +673,20 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
     engine.setCellInput(sheetId, 1, 0, "North");
     engine.setCellInput(sheetId, 1, 1, "10");
 
-    session.setSelection({ row: 0, col: 0 }, { row: 1, col: 1 });
-    expect(session.createTableFromSelection({ name: "SalesData" })).not.toBeNull();
+    session.selection.setRange({ row: 0, col: 0 }, { row: 1, col: 1 });
+    expect(session.tables.createFromSelection({ name: "SalesData" })).not.toBeNull();
     const undoDepth = session.getState().undoStack.length;
 
-    session.setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
-    session.addSelectionRange({ row: 2, col: 2 });
-    expect(session.createTableFromSelection({ name: "OtherData" })).toBeNull();
+    session.selection.setRange({ row: 0, col: 0 }, { row: 0, col: 0 });
+    session.selection.addRange({ row: 2, col: 2 });
+    expect(session.tables.createFromSelection({ name: "OtherData" })).toBeNull();
     expect(session.getState().undoStack).toHaveLength(undoDepth);
 
-    session.setSelection({ row: 1, col: 0 }, { row: 2, col: 1 });
-    expect(session.createTableFromSelection({ name: "Overlap" })).toBeNull();
+    session.selection.setRange({ row: 1, col: 0 }, { row: 2, col: 1 });
+    expect(session.tables.createFromSelection({ name: "Overlap" })).toBeNull();
     expect(session.getState().undoStack).toHaveLength(undoDepth);
 
-    session.undo();
+    session.toolbar.executeHistoryClipboardCommand({ kind: "undo" });
     expect(Object.values(engine.getTables()).map((table) => table.name)).toEqual([]);
   });
 
@@ -699,11 +699,11 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
     engine.setCellInput(sheetId, 1, 1, "10");
     engine.setCellInput(sheetId, 1, 2, "West");
 
-    session.setSelection({ row: 0, col: 0 }, { row: 1, col: 1 });
-    const table = session.createTableFromSelection({ name: "SalesData" });
+    session.selection.setRange({ row: 0, col: 0 }, { row: 1, col: 1 });
+    const table = session.tables.createFromSelection({ name: "SalesData" });
     expect(table).not.toBeNull();
 
-    const resized = session.resizeTable(table!.id, {
+    const resized = session.tables.resize(table!.id, {
       topLeft: { row: 0, col: 0 },
       bottomRight: { row: 1, col: 2 },
     });
@@ -724,13 +724,13 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
       }],
     });
 
-    session.undo();
+    session.toolbar.executeHistoryClipboardCommand({ kind: "undo" });
     expect(engine.getTable(table!.id)?.range).toEqual({
       start: { row: 0, col: 0 },
       end: { row: 1, col: 1 },
     });
 
-    session.redo();
+    session.toolbar.executeHistoryClipboardCommand({ kind: "redo" });
     expect(engine.getTable(table!.id)?.range).toEqual({
       start: { row: 0, col: 0 },
       end: { row: 1, col: 2 },
@@ -746,22 +746,22 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
     engine.setCellInput(sheetId, 2, 0, "Closed");
     engine.setCellInput(sheetId, 2, 1, "20");
 
-    session.setSelection({ row: 0, col: 0 }, { row: 2, col: 1 });
-    const table = session.createTableFromSelection({ name: "SalesData" });
+    session.selection.setRange({ row: 0, col: 0 }, { row: 2, col: 1 });
+    const table = session.tables.createFromSelection({ name: "SalesData" });
     expect(table).not.toBeNull();
     const undoDepth = session.getState().undoStack.length;
 
-    expect(session.renameTable(table!.id, "A1")).toBe(false);
+    expect(session.tables.rename(table!.id, "A1")).toBe(false);
     expect(session.getState().undoStack).toHaveLength(undoDepth);
 
-    expect(session.renameTable(table!.id, "Q1Sales")).toBe(true);
+    expect(session.tables.rename(table!.id, "Q1Sales")).toBe(true);
     expect(engine.getTable("Q1Sales")?.id).toBe(table!.id);
 
-    session.undo();
+    session.toolbar.executeHistoryClipboardCommand({ kind: "undo" });
     expect(engine.getTable("SalesData")?.id).toBe(table!.id);
     expect(engine.getTable("Q1Sales")).toBeUndefined();
 
-    session.redo();
+    session.toolbar.executeHistoryClipboardCommand({ kind: "redo" });
     expect(engine.getTable("Q1Sales")?.id).toBe(table!.id);
 
     expect(engine.setFilterTargetColumnCriterion(
@@ -771,18 +771,18 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
     )).toBe(true);
     expect(engine.getState().sheets[sheetId]?.filteredRows).toEqual({ 2: true });
 
-    expect(session.removeTable(table!.id)).toBe(true);
+    expect(session.tables.remove(table!.id)).toBe(true);
     expect(engine.getTable(table!.id)).toBeUndefined();
     expect(engine.getState().sheets[sheetId]?.filteredRows).toEqual({});
 
-    session.undo();
+    session.toolbar.executeHistoryClipboardCommand({ kind: "undo" });
     expect(engine.getTable("Q1Sales")?.filter?.criteria[0]).toEqual({
       type: "equals",
       value: "Open",
     });
     expect(engine.getState().sheets[sheetId]?.filteredRows).toEqual({ 2: true });
 
-    session.redo();
+    session.toolbar.executeHistoryClipboardCommand({ kind: "redo" });
     expect(engine.getTable(table!.id)).toBeUndefined();
     expect(engine.getState().sheets[sheetId]?.filteredRows).toEqual({});
   });
@@ -796,11 +796,11 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
     engine.setCellInput(sheetId, 2, 0, "Closed");
     engine.setCellInput(sheetId, 2, 1, "20");
 
-    session.setSelection({ row: 0, col: 0 }, { row: 2, col: 1 });
-    const table = session.createTableFromSelection({ name: "SalesData" });
+    session.selection.setRange({ row: 0, col: 0 }, { row: 2, col: 1 });
+    const table = session.tables.createFromSelection({ name: "SalesData" });
     expect(table).not.toBeNull();
 
-    expect(session.setTableTotalRow(table!.id, true)).toMatchObject({
+    expect(session.tables.setTotalRow(table!.id, true)).toMatchObject({
       showTotals: true,
       range: {
         start: { row: 0, col: 0 },
@@ -809,7 +809,7 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
     });
     expect(engine.getCellData(sheetId, 3, 0)?.input).toBe("Total");
 
-    const commandModel = session.getTableTotalRowCommandModel(table!.id, 1);
+    const commandModel = session.tables.getTotalRowCommandModel(table!.id, 1);
     expect(commandModel.createSetTotalCommand("sum")).toEqual({
       kind: "setTableColumnTotal",
       tableId: table!.id,
@@ -825,19 +825,19 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
     expect(engine.getCellData(sheetId, 3, 1)?.input).toBe("=SUBTOTAL(109,[Amount])");
     expect(cellValue(engine, session, 3, 1)).toBe(30);
 
-    session.undo();
+    session.toolbar.executeHistoryClipboardCommand({ kind: "undo" });
     expect(engine.getTable(table!.id)?.columns[1].total).toBeUndefined();
     expect(engine.getCellData(sheetId, 3, 1)).toBeUndefined();
 
-    session.redo();
+    session.toolbar.executeHistoryClipboardCommand({ kind: "redo" });
     expect(engine.getCellData(sheetId, 3, 1)?.input).toBe("=SUBTOTAL(109,[Amount])");
 
-    session.undo();
-    session.undo();
+    session.toolbar.executeHistoryClipboardCommand({ kind: "undo" });
+    session.toolbar.executeHistoryClipboardCommand({ kind: "undo" });
     expect(engine.getTable(table!.id)?.showTotals).toBeUndefined();
     expect(engine.getCellData(sheetId, 3, 0)).toBeUndefined();
 
-    session.redo();
+    session.toolbar.executeHistoryClipboardCommand({ kind: "redo" });
     expect(engine.getTable(table!.id)?.showTotals).toBe(true);
     expect(engine.getCellData(sheetId, 3, 0)?.input).toBe("Total");
   });
@@ -849,11 +849,11 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
     engine.setCellInput(sheetId, 1, 0, "Tea");
     engine.setCellInput(sheetId, 1, 1, "10");
 
-    session.setSelection({ row: 0, col: 0 }, { row: 1, col: 1 });
-    const table = session.createTableFromSelection({ name: "SalesData" });
+    session.selection.setRange({ row: 0, col: 0 }, { row: 1, col: 1 });
+    const table = session.tables.createFromSelection({ name: "SalesData" });
     expect(table).not.toBeNull();
 
-    expect(session.setTableStyleOptions(table!.id, {
+    expect(session.tables.setStyleOptions(table!.id, {
       showFilterButtons: false,
       bandedRows: false,
       firstColumn: true,
@@ -866,14 +866,14 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
     });
     expect(engine.getTable(table!.id)?.style?.firstColumn).toBe(true);
 
-    session.undo();
+    session.toolbar.executeHistoryClipboardCommand({ kind: "undo" });
     expect(engine.getTable(table!.id)?.style).toMatchObject({
       showFilterButtons: true,
       bandedRows: true,
       firstColumn: false,
     });
 
-    session.redo();
+    session.toolbar.executeHistoryClipboardCommand({ kind: "redo" });
     expect(engine.getTable(table!.id)?.style).toMatchObject({
       showFilterButtons: false,
       bandedRows: false,
@@ -890,15 +890,15 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
     engine.setCellInput(sheetId, 2, 0, "Coffee");
     engine.setCellInput(sheetId, 2, 1, "20");
 
-    session.setSelection({ row: 0, col: 0 }, { row: 2, col: 1 });
-    const table = session.createTableFromSelection({ name: "SalesData" });
+    session.selection.setRange({ row: 0, col: 0 }, { row: 2, col: 1 });
+    const table = session.tables.createFromSelection({ name: "SalesData" });
     expect(table).not.toBeNull();
 
     const target = { kind: "table" as const, sheetId, tableId: table!.id };
-    expect(session.setFilterTargetColumnCriterion(target, 0, { type: "equals", value: "Tea" })).toBe(true);
+    expect(session.filters.setFilterTargetColumnCriterion(target, 0, { type: "equals", value: "Tea" })).toBe(true);
     expect(engine.getState().sheets[sheetId]?.filteredRows).toEqual({ 2: true });
 
-    expect(session.setTableStyleOptions(table!.id, {
+    expect(session.tables.setStyleOptions(table!.id, {
       showHeaderRow: false,
       showFilterButtons: true,
     })?.style).toMatchObject({
@@ -908,7 +908,7 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
     expect(engine.getTable(table!.id)?.filter).toBeUndefined();
     expect(engine.getState().sheets[sheetId]?.filteredRows).toEqual({});
 
-    session.undo();
+    session.toolbar.executeHistoryClipboardCommand({ kind: "undo" });
     expect(engine.getTable(table!.id)?.style).toMatchObject({
       showHeaderRow: true,
       showFilterButtons: true,
@@ -916,15 +916,15 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
     expect(engine.getTable(table!.id)?.filter?.criteria[0]).toEqual({ type: "equals", value: "Tea" });
     expect(engine.getState().sheets[sheetId]?.filteredRows).toEqual({ 2: true });
 
-    session.redo();
+    session.toolbar.executeHistoryClipboardCommand({ kind: "redo" });
     expect(engine.getTable(table!.id)?.style).toMatchObject({
       showHeaderRow: false,
       showFilterButtons: false,
     });
     expect(engine.getTable(table!.id)?.filter).toBeUndefined();
     expect(engine.getState().sheets[sheetId]?.filteredRows).toEqual({});
-    expect(session.setFilterTargetColumnCriterion(target, 0, { type: "equals", value: "Tea" })).toBe(false);
-    expect(session.sortFilterTargetByColumn(target, 0, "asc")).toBe(false);
+    expect(session.filters.setFilterTargetColumnCriterion(target, 0, { type: "equals", value: "Tea" })).toBe(false);
+    expect(session.filters.sortFilterTargetByColumn(target, 0, "asc")).toBe(false);
     expect(engine.getTable(table!.id)?.filter).toBeUndefined();
     expect(engine.getState().sheets[sheetId]?.filteredRows).toEqual({});
   });
@@ -938,15 +938,15 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
     engine.setCellInput(sheetId, 2, 0, "Closed");
     engine.setCellInput(sheetId, 2, 1, "20");
 
-    session.setSelection({ row: 0, col: 0 }, { row: 2, col: 1 });
-    const table = session.createTableFromSelection({ name: "SalesData" });
+    session.selection.setRange({ row: 0, col: 0 }, { row: 2, col: 1 });
+    const table = session.tables.createFromSelection({ name: "SalesData" });
     expect(table).not.toBeNull();
-    expect(session.setTableTotalRow(table!.id, true)).not.toBeNull();
-    expect(session.setTableColumnTotal(table!.id, 1, "sum")).not.toBeNull();
+    expect(session.tables.setTotalRow(table!.id, true)).not.toBeNull();
+    expect(session.tables.setColumnTotal(table!.id, 1, "sum")).not.toBeNull();
 
-    session.setActiveCell({ row: 1, col: 0 });
-    expect(session.canEditActiveTableRows()).toBe(true);
-    expect(session.insertTableRowsBelow()).toBe(true);
+    session.selection.setActiveCell({ row: 1, col: 0 });
+    expect(session.tables.canEditActiveRows()).toBe(true);
+    expect(session.tables.insertRowsBelow()).toBe(true);
 
     expect(engine.getTable(table!.id)?.range).toEqual({
       start: { row: 0, col: 0 },
@@ -959,21 +959,21 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
       end: { row: 2, col: 1 },
     });
 
-    expect(session.deleteTableRows()).toBe(true);
+    expect(session.tables.deleteRows()).toBe(true);
     expect(engine.getTable(table!.id)?.range).toEqual({
       start: { row: 0, col: 0 },
       end: { row: 3, col: 1 },
     });
     expect(engine.getCellData(sheetId, 3, 1)?.input).toBe("=SUBTOTAL(109,[Amount])");
 
-    session.undo();
+    session.toolbar.executeHistoryClipboardCommand({ kind: "undo" });
     expect(engine.getTable(table!.id)?.range).toEqual({
       start: { row: 0, col: 0 },
       end: { row: 4, col: 1 },
     });
     expect(engine.getCellData(sheetId, 4, 1)?.input).toBe("=SUBTOTAL(109,[Amount])");
 
-    session.undo();
+    session.toolbar.executeHistoryClipboardCommand({ kind: "undo" });
     expect(engine.getTable(table!.id)?.range).toEqual({
       start: { row: 0, col: 0 },
       end: { row: 3, col: 1 },
@@ -994,29 +994,29 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
     engine.setCellInput(sheetId, 2, 1, "3");
     engine.setCellInput(sheetId, 2, 2, "7");
 
-    session.setSelection({ row: 0, col: 0 }, { row: 2, col: 3 });
-    const table = session.createTableFromSelection({ name: "SalesData" });
+    session.selection.setRange({ row: 0, col: 0 }, { row: 2, col: 3 });
+    const table = session.tables.createFromSelection({ name: "SalesData" });
     expect(table).not.toBeNull();
 
-    session.setActiveCell({ row: 1, col: 3 });
-    session.startEditing("=[@Qty]*[@Price]");
-    session.commitEdit();
-    expect(session.setTableTotalRow(table!.id, true)).not.toBeNull();
-    expect(session.setTableColumnTotal(table!.id, 3, "sum")).not.toBeNull();
+    session.selection.setActiveCell({ row: 1, col: 3 });
+    session.editor.startEditing("=[@Qty]*[@Price]");
+    session.editor.commitEdit();
+    expect(session.tables.setTotalRow(table!.id, true)).not.toBeNull();
+    expect(session.tables.setColumnTotal(table!.id, 3, "sum")).not.toBeNull();
 
-    session.setActiveCell({ row: 1, col: 0 });
-    session.tab();
+    session.selection.setActiveCell({ row: 1, col: 0 });
+    session.selection.tab();
     expect(session.getState().selection.activeCell).toEqual({ row: 1, col: 1 });
 
-    session.setActiveCell({ row: 1, col: 3 });
-    session.tab();
+    session.selection.setActiveCell({ row: 1, col: 3 });
+    session.selection.tab();
     expect(session.getState().selection.activeCell).toEqual({ row: 2, col: 0 });
 
-    session.tab(true);
+    session.selection.tab(true);
     expect(session.getState().selection.activeCell).toEqual({ row: 1, col: 3 });
 
-    session.setActiveCell({ row: 2, col: 3 });
-    session.tab();
+    session.selection.setActiveCell({ row: 2, col: 3 });
+    session.selection.tab();
 
     expect(engine.getTable(table!.id)?.range).toEqual({
       start: { row: 0, col: 0 },
@@ -1041,13 +1041,13 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
     engine.setCellInput(sheetId, 1, 0, "Tea");
     engine.setCellInput(sheetId, 1, 1, "2");
 
-    session.setSelection({ row: 0, col: 0 }, { row: 1, col: 1 });
-    const table = session.createTableFromSelection({ name: "SalesData" });
+    session.selection.setRange({ row: 0, col: 0 }, { row: 1, col: 1 });
+    const table = session.tables.createFromSelection({ name: "SalesData" });
     expect(table).not.toBeNull();
 
-    session.setActiveCell({ row: 1, col: 1 });
-    session.startEditing("3");
-    session.commitEditAndMove(0, 1);
+    session.selection.setActiveCell({ row: 1, col: 1 });
+    session.editor.startEditing("3");
+    session.editor.commitEditAndMove(0, 1);
 
     expect(engine.getCellData(sheetId, 1, 1)?.input).toBe("3");
     expect(engine.getTable(table!.id)?.range).toEqual({
@@ -1069,15 +1069,15 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
     engine.setCellInput(sheetId, 2, 1, "3");
     engine.setCellInput(sheetId, 2, 2, "7");
 
-    session.setSelection({ row: 0, col: 0 }, { row: 2, col: 2 });
-    const table = session.createTableFromSelection({ name: "SalesData" });
+    session.selection.setRange({ row: 0, col: 0 }, { row: 2, col: 2 });
+    const table = session.tables.createFromSelection({ name: "SalesData" });
     expect(table).not.toBeNull();
-    expect(session.setTableTotalRow(table!.id, true)).not.toBeNull();
-    expect(session.setTableColumnTotal(table!.id, 2, "sum")).not.toBeNull();
+    expect(session.tables.setTotalRow(table!.id, true)).not.toBeNull();
+    expect(session.tables.setColumnTotal(table!.id, 2, "sum")).not.toBeNull();
 
-    session.setSelection({ row: 0, col: 1 }, { row: 3, col: 1 });
-    expect(session.canEditActiveTableColumns()).toBe(true);
-    expect(session.insertTableColumnsLeft()).toBe(true);
+    session.selection.setRange({ row: 0, col: 1 }, { row: 3, col: 1 });
+    expect(session.tables.canEditActiveColumns()).toBe(true);
+    expect(session.tables.insertColumnsLeft()).toBe(true);
 
     expect(engine.getTable(table!.id)?.range).toEqual({
       start: { row: 0, col: 0 },
@@ -1096,7 +1096,7 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
       end: { row: 3, col: 1 },
     });
 
-    expect(session.deleteTableColumns()).toBe(true);
+    expect(session.tables.deleteColumns()).toBe(true);
     expect(engine.getTable(table!.id)?.range).toEqual({
       start: { row: 0, col: 0 },
       end: { row: 3, col: 2 },
@@ -1108,14 +1108,14 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
     ]);
     expect(engine.getCellData(sheetId, 3, 2)?.input).toBe("=SUBTOTAL(109,[Price])");
 
-    session.undo();
+    session.toolbar.executeHistoryClipboardCommand({ kind: "undo" });
     expect(engine.getTable(table!.id)?.range).toEqual({
       start: { row: 0, col: 0 },
       end: { row: 3, col: 3 },
     });
     expect(engine.getCellData(sheetId, 0, 1)?.input).toBe("Column2");
 
-    session.undo();
+    session.toolbar.executeHistoryClipboardCommand({ kind: "undo" });
     expect(engine.getTable(table!.id)?.range).toEqual({
       start: { row: 0, col: 0 },
       end: { row: 3, col: 2 },
@@ -1136,18 +1136,18 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
     engine.setCellInput(sheetId, 2, 0, "Coffee");
     engine.setCellInput(sheetId, 2, 1, "3");
 
-    session.setSelection({ row: 0, col: 0 }, { row: 2, col: 1 });
-    const table = session.createTableFromSelection({ name: "SalesData" });
+    session.selection.setRange({ row: 0, col: 0 }, { row: 2, col: 1 });
+    const table = session.tables.createFromSelection({ name: "SalesData" });
     expect(table).not.toBeNull();
-    expect(session.setTableStyleOptions(table!.id, { showHeaderRow: false })).not.toBeNull();
+    expect(session.tables.setStyleOptions(table!.id, { showHeaderRow: false })).not.toBeNull();
 
-    session.setActiveCell({ row: 0, col: 1 });
-    expect(session.canEditActiveTableColumns()).toBe(false);
-    expect(session.insertTableColumnsLeft()).toBe(false);
+    session.selection.setActiveCell({ row: 0, col: 1 });
+    expect(session.tables.canEditActiveColumns()).toBe(false);
+    expect(session.tables.insertColumnsLeft()).toBe(false);
 
-    session.setActiveCell({ row: 1, col: 1 });
-    expect(session.canEditActiveTableColumns()).toBe(true);
-    expect(session.insertTableColumnsLeft()).toBe(true);
+    session.selection.setActiveCell({ row: 1, col: 1 });
+    expect(session.tables.canEditActiveColumns()).toBe(true);
+    expect(session.tables.insertColumnsLeft()).toBe(true);
 
     expect(engine.getTable(table!.id)?.columns.map((column) => column.name)).toEqual([
       "Product",
@@ -1171,11 +1171,11 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
     engine.setCellInput(sheetId, 3, 0, "Tea");
     engine.setCellInput(sheetId, 3, 1, "2");
 
-    session.setSelection({ row: 0, col: 0 }, { row: 3, col: 1 });
-    const table = session.createTableFromSelection({ name: "SalesData" });
+    session.selection.setRange({ row: 0, col: 0 }, { row: 3, col: 1 });
+    const table = session.tables.createFromSelection({ name: "SalesData" });
     expect(table).not.toBeNull();
 
-    const result = session.removeTableDuplicates(table!.id, [0, 1]);
+    const result = session.tables.removeDuplicates(table!.id, [0, 1]);
     expect(result).toMatchObject({
       removedRowCount: 1,
       uniqueRowCount: 2,
@@ -1191,7 +1191,7 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
       end: { row: 2, col: 1 },
     });
 
-    session.undo();
+    session.toolbar.executeHistoryClipboardCommand({ kind: "undo" });
     expect(engine.getTable(table!.id)?.range).toEqual({
       start: { row: 0, col: 0 },
       end: { row: 3, col: 1 },
@@ -1214,11 +1214,11 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
     engine.setCellInput(sheetId, 3, 1, "Banana");
     engine.setCellInput(sheetId, 3, 2, "5");
 
-    session.setSelection({ row: 0, col: 0 }, { row: 3, col: 2 });
-    const table = session.createTableFromSelection({ name: "SalesData" });
+    session.selection.setRange({ row: 0, col: 0 }, { row: 3, col: 2 });
+    const table = session.tables.createFromSelection({ name: "SalesData" });
     expect(table).not.toBeNull();
 
-    const result = session.sortTableByColumns(table!.id, [
+    const result = session.tables.sortByColumns(table!.id, [
       { columnIndex: 0, order: "asc" },
       { columnIndex: 2, order: "desc" },
     ]);
@@ -1234,7 +1234,7 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
       end: { row: 3, col: 2 },
     });
 
-    session.undo();
+    session.toolbar.executeHistoryClipboardCommand({ kind: "undo" });
     expect(engine.getCellData(sheetId, 1, 1)?.input).toBe("Tea");
     expect(engine.getCellData(sheetId, 2, 1)?.input).toBe("Pear");
     expect(engine.getCellData(sheetId, 3, 1)?.input).toBe("Banana");
@@ -1253,13 +1253,13 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
     engine.setCellInput(sheetId, 2, 1, "3");
     engine.setCellInput(sheetId, 2, 2, "7");
 
-    session.setSelection({ row: 0, col: 0 }, { row: 2, col: 3 });
-    const table = session.createTableFromSelection({ name: "SalesData" });
+    session.selection.setRange({ row: 0, col: 0 }, { row: 2, col: 3 });
+    const table = session.tables.createFromSelection({ name: "SalesData" });
     expect(table).not.toBeNull();
 
-    session.setActiveCell({ row: 1, col: 3 });
-    session.startEditing("=[@Qty]*[@Price]");
-    session.commitEdit();
+    session.selection.setActiveCell({ row: 1, col: 3 });
+    session.editor.startEditing("=[@Qty]*[@Price]");
+    session.editor.commitEdit();
 
     expect(engine.getTable(table!.id)?.columns[3]?.calculatedFormula).toBe("=[@Qty]*[@Price]");
     expect(engine.getCellData(sheetId, 1, 3)?.input).toBe("=[@Qty]*[@Price]");
@@ -1267,34 +1267,34 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
     expect(cellValue(engine, session, 1, 3)).toBe(10);
     expect(cellValue(engine, session, 2, 3)).toBe(21);
 
-    session.undo();
+    session.toolbar.executeHistoryClipboardCommand({ kind: "undo" });
     expect(engine.getTable(table!.id)?.columns[3]?.calculatedFormula).toBeUndefined();
     expect(engine.getCellData(sheetId, 1, 3)).toBeUndefined();
     expect(engine.getCellData(sheetId, 2, 3)).toBeUndefined();
 
-    session.redo();
+    session.toolbar.executeHistoryClipboardCommand({ kind: "redo" });
     expect(engine.getTable(table!.id)?.columns[3]?.calculatedFormula).toBe("=[@Qty]*[@Price]");
     expect(engine.getCellData(sheetId, 1, 3)?.input).toBe("=[@Qty]*[@Price]");
     expect(engine.getCellData(sheetId, 2, 3)?.input).toBe("=[@Qty]*[@Price]");
 
-    session.setSelection({ row: 2, col: 3 }, { row: 2, col: 3 });
-    session.clearSelection();
+    session.selection.setRange({ row: 2, col: 3 }, { row: 2, col: 3 });
+    session.toolbar.clearSelection();
     expect(engine.getTable(table!.id)?.columns[3]?.calculatedFormulaOverrides).toEqual({
       2: true,
     });
     expect(engine.getCellData(sheetId, 2, 3)?.input).toBe("");
 
-    session.undo();
+    session.toolbar.executeHistoryClipboardCommand({ kind: "undo" });
     expect(engine.getTable(table!.id)?.columns[3]?.calculatedFormulaOverrides).toBeUndefined();
     expect(engine.getCellData(sheetId, 2, 3)?.input).toBe("=[@Qty]*[@Price]");
 
-    session.redo();
+    session.toolbar.executeHistoryClipboardCommand({ kind: "redo" });
     expect(engine.getTable(table!.id)?.columns[3]?.calculatedFormulaOverrides).toEqual({
       2: true,
     });
 
-    session.setActiveCell({ row: 1, col: 0 });
-    expect(session.insertTableRowsBelow()).toBe(true);
+    session.selection.setActiveCell({ row: 1, col: 0 });
+    expect(session.tables.insertRowsBelow()).toBe(true);
     engine.setCellInput(sheetId, 2, 1, "4");
     engine.setCellInput(sheetId, 2, 2, "6");
 
@@ -1326,12 +1326,12 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
         end: { row: 3, col: 1 },
       }],
     });
-    expect(session.getRecentGoToTargets()).toEqual(["'Sales Q1'!B4"]);
+    expect(session.goTo.getRecentTargets()).toEqual(["'Sales Q1'!B4"]);
 
-    session.setActiveSheet(sheetId);
-    session.setSelection({ row: 1, col: 1 }, { row: 2, col: 2 });
-    expect(session.defineNamedRange("Block")).toBe(true);
-    session.setActiveCell({ row: 0, col: 0 });
+    session.sheets.setActiveSheet(sheetId);
+    session.selection.setRange({ row: 1, col: 1 }, { row: 2, col: 2 });
+    expect(session.goTo.defineNamedRange("Block")).toBe(true);
+    session.selection.setActiveCell({ row: 0, col: 0 });
 
     expect(session.goTo.goTo("block")).toMatchObject({
       ok: true,
@@ -1348,11 +1348,11 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
         end: { row: 2, col: 2 },
       }],
     });
-    expect(session.getRecentGoToTargets()).toEqual(["Block", "'Sales Q1'!B4"]);
+    expect(session.goTo.getRecentTargets()).toEqual(["Block", "'Sales Q1'!B4"]);
   });
 
   it("leaves the current selection untouched when Go To cannot resolve a target", () => {
-    session.setSelection({ row: 1, col: 1 }, { row: 2, col: 2 });
+    session.selection.setRange({ row: 1, col: 1 }, { row: 2, col: 2 });
 
     expect(session.goTo.goTo("A999")).toEqual({ ok: false, code: "invalidReference" });
     expect(session.getState().selection).toEqual({
@@ -1362,7 +1362,7 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
         end: { row: 2, col: 2 },
       }],
     });
-    expect(session.getRecentGoToTargets()).toEqual([]);
+    expect(session.goTo.getRecentTargets()).toEqual([]);
   });
 
   it("selects the next Find match from the active cell without updating Go To recents", () => {
@@ -1371,9 +1371,9 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
     engine.setCellInput(sheetId, 0, 0, "needle");
     engine.setCellInput(sheetId, 0, 2, "needle");
     engine.setCellInput(sheetId, 2, 0, "needle");
-    session.setActiveCell({ row: 0, col: 0 });
+    session.selection.setActiveCell({ row: 0, col: 0 });
 
-    expect(session.findNext({ query: "needle" })).toMatchObject({
+    expect(session.find.findNext({ query: "needle" })).toMatchObject({
       ok: true,
       match: { sheetId, address: "C1" },
     });
@@ -1382,13 +1382,13 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
       ranges: [{ start: { row: 0, col: 2 }, end: { row: 0, col: 2 } }],
     });
 
-    session.setActiveCell({ row: 0, col: 0 });
-    expect(session.findNext({ query: "needle", searchBy: "columns" })).toMatchObject({
+    session.selection.setActiveCell({ row: 0, col: 0 });
+    expect(session.find.findNext({ query: "needle", searchBy: "columns" })).toMatchObject({
       ok: true,
       match: { sheetId, address: "A3" },
     });
     expect(session.getState().selection.activeCell).toEqual({ row: 2, col: 0 });
-    expect(session.getRecentGoToTargets()).toEqual([]);
+    expect(session.goTo.getRecentTargets()).toEqual([]);
   });
 
   it("selects Find All matches without updating Go To recents", () => {
@@ -1396,17 +1396,17 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
 
     engine.setCellInput(sheetId, 0, 0, "needle");
     engine.setCellInput(sheetId, 0, 2, "needle");
-    session.setActiveCell({ row: 0, col: 0 });
+    session.selection.setActiveCell({ row: 0, col: 0 });
 
-    const [match] = session.findAll({ query: "needle" });
+    const [match] = session.find.findAll({ query: "needle" });
     expect(match).toMatchObject({ sheetId, address: "A1" });
-    expect(session.selectFindMatch(match!)).toBe(true);
+    expect(session.find.selectMatch(match!)).toBe(true);
 
     expect(session.getState().selection).toEqual({
       activeCell: { row: 0, col: 0 },
       ranges: [{ start: { row: 0, col: 0 }, end: { row: 0, col: 0 } }],
     });
-    expect(session.getRecentGoToTargets()).toEqual([]);
+    expect(session.goTo.getRecentTargets()).toEqual([]);
   });
 
   it("replaces the next match in cell contents and records undo", () => {
@@ -1415,9 +1415,9 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
     engine.setCellInput(sheetId, 0, 0, "1");
     engine.setCellInput(sheetId, 0, 1, "2");
     engine.setCellInput(sheetId, 0, 2, "=A1+1");
-    session.setActiveCell({ row: 0, col: 1 });
+    session.selection.setActiveCell({ row: 0, col: 1 });
 
-    expect(session.replaceNext({ query: "A1", replacement: "B1" })).toMatchObject({
+    expect(session.find.replaceNext({ query: "A1", replacement: "B1" })).toMatchObject({
       ok: true,
       match: { sheetId, address: "C1" },
       replacementCount: 1,
@@ -1425,9 +1425,9 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
     expect(engine.getCellData(sheetId, 0, 2)?.input).toBe("=B1+1");
     expect(cellValue(engine, session, 0, 2)).toBe(3);
     expect(session.getState().selection.activeCell).toEqual({ row: 0, col: 2 });
-    expect(session.getRecentGoToTargets()).toEqual([]);
+    expect(session.goTo.getRecentTargets()).toEqual([]);
 
-    session.undo();
+    session.toolbar.executeHistoryClipboardCommand({ kind: "undo" });
 
     expect(engine.getCellData(sheetId, 0, 2)?.input).toBe("=A1+1");
     expect(cellValue(engine, session, 0, 2)).toBe(2);
@@ -1438,16 +1438,16 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
 
     engine.setCellInput(sheetId, 0, 0, "old");
     engine.setCellInput(sheetId, 0, 1, "old");
-    session.setActiveCell({ row: 0, col: 0 });
+    session.selection.setActiveCell({ row: 0, col: 0 });
 
-    const result = session.findNext({ query: "old" });
+    const result = session.find.findNext({ query: "old" });
     expect(result).toMatchObject({
       ok: true,
       match: { sheetId, address: "B1" },
     });
     if (!result.ok) throw new Error("Expected Find Next to select B1");
 
-    expect(session.replaceMatch(result.match, { query: "old", replacement: "new" })).toMatchObject({
+    expect(session.find.replaceMatch(result.match, { query: "old", replacement: "new" })).toMatchObject({
       ok: true,
       match: { sheetId, address: "B1" },
       replacementCount: 1,
@@ -1456,7 +1456,7 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
     expect(engine.getCellData(sheetId, 0, 1)?.input).toBe("new");
     expect(session.getState().selection.activeCell).toEqual({ row: 0, col: 1 });
 
-    session.undo();
+    session.toolbar.executeHistoryClipboardCommand({ kind: "undo" });
 
     expect(engine.getCellData(sheetId, 0, 0)?.input).toBe("old");
     expect(engine.getCellData(sheetId, 0, 1)?.input).toBe("old");
@@ -1469,7 +1469,7 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
     engine.setCellInput(sheetId, 0, 1, "old");
     engine.setCellInput(sheetId, 0, 2, "keep");
 
-    expect(session.replaceAll({ query: "old", replacement: "new" })).toEqual({
+    expect(session.find.replaceAll({ query: "old", replacement: "new" })).toEqual({
       ok: true,
       replacementCount: 3,
     });
@@ -1477,7 +1477,7 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
     expect(engine.getCellData(sheetId, 0, 1)?.input).toBe("new");
     expect(engine.getCellData(sheetId, 0, 2)?.input).toBe("keep");
 
-    session.undo();
+    session.toolbar.executeHistoryClipboardCommand({ kind: "undo" });
 
     expect(engine.getCellData(sheetId, 0, 0)?.input).toBe("old old");
     expect(engine.getCellData(sheetId, 0, 1)?.input).toBe("old");
@@ -1491,9 +1491,9 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
     engine.setCellInput(firstSheetId, 0, 0, "old");
     engine.setCellInput(firstSheetId, 0, 1, "old");
     engine.setCellInput(secondSheetId, 0, 0, "old");
-    session.setActiveSheet(firstSheetId);
+    session.sheets.setActiveSheet(firstSheetId);
 
-    expect(session.replaceAll({ query: "old", replacement: "new", within: "workbook" })).toEqual({
+    expect(session.find.replaceAll({ query: "old", replacement: "new", within: "workbook" })).toEqual({
       ok: true,
       replacementCount: 3,
     });
@@ -1501,7 +1501,7 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
     expect(engine.getCellData(firstSheetId, 0, 1)?.input).toBe("new");
     expect(engine.getCellData(secondSheetId, 0, 0)?.input).toBe("new");
 
-    session.undo();
+    session.toolbar.executeHistoryClipboardCommand({ kind: "undo" });
 
     expect(engine.getCellData(firstSheetId, 0, 0)?.input).toBe("old");
     expect(engine.getCellData(firstSheetId, 0, 1)?.input).toBe("old");
@@ -1515,7 +1515,7 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
     engine.setCellInput(sheetId, 0, 1, "Old");
     engine.setCellInput(sheetId, 0, 2, "older");
 
-    expect(session.replaceAll({
+    expect(session.find.replaceAll({
       query: "old",
       replacement: "new",
       matchCase: true,
@@ -1528,9 +1528,9 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
     expect(engine.getCellData(sheetId, 0, 1)?.input).toBe("Old");
     expect(engine.getCellData(sheetId, 0, 2)?.input).toBe("older");
 
-    session.undo();
+    session.toolbar.executeHistoryClipboardCommand({ kind: "undo" });
 
-    expect(session.replaceAll({
+    expect(session.find.replaceAll({
       query: "old",
       replacement: "new",
       matchCase: false,
@@ -1549,7 +1549,7 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
 
     engine.setCellInput(sheetId, 0, 0, "abc");
 
-    expect(session.replaceAll({ query: "*", replacement: "x" })).toEqual({
+    expect(session.find.replaceAll({ query: "*", replacement: "x" })).toEqual({
       ok: true,
       replacementCount: 1,
     });
@@ -1564,7 +1564,7 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
     engine.setCellInput(sheetId, 0, 2, "=SUM(A1:B1)");
 
     expect(cellValue(engine, session, 0, 2)).toBe(5);
-    expect(session.replaceAll({ query: "5", replacement: "6" })).toEqual({
+    expect(session.find.replaceAll({ query: "5", replacement: "6" })).toEqual({
       ok: false,
       code: "noMatch",
     });
@@ -1579,13 +1579,13 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
     engine.setCellInput(sheetId, 0, 1, "3");
     engine.setCellInput(sheetId, 0, 2, "=SUM(A1:B1)");
 
-    expect(session.findAll({ query: "SUM" })).toMatchObject([
+    expect(session.find.findAll({ query: "SUM" })).toMatchObject([
       { sheetId, address: "C1", text: "=SUM(A1:B1)" },
     ]);
-    expect(session.findAll({ query: "5", lookIn: "values" })).toMatchObject([
+    expect(session.find.findAll({ query: "5", lookIn: "values" })).toMatchObject([
       { sheetId, address: "C1", text: "5" },
     ]);
-    expect(session.findAll({ query: "SUM", lookIn: "values" })).toEqual([]);
+    expect(session.find.findAll({ query: "SUM", lookIn: "values" })).toEqual([]);
   });
 
   it("finds across the workbook and leaves selection untouched when there is no match", () => {
@@ -1594,17 +1594,17 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
     engine.setCellInput(firstSheetId, 2, 0, "needle");
     engine.setCellInput(secondSheetId, 0, 1, "needle");
 
-    session.setActiveSheet(firstSheetId);
-    session.setActiveCell({ row: 2, col: 0 });
+    session.sheets.setActiveSheet(firstSheetId);
+    session.selection.setActiveCell({ row: 2, col: 0 });
 
-    expect(session.findNext({ query: "needle", within: "workbook" })).toMatchObject({
+    expect(session.find.findNext({ query: "needle", within: "workbook" })).toMatchObject({
       ok: true,
       match: { sheetId: secondSheetId, address: "B1" },
     });
     expect(session.getState().activeSheetId).toBe(secondSheetId);
     expect(session.getState().selection.activeCell).toEqual({ row: 0, col: 1 });
 
-    expect(session.findNext({ query: "missing", within: "workbook" })).toEqual({
+    expect(session.find.findNext({ query: "missing", within: "workbook" })).toEqual({
       ok: false,
       code: "noMatch",
     });
@@ -1621,8 +1621,8 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
     engine.setCellInput(sheetId, 1, 1, "10");
     engine.setCellInput(sheetId, 6, 3, "Tail");
 
-    session.setActiveCell({ row: 1, col: 1 });
-    expect(session.goToSpecial("currentRegion")).toMatchObject({
+    session.selection.setActiveCell({ row: 1, col: 1 });
+    expect(session.goTo.goToSpecial("currentRegion")).toMatchObject({
       ok: true,
       target: {
         label: "A1:B2",
@@ -1640,7 +1640,7 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
       }],
     });
 
-    expect(session.goToSpecial("lastCell")).toMatchObject({
+    expect(session.goTo.goToSpecial("lastCell")).toMatchObject({
       ok: true,
       target: {
         label: "D7",
@@ -1651,13 +1651,13 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
       },
     });
     expect(session.getState().selection.activeCell).toEqual({ row: 6, col: 3 });
-    expect(session.getRecentGoToTargets()).toEqual(["D7", "A1:B2"]);
+    expect(session.goTo.getRecentTargets()).toEqual(["D7", "A1:B2"]);
   });
 
   it("falls back to the active cell for empty current regions", () => {
-    session.setActiveCell({ row: 2, col: 2 });
+    session.selection.setActiveCell({ row: 2, col: 2 });
 
-    expect(session.goToSpecial("currentRegion")).toMatchObject({
+    expect(session.goTo.goToSpecial("currentRegion")).toMatchObject({
       ok: true,
       target: {
         label: "C3",
@@ -1667,9 +1667,9 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
         },
       },
     });
-    expect(session.goToSpecial("lastCell")).toEqual({ ok: false, code: "noUsedCell" });
+    expect(session.goTo.goToSpecial("lastCell")).toEqual({ ok: false, code: "noUsedCell" });
     expect(session.getState().selection.activeCell).toEqual({ row: 2, col: 2 });
-    expect(session.getRecentGoToTargets()).toEqual(["C3"]);
+    expect(session.goTo.getRecentTargets()).toEqual(["C3"]);
   });
 
   it("goes to special cell predicates within the selected range", () => {
@@ -1679,9 +1679,9 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
     engine.setCellInput(sheetId, 0, 1, "=A1+5");
     engine.setCellInput(sheetId, 0, 2, "=UNKNOWN()");
     engine.setCellInput(sheetId, 1, 1, "text");
-    session.setSelection({ row: 0, col: 0 }, { row: 1, col: 2 });
+    session.selection.setRange({ row: 0, col: 0 }, { row: 1, col: 2 });
 
-    expect(session.goToSpecial("blanks")).toMatchObject({
+    expect(session.goTo.goToSpecial("blanks")).toMatchObject({
       ok: true,
       target: {
         kind: "special",
@@ -1699,7 +1699,7 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
         { start: { row: 1, col: 2 }, end: { row: 1, col: 2 } },
       ],
     });
-    expect(session.getRecentGoToTargets()).toEqual([]);
+    expect(session.goTo.getRecentTargets()).toEqual([]);
   });
 
   it("uses the used range for special predicates when only one cell is selected", () => {
@@ -1709,9 +1709,9 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
     engine.setCellInput(sheetId, 0, 1, "=A1+5");
     engine.setCellInput(sheetId, 4, 4, "Local");
     engine.setCellInput(sheetId, 4, 5, "Region");
-    session.setActiveCell({ row: 4, col: 4 });
+    session.selection.setActiveCell({ row: 4, col: 4 });
 
-    expect(session.goToSpecial("formulas")).toMatchObject({
+    expect(session.goTo.goToSpecial("formulas")).toMatchObject({
       ok: true,
       target: {
         kind: "special",
@@ -1736,9 +1736,9 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
     engine.setCellInput(sheetId, 0, 1, "text");
     engine.setCellInput(sheetId, 0, 2, "=A1+5");
     engine.setCellInput(sheetId, 0, 3, "=UNKNOWN()");
-    session.setSelection({ row: 0, col: 0 }, { row: 0, col: 3 });
+    session.selection.setRange({ row: 0, col: 0 }, { row: 0, col: 3 });
 
-    expect(session.goToSpecial("constants", { valueTypes: ["text"] })).toMatchObject({
+    expect(session.goTo.goToSpecial("constants", { valueTypes: ["text"] })).toMatchObject({
       ok: true,
       target: {
         kind: "special",
@@ -1748,8 +1748,8 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
       },
     });
 
-    session.setSelection({ row: 0, col: 0 }, { row: 0, col: 3 });
-    expect(session.goToSpecial("formulas", { valueTypes: ["errors"] })).toMatchObject({
+    session.selection.setRange({ row: 0, col: 0 }, { row: 0, col: 3 });
+    expect(session.goTo.goToSpecial("formulas", { valueTypes: ["errors"] })).toMatchObject({
       ok: true,
       target: {
         kind: "special",
@@ -1768,9 +1768,9 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
     expect(engine.hideRows(sheetId, 1)).toBe(true);
     expect(engine.hideColumns(sheetId, 2)).toBe(true);
     expect(engine.setFilteredRows(sheetId, [3])).toBe(true);
-    session.setActiveCell({ row: 0, col: 0 });
+    session.selection.setActiveCell({ row: 0, col: 0 });
 
-    expect(session.goToSpecial("visibleCellsOnly")).toMatchObject({
+    expect(session.goTo.goToSpecial("visibleCellsOnly")).toMatchObject({
       ok: true,
       target: {
         kind: "special",
@@ -1798,9 +1798,9 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
     const sheetId = activeSheetId(session);
 
     engine.setCellInput(sheetId, 0, 0, "10");
-    session.setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
+    session.selection.setRange({ row: 0, col: 0 }, { row: 0, col: 0 });
 
-    expect(session.goToSpecial("errors")).toEqual({ ok: false, code: "noMatchingCells" });
+    expect(session.goTo.goToSpecial("errors")).toEqual({ ok: false, code: "noMatchingCells" });
     expect(session.getState().selection).toEqual({
       activeCell: { row: 0, col: 0 },
       ranges: [
@@ -1818,7 +1818,7 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
     session.selection.setRange({ row: 1, col: 1 }, { row: 2, col: 2 });
 
     expect(session.selection.getLabel()).toBe("B2:C3");
-    expect(session.defineNamedRange("Block")).toBe(true);
+    expect(session.goTo.defineNamedRange("Block")).toBe(true);
     expect(session.selection.getModel()).toMatchObject({
       activeCell: { row: 1, col: 1 },
       activeCellLabel: "B2",
@@ -1833,52 +1833,52 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
 
     engine.setCellInput(sheetId, 0, 0, "hello");
     session.selection.setActiveCell({ row: 0, col: 0 });
-    expect(session.getFormulaBarDisplayValue()).toBe("hello");
+    expect(session.editor.getFormulaBarDisplayValue()).toBe("hello");
 
-    session.startEditing("draft");
-    expect(session.getFormulaBarDisplayValue()).toBe("draft");
+    session.editor.startEditing("draft");
+    expect(session.editor.getFormulaBarDisplayValue()).toBe("draft");
   });
 
   it("serves the formula bar argument separator from the spreadsheet dialect", () => {
     const localized = createHarness("fr-FR").session;
 
-    expect(createHarness("en-US").session.getFormulaArgumentSeparator()).toBe(",");
+    expect(createHarness("en-US").session.editor.getFormulaArgumentSeparator()).toBe(",");
     expect(localized.getFormulaArgumentSeparator()).toBe(";");
   });
 
   it("tabs between cells when not editing", () => {
-    session.tab();
+    session.selection.tab();
     expect(session.getState().selection.activeCell).toEqual({ row: 0, col: 1 });
 
-    session.tab(true);
+    session.selection.tab(true);
     expect(session.getState().selection.activeCell).toEqual({ row: 0, col: 0 });
   });
 
   it("skips hidden columns while navigating and keeps whole-row selections anchored to visible cells", () => {
-    session.setSelection({ row: 0, col: 0 }, { row: 19, col: 1 });
-    expect(session.hideColumns()).toBe(true);
+    session.selection.setRange({ row: 0, col: 0 }, { row: 19, col: 1 });
+    expect(session.structural.hideColumns()).toBe(true);
 
-    session.setActiveCell({ row: 0, col: 0 });
+    session.selection.setActiveCell({ row: 0, col: 0 });
     expect(session.getState().selection.activeCell).toEqual({ row: 0, col: 2 });
-    session.navigate("right");
+    session.selection.navigate("right");
     expect(session.getState().selection.activeCell).toEqual({ row: 0, col: 3 });
 
-    session.setSelection({ row: 4, col: 0 }, { row: 4, col: 9 });
+    session.selection.setRange({ row: 4, col: 0 }, { row: 4, col: 9 });
     expect(session.getState().selection.activeCell).toEqual({ row: 4, col: 2 });
   });
 
   it("hides selected rows, keeps a visible row selected, and can show adjacent hidden rows again", () => {
     const sheetId = activeSheetId(session);
-    session.setSelection({ row: 2, col: 0 }, { row: 2, col: 9 });
+    session.selection.setRange({ row: 2, col: 0 }, { row: 2, col: 9 });
 
-    expect(session.hideRows()).toBe(true);
+    expect(session.structural.hideRows()).toBe(true);
     expect(engine.getState().sheets[sheetId].hiddenRows?.[2]).toBe(true);
     expect(session.getState().selection.ranges[0]).toEqual({
       start: { row: 3, col: 0 },
       end: { row: 3, col: 9 },
     });
 
-    expect(session.showHiddenRows()).toBe(true);
+    expect(session.structural.showHiddenRows()).toBe(true);
     expect(engine.getState().sheets[sheetId].hiddenRows?.[2]).toBeUndefined();
     expect(session.getState().selection.ranges[0]).toEqual({
       start: { row: 3, col: 0 },
@@ -1889,8 +1889,8 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
   it("derives grid context menu sections from session state", () => {
     const sheetId = activeSheetId(session);
 
-    session.setSelection({ row: 2, col: 0 }, { row: 2, col: 9 });
-    const rowContextMenuModel = session.getGridContextMenuModel("row");
+    session.selection.setRange({ row: 2, col: 0 }, { row: 2, col: 9 });
+    const rowContextMenuModel = session.gridContextMenu.getModel("row");
     expect(rowContextMenuModel.sections.map((section) => section.kind)).toEqual([
       "clipboard",
       "clear",
@@ -1933,7 +1933,7 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
       });
 
     expect(engine.hideRows(sheetId, 1)).toBe(true);
-    const rowContextMenuModelWithHiddenNeighbor = session.getGridContextMenuModel("row");
+    const rowContextMenuModelWithHiddenNeighbor = session.gridContextMenu.getModel("row");
     expect(
       rowContextMenuModelWithHiddenNeighbor.sections.find(
         (section) => section.kind === "rowVisibility",
@@ -1945,8 +1945,8 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
       ],
     });
 
-    session.setSelection({ row: 0, col: 2 }, { row: 19, col: 2 });
-    const columnContextMenuModel = session.getGridContextMenuModel("column");
+    session.selection.setRange({ row: 0, col: 2 }, { row: 19, col: 2 });
+    const columnContextMenuModel = session.gridContextMenu.getModel("column");
     expect(columnContextMenuModel.sections.map((section) => section.kind)).toEqual([
       "clipboard",
       "clear",
@@ -1990,7 +1990,7 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
       });
 
     expect(engine.hideColumns(sheetId, 1)).toBe(true);
-    const columnContextMenuModelWithHiddenNeighbor = session.getGridContextMenuModel("column");
+    const columnContextMenuModelWithHiddenNeighbor = session.gridContextMenu.getModel("column");
     expect(
       columnContextMenuModelWithHiddenNeighbor.sections.find(
         (section) => section.kind === "columnVisibility",
@@ -2002,8 +2002,8 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
       ],
     });
 
-    session.copy();
-    const cellContextMenuModel = session.getGridContextMenuModel("cell");
+    session.clipboard.copy();
+    const cellContextMenuModel = session.gridContextMenu.getModel("cell");
     expect(cellContextMenuModel).toMatchObject({
       clipboardMode: "copy",
     });
@@ -2040,29 +2040,29 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
   it("executes grid context menu commands through the session model", () => {
     const sheetId = activeSheetId(session);
 
-    session.insertText("Alpha");
-    session.commitEdit();
+    session.editor.insertText("Alpha");
+    session.editor.commitEdit();
 
-    expect(session.getGridContextMenuModel("cell").dispatchCommand({
+    expect(session.gridContextMenu.getModel("cell").dispatchCommand({
       kind: "copy",
     })).toBe(true);
     expect(session.getState().clipboardMode).toBe("copy");
     expect(session.getState().clipboardOverlayVisible).toBe(true);
 
-    session.setActiveCell({ row: 0, col: 1 });
-    expect(session.getGridContextMenuModel("cell").dispatchCommand({
+    session.selection.setActiveCell({ row: 0, col: 1 });
+    expect(session.gridContextMenu.getModel("cell").dispatchCommand({
       kind: "paste",
     })).toBe(true);
     expect(cellValue(engine, session, 0, 1)).toBe("Alpha");
     expect(session.getState().clipboardOverlayVisible).toBe(false);
 
-    expect(session.getGridContextMenuModel("cell").dispatchCommand({
+    expect(session.gridContextMenu.getModel("cell").dispatchCommand({
       kind: "clearContent",
     })).toBe(true);
     expect(cellValue(engine, session, 0, 1)).toBeNull();
 
-    session.setSelection({ row: 2, col: 0 }, { row: 2, col: 9 });
-    expect(session.getGridContextMenuModel("row").dispatchCommand({
+    session.selection.setRange({ row: 2, col: 0 }, { row: 2, col: 9 });
+    expect(session.gridContextMenu.getModel("row").dispatchCommand({
       kind: "hideRows",
     })).toBe(true);
     expect(engine.getState().sheets[sheetId].hiddenRows?.[2]).toBe(true);
@@ -2070,15 +2070,15 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
 
   it("restores manual row visibility through undo and redo", () => {
     const sheetId = activeSheetId(session);
-    session.setSelection({ row: 2, col: 0 }, { row: 2, col: 9 });
+    session.selection.setRange({ row: 2, col: 0 }, { row: 2, col: 9 });
 
-    expect(session.hideRows()).toBe(true);
+    expect(session.structural.hideRows()).toBe(true);
     expect(engine.getState().sheets[sheetId].hiddenRows?.[2]).toBe(true);
 
-    session.undo();
+    session.toolbar.executeHistoryClipboardCommand({ kind: "undo" });
     expect(engine.getState().sheets[sheetId].hiddenRows?.[2]).toBeUndefined();
 
-    session.redo();
+    session.toolbar.executeHistoryClipboardCommand({ kind: "redo" });
     expect(engine.getState().sheets[sheetId].hiddenRows?.[2]).toBe(true);
   });
 
@@ -2092,11 +2092,11 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
     expect(engine.isRowManuallyHidden(sheetId, 2)).toBe(false);
     expect(engine.isRowFiltered(sheetId, 2)).toBe(true);
 
-    session.setActiveCell({ row: 2, col: 0 });
+    session.selection.setActiveCell({ row: 2, col: 0 });
     expect(session.getState().selection.activeCell).toEqual({ row: 3, col: 0 });
 
-    session.setSelection({ row: 3, col: 0 }, { row: 3, col: 9 });
-    expect(session.showHiddenRows()).toBe(false);
+    session.selection.setRange({ row: 3, col: 0 }, { row: 3, col: 9 });
+    expect(session.structural.showHiddenRows()).toBe(false);
     expect(engine.isRowHidden(sheetId, 2)).toBe(true);
 
     expect(engine.clearFilteredRows(sheetId)).toBe(true);
@@ -2127,11 +2127,11 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
     expect(engine.isRowHidden(sheetId, 0)).toBe(false);
     expect(engine.isRowHidden(sheetId, 2)).toBe(true);
 
-    session.undo();
+    session.toolbar.executeHistoryClipboardCommand({ kind: "undo" });
     expect(engine.getState().sheets[sheetId].filters).toBeUndefined();
     expect(engine.getState().sheets[sheetId].filteredRows).toEqual({});
 
-    session.redo();
+    session.toolbar.executeHistoryClipboardCommand({ kind: "redo" });
     expect(engine.getState().sheets[sheetId].filteredRows).toEqual({ 2: true });
   });
 
@@ -2142,7 +2142,7 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
     engine.setCellInput(sheetId, 2, 0, "Closed");
     engine.setCellInput(sheetId, 3, 0, "Open");
 
-    session.setActiveCell({ row: 1, col: 0 });
+    session.selection.setActiveCell({ row: 1, col: 0 });
 
     expect(session.filters.canCreateRangeFilter()).toBe(true);
     expect(session.filters.createRangeFilterFromSelection()).toBe(true);
@@ -2182,7 +2182,7 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
     engine.setCellInput(sheetId, 3, 1, "20");
     engine.formatCells(sheetId, [{ row: 1, col: 0 }], { bgColor: "#34A853" });
 
-    expect(session.applyRangeFilter(
+    expect(session.filters.applyRangeFilter(
       normalizeBounds({
         start: { row: 0, col: 0 },
         end: { row: 3, col: 1 },
@@ -2191,7 +2191,7 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
     )).toBe(true);
 
     const resolveDisplayText = (cell: CellData | undefined) => cell?.input ?? "";
-    expect(session.getFilterHeaderModel(0, 1, resolveDisplayText)).toEqual({
+    expect(session.filters.getHeaderModel(0, 1, resolveDisplayText)).toEqual({
       target: { kind: "range", sheetId },
       bounds: {
         topLeft: { row: 0, col: 0 },
@@ -2202,7 +2202,7 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
         { col: 1, headerLabel: "Amount", filtered: false, sorted: false },
       ],
     });
-    expect(session.getFilterHeaderModel(0, 1)?.columns.map((column) => ({
+    expect(session.filters.getHeaderModel(0, 1)?.columns.map((column) => ({
       col: column.col,
       headerLabel: column.headerLabel,
     }))).toEqual([
@@ -2210,7 +2210,7 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
       { col: 1, headerLabel: "Amount" },
     ]);
 
-    const statusModel = session.getFilterHeaderMenuModel(0, resolveDisplayText, "(Blanks)");
+    const statusModel = session.filters.getHeaderMenuModel(0, resolveDisplayText, "(Blanks)");
     expect(statusModel?.target).toEqual({ kind: "range", sheetId });
     expect(statusModel?.activeCriterion).toEqual({ type: "equals", value: "Open" });
     expect(statusModel?.columnValueType).toBe("text");
@@ -2226,7 +2226,7 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
       { key: "bgColor:#34a853", target: "bgColor", color: "#34a853" },
     ]);
 
-    expect(session.getFilterHeaderMenuModel(1, resolveDisplayText, "(Blanks)")?.columnValueType)
+    expect(session.filters.getHeaderMenuModel(1, resolveDisplayText, "(Blanks)")?.columnValueType)
       .toBe("number");
   });
 
@@ -2336,7 +2336,7 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
     expect(table).not.toBeNull();
     const target = { kind: "table" as const, sheetId, tableId: table!.id };
 
-    expect(session.sortFilterTargetByColumn(target, 0, "asc")).toBe(true);
+    expect(session.filters.sortFilterTargetByColumn(target, 0, "asc")).toBe(true);
     expect(engine.getCellData(sheetId, 1, 0)?.input).toBe("Closed");
     expect(engine.getCellData(sheetId, 2, 0)?.input).toBe("Open");
     expect(engine.getCellData(sheetId, 3, 0)?.input).toBe("Pending");
@@ -2347,7 +2347,7 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
     });
 
     const resolveDisplayText = (cell: CellData | undefined) => cell?.input ?? "";
-    const headerModel = session.getFilterHeaderModels(0, 1, resolveDisplayText)[0];
+    const headerModel = session.filters.getHeaderModels(0, 1, resolveDisplayText)[0];
     expect(headerModel?.columns[0]).toMatchObject({
       col: 0,
       sorted: true,
@@ -2357,7 +2357,7 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
         order: "asc",
       },
     });
-    expect(session.getFilterTargetHeaderMenuModel(
+    expect(session.filters.getTargetHeaderMenuModel(
       target,
       0,
       resolveDisplayText,
@@ -2367,13 +2367,13 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
       order: "asc",
     });
 
-    session.undo();
+    session.toolbar.executeHistoryClipboardCommand({ kind: "undo" });
     expect(engine.getCellData(sheetId, 1, 0)?.input).toBe("Pending");
     expect(engine.getCellData(sheetId, 2, 0)?.input).toBe("Open");
     expect(engine.getCellData(sheetId, 3, 0)?.input).toBe("Closed");
     expect(engine.getTable(table!.id)?.filter?.sort).toBeUndefined();
 
-    session.redo();
+    session.toolbar.executeHistoryClipboardCommand({ kind: "redo" });
     expect(engine.getCellData(sheetId, 1, 0)?.input).toBe("Closed");
     expect(engine.getTable(table!.id)?.filter?.sort).toEqual({
       kind: "value",
@@ -2390,7 +2390,7 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
     engine.setCellInput(sheetId, 2, 0, "3");
     engine.setCellInput(sheetId, 3, 0, "12,5");
 
-    expect(session.applyRangeFilter(
+    expect(session.filters.applyRangeFilter(
       normalizeBounds({
         start: { row: 0, col: 0 },
         end: { row: 3, col: 0 },
@@ -2460,7 +2460,7 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
     engine.setCellInput(sheetId, 3, 0, "Pending");
     engine.setCellInput(sheetId, 4, 0, "");
 
-    expect(session.applyRangeFilter(
+    expect(session.filters.applyRangeFilter(
       normalizeBounds({
         start: { row: 0, col: 0 },
         end: { row: 4, col: 0 },
@@ -2476,11 +2476,11 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
     });
     expect(sheet.filteredRows).toEqual({ 3: true });
 
-    session.undo();
+    session.toolbar.executeHistoryClipboardCommand({ kind: "undo" });
     expect(engine.getState().sheets[sheetId].filters).toBeUndefined();
     expect(engine.getState().sheets[sheetId].filteredRows).toEqual({});
 
-    session.redo();
+    session.toolbar.executeHistoryClipboardCommand({ kind: "redo" });
     expect(engine.getState().sheets[sheetId].filteredRows).toEqual({ 3: true });
   });
 
@@ -2492,7 +2492,7 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
     engine.setCellInput(sheetId, 3, 0, "Q1");
     engine.setCellInput(sheetId, 4, 0, "R3");
 
-    expect(session.applyRangeFilter(
+    expect(session.filters.applyRangeFilter(
       normalizeBounds({
         start: { row: 0, col: 0 },
         end: { row: 4, col: 0 },
@@ -2520,11 +2520,11 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
     });
     expect(sheet.filteredRows).toEqual({ 4: true });
 
-    session.undo();
+    session.toolbar.executeHistoryClipboardCommand({ kind: "undo" });
     expect(engine.getState().sheets[sheetId].filters).toBeUndefined();
     expect(engine.getState().sheets[sheetId].filteredRows).toEqual({});
 
-    session.redo();
+    session.toolbar.executeHistoryClipboardCommand({ kind: "redo" });
     expect(engine.getState().sheets[sheetId].filteredRows).toEqual({ 4: true });
   });
 
@@ -2540,14 +2540,14 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
     engine.setCellInput(sheetId, 3, 1, "20");
     engine.formatCells(sheetId, [{ row: 2, col: 0 }], { bgColor: "#34A853" });
 
-    expect(session.applyRangeFilter(
+    expect(session.filters.applyRangeFilter(
       normalizeBounds({
         start: { row: 0, col: 0 },
         end: { row: 3, col: 1 },
       }),
       {},
     )).toBe(true);
-    expect(session.sortRangeByColor(
+    expect(session.filters.sortRangeByColor(
       normalizeBounds({
         start: { row: 0, col: 0 },
         end: { row: 3, col: 1 },
@@ -2568,13 +2568,13 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
       color: "#34a853",
     });
 
-    session.undo();
+    session.toolbar.executeHistoryClipboardCommand({ kind: "undo" });
     expect(engine.getCellData(sheetId, 1, 0)?.input).toBe("Pending");
     expect(engine.getCellData(sheetId, 2, 0)?.input).toBe("Open");
     expect(engine.getCellData(sheetId, 2, 0)?.format?.bgColor).toBe("#34A853");
     expect(engine.getState().sheets[sheetId].filters?.sort).toBeUndefined();
 
-    session.redo();
+    session.toolbar.executeHistoryClipboardCommand({ kind: "redo" });
     expect(engine.getCellData(sheetId, 1, 0)?.input).toBe("Open");
     expect(engine.getCellData(sheetId, 1, 0)?.format?.bgColor).toBe("#34A853");
     expect(engine.getState().sheets[sheetId].filters?.sort).toEqual({
@@ -2596,14 +2596,14 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
     engine.setCellInput(sheetId, 3, 0, "Closed");
     engine.setCellInput(sheetId, 3, 1, "20");
 
-    expect(session.applyRangeFilter(
+    expect(session.filters.applyRangeFilter(
       normalizeBounds({
         start: { row: 0, col: 0 },
         end: { row: 3, col: 1 },
       }),
       {},
     )).toBe(true);
-    expect(session.sortRangeByColumn(
+    expect(session.filters.sortRangeByColumn(
       normalizeBounds({
         start: { row: 0, col: 0 },
         end: { row: 3, col: 1 },
@@ -2616,12 +2616,12 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
     expect(engine.getCellData(sheetId, 2, 0)?.input).toBe("Open");
     expect(engine.getCellData(sheetId, 3, 0)?.input).toBe("Pending");
 
-    session.undo();
+    session.toolbar.executeHistoryClipboardCommand({ kind: "undo" });
     expect(engine.getCellData(sheetId, 1, 0)?.input).toBe("Pending");
     expect(engine.getCellData(sheetId, 2, 0)?.input).toBe("Open");
     expect(engine.getCellData(sheetId, 3, 0)?.input).toBe("Closed");
 
-    session.redo();
+    session.toolbar.executeHistoryClipboardCommand({ kind: "redo" });
     expect(engine.getCellData(sheetId, 1, 0)?.input).toBe("Closed");
     expect(engine.getCellData(sheetId, 2, 0)?.input).toBe("Open");
     expect(engine.getCellData(sheetId, 3, 0)?.input).toBe("Pending");
@@ -2634,7 +2634,7 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
     engine.setCellInput(sheetId, 2, 0, "Closed");
     expect(engine.hideRows(sheetId, 3)).toBe(true);
 
-    expect(session.applyRangeFilter(
+    expect(session.filters.applyRangeFilter(
       normalizeBounds({
         start: { row: 0, col: 0 },
         end: { row: 3, col: 0 },
@@ -2643,7 +2643,7 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
     )).toBe(true);
     expect(engine.getState().sheets[sheetId].filteredRows).toEqual({ 1: true, 3: true });
 
-    expect(session.clearRangeFilters()).toBe(true);
+    expect(session.filters.clearRangeFilters()).toBe(true);
     expect(engine.getState().sheets[sheetId].filters).toBeUndefined();
     expect(engine.getState().sheets[sheetId].filteredRows).toEqual({});
     expect(engine.getState().sheets[sheetId].hiddenRows?.[3]).toBe(true);
@@ -2656,7 +2656,7 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
     engine.setCellInput(sheetId, 1, 0, "12");
     engine.setCellInput(sheetId, 2, 0, "8");
 
-    expect(session.applyRangeFilter(
+    expect(session.filters.applyRangeFilter(
       normalizeBounds({
         start: { row: 0, col: 0 },
         end: { row: 2, col: 0 },
@@ -2673,11 +2673,11 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
   });
 
   it("starts editing from the grid on enter and commits with movement", () => {
-    session.enterFromGrid();
+    session.selection.enterFromGrid();
     expect(session.getState().editingCell).toEqual({ row: 0, col: 0 });
 
-    session.setEditValue("42");
-    session.commitEditAndMove(1, 0);
+    session.editor.setEditValue("42");
+    session.editor.commitEditAndMove(1, 0);
 
     expect(cellValue(engine, session, 0, 0)).toBe(42);
     expect(session.getState().selection.activeCell).toEqual({ row: 1, col: 0 });
@@ -2687,9 +2687,9 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
     const sheetId = activeSheetId(session);
     engine.setCellInput(sheetId, 0, 0, "10");
     engine.setCellInput(sheetId, 0, 1, "20");
-    session.setSelection({ row: 0, col: 0 }, { row: 0, col: 1 });
+    session.selection.setRange({ row: 0, col: 0 }, { row: 0, col: 1 });
 
-    session.clearSelection();
+    session.toolbar.clearSelection();
 
     expect(cellValue(engine, session, 0, 0)).toBeNull();
     expect(cellValue(engine, session, 0, 1)).toBeNull();
@@ -2699,7 +2699,7 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
     const sheetId = activeSheetId(session);
     engine.setCellInput(sheetId, 1, 1, "hello");
 
-    session.doubleClickCell({ row: 1, col: 1 });
+    session.editor.doubleClickCell({ row: 1, col: 1 });
 
     expect(session.getState().selection.activeCell).toEqual({ row: 1, col: 1 });
     expect(session.getState().editingCell).toEqual({ row: 1, col: 1 });
@@ -2717,9 +2717,9 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
       end: { row: 1, col: 0 },
     });
 
-    session.setSelection({ row: 1, col: 0 }, { row: 1, col: 9 });
+    session.selection.setRange({ row: 1, col: 0 }, { row: 1, col: 9 });
 
-    expect(session.insertRowsAbove()).toBe(true);
+    expect(session.structural.insertRowsAbove()).toBe(true);
 
     expect(engine.getCellData(sheetId, 0, 0)?.input).toBe("10");
     expect(engine.getCellData(sheetId, 1, 0)).toBeUndefined();
@@ -2735,7 +2735,7 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
       end: { row: 1, col: 9 },
     });
 
-    session.undo();
+    session.toolbar.executeHistoryClipboardCommand({ kind: "undo" });
     expect(engine.getCellData(sheetId, 2, 0)?.input).toBe("=SUM(A1:A2)");
     expect(engine.getNamedRange("Input")).toMatchObject({
       end: { row: 1, col: 0 },
@@ -2747,15 +2747,15 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
     engine.setCellInput(sheet1Id, 0, 0, "10");
     engine.setCellInput(sheet1Id, 1, 0, "20");
 
-    session.addSheet();
+    session.sheets.addSheet();
     const sheet2Id = activeSheetId(session);
     engine.setCellInput(sheet2Id, 0, 0, "=Sheet1!A2");
     engine.setCellInput(sheet2Id, 1, 0, "=SUM(Sheet1!A1:A2)");
 
-    session.setActiveSheet(sheet1Id);
-    session.setActiveCell({ row: 1, col: 0 });
+    session.sheets.setActiveSheet(sheet1Id);
+    session.selection.setActiveCell({ row: 1, col: 0 });
 
-    expect(session.deleteRows()).toBe(true);
+    expect(session.structural.deleteRows()).toBe(true);
 
     expect(engine.getCellData(sheet2Id, 0, 0)?.input).toBe("=#REF!");
     expect(engine.getCellData(sheet2Id, 1, 0)?.input).toBe("=SUM(Sheet1!A1:A1)");
@@ -2852,9 +2852,9 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
       }),
     );
 
-    session.setSelection({ row: 0, col: 1 }, { row: 19, col: 1 });
+    session.selection.setRange({ row: 0, col: 1 }, { row: 19, col: 1 });
 
-    expect(session.insertColumnsLeft()).toBe(true);
+    expect(session.structural.insertColumnsLeft()).toBe(true);
 
     const sheet = engine.getSheet(sheetId)!;
     expect(sheet.columnWidths[1]).toBeUndefined();
@@ -2877,9 +2877,9 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
     engine.setCellInput(sheetId, 0, 2, "3");
     engine.setCellInput(sheetId, 0, 3, "=SUM(B1:C1)");
 
-    session.setActiveCell({ row: 0, col: 1 });
+    session.selection.setActiveCell({ row: 0, col: 1 });
 
-    expect(session.deleteColumns()).toBe(true);
+    expect(session.structural.deleteColumns()).toBe(true);
 
     expect(engine.getCellData(sheetId, 0, 1)?.input).toBe("3");
     expect(engine.getCellData(sheetId, 0, 2)?.input).toBe("=SUM(B1:B1)");
@@ -2901,7 +2901,7 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
     localizedEngine.setCellInput(sheetId, 1, 1, "=SOMME(A1;B1)");
     expect(localizedEngine.getCellData(sheetId, 1, 1)?.input).toBe("=SUM(A1,B1)");
 
-    localizedSession.doubleClickCell({ row: 1, col: 1 });
+    localizedSession.editor.doubleClickCell({ row: 1, col: 1 });
 
     expect(localizedSession.getState().editingCell).toEqual({ row: 1, col: 1 });
     expect(localizedSession.getState().editValue).toBe("=SOMME(A1;B1)");
@@ -2920,7 +2920,7 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
     localizedEngine.setCellInput(sheetId, 1, 1, "2/1/2024");
     localizedEngine.setSettings({ locale: "fr-FR" });
 
-    localizedSession.doubleClickCell({ row: 1, col: 1 });
+    localizedSession.editor.doubleClickCell({ row: 1, col: 1 });
 
     expect(localizedSession.getState().editingCell).toEqual({ row: 1, col: 1 });
     expect(localizedSession.getState().editValue).toBe("1/2/2024");
@@ -2933,25 +2933,25 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
     engine.setCellInput(sheetId, 2, 0, "3");
     engine.setCellInput(sheetId, 0, 3, "=FILTER(A1:A3,A1:A3>0)");
 
-    session.setActiveCell({ row: 1, col: 3 });
+    session.selection.setActiveCell({ row: 1, col: 3 });
     expect(session.getState().selection.activeCell).toEqual({ row: 1, col: 3 });
 
-    session.navigate("down");
+    session.selection.navigate("down");
     expect(session.getState().selection.activeCell).toEqual({ row: 2, col: 3 });
 
-    session.navigate("down");
+    session.selection.navigate("down");
     expect(session.getState().selection.activeCell).toEqual({ row: 3, col: 3 });
   });
 
   it("toggles text formatting through semantic commands", () => {
     const sheetId = activeSheetId(session);
     engine.setCellInput(sheetId, 0, 0, "text");
-    session.setActiveCell({ row: 0, col: 0 });
+    session.selection.setActiveCell({ row: 0, col: 0 });
 
-    session.toggleFormat("bold");
-    session.toggleFormat("italic");
-    session.toggleFormat("underline");
-    session.toggleFormat("strikethrough");
+    session.toolbar.toggleFormat("bold");
+    session.toolbar.toggleFormat("italic");
+    session.toolbar.toggleFormat("underline");
+    session.toolbar.toggleFormat("strikethrough");
 
     let cell = engine.getCellData(sheetId, 0, 0);
     expect(cell?.format).toMatchObject({
@@ -2961,8 +2961,8 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
       strikethrough: true,
     });
 
-    session.toggleFormat("bold");
-    session.toggleFormat("strikethrough");
+    session.toolbar.toggleFormat("bold");
+    session.toolbar.toggleFormat("strikethrough");
     cell = engine.getCellData(sheetId, 0, 0);
     expect(cell?.format?.bold).toBe(false);
     expect(cell?.format?.strikethrough).toBe(false);
@@ -2971,9 +2971,9 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
   it("applies wrap formatting across the current selection", () => {
     const sheetId = activeSheetId(session);
     engine.setCellInput(sheetId, 0, 0, "hello");
-    session.setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
+    session.selection.setRange({ row: 0, col: 0 }, { row: 0, col: 0 });
 
-    session.formatSelectedCells({ wrapStyle: "wrap" });
+    session.toolbar.formatSelectedCells({ wrapStyle: "wrap" });
 
     expect(engine.getCellData(sheetId, 0, 0)?.format?.wrapStyle).toBe("wrap");
   });
@@ -2981,24 +2981,24 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
   it("applies and clears font family formatting across the current selection", () => {
     const sheetId = activeSheetId(session);
     engine.setCellInput(sheetId, 0, 0, "hello");
-    session.setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
+    session.selection.setRange({ row: 0, col: 0 }, { row: 0, col: 0 });
 
-    session.formatSelectedCells({ fontFamily: "Georgia, serif" });
+    session.toolbar.formatSelectedCells({ fontFamily: "Georgia, serif" });
     expect(engine.getCellData(sheetId, 0, 0)?.format?.fontFamily).toBe("Georgia, serif");
 
-    session.formatSelectedCells({ fontFamily: undefined });
+    session.toolbar.formatSelectedCells({ fontFamily: undefined });
     expect(engine.getCellData(sheetId, 0, 0)?.format?.fontFamily).toBeUndefined();
   });
 
   it("applies and clears font size formatting across the current selection", () => {
     const sheetId = activeSheetId(session);
     engine.setCellInput(sheetId, 0, 0, "hello");
-    session.setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
+    session.selection.setRange({ row: 0, col: 0 }, { row: 0, col: 0 });
 
-    session.formatSelectedCells({ fontSize: 18 });
+    session.toolbar.formatSelectedCells({ fontSize: 18 });
     expect(engine.getCellData(sheetId, 0, 0)?.format?.fontSize).toBe(18);
 
-    session.formatSelectedCells({ fontSize: undefined });
+    session.toolbar.formatSelectedCells({ fontSize: undefined });
     expect(engine.getCellData(sheetId, 0, 0)?.format?.fontSize).toBeUndefined();
   });
 
@@ -3006,17 +3006,17 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
     const sheetId = activeSheetId(session);
     engine.setCellInput(sheetId, 0, 0, "1000.12");
     engine.setCellInput(sheetId, 0, 1, "hello");
-    session.setSelection({ row: 0, col: 0 }, { row: 0, col: 1 });
+    session.selection.setRange({ row: 0, col: 0 }, { row: 0, col: 1 });
 
-    session.formatSelectedCells({
+    session.toolbar.formatSelectedCells({
       bold: true,
       bgColor: "#ff00ff",
       displayFormat: "0.00E+00",
     });
-    session.applyBorderPreset("all");
-    expect(session.addGreaterThanConditionalFormatRule(500, { textColor: "#0b8043" })).toBe(true);
+    session.toolbar.applyBorderPreset("all");
+    expect(session.conditionalFormats.addGreaterThanRule(500, { textColor: "#0b8043" })).toBe(true);
 
-    session.clearSelectedFormatting();
+    session.toolbar.clearSelectedFormatting();
 
     expect(engine.getCellData(sheetId, 0, 0)?.input).toBe("1000.12");
     expect(engine.getCellData(sheetId, 0, 1)?.input).toBe("hello");
@@ -3026,7 +3026,7 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
     expect(borderStyle(engine, session, 0, 0, "right")).toBeUndefined();
     expect(engine.getState().sheets[sheetId].conditionalFormats ?? []).toEqual([]);
 
-    session.undo();
+    session.toolbar.executeHistoryClipboardCommand({ kind: "undo" });
 
     expect(engine.getCellData(sheetId, 0, 0)?.format).toMatchObject({
       bold: true,
@@ -3047,20 +3047,20 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
   it("clears content and formatting together through one history entry", () => {
     const sheetId = activeSheetId(session);
     engine.setCellInput(sheetId, 0, 0, "1000.12");
-    session.setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
+    session.selection.setRange({ row: 0, col: 0 }, { row: 0, col: 0 });
 
-    session.formatSelectedCells({ bold: true, bgColor: "#ff00ff" });
-    session.applyBorderPreset("all");
-    expect(session.addGreaterThanConditionalFormatRule(500, { textColor: "#0b8043" })).toBe(true);
+    session.toolbar.formatSelectedCells({ bold: true, bgColor: "#ff00ff" });
+    session.toolbar.applyBorderPreset("all");
+    expect(session.conditionalFormats.addGreaterThanRule(500, { textColor: "#0b8043" })).toBe(true);
 
-    session.clearSelectedAll();
+    session.toolbar.clearSelectedAll();
 
     expect(engine.getCellData(sheetId, 0, 0)?.input).toBe("");
     expect(engine.getCellData(sheetId, 0, 0)?.format).toBeUndefined();
     expect(borderStyle(engine, session, 0, 0, "top")).toBeUndefined();
     expect(engine.getState().sheets[sheetId].conditionalFormats ?? []).toEqual([]);
 
-    session.undo();
+    session.toolbar.executeHistoryClipboardCommand({ kind: "undo" });
 
     expect(engine.getCellData(sheetId, 0, 0)?.input).toBe("1000.12");
     expect(engine.getCellData(sheetId, 0, 0)?.format).toMatchObject({
@@ -3073,9 +3073,9 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
   });
 
   it("applies border presets across the current selection", () => {
-    session.setSelection({ row: 0, col: 0 }, { row: 1, col: 1 });
+    session.selection.setRange({ row: 0, col: 0 }, { row: 1, col: 1 });
 
-    session.applyBorderPreset("outer");
+    session.toolbar.applyBorderPreset("outer");
 
     expect(borderStyle(engine, session, 0, 0, "top")).toMatchObject({ color: "#111827", width: 1 });
     expect(borderStyle(engine, session, 0, 0, "left")).toMatchObject({ color: "#111827", width: 1 });
@@ -3086,7 +3086,7 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
     expect(borderStyle(engine, session, 1, 1, "bottom")).toMatchObject({ color: "#111827", width: 1 });
     expect(borderStyle(engine, session, 1, 1, "right")).toMatchObject({ color: "#111827", width: 1 });
 
-    session.applyBorderPreset("inner");
+    session.toolbar.applyBorderPreset("inner");
 
     expect(borderStyle(engine, session, 0, 0, "right")).toMatchObject({ color: "#111827", width: 1 });
     expect(borderStyle(engine, session, 0, 0, "bottom")).toMatchObject({ color: "#111827", width: 1 });
@@ -3095,9 +3095,9 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
   });
 
   it("applies inner horizontal and vertical border presets independently", () => {
-    session.setSelection({ row: 0, col: 0 }, { row: 1, col: 1 });
+    session.selection.setRange({ row: 0, col: 0 }, { row: 1, col: 1 });
 
-    session.applyBorderPreset("horizontal");
+    session.toolbar.applyBorderPreset("horizontal");
 
     expect(borderStyle(engine, session, 0, 0, "bottom")).toMatchObject({ color: "#111827", width: 1 });
     expect(borderStyle(engine, session, 0, 1, "bottom")).toMatchObject({ color: "#111827", width: 1 });
@@ -3106,7 +3106,7 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
     expect(borderStyle(engine, session, 0, 0, "top")).toBeUndefined();
     expect(borderStyle(engine, session, 1, 1, "bottom")).toBeUndefined();
 
-    session.applyBorderPreset("vertical");
+    session.toolbar.applyBorderPreset("vertical");
 
     expect(borderStyle(engine, session, 0, 0, "right")).toMatchObject({ color: "#111827", width: 1 });
     expect(borderStyle(engine, session, 1, 0, "right")).toMatchObject({ color: "#111827", width: 1 });
@@ -3117,20 +3117,20 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
   });
 
   it("applies border presets independently across disjoint ranges", () => {
-    session.setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
-    session.addSelectionRange({ row: 0, col: 2 });
+    session.selection.setRange({ row: 0, col: 0 }, { row: 0, col: 0 });
+    session.selection.addRange({ row: 0, col: 2 });
 
-    session.applyBorderPreset("outer");
+    session.toolbar.applyBorderPreset("outer");
 
     expect(borderStyle(engine, session, 0, 0, "right")).toMatchObject({ color: "#111827", width: 1 });
     expect(borderStyle(engine, session, 0, 2, "left")).toMatchObject({ color: "#111827", width: 1 });
   });
 
   it("keeps border color and stroke as pending state for future applications", () => {
-    session.setNextBorderColor("#ff0000");
-    session.setNextBorderWidth(3);
-    session.setActiveCell({ row: 0, col: 0 });
-    session.applyBorderPreset("all");
+    session.toolbar.setNextBorderColor("#ff0000");
+    session.toolbar.setNextBorderWidth(3);
+    session.selection.setActiveCell({ row: 0, col: 0 });
+    session.toolbar.applyBorderPreset("all");
 
     expect(session.getState().nextBorderColor).toBe("#ff0000");
     expect(session.getState().nextBorderWidth).toBe(3);
@@ -3140,19 +3140,19 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
     expect(borderStyle(engine, session, 0, 0, "bottom")).toMatchObject({ color: "#ff0000", width: 3, lineStyle: "solid" });
     expect(borderStyle(engine, session, 0, 0, "left")).toMatchObject({ color: "#ff0000", width: 3, lineStyle: "solid" });
 
-    session.setActiveCell({ row: 0, col: 1 });
-    session.applyBorderPreset("left");
+    session.selection.setActiveCell({ row: 0, col: 1 });
+    session.toolbar.applyBorderPreset("left");
 
     expect(borderStyle(engine, session, 0, 1, "left")).toMatchObject({ color: "#ff0000", width: 3, lineStyle: "solid" });
     expect(borderStyle(engine, session, 0, 0, "right")).toMatchObject({ color: "#ff0000", width: 3, lineStyle: "solid" });
   });
 
   it("applies dashed border strokes from pending session state", () => {
-    session.setNextBorderColor("#ff0000");
-    session.setNextBorderLineStyle("dashed");
-    session.setActiveCell({ row: 0, col: 0 });
+    session.toolbar.setNextBorderColor("#ff0000");
+    session.toolbar.setNextBorderLineStyle("dashed");
+    session.selection.setActiveCell({ row: 0, col: 0 });
 
-    session.applyBorderPreset("all");
+    session.toolbar.applyBorderPreset("all");
 
     expect(session.getState().nextBorderLineStyle).toBe("dashed");
     expect(borderStyle(engine, session, 0, 0, "top")).toMatchObject({ color: "#ff0000", width: 1, lineStyle: "dashed" });
@@ -3162,11 +3162,11 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
   });
 
   it("keeps inner border styles when outside borders are restyled later", () => {
-    session.setSelection({ row: 0, col: 0 }, { row: 1, col: 1 });
-    session.applyBorderPreset("all");
-    session.setNextBorderColor("#ff0000");
-    session.setNextBorderWidth(3);
-    session.applyBorderPreset("outer");
+    session.selection.setRange({ row: 0, col: 0 }, { row: 1, col: 1 });
+    session.toolbar.applyBorderPreset("all");
+    session.toolbar.setNextBorderColor("#ff0000");
+    session.toolbar.setNextBorderWidth(3);
+    session.toolbar.applyBorderPreset("outer");
 
     expect(borderStyle(engine, session, 0, 0, "top")).toMatchObject({ color: "#ff0000", width: 3 });
     expect(borderStyle(engine, session, 0, 0, "left")).toMatchObject({ color: "#ff0000", width: 3 });
@@ -3175,46 +3175,46 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
   });
 
   it("keeps shared seam contributions separate for each side", () => {
-    session.setActiveCell({ row: 0, col: 0 });
-    session.applyBorderPreset("right");
+    session.selection.setActiveCell({ row: 0, col: 0 });
+    session.toolbar.applyBorderPreset("right");
 
-    session.setNextBorderColor("#ff0000");
-    session.setNextBorderWidth(3);
-    session.setActiveCell({ row: 0, col: 1 });
-    session.applyBorderPreset("left");
+    session.toolbar.setNextBorderColor("#ff0000");
+    session.toolbar.setNextBorderWidth(3);
+    session.selection.setActiveCell({ row: 0, col: 1 });
+    session.toolbar.applyBorderPreset("left");
 
     expect(borderStyle(engine, session, 0, 0, "right")).toMatchObject({ color: "#111827", width: 1 });
     expect(borderStyle(engine, session, 0, 1, "left")).toMatchObject({ color: "#ff0000", width: 3 });
   });
 
   it("clears borders through history-aware border commands", () => {
-    session.setSelection({ row: 0, col: 0 }, { row: 0, col: 1 });
+    session.selection.setRange({ row: 0, col: 0 }, { row: 0, col: 1 });
 
-    session.applyBorderPreset("all");
+    session.toolbar.applyBorderPreset("all");
     expect(borderStyle(engine, session, 0, 0, "top")).toMatchObject({ color: "#111827", width: 1 });
     expect(borderStyle(engine, session, 0, 0, "right")).toMatchObject({ color: "#111827", width: 1 });
     expect(borderStyle(engine, session, 0, 0, "bottom")).toMatchObject({ color: "#111827", width: 1 });
     expect(borderStyle(engine, session, 0, 0, "left")).toMatchObject({ color: "#111827", width: 1 });
 
-    session.applyBorderPreset("none");
+    session.toolbar.applyBorderPreset("none");
     expect(borderStyle(engine, session, 0, 0, "top")).toBeUndefined();
     expect(borderStyle(engine, session, 0, 0, "right")).toBeUndefined();
     expect(borderStyle(engine, session, 0, 0, "bottom")).toBeUndefined();
     expect(borderStyle(engine, session, 0, 0, "left")).toBeUndefined();
 
-    session.undo();
+    session.toolbar.executeHistoryClipboardCommand({ kind: "undo" });
     expect(borderStyle(engine, session, 0, 0, "top")).toMatchObject({ color: "#111827", width: 1 });
   });
 
   it("proxies history operations through the semantic session API", () => {
-    session.startEditing("hello");
-    session.commitEdit();
+    session.editor.startEditing("hello");
+    session.editor.commitEdit();
     expect(cellValue(engine, session, 0, 0)).toBe("hello");
 
-    session.undo();
+    session.toolbar.executeHistoryClipboardCommand({ kind: "undo" });
     expect(cellValue(engine, session, 0, 0)).toBeNull();
 
-    session.redo();
+    session.toolbar.executeHistoryClipboardCommand({ kind: "redo" });
     expect(cellValue(engine, session, 0, 0)).toBe("hello");
   });
 
@@ -3226,11 +3226,11 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
       bottomRight: { row: 1, col: 1 },
     });
 
-    session.setActiveCell({ row: 0, col: 1 });
+    session.selection.setActiveCell({ row: 0, col: 1 });
     expect(session.getState().selection.activeCell).toEqual({ row: 0, col: 0 });
     expect(session.getState().selection.ranges[0].end).toEqual({ row: 1, col: 1 });
 
-    session.startEditing();
+    session.editor.startEditing();
     expect(session.getState().editingCell).toEqual({ row: 0, col: 0 });
     expect(session.getState().editValue).toBe("merge");
   });
@@ -3273,18 +3273,18 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
       bottomRight: { row: 0, col: 1 },
     })).toHaveLength(1);
 
-    session.setSelection({ row: 0, col: 0 }, { row: 1, col: 1 });
-    expect(session.getSelectionBounds()).toEqual({
+    session.selection.setRange({ row: 0, col: 0 }, { row: 1, col: 1 });
+    expect(session.selection.getBounds()).toEqual({
       topLeft: { row: 0, col: 0 },
       bottomRight: { row: 1, col: 1 },
     });
-    expect(session.isCellSelected(0, 1)).toBe(true);
-    expect(session.canMergeSelection()).toBe(false);
-    expect(session.hasMergeInSelection()).toBe(true);
+    expect(session.selection.isCellSelected(0, 1)).toBe(true);
+    expect(session.toolbar.canMergeSelection()).toBe(false);
+    expect(session.toolbar.hasMergeInSelection()).toBe(true);
 
-    expect(session.hasBorderInSelection()).toBe(false);
-    session.applyBorderPreset("outer");
-    expect(session.hasBorderInSelection()).toBe(true);
+    expect(session.toolbar.hasBorderInSelection()).toBe(false);
+    session.toolbar.applyBorderPreset("outer");
+    expect(session.toolbar.hasBorderInSelection()).toBe(true);
   });
 
   it("navigates across merged bounds instead of entering covered cells", () => {
@@ -3294,14 +3294,14 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
       bottomRight: { row: 1, col: 1 },
     });
 
-    session.setActiveCell({ row: 0, col: 0 });
-    session.navigate("right");
+    session.selection.setActiveCell({ row: 0, col: 0 });
+    session.selection.navigate("right");
     expect(session.getState().selection.activeCell).toEqual({ row: 0, col: 2 });
 
-    session.navigate("left");
+    session.selection.navigate("left");
     expect(session.getState().selection.activeCell).toEqual({ row: 0, col: 0 });
 
-    session.navigate("down");
+    session.selection.navigate("down");
     expect(session.getState().selection.activeCell).toEqual({ row: 2, col: 0 });
   });
 
@@ -3312,15 +3312,15 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
       bottomRight: { row: 0, col: 3 },
     });
 
-    session.setActiveCell({ row: 0, col: 0 });
+    session.selection.setActiveCell({ row: 0, col: 0 });
 
-    session.navigate("right", true);
+    session.selection.navigate("right", true);
     expect(session.getState().selection.ranges[0]).toEqual({
       start: { row: 0, col: 0 },
       end: { row: 0, col: 3 },
     });
 
-    session.navigate("left", true);
+    session.selection.navigate("left", true);
     expect(session.getState().selection.ranges[0]).toEqual({
       start: { row: 0, col: 0 },
       end: { row: 0, col: 0 },
@@ -3338,15 +3338,15 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
       bottomRight: { row: 0, col: 2 },
     });
 
-    session.setActiveCell({ row: 0, col: 0 });
+    session.selection.setActiveCell({ row: 0, col: 0 });
 
-    session.navigate("right", true);
+    session.selection.navigate("right", true);
     expect(session.getState().selection.ranges[0]).toEqual({
       start: { row: 0, col: 0 },
       end: { row: 1, col: 2 },
     });
 
-    session.navigate("left", true);
+    session.selection.navigate("left", true);
     expect(session.getState().selection.ranges[0]).toEqual({
       start: { row: 0, col: 0 },
       end: { row: 1, col: 0 },
@@ -3361,14 +3361,14 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
       bottomRight: { row: 4, col: 3 },
     });
 
-    session.setSelection({ row: 0, col: 2 }, { row: rows - 1, col: 2 });
+    session.selection.setRange({ row: 0, col: 2 }, { row: rows - 1, col: 2 });
     expect(session.getState().selection.activeCell).toEqual({ row: 0, col: 2 });
     expect(session.getState().selection.ranges[0]).toEqual({
       start: { row: 0, col: 2 },
       end: { row: rows - 1, col: 2 },
     });
 
-    session.extendSelection({ row: rows - 1, col: 4 });
+    session.selection.extend({ row: rows - 1, col: 4 });
     expect(session.getState().selection.ranges[0]).toEqual({
       start: { row: 0, col: 2 },
       end: { row: rows - 1, col: 4 },
@@ -3383,14 +3383,14 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
       bottomRight: { row: 3, col: 4 },
     });
 
-    session.setSelection({ row: 2, col: 0 }, { row: 2, col: cols - 1 });
+    session.selection.setRange({ row: 2, col: 0 }, { row: 2, col: cols - 1 });
     expect(session.getState().selection.activeCell).toEqual({ row: 2, col: 0 });
     expect(session.getState().selection.ranges[0]).toEqual({
       start: { row: 2, col: 0 },
       end: { row: 2, col: cols - 1 },
     });
 
-    session.extendSelection({ row: 4, col: cols - 1 });
+    session.selection.extend({ row: 4, col: cols - 1 });
     expect(session.getState().selection.ranges[0]).toEqual({
       start: { row: 2, col: 0 },
       end: { row: 4, col: cols - 1 },
@@ -3401,20 +3401,20 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
     const sheetId = activeSheetId(session);
     engine.setCellInput(sheetId, 0, 0, "keep");
     engine.setCellInput(sheetId, 0, 1, "discard");
-    session.setSelection({ row: 0, col: 0 }, { row: 1, col: 1 });
+    session.selection.setRange({ row: 0, col: 0 }, { row: 1, col: 1 });
 
-    expect(session.mergeSelection()).toBe(true);
+    expect(session.toolbar.mergeSelection()).toBe(true);
     expect(engine.getSheet(sheetId)?.merges[cellKey(0, 0)]).toBeDefined();
     expect(engine.getSheet(sheetId)?.cells[cellKey(0, 1)]).toBeUndefined();
 
-    session.undo();
+    session.toolbar.executeHistoryClipboardCommand({ kind: "undo" });
     expect(engine.getSheet(sheetId)?.merges).toEqual({});
     expect(engine.getSheet(sheetId)?.cells[cellKey(0, 1)]?.input).toBe("discard");
 
-    session.redo();
+    session.toolbar.executeHistoryClipboardCommand({ kind: "redo" });
     expect(engine.getSheet(sheetId)?.merges[cellKey(0, 0)]).toBeDefined();
 
-    expect(session.splitSelection()).toBe(true);
+    expect(session.toolbar.splitSelection()).toBe(true);
     expect(engine.getSheet(sheetId)?.merges).toEqual({});
     expect(engine.getSheet(sheetId)?.cells[cellKey(0, 0)]?.input).toBe("keep");
   });
@@ -3423,9 +3423,9 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
     const sheetId = activeSheetId(session);
     engine.setCellInput(sheetId, 0, 0, "top");
     engine.setCellInput(sheetId, 1, 0, "bottom");
-    session.setSelection({ row: 0, col: 0 }, { row: 1, col: 1 });
+    session.selection.setRange({ row: 0, col: 0 }, { row: 1, col: 1 });
 
-    expect(session.mergeSelection("horizontal")).toBe(true);
+    expect(session.toolbar.mergeSelection("horizontal")).toBe(true);
     expect(engine.getSheet(sheetId)?.merges).toEqual({
       [cellKey(0, 0)]: {
         start: { row: 0, col: 0 },
@@ -3441,18 +3441,18 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
       end: { row: 1, col: 1 },
     });
 
-    session.undo();
+    session.toolbar.executeHistoryClipboardCommand({ kind: "undo" });
     expect(engine.getSheet(sheetId)?.merges).toEqual({});
 
-    session.redo();
+    session.toolbar.executeHistoryClipboardCommand({ kind: "redo" });
     expect(engine.getSheet(sheetId)?.merges[cellKey(1, 0)]).toBeDefined();
   });
 
   it("merges selections vertically through session history while preserving the selection bounds", () => {
     const sheetId = activeSheetId(session);
-    session.setSelection({ row: 0, col: 0 }, { row: 1, col: 1 });
+    session.selection.setRange({ row: 0, col: 0 }, { row: 1, col: 1 });
 
-    expect(session.mergeSelection("vertical")).toBe(true);
+    expect(session.toolbar.mergeSelection("vertical")).toBe(true);
     expect(engine.getSheet(sheetId)?.merges).toEqual({
       [cellKey(0, 0)]: {
         start: { row: 0, col: 0 },
@@ -3475,11 +3475,11 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
       topLeft: { row: 2, col: 2 },
       bottomRight: { row: 2, col: 3 },
     });
-    session.setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
-    session.addSelectionRange({ row: 2, col: 2 });
+    session.selection.setRange({ row: 0, col: 0 }, { row: 0, col: 0 });
+    session.selection.addRange({ row: 2, col: 2 });
 
-    expect(session.mergeSelection()).toBe(false);
-    expect(session.splitSelection()).toBe(false);
+    expect(session.toolbar.mergeSelection()).toBe(false);
+    expect(session.toolbar.splitSelection()).toBe(false);
     expect(engine.getSheet(sheetId)?.merges[cellKey(2, 2)]).toBeDefined();
   });
 });
@@ -3498,28 +3498,28 @@ describe("SpreadsheetSession formula semantics", () => {
   });
 
   it("builds a formula from direct session ref commands", () => {
-    session.startEditing("+");
-    session.insertFormulaRef({ row: 1, col: 1 });
-    session.finishFormulaRef();
-    session.commitEdit();
+    session.editor.startEditing("+");
+    session.editor.insertFormulaRef({ row: 1, col: 1 });
+    session.editor.finishFormulaRef();
+    session.editor.commitEdit();
 
     expect(engine.getCellData(activeSheetId(session), 0, 0)?.input).toBe("=B2");
     expect(cellValue(engine, session, 0, 0)).toBe(42);
   });
 
   it("uses arrow navigation to insert and extend refs in formula mode", () => {
-    session.setActiveCell({ row: 3, col: 0 });
-    session.startEditing("=SUM(");
+    session.selection.setActiveCell({ row: 3, col: 0 });
+    session.editor.startEditing("=SUM(");
 
-    session.navigate("up");
+    session.selection.navigate("up");
     expect(session.getState().editValue).toBe("=SUM(A3");
 
-    session.navigate("up", true);
+    session.selection.navigate("up", true);
     expect(session.getState().editValue).toBe("=SUM(A3:A2");
 
-    session.finishFormulaRef();
-    session.setEditValue("=SUM(A3:A2)");
-    session.commitEdit();
+    session.editor.finishFormulaRef();
+    session.editor.setEditValue("=SUM(A3:A2)");
+    session.editor.commitEdit();
     expect(cellValue(engine, session, 3, 0)).toBe(25);
   });
 
@@ -3536,17 +3536,17 @@ describe("SpreadsheetSession formula semantics", () => {
 
     localizedEngine.setCellInput(sheetId, 2, 1, "15");
     localizedEngine.setCellInput(sheetId, 3, 0, "20");
-    localizedSession.setActiveCell({ row: 3, col: 1 });
+    localizedSession.selection.setActiveCell({ row: 3, col: 1 });
     localizedSession.startEditing("=SOMME(");
 
-    localizedSession.navigate("up");
+    localizedSession.selection.navigate("up");
     expect(localizedSession.getState().editValue).toBe("=SOMME(B3");
 
     localizedSession.insertText(";");
-    localizedSession.navigate("left");
+    localizedSession.selection.navigate("left");
     expect(localizedSession.getState().editValue).toBe("=SOMME(B3;A4");
 
-    localizedSession.finishFormulaRef();
+    localizedSession.editor.finishFormulaRef();
     localizedSession.setEditValue("=SOMME(B3;A4)");
     localizedSession.commitEdit();
     expect(localizedEngine.getCellData(sheetId, 3, 1)?.input).toBe("=SUM(B3,A4)");
@@ -3554,18 +3554,18 @@ describe("SpreadsheetSession formula semantics", () => {
   });
 
   it("supports building multi-reference formulas through successive session ref inserts", () => {
-    session.startEditing("=");
+    session.editor.startEditing("=");
 
-    session.insertFormulaRef({ row: 1, col: 1 });
-    session.finishFormulaRef();
-    session.setEditValue("=B2+");
-    session.setEditorSelection(4);
+    session.editor.insertFormulaRef({ row: 1, col: 1 });
+    session.editor.finishFormulaRef();
+    session.editor.setEditValue("=B2+");
+    session.editor.setEditorSelection(4);
 
-    session.insertFormulaRef({ row: 2, col: 0 });
+    session.editor.insertFormulaRef({ row: 2, col: 0 });
     expect(session.getState().editValue).toBe("=B2+A3");
 
-    session.finishFormulaRef();
-    session.commitEdit();
+    session.editor.finishFormulaRef();
+    session.editor.commitEdit();
     expect(cellValue(engine, session, 0, 0)).toBe(57);
   });
 
@@ -3582,17 +3582,17 @@ describe("SpreadsheetSession formula semantics", () => {
 
     localizedEngine.setCellInput(sheetId, 0, 0, "5");
     localizedEngine.setCellInput(sheetId, 1, 1, "42");
-    localizedSession.setActiveCell({ row: 0, col: 2 });
+    localizedSession.selection.setActiveCell({ row: 0, col: 2 });
 
     const initial = "=SI(A1>0;SOMME();0)";
     const insertPos = initial.indexOf(")");
     localizedSession.startEditing(initial);
     localizedSession.setEditorSelection(insertPos, insertPos);
-    localizedSession.insertFormulaRef({ row: 1, col: 1 });
+    localizedSession.editor.insertFormulaRef({ row: 1, col: 1 });
 
     expect(localizedSession.getState().editValue).toBe("=SI(A1>0;SOMME(B2);0)");
 
-    localizedSession.finishFormulaRef();
+    localizedSession.editor.finishFormulaRef();
     localizedSession.commitEdit();
     expect(localizedEngine.getCellData(sheetId, 0, 2)?.input).toBe("=IF(A1>0,SUM(B2),0)");
     expect(unwrapCellValue(localizedEngine.getCellData(sheetId, 0, 2)?.value ?? null)).toBe(42);
@@ -3611,7 +3611,7 @@ describe("SpreadsheetSession formula semantics", () => {
 
     localizedEngine.setCellInput(sheetId, 0, 0, "10");
     localizedEngine.setCellInput(sheetId, 1, 0, "15");
-    localizedSession.setActiveCell({ row: 0, col: 2 });
+    localizedSession.selection.setActiveCell({ row: 0, col: 2 });
     localizedEngine.defineNamedRange("Sales", {
       sheetId,
       start: { row: 0, col: 0 },
@@ -3622,12 +3622,12 @@ describe("SpreadsheetSession formula semantics", () => {
     const insertPos = initial.indexOf(")");
     localizedSession.startEditing(initial);
     localizedSession.setEditorSelection(insertPos, insertPos);
-    localizedSession.insertFormulaRef({ row: 0, col: 0 });
-    localizedSession.extendFormulaRef({ row: 1, col: 0 });
+    localizedSession.editor.insertFormulaRef({ row: 0, col: 0 });
+    localizedSession.editor.extendFormulaRef({ row: 1, col: 0 });
 
     expect(localizedSession.getState().editValue).toBe("=SI(1;SOMME(Sales);0)");
 
-    localizedSession.finishFormulaRef();
+    localizedSession.editor.finishFormulaRef();
     localizedSession.commitEdit();
     expect(localizedEngine.getCellData(sheetId, 0, 2)?.input).toBe("=IF(1,SUM(Sales),0)");
     expect(unwrapCellValue(localizedEngine.getCellData(sheetId, 0, 2)?.value ?? null)).toBe(25);
@@ -3635,21 +3635,21 @@ describe("SpreadsheetSession formula semantics", () => {
 
   it("quotes sheet names with spaces when inserting refs across sheets", () => {
     const firstSheetId = activeSheetId(session);
-    session.renameSheet(firstSheetId, "Input Data");
+    session.sheets.renameSheet(firstSheetId, "Input Data");
     engine.setCellInput(firstSheetId, 0, 0, "50");
 
-    session.addSheet();
+    session.sheets.addSheet();
     const secondSheetId = activeSheetId(session);
-    session.setActiveCell({ row: 0, col: 0 });
-    session.startEditing("=");
+    session.selection.setActiveCell({ row: 0, col: 0 });
+    session.editor.startEditing("=");
 
-    session.setActiveSheet(firstSheetId);
-    session.insertFormulaRef({ row: 0, col: 0 });
+    session.sheets.setActiveSheet(firstSheetId);
+    session.editor.insertFormulaRef({ row: 0, col: 0 });
     expect(session.getState().editValue).toBe("='Input Data'!A1");
 
-    session.finishFormulaRef();
-    session.setActiveSheet(secondSheetId);
-    session.commitEdit();
+    session.editor.finishFormulaRef();
+    session.sheets.setActiveSheet(secondSheetId);
+    session.editor.commitEdit();
     expect(unwrapCellValue(engine.getCellData(secondSheetId, 0, 0)?.value ?? null)).toBe(50);
   });
 
@@ -3669,7 +3669,7 @@ describe("SpreadsheetSession formula semantics", () => {
 
     localizedSession.addSheet();
     const secondSheetId = activeSheetId(localizedSession);
-    localizedSession.setActiveCell({ row: 0, col: 0 });
+    localizedSession.selection.setActiveCell({ row: 0, col: 0 });
 
     const initial = "=SI(1;SOMME();0)";
     const insertPos = initial.indexOf(")");
@@ -3677,11 +3677,11 @@ describe("SpreadsheetSession formula semantics", () => {
     localizedSession.setEditorSelection(insertPos, insertPos);
 
     localizedSession.setActiveSheet(firstSheetId);
-    localizedSession.insertFormulaRef({ row: 0, col: 0 });
+    localizedSession.editor.insertFormulaRef({ row: 0, col: 0 });
 
     expect(localizedSession.getState().editValue).toBe("=SI(1;SOMME('Input Data'!A1);0)");
 
-    localizedSession.finishFormulaRef();
+    localizedSession.editor.finishFormulaRef();
     localizedSession.setActiveSheet(secondSheetId);
     localizedSession.commitEdit();
     expect(localizedEngine.getCellData(secondSheetId, 0, 0)?.input)
@@ -3701,23 +3701,23 @@ describe("SpreadsheetSession sheet and clipboard commands", () => {
   it("switches sheets through the session API", () => {
     const firstSheetId = activeSheetId(session);
 
-    session.addSheet();
+    session.sheets.addSheet();
     const secondSheetId = activeSheetId(session);
     expect(secondSheetId).not.toBe(firstSheetId);
 
-    session.renameSheet(secondSheetId, "Planning");
+    session.sheets.renameSheet(secondSheetId, "Planning");
     expect(engine.getState().sheets[secondSheetId].name).toBe("Planning");
 
-    session.setActiveSheet(firstSheetId);
+    session.sheets.setActiveSheet(firstSheetId);
     expect(activeSheetId(session)).toBe(firstSheetId);
 
-    session.removeSheet(secondSheetId);
+    session.sheets.removeSheet(secondSheetId);
     expect(engine.getState().sheetOrder).toEqual([firstSheetId]);
   });
 
   it("exposes sheet tabs and commands through the sheets facet", () => {
     const firstSheetId = activeSheetId(session);
-    session.copy();
+    session.clipboard.copy();
     expect(session.getState().clipboardOverlayVisible).toBe(true);
 
     expect(session.sheets.getTabsModel()).toEqual({
@@ -3767,11 +3767,11 @@ describe("SpreadsheetSession sheet and clipboard commands", () => {
     engine.setCellInput(sheetId, 0, 0, "A");
     engine.setCellInput(sheetId, 0, 1, "B");
 
-    session.setSelection({ row: 0, col: 0 }, { row: 0, col: 1 });
-    session.copy();
+    session.selection.setRange({ row: 0, col: 0 }, { row: 0, col: 1 });
+    session.clipboard.copy();
 
-    session.setActiveCell({ row: 2, col: 2 });
-    session.paste();
+    session.selection.setActiveCell({ row: 2, col: 2 });
+    session.clipboard.paste();
 
     expect(cellValue(engine, session, 2, 2)).toBe("A");
     expect(cellValue(engine, session, 2, 3)).toBe("B");
@@ -3787,7 +3787,7 @@ describe("SpreadsheetSession sheet and clipboard commands", () => {
     engine.setCellInput(sheetId, 0, 0, "A");
     engine.setCellInput(sheetId, 0, 1, "B");
 
-    session.setSelection({ row: 0, col: 0 }, { row: 0, col: 1 });
+    session.selection.setRange({ row: 0, col: 0 }, { row: 0, col: 1 });
     session.clipboard.copy();
 
     expect(session.clipboard.copySelectionAsTSV()).toBe("A\tB");
@@ -3798,7 +3798,7 @@ describe("SpreadsheetSession sheet and clipboard commands", () => {
       visible: true,
     });
 
-    session.setActiveCell({ row: 2, col: 2 });
+    session.selection.setActiveCell({ row: 2, col: 2 });
     session.clipboard.paste();
 
     expect(cellValue(engine, session, 2, 2)).toBe("A");
@@ -3818,10 +3818,10 @@ describe("SpreadsheetSession sheet and clipboard commands", () => {
     const sheetId = activeSheetId(session);
     engine.setCellInput(sheetId, 0, 0, "Fill");
 
-    session.setActiveCell({ row: 0, col: 0 });
-    session.copy();
-    session.setSelection({ row: 2, col: 2 }, { row: 3, col: 4 });
-    session.paste();
+    session.selection.setActiveCell({ row: 0, col: 0 });
+    session.clipboard.copy();
+    session.selection.setRange({ row: 2, col: 2 }, { row: 3, col: 4 });
+    session.clipboard.paste();
 
     for (let row = 2; row <= 3; row += 1) {
       for (let col = 2; col <= 4; col += 1) {
@@ -3841,10 +3841,10 @@ describe("SpreadsheetSession sheet and clipboard commands", () => {
     engine.setCellInput(sheetId, 2, 0, "3");
     engine.setCellInput(sheetId, 0, 1, "=A1*2");
 
-    session.setActiveCell({ row: 0, col: 1 });
-    session.copy();
-    session.setSelection({ row: 1, col: 1 }, { row: 2, col: 1 });
-    session.paste();
+    session.selection.setActiveCell({ row: 0, col: 1 });
+    session.clipboard.copy();
+    session.selection.setRange({ row: 1, col: 1 }, { row: 2, col: 1 });
+    session.clipboard.paste();
 
     expect(engine.getCellData(sheetId, 1, 1)?.input).toBe("=A2*2");
     expect(engine.getCellData(sheetId, 2, 1)?.input).toBe("=A3*2");
@@ -3855,13 +3855,13 @@ describe("SpreadsheetSession sheet and clipboard commands", () => {
   it("cuts and pastes across sheets", () => {
     const sheet1Id = activeSheetId(session);
     engine.setCellInput(sheet1Id, 0, 0, "42");
-    session.setActiveCell({ row: 0, col: 0 });
-    session.cut();
+    session.selection.setActiveCell({ row: 0, col: 0 });
+    session.clipboard.cut();
 
-    session.addSheet();
+    session.sheets.addSheet();
     const sheet2Id = activeSheetId(session);
-    session.setActiveCell({ row: 2, col: 2 });
-    session.paste();
+    session.selection.setActiveCell({ row: 2, col: 2 });
+    session.clipboard.paste();
 
     expect(unwrapCellValue(engine.getCellData(sheet2Id, 2, 2)?.value ?? null)).toBe(42);
     expect(engine.getCellData(sheet1Id, 0, 0)).toBeUndefined();
@@ -3869,21 +3869,21 @@ describe("SpreadsheetSession sheet and clipboard commands", () => {
 
   it("keeps local formula refs on the source sheet when cutting formulas across sheets", () => {
     const sourceSheetId = activeSheetId(session);
-    session.renameSheet(sourceSheetId, "Input Data");
+    session.sheets.renameSheet(sourceSheetId, "Input Data");
     engine.setCellInput(sourceSheetId, 0, 0, "10");
 
-    session.addSheet();
+    session.sheets.addSheet();
     const targetSheetId = activeSheetId(session);
     engine.setCellInput(targetSheetId, 0, 0, "100");
 
-    session.setActiveSheet(sourceSheetId);
+    session.sheets.setActiveSheet(sourceSheetId);
     engine.setCellInput(sourceSheetId, 0, 1, "=A1+Sheet2!A1");
-    session.setActiveCell({ row: 0, col: 1 });
-    session.cut();
+    session.selection.setActiveCell({ row: 0, col: 1 });
+    session.clipboard.cut();
 
-    session.setActiveSheet(targetSheetId);
-    session.setActiveCell({ row: 0, col: 1 });
-    session.paste();
+    session.sheets.setActiveSheet(targetSheetId);
+    session.selection.setActiveCell({ row: 0, col: 1 });
+    session.clipboard.paste();
 
     const pasted = engine.getCellData(targetSheetId, 0, 1);
     expect(pasted?.input).toBe("='Input Data'!A1+Sheet2!A1");
@@ -3897,10 +3897,10 @@ describe("SpreadsheetSession sheet and clipboard commands", () => {
     engine.setCellInput(sheetId, 0, 1, "=A1*2");
     engine.setCellInput(sheetId, 0, 5, "=B1");
 
-    session.setSelection({ row: 0, col: 0 }, { row: 0, col: 1 });
-    session.cut();
-    session.setActiveCell({ row: 0, col: 2 });
-    session.paste();
+    session.selection.setRange({ row: 0, col: 0 }, { row: 0, col: 1 });
+    session.clipboard.cut();
+    session.selection.setActiveCell({ row: 0, col: 2 });
+    session.clipboard.paste();
 
     expect(engine.getCellData(sheetId, 0, 0)).toBeUndefined();
     expect(engine.getCellData(sheetId, 0, 1)).toBeUndefined();
@@ -3916,15 +3916,15 @@ describe("SpreadsheetSession sheet and clipboard commands", () => {
     engine.setCellInput(sourceSheetId, 0, 1, "=A1*2");
     engine.setCellInput(sourceSheetId, 0, 5, "=B1");
 
-    session.addSheet();
+    session.sheets.addSheet();
     const targetSheetId = activeSheetId(session);
-    session.setActiveSheet(sourceSheetId);
-    session.setSelection({ row: 0, col: 0 }, { row: 0, col: 1 });
-    session.cut();
+    session.sheets.setActiveSheet(sourceSheetId);
+    session.selection.setRange({ row: 0, col: 0 }, { row: 0, col: 1 });
+    session.clipboard.cut();
 
-    session.setActiveSheet(targetSheetId);
-    session.setActiveCell({ row: 0, col: 2 });
-    session.paste();
+    session.sheets.setActiveSheet(targetSheetId);
+    session.selection.setActiveCell({ row: 0, col: 2 });
+    session.clipboard.paste();
 
     expect(engine.getCellData(targetSheetId, 0, 3)?.input).toBe("=C1*2");
     expect(engine.getCellData(sourceSheetId, 0, 5)?.input).toBe("=Sheet2!D1");
@@ -3937,17 +3937,17 @@ describe("SpreadsheetSession sheet and clipboard commands", () => {
     engine.setCellInput(sourceSheetId, 0, 0, "10");
     engine.setCellInput(sourceSheetId, 0, 1, "=A1");
 
-    session.addSheet();
+    session.sheets.addSheet();
     const targetSheetId = activeSheetId(session);
     engine.setCellInput(targetSheetId, 0, 0, "100");
 
-    session.setActiveSheet(sourceSheetId);
-    session.setActiveCell({ row: 0, col: 1 });
-    session.copy();
+    session.sheets.setActiveSheet(sourceSheetId);
+    session.selection.setActiveCell({ row: 0, col: 1 });
+    session.clipboard.copy();
 
-    session.setActiveSheet(targetSheetId);
-    session.setActiveCell({ row: 0, col: 1 });
-    session.paste();
+    session.sheets.setActiveSheet(targetSheetId);
+    session.selection.setActiveCell({ row: 0, col: 1 });
+    session.clipboard.paste();
 
     const pasted = engine.getCellData(targetSheetId, 0, 1);
     expect(pasted?.input).toBe("=A1");
@@ -3961,11 +3961,11 @@ describe("SpreadsheetSession sheet and clipboard commands", () => {
     engine.setCellInput(sheetId, 0, 2, "=A1");
     engine.setCellInput(sheetId, 0, 4, "Copied");
 
-    session.setActiveCell({ row: 0, col: 4 });
-    session.copy();
-    session.setActiveCell({ row: 0, col: 0 });
+    session.selection.setActiveCell({ row: 0, col: 4 });
+    session.clipboard.copy();
+    session.selection.setActiveCell({ row: 0, col: 0 });
 
-    expect(session.insertClipboardCells("down")).toBe(true);
+    expect(session.clipboard.insertCells("down")).toBe(true);
 
     expect(unwrapCellValue(engine.getCellData(sheetId, 0, 0)?.value ?? null)).toBe("Copied");
     expect(unwrapCellValue(engine.getCellData(sheetId, 1, 0)?.value ?? null)).toBe(10);
@@ -3986,11 +3986,11 @@ describe("SpreadsheetSession sheet and clipboard commands", () => {
     engine.setCellInput(sheetId, 0, 3, "=C1");
     engine.setCellInput(sheetId, 0, 4, "=A1");
 
-    session.setActiveCell({ row: 0, col: 2 });
-    session.cut();
-    session.setActiveCell({ row: 0, col: 0 });
+    session.selection.setActiveCell({ row: 0, col: 2 });
+    session.clipboard.cut();
+    session.selection.setActiveCell({ row: 0, col: 0 });
 
-    expect(session.insertClipboardCells("down")).toBe(true);
+    expect(session.clipboard.insertCells("down")).toBe(true);
 
     expect(engine.getCellData(sheetId, 0, 0)?.input).toBe("=A2*2");
     expect(unwrapCellValue(engine.getCellData(sheetId, 0, 0)?.value ?? null)).toBe(20);
@@ -4011,10 +4011,10 @@ describe("SpreadsheetSession sheet and clipboard commands", () => {
     engine.setCellInput(sheetId, 1, 0, "30");
     engine.setCellInput(sheetId, 3, 3, "=A1+$A1+A$1+$A$1");
 
-    session.setSelection({ row: 3, col: 3 }, { row: 3, col: 3 });
-    session.copy();
-    session.setActiveCell({ row: 4, col: 4 });
-    session.paste();
+    session.selection.setRange({ row: 3, col: 3 }, { row: 3, col: 3 });
+    session.clipboard.copy();
+    session.selection.setActiveCell({ row: 4, col: 4 });
+    session.clipboard.paste();
 
     expect(engine.getCellData(sheetId, 4, 4)?.input).toBe("=B2+$A2+B$1+$A$1");
   });
@@ -4025,11 +4025,11 @@ describe("SpreadsheetSession sheet and clipboard commands", () => {
     engine.setCellInput(sheetId, 0, 1, "hello\tworld");
     engine.setCellInput(sheetId, 1, 0, "line1\nline2");
 
-    session.setSelection({ row: 0, col: 0 }, { row: 1, col: 1 });
-    expect(session.copySelectionAsTSV()).toBe("2\t\"hello\tworld\"\n\"line1\nline2\"\t");
+    session.selection.setRange({ row: 0, col: 0 }, { row: 1, col: 1 });
+    expect(session.clipboard.copySelectionAsTSV()).toBe("2\t\"hello\tworld\"\n\"line1\nline2\"\t");
 
-    session.setActiveCell({ row: 3, col: 3 });
-    session.pasteText("1\t\"hello\tworld\"\n\"line1\nline2\"\t=1+1");
+    session.selection.setActiveCell({ row: 3, col: 3 });
+    session.clipboard.pasteText("1\t\"hello\tworld\"\n\"line1\nline2\"\t=1+1");
 
     expect(unwrapCellValue(engine.getCellData(sheetId, 3, 3)?.value ?? null)).toBe(1);
     expect(unwrapCellValue(engine.getCellData(sheetId, 3, 4)?.value ?? null)).toBe("hello\tworld");
@@ -4058,7 +4058,7 @@ describe("SpreadsheetSession sheet and clipboard commands", () => {
     localizedEngine.setCellInput(sheetId, 0, 1, "=A1+1,25");
     localizedEngine.setCellInput(sheetId, 1, 0, "VRAI");
 
-    localizedSession.setSelection({ row: 0, col: 0 }, { row: 1, col: 1 });
+    localizedSession.selection.setRange({ row: 0, col: 0 }, { row: 1, col: 1 });
 
     expect(localizedSession.copySelectionAsTSV()).toBe("1,5\t2,75\nVRAI\t");
   });
@@ -4067,10 +4067,10 @@ describe("SpreadsheetSession sheet and clipboard commands", () => {
     const sheetId = activeSheetId(session);
     engine.setCellInput(sheetId, 0, 1, "=A1");
 
-    session.setSelection({ row: 0, col: 1 }, { row: 0, col: 1 });
-    session.copy();
-    session.setActiveCell({ row: 0, col: 0 });
-    session.paste();
+    session.selection.setRange({ row: 0, col: 1 }, { row: 0, col: 1 });
+    session.clipboard.copy();
+    session.selection.setActiveCell({ row: 0, col: 0 });
+    session.clipboard.paste();
 
     const pasted = engine.getCellData(sheetId, 0, 0);
     expect(pasted?.input).toBe("=#REF!");
@@ -4083,12 +4083,12 @@ describe("SpreadsheetSession sheet and clipboard commands", () => {
     engine.setCellInput(sheetId, 0, 0, "10");
     engine.setCellInput(sheetId, 0, 1, "=A1*2");
 
-    session.setSelection({ row: 0, col: 1 }, { row: 0, col: 1 });
-    session.copy();
+    session.selection.setRange({ row: 0, col: 1 }, { row: 0, col: 1 });
+    session.clipboard.copy();
 
     engine.setCellInput(sheetId, 0, 0, "25");
-    session.setActiveCell({ row: 2, col: 2 });
-    session.pasteSpecial("values");
+    session.selection.setActiveCell({ row: 2, col: 2 });
+    session.clipboard.pasteSpecial("values");
 
     const pasted = engine.getCellData(sheetId, 2, 2);
     expect(pasted?.input).toBe("20");
@@ -4112,11 +4112,11 @@ describe("SpreadsheetSession sheet and clipboard commands", () => {
 
     localizedEngine.setCellInput(sheetId, 0, 0, "120000");
     localizedEngine.setCellInput(sheetId, 1, 0, "=A1/1,3");
-    localizedSession.setSelection({ row: 1, col: 0 }, { row: 1, col: 0 });
-    localizedSession.formatSelectedCells({ displayFormat: "#,##0.00" });
+    localizedSession.selection.setRange({ row: 1, col: 0 }, { row: 1, col: 0 });
+    localizedSession.toolbar.formatSelectedCells({ displayFormat: "#,##0.00" });
     localizedSession.copy();
 
-    localizedSession.setActiveCell({ row: 3, col: 0 });
+    localizedSession.selection.setActiveCell({ row: 3, col: 0 });
     localizedSession.pasteSpecial("values");
 
     const pasted = localizedEngine.getCellData(sheetId, 3, 0);
@@ -4128,19 +4128,19 @@ describe("SpreadsheetSession sheet and clipboard commands", () => {
     const sheetId = activeSheetId(session);
     engine.setCellInput(sheetId, 0, 0, "Source");
     engine.setCellInput(sheetId, 0, 1, "Format");
-    session.setSelection({ row: 0, col: 0 }, { row: 0, col: 1 });
-    session.formatSelectedCells({ bold: true, bgColor: "#ffee88" });
-    session.applyBorderPreset("all");
-    session.copy();
+    session.selection.setRange({ row: 0, col: 0 }, { row: 0, col: 1 });
+    session.toolbar.formatSelectedCells({ bold: true, bgColor: "#ffee88" });
+    session.toolbar.applyBorderPreset("all");
+    session.clipboard.copy();
 
     engine.setCellInput(sheetId, 3, 3, "Keep");
     engine.setCellInput(sheetId, 3, 4, "Text");
-    session.setSelection({ row: 3, col: 3 }, { row: 3, col: 4 });
-    session.formatSelectedCells({ italic: true, textColor: "#123456" });
-    session.applyBorderPreset("outer");
+    session.selection.setRange({ row: 3, col: 3 }, { row: 3, col: 4 });
+    session.toolbar.formatSelectedCells({ italic: true, textColor: "#123456" });
+    session.toolbar.applyBorderPreset("outer");
 
-    session.setActiveCell({ row: 3, col: 3 });
-    session.pasteSpecial("formats");
+    session.selection.setActiveCell({ row: 3, col: 3 });
+    session.clipboard.pasteSpecial("formats");
 
     expect(engine.getCellData(sheetId, 3, 3)?.input).toBe("Keep");
     expect(engine.getCellData(sheetId, 3, 4)?.input).toBe("Text");
@@ -4164,12 +4164,12 @@ describe("SpreadsheetSession sheet and clipboard commands", () => {
     const sheetId = activeSheetId(session);
     engine.setCellInput(sheetId, 0, 0, "1");
     engine.setCellInput(sheetId, 1, 0, "2");
-    session.setSelection({ row: 0, col: 0 }, { row: 1, col: 0 });
-    expect(session.addConditionalFormatRule(
+    session.selection.setRange({ row: 0, col: 0 }, { row: 1, col: 0 });
+    expect(session.conditionalFormats.addRule(
       { type: "formula", formula: "=A1>1" },
       { bgColor: "#fce8e6" },
     )).toBe(true);
-    expect(session.addConditionalFormatRule(
+    expect(session.conditionalFormats.addRule(
       {
         type: "cellValue",
         operator: "greaterThan",
@@ -4177,19 +4177,19 @@ describe("SpreadsheetSession sheet and clipboard commands", () => {
       },
       { textColor: "#123456" },
     )).toBe(true);
-    session.copy();
-    expect(session.getClipboardPayload()?.clipboard.conditionalFormats).toHaveLength(2);
+    session.clipboard.copy();
+    expect(session.clipboard.getPayload()?.clipboard.conditionalFormats).toHaveLength(2);
 
     engine.setCellInput(sheetId, 4, 3, "2");
     engine.setCellInput(sheetId, 5, 3, "0");
-    expect(session.addGreaterThanConditionalFormatRule(
+    expect(session.conditionalFormats.addGreaterThanRule(
       0,
       { textColor: "#0b8043" },
       [{ start: { row: 4, col: 3 }, end: { row: 5, col: 3 } }],
     )).toBe(true);
 
-    session.setActiveCell({ row: 4, col: 3 });
-    session.pasteSpecial("formats");
+    session.selection.setActiveCell({ row: 4, col: 3 });
+    session.clipboard.pasteSpecial("formats");
 
     const rules = engine.getState().sheets[sheetId].conditionalFormats ?? [];
     const sourceFormulaRule = rules.find((rule) => (
@@ -4219,7 +4219,7 @@ describe("SpreadsheetSession sheet and clipboard commands", () => {
     expect(effectiveCell(engine, session, 4, 3)?.format?.textColor).toBe("#123456");
     expect(effectiveCell(engine, session, 5, 3)?.format?.bgColor).toBeUndefined();
 
-    session.undo();
+    session.toolbar.executeHistoryClipboardCommand({ kind: "undo" });
     expect(engine.getState().sheets[sheetId].conditionalFormats).toHaveLength(3);
     expect(effectiveCell(engine, session, 4, 3)?.format?.textColor).toBe("#0b8043");
   });
@@ -4228,13 +4228,13 @@ describe("SpreadsheetSession sheet and clipboard commands", () => {
     const sheetId = activeSheetId(session);
     engine.setCellInput(sheetId, 0, 0, "9");
     engine.setCellInput(sheetId, 0, 1, "9");
-    session.setSelection({ row: 0, col: 0 }, { row: 0, col: 1 });
-    expect(session.addGreaterThanConditionalFormatRule(5, { bgColor: "#fce8e6" })).toBe(true);
+    session.selection.setRange({ row: 0, col: 0 }, { row: 0, col: 1 });
+    expect(session.conditionalFormats.addGreaterThanRule(5, { bgColor: "#fce8e6" })).toBe(true);
 
-    session.setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
-    session.cut();
-    session.setActiveCell({ row: 0, col: 2 });
-    session.paste();
+    session.selection.setRange({ row: 0, col: 0 }, { row: 0, col: 0 });
+    session.clipboard.cut();
+    session.selection.setActiveCell({ row: 0, col: 2 });
+    session.clipboard.paste();
 
     const ranges = (engine.getState().sheets[sheetId].conditionalFormats ?? [])
       .flatMap((rule) => rule.ranges);
@@ -4248,19 +4248,19 @@ describe("SpreadsheetSession sheet and clipboard commands", () => {
   });
 
   it("copies and pastes owner-specific seam borders without flattening them", () => {
-    session.setActiveCell({ row: 0, col: 0 });
-    session.applyBorderPreset("right");
+    session.selection.setActiveCell({ row: 0, col: 0 });
+    session.toolbar.applyBorderPreset("right");
 
-    session.setNextBorderColor("#ff0000");
-    session.setNextBorderWidth(3);
-    session.setActiveCell({ row: 0, col: 1 });
-    session.applyBorderPreset("left");
+    session.toolbar.setNextBorderColor("#ff0000");
+    session.toolbar.setNextBorderWidth(3);
+    session.selection.setActiveCell({ row: 0, col: 1 });
+    session.toolbar.applyBorderPreset("left");
 
-    session.setSelection({ row: 0, col: 0 }, { row: 0, col: 1 });
-    session.copy();
+    session.selection.setRange({ row: 0, col: 0 }, { row: 0, col: 1 });
+    session.clipboard.copy();
 
-    session.setActiveCell({ row: 2, col: 2 });
-    session.paste();
+    session.selection.setActiveCell({ row: 2, col: 2 });
+    session.clipboard.paste();
 
     expect(borderStyle(engine, session, 2, 2, "right")).toMatchObject({
       color: "#111827",
@@ -4278,14 +4278,14 @@ describe("SpreadsheetSession sheet and clipboard commands", () => {
     const sheetId = activeSheetId(session);
     engine.setCellInput(sheetId, 0, 0, "10");
     engine.setCellInput(sheetId, 0, 1, "=A1");
-    session.setSelection({ row: 0, col: 1 }, { row: 0, col: 1 });
-    session.copy();
+    session.selection.setRange({ row: 0, col: 1 }, { row: 0, col: 1 });
+    session.clipboard.copy();
 
     engine.setCellInput(sheetId, 2, 2, "Placeholder");
-    session.setActiveCell({ row: 2, col: 2 });
-    session.formatSelectedCells({ textColor: "#00aa00" });
+    session.selection.setActiveCell({ row: 2, col: 2 });
+    session.toolbar.formatSelectedCells({ textColor: "#00aa00" });
 
-    session.pasteSpecial("formula");
+    session.clipboard.pasteSpecial("formula");
 
     const pasted = engine.getCellData(sheetId, 2, 2);
     expect(pasted?.input).toBe("=B3");
@@ -4296,15 +4296,15 @@ describe("SpreadsheetSession sheet and clipboard commands", () => {
     const sheetId = activeSheetId(session);
     engine.setCellInput(sheetId, 0, 0, "A");
     engine.setCellInput(sheetId, 0, 1, "B");
-    session.setColumnWidth(0, 140);
+    session.structural.setColumnWidth(0, 140);
 
-    session.setSelection({ row: 0, col: 0 }, { row: 0, col: 1 });
-    session.copy();
+    session.selection.setRange({ row: 0, col: 0 }, { row: 0, col: 1 });
+    session.clipboard.copy();
 
-    session.setColumnWidth(3, 80);
-    session.setColumnWidth(4, 160);
-    session.setActiveCell({ row: 4, col: 3 });
-    session.pasteSpecial("column-width");
+    session.structural.setColumnWidth(3, 80);
+    session.structural.setColumnWidth(4, 160);
+    session.selection.setActiveCell({ row: 4, col: 3 });
+    session.clipboard.pasteSpecial("column-width");
 
     expect(engine.getState().sheets[sheetId].columnWidths[3]).toBe(140);
     expect(engine.getState().sheets[sheetId].columnWidths[4]).toBeUndefined();
@@ -4314,7 +4314,7 @@ describe("SpreadsheetSession sheet and clipboard commands", () => {
       end: { row: 4, col: 4 },
     });
 
-    session.undo();
+    session.toolbar.executeHistoryClipboardCommand({ kind: "undo" });
 
     expect(engine.getState().sheets[sheetId].columnWidths[3]).toBe(80);
     expect(engine.getState().sheets[sheetId].columnWidths[4]).toBe(160);
@@ -4336,8 +4336,8 @@ describe("SpreadsheetSession autofill", () => {
     engine.setCellInput(sheetId, 2, 0, "30");
     engine.setCellInput(sheetId, 0, 1, "=A1");
 
-    session.setSelection({ row: 0, col: 1 }, { row: 0, col: 1 });
-    session.autofillSelectionTo({ row: 2, col: 1 });
+    session.selection.setRange({ row: 0, col: 1 }, { row: 0, col: 1 });
+    session.selection.autofillTo({ row: 2, col: 1 });
 
     expect(engine.getCellData(sheetId, 1, 1)?.input).toBe("=A2");
     expect(engine.getCellData(sheetId, 2, 1)?.input).toBe("=A3");
@@ -4351,8 +4351,8 @@ describe("SpreadsheetSession autofill", () => {
     engine.setCellInput(sheetId, 0, 0, "1");
     engine.setCellInput(sheetId, 1, 0, "2");
 
-    session.setSelection({ row: 0, col: 0 }, { row: 1, col: 0 });
-    session.autofillSelectionTo({ row: 4, col: 0 });
+    session.selection.setRange({ row: 0, col: 0 }, { row: 1, col: 0 });
+    session.selection.autofillTo({ row: 4, col: 0 });
 
     expect(cellValue(engine, session, 2, 0)).toBe(3);
     expect(cellValue(engine, session, 3, 0)).toBe(4);
@@ -4364,8 +4364,8 @@ describe("SpreadsheetSession autofill", () => {
     engine.setCellInput(sheetId, 0, 0, "0.1");
     engine.setCellInput(sheetId, 1, 0, "0.2");
 
-    session.setSelection({ row: 0, col: 0 }, { row: 1, col: 0 });
-    session.autofillSelectionTo({ row: 4, col: 0 });
+    session.selection.setRange({ row: 0, col: 0 }, { row: 1, col: 0 });
+    session.selection.autofillTo({ row: 4, col: 0 });
 
     expect(engine.getCellData(sheetId, 2, 0)?.input).toBe("0.3");
     expect(engine.getCellData(sheetId, 3, 0)?.input).toBe("0.4");
@@ -4378,8 +4378,8 @@ describe("SpreadsheetSession autofill", () => {
     engine.setCellInput(sheetId, 0, 0, "1/1/2024");
     engine.setCellInput(sheetId, 1, 0, "1/2/2024");
 
-    session.setSelection({ row: 0, col: 0 }, { row: 1, col: 0 });
-    session.autofillSelectionTo({ row: 4, col: 0 });
+    session.selection.setRange({ row: 0, col: 0 }, { row: 1, col: 0 });
+    session.selection.autofillTo({ row: 4, col: 0 });
 
     expect(engine.getCellData(sheetId, 2, 0)?.input).toBe("1/3/2024");
     expect(engine.getCellData(sheetId, 3, 0)?.input).toBe("1/4/2024");
@@ -4419,9 +4419,9 @@ describe("SpreadsheetSession autofill", () => {
     engine.setCellInput(sheetId, 0, 0, "1");
     engine.setCellInput(sheetId, 1, 0, "2");
 
-    session.setSelection({ row: 0, col: 0 }, { row: 1, col: 0 });
-    session.autofillSelectionTo({ row: 3, col: 0 });
-    session.undo();
+    session.selection.setRange({ row: 0, col: 0 }, { row: 1, col: 0 });
+    session.selection.autofillTo({ row: 3, col: 0 });
+    session.toolbar.executeHistoryClipboardCommand({ kind: "undo" });
 
     expect(cellValue(engine, session, 2, 0)).toBeNull();
     expect(cellValue(engine, session, 3, 0)).toBeNull();

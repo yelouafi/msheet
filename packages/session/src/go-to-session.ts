@@ -1,9 +1,23 @@
+import {
+  isSingleCellBounds,
+  normalizeBounds,
+  type RectBounds,
+} from "@msheet/core/bounds";
+import { coordToLabel } from "@msheet/core/cell-address";
+import { getSelectionBounds } from "@msheet/core/selection";
+import type {
+  CellCoord,
+  SelectionRange,
+  SelectionState,
+} from "@msheet/core/types";
 import type {
   SpreadsheetGoToErrorCode,
   SpreadsheetGoToResult,
+  SpreadsheetGoToTarget,
   SpreadsheetSpecialCellKind,
   SpreadsheetSpecialCellOptions,
 } from "@msheet/workbook";
+import type { SessionKernel } from "./session-kernel";
 
 export type SpreadsheetGoToSpecialKind =
   | "currentRegion"
@@ -49,19 +63,44 @@ export type SpreadsheetNameBoxCommitResult =
       code: SpreadsheetGoToErrorCode;
     };
 
-export interface GoToSessionContext {
-  commitNameBoxValue(value: string): SpreadsheetNameBoxCommitResult;
-  dismissClipboardOverlay(): void;
-  getDialogModel(): SpreadsheetGoToDialogViewModel;
-  getRecentTargets(): string[];
-  goTo(input: string): SpreadsheetGoToResult;
-  goToSpecial(
-    kind: SpreadsheetGoToSpecialKind,
-    options?: SpreadsheetGoToSpecialOptions,
-  ): SpreadsheetGoToResult;
+export interface GoToSessionState {
+  activeSheetId: string;
+  editingCell: CellCoord | null;
+  editingSheetId: string | null;
+  editValue: string;
+  editCursorPos: number;
+  editorSelectionStart: number;
+  editorSelectionEnd: number;
+  formulaAutocompleteIndex: number;
+  formulaSignatureOptionIndex: number;
+  formulaRefAnchor: CellCoord | null;
+  formulaRefCurrent: CellCoord | null;
+  formulaRefSheetId: string | null;
+  formulaRefInsertPos: number;
+  formulaRefLength: number;
+  recentGoToTargets: string[];
+  selection: SelectionState;
+}
+
+export type GoToSessionStatePatch = Partial<GoToSessionState>;
+
+export interface GoToSessionContext
+  extends SessionKernel<GoToSessionState, GoToSessionStatePatch> {
+  buildSelectionRange(
+    anchor: CellCoord,
+    extent: CellCoord,
+    sheetId?: string,
+  ): {
+    activeCell: CellCoord;
+    range: SelectionRange;
+  };
+  buildSelectionState(anchor: CellCoord, extent: CellCoord, sheetId?: string): SelectionState;
+  getSelectionNameBoxLabel(): string;
+  setSelectionFocus(coord: CellCoord, sheetId?: string): CellCoord;
 }
 
 export interface SpreadsheetGoToSessionApi {
+  defineNamedRange(name: string): boolean;
   getRecentTargets(): string[];
   getDialogModel(): SpreadsheetGoToDialogViewModel;
   goTo(input: string): SpreadsheetGoToResult;
@@ -80,51 +119,333 @@ export interface SpreadsheetCallableGoToSessionApi extends SpreadsheetGoToSessio
   (input: string): SpreadsheetGoToResult;
 }
 
+const GO_TO_SPECIAL_CELL_LABELS: Record<SpreadsheetSpecialCellKind, string> = {
+  blanks: "Blanks",
+  constants: "Constants",
+  formulas: "Formulas",
+  errors: "Errors",
+};
+
+function isSpecialCellPredicateKind(
+  kind: SpreadsheetGoToSpecialKind,
+): kind is SpreadsheetSpecialCellKind {
+  return (
+    kind === "blanks"
+    || kind === "constants"
+    || kind === "formulas"
+    || kind === "errors"
+  );
+}
+
+export class GoToSessionFacet implements SpreadsheetGoToSessionApi {
+  constructor(private readonly context: GoToSessionContext) {}
+
+  defineNamedRange(name: string): boolean {
+    const state = this.context.getState();
+    if (state.selection.ranges.length !== 1) return false;
+
+    const bounds = getSelectionBounds(state.selection);
+    const existing = this.context.engine.getNamedRange(name);
+    const matchesExistingTarget = existing
+      && existing.sheetId === state.activeSheetId
+      && existing.start.row === bounds.topLeft.row
+      && existing.start.col === bounds.topLeft.col
+      && existing.end.row === bounds.bottomRight.row
+      && existing.end.col === bounds.bottomRight.col;
+
+    if (existing && !matchesExistingTarget) {
+      return false;
+    }
+
+    return this.context.engine.defineNamedRange(name, {
+      sheetId: state.activeSheetId,
+      start: bounds.topLeft,
+      end: bounds.bottomRight,
+    });
+  }
+
+  getRecentTargets(): string[] {
+    return [...this.context.getState().recentGoToTargets];
+  }
+
+  getDialogModel(): SpreadsheetGoToDialogViewModel {
+    const { namedRanges } = this.context.engine.getState();
+
+    return {
+      namedRangeNames: Object.values(namedRanges)
+        .map((namedRange) => namedRange.name)
+        .sort((left, right) => left.localeCompare(right)),
+      recentTargets: this.getRecentTargets(),
+    };
+  }
+
+  goTo(input: string): SpreadsheetGoToResult {
+    const state = this.context.getState();
+    const result = this.context.engine.resolveGoToTarget(input, state.activeSheetId);
+    if (!result.ok) return result;
+
+    return this.applyGoToTarget(result.target);
+  }
+
+  goToSpecial(
+    kind: SpreadsheetGoToSpecialKind,
+    options?: SpreadsheetGoToSpecialOptions,
+  ): SpreadsheetGoToResult {
+    const state = this.context.getState();
+    const sheetId = state.activeSheetId;
+    const { activeCell } = state.selection;
+
+    if (kind === "currentRegion") {
+      const region = this.context.engine.getCurrentRegion(sheetId, activeCell);
+      if (!region) return { ok: false, code: "noCurrentRegion" };
+
+      return this.applyGoToTarget({
+        kind: "reference",
+        sheetId,
+        range: {
+          start: { ...region.topLeft },
+          end: { ...region.bottomRight },
+        },
+        label: this.getRangeReferenceLabel(region.topLeft, region.bottomRight),
+      });
+    }
+
+    if (kind === "lastCell") {
+      const cell = this.context.engine.getLastUsedCell(sheetId);
+      if (!cell) return { ok: false, code: "noUsedCell" };
+
+      return this.applyGoToTarget({
+        kind: "reference",
+        sheetId,
+        range: {
+          start: { ...cell },
+          end: { ...cell },
+        },
+        label: coordToLabel(cell),
+      });
+    }
+
+    if (kind === "visibleCellsOnly") {
+      const ranges = this.getGoToSpecialVisibleCellRanges(sheetId);
+      if (ranges.length === 0) {
+        return { ok: false, code: "noMatchingCells" };
+      }
+
+      return this.applyGoToTarget({
+        kind: "special",
+        sheetId,
+        ranges,
+        label: "Visible cells only",
+      });
+    }
+
+    if (!isSpecialCellPredicateKind(kind)) {
+      return { ok: false, code: "noMatchingCells" };
+    }
+
+    const ranges = this.getGoToSpecialCellRanges(sheetId, kind, options);
+    if (ranges.length === 0) {
+      return { ok: false, code: "noMatchingCells" };
+    }
+
+    return this.applyGoToTarget({
+      kind: "special",
+      sheetId,
+      ranges,
+      label: GO_TO_SPECIAL_CELL_LABELS[kind],
+    });
+  }
+
+  execute(command: SpreadsheetGoToCommand): SpreadsheetGoToResult {
+    switch (command.kind) {
+      case "goTo":
+        return this.goTo(command.target);
+      case "goToSpecial":
+        return this.goToSpecial(command.specialKind, command.options);
+    }
+  }
+
+  dispatch(command: unknown): SpreadsheetGoToResult {
+    if (!isSpreadsheetGoToCommand(command)) {
+      return { ok: false, code: "invalidReference" };
+    }
+
+    const result = this.execute(command);
+    if (result.ok) {
+      this.context.dismissClipboardOverlay();
+    }
+    return result;
+  }
+
+  commitNameBoxValue(value: string): SpreadsheetNameBoxCommitResult {
+    const target = value.trim();
+    if (target === "" || target === this.context.getSelectionNameBoxLabel()) {
+      return { ok: true, mode: "noop" };
+    }
+
+    const goToResult = this.goTo(target);
+    if (goToResult.ok) {
+      return { ok: true, mode: "goTo" };
+    }
+
+    if (this.defineNamedRange(target)) {
+      return { ok: true, mode: "defineNamedRange" };
+    }
+
+    return { ok: false, code: goToResult.code };
+  }
+
+  executeNameBoxCommand(command: SpreadsheetNameBoxCommand): SpreadsheetNameBoxCommitResult {
+    switch (command.kind) {
+      case "commitNameBoxValue":
+        return this.commitNameBoxValue(command.value);
+    }
+  }
+
+  dispatchNameBoxCommand(command: unknown): SpreadsheetNameBoxCommitResult {
+    if (!isSpreadsheetNameBoxCommand(command)) {
+      return { ok: false, code: "invalidReference" };
+    }
+
+    const result = this.executeNameBoxCommand(command);
+    if (result.ok && result.mode !== "noop") {
+      this.context.dismissClipboardOverlay();
+    }
+    return result;
+  }
+
+  private rememberGoToTarget(label: string): string[] {
+    return [
+      label,
+      ...this.context.getState().recentGoToTargets.filter((target) => target !== label),
+    ].slice(0, 12);
+  }
+
+  private buildSelectionStateFromRanges(
+    ranges: SelectionRange[],
+    sheetId: string,
+  ): SelectionState {
+    const state = this.context.getState();
+    let activeCell: CellCoord | null = null;
+    const selectionRanges: SelectionRange[] = [];
+
+    for (const range of ranges) {
+      const selection = this.context.buildSelectionRange(range.start, range.end, sheetId);
+      activeCell ??= selection.activeCell;
+      selectionRanges.push(selection.range);
+    }
+
+    return {
+      activeCell: activeCell ?? state.selection.activeCell,
+      ranges: selectionRanges,
+    };
+  }
+
+  private applyGoToTarget(target: SpreadsheetGoToTarget): SpreadsheetGoToResult {
+    const selection = target.kind === "special"
+      ? this.buildSelectionStateFromRanges(target.ranges, target.sheetId)
+      : this.context.buildSelectionState(target.range.start, target.range.end, target.sheetId);
+    this.context.setSelectionFocus(selection.activeCell, target.sheetId);
+    this.context.setState({
+      ...this.resetEditingState(target.sheetId),
+      selection,
+      recentGoToTargets: target.kind === "special"
+        ? this.context.getState().recentGoToTargets
+        : this.rememberGoToTarget(target.label),
+    });
+
+    return { ok: true, target };
+  }
+
+  private resetEditingState(activeSheetId: string): GoToSessionStatePatch {
+    return {
+      activeSheetId,
+      editingCell: null,
+      editingSheetId: null,
+      editValue: "",
+      editCursorPos: 0,
+      formulaRefAnchor: null,
+      formulaRefCurrent: null,
+      formulaRefSheetId: null,
+      formulaRefInsertPos: 0,
+      formulaRefLength: 0,
+      editorSelectionStart: 0,
+      editorSelectionEnd: 0,
+      formulaAutocompleteIndex: -1,
+      formulaSignatureOptionIndex: -1,
+    };
+  }
+
+  private getRangeReferenceLabel(startCoord: CellCoord, endCoord: CellCoord): string {
+    const start = coordToLabel(startCoord);
+    const end = coordToLabel(endCoord);
+    return start === end ? start : `${start}:${end}`;
+  }
+
+  private selectionRangeFromBounds(bounds: RectBounds): SelectionRange {
+    return {
+      start: { ...bounds.topLeft },
+      end: { ...bounds.bottomRight },
+    };
+  }
+
+  private getGoToSpecialSearchRanges(sheetId: string): SelectionRange[] {
+    const { selection } = this.context.getState();
+    if (selection.ranges.length !== 1) {
+      return selection.ranges.map((range) => ({
+        start: { ...range.start },
+        end: { ...range.end },
+      }));
+    }
+
+    const selectedBounds = normalizeBounds(selection.ranges[0]);
+    if (!isSingleCellBounds(selectedBounds)) {
+      return [this.selectionRangeFromBounds(selectedBounds)];
+    }
+
+    const usedRange = this.context.engine.getUsedRange(sheetId);
+    if (usedRange) {
+      return [this.selectionRangeFromBounds(usedRange)];
+    }
+
+    return [{
+      start: { ...selection.activeCell },
+      end: { ...selection.activeCell },
+    }];
+  }
+
+  private getGoToSpecialCellRanges(
+    sheetId: string,
+    kind: SpreadsheetSpecialCellKind,
+    options?: SpreadsheetGoToSpecialOptions,
+  ): SelectionRange[] {
+    return this.getGoToSpecialSearchRanges(sheetId).flatMap((range) => (
+      this.context.engine.findCellsByKind(sheetId, normalizeBounds(range), kind, options)
+    ));
+  }
+
+  private getGoToSpecialVisibleCellRanges(sheetId: string): SelectionRange[] {
+    return this.getGoToSpecialSearchRanges(sheetId).flatMap((range) => (
+      this.context.engine.findVisibleCells(sheetId, normalizeBounds(range))
+    ));
+  }
+}
+
 export function createGoToSessionFacet(
   context: GoToSessionContext,
 ): SpreadsheetCallableGoToSessionApi {
+  const facet = new GoToSessionFacet(context);
   const api: SpreadsheetGoToSessionApi = {
-    getRecentTargets: () => context.getRecentTargets(),
-    getDialogModel: () => context.getDialogModel(),
-    goTo: (input) => context.goTo(input),
-    goToSpecial: (kind, options) => context.goToSpecial(kind, options),
-    execute: (command) => {
-      switch (command.kind) {
-        case "goTo":
-          return context.goTo(command.target);
-        case "goToSpecial":
-          return context.goToSpecial(command.specialKind, command.options);
-      }
-    },
-    dispatch: (command) => {
-      if (!isSpreadsheetGoToCommand(command)) {
-        return { ok: false, code: "invalidReference" };
-      }
-
-      const result = api.execute(command);
-      if (result.ok) {
-        context.dismissClipboardOverlay();
-      }
-      return result;
-    },
-    commitNameBoxValue: (value) => context.commitNameBoxValue(value),
-    executeNameBoxCommand: (command) => {
-      switch (command.kind) {
-        case "commitNameBoxValue":
-          return context.commitNameBoxValue(command.value);
-      }
-    },
-    dispatchNameBoxCommand: (command) => {
-      if (!isSpreadsheetNameBoxCommand(command)) {
-        return { ok: false, code: "invalidReference" };
-      }
-
-      const result = api.executeNameBoxCommand(command);
-      if (result.ok && result.mode !== "noop") {
-        context.dismissClipboardOverlay();
-      }
-      return result;
-    },
+    defineNamedRange: (name) => facet.defineNamedRange(name),
+    getRecentTargets: () => facet.getRecentTargets(),
+    getDialogModel: () => facet.getDialogModel(),
+    goTo: (input) => facet.goTo(input),
+    goToSpecial: (kind, options) => facet.goToSpecial(kind, options),
+    execute: (command) => facet.execute(command),
+    dispatch: (command) => facet.dispatch(command),
+    commitNameBoxValue: (value) => facet.commitNameBoxValue(value),
+    executeNameBoxCommand: (command) => facet.executeNameBoxCommand(command),
+    dispatchNameBoxCommand: (command) => facet.dispatchNameBoxCommand(command),
   };
 
   return Object.assign(

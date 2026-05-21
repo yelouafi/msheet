@@ -136,6 +136,8 @@ export {
   type SpreadsheetFindSessionApi,
   type SpreadsheetFilterSessionApi,
   type SpreadsheetFilterSessionCommand,
+  type SpreadsheetStructuralCommand,
+  type SpreadsheetStructuralSessionApi,
   type SpreadsheetTableSessionApi,
   type SpreadsheetTableTotalRowCommandModel,
   type SpreadsheetTableStructureCommand,
@@ -146,6 +148,7 @@ export {
   type SpreadsheetGoToSessionApi,
   type SpreadsheetGoToSpecialOptions,
   type SpreadsheetGoToSpecialKind,
+  type SpreadsheetGridContextMenuSessionApi,
   type SessionState,
 } from "./SpreadsheetSession";
 export {

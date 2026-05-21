@@ -24,21 +24,21 @@ function formatConditionalFormatRanges(
   ranges: ConditionalFormatRange[],
   separator?: string,
 ): string {
-  return getSession().formatConditionalFormatRanges(ranges, separator);
+  return getSession().conditionalFormats.formatRanges(ranges, separator);
 }
 
 function parseConditionalFormatRangeText(
   text: string,
   separator?: string,
 ): SelectionRange[] | null {
-  return getSession().parseConditionalFormatRangeText(text, separator);
+  return getSession().conditionalFormats.parseRangeText(text, separator);
 }
 
 function conditionalFormatRulesIntersectRanges(
   rules: ConditionalFormatRule[],
   ranges: SelectionRange[],
 ): boolean {
-  return getSession().conditionalFormatRulesIntersectRanges(rules, ranges);
+  return getSession().conditionalFormats.rulesIntersectRanges(rules, ranges);
 }
 
 function formatConditionalFormulaReferenceRanges(
@@ -47,7 +47,7 @@ function formatConditionalFormulaReferenceRanges(
   separator?: string,
   editingSheetId?: string | null,
 ): string {
-  return getSession().formatConditionalFormulaReferenceRanges(
+  return getSession().conditionalFormats.formatFormulaReferenceRanges(
     ranges,
     refSheetId,
     separator,
@@ -56,25 +56,25 @@ function formatConditionalFormulaReferenceRanges(
 }
 
 function isConditionalFormulaOperandInput(value: string): boolean {
-  return getSession().isConditionalFormulaOperandInput(value);
+  return getSession().conditionalFormats.isFormulaOperandInput(value);
 }
 
 function normalizeConditionalFormulaInputForUi(value: string): string | null {
-  return getSession().normalizeConditionalFormulaInputForUi(value);
+  return getSession().conditionalFormats.normalizeFormulaInputForUi(value);
 }
 
 function isValidConditionalFormulaOperandInput(value: string): boolean {
-  return getSession().isValidConditionalFormulaOperandInput(value);
+  return getSession().conditionalFormats.isValidFormulaOperandInput(value);
 }
 
 function localizeConditionalFormulaForUi(formula: string): string {
-  return getSession().localizeConditionalFormulaForUi(formula);
+  return getSession().conditionalFormats.localizeFormulaForUi(formula);
 }
 
 function startConditionalFormulaReferenceEdit(
   input: FormulaReferenceEditInput,
 ): FormulaReferenceEditOutput {
-  return getSession().startConditionalFormulaReferenceEdit(input);
+  return getSession().conditionalFormats.startFormulaReferenceEdit(input);
 }
 
 function createSetConditionalFormatReferenceHighlightCommand(

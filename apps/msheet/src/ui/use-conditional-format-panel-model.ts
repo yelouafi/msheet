@@ -17,7 +17,7 @@ export interface ConditionalFormatPanelModel {
 }
 
 function createConditionalFormatPanelViewModel(): ConditionalFormatPanelViewModel {
-  return getSpreadsheetSessionRuntimeBinding().session.getConditionalFormatPanelViewModel();
+  return getSpreadsheetSessionRuntimeBinding().session.conditionalFormats.getPanelViewModel();
 }
 
 export function useConditionalFormatPanelModel(): ConditionalFormatPanelModel {

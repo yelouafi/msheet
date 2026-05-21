@@ -1232,7 +1232,7 @@ export function createGridRuntime<
           doubleClickCell: (coord) => {
             if (!rendererSession) return;
 
-            rendererSession.doubleClickCell(coord);
+            rendererSession.editor.doubleClickCell(coord);
             syncRuntimeEditorFocus(focusEditor);
             refreshRendererModel?.({ notifySheetOverlay: false });
           },
@@ -1287,7 +1287,7 @@ export function createGridRuntime<
           beginPointerDrag: (coord, shift, additive) => {
             const sessionState = rendererSession?.getState();
             const shouldRestoreEditorFocus =
-              rendererSession?.isFormulaMode() ?? false;
+              rendererSession?.editor.isFormulaMode() ?? false;
             const editorSelectionRange =
               shouldRestoreEditorFocus && sessionState
                 ? {
@@ -1466,7 +1466,7 @@ export function createGridRuntime<
           },
           setCursor: setRuntimeTableSelectionCursor,
         },
-        getFormulaMode: () => rendererSession?.isFormulaMode() ?? false,
+        getFormulaMode: () => rendererSession?.editor.isFormulaMode() ?? false,
         getInteractionResolver: () =>
           getRuntimeInteractionResolver(),
         getSelection: getRuntimeSelection,
@@ -1857,14 +1857,14 @@ export function createGridRuntime<
         const targetIndexes = [...intent.targetIndexes];
         if (intent.axis === "column") {
           for (const col of targetIndexes) {
-            rendererSession?.setColumnWidth(col, intent.size);
+            rendererSession?.structural.setColumnWidth(col, intent.size);
           }
         } else {
           for (const row of targetIndexes) {
             clearRuntimeAutoExpandedRow(row);
           }
           for (const row of targetIndexes) {
-            rendererSession?.setRowHeight(row, intent.size);
+            rendererSession?.structural.setRowHeight(row, intent.size);
           }
         }
 
@@ -1886,7 +1886,7 @@ export function createGridRuntime<
           rendererSession
           && state
           && !state.editingCell
-          && !rendererSession.isFormulaMode(),
+          && !rendererSession.editor.isFormulaMode(),
         );
       },
       commitAutofill: (target) => {
@@ -2848,10 +2848,10 @@ export function createGridRuntime<
       });
 
       if (axis === "column") {
-        rendererSession.setColumnWidth(targetIndex, size);
+        rendererSession.structural.setColumnWidth(targetIndex, size);
       } else {
         clearRuntimeAutoExpandedRow(targetIndex);
-        rendererSession.setRowHeight(targetIndex, size);
+        rendererSession.structural.setRowHeight(targetIndex, size);
       }
     }
 
@@ -2875,7 +2875,7 @@ export function createGridRuntime<
     return isGridSurfaceTableSelectionEvent({
       clientX: event.clientX,
       clientY: event.clientY,
-      formulaMode: rendererSession?.isFormulaMode() ?? false,
+      formulaMode: rendererSession?.editor.isFormulaMode() ?? false,
       interactionResolver: getRuntimeInteractionResolver(),
     });
   }
@@ -2887,14 +2887,14 @@ export function createGridRuntime<
     if (!session || session.getState().editingCell) return null;
 
     if (mode === "copy") {
-      session.copy();
+      session.clipboard.copy();
     } else {
-      session.cut();
+      session.clipboard.cut();
     }
 
     return {
-      payload: session.getClipboardPayload(),
-      text: session.copySelectionAsTSV(),
+      payload: session.clipboard.getPayload(),
+      text: session.clipboard.copySelectionAsTSV(),
     };
   }
 
@@ -2908,7 +2908,7 @@ export function createGridRuntime<
     clipboardData.setData("text/plain", selectionData.text);
     if (selectionData.payload) {
       clipboardData.setData(
-        rendererSession?.getClipboardMimeType() ?? "",
+        rendererSession?.clipboard.getMimeType() ?? "",
         JSON.stringify(selectionData.payload),
       );
     }
@@ -2919,11 +2919,11 @@ export function createGridRuntime<
     if (!session || session.getState().editingCell) return false;
 
     const clipboardData = getRuntimeClipboardData(event);
-    const clipboardMimeType = session.getClipboardMimeType();
+    const clipboardMimeType = session.clipboard.getMimeType();
     const richPayload = clipboardData?.getData(clipboardMimeType) ?? "";
     if (richPayload) {
       try {
-        session.pasteClipboardPayload(JSON.parse(richPayload));
+        session.clipboard.pastePayload(JSON.parse(richPayload));
         return true;
       } catch {
         // Fall back to plain text below.
@@ -2932,11 +2932,11 @@ export function createGridRuntime<
 
     const text = clipboardData?.getData("text/plain") ?? "";
     if (text !== "") {
-      session.pasteText(text);
+      session.clipboard.pasteText(text);
       return true;
     }
 
-    session.paste();
+    session.clipboard.paste();
     return true;
   }
 

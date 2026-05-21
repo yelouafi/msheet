@@ -121,6 +121,17 @@ export interface GridRendererSessionClipboardSelectionData {
 
 export type GridRendererSessionClipboardPayload = any;
 
+export interface GridRendererSessionClipboardApi {
+  copy: () => void;
+  copySelectionAsTSV: () => string;
+  cut: () => void;
+  getMimeType: () => string;
+  getPayload: () => GridRendererSessionClipboardPayload | null;
+  paste: () => void;
+  pastePayload: (payload: GridRendererSessionClipboardPayload) => void;
+  pasteText: (text: string) => void;
+}
+
 export type GridRendererSessionInvalidationListener = () => void;
 
 export interface GridRendererInteractionSession {
@@ -143,7 +154,31 @@ export interface GridRendererInvalidationSource {
 }
 
 export interface GridRendererContextMenuSession<TContextMenuKind, TContextMenuModel> {
-  getGridContextMenuModel: (kind: TContextMenuKind) => TContextMenuModel;
+  gridContextMenu: {
+    getModel: (kind: TContextMenuKind) => TContextMenuModel;
+  };
+}
+
+export interface GridRendererSessionFilters {
+  clearActiveHeaderMenuSource: () => void;
+  dispatchHeaderMenuCommand: (command: unknown) => boolean;
+  getActiveHeaderMenuSource: () => GridRendererSessionFilterHeaderMenuInput | null;
+  getHeaderModels: (
+    visibleColStart: number,
+    visibleColEnd: number,
+  ) => readonly GridFilterHeaderModel[];
+  getTargetHeaderMenuModel: (
+    target: GridFilterHeaderTarget,
+    col: number,
+  ) => unknown | null;
+  setActiveHeaderMenuSource: (
+    source: GridRendererSessionFilterHeaderMenuInput | null,
+  ) => void;
+}
+
+export interface GridRendererSessionStructural {
+  setColumnWidth: (col: number, width: number) => void;
+  setRowHeight: (row: number, height: number) => void;
 }
 
 export interface GridRendererSessionCellReadModel {
@@ -172,16 +207,34 @@ export interface GridRendererSessionFormulaAssistState {
   signatureOptionIndex: number;
 }
 
+export interface GridRendererSessionEditor {
+  doubleClickCell: (coord: CellCoord) => void;
+  getFormulaArgumentSeparator: () => string;
+  getFormulaAssistState: () => GridRendererSessionFormulaAssistState;
+  getFormulaAutocompleteResult: () => GridCellEditorFormulaAutocompleteResult | null;
+  getFormulaRefs: () => readonly GridCellEditorFormulaRef[];
+  getFormulaRefTextSegments: (
+    refs: readonly GridCellEditorFormulaRef[],
+  ) => readonly GridCellEditorFormulaRefTextSegment[];
+  getFormulaSignatureHelpResult: () => GridCellEditorFormulaSignatureHelpResult | null;
+  isFormulaMode: () => boolean;
+  resolveFormulaSignatureOptionIndex: (
+    help: GridCellEditorFormulaSignatureHelpResult,
+    preferredIndex?: number,
+    input?: string,
+  ) => number | null;
+}
+
 export interface GridRendererSession {
   getActiveReferenceHighlights: () => readonly ReferenceHighlight[];
-  getActiveFilterHeaderMenuSource: () => GridRendererSessionFilterHeaderMenuInput | null;
-  clearActiveFilterHeaderMenuSource: () => void;
+  clipboard: GridRendererSessionClipboardApi;
   copy: () => void;
   copySelectionAsTSV: () => string;
   cut: () => void;
-  dispatchFilterHeaderMenuCommand: (command: unknown) => boolean;
-  doubleClickCell: (coord: CellCoord) => void;
+  editor: GridRendererSessionEditor;
   autofillSelectionTo: (target: CellCoord) => void;
+  filters: GridRendererSessionFilters;
+  structural: GridRendererSessionStructural;
   getAutofillPlan: (target: CellCoord) => { expanded: RectBounds } | null;
   getClipboardMimeType: () => string;
   getClipboardPayload: () => GridRendererSessionClipboardPayload | null;
@@ -204,22 +257,6 @@ export interface GridRendererSession {
   ) => string;
   getDisplaySettings: () => GridRendererSessionDisplaySettings;
   getDocumentState: () => GridRendererSessionDocumentState;
-  getFilterHeaderModels: (
-    visibleColStart: number,
-    visibleColEnd: number,
-  ) => readonly GridFilterHeaderModel[];
-  getFilterTargetHeaderMenuModel: (
-    target: GridFilterHeaderTarget,
-    col: number,
-  ) => unknown | null;
-  getFormulaArgumentSeparator: () => string;
-  getFormulaAssistState: () => GridRendererSessionFormulaAssistState;
-  getFormulaAutocompleteResult: () => GridCellEditorFormulaAutocompleteResult | null;
-  getFormulaRefs: () => readonly GridCellEditorFormulaRef[];
-  getFormulaRefTextSegments: (
-    refs: readonly GridCellEditorFormulaRef[],
-  ) => readonly GridCellEditorFormulaRefTextSegment[];
-  getFormulaSignatureHelpResult: () => GridCellEditorFormulaSignatureHelpResult | null;
   getGridSize: () => GridRendererSessionGridSize;
   getCellReadModel: (
     row: number,
@@ -236,12 +273,6 @@ export interface GridRendererSession {
     col: number,
     sheetId?: string,
   ) => CellData | undefined;
-  isFormulaMode: () => boolean;
-  resolveFormulaSignatureOptionIndex: (
-    help: GridCellEditorFormulaSignatureHelpResult,
-    preferredIndex?: number,
-    input?: string,
-  ) => number | null;
   paste: () => void;
   pasteClipboardPayload: (payload: GridRendererSessionClipboardPayload) => void;
   pasteText: (text: string) => void;
@@ -264,9 +295,6 @@ export interface GridRendererSession {
     additive?: boolean,
   ) => boolean;
   selectTableRange: (bounds: RectBounds, additive?: boolean) => boolean;
-  setActiveFilterHeaderMenuSource: (
-    source: GridRendererSessionFilterHeaderMenuInput | null,
-  ) => void;
   setColumnWidth: (col: number, width: number) => void;
   setRowHeight: (row: number, height: number) => void;
 }
@@ -279,7 +307,7 @@ export function createGridRendererContextMenuModelFromSession<
   kind: TContextMenuKind | null | undefined,
 ): TContextMenuModel | null {
   if (!session || kind == null) return null;
-  return session.getGridContextMenuModel(kind);
+  return session.gridContextMenu.getModel(kind);
 }
 
 export interface GridRendererSessionCellsSource<
@@ -673,7 +701,7 @@ export function createGridRendererSheetOverlaysFromSession<
   const visibleColStart = renderTransaction.freeze.frozenColumns > 0
     ? 0
     : visibleWindow.colStart;
-  const activeFilterHeaderMenuSource = session.getActiveFilterHeaderMenuSource();
+  const activeFilterHeaderMenuSource = session.filters.getActiveHeaderMenuSource();
 
   return {
     cellEditor: createGridRendererCellEditorOverlayFromSession(session),
@@ -683,12 +711,12 @@ export function createGridRendererSheetOverlaysFromSession<
           | GridFilterHeaderMenuSource<TFilterTarget>
           | null,
       commands: createFilterHeaderMenuCommandModel(session),
-      headers: session.getFilterHeaderModels(
+      headers: session.filters.getHeaderModels(
         visibleColStart,
         visibleWindow.colEnd,
       ) as readonly GridFilterHeaderModel<TFilterTarget, TSort>[],
       menu: activeFilterHeaderMenuSource
-        ? session.getFilterTargetHeaderMenuModel(
+        ? session.filters.getTargetHeaderMenuModel(
           activeFilterHeaderMenuSource.target,
           activeFilterHeaderMenuSource.col,
         ) as TFilterMenu | null
@@ -730,17 +758,17 @@ export function createGridRendererCellEditorFormulaAssistFromSession(
   const {
     autocompleteIndex,
     signatureOptionIndex,
-  } = session.getFormulaAssistState();
+  } = session.editor.getFormulaAssistState();
 
   return createGridCellEditorFormulaAssistViewModel({
-    argumentSeparator: session.getFormulaArgumentSeparator(),
+    argumentSeparator: session.editor.getFormulaArgumentSeparator(),
     autocompleteIndex,
-    getAutocompleteResult: () => session.getFormulaAutocompleteResult(),
-    getFormulaRefs: () => session.getFormulaRefs(),
-    getRefTextSegments: (refs) => session.getFormulaRefTextSegments(refs),
-    getSignatureHelpResult: () => session.getFormulaSignatureHelpResult(),
+    getAutocompleteResult: () => session.editor.getFormulaAutocompleteResult(),
+    getFormulaRefs: () => session.editor.getFormulaRefs(),
+    getRefTextSegments: (refs) => session.editor.getFormulaRefTextSegments(refs),
+    getSignatureHelpResult: () => session.editor.getFormulaSignatureHelpResult(),
     resolveSignatureOptionIndex: (help, preferredIndex) =>
-      session.resolveFormulaSignatureOptionIndex(help, preferredIndex),
+      session.editor.resolveFormulaSignatureOptionIndex(help, preferredIndex),
     signatureOptionIndex,
   });
 }
@@ -751,7 +779,7 @@ function createFilterHeaderMenuCommandModel(
   const openMenuForButton = (
     button: GridFilterHeaderButtonViewModel,
   ) => {
-    session.setActiveFilterHeaderMenuSource({
+    session.filters.setActiveHeaderMenuSource({
       col: button.col,
       target: button.target,
     });
@@ -759,21 +787,21 @@ function createFilterHeaderMenuCommandModel(
 
   return {
     closeMenu: () => {
-      session.clearActiveFilterHeaderMenuSource();
+      session.filters.clearActiveHeaderMenuSource();
     },
-    dispatchCommand: (command) => session.dispatchFilterHeaderMenuCommand(
+    dispatchCommand: (command) => session.filters.dispatchHeaderMenuCommand(
       command,
     ),
     openMenuForButton,
     toggleMenuForButton: (button) => {
-      const activeSource = session.getActiveFilterHeaderMenuSource();
+      const activeSource = session.filters.getActiveHeaderMenuSource();
       if (
         activeSource
         && activeSource.col === button.col
         && getGridFilterHeaderTargetKey(activeSource.target)
           === button.targetKey
       ) {
-        session.clearActiveFilterHeaderMenuSource();
+        session.filters.clearActiveHeaderMenuSource();
         return;
       }
 

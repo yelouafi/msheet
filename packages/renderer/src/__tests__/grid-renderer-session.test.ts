@@ -59,10 +59,12 @@ const selection: SelectionState = {
 describe("grid renderer session", () => {
   it("derives a context menu model from the provided session and kind", () => {
     const session = {
-      getGridContextMenuModel: (kind: "cell" | "row") => ({
-        id: `context-menu:${kind}`,
-        kind,
-      }),
+      gridContextMenu: {
+        getModel: (kind: "cell" | "row") => ({
+          id: `context-menu:${kind}`,
+          kind,
+        }),
+      },
     };
 
     expect(createGridRendererContextMenuModelFromSession(
@@ -715,22 +717,76 @@ function createSession({
     GridRendererSessionFilterHeaderMenuInput | null =
       activeFilterHeaderMenuSource;
 
-  return {
+  const testSession: GridRendererSessionWithCells<CanvasCellSourceReadModel, undefined> & {
+    getLastActiveFilterHeaderMenuSource:
+      () => GridRendererSessionFilterHeaderMenuInput | null;
+    lastFilterHeaderWindow: {
+      visibleColStart: number;
+      visibleColEnd: number;
+    } | null;
+    lastFilterMenuInput: {
+      col: number;
+      target: unknown;
+    } | null;
+    lastFilterHeaderMenuCommand: unknown;
+    lastTableTotalRowCommandInput: {
+      columnIndex: number;
+      tableId: string;
+    } | null;
+  } = {
     autofillSelectionTo: () => undefined,
     getLastActiveFilterHeaderMenuSource: () => lastActiveFilterHeaderMenuSource,
     lastFilterHeaderWindow: null,
     lastFilterHeaderMenuCommand: null,
     lastFilterMenuInput: null,
     lastTableTotalRowCommandInput: null,
-    clearActiveFilterHeaderMenuSource: () => {
-      lastActiveFilterHeaderMenuSource = null;
+    clipboard: {
+      copy: () => undefined,
+      copySelectionAsTSV: () => "",
+      cut: () => undefined,
+      getMimeType: () => "application/x-msheet-test",
+      getPayload: () => null,
+      paste: () => undefined,
+      pastePayload: () => undefined,
+      pasteText: () => undefined,
     },
     copy: () => undefined,
     copySelectionAsTSV: () => "",
     cut: () => undefined,
-    doubleClickCell: () => undefined,
+    editor: {
+      doubleClickCell: () => undefined,
+      getFormulaArgumentSeparator: () => argumentSeparator,
+      getFormulaAssistState: () => formulaAssistState,
+      getFormulaAutocompleteResult: () => formulaAutocompleteResult,
+      getFormulaRefs: () => formulaRefs,
+      getFormulaRefTextSegments: () => formulaRefTextSegments,
+      getFormulaSignatureHelpResult: () => formulaSignatureHelpResult,
+      isFormulaMode: () => false,
+      resolveFormulaSignatureOptionIndex: (_help, preferredIndex = -1) =>
+        preferredIndex >= 0 ? preferredIndex : null,
+    },
+    filters: {
+      clearActiveHeaderMenuSource: () => {
+        lastActiveFilterHeaderMenuSource = null;
+      },
+      dispatchHeaderMenuCommand(command) {
+        testSession.lastFilterHeaderMenuCommand = command;
+        return true;
+      },
+      getActiveHeaderMenuSource: () => lastActiveFilterHeaderMenuSource,
+      getHeaderModels(visibleColStart, visibleColEnd) {
+        testSession.lastFilterHeaderWindow = { visibleColStart, visibleColEnd };
+        return filterHeaderModels;
+      },
+      getTargetHeaderMenuModel(target, col) {
+        testSession.lastFilterMenuInput = { col, target };
+        return filterHeaderMenuModel;
+      },
+      setActiveHeaderMenuSource: (source) => {
+        lastActiveFilterHeaderMenuSource = source;
+      },
+    },
     getActiveReferenceHighlights: () => activeReferenceHighlights,
-    getActiveFilterHeaderMenuSource: () => lastActiveFilterHeaderMenuSource,
     createCellDisplayResolver: () => (cell) => ({
       text: cell?.input ?? "",
     }),
@@ -750,10 +806,6 @@ function createSession({
     }),
     getClipboardMimeType: () => "application/x-msheet-test",
     getClipboardPayload: () => null,
-    getFilterHeaderModels(visibleColStart, visibleColEnd) {
-      this.lastFilterHeaderWindow = { visibleColStart, visibleColEnd };
-      return filterHeaderModels;
-    },
     getAutofillPlan: () => null,
     getCellReadModel: (row, col, options) => {
       const sheet = sheets[options?.sheetId ?? activeSheetId];
@@ -790,21 +842,7 @@ function createSession({
       }
       return models;
     },
-    getFilterTargetHeaderMenuModel(target, col) {
-      this.lastFilterMenuInput = { col, target };
-      return filterHeaderMenuModel;
-    },
-    getFormulaArgumentSeparator: () => argumentSeparator,
-    getFormulaAssistState: () => formulaAssistState,
-    getFormulaAutocompleteResult: () => formulaAutocompleteResult,
-    getFormulaRefs: () => formulaRefs,
-    getFormulaRefTextSegments: () => formulaRefTextSegments,
-    getFormulaSignatureHelpResult: () => formulaSignatureHelpResult,
     getGridSize: () => ({ cols: 4, rows: 4 }),
-    dispatchFilterHeaderMenuCommand(command) {
-      this.lastFilterHeaderMenuCommand = command;
-      return true;
-    },
     getTableTotalRowCommandModel(tableId, columnIndex) {
       this.lastTableTotalRowCommandInput = { tableId, columnIndex };
       return {
@@ -829,9 +867,6 @@ function createSession({
       selection,
     }),
     getStoredCellData: (row, col) => cells[`${row}:${col}`],
-    isFormulaMode: () => false,
-    resolveFormulaSignatureOptionIndex: (_help, preferredIndex = -1) =>
-      preferredIndex >= 0 ? preferredIndex : null,
     paste: () => undefined,
     pasteClipboardPayload: () => undefined,
     pasteText: () => undefined,
@@ -845,12 +880,14 @@ function createSession({
     selectColumnHeader: () => true,
     selectRowHeader: () => true,
     selectTableRange: () => true,
-    setActiveFilterHeaderMenuSource: (source) => {
-      lastActiveFilterHeaderMenuSource = source;
+    structural: {
+      setColumnWidth: () => undefined,
+      setRowHeight: () => undefined,
     },
     setColumnWidth: () => undefined,
     setRowHeight: () => undefined,
   };
+  return testSession;
 }
 
 function createFilterHeaderModel() {

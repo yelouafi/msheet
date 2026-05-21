@@ -59,7 +59,7 @@ export function dispatchCreateTableCommand(
 }
 
 export function dispatchSheetTabCommand(command: SpreadsheetSheetTabCommand): boolean {
-  return session.dispatchSheetTabCommand(command);
+  return session.sheets.dispatch(command);
 }
 
 export function createToolbarActionsViewModel(): SpreadsheetToolbarActionsViewModel {
@@ -109,31 +109,31 @@ export function dispatchToolbarBorderCommand(
 }
 
 export function undo(): void {
-  session.undo();
+  session.toolbar.executeHistoryClipboardCommand({ kind: "undo" });
 }
 
 export function redo(): void {
-  session.redo();
+  session.toolbar.executeHistoryClipboardCommand({ kind: "redo" });
 }
 
 export function copy(): void {
-  session.copy();
+  session.clipboard.copy();
 }
 
 export function cut(): void {
-  session.cut();
+  session.clipboard.cut();
 }
 
 export function paste(): void {
-  session.paste();
+  session.clipboard.paste();
 }
 
 export function pasteSpecial(mode: SpreadsheetPasteSpecialMode): void {
-  session.pasteSpecial(mode);
+  session.clipboard.pasteSpecial(mode);
 }
 
 export function copySelectionAsTSV(): string {
-  return session.copySelectionAsTSV();
+  return session.clipboard.copySelectionAsTSV();
 }
 
 export function getClipboardState(): ClipboardState {
@@ -145,11 +145,11 @@ export function getClipboardState(): ClipboardState {
 }
 
 export function getClipboardPayload(): SpreadsheetClipboardPayload | null {
-  return session.getClipboardPayload();
+  return session.clipboard.getPayload();
 }
 
 export function pasteText(text: string): void {
-  session.pasteText(text);
+  session.clipboard.pasteText(text);
 }
 
 export function startEditing(initialValue?: string): void {
@@ -196,7 +196,7 @@ export function setFormulaAutocompleteIndex(index: number): void {
 }
 
 export function defineNamedRange(name: string): boolean {
-  return session.defineNamedRange(name);
+  return session.goTo.defineNamedRange(name);
 }
 
 export function commitNameBoxValue(value: string): SpreadsheetNameBoxCommitResult {
@@ -232,28 +232,21 @@ export function addSelectionRange(anchor: CellCoord, extent?: CellCoord): void {
 }
 
 export function setColumnWidth(col: number, width: number): void {
-  session.setColumnWidth(col, width);
+  session.structural.setColumnWidth(col, width);
   session.clipboard.dismissOverlay();
 }
 
 export function setRowHeight(row: number, height: number): void {
-  session.setRowHeight(row, height);
+  session.structural.setRowHeight(row, height);
   session.clipboard.dismissOverlay();
 }
 
-function dismissClipboardOverlayIfChanged(changed: boolean): boolean {
-  if (changed) {
-    session.clipboard.dismissOverlay();
-  }
-  return changed;
-}
-
 export function hideRows(): boolean {
-  return dismissClipboardOverlayIfChanged(session.hideRows());
+  return session.structural.dispatch({ kind: "hideRows" });
 }
 
 export function hideColumns(): boolean {
-  return dismissClipboardOverlayIfChanged(session.hideColumns());
+  return session.structural.dispatch({ kind: "hideColumns" });
 }
 
 export function dispatchTableStructureCommand(
@@ -296,7 +289,7 @@ export function addConditionalFormatRule(
   ranges?: SelectionRange[],
   stopIfTrue?: boolean,
 ): boolean {
-  return session.dispatchConditionalFormatRuleCommand({
+  return session.conditionalFormats.dispatchRuleCommand({
     kind: "addConditionalFormatRule",
     condition,
     format,
@@ -311,7 +304,7 @@ export function addGreaterThanConditionalFormatRule(
   ranges?: SelectionRange[],
   stopIfTrue?: boolean,
 ): boolean {
-  return session.dispatchConditionalFormatRuleCommand({
+  return session.conditionalFormats.dispatchRuleCommand({
     kind: "addGreaterThanConditionalFormatRule",
     value,
     format,

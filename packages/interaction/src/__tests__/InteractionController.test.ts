@@ -53,7 +53,7 @@ describe("SpreadsheetInteractionController keyboard routing", () => {
   });
 
   it("preserves clipboard overlays for navigation keys and dismisses them for edits", () => {
-    session.copy();
+    session.clipboard.copy();
     expect(session.getState().clipboardOverlayVisible).toBe(true);
 
     expect(controller.handleGridKey({ key: "ArrowRight" })).toBe(true);
@@ -64,7 +64,7 @@ describe("SpreadsheetInteractionController keyboard routing", () => {
   });
 
   it("commits from the cell editor and moves selection", () => {
-    session.startEditing("42");
+    session.editor.startEditing("42");
 
     expect(controller.handleEditorKey({ key: "Enter" }, "cell")).toBe(true);
 
@@ -77,7 +77,7 @@ describe("SpreadsheetInteractionController keyboard routing", () => {
   });
 
   it("commits from the formula bar without moving selection", () => {
-    session.startEditing("42");
+    session.editor.startEditing("42");
 
     expect(controller.handleEditorKey({ key: "Enter" }, "formulaBar")).toBe(true);
 
@@ -87,7 +87,7 @@ describe("SpreadsheetInteractionController keyboard routing", () => {
   });
 
   it("inserts soft line breaks from editor surfaces without committing", () => {
-    session.startEditing("42");
+    session.editor.startEditing("42");
 
     expect(controller.handleEditorKey({ key: "Enter", alt: true }, "cell")).toBe(true);
 
@@ -104,7 +104,7 @@ describe("SpreadsheetInteractionController keyboard routing", () => {
   });
 
   it("inserts soft line breaks from the formula bar without moving selection", () => {
-    session.startEditing("42");
+    session.editor.startEditing("42");
 
     expect(controller.handleEditorKey({ key: "Enter", ctrl: true }, "formulaBar")).toBe(true);
 
@@ -124,7 +124,7 @@ describe("SpreadsheetInteractionController keyboard routing", () => {
   });
 
   it("cancels editing from the editor surface and restores grid routing", () => {
-    session.startEditing("42");
+    session.editor.startEditing("42");
 
     expect(controller.handleEditorKey({ key: "Escape" }, "cell")).toBe(true);
 
@@ -218,7 +218,7 @@ describe("SpreadsheetInteractionController pointer policy", () => {
   });
 
   it("keeps keyboard input routed to the editor after formula ref clicks", () => {
-    session.startEditing("=");
+    session.editor.startEditing("=");
 
     controller.pointerDownOnCell({ row: 0, col: 0 });
 
@@ -234,7 +234,7 @@ describe("SpreadsheetInteractionController pointer policy", () => {
       pointerMode: "idle",
     });
 
-    session.insertText("+");
+    session.editor.insertText("+");
     expect(session.getState()).toMatchObject({
       editValue: "=A1+",
       editCursorPos: 4,
@@ -248,7 +248,7 @@ describe("SpreadsheetInteractionController pointer policy", () => {
     const sheetId = session.getState().activeSheetId;
     engine.setCellInput(sheetId, 1, 1, "42");
     engine.setCellInput(sheetId, 2, 1, "8");
-    session.startEditing("=SUM(");
+    session.editor.startEditing("=SUM(");
 
     controller.pointerDownOnCell({ row: 1, col: 1 });
     controller.pointerMoveToCell({ row: 2, col: 1 });
@@ -270,8 +270,8 @@ describe("SpreadsheetInteractionController pointer policy", () => {
       topLeft: { row: 0, col: 0 },
       bottomRight: { row: 0, col: 1 },
     });
-    session.setActiveCell({ row: 0, col: 2 });
-    session.startEditing("=");
+    session.selection.setActiveCell({ row: 0, col: 2 });
+    session.editor.startEditing("=");
 
     controller.pointerDownOnCell({ row: 0, col: 1 });
     controller.pointerUp();

@@ -1,5 +1,4 @@
 import {
-  SPREADSHEET_CLIPBOARD_MIME,
   cellValueToClipboardText,
   type SpreadsheetClipboard,
   type SpreadsheetClipboardInsertShift,
@@ -17,12 +16,9 @@ import {
   type ConditionalFormatEvaluationCache,
   type ConditionalFormatEvaluationOptions,
 } from "@msheet/conditional-formatting";
-import { cellKey, colToLetter, coordToLabel } from "@msheet/core/cell-address";
-import { createSelection, getSelectionBounds, iterateSelection } from "@msheet/core/selection";
-import { findNamedRangeForBounds } from "@msheet/core/named-ranges";
+import { createSelection } from "@msheet/core/selection";
 import type {
   BorderLineStyle,
-  BorderStyle,
   CellCoord,
   CellData,
   CellFormat,
@@ -40,15 +36,11 @@ import type {
   WorksheetFilterCriterion,
   WorksheetFilterTarget,
 } from "@msheet/core/types";
-import { DEFAULT_CELL_FONT_SIZE } from "@msheet/core/cell-format";
 import type {
-  CellWrite,
   CreateSpreadsheetTableOptions,
   SpreadsheetFindMatch,
   SpreadsheetFindNextResult,
   SpreadsheetGoToResult,
-  SpreadsheetGoToTarget,
-  SpreadsheetSpecialCellKind,
   SpreadsheetDocumentState,
   SpreadsheetEngine,
   SpreadsheetSettings,
@@ -56,14 +48,7 @@ import type {
   SpreadsheetTableSortKey,
   SpreadsheetTableSortResult,
 } from "@msheet/workbook";
-import {
-  replaceSpreadsheetFindText,
-} from "@msheet/workbook";
-import {
-  getAutofillPlan as resolveAutofillPlan,
-  isAutofillVertical,
-  type AutofillPlan,
-} from "./autofill";
+import type { AutofillPlan } from "./autofill";
 import {
   type HistoryEntry,
   type HistoryState,
@@ -72,102 +57,36 @@ import {
   undo as undoHistory,
   redo as redoHistory,
 } from "./history";
-import { resolveFormulaDialect } from "@msheet/formula/dialect";
 import {
-  applyFormulaAutocompleteSuggestion,
-  applyFormulaSignatureOption as applyFormulaSignatureHelpOption,
-  buildFormulaRangeReferenceLabel,
-  buildFormulaReferenceLabel,
-  createInactiveFormulaReferenceEditState,
-  extractFormulaRefs,
-  getFormulaAutocomplete,
-  getFormulaExpression,
-  getFormulaInputParts,
-  getLocalizedCellEditorInput,
-  getFormulaSignatureHelp,
-  isFormulaReferenceInput,
-  replaceFormulaReferenceEdit,
-  resolveFormulaSignatureOptionIndex,
-  REF_COLORS,
-  startFormulaReferenceEdit,
-  translateFormulaReferences,
   type FormulaAutocompleteResult,
   type FormulaRef,
   type FormulaReferenceEditState,
   type FormulaSignatureHelpResult,
-  isFormulaInput,
 } from "@msheet/formula-language";
 import {
   DEFAULT_BORDER_COLOR,
   DEFAULT_BORDER_LINE_STYLE,
   DEFAULT_BORDER_WIDTH,
-  createBorderEdgeKey,
-  createBorderStyle,
-  getBorderEdgeRefsForSide,
-  getBorderEdgeOwnerForSide,
-  getBorderSidesForPreset,
-  hasBorderEdgesInBounds,
-  normalizeBorderColor,
-  normalizeBorderLineStyle,
-  normalizeBorderWidth,
   type BorderPreset,
-  type BorderSide,
 } from "@msheet/core/borders";
-import type { NumericBackend, NumericValue } from "@msheet/core/numeric";
-import {
-  formatNumericForDisplay,
-  numericToApproxNumber,
-  parseNumericInputWithSeparators,
-} from "@msheet/core/numeric";
-import {
-  type DateOrderPreference,
-  formatTemporalInput,
-  parseTemporalInput,
-  type TemporalInputKind,
-} from "@msheet/core/temporal";
 import {
   expandBoundsToMergedRegions,
   getMergeBounds,
   type MergeSelectionMode,
 } from "@msheet/core/merges";
 import {
-  isCoordInBounds,
-  isSingleCellBounds,
   normalizeBounds,
   type RectBounds,
 } from "@msheet/core/bounds";
 import {
-  findSpreadsheetTableByName,
-  getSpreadsheetTableBounds,
-  getSpreadsheetTableDataBodyBounds,
-  getSpreadsheetTableTotalRowBounds,
-  getSpreadsheetTableVisibleBounds,
-  normalizeSpreadsheetTableStyleOptions,
-  normalizeSpreadsheetTableNameKey,
-} from "@msheet/core/tables";
-import { worksheetFilterTargetsEqual } from "@msheet/core/worksheet-filters";
-import type { StructuredReferenceNode } from "@msheet/formula/ast";
-import {
-  areFilterCriteriaEqual as areWorksheetFilterCriteriaEqual,
-  buildDefaultFilterMenuSelection,
-  buildFilterMenuCriterionFromDraft,
-  filterMenuConditionOperatorNeedsValue,
-  getDefaultFilterMenuConditionValueOperator,
-  getFilterMenuConditionOperators,
-  getInitialFilterMenuDraftState as getInitialWorksheetFilterMenuDraftState,
-  isFilterMenuConditionReady,
   type FilterCellDisplayResolver,
   type FilterColumnValueType,
   type FilterHeaderColorOption,
   type FilterHeaderMenuCommand,
-  type FilterHeaderMenuCommandModel,
-  type FilterHeaderMenuBaseModel,
-  type FilterHeaderMenuDraftModel,
   type FilterHeaderMenuModel,
   type FilterHeaderModel,
   type FilterHeaderOption,
   type FilterMenuConditionDraft,
-  type FilterMenuConditionOperatorModel,
   type FilterMenuConditionOperator,
   type FilterMenuConditionOperatorKey,
   type FilterMenuDraftInput,
@@ -181,19 +100,9 @@ import {
   type FormattedCellDisplay,
 } from "./cell-display";
 import {
-  conditionalFormatRulesIntersectRanges as doConditionalFormatRulesIntersectRanges,
-  normalizeConditionalFormatRanges as normalizeConditionalFormatRangesForGrid,
-} from "./conditional-format-ranges";
-import {
-  formatConditionalFormulaReferenceRanges as formatConditionalFormulaReferenceRangeList,
-  getConditionalFormatRangeHighlightRefs as buildConditionalFormatRangeHighlightRefs,
-  getConditionalFormulaHighlightRefs as buildConditionalFormulaHighlightRefs,
-  localizeConditionalFormulaForUi as localizeConditionalFormulaInputForUi,
-  normalizeConditionalFormulaInputForUi as normalizeConditionalFormulaInputValueForUi,
-  startConditionalFormulaReferenceEdit as startConditionalFormulaReferenceEditValue,
-} from "./conditional-format-formulas";
-import {
   ConditionalFormatSessionFacet,
+  type FormulaReferenceEditInput,
+  type FormulaReferenceEditOutput,
   type SpreadsheetConditionalFormatSessionApi,
   type SpreadsheetConditionalFormatPanelViewModel,
   type SpreadsheetConditionalFormatRuleCommand,
@@ -213,29 +122,15 @@ import {
   type SpreadsheetToolbarActionsViewModel,
   type SpreadsheetToolbarBorderCommand,
   type SpreadsheetToolbarClearCommand,
-  type SpreadsheetToolbarClearOption,
-  type SpreadsheetToolbarClearViewModel,
-  type SpreadsheetToolbarDisplayFormatShortcut,
-  type SpreadsheetToolbarFilterPrimaryState,
-  type SpreadsheetToolbarFilterViewModel,
   type SpreadsheetToolbarFormattingCommand,
   type SpreadsheetToolbarFormattingModel,
   type SpreadsheetToolbarFreezePaneCommand,
-  type SpreadsheetToolbarFreezePaneViewModel,
   type SpreadsheetToolbarHistoryClipboardCommand,
   type SpreadsheetToolbarHistoryClipboardCommandResult,
-  type SpreadsheetToolbarHorizontalAlignOption,
   type SpreadsheetToolbarMergeCommand,
-  type SpreadsheetToolbarMergeMenuState,
-  type SpreadsheetToolbarMergePrimaryState,
-  type SpreadsheetToolbarMergeViewModel,
   type SpreadsheetToolbarSettings,
   type SpreadsheetToolbarSettingsCommand,
   type SpreadsheetToolbarSessionApi,
-  type SpreadsheetToolbarTableStyleOptionsViewModel,
-  type SpreadsheetToolbarTextStyleOption,
-  type SpreadsheetToolbarVerticalAlignOption,
-  type SpreadsheetToolbarWrapStyleOption,
 } from "./toolbar-session";
 import {
   ReferenceHighlightSessionFacet,
@@ -244,7 +139,7 @@ import {
   type SpreadsheetReferenceHighlightSource,
 } from "./reference-highlight-session";
 import {
-  createGoToSessionFacet,
+  GoToSessionFacet,
   type SpreadsheetGoToCommand,
   type SpreadsheetGoToDialogViewModel,
   type SpreadsheetGoToSessionApi,
@@ -295,209 +190,18 @@ import {
   type SpreadsheetSelectionSessionApi,
 } from "./selection-session";
 import {
-  buildFilterHeaderMenuModelForRegion,
-  buildFilterHeaderMenuModel,
-  buildFilterHeaderModels,
-  buildFilterHeaderModel,
-} from "./filter-header-model";
+  StructuralSessionFacet,
+  type SpreadsheetStructuralSessionApi,
+} from "./structural-session";
 import {
-  DISPLAY_FORMAT_PERCENT_VALUE,
-  getCurrencyDisplayFormatValue,
-  getResolvedCurrencySymbol,
-  stepDisplayFormatDecimalPlaces,
-} from "./display-format-menu";
-import {
-  createGridContextMenuModel,
   type GridContextMenuCommand,
   type GridContextMenuKind,
   type GridContextMenuModel,
 } from "./grid-context-menu-model";
-import type { ClipboardActionContext } from "./clipboard-actions";
-import * as filterActions from "./filter-actions";
-import * as structuralActions from "./structural-actions";
-
-interface ActiveTableBodyRowContext {
-  table: SpreadsheetTable;
-  bodyStartRow: number;
-  rowIndex: number;
-  rowCount: number;
-}
-
-interface ActiveTableColumnContext {
-  table: SpreadsheetTable;
-  columnIndex: number;
-  columnCount: number;
-}
-
-interface ActiveTableTabContext {
-  table: SpreadsheetTable;
-  tableBounds: RectBounds;
-  dataBodyBounds: RectBounds;
-}
-
-const GO_TO_SPECIAL_CELL_LABELS: Record<SpreadsheetSpecialCellKind, string> = {
-  blanks: "Blanks",
-  constants: "Constants",
-  formulas: "Formulas",
-  errors: "Errors",
-};
-
-function isSpecialCellPredicateKind(
-  kind: SpreadsheetGoToSpecialKind,
-): kind is SpreadsheetSpecialCellKind {
-  return (
-    kind === "blanks"
-    || kind === "constants"
-    || kind === "formulas"
-    || kind === "errors"
-  );
-}
-
-function stripFormulaPrefix(input: string): string {
-  return input.trim().replace(/^=/, "").trim();
-}
-
-function formatAbsoluteCoordLabel(coord: CellCoord): string {
-  return `$${colToLetter(coord.col)}$${coord.row + 1}`;
-}
-
-function formatAbsoluteRangeLabel(bounds: RectBounds): string {
-  const normalized = normalizeBounds(bounds);
-  const start = formatAbsoluteCoordLabel(normalized.topLeft);
-  const end = formatAbsoluteCoordLabel(normalized.bottomRight);
-  return start === end ? start : `${start}:${end}`;
-}
-
-function cellsForBounds(bounds: RectBounds): CellCoord[] {
-  const cells: CellCoord[] = [];
-  for (let row = bounds.topLeft.row; row <= bounds.bottomRight.row; row += 1) {
-    for (let col = bounds.topLeft.col; col <= bounds.bottomRight.col; col += 1) {
-      cells.push({ row, col });
-    }
-  }
-  return cells;
-}
-
-function findCurrentStructuredReferenceTable(
-  tables: Record<string, SpreadsheetTable>,
-  currentSheetId: string,
-  currentCell: CellCoord | undefined,
-): SpreadsheetTable | undefined {
-  if (!currentCell) return undefined;
-
-  return Object.values(tables).find((table) => {
-    if (table.sheetId !== currentSheetId) return false;
-    const visibleBounds = getSpreadsheetTableVisibleBounds(table);
-    return !!visibleBounds && isCoordInBounds(visibleBounds, currentCell);
-  });
-}
-
-function resolveStructuredReferenceColumnIndex(
-  table: SpreadsheetTable,
-  columnName: string,
-): number {
-  const key = normalizeSpreadsheetTableNameKey(columnName);
-  return table.columns.findIndex((column) =>
-    normalizeSpreadsheetTableNameKey(column.name) === key
-  );
-}
-
-function resolveStructuredReferenceColumnBounds(
-  table: SpreadsheetTable,
-  baseBounds: RectBounds,
-  columnNames: readonly string[],
-): RectBounds | null {
-  if (columnNames.length === 0) return baseBounds;
-
-  const indexes = columnNames.map((name) => resolveStructuredReferenceColumnIndex(table, name));
-  if (indexes.some((index) => index < 0)) return null;
-
-  const tableBounds = getSpreadsheetTableBounds(table);
-  const startCol = tableBounds.topLeft.col + Math.min(...indexes);
-  const endCol = tableBounds.topLeft.col + Math.max(...indexes);
-  if (startCol > baseBounds.bottomRight.col || endCol < baseBounds.topLeft.col) {
-    return null;
-  }
-
-  return {
-    topLeft: {
-      row: baseBounds.topLeft.row,
-      col: Math.max(startCol, baseBounds.topLeft.col),
-    },
-    bottomRight: {
-      row: baseBounds.bottomRight.row,
-      col: Math.min(endCol, baseBounds.bottomRight.col),
-    },
-  };
-}
-
-function getStructuredReferenceAreaBounds(
-  table: SpreadsheetTable,
-  reference: StructuredReferenceNode,
-  currentCell: CellCoord | undefined,
-): RectBounds | null {
-  const tableBounds = getSpreadsheetTableBounds(table);
-  const visibleBounds = getSpreadsheetTableVisibleBounds(table);
-  const area = reference.area ?? "data";
-
-  switch (area) {
-    case "all":
-      return visibleBounds;
-    case "data":
-      return getSpreadsheetTableDataBodyBounds(table);
-    case "headers":
-      return table.hasHeaders && visibleBounds?.topLeft.row === tableBounds.topLeft.row
-        ? {
-            topLeft: { ...tableBounds.topLeft },
-            bottomRight: {
-              row: tableBounds.topLeft.row,
-              col: tableBounds.bottomRight.col,
-            },
-          }
-        : null;
-    case "totals":
-      return getSpreadsheetTableTotalRowBounds(table);
-    case "thisRow": {
-      const bodyBounds = getSpreadsheetTableDataBodyBounds(table);
-      if (!currentCell || !bodyBounds || !isCoordInBounds(bodyBounds, currentCell)) {
-        return null;
-      }
-      return {
-        topLeft: {
-          row: currentCell.row,
-          col: tableBounds.topLeft.col,
-        },
-        bottomRight: {
-          row: currentCell.row,
-          col: tableBounds.bottomRight.col,
-        },
-      };
-    }
-  }
-}
-
-function resolveStructuredReferenceHighlightRef(
-  reference: StructuredReferenceNode,
-  document: SpreadsheetDocumentState,
-  currentSheetId: string,
-  currentCell: CellCoord | undefined,
-): { cells: CellCoord[]; sheet?: string } | null {
-  const table = reference.tableName
-    ? findSpreadsheetTableByName(document.tables, reference.tableName)
-    : findCurrentStructuredReferenceTable(document.tables, currentSheetId, currentCell);
-  if (!table) return null;
-
-  const areaBounds = getStructuredReferenceAreaBounds(table, reference, currentCell);
-  if (!areaBounds) return null;
-
-  const bounds = resolveStructuredReferenceColumnBounds(table, areaBounds, reference.columns);
-  if (!bounds) return null;
-
-  return {
-    cells: cellsForBounds(bounds),
-    sheet: document.sheets[table.sheetId]?.name,
-  };
-}
+import {
+  GridContextMenuSessionFacet,
+  type SpreadsheetGridContextMenuSessionApi,
+} from "./grid-context-menu-session";
 
 export type {
   FormulaAutocompleteResult,
@@ -512,6 +216,8 @@ export type {
   SpreadsheetClipboardSessionApi,
 } from "./clipboard-session";
 export type {
+  FormulaReferenceEditInput,
+  FormulaReferenceEditOutput,
   SpreadsheetConditionalFormatSessionApi,
   SpreadsheetConditionalFormatPanelFormatSettings,
   SpreadsheetConditionalFormatPanelViewModel,
@@ -543,6 +249,13 @@ export type {
   SpreadsheetTableTotalRowCommandModel,
   SpreadsheetToolbarTableCommand,
 } from "./table-session";
+export type {
+  SpreadsheetStructuralCommand,
+  SpreadsheetStructuralSessionApi,
+} from "./structural-session";
+export type {
+  SpreadsheetGridContextMenuSessionApi,
+} from "./grid-context-menu-session";
 export type {
   SpreadsheetCallableGoToSessionApi,
   SpreadsheetGoToCommand,
@@ -672,24 +385,6 @@ export type { FilterHeaderColumnModel } from "./filter-menu";
 
 export type { MergeSelectionMode };
 
-export interface FormulaReferenceEditInput {
-  value: string;
-  label: string;
-  selectionStart: number;
-  selectionEnd: number;
-  target: CellCoord;
-  current: CellCoord;
-  sheetId: string;
-  activeState?: FormulaReferenceEditState | null;
-  replaceNonFormulaValue?: boolean;
-}
-
-export interface FormulaReferenceEditOutput {
-  value: string;
-  cursor: number;
-  referenceState: FormulaReferenceEditState;
-}
-
 export type SpreadsheetSessionDisplaySettings = Pick<
   SpreadsheetSettings,
   | "dateOrderPreference"
@@ -698,24 +393,6 @@ export type SpreadsheetSessionDisplaySettings = Pick<
   | "locale"
   | "thousandsSeparator"
 >;
-
-function cloneFilterHeaderMenuSource(
-  source: SpreadsheetFilterHeaderMenuSource,
-): SpreadsheetFilterHeaderMenuSource {
-  return {
-    col: source.col,
-    target: { ...source.target },
-  };
-}
-
-function areFilterHeaderMenuSourcesEqual(
-  left: SpreadsheetFilterHeaderMenuSource | null,
-  right: SpreadsheetFilterHeaderMenuSource | null,
-): boolean {
-  if (left === right) return true;
-  if (!left || !right) return false;
-  return left.col === right.col && worksheetFilterTargetsEqual(left.target, right.target);
-}
 
 export interface SessionState {
   activeSheetId: string;
@@ -786,51 +463,13 @@ interface SessionFacets {
   filters: SpreadsheetFilterSessionApi;
   find: SpreadsheetFindSessionApi;
   goTo: SpreadsheetGoToSessionApi;
+  gridContextMenu: SpreadsheetGridContextMenuSessionApi;
   referenceHighlights: SpreadsheetReferenceHighlightSessionApi;
   selection: SpreadsheetSelectionSessionApi;
   sheets: SpreadsheetSheetsSessionApi;
+  structural: SpreadsheetStructuralSessionApi;
   tables: SpreadsheetTableSessionApi;
   toolbar: SpreadsheetToolbarSessionApi;
-}
-
-const DELTAS: Record<Direction, [number, number]> = {
-  up: [-1, 0],
-  down: [1, 0],
-  left: [0, -1],
-  right: [0, 1],
-};
-
-const SERIES_EPSILON = 1e-9;
-const ALL_BORDER_SIDES: BorderSide[] = ["top", "right", "bottom", "left"];
-const CLEAR_CELL_FORMAT: Partial<CellFormat> = {
-  bold: undefined,
-  italic: undefined,
-  underline: undefined,
-  strikethrough: undefined,
-  fontFamily: undefined,
-  fontSize: undefined,
-  textColor: undefined,
-  bgColor: undefined,
-  align: undefined,
-  verticalAlign: undefined,
-  wrapStyle: undefined,
-  displayFormat: undefined,
-};
-
-interface SelectedCellUnit {
-  anchor: CellCoord;
-  bounds: RectBounds;
-}
-
-type SeriesInputKind = "number" | TemporalInputKind;
-
-interface ParsedSeriesInput {
-  kind: SeriesInputKind;
-  value: NumericValue;
-}
-
-function mod(value: number, size: number): number {
-  return ((value % size) + size) % size;
 }
 
 function areCellMergeStatesEqual(
@@ -861,83 +500,6 @@ function isBoundsInSelection(bounds: RectBounds, selection: SelectionState): boo
   return selection.ranges.some((range) => isBoundsContainedInRange(bounds, range));
 }
 
-function parseSeriesInput(
-  input: string | undefined,
-  numeric: NumericBackend,
-  locale?: string,
-  dateOrderPreference: DateOrderPreference = "browser",
-  decimalSeparator = "",
-  thousandsSeparator = "",
-): ParsedSeriesInput | null {
-  if (input === undefined) return null;
-  const trimmed = input.trim();
-  if (trimmed === "" || isFormulaInput(trimmed)) return null;
-
-  const numericValue = parseNumericInputWithSeparators(trimmed, {
-    locale,
-    decimalSeparator,
-    thousandsSeparator,
-  });
-  if (numericValue) {
-    return {
-      kind: "number",
-      value: numericValue,
-    };
-  }
-
-  const temporal = parseTemporalInput(trimmed, locale, dateOrderPreference);
-  if (temporal) {
-    return {
-      kind: temporal.kind,
-      value: numeric.fromNumber(temporal.serialNumber),
-    };
-  }
-
-  return null;
-}
-
-function isArithmeticSeries(
-  values: NumericValue[],
-  numeric: NumericBackend,
-): boolean {
-  if (values.length < 2) return false;
-  const step = numeric.sub(values[1], values[0]);
-  const stepNumber = numericToApproxNumber(step);
-  for (let i = 2; i < values.length; i++) {
-    const nextStep = numeric.sub(values[i], values[i - 1]);
-    if (Math.abs(numericToApproxNumber(nextStep) - stepNumber) > SERIES_EPSILON) {
-      return false;
-    }
-  }
-  return true;
-}
-
-function formatSeriesValue(
-  value: NumericValue,
-  numeric: NumericBackend,
-  kind: SeriesInputKind,
-  locale?: string,
-  dateOrderPreference: DateOrderPreference = "browser",
-  decimalSeparator = "",
-  thousandsSeparator = "",
-): string {
-  if (kind !== "number") {
-    return formatTemporalInput(numericToApproxNumber(value), kind, locale, dateOrderPreference);
-  }
-  if (Math.abs(numericToApproxNumber(value)) < SERIES_EPSILON) {
-    return formatNumericForDisplay(numeric.fromNumber(0), undefined, {
-      locale,
-      decimalSeparator,
-      thousandsSeparator,
-    });
-  }
-  return formatNumericForDisplay(value, undefined, {
-    locale,
-    decimalSeparator,
-    thousandsSeparator,
-  });
-}
-
 /**
  * Headless interaction session layered on top of the document engine.
  * Tracks selection, editing state, clipboard state, and history.
@@ -945,19 +507,19 @@ function formatSeriesValue(
 export class SpreadsheetSession {
   private state: SessionState;
   private listeners = new Set<SessionListener>();
-  private activeFilterHeaderMenuSource: SpreadsheetFilterHeaderMenuSource | null = null;
   readonly conditionalFormats: SpreadsheetConditionalFormatSessionApi;
   readonly clipboard: SpreadsheetClipboardSessionApi;
   readonly editor: SpreadsheetEditorSessionApi;
   readonly filters: SpreadsheetFilterSessionApi;
   readonly find: SpreadsheetFindSessionApi;
   readonly goTo: SpreadsheetGoToSessionApi;
+  readonly gridContextMenu: SpreadsheetGridContextMenuSessionApi;
   readonly referenceHighlights: SpreadsheetReferenceHighlightSessionApi;
   readonly selection: SpreadsheetSelectionSessionApi;
   readonly sheets: SpreadsheetSheetsSessionApi;
+  readonly structural: SpreadsheetStructuralSessionApi;
   readonly tables: SpreadsheetTableSessionApi;
   readonly toolbar: SpreadsheetToolbarSessionApi;
-  private selectionFocus: CellCoord;
 
   /**
    * Creates a session bound to a spreadsheet engine instance.
@@ -990,7 +552,6 @@ export class SpreadsheetSession {
       formulaSignatureOptionIndex: -1,
       recentGoToTargets: [],
     };
-    this.selectionFocus = { row: 0, col: 0 };
     const facets = this.createSessionFacets();
     this.conditionalFormats = facets.conditionalFormats;
     this.clipboard = facets.clipboard;
@@ -998,9 +559,11 @@ export class SpreadsheetSession {
     this.filters = facets.filters;
     this.find = facets.find;
     this.goTo = facets.goTo;
+    this.gridContextMenu = facets.gridContextMenu;
     this.referenceHighlights = facets.referenceHighlights;
     this.selection = facets.selection;
     this.sheets = facets.sheets;
+    this.structural = facets.structural;
     this.tables = facets.tables;
     this.toolbar = facets.toolbar;
 
@@ -1017,255 +580,159 @@ export class SpreadsheetSession {
       dismissClipboardOverlay: () => this.dismissClipboardOverlay(),
       withDocumentHistory: (action) => this.withDocumentHistory(action),
     });
+    let selection: SelectionSessionFacet;
     const clipboard = new ClipboardSessionFacet({
-      getActionContext: () => this.getClipboardActionContext(),
+      engine: this.engine,
+      buildSelectionState: (anchor, extent) => selection.buildState(anchor, extent),
+      getState: () => this.state,
+      setSelectionFocus: (coord) => selection.setFocus(coord),
+      setState: (partial) => this.set(partial),
+      withDocumentHistory: (action) => this.withDocumentHistory(action),
     });
     const editor = new EditorSessionFacet({
-      applyFormulaAutocomplete: (index) => this.applyFormulaAutocomplete(index),
-      applyFormulaSignatureOption: (value) => this.applyFormulaSignatureOption(value),
-      cancelEdit: () => this.cancelEdit(),
-      commitEdit: () => this.commitEdit(),
-      commitEditAndMove: (dRow, dCol) => this.commitEditAndMove(dRow, dCol),
-      dismissFormulaAutocomplete: () => this.dismissFormulaAutocomplete(),
-      doubleClickCell: (coord) => this.doubleClickCell(coord),
-      executeCommand: (command) => this.executeEditorCommandDescriptor(command),
-      finishFormulaRef: () => this.finishFormulaRef(),
-      focusEditor: (start, end) => this.focusEditor(start, end),
-      getFormulaArgumentSeparator: () => this.getFormulaArgumentSeparator(),
-      getFormulaAssistModel: () => this.getFormulaAssistModel(),
-      getFormulaAssistState: () => this.getFormulaAssistState(),
-      getFormulaAutocompleteResult: () => this.getFormulaAutocompleteResult(),
-      getFormulaBarDisplayValue: () => this.getFormulaBarDisplayValue(),
-      getFormulaRefs: () => this.getFormulaRefs(),
-      getFormulaRefTextSegments: (refs) => this.getFormulaRefTextSegments(refs),
-      getFormulaSignatureHelpResult: () => this.getFormulaSignatureHelpResult(),
-      getFormulaSignatureOptionState: (preferredIndex) =>
-        this.getFormulaSignatureOptionState(preferredIndex),
-      handleFormulaAssistKey: (input) => this.handleFormulaAssistKey(input),
-      insertFormulaRef: (coord) => this.insertFormulaRef(coord),
-      insertText: (text) => this.insertText(text),
-      isAtRefInsertPoint: () => this.isAtRefInsertPoint(),
-      isCommand: (command) => isSpreadsheetEditorCommand(command),
-      isFormulaMode: () => this.isFormulaMode(),
-      moveFormulaRef: (dRow, dCol, extend) => this.moveFormulaRef(dRow, dCol, extend),
-      resetFormulaAssist: () => this.resetFormulaAssist(),
-      resolveFormulaSignatureOptionIndex: (help, preferredIndex, input) =>
-        this.resolveFormulaSignatureOptionIndex(help, preferredIndex, input),
-      setEditValue: (value) => this.setEditValue(value),
-      setEditorSelection: (start, end, preserveFormulaAutocomplete) =>
-        this.setEditorSelection(start, end, preserveFormulaAutocomplete),
-      setFormulaAutocompleteIndex: (index) => this.setFormulaAutocompleteIndex(index),
-      setFormulaSignatureOptionIndex: (index) => this.setFormulaSignatureOptionIndex(index),
-      startEditing: (initialValue) => this.startEditing(initialValue),
-      extendFormulaRef: (coord) => this.extendFormulaRef(coord),
+      buildSelectionState: (anchor, extent, sheetId) =>
+        selection.buildState(anchor, extent, sheetId),
+      dismissClipboardOverlay: () => this.dismissClipboardOverlay(),
+      engine: this.engine,
+      getState: () => this.state,
+      moveActiveCellBy: (dRow, dCol) => selection.moveActiveCellBy(dRow, dCol),
+      setSelectionFocus: (coord, sheetId) => selection.setFocus(coord, sheetId),
+      setState: (partial) => this.set(partial),
+      tabWithinActiveTable: (backwards) => this.tables.tabWithinActiveTable(backwards),
+      withDocumentHistory: (action) => this.withDocumentHistory(action),
     });
     const filters = new FilterSessionFacet({
-      applyFilterTarget: (target, bounds, criteria) =>
-        this.applyFilterTarget(target, bounds, criteria),
-      applyRangeFilter: (bounds, criteria) => this.applyRangeFilter(bounds, criteria),
-      areCriteriaEqual: (left, right) => this.areFilterCriteriaEqual(left, right),
-      buildMenuCriterion: (draft, options, filterColorOptions, columnValueType) =>
-        this.buildFilterMenuCriterion(draft, options, filterColorOptions, columnValueType),
-      canClearRangeFilters: () => this.canClearRangeFilters(),
-      canCreateRangeFilter: () => this.canCreateRangeFilter(),
-      canFilterBySelectedCellValue: () => this.canFilterBySelectedCellValue(),
-      clearActiveHeaderMenuSource: () => this.clearActiveFilterHeaderMenuSource(),
-      clearFilterColumn: (col) => this.clearFilterColumn(col),
-      clearFilterTarget: (target) => this.clearFilterTarget(target),
-      clearFilterTargetColumn: (target, col) => this.clearFilterTargetColumn(target, col),
-      clearRangeFilters: () => this.clearRangeFilters(),
-      createRangeFilterFromSelection: () => this.createRangeFilterFromSelection(),
-      dispatchHeaderMenuCommand: (command) => this.dispatchFilterHeaderMenuCommand(command),
-      dispatchToolbarCommand: (command) => this.dispatchToolbarFilterCommand(command),
-      executeHeaderMenuCommand: (command) => this.executeFilterHeaderMenuCommand(command),
-      executeToolbarCommand: (command) => this.executeToolbarFilterCommand(command),
-      filterBySelectedCellValue: () => this.filterBySelectedCellValue(),
-      filterConditionOperatorNeedsValue: (operator) =>
-        this.filterConditionOperatorNeedsValue(operator),
-      getActiveHeaderMenuSource: () => this.getActiveFilterHeaderMenuSource(),
-      getConditionOperators: (columnValueType) =>
-        this.getFilterConditionOperators(columnValueType),
-      getDefaultConditionValueOperator: (columnValueType) =>
-        this.getDefaultFilterConditionValueOperator(columnValueType),
-      getDefaultMenuSelectedKeys: (options) => this.getDefaultFilterMenuSelectedKeys(options),
-      getHeaderMenuModel: (col, resolveDisplayText, blanksLabel) =>
-        this.getFilterHeaderMenuModel(col, resolveDisplayText, blanksLabel),
-      getHeaderModel: (visibleColStart, visibleColEnd, resolveDisplayText) =>
-        this.getFilterHeaderModel(visibleColStart, visibleColEnd, resolveDisplayText),
-      getHeaderModels: (visibleColStart, visibleColEnd, resolveDisplayText) =>
-        this.getFilterHeaderModels(visibleColStart, visibleColEnd, resolveDisplayText),
-      getInitialMenuDraftState: (options, filterColorOptions, columnValueType, activeCriterion) =>
-        this.getInitialFilterMenuDraftState(
-          options,
-          filterColorOptions,
-          columnValueType,
-          activeCriterion,
-        ),
-      getTargetHeaderMenuModel: (target, col, resolveDisplayText, blanksLabel) =>
-        this.getFilterTargetHeaderMenuModel(target, col, resolveDisplayText, blanksLabel),
-      isConditionReady: (draft) => this.isFilterConditionReady(draft),
-      isHeaderMenuCommand: (command) => isFilterHeaderMenuCommand(command),
-      isToolbarCommand: (command) => isSpreadsheetToolbarFilterCommand(command),
-      reapplyFilterTarget: (target) => this.reapplyFilterTarget(target),
-      reapplyRangeFilters: () => this.reapplyRangeFilters(),
-      setActiveHeaderMenuSource: (source) => this.setActiveFilterHeaderMenuSource(source),
-      setFilterColumnCriterion: (col, criterion) =>
-        this.setFilterColumnCriterion(col, criterion),
-      setFilterTargetColumnCriterion: (target, col, criterion) =>
-        this.setFilterTargetColumnCriterion(target, col, criterion),
-      sortFilterRangeByColor: (sortCol, target, color) =>
-        this.sortFilterRangeByColor(sortCol, target, color),
-      sortFilterRangeByColumn: (sortCol, order) =>
-        this.sortFilterRangeByColumn(sortCol, order),
-      sortFilterTargetByColor: (filterTarget, sortCol, target, color) =>
-        this.sortFilterTargetByColor(filterTarget, sortCol, target, color),
-      sortFilterTargetByColumn: (target, sortCol, order) =>
-        this.sortFilterTargetByColumn(target, sortCol, order),
-      sortRangeByColor: (bounds, sortCol, target, color) =>
-        this.sortRangeByColor(bounds, sortCol, target, color),
-      sortRangeByColumn: (bounds, sortCol, order) =>
-        this.sortRangeByColumn(bounds, sortCol, order),
+      engine: this.engine,
+      dismissClipboardOverlay: () => this.dismissClipboardOverlay(),
+      getState: () => this.state,
+      notify: () => this.notify(),
+      setState: (partial) => this.set(partial),
+      withDocumentHistory: (action) => this.withDocumentHistory(action),
+      withDocumentHistoryResult: (action, shouldRecord) =>
+        this.withDocumentHistoryResult(action, shouldRecord),
     });
     const find = new FindSessionFacet({
+      engine: this.engine,
+      buildSelectionState: (anchor, extent, sheetId) =>
+        selection.buildState(anchor, extent, sheetId),
       dismissClipboardOverlay: () => this.dismissClipboardOverlay(),
-      findAll: (options) => this.findAll(options),
-      findNext: (options) => this.findNext(options),
-      replaceAll: (options) => this.replaceAll(options),
-      replaceMatch: (match, options) => this.replaceMatch(match, options),
-      replaceNext: (options) => this.replaceNext(options),
-      selectMatch: (match) => this.selectFindMatch(match),
+      getState: () => this.state,
+      setSelectionFocus: (coord, sheetId) => selection.setFocus(coord, sheetId),
+      setState: (partial) => this.set(partial),
+      withDocumentHistory: (action) => this.withDocumentHistory(action),
+      withDocumentHistoryResult: (action, shouldRecord) =>
+        this.withDocumentHistoryResult(action, shouldRecord),
     });
     const tables = new TableSessionFacet({
-      canEditActiveTableColumns: () => this.canEditActiveTableColumns(),
-      canEditActiveTableRows: () => this.canEditActiveTableRows(),
-      createTableFromCurrentRegion: (options) => this.createTableFromCurrentRegion(options),
-      createTableFromReference: (input, options) => this.createTableFromReference(input, options),
-      createTableFromSelection: (options) => this.createTableFromSelection(options),
-      deleteTableColumns: () => this.deleteTableColumns(),
-      deleteTableRows: () => this.deleteTableRows(),
-      dispatchCreateTableCommand: (command) => this.dispatchCreateTableCommand(command),
-      dispatchStructureCommand: (command) => this.dispatchTableStructureCommand(command),
-      dispatchToolbarCommand: (command) => this.dispatchToolbarTableCommand(command),
-      dispatchTotalRowCommand: (command) => this.dispatchTableTotalRowCommand(command),
-      executeCreateTableCommand: (command) => this.executeCreateTableCommand(command),
-      executeStructureCommand: (command) => this.executeTableStructureCommand(command),
-      executeToolbarCommand: (command) => this.executeToolbarTableCommand(command),
-      executeTotalRowCommand: (command) => this.executeTableTotalRowCommand(command),
-      getActiveTable: () => this.getActiveVisibleTable(),
-      getCreateTableRangeLabel: () => this.getCreateTableRangeLabel(),
-      getTotalRowCommandModel: (tableId, columnIndex) =>
-        this.getTableTotalRowCommandModel(tableId, columnIndex),
-      insertTableColumnsLeft: () => this.insertTableColumnsLeft(),
-      insertTableColumnsRight: () => this.insertTableColumnsRight(),
-      insertTableRowsAbove: () => this.insertTableRowsAbove(),
-      insertTableRowsBelow: () => this.insertTableRowsBelow(),
-      isCreateTableCommand: (command) => isSpreadsheetCreateTableCommand(command),
-      isToolbarCommand: (command) => isSpreadsheetToolbarTableCommand(command),
-      removeTable: (tableIdOrName) => this.removeTable(tableIdOrName),
-      removeTableDuplicates: (tableIdOrName, columnIndexes) =>
-        this.removeTableDuplicates(tableIdOrName, columnIndexes),
-      renameTable: (tableIdOrName, name) => this.renameTable(tableIdOrName, name),
-      resizeTable: (tableIdOrName, bounds) => this.resizeTable(tableIdOrName, bounds),
-      setColumnTotal: (tableIdOrName, columnIdOrIndex, totalFunction) =>
-        this.setTableColumnTotal(tableIdOrName, columnIdOrIndex, totalFunction),
-      setStyleOptions: (tableIdOrName, options) =>
-        this.setTableStyleOptions(tableIdOrName, options),
-      setTotalRow: (tableIdOrName, showTotals) =>
-        this.setTableTotalRow(tableIdOrName, showTotals),
-      sortByColumns: (tableIdOrName, sortKeys) =>
-        this.sortTableByColumns(tableIdOrName, sortKeys),
+      engine: this.engine,
+      buildSelectionState: (anchor, extent, sheetId) =>
+        selection.buildState(anchor, extent, sheetId),
+      dismissClipboardOverlay: () => this.dismissClipboardOverlay(),
+      getState: () => this.state,
+      isFormulaMode: () => this.isFormulaMode(),
+      resetEditingState: (sheetId) => this.resetEditingState(sheetId),
+      setSelectionFocus: (coord, sheetId) => selection.setFocus(coord, sheetId),
+      setState: (partial) => this.set(partial),
+      withDocumentHistory: (action) => this.withDocumentHistory(action),
+      withDocumentHistoryResult: (action, shouldRecord) =>
+        this.withDocumentHistoryResult(action, shouldRecord),
     });
     const referenceHighlights = new ReferenceHighlightSessionFacet({
       getConditionalFormatRangeHighlightRefs: (ranges) =>
-        this.getConditionalFormatRangeHighlightRefs(ranges),
+        conditionalFormats.getRangeHighlightRefs(ranges),
       getConditionalFormulaHighlightRefs: (input) =>
-        this.getConditionalFormulaHighlightRefs(input),
+        conditionalFormats.getFormulaHighlightRefs(input),
       getFormulaRefs: () => this.getFormulaRefs(),
       notify: () => this.notify(),
     });
-    const selection = new SelectionSessionFacet({
-      addRange: (anchor, extent) => this.addSelectionRange(anchor, extent),
-      autofillTo: (target) => this.autofillSelectionTo(target),
-      enterFromGrid: (shift) => this.enterFromGrid(shift),
-      extend: (extent) => this.extendSelection(extent),
-      extendColumnHeaderSelection: (col, rows) =>
-        this.extendColumnHeaderSelection(col, rows),
-      extendRowHeaderSelection: (row, cols) =>
-        this.extendRowHeaderSelection(row, cols),
-      getActiveCell: () => this.getActiveCell(),
-      getActiveCellData: () => this.getActiveCellData(),
-      getActiveCellLabel: () => this.getActiveCellLabel(),
-      getAutofillPlan: (target) => this.getAutofillPlan(target),
-      getBounds: () => this.getSelectionBounds(),
-      getLabel: () => this.getSelectionLabel(),
-      getNameBoxLabel: () => this.getSelectionNameBoxLabel(),
-      hasSingleRange: () => this.hasSingleSelectionRange(),
-      isActiveCell: (row, col) => this.isActiveCell(row, col),
-      isCellSelected: (row, col) => this.isCellSelected(row, col),
-      navigate: (direction, shift) => this.navigate(direction, shift),
-      prepareBodyContextMenuSelection: (coord, selected) =>
-        this.prepareBodyContextMenuSelection(coord, selected),
-      prepareColumnHeaderContextMenuSelection: (col, rows) =>
-        this.prepareColumnHeaderContextMenuSelection(col, rows),
-      prepareRowHeaderContextMenuSelection: (row, cols) =>
-        this.prepareRowHeaderContextMenuSelection(row, cols),
-      selectAllHeaders: (rows, cols) => this.selectAllHeaders(rows, cols),
-      selectColumnHeader: (col, rows, shift, additive) =>
-        this.selectColumnHeader(col, rows, shift, additive),
-      selectRowHeader: (row, cols, shift, additive) =>
-        this.selectRowHeader(row, cols, shift, additive),
-      selectTableRange: (bounds, additive) => this.selectTableRange(bounds, additive),
-      setActiveCell: (coord) => this.setActiveCell(coord),
-      setRange: (anchor, extent) => this.setSelection(anchor, extent),
-      tab: (shift) => this.tab(shift),
-    });
-    const goTo = createGoToSessionFacet({
-      commitNameBoxValue: (value) => this.commitNameBoxValue(value),
+    selection = new SelectionSessionFacet({
+      engine: this.engine,
+      commitEdit: () => this.commitEdit(),
       dismissClipboardOverlay: () => this.dismissClipboardOverlay(),
-      getDialogModel: () => this.getGoToDialogViewModel(),
-      getRecentTargets: () => this.getRecentGoToTargets(),
-      goTo: (input) => this.goToTarget(input),
-      goToSpecial: (kind, options) => this.goToSpecial(kind, options),
+      getState: () => this.state,
+      isAtRefInsertPoint: () => this.isAtRefInsertPoint(),
+      isFormulaMode: () => this.isFormulaMode(),
+      moveFormulaRef: (dRow, dCol, extend) => this.moveFormulaRef(dRow, dCol, extend),
+      setState: (partial) => this.set(partial),
+      startEditing: () => this.startEditing(),
+      tabWithinActiveTable: (shift) => tables.tabWithinActiveTable(shift),
+      withDocumentHistory: (action) => this.withDocumentHistory(action),
+      withDocumentHistoryResult: (action, shouldRecord) =>
+        this.withDocumentHistoryResult(action, shouldRecord),
+    });
+    const goTo = new GoToSessionFacet({
+      engine: this.engine,
+      buildSelectionRange: (anchor, extent, sheetId) =>
+        selection.buildRange(anchor, extent, sheetId),
+      buildSelectionState: (anchor, extent, sheetId) =>
+        selection.buildState(anchor, extent, sheetId),
+      dismissClipboardOverlay: () => this.dismissClipboardOverlay(),
+      getSelectionNameBoxLabel: () => selection.getNameBoxLabel(),
+      getState: () => this.state,
+      setSelectionFocus: (coord, sheetId) => selection.setFocus(coord, sheetId),
+      setState: (partial) => this.set(partial),
+      withDocumentHistory: (action) => this.withDocumentHistory(action),
+      withDocumentHistoryResult: (action, shouldRecord) =>
+        this.withDocumentHistoryResult(action, shouldRecord),
     });
     const sheets = new SheetSessionFacet({
       engine: this.engine,
       buildSelectionState: (anchor, extent, sheetId) =>
-        this.buildSelectionState(anchor, extent, sheetId),
+        selection.buildState(anchor, extent, sheetId),
       dismissClipboardOverlay: () => this.dismissClipboardOverlay(),
       getDocumentState: () => this.engine.getState(),
       getState: () => this.state,
       isFormulaMode: () => this.isFormulaMode(),
       resetEditingState: (sheetId): SheetSessionStatePatch =>
         this.resetEditingState(sheetId),
-      setSelectionFocus: (coord, sheetId) => this.setSelectionFocus(coord, sheetId),
+      setSelectionFocus: (coord, sheetId) => selection.setFocus(coord, sheetId),
       setState: (partial) => this.set(partial),
     });
+    const structural = new StructuralSessionFacet({
+      engine: this.engine,
+      buildSelectionState: (anchor, extent) => selection.buildState(anchor, extent),
+      dismissClipboardOverlay: () => this.dismissClipboardOverlay(),
+      getState: () => this.state,
+      isFormulaMode: () => this.isFormulaMode(),
+      setSelectionFocus: (coord) => selection.setFocus(coord),
+      setState: (partial) => this.set(partial),
+      withDocumentHistory: (action) => this.withDocumentHistory(action),
+    });
     const toolbar = new ToolbarSessionFacet({
-      dispatchBorderCommand: (command) => this.dispatchToolbarBorderCommand(command),
-      dispatchClearCommand: (command) => this.dispatchToolbarClearCommand(command),
-      dispatchCustomColorCommand: (command) => this.dispatchCustomColorCommand(command),
+      engine: this.engine,
+      buildSelectionState: (anchor, extent) => selection.buildState(anchor, extent),
+      canClearRangeFilters: () => filters.canClearRangeFilters(),
+      canCreateRangeFilter: () => filters.canCreateRangeFilter(),
+      copy: () => clipboard.copy(),
+      copySelectionAsTSV: () => clipboard.copySelectionAsTSV(),
+      cut: () => clipboard.cut(),
+      dismissClipboardOverlay: () => this.dismissClipboardOverlay(),
       dispatchFilterCommand: (command) => filters.dispatchToolbarCommand(command),
-      dispatchFormattingCommand: (command) => this.dispatchToolbarFormattingCommand(command),
-      dispatchFreezePaneCommand: (command) => this.dispatchToolbarFreezePaneCommand(command),
-      dispatchHistoryClipboardCommand: (command) =>
-        this.dispatchToolbarHistoryClipboardCommand(command),
-      dispatchMergeCommand: (command) => this.dispatchToolbarMergeCommand(command),
-      dispatchSettingsCommand: (command) => this.dispatchToolbarSettingsCommand(command),
       dispatchTableCommand: (command) => tables.dispatchToolbarCommand(command),
-      executeBorderCommand: (command) => this.executeToolbarBorderCommand(command),
-      executeClearCommand: (command) => this.executeToolbarClearCommand(command),
-      executeCustomColorCommand: (command) => this.executeCustomColorCommand(command),
       executeFilterCommand: (command) => filters.executeToolbarCommand(command),
-      executeFormattingCommand: (command) => this.executeToolbarFormattingCommand(command),
-      executeFreezePaneCommand: (command) => this.executeToolbarFreezePaneCommand(command),
-      executeHistoryClipboardCommand: (command) =>
-        this.executeToolbarHistoryClipboardCommand(command),
-      executeMergeCommand: (command) => this.executeToolbarMergeCommand(command),
-      executeSettingsCommand: (command) => this.executeToolbarSettingsCommand(command),
       executeTableCommand: (command) => tables.executeToolbarCommand(command),
-      getActionsModel: () => this.getToolbarActionsViewModel(),
-      getFormattingModel: () => this.getToolbarFormattingViewModel(),
-      getSettings: () => this.getToolbarSettings(),
+      getActiveTable: () => tables.getActiveTable(),
+      getState: () => this.state,
+      paste: () => clipboard.paste(),
+      pasteSpecial: (mode) => clipboard.pasteSpecial(mode),
+      pasteText: (text) => clipboard.pasteText(text),
+      redo: () => this.redo(),
+      setSelectionFocus: (coord) => selection.setFocus(coord),
+      setState: (partial) => this.set(partial),
+      undo: () => this.undo(),
+      withDocumentHistory: (action) => this.withDocumentHistory(action),
+      withDocumentHistoryResult: (action, shouldRecord) =>
+        this.withDocumentHistoryResult(action, shouldRecord),
+    });
+    const gridContextMenu = new GridContextMenuSessionFacet({
+      engine: this.engine,
+      clipboard,
+      dismissClipboardOverlay: () => this.dismissClipboardOverlay(),
+      filters,
+      getState: () => this.state,
+      structural,
+      tables,
+      toolbar,
     });
 
     return {
@@ -1275,9 +742,11 @@ export class SpreadsheetSession {
       filters,
       find,
       goTo,
+      gridContextMenu,
       referenceHighlights,
       selection,
       sheets,
+      structural,
       tables,
       toolbar,
     };
@@ -1330,471 +799,21 @@ export class SpreadsheetSession {
    * Returns spreadsheet settings used by app toolbar controls.
    */
   getToolbarSettings(): SpreadsheetToolbarSettings {
-    const {
-      currencySymbol,
-      dateOrderPreference,
-      decimalSeparator,
-      functionLanguage,
-      locale,
-      thousandsSeparator,
-    } = this.engine.getSettings();
-
-    return {
-      currencySymbol,
-      dateOrderPreference,
-      decimalSeparator,
-      functionLanguage,
-      locale,
-      thousandsSeparator,
-    };
+    return this.toolbar.getSettings();
   }
 
   /**
    * Returns the semantic toolbar action state for app chrome.
    */
   getToolbarActionsViewModel(): SpreadsheetToolbarActionsViewModel {
-    const sheet = this.engine.getSheet(this.state.activeSheetId);
-    const frozenColumns = sheet?.frozenColumns ?? 0;
-    const frozenRows = sheet?.frozenRows ?? 0;
-    const isEditing = this.state.editingCell !== null;
-    const activeTable = this.getActiveVisibleTable();
-
-    return {
-      clear: this.createToolbarClearViewModel(isEditing),
-      filter: this.createToolbarFilterViewModel(isEditing),
-      freeze: this.createToolbarFreezePaneViewModel(frozenRows, frozenColumns, isEditing),
-      isEditing,
-      merge: this.createToolbarMergeViewModel(isEditing),
-      settings: {
-        settings: this.getToolbarSettings(),
-      },
-      table: {
-        activeTable,
-        convertToRangeCommand: activeTable
-          ? { kind: "removeTable", tableId: activeTable.id }
-          : null,
-        styleOptions: this.createToolbarTableStyleOptionsViewModel(activeTable),
-      },
-    };
-  }
-
-  private createToolbarClearViewModel(isEditing: boolean): SpreadsheetToolbarClearViewModel {
-    const enabled = !isEditing;
-    const options: SpreadsheetToolbarClearOption[] = [
-      {
-        command: { kind: "clearContent" },
-        enabled,
-        id: "content",
-      },
-      {
-        command: { kind: "clearFormatting" },
-        enabled,
-        id: "formatting",
-      },
-      {
-        command: { kind: "clearAll" },
-        enabled,
-        id: "all",
-      },
-    ];
-
-    return {
-      enabled,
-      options,
-      primary: options[1],
-    };
-  }
-
-  private createToolbarFilterViewModel(isEditing: boolean): SpreadsheetToolbarFilterViewModel {
-    const canClearFilters = this.canClearRangeFilters();
-    const canCreateFilter = this.canCreateRangeFilter();
-    const active = canClearFilters;
-    const enabled = !isEditing && (canClearFilters || canCreateFilter);
-    const state: SpreadsheetToolbarFilterPrimaryState = isEditing
-      ? "editingUnavailable"
-      : canClearFilters
-        ? "clearFilter"
-        : canCreateFilter
-          ? "createFilter"
-          : "unavailable";
-    const command: SpreadsheetToolbarFilterCommand = canClearFilters
-      ? { kind: "clearRangeFilters" }
-      : { kind: "createRangeFilterFromSelection" };
-
-    return {
-      canClearFilters,
-      canCreateFilter,
-      primary: {
-        active,
-        command,
-        enabled,
-        state,
-      },
-    };
-  }
-
-  private createToolbarFreezePaneViewModel(
-    frozenRows: number,
-    frozenColumns: number,
-    isEditing: boolean,
-  ): SpreadsheetToolbarFreezePaneViewModel {
-    const enabled = !isEditing;
-    const hasFrozenPanes = frozenRows > 0 || frozenColumns > 0;
-
-    return {
-      enabled,
-      frozenColumns,
-      frozenRows,
-      hasFrozenPanes,
-      options: [
-        {
-          active: frozenRows > 0 && frozenColumns > 0,
-          command: { kind: "freezePanesAtActiveCell" },
-          enabled,
-          id: "freeze-panes",
-        },
-        {
-          active: frozenRows === 1 && frozenColumns === 0,
-          command: { kind: "freezeTopRow" },
-          enabled,
-          id: "freeze-top-row",
-        },
-        {
-          active: frozenRows === 0 && frozenColumns === 1,
-          command: { kind: "freezeFirstColumn" },
-          enabled,
-          id: "freeze-first-column",
-        },
-        {
-          active: false,
-          command: { kind: "unfreezePanes" },
-          enabled: enabled && hasFrozenPanes,
-          id: "unfreeze",
-        },
-      ],
-    };
-  }
-
-  private createToolbarMergeViewModel(isEditing: boolean): SpreadsheetToolbarMergeViewModel {
-    const hasSingleSelectionRange = this.hasSingleSelectionRange();
-    const rawCanMergeAll = this.canMergeSelection("all");
-    const rawCanMergeHorizontally = this.canMergeSelection("horizontal");
-    const rawCanMergeVertically = this.canMergeSelection("vertical");
-    const rawHasMerge = this.hasMergeInSelection();
-    const enabled = !isEditing;
-    const canMergeAll = enabled && rawCanMergeAll;
-    const canMergeHorizontally = enabled && rawCanMergeHorizontally;
-    const canMergeVertically = enabled && rawCanMergeVertically;
-    const hasMerge = enabled && rawHasMerge;
-    const canOpenMenu =
-      enabled &&
-      hasSingleSelectionRange &&
-      (rawCanMergeAll || rawCanMergeHorizontally || rawCanMergeVertically);
-    const primaryCommand: SpreadsheetToolbarMergeCommand = rawHasMerge
-      ? { kind: "splitSelection" }
-      : { kind: "mergeSelection", mode: "all" };
-    const primaryState: SpreadsheetToolbarMergePrimaryState = isEditing
-      ? "editingUnavailable"
-      : rawHasMerge
-        ? "splitSelection"
-        : !hasSingleSelectionRange
-          ? "singleRangeUnavailable"
-          : rawCanMergeAll
-            ? "selectedCells"
-            : "allUnavailable";
-    const menuState: SpreadsheetToolbarMergeMenuState = isEditing
-      ? "editingUnavailable"
-      : !hasSingleSelectionRange
-        ? "singleRangeUnavailable"
-        : canOpenMenu
-          ? "available"
-          : "noOptions";
-
-    return {
-      canMergeAll,
-      canMergeHorizontally,
-      canMergeVertically,
-      hasMerge,
-      hasSingleSelectionRange,
-      menu: {
-        enabled: canOpenMenu,
-        state: menuState,
-      },
-      options: [
-        {
-          command: { kind: "mergeSelection", mode: "all" },
-          enabled: canMergeAll,
-          mode: "all",
-        },
-        {
-          command: { kind: "mergeSelection", mode: "horizontal" },
-          enabled: canMergeHorizontally,
-          mode: "horizontal",
-        },
-        {
-          command: { kind: "mergeSelection", mode: "vertical" },
-          enabled: canMergeVertically,
-          mode: "vertical",
-        },
-      ],
-      primary: {
-        active: hasMerge,
-        command: primaryCommand,
-        enabled: enabled && (rawHasMerge || rawCanMergeAll),
-        state: primaryState,
-      },
-    };
-  }
-
-  private createToolbarTableStyleOptionsViewModel(
-    table: SpreadsheetTable | null,
-  ): SpreadsheetToolbarTableStyleOptionsViewModel | null {
-    if (!table) return null;
-
-    const style = normalizeSpreadsheetTableStyleOptions(undefined, table.style);
-    const tableId = table.id;
-
-    return {
-      options: [
-        {
-          checked: style.showHeaderRow,
-          command: {
-            kind: "setTableStyleOption",
-            option: "showHeaderRow",
-            tableId,
-            value: !style.showHeaderRow,
-          },
-          enabled: table.hasHeaders,
-          id: "headerRow",
-        },
-        {
-          checked: !!table.showTotals,
-          command: {
-            kind: "setTableTotalRow",
-            tableId,
-            value: !table.showTotals,
-          },
-          enabled: true,
-          id: "totalRow",
-        },
-        {
-          checked: style.bandedRows,
-          command: {
-            kind: "setTableStyleOption",
-            option: "bandedRows",
-            tableId,
-            value: !style.bandedRows,
-          },
-          enabled: true,
-          id: "bandedRows",
-        },
-        {
-          checked: style.bandedColumns,
-          command: {
-            kind: "setTableStyleOption",
-            option: "bandedColumns",
-            tableId,
-            value: !style.bandedColumns,
-          },
-          enabled: true,
-          id: "bandedColumns",
-        },
-        {
-          checked: style.firstColumn,
-          command: {
-            kind: "setTableStyleOption",
-            option: "firstColumn",
-            tableId,
-            value: !style.firstColumn,
-          },
-          enabled: true,
-          id: "firstColumn",
-        },
-        {
-          checked: style.lastColumn,
-          command: {
-            kind: "setTableStyleOption",
-            option: "lastColumn",
-            tableId,
-            value: !style.lastColumn,
-          },
-          enabled: true,
-          id: "lastColumn",
-        },
-        {
-          checked: style.showFilterButtons,
-          command: {
-            kind: "setTableStyleOption",
-            option: "showFilterButtons",
-            tableId,
-            value: !style.showFilterButtons,
-          },
-          enabled: style.showHeaderRow,
-          id: "filterButton",
-        },
-      ],
-    };
+    return this.toolbar.getActionsModel();
   }
 
   /**
    * Returns the semantic toolbar formatting state for app chrome.
    */
   getToolbarFormattingViewModel(): SpreadsheetToolbarFormattingModel {
-    const toolbarSettings = this.getToolbarSettings();
-    const activeCellData = this.getActiveCellData();
-    const activeCellFormat = activeCellData?.format;
-    const resolvedCurrencySymbol = getResolvedCurrencySymbol(
-      toolbarSettings.locale,
-      toolbarSettings.currencySymbol,
-    );
-
-    return {
-      border: {
-        hasSelectionBorders: this.hasBorderInSelection(),
-        nextBorderColor: this.state.nextBorderColor,
-        nextBorderLineStyle: this.state.nextBorderLineStyle,
-        nextBorderWidth: this.state.nextBorderWidth,
-      },
-      formatting: {
-        activeCellData,
-        activeCellFormat,
-        activeCellLabel: this.getActiveCellLabel(),
-        currencySymbol: toolbarSettings.currencySymbol,
-        customColors: this.engine.getCustomColors(),
-        currentDisplayFormat: activeCellFormat?.displayFormat,
-        currentFontFamily: activeCellFormat?.fontFamily,
-        currentFontSize: activeCellFormat?.fontSize ?? DEFAULT_CELL_FONT_SIZE,
-        currentWrapStyle: activeCellFormat?.wrapStyle ?? "overflow",
-        dateOrderPreference: toolbarSettings.dateOrderPreference,
-        decimalSeparator: toolbarSettings.decimalSeparator,
-        displayFormatShortcuts: this.createToolbarDisplayFormatShortcuts(
-          activeCellFormat,
-          resolvedCurrencySymbol,
-        ),
-        functionLanguage: toolbarSettings.functionLanguage,
-        horizontalAligns: this.createToolbarHorizontalAlignOptions(activeCellFormat),
-        locale: toolbarSettings.locale,
-        resolvedCurrencySymbol,
-        textStyles: this.createToolbarTextStyleOptions(activeCellFormat),
-        thousandsSeparator: toolbarSettings.thousandsSeparator,
-        verticalAligns: this.createToolbarVerticalAlignOptions(activeCellFormat),
-        wrapStyles: this.createToolbarWrapStyleOptions(activeCellFormat),
-      },
-    };
-  }
-
-  private createToolbarDisplayFormatShortcuts(
-    activeCellFormat: CellFormat | undefined,
-    currencySymbol: string,
-  ): SpreadsheetToolbarDisplayFormatShortcut[] {
-    const currentDisplayFormat = activeCellFormat?.displayFormat;
-    const currencyDisplayFormat = getCurrencyDisplayFormatValue(currencySymbol);
-    const currencyRoundedDisplayFormat = getCurrencyDisplayFormatValue(currencySymbol, true);
-
-    return [
-      {
-        active: currentDisplayFormat === currencyDisplayFormat
-          || currentDisplayFormat === currencyRoundedDisplayFormat,
-        command: {
-          kind: "setDisplayFormat",
-          displayFormat: currencyDisplayFormat,
-        },
-        enabled: true,
-        id: "currency",
-      },
-      {
-        active: currentDisplayFormat === DISPLAY_FORMAT_PERCENT_VALUE,
-        command: {
-          kind: "setDisplayFormat",
-          displayFormat: DISPLAY_FORMAT_PERCENT_VALUE,
-        },
-        enabled: true,
-        id: "percent",
-      },
-      {
-        active: false,
-        command: {
-          kind: "stepDisplayFormatDecimalPlaces",
-          delta: -1,
-        },
-        enabled: true,
-        id: "decreaseDecimalPlaces",
-      },
-      {
-        active: false,
-        command: {
-          kind: "stepDisplayFormatDecimalPlaces",
-          delta: 1,
-        },
-        enabled: true,
-        id: "increaseDecimalPlaces",
-      },
-    ];
-  }
-
-  private createToolbarHorizontalAlignOptions(
-    activeCellFormat: CellFormat | undefined,
-  ): SpreadsheetToolbarHorizontalAlignOption[] {
-    return (["left", "center", "right"] as const).map((align) => ({
-      active: activeCellFormat?.align === align,
-      align,
-      command: { kind: "setHorizontalAlign", align },
-      enabled: true,
-    }));
-  }
-
-  private createToolbarTextStyleOptions(
-    activeCellFormat: CellFormat | undefined,
-  ): SpreadsheetToolbarTextStyleOption[] {
-    return [
-      {
-        active: !!activeCellFormat?.bold,
-        command: { kind: "toggleTextStyle", style: "bold" },
-        enabled: true,
-        style: "bold",
-      },
-      {
-        active: !!activeCellFormat?.italic,
-        command: { kind: "toggleTextStyle", style: "italic" },
-        enabled: true,
-        style: "italic",
-      },
-      {
-        active: !!activeCellFormat?.underline,
-        command: { kind: "toggleTextStyle", style: "underline" },
-        enabled: true,
-        style: "underline",
-      },
-      {
-        active: !!activeCellFormat?.strikethrough,
-        command: { kind: "toggleTextStyle", style: "strikethrough" },
-        enabled: true,
-        style: "strikethrough",
-      },
-    ];
-  }
-
-  private createToolbarVerticalAlignOptions(
-    activeCellFormat: CellFormat | undefined,
-  ): SpreadsheetToolbarVerticalAlignOption[] {
-    return (["top", "middle", "bottom"] as const).map((verticalAlign) => ({
-      active: activeCellFormat?.verticalAlign === verticalAlign,
-      command: { kind: "setVerticalAlign", verticalAlign },
-      enabled: true,
-      verticalAlign,
-    }));
-  }
-
-  private createToolbarWrapStyleOptions(
-    activeCellFormat: CellFormat | undefined,
-  ): SpreadsheetToolbarWrapStyleOption[] {
-    const currentWrapStyle = activeCellFormat?.wrapStyle ?? "overflow";
-    return (["overflow", "wrap", "clip"] as const).map((wrapStyle) => ({
-      active: currentWrapStyle === wrapStyle,
-      command: { kind: "setWrapStyle", wrapStyle },
-      enabled: true,
-      wrapStyle,
-    }));
+    return this.toolbar.getFormattingModel();
   }
 
   /**
@@ -1805,46 +824,29 @@ export class SpreadsheetSession {
   }
 
   executeToolbarSettingsCommand(command: SpreadsheetToolbarSettingsCommand): boolean {
-    switch (command.kind) {
-      case "setToolbarSettings":
-        this.setSettings(command.settings);
-        return true;
-    }
+    return this.toolbar.executeSettingsCommand(command);
   }
 
   dispatchToolbarSettingsCommand(command: unknown): boolean {
-    if (!isSpreadsheetToolbarSettingsCommand(command)) return false;
-
-    const handled = this.executeToolbarSettingsCommand(command);
-    if (handled) {
-      this.dismissClipboardOverlay();
-    }
-    return handled;
+    return this.toolbar.dispatchSettingsCommand(command);
   }
 
   /**
    * Remembers a custom color through the session boundary.
    */
   rememberCustomColor(color: string): void {
-    this.engine.rememberCustomColor(color);
+    this.toolbar.executeCustomColorCommand({
+      kind: "rememberCustomColor",
+      color,
+    });
   }
 
   executeCustomColorCommand(command: SpreadsheetCustomColorCommand): boolean {
-    switch (command.kind) {
-      case "rememberCustomColor":
-        this.rememberCustomColor(command.color);
-        return true;
-    }
+    return this.toolbar.executeCustomColorCommand(command);
   }
 
   dispatchCustomColorCommand(command: unknown): boolean {
-    if (!isSpreadsheetCustomColorCommand(command)) return false;
-
-    const handled = this.executeCustomColorCommand(command);
-    if (handled) {
-      this.dismissClipboardOverlay();
-    }
-    return handled;
+    return this.toolbar.dispatchCustomColorCommand(command);
   }
 
   /**
@@ -1889,7 +891,7 @@ export class SpreadsheetSession {
    * Returns the MIME type used for msheet rich clipboard payloads.
    */
   getClipboardMimeType(): string {
-    return SPREADSHEET_CLIPBOARD_MIME;
+    return this.clipboard.getMimeType();
   }
 
   /**
@@ -1903,46 +905,21 @@ export class SpreadsheetSession {
    * Returns the active selection label used by the formula bar name box.
    */
   getSelectionLabel(): string {
-    if (this.state.selection.ranges.length !== 1) {
-      return coordToLabel(this.state.selection.activeCell);
-    }
-
-    const bounds = getSelectionBounds(this.state.selection);
-    const start = coordToLabel(bounds.topLeft);
-    const end = coordToLabel(bounds.bottomRight);
-    return start === end ? start : `${start}:${end}`;
+    return this.selection.getLabel();
   }
 
   /**
    * Returns the name-box display label, preferring a named range that matches the selection.
    */
   getSelectionNameBoxLabel(): string {
-    if (this.state.selection.ranges.length !== 1) {
-      return this.getSelectionLabel();
-    }
-
-    const document = this.engine.getState();
-    const bounds = getSelectionBounds(this.state.selection);
-    const namedRange = findNamedRangeForBounds(
-      document.namedRanges,
-      this.state.activeSheetId,
-      bounds.topLeft,
-      bounds.bottomRight,
-    );
-
-    return namedRange?.name ?? this.getSelectionLabel();
+    return this.selection.getNameBoxLabel();
   }
 
   /**
    * Returns the formula argument separator for the current spreadsheet dialect.
    */
   getFormulaArgumentSeparator(): string {
-    const settings = this.engine.getSettings();
-    return resolveFormulaDialect({
-      locale: this.engine.getLocale(),
-      functionLanguage: settings.functionLanguage,
-      decimalSeparator: settings.decimalSeparator,
-    }).argumentSeparator;
+    return this.editor.getFormulaArgumentSeparator();
   }
 
   /**
@@ -2009,13 +986,11 @@ export class SpreadsheetSession {
     separator: string = this.getFormulaArgumentSeparator(),
     editingSheetId: string | null = this.state.activeSheetId,
   ): string {
-    const document = this.engine.getState();
-    return formatConditionalFormulaReferenceRangeList(
+    return this.conditionalFormats.formatFormulaReferenceRanges(
       ranges,
       refSheetId,
       separator,
       editingSheetId,
-      document,
     );
   }
 
@@ -2023,20 +998,14 @@ export class SpreadsheetSession {
    * Builds formula-reference highlight ranges for conditional-format apply range input.
    */
   getConditionalFormatRangeHighlightRefs(ranges: SelectionRange[] | null): FormulaRef[] {
-    return buildConditionalFormatRangeHighlightRefs(ranges, REF_COLORS);
+    return this.conditionalFormats.getRangeHighlightRefs(ranges);
   }
 
   /**
    * Builds formula-reference highlight ranges for a conditional-format formula input.
    */
   getConditionalFormulaHighlightRefs(input: string): FormulaRef[] {
-    const document = this.engine.getState();
-    const settings = this.engine.getSettings();
-    return buildConditionalFormulaHighlightRefs(input, {
-      document,
-      locale: this.engine.getLocale(),
-      decimalSeparator: settings.decimalSeparator,
-    });
+    return this.conditionalFormats.getFormulaHighlightRefs(input);
   }
 
   /**
@@ -2072,32 +1041,28 @@ export class SpreadsheetSession {
    * Returns whether a conditional-format operand is being edited as a formula.
    */
   isConditionalFormulaOperandInput(value: string): boolean {
-    return isFormulaReferenceInput(value);
+    return this.conditionalFormats.isFormulaOperandInput(value);
   }
 
   /**
    * Normalizes a conditional-format formula input to canonical persisted form.
    */
   normalizeConditionalFormulaInputForUi(value: string): string | null {
-    return normalizeConditionalFormulaInputValueForUi(value, {
-      dialectOptions: this.getFormulaDialectFunctionOptions(),
-      functionRegistry: this.engine.getFormulaFunctionRegistry(),
-    });
+    return this.conditionalFormats.normalizeFormulaInputForUi(value);
   }
 
   /**
    * Returns whether a conditional-format operand is a valid formula input.
    */
   isValidConditionalFormulaOperandInput(value: string): boolean {
-    return this.isConditionalFormulaOperandInput(value)
-      && this.normalizeConditionalFormulaInputForUi(value) !== null;
+    return this.conditionalFormats.isValidFormulaOperandInput(value);
   }
 
   /**
    * Localizes a canonical conditional-format formula for UI display.
    */
   localizeConditionalFormulaForUi(formula: string): string {
-    return localizeConditionalFormulaInputForUi(formula, this.getFormulaDialectFunctionOptions());
+    return this.conditionalFormats.localizeFormulaForUi(formula);
   }
 
   /**
@@ -2106,37 +1071,14 @@ export class SpreadsheetSession {
   startConditionalFormulaReferenceEdit(
     input: FormulaReferenceEditInput,
   ): FormulaReferenceEditOutput {
-    return startConditionalFormulaReferenceEditValue(input);
+    return this.conditionalFormats.startFormulaReferenceEdit(input);
   }
 
   /**
    * Returns the value shown in the formula bar for the current edit or active cell.
    */
   getFormulaBarDisplayValue(): string {
-    if (this.state.editingCell) {
-      return this.state.editValue;
-    }
-
-    const { activeCell } = this.state.selection;
-    const cell = this.engine.getCellData(
-      this.state.activeSheetId,
-      activeCell.row,
-      activeCell.col,
-    );
-
-    if (cell?.input === "") {
-      return this.formatCellValueForClipboard(cell.value);
-    }
-
-    const settings = this.engine.getSettings();
-    return getLocalizedCellEditorInput(
-      cell,
-      this.engine.getLocale(),
-      settings.dateOrderPreference,
-      settings.decimalSeparator,
-      settings.functionLanguage,
-      this.engine.getFormulaFunctionRegistry(),
-    );
+    return this.editor.getFormulaBarDisplayValue();
   }
 
   /**
@@ -2154,22 +1096,21 @@ export class SpreadsheetSession {
    * Returns a defensive copy of the active cell coordinate.
    */
   getActiveCell(): CellCoord {
-    return { ...this.state.selection.activeCell };
+    return { ...this.selection.getActiveCell() };
   }
 
   /**
    * Returns the active cell coordinate formatted as an A1-style label.
    */
   getActiveCellLabel(): string {
-    return coordToLabel(this.state.selection.activeCell);
+    return this.selection.getActiveCellLabel();
   }
 
   /**
    * Returns the stored cell data at the active cell coordinate.
    */
   getActiveCellData(): CellData | undefined {
-    const { row, col } = this.state.selection.activeCell;
-    return this.getStoredCellData(row, col);
+    return this.selection.getActiveCellData();
   }
 
   /**
@@ -2303,21 +1244,21 @@ export class SpreadsheetSession {
    * Returns the normalized bounds spanning the current selection.
    */
   getSelectionBounds(): RectBounds {
-    return normalizeBounds(getSelectionBounds(this.state.selection));
+    return this.selection.getBounds();
   }
 
   /**
    * Returns whether the active session selection has exactly one range.
    */
   hasSingleSelectionRange(): boolean {
-    return this.state.selection.ranges.length === 1;
+    return this.selection.hasSingleRange();
   }
 
   /**
    * Returns whether a coordinate is the session active cell.
    */
   isActiveCell(row: number, col: number): boolean {
-    return this.state.selection.activeCell.row === row && this.state.selection.activeCell.col === col;
+    return this.selection.isActiveCell(row, col);
   }
 
   /**
@@ -2378,50 +1319,35 @@ export class SpreadsheetSession {
    * Returns whether a coordinate's merge-aware bounds are inside the current selection.
    */
   isCellSelected(row: number, col: number): boolean {
-    return isBoundsInSelection(
-      this.getCellMergeBounds(row, col),
-      this.state.selection,
-    );
+    return this.selection.isCellSelected(row, col);
   }
 
   /**
    * Returns whether the current selection can be merged in the requested mode.
    */
   canMergeSelection(mode: MergeSelectionMode = "all"): boolean {
-    if (!this.hasSingleSelectionRange()) return false;
-
-    const result = this.engine.canMergeRange(
-      this.state.activeSheetId,
-      this.getSelectionBounds(),
-      mode,
-    );
-    return result.ok && result.changed !== false;
+    return this.toolbar.canMergeSelection(mode);
   }
 
   /**
    * Returns whether the current single-range selection touches any merged region.
    */
   hasMergeInSelection(): boolean {
-    if (!this.hasSingleSelectionRange()) return false;
-    return this.engine.hasMergeInRange(
-      this.state.activeSheetId,
-      this.getSelectionBounds(),
-    );
+    return this.toolbar.hasMergeInSelection();
   }
 
   /**
    * Returns whether the current selection contains any explicit border edges.
    */
   hasBorderInSelection(): boolean {
-    const sheet = this.engine.getSheet(this.state.activeSheetId);
-    return hasBorderEdgesInBounds(sheet?.borderEdges, this.getSelectionBounds());
+    return this.toolbar.hasBorderInSelection();
   }
 
   /**
    * Builds an autofill preview plan from the current selection to a target cell.
    */
   getAutofillPlan(target: CellCoord): AutofillPlan | null {
-    return resolveAutofillPlan(this.state.selection, target);
+    return this.selection.getAutofillPlan(target);
   }
 
   /**
@@ -2447,106 +1373,6 @@ export class SpreadsheetSession {
     return {
       undoStack: this.state.undoStack,
       redoStack: this.state.redoStack,
-    };
-  }
-
-  private rememberGoToTarget(label: string): string[] {
-    return [
-      label,
-      ...this.state.recentGoToTargets.filter((target) => target !== label),
-    ].slice(0, 12);
-  }
-
-  private buildSelectionStateFromRanges(
-    ranges: SelectionRange[],
-    sheetId: string,
-  ): SelectionState {
-    let activeCell: CellCoord | null = null;
-    const selectionRanges: SelectionRange[] = [];
-
-    for (const range of ranges) {
-      const selection = this.buildSelectionRange(range.start, range.end, sheetId);
-      activeCell ??= selection.activeCell;
-      selectionRanges.push(selection.range);
-    }
-
-    return {
-      activeCell: activeCell ?? this.state.selection.activeCell,
-      ranges: selectionRanges,
-    };
-  }
-
-  private applyGoToTarget(target: SpreadsheetGoToTarget): SpreadsheetGoToResult {
-    const selection = target.kind === "special"
-      ? this.buildSelectionStateFromRanges(target.ranges, target.sheetId)
-      : this.buildSelectionState(target.range.start, target.range.end, target.sheetId);
-    this.selectionFocus = selection.activeCell;
-    this.set({
-      ...this.resetEditingState(target.sheetId),
-      selection,
-      recentGoToTargets: target.kind === "special"
-        ? this.state.recentGoToTargets
-        : this.rememberGoToTarget(target.label),
-    });
-
-    return { ok: true, target };
-  }
-
-  private selectionRangeFromBounds(bounds: RectBounds): SelectionRange {
-    return {
-      start: { ...bounds.topLeft },
-      end: { ...bounds.bottomRight },
-    };
-  }
-
-  private getGoToSpecialSearchRanges(sheetId: string): SelectionRange[] {
-    const { selection } = this.state;
-    if (selection.ranges.length !== 1) {
-      return selection.ranges.map((range) => ({
-        start: { ...range.start },
-        end: { ...range.end },
-      }));
-    }
-
-    const selectedBounds = normalizeBounds(selection.ranges[0]);
-    if (!isSingleCellBounds(selectedBounds)) {
-      return [this.selectionRangeFromBounds(selectedBounds)];
-    }
-
-    const usedRange = this.engine.getUsedRange(sheetId);
-    if (usedRange) {
-      return [this.selectionRangeFromBounds(usedRange)];
-    }
-
-    return [{
-      start: { ...selection.activeCell },
-      end: { ...selection.activeCell },
-    }];
-  }
-
-  private getGoToSpecialCellRanges(
-    sheetId: string,
-    kind: SpreadsheetSpecialCellKind,
-    options?: SpreadsheetGoToSpecialOptions,
-  ): SelectionRange[] {
-    return this.getGoToSpecialSearchRanges(sheetId).flatMap((range) => (
-      this.engine.findCellsByKind(sheetId, normalizeBounds(range), kind, options)
-    ));
-  }
-
-  private getGoToSpecialVisibleCellRanges(sheetId: string): SelectionRange[] {
-    return this.getGoToSpecialSearchRanges(sheetId).flatMap((range) => (
-      this.engine.findVisibleCells(sheetId, normalizeBounds(range))
-    ));
-  }
-
-  private getFormulaDialectFunctionOptions() {
-    const settings = this.engine.getSettings();
-    return {
-      locale: this.engine.getLocale(),
-      functionLanguage: settings.functionLanguage,
-      decimalSeparator: settings.decimalSeparator,
-      functionRegistry: this.engine.getFormulaFunctionRegistry(),
     };
   }
 
@@ -2594,392 +1420,6 @@ export class SpreadsheetSession {
     );
   }
 
-  private createTableFromBounds(
-    sheetId: string,
-    bounds: RectBounds,
-    options: CreateSpreadsheetTableOptions,
-  ): SpreadsheetTable | null {
-    const tableBounds = normalizeBounds(bounds);
-    const table = this.withDocumentHistoryResult(
-      () => this.engine.createTableFromRange(
-        sheetId,
-        tableBounds,
-        options,
-      ),
-      (created) => created !== null,
-    );
-    if (!table) return null;
-
-    this.setSelectionFocus(tableBounds.topLeft, sheetId);
-    this.set({
-      activeSheetId: sheetId,
-      selection: this.buildSelectionState(tableBounds.topLeft, tableBounds.bottomRight, sheetId),
-      ...this.resetEditingState(sheetId),
-    });
-    return table;
-  }
-
-  private getActiveVisibleTable(): SpreadsheetTable | null {
-    if (this.state.editingCell) return null;
-    return findCurrentStructuredReferenceTable(
-      this.engine.getState().tables,
-      this.state.activeSheetId,
-      this.state.selection.activeCell,
-    ) ?? null;
-  }
-
-  private getActiveTableBodyRowContext(): ActiveTableBodyRowContext | null {
-    if (this.state.editingCell || this.isFormulaMode() || this.state.selection.ranges.length !== 1) {
-      return null;
-    }
-
-    const activeCell = this.state.selection.activeCell;
-    const selectionBounds = normalizeBounds(getSelectionBounds(this.state.selection));
-    const tables = Object.values(this.engine.getState().tables);
-    for (const table of tables) {
-      if (table.sheetId !== this.state.activeSheetId) continue;
-
-      const tableBounds = getSpreadsheetTableBounds(table);
-      if (
-        activeCell.row < tableBounds.topLeft.row
-        || activeCell.row > tableBounds.bottomRight.row
-        || activeCell.col < tableBounds.topLeft.col
-        || activeCell.col > tableBounds.bottomRight.col
-      ) {
-        continue;
-      }
-
-      const dataBodyBounds = getSpreadsheetTableDataBodyBounds(table);
-      if (!dataBodyBounds) continue;
-      if (
-        activeCell.row < dataBodyBounds.topLeft.row
-        || activeCell.row > dataBodyBounds.bottomRight.row
-      ) {
-        continue;
-      }
-
-      const clippedStartRow = Math.max(selectionBounds.topLeft.row, dataBodyBounds.topLeft.row);
-      const clippedEndRow = Math.min(selectionBounds.bottomRight.row, dataBodyBounds.bottomRight.row);
-      if (clippedStartRow > clippedEndRow) continue;
-
-      return {
-        table,
-        bodyStartRow: dataBodyBounds.topLeft.row,
-        rowIndex: clippedStartRow - dataBodyBounds.topLeft.row,
-        rowCount: clippedEndRow - clippedStartRow + 1,
-      };
-    }
-
-    return null;
-  }
-
-  private getActiveTableColumnContext(): ActiveTableColumnContext | null {
-    if (this.state.editingCell || this.isFormulaMode() || this.state.selection.ranges.length !== 1) {
-      return null;
-    }
-
-    const activeCell = this.state.selection.activeCell;
-    const selectionBounds = normalizeBounds(getSelectionBounds(this.state.selection));
-    const tables = Object.values(this.engine.getState().tables);
-    for (const table of tables) {
-      if (table.sheetId !== this.state.activeSheetId) continue;
-
-      const tableBounds = getSpreadsheetTableBounds(table);
-      const visibleBounds = getSpreadsheetTableVisibleBounds(table);
-      if (!visibleBounds || !isCoordInBounds(visibleBounds, activeCell)) continue;
-
-      const clippedStartCol = Math.max(selectionBounds.topLeft.col, tableBounds.topLeft.col);
-      const clippedEndCol = Math.min(selectionBounds.bottomRight.col, tableBounds.bottomRight.col);
-      if (clippedStartCol > clippedEndCol) continue;
-
-      return {
-        table,
-        columnIndex: clippedStartCol - tableBounds.topLeft.col,
-        columnCount: clippedEndCol - clippedStartCol + 1,
-      };
-    }
-
-    return null;
-  }
-
-  private getActiveTableTabContext(): ActiveTableTabContext | null {
-    if (this.state.editingCell || this.isFormulaMode() || this.state.selection.ranges.length !== 1) {
-      return null;
-    }
-
-    const selectionBounds = normalizeBounds(getSelectionBounds(this.state.selection));
-    if (!isSingleCellBounds(selectionBounds)) return null;
-
-    const activeCell = this.state.selection.activeCell;
-    const tables = Object.values(this.engine.getState().tables);
-    for (const table of tables) {
-      if (table.sheetId !== this.state.activeSheetId) continue;
-
-      const tableBounds = getSpreadsheetTableBounds(table);
-      if (!isCoordInBounds(tableBounds, activeCell)) continue;
-
-      const dataBodyBounds = getSpreadsheetTableDataBodyBounds(table);
-      if (!dataBodyBounds || !isCoordInBounds(dataBodyBounds, activeCell)) continue;
-
-      return { table, tableBounds, dataBodyBounds };
-    }
-
-    return null;
-  }
-
-  private findVisibleAxisIndexWithin(
-    axis: "row" | "column",
-    startIndex: number,
-    direction: -1 | 1,
-    minIndex: number,
-    maxIndex: number,
-    sheetId: string = this.state.activeSheetId,
-  ): number | null {
-    const hiddenMap = this.getHiddenAxisMap(axis, sheetId);
-    for (
-      let index = startIndex;
-      index >= minIndex && index <= maxIndex;
-      index += direction
-    ) {
-      if (!hiddenMap[index]) return index;
-    }
-
-    return null;
-  }
-
-  private selectSingleCell(coord: CellCoord, sheetId: string = this.state.activeSheetId): void {
-    const activeCell = this.setSelectionFocus(coord, sheetId);
-    this.set({
-      activeSheetId: sheetId,
-      selection: this.buildSelectionState(activeCell, activeCell, sheetId),
-      ...this.resetEditingState(sheetId),
-    });
-  }
-
-  private tabWithinActiveTable(shift: boolean): boolean {
-    const context = this.getActiveTableTabContext();
-    if (!context) return false;
-
-    const { table, tableBounds, dataBodyBounds } = context;
-    const { activeCell } = this.state.selection;
-
-    if (shift) {
-      const previousCol = this.findVisibleAxisIndexWithin(
-        "column",
-        activeCell.col - 1,
-        -1,
-        tableBounds.topLeft.col,
-        tableBounds.bottomRight.col,
-        table.sheetId,
-      );
-      if (previousCol !== null) {
-        this.selectSingleCell({ row: activeCell.row, col: previousCol }, table.sheetId);
-        return true;
-      }
-
-      const previousRow = this.findVisibleAxisIndexWithin(
-        "row",
-        activeCell.row - 1,
-        -1,
-        dataBodyBounds.topLeft.row,
-        dataBodyBounds.bottomRight.row,
-        table.sheetId,
-      );
-      if (previousRow !== null) {
-        const lastVisibleCol = this.findVisibleAxisIndexWithin(
-          "column",
-          tableBounds.bottomRight.col,
-          -1,
-          tableBounds.topLeft.col,
-          tableBounds.bottomRight.col,
-          table.sheetId,
-        );
-        if (lastVisibleCol === null) return false;
-        this.selectSingleCell({
-          row: previousRow,
-          col: lastVisibleCol,
-        }, table.sheetId);
-        return true;
-      }
-
-      return false;
-    }
-
-    const nextCol = this.findVisibleAxisIndexWithin(
-      "column",
-      activeCell.col + 1,
-      1,
-      tableBounds.topLeft.col,
-      tableBounds.bottomRight.col,
-      table.sheetId,
-    );
-    if (nextCol !== null) {
-      this.selectSingleCell({ row: activeCell.row, col: nextCol }, table.sheetId);
-      return true;
-    }
-
-    const nextRow = this.findVisibleAxisIndexWithin(
-      "row",
-      activeCell.row + 1,
-      1,
-      dataBodyBounds.topLeft.row,
-      dataBodyBounds.bottomRight.row,
-      table.sheetId,
-    );
-    if (nextRow !== null) {
-      const firstVisibleCol = this.findVisibleAxisIndexWithin(
-        "column",
-        tableBounds.topLeft.col,
-        1,
-        tableBounds.topLeft.col,
-        tableBounds.bottomRight.col,
-        table.sheetId,
-      );
-      if (firstVisibleCol === null) return false;
-      this.selectSingleCell({
-        row: nextRow,
-        col: firstVisibleCol,
-      }, table.sheetId);
-      return true;
-    }
-
-    const insertIndex = dataBodyBounds.bottomRight.row - dataBodyBounds.topLeft.row + 1;
-    const updatedTable = this.withDocumentHistoryResult(
-      () => this.engine.insertTableRows(table.id, insertIndex, 1),
-      (updated) => updated !== null,
-    );
-    if (!updatedTable) return false;
-
-    const nextDataBodyBounds = getSpreadsheetTableDataBodyBounds(updatedTable);
-    if (!nextDataBodyBounds) return false;
-
-    const nextTableBounds = getSpreadsheetTableBounds(updatedTable);
-    const firstVisibleCol = this.findVisibleAxisIndexWithin(
-      "column",
-      nextTableBounds.topLeft.col,
-      1,
-      nextTableBounds.topLeft.col,
-      nextTableBounds.bottomRight.col,
-      updatedTable.sheetId,
-    );
-    if (firstVisibleCol === null) return false;
-
-    this.selectSingleCell({
-      row: nextDataBodyBounds.bottomRight.row,
-      col: firstVisibleCol,
-    }, updatedTable.sheetId);
-    return true;
-  }
-
-  private selectTableRows(table: SpreadsheetTable, startRow: number, rowCount: number): void {
-    const bounds = getSpreadsheetTableBounds(table);
-    const endRow = Math.max(startRow, Math.min(startRow + rowCount - 1, bounds.bottomRight.row));
-    const anchor = {
-      row: startRow,
-      col: bounds.topLeft.col,
-    };
-    const extent = {
-      row: endRow,
-      col: bounds.bottomRight.col,
-    };
-    this.setSelectionFocus(anchor, table.sheetId);
-    this.set({
-      activeSheetId: table.sheetId,
-      selection: this.buildSelectionState(anchor, extent, table.sheetId),
-      ...this.resetEditingState(table.sheetId),
-    });
-  }
-
-  private selectTableColumns(
-    table: SpreadsheetTable,
-    startColumnIndex: number,
-    columnCount: number,
-  ): void {
-    const bounds = getSpreadsheetTableBounds(table);
-    const visibleBounds = getSpreadsheetTableVisibleBounds(table) ?? bounds;
-    const startCol = bounds.topLeft.col + startColumnIndex;
-    const endCol = Math.max(startCol, Math.min(startCol + columnCount - 1, bounds.bottomRight.col));
-    const anchor = {
-      row: visibleBounds.topLeft.row,
-      col: startCol,
-    };
-    const extent = {
-      row: visibleBounds.bottomRight.row,
-      col: endCol,
-    };
-    this.setSelectionFocus(anchor, table.sheetId);
-    this.set({
-      activeSheetId: table.sheetId,
-      selection: this.buildSelectionState(anchor, extent, table.sheetId),
-      ...this.resetEditingState(table.sheetId),
-    });
-  }
-
-  private getFilterActionContext(): filterActions.FilterActionContext {
-    return {
-      engine: this.engine,
-      activeSheetId: this.state.activeSheetId,
-      selection: this.state.selection,
-      blocked: !!this.state.editingCell || this.isFormulaMode(),
-      withDocumentHistory: (action) => this.withDocumentHistory(action),
-    };
-  }
-
-  private getStructuralActionContext(): structuralActions.StructuralActionContext {
-    return {
-      engine: this.engine,
-      activeSheetId: this.state.activeSheetId,
-      selection: this.state.selection,
-      blocked: !!this.state.editingCell || this.isFormulaMode(),
-      withDocumentHistory: (action) => this.withDocumentHistory(action),
-      setSelectionFocus: (coord) => this.setSelectionFocus(coord),
-      setSelection: (selection) => this.set({ selection }),
-      buildSelectionState: (anchor, extent) => this.buildSelectionState(anchor, extent),
-    };
-  }
-
-  private getClipboardActionContext(): ClipboardActionContext {
-    return {
-      engine: this.engine,
-      activeSheetId: this.state.activeSheetId,
-      selection: this.state.selection,
-      clipboard: this.state.clipboard,
-      clipboardMode: this.state.clipboardMode,
-      clipboardOverlayVisible: this.state.clipboardOverlayVisible,
-      withDocumentHistory: (action) => this.withDocumentHistory(action),
-      setSelectionFocus: (coord) => this.setSelectionFocus(coord),
-      setState: (partial) => this.set(partial),
-      buildSelectionState: (anchor, extent) => this.buildSelectionState(anchor, extent),
-    };
-  }
-
-  private getSelectedCellUnits(): SelectedCellUnit[] {
-    const sheet = this.engine.getSheet(this.state.activeSheetId);
-    if (!sheet) return [];
-
-    const units = new Map<string, SelectedCellUnit>();
-    for (const coord of iterateSelection(this.state.selection)) {
-      const anchor = this.resolveCoord(coord);
-      const key = cellKey(anchor.row, anchor.col);
-      if (units.has(key)) continue;
-      units.set(key, {
-        anchor,
-        bounds: getMergeBounds(sheet, anchor),
-      });
-    }
-
-    return [...units.values()];
-  }
-
-  private setSelectionFocus(
-    coord: CellCoord,
-    sheetId: string = this.state.activeSheetId,
-  ): CellCoord {
-    const resolved = this.resolveVisibleCoord(coord, sheetId);
-    this.selectionFocus = resolved;
-    return resolved;
-  }
-
   private syncWithEngine(): void {
     const document = this.engine.getState();
     const nextActiveSheetId =
@@ -2992,10 +1432,10 @@ export class SpreadsheetSession {
       !document.sheets[this.state.editingSheetId];
 
     if (editingSheetMissing) {
-      this.setSelectionFocus({ row: 0, col: 0 }, nextActiveSheetId);
+      this.selection.setFocus({ row: 0, col: 0 }, nextActiveSheetId);
       this.set({
         activeSheetId: nextActiveSheetId,
-        selection: this.buildSelectionState(
+        selection: this.selection.buildState(
           { row: 0, col: 0 },
           { row: 0, col: 0 },
           nextActiveSheetId,
@@ -3016,10 +1456,10 @@ export class SpreadsheetSession {
     }
 
     if (nextActiveSheetId !== this.state.activeSheetId) {
-      this.setSelectionFocus({ row: 0, col: 0 }, nextActiveSheetId);
+      this.selection.setFocus({ row: 0, col: 0 }, nextActiveSheetId);
       this.set({
         activeSheetId: nextActiveSheetId,
-        selection: this.buildSelectionState(
+        selection: this.selection.buildState(
           { row: 0, col: 0 },
           { row: 0, col: 0 },
           nextActiveSheetId,
@@ -3029,7 +1469,7 @@ export class SpreadsheetSession {
     }
 
     if (!this.state.editingCell) {
-      const visibleActiveCell = this.resolveVisibleCoord(
+      const visibleActiveCell = this.selection.setFocus(
         this.state.selection.activeCell,
         nextActiveSheetId,
       );
@@ -3042,7 +1482,7 @@ export class SpreadsheetSession {
         this.state.editorSelectionEnd !== 0
       ) {
         if (selectionChanged) {
-          this.setSelectionFocus(visibleActiveCell, nextActiveSheetId);
+          this.selection.setFocus(visibleActiveCell, nextActiveSheetId);
         }
         this.set({
           ...(selectionChanged
@@ -3072,29 +1512,6 @@ export class SpreadsheetSession {
     }
 
     this.set({ editorSelectionStart, editorSelectionEnd, editCursorPos });
-  }
-
-  private clampSelection(start: number, end: number): { start: number; end: number } {
-    const length = this.state.editValue.length;
-    const min = Math.max(0, Math.min(start, end, length));
-    const max = Math.max(0, Math.min(Math.max(start, end), length));
-    return { start: min, end: max };
-  }
-
-  private setEditorSelectionState(
-    start: number,
-    end: number,
-    preserveFormulaAutocomplete = false,
-  ): void {
-    const next = this.clampSelection(start, end);
-    this.set({
-      editorSelectionStart: next.start,
-      editorSelectionEnd: next.end,
-      editCursorPos: next.end,
-      ...(preserveFormulaAutocomplete
-        ? this.resetFormulaSignatureOptionState()
-        : this.resetFormulaAssistState()),
-    });
   }
 
   private resetFormulaAutocompleteState(): Pick<
@@ -3133,33 +1550,12 @@ export class SpreadsheetSession {
     | "formulaRefInsertPos"
     | "formulaRefLength"
   > {
-    return this.toRuntimeFormulaRefState(createInactiveFormulaReferenceEditState());
-  }
-
-  private getFormulaReferenceEditState(): FormulaReferenceEditState {
     return {
-      anchor: this.state.formulaRefAnchor ? { ...this.state.formulaRefAnchor } : null,
-      current: this.state.formulaRefCurrent ? { ...this.state.formulaRefCurrent } : null,
-      sheetId: this.state.formulaRefSheetId,
-      refStart: this.state.formulaRefInsertPos,
-      refLength: this.state.formulaRefLength,
-    };
-  }
-
-  private toRuntimeFormulaRefState(state: FormulaReferenceEditState): Pick<
-    SessionState,
-    | "formulaRefAnchor"
-    | "formulaRefCurrent"
-    | "formulaRefSheetId"
-    | "formulaRefInsertPos"
-    | "formulaRefLength"
-  > {
-    return {
-      formulaRefAnchor: state.anchor ? { ...state.anchor } : null,
-      formulaRefCurrent: state.current ? { ...state.current } : null,
-      formulaRefSheetId: state.sheetId,
-      formulaRefInsertPos: state.refStart,
-      formulaRefLength: state.refLength,
+      formulaRefAnchor: null,
+      formulaRefCurrent: null,
+      formulaRefSheetId: null,
+      formulaRefInsertPos: 0,
+      formulaRefLength: 0,
     };
   }
 
@@ -3177,399 +1573,32 @@ export class SpreadsheetSession {
     };
   }
 
-  private makeRefLabel(coord: CellCoord, refSheetId: string): string {
-    const document = this.engine.getState();
-    return buildFormulaReferenceLabel(coord, refSheetId, {
-      sheets: document.sheets,
-      namedRanges: document.namedRanges,
-      tables: document.tables,
-      editingSheetId: this.state.editingSheetId,
-      editingCell: this.state.editingCell,
-    });
-  }
-
-  private makeRangeLabel(anchor: CellCoord, end: CellCoord, refSheetId: string): string {
-    const document = this.engine.getState();
-    return buildFormulaRangeReferenceLabel(anchor, end, refSheetId, {
-      sheets: document.sheets,
-      namedRanges: document.namedRanges,
-      tables: document.tables,
-      editingSheetId: this.state.editingSheetId,
-      editingCell: this.state.editingCell,
-    });
-  }
-
-  private getRangeReferenceLabel(startCoord: CellCoord, endCoord: CellCoord): string {
-    const start = coordToLabel(startCoord);
-    const end = coordToLabel(endCoord);
-    return start === end ? start : `${start}:${end}`;
-  }
-
-  private moveActiveCellTo(coord: CellCoord): void {
-    this.setActiveCell(coord);
-  }
-
-  private resolveCoord(coord: CellCoord, sheetId: string = this.state.activeSheetId): CellCoord {
-    return this.engine.getResolvedCoord(sheetId, coord);
-  }
-
-  private buildSelectionState(
-    anchor: CellCoord,
-    extent: CellCoord,
-    sheetId: string = this.state.activeSheetId,
-  ) {
-    const { activeCell, range } = this.buildSelectionRange(anchor, extent, sheetId);
-    return {
-      activeCell,
-      ranges: [range],
-    };
-  }
-
-  private isWholeAxisSelection(
-    anchor: CellCoord,
-    extent: CellCoord,
-  ): boolean {
-    const requested = normalizeBounds({ start: anchor, end: extent });
-    const { rows, cols } = this.engine.getState().config;
-    const spansAllRows =
-      requested.topLeft.row === 0 && requested.bottomRight.row === rows - 1;
-    const spansAllCols =
-      requested.topLeft.col === 0 && requested.bottomRight.col === cols - 1;
-    return spansAllRows || spansAllCols;
-  }
-
-  private buildSelectionRange(
-    anchor: CellCoord,
-    extent: CellCoord,
-    sheetId: string = this.state.activeSheetId,
-  ): {
-    activeCell: CellCoord;
-    range: SelectionRange;
-  } {
-    if (this.isWholeAxisSelection(anchor, extent)) {
-      return {
-        activeCell: this.resolveVisibleCoord(anchor, sheetId),
-        range: {
-          start: { ...anchor },
-          end: { ...extent },
-        },
-      };
-    }
-
-    const resolvedAnchor = this.resolveVisibleCoord(anchor, sheetId);
-    const resolvedExtent = this.resolveVisibleCoord(extent, sheetId);
-    const expanded = this.engine.getExpandedBounds(
-      sheetId,
-      normalizeBounds({ start: resolvedAnchor, end: resolvedExtent }),
-    );
-
-    const end = {
-      row:
-        resolvedExtent.row >= resolvedAnchor.row
-          ? expanded.bottomRight.row
-          : expanded.topLeft.row,
-      col:
-        resolvedExtent.col >= resolvedAnchor.col
-          ? expanded.bottomRight.col
-          : expanded.topLeft.col,
-    };
-
-    return {
-      activeCell: resolvedAnchor,
-      range: { start: resolvedAnchor, end },
-    };
-  }
-
-  private rangesEqual(a: SelectionRange, b: SelectionRange): boolean {
-    return (
-      a.start.row === b.start.row &&
-      a.start.col === b.start.col &&
-      a.end.row === b.end.row &&
-      a.end.col === b.end.col
-    );
-  }
-
-  private prepareHeaderSelection(): boolean {
-    if (this.isFormulaMode()) return false;
-
-    if (this.state.editingCell) {
-      this.commitEdit();
-    }
-    return true;
-  }
-
-  private isSelectionWholeColumn(
-    selection: SelectionState,
-    col: number,
-    rows: number,
-  ): boolean {
-    return selection.ranges.some((range) => {
-      const bounds = normalizeBounds(range);
-      return (
-        bounds.topLeft.row === 0
-        && bounds.bottomRight.row === rows - 1
-        && col >= bounds.topLeft.col
-        && col <= bounds.bottomRight.col
-      );
-    });
-  }
-
-  private isSelectionWholeRow(
-    selection: SelectionState,
-    row: number,
-    cols: number,
-  ): boolean {
-    return selection.ranges.some((range) => {
-      const bounds = normalizeBounds(range);
-      return (
-        bounds.topLeft.col === 0
-        && bounds.bottomRight.col === cols - 1
-        && row >= bounds.topLeft.row
-        && row <= bounds.bottomRight.row
-      );
-    });
-  }
-
-  private getHiddenAxisMap(
-    axis: "row" | "column",
-    sheetId: string = this.state.activeSheetId,
-    mode: "effective" | "manual" = "effective",
-  ): Record<number, boolean> {
-    const sheet = this.engine.getSheet(sheetId);
-    if (axis === "row" && mode === "effective") {
-      return this.engine.getEffectiveHiddenRows(sheetId);
-    }
-
-    return axis === "row"
-      ? (sheet?.hiddenRows ?? {})
-      : (sheet?.hiddenColumns ?? {});
-  }
-
-  private findNearestVisibleAxisIndex(
-    axis: "row" | "column",
-    index: number,
-    sheetId: string = this.state.activeSheetId,
-  ): number {
-    const { rows, cols } = this.engine.getState().config;
-    const limit = axis === "row" ? rows : cols;
-    const hiddenMap = this.getHiddenAxisMap(axis, sheetId);
-    const clamped = Math.max(0, Math.min(index, limit - 1));
-
-    if (!hiddenMap[clamped]) {
-      return clamped;
-    }
-
-    for (let forward = clamped + 1; forward < limit; forward += 1) {
-      if (!hiddenMap[forward]) {
-        return forward;
-      }
-    }
-
-    for (let backward = clamped - 1; backward >= 0; backward -= 1) {
-      if (!hiddenMap[backward]) {
-        return backward;
-      }
-    }
-
-    return clamped;
-  }
-
-  private findVisibleAxisIndexInDirection(
-    axis: "row" | "column",
-    startIndex: number,
-    direction: -1 | 1,
-    sheetId: string = this.state.activeSheetId,
-  ): number | null {
-    const { rows, cols } = this.engine.getState().config;
-    const limit = axis === "row" ? rows : cols;
-    const hiddenMap = this.getHiddenAxisMap(axis, sheetId);
-
-    for (
-      let index = startIndex;
-      index >= 0 && index < limit;
-      index += direction
-    ) {
-      if (!hiddenMap[index]) {
-        return index;
-      }
-    }
-
-    return null;
-  }
-
-  private resolveVisibleCoord(
-    coord: CellCoord,
-    sheetId: string = this.state.activeSheetId,
-  ): CellCoord {
-    const resolved = this.resolveCoord(coord, sheetId);
-    return this.resolveCoord({
-      row: this.findNearestVisibleAxisIndex("row", resolved.row, sheetId),
-      col: this.findNearestVisibleAxisIndex("column", resolved.col, sheetId),
-    }, sheetId);
-  }
-
-  private getContainingSelectionBounds(bounds: RectBounds): RectBounds {
-    for (let index = this.state.selection.ranges.length - 1; index >= 0; index--) {
-      const rangeBounds = normalizeBounds(this.state.selection.ranges[index]);
-      const containsBounds =
-        bounds.topLeft.row >= rangeBounds.topLeft.row &&
-        bounds.bottomRight.row <= rangeBounds.bottomRight.row &&
-        bounds.topLeft.col >= rangeBounds.topLeft.col &&
-        bounds.bottomRight.col <= rangeBounds.bottomRight.col;
-      if (containsBounds) {
-        return rangeBounds;
-      }
-    }
-
-    return normalizeBounds(getSelectionBounds(this.state.selection));
-  }
-
-  private getNavigatedCoord(coord: CellCoord, direction: Direction): CellCoord {
-    const { rows, cols } = this.engine.getState().config;
-    const info = this.engine.getMergeInfo(this.state.activeSheetId, coord);
-    const bounds: RectBounds = info
-      ? normalizeBounds(info.region)
-      : {
-          topLeft: { ...coord },
-          bottomRight: { ...coord },
-        };
-
-    switch (direction) {
-      case "up":
-        if (bounds.topLeft.row === 0) return this.resolveVisibleCoord(coord);
-        return this.resolveVisibleCoord({
-          row:
-            this.findVisibleAxisIndexInDirection(
-              "row",
-              bounds.topLeft.row - 1,
-              -1,
-            ) ?? bounds.topLeft.row,
-          col: Math.min(bounds.topLeft.col, cols - 1),
-        });
-      case "down":
-        if (bounds.bottomRight.row >= rows - 1) return this.resolveVisibleCoord(coord);
-        return this.resolveVisibleCoord({
-          row:
-            this.findVisibleAxisIndexInDirection(
-              "row",
-              bounds.bottomRight.row + 1,
-              1,
-            ) ?? bounds.bottomRight.row,
-          col: Math.min(bounds.topLeft.col, cols - 1),
-        });
-      case "left":
-        if (bounds.topLeft.col === 0) return this.resolveVisibleCoord(coord);
-        return this.resolveVisibleCoord({
-          row: Math.min(bounds.topLeft.row, rows - 1),
-          col:
-            this.findVisibleAxisIndexInDirection(
-              "column",
-              bounds.topLeft.col - 1,
-              -1,
-            ) ?? bounds.topLeft.col,
-        });
-      case "right":
-        if (bounds.bottomRight.col >= cols - 1) return this.resolveVisibleCoord(coord);
-        return this.resolveVisibleCoord({
-          row: Math.min(bounds.topLeft.row, rows - 1),
-          col:
-            this.findVisibleAxisIndexInDirection(
-              "column",
-              bounds.bottomRight.col + 1,
-              1,
-            ) ?? bounds.bottomRight.col,
-        });
-    }
-  }
-
-  private moveActiveCellBy(dRow: number, dCol: number): void {
-    if (dRow < 0) {
-      this.moveActiveCellTo(this.getNavigatedCoord(this.state.selection.activeCell, "up"));
-      return;
-    }
-    if (dRow > 0) {
-      this.moveActiveCellTo(this.getNavigatedCoord(this.state.selection.activeCell, "down"));
-      return;
-    }
-    if (dCol < 0) {
-      this.moveActiveCellTo(this.getNavigatedCoord(this.state.selection.activeCell, "left"));
-      return;
-    }
-    if (dCol > 0) {
-      this.moveActiveCellTo(this.getNavigatedCoord(this.state.selection.activeCell, "right"));
-    }
-  }
-
   /**
    * Returns whether the current edit value is being treated as a formula.
    */
   isFormulaMode(): boolean {
-    return this.state.editingCell !== null && isFormulaInput(this.state.editValue);
+    return this.editor.isFormulaMode();
   }
 
   /**
    * Returns whether directional input should insert or extend a formula reference.
    */
   isAtRefInsertPoint(): boolean {
-    if (this.state.formulaRefAnchor) return true;
-    if (this.state.editCursorPos !== this.state.editValue.length) return false;
-    if (this.state.editValue.length === 0) return false;
-    const lastChar = this.state.editValue[this.state.editValue.length - 1];
-    const argumentSeparator = resolveFormulaDialect({
-      locale: this.engine.getLocale(),
-      decimalSeparator: this.engine.getSettings().decimalSeparator,
-    }).argumentSeparator;
-    return (`=+-*/(&><:${argumentSeparator}`).includes(lastChar);
-  }
-
-  private getFormulaAssistOptions() {
-    const document = this.engine.getState();
-    const settings = this.engine.getSettings();
-    return {
-      locale: this.engine.getLocale() ?? settings.locale,
-      functionLanguage: settings.functionLanguage,
-      decimalSeparator: settings.decimalSeparator,
-      namedRanges: document.namedRanges,
-      sheetNames: Object.fromEntries(
-        Object.entries(document.sheets).map(([sheetId, sheet]) => [sheetId, sheet.name]),
-      ),
-      tables: document.tables,
-      currentSheetId: this.state.editingSheetId ?? this.state.activeSheetId,
-      currentCell: this.state.editingCell,
-      functionRegistry: this.engine.getFormulaFunctionRegistry(),
-    };
-  }
-
-  private canShowFormulaAssist(): boolean {
-    return (
-      this.state.editingCell !== null
-      && !this.state.formulaRefAnchor
-      && this.state.editorSelectionStart === this.state.editorSelectionEnd
-    );
+    return this.editor.isAtRefInsertPoint();
   }
 
   /**
    * Returns autocomplete suggestions for the current formula edit buffer.
    */
   getFormulaAutocompleteResult(): FormulaAutocompleteResult | null {
-    if (!this.canShowFormulaAssist()) return null;
-    return getFormulaAutocomplete(
-      this.state.editValue,
-      this.state.editorSelectionEnd,
-      this.getFormulaAssistOptions(),
-    );
+    return this.editor.getFormulaAutocompleteResult();
   }
 
   /**
    * Returns signature help for the function call at the current editor cursor.
    */
   getFormulaSignatureHelpResult(): FormulaSignatureHelpResult | null {
-    if (!this.canShowFormulaAssist()) return null;
-    return getFormulaSignatureHelp(
-      this.state.editValue,
-      this.state.editorSelectionEnd,
-      this.getFormulaAssistOptions(),
-    );
+    return this.editor.getFormulaSignatureHelpResult();
   }
 
   resolveFormulaSignatureOptionIndex(
@@ -3577,355 +1606,60 @@ export class SpreadsheetSession {
     preferredIndex: number = -1,
     input: string = this.state.editValue,
   ): number | null {
-    return resolveFormulaSignatureOptionIndex(input, help, preferredIndex);
+    return this.editor.resolveFormulaSignatureOptionIndex(help, preferredIndex, input);
   }
 
   getFormulaAssistState(): FormulaAssistState {
-    return {
-      autocompleteIndex: this.state.formulaAutocompleteIndex,
-      signatureOptionIndex: this.state.formulaSignatureOptionIndex,
-    };
+    return this.editor.getFormulaAssistState();
   }
 
   getFormulaAssistModel(): FormulaAssistModel {
-    const {
-      autocompleteIndex,
-      signatureOptionIndex,
-    } = this.getFormulaAssistState();
-    const autocompleteResult = autocompleteIndex >= 0
-      ? this.getFormulaAutocompleteResult()
-      : null;
-    const signatureHelpResult = this.getFormulaSignatureHelpResult();
-
-    return {
-      argumentSeparator: this.getFormulaArgumentSeparator(),
-      autocomplete: {
-        activeIndex: autocompleteResult
-          ? Math.max(
-              0,
-              Math.min(autocompleteIndex, autocompleteResult.suggestions.length - 1),
-            )
-          : 0,
-        result: autocompleteResult,
-      },
-      signatureHelp: {
-        activeOptionIndex: signatureHelpResult
-          ? this.resolveFormulaSignatureOptionIndex(
-              signatureHelpResult,
-              signatureOptionIndex,
-            ) ?? -1
-          : -1,
-        result: signatureHelpResult,
-      },
-    };
+    return this.editor.getFormulaAssistModel();
   }
 
   setFormulaAutocompleteIndex(index: number): void {
-    this.set({
-      formulaAutocompleteIndex: Math.max(0, index),
-      formulaSignatureOptionIndex: -1,
-    });
+    this.editor.setFormulaAutocompleteIndex(index);
   }
 
   setFormulaSignatureOptionIndex(index: number): void {
-    this.set({
-      formulaSignatureOptionIndex: Math.max(0, index),
-      formulaAutocompleteIndex: -1,
-    });
+    this.editor.setFormulaSignatureOptionIndex(index);
   }
 
   dismissFormulaAutocomplete(): void {
-    this.set(this.resetFormulaAutocompleteState());
+    this.editor.dismissFormulaAutocomplete();
   }
 
   resetFormulaAssist(): void {
-    this.set(this.resetFormulaAssistState());
+    this.editor.resetFormulaAssist();
   }
 
   handleFormulaAssistKey(input: FormulaAssistKeyInput): boolean {
-    const { autocompleteIndex, signatureOptionIndex } = this.getFormulaAssistState();
-    const autocompleteResult = autocompleteIndex >= 0
-      ? this.getFormulaAutocompleteResult()
-      : null;
-
-    if (autocompleteResult && autocompleteResult.suggestions.length > 0) {
-      switch (input.key) {
-        case "ArrowDown":
-          this.setFormulaAutocompleteIndex(
-            (autocompleteIndex + 1) % autocompleteResult.suggestions.length,
-          );
-          return true;
-        case "ArrowUp":
-          this.setFormulaAutocompleteIndex(
-            (
-              autocompleteIndex
-              + autocompleteResult.suggestions.length
-              - 1
-            ) % autocompleteResult.suggestions.length,
-          );
-          return true;
-        case "Enter":
-        case "Tab":
-          return this.applyFormulaAutocomplete();
-        case "Escape":
-          this.dismissFormulaAutocomplete();
-          return true;
-        default:
-          return false;
-      }
-    }
-
-    const optionState = this.getFormulaSignatureOptionState(signatureOptionIndex);
-    if (!optionState) return false;
-
-    switch (input.key) {
-      case "ArrowDown":
-        this.setFormulaSignatureOptionIndex(
-          (optionState.activeIndex + 1) % optionState.options.length,
-        );
-        return true;
-      case "ArrowUp":
-        this.setFormulaSignatureOptionIndex(
-          (
-            optionState.activeIndex
-            + optionState.options.length
-            - 1
-          ) % optionState.options.length,
-        );
-        return true;
-      case "Enter":
-      case "Tab":
-        return this.applyFormulaSignatureOption(
-          optionState.options[optionState.activeIndex]?.value ?? "",
-        );
-      default:
-        return false;
-    }
+    return this.editor.handleFormulaAssistKey(input);
   }
 
   getFormulaSignatureOptionState(preferredIndex: number = -1): FormulaSignatureOptionState | null {
-    const help = this.getFormulaSignatureHelpResult();
-    if (!help || help.activeParameterIndex === null) return null;
-
-    const activeIndex = this.resolveFormulaSignatureOptionIndex(help, preferredIndex);
-    if (activeIndex === null) return null;
-
-    const options = help.signature.parameters[help.activeParameterIndex]?.options ?? [];
-    if (options.length === 0) return null;
-
-    return {
-      help,
-      options,
-      activeIndex,
-    };
+    return this.editor.getFormulaSignatureOptionState(preferredIndex);
   }
 
   /**
    * Extracts formula references from the current edit buffer for editor highlighting.
    */
   getFormulaRefs(): FormulaRef[] {
-    if (!this.state.editingCell) return [];
-
-    const formula = getFormulaExpression(this.state.editValue);
-    if (formula === null) return [];
-
-    const document = this.engine.getState();
-    const options = this.getFormulaAssistOptions();
-    const currentSheetId = this.state.editingSheetId ?? this.state.activeSheetId;
-    const currentCell = this.state.editingCell ?? undefined;
-    return extractFormulaRefs(formula, {
-      locale: options.locale,
-      decimalSeparator: options.decimalSeparator,
-      resolveDefinedName(name) {
-        const namedRange = document.namedRanges[name.trim().toUpperCase()];
-        if (!namedRange) return undefined;
-
-        const sheet = document.sheets[namedRange.sheetId];
-        if (!sheet) return undefined;
-
-        const cells: CellCoord[] = [];
-        for (let row = namedRange.start.row; row <= namedRange.end.row; row += 1) {
-          for (let col = namedRange.start.col; col <= namedRange.end.col; col += 1) {
-            cells.push({ row, col });
-          }
-        }
-
-        return {
-          cells,
-          sheet: sheet.name,
-        };
-      },
-      resolveStructuredReference(reference) {
-        return resolveStructuredReferenceHighlightRef(
-          reference,
-          document,
-          currentSheetId,
-          currentCell,
-        );
-      },
-    });
+    return this.editor.getFormulaRefs();
   }
 
   getFormulaRefTextSegments(
     refs: readonly FormulaRef[] = this.getFormulaRefs(),
   ): FormulaRefTextSegment[] {
-    const formula = getFormulaInputParts(this.state.editValue);
-    if (!formula || refs.length === 0) {
-      return [{ text: this.state.editValue }];
-    }
-
-    const segments: FormulaRefTextSegment[] = [];
-    const body = formula.expression;
-    let pos = 0;
-
-    if (formula.prefixIndex > 0) {
-      segments.push({ text: this.state.editValue.slice(0, formula.prefixIndex) });
-    }
-    segments.push({ text: formula.prefix });
-
-    for (const ref of refs) {
-      if (ref.start > pos) {
-        segments.push({ text: body.slice(pos, ref.start) });
-      }
-      segments.push({ text: ref.label, color: ref.color });
-      pos = ref.end;
-    }
-    if (pos < body.length) {
-      segments.push({ text: body.slice(pos) });
-    }
-
-    return segments;
+    return this.editor.getFormulaRefTextSegments(refs);
   }
 
   applyFormulaAutocomplete(index: number = this.state.formulaAutocompleteIndex): boolean {
-    if (index < 0) return false;
-
-    const result = this.getFormulaAutocompleteResult();
-    if (!result || result.suggestions.length === 0) return false;
-
-    const suggestionIndex = Math.max(0, Math.min(result.suggestions.length - 1, index));
-    const suggestion = result.suggestions[suggestionIndex];
-    if (!suggestion) return false;
-
-    const applied = applyFormulaAutocompleteSuggestion(this.state.editValue, suggestion, result);
-    this.set({
-      editValue: applied.value,
-      editorSelectionStart: applied.cursor,
-      editorSelectionEnd: applied.cursor,
-      editCursorPos: applied.cursor,
-      ...this.resetFormulaRefState(),
-      ...this.resetFormulaAssistState(),
-    });
-    if (suggestion.continueAutocomplete && this.getFormulaAutocompleteResult()) {
-      this.set({
-        formulaAutocompleteIndex: 0,
-        formulaSignatureOptionIndex: -1,
-      });
-    }
-    return true;
+    return this.editor.applyFormulaAutocomplete(index);
   }
 
   applyFormulaSignatureOption(value: string): boolean {
-    const help = this.getFormulaSignatureHelpResult();
-    if (!help || help.activeParameterIndex === null) return false;
-
-    const activeParameter = help.signature.parameters[help.activeParameterIndex];
-    if (!activeParameter?.options?.some((option) => option.value === value)) {
-      return false;
-    }
-
-    const applied = applyFormulaSignatureHelpOption(this.state.editValue, help, value);
-    this.set({
-      editValue: applied.value,
-      editorSelectionStart: applied.cursor,
-      editorSelectionEnd: applied.cursor,
-      editCursorPos: applied.cursor,
-      ...this.resetFormulaRefState(),
-      ...this.resetFormulaAssistState(),
-    });
-    return true;
-  }
-
-  private executeEditorCommandDescriptor(
-    command: SpreadsheetEditorCommand,
-  ): SpreadsheetEditorCommandResult {
-    switch (command.kind) {
-      case "applyFormulaAutocomplete": {
-        const applied = command.index === undefined
-          ? this.applyFormulaAutocomplete()
-          : this.applyFormulaAutocomplete(command.index);
-        if (applied) {
-          this.dismissClipboardOverlay();
-        }
-        return { handled: applied };
-      }
-      case "applyFormulaSignatureOption": {
-        const applied = this.applyFormulaSignatureOption(command.value);
-        if (applied) {
-          this.dismissClipboardOverlay();
-        }
-        return { handled: applied };
-      }
-      case "commitEdit":
-        if (!this.state.editingCell) return { handled: false };
-        this.commitEdit();
-        this.dismissClipboardOverlay();
-        return { handled: true };
-      case "doubleClickCell":
-        this.doubleClickCell(command.coord);
-        this.dismissClipboardOverlay();
-        return { handled: true };
-      case "handleFormulaAssistKey": {
-        const handled = this.handleFormulaAssistKey({ key: command.key });
-        if (handled && (command.key === "Enter" || command.key === "Tab")) {
-          this.dismissClipboardOverlay();
-        }
-        return { handled };
-      }
-      case "setEditorSelection": {
-        if (!this.state.editingCell) return { handled: false };
-        const end = command.end ?? command.start;
-        if (
-          this.state.editorSelectionStart === command.start
-          && this.state.editorSelectionEnd === end
-        ) {
-          return { handled: false };
-        }
-        this.setEditorSelection(
-          command.start,
-          end,
-          command.preserveFormulaAutocomplete === true,
-        );
-        this.dismissClipboardOverlay();
-        return { handled: true };
-      }
-      case "setFormulaAutocompleteIndex":
-        this.setFormulaAutocompleteIndex(command.index);
-        return { handled: true };
-      case "setFormulaSignatureOptionIndex":
-        this.setFormulaSignatureOptionIndex(command.index);
-        return { handled: true };
-      case "startEditing":
-        this.startEditing(command.initialValue);
-        this.dismissClipboardOverlay();
-        return { handled: true };
-      case "updateEditValue": {
-        if (!this.state.editingCell) {
-          if (!command.startIfNotEditing) return { handled: false };
-          this.startEditing(command.value);
-        } else {
-          this.setEditValue(command.value);
-        }
-        this.setEditorSelection(
-          command.selectionStart,
-          command.selectionEnd ?? command.selectionStart,
-          true,
-        );
-        this.setFormulaAutocompleteIndex(0);
-        this.dismissClipboardOverlay();
-        return { handled: true };
-      }
-    }
+    return this.editor.applyFormulaSignatureOption(value);
   }
 
   executeEditorCommand(command: SpreadsheetEditorCommand): SpreadsheetEditorCommandResult {
@@ -3940,36 +1674,14 @@ export class SpreadsheetSession {
    * Enters edit mode for the active cell, optionally replacing its initial value.
    */
   startEditing(initialValue?: string): void {
-    const { activeCell } = this.state.selection;
-    const sheet = this.engine.getSheet(this.state.activeSheetId);
-    const cell = sheet?.cells[cellKey(activeCell.row, activeCell.col)];
-    const value = initialValue ?? getLocalizedCellEditorInput(
-      cell,
-      this.engine.getLocale(),
-      this.engine.getDateOrderPreference(),
-      this.engine.getSettings().decimalSeparator,
-      this.engine.getFunctionLanguage(),
-      this.engine.getFormulaFunctionRegistry(),
-    );
-
-    this.set({
-      editingCell: activeCell,
-      editingSheetId: this.state.activeSheetId,
-      editValue: value,
-      editCursorPos: value.length,
-      ...this.resetFormulaRefState(),
-      ...this.resetFormulaAssistState(),
-      editorSelectionStart: value.length,
-      editorSelectionEnd: value.length,
-    });
+    this.editor.startEditing(initialValue);
   }
 
   /**
    * Focuses the editor selection, defaulting to the current cursor position.
    */
   focusEditor(start?: number, end?: number): void {
-    const fallback = this.state.editCursorPos;
-    this.setEditorSelectionState(start ?? fallback, end ?? start ?? fallback);
+    this.editor.focusEditor(start, end);
   }
 
   /**
@@ -3980,162 +1692,70 @@ export class SpreadsheetSession {
     end: number = start,
     preserveFormulaAutocomplete = false,
   ): void {
-    if (!this.state.editingCell) return;
-    this.setEditorSelectionState(start, end, preserveFormulaAutocomplete);
+    this.editor.setEditorSelection(start, end, preserveFormulaAutocomplete);
   }
 
   /**
    * Replaces the current edit buffer value.
    */
   setEditValue(value: string): void {
-    if (!this.state.editingCell) return;
-
-    if (this.state.formulaRefAnchor) {
-      this.finishFormulaRef();
-    }
-
-    const nextEnd = Math.min(this.state.editorSelectionEnd, value.length);
-    const nextStart = Math.min(this.state.editorSelectionStart, nextEnd);
-    this.set({
-      editValue: value,
-      editorSelectionStart: nextStart,
-      editorSelectionEnd: nextEnd,
-      editCursorPos: nextEnd,
-      ...this.resetFormulaAssistState(),
-    });
+    this.editor.setEditValue(value);
   }
 
   /**
    * Inserts text at the current editor selection, starting an edit if needed.
    */
   insertText(text: string): void {
-    if (!this.state.editingCell) {
-      this.startEditing(text);
-      return;
-    }
-
-    if (this.state.formulaRefAnchor) {
-      this.finishFormulaRef();
-    }
-
-    const { start, end } = this.clampSelection(
-      this.state.editorSelectionStart,
-      this.state.editorSelectionEnd,
-    );
-    const nextValue =
-      this.state.editValue.slice(0, start) +
-      text +
-      this.state.editValue.slice(end);
-    const nextPos = start + text.length;
-
-    this.set({
-      editValue: nextValue,
-      editorSelectionStart: nextPos,
-      editorSelectionEnd: nextPos,
-      editCursorPos: nextPos,
-      ...this.resetFormulaAssistState(),
-    });
+    this.editor.insertText(text);
   }
 
   /**
    * Commits the current edit buffer into the backing document.
    */
   commitEdit(): void {
-    const { editingCell, editValue, editingSheetId, activeSheetId } = this.state;
-    if (!editingCell) return;
-
-    if (this.state.formulaRefAnchor) {
-      this.finishFormulaRef();
-    }
-
-    const targetSheetId = editingSheetId ?? activeSheetId;
-    this.withDocumentHistory(() => {
-      this.engine.setCellInput(targetSheetId, editingCell.row, editingCell.col, editValue);
-    });
-
-    this.setSelectionFocus(editingCell, targetSheetId);
-    this.set({
-      ...this.resetEditingState(targetSheetId),
-      selection: this.buildSelectionState(editingCell, editingCell, targetSheetId),
-    });
+    this.editor.commitEdit();
   }
 
   /**
    * Commits the current edit and then moves the active cell by the provided offset.
    */
   commitEditAndMove(dRow: number, dCol: number): void {
-    if (!this.state.editingCell) return;
-    this.commitEdit();
-    if (dRow === 0 && dCol !== 0 && this.tabWithinActiveTable(dCol < 0)) {
-      return;
-    }
-    this.moveActiveCellBy(dRow, dCol);
+    this.editor.commitEditAndMove(dRow, dCol);
   }
 
   /**
    * Abandons the current edit and restores non-editing session state.
    */
   cancelEdit(): void {
-    const targetSheetId = this.state.editingSheetId ?? this.state.activeSheetId;
-    this.set(this.resetEditingState(targetSheetId));
+    this.editor.cancelEdit();
   }
 
   /**
    * Moves the active cell and collapses the selection to that coordinate.
    */
   setActiveCell(coord: CellCoord): void {
-    const nextActiveCell = this.setSelectionFocus(coord);
-    const selection = this.buildSelectionState(nextActiveCell, nextActiveCell);
-    this.set({
-      selection,
-      editingCell: null,
-      editorSelectionStart: 0,
-      editorSelectionEnd: 0,
-      ...this.resetFormulaAssistState(),
-    });
+    this.selection.setActiveCell(coord);
   }
 
   /**
    * Replaces the current selection with a single range.
    */
   setSelection(anchor: CellCoord, extent: CellCoord): void {
-    this.setSelectionFocus(extent);
-    const selection = this.buildSelectionState(anchor, extent);
-    this.set({
-      selection,
-    });
+    this.selection.setRange(anchor, extent);
   }
 
   /**
    * Appends a new selection range without discarding the existing ones.
    */
   addSelectionRange(anchor: CellCoord, extent: CellCoord = anchor): void {
-    this.setSelectionFocus(extent);
-    const { activeCell, range } = this.buildSelectionRange(anchor, extent);
-    const ranges = this.state.selection.ranges;
-    const nextRanges = ranges.some((existing) => this.rangesEqual(existing, range))
-      ? ranges
-      : [...ranges, range];
-
-    this.set({
-      selection: {
-        activeCell,
-        ranges: nextRanges,
-      },
-    });
+    this.selection.addRange(anchor, extent);
   }
 
   /**
    * Selects every visible spreadsheet cell from the grid headers.
    */
   selectAllHeaders(rows: number, cols: number): boolean {
-    if (!this.prepareHeaderSelection()) return false;
-
-    this.setSelection(
-      { row: 0, col: 0 },
-      { row: rows - 1, col: cols - 1 },
-    );
-    return true;
+    return this.selection.selectAllHeaders(rows, cols);
   }
 
   /**
@@ -4147,27 +1767,7 @@ export class SpreadsheetSession {
     shift = false,
     additive = false,
   ): boolean {
-    if (!this.prepareHeaderSelection()) return false;
-
-    if (shift) {
-      const anchorCol = this.state.selection.activeCell.col;
-      this.setSelection(
-        { row: 0, col: anchorCol },
-        { row: rows - 1, col },
-      );
-    } else if (additive) {
-      this.addSelectionRange(
-        { row: 0, col },
-        { row: rows - 1, col },
-      );
-    } else {
-      this.setSelection(
-        { row: 0, col },
-        { row: rows - 1, col },
-      );
-    }
-
-    return true;
+    return this.selection.selectColumnHeader(col, rows, shift, additive);
   }
 
   /**
@@ -4179,143 +1779,57 @@ export class SpreadsheetSession {
     shift = false,
     additive = false,
   ): boolean {
-    if (!this.prepareHeaderSelection()) return false;
-
-    if (shift) {
-      const anchorRow = this.state.selection.activeCell.row;
-      this.setSelection(
-        { row: anchorRow, col: 0 },
-        { row, col: cols - 1 },
-      );
-    } else if (additive) {
-      this.addSelectionRange(
-        { row, col: 0 },
-        { row, col: cols - 1 },
-      );
-    } else {
-      this.setSelection(
-        { row, col: 0 },
-        { row, col: cols - 1 },
-      );
-    }
-
-    return true;
+    return this.selection.selectRowHeader(row, cols, shift, additive);
   }
 
   /**
    * Extends the active column-header selection during header drag.
    */
   extendColumnHeaderSelection(col: number, rows: number): boolean {
-    if (!this.prepareHeaderSelection()) return false;
-
-    this.extendSelection({ row: rows - 1, col });
-    return true;
+    return this.selection.extendColumnHeaderSelection(col, rows);
   }
 
   /**
    * Extends the active row-header selection during header drag.
    */
   extendRowHeaderSelection(row: number, cols: number): boolean {
-    if (!this.prepareHeaderSelection()) return false;
-
-    this.extendSelection({ row, col: cols - 1 });
-    return true;
+    return this.selection.extendRowHeaderSelection(row, cols);
   }
 
   /**
    * Ensures a column context menu opens with the clicked column selected.
    */
   prepareColumnHeaderContextMenuSelection(col: number, rows: number): boolean {
-    if (this.state.editingCell || this.isFormulaMode()) {
-      return false;
-    }
-
-    if (!this.isSelectionWholeColumn(this.state.selection, col, rows)) {
-      return this.selectColumnHeader(col, rows, false, false);
-    }
-
-    return true;
+    return this.selection.prepareColumnHeaderContextMenuSelection(col, rows);
   }
 
   /**
    * Ensures a row context menu opens with the clicked row selected.
    */
   prepareRowHeaderContextMenuSelection(row: number, cols: number): boolean {
-    if (this.state.editingCell || this.isFormulaMode()) {
-      return false;
-    }
-
-    if (!this.isSelectionWholeRow(this.state.selection, row, cols)) {
-      return this.selectRowHeader(row, cols, false, false);
-    }
-
-    return true;
+    return this.selection.prepareRowHeaderContextMenuSelection(row, cols);
   }
 
   /**
    * Ensures a body context menu opens with the target cell represented.
    */
   prepareBodyContextMenuSelection(coord: CellCoord, selected: boolean): boolean {
-    if (this.state.editingCell || this.isFormulaMode()) {
-      return false;
-    }
-
-    if (!selected) {
-      this.setActiveCell(coord);
-    }
-    return true;
+    return this.selection.prepareBodyContextMenuSelection(coord, selected);
   }
 
   /**
    * Selects a table hit-test range from the renderer/runtime.
    */
   selectTableRange(bounds: RectBounds, additive = false): boolean {
-    if (this.isFormulaMode()) return false;
-
-    if (this.state.editingCell) {
-      this.commitEdit();
-    }
-
-    if (additive) {
-      this.addSelectionRange(bounds.topLeft, bounds.bottomRight);
-    } else {
-      this.setSelection(bounds.topLeft, bounds.bottomRight);
-    }
-    return true;
+    return this.selection.selectTableRange(bounds, additive);
   }
 
   defineNamedRange(name: string): boolean {
-    if (this.state.selection.ranges.length !== 1) return false;
-
-    const bounds = getSelectionBounds(this.state.selection);
-    const existing = this.engine.getNamedRange(name);
-    const matchesExistingTarget = existing
-      && existing.sheetId === this.state.activeSheetId
-      && existing.start.row === bounds.topLeft.row
-      && existing.start.col === bounds.topLeft.col
-      && existing.end.row === bounds.bottomRight.row
-      && existing.end.col === bounds.bottomRight.col;
-
-    if (existing && !matchesExistingTarget) {
-      return false;
-    }
-
-    return this.engine.defineNamedRange(name, {
-      sheetId: this.state.activeSheetId,
-      start: bounds.topLeft,
-      end: bounds.bottomRight,
-    });
+    return this.goTo.defineNamedRange(name);
   }
 
   selectNamedRange(name: string): boolean {
-    const namedRange = this.engine.getNamedRange(name);
-    if (!namedRange || !this.engine.getSheet(namedRange.sheetId)) return false;
-
-    if (this.state.activeSheetId !== namedRange.sheetId) {
-      this.setActiveSheet(namedRange.sheetId);
-    }
-    this.setSelection(namedRange.start, namedRange.end);
-    return true;
+    return this.goTo.goTo(name).ok;
   }
 
   /**
@@ -4325,15 +1839,7 @@ export class SpreadsheetSession {
   createTableFromSelection(
     options: CreateSpreadsheetTableOptions = {},
   ): SpreadsheetTable | null {
-    if (this.state.selection.ranges.length !== 1) return null;
-
-    const selectionBounds = normalizeBounds(getSelectionBounds(this.state.selection));
-    const bounds = isSingleCellBounds(selectionBounds)
-      ? this.engine.getCurrentRegion(this.state.activeSheetId, this.state.selection.activeCell)
-      : selectionBounds;
-    if (!bounds) return null;
-
-    return this.createTableFromBounds(this.state.activeSheetId, bounds, options);
+    return this.tables.createFromSelection(options);
   }
 
   /**
@@ -4342,31 +1848,14 @@ export class SpreadsheetSession {
   createTableFromCurrentRegion(
     options: CreateSpreadsheetTableOptions = {},
   ): SpreadsheetTable | null {
-    const bounds = this.engine.getCurrentRegion(
-      this.state.activeSheetId,
-      this.state.selection.activeCell,
-    );
-    if (!bounds) return null;
-
-    return this.createTableFromBounds(this.state.activeSheetId, bounds, options);
+    return this.tables.createFromCurrentRegion(options);
   }
 
   /**
    * Returns the Excel-style absolute reference used to prefill Create Table.
    */
   getCreateTableRangeLabel(): string {
-    const selectionBounds = this.state.selection.ranges.length === 1
-      ? normalizeBounds(getSelectionBounds(this.state.selection))
-      : null;
-    const bounds = selectionBounds && isSingleCellBounds(selectionBounds)
-      ? this.engine.getCurrentRegion(this.state.activeSheetId, this.state.selection.activeCell)
-      : selectionBounds;
-    const fallback = {
-      topLeft: { ...this.state.selection.activeCell },
-      bottomRight: { ...this.state.selection.activeCell },
-    };
-
-    return `=${formatAbsoluteRangeLabel(bounds ?? fallback)}`;
+    return this.tables.getCreateRangeLabel();
   }
 
   /**
@@ -4376,68 +1865,23 @@ export class SpreadsheetSession {
     input: string,
     options: CreateSpreadsheetTableOptions = {},
   ): SpreadsheetCreateTableResult {
-    const target = this.engine.resolveGoToTarget(
-      stripFormulaPrefix(input),
-      this.state.activeSheetId,
-    );
-    if (!target.ok) return target;
-    if (target.target.kind === "special") {
-      return { ok: false, code: "invalidReference" };
-    }
-
-    const table = this.createTableFromBounds(
-      target.target.sheetId,
-      normalizeBounds(target.target.range),
-      options,
-    );
-    if (!table) return { ok: false, code: "invalidTableRange" };
-
-    return { ok: true, table };
+    return this.tables.createFromReference(input, options);
   }
 
   executeCreateTableCommand(command: SpreadsheetCreateTableCommand): SpreadsheetCreateTableResult {
-    switch (command.kind) {
-      case "createTableFromReference":
-        return this.createTableFromReference(command.reference, {
-          hasHeaders: command.hasHeaders,
-        });
-    }
+    return this.tables.executeCreateCommand(command);
   }
 
   dispatchCreateTableCommand(command: unknown): SpreadsheetCreateTableResult {
-    if (!isSpreadsheetCreateTableCommand(command)) {
-      return { ok: false, code: "invalidReference" };
-    }
-
-    const result = this.executeCreateTableCommand(command);
-    if (result.ok) {
-      this.dismissClipboardOverlay();
-    }
-    return result;
+    return this.tables.dispatchCreateCommand(command);
   }
 
   resizeTable(tableIdOrName: string, bounds: RectBounds): SpreadsheetTable | null {
-    const tableBounds = normalizeBounds(bounds);
-    const table = this.withDocumentHistoryResult(
-      () => this.engine.resizeTable(tableIdOrName, tableBounds),
-      (resized) => resized !== null,
-    );
-    if (!table) return null;
-
-    this.setSelectionFocus(tableBounds.topLeft, table.sheetId);
-    this.set({
-      activeSheetId: table.sheetId,
-      selection: this.buildSelectionState(tableBounds.topLeft, tableBounds.bottomRight, table.sheetId),
-      ...this.resetEditingState(table.sheetId),
-    });
-    return table;
+    return this.tables.resize(tableIdOrName, bounds);
   }
 
   setTableTotalRow(tableIdOrName: string, showTotals: boolean): SpreadsheetTable | null {
-    return this.withDocumentHistoryResult(
-      () => this.engine.setTableTotalRow(tableIdOrName, showTotals),
-      (table) => table !== null,
-    );
+    return this.tables.setTotalRow(tableIdOrName, showTotals);
   }
 
   setTableColumnTotal(
@@ -4445,292 +1889,114 @@ export class SpreadsheetSession {
     columnIdOrIndex: string | number,
     totalFunction: SpreadsheetTableTotalFunction,
   ): SpreadsheetTable | null {
-    return this.withDocumentHistoryResult(
-      () => this.engine.setTableColumnTotal(tableIdOrName, columnIdOrIndex, totalFunction),
-      (table) => table !== null,
-    );
+    return this.tables.setColumnTotal(tableIdOrName, columnIdOrIndex, totalFunction);
   }
 
   executeTableStructureCommand(
     command: SpreadsheetTableStructureCommand,
   ): SpreadsheetTable | null {
-    switch (command.kind) {
-      case "resizeTable":
-        return this.resizeTable(command.tableId, command.bounds);
-      case "setTableColumnTotal":
-        return this.setTableColumnTotal(
-          command.tableId,
-          command.columnIdOrIndex,
-          command.totalFunction,
-        );
-    }
+    return this.tables.executeStructureCommand(command);
   }
 
   dispatchTableStructureCommand(
     command: SpreadsheetTableStructureCommand,
   ): SpreadsheetTable | null {
-    const table = this.executeTableStructureCommand(command);
-    if (table) {
-      this.dismissClipboardOverlay();
-    }
-    return table;
+    return this.tables.dispatchStructureCommand(command);
   }
 
   executeTableTotalRowCommand(command: SpreadsheetTableTotalRowCommand): SpreadsheetTable | null {
-    switch (command.kind) {
-      case "setTableColumnTotal":
-        return this.setTableColumnTotal(
-          command.tableId,
-          command.columnIndex,
-          command.totalFunction,
-        );
-    }
+    return this.tables.executeTotalRowCommand(command);
   }
 
   dispatchTableTotalRowCommand(command: SpreadsheetTableTotalRowCommand): boolean {
-    const table = this.executeTableTotalRowCommand(command);
-    if (table) {
-      this.dismissClipboardOverlay();
-    }
-    return table !== null;
+    return this.tables.dispatchTotalRowCommand(command);
   }
 
   getTableTotalRowCommandModel(
     tableId: string,
     columnIndex: number,
   ): SpreadsheetTableTotalRowCommandModel {
-    return {
-      createSetTotalCommand: (totalFunction) => ({
-        kind: "setTableColumnTotal",
-        tableId,
-        columnIndex,
-        totalFunction,
-      }),
-      dispatchCommand: (command) => this.dispatchTableTotalRowCommand(command),
-    };
+    return this.tables.getTotalRowCommandModel(tableId, columnIndex);
   }
 
   setTableStyleOptions(
     tableIdOrName: string,
     options: Partial<SpreadsheetTableStyleOptions>,
   ): SpreadsheetTable | null {
-    return this.withDocumentHistoryResult(
-      () => this.engine.setTableStyleOptions(tableIdOrName, options),
-      (table) => table !== null,
-    );
+    return this.tables.setStyleOptions(tableIdOrName, options);
   }
 
   executeToolbarTableCommand(command: SpreadsheetToolbarTableCommand): boolean {
-    switch (command.kind) {
-      case "removeTable":
-        return this.removeTable(command.tableId);
-      case "removeTableDuplicates":
-        return this.removeTableDuplicates(command.tableId, command.columnIndexes) !== null;
-      case "renameTable":
-        return this.renameTable(command.tableId, command.name);
-      case "setTableStyleOption":
-        return this.setTableStyleOptions(command.tableId, {
-          [command.option]: command.value,
-        }) !== null;
-      case "setTableTotalRow":
-        return this.setTableTotalRow(command.tableId, command.value) !== null;
-      case "sortTableByColumns":
-        return this.sortTableByColumns(command.tableId, command.sortKeys) !== null;
-    }
+    return this.tables.executeToolbarCommand(command);
   }
 
   dispatchToolbarTableCommand(command: unknown): boolean {
-    if (!isSpreadsheetToolbarTableCommand(command)) return false;
-
-    const changed = this.executeToolbarTableCommand(command);
-    if (changed) {
-      this.dismissClipboardOverlay();
-    }
-    return changed;
+    return this.tables.dispatchToolbarCommand(command);
   }
 
   renameTable(tableIdOrName: string, name: string): boolean {
-    return this.withDocumentHistoryResult(
-      () => this.engine.renameTable(tableIdOrName, name),
-      (renamed) => renamed,
-    );
+    return this.tables.rename(tableIdOrName, name);
   }
 
   removeTable(tableIdOrName: string): boolean {
-    return this.withDocumentHistoryResult(
-      () => this.engine.removeTable(tableIdOrName),
-      (removed) => removed,
-    );
+    return this.tables.remove(tableIdOrName);
   }
 
   removeTableDuplicates(
     tableIdOrName: string,
     columnIndexes: readonly number[],
   ): SpreadsheetTableRemoveDuplicatesResult | null {
-    const result = this.withDocumentHistoryResult(
-      () => this.engine.removeTableDuplicates(tableIdOrName, columnIndexes),
-      (removed) => !!removed && removed.removedRowCount > 0,
-    );
-    if (!result || result.removedRowCount <= 0) return result;
-
-    const bounds = getSpreadsheetTableVisibleBounds(result.table)
-      ?? getSpreadsheetTableBounds(result.table);
-    this.setSelectionFocus(bounds.topLeft, result.table.sheetId);
-    this.set({
-      activeSheetId: result.table.sheetId,
-      selection: this.buildSelectionState(bounds.topLeft, bounds.bottomRight, result.table.sheetId),
-      ...this.resetEditingState(result.table.sheetId),
-    });
-    return result;
+    return this.tables.removeDuplicates(tableIdOrName, columnIndexes);
   }
 
   sortTableByColumns(
     tableIdOrName: string,
     sortKeys: readonly SpreadsheetTableSortKey[],
   ): SpreadsheetTableSortResult | null {
-    const result = this.withDocumentHistoryResult(
-      () => this.engine.sortTableByColumns(tableIdOrName, sortKeys),
-      (sorted) => !!sorted && (sorted.rowOrderChanged || sorted.sortStateChanged),
-    );
-    if (!result) return null;
-
-    const bounds = getSpreadsheetTableVisibleBounds(result.table)
-      ?? getSpreadsheetTableBounds(result.table);
-    this.setSelectionFocus(bounds.topLeft, result.table.sheetId);
-    this.set({
-      activeSheetId: result.table.sheetId,
-      selection: this.buildSelectionState(bounds.topLeft, bounds.bottomRight, result.table.sheetId),
-      ...this.resetEditingState(result.table.sheetId),
-    });
-    return result;
+    return this.tables.sortByColumns(tableIdOrName, sortKeys);
   }
 
   canEditActiveTableRows(): boolean {
-    return this.getActiveTableBodyRowContext() !== null;
+    return this.tables.canEditActiveRows();
   }
 
   canEditActiveTableColumns(): boolean {
-    return this.getActiveTableColumnContext() !== null;
+    return this.tables.canEditActiveColumns();
   }
 
   insertTableRowsAbove(): boolean {
-    const context = this.getActiveTableBodyRowContext();
-    if (!context) return false;
-
-    const table = this.withDocumentHistoryResult(
-      () => this.engine.insertTableRows(context.table.id, context.rowIndex, context.rowCount),
-      (updated) => updated !== null,
-    );
-    if (!table) return false;
-
-    this.selectTableRows(table, context.bodyStartRow + context.rowIndex, context.rowCount);
-    return true;
+    return this.tables.insertRowsAbove();
   }
 
   insertTableRowsBelow(): boolean {
-    const context = this.getActiveTableBodyRowContext();
-    if (!context) return false;
-
-    const insertIndex = context.rowIndex + context.rowCount;
-    const table = this.withDocumentHistoryResult(
-      () => this.engine.insertTableRows(context.table.id, insertIndex, context.rowCount),
-      (updated) => updated !== null,
-    );
-    if (!table) return false;
-
-    this.selectTableRows(table, context.bodyStartRow + insertIndex, context.rowCount);
-    return true;
+    return this.tables.insertRowsBelow();
   }
 
   deleteTableRows(): boolean {
-    const context = this.getActiveTableBodyRowContext();
-    if (!context) return false;
-
-    const table = this.withDocumentHistoryResult(
-      () => this.engine.deleteTableRows(context.table.id, context.rowIndex, context.rowCount),
-      (updated) => updated !== null,
-    );
-    if (!table) return false;
-
-    const nextBodyBounds = getSpreadsheetTableDataBodyBounds(table);
-    const targetRow = nextBodyBounds
-      ? Math.min(context.bodyStartRow + context.rowIndex, nextBodyBounds.bottomRight.row)
-      : getSpreadsheetTableBounds(table).topLeft.row;
-    this.selectTableRows(table, targetRow, 1);
-    return true;
+    return this.tables.deleteRows();
   }
 
   insertTableColumnsLeft(): boolean {
-    const context = this.getActiveTableColumnContext();
-    if (!context) return false;
-
-    const table = this.withDocumentHistoryResult(
-      () => this.engine.insertTableColumns(context.table.id, context.columnIndex, context.columnCount),
-      (updated) => updated !== null,
-    );
-    if (!table) return false;
-
-    this.selectTableColumns(table, context.columnIndex, context.columnCount);
-    return true;
+    return this.tables.insertColumnsLeft();
   }
 
   insertTableColumnsRight(): boolean {
-    const context = this.getActiveTableColumnContext();
-    if (!context) return false;
-
-    const insertIndex = context.columnIndex + context.columnCount;
-    const table = this.withDocumentHistoryResult(
-      () => this.engine.insertTableColumns(context.table.id, insertIndex, context.columnCount),
-      (updated) => updated !== null,
-    );
-    if (!table) return false;
-
-    this.selectTableColumns(table, insertIndex, context.columnCount);
-    return true;
+    return this.tables.insertColumnsRight();
   }
 
   deleteTableColumns(): boolean {
-    const context = this.getActiveTableColumnContext();
-    if (!context) return false;
-
-    const table = this.withDocumentHistoryResult(
-      () => this.engine.deleteTableColumns(context.table.id, context.columnIndex, context.columnCount),
-      (updated) => updated !== null,
-    );
-    if (!table) return false;
-
-    const tableBounds = getSpreadsheetTableBounds(table);
-    const nextColumnCount = tableBounds.bottomRight.col - tableBounds.topLeft.col + 1;
-    this.selectTableColumns(table, Math.min(context.columnIndex, nextColumnCount - 1), 1);
-    return true;
+    return this.tables.deleteColumns();
   }
 
   /**
    * Returns recent Go To targets for the current edit session.
    */
   getRecentGoToTargets(): string[] {
-    return [...this.state.recentGoToTargets];
+    return this.goTo.getRecentTargets();
   }
 
   getGoToDialogViewModel(): SpreadsheetGoToDialogViewModel {
-    const { namedRanges } = this.engine.getState();
-
-    return {
-      namedRangeNames: Object.values(namedRanges)
-        .map((namedRange) => namedRange.name)
-        .sort((left, right) => left.localeCompare(right)),
-      recentTargets: this.getRecentGoToTargets(),
-    };
-  }
-
-  /**
-   * Resolves a Go To target and moves the active selection to it.
-   */
-  private goToTarget(input: string): SpreadsheetGoToResult {
-    const result = this.engine.resolveGoToTarget(input, this.state.activeSheetId);
-    if (!result.ok) return result;
-
-    return this.applyGoToTarget(result.target);
+    return this.goTo.getDialogModel();
   }
 
   executeGoToCommand(command: SpreadsheetGoToCommand): SpreadsheetGoToResult {
@@ -4742,21 +2008,7 @@ export class SpreadsheetSession {
   }
 
   commitNameBoxValue(value: string): SpreadsheetNameBoxCommitResult {
-    const target = value.trim();
-    if (target === "" || target === this.getSelectionNameBoxLabel()) {
-      return { ok: true, mode: "noop" };
-    }
-
-    const goToResult = this.goTo.goTo(target);
-    if (goToResult.ok) {
-      return { ok: true, mode: "goTo" };
-    }
-
-    if (this.defineNamedRange(target)) {
-      return { ok: true, mode: "defineNamedRange" };
-    }
-
-    return { ok: false, code: goToResult.code };
+    return this.goTo.commitNameBoxValue(value);
   }
 
   executeNameBoxCommand(command: SpreadsheetNameBoxCommand): SpreadsheetNameBoxCommitResult {
@@ -4771,10 +2023,7 @@ export class SpreadsheetSession {
    * Returns all Find matches in the active sheet or workbook without changing selection.
    */
   findAll(options: SpreadsheetFindSessionOptions): SpreadsheetFindMatch[] {
-    return this.engine.findCells({
-      ...options,
-      sheetId: this.state.activeSheetId,
-    });
+    return this.find.findAll(options);
   }
 
   dispatchFindDialogCommand<T extends SpreadsheetFindDialogCommand>(
@@ -4787,124 +2036,14 @@ export class SpreadsheetSession {
    * Runs Excel-like Find Next from the active cell and selects the next match.
    */
   findNext(options: SpreadsheetFindSessionOptions): SpreadsheetFindNextResult {
-    const { activeCell } = this.state.selection;
-    const result = this.engine.findNextCell({
-      ...options,
-      sheetId: this.state.activeSheetId,
-      startAfter: {
-        sheetId: this.state.activeSheetId,
-        row: activeCell.row,
-        col: activeCell.col,
-      },
-    });
-    if (!result.ok) return result;
-
-    this.selectFindMatch(result.match);
-
-    return result;
-  }
-
-  private createReplaceCellWrite(match: SpreadsheetFindMatch, input: string): CellWrite | null {
-    const sheet = this.engine.getState().sheets[match.sheetId];
-    const cell = sheet?.cells[cellKey(match.row, match.col)];
-    if (!cell) return null;
-
-    if (input.trim() === "") {
-      return {
-        kind: "clear-input",
-        sheetId: match.sheetId,
-        row: match.row,
-        col: match.col,
-      };
-    }
-
-    return {
-      kind: "input",
-      sheetId: match.sheetId,
-      row: match.row,
-      col: match.col,
-      input,
-      format: cell.format,
-    };
-  }
-
-  private findCurrentReplaceMatch(
-    match: SpreadsheetFindMatch,
-    options: Omit<SpreadsheetReplaceSessionOptions, "replacement">,
-  ): SpreadsheetFindMatch | null {
-    return this.engine.findCells({
-      ...options,
-      lookIn: "formulas",
-      sheetId: match.sheetId,
-      within: "sheet",
-      range: {
-        start: { row: match.row, col: match.col },
-        end: { row: match.row, col: match.col },
-      },
-    })[0] ?? null;
-  }
-
-  private replaceResolvedMatch(
-    match: SpreadsheetFindMatch,
-    options: Omit<SpreadsheetReplaceSessionOptions, "replacement">,
-    replacement: string,
-  ): SpreadsheetReplaceResult {
-    const replacementResult = replaceSpreadsheetFindText(
-      match.text,
-      options.query,
-      replacement,
-      {
-        matchCase: options.matchCase,
-        matchEntireCell: options.matchEntireCell,
-      },
-    );
-    if (!replacementResult || replacementResult.count === 0) {
-      this.selectFindMatch(match);
-      return {
-        ok: true,
-        match,
-        replacementCount: 0,
-      };
-    }
-
-    const write = this.createReplaceCellWrite(match, replacementResult.text);
-    const replacementCount = this.withDocumentHistoryResult(
-      () => {
-        if (!write) return 0;
-        this.engine.writeCells([write]);
-        return replacementResult.count;
-      },
-      (count) => count > 0,
-    );
-
-    this.selectFindMatch(match);
-
-    return {
-      ok: true,
-      match,
-      replacementCount,
-    };
+    return this.find.findNext(options);
   }
 
   /**
    * Replaces the next match in cell contents/formulas and records it as one undoable edit.
    */
   replaceNext(options: SpreadsheetReplaceSessionOptions): SpreadsheetReplaceResult {
-    const { replacement, ...findOptions } = options;
-    const { activeCell } = this.state.selection;
-    const result = this.engine.findNextCell({
-      ...findOptions,
-      lookIn: "formulas",
-      sheetId: this.state.activeSheetId,
-      startAfter: {
-        sheetId: this.state.activeSheetId,
-        row: activeCell.row,
-        col: activeCell.col,
-      },
-    });
-    if (!result.ok) return result;
-
-    return this.replaceResolvedMatch(result.match, findOptions, replacement);
+    return this.find.replaceNext(options);
   }
 
   /**
@@ -4914,93 +2053,21 @@ export class SpreadsheetSession {
     match: SpreadsheetFindMatch,
     options: SpreadsheetReplaceSessionOptions,
   ): SpreadsheetReplaceResult {
-    const { replacement, ...findOptions } = options;
-    if (findOptions.query === "") return { ok: false, code: "empty" };
-
-    const currentMatch = this.findCurrentReplaceMatch(match, findOptions);
-    if (!currentMatch) return { ok: false, code: "noMatch" };
-
-    return this.replaceResolvedMatch(currentMatch, findOptions, replacement);
+    return this.find.replaceMatch(match, options);
   }
 
   /**
    * Replaces all matches in cell contents/formulas and records the batch as one undoable edit.
    */
   replaceAll(options: SpreadsheetReplaceSessionOptions): SpreadsheetReplaceAllResult {
-    const { replacement, ...findOptions } = options;
-    if (findOptions.query === "") return { ok: false, code: "empty" };
-
-    const matches = this.engine.findCells({
-      ...findOptions,
-      lookIn: "formulas",
-      sheetId: this.state.activeSheetId,
-    });
-    if (matches.length === 0) return { ok: false, code: "noMatch" };
-
-    const writes: CellWrite[] = [];
-    let replacementCount = 0;
-    for (const match of matches) {
-      const replacementResult = replaceSpreadsheetFindText(
-        match.text,
-        findOptions.query,
-        replacement,
-        {
-          matchCase: findOptions.matchCase,
-          matchEntireCell: findOptions.matchEntireCell,
-          replaceAllOccurrences: true,
-        },
-      );
-      if (!replacementResult || replacementResult.count === 0) continue;
-
-      const write = this.createReplaceCellWrite(match, replacementResult.text);
-      if (!write) continue;
-
-      writes.push(write);
-      replacementCount += replacementResult.count;
-    }
-
-    const appliedCount = this.withDocumentHistoryResult(
-      () => {
-        if (writes.length > 0) {
-          this.engine.writeCells(writes);
-        }
-        return replacementCount;
-      },
-      (count) => count > 0,
-    );
-
-    return {
-      ok: true,
-      replacementCount: appliedCount,
-    };
+    return this.find.replaceAll(options);
   }
 
   /**
    * Selects a previously returned Find match without treating it as a Go To history entry.
    */
   selectFindMatch(match: SpreadsheetFindMatch): boolean {
-    const document = this.engine.getState();
-    if (!document.sheets[match.sheetId]) return false;
-    if (
-      !Number.isInteger(match.row)
-      || !Number.isInteger(match.col)
-      || match.row < 0
-      || match.col < 0
-      || match.row >= document.config.rows
-      || match.col >= document.config.cols
-    ) {
-      return false;
-    }
-
-    const coord = { row: match.row, col: match.col };
-    const selection = this.buildSelectionState(coord, coord, match.sheetId);
-    this.selectionFocus = selection.activeCell;
-    this.set({
-      ...this.resetEditingState(match.sheetId),
-      selection,
-    });
-
-    return true;
+    return this.find.selectMatch(match);
   }
 
   /**
@@ -5010,134 +2077,35 @@ export class SpreadsheetSession {
     kind: SpreadsheetGoToSpecialKind,
     options?: SpreadsheetGoToSpecialOptions,
   ): SpreadsheetGoToResult {
-    const sheetId = this.state.activeSheetId;
-    const { activeCell } = this.state.selection;
-
-    if (kind === "currentRegion") {
-      const region = this.engine.getCurrentRegion(sheetId, activeCell);
-      if (!region) return { ok: false, code: "noCurrentRegion" };
-
-      return this.applyGoToTarget({
-        kind: "reference",
-        sheetId,
-        range: {
-          start: { ...region.topLeft },
-          end: { ...region.bottomRight },
-        },
-        label: this.getRangeReferenceLabel(region.topLeft, region.bottomRight),
-      });
-    }
-
-    if (kind === "lastCell") {
-      const cell = this.engine.getLastUsedCell(sheetId);
-      if (!cell) return { ok: false, code: "noUsedCell" };
-
-      return this.applyGoToTarget({
-        kind: "reference",
-        sheetId,
-        range: {
-          start: { ...cell },
-          end: { ...cell },
-        },
-        label: coordToLabel(cell),
-      });
-    }
-
-    if (kind === "visibleCellsOnly") {
-      const ranges = this.getGoToSpecialVisibleCellRanges(sheetId);
-      if (ranges.length === 0) {
-        return { ok: false, code: "noMatchingCells" };
-      }
-
-      return this.applyGoToTarget({
-        kind: "special",
-        sheetId,
-        ranges,
-        label: "Visible cells only",
-      });
-    }
-
-    if (!isSpecialCellPredicateKind(kind)) {
-      return { ok: false, code: "noMatchingCells" };
-    }
-
-    const ranges = this.getGoToSpecialCellRanges(sheetId, kind, options);
-    if (ranges.length === 0) {
-      return { ok: false, code: "noMatchingCells" };
-    }
-
-    return this.applyGoToTarget({
-      kind: "special",
-      sheetId,
-      ranges,
-      label: GO_TO_SPECIAL_CELL_LABELS[kind],
-    });
+    return this.goTo.goToSpecial(kind, options);
   }
 
   /**
    * Extends the last selection range to a new extent coordinate.
    */
   extendSelection(extent: CellCoord): void {
-    const lastRange = this.state.selection.ranges[this.state.selection.ranges.length - 1];
-    if (!lastRange) {
-      this.setSelection(extent, extent);
-      return;
-    }
-
-    this.setSelectionFocus(extent);
-    const { activeCell, range } = this.buildSelectionRange(lastRange.start, extent);
-    this.set({
-      selection: {
-        activeCell,
-        ranges: [...this.state.selection.ranges.slice(0, -1), range],
-      },
-    });
+    this.selection.extend(extent);
   }
 
   /**
    * Navigates the active cell or formula reference in the given direction.
    */
   navigate(direction: Direction, shift: boolean = false): void {
-    const [dRow, dCol] = DELTAS[direction];
-
-    if (this.state.editingCell && this.isFormulaMode() && this.isAtRefInsertPoint()) {
-      this.moveFormulaRef(dRow, dCol, shift);
-      return;
-    }
-
-    if (this.state.editingCell) return;
-
-    const { activeCell } = this.state.selection;
-    if (shift) {
-      this.extendSelection(this.getNavigatedCoord(this.selectionFocus, direction));
-    } else {
-      this.setActiveCell(this.getNavigatedCoord(activeCell, direction));
-    }
+    this.selection.navigate(direction, shift);
   }
 
   /**
    * Moves the active cell horizontally as if tabbing through the grid.
    */
   tab(shift: boolean = false): void {
-    if (this.tabWithinActiveTable(shift)) return;
-
-    this.moveActiveCellTo(
-      this.getNavigatedCoord(
-        this.state.selection.activeCell,
-        shift ? "left" : "right",
-      ),
-    );
+    this.selection.tab(shift);
   }
 
   /**
    * Handles Enter from the grid, either moving upward or entering edit mode.
    */
   enterFromGrid(shift: boolean = false): void {
-    if (shift) {
-      this.moveActiveCellBy(-1, 0);
-    } else if (!this.state.editingCell) {
-      this.startEditing();
-    }
+    this.selection.enterFromGrid(shift);
   }
 
   /**
@@ -5151,62 +2119,29 @@ export class SpreadsheetSession {
    * Clears the currently selected cells.
    */
   clearSelection(): void {
-    if (this.state.editingCell) return;
-    this.withDocumentHistory(() => {
-      this.engine.clearCells(this.state.activeSheetId, iterateSelection(this.state.selection));
-    });
+    this.toolbar.clearSelection();
   }
 
   /**
    * Clears cell contents and all formatting from the current selection.
    */
   clearSelectedAll(): void {
-    if (this.state.editingCell) return;
-    const { activeSheetId } = this.state;
-
-    this.withDocumentHistory(() => {
-      this.engine.clearCells(activeSheetId, iterateSelection(this.state.selection));
-      this.clearSelectedFormattingWithoutHistory(activeSheetId);
-    });
+    this.toolbar.clearSelectedAll();
   }
 
   executeToolbarClearCommand(command: SpreadsheetToolbarClearCommand): boolean {
-    if (this.state.editingCell) return false;
-
-    switch (command.kind) {
-      case "clearAll":
-        this.clearSelectedAll();
-        return true;
-      case "clearContent":
-        this.clearSelection();
-        return true;
-      case "clearFormatting":
-        this.clearSelectedFormatting();
-        return true;
-    }
+    return this.toolbar.executeClearCommand(command);
   }
 
   dispatchToolbarClearCommand(command: unknown): boolean {
-    if (!isSpreadsheetToolbarClearCommand(command)) return false;
-
-    const handled = this.executeToolbarClearCommand(command);
-    if (handled) {
-      this.dismissClipboardOverlay();
-    }
-    return handled;
+    return this.toolbar.dispatchClearCommand(command);
   }
 
   /**
    * Applies partial formatting to the current selection.
    */
   formatSelectedCells(format: Partial<CellFormat>): void {
-    this.withDocumentHistory(() => {
-      this.engine.formatCells(
-        this.state.activeSheetId,
-        iterateSelection(this.state.selection),
-        format,
-      );
-    });
+    this.toolbar.formatSelectedCells(format);
   }
 
   /**
@@ -5353,342 +2288,87 @@ export class SpreadsheetSession {
    * Clears all cell formatting and borders from the current selection while preserving content.
    */
   clearSelectedFormatting(): void {
-    const { activeSheetId } = this.state;
-    if (!this.hasSelectedFormattingToClear(activeSheetId)) return;
-
-    this.withDocumentHistory(() => {
-      this.clearSelectedFormattingWithoutHistory(activeSheetId);
-    });
-  }
-
-  private hasSelectedFormattingToClear(activeSheetId: string): boolean {
-    const sheet = this.engine.getSheet(activeSheetId);
-    if (!sheet) return false;
-
-    const selectedUnits = this.getSelectedCellUnits();
-    const hasCellFormatting = selectedUnits.some(({ anchor }) => {
-      const cell = this.engine.getCellData(activeSheetId, anchor.row, anchor.col);
-      return !!cell?.format;
-    });
-    const hasBorderFormatting = selectedUnits.some(({ bounds }) =>
-      ALL_BORDER_SIDES.some((side) =>
-        getBorderEdgeRefsForSide(side, bounds).some((edge) => (
-          !!sheet.borderEdges[createBorderEdgeKey(edge.axis, edge.line, edge.offset)]
-        )),
-      ),
-    );
-    const conditionalFormatRanges = normalizeConditionalFormatRangesForGrid(
-      this.state.selection.ranges,
-      this.engine.getState().config,
-    );
-    const hasConditionalFormatting = conditionalFormatRanges.length > 0
-      && doConditionalFormatRulesIntersectRanges(
-        sheet.conditionalFormats ?? [],
-        conditionalFormatRanges,
-      );
-
-    return hasCellFormatting || hasBorderFormatting || hasConditionalFormatting;
-  }
-
-  private clearSelectedFormattingWithoutHistory(activeSheetId: string): void {
-    const sheet = this.engine.getSheet(activeSheetId);
-    if (!sheet) return;
-
-    const selectedUnits = this.getSelectedCellUnits();
-    const formatPatches = selectedUnits.flatMap(({ anchor }) => {
-      const cell = this.engine.getCellData(activeSheetId, anchor.row, anchor.col);
-      return cell?.format
-        ? [{ coord: anchor, format: CLEAR_CELL_FORMAT }]
-        : [];
-    });
-    const borderPatches = selectedUnits.flatMap(({ bounds }) =>
-      ALL_BORDER_SIDES.flatMap((side) =>
-        getBorderEdgeRefsForSide(side, bounds).map((edge) => ({
-          key: createBorderEdgeKey(edge.axis, edge.line, edge.offset),
-          owner: getBorderEdgeOwnerForSide(side),
-          style: null,
-        })),
-      ),
-    );
-    const conditionalFormatRanges = normalizeConditionalFormatRangesForGrid(
-      this.state.selection.ranges,
-      this.engine.getState().config,
-    );
-    const shouldClearConditionalFormats = conditionalFormatRanges.length > 0
-      && doConditionalFormatRulesIntersectRanges(
-        sheet.conditionalFormats ?? [],
-        conditionalFormatRanges,
-      );
-
-    if (formatPatches.length > 0) {
-      this.engine.formatCellPatches(activeSheetId, formatPatches);
-    }
-    if (borderPatches.length > 0) {
-      this.engine.patchBorderEdges(activeSheetId, borderPatches);
-    }
-    if (shouldClearConditionalFormats) {
-      this.engine.clearConditionalFormatRulesInRanges(activeSheetId, conditionalFormatRanges);
-    }
+    this.toolbar.clearSelectedFormatting();
   }
 
   /**
    * Updates the pending border color used by future border applications.
    */
   setNextBorderColor(color: string): void {
-    this.set({ nextBorderColor: normalizeBorderColor(color) });
+    this.toolbar.setNextBorderColor(color);
   }
 
   /**
    * Updates the pending border width used by future border applications.
    */
   setNextBorderWidth(width: number): void {
-    this.set({ nextBorderWidth: normalizeBorderWidth(width) });
+    this.toolbar.setNextBorderWidth(width);
   }
 
   /**
    * Updates the pending border line style used by future border applications.
    */
   setNextBorderLineStyle(lineStyle: BorderLineStyle): void {
-    this.set({ nextBorderLineStyle: normalizeBorderLineStyle(lineStyle) });
+    this.toolbar.setNextBorderLineStyle(lineStyle);
   }
 
   /**
    * Applies an Excel-style border preset to the current selection.
    */
   applyBorderPreset(preset: BorderPreset): void {
-    const units = this.getSelectedCellUnits();
-    if (units.length === 0) return;
-
-    const edgePatches = new Map<string, { key: string; owner: ReturnType<typeof getBorderEdgeOwnerForSide>; style: BorderStyle | null }>();
-    const nextStyle = createBorderStyle({
-      color: this.state.nextBorderColor,
-      width: this.state.nextBorderWidth,
-      lineStyle: this.state.nextBorderLineStyle,
-    });
-    const patchSides = (
-      bounds: RectBounds,
-      sides: Iterable<BorderSide>,
-      style: BorderStyle | null,
-    ) => {
-      for (const side of sides) {
-        for (const edge of getBorderEdgeRefsForSide(side, bounds)) {
-          const owner = getBorderEdgeOwnerForSide(side);
-          const key = createBorderEdgeKey(edge.axis, edge.line, edge.offset);
-          edgePatches.set(`${key}:${owner}`, {
-            key,
-            owner,
-            style: style ? { ...style } : null,
-          });
-        }
-      }
-    };
-
-    for (const { bounds } of units) {
-      if (preset === "none") {
-        patchSides(bounds, ALL_BORDER_SIDES, null);
-        continue;
-      }
-
-      const sides =
-        preset === "all"
-          ? ALL_BORDER_SIDES
-          : getBorderSidesForPreset(
-              preset,
-              bounds,
-              this.getContainingSelectionBounds(bounds),
-            );
-      if (sides.length === 0) continue;
-      patchSides(bounds, sides, nextStyle);
-    }
-
-    if (edgePatches.size === 0) return;
-
-    this.withDocumentHistory(() => {
-      this.engine.patchBorderEdges(
-        this.state.activeSheetId,
-        [...edgePatches.values()],
-      );
-    });
+    this.toolbar.applyBorderPreset(preset);
   }
 
   executeToolbarBorderCommand(command: SpreadsheetToolbarBorderCommand): boolean {
-    switch (command.kind) {
-      case "applyBorderPreset":
-        this.applyBorderPreset(command.preset);
-        return true;
-      case "setNextBorderColor":
-        this.setNextBorderColor(command.color);
-        return true;
-      case "setNextBorderLineStyle":
-        this.setNextBorderLineStyle(command.lineStyle);
-        return true;
-      case "setNextBorderWidth":
-        this.setNextBorderWidth(command.width);
-        return true;
-    }
+    return this.toolbar.executeBorderCommand(command);
   }
 
   dispatchToolbarBorderCommand(command: unknown): boolean {
-    if (!isSpreadsheetToolbarBorderCommand(command)) return false;
-
-    const handled = this.executeToolbarBorderCommand(command);
-    if (handled) {
-      this.dismissClipboardOverlay();
-    }
-    return handled;
+    return this.toolbar.dispatchBorderCommand(command);
   }
 
   /**
    * Merges the current rectangular selection, discarding covered cell contents.
    */
   mergeSelection(mode: MergeSelectionMode = "all"): boolean {
-    if (this.state.selection.ranges.length !== 1) return false;
-
-    const selectionRange = this.state.selection.ranges[0];
-    const bounds = normalizeBounds(getSelectionBounds(this.state.selection));
-    const preflight = this.engine.canMergeRange(this.state.activeSheetId, bounds, mode);
-    if (!preflight.ok || preflight.changed === false) return false;
-
-    this.withDocumentHistory(() => {
-      this.engine.mergeRange(this.state.activeSheetId, bounds, mode);
-    });
-
-    if (mode === "all") {
-      this.setSelectionFocus(bounds.topLeft);
-      this.set({
-        selection: this.buildSelectionState(bounds.topLeft, bounds.topLeft),
-      });
-      return true;
-    }
-
-    this.setSelectionFocus(selectionRange.end);
-    this.set({
-      selection: this.buildSelectionState(selectionRange.start, selectionRange.end),
-    });
-    return true;
+    return this.toolbar.mergeSelection(mode);
   }
 
   /**
    * Splits any merged regions touched by the current selection.
    */
   splitSelection(): boolean {
-    if (this.state.selection.ranges.length !== 1) return false;
-
-    const bounds = normalizeBounds(getSelectionBounds(this.state.selection));
-    if (!this.engine.hasMergeInRange(this.state.activeSheetId, bounds)) return false;
-
-    this.withDocumentHistory(() => {
-      this.engine.splitRange(this.state.activeSheetId, bounds);
-    });
-
-    this.setSelectionFocus(this.state.selection.ranges[this.state.selection.ranges.length - 1].end);
-    this.set({
-      selection: this.buildSelectionState(
-        this.state.selection.activeCell,
-        this.state.selection.ranges[this.state.selection.ranges.length - 1].end,
-      ),
-    });
-    return true;
+    return this.toolbar.splitSelection();
   }
 
   executeToolbarMergeCommand(command: SpreadsheetToolbarMergeCommand): boolean {
-    if (this.state.editingCell) return false;
-
-    switch (command.kind) {
-      case "mergeSelection":
-        return this.mergeSelection(command.mode);
-      case "splitSelection":
-        return this.splitSelection();
-    }
+    return this.toolbar.executeMergeCommand(command);
   }
 
   dispatchToolbarMergeCommand(command: unknown): boolean {
-    if (!isSpreadsheetToolbarMergeCommand(command)) return false;
-
-    const changed = this.executeToolbarMergeCommand(command);
-    if (changed) {
-      this.dismissClipboardOverlay();
-    }
-    return changed;
+    return this.toolbar.dispatchMergeCommand(command);
   }
 
   /**
    * Activates a cell and immediately enters edit mode.
    */
   doubleClickCell(coord: CellCoord): void {
-    this.moveActiveCellTo(coord);
-    this.startEditing();
+    this.editor.doubleClickCell(coord);
   }
 
   /**
    * Toggles a text formatting flag across the current selection.
    */
   toggleFormat(kind: "bold" | "italic" | "underline" | "strikethrough"): void {
-    const { activeSheetId, selection } = this.state;
-    const cell = this.engine.getCellData(
-      activeSheetId,
-      selection.activeCell.row,
-      selection.activeCell.col,
-    );
-    if (kind === "bold") {
-      this.formatSelectedCells({ bold: !cell?.format?.bold });
-    } else if (kind === "italic") {
-      this.formatSelectedCells({ italic: !cell?.format?.italic });
-    } else if (kind === "underline") {
-      this.formatSelectedCells({ underline: !cell?.format?.underline });
-    } else {
-      this.formatSelectedCells({ strikethrough: !cell?.format?.strikethrough });
-    }
+    this.toolbar.toggleFormat(kind);
   }
 
   executeToolbarFormattingCommand(command: SpreadsheetToolbarFormattingCommand): boolean {
-    switch (command.kind) {
-      case "setDisplayFormat":
-        this.formatSelectedCells({ displayFormat: command.displayFormat });
-        return true;
-      case "setBackgroundColor":
-        this.formatSelectedCells({ bgColor: command.color });
-        return true;
-      case "setFontFamily":
-        this.formatSelectedCells({ fontFamily: command.fontFamily });
-        return true;
-      case "setFontSize":
-        this.formatSelectedCells({ fontSize: command.fontSize });
-        return true;
-      case "setHorizontalAlign":
-        this.formatSelectedCells({ align: command.align });
-        return true;
-      case "setTextColor":
-        this.formatSelectedCells({ textColor: command.color });
-        return true;
-      case "stepDisplayFormatDecimalPlaces":
-        this.formatSelectedCells({
-          displayFormat: stepDisplayFormatDecimalPlaces(
-            this.getActiveCellData()?.format?.displayFormat,
-            command.delta,
-          ),
-        });
-        return true;
-      case "setVerticalAlign":
-        this.formatSelectedCells({ verticalAlign: command.verticalAlign });
-        return true;
-      case "setWrapStyle":
-        this.formatSelectedCells({ wrapStyle: command.wrapStyle });
-        return true;
-      case "toggleTextStyle":
-        this.toggleFormat(command.style);
-        return true;
-    }
+    return this.toolbar.executeFormattingCommand(command);
   }
 
   dispatchToolbarFormattingCommand(command: unknown): boolean {
-    if (!isSpreadsheetToolbarFormattingCommand(command)) return false;
-
-    const handled = this.executeToolbarFormattingCommand(command);
-    if (handled) {
-      this.dismissClipboardOverlay();
-    }
-    return handled;
+    return this.toolbar.dispatchFormattingCommand(command);
   }
 
   /**
@@ -5718,54 +2398,13 @@ export class SpreadsheetSession {
   executeToolbarHistoryClipboardCommand(
     command: SpreadsheetToolbarHistoryClipboardCommand,
   ): SpreadsheetToolbarHistoryClipboardCommandResult {
-    switch (command.kind) {
-      case "copy":
-        if (this.state.editingCell) return { handled: false };
-        this.copy();
-        return {
-          clipboardText: this.copySelectionAsTSV(),
-          handled: true,
-        };
-      case "cut":
-        if (this.state.editingCell) return { handled: false };
-        this.cut();
-        return {
-          clipboardText: this.copySelectionAsTSV(),
-          handled: true,
-        };
-      case "paste":
-        if (this.state.editingCell || !this.state.clipboard || !this.state.clipboardMode) {
-          return { handled: false };
-        }
-        this.paste();
-        return { handled: true };
-      case "pasteText":
-        if (this.state.editingCell) return { handled: false };
-        this.pasteText(command.text);
-        return { handled: true };
-      case "pasteSpecial":
-        if (this.state.editingCell || !this.state.clipboard || !this.state.clipboardMode) {
-          return { handled: false };
-        }
-        this.pasteSpecial(command.mode);
-        return { handled: true };
-      case "redo":
-        this.redo();
-        return { handled: true };
-      case "undo":
-        this.undo();
-        return { handled: true };
-    }
+    return this.toolbar.executeHistoryClipboardCommand(command);
   }
 
   dispatchToolbarHistoryClipboardCommand(
     command: unknown,
   ): SpreadsheetToolbarHistoryClipboardCommandResult {
-    if (!isSpreadsheetToolbarHistoryClipboardCommand(command)) {
-      return { handled: false };
-    }
-
-    return this.executeToolbarHistoryClipboardCommand(command);
+    return this.toolbar.dispatchHistoryClipboardCommand(command);
   }
 
   getSheetTabsViewModel(): SpreadsheetSheetTabsViewModel {
@@ -5809,195 +2448,73 @@ export class SpreadsheetSession {
   }
 
   setFreezePanes(frozenRows: number, frozenColumns: number): boolean {
-    return this.withDocumentHistoryResult(
-      () => this.engine.setFreezePanes(this.state.activeSheetId, frozenRows, frozenColumns),
-      (changed) => changed,
-    );
+    return this.toolbar.setFreezePanes(frozenRows, frozenColumns);
   }
 
   freezeTopRow(): boolean {
-    return this.setFreezePanes(1, 0);
+    return this.toolbar.freezeTopRow();
   }
 
   freezeFirstColumn(): boolean {
-    return this.setFreezePanes(0, 1);
+    return this.toolbar.freezeFirstColumn();
   }
 
   freezePanesAtActiveCell(): boolean {
-    return this.setFreezePanes(
-      this.state.selection.activeCell.row,
-      this.state.selection.activeCell.col,
-    );
+    return this.toolbar.freezePanesAtActiveCell();
   }
 
   unfreezePanes(): boolean {
-    return this.setFreezePanes(0, 0);
+    return this.toolbar.unfreezePanes();
   }
 
   executeToolbarFreezePaneCommand(command: SpreadsheetToolbarFreezePaneCommand): boolean {
-    if (this.state.editingCell) return false;
-
-    switch (command.kind) {
-      case "freezeFirstColumn":
-        return this.freezeFirstColumn();
-      case "freezePanesAtActiveCell":
-        return this.freezePanesAtActiveCell();
-      case "freezeTopRow":
-        return this.freezeTopRow();
-      case "unfreezePanes":
-        return this.unfreezePanes();
-    }
+    return this.toolbar.executeFreezePaneCommand(command);
   }
 
   dispatchToolbarFreezePaneCommand(command: unknown): boolean {
-    if (!isSpreadsheetToolbarFreezePaneCommand(command)) return false;
-
-    const changed = this.executeToolbarFreezePaneCommand(command);
-    if (changed) {
-      this.dismissClipboardOverlay();
-    }
-    return changed;
+    return this.toolbar.dispatchFreezePaneCommand(command);
   }
 
   /**
    * Sets the width of a column on the active sheet.
    */
   setColumnWidth(col: number, width: number): void {
-    this.engine.setColumnWidth(this.state.activeSheetId, col, width);
+    this.structural.setColumnWidth(col, width);
   }
 
   /**
    * Sets the height of a row on the active sheet.
    */
   setRowHeight(row: number, height: number): void {
-    this.engine.setRowHeight(this.state.activeSheetId, row, height);
+    this.structural.setRowHeight(row, height);
   }
 
   hideRows(): boolean {
-    return structuralActions.hideRows(this.getStructuralActionContext());
+    return this.structural.hideRows();
   }
 
   showHiddenRows(): boolean {
-    return structuralActions.showHiddenRows(this.getStructuralActionContext());
+    return this.structural.showHiddenRows();
   }
 
   getGridContextMenuModel(kind: GridContextMenuKind): GridContextMenuModel {
-    const document = this.engine.getState();
-    const sheet = document.sheets[this.state.activeSheetId];
-
-    return createGridContextMenuModel({
-      canClearFilter: this.canClearRangeFilters(),
-      canCreateFilter: this.canCreateRangeFilter(),
-      canEditTableColumns: this.canEditActiveTableColumns(),
-      canEditTableRows: this.canEditActiveTableRows(),
-      canFilterByCellValue: this.canFilterBySelectedCellValue(),
-      clipboard: this.state.clipboard,
-      clipboardMode: this.state.clipboardMode,
-      cols: document.config.cols,
-      dispatchCommand: (command) => this.executeGridContextMenuCommand(command),
-      hiddenColumns: sheet?.hiddenColumns ?? {},
-      hiddenRows: sheet?.hiddenRows ?? {},
-      kind,
-      rows: document.config.rows,
-      selection: this.state.selection,
-    });
+    return this.gridContextMenu.getModel(kind);
   }
 
   executeGridContextMenuCommand(command: GridContextMenuCommand): boolean {
-    switch (command.kind) {
-      case "clearAll":
-        this.clearSelectedAll();
-        this.dismissClipboardOverlay();
-        return true;
-      case "clearContent":
-        this.clearSelection();
-        this.dismissClipboardOverlay();
-        return true;
-      case "clearFilter":
-        return this.executeClipboardDismissingCommand(() => this.clearRangeFilters());
-      case "clearFormatting":
-        this.clearSelectedFormatting();
-        this.dismissClipboardOverlay();
-        return true;
-      case "copy":
-        this.copy();
-        return true;
-      case "createFilter":
-        return this.executeClipboardDismissingCommand(() => this.createRangeFilterFromSelection());
-      case "cut":
-        this.cut();
-        return true;
-      case "deleteColumns":
-        return this.executeClipboardDismissingCommand(() => this.deleteColumns());
-      case "deleteRows":
-        return this.executeClipboardDismissingCommand(() => this.deleteRows());
-      case "deleteTableColumns":
-        return this.executeClipboardDismissingCommand(() => this.deleteTableColumns());
-      case "deleteTableRows":
-        return this.executeClipboardDismissingCommand(() => this.deleteTableRows());
-      case "filterByCellValue":
-        return this.executeClipboardDismissingCommand(() => this.filterBySelectedCellValue());
-      case "hideColumns":
-        return this.executeClipboardDismissingCommand(() => this.hideColumns());
-      case "hideRows":
-        return this.executeClipboardDismissingCommand(() => this.hideRows());
-      case "insertClipboardCells":
-        return this.insertClipboardCells(command.shift);
-      case "insertColumnsLeft":
-        return this.executeClipboardDismissingCommand(() => this.insertColumnsLeft());
-      case "insertColumnsRight":
-        return this.executeClipboardDismissingCommand(() => this.insertColumnsRight());
-      case "insertRowsAbove":
-        return this.executeClipboardDismissingCommand(() => this.insertRowsAbove());
-      case "insertRowsBelow":
-        return this.executeClipboardDismissingCommand(() => this.insertRowsBelow());
-      case "insertTableColumnsLeft":
-        return this.executeClipboardDismissingCommand(() => this.insertTableColumnsLeft());
-      case "insertTableColumnsRight":
-        return this.executeClipboardDismissingCommand(() => this.insertTableColumnsRight());
-      case "insertTableRowsAbove":
-        return this.executeClipboardDismissingCommand(() => this.insertTableRowsAbove());
-      case "insertTableRowsBelow":
-        return this.executeClipboardDismissingCommand(() => this.insertTableRowsBelow());
-      case "paste":
-        if (!this.state.clipboard || !this.state.clipboardMode) return false;
-        this.paste();
-        return true;
-      case "pasteSpecial":
-        if (!this.state.clipboard || !this.state.clipboardMode) return false;
-        this.pasteSpecial(command.mode);
-        return true;
-      case "showHiddenColumns":
-        return this.executeClipboardDismissingCommand(() => this.showHiddenColumns());
-      case "showHiddenRows":
-        return this.executeClipboardDismissingCommand(() => this.showHiddenRows());
-    }
-  }
-
-  private executeClipboardDismissingCommand(action: () => boolean): boolean {
-    const handled = action();
-    if (handled) {
-      this.dismissClipboardOverlay();
-    }
-    return handled;
+    return this.gridContextMenu.execute(command);
   }
 
   getActiveFilterHeaderMenuSource(): SpreadsheetFilterHeaderMenuSource | null {
-    return this.activeFilterHeaderMenuSource
-      ? cloneFilterHeaderMenuSource(this.activeFilterHeaderMenuSource)
-      : null;
+    return this.filters.getActiveHeaderMenuSource();
   }
 
   setActiveFilterHeaderMenuSource(source: SpreadsheetFilterHeaderMenuSource | null): void {
-    const next = source ? cloneFilterHeaderMenuSource(source) : null;
-    if (areFilterHeaderMenuSourcesEqual(this.activeFilterHeaderMenuSource, next)) return;
-
-    this.activeFilterHeaderMenuSource = next;
-    this.notify();
+    this.filters.setActiveHeaderMenuSource(source);
   }
 
   clearActiveFilterHeaderMenuSource(): void {
-    this.setActiveFilterHeaderMenuSource(null);
+    this.filters.clearActiveHeaderMenuSource();
   }
 
   getFilterHeaderModel(
@@ -6005,13 +2522,7 @@ export class SpreadsheetSession {
     visibleColEnd: number,
     resolveDisplayText?: FilterCellDisplayResolver,
   ): FilterHeaderModel | null {
-    return buildFilterHeaderModel(
-      this.engine.getSheet(this.state.activeSheetId),
-      visibleColStart,
-      visibleColEnd,
-      resolveDisplayText ?? this.createFilterCellDisplayTextResolver(),
-      this.engine.getTables(),
-    );
+    return this.filters.getHeaderModel(visibleColStart, visibleColEnd, resolveDisplayText);
   }
 
   getFilterHeaderModels(
@@ -6019,13 +2530,7 @@ export class SpreadsheetSession {
     visibleColEnd: number,
     resolveDisplayText?: FilterCellDisplayResolver,
   ): FilterHeaderModel[] {
-    return buildFilterHeaderModels(
-      this.engine.getSheet(this.state.activeSheetId),
-      visibleColStart,
-      visibleColEnd,
-      resolveDisplayText ?? this.createFilterCellDisplayTextResolver(),
-      this.engine.getTables(),
-    );
+    return this.filters.getHeaderModels(visibleColStart, visibleColEnd, resolveDisplayText);
   }
 
   getFilterHeaderMenuModel(
@@ -6033,13 +2538,7 @@ export class SpreadsheetSession {
     resolveDisplayText?: FilterCellDisplayResolver,
     blanksLabel = "Blanks",
   ): FilterHeaderMenuModel | null {
-    return this.createFilterHeaderMenuModel(buildFilterHeaderMenuModel(
-      this.engine.getSheet(this.state.activeSheetId),
-      col,
-      resolveDisplayText ?? this.createFilterCellDisplayTextResolver(),
-      blanksLabel,
-      this.engine.getTables(),
-    ));
+    return this.filters.getHeaderMenuModel(col, resolveDisplayText, blanksLabel);
   }
 
   getFilterTargetHeaderMenuModel(
@@ -6048,144 +2547,27 @@ export class SpreadsheetSession {
     resolveDisplayText?: FilterCellDisplayResolver,
     blanksLabel = "Blanks",
   ): FilterHeaderMenuModel | null {
-    return this.createFilterHeaderMenuModel(buildFilterHeaderMenuModelForRegion(
-      this.engine.getSheet(target.sheetId),
-      this.engine.getTables(),
-      target,
-      col,
-      resolveDisplayText ?? this.createFilterCellDisplayTextResolver(),
-      blanksLabel,
-    ));
-  }
-
-  private createFilterHeaderMenuModel(
-    baseModel: FilterHeaderMenuBaseModel | null,
-  ): FilterHeaderMenuModel | null {
-    if (!baseModel) return null;
-
-    return {
-      ...baseModel,
-      commands: this.createFilterHeaderMenuCommandModel(baseModel),
-      draft: this.createFilterHeaderMenuDraftModel(baseModel),
-    };
-  }
-
-  private createFilterHeaderMenuCommandModel(
-    model: FilterHeaderMenuBaseModel,
-  ): FilterHeaderMenuCommandModel {
-    const source = {
-      filterTarget: model.target,
-      col: model.col,
-    };
-
-    return {
-      clearFilter: {
-        kind: "clearFilterColumn",
-        ...source,
-      },
-      createApplyCriterionCommand: (criterion) => (
-        criterion
-          ? {
-              kind: "setFilterCriterion",
-              ...source,
-              criterion,
-            }
-          : {
-              kind: "clearFilterColumn",
-              ...source,
-            }
-      ),
-      createSortByColorCommand: (colorTarget, color) => ({
-        kind: "sortByColor",
-        ...source,
-        colorTarget,
-        ...(color ? { color } : {}),
-      }),
-      sortAscending: {
-        kind: "sortByColumn",
-        ...source,
-        order: "asc",
-      },
-      sortDescending: {
-        kind: "sortByColumn",
-        ...source,
-        order: "desc",
-      },
-    };
-  }
-
-  private createFilterHeaderMenuDraftModel(
-    model: FilterHeaderMenuBaseModel,
-  ): FilterHeaderMenuDraftModel {
-    const conditionOperators = this.getFilterConditionOperatorModels(model.columnValueType);
-
-    return {
-      areCriteriaEqual: (left, right) => this.areFilterCriteriaEqual(left, right),
-      buildCriterion: (draftInput) => this.buildFilterMenuCriterion(
-        draftInput,
-        model.options,
-        model.filterColorOptions,
-        model.columnValueType,
-      ),
-      conditionOperators,
-      defaultConditionValueOperator: this.getDefaultFilterConditionValueOperator(
-        model.columnValueType,
-      ),
-      defaultSelectedKeys: this.getDefaultFilterMenuSelectedKeys(model.options),
-      initialDraftState: this.getInitialFilterMenuDraftState(
-        model.options,
-        model.filterColorOptions,
-        model.columnValueType,
-        model.activeCriterion,
-      ),
-    };
-  }
-
-  private getFilterConditionOperatorModels(
-    columnValueType: FilterColumnValueType,
-  ): FilterMenuConditionOperatorModel[] {
-    return this.getFilterConditionOperators(columnValueType).map((operator) => ({
-      operator,
-      needsValue: this.filterConditionOperatorNeedsValue(operator),
-    }));
-  }
-
-  private createFilterCellDisplayTextResolver(): FilterCellDisplayResolver {
-    const {
-      dateOrderPreference,
-      decimalSeparator,
-      functionLanguage,
-      locale,
-      thousandsSeparator,
-    } = this.getDisplaySettings();
-    const resolveDisplay = createCellDisplayResolverForSettings(
-      locale,
-      dateOrderPreference,
-      decimalSeparator,
-      thousandsSeparator,
-      functionLanguage,
-    );
-    return (cell) => resolveDisplay(cell).text;
+    return this.filters.getTargetHeaderMenuModel(target, col, resolveDisplayText, blanksLabel);
   }
 
   getFilterConditionOperators(
     columnValueType: FilterColumnValueType,
   ): FilterMenuConditionOperator[] {
-    return getFilterMenuConditionOperators(columnValueType);
+    return this.filters.getConditionOperators(columnValueType);
   }
 
   filterConditionOperatorNeedsValue(operator: FilterMenuConditionOperatorKey): boolean {
-    return filterMenuConditionOperatorNeedsValue(operator);
+    return this.filters.filterConditionOperatorNeedsValue(operator);
   }
 
   getDefaultFilterConditionValueOperator(
     columnValueType: FilterColumnValueType,
   ): FilterMenuConditionOperator {
-    return getDefaultFilterMenuConditionValueOperator(columnValueType);
+    return this.filters.getDefaultConditionValueOperator(columnValueType);
   }
 
   getDefaultFilterMenuSelectedKeys(options: FilterHeaderOption[]): Set<string> {
-    return buildDefaultFilterMenuSelection(options);
+    return this.filters.getDefaultMenuSelectedKeys(options);
   }
 
   getInitialFilterMenuDraftState(
@@ -6194,20 +2576,16 @@ export class SpreadsheetSession {
     columnValueType: FilterColumnValueType,
     activeCriterion?: WorksheetFilterCriterion,
   ): FilterMenuDraftState {
-    const settings = this.engine.getSettings();
-    return getInitialWorksheetFilterMenuDraftState(
+    return this.filters.getInitialMenuDraftState(
       options,
       filterColorOptions,
       columnValueType,
-      this.engine.getLocale(),
-      settings.dateOrderPreference,
       activeCriterion,
-      settings.decimalSeparator,
     );
   }
 
   isFilterConditionReady(draft: FilterMenuConditionDraft): boolean {
-    return isFilterMenuConditionReady(draft);
+    return this.filters.isConditionReady(draft);
   }
 
   buildFilterMenuCriterion(
@@ -6216,16 +2594,11 @@ export class SpreadsheetSession {
     filterColorOptions: FilterHeaderColorOption[],
     columnValueType: FilterColumnValueType,
   ): WorksheetFilterCriterion | null | undefined {
-    const settings = this.engine.getSettings();
-    return buildFilterMenuCriterionFromDraft(
+    return this.filters.buildMenuCriterion(
       draft,
       options,
       filterColorOptions,
       columnValueType,
-      this.engine.getLocale(),
-      settings.dateOrderPreference,
-      settings.decimalSeparator,
-      settings.thousandsSeparator,
     );
   }
 
@@ -6233,66 +2606,38 @@ export class SpreadsheetSession {
     left: WorksheetFilterCriterion | null | undefined,
     right: WorksheetFilterCriterion | null | undefined,
   ): boolean {
-    return areWorksheetFilterCriteriaEqual(left, right);
+    return this.filters.areCriteriaEqual(left, right);
   }
 
   canCreateRangeFilter(): boolean {
-    return filterActions.canCreateRangeFilter(this.getFilterActionContext());
+    return this.filters.canCreateRangeFilter();
   }
 
   createRangeFilterFromSelection(): boolean {
-    return filterActions.createRangeFilterFromSelection(this.getFilterActionContext());
+    return this.filters.createRangeFilterFromSelection();
   }
 
   canFilterBySelectedCellValue(): boolean {
-    return filterActions.canFilterBySelectedCellValue(this.getFilterActionContext());
+    return this.filters.canFilterBySelectedCellValue();
   }
 
   filterBySelectedCellValue(): boolean {
-    return filterActions.filterBySelectedCellValue(this.getFilterActionContext());
+    return this.filters.filterBySelectedCellValue();
   }
 
   executeFilterHeaderMenuCommand(command: FilterHeaderMenuCommand): boolean {
-    switch (command.kind) {
-      case "clearFilterColumn":
-        return this.clearFilterTargetColumn(command.filterTarget, command.col);
-      case "setFilterCriterion":
-        return this.setFilterTargetColumnCriterion(
-          command.filterTarget,
-          command.col,
-          command.criterion,
-        );
-      case "sortByColumn":
-        return this.sortFilterTargetByColumn(
-          command.filterTarget,
-          command.col,
-          command.order,
-        );
-      case "sortByColor":
-        return this.sortFilterTargetByColor(
-          command.filterTarget,
-          command.col,
-          command.colorTarget,
-          command.color,
-        );
-    }
+    return this.filters.executeHeaderMenuCommand(command);
   }
 
   dispatchFilterHeaderMenuCommand(command: unknown): boolean {
-    if (!isFilterHeaderMenuCommand(command)) return false;
-
-    const handled = this.executeFilterHeaderMenuCommand(command);
-    if (handled) {
-      this.dismissClipboardOverlay();
-    }
-    return handled;
+    return this.filters.dispatchHeaderMenuCommand(command);
   }
 
   applyRangeFilter(
     bounds: RectBounds,
     criteria: Record<number, WorksheetFilterCriterion>,
   ): boolean {
-    return filterActions.applyRangeFilter(this.getFilterActionContext(), bounds, criteria);
+    return this.filters.applyRangeFilter(bounds, criteria);
   }
 
   applyFilterTarget(
@@ -6300,23 +2645,14 @@ export class SpreadsheetSession {
     bounds: RectBounds,
     criteria: Record<number, WorksheetFilterCriterion>,
   ): boolean {
-    return filterActions.applyFilterTarget(
-      this.getFilterActionContext(),
-      target,
-      bounds,
-      criteria,
-    );
+    return this.filters.applyFilterTarget(target, bounds, criteria);
   }
 
   sortFilterRangeByColumn(
     sortCol: number,
     order: "asc" | "desc" = "asc",
   ): boolean {
-    return filterActions.sortFilterRangeByColumn(
-      this.getFilterActionContext(),
-      sortCol,
-      order,
-    );
+    return this.filters.sortFilterRangeByColumn(sortCol, order);
   }
 
   sortFilterTargetByColumn(
@@ -6324,12 +2660,7 @@ export class SpreadsheetSession {
     sortCol: number,
     order: "asc" | "desc" = "asc",
   ): boolean {
-    return filterActions.sortFilterTargetByColumn(
-      this.getFilterActionContext(),
-      target,
-      sortCol,
-      order,
-    );
+    return this.filters.sortFilterTargetByColumn(target, sortCol, order);
   }
 
   sortRangeByColumn(
@@ -6337,12 +2668,7 @@ export class SpreadsheetSession {
     sortCol: number,
     order: "asc" | "desc" = "asc",
   ): boolean {
-    return filterActions.sortRangeByColumn(
-      this.getFilterActionContext(),
-      bounds,
-      sortCol,
-      order,
-    );
+    return this.filters.sortRangeByColumn(bounds, sortCol, order);
   }
 
   sortFilterRangeByColor(
@@ -6350,12 +2676,7 @@ export class SpreadsheetSession {
     target: WorksheetColorTarget,
     color?: string,
   ): boolean {
-    return filterActions.sortFilterRangeByColor(
-      this.getFilterActionContext(),
-      sortCol,
-      target,
-      color,
-    );
+    return this.filters.sortFilterRangeByColor(sortCol, target, color);
   }
 
   sortFilterTargetByColor(
@@ -6364,13 +2685,7 @@ export class SpreadsheetSession {
     target: WorksheetColorTarget,
     color?: string,
   ): boolean {
-    return filterActions.sortFilterTargetByColor(
-      this.getFilterActionContext(),
-      filterTarget,
-      sortCol,
-      target,
-      color,
-    );
+    return this.filters.sortFilterTargetByColor(filterTarget, sortCol, target, color);
   }
 
   sortRangeByColor(
@@ -6379,24 +2694,14 @@ export class SpreadsheetSession {
     target: WorksheetColorTarget,
     color?: string,
   ): boolean {
-    return filterActions.sortRangeByColor(
-      this.getFilterActionContext(),
-      bounds,
-      sortCol,
-      target,
-      color,
-    );
+    return this.filters.sortRangeByColor(bounds, sortCol, target, color);
   }
 
   setFilterColumnCriterion(
     col: number,
     criterion: WorksheetFilterCriterion,
   ): boolean {
-    return filterActions.setFilterColumnCriterion(
-      this.getFilterActionContext(),
-      col,
-      criterion,
-    );
+    return this.filters.setFilterColumnCriterion(col, criterion);
   }
 
   setFilterTargetColumnCriterion(
@@ -6404,97 +2709,75 @@ export class SpreadsheetSession {
     col: number,
     criterion: WorksheetFilterCriterion,
   ): boolean {
-    return filterActions.setFilterTargetColumnCriterion(
-      this.getFilterActionContext(),
-      target,
-      col,
-      criterion,
-    );
+    return this.filters.setFilterTargetColumnCriterion(target, col, criterion);
   }
 
   clearFilterColumn(col: number): boolean {
-    return filterActions.clearFilterColumn(this.getFilterActionContext(), col);
+    return this.filters.clearFilterColumn(col);
   }
 
   clearFilterTargetColumn(target: WorksheetFilterTarget, col: number): boolean {
-    return filterActions.clearFilterTargetColumn(
-      this.getFilterActionContext(),
-      target,
-      col,
-    );
+    return this.filters.clearFilterTargetColumn(target, col);
   }
 
   canClearRangeFilters(): boolean {
-    return filterActions.canClearRangeFilters(this.getFilterActionContext());
+    return this.filters.canClearRangeFilters();
   }
 
   clearRangeFilters(): boolean {
-    return filterActions.clearRangeFilters(this.getFilterActionContext());
+    return this.filters.clearRangeFilters();
   }
 
   executeToolbarFilterCommand(command: SpreadsheetToolbarFilterCommand): boolean {
-    if (this.state.editingCell) return false;
-
-    switch (command.kind) {
-      case "clearRangeFilters":
-        return this.clearRangeFilters();
-      case "createRangeFilterFromSelection":
-        return this.createRangeFilterFromSelection();
-    }
+    return this.filters.executeToolbarCommand(command);
   }
 
   dispatchToolbarFilterCommand(command: unknown): boolean {
-    if (!isSpreadsheetToolbarFilterCommand(command)) return false;
-
-    const changed = this.executeToolbarFilterCommand(command);
-    if (changed) {
-      this.dismissClipboardOverlay();
-    }
-    return changed;
+    return this.filters.dispatchToolbarCommand(command);
   }
 
   clearFilterTarget(target: WorksheetFilterTarget): boolean {
-    return filterActions.clearFilterTarget(this.getFilterActionContext(), target);
+    return this.filters.clearFilterTarget(target);
   }
 
   reapplyRangeFilters(): boolean {
-    return filterActions.reapplyRangeFilters(this.getFilterActionContext());
+    return this.filters.reapplyRangeFilters();
   }
 
   reapplyFilterTarget(target: WorksheetFilterTarget): boolean {
-    return filterActions.reapplyFilterTarget(this.getFilterActionContext(), target);
+    return this.filters.reapplyFilterTarget(target);
   }
 
   hideColumns(): boolean {
-    return structuralActions.hideColumns(this.getStructuralActionContext());
+    return this.structural.hideColumns();
   }
 
   showHiddenColumns(): boolean {
-    return structuralActions.showHiddenColumns(this.getStructuralActionContext());
+    return this.structural.showHiddenColumns();
   }
 
   insertRowsAbove(): boolean {
-    return structuralActions.insertRowsAbove(this.getStructuralActionContext());
+    return this.structural.insertRowsAbove();
   }
 
   insertRowsBelow(): boolean {
-    return structuralActions.insertRowsBelow(this.getStructuralActionContext());
+    return this.structural.insertRowsBelow();
   }
 
   deleteRows(): boolean {
-    return structuralActions.deleteRows(this.getStructuralActionContext());
+    return this.structural.deleteRows();
   }
 
   insertColumnsLeft(): boolean {
-    return structuralActions.insertColumnsLeft(this.getStructuralActionContext());
+    return this.structural.insertColumnsLeft();
   }
 
   insertColumnsRight(): boolean {
-    return structuralActions.insertColumnsRight(this.getStructuralActionContext());
+    return this.structural.insertColumnsRight();
   }
 
   deleteColumns(): boolean {
-    return structuralActions.deleteColumns(this.getStructuralActionContext());
+    return this.structural.deleteColumns();
   }
 
   /**
@@ -6571,291 +2854,35 @@ export class SpreadsheetSession {
    * Extends the selection with spreadsheet autofill behavior toward a target cell.
    */
   autofillSelectionTo(target: CellCoord): void {
-    if (this.state.editingCell) return;
-    if (this.state.selection.ranges.length !== 1) return;
-
-    const selectionBounds = normalizeBounds(getSelectionBounds(this.state.selection));
-    if (this.engine.hasMergeInRange(this.state.activeSheetId, selectionBounds)) return;
-
-    const plan = this.getAutofillPlan(target);
-    if (!plan) return;
-    if (this.engine.hasMergeInRange(this.state.activeSheetId, plan.expanded)) return;
-
-    const sheet = this.engine.getSheet(this.state.activeSheetId);
-    if (!sheet) return;
-    const numeric = this.engine.getNumericBackend();
-    const locale = this.engine.getLocale();
-    const { dateOrderPreference, decimalSeparator, thousandsSeparator } = this.engine.getSettings();
-
-    const sourceRows = plan.source.bottomRight.row - plan.source.topLeft.row + 1;
-    const sourceCols = plan.source.bottomRight.col - plan.source.topLeft.col + 1;
-    const isVertical = isAutofillVertical(plan.direction);
-
-    const getSeriesInput = (coord: CellCoord): string | null => {
-      if (isVertical) {
-        const seriesInputs: ParsedSeriesInput[] = [];
-        for (let row = plan.source.topLeft.row; row <= plan.source.bottomRight.row; row++) {
-          const value = parseSeriesInput(
-            sheet.cells[cellKey(row, coord.col)]?.input,
-            numeric,
-            locale,
-            dateOrderPreference,
-            decimalSeparator,
-            thousandsSeparator,
-          );
-          if (value === null) return null;
-          seriesInputs.push(value);
-        }
-
-        if (!seriesInputs.every((entry) => entry.kind === seriesInputs[0].kind)) return null;
-        const kind = seriesInputs[0].kind;
-        const values = seriesInputs.map((entry) => entry.value);
-        if (!isArithmeticSeries(values, numeric)) return null;
-
-        const step = numeric.sub(values[1], values[0]);
-        const distance =
-          plan.direction === "down"
-            ? coord.row - plan.source.bottomRight.row
-            : plan.source.topLeft.row - coord.row;
-        const base =
-          plan.direction === "down"
-            ? values[values.length - 1]
-            : values[0];
-        const nextValue =
-          plan.direction === "down"
-            ? numeric.add(base, numeric.mul(step, numeric.fromNumber(distance)))
-            : numeric.sub(base, numeric.mul(step, numeric.fromNumber(distance)));
-        return formatSeriesValue(
-          nextValue,
-          numeric,
-          kind,
-          locale,
-          dateOrderPreference,
-          decimalSeparator,
-          thousandsSeparator,
-        );
-      }
-
-      const seriesInputs: ParsedSeriesInput[] = [];
-      for (let col = plan.source.topLeft.col; col <= plan.source.bottomRight.col; col++) {
-        const value = parseSeriesInput(
-          sheet.cells[cellKey(coord.row, col)]?.input,
-          numeric,
-          locale,
-          dateOrderPreference,
-          decimalSeparator,
-          thousandsSeparator,
-        );
-        if (value === null) return null;
-        seriesInputs.push(value);
-      }
-
-      if (!seriesInputs.every((entry) => entry.kind === seriesInputs[0].kind)) return null;
-      const kind = seriesInputs[0].kind;
-      const values = seriesInputs.map((entry) => entry.value);
-      if (!isArithmeticSeries(values, numeric)) return null;
-
-      const step = numeric.sub(values[1], values[0]);
-      const distance =
-        plan.direction === "right"
-          ? coord.col - plan.source.bottomRight.col
-          : plan.source.topLeft.col - coord.col;
-      const base =
-        plan.direction === "right"
-          ? values[values.length - 1]
-          : values[0];
-      const nextValue =
-        plan.direction === "right"
-          ? numeric.add(base, numeric.mul(step, numeric.fromNumber(distance)))
-          : numeric.sub(base, numeric.mul(step, numeric.fromNumber(distance)));
-      return formatSeriesValue(
-        nextValue,
-        numeric,
-        kind,
-        locale,
-        dateOrderPreference,
-        decimalSeparator,
-        thousandsSeparator,
-      );
-    };
-
-    const cellWrites: CellWrite[] = [];
-    for (let row = plan.extension.topLeft.row; row <= plan.extension.bottomRight.row; row++) {
-      for (let col = plan.extension.topLeft.col; col <= plan.extension.bottomRight.col; col++) {
-        const src = isVertical
-          ? {
-              row: plan.source.topLeft.row + mod(row - plan.source.topLeft.row, sourceRows),
-              col,
-            }
-          : {
-              row,
-              col: plan.source.topLeft.col + mod(col - plan.source.topLeft.col, sourceCols),
-            };
-        const srcCell = sheet.cells[cellKey(src.row, src.col)];
-        const seriesInput = getSeriesInput({ row, col });
-
-        if (seriesInput !== null) {
-          cellWrites.push({
-            kind: "input",
-            sheetId: this.state.activeSheetId,
-            row,
-            col,
-            input: seriesInput,
-            format: srcCell?.format,
-          });
-          continue;
-        }
-
-        if (!srcCell) {
-          cellWrites.push({
-            kind: "delete",
-            sheetId: this.state.activeSheetId,
-            row,
-            col,
-          });
-          continue;
-        }
-
-        cellWrites.push({
-          kind: "input",
-          sheetId: this.state.activeSheetId,
-          row,
-          col,
-          input: translateFormulaReferences(
-            srcCell.input,
-            row - src.row,
-            col - src.col,
-          ),
-          format: srcCell.format,
-          ...(isFormulaInput(srcCell.input) ? { formulaMode: "canonical" as const } : {}),
-        });
-      }
-    }
-
-    this.withDocumentHistory(() => {
-      this.engine.writeCells(cellWrites, { formulaPlan: "rebuild" });
-    });
-
-    this.set({
-      selection: {
-        activeCell: this.state.selection.activeCell,
-        ranges: [{ start: plan.expanded.topLeft, end: plan.expanded.bottomRight }],
-      },
-    });
+    this.selection.autofillTo(target);
   }
 
   /**
    * Inserts a cell reference into the current formula at the cursor position.
    */
   insertFormulaRef(coord: CellCoord): void {
-    const target = this.resolveCoord(coord, this.state.activeSheetId);
-    const label = this.makeRefLabel(target, this.state.activeSheetId);
-    const edit = startFormulaReferenceEdit({
-      value: this.state.editValue,
-      label,
-      selectionStart: this.state.editCursorPos,
-      target,
-      sheetId: this.state.activeSheetId,
-      activeState: this.getFormulaReferenceEditState(),
-    });
-
-    this.set({
-      editValue: edit.value,
-      editCursorPos: edit.cursor,
-      ...this.toRuntimeFormulaRefState(edit.referenceState),
-      editorSelectionStart: edit.cursor,
-      editorSelectionEnd: edit.cursor,
-      ...this.resetFormulaAssistState(),
-    });
+    this.editor.insertFormulaRef(coord);
   }
 
   /**
    * Extends the in-progress formula reference to cover a range.
    */
   extendFormulaRef(coord: CellCoord): void {
-    if (!this.state.formulaRefAnchor) return;
-
-    const refSheet = this.state.formulaRefSheetId ?? this.state.activeSheetId;
-    const anchor = this.state.formulaRefAnchor;
-    const target = this.resolveCoord(coord, refSheet);
-    const refText =
-      anchor.row === target.row && anchor.col === target.col
-        ? this.makeRefLabel(anchor, refSheet)
-        : this.makeRangeLabel(anchor, target, refSheet);
-    const edit = replaceFormulaReferenceEdit({
-      value: this.state.editValue,
-      label: refText,
-      state: this.getFormulaReferenceEditState(),
-      current: target,
-    });
-    if (!edit) return;
-
-    this.set({
-      editValue: edit.value,
-      editCursorPos: edit.cursor,
-      ...this.toRuntimeFormulaRefState(edit.referenceState),
-      editorSelectionStart: edit.cursor,
-      editorSelectionEnd: edit.cursor,
-      ...this.resetFormulaAssistState(),
-    });
+    this.editor.extendFormulaRef(coord);
   }
 
   /**
    * Moves the active formula reference cursor, optionally extending a range.
    */
   moveFormulaRef(dRow: number, dCol: number, extend: boolean): void {
-    const { rows, cols } = this.engine.getState().config;
-    const from = this.state.formulaRefCurrent ?? this.state.editingCell;
-    if (!from) return;
-
-    const target = this.resolveCoord({
-      row: Math.max(0, Math.min(rows - 1, from.row + dRow)),
-      col: Math.max(0, Math.min(cols - 1, from.col + dCol)),
-    }, this.state.formulaRefSheetId ?? this.state.activeSheetId);
-
-    if (!this.state.formulaRefAnchor) {
-      this.insertFormulaRef(target);
-      return;
-    }
-
-    if (extend) {
-      this.extendFormulaRef(target);
-      return;
-    }
-
-    const refSheet = this.state.formulaRefSheetId ?? this.state.activeSheetId;
-    const label = this.makeRefLabel(target, refSheet);
-    const edit = startFormulaReferenceEdit({
-      value: this.state.editValue,
-      label,
-      selectionStart: this.state.editCursorPos,
-      target,
-      sheetId: refSheet,
-      activeState: this.getFormulaReferenceEditState(),
-    });
-
-    this.set({
-      editValue: edit.value,
-      editCursorPos: edit.cursor,
-      ...this.toRuntimeFormulaRefState(edit.referenceState),
-      editorSelectionStart: edit.cursor,
-      editorSelectionEnd: edit.cursor,
-      ...this.resetFormulaAssistState(),
-    });
+    this.editor.moveFormulaRef(dRow, dCol, extend);
   }
 
   /**
    * Ends formula reference insertion mode while keeping the cursor in place.
    */
   finishFormulaRef(): void {
-    this.set({
-      formulaRefAnchor: null,
-      formulaRefCurrent: null,
-      formulaRefSheetId: null,
-      editorSelectionStart: this.state.editCursorPos,
-      editorSelectionEnd: this.state.editCursorPos,
-      ...this.resetFormulaAssistState(),
-    });
+    this.editor.finishFormulaRef();
   }
 
   /**
@@ -6871,433 +2898,6 @@ export class SpreadsheetSession {
   getCellData(sheetId: string, row: number, col: number) {
     return this.engine.getCellData(sheetId, row, col);
   }
-}
-
-function isFilterHeaderMenuCommand(
-  command: unknown,
-): command is FilterHeaderMenuCommand {
-  if (!command || typeof command !== "object" || !("kind" in command)) {
-    return false;
-  }
-
-  return command.kind === "clearFilterColumn"
-    || command.kind === "setFilterCriterion"
-    || command.kind === "sortByColumn"
-    || command.kind === "sortByColor";
-}
-
-function isSpreadsheetToolbarFreezePaneCommand(
-  command: unknown,
-): command is SpreadsheetToolbarFreezePaneCommand {
-  if (!command || typeof command !== "object" || !("kind" in command)) {
-    return false;
-  }
-
-  return command.kind === "freezeFirstColumn"
-    || command.kind === "freezePanesAtActiveCell"
-    || command.kind === "freezeTopRow"
-    || command.kind === "unfreezePanes";
-}
-
-function isSpreadsheetToolbarClearCommand(
-  command: unknown,
-): command is SpreadsheetToolbarClearCommand {
-  if (!command || typeof command !== "object" || !("kind" in command)) {
-    return false;
-  }
-
-  return command.kind === "clearAll"
-    || command.kind === "clearContent"
-    || command.kind === "clearFormatting";
-}
-
-function isSpreadsheetToolbarFilterCommand(
-  command: unknown,
-): command is SpreadsheetToolbarFilterCommand {
-  if (!command || typeof command !== "object" || !("kind" in command)) {
-    return false;
-  }
-
-  return command.kind === "clearRangeFilters"
-    || command.kind === "createRangeFilterFromSelection";
-}
-
-function isSpreadsheetToolbarSettingsCommand(
-  command: unknown,
-): command is SpreadsheetToolbarSettingsCommand {
-  if (!command || typeof command !== "object" || !("kind" in command)) {
-    return false;
-  }
-  if (command.kind !== "setToolbarSettings" || !("settings" in command)) {
-    return false;
-  }
-
-  return isPartialSpreadsheetToolbarSettings(command.settings);
-}
-
-function isPartialSpreadsheetToolbarSettings(
-  settings: unknown,
-): settings is Partial<SpreadsheetToolbarSettings> {
-  if (!settings || typeof settings !== "object") return false;
-
-  const allowedKeys = new Set([
-    "currencySymbol",
-    "dateOrderPreference",
-    "decimalSeparator",
-    "functionLanguage",
-    "locale",
-    "thousandsSeparator",
-  ]);
-  const keys = Object.keys(settings);
-  if (keys.length === 0) return false;
-  if (keys.some((key) => !allowedKeys.has(key))) return false;
-
-  if ("currencySymbol" in settings && typeof settings.currencySymbol !== "string") {
-    return false;
-  }
-  if ("dateOrderPreference" in settings && !isDateOrderPreference(settings.dateOrderPreference)) {
-    return false;
-  }
-  if ("decimalSeparator" in settings && typeof settings.decimalSeparator !== "string") {
-    return false;
-  }
-  if ("functionLanguage" in settings && !isFunctionLanguageSetting(settings.functionLanguage)) {
-    return false;
-  }
-  if ("locale" in settings && typeof settings.locale !== "string") {
-    return false;
-  }
-  if ("thousandsSeparator" in settings && typeof settings.thousandsSeparator !== "string") {
-    return false;
-  }
-
-  return true;
-}
-
-function isDateOrderPreference(value: unknown): value is SpreadsheetToolbarSettings["dateOrderPreference"] {
-  return value === "browser"
-    || value === "dmy"
-    || value === "mdy"
-    || value === "ymd";
-}
-
-function isFunctionLanguageSetting(value: unknown): value is SpreadsheetToolbarSettings["functionLanguage"] {
-  return value === ""
-    || value === "en"
-    || value === "fr";
-}
-
-function isSpreadsheetCustomColorCommand(
-  command: unknown,
-): command is SpreadsheetCustomColorCommand {
-  if (!command || typeof command !== "object" || !("kind" in command)) {
-    return false;
-  }
-
-  return command.kind === "rememberCustomColor"
-    && "color" in command
-    && typeof command.color === "string";
-}
-
-function isSpreadsheetToolbarHistoryClipboardCommand(
-  command: unknown,
-): command is SpreadsheetToolbarHistoryClipboardCommand {
-  if (!command || typeof command !== "object" || !("kind" in command)) {
-    return false;
-  }
-
-  if (
-    command.kind === "copy"
-    || command.kind === "cut"
-    || command.kind === "paste"
-    || command.kind === "redo"
-    || command.kind === "undo"
-  ) {
-    return true;
-  }
-  if (command.kind === "pasteText" && "text" in command) {
-    return typeof command.text === "string";
-  }
-  if (command.kind === "pasteSpecial" && "mode" in command) {
-    return isSpreadsheetPasteSpecialMode(command.mode);
-  }
-
-  return false;
-}
-
-function isSpreadsheetPasteSpecialMode(value: unknown): value is SpreadsheetPasteSpecialMode {
-  return value === "values"
-    || value === "formats"
-    || value === "formula"
-    || value === "column-width";
-}
-
-function isSpreadsheetEditorCommand(
-  command: unknown,
-): command is SpreadsheetEditorCommand {
-  if (!command || typeof command !== "object" || !("kind" in command)) {
-    return false;
-  }
-
-  if (command.kind === "applyFormulaAutocomplete") {
-    return !("index" in command)
-      || command.index === undefined
-      || isFiniteNumber(command.index);
-  }
-  if (command.kind === "applyFormulaSignatureOption" && "value" in command) {
-    return typeof command.value === "string";
-  }
-  if (command.kind === "commitEdit") {
-    return true;
-  }
-  if (command.kind === "doubleClickCell" && "coord" in command) {
-    return isCellCoord(command.coord);
-  }
-  if (command.kind === "handleFormulaAssistKey" && "key" in command) {
-    return typeof command.key === "string";
-  }
-  if (command.kind === "startEditing") {
-    return !("initialValue" in command)
-      || command.initialValue === undefined
-      || typeof command.initialValue === "string";
-  }
-  if (command.kind === "setFormulaAutocompleteIndex" && "index" in command) {
-    return isFiniteNumber(command.index);
-  }
-  if (command.kind === "setFormulaSignatureOptionIndex" && "index" in command) {
-    return isFiniteNumber(command.index);
-  }
-  if (command.kind === "setEditorSelection" && "start" in command) {
-    return isFiniteNumber(command.start)
-      && (!("end" in command) || command.end === undefined || isFiniteNumber(command.end))
-      && (
-        !("preserveFormulaAutocomplete" in command)
-        || command.preserveFormulaAutocomplete === undefined
-        || typeof command.preserveFormulaAutocomplete === "boolean"
-      );
-  }
-  if (
-    command.kind === "updateEditValue"
-    && "value" in command
-    && "selectionStart" in command
-  ) {
-    return typeof command.value === "string"
-      && isFiniteNumber(command.selectionStart)
-      && (
-        !("selectionEnd" in command)
-        || command.selectionEnd === undefined
-        || isFiniteNumber(command.selectionEnd)
-      )
-      && (
-        !("startIfNotEditing" in command)
-        || command.startIfNotEditing === undefined
-        || typeof command.startIfNotEditing === "boolean"
-      );
-  }
-
-  return false;
-}
-
-function isFiniteNumber(value: unknown): value is number {
-  return typeof value === "number" && Number.isFinite(value);
-}
-
-function isCellCoord(value: unknown): value is CellCoord {
-  return !!value
-    && typeof value === "object"
-    && "row" in value
-    && "col" in value
-    && isFiniteNumber(value.row)
-    && isFiniteNumber(value.col);
-}
-
-function isSpreadsheetToolbarFormattingCommand(
-  command: unknown,
-): command is SpreadsheetToolbarFormattingCommand {
-  if (!command || typeof command !== "object" || !("kind" in command)) {
-    return false;
-  }
-
-  if (command.kind === "setDisplayFormat" && "displayFormat" in command) {
-    return command.displayFormat === undefined || typeof command.displayFormat === "string";
-  }
-  if (command.kind === "setBackgroundColor" && "color" in command) {
-    return command.color === undefined || typeof command.color === "string";
-  }
-  if (command.kind === "setFontFamily" && "fontFamily" in command) {
-    return command.fontFamily === undefined || typeof command.fontFamily === "string";
-  }
-  if (command.kind === "setFontSize" && "fontSize" in command) {
-    return command.fontSize === undefined || typeof command.fontSize === "number";
-  }
-  if (command.kind === "setHorizontalAlign" && "align" in command) {
-    return command.align === "left"
-      || command.align === "center"
-      || command.align === "right";
-  }
-  if (command.kind === "setTextColor" && "color" in command) {
-    return command.color === undefined || typeof command.color === "string";
-  }
-  if (command.kind === "stepDisplayFormatDecimalPlaces" && "delta" in command) {
-    return command.delta === -1 || command.delta === 1;
-  }
-  if (command.kind === "setVerticalAlign" && "verticalAlign" in command) {
-    return command.verticalAlign === "top"
-      || command.verticalAlign === "middle"
-      || command.verticalAlign === "bottom";
-  }
-  if (command.kind === "setWrapStyle" && "wrapStyle" in command) {
-    return command.wrapStyle === "overflow"
-      || command.wrapStyle === "wrap"
-      || command.wrapStyle === "clip";
-  }
-  if (command.kind === "toggleTextStyle" && "style" in command) {
-    return command.style === "bold"
-      || command.style === "italic"
-      || command.style === "strikethrough"
-      || command.style === "underline";
-  }
-
-  return false;
-}
-
-function isSpreadsheetToolbarBorderCommand(
-  command: unknown,
-): command is SpreadsheetToolbarBorderCommand {
-  if (!command || typeof command !== "object" || !("kind" in command)) {
-    return false;
-  }
-
-  if (command.kind === "applyBorderPreset" && "preset" in command) {
-    return isBorderPreset(command.preset);
-  }
-  if (command.kind === "setNextBorderColor" && "color" in command) {
-    return typeof command.color === "string";
-  }
-  if (command.kind === "setNextBorderLineStyle" && "lineStyle" in command) {
-    return isBorderLineStyle(command.lineStyle);
-  }
-  if (command.kind === "setNextBorderWidth" && "width" in command) {
-    return typeof command.width === "number" && Number.isFinite(command.width);
-  }
-
-  return false;
-}
-
-function isBorderLineStyle(value: unknown): value is BorderLineStyle {
-  return value === "solid"
-    || value === "dotted"
-    || value === "dashed"
-    || value === "double";
-}
-
-function isBorderPreset(value: unknown): value is BorderPreset {
-  return value === "all"
-    || value === "bottom"
-    || value === "horizontal"
-    || value === "inner"
-    || value === "left"
-    || value === "none"
-    || value === "outer"
-    || value === "right"
-    || value === "top"
-    || value === "vertical";
-}
-
-function isSpreadsheetToolbarTableCommand(
-  command: unknown,
-): command is SpreadsheetToolbarTableCommand {
-  if (!command || typeof command !== "object" || !("kind" in command)) {
-    return false;
-  }
-
-  if (command.kind === "removeTable") {
-    return "tableId" in command && typeof command.tableId === "string";
-  }
-  if (command.kind === "removeTableDuplicates") {
-    return "tableId" in command
-      && typeof command.tableId === "string"
-      && "columnIndexes" in command
-      && isSpreadsheetTableColumnIndexList(command.columnIndexes);
-  }
-  if (command.kind === "renameTable") {
-    return "tableId" in command
-      && typeof command.tableId === "string"
-      && "name" in command
-      && typeof command.name === "string";
-  }
-  if (command.kind === "setTableTotalRow") {
-    return "tableId" in command
-      && typeof command.tableId === "string"
-      && "value" in command
-      && typeof command.value === "boolean";
-  }
-  if (command.kind === "sortTableByColumns") {
-    return "tableId" in command
-      && typeof command.tableId === "string"
-      && "sortKeys" in command
-      && isSpreadsheetTableSortKeyList(command.sortKeys);
-  }
-  if (command.kind !== "setTableStyleOption") return false;
-  if (!("tableId" in command) || typeof command.tableId !== "string") return false;
-  if (!("value" in command) || typeof command.value !== "boolean") return false;
-  if (!("option" in command)) return false;
-
-  return command.option === "showHeaderRow"
-    || command.option === "showFilterButtons"
-    || command.option === "bandedRows"
-    || command.option === "bandedColumns"
-    || command.option === "firstColumn"
-    || command.option === "lastColumn";
-}
-
-function isSpreadsheetTableColumnIndexList(value: unknown): value is readonly number[] {
-  return Array.isArray(value) && value.every((index) =>
-    Number.isInteger(index) && index >= 0
-  );
-}
-
-function isSpreadsheetTableSortKeyList(
-  value: unknown,
-): value is readonly SpreadsheetTableSortKey[] {
-  return Array.isArray(value) && value.every((sortKey) => (
-    !!sortKey
-    && typeof sortKey === "object"
-    && "columnIndex" in sortKey
-    && Number.isInteger(sortKey.columnIndex)
-    && sortKey.columnIndex >= 0
-    && "order" in sortKey
-    && (sortKey.order === "asc" || sortKey.order === "desc")
-  ));
-}
-
-function isSpreadsheetCreateTableCommand(
-  command: unknown,
-): command is SpreadsheetCreateTableCommand {
-  if (!command || typeof command !== "object" || !("kind" in command)) {
-    return false;
-  }
-
-  return command.kind === "createTableFromReference"
-    && "reference" in command
-    && typeof command.reference === "string"
-    && "hasHeaders" in command
-    && typeof command.hasHeaders === "boolean";
-}
-
-function isSpreadsheetToolbarMergeCommand(
-  command: unknown,
-): command is SpreadsheetToolbarMergeCommand {
-  if (!command || typeof command !== "object" || !("kind" in command)) {
-    return false;
-  }
-
-  if (command.kind === "splitSelection") return true;
-  if (command.kind !== "mergeSelection" || !("mode" in command)) return false;
-
-  return command.mode === "all"
-    || command.mode === "horizontal"
-    || command.mode === "vertical";
 }
 
 function shallowEqualSessionState(a: SessionState, b: SessionState): boolean {

@@ -1,23 +1,50 @@
 import type { RectBounds } from "@msheet/core/bounds";
 import type {
+  CellCoord,
+  SelectionState,
   WorksheetColorTarget,
   WorksheetFilterCriterion,
   WorksheetFilterTarget,
 } from "@msheet/core/types";
-import type {
-  FilterCellDisplayResolver,
-  FilterColumnValueType,
-  FilterHeaderColorOption,
-  FilterHeaderMenuCommand,
-  FilterHeaderMenuModel,
-  FilterHeaderModel,
-  FilterHeaderOption,
-  FilterMenuConditionDraft,
-  FilterMenuConditionOperator,
-  FilterMenuConditionOperatorKey,
-  FilterMenuDraftInput,
-  FilterMenuDraftState,
+import { worksheetFilterTargetsEqual } from "@msheet/core/worksheet-filters";
+import {
+  createCellDisplayResolver as createCellDisplayResolverForSettings,
+} from "./cell-display";
+import * as filterActions from "./filter-actions";
+import {
+  buildFilterHeaderMenuModelForRegion,
+  buildFilterHeaderMenuModel,
+  buildFilterHeaderModels,
+  buildFilterHeaderModel,
+} from "./filter-header-model";
+import {
+  areFilterCriteriaEqual as areWorksheetFilterCriteriaEqual,
+  buildDefaultFilterMenuSelection,
+  buildFilterMenuCriterionFromDraft,
+  filterMenuConditionOperatorNeedsValue,
+  getDefaultFilterMenuConditionValueOperator,
+  getFilterMenuConditionOperators,
+  getInitialFilterMenuDraftState as getInitialWorksheetFilterMenuDraftState,
+  isFilterMenuConditionReady,
+  type FilterCellDisplayResolver,
+  type FilterColumnValueType,
+  type FilterHeaderColorOption,
+  type FilterHeaderMenuBaseModel,
+  type FilterHeaderMenuCommand,
+  type FilterHeaderMenuCommandModel,
+  type FilterHeaderMenuDraftModel,
+  type FilterHeaderMenuModel,
+  type FilterHeaderModel,
+  type FilterHeaderOption,
+  type FilterMenuConditionDraft,
+  type FilterMenuConditionOperator,
+  type FilterMenuConditionOperatorKey,
+  type FilterMenuConditionOperatorModel,
+  type FilterMenuDraftInput,
+  type FilterMenuDraftState,
 } from "./filter-menu";
+import type { SessionKernel } from "./session-kernel";
+
 export interface SpreadsheetFilterHeaderMenuSource {
   target: WorksheetFilterTarget;
   col: number;
@@ -35,110 +62,17 @@ export type SpreadsheetFilterSessionCommand =
   | FilterHeaderMenuCommand
   | SpreadsheetToolbarFilterCommand;
 
-export interface FilterSessionContext {
-  applyFilterTarget(
-    target: WorksheetFilterTarget,
-    bounds: RectBounds,
-    criteria: Record<number, WorksheetFilterCriterion>,
-  ): boolean;
-  applyRangeFilter(
-    bounds: RectBounds,
-    criteria: Record<number, WorksheetFilterCriterion>,
-  ): boolean;
-  areCriteriaEqual(
-    left: WorksheetFilterCriterion | null | undefined,
-    right: WorksheetFilterCriterion | null | undefined,
-  ): boolean;
-  buildMenuCriterion(
-    draft: FilterMenuDraftInput,
-    options: FilterHeaderOption[],
-    filterColorOptions: FilterHeaderColorOption[],
-    columnValueType: FilterColumnValueType,
-  ): WorksheetFilterCriterion | null | undefined;
-  canClearRangeFilters(): boolean;
-  canCreateRangeFilter(): boolean;
-  canFilterBySelectedCellValue(): boolean;
-  clearActiveHeaderMenuSource(): void;
-  clearFilterColumn(col: number): boolean;
-  clearFilterTarget(target: WorksheetFilterTarget): boolean;
-  clearFilterTargetColumn(target: WorksheetFilterTarget, col: number): boolean;
-  clearRangeFilters(): boolean;
-  createRangeFilterFromSelection(): boolean;
-  dispatchHeaderMenuCommand(command: unknown): boolean;
-  dispatchToolbarCommand(command: unknown): boolean;
-  executeHeaderMenuCommand(command: FilterHeaderMenuCommand): boolean;
-  executeToolbarCommand(command: SpreadsheetToolbarFilterCommand): boolean;
-  filterBySelectedCellValue(): boolean;
-  filterConditionOperatorNeedsValue(operator: FilterMenuConditionOperatorKey): boolean;
-  getActiveHeaderMenuSource(): SpreadsheetFilterHeaderMenuSource | null;
-  getConditionOperators(columnValueType: FilterColumnValueType): FilterMenuConditionOperator[];
-  getDefaultConditionValueOperator(
-    columnValueType: FilterColumnValueType,
-  ): FilterMenuConditionOperator;
-  getDefaultMenuSelectedKeys(options: FilterHeaderOption[]): Set<string>;
-  getHeaderMenuModel(
-    col: number,
-    resolveDisplayText?: FilterCellDisplayResolver,
-    blanksLabel?: string,
-  ): FilterHeaderMenuModel | null;
-  getHeaderModel(
-    visibleColStart: number,
-    visibleColEnd: number,
-    resolveDisplayText?: FilterCellDisplayResolver,
-  ): FilterHeaderModel | null;
-  getHeaderModels(
-    visibleColStart: number,
-    visibleColEnd: number,
-    resolveDisplayText?: FilterCellDisplayResolver,
-  ): FilterHeaderModel[];
-  getInitialMenuDraftState(
-    options: FilterHeaderOption[],
-    filterColorOptions: FilterHeaderColorOption[],
-    columnValueType: FilterColumnValueType,
-    activeCriterion?: WorksheetFilterCriterion,
-  ): FilterMenuDraftState;
-  getTargetHeaderMenuModel(
-    target: WorksheetFilterTarget,
-    col: number,
-    resolveDisplayText?: FilterCellDisplayResolver,
-    blanksLabel?: string,
-  ): FilterHeaderMenuModel | null;
-  isConditionReady(draft: FilterMenuConditionDraft): boolean;
-  isHeaderMenuCommand(command: unknown): command is FilterHeaderMenuCommand;
-  isToolbarCommand(command: unknown): command is SpreadsheetToolbarFilterCommand;
-  reapplyFilterTarget(target: WorksheetFilterTarget): boolean;
-  reapplyRangeFilters(): boolean;
-  setActiveHeaderMenuSource(source: SpreadsheetFilterHeaderMenuSource | null): void;
-  setFilterColumnCriterion(col: number, criterion: WorksheetFilterCriterion): boolean;
-  setFilterTargetColumnCriterion(
-    target: WorksheetFilterTarget,
-    col: number,
-    criterion: WorksheetFilterCriterion,
-  ): boolean;
-  sortFilterRangeByColor(
-    sortCol: number,
-    target: WorksheetColorTarget,
-    color?: string,
-  ): boolean;
-  sortFilterRangeByColumn(sortCol: number, order?: "asc" | "desc"): boolean;
-  sortFilterTargetByColor(
-    filterTarget: WorksheetFilterTarget,
-    sortCol: number,
-    target: WorksheetColorTarget,
-    color?: string,
-  ): boolean;
-  sortFilterTargetByColumn(
-    target: WorksheetFilterTarget,
-    sortCol: number,
-    order?: "asc" | "desc",
-  ): boolean;
-  sortRangeByColor(
-    bounds: RectBounds,
-    sortCol: number,
-    target: WorksheetColorTarget,
-    color?: string,
-  ): boolean;
-  sortRangeByColumn(bounds: RectBounds, sortCol: number, order?: "asc" | "desc"): boolean;
+export interface FilterSessionState {
+  activeSheetId: string;
+  editingCell: CellCoord | null;
+  selection: SelectionState;
+}
+
+export type FilterSessionStatePatch = Partial<FilterSessionState>;
+
+export interface FilterSessionContext
+  extends SessionKernel<FilterSessionState, FilterSessionStatePatch> {
+  notify(): void;
 }
 
 export interface SpreadsheetFilterSessionApi {
@@ -248,6 +182,8 @@ export interface SpreadsheetFilterSessionApi {
 }
 
 export class FilterSessionFacet implements SpreadsheetFilterSessionApi {
+  private activeHeaderMenuSource: SpreadsheetFilterHeaderMenuSource | null = null;
+
   constructor(private readonly context: FilterSessionContext) {}
 
   applyFilterTarget(
@@ -255,21 +191,26 @@ export class FilterSessionFacet implements SpreadsheetFilterSessionApi {
     bounds: RectBounds,
     criteria: Record<number, WorksheetFilterCriterion>,
   ): boolean {
-    return this.context.applyFilterTarget(target, bounds, criteria);
+    return filterActions.applyFilterTarget(
+      this.getActionContext(),
+      target,
+      bounds,
+      criteria,
+    );
   }
 
   applyRangeFilter(
     bounds: RectBounds,
     criteria: Record<number, WorksheetFilterCriterion>,
   ): boolean {
-    return this.context.applyRangeFilter(bounds, criteria);
+    return filterActions.applyRangeFilter(this.getActionContext(), bounds, criteria);
   }
 
   areCriteriaEqual(
     left: WorksheetFilterCriterion | null | undefined,
     right: WorksheetFilterCriterion | null | undefined,
   ): boolean {
-    return this.context.areCriteriaEqual(left, right);
+    return areWorksheetFilterCriteriaEqual(left, right);
   }
 
   buildMenuCriterion(
@@ -278,110 +219,173 @@ export class FilterSessionFacet implements SpreadsheetFilterSessionApi {
     filterColorOptions: FilterHeaderColorOption[],
     columnValueType: FilterColumnValueType,
   ): WorksheetFilterCriterion | null | undefined {
-    return this.context.buildMenuCriterion(draft, options, filterColorOptions, columnValueType);
+    const settings = this.context.engine.getSettings();
+    return buildFilterMenuCriterionFromDraft(
+      draft,
+      options,
+      filterColorOptions,
+      columnValueType,
+      this.context.engine.getLocale(),
+      settings.dateOrderPreference,
+      settings.decimalSeparator,
+      settings.thousandsSeparator,
+    );
   }
 
   canClearRangeFilters(): boolean {
-    return this.context.canClearRangeFilters();
+    return filterActions.canClearRangeFilters(this.getActionContext());
   }
 
   canCreateRangeFilter(): boolean {
-    return this.context.canCreateRangeFilter();
+    return filterActions.canCreateRangeFilter(this.getActionContext());
   }
 
   canFilterBySelectedCellValue(): boolean {
-    return this.context.canFilterBySelectedCellValue();
+    return filterActions.canFilterBySelectedCellValue(this.getActionContext());
   }
 
   clearActiveHeaderMenuSource(): void {
-    this.context.clearActiveHeaderMenuSource();
+    this.setActiveHeaderMenuSource(null);
   }
 
   clearFilterColumn(col: number): boolean {
-    return this.context.clearFilterColumn(col);
+    return filterActions.clearFilterColumn(this.getActionContext(), col);
   }
 
   clearFilterTarget(target: WorksheetFilterTarget): boolean {
-    return this.context.clearFilterTarget(target);
+    return filterActions.clearFilterTarget(this.getActionContext(), target);
   }
 
   clearFilterTargetColumn(target: WorksheetFilterTarget, col: number): boolean {
-    return this.context.clearFilterTargetColumn(target, col);
+    return filterActions.clearFilterTargetColumn(
+      this.getActionContext(),
+      target,
+      col,
+    );
   }
 
   clearRangeFilters(): boolean {
-    return this.context.clearRangeFilters();
+    return filterActions.clearRangeFilters(this.getActionContext());
   }
 
   createRangeFilterFromSelection(): boolean {
-    return this.context.createRangeFilterFromSelection();
+    return filterActions.createRangeFilterFromSelection(this.getActionContext());
   }
 
   execute(command: SpreadsheetFilterSessionCommand): boolean {
-    if (this.context.isHeaderMenuCommand(command)) {
+    if (isFilterHeaderMenuCommand(command)) {
       return this.executeHeaderMenuCommand(command);
     }
     return this.executeToolbarCommand(command);
   }
 
   dispatch(command: unknown): boolean {
-    if (this.context.isHeaderMenuCommand(command)) {
+    if (isFilterHeaderMenuCommand(command)) {
       return this.dispatchHeaderMenuCommand(command);
     }
-    if (this.context.isToolbarCommand(command)) {
+    if (isSpreadsheetToolbarFilterCommand(command)) {
       return this.dispatchToolbarCommand(command);
     }
     return false;
   }
 
   executeHeaderMenuCommand(command: FilterHeaderMenuCommand): boolean {
-    return this.context.executeHeaderMenuCommand(command);
+    switch (command.kind) {
+      case "clearFilterColumn":
+        return this.clearFilterTargetColumn(command.filterTarget, command.col);
+      case "setFilterCriterion":
+        return this.setFilterTargetColumnCriterion(
+          command.filterTarget,
+          command.col,
+          command.criterion,
+        );
+      case "sortByColumn":
+        return this.sortFilterTargetByColumn(
+          command.filterTarget,
+          command.col,
+          command.order,
+        );
+      case "sortByColor":
+        return this.sortFilterTargetByColor(
+          command.filterTarget,
+          command.col,
+          command.colorTarget,
+          command.color,
+        );
+    }
   }
 
   dispatchHeaderMenuCommand(command: unknown): boolean {
-    return this.context.dispatchHeaderMenuCommand(command);
+    if (!isFilterHeaderMenuCommand(command)) return false;
+
+    const handled = this.executeHeaderMenuCommand(command);
+    if (handled) {
+      this.context.dismissClipboardOverlay();
+    }
+    return handled;
   }
 
   executeToolbarCommand(command: SpreadsheetToolbarFilterCommand): boolean {
-    return this.context.executeToolbarCommand(command);
+    if (this.context.getState().editingCell) return false;
+
+    switch (command.kind) {
+      case "clearRangeFilters":
+        return this.clearRangeFilters();
+      case "createRangeFilterFromSelection":
+        return this.createRangeFilterFromSelection();
+    }
   }
 
   dispatchToolbarCommand(command: unknown): boolean {
-    return this.context.dispatchToolbarCommand(command);
+    if (!isSpreadsheetToolbarFilterCommand(command)) return false;
+
+    const changed = this.executeToolbarCommand(command);
+    if (changed) {
+      this.context.dismissClipboardOverlay();
+    }
+    return changed;
   }
 
   filterBySelectedCellValue(): boolean {
-    return this.context.filterBySelectedCellValue();
+    return filterActions.filterBySelectedCellValue(this.getActionContext());
   }
 
   filterConditionOperatorNeedsValue(operator: FilterMenuConditionOperatorKey): boolean {
-    return this.context.filterConditionOperatorNeedsValue(operator);
+    return filterMenuConditionOperatorNeedsValue(operator);
   }
 
   getActiveHeaderMenuSource(): SpreadsheetFilterHeaderMenuSource | null {
-    return this.context.getActiveHeaderMenuSource();
+    return this.activeHeaderMenuSource
+      ? cloneFilterHeaderMenuSource(this.activeHeaderMenuSource)
+      : null;
   }
 
   getConditionOperators(columnValueType: FilterColumnValueType): FilterMenuConditionOperator[] {
-    return this.context.getConditionOperators(columnValueType);
+    return getFilterMenuConditionOperators(columnValueType);
   }
 
   getDefaultConditionValueOperator(
     columnValueType: FilterColumnValueType,
   ): FilterMenuConditionOperator {
-    return this.context.getDefaultConditionValueOperator(columnValueType);
+    return getDefaultFilterMenuConditionValueOperator(columnValueType);
   }
 
   getDefaultMenuSelectedKeys(options: FilterHeaderOption[]): Set<string> {
-    return this.context.getDefaultMenuSelectedKeys(options);
+    return buildDefaultFilterMenuSelection(options);
   }
 
   getHeaderMenuModel(
     col: number,
     resolveDisplayText?: FilterCellDisplayResolver,
-    blanksLabel?: string,
+    blanksLabel = "Blanks",
   ): FilterHeaderMenuModel | null {
-    return this.context.getHeaderMenuModel(col, resolveDisplayText, blanksLabel);
+    return this.createHeaderMenuModel(buildFilterHeaderMenuModel(
+      this.context.engine.getSheet(this.context.getState().activeSheetId),
+      col,
+      resolveDisplayText ?? this.createCellDisplayTextResolver(),
+      blanksLabel,
+      this.context.engine.getTables(),
+    ));
   }
 
   getHeaderModel(
@@ -389,7 +393,13 @@ export class FilterSessionFacet implements SpreadsheetFilterSessionApi {
     visibleColEnd: number,
     resolveDisplayText?: FilterCellDisplayResolver,
   ): FilterHeaderModel | null {
-    return this.context.getHeaderModel(visibleColStart, visibleColEnd, resolveDisplayText);
+    return buildFilterHeaderModel(
+      this.context.engine.getSheet(this.context.getState().activeSheetId),
+      visibleColStart,
+      visibleColEnd,
+      resolveDisplayText ?? this.createCellDisplayTextResolver(),
+      this.context.engine.getTables(),
+    );
   }
 
   getHeaderModels(
@@ -397,7 +407,13 @@ export class FilterSessionFacet implements SpreadsheetFilterSessionApi {
     visibleColEnd: number,
     resolveDisplayText?: FilterCellDisplayResolver,
   ): FilterHeaderModel[] {
-    return this.context.getHeaderModels(visibleColStart, visibleColEnd, resolveDisplayText);
+    return buildFilterHeaderModels(
+      this.context.engine.getSheet(this.context.getState().activeSheetId),
+      visibleColStart,
+      visibleColEnd,
+      resolveDisplayText ?? this.createCellDisplayTextResolver(),
+      this.context.engine.getTables(),
+    );
   }
 
   getInitialMenuDraftState(
@@ -406,11 +422,15 @@ export class FilterSessionFacet implements SpreadsheetFilterSessionApi {
     columnValueType: FilterColumnValueType,
     activeCriterion?: WorksheetFilterCriterion,
   ): FilterMenuDraftState {
-    return this.context.getInitialMenuDraftState(
+    const settings = this.context.engine.getSettings();
+    return getInitialWorksheetFilterMenuDraftState(
       options,
       filterColorOptions,
       columnValueType,
+      this.context.engine.getLocale(),
+      settings.dateOrderPreference,
       activeCriterion,
+      settings.decimalSeparator,
     );
   }
 
@@ -418,34 +438,44 @@ export class FilterSessionFacet implements SpreadsheetFilterSessionApi {
     target: WorksheetFilterTarget,
     col: number,
     resolveDisplayText?: FilterCellDisplayResolver,
-    blanksLabel?: string,
+    blanksLabel = "Blanks",
   ): FilterHeaderMenuModel | null {
-    return this.context.getTargetHeaderMenuModel(
+    return this.createHeaderMenuModel(buildFilterHeaderMenuModelForRegion(
+      this.context.engine.getSheet(target.sheetId),
+      this.context.engine.getTables(),
       target,
       col,
-      resolveDisplayText,
+      resolveDisplayText ?? this.createCellDisplayTextResolver(),
       blanksLabel,
-    );
+    ));
   }
 
   isConditionReady(draft: FilterMenuConditionDraft): boolean {
-    return this.context.isConditionReady(draft);
+    return isFilterMenuConditionReady(draft);
   }
 
   reapplyFilterTarget(target: WorksheetFilterTarget): boolean {
-    return this.context.reapplyFilterTarget(target);
+    return filterActions.reapplyFilterTarget(this.getActionContext(), target);
   }
 
   reapplyRangeFilters(): boolean {
-    return this.context.reapplyRangeFilters();
+    return filterActions.reapplyRangeFilters(this.getActionContext());
   }
 
   setActiveHeaderMenuSource(source: SpreadsheetFilterHeaderMenuSource | null): void {
-    this.context.setActiveHeaderMenuSource(source);
+    const next = source ? cloneFilterHeaderMenuSource(source) : null;
+    if (areFilterHeaderMenuSourcesEqual(this.activeHeaderMenuSource, next)) return;
+
+    this.activeHeaderMenuSource = next;
+    this.context.notify();
   }
 
   setFilterColumnCriterion(col: number, criterion: WorksheetFilterCriterion): boolean {
-    return this.context.setFilterColumnCriterion(col, criterion);
+    return filterActions.setFilterColumnCriterion(
+      this.getActionContext(),
+      col,
+      criterion,
+    );
   }
 
   setFilterTargetColumnCriterion(
@@ -453,7 +483,12 @@ export class FilterSessionFacet implements SpreadsheetFilterSessionApi {
     col: number,
     criterion: WorksheetFilterCriterion,
   ): boolean {
-    return this.context.setFilterTargetColumnCriterion(target, col, criterion);
+    return filterActions.setFilterTargetColumnCriterion(
+      this.getActionContext(),
+      target,
+      col,
+      criterion,
+    );
   }
 
   sortFilterRangeByColor(
@@ -461,11 +496,20 @@ export class FilterSessionFacet implements SpreadsheetFilterSessionApi {
     target: WorksheetColorTarget,
     color?: string,
   ): boolean {
-    return this.context.sortFilterRangeByColor(sortCol, target, color);
+    return filterActions.sortFilterRangeByColor(
+      this.getActionContext(),
+      sortCol,
+      target,
+      color,
+    );
   }
 
-  sortFilterRangeByColumn(sortCol: number, order?: "asc" | "desc"): boolean {
-    return this.context.sortFilterRangeByColumn(sortCol, order);
+  sortFilterRangeByColumn(sortCol: number, order: "asc" | "desc" = "asc"): boolean {
+    return filterActions.sortFilterRangeByColumn(
+      this.getActionContext(),
+      sortCol,
+      order,
+    );
   }
 
   sortFilterTargetByColor(
@@ -474,15 +518,26 @@ export class FilterSessionFacet implements SpreadsheetFilterSessionApi {
     target: WorksheetColorTarget,
     color?: string,
   ): boolean {
-    return this.context.sortFilterTargetByColor(filterTarget, sortCol, target, color);
+    return filterActions.sortFilterTargetByColor(
+      this.getActionContext(),
+      filterTarget,
+      sortCol,
+      target,
+      color,
+    );
   }
 
   sortFilterTargetByColumn(
     target: WorksheetFilterTarget,
     sortCol: number,
-    order?: "asc" | "desc",
+    order: "asc" | "desc" = "asc",
   ): boolean {
-    return this.context.sortFilterTargetByColumn(target, sortCol, order);
+    return filterActions.sortFilterTargetByColumn(
+      this.getActionContext(),
+      target,
+      sortCol,
+      order,
+    );
   }
 
   sortRangeByColor(
@@ -491,10 +546,189 @@ export class FilterSessionFacet implements SpreadsheetFilterSessionApi {
     target: WorksheetColorTarget,
     color?: string,
   ): boolean {
-    return this.context.sortRangeByColor(bounds, sortCol, target, color);
+    return filterActions.sortRangeByColor(
+      this.getActionContext(),
+      bounds,
+      sortCol,
+      target,
+      color,
+    );
   }
 
-  sortRangeByColumn(bounds: RectBounds, sortCol: number, order?: "asc" | "desc"): boolean {
-    return this.context.sortRangeByColumn(bounds, sortCol, order);
+  sortRangeByColumn(
+    bounds: RectBounds,
+    sortCol: number,
+    order: "asc" | "desc" = "asc",
+  ): boolean {
+    return filterActions.sortRangeByColumn(
+      this.getActionContext(),
+      bounds,
+      sortCol,
+      order,
+    );
   }
+
+  private createHeaderMenuModel(
+    baseModel: FilterHeaderMenuBaseModel | null,
+  ): FilterHeaderMenuModel | null {
+    if (!baseModel) return null;
+
+    return {
+      ...baseModel,
+      commands: this.createHeaderMenuCommandModel(baseModel),
+      draft: this.createHeaderMenuDraftModel(baseModel),
+    };
+  }
+
+  private createHeaderMenuCommandModel(
+    model: FilterHeaderMenuBaseModel,
+  ): FilterHeaderMenuCommandModel {
+    const source = {
+      filterTarget: model.target,
+      col: model.col,
+    };
+
+    return {
+      clearFilter: {
+        kind: "clearFilterColumn",
+        ...source,
+      },
+      createApplyCriterionCommand: (criterion) => (
+        criterion
+          ? {
+              kind: "setFilterCriterion",
+              ...source,
+              criterion,
+            }
+          : {
+              kind: "clearFilterColumn",
+              ...source,
+            }
+      ),
+      createSortByColorCommand: (colorTarget, color) => ({
+        kind: "sortByColor",
+        ...source,
+        colorTarget,
+        ...(color ? { color } : {}),
+      }),
+      sortAscending: {
+        kind: "sortByColumn",
+        ...source,
+        order: "asc",
+      },
+      sortDescending: {
+        kind: "sortByColumn",
+        ...source,
+        order: "desc",
+      },
+    };
+  }
+
+  private createHeaderMenuDraftModel(
+    model: FilterHeaderMenuBaseModel,
+  ): FilterHeaderMenuDraftModel {
+    const conditionOperators = this.getConditionOperatorModels(model.columnValueType);
+
+    return {
+      areCriteriaEqual: (left, right) => this.areCriteriaEqual(left, right),
+      buildCriterion: (draftInput) => this.buildMenuCriterion(
+        draftInput,
+        model.options,
+        model.filterColorOptions,
+        model.columnValueType,
+      ),
+      conditionOperators,
+      defaultConditionValueOperator: this.getDefaultConditionValueOperator(
+        model.columnValueType,
+      ),
+      defaultSelectedKeys: this.getDefaultMenuSelectedKeys(model.options),
+      initialDraftState: this.getInitialMenuDraftState(
+        model.options,
+        model.filterColorOptions,
+        model.columnValueType,
+        model.activeCriterion,
+      ),
+    };
+  }
+
+  private getActionContext(): filterActions.FilterActionContext {
+    const state = this.context.getState();
+
+    return {
+      activeSheetId: state.activeSheetId,
+      blocked: !!state.editingCell,
+      engine: this.context.engine,
+      selection: state.selection,
+      withDocumentHistory: (action) => this.context.withDocumentHistory(action),
+    };
+  }
+
+  private getConditionOperatorModels(
+    columnValueType: FilterColumnValueType,
+  ): FilterMenuConditionOperatorModel[] {
+    return this.getConditionOperators(columnValueType).map((operator) => ({
+      operator,
+      needsValue: this.filterConditionOperatorNeedsValue(operator),
+    }));
+  }
+
+  private createCellDisplayTextResolver(): FilterCellDisplayResolver {
+    const {
+      dateOrderPreference,
+      decimalSeparator,
+      functionLanguage,
+      locale,
+      thousandsSeparator,
+    } = this.context.engine.getSettings();
+    const resolveDisplay = createCellDisplayResolverForSettings(
+      locale,
+      dateOrderPreference,
+      decimalSeparator,
+      thousandsSeparator,
+      functionLanguage,
+    );
+    return (cell) => resolveDisplay(cell).text;
+  }
+}
+
+function cloneFilterHeaderMenuSource(
+  source: SpreadsheetFilterHeaderMenuSource,
+): SpreadsheetFilterHeaderMenuSource {
+  return {
+    col: source.col,
+    target: { ...source.target },
+  };
+}
+
+function areFilterHeaderMenuSourcesEqual(
+  left: SpreadsheetFilterHeaderMenuSource | null,
+  right: SpreadsheetFilterHeaderMenuSource | null,
+): boolean {
+  if (left === right) return true;
+  if (!left || !right) return false;
+  return left.col === right.col && worksheetFilterTargetsEqual(left.target, right.target);
+}
+
+function isFilterHeaderMenuCommand(
+  command: unknown,
+): command is FilterHeaderMenuCommand {
+  if (!command || typeof command !== "object" || !("kind" in command)) {
+    return false;
+  }
+
+  return command.kind === "clearFilterColumn"
+    || command.kind === "setFilterCriterion"
+    || command.kind === "sortByColumn"
+    || command.kind === "sortByColor";
+}
+
+function isSpreadsheetToolbarFilterCommand(
+  command: unknown,
+): command is SpreadsheetToolbarFilterCommand {
+  if (!command || typeof command !== "object" || !("kind" in command)) {
+    return false;
+  }
+
+  return command.kind === "clearRangeFilters"
+    || command.kind === "createRangeFilterFromSelection";
 }

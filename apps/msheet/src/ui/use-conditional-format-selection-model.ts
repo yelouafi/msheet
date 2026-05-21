@@ -31,7 +31,7 @@ function createConditionalFormatSelectionModel(
 ): ConditionalFormatSelectionModel {
   const getSession = () => getSpreadsheetSessionRuntimeBinding().session;
   const getSelectionViewModel = () =>
-    getSession().getConditionalFormatSelectionViewModel(rangeSeparator);
+    getSession().conditionalFormats.getSelectionViewModel(rangeSeparator);
 
   return {
     getActiveSheetId: () => getSelectionViewModel().activeSheetId,

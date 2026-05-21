@@ -1,8 +1,14 @@
 import type {
+  SpreadsheetClipboard,
   SpreadsheetClipboardInsertShift,
   SpreadsheetClipboardPayload,
   SpreadsheetPasteSpecialMode,
 } from "./clipboard";
+import { SPREADSHEET_CLIPBOARD_MIME } from "./clipboard";
+import type {
+  CellCoord,
+  SelectionState,
+} from "@msheet/core/types";
 import {
   copy as copySelectionToClipboard,
   copySelectionAsTSV as copySelectionAsTSVText,
@@ -15,6 +21,7 @@ import {
   pasteText as pasteClipboardText,
   type ClipboardActionContext,
 } from "./clipboard-actions";
+import type { SessionKernel } from "./session-kernel";
 
 export interface SpreadsheetClipboardOverlayModel {
   hasClipboard: boolean;
@@ -52,11 +59,32 @@ export type SpreadsheetClipboardCommand =
       text: string;
     };
 
-export interface ClipboardSessionContext {
-  getActionContext(): ClipboardActionContext;
+export interface ClipboardSessionState {
+  activeSheetId: string;
+  selection: SelectionState;
+  clipboard: SpreadsheetClipboard | null;
+  clipboardMode: "copy" | "cut" | null;
+  clipboardOverlayVisible: boolean;
+}
+
+export interface ClipboardSessionStatePatch {
+  selection?: SelectionState;
+  clipboard?: SpreadsheetClipboard | null;
+  clipboardMode?: "copy" | "cut" | null;
+  clipboardOverlayVisible?: boolean;
+}
+
+export interface ClipboardSessionContext
+  extends Pick<
+    SessionKernel<ClipboardSessionState, ClipboardSessionStatePatch>,
+    "engine" | "getState" | "setState" | "withDocumentHistory"
+  > {
+  buildSelectionState(anchor: CellCoord, extent: CellCoord): SelectionState;
+  setSelectionFocus(coord: CellCoord): CellCoord;
 }
 
 export interface SpreadsheetClipboardSessionApi {
+  getMimeType(): string;
   getOverlayModel(): SpreadsheetClipboardOverlayModel;
   copy(): void;
   cut(): void;
@@ -74,59 +102,63 @@ export interface SpreadsheetClipboardSessionApi {
 export class ClipboardSessionFacet implements SpreadsheetClipboardSessionApi {
   constructor(private readonly context: ClipboardSessionContext) {}
 
+  getMimeType(): string {
+    return SPREADSHEET_CLIPBOARD_MIME;
+  }
+
   getOverlayModel(): SpreadsheetClipboardOverlayModel {
-    const context = this.context.getActionContext();
+    const state = this.context.getState();
 
     return {
-      hasClipboard: context.clipboard !== null && context.clipboardMode !== null,
-      mode: context.clipboardMode,
-      visible: context.clipboardOverlayVisible,
+      hasClipboard: state.clipboard !== null && state.clipboardMode !== null,
+      mode: state.clipboardMode,
+      visible: state.clipboardOverlayVisible,
     };
   }
 
   copy(): void {
-    copySelectionToClipboard(this.context.getActionContext());
+    copySelectionToClipboard(this.getActionContext());
   }
 
   cut(): void {
-    cutSelectionToClipboard(this.context.getActionContext());
+    cutSelectionToClipboard(this.getActionContext());
   }
 
   copySelectionAsTSV(): string {
-    return copySelectionAsTSVText(this.context.getActionContext());
+    return copySelectionAsTSVText(this.getActionContext());
   }
 
   getPayload(): SpreadsheetClipboardPayload | null {
-    return getClipboardPayload(this.context.getActionContext());
+    return getClipboardPayload(this.getActionContext());
   }
 
   dismissOverlay(): void {
-    this.context.getActionContext().setState({ clipboardOverlayVisible: false });
+    this.context.setState({ clipboardOverlayVisible: false });
   }
 
   pasteText(text: string): void {
-    pasteClipboardText(this.context.getActionContext(), text);
+    pasteClipboardText(this.getActionContext(), text);
     this.dismissOverlay();
   }
 
   pastePayload(payload: SpreadsheetClipboardPayload): void {
-    pasteClipboardPayload(this.context.getActionContext(), payload);
+    pasteClipboardPayload(this.getActionContext(), payload);
     this.dismissOverlay();
   }
 
   paste(): void {
-    pasteInternalClipboard(this.context.getActionContext());
+    pasteInternalClipboard(this.getActionContext());
     this.dismissOverlay();
   }
 
   insertCells(shift: SpreadsheetClipboardInsertShift = "down"): boolean {
-    const inserted = insertClipboardCells(this.context.getActionContext(), shift);
+    const inserted = insertClipboardCells(this.getActionContext(), shift);
     this.dismissOverlay();
     return inserted;
   }
 
   pasteSpecial(mode: SpreadsheetPasteSpecialMode): void {
-    pasteClipboardSpecial(this.context.getActionContext(), mode);
+    pasteClipboardSpecial(this.getActionContext(), mode);
     this.dismissOverlay();
   }
 
@@ -158,5 +190,22 @@ export class ClipboardSessionFacet implements SpreadsheetClipboardSessionApi {
         this.pasteText(command.text);
         return true;
     }
+  }
+
+  private getActionContext(): ClipboardActionContext {
+    const state = this.context.getState();
+    return {
+      engine: this.context.engine,
+      activeSheetId: state.activeSheetId,
+      selection: state.selection,
+      clipboard: state.clipboard,
+      clipboardMode: state.clipboardMode,
+      clipboardOverlayVisible: state.clipboardOverlayVisible,
+      withDocumentHistory: (action) => this.context.withDocumentHistory(action),
+      setSelectionFocus: (coord) => this.context.setSelectionFocus(coord),
+      setState: (partial) => this.context.setState(partial),
+      buildSelectionState: (anchor, extent) =>
+        this.context.buildSelectionState(anchor, extent),
+    };
   }
 }
