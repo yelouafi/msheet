@@ -1,6 +1,6 @@
 # Renderer / Session Handoff
 
-Updated: 2026-05-20
+Updated: 2026-05-21
 
 ## Why This Exists
 
@@ -218,27 +218,27 @@ input.
 
 5. Move filter header button sources into renderer/session. Done.
 
-`createGridRendererInputFromSession(...)` no longer accepts `sheetOverlays` from React. The renderer asks session for visible filter header models:
+`createGridRendererInputFromSession(...)` no longer accepts `sheetOverlays` from React. The renderer asks session for semantic filter header models:
 
 ```ts
-session.getFilterHeaderModels(visibleColStart, visibleColEnd)
+session.filters.getHeaderModels()
 ```
 
-Then renderer produces the filter button view models with placement. React still owns the DOM filter menu state, focus return, menu labels, and mechanical command dispatch wiring.
+Then renderer filters those header columns to the current visible/frozen window and produces the filter button view models with placement. React still owns the DOM filter menu state, focus return, menu labels, and mechanical command dispatch wiring.
 
 6. Move active filter menu read-model derivation into renderer/session. Done.
 
 Renderer/session command handling stores the open menu source in session:
 
 ```ts
-session.setActiveFilterHeaderMenuSource({ target, col });
+session.filters.setActiveHeaderMenuSource({ target, col });
 ```
 
 Renderer reads that source back from session and asks session for the matching menu model:
 
 ```ts
-const source = session.getActiveFilterHeaderMenuSource();
-session.getFilterTargetHeaderMenuModel(source.target, source.col)
+const source = session.filters.getActiveHeaderMenuSource();
+session.filters.getTargetHeaderMenuModel(source.target, source.col)
 ```
 
 and exposes it on `sheetOverlayModel.filterHeader.menu` inside the renderer-owned filter-header overlay view model. React still owns menu DOM lifecycle: x/y positioning, focus return, keyboard handling, transient form draft, and localized presentation labels such as the blank-option label.
@@ -270,10 +270,10 @@ menuModel.commands.createApplyCriterionCommand(criterion);
 React dispatches these through the renderer/session command model:
 
 ```ts
-dispatchFilterHeaderMenuCommand(command);
+dispatchHeaderMenuCommand(command);
 ```
 
-The renderer/session bridge calls `session.dispatchFilterHeaderMenuCommand(command)`, so the clipboard-overlay side effect stays with session and the broad Zustand store no longer exposes filter menu commands. The old per-action filter menu bridges are gone. React still owns DOM menu lifecycle: open/close, focus return, keyboard handling, and transient input state.
+The renderer/session bridge calls `session.filters.dispatchHeaderMenuCommand(command)`, so the clipboard-overlay side effect stays with session and the broad Zustand store no longer exposes filter menu commands. The old per-action filter menu bridges are gone. React still owns DOM menu lifecycle: open/close, focus return, keyboard handling, and transient input state.
 
 8. Convert grid context-menu actions to semantic descriptors. Done.
 

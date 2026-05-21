@@ -210,8 +210,6 @@ function inferFilterColumnValueType(
 
 export function buildFilterHeaderModel(
   sheet: Worksheet | undefined,
-  visibleColStart: number,
-  visibleColEnd: number,
   resolveDisplayText: FilterCellDisplayResolver,
   tables: Record<string, SpreadsheetTable> | undefined = undefined,
 ): FilterHeaderModel | null {
@@ -220,8 +218,6 @@ export function buildFilterHeaderModel(
     ? buildFilterHeaderModelForRegion(
         sheet,
         region,
-        visibleColStart,
-        visibleColEnd,
         resolveDisplayText,
         tables,
       )
@@ -230,8 +226,6 @@ export function buildFilterHeaderModel(
 
 export function buildFilterHeaderModels(
   sheet: Worksheet | undefined,
-  visibleColStart: number,
-  visibleColEnd: number,
   resolveDisplayText: FilterCellDisplayResolver,
   tables: Record<string, SpreadsheetTable> | undefined = undefined,
 ): FilterHeaderModel[] {
@@ -239,8 +233,6 @@ export function buildFilterHeaderModels(
     .map((region) => buildFilterHeaderModelForRegion(
       sheet,
       region,
-      visibleColStart,
-      visibleColEnd,
       resolveDisplayText,
       tables,
     ))
@@ -250,8 +242,6 @@ export function buildFilterHeaderModels(
 export function buildFilterHeaderModelForRegion(
   sheet: Worksheet | undefined,
   region: WorksheetFilterRegion,
-  visibleColStart: number,
-  visibleColEnd: number,
   resolveDisplayText: FilterCellDisplayResolver,
   tables: Record<string, SpreadsheetTable> | undefined = undefined,
 ): FilterHeaderModel | null {
@@ -259,11 +249,9 @@ export function buildFilterHeaderModelForRegion(
   if (!shouldShowFilterHeaderRegion(region, tables)) return null;
 
   const bounds = normalizeBounds(region.filter.range);
-  const startCol = Math.max(bounds.topLeft.col, visibleColStart);
-  const endCol = Math.min(bounds.bottomRight.col, visibleColEnd);
   const columns = [];
 
-  for (let col = startCol; col <= endCol; col += 1) {
+  for (let col = bounds.topLeft.col; col <= bounds.bottomRight.col; col += 1) {
     const headerCell = sheet.cells[cellKey(bounds.topLeft.row, col)];
     const sort = region.filter.sort?.col === col ? region.filter.sort : undefined;
     columns.push({

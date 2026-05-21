@@ -383,9 +383,19 @@ describe("grid renderer session", () => {
         bottomRight: { row: 10, col: 6 },
       },
       columns: [{
+        col: 2,
+        filtered: false,
+        headerLabel: "Hidden",
+        sorted: false,
+      }, {
         col: 4,
         filtered: true,
         headerLabel: "Status",
+        sorted: false,
+      }, {
+        col: 9,
+        filtered: false,
+        headerLabel: "Far",
         sorted: false,
       }],
       target: {
@@ -410,23 +420,43 @@ describe("grid renderer session", () => {
       filterHeader: {
         activeMenuSource: null,
         commands: expect.any(Object),
-        headers: filterHeaderModels,
+        headers: [{
+          ...filterHeaderModels[0],
+          columns: [{
+            col: 4,
+            filtered: true,
+            headerLabel: "Status",
+            sorted: false,
+          }],
+        }],
         menu: null,
       },
       tableTotalRow: {
         createCommandModel: expect.any(Function),
       },
     });
-    expect(session.lastFilterHeaderWindow).toEqual({
-      visibleColStart: 3,
-      visibleColEnd: 8,
-    });
   });
 
-  it("includes frozen columns when deriving filter header sheet overlays", () => {
-    const session = createSession();
+  it("filters header overlays against the frozen and scrolled pane union", () => {
+    const session = createSession({
+      filterHeaderModels: [{
+        bounds: {
+          topLeft: { row: 0, col: 0 },
+          bottomRight: { row: 10, col: 8 },
+        },
+        columns: [
+          { col: 0, filtered: false, headerLabel: "Frozen", sorted: false },
+          { col: 4, filtered: false, headerLabel: "Offscreen", sorted: false },
+          { col: 5, filtered: false, headerLabel: "Visible", sorted: false },
+        ],
+        target: {
+          kind: "range" as const,
+          sheetId: "sheet-1",
+        },
+      }],
+    });
 
-    createGridRendererSheetOverlaysFromSession(session, {
+    const sheetOverlays = createGridRendererSheetOverlaysFromSession(session, {
       renderTransaction: {
         freeze: {
           frozenColumns: 2,
@@ -438,10 +468,10 @@ describe("grid renderer session", () => {
       } as never,
     });
 
-    expect(session.lastFilterHeaderWindow).toEqual({
-      visibleColStart: 0,
-      visibleColEnd: 9,
-    });
+    expect(sheetOverlays.filterHeader.headers[0]?.columns).toEqual([
+      { col: 0, filtered: false, headerLabel: "Frozen", sorted: false },
+      { col: 5, filtered: false, headerLabel: "Visible", sorted: false },
+    ]);
   });
 
   it("derives the active filter header menu model from the session source", () => {
@@ -713,10 +743,6 @@ function createSession({
 } = {}): GridRendererSessionWithCells<CanvasCellSourceReadModel, undefined> & {
   getLastActiveFilterHeaderMenuSource:
     () => GridRendererSessionFilterHeaderMenuInput | null;
-  lastFilterHeaderWindow: {
-    visibleColStart: number;
-    visibleColEnd: number;
-  } | null;
   lastFilterMenuInput: {
     col: number;
     target: unknown;
@@ -734,10 +760,6 @@ function createSession({
   const testSession: GridRendererSessionWithCells<CanvasCellSourceReadModel, undefined> & {
     getLastActiveFilterHeaderMenuSource:
       () => GridRendererSessionFilterHeaderMenuInput | null;
-    lastFilterHeaderWindow: {
-      visibleColStart: number;
-      visibleColEnd: number;
-    } | null;
     lastFilterMenuInput: {
       col: number;
       target: unknown;
@@ -749,7 +771,6 @@ function createSession({
     } | null;
   } = {
     getLastActiveFilterHeaderMenuSource: () => lastActiveFilterHeaderMenuSource,
-    lastFilterHeaderWindow: null,
     lastFilterHeaderMenuCommand: null,
     lastFilterMenuInput: null,
     lastTableTotalRowCommandInput: null,
@@ -784,8 +805,7 @@ function createSession({
         return true;
       },
       getActiveHeaderMenuSource: () => lastActiveFilterHeaderMenuSource,
-      getHeaderModels(visibleColStart, visibleColEnd) {
-        testSession.lastFilterHeaderWindow = { visibleColStart, visibleColEnd };
+      getHeaderModels() {
         return filterHeaderModels;
       },
       getTargetHeaderMenuModel(target, col) {
@@ -882,18 +902,16 @@ function createSession({
       setRowHeight: () => undefined,
     },
     tables: {
-      getTotalRowCommandModel(tableId, columnIndex) {
+      createSetColumnTotalCommand(tableId, columnIndex, totalFunction) {
         testSession.lastTableTotalRowCommandInput = { tableId, columnIndex };
         return {
-          createSetTotalCommand: (totalFunction) => ({
-            kind: "setTableColumnTotal",
-            tableId,
-            columnIndex,
-            totalFunction,
-          }),
-          dispatchCommand: () => true,
+          kind: "setTableColumnTotal",
+          tableId,
+          columnIndex,
+          totalFunction,
         };
       },
+      dispatchTotalRowCommand: () => true,
       resize: () => null,
     },
   };

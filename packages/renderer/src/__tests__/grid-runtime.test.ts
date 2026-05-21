@@ -1065,12 +1065,20 @@ describe("grid runtime", () => {
     const paste = vi.fn();
     const pasteClipboardPayload = vi.fn();
     const pasteText = vi.fn();
+    const clipboardPayload = {
+      clipboard: {
+        bounds: createBounds(0, 0, 0, 1),
+        cells: {},
+        sourceSheetId: "sheet-1",
+      },
+      clipboardMode: "copy" as const,
+    };
     const session = createTestRendererSession({
       copy,
       copySelectionAsTSV: () => "A1\tB1",
       cut,
       getClipboardMimeType: () => clipboardMimeType,
-      getClipboardPayload: () => ({ cells: [[1]] }),
+      getClipboardPayload: () => clipboardPayload,
       paste,
       pasteClipboardPayload,
       pasteText,
@@ -1119,7 +1127,7 @@ describe("grid runtime", () => {
     expect(copy).toHaveBeenCalledTimes(1);
     expect(copyEvent.getWrittenData()).toEqual({
       "text/plain": "A1\tB1",
-      [clipboardMimeType]: JSON.stringify({ cells: [[1]] }),
+      [clipboardMimeType]: JSON.stringify(clipboardPayload),
     });
     expect(copyEvent.preventDefault).toHaveBeenCalledTimes(1);
 
@@ -1533,9 +1541,15 @@ describe("grid runtime", () => {
       TestClipboardEvent
     >();
     const autofillSelectionTo = vi.fn();
-    const getAutofillPlan = vi.fn((target: CellCoord) => ({
-      expanded: createBounds(0, 0, target.row, target.col),
-    }));
+    const getAutofillPlan = vi.fn((target: CellCoord) => {
+      const expanded = createBounds(0, 0, target.row, target.col);
+      return {
+        direction: "down" as const,
+        expanded,
+        extension: expanded,
+        source: createBounds(0, 0, 0, 0),
+      };
+    });
     const rootElement = createTestRootElement({
       height: 160,
       width: 260,
@@ -1578,7 +1592,7 @@ describe("grid runtime", () => {
       clientY: chrome.columnHeaderHeight + 48 + 1,
       kind: "window-mouse",
     });
-    expect(runtime.getFillPreview()).toEqual({
+    expect(runtime.getFillPreview()).toMatchObject({
       expanded: createBounds(0, 0, 2, 2),
     });
 
@@ -3182,15 +3196,13 @@ function createTestRendererSession({
       setRowHeight,
     },
     tables: {
-      getTotalRowCommandModel: (tableId, columnIndex) => ({
-        createSetTotalCommand: (totalFunction) => ({
-          columnIndex,
-          kind: "setTableColumnTotal",
-          tableId,
-          totalFunction,
-        }),
-        dispatchCommand: () => true,
+      createSetColumnTotalCommand: (tableId, columnIndex, totalFunction) => ({
+        columnIndex,
+        kind: "setTableColumnTotal",
+        tableId,
+        totalFunction,
       }),
+      dispatchTotalRowCommand: () => true,
       resize: resizeTable,
     },
   };

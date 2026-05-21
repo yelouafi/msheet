@@ -124,13 +124,9 @@ export interface SpreadsheetFilterSessionApi {
     blanksLabel?: string,
   ): FilterHeaderMenuModel | null;
   getHeaderModel(
-    visibleColStart: number,
-    visibleColEnd: number,
     resolveDisplayText?: FilterCellDisplayResolver,
   ): FilterHeaderModel | null;
   getHeaderModels(
-    visibleColStart: number,
-    visibleColEnd: number,
     resolveDisplayText?: FilterCellDisplayResolver,
   ): FilterHeaderModel[];
   getInitialMenuDraftState(
@@ -388,29 +384,17 @@ export class FilterSessionFacet implements SpreadsheetFilterSessionApi {
     ));
   }
 
-  getHeaderModel(
-    visibleColStart: number,
-    visibleColEnd: number,
-    resolveDisplayText?: FilterCellDisplayResolver,
-  ): FilterHeaderModel | null {
+  getHeaderModel(resolveDisplayText?: FilterCellDisplayResolver): FilterHeaderModel | null {
     return buildFilterHeaderModel(
       this.context.engine.getSheet(this.context.getState().activeSheetId),
-      visibleColStart,
-      visibleColEnd,
       resolveDisplayText ?? this.createCellDisplayTextResolver(),
       this.context.engine.getTables(),
     );
   }
 
-  getHeaderModels(
-    visibleColStart: number,
-    visibleColEnd: number,
-    resolveDisplayText?: FilterCellDisplayResolver,
-  ): FilterHeaderModel[] {
+  getHeaderModels(resolveDisplayText?: FilterCellDisplayResolver): FilterHeaderModel[] {
     return buildFilterHeaderModels(
       this.context.engine.getSheet(this.context.getState().activeSheetId),
-      visibleColStart,
-      visibleColEnd,
       resolveDisplayText ?? this.createCellDisplayTextResolver(),
       this.context.engine.getTables(),
     );

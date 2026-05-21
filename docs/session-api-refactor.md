@@ -18,7 +18,7 @@ session.toolbar.getActionsModel();
 session.toolbar.getFormattingModel();
 session.toolbar.execute(command);
 
-session.filters.getHeaderModels(viewport);
+session.filters.getHeaderModels();
 session.filters.getMenuModel(source);
 session.filters.execute(command);
 

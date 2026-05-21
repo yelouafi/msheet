@@ -809,17 +809,19 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
     });
     expect(engine.getCellData(sheetId, 3, 0)?.input).toBe("Total");
 
-    const commandModel = session.tables.getTotalRowCommandModel(table!.id, 1);
-    expect(commandModel.createSetTotalCommand("sum")).toEqual({
+    const setTotalCommand = session.tables.createSetColumnTotalCommand(
+      table!.id,
+      1,
+      "sum",
+    );
+    expect(setTotalCommand).toEqual({
       kind: "setTableColumnTotal",
       tableId: table!.id,
       columnIndex: 1,
       totalFunction: "sum",
     });
 
-    expect(commandModel.dispatchCommand(
-      commandModel.createSetTotalCommand("sum"),
-    )).toBe(true);
+    expect(session.tables.dispatchTotalRowCommand(setTotalCommand)).toBe(true);
     expect(engine.getTable(table!.id)?.columns[1].total)
       .toEqual({ function: "sum" });
     expect(engine.getCellData(sheetId, 3, 1)?.input).toBe("=SUBTOTAL(109,[Amount])");
@@ -2191,7 +2193,7 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
     )).toBe(true);
 
     const resolveDisplayText = (cell: CellData | undefined) => cell?.input ?? "";
-    expect(session.filters.getHeaderModel(0, 1, resolveDisplayText)).toEqual({
+    expect(session.filters.getHeaderModel(resolveDisplayText)).toEqual({
       target: { kind: "range", sheetId },
       bounds: {
         topLeft: { row: 0, col: 0 },
@@ -2202,7 +2204,7 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
         { col: 1, headerLabel: "Amount", filtered: false, sorted: false },
       ],
     });
-    expect(session.filters.getHeaderModel(0, 1)?.columns.map((column) => ({
+    expect(session.filters.getHeaderModel()?.columns.map((column) => ({
       col: column.col,
       headerLabel: column.headerLabel,
     }))).toEqual([
@@ -2283,7 +2285,7 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
     expect(table).not.toBeNull();
 
     const resolveDisplayText = (cell: CellData | undefined) => cell?.input ?? "";
-    const [model] = session.filters.getHeaderModels(0, 1, resolveDisplayText);
+    const [model] = session.filters.getHeaderModels(resolveDisplayText);
     expect(model).toMatchObject({
       target: { kind: "table", sheetId, tableId: table!.id },
       bounds: {
@@ -2347,7 +2349,7 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
     });
 
     const resolveDisplayText = (cell: CellData | undefined) => cell?.input ?? "";
-    const headerModel = session.filters.getHeaderModels(0, 1, resolveDisplayText)[0];
+    const headerModel = session.filters.getHeaderModels(resolveDisplayText)[0];
     expect(headerModel?.columns[0]).toMatchObject({
       col: 0,
       sorted: true,

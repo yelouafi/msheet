@@ -11,20 +11,32 @@ import type {
   CellCoord,
   CellData,
   SelectionState,
-  SpreadsheetTable,
-  SpreadsheetTableTotalFunction,
   Worksheet,
 } from "@msheet/core/types";
 import type { RectBounds } from "@msheet/core/bounds";
-import type { DateOrderPreference } from "@msheet/core/temporal";
+import type {
+  CellDisplayResolver,
+  CellReadContext,
+  CellReadModel,
+  CellReadOptions,
+  FormattedCellDisplay,
+  FormulaAssistState,
+  SessionState,
+  SpreadsheetClipboardPayload,
+  SpreadsheetClipboardSessionApi,
+  SpreadsheetEditorSessionApi,
+  SpreadsheetFilterHeaderMenuSource,
+  SpreadsheetFilterSessionApi,
+  SpreadsheetGridReadDisplaySettings,
+  SpreadsheetGridReadSessionApi,
+  SpreadsheetSelectionSessionApi,
+  SpreadsheetStructuralSessionApi,
+  SpreadsheetTableSessionApi,
+} from "@msheet/session";
 import type { BorderOverlayKeys } from "./border-overlay";
 import {
   createGridCellEditorFormulaAssistViewModel,
-  type GridCellEditorFormulaAutocompleteResult,
-  type GridCellEditorFormulaRef,
-  type GridCellEditorFormulaRefTextSegment,
   type GridCellEditorOverlaySource,
-  type GridCellEditorFormulaSignatureHelpResult,
 } from "./cell-editor-overlay-view-model";
 import {
   getGridFilterHeaderTargetKey,
@@ -49,13 +61,11 @@ import {
 import {
   createGridRendererCellSource,
 } from "./grid-renderer-cell-source";
-import type { ReferenceHighlight } from "./overlay-commands";
 import type { SelectionOverlaySpillAnchor } from "./selection-overlay";
 import type {
   CanvasCellSourceReader,
   CanvasCellSourceReadModel,
 } from "./sheet-canvas-cell-model";
-import type { GridTableTotalRowOverlayCommandModel } from "./table-total-row-overlay-view-model";
 import type {
   GridRuntimeWindowState,
 } from "./grid-runtime";
@@ -71,40 +81,39 @@ export const DEFAULT_GRID_RENDER_WINDOW_OVERSCAN: LayoutOverscan = {
   y: 96,
 };
 
-export interface GridRendererSessionClipboard {
-  bounds: RectBounds;
-  sourceSheetId: string;
-}
+export type GridRendererSessionClipboard = Pick<
+  NonNullable<SessionState["clipboard"]>,
+  "bounds" | "sourceSheetId"
+>;
 
-export interface GridRendererSessionState {
-  activeSheetId: string;
+export type GridRendererSessionState = Omit<
+  Pick<
+    SessionState,
+    | "activeSheetId"
+    | "clipboard"
+    | "clipboardMode"
+    | "clipboardOverlayVisible"
+    | "editorSelectionEnd"
+    | "editorSelectionStart"
+    | "editingCell"
+    | "editingSheetId"
+    | "selection"
+  >,
+  "clipboard"
+> & {
   clipboard: GridRendererSessionClipboard | null;
-  clipboardMode: "copy" | "cut" | null;
-  clipboardOverlayVisible: boolean;
-  editorSelectionEnd: number;
-  editorSelectionStart: number;
-  editingCell: CellCoord | null;
-  editingSheetId: string | null;
-  selection: SelectionState;
-}
+};
 
-export interface GridRendererSessionDocumentState {
-  sheets: Readonly<Record<string, Worksheet>>;
-  tables: Readonly<Record<string, SpreadsheetTable>>;
-}
+export type GridRendererSessionDocumentState = Pick<
+  ReturnType<SpreadsheetGridReadSessionApi["getDocumentState"]>,
+  "sheets" | "tables"
+>;
 
-export interface GridRendererSessionDisplaySettings {
-  dateOrderPreference: DateOrderPreference;
-  decimalSeparator: string;
-  functionLanguage: string;
-  locale: string;
-  thousandsSeparator: string;
-}
+export type GridRendererSessionDisplaySettings =
+  SpreadsheetGridReadDisplaySettings;
 
-export interface GridRendererSessionGridSize {
-  cols: number;
-  rows: number;
-}
+export type GridRendererSessionGridSize =
+  ReturnType<SpreadsheetGridReadSessionApi["getGridSize"]>;
 
 export interface GridRendererSessionKeyInput {
   alt?: boolean;
@@ -115,22 +124,21 @@ export interface GridRendererSessionKeyInput {
 }
 
 export interface GridRendererSessionClipboardSelectionData {
-  payload: unknown | null;
+  payload: SpreadsheetClipboardPayload | null;
   text: string;
 }
 
-export type GridRendererSessionClipboardPayload = any;
-
-export interface GridRendererSessionClipboardApi {
-  copy: () => void;
-  copySelectionAsTSV: () => string;
-  cut: () => void;
-  getMimeType: () => string;
-  getPayload: () => GridRendererSessionClipboardPayload | null;
-  paste: () => void;
-  pastePayload: (payload: GridRendererSessionClipboardPayload) => void;
-  pasteText: (text: string) => void;
-}
+export type GridRendererSessionClipboardApi = Pick<
+  SpreadsheetClipboardSessionApi,
+  | "copy"
+  | "copySelectionAsTSV"
+  | "cut"
+  | "getMimeType"
+  | "getPayload"
+  | "paste"
+  | "pastePayload"
+  | "pasteText"
+>;
 
 export type GridRendererSessionInvalidationListener = () => void;
 
@@ -159,83 +167,64 @@ export interface GridRendererContextMenuSession<TContextMenuKind, TContextMenuMo
   };
 }
 
-export interface GridRendererSessionFilters {
-  clearActiveHeaderMenuSource: () => void;
-  dispatchHeaderMenuCommand: (command: unknown) => boolean;
-  getActiveHeaderMenuSource: () => GridRendererSessionFilterHeaderMenuInput | null;
-  getHeaderModels: (
-    visibleColStart: number,
-    visibleColEnd: number,
-  ) => readonly GridFilterHeaderModel[];
+export type GridRendererSessionFilters = Omit<
+  Pick<
+    SpreadsheetFilterSessionApi,
+    | "clearActiveHeaderMenuSource"
+    | "dispatchHeaderMenuCommand"
+    | "getActiveHeaderMenuSource"
+    | "getHeaderModels"
+    | "getTargetHeaderMenuModel"
+    | "setActiveHeaderMenuSource"
+  >,
+  "getHeaderModels" | "getTargetHeaderMenuModel"
+> & {
+  getHeaderModels: () => readonly GridFilterHeaderModel[];
   getTargetHeaderMenuModel: (
     target: GridFilterHeaderTarget,
     col: number,
   ) => unknown | null;
-  setActiveHeaderMenuSource: (
-    source: GridRendererSessionFilterHeaderMenuInput | null,
-  ) => void;
-}
+};
 
-export interface GridRendererSessionSelection {
-  autofillTo: (target: CellCoord) => void;
-  extendColumnHeaderSelection: (col: number, rows: number) => boolean;
-  extendRowHeaderSelection: (row: number, cols: number) => boolean;
-  getAutofillPlan: (target: CellCoord) => { expanded: RectBounds } | null;
-  prepareBodyContextMenuSelection: (coord: CellCoord, selected: boolean) => boolean;
-  prepareColumnHeaderContextMenuSelection: (col: number, rows: number) => boolean;
-  prepareRowHeaderContextMenuSelection: (row: number, cols: number) => boolean;
-  selectAllHeaders: (rows: number, cols: number) => boolean;
-  selectColumnHeader: (
-    col: number,
-    rows: number,
-    shift?: boolean,
-    additive?: boolean,
-  ) => boolean;
-  selectRowHeader: (
-    row: number,
-    cols: number,
-    shift?: boolean,
-    additive?: boolean,
-  ) => boolean;
-  selectTableRange: (bounds: RectBounds, additive?: boolean) => boolean;
-}
+export type GridRendererSessionSelection = Pick<
+  SpreadsheetSelectionSessionApi,
+  | "autofillTo"
+  | "extendColumnHeaderSelection"
+  | "extendRowHeaderSelection"
+  | "getAutofillPlan"
+  | "prepareBodyContextMenuSelection"
+  | "prepareColumnHeaderContextMenuSelection"
+  | "prepareRowHeaderContextMenuSelection"
+  | "selectAllHeaders"
+  | "selectColumnHeader"
+  | "selectRowHeader"
+  | "selectTableRange"
+>;
 
-export interface GridRendererSessionStructural {
-  setColumnWidth: (col: number, width: number) => void;
-  setRowHeight: (row: number, height: number) => void;
-}
+export type GridRendererSessionStructural = Pick<
+  SpreadsheetStructuralSessionApi,
+  "setColumnWidth" | "setRowHeight"
+>;
 
-export interface GridRendererSessionTables {
-  getTotalRowCommandModel: (
-    tableId: string,
-    columnIndex: number,
-  ) => GridTableTotalRowOverlayCommandModel<SpreadsheetTableTotalFunction>;
-  resize: (
-    tableIdOrName: string,
-    bounds: RectBounds,
-  ) => SpreadsheetTable | null;
-}
+export type GridRendererSessionTables = Pick<
+  SpreadsheetTableSessionApi,
+  | "createSetColumnTotalCommand"
+  | "dispatchTotalRowCommand"
+  | "resize"
+>;
 
-export interface GridRendererSessionCellReadModel {
-  bounds: RectBounds;
-  cell: CellData | undefined;
-}
+export type GridRendererSessionCellReadModel = CellReadModel;
 
-export interface GridRendererSessionCellDisplay {
-  color?: string;
-  text: string;
-}
+export type GridRendererSessionCellDisplay = FormattedCellDisplay;
 
-export type GridRendererSessionCellDisplayResolver =
-  (cell: CellData | undefined) => GridRendererSessionCellDisplay;
+export type GridRendererSessionCellDisplayResolver = CellDisplayResolver;
 
 export type GridRendererSessionCellTextAlign = "left" | "center" | "right";
 
-export interface GridRendererSessionCellReadOptions<TReadContext = any> {
-  context?: TReadContext;
-  resolveMergeAnchor?: boolean;
-  sheetId?: string;
-}
+export type GridRendererSessionCellReadOptions<TReadContext = CellReadContext> =
+  Omit<CellReadOptions, "context"> & {
+    context?: TReadContext;
+  };
 
 export interface GridRendererSessionCellReadProvider<
   TReadModel extends CanvasCellSourceReadModel,
@@ -253,51 +242,36 @@ export interface GridRendererSessionCellReadProvider<
   ) => readonly TReadModel[];
 }
 
-export interface GridRendererSessionGridReadApi<
+export type GridRendererSessionGridReadApi<
   TReadModel extends CanvasCellSourceReadModel = CanvasCellSourceReadModel,
   TReadContext = any,
-> extends GridRendererSessionCellReadProvider<TReadModel, TReadContext> {
-  createCellDisplayResolver: () => GridRendererSessionCellDisplayResolver;
-  getActiveReferenceHighlights: () => readonly ReferenceHighlight[];
-  getCellDisplayTextAlign: (
-    cell: CellData | undefined,
-  ) => GridRendererSessionCellTextAlign;
-  getCellDisplayTextColor: (
-    cell: CellData | undefined,
-    display?: GridRendererSessionCellDisplay,
-  ) => string;
-  getDisplaySettings: () => GridRendererSessionDisplaySettings;
+> = Pick<
+  SpreadsheetGridReadSessionApi,
+  | "createCellDisplayResolver"
+  | "getActiveReferenceHighlights"
+  | "getCellDisplayTextAlign"
+  | "getCellDisplayTextColor"
+  | "getDisplaySettings"
+  | "getGridSize"
+  | "getStoredCellData"
+> & GridRendererSessionCellReadProvider<TReadModel, TReadContext> & {
   getDocumentState: () => GridRendererSessionDocumentState;
-  getGridSize: () => GridRendererSessionGridSize;
-  getStoredCellData: (
-    row: number,
-    col: number,
-    sheetId?: string,
-  ) => CellData | undefined;
-}
+};
 
-export interface GridRendererSessionFormulaAssistState {
-  autocompleteIndex: number;
-  signatureOptionIndex: number;
-}
+export type GridRendererSessionFormulaAssistState = FormulaAssistState;
 
-export interface GridRendererSessionEditor {
-  doubleClickCell: (coord: CellCoord) => void;
-  getFormulaArgumentSeparator: () => string;
-  getFormulaAssistState: () => GridRendererSessionFormulaAssistState;
-  getFormulaAutocompleteResult: () => GridCellEditorFormulaAutocompleteResult | null;
-  getFormulaRefs: () => readonly GridCellEditorFormulaRef[];
-  getFormulaRefTextSegments: (
-    refs: readonly GridCellEditorFormulaRef[],
-  ) => readonly GridCellEditorFormulaRefTextSegment[];
-  getFormulaSignatureHelpResult: () => GridCellEditorFormulaSignatureHelpResult | null;
-  isFormulaMode: () => boolean;
-  resolveFormulaSignatureOptionIndex: (
-    help: GridCellEditorFormulaSignatureHelpResult,
-    preferredIndex?: number,
-    input?: string,
-  ) => number | null;
-}
+export type GridRendererSessionEditor = Pick<
+  SpreadsheetEditorSessionApi,
+  | "doubleClickCell"
+  | "getFormulaArgumentSeparator"
+  | "getFormulaAssistState"
+  | "getFormulaAutocompleteResult"
+  | "getFormulaRefs"
+  | "getFormulaRefTextSegments"
+  | "getFormulaSignatureHelpResult"
+  | "isFormulaMode"
+  | "resolveFormulaSignatureOptionIndex"
+>;
 
 export interface GridRendererSession {
   clipboard: GridRendererSessionClipboardApi;
@@ -406,8 +380,7 @@ export type CreateGridRendererInputFromSessionOptions<
 
 export interface GridRendererSessionFilterHeaderMenuInput<
   TFilterTarget extends GridFilterHeaderTarget = GridFilterHeaderTarget,
-> {
-  col: number;
+> extends Omit<SpreadsheetFilterHeaderMenuSource, "target"> {
   target: TFilterTarget;
 }
 
@@ -692,10 +665,13 @@ export function createGridRendererSheetOverlaysFromSession<
   >["gridWindow"],
 ): GridRendererInputSheetOverlays<TFilterTarget, TSort, TFilterMenu> {
   const { renderTransaction, visibleWindow } = gridWindow;
-  const visibleColStart = renderTransaction.freeze.frozenColumns > 0
-    ? 0
-    : visibleWindow.colStart;
   const activeFilterHeaderMenuSource = session.filters.getActiveHeaderMenuSource();
+  const filterHeaderModels = filterGridRendererHeaderModelsForVisiblePanes(
+    session.filters.getHeaderModels(),
+    renderTransaction.freeze.frozenColumns,
+    visibleWindow.colStart,
+    visibleWindow.colEnd,
+  );
 
   return {
     cellEditor: createGridRendererCellEditorOverlayFromSession(session),
@@ -705,10 +681,10 @@ export function createGridRendererSheetOverlaysFromSession<
           | GridFilterHeaderMenuSource<TFilterTarget>
           | null,
       commands: createFilterHeaderMenuCommandModel(session),
-      headers: session.filters.getHeaderModels(
-        visibleColStart,
-        visibleWindow.colEnd,
-      ) as readonly GridFilterHeaderModel<TFilterTarget, TSort>[],
+      headers: filterHeaderModels as readonly GridFilterHeaderModel<
+        TFilterTarget,
+        TSort
+      >[],
       menu: activeFilterHeaderMenuSource
         ? session.filters.getTargetHeaderMenuModel(
           activeFilterHeaderMenuSource.target,
@@ -717,10 +693,16 @@ export function createGridRendererSheetOverlaysFromSession<
         : null,
     },
     tableTotalRow: {
-      createCommandModel: (
-        tableId,
-        columnIndex,
-      ) => session.tables.getTotalRowCommandModel(tableId, columnIndex),
+      createCommandModel: (tableId, columnIndex) => ({
+        createSetTotalCommand: (totalFunction) =>
+          session.tables.createSetColumnTotalCommand(
+            tableId,
+            columnIndex,
+            totalFunction,
+          ),
+        dispatchCommand: (command) =>
+          session.tables.dispatchTotalRowCommand(command),
+      }),
     },
   };
 }
@@ -802,6 +784,39 @@ function createFilterHeaderMenuCommandModel(
       openMenuForButton(button);
     },
   };
+}
+
+function filterGridRendererHeaderModelsForVisiblePanes(
+  models: readonly GridFilterHeaderModel[],
+  frozenColumns: number,
+  scrolledColStart: number,
+  scrolledColEnd: number,
+): readonly GridFilterHeaderModel[] {
+  return models
+    .map((model) => ({
+      ...model,
+      columns: model.columns.filter((column) =>
+        isGridRendererHeaderColumnInVisiblePane(
+          column.col,
+          frozenColumns,
+          scrolledColStart,
+          scrolledColEnd,
+        )
+      ),
+    }))
+    .filter((model) => model.columns.length > 0);
+}
+
+function isGridRendererHeaderColumnInVisiblePane(
+  col: number,
+  frozenColumns: number,
+  scrolledColStart: number,
+  scrolledColEnd: number,
+): boolean {
+  return (
+    (frozenColumns > 0 && col >= 0 && col < frozenColumns)
+    || (col >= scrolledColStart && col <= scrolledColEnd)
+  );
 }
 
 export function createGridRendererTablesFromSession(

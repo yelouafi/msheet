@@ -46,7 +46,6 @@ export type {
   SpreadsheetCreateTableResult,
   SpreadsheetTableSessionApi,
   SpreadsheetTableStructureCommand,
-  SpreadsheetTableTotalRowCommandModel,
   SpreadsheetToolbarTableCommand,
 } from "./table-session";
 export type {

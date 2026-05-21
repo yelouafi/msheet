@@ -100,7 +100,6 @@ export type {
   SpreadsheetEditorCommandResult,
   FormulaSignatureHelpResult,
   SpreadsheetFilterHeaderMenuSource,
-  SpreadsheetTableTotalRowCommandModel,
   SpreadsheetToolbarBorderCommand,
   SpreadsheetToolbarBorderViewModel,
   SpreadsheetToolbarClearCommand,

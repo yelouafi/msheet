@@ -48,13 +48,6 @@ export interface SpreadsheetCreateTableCommand {
   reference: string;
 }
 
-export interface SpreadsheetTableTotalRowCommandModel {
-  createSetTotalCommand: (
-    totalFunction: SpreadsheetTableTotalFunction,
-  ) => SpreadsheetTableTotalRowCommand;
-  dispatchCommand: (command: SpreadsheetTableTotalRowCommand) => boolean;
-}
-
 export type SpreadsheetTableStructureCommand =
   | {
       bounds: RectBounds;
@@ -141,6 +134,11 @@ export interface SpreadsheetTableSessionApi {
     options?: CreateSpreadsheetTableOptions,
   ): SpreadsheetCreateTableResult;
   createFromSelection(options?: CreateSpreadsheetTableOptions): SpreadsheetTable | null;
+  createSetColumnTotalCommand(
+    tableId: string,
+    columnIndex: number,
+    totalFunction: SpreadsheetTableTotalFunction,
+  ): SpreadsheetTableTotalRowCommand;
   deleteColumns(): boolean;
   deleteRows(): boolean;
   dispatchCreateCommand(command: unknown): SpreadsheetCreateTableResult;
@@ -153,7 +151,6 @@ export interface SpreadsheetTableSessionApi {
   executeTotalRowCommand(command: SpreadsheetTableTotalRowCommand): SpreadsheetTable | null;
   getActiveTable(): SpreadsheetTable | null;
   getCreateRangeLabel(): string;
-  getTotalRowCommandModel(tableId: string, columnIndex: number): SpreadsheetTableTotalRowCommandModel;
   insertColumnsLeft(): boolean;
   insertColumnsRight(): boolean;
   insertRowsAbove(): boolean;
@@ -271,6 +268,19 @@ export class TableSessionFacet implements SpreadsheetTableSessionApi {
     if (!bounds) return null;
 
     return this.createFromBounds(state.activeSheetId, bounds, options);
+  }
+
+  createSetColumnTotalCommand(
+    tableId: string,
+    columnIndex: number,
+    totalFunction: SpreadsheetTableTotalFunction,
+  ): SpreadsheetTableTotalRowCommand {
+    return {
+      kind: "setTableColumnTotal",
+      tableId,
+      columnIndex,
+      totalFunction,
+    };
   }
 
   deleteColumns(): boolean {
@@ -425,21 +435,6 @@ export class TableSessionFacet implements SpreadsheetTableSessionApi {
     };
 
     return `=${formatAbsoluteRangeLabel(bounds ?? fallback)}`;
-  }
-
-  getTotalRowCommandModel(
-    tableId: string,
-    columnIndex: number,
-  ): SpreadsheetTableTotalRowCommandModel {
-    return {
-      createSetTotalCommand: (totalFunction) => ({
-        kind: "setTableColumnTotal",
-        tableId,
-        columnIndex,
-        totalFunction,
-      }),
-      dispatchCommand: (command) => this.dispatchTotalRowCommand(command),
-    };
   }
 
   insertColumnsLeft(): boolean {
