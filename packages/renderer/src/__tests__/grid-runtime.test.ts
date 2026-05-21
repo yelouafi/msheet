@@ -3112,44 +3112,47 @@ function createTestRendererSession({
       getTargetHeaderMenuModel: () => null,
       setActiveHeaderMenuSource: () => undefined,
     },
-    getActiveReferenceHighlights: () => [],
-    createCellDisplayResolver: () => (cell) => ({
-      text: cell?.input ?? "",
-    }),
-    createCellReadContext: () => null,
-    getCellDisplayTextAlign: () => "left",
-    getCellDisplayTextColor: (cell, display) =>
-      display?.color ?? cell?.format?.textColor ?? "",
-    getDisplaySettings: () => ({
-      dateOrderPreference: "browser",
-      decimalSeparator: ".",
-      functionLanguage: "en",
-      locale: "en-US",
-      thousandsSeparator: ",",
-    }),
-    getDocumentState: () => ({
-      sheets,
-      tables,
-    }),
-    getCellReadModel: (row, col) => ({
-      bounds: createBounds(row, col, row, col),
-      cell: cells[`${row}:${col}`],
-      isActive:
-        selectionState.activeCell.row === row
-        && selectionState.activeCell.col === col,
-      isEditing: editingCell?.row === row && editingCell.col === col,
-      isSelected: false,
-    }),
-    getCellReadModels(bounds) {
-      const models = [];
-      for (let row = bounds.topLeft.row; row <= bounds.bottomRight.row; row += 1) {
-        for (let col = bounds.topLeft.col; col <= bounds.bottomRight.col; col += 1) {
-          models.push(this.getCellReadModel(row, col));
+    grid: {
+      getActiveReferenceHighlights: () => [],
+      createCellDisplayResolver: () => (cell) => ({
+        text: cell?.input ?? "",
+      }),
+      createCellReadContext: () => null,
+      getCellDisplayTextAlign: () => "left",
+      getCellDisplayTextColor: (cell, display) =>
+        display?.color ?? cell?.format?.textColor ?? "",
+      getDisplaySettings: () => ({
+        dateOrderPreference: "browser",
+        decimalSeparator: ".",
+        functionLanguage: "en",
+        locale: "en-US",
+        thousandsSeparator: ",",
+      }),
+      getDocumentState: () => ({
+        sheets,
+        tables,
+      }),
+      getCellReadModel: (row, col) => ({
+        bounds: createBounds(row, col, row, col),
+        cell: cells[`${row}:${col}`],
+        isActive:
+          selectionState.activeCell.row === row
+          && selectionState.activeCell.col === col,
+        isEditing: editingCell?.row === row && editingCell.col === col,
+        isSelected: false,
+      }),
+      getCellReadModels(bounds) {
+        const models = [];
+        for (let row = bounds.topLeft.row; row <= bounds.bottomRight.row; row += 1) {
+          for (let col = bounds.topLeft.col; col <= bounds.bottomRight.col; col += 1) {
+            models.push(this.getCellReadModel(row, col));
+          }
         }
-      }
-      return models;
+        return models;
+      },
+      getGridSize: () => gridSize,
+      getStoredCellData: (row, col) => cells[`${row}:${col}`],
     },
-    getGridSize: () => gridSize,
     getState: () => ({
       activeSheetId: "sheet-1",
       clipboard: null,
@@ -3161,7 +3164,6 @@ function createTestRendererSession({
       editingSheetId: null,
       selection: selectionState,
     }),
-    getStoredCellData: (row, col) => cells[`${row}:${col}`],
     selection: {
       autofillTo: autofillSelectionTo,
       extendColumnHeaderSelection,

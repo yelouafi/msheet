@@ -549,6 +549,7 @@ export {
   type GridRendererSessionDisplaySettings,
   type GridRendererSessionFormulaAssistState,
   type GridRendererSessionDocumentState,
+  type GridRendererSessionGridReadApi,
   type GridRendererSessionGridSize,
   type GridRendererSessionInvalidationListener,
   type GridRendererSessionLayoutSheet,

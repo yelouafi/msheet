@@ -6,13 +6,6 @@ import {
   ClipboardSessionFacet,
   type SpreadsheetClipboardSessionApi,
 } from "./clipboard-session";
-import { getStableCellData } from "./cell-data";
-import {
-  createConditionalFormatEvaluationCache,
-  getEffectiveCellData as resolveEffectiveCellData,
-  type ConditionalFormatEvaluationCache,
-  type ConditionalFormatEvaluationOptions,
-} from "@msheet/conditional-formatting";
 import { createSelection } from "@msheet/core/selection";
 import type {
   BorderLineStyle,
@@ -29,7 +22,6 @@ import type {
 import type {
   SpreadsheetDocumentState,
   SpreadsheetEngine,
-  SpreadsheetSettings,
 } from "@msheet/workbook";
 import type { AutofillPlan } from "./autofill";
 import {
@@ -51,15 +43,8 @@ import {
   DEFAULT_BORDER_LINE_STYLE,
   DEFAULT_BORDER_WIDTH,
 } from "@msheet/core/borders";
-import {
-  expandBoundsToMergedRegions,
-  getMergeBounds,
-  type MergeSelectionMode,
-} from "@msheet/core/merges";
-import {
-  normalizeBounds,
-  type RectBounds,
-} from "@msheet/core/bounds";
+import { type MergeSelectionMode } from "@msheet/core/merges";
+import { type RectBounds } from "@msheet/core/bounds";
 import {
   type FilterCellDisplayResolver,
   type FilterColumnValueType,
@@ -74,9 +59,6 @@ import {
   type FilterMenuDraftState,
 } from "./filter-menu";
 import {
-  createCellDisplayResolver as createCellDisplayResolverForSettings,
-  getCellDisplayTextAlign as getResolvedCellDisplayTextAlign,
-  getCellDisplayTextColor as getResolvedCellDisplayTextColor,
   type CellDisplayResolver,
   type FormattedCellDisplay,
 } from "./cell-display";
@@ -147,6 +129,15 @@ import {
   GridContextMenuSessionFacet,
   type SpreadsheetGridContextMenuSessionApi,
 } from "./grid-context-menu-session";
+import {
+  GridReadSessionFacet,
+  type CellMergeState,
+  type CellReadContext,
+  type CellReadModel,
+  type CellReadOptions,
+  type SpreadsheetGridReadDisplaySettings,
+  type SpreadsheetGridReadSessionApi,
+} from "./grid-read-session";
 
 export type {
   FormulaAutocompleteResult,
@@ -201,6 +192,13 @@ export type {
 export type {
   SpreadsheetGridContextMenuSessionApi,
 } from "./grid-context-menu-session";
+export type {
+  CellMergeState,
+  CellReadContext,
+  CellReadModel,
+  CellReadOptions,
+  SpreadsheetGridReadSessionApi,
+} from "./grid-read-session";
 export type {
   SpreadsheetCallableGoToSessionApi,
   SpreadsheetGoToCommand,
@@ -330,14 +328,7 @@ export type { FilterHeaderColumnModel } from "./filter-menu";
 
 export type { MergeSelectionMode };
 
-export type SpreadsheetSessionDisplaySettings = Pick<
-  SpreadsheetSettings,
-  | "dateOrderPreference"
-  | "decimalSeparator"
-  | "functionLanguage"
-  | "locale"
-  | "thousandsSeparator"
->;
+export type SpreadsheetSessionDisplaySettings = SpreadsheetGridReadDisplaySettings;
 
 export interface SessionState {
   activeSheetId: string;
@@ -366,39 +357,6 @@ export interface SessionState {
   recentGoToTargets: string[];
 }
 
-export interface CellReadOptions {
-  sheetId?: string;
-  resolveMergeAnchor?: boolean;
-  context?: CellReadContext;
-  conditionalFormatCache?: ConditionalFormatEvaluationCache;
-}
-
-export interface CellReadContext {
-  readonly conditionalFormatCache: ConditionalFormatEvaluationCache;
-  readonly conditionalFormatOptions: ConditionalFormatEvaluationOptions;
-}
-
-export interface CellMergeState {
-  anchor: CellCoord;
-  isAnchor: boolean;
-  isCovered: boolean;
-  rowSpan: number;
-  colSpan: number;
-}
-
-export interface CellReadModel {
-  coord: CellCoord;
-  anchor: CellCoord;
-  bounds: RectBounds;
-  cell: CellData | undefined;
-  isAnchor: boolean;
-  isCovered: boolean;
-  isMerged: boolean;
-  isActive: boolean;
-  isSelected: boolean;
-  isEditing: boolean;
-}
-
 export type SessionListener = () => void;
 
 interface SessionFacets {
@@ -408,6 +366,7 @@ interface SessionFacets {
   filters: SpreadsheetFilterSessionApi;
   find: SpreadsheetFindSessionApi;
   goTo: SpreadsheetGoToSessionApi;
+  grid: SpreadsheetGridReadSessionApi;
   gridContextMenu: SpreadsheetGridContextMenuSessionApi;
   referenceHighlights: SpreadsheetReferenceHighlightSessionApi;
   selection: SelectionSessionFacet;
@@ -415,34 +374,6 @@ interface SessionFacets {
   structural: SpreadsheetStructuralSessionApi;
   tables: SpreadsheetTableSessionApi;
   toolbar: SpreadsheetToolbarSessionApi;
-}
-
-function areCellMergeStatesEqual(
-  left: CellMergeState | undefined,
-  right: CellMergeState,
-): boolean {
-  return !!left &&
-    left.anchor.row === right.anchor.row &&
-    left.anchor.col === right.anchor.col &&
-    left.isAnchor === right.isAnchor &&
-    left.isCovered === right.isCovered &&
-    left.rowSpan === right.rowSpan &&
-    left.colSpan === right.colSpan;
-}
-
-function isBoundsContainedInRange(bounds: RectBounds, range: SelectionRange | RectBounds): boolean {
-  const target = normalizeBounds(bounds);
-  const container = normalizeBounds(range);
-  return (
-    target.topLeft.row >= container.topLeft.row
-    && target.bottomRight.row <= container.bottomRight.row
-    && target.topLeft.col >= container.topLeft.col
-    && target.bottomRight.col <= container.bottomRight.col
-  );
-}
-
-function isBoundsInSelection(bounds: RectBounds, selection: SelectionState): boolean {
-  return selection.ranges.some((range) => isBoundsContainedInRange(bounds, range));
 }
 
 /**
@@ -458,6 +389,7 @@ export class SpreadsheetSession {
   readonly filters: SpreadsheetFilterSessionApi;
   readonly find: SpreadsheetFindSessionApi;
   readonly goTo: SpreadsheetGoToSessionApi;
+  readonly grid: SpreadsheetGridReadSessionApi;
   readonly gridContextMenu: SpreadsheetGridContextMenuSessionApi;
   readonly referenceHighlights: SpreadsheetReferenceHighlightSessionApi;
   readonly selection: SpreadsheetSelectionSessionApi;
@@ -505,6 +437,7 @@ export class SpreadsheetSession {
     this.filters = facets.filters;
     this.find = facets.find;
     this.goTo = facets.goTo;
+    this.grid = facets.grid;
     this.gridContextMenu = facets.gridContextMenu;
     this.referenceHighlights = facets.referenceHighlights;
     this.selectionFacet = facets.selection;
@@ -592,6 +525,11 @@ export class SpreadsheetSession {
         conditionalFormats.getFormulaHighlightRefs(input),
       getFormulaRefs: () => this.getFormulaRefs(),
       notify: () => this.notify(),
+    });
+    const grid = new GridReadSessionFacet({
+      engine: this.engine,
+      getActiveReferenceHighlights: () => referenceHighlights.getActiveHighlights(),
+      getState: () => this.state,
     });
     selection = new SelectionSessionFacet({
       engine: this.engine,
@@ -690,6 +628,7 @@ export class SpreadsheetSession {
       filters,
       find,
       goTo,
+      grid,
       gridContextMenu,
       referenceHighlights,
       selection,
@@ -711,36 +650,21 @@ export class SpreadsheetSession {
    * Returns the underlying document state from the engine.
    */
   getDocumentState(): SpreadsheetDocumentState {
-    return this.engine.getState();
+    return this.grid.getDocumentState();
   }
 
   /**
    * Returns the configured grid dimensions for the workbook.
    */
   getGridSize(): { cols: number; rows: number } {
-    const { cols, rows } = this.engine.getState().config;
-    return { cols, rows };
+    return this.grid.getGridSize();
   }
 
   /**
    * Returns spreadsheet display/formatting settings used by UI renderers.
    */
   getDisplaySettings(): SpreadsheetSessionDisplaySettings {
-    const {
-      dateOrderPreference,
-      decimalSeparator,
-      functionLanguage,
-      locale,
-      thousandsSeparator,
-    } = this.engine.getSettings();
-
-    return {
-      dateOrderPreference,
-      decimalSeparator,
-      functionLanguage,
-      locale,
-      thousandsSeparator,
-    };
+    return this.grid.getDisplaySettings();
   }
 
   /**
@@ -768,28 +692,14 @@ export class SpreadsheetSession {
    * Creates a display resolver using the current spreadsheet display settings.
    */
   createCellDisplayResolver(): CellDisplayResolver {
-    const {
-      dateOrderPreference,
-      decimalSeparator,
-      functionLanguage,
-      locale,
-      thousandsSeparator,
-    } = this.getDisplaySettings();
-
-    return createCellDisplayResolverForSettings(
-      locale,
-      dateOrderPreference,
-      decimalSeparator,
-      thousandsSeparator,
-      functionLanguage,
-    );
+    return this.grid.createCellDisplayResolver();
   }
 
   /**
    * Returns the semantic text alignment for a cell's displayed value.
    */
   getCellDisplayTextAlign(cell: CellData | undefined): "left" | "center" | "right" {
-    return getResolvedCellDisplayTextAlign(cell);
+    return this.grid.getCellDisplayTextAlign(cell);
   }
 
   /**
@@ -799,7 +709,7 @@ export class SpreadsheetSession {
     cell: CellData | undefined,
     display?: FormattedCellDisplay,
   ): string {
-    return getResolvedCellDisplayTextColor(cell, display, "");
+    return this.grid.getCellDisplayTextColor(cell, display);
   }
 
   /**
@@ -927,7 +837,7 @@ export class SpreadsheetSession {
    * Returns the currently active grid reference highlights.
    */
   getActiveReferenceHighlights(): FormulaRef[] {
-    return this.referenceHighlights.getActiveHighlights();
+    return this.grid.getActiveReferenceHighlights();
   }
 
   /**
@@ -969,11 +879,7 @@ export class SpreadsheetSession {
    * Creates a reusable read context for batched cell reads.
    */
   createCellReadContext(): CellReadContext {
-    const conditionalFormatCache = createConditionalFormatEvaluationCache();
-    return {
-      conditionalFormatCache,
-      conditionalFormatOptions: this.getConditionalFormatEvaluationOptions(conditionalFormatCache),
-    };
+    return this.grid.createCellReadContext();
   }
 
   /**
@@ -1005,7 +911,7 @@ export class SpreadsheetSession {
     col: number,
     sheetId: string = this.state.activeSheetId,
   ): CellData | undefined {
-    return this.engine.getCellData(sheetId, row, col);
+    return this.grid.getStoredCellData(row, col, sheetId);
   }
 
   /**
@@ -1016,18 +922,7 @@ export class SpreadsheetSession {
     col: number,
     options: CellReadOptions = {},
   ): CellData | undefined {
-    const sheetId = options.sheetId ?? this.state.activeSheetId;
-    const sheet = this.engine.getSheet(sheetId);
-    const coord = options.resolveMergeAnchor === false
-      ? { row, col }
-      : this.getCellMergeState(row, col, sheetId).anchor;
-
-    return resolveEffectiveCellData(
-      sheet,
-      coord,
-      options.context?.conditionalFormatOptions
-        ?? this.getConditionalFormatEvaluationOptions(options.conditionalFormatCache),
-    );
+    return this.grid.getEffectiveCellData(row, col, options);
   }
 
   /**
@@ -1039,7 +934,7 @@ export class SpreadsheetSession {
     previous?: CellData,
     options: CellReadOptions = {},
   ): CellData | undefined {
-    return getStableCellData(previous, this.getEffectiveCellData(row, col, options));
+    return this.grid.getStableEffectiveCellData(row, col, previous, options);
   }
 
   /**
@@ -1050,49 +945,7 @@ export class SpreadsheetSession {
     col: number,
     options: CellReadOptions = {},
   ): CellReadModel {
-    const sheetId = options.sheetId ?? this.state.activeSheetId;
-    const mergeInfo = this.engine.getMergeInfo(sheetId, { row, col });
-    const bounds = mergeInfo
-      ? normalizeBounds(mergeInfo.region)
-      : {
-          topLeft: { row, col },
-          bottomRight: { row, col },
-        };
-    const rowSpan = bounds.bottomRight.row - bounds.topLeft.row + 1;
-    const colSpan = bounds.bottomRight.col - bounds.topLeft.col + 1;
-    const mergeAnchor = mergeInfo?.anchor ?? { row, col };
-    const anchor = options.resolveMergeAnchor === false
-      ? { row, col }
-      : mergeAnchor;
-    const cell = this.getEffectiveCellData(anchor.row, anchor.col, {
-      ...options,
-      sheetId,
-      resolveMergeAnchor: false,
-    });
-    const isActive =
-      sheetId === this.state.activeSheetId &&
-      this.state.selection.activeCell.row === anchor.row &&
-      this.state.selection.activeCell.col === anchor.col;
-    const isEditing =
-      this.state.editingSheetId === sheetId &&
-      this.state.editingCell?.row === anchor.row &&
-      this.state.editingCell?.col === anchor.col;
-    const isSelected =
-      sheetId === this.state.activeSheetId &&
-      isBoundsInSelection(bounds, this.state.selection);
-
-    return {
-      coord: { row, col },
-      anchor,
-      bounds,
-      cell,
-      isAnchor: mergeInfo?.isAnchor ?? true,
-      isCovered: mergeInfo ? !mergeInfo.isAnchor : false,
-      isMerged: rowSpan > 1 || colSpan > 1,
-      isActive,
-      isSelected,
-      isEditing,
-    };
+    return this.grid.getCellReadModel(row, col, options);
   }
 
   /**
@@ -1102,26 +955,7 @@ export class SpreadsheetSession {
     bounds: RectBounds,
     options: CellReadOptions = {},
   ): CellReadModel[] {
-    const sheetId = options.sheetId ?? this.state.activeSheetId;
-    const sheet = this.engine.getSheet(sheetId);
-    if (!sheet) return [];
-
-    const renderBounds = expandBoundsToMergedRegions(sheet, normalizeBounds(bounds));
-    const cells: CellReadModel[] = [];
-
-    for (let row = renderBounds.topLeft.row; row <= renderBounds.bottomRight.row; row += 1) {
-      for (let col = renderBounds.topLeft.col; col <= renderBounds.bottomRight.col; col += 1) {
-        const model = this.getCellReadModel(row, col, {
-          ...options,
-          sheetId,
-          resolveMergeAnchor: true,
-        });
-        if (model.isCovered) continue;
-        cells.push(model);
-      }
-    }
-
-    return cells;
+    return this.grid.getCellReadModels(bounds, options);
   }
 
   /**
@@ -1153,7 +987,7 @@ export class SpreadsheetSession {
     col: number,
     sheetId: string = this.state.activeSheetId,
   ): RectBounds {
-    return getMergeBounds(this.engine.getSheet(sheetId), { row, col });
+    return this.grid.getCellMergeBounds(row, col, sheetId);
   }
 
   /**
@@ -1164,25 +998,7 @@ export class SpreadsheetSession {
     col: number,
     sheetId: string = this.state.activeSheetId,
   ): CellMergeState {
-    const info = this.engine.getMergeInfo(sheetId, { row, col });
-    if (!info) {
-      return {
-        anchor: { row, col },
-        isAnchor: true,
-        isCovered: false,
-        rowSpan: 1,
-        colSpan: 1,
-      };
-    }
-
-    const bounds = normalizeBounds(info.region);
-    return {
-      anchor: { ...info.anchor },
-      isAnchor: info.isAnchor,
-      isCovered: !info.isAnchor,
-      rowSpan: bounds.bottomRight.row - bounds.topLeft.row + 1,
-      colSpan: bounds.bottomRight.col - bounds.topLeft.col + 1,
-    };
+    return this.grid.getCellMergeState(row, col, sheetId);
   }
 
   /**
@@ -1194,9 +1010,7 @@ export class SpreadsheetSession {
     previous?: CellMergeState,
     sheetId: string = this.state.activeSheetId,
   ): CellMergeState {
-    const next = this.getCellMergeState(row, col, sheetId);
-    if (previous && areCellMergeStatesEqual(previous, next)) return previous;
-    return next;
+    return this.grid.getStableCellMergeState(row, col, previous, sheetId);
   }
 
   /**
@@ -1261,24 +1075,6 @@ export class SpreadsheetSession {
     return {
       undoStack: this.state.undoStack,
       redoStack: this.state.redoStack,
-    };
-  }
-
-  private getConditionalFormatEvaluationOptions(
-    cache?: ConditionalFormatEvaluationCache,
-  ): ConditionalFormatEvaluationOptions {
-    const document = this.engine.getState();
-    const settings = this.engine.getSettings();
-    return {
-      sheets: document.sheets,
-      sheetOrder: document.sheetOrder,
-      namedRanges: document.namedRanges,
-      locale: this.engine.getLocale(),
-      dateOrderPreference: settings.dateOrderPreference,
-      decimalSeparator: settings.decimalSeparator,
-      thousandsSeparator: settings.thousandsSeparator,
-      functionRegistry: this.engine.getFormulaFunctionRegistry(),
-      ...(cache ? { cache } : {}),
     };
   }
 

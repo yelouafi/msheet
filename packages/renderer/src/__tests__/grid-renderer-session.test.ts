@@ -136,11 +136,21 @@ describe("grid renderer session", () => {
     expect(cells.resolveCellTextAlign(undefined)).toBe("left");
     expect(cells.resolveCellTextColor(undefined)).toBe("");
     expect(createGridRendererBorderOverlayKeysFromSession(session)).toEqual({
-      borderEdgesKey: JSON.stringify(session.getDocumentState().sheets["sheet-1"]?.borderEdges),
-      filteredRowsKey: JSON.stringify(session.getDocumentState().sheets["sheet-1"]?.filteredRows),
-      hiddenColumnsKey: JSON.stringify(session.getDocumentState().sheets["sheet-1"]?.hiddenColumns),
-      hiddenRowsKey: JSON.stringify(session.getDocumentState().sheets["sheet-1"]?.hiddenRows),
-      mergesKey: JSON.stringify(session.getDocumentState().sheets["sheet-1"]?.merges),
+      borderEdgesKey: JSON.stringify(
+        session.grid.getDocumentState().sheets["sheet-1"]?.borderEdges,
+      ),
+      filteredRowsKey: JSON.stringify(
+        session.grid.getDocumentState().sheets["sheet-1"]?.filteredRows,
+      ),
+      hiddenColumnsKey: JSON.stringify(
+        session.grid.getDocumentState().sheets["sheet-1"]?.hiddenColumns,
+      ),
+      hiddenRowsKey: JSON.stringify(
+        session.grid.getDocumentState().sheets["sheet-1"]?.hiddenRows,
+      ),
+      mergesKey: JSON.stringify(
+        session.grid.getDocumentState().sheets["sheet-1"]?.merges,
+      ),
     });
     expect(renderKey.tables).toEqual([{
       id: activeTable.id,
@@ -148,11 +158,15 @@ describe("grid renderer session", () => {
       range: activeTable.range,
       hasHeaders: activeTable.hasHeaders,
     }]);
-    expect(renderKey.cells).toEqual(session.getDocumentState().sheets["sheet-1"]?.cells);
-    expect(renderKey.conditionalFormats).toEqual(
-      session.getDocumentState().sheets["sheet-1"]?.conditionalFormats,
+    expect(renderKey.cells).toEqual(
+      session.grid.getDocumentState().sheets["sheet-1"]?.cells,
     );
-    expect(renderKey.merges).toEqual(session.getDocumentState().sheets["sheet-1"]?.merges);
+    expect(renderKey.conditionalFormats).toEqual(
+      session.grid.getDocumentState().sheets["sheet-1"]?.conditionalFormats,
+    );
+    expect(renderKey.merges).toEqual(
+      session.grid.getDocumentState().sheets["sheet-1"]?.merges,
+    );
     expect(createGridRendererRenderKeyFromSession(session)).toBe(cells.renderKey);
   });
 
@@ -782,60 +796,63 @@ function createSession({
         lastActiveFilterHeaderMenuSource = source;
       },
     },
-    getActiveReferenceHighlights: () => activeReferenceHighlights,
-    createCellDisplayResolver: () => (cell) => ({
-      text: cell?.input ?? "",
-    }),
-    createCellReadContext: () => undefined,
-    getCellDisplayTextAlign: () => "left",
-    getCellDisplayTextColor: () => "",
-    getDisplaySettings: () => ({
-      dateOrderPreference: "browser",
-      decimalSeparator: ".",
-      functionLanguage: "en",
-      locale: "en-US",
-      thousandsSeparator: ",",
-    }),
-    getDocumentState: () => ({
-      sheets,
-      tables,
-    }),
-    getCellReadModel: (row, col, options) => {
-      const sheet = sheets[options?.sheetId ?? activeSheetId];
-      const cell = cells[`${row}:${col}`] ?? sheet?.cells[`${row}:${col}`];
-      const merge = Object.values(sheet?.merges ?? {}).find((candidate) =>
-        row >= candidate.start.row
-        && row <= candidate.end.row
-        && col >= candidate.start.col
-        && col <= candidate.end.col
-      );
+    grid: {
+      getActiveReferenceHighlights: () => activeReferenceHighlights,
+      createCellDisplayResolver: () => (cell) => ({
+        text: cell?.input ?? "",
+      }),
+      createCellReadContext: () => undefined,
+      getCellDisplayTextAlign: () => "left",
+      getCellDisplayTextColor: () => "",
+      getDisplaySettings: () => ({
+        dateOrderPreference: "browser",
+        decimalSeparator: ".",
+        functionLanguage: "en",
+        locale: "en-US",
+        thousandsSeparator: ",",
+      }),
+      getDocumentState: () => ({
+        sheets,
+        tables,
+      }),
+      getCellReadModel: (row, col, options) => {
+        const sheet = sheets[options?.sheetId ?? activeSheetId];
+        const cell = cells[`${row}:${col}`] ?? sheet?.cells[`${row}:${col}`];
+        const merge = Object.values(sheet?.merges ?? {}).find((candidate) =>
+          row >= candidate.start.row
+          && row <= candidate.end.row
+          && col >= candidate.start.col
+          && col <= candidate.end.col
+        );
 
-      return {
-        bounds: merge
-          ? {
-              topLeft: { ...merge.start },
-              bottomRight: { ...merge.end },
-            }
-          : {
-              topLeft: { row, col },
-              bottomRight: { row, col },
-            },
-        cell,
-        isActive: row === selection.activeCell.row && col === selection.activeCell.col,
-        isEditing: editingCell?.row === row && editingCell.col === col,
-        isSelected: false,
-      };
-    },
-    getCellReadModels(bounds, options) {
-      const models = [];
-      for (let row = bounds.topLeft.row; row <= bounds.bottomRight.row; row += 1) {
-        for (let col = bounds.topLeft.col; col <= bounds.bottomRight.col; col += 1) {
-          models.push(this.getCellReadModel(row, col, options));
+        return {
+          bounds: merge
+            ? {
+                topLeft: { ...merge.start },
+                bottomRight: { ...merge.end },
+              }
+            : {
+                topLeft: { row, col },
+                bottomRight: { row, col },
+              },
+          cell,
+          isActive: row === selection.activeCell.row && col === selection.activeCell.col,
+          isEditing: editingCell?.row === row && editingCell.col === col,
+          isSelected: false,
+        };
+      },
+      getCellReadModels(bounds, options) {
+        const models = [];
+        for (let row = bounds.topLeft.row; row <= bounds.bottomRight.row; row += 1) {
+          for (let col = bounds.topLeft.col; col <= bounds.bottomRight.col; col += 1) {
+            models.push(this.getCellReadModel(row, col, options));
+          }
         }
-      }
-      return models;
+        return models;
+      },
+      getGridSize: () => ({ cols: 4, rows: 4 }),
+      getStoredCellData: (row, col) => cells[`${row}:${col}`],
     },
-    getGridSize: () => ({ cols: 4, rows: 4 }),
     getState: () => ({
       activeSheetId,
       clipboard,
@@ -847,7 +864,6 @@ function createSession({
       editingSheetId,
       selection,
     }),
-    getStoredCellData: (row, col) => cells[`${row}:${col}`],
     selection: {
       autofillTo: () => undefined,
       extendColumnHeaderSelection: () => true,

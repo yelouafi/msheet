@@ -159,22 +159,24 @@ describe("SpreadsheetSession package", () => {
     });
     const session = new SpreadsheetSession(engine);
 
-    expect(session.getDisplaySettings()).toEqual({
+    expect(session.grid.getDisplaySettings()).toEqual({
       dateOrderPreference: "dmy",
       decimalSeparator: ",",
       functionLanguage: "fr",
       locale: "fr-FR",
       thousandsSeparator: " ",
     });
+    expect(session.getDisplaySettings()).toEqual(session.grid.getDisplaySettings());
   });
 
   it("exposes grid size from the backing engine", () => {
     const { session } = createHarness();
 
-    expect(session.getGridSize()).toEqual({
+    expect(session.grid.getGridSize()).toEqual({
       cols: 10,
       rows: 20,
     });
+    expect(session.getGridSize()).toEqual(session.grid.getGridSize());
   });
 
   it("derives toolbar action state from session and workbook state", () => {
@@ -1182,11 +1184,12 @@ describe("SpreadsheetSession package", () => {
     session.toolbar.formatSelectedCells({ textColor: "#123456" });
     const cell = engine.getCellData(sheetId, 0, 0);
 
-    const resolveDisplay = session.createCellDisplayResolver();
+    const resolveDisplay = session.grid.createCellDisplayResolver();
     const display = resolveDisplay(cell);
 
     expect(display.text).toBe("42");
-    expect(session.getCellDisplayTextAlign(cell)).toBe("right");
+    expect(session.grid.getCellDisplayTextAlign(cell)).toBe("right");
+    expect(session.grid.getCellDisplayTextColor(cell, display)).toBe("#123456");
     expect(session.getCellDisplayTextColor(cell, display)).toBe("#123456");
   });
 
@@ -1958,22 +1961,22 @@ describe("SpreadsheetSession package", () => {
     const sheetId = activeSheetId(session);
     engine.setCellInput(sheetId, 0, 0, "12");
 
-    const storedCell = session.getEffectiveCellData(0, 0);
-    const firstCell = session.getStableEffectiveCellData(0, 0);
-    const secondCell = session.getStableEffectiveCellData(0, 0, firstCell);
+    const storedCell = session.grid.getEffectiveCellData(0, 0);
+    const firstCell = session.grid.getStableEffectiveCellData(0, 0);
+    const secondCell = session.grid.getStableEffectiveCellData(0, 0, firstCell);
     expect(firstCell).toEqual(storedCell);
     expect(firstCell).not.toBe(storedCell);
     expect(secondCell).toBe(firstCell);
 
     engine.setCellInput(sheetId, 0, 0, "13");
-    expect(session.getStableEffectiveCellData(0, 0, firstCell)).not.toBe(firstCell);
+    expect(session.grid.getStableEffectiveCellData(0, 0, firstCell)).not.toBe(firstCell);
 
-    const firstMerge = session.getStableCellMergeState(1, 1);
-    expect(session.getStableCellMergeState(1, 1, firstMerge)).toBe(firstMerge);
+    const firstMerge = session.grid.getStableCellMergeState(1, 1);
+    expect(session.grid.getStableCellMergeState(1, 1, firstMerge)).toBe(firstMerge);
 
     session.selection.setRange({ row: 1, col: 1 }, { row: 1, col: 2 });
     expect(session.toolbar.mergeSelection()).toBe(true);
-    const merged = session.getStableCellMergeState(1, 1, firstMerge);
+    const merged = session.grid.getStableCellMergeState(1, 1, firstMerge);
     expect(merged).not.toBe(firstMerge);
     expect(merged.colSpan).toBe(2);
   });

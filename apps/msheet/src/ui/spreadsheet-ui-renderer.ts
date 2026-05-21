@@ -74,6 +74,7 @@ export {
   type GridRendererSessionClipboardPayload,
   type GridRendererSessionDisplaySettings,
   type GridRendererSessionFormulaAssistState,
+  type GridRendererSessionGridReadApi,
   type GridRendererSessionGridSize,
   type GridRendererSessionInvalidationListener,
   type GridRendererSessionLayoutSheet,

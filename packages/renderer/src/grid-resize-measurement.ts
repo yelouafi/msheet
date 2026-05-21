@@ -129,7 +129,7 @@ export function getGridAutoFitSizeFromSession<
   session,
 }: GetGridAutoFitSizeFromSessionOptions<TReadModel, TReadContext>): number {
   const { activeSheetId } = session.getState();
-  if (!session.getDocumentState().sheets[activeSheetId]) {
+  if (!session.grid.getDocumentState().sheets[activeSheetId]) {
     return axis === "column" ? DEFAULT_COL_WIDTH : DEFAULT_ROW_HEIGHT;
   }
 
@@ -202,7 +202,7 @@ export function recomputeAutoExpandedRowHeightsFromSession<
   session,
 }: RecomputeAutoExpandedRowHeightsFromSessionOptions<TReadModel, TReadContext>): boolean {
   const { activeSheetId } = session.getState();
-  const rowHeights = session.getDocumentState().sheets[activeSheetId]?.rowHeights;
+  const rowHeights = session.grid.getDocumentState().sheets[activeSheetId]?.rowHeights;
   if (!rowHeights) return false;
 
   const cellSource = createGridRendererCellSource(

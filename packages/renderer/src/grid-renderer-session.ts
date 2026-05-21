@@ -237,6 +237,45 @@ export interface GridRendererSessionCellReadOptions<TReadContext = any> {
   sheetId?: string;
 }
 
+export interface GridRendererSessionCellReadProvider<
+  TReadModel extends CanvasCellSourceReadModel,
+  TReadContext,
+> {
+  createCellReadContext: () => TReadContext;
+  getCellReadModel: (
+    row: number,
+    col: number,
+    options?: GridRendererSessionCellReadOptions<TReadContext>,
+  ) => TReadModel;
+  getCellReadModels: (
+    bounds: RectBounds,
+    options?: GridRendererSessionCellReadOptions<TReadContext>,
+  ) => readonly TReadModel[];
+}
+
+export interface GridRendererSessionGridReadApi<
+  TReadModel extends CanvasCellSourceReadModel = CanvasCellSourceReadModel,
+  TReadContext = any,
+> extends GridRendererSessionCellReadProvider<TReadModel, TReadContext> {
+  createCellDisplayResolver: () => GridRendererSessionCellDisplayResolver;
+  getActiveReferenceHighlights: () => readonly ReferenceHighlight[];
+  getCellDisplayTextAlign: (
+    cell: CellData | undefined,
+  ) => GridRendererSessionCellTextAlign;
+  getCellDisplayTextColor: (
+    cell: CellData | undefined,
+    display?: GridRendererSessionCellDisplay,
+  ) => string;
+  getDisplaySettings: () => GridRendererSessionDisplaySettings;
+  getDocumentState: () => GridRendererSessionDocumentState;
+  getGridSize: () => GridRendererSessionGridSize;
+  getStoredCellData: (
+    row: number,
+    col: number,
+    sheetId?: string,
+  ) => CellData | undefined;
+}
+
 export interface GridRendererSessionFormulaAssistState {
   autocompleteIndex: number;
   signatureOptionIndex: number;
@@ -261,40 +300,14 @@ export interface GridRendererSessionEditor {
 }
 
 export interface GridRendererSession {
-  getActiveReferenceHighlights: () => readonly ReferenceHighlight[];
   clipboard: GridRendererSessionClipboardApi;
   editor: GridRendererSessionEditor;
   filters: GridRendererSessionFilters;
+  grid: GridRendererSessionGridReadApi;
   selection: GridRendererSessionSelection;
   structural: GridRendererSessionStructural;
   tables: GridRendererSessionTables;
-  createCellDisplayResolver: () => GridRendererSessionCellDisplayResolver;
-  createCellReadContext: () => unknown;
-  getCellDisplayTextAlign: (
-    cell: CellData | undefined,
-  ) => GridRendererSessionCellTextAlign;
-  getCellDisplayTextColor: (
-    cell: CellData | undefined,
-    display?: GridRendererSessionCellDisplay,
-  ) => string;
-  getDisplaySettings: () => GridRendererSessionDisplaySettings;
-  getDocumentState: () => GridRendererSessionDocumentState;
-  getGridSize: () => GridRendererSessionGridSize;
-  getCellReadModel: (
-    row: number,
-    col: number,
-    options?: GridRendererSessionCellReadOptions,
-  ) => GridRendererSessionCellReadModel;
-  getCellReadModels: (
-    bounds: RectBounds,
-    options?: GridRendererSessionCellReadOptions,
-  ) => readonly GridRendererSessionCellReadModel[];
   getState: () => GridRendererSessionState;
-  getStoredCellData: (
-    row: number,
-    col: number,
-    sheetId?: string,
-  ) => CellData | undefined;
 }
 
 export function createGridRendererContextMenuModelFromSession<
@@ -324,29 +337,12 @@ export interface GridRendererSessionCellsSource<
   renderKey: string;
 }
 
-export interface GridRendererSessionCellReadProvider<
-  TReadModel extends CanvasCellSourceReadModel,
-  TReadContext,
-> {
-  createCellReadContext: () => TReadContext;
-  getCellReadModel: (
-    row: number,
-    col: number,
-    options?: GridRendererSessionCellReadOptions<TReadContext>,
-  ) => TReadModel;
-  getCellReadModels: (
-    bounds: RectBounds,
-    options?: GridRendererSessionCellReadOptions<TReadContext>,
-  ) => readonly TReadModel[];
-}
-
 export type GridRendererSessionWithCells<
   TReadModel extends CanvasCellSourceReadModel,
   TReadContext,
-> = Omit<
-  GridRendererSession,
-  "createCellReadContext" | "getCellReadModel" | "getCellReadModels"
-> & GridRendererSessionCellReadProvider<TReadModel, TReadContext>;
+> = Omit<GridRendererSession, "grid"> & {
+  grid: GridRendererSessionGridReadApi<TReadModel, TReadContext>;
+};
 
 export type GridRendererSessionLayoutSheet =
   Pick<
@@ -420,7 +416,7 @@ export function createGridRendererFreezeFromSession(
   layout: GridLayoutMetrics,
 ): FreezePaneMetrics {
   const { activeSheetId } = session.getState();
-  const activeSheet = session.getDocumentState().sheets[activeSheetId];
+  const activeSheet = session.grid.getDocumentState().sheets[activeSheetId];
 
   return getFreezePaneMetrics(layout, {
     frozenColumns: activeSheet?.frozenColumns ?? 0,
@@ -431,7 +427,7 @@ export function createGridRendererFreezeFromSession(
 export function getGridRendererGridSizeFromSession(
   session: GridRendererSession,
 ): GridRendererSessionGridSize {
-  const { cols, rows } = session.getGridSize();
+  const { cols, rows } = session.grid.getGridSize();
 
   return {
     cols: Math.max(0, cols),
@@ -466,7 +462,7 @@ export function createGridRendererLayoutFromSession(
 ): GridLayoutMetrics {
   const { cols, rows } = getGridRendererGridSizeFromSession(session);
   const { activeSheetId } = session.getState();
-  const activeSheet = session.getDocumentState().sheets[activeSheetId];
+  const activeSheet = session.grid.getDocumentState().sheets[activeSheetId];
 
   return createGridRendererLayoutMetrics(rows, cols, activeSheet);
 }
@@ -476,7 +472,7 @@ export function createGridRendererLayoutKeyFromSession(
 ): string {
   const { cols, rows } = getGridRendererGridSizeFromSession(session);
   const { activeSheetId } = session.getState();
-  const activeSheet = session.getDocumentState().sheets[activeSheetId];
+  const activeSheet = session.grid.getDocumentState().sheets[activeSheetId];
 
   return JSON.stringify({
     activeSheetId,
@@ -575,16 +571,16 @@ export function createGridRendererCellsSourceFromSession<
 ): GridRendererSessionCellsSource<TReadModel, TReadContext> {
   return {
     reader: {
-      createReadContext: () => session.createCellReadContext(),
+      createReadContext: () => session.grid.createCellReadContext(),
       getCellReadModel: (row, col, options) =>
-        session.getCellReadModel(row, col, options),
+        session.grid.getCellReadModel(row, col, options),
       getCellReadModels: (bounds, options) =>
-        session.getCellReadModels(bounds, options),
+        session.grid.getCellReadModels(bounds, options),
     },
-    resolveCellDisplay: session.createCellDisplayResolver(),
-    resolveCellTextAlign: (cell) => session.getCellDisplayTextAlign(cell),
+    resolveCellDisplay: session.grid.createCellDisplayResolver(),
+    resolveCellTextAlign: (cell) => session.grid.getCellDisplayTextAlign(cell),
     resolveCellTextColor: (cell, display) =>
-      session.getCellDisplayTextColor(cell, display),
+      session.grid.getCellDisplayTextColor(cell, display),
     renderKey: createGridRendererRenderKeyFromSession(session),
   };
 }
@@ -593,7 +589,7 @@ export function createGridRendererRenderKeyFromSession(
   session: GridRendererSession,
 ): string {
   const { activeSheetId, editingCell, editingSheetId, selection } = session.getState();
-  const { sheets, tables } = session.getDocumentState();
+  const { sheets, tables } = session.grid.getDocumentState();
   const activeSheet = sheets[activeSheetId];
 
   return JSON.stringify({
@@ -619,7 +615,7 @@ export function createGridRendererBorderOverlayKeysFromSession(
   session: GridRendererSession,
 ): BorderOverlayKeys {
   const { activeSheetId } = session.getState();
-  const activeSheet = session.getDocumentState().sheets[activeSheetId];
+  const activeSheet = session.grid.getDocumentState().sheets[activeSheetId];
 
   return {
     borderEdgesKey: JSON.stringify(activeSheet?.borderEdges ?? {}),
@@ -670,14 +666,14 @@ export function createGridRendererReferenceHighlightsFromSession(
   session: GridRendererSession,
 ): GridFrameReferenceHighlightModel {
   const { activeSheetId, editingSheetId } = session.getState();
-  const { sheets } = session.getDocumentState();
+  const { sheets } = session.grid.getDocumentState();
 
   return {
     activeSheetName: sheets[activeSheetId]?.name,
     editingSheetName: editingSheetId
       ? sheets[editingSheetId]?.name
       : sheets[activeSheetId]?.name,
-    formulaRefs: session.getActiveReferenceHighlights(),
+    formulaRefs: session.grid.getActiveReferenceHighlights(),
   };
 }
 
@@ -735,7 +731,7 @@ export function createGridRendererCellEditorOverlayFromSession(
   const { activeSheetId, editingCell, editingSheetId } = session.getState();
   if (!editingCell || activeSheetId !== editingSheetId) return null;
 
-  const readModel = session.getCellReadModel(
+  const readModel = session.grid.getCellReadModel(
     editingCell.row,
     editingCell.col,
     { sheetId: editingSheetId },
@@ -812,7 +808,7 @@ export function createGridRendererTablesFromSession(
   session: GridRendererSession,
 ): GridRendererInputTables {
   const { activeSheetId, editingCell, selection } = session.getState();
-  const { tables } = session.getDocumentState();
+  const { tables } = session.grid.getDocumentState();
 
   return {
     activeCell: selection.activeCell,
@@ -827,7 +823,7 @@ function getSelectionSpillAnchor(
 ): SelectionOverlaySpillAnchor | null {
   const { activeSheetId, selection } = session.getState();
   const { activeCell } = selection;
-  const activeCellData = session.getStoredCellData(
+  const activeCellData = session.grid.getStoredCellData(
     activeCell.row,
     activeCell.col,
     activeSheetId,
@@ -841,7 +837,7 @@ function getSelectionSpillAnchor(
 
   const spillAnchorCell = areCellCoordsEqual(spillAnchorCoord, activeCell)
     ? activeCellData
-    : session.getStoredCellData(
+    : session.grid.getStoredCellData(
         spillAnchorCoord.row,
         spillAnchorCoord.col,
         activeSheetId,

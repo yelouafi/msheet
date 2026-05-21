@@ -70,6 +70,7 @@ export {
   type SpreadsheetReferenceHighlightCommand,
   type SpreadsheetReferenceHighlightSessionApi,
   type SpreadsheetReferenceHighlightSource,
+  type SpreadsheetGridReadSessionApi,
   type SpreadsheetSessionDisplaySettings,
   type SpreadsheetSheetsSessionApi,
   type SpreadsheetSheetTabCommand,

@@ -122,13 +122,15 @@ describe("conditional formatting", () => {
       textColor: "#a50e0e",
     })).toBe(true);
 
-    expect(session.getEffectiveCellData(0, 0)?.format?.bgColor).toBeUndefined();
-    expect(session.getEffectiveCellData(1, 0)?.format).toMatchObject({
+    expect(session.grid.getEffectiveCellData(0, 0)?.format?.bgColor).toBeUndefined();
+    expect(session.grid.getEffectiveCellData(1, 0)?.format).toMatchObject({
       bgColor: "#fce8e6",
       textColor: "#a50e0e",
     });
-    const readContext = session.createCellReadContext();
-    expect(session.getCellReadModel(1, 0, { context: readContext }).cell?.format).toMatchObject({
+    const readContext = session.grid.createCellReadContext();
+    expect(
+      session.grid.getCellReadModel(1, 0, { context: readContext }).cell?.format,
+    ).toMatchObject({
       bgColor: "#fce8e6",
       textColor: "#a50e0e",
     });

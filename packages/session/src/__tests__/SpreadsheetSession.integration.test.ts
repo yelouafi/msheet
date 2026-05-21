@@ -3237,26 +3237,27 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
 
   it("exposes merge-aware read model state for app selectors", () => {
     const sheetId = activeSheetId(session);
+    const grid = session.grid;
     engine.setCellInput(sheetId, 0, 0, "merge");
     engine.mergeRange(sheetId, {
       topLeft: { row: 0, col: 0 },
       bottomRight: { row: 1, col: 1 },
     });
 
-    expect(session.getStoredCellData(0, 0)?.input).toBe("merge");
-    expect(session.getEffectiveCellData(0, 1)?.input).toBe("merge");
-    expect(session.getCellMergeBounds(0, 1)).toEqual({
+    expect(grid.getStoredCellData(0, 0)?.input).toBe("merge");
+    expect(grid.getEffectiveCellData(0, 1)?.input).toBe("merge");
+    expect(grid.getCellMergeBounds(0, 1)).toEqual({
       topLeft: { row: 0, col: 0 },
       bottomRight: { row: 1, col: 1 },
     });
-    expect(session.getCellMergeState(0, 1)).toEqual({
+    expect(grid.getCellMergeState(0, 1)).toEqual({
       anchor: { row: 0, col: 0 },
       isAnchor: false,
       isCovered: true,
       rowSpan: 2,
       colSpan: 2,
     });
-    expect(session.getCellReadModel(0, 1)).toMatchObject({
+    expect(grid.getCellReadModel(0, 1)).toMatchObject({
       coord: { row: 0, col: 1 },
       anchor: { row: 0, col: 0 },
       bounds: {
@@ -3268,7 +3269,7 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
       isCovered: true,
       isMerged: true,
     });
-    expect(session.getCellReadModels({
+    expect(grid.getCellReadModels({
       topLeft: { row: 0, col: 1 },
       bottomRight: { row: 0, col: 1 },
     })).toHaveLength(1);
