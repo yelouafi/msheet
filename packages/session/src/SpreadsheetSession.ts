@@ -1,9 +1,6 @@
 import {
   cellValueToClipboardText,
   type SpreadsheetClipboard,
-  type SpreadsheetClipboardInsertShift,
-  type SpreadsheetClipboardPayload,
-  type SpreadsheetPasteSpecialMode,
 } from "./clipboard";
 import {
   ClipboardSessionFacet,
@@ -21,32 +18,18 @@ import type {
   BorderLineStyle,
   CellCoord,
   CellData,
-  CellFormat,
   CellRange,
   CellValue,
-  ConditionalFormatCondition,
   ConditionalFormatRule,
   SelectionRange,
   SelectionState,
-  SpreadsheetTable,
-  SpreadsheetTableStyleOptions,
-  SpreadsheetTableTotalRowCommand,
-  SpreadsheetTableTotalFunction,
-  WorksheetColorTarget,
   WorksheetFilterCriterion,
   WorksheetFilterTarget,
 } from "@msheet/core/types";
 import type {
-  CreateSpreadsheetTableOptions,
-  SpreadsheetFindMatch,
-  SpreadsheetFindNextResult,
-  SpreadsheetGoToResult,
   SpreadsheetDocumentState,
   SpreadsheetEngine,
   SpreadsheetSettings,
-  SpreadsheetTableRemoveDuplicatesResult,
-  SpreadsheetTableSortKey,
-  SpreadsheetTableSortResult,
 } from "@msheet/workbook";
 import type { AutofillPlan } from "./autofill";
 import {
@@ -67,7 +50,6 @@ import {
   DEFAULT_BORDER_COLOR,
   DEFAULT_BORDER_LINE_STYLE,
   DEFAULT_BORDER_WIDTH,
-  type BorderPreset,
 } from "@msheet/core/borders";
 import {
   expandBoundsToMergedRegions,
@@ -82,7 +64,6 @@ import {
   type FilterCellDisplayResolver,
   type FilterColumnValueType,
   type FilterHeaderColorOption,
-  type FilterHeaderMenuCommand,
   type FilterHeaderMenuModel,
   type FilterHeaderModel,
   type FilterHeaderOption,
@@ -101,11 +82,8 @@ import {
 } from "./cell-display";
 import {
   ConditionalFormatSessionFacet,
-  type FormulaReferenceEditInput,
-  type FormulaReferenceEditOutput,
   type SpreadsheetConditionalFormatSessionApi,
   type SpreadsheetConditionalFormatPanelViewModel,
-  type SpreadsheetConditionalFormatRuleCommand,
   type SpreadsheetConditionalFormatRulesMenuAvailability,
   type SpreadsheetConditionalFormatSelectionViewModel,
 } from "./conditional-format-session";
@@ -113,80 +91,48 @@ import {
   SheetSessionFacet,
   type SheetSessionStatePatch,
   type SpreadsheetSheetsSessionApi,
-  type SpreadsheetSheetTabCommand,
   type SpreadsheetSheetTabsViewModel,
 } from "./sheet-session";
 import {
   ToolbarSessionFacet,
-  type SpreadsheetCustomColorCommand,
   type SpreadsheetToolbarActionsViewModel,
-  type SpreadsheetToolbarBorderCommand,
-  type SpreadsheetToolbarClearCommand,
-  type SpreadsheetToolbarFormattingCommand,
   type SpreadsheetToolbarFormattingModel,
-  type SpreadsheetToolbarFreezePaneCommand,
-  type SpreadsheetToolbarHistoryClipboardCommand,
-  type SpreadsheetToolbarHistoryClipboardCommandResult,
-  type SpreadsheetToolbarMergeCommand,
   type SpreadsheetToolbarSettings,
-  type SpreadsheetToolbarSettingsCommand,
   type SpreadsheetToolbarSessionApi,
 } from "./toolbar-session";
 import {
   ReferenceHighlightSessionFacet,
-  type SpreadsheetReferenceHighlightCommand,
   type SpreadsheetReferenceHighlightSessionApi,
-  type SpreadsheetReferenceHighlightSource,
 } from "./reference-highlight-session";
 import {
   GoToSessionFacet,
-  type SpreadsheetGoToCommand,
   type SpreadsheetGoToDialogViewModel,
   type SpreadsheetGoToSessionApi,
-  type SpreadsheetGoToSpecialKind,
-  type SpreadsheetGoToSpecialOptions,
-  type SpreadsheetNameBoxCommand,
-  type SpreadsheetNameBoxCommitResult,
 } from "./go-to-session";
 import {
   FindSessionFacet,
-  type SpreadsheetFindDialogCommand,
-  type SpreadsheetFindDialogCommandResult,
   type SpreadsheetFindSessionApi,
-  type SpreadsheetFindSessionOptions,
-  type SpreadsheetReplaceAllResult,
-  type SpreadsheetReplaceResult,
-  type SpreadsheetReplaceSessionOptions,
 } from "./find-session";
 import {
   EditorSessionFacet,
-  type FormulaAssistKeyInput,
   type FormulaAssistModel,
   type FormulaAssistState,
   type FormulaRefTextSegment,
   type FormulaSignatureOptionState,
-  type SpreadsheetEditorCommand,
-  type SpreadsheetEditorCommandResult,
   type SpreadsheetEditorSessionApi,
 } from "./editor-session";
 import {
   FilterSessionFacet,
   type SpreadsheetFilterHeaderMenuSource,
   type SpreadsheetFilterSessionApi,
-  type SpreadsheetToolbarFilterCommand,
 } from "./filter-session";
 import {
   TableSessionFacet,
-  type SpreadsheetCreateTableCommand,
-  type SpreadsheetCreateTableResult,
-  type SpreadsheetTableStructureCommand,
   type SpreadsheetTableSessionApi,
   type SpreadsheetTableTotalRowCommandModel,
-  type SpreadsheetToolbarTableCommand,
 } from "./table-session";
 import {
   SelectionSessionFacet,
-  type Direction,
   type SpreadsheetSelectionSessionApi,
 } from "./selection-session";
 import {
@@ -194,7 +140,6 @@ import {
   type SpreadsheetStructuralSessionApi,
 } from "./structural-session";
 import {
-  type GridContextMenuCommand,
   type GridContextMenuKind,
   type GridContextMenuModel,
 } from "./grid-context-menu-model";
@@ -650,14 +595,14 @@ export class SpreadsheetSession {
     });
     selection = new SelectionSessionFacet({
       engine: this.engine,
-      commitEdit: () => this.commitEdit(),
+      commitEdit: () => editor.commitEdit(),
       dismissClipboardOverlay: () => this.dismissClipboardOverlay(),
       getState: () => this.state,
       isAtRefInsertPoint: () => this.isAtRefInsertPoint(),
       isFormulaMode: () => this.isFormulaMode(),
-      moveFormulaRef: (dRow, dCol, extend) => this.moveFormulaRef(dRow, dCol, extend),
+      moveFormulaRef: (dRow, dCol, extend) => editor.moveFormulaRef(dRow, dCol, extend),
       setState: (partial) => this.set(partial),
-      startEditing: () => this.startEditing(),
+      startEditing: () => editor.startEditing(),
       tabWithinActiveTable: (shift) => tables.internal.tabWithinActiveTable(shift),
       withDocumentHistory: (action) => this.withDocumentHistory(action),
       withDocumentHistoryResult: (action, shouldRecord) =>
@@ -820,39 +765,6 @@ export class SpreadsheetSession {
   }
 
   /**
-   * Updates workbook settings through the session boundary.
-   */
-  setSettings(settings: Partial<SpreadsheetSettings>): void {
-    this.engine.setSettings(settings);
-  }
-
-  executeToolbarSettingsCommand(command: SpreadsheetToolbarSettingsCommand): boolean {
-    return this.toolbar.executeSettingsCommand(command);
-  }
-
-  dispatchToolbarSettingsCommand(command: unknown): boolean {
-    return this.toolbar.dispatchSettingsCommand(command);
-  }
-
-  /**
-   * Remembers a custom color through the session boundary.
-   */
-  rememberCustomColor(color: string): void {
-    this.toolbar.executeCustomColorCommand({
-      kind: "rememberCustomColor",
-      color,
-    });
-  }
-
-  executeCustomColorCommand(command: SpreadsheetCustomColorCommand): boolean {
-    return this.toolbar.executeCustomColorCommand(command);
-  }
-
-  dispatchCustomColorCommand(command: unknown): boolean {
-    return this.toolbar.dispatchCustomColorCommand(command);
-  }
-
-  /**
    * Creates a display resolver using the current spreadsheet display settings.
    */
   createCellDisplayResolver(): CellDisplayResolver {
@@ -1012,28 +924,6 @@ export class SpreadsheetSession {
   }
 
   /**
-   * Sets the active non-cell-editor source used for grid reference highlights.
-   */
-  setReferenceHighlightSource(source: SpreadsheetReferenceHighlightSource): void {
-    this.referenceHighlights.setSource(source);
-  }
-
-  /**
-   * Clears the active reference highlight source.
-   */
-  clearReferenceHighlightSource(kind?: SpreadsheetReferenceHighlightSource["kind"]): void {
-    this.referenceHighlights.clearSource(kind);
-  }
-
-  executeReferenceHighlightCommand(command: SpreadsheetReferenceHighlightCommand): boolean {
-    return this.referenceHighlights.execute(command);
-  }
-
-  dispatchReferenceHighlightCommand(command: unknown): boolean {
-    return this.referenceHighlights.dispatch(command);
-  }
-
-  /**
    * Returns the currently active grid reference highlights.
    */
   getActiveReferenceHighlights(): FormulaRef[] {
@@ -1066,15 +956,6 @@ export class SpreadsheetSession {
    */
   localizeConditionalFormulaForUi(formula: string): string {
     return this.conditionalFormats.localizeFormulaForUi(formula);
-  }
-
-  /**
-   * Keeps formula reference insertion out of app UI code for conditional-format inputs.
-   */
-  startConditionalFormulaReferenceEdit(
-    input: FormulaReferenceEditInput,
-  ): FormulaReferenceEditOutput {
-    return this.conditionalFormats.startFormulaReferenceEdit(input);
   }
 
   /**
@@ -1365,6 +1246,10 @@ export class SpreadsheetSession {
     for (const listener of this.listeners) listener();
   }
 
+  private dismissClipboardOverlay(): void {
+    this.clipboard.dismissOverlay();
+  }
+
   private set(partial: Partial<SessionState>): void {
     const next = { ...this.state, ...partial };
     if (shallowEqualSessionState(next, this.state)) return;
@@ -1620,26 +1505,6 @@ export class SpreadsheetSession {
     return this.editor.getFormulaAssistModel();
   }
 
-  setFormulaAutocompleteIndex(index: number): void {
-    this.editor.setFormulaAutocompleteIndex(index);
-  }
-
-  setFormulaSignatureOptionIndex(index: number): void {
-    this.editor.setFormulaSignatureOptionIndex(index);
-  }
-
-  dismissFormulaAutocomplete(): void {
-    this.editor.dismissFormulaAutocomplete();
-  }
-
-  resetFormulaAssist(): void {
-    this.editor.resetFormulaAssist();
-  }
-
-  handleFormulaAssistKey(input: FormulaAssistKeyInput): boolean {
-    return this.editor.handleFormulaAssistKey(input);
-  }
-
   getFormulaSignatureOptionState(preferredIndex: number = -1): FormulaSignatureOptionState | null {
     return this.editor.getFormulaSignatureOptionState(preferredIndex);
   }
@@ -1657,262 +1522,11 @@ export class SpreadsheetSession {
     return this.editor.getFormulaRefTextSegments(refs);
   }
 
-  applyFormulaAutocomplete(index: number = this.state.formulaAutocompleteIndex): boolean {
-    return this.editor.applyFormulaAutocomplete(index);
-  }
-
-  applyFormulaSignatureOption(value: string): boolean {
-    return this.editor.applyFormulaSignatureOption(value);
-  }
-
-  executeEditorCommand(command: SpreadsheetEditorCommand): SpreadsheetEditorCommandResult {
-    return this.editor.execute(command);
-  }
-
-  dispatchEditorCommand(command: unknown): SpreadsheetEditorCommandResult {
-    return this.editor.dispatch(command);
-  }
-
-  /**
-   * Enters edit mode for the active cell, optionally replacing its initial value.
-   */
-  startEditing(initialValue?: string): void {
-    this.editor.startEditing(initialValue);
-  }
-
-  /**
-   * Focuses the editor selection, defaulting to the current cursor position.
-   */
-  focusEditor(start?: number, end?: number): void {
-    this.editor.focusEditor(start, end);
-  }
-
-  /**
-   * Updates the current editor selection range.
-   */
-  setEditorSelection(
-    start: number,
-    end: number = start,
-    preserveFormulaAutocomplete = false,
-  ): void {
-    this.editor.setEditorSelection(start, end, preserveFormulaAutocomplete);
-  }
-
-  /**
-   * Replaces the current edit buffer value.
-   */
-  setEditValue(value: string): void {
-    this.editor.setEditValue(value);
-  }
-
-  /**
-   * Inserts text at the current editor selection, starting an edit if needed.
-   */
-  insertText(text: string): void {
-    this.editor.insertText(text);
-  }
-
-  /**
-   * Commits the current edit buffer into the backing document.
-   */
-  commitEdit(): void {
-    this.editor.commitEdit();
-  }
-
-  /**
-   * Commits the current edit and then moves the active cell by the provided offset.
-   */
-  commitEditAndMove(dRow: number, dCol: number): void {
-    this.editor.commitEditAndMove(dRow, dCol);
-  }
-
-  /**
-   * Abandons the current edit and restores non-editing session state.
-   */
-  cancelEdit(): void {
-    this.editor.cancelEdit();
-  }
-
-  /**
-   * Moves the active cell and collapses the selection to that coordinate.
-   */
-  setActiveCell(coord: CellCoord): void {
-    this.selection.setActiveCell(coord);
-  }
-
-  /**
-   * Replaces the current selection with a single range.
-   */
-  setSelection(anchor: CellCoord, extent: CellCoord): void {
-    this.selection.setRange(anchor, extent);
-  }
-
-  /**
-   * Appends a new selection range without discarding the existing ones.
-   */
-  addSelectionRange(anchor: CellCoord, extent: CellCoord = anchor): void {
-    this.selection.addRange(anchor, extent);
-  }
-
-  /**
-   * Selects every visible spreadsheet cell from the grid headers.
-   */
-  selectAllHeaders(rows: number, cols: number): boolean {
-    return this.selection.selectAllHeaders(rows, cols);
-  }
-
-  /**
-   * Selects a whole column from the grid column header.
-   */
-  selectColumnHeader(
-    col: number,
-    rows: number,
-    shift = false,
-    additive = false,
-  ): boolean {
-    return this.selection.selectColumnHeader(col, rows, shift, additive);
-  }
-
-  /**
-   * Selects a whole row from the grid row header.
-   */
-  selectRowHeader(
-    row: number,
-    cols: number,
-    shift = false,
-    additive = false,
-  ): boolean {
-    return this.selection.selectRowHeader(row, cols, shift, additive);
-  }
-
-  /**
-   * Extends the active column-header selection during header drag.
-   */
-  extendColumnHeaderSelection(col: number, rows: number): boolean {
-    return this.selection.extendColumnHeaderSelection(col, rows);
-  }
-
-  /**
-   * Extends the active row-header selection during header drag.
-   */
-  extendRowHeaderSelection(row: number, cols: number): boolean {
-    return this.selection.extendRowHeaderSelection(row, cols);
-  }
-
-  /**
-   * Ensures a column context menu opens with the clicked column selected.
-   */
-  prepareColumnHeaderContextMenuSelection(col: number, rows: number): boolean {
-    return this.selection.prepareColumnHeaderContextMenuSelection(col, rows);
-  }
-
-  /**
-   * Ensures a row context menu opens with the clicked row selected.
-   */
-  prepareRowHeaderContextMenuSelection(row: number, cols: number): boolean {
-    return this.selection.prepareRowHeaderContextMenuSelection(row, cols);
-  }
-
-  /**
-   * Ensures a body context menu opens with the target cell represented.
-   */
-  prepareBodyContextMenuSelection(coord: CellCoord, selected: boolean): boolean {
-    return this.selection.prepareBodyContextMenuSelection(coord, selected);
-  }
-
-  /**
-   * Selects a table hit-test range from the renderer/runtime.
-   */
-  selectTableRange(bounds: RectBounds, additive = false): boolean {
-    return this.selection.selectTableRange(bounds, additive);
-  }
-
-  defineNamedRange(name: string): boolean {
-    return this.goTo.defineNamedRange(name);
-  }
-
-  selectNamedRange(name: string): boolean {
-    return this.goTo.goTo(name).ok;
-  }
-
-  /**
-   * Creates a document table from the current selection.
-   * A single-cell selection expands to the cell's current region, matching spreadsheet UI behavior.
-   */
-  createTableFromSelection(
-    options: CreateSpreadsheetTableOptions = {},
-  ): SpreadsheetTable | null {
-    return this.tables.createFromSelection(options);
-  }
-
-  /**
-   * Creates a document table from the current region around the active cell.
-   */
-  createTableFromCurrentRegion(
-    options: CreateSpreadsheetTableOptions = {},
-  ): SpreadsheetTable | null {
-    return this.tables.createFromCurrentRegion(options);
-  }
-
   /**
    * Returns the Excel-style absolute reference used to prefill Create Table.
    */
   getCreateTableRangeLabel(): string {
     return this.tables.getCreateRangeLabel();
-  }
-
-  /**
-   * Creates a document table from a user-entered reference such as =$A$1:$C$8.
-   */
-  createTableFromReference(
-    input: string,
-    options: CreateSpreadsheetTableOptions = {},
-  ): SpreadsheetCreateTableResult {
-    return this.tables.createFromReference(input, options);
-  }
-
-  executeCreateTableCommand(command: SpreadsheetCreateTableCommand): SpreadsheetCreateTableResult {
-    return this.tables.executeCreateCommand(command);
-  }
-
-  dispatchCreateTableCommand(command: unknown): SpreadsheetCreateTableResult {
-    return this.tables.dispatchCreateCommand(command);
-  }
-
-  resizeTable(tableIdOrName: string, bounds: RectBounds): SpreadsheetTable | null {
-    return this.tables.resize(tableIdOrName, bounds);
-  }
-
-  setTableTotalRow(tableIdOrName: string, showTotals: boolean): SpreadsheetTable | null {
-    return this.tables.setTotalRow(tableIdOrName, showTotals);
-  }
-
-  setTableColumnTotal(
-    tableIdOrName: string,
-    columnIdOrIndex: string | number,
-    totalFunction: SpreadsheetTableTotalFunction,
-  ): SpreadsheetTable | null {
-    return this.tables.setColumnTotal(tableIdOrName, columnIdOrIndex, totalFunction);
-  }
-
-  executeTableStructureCommand(
-    command: SpreadsheetTableStructureCommand,
-  ): SpreadsheetTable | null {
-    return this.tables.executeStructureCommand(command);
-  }
-
-  dispatchTableStructureCommand(
-    command: SpreadsheetTableStructureCommand,
-  ): SpreadsheetTable | null {
-    return this.tables.dispatchStructureCommand(command);
-  }
-
-  executeTableTotalRowCommand(command: SpreadsheetTableTotalRowCommand): SpreadsheetTable | null {
-    return this.tables.executeTotalRowCommand(command);
-  }
-
-  dispatchTableTotalRowCommand(command: SpreadsheetTableTotalRowCommand): boolean {
-    return this.tables.dispatchTotalRowCommand(command);
   }
 
   getTableTotalRowCommandModel(
@@ -1922,73 +1536,12 @@ export class SpreadsheetSession {
     return this.tables.getTotalRowCommandModel(tableId, columnIndex);
   }
 
-  setTableStyleOptions(
-    tableIdOrName: string,
-    options: Partial<SpreadsheetTableStyleOptions>,
-  ): SpreadsheetTable | null {
-    return this.tables.setStyleOptions(tableIdOrName, options);
-  }
-
-  executeToolbarTableCommand(command: SpreadsheetToolbarTableCommand): boolean {
-    return this.tables.executeToolbarCommand(command);
-  }
-
-  dispatchToolbarTableCommand(command: unknown): boolean {
-    return this.tables.dispatchToolbarCommand(command);
-  }
-
-  renameTable(tableIdOrName: string, name: string): boolean {
-    return this.tables.rename(tableIdOrName, name);
-  }
-
-  removeTable(tableIdOrName: string): boolean {
-    return this.tables.remove(tableIdOrName);
-  }
-
-  removeTableDuplicates(
-    tableIdOrName: string,
-    columnIndexes: readonly number[],
-  ): SpreadsheetTableRemoveDuplicatesResult | null {
-    return this.tables.removeDuplicates(tableIdOrName, columnIndexes);
-  }
-
-  sortTableByColumns(
-    tableIdOrName: string,
-    sortKeys: readonly SpreadsheetTableSortKey[],
-  ): SpreadsheetTableSortResult | null {
-    return this.tables.sortByColumns(tableIdOrName, sortKeys);
-  }
-
   canEditActiveTableRows(): boolean {
     return this.tables.canEditActiveRows();
   }
 
   canEditActiveTableColumns(): boolean {
     return this.tables.canEditActiveColumns();
-  }
-
-  insertTableRowsAbove(): boolean {
-    return this.tables.insertRowsAbove();
-  }
-
-  insertTableRowsBelow(): boolean {
-    return this.tables.insertRowsBelow();
-  }
-
-  deleteTableRows(): boolean {
-    return this.tables.deleteRows();
-  }
-
-  insertTableColumnsLeft(): boolean {
-    return this.tables.insertColumnsLeft();
-  }
-
-  insertTableColumnsRight(): boolean {
-    return this.tables.insertColumnsRight();
-  }
-
-  deleteTableColumns(): boolean {
-    return this.tables.deleteColumns();
   }
 
   /**
@@ -2000,378 +1553,6 @@ export class SpreadsheetSession {
 
   getGoToDialogViewModel(): SpreadsheetGoToDialogViewModel {
     return this.goTo.getDialogModel();
-  }
-
-  executeGoToCommand(command: SpreadsheetGoToCommand): SpreadsheetGoToResult {
-    return this.goTo.execute(command);
-  }
-
-  dispatchGoToCommand(command: unknown): SpreadsheetGoToResult {
-    return this.goTo.dispatch(command);
-  }
-
-  commitNameBoxValue(value: string): SpreadsheetNameBoxCommitResult {
-    return this.goTo.commitNameBoxValue(value);
-  }
-
-  executeNameBoxCommand(command: SpreadsheetNameBoxCommand): SpreadsheetNameBoxCommitResult {
-    return this.goTo.executeNameBoxCommand(command);
-  }
-
-  dispatchNameBoxCommand(command: unknown): SpreadsheetNameBoxCommitResult {
-    return this.goTo.dispatchNameBoxCommand(command);
-  }
-
-  /**
-   * Returns all Find matches in the active sheet or workbook without changing selection.
-   */
-  findAll(options: SpreadsheetFindSessionOptions): SpreadsheetFindMatch[] {
-    return this.find.findAll(options);
-  }
-
-  dispatchFindDialogCommand<T extends SpreadsheetFindDialogCommand>(
-    command: T,
-  ): SpreadsheetFindDialogCommandResult<T> {
-    return this.find.dispatch(command);
-  }
-
-  /**
-   * Runs Excel-like Find Next from the active cell and selects the next match.
-   */
-  findNext(options: SpreadsheetFindSessionOptions): SpreadsheetFindNextResult {
-    return this.find.findNext(options);
-  }
-
-  /**
-   * Replaces the next match in cell contents/formulas and records it as one undoable edit.
-   */
-  replaceNext(options: SpreadsheetReplaceSessionOptions): SpreadsheetReplaceResult {
-    return this.find.replaceNext(options);
-  }
-
-  /**
-   * Replaces a previously selected Find match if that cell still matches the Replace query.
-   */
-  replaceMatch(
-    match: SpreadsheetFindMatch,
-    options: SpreadsheetReplaceSessionOptions,
-  ): SpreadsheetReplaceResult {
-    return this.find.replaceMatch(match, options);
-  }
-
-  /**
-   * Replaces all matches in cell contents/formulas and records the batch as one undoable edit.
-   */
-  replaceAll(options: SpreadsheetReplaceSessionOptions): SpreadsheetReplaceAllResult {
-    return this.find.replaceAll(options);
-  }
-
-  /**
-   * Selects a previously returned Find match without treating it as a Go To history entry.
-   */
-  selectFindMatch(match: SpreadsheetFindMatch): boolean {
-    return this.find.selectMatch(match);
-  }
-
-  /**
-   * Executes a Go To Special selection command on the active sheet.
-   */
-  goToSpecial(
-    kind: SpreadsheetGoToSpecialKind,
-    options?: SpreadsheetGoToSpecialOptions,
-  ): SpreadsheetGoToResult {
-    return this.goTo.goToSpecial(kind, options);
-  }
-
-  /**
-   * Extends the last selection range to a new extent coordinate.
-   */
-  extendSelection(extent: CellCoord): void {
-    this.selection.extend(extent);
-  }
-
-  /**
-   * Navigates the active cell or formula reference in the given direction.
-   */
-  navigate(direction: Direction, shift: boolean = false): void {
-    this.selection.navigate(direction, shift);
-  }
-
-  /**
-   * Moves the active cell horizontally as if tabbing through the grid.
-   */
-  tab(shift: boolean = false): void {
-    this.selection.tab(shift);
-  }
-
-  /**
-   * Handles Enter from the grid, either moving upward or entering edit mode.
-   */
-  enterFromGrid(shift: boolean = false): void {
-    this.selection.enterFromGrid(shift);
-  }
-
-  /**
-   * Starts editing the active cell.
-   */
-  editCell(): void {
-    this.startEditing();
-  }
-
-  /**
-   * Clears the currently selected cells.
-   */
-  clearSelection(): void {
-    this.toolbar.clearSelection();
-  }
-
-  /**
-   * Clears cell contents and all formatting from the current selection.
-   */
-  clearSelectedAll(): void {
-    this.toolbar.clearSelectedAll();
-  }
-
-  executeToolbarClearCommand(command: SpreadsheetToolbarClearCommand): boolean {
-    return this.toolbar.executeClearCommand(command);
-  }
-
-  dispatchToolbarClearCommand(command: unknown): boolean {
-    return this.toolbar.dispatchClearCommand(command);
-  }
-
-  /**
-   * Applies partial formatting to the current selection.
-   */
-  formatSelectedCells(format: Partial<CellFormat>): void {
-    this.toolbar.formatSelectedCells(format);
-  }
-
-  /**
-   * Adds a conditional format rule that applies a format when its condition matches.
-   */
-  addConditionalFormatRule(
-    condition: ConditionalFormatCondition,
-    format: Partial<CellFormat>,
-    ranges: SelectionRange[] = this.state.selection.ranges,
-    stopIfTrue = false,
-  ): boolean {
-    return this.conditionalFormats.addRule(condition, format, ranges, stopIfTrue);
-  }
-
-  /**
-   * Adds a conditional format rule that applies a format when a cell-value condition matches.
-   */
-  addCellValueConditionalFormatRule(
-    condition: ConditionalFormatCondition,
-    format: Partial<CellFormat>,
-    ranges: SelectionRange[] = this.state.selection.ranges,
-    stopIfTrue = false,
-  ): boolean {
-    return this.conditionalFormats.addCellValueRule(condition, format, ranges, stopIfTrue);
-  }
-
-  /**
-   * Adds a conditional format rule that applies a format when cell values are greater than a threshold.
-   */
-  addGreaterThanConditionalFormatRule(
-    value: number,
-    format: Partial<CellFormat>,
-    ranges: SelectionRange[] = this.state.selection.ranges,
-    stopIfTrue = false,
-  ): boolean {
-    return this.conditionalFormats.addGreaterThanRule(value, format, ranges, stopIfTrue);
-  }
-
-  /**
-   * Updates a conditional format rule on the active sheet.
-   */
-  updateConditionalFormatRule(
-    ruleId: string,
-    condition: ConditionalFormatCondition,
-    format: Partial<CellFormat>,
-    ranges?: SelectionRange[],
-    stopIfTrue?: boolean,
-  ): boolean {
-    return this.conditionalFormats.updateRule(
-      ruleId,
-      condition,
-      format,
-      ranges,
-      stopIfTrue,
-    );
-  }
-
-  /**
-   * Updates a cell-value conditional format rule on the active sheet.
-   */
-  updateCellValueConditionalFormatRule(
-    ruleId: string,
-    condition: ConditionalFormatCondition,
-    format: Partial<CellFormat>,
-    ranges?: SelectionRange[],
-    stopIfTrue?: boolean,
-  ): boolean {
-    return this.conditionalFormats.updateCellValueRule(
-      ruleId,
-      condition,
-      format,
-      ranges,
-      stopIfTrue,
-    );
-  }
-
-  /**
-   * Updates a greater-than conditional format rule on the active sheet.
-   */
-  updateGreaterThanConditionalFormatRule(
-    ruleId: string,
-    value: number,
-    format: Partial<CellFormat>,
-    ranges?: SelectionRange[],
-    stopIfTrue?: boolean,
-  ): boolean {
-    return this.conditionalFormats.updateGreaterThanRule(
-      ruleId,
-      value,
-      format,
-      ranges,
-      stopIfTrue,
-    );
-  }
-
-  /**
-   * Duplicates a conditional format rule on the active sheet.
-   */
-  duplicateConditionalFormatRule(ruleId: string): boolean {
-    return this.conditionalFormats.duplicateRule(ruleId);
-  }
-
-  /**
-   * Deletes a conditional format rule from the active sheet.
-   */
-  deleteConditionalFormatRule(ruleId: string): boolean {
-    return this.conditionalFormats.deleteRule(ruleId);
-  }
-
-  /**
-   * Clears conditional format rule coverage from the current selection.
-   */
-  clearSelectedConditionalFormatRules(): boolean {
-    return this.conditionalFormats.clearSelectedRules();
-  }
-
-  /**
-   * Clears every conditional format rule on the active sheet.
-   */
-  clearAllConditionalFormatRules(): boolean {
-    return this.conditionalFormats.clearAllRules();
-  }
-
-  /**
-   * Moves a conditional format rule up or down in active-sheet priority order.
-   */
-  moveConditionalFormatRule(ruleId: string, direction: "up" | "down"): boolean {
-    return this.conditionalFormats.moveRule(ruleId, direction);
-  }
-
-  executeConditionalFormatRuleCommand(
-    command: SpreadsheetConditionalFormatRuleCommand,
-  ): boolean {
-    return this.conditionalFormats.executeRuleCommand(command);
-  }
-
-  dispatchConditionalFormatRuleCommand(
-    command: SpreadsheetConditionalFormatRuleCommand,
-  ): boolean {
-    return this.conditionalFormats.dispatchRuleCommand(command);
-  }
-
-  /**
-   * Clears all cell formatting and borders from the current selection while preserving content.
-   */
-  clearSelectedFormatting(): void {
-    this.toolbar.clearSelectedFormatting();
-  }
-
-  /**
-   * Updates the pending border color used by future border applications.
-   */
-  setNextBorderColor(color: string): void {
-    this.toolbar.setNextBorderColor(color);
-  }
-
-  /**
-   * Updates the pending border width used by future border applications.
-   */
-  setNextBorderWidth(width: number): void {
-    this.toolbar.setNextBorderWidth(width);
-  }
-
-  /**
-   * Updates the pending border line style used by future border applications.
-   */
-  setNextBorderLineStyle(lineStyle: BorderLineStyle): void {
-    this.toolbar.setNextBorderLineStyle(lineStyle);
-  }
-
-  /**
-   * Applies an Excel-style border preset to the current selection.
-   */
-  applyBorderPreset(preset: BorderPreset): void {
-    this.toolbar.applyBorderPreset(preset);
-  }
-
-  executeToolbarBorderCommand(command: SpreadsheetToolbarBorderCommand): boolean {
-    return this.toolbar.executeBorderCommand(command);
-  }
-
-  dispatchToolbarBorderCommand(command: unknown): boolean {
-    return this.toolbar.dispatchBorderCommand(command);
-  }
-
-  /**
-   * Merges the current rectangular selection, discarding covered cell contents.
-   */
-  mergeSelection(mode: MergeSelectionMode = "all"): boolean {
-    return this.toolbar.mergeSelection(mode);
-  }
-
-  /**
-   * Splits any merged regions touched by the current selection.
-   */
-  splitSelection(): boolean {
-    return this.toolbar.splitSelection();
-  }
-
-  executeToolbarMergeCommand(command: SpreadsheetToolbarMergeCommand): boolean {
-    return this.toolbar.executeMergeCommand(command);
-  }
-
-  dispatchToolbarMergeCommand(command: unknown): boolean {
-    return this.toolbar.dispatchMergeCommand(command);
-  }
-
-  /**
-   * Activates a cell and immediately enters edit mode.
-   */
-  doubleClickCell(coord: CellCoord): void {
-    this.editor.doubleClickCell(coord);
-  }
-
-  /**
-   * Toggles a text formatting flag across the current selection.
-   */
-  toggleFormat(kind: "bold" | "italic" | "underline" | "strikethrough"): void {
-    this.toolbar.toggleFormat(kind);
-  }
-
-  executeToolbarFormattingCommand(command: SpreadsheetToolbarFormattingCommand): boolean {
-    return this.toolbar.executeFormattingCommand(command);
-  }
-
-  dispatchToolbarFormattingCommand(command: unknown): boolean {
-    return this.toolbar.dispatchFormattingCommand(command);
   }
 
   /**
@@ -2398,126 +1579,16 @@ export class SpreadsheetSession {
     this.dismissClipboardOverlay();
   }
 
-  executeToolbarHistoryClipboardCommand(
-    command: SpreadsheetToolbarHistoryClipboardCommand,
-  ): SpreadsheetToolbarHistoryClipboardCommandResult {
-    return this.toolbar.executeHistoryClipboardCommand(command);
-  }
-
-  dispatchToolbarHistoryClipboardCommand(
-    command: unknown,
-  ): SpreadsheetToolbarHistoryClipboardCommandResult {
-    return this.toolbar.dispatchHistoryClipboardCommand(command);
-  }
-
   getSheetTabsViewModel(): SpreadsheetSheetTabsViewModel {
     return this.sheets.getTabsModel();
-  }
-
-  /**
-   * Creates a new sheet and switches the session to it.
-   */
-  addSheet(): string {
-    return this.sheets.addSheet();
-  }
-
-  /**
-   * Removes a sheet and resets selection if it was active or being edited.
-   */
-  removeSheet(sheetId: string): boolean {
-    return this.sheets.removeSheet(sheetId);
-  }
-
-  /**
-   * Renames a sheet and keeps the in-progress formula editor value in sync.
-   */
-  renameSheet(sheetId: string, name: string): boolean {
-    return this.sheets.renameSheet(sheetId, name);
-  }
-
-  /**
-   * Switches the active sheet, preserving formula reference mode when editing.
-   */
-  setActiveSheet(sheetId: string): boolean {
-    return this.sheets.setActiveSheet(sheetId);
-  }
-
-  executeSheetTabCommand(command: SpreadsheetSheetTabCommand): boolean {
-    return this.sheets.execute(command);
-  }
-
-  dispatchSheetTabCommand(command: unknown): boolean {
-    return this.sheets.dispatch(command);
-  }
-
-  setFreezePanes(frozenRows: number, frozenColumns: number): boolean {
-    return this.toolbar.setFreezePanes(frozenRows, frozenColumns);
-  }
-
-  freezeTopRow(): boolean {
-    return this.toolbar.freezeTopRow();
-  }
-
-  freezeFirstColumn(): boolean {
-    return this.toolbar.freezeFirstColumn();
-  }
-
-  freezePanesAtActiveCell(): boolean {
-    return this.toolbar.freezePanesAtActiveCell();
-  }
-
-  unfreezePanes(): boolean {
-    return this.toolbar.unfreezePanes();
-  }
-
-  executeToolbarFreezePaneCommand(command: SpreadsheetToolbarFreezePaneCommand): boolean {
-    return this.toolbar.executeFreezePaneCommand(command);
-  }
-
-  dispatchToolbarFreezePaneCommand(command: unknown): boolean {
-    return this.toolbar.dispatchFreezePaneCommand(command);
-  }
-
-  /**
-   * Sets the width of a column on the active sheet.
-   */
-  setColumnWidth(col: number, width: number): void {
-    this.structural.setColumnWidth(col, width);
-  }
-
-  /**
-   * Sets the height of a row on the active sheet.
-   */
-  setRowHeight(row: number, height: number): void {
-    this.structural.setRowHeight(row, height);
-  }
-
-  hideRows(): boolean {
-    return this.structural.hideRows();
-  }
-
-  showHiddenRows(): boolean {
-    return this.structural.showHiddenRows();
   }
 
   getGridContextMenuModel(kind: GridContextMenuKind): GridContextMenuModel {
     return this.gridContextMenu.getModel(kind);
   }
 
-  executeGridContextMenuCommand(command: GridContextMenuCommand): boolean {
-    return this.gridContextMenu.execute(command);
-  }
-
   getActiveFilterHeaderMenuSource(): SpreadsheetFilterHeaderMenuSource | null {
     return this.filters.getActiveHeaderMenuSource();
-  }
-
-  setActiveFilterHeaderMenuSource(source: SpreadsheetFilterHeaderMenuSource | null): void {
-    this.filters.setActiveHeaderMenuSource(source);
-  }
-
-  clearActiveFilterHeaderMenuSource(): void {
-    this.filters.clearActiveHeaderMenuSource();
   }
 
   getFilterHeaderModel(
@@ -2616,276 +1687,12 @@ export class SpreadsheetSession {
     return this.filters.canCreateRangeFilter();
   }
 
-  createRangeFilterFromSelection(): boolean {
-    return this.filters.createRangeFilterFromSelection();
-  }
-
   canFilterBySelectedCellValue(): boolean {
     return this.filters.canFilterBySelectedCellValue();
   }
 
-  filterBySelectedCellValue(): boolean {
-    return this.filters.filterBySelectedCellValue();
-  }
-
-  executeFilterHeaderMenuCommand(command: FilterHeaderMenuCommand): boolean {
-    return this.filters.executeHeaderMenuCommand(command);
-  }
-
-  dispatchFilterHeaderMenuCommand(command: unknown): boolean {
-    return this.filters.dispatchHeaderMenuCommand(command);
-  }
-
-  applyRangeFilter(
-    bounds: RectBounds,
-    criteria: Record<number, WorksheetFilterCriterion>,
-  ): boolean {
-    return this.filters.applyRangeFilter(bounds, criteria);
-  }
-
-  applyFilterTarget(
-    target: WorksheetFilterTarget,
-    bounds: RectBounds,
-    criteria: Record<number, WorksheetFilterCriterion>,
-  ): boolean {
-    return this.filters.applyFilterTarget(target, bounds, criteria);
-  }
-
-  sortFilterRangeByColumn(
-    sortCol: number,
-    order: "asc" | "desc" = "asc",
-  ): boolean {
-    return this.filters.sortFilterRangeByColumn(sortCol, order);
-  }
-
-  sortFilterTargetByColumn(
-    target: WorksheetFilterTarget,
-    sortCol: number,
-    order: "asc" | "desc" = "asc",
-  ): boolean {
-    return this.filters.sortFilterTargetByColumn(target, sortCol, order);
-  }
-
-  sortRangeByColumn(
-    bounds: RectBounds,
-    sortCol: number,
-    order: "asc" | "desc" = "asc",
-  ): boolean {
-    return this.filters.sortRangeByColumn(bounds, sortCol, order);
-  }
-
-  sortFilterRangeByColor(
-    sortCol: number,
-    target: WorksheetColorTarget,
-    color?: string,
-  ): boolean {
-    return this.filters.sortFilterRangeByColor(sortCol, target, color);
-  }
-
-  sortFilterTargetByColor(
-    filterTarget: WorksheetFilterTarget,
-    sortCol: number,
-    target: WorksheetColorTarget,
-    color?: string,
-  ): boolean {
-    return this.filters.sortFilterTargetByColor(filterTarget, sortCol, target, color);
-  }
-
-  sortRangeByColor(
-    bounds: RectBounds,
-    sortCol: number,
-    target: WorksheetColorTarget,
-    color?: string,
-  ): boolean {
-    return this.filters.sortRangeByColor(bounds, sortCol, target, color);
-  }
-
-  setFilterColumnCriterion(
-    col: number,
-    criterion: WorksheetFilterCriterion,
-  ): boolean {
-    return this.filters.setFilterColumnCriterion(col, criterion);
-  }
-
-  setFilterTargetColumnCriterion(
-    target: WorksheetFilterTarget,
-    col: number,
-    criterion: WorksheetFilterCriterion,
-  ): boolean {
-    return this.filters.setFilterTargetColumnCriterion(target, col, criterion);
-  }
-
-  clearFilterColumn(col: number): boolean {
-    return this.filters.clearFilterColumn(col);
-  }
-
-  clearFilterTargetColumn(target: WorksheetFilterTarget, col: number): boolean {
-    return this.filters.clearFilterTargetColumn(target, col);
-  }
-
   canClearRangeFilters(): boolean {
     return this.filters.canClearRangeFilters();
-  }
-
-  clearRangeFilters(): boolean {
-    return this.filters.clearRangeFilters();
-  }
-
-  executeToolbarFilterCommand(command: SpreadsheetToolbarFilterCommand): boolean {
-    return this.filters.executeToolbarCommand(command);
-  }
-
-  dispatchToolbarFilterCommand(command: unknown): boolean {
-    return this.filters.dispatchToolbarCommand(command);
-  }
-
-  clearFilterTarget(target: WorksheetFilterTarget): boolean {
-    return this.filters.clearFilterTarget(target);
-  }
-
-  reapplyRangeFilters(): boolean {
-    return this.filters.reapplyRangeFilters();
-  }
-
-  reapplyFilterTarget(target: WorksheetFilterTarget): boolean {
-    return this.filters.reapplyFilterTarget(target);
-  }
-
-  hideColumns(): boolean {
-    return this.structural.hideColumns();
-  }
-
-  showHiddenColumns(): boolean {
-    return this.structural.showHiddenColumns();
-  }
-
-  insertRowsAbove(): boolean {
-    return this.structural.insertRowsAbove();
-  }
-
-  insertRowsBelow(): boolean {
-    return this.structural.insertRowsBelow();
-  }
-
-  deleteRows(): boolean {
-    return this.structural.deleteRows();
-  }
-
-  insertColumnsLeft(): boolean {
-    return this.structural.insertColumnsLeft();
-  }
-
-  insertColumnsRight(): boolean {
-    return this.structural.insertColumnsRight();
-  }
-
-  deleteColumns(): boolean {
-    return this.structural.deleteColumns();
-  }
-
-  /**
-   * Copies the current selection into the internal clipboard.
-   */
-  copy(): void {
-    this.clipboard.copy();
-  }
-
-  /**
-   * Marks the copied selection as a cut operation.
-   */
-  cut(): void {
-    this.clipboard.cut();
-  }
-
-  /**
-   * Serializes the current selection's displayed values as TSV text.
-   */
-  copySelectionAsTSV(): string {
-    return this.clipboard.copySelectionAsTSV();
-  }
-
-  /**
-   * Returns a cloned clipboard payload suitable for external paste targets.
-   */
-  getClipboardPayload(): SpreadsheetClipboardPayload | null {
-    return this.clipboard.getPayload();
-  }
-
-  /**
-   * Hides the visual copy/cut source overlay while preserving clipboard data.
-   */
-  dismissClipboardOverlay(): void {
-    this.clipboard.dismissOverlay();
-  }
-
-  /**
-   * Pastes raw TSV text into the grid starting at the active cell.
-   */
-  pasteText(text: string): void {
-    this.clipboard.pasteText(text);
-  }
-
-  /**
-   * Pastes an explicit clipboard payload into the current selection anchor.
-   */
-  pasteClipboardPayload(payload: SpreadsheetClipboardPayload): void {
-    this.clipboard.pastePayload(payload);
-  }
-
-  /**
-   * Pastes the current internal clipboard contents into the grid.
-   */
-  paste(): void {
-    this.clipboard.paste();
-  }
-
-  /**
-   * Inserts the current internal clipboard contents while shifting existing cells.
-   */
-  insertClipboardCells(shift: SpreadsheetClipboardInsertShift = "down"): boolean {
-    return this.clipboard.insertCells(shift);
-  }
-
-  /**
-   * Pastes a specific clipboard facet into the grid.
-   */
-  pasteSpecial(mode: SpreadsheetPasteSpecialMode): void {
-    this.clipboard.pasteSpecial(mode);
-  }
-
-  /**
-   * Extends the selection with spreadsheet autofill behavior toward a target cell.
-   */
-  autofillSelectionTo(target: CellCoord): void {
-    this.selection.autofillTo(target);
-  }
-
-  /**
-   * Inserts a cell reference into the current formula at the cursor position.
-   */
-  insertFormulaRef(coord: CellCoord): void {
-    this.editor.insertFormulaRef(coord);
-  }
-
-  /**
-   * Extends the in-progress formula reference to cover a range.
-   */
-  extendFormulaRef(coord: CellCoord): void {
-    this.editor.extendFormulaRef(coord);
-  }
-
-  /**
-   * Moves the active formula reference cursor, optionally extending a range.
-   */
-  moveFormulaRef(dRow: number, dCol: number, extend: boolean): void {
-    this.editor.moveFormulaRef(dRow, dCol, extend);
-  }
-
-  /**
-   * Ends formula reference insertion mode while keeping the cursor in place.
-   */
-  finishFormulaRef(): void {
-    this.editor.finishFormulaRef();
   }
 
   /**

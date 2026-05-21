@@ -3537,18 +3537,18 @@ describe("SpreadsheetSession formula semantics", () => {
     localizedEngine.setCellInput(sheetId, 2, 1, "15");
     localizedEngine.setCellInput(sheetId, 3, 0, "20");
     localizedSession.selection.setActiveCell({ row: 3, col: 1 });
-    localizedSession.startEditing("=SOMME(");
+    localizedSession.editor.startEditing("=SOMME(");
 
     localizedSession.selection.navigate("up");
     expect(localizedSession.getState().editValue).toBe("=SOMME(B3");
 
-    localizedSession.insertText(";");
+    localizedSession.editor.insertText(";");
     localizedSession.selection.navigate("left");
     expect(localizedSession.getState().editValue).toBe("=SOMME(B3;A4");
 
     localizedSession.editor.finishFormulaRef();
-    localizedSession.setEditValue("=SOMME(B3;A4)");
-    localizedSession.commitEdit();
+    localizedSession.editor.setEditValue("=SOMME(B3;A4)");
+    localizedSession.editor.commitEdit();
     expect(localizedEngine.getCellData(sheetId, 3, 1)?.input).toBe("=SUM(B3,A4)");
     expect(unwrapCellValue(localizedEngine.getCellData(sheetId, 3, 1)?.value ?? null)).toBe(35);
   });
@@ -3586,14 +3586,14 @@ describe("SpreadsheetSession formula semantics", () => {
 
     const initial = "=SI(A1>0;SOMME();0)";
     const insertPos = initial.indexOf(")");
-    localizedSession.startEditing(initial);
-    localizedSession.setEditorSelection(insertPos, insertPos);
+    localizedSession.editor.startEditing(initial);
+    localizedSession.editor.setEditorSelection(insertPos, insertPos);
     localizedSession.editor.insertFormulaRef({ row: 1, col: 1 });
 
     expect(localizedSession.getState().editValue).toBe("=SI(A1>0;SOMME(B2);0)");
 
     localizedSession.editor.finishFormulaRef();
-    localizedSession.commitEdit();
+    localizedSession.editor.commitEdit();
     expect(localizedEngine.getCellData(sheetId, 0, 2)?.input).toBe("=IF(A1>0,SUM(B2),0)");
     expect(unwrapCellValue(localizedEngine.getCellData(sheetId, 0, 2)?.value ?? null)).toBe(42);
   });
@@ -3620,15 +3620,15 @@ describe("SpreadsheetSession formula semantics", () => {
 
     const initial = "=SI(1;SOMME();0)";
     const insertPos = initial.indexOf(")");
-    localizedSession.startEditing(initial);
-    localizedSession.setEditorSelection(insertPos, insertPos);
+    localizedSession.editor.startEditing(initial);
+    localizedSession.editor.setEditorSelection(insertPos, insertPos);
     localizedSession.editor.insertFormulaRef({ row: 0, col: 0 });
     localizedSession.editor.extendFormulaRef({ row: 1, col: 0 });
 
     expect(localizedSession.getState().editValue).toBe("=SI(1;SOMME(Sales);0)");
 
     localizedSession.editor.finishFormulaRef();
-    localizedSession.commitEdit();
+    localizedSession.editor.commitEdit();
     expect(localizedEngine.getCellData(sheetId, 0, 2)?.input).toBe("=IF(1,SUM(Sales),0)");
     expect(unwrapCellValue(localizedEngine.getCellData(sheetId, 0, 2)?.value ?? null)).toBe(25);
   });
@@ -3664,26 +3664,26 @@ describe("SpreadsheetSession formula semantics", () => {
     const localizedSession = new SpreadsheetSession(localizedEngine);
     const firstSheetId = activeSheetId(localizedSession);
 
-    localizedSession.renameSheet(firstSheetId, "Input Data");
+    localizedSession.sheets.renameSheet(firstSheetId, "Input Data");
     localizedEngine.setCellInput(firstSheetId, 0, 0, "50");
 
-    localizedSession.addSheet();
+    localizedSession.sheets.addSheet();
     const secondSheetId = activeSheetId(localizedSession);
     localizedSession.selection.setActiveCell({ row: 0, col: 0 });
 
     const initial = "=SI(1;SOMME();0)";
     const insertPos = initial.indexOf(")");
-    localizedSession.startEditing(initial);
-    localizedSession.setEditorSelection(insertPos, insertPos);
+    localizedSession.editor.startEditing(initial);
+    localizedSession.editor.setEditorSelection(insertPos, insertPos);
 
-    localizedSession.setActiveSheet(firstSheetId);
+    localizedSession.sheets.setActiveSheet(firstSheetId);
     localizedSession.editor.insertFormulaRef({ row: 0, col: 0 });
 
     expect(localizedSession.getState().editValue).toBe("=SI(1;SOMME('Input Data'!A1);0)");
 
     localizedSession.editor.finishFormulaRef();
-    localizedSession.setActiveSheet(secondSheetId);
-    localizedSession.commitEdit();
+    localizedSession.sheets.setActiveSheet(secondSheetId);
+    localizedSession.editor.commitEdit();
     expect(localizedEngine.getCellData(secondSheetId, 0, 0)?.input)
       .toBe("=IF(1,SUM('Input Data'!A1),0)");
     expect(unwrapCellValue(localizedEngine.getCellData(secondSheetId, 0, 0)?.value ?? null)).toBe(50);
@@ -4060,7 +4060,7 @@ describe("SpreadsheetSession sheet and clipboard commands", () => {
 
     localizedSession.selection.setRange({ row: 0, col: 0 }, { row: 1, col: 1 });
 
-    expect(localizedSession.copySelectionAsTSV()).toBe("1,5\t2,75\nVRAI\t");
+    expect(localizedSession.clipboard.copySelectionAsTSV()).toBe("1,5\t2,75\nVRAI\t");
   });
 
   it("turns shifted refs that move out of bounds into #REF!", () => {
@@ -4114,10 +4114,10 @@ describe("SpreadsheetSession sheet and clipboard commands", () => {
     localizedEngine.setCellInput(sheetId, 1, 0, "=A1/1,3");
     localizedSession.selection.setRange({ row: 1, col: 0 }, { row: 1, col: 0 });
     localizedSession.toolbar.formatSelectedCells({ displayFormat: "#,##0.00" });
-    localizedSession.copy();
+    localizedSession.clipboard.copy();
 
     localizedSession.selection.setActiveCell({ row: 3, col: 0 });
-    localizedSession.pasteSpecial("values");
+    localizedSession.clipboard.pasteSpecial("values");
 
     const pasted = localizedEngine.getCellData(sheetId, 3, 0);
     expect(pasted?.input).toBe("92307,69");
@@ -4393,8 +4393,8 @@ describe("SpreadsheetSession autofill", () => {
     gbEngine.setCellInput(sheetId, 0, 0, "1/1/2024");
     gbEngine.setCellInput(sheetId, 1, 0, "2/1/2024");
 
-    gbSession.setSelection({ row: 0, col: 0 }, { row: 1, col: 0 });
-    gbSession.autofillSelectionTo({ row: 3, col: 0 });
+    gbSession.selection.setRange({ row: 0, col: 0 }, { row: 1, col: 0 });
+    gbSession.selection.autofillTo({ row: 3, col: 0 });
 
     expect(gbEngine.getCellData(sheetId, 2, 0)?.input).toBe("3/1/2024");
     expect(gbEngine.getCellData(sheetId, 3, 0)?.input).toBe("4/1/2024");
