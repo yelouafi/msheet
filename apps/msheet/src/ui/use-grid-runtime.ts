@@ -14,22 +14,11 @@ import {
   type GridRootElementHostModel,
   type GridRuntimeSheetOverlayModel,
 } from "./spreadsheet-ui-renderer";
-import type {
-  GridRootSurfaceMouseEvent,
-  GridRootSurfacePointerEvent,
-} from "./grid-root-interaction-types";
 
 export type SpreadsheetGridRuntime = GridRuntime<
   HTMLDivElement,
   HTMLCanvasElement,
-  HTMLElement,
-  GridRootSurfacePointerEvent,
-  GridRootSurfaceMouseEvent,
-  PointerEvent,
-  MouseEvent,
-  MouseEvent,
-  KeyboardEvent,
-  ClipboardEvent
+  HTMLElement
 >;
 
 export interface GridRuntimeRootElementProps {
@@ -51,14 +40,7 @@ export function useGridRuntime(runtimeId: number) {
       createGridRuntime<
         HTMLDivElement,
         HTMLCanvasElement,
-        HTMLElement,
-        GridRootSurfacePointerEvent,
-        GridRootSurfaceMouseEvent,
-        PointerEvent,
-        MouseEvent,
-        MouseEvent,
-        KeyboardEvent,
-        ClipboardEvent
+        HTMLElement
       >({
         getGlobalEventTarget,
         getPixelRatio: getCanvasPixelRatio,

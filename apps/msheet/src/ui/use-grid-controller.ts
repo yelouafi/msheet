@@ -12,8 +12,6 @@ import {
 } from "./use-grid-runtime";
 import type { GridContextMenuKind } from "./grid-context-menu-types";
 import type {
-  CellReadContext,
-  CellReadModel,
   FilterHeaderMenuModel,
   GridContextMenuModel,
   WorksheetFilterSort,
@@ -37,12 +35,7 @@ export function useGridController() {
   const fontVersion = useDocumentFontVersion();
   const rendererRuntimeFallbackModel = useMemo(
     () => {
-      gridRuntime.bindSessionRuntime<
-        CellReadModel,
-        CellReadContext,
-        GridContextMenuKind,
-        GridContextMenuModel
-      >({
+      gridRuntime.bindSessionRuntime({
         contextMenu: {
           session: gridRendererRuntime.session,
         },

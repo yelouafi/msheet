@@ -1,6 +1,6 @@
 export {
-  createGridRenderController,
   createGridRuntime,
+  getGridOverflowTextClipRectForReader,
   type GridRuntime,
   type GridRuntimeContextMenuState,
   type GridRuntimeGlobalEventTargetName,
