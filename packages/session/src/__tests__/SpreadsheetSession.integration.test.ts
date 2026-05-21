@@ -1843,7 +1843,7 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
     const localized = createHarness("fr-FR").session;
 
     expect(createHarness("en-US").session.editor.getFormulaArgumentSeparator()).toBe(",");
-    expect(localized.getFormulaArgumentSeparator()).toBe(";");
+    expect(localized.editor.getFormulaArgumentSeparator()).toBe(";");
   });
 
   it("tabs between cells when not editing", () => {

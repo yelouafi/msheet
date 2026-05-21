@@ -1,7 +1,4 @@
-import {
-  cellValueToClipboardText,
-  type SpreadsheetClipboard,
-} from "./clipboard";
+import type { SpreadsheetClipboard } from "./clipboard";
 import {
   ClipboardSessionFacet,
   type SpreadsheetClipboardSessionApi,
@@ -10,20 +7,9 @@ import { createSelection } from "@msheet/core/selection";
 import type {
   BorderLineStyle,
   CellCoord,
-  CellData,
-  CellRange,
-  CellValue,
-  ConditionalFormatRule,
-  SelectionRange,
   SelectionState,
-  WorksheetFilterCriterion,
-  WorksheetFilterTarget,
 } from "@msheet/core/types";
-import type {
-  SpreadsheetDocumentState,
-  SpreadsheetEngine,
-} from "@msheet/workbook";
-import type { AutofillPlan } from "./autofill";
+import type { SpreadsheetEngine } from "@msheet/workbook";
 import {
   type HistoryEntry,
   type HistoryState,
@@ -33,53 +19,21 @@ import {
   redo as redoHistory,
 } from "./history";
 import {
-  type FormulaAutocompleteResult,
-  type FormulaRef,
-  type FormulaReferenceEditState,
-  type FormulaSignatureHelpResult,
-} from "@msheet/formula-language";
-import {
   DEFAULT_BORDER_COLOR,
   DEFAULT_BORDER_LINE_STYLE,
   DEFAULT_BORDER_WIDTH,
 } from "@msheet/core/borders";
-import { type MergeSelectionMode } from "@msheet/core/merges";
-import { type RectBounds } from "@msheet/core/bounds";
-import {
-  type FilterCellDisplayResolver,
-  type FilterColumnValueType,
-  type FilterHeaderColorOption,
-  type FilterHeaderMenuModel,
-  type FilterHeaderModel,
-  type FilterHeaderOption,
-  type FilterMenuConditionDraft,
-  type FilterMenuConditionOperator,
-  type FilterMenuConditionOperatorKey,
-  type FilterMenuDraftInput,
-  type FilterMenuDraftState,
-} from "./filter-menu";
-import {
-  type CellDisplayResolver,
-  type FormattedCellDisplay,
-} from "./cell-display";
 import {
   ConditionalFormatSessionFacet,
   type SpreadsheetConditionalFormatSessionApi,
-  type SpreadsheetConditionalFormatPanelViewModel,
-  type SpreadsheetConditionalFormatRulesMenuAvailability,
-  type SpreadsheetConditionalFormatSelectionViewModel,
 } from "./conditional-format-session";
 import {
   SheetSessionFacet,
   type SheetSessionStatePatch,
   type SpreadsheetSheetsSessionApi,
-  type SpreadsheetSheetTabsViewModel,
 } from "./sheet-session";
 import {
   ToolbarSessionFacet,
-  type SpreadsheetToolbarActionsViewModel,
-  type SpreadsheetToolbarFormattingModel,
-  type SpreadsheetToolbarSettings,
   type SpreadsheetToolbarSessionApi,
 } from "./toolbar-session";
 import {
@@ -88,7 +42,6 @@ import {
 } from "./reference-highlight-session";
 import {
   GoToSessionFacet,
-  type SpreadsheetGoToDialogViewModel,
   type SpreadsheetGoToSessionApi,
 } from "./go-to-session";
 import {
@@ -97,21 +50,15 @@ import {
 } from "./find-session";
 import {
   EditorSessionFacet,
-  type FormulaAssistModel,
-  type FormulaAssistState,
-  type FormulaRefTextSegment,
-  type FormulaSignatureOptionState,
   type SpreadsheetEditorSessionApi,
 } from "./editor-session";
 import {
   FilterSessionFacet,
-  type SpreadsheetFilterHeaderMenuSource,
   type SpreadsheetFilterSessionApi,
 } from "./filter-session";
 import {
   TableSessionFacet,
   type SpreadsheetTableSessionApi,
-  type SpreadsheetTableTotalRowCommandModel,
 } from "./table-session";
 import {
   SelectionSessionFacet,
@@ -122,213 +69,13 @@ import {
   type SpreadsheetStructuralSessionApi,
 } from "./structural-session";
 import {
-  type GridContextMenuKind,
-  type GridContextMenuModel,
-} from "./grid-context-menu-model";
-import {
   GridContextMenuSessionFacet,
   type SpreadsheetGridContextMenuSessionApi,
 } from "./grid-context-menu-session";
 import {
   GridReadSessionFacet,
-  type CellMergeState,
-  type CellReadContext,
-  type CellReadModel,
-  type CellReadOptions,
-  type SpreadsheetGridReadDisplaySettings,
   type SpreadsheetGridReadSessionApi,
 } from "./grid-read-session";
-
-export type {
-  FormulaAutocompleteResult,
-  FormulaRef,
-  FormulaReferenceEditState,
-  FormulaSignatureHelpResult,
-};
-
-export type {
-  SpreadsheetClipboardCommand,
-  SpreadsheetClipboardOverlayModel,
-  SpreadsheetClipboardSessionApi,
-} from "./clipboard-session";
-export type {
-  FormulaReferenceEditInput,
-  FormulaReferenceEditOutput,
-  SpreadsheetConditionalFormatSessionApi,
-  SpreadsheetConditionalFormatPanelFormatSettings,
-  SpreadsheetConditionalFormatPanelViewModel,
-  SpreadsheetConditionalFormatRuleCommand,
-  SpreadsheetConditionalFormatRulesMenuAvailability,
-  SpreadsheetConditionalFormatSelectionViewModel,
-} from "./conditional-format-session";
-export type {
-  SpreadsheetFindDialogCommand,
-  SpreadsheetFindDialogCommandResult,
-  SpreadsheetFindSessionApi,
-  SpreadsheetFindSessionOptions,
-  SpreadsheetReplaceAllResult,
-  SpreadsheetReplaceResult,
-  SpreadsheetReplaceSessionOptions,
-} from "./find-session";
-export type {
-  SpreadsheetFilterHeaderMenuSource,
-  SpreadsheetFilterSessionApi,
-  SpreadsheetFilterSessionCommand,
-  SpreadsheetToolbarFilterCommand,
-} from "./filter-session";
-export type {
-  SpreadsheetCreateTableCommand,
-  SpreadsheetCreateTableErrorCode,
-  SpreadsheetCreateTableResult,
-  SpreadsheetTableStructureCommand,
-  SpreadsheetTableSessionApi,
-  SpreadsheetTableTotalRowCommandModel,
-  SpreadsheetToolbarTableCommand,
-} from "./table-session";
-export type {
-  SpreadsheetStructuralCommand,
-  SpreadsheetStructuralSessionApi,
-} from "./structural-session";
-export type {
-  SpreadsheetGridContextMenuSessionApi,
-} from "./grid-context-menu-session";
-export type {
-  CellMergeState,
-  CellReadContext,
-  CellReadModel,
-  CellReadOptions,
-  SpreadsheetGridReadSessionApi,
-} from "./grid-read-session";
-export type {
-  SpreadsheetCallableGoToSessionApi,
-  SpreadsheetGoToCommand,
-  SpreadsheetGoToDialogViewModel,
-  SpreadsheetGoToSessionApi,
-  SpreadsheetGoToSpecialKind,
-  SpreadsheetGoToSpecialOptions,
-  SpreadsheetNameBoxCommand,
-  SpreadsheetNameBoxCommitMode,
-  SpreadsheetNameBoxCommitResult,
-} from "./go-to-session";
-export type {
-  SpreadsheetReferenceHighlightCommand,
-  SpreadsheetReferenceHighlightSessionApi,
-  SpreadsheetReferenceHighlightSource,
-} from "./reference-highlight-session";
-export type {
-  FormulaAssistKeyInput,
-  FormulaAssistModel,
-  FormulaAssistState,
-  FormulaAutocompleteAssistModel,
-  FormulaRefTextSegment,
-  FormulaSignatureHelpAssistModel,
-  FormulaSignatureOption,
-  FormulaSignatureOptionState,
-  SpreadsheetEditorCommand,
-  SpreadsheetEditorCommandResult,
-  SpreadsheetEditorSessionApi,
-} from "./editor-session";
-export type {
-  Direction,
-  SpreadsheetSelectionReadModel,
-  SpreadsheetSelectionSessionApi,
-} from "./selection-session";
-export type {
-  SpreadsheetSheetsSessionApi,
-  SpreadsheetSheetTabCommand,
-  SpreadsheetSheetTabsViewModel,
-  SpreadsheetSheetTabViewModel,
-} from "./sheet-session";
-export type {
-  SpreadsheetCustomColorCommand,
-  SpreadsheetToolbarActionsViewModel,
-  SpreadsheetToolbarBorderCommand,
-  SpreadsheetToolbarBorderViewModel,
-  SpreadsheetToolbarClearCommand,
-  SpreadsheetToolbarClearCommandKind,
-  SpreadsheetToolbarClearOption,
-  SpreadsheetToolbarClearOptionId,
-  SpreadsheetToolbarClearViewModel,
-  SpreadsheetToolbarCommand,
-  SpreadsheetToolbarCommandResult,
-  SpreadsheetToolbarDisplayFormatShortcut,
-  SpreadsheetToolbarDisplayFormatShortcutId,
-  SpreadsheetToolbarFilterPrimary,
-  SpreadsheetToolbarFilterPrimaryState,
-  SpreadsheetToolbarFilterViewModel,
-  SpreadsheetToolbarFormattingCommand,
-  SpreadsheetToolbarFormattingModel,
-  SpreadsheetToolbarFormattingViewModel,
-  SpreadsheetToolbarFreezePaneCommand,
-  SpreadsheetToolbarFreezePaneCommandKind,
-  SpreadsheetToolbarFreezePaneOption,
-  SpreadsheetToolbarFreezePaneOptionId,
-  SpreadsheetToolbarFreezePaneViewModel,
-  SpreadsheetToolbarHistoryClipboardCommand,
-  SpreadsheetToolbarHistoryClipboardCommandResult,
-  SpreadsheetToolbarHorizontalAlign,
-  SpreadsheetToolbarHorizontalAlignOption,
-  SpreadsheetToolbarMergeCommand,
-  SpreadsheetToolbarMergeMenu,
-  SpreadsheetToolbarMergeMenuState,
-  SpreadsheetToolbarMergeOption,
-  SpreadsheetToolbarMergePrimary,
-  SpreadsheetToolbarMergePrimaryState,
-  SpreadsheetToolbarMergeViewModel,
-  SpreadsheetToolbarSettings,
-  SpreadsheetToolbarSettingsCommand,
-  SpreadsheetToolbarSettingsViewModel,
-  SpreadsheetToolbarSessionApi,
-  SpreadsheetToolbarTableStyleOption,
-  SpreadsheetToolbarTableStyleOptionId,
-  SpreadsheetToolbarTableStyleOptionsViewModel,
-  SpreadsheetToolbarTableViewModel,
-  SpreadsheetToolbarTextStyleKind,
-  SpreadsheetToolbarTextStyleOption,
-  SpreadsheetToolbarVerticalAlign,
-  SpreadsheetToolbarVerticalAlignOption,
-  SpreadsheetToolbarWrapStyleOption,
-} from "./toolbar-session";
-
-export type {
-  FilterCellDisplayResolver,
-  FilterColumnValueType,
-  FilterHeaderColorOption,
-  FilterHeaderMenuCommand,
-  FilterHeaderMenuCommandModel,
-  FilterHeaderMenuDraftModel,
-  FilterHeaderMenuModel,
-  FilterHeaderModel,
-  FilterHeaderOption,
-  FilterMenuConditionOperatorModel,
-  FilterMenuConditionDraft,
-  FilterMenuConditionOperator,
-  FilterMenuConditionOperatorKey,
-  FilterMenuConditionRelation,
-  FilterMenuDraftInput,
-  FilterMenuDraftState,
-  FilterMenuMode,
-} from "./filter-menu";
-
-export type {
-  GridContextMenuCommand,
-  GridContextMenuCommandItem,
-  GridContextMenuCommandItemKind,
-  GridContextMenuItem,
-  GridContextMenuKind,
-  GridContextMenuModel,
-  GridContextMenuPasteSpecialItem,
-  GridContextMenuPasteSpecialModeItem,
-  GridContextMenuSection,
-  GridContextMenuSectionKind,
-  GridContextMenuTableStructuralItem,
-} from "./grid-context-menu-model";
-
-export type { FilterHeaderColumnModel } from "./filter-menu";
-
-export type { MergeSelectionMode };
-
-export type SpreadsheetSessionDisplaySettings = SpreadsheetGridReadDisplaySettings;
 
 export interface SessionState {
   activeSheetId: string;
@@ -452,10 +199,12 @@ export class SpreadsheetSession {
   }
 
   private createSessionFacets(): SessionFacets {
+    let editor: EditorSessionFacet;
+    let toolbar: ToolbarSessionFacet;
     const conditionalFormats = new ConditionalFormatSessionFacet({
       engine: this.engine,
-      getFormatSettings: () => this.getToolbarSettings(),
-      getFormulaArgumentSeparator: () => this.getFormulaArgumentSeparator(),
+      getFormatSettings: () => toolbar.getSettings(),
+      getFormulaArgumentSeparator: () => editor.getFormulaArgumentSeparator(),
       getState: () => this.state,
       dismissClipboardOverlay: () => this.dismissClipboardOverlay(),
       withDocumentHistory: (action) => this.withDocumentHistory(action),
@@ -470,7 +219,7 @@ export class SpreadsheetSession {
       setState: (partial) => this.set(partial),
       withDocumentHistory: (action) => this.withDocumentHistory(action),
     });
-    const editor = new EditorSessionFacet({
+    editor = new EditorSessionFacet({
       buildSelectionState: (anchor, extent, sheetId) =>
         selection.internal.buildState(anchor, extent, sheetId),
       dismissClipboardOverlay: () => this.dismissClipboardOverlay(),
@@ -510,7 +259,7 @@ export class SpreadsheetSession {
         selection.internal.buildState(anchor, extent, sheetId),
       dismissClipboardOverlay: () => this.dismissClipboardOverlay(),
       getState: () => this.state,
-      isFormulaMode: () => this.isFormulaMode(),
+      isFormulaMode: () => editor.isFormulaMode(),
       resetEditingState: (sheetId) => this.resetEditingState(sheetId),
       setSelectionFocus: (coord, sheetId) => selection.internal.setFocus(coord, sheetId),
       setState: (partial) => this.set(partial),
@@ -523,7 +272,7 @@ export class SpreadsheetSession {
         conditionalFormats.getRangeHighlightRefs(ranges),
       getConditionalFormulaHighlightRefs: (input) =>
         conditionalFormats.getFormulaHighlightRefs(input),
-      getFormulaRefs: () => this.getFormulaRefs(),
+      getFormulaRefs: () => editor.getFormulaRefs(),
       notify: () => this.notify(),
     });
     const grid = new GridReadSessionFacet({
@@ -536,8 +285,8 @@ export class SpreadsheetSession {
       commitEdit: () => editor.commitEdit(),
       dismissClipboardOverlay: () => this.dismissClipboardOverlay(),
       getState: () => this.state,
-      isAtRefInsertPoint: () => this.isAtRefInsertPoint(),
-      isFormulaMode: () => this.isFormulaMode(),
+      isAtRefInsertPoint: () => editor.isAtRefInsertPoint(),
+      isFormulaMode: () => editor.isFormulaMode(),
       moveFormulaRef: (dRow, dCol, extend) => editor.moveFormulaRef(dRow, dCol, extend),
       setState: (partial) => this.set(partial),
       startEditing: () => editor.startEditing(),
@@ -568,7 +317,7 @@ export class SpreadsheetSession {
       dismissClipboardOverlay: () => this.dismissClipboardOverlay(),
       getDocumentState: () => this.engine.getState(),
       getState: () => this.state,
-      isFormulaMode: () => this.isFormulaMode(),
+      isFormulaMode: () => editor.isFormulaMode(),
       resetEditingState: (sheetId): SheetSessionStatePatch =>
         this.resetEditingState(sheetId),
       setSelectionFocus: (coord, sheetId) => selection.internal.setFocus(coord, sheetId),
@@ -579,12 +328,12 @@ export class SpreadsheetSession {
       buildSelectionState: (anchor, extent) => selection.internal.buildState(anchor, extent),
       dismissClipboardOverlay: () => this.dismissClipboardOverlay(),
       getState: () => this.state,
-      isFormulaMode: () => this.isFormulaMode(),
+      isFormulaMode: () => editor.isFormulaMode(),
       setSelectionFocus: (coord) => selection.internal.setFocus(coord),
       setState: (partial) => this.set(partial),
       withDocumentHistory: (action) => this.withDocumentHistory(action),
     });
-    const toolbar = new ToolbarSessionFacet({
+    toolbar = new ToolbarSessionFacet({
       engine: this.engine,
       buildSelectionState: (anchor, extent) => selection.internal.buildState(anchor, extent),
       canClearRangeFilters: () => filters.canClearRangeFilters(),
@@ -644,408 +393,6 @@ export class SpreadsheetSession {
    */
   getState(): SessionState {
     return this.state;
-  }
-
-  /**
-   * Returns the underlying document state from the engine.
-   */
-  getDocumentState(): SpreadsheetDocumentState {
-    return this.grid.getDocumentState();
-  }
-
-  /**
-   * Returns the configured grid dimensions for the workbook.
-   */
-  getGridSize(): { cols: number; rows: number } {
-    return this.grid.getGridSize();
-  }
-
-  /**
-   * Returns spreadsheet display/formatting settings used by UI renderers.
-   */
-  getDisplaySettings(): SpreadsheetSessionDisplaySettings {
-    return this.grid.getDisplaySettings();
-  }
-
-  /**
-   * Returns spreadsheet settings used by app toolbar controls.
-   */
-  getToolbarSettings(): SpreadsheetToolbarSettings {
-    return this.toolbar.getSettings();
-  }
-
-  /**
-   * Returns the semantic toolbar action state for app chrome.
-   */
-  getToolbarActionsViewModel(): SpreadsheetToolbarActionsViewModel {
-    return this.toolbar.getActionsModel();
-  }
-
-  /**
-   * Returns the semantic toolbar formatting state for app chrome.
-   */
-  getToolbarFormattingViewModel(): SpreadsheetToolbarFormattingModel {
-    return this.toolbar.getFormattingModel();
-  }
-
-  /**
-   * Creates a display resolver using the current spreadsheet display settings.
-   */
-  createCellDisplayResolver(): CellDisplayResolver {
-    return this.grid.createCellDisplayResolver();
-  }
-
-  /**
-   * Returns the semantic text alignment for a cell's displayed value.
-   */
-  getCellDisplayTextAlign(cell: CellData | undefined): "left" | "center" | "right" {
-    return this.grid.getCellDisplayTextAlign(cell);
-  }
-
-  /**
-   * Returns the display text color, including value-derived colors such as errors.
-   */
-  getCellDisplayTextColor(
-    cell: CellData | undefined,
-    display?: FormattedCellDisplay,
-  ): string {
-    return this.grid.getCellDisplayTextColor(cell, display);
-  }
-
-  /**
-   * Returns the MIME type used for msheet rich clipboard payloads.
-   */
-  getClipboardMimeType(): string {
-    return this.clipboard.getMimeType();
-  }
-
-  /**
-   * Formats a cell value with the same plain-text rules used by clipboard export.
-   */
-  formatCellValueForClipboard(value: CellValue): string {
-    return cellValueToClipboardText(value);
-  }
-
-  /**
-   * Returns the active selection label used by the formula bar name box.
-   */
-  getSelectionLabel(): string {
-    return this.selection.getLabel();
-  }
-
-  /**
-   * Returns the name-box display label, preferring a named range that matches the selection.
-   */
-  getSelectionNameBoxLabel(): string {
-    return this.selection.getNameBoxLabel();
-  }
-
-  /**
-   * Returns the formula argument separator for the current spreadsheet dialect.
-   */
-  getFormulaArgumentSeparator(): string {
-    return this.editor.getFormulaArgumentSeparator();
-  }
-
-  /**
-   * Formats conditional-format apply ranges using the current spreadsheet address notation.
-   */
-  formatConditionalFormatRanges(
-    ranges: Array<Pick<CellRange, "start" | "end">>,
-    separator: string = this.getFormulaArgumentSeparator(),
-  ): string {
-    return this.conditionalFormats.formatRanges(ranges, separator);
-  }
-
-  /**
-   * Parses conditional-format apply range text into selection ranges.
-   */
-  parseConditionalFormatRangeText(
-    text: string,
-    separator: string = this.getFormulaArgumentSeparator(),
-  ): SelectionRange[] | null {
-    return this.conditionalFormats.parseRangeText(text, separator);
-  }
-
-  /**
-   * Returns whether any conditional-format rule intersects the provided ranges.
-   */
-  conditionalFormatRulesIntersectRanges(
-    rules: ConditionalFormatRule[],
-    ranges: SelectionRange[],
-  ): boolean {
-    return this.conditionalFormats.rulesIntersectRanges(rules, ranges);
-  }
-
-  /**
-   * Returns the semantic conditional-format panel state for app chrome.
-   */
-  getConditionalFormatPanelViewModel(): SpreadsheetConditionalFormatPanelViewModel {
-    return this.conditionalFormats.getPanelViewModel();
-  }
-
-  /**
-   * Returns availability for conditional-format rule menu actions.
-   */
-  getConditionalFormatRulesMenuAvailability(
-    ranges: SelectionRange[] = this.state.selection.ranges,
-  ): SpreadsheetConditionalFormatRulesMenuAvailability {
-    return this.conditionalFormats.getRulesMenuAvailability(ranges);
-  }
-
-  /**
-   * Returns the active conditional-format selection read model.
-   */
-  getConditionalFormatSelectionViewModel(
-    rangeSeparator: string = this.getFormulaArgumentSeparator(),
-  ): SpreadsheetConditionalFormatSelectionViewModel {
-    return this.conditionalFormats.getSelectionViewModel(rangeSeparator);
-  }
-
-  /**
-   * Formats selected ranges as formula reference text for conditional-format formula inputs.
-   */
-  formatConditionalFormulaReferenceRanges(
-    ranges: Array<Pick<CellRange, "start" | "end">>,
-    refSheetId: string,
-    separator: string = this.getFormulaArgumentSeparator(),
-    editingSheetId: string | null = this.state.activeSheetId,
-  ): string {
-    return this.conditionalFormats.formatFormulaReferenceRanges(
-      ranges,
-      refSheetId,
-      separator,
-      editingSheetId,
-    );
-  }
-
-  /**
-   * Builds formula-reference highlight ranges for conditional-format apply range input.
-   */
-  getConditionalFormatRangeHighlightRefs(ranges: SelectionRange[] | null): FormulaRef[] {
-    return this.conditionalFormats.getRangeHighlightRefs(ranges);
-  }
-
-  /**
-   * Builds formula-reference highlight ranges for a conditional-format formula input.
-   */
-  getConditionalFormulaHighlightRefs(input: string): FormulaRef[] {
-    return this.conditionalFormats.getFormulaHighlightRefs(input);
-  }
-
-  /**
-   * Returns the currently active grid reference highlights.
-   */
-  getActiveReferenceHighlights(): FormulaRef[] {
-    return this.grid.getActiveReferenceHighlights();
-  }
-
-  /**
-   * Returns whether a conditional-format operand is being edited as a formula.
-   */
-  isConditionalFormulaOperandInput(value: string): boolean {
-    return this.conditionalFormats.isFormulaOperandInput(value);
-  }
-
-  /**
-   * Normalizes a conditional-format formula input to canonical persisted form.
-   */
-  normalizeConditionalFormulaInputForUi(value: string): string | null {
-    return this.conditionalFormats.normalizeFormulaInputForUi(value);
-  }
-
-  /**
-   * Returns whether a conditional-format operand is a valid formula input.
-   */
-  isValidConditionalFormulaOperandInput(value: string): boolean {
-    return this.conditionalFormats.isValidFormulaOperandInput(value);
-  }
-
-  /**
-   * Localizes a canonical conditional-format formula for UI display.
-   */
-  localizeConditionalFormulaForUi(formula: string): string {
-    return this.conditionalFormats.localizeFormulaForUi(formula);
-  }
-
-  /**
-   * Returns the value shown in the formula bar for the current edit or active cell.
-   */
-  getFormulaBarDisplayValue(): string {
-    return this.editor.getFormulaBarDisplayValue();
-  }
-
-  /**
-   * Creates a reusable read context for batched cell reads.
-   */
-  createCellReadContext(): CellReadContext {
-    return this.grid.createCellReadContext();
-  }
-
-  /**
-   * Returns a defensive copy of the active cell coordinate.
-   */
-  getActiveCell(): CellCoord {
-    return { ...this.selection.getActiveCell() };
-  }
-
-  /**
-   * Returns the active cell coordinate formatted as an A1-style label.
-   */
-  getActiveCellLabel(): string {
-    return this.selection.getActiveCellLabel();
-  }
-
-  /**
-   * Returns the stored cell data at the active cell coordinate.
-   */
-  getActiveCellData(): CellData | undefined {
-    return this.selection.getActiveCellData();
-  }
-
-  /**
-   * Returns the stored cell data for an active-sheet coordinate.
-   */
-  getStoredCellData(
-    row: number,
-    col: number,
-    sheetId: string = this.state.activeSheetId,
-  ): CellData | undefined {
-    return this.grid.getStoredCellData(row, col, sheetId);
-  }
-
-  /**
-   * Returns effective cell data after merge-anchor resolution and conditional formats.
-   */
-  getEffectiveCellData(
-    row: number,
-    col: number,
-    options: CellReadOptions = {},
-  ): CellData | undefined {
-    return this.grid.getEffectiveCellData(row, col, options);
-  }
-
-  /**
-   * Returns a stable, defensive effective-cell copy for render selectors.
-   */
-  getStableEffectiveCellData(
-    row: number,
-    col: number,
-    previous?: CellData,
-    options: CellReadOptions = {},
-  ): CellData | undefined {
-    return this.grid.getStableEffectiveCellData(row, col, previous, options);
-  }
-
-  /**
-   * Returns a merge-aware, session-aware read model for a cell coordinate.
-   */
-  getCellReadModel(
-    row: number,
-    col: number,
-    options: CellReadOptions = {},
-  ): CellReadModel {
-    return this.grid.getCellReadModel(row, col, options);
-  }
-
-  /**
-   * Returns non-covered cell read models for a bounds range, expanded for merges.
-   */
-  getCellReadModels(
-    bounds: RectBounds,
-    options: CellReadOptions = {},
-  ): CellReadModel[] {
-    return this.grid.getCellReadModels(bounds, options);
-  }
-
-  /**
-   * Returns the normalized bounds spanning the current selection.
-   */
-  getSelectionBounds(): RectBounds {
-    return this.selection.getBounds();
-  }
-
-  /**
-   * Returns whether the active session selection has exactly one range.
-   */
-  hasSingleSelectionRange(): boolean {
-    return this.selection.hasSingleRange();
-  }
-
-  /**
-   * Returns whether a coordinate is the session active cell.
-   */
-  isActiveCell(row: number, col: number): boolean {
-    return this.selection.isActiveCell(row, col);
-  }
-
-  /**
-   * Returns the merge bounds for a coordinate, or the single-cell bounds when unmerged.
-   */
-  getCellMergeBounds(
-    row: number,
-    col: number,
-    sheetId: string = this.state.activeSheetId,
-  ): RectBounds {
-    return this.grid.getCellMergeBounds(row, col, sheetId);
-  }
-
-  /**
-   * Returns the render-facing merge state for a coordinate.
-   */
-  getCellMergeState(
-    row: number,
-    col: number,
-    sheetId: string = this.state.activeSheetId,
-  ): CellMergeState {
-    return this.grid.getCellMergeState(row, col, sheetId);
-  }
-
-  /**
-   * Returns a stable merge-state object when the merge geometry has not changed.
-   */
-  getStableCellMergeState(
-    row: number,
-    col: number,
-    previous?: CellMergeState,
-    sheetId: string = this.state.activeSheetId,
-  ): CellMergeState {
-    return this.grid.getStableCellMergeState(row, col, previous, sheetId);
-  }
-
-  /**
-   * Returns whether a coordinate's merge-aware bounds are inside the current selection.
-   */
-  isCellSelected(row: number, col: number): boolean {
-    return this.selection.isCellSelected(row, col);
-  }
-
-  /**
-   * Returns whether the current selection can be merged in the requested mode.
-   */
-  canMergeSelection(mode: MergeSelectionMode = "all"): boolean {
-    return this.toolbar.canMergeSelection(mode);
-  }
-
-  /**
-   * Returns whether the current single-range selection touches any merged region.
-   */
-  hasMergeInSelection(): boolean {
-    return this.toolbar.hasMergeInSelection();
-  }
-
-  /**
-   * Returns whether the current selection contains any explicit border edges.
-   */
-  hasBorderInSelection(): boolean {
-    return this.toolbar.hasBorderInSelection();
-  }
-
-  /**
-   * Builds an autofill preview plan from the current selection to a target cell.
-   */
-  getAutofillPlan(target: CellCoord): AutofillPlan | null {
-    return this.selection.getAutofillPlan(target);
   }
 
   /**
@@ -1258,100 +605,6 @@ export class SpreadsheetSession {
   }
 
   /**
-   * Returns whether the current edit value is being treated as a formula.
-   */
-  isFormulaMode(): boolean {
-    return this.editor.isFormulaMode();
-  }
-
-  /**
-   * Returns whether directional input should insert or extend a formula reference.
-   */
-  isAtRefInsertPoint(): boolean {
-    return this.editor.isAtRefInsertPoint();
-  }
-
-  /**
-   * Returns autocomplete suggestions for the current formula edit buffer.
-   */
-  getFormulaAutocompleteResult(): FormulaAutocompleteResult | null {
-    return this.editor.getFormulaAutocompleteResult();
-  }
-
-  /**
-   * Returns signature help for the function call at the current editor cursor.
-   */
-  getFormulaSignatureHelpResult(): FormulaSignatureHelpResult | null {
-    return this.editor.getFormulaSignatureHelpResult();
-  }
-
-  resolveFormulaSignatureOptionIndex(
-    help: FormulaSignatureHelpResult,
-    preferredIndex: number = -1,
-    input: string = this.state.editValue,
-  ): number | null {
-    return this.editor.resolveFormulaSignatureOptionIndex(help, preferredIndex, input);
-  }
-
-  getFormulaAssistState(): FormulaAssistState {
-    return this.editor.getFormulaAssistState();
-  }
-
-  getFormulaAssistModel(): FormulaAssistModel {
-    return this.editor.getFormulaAssistModel();
-  }
-
-  getFormulaSignatureOptionState(preferredIndex: number = -1): FormulaSignatureOptionState | null {
-    return this.editor.getFormulaSignatureOptionState(preferredIndex);
-  }
-
-  /**
-   * Extracts formula references from the current edit buffer for editor highlighting.
-   */
-  getFormulaRefs(): FormulaRef[] {
-    return this.editor.getFormulaRefs();
-  }
-
-  getFormulaRefTextSegments(
-    refs: readonly FormulaRef[] = this.getFormulaRefs(),
-  ): FormulaRefTextSegment[] {
-    return this.editor.getFormulaRefTextSegments(refs);
-  }
-
-  /**
-   * Returns the Excel-style absolute reference used to prefill Create Table.
-   */
-  getCreateTableRangeLabel(): string {
-    return this.tables.getCreateRangeLabel();
-  }
-
-  getTableTotalRowCommandModel(
-    tableId: string,
-    columnIndex: number,
-  ): SpreadsheetTableTotalRowCommandModel {
-    return this.tables.getTotalRowCommandModel(tableId, columnIndex);
-  }
-
-  canEditActiveTableRows(): boolean {
-    return this.tables.canEditActiveRows();
-  }
-
-  canEditActiveTableColumns(): boolean {
-    return this.tables.canEditActiveColumns();
-  }
-
-  /**
-   * Returns recent Go To targets for the current edit session.
-   */
-  getRecentGoToTargets(): string[] {
-    return this.goTo.getRecentTargets();
-  }
-
-  getGoToDialogViewModel(): SpreadsheetGoToDialogViewModel {
-    return this.goTo.getDialogModel();
-  }
-
-  /**
    * Restores the previous document snapshot from session history.
    */
   undo(): void {
@@ -1373,136 +626,6 @@ export class SpreadsheetSession {
       (document) => this.engine.replaceDocument(document),
     );
     this.dismissClipboardOverlay();
-  }
-
-  getSheetTabsViewModel(): SpreadsheetSheetTabsViewModel {
-    return this.sheets.getTabsModel();
-  }
-
-  getGridContextMenuModel(kind: GridContextMenuKind): GridContextMenuModel {
-    return this.gridContextMenu.getModel(kind);
-  }
-
-  getActiveFilterHeaderMenuSource(): SpreadsheetFilterHeaderMenuSource | null {
-    return this.filters.getActiveHeaderMenuSource();
-  }
-
-  getFilterHeaderModel(
-    visibleColStart: number,
-    visibleColEnd: number,
-    resolveDisplayText?: FilterCellDisplayResolver,
-  ): FilterHeaderModel | null {
-    return this.filters.getHeaderModel(visibleColStart, visibleColEnd, resolveDisplayText);
-  }
-
-  getFilterHeaderModels(
-    visibleColStart: number,
-    visibleColEnd: number,
-    resolveDisplayText?: FilterCellDisplayResolver,
-  ): FilterHeaderModel[] {
-    return this.filters.getHeaderModels(visibleColStart, visibleColEnd, resolveDisplayText);
-  }
-
-  getFilterHeaderMenuModel(
-    col: number,
-    resolveDisplayText?: FilterCellDisplayResolver,
-    blanksLabel = "Blanks",
-  ): FilterHeaderMenuModel | null {
-    return this.filters.getHeaderMenuModel(col, resolveDisplayText, blanksLabel);
-  }
-
-  getFilterTargetHeaderMenuModel(
-    target: WorksheetFilterTarget,
-    col: number,
-    resolveDisplayText?: FilterCellDisplayResolver,
-    blanksLabel = "Blanks",
-  ): FilterHeaderMenuModel | null {
-    return this.filters.getTargetHeaderMenuModel(target, col, resolveDisplayText, blanksLabel);
-  }
-
-  getFilterConditionOperators(
-    columnValueType: FilterColumnValueType,
-  ): FilterMenuConditionOperator[] {
-    return this.filters.getConditionOperators(columnValueType);
-  }
-
-  filterConditionOperatorNeedsValue(operator: FilterMenuConditionOperatorKey): boolean {
-    return this.filters.filterConditionOperatorNeedsValue(operator);
-  }
-
-  getDefaultFilterConditionValueOperator(
-    columnValueType: FilterColumnValueType,
-  ): FilterMenuConditionOperator {
-    return this.filters.getDefaultConditionValueOperator(columnValueType);
-  }
-
-  getDefaultFilterMenuSelectedKeys(options: FilterHeaderOption[]): Set<string> {
-    return this.filters.getDefaultMenuSelectedKeys(options);
-  }
-
-  getInitialFilterMenuDraftState(
-    options: FilterHeaderOption[],
-    filterColorOptions: FilterHeaderColorOption[],
-    columnValueType: FilterColumnValueType,
-    activeCriterion?: WorksheetFilterCriterion,
-  ): FilterMenuDraftState {
-    return this.filters.getInitialMenuDraftState(
-      options,
-      filterColorOptions,
-      columnValueType,
-      activeCriterion,
-    );
-  }
-
-  isFilterConditionReady(draft: FilterMenuConditionDraft): boolean {
-    return this.filters.isConditionReady(draft);
-  }
-
-  buildFilterMenuCriterion(
-    draft: FilterMenuDraftInput,
-    options: FilterHeaderOption[],
-    filterColorOptions: FilterHeaderColorOption[],
-    columnValueType: FilterColumnValueType,
-  ): WorksheetFilterCriterion | null | undefined {
-    return this.filters.buildMenuCriterion(
-      draft,
-      options,
-      filterColorOptions,
-      columnValueType,
-    );
-  }
-
-  areFilterCriteriaEqual(
-    left: WorksheetFilterCriterion | null | undefined,
-    right: WorksheetFilterCriterion | null | undefined,
-  ): boolean {
-    return this.filters.areCriteriaEqual(left, right);
-  }
-
-  canCreateRangeFilter(): boolean {
-    return this.filters.canCreateRangeFilter();
-  }
-
-  canFilterBySelectedCellValue(): boolean {
-    return this.filters.canFilterBySelectedCellValue();
-  }
-
-  canClearRangeFilters(): boolean {
-    return this.filters.canClearRangeFilters();
-  }
-
-  /**
-   * Returns the active worksheet.
-   */
-  getActiveSheet() {
-    return this.engine.getSheet(this.state.activeSheetId)!;
-  }
-
-  /**
-   * Returns the stored cell data for a coordinate, if present.
-   */
-  getCellData(sheetId: string, row: number, col: number) {
-    return this.engine.getCellData(sheetId, row, col);
   }
 }
 

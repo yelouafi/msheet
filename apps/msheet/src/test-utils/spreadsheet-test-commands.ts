@@ -207,7 +207,7 @@ export function commitNameBoxValue(value: string): SpreadsheetNameBoxCommitResul
 }
 
 export function getActiveSheet(): Worksheet {
-  return session.getActiveSheet();
+  return engine.getSheet(session.getState().activeSheetId)!;
 }
 
 export function getCellData(
@@ -215,7 +215,7 @@ export function getCellData(
   row: number,
   col: number,
 ): CellData | undefined {
-  return session.getCellData(sheetId, row, col);
+  return engine.getCellData(sheetId, row, col);
 }
 
 export function setActiveCell(coord: CellCoord): void {

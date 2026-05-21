@@ -166,7 +166,6 @@ describe("SpreadsheetSession package", () => {
       locale: "fr-FR",
       thousandsSeparator: " ",
     });
-    expect(session.getDisplaySettings()).toEqual(session.grid.getDisplaySettings());
   });
 
   it("exposes grid size from the backing engine", () => {
@@ -176,7 +175,6 @@ describe("SpreadsheetSession package", () => {
       cols: 10,
       rows: 20,
     });
-    expect(session.getGridSize()).toEqual(session.grid.getGridSize());
   });
 
   it("derives toolbar action state from session and workbook state", () => {
@@ -1190,7 +1188,6 @@ describe("SpreadsheetSession package", () => {
     expect(display.text).toBe("42");
     expect(session.grid.getCellDisplayTextAlign(cell)).toBe("right");
     expect(session.grid.getCellDisplayTextColor(cell, display)).toBe("#123456");
-    expect(session.getCellDisplayTextColor(cell, display)).toBe("#123456");
   });
 
   it("replaces the selected editor range when inserting text", () => {
