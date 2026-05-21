@@ -3,7 +3,7 @@ import type { SpreadsheetTable } from "@msheet/core/types";
 import { buildGridLayoutMetrics } from "@msheet/grid-layout";
 import {
   createGridSheetOverlayViewModel,
-} from "../index";
+} from "../grid-sheet-overlay-view-model";
 import { buildGridRenderTransaction } from "../transaction";
 
 const chrome = {

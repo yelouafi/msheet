@@ -1,13 +1,15 @@
 import { describe, expect, it } from "vitest";
 import type { GridLayoutMetrics } from "@msheet/grid-layout";
 import {
-  TABLE_ACTIVE_BORDER,
-  TABLE_HEADER_FILL,
   createSheetCanvasPaintCaches,
   paintSheetCanvas,
+} from "../sheet-canvas";
+import {
+  TABLE_ACTIVE_BORDER,
+  TABLE_HEADER_FILL,
   type CanvasCell,
   type CanvasTableRegion,
-} from "../index";
+} from "../sheet-canvas-types";
 import type {
   GridCanvasContext2D,
   GridCanvasSurface,
