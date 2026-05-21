@@ -465,7 +465,7 @@ interface SessionFacets {
   goTo: SpreadsheetGoToSessionApi;
   gridContextMenu: SpreadsheetGridContextMenuSessionApi;
   referenceHighlights: SpreadsheetReferenceHighlightSessionApi;
-  selection: SpreadsheetSelectionSessionApi;
+  selection: SelectionSessionFacet;
   sheets: SpreadsheetSheetsSessionApi;
   structural: SpreadsheetStructuralSessionApi;
   tables: SpreadsheetTableSessionApi;
@@ -516,6 +516,7 @@ export class SpreadsheetSession {
   readonly gridContextMenu: SpreadsheetGridContextMenuSessionApi;
   readonly referenceHighlights: SpreadsheetReferenceHighlightSessionApi;
   readonly selection: SpreadsheetSelectionSessionApi;
+  private readonly selectionFacet: SelectionSessionFacet;
   readonly sheets: SpreadsheetSheetsSessionApi;
   readonly structural: SpreadsheetStructuralSessionApi;
   readonly tables: SpreadsheetTableSessionApi;
@@ -561,6 +562,7 @@ export class SpreadsheetSession {
     this.goTo = facets.goTo;
     this.gridContextMenu = facets.gridContextMenu;
     this.referenceHighlights = facets.referenceHighlights;
+    this.selectionFacet = facets.selection;
     this.selection = facets.selection;
     this.sheets = facets.sheets;
     this.structural = facets.structural;
@@ -581,24 +583,25 @@ export class SpreadsheetSession {
       withDocumentHistory: (action) => this.withDocumentHistory(action),
     });
     let selection: SelectionSessionFacet;
+    let tables: TableSessionFacet;
     const clipboard = new ClipboardSessionFacet({
       engine: this.engine,
-      buildSelectionState: (anchor, extent) => selection.buildState(anchor, extent),
+      buildSelectionState: (anchor, extent) => selection.internal.buildState(anchor, extent),
       getState: () => this.state,
-      setSelectionFocus: (coord) => selection.setFocus(coord),
+      setSelectionFocus: (coord) => selection.internal.setFocus(coord),
       setState: (partial) => this.set(partial),
       withDocumentHistory: (action) => this.withDocumentHistory(action),
     });
     const editor = new EditorSessionFacet({
       buildSelectionState: (anchor, extent, sheetId) =>
-        selection.buildState(anchor, extent, sheetId),
+        selection.internal.buildState(anchor, extent, sheetId),
       dismissClipboardOverlay: () => this.dismissClipboardOverlay(),
       engine: this.engine,
       getState: () => this.state,
-      moveActiveCellBy: (dRow, dCol) => selection.moveActiveCellBy(dRow, dCol),
-      setSelectionFocus: (coord, sheetId) => selection.setFocus(coord, sheetId),
+      moveActiveCellBy: (dRow, dCol) => selection.internal.moveActiveCellBy(dRow, dCol),
+      setSelectionFocus: (coord, sheetId) => selection.internal.setFocus(coord, sheetId),
       setState: (partial) => this.set(partial),
-      tabWithinActiveTable: (backwards) => this.tables.tabWithinActiveTable(backwards),
+      tabWithinActiveTable: (backwards) => tables.internal.tabWithinActiveTable(backwards),
       withDocumentHistory: (action) => this.withDocumentHistory(action),
     });
     const filters = new FilterSessionFacet({
@@ -614,24 +617,24 @@ export class SpreadsheetSession {
     const find = new FindSessionFacet({
       engine: this.engine,
       buildSelectionState: (anchor, extent, sheetId) =>
-        selection.buildState(anchor, extent, sheetId),
+        selection.internal.buildState(anchor, extent, sheetId),
       dismissClipboardOverlay: () => this.dismissClipboardOverlay(),
       getState: () => this.state,
-      setSelectionFocus: (coord, sheetId) => selection.setFocus(coord, sheetId),
+      setSelectionFocus: (coord, sheetId) => selection.internal.setFocus(coord, sheetId),
       setState: (partial) => this.set(partial),
       withDocumentHistory: (action) => this.withDocumentHistory(action),
       withDocumentHistoryResult: (action, shouldRecord) =>
         this.withDocumentHistoryResult(action, shouldRecord),
     });
-    const tables = new TableSessionFacet({
+    tables = new TableSessionFacet({
       engine: this.engine,
       buildSelectionState: (anchor, extent, sheetId) =>
-        selection.buildState(anchor, extent, sheetId),
+        selection.internal.buildState(anchor, extent, sheetId),
       dismissClipboardOverlay: () => this.dismissClipboardOverlay(),
       getState: () => this.state,
       isFormulaMode: () => this.isFormulaMode(),
       resetEditingState: (sheetId) => this.resetEditingState(sheetId),
-      setSelectionFocus: (coord, sheetId) => selection.setFocus(coord, sheetId),
+      setSelectionFocus: (coord, sheetId) => selection.internal.setFocus(coord, sheetId),
       setState: (partial) => this.set(partial),
       withDocumentHistory: (action) => this.withDocumentHistory(action),
       withDocumentHistoryResult: (action, shouldRecord) =>
@@ -655,7 +658,7 @@ export class SpreadsheetSession {
       moveFormulaRef: (dRow, dCol, extend) => this.moveFormulaRef(dRow, dCol, extend),
       setState: (partial) => this.set(partial),
       startEditing: () => this.startEditing(),
-      tabWithinActiveTable: (shift) => tables.tabWithinActiveTable(shift),
+      tabWithinActiveTable: (shift) => tables.internal.tabWithinActiveTable(shift),
       withDocumentHistory: (action) => this.withDocumentHistory(action),
       withDocumentHistoryResult: (action, shouldRecord) =>
         this.withDocumentHistoryResult(action, shouldRecord),
@@ -663,13 +666,13 @@ export class SpreadsheetSession {
     const goTo = new GoToSessionFacet({
       engine: this.engine,
       buildSelectionRange: (anchor, extent, sheetId) =>
-        selection.buildRange(anchor, extent, sheetId),
+        selection.internal.buildRange(anchor, extent, sheetId),
       buildSelectionState: (anchor, extent, sheetId) =>
-        selection.buildState(anchor, extent, sheetId),
+        selection.internal.buildState(anchor, extent, sheetId),
       dismissClipboardOverlay: () => this.dismissClipboardOverlay(),
       getSelectionNameBoxLabel: () => selection.getNameBoxLabel(),
       getState: () => this.state,
-      setSelectionFocus: (coord, sheetId) => selection.setFocus(coord, sheetId),
+      setSelectionFocus: (coord, sheetId) => selection.internal.setFocus(coord, sheetId),
       setState: (partial) => this.set(partial),
       withDocumentHistory: (action) => this.withDocumentHistory(action),
       withDocumentHistoryResult: (action, shouldRecord) =>
@@ -678,29 +681,29 @@ export class SpreadsheetSession {
     const sheets = new SheetSessionFacet({
       engine: this.engine,
       buildSelectionState: (anchor, extent, sheetId) =>
-        selection.buildState(anchor, extent, sheetId),
+        selection.internal.buildState(anchor, extent, sheetId),
       dismissClipboardOverlay: () => this.dismissClipboardOverlay(),
       getDocumentState: () => this.engine.getState(),
       getState: () => this.state,
       isFormulaMode: () => this.isFormulaMode(),
       resetEditingState: (sheetId): SheetSessionStatePatch =>
         this.resetEditingState(sheetId),
-      setSelectionFocus: (coord, sheetId) => selection.setFocus(coord, sheetId),
+      setSelectionFocus: (coord, sheetId) => selection.internal.setFocus(coord, sheetId),
       setState: (partial) => this.set(partial),
     });
     const structural = new StructuralSessionFacet({
       engine: this.engine,
-      buildSelectionState: (anchor, extent) => selection.buildState(anchor, extent),
+      buildSelectionState: (anchor, extent) => selection.internal.buildState(anchor, extent),
       dismissClipboardOverlay: () => this.dismissClipboardOverlay(),
       getState: () => this.state,
       isFormulaMode: () => this.isFormulaMode(),
-      setSelectionFocus: (coord) => selection.setFocus(coord),
+      setSelectionFocus: (coord) => selection.internal.setFocus(coord),
       setState: (partial) => this.set(partial),
       withDocumentHistory: (action) => this.withDocumentHistory(action),
     });
     const toolbar = new ToolbarSessionFacet({
       engine: this.engine,
-      buildSelectionState: (anchor, extent) => selection.buildState(anchor, extent),
+      buildSelectionState: (anchor, extent) => selection.internal.buildState(anchor, extent),
       canClearRangeFilters: () => filters.canClearRangeFilters(),
       canCreateRangeFilter: () => filters.canCreateRangeFilter(),
       copy: () => clipboard.copy(),
@@ -717,7 +720,7 @@ export class SpreadsheetSession {
       pasteSpecial: (mode) => clipboard.pasteSpecial(mode),
       pasteText: (text) => clipboard.pasteText(text),
       redo: () => this.redo(),
-      setSelectionFocus: (coord) => selection.setFocus(coord),
+      setSelectionFocus: (coord) => selection.internal.setFocus(coord),
       setState: (partial) => this.set(partial),
       undo: () => this.undo(),
       withDocumentHistory: (action) => this.withDocumentHistory(action),
@@ -1432,10 +1435,10 @@ export class SpreadsheetSession {
       !document.sheets[this.state.editingSheetId];
 
     if (editingSheetMissing) {
-      this.selection.setFocus({ row: 0, col: 0 }, nextActiveSheetId);
+      this.selectionFacet.internal.setFocus({ row: 0, col: 0 }, nextActiveSheetId);
       this.set({
         activeSheetId: nextActiveSheetId,
-        selection: this.selection.buildState(
+        selection: this.selectionFacet.internal.buildState(
           { row: 0, col: 0 },
           { row: 0, col: 0 },
           nextActiveSheetId,
@@ -1456,10 +1459,10 @@ export class SpreadsheetSession {
     }
 
     if (nextActiveSheetId !== this.state.activeSheetId) {
-      this.selection.setFocus({ row: 0, col: 0 }, nextActiveSheetId);
+      this.selectionFacet.internal.setFocus({ row: 0, col: 0 }, nextActiveSheetId);
       this.set({
         activeSheetId: nextActiveSheetId,
-        selection: this.selection.buildState(
+        selection: this.selectionFacet.internal.buildState(
           { row: 0, col: 0 },
           { row: 0, col: 0 },
           nextActiveSheetId,
@@ -1469,7 +1472,7 @@ export class SpreadsheetSession {
     }
 
     if (!this.state.editingCell) {
-      const visibleActiveCell = this.selection.setFocus(
+      const visibleActiveCell = this.selectionFacet.internal.setFocus(
         this.state.selection.activeCell,
         nextActiveSheetId,
       );
@@ -1482,7 +1485,7 @@ export class SpreadsheetSession {
         this.state.editorSelectionEnd !== 0
       ) {
         if (selectionChanged) {
-          this.selection.setFocus(visibleActiveCell, nextActiveSheetId);
+          this.selectionFacet.internal.setFocus(visibleActiveCell, nextActiveSheetId);
         }
         this.set({
           ...(selectionChanged

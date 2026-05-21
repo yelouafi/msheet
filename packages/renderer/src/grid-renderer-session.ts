@@ -176,9 +176,44 @@ export interface GridRendererSessionFilters {
   ) => void;
 }
 
+export interface GridRendererSessionSelection {
+  autofillTo: (target: CellCoord) => void;
+  extendColumnHeaderSelection: (col: number, rows: number) => boolean;
+  extendRowHeaderSelection: (row: number, cols: number) => boolean;
+  getAutofillPlan: (target: CellCoord) => { expanded: RectBounds } | null;
+  prepareBodyContextMenuSelection: (coord: CellCoord, selected: boolean) => boolean;
+  prepareColumnHeaderContextMenuSelection: (col: number, rows: number) => boolean;
+  prepareRowHeaderContextMenuSelection: (row: number, cols: number) => boolean;
+  selectAllHeaders: (rows: number, cols: number) => boolean;
+  selectColumnHeader: (
+    col: number,
+    rows: number,
+    shift?: boolean,
+    additive?: boolean,
+  ) => boolean;
+  selectRowHeader: (
+    row: number,
+    cols: number,
+    shift?: boolean,
+    additive?: boolean,
+  ) => boolean;
+  selectTableRange: (bounds: RectBounds, additive?: boolean) => boolean;
+}
+
 export interface GridRendererSessionStructural {
   setColumnWidth: (col: number, width: number) => void;
   setRowHeight: (row: number, height: number) => void;
+}
+
+export interface GridRendererSessionTables {
+  getTotalRowCommandModel: (
+    tableId: string,
+    columnIndex: number,
+  ) => GridTableTotalRowOverlayCommandModel<SpreadsheetTableTotalFunction>;
+  resize: (
+    tableIdOrName: string,
+    bounds: RectBounds,
+  ) => SpreadsheetTable | null;
 }
 
 export interface GridRendererSessionCellReadModel {
@@ -228,24 +263,11 @@ export interface GridRendererSessionEditor {
 export interface GridRendererSession {
   getActiveReferenceHighlights: () => readonly ReferenceHighlight[];
   clipboard: GridRendererSessionClipboardApi;
-  copy: () => void;
-  copySelectionAsTSV: () => string;
-  cut: () => void;
   editor: GridRendererSessionEditor;
-  autofillSelectionTo: (target: CellCoord) => void;
   filters: GridRendererSessionFilters;
+  selection: GridRendererSessionSelection;
   structural: GridRendererSessionStructural;
-  getAutofillPlan: (target: CellCoord) => { expanded: RectBounds } | null;
-  getClipboardMimeType: () => string;
-  getClipboardPayload: () => GridRendererSessionClipboardPayload | null;
-  resizeTable: (
-    tableIdOrName: string,
-    bounds: RectBounds,
-  ) => SpreadsheetTable | null;
-  getTableTotalRowCommandModel: (
-    tableId: string,
-    columnIndex: number,
-  ) => GridTableTotalRowOverlayCommandModel<SpreadsheetTableTotalFunction>;
+  tables: GridRendererSessionTables;
   createCellDisplayResolver: () => GridRendererSessionCellDisplayResolver;
   createCellReadContext: () => unknown;
   getCellDisplayTextAlign: (
@@ -273,30 +295,6 @@ export interface GridRendererSession {
     col: number,
     sheetId?: string,
   ) => CellData | undefined;
-  paste: () => void;
-  pasteClipboardPayload: (payload: GridRendererSessionClipboardPayload) => void;
-  pasteText: (text: string) => void;
-  extendColumnHeaderSelection: (col: number, rows: number) => boolean;
-  extendRowHeaderSelection: (row: number, cols: number) => boolean;
-  prepareBodyContextMenuSelection: (coord: CellCoord, selected: boolean) => boolean;
-  prepareColumnHeaderContextMenuSelection: (col: number, rows: number) => boolean;
-  prepareRowHeaderContextMenuSelection: (row: number, cols: number) => boolean;
-  selectAllHeaders: (rows: number, cols: number) => boolean;
-  selectColumnHeader: (
-    col: number,
-    rows: number,
-    shift?: boolean,
-    additive?: boolean,
-  ) => boolean;
-  selectRowHeader: (
-    row: number,
-    cols: number,
-    shift?: boolean,
-    additive?: boolean,
-  ) => boolean;
-  selectTableRange: (bounds: RectBounds, additive?: boolean) => boolean;
-  setColumnWidth: (col: number, width: number) => void;
-  setRowHeight: (row: number, height: number) => void;
 }
 
 export function createGridRendererContextMenuModelFromSession<
@@ -726,7 +724,7 @@ export function createGridRendererSheetOverlaysFromSession<
       createCommandModel: (
         tableId,
         columnIndex,
-      ) => session.getTableTotalRowCommandModel(tableId, columnIndex),
+      ) => session.tables.getTotalRowCommandModel(tableId, columnIndex),
     },
   };
 }

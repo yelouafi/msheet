@@ -1240,7 +1240,7 @@ export function createGridRuntime<
           openContextMenu,
           prepareContextMenu: (target) => {
             const prepared =
-              rendererSession?.prepareBodyContextMenuSelection(
+              rendererSession?.selection.prepareBodyContextMenuSelection(
                 target.coord,
                 target.selected,
               )
@@ -1353,7 +1353,7 @@ export function createGridRuntime<
         },
         openColumnContextMenu: (action) => {
           const prepared =
-            rendererSession?.prepareColumnHeaderContextMenuSelection(
+            rendererSession?.selection.prepareColumnHeaderContextMenuSelection(
               action.col,
               runtimeGridSize.rows,
             )
@@ -1366,7 +1366,7 @@ export function createGridRuntime<
         },
         openRowContextMenu: (action) => {
           const prepared =
-            rendererSession?.prepareRowHeaderContextMenuSelection(
+            rendererSession?.selection.prepareRowHeaderContextMenuSelection(
               action.row,
               runtimeGridSize.cols,
             )
@@ -1397,7 +1397,7 @@ export function createGridRuntime<
         },
         selectAll: () =>
           applyRuntimeHeaderSelectionResult(
-            rendererSession?.selectAllHeaders(
+            rendererSession?.selection.selectAllHeaders(
               runtimeGridSize.rows,
               runtimeGridSize.cols,
             )
@@ -1406,7 +1406,7 @@ export function createGridRuntime<
           ),
         selectColumn: ({ additive, col, shift }) =>
           applyRuntimeHeaderSelectionResult(
-            rendererSession?.selectColumnHeader(
+            rendererSession?.selection.selectColumnHeader(
               col,
               runtimeGridSize.rows,
               shift,
@@ -1417,7 +1417,7 @@ export function createGridRuntime<
           ),
         selectRow: ({ additive, row, shift }) =>
           applyRuntimeHeaderSelectionResult(
-            rendererSession?.selectRowHeader(
+            rendererSession?.selection.selectRowHeader(
               row,
               runtimeGridSize.cols,
               shift,
@@ -1457,7 +1457,7 @@ export function createGridRuntime<
         actions: {
           selectTableRange: (intent, additive) => {
             const selected =
-              rendererSession?.selectTableRange(intent.hit.bounds, additive)
+              rendererSession?.selection.selectTableRange(intent.hit.bounds, additive)
               ?? false;
             if (!selected) return;
 
@@ -1890,16 +1890,16 @@ export function createGridRuntime<
         );
       },
       commitAutofill: (target) => {
-        if (!rendererSession?.getAutofillPlan(target)) return;
+        if (!rendererSession?.selection.getAutofillPlan(target)) return;
 
-        rendererSession.autofillSelectionTo(target);
+        rendererSession.selection.autofillTo(target);
         refreshRendererModel?.({ notifySheetOverlay: false });
       },
       focusGrid: () => {
         syncRuntimeGridFocus();
       },
       resolvePreview: (target) =>
-        rendererSession?.getAutofillPlan(target) ?? null,
+        rendererSession?.selection.getAutofillPlan(target) ?? null,
       setFillPreview,
     }),
     getCellFromPoint: () => getCellFromPoint,
@@ -1911,7 +1911,7 @@ export function createGridRuntime<
     getActions: () => ({
       beginTableResizeDrag: beginRuntimeTableResizeDragCursor,
       commitTableResize: (tableId, bounds) => {
-        rendererSession?.resizeTable(tableId, bounds);
+        rendererSession?.tables.resize(tableId, bounds);
         refreshRendererModel?.({ notifySheetOverlay: false });
       },
       endTableResizeDrag: endRuntimeTableResizeDragCursor,
@@ -3039,11 +3039,11 @@ export function createGridRuntime<
     intent: GridHeaderSelectionDragIntent;
   }): void {
     const selected = intent.kind === "extend-column-header-selection"
-      ? rendererSession?.extendColumnHeaderSelection(
+      ? rendererSession?.selection.extendColumnHeaderSelection(
         intent.col,
         runtimeGridSize.rows,
       )
-      : rendererSession?.extendRowHeaderSelection(
+      : rendererSession?.selection.extendRowHeaderSelection(
         intent.row,
         runtimeGridSize.cols,
       );

@@ -734,7 +734,6 @@ function createSession({
       tableId: string;
     } | null;
   } = {
-    autofillSelectionTo: () => undefined,
     getLastActiveFilterHeaderMenuSource: () => lastActiveFilterHeaderMenuSource,
     lastFilterHeaderWindow: null,
     lastFilterHeaderMenuCommand: null,
@@ -750,9 +749,6 @@ function createSession({
       pastePayload: () => undefined,
       pasteText: () => undefined,
     },
-    copy: () => undefined,
-    copySelectionAsTSV: () => "",
-    cut: () => undefined,
     editor: {
       doubleClickCell: () => undefined,
       getFormulaArgumentSeparator: () => argumentSeparator,
@@ -804,9 +800,6 @@ function createSession({
       sheets,
       tables,
     }),
-    getClipboardMimeType: () => "application/x-msheet-test",
-    getClipboardPayload: () => null,
-    getAutofillPlan: () => null,
     getCellReadModel: (row, col, options) => {
       const sheet = sheets[options?.sheetId ?? activeSheetId];
       const cell = cells[`${row}:${col}`] ?? sheet?.cells[`${row}:${col}`];
@@ -843,18 +836,6 @@ function createSession({
       return models;
     },
     getGridSize: () => ({ cols: 4, rows: 4 }),
-    getTableTotalRowCommandModel(tableId, columnIndex) {
-      this.lastTableTotalRowCommandInput = { tableId, columnIndex };
-      return {
-        createSetTotalCommand: (totalFunction) => ({
-          kind: "setTableColumnTotal",
-          tableId,
-          columnIndex,
-          totalFunction,
-        }),
-        dispatchCommand: () => true,
-      };
-    },
     getState: () => ({
       activeSheetId,
       clipboard,
@@ -867,25 +848,38 @@ function createSession({
       selection,
     }),
     getStoredCellData: (row, col) => cells[`${row}:${col}`],
-    paste: () => undefined,
-    pasteClipboardPayload: () => undefined,
-    pasteText: () => undefined,
-    extendColumnHeaderSelection: () => true,
-    extendRowHeaderSelection: () => true,
-    prepareBodyContextMenuSelection: () => true,
-    prepareColumnHeaderContextMenuSelection: () => true,
-    prepareRowHeaderContextMenuSelection: () => true,
-    resizeTable: () => null,
-    selectAllHeaders: () => true,
-    selectColumnHeader: () => true,
-    selectRowHeader: () => true,
-    selectTableRange: () => true,
+    selection: {
+      autofillTo: () => undefined,
+      extendColumnHeaderSelection: () => true,
+      extendRowHeaderSelection: () => true,
+      getAutofillPlan: () => null,
+      prepareBodyContextMenuSelection: () => true,
+      prepareColumnHeaderContextMenuSelection: () => true,
+      prepareRowHeaderContextMenuSelection: () => true,
+      selectAllHeaders: () => true,
+      selectColumnHeader: () => true,
+      selectRowHeader: () => true,
+      selectTableRange: () => true,
+    },
     structural: {
       setColumnWidth: () => undefined,
       setRowHeight: () => undefined,
     },
-    setColumnWidth: () => undefined,
-    setRowHeight: () => undefined,
+    tables: {
+      getTotalRowCommandModel(tableId, columnIndex) {
+        testSession.lastTableTotalRowCommandInput = { tableId, columnIndex };
+        return {
+          createSetTotalCommand: (totalFunction) => ({
+            kind: "setTableColumnTotal",
+            tableId,
+            columnIndex,
+            totalFunction,
+          }),
+          dispatchCommand: () => true,
+        };
+      },
+      resize: () => null,
+    },
   };
   return testSession;
 }

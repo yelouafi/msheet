@@ -179,6 +179,10 @@ export interface SpreadsheetTableSessionApi {
     tableIdOrName: string,
     sortKeys: readonly SpreadsheetTableSortKey[],
   ): SpreadsheetTableSortResult | null;
+}
+
+/** @internal Cross-facet coordination surface used by SpreadsheetSession composition. */
+export interface TableSessionInternalApi {
   tabWithinActiveTable(shift?: boolean): boolean;
 }
 
@@ -202,7 +206,13 @@ interface ActiveTableTabContext {
 }
 
 export class TableSessionFacet implements SpreadsheetTableSessionApi {
-  constructor(private readonly context: TableSessionContext) {}
+  readonly internal: TableSessionInternalApi;
+
+  constructor(private readonly context: TableSessionContext) {
+    this.internal = {
+      tabWithinActiveTable: (shift) => this.tabWithinActiveTable(shift),
+    };
+  }
 
   canEditActiveColumns(): boolean {
     return this.getActiveTableColumnContext() !== null;
@@ -580,7 +590,7 @@ export class TableSessionFacet implements SpreadsheetTableSessionApi {
     return result;
   }
 
-  tabWithinActiveTable(shift: boolean = false): boolean {
+  private tabWithinActiveTable(shift: boolean = false): boolean {
     const context = this.getActiveTableTabContext();
     if (!context) return false;
 

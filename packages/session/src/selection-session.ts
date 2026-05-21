@@ -77,15 +77,6 @@ export interface SelectionSessionContext
 export interface SpreadsheetSelectionSessionApi {
   addRange(anchor: CellCoord, extent?: CellCoord): void;
   autofillTo(target: CellCoord): void;
-  buildRange(
-    anchor: CellCoord,
-    extent: CellCoord,
-    sheetId?: string,
-  ): {
-    activeCell: CellCoord;
-    range: SelectionRange;
-  };
-  buildState(anchor: CellCoord, extent: CellCoord, sheetId?: string): SelectionState;
   enterFromGrid(shift?: boolean): void;
   extend(extent: CellCoord): void;
   extendColumnHeaderSelection(col: number, rows: number): boolean;
@@ -95,15 +86,12 @@ export interface SpreadsheetSelectionSessionApi {
   getActiveCellLabel(): string;
   getAutofillPlan(target: CellCoord): AutofillPlan | null;
   getBounds(): RectBounds;
-  getFocus(): CellCoord;
-  getNavigatedCoord(coord: CellCoord, direction: Direction): CellCoord;
   getLabel(): string;
   getModel(): SpreadsheetSelectionReadModel;
   getNameBoxLabel(): string;
   hasSingleRange(): boolean;
   isActiveCell(row: number, col: number): boolean;
   isCellSelected(row: number, col: number): boolean;
-  moveActiveCellBy(dRow: number, dCol: number): void;
   navigate(direction: Direction, shift?: boolean): void;
   prepareBodyContextMenuSelection(coord: CellCoord, selected: boolean): boolean;
   prepareColumnHeaderContextMenuSelection(col: number, rows: number): boolean;
@@ -113,9 +101,25 @@ export interface SpreadsheetSelectionSessionApi {
   selectRowHeader(row: number, cols: number, shift?: boolean, additive?: boolean): boolean;
   selectTableRange(bounds: RectBounds, additive?: boolean): boolean;
   setActiveCell(coord: CellCoord): void;
-  setFocus(coord: CellCoord, sheetId?: string): CellCoord;
   setRange(anchor: CellCoord, extent: CellCoord): void;
   tab(shift?: boolean): void;
+}
+
+/** @internal Cross-facet coordination surface used by SpreadsheetSession composition. */
+export interface SelectionSessionInternalApi {
+  buildRange(
+    anchor: CellCoord,
+    extent: CellCoord,
+    sheetId?: string,
+  ): {
+    activeCell: CellCoord;
+    range: SelectionRange;
+  };
+  buildState(anchor: CellCoord, extent: CellCoord, sheetId?: string): SelectionState;
+  getFocus(): CellCoord;
+  getNavigatedCoord(coord: CellCoord, direction: Direction): CellCoord;
+  moveActiveCellBy(dRow: number, dCol: number): void;
+  setFocus(coord: CellCoord, sheetId?: string): CellCoord;
 }
 
 const DELTAS: Record<Direction, [number, number]> = {
@@ -139,10 +143,20 @@ function mod(value: number, size: number): number {
 }
 
 export class SelectionSessionFacet implements SpreadsheetSelectionSessionApi {
+  readonly internal: SelectionSessionInternalApi;
+
   private focus: CellCoord;
 
   constructor(private readonly context: SelectionSessionContext) {
     this.focus = { ...context.getState().selection.activeCell };
+    this.internal = {
+      buildRange: (anchor, extent, sheetId) => this.buildRange(anchor, extent, sheetId),
+      buildState: (anchor, extent, sheetId) => this.buildState(anchor, extent, sheetId),
+      getFocus: () => this.getFocus(),
+      getNavigatedCoord: (coord, direction) => this.getNavigatedCoord(coord, direction),
+      moveActiveCellBy: (dRow, dCol) => this.moveActiveCellBy(dRow, dCol),
+      setFocus: (coord, sheetId) => this.setFocus(coord, sheetId),
+    };
   }
 
   addRange(anchor: CellCoord, extent: CellCoord = anchor): void {
@@ -161,7 +175,7 @@ export class SelectionSessionFacet implements SpreadsheetSelectionSessionApi {
     });
   }
 
-  buildRange(
+  private buildRange(
     anchor: CellCoord,
     extent: CellCoord,
     sheetId: string = this.context.getState().activeSheetId,
@@ -203,7 +217,7 @@ export class SelectionSessionFacet implements SpreadsheetSelectionSessionApi {
     };
   }
 
-  buildState(
+  private buildState(
     anchor: CellCoord,
     extent: CellCoord,
     sheetId: string = this.context.getState().activeSheetId,
@@ -453,11 +467,11 @@ export class SelectionSessionFacet implements SpreadsheetSelectionSessionApi {
     return normalizeBounds(getSelectionBounds(this.context.getState().selection));
   }
 
-  getFocus(): CellCoord {
+  private getFocus(): CellCoord {
     return { ...this.focus };
   }
 
-  getNavigatedCoord(coord: CellCoord, direction: Direction): CellCoord {
+  private getNavigatedCoord(coord: CellCoord, direction: Direction): CellCoord {
     const { rows, cols } = this.context.engine.getState().config;
     const activeSheetId = this.context.getState().activeSheetId;
     const info = this.context.engine.getMergeInfo(activeSheetId, coord);
@@ -576,7 +590,7 @@ export class SelectionSessionFacet implements SpreadsheetSelectionSessionApi {
     return isBoundsInSelection(bounds, state.selection);
   }
 
-  moveActiveCellBy(dRow: number, dCol: number): void {
+  private moveActiveCellBy(dRow: number, dCol: number): void {
     const activeCell = this.context.getState().selection.activeCell;
     if (dRow < 0) {
       this.setActiveCell(this.getNavigatedCoord(activeCell, "up"));
@@ -746,7 +760,7 @@ export class SelectionSessionFacet implements SpreadsheetSelectionSessionApi {
     });
   }
 
-  setFocus(
+  private setFocus(
     coord: CellCoord,
     sheetId: string = this.context.getState().activeSheetId,
   ): CellCoord {

@@ -2977,20 +2977,20 @@ function createTestRendererSession({
   autofillSelectionTo?: GridRendererSessionWithCells<
     CanvasCellSourceReadModel,
     null
-  >["autofillSelectionTo"];
+  >["selection"]["autofillTo"];
   cells?: Record<string, CellData>;
   copy?: GridRendererSessionWithCells<
     CanvasCellSourceReadModel,
     null
-  >["copy"];
+  >["clipboard"]["copy"];
   copySelectionAsTSV?: GridRendererSessionWithCells<
     CanvasCellSourceReadModel,
     null
-  >["copySelectionAsTSV"];
+  >["clipboard"]["copySelectionAsTSV"];
   cut?: GridRendererSessionWithCells<
     CanvasCellSourceReadModel,
     null
-  >["cut"];
+  >["clipboard"]["cut"];
   doubleClickCell?: GridRendererSessionWithCells<
     CanvasCellSourceReadModel,
     null
@@ -3001,23 +3001,23 @@ function createTestRendererSession({
   extendColumnHeaderSelection?: GridRendererSessionWithCells<
     CanvasCellSourceReadModel,
     null
-  >["extendColumnHeaderSelection"];
+  >["selection"]["extendColumnHeaderSelection"];
   extendRowHeaderSelection?: GridRendererSessionWithCells<
     CanvasCellSourceReadModel,
     null
-  >["extendRowHeaderSelection"];
+  >["selection"]["extendRowHeaderSelection"];
   getAutofillPlan?: GridRendererSessionWithCells<
     CanvasCellSourceReadModel,
     null
-  >["getAutofillPlan"];
+  >["selection"]["getAutofillPlan"];
   getClipboardMimeType?: GridRendererSessionWithCells<
     CanvasCellSourceReadModel,
     null
-  >["getClipboardMimeType"];
+  >["clipboard"]["getMimeType"];
   getClipboardPayload?: GridRendererSessionWithCells<
     CanvasCellSourceReadModel,
     null
-  >["getClipboardPayload"];
+  >["clipboard"]["getPayload"];
   gridSize?: { cols: number; rows: number };
   isFormulaMode?: GridRendererSessionWithCells<
     CanvasCellSourceReadModel,
@@ -3026,61 +3026,60 @@ function createTestRendererSession({
   paste?: GridRendererSessionWithCells<
     CanvasCellSourceReadModel,
     null
-  >["paste"];
+  >["clipboard"]["paste"];
   pasteClipboardPayload?: GridRendererSessionWithCells<
     CanvasCellSourceReadModel,
     null
-  >["pasteClipboardPayload"];
+  >["clipboard"]["pastePayload"];
   pasteText?: GridRendererSessionWithCells<
     CanvasCellSourceReadModel,
     null
-  >["pasteText"];
+  >["clipboard"]["pasteText"];
   prepareBodyContextMenuSelection?: GridRendererSessionWithCells<
     CanvasCellSourceReadModel,
     null
-  >["prepareBodyContextMenuSelection"];
+  >["selection"]["prepareBodyContextMenuSelection"];
   prepareColumnHeaderContextMenuSelection?: GridRendererSessionWithCells<
     CanvasCellSourceReadModel,
     null
-  >["prepareColumnHeaderContextMenuSelection"];
+  >["selection"]["prepareColumnHeaderContextMenuSelection"];
   prepareRowHeaderContextMenuSelection?: GridRendererSessionWithCells<
     CanvasCellSourceReadModel,
     null
-  >["prepareRowHeaderContextMenuSelection"];
+  >["selection"]["prepareRowHeaderContextMenuSelection"];
   resizeTable?: GridRendererSessionWithCells<
     CanvasCellSourceReadModel,
     null
-  >["resizeTable"];
+  >["tables"]["resize"];
   selectAllHeaders?: GridRendererSessionWithCells<
     CanvasCellSourceReadModel,
     null
-  >["selectAllHeaders"];
+  >["selection"]["selectAllHeaders"];
   selectColumnHeader?: GridRendererSessionWithCells<
     CanvasCellSourceReadModel,
     null
-  >["selectColumnHeader"];
+  >["selection"]["selectColumnHeader"];
   selectRowHeader?: GridRendererSessionWithCells<
     CanvasCellSourceReadModel,
     null
-  >["selectRowHeader"];
+  >["selection"]["selectRowHeader"];
   selectTableRange?: GridRendererSessionWithCells<
     CanvasCellSourceReadModel,
     null
-  >["selectTableRange"];
+  >["selection"]["selectTableRange"];
   selectionState?: SelectionState;
   setColumnWidth?: GridRendererSessionWithCells<
     CanvasCellSourceReadModel,
     null
-  >["setColumnWidth"];
+  >["structural"]["setColumnWidth"];
   setRowHeight?: GridRendererSessionWithCells<
     CanvasCellSourceReadModel,
     null
-  >["setRowHeight"];
+  >["structural"]["setRowHeight"];
   sheets?: Record<string, Worksheet>;
   tables?: Record<string, SpreadsheetTable>;
-} = {}): GridRendererSessionWithCells<CanvasCellSourceReadModel, null> {
+  } = {}): GridRendererSessionWithCells<CanvasCellSourceReadModel, null> {
   return {
-    autofillSelectionTo,
     clipboard: {
       copy,
       copySelectionAsTSV,
@@ -3091,9 +3090,6 @@ function createTestRendererSession({
       pastePayload: pasteClipboardPayload,
       pasteText,
     },
-    copy,
-    copySelectionAsTSV,
-    cut,
     editor: {
       doubleClickCell,
       getFormulaArgumentSeparator: () => ",",
@@ -3135,9 +3131,6 @@ function createTestRendererSession({
       sheets,
       tables,
     }),
-    getClipboardMimeType,
-    getClipboardPayload,
-    getAutofillPlan,
     getCellReadModel: (row, col) => ({
       bounds: createBounds(row, col, row, col),
       cell: cells[`${row}:${col}`],
@@ -3169,34 +3162,35 @@ function createTestRendererSession({
       selection: selectionState,
     }),
     getStoredCellData: (row, col) => cells[`${row}:${col}`],
-    paste,
-    pasteClipboardPayload,
-    pasteText,
-    extendColumnHeaderSelection,
-    extendRowHeaderSelection,
-    prepareBodyContextMenuSelection,
-    prepareColumnHeaderContextMenuSelection,
-    prepareRowHeaderContextMenuSelection,
-    resizeTable,
-    selectAllHeaders,
-    selectColumnHeader,
-    selectRowHeader,
-    selectTableRange,
+    selection: {
+      autofillTo: autofillSelectionTo,
+      extendColumnHeaderSelection,
+      extendRowHeaderSelection,
+      getAutofillPlan,
+      prepareBodyContextMenuSelection,
+      prepareColumnHeaderContextMenuSelection,
+      prepareRowHeaderContextMenuSelection,
+      selectAllHeaders,
+      selectColumnHeader,
+      selectRowHeader,
+      selectTableRange,
+    },
     structural: {
       setColumnWidth,
       setRowHeight,
     },
-    setColumnWidth,
-    setRowHeight,
-    getTableTotalRowCommandModel: (tableId, columnIndex) => ({
-      createSetTotalCommand: (totalFunction) => ({
-        columnIndex,
-        kind: "setTableColumnTotal",
-        tableId,
-        totalFunction,
+    tables: {
+      getTotalRowCommandModel: (tableId, columnIndex) => ({
+        createSetTotalCommand: (totalFunction) => ({
+          columnIndex,
+          kind: "setTableColumnTotal",
+          tableId,
+          totalFunction,
+        }),
+        dispatchCommand: () => true,
       }),
-      dispatchCommand: () => true,
-    }),
+      resize: resizeTable,
+    },
   };
 }
 
