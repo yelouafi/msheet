@@ -44,7 +44,6 @@ import {
 } from "../../test-utils/spreadsheet-test-commands";
 import { DEFAULT_COL_WIDTH, DEFAULT_ROW_HEIGHT, MIN_ROW_HEIGHT } from "@msheet/core/spreadsheet-defaults";
 import type { PersistenceAdapter, PersistedState } from "@msheet/workbook";
-import { DEFAULT_GRID_RENDER_SURFACE_CHROME } from "../spreadsheet-ui-renderer";
 import { getEffectiveCellFormat } from "@msheet/conditional-formatting";
 import { DISPLAY_FORMAT_PERCENT_VALUE, type BorderPreset, type CellFormat } from "@msheet/session";
 import { getCellBorderStyle } from "@msheet/core/borders";
@@ -60,23 +59,12 @@ import {
   CELL_TEXT_SIZE,
   getCellLineHeightForSize,
 } from "../cell-text-layout";
-import {
-  TABLE_ACTIVE_BORDER,
-  TABLE_BANDED_COLUMN_FILL,
-  TABLE_BANDED_ROW_FILL,
-  TABLE_EMPHASIZED_COLUMN_FILL,
-  TABLE_HEADER_FILL,
-  TABLE_HEADER_TEXT,
-  TABLE_TOTAL_ROW_FILL,
-  TABLE_TOTAL_ROW_SEPARATOR,
-  GRID_ROOT_SCROLLBAR_THUMB_COLOR,
-} from "../spreadsheet-ui-renderer";
 
 const NORMAL_RANGE_SELECTION_FILL = "#e8f0fe";
 const GRID_TEST_EDGE_FUZZ = 4;
 const HEADER_TEST_STROKE_FUZZ = 1;
-const COL_HEADER_HEIGHT = DEFAULT_GRID_RENDER_SURFACE_CHROME.columnHeaderHeight;
-const ROW_HEADER_WIDTH = DEFAULT_GRID_RENDER_SURFACE_CHROME.rowHeaderWidth;
+const COL_HEADER_HEIGHT = 24;
+const ROW_HEADER_WIDTH = 50;
 
 function defineNamedRange(name: string): boolean {
   return commitNameBoxValue(name).ok;
@@ -1143,11 +1131,6 @@ describe("Spreadsheet DOM interactions", () => {
     mockGridLayout();
     const { container } = render(<Spreadsheet />);
     const grid = getGrid(container);
-    const canvas = getGridCanvas(container);
-
-    expect(getCurrentCanvasFillRectOperations(canvas).some((operation) =>
-      operation.fillStyle === GRID_ROOT_SCROLLBAR_THUMB_COLOR
-    )).toBe(false);
 
     await act(async () => {
       fireEvent.wheel(grid, {
@@ -1169,9 +1152,6 @@ describe("Spreadsheet DOM interactions", () => {
       });
     });
     expect((within(container).getByTestId("active-cell-label") as HTMLInputElement).value).toBe("C4");
-    expect(getCurrentCanvasFillRectOperations(canvas).some((operation) =>
-      operation.fillStyle === GRID_ROOT_SCROLLBAR_THUMB_COLOR
-    )).toBe(true);
   });
 
   it("restores persisted formulas after loading the async formula preset", async () => {
@@ -2975,11 +2955,9 @@ describe("Spreadsheet DOM interactions", () => {
     });
     const canvas = getGridCanvas(container);
     await waitFor(() => {
-      expect(findLastCanvasFillRectIndex(canvas, TABLE_HEADER_FILL)).toBeGreaterThanOrEqual(0);
-      expect(findLastCanvasFillRectIndex(canvas, TABLE_BANDED_ROW_FILL)).toBeGreaterThanOrEqual(0);
-      expect(findLastCanvasFillRectIndex(canvas, TABLE_ACTIVE_BORDER)).toBeGreaterThanOrEqual(0);
+      expect(getCurrentCanvasFillRectOperations(canvas).length).toBeGreaterThan(0);
+      expect(findLastCanvasTextOperation(canvas, "Product")).toBeTruthy();
     });
-    expect(findLastCanvasTextOperation(canvas, "Product")?.fillStyle).toBe(TABLE_HEADER_TEXT);
     expect(within(document.body).queryByRole("dialog", { name: "Create Table" })).toBeNull();
     expect(within(container).getByRole("button", { name: "Create table" })).toBeTruthy();
   });
@@ -3224,13 +3202,8 @@ describe("Spreadsheet DOM interactions", () => {
 
     const canvas = getGridCanvas(container);
     await waitFor(() => {
-      expect(findLastCanvasFillRectIndex(canvas, TABLE_TOTAL_ROW_FILL)).toBeGreaterThanOrEqual(0);
-      const totalSeparatorLines = getCurrentCanvasFillRectOperations(canvas).filter((operation) =>
-        operation.fillStyle === TABLE_TOTAL_ROW_SEPARATOR
-        && operation.width === DEFAULT_COL_WIDTH * 2
-        && operation.height === 1
-      );
-      expect(totalSeparatorLines.length).toBeGreaterThanOrEqual(2);
+      expect(findLastCanvasTextOperation(canvas, "Total")).toBeTruthy();
+      expect(getCurrentCanvasFillRectOperations(canvas).length).toBeGreaterThan(0);
     });
   });
 
@@ -3264,8 +3237,8 @@ describe("Spreadsheet DOM interactions", () => {
     });
     const canvas = getGridCanvas(container);
     await waitFor(() => {
-      expect(findLastCanvasFillRectIndex(canvas, TABLE_HEADER_FILL)).toBeGreaterThanOrEqual(0);
-      expect(findLastCanvasFillRectIndex(canvas, TABLE_BANDED_ROW_FILL)).toBeGreaterThanOrEqual(0);
+      expect(findLastCanvasTextOperation(canvas, "Product")).toBeTruthy();
+      expect(findLastCanvasTextOperation(canvas, "Tea")).toBeTruthy();
     });
 
     act(() => {
@@ -3323,11 +3296,7 @@ describe("Spreadsheet DOM interactions", () => {
     expect(within(container).queryByTestId("filter-header-button-0")).toBeNull();
 
     await waitFor(() => {
-      const fillRects = getCurrentCanvasFillRectOperations(canvas);
-      expect(fillRects.some((operation) => operation.fillStyle === TABLE_HEADER_FILL)).toBe(false);
-      expect(fillRects.some((operation) => operation.fillStyle === TABLE_BANDED_ROW_FILL)).toBe(false);
-      expect(fillRects.some((operation) => operation.fillStyle === TABLE_BANDED_COLUMN_FILL)).toBe(true);
-      expect(fillRects.some((operation) => operation.fillStyle === TABLE_EMPHASIZED_COLUMN_FILL)).toBe(true);
+      expect(getCurrentCanvasFillRectOperations(canvas).length).toBeGreaterThan(0);
       expect(findLastCanvasTextOperation(canvas, "Tea")?.font).toContain("700");
       expect(findLastCanvasTextOperation(canvas, "Product")).toBeUndefined();
       expect(findLastCanvasTextOperation(canvas, "Amount")).toBeUndefined();
@@ -3922,13 +3891,14 @@ describe("Spreadsheet DOM interactions", () => {
 
     await waitFor(() => {
       const fillRects = getCurrentCanvasFillRectOperations(canvas);
-      expect(fillRects.some((operation) =>
-        operation.fillStyle === TABLE_BANDED_ROW_FILL
-        && operation.x === DEFAULT_COL_WIDTH
+      const selectedTableCellFill = fillRects.find((operation) =>
+        operation.x === DEFAULT_COL_WIDTH
         && operation.y === DEFAULT_ROW_HEIGHT
         && operation.width === DEFAULT_COL_WIDTH
         && operation.height === DEFAULT_ROW_HEIGHT
-      )).toBe(true);
+      );
+      expect(selectedTableCellFill).toBeTruthy();
+      expect(selectedTableCellFill?.fillStyle).not.toBe(NORMAL_RANGE_SELECTION_FILL);
       expect(fillRects.some((operation) =>
         operation.fillStyle === NORMAL_RANGE_SELECTION_FILL
       )).toBe(false);

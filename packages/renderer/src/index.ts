@@ -16,27 +16,31 @@ import {
   getCanvasOverflowTextClipRectForReader,
   type CanvasOverflowTextClipRectForReaderInput,
 } from "./sheet-canvas-overflow-clip";
-import type { GridRendererRuntimeModel } from "./grid-renderer-runtime";
 import type { GridFilterHeaderTarget } from "./filter-header-overlay-view-model";
+import type { GridContextMenuViewModel } from "./grid-context-menu-view-model";
+import type { GridRootHostModel } from "./grid-root-host";
 import type { GridSheetOverlayViewModel } from "./grid-sheet-overlay-view-model";
+import type { GridViewportCanvasModel } from "./grid-viewport-canvas";
 
-export type {
-  GridRuntimeContextMenuState,
-} from "./grid-runtime";
-
-export type GridRuntimeRendererModel<
+export interface GridRuntimeRendererModel<
   TFilterTarget extends GridFilterHeaderTarget = GridFilterHeaderTarget,
   TSort = unknown,
   TFilterMenu = unknown,
   TContextMenuKind = unknown,
   TContextMenuModel = unknown,
-> = GridRendererRuntimeModel<
-  TFilterTarget,
-  TSort,
-  TFilterMenu,
-  TContextMenuKind,
-  TContextMenuModel
->;
+> {
+  contextMenu: GridContextMenuViewModel<
+    TContextMenuKind,
+    TContextMenuModel
+  > | null;
+  gridRootHostModel: GridRootHostModel;
+  sheetOverlayModel: GridSheetOverlayViewModel<
+    TFilterTarget,
+    TSort,
+    TFilterMenu
+  >;
+  viewportCanvasModel: GridViewportCanvasModel;
+}
 
 export type GridRuntimeSheetOverlayModel<
   TFilterTarget extends GridFilterHeaderTarget = GridFilterHeaderTarget,
@@ -45,15 +49,15 @@ export type GridRuntimeSheetOverlayModel<
 > = GridSheetOverlayViewModel<TFilterTarget, TSort, TFilterMenu>;
 
 export type GridRuntimeGlobalEventTargetName = "document" | "window";
-export type GridRuntimeEventListener = (event: unknown) => void;
-export type GridRuntimeEventListenerOptions =
+type GridRuntimeEventListener = (event: unknown) => void;
+type GridRuntimeEventListenerOptions =
   | boolean
   | {
       capture?: boolean;
       passive?: boolean;
     };
 
-export interface GridRuntimeEventTarget {
+interface GridRuntimeEventTarget {
   addEventListener: (
     type: string,
     listener: GridRuntimeEventListener,
@@ -66,22 +70,22 @@ export interface GridRuntimeEventTarget {
   ) => void;
 }
 
-export type GridRuntimeGlobalEventTargetProvider = (
+type GridRuntimeGlobalEventTargetProvider = (
   target: GridRuntimeGlobalEventTargetName,
 ) => GridRuntimeEventTarget | null;
-export type GridRuntimeRepaintCallback = () => void;
-export type GridRuntimeRepaintCancel = () => void;
-export type GridRuntimeRepaintScheduler = (
+type GridRuntimeRepaintCallback = () => void;
+type GridRuntimeRepaintCancel = () => void;
+type GridRuntimeRepaintScheduler = (
   callback: GridRuntimeRepaintCallback,
 ) => GridRuntimeRepaintCancel;
-export type GridRuntimeTimeoutCallback = () => void;
-export type GridRuntimeTimeoutCancel = () => void;
-export type GridRuntimeTimeoutScheduler = (
+type GridRuntimeTimeoutCallback = () => void;
+type GridRuntimeTimeoutCancel = () => void;
+type GridRuntimeTimeoutScheduler = (
   callback: GridRuntimeTimeoutCallback,
   delayMs: number,
 ) => GridRuntimeTimeoutCancel;
 
-export interface GridRuntimeViewportSizeSnapshot {
+interface GridRuntimeViewportSizeSnapshot {
   width: number;
   height: number;
 }
@@ -96,7 +100,7 @@ export interface GridRuntimeOptions {
   shouldHandleRootInteractionEvent?: (event: unknown) => boolean;
 }
 
-export interface GridRuntimeMountInput<
+interface GridRuntimeMountInput<
   TRootElement,
   TCanvasElement,
   TOverlayHostElement,
@@ -106,15 +110,15 @@ export interface GridRuntimeMountInput<
   rootElement?: TRootElement | null;
 }
 
-export type GridRuntimeModelListener = () => void;
+type GridRuntimeModelListener = () => void;
 
-export interface GridRuntimeInvalidationSource {
+interface GridRuntimeInvalidationSource {
   subscribeRendererInvalidation: (
     listener: GridRuntimeModelListener,
   ) => () => void;
 }
 
-export type GridRuntimeInteractionController = Pick<
+type GridRuntimeInteractionController = Pick<
   SpreadsheetInteractionController,
   | "focusEditor"
   | "focusGrid"
@@ -124,7 +128,7 @@ export type GridRuntimeInteractionController = Pick<
   | "pointerUp"
 >;
 
-export interface GridRuntimeContextMenuSession<
+interface GridRuntimeContextMenuSession<
   TContextMenuKind = GridContextMenuKind,
   TContextMenuModel = GridContextMenuModel,
 > {
@@ -133,7 +137,7 @@ export interface GridRuntimeContextMenuSession<
   };
 }
 
-export interface GridRuntimeSessionBinding<
+interface GridRuntimeSessionBinding<
   TContextMenuKind = GridContextMenuKind,
   TContextMenuModel = GridContextMenuModel,
 > {
@@ -148,7 +152,7 @@ export interface GridRuntimeSessionBinding<
   session: SpreadsheetSession;
 }
 
-export interface GridRuntimeSessionFrameInput {
+interface GridRuntimeSessionFrameInput {
   paintCacheKey?: unknown;
 }
 
@@ -268,34 +272,9 @@ export function getGridOverflowTextClipRectForReader<TReadModel>(
 }
 
 export {
-  createGridRendererLayoutMetrics,
-  type GridRendererSessionLayoutSheet,
-} from "./grid-renderer-session";
-
-export {
-  type GridRendererRuntimeModel,
-} from "./grid-renderer-runtime";
-
-export {
   type GridInteractionLayerHostModel,
   type GridRootElementHostModel,
 } from "./grid-root-host";
-
-export {
-  type GridRootInteractionController,
-  type GridRootScrollController,
-  type GridRootScrollSnapshot,
-  type GridRootSurfaceElementController,
-} from "./grid-root-interaction-controller";
-
-export {
-  type GridRootInteractionSystem,
-  type GridRootWindowDragController,
-} from "./grid-root-interaction-system";
-
-export {
-  type GridRootScrollInteractionController,
-} from "./grid-root-scroll-interaction-controller";
 
 export {
   type GridViewportCanvasModel,
@@ -315,7 +294,6 @@ export {
 export {
   type GridFilterHeaderButtonViewModel,
   type GridFilterHeaderMenuAnchorViewModel,
-  type GridFilterHeaderTarget,
 } from "./filter-header-overlay-view-model";
 
 export {
@@ -325,22 +303,3 @@ export {
 export {
   type GridTableTotalRowOverlayViewModel,
 } from "./table-total-row-overlay-view-model";
-
-export {
-  GRID_ROOT_SCROLLBAR_THUMB_COLOR,
-} from "./grid-root-scrollbar-canvas";
-
-export {
-  TABLE_ACTIVE_BORDER,
-  TABLE_BANDED_COLUMN_FILL,
-  TABLE_BANDED_ROW_FILL,
-  TABLE_EMPHASIZED_COLUMN_FILL,
-  TABLE_HEADER_FILL,
-  TABLE_HEADER_TEXT,
-  TABLE_TOTAL_ROW_FILL,
-  TABLE_TOTAL_ROW_SEPARATOR,
-} from "./sheet-canvas-types";
-
-export {
-  DEFAULT_GRID_RENDER_SURFACE_CHROME,
-} from "./transaction";

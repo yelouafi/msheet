@@ -1,10 +1,5 @@
 import type { LayoutRect } from "../spreadsheet-ui-layout";
 
-export {
-  createGridRendererLayoutMetrics as buildSheetLayoutMetrics,
-  type GridRendererSessionLayoutSheet as SheetLayoutSource,
-} from "../spreadsheet-ui-renderer";
-
 export function rectToStyle(rect: LayoutRect): Record<"left" | "top" | "width" | "height", string> {
   return {
     left: `${rect.left}px`,

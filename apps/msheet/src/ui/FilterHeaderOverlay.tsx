@@ -13,14 +13,14 @@ import type {
 import { useUiStrings } from "./ui-i18n";
 import { FilterHeaderOverlayButtons } from "./filter-header-overlay-buttons";
 import type {
-  GridRendererRuntimeModel,
+  GridRuntimeRendererModel,
 } from "./spreadsheet-ui-renderer";
 import type {
   WorksheetFilterSort,
   WorksheetFilterTarget,
 } from "./spreadsheet-ui-session";
 
-type FilterHeaderOverlayModel = GridRendererRuntimeModel<
+type FilterHeaderOverlayModel = GridRuntimeRendererModel<
   WorksheetFilterTarget,
   WorksheetFilterSort,
   FilterHeaderMenuModel

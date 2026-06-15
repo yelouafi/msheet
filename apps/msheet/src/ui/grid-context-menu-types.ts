@@ -13,7 +13,6 @@ import type {
 } from "./spreadsheet-ui-session";
 import type {
   GridContextMenuViewModel,
-  GridRuntimeContextMenuState,
 } from "./spreadsheet-ui-renderer";
 
 export type {
@@ -31,9 +30,6 @@ export type {
 };
 
 export type GridContextMenuCommandDispatcher = (command: GridContextMenuCommand) => void;
-
-export type GridContextMenuRuntimeState =
-  GridRuntimeContextMenuState<GridContextMenuKind>;
 
 export type GridContextMenuRuntimePayload =
   GridContextMenuViewModel<GridContextMenuKind, GridContextMenuModel>;

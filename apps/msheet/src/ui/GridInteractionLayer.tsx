@@ -9,7 +9,7 @@ import type {
 } from "./grid-context-menu-types";
 import {
   type GridInteractionLayerHostModel,
-  type GridRendererRuntimeModel,
+  type GridRuntimeRendererModel,
 } from "./spreadsheet-ui-renderer";
 import type {
   FilterHeaderMenuModel,
@@ -17,7 +17,7 @@ import type {
   WorksheetFilterTarget,
 } from "./spreadsheet-ui-session";
 
-type GridInteractionLayerSheetOverlayModel = GridRendererRuntimeModel<
+type GridInteractionLayerSheetOverlayModel = GridRuntimeRendererModel<
   WorksheetFilterTarget,
   WorksheetFilterSort,
   FilterHeaderMenuModel

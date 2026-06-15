@@ -112,6 +112,14 @@ describe("grid renderer session", () => {
       DEFAULT_ROW_HEIGHT + 40,
       DEFAULT_ROW_HEIGHT + 40,
     ]);
+    expect(createGridRendererLayoutMetrics(2, 2, null)).toEqual(
+      buildGridLayoutMetrics({
+        cols: 2,
+        defaultColumnWidth: DEFAULT_COL_WIDTH,
+        defaultRowHeight: DEFAULT_ROW_HEIGHT,
+        rows: 2,
+      }),
+    );
   });
 
   it("derives border keys, display settings, and render key from session data", () => {

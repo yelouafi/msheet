@@ -3,11 +3,10 @@ import { mkdir } from "node:fs/promises";
 import { createServer } from "node:net";
 import { resolve } from "node:path";
 import { DEFAULT_COL_WIDTH, DEFAULT_ROW_HEIGHT } from "@msheet/core/spreadsheet-defaults";
-import { DEFAULT_GRID_RENDER_SURFACE_CHROME } from "../../src/ui/spreadsheet-ui-renderer";
 
 export { DEFAULT_COL_WIDTH, DEFAULT_ROW_HEIGHT };
-export const COL_HEADER_HEIGHT = DEFAULT_GRID_RENDER_SURFACE_CHROME.columnHeaderHeight;
-export const ROW_HEADER_WIDTH = DEFAULT_GRID_RENDER_SURFACE_CHROME.rowHeaderWidth;
+export const COL_HEADER_HEIGHT = 24;
+export const ROW_HEADER_WIDTH = 50;
 
 export const ROOT_DIR = resolve(import.meta.dir, "../..");
 const HOST = "127.0.0.1";

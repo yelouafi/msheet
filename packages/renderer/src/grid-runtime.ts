@@ -26,17 +26,19 @@ import {
 } from "./grid-renderer-runtime";
 import {
   createGridRendererLayoutFromSession,
-  createGridRendererLayoutKeyFromSession,
-  createGridRendererInputFromSession,
-  createGridRendererWindowStateInputFromSession,
-  getGridRendererGridSizeFromSession,
   type GridRendererInteractionSession,
   type GridRendererInvalidationSource,
-  type GridRendererSession,
   type GridRendererSessionClipboardSelectionData,
   type GridRendererSessionKeyInput,
   type GridRendererSessionWithCells,
 } from "./grid-renderer-session";
+import {
+  createGridRuntimeSessionRendererInput,
+  resolveGridRuntimeSessionGridSize,
+  resolveGridRuntimeSessionLayout,
+  type GridRuntimeGridSize,
+  type GridRuntimeSessionFrameLayoutCache,
+} from "./grid-runtime-session-frame";
 import {
   createGridHeaderController,
   type GridHeaderController,
@@ -898,14 +900,12 @@ export function createGridRuntime<
   let runtimeSessionBinding: GridRuntimeBoundSession | null = null;
   let lastSessionActiveCellIntoView:
     GridRuntimeSessionActiveCellIntoViewSnapshot | null = null;
-  let runtimeSessionLayoutCache: {
-    key: string;
-    layout: GridLayoutMetrics;
-  } | null = null;
+  let runtimeSessionLayoutCache: GridRuntimeSessionFrameLayoutCache | null =
+    null;
   let runtimeSessionInvalidationSource: GridRendererInvalidationSource | null = null;
   let detachRuntimeSessionInvalidation: (() => void) | null = null;
   let runtimeSheetOverlayModel: GridRuntimeSheetOverlayModel | null = null;
-  let runtimeGridSize: { rows: number; cols: number } = {
+  let runtimeGridSize: GridRuntimeGridSize = {
     cols: 0,
     rows: 0,
   };
@@ -2193,6 +2193,12 @@ export function createGridRuntime<
         >();
         const wasEditingForAutoHeight =
           autoExpandedRowHeightsRecomputeWasEditing;
+        const layoutResult = resolveGridRuntimeSessionLayout({
+          cache: runtimeSessionLayoutCache,
+          layout: input.layout,
+          session: binding.session,
+        });
+        runtimeSessionLayoutCache = layoutResult.cache;
         const createNextModel = () =>
           createGridRendererRuntimeModel<
             CanvasCellSourceReadModel,
@@ -2202,15 +2208,24 @@ export function createGridRuntime<
             TFilterMenu,
             TContextMenuKind,
             TContextMenuModel
-          >(createRuntimeRendererInputFromSession<
-            CanvasCellSourceReadModel,
-            unknown,
-            TFilterTarget,
-            TSort,
-            TFilterMenu,
-            TContextMenuKind,
-            TContextMenuModel
-          >(binding, input));
+          >(createRuntimeRendererInput(
+            createGridRuntimeSessionRendererInput<
+              CanvasCellSourceReadModel,
+              unknown,
+              TFilterTarget,
+              TSort,
+              TFilterMenu,
+              TContextMenuKind,
+              TContextMenuModel
+            >({
+              binding,
+              frameInput: input,
+              gridSize: runtimeGridSize,
+              layout: layoutResult.layout,
+              onViewportChange: () => refreshRendererModel?.(),
+              syncWindowState,
+            }),
+          ));
         let nextModel = createNextModel();
         rendererModel = nextModel;
         syncRuntimeSheetOverlayModel();
@@ -2298,62 +2313,6 @@ export function createGridRuntime<
     };
   }
 
-  function createRuntimeRendererInputFromSession<
-    TReadModel extends CanvasCellSourceReadModel,
-    TReadContext,
-    TFilterTarget extends GridFilterHeaderTarget = GridFilterHeaderTarget,
-    TSort = unknown,
-    TFilterMenu = unknown,
-    TContextMenuKind = unknown,
-    TContextMenuModel = unknown,
-  >(
-    binding: GridRuntimeSessionBinding<
-      TReadModel,
-      TReadContext,
-      TContextMenuKind,
-      TContextMenuModel
-    >,
-    input: GridRuntimeSessionFrameInput,
-  ): GridRendererRuntimeInput<
-    TReadModel,
-    TReadContext,
-    TFilterTarget,
-    TSort,
-    TFilterMenu,
-    TContextMenuKind,
-    TContextMenuModel
-  > {
-    const layout = resolveGridRuntimeSessionLayout({
-      layout: input.layout,
-      session: binding.session,
-    });
-    const windowState = syncWindowState(
-      createGridRendererWindowStateInputFromSession(binding.session, {
-        chrome: input.chrome,
-        cols: runtimeGridSize.cols,
-        layout,
-        onViewportChange: () => refreshRendererModel?.(),
-        overscan: input.overscan,
-        rows: runtimeGridSize.rows,
-      }),
-    );
-
-    return createRuntimeRendererInput({
-      contextMenu: binding.contextMenu,
-      input: createGridRendererInputFromSession<
-        TReadModel,
-        TReadContext,
-        TFilterTarget,
-        TSort,
-        TFilterMenu
-      >(binding.session, {
-        gridWindow: windowState.model,
-        layout,
-      }),
-      paintCacheKey: input.paintCacheKey,
-    });
-  }
-
   function getRuntimeSessionBinding<
     TReadModel extends CanvasCellSourceReadModel,
     TReadContext,
@@ -2375,34 +2334,6 @@ export function createGridRuntime<
       TContextMenuKind,
       TContextMenuModel
     >;
-  }
-
-  function resolveGridRuntimeSessionLayout<
-    TReadModel extends CanvasCellSourceReadModel,
-    TReadContext,
-  >(
-    input: Pick<
-      GridRuntimeSessionBinding<TReadModel, TReadContext>
-        & GridRuntimeSessionFrameInput,
-      "layout" | "session"
-    >,
-  ): GridLayoutMetrics {
-    if (input.layout) {
-      runtimeSessionLayoutCache = null;
-      return input.layout;
-    }
-
-    const key = createGridRendererLayoutKeyFromSession(input.session);
-    if (runtimeSessionLayoutCache?.key === key) {
-      return runtimeSessionLayoutCache.layout;
-    }
-
-    const layout = createGridRendererLayoutFromSession(input.session);
-    runtimeSessionLayoutCache = {
-      key,
-      layout,
-    };
-    return layout;
   }
 
   function syncRuntimeSessionInvalidationSubscription(
@@ -3813,21 +3744,6 @@ function getGridSizeFromLayout(
   return {
     cols: Math.max(0, layout.columnBoundaries.length - 1),
     rows: Math.max(0, layout.rowBoundaries.length - 1),
-  };
-}
-
-function resolveGridRuntimeSessionGridSize(
-  input: {
-    cols?: number;
-    rows?: number;
-    session: GridRendererSession;
-  },
-): { rows: number; cols: number } {
-  const gridSize = getGridRendererGridSizeFromSession(input.session);
-
-  return {
-    cols: input.cols ?? gridSize.cols,
-    rows: input.rows ?? gridSize.rows,
   };
 }
 
