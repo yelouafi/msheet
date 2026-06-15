@@ -1,11 +1,16 @@
 import type { RectBounds } from "@msheet/core/bounds";
 import type { CellWrapStyle } from "@msheet/core/types";
 import type { GridLayoutMetrics } from "@msheet/grid-layout";
+import type { SpreadsheetInteractionController } from "@msheet/interaction";
+import type {
+  GridContextMenuKind,
+  GridContextMenuModel,
+  SpreadsheetSession,
+} from "@msheet/session";
 import {
   createGridRuntime as createRendererGridRuntime,
   type GridRuntimeOptions as RendererGridRuntimeOptions,
   type GridRuntimeSessionBinding as RendererGridRuntimeSessionBinding,
-  type GridRuntimeSheetOverlayModel,
 } from "./grid-runtime";
 import {
   getCanvasOverflowTextClipRectForReader,
@@ -13,12 +18,31 @@ import {
 } from "./sheet-canvas-overflow-clip";
 import type { GridRendererRuntimeModel } from "./grid-renderer-runtime";
 import type { GridFilterHeaderTarget } from "./filter-header-overlay-view-model";
+import type { GridSheetOverlayViewModel } from "./grid-sheet-overlay-view-model";
 
 export type {
   GridRuntimeContextMenuState,
-  GridRuntimeRendererModel,
-  GridRuntimeSheetOverlayModel,
 } from "./grid-runtime";
+
+export type GridRuntimeRendererModel<
+  TFilterTarget extends GridFilterHeaderTarget = GridFilterHeaderTarget,
+  TSort = unknown,
+  TFilterMenu = unknown,
+  TContextMenuKind = unknown,
+  TContextMenuModel = unknown,
+> = GridRendererRuntimeModel<
+  TFilterTarget,
+  TSort,
+  TFilterMenu,
+  TContextMenuKind,
+  TContextMenuModel
+>;
+
+export type GridRuntimeSheetOverlayModel<
+  TFilterTarget extends GridFilterHeaderTarget = GridFilterHeaderTarget,
+  TSort = unknown,
+  TFilterMenu = unknown,
+> = GridSheetOverlayViewModel<TFilterTarget, TSort, TFilterMenu>;
 
 export type GridRuntimeGlobalEventTargetName = "document" | "window";
 export type GridRuntimeEventListener = (event: unknown) => void;
@@ -90,13 +114,38 @@ export interface GridRuntimeInvalidationSource {
   ) => () => void;
 }
 
-export interface GridRuntimeSessionBinding {
-  contextMenu?: {
-    session: unknown;
+export type GridRuntimeInteractionController = Pick<
+  SpreadsheetInteractionController,
+  | "focusEditor"
+  | "focusGrid"
+  | "handleGridKey"
+  | "pointerDownOnCell"
+  | "pointerMoveToCell"
+  | "pointerUp"
+>;
+
+export interface GridRuntimeContextMenuSession<
+  TContextMenuKind = GridContextMenuKind,
+  TContextMenuModel = GridContextMenuModel,
+> {
+  gridContextMenu: {
+    getModel: (kind: TContextMenuKind) => TContextMenuModel;
   };
-  interaction: unknown;
+}
+
+export interface GridRuntimeSessionBinding<
+  TContextMenuKind = GridContextMenuKind,
+  TContextMenuModel = GridContextMenuModel,
+> {
+  contextMenu?: {
+    session: GridRuntimeContextMenuSession<
+      TContextMenuKind,
+      TContextMenuModel
+    >;
+  };
+  interaction: GridRuntimeInteractionController;
   invalidation: GridRuntimeInvalidationSource;
-  session: unknown;
+  session: SpreadsheetSession;
 }
 
 export interface GridRuntimeSessionFrameInput {
@@ -112,7 +161,7 @@ export interface GridRuntime<
   attachRootElement: (element: TRootElement | null) => void;
   closeContextMenu: () => boolean;
   dispose: () => void;
-  getRendererModel: () => GridRendererRuntimeModel | null;
+  getRendererModel: () => GridRuntimeRendererModel | null;
   getSheetOverlayModel: () => GridRuntimeSheetOverlayModel | null;
   mount: (
     input?: GridRuntimeMountInput<
@@ -132,11 +181,11 @@ export interface GridRuntime<
     TFilterTarget extends GridFilterHeaderTarget = GridFilterHeaderTarget,
     TSort = unknown,
     TFilterMenu = unknown,
-    TContextMenuKind = unknown,
-    TContextMenuModel = unknown,
+    TContextMenuKind = GridContextMenuKind,
+    TContextMenuModel = GridContextMenuModel,
   >(
     input?: GridRuntimeSessionFrameInput,
-  ) => GridRendererRuntimeModel<
+  ) => GridRuntimeRendererModel<
     TFilterTarget,
     TSort,
     TFilterMenu,
@@ -276,17 +325,6 @@ export {
 export {
   type GridTableTotalRowOverlayViewModel,
 } from "./table-total-row-overlay-view-model";
-
-export {
-  MIN_COL_WIDTH,
-  clampGridResizeSize,
-  createAutoExpandedRowKey,
-  createGridResizeSession,
-  getGridResizeClientPos,
-  getGridResizeCursor,
-  updateGridResizeSession,
-  type GridResizeSession,
-} from "./grid-resize-model";
 
 export {
   GRID_ROOT_SCROLLBAR_THUMB_COLOR,

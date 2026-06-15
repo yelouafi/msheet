@@ -40,17 +40,6 @@ export {
 } from "@msheet/renderer";
 
 export {
-  MIN_COL_WIDTH,
-  clampGridResizeSize,
-  createAutoExpandedRowKey,
-  createGridResizeSession,
-  getGridResizeClientPos,
-  getGridResizeCursor,
-  updateGridResizeSession,
-  type GridResizeSession,
-} from "@msheet/renderer";
-
-export {
   DEFAULT_GRID_RENDER_SURFACE_CHROME,
   GRID_ROOT_SCROLLBAR_THUMB_COLOR,
   TABLE_ACTIVE_BORDER,

@@ -108,6 +108,7 @@ const sourceRules = [
     forbiddenImports: forbiddenRuntimeDependenciesFor("@msheet/renderer", [
       "@msheet/core",
       "@msheet/grid-layout",
+      "@msheet/interaction",
       "@msheet/session",
     ]),
     forbiddenText: browserGlobalPatterns,
@@ -201,6 +202,7 @@ const manifestRules = [
     forbiddenDependencies: forbiddenRuntimeDependenciesFor("@msheet/renderer", [
       "@msheet/core",
       "@msheet/grid-layout",
+      "@msheet/interaction",
       "@msheet/session",
     ]),
     allowedExports: [".", "./package.json"],
