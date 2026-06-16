@@ -25,6 +25,11 @@ import {
   type GridRendererRuntimeSurfaceInteractionModel,
 } from "./grid-renderer-runtime";
 import {
+  createGridRuntimePublication,
+  type GridRuntimeRendererModelListener as RuntimeRendererModelListener,
+  type GridRuntimeSheetOverlayModelListener as RuntimeSheetOverlayModelListener,
+} from "./grid-runtime-publication";
+import {
   createGridRendererLayoutFromSession,
   type GridRendererInteractionSession,
   type GridRendererInvalidationSource,
@@ -236,8 +241,9 @@ export type GridRuntimeSheetOverlayModel = GridSheetOverlayViewModel<
   unknown
 >;
 export type GridRuntimeRendererModel = GridRendererRuntimeModel;
-export type GridRuntimeRendererModelListener = () => void;
-export type GridRuntimeSheetOverlayModelListener = () => void;
+export type GridRuntimeRendererModelListener = RuntimeRendererModelListener;
+export type GridRuntimeSheetOverlayModelListener =
+  RuntimeSheetOverlayModelListener;
 export type GridRuntimeResizePreview = GridResizePreview;
 export interface GridRuntimeContextMenuState<TContextMenuKind = unknown> {
   kind: TContextMenuKind;
@@ -916,12 +922,7 @@ export function createGridRuntime<
     options?: GridRuntimeRendererModelRefreshOptions,
   ) => GridRendererRuntimeModel) | null = null;
   let contextMenuState: GridRuntimeContextMenuState | null = null;
-  const rendererModelListeners =
-    new Set<GridRuntimeRendererModelListener>();
-  const sheetOverlayModelListeners =
-    new Set<GridRuntimeSheetOverlayModelListener>();
-  let rendererModelNotificationQueued = false;
-  let sheetOverlayModelNotificationQueued = false;
+  const runtimePublication = createGridRuntimePublication();
   let runtimeRootInteractionSystem: GridRuntimeRootInteractionSystem<
     TRootMouseEvent,
     TWindowMouseEvent,
@@ -1016,7 +1017,7 @@ export function createGridRuntime<
     syncRootHeaderCursor();
     if (resizePreview) {
       syncRuntimeSheetOverlayModel();
-      requestSheetOverlayModelNotification();
+      runtimePublication.requestSheetOverlayModelNotification();
     }
     bindRootInteractionListeners();
     bindRootKeyboardClipboardListeners();
@@ -1754,7 +1755,7 @@ export function createGridRuntime<
 
     contextMenuState = { ...nextState };
     refreshRendererModel?.({ notifySheetOverlay: false });
-    flushRendererModelNotification();
+    runtimePublication.flushRendererModelNotification();
     return true;
   };
   const closeContextMenu = (): boolean => {
@@ -1762,7 +1763,7 @@ export function createGridRuntime<
 
     contextMenuState = null;
     refreshRendererModel?.({ notifySheetOverlay: false });
-    flushRendererModelNotification();
+    runtimePublication.flushRendererModelNotification();
     return true;
   };
   const runtimeSessionKeyboardClipboardController:
@@ -1845,7 +1846,7 @@ export function createGridRuntime<
       endRuntimeHeaderResizeDragCursor();
     }
     syncRuntimeSheetOverlayModel();
-    notifySheetOverlayModelListeners();
+    runtimePublication.notifySheetOverlayModelListeners();
     return true;
   };
   const runtimeHeaderResizeDragController = createGridResizeDragController<
@@ -1982,11 +1983,8 @@ export function createGridRuntime<
       runtimeBodyOverlayCursor = null;
       runtimeHeaderCursor = null;
       runtimeTableSelectionCursor = null;
-      rendererModelListeners.clear();
-      rendererModelNotificationQueued = false;
+      runtimePublication.dispose();
       resizePreview = null;
-      sheetOverlayModelListeners.clear();
-      sheetOverlayModelNotificationQueued = false;
       runtimeRootInteractionSystem = null;
       runtimeScrollController = null;
       runtimeScrollInteractionController = null;
@@ -2055,20 +2053,8 @@ export function createGridRuntime<
     showScrollbarOverlay,
     syncInteractionHostActions,
     syncInteractionSystem,
-    subscribeRendererModel: (listener) => {
-      if (status === "disposed") return () => undefined;
-      rendererModelListeners.add(listener);
-      return () => {
-        rendererModelListeners.delete(listener);
-      };
-    },
-    subscribeSheetOverlayModel: (listener) => {
-      if (status === "disposed") return () => undefined;
-      sheetOverlayModelListeners.add(listener);
-      return () => {
-        sheetOverlayModelListeners.delete(listener);
-      };
-    },
+    subscribeRendererModel: runtimePublication.subscribeRendererModel,
+    subscribeSheetOverlayModel: runtimePublication.subscribeSheetOverlayModel,
     syncActiveCellIntoView,
     syncHostState,
     syncWindowState,
@@ -2119,9 +2105,9 @@ export function createGridRuntime<
         rendererModel = nextModel;
         syncRuntimeSheetOverlayModel();
         syncRuntimeSessionHostState();
-        requestRendererModelNotification();
+        runtimePublication.requestRendererModelNotification();
         if (notifySheetOverlay) {
-          requestSheetOverlayModelNotification();
+          runtimePublication.requestSheetOverlayModelNotification();
         }
         requestRepaint();
         return nextModel;
@@ -2238,9 +2224,9 @@ export function createGridRuntime<
           syncRuntimeSheetOverlayModel();
         }
         syncRuntimeDefaultInteractionSystem();
-        requestRendererModelNotification();
+        runtimePublication.requestRendererModelNotification();
         if (notifySheetOverlay) {
-          requestSheetOverlayModelNotification();
+          runtimePublication.requestSheetOverlayModelNotification();
         }
         requestRepaint();
         const isEditingForAutoHeight =
@@ -2359,8 +2345,8 @@ export function createGridRuntime<
     if (status === "disposed") return;
 
     refreshRendererModel?.();
-    flushRendererModelNotification();
-    flushSheetOverlayModelNotification();
+    runtimePublication.flushRendererModelNotification();
+    runtimePublication.flushSheetOverlayModelNotification();
     flushScheduledRepaint();
   }
 
@@ -2388,73 +2374,6 @@ export function createGridRuntime<
           resizePreview: previewModel,
         }
       : baseModel;
-  }
-
-  function requestRendererModelNotification(): void {
-    if (
-      status === "disposed"
-      || rendererModelNotificationQueued
-      || rendererModelListeners.size === 0
-    ) {
-      return;
-    }
-
-    rendererModelNotificationQueued = true;
-    scheduleMicrotask(() => {
-      if (!rendererModelNotificationQueued) return;
-      rendererModelNotificationQueued = false;
-      if (status === "disposed") return;
-
-      notifyRendererModelListeners();
-    });
-  }
-
-  function flushRendererModelNotification(): void {
-    if (!rendererModelNotificationQueued) return;
-
-    rendererModelNotificationQueued = false;
-    notifyRendererModelListeners();
-  }
-
-  function notifyRendererModelListeners(): void {
-    if (status === "disposed") return;
-
-    for (const listener of Array.from(rendererModelListeners)) {
-      listener();
-    }
-  }
-
-  function requestSheetOverlayModelNotification(): void {
-    if (
-      status === "disposed"
-      || sheetOverlayModelNotificationQueued
-      || sheetOverlayModelListeners.size === 0
-    ) {
-      return;
-    }
-
-    sheetOverlayModelNotificationQueued = true;
-    scheduleMicrotask(() => {
-      sheetOverlayModelNotificationQueued = false;
-      if (status === "disposed") return;
-
-      notifySheetOverlayModelListeners();
-    });
-  }
-
-  function flushSheetOverlayModelNotification(): void {
-    if (!sheetOverlayModelNotificationQueued) return;
-
-    sheetOverlayModelNotificationQueued = false;
-    notifySheetOverlayModelListeners();
-  }
-
-  function notifySheetOverlayModelListeners(): void {
-    if (status === "disposed") return;
-
-    for (const listener of Array.from(sheetOverlayModelListeners)) {
-      listener();
-    }
   }
 
   function scheduleAutoExpandedRowHeightsRecompute(): void {
