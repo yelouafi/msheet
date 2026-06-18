@@ -1624,7 +1624,13 @@ export function createGridRuntime<
       activeCell,
     );
     const viewportSize = measureViewportSize();
-    if (!targetRect || !viewportSize) return false;
+    if (
+      !targetRect
+      || !viewportSize
+      || !hasUsableRuntimeViewportSize(viewportSize)
+    ) {
+      return false;
+    }
 
     const command = activeVirtualScrollController.resolveScrollIntoViewCommand({
       targetRect,
@@ -1670,7 +1676,13 @@ export function createGridRuntime<
 
     const targetRect = getCellLayoutRect(layout, activeCell);
     const viewportSize = measureViewportSize();
-    if (!targetRect || !viewportSize) return false;
+    if (
+      !targetRect
+      || !viewportSize
+      || !hasUsableRuntimeViewportSize(viewportSize)
+    ) {
+      return false;
+    }
 
     const sync = () =>
       syncActiveCellIntoView({
@@ -1689,6 +1701,15 @@ export function createGridRuntime<
     };
 
     return applied;
+  };
+  const hasUsableRuntimeViewportSize = (
+    viewportSize: GridViewportSizeSnapshot,
+  ): boolean => {
+    const renderTransaction = rendererModel?.frameModel.renderTransaction;
+    if (!renderTransaction) return false;
+
+    return viewportSize.width > renderTransaction.cornerHeaderRect.width
+      && viewportSize.height > renderTransaction.cornerHeaderRect.height;
   };
   const syncWindowState = (
     input: GridRuntimeWindowStateInput,

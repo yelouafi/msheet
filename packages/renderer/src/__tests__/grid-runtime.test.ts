@@ -768,6 +768,45 @@ describe("grid runtime", () => {
     });
   });
 
+  it("does not scroll the active cell into view from a zero-sized measurement", () => {
+    const runtime = createGridRuntime<
+      TestRootElement,
+      TestCanvasSurface,
+      { kind: "overlay" }
+    >({
+      getViewportFallbackSize: () => ({
+        height: 160,
+        width: 260,
+      }),
+    });
+    const rootElement = createTestRootElement({
+      height: 0,
+      width: 260,
+    });
+
+    runtime.mount({
+      canvasElement: createTestCanvasSurface(),
+      rootElement,
+    });
+    bindTestRendererSession(runtime, createTestRendererSession());
+    const rendererModel = runtime.updateSessionFrame({
+      chrome,
+      cols: 4,
+      layout: buildGridLayoutMetrics({
+        cols: 4,
+        defaultColumnWidth: 100,
+        defaultRowHeight: 24,
+        rows: 4,
+      }),
+      rows: 4,
+    });
+
+    expect(rendererModel.gridWindow.renderTransaction.viewport).toMatchObject({
+      scrollLeft: 0,
+      scrollTop: 0,
+    });
+  });
+
   it("binds canvas surface events and cursor through the runtime", () => {
     const runtime = createGridRuntime<
       { kind: "root" },

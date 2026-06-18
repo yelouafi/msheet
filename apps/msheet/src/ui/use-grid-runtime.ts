@@ -51,6 +51,10 @@ export function useGridRuntime(runtimeId: number) {
       }),
     [runtimeId],
   );
+  const scheduledDisposeRef = useRef<{
+    cancel: () => void;
+    runtime: SpreadsheetGridRuntime;
+  } | null>(null);
   const rootElementRef = useRef<HTMLDivElement | null>(null);
   const canvasElementRef = useRef<HTMLCanvasElement | null>(null);
   const attachRootElement = useCallback(
@@ -69,13 +73,28 @@ export function useGridRuntime(runtimeId: number) {
   );
 
   useLayoutEffect(() => {
+    const scheduledDispose = scheduledDisposeRef.current;
+    if (scheduledDispose?.runtime === runtime) {
+      scheduledDispose.cancel();
+      scheduledDisposeRef.current = null;
+    }
+
     runtime.mount({
       canvasElement: canvasElementRef.current,
       rootElement: rootElementRef.current,
     });
 
     return () => {
-      runtime.dispose();
+      const timer = globalThis.setTimeout(() => {
+        if (scheduledDisposeRef.current?.runtime === runtime) {
+          scheduledDisposeRef.current = null;
+        }
+        runtime.dispose();
+      }, 0);
+      scheduledDisposeRef.current = {
+        cancel: () => globalThis.clearTimeout(timer),
+        runtime,
+      };
     };
   }, [runtime]);
 
