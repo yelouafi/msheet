@@ -1,4 +1,6 @@
 import {
+  useEffect,
+  useId,
   useRef,
   useState,
   type ChangeEvent,
@@ -9,10 +11,11 @@ import {
   type DelimitedTextDelimiter,
 } from "./spreadsheet-ui-session";
 import {
+  ChevronDownIcon,
   DelimitedTextExportIcon,
   DelimitedTextImportIcon,
 } from "./icons";
-import { ToolButton } from "./toolbar-primitives";
+import { useDismissibleMenu } from "./toolbar-primitives";
 import { useDelimitedTextActions } from "./use-delimited-text-model";
 import { useUiStrings } from "./ui-i18n";
 
@@ -72,8 +75,19 @@ export function DelimitedTextToolbarControls({
 }: DelimitedTextToolbarControlsProps) {
   const { t } = useUiStrings();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const rootRef = useRef<HTMLDivElement | null>(null);
   const actions = useDelimitedTextActions();
+  const menuId = useId();
+  const [open, setOpen] = useState(false);
   const [importError, setImportError] = useState<string | null>(null);
+
+  useDismissibleMenu(open, rootRef, setOpen);
+
+  useEffect(() => {
+    if (disabled) {
+      setOpen(false);
+    }
+  }, [disabled]);
 
   const importFile = async (file: File) => {
     const kind = getDelimitedTextKind(file);
@@ -100,7 +114,14 @@ export function DelimitedTextToolbarControls({
       });
   };
 
+  const openFilePicker = () => {
+    if (disabled) return;
+    fileInputRef.current?.click();
+    setOpen(false);
+  };
+
   const exportFile = (kind: DelimitedTextKind) => {
+    if (disabled) return;
     const delimiter = getDelimiterForKind(kind);
     const result = actions.exportActiveSheet(delimiter);
     const extension = kind;
@@ -112,10 +133,11 @@ export function DelimitedTextToolbarControls({
         : "text/tab-separated-values;charset=utf-8",
     );
     setImportError(null);
+    setOpen(false);
   };
 
   return (
-    <div className="flex items-center gap-1">
+    <div ref={rootRef} className="relative flex items-center gap-1">
       <input
         ref={fileInputRef}
         type="file"
@@ -124,31 +146,80 @@ export function DelimitedTextToolbarControls({
         onChange={handleFileInputChange}
         data-testid="delimited-text-file-input"
       />
-      <ToolButton
-        title={t("toolbar.importDelimitedText")}
-        onClick={() => fileInputRef.current?.click()}
+      <button
+        type="button"
+        title={t("toolbar.delimitedText")}
+        aria-label={t("toolbar.delimitedText")}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-controls={menuId}
+        data-testid="delimited-text-menu-button"
         disabled={disabled}
+        className={`flex h-[26px] min-w-[34px] items-center justify-center gap-1 rounded px-2 py-1 text-[13px] ${
+          disabled
+            ? "cursor-not-allowed text-gray-400"
+            : open
+              ? "bg-gray-200 text-gray-700"
+              : "text-gray-700 hover:bg-gray-200 active:bg-gray-300"
+        }`}
+        onClick={() => {
+          if (disabled) return;
+          setOpen((value) => !value);
+        }}
       >
         <DelimitedTextImportIcon />
-      </ToolButton>
-      <ToolButton
-        title={t("toolbar.exportCsv")}
-        onClick={() => exportFile("csv")}
-        disabled={disabled}
-        className="gap-1 px-1.5"
-      >
-        <DelimitedTextExportIcon />
-        <span aria-hidden="true" className="text-[10px] font-medium leading-none">CSV</span>
-      </ToolButton>
-      <ToolButton
-        title={t("toolbar.exportTsv")}
-        onClick={() => exportFile("tsv")}
-        disabled={disabled}
-        className="gap-1 px-1.5"
-      >
-        <DelimitedTextExportIcon />
-        <span aria-hidden="true" className="text-[10px] font-medium leading-none">TSV</span>
-      </ToolButton>
+        <ChevronDownIcon />
+      </button>
+      {open ? (
+        <div
+          id={menuId}
+          role="menu"
+          aria-label={t("toolbar.delimitedTextOptions")}
+          className="absolute left-0 top-full z-40 mt-1 w-[190px] rounded-md border border-gray-300 bg-white p-1 text-[12px] text-gray-800 shadow-lg"
+          data-testid="delimited-text-menu"
+        >
+          <button
+            type="button"
+            role="menuitem"
+            aria-label={t("toolbar.importDelimitedText")}
+            data-testid="delimited-text-import"
+            className="flex h-8 w-full items-center gap-2 rounded px-2 text-left text-gray-700 hover:bg-gray-100"
+            onClick={openFilePicker}
+          >
+            <span className="flex h-5 w-5 shrink-0 items-center justify-center text-gray-500">
+              <DelimitedTextImportIcon />
+            </span>
+            <span className="min-w-0 flex-1">{t("toolbar.importDelimitedText")}</span>
+          </button>
+          <div className="my-1 h-px bg-gray-200" role="separator" />
+          <button
+            type="button"
+            role="menuitem"
+            aria-label={t("toolbar.exportCsv")}
+            data-testid="delimited-text-export-csv"
+            className="flex h-8 w-full items-center gap-2 rounded px-2 text-left text-gray-700 hover:bg-gray-100"
+            onClick={() => exportFile("csv")}
+          >
+            <span className="flex h-5 w-5 shrink-0 items-center justify-center text-gray-500">
+              <DelimitedTextExportIcon />
+            </span>
+            <span className="min-w-0 flex-1">{t("toolbar.exportCsv")}</span>
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            aria-label={t("toolbar.exportTsv")}
+            data-testid="delimited-text-export-tsv"
+            className="flex h-8 w-full items-center gap-2 rounded px-2 text-left text-gray-700 hover:bg-gray-100"
+            onClick={() => exportFile("tsv")}
+          >
+            <span className="flex h-5 w-5 shrink-0 items-center justify-center text-gray-500">
+              <DelimitedTextExportIcon />
+            </span>
+            <span className="min-w-0 flex-1">{t("toolbar.exportTsv")}</span>
+          </button>
+        </div>
+      ) : null}
       {importError ? (
         <span
           role="alert"

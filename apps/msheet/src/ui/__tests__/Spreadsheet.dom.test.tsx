@@ -9070,6 +9070,7 @@ describe("Spreadsheet DOM interactions", () => {
   });
 
   it("imports CSV files through the toolbar and reports invalid delimited text", async () => {
+    const user = userEvent.setup();
     const { container } = render(<Spreadsheet />);
     const input = within(container).getByTestId("delimited-text-file-input") as HTMLInputElement;
     const extraRows = Array.from({ length: 18 }, (_, rowOffset) =>
@@ -9078,6 +9079,11 @@ describe("Spreadsheet DOM interactions", () => {
     const csvFile = new File([
       `Name,Note\n\"Ada\",\"hello, \"\"world\"\"\"\nLinus,\"line 1\nline 2\"\n${extraRows}`,
     ], "sales.csv", { type: "text/csv" });
+
+    await user.click(within(container).getByRole("button", { name: "CSV/TSV import/export" }));
+    expect(within(container).getByRole("menu", { name: "CSV/TSV options" })).toBeDefined();
+    await user.click(within(container).getByRole("menuitem", { name: "Import CSV/TSV" }));
+    expect(within(container).queryByTestId("delimited-text-menu")).toBeNull();
 
     fireEvent.change(input, { target: { files: [csvFile] } });
 
@@ -9138,8 +9144,10 @@ describe("Spreadsheet DOM interactions", () => {
         setCellInput(1, 0, "hello, \"world\"");
       });
 
-      await user.click(within(container).getByRole("button", { name: "Export CSV" }));
-      await user.click(within(container).getByRole("button", { name: "Export TSV" }));
+      await user.click(within(container).getByRole("button", { name: "CSV/TSV import/export" }));
+      await user.click(within(container).getByRole("menuitem", { name: "Export CSV" }));
+      await user.click(within(container).getByRole("button", { name: "CSV/TSV import/export" }));
+      await user.click(within(container).getByRole("menuitem", { name: "Export TSV" }));
 
       expect(clickedDownloads).toEqual([
         { download: "Sheet1.csv", href: "blob:test-0" },

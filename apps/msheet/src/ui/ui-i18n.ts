@@ -126,6 +126,8 @@ export type UiMessageKey =
   | "toolbar.pasteSpecial.formats"
   | "toolbar.pasteSpecial.formulas"
   | "toolbar.pasteSpecial.columnWidths"
+  | "toolbar.delimitedText"
+  | "toolbar.delimitedTextOptions"
   | "toolbar.importDelimitedText"
   | "toolbar.importDelimitedTextError"
   | "toolbar.importDelimitedTextInvalid"
@@ -689,6 +691,8 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "toolbar.pasteSpecial.formats": "Formats",
     "toolbar.pasteSpecial.formulas": "Formulas",
     "toolbar.pasteSpecial.columnWidths": "Column widths",
+    "toolbar.delimitedText": "CSV/TSV import/export",
+    "toolbar.delimitedTextOptions": "CSV/TSV options",
     "toolbar.importDelimitedText": "Import CSV/TSV",
     "toolbar.importDelimitedTextError": "Could not import file.",
     "toolbar.importDelimitedTextInvalid": "Invalid delimited text.",
@@ -1249,6 +1253,8 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "toolbar.pasteSpecial.formats": "Formats",
     "toolbar.pasteSpecial.formulas": "Formules",
     "toolbar.pasteSpecial.columnWidths": "Largeurs de colonnes",
+    "toolbar.delimitedText": "Import/export CSV/TSV",
+    "toolbar.delimitedTextOptions": "Options CSV/TSV",
     "toolbar.importDelimitedText": "Importer CSV/TSV",
     "toolbar.importDelimitedTextError": "Impossible d'importer le fichier.",
     "toolbar.importDelimitedTextInvalid": "Texte délimité non valide.",
