@@ -35,6 +35,7 @@ function createBenchmarkEngine(
   engine.replaceDocument({
     sheets: { [sheet.id]: sheet },
     sheetOrder: [sheet.id],
+    config: { rows: formulaCount + 10, cols: 10 },
     namedRanges: {},
     tables: {},
   });

@@ -3,6 +3,16 @@ export {
   type SessionListener,
   type SessionState,
 } from "./SpreadsheetSession";
+export {
+  DelimitedTextParseError,
+  parseDelimitedText,
+} from "@msheet/workbook";
+export type {
+  DelimitedTextDelimiter,
+  DelimitedTextParseErrorCode,
+  DelimitedTextParseOptions,
+  DelimitedTextSerializeOptions,
+} from "@msheet/workbook";
 export type {
   FormulaAutocompleteResult,
   FormulaRef,
@@ -15,6 +25,13 @@ export type {
   SpreadsheetClipboardOverlayModel,
   SpreadsheetClipboardSessionApi,
 } from "./clipboard-session";
+export type {
+  SpreadsheetDelimitedTextExportOptions,
+  SpreadsheetDelimitedTextExportResult,
+  SpreadsheetDelimitedTextImportOptions,
+  SpreadsheetDelimitedTextImportResult,
+  SpreadsheetDelimitedTextSessionApi,
+} from "./delimited-text-session";
 export type {
   FormulaReferenceEditInput,
   FormulaReferenceEditOutput,

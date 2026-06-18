@@ -12,6 +12,7 @@ export interface DocumentSnapshot {
   sheetOrder: string[];
   namedRanges: Record<string, NamedRange>;
   tables: Record<string, SpreadsheetTable>;
+  config: { rows: number; cols: number };
 }
 
 /** Deep clone the cells of all sheets (for snapshotting) */
@@ -62,12 +63,13 @@ function cloneSheets(sheets: Record<string, Worksheet>): Record<string, Workshee
 }
 
 export function cloneDocument(
-  document: Pick<SpreadsheetDocumentState, "sheets" | "sheetOrder" | "namedRanges" | "tables">,
+  document: Pick<SpreadsheetDocumentState, "sheets" | "sheetOrder" | "namedRanges" | "tables" | "config">,
 ): DocumentSnapshot {
   return {
     sheets: cloneSheets(document.sheets),
     sheetOrder: [...document.sheetOrder],
     namedRanges: cloneNamedRanges(document.namedRanges),
     tables: cloneSpreadsheetTables(document.tables),
+    config: { ...document.config },
   };
 }

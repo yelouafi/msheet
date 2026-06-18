@@ -76,6 +76,10 @@ import {
   GridReadSessionFacet,
   type SpreadsheetGridReadSessionApi,
 } from "./grid-read-session";
+import {
+  DelimitedTextSessionFacet,
+  type SpreadsheetDelimitedTextSessionApi,
+} from "./delimited-text-session";
 
 export interface SessionState {
   activeSheetId: string;
@@ -109,6 +113,7 @@ export type SessionListener = () => void;
 interface SessionFacets {
   conditionalFormats: SpreadsheetConditionalFormatSessionApi;
   clipboard: SpreadsheetClipboardSessionApi;
+  delimitedText: SpreadsheetDelimitedTextSessionApi;
   editor: SpreadsheetEditorSessionApi;
   filters: SpreadsheetFilterSessionApi;
   find: SpreadsheetFindSessionApi;
@@ -132,6 +137,7 @@ export class SpreadsheetSession {
   private listeners = new Set<SessionListener>();
   readonly conditionalFormats: SpreadsheetConditionalFormatSessionApi;
   readonly clipboard: SpreadsheetClipboardSessionApi;
+  readonly delimitedText: SpreadsheetDelimitedTextSessionApi;
   readonly editor: SpreadsheetEditorSessionApi;
   readonly filters: SpreadsheetFilterSessionApi;
   readonly find: SpreadsheetFindSessionApi;
@@ -180,6 +186,7 @@ export class SpreadsheetSession {
     const facets = this.createSessionFacets();
     this.conditionalFormats = facets.conditionalFormats;
     this.clipboard = facets.clipboard;
+    this.delimitedText = facets.delimitedText;
     this.editor = facets.editor;
     this.filters = facets.filters;
     this.find = facets.find;
@@ -323,6 +330,17 @@ export class SpreadsheetSession {
       setSelectionFocus: (coord, sheetId) => selection.internal.setFocus(coord, sheetId),
       setState: (partial) => this.set(partial),
     });
+    const delimitedText = new DelimitedTextSessionFacet({
+      engine: this.engine,
+      buildSelectionState: (anchor, extent, sheetId) =>
+        selection.internal.buildState(anchor, extent, sheetId),
+      dismissClipboardOverlay: () => this.dismissClipboardOverlay(),
+      getDocumentState: () => this.engine.getState(),
+      getState: () => this.state,
+      resetEditingState: (sheetId) => this.resetEditingState(sheetId),
+      setSelectionFocus: (coord, sheetId) => selection.internal.setFocus(coord, sheetId),
+      setState: (partial) => this.set(partial),
+    });
     const structural = new StructuralSessionFacet({
       engine: this.engine,
       buildSelectionState: (anchor, extent) => selection.internal.buildState(anchor, extent),
@@ -373,6 +391,7 @@ export class SpreadsheetSession {
     return {
       conditionalFormats,
       clipboard,
+      delimitedText,
       editor,
       filters,
       find,

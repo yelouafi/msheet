@@ -493,6 +493,7 @@ describe("SpreadsheetEngine workbook package", () => {
     const engine = createWorkbook({ persistence: harness.persistence });
     const sheetId = firstSheetId(engine);
 
+    expect(engine.ensureGridSize(25, 12)).toBe(true);
     engine.setCellInput(sheetId, 0, 0, "7");
     engine.setCellInput(sheetId, 0, 1, "=A1+1");
     engine.formatCells(sheetId, [{ row: 0, col: 0 }], { bold: true });
@@ -511,10 +512,30 @@ describe("SpreadsheetEngine workbook package", () => {
     const restoredEngine = createWorkbook({ persistence: harness.persistence });
     const restoredSheetId = firstSheetId(restoredEngine);
 
+    expect(harness.persistedState?.config).toEqual({ rows: 25, cols: 12 });
+    expect(restoredEngine.getState().config).toEqual({ rows: 25, cols: 12 });
     expect(restoredEngine.getCellData(restoredSheetId, 0, 0)?.input).toBe("7");
     expect(restoredEngine.getCellData(restoredSheetId, 0, 0)?.format).toEqual({ bold: true });
     expect(cellValue(restoredEngine, restoredSheetId, 0, 1)).toBe(8);
     expect(restoredEngine.getState().sheets[restoredSheetId].conditionalFormats).toHaveLength(1);
+  });
+
+  it("expands grid size without shrinking and includes config in snapshots", () => {
+    const engine = createWorkbook();
+
+    expect(engine.getState().config).toEqual({ rows: 20, cols: 10 });
+    expect(engine.ensureGridSize(12, 8)).toBe(false);
+    expect(engine.getState().config).toEqual({ rows: 20, cols: 10 });
+
+    expect(engine.ensureGridSize(25, 12)).toBe(true);
+    expect(engine.getState().config).toEqual({ rows: 25, cols: 12 });
+
+    const snapshot = engine.createDocumentSnapshot();
+    expect(snapshot.config).toEqual({ rows: 25, cols: 12 });
+
+    expect(engine.ensureGridSize(30, 15)).toBe(true);
+    engine.replaceDocument(snapshot);
+    expect(engine.getState().config).toEqual({ rows: 25, cols: 12 });
   });
 
   it("persists and snapshots freeze panes on worksheets", () => {

@@ -159,6 +159,7 @@ export interface PersistenceAdapter {
 export interface PersistedState {
   sheets: Record<string, Worksheet>;
   sheetOrder: string[];
+  config?: { rows?: number; cols?: number };
   namedRanges?: Record<string, NamedRange>;
   tables?: Record<string, SpreadsheetTable>;
   locale?: string;
@@ -187,6 +188,11 @@ export interface EngineOptions {
    */
   includeBuiltinFormulaFunctionPacks?: boolean;
   formulaFunctionPacks?: readonly FormulaFunctionPack[];
+}
+
+function normalizeGridDimension(value: number | undefined, fallback: number): number {
+  if (typeof value !== "number" || !Number.isFinite(value)) return fallback;
+  return Math.max(1, Math.floor(value));
 }
 
 interface ParseCellInputOptions {
@@ -546,10 +552,15 @@ export class SpreadsheetEngine {
     this.hasConfiguredDecimalSeparator = options.decimalSeparator !== undefined;
     this.hasConfiguredThousandsSeparator = options.thousandsSeparator !== undefined;
     this.hasConfiguredCurrencySymbol = options.currencySymbol !== undefined;
-    const rows = options.rows ?? DEFAULT_ROWS;
-    const cols = options.cols ?? DEFAULT_COLS;
-
     const initial = this.initState();
+    const rows = normalizeGridDimension(
+      initial.config?.rows ?? options.rows,
+      DEFAULT_ROWS,
+    );
+    const cols = normalizeGridDimension(
+      initial.config?.cols ?? options.cols,
+      DEFAULT_COLS,
+    );
     this.state = {
       ...initial,
       config: { rows, cols },
@@ -609,6 +620,7 @@ export class SpreadsheetEngine {
       sheetOrder: [...this.state.sheetOrder],
       namedRanges: { ...this.state.namedRanges },
       tables: { ...this.state.tables },
+      config: { ...this.state.config },
     };
     this.notify();
     this.persistState();
@@ -630,6 +642,29 @@ export class SpreadsheetEngine {
     this.reapplyFiltersForDocument(this.state);
     this.notify();
     this.persistState();
+  }
+
+  /**
+   * Expands the workbook grid to at least the requested size.
+   */
+  ensureGridSize(rows: number, cols: number): boolean {
+    const nextRows = normalizeGridDimension(rows, this.state.config.rows);
+    const nextCols = normalizeGridDimension(cols, this.state.config.cols);
+    if (
+      nextRows <= this.state.config.rows
+      && nextCols <= this.state.config.cols
+    ) {
+      return false;
+    }
+
+    this.updateDocument((document) => {
+      document.config = {
+        rows: Math.max(document.config.rows, nextRows),
+        cols: Math.max(document.config.cols, nextCols),
+      };
+    }, { recalc: false, reapplyFilters: false });
+
+    return true;
   }
 
   /**
@@ -4779,7 +4814,9 @@ export class SpreadsheetEngine {
     };
   }
 
-  private initState(): Pick<SpreadsheetDocumentState, "sheets" | "sheetOrder" | "namedRanges" | "tables"> {
+  private initState(): Pick<SpreadsheetDocumentState, "sheets" | "sheetOrder" | "namedRanges" | "tables"> & {
+    config?: { rows?: number; cols?: number };
+  } {
     const persisted = this.persistence?.load() ?? null;
     if (persisted) {
       if (!this.hasConfiguredLocale) {
@@ -4871,6 +4908,7 @@ export class SpreadsheetEngine {
         sheetOrder: persisted.sheetOrder,
         namedRanges: persisted.namedRanges ?? {},
         tables: restoredTables,
+        config: persisted.config,
       };
     }
 
@@ -4891,6 +4929,7 @@ export class SpreadsheetEngine {
     this.persistence.save({
       sheets,
       sheetOrder,
+      config: { ...this.state.config },
       namedRanges,
       tables,
       locale: this.locale,

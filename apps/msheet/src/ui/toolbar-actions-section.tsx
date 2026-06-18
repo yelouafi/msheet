@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { GearIcon, SearchIcon } from "./icons";
 import { ClearPicker } from "./toolbar-clear-picker";
+import { DelimitedTextToolbarControls } from "./toolbar-delimited-text-controls";
 import { FilterToolbarButton } from "./toolbar-filter-button";
 import { FreezePanePicker } from "./toolbar-freeze-pane-picker";
 import { MergePicker } from "./toolbar-merge-picker";
@@ -85,6 +86,8 @@ export function ToolbarActionsSection({
       <ClearPicker
         clear={clear}
       />
+      <Separator />
+      <DelimitedTextToolbarControls disabled={isEditing} />
       <Separator />
       <ToolButton title={t("toolbar.find")} onClick={onFind} disabled={isEditing}>
         <SearchIcon />

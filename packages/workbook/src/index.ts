@@ -1,4 +1,15 @@
 export { SpreadsheetEngine } from "./SpreadsheetEngine";
+export {
+  DelimitedTextParseError,
+  parseDelimitedText,
+  serializeDelimitedText,
+} from "./delimited-text";
+export type {
+  DelimitedTextDelimiter,
+  DelimitedTextParseErrorCode,
+  DelimitedTextParseOptions,
+  DelimitedTextSerializeOptions,
+} from "./delimited-text";
 export type {
   EngineOptions,
   PersistenceAdapter,

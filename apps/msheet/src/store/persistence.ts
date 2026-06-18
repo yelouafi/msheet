@@ -20,6 +20,7 @@ export function loadState(): PersistedState | null {
     return {
       sheets: data.sheets,
       sheetOrder: data.sheetOrder,
+      config: data.config,
       namedRanges: data.namedRanges ?? {},
       tables: data.tables ?? {},
       locale: data.locale,

@@ -32,6 +32,7 @@ function createBenchmarkEngine(sheet: Worksheet): { engine: SpreadsheetEngine; s
   engine.replaceDocument({
     sheets: { [sheet.id]: sheet },
     sheetOrder: [sheet.id],
+    config: { rows: 20, cols: 10 },
     namedRanges: {},
     tables: {},
   });

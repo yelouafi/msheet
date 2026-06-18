@@ -53,6 +53,7 @@ function createBenchmarkEngine(
   engine.replaceDocument({
     sheets: { [sheet.id]: sheet },
     sheetOrder: [sheet.id],
+    config: { rows, cols },
     namedRanges: {},
     tables: {},
   });

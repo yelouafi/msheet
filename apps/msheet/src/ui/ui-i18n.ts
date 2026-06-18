@@ -126,6 +126,11 @@ export type UiMessageKey =
   | "toolbar.pasteSpecial.formats"
   | "toolbar.pasteSpecial.formulas"
   | "toolbar.pasteSpecial.columnWidths"
+  | "toolbar.importDelimitedText"
+  | "toolbar.importDelimitedTextError"
+  | "toolbar.importDelimitedTextInvalid"
+  | "toolbar.exportCsv"
+  | "toolbar.exportTsv"
   | "toolbar.find"
   | "toolbar.currencyFormat"
   | "toolbar.percentFormat"
@@ -684,6 +689,11 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "toolbar.pasteSpecial.formats": "Formats",
     "toolbar.pasteSpecial.formulas": "Formulas",
     "toolbar.pasteSpecial.columnWidths": "Column widths",
+    "toolbar.importDelimitedText": "Import CSV/TSV",
+    "toolbar.importDelimitedTextError": "Could not import file.",
+    "toolbar.importDelimitedTextInvalid": "Invalid delimited text.",
+    "toolbar.exportCsv": "Export CSV",
+    "toolbar.exportTsv": "Export TSV",
     "toolbar.find": "Find",
     "toolbar.currencyFormat": "Currency format",
     "toolbar.percentFormat": "Percent format",
@@ -1239,6 +1249,11 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "toolbar.pasteSpecial.formats": "Formats",
     "toolbar.pasteSpecial.formulas": "Formules",
     "toolbar.pasteSpecial.columnWidths": "Largeurs de colonnes",
+    "toolbar.importDelimitedText": "Importer CSV/TSV",
+    "toolbar.importDelimitedTextError": "Impossible d'importer le fichier.",
+    "toolbar.importDelimitedTextInvalid": "Texte délimité non valide.",
+    "toolbar.exportCsv": "Exporter CSV",
+    "toolbar.exportTsv": "Exporter TSV",
     "toolbar.find": "Rechercher",
     "toolbar.currencyFormat": "Format monétaire",
     "toolbar.percentFormat": "Format pourcentage",

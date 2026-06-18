@@ -1,0 +1,170 @@
+export type DelimitedTextDelimiter = "," | "\t";
+
+export interface DelimitedTextParseOptions {
+  delimiter: DelimitedTextDelimiter;
+}
+
+export interface DelimitedTextSerializeOptions {
+  delimiter: DelimitedTextDelimiter;
+  lineEnding?: "\n" | "\r\n";
+}
+
+export type DelimitedTextParseErrorCode = "unterminatedQuotedField";
+
+export class DelimitedTextParseError extends Error {
+  constructor(
+    readonly code: DelimitedTextParseErrorCode,
+    readonly offset: number,
+  ) {
+    super(getDelimitedTextParseErrorMessage(code));
+    this.name = "DelimitedTextParseError";
+  }
+}
+
+function getDelimitedTextParseErrorMessage(code: DelimitedTextParseErrorCode): string {
+  switch (code) {
+    case "unterminatedQuotedField":
+      return "The selected delimited text contains an unterminated quoted field.";
+  }
+}
+
+function readLineBreak(text: string, index: number): { nextIndex: number } | null {
+  const char = text[index];
+  if (char === "\n") return { nextIndex: index + 1 };
+  if (char !== "\r") return null;
+  return { nextIndex: text[index + 1] === "\n" ? index + 2 : index + 1 };
+}
+
+export function parseDelimitedText(
+  text: string,
+  options: DelimitedTextParseOptions,
+): string[][] {
+  if (text.length === 0) return [];
+
+  const rows: string[][] = [];
+  let row: string[] = [];
+  let field = "";
+  let quoteState: "none" | "open" | "closed" = "none";
+  let index = 0;
+  let lastTokenWasRecordBreak = false;
+
+  const pushField = () => {
+    row.push(field);
+    field = "";
+    quoteState = "none";
+  };
+
+  const pushRow = () => {
+    pushField();
+    rows.push(row);
+    row = [];
+  };
+
+  while (index < text.length) {
+    const lineBreak = readLineBreak(text, index);
+    if (lineBreak) {
+      if (quoteState === "open") {
+        field += "\n";
+      } else {
+        pushRow();
+        lastTokenWasRecordBreak = true;
+      }
+      index = lineBreak.nextIndex;
+      continue;
+    }
+
+    const char = text[index];
+    lastTokenWasRecordBreak = false;
+
+    if (char === "\"") {
+      if (quoteState === "open") {
+        if (text[index + 1] === "\"") {
+          field += "\"";
+          index += 2;
+          continue;
+        }
+        quoteState = "closed";
+      } else if (quoteState === "none" && field.length === 0) {
+        quoteState = "open";
+      } else {
+        field += "\"";
+      }
+      index += 1;
+      continue;
+    }
+
+    if (char === options.delimiter && quoteState !== "open") {
+      pushField();
+      index += 1;
+      continue;
+    }
+
+    field += char;
+    index += 1;
+  }
+
+  if (quoteState === "open") {
+    throw new DelimitedTextParseError("unterminatedQuotedField", text.length);
+  }
+
+  if (!lastTokenWasRecordBreak || row.length > 0 || field.length > 0) {
+    pushField();
+    rows.push(row);
+  }
+
+  return rows;
+}
+
+function normalizeSerializedField(value: string): string {
+  return value.replace(/\r\n?/g, "\n");
+}
+
+function shouldQuoteField(
+  value: string,
+  delimiter: DelimitedTextDelimiter,
+  quoteEmptySingleField: boolean,
+): boolean {
+  return (
+    (quoteEmptySingleField && value === "")
+    || value.includes("\"")
+    || value.includes(delimiter)
+    || value.includes("\n")
+    || value.startsWith(" ")
+    || value.endsWith(" ")
+    || value.startsWith("\t")
+    || value.endsWith("\t")
+  );
+}
+
+function serializeDelimitedField(
+  value: string,
+  delimiter: DelimitedTextDelimiter,
+  quoteEmptySingleField: boolean,
+): string {
+  const normalized = normalizeSerializedField(value);
+  if (!shouldQuoteField(normalized, delimiter, quoteEmptySingleField)) {
+    return normalized;
+  }
+  return `"${normalized.replace(/"/g, "\"\"")}"`;
+}
+
+export function serializeDelimitedText(
+  rows: readonly (readonly string[])[],
+  options: DelimitedTextSerializeOptions,
+): string {
+  const lineEnding = options.lineEnding ?? "\n";
+  return rows
+    .map((row) => {
+      const fields = row.length > 0 ? row : [""];
+      const quoteEmptySingleField = fields.length === 1;
+      return fields
+        .map((value) =>
+          serializeDelimitedField(
+            value,
+            options.delimiter,
+            quoteEmptySingleField,
+          ))
+        .join(options.delimiter);
+    })
+    .join(lineEnding);
+}

@@ -29,6 +29,8 @@ import {
   IconFilterOff,
   IconFreezeRowColumn,
   IconFunction,
+  IconFileDownload,
+  IconFileUpload,
   IconLayoutAlignBottom,
   IconLayoutAlignMiddle,
   IconLayoutAlignTop,
@@ -172,6 +174,14 @@ export function ClearFilterIcon() {
 
 export function FreezePaneIcon() {
   return <TablerToolbarIcon icon={IconFreezeRowColumn} />;
+}
+
+export function DelimitedTextImportIcon() {
+  return <TablerToolbarIcon icon={IconFileUpload} />;
+}
+
+export function DelimitedTextExportIcon() {
+  return <TablerToolbarIcon icon={IconFileDownload} />;
 }
 
 export function SearchIcon() {

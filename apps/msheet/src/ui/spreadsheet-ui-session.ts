@@ -39,7 +39,9 @@ export {
   normalizeDocumentColor,
   normalizeSpreadsheetTableStyleOptions,
   parseBorderEdgeKey,
+  parseDelimitedText,
   stepDisplayFormatDecimalPlaces,
+  DelimitedTextParseError,
 } from "@msheet/session";
 
 export type {
@@ -68,9 +70,18 @@ export type {
   ConditionalFormatFormulaOperand,
   ConditionalFormatNumberOperand,
   ConditionalFormatRule,
+  DelimitedTextDelimiter,
+  DelimitedTextParseErrorCode,
+  DelimitedTextParseOptions,
+  DelimitedTextSerializeOptions,
   SpreadsheetConditionalFormatPanelFormatSettings,
   SpreadsheetConditionalFormatPanelViewModel,
   SpreadsheetConditionalFormatRuleCommand,
+  SpreadsheetDelimitedTextExportOptions,
+  SpreadsheetDelimitedTextExportResult,
+  SpreadsheetDelimitedTextImportOptions,
+  SpreadsheetDelimitedTextImportResult,
+  SpreadsheetDelimitedTextSessionApi,
   ConditionalFormatTextOperator,
   ConditionalFormatTextOperand,
   SpreadsheetCustomColorCommand,

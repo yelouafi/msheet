@@ -9068,4 +9068,104 @@ describe("Spreadsheet DOM interactions", () => {
       expect(hello?.y).toBe(yyy?.y);
     });
   });
+
+  it("imports CSV files through the toolbar and reports invalid delimited text", async () => {
+    const { container } = render(<Spreadsheet />);
+    const input = within(container).getByTestId("delimited-text-file-input") as HTMLInputElement;
+    const extraRows = Array.from({ length: 18 }, (_, rowOffset) =>
+      Array.from({ length: 11 }, (_, colOffset) => `R${rowOffset + 4}C${colOffset + 1}`).join(",")
+    ).join("\n");
+    const csvFile = new File([
+      `Name,Note\n\"Ada\",\"hello, \"\"world\"\"\"\nLinus,\"line 1\nline 2\"\n${extraRows}`,
+    ], "sales.csv", { type: "text/csv" });
+
+    fireEvent.change(input, { target: { files: [csvFile] } });
+
+    await waitFor(() => {
+      const state = getSpreadsheetStoreDebugSnapshot();
+      expect(state.sheets[state.activeSheetId]?.name).toBe("sales");
+      expect(getCellData(state.activeSheetId, 0, 0)?.input).toBe("Name");
+      expect(getCellData(state.activeSheetId, 1, 1)?.input).toBe("hello, \"world\"");
+      expect(getCellData(state.activeSheetId, 2, 1)?.input).toBe("line 1\nline 2");
+      expect(state.config).toEqual({ rows: 21, cols: 11 });
+      expect(getCellData(state.activeSheetId, 20, 10)?.input).toBe("R21C11");
+    });
+
+    const invalidFile = new File(["\"unterminated"], "broken.csv", { type: "text/csv" });
+    fireEvent.change(input, { target: { files: [invalidFile] } });
+
+    await waitFor(() => {
+      expect(within(container).getByTestId("delimited-text-import-error").textContent)
+        .toBe("Invalid delimited text.");
+    });
+  });
+
+  it("exports the active sheet as CSV or TSV downloads using displayed values", async () => {
+    const objectUrls = new Map<string, Blob>();
+    const originalCreateObjectUrl = URL.createObjectURL;
+    const originalRevokeObjectUrl = URL.revokeObjectURL;
+    const createObjectURL = vi.fn((blob: Blob) => {
+      const url = `blob:test-${objectUrls.size}`;
+      objectUrls.set(url, blob);
+      return url;
+    });
+    const revokeObjectURL = vi.fn();
+    Object.defineProperty(URL, "createObjectURL", {
+      configurable: true,
+      value: createObjectURL,
+    });
+    Object.defineProperty(URL, "revokeObjectURL", {
+      configurable: true,
+      value: revokeObjectURL,
+    });
+    const clickedDownloads: Array<{ download: string; href: string }> = [];
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function click(
+      this: HTMLAnchorElement,
+    ) {
+      clickedDownloads.push({
+        download: this.download,
+        href: this.href,
+      });
+    });
+
+    try {
+      const user = userEvent.setup();
+      const { container } = render(<Spreadsheet />);
+
+      act(() => {
+        setCellInput(0, 0, "10");
+        setCellInput(0, 1, "=A1*2");
+        setCellInput(1, 0, "hello, \"world\"");
+      });
+
+      await user.click(within(container).getByRole("button", { name: "Export CSV" }));
+      await user.click(within(container).getByRole("button", { name: "Export TSV" }));
+
+      expect(clickedDownloads).toEqual([
+        { download: "Sheet1.csv", href: "blob:test-0" },
+        { download: "Sheet1.tsv", href: "blob:test-1" },
+      ]);
+      const csvBlob = objectUrls.get("blob:test-0");
+      const tsvBlob = objectUrls.get("blob:test-1");
+      expect(csvBlob).toBeInstanceOf(Blob);
+      expect(tsvBlob).toBeInstanceOf(Blob);
+      await expect(csvBlob!.text()).resolves.toBe(
+        "10,20\n\"hello, \"\"world\"\"\",",
+      );
+      await expect(tsvBlob!.text()).resolves.toBe(
+        "10\t20\n\"hello, \"\"world\"\"\"\t",
+      );
+      expect(revokeObjectURL).toHaveBeenCalledWith("blob:test-0");
+      expect(revokeObjectURL).toHaveBeenCalledWith("blob:test-1");
+    } finally {
+      Object.defineProperty(URL, "createObjectURL", {
+        configurable: true,
+        value: originalCreateObjectUrl,
+      });
+      Object.defineProperty(URL, "revokeObjectURL", {
+        configurable: true,
+        value: originalRevokeObjectUrl,
+      });
+    }
+  });
 });
