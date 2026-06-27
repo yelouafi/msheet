@@ -34,22 +34,22 @@ export function ChartEditorPanel() {
     useState<SpreadsheetChartEditorReadModel | null>(null);
   const [titleDraft, setTitleDraft] = useState("");
   const [sourceDraft, setSourceDraft] = useState("");
-  const [sourceInputActive, setSourceInputActive] = useState(false);
+  const [sourcePickerOpen, setSourcePickerOpen] = useState(false);
   const [sourceInvalid, setSourceInvalid] = useState(false);
   const [rangePicking, setRangePicking] = useState(false);
   const selectionBaselineRef = useRef<string | null>(null);
-  const activeViewModel = viewModel ?? (sourceInputActive ? lastViewModel : null);
+  const activeViewModel = viewModel ?? (sourcePickerOpen ? lastViewModel : null);
 
   useEffect(() => {
     if (!viewModel) return;
     setLastViewModel(viewModel);
     setTitleDraft(viewModel.title);
-    if (!sourceInputActive) {
+    if (!sourcePickerOpen) {
       setSourceDraft(viewModel.sourceRangeText);
       setSourceInvalid(false);
     }
   }, [
-    sourceInputActive,
+    sourcePickerOpen,
     viewModel,
   ]);
 
@@ -60,10 +60,10 @@ export function ChartEditorPanel() {
     }
 
     const draftRange = actions.parseSourceRangeText(sourceDraft);
-    const highlightRange = sourceInputActive
-      ? draftRange ?? activeViewModel.sourceRange
+    const highlightRange = sourcePickerOpen
+      ? draftRange
       : activeViewModel.sourceRange;
-    const lineStyle = sourceInputActive && draftRange
+    const lineStyle = sourcePickerOpen
       ? "dashed"
       : "solid";
     actions.setSourceHighlight(
@@ -78,12 +78,12 @@ export function ChartEditorPanel() {
     actions,
     activeViewModel?.sourceRange,
     activeViewModel?.sourceSheetId,
-    sourceInputActive,
+    sourcePickerOpen,
     sourceDraft,
   ]);
 
   useEffect(() => {
-    if (!sourceInputActive || !activeViewModel) return;
+    if (!sourcePickerOpen || !activeViewModel) return;
     if (selection.activeSheetId !== activeViewModel.activeSheetId) return;
     if (selection.selectionRanges.length !== 1) return;
 
@@ -101,7 +101,7 @@ export function ChartEditorPanel() {
     actions,
     activeViewModel?.activeSheetId,
     selection,
-    sourceInputActive,
+    sourcePickerOpen,
   ]);
 
   if (!activeViewModel) return null;
@@ -111,13 +111,13 @@ export function ChartEditorPanel() {
       actions.setTitle(activeViewModel.objectId, titleDraft);
     }
   };
-  const finishSourceEdit = () => {
+  const finishSourcePicker = () => {
     selectionBaselineRef.current = null;
     setRangePicking(false);
-    setSourceInputActive(false);
+    setSourcePickerOpen(false);
     setSourceInvalid(false);
   };
-  const applySourceRange = () => {
+  const saveSourceRange = () => {
     const range = actions.parseSourceRangeText(sourceDraft);
     if (!range) {
       setSourceInvalid(true);
@@ -128,14 +128,14 @@ export function ChartEditorPanel() {
     if (applied) {
       actions.selectObject(activeViewModel.objectId);
       setSourceDraft(actions.formatSourceRange(range));
-      finishSourceEdit();
+      finishSourcePicker();
     }
     return applied;
   };
   const cancelSourceRange = () => {
     actions.selectObject(activeViewModel.objectId);
     setSourceDraft(activeViewModel.sourceRangeText);
-    finishSourceEdit();
+    finishSourcePicker();
   };
   const closePanel = (event: MouseEvent<HTMLButtonElement>) => {
     actions.clearSourceHighlight();
@@ -150,7 +150,7 @@ export function ChartEditorPanel() {
   const handleSourceRangeKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
     if (event.key === "Enter") {
       event.preventDefault();
-      if (applySourceRange()) {
+      if (saveSourceRange()) {
         event.currentTarget.blur();
       }
       return;
@@ -164,16 +164,19 @@ export function ChartEditorPanel() {
   const sourceRangeInputClass = `h-8 rounded-md border px-2 text-[13px] text-gray-900 outline-none focus:ring-2 ${
     sourceInvalid
       ? "border-red-400 focus:border-red-500 focus:ring-red-100"
-      : sourceInputActive || rangePicking
+      : sourcePickerOpen || rangePicking
         ? "border-blue-500 focus:border-blue-600 focus:ring-blue-600/20"
         : "border-gray-300 focus:border-blue-600 focus:ring-blue-600/20"
   }`;
-  const activateSourceRangeInput = () => {
+  const openSourcePicker = () => {
+    setLastViewModel(activeViewModel);
+    setSourceDraft(activeViewModel.sourceRangeText);
     selectionBaselineRef.current = getSelectionSnapshotKey(
       selection.activeSheetId,
       selection.selectionRanges,
     );
-    setSourceInputActive(true);
+    setSourcePickerOpen(true);
+    setRangePicking(false);
     setSourceInvalid(false);
   };
 
@@ -217,47 +220,25 @@ export function ChartEditorPanel() {
           <span className="text-[12px] font-medium text-gray-700">
             {t("chartEditor.dataRange")}
           </span>
-          <input
-            type="text"
-            aria-invalid={sourceInvalid}
-            className={sourceRangeInputClass}
-            data-range-picking={rangePicking ? "true" : "false"}
-            data-source-active={sourceInputActive ? "true" : "false"}
-            data-testid="chart-editor-source-range-input"
-            value={sourceDraft}
-            onChange={(event) => {
-              setSourceDraft(event.target.value);
-              setSourceInvalid(false);
-            }}
-            onFocus={activateSourceRangeInput}
-            onClick={activateSourceRangeInput}
-            onKeyDown={handleSourceRangeKeyDown}
-          />
-          {sourceInputActive ? (
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                className="h-7 rounded-md border border-blue-600 bg-blue-600 px-2.5 text-[12px] font-medium text-white hover:bg-blue-700"
-                data-testid="chart-editor-source-apply"
-                onClick={applySourceRange}
-              >
-                {t("chartEditor.applyDataRange")}
-              </button>
-              <button
-                type="button"
-                className="h-7 rounded-md border border-gray-300 bg-white px-2.5 text-[12px] font-medium text-gray-700 hover:bg-gray-50"
-                data-testid="chart-editor-source-cancel"
-                onClick={cancelSourceRange}
-              >
-                {t("chartEditor.cancelDataRange")}
-              </button>
-            </div>
-          ) : null}
-          {sourceInvalid ? (
-            <span className="text-[11px] font-medium text-red-600">
-              {t("chartEditor.invalidDataRange")}
-            </span>
-          ) : null}
+          <div className="flex items-center gap-2">
+            <input
+              type="text"
+              readOnly
+              aria-readonly="true"
+              className="h-8 min-w-0 flex-1 rounded-md border border-gray-300 bg-gray-50 px-2 text-[13px] text-gray-900 outline-none"
+              data-testid="chart-editor-source-range-input"
+              value={activeViewModel.sourceRangeText}
+            />
+            <button
+              type="button"
+              aria-haspopup="dialog"
+              className="h-8 rounded-md border border-gray-300 bg-white px-2.5 text-[12px] font-medium text-gray-700 hover:bg-gray-50"
+              data-testid="chart-editor-source-change"
+              onClick={openSourcePicker}
+            >
+              {t("chartEditor.changeDataRange")}
+            </button>
+          </div>
         </label>
 
         <section className="flex flex-col gap-2" aria-label={t("chartEditor.sourceOrientation")}>
@@ -316,6 +297,62 @@ export function ChartEditorPanel() {
           </div>
         </dl>
       </div>
+      {sourcePickerOpen ? (
+        <div className="pointer-events-none fixed inset-0 z-50 flex items-start justify-center px-4 pt-16">
+          <section
+            role="dialog"
+            aria-label={t("chartEditor.dataRangeDialogLabel")}
+            className="pointer-events-auto flex w-full max-w-[360px] flex-col gap-3 rounded-xl border border-gray-200 bg-white p-4 shadow-[0_20px_48px_rgba(15,23,42,0.22)]"
+            data-testid="chart-editor-source-dialog"
+          >
+            <div className="text-[14px] font-semibold text-gray-900">
+              {t("chartEditor.dataRangeDialogLabel")}
+            </div>
+            <label className="flex flex-col gap-1.5">
+              <span className="text-[12px] font-medium text-gray-700">
+                {t("chartEditor.dataRange")}
+              </span>
+              <input
+                type="text"
+                aria-invalid={sourceInvalid}
+                className={sourceRangeInputClass}
+                data-range-picking={rangePicking ? "true" : "false"}
+                data-source-active={sourcePickerOpen ? "true" : "false"}
+                data-testid="chart-editor-source-picker-input"
+                value={sourceDraft}
+                onChange={(event) => {
+                  setSourceDraft(event.target.value);
+                  setSourceInvalid(false);
+                }}
+                onKeyDown={handleSourceRangeKeyDown}
+              />
+              {sourceInvalid ? (
+                <span className="text-[11px] font-medium text-red-600">
+                  {t("chartEditor.invalidDataRange")}
+                </span>
+              ) : null}
+            </label>
+            <div className="flex items-center justify-end gap-2 pt-1">
+              <button
+                type="button"
+                className="h-8 rounded-md border border-gray-300 bg-white px-3 text-[12px] font-medium text-gray-700 hover:bg-gray-50"
+                data-testid="chart-editor-source-cancel"
+                onClick={cancelSourceRange}
+              >
+                {t("chartEditor.cancelDataRange")}
+              </button>
+              <button
+                type="button"
+                className="h-8 rounded-md border border-blue-600 bg-blue-600 px-3 text-[12px] font-medium text-white hover:bg-blue-700"
+                data-testid="chart-editor-source-save"
+                onClick={saveSourceRange}
+              >
+                {t("chartEditor.saveDataRange")}
+              </button>
+            </div>
+          </section>
+        </div>
+      ) : null}
     </aside>
   );
 }

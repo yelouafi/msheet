@@ -294,7 +294,9 @@ export type UiMessageKey =
   | "chartEditor.close"
   | "chartEditor.chartTitle"
   | "chartEditor.dataRange"
-  | "chartEditor.applyDataRange"
+  | "chartEditor.changeDataRange"
+  | "chartEditor.dataRangeDialogLabel"
+  | "chartEditor.saveDataRange"
   | "chartEditor.cancelDataRange"
   | "chartEditor.invalidDataRange"
   | "chartEditor.sourceOrientation"
@@ -875,7 +877,9 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "chartEditor.close": "Close",
     "chartEditor.chartTitle": "Chart title",
     "chartEditor.dataRange": "Data range",
-    "chartEditor.applyDataRange": "Apply",
+    "chartEditor.changeDataRange": "Change",
+    "chartEditor.dataRangeDialogLabel": "Select data range",
+    "chartEditor.saveDataRange": "Save",
     "chartEditor.cancelDataRange": "Cancel",
     "chartEditor.invalidDataRange": "Enter one valid range.",
     "chartEditor.sourceOrientation": "Data orientation",
@@ -1453,7 +1457,9 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "chartEditor.close": "Fermer",
     "chartEditor.chartTitle": "Titre du graphique",
     "chartEditor.dataRange": "Plage de données",
-    "chartEditor.applyDataRange": "Appliquer",
+    "chartEditor.changeDataRange": "Modifier",
+    "chartEditor.dataRangeDialogLabel": "Sélectionner la plage de données",
+    "chartEditor.saveDataRange": "Enregistrer",
     "chartEditor.cancelDataRange": "Annuler",
     "chartEditor.invalidDataRange": "Saisissez une seule plage valide.",
     "chartEditor.sourceOrientation": "Orientation des données",

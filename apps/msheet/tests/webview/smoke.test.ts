@@ -600,15 +600,29 @@ test("inserts and manages chart sheet objects in a real browser", async () => {
       "2",
     );
 
-    await setTextInputByTestId(view, "chart-editor-source-range-input", "A1; B1");
+    await waitForExpression(
+      view,
+      `(() => {
+        const input = document.querySelector('[data-testid="chart-editor-source-range-input"]');
+        return input instanceof HTMLInputElement ? String(input.readOnly) : '';
+      })()`,
+      "true",
+    );
+    await view.click('[data-testid="chart-editor-source-change"]');
+    await waitForExpression(
+      view,
+      `String(!!document.querySelector('[data-testid="chart-editor-source-dialog"]'))`,
+      "true",
+    );
+    await setTextInputByTestId(view, "chart-editor-source-picker-input", "A1; B1");
     await pressKey(view, "Enter");
     await waitForExpression(
       view,
-      `document.querySelector('[data-testid="chart-editor-source-range-input"]')?.getAttribute('aria-invalid') ?? ''`,
+      `document.querySelector('[data-testid="chart-editor-source-picker-input"]')?.getAttribute('aria-invalid') ?? ''`,
       "true",
     );
-    await setTextInputByTestId(view, "chart-editor-source-range-input", "A1:B3");
-    await pressKey(view, "Enter");
+    await setTextInputByTestId(view, "chart-editor-source-picker-input", "A1:B3");
+    await view.click('[data-testid="chart-editor-source-save"]');
     await waitForExpression(
       view,
       `(() => {
@@ -664,10 +678,10 @@ test("inserts and manages chart sheet objects in a real browser", async () => {
       "rows",
     );
 
-    await view.click('[data-testid="chart-editor-source-range-input"]');
+    await view.click('[data-testid="chart-editor-source-change"]');
     await waitForExpression(
       view,
-      `document.querySelector('[data-testid="chart-editor-source-range-input"]')?.getAttribute('data-source-active') ?? ''`,
+      `document.querySelector('[data-testid="chart-editor-source-picker-input"]')?.getAttribute('data-source-active') ?? ''`,
       "true",
     );
     await view.evaluate(`new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))`);
@@ -675,7 +689,7 @@ test("inserts and manages chart sheet objects in a real browser", async () => {
     await waitForExpression(
       view,
       `(() => {
-        const input = document.querySelector('[data-testid="chart-editor-source-range-input"]');
+        const input = document.querySelector('[data-testid="chart-editor-source-picker-input"]');
         return input instanceof HTMLInputElement ? input.value : '';
       })()`,
       "A1:C2",
@@ -709,24 +723,24 @@ test("inserts and manages chart sheet objects in a real browser", async () => {
       "A1:B3",
     );
 
-    await setSelection(view, 0, 0, 2, 1);
-    await view.click('[data-testid="chart-editor-source-range-input"]');
+    await view.click('[data-testid="chart-editor-source-change"]');
     await waitForExpression(
       view,
-      `document.querySelector('[data-testid="chart-editor-source-range-input"]')?.getAttribute('data-source-active') ?? ''`,
+      `document.querySelector('[data-testid="chart-editor-source-picker-input"]')?.getAttribute('data-source-active') ?? ''`,
       "true",
     );
     await view.evaluate(`new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))`);
+    await setSelection(view, 0, 0, 2, 1);
     await setSelection(view, 0, 0, 1, 2);
     await waitForExpression(
       view,
       `(() => {
-        const input = document.querySelector('[data-testid="chart-editor-source-range-input"]');
+        const input = document.querySelector('[data-testid="chart-editor-source-picker-input"]');
         return input instanceof HTMLInputElement ? input.value : '';
       })()`,
       "A1:C2",
     );
-    await view.click('[data-testid="chart-editor-source-apply"]');
+    await view.click('[data-testid="chart-editor-source-save"]');
     await waitForExpression(
       view,
       `document.querySelector('[data-testid="chart-category-sheet-object-1-1"]')?.textContent ?? ''`,
