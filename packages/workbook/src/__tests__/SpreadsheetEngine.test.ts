@@ -318,6 +318,55 @@ describe("SpreadsheetEngine workbook package", () => {
     });
   });
 
+  it("resolves range-backed chart data from current cells", () => {
+    const engine = createWorkbook();
+    const sheetId = firstSheetId(engine);
+
+    engine.setCellInput(sheetId, 0, 0, "Month");
+    engine.setCellInput(sheetId, 0, 1, "Revenue");
+    engine.setCellInput(sheetId, 0, 2, "Cost");
+    engine.setCellInput(sheetId, 1, 0, "Jan");
+    engine.setCellInput(sheetId, 1, 1, "10");
+    engine.setCellInput(sheetId, 1, 2, "4");
+    engine.setCellInput(sheetId, 2, 0, "Feb");
+    engine.setCellInput(sheetId, 2, 1, "15");
+    engine.setCellInput(sheetId, 2, 2, "6");
+
+    const object = engine.createChartSheetObject(sheetId, {
+      anchor: { cell: { row: 0, col: 4 } },
+      chart: {
+        source: {
+          kind: "range",
+          sheetId,
+          range: {
+            start: { row: 0, col: 0 },
+            end: { row: 2, col: 2 },
+          },
+          orientation: "columns",
+        },
+        type: "column",
+      },
+    });
+
+    expect(object?.chart?.source).toMatchObject({
+      kind: "range",
+      sheetId,
+      orientation: "columns",
+    });
+    expect(engine.getResolvedChartData(object!.id)).toEqual({
+      categories: ["Jan", "Feb"],
+      source: object!.chart!.source,
+      series: [
+        { name: "Revenue", values: [10, 15] },
+        { name: "Cost", values: [4, 6] },
+      ],
+    });
+
+    engine.setCellInput(sheetId, 2, 1, "24");
+
+    expect(engine.getResolvedChartData(object!.id)?.series[0]?.values).toEqual([10, 24]);
+  });
+
   it("moves chart sheet object anchors through structural edits", () => {
     const engine = createWorkbook();
     const sheetId = firstSheetId(engine);
@@ -333,6 +382,41 @@ describe("SpreadsheetEngine workbook package", () => {
 
     expect(engine.deleteRows(sheetId, 6)).toBe(true);
     expect(engine.getSheetObject(object!.id)).toBeUndefined();
+  });
+
+  it("moves range-backed chart sources through structural edits", () => {
+    const engine = createWorkbook();
+    const sheetId = firstSheetId(engine);
+    const object = engine.createChartSheetObject(sheetId, {
+      anchor: { cell: { row: 0, col: 4 } },
+      chart: {
+        source: {
+          kind: "range",
+          sheetId,
+          range: {
+            start: { row: 1, col: 1 },
+            end: { row: 3, col: 2 },
+          },
+          orientation: "columns",
+        },
+      },
+    });
+
+    expect(engine.insertRows(sheetId, 0)).toBe(true);
+    expect(engine.getSheetObject(object!.id)?.chart?.source).toMatchObject({
+      range: {
+        start: { row: 2, col: 1 },
+        end: { row: 4, col: 2 },
+      },
+    });
+
+    expect(engine.deleteColumns(sheetId, 1)).toBe(true);
+    expect(engine.getSheetObject(object!.id)?.chart?.source).toMatchObject({
+      range: {
+        start: { row: 2, col: 1 },
+        end: { row: 4, col: 1 },
+      },
+    });
   });
 
   it("finds cells by formula text or displayed value with Excel options", () => {

@@ -6,6 +6,7 @@ interface UseCellEditorEventHandlersOptions {
   keyboardActions: EditorKeyboardActions;
   onEditorBlur: () => void;
   onHandledEditorKey: () => void;
+  onReturnFocusToGrid: (restoreFrom?: HTMLElement | null) => void;
   onUnhandledEditorKey: () => void;
 }
 
@@ -14,6 +15,7 @@ export function useCellEditorEventHandlers({
   keyboardActions,
   onEditorBlur,
   onHandledEditorKey,
+  onReturnFocusToGrid,
   onUnhandledEditorKey,
 }: UseCellEditorEventHandlersOptions): {
   onBlur: () => void;
@@ -34,13 +36,25 @@ export function useCellEditorEventHandlers({
       alt: event.altKey,
     }, "cell")) {
       onHandledEditorKey();
+      if (
+        event.key === "Escape"
+        || event.key === "Tab"
+        || (
+          event.key === "Enter"
+          && !event.altKey
+          && !event.ctrlKey
+          && !event.metaKey
+        )
+      ) {
+        onReturnFocusToGrid(event.currentTarget);
+      }
       event.preventDefault();
       event.stopPropagation();
       return;
     }
 
     onUnhandledEditorKey();
-  }, [keyboardActions, onHandledEditorKey, onUnhandledEditorKey]);
+  }, [keyboardActions, onHandledEditorKey, onReturnFocusToGrid, onUnhandledEditorKey]);
 
   const onBlur = useCallback(() => {
     onEditorBlur();

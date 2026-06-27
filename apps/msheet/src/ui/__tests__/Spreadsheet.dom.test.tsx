@@ -6,6 +6,7 @@ import userEvent from "@testing-library/user-event";
 import { Profiler } from "react";
 import { Spreadsheet } from "../Spreadsheet";
 import { ConditionalFormatPanel } from "../ConditionalFormatPanel";
+import { startEditing as startEditingFromUi } from "../spreadsheet-editor-actions";
 import { initializeSpreadsheetStore, resetSpreadsheetStore } from "../../store/spreadsheet-store";
 import { getSpreadsheetStoreDebugSnapshot } from "../../../tests/spreadsheet-store-debug";
 import {
@@ -4104,6 +4105,38 @@ describe("Spreadsheet DOM interactions", () => {
     });
   });
 
+  it("returns focus to the grid after committing or cancelling in-cell edits", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+    const grid = getGrid(container);
+
+    grid.focus();
+    await user.keyboard("value{Enter}");
+
+    await waitFor(() => {
+      expect(within(grid).queryByLabelText("Cell editor")).toBeNull();
+      expect(document.activeElement).toBe(grid);
+      expect(getSpreadsheetStoreDebugSnapshot().selection.activeCell).toEqual({ row: 1, col: 0 });
+    });
+
+    await user.keyboard("{ArrowRight}");
+    await waitFor(() => {
+      expect(getSpreadsheetStoreDebugSnapshot().selection.activeCell).toEqual({ row: 1, col: 1 });
+    });
+
+    await user.keyboard("draft{Escape}");
+    await waitFor(() => {
+      expect(within(grid).queryByLabelText("Cell editor")).toBeNull();
+      expect(document.activeElement).toBe(grid);
+      expect(getSpreadsheetStoreDebugSnapshot().selection.activeCell).toEqual({ row: 1, col: 1 });
+    });
+
+    await user.keyboard("{ArrowDown}");
+    await waitFor(() => {
+      expect(getSpreadsheetStoreDebugSnapshot().selection.activeCell).toEqual({ row: 2, col: 1 });
+    });
+  });
+
   it("supports multiline formula-bar edits with Ctrl+Enter", async () => {
     const user = userEvent.setup();
     const { container } = render(<Spreadsheet />);
@@ -4698,32 +4731,34 @@ describe("Spreadsheet DOM interactions", () => {
   });
 
   it("shrinks a previously auto-expanded multiline row back to its base height", async () => {
-    const user = userEvent.setup();
     const { container } = render(<Spreadsheet />);
     const grid = getGrid(container);
 
-    (grid as HTMLDivElement).focus();
-    await user.keyboard("hello");
-
-    let editor = within(grid).getByLabelText("Cell editor") as HTMLTextAreaElement;
-    fireEvent.keyDown(editor, { key: "Enter", altKey: true });
-
-    await waitFor(() => {
-      expect((within(grid).getByLabelText("Cell editor") as HTMLTextAreaElement).value).toBe("hello\n");
+    act(() => {
+      setActiveCell({ row: 0, col: 0 });
+      startEditingFromUi("hello\nworld");
+      setEditorSelection(11, 11);
     });
 
-    await user.keyboard("world");
-    await user.keyboard("{Enter}");
+    let editor = await within(grid).findByLabelText("Cell editor") as HTMLTextAreaElement;
+    expect(editor.value).toBe("hello\nworld");
+    act(() => {
+      commitEdit();
+    });
 
     await waitFor(() => {
       expect(getActiveSheet().rowHeights[0]).toBe(44);
     });
 
-    clickCell(container, 0, 0);
-    await user.keyboard("x");
-    editor = within(grid).getByLabelText("Cell editor") as HTMLTextAreaElement;
+    act(() => {
+      setActiveCell({ row: 0, col: 0 });
+      startEditingFromUi("x");
+    });
+    editor = await within(grid).findByLabelText("Cell editor") as HTMLTextAreaElement;
     expect(editor.value).toBe("x");
-    await user.keyboard("{Enter}");
+    act(() => {
+      commitEdit();
+    });
 
     await waitFor(() => {
       expect(getActiveSheet().rowHeights[0]).toBe(DEFAULT_ROW_HEIGHT);
@@ -4731,36 +4766,35 @@ describe("Spreadsheet DOM interactions", () => {
   });
 
   it("shrinks a previously auto-expanded multiline row back to a manual base height", async () => {
-    const user = userEvent.setup();
     const { container } = render(<Spreadsheet />);
     const grid = getGrid(container);
 
     act(() => {
       setRowHeight(0, 40);
+      setActiveCell({ row: 0, col: 0 });
+      startEditingFromUi("hello\nworld");
+      setEditorSelection(11, 11);
     });
 
-    clickCell(container, 0, 0);
-    await user.keyboard("hello");
-
-    let editor = within(grid).getByLabelText("Cell editor") as HTMLTextAreaElement;
-    fireEvent.keyDown(editor, { key: "Enter", altKey: true });
-
-    await waitFor(() => {
-      expect((within(grid).getByLabelText("Cell editor") as HTMLTextAreaElement).value).toBe("hello\n");
+    let editor = await within(grid).findByLabelText("Cell editor") as HTMLTextAreaElement;
+    expect(editor.value).toBe("hello\nworld");
+    act(() => {
+      commitEdit();
     });
-
-    await user.keyboard("world");
-    await user.keyboard("{Enter}");
 
     await waitFor(() => {
       expect(getActiveSheet().rowHeights[0]).toBe(60);
     });
 
-    clickCell(container, 0, 0);
-    await user.keyboard("x");
-    editor = within(grid).getByLabelText("Cell editor") as HTMLTextAreaElement;
+    act(() => {
+      setActiveCell({ row: 0, col: 0 });
+      startEditingFromUi("x");
+    });
+    editor = await within(grid).findByLabelText("Cell editor") as HTMLTextAreaElement;
     expect(editor.value).toBe("x");
-    await user.keyboard("{Enter}");
+    act(() => {
+      commitEdit();
+    });
 
     await waitFor(() => {
       expect(getActiveSheet().rowHeights[0]).toBe(40);

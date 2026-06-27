@@ -6,7 +6,7 @@ export function useSheetObjectActions() {
   const returnFocusToGrid = useGridFocusReturn();
 
   const insertChart = useCallback(() => {
-    getSpreadsheetSessionRuntimeBinding().session.sheetObjects.createChartObject();
+    getSpreadsheetSessionRuntimeBinding().session.sheetObjects.createChartFromSelection();
     returnFocusToGrid();
   }, [returnFocusToGrid]);
 

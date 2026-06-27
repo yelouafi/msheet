@@ -36,6 +36,7 @@ interface SheetObjectDragPreview {
 }
 
 const MIN_SHEET_OBJECT_SIZE = 24;
+const CHART_COLORS = ["#4285f4", "#34a853", "#fbbc04", "#ea4335", "#7e57c2", "#00acc1"];
 
 const RESIZE_HANDLES: readonly {
   cursor: string;
@@ -199,14 +200,7 @@ function SheetObject({
             </div>
           ) : null}
         </div>
-        <div className="flex min-h-0 flex-1 items-center justify-center bg-gradient-to-br from-slate-50 to-white">
-          <div className="flex h-[58%] w-[72%] items-end gap-3 border-b border-l border-gray-300 px-4 pb-3">
-            <div className="h-[42%] flex-1 rounded-t bg-blue-400" />
-            <div className="h-[70%] flex-1 rounded-t bg-emerald-400" />
-            <div className="h-[52%] flex-1 rounded-t bg-amber-400" />
-            <div className="h-[88%] flex-1 rounded-t bg-rose-400" />
-          </div>
-        </div>
+        <ChartObjectContent object={object} />
       </div>
       {object.selected ? (
         <>
@@ -292,4 +286,129 @@ function resolveResizeRect(
     width,
     height,
   };
+}
+
+function ChartObjectContent({ object }: { object: GridSheetObjectViewModel }) {
+  const chart = object.object.kind === "chart" ? object.object.chart : undefined;
+  const chartData = object.chartData;
+  if (!chartData || chartData.series.length === 0 || chartData.categories.length === 0) {
+    return <PlaceholderChartContent />;
+  }
+
+  return (
+    <ColumnChartContent
+      objectId={object.id}
+      title={chart?.title || object.name}
+      data={chartData}
+      showLegend={chart?.showLegend ?? true}
+    />
+  );
+}
+
+function PlaceholderChartContent() {
+  return (
+    <div className="flex min-h-0 flex-1 items-center justify-center bg-gradient-to-br from-slate-50 to-white">
+      <div className="flex h-[58%] w-[72%] items-end gap-3 border-b border-l border-gray-300 px-4 pb-3">
+        <div className="h-[42%] flex-1 rounded-t bg-blue-400" />
+        <div className="h-[70%] flex-1 rounded-t bg-emerald-400" />
+        <div className="h-[52%] flex-1 rounded-t bg-amber-400" />
+        <div className="h-[88%] flex-1 rounded-t bg-rose-400" />
+      </div>
+    </div>
+  );
+}
+
+function ColumnChartContent({
+  data,
+  objectId,
+  showLegend,
+  title,
+}: {
+  data: NonNullable<GridSheetObjectViewModel["chartData"]>;
+  objectId: string;
+  showLegend: boolean;
+  title: string;
+}) {
+  const maxValue = Math.max(
+    1,
+    ...data.series.flatMap((series) => (
+      series.values.filter((value): value is number => typeof value === "number" && Number.isFinite(value))
+    )),
+  );
+
+  return (
+    <div
+      className="flex min-h-0 flex-1 flex-col bg-white px-3 py-2"
+      data-testid={`chart-render-${objectId}`}
+    >
+      <div
+        className="truncate text-center text-[12px] font-medium text-gray-800"
+        data-testid={`chart-title-${objectId}`}
+      >
+        {title}
+      </div>
+      <div className="mt-2 flex min-h-0 flex-1 flex-col">
+        <div className="relative flex min-h-0 flex-1 items-end gap-2 border-b border-l border-gray-300 px-2 pb-1">
+          <div className="pointer-events-none absolute left-0 right-0 top-1/3 border-t border-dashed border-gray-200" />
+          <div className="pointer-events-none absolute left-0 right-0 top-2/3 border-t border-dashed border-gray-200" />
+          {data.categories.map((category, categoryIndex) => (
+            <div
+              key={`${category}:${categoryIndex}`}
+              className="flex h-full min-w-0 flex-1 items-end justify-center gap-1"
+            >
+              {data.series.map((series, seriesIndex) => {
+                const value = series.values[categoryIndex] ?? null;
+                const height = value === null
+                  ? 0
+                  : Math.max(2, Math.min(100, (Math.max(0, value) / maxValue) * 100));
+                return (
+                  <div
+                    key={`${series.name}:${seriesIndex}`}
+                    aria-label={`${series.name} ${category}: ${value ?? "blank"}`}
+                    className="min-w-[5px] flex-1 rounded-t"
+                    data-testid={`chart-bar-${objectId}-${seriesIndex}-${categoryIndex}`}
+                    data-value={value ?? ""}
+                    style={{
+                      backgroundColor: CHART_COLORS[seriesIndex % CHART_COLORS.length],
+                      height: `${height}%`,
+                    }}
+                    title={`${series.name} ${category}: ${value ?? ""}`}
+                  />
+                );
+              })}
+            </div>
+          ))}
+        </div>
+        <div className="mt-1 flex gap-2 px-2 text-[10px] text-gray-600">
+          {data.categories.map((category, categoryIndex) => (
+            <div
+              key={`${category}:${categoryIndex}`}
+              className="min-w-0 flex-1 truncate text-center"
+              data-testid={`chart-category-${objectId}-${categoryIndex}`}
+              title={category}
+            >
+              {category}
+            </div>
+          ))}
+        </div>
+      </div>
+      {showLegend && data.series.length > 1 ? (
+        <div className="mt-1 flex flex-wrap justify-center gap-x-3 gap-y-1 text-[10px] text-gray-700">
+          {data.series.map((series, seriesIndex) => (
+            <div
+              key={`${series.name}:${seriesIndex}`}
+              className="flex min-w-0 items-center gap-1"
+              data-testid={`chart-series-${objectId}-${seriesIndex}`}
+            >
+              <span
+                className="h-2 w-2 shrink-0 rounded-[2px]"
+                style={{ backgroundColor: CHART_COLORS[seriesIndex % CHART_COLORS.length] }}
+              />
+              <span className="truncate">{series.name}</span>
+            </div>
+          ))}
+        </div>
+      ) : null}
+    </div>
+  );
 }

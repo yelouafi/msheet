@@ -3,6 +3,7 @@ import type {
   SheetObject,
   SheetObjectAnchor,
 } from "./types";
+import { cloneChartSpec } from "./charts";
 
 export const DEFAULT_SHEET_OBJECT_WIDTH = 360;
 export const DEFAULT_SHEET_OBJECT_HEIGHT = 240;
@@ -64,7 +65,7 @@ export function cloneSheetObject(object: SheetObject): SheetObject {
       return {
         ...object,
         anchor: cloneSheetObjectAnchor(object.anchor),
-        ...(object.chart ? { chart: { ...object.chart } } : {}),
+        ...(object.chart ? { chart: cloneChartSpec(object.chart) } : {}),
       };
   }
 }

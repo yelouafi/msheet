@@ -94,6 +94,21 @@ describe("grid sheet overlay view model", () => {
           sheetId: "sheet-1",
           zIndex: 3,
         }],
+        resolvedChartDataByObjectId: {
+          "sheet-object-1": {
+            categories: ["Jan"],
+            series: [{ name: "Revenue", values: [10] }],
+            source: {
+              kind: "range",
+              sheetId: "sheet-1",
+              range: {
+                start: { row: 0, col: 0 },
+                end: { row: 1, col: 1 },
+              },
+              orientation: "columns",
+            },
+          },
+        },
         selectedObjectId: "sheet-object-1",
       },
       tableTotalRow: {},
@@ -189,6 +204,10 @@ describe("grid sheet overlay view model", () => {
       id: "sheet-object-1",
       kind: "sheet-object",
       name: "Chart 1",
+      chartData: {
+        categories: ["Jan"],
+        series: [{ name: "Revenue", values: [10] }],
+      },
       rect: {
         height: 80,
         width: 120,

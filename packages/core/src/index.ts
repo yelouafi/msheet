@@ -1,6 +1,7 @@
 export * from "./cell-address";
 export * from "./borders";
 export * from "./bounds";
+export * from "./charts";
 export * from "./cell-format";
 export * from "./document-colors";
 export * from "./errors";

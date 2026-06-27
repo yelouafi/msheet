@@ -1,9 +1,13 @@
 import type {
   CellCoord,
+  ChartDataSource,
+  ChartSheetObjectSpec,
+  ResolvedChartData,
   SelectionState,
   SheetObject,
   SheetObjectAnchor,
 } from "@msheet/core/types";
+import { getSelectionBounds } from "@msheet/core/selection";
 import type { SheetObjectAnchorInput } from "@msheet/core/sheet-objects";
 import type { SessionKernel } from "./session-kernel";
 
@@ -39,6 +43,7 @@ export interface SheetObjectSessionContext
 export interface SpreadsheetSheetObjectReadModel {
   activeSheetId: string;
   objects: readonly SheetObject[];
+  resolvedChartDataByObjectId: Record<string, ResolvedChartData | null>;
   selectedObjectId: string | null;
 }
 
@@ -46,6 +51,20 @@ export type SpreadsheetSheetObjectCommand =
   | {
       anchor?: SheetObjectAnchorInput;
       kind: "createChartSheetObject";
+    }
+  | {
+      anchor?: SheetObjectAnchorInput;
+      kind: "createChartFromSelection";
+    }
+  | {
+      kind: "updateChartSpec";
+      objectId: string;
+      spec: ChartSheetObjectSpec;
+    }
+  | {
+      kind: "updateChartSource";
+      objectId: string;
+      source?: ChartDataSource;
     }
   | {
       kind: "selectSheetObject";
@@ -78,6 +97,7 @@ export type SpreadsheetSheetObjectCommand =
     };
 
 export interface SpreadsheetSheetObjectSessionApi {
+  createChartFromSelection(anchor?: SheetObjectAnchorInput): SheetObject | null;
   createChartObject(anchor?: SheetObjectAnchorInput): SheetObject | null;
   deleteObject(objectId: string): boolean;
   dispatchCommand(command: unknown): boolean;
@@ -86,6 +106,8 @@ export interface SpreadsheetSheetObjectSessionApi {
   moveObject(objectId: string, deltaX: number, deltaY: number): SheetObject | null;
   resizeObject(objectId: string, width: number, height: number): SheetObject | null;
   selectObject(objectId: string | null): boolean;
+  updateChartSource(objectId: string, source: ChartDataSource | undefined): SheetObject | null;
+  updateChartSpec(objectId: string, spec: ChartSheetObjectSpec): SheetObject | null;
   updateObjectAnchor(
     objectId: string,
     anchor: SheetObjectAnchor | SheetObjectAnchorInput,
@@ -97,9 +119,18 @@ export class SheetObjectSessionFacet implements SpreadsheetSheetObjectSessionApi
 
   getReadModel(): SpreadsheetSheetObjectReadModel {
     const state = this.context.getState();
+    const objects = this.context.engine.getSheetObjects(state.activeSheetId);
     return {
       activeSheetId: state.activeSheetId,
-      objects: this.context.engine.getSheetObjects(state.activeSheetId),
+      objects,
+      resolvedChartDataByObjectId: Object.fromEntries(
+        objects.map((object) => [
+          object.id,
+          object.kind === "chart"
+            ? this.context.engine.getResolvedChartData(object.id)
+            : null,
+        ]),
+      ),
       selectedObjectId: state.selectedSheetObjectId,
     };
   }
@@ -114,6 +145,47 @@ export class SheetObjectSessionFacet implements SpreadsheetSheetObjectSessionApi
     const object = this.context.withDocumentHistoryResult(
       () => this.context.engine.createChartSheetObject(state.activeSheetId, {
         anchor: safeAnchor,
+      }),
+      (result) => result !== null,
+    );
+    if (!object) return null;
+
+    this.context.setState({
+      ...this.context.resetEditingState(object.sheetId),
+      selectedSheetObjectId: object.id,
+    });
+    return object;
+  }
+
+  createChartFromSelection(anchor?: SheetObjectAnchorInput): SheetObject | null {
+    const state = this.context.getState();
+    if (state.selection.ranges.length !== 1) return null;
+
+    const bounds = getSelectionBounds(state.selection);
+    const gridCols = this.context.engine.getState().config.cols;
+    const safeAnchor = anchor ?? {
+      cell: {
+        row: bounds.topLeft.row,
+        col: Math.min(Math.max(0, gridCols - 1), bounds.bottomRight.col + 1),
+      },
+      offsetX: 16,
+      offsetY: 12,
+    };
+    const object = this.context.withDocumentHistoryResult(
+      () => this.context.engine.createChartSheetObject(state.activeSheetId, {
+        anchor: safeAnchor,
+        chart: {
+          source: {
+            kind: "range",
+            sheetId: state.activeSheetId,
+            range: {
+              start: { ...bounds.topLeft },
+              end: { ...bounds.bottomRight },
+            },
+            orientation: "columns",
+          },
+          type: "column",
+        },
       }),
       (result) => result !== null,
     );
@@ -179,6 +251,32 @@ export class SheetObjectSessionFacet implements SpreadsheetSheetObjectSessionApi
     });
   }
 
+  updateChartSpec(objectId: string, spec: ChartSheetObjectSpec): SheetObject | null {
+    const object = this.context.withDocumentHistoryResult(
+      () => this.context.engine.updateChartSpec(objectId, spec),
+      (result) => result !== null,
+    );
+    if (!object) return null;
+    this.context.setState({
+      activeSheetId: object.sheetId,
+      selectedSheetObjectId: object.id,
+    });
+    return object;
+  }
+
+  updateChartSource(objectId: string, source: ChartDataSource | undefined): SheetObject | null {
+    const object = this.context.withDocumentHistoryResult(
+      () => this.context.engine.updateChartSource(objectId, source),
+      (result) => result !== null,
+    );
+    if (!object) return null;
+    this.context.setState({
+      activeSheetId: object.sheetId,
+      selectedSheetObjectId: object.id,
+    });
+    return object;
+  }
+
   duplicateObject(objectId: string): SheetObject | null {
     const object = this.context.withDocumentHistoryResult(
       () => this.context.engine.duplicateSheetObject(objectId),
@@ -210,6 +308,12 @@ export class SheetObjectSessionFacet implements SpreadsheetSheetObjectSessionApi
     switch (command.kind) {
       case "createChartSheetObject":
         return this.createChartObject(command.anchor) !== null;
+      case "createChartFromSelection":
+        return this.createChartFromSelection(command.anchor) !== null;
+      case "updateChartSpec":
+        return this.updateChartSpec(command.objectId, command.spec) !== null;
+      case "updateChartSource":
+        return this.updateChartSource(command.objectId, command.source) !== null;
       case "selectSheetObject":
         return this.selectObject(command.objectId);
       case "updateSheetObjectAnchor":
@@ -231,6 +335,9 @@ function isSheetObjectCommand(command: unknown): command is SpreadsheetSheetObje
   const kind = command.kind;
   return (
     kind === "createChartSheetObject"
+    || kind === "createChartFromSelection"
+    || kind === "updateChartSpec"
+    || kind === "updateChartSource"
     || kind === "selectSheetObject"
     || kind === "updateSheetObjectAnchor"
     || kind === "moveSheetObject"

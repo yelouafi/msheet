@@ -156,6 +156,70 @@ test("tabs from an edited last table data cell into a new row in a real browser"
   }
 }, 20_000);
 
+test("keeps grid keyboard focus after committing and cancelling in-cell edits", async () => {
+  await ensureWebviewTmpDir();
+
+  await using view = new Bun.WebView({
+    width: 1440,
+    height: 900,
+    dataStore: "ephemeral",
+  });
+
+  try {
+    await navigateEnglishSpreadsheet(view);
+    await waitForExpression(
+      view,
+      `(() => {
+        const grid = document.querySelector('[data-testid="grid-root"]');
+        if (!(grid instanceof HTMLElement)) return '';
+        grid.focus();
+        return document.activeElement === grid ? 'focused' : '';
+      })()`,
+      "focused",
+    );
+
+    await pressKey(view, "v");
+    await waitForExpression(
+      view,
+      `document.activeElement?.getAttribute('aria-label') ?? ''`,
+      "Cell editor",
+    );
+    await typeIntoCellEditor(view, "alue");
+    await pressKey(view, "Enter");
+    await waitForExpression(
+      view,
+      `document.activeElement?.getAttribute('data-testid') ?? ''`,
+      "grid-root",
+    );
+    await waitForActiveCellLabel(view, "A2");
+
+    await pressKey(view, "ArrowRight");
+    await waitForActiveCellLabel(view, "B2");
+
+    await pressKey(view, "d");
+    await waitForExpression(
+      view,
+      `document.activeElement?.getAttribute('aria-label') ?? ''`,
+      "Cell editor",
+    );
+    await typeIntoCellEditor(view, "raft");
+    await pressKey(view, "Escape");
+    await waitForExpression(
+      view,
+      `document.activeElement?.getAttribute('data-testid') ?? ''`,
+      "grid-root",
+    );
+
+    await pressKey(view, "ArrowDown");
+    await waitForActiveCellLabel(view, "B3");
+  } catch (error) {
+    const screenshotPath = await captureFailure(view, "webview-cell-edit-focus-failure");
+    throw new Error(
+      `Bun WebView cell edit focus test failed. Screenshot: ${screenshotPath}\n${error instanceof Error ? error.message : String(error)}`,
+    );
+  }
+}, 20_000);
+
 test("pastes rows below a table through the grid paste path in a real browser", async () => {
   await ensureWebviewTmpDir();
 

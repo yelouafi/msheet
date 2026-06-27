@@ -4,7 +4,7 @@ import type { EditorKeyboardActions } from "./spreadsheet-editor-actions";
 interface UseFormulaBarKeyboardHandlersOptions {
   keyboardActions: EditorKeyboardActions;
   onHandledEditorKey: () => void;
-  onReturnFocusToGrid: () => void;
+  onReturnFocusToGrid: (restoreFrom?: HTMLElement | null) => void;
   onUnhandledEditorKey: () => void;
 }
 
@@ -40,7 +40,7 @@ export function useFormulaBarKeyboardHandlers({
           && !event.metaKey
         )
       ) {
-        onReturnFocusToGrid();
+        onReturnFocusToGrid(event.currentTarget);
       }
       event.preventDefault();
       event.stopPropagation();

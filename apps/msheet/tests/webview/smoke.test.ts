@@ -6,6 +6,8 @@ import {
   navigateEnglishSpreadsheet,
   origin,
   pressKey,
+  setCellInputFromStore,
+  setSelection,
   waitForExpression,
   waitForGridLayoutReady,
 } from "./harness";
@@ -470,12 +472,37 @@ test("inserts and manages chart sheet objects in a real browser", async () => {
   try {
     await navigateEnglishSpreadsheet(view);
     await waitForGridLayoutReady(view);
+    await setCellInputFromStore(view, 0, 0, "Month");
+    await setCellInputFromStore(view, 0, 1, "Revenue");
+    await setCellInputFromStore(view, 0, 2, "Cost");
+    await setCellInputFromStore(view, 1, 0, "Jan");
+    await setCellInputFromStore(view, 1, 1, "10");
+    await setCellInputFromStore(view, 1, 2, "4");
+    await setCellInputFromStore(view, 2, 0, "Feb");
+    await setCellInputFromStore(view, 2, 1, "15");
+    await setCellInputFromStore(view, 2, 2, "6");
+    await setSelection(view, 0, 0, 2, 2);
 
     await clickButtonByLabel(view, "Insert chart");
     await waitForExpression(
       view,
       `String(!!document.querySelector('[data-testid="sheet-object-sheet-object-1"]'))`,
       "true",
+    );
+    await waitForExpression(
+      view,
+      `document.querySelector('[data-testid="chart-category-sheet-object-1-1"]')?.textContent?.trim() ?? ''`,
+      "Feb",
+    );
+    await waitForExpression(
+      view,
+      `document.querySelector('[data-testid="chart-series-sheet-object-1-0"]')?.textContent?.trim() ?? ''`,
+      "Revenue",
+    );
+    await waitForExpression(
+      view,
+      `document.querySelector('[data-testid="chart-bar-sheet-object-1-0-1"]')?.getAttribute('data-value') ?? ''`,
+      "15",
     );
     await waitForExpression(
       view,
@@ -494,9 +521,32 @@ test("inserts and manages chart sheet objects in a real browser", async () => {
         if (!raw) return '';
 
         const data = JSON.parse(raw);
-        return String(Object.keys(data.sheetObjects ?? {}).length);
+        const object = data.sheetObjects?.['sheet-object-1'];
+        return object
+          ? JSON.stringify({
+              count: Object.keys(data.sheetObjects ?? {}).length,
+              source: object.chart?.source,
+            })
+          : '';
       })()`,
-      "1",
+      JSON.stringify({
+        count: 1,
+        source: {
+          kind: "range",
+          sheetId: "sheet_1",
+          range: {
+            start: { row: 0, col: 0 },
+            end: { row: 2, col: 2 },
+          },
+          orientation: "columns",
+        },
+      }),
+    );
+    await setCellInputFromStore(view, 2, 1, "24");
+    await waitForExpression(
+      view,
+      `document.querySelector('[data-testid="chart-bar-sheet-object-1-0-1"]')?.getAttribute('data-value') ?? ''`,
+      "24",
     );
 
     await clickCell(view, 14, 8);
@@ -543,7 +593,7 @@ test("inserts and manages chart sheet objects in a real browser", async () => {
           ? \`\${anchor.cell.row},\${anchor.cell.col},\${anchor.offsetX},\${anchor.offsetY}\`
           : '';
       })()`,
-      "2,1,-48,-6",
+      "2,4,-44,-6",
     );
 
     await beginPointerDragSheetObjectThroughHitTarget(view, "sheet-object-resize-sheet-object-1-se", {
@@ -580,7 +630,7 @@ test("inserts and manages chart sheet objects in a real browser", async () => {
           ? \`\${anchor.offsetX},\${anchor.offsetY},\${anchor.width},\${anchor.height}\`
           : '';
       })()`,
-      "-48,-6,390,260",
+      "-44,-6,390,260",
     );
 
     await beginPointerDragSheetObjectThroughHitTarget(view, "sheet-object-resize-sheet-object-1-nw", {
@@ -621,7 +671,7 @@ test("inserts and manages chart sheet objects in a real browser", async () => {
           ? \`\${anchor.cell.row},\${anchor.cell.col},\${anchor.offsetX},\${anchor.offsetY},\${anchor.width},\${anchor.height}\`
           : '';
       })()`,
-      "2,1,-28,4,370,250",
+      "2,4,-24,4,370,250",
     );
 
     await beginPointerDragSheetObjectThroughHitTarget(view, "sheet-object-sheet-object-1", {
@@ -655,7 +705,7 @@ test("inserts and manages chart sheet objects in a real browser", async () => {
           ? \`\${anchor.cell.row},\${anchor.cell.col},\${anchor.offsetX},\${anchor.offsetY},\${anchor.width},\${anchor.height}\`
           : '';
       })()`,
-      "0,0,22,12,370,250",
+      "0,3,26,12,370,250",
     );
 
     await clickButtonByLabel(view, "Duplicate");

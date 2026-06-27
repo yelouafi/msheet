@@ -94,8 +94,46 @@ export interface SheetObjectAnchor {
   height: number;
 }
 
+export type ChartType =
+  | "column"
+  | "bar"
+  | "line"
+  | "area"
+  | "pie"
+  | "doughnut"
+  | "scatter";
+
+export type ChartSourceOrientation = "columns" | "rows";
+
+export interface ChartRangeDataSource {
+  kind: "range";
+  sheetId: string;
+  range: CellRange;
+  orientation: ChartSourceOrientation;
+}
+
+export type ChartDataSource = ChartRangeDataSource;
+
+export interface ResolvedChartSeries {
+  name: string;
+  values: Array<number | null>;
+}
+
+export interface ResolvedChartData {
+  categories: string[];
+  source: ChartDataSource;
+  series: ResolvedChartSeries[];
+}
+
 export interface ChartSheetObjectSpec {
+  dataLabels?: boolean;
+  showCategoryAxis?: boolean;
+  showGridlines?: boolean;
+  showLegend?: boolean;
+  showValueAxis?: boolean;
+  source?: ChartDataSource;
   title?: string;
+  type?: ChartType;
 }
 
 export interface ChartSheetObject {

@@ -112,6 +112,56 @@ describe("SpreadsheetSession package", () => {
     ]);
   });
 
+  it("creates range-backed chart objects from the current selection", () => {
+    const sheetId = activeSheetId(session);
+    engine.setCellInput(sheetId, 0, 0, "Month");
+    engine.setCellInput(sheetId, 0, 1, "Revenue");
+    engine.setCellInput(sheetId, 0, 2, "Cost");
+    engine.setCellInput(sheetId, 1, 0, "Jan");
+    engine.setCellInput(sheetId, 1, 1, "10");
+    engine.setCellInput(sheetId, 1, 2, "4");
+    engine.setCellInput(sheetId, 2, 0, "Feb");
+    engine.setCellInput(sheetId, 2, 1, "15");
+    engine.setCellInput(sheetId, 2, 2, "6");
+    session.selection.setRange({ row: 0, col: 0 }, { row: 2, col: 2 });
+
+    const object = session.sheetObjects.createChartFromSelection();
+
+    expect(object).toMatchObject({
+      kind: "chart",
+      sheetId,
+      chart: {
+        source: {
+          kind: "range",
+          sheetId,
+          range: {
+            start: { row: 0, col: 0 },
+            end: { row: 2, col: 2 },
+          },
+          orientation: "columns",
+        },
+        type: "column",
+      },
+    });
+    expect(session.sheetObjects.getReadModel()).toMatchObject({
+      selectedObjectId: object!.id,
+      resolvedChartDataByObjectId: {
+        [object!.id]: {
+          categories: ["Jan", "Feb"],
+          series: [
+            { name: "Revenue", values: [10, 15] },
+            { name: "Cost", values: [4, 6] },
+          ],
+        },
+      },
+    });
+
+    engine.setCellInput(sheetId, 2, 1, "24");
+
+    expect(session.sheetObjects.getReadModel().resolvedChartDataByObjectId[object!.id]?.series[0]?.values)
+      .toEqual([10, 24]);
+  });
+
   it("starts editing from typed text and commits to the active cell", () => {
     session.editor.insertText("5");
     session.editor.insertText("0");

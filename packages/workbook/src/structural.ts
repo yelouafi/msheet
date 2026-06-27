@@ -46,6 +46,7 @@ import { normalizeBounds, type RectBounds } from "@msheet/core/bounds";
 import {
   cloneSheetObject,
 } from "@msheet/core/sheet-objects";
+import { cloneChartDataSource } from "@msheet/core/charts";
 import { parseInput } from "./recalc";
 
 export type StructuralEditAxis = "row" | "column";
@@ -443,9 +444,31 @@ function transformSheetObject(
 
   const cell = transformCoord(object.anchor.cell, edit);
   if (!cell) return null;
+  const nextObject = cloneSheetObject(object);
+
+  if (
+    nextObject.kind === "chart"
+    && nextObject.chart?.source?.kind === "range"
+    && nextObject.chart.source.sheetId === edit.targetSheetId
+  ) {
+    const source = cloneChartDataSource(nextObject.chart.source);
+    const nextBounds = transformBounds(normalizeBounds(nextObject.chart.source.range), edit);
+    nextObject.chart = {
+      ...nextObject.chart,
+      source: nextBounds && source
+        ? {
+            ...source,
+            range: {
+              start: { ...nextBounds.topLeft },
+              end: { ...nextBounds.bottomRight },
+            },
+          }
+        : undefined,
+    };
+  }
 
   return {
-    ...cloneSheetObject(object),
+    ...nextObject,
     anchor: {
       ...object.anchor,
       cell,

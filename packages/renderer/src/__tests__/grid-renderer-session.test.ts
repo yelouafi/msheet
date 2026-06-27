@@ -441,6 +441,7 @@ describe("grid renderer session", () => {
       },
       sheetObjects: {
         objects: [],
+        resolvedChartDataByObjectId: {},
         selectedObjectId: null,
       },
       tableTotalRow: {

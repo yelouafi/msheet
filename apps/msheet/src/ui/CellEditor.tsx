@@ -22,6 +22,7 @@ import {
   isFormulaBarActiveElement,
 } from "./cell-editor-model";
 import { CellEditorSurface } from "./cell-editor-surface";
+import { useGridFocusReturn } from "./use-grid-focus-return";
 
 interface CellEditorProps {
   model: GridCellEditorOverlayViewModel | null;
@@ -40,6 +41,7 @@ export function CellEditor({ model }: CellEditorProps) {
     keyboardTarget,
   } = viewModel;
   const inputRef = useRef<HTMLTextAreaElement>(null);
+  const returnFocusToGrid = useGridFocusReturn();
   const [measuredHeight, setMeasuredHeight] = useState<number | null>(null);
   const [measuredWidth, setMeasuredWidth] = useState<number | null>(null);
   const [isEditorFocused, setIsEditorFocused] = useState(false);
@@ -89,6 +91,7 @@ export function CellEditor({ model }: CellEditorProps) {
       setIsEditorFocused(false);
     },
     onHandledEditorKey: markHandledEditorKey,
+    onReturnFocusToGrid: returnFocusToGrid,
     onUnhandledEditorKey: markUnhandledEditorKey,
   });
 
