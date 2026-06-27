@@ -196,6 +196,31 @@ describe("grid sheet overlay view model", () => {
       selected: true,
       zIndex: 3,
     });
+    expect(model.sheetObjects.objects[0]?.sheetRect).toEqual({
+      height: 80,
+      left: 210,
+      top: 65,
+      width: 120,
+    });
+    expect(model.sheetObjects.commands.createUpdateAnchorFromSheetRectCommand(
+      "sheet-object-1",
+      {
+        height: 90,
+        left: 252,
+        top: 74,
+        width: 150,
+      },
+    )).toEqual({
+      anchor: {
+        cell: { row: 2, col: 3 },
+        height: 90,
+        offsetX: -48,
+        offsetY: 14,
+        width: 150,
+      },
+      kind: "updateSheetObjectAnchor",
+      objectId: "sheet-object-1",
+    });
     expect(model.tableTotalRow).toMatchObject({
       activeCell: { row: 3, col: 2 },
       buttonRect: {

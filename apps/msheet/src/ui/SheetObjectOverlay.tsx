@@ -4,6 +4,7 @@ import {
 } from "./icons";
 import { useState } from "react";
 import type {
+  CSSProperties,
   KeyboardEvent as ReactKeyboardEvent,
   PointerEvent as ReactPointerEvent,
 } from "react";
@@ -17,20 +18,39 @@ interface SheetObjectOverlayProps {
 }
 
 interface SheetObjectDragState {
-  anchor: GridSheetObjectViewModel["anchor"];
+  handle: SheetObjectResizeHandle | null;
   id: string;
   mode: "move" | "resize";
+  sheetRect: GridSheetObjectViewModel["sheetRect"];
   startX: number;
   startY: number;
 }
 
+type SheetObjectResizeHandle = "n" | "ne" | "e" | "se" | "s" | "sw" | "w" | "nw";
+
 interface SheetObjectDragPreview {
   deltaX: number;
   deltaY: number;
+  handle: SheetObjectResizeHandle | null;
   mode: SheetObjectDragState["mode"];
 }
 
 const MIN_SHEET_OBJECT_SIZE = 24;
+
+const RESIZE_HANDLES: readonly {
+  cursor: string;
+  handle: SheetObjectResizeHandle;
+  style: CSSProperties;
+}[] = [
+  { cursor: "nwse-resize", handle: "nw", style: { left: -4, top: -4 } },
+  { cursor: "ns-resize", handle: "n", style: { left: "50%", top: -4, transform: "translateX(-50%)" } },
+  { cursor: "nesw-resize", handle: "ne", style: { right: -4, top: -4 } },
+  { cursor: "ew-resize", handle: "e", style: { right: -4, top: "50%", transform: "translateY(-50%)" } },
+  { cursor: "nwse-resize", handle: "se", style: { bottom: -4, right: -4 } },
+  { cursor: "ns-resize", handle: "s", style: { bottom: -4, left: "50%", transform: "translateX(-50%)" } },
+  { cursor: "nesw-resize", handle: "sw", style: { bottom: -4, left: -4 } },
+  { cursor: "ew-resize", handle: "w", style: { left: -4, top: "50%", transform: "translateY(-50%)" } },
+];
 
 export function SheetObjectOverlay({ model }: SheetObjectOverlayProps) {
   if (model.objects.length === 0) return null;
@@ -60,8 +80,9 @@ function SheetObject({
   const [dragPreview, setDragPreview] = useState<SheetObjectDragPreview | null>(null);
 
   const startDrag = (
-    event: ReactPointerEvent<HTMLDivElement>,
+    event: ReactPointerEvent<HTMLElement>,
     mode: SheetObjectDragState["mode"],
+    handle: SheetObjectResizeHandle | null = null,
   ) => {
     event.preventDefault();
     event.stopPropagation();
@@ -69,9 +90,10 @@ function SheetObject({
     select();
 
     const drag: SheetObjectDragState = {
-      anchor: object.anchor,
+      handle,
       id: object.id,
       mode,
+      sheetRect: object.sheetRect,
       startX: event.clientX,
       startY: event.clientY,
     };
@@ -82,25 +104,22 @@ function SheetObject({
       setDragPreview({
         deltaX: moveEvent.clientX - drag.startX,
         deltaY: moveEvent.clientY - drag.startY,
+        handle: drag.handle,
         mode: drag.mode,
       });
     };
     const handlePointerUp = (upEvent: PointerEvent) => {
       const deltaX = upEvent.clientX - drag.startX;
       const deltaY = upEvent.clientY - drag.startY;
-      const nextAnchor = drag.mode === "move"
+      const nextSheetRect = drag.mode === "move"
         ? {
-            ...drag.anchor,
-            offsetX: drag.anchor.offsetX + deltaX,
-            offsetY: drag.anchor.offsetY + deltaY,
+            ...drag.sheetRect,
+            left: drag.sheetRect.left + deltaX,
+            top: drag.sheetRect.top + deltaY,
           }
-        : {
-            ...drag.anchor,
-            width: drag.anchor.width + deltaX,
-            height: drag.anchor.height + deltaY,
-          };
+        : resolveResizeRect(drag.sheetRect, deltaX, deltaY, drag.handle ?? "se");
 
-      dispatch(model.commands.createUpdateAnchorCommand(drag.id, nextAnchor));
+      dispatch(model.commands.createUpdateAnchorFromSheetRectCommand(drag.id, nextSheetRect));
       cleanup();
     };
     const handlePointerCancel = () => cleanup();
@@ -131,9 +150,9 @@ function SheetObject({
       tabIndex={0}
       aria-label={object.name}
       data-testid={`sheet-object-${object.id}`}
-      className={`pointer-events-auto absolute overflow-hidden border bg-white shadow-sm outline-none ${
+      className={`pointer-events-auto absolute border bg-white shadow-sm outline-none ${
         object.selected
-          ? "border-blue-500 ring-2 ring-blue-200"
+          ? "border-[#1a73e8]"
           : "border-gray-300 hover:border-blue-300"
       }`}
       style={{
@@ -146,7 +165,7 @@ function SheetObject({
       onKeyDown={handleKeyDown}
       onPointerDown={(event) => startDrag(event, "move")}
     >
-      <div className="flex h-full flex-col bg-white">
+      <div className="flex h-full flex-col overflow-hidden bg-white">
         <div className="flex h-8 items-center justify-between border-b border-gray-200 bg-gray-50 px-2 text-[12px] font-medium text-gray-700">
           <span className="truncate">{object.name}</span>
           {object.selected ? (
@@ -190,11 +209,22 @@ function SheetObject({
         </div>
       </div>
       {object.selected ? (
-        <div
-          data-testid={`sheet-object-resize-${object.id}`}
-          className="absolute bottom-0 right-0 h-4 w-4 cursor-nwse-resize border-l border-t border-blue-500 bg-white"
-          onPointerDown={(event) => startDrag(event, "resize")}
-        />
+        <>
+          {RESIZE_HANDLES.map(({ cursor, handle, style }) => (
+            <button
+              key={handle}
+              type="button"
+              aria-label={`Resize ${handle}`}
+              data-testid={`sheet-object-resize-${object.id}-${handle}`}
+              className="pointer-events-auto absolute h-[7px] w-[7px] border border-white bg-[#1a73e8] p-0 shadow-none"
+              style={{
+                ...style,
+                cursor,
+              }}
+              onPointerDown={(event) => startDrag(event, "resize", handle)}
+            />
+          ))}
+        </>
       ) : null}
     </div>
   );
@@ -213,9 +243,53 @@ function resolvePreviewRect(
     };
   }
 
+  const nextRect = resolveResizeRect(
+    object.rect,
+    preview.deltaX,
+    preview.deltaY,
+    preview.handle ?? "se",
+  );
+  return nextRect;
+}
+
+function resolveResizeRect(
+  rect: GridSheetObjectViewModel["rect"],
+  deltaX: number,
+  deltaY: number,
+  handle: SheetObjectResizeHandle,
+): GridSheetObjectViewModel["rect"] {
+  const right = rect.left + rect.width;
+  const bottom = rect.top + rect.height;
+  let left = rect.left;
+  let top = rect.top;
+  let width = rect.width;
+  let height = rect.height;
+
+  if (handle.includes("w")) {
+    left = Math.min(
+      right - MIN_SHEET_OBJECT_SIZE,
+      rect.left + deltaX,
+    );
+    width = right - left;
+  } else if (handle.includes("e")) {
+    width = Math.max(MIN_SHEET_OBJECT_SIZE, rect.width + deltaX);
+  }
+
+  if (handle.includes("n")) {
+    top = Math.min(
+      bottom - MIN_SHEET_OBJECT_SIZE,
+      rect.top + deltaY,
+    );
+    height = bottom - top;
+  } else if (handle.includes("s")) {
+    height = Math.max(MIN_SHEET_OBJECT_SIZE, rect.height + deltaY);
+  }
+
   return {
-    ...object.rect,
-    width: Math.max(MIN_SHEET_OBJECT_SIZE, object.rect.width + preview.deltaX),
-    height: Math.max(MIN_SHEET_OBJECT_SIZE, object.rect.height + preview.deltaY),
+    ...rect,
+    left,
+    top,
+    width,
+    height,
   };
 }

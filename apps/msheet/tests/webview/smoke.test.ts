@@ -484,6 +484,11 @@ test("inserts and manages chart sheet objects in a real browser", async () => {
     );
     await waitForExpression(
       view,
+      `String(document.querySelectorAll('[data-testid^="sheet-object-resize-sheet-object-1-"]').length)`,
+      "8",
+    );
+    await waitForExpression(
+      view,
       `(() => {
         const raw = localStorage.getItem('msheet-data');
         if (!raw) return '';
@@ -534,16 +539,18 @@ test("inserts and manages chart sheet objects in a real browser", async () => {
         if (!raw) return '';
 
         const anchor = JSON.parse(raw).sheetObjects?.['sheet-object-1']?.anchor;
-        return anchor ? \`\${anchor.offsetX},\${anchor.offsetY}\` : '';
+        return anchor
+          ? \`\${anchor.cell.row},\${anchor.cell.col},\${anchor.offsetX},\${anchor.offsetY}\`
+          : '';
       })()`,
-      "52,42",
+      "2,1,-48,-6",
     );
 
-    await beginPointerDragSheetObjectThroughHitTarget(view, "sheet-object-resize-sheet-object-1", {
+    await beginPointerDragSheetObjectThroughHitTarget(view, "sheet-object-resize-sheet-object-1-se", {
       deltaX: 30,
       deltaY: 20,
-      offsetX: 8,
-      offsetY: 8,
+      offsetX: 3,
+      offsetY: 3,
       previewTestId: "sheet-object-sheet-object-1",
     });
     await waitForExpression(
@@ -569,9 +576,86 @@ test("inserts and manages chart sheet objects in a real browser", async () => {
         if (!raw) return '';
 
         const anchor = JSON.parse(raw).sheetObjects?.['sheet-object-1']?.anchor;
-        return anchor ? \`\${anchor.width},\${anchor.height}\` : '';
+        return anchor
+          ? \`\${anchor.offsetX},\${anchor.offsetY},\${anchor.width},\${anchor.height}\`
+          : '';
       })()`,
-      "390,260",
+      "-48,-6,390,260",
+    );
+
+    await beginPointerDragSheetObjectThroughHitTarget(view, "sheet-object-resize-sheet-object-1-nw", {
+      deltaX: 20,
+      deltaY: 10,
+      offsetX: 3,
+      offsetY: 3,
+      previewTestId: "sheet-object-sheet-object-1",
+    });
+    await waitForExpression(
+      view,
+      `(() => {
+        const drag = window.__msheetSheetObjectDrag;
+        if (!drag) return '';
+        const object = document.querySelector('[data-testid="sheet-object-sheet-object-1"]');
+        if (!(object instanceof HTMLElement)) return '';
+
+        const rect = object.getBoundingClientRect();
+        return String(Math.round(rect.left - drag.previewRect.left))
+          + ','
+          + String(Math.round(rect.top - drag.previewRect.top))
+          + ','
+          + String(Math.round(rect.width - drag.previewRect.width))
+          + ','
+          + String(Math.round(rect.height - drag.previewRect.height));
+      })()`,
+      "20,10,-20,-10",
+    );
+    await finishPointerDragSheetObject(view);
+    await waitForExpression(
+      view,
+      `(() => {
+        const raw = localStorage.getItem('msheet-data');
+        if (!raw) return '';
+
+        const anchor = JSON.parse(raw).sheetObjects?.['sheet-object-1']?.anchor;
+        return anchor
+          ? \`\${anchor.cell.row},\${anchor.cell.col},\${anchor.offsetX},\${anchor.offsetY},\${anchor.width},\${anchor.height}\`
+          : '';
+      })()`,
+      "2,1,-28,4,370,250",
+    );
+
+    await beginPointerDragSheetObjectThroughHitTarget(view, "sheet-object-sheet-object-1", {
+      deltaX: -50,
+      deltaY: -40,
+    });
+    await waitForExpression(
+      view,
+      `(() => {
+        const drag = window.__msheetSheetObjectDrag;
+        if (!drag) return '';
+        const object = document.querySelector('[data-testid="sheet-object-sheet-object-1"]');
+        if (!(object instanceof HTMLElement)) return '';
+
+        const rect = object.getBoundingClientRect();
+        return String(Math.round(rect.left - drag.previewRect.left))
+          + ','
+          + String(Math.round(rect.top - drag.previewRect.top));
+      })()`,
+      "-50,-40",
+    );
+    await finishPointerDragSheetObject(view);
+    await waitForExpression(
+      view,
+      `(() => {
+        const raw = localStorage.getItem('msheet-data');
+        if (!raw) return '';
+
+        const anchor = JSON.parse(raw).sheetObjects?.['sheet-object-1']?.anchor;
+        return anchor
+          ? \`\${anchor.cell.row},\${anchor.cell.col},\${anchor.offsetX},\${anchor.offsetY},\${anchor.width},\${anchor.height}\`
+          : '';
+      })()`,
+      "0,0,22,12,370,250",
     );
 
     await clickButtonByLabel(view, "Duplicate");

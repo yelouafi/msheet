@@ -20,6 +20,11 @@ function normalizeInteger(value: number | undefined, fallback: number, min: numb
   return Math.max(min, Math.floor(value));
 }
 
+function normalizeOffset(value: number | undefined): number {
+  if (typeof value !== "number" || !Number.isFinite(value)) return 0;
+  return Math.floor(value);
+}
+
 function normalizeCoord(coord: CellCoord | undefined): CellCoord | null {
   if (!coord) return null;
   const row = normalizeInteger(coord.row, -1, -1);
@@ -36,8 +41,8 @@ export function normalizeSheetObjectAnchor(
 
   return {
     cell,
-    offsetX: normalizeInteger(input.offsetX, 0, 0),
-    offsetY: normalizeInteger(input.offsetY, 0, 0),
+    offsetX: normalizeOffset(input.offsetX),
+    offsetY: normalizeOffset(input.offsetY),
     width: normalizeInteger(input.width, DEFAULT_SHEET_OBJECT_WIDTH, 24),
     height: normalizeInteger(input.height, DEFAULT_SHEET_OBJECT_HEIGHT, 24),
   };
