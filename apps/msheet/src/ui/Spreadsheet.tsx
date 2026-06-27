@@ -2,6 +2,7 @@ import { Toolbar } from "./Toolbar";
 import { FormulaBar } from "./FormulaBar";
 import { Grid } from "./Grid";
 import { SheetTabs } from "./SheetTabs";
+import { ChartEditorPanel } from "./ChartEditorPanel";
 import { ConditionalFormatPanel } from "./ConditionalFormatPanel";
 import { CreateTableDialog } from "./CreateTableDialog";
 import { FindDialog } from "./FindDialog";
@@ -107,6 +108,7 @@ export function Spreadsheet() {
         {conditionalFormatPanelOpen ? (
           <ConditionalFormatPanel onClose={closeConditionalFormatPanel} />
         ) : null}
+        <ChartEditorPanel />
       </div>
       <SheetTabs />
       {goToDialogOpen ? (

@@ -1,0 +1,145 @@
+import {
+  useEffect,
+  useState,
+} from "react";
+import type {
+  KeyboardEvent,
+  MouseEvent,
+} from "react";
+import type { ChartSourceOrientation } from "./spreadsheet-ui-session";
+import { useChartEditorModel } from "./use-chart-editor-model";
+import { useGridFocusReturn } from "./use-grid-focus-return";
+import { useUiStrings } from "./ui-i18n";
+
+const ORIENTATION_OPTIONS: readonly ChartSourceOrientation[] = ["columns", "rows"];
+
+function getOrientationButtonClass(active: boolean): string {
+  return `h-8 flex-1 border px-2 text-[12px] font-medium outline-none transition-colors ${
+    active
+      ? "border-blue-600 bg-blue-50 text-blue-700"
+      : "border-gray-300 bg-white text-gray-700 hover:bg-gray-50"
+  } first:rounded-l-md last:rounded-r-md disabled:cursor-not-allowed disabled:bg-gray-100 disabled:text-gray-400`;
+}
+
+export function ChartEditorPanel() {
+  const { t } = useUiStrings();
+  const { actions, viewModel } = useChartEditorModel();
+  const returnFocusToGrid = useGridFocusReturn();
+  const [titleDraft, setTitleDraft] = useState("");
+
+  useEffect(() => {
+    setTitleDraft(viewModel?.title ?? "");
+  }, [viewModel?.objectId, viewModel?.title]);
+
+  if (!viewModel) return null;
+
+  const commitTitle = () => {
+    if (titleDraft !== viewModel.title) {
+      actions.setTitle(viewModel.objectId, titleDraft);
+    }
+  };
+  const closePanel = (event: MouseEvent<HTMLButtonElement>) => {
+    actions.close();
+    returnFocusToGrid(event.currentTarget);
+  };
+  const handleTitleKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
+    if (event.key !== "Enter") return;
+    event.preventDefault();
+    commitTitle();
+  };
+
+  return (
+    <aside
+      role="complementary"
+      aria-label={t("chartEditor.title")}
+      data-testid="chart-editor-panel"
+      className="flex w-[280px] shrink-0 flex-col border-l border-gray-300 bg-white"
+    >
+      <div className="flex h-[45px] items-center justify-between border-b border-gray-200 px-4">
+        <h2 className="text-[15px] font-semibold text-gray-900">
+          {t("chartEditor.title")}
+        </h2>
+        <button
+          type="button"
+          className="rounded-md px-2 py-1 text-[13px] text-gray-500 hover:bg-gray-100"
+          onClick={closePanel}
+          aria-label={t("chartEditor.close")}
+        >
+          {t("chartEditor.close")}
+        </button>
+      </div>
+      <div className="flex flex-1 flex-col gap-5 overflow-y-auto px-4 py-4">
+        <label className="flex flex-col gap-1.5">
+          <span className="text-[12px] font-medium text-gray-700">
+            {t("chartEditor.chartTitle")}
+          </span>
+          <input
+            type="text"
+            className="h-8 rounded-md border border-gray-300 px-2 text-[13px] text-gray-900 outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-600/20"
+            data-testid="chart-editor-title-input"
+            value={titleDraft}
+            onBlur={commitTitle}
+            onChange={(event) => setTitleDraft(event.target.value)}
+            onKeyDown={handleTitleKeyDown}
+          />
+        </label>
+
+        <section className="flex flex-col gap-2" aria-label={t("chartEditor.sourceOrientation")}>
+          <div className="text-[12px] font-medium text-gray-700">
+            {t("chartEditor.sourceOrientation")}
+          </div>
+          <div className="flex">
+            {ORIENTATION_OPTIONS.map((orientation) => {
+              const active = viewModel.sourceOrientation === orientation;
+              const label = orientation === "columns"
+                ? t("chartEditor.orientation.columns")
+                : t("chartEditor.orientation.rows");
+              return (
+                <button
+                  key={orientation}
+                  type="button"
+                  aria-label={label}
+                  aria-pressed={active}
+                  className={getOrientationButtonClass(active)}
+                  data-testid={`chart-editor-orientation-${orientation}`}
+                  disabled={viewModel.sourceOrientation === null}
+                  onClick={() => actions.setSourceOrientation(viewModel.objectId, orientation)}
+                >
+                  {orientation === "columns"
+                    ? t("chartEditor.orientation.columnsShort")
+                    : t("chartEditor.orientation.rowsShort")}
+                </button>
+              );
+            })}
+          </div>
+        </section>
+
+        <label className="flex items-center justify-between gap-3 text-[13px] text-gray-800">
+          <span>{t("chartEditor.legend")}</span>
+          <input
+            type="checkbox"
+            className="h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-600"
+            data-testid="chart-editor-legend-toggle"
+            checked={viewModel.showLegend}
+            onChange={(event) => actions.setLegendVisible(viewModel.objectId, event.target.checked)}
+          />
+        </label>
+
+        <dl className="grid grid-cols-2 gap-2 border-t border-gray-200 pt-4 text-[12px]">
+          <div>
+            <dt className="text-gray-500">{t("chartEditor.series")}</dt>
+            <dd className="mt-1 font-medium text-gray-900" data-testid="chart-editor-series-count">
+              {viewModel.seriesCount}
+            </dd>
+          </div>
+          <div>
+            <dt className="text-gray-500">{t("chartEditor.categories")}</dt>
+            <dd className="mt-1 font-medium text-gray-900" data-testid="chart-editor-category-count">
+              {viewModel.categoryCount}
+            </dd>
+          </div>
+        </dl>
+      </div>
+    </aside>
+  );
+}

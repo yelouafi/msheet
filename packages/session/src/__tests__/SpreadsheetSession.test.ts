@@ -155,11 +155,58 @@ describe("SpreadsheetSession package", () => {
         },
       },
     });
+    expect(session.sheetObjects.getChartEditorReadModel()).toMatchObject({
+      activeSheetId: sheetId,
+      categoryCount: 2,
+      chartType: "column",
+      objectId: object!.id,
+      seriesCount: 2,
+      showLegend: true,
+      sourceOrientation: "columns",
+      title: "Chart 1",
+    });
 
     engine.setCellInput(sheetId, 2, 1, "24");
 
     expect(session.sheetObjects.getReadModel().resolvedChartDataByObjectId[object!.id]?.series[0]?.values)
       .toEqual([10, 24]);
+
+    expect(session.sheetObjects.dispatchCommand({
+      kind: "setChartSourceOrientation",
+      objectId: object!.id,
+      orientation: "rows",
+    })).toBe(true);
+    expect(session.sheetObjects.getChartEditorReadModel()).toMatchObject({
+      sourceOrientation: "rows",
+      categoryCount: 2,
+      seriesCount: 2,
+    });
+    expect(session.sheetObjects.getReadModel().resolvedChartDataByObjectId[object!.id]).toMatchObject({
+      categories: ["Revenue", "Cost"],
+      series: [
+        { name: "Jan", values: [10, 4] },
+        { name: "Feb", values: [24, 6] },
+      ],
+    });
+
+    expect(session.sheetObjects.dispatchCommand({
+      kind: "setChartTitle",
+      objectId: object!.id,
+      title: "Sales Mix",
+    })).toBe(true);
+    expect(session.sheetObjects.dispatchCommand({
+      kind: "setChartLegendVisible",
+      objectId: object!.id,
+      visible: false,
+    })).toBe(true);
+    expect(session.sheetObjects.getChartEditorReadModel()).toMatchObject({
+      title: "Sales Mix",
+      showLegend: false,
+    });
+    expect(engine.getSheetObject(object!.id)?.chart).toMatchObject({
+      title: "Sales Mix",
+      showLegend: false,
+    });
   });
 
   it("starts editing from typed text and commits to the active cell", () => {

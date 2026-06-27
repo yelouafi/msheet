@@ -66,6 +66,7 @@ export type {
   SpreadsheetToolbarTableCommand,
 } from "./table-session";
 export type {
+  SpreadsheetChartEditorReadModel,
   SpreadsheetSheetObjectCommand,
   SpreadsheetSheetObjectReadModel,
   SpreadsheetSheetObjectSessionApi,

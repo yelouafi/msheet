@@ -25,6 +25,26 @@ async function clickButtonByLabel(view: Bun.WebView, label: string): Promise<voi
   })()`);
 }
 
+async function setTextInputByTestId(
+  view: Bun.WebView,
+  testId: string,
+  value: string,
+): Promise<void> {
+  await view.evaluate(`(() => {
+    const testId = ${JSON.stringify(testId)};
+    const value = ${JSON.stringify(value)};
+    const input = document.querySelector(\`[data-testid="\${testId}"]\`);
+    if (!(input instanceof HTMLInputElement)) {
+      throw new Error(\`Missing text input \${testId}\`);
+    }
+
+    input.focus();
+    const descriptor = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value");
+    descriptor?.set?.call(input, value);
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  })()`);
+}
+
 async function pointerDragSheetObjectThroughHitTarget(
   view: Bun.WebView,
   testId: string,
@@ -547,6 +567,95 @@ test("inserts and manages chart sheet objects in a real browser", async () => {
       view,
       `document.querySelector('[data-testid="chart-bar-sheet-object-1-0-1"]')?.getAttribute('data-value') ?? ''`,
       "24",
+    );
+    await waitForExpression(
+      view,
+      `String(!!document.querySelector('[data-testid="chart-editor-panel"]'))`,
+      "true",
+    );
+    await waitForExpression(
+      view,
+      `(() => {
+        const input = document.querySelector('[data-testid="chart-editor-title-input"]');
+        return input instanceof HTMLInputElement ? input.value : '';
+      })()`,
+      "Chart 1",
+    );
+    await waitForExpression(
+      view,
+      `document.querySelector('[data-testid="chart-editor-series-count"]')?.textContent ?? ''`,
+      "2",
+    );
+    await waitForExpression(
+      view,
+      `document.querySelector('[data-testid="chart-editor-category-count"]')?.textContent ?? ''`,
+      "2",
+    );
+
+    await clickButtonByLabel(view, "Plot rows as series");
+    await waitForExpression(
+      view,
+      `document.querySelector('[data-testid="chart-category-sheet-object-1-0"]')?.textContent ?? ''`,
+      "Revenue",
+    );
+    await waitForExpression(
+      view,
+      `document.querySelector('[data-testid="chart-series-sheet-object-1-0"]')?.textContent?.trim() ?? ''`,
+      "Jan",
+    );
+    await waitForExpression(
+      view,
+      `document.querySelector('[data-testid="chart-bar-sheet-object-1-1-0"]')?.getAttribute('data-value') ?? ''`,
+      "24",
+    );
+    await waitForExpression(
+      view,
+      `(() => {
+        const raw = localStorage.getItem('msheet-data');
+        if (!raw) return '';
+
+        return JSON.parse(raw).sheetObjects?.['sheet-object-1']?.chart?.source?.orientation ?? '';
+      })()`,
+      "rows",
+    );
+
+    await setTextInputByTestId(view, "chart-editor-title-input", "Sales Mix");
+    await pressKey(view, "Enter");
+    await waitForExpression(
+      view,
+      `document.querySelector('[data-testid="chart-title-sheet-object-1"]')?.textContent?.trim() ?? ''`,
+      "Sales Mix",
+    );
+
+    await view.evaluate(`(() => {
+      const input = document.querySelector('[data-testid="chart-editor-legend-toggle"]');
+      if (!(input instanceof HTMLInputElement)) {
+        throw new Error("Missing chart editor legend toggle");
+      }
+
+      input.click();
+    })()`);
+    await waitForExpression(
+      view,
+      `String(!!document.querySelector('[data-testid="chart-series-sheet-object-1-0"]'))`,
+      "false",
+    );
+    await waitForExpression(
+      view,
+      `(() => {
+        const raw = localStorage.getItem('msheet-data');
+        if (!raw) return '';
+
+        const chart = JSON.parse(raw).sheetObjects?.['sheet-object-1']?.chart;
+        return JSON.stringify({
+          showLegend: chart?.showLegend,
+          title: chart?.title,
+        });
+      })()`,
+      JSON.stringify({
+        showLegend: false,
+        title: "Sales Mix",
+      }),
     );
 
     await clickCell(view, 14, 8);

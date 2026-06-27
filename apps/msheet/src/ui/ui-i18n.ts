@@ -290,6 +290,17 @@ export type UiMessageKey =
   | "toolbar.tableTotalFunction.stdDev"
   | "toolbar.tableTotalFunction.var"
   | "toolbar.settings"
+  | "chartEditor.title"
+  | "chartEditor.close"
+  | "chartEditor.chartTitle"
+  | "chartEditor.sourceOrientation"
+  | "chartEditor.orientation.columns"
+  | "chartEditor.orientation.rows"
+  | "chartEditor.orientation.columnsShort"
+  | "chartEditor.orientation.rowsShort"
+  | "chartEditor.legend"
+  | "chartEditor.series"
+  | "chartEditor.categories"
   | "conditionalFormat.dialogLabel"
   | "conditionalFormat.title"
   | "conditionalFormat.close"
@@ -856,6 +867,17 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "toolbar.tableTotalFunction.stdDev": "StdDev",
     "toolbar.tableTotalFunction.var": "Var",
     "toolbar.settings": "Settings",
+    "chartEditor.title": "Chart",
+    "chartEditor.close": "Close",
+    "chartEditor.chartTitle": "Chart title",
+    "chartEditor.sourceOrientation": "Data orientation",
+    "chartEditor.orientation.columns": "Plot columns as series",
+    "chartEditor.orientation.rows": "Plot rows as series",
+    "chartEditor.orientation.columnsShort": "Columns",
+    "chartEditor.orientation.rowsShort": "Rows",
+    "chartEditor.legend": "Legend",
+    "chartEditor.series": "Series",
+    "chartEditor.categories": "Categories",
     "conditionalFormat.dialogLabel": "Conditional formatting rule",
     "conditionalFormat.title": "Conditional formatting",
     "conditionalFormat.close": "Close",
@@ -1419,6 +1441,17 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "toolbar.tableTotalFunction.stdDev": "Écart type",
     "toolbar.tableTotalFunction.var": "Variance",
     "toolbar.settings": "Paramètres",
+    "chartEditor.title": "Graphique",
+    "chartEditor.close": "Fermer",
+    "chartEditor.chartTitle": "Titre du graphique",
+    "chartEditor.sourceOrientation": "Orientation des données",
+    "chartEditor.orientation.columns": "Tracer les colonnes en séries",
+    "chartEditor.orientation.rows": "Tracer les lignes en séries",
+    "chartEditor.orientation.columnsShort": "Colonnes",
+    "chartEditor.orientation.rowsShort": "Lignes",
+    "chartEditor.legend": "Légende",
+    "chartEditor.series": "Séries",
+    "chartEditor.categories": "Catégories",
     "conditionalFormat.dialogLabel": "Règle de mise en forme conditionnelle",
     "conditionalFormat.title": "Mise en forme conditionnelle",
     "conditionalFormat.close": "Fermer",

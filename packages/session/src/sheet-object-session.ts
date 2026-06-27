@@ -2,6 +2,8 @@ import type {
   CellCoord,
   ChartDataSource,
   ChartSheetObjectSpec,
+  ChartSourceOrientation,
+  ChartType,
   ResolvedChartData,
   SelectionState,
   SheetObject,
@@ -47,6 +49,17 @@ export interface SpreadsheetSheetObjectReadModel {
   selectedObjectId: string | null;
 }
 
+export interface SpreadsheetChartEditorReadModel {
+  activeSheetId: string;
+  categoryCount: number;
+  chartType: ChartType;
+  objectId: string;
+  seriesCount: number;
+  showLegend: boolean;
+  sourceOrientation: ChartSourceOrientation | null;
+  title: string;
+}
+
 export type SpreadsheetSheetObjectCommand =
   | {
       anchor?: SheetObjectAnchorInput;
@@ -65,6 +78,21 @@ export type SpreadsheetSheetObjectCommand =
       kind: "updateChartSource";
       objectId: string;
       source?: ChartDataSource;
+    }
+  | {
+      kind: "setChartTitle";
+      objectId: string;
+      title: string;
+    }
+  | {
+      kind: "setChartLegendVisible";
+      objectId: string;
+      visible: boolean;
+    }
+  | {
+      kind: "setChartSourceOrientation";
+      objectId: string;
+      orientation: ChartSourceOrientation;
     }
   | {
       kind: "selectSheetObject";
@@ -102,7 +130,11 @@ export interface SpreadsheetSheetObjectSessionApi {
   deleteObject(objectId: string): boolean;
   dispatchCommand(command: unknown): boolean;
   duplicateObject(objectId: string): SheetObject | null;
+  getChartEditorReadModel(): SpreadsheetChartEditorReadModel | null;
   getReadModel(): SpreadsheetSheetObjectReadModel;
+  setChartLegendVisible(objectId: string, visible: boolean): SheetObject | null;
+  setChartSourceOrientation(objectId: string, orientation: ChartSourceOrientation): SheetObject | null;
+  setChartTitle(objectId: string, title: string): SheetObject | null;
   moveObject(objectId: string, deltaX: number, deltaY: number): SheetObject | null;
   resizeObject(objectId: string, width: number, height: number): SheetObject | null;
   selectObject(objectId: string | null): boolean;
@@ -132,6 +164,28 @@ export class SheetObjectSessionFacet implements SpreadsheetSheetObjectSessionApi
         ]),
       ),
       selectedObjectId: state.selectedSheetObjectId,
+    };
+  }
+
+  getChartEditorReadModel(): SpreadsheetChartEditorReadModel | null {
+    const state = this.context.getState();
+    if (!state.selectedSheetObjectId) return null;
+
+    const object = this.context.engine.getSheetObject(state.selectedSheetObjectId);
+    if (!object || object.kind !== "chart" || object.sheetId !== state.activeSheetId) return null;
+
+    const chartData = this.context.engine.getResolvedChartData(object.id);
+    return {
+      activeSheetId: state.activeSheetId,
+      categoryCount: chartData?.categories.length ?? 0,
+      chartType: object.chart?.type ?? "column",
+      objectId: object.id,
+      seriesCount: chartData?.series.length ?? 0,
+      showLegend: object.chart?.showLegend ?? true,
+      sourceOrientation: object.chart?.source?.kind === "range"
+        ? object.chart.source.orientation
+        : null,
+      title: object.chart?.title ?? object.name,
     };
   }
 
@@ -277,6 +331,26 @@ export class SheetObjectSessionFacet implements SpreadsheetSheetObjectSessionApi
     return object;
   }
 
+  setChartTitle(objectId: string, title: string): SheetObject | null {
+    return this.updateChartSpec(objectId, { title });
+  }
+
+  setChartLegendVisible(objectId: string, visible: boolean): SheetObject | null {
+    return this.updateChartSpec(objectId, { showLegend: visible });
+  }
+
+  setChartSourceOrientation(
+    objectId: string,
+    orientation: ChartSourceOrientation,
+  ): SheetObject | null {
+    const object = this.context.engine.getSheetObject(objectId);
+    if (!object || object.kind !== "chart" || object.chart?.source?.kind !== "range") return null;
+    return this.updateChartSource(objectId, {
+      ...object.chart.source,
+      orientation,
+    });
+  }
+
   duplicateObject(objectId: string): SheetObject | null {
     const object = this.context.withDocumentHistoryResult(
       () => this.context.engine.duplicateSheetObject(objectId),
@@ -314,6 +388,12 @@ export class SheetObjectSessionFacet implements SpreadsheetSheetObjectSessionApi
         return this.updateChartSpec(command.objectId, command.spec) !== null;
       case "updateChartSource":
         return this.updateChartSource(command.objectId, command.source) !== null;
+      case "setChartTitle":
+        return this.setChartTitle(command.objectId, command.title) !== null;
+      case "setChartLegendVisible":
+        return this.setChartLegendVisible(command.objectId, command.visible) !== null;
+      case "setChartSourceOrientation":
+        return this.setChartSourceOrientation(command.objectId, command.orientation) !== null;
       case "selectSheetObject":
         return this.selectObject(command.objectId);
       case "updateSheetObjectAnchor":
@@ -338,6 +418,9 @@ function isSheetObjectCommand(command: unknown): command is SpreadsheetSheetObje
     || kind === "createChartFromSelection"
     || kind === "updateChartSpec"
     || kind === "updateChartSource"
+    || kind === "setChartTitle"
+    || kind === "setChartLegendVisible"
+    || kind === "setChartSourceOrientation"
     || kind === "selectSheetObject"
     || kind === "updateSheetObjectAnchor"
     || kind === "moveSheetObject"

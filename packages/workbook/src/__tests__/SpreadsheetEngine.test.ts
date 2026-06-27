@@ -365,6 +365,30 @@ describe("SpreadsheetEngine workbook package", () => {
     engine.setCellInput(sheetId, 2, 1, "24");
 
     expect(engine.getResolvedChartData(object!.id)?.series[0]?.values).toEqual([10, 24]);
+
+    const source = engine.getSheetObject(object!.id)?.chart?.source;
+    expect(source?.kind).toBe("range");
+    if (!source || source.kind !== "range") {
+      throw new Error("Expected range-backed chart source");
+    }
+
+    const rowOriented = engine.updateChartSource(object!.id, {
+      ...source,
+      orientation: "rows",
+    });
+    expect(rowOriented?.chart?.source).toMatchObject({
+      orientation: "rows",
+    });
+    expect(engine.getResolvedChartData(object!.id)).toMatchObject({
+      categories: ["Revenue", "Cost"],
+      source: {
+        orientation: "rows",
+      },
+      series: [
+        { name: "Jan", values: [10, 4] },
+        { name: "Feb", values: [24, 6] },
+      ],
+    });
   });
 
   it("moves chart sheet object anchors through structural edits", () => {
