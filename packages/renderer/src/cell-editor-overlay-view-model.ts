@@ -24,6 +24,7 @@ import {
   type GridRenderTransaction,
 } from "./transaction";
 import type { GridOverlayViewModelBase } from "./grid-overlay-view-model";
+import { getSheetOverlayHostLocalRect } from "./sheet-overlay-view-model";
 
 const DISPLAY_FORMAT_PLAIN_TEXT = "@";
 
@@ -180,11 +181,15 @@ export function createGridCellEditorOverlayViewModel({
   const anchorRect = getBoundsLayoutRect(layout, source.bounds);
   if (!anchorRect) return null;
 
-  const rect = getSheetOverlayRenderGeometry(
+  const renderGeometry = getSheetOverlayRenderGeometry(
     renderTransaction,
     anchorRect,
     { anchorRect },
-  )?.rect ?? anchorRect;
+  );
+  if (!renderGeometry) return null;
+
+  const rect = getSheetOverlayHostLocalRect(renderTransaction, renderGeometry);
+  if (!rect) return null;
   const cellWidth = anchorRect.width;
   const cellHeight = anchorRect.height;
   const lineHeight = getCanvasCellLineHeight(source.cell);

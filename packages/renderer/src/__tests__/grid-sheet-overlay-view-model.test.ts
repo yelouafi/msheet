@@ -135,7 +135,7 @@ describe("grid sheet overlay view model", () => {
       lineHeight: 28,
       rect: {
         height: 30,
-        left: 0,
+        left: -100,
         top: 30,
         width: 100,
       },
@@ -254,6 +254,62 @@ describe("grid sheet overlay view model", () => {
       table,
       tableId: "table-1",
       totalFunction: "sum",
+    });
+  });
+
+  it("positions the cell editor relative to the sheet overlay host when scrolled", () => {
+    const layout = buildGridLayoutMetrics({
+      cols: 10,
+      defaultColumnWidth: 100,
+      defaultRowHeight: 30,
+      rows: 20,
+    });
+    const renderTransaction = buildGridRenderTransaction({
+      chrome,
+      layout,
+      viewport: {
+        height: 350,
+        scrollLeft: 100,
+        scrollTop: 150,
+        width: 420,
+      },
+    });
+
+    const model = createGridSheetOverlayViewModel({
+      cellEditor: {
+        bounds: {
+          topLeft: { row: 7, col: 3 },
+          bottomRight: { row: 7, col: 3 },
+        },
+        cell: undefined,
+        editingCell: { row: 7, col: 3 },
+        sheetId: "sheet-1",
+      },
+      filterHeader: {
+        headers: [],
+      },
+      layout,
+      renderTransaction,
+      tableTotalRow: {},
+      tableModel: {
+        activeCell: { row: 7, col: 3 },
+        activeSheetId: "sheet-1",
+        editingCell: { row: 7, col: 3 },
+        tables: [],
+      },
+    });
+
+    expect(model.cellEditor?.anchorRect).toEqual({
+      height: 30,
+      left: 300,
+      top: 210,
+      width: 100,
+    });
+    expect(model.cellEditor?.rect).toEqual({
+      height: 30,
+      left: 200,
+      top: 60,
+      width: 100,
     });
   });
 });
