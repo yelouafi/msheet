@@ -100,6 +100,8 @@ export type {
 } from "./go-to-session";
 export type {
   SpreadsheetReferenceHighlightCommand,
+  SpreadsheetReferenceHighlight,
+  SpreadsheetReferenceHighlightLineStyle,
   SpreadsheetReferenceHighlightSessionApi,
   SpreadsheetReferenceHighlightSource,
 } from "./reference-highlight-session";

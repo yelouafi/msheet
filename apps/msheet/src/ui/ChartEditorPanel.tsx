@@ -37,7 +37,6 @@ export function ChartEditorPanel() {
   const [sourceInputActive, setSourceInputActive] = useState(false);
   const [sourceInvalid, setSourceInvalid] = useState(false);
   const [rangePicking, setRangePicking] = useState(false);
-  const rangePickingRef = useRef(false);
   const selectionBaselineRef = useRef<string | null>(null);
   const activeViewModel = viewModel ?? (sourceInputActive ? lastViewModel : null);
 
@@ -55,19 +54,22 @@ export function ChartEditorPanel() {
   ]);
 
   useEffect(() => {
-    rangePickingRef.current = rangePicking;
-  }, [rangePicking]);
-
-  useEffect(() => {
     if (!activeViewModel?.sourceSheetId) {
       actions.clearSourceHighlight();
       return undefined;
     }
 
     const draftRange = actions.parseSourceRangeText(sourceDraft);
+    const highlightRange = sourceInputActive
+      ? draftRange ?? activeViewModel.sourceRange
+      : activeViewModel.sourceRange;
+    const lineStyle = sourceInputActive && draftRange
+      ? "dashed"
+      : "solid";
     actions.setSourceHighlight(
       activeViewModel.sourceSheetId,
-      draftRange ?? activeViewModel.sourceRange,
+      highlightRange,
+      lineStyle,
     );
     return () => {
       actions.clearSourceHighlight();
@@ -76,6 +78,7 @@ export function ChartEditorPanel() {
     actions,
     activeViewModel?.sourceRange,
     activeViewModel?.sourceSheetId,
+    sourceInputActive,
     sourceDraft,
   ]);
 
@@ -91,37 +94,15 @@ export function ChartEditorPanel() {
     const range = selection.selectionRanges[0];
     if (!range) return;
 
-    rangePickingRef.current = true;
     setRangePicking(true);
     setSourceDraft(actions.formatSourceRange(range));
     setSourceInvalid(false);
-    actions.setSourceRange(activeViewModel.objectId, range);
   }, [
     actions,
     activeViewModel?.activeSheetId,
-    activeViewModel?.objectId,
     selection,
     sourceInputActive,
   ]);
-
-  useEffect(() => {
-    if (!sourceInputActive) return undefined;
-
-    const handlePointerUp = (event: PointerEvent) => {
-      const target = event.target instanceof Element ? event.target : null;
-      if (target?.closest('[data-testid="chart-editor-source-range-input"]')) return;
-      if (!rangePickingRef.current) return;
-
-      rangePickingRef.current = false;
-      setRangePicking(false);
-      setSourceInputActive(false);
-    };
-
-    window.addEventListener("pointerup", handlePointerUp, true);
-    return () => {
-      window.removeEventListener("pointerup", handlePointerUp, true);
-    };
-  }, [sourceInputActive]);
 
   if (!activeViewModel) return null;
 
@@ -130,7 +111,13 @@ export function ChartEditorPanel() {
       actions.setTitle(activeViewModel.objectId, titleDraft);
     }
   };
-  const commitSourceRange = () => {
+  const finishSourceEdit = () => {
+    selectionBaselineRef.current = null;
+    setRangePicking(false);
+    setSourceInputActive(false);
+    setSourceInvalid(false);
+  };
+  const applySourceRange = () => {
     const range = actions.parseSourceRangeText(sourceDraft);
     if (!range) {
       setSourceInvalid(true);
@@ -139,13 +126,16 @@ export function ChartEditorPanel() {
 
     const applied = actions.setSourceRange(activeViewModel.objectId, range);
     if (applied) {
-      rangePickingRef.current = false;
-      selectionBaselineRef.current = null;
-      setRangePicking(false);
-      setSourceInputActive(false);
-      setSourceInvalid(false);
+      actions.selectObject(activeViewModel.objectId);
+      setSourceDraft(actions.formatSourceRange(range));
+      finishSourceEdit();
     }
     return applied;
+  };
+  const cancelSourceRange = () => {
+    actions.selectObject(activeViewModel.objectId);
+    setSourceDraft(activeViewModel.sourceRangeText);
+    finishSourceEdit();
   };
   const closePanel = (event: MouseEvent<HTMLButtonElement>) => {
     actions.clearSourceHighlight();
@@ -160,7 +150,7 @@ export function ChartEditorPanel() {
   const handleSourceRangeKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
     if (event.key === "Enter") {
       event.preventDefault();
-      if (commitSourceRange()) {
+      if (applySourceRange()) {
         event.currentTarget.blur();
       }
       return;
@@ -168,12 +158,7 @@ export function ChartEditorPanel() {
 
     if (event.key === "Escape") {
       event.preventDefault();
-      rangePickingRef.current = false;
-      selectionBaselineRef.current = null;
-      setRangePicking(false);
-      setSourceInputActive(false);
-      setSourceDraft(activeViewModel.sourceRangeText);
-      setSourceInvalid(false);
+      cancelSourceRange();
     }
   };
   const sourceRangeInputClass = `h-8 rounded-md border px-2 text-[13px] text-gray-900 outline-none focus:ring-2 ${
@@ -248,6 +233,26 @@ export function ChartEditorPanel() {
             onClick={activateSourceRangeInput}
             onKeyDown={handleSourceRangeKeyDown}
           />
+          {sourceInputActive ? (
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                className="h-7 rounded-md border border-blue-600 bg-blue-600 px-2.5 text-[12px] font-medium text-white hover:bg-blue-700"
+                data-testid="chart-editor-source-apply"
+                onClick={applySourceRange}
+              >
+                {t("chartEditor.applyDataRange")}
+              </button>
+              <button
+                type="button"
+                className="h-7 rounded-md border border-gray-300 bg-white px-2.5 text-[12px] font-medium text-gray-700 hover:bg-gray-50"
+                data-testid="chart-editor-source-cancel"
+                onClick={cancelSourceRange}
+              >
+                {t("chartEditor.cancelDataRange")}
+              </button>
+            </div>
+          ) : null}
           {sourceInvalid ? (
             <span className="text-[11px] font-medium text-red-600">
               {t("chartEditor.invalidDataRange")}

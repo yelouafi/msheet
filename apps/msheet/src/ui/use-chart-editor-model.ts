@@ -6,6 +6,7 @@ import type {
   ChartSourceOrientation,
   SelectionRange,
   SpreadsheetChartEditorReadModel,
+  SpreadsheetReferenceHighlightLineStyle,
   SpreadsheetReferenceHighlightSource,
   SpreadsheetSheetObjectCommand,
 } from "./spreadsheet-ui-session";
@@ -23,8 +24,13 @@ export interface ChartEditorActions {
   dispatchCommand: (command: SpreadsheetSheetObjectCommand) => boolean;
   formatSourceRange: (range: Pick<SelectionRange, "start" | "end">) => string;
   parseSourceRangeText: (text: string) => SelectionRange | null;
+  selectObject: (objectId: string | null) => boolean;
   setLegendVisible: (objectId: string, visible: boolean) => boolean;
-  setSourceHighlight: (sheetId: string, range: SelectionRange | null) => boolean;
+  setSourceHighlight: (
+    sheetId: string,
+    range: SelectionRange | null,
+    lineStyle: SpreadsheetReferenceHighlightLineStyle,
+  ) => boolean;
   setSourceOrientation: (objectId: string, orientation: ChartSourceOrientation) => boolean;
   setSourceRange: (objectId: string, range: SelectionRange) => boolean;
   setTitle: (objectId: string, title: string) => boolean;
@@ -60,9 +66,11 @@ function createChartEditorSelectionSnapshot(): ChartEditorSelectionSnapshot {
 function createChartSourceHighlightSource(
   sheetId: string,
   range: SelectionRange | null,
+  lineStyle: SpreadsheetReferenceHighlightLineStyle,
 ): SpreadsheetReferenceHighlightSource {
   return {
     kind: "chartSource",
+    lineStyle,
     sheetId,
     range,
   };
@@ -83,6 +91,10 @@ export function useChartEditorModel(): ChartEditorModel {
   );
   const close = useCallback(
     () => dispatchCommand({ kind: "selectSheetObject", objectId: null }),
+    [dispatchCommand],
+  );
+  const selectObject = useCallback(
+    (objectId: string | null) => dispatchCommand({ kind: "selectSheetObject", objectId }),
     [dispatchCommand],
   );
   const clearSourceHighlight = useCallback(
@@ -118,10 +130,14 @@ export function useChartEditorModel(): ChartEditorModel {
     [dispatchCommand],
   );
   const setSourceHighlight = useCallback(
-    (sheetId: string, range: SelectionRange | null) =>
+    (
+      sheetId: string,
+      range: SelectionRange | null,
+      lineStyle: SpreadsheetReferenceHighlightLineStyle,
+    ) =>
       getSession().referenceHighlights.dispatch({
         kind: "setReferenceHighlightSource",
-        source: createChartSourceHighlightSource(sheetId, range),
+        source: createChartSourceHighlightSource(sheetId, range, lineStyle),
       }),
     [],
   );
@@ -147,6 +163,7 @@ export function useChartEditorModel(): ChartEditorModel {
     dispatchCommand,
     formatSourceRange,
     parseSourceRangeText,
+    selectObject,
     setLegendVisible,
     setSourceHighlight,
     setSourceOrientation,
@@ -158,6 +175,7 @@ export function useChartEditorModel(): ChartEditorModel {
     dispatchCommand,
     formatSourceRange,
     parseSourceRangeText,
+    selectObject,
     setLegendVisible,
     setSourceHighlight,
     setSourceOrientation,

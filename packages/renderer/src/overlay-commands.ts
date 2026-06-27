@@ -60,6 +60,7 @@ export interface ClipboardOverlayCommandInput {
 export interface ReferenceHighlight {
   cells: CellCoord[];
   color: string;
+  lineStyle?: Extract<OverlayLineStyle, "dashed" | "solid">;
   sheet?: string;
 }
 
@@ -239,7 +240,7 @@ export function createReferenceHighlightOverlayCommands({
       bounds,
       color: ref.color,
       layout,
-      lineStyle: "dashed",
+      lineStyle: ref.lineStyle ?? "dashed",
       renderTransaction,
       width: REF_HIGHLIGHT_WIDTH,
     });

@@ -182,6 +182,27 @@ describe("overlay command builders", () => {
     expect(commands.some((item) => item.command.color === "#db4437")).toBe(false);
   });
 
+  it("honors explicit reference highlight line styles", () => {
+    const layout = createLayout();
+    const renderTransaction = createTransaction({ layout });
+    const commands = createReferenceHighlightOverlayCommands({
+      activeSheetName: "Sheet1",
+      editingSheetName: "Sheet1",
+      formulaRefs: [{
+        cells: [
+          { col: 0, row: 0 },
+          { col: 1, row: 1 },
+        ],
+        color: "#1a73e8",
+        lineStyle: "solid",
+      }],
+      layout,
+      renderTransaction,
+    });
+
+    expect(getLineCommands(commands).every((item) => item.command.lineStyle === "solid")).toBe(true);
+  });
+
   it("keeps frame command placement attached to the owning frozen pane", () => {
     const layout = createLayout();
     const renderTransaction = createTransaction({

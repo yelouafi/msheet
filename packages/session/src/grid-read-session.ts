@@ -23,8 +23,8 @@ import type {
   SpreadsheetEngine,
   SpreadsheetSettings,
 } from "@msheet/workbook";
-import type { FormulaRef } from "@msheet/formula-language";
 import { getStableCellData } from "./cell-data";
+import type { SpreadsheetReferenceHighlight } from "./reference-highlight-session";
 import {
   createCellDisplayResolver as createCellDisplayResolverForSettings,
   getCellDisplayTextAlign as getResolvedCellDisplayTextAlign,
@@ -84,14 +84,14 @@ export interface CellReadModel {
 
 export interface GridReadSessionContext {
   readonly engine: SpreadsheetEngine;
-  getActiveReferenceHighlights(): FormulaRef[];
+  getActiveReferenceHighlights(): SpreadsheetReferenceHighlight[];
   getState(): GridReadSessionState;
 }
 
 export interface SpreadsheetGridReadSessionApi {
   createCellDisplayResolver(): CellDisplayResolver;
   createCellReadContext(): CellReadContext;
-  getActiveReferenceHighlights(): FormulaRef[];
+  getActiveReferenceHighlights(): SpreadsheetReferenceHighlight[];
   getCellDisplayTextAlign(cell: CellData | undefined): "left" | "center" | "right";
   getCellDisplayTextColor(
     cell: CellData | undefined,
@@ -360,7 +360,7 @@ export class GridReadSessionFacet implements SpreadsheetGridReadSessionApi {
     return next;
   }
 
-  getActiveReferenceHighlights(): FormulaRef[] {
+  getActiveReferenceHighlights(): SpreadsheetReferenceHighlight[] {
     return this.context.getActiveReferenceHighlights();
   }
 

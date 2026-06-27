@@ -249,6 +249,31 @@ describe("SpreadsheetSession package", () => {
       sheet: "Sheet1",
     });
     expect(highlightRefs[0]?.cells).toHaveLength(6);
+    expect(session.referenceHighlights.dispatch({
+      kind: "setReferenceHighlightSource",
+      source: {
+        kind: "chartSource",
+        lineStyle: "solid",
+        range: nextSourceRange,
+        sheetId,
+      },
+    })).toBe(true);
+    expect(session.grid.getActiveReferenceHighlights()[0]).toMatchObject({
+      label: "A1:B3",
+      lineStyle: "solid",
+    });
+    expect(session.referenceHighlights.dispatch({
+      kind: "setReferenceHighlightSource",
+      source: {
+        kind: "chartSource",
+        range: nextSourceRange,
+        sheetId,
+      },
+    })).toBe(true);
+    expect(session.grid.getActiveReferenceHighlights()[0]).toMatchObject({
+      label: "A1:B3",
+      lineStyle: "dashed",
+    });
   });
 
   it("starts editing from typed text and commits to the active cell", () => {

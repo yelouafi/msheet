@@ -183,6 +183,7 @@ export type {
   SpreadsheetSpecialCellValueType,
   SpreadsheetPasteSpecialMode,
   SpreadsheetReferenceHighlightCommand,
+  SpreadsheetReferenceHighlightLineStyle,
   SpreadsheetReferenceHighlightSource,
   SpreadsheetSettings,
   SpreadsheetSheetObjectCommand,

@@ -1,6 +1,11 @@
 import type { SelectionRange } from "@msheet/core/types";
 import type { FormulaRef } from "@msheet/formula-language";
 
+export type SpreadsheetReferenceHighlightLineStyle = "dashed" | "solid";
+export type SpreadsheetReferenceHighlight = FormulaRef & {
+  lineStyle?: SpreadsheetReferenceHighlightLineStyle;
+};
+
 export type SpreadsheetReferenceHighlightSource =
   | {
       kind: "conditionalFormat";
@@ -14,6 +19,7 @@ export type SpreadsheetReferenceHighlightSource =
     }
   | {
       kind: "chartSource";
+      lineStyle?: SpreadsheetReferenceHighlightLineStyle;
       range: SelectionRange | null;
       sheetId: string;
     };
@@ -30,9 +36,9 @@ export type SpreadsheetReferenceHighlightCommand =
 
 export interface ReferenceHighlightSessionContext {
   getChartSourceHighlightRefs(sheetId: string, range: SelectionRange | null): FormulaRef[];
-  getConditionalFormatRangeHighlightRefs(ranges: SelectionRange[] | null): FormulaRef[];
-  getConditionalFormulaHighlightRefs(input: string): FormulaRef[];
-  getFormulaRefs(): FormulaRef[];
+  getConditionalFormatRangeHighlightRefs(ranges: SelectionRange[] | null): SpreadsheetReferenceHighlight[];
+  getConditionalFormulaHighlightRefs(input: string): SpreadsheetReferenceHighlight[];
+  getFormulaRefs(): SpreadsheetReferenceHighlight[];
   notify(): void;
 }
 
@@ -41,7 +47,7 @@ export interface SpreadsheetReferenceHighlightSessionApi {
   clearSource(kind?: SpreadsheetReferenceHighlightSource["kind"]): void;
   execute(command: SpreadsheetReferenceHighlightCommand): boolean;
   dispatch(command: unknown): boolean;
-  getActiveHighlights(): FormulaRef[];
+  getActiveHighlights(): SpreadsheetReferenceHighlight[];
 }
 
 export class ReferenceHighlightSessionFacet implements SpreadsheetReferenceHighlightSessionApi {
@@ -77,13 +83,18 @@ export class ReferenceHighlightSessionFacet implements SpreadsheetReferenceHighl
     return this.execute(command);
   }
 
-  getActiveHighlights(): FormulaRef[] {
+  getActiveHighlights(): SpreadsheetReferenceHighlight[] {
     const formulaRefs = this.context.getFormulaRefs();
     if (formulaRefs.length > 0) return formulaRefs;
     if (!this.source) return [];
 
     if (this.source.kind === "chartSource") {
-      return this.context.getChartSourceHighlightRefs(this.source.sheetId, this.source.range);
+      const lineStyle = this.source.lineStyle ?? "dashed";
+      return this.context.getChartSourceHighlightRefs(this.source.sheetId, this.source.range)
+        .map((ref) => ({
+          ...ref,
+          lineStyle,
+        }));
     }
 
     if (this.source.target === "applyRange") {
@@ -127,6 +138,12 @@ function isSpreadsheetReferenceHighlightSource(
       && (
         source.range === null
         || isSelectionRange(source.range)
+      )
+      && (
+        !("lineStyle" in source)
+        || source.lineStyle === undefined
+        || source.lineStyle === "dashed"
+        || source.lineStyle === "solid"
       );
   }
   if (source.kind !== "conditionalFormat" || !("target" in source)) return false;
@@ -171,6 +188,7 @@ function cloneReferenceHighlightSource(
   if (source.kind === "chartSource") {
     return {
       kind: source.kind,
+      lineStyle: source.lineStyle,
       sheetId: source.sheetId,
       range: source.range
         ? {

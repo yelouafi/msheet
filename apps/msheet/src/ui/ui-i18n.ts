@@ -294,6 +294,8 @@ export type UiMessageKey =
   | "chartEditor.close"
   | "chartEditor.chartTitle"
   | "chartEditor.dataRange"
+  | "chartEditor.applyDataRange"
+  | "chartEditor.cancelDataRange"
   | "chartEditor.invalidDataRange"
   | "chartEditor.sourceOrientation"
   | "chartEditor.orientation.columns"
@@ -873,6 +875,8 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "chartEditor.close": "Close",
     "chartEditor.chartTitle": "Chart title",
     "chartEditor.dataRange": "Data range",
+    "chartEditor.applyDataRange": "Apply",
+    "chartEditor.cancelDataRange": "Cancel",
     "chartEditor.invalidDataRange": "Enter one valid range.",
     "chartEditor.sourceOrientation": "Data orientation",
     "chartEditor.orientation.columns": "Plot columns as series",
@@ -1449,6 +1453,8 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "chartEditor.close": "Fermer",
     "chartEditor.chartTitle": "Titre du graphique",
     "chartEditor.dataRange": "Plage de données",
+    "chartEditor.applyDataRange": "Appliquer",
+    "chartEditor.cancelDataRange": "Annuler",
     "chartEditor.invalidDataRange": "Saisissez une seule plage valide.",
     "chartEditor.sourceOrientation": "Orientation des données",
     "chartEditor.orientation.columns": "Tracer les colonnes en séries",
