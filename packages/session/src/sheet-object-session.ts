@@ -5,12 +5,20 @@ import type {
   ChartSourceOrientation,
   ChartType,
   ResolvedChartData,
+  SelectionRange,
   SelectionState,
   SheetObject,
   SheetObjectAnchor,
 } from "@msheet/core/types";
+import { normalizeBounds } from "@msheet/core/bounds";
 import { getSelectionBounds } from "@msheet/core/selection";
+import type { FormulaRef } from "@msheet/formula-language";
 import type { SheetObjectAnchorInput } from "@msheet/core/sheet-objects";
+import {
+  cellsForCellRange,
+  formatCellRange,
+  parseCellRangeText,
+} from "./conditional-format-ranges";
 import type { SessionKernel } from "./session-kernel";
 
 export interface SheetObjectSessionState {
@@ -56,7 +64,10 @@ export interface SpreadsheetChartEditorReadModel {
   objectId: string;
   seriesCount: number;
   showLegend: boolean;
+  sourceRange: SelectionRange | null;
+  sourceRangeText: string;
   sourceOrientation: ChartSourceOrientation | null;
+  sourceSheetId: string | null;
   title: string;
 }
 
@@ -95,6 +106,11 @@ export type SpreadsheetSheetObjectCommand =
       orientation: ChartSourceOrientation;
     }
   | {
+      kind: "setChartSourceRange";
+      objectId: string;
+      range: SelectionRange;
+    }
+  | {
       kind: "selectSheetObject";
       objectId: string | null;
     }
@@ -130,9 +146,13 @@ export interface SpreadsheetSheetObjectSessionApi {
   deleteObject(objectId: string): boolean;
   dispatchCommand(command: unknown): boolean;
   duplicateObject(objectId: string): SheetObject | null;
+  formatChartSourceRange(range: Pick<SelectionRange, "start" | "end">): string;
+  getChartSourceHighlightRefs(sheetId: string, range: SelectionRange | null): FormulaRef[];
   getChartEditorReadModel(): SpreadsheetChartEditorReadModel | null;
   getReadModel(): SpreadsheetSheetObjectReadModel;
+  parseChartSourceRangeText(text: string): SelectionRange | null;
   setChartLegendVisible(objectId: string, visible: boolean): SheetObject | null;
+  setChartSourceRange(objectId: string, range: SelectionRange): SheetObject | null;
   setChartSourceOrientation(objectId: string, orientation: ChartSourceOrientation): SheetObject | null;
   setChartTitle(objectId: string, title: string): SheetObject | null;
   moveObject(objectId: string, deltaX: number, deltaY: number): SheetObject | null;
@@ -175,6 +195,12 @@ export class SheetObjectSessionFacet implements SpreadsheetSheetObjectSessionApi
     if (!object || object.kind !== "chart" || object.sheetId !== state.activeSheetId) return null;
 
     const chartData = this.context.engine.getResolvedChartData(object.id);
+    const source = object.chart?.source?.kind === "range"
+      ? object.chart.source
+      : null;
+    const sourceRange = source
+      ? normalizeSelectionRange(source.range)
+      : null;
     return {
       activeSheetId: state.activeSheetId,
       categoryCount: chartData?.categories.length ?? 0,
@@ -182,11 +208,37 @@ export class SheetObjectSessionFacet implements SpreadsheetSheetObjectSessionApi
       objectId: object.id,
       seriesCount: chartData?.series.length ?? 0,
       showLegend: object.chart?.showLegend ?? true,
-      sourceOrientation: object.chart?.source?.kind === "range"
-        ? object.chart.source.orientation
-        : null,
+      sourceRange,
+      sourceRangeText: sourceRange ? this.formatChartSourceRange(sourceRange) : "",
+      sourceOrientation: source?.orientation ?? null,
+      sourceSheetId: source?.sheetId ?? null,
       title: object.chart?.title ?? object.name,
     };
+  }
+
+  formatChartSourceRange(range: Pick<SelectionRange, "start" | "end">): string {
+    return formatCellRange(range);
+  }
+
+  parseChartSourceRangeText(text: string): SelectionRange | null {
+    const range = parseCellRangeText(text, this.context.engine.getState().config);
+    return range ? normalizeSelectionRange(range) : null;
+  }
+
+  getChartSourceHighlightRefs(sheetId: string, range: SelectionRange | null): FormulaRef[] {
+    if (!range) return [];
+    const sheet = this.context.engine.getSheet(sheetId);
+    if (!sheet) return [];
+
+    const normalizedRange = normalizeSelectionRange(range);
+    return [{
+      cells: cellsForCellRange(normalizedRange),
+      color: "#1a73e8",
+      end: 0,
+      label: this.formatChartSourceRange(normalizedRange),
+      sheet: sheet.name,
+      start: 0,
+    }];
   }
 
   createChartObject(anchor?: SheetObjectAnchorInput): SheetObject | null {
@@ -351,6 +403,20 @@ export class SheetObjectSessionFacet implements SpreadsheetSheetObjectSessionApi
     });
   }
 
+  setChartSourceRange(objectId: string, range: SelectionRange): SheetObject | null {
+    const object = this.context.engine.getSheetObject(objectId);
+    if (!object || object.kind !== "chart") return null;
+    const source = object.chart?.source?.kind === "range"
+      ? object.chart.source
+      : null;
+    return this.updateChartSource(objectId, {
+      kind: "range",
+      sheetId: source?.sheetId ?? object.sheetId,
+      range: normalizeSelectionRange(range),
+      orientation: source?.orientation ?? "columns",
+    });
+  }
+
   duplicateObject(objectId: string): SheetObject | null {
     const object = this.context.withDocumentHistoryResult(
       () => this.context.engine.duplicateSheetObject(objectId),
@@ -394,6 +460,8 @@ export class SheetObjectSessionFacet implements SpreadsheetSheetObjectSessionApi
         return this.setChartLegendVisible(command.objectId, command.visible) !== null;
       case "setChartSourceOrientation":
         return this.setChartSourceOrientation(command.objectId, command.orientation) !== null;
+      case "setChartSourceRange":
+        return this.setChartSourceRange(command.objectId, command.range) !== null;
       case "selectSheetObject":
         return this.selectObject(command.objectId);
       case "updateSheetObjectAnchor":
@@ -421,6 +489,7 @@ function isSheetObjectCommand(command: unknown): command is SpreadsheetSheetObje
     || kind === "setChartTitle"
     || kind === "setChartLegendVisible"
     || kind === "setChartSourceOrientation"
+    || kind === "setChartSourceRange"
     || kind === "selectSheetObject"
     || kind === "updateSheetObjectAnchor"
     || kind === "moveSheetObject"
@@ -428,4 +497,12 @@ function isSheetObjectCommand(command: unknown): command is SpreadsheetSheetObje
     || kind === "duplicateSheetObject"
     || kind === "deleteSheetObject"
   );
+}
+
+function normalizeSelectionRange(range: Pick<SelectionRange, "start" | "end">): SelectionRange {
+  const bounds = normalizeBounds(range);
+  return {
+    start: { ...bounds.topLeft },
+    end: { ...bounds.bottomRight },
+  };
 }

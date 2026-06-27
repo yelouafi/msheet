@@ -283,7 +283,19 @@ export class SpreadsheetSession {
       withDocumentHistoryResult: (action, shouldRecord) =>
         this.withDocumentHistoryResult(action, shouldRecord),
     });
+    const sheetObjects = new SheetObjectSessionFacet({
+      engine: this.engine,
+      dismissClipboardOverlay: () => this.dismissClipboardOverlay(),
+      getState: () => this.state,
+      resetEditingState: (sheetId) => this.resetEditingState(sheetId),
+      setState: (partial) => this.set(partial),
+      withDocumentHistory: (action) => this.withDocumentHistory(action),
+      withDocumentHistoryResult: (action, shouldRecord) =>
+        this.withDocumentHistoryResult(action, shouldRecord),
+    });
     const referenceHighlights = new ReferenceHighlightSessionFacet({
+      getChartSourceHighlightRefs: (sheetId, range) =>
+        sheetObjects.getChartSourceHighlightRefs(sheetId, range),
       getConditionalFormatRangeHighlightRefs: (ranges) =>
         conditionalFormats.getRangeHighlightRefs(ranges),
       getConditionalFormulaHighlightRefs: (input) =>
@@ -396,17 +408,6 @@ export class SpreadsheetSession {
       tables,
       toolbar,
     });
-    const sheetObjects = new SheetObjectSessionFacet({
-      engine: this.engine,
-      dismissClipboardOverlay: () => this.dismissClipboardOverlay(),
-      getState: () => this.state,
-      resetEditingState: (sheetId) => this.resetEditingState(sheetId),
-      setState: (partial) => this.set(partial),
-      withDocumentHistory: (action) => this.withDocumentHistory(action),
-      withDocumentHistoryResult: (action, shouldRecord) =>
-        this.withDocumentHistoryResult(action, shouldRecord),
-    });
-
     return {
       conditionalFormats,
       clipboard,

@@ -163,6 +163,8 @@ describe("SpreadsheetSession package", () => {
       seriesCount: 2,
       showLegend: true,
       sourceOrientation: "columns",
+      sourceRangeText: "A1:C3",
+      sourceSheetId: sheetId,
       title: "Chart 1",
     });
 
@@ -207,6 +209,46 @@ describe("SpreadsheetSession package", () => {
       title: "Sales Mix",
       showLegend: false,
     });
+
+    const nextSourceRange = session.sheetObjects.parseChartSourceRangeText("A1:B3");
+    expect(nextSourceRange).toEqual({
+      start: { row: 0, col: 0 },
+      end: { row: 2, col: 1 },
+    });
+    expect(session.sheetObjects.formatChartSourceRange(nextSourceRange!)).toBe("A1:B3");
+    expect(session.sheetObjects.parseChartSourceRangeText("A1; B1")).toBeNull();
+    expect(session.sheetObjects.dispatchCommand({
+      kind: "setChartSourceRange",
+      objectId: object!.id,
+      range: nextSourceRange!,
+    })).toBe(true);
+    expect(session.sheetObjects.getChartEditorReadModel()).toMatchObject({
+      sourceRangeText: "A1:B3",
+      sourceOrientation: "rows",
+    });
+    expect(engine.getSheetObject(object!.id)?.chart?.source).toMatchObject({
+      range: {
+        start: { row: 0, col: 0 },
+        end: { row: 2, col: 1 },
+      },
+      orientation: "rows",
+    });
+    expect(session.sheetObjects.getReadModel().resolvedChartDataByObjectId[object!.id]).toMatchObject({
+      categories: ["Revenue"],
+      series: [
+        { name: "Jan", values: [10] },
+        { name: "Feb", values: [24] },
+      ],
+    });
+
+    const highlightRefs = session.sheetObjects.getChartSourceHighlightRefs(sheetId, nextSourceRange);
+    expect(highlightRefs).toHaveLength(1);
+    expect(highlightRefs[0]).toMatchObject({
+      color: "#1a73e8",
+      label: "A1:B3",
+      sheet: "Sheet1",
+    });
+    expect(highlightRefs[0]?.cells).toHaveLength(6);
   });
 
   it("starts editing from typed text and commits to the active cell", () => {

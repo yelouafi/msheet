@@ -1,12 +1,17 @@
 import {
   useEffect,
+  useRef,
   useState,
 } from "react";
 import type {
   KeyboardEvent,
   MouseEvent,
 } from "react";
-import type { ChartSourceOrientation } from "./spreadsheet-ui-session";
+import type {
+  ChartSourceOrientation,
+  SelectionRange,
+  SpreadsheetChartEditorReadModel,
+} from "./spreadsheet-ui-session";
 import { useChartEditorModel } from "./use-chart-editor-model";
 import { useGridFocusReturn } from "./use-grid-focus-return";
 import { useUiStrings } from "./ui-i18n";
@@ -23,22 +28,127 @@ function getOrientationButtonClass(active: boolean): string {
 
 export function ChartEditorPanel() {
   const { t } = useUiStrings();
-  const { actions, viewModel } = useChartEditorModel();
+  const { actions, selection, viewModel } = useChartEditorModel();
   const returnFocusToGrid = useGridFocusReturn();
+  const [lastViewModel, setLastViewModel] =
+    useState<SpreadsheetChartEditorReadModel | null>(null);
   const [titleDraft, setTitleDraft] = useState("");
+  const [sourceDraft, setSourceDraft] = useState("");
+  const [sourceInputActive, setSourceInputActive] = useState(false);
+  const [sourceInvalid, setSourceInvalid] = useState(false);
+  const [rangePicking, setRangePicking] = useState(false);
+  const rangePickingRef = useRef(false);
+  const selectionBaselineRef = useRef<string | null>(null);
+  const activeViewModel = viewModel ?? (sourceInputActive ? lastViewModel : null);
 
   useEffect(() => {
-    setTitleDraft(viewModel?.title ?? "");
-  }, [viewModel?.objectId, viewModel?.title]);
+    if (!viewModel) return;
+    setLastViewModel(viewModel);
+    setTitleDraft(viewModel.title);
+    if (!sourceInputActive) {
+      setSourceDraft(viewModel.sourceRangeText);
+      setSourceInvalid(false);
+    }
+  }, [
+    sourceInputActive,
+    viewModel,
+  ]);
 
-  if (!viewModel) return null;
+  useEffect(() => {
+    rangePickingRef.current = rangePicking;
+  }, [rangePicking]);
+
+  useEffect(() => {
+    if (!activeViewModel?.sourceSheetId) {
+      actions.clearSourceHighlight();
+      return undefined;
+    }
+
+    const draftRange = actions.parseSourceRangeText(sourceDraft);
+    actions.setSourceHighlight(
+      activeViewModel.sourceSheetId,
+      draftRange ?? activeViewModel.sourceRange,
+    );
+    return () => {
+      actions.clearSourceHighlight();
+    };
+  }, [
+    actions,
+    activeViewModel?.sourceRange,
+    activeViewModel?.sourceSheetId,
+    sourceDraft,
+  ]);
+
+  useEffect(() => {
+    if (!sourceInputActive || !activeViewModel) return;
+    if (selection.activeSheetId !== activeViewModel.activeSheetId) return;
+    if (selection.selectionRanges.length !== 1) return;
+
+    const selectionKey = getSelectionSnapshotKey(selection.activeSheetId, selection.selectionRanges);
+    if (selectionBaselineRef.current === selectionKey) return;
+    selectionBaselineRef.current = selectionKey;
+
+    const range = selection.selectionRanges[0];
+    if (!range) return;
+
+    rangePickingRef.current = true;
+    setRangePicking(true);
+    setSourceDraft(actions.formatSourceRange(range));
+    setSourceInvalid(false);
+    actions.setSourceRange(activeViewModel.objectId, range);
+  }, [
+    actions,
+    activeViewModel?.activeSheetId,
+    activeViewModel?.objectId,
+    selection,
+    sourceInputActive,
+  ]);
+
+  useEffect(() => {
+    if (!sourceInputActive) return undefined;
+
+    const handlePointerUp = (event: PointerEvent) => {
+      const target = event.target instanceof Element ? event.target : null;
+      if (target?.closest('[data-testid="chart-editor-source-range-input"]')) return;
+      if (!rangePickingRef.current) return;
+
+      rangePickingRef.current = false;
+      setRangePicking(false);
+      setSourceInputActive(false);
+    };
+
+    window.addEventListener("pointerup", handlePointerUp, true);
+    return () => {
+      window.removeEventListener("pointerup", handlePointerUp, true);
+    };
+  }, [sourceInputActive]);
+
+  if (!activeViewModel) return null;
 
   const commitTitle = () => {
-    if (titleDraft !== viewModel.title) {
-      actions.setTitle(viewModel.objectId, titleDraft);
+    if (titleDraft !== activeViewModel.title) {
+      actions.setTitle(activeViewModel.objectId, titleDraft);
     }
   };
+  const commitSourceRange = () => {
+    const range = actions.parseSourceRangeText(sourceDraft);
+    if (!range) {
+      setSourceInvalid(true);
+      return false;
+    }
+
+    const applied = actions.setSourceRange(activeViewModel.objectId, range);
+    if (applied) {
+      rangePickingRef.current = false;
+      selectionBaselineRef.current = null;
+      setRangePicking(false);
+      setSourceInputActive(false);
+      setSourceInvalid(false);
+    }
+    return applied;
+  };
   const closePanel = (event: MouseEvent<HTMLButtonElement>) => {
+    actions.clearSourceHighlight();
     actions.close();
     returnFocusToGrid(event.currentTarget);
   };
@@ -46,6 +156,40 @@ export function ChartEditorPanel() {
     if (event.key !== "Enter") return;
     event.preventDefault();
     commitTitle();
+  };
+  const handleSourceRangeKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
+    if (event.key === "Enter") {
+      event.preventDefault();
+      if (commitSourceRange()) {
+        event.currentTarget.blur();
+      }
+      return;
+    }
+
+    if (event.key === "Escape") {
+      event.preventDefault();
+      rangePickingRef.current = false;
+      selectionBaselineRef.current = null;
+      setRangePicking(false);
+      setSourceInputActive(false);
+      setSourceDraft(activeViewModel.sourceRangeText);
+      setSourceInvalid(false);
+    }
+  };
+  const sourceRangeInputClass = `h-8 rounded-md border px-2 text-[13px] text-gray-900 outline-none focus:ring-2 ${
+    sourceInvalid
+      ? "border-red-400 focus:border-red-500 focus:ring-red-100"
+      : sourceInputActive || rangePicking
+        ? "border-blue-500 focus:border-blue-600 focus:ring-blue-600/20"
+        : "border-gray-300 focus:border-blue-600 focus:ring-blue-600/20"
+  }`;
+  const activateSourceRangeInput = () => {
+    selectionBaselineRef.current = getSelectionSnapshotKey(
+      selection.activeSheetId,
+      selection.selectionRanges,
+    );
+    setSourceInputActive(true);
+    setSourceInvalid(false);
   };
 
   return (
@@ -84,13 +228,40 @@ export function ChartEditorPanel() {
           />
         </label>
 
+        <label className="flex flex-col gap-1.5">
+          <span className="text-[12px] font-medium text-gray-700">
+            {t("chartEditor.dataRange")}
+          </span>
+          <input
+            type="text"
+            aria-invalid={sourceInvalid}
+            className={sourceRangeInputClass}
+            data-range-picking={rangePicking ? "true" : "false"}
+            data-source-active={sourceInputActive ? "true" : "false"}
+            data-testid="chart-editor-source-range-input"
+            value={sourceDraft}
+            onChange={(event) => {
+              setSourceDraft(event.target.value);
+              setSourceInvalid(false);
+            }}
+            onFocus={activateSourceRangeInput}
+            onClick={activateSourceRangeInput}
+            onKeyDown={handleSourceRangeKeyDown}
+          />
+          {sourceInvalid ? (
+            <span className="text-[11px] font-medium text-red-600">
+              {t("chartEditor.invalidDataRange")}
+            </span>
+          ) : null}
+        </label>
+
         <section className="flex flex-col gap-2" aria-label={t("chartEditor.sourceOrientation")}>
           <div className="text-[12px] font-medium text-gray-700">
             {t("chartEditor.sourceOrientation")}
           </div>
           <div className="flex">
             {ORIENTATION_OPTIONS.map((orientation) => {
-              const active = viewModel.sourceOrientation === orientation;
+              const active = activeViewModel.sourceOrientation === orientation;
               const label = orientation === "columns"
                 ? t("chartEditor.orientation.columns")
                 : t("chartEditor.orientation.rows");
@@ -102,8 +273,8 @@ export function ChartEditorPanel() {
                   aria-pressed={active}
                   className={getOrientationButtonClass(active)}
                   data-testid={`chart-editor-orientation-${orientation}`}
-                  disabled={viewModel.sourceOrientation === null}
-                  onClick={() => actions.setSourceOrientation(viewModel.objectId, orientation)}
+                  disabled={activeViewModel.sourceOrientation === null}
+                  onClick={() => actions.setSourceOrientation(activeViewModel.objectId, orientation)}
                 >
                   {orientation === "columns"
                     ? t("chartEditor.orientation.columnsShort")
@@ -120,8 +291,8 @@ export function ChartEditorPanel() {
             type="checkbox"
             className="h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-600"
             data-testid="chart-editor-legend-toggle"
-            checked={viewModel.showLegend}
-            onChange={(event) => actions.setLegendVisible(viewModel.objectId, event.target.checked)}
+            checked={activeViewModel.showLegend}
+            onChange={(event) => actions.setLegendVisible(activeViewModel.objectId, event.target.checked)}
           />
         </label>
 
@@ -129,17 +300,27 @@ export function ChartEditorPanel() {
           <div>
             <dt className="text-gray-500">{t("chartEditor.series")}</dt>
             <dd className="mt-1 font-medium text-gray-900" data-testid="chart-editor-series-count">
-              {viewModel.seriesCount}
+              {activeViewModel.seriesCount}
             </dd>
           </div>
           <div>
             <dt className="text-gray-500">{t("chartEditor.categories")}</dt>
             <dd className="mt-1 font-medium text-gray-900" data-testid="chart-editor-category-count">
-              {viewModel.categoryCount}
+              {activeViewModel.categoryCount}
             </dd>
           </div>
         </dl>
       </div>
     </aside>
   );
+}
+
+function getSelectionSnapshotKey(
+  activeSheetId: string,
+  ranges: readonly Pick<SelectionRange, "start" | "end">[],
+): string {
+  return JSON.stringify({
+    activeSheetId,
+    ranges,
+  });
 }

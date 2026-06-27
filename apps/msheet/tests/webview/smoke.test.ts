@@ -583,6 +583,14 @@ test("inserts and manages chart sheet objects in a real browser", async () => {
     );
     await waitForExpression(
       view,
+      `(() => {
+        const input = document.querySelector('[data-testid="chart-editor-source-range-input"]');
+        return input instanceof HTMLInputElement ? input.value : '';
+      })()`,
+      "A1:C3",
+    );
+    await waitForExpression(
+      view,
       `document.querySelector('[data-testid="chart-editor-series-count"]')?.textContent ?? ''`,
       "2",
     );
@@ -590,6 +598,43 @@ test("inserts and manages chart sheet objects in a real browser", async () => {
       view,
       `document.querySelector('[data-testid="chart-editor-category-count"]')?.textContent ?? ''`,
       "2",
+    );
+
+    await setTextInputByTestId(view, "chart-editor-source-range-input", "A1; B1");
+    await pressKey(view, "Enter");
+    await waitForExpression(
+      view,
+      `document.querySelector('[data-testid="chart-editor-source-range-input"]')?.getAttribute('aria-invalid') ?? ''`,
+      "true",
+    );
+    await setTextInputByTestId(view, "chart-editor-source-range-input", "A1:B3");
+    await pressKey(view, "Enter");
+    await waitForExpression(
+      view,
+      `(() => {
+        const input = document.querySelector('[data-testid="chart-editor-source-range-input"]');
+        return input instanceof HTMLInputElement ? input.value : '';
+      })()`,
+      "A1:B3",
+    );
+    await waitForExpression(
+      view,
+      `String(!!document.querySelector('[data-testid="chart-bar-sheet-object-1-1-0"]'))`,
+      "false",
+    );
+    await waitForExpression(
+      view,
+      `(() => {
+        const raw = localStorage.getItem('msheet-data');
+        if (!raw) return '';
+
+        const source = JSON.parse(raw).sheetObjects?.['sheet-object-1']?.chart?.source;
+        return source ? JSON.stringify(source.range) : '';
+      })()`,
+      JSON.stringify({
+        start: { row: 0, col: 0 },
+        end: { row: 2, col: 1 },
+      }),
     );
 
     await clickButtonByLabel(view, "Plot rows as series");
@@ -618,6 +663,48 @@ test("inserts and manages chart sheet objects in a real browser", async () => {
       })()`,
       "rows",
     );
+
+    await view.click('[data-testid="chart-editor-source-range-input"]');
+    await waitForExpression(
+      view,
+      `document.querySelector('[data-testid="chart-editor-source-range-input"]')?.getAttribute('data-source-active') ?? ''`,
+      "true",
+    );
+    await view.evaluate(`new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))`);
+    await setSelection(view, 0, 0, 1, 2);
+    await waitForExpression(
+      view,
+      `(() => {
+        const input = document.querySelector('[data-testid="chart-editor-source-range-input"]');
+        return input instanceof HTMLInputElement ? input.value : '';
+      })()`,
+      "A1:C2",
+    );
+    await waitForExpression(
+      view,
+      `document.querySelector('[data-testid="chart-category-sheet-object-1-1"]')?.textContent ?? ''`,
+      "Cost",
+    );
+    await waitForExpression(
+      view,
+      `document.querySelector('[data-testid="chart-bar-sheet-object-1-0-1"]')?.getAttribute('data-value') ?? ''`,
+      "4",
+    );
+    await waitForExpression(
+      view,
+      `(() => {
+        const raw = localStorage.getItem('msheet-data');
+        if (!raw) return '';
+
+        const source = JSON.parse(raw).sheetObjects?.['sheet-object-1']?.chart?.source;
+        return source ? JSON.stringify(source.range) : '';
+      })()`,
+      JSON.stringify({
+        start: { row: 0, col: 0 },
+        end: { row: 1, col: 2 },
+      }),
+    );
+    await pressKey(view, "Escape");
 
     await setTextInputByTestId(view, "chart-editor-title-input", "Sales Mix");
     await pressKey(view, "Enter");

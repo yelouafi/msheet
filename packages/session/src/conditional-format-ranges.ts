@@ -40,11 +40,12 @@ function isCoordInGrid(coord: CellCoord, config: ConditionalFormatGridConfig): b
   );
 }
 
-function parseCellRangePart(
-  part: string,
+export function parseCellRangeText(
+  text: string,
   config: ConditionalFormatGridConfig,
 ): SelectionRange | null {
-  if (part.includes("!")) return null;
+  const part = text.trim();
+  if (part.length === 0 || part.includes("!")) return null;
 
   const refs = part.split(":");
   if (refs.length > 2) return null;
@@ -67,7 +68,7 @@ export function parseConditionalFormatRangeText(
 
   const ranges: SelectionRange[] = [];
   for (const part of parts) {
-    const range = parseCellRangePart(part, config);
+    const range = parseCellRangeText(part, config);
     if (!range) return null;
     ranges.push(range);
   }

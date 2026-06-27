@@ -4,7 +4,9 @@ import {
 } from "react";
 import type {
   ChartSourceOrientation,
+  SelectionRange,
   SpreadsheetChartEditorReadModel,
+  SpreadsheetReferenceHighlightSource,
   SpreadsheetSheetObjectCommand,
 } from "./spreadsheet-ui-session";
 import {
@@ -17,15 +19,26 @@ import {
 
 export interface ChartEditorActions {
   close: () => boolean;
+  clearSourceHighlight: () => boolean;
   dispatchCommand: (command: SpreadsheetSheetObjectCommand) => boolean;
+  formatSourceRange: (range: Pick<SelectionRange, "start" | "end">) => string;
+  parseSourceRangeText: (text: string) => SelectionRange | null;
   setLegendVisible: (objectId: string, visible: boolean) => boolean;
+  setSourceHighlight: (sheetId: string, range: SelectionRange | null) => boolean;
   setSourceOrientation: (objectId: string, orientation: ChartSourceOrientation) => boolean;
+  setSourceRange: (objectId: string, range: SelectionRange) => boolean;
   setTitle: (objectId: string, title: string) => boolean;
 }
 
 export interface ChartEditorModel {
   actions: ChartEditorActions;
+  selection: ChartEditorSelectionSnapshot;
   viewModel: SpreadsheetChartEditorReadModel | null;
+}
+
+export interface ChartEditorSelectionSnapshot {
+  activeSheetId: string;
+  selectionRanges: SelectionRange[];
 }
 
 function getSession() {
@@ -36,10 +49,33 @@ function createChartEditorReadModel(): SpreadsheetChartEditorReadModel | null {
   return getSession().sheetObjects.getChartEditorReadModel();
 }
 
+function createChartEditorSelectionSnapshot(): ChartEditorSelectionSnapshot {
+  const state = getSession().getState();
+  return {
+    activeSheetId: state.activeSheetId,
+    selectionRanges: state.selection.ranges,
+  };
+}
+
+function createChartSourceHighlightSource(
+  sheetId: string,
+  range: SelectionRange | null,
+): SpreadsheetReferenceHighlightSource {
+  return {
+    kind: "chartSource",
+    sheetId,
+    range,
+  };
+}
+
 export function useChartEditorModel(): ChartEditorModel {
   const viewModel = useFocusedExternalModel(
     subscribeSpreadsheetSessionRuntimeInvalidation,
     createChartEditorReadModel,
+  );
+  const selection = useFocusedExternalModel(
+    subscribeSpreadsheetSessionRuntimeInvalidation,
+    createChartEditorSelectionSnapshot,
   );
   const dispatchCommand = useCallback(
     (command: SpreadsheetSheetObjectCommand) => getSession().sheetObjects.dispatchCommand(command),
@@ -48,6 +84,22 @@ export function useChartEditorModel(): ChartEditorModel {
   const close = useCallback(
     () => dispatchCommand({ kind: "selectSheetObject", objectId: null }),
     [dispatchCommand],
+  );
+  const clearSourceHighlight = useCallback(
+    () => getSession().referenceHighlights.dispatch({
+      kind: "clearReferenceHighlightSource",
+      sourceKind: "chartSource",
+    }),
+    [],
+  );
+  const formatSourceRange = useCallback(
+    (range: Pick<SelectionRange, "start" | "end">) =>
+      getSession().sheetObjects.formatChartSourceRange(range),
+    [],
+  );
+  const parseSourceRangeText = useCallback(
+    (text: string) => getSession().sheetObjects.parseChartSourceRangeText(text),
+    [],
   );
   const setTitle = useCallback(
     (objectId: string, title: string) => dispatchCommand({
@@ -65,6 +117,14 @@ export function useChartEditorModel(): ChartEditorModel {
     }),
     [dispatchCommand],
   );
+  const setSourceHighlight = useCallback(
+    (sheetId: string, range: SelectionRange | null) =>
+      getSession().referenceHighlights.dispatch({
+        kind: "setReferenceHighlightSource",
+        source: createChartSourceHighlightSource(sheetId, range),
+      }),
+    [],
+  );
   const setSourceOrientation = useCallback(
     (objectId: string, orientation: ChartSourceOrientation) => dispatchCommand({
       kind: "setChartSourceOrientation",
@@ -73,22 +133,41 @@ export function useChartEditorModel(): ChartEditorModel {
     }),
     [dispatchCommand],
   );
+  const setSourceRange = useCallback(
+    (objectId: string, range: SelectionRange) => dispatchCommand({
+      kind: "setChartSourceRange",
+      objectId,
+      range,
+    }),
+    [dispatchCommand],
+  );
   const actions = useMemo<ChartEditorActions>(() => ({
+    clearSourceHighlight,
     close,
     dispatchCommand,
+    formatSourceRange,
+    parseSourceRangeText,
     setLegendVisible,
+    setSourceHighlight,
     setSourceOrientation,
+    setSourceRange,
     setTitle,
   }), [
+    clearSourceHighlight,
     close,
     dispatchCommand,
+    formatSourceRange,
+    parseSourceRangeText,
     setLegendVisible,
+    setSourceHighlight,
     setSourceOrientation,
+    setSourceRange,
     setTitle,
   ]);
 
   return {
     actions,
+    selection,
     viewModel,
   };
 }

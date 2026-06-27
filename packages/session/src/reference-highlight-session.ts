@@ -11,6 +11,11 @@ export type SpreadsheetReferenceHighlightSource =
       kind: "conditionalFormat";
       target: "formulaInput";
       input: string;
+    }
+  | {
+      kind: "chartSource";
+      range: SelectionRange | null;
+      sheetId: string;
     };
 
 export type SpreadsheetReferenceHighlightCommand =
@@ -24,6 +29,7 @@ export type SpreadsheetReferenceHighlightCommand =
     };
 
 export interface ReferenceHighlightSessionContext {
+  getChartSourceHighlightRefs(sheetId: string, range: SelectionRange | null): FormulaRef[];
   getConditionalFormatRangeHighlightRefs(ranges: SelectionRange[] | null): FormulaRef[];
   getConditionalFormulaHighlightRefs(input: string): FormulaRef[];
   getFormulaRefs(): FormulaRef[];
@@ -76,6 +82,10 @@ export class ReferenceHighlightSessionFacet implements SpreadsheetReferenceHighl
     if (formulaRefs.length > 0) return formulaRefs;
     if (!this.source) return [];
 
+    if (this.source.kind === "chartSource") {
+      return this.context.getChartSourceHighlightRefs(this.source.sheetId, this.source.range);
+    }
+
     if (this.source.target === "applyRange") {
       return this.context.getConditionalFormatRangeHighlightRefs(this.source.ranges);
     }
@@ -97,7 +107,8 @@ export function isSpreadsheetReferenceHighlightCommand(
   if (command.kind === "clearReferenceHighlightSource") {
     return !("sourceKind" in command)
       || command.sourceKind === undefined
-      || command.sourceKind === "conditionalFormat";
+      || command.sourceKind === "conditionalFormat"
+      || command.sourceKind === "chartSource";
   }
 
   return false;
@@ -106,10 +117,19 @@ export function isSpreadsheetReferenceHighlightCommand(
 function isSpreadsheetReferenceHighlightSource(
   source: unknown,
 ): source is SpreadsheetReferenceHighlightSource {
-  if (!source || typeof source !== "object" || !("kind" in source) || !("target" in source)) {
+  if (!source || typeof source !== "object" || !("kind" in source)) {
     return false;
   }
-  if (source.kind !== "conditionalFormat") return false;
+  if (source.kind === "chartSource") {
+    return "sheetId" in source
+      && typeof source.sheetId === "string"
+      && "range" in source
+      && (
+        source.range === null
+        || isSelectionRange(source.range)
+      );
+  }
+  if (source.kind !== "conditionalFormat" || !("target" in source)) return false;
 
   if (source.target === "applyRange" && "ranges" in source) {
     return source.ranges === null
@@ -148,6 +168,19 @@ function isCellCoord(value: unknown): value is SelectionRange["start"] {
 function cloneReferenceHighlightSource(
   source: SpreadsheetReferenceHighlightSource,
 ): SpreadsheetReferenceHighlightSource {
+  if (source.kind === "chartSource") {
+    return {
+      kind: source.kind,
+      sheetId: source.sheetId,
+      range: source.range
+        ? {
+            start: { ...source.range.start },
+            end: { ...source.range.end },
+          }
+        : null,
+    };
+  }
+
   if (source.target === "formulaInput") {
     return {
       kind: source.kind,
