@@ -8,6 +8,7 @@ import { FindDialog } from "./FindDialog";
 import { GoToDialog } from "./GoToDialog";
 import { useCallback, useEffect, useState } from "react";
 import { useGridFocusReturn } from "./use-grid-focus-return";
+import { useSheetObjectActions } from "./use-sheet-object-actions";
 
 type FindDialogMode = "find" | "replace";
 
@@ -23,6 +24,7 @@ export function Spreadsheet() {
   const [findDialogMode, setFindDialogMode] = useState<FindDialogMode>("find");
   const [goToDialogOpen, setGoToDialogOpen] = useState(false);
   const returnFocusToGrid = useGridFocusReturn();
+  const sheetObjectActions = useSheetObjectActions();
 
   const closeConditionalFormatPanel = useCallback(() => {
     setConditionalFormatPanelOpen(false);
@@ -96,6 +98,7 @@ export function Spreadsheet() {
           setFindDialogMode("find");
           setFindDialogOpen(true);
         }}
+        onInsertChart={sheetObjectActions.insertChart}
         onToggleConditionalFormatPanel={toggleConditionalFormatPanel}
       />
       <FormulaBar />

@@ -301,5 +301,11 @@ export {
 } from "./grid-resize-overlay-view-model";
 
 export {
+  type GridSheetObjectCommandModel,
+  type GridSheetObjectOverlayViewModel,
+  type GridSheetObjectViewModel,
+} from "./sheet-object-overlay-view-model";
+
+export {
   type GridTableTotalRowOverlayViewModel,
 } from "./table-total-row-overlay-view-model";

@@ -66,6 +66,11 @@ export type {
   SpreadsheetToolbarTableCommand,
 } from "./table-session";
 export type {
+  SpreadsheetSheetObjectCommand,
+  SpreadsheetSheetObjectReadModel,
+  SpreadsheetSheetObjectSessionApi,
+} from "./sheet-object-session";
+export type {
   SpreadsheetStructuralCommand,
   SpreadsheetStructuralSessionApi,
 } from "./structural-session";
@@ -329,6 +334,8 @@ export type {
   NamedRange,
   SelectionRange,
   SelectionState,
+  SheetObject,
+  SheetObjectAnchor,
   SpreadsheetTable,
   SpreadsheetTableColumnTotal,
   SpreadsheetTableStyleOptions,

@@ -227,6 +227,7 @@ export function createGridRendererRuntimeModel<
       filterHeader: input.sheetOverlays.filterHeader,
       layout: input.layout,
       renderTransaction: input.renderTransaction,
+      sheetObjects: input.sheetOverlays.sheetObjects,
       tableTotalRow: input.sheetOverlays.tableTotalRow,
       tableModel: input.tables,
     }),

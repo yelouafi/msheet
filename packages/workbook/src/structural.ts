@@ -17,6 +17,7 @@ import type {
   ConditionalFormatFormulaOperand,
   ConditionalFormatNumberOperand,
   NamedRange,
+  SheetObject,
   ConditionalFormatRule,
   ConditionalFormatTextOperand,
   Worksheet,
@@ -42,6 +43,9 @@ import {
   type BorderSide,
 } from "@msheet/core/borders";
 import { normalizeBounds, type RectBounds } from "@msheet/core/bounds";
+import {
+  cloneSheetObject,
+} from "@msheet/core/sheet-objects";
 import { parseInput } from "./recalc";
 
 export type StructuralEditAxis = "row" | "column";
@@ -427,6 +431,39 @@ function transformNamedRange(
     start: { ...nextBounds.topLeft },
     end: { ...nextBounds.bottomRight },
   };
+}
+
+function transformSheetObject(
+  object: SheetObject,
+  edit: StructuralEdit,
+): SheetObject | null {
+  if (object.sheetId !== edit.targetSheetId) {
+    return cloneSheetObject(object);
+  }
+
+  const cell = transformCoord(object.anchor.cell, edit);
+  if (!cell) return null;
+
+  return {
+    ...cloneSheetObject(object),
+    anchor: {
+      ...object.anchor,
+      cell,
+    },
+  };
+}
+
+function transformSheetObjects(
+  sheetObjects: Record<string, SheetObject> | undefined,
+  edit: StructuralEdit,
+): Record<string, SheetObject> {
+  const next: Record<string, SheetObject> = {};
+  for (const [key, object] of Object.entries(sheetObjects ?? {})) {
+    const transformed = transformSheetObject(object, edit);
+    if (!transformed) continue;
+    next[key] = transformed;
+  }
+  return next;
 }
 
 function getAdjacentBorderCells(
@@ -906,10 +943,12 @@ export function applyStructuralEditToWorkbook(
     thousandsSeparator: string;
     functionLanguage?: string;
     functionRegistry?: FormulaFunctionRegistry;
+    sheetObjects?: Record<string, SheetObject>;
   },
 ): {
   sheets: Record<string, Worksheet>;
   namedRanges: Record<string, NamedRange>;
+  sheetObjects: Record<string, SheetObject>;
 } {
   const nextSheets: Record<string, Worksheet> = {};
   for (const [sheetId, sheet] of Object.entries(sheets)) {
@@ -960,5 +999,8 @@ export function applyStructuralEditToWorkbook(
   return {
     sheets: nextSheets,
     namedRanges: nextNamedRanges,
+    sheetObjects: options.sheetObjects
+      ? transformSheetObjects(options.sheetObjects, edit)
+      : {},
   };
 }

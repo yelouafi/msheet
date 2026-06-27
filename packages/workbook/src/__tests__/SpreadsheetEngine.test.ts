@@ -230,6 +230,111 @@ describe("SpreadsheetEngine workbook package", () => {
     expect(engine.resolveGoToTarget("A999", sheetId)).toEqual({ ok: false, code: "invalidReference" });
   });
 
+  it("stores, clones, duplicates, and removes chart sheet objects", () => {
+    const engine = createWorkbook();
+    const sheetId = firstSheetId(engine);
+
+    const object = engine.createChartSheetObject(sheetId, {
+      anchor: {
+        cell: { row: 2, col: 3 },
+        offsetX: 16,
+        offsetY: 20,
+        width: 420,
+        height: 260,
+      },
+      name: "Revenue Chart",
+      title: "Revenue",
+    });
+
+    expect(object).toMatchObject({
+      id: "sheet-object-1",
+      kind: "chart",
+      name: "Revenue Chart",
+      sheetId,
+      anchor: {
+        cell: { row: 2, col: 3 },
+        offsetX: 16,
+        offsetY: 20,
+        width: 420,
+        height: 260,
+      },
+      chart: { title: "Revenue" },
+      zIndex: 1,
+    });
+    expect(engine.getSheetObjects(sheetId)).toHaveLength(1);
+
+    const updated = engine.updateSheetObjectAnchor(object!.id, {
+      ...object!.anchor,
+      width: 500,
+      height: 300,
+    });
+    expect(updated?.anchor).toMatchObject({ width: 500, height: 300 });
+
+    const duplicate = engine.duplicateSheetObject(object!.id);
+    expect(duplicate).toMatchObject({
+      id: "sheet-object-2",
+      name: "Revenue Chart Copy",
+      zIndex: 2,
+    });
+    expect(duplicate?.anchor.offsetX).toBe(40);
+    expect(duplicate?.anchor.offsetY).toBe(44);
+
+    const snapshot = engine.createDocumentSnapshot();
+    expect(snapshot.sheetObjects?.[object!.id]).toMatchObject({
+      name: "Revenue Chart",
+      anchor: { width: 500, height: 300 },
+    });
+
+    expect(engine.removeSheetObject(object!.id)).toBe(true);
+    expect(engine.getSheetObject(object!.id)).toBeUndefined();
+
+    engine.replaceDocument(snapshot);
+    expect(engine.getSheetObjects(sheetId).map((candidate) => candidate.id)).toEqual([
+      "sheet-object-1",
+      "sheet-object-2",
+    ]);
+  });
+
+  it("persists chart sheet objects", () => {
+    const harness = createPersistedWorkbookHarness();
+    const engine = createWorkbook({ persistence: harness.persistence });
+    const sheetId = firstSheetId(engine);
+
+    const object = engine.createChartSheetObject(sheetId, {
+      anchor: { cell: { row: 1, col: 1 } },
+      name: "Persisted Chart",
+    });
+
+    expect(harness.persistedState?.sheetObjects?.[object!.id]).toMatchObject({
+      id: object!.id,
+      kind: "chart",
+      name: "Persisted Chart",
+    });
+
+    const restored = createWorkbook({ persistence: harness.persistence });
+    expect(restored.getSheetObject(object!.id)).toMatchObject({
+      id: object!.id,
+      name: "Persisted Chart",
+    });
+  });
+
+  it("moves chart sheet object anchors through structural edits", () => {
+    const engine = createWorkbook();
+    const sheetId = firstSheetId(engine);
+    const object = engine.createChartSheetObject(sheetId, {
+      anchor: { cell: { row: 4, col: 4 } },
+    });
+
+    expect(engine.insertRows(sheetId, 2, 2)).toBe(true);
+    expect(engine.getSheetObject(object!.id)?.anchor.cell).toEqual({ row: 6, col: 4 });
+
+    expect(engine.deleteColumns(sheetId, 1, 2)).toBe(true);
+    expect(engine.getSheetObject(object!.id)?.anchor.cell).toEqual({ row: 6, col: 2 });
+
+    expect(engine.deleteRows(sheetId, 6)).toBe(true);
+    expect(engine.getSheetObject(object!.id)).toBeUndefined();
+  });
+
   it("finds cells by formula text or displayed value with Excel options", () => {
     const engine = createWorkbook();
     const sheetId = firstSheetId(engine);

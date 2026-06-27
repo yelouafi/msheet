@@ -79,6 +79,23 @@ describe("grid sheet overlay view model", () => {
       },
       layout,
       renderTransaction,
+      sheetObjects: {
+        objects: [{
+          anchor: {
+            cell: { row: 2, col: 2 },
+            offsetX: 10,
+            offsetY: 5,
+            width: 120,
+            height: 80,
+          },
+          id: "sheet-object-1",
+          kind: "chart",
+          name: "Chart 1",
+          sheetId: "sheet-1",
+          zIndex: 3,
+        }],
+        selectedObjectId: "sheet-object-1",
+      },
       tableTotalRow: {},
       tableModel: {
         activeCell: { row: 3, col: 2 },
@@ -160,6 +177,25 @@ describe("grid sheet overlay view model", () => {
       },
     });
     expect(model.resizePreview).toBeNull();
+    expect(model.sheetObjects.objects).toHaveLength(1);
+    expect(model.sheetObjects.objects[0]).toMatchObject({
+      anchor: {
+        cell: { row: 2, col: 2 },
+        offsetX: 10,
+        offsetY: 5,
+        width: 120,
+        height: 80,
+      },
+      id: "sheet-object-1",
+      kind: "sheet-object",
+      name: "Chart 1",
+      rect: {
+        height: 80,
+        width: 120,
+      },
+      selected: true,
+      zIndex: 3,
+    });
     expect(model.tableTotalRow).toMatchObject({
       activeCell: { row: 3, col: 2 },
       buttonRect: {

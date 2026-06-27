@@ -4,11 +4,12 @@ import { mkdir } from "node:fs/promises";
 import { createServer } from "node:net";
 import { dirname, resolve } from "node:path";
 import { DEFAULT_COL_WIDTH, DEFAULT_ROW_HEIGHT } from "@msheet/core/spreadsheet-defaults";
-import { COL_HEADER_HEIGHT, ROW_HEADER_WIDTH } from "../../../../apps/msheet/src/ui/layout/grid-constants";
 
 const ROOT_DIR = resolve(import.meta.dir, "../../../../");
 const APP_DIR = resolve(ROOT_DIR, "apps/msheet");
 const HOST = "127.0.0.1";
+const COL_HEADER_HEIGHT = 24;
+const ROW_HEADER_WIDTH = 50;
 
 interface Options {
   clickCells: Array<{ row: number; col: number }>;

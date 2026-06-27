@@ -15,6 +15,7 @@
     "./named-ranges": "./src/named-ranges.ts",
     "./numeric": "./src/numeric.ts",
     "./selection": "./src/selection.ts",
+    "./sheet-objects": "./src/sheet-objects.ts",
     "./spreadsheet-defaults": "./src/spreadsheet-defaults.ts",
     "./tables": "./src/tables.ts",
     "./temporal": "./src/temporal.ts",

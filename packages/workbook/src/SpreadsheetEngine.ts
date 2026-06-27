@@ -9,6 +9,8 @@ import type {
   ConditionalFormatRule,
   NamedRange,
   SelectionRange,
+  SheetObject,
+  SheetObjectAnchor,
   SpreadsheetTable,
   SpreadsheetTableColumn,
   SpreadsheetTableFilter,
@@ -102,6 +104,12 @@ import {
   type SpreadsheetTableInput,
 } from "@msheet/core/tables";
 import {
+  cloneSheetObject,
+  cloneSheetObjects,
+  normalizeSheetObjectAnchor,
+  type SheetObjectAnchorInput,
+} from "@msheet/core/sheet-objects";
+import {
   applyStructuralEditToWorkbook,
   type StructuralEdit,
 } from "./structural";
@@ -162,6 +170,7 @@ export interface PersistedState {
   config?: { rows?: number; cols?: number };
   namedRanges?: Record<string, NamedRange>;
   tables?: Record<string, SpreadsheetTable>;
+  sheetObjects?: Record<string, SheetObject>;
   locale?: string;
   functionLanguage?: FormulaLanguageSetting;
   dateOrderPreference?: DateOrderPreference;
@@ -497,6 +506,12 @@ export interface BorderEdgePatch {
   order?: number;
 }
 
+export interface CreateChartSheetObjectOptions {
+  anchor: SheetObjectAnchorInput;
+  name?: string;
+  title?: string;
+}
+
 /**
  * Headless spreadsheet document engine responsible for storing sheets,
  * recalculating formulas, and persisting document snapshots.
@@ -527,6 +542,7 @@ export class SpreadsheetEngine {
   private formulaRecalcPlan: FormulaRecalcPlan = createEmptyFormulaRecalcPlan();
   private nextBorderWriteOrder = 1;
   private conditionalFormatCounter = 0;
+  private sheetObjectCounter = 0;
 
   /**
    * Creates a new engine with optional persistence and grid sizing settings.
@@ -568,6 +584,7 @@ export class SpreadsheetEngine {
     this.syncNextBorderWriteOrder();
     this.syncConditionalFormatCounter();
     this.syncTableCounter();
+    this.syncSheetObjectCounter();
   }
 
   /**
@@ -620,6 +637,7 @@ export class SpreadsheetEngine {
       sheetOrder: [...this.state.sheetOrder],
       namedRanges: { ...this.state.namedRanges },
       tables: { ...this.state.tables },
+      sheetObjects: { ...this.state.sheetObjects },
       config: { ...this.state.config },
     };
     this.notify();
@@ -637,6 +655,7 @@ export class SpreadsheetEngine {
     this.syncNextBorderWriteOrder();
     this.syncConditionalFormatCounter();
     this.syncTableCounter();
+    this.syncSheetObjectCounter();
     this.rebuildFormulaPlan(this.state);
     this.doRecalc();
     this.reapplyFiltersForDocument(this.state);
@@ -1324,6 +1343,123 @@ export class SpreadsheetEngine {
     }, { recalc: false });
   }
 
+  getSheetObject(objectId: string): SheetObject | undefined {
+    const object = this.state.sheetObjects[objectId];
+    return object ? cloneSheetObject(object) : undefined;
+  }
+
+  getSheetObjects(sheetId?: string): SheetObject[] {
+    return Object.values(this.state.sheetObjects)
+      .filter((object) => sheetId === undefined || object.sheetId === sheetId)
+      .sort((a, b) => a.zIndex - b.zIndex || a.id.localeCompare(b.id))
+      .map((object) => cloneSheetObject(object));
+  }
+
+  createChartSheetObject(
+    sheetId: string,
+    options: CreateChartSheetObjectOptions,
+  ): SheetObject | null {
+    if (!this.state.sheets[sheetId]) return null;
+
+    const anchor = normalizeSheetObjectAnchor(options.anchor);
+    if (!anchor) return null;
+
+    const id = this.nextSheetObjectId();
+    const object: SheetObject = {
+      id,
+      kind: "chart",
+      name: options.name?.trim() || `Chart ${this.sheetObjectCounter}`,
+      sheetId,
+      anchor,
+      zIndex: this.getNextSheetObjectZIndex(sheetId),
+      chart: {
+        ...(options.title?.trim() ? { title: options.title.trim() } : {}),
+      },
+    };
+
+    this.updateDocument((document) => {
+      if (!document.sheets[sheetId]) return;
+      document.sheetObjects[id] = cloneSheetObject(object);
+    }, { recalc: false, reapplyFilters: false });
+
+    return cloneSheetObject(object);
+  }
+
+  updateSheetObjectAnchor(
+    objectId: string,
+    anchor: SheetObjectAnchor | SheetObjectAnchorInput,
+  ): SheetObject | null {
+    const normalizedAnchor = normalizeSheetObjectAnchor(anchor);
+    if (!normalizedAnchor) return null;
+
+    let updated: SheetObject | null = null;
+    this.updateDocument((document) => {
+      const object = document.sheetObjects[objectId];
+      if (!object || !document.sheets[object.sheetId]) return;
+
+      updated = {
+        ...object,
+        anchor: normalizedAnchor,
+      };
+      document.sheetObjects[objectId] = cloneSheetObject(updated);
+    }, { recalc: false, reapplyFilters: false });
+
+    return updated ? cloneSheetObject(updated) : null;
+  }
+
+  updateSheetObjectZIndex(objectId: string, zIndex: number): SheetObject | null {
+    if (!Number.isFinite(zIndex)) return null;
+
+    let updated: SheetObject | null = null;
+    this.updateDocument((document) => {
+      const object = document.sheetObjects[objectId];
+      if (!object) return;
+
+      updated = {
+        ...object,
+        zIndex: Math.max(0, Math.floor(zIndex)),
+      };
+      document.sheetObjects[objectId] = cloneSheetObject(updated);
+    }, { recalc: false, reapplyFilters: false });
+
+    return updated ? cloneSheetObject(updated) : null;
+  }
+
+  duplicateSheetObject(objectId: string): SheetObject | null {
+    const source = this.state.sheetObjects[objectId];
+    if (!source || !this.state.sheets[source.sheetId]) return null;
+
+    const id = this.nextSheetObjectId();
+    const duplicate: SheetObject = {
+      ...cloneSheetObject(source),
+      id,
+      name: `${source.name} Copy`,
+      anchor: {
+        ...source.anchor,
+        offsetX: source.anchor.offsetX + 24,
+        offsetY: source.anchor.offsetY + 24,
+      },
+      zIndex: this.getNextSheetObjectZIndex(source.sheetId),
+    };
+
+    this.updateDocument((document) => {
+      if (!document.sheets[source.sheetId]) return;
+      document.sheetObjects[id] = cloneSheetObject(duplicate);
+    }, { recalc: false, reapplyFilters: false });
+
+    return cloneSheetObject(duplicate);
+  }
+
+  removeSheetObject(objectId: string): boolean {
+    if (!this.state.sheetObjects[objectId]) return false;
+
+    this.updateDocument((document) => {
+      delete document.sheetObjects[objectId];
+    }, { recalc: false, reapplyFilters: false });
+
+    return true;
+  }
+
   /**
    * Adds a new sheet to the document and returns its generated id.
    */
@@ -1353,6 +1489,9 @@ export class SpreadsheetEngine {
       document.sheetOrder = document.sheetOrder.filter((id) => id !== sheetId);
       document.tables = Object.fromEntries(
         Object.entries(document.tables).filter(([, table]) => table.sheetId !== sheetId),
+      );
+      document.sheetObjects = Object.fromEntries(
+        Object.entries(document.sheetObjects).filter(([, object]) => object.sheetId !== sheetId),
       );
       this.rebuildFormulaPlan(document);
     });
@@ -3069,10 +3208,12 @@ export class SpreadsheetEngine {
           thousandsSeparator: this.thousandsSeparator,
           functionLanguage: this.functionLanguage,
           functionRegistry: this.formulaFunctionRegistry,
+          sheetObjects: document.sheetObjects,
         },
       );
       document.sheets = transformed.sheets;
       document.namedRanges = transformed.namedRanges;
+      document.sheetObjects = transformed.sheetObjects;
       document.tables = this.transformTablesForRowStructuralEdit(
         document.tables,
         edit,
@@ -3139,10 +3280,12 @@ export class SpreadsheetEngine {
           thousandsSeparator: this.thousandsSeparator,
           functionLanguage: this.functionLanguage,
           functionRegistry: this.formulaFunctionRegistry,
+          sheetObjects: document.sheetObjects,
         },
       );
       document.sheets = transformed.sheets;
       document.namedRanges = transformed.namedRanges;
+      document.sheetObjects = transformed.sheetObjects;
       document.tables = this.transformTablesForColumnStructuralEdit(
         document.tables,
         document.sheets,
@@ -4814,7 +4957,7 @@ export class SpreadsheetEngine {
     };
   }
 
-  private initState(): Pick<SpreadsheetDocumentState, "sheets" | "sheetOrder" | "namedRanges" | "tables"> & {
+  private initState(): Pick<SpreadsheetDocumentState, "sheets" | "sheetOrder" | "namedRanges" | "tables" | "sheetObjects"> & {
     config?: { rows?: number; cols?: number };
   } {
     const persisted = this.persistence?.load() ?? null;
@@ -4877,6 +5020,7 @@ export class SpreadsheetEngine {
       }
       const restoredSheets = persisted.sheets as Record<string, Worksheet>;
       const restoredTables = cloneSpreadsheetTables(persisted.tables);
+      const restoredSheetObjects = cloneSheetObjects(persisted.sheetObjects);
       this.rebuildFormulaPlan({
         sheets: restoredSheets,
         sheetOrder: persisted.sheetOrder,
@@ -4908,6 +5052,7 @@ export class SpreadsheetEngine {
         sheetOrder: persisted.sheetOrder,
         namedRanges: persisted.namedRanges ?? {},
         tables: restoredTables,
+        sheetObjects: restoredSheetObjects,
         config: persisted.config,
       };
     }
@@ -4920,18 +5065,20 @@ export class SpreadsheetEngine {
       sheetOrder: [id],
       namedRanges: {},
       tables: {},
+      sheetObjects: {},
     };
   }
 
   private persistState(): void {
     if (!this.persistence) return;
-    const { sheets, sheetOrder, namedRanges, tables } = this.state;
+    const { sheets, sheetOrder, namedRanges, tables, sheetObjects } = this.state;
     this.persistence.save({
       sheets,
       sheetOrder,
       config: { ...this.state.config },
       namedRanges,
       tables,
+      sheetObjects,
       locale: this.locale,
       functionLanguage: this.functionLanguage,
       dateOrderPreference: this.dateOrderPreference,
@@ -5814,5 +5961,29 @@ export class SpreadsheetEngine {
       maxId = Math.max(maxId, Number.parseInt(match[1], 10));
     }
     this.tableCounter = Math.max(this.tableCounter, maxId);
+  }
+
+  private nextSheetObjectId(): string {
+    this.sheetObjectCounter += 1;
+    return `sheet-object-${this.sheetObjectCounter}`;
+  }
+
+  private syncSheetObjectCounter(): void {
+    let maxId = 0;
+    for (const object of Object.values(this.state.sheetObjects)) {
+      const match = object.id.match(/^sheet-object-(\d+)$/);
+      if (!match) continue;
+      maxId = Math.max(maxId, Number.parseInt(match[1], 10));
+    }
+    this.sheetObjectCounter = Math.max(this.sheetObjectCounter, maxId);
+  }
+
+  private getNextSheetObjectZIndex(sheetId: string): number {
+    let maxZIndex = 0;
+    for (const object of Object.values(this.state.sheetObjects)) {
+      if (object.sheetId !== sheetId) continue;
+      maxZIndex = Math.max(maxZIndex, object.zIndex);
+    }
+    return maxZIndex + 1;
   }
 }

@@ -86,6 +86,30 @@ export interface SpreadsheetTable {
   filter?: SpreadsheetTableFilter;
 }
 
+export interface SheetObjectAnchor {
+  cell: CellCoord;
+  offsetX: number;
+  offsetY: number;
+  width: number;
+  height: number;
+}
+
+export interface ChartSheetObjectSpec {
+  title?: string;
+}
+
+export interface ChartSheetObject {
+  id: string;
+  kind: "chart";
+  name: string;
+  sheetId: string;
+  anchor: SheetObjectAnchor;
+  zIndex: number;
+  chart?: ChartSheetObjectSpec;
+}
+
+export type SheetObject = ChartSheetObject;
+
 export type WorksheetFilterValue = string | number | boolean;
 export type WorksheetColorTarget = "bgColor" | "textColor";
 

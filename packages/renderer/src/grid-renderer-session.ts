@@ -11,6 +11,7 @@ import type {
   CellCoord,
   CellData,
   SelectionState,
+  SheetObjectAnchor,
   Worksheet,
 } from "@msheet/core/types";
 import type { RectBounds } from "@msheet/core/bounds";
@@ -30,6 +31,7 @@ import type {
   SpreadsheetGridReadDisplaySettings,
   SpreadsheetGridReadSessionApi,
   SpreadsheetSelectionSessionApi,
+  SpreadsheetSheetObjectSessionApi,
   SpreadsheetStructuralSessionApi,
   SpreadsheetTableSessionApi,
 } from "@msheet/session";
@@ -107,7 +109,9 @@ export type GridRendererSessionState = Omit<
 export type GridRendererSessionDocumentState = Pick<
   ReturnType<SpreadsheetGridReadSessionApi["getDocumentState"]>,
   "sheets" | "tables"
->;
+> & {
+  sheetObjects?: ReturnType<SpreadsheetGridReadSessionApi["getDocumentState"]>["sheetObjects"];
+};
 
 export type GridRendererSessionDisplaySettings =
   SpreadsheetGridReadDisplaySettings;
@@ -279,6 +283,10 @@ export interface GridRendererSession {
   filters: GridRendererSessionFilters;
   grid: GridRendererSessionGridReadApi;
   selection: GridRendererSessionSelection;
+  sheetObjects?: Pick<
+    SpreadsheetSheetObjectSessionApi,
+    "dispatchCommand" | "getReadModel"
+  >;
   structural: GridRendererSessionStructural;
   tables: GridRendererSessionTables;
   getState: () => GridRendererSessionState;
@@ -692,6 +700,7 @@ export function createGridRendererSheetOverlaysFromSession<
         ) as TFilterMenu | null
         : null,
     },
+    sheetObjects: createGridRendererSheetObjectsOverlayFromSession(session),
     tableTotalRow: {
       createCommandModel: (tableId, columnIndex) => ({
         createSetTotalCommand: (totalFunction) =>
@@ -704,6 +713,47 @@ export function createGridRendererSheetOverlaysFromSession<
           session.tables.dispatchTotalRowCommand(command),
       }),
     },
+  };
+}
+
+function createGridRendererSheetObjectsOverlayFromSession(
+  session: GridRendererSession,
+) {
+  const sheetObjects = session.sheetObjects;
+  if (!sheetObjects) {
+    return {
+      objects: [],
+      selectedObjectId: null,
+    };
+  }
+  const readModel = sheetObjects.getReadModel();
+  return {
+    commands: {
+      createDeleteCommand: (objectId: string) => ({
+        kind: "deleteSheetObject",
+        objectId,
+      }),
+      createDuplicateCommand: (objectId: string) => ({
+        kind: "duplicateSheetObject",
+        objectId,
+      }),
+      createSelectCommand: (objectId: string | null) => ({
+        kind: "selectSheetObject",
+        objectId,
+      }),
+      createUpdateAnchorCommand: (
+        objectId: string,
+        anchor: SheetObjectAnchor,
+      ) => ({
+        anchor,
+        kind: "updateSheetObjectAnchor",
+        objectId,
+      }),
+      dispatchCommand: (command: unknown) =>
+        sheetObjects.dispatchCommand(command),
+    },
+    objects: readModel.objects,
+    selectedObjectId: readModel.selectedObjectId,
   };
 }
 

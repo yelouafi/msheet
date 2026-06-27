@@ -1,17 +1,24 @@
 import type { SpreadsheetDocumentState } from "./document-state";
-import type { NamedRange, SpreadsheetTable, Worksheet } from "@msheet/core/types";
+import type {
+  NamedRange,
+  SheetObject,
+  SpreadsheetTable,
+  Worksheet,
+} from "@msheet/core/types";
 import { cloneCellFormat } from "@msheet/core/cell-format";
 import { cloneConditionalFormatRules } from "@msheet/conditional-formatting";
 import { cloneWorksheetFilter } from "@msheet/core/worksheet-filters";
 import { cloneBorderEdges } from "@msheet/core/borders";
 import { cloneNamedRanges } from "@msheet/core/named-ranges";
 import { cloneSpreadsheetTables } from "@msheet/core/tables";
+import { cloneSheetObjects } from "@msheet/core/sheet-objects";
 
 export interface DocumentSnapshot {
   sheets: Record<string, Worksheet>;
   sheetOrder: string[];
   namedRanges: Record<string, NamedRange>;
   tables: Record<string, SpreadsheetTable>;
+  sheetObjects?: Record<string, SheetObject>;
   config: { rows: number; cols: number };
 }
 
@@ -63,13 +70,16 @@ function cloneSheets(sheets: Record<string, Worksheet>): Record<string, Workshee
 }
 
 export function cloneDocument(
-  document: Pick<SpreadsheetDocumentState, "sheets" | "sheetOrder" | "namedRanges" | "tables" | "config">,
+  document: Pick<SpreadsheetDocumentState, "sheets" | "sheetOrder" | "namedRanges" | "tables" | "config"> & {
+    sheetObjects?: Record<string, SheetObject>;
+  },
 ): DocumentSnapshot {
   return {
     sheets: cloneSheets(document.sheets),
     sheetOrder: [...document.sheetOrder],
     namedRanges: cloneNamedRanges(document.namedRanges),
     tables: cloneSpreadsheetTables(document.tables),
+    sheetObjects: cloneSheetObjects(document.sheetObjects),
     config: { ...document.config },
   };
 }

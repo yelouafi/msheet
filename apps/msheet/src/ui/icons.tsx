@@ -7,6 +7,7 @@ import {
   IconArrowBackUp,
   IconArrowForwardUp,
   IconArrowUp,
+  IconChartBar,
   IconChevronDown,
   IconChevronRight,
   IconCheck,
@@ -162,6 +163,10 @@ export function FilterIcon() {
 
 export function TableCreateIcon() {
   return <TablerToolbarIcon icon={IconTablePlus} />;
+}
+
+export function ChartIcon() {
+  return <TablerToolbarIcon icon={IconChartBar} />;
 }
 
 export function RangeSelectIcon() {

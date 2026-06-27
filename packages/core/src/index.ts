@@ -8,6 +8,7 @@ export * from "./merges";
 export * from "./named-ranges";
 export * from "./numeric";
 export * from "./selection";
+export * from "./sheet-objects";
 export * from "./spreadsheet-defaults";
 export * from "./tables";
 export * from "./temporal";

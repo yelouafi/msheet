@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { GearIcon, SearchIcon } from "./icons";
+import { ChartIcon, GearIcon, SearchIcon } from "./icons";
 import { ClearPicker } from "./toolbar-clear-picker";
 import { DelimitedTextToolbarControls } from "./toolbar-delimited-text-controls";
 import { FilterToolbarButton } from "./toolbar-filter-button";
@@ -26,12 +26,14 @@ interface ToolbarActionsSectionProps {
   model: ToolbarActionsModel;
   onCreateTable: () => void;
   onFind: () => void;
+  onInsertChart: () => void;
 }
 
 export function ToolbarActionsSection({
   model,
   onCreateTable,
   onFind,
+  onInsertChart,
 }: ToolbarActionsSectionProps) {
   const { t } = useUiStrings();
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -89,6 +91,9 @@ export function ToolbarActionsSection({
       <Separator />
       <DelimitedTextToolbarControls disabled={isEditing} />
       <Separator />
+      <ToolButton title={t("toolbar.insertChart")} onClick={onInsertChart} disabled={isEditing}>
+        <ChartIcon />
+      </ToolButton>
       <ToolButton title={t("toolbar.find")} onClick={onFind} disabled={isEditing}>
         <SearchIcon />
       </ToolButton>

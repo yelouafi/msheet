@@ -439,6 +439,10 @@ describe("grid renderer session", () => {
         }],
         menu: null,
       },
+      sheetObjects: {
+        objects: [],
+        selectedObjectId: null,
+      },
       tableTotalRow: {
         createCommandModel: expect.any(Function),
       },

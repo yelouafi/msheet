@@ -61,6 +61,10 @@ import {
   type SpreadsheetTableSessionApi,
 } from "./table-session";
 import {
+  SheetObjectSessionFacet,
+  type SpreadsheetSheetObjectSessionApi,
+} from "./sheet-object-session";
+import {
   SelectionSessionFacet,
   type SpreadsheetSelectionSessionApi,
 } from "./selection-session";
@@ -106,6 +110,7 @@ export interface SessionState {
   formulaAutocompleteIndex: number;
   formulaSignatureOptionIndex: number;
   recentGoToTargets: string[];
+  selectedSheetObjectId: string | null;
 }
 
 export type SessionListener = () => void;
@@ -122,6 +127,7 @@ interface SessionFacets {
   gridContextMenu: SpreadsheetGridContextMenuSessionApi;
   referenceHighlights: SpreadsheetReferenceHighlightSessionApi;
   selection: SelectionSessionFacet;
+  sheetObjects: SpreadsheetSheetObjectSessionApi;
   sheets: SpreadsheetSheetsSessionApi;
   structural: SpreadsheetStructuralSessionApi;
   tables: SpreadsheetTableSessionApi;
@@ -147,6 +153,7 @@ export class SpreadsheetSession {
   readonly referenceHighlights: SpreadsheetReferenceHighlightSessionApi;
   readonly selection: SpreadsheetSelectionSessionApi;
   private readonly selectionFacet: SelectionSessionFacet;
+  readonly sheetObjects: SpreadsheetSheetObjectSessionApi;
   readonly sheets: SpreadsheetSheetsSessionApi;
   readonly structural: SpreadsheetStructuralSessionApi;
   readonly tables: SpreadsheetTableSessionApi;
@@ -182,6 +189,7 @@ export class SpreadsheetSession {
       formulaAutocompleteIndex: -1,
       formulaSignatureOptionIndex: -1,
       recentGoToTargets: [],
+      selectedSheetObjectId: null,
     };
     const facets = this.createSessionFacets();
     this.conditionalFormats = facets.conditionalFormats;
@@ -196,6 +204,7 @@ export class SpreadsheetSession {
     this.referenceHighlights = facets.referenceHighlights;
     this.selectionFacet = facets.selection;
     this.selection = facets.selection;
+    this.sheetObjects = facets.sheetObjects;
     this.sheets = facets.sheets;
     this.structural = facets.structural;
     this.tables = facets.tables;
@@ -387,6 +396,16 @@ export class SpreadsheetSession {
       tables,
       toolbar,
     });
+    const sheetObjects = new SheetObjectSessionFacet({
+      engine: this.engine,
+      dismissClipboardOverlay: () => this.dismissClipboardOverlay(),
+      getState: () => this.state,
+      resetEditingState: (sheetId) => this.resetEditingState(sheetId),
+      setState: (partial) => this.set(partial),
+      withDocumentHistory: (action) => this.withDocumentHistory(action),
+      withDocumentHistoryResult: (action, shouldRecord) =>
+        this.withDocumentHistoryResult(action, shouldRecord),
+    });
 
     return {
       conditionalFormats,
@@ -400,6 +419,7 @@ export class SpreadsheetSession {
       gridContextMenu,
       referenceHighlights,
       selection,
+      sheetObjects,
       sheets,
       structural,
       tables,
@@ -480,6 +500,15 @@ export class SpreadsheetSession {
     const editingSheetMissing =
       this.state.editingSheetId !== null &&
       !document.sheets[this.state.editingSheetId];
+    const selectedObject = this.state.selectedSheetObjectId
+      ? document.sheetObjects[this.state.selectedSheetObjectId]
+      : null;
+    const selectedObjectInvalid = this.state.selectedSheetObjectId !== null
+      && (
+        !selectedObject
+        || selectedObject.sheetId !== nextActiveSheetId
+        || !document.sheets[selectedObject.sheetId]
+      );
 
     if (editingSheetMissing) {
       this.selectionFacet.internal.setFocus({ row: 0, col: 0 }, nextActiveSheetId);
@@ -501,6 +530,7 @@ export class SpreadsheetSession {
         formulaRefLength: 0,
         editorSelectionStart: 0,
         editorSelectionEnd: 0,
+        selectedSheetObjectId: null,
       });
       return;
     }
@@ -514,7 +544,13 @@ export class SpreadsheetSession {
           { row: 0, col: 0 },
           nextActiveSheetId,
         ),
+        selectedSheetObjectId: null,
       });
+      return;
+    }
+
+    if (selectedObjectInvalid) {
+      this.set({ selectedSheetObjectId: null });
       return;
     }
 
@@ -673,6 +709,7 @@ function shallowEqualSessionState(a: SessionState, b: SessionState): boolean {
     a.editorSelectionEnd === b.editorSelectionEnd &&
     a.formulaAutocompleteIndex === b.formulaAutocompleteIndex &&
     a.formulaSignatureOptionIndex === b.formulaSignatureOptionIndex &&
-    a.recentGoToTargets === b.recentGoToTargets
+    a.recentGoToTargets === b.recentGoToTargets &&
+    a.selectedSheetObjectId === b.selectedSheetObjectId
   );
 }

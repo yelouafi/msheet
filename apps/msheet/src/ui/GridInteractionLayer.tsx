@@ -3,6 +3,7 @@ import { CellEditor } from "./CellEditor";
 import { FilterHeaderOverlay } from "./FilterHeaderOverlay";
 import { GridContextMenuLayer } from "./GridContextMenuLayer";
 import { GridResizeOverlay } from "./GridResizeOverlay";
+import { SheetObjectOverlay } from "./SheetObjectOverlay";
 import { TableTotalRowOverlay } from "./TableTotalRowOverlay";
 import type {
   GridContextMenuRuntimePayload,
@@ -53,6 +54,7 @@ export const GridInteractionLayer = memo(function GridInteractionLayer({
         model={sheetOverlayModel.tableTotalRow}
         overlayHostRef={overlayHostRef}
       />
+      <SheetObjectOverlay model={sheetOverlayModel.sheetObjects} />
       <GridResizeOverlay model={sheetOverlayModel.resizePreview} />
       <CellEditor model={sheetOverlayModel.cellEditor} />
       <GridContextMenuLayer

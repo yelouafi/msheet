@@ -134,6 +134,7 @@ export type UiMessageKey =
   | "toolbar.exportCsv"
   | "toolbar.exportTsv"
   | "toolbar.find"
+  | "toolbar.insertChart"
   | "toolbar.currencyFormat"
   | "toolbar.percentFormat"
   | "toolbar.decreaseDecimalPlaces"
@@ -699,6 +700,7 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "toolbar.exportCsv": "Export CSV",
     "toolbar.exportTsv": "Export TSV",
     "toolbar.find": "Find",
+    "toolbar.insertChart": "Insert chart",
     "toolbar.currencyFormat": "Currency format",
     "toolbar.percentFormat": "Percent format",
     "toolbar.decreaseDecimalPlaces": "Decrease decimal places",
@@ -1261,6 +1263,7 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "toolbar.exportCsv": "Exporter CSV",
     "toolbar.exportTsv": "Exporter TSV",
     "toolbar.find": "Rechercher",
+    "toolbar.insertChart": "Insérer un graphique",
     "toolbar.currencyFormat": "Format monétaire",
     "toolbar.percentFormat": "Format pourcentage",
     "toolbar.decreaseDecimalPlaces": "Réduire les décimales",

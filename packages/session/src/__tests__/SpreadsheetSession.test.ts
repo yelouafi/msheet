@@ -55,6 +55,63 @@ describe("SpreadsheetSession package", () => {
     ({ engine, session } = createHarness());
   });
 
+  it("exposes sheet-object commands and read models through the session", () => {
+    session.selection.setActiveCell({ row: 3, col: 2 });
+
+    const object = session.sheetObjects.createChartObject();
+    expect(object).toMatchObject({
+      kind: "chart",
+      sheetId: activeSheetId(session),
+      anchor: {
+        cell: { row: 3, col: 2 },
+        offsetX: 12,
+        offsetY: 12,
+      },
+    });
+    expect(session.sheetObjects.getReadModel()).toMatchObject({
+      selectedObjectId: object!.id,
+      objects: [expect.objectContaining({ id: object!.id })],
+    });
+
+    expect(session.sheetObjects.dispatchCommand({
+      kind: "updateSheetObjectAnchor",
+      objectId: object!.id,
+      anchor: {
+        ...object!.anchor,
+        offsetX: 48,
+        width: 512,
+      },
+    })).toBe(true);
+    expect(engine.getSheetObject(object!.id)?.anchor).toMatchObject({
+      offsetX: 48,
+      width: 512,
+    });
+
+    expect(session.sheetObjects.dispatchCommand({
+      kind: "duplicateSheetObject",
+      objectId: object!.id,
+    })).toBe(true);
+    const duplicatedId = session.getState().selectedSheetObjectId;
+    expect(duplicatedId).not.toBeNull();
+    expect(duplicatedId).not.toBe(object!.id);
+    expect(session.sheetObjects.getReadModel().objects).toHaveLength(2);
+
+    expect(session.sheetObjects.dispatchCommand({
+      kind: "deleteSheetObject",
+      objectId: duplicatedId!,
+    })).toBe(true);
+    expect(session.sheetObjects.getReadModel().objects.map((candidate) => candidate.id)).toEqual([
+      object!.id,
+    ]);
+
+    session.undo();
+    expect(session.sheetObjects.getReadModel().objects).toHaveLength(2);
+    session.redo();
+    expect(session.sheetObjects.getReadModel().objects.map((candidate) => candidate.id)).toEqual([
+      object!.id,
+    ]);
+  });
+
   it("starts editing from typed text and commits to the active cell", () => {
     session.editor.insertText("5");
     session.editor.insertText("0");

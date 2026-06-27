@@ -3,11 +3,153 @@ import {
   captureFailure,
   clickCell,
   ensureWebviewTmpDir,
+  navigateEnglishSpreadsheet,
   origin,
   pressKey,
   waitForExpression,
   waitForGridLayoutReady,
 } from "./harness";
+
+async function clickButtonByLabel(view: Bun.WebView, label: string): Promise<void> {
+  await view.evaluate(`(() => {
+    const label = ${JSON.stringify(label)};
+    const button = Array.from(document.querySelectorAll("button"))
+      .find((entry) => entry.getAttribute("aria-label") === label);
+    if (!(button instanceof HTMLButtonElement)) {
+      throw new Error(\`Missing button \${label}\`);
+    }
+
+    button.click();
+  })()`);
+}
+
+async function pointerDragSheetObjectThroughHitTarget(
+  view: Bun.WebView,
+  testId: string,
+  {
+    deltaX = 0,
+    deltaY = 0,
+    offsetX = 12,
+    offsetY = 12,
+    previewTestId = testId,
+  }: {
+    deltaX?: number;
+    deltaY?: number;
+    offsetX?: number;
+    offsetY?: number;
+    previewTestId?: string;
+  } = {},
+): Promise<void> {
+  await beginPointerDragSheetObjectThroughHitTarget(view, testId, {
+    deltaX,
+    deltaY,
+    offsetX,
+    offsetY,
+    previewTestId,
+  });
+  await finishPointerDragSheetObject(view);
+}
+
+async function beginPointerDragSheetObjectThroughHitTarget(
+  view: Bun.WebView,
+  testId: string,
+  {
+    deltaX = 0,
+    deltaY = 0,
+    offsetX = 12,
+    offsetY = 12,
+    previewTestId = testId,
+  }: {
+    deltaX?: number;
+    deltaY?: number;
+    offsetX?: number;
+    offsetY?: number;
+    previewTestId?: string;
+  } = {},
+): Promise<void> {
+  await view.evaluate(`(() => {
+    const testId = ${JSON.stringify(testId)};
+    const previewTestId = ${JSON.stringify(previewTestId)};
+    const object = Array.from(document.querySelectorAll("[data-testid]"))
+      .find((entry) => entry.getAttribute("data-testid") === testId);
+    if (!(object instanceof HTMLElement)) {
+      throw new Error(\`Missing sheet object \${testId}\`);
+    }
+    const previewElement = Array.from(document.querySelectorAll("[data-testid]"))
+      .find((entry) => entry.getAttribute("data-testid") === previewTestId);
+    if (!(previewElement instanceof HTMLElement)) {
+      throw new Error(\`Missing sheet object preview target \${previewTestId}\`);
+    }
+
+    const rect = object.getBoundingClientRect();
+    const previewRect = previewElement.getBoundingClientRect();
+    const clientX = Math.round(rect.left + ${offsetX});
+    const clientY = Math.round(rect.top + ${offsetY});
+    const target = document.elementFromPoint(clientX, clientY);
+    if (!(target instanceof Element)) {
+      throw new Error(\`Missing hit target for \${testId}\`);
+    }
+
+    let hit = target;
+    while (hit && hit.getAttribute("data-testid") !== testId) {
+      hit = hit.parentElement;
+    }
+    if (!hit) {
+      const label = target.getAttribute("data-testid") ?? target.tagName;
+      throw new Error(\`Expected \${testId} to receive the click, got \${label}\`);
+    }
+
+    const pointerInit = {
+      bubbles: true,
+      cancelable: true,
+      clientX,
+      clientY,
+      button: 0,
+      buttons: 1,
+      pointerId: 9,
+      pointerType: "mouse",
+      isPrimary: true,
+    };
+
+    window.__msheetSheetObjectDrag = {
+      clientX,
+      clientY,
+      deltaX: ${deltaX},
+      deltaY: ${deltaY},
+      pointerInit,
+      previewRect: {
+        height: previewRect.height,
+        left: previewRect.left,
+        top: previewRect.top,
+        width: previewRect.width,
+      },
+      previewTestId,
+    };
+    target.dispatchEvent(new PointerEvent("pointerdown", pointerInit));
+    window.dispatchEvent(new PointerEvent("pointermove", {
+      ...pointerInit,
+      clientX: clientX + ${deltaX},
+      clientY: clientY + ${deltaY},
+    }));
+  })()`);
+}
+
+async function finishPointerDragSheetObject(view: Bun.WebView): Promise<void> {
+  await view.evaluate(`(() => {
+    const drag = window.__msheetSheetObjectDrag;
+    if (!drag) {
+      throw new Error("Missing active sheet object drag");
+    }
+
+    window.dispatchEvent(new PointerEvent("pointerup", {
+      ...drag.pointerInit,
+      clientX: drag.clientX + drag.deltaX,
+      clientY: drag.clientY + drag.deltaY,
+      buttons: 0,
+    }));
+    delete window.__msheetSheetObjectDrag;
+  })()`);
+}
 
 test("loads the spreadsheet and handles basic real-browser interactions", async () => {
   await ensureWebviewTmpDir();
@@ -312,6 +454,161 @@ test("finds and replaces cells in a real browser", async () => {
     const screenshotPath = await captureFailure(view, "webview-find-replace-failure");
     throw new Error(
       `Bun WebView Find/Replace test failed. Screenshot: ${screenshotPath}\n${error instanceof Error ? error.message : String(error)}`,
+    );
+  }
+}, 20_000);
+
+test("inserts and manages chart sheet objects in a real browser", async () => {
+  await ensureWebviewTmpDir();
+
+  await using view = new Bun.WebView({
+    width: 1440,
+    height: 900,
+    dataStore: "ephemeral",
+  });
+
+  try {
+    await navigateEnglishSpreadsheet(view);
+    await waitForGridLayoutReady(view);
+
+    await clickButtonByLabel(view, "Insert chart");
+    await waitForExpression(
+      view,
+      `String(!!document.querySelector('[data-testid="sheet-object-sheet-object-1"]'))`,
+      "true",
+    );
+    await waitForExpression(
+      view,
+      `String(!!document.querySelector('button[aria-label="Duplicate"]'))`,
+      "true",
+    );
+    await waitForExpression(
+      view,
+      `(() => {
+        const raw = localStorage.getItem('msheet-data');
+        if (!raw) return '';
+
+        const data = JSON.parse(raw);
+        return String(Object.keys(data.sheetObjects ?? {}).length);
+      })()`,
+      "1",
+    );
+
+    await clickCell(view, 14, 8);
+    await waitForExpression(
+      view,
+      `String(!!document.querySelector('button[aria-label="Duplicate"]'))`,
+      "false",
+    );
+    await pointerDragSheetObjectThroughHitTarget(view, "sheet-object-sheet-object-1");
+    await waitForExpression(
+      view,
+      `String(!!document.querySelector('button[aria-label="Duplicate"]'))`,
+      "true",
+    );
+
+    await beginPointerDragSheetObjectThroughHitTarget(view, "sheet-object-sheet-object-1", {
+      deltaX: 40,
+      deltaY: 30,
+    });
+    await waitForExpression(
+      view,
+      `(() => {
+        const drag = window.__msheetSheetObjectDrag;
+        if (!drag) return '';
+        const object = document.querySelector('[data-testid="sheet-object-sheet-object-1"]');
+        if (!(object instanceof HTMLElement)) return '';
+
+        const rect = object.getBoundingClientRect();
+        return String(Math.round(rect.left - drag.previewRect.left))
+          + ','
+          + String(Math.round(rect.top - drag.previewRect.top));
+      })()`,
+      "40,30",
+    );
+    await finishPointerDragSheetObject(view);
+    await waitForExpression(
+      view,
+      `(() => {
+        const raw = localStorage.getItem('msheet-data');
+        if (!raw) return '';
+
+        const anchor = JSON.parse(raw).sheetObjects?.['sheet-object-1']?.anchor;
+        return anchor ? \`\${anchor.offsetX},\${anchor.offsetY}\` : '';
+      })()`,
+      "52,42",
+    );
+
+    await beginPointerDragSheetObjectThroughHitTarget(view, "sheet-object-resize-sheet-object-1", {
+      deltaX: 30,
+      deltaY: 20,
+      offsetX: 8,
+      offsetY: 8,
+      previewTestId: "sheet-object-sheet-object-1",
+    });
+    await waitForExpression(
+      view,
+      `(() => {
+        const drag = window.__msheetSheetObjectDrag;
+        if (!drag) return '';
+        const object = document.querySelector('[data-testid="sheet-object-sheet-object-1"]');
+        if (!(object instanceof HTMLElement)) return '';
+
+        const rect = object.getBoundingClientRect();
+        return String(Math.round(rect.width - drag.previewRect.width))
+          + ','
+          + String(Math.round(rect.height - drag.previewRect.height));
+      })()`,
+      "30,20",
+    );
+    await finishPointerDragSheetObject(view);
+    await waitForExpression(
+      view,
+      `(() => {
+        const raw = localStorage.getItem('msheet-data');
+        if (!raw) return '';
+
+        const anchor = JSON.parse(raw).sheetObjects?.['sheet-object-1']?.anchor;
+        return anchor ? \`\${anchor.width},\${anchor.height}\` : '';
+      })()`,
+      "390,260",
+    );
+
+    await clickButtonByLabel(view, "Duplicate");
+    await waitForExpression(
+      view,
+      `String(document.querySelectorAll('[data-testid^="sheet-object-sheet-object-"]').length)`,
+      "2",
+    );
+    await clickButtonByLabel(view, "Delete");
+    await waitForExpression(
+      view,
+      `String(document.querySelectorAll('[data-testid^="sheet-object-sheet-object-"]').length)`,
+      "1",
+    );
+
+    await pointerDragSheetObjectThroughHitTarget(view, "sheet-object-sheet-object-1");
+    await clickButtonByLabel(view, "Delete");
+    await waitForExpression(
+      view,
+      `String(document.querySelectorAll('[data-testid^="sheet-object-sheet-object-"]').length)`,
+      "0",
+    );
+    await waitForExpression(
+      view,
+      `(() => {
+        const raw = localStorage.getItem('msheet-data');
+        if (!raw) return '';
+
+        const data = JSON.parse(raw);
+        return String(Object.keys(data.sheetObjects ?? {}).length);
+      })()`,
+      "0",
+    );
+  } catch (error) {
+    const screenshotPath = await captureFailure(view, "webview-chart-objects-failure");
+    throw new Error(
+      `Bun WebView chart objects test failed. Screenshot: ${screenshotPath}\n${error instanceof Error ? error.message : String(error)}`,
     );
   }
 }, 20_000);

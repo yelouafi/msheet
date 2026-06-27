@@ -34,6 +34,7 @@ import type {
 } from "./sheet-canvas-types";
 import type { TableResizePreview } from "./table-resize-overlay";
 import type { GridTableTotalRowOverlayCommandModelFactory } from "./table-total-row-overlay-view-model";
+import type { GridSheetObjectOverlaySource } from "./sheet-object-overlay-view-model";
 import type {
   FreezePaneMetrics,
   GridRenderTransaction,
@@ -100,6 +101,7 @@ export interface GridRendererInputSheetOverlays<
     TSort,
     TFilterMenu
   >;
+  sheetObjects?: GridSheetObjectOverlaySource;
   tableTotalRow: GridRendererInputTableTotalRowOverlay;
 }
 
@@ -237,6 +239,10 @@ export function createGridRendererInput<
         activeMenuSource: null,
         headers: [],
         menu: null,
+      },
+      sheetObjects: {
+        objects: [],
+        selectedObjectId: null,
       },
       tableTotalRow: {},
     },

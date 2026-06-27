@@ -22,5 +22,7 @@ export {
   type GridFilterHeaderButtonViewModel,
   type GridFilterHeaderMenuAnchorViewModel,
   type GridResizeOverlayViewModel,
+  type GridSheetObjectOverlayViewModel,
+  type GridSheetObjectViewModel,
   type GridTableTotalRowOverlayViewModel,
 } from "@msheet/renderer";

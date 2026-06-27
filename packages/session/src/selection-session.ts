@@ -61,6 +61,7 @@ export interface SelectionSessionStatePatch {
   editorSelectionStart?: number;
   formulaAutocompleteIndex?: number;
   formulaSignatureOptionIndex?: number;
+  selectedSheetObjectId?: string | null;
   selection?: SelectionState;
 }
 
@@ -168,6 +169,7 @@ export class SelectionSessionFacet implements SpreadsheetSelectionSessionApi {
       : [...ranges, range];
 
     this.context.setState({
+      selectedSheetObjectId: null,
       selection: {
         activeCell,
         ranges: nextRanges,
@@ -398,6 +400,7 @@ export class SelectionSessionFacet implements SpreadsheetSelectionSessionApi {
     });
 
     this.context.setState({
+      selectedSheetObjectId: null,
       selection: {
         activeCell: state.selection.activeCell,
         ranges: [{ start: plan.expanded.topLeft, end: plan.expanded.bottomRight }],
@@ -424,6 +427,7 @@ export class SelectionSessionFacet implements SpreadsheetSelectionSessionApi {
     this.setFocus(extent);
     const { activeCell, range } = this.buildRange(lastRange.start, extent);
     this.context.setState({
+      selectedSheetObjectId: null,
       selection: {
         activeCell,
         ranges: [...state.selection.ranges.slice(0, -1), range],
@@ -757,6 +761,7 @@ export class SelectionSessionFacet implements SpreadsheetSelectionSessionApi {
       editorSelectionEnd: 0,
       formulaAutocompleteIndex: -1,
       formulaSignatureOptionIndex: -1,
+      selectedSheetObjectId: null,
     });
   }
 
@@ -773,6 +778,7 @@ export class SelectionSessionFacet implements SpreadsheetSelectionSessionApi {
     this.setFocus(extent);
     const selection = this.buildState(anchor, extent);
     this.context.setState({
+      selectedSheetObjectId: null,
       selection,
     });
   }
