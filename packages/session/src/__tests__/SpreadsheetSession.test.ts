@@ -268,11 +268,13 @@ describe("SpreadsheetSession package", () => {
         kind: "chartSource",
         range: nextSourceRange,
         sheetId,
+        suppressSelectionOverlay: true,
       },
     })).toBe(true);
     expect(session.grid.getActiveReferenceHighlights()[0]).toMatchObject({
       label: "A1:B3",
       lineStyle: "dashed",
+      suppressSelectionOverlay: true,
     });
   });
 

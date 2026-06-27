@@ -4,6 +4,7 @@ import type { FormulaRef } from "@msheet/formula-language";
 export type SpreadsheetReferenceHighlightLineStyle = "dashed" | "solid";
 export type SpreadsheetReferenceHighlight = FormulaRef & {
   lineStyle?: SpreadsheetReferenceHighlightLineStyle;
+  suppressSelectionOverlay?: boolean;
 };
 
 export type SpreadsheetReferenceHighlightSource =
@@ -22,6 +23,7 @@ export type SpreadsheetReferenceHighlightSource =
       lineStyle?: SpreadsheetReferenceHighlightLineStyle;
       range: SelectionRange | null;
       sheetId: string;
+      suppressSelectionOverlay?: boolean;
     };
 
 export type SpreadsheetReferenceHighlightCommand =
@@ -94,6 +96,9 @@ export class ReferenceHighlightSessionFacet implements SpreadsheetReferenceHighl
         .map((ref) => ({
           ...ref,
           lineStyle,
+          suppressSelectionOverlay: this.source?.kind === "chartSource"
+            ? this.source.suppressSelectionOverlay
+            : undefined,
         }));
     }
 
@@ -144,6 +149,11 @@ function isSpreadsheetReferenceHighlightSource(
         || source.lineStyle === undefined
         || source.lineStyle === "dashed"
         || source.lineStyle === "solid"
+      )
+      && (
+        !("suppressSelectionOverlay" in source)
+        || source.suppressSelectionOverlay === undefined
+        || typeof source.suppressSelectionOverlay === "boolean"
       );
   }
   if (source.kind !== "conditionalFormat" || !("target" in source)) return false;
@@ -190,6 +200,7 @@ function cloneReferenceHighlightSource(
       kind: source.kind,
       lineStyle: source.lineStyle,
       sheetId: source.sheetId,
+      suppressSelectionOverlay: source.suppressSelectionOverlay,
       range: source.range
         ? {
             start: { ...source.range.start },

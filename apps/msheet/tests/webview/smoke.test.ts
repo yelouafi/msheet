@@ -45,6 +45,48 @@ async function setTextInputByTestId(
   })()`);
 }
 
+async function dragSourceRangeDialog(view: Bun.WebView, deltaX: number, deltaY: number): Promise<void> {
+  await view.evaluate(`(() => {
+    const dialog = document.querySelector('[data-testid="chart-editor-source-dialog"]');
+    const handle = document.querySelector('[data-testid="chart-editor-source-dialog-drag-handle"]');
+    if (!(dialog instanceof HTMLElement) || !(handle instanceof HTMLElement)) {
+      throw new Error("Missing chart source dialog drag target");
+    }
+
+    const rect = dialog.getBoundingClientRect();
+    const clientX = Math.round(rect.left + 24);
+    const clientY = Math.round(rect.top + 16);
+    window.__msheetSourceDialogDragStart = {
+      left: rect.left,
+      top: rect.top,
+    };
+    const pointerInit = {
+      bubbles: true,
+      cancelable: true,
+      clientX,
+      clientY,
+      button: 0,
+      buttons: 1,
+      pointerId: 11,
+      pointerType: "mouse",
+      isPrimary: true,
+    };
+
+    handle.dispatchEvent(new PointerEvent("pointerdown", pointerInit));
+    handle.dispatchEvent(new PointerEvent("pointermove", {
+      ...pointerInit,
+      clientX: clientX + ${deltaX},
+      clientY: clientY + ${deltaY},
+    }));
+    handle.dispatchEvent(new PointerEvent("pointerup", {
+      ...pointerInit,
+      clientX: clientX + ${deltaX},
+      clientY: clientY + ${deltaY},
+      buttons: 0,
+    }));
+  })()`);
+}
+
 async function pointerDragSheetObjectThroughHitTarget(
   view: Bun.WebView,
   testId: string,
@@ -613,6 +655,21 @@ test("inserts and manages chart sheet objects in a real browser", async () => {
       view,
       `String(!!document.querySelector('[data-testid="chart-editor-source-dialog"]'))`,
       "true",
+    );
+    await dragSourceRangeDialog(view, 80, 40);
+    await waitForExpression(
+      view,
+      `(() => {
+        const start = window.__msheetSourceDialogDragStart;
+        const dialog = document.querySelector('[data-testid="chart-editor-source-dialog"]');
+        if (!start || !(dialog instanceof HTMLElement)) return '';
+
+        const rect = dialog.getBoundingClientRect();
+        return String(Math.round(rect.left - start.left))
+          + ','
+          + String(Math.round(rect.top - start.top));
+      })()`,
+      "80,40",
     );
     await setTextInputByTestId(view, "chart-editor-source-picker-input", "A1; B1");
     await pressKey(view, "Enter");

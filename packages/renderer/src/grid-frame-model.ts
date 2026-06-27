@@ -143,7 +143,9 @@ export function createGridFrameModel<TReadModel extends { bounds: RectBounds }>(
     renderTransaction,
     state: borderState,
   });
-  const visualCommands = fillModel.editingCell
+  const suppressSelectionOverlay = refHighlightModel.formulaRefs
+    .some((ref) => ref.suppressSelectionOverlay === true);
+  const visualCommands = fillModel.editingCell || suppressSelectionOverlay
     ? []
     : createSelectionOverlayCommands({
         layout,

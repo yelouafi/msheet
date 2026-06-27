@@ -6,6 +6,7 @@ import {
 import type {
   KeyboardEvent,
   MouseEvent,
+  PointerEvent,
 } from "react";
 import type {
   ChartSourceOrientation,
@@ -17,6 +18,20 @@ import { useGridFocusReturn } from "./use-grid-focus-return";
 import { useUiStrings } from "./ui-i18n";
 
 const ORIENTATION_OPTIONS: readonly ChartSourceOrientation[] = ["columns", "rows"];
+const SOURCE_DIALOG_MARGIN = 8;
+
+interface SourceDialogPosition {
+  left: number;
+  top: number;
+}
+
+interface SourceDialogDragState {
+  height: number;
+  offsetX: number;
+  offsetY: number;
+  pointerId: number;
+  width: number;
+}
 
 function getOrientationButtonClass(active: boolean): string {
   return `h-8 flex-1 border px-2 text-[12px] font-medium outline-none transition-colors ${
@@ -37,6 +52,10 @@ export function ChartEditorPanel() {
   const [sourcePickerOpen, setSourcePickerOpen] = useState(false);
   const [sourceInvalid, setSourceInvalid] = useState(false);
   const [rangePicking, setRangePicking] = useState(false);
+  const [sourceDialogPosition, setSourceDialogPosition] =
+    useState<SourceDialogPosition | null>(null);
+  const sourceDialogDragRef = useRef<SourceDialogDragState | null>(null);
+  const sourceDialogRef = useRef<HTMLElement | null>(null);
   const selectionBaselineRef = useRef<string | null>(null);
   const activeViewModel = viewModel ?? (sourcePickerOpen ? lastViewModel : null);
 
@@ -70,6 +89,7 @@ export function ChartEditorPanel() {
       activeViewModel.sourceSheetId,
       highlightRange,
       lineStyle,
+      sourcePickerOpen,
     );
     return () => {
       actions.clearSourceHighlight();
@@ -171,6 +191,7 @@ export function ChartEditorPanel() {
   const openSourcePicker = () => {
     setLastViewModel(activeViewModel);
     setSourceDraft(activeViewModel.sourceRangeText);
+    setSourceDialogPosition(null);
     selectionBaselineRef.current = getSelectionSnapshotKey(
       selection.activeSheetId,
       selection.selectionRanges,
@@ -179,6 +200,57 @@ export function ChartEditorPanel() {
     setRangePicking(false);
     setSourceInvalid(false);
   };
+  const handleSourceDialogPointerDown = (event: PointerEvent<HTMLElement>) => {
+    if (event.button !== 0) return;
+    const dialog = sourceDialogRef.current;
+    if (!dialog) return;
+
+    const rect = dialog.getBoundingClientRect();
+    sourceDialogDragRef.current = {
+      height: rect.height,
+      offsetX: event.clientX - rect.left,
+      offsetY: event.clientY - rect.top,
+      pointerId: event.pointerId,
+      width: rect.width,
+    };
+    setSourceDialogPosition(clampSourceDialogPosition(rect.left, rect.top, rect.width, rect.height));
+    try {
+      event.currentTarget.setPointerCapture(event.pointerId);
+    } catch {
+      // Synthetic test events may not register an active pointer for capture.
+    }
+    event.preventDefault();
+  };
+  const handleSourceDialogPointerMove = (event: PointerEvent<HTMLElement>) => {
+    const drag = sourceDialogDragRef.current;
+    if (!drag || drag.pointerId !== event.pointerId) return;
+
+    setSourceDialogPosition(clampSourceDialogPosition(
+      event.clientX - drag.offsetX,
+      event.clientY - drag.offsetY,
+      drag.width,
+      drag.height,
+    ));
+  };
+  const finishSourceDialogDrag = (event: PointerEvent<HTMLElement>) => {
+    const drag = sourceDialogDragRef.current;
+    if (!drag || drag.pointerId !== event.pointerId) return;
+
+    sourceDialogDragRef.current = null;
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+      event.currentTarget.releasePointerCapture(event.pointerId);
+    }
+  };
+  const sourceDialogStyle = sourceDialogPosition
+    ? {
+        left: sourceDialogPosition.left,
+        top: sourceDialogPosition.top,
+      }
+    : {
+        left: "50%",
+        top: 64,
+        transform: "translateX(-50%)",
+      };
 
   return (
     <aside
@@ -298,14 +370,23 @@ export function ChartEditorPanel() {
         </dl>
       </div>
       {sourcePickerOpen ? (
-        <div className="pointer-events-none fixed inset-0 z-50 flex items-start justify-center px-4 pt-16">
+        <div className="pointer-events-none fixed inset-0 z-50">
           <section
+            ref={sourceDialogRef}
             role="dialog"
             aria-label={t("chartEditor.dataRangeDialogLabel")}
-            className="pointer-events-auto flex w-full max-w-[360px] flex-col gap-3 rounded-xl border border-gray-200 bg-white p-4 shadow-[0_20px_48px_rgba(15,23,42,0.22)]"
+            className="pointer-events-auto fixed flex w-[calc(100vw-32px)] max-w-[360px] flex-col gap-3 rounded-xl border border-gray-200 bg-white p-4 shadow-[0_20px_48px_rgba(15,23,42,0.22)]"
             data-testid="chart-editor-source-dialog"
+            style={sourceDialogStyle}
           >
-            <div className="text-[14px] font-semibold text-gray-900">
+            <div
+              className="cursor-move select-none rounded-md py-1 text-[14px] font-semibold text-gray-900"
+              data-testid="chart-editor-source-dialog-drag-handle"
+              onPointerCancel={finishSourceDialogDrag}
+              onPointerDown={handleSourceDialogPointerDown}
+              onPointerMove={handleSourceDialogPointerMove}
+              onPointerUp={finishSourceDialogDrag}
+            >
               {t("chartEditor.dataRangeDialogLabel")}
             </div>
             <label className="flex flex-col gap-1.5">
@@ -365,4 +446,18 @@ function getSelectionSnapshotKey(
     activeSheetId,
     ranges,
   });
+}
+
+function clampSourceDialogPosition(
+  left: number,
+  top: number,
+  width: number,
+  height: number,
+): SourceDialogPosition {
+  const maxLeft = Math.max(SOURCE_DIALOG_MARGIN, window.innerWidth - width - SOURCE_DIALOG_MARGIN);
+  const maxTop = Math.max(SOURCE_DIALOG_MARGIN, window.innerHeight - height - SOURCE_DIALOG_MARGIN);
+  return {
+    left: Math.min(Math.max(SOURCE_DIALOG_MARGIN, left), maxLeft),
+    top: Math.min(Math.max(SOURCE_DIALOG_MARGIN, top), maxTop),
+  };
 }

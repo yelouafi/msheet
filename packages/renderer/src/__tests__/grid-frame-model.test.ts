@@ -162,6 +162,60 @@ describe("grid frame model", () => {
 
     expect(model.overlayCommandGroups[3]).toEqual([]);
   });
+
+  it("suppresses selection commands while an active reference highlight owns selection feedback", () => {
+    const layout = createLayout();
+    const renderTransaction = buildGridRenderTransaction({
+      chrome,
+      layout,
+      viewport: {
+        height: 160,
+        scrollLeft: 0,
+        scrollTop: 0,
+        width: 260,
+      },
+    });
+    const bodyPane = renderTransaction.cellPanes.find((pane) => pane.id === "body");
+    if (!bodyPane) throw new Error("Expected body pane");
+
+    const model = createGridFrameModel({
+      borderState: emptyBorderState,
+      cellModel: createCellModel(),
+      clipboardModel: {
+        activeSheetId: "sheet-1",
+        clipboard: null,
+        clipboardMode: null,
+        showClipboardOverlay: false,
+      },
+      fillModel: {
+        editingCell: null,
+        selection,
+        spillAnchor: null,
+      },
+      headerSelection: selection,
+      layout,
+      refHighlightModel: {
+        activeSheetName: "Sheet1",
+        editingSheetName: "Sheet1",
+        formulaRefs: [{
+          cells: [activeCell],
+          color: "#1a73e8",
+          suppressSelectionOverlay: true,
+        }],
+      },
+      renderTransaction,
+      tableModel: {
+        activeCell,
+        activeSheetId: "sheet-1",
+        editingCell: null,
+        tables: [],
+      },
+      visibleWindow: bodyPane.window,
+    });
+
+    expect(model.overlayCommandGroups[0]?.length).toBeGreaterThan(0);
+    expect(model.overlayCommandGroups[3]).toEqual([]);
+  });
 });
 
 interface TestReadModel {

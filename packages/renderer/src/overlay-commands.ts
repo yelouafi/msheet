@@ -62,6 +62,7 @@ export interface ReferenceHighlight {
   color: string;
   lineStyle?: Extract<OverlayLineStyle, "dashed" | "solid">;
   sheet?: string;
+  suppressSelectionOverlay?: boolean;
 }
 
 export interface ReferenceHighlightCommandInput {

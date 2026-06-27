@@ -30,6 +30,7 @@ export interface ChartEditorActions {
     sheetId: string,
     range: SelectionRange | null,
     lineStyle: SpreadsheetReferenceHighlightLineStyle,
+    suppressSelectionOverlay?: boolean,
   ) => boolean;
   setSourceOrientation: (objectId: string, orientation: ChartSourceOrientation) => boolean;
   setSourceRange: (objectId: string, range: SelectionRange) => boolean;
@@ -67,12 +68,14 @@ function createChartSourceHighlightSource(
   sheetId: string,
   range: SelectionRange | null,
   lineStyle: SpreadsheetReferenceHighlightLineStyle,
+  suppressSelectionOverlay?: boolean,
 ): SpreadsheetReferenceHighlightSource {
   return {
     kind: "chartSource",
     lineStyle,
     sheetId,
     range,
+    suppressSelectionOverlay,
   };
 }
 
@@ -134,10 +137,11 @@ export function useChartEditorModel(): ChartEditorModel {
       sheetId: string,
       range: SelectionRange | null,
       lineStyle: SpreadsheetReferenceHighlightLineStyle,
+      suppressSelectionOverlay?: boolean,
     ) =>
       getSession().referenceHighlights.dispatch({
         kind: "setReferenceHighlightSource",
-        source: createChartSourceHighlightSource(sheetId, range, lineStyle),
+        source: createChartSourceHighlightSource(sheetId, range, lineStyle, suppressSelectionOverlay),
       }),
     [],
   );
