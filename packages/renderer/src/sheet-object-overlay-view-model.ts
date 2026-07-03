@@ -1,8 +1,8 @@
 import type {
-  ResolvedChartData,
   SheetObject,
   SheetObjectAnchor,
 } from "@msheet/core/types";
+import type { ChartRenderReadModel } from "@msheet/charts";
 import {
   getCellLayoutRect,
   type GridLayoutMetrics,
@@ -33,7 +33,7 @@ export type GridSheetObjectCommandSource =
 
 export interface GridSheetObjectViewModel extends GridOverlayViewModelBase<"sheet-object"> {
   anchor: SheetObjectAnchor;
-  chartData?: ResolvedChartData | null;
+  chartRenderModel?: ChartRenderReadModel | null;
   name: string;
   object: SheetObject;
   rect: LayoutRect;
@@ -50,9 +50,9 @@ export interface GridSheetObjectOverlayViewModel
 }
 
 export interface GridSheetObjectOverlaySource {
+  chartRenderReadModelByObjectId?: Record<string, ChartRenderReadModel | null | undefined>;
   commands?: GridSheetObjectCommandSource;
   objects: readonly SheetObject[];
-  resolvedChartDataByObjectId?: Record<string, ResolvedChartData | null | undefined>;
   selectedObjectId: string | null;
 }
 
@@ -78,7 +78,7 @@ export function createGridSheetObjectOverlayViewModel({
     objects: source.objects
       .map((object) => createGridSheetObjectViewModel({
         layout,
-        chartData: source.resolvedChartDataByObjectId?.[object.id] ?? null,
+        chartRenderModel: source.chartRenderReadModelByObjectId?.[object.id] ?? null,
         object,
         renderTransaction,
         selected: source.selectedObjectId === object.id,
@@ -124,11 +124,11 @@ function createGridSheetObjectCommandModel(
 function createGridSheetObjectViewModel({
   layout,
   object,
-  chartData,
+  chartRenderModel,
   renderTransaction,
   selected,
 }: {
-  chartData: ResolvedChartData | null;
+  chartRenderModel: ChartRenderReadModel | null;
   layout: GridLayoutMetrics;
   object: SheetObject;
   renderTransaction: GridRenderTransaction;
@@ -155,7 +155,7 @@ function createGridSheetObjectViewModel({
       ...object.anchor,
       cell: { ...object.anchor.cell },
     },
-    chartData,
+    chartRenderModel,
     id: object.id,
     kind: "sheet-object",
     name: object.name,

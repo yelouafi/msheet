@@ -440,8 +440,8 @@ describe("grid renderer session", () => {
         menu: null,
       },
       sheetObjects: {
+        chartRenderReadModelByObjectId: {},
         objects: [],
-        resolvedChartDataByObjectId: {},
         selectedObjectId: null,
       },
       tableTotalRow: {

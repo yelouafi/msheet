@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { SpreadsheetTable } from "@msheet/core/types";
+import { createChartRenderReadModel } from "@msheet/charts";
 import { buildGridLayoutMetrics } from "@msheet/grid-layout";
 import {
   createGridSheetOverlayViewModel,
@@ -94,20 +95,24 @@ describe("grid sheet overlay view model", () => {
           sheetId: "sheet-1",
           zIndex: 3,
         }],
-        resolvedChartDataByObjectId: {
-          "sheet-object-1": {
-            categories: ["Jan"],
-            series: [{ name: "Revenue", values: [10] }],
-            source: {
-              kind: "range",
-              sheetId: "sheet-1",
-              range: {
-                start: { row: 0, col: 0 },
-                end: { row: 1, col: 1 },
+        chartRenderReadModelByObjectId: {
+          "sheet-object-1": createChartRenderReadModel({
+            chart: { title: "Chart 1" },
+            data: {
+              categories: ["Jan"],
+              series: [{ name: "Revenue", values: [10] }],
+              source: {
+                kind: "range",
+                sheetId: "sheet-1",
+                range: {
+                  start: { row: 0, col: 0 },
+                  end: { row: 1, col: 1 },
+                },
+                orientation: "columns",
               },
-              orientation: "columns",
             },
-          },
+            fallbackTitle: "Chart 1",
+          }),
         },
         selectedObjectId: "sheet-object-1",
       },
@@ -204,9 +209,16 @@ describe("grid sheet overlay view model", () => {
       id: "sheet-object-1",
       kind: "sheet-object",
       name: "Chart 1",
-      chartData: {
-        categories: ["Jan"],
-        series: [{ name: "Revenue", values: [10] }],
+      chartRenderModel: {
+        columnGroups: [{
+          bars: [{
+            heightRatio: 1,
+            seriesName: "Revenue",
+            value: 10,
+          }],
+          name: "Jan",
+        }],
+        status: "ready",
       },
       rect: {
         height: 80,

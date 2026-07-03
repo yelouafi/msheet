@@ -10,6 +10,10 @@ import type {
   SheetObject,
   SheetObjectAnchor,
 } from "@msheet/core/types";
+import {
+  createChartRenderReadModel,
+  type ChartRenderReadModel,
+} from "@msheet/charts";
 import { normalizeBounds } from "@msheet/core/bounds";
 import { getSelectionBounds } from "@msheet/core/selection";
 import type { FormulaRef } from "@msheet/formula-language";
@@ -52,6 +56,7 @@ export interface SheetObjectSessionContext
 
 export interface SpreadsheetSheetObjectReadModel {
   activeSheetId: string;
+  chartRenderReadModelByObjectId: Record<string, ChartRenderReadModel | null>;
   objects: readonly SheetObject[];
   resolvedChartDataByObjectId: Record<string, ResolvedChartData | null>;
   selectedObjectId: string | null;
@@ -172,17 +177,29 @@ export class SheetObjectSessionFacet implements SpreadsheetSheetObjectSessionApi
   getReadModel(): SpreadsheetSheetObjectReadModel {
     const state = this.context.getState();
     const objects = this.context.engine.getSheetObjects(state.activeSheetId);
+    const resolvedChartDataByObjectId: Record<string, ResolvedChartData | null> = {};
+    const chartRenderReadModelByObjectId: Record<string, ChartRenderReadModel | null> = {};
+    for (const object of objects) {
+      if (object.kind !== "chart") {
+        resolvedChartDataByObjectId[object.id] = null;
+        chartRenderReadModelByObjectId[object.id] = null;
+        continue;
+      }
+
+      const data = this.context.engine.getResolvedChartData(object.id);
+      resolvedChartDataByObjectId[object.id] = data;
+      chartRenderReadModelByObjectId[object.id] = createChartRenderReadModel({
+        chart: object.chart,
+        data,
+        fallbackTitle: object.name,
+      });
+    }
+
     return {
       activeSheetId: state.activeSheetId,
+      chartRenderReadModelByObjectId,
       objects,
-      resolvedChartDataByObjectId: Object.fromEntries(
-        objects.map((object) => [
-          object.id,
-          object.kind === "chart"
-            ? this.context.engine.getResolvedChartData(object.id)
-            : null,
-        ]),
-      ),
+      resolvedChartDataByObjectId,
       selectedObjectId: state.selectedSheetObjectId,
     };
   }

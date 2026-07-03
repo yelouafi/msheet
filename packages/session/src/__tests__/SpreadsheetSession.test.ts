@@ -144,6 +144,29 @@ describe("SpreadsheetSession package", () => {
       },
     });
     expect(session.sheetObjects.getReadModel()).toMatchObject({
+      chartRenderReadModelByObjectId: {
+        [object!.id]: {
+          columnGroups: [{
+            bars: [
+              { heightRatio: 10 / 15, seriesName: "Revenue", value: 10 },
+              { heightRatio: 4 / 15, seriesName: "Cost", value: 4 },
+            ],
+            name: "Jan",
+          }, {
+            bars: [
+              { heightRatio: 1, seriesName: "Revenue", value: 15 },
+              { heightRatio: 6 / 15, seriesName: "Cost", value: 6 },
+            ],
+            name: "Feb",
+          }],
+          legendItems: [
+            { name: "Revenue", seriesIndex: 0 },
+            { name: "Cost", seriesIndex: 1 },
+          ],
+          status: "ready",
+          title: "Chart 1",
+        },
+      },
       selectedObjectId: object!.id,
       resolvedChartDataByObjectId: {
         [object!.id]: {
@@ -275,6 +298,49 @@ describe("SpreadsheetSession package", () => {
       label: "A1:B3",
       lineStyle: "dashed",
       suppressSelectionOverlay: true,
+    });
+  });
+
+  it("records chart editor commands in session history", () => {
+    const sheetId = activeSheetId(session);
+    engine.setCellInput(sheetId, 0, 0, "Month");
+    engine.setCellInput(sheetId, 0, 1, "Revenue");
+    engine.setCellInput(sheetId, 1, 0, "Jan");
+    engine.setCellInput(sheetId, 1, 1, "10");
+    session.selection.setRange({ row: 0, col: 0 }, { row: 1, col: 1 });
+    const object = session.sheetObjects.createChartFromSelection();
+
+    expect(session.sheetObjects.dispatchCommand({
+      kind: "setChartTitle",
+      objectId: object!.id,
+      title: "Revenue Trend",
+    })).toBe(true);
+    expect(session.sheetObjects.getChartEditorReadModel()).toMatchObject({
+      title: "Revenue Trend",
+    });
+
+    session.undo();
+    expect(session.sheetObjects.getChartEditorReadModel()).toMatchObject({
+      title: "Chart 1",
+    });
+
+    session.redo();
+    expect(session.sheetObjects.getChartEditorReadModel()).toMatchObject({
+      title: "Revenue Trend",
+    });
+
+    expect(session.sheetObjects.dispatchCommand({
+      kind: "setChartSourceOrientation",
+      objectId: object!.id,
+      orientation: "rows",
+    })).toBe(true);
+    expect(session.sheetObjects.getChartEditorReadModel()).toMatchObject({
+      sourceOrientation: "rows",
+    });
+
+    session.undo();
+    expect(session.sheetObjects.getChartEditorReadModel()).toMatchObject({
+      sourceOrientation: "columns",
     });
   });
 

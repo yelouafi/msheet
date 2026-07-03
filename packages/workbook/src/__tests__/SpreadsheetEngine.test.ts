@@ -441,6 +441,38 @@ describe("SpreadsheetEngine workbook package", () => {
         end: { row: 4, col: 1 },
       },
     });
+
+    expect(engine.deleteColumns(sheetId, 1)).toBe(true);
+    expect(engine.getSheetObject(object!.id)?.chart?.source).toBeUndefined();
+    expect(engine.getResolvedChartData(object!.id)).toBeNull();
+  });
+
+  it("clears range-backed chart sources when the source sheet is removed", () => {
+    const engine = createWorkbook();
+    const sourceSheetId = firstSheetId(engine);
+    const chartSheetId = engine.addSheet();
+    const object = engine.createChartSheetObject(chartSheetId, {
+      anchor: { cell: { row: 0, col: 0 } },
+      chart: {
+        source: {
+          kind: "range",
+          sheetId: sourceSheetId,
+          range: {
+            start: { row: 0, col: 0 },
+            end: { row: 1, col: 1 },
+          },
+          orientation: "columns",
+        },
+      },
+    });
+
+    expect(engine.removeSheet(sourceSheetId)).toBe(true);
+    expect(engine.getSheetObject(object!.id)).toMatchObject({
+      id: object!.id,
+      sheetId: chartSheetId,
+    });
+    expect(engine.getSheetObject(object!.id)?.chart?.source).toBeUndefined();
+    expect(engine.getResolvedChartData(object!.id)).toBeNull();
   });
 
   it("finds cells by formula text or displayed value with Excel options", () => {

@@ -1540,7 +1540,22 @@ export class SpreadsheetEngine {
         Object.entries(document.tables).filter(([, table]) => table.sheetId !== sheetId),
       );
       document.sheetObjects = Object.fromEntries(
-        Object.entries(document.sheetObjects).filter(([, object]) => object.sheetId !== sheetId),
+        Object.entries(document.sheetObjects)
+          .filter(([, object]) => object.sheetId !== sheetId)
+          .map(([objectId, object]) => {
+            const nextObject = cloneSheetObject(object);
+            if (
+              nextObject.kind === "chart"
+              && nextObject.chart?.source?.kind === "range"
+              && nextObject.chart.source.sheetId === sheetId
+            ) {
+              nextObject.chart = {
+                ...nextObject.chart,
+                source: undefined,
+              };
+            }
+            return [objectId, nextObject];
+          }),
       );
       this.rebuildFormulaPlan(document);
     });

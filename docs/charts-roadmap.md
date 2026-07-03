@@ -22,8 +22,9 @@ Charts should follow the repo's package boundaries:
 
 - `packages/workbook`: durable chart and sheet-object model, persistence, structural range updates, chart source descriptors, and chart mutation commands that affect workbook state.
 - `packages/session`: semantic chart commands and read models, active chart selection, chart source inference, command availability, chart editor read models, and undo/redo integration.
+- `packages/charts`: headless chart render read models, chart-spec normalization for rendering, series/category/legend/axis derivation, default chart palettes, and plot mark models. It must stay DOM-free and React-free.
 - `packages/renderer`: sheet-object placement view models, viewport visibility, hit testing, resize/move handles, and geometry for chart overlays.
-- `apps/msheet`: React chart editor UI, DOM focus, pointer capture mechanics, localized presentation labels, and SVG/canvas chart host rendering.
+- `apps/msheet`: React chart editor UI, DOM focus, pointer capture mechanics, localized presentation labels, and mechanical chart host rendering from chart render read models.
 - `packages/core`: shared chart, sheet-object, anchor, source, and chart-spec types that need to be package-neutral.
 
 Do not push React, DOM, browser APIs, or app localization below `apps/msheet`. Do not let app code infer chart data semantics from raw worksheet state; chart source inference belongs in session/workbook and chart placement belongs in renderer.
@@ -35,7 +36,7 @@ flowchart TD
   A["Workbook cells, tables, named ranges"] --> B["Chart data source descriptor"]
   B --> C["Resolved chart data read model"]
   C --> D["Chart spec"]
-  D --> E["Chart layout and render model"]
+  D --> E["@msheet/charts render read model"]
   E --> F["Floating sheet object view model"]
   F --> G["React chart host"]
   F --> H["Move, resize, select handles"]
@@ -269,7 +270,7 @@ For boundary-touching chart slices, run the focused package tests plus `npm run 
 ## Open Product Decisions
 
 - Should v1 charts render as SVG, canvas, or a hybrid?
-- Should chart rendering live in a new headless package, for example `packages/charts`, or in `packages/renderer` initially?
+- How much chart layout should `packages/charts` own before renderer needs chart-specific hit testing or canvas drawing?
 - Should chart source resolution include formatted values or raw values by default?
 - How should hidden rows, filtered rows, and hidden columns affect chart data?
 - Should charts follow workbook theme colors or use a separate chart palette first?

@@ -723,7 +723,7 @@ function createGridRendererSheetObjectsOverlayFromSession(
   if (!sheetObjects) {
     return {
       objects: [],
-      resolvedChartDataByObjectId: {},
+      chartRenderReadModelByObjectId: {},
       selectedObjectId: null,
     };
   }
@@ -753,8 +753,8 @@ function createGridRendererSheetObjectsOverlayFromSession(
       dispatchCommand: (command: unknown) =>
         sheetObjects.dispatchCommand(command),
     },
+    chartRenderReadModelByObjectId: readModel.chartRenderReadModelByObjectId,
     objects: readModel.objects,
-    resolvedChartDataByObjectId: readModel.resolvedChartDataByObjectId,
     selectedObjectId: readModel.selectedObjectId,
   };
 }

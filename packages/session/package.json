@@ -12,6 +12,7 @@
     "test": "vitest run src/__tests__"
   },
   "dependencies": {
+    "@msheet/charts": "1.0.0",
     "@msheet/conditional-formatting": "1.0.0",
     "@msheet/core": "1.0.0",
     "@msheet/formula": "1.0.0",

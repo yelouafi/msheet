@@ -14,6 +14,10 @@ export type {
   DelimitedTextSerializeOptions,
 } from "@msheet/workbook";
 export type {
+  ChartRenderReadModel,
+  ChartRenderStatus,
+} from "@msheet/charts";
+export type {
   FormulaAutocompleteResult,
   FormulaRef,
   FormulaReferenceEditState,

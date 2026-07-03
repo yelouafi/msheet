@@ -95,6 +95,14 @@ const sourceRules = [
     forbiddenText: browserGlobalPatterns,
   },
   {
+    name: "@msheet/charts",
+    root: "packages/charts/src",
+    forbiddenImports: forbiddenRuntimeDependenciesFor("@msheet/charts", [
+      "@msheet/core",
+    ]),
+    forbiddenText: browserGlobalPatterns,
+  },
+  {
     name: "@msheet/grid-layout",
     root: "packages/grid-layout/src",
     forbiddenImports: forbiddenRuntimeDependenciesFor("@msheet/grid-layout", [
@@ -106,6 +114,7 @@ const sourceRules = [
     name: "@msheet/renderer",
     root: "packages/renderer/src",
     forbiddenImports: forbiddenRuntimeDependenciesFor("@msheet/renderer", [
+      "@msheet/charts",
       "@msheet/core",
       "@msheet/grid-layout",
       "@msheet/interaction",
@@ -128,6 +137,7 @@ const sourceRules = [
     name: "@msheet/session",
     root: "packages/session/src",
     forbiddenImports: forbiddenRuntimeDependenciesFor("@msheet/session", [
+      "@msheet/charts",
       "@msheet/conditional-formatting",
       "@msheet/core",
       "@msheet/formula",
@@ -163,6 +173,7 @@ const sourceRules = [
       "@msheet/core",
       "@msheet/formula",
       "@msheet/formula-language",
+      "@msheet/charts",
       "./test-utils",
       "../test-utils",
       "../../test-utils",
@@ -189,6 +200,14 @@ const manifestRules = [
     allowedExports: [".", "./package.json"],
   },
   {
+    name: "@msheet/charts",
+    manifest: "packages/charts/package.json",
+    forbiddenDependencies: forbiddenRuntimeDependenciesFor("@msheet/charts", [
+      "@msheet/core",
+    ]),
+    allowedExports: [".", "./package.json"],
+  },
+  {
     name: "@msheet/grid-layout",
     manifest: "packages/grid-layout/package.json",
     forbiddenDependencies: forbiddenRuntimeDependenciesFor("@msheet/grid-layout", [
@@ -200,6 +219,7 @@ const manifestRules = [
     name: "@msheet/renderer",
     manifest: "packages/renderer/package.json",
     forbiddenDependencies: forbiddenRuntimeDependenciesFor("@msheet/renderer", [
+      "@msheet/charts",
       "@msheet/core",
       "@msheet/grid-layout",
       "@msheet/interaction",
@@ -222,6 +242,7 @@ const manifestRules = [
     name: "@msheet/session",
     manifest: "packages/session/package.json",
     forbiddenDependencies: forbiddenRuntimeDependenciesFor("@msheet/session", [
+      "@msheet/charts",
       "@msheet/conditional-formatting",
       "@msheet/core",
       "@msheet/formula",
@@ -255,6 +276,7 @@ const manifestRules = [
       "@msheet/core",
       "@msheet/formula",
       "@msheet/formula-language",
+      "@msheet/charts",
     ],
   },
 ];
