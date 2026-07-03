@@ -45,6 +45,24 @@ async function setTextInputByTestId(
   })()`);
 }
 
+async function setSelectValueByTestId(
+  view: Bun.WebView,
+  testId: string,
+  value: string,
+): Promise<void> {
+  await view.evaluate(`(() => {
+    const testId = ${JSON.stringify(testId)};
+    const value = ${JSON.stringify(value)};
+    const select = document.querySelector(\`[data-testid="\${testId}"]\`);
+    if (!(select instanceof HTMLSelectElement)) {
+      throw new Error(\`Missing select \${testId}\`);
+    }
+
+    select.value = value;
+    select.dispatchEvent(new Event("change", { bubbles: true }));
+  })()`);
+}
+
 async function dragSourceRangeDialog(view: Bun.WebView, deltaX: number, deltaY: number): Promise<void> {
   await view.evaluate(`(() => {
     const dialog = document.querySelector('[data-testid="chart-editor-source-dialog"]');
@@ -614,6 +632,79 @@ test("inserts and manages chart sheet objects in a real browser", async () => {
       view,
       `String(!!document.querySelector('[data-testid="chart-editor-panel"]'))`,
       "true",
+    );
+    await waitForExpression(
+      view,
+      `document.querySelector('[data-testid="chart-render-sheet-object-1"]')?.getAttribute('data-chart-kind') ?? ''`,
+      "column",
+    );
+    await waitForExpression(
+      view,
+      `Array.from(document.querySelectorAll('[data-testid^="chart-axis-tick-sheet-object-1-"]'))
+        .map((entry) => entry.getAttribute('data-value'))
+        .join(',')`,
+      "0,6,12,18,24",
+    );
+    await waitForExpression(
+      view,
+      `(() => {
+        const select = document.querySelector('[data-testid="chart-editor-type-select"]');
+        return select instanceof HTMLSelectElement ? select.value : '';
+      })()`,
+      "column",
+    );
+    await setSelectValueByTestId(view, "chart-editor-type-select", "bar");
+    await waitForExpression(
+      view,
+      `document.querySelector('[data-testid="chart-render-sheet-object-1"]')?.getAttribute('data-chart-kind') ?? ''`,
+      "bar",
+    );
+    await waitForExpression(
+      view,
+      `document.querySelector('[data-testid="chart-bar-sheet-object-1-0-1"]')?.getAttribute('data-value') ?? ''`,
+      "24",
+    );
+    await waitForExpression(
+      view,
+      `(() => {
+        const raw = localStorage.getItem('msheet-data');
+        if (!raw) return '';
+
+        return JSON.parse(raw).sheetObjects?.['sheet-object-1']?.chart?.type ?? '';
+      })()`,
+      "bar",
+    );
+    await setSelectValueByTestId(view, "chart-editor-type-select", "line");
+    await waitForExpression(
+      view,
+      `document.querySelector('[data-testid="chart-render-sheet-object-1"]')?.getAttribute('data-chart-kind') ?? ''`,
+      "line",
+    );
+    await waitForExpression(
+      view,
+      `String(!!document.querySelector('[data-testid="chart-line-sheet-object-1-0"]'))`,
+      "true",
+    );
+    await waitForExpression(
+      view,
+      `document.querySelector('[data-testid="chart-point-sheet-object-1-0-1"]')?.getAttribute('data-value') ?? ''`,
+      "24",
+    );
+    await waitForExpression(
+      view,
+      `(() => {
+        const raw = localStorage.getItem('msheet-data');
+        if (!raw) return '';
+
+        return JSON.parse(raw).sheetObjects?.['sheet-object-1']?.chart?.type ?? '';
+      })()`,
+      "line",
+    );
+    await setSelectValueByTestId(view, "chart-editor-type-select", "bar");
+    await waitForExpression(
+      view,
+      `document.querySelector('[data-testid="chart-render-sheet-object-1"]')?.getAttribute('data-chart-kind') ?? ''`,
+      "bar",
     );
     await waitForExpression(
       view,

@@ -11,6 +11,7 @@ import type {
   SheetObjectAnchor,
 } from "@msheet/core/types";
 import {
+  SUPPORTED_CHART_RENDER_TYPES,
   createChartRenderReadModel,
   type ChartRenderReadModel,
 } from "@msheet/charts";
@@ -66,6 +67,7 @@ export interface SpreadsheetChartEditorReadModel {
   activeSheetId: string;
   categoryCount: number;
   chartType: ChartType;
+  chartTypes: readonly ChartType[];
   objectId: string;
   seriesCount: number;
   showLegend: boolean;
@@ -99,6 +101,11 @@ export type SpreadsheetSheetObjectCommand =
       kind: "setChartTitle";
       objectId: string;
       title: string;
+    }
+  | {
+      kind: "setChartType";
+      objectId: string;
+      chartType: ChartType;
     }
   | {
       kind: "setChartLegendVisible";
@@ -156,6 +163,7 @@ export interface SpreadsheetSheetObjectSessionApi {
   getChartEditorReadModel(): SpreadsheetChartEditorReadModel | null;
   getReadModel(): SpreadsheetSheetObjectReadModel;
   parseChartSourceRangeText(text: string): SelectionRange | null;
+  setChartType(objectId: string, chartType: ChartType): SheetObject | null;
   setChartLegendVisible(objectId: string, visible: boolean): SheetObject | null;
   setChartSourceRange(objectId: string, range: SelectionRange): SheetObject | null;
   setChartSourceOrientation(objectId: string, orientation: ChartSourceOrientation): SheetObject | null;
@@ -222,6 +230,7 @@ export class SheetObjectSessionFacet implements SpreadsheetSheetObjectSessionApi
       activeSheetId: state.activeSheetId,
       categoryCount: chartData?.categories.length ?? 0,
       chartType: object.chart?.type ?? "column",
+      chartTypes: SUPPORTED_CHART_RENDER_TYPES,
       objectId: object.id,
       seriesCount: chartData?.series.length ?? 0,
       showLegend: object.chart?.showLegend ?? true,
@@ -404,6 +413,10 @@ export class SheetObjectSessionFacet implements SpreadsheetSheetObjectSessionApi
     return this.updateChartSpec(objectId, { title });
   }
 
+  setChartType(objectId: string, chartType: ChartType): SheetObject | null {
+    return this.updateChartSpec(objectId, { type: chartType });
+  }
+
   setChartLegendVisible(objectId: string, visible: boolean): SheetObject | null {
     return this.updateChartSpec(objectId, { showLegend: visible });
   }
@@ -473,6 +486,8 @@ export class SheetObjectSessionFacet implements SpreadsheetSheetObjectSessionApi
         return this.updateChartSource(command.objectId, command.source) !== null;
       case "setChartTitle":
         return this.setChartTitle(command.objectId, command.title) !== null;
+      case "setChartType":
+        return this.setChartType(command.objectId, command.chartType) !== null;
       case "setChartLegendVisible":
         return this.setChartLegendVisible(command.objectId, command.visible) !== null;
       case "setChartSourceOrientation":
@@ -504,6 +519,7 @@ function isSheetObjectCommand(command: unknown): command is SpreadsheetSheetObje
     || kind === "updateChartSpec"
     || kind === "updateChartSource"
     || kind === "setChartTitle"
+    || kind === "setChartType"
     || kind === "setChartLegendVisible"
     || kind === "setChartSourceOrientation"
     || kind === "setChartSourceRange"

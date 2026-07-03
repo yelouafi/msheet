@@ -9,6 +9,7 @@ import type {
   PointerEvent,
 } from "react";
 import type {
+  ChartType,
   ChartSourceOrientation,
   SelectionRange,
   SpreadsheetChartEditorReadModel,
@@ -290,6 +291,26 @@ export function ChartEditorPanel() {
 
         <label className="flex flex-col gap-1.5">
           <span className="text-[12px] font-medium text-gray-700">
+            {t("chartEditor.chartType")}
+          </span>
+          <select
+            className="h-8 rounded-md border border-gray-300 bg-white px-2 text-[13px] text-gray-900 outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-600/20"
+            data-testid="chart-editor-type-select"
+            value={activeViewModel.chartType}
+            onChange={(event) =>
+              actions.setType(activeViewModel.objectId, event.target.value as ChartType)
+            }
+          >
+            {activeViewModel.chartTypes.map((chartType) => (
+              <option key={chartType} value={chartType}>
+                {getChartTypeLabel(t, chartType)}
+              </option>
+            ))}
+          </select>
+        </label>
+
+        <label className="flex flex-col gap-1.5">
+          <span className="text-[12px] font-medium text-gray-700">
             {t("chartEditor.dataRange")}
           </span>
           <div className="flex items-center gap-2">
@@ -460,4 +481,23 @@ function clampSourceDialogPosition(
     left: Math.min(Math.max(SOURCE_DIALOG_MARGIN, left), maxLeft),
     top: Math.min(Math.max(SOURCE_DIALOG_MARGIN, top), maxTop),
   };
+}
+
+function getChartTypeLabel(
+  t: ReturnType<typeof useUiStrings>["t"],
+  chartType: ChartType,
+): string {
+  switch (chartType) {
+    case "bar":
+      return t("chartEditor.chartType.bar");
+    case "line":
+      return t("chartEditor.chartType.line");
+    case "column":
+      return t("chartEditor.chartType.column");
+    case "area":
+    case "doughnut":
+    case "pie":
+    case "scatter":
+      return chartType;
+  }
 }

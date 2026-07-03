@@ -29,45 +29,239 @@ describe("chart render read model", () => {
 
     expect(model).toMatchObject({
       chartType: "column",
-      kind: "chart-render",
+      kind: "column",
       showLegend: true,
       status: "ready",
       title: "Revenue",
       valueAxis: {
         baseline: 0,
+        baselineRatio: 0,
+        baselineXRatio: 0,
+        baselineYRatio: 1,
         max: 20,
         min: 0,
         positiveSpan: 20,
+        span: 20,
+        ticks: [
+          { isBaseline: true, label: "0", ratio: 0, value: 0, xRatio: 0, yRatio: 1 },
+          { isBaseline: false, label: "5", ratio: 0.25, value: 5, xRatio: 0.25, yRatio: 0.75 },
+          { isBaseline: false, label: "10", ratio: 0.5, value: 10, xRatio: 0.5, yRatio: 0.5 },
+          { isBaseline: false, label: "15", ratio: 0.75, value: 15, xRatio: 0.75, yRatio: 0.25 },
+          { isBaseline: false, label: "20", ratio: 1, value: 20, xRatio: 1, yRatio: 0 },
+        ],
       },
     });
     expect(model.legendItems).toEqual([
       { color: "#4285f4", name: "Sales", seriesIndex: 0 },
       { color: "#34a853", name: "Cost", seriesIndex: 1 },
     ]);
+    if (model.kind !== "column") {
+      throw new Error("Expected column chart render model");
+    }
     expect(model.columnGroups[1]).toEqual({
       bars: [
         {
           categoryIndex: 1,
           categoryName: "Feb",
           color: "#4285f4",
+          direction: "positive",
           heightRatio: 1,
+          leftRatio: 0,
           seriesIndex: 0,
           seriesName: "Sales",
+          topRatio: 0,
           value: 20,
+          valueRatio: 1,
+          widthRatio: 1,
         },
         {
           categoryIndex: 1,
           categoryName: "Feb",
           color: "#34a853",
+          direction: "blank",
           heightRatio: 0,
+          leftRatio: 0,
           seriesIndex: 1,
           seriesName: "Cost",
+          topRatio: 1,
           value: null,
+          valueRatio: 0,
+          widthRatio: 0,
         },
       ],
       categoryIndex: 1,
       name: "Feb",
     });
+  });
+
+  it("derives bar and line render variants from the same resolved data", () => {
+    const data: ResolvedChartData = {
+      categories: ["Jan", "Feb", "Mar"],
+      series: [
+        { name: "Sales", values: [10, null, 30] },
+        { name: "Cost", values: [2, 4, 6] },
+      ],
+      source,
+    };
+
+    const bar = createChartRenderReadModel({
+      chart: { type: "bar" },
+      data,
+      fallbackTitle: "Chart 1",
+    });
+    expect(bar).toMatchObject({
+      chartType: "bar",
+      kind: "bar",
+      status: "ready",
+    });
+    expect(bar.kind === "bar" ? bar.barGroups[2]?.bars[0] : null).toMatchObject({
+      heightRatio: 1,
+      leftRatio: 0,
+      seriesName: "Sales",
+      value: 30,
+      widthRatio: 1,
+    });
+
+    const line = createChartRenderReadModel({
+      chart: { type: "line" },
+      data,
+      fallbackTitle: "Chart 1",
+    });
+    expect(line).toMatchObject({
+      chartType: "line",
+      kind: "line",
+      status: "ready",
+    });
+    if (line.kind !== "line") {
+      throw new Error("Expected line chart render model");
+    }
+    expect(line.lineSeries[0]).toMatchObject({
+      color: "#4285f4",
+      name: "Sales",
+      segments: ["M 0 0.6667", "M 1 0"],
+    });
+    expect(line.lineSeries[1]?.segments).toEqual(["M 0 0.9333 L 0.5 0.8667 L 1 0.8"]);
+  });
+
+  it("normalizes mixed positive and negative values around a zero baseline", () => {
+    const column = createChartRenderReadModel({
+      chart: { type: "column" },
+      data: {
+        categories: ["Jan"],
+        series: [
+          { name: "Profit", values: [20] },
+          { name: "Loss", values: [-10] },
+        ],
+        source,
+      },
+      fallbackTitle: "Chart 1",
+    });
+
+    expect(column.valueAxis).toMatchObject({
+      max: 20,
+      min: -10,
+      span: 30,
+    });
+    expect(column.valueAxis.baselineRatio).toBeCloseTo(1 / 3);
+    expect(column.valueAxis.baselineXRatio).toBeCloseTo(1 / 3);
+    expect(column.valueAxis.baselineYRatio).toBeCloseTo(2 / 3);
+    if (column.kind !== "column") {
+      throw new Error("Expected column chart render model");
+    }
+    const [positiveBar, negativeBar] = column.columnGroups[0]?.bars ?? [];
+    expect(positiveBar).toMatchObject({
+      direction: "positive",
+      leftRatio: 1 / 3,
+      seriesName: "Profit",
+      topRatio: 0,
+    });
+    expect(positiveBar?.heightRatio).toBeCloseTo(2 / 3);
+    expect(positiveBar?.widthRatio).toBeCloseTo(2 / 3);
+    expect(negativeBar).toMatchObject({
+      direction: "negative",
+      leftRatio: 0,
+      seriesName: "Loss",
+    });
+    expect(negativeBar?.heightRatio).toBeCloseTo(1 / 3);
+    expect(negativeBar?.topRatio).toBeCloseTo(2 / 3);
+    expect(negativeBar?.widthRatio).toBeCloseTo(1 / 3);
+    expect(column.columnGroups[0]?.bars).toMatchObject([
+      {
+        direction: "positive",
+        leftRatio: 1 / 3,
+        seriesName: "Profit",
+        topRatio: 0,
+      },
+      {
+        direction: "negative",
+        leftRatio: 0,
+        seriesName: "Loss",
+      },
+    ]);
+
+    const line = createChartRenderReadModel({
+      chart: { type: "line" },
+      data: {
+        categories: ["Jan", "Feb"],
+        series: [{ name: "Profit", values: [-10, 20] }],
+        source,
+      },
+      fallbackTitle: "Chart 1",
+    });
+    if (line.kind !== "line") {
+      throw new Error("Expected line chart render model");
+    }
+    expect(line.lineSeries[0]?.segments).toEqual(["M 0 1 L 1 0"]);
+  });
+
+  it("supports negative-only and all-zero domains without positive-only scaling", () => {
+    const negativeOnly = createChartRenderReadModel({
+      chart: { type: "bar" },
+      data: {
+        categories: ["Jan"],
+        series: [{ name: "Loss", values: [-10] }],
+        source,
+      },
+      fallbackTitle: "Chart 1",
+    });
+    expect(negativeOnly).toMatchObject({
+      valueAxis: {
+        baselineRatio: 1,
+        baselineXRatio: 1,
+        baselineYRatio: 0,
+        max: 0,
+        min: -10,
+        span: 10,
+      },
+    });
+    expect(negativeOnly.kind === "bar" ? negativeOnly.barGroups[0]?.bars[0] : null).toMatchObject({
+      direction: "negative",
+      heightRatio: 1,
+      leftRatio: 0,
+      widthRatio: 1,
+    });
+
+    const allZero = createChartRenderReadModel({
+      chart: { type: "line" },
+      data: {
+        categories: ["Jan", "Feb"],
+        series: [{ name: "Baseline", values: [0, 0] }],
+        source,
+      },
+      fallbackTitle: "Chart 1",
+    });
+    expect(allZero).toMatchObject({
+      status: "ready",
+      valueAxis: {
+        baselineRatio: 0.5,
+        baselineXRatio: 0.5,
+        baselineYRatio: 0.5,
+        max: 1,
+        min: -1,
+        span: 2,
+      },
+    });
+    expect(allZero.kind === "line" ? allZero.lineSeries[0]?.segments : null).toEqual(["M 0 0.5 L 1 0.5"]);
   });
 
   it("returns an empty read model for unresolved or non-numeric data", () => {
@@ -118,17 +312,19 @@ describe("chart render read model", () => {
     });
 
     expect(model).toMatchObject({
+      emptyReason: "unsupportedChartType",
       chartType: "scatter",
+      kind: "unsupported",
       legendItems: [],
       showLegend: false,
-      status: "ready",
+      status: "empty",
       title: "Fallback",
       valueAxis: {
-        max: 1,
+        baselineRatio: 1,
+        max: 0,
         min: -5,
       },
     });
     expect(model.series[0]?.values).toEqual([null, -5]);
-    expect(model.columnGroups[1]?.bars[0]?.heightRatio).toBe(0);
   });
 });

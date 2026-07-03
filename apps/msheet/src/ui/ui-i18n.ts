@@ -293,6 +293,10 @@ export type UiMessageKey =
   | "chartEditor.title"
   | "chartEditor.close"
   | "chartEditor.chartTitle"
+  | "chartEditor.chartType"
+  | "chartEditor.chartType.column"
+  | "chartEditor.chartType.bar"
+  | "chartEditor.chartType.line"
   | "chartEditor.dataRange"
   | "chartEditor.changeDataRange"
   | "chartEditor.dataRangeDialogLabel"
@@ -876,6 +880,10 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "chartEditor.title": "Chart",
     "chartEditor.close": "Close",
     "chartEditor.chartTitle": "Chart title",
+    "chartEditor.chartType": "Chart type",
+    "chartEditor.chartType.column": "Column",
+    "chartEditor.chartType.bar": "Bar",
+    "chartEditor.chartType.line": "Line",
     "chartEditor.dataRange": "Data range",
     "chartEditor.changeDataRange": "Change",
     "chartEditor.dataRangeDialogLabel": "Select data range",
@@ -1456,6 +1464,10 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "chartEditor.title": "Graphique",
     "chartEditor.close": "Fermer",
     "chartEditor.chartTitle": "Titre du graphique",
+    "chartEditor.chartType": "Type de graphique",
+    "chartEditor.chartType.column": "Colonnes",
+    "chartEditor.chartType.bar": "Barres",
+    "chartEditor.chartType.line": "Ligne",
     "chartEditor.dataRange": "Plage de données",
     "chartEditor.changeDataRange": "Modifier",
     "chartEditor.dataRangeDialogLabel": "Sélectionner la plage de données",

@@ -294,10 +294,7 @@ function ChartObjectContent({ object }: { object: GridSheetObjectViewModel }) {
   }
 
   return (
-    <ColumnChartContent
-      chart={chart}
-      objectId={object.id}
-    />
+    <ChartRenderContent chart={chart} objectId={object.id} />
   );
 }
 
@@ -318,48 +315,42 @@ function ColumnChartContent({
   chart,
   objectId,
 }: {
-  chart: NonNullable<GridSheetObjectViewModel["chartRenderModel"]>;
+  chart: Extract<NonNullable<GridSheetObjectViewModel["chartRenderModel"]>, { kind: "column" }>;
   objectId: string;
 }) {
   return (
     <div
       className="flex min-h-0 flex-1 flex-col bg-white px-3 py-2"
       data-testid={`chart-render-${objectId}`}
+      data-chart-kind={chart.kind}
     >
-      <div
-        className="truncate text-center text-[12px] font-medium text-gray-800"
-        data-testid={`chart-title-${objectId}`}
-      >
-        {chart.title}
-      </div>
+      <ChartTitle chart={chart} objectId={objectId} />
       <div className="mt-2 flex min-h-0 flex-1 flex-col">
-        <div className="relative flex min-h-0 flex-1 items-end gap-2 border-b border-l border-gray-300 px-2 pb-1">
-          <div className="pointer-events-none absolute left-0 right-0 top-1/3 border-t border-dashed border-gray-200" />
-          <div className="pointer-events-none absolute left-0 right-0 top-2/3 border-t border-dashed border-gray-200" />
+        <div className="relative flex min-h-0 flex-1 gap-2 border-b border-l border-gray-300 px-2 pb-1">
+          <ChartValueAxisGridlines chart={chart} objectId={objectId} orientation="horizontal" />
           {chart.columnGroups.map((group) => (
             <div
               key={`${group.name}:${group.categoryIndex}`}
-              className="flex h-full min-w-0 flex-1 items-end justify-center gap-1"
+              className="relative z-10 flex h-full min-w-0 flex-1 justify-center gap-1"
             >
-              {group.bars.map((bar) => {
-                const height = bar.value === null
-                  ? 0
-                  : Math.max(2, Math.min(100, bar.heightRatio * 100));
-                return (
+              {group.bars.map((bar) => (
+                <div key={`${bar.seriesName}:${bar.seriesIndex}`} className="relative h-full min-w-[5px] flex-1">
                   <div
-                    key={`${bar.seriesName}:${bar.seriesIndex}`}
                     aria-label={`${bar.seriesName} ${group.name}: ${bar.value ?? "blank"}`}
-                    className="min-w-[5px] flex-1 rounded-t"
+                    className={`absolute left-0 right-0 ${getColumnBarRadiusClass(bar.direction)}`}
+                    data-direction={bar.direction}
+                    data-height-ratio={bar.heightRatio}
                     data-testid={`chart-bar-${objectId}-${bar.seriesIndex}-${group.categoryIndex}`}
                     data-value={bar.value ?? ""}
                     style={{
                       backgroundColor: bar.color,
-                      height: `${height}%`,
+                      height: toPercent(bar.heightRatio),
+                      top: toPercent(bar.topRatio),
                     }}
                     title={`${bar.seriesName} ${group.name}: ${bar.value ?? ""}`}
                   />
-                );
-              })}
+                </div>
+              ))}
             </div>
           ))}
         </div>
@@ -377,22 +368,264 @@ function ColumnChartContent({
         </div>
       </div>
       {chart.legendItems.length > 0 ? (
-        <div className="mt-1 flex flex-wrap justify-center gap-x-3 gap-y-1 text-[10px] text-gray-700">
-          {chart.legendItems.map((item) => (
+        <ChartLegend chart={chart} objectId={objectId} />
+      ) : null}
+    </div>
+  );
+}
+
+function ChartRenderContent({
+  chart,
+  objectId,
+}: {
+  chart: NonNullable<GridSheetObjectViewModel["chartRenderModel"]>;
+  objectId: string;
+}) {
+  switch (chart.kind) {
+    case "column":
+      return <ColumnChartContent chart={chart} objectId={objectId} />;
+    case "bar":
+      return <BarChartContent chart={chart} objectId={objectId} />;
+    case "line":
+      return <LineChartContent chart={chart} objectId={objectId} />;
+    case "unsupported":
+      return <PlaceholderChartContent />;
+  }
+}
+
+function BarChartContent({
+  chart,
+  objectId,
+}: {
+  chart: Extract<NonNullable<GridSheetObjectViewModel["chartRenderModel"]>, { kind: "bar" }>;
+  objectId: string;
+}) {
+  return (
+    <div
+      className="flex min-h-0 flex-1 flex-col bg-white px-3 py-2"
+      data-testid={`chart-render-${objectId}`}
+      data-chart-kind={chart.kind}
+    >
+      <ChartTitle chart={chart} objectId={objectId} />
+      <div className="relative mt-2 flex min-h-0 flex-1 flex-col gap-1 border-b border-l border-gray-300 py-1 pl-1">
+        <ChartValueAxisGridlines chart={chart} objectId={objectId} orientation="vertical" />
+        {chart.barGroups.map((group) => (
+          <div
+            key={`${group.name}:${group.categoryIndex}`}
+            className="relative z-10 grid min-h-0 flex-1 grid-cols-[44px_minmax(0,1fr)] items-center gap-2"
+          >
             <div
-              key={`${item.name}:${item.seriesIndex}`}
-              className="flex min-w-0 items-center gap-1"
-              data-testid={`chart-series-${objectId}-${item.seriesIndex}`}
+              className="truncate text-right text-[10px] text-gray-600"
+              data-testid={`chart-category-${objectId}-${group.categoryIndex}`}
+              title={group.name}
             >
-              <span
-                className="h-2 w-2 shrink-0 rounded-[2px]"
-                style={{ backgroundColor: item.color }}
-              />
-              <span className="truncate">{item.name}</span>
+              {group.name}
+            </div>
+            <div className="flex min-w-0 flex-col gap-1">
+              {group.bars.map((bar) => (
+                <div key={`${bar.seriesName}:${bar.seriesIndex}`} className="relative h-[7px]">
+                  <div
+                    aria-label={`${bar.seriesName} ${group.name}: ${bar.value ?? "blank"}`}
+                    className={`absolute top-0 h-full ${getHorizontalBarRadiusClass(bar.direction)}`}
+                    data-direction={bar.direction}
+                    data-testid={`chart-bar-${objectId}-${bar.seriesIndex}-${group.categoryIndex}`}
+                    data-value={bar.value ?? ""}
+                    data-width-ratio={bar.widthRatio}
+                    style={{
+                      backgroundColor: bar.color,
+                      left: toPercent(bar.leftRatio),
+                      width: toPercent(bar.widthRatio),
+                    }}
+                    title={`${bar.seriesName} ${group.name}: ${bar.value ?? ""}`}
+                  />
+                </div>
+              ))}
+            </div>
+          </div>
+        ))}
+      </div>
+      {chart.legendItems.length > 0 ? (
+        <ChartLegend chart={chart} objectId={objectId} />
+      ) : null}
+    </div>
+  );
+}
+
+function LineChartContent({
+  chart,
+  objectId,
+}: {
+  chart: Extract<NonNullable<GridSheetObjectViewModel["chartRenderModel"]>, { kind: "line" }>;
+  objectId: string;
+}) {
+  return (
+    <div
+      className="flex min-h-0 flex-1 flex-col bg-white px-3 py-2"
+      data-testid={`chart-render-${objectId}`}
+      data-chart-kind={chart.kind}
+    >
+      <ChartTitle chart={chart} objectId={objectId} />
+      <div className="mt-2 flex min-h-0 flex-1 flex-col">
+        <svg
+          className="min-h-0 flex-1 overflow-visible border-b border-l border-gray-300"
+          preserveAspectRatio="none"
+          viewBox="0 0 1 1"
+        >
+          {chart.valueAxis.ticks.map((tick, tickIndex) => (
+            <line
+              key={`${tick.value}:${tickIndex}`}
+              data-testid={`chart-axis-tick-${objectId}-${tickIndex}`}
+              data-value={tick.value}
+              stroke={tick.isBaseline ? "#9ca3af" : "#e5e7eb"}
+              strokeDasharray={tick.isBaseline ? undefined : "0.03 0.03"}
+              strokeWidth={tick.isBaseline ? "0.014" : "0.01"}
+              vectorEffect="non-scaling-stroke"
+              x1="0"
+              x2="1"
+              y1={tick.yRatio}
+              y2={tick.yRatio}
+            />
+          ))}
+          {chart.lineSeries.map((series) => (
+            <g key={`${series.name}:${series.index}`} data-testid={`chart-line-${objectId}-${series.index}`}>
+              {series.segments.map((segment, segmentIndex) => (
+                <path
+                  key={`${series.name}:${segmentIndex}`}
+                  d={segment}
+                  fill="none"
+                  stroke={series.color}
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  strokeWidth="0.018"
+                  vectorEffect="non-scaling-stroke"
+                />
+              ))}
+              {series.points.map((point) => point.value === null ? null : (
+                <circle
+                  key={`${series.name}:${point.categoryIndex}`}
+                  aria-label={`${series.name} ${point.categoryName}: ${point.value}`}
+                  cx={point.xRatio}
+                  cy={point.yRatio}
+                  data-testid={`chart-point-${objectId}-${series.index}-${point.categoryIndex}`}
+                  data-value={point.value}
+                  fill={series.color}
+                  r="0.025"
+                  vectorEffect="non-scaling-stroke"
+                />
+              ))}
+            </g>
+          ))}
+        </svg>
+        <div className="mt-1 flex gap-2 px-2 text-[10px] text-gray-600">
+          {chart.categories.map((category, categoryIndex) => (
+            <div
+              key={`${category}:${categoryIndex}`}
+              className="min-w-0 flex-1 truncate text-center"
+              data-testid={`chart-category-${objectId}-${categoryIndex}`}
+              title={category}
+            >
+              {category}
             </div>
           ))}
         </div>
+      </div>
+      {chart.legendItems.length > 0 ? (
+        <ChartLegend chart={chart} objectId={objectId} />
       ) : null}
+    </div>
+  );
+}
+
+function ChartValueAxisGridlines({
+  chart,
+  objectId,
+  orientation,
+}: {
+  chart: NonNullable<GridSheetObjectViewModel["chartRenderModel"]>;
+  objectId: string;
+  orientation: "horizontal" | "vertical";
+}) {
+  return (
+    <>
+      {chart.valueAxis.ticks.map((tick, tickIndex) => (
+        <div
+          key={`${tick.value}:${tickIndex}`}
+          className={[
+            "pointer-events-none absolute",
+            orientation === "horizontal"
+              ? "left-0 right-0 border-t"
+              : "bottom-0 top-0 border-l",
+            tick.isBaseline
+              ? "border-gray-400"
+              : "border-dashed border-gray-200",
+          ].join(" ")}
+          data-testid={`chart-axis-tick-${objectId}-${tickIndex}`}
+          data-value={tick.value}
+          style={orientation === "horizontal"
+            ? { top: toPercent(tick.yRatio) }
+            : { left: toPercent(tick.xRatio) }}
+          title={tick.label}
+        />
+      ))}
+    </>
+  );
+}
+
+function ChartTitle({
+  chart,
+  objectId,
+}: {
+  chart: NonNullable<GridSheetObjectViewModel["chartRenderModel"]>;
+  objectId: string;
+}) {
+  return (
+    <div
+      className="truncate text-center text-[12px] font-medium text-gray-800"
+      data-testid={`chart-title-${objectId}`}
+    >
+      {chart.title}
+    </div>
+  );
+}
+
+function getColumnBarRadiusClass(direction: "blank" | "negative" | "positive" | "zero"): string {
+  if (direction === "negative") return "rounded-b";
+  if (direction === "positive") return "rounded-t";
+  return "";
+}
+
+function getHorizontalBarRadiusClass(direction: "blank" | "negative" | "positive" | "zero"): string {
+  if (direction === "negative") return "rounded-l";
+  if (direction === "positive") return "rounded-r";
+  return "";
+}
+
+function toPercent(ratio: number): string {
+  return `${Math.max(0, Math.min(1, ratio)) * 100}%`;
+}
+
+function ChartLegend({
+  chart,
+  objectId,
+}: {
+  chart: NonNullable<GridSheetObjectViewModel["chartRenderModel"]>;
+  objectId: string;
+}) {
+  return (
+    <div className="mt-1 flex flex-wrap justify-center gap-x-3 gap-y-1 text-[10px] text-gray-700">
+      {chart.legendItems.map((item) => (
+        <div
+          key={`${item.name}:${item.seriesIndex}`}
+          className="flex min-w-0 items-center gap-1"
+          data-testid={`chart-series-${objectId}-${item.seriesIndex}`}
+        >
+          <span
+            className="h-2 w-2 shrink-0 rounded-[2px]"
+            style={{ backgroundColor: item.color }}
+          />
+          <span className="truncate">{item.name}</span>
+        </div>
+      ))}
     </div>
   );
 }

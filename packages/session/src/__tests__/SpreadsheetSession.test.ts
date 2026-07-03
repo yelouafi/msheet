@@ -149,7 +149,7 @@ describe("SpreadsheetSession package", () => {
           columnGroups: [{
             bars: [
               { heightRatio: 10 / 15, seriesName: "Revenue", value: 10 },
-              { heightRatio: 4 / 15, seriesName: "Cost", value: 4 },
+              { heightRatio: expect.closeTo(4 / 15), seriesName: "Cost", value: 4 },
             ],
             name: "Jan",
           }, {
@@ -163,6 +163,7 @@ describe("SpreadsheetSession package", () => {
             { name: "Revenue", seriesIndex: 0 },
             { name: "Cost", seriesIndex: 1 },
           ],
+          kind: "column",
           status: "ready",
           title: "Chart 1",
         },
@@ -182,6 +183,7 @@ describe("SpreadsheetSession package", () => {
       activeSheetId: sheetId,
       categoryCount: 2,
       chartType: "column",
+      chartTypes: ["column", "bar", "line"],
       objectId: object!.id,
       seriesCount: 2,
       showLegend: true,
@@ -224,13 +226,36 @@ describe("SpreadsheetSession package", () => {
       objectId: object!.id,
       visible: false,
     })).toBe(true);
+    expect(session.sheetObjects.dispatchCommand({
+      kind: "setChartType",
+      objectId: object!.id,
+      chartType: "bar",
+    })).toBe(true);
     expect(session.sheetObjects.getChartEditorReadModel()).toMatchObject({
+      chartType: "bar",
       title: "Sales Mix",
       showLegend: false,
     });
     expect(engine.getSheetObject(object!.id)?.chart).toMatchObject({
+      type: "bar",
       title: "Sales Mix",
       showLegend: false,
+    });
+    expect(session.sheetObjects.getReadModel().chartRenderReadModelByObjectId[object!.id]).toMatchObject({
+      barGroups: [{
+        bars: [
+          { seriesName: "Jan", value: 10 },
+          { seriesName: "Feb", value: 24 },
+        ],
+        name: "Revenue",
+      }, {
+        bars: [
+          { seriesName: "Jan", value: 4 },
+          { seriesName: "Feb", value: 6 },
+        ],
+        name: "Cost",
+      }],
+      kind: "bar",
     });
 
     const nextSourceRange = session.sheetObjects.parseChartSourceRangeText("A1:B3");
@@ -341,6 +366,20 @@ describe("SpreadsheetSession package", () => {
     session.undo();
     expect(session.sheetObjects.getChartEditorReadModel()).toMatchObject({
       sourceOrientation: "columns",
+    });
+
+    expect(session.sheetObjects.dispatchCommand({
+      kind: "setChartType",
+      objectId: object!.id,
+      chartType: "line",
+    })).toBe(true);
+    expect(session.sheetObjects.getChartEditorReadModel()).toMatchObject({
+      chartType: "line",
+    });
+
+    session.undo();
+    expect(session.sheetObjects.getChartEditorReadModel()).toMatchObject({
+      chartType: "column",
     });
   });
 

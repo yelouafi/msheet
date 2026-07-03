@@ -5,6 +5,8 @@ import type {
   ResolvedChartData,
 } from "@msheet/core/types";
 
+export const SUPPORTED_CHART_RENDER_TYPES = ["column", "bar", "line"] as const satisfies readonly ChartType[];
+
 export const DEFAULT_CHART_SERIES_COLORS = [
   "#4285f4",
   "#34a853",
@@ -20,13 +22,40 @@ export type ChartEmptyReason =
   | "missingData"
   | "missingCategories"
   | "missingSeries"
-  | "missingValues";
+  | "missingValues"
+  | "unsupportedChartType";
+
+export type ChartRenderKind =
+  | "bar"
+  | "column"
+  | "line"
+  | "unsupported";
+
+export type ChartValueDirection =
+  | "blank"
+  | "negative"
+  | "positive"
+  | "zero";
+
+export interface ChartValueAxisTickReadModel {
+  isBaseline: boolean;
+  label: string;
+  ratio: number;
+  value: number;
+  xRatio: number;
+  yRatio: number;
+}
 
 export interface ChartValueAxisReadModel {
   baseline: number;
+  baselineRatio: number;
+  baselineXRatio: number;
+  baselineYRatio: number;
   max: number;
   min: number;
   positiveSpan: number;
+  span: number;
+  ticks: readonly ChartValueAxisTickReadModel[];
 }
 
 export interface ChartSeriesReadModel {
@@ -46,10 +75,15 @@ export interface ChartColumnBarReadModel {
   categoryIndex: number;
   categoryName: string;
   color: string;
+  direction: ChartValueDirection;
   heightRatio: number;
+  leftRatio: number;
   seriesIndex: number;
   seriesName: string;
+  topRatio: number;
   value: number | null;
+  valueRatio: number;
+  widthRatio: number;
 }
 
 export interface ChartColumnGroupReadModel {
@@ -58,12 +92,26 @@ export interface ChartColumnGroupReadModel {
   name: string;
 }
 
-export interface ChartRenderReadModel {
+export interface ChartLinePointReadModel {
+  categoryIndex: number;
+  categoryName: string;
+  value: number | null;
+  xRatio: number;
+  yRatio: number;
+}
+
+export interface ChartLineSeriesReadModel {
+  color: string;
+  index: number;
+  name: string;
+  points: readonly ChartLinePointReadModel[];
+  segments: readonly string[];
+}
+
+export interface ChartRenderReadModelBase {
   categories: readonly string[];
   chartType: ChartType;
-  columnGroups: readonly ChartColumnGroupReadModel[];
   emptyReason?: ChartEmptyReason;
-  kind: "chart-render";
   legendItems: readonly ChartLegendItemReadModel[];
   series: readonly ChartSeriesReadModel[];
   showLegend: boolean;
@@ -71,6 +119,31 @@ export interface ChartRenderReadModel {
   title: string;
   valueAxis: ChartValueAxisReadModel;
 }
+
+export interface ChartColumnRenderReadModel extends ChartRenderReadModelBase {
+  columnGroups: readonly ChartColumnGroupReadModel[];
+  kind: "column";
+}
+
+export interface ChartBarRenderReadModel extends ChartRenderReadModelBase {
+  barGroups: readonly ChartColumnGroupReadModel[];
+  kind: "bar";
+}
+
+export interface ChartLineRenderReadModel extends ChartRenderReadModelBase {
+  kind: "line";
+  lineSeries: readonly ChartLineSeriesReadModel[];
+}
+
+export interface ChartUnsupportedRenderReadModel extends ChartRenderReadModelBase {
+  kind: "unsupported";
+}
+
+export type ChartRenderReadModel =
+  | ChartBarRenderReadModel
+  | ChartColumnRenderReadModel
+  | ChartLineRenderReadModel
+  | ChartUnsupportedRenderReadModel;
 
 export interface ChartRenderReadModelInput {
   chart?: ChartSheetObjectSpec;
@@ -95,33 +168,17 @@ export function createChartRenderReadModel({
     values: item.values.map(normalizeChartValue),
   }));
   const valueAxis = createValueAxis(series);
-  const columnGroups = categories.map((categoryName, categoryIndex): ChartColumnGroupReadModel => ({
-    bars: series.map((item): ChartColumnBarReadModel => {
-      const value = item.values[categoryIndex] ?? null;
-      return {
-        categoryIndex,
-        categoryName,
-        color: item.color,
-        heightRatio: value === null
-          ? 0
-          : Math.max(0, value - valueAxis.baseline) / valueAxis.positiveSpan,
-        seriesIndex: item.index,
-        seriesName: item.name,
-        value,
-      };
-    }),
-    categoryIndex,
-    name: categoryName,
-  }));
+  const barGroups = createBarGroups(categories, series, valueAxis);
+  const lineSeries = createLineSeries(categories, series, valueAxis);
   const emptyReason = getEmptyReason(data, categories, series);
-
-  return {
+  const unsupportedReason = isSupportedChartRenderType(chartType)
+    ? emptyReason
+    : "unsupportedChartType";
+  const baseModel = {
     categories,
     chartType,
-    columnGroups,
-    emptyReason,
-    kind: "chart-render",
-    legendItems: !emptyReason && showLegend && series.length > 1
+    emptyReason: unsupportedReason,
+    legendItems: !unsupportedReason && showLegend && series.length > 1
       ? series.map((item) => ({
           color: item.color,
           name: item.name,
@@ -130,10 +187,43 @@ export function createChartRenderReadModel({
       : [],
     series,
     showLegend,
-    status: emptyReason ? "empty" : "ready",
+    status: unsupportedReason ? "empty" as const : "ready" as const,
     title,
     valueAxis,
   };
+
+  switch (chartType) {
+    case "bar":
+      return {
+        ...baseModel,
+        barGroups,
+        kind: "bar",
+      };
+    case "line":
+      return {
+        ...baseModel,
+        kind: "line",
+        lineSeries,
+      };
+    case "column":
+      return {
+        ...baseModel,
+        columnGroups: barGroups,
+        kind: "column",
+      };
+    case "area":
+    case "doughnut":
+    case "pie":
+    case "scatter":
+      return {
+        ...baseModel,
+        kind: "unsupported",
+      };
+  }
+}
+
+export function isSupportedChartRenderType(type: ChartType): boolean {
+  return SUPPORTED_CHART_RENDER_TYPES.includes(type as (typeof SUPPORTED_CHART_RENDER_TYPES)[number]);
 }
 
 function getEmptyReason(
@@ -151,14 +241,191 @@ function getEmptyReason(
 function createValueAxis(series: readonly ChartSeriesReadModel[]): ChartValueAxisReadModel {
   const values = series.flatMap((item) => item.values)
     .filter((value): value is number => value !== null);
-  const min = Math.min(0, ...values);
-  const max = Math.max(1, ...values);
+  const domain = createValueAxisDomain(values);
+  const { max, min } = domain;
+  const span = Math.max(1, max - min);
+  const baseline = clampValue(0, min, max);
+  const baselineRatio = normalizeAxisValue(baseline, min, span);
   return {
-    baseline: 0,
+    baseline,
+    baselineRatio,
+    baselineXRatio: baselineRatio,
+    baselineYRatio: 1 - baselineRatio,
     max,
     min,
     positiveSpan: Math.max(1, max),
+    span,
+    ticks: createValueAxisTicks(min, max, span),
   };
+}
+
+function createBarGroups(
+  categories: readonly string[],
+  series: readonly ChartSeriesReadModel[],
+  valueAxis: ChartValueAxisReadModel,
+): ChartColumnGroupReadModel[] {
+  return categories.map((categoryName, categoryIndex): ChartColumnGroupReadModel => ({
+    bars: series.map((item): ChartColumnBarReadModel => {
+      const value = item.values[categoryIndex] ?? null;
+      const valueRatio = value === null
+        ? valueAxis.baselineRatio
+        : normalizeAxisValue(value, valueAxis.min, valueAxis.span);
+      const valueYRatio = 1 - valueRatio;
+      const heightRatio = value === null
+        ? 0
+        : Math.abs(valueYRatio - valueAxis.baselineYRatio);
+      const widthRatio = value === null
+        ? 0
+        : Math.abs(valueRatio - valueAxis.baselineXRatio);
+      return {
+        categoryIndex,
+        categoryName,
+        color: item.color,
+        direction: getValueDirection(value, valueAxis.baseline),
+        heightRatio,
+        leftRatio: Math.min(valueRatio, valueAxis.baselineXRatio),
+        seriesIndex: item.index,
+        seriesName: item.name,
+        topRatio: Math.min(valueYRatio, valueAxis.baselineYRatio),
+        value,
+        valueRatio,
+        widthRatio,
+      };
+    }),
+    categoryIndex,
+    name: categoryName,
+  }));
+}
+
+function createLineSeries(
+  categories: readonly string[],
+  series: readonly ChartSeriesReadModel[],
+  valueAxis: ChartValueAxisReadModel,
+): ChartLineSeriesReadModel[] {
+  const denominator = Math.max(1, categories.length - 1);
+  return series.map((item): ChartLineSeriesReadModel => {
+    const points = categories.map((categoryName, categoryIndex): ChartLinePointReadModel => {
+      const value = item.values[categoryIndex] ?? null;
+      return {
+        categoryIndex,
+        categoryName,
+        value,
+        xRatio: categories.length === 1 ? 0.5 : categoryIndex / denominator,
+        yRatio: value === null
+          ? valueAxis.baselineYRatio
+          : 1 - normalizeAxisValue(value, valueAxis.min, valueAxis.span),
+      };
+    });
+    return {
+      color: item.color,
+      index: item.index,
+      name: item.name,
+      points,
+      segments: createLinePathSegments(points),
+    };
+  });
+}
+
+function createLinePathSegments(points: readonly ChartLinePointReadModel[]): string[] {
+  const segments: string[] = [];
+  let active: string[] = [];
+  for (const point of points) {
+    if (point.value === null) {
+      if (active.length > 0) {
+        segments.push(active.join(" "));
+        active = [];
+      }
+      continue;
+    }
+
+    const command = active.length === 0 ? "M" : "L";
+    active.push(`${command} ${formatRatio(point.xRatio)} ${formatRatio(point.yRatio)}`);
+  }
+  if (active.length > 0) {
+    segments.push(active.join(" "));
+  }
+  return segments;
+}
+
+function formatRatio(value: number): string {
+  return Number.isFinite(value) ? Number(value.toFixed(4)).toString() : "0";
+}
+
+function createValueAxisDomain(values: readonly number[]): { max: number; min: number } {
+  if (values.length === 0) {
+    return { max: 1, min: 0 };
+  }
+
+  const rawMin = Math.min(...values);
+  const rawMax = Math.max(...values);
+  if (rawMin === 0 && rawMax === 0) {
+    return { max: 1, min: -1 };
+  }
+
+  return {
+    max: Math.max(0, rawMax),
+    min: Math.min(0, rawMin),
+  };
+}
+
+function createValueAxisTicks(
+  min: number,
+  max: number,
+  span: number,
+): ChartValueAxisTickReadModel[] {
+  const values = [
+    min,
+    min + span * 0.25,
+    min + span * 0.5,
+    min + span * 0.75,
+    max,
+    clampValue(0, min, max),
+  ];
+  return Array.from(new Set(values.map(normalizeTickValue)))
+    .sort((left, right) => left - right)
+    .map((value): ChartValueAxisTickReadModel => {
+      const ratio = normalizeAxisValue(value, min, span);
+      return {
+        isBaseline: value === 0,
+        label: formatAxisTickLabel(value),
+        ratio,
+        value,
+        xRatio: ratio,
+        yRatio: 1 - ratio,
+      };
+    });
+}
+
+function normalizeAxisValue(value: number, min: number, span: number): number {
+  return clampRatio((value - min) / span);
+}
+
+function clampRatio(value: number): number {
+  if (!Number.isFinite(value)) return 0;
+  return Math.min(1, Math.max(0, value));
+}
+
+function clampValue(value: number, min: number, max: number): number {
+  return Math.min(max, Math.max(min, value));
+}
+
+function getValueDirection(value: number | null, baseline: number): ChartValueDirection {
+  if (value === null) return "blank";
+  if (value > baseline) return "positive";
+  if (value < baseline) return "negative";
+  return "zero";
+}
+
+function normalizeTickValue(value: number): number {
+  const rounded = Number(value.toFixed(8));
+  return Object.is(rounded, -0) ? 0 : rounded;
+}
+
+function formatAxisTickLabel(value: number): string {
+  if (Object.is(value, -0)) return "0";
+  return Number.isInteger(value)
+    ? String(value)
+    : Number(value.toFixed(2)).toString();
 }
 
 function normalizeChartValue(value: number | null): number | null {

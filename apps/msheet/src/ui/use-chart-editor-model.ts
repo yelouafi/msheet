@@ -3,6 +3,7 @@ import {
   useMemo,
 } from "react";
 import type {
+  ChartType,
   ChartSourceOrientation,
   SelectionRange,
   SpreadsheetChartEditorReadModel,
@@ -35,6 +36,7 @@ export interface ChartEditorActions {
   setSourceOrientation: (objectId: string, orientation: ChartSourceOrientation) => boolean;
   setSourceRange: (objectId: string, range: SelectionRange) => boolean;
   setTitle: (objectId: string, title: string) => boolean;
+  setType: (objectId: string, chartType: ChartType) => boolean;
 }
 
 export interface ChartEditorModel {
@@ -124,6 +126,14 @@ export function useChartEditorModel(): ChartEditorModel {
     }),
     [dispatchCommand],
   );
+  const setType = useCallback(
+    (objectId: string, chartType: ChartType) => dispatchCommand({
+      kind: "setChartType",
+      objectId,
+      chartType,
+    }),
+    [dispatchCommand],
+  );
   const setLegendVisible = useCallback(
     (objectId: string, visible: boolean) => dispatchCommand({
       kind: "setChartLegendVisible",
@@ -173,6 +183,7 @@ export function useChartEditorModel(): ChartEditorModel {
     setSourceOrientation,
     setSourceRange,
     setTitle,
+    setType,
   }), [
     clearSourceHighlight,
     close,
@@ -185,6 +196,7 @@ export function useChartEditorModel(): ChartEditorModel {
     setSourceOrientation,
     setSourceRange,
     setTitle,
+    setType,
   ]);
 
   return {
