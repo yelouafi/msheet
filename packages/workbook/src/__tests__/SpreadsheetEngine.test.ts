@@ -353,12 +353,35 @@ describe("SpreadsheetEngine workbook package", () => {
       sheetId,
       orientation: "columns",
     });
-    expect(engine.getResolvedChartData(object!.id)).toEqual({
+    expect(engine.getResolvedChartData(object!.id)).toMatchObject({
       categories: ["Jan", "Feb"],
+      categoryLabels: [
+        { cell: { row: 1, col: 0 }, kind: "cell", text: "Jan" },
+        { cell: { row: 2, col: 0 }, kind: "cell", text: "Feb" },
+      ],
+      mapping: {
+        hasCategoryLabels: true,
+        hasSeriesLabels: true,
+        orientation: "columns",
+        valueRange: {
+          start: { row: 1, col: 1 },
+          end: { row: 2, col: 2 },
+        },
+      },
       source: object!.chart!.source,
       series: [
-        { name: "Revenue", values: [10, 15] },
-        { name: "Cost", values: [4, 6] },
+        {
+          label: { cell: { row: 0, col: 1 }, kind: "cell", text: "Revenue" },
+          name: "Revenue",
+          valueCells: [{ row: 1, col: 1 }, { row: 2, col: 1 }],
+          values: [10, 15],
+        },
+        {
+          label: { cell: { row: 0, col: 2 }, kind: "cell", text: "Cost" },
+          name: "Cost",
+          valueCells: [{ row: 1, col: 2 }, { row: 2, col: 2 }],
+          values: [4, 6],
+        },
       ],
     });
 
@@ -387,6 +410,128 @@ describe("SpreadsheetEngine workbook package", () => {
       series: [
         { name: "Jan", values: [10, 4] },
         { name: "Feb", values: [24, 6] },
+      ],
+    });
+  });
+
+  it("resolves chart data mapping for duplicate, blank, and single-axis ranges", () => {
+    const engine = createWorkbook();
+    const sheetId = firstSheetId(engine);
+
+    engine.setCellInput(sheetId, 0, 0, "Month");
+    engine.setCellInput(sheetId, 0, 1, "Sales");
+    engine.setCellInput(sheetId, 0, 2, "Sales");
+    engine.setCellInput(sheetId, 2, 0, "Feb");
+    engine.setCellInput(sheetId, 1, 1, "10");
+    engine.setCellInput(sheetId, 1, 2, "not a number");
+    engine.setCellInput(sheetId, 2, 1, "15");
+    engine.setCellInput(sheetId, 2, 2, "6");
+
+    const duplicateHeaders = engine.createChartSheetObject(sheetId, {
+      anchor: { cell: { row: 0, col: 4 } },
+      chart: {
+        source: {
+          kind: "range",
+          sheetId,
+          range: {
+            start: { row: 0, col: 0 },
+            end: { row: 2, col: 2 },
+          },
+          orientation: "columns",
+        },
+      },
+    });
+    const duplicateData = engine.getResolvedChartData(duplicateHeaders!.id);
+    expect(duplicateData).toMatchObject({
+      categories: ["1", "Feb"],
+      categoryLabels: [
+        { cell: { row: 1, col: 0 }, fallback: "1", kind: "fallback", text: "1" },
+        { cell: { row: 2, col: 0 }, fallback: "2", kind: "cell", rawText: "Feb", text: "Feb" },
+      ],
+      mapping: {
+        hasCategoryLabels: true,
+        hasSeriesLabels: true,
+        seriesLabels: [
+          { cell: { row: 0, col: 1 }, kind: "cell", rawText: "Sales", text: "Sales" },
+          { cell: { row: 0, col: 2 }, kind: "cell", rawText: "Sales", text: "Sales 2" },
+        ],
+        valueCells: [
+          [{ row: 1, col: 1 }, { row: 2, col: 1 }],
+          [{ row: 1, col: 2 }, { row: 2, col: 2 }],
+        ],
+        valueRange: {
+          start: { row: 1, col: 1 },
+          end: { row: 2, col: 2 },
+        },
+      },
+      series: [
+        { name: "Sales", values: [10, 15] },
+        { name: "Sales 2", values: [null, 6] },
+      ],
+    });
+
+    engine.setCellInput(sheetId, 4, 0, "Revenue");
+    engine.setCellInput(sheetId, 5, 0, "10");
+    engine.setCellInput(sheetId, 6, 0, "20");
+    const singleColumn = engine.createChartSheetObject(sheetId, {
+      anchor: { cell: { row: 4, col: 2 } },
+      chart: {
+        source: {
+          kind: "range",
+          sheetId,
+          range: {
+            start: { row: 4, col: 0 },
+            end: { row: 6, col: 0 },
+          },
+          orientation: "columns",
+        },
+      },
+    });
+    expect(engine.getResolvedChartData(singleColumn!.id)).toMatchObject({
+      categories: ["1", "2"],
+      mapping: {
+        hasCategoryLabels: false,
+        hasSeriesLabels: true,
+        valueRange: {
+          start: { row: 5, col: 0 },
+          end: { row: 6, col: 0 },
+        },
+      },
+      series: [
+        { name: "Revenue", values: [10, 20] },
+      ],
+    });
+
+    engine.setCellInput(sheetId, 8, 0, "Row Series");
+    engine.setCellInput(sheetId, 8, 1, "7");
+    engine.setCellInput(sheetId, 8, 2, "9");
+    const singleRow = engine.createChartSheetObject(sheetId, {
+      anchor: { cell: { row: 8, col: 4 } },
+      chart: {
+        source: {
+          kind: "range",
+          sheetId,
+          range: {
+            start: { row: 8, col: 0 },
+            end: { row: 8, col: 2 },
+          },
+          orientation: "rows",
+        },
+      },
+    });
+    expect(engine.getResolvedChartData(singleRow!.id)).toMatchObject({
+      categories: ["1", "2"],
+      mapping: {
+        hasCategoryLabels: false,
+        hasSeriesLabels: true,
+        orientation: "rows",
+        valueRange: {
+          start: { row: 8, col: 1 },
+          end: { row: 8, col: 2 },
+        },
+      },
+      series: [
+        { name: "Row Series", values: [7, 9] },
       ],
     });
   });

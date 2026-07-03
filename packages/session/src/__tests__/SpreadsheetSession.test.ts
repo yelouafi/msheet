@@ -184,6 +184,14 @@ describe("SpreadsheetSession package", () => {
       categoryCount: 2,
       chartType: "column",
       chartTypes: ["column", "bar", "line"],
+      dataMapping: {
+        hasCategoryLabels: true,
+        hasSeriesLabels: true,
+        valueRange: {
+          start: { row: 1, col: 1 },
+          end: { row: 2, col: 2 },
+        },
+      },
       objectId: object!.id,
       seriesCount: 2,
       showLegend: true,

@@ -11,7 +11,6 @@ import type {
   ConditionalFormatRule,
   NamedRange,
   ResolvedChartData,
-  ResolvedChartSeries,
   SelectionRange,
   SheetObject,
   SheetObjectAnchor,
@@ -122,6 +121,9 @@ import {
   applyStructuralEditToWorkbook,
   type StructuralEdit,
 } from "./structural";
+import {
+  resolveRangeChartData,
+} from "./chart-data-resolver";
 import type { NumericBackend } from "@msheet/core/numeric";
 import { isNumericValue, numberBackend, numericToApproxNumber } from "@msheet/core/numeric";
 import type { DateOrderPreference } from "@msheet/core/temporal";
@@ -5594,115 +5596,9 @@ export class SpreadsheetEngine {
     const sheet = this.state.sheets[source.sheetId];
     if (!sheet) return null;
 
-    const bounds = normalizeBounds(source.range);
-    const rowCount = bounds.bottomRight.row - bounds.topLeft.row + 1;
-    const colCount = bounds.bottomRight.col - bounds.topLeft.col + 1;
-    if (rowCount <= 0 || colCount <= 0) return null;
-
-    return source.orientation === "rows"
-      ? this.resolveRangeChartDataByRows(source, bounds, rowCount, colCount)
-      : this.resolveRangeChartDataByColumns(source, bounds, rowCount, colCount);
-  }
-
-  private resolveRangeChartDataByColumns(
-    source: Extract<ChartDataSource, { kind: "range" }>,
-    bounds: RectBounds,
-    rowCount: number,
-    colCount: number,
-  ): ResolvedChartData {
-    const hasHeaderRow = rowCount > 1;
-    const hasCategoryColumn = colCount > 1 && rowCount > 1;
-    const firstValueRow = bounds.topLeft.row + (hasHeaderRow ? 1 : 0);
-    const firstValueCol = bounds.topLeft.col + (hasCategoryColumn ? 1 : 0);
-    const valueRowCount = Math.max(1, bounds.bottomRight.row - firstValueRow + 1);
-    const valueColCount = Math.max(1, bounds.bottomRight.col - firstValueCol + 1);
-    const categories = Array.from({ length: valueRowCount }, (_, index) => {
-      const row = firstValueRow + index;
-      return hasCategoryColumn
-        ? this.getChartCellLabel(source.sheetId, row, bounds.topLeft.col, `${index + 1}`)
-        : `${index + 1}`;
+    return resolveRangeChartData(source, {
+      getCellData: (row, col) => this.getCellData(source.sheetId, row, col),
     });
-    const series: ResolvedChartSeries[] = Array.from({ length: valueColCount }, (_, seriesIndex) => {
-      const col = firstValueCol + seriesIndex;
-      const name = hasHeaderRow
-        ? this.getChartCellLabel(source.sheetId, bounds.topLeft.row, col, `Series ${seriesIndex + 1}`)
-        : `Series ${colToLetter(col)}`;
-      return {
-        name,
-        values: categories.map((_, categoryIndex) => (
-          this.getChartCellNumericValue(source.sheetId, firstValueRow + categoryIndex, col)
-        )),
-      };
-    });
-
-    return {
-      categories,
-      source,
-      series,
-    };
-  }
-
-  private resolveRangeChartDataByRows(
-    source: Extract<ChartDataSource, { kind: "range" }>,
-    bounds: RectBounds,
-    rowCount: number,
-    colCount: number,
-  ): ResolvedChartData {
-    const hasHeaderColumn = colCount > 1;
-    const hasCategoryRow = rowCount > 1 && colCount > 1;
-    const firstValueRow = bounds.topLeft.row + (hasCategoryRow ? 1 : 0);
-    const firstValueCol = bounds.topLeft.col + (hasHeaderColumn ? 1 : 0);
-    const valueRowCount = Math.max(1, bounds.bottomRight.row - firstValueRow + 1);
-    const valueColCount = Math.max(1, bounds.bottomRight.col - firstValueCol + 1);
-    const categories = Array.from({ length: valueColCount }, (_, index) => {
-      const col = firstValueCol + index;
-      return hasCategoryRow
-        ? this.getChartCellLabel(source.sheetId, bounds.topLeft.row, col, `${index + 1}`)
-        : `${index + 1}`;
-    });
-    const series: ResolvedChartSeries[] = Array.from({ length: valueRowCount }, (_, seriesIndex) => {
-      const row = firstValueRow + seriesIndex;
-      const name = hasHeaderColumn
-        ? this.getChartCellLabel(source.sheetId, row, bounds.topLeft.col, `Series ${seriesIndex + 1}`)
-        : `Series ${seriesIndex + 1}`;
-      return {
-        name,
-        values: categories.map((_, categoryIndex) => (
-          this.getChartCellNumericValue(source.sheetId, row, firstValueCol + categoryIndex)
-        )),
-      };
-    });
-
-    return {
-      categories,
-      source,
-      series,
-    };
-  }
-
-  private getChartCellLabel(
-    sheetId: string,
-    row: number,
-    col: number,
-    fallback: string,
-  ): string {
-    const cell = this.getCellData(sheetId, row, col);
-    if (!cell) return fallback;
-    if (typeof cell.value === "string" && cell.value.trim()) return cell.value.trim();
-    if (typeof cell.value === "boolean") return cell.value ? "TRUE" : "FALSE";
-    if (isNumericValue(cell.value)) return String(numericToApproxNumber(cell.value));
-    if (cell.input.trim()) return cell.input.trim();
-    return fallback;
-  }
-
-  private getChartCellNumericValue(
-    sheetId: string,
-    row: number,
-    col: number,
-  ): number | null {
-    const value = this.getCellData(sheetId, row, col)?.value;
-    if (isNumericValue(value)) return numericToApproxNumber(value);
-    return null;
   }
 
   private compareCellsForSort(

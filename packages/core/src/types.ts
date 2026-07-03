@@ -114,13 +114,37 @@ export interface ChartRangeDataSource {
 
 export type ChartDataSource = ChartRangeDataSource;
 
+export type ResolvedChartLabelKind = "cell" | "fallback";
+
+export interface ResolvedChartLabel {
+  cell?: CellCoord;
+  fallback: string;
+  kind: ResolvedChartLabelKind;
+  rawText?: string;
+  text: string;
+}
+
+export interface ResolvedChartDataMapping {
+  categoryLabels: ResolvedChartLabel[];
+  hasCategoryLabels: boolean;
+  hasSeriesLabels: boolean;
+  orientation: ChartSourceOrientation;
+  seriesLabels: ResolvedChartLabel[];
+  valueCells: CellCoord[][];
+  valueRange: CellRange;
+}
+
 export interface ResolvedChartSeries {
+  label?: ResolvedChartLabel;
   name: string;
+  valueCells?: CellCoord[];
   values: Array<number | null>;
 }
 
 export interface ResolvedChartData {
   categories: string[];
+  categoryLabels?: ResolvedChartLabel[];
+  mapping?: ResolvedChartDataMapping;
   source: ChartDataSource;
   series: ResolvedChartSeries[];
 }

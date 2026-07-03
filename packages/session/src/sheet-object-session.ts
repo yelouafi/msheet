@@ -5,6 +5,7 @@ import type {
   ChartSourceOrientation,
   ChartType,
   ResolvedChartData,
+  ResolvedChartDataMapping,
   SelectionRange,
   SelectionState,
   SheetObject,
@@ -68,6 +69,7 @@ export interface SpreadsheetChartEditorReadModel {
   categoryCount: number;
   chartType: ChartType;
   chartTypes: readonly ChartType[];
+  dataMapping: ResolvedChartDataMapping | null;
   objectId: string;
   seriesCount: number;
   showLegend: boolean;
@@ -231,6 +233,7 @@ export class SheetObjectSessionFacet implements SpreadsheetSheetObjectSessionApi
       categoryCount: chartData?.categories.length ?? 0,
       chartType: object.chart?.type ?? "column",
       chartTypes: SUPPORTED_CHART_RENDER_TYPES,
+      dataMapping: chartData?.mapping ?? null,
       objectId: object.id,
       seriesCount: chartData?.series.length ?? 0,
       showLegend: object.chart?.showLegend ?? true,
