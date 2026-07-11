@@ -184,6 +184,7 @@ describe("SpreadsheetSession package", () => {
       categoryCount: 2,
       chartType: "column",
       chartTypes: ["column", "bar", "line"],
+      customColors: [],
       dataMapping: {
         hasCategoryLabels: true,
         hasSeriesLabels: true,
@@ -193,6 +194,10 @@ describe("SpreadsheetSession package", () => {
         },
       },
       objectId: object!.id,
+      series: [
+        { color: "#4285f4", index: 0, name: "Revenue" },
+        { color: "#34a853", index: 1, name: "Cost" },
+      ],
       seriesCount: 2,
       showLegend: true,
       sourceOrientation: "columns",
@@ -239,8 +244,18 @@ describe("SpreadsheetSession package", () => {
       objectId: object!.id,
       chartType: "bar",
     })).toBe(true);
+    expect(session.sheetObjects.dispatchCommand({
+      kind: "setChartSeriesColor",
+      objectId: object!.id,
+      seriesIndex: 1,
+      color: "#ABC",
+    })).toBe(true);
     expect(session.sheetObjects.getChartEditorReadModel()).toMatchObject({
       chartType: "bar",
+      series: [
+        { color: "#4285f4", index: 0, name: "Jan" },
+        { color: "#aabbcc", index: 1, name: "Feb" },
+      ],
       title: "Sales Mix",
       showLegend: false,
     });
@@ -248,23 +263,34 @@ describe("SpreadsheetSession package", () => {
       type: "bar",
       title: "Sales Mix",
       showLegend: false,
+      seriesStyles: [
+        {},
+        { color: "#aabbcc" },
+      ],
     });
     expect(session.sheetObjects.getReadModel().chartRenderReadModelByObjectId[object!.id]).toMatchObject({
       barGroups: [{
         bars: [
-          { seriesName: "Jan", value: 10 },
-          { seriesName: "Feb", value: 24 },
+          { color: "#4285f4", seriesName: "Jan", value: 10 },
+          { color: "#aabbcc", seriesName: "Feb", value: 24 },
         ],
         name: "Revenue",
       }, {
         bars: [
-          { seriesName: "Jan", value: 4 },
-          { seriesName: "Feb", value: 6 },
+          { color: "#4285f4", seriesName: "Jan", value: 4 },
+          { color: "#aabbcc", seriesName: "Feb", value: 6 },
         ],
         name: "Cost",
       }],
       kind: "bar",
     });
+    expect(session.sheetObjects.dispatchCommand({
+      kind: "setChartSeriesColor",
+      objectId: object!.id,
+      seriesIndex: 1,
+      color: undefined,
+    })).toBe(true);
+    expect(engine.getSheetObject(object!.id)?.chart?.seriesStyles).toBeUndefined();
 
     const nextSourceRange = session.sheetObjects.parseChartSourceRangeText("A1:B3");
     expect(nextSourceRange).toEqual({
@@ -388,6 +414,21 @@ describe("SpreadsheetSession package", () => {
     session.undo();
     expect(session.sheetObjects.getChartEditorReadModel()).toMatchObject({
       chartType: "column",
+    });
+
+    expect(session.sheetObjects.dispatchCommand({
+      kind: "setChartSeriesColor",
+      objectId: object!.id,
+      seriesIndex: 0,
+      color: "#123456",
+    })).toBe(true);
+    expect(session.sheetObjects.getChartEditorReadModel()?.series[0]).toMatchObject({
+      color: "#123456",
+    });
+
+    session.undo();
+    expect(session.sheetObjects.getChartEditorReadModel()?.series[0]).toMatchObject({
+      color: "#4285f4",
     });
   });
 

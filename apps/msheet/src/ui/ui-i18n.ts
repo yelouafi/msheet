@@ -310,6 +310,11 @@ export type UiMessageKey =
   | "chartEditor.orientation.rowsShort"
   | "chartEditor.legend"
   | "chartEditor.series"
+  | "chartEditor.seriesColors"
+  | "chartEditor.seriesColor"
+  | "chartEditor.seriesColorOptions"
+  | "chartEditor.useSeriesColor"
+  | "chartEditor.seriesColorMoreColors"
   | "chartEditor.categories"
   | "conditionalFormat.dialogLabel"
   | "conditionalFormat.title"
@@ -897,6 +902,11 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "chartEditor.orientation.rowsShort": "Rows",
     "chartEditor.legend": "Legend",
     "chartEditor.series": "Series",
+    "chartEditor.seriesColors": "Series colors",
+    "chartEditor.seriesColor": "{{series}} color",
+    "chartEditor.seriesColorOptions": "{{series}} color options",
+    "chartEditor.useSeriesColor": "Use {{series}} color {{color}}",
+    "chartEditor.seriesColorMoreColors": "{{series}} color more colors",
     "chartEditor.categories": "Categories",
     "conditionalFormat.dialogLabel": "Conditional formatting rule",
     "conditionalFormat.title": "Conditional formatting",
@@ -1481,6 +1491,11 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "chartEditor.orientation.rowsShort": "Lignes",
     "chartEditor.legend": "Légende",
     "chartEditor.series": "Séries",
+    "chartEditor.seriesColors": "Couleurs des séries",
+    "chartEditor.seriesColor": "Couleur de {{series}}",
+    "chartEditor.seriesColorOptions": "Options de couleur de {{series}}",
+    "chartEditor.useSeriesColor": "Utiliser {{color}} pour {{series}}",
+    "chartEditor.seriesColorMoreColors": "Autres couleurs pour {{series}}",
     "chartEditor.categories": "Catégories",
     "conditionalFormat.dialogLabel": "Règle de mise en forme conditionnelle",
     "conditionalFormat.title": "Mise en forme conditionnelle",

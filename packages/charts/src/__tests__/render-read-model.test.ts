@@ -143,6 +143,49 @@ describe("chart render read model", () => {
     expect(line.lineSeries[1]?.segments).toEqual(["M 0 0.9333 L 0.5 0.8667 L 1 0.8"]);
   });
 
+  it("uses per-series color overrides across render variants and legends", () => {
+    const data: ResolvedChartData = {
+      categories: ["Jan", "Feb"],
+      series: [
+        { name: "Sales", values: [10, 20] },
+        { name: "Cost", values: [2, 4] },
+      ],
+      source,
+    };
+
+    const column = createChartRenderReadModel({
+      chart: {
+        seriesStyles: [
+          { color: "#123456" },
+          { color: "#ABC" },
+        ],
+        showLegend: true,
+      },
+      data,
+      fallbackTitle: "Chart 1",
+    });
+
+    expect(column.series.map((series) => series.color)).toEqual(["#123456", "#aabbcc"]);
+    expect(column.legendItems).toEqual([
+      { color: "#123456", name: "Sales", seriesIndex: 0 },
+      { color: "#aabbcc", name: "Cost", seriesIndex: 1 },
+    ]);
+    expect(column.kind === "column" ? column.columnGroups[0]?.bars : null).toMatchObject([
+      { color: "#123456", seriesName: "Sales" },
+      { color: "#aabbcc", seriesName: "Cost" },
+    ]);
+
+    const line = createChartRenderReadModel({
+      chart: {
+        type: "line",
+        seriesStyles: [{ color: "#654321" }],
+      },
+      data,
+      fallbackTitle: "Chart 1",
+    });
+    expect(line.kind === "line" ? line.lineSeries[0]?.color : null).toBe("#654321");
+  });
+
   it("normalizes mixed positive and negative values around a zero baseline", () => {
     const column = createChartRenderReadModel({
       chart: { type: "column" },

@@ -302,6 +302,12 @@ describe("SpreadsheetEngine workbook package", () => {
 
     const object = engine.createChartSheetObject(sheetId, {
       anchor: { cell: { row: 1, col: 1 } },
+      chart: {
+        seriesStyles: [
+          { color: "#ABC" },
+          { color: "not-a-color" },
+        ],
+      },
       name: "Persisted Chart",
     });
 
@@ -309,12 +315,35 @@ describe("SpreadsheetEngine workbook package", () => {
       id: object!.id,
       kind: "chart",
       name: "Persisted Chart",
+      chart: {
+        seriesStyles: [{ color: "#aabbcc" }],
+      },
     });
+
+    const updated = engine.updateChartSpec(object!.id, {
+      seriesStyles: [
+        { color: "#123456" },
+        {},
+        { color: "#fedcba" },
+      ],
+    });
+    expect(updated?.chart?.seriesStyles).toEqual([
+      { color: "#123456" },
+      {},
+      { color: "#fedcba" },
+    ]);
 
     const restored = createWorkbook({ persistence: harness.persistence });
     expect(restored.getSheetObject(object!.id)).toMatchObject({
       id: object!.id,
       name: "Persisted Chart",
+      chart: {
+        seriesStyles: [
+          { color: "#123456" },
+          {},
+          { color: "#fedcba" },
+        ],
+      },
     });
   });
 

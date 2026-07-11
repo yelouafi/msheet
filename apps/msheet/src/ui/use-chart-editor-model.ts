@@ -7,6 +7,7 @@ import type {
   ChartSourceOrientation,
   SelectionRange,
   SpreadsheetChartEditorReadModel,
+  SpreadsheetCustomColorCommand,
   SpreadsheetReferenceHighlightLineStyle,
   SpreadsheetReferenceHighlightSource,
   SpreadsheetSheetObjectCommand,
@@ -26,7 +27,9 @@ export interface ChartEditorActions {
   formatSourceRange: (range: Pick<SelectionRange, "start" | "end">) => string;
   parseSourceRangeText: (text: string) => SelectionRange | null;
   selectObject: (objectId: string | null) => boolean;
+  rememberCustomColor: (color: string) => boolean;
   setLegendVisible: (objectId: string, visible: boolean) => boolean;
+  setSeriesColor: (objectId: string, seriesIndex: number, color: string | undefined) => boolean;
   setSourceHighlight: (
     sheetId: string,
     range: SelectionRange | null,
@@ -81,6 +84,13 @@ function createChartSourceHighlightSource(
   };
 }
 
+function createRememberCustomColorCommand(color: string): SpreadsheetCustomColorCommand {
+  return {
+    kind: "rememberCustomColor",
+    color,
+  };
+}
+
 export function useChartEditorModel(): ChartEditorModel {
   const viewModel = useFocusedExternalModel(
     subscribeSpreadsheetSessionRuntimeInvalidation,
@@ -101,6 +111,11 @@ export function useChartEditorModel(): ChartEditorModel {
   const selectObject = useCallback(
     (objectId: string | null) => dispatchCommand({ kind: "selectSheetObject", objectId }),
     [dispatchCommand],
+  );
+  const rememberCustomColor = useCallback(
+    (color: string) =>
+      getSession().toolbar.dispatchCustomColorCommand(createRememberCustomColorCommand(color)),
+    [],
   );
   const clearSourceHighlight = useCallback(
     () => getSession().referenceHighlights.dispatch({
@@ -131,6 +146,15 @@ export function useChartEditorModel(): ChartEditorModel {
       kind: "setChartType",
       objectId,
       chartType,
+    }),
+    [dispatchCommand],
+  );
+  const setSeriesColor = useCallback(
+    (objectId: string, seriesIndex: number, color: string | undefined) => dispatchCommand({
+      kind: "setChartSeriesColor",
+      objectId,
+      seriesIndex,
+      color,
     }),
     [dispatchCommand],
   );
@@ -178,7 +202,9 @@ export function useChartEditorModel(): ChartEditorModel {
     formatSourceRange,
     parseSourceRangeText,
     selectObject,
+    rememberCustomColor,
     setLegendVisible,
+    setSeriesColor,
     setSourceHighlight,
     setSourceOrientation,
     setSourceRange,
@@ -191,7 +217,9 @@ export function useChartEditorModel(): ChartEditorModel {
     formatSourceRange,
     parseSourceRangeText,
     selectObject,
+    rememberCustomColor,
     setLegendVisible,
+    setSeriesColor,
     setSourceHighlight,
     setSourceOrientation,
     setSourceRange,

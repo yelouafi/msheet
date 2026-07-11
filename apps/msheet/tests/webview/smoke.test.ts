@@ -732,6 +732,31 @@ test("inserts and manages chart sheet objects in a real browser", async () => {
       `document.querySelector('[data-testid="chart-editor-category-count"]')?.textContent ?? ''`,
       "2",
     );
+    await clickButtonByLabel(view, "Cost color");
+    await waitForExpression(
+      view,
+      `String(!!document.querySelector('button[aria-label="Use Cost color #ea4335"]'))`,
+      "true",
+    );
+    await view.click('button[aria-label="Use Cost color #ea4335"]');
+    await waitForExpression(
+      view,
+      `getComputedStyle(document.querySelector('[data-testid="chart-bar-sheet-object-1-1-0"]')).backgroundColor`,
+      "rgb(234, 67, 53)",
+    );
+    await waitForExpression(
+      view,
+      `(() => {
+        const raw = localStorage.getItem('msheet-data');
+        if (!raw) return '';
+
+        return JSON.stringify(JSON.parse(raw).sheetObjects?.['sheet-object-1']?.chart?.seriesStyles ?? null);
+      })()`,
+      JSON.stringify([
+        {},
+        { color: "#ea4335" },
+      ]),
+    );
 
     await waitForExpression(
       view,

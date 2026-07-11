@@ -1,10 +1,12 @@
 import { normalizeBounds } from "./bounds";
 import type {
   ChartDataSource,
+  ChartSeriesStyle,
   ChartSheetObjectSpec,
   ChartSourceOrientation,
   ChartType,
 } from "./types";
+import { normalizeDocumentColor } from "./document-colors";
 
 const DEFAULT_CHART_TYPE: ChartType = "column";
 const DEFAULT_CHART_SOURCE_ORIENTATION: ChartSourceOrientation = "columns";
@@ -77,12 +79,35 @@ export function normalizeChartDataSource(
   }
 }
 
+export function normalizeChartSeriesStyle(
+  style: ChartSeriesStyle | undefined,
+): ChartSeriesStyle | undefined {
+  const color = normalizeDocumentColor(style?.color);
+  return color ? { color } : undefined;
+}
+
+export function normalizeChartSeriesStyles(
+  styles: readonly ChartSeriesStyle[] | undefined,
+): ChartSeriesStyle[] | undefined {
+  if (!styles) return undefined;
+
+  const normalized = Array.from(styles, normalizeChartSeriesStyle);
+  while (normalized.length > 0 && !normalized[normalized.length - 1]) {
+    normalized.pop();
+  }
+
+  return normalized.length > 0
+    ? normalized.map((style) => style ? { ...style } : {})
+    : undefined;
+}
+
 export function cloneChartSpec(
   spec: ChartSheetObjectSpec | undefined,
 ): ChartSheetObjectSpec | undefined {
   if (!spec) return undefined;
   return {
     ...spec,
+    seriesStyles: normalizeChartSeriesStyles(spec.seriesStyles),
     type: normalizeChartType(spec.type),
     source: cloneChartDataSource(spec.source),
   };
@@ -97,6 +122,7 @@ export function normalizeChartSpec(
     showGridlines: spec?.showGridlines ?? true,
     showLegend: spec?.showLegend ?? true,
     showValueAxis: spec?.showValueAxis ?? true,
+    seriesStyles: normalizeChartSeriesStyles(spec?.seriesStyles),
     ...(spec?.title?.trim() ? { title: spec.title.trim() } : {}),
     type: normalizeChartType(spec?.type),
     source: normalizeChartDataSource(spec?.source),

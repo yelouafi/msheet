@@ -13,7 +13,9 @@ import type {
   ChartSourceOrientation,
   SelectionRange,
   SpreadsheetChartEditorReadModel,
+  SpreadsheetChartEditorSeriesReadModel,
 } from "./spreadsheet-ui-session";
+import { ColorPickerButton } from "./ColorPickerButton";
 import { useChartEditorModel } from "./use-chart-editor-model";
 import { useGridFocusReturn } from "./use-grid-focus-return";
 import { useUiStrings } from "./ui-i18n";
@@ -375,6 +377,26 @@ export function ChartEditorPanel() {
           />
         </label>
 
+        {activeViewModel.series.length > 0 ? (
+          <section className="flex flex-col gap-2" aria-label={t("chartEditor.seriesColors")}>
+            <div className="text-[12px] font-medium text-gray-700">
+              {t("chartEditor.seriesColors")}
+            </div>
+            <div className="flex flex-col gap-1">
+              {activeViewModel.series.map((series) => (
+                <ChartSeriesColorControl
+                  key={`${series.index}:${series.name}`}
+                  customColors={activeViewModel.customColors}
+                  objectId={activeViewModel.objectId}
+                  series={series}
+                  onChange={actions.setSeriesColor}
+                  onRememberCustomColor={actions.rememberCustomColor}
+                />
+              ))}
+            </div>
+          </section>
+        ) : null}
+
         <dl className="grid grid-cols-2 gap-2 border-t border-gray-200 pt-4 text-[12px]">
           <div>
             <dt className="text-gray-500">{t("chartEditor.series")}</dt>
@@ -456,6 +478,66 @@ export function ChartEditorPanel() {
         </div>
       ) : null}
     </aside>
+  );
+}
+
+function ChartSeriesColorControl({
+  customColors,
+  objectId,
+  series,
+  onChange,
+  onRememberCustomColor,
+}: {
+  customColors: string[];
+  objectId: string;
+  series: SpreadsheetChartEditorSeriesReadModel;
+  onChange: (objectId: string, seriesIndex: number, color: string | undefined) => boolean;
+  onRememberCustomColor: (color: string) => boolean;
+}) {
+  const { t } = useUiStrings();
+  return (
+    <div
+      className="flex min-h-8 items-center justify-between gap-2 rounded-md border border-gray-200 bg-gray-50 px-2 py-1"
+      data-testid={`chart-editor-series-color-row-${series.index}`}
+    >
+      <div className="flex min-w-0 items-center gap-2">
+        <span
+          className="h-2.5 w-2.5 shrink-0 rounded-[3px]"
+          style={{ backgroundColor: series.color }}
+        />
+        <span className="truncate text-[12px] font-medium text-gray-800" title={series.name}>
+          {series.name}
+        </span>
+      </div>
+      <ColorPickerButton
+        title={t("chartEditor.seriesColor", { series: series.name })}
+        menuLabel={t("chartEditor.seriesColorOptions", { series: series.name })}
+        getSwatchAriaLabel={(color) => t("chartEditor.useSeriesColor", { color, series: series.name })}
+        moreColorsInputLabel={t("chartEditor.seriesColorMoreColors", { series: series.name })}
+        moreColorsLabel={t("toolbar.moreColors")}
+        customColorsLabel={t("toolbar.customColors")}
+        resetLabel={t("toolbar.reset")}
+        moreColorsInputTestId={`chart-series-color-more-input-${series.index}`}
+        color={series.color}
+        defaultColor={series.color}
+        customColors={customColors}
+        placement="top"
+        icon={<ChartSeriesColorIcon color={series.color} />}
+        onChange={(color) => onChange(objectId, series.index, color)}
+        onRememberCustomColor={(color) => {
+          onRememberCustomColor(color);
+        }}
+      />
+    </div>
+  );
+}
+
+function ChartSeriesColorIcon({ color }: { color: string }) {
+  return (
+    <span
+      className="h-3.5 w-3.5 rounded-[4px] border border-white shadow-[0_0_0_1px_rgba(15,23,42,0.18)]"
+      style={{ backgroundColor: color }}
+    />
   );
 }
 

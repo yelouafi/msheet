@@ -150,6 +150,7 @@ export type {
   SelectionRange,
   SelectionState,
   SpreadsheetChartEditorReadModel,
+  SpreadsheetChartEditorSeriesReadModel,
   SpreadsheetClipboardPayload,
   SpreadsheetCreateTableCommand,
   SpreadsheetCreateTableErrorCode,

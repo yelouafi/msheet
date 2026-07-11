@@ -71,6 +71,7 @@ export type {
 } from "./table-session";
 export type {
   SpreadsheetChartEditorReadModel,
+  SpreadsheetChartEditorSeriesReadModel,
   SpreadsheetSheetObjectCommand,
   SpreadsheetSheetObjectReadModel,
   SpreadsheetSheetObjectSessionApi,

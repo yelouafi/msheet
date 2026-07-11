@@ -8683,6 +8683,53 @@ describe("Spreadsheet DOM interactions", () => {
     });
   });
 
+  it("applies chart series colors from the chart editor", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+
+    act(() => {
+      setCellInput(0, 0, "Month");
+      setCellInput(0, 1, "Revenue");
+      setCellInput(0, 2, "Cost");
+      setCellInput(1, 0, "Jan");
+      setCellInput(1, 1, "10");
+      setCellInput(1, 2, "4");
+      setCellInput(2, 0, "Feb");
+      setCellInput(2, 1, "15");
+      setCellInput(2, 2, "6");
+      setSelection({ row: 0, col: 0 }, { row: 2, col: 2 });
+    });
+
+    await user.click(within(container).getByRole("button", { name: "Insert chart" }));
+
+    const panel = await within(container).findByTestId("chart-editor-panel");
+    expect(within(panel).getByTestId("chart-editor-series-color-row-0").textContent).toContain("Revenue");
+    expect(within(panel).getByTestId("chart-editor-series-color-row-1").textContent).toContain("Cost");
+
+    await user.click(within(panel).getByRole("button", { name: "Cost color" }));
+    await user.click(within(panel).getByRole("menuitemradio", { name: "Use Cost color #ea4335" }));
+
+    await waitFor(() => {
+      const chart = getSpreadsheetStoreDebugSnapshot().sheetObjects["sheet-object-1"]?.chart;
+      expect(chart?.seriesStyles).toEqual([
+        {},
+        { color: "#ea4335" },
+      ]);
+      expect(within(container).getByTestId("chart-bar-sheet-object-1-1-0").style.backgroundColor)
+        .toBe("rgb(234, 67, 53)");
+    });
+
+    await user.click(within(panel).getByRole("button", { name: "Cost color" }));
+    await user.click(within(panel).getByRole("button", { name: "Reset" }));
+
+    await waitFor(() => {
+      const chart = getSpreadsheetStoreDebugSnapshot().sheetObjects["sheet-object-1"]?.chart;
+      expect(chart?.seriesStyles).toBeUndefined();
+      expect(within(container).getByTestId("chart-bar-sheet-object-1-1-0").style.backgroundColor)
+        .toBe("rgb(52, 168, 83)");
+    });
+  });
+
   it("localizes color picker content with the display language", async () => {
     resetSpreadsheetStore({ persistence: null, rows: 20, cols: 10, displayLanguage: "fr" });
     const user = userEvent.setup();

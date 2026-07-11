@@ -1,6 +1,7 @@
 import type {
   CellCoord,
   NamedRange,
+  SheetObject,
   SelectionState,
   SessionState,
   SpreadsheetTable,
@@ -25,6 +26,7 @@ export interface SpreadsheetStoreDebugSnapshot {
   sheetOrder: string[];
   namedRanges: Record<string, NamedRange>;
   tables: Record<string, SpreadsheetTable>;
+  sheetObjects: Record<string, SheetObject>;
   config: { rows: number; cols: number };
   locale: string;
   functionLanguage: SpreadsheetSettings["functionLanguage"];
@@ -73,6 +75,7 @@ export function getSpreadsheetStoreDebugSnapshot(): SpreadsheetStoreDebugSnapsho
     sheetOrder: document.sheetOrder,
     namedRanges: document.namedRanges,
     tables: document.tables,
+    sheetObjects: document.sheetObjects,
     config: document.config,
     locale: engine.getLocale() ?? new Intl.DateTimeFormat().resolvedOptions().locale,
     functionLanguage: settings.functionLanguage,

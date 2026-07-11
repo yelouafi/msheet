@@ -149,8 +149,13 @@ export interface ResolvedChartData {
   series: ResolvedChartSeries[];
 }
 
+export interface ChartSeriesStyle {
+  color?: string;
+}
+
 export interface ChartSheetObjectSpec {
   dataLabels?: boolean;
+  seriesStyles?: ChartSeriesStyle[];
   showCategoryAxis?: boolean;
   showGridlines?: boolean;
   showLegend?: boolean;
