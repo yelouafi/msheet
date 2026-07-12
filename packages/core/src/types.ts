@@ -135,8 +135,10 @@ export interface ResolvedChartDataMapping {
 }
 
 export interface ResolvedChartSeries {
+  color?: string;
   label?: ResolvedChartLabel;
   name: string;
+  sourceIndex?: number;
   valueCells?: CellCoord[];
   values: Array<number | null>;
 }
@@ -153,8 +155,21 @@ export interface ChartSeriesStyle {
   color?: string;
 }
 
+export interface ChartRangeReference {
+  range: CellRange;
+  sheetId: string;
+}
+
+export interface ChartSeriesSpec {
+  color?: string;
+  name?: string;
+  sourceIndex: number;
+}
+
 export interface ChartSheetObjectSpec {
+  categorySource?: ChartRangeReference;
   dataLabels?: boolean;
+  series?: ChartSeriesSpec[];
   seriesStyles?: ChartSeriesStyle[];
   showCategoryAxis?: boolean;
   showGridlines?: boolean;

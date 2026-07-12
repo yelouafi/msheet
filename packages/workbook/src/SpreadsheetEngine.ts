@@ -122,6 +122,7 @@ import {
   type StructuralEdit,
 } from "./structural";
 import {
+  resolveChartRangeLabels,
   resolveRangeChartData,
 } from "./chart-data-resolver";
 import type { NumericBackend } from "@msheet/core/numeric";
@@ -1427,13 +1428,17 @@ export class SpreadsheetEngine {
   getResolvedChartData(objectId: string): ResolvedChartData | null {
     const object = this.state.sheetObjects[objectId];
     if (!object || object.kind !== "chart") return null;
-    const source = normalizeChartDataSource(object.chart?.source);
+    const chart = normalizeChartSpec(object.chart);
+    const source = normalizeChartDataSource(chart.source);
     if (!source) return null;
 
+    let data: ResolvedChartData | null = null;
     switch (source.kind) {
       case "range":
-        return this.resolveRangeChartData(source);
+        data = this.resolveRangeChartData(source);
+        break;
     }
+    return data ? this.applyChartConfiguration(data, chart) : null;
   }
 
   updateSheetObjectAnchor(
@@ -1548,12 +1553,16 @@ export class SpreadsheetEngine {
             const nextObject = cloneSheetObject(object);
             if (
               nextObject.kind === "chart"
-              && nextObject.chart?.source?.kind === "range"
-              && nextObject.chart.source.sheetId === sheetId
             ) {
               nextObject.chart = {
                 ...nextObject.chart,
-                source: undefined,
+                ...(nextObject.chart?.categorySource?.sheetId === sheetId
+                  ? { categorySource: undefined }
+                  : {}),
+                ...(nextObject.chart?.source?.kind === "range"
+                  && nextObject.chart.source.sheetId === sheetId
+                  ? { source: undefined }
+                  : {}),
               };
             }
             return [objectId, nextObject];
@@ -5599,6 +5608,59 @@ export class SpreadsheetEngine {
     return resolveRangeChartData(source, {
       getCellData: (row, col) => this.getCellData(source.sheetId, row, col),
     });
+  }
+
+  private applyChartConfiguration(
+    data: ResolvedChartData,
+    chart: ChartSheetObjectSpec,
+  ): ResolvedChartData {
+    const sourceSeries = data.series.map((series, sourceIndex) => ({
+      ...series,
+      sourceIndex,
+    }));
+    const series = chart.series
+      ? chart.series.flatMap((spec) => {
+          const source = sourceSeries[spec.sourceIndex];
+          if (!source) return [];
+          return [{
+            ...source,
+            ...(spec.color ? { color: spec.color } : {}),
+            ...(spec.name ? { name: spec.name } : {}),
+          }];
+        })
+      : sourceSeries.map((source, sourceIndex) => ({
+          ...source,
+          ...(chart.seriesStyles?.[sourceIndex]?.color
+            ? { color: chart.seriesStyles[sourceIndex]?.color }
+            : {}),
+        }));
+
+    let categoryLabels = data.categoryLabels ?? [];
+    if (chart.categorySource && this.state.sheets[chart.categorySource.sheetId]) {
+      const resolvedLabels = resolveChartRangeLabels(chart.categorySource, {
+        getCellData: (row, col) => this.getCellData(chart.categorySource!.sheetId, row, col),
+      });
+      if (resolvedLabels?.length === data.categories.length) {
+        categoryLabels = resolvedLabels;
+      }
+    }
+
+    return {
+      ...data,
+      categories: categoryLabels.length > 0
+        ? categoryLabels.map((label) => label.text)
+        : data.categories,
+      categoryLabels,
+      mapping: data.mapping
+        ? {
+            ...data.mapping,
+            categoryLabels,
+            seriesLabels: series.flatMap((item) => item.label ? [item.label] : []),
+            valueCells: series.map((item) => item.valueCells ?? []),
+          }
+        : undefined,
+      series,
+    };
   }
 
   private compareCellsForSort(

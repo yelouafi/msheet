@@ -263,10 +263,11 @@ describe("SpreadsheetSession package", () => {
       type: "bar",
       title: "Sales Mix",
       showLegend: false,
-      seriesStyles: [
-        {},
-        { color: "#aabbcc" },
+      series: [
+        { sourceIndex: 0 },
+        { color: "#aabbcc", sourceIndex: 1 },
       ],
+      seriesStyles: undefined,
     });
     expect(session.sheetObjects.getReadModel().chartRenderReadModelByObjectId[object!.id]).toMatchObject({
       barGroups: [{
@@ -357,6 +358,99 @@ describe("SpreadsheetSession package", () => {
       label: "A1:B3",
       lineStyle: "dashed",
       suppressSelectionOverlay: true,
+    });
+  });
+
+  it("edits chart series and category labels as one transaction", () => {
+    const sheetId = activeSheetId(session);
+    engine.setCellInput(sheetId, 0, 0, "Month");
+    engine.setCellInput(sheetId, 0, 1, "Revenue");
+    engine.setCellInput(sheetId, 0, 2, "Cost");
+    engine.setCellInput(sheetId, 1, 0, "Jan");
+    engine.setCellInput(sheetId, 1, 1, "10");
+    engine.setCellInput(sheetId, 1, 2, "4");
+    engine.setCellInput(sheetId, 2, 0, "Feb");
+    engine.setCellInput(sheetId, 2, 1, "15");
+    engine.setCellInput(sheetId, 2, 2, "6");
+    engine.setCellInput(sheetId, 1, 3, "North");
+    engine.setCellInput(sheetId, 2, 3, "South");
+    session.selection.setRange({ row: 0, col: 0 }, { row: 2, col: 2 });
+    const object = session.sheetObjects.createChartFromSelection();
+
+    expect(session.sheetObjects.dispatchCommand({
+      categoryRange: {
+        start: { row: 1, col: 3 },
+        end: { row: 2, col: 3 },
+      },
+      kind: "setChartDataConfiguration",
+      objectId: object!.id,
+      series: [
+        { color: "#EA4335", name: "Expenses", sourceIndex: 1 },
+        { color: "#4285F4", sourceIndex: 0 },
+      ],
+    })).toBe(true);
+
+    expect(engine.getSheetObject(object!.id)?.chart).toMatchObject({
+      categorySource: {
+        range: {
+          start: { row: 1, col: 3 },
+          end: { row: 2, col: 3 },
+        },
+        sheetId,
+      },
+      series: [
+        { color: "#ea4335", name: "Expenses", sourceIndex: 1 },
+        { color: "#4285f4", sourceIndex: 0 },
+      ],
+    });
+    expect(session.sheetObjects.getReadModel().resolvedChartDataByObjectId[object!.id]).toMatchObject({
+      categories: ["North", "South"],
+      series: [
+        { color: "#ea4335", name: "Expenses", sourceIndex: 1, values: [4, 6] },
+        { color: "#4285f4", name: "Revenue", sourceIndex: 0, values: [10, 15] },
+      ],
+    });
+    expect(session.sheetObjects.getChartEditorReadModel()).toMatchObject({
+      categoryRangeText: "D2:D3",
+      series: [
+        { color: "#ea4335", index: 0, name: "Expenses", sourceIndex: 1 },
+        { color: "#4285f4", index: 1, name: "Revenue", sourceIndex: 0 },
+      ],
+    });
+
+    engine.setCellInput(sheetId, 0, 1, "Gross sales");
+    expect(session.sheetObjects.getChartEditorReadModel()?.series[1]?.name).toBe("Gross sales");
+
+    engine.setCellInput(sheetId, 2, 3, "West");
+    expect(session.sheetObjects.getReadModel().resolvedChartDataByObjectId[object!.id]?.categories)
+      .toEqual(["North", "West"]);
+
+    expect(session.sheetObjects.dispatchCommand({
+      categoryRange: {
+        start: { row: 3, col: 0 },
+        end: { row: 4, col: 1 },
+      },
+      kind: "setChartDataConfiguration",
+      objectId: object!.id,
+      series: [{ color: "#ea4335", name: "Expenses", sourceIndex: 1 }],
+    })).toBe(false);
+    expect(session.sheetObjects.getChartEditorReadModel()?.series).toHaveLength(2);
+
+    expect(session.sheetObjects.dispatchCommand({
+      kind: "setChartDataConfiguration",
+      objectId: object!.id,
+      series: [{ color: "#ea4335", name: "Expenses", sourceIndex: 1 }],
+    })).toBe(true);
+    expect(session.sheetObjects.getChartEditorReadModel()).toMatchObject({
+      categoryRangeText: "",
+      seriesCount: 1,
+      series: [{ name: "Expenses", sourceIndex: 1 }],
+    });
+
+    session.undo();
+    expect(session.sheetObjects.getChartEditorReadModel()).toMatchObject({
+      categoryRangeText: "D2:D3",
+      seriesCount: 2,
     });
   });
 

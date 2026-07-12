@@ -162,7 +162,9 @@ export function createChartRenderReadModel({
   const showLegend = spec.showLegend ?? true;
   const categories = [...(data?.categories ?? [])];
   const series = (data?.series ?? []).map((item, index): ChartSeriesReadModel => ({
-    color: spec.seriesStyles?.[index]?.color
+    color: item.color
+      ?? spec.series?.[index]?.color
+      ?? spec.seriesStyles?.[index]?.color
       ?? DEFAULT_CHART_SERIES_COLORS[index % DEFAULT_CHART_SERIES_COLORS.length],
     index,
     name: item.name,

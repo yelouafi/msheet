@@ -1,6 +1,8 @@
 import { normalizeBounds } from "./bounds";
 import type {
   ChartDataSource,
+  ChartRangeReference,
+  ChartSeriesSpec,
   ChartSeriesStyle,
   ChartSheetObjectSpec,
   ChartSourceOrientation,
@@ -86,6 +88,57 @@ export function normalizeChartSeriesStyle(
   return color ? { color } : undefined;
 }
 
+export function normalizeChartRangeReference(
+  reference: ChartRangeReference | undefined,
+): ChartRangeReference | undefined {
+  if (!reference?.sheetId) return undefined;
+  const bounds = normalizeBounds(reference.range);
+  if (bounds.topLeft.row < 0 || bounds.topLeft.col < 0) return undefined;
+  if (
+    bounds.bottomRight.row > bounds.topLeft.row
+    && bounds.bottomRight.col > bounds.topLeft.col
+  ) {
+    return undefined;
+  }
+  return {
+    range: {
+      start: { ...bounds.topLeft },
+      end: { ...bounds.bottomRight },
+    },
+    sheetId: reference.sheetId,
+  };
+}
+
+export function normalizeChartSeriesSpec(
+  series: ChartSeriesSpec | undefined,
+): ChartSeriesSpec | undefined {
+  if (!series || !Number.isInteger(series.sourceIndex) || series.sourceIndex < 0) {
+    return undefined;
+  }
+  const color = normalizeDocumentColor(series.color);
+  const name = series.name?.trim();
+  return {
+    ...(color ? { color } : {}),
+    ...(name ? { name } : {}),
+    sourceIndex: series.sourceIndex,
+  };
+}
+
+export function normalizeChartSeries(
+  series: readonly ChartSeriesSpec[] | undefined,
+): ChartSeriesSpec[] | undefined {
+  if (!series) return undefined;
+  const sourceIndexes = new Set<number>();
+  const normalized: ChartSeriesSpec[] = [];
+  for (const candidate of series) {
+    const item = normalizeChartSeriesSpec(candidate);
+    if (!item || sourceIndexes.has(item.sourceIndex)) continue;
+    sourceIndexes.add(item.sourceIndex);
+    normalized.push(item);
+  }
+  return normalized;
+}
+
 export function normalizeChartSeriesStyles(
   styles: readonly ChartSeriesStyle[] | undefined,
 ): ChartSeriesStyle[] | undefined {
@@ -107,6 +160,8 @@ export function cloneChartSpec(
   if (!spec) return undefined;
   return {
     ...spec,
+    categorySource: normalizeChartRangeReference(spec.categorySource),
+    series: normalizeChartSeries(spec.series),
     seriesStyles: normalizeChartSeriesStyles(spec.seriesStyles),
     type: normalizeChartType(spec.type),
     source: cloneChartDataSource(spec.source),
@@ -117,11 +172,13 @@ export function normalizeChartSpec(
   spec: ChartSheetObjectSpec | undefined,
 ): ChartSheetObjectSpec {
   return {
+    categorySource: normalizeChartRangeReference(spec?.categorySource),
     dataLabels: spec?.dataLabels ?? false,
     showCategoryAxis: spec?.showCategoryAxis ?? true,
     showGridlines: spec?.showGridlines ?? true,
     showLegend: spec?.showLegend ?? true,
     showValueAxis: spec?.showValueAxis ?? true,
+    series: normalizeChartSeries(spec?.series),
     seriesStyles: normalizeChartSeriesStyles(spec?.seriesStyles),
     ...(spec?.title?.trim() ? { title: spec.title.trim() } : {}),
     type: normalizeChartType(spec?.type),

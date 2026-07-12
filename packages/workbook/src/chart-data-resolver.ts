@@ -6,6 +6,7 @@ import type {
   CellData,
   CellRange,
   ChartDataSource,
+  ChartRangeReference,
   ChartSourceOrientation,
   ResolvedChartData,
   ResolvedChartLabel,
@@ -55,6 +56,7 @@ export function resolveRangeChartData(
     return {
       label,
       name: label.text,
+      sourceIndex: seriesIndex,
       valueCells,
       values: valueCells.map((cell) => getChartCellNumericValue(cell, options)),
     };
@@ -81,6 +83,24 @@ export function resolveRangeChartData(
     source,
     series,
   };
+}
+
+export function resolveChartRangeLabels(
+  reference: ChartRangeReference,
+  options: ResolveRangeChartDataOptions,
+): ResolvedChartLabel[] | null {
+  const bounds = normalizeBounds(reference.range);
+  const rowCount = bounds.bottomRight.row - bounds.topLeft.row + 1;
+  const colCount = bounds.bottomRight.col - bounds.topLeft.col + 1;
+  if (rowCount > 1 && colCount > 1) return null;
+
+  const count = Math.max(rowCount, colCount);
+  return Array.from({ length: count }, (_, index) => {
+    const cell = rowCount > 1
+      ? { row: bounds.topLeft.row + index, col: bounds.topLeft.col }
+      : { row: bounds.topLeft.row, col: bounds.topLeft.col + index };
+    return resolveChartLabel(cell, `${index + 1}`, options);
+  });
 }
 
 function createColumnsChartDataLayout(

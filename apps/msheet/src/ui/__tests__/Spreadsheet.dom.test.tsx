@@ -8711,9 +8711,9 @@ describe("Spreadsheet DOM interactions", () => {
 
     await waitFor(() => {
       const chart = getSpreadsheetStoreDebugSnapshot().sheetObjects["sheet-object-1"]?.chart;
-      expect(chart?.seriesStyles).toEqual([
-        {},
-        { color: "#ea4335" },
+      expect(chart?.series).toEqual([
+        { sourceIndex: 0 },
+        { color: "#ea4335", sourceIndex: 1 },
       ]);
       expect(within(container).getByTestId("chart-bar-sheet-object-1-1-0").style.backgroundColor)
         .toBe("rgb(234, 67, 53)");
@@ -8725,8 +8725,81 @@ describe("Spreadsheet DOM interactions", () => {
     await waitFor(() => {
       const chart = getSpreadsheetStoreDebugSnapshot().sheetObjects["sheet-object-1"]?.chart;
       expect(chart?.seriesStyles).toBeUndefined();
+      expect(chart?.series).toEqual([
+        { sourceIndex: 0 },
+        { sourceIndex: 1 },
+      ]);
       expect(within(container).getByTestId("chart-bar-sheet-object-1-1-0").style.backgroundColor)
         .toBe("rgb(52, 168, 83)");
+    });
+  });
+
+  it("edits chart series and category labels transactionally", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+
+    act(() => {
+      setCellInput(0, 0, "Month");
+      setCellInput(0, 1, "Revenue");
+      setCellInput(0, 2, "Cost");
+      setCellInput(1, 0, "Jan");
+      setCellInput(1, 1, "10");
+      setCellInput(1, 2, "4");
+      setCellInput(2, 0, "Feb");
+      setCellInput(2, 1, "15");
+      setCellInput(2, 2, "6");
+      setCellInput(1, 3, "North");
+      setCellInput(2, 3, "South");
+      setSelection({ row: 0, col: 0 }, { row: 2, col: 2 });
+    });
+
+    await user.click(within(container).getByRole("button", { name: "Insert chart" }));
+    const panel = await within(container).findByTestId("chart-editor-panel");
+    await user.click(within(panel).getByTestId("chart-editor-edit-data"));
+    let dialog = within(container).getByTestId("chart-editor-data-dialog");
+    await user.clear(within(dialog).getByTestId("chart-editor-data-series-name-1"));
+    await user.type(within(dialog).getByTestId("chart-editor-data-series-name-1"), "Expenses");
+    await user.click(within(dialog).getByTestId("chart-editor-data-series-up-1"));
+
+    expect(getSpreadsheetStoreDebugSnapshot().sheetObjects["sheet-object-1"]?.chart?.series)
+      .toBeUndefined();
+
+    await user.click(within(dialog).getByTestId("chart-editor-category-change"));
+    act(() => {
+      setSelection({ row: 1, col: 3 }, { row: 2, col: 3 });
+    });
+    await waitFor(() => {
+      expect((within(dialog).getByTestId("chart-editor-category-range-input") as HTMLInputElement).value)
+        .toBe("D2:D3");
+    });
+    expect(within(container).getByTestId("chart-category-sheet-object-1-0").textContent).toBe("Jan");
+
+    await user.click(within(dialog).getByTestId("chart-editor-data-save"));
+
+    await waitFor(() => {
+      const chart = getSpreadsheetStoreDebugSnapshot().sheetObjects["sheet-object-1"]?.chart;
+      expect(chart?.series).toEqual([
+        { color: "#34a853", name: "Expenses", sourceIndex: 1 },
+        { color: "#4285f4", sourceIndex: 0 },
+      ]);
+      expect(chart?.categorySource).toMatchObject({
+        range: { start: { row: 1, col: 3 }, end: { row: 2, col: 3 } },
+      });
+      expect(within(container).getByTestId("chart-category-sheet-object-1-0").textContent)
+        .toBe("North");
+      expect(within(panel).getByTestId("chart-editor-series-color-row-0").textContent)
+        .toContain("Expenses");
+    });
+
+    await user.click(within(panel).getByTestId("chart-editor-edit-data"));
+    dialog = within(container).getByTestId("chart-editor-data-dialog");
+    await user.click(within(dialog).getByTestId("chart-editor-data-series-remove-1"));
+    await user.click(within(dialog).getByTestId("chart-editor-data-save"));
+
+    await waitFor(() => {
+      expect(getSpreadsheetStoreDebugSnapshot().sheetObjects["sheet-object-1"]?.chart?.series)
+        .toEqual([{ color: "#34a853", name: "Expenses", sourceIndex: 1 }]);
+      expect(within(panel).getByTestId("chart-editor-series-count").textContent).toBe("1");
     });
   });
 

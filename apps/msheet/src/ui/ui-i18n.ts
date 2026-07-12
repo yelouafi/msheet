@@ -310,6 +310,19 @@ export type UiMessageKey =
   | "chartEditor.orientation.rowsShort"
   | "chartEditor.legend"
   | "chartEditor.series"
+  | "chartEditor.editData"
+  | "chartEditor.selectDataDialogLabel"
+  | "chartEditor.legendEntries"
+  | "chartEditor.seriesName"
+  | "chartEditor.moveSeriesUp"
+  | "chartEditor.moveSeriesDown"
+  | "chartEditor.removeSeries"
+  | "chartEditor.categoryAxisLabels"
+  | "chartEditor.automaticCategories"
+  | "chartEditor.changeCategoryRange"
+  | "chartEditor.invalidCategoryRange"
+  | "chartEditor.pickCategoryRange"
+  | "chartEditor.useAutomaticCategories"
   | "chartEditor.seriesColors"
   | "chartEditor.seriesColor"
   | "chartEditor.seriesColorOptions"
@@ -902,6 +915,19 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "chartEditor.orientation.rowsShort": "Rows",
     "chartEditor.legend": "Legend",
     "chartEditor.series": "Series",
+    "chartEditor.editData": "Select data",
+    "chartEditor.selectDataDialogLabel": "Select data",
+    "chartEditor.legendEntries": "Legend entries (series)",
+    "chartEditor.seriesName": "Series {{index}} name",
+    "chartEditor.moveSeriesUp": "Move {{series}} up",
+    "chartEditor.moveSeriesDown": "Move {{series}} down",
+    "chartEditor.removeSeries": "Remove {{series}}",
+    "chartEditor.categoryAxisLabels": "Category axis labels",
+    "chartEditor.automaticCategories": "Automatic",
+    "chartEditor.changeCategoryRange": "Change",
+    "chartEditor.invalidCategoryRange": "Select one row or column with {{count}} cells.",
+    "chartEditor.pickCategoryRange": "Select the label cells in the sheet.",
+    "chartEditor.useAutomaticCategories": "Use automatic labels",
     "chartEditor.seriesColors": "Series colors",
     "chartEditor.seriesColor": "{{series}} color",
     "chartEditor.seriesColorOptions": "{{series}} color options",
@@ -1491,6 +1517,19 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "chartEditor.orientation.rowsShort": "Lignes",
     "chartEditor.legend": "Légende",
     "chartEditor.series": "Séries",
+    "chartEditor.editData": "Modifier les données",
+    "chartEditor.selectDataDialogLabel": "Sélectionner les données",
+    "chartEditor.legendEntries": "Entrées de légende (séries)",
+    "chartEditor.seriesName": "Nom de la série {{index}}",
+    "chartEditor.moveSeriesUp": "Monter {{series}}",
+    "chartEditor.moveSeriesDown": "Descendre {{series}}",
+    "chartEditor.removeSeries": "Supprimer {{series}}",
+    "chartEditor.categoryAxisLabels": "Étiquettes de l’axe horizontal",
+    "chartEditor.automaticCategories": "Automatique",
+    "chartEditor.changeCategoryRange": "Modifier",
+    "chartEditor.invalidCategoryRange": "Sélectionnez une ligne ou une colonne de {{count}} cellules.",
+    "chartEditor.pickCategoryRange": "Sélectionnez les cellules d’étiquette dans la feuille.",
+    "chartEditor.useAutomaticCategories": "Utiliser les étiquettes automatiques",
     "chartEditor.seriesColors": "Couleurs des séries",
     "chartEditor.seriesColor": "Couleur de {{series}}",
     "chartEditor.seriesColorOptions": "Options de couleur de {{series}}",

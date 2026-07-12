@@ -438,13 +438,15 @@ function transformSheetObject(
   object: SheetObject,
   edit: StructuralEdit,
 ): SheetObject | null {
-  if (object.sheetId !== edit.targetSheetId) {
-    return cloneSheetObject(object);
-  }
-
-  const cell = transformCoord(object.anchor.cell, edit);
-  if (!cell) return null;
   const nextObject = cloneSheetObject(object);
+  if (object.sheetId === edit.targetSheetId) {
+    const cell = transformCoord(object.anchor.cell, edit);
+    if (!cell) return null;
+    nextObject.anchor = {
+      ...nextObject.anchor,
+      cell,
+    };
+  }
 
   if (
     nextObject.kind === "chart"
@@ -467,13 +469,29 @@ function transformSheetObject(
     };
   }
 
-  return {
-    ...nextObject,
-    anchor: {
-      ...object.anchor,
-      cell,
-    },
-  };
+  if (
+    nextObject.kind === "chart"
+    && nextObject.chart?.categorySource?.sheetId === edit.targetSheetId
+  ) {
+    const nextBounds = transformBounds(
+      normalizeBounds(nextObject.chart.categorySource.range),
+      edit,
+    );
+    nextObject.chart = {
+      ...nextObject.chart,
+      categorySource: nextBounds
+        ? {
+            ...nextObject.chart.categorySource,
+            range: {
+              start: { ...nextBounds.topLeft },
+              end: { ...nextBounds.bottomRight },
+            },
+          }
+        : undefined,
+    };
+  }
+
+  return nextObject;
 }
 
 function transformSheetObjects(

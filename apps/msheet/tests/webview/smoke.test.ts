@@ -750,12 +750,67 @@ test("inserts and manages chart sheet objects in a real browser", async () => {
         const raw = localStorage.getItem('msheet-data');
         if (!raw) return '';
 
-        return JSON.stringify(JSON.parse(raw).sheetObjects?.['sheet-object-1']?.chart?.seriesStyles ?? null);
+        return JSON.stringify(JSON.parse(raw).sheetObjects?.['sheet-object-1']?.chart?.series ?? null);
       })()`,
       JSON.stringify([
-        {},
-        { color: "#ea4335" },
+        { sourceIndex: 0 },
+        { color: "#ea4335", sourceIndex: 1 },
       ]),
+    );
+    await setCellInputFromStore(view, 1, 3, "North");
+    await setCellInputFromStore(view, 2, 3, "South");
+    await view.click('[data-testid="chart-editor-edit-data"]');
+    await waitForExpression(
+      view,
+      `String(!!document.querySelector('[data-testid="chart-editor-data-dialog"]'))`,
+      "true",
+    );
+    await setTextInputByTestId(view, "chart-editor-data-series-name-1", "Expenses");
+    await view.click('[data-testid="chart-editor-data-series-up-1"]');
+    await view.click('[data-testid="chart-editor-category-change"]');
+    await setSelection(view, 1, 3, 2, 3);
+    await waitForExpression(
+      view,
+      `(() => {
+        const input = document.querySelector('[data-testid="chart-editor-category-range-input"]');
+        return input instanceof HTMLInputElement ? input.value : '';
+      })()`,
+      "D2:D3",
+    );
+    await waitForExpression(
+      view,
+      `document.querySelector('[data-testid="chart-category-sheet-object-1-0"]')?.textContent?.trim() ?? ''`,
+      "Jan",
+    );
+    await view.click('[data-testid="chart-editor-data-save"]');
+    await waitForExpression(
+      view,
+      `(() => {
+        const raw = localStorage.getItem('msheet-data');
+        if (!raw) return '';
+        const chart = JSON.parse(raw).sheetObjects?.['sheet-object-1']?.chart;
+        return JSON.stringify({ categorySource: chart?.categorySource, series: chart?.series });
+      })()`,
+      JSON.stringify({
+        categorySource: {
+          range: { start: { row: 1, col: 3 }, end: { row: 2, col: 3 } },
+          sheetId: "sheet_1",
+        },
+        series: [
+          { color: "#ea4335", name: "Expenses", sourceIndex: 1 },
+          { color: "#4285f4", sourceIndex: 0 },
+        ],
+      }),
+    );
+    await waitForExpression(
+      view,
+      `document.querySelector('[data-testid="chart-category-sheet-object-1-0"]')?.textContent?.trim() ?? ''`,
+      "North",
+    );
+    await waitForExpression(
+      view,
+      `document.querySelector('[data-testid="chart-series-sheet-object-1-0"]')?.textContent?.trim() ?? ''`,
+      "Expenses",
     );
 
     await waitForExpression(

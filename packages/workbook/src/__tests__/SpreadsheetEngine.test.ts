@@ -565,6 +565,56 @@ describe("SpreadsheetEngine workbook package", () => {
     });
   });
 
+  it("applies ordered series descriptors and live category ranges", () => {
+    const engine = createWorkbook();
+    const sheetId = firstSheetId(engine);
+    for (const [row, col, input] of [
+      [0, 0, "Month"],
+      [0, 1, "Revenue"],
+      [0, 2, "Cost"],
+      [1, 0, "Jan"],
+      [1, 1, "10"],
+      [1, 2, "4"],
+      [2, 0, "Feb"],
+      [2, 1, "15"],
+      [2, 2, "6"],
+      [1, 3, "North"],
+      [2, 3, "South"],
+    ] as const) {
+      engine.setCellInput(sheetId, row, col, input);
+    }
+    const object = engine.createChartSheetObject(sheetId, {
+      anchor: { cell: { row: 0, col: 4 } },
+      chart: {
+        categorySource: {
+          range: { start: { row: 1, col: 3 }, end: { row: 2, col: 3 } },
+          sheetId,
+        },
+        series: [
+          { color: "#EA4335", name: "Expenses", sourceIndex: 1 },
+          { color: "#4285F4", name: "Sales", sourceIndex: 0 },
+        ],
+        source: {
+          kind: "range",
+          orientation: "columns",
+          range: { start: { row: 0, col: 0 }, end: { row: 2, col: 2 } },
+          sheetId,
+        },
+      },
+    });
+
+    expect(engine.getResolvedChartData(object!.id)).toMatchObject({
+      categories: ["North", "South"],
+      series: [
+        { color: "#ea4335", name: "Expenses", sourceIndex: 1, values: [4, 6] },
+        { color: "#4285f4", name: "Sales", sourceIndex: 0, values: [10, 15] },
+      ],
+    });
+
+    engine.setCellInput(sheetId, 2, 3, "West");
+    expect(engine.getResolvedChartData(object!.id)?.categories).toEqual(["North", "West"]);
+  });
+
   it("moves chart sheet object anchors through structural edits", () => {
     const engine = createWorkbook();
     const sheetId = firstSheetId(engine);
@@ -618,7 +668,42 @@ describe("SpreadsheetEngine workbook package", () => {
 
     expect(engine.deleteColumns(sheetId, 1)).toBe(true);
     expect(engine.getSheetObject(object!.id)?.chart?.source).toBeUndefined();
+    expect(engine.getSheetObject(object!.id)?.chart?.categorySource).toBeUndefined();
     expect(engine.getResolvedChartData(object!.id)).toBeNull();
+  });
+
+  it("moves chart category ranges when their source sheet changes structurally", () => {
+    const engine = createWorkbook();
+    const sourceSheetId = firstSheetId(engine);
+    const chartSheetId = engine.addSheet();
+    const object = engine.createChartSheetObject(chartSheetId, {
+      anchor: { cell: { row: 2, col: 2 } },
+      chart: {
+        categorySource: {
+          range: { start: { row: 1, col: 3 }, end: { row: 2, col: 3 } },
+          sheetId: sourceSheetId,
+        },
+        source: {
+          kind: "range",
+          orientation: "columns",
+          range: { start: { row: 0, col: 0 }, end: { row: 2, col: 2 } },
+          sheetId: sourceSheetId,
+        },
+      },
+    });
+
+    expect(engine.insertRows(sourceSheetId, 0)).toBe(true);
+    expect(engine.getSheetObject(object!.id)).toMatchObject({
+      anchor: { cell: { row: 2, col: 2 } },
+      chart: {
+        categorySource: {
+          range: { start: { row: 2, col: 3 }, end: { row: 3, col: 3 } },
+        },
+        source: {
+          range: { start: { row: 1, col: 0 }, end: { row: 3, col: 2 } },
+        },
+      },
+    });
   });
 
   it("clears range-backed chart sources when the source sheet is removed", () => {
@@ -628,6 +713,13 @@ describe("SpreadsheetEngine workbook package", () => {
     const object = engine.createChartSheetObject(chartSheetId, {
       anchor: { cell: { row: 0, col: 0 } },
       chart: {
+        categorySource: {
+          sheetId: sourceSheetId,
+          range: {
+            start: { row: 1, col: 0 },
+            end: { row: 1, col: 0 },
+          },
+        },
         source: {
           kind: "range",
           sheetId: sourceSheetId,
@@ -646,6 +738,7 @@ describe("SpreadsheetEngine workbook package", () => {
       sheetId: chartSheetId,
     });
     expect(engine.getSheetObject(object!.id)?.chart?.source).toBeUndefined();
+    expect(engine.getSheetObject(object!.id)?.chart?.categorySource).toBeUndefined();
     expect(engine.getResolvedChartData(object!.id)).toBeNull();
   });
 

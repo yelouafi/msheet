@@ -5,6 +5,7 @@ import {
 import type {
   ChartType,
   ChartSourceOrientation,
+  ChartSeriesSpec,
   SelectionRange,
   SpreadsheetChartEditorReadModel,
   SpreadsheetCustomColorCommand,
@@ -28,6 +29,11 @@ export interface ChartEditorActions {
   parseSourceRangeText: (text: string) => SelectionRange | null;
   selectObject: (objectId: string | null) => boolean;
   rememberCustomColor: (color: string) => boolean;
+  setDataConfiguration: (
+    objectId: string,
+    series: ChartSeriesSpec[],
+    categoryRange: SelectionRange | undefined,
+  ) => boolean;
   setLegendVisible: (objectId: string, visible: boolean) => boolean;
   setSeriesColor: (objectId: string, seriesIndex: number, color: string | undefined) => boolean;
   setSourceHighlight: (
@@ -158,6 +164,19 @@ export function useChartEditorModel(): ChartEditorModel {
     }),
     [dispatchCommand],
   );
+  const setDataConfiguration = useCallback(
+    (
+      objectId: string,
+      series: ChartSeriesSpec[],
+      categoryRange: SelectionRange | undefined,
+    ) => dispatchCommand({
+      categoryRange,
+      kind: "setChartDataConfiguration",
+      objectId,
+      series,
+    }),
+    [dispatchCommand],
+  );
   const setLegendVisible = useCallback(
     (objectId: string, visible: boolean) => dispatchCommand({
       kind: "setChartLegendVisible",
@@ -203,6 +222,7 @@ export function useChartEditorModel(): ChartEditorModel {
     parseSourceRangeText,
     selectObject,
     rememberCustomColor,
+    setDataConfiguration,
     setLegendVisible,
     setSeriesColor,
     setSourceHighlight,
@@ -218,6 +238,7 @@ export function useChartEditorModel(): ChartEditorModel {
     parseSourceRangeText,
     selectObject,
     rememberCustomColor,
+    setDataConfiguration,
     setLegendVisible,
     setSeriesColor,
     setSourceHighlight,

@@ -62,6 +62,7 @@ export type {
   CellReadOptions,
   CellReadModel,
   CellWrapStyle,
+  ChartSeriesSpec,
   ChartSourceOrientation,
   ChartType,
   ConditionalFormatCellValueOperator,
