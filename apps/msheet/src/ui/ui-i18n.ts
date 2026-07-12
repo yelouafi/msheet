@@ -298,10 +298,6 @@ export type UiMessageKey =
   | "chartEditor.chartType.bar"
   | "chartEditor.chartType.line"
   | "chartEditor.dataRange"
-  | "chartEditor.changeDataRange"
-  | "chartEditor.dataRangeDialogLabel"
-  | "chartEditor.saveDataRange"
-  | "chartEditor.cancelDataRange"
   | "chartEditor.invalidDataRange"
   | "chartEditor.sourceOrientation"
   | "chartEditor.orientation.columns"
@@ -310,37 +306,33 @@ export type UiMessageKey =
   | "chartEditor.orientation.rowsShort"
   | "chartEditor.legend"
   | "chartEditor.series"
-  | "chartEditor.editData"
-  | "chartEditor.selectDataDialogLabel"
-  | "chartEditor.legendEntries"
   | "chartEditor.addSeries"
   | "chartEditor.newSeriesName"
-  | "chartEditor.editSeries"
-  | "chartEditor.seriesName"
   | "chartEditor.seriesNameLabel"
-  | "chartEditor.seriesNameText"
-  | "chartEditor.seriesNameCell"
-  | "chartEditor.changeSeriesNameCell"
   | "chartEditor.seriesValues"
-  | "chartEditor.changeSeriesValues"
-  | "chartEditor.invalidSeriesNameCell"
   | "chartEditor.invalidSeriesValues"
-  | "chartEditor.pickSeriesRange"
   | "chartEditor.moveSeriesUp"
   | "chartEditor.moveSeriesDown"
   | "chartEditor.removeSeries"
-  | "chartEditor.categoryAxisLabels"
+  | "chartEditor.expandSeries"
+  | "chartEditor.collapseSeries"
+  | "chartEditor.xAxisLabels"
   | "chartEditor.automaticCategories"
-  | "chartEditor.changeCategoryRange"
   | "chartEditor.invalidCategoryRange"
-  | "chartEditor.pickCategoryRange"
   | "chartEditor.useAutomaticCategories"
-  | "chartEditor.seriesColors"
+  | "chartEditor.pickSourceRange"
+  | "chartEditor.pickCategoryRange"
+  | "chartEditor.pickSeriesValues"
+  | "chartEditor.pickSeriesNameCell"
+  | "chartEditor.donePicking"
+  | "chartEditor.pickingHint"
+  | "chartEditor.pendingSeriesHint"
+  | "chartEditor.linkedNameCell"
+  | "chartEditor.resetSeriesName"
   | "chartEditor.seriesColor"
   | "chartEditor.seriesColorOptions"
   | "chartEditor.useSeriesColor"
   | "chartEditor.seriesColorMoreColors"
-  | "chartEditor.categories"
   | "conditionalFormat.dialogLabel"
   | "conditionalFormat.title"
   | "conditionalFormat.close"
@@ -915,49 +907,41 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "chartEditor.chartType.bar": "Bar",
     "chartEditor.chartType.line": "Line",
     "chartEditor.dataRange": "Data range",
-    "chartEditor.changeDataRange": "Change",
-    "chartEditor.dataRangeDialogLabel": "Select data range",
-    "chartEditor.saveDataRange": "Save",
-    "chartEditor.cancelDataRange": "Cancel",
-    "chartEditor.invalidDataRange": "Enter one valid range.",
-    "chartEditor.sourceOrientation": "Data orientation",
+    "chartEditor.invalidDataRange": "Enter one valid range, like A1:B6.",
+    "chartEditor.sourceOrientation": "Series in",
     "chartEditor.orientation.columns": "Plot columns as series",
     "chartEditor.orientation.rows": "Plot rows as series",
     "chartEditor.orientation.columnsShort": "Columns",
     "chartEditor.orientation.rowsShort": "Rows",
     "chartEditor.legend": "Legend",
     "chartEditor.series": "Series",
-    "chartEditor.editData": "Select data",
-    "chartEditor.selectDataDialogLabel": "Select data",
-    "chartEditor.legendEntries": "Legend entries (series)",
-    "chartEditor.addSeries": "Add",
+    "chartEditor.addSeries": "Add series",
     "chartEditor.newSeriesName": "Series {{index}}",
-    "chartEditor.editSeries": "Edit series",
-    "chartEditor.seriesName": "Series {{index}} name",
-    "chartEditor.seriesNameLabel": "Series name",
-    "chartEditor.seriesNameText": "Text",
-    "chartEditor.seriesNameCell": "Cell",
-    "chartEditor.changeSeriesNameCell": "Change",
-    "chartEditor.seriesValues": "Series values",
-    "chartEditor.changeSeriesValues": "Change",
-    "chartEditor.invalidSeriesNameCell": "Select one name cell.",
+    "chartEditor.seriesNameLabel": "Name",
+    "chartEditor.seriesValues": "Values",
     "chartEditor.invalidSeriesValues": "Select one row or column with {{count}} cells.",
-    "chartEditor.pickSeriesRange": "Select cells in the sheet.",
     "chartEditor.moveSeriesUp": "Move {{series}} up",
     "chartEditor.moveSeriesDown": "Move {{series}} down",
     "chartEditor.removeSeries": "Remove {{series}}",
-    "chartEditor.categoryAxisLabels": "Category axis labels",
+    "chartEditor.expandSeries": "Edit {{series}}",
+    "chartEditor.collapseSeries": "Collapse {{series}}",
+    "chartEditor.xAxisLabels": "X-axis labels",
     "chartEditor.automaticCategories": "Automatic",
-    "chartEditor.changeCategoryRange": "Change",
     "chartEditor.invalidCategoryRange": "Select one row or column with {{count}} cells.",
-    "chartEditor.pickCategoryRange": "Select the label cells in the sheet.",
-    "chartEditor.useAutomaticCategories": "Use automatic labels",
-    "chartEditor.seriesColors": "Series colors",
+    "chartEditor.useAutomaticCategories": "Reset to automatic",
+    "chartEditor.pickSourceRange": "Select data range from the sheet",
+    "chartEditor.pickCategoryRange": "Select X-axis labels from the sheet",
+    "chartEditor.pickSeriesValues": "Select {{series}} values from the sheet",
+    "chartEditor.pickSeriesNameCell": "Link {{series}} name to a cell",
+    "chartEditor.donePicking": "Done",
+    "chartEditor.pickingHint": "Select cells in the sheet — release to apply, Esc to cancel.",
+    "chartEditor.pendingSeriesHint": "Select this series' values in the sheet, or type a range.",
+    "chartEditor.linkedNameCell": "Uses cell {{cell}}",
+    "chartEditor.resetSeriesName": "Reset to automatic",
     "chartEditor.seriesColor": "{{series}} color",
     "chartEditor.seriesColorOptions": "{{series}} color options",
     "chartEditor.useSeriesColor": "Use {{series}} color {{color}}",
     "chartEditor.seriesColorMoreColors": "{{series}} color more colors",
-    "chartEditor.categories": "Categories",
     "conditionalFormat.dialogLabel": "Conditional formatting rule",
     "conditionalFormat.title": "Conditional formatting",
     "conditionalFormat.close": "Close",
@@ -1529,49 +1513,41 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "chartEditor.chartType.bar": "Barres",
     "chartEditor.chartType.line": "Ligne",
     "chartEditor.dataRange": "Plage de données",
-    "chartEditor.changeDataRange": "Modifier",
-    "chartEditor.dataRangeDialogLabel": "Sélectionner la plage de données",
-    "chartEditor.saveDataRange": "Enregistrer",
-    "chartEditor.cancelDataRange": "Annuler",
-    "chartEditor.invalidDataRange": "Saisissez une seule plage valide.",
-    "chartEditor.sourceOrientation": "Orientation des données",
+    "chartEditor.invalidDataRange": "Saisissez une seule plage valide, ex. A1:B6.",
+    "chartEditor.sourceOrientation": "Séries en",
     "chartEditor.orientation.columns": "Tracer les colonnes en séries",
     "chartEditor.orientation.rows": "Tracer les lignes en séries",
     "chartEditor.orientation.columnsShort": "Colonnes",
     "chartEditor.orientation.rowsShort": "Lignes",
     "chartEditor.legend": "Légende",
     "chartEditor.series": "Séries",
-    "chartEditor.editData": "Modifier les données",
-    "chartEditor.selectDataDialogLabel": "Sélectionner les données",
-    "chartEditor.legendEntries": "Entrées de légende (séries)",
-    "chartEditor.addSeries": "Ajouter",
+    "chartEditor.addSeries": "Ajouter une série",
     "chartEditor.newSeriesName": "Série {{index}}",
-    "chartEditor.editSeries": "Modifier la série",
-    "chartEditor.seriesName": "Nom de la série {{index}}",
-    "chartEditor.seriesNameLabel": "Nom de la série",
-    "chartEditor.seriesNameText": "Texte",
-    "chartEditor.seriesNameCell": "Cellule",
-    "chartEditor.changeSeriesNameCell": "Modifier",
-    "chartEditor.seriesValues": "Valeurs de la série",
-    "chartEditor.changeSeriesValues": "Modifier",
-    "chartEditor.invalidSeriesNameCell": "Sélectionnez une cellule de nom.",
+    "chartEditor.seriesNameLabel": "Nom",
+    "chartEditor.seriesValues": "Valeurs",
     "chartEditor.invalidSeriesValues": "Sélectionnez une ligne ou une colonne de {{count}} cellules.",
-    "chartEditor.pickSeriesRange": "Sélectionnez les cellules dans la feuille.",
     "chartEditor.moveSeriesUp": "Monter {{series}}",
     "chartEditor.moveSeriesDown": "Descendre {{series}}",
     "chartEditor.removeSeries": "Supprimer {{series}}",
-    "chartEditor.categoryAxisLabels": "Étiquettes de l’axe horizontal",
+    "chartEditor.expandSeries": "Modifier {{series}}",
+    "chartEditor.collapseSeries": "Réduire {{series}}",
+    "chartEditor.xAxisLabels": "Étiquettes de l’axe X",
     "chartEditor.automaticCategories": "Automatique",
-    "chartEditor.changeCategoryRange": "Modifier",
     "chartEditor.invalidCategoryRange": "Sélectionnez une ligne ou une colonne de {{count}} cellules.",
-    "chartEditor.pickCategoryRange": "Sélectionnez les cellules d’étiquette dans la feuille.",
-    "chartEditor.useAutomaticCategories": "Utiliser les étiquettes automatiques",
-    "chartEditor.seriesColors": "Couleurs des séries",
+    "chartEditor.useAutomaticCategories": "Rétablir automatique",
+    "chartEditor.pickSourceRange": "Sélectionner la plage de données dans la feuille",
+    "chartEditor.pickCategoryRange": "Sélectionner les étiquettes de l’axe X dans la feuille",
+    "chartEditor.pickSeriesValues": "Sélectionner les valeurs de {{series}} dans la feuille",
+    "chartEditor.pickSeriesNameCell": "Lier le nom de {{series}} à une cellule",
+    "chartEditor.donePicking": "Terminé",
+    "chartEditor.pickingHint": "Sélectionnez des cellules dans la feuille — relâchez pour appliquer, Échap pour annuler.",
+    "chartEditor.pendingSeriesHint": "Sélectionnez les valeurs de cette série dans la feuille, ou saisissez une plage.",
+    "chartEditor.linkedNameCell": "Utilise la cellule {{cell}}",
+    "chartEditor.resetSeriesName": "Rétablir automatique",
     "chartEditor.seriesColor": "Couleur de {{series}}",
     "chartEditor.seriesColorOptions": "Options de couleur de {{series}}",
     "chartEditor.useSeriesColor": "Utiliser {{color}} pour {{series}}",
     "chartEditor.seriesColorMoreColors": "Autres couleurs pour {{series}}",
-    "chartEditor.categories": "Catégories",
     "conditionalFormat.dialogLabel": "Règle de mise en forme conditionnelle",
     "conditionalFormat.title": "Mise en forme conditionnelle",
     "conditionalFormat.close": "Fermer",

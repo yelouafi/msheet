@@ -26,6 +26,7 @@ export interface ChartEditorActions {
   clearSourceHighlight: () => boolean;
   dispatchCommand: (command: SpreadsheetSheetObjectCommand) => boolean;
   formatSourceRange: (range: Pick<SelectionRange, "start" | "end">) => string;
+  getCurrentSelection: () => ChartEditorSelectionSnapshot;
   parseSourceRangeText: (text: string) => SelectionRange | null;
   selectObject: (objectId: string | null) => boolean;
   rememberCustomColor: (color: string) => boolean;
@@ -135,6 +136,10 @@ export function useChartEditorModel(): ChartEditorModel {
       getSession().sheetObjects.formatChartSourceRange(range),
     [],
   );
+  const getCurrentSelection = useCallback(
+    () => createChartEditorSelectionSnapshot(),
+    [],
+  );
   const parseSourceRangeText = useCallback(
     (text: string) => getSession().sheetObjects.parseChartSourceRangeText(text),
     [],
@@ -219,6 +224,7 @@ export function useChartEditorModel(): ChartEditorModel {
     close,
     dispatchCommand,
     formatSourceRange,
+    getCurrentSelection,
     parseSourceRangeText,
     selectObject,
     rememberCustomColor,
@@ -235,6 +241,7 @@ export function useChartEditorModel(): ChartEditorModel {
     close,
     dispatchCommand,
     formatSourceRange,
+    getCurrentSelection,
     parseSourceRangeText,
     selectObject,
     rememberCustomColor,

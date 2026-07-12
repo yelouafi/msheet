@@ -8703,8 +8703,8 @@ describe("Spreadsheet DOM interactions", () => {
     await user.click(within(container).getByRole("button", { name: "Insert chart" }));
 
     const panel = await within(container).findByTestId("chart-editor-panel");
-    expect(within(panel).getByTestId("chart-editor-series-color-row-0").textContent).toContain("Revenue");
-    expect(within(panel).getByTestId("chart-editor-series-color-row-1").textContent).toContain("Cost");
+    expect(within(panel).getByTestId("chart-editor-series-row-0").textContent).toContain("Revenue");
+    expect(within(panel).getByTestId("chart-editor-series-row-1").textContent).toContain("Cost");
 
     await user.click(within(panel).getByRole("button", { name: "Cost color" }));
     await user.click(within(panel).getByRole("menuitemradio", { name: "Use Cost color #ea4335" }));
@@ -8734,7 +8734,7 @@ describe("Spreadsheet DOM interactions", () => {
     });
   });
 
-  it("edits chart series and category labels transactionally", async () => {
+  it("edits chart series and category labels live from the panel", async () => {
     const user = userEvent.setup();
     const { container } = render(<Spreadsheet />);
 
@@ -8755,53 +8755,132 @@ describe("Spreadsheet DOM interactions", () => {
 
     await user.click(within(container).getByRole("button", { name: "Insert chart" }));
     const panel = await within(container).findByTestId("chart-editor-panel");
-    await user.click(within(panel).getByTestId("chart-editor-edit-data"));
-    let dialog = within(container).getByTestId("chart-editor-data-dialog");
-    await user.click(within(dialog).getByTestId("chart-editor-data-series-select-1"));
-    await user.click(within(dialog).getByTestId("chart-editor-series-name-mode-text"));
-    await user.clear(within(dialog).getByTestId("chart-editor-data-series-name-1"));
-    await user.type(within(dialog).getByTestId("chart-editor-data-series-name-1"), "Expenses");
-    await user.click(within(dialog).getByTestId("chart-editor-data-series-up-1"));
 
-    expect(getSpreadsheetStoreDebugSnapshot().sheetObjects["sheet-object-1"]?.chart?.series)
-      .toBeUndefined();
+    // Renaming a series applies immediately on Enter.
+    await user.click(within(panel).getByTestId("chart-editor-series-toggle-1"));
+    const nameInput = within(panel).getByTestId("chart-editor-series-name-1");
+    await user.clear(nameInput);
+    await user.type(nameInput, "Expenses{Enter}");
 
-    await user.click(within(dialog).getByTestId("chart-editor-category-change"));
+    await waitFor(() => {
+      expect(getSpreadsheetStoreDebugSnapshot().sheetObjects["sheet-object-1"]?.chart?.series)
+        .toEqual([
+          { color: "#4285f4", sourceIndex: 0 },
+          { color: "#34a853", name: "Expenses", sourceIndex: 1 },
+        ]);
+      expect(within(panel).getByTestId("chart-editor-series-row-1").textContent)
+        .toContain("Expenses");
+    });
+
+    // Reordering applies immediately.
+    await user.click(within(panel).getByTestId("chart-editor-series-up-1"));
+    await waitFor(() => {
+      expect(getSpreadsheetStoreDebugSnapshot().sheetObjects["sheet-object-1"]?.chart?.series)
+        .toEqual([
+          { color: "#34a853", name: "Expenses", sourceIndex: 1 },
+          { color: "#4285f4", sourceIndex: 0 },
+        ]);
+      expect(within(panel).getByTestId("chart-editor-series-row-0").textContent)
+        .toContain("Expenses");
+    });
+
+    // Picking X-axis labels from the grid applies on pointer release.
+    await user.click(within(panel).getByTestId("chart-editor-category-pick"));
     act(() => {
       setSelection({ row: 1, col: 3 }, { row: 2, col: 3 });
     });
     await waitFor(() => {
-      expect((within(dialog).getByTestId("chart-editor-category-range-input") as HTMLInputElement).value)
+      expect((within(panel).getByTestId("chart-editor-category-range-input") as HTMLInputElement).value)
         .toBe("D2:D3");
     });
     expect(within(container).getByTestId("chart-category-sheet-object-1-0").textContent).toBe("Jan");
-
-    await user.click(within(dialog).getByTestId("chart-editor-data-save"));
+    fireEvent.mouseUp(document.body);
 
     await waitFor(() => {
       const chart = getSpreadsheetStoreDebugSnapshot().sheetObjects["sheet-object-1"]?.chart;
-      expect(chart?.series).toEqual([
-        { color: "#34a853", name: "Expenses", sourceIndex: 1 },
-        { color: "#4285f4", sourceIndex: 0 },
-      ]);
       expect(chart?.categorySource).toMatchObject({
         range: { start: { row: 1, col: 3 }, end: { row: 2, col: 3 } },
       });
       expect(within(container).getByTestId("chart-category-sheet-object-1-0").textContent)
         .toBe("North");
-      expect(within(panel).getByTestId("chart-editor-series-color-row-0").textContent)
-        .toContain("Expenses");
     });
 
-    await user.click(within(panel).getByTestId("chart-editor-edit-data"));
-    dialog = within(container).getByTestId("chart-editor-data-dialog");
-    await user.click(within(dialog).getByTestId("chart-editor-data-series-remove-1"));
-    await user.click(within(dialog).getByTestId("chart-editor-data-save"));
+    // Reset X-axis labels back to automatic.
+    await user.click(within(panel).getByTestId("chart-editor-category-automatic"));
+    await waitFor(() => {
+      expect(getSpreadsheetStoreDebugSnapshot().sheetObjects["sheet-object-1"]?.chart?.categorySource)
+        .toBeUndefined();
+      expect(within(container).getByTestId("chart-category-sheet-object-1-0").textContent)
+        .toBe("Jan");
+    });
 
+    // Removing a series applies immediately.
+    await user.click(within(panel).getByTestId("chart-editor-series-toggle-1"));
+    await user.click(within(panel).getByTestId("chart-editor-series-remove-1"));
     await waitFor(() => {
       expect(getSpreadsheetStoreDebugSnapshot().sheetObjects["sheet-object-1"]?.chart?.series)
         .toEqual([{ color: "#34a853", name: "Expenses", sourceIndex: 1 }]);
-      expect(within(panel).getByTestId("chart-editor-series-count").textContent).toBe("1");
+      expect(within(panel).queryByTestId("chart-editor-series-row-1")).toBeNull();
+    });
+  });
+
+  it("edits the chart data range by typing or picking from the grid", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+
+    act(() => {
+      setCellInput(0, 0, "Month");
+      setCellInput(0, 1, "Revenue");
+      setCellInput(0, 2, "Cost");
+      setCellInput(1, 0, "Jan");
+      setCellInput(1, 1, "10");
+      setCellInput(1, 2, "4");
+      setCellInput(2, 0, "Feb");
+      setCellInput(2, 1, "15");
+      setCellInput(2, 2, "6");
+      setSelection({ row: 0, col: 0 }, { row: 2, col: 2 });
+    });
+
+    await user.click(within(container).getByRole("button", { name: "Insert chart" }));
+    const panel = await within(container).findByTestId("chart-editor-panel");
+    const sourceInput = within(panel).getByTestId("chart-editor-source-range-input") as HTMLInputElement;
+    expect(sourceInput.value).toBe("A1:C3");
+
+    // Typing a new range applies on Enter.
+    await user.clear(sourceInput);
+    await user.type(sourceInput, "A1:B3{Enter}");
+    await waitFor(() => {
+      expect(getSpreadsheetStoreDebugSnapshot().sheetObjects["sheet-object-1"]?.chart?.source?.range)
+        .toEqual({ start: { row: 0, col: 0 }, end: { row: 2, col: 1 } });
+    });
+
+    // Invalid text shows an inline error and Escape reverts to the applied range.
+    await user.clear(sourceInput);
+    await user.type(sourceInput, "A1;B3{Enter}");
+    expect(sourceInput.getAttribute("aria-invalid")).toBe("true");
+    expect(within(panel).getByTestId("chart-editor-source-range-input-error")).toBeTruthy();
+    fireEvent.keyDown(sourceInput, { key: "Escape" });
+    await waitFor(() => {
+      expect((within(panel).getByTestId("chart-editor-source-range-input") as HTMLInputElement).value)
+        .toBe("A1:B3");
+    });
+
+    // Picking from the grid applies on pointer release.
+    await user.click(within(panel).getByTestId("chart-editor-source-pick"));
+    act(() => {
+      setSelection({ row: 0, col: 0 }, { row: 1, col: 2 });
+    });
+    await waitFor(() => {
+      expect((within(panel).getByTestId("chart-editor-source-range-input") as HTMLInputElement).value)
+        .toBe("A1:C2");
+    });
+    fireEvent.mouseUp(document.body);
+    await waitFor(() => {
+      expect(getSpreadsheetStoreDebugSnapshot().sheetObjects["sheet-object-1"]?.chart?.source?.range)
+        .toEqual({ start: { row: 0, col: 0 }, end: { row: 1, col: 2 } });
+      expect(within(container).getByTestId("chart-category-sheet-object-1-0").textContent)
+        .toBe("Jan");
+      expect(within(container).queryByTestId("chart-category-sheet-object-1-1")).toBeNull();
     });
   });
 
@@ -8827,29 +8906,18 @@ describe("Spreadsheet DOM interactions", () => {
 
     await user.click(within(container).getByRole("button", { name: "Insert chart" }));
     const panel = await within(container).findByTestId("chart-editor-panel");
-    await user.click(within(panel).getByTestId("chart-editor-edit-data"));
-    const dialog = within(container).getByTestId("chart-editor-data-dialog");
-    await user.click(within(dialog).getByTestId("chart-editor-data-series-add"));
-    await user.click(within(dialog).getByTestId("chart-editor-series-name-mode-cell"));
-    await user.click(within(dialog).getByTestId("chart-editor-series-name-range-change"));
-    act(() => {
-      setSelection({ row: 0, col: 4 }, { row: 0, col: 4 });
-    });
-    await waitFor(() => {
-      expect((within(dialog).getByTestId("chart-editor-series-name-range") as HTMLInputElement).value)
-        .toBe("E1");
-    });
-    await user.click(within(dialog).getByTestId("chart-editor-series-values-range-change"));
+
+    // Adding a series immediately arms values picking for the pending series.
+    await user.click(within(panel).getByTestId("chart-editor-series-add"));
+    expect(within(panel).getByTestId("chart-editor-series-row-new")).toBeTruthy();
     act(() => {
       setSelection({ row: 1, col: 4 }, { row: 2, col: 4 });
     });
     await waitFor(() => {
-      expect((within(dialog).getByTestId("chart-editor-series-values-range") as HTMLInputElement).value)
+      expect((within(panel).getByTestId("chart-editor-series-values-new") as HTMLInputElement).value)
         .toBe("E2:E3");
     });
-
-    expect(within(panel).getByTestId("chart-editor-series-count").textContent).toBe("2");
-    await user.click(within(dialog).getByTestId("chart-editor-data-save"));
+    fireEvent.mouseUp(document.body);
 
     await waitFor(() => {
       const chart = getSpreadsheetStoreDebugSnapshot().sheetObjects["sheet-object-1"]?.chart;
@@ -8858,18 +8926,37 @@ describe("Spreadsheet DOM interactions", () => {
         { color: "#34a853", sourceIndex: 1 },
         {
           color: "#fbbc04",
-          nameSource: { cell: { row: 0, col: 4 }, sheetId: "sheet_1" },
+          name: "Series 3",
           valuesSource: {
             range: { start: { row: 1, col: 4 }, end: { row: 2, col: 4 } },
             sheetId: "sheet_1",
           },
         },
       ]);
-      expect(within(panel).getByTestId("chart-editor-series-count").textContent).toBe("3");
-      expect(within(panel).getByTestId("chart-editor-series-color-row-2").textContent)
-        .toContain("Forecast");
+      expect(within(panel).queryByTestId("chart-editor-series-row-new")).toBeNull();
       expect(within(container).getByTestId("chart-bar-sheet-object-1-2-1").getAttribute("data-value"))
         .toBe("18");
+    });
+
+    // Linking the series name to a cell replaces the typed name.
+    await user.click(within(panel).getByTestId("chart-editor-series-name-pick-2"));
+    act(() => {
+      setSelection({ row: 0, col: 4 }, { row: 0, col: 4 });
+    });
+    fireEvent.mouseUp(document.body);
+
+    await waitFor(() => {
+      const chart = getSpreadsheetStoreDebugSnapshot().sheetObjects["sheet-object-1"]?.chart;
+      expect(chart?.series?.[2]).toEqual({
+        color: "#fbbc04",
+        nameSource: { cell: { row: 0, col: 4 }, sheetId: "sheet_1" },
+        valuesSource: {
+          range: { start: { row: 1, col: 4 }, end: { row: 2, col: 4 } },
+          sheetId: "sheet_1",
+        },
+      });
+      expect(within(panel).getByTestId("chart-editor-series-row-2").textContent)
+        .toContain("Forecast");
     });
 
     act(() => {
@@ -8877,7 +8964,7 @@ describe("Spreadsheet DOM interactions", () => {
       setCellInput(2, 4, "20");
     });
     await waitFor(() => {
-      expect(within(panel).getByTestId("chart-editor-series-color-row-2").textContent)
+      expect(within(panel).getByTestId("chart-editor-series-row-2").textContent)
         .toContain("Plan");
       expect(within(container).getByTestId("chart-bar-sheet-object-1-2-1").getAttribute("data-value"))
         .toBe("20");

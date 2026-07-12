@@ -63,46 +63,8 @@ async function setSelectValueByTestId(
   })()`);
 }
 
-async function dragSourceRangeDialog(view: Bun.WebView, deltaX: number, deltaY: number): Promise<void> {
-  await view.evaluate(`(() => {
-    const dialog = document.querySelector('[data-testid="chart-editor-source-dialog"]');
-    const handle = document.querySelector('[data-testid="chart-editor-source-dialog-drag-handle"]');
-    if (!(dialog instanceof HTMLElement) || !(handle instanceof HTMLElement)) {
-      throw new Error("Missing chart source dialog drag target");
-    }
-
-    const rect = dialog.getBoundingClientRect();
-    const clientX = Math.round(rect.left + 24);
-    const clientY = Math.round(rect.top + 16);
-    window.__msheetSourceDialogDragStart = {
-      left: rect.left,
-      top: rect.top,
-    };
-    const pointerInit = {
-      bubbles: true,
-      cancelable: true,
-      clientX,
-      clientY,
-      button: 0,
-      buttons: 1,
-      pointerId: 11,
-      pointerType: "mouse",
-      isPrimary: true,
-    };
-
-    handle.dispatchEvent(new PointerEvent("pointerdown", pointerInit));
-    handle.dispatchEvent(new PointerEvent("pointermove", {
-      ...pointerInit,
-      clientX: clientX + ${deltaX},
-      clientY: clientY + ${deltaY},
-    }));
-    handle.dispatchEvent(new PointerEvent("pointerup", {
-      ...pointerInit,
-      clientX: clientX + ${deltaX},
-      clientY: clientY + ${deltaY},
-      buttons: 0,
-    }));
-  })()`);
+async function releasePointer(view: Bun.WebView): Promise<void> {
+  await view.evaluate(`document.dispatchEvent(new MouseEvent("mouseup", { bubbles: true }))`);
 }
 
 async function pointerDragSheetObjectThroughHitTarget(
@@ -724,12 +686,7 @@ test("inserts and manages chart sheet objects in a real browser", async () => {
     );
     await waitForExpression(
       view,
-      `document.querySelector('[data-testid="chart-editor-series-count"]')?.textContent ?? ''`,
-      "2",
-    );
-    await waitForExpression(
-      view,
-      `document.querySelector('[data-testid="chart-editor-category-count"]')?.textContent ?? ''`,
+      `String(document.querySelectorAll('[data-testid^="chart-editor-series-row-"]').length)`,
       "2",
     );
     await clickButtonByLabel(view, "Cost color");
@@ -762,17 +719,47 @@ test("inserts and manages chart sheet objects in a real browser", async () => {
     await setCellInputFromStore(view, 0, 4, "Forecast");
     await setCellInputFromStore(view, 1, 4, "12");
     await setCellInputFromStore(view, 2, 4, "18");
-    await view.click('[data-testid="chart-editor-edit-data"]');
+    // Rename a series in place: applies immediately on Enter.
+    await view.click('[data-testid="chart-editor-series-toggle-1"]');
+    await setTextInputByTestId(view, "chart-editor-series-name-1", "Expenses");
+    await pressKey(view, "Enter");
     await waitForExpression(
       view,
-      `String(!!document.querySelector('[data-testid="chart-editor-data-dialog"]'))`,
+      `(() => {
+        const raw = localStorage.getItem('msheet-data');
+        if (!raw) return '';
+
+        return JSON.stringify(JSON.parse(raw).sheetObjects?.['sheet-object-1']?.chart?.series ?? null);
+      })()`,
+      JSON.stringify([
+        { color: "#4285f4", sourceIndex: 0 },
+        { color: "#ea4335", name: "Expenses", sourceIndex: 1 },
+      ]),
+    );
+
+    // Reorder applies immediately.
+    await view.click('[data-testid="chart-editor-series-up-1"]');
+    await waitForExpression(
+      view,
+      `(() => {
+        const raw = localStorage.getItem('msheet-data');
+        if (!raw) return '';
+
+        return JSON.stringify(JSON.parse(raw).sheetObjects?.['sheet-object-1']?.chart?.series ?? null);
+      })()`,
+      JSON.stringify([
+        { color: "#ea4335", name: "Expenses", sourceIndex: 1 },
+        { color: "#4285f4", sourceIndex: 0 },
+      ]),
+    );
+
+    // Pick X-axis labels from the grid; the range applies on pointer release.
+    await view.click('[data-testid="chart-editor-category-pick"]');
+    await waitForExpression(
+      view,
+      `document.querySelector('[data-testid="chart-editor-category-range-input"]')?.getAttribute('data-picking') ?? ''`,
       "true",
     );
-    await view.click('[data-testid="chart-editor-data-series-select-1"]');
-    await view.click('[data-testid="chart-editor-series-name-mode-text"]');
-    await setTextInputByTestId(view, "chart-editor-data-series-name-1", "Expenses");
-    await view.click('[data-testid="chart-editor-data-series-up-1"]');
-    await view.click('[data-testid="chart-editor-category-change"]');
     await setSelection(view, 1, 3, 2, 3);
     await waitForExpression(
       view,
@@ -782,34 +769,53 @@ test("inserts and manages chart sheet objects in a real browser", async () => {
       })()`,
       "D2:D3",
     );
-    await view.click('[data-testid="chart-editor-data-series-add"]');
-    await view.click('[data-testid="chart-editor-series-name-mode-cell"]');
-    await view.click('[data-testid="chart-editor-series-name-range-change"]');
-    await setSelection(view, 0, 4, 0, 4);
-    await waitForExpression(
-      view,
-      `(() => {
-        const input = document.querySelector('[data-testid="chart-editor-series-name-range"]');
-        return input instanceof HTMLInputElement ? input.value : '';
-      })()`,
-      "E1",
-    );
-    await view.click('[data-testid="chart-editor-series-values-range-change"]');
-    await setSelection(view, 1, 4, 2, 4);
-    await waitForExpression(
-      view,
-      `(() => {
-        const input = document.querySelector('[data-testid="chart-editor-series-values-range"]');
-        return input instanceof HTMLInputElement ? input.value : '';
-      })()`,
-      "E2:E3",
-    );
     await waitForExpression(
       view,
       `document.querySelector('[data-testid="chart-category-sheet-object-1-0"]')?.textContent?.trim() ?? ''`,
       "Jan",
     );
-    await view.click('[data-testid="chart-editor-data-save"]');
+    await releasePointer(view);
+    await waitForExpression(
+      view,
+      `(() => {
+        const raw = localStorage.getItem('msheet-data');
+        if (!raw) return '';
+        const chart = JSON.parse(raw).sheetObjects?.['sheet-object-1']?.chart;
+        return JSON.stringify(chart?.categorySource ?? null);
+      })()`,
+      JSON.stringify({
+        range: { start: { row: 1, col: 3 }, end: { row: 2, col: 3 } },
+        sheetId: "sheet_1",
+      }),
+    );
+
+    // Add a series: values picking arms automatically and applies on release.
+    await view.click('[data-testid="chart-editor-series-add"]');
+    await waitForExpression(
+      view,
+      `String(!!document.querySelector('[data-testid="chart-editor-series-row-new"]'))`,
+      "true",
+    );
+    await setSelection(view, 1, 4, 2, 4);
+    await waitForExpression(
+      view,
+      `(() => {
+        const input = document.querySelector('[data-testid="chart-editor-series-values-new"]');
+        return input instanceof HTMLInputElement ? input.value : '';
+      })()`,
+      "E2:E3",
+    );
+    await releasePointer(view);
+    await waitForExpression(
+      view,
+      `String(!!document.querySelector('[data-testid="chart-editor-series-row-new"]'))`,
+      "false",
+    );
+
+    // Link the new series name to a cell.
+    await view.click('[data-testid="chart-editor-series-name-pick-2"]');
+    await setSelection(view, 0, 4, 0, 4);
+    await releasePointer(view);
     await waitForExpression(
       view,
       `(() => {
@@ -858,44 +864,17 @@ test("inserts and manages chart sheet objects in a real browser", async () => {
       "18",
     );
 
-    await waitForExpression(
-      view,
-      `(() => {
-        const input = document.querySelector('[data-testid="chart-editor-source-range-input"]');
-        return input instanceof HTMLInputElement ? String(input.readOnly) : '';
-      })()`,
-      "true",
-    );
-    await view.click('[data-testid="chart-editor-source-change"]');
-    await waitForExpression(
-      view,
-      `String(!!document.querySelector('[data-testid="chart-editor-source-dialog"]'))`,
-      "true",
-    );
-    await dragSourceRangeDialog(view, 80, 40);
-    await waitForExpression(
-      view,
-      `(() => {
-        const start = window.__msheetSourceDialogDragStart;
-        const dialog = document.querySelector('[data-testid="chart-editor-source-dialog"]');
-        if (!start || !(dialog instanceof HTMLElement)) return '';
-
-        const rect = dialog.getBoundingClientRect();
-        return String(Math.round(rect.left - start.left))
-          + ','
-          + String(Math.round(rect.top - start.top));
-      })()`,
-      "80,40",
-    );
-    await setTextInputByTestId(view, "chart-editor-source-picker-input", "A1; B1");
+    // The data range is edited directly in the panel: invalid text errors inline,
+    // valid text applies on Enter.
+    await setTextInputByTestId(view, "chart-editor-source-range-input", "A1; B1");
     await pressKey(view, "Enter");
     await waitForExpression(
       view,
-      `document.querySelector('[data-testid="chart-editor-source-picker-input"]')?.getAttribute('aria-invalid') ?? ''`,
+      `document.querySelector('[data-testid="chart-editor-source-range-input"]')?.getAttribute('aria-invalid') ?? ''`,
       "true",
     );
-    await setTextInputByTestId(view, "chart-editor-source-picker-input", "A1:B3");
-    await view.click('[data-testid="chart-editor-source-save"]');
+    await setTextInputByTestId(view, "chart-editor-source-range-input", "A1:B3");
+    await pressKey(view, "Enter");
     await waitForExpression(
       view,
       `(() => {
@@ -951,10 +930,11 @@ test("inserts and manages chart sheet objects in a real browser", async () => {
       "rows",
     );
 
-    await view.click('[data-testid="chart-editor-source-change"]');
+    // Arm source picking, preview a grid selection, then cancel with Escape.
+    await view.click('[data-testid="chart-editor-source-pick"]');
     await waitForExpression(
       view,
-      `document.querySelector('[data-testid="chart-editor-source-picker-input"]')?.getAttribute('data-source-active') ?? ''`,
+      `document.querySelector('[data-testid="chart-editor-source-range-input"]')?.getAttribute('data-picking') ?? ''`,
       "true",
     );
     await view.evaluate(`new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))`);
@@ -962,7 +942,7 @@ test("inserts and manages chart sheet objects in a real browser", async () => {
     await waitForExpression(
       view,
       `(() => {
-        const input = document.querySelector('[data-testid="chart-editor-source-picker-input"]');
+        const input = document.querySelector('[data-testid="chart-editor-source-range-input"]');
         return input instanceof HTMLInputElement ? input.value : '';
       })()`,
       "A1:C2",
@@ -986,7 +966,7 @@ test("inserts and manages chart sheet objects in a real browser", async () => {
         end: { row: 2, col: 1 },
       }),
     );
-    await view.click('[data-testid="chart-editor-source-cancel"]');
+    await pressKey(view, "Escape");
     await waitForExpression(
       view,
       `(() => {
@@ -996,10 +976,11 @@ test("inserts and manages chart sheet objects in a real browser", async () => {
       "A1:B3",
     );
 
-    await view.click('[data-testid="chart-editor-source-change"]');
+    // Pick again and apply by releasing the pointer.
+    await view.click('[data-testid="chart-editor-source-pick"]');
     await waitForExpression(
       view,
-      `document.querySelector('[data-testid="chart-editor-source-picker-input"]')?.getAttribute('data-source-active') ?? ''`,
+      `document.querySelector('[data-testid="chart-editor-source-range-input"]')?.getAttribute('data-picking') ?? ''`,
       "true",
     );
     await view.evaluate(`new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))`);
@@ -1008,12 +989,12 @@ test("inserts and manages chart sheet objects in a real browser", async () => {
     await waitForExpression(
       view,
       `(() => {
-        const input = document.querySelector('[data-testid="chart-editor-source-picker-input"]');
+        const input = document.querySelector('[data-testid="chart-editor-source-range-input"]');
         return input instanceof HTMLInputElement ? input.value : '';
       })()`,
       "A1:C2",
     );
-    await view.click('[data-testid="chart-editor-source-save"]');
+    await releasePointer(view);
     await waitForExpression(
       view,
       `document.querySelector('[data-testid="chart-category-sheet-object-1-1"]')?.textContent ?? ''`,

@@ -4,10 +4,9 @@ import {
   useState,
 } from "react";
 import type {
-  CSSProperties,
-  KeyboardEvent,
+  FocusEvent,
+  KeyboardEvent as ReactKeyboardEvent,
   MouseEvent,
-  PointerEvent,
   ReactNode,
 } from "react";
 import type {
@@ -19,50 +18,47 @@ import type {
   SpreadsheetChartEditorSeriesReadModel,
 } from "./spreadsheet-ui-session";
 import { ColorPickerButton } from "./ColorPickerButton";
-import { AddIcon, DeleteIcon, MoveDownIcon, MoveUpIcon } from "./icons";
+import {
+  AddIcon,
+  CheckIcon,
+  ChevronDownIcon,
+  ChevronRightIcon,
+  DeleteIcon,
+  MoveDownIcon,
+  MoveUpIcon,
+  RangeSelectIcon,
+} from "./icons";
 import { useChartEditorModel } from "./use-chart-editor-model";
 import { useGridFocusReturn } from "./use-grid-focus-return";
 import { useUiStrings } from "./ui-i18n";
 
 const ORIENTATION_OPTIONS: readonly ChartSourceOrientation[] = ["columns", "rows"];
-const DIALOG_MARGIN = 8;
 
-interface SourceDialogPosition {
-  left: number;
-  top: number;
+type RangeEditTarget =
+  | { kind: "source" }
+  | { kind: "category" }
+  | { kind: "values"; seriesIndex: number | "new" }
+  | { kind: "nameCell"; seriesIndex: number };
+
+interface RangeEdit {
+  invalid: boolean;
+  pickedSheetId: string | null;
+  picking: boolean;
+  target: RangeEditTarget;
+  text: string;
 }
 
-interface SourceDialogDragState {
-  height: number;
-  offsetX: number;
-  offsetY: number;
-  pointerId: number;
-  width: number;
-}
-
-interface ChartSeriesDraft {
+interface PendingSeries {
   color: string;
-  draftId: string;
   name: string;
-  nameMode: "cell" | "text";
-  nameOverride?: string;
-  nameRangeText: string;
-  nameSheetId: string;
-  nameSourceOverridden: boolean;
-  sourceIndex: number | null;
-  valuesRangeText: string;
-  valuesSheetId: string;
-  valuesSourceOverridden: boolean;
+  valuesText: string;
 }
 
-interface ChartDataRangePicker {
-  draftId?: string;
-  kind: "category" | "name" | "values";
-}
-
-interface ChartSeriesInvalidState {
-  draftId: string;
-  field: "name" | "values";
+function targetsEqual(a: RangeEditTarget, b: RangeEditTarget): boolean {
+  if (a.kind !== b.kind) return false;
+  if (a.kind === "values" && b.kind === "values") return a.seriesIndex === b.seriesIndex;
+  if (a.kind === "nameCell" && b.kind === "nameCell") return a.seriesIndex === b.seriesIndex;
+  return true;
 }
 
 function getOrientationButtonClass(active: boolean): string {
@@ -80,358 +76,439 @@ export function ChartEditorPanel() {
   const [lastViewModel, setLastViewModel] =
     useState<SpreadsheetChartEditorReadModel | null>(null);
   const [titleDraft, setTitleDraft] = useState("");
-  const [sourceDraft, setSourceDraft] = useState("");
-  const [sourcePickerOpen, setSourcePickerOpen] = useState(false);
-  const [sourceInvalid, setSourceInvalid] = useState(false);
-  const [rangePicking, setRangePicking] = useState(false);
-  const [dataEditorOpen, setDataEditorOpen] = useState(false);
-  const [seriesDraft, setSeriesDraft] = useState<ChartSeriesDraft[]>([]);
-  const [selectedSeriesDraftId, setSelectedSeriesDraftId] = useState<string | null>(null);
-  const [dataRangePicker, setDataRangePicker] = useState<ChartDataRangePicker | null>(null);
-  const [seriesInvalid, setSeriesInvalid] = useState<ChartSeriesInvalidState | null>(null);
-  const [categoryDraft, setCategoryDraft] = useState("");
-  const [categoryInvalid, setCategoryInvalid] = useState(false);
+  const [rangeEdit, setRangeEdit] = useState<RangeEdit | null>(null);
+  const [nameDraft, setNameDraft] = useState<{ seriesIndex: number; text: string } | null>(null);
+  const [pending, setPending] = useState<PendingSeries | null>(null);
+  const [expandedSeries, setExpandedSeries] = useState<number | "new" | null>(null);
   const selectionBaselineRef = useRef<string | null>(null);
-  const nextDraftIdRef = useRef(1);
-  const activeViewModel = viewModel ?? (sourcePickerOpen || dataEditorOpen ? lastViewModel : null);
+  const pickDirtyRef = useRef(false);
+  const commitPickedRef = useRef<(() => void) | null>(null);
+  const cancelRangeEditRef = useRef<(() => void) | null>(null);
+  const lastPickCommitRef = useRef<{ targetKey: string; time: number } | null>(null);
+  const activeViewModel = viewModel ?? (rangeEdit ? lastViewModel : null);
 
   useEffect(() => {
     if (!viewModel) return;
     setLastViewModel(viewModel);
     setTitleDraft(viewModel.title);
-    if (!sourcePickerOpen && !dataEditorOpen) {
-      setSourceDraft(viewModel.sourceRangeText);
-      setSourceInvalid(false);
-    }
-  }, [
-    dataEditorOpen,
-    sourcePickerOpen,
-    viewModel,
-  ]);
+  }, [viewModel]);
 
+  // Highlight the range being edited (dashed) or the chart's source range (solid).
   useEffect(() => {
-    if (!activeViewModel?.sourceSheetId) {
+    if (!activeViewModel) {
       actions.clearSourceHighlight();
       return undefined;
     }
 
-    const pickerDraft = dataRangePicker?.draftId
-      ? seriesDraft.find((series) => series.draftId === dataRangePicker.draftId)
-      : undefined;
-    const dataPickerText = dataRangePicker?.kind === "category"
-      ? categoryDraft
-      : dataRangePicker?.kind === "name"
-        ? pickerDraft?.nameRangeText ?? ""
-        : pickerDraft?.valuesRangeText ?? "";
-    const draftRange = actions.parseSourceRangeText(
-      dataRangePicker ? dataPickerText : sourceDraft,
-    );
-    const pickingRange = sourcePickerOpen || Boolean(dataRangePicker);
-    const highlightRange = pickingRange ? draftRange : activeViewModel.sourceRange;
-    const lineStyle = pickingRange ? "dashed" : "solid";
+    const editing = rangeEdit !== null;
+    const highlightRange = editing
+      ? actions.parseSourceRangeText(rangeEdit.text)
+      : activeViewModel.sourceRange;
+    const sheetId = (editing ? rangeEdit.pickedSheetId : null)
+      ?? activeViewModel.sourceSheetId
+      ?? (editing ? activeViewModel.activeSheetId : null);
+    if (!sheetId) {
+      actions.clearSourceHighlight();
+      return undefined;
+    }
+
     actions.setSourceHighlight(
-      activeViewModel.sourceSheetId,
+      sheetId,
       highlightRange,
-      lineStyle,
-      pickingRange,
+      editing ? "dashed" : "solid",
+      editing,
     );
     return () => {
       actions.clearSourceHighlight();
     };
-  }, [
-    actions,
-    activeViewModel?.sourceRange,
-    activeViewModel?.sourceSheetId,
-    categoryDraft,
-    dataRangePicker,
-    dataEditorOpen,
-    seriesDraft,
-    sourcePickerOpen,
-    sourceDraft,
-  ]);
+  }, [actions, activeViewModel, rangeEdit]);
 
+  // While picking, mirror the live grid selection into the edited field.
   useEffect(() => {
-    if ((!sourcePickerOpen && !dataRangePicker) || !activeViewModel) return;
+    if (!rangeEdit?.picking || !activeViewModel) return;
     if (selection.activeSheetId !== activeViewModel.activeSheetId) return;
     if (selection.selectionRanges.length !== 1) return;
 
     const selectionKey = getSelectionSnapshotKey(selection.activeSheetId, selection.selectionRanges);
     if (selectionBaselineRef.current === selectionKey) return;
     selectionBaselineRef.current = selectionKey;
+    pickDirtyRef.current = true;
 
     const range = selection.selectionRanges[0];
     if (!range) return;
 
-    if (dataRangePicker) {
-      const text = actions.formatSourceRange(range);
-      if (dataRangePicker.kind === "category") {
-        setCategoryDraft(text);
-        setCategoryInvalid(false);
-      } else if (dataRangePicker.draftId) {
-        setSeriesDraft((current) => current.map((series) => (
-          series.draftId === dataRangePicker.draftId
-            ? dataRangePicker.kind === "name"
-              ? {
-                  ...series,
-                  nameRangeText: text,
-                  nameSheetId: selection.activeSheetId,
-                  nameSourceOverridden: true,
-                }
-              : {
-                  ...series,
-                  valuesRangeText: text,
-                  valuesSheetId: selection.activeSheetId,
-                  valuesSourceOverridden: true,
-                }
-            : series
-        )));
-        setSeriesInvalid(null);
-      }
-    } else {
-      setRangePicking(true);
-      setSourceDraft(actions.formatSourceRange(range));
-      setSourceInvalid(false);
-    }
+    const text = actions.formatSourceRange(range);
+    setRangeEdit((current) => (
+      current?.picking && (current.text !== text || current.pickedSheetId !== selection.activeSheetId)
+        ? { ...current, invalid: false, pickedSheetId: selection.activeSheetId, text }
+        : current
+    ));
   }, [
     actions,
-    activeViewModel?.activeSheetId,
-    dataRangePicker,
+    activeViewModel,
+    rangeEdit?.picking,
     selection,
-    sourcePickerOpen,
   ]);
 
+  // A pointer release after the grid selection changed applies the picked range.
+  useEffect(() => {
+    if (!rangeEdit?.picking) return undefined;
+
+    const handlePointerUp = () => commitPickedRef.current?.();
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") cancelRangeEditRef.current?.();
+    };
+    document.addEventListener("pointerup", handlePointerUp);
+    document.addEventListener("mouseup", handlePointerUp);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("pointerup", handlePointerUp);
+      document.removeEventListener("mouseup", handlePointerUp);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [rangeEdit?.picking]);
+
   if (!activeViewModel) return null;
+
+  const buildSeriesSpecs = (model: SpreadsheetChartEditorReadModel): ChartSeriesSpec[] =>
+    model.series.map((series) => {
+      const spec: ChartSeriesSpec = { color: series.color };
+      if (series.nameSourceOverridden) {
+        const nameRange = actions.parseSourceRangeText(series.nameRangeText);
+        if (nameRange) {
+          spec.nameSource = { cell: { ...nameRange.start }, sheetId: series.nameSheetId };
+        }
+      } else if (series.nameOverride) {
+        spec.name = series.nameOverride;
+      }
+      if (series.sourceIndex !== null && !series.valuesSourceOverridden) {
+        spec.sourceIndex = series.sourceIndex;
+      } else {
+        const valuesRange = actions.parseSourceRangeText(series.valuesRangeText);
+        if (valuesRange) {
+          spec.valuesSource = { range: valuesRange, sheetId: series.valuesSheetId };
+        }
+      }
+      return spec;
+    });
+
+  const dispatchSeriesSpecs = (
+    specs: ChartSeriesSpec[],
+    categoryRange: SelectionRange | undefined,
+  ): boolean => actions.setDataConfiguration(activeViewModel.objectId, specs, categoryRange);
+  const currentCategoryRange = (): SelectionRange | undefined =>
+    activeViewModel.categoryRange ?? undefined;
+
+  const modelRangeText = (target: RangeEditTarget): string => {
+    switch (target.kind) {
+      case "source":
+        return activeViewModel.sourceRangeText;
+      case "category":
+        return activeViewModel.categoryRangeText;
+      case "values":
+        return target.seriesIndex === "new"
+          ? pending?.valuesText ?? ""
+          : activeViewModel.series[target.seriesIndex]?.valuesRangeText ?? "";
+      case "nameCell":
+        return activeViewModel.series[target.seriesIndex]?.nameRangeText ?? "";
+    }
+  };
+
+  const commitRangeEdit = (edit: RangeEdit): boolean => {
+    const fail = () => {
+      setRangeEdit({ ...edit, invalid: true });
+      return false;
+    };
+    const succeed = () => {
+      selectionBaselineRef.current = null;
+      pickDirtyRef.current = false;
+      setRangeEdit(null);
+      return true;
+    };
+
+    const raw = edit.text.trim();
+    switch (edit.target.kind) {
+      case "source": {
+        const range = actions.parseSourceRangeText(raw);
+        if (!range) return fail();
+        return actions.setSourceRange(activeViewModel.objectId, range) ? succeed() : fail();
+      }
+      case "category": {
+        if (!raw) {
+          return dispatchSeriesSpecs(buildSeriesSpecs(activeViewModel), undefined)
+            ? succeed()
+            : fail();
+        }
+        const range = actions.parseSourceRangeText(raw);
+        if (!range || !isOneDimensionalRange(range, activeViewModel.categoryCount)) return fail();
+        return dispatchSeriesSpecs(buildSeriesSpecs(activeViewModel), range) ? succeed() : fail();
+      }
+      case "values": {
+        const range = actions.parseSourceRangeText(raw);
+        if (!range || !isOneDimensionalRange(range, activeViewModel.categoryCount)) return fail();
+        const specs = buildSeriesSpecs(activeViewModel);
+        if (edit.target.seriesIndex === "new") {
+          const spec: ChartSeriesSpec = {
+            color: pending?.color ?? activeViewModel.seriesColorPalette[0] ?? "#4285f4",
+            valuesSource: {
+              range,
+              sheetId: edit.pickedSheetId
+                ?? activeViewModel.sourceSheetId
+                ?? activeViewModel.activeSheetId,
+            },
+          };
+          const name = pending?.name.trim();
+          if (name) spec.name = name;
+          specs.push(spec);
+          if (!dispatchSeriesSpecs(specs, currentCategoryRange())) return fail();
+          setPending(null);
+          setExpandedSeries(activeViewModel.series.length);
+          return succeed();
+        }
+        const existing = activeViewModel.series[edit.target.seriesIndex];
+        if (!existing) return fail();
+        const spec = { ...specs[edit.target.seriesIndex] };
+        delete spec.sourceIndex;
+        spec.valuesSource = {
+          range,
+          sheetId: edit.pickedSheetId ?? existing.valuesSheetId,
+        };
+        specs[edit.target.seriesIndex] = spec;
+        return dispatchSeriesSpecs(specs, currentCategoryRange()) ? succeed() : fail();
+      }
+      case "nameCell": {
+        const range = actions.parseSourceRangeText(raw);
+        if (!range) return fail();
+        const existing = activeViewModel.series[edit.target.seriesIndex];
+        if (!existing) return fail();
+        const specs = buildSeriesSpecs(activeViewModel);
+        const spec = { ...specs[edit.target.seriesIndex] };
+        delete spec.name;
+        spec.nameSource = {
+          cell: { ...range.start },
+          sheetId: edit.pickedSheetId ?? existing.nameSheetId,
+        };
+        specs[edit.target.seriesIndex] = spec;
+        return dispatchSeriesSpecs(specs, currentCategoryRange()) ? succeed() : fail();
+      }
+    }
+  };
+
+  const cancelRangeEdit = () => {
+    selectionBaselineRef.current = null;
+    pickDirtyRef.current = false;
+    setRangeEdit(null);
+    if (!viewModel && lastViewModel) {
+      actions.selectObject(lastViewModel.objectId);
+    }
+  };
+
+  const startRangeEdit = (target: RangeEditTarget, picking: boolean) => {
+    if (rangeEdit && !targetsEqual(rangeEdit.target, target)
+      && rangeEdit.text !== modelRangeText(rangeEdit.target)) {
+      commitRangeEdit(rangeEdit);
+    }
+    setLastViewModel(activeViewModel);
+    selectionBaselineRef.current = getSelectionSnapshotKey(
+      selection.activeSheetId,
+      selection.selectionRanges,
+    );
+    pickDirtyRef.current = false;
+    setRangeEdit({
+      invalid: false,
+      pickedSheetId: null,
+      picking,
+      target,
+      text: modelRangeText(target),
+    });
+  };
+
+  const togglePicking = (target: RangeEditTarget) => {
+    if (rangeEdit && targetsEqual(rangeEdit.target, target)) {
+      if (rangeEdit.picking) {
+        if (rangeEdit.text !== modelRangeText(target)) {
+          commitRangeEdit(rangeEdit);
+        } else {
+          cancelRangeEdit();
+        }
+        return;
+      }
+      selectionBaselineRef.current = getSelectionSnapshotKey(
+        selection.activeSheetId,
+        selection.selectionRanges,
+      );
+      pickDirtyRef.current = false;
+      setRangeEdit({ ...rangeEdit, picking: true });
+      return;
+    }
+    const lastCommit = lastPickCommitRef.current;
+    if (
+      lastCommit
+      && lastCommit.targetKey === JSON.stringify(target)
+      && Date.now() - lastCommit.time < 500
+    ) {
+      lastPickCommitRef.current = null;
+      return;
+    }
+    startRangeEdit(target, true);
+  };
+
+  const changeRangeText = (target: RangeEditTarget, text: string) => {
+    setRangeEdit((current) => (
+      current && targetsEqual(current.target, target)
+        ? { ...current, invalid: false, text }
+        : { invalid: false, pickedSheetId: null, picking: false, target, text }
+    ));
+    if (target.kind === "values" && target.seriesIndex === "new") {
+      setPending((current) => (current ? { ...current, valuesText: text } : current));
+    }
+  };
+
+  const getRangeEditFor = (target: RangeEditTarget): RangeEdit | null =>
+    rangeEdit && targetsEqual(rangeEdit.target, target) ? rangeEdit : null;
+
+  const handleRangeBlur = (target: RangeEditTarget) => {
+    const edit = getRangeEditFor(target);
+    if (!edit || edit.picking) return;
+    if (edit.text !== modelRangeText(target)) {
+      commitRangeEdit(edit);
+    } else {
+      cancelRangeEdit();
+    }
+  };
+
+  commitPickedRef.current = () => {
+    if (!rangeEdit?.picking) return;
+    const snapshot = actions.getCurrentSelection();
+    if (snapshot.activeSheetId !== activeViewModel.activeSheetId) return;
+    if (snapshot.selectionRanges.length !== 1) return;
+    const selectionKey = getSelectionSnapshotKey(snapshot.activeSheetId, snapshot.selectionRanges);
+    if (!pickDirtyRef.current && selectionBaselineRef.current === selectionKey) return;
+    const range = snapshot.selectionRanges[0];
+    if (!range) return;
+    selectionBaselineRef.current = selectionKey;
+    pickDirtyRef.current = false;
+    if (commitRangeEdit({
+      ...rangeEdit,
+      pickedSheetId: snapshot.activeSheetId,
+      text: actions.formatSourceRange(range),
+    })) {
+      // The release may also be a click on this field's pick button; remember
+      // the commit so that click doesn't immediately re-arm picking.
+      lastPickCommitRef.current = {
+        targetKey: JSON.stringify(rangeEdit.target),
+        time: Date.now(),
+      };
+    }
+  };
+  cancelRangeEditRef.current = cancelRangeEdit;
 
   const commitTitle = () => {
     if (titleDraft !== activeViewModel.title) {
       actions.setTitle(activeViewModel.objectId, titleDraft);
     }
   };
-  const finishSourcePicker = () => {
-    selectionBaselineRef.current = null;
-    setRangePicking(false);
-    setSourcePickerOpen(false);
-    setSourceInvalid(false);
-  };
-  const saveSourceRange = () => {
-    const range = actions.parseSourceRangeText(sourceDraft);
-    if (!range) {
-      setSourceInvalid(true);
-      return false;
-    }
-
-    const applied = actions.setSourceRange(activeViewModel.objectId, range);
-    if (applied) {
-      actions.selectObject(activeViewModel.objectId);
-      setSourceDraft(actions.formatSourceRange(range));
-      finishSourcePicker();
-    }
-    return applied;
-  };
-  const cancelSourceRange = () => {
-    actions.selectObject(activeViewModel.objectId);
-    setSourceDraft(activeViewModel.sourceRangeText);
-    finishSourcePicker();
+  const handleTitleKeyDown = (event: ReactKeyboardEvent<HTMLInputElement>) => {
+    if (event.key !== "Enter") return;
+    event.preventDefault();
+    commitTitle();
   };
   const closePanel = (event: MouseEvent<HTMLButtonElement>) => {
     actions.clearSourceHighlight();
     actions.close();
     returnFocusToGrid(event.currentTarget);
   };
-  const handleTitleKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
-    if (event.key !== "Enter") return;
-    event.preventDefault();
-    commitTitle();
-  };
-  const handleSourceRangeKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
-    if (event.key === "Enter") {
-      event.preventDefault();
-      if (saveSourceRange()) {
-        event.currentTarget.blur();
-      }
-      return;
-    }
 
-    if (event.key === "Escape") {
-      event.preventDefault();
-      cancelSourceRange();
-    }
-  };
-  const sourceRangeInputClass = `h-8 rounded-md border px-2 text-[13px] text-gray-900 outline-none focus:ring-2 ${
-    sourceInvalid
-      ? "border-red-400 focus:border-red-500 focus:ring-red-100"
-      : sourcePickerOpen || rangePicking
-        ? "border-blue-500 focus:border-blue-600 focus:ring-blue-600/20"
-        : "border-gray-300 focus:border-blue-600 focus:ring-blue-600/20"
-  }`;
-  const openSourcePicker = () => {
-    setLastViewModel(activeViewModel);
-    setSourceDraft(activeViewModel.sourceRangeText);
-    selectionBaselineRef.current = getSelectionSnapshotKey(
-      selection.activeSheetId,
-      selection.selectionRanges,
-    );
-    setSourcePickerOpen(true);
-    setRangePicking(false);
-    setSourceInvalid(false);
-  };
-  const openDataEditor = () => {
-    setLastViewModel(activeViewModel);
-    nextDraftIdRef.current = 1;
-    const drafts = activeViewModel.series.map((series) => ({
-      color: series.color,
-      draftId: `series-${nextDraftIdRef.current++}`,
-      name: series.name,
-      nameMode: series.nameMode,
-      nameOverride: series.nameOverride,
-      nameRangeText: series.nameRangeText,
-      nameSheetId: series.nameSheetId,
-      nameSourceOverridden: series.nameSourceOverridden,
-      sourceIndex: series.sourceIndex,
-      valuesRangeText: series.valuesRangeText,
-      valuesSheetId: series.valuesSheetId,
-      valuesSourceOverridden: series.valuesSourceOverridden,
-    }));
-    setSeriesDraft(drafts);
-    setSelectedSeriesDraftId(drafts[0]?.draftId ?? null);
-    setCategoryDraft(activeViewModel.categoryRangeText);
-    setCategoryInvalid(false);
-    setDataRangePicker(null);
-    setSeriesInvalid(null);
-    setDataEditorOpen(true);
-  };
-  const finishDataEditor = () => {
-    selectionBaselineRef.current = null;
-    setDataRangePicker(null);
-    setCategoryInvalid(false);
-    setSeriesInvalid(null);
-    setDataEditorOpen(false);
-  };
-  const cancelDataEditor = () => {
-    actions.selectObject(activeViewModel.objectId);
-    finishDataEditor();
-  };
-  const saveDataEditor = () => {
-    const categoryRange = categoryDraft
-      ? actions.parseSourceRangeText(categoryDraft)
-      : undefined;
-    if (
-      categoryDraft
-      && (!categoryRange || !isOneDimensionalRange(categoryRange, activeViewModel.categoryCount))
-    ) {
-      setCategoryInvalid(true);
-      return;
-    }
-    const nextSeries: ChartSeriesSpec[] = [];
-    for (const series of seriesDraft) {
-      const spec: ChartSeriesSpec = { color: series.color };
-      if (series.nameMode === "cell") {
-        const nameRange = actions.parseSourceRangeText(series.nameRangeText);
-        if (!nameRange || !isSingleCellRange(nameRange)) {
-          setSelectedSeriesDraftId(series.draftId);
-          setSeriesInvalid({ draftId: series.draftId, field: "name" });
-          return;
-        }
-        if (series.nameSourceOverridden) {
-          spec.nameSource = {
-            cell: { ...nameRange.start },
-            sheetId: series.nameSheetId,
-          };
-        }
-      } else if (series.name.trim()) {
-        spec.name = series.name.trim();
-      }
-
-      if (series.sourceIndex !== null && !series.valuesSourceOverridden) {
-        spec.sourceIndex = series.sourceIndex;
-      } else {
-        const valuesRange = actions.parseSourceRangeText(series.valuesRangeText);
-        if (!valuesRange || !isOneDimensionalRange(valuesRange, activeViewModel.categoryCount)) {
-          setSelectedSeriesDraftId(series.draftId);
-          setSeriesInvalid({ draftId: series.draftId, field: "values" });
-          return;
-        }
-        spec.valuesSource = {
-          range: valuesRange,
-          sheetId: series.valuesSheetId,
-        };
-      }
-      nextSeries.push(spec);
-    }
-    const applied = actions.setDataConfiguration(
-      activeViewModel.objectId,
-      nextSeries,
-      categoryRange ?? undefined,
-    );
-    if (!applied) {
-      setSeriesInvalid({ draftId: seriesDraft[0]?.draftId ?? "", field: "values" });
-      return;
-    }
-    actions.selectObject(activeViewModel.objectId);
-    finishDataEditor();
-  };
   const moveSeries = (index: number, direction: -1 | 1) => {
     const target = index + direction;
-    if (target < 0 || target >= seriesDraft.length) return;
-    setSeriesDraft((current) => {
-      const next = [...current];
-      [next[index], next[target]] = [next[target]!, next[index]!];
-      return next;
-    });
+    if (target < 0 || target >= activeViewModel.series.length) return;
+    const specs = buildSeriesSpecs(activeViewModel);
+    [specs[index], specs[target]] = [specs[target]!, specs[index]!];
+    if (dispatchSeriesSpecs(specs, currentCategoryRange()) && expandedSeries === index) {
+      setExpandedSeries(target);
+    }
   };
   const removeSeries = (index: number) => {
-    if (seriesDraft.length <= 1) return;
-    setSeriesDraft((current) => {
-      const removed = current[index];
-      const next = current.filter((_, candidate) => candidate !== index);
-      if (removed?.draftId === selectedSeriesDraftId) {
-        setSelectedSeriesDraftId(next[Math.min(index, next.length - 1)]?.draftId ?? null);
-      }
-      return next;
-    });
+    if (activeViewModel.series.length <= 1) return;
+    const specs = buildSeriesSpecs(activeViewModel).filter((_, candidate) => candidate !== index);
+    if (dispatchSeriesSpecs(specs, currentCategoryRange()) && expandedSeries === index) {
+      setExpandedSeries(null);
+    }
+  };
+  const commitSeriesName = (index: number, text: string) => {
+    const series = activeViewModel.series[index];
+    setNameDraft(null);
+    if (!series) return;
+    const trimmed = text.trim();
+    if (trimmed === series.name) return;
+    const specs = buildSeriesSpecs(activeViewModel);
+    const spec = { ...specs[index] };
+    delete spec.nameSource;
+    if (trimmed) {
+      spec.name = trimmed;
+    } else {
+      delete spec.name;
+    }
+    specs[index] = spec;
+    dispatchSeriesSpecs(specs, currentCategoryRange());
+  };
+  const resetSeriesName = (index: number) => {
+    const specs = buildSeriesSpecs(activeViewModel);
+    const spec = { ...specs[index] };
+    delete spec.name;
+    delete spec.nameSource;
+    specs[index] = spec;
+    setNameDraft(null);
+    dispatchSeriesSpecs(specs, currentCategoryRange());
   };
   const addSeries = () => {
-    const draftId = `series-${nextDraftIdRef.current++}`;
     const color = activeViewModel.seriesColorPalette[
-      seriesDraft.length % activeViewModel.seriesColorPalette.length
+      activeViewModel.series.length % activeViewModel.seriesColorPalette.length
     ] ?? "#4285f4";
-    setSeriesDraft((current) => [...current, {
+    setPending({
       color,
-      draftId,
-      name: t("chartEditor.newSeriesName", { index: current.length + 1 }),
-      nameMode: "text",
-      nameRangeText: "",
-      nameSheetId: activeViewModel.sourceSheetId ?? activeViewModel.activeSheetId,
-      nameSourceOverridden: false,
-      sourceIndex: null,
-      valuesRangeText: "",
-      valuesSheetId: activeViewModel.sourceSheetId ?? activeViewModel.activeSheetId,
-      valuesSourceOverridden: true,
-    }]);
-    setSelectedSeriesDraftId(draftId);
-    setSeriesInvalid(null);
+      name: t("chartEditor.newSeriesName", { index: activeViewModel.series.length + 1 }),
+      valuesText: "",
+    });
+    setExpandedSeries("new");
+    startRangeEdit({ kind: "values", seriesIndex: "new" }, true);
   };
-  const startDataRangePicker = (picker: ChartDataRangePicker) => {
-    selectionBaselineRef.current = getSelectionSnapshotKey(
-      selection.activeSheetId,
-      selection.selectionRanges,
-    );
-    setDataRangePicker(picker);
-    setCategoryInvalid(false);
-    setSeriesInvalid(null);
+  const removePendingSeries = () => {
+    setPending(null);
+    if (expandedSeries === "new") setExpandedSeries(null);
+    if (rangeEdit?.target.kind === "values" && rangeEdit.target.seriesIndex === "new") {
+      cancelRangeEdit();
+    }
   };
-  const selectedSeriesDraft = seriesDraft.find((series) => (
-    series.draftId === selectedSeriesDraftId
-  )) ?? null;
+
+  const rangeFieldHandlers = (target: RangeEditTarget) => ({
+    onBlur: () => handleRangeBlur(target),
+    onChangeText: (text: string) => changeRangeText(target, text),
+    onEnter: () => {
+      const edit = getRangeEditFor(target);
+      if (edit) commitRangeEdit(edit);
+    },
+    onEscape: cancelRangeEdit,
+    onFocus: () => {
+      if (!getRangeEditFor(target)) startRangeEdit(target, false);
+    },
+    onPickToggle: () => togglePicking(target),
+  });
+
+  const sourceEdit = getRangeEditFor({ kind: "source" });
+  const categoryEdit = getRangeEditFor({ kind: "category" });
+  const invalidCountMessage = t("chartEditor.invalidSeriesValues", {
+    count: activeViewModel.categoryCount,
+  });
 
   return (
     <aside
       role="complementary"
       aria-label={t("chartEditor.title")}
       data-testid="chart-editor-panel"
-      className="flex w-[280px] shrink-0 flex-col border-l border-gray-300 bg-white"
+      className="flex w-[300px] shrink-0 flex-col border-l border-gray-300 bg-white"
     >
-      <div className="flex h-[45px] items-center justify-between border-b border-gray-200 px-4">
+      <div className="flex h-[45px] shrink-0 items-center justify-between border-b border-gray-200 px-4">
         <h2 className="text-[15px] font-semibold text-gray-900">
           {t("chartEditor.title")}
         </h2>
@@ -480,30 +557,24 @@ export function ChartEditorPanel() {
           </select>
         </label>
 
-        <label className="flex flex-col gap-1.5">
+        <div className="flex flex-col gap-1.5">
           <span className="text-[12px] font-medium text-gray-700">
             {t("chartEditor.dataRange")}
           </span>
-          <div className="flex items-center gap-2">
-            <input
-              type="text"
-              readOnly
-              aria-readonly="true"
-              className="h-8 min-w-0 flex-1 rounded-md border border-gray-300 bg-gray-50 px-2 text-[13px] text-gray-900 outline-none"
-              data-testid="chart-editor-source-range-input"
-              value={activeViewModel.sourceRangeText}
-            />
-            <button
-              type="button"
-              aria-haspopup="dialog"
-              className="h-8 rounded-md border border-gray-300 bg-white px-2.5 text-[12px] font-medium text-gray-700 hover:bg-gray-50"
-              data-testid="chart-editor-source-change"
-              onClick={openSourcePicker}
-            >
-              {t("chartEditor.changeDataRange")}
-            </button>
-          </div>
-        </label>
+          <ChartRangeField
+            ariaLabel={t("chartEditor.dataRange")}
+            errorMessage={sourceEdit?.invalid ? t("chartEditor.invalidDataRange") : null}
+            hint={sourceEdit?.picking ? t("chartEditor.pickingHint") : null}
+            inputTestId="chart-editor-source-range-input"
+            invalid={Boolean(sourceEdit?.invalid)}
+            pickLabel={t("chartEditor.pickSourceRange")}
+            pickTestId="chart-editor-source-pick"
+            picking={Boolean(sourceEdit?.picking)}
+            value={sourceEdit?.text ?? activeViewModel.sourceRangeText}
+            doneLabel={t("chartEditor.donePicking")}
+            {...rangeFieldHandlers({ kind: "source" })}
+          />
+        </div>
 
         <section className="flex flex-col gap-2" aria-label={t("chartEditor.sourceOrientation")}>
           <div className="text-[12px] font-medium text-gray-700">
@@ -535,6 +606,167 @@ export function ChartEditorPanel() {
           </div>
         </section>
 
+        {activeViewModel.series.length > 0 ? (
+          <div className="flex flex-col gap-1.5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[12px] font-medium text-gray-700">
+                {t("chartEditor.xAxisLabels")}
+              </span>
+              {activeViewModel.categoryRangeText ? (
+                <button
+                  type="button"
+                  className="shrink-0 text-[11px] font-medium text-blue-700 hover:underline"
+                  data-testid="chart-editor-category-automatic"
+                  onClick={() => dispatchSeriesSpecs(buildSeriesSpecs(activeViewModel), undefined)}
+                >
+                  {t("chartEditor.useAutomaticCategories")}
+                </button>
+              ) : null}
+            </div>
+            <ChartRangeField
+              ariaLabel={t("chartEditor.xAxisLabels")}
+              errorMessage={categoryEdit?.invalid
+                ? t("chartEditor.invalidCategoryRange", { count: activeViewModel.categoryCount })
+                : null}
+              hint={categoryEdit?.picking ? t("chartEditor.pickingHint") : null}
+              inputTestId="chart-editor-category-range-input"
+              invalid={Boolean(categoryEdit?.invalid)}
+              pickLabel={t("chartEditor.pickCategoryRange")}
+              pickTestId="chart-editor-category-pick"
+              picking={Boolean(categoryEdit?.picking)}
+              placeholder={t("chartEditor.automaticCategories")}
+              value={categoryEdit?.text ?? activeViewModel.categoryRangeText}
+              doneLabel={t("chartEditor.donePicking")}
+              {...rangeFieldHandlers({ kind: "category" })}
+            />
+          </div>
+        ) : null}
+
+        {activeViewModel.series.length > 0 || pending ? (
+          <section className="flex flex-col gap-2" aria-label={t("chartEditor.series")}>
+            <div className="flex items-center justify-between gap-2">
+              <div className="text-[12px] font-medium text-gray-700">
+                {t("chartEditor.series")}
+              </div>
+              <button
+                type="button"
+                className="flex h-7 items-center gap-1 rounded-md border border-gray-300 bg-white px-2 text-[11px] font-medium text-gray-700 hover:bg-gray-50 disabled:cursor-not-allowed disabled:text-gray-400"
+                data-testid="chart-editor-series-add"
+                disabled={pending !== null}
+                onClick={addSeries}
+              >
+                <AddIcon />
+                {t("chartEditor.addSeries")}
+              </button>
+            </div>
+            <div className="flex flex-col gap-1.5">
+              {activeViewModel.series.map((series, index) => (
+                <ChartSeriesRow
+                  key={`${series.index}:${series.name}`}
+                  expanded={expandedSeries === index}
+                  index={index}
+                  invalidCountMessage={invalidCountMessage}
+                  isFirst={index === 0}
+                  isLast={index === activeViewModel.series.length - 1}
+                  nameText={nameDraft?.seriesIndex === index ? nameDraft.text : series.name}
+                  rangeEdit={rangeEdit}
+                  removable={activeViewModel.series.length > 1}
+                  series={series}
+                  viewModel={activeViewModel}
+                  onColorChange={actions.setSeriesColor}
+                  onCommitName={(text) => commitSeriesName(index, text)}
+                  onEscapeName={() => setNameDraft(null)}
+                  onMove={(direction) => moveSeries(index, direction)}
+                  onNameChange={(text) => setNameDraft({ seriesIndex: index, text })}
+                  onRememberCustomColor={actions.rememberCustomColor}
+                  onRemove={() => removeSeries(index)}
+                  onResetName={() => resetSeriesName(index)}
+                  onToggleExpanded={() => setExpandedSeries(
+                    expandedSeries === index ? null : index,
+                  )}
+                  rangeFieldHandlers={rangeFieldHandlers}
+                  doneLabel={t("chartEditor.donePicking")}
+                  pickingHint={t("chartEditor.pickingHint")}
+                />
+              ))}
+              {pending ? (
+                <div
+                  className="rounded-md border border-blue-300 bg-blue-50/40"
+                  data-testid="chart-editor-series-row-new"
+                >
+                  <div className="flex items-center gap-1.5 px-2 py-1.5">
+                    <span
+                      className="h-3 w-3 shrink-0 rounded-[3px]"
+                      style={{ backgroundColor: pending.color }}
+                    />
+                    <span className="min-w-0 flex-1 truncate text-[12px] font-medium text-gray-800">
+                      {pending.name}
+                    </span>
+                    <ChartDataIconButton
+                      disabled={false}
+                      label={t("chartEditor.removeSeries", { series: pending.name })}
+                      onClick={removePendingSeries}
+                      testId="chart-editor-series-remove-new"
+                    >
+                      <DeleteIcon />
+                    </ChartDataIconButton>
+                  </div>
+                  <div className="flex flex-col gap-2 border-t border-blue-200 px-2 py-2">
+                    <label className="flex flex-col gap-1">
+                      <span className="text-[11px] font-medium text-gray-600">
+                        {t("chartEditor.seriesNameLabel")}
+                      </span>
+                      <input
+                        type="text"
+                        className="h-8 rounded-md border border-gray-300 bg-white px-2 text-[12px] text-gray-900 outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-600/20"
+                        data-testid="chart-editor-series-name-new"
+                        value={pending.name}
+                        onChange={(event) => {
+                          const name = event.target.value;
+                          setPending((current) => (current ? { ...current, name } : current));
+                        }}
+                      />
+                    </label>
+                    <div className="flex flex-col gap-1">
+                      <span className="text-[11px] font-medium text-gray-600">
+                        {t("chartEditor.seriesValues")}
+                      </span>
+                      <ChartRangeField
+                        ariaLabel={t("chartEditor.seriesValues")}
+                        errorMessage={rangeEdit?.invalid
+                          && rangeEdit.target.kind === "values"
+                          && rangeEdit.target.seriesIndex === "new"
+                          ? invalidCountMessage
+                          : null}
+                        hint={rangeEdit?.picking
+                          && rangeEdit.target.kind === "values"
+                          && rangeEdit.target.seriesIndex === "new"
+                          ? t("chartEditor.pickingHint")
+                          : t("chartEditor.pendingSeriesHint")}
+                        inputTestId="chart-editor-series-values-new"
+                        invalid={Boolean(rangeEdit?.invalid
+                          && rangeEdit.target.kind === "values"
+                          && rangeEdit.target.seriesIndex === "new")}
+                        pickLabel={t("chartEditor.pickSeriesValues", { series: pending.name })}
+                        pickTestId="chart-editor-series-values-pick-new"
+                        picking={Boolean(rangeEdit?.picking
+                          && rangeEdit.target.kind === "values"
+                          && rangeEdit.target.seriesIndex === "new")}
+                        value={rangeEdit?.target.kind === "values"
+                          && rangeEdit.target.seriesIndex === "new"
+                          ? rangeEdit.text
+                          : pending.valuesText}
+                        doneLabel={t("chartEditor.donePicking")}
+                        {...rangeFieldHandlers({ kind: "values", seriesIndex: "new" })}
+                      />
+                    </div>
+                  </div>
+                </div>
+              ) : null}
+            </div>
+          </section>
+        ) : null}
+
         <label className="flex items-center justify-between gap-3 text-[13px] text-gray-800">
           <span>{t("chartEditor.legend")}</span>
           <input
@@ -545,417 +777,342 @@ export function ChartEditorPanel() {
             onChange={(event) => actions.setLegendVisible(activeViewModel.objectId, event.target.checked)}
           />
         </label>
-
-        {activeViewModel.series.length > 0 ? (
-          <section className="flex flex-col gap-2" aria-label={t("chartEditor.seriesColors")}>
-            <div className="flex items-center justify-between gap-2">
-              <div className="text-[12px] font-medium text-gray-700">
-                {t("chartEditor.series")}
-              </div>
-              <button
-                type="button"
-                className="h-7 rounded-md border border-gray-300 bg-white px-2 text-[11px] font-medium text-gray-700 hover:bg-gray-50"
-                data-testid="chart-editor-edit-data"
-                onClick={openDataEditor}
-              >
-                {t("chartEditor.editData")}
-              </button>
-            </div>
-            <div className="flex flex-col gap-1">
-              {activeViewModel.series.map((series) => (
-                <ChartSeriesColorControl
-                  key={`${series.index}:${series.name}`}
-                  customColors={activeViewModel.customColors}
-                  objectId={activeViewModel.objectId}
-                  series={series}
-                  onChange={actions.setSeriesColor}
-                  onRememberCustomColor={actions.rememberCustomColor}
-                />
-              ))}
-            </div>
-          </section>
-        ) : null}
-
-        <dl className="grid grid-cols-2 gap-2 border-t border-gray-200 pt-4 text-[12px]">
-          <div>
-            <dt className="text-gray-500">{t("chartEditor.series")}</dt>
-            <dd className="mt-1 font-medium text-gray-900" data-testid="chart-editor-series-count">
-              {activeViewModel.seriesCount}
-            </dd>
-          </div>
-          <div>
-            <dt className="text-gray-500">{t("chartEditor.categories")}</dt>
-            <dd className="mt-1 font-medium text-gray-900" data-testid="chart-editor-category-count">
-              {activeViewModel.categoryCount}
-            </dd>
-          </div>
-        </dl>
       </div>
-      {sourcePickerOpen ? (
-        <MovableChartDialog
-          ariaLabel={t("chartEditor.dataRangeDialogLabel")}
-          dragHandleTestId="chart-editor-source-dialog-drag-handle"
-          maxWidthClass="max-w-[360px]"
-          testId="chart-editor-source-dialog"
-          title={t("chartEditor.dataRangeDialogLabel")}
-        >
-            <label className="flex flex-col gap-1.5">
-              <span className="text-[12px] font-medium text-gray-700">
-                {t("chartEditor.dataRange")}
-              </span>
-              <input
-                type="text"
-                aria-invalid={sourceInvalid}
-                className={sourceRangeInputClass}
-                data-range-picking={rangePicking ? "true" : "false"}
-                data-source-active={sourcePickerOpen ? "true" : "false"}
-                data-testid="chart-editor-source-picker-input"
-                value={sourceDraft}
-                onChange={(event) => {
-                  setSourceDraft(event.target.value);
-                  setSourceInvalid(false);
-                }}
-                onKeyDown={handleSourceRangeKeyDown}
-              />
-              {sourceInvalid ? (
-                <span className="text-[11px] font-medium text-red-600">
-                  {t("chartEditor.invalidDataRange")}
-                </span>
-              ) : null}
-            </label>
-            <div className="flex items-center justify-end gap-2 pt-1">
-              <button
-                type="button"
-                className="h-8 rounded-md border border-gray-300 bg-white px-3 text-[12px] font-medium text-gray-700 hover:bg-gray-50"
-                data-testid="chart-editor-source-cancel"
-                onClick={cancelSourceRange}
-              >
-                {t("chartEditor.cancelDataRange")}
-              </button>
-              <button
-                type="button"
-                className="h-8 rounded-md border border-blue-600 bg-blue-600 px-3 text-[12px] font-medium text-white hover:bg-blue-700"
-                data-testid="chart-editor-source-save"
-                onClick={saveSourceRange}
-              >
-                {t("chartEditor.saveDataRange")}
-              </button>
-            </div>
-        </MovableChartDialog>
-      ) : null}
-      {dataEditorOpen ? (
-        <MovableChartDialog
-          ariaLabel={t("chartEditor.selectDataDialogLabel")}
-          dragHandleTestId="chart-editor-data-dialog-drag-handle"
-          maxWidthClass="max-w-[680px]"
-          testId="chart-editor-data-dialog"
-          title={t("chartEditor.selectDataDialogLabel")}
-        >
-          <section className="grid min-h-[250px] grid-cols-1 gap-4 sm:grid-cols-[minmax(220px,0.9fr)_minmax(280px,1.1fr)]">
-            <div className="flex min-h-0 flex-col gap-2">
-              <div className="flex items-center justify-between gap-2">
-                <div className="text-[12px] font-medium text-gray-700">
-                  {t("chartEditor.legendEntries")}
-                </div>
-                <button
-                  type="button"
-                  className="flex h-7 items-center gap-1 rounded-md border border-gray-300 bg-white px-2 text-[11px] font-medium text-gray-700 hover:bg-gray-50"
-                  data-testid="chart-editor-data-series-add"
-                  onClick={addSeries}
-                >
-                  <AddIcon />
-                  {t("chartEditor.addSeries")}
-                </button>
-              </div>
-              <div className="flex max-h-[250px] flex-col gap-1.5 overflow-y-auto pr-1">
-                {seriesDraft.map((series, index) => {
-                  const selected = series.draftId === selectedSeriesDraftId;
-                  return (
-                    <div
-                      key={series.draftId}
-                      className={`grid min-h-10 grid-cols-[minmax(0,1fr)_auto] items-center gap-1 rounded-md border px-1.5 py-1 ${
-                        selected ? "border-blue-500 bg-blue-50" : "border-gray-200 bg-gray-50"
-                      }`}
-                      data-testid={`chart-editor-data-series-${index}`}
-                    >
-                      <button
-                        type="button"
-                        className="flex min-w-0 items-center gap-2 px-1 text-left"
-                        data-testid={`chart-editor-data-series-select-${index}`}
-                        onClick={() => {
-                          setSelectedSeriesDraftId(series.draftId);
-                          setSeriesInvalid(null);
-                        }}
-                      >
-                        <span
-                          className="h-3 w-3 shrink-0 rounded-[3px]"
-                          style={{ backgroundColor: series.color }}
-                        />
-                        <span className="truncate text-[12px] font-medium text-gray-800">
-                          {series.nameMode === "cell" && series.nameRangeText
-                            ? series.nameRangeText
-                            : series.name}
-                        </span>
-                      </button>
-                      <div className="flex items-center gap-0.5">
-                        <ChartDataIconButton
-                          disabled={index === 0}
-                          label={t("chartEditor.moveSeriesUp", { series: series.name })}
-                          onClick={() => moveSeries(index, -1)}
-                          testId={`chart-editor-data-series-up-${index}`}
-                        >
-                          <MoveUpIcon />
-                        </ChartDataIconButton>
-                        <ChartDataIconButton
-                          disabled={index === seriesDraft.length - 1}
-                          label={t("chartEditor.moveSeriesDown", { series: series.name })}
-                          onClick={() => moveSeries(index, 1)}
-                          testId={`chart-editor-data-series-down-${index}`}
-                        >
-                          <MoveDownIcon />
-                        </ChartDataIconButton>
-                        <ChartDataIconButton
-                          disabled={seriesDraft.length === 1}
-                          label={t("chartEditor.removeSeries", { series: series.name })}
-                          onClick={() => removeSeries(index)}
-                          testId={`chart-editor-data-series-remove-${index}`}
-                        >
-                          <DeleteIcon />
-                        </ChartDataIconButton>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-            {selectedSeriesDraft ? (
-              <div className="flex flex-col gap-3 border-t border-gray-200 pt-3 sm:border-l sm:border-t-0 sm:pl-4 sm:pt-0">
-                <div className="text-[12px] font-medium text-gray-700">
-                  {t("chartEditor.editSeries")}
-                </div>
-                <section className="flex flex-col gap-2">
-                  <div className="text-[11px] font-medium text-gray-600">
-                    {t("chartEditor.seriesNameLabel")}
-                  </div>
-                  <div className="flex">
-                    {(["text", "cell"] as const).map((mode) => (
-                      <button
-                        key={mode}
-                        type="button"
-                        aria-pressed={selectedSeriesDraft.nameMode === mode}
-                        className={getOrientationButtonClass(selectedSeriesDraft.nameMode === mode)}
-                        data-testid={`chart-editor-series-name-mode-${mode}`}
-                        onClick={() => {
-                          setSeriesDraft((current) => current.map((series) => (
-                            series.draftId === selectedSeriesDraft.draftId
-                              ? { ...series, nameMode: mode }
-                              : series
-                          )));
-                          setSeriesInvalid(null);
-                        }}
-                      >
-                        {mode === "text"
-                          ? t("chartEditor.seriesNameText")
-                          : t("chartEditor.seriesNameCell")}
-                      </button>
-                    ))}
-                  </div>
-                  {selectedSeriesDraft.nameMode === "text" ? (
-                    <input
-                      type="text"
-                      aria-label={t("chartEditor.seriesName", {
-                        index: seriesDraft.indexOf(selectedSeriesDraft) + 1,
-                      })}
-                      className="h-8 rounded-md border border-gray-300 bg-white px-2 text-[12px] text-gray-900 outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-600/20"
-                      data-testid={`chart-editor-data-series-name-${seriesDraft.indexOf(selectedSeriesDraft)}`}
-                      value={selectedSeriesDraft.name}
-                      onChange={(event) => {
-                        const name = event.target.value;
-                        setSeriesDraft((current) => current.map((series) => (
-                          series.draftId === selectedSeriesDraft.draftId
-                            ? { ...series, name, nameOverride: name.trim() || undefined }
-                            : series
-                        )));
-                      }}
-                    />
-                  ) : (
-                    <ChartSeriesRangeControl
-                      active={dataRangePicker?.kind === "name"
-                        && dataRangePicker.draftId === selectedSeriesDraft.draftId}
-                      invalid={seriesInvalid?.draftId === selectedSeriesDraft.draftId
-                        && seriesInvalid.field === "name"}
-                      inputTestId="chart-editor-series-name-range"
-                      label={t("chartEditor.changeSeriesNameCell")}
-                      onChange={() => startDataRangePicker({
-                        draftId: selectedSeriesDraft.draftId,
-                        kind: "name",
-                      })}
-                      value={selectedSeriesDraft.nameRangeText}
-                    />
-                  )}
-                  {seriesInvalid?.draftId === selectedSeriesDraft.draftId
-                    && seriesInvalid.field === "name" ? (
-                      <span className="text-[11px] font-medium text-red-600">
-                        {t("chartEditor.invalidSeriesNameCell")}
-                      </span>
-                    ) : null}
-                </section>
-                <section className="flex flex-col gap-2">
-                  <div className="text-[11px] font-medium text-gray-600">
-                    {t("chartEditor.seriesValues")}
-                  </div>
-                  <ChartSeriesRangeControl
-                    active={dataRangePicker?.kind === "values"
-                      && dataRangePicker.draftId === selectedSeriesDraft.draftId}
-                    invalid={seriesInvalid?.draftId === selectedSeriesDraft.draftId
-                      && seriesInvalid.field === "values"}
-                    inputTestId="chart-editor-series-values-range"
-                    label={t("chartEditor.changeSeriesValues")}
-                    onChange={() => startDataRangePicker({
-                      draftId: selectedSeriesDraft.draftId,
-                      kind: "values",
-                    })}
-                    value={selectedSeriesDraft.valuesRangeText}
-                  />
-                  {seriesInvalid?.draftId === selectedSeriesDraft.draftId
-                    && seriesInvalid.field === "values" ? (
-                    <span className="text-[11px] font-medium text-red-600">
-                      {t("chartEditor.invalidSeriesValues", {
-                        count: activeViewModel.categoryCount,
-                      })}
-                    </span>
-                  ) : dataRangePicker?.draftId === selectedSeriesDraft.draftId ? (
-                    <span className="text-[11px] text-gray-500">
-                      {t("chartEditor.pickSeriesRange")}
-                    </span>
-                  ) : null}
-                </section>
-              </div>
-            ) : null}
-          </section>
-          <section className="flex flex-col gap-2 border-t border-gray-200 pt-3">
-            <div className="text-[12px] font-medium text-gray-700">
-              {t("chartEditor.categoryAxisLabels")}
-            </div>
-            <div className="flex items-center gap-2">
-              <input
-                type="text"
-                readOnly
-                aria-invalid={categoryInvalid}
-                aria-readonly="true"
-                className={`h-8 min-w-0 flex-1 rounded-md border bg-gray-50 px-2 text-[12px] text-gray-900 outline-none ${
-                  categoryInvalid ? "border-red-400" : dataRangePicker?.kind === "category" ? "border-blue-500" : "border-gray-300"
-                }`}
-                data-testid="chart-editor-category-range-input"
-                value={categoryDraft || t("chartEditor.automaticCategories")}
-              />
-              <button
-                type="button"
-                className="h-8 rounded-md border border-gray-300 bg-white px-2.5 text-[12px] font-medium text-gray-700 hover:bg-gray-50"
-                data-testid="chart-editor-category-change"
-                onClick={() => startDataRangePicker({ kind: "category" })}
-              >
-                {t("chartEditor.changeCategoryRange")}
-              </button>
-            </div>
-            <div className="flex min-h-5 items-start justify-between gap-3">
-              {categoryInvalid ? (
-                <span className="text-[11px] font-medium text-red-600">
-                  {t("chartEditor.invalidCategoryRange", { count: activeViewModel.categoryCount })}
-                </span>
-              ) : (
-                <span className="text-[11px] text-gray-500">
-                  {dataRangePicker?.kind === "category" ? t("chartEditor.pickCategoryRange") : ""}
-                </span>
-              )}
-              {categoryDraft ? (
-                <button
-                  type="button"
-                  className="shrink-0 text-[11px] font-medium text-blue-700 hover:underline"
-                  data-testid="chart-editor-category-automatic"
-                  onClick={() => {
-                    setCategoryDraft("");
-                    setCategoryInvalid(false);
-                    if (dataRangePicker?.kind === "category") setDataRangePicker(null);
-                  }}
-                >
-                  {t("chartEditor.useAutomaticCategories")}
-                </button>
-              ) : null}
-            </div>
-          </section>
-          <div className="flex items-center justify-end gap-2 border-t border-gray-200 pt-3">
-            <button
-              type="button"
-              className="h-8 rounded-md border border-gray-300 bg-white px-3 text-[12px] font-medium text-gray-700 hover:bg-gray-50"
-              data-testid="chart-editor-data-cancel"
-              onClick={cancelDataEditor}
-            >
-              {t("chartEditor.cancelDataRange")}
-            </button>
-            <button
-              type="button"
-              className="h-8 rounded-md border border-blue-600 bg-blue-600 px-3 text-[12px] font-medium text-white hover:bg-blue-700"
-              data-testid="chart-editor-data-save"
-              onClick={saveDataEditor}
-            >
-              {t("chartEditor.saveDataRange")}
-            </button>
-          </div>
-        </MovableChartDialog>
-      ) : null}
     </aside>
   );
 }
 
-function ChartSeriesColorControl({
-  customColors,
-  objectId,
+function ChartSeriesRow({
+  doneLabel,
+  expanded,
+  index,
+  invalidCountMessage,
+  isFirst,
+  isLast,
+  nameText,
+  pickingHint,
+  rangeEdit,
+  rangeFieldHandlers,
+  removable,
   series,
-  onChange,
+  viewModel,
+  onColorChange,
+  onCommitName,
+  onEscapeName,
+  onMove,
+  onNameChange,
   onRememberCustomColor,
+  onRemove,
+  onResetName,
+  onToggleExpanded,
 }: {
-  customColors: string[];
-  objectId: string;
+  doneLabel: string;
+  expanded: boolean;
+  index: number;
+  invalidCountMessage: string;
+  isFirst: boolean;
+  isLast: boolean;
+  nameText: string;
+  pickingHint: string;
+  rangeEdit: RangeEdit | null;
+  rangeFieldHandlers: (target: RangeEditTarget) => {
+    onBlur: () => void;
+    onChangeText: (text: string) => void;
+    onEnter: () => void;
+    onEscape: () => void;
+    onFocus: () => void;
+    onPickToggle: () => void;
+  };
+  removable: boolean;
   series: SpreadsheetChartEditorSeriesReadModel;
-  onChange: (objectId: string, seriesIndex: number, color: string | undefined) => boolean;
+  viewModel: SpreadsheetChartEditorReadModel;
+  onColorChange: (objectId: string, seriesIndex: number, color: string | undefined) => boolean;
+  onCommitName: (text: string) => void;
+  onEscapeName: () => void;
+  onMove: (direction: -1 | 1) => void;
+  onNameChange: (text: string) => void;
   onRememberCustomColor: (color: string) => boolean;
+  onRemove: () => void;
+  onResetName: () => void;
+  onToggleExpanded: () => void;
 }) {
   const { t } = useUiStrings();
+  const valuesTarget: RangeEditTarget = { kind: "values", seriesIndex: index };
+  const nameTarget: RangeEditTarget = { kind: "nameCell", seriesIndex: index };
+  const valuesEdit = rangeEdit && targetsEqual(rangeEdit.target, valuesTarget) ? rangeEdit : null;
+  const nameCellEdit = rangeEdit && targetsEqual(rangeEdit.target, nameTarget) ? rangeEdit : null;
+  const nameOverridden = Boolean(series.nameOverride) || series.nameSourceOverridden;
+
   return (
     <div
-      className="flex min-h-8 items-center justify-between gap-2 rounded-md border border-gray-200 bg-gray-50 px-2 py-1"
-      data-testid={`chart-editor-series-color-row-${series.index}`}
+      className="rounded-md border border-gray-200 bg-gray-50"
+      data-testid={`chart-editor-series-row-${index}`}
     >
-      <div className="flex min-w-0 items-center gap-2">
-        <span
-          className="h-2.5 w-2.5 shrink-0 rounded-[3px]"
-          style={{ backgroundColor: series.color }}
+      <div className="flex items-center gap-1 px-1.5 py-1">
+        <button
+          type="button"
+          aria-expanded={expanded}
+          aria-label={expanded
+            ? t("chartEditor.collapseSeries", { series: series.name })
+            : t("chartEditor.expandSeries", { series: series.name })}
+          className="flex h-7 min-w-0 flex-1 items-center gap-1.5 rounded-md px-1 text-left hover:bg-gray-100"
+          data-testid={`chart-editor-series-toggle-${index}`}
+          onClick={onToggleExpanded}
+        >
+          <span className="shrink-0 text-gray-500">
+            {expanded ? <ChevronDownIcon /> : <ChevronRightIcon />}
+          </span>
+          <span
+            className="h-3 w-3 shrink-0 rounded-[3px]"
+            style={{ backgroundColor: series.color }}
+          />
+          <span className="truncate text-[12px] font-medium text-gray-800" title={series.name}>
+            {series.name}
+          </span>
+        </button>
+        <ColorPickerButton
+          title={t("chartEditor.seriesColor", { series: series.name })}
+          menuLabel={t("chartEditor.seriesColorOptions", { series: series.name })}
+          getSwatchAriaLabel={(color) => t("chartEditor.useSeriesColor", { color, series: series.name })}
+          moreColorsInputLabel={t("chartEditor.seriesColorMoreColors", { series: series.name })}
+          moreColorsLabel={t("toolbar.moreColors")}
+          customColorsLabel={t("toolbar.customColors")}
+          resetLabel={t("toolbar.reset")}
+          moreColorsInputTestId={`chart-series-color-more-input-${series.index}`}
+          color={series.color}
+          defaultColor={series.color}
+          customColors={viewModel.customColors}
+          placement="top"
+          icon={<ChartSeriesColorIcon color={series.color} />}
+          onChange={(color) => onColorChange(viewModel.objectId, series.index, color)}
+          onRememberCustomColor={(color) => {
+            onRememberCustomColor(color);
+          }}
         />
-        <span className="truncate text-[12px] font-medium text-gray-800" title={series.name}>
-          {series.name}
-        </span>
       </div>
-      <ColorPickerButton
-        title={t("chartEditor.seriesColor", { series: series.name })}
-        menuLabel={t("chartEditor.seriesColorOptions", { series: series.name })}
-        getSwatchAriaLabel={(color) => t("chartEditor.useSeriesColor", { color, series: series.name })}
-        moreColorsInputLabel={t("chartEditor.seriesColorMoreColors", { series: series.name })}
-        moreColorsLabel={t("toolbar.moreColors")}
-        customColorsLabel={t("toolbar.customColors")}
-        resetLabel={t("toolbar.reset")}
-        moreColorsInputTestId={`chart-series-color-more-input-${series.index}`}
-        color={series.color}
-        defaultColor={series.color}
-        customColors={customColors}
-        placement="top"
-        icon={<ChartSeriesColorIcon color={series.color} />}
-        onChange={(color) => onChange(objectId, series.index, color)}
-        onRememberCustomColor={(color) => {
-          onRememberCustomColor(color);
-        }}
-      />
+      {expanded ? (
+        <div className="flex flex-col gap-2.5 border-t border-gray-200 px-2 py-2">
+          <div className="flex flex-col gap-1">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[11px] font-medium text-gray-600">
+                {t("chartEditor.seriesNameLabel")}
+              </span>
+              {nameOverridden ? (
+                <button
+                  type="button"
+                  className="shrink-0 text-[11px] font-medium text-blue-700 hover:underline"
+                  data-testid={`chart-editor-series-name-reset-${index}`}
+                  onClick={onResetName}
+                >
+                  {t("chartEditor.resetSeriesName")}
+                </button>
+              ) : null}
+            </div>
+            <div className="flex items-center gap-2">
+              <input
+                type="text"
+                aria-label={t("chartEditor.seriesNameLabel")}
+                className="h-8 min-w-0 flex-1 rounded-md border border-gray-300 bg-white px-2 text-[12px] text-gray-900 outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-600/20"
+                data-testid={`chart-editor-series-name-${index}`}
+                value={nameText}
+                onBlur={(event: FocusEvent<HTMLInputElement>) => onCommitName(event.target.value)}
+                onChange={(event) => onNameChange(event.target.value)}
+                onKeyDown={(event: ReactKeyboardEvent<HTMLInputElement>) => {
+                  if (event.key === "Enter") {
+                    event.preventDefault();
+                    onCommitName(event.currentTarget.value);
+                  } else if (event.key === "Escape") {
+                    event.preventDefault();
+                    onEscapeName();
+                  }
+                }}
+              />
+              <ChartPickButton
+                doneLabel={doneLabel}
+                label={t("chartEditor.pickSeriesNameCell", { series: series.name })}
+                picking={Boolean(nameCellEdit?.picking)}
+                testId={`chart-editor-series-name-pick-${index}`}
+                onClick={rangeFieldHandlers(nameTarget).onPickToggle}
+              />
+            </div>
+            {series.nameMode === "cell" && series.nameRangeText ? (
+              <span className="text-[11px] text-gray-500">
+                {nameCellEdit?.picking
+                  ? pickingHint
+                  : t("chartEditor.linkedNameCell", { cell: series.nameRangeText })}
+              </span>
+            ) : nameCellEdit?.picking ? (
+              <span className="text-[11px] text-gray-500">{pickingHint}</span>
+            ) : null}
+          </div>
+          <div className="flex flex-col gap-1">
+            <span className="text-[11px] font-medium text-gray-600">
+              {t("chartEditor.seriesValues")}
+            </span>
+            <ChartRangeField
+              ariaLabel={t("chartEditor.seriesValues")}
+              errorMessage={valuesEdit?.invalid ? invalidCountMessage : null}
+              hint={valuesEdit?.picking ? pickingHint : null}
+              inputTestId={`chart-editor-series-values-${index}`}
+              invalid={Boolean(valuesEdit?.invalid)}
+              pickLabel={t("chartEditor.pickSeriesValues", { series: series.name })}
+              pickTestId={`chart-editor-series-values-pick-${index}`}
+              picking={Boolean(valuesEdit?.picking)}
+              value={valuesEdit?.text ?? series.valuesRangeText}
+              doneLabel={doneLabel}
+              {...rangeFieldHandlers(valuesTarget)}
+            />
+          </div>
+          <div className="flex items-center justify-end gap-0.5">
+            <ChartDataIconButton
+              disabled={isFirst}
+              label={t("chartEditor.moveSeriesUp", { series: series.name })}
+              onClick={() => onMove(-1)}
+              testId={`chart-editor-series-up-${index}`}
+            >
+              <MoveUpIcon />
+            </ChartDataIconButton>
+            <ChartDataIconButton
+              disabled={isLast}
+              label={t("chartEditor.moveSeriesDown", { series: series.name })}
+              onClick={() => onMove(1)}
+              testId={`chart-editor-series-down-${index}`}
+            >
+              <MoveDownIcon />
+            </ChartDataIconButton>
+            <ChartDataIconButton
+              disabled={!removable}
+              label={t("chartEditor.removeSeries", { series: series.name })}
+              onClick={onRemove}
+              testId={`chart-editor-series-remove-${index}`}
+            >
+              <DeleteIcon />
+            </ChartDataIconButton>
+          </div>
+        </div>
+      ) : null}
     </div>
+  );
+}
+
+function ChartRangeField({
+  ariaLabel,
+  doneLabel,
+  errorMessage,
+  hint,
+  inputTestId,
+  invalid,
+  pickLabel,
+  pickTestId,
+  picking,
+  placeholder,
+  value,
+  onBlur,
+  onChangeText,
+  onEnter,
+  onEscape,
+  onFocus,
+  onPickToggle,
+}: {
+  ariaLabel: string;
+  doneLabel: string;
+  errorMessage: string | null;
+  hint?: string | null;
+  inputTestId: string;
+  invalid: boolean;
+  pickLabel: string;
+  pickTestId: string;
+  picking: boolean;
+  placeholder?: string;
+  value: string;
+  onBlur: () => void;
+  onChangeText: (text: string) => void;
+  onEnter: () => void;
+  onEscape: () => void;
+  onFocus: () => void;
+  onPickToggle: () => void;
+}) {
+  const inputClass = `h-8 min-w-0 flex-1 rounded-md border bg-white px-2 text-[12px] text-gray-900 outline-none focus:ring-2 ${
+    invalid
+      ? "border-red-400 focus:border-red-500 focus:ring-red-100"
+      : picking
+        ? "border-blue-500 focus:border-blue-600 focus:ring-blue-600/20"
+        : "border-gray-300 focus:border-blue-600 focus:ring-blue-600/20"
+  }`;
+
+  return (
+    <div className="flex flex-col gap-1">
+      <div className="flex items-center gap-2">
+        <input
+          type="text"
+          aria-invalid={invalid}
+          aria-label={ariaLabel}
+          className={inputClass}
+          data-picking={picking ? "true" : "false"}
+          data-testid={inputTestId}
+          placeholder={placeholder}
+          value={value}
+          onBlur={onBlur}
+          onChange={(event) => onChangeText(event.target.value)}
+          onFocus={onFocus}
+          onKeyDown={(event: ReactKeyboardEvent<HTMLInputElement>) => {
+            if (event.key === "Enter") {
+              event.preventDefault();
+              onEnter();
+            } else if (event.key === "Escape") {
+              event.preventDefault();
+              onEscape();
+            }
+          }}
+        />
+        <ChartPickButton
+          doneLabel={doneLabel}
+          label={pickLabel}
+          picking={picking}
+          testId={pickTestId}
+          onClick={onPickToggle}
+        />
+      </div>
+      {errorMessage ? (
+        <span className="text-[11px] font-medium text-red-600" data-testid={`${inputTestId}-error`}>
+          {errorMessage}
+        </span>
+      ) : hint ? (
+        <span className="text-[11px] text-gray-500">{hint}</span>
+      ) : null}
+    </div>
+  );
+}
+
+function ChartPickButton({
+  doneLabel,
+  label,
+  picking,
+  testId,
+  onClick,
+}: {
+  doneLabel: string;
+  label: string;
+  picking: boolean;
+  testId: string;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      aria-label={picking ? doneLabel : label}
+      aria-pressed={picking}
+      title={picking ? doneLabel : label}
+      className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-md border ${
+        picking
+          ? "border-blue-600 bg-blue-600 text-white hover:bg-blue-700"
+          : "border-gray-300 bg-white text-gray-600 hover:bg-gray-50"
+      }`}
+      data-testid={testId}
+      onClick={onClick}
+    >
+      {picking ? <CheckIcon /> : <RangeSelectIcon />}
+    </button>
   );
 }
 
@@ -965,46 +1122,6 @@ function ChartSeriesColorIcon({ color }: { color: string }) {
       className="h-3.5 w-3.5 rounded-[4px] border border-white shadow-[0_0_0_1px_rgba(15,23,42,0.18)]"
       style={{ backgroundColor: color }}
     />
-  );
-}
-
-function ChartSeriesRangeControl({
-  active,
-  inputTestId,
-  invalid,
-  label,
-  onChange,
-  value,
-}: {
-  active: boolean;
-  inputTestId: string;
-  invalid: boolean;
-  label: string;
-  onChange: () => void;
-  value: string;
-}) {
-  return (
-    <div className="flex items-center gap-2">
-      <input
-        type="text"
-        readOnly
-        aria-invalid={invalid}
-        aria-readonly="true"
-        className={`h-8 min-w-0 flex-1 rounded-md border bg-gray-50 px-2 text-[12px] text-gray-900 outline-none ${
-          invalid ? "border-red-400" : active ? "border-blue-500" : "border-gray-300"
-        }`}
-        data-testid={inputTestId}
-        value={value}
-      />
-      <button
-        type="button"
-        className="h-8 shrink-0 rounded-md border border-gray-300 bg-white px-2.5 text-[12px] font-medium text-gray-700 hover:bg-gray-50"
-        data-testid={`${inputTestId}-change`}
-        onClick={onChange}
-      >
-        {label}
-      </button>
-    </div>
   );
 }
 
@@ -1036,93 +1153,6 @@ function ChartDataIconButton({
   );
 }
 
-function MovableChartDialog({
-  ariaLabel,
-  children,
-  dragHandleTestId,
-  maxWidthClass,
-  testId,
-  title,
-}: {
-  ariaLabel: string;
-  children: ReactNode;
-  dragHandleTestId: string;
-  maxWidthClass: string;
-  testId: string;
-  title: string;
-}) {
-  const [position, setPosition] = useState<SourceDialogPosition | null>(null);
-  const dragRef = useRef<SourceDialogDragState | null>(null);
-  const dialogRef = useRef<HTMLElement | null>(null);
-  const handlePointerDown = (event: PointerEvent<HTMLElement>) => {
-    if (event.button !== 0) return;
-    const dialog = dialogRef.current;
-    if (!dialog) return;
-
-    const rect = dialog.getBoundingClientRect();
-    dragRef.current = {
-      height: rect.height,
-      offsetX: event.clientX - rect.left,
-      offsetY: event.clientY - rect.top,
-      pointerId: event.pointerId,
-      width: rect.width,
-    };
-    setPosition(clampDialogPosition(rect.left, rect.top, rect.width, rect.height));
-    try {
-      event.currentTarget.setPointerCapture(event.pointerId);
-    } catch {
-      // Synthetic test events may not register an active pointer for capture.
-    }
-    event.preventDefault();
-  };
-  const handlePointerMove = (event: PointerEvent<HTMLElement>) => {
-    const drag = dragRef.current;
-    if (!drag || drag.pointerId !== event.pointerId) return;
-    setPosition(clampDialogPosition(
-      event.clientX - drag.offsetX,
-      event.clientY - drag.offsetY,
-      drag.width,
-      drag.height,
-    ));
-  };
-  const finishDrag = (event: PointerEvent<HTMLElement>) => {
-    const drag = dragRef.current;
-    if (!drag || drag.pointerId !== event.pointerId) return;
-    dragRef.current = null;
-    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
-      event.currentTarget.releasePointerCapture(event.pointerId);
-    }
-  };
-  const style: CSSProperties = position
-    ? { left: position.left, top: position.top }
-    : { left: "50%", top: 64, transform: "translateX(-50%)" };
-
-  return (
-    <div className="pointer-events-none fixed inset-0 z-50">
-      <section
-        ref={dialogRef}
-        role="dialog"
-        aria-label={ariaLabel}
-        className={`pointer-events-auto fixed flex max-h-[calc(100vh-32px)] w-[calc(100vw-32px)] ${maxWidthClass} flex-col gap-3 overflow-y-auto rounded-lg border border-gray-200 bg-white p-4 shadow-[0_20px_48px_rgba(15,23,42,0.22)]`}
-        data-testid={testId}
-        style={style}
-      >
-        <div
-          className="cursor-move select-none rounded-md py-1 text-[14px] font-semibold text-gray-900"
-          data-testid={dragHandleTestId}
-          onPointerCancel={finishDrag}
-          onPointerDown={handlePointerDown}
-          onPointerMove={handlePointerMove}
-          onPointerUp={finishDrag}
-        >
-          {title}
-        </div>
-        {children}
-      </section>
-    </div>
-  );
-}
-
 function getSelectionSnapshotKey(
   activeSheetId: string,
   ranges: readonly Pick<SelectionRange, "start" | "end">[],
@@ -1133,28 +1163,10 @@ function getSelectionSnapshotKey(
   });
 }
 
-function isSingleCellRange(range: SelectionRange): boolean {
-  return range.start.row === range.end.row && range.start.col === range.end.col;
-}
-
 function isOneDimensionalRange(range: SelectionRange, count: number): boolean {
   const rowCount = Math.abs(range.end.row - range.start.row) + 1;
   const colCount = Math.abs(range.end.col - range.start.col) + 1;
   return !(rowCount > 1 && colCount > 1) && Math.max(rowCount, colCount) === count;
-}
-
-function clampDialogPosition(
-  left: number,
-  top: number,
-  width: number,
-  height: number,
-): SourceDialogPosition {
-  const maxLeft = Math.max(DIALOG_MARGIN, window.innerWidth - width - DIALOG_MARGIN);
-  const maxTop = Math.max(DIALOG_MARGIN, window.innerHeight - height - DIALOG_MARGIN);
-  return {
-    left: Math.min(Math.max(DIALOG_MARGIN, left), maxLeft),
-    top: Math.min(Math.max(DIALOG_MARGIN, top), maxTop),
-  };
 }
 
 function getChartTypeLabel(
