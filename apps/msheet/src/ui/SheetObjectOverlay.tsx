@@ -326,46 +326,64 @@ function ColumnChartContent({
     >
       <ChartTitle chart={chart} objectId={objectId} />
       <div className="mt-2 flex min-h-0 flex-1 flex-col">
-        <div className="relative flex min-h-0 flex-1 gap-2 border-b border-l border-gray-300 px-2 pb-1">
-          <ChartValueAxisGridlines chart={chart} objectId={objectId} orientation="horizontal" />
-          {chart.columnGroups.map((group) => (
-            <div
-              key={`${group.name}:${group.categoryIndex}`}
-              className="relative z-10 flex h-full min-w-0 flex-1 justify-center gap-1"
-            >
-              {group.bars.map((bar) => (
-                <div key={`${bar.seriesName}:${bar.seriesIndex}`} className="relative h-full min-w-[5px] flex-1">
-                  <div
-                    aria-label={`${bar.seriesName} ${group.name}: ${bar.value ?? "blank"}`}
-                    className={`absolute left-0 right-0 ${getColumnBarRadiusClass(bar.direction)}`}
-                    data-direction={bar.direction}
-                    data-height-ratio={bar.heightRatio}
-                    data-testid={`chart-bar-${objectId}-${bar.seriesIndex}-${group.categoryIndex}`}
-                    data-value={bar.value ?? ""}
-                    style={{
-                      backgroundColor: bar.color,
-                      height: toPercent(bar.heightRatio),
-                      top: toPercent(bar.topRatio),
-                    }}
-                    title={`${bar.seriesName} ${group.name}: ${bar.value ?? ""}`}
-                  />
-                </div>
-              ))}
-            </div>
-          ))}
+        <div className="flex min-h-0 flex-1">
+          {chart.showValueAxis ? (
+            <ChartValueAxisLabels chart={chart} objectId={objectId} orientation="vertical" />
+          ) : null}
+          <div className="relative flex min-h-0 flex-1 gap-2 border-b border-l border-gray-300 px-2 pb-1">
+            <ChartValueAxisGridlines chart={chart} objectId={objectId} orientation="horizontal" />
+            {chart.columnGroups.map((group) => (
+              <div
+                key={`${group.name}:${group.categoryIndex}`}
+                className="relative z-10 flex h-full min-w-0 flex-1 justify-center gap-1"
+              >
+                {group.bars.map((bar) => (
+                  <div key={`${bar.seriesName}:${bar.seriesIndex}`} className="relative h-full min-w-[5px] flex-1">
+                    <div
+                      aria-label={`${bar.seriesName} ${group.name}: ${bar.value ?? "blank"}`}
+                      className={`absolute left-0 right-0 ${getColumnBarRadiusClass(bar.direction)}`}
+                      data-direction={bar.direction}
+                      data-height-ratio={bar.heightRatio}
+                      data-testid={`chart-bar-${objectId}-${bar.seriesIndex}-${group.categoryIndex}`}
+                      data-value={bar.value ?? ""}
+                      style={{
+                        backgroundColor: bar.color,
+                        height: toPercent(bar.heightRatio),
+                        top: toPercent(bar.topRatio),
+                      }}
+                      title={`${bar.seriesName} ${group.name}: ${bar.value ?? ""}`}
+                    />
+                    {chart.dataLabels && bar.value !== null ? (
+                      <span
+                        className="pointer-events-none absolute left-1/2 z-20 -translate-x-1/2 whitespace-nowrap text-[9px] leading-none text-gray-700"
+                        data-testid={`chart-data-label-${objectId}-${bar.seriesIndex}-${group.categoryIndex}`}
+                        style={bar.direction === "negative"
+                          ? { top: `calc(${toPercent(bar.topRatio + bar.heightRatio)} + 2px)` }
+                          : { top: `calc(${toPercent(bar.topRatio)} - 11px)` }}
+                      >
+                        {bar.valueLabel}
+                      </span>
+                    ) : null}
+                  </div>
+                ))}
+              </div>
+            ))}
+          </div>
         </div>
-        <div className="mt-1 flex gap-2 px-2 text-[10px] text-gray-600">
-          {chart.columnGroups.map((group) => (
-            <div
-              key={`${group.name}:${group.categoryIndex}`}
-              className="min-w-0 flex-1 truncate text-center"
-              data-testid={`chart-category-${objectId}-${group.categoryIndex}`}
-              title={group.name}
-            >
-              {group.name}
-            </div>
-          ))}
-        </div>
+        {chart.showCategoryAxis ? (
+          <div className={`mt-1 flex gap-2 px-2 text-[10px] text-gray-600 ${chart.showValueAxis ? "ml-7" : ""}`}>
+            {chart.columnGroups.map((group) => (
+              <div
+                key={`${group.name}:${group.categoryIndex}`}
+                className="min-w-0 flex-1 truncate text-center"
+                data-testid={`chart-category-${objectId}-${group.categoryIndex}`}
+                title={group.name}
+              >
+                {group.name}
+              </div>
+            ))}
+          </div>
+        ) : null}
       </div>
       {chart.legendItems.length > 0 ? (
         <ChartLegend chart={chart} objectId={objectId} />
@@ -412,15 +430,19 @@ function BarChartContent({
         {chart.barGroups.map((group) => (
           <div
             key={`${group.name}:${group.categoryIndex}`}
-            className="relative z-10 grid min-h-0 flex-1 grid-cols-[44px_minmax(0,1fr)] items-center gap-2"
+            className={`relative z-10 grid min-h-0 flex-1 items-center gap-2 ${
+              chart.showCategoryAxis ? "grid-cols-[44px_minmax(0,1fr)]" : "grid-cols-[minmax(0,1fr)]"
+            }`}
           >
-            <div
-              className="truncate text-right text-[10px] text-gray-600"
-              data-testid={`chart-category-${objectId}-${group.categoryIndex}`}
-              title={group.name}
-            >
-              {group.name}
-            </div>
+            {chart.showCategoryAxis ? (
+              <div
+                className="truncate text-right text-[10px] text-gray-600"
+                data-testid={`chart-category-${objectId}-${group.categoryIndex}`}
+                title={group.name}
+              >
+                {group.name}
+              </div>
+            ) : null}
             <div className="flex min-w-0 flex-col gap-1">
               {group.bars.map((bar) => (
                 <div key={`${bar.seriesName}:${bar.seriesIndex}`} className="relative h-[7px]">
@@ -438,12 +460,32 @@ function BarChartContent({
                     }}
                     title={`${bar.seriesName} ${group.name}: ${bar.value ?? ""}`}
                   />
+                  {chart.dataLabels && bar.value !== null ? (
+                    <span
+                      className="pointer-events-none absolute top-1/2 z-20 whitespace-nowrap text-[9px] leading-none text-gray-700"
+                      data-testid={`chart-data-label-${objectId}-${bar.seriesIndex}-${group.categoryIndex}`}
+                      style={bar.direction === "negative"
+                        ? {
+                            left: `calc(${toPercent(bar.leftRatio)} - 2px)`,
+                            transform: "translate(-100%, -50%)",
+                          }
+                        : {
+                            left: `calc(${toPercent(bar.leftRatio + bar.widthRatio)} + 2px)`,
+                            transform: "translateY(-50%)",
+                          }}
+                    >
+                      {bar.valueLabel}
+                    </span>
+                  ) : null}
                 </div>
               ))}
             </div>
           </div>
         ))}
       </div>
+      {chart.showValueAxis ? (
+        <ChartValueAxisLabels chart={chart} objectId={objectId} orientation="horizontal" />
+      ) : null}
       {chart.legendItems.length > 0 ? (
         <ChartLegend chart={chart} objectId={objectId} />
       ) : null}
@@ -466,68 +508,95 @@ function LineChartContent({
     >
       <ChartTitle chart={chart} objectId={objectId} />
       <div className="mt-2 flex min-h-0 flex-1 flex-col">
-        <svg
-          className="min-h-0 flex-1 overflow-visible border-b border-l border-gray-300"
-          preserveAspectRatio="none"
-          viewBox="0 0 1 1"
-        >
-          {chart.valueAxis.ticks.map((tick, tickIndex) => (
-            <line
-              key={`${tick.value}:${tickIndex}`}
-              data-testid={`chart-axis-tick-${objectId}-${tickIndex}`}
-              data-value={tick.value}
-              stroke={tick.isBaseline ? "#9ca3af" : "#e5e7eb"}
-              strokeDasharray={tick.isBaseline ? undefined : "0.03 0.03"}
-              strokeWidth={tick.isBaseline ? "0.014" : "0.01"}
-              vectorEffect="non-scaling-stroke"
-              x1="0"
-              x2="1"
-              y1={tick.yRatio}
-              y2={tick.yRatio}
-            />
-          ))}
-          {chart.lineSeries.map((series) => (
-            <g key={`${series.name}:${series.index}`} data-testid={`chart-line-${objectId}-${series.index}`}>
-              {series.segments.map((segment, segmentIndex) => (
-                <path
-                  key={`${series.name}:${segmentIndex}`}
-                  d={segment}
-                  fill="none"
-                  stroke={series.color}
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth="0.018"
-                  vectorEffect="non-scaling-stroke"
-                />
-              ))}
-              {series.points.map((point) => point.value === null ? null : (
-                <circle
-                  key={`${series.name}:${point.categoryIndex}`}
-                  aria-label={`${series.name} ${point.categoryName}: ${point.value}`}
-                  cx={point.xRatio}
-                  cy={point.yRatio}
-                  data-testid={`chart-point-${objectId}-${series.index}-${point.categoryIndex}`}
-                  data-value={point.value}
-                  fill={series.color}
-                  r="0.025"
-                  vectorEffect="non-scaling-stroke"
-                />
-              ))}
-            </g>
-          ))}
-        </svg>
-        <div className="mt-1 flex gap-2 px-2 text-[10px] text-gray-600">
-          {chart.categories.map((category, categoryIndex) => (
-            <div
-              key={`${category}:${categoryIndex}`}
-              className="min-w-0 flex-1 truncate text-center"
-              data-testid={`chart-category-${objectId}-${categoryIndex}`}
-              title={category}
+        <div className="flex min-h-0 flex-1">
+          {chart.showValueAxis ? (
+            <ChartValueAxisLabels chart={chart} objectId={objectId} orientation="vertical" />
+          ) : null}
+          <div className="relative min-h-0 flex-1">
+            <svg
+              className="h-full w-full overflow-visible border-b border-l border-gray-300"
+              preserveAspectRatio="none"
+              viewBox="0 0 1 1"
             >
-              {category}
-            </div>
-          ))}
+              {chart.valueAxis.ticks.map((tick, tickIndex) => (
+                tick.isBaseline || chart.showGridlines ? (
+                  <line
+                    key={`${tick.value}:${tickIndex}`}
+                    data-testid={`chart-axis-tick-${objectId}-${tickIndex}`}
+                    data-value={tick.value}
+                    stroke={tick.isBaseline ? "#9ca3af" : "#e5e7eb"}
+                    strokeDasharray={tick.isBaseline ? undefined : "0.03 0.03"}
+                    strokeWidth={tick.isBaseline ? "0.014" : "0.01"}
+                    vectorEffect="non-scaling-stroke"
+                    x1="0"
+                    x2="1"
+                    y1={tick.yRatio}
+                    y2={tick.yRatio}
+                  />
+                ) : null
+              ))}
+              {chart.lineSeries.map((series) => (
+                <g key={`${series.name}:${series.index}`} data-testid={`chart-line-${objectId}-${series.index}`}>
+                  {series.segments.map((segment, segmentIndex) => (
+                    <path
+                      key={`${series.name}:${segmentIndex}`}
+                      d={segment}
+                      fill="none"
+                      stroke={series.color}
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      strokeWidth="0.018"
+                      vectorEffect="non-scaling-stroke"
+                    />
+                  ))}
+                  {series.points.map((point) => point.value === null ? null : (
+                    <circle
+                      key={`${series.name}:${point.categoryIndex}`}
+                      aria-label={`${series.name} ${point.categoryName}: ${point.value}`}
+                      cx={point.xRatio}
+                      cy={point.yRatio}
+                      data-testid={`chart-point-${objectId}-${series.index}-${point.categoryIndex}`}
+                      data-value={point.value}
+                      fill={series.color}
+                      r="0.025"
+                      vectorEffect="non-scaling-stroke"
+                    />
+                  ))}
+                </g>
+              ))}
+            </svg>
+            {chart.dataLabels ? chart.lineSeries.map((series) => (
+              series.points.map((point) => point.value === null ? null : (
+                <span
+                  key={`${series.name}:${series.index}:${point.categoryIndex}`}
+                  className="pointer-events-none absolute z-20 whitespace-nowrap text-[9px] leading-none text-gray-700"
+                  data-testid={`chart-data-label-${objectId}-${series.index}-${point.categoryIndex}`}
+                  style={{
+                    left: toPercent(point.xRatio),
+                    top: toPercent(point.yRatio),
+                    transform: "translate(-50%, -140%)",
+                  }}
+                >
+                  {point.valueLabel}
+                </span>
+              ))
+            )) : null}
+          </div>
         </div>
+        {chart.showCategoryAxis ? (
+          <div className={`mt-1 flex gap-2 px-2 text-[10px] text-gray-600 ${chart.showValueAxis ? "ml-7" : ""}`}>
+            {chart.categories.map((category, categoryIndex) => (
+              <div
+                key={`${category}:${categoryIndex}`}
+                className="min-w-0 flex-1 truncate text-center"
+                data-testid={`chart-category-${objectId}-${categoryIndex}`}
+                title={category}
+              >
+                {category}
+              </div>
+            ))}
+          </div>
+        ) : null}
       </div>
       {chart.legendItems.length > 0 ? (
         <ChartLegend chart={chart} objectId={objectId} />
@@ -548,26 +617,70 @@ function ChartValueAxisGridlines({
   return (
     <>
       {chart.valueAxis.ticks.map((tick, tickIndex) => (
-        <div
-          key={`${tick.value}:${tickIndex}`}
-          className={[
-            "pointer-events-none absolute",
-            orientation === "horizontal"
-              ? "left-0 right-0 border-t"
-              : "bottom-0 top-0 border-l",
-            tick.isBaseline
-              ? "border-gray-400"
-              : "border-dashed border-gray-200",
-          ].join(" ")}
-          data-testid={`chart-axis-tick-${objectId}-${tickIndex}`}
-          data-value={tick.value}
-          style={orientation === "horizontal"
-            ? { top: toPercent(tick.yRatio) }
-            : { left: toPercent(tick.xRatio) }}
-          title={tick.label}
-        />
+        tick.isBaseline || chart.showGridlines ? (
+          <div
+            key={`${tick.value}:${tickIndex}`}
+            className={[
+              "pointer-events-none absolute",
+              orientation === "horizontal"
+                ? "left-0 right-0 border-t"
+                : "bottom-0 top-0 border-l",
+              tick.isBaseline
+                ? "border-gray-400"
+                : "border-dashed border-gray-200",
+            ].join(" ")}
+            data-testid={`chart-axis-tick-${objectId}-${tickIndex}`}
+            data-value={tick.value}
+            style={orientation === "horizontal"
+              ? { top: toPercent(tick.yRatio) }
+              : { left: toPercent(tick.xRatio) }}
+            title={tick.label}
+          />
+        ) : null
       ))}
     </>
+  );
+}
+
+function ChartValueAxisLabels({
+  chart,
+  objectId,
+  orientation,
+}: {
+  chart: NonNullable<GridSheetObjectViewModel["chartRenderModel"]>;
+  objectId: string;
+  orientation: "horizontal" | "vertical";
+}) {
+  if (orientation === "horizontal") {
+    return (
+      <div className="relative h-3.5 shrink-0" data-testid={`chart-value-axis-${objectId}`}>
+        {chart.valueAxis.ticks.map((tick, tickIndex) => (
+          <span
+            key={`${tick.value}:${tickIndex}`}
+            className="absolute top-0.5 -translate-x-1/2 whitespace-nowrap text-[9px] leading-none text-gray-500"
+            data-testid={`chart-value-label-${objectId}-${tickIndex}`}
+            style={{ left: toPercent(tick.xRatio) }}
+          >
+            {tick.label}
+          </span>
+        ))}
+      </div>
+    );
+  }
+
+  return (
+    <div className="relative w-7 shrink-0 pb-1" data-testid={`chart-value-axis-${objectId}`}>
+      {chart.valueAxis.ticks.map((tick, tickIndex) => (
+        <span
+          key={`${tick.value}:${tickIndex}`}
+          className="absolute right-1 -translate-y-1/2 whitespace-nowrap text-[9px] leading-none text-gray-500"
+          data-testid={`chart-value-label-${objectId}-${tickIndex}`}
+          style={{ top: toPercent(tick.yRatio) }}
+        >
+          {tick.label}
+        </span>
+      ))}
+    </div>
   );
 }
 

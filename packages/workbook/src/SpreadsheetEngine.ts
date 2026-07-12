@@ -5674,8 +5674,16 @@ export class SpreadsheetEngine {
       const resolvedLabels = resolveChartRangeLabels(chart.categorySource, {
         getCellData: (row, col) => this.getCellData(chart.categorySource!.sheetId, row, col),
       });
-      if (resolvedLabels?.length === data.categories.length) {
-        categoryLabels = resolvedLabels;
+      if (resolvedLabels && resolvedLabels.length > 0) {
+        // Truncate or pad the override to the category count so a label range
+        // of any 1-D length is usable.
+        categoryLabels = Array.from({ length: data.categories.length }, (_, index) => (
+          resolvedLabels[index] ?? {
+            fallback: `${index + 1}`,
+            kind: "fallback" as const,
+            text: `${index + 1}`,
+          }
+        ));
       }
     }
 

@@ -633,6 +633,69 @@ describe("SpreadsheetEngine workbook package", () => {
     });
   });
 
+  it("pads and truncates chart category and series overrides of mismatched length", () => {
+    const engine = createWorkbook();
+    const sheetId = firstSheetId(engine);
+    for (const [row, col, input] of [
+      [0, 0, "Month"],
+      [0, 1, "Revenue"],
+      [1, 0, "Jan"],
+      [1, 1, "10"],
+      [2, 0, "Feb"],
+      [2, 1, "15"],
+      [3, 0, "Mar"],
+      [3, 1, "20"],
+      [1, 3, "North"],
+      [1, 4, "12"],
+      [2, 4, "18"],
+      [3, 4, "25"],
+      [4, 4, "31"],
+    ] as const) {
+      engine.setCellInput(sheetId, row, col, input);
+    }
+
+    // Category override shorter than the category count is padded with
+    // fallback labels; a longer independent series is truncated at render time.
+    const object = engine.createChartSheetObject(sheetId, {
+      anchor: { cell: { row: 0, col: 6 } },
+      chart: {
+        categorySource: {
+          range: { start: { row: 1, col: 3 }, end: { row: 1, col: 3 } },
+          sheetId,
+        },
+        series: [
+          { sourceIndex: 0 },
+          {
+            valuesSource: {
+              range: { start: { row: 1, col: 4 }, end: { row: 4, col: 4 } },
+              sheetId,
+            },
+          },
+        ],
+        source: {
+          kind: "range",
+          orientation: "columns",
+          range: { start: { row: 0, col: 0 }, end: { row: 3, col: 1 } },
+          sheetId,
+        },
+      },
+    });
+
+    const data = engine.getResolvedChartData(object!.id);
+    expect(data?.categories).toEqual(["North", "2", "3"]);
+    expect(data?.series[0]?.values).toEqual([10, 15, 20]);
+    expect(data?.series[1]?.values).toEqual([12, 18, 25, 31]);
+
+    // A category override longer than the category count is truncated.
+    engine.updateChartSpec(object!.id, {
+      categorySource: {
+        range: { start: { row: 1, col: 4 }, end: { row: 4, col: 4 } },
+        sheetId,
+      },
+    });
+    expect(engine.getResolvedChartData(object!.id)?.categories).toEqual(["12", "18", "25"]);
+  });
+
   it("moves chart sheet object anchors through structural edits", () => {
     const engine = createWorkbook();
     const sheetId = firstSheetId(engine);

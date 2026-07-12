@@ -508,6 +508,89 @@ describe("SpreadsheetSession package", () => {
     });
   });
 
+  it("accepts series and category ranges whose length differs from the category count", () => {
+    const sheetId = activeSheetId(session);
+    engine.setCellInput(sheetId, 0, 0, "Month");
+    engine.setCellInput(sheetId, 0, 1, "Revenue");
+    engine.setCellInput(sheetId, 1, 0, "Jan");
+    engine.setCellInput(sheetId, 1, 1, "10");
+    engine.setCellInput(sheetId, 2, 0, "Feb");
+    engine.setCellInput(sheetId, 2, 1, "15");
+    engine.setCellInput(sheetId, 1, 3, "North");
+    engine.setCellInput(sheetId, 1, 4, "12");
+    engine.setCellInput(sheetId, 2, 4, "18");
+    engine.setCellInput(sheetId, 3, 4, "25");
+    session.selection.setRange({ row: 0, col: 0 }, { row: 2, col: 1 });
+    const object = session.sheetObjects.createChartFromSelection();
+
+    // A longer independent series and a shorter category range both apply.
+    expect(session.sheetObjects.dispatchCommand({
+      categoryRange: {
+        start: { row: 1, col: 3 },
+        end: { row: 1, col: 3 },
+      },
+      kind: "setChartDataConfiguration",
+      objectId: object!.id,
+      series: [
+        { sourceIndex: 0 },
+        {
+          valuesSource: {
+            range: { start: { row: 1, col: 4 }, end: { row: 3, col: 4 } },
+            sheetId,
+          },
+        },
+      ],
+    })).toBe(true);
+    expect(session.sheetObjects.getReadModel().resolvedChartDataByObjectId[object!.id]).toMatchObject({
+      categories: ["North", "2"],
+      series: [
+        { values: [10, 15] },
+        { values: [12, 18, 25] },
+      ],
+    });
+  });
+
+  it("exposes chart display options in the editor read model", () => {
+    const sheetId = activeSheetId(session);
+    engine.setCellInput(sheetId, 0, 0, "Jan");
+    engine.setCellInput(sheetId, 0, 1, "10");
+    session.selection.setRange({ row: 0, col: 0 }, { row: 0, col: 1 });
+    const object = session.sheetObjects.createChartFromSelection();
+
+    expect(session.sheetObjects.getChartEditorReadModel()).toMatchObject({
+      dataLabels: false,
+      showCategoryAxis: true,
+      showGridlines: true,
+      showLegend: true,
+      showValueAxis: true,
+    });
+
+    expect(session.sheetObjects.dispatchCommand({
+      kind: "updateChartSpec",
+      objectId: object!.id,
+      spec: {
+        dataLabels: true,
+        showGridlines: false,
+        showValueAxis: false,
+      },
+    })).toBe(true);
+    expect(session.sheetObjects.getChartEditorReadModel()).toMatchObject({
+      dataLabels: true,
+      showCategoryAxis: true,
+      showGridlines: false,
+      showValueAxis: false,
+    });
+
+    const renderModel = session.sheetObjects.getReadModel()
+      .chartRenderReadModelByObjectId[object!.id];
+    expect(renderModel).toMatchObject({
+      dataLabels: true,
+      showCategoryAxis: true,
+      showGridlines: false,
+      showValueAxis: false,
+    });
+  });
+
   it("records chart editor commands in session history", () => {
     const sheetId = activeSheetId(session);
     engine.setCellInput(sheetId, 0, 0, "Month");

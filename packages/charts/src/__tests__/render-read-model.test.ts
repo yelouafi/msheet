@@ -71,6 +71,7 @@ describe("chart render read model", () => {
           seriesName: "Sales",
           topRatio: 0,
           value: 20,
+          valueLabel: "20",
           valueRatio: 1,
           widthRatio: 1,
         },
@@ -85,6 +86,7 @@ describe("chart render read model", () => {
           seriesName: "Cost",
           topRatio: 1,
           value: null,
+          valueLabel: "",
           valueRatio: 0,
           widthRatio: 0,
         },
@@ -92,6 +94,47 @@ describe("chart render read model", () => {
       categoryIndex: 1,
       name: "Feb",
     });
+  });
+
+  it("propagates chart display options with defaults", () => {
+    const data: ResolvedChartData = {
+      categories: ["Jan", "Feb"],
+      series: [{ name: "Sales", values: [10, 20] }],
+      source,
+    };
+
+    const defaults = createChartRenderReadModel({
+      chart: {},
+      data,
+      fallbackTitle: "Chart 1",
+    });
+    expect(defaults).toMatchObject({
+      dataLabels: false,
+      showCategoryAxis: true,
+      showGridlines: true,
+      showValueAxis: true,
+    });
+
+    const configured = createChartRenderReadModel({
+      chart: {
+        dataLabels: true,
+        showCategoryAxis: false,
+        showGridlines: false,
+        showValueAxis: false,
+      },
+      data,
+      fallbackTitle: "Chart 1",
+    });
+    expect(configured).toMatchObject({
+      dataLabels: true,
+      showCategoryAxis: false,
+      showGridlines: false,
+      showValueAxis: false,
+    });
+    if (configured.kind !== "column") {
+      throw new Error("Expected column chart render model");
+    }
+    expect(configured.columnGroups[0]?.bars[0]?.valueLabel).toBe("10");
   });
 
   it("derives bar and line render variants from the same resolved data", () => {

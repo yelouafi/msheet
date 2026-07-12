@@ -82,6 +82,7 @@ export interface ChartColumnBarReadModel {
   seriesName: string;
   topRatio: number;
   value: number | null;
+  valueLabel: string;
   valueRatio: number;
   widthRatio: number;
 }
@@ -96,6 +97,7 @@ export interface ChartLinePointReadModel {
   categoryIndex: number;
   categoryName: string;
   value: number | null;
+  valueLabel: string;
   xRatio: number;
   yRatio: number;
 }
@@ -111,10 +113,14 @@ export interface ChartLineSeriesReadModel {
 export interface ChartRenderReadModelBase {
   categories: readonly string[];
   chartType: ChartType;
+  dataLabels: boolean;
   emptyReason?: ChartEmptyReason;
   legendItems: readonly ChartLegendItemReadModel[];
   series: readonly ChartSeriesReadModel[];
+  showCategoryAxis: boolean;
+  showGridlines: boolean;
   showLegend: boolean;
+  showValueAxis: boolean;
   status: ChartRenderStatus;
   title: string;
   valueAxis: ChartValueAxisReadModel;
@@ -180,6 +186,7 @@ export function createChartRenderReadModel({
   const baseModel = {
     categories,
     chartType,
+    dataLabels: spec.dataLabels ?? false,
     emptyReason: unsupportedReason,
     legendItems: !unsupportedReason && showLegend && series.length > 1
       ? series.map((item) => ({
@@ -189,7 +196,10 @@ export function createChartRenderReadModel({
         }))
       : [],
     series,
+    showCategoryAxis: spec.showCategoryAxis ?? true,
+    showGridlines: spec.showGridlines ?? true,
     showLegend,
+    showValueAxis: spec.showValueAxis ?? true,
     status: unsupportedReason ? "empty" as const : "ready" as const,
     title,
     valueAxis,
@@ -291,6 +301,7 @@ function createBarGroups(
         seriesName: item.name,
         topRatio: Math.min(valueYRatio, valueAxis.baselineYRatio),
         value,
+        valueLabel: value === null ? "" : formatAxisTickLabel(value),
         valueRatio,
         widthRatio,
       };
@@ -313,6 +324,7 @@ function createLineSeries(
         categoryIndex,
         categoryName,
         value,
+        valueLabel: value === null ? "" : formatAxisTickLabel(value),
         xRatio: categories.length === 1 ? 0.5 : categoryIndex / denominator,
         yRatio: value === null
           ? valueAxis.baselineYRatio

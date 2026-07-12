@@ -240,12 +240,12 @@ export function ChartEditorPanel() {
             : fail();
         }
         const range = actions.parseSourceRangeText(raw);
-        if (!range || !isOneDimensionalRange(range, activeViewModel.categoryCount)) return fail();
+        if (!range || !isOneDimensionalRange(range)) return fail();
         return dispatchSeriesSpecs(buildSeriesSpecs(activeViewModel), range) ? succeed() : fail();
       }
       case "values": {
         const range = actions.parseSourceRangeText(raw);
-        if (!range || !isOneDimensionalRange(range, activeViewModel.categoryCount)) return fail();
+        if (!range || !isOneDimensionalRange(range)) return fail();
         const specs = buildSeriesSpecs(activeViewModel);
         if (edit.target.seriesIndex === "new") {
           const spec: ChartSeriesSpec = {
@@ -497,8 +497,32 @@ export function ChartEditorPanel() {
 
   const sourceEdit = getRangeEditFor({ kind: "source" });
   const categoryEdit = getRangeEditFor({ kind: "category" });
-  const invalidCountMessage = t("chartEditor.invalidSeriesValues", {
-    count: activeViewModel.categoryCount,
+  const invalidRangeMessage = t("chartEditor.invalidSeriesValues");
+  const rangeTextLength = (text: string): number | null => {
+    const range = actions.parseSourceRangeText(text);
+    if (!range) return null;
+    const rowCount = Math.abs(range.end.row - range.start.row) + 1;
+    const colCount = Math.abs(range.end.col - range.start.col) + 1;
+    return Math.max(rowCount, colCount);
+  };
+  const countMismatchHint = (text: string): string | null => {
+    const length = rangeTextLength(text);
+    return length !== null && length !== activeViewModel.categoryCount
+      ? t("chartEditor.rangeCountMismatch", {
+          count: length,
+          expected: activeViewModel.categoryCount,
+        })
+      : null;
+  };
+  const setChartOption = (spec: {
+    dataLabels?: boolean;
+    showCategoryAxis?: boolean;
+    showGridlines?: boolean;
+    showValueAxis?: boolean;
+  }) => actions.dispatchCommand({
+    kind: "updateChartSpec",
+    objectId: activeViewModel.objectId,
+    spec,
   });
 
   return (
@@ -626,9 +650,11 @@ export function ChartEditorPanel() {
             <ChartRangeField
               ariaLabel={t("chartEditor.xAxisLabels")}
               errorMessage={categoryEdit?.invalid
-                ? t("chartEditor.invalidCategoryRange", { count: activeViewModel.categoryCount })
+                ? t("chartEditor.invalidCategoryRange")
                 : null}
-              hint={categoryEdit?.picking ? t("chartEditor.pickingHint") : null}
+              hint={categoryEdit?.picking
+                ? t("chartEditor.pickingHint")
+                : countMismatchHint(activeViewModel.categoryRangeText)}
               inputTestId="chart-editor-category-range-input"
               invalid={Boolean(categoryEdit?.invalid)}
               pickLabel={t("chartEditor.pickCategoryRange")}
@@ -663,9 +689,10 @@ export function ChartEditorPanel() {
               {activeViewModel.series.map((series, index) => (
                 <ChartSeriesRow
                   key={`${series.index}:${series.name}`}
+                  countMismatchHint={countMismatchHint(series.valuesRangeText)}
                   expanded={expandedSeries === index}
                   index={index}
-                  invalidCountMessage={invalidCountMessage}
+                  invalidRangeMessage={invalidRangeMessage}
                   isFirst={index === 0}
                   isLast={index === activeViewModel.series.length - 1}
                   nameText={nameDraft?.seriesIndex === index ? nameDraft.text : series.name}
@@ -736,7 +763,7 @@ export function ChartEditorPanel() {
                         errorMessage={rangeEdit?.invalid
                           && rangeEdit.target.kind === "values"
                           && rangeEdit.target.seriesIndex === "new"
-                          ? invalidCountMessage
+                          ? invalidRangeMessage
                           : null}
                         hint={rangeEdit?.picking
                           && rangeEdit.target.kind === "values"
@@ -767,26 +794,77 @@ export function ChartEditorPanel() {
           </section>
         ) : null}
 
-        <label className="flex items-center justify-between gap-3 text-[13px] text-gray-800">
-          <span>{t("chartEditor.legend")}</span>
-          <input
-            type="checkbox"
-            className="h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-600"
-            data-testid="chart-editor-legend-toggle"
+        <section className="flex flex-col gap-2" aria-label={t("chartEditor.options")}>
+          <div className="text-[12px] font-medium text-gray-700">
+            {t("chartEditor.options")}
+          </div>
+          <ChartOptionToggle
             checked={activeViewModel.showLegend}
-            onChange={(event) => actions.setLegendVisible(activeViewModel.objectId, event.target.checked)}
+            label={t("chartEditor.legend")}
+            testId="chart-editor-legend-toggle"
+            onChange={(checked) => actions.setLegendVisible(activeViewModel.objectId, checked)}
           />
-        </label>
+          <ChartOptionToggle
+            checked={activeViewModel.dataLabels}
+            label={t("chartEditor.dataLabels")}
+            testId="chart-editor-data-labels-toggle"
+            onChange={(checked) => setChartOption({ dataLabels: checked })}
+          />
+          <ChartOptionToggle
+            checked={activeViewModel.showGridlines}
+            label={t("chartEditor.gridlines")}
+            testId="chart-editor-gridlines-toggle"
+            onChange={(checked) => setChartOption({ showGridlines: checked })}
+          />
+          <ChartOptionToggle
+            checked={activeViewModel.showCategoryAxis}
+            label={t("chartEditor.categoryAxis")}
+            testId="chart-editor-category-axis-toggle"
+            onChange={(checked) => setChartOption({ showCategoryAxis: checked })}
+          />
+          <ChartOptionToggle
+            checked={activeViewModel.showValueAxis}
+            label={t("chartEditor.valueAxis")}
+            testId="chart-editor-value-axis-toggle"
+            onChange={(checked) => setChartOption({ showValueAxis: checked })}
+          />
+        </section>
       </div>
     </aside>
   );
 }
 
+function ChartOptionToggle({
+  checked,
+  label,
+  testId,
+  onChange,
+}: {
+  checked: boolean;
+  label: string;
+  testId: string;
+  onChange: (checked: boolean) => void;
+}) {
+  return (
+    <label className="flex items-center justify-between gap-3 text-[13px] text-gray-800">
+      <span>{label}</span>
+      <input
+        type="checkbox"
+        className="h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-600"
+        data-testid={testId}
+        checked={checked}
+        onChange={(event) => onChange(event.target.checked)}
+      />
+    </label>
+  );
+}
+
 function ChartSeriesRow({
+  countMismatchHint,
   doneLabel,
   expanded,
   index,
-  invalidCountMessage,
+  invalidRangeMessage,
   isFirst,
   isLast,
   nameText,
@@ -806,10 +884,11 @@ function ChartSeriesRow({
   onResetName,
   onToggleExpanded,
 }: {
+  countMismatchHint: string | null;
   doneLabel: string;
   expanded: boolean;
   index: number;
-  invalidCountMessage: string;
+  invalidRangeMessage: string;
   isFirst: boolean;
   isLast: boolean;
   nameText: string;
@@ -951,8 +1030,8 @@ function ChartSeriesRow({
             </span>
             <ChartRangeField
               ariaLabel={t("chartEditor.seriesValues")}
-              errorMessage={valuesEdit?.invalid ? invalidCountMessage : null}
-              hint={valuesEdit?.picking ? pickingHint : null}
+              errorMessage={valuesEdit?.invalid ? invalidRangeMessage : null}
+              hint={valuesEdit?.picking ? pickingHint : countMismatchHint}
               inputTestId={`chart-editor-series-values-${index}`}
               invalid={Boolean(valuesEdit?.invalid)}
               pickLabel={t("chartEditor.pickSeriesValues", { series: series.name })}
@@ -1163,10 +1242,10 @@ function getSelectionSnapshotKey(
   });
 }
 
-function isOneDimensionalRange(range: SelectionRange, count: number): boolean {
+function isOneDimensionalRange(range: SelectionRange): boolean {
   const rowCount = Math.abs(range.end.row - range.start.row) + 1;
   const colCount = Math.abs(range.end.col - range.start.col) + 1;
-  return !(rowCount > 1 && colCount > 1) && Math.max(rowCount, colCount) === count;
+  return !(rowCount > 1 && colCount > 1);
 }
 
 function getChartTypeLabel(

@@ -8884,6 +8884,109 @@ describe("Spreadsheet DOM interactions", () => {
     });
   });
 
+  it("toggles chart display options live from the panel", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+
+    act(() => {
+      setCellInput(0, 0, "Month");
+      setCellInput(0, 1, "Revenue");
+      setCellInput(1, 0, "Jan");
+      setCellInput(1, 1, "10");
+      setCellInput(2, 0, "Feb");
+      setCellInput(2, 1, "15");
+      setSelection({ row: 0, col: 0 }, { row: 2, col: 1 });
+    });
+
+    await user.click(within(container).getByRole("button", { name: "Insert chart" }));
+    const panel = await within(container).findByTestId("chart-editor-panel");
+
+    // Defaults: gridlines, category labels, and value-axis labels are visible;
+    // data labels are not.
+    expect(within(container).getByTestId("chart-axis-tick-sheet-object-1-1")).toBeTruthy();
+    expect(within(container).getByTestId("chart-category-sheet-object-1-0")).toBeTruthy();
+    expect(within(container).getByTestId("chart-value-label-sheet-object-1-0")).toBeTruthy();
+    expect(within(container).queryByTestId("chart-data-label-sheet-object-1-0-0")).toBeNull();
+
+    await user.click(within(panel).getByTestId("chart-editor-data-labels-toggle"));
+    await waitFor(() => {
+      expect(getSpreadsheetStoreDebugSnapshot().sheetObjects["sheet-object-1"]?.chart?.dataLabels)
+        .toBe(true);
+      expect(within(container).getByTestId("chart-data-label-sheet-object-1-0-0").textContent)
+        .toBe("10");
+    });
+
+    await user.click(within(panel).getByTestId("chart-editor-gridlines-toggle"));
+    await waitFor(() => {
+      expect(getSpreadsheetStoreDebugSnapshot().sheetObjects["sheet-object-1"]?.chart?.showGridlines)
+        .toBe(false);
+      // The zero baseline stays; the dashed gridlines go away.
+      expect(within(container).getByTestId("chart-axis-tick-sheet-object-1-0")).toBeTruthy();
+      expect(within(container).queryByTestId("chart-axis-tick-sheet-object-1-1")).toBeNull();
+    });
+
+    await user.click(within(panel).getByTestId("chart-editor-category-axis-toggle"));
+    await waitFor(() => {
+      expect(within(container).queryByTestId("chart-category-sheet-object-1-0")).toBeNull();
+    });
+
+    await user.click(within(panel).getByTestId("chart-editor-value-axis-toggle"));
+    await waitFor(() => {
+      expect(within(container).queryByTestId("chart-value-label-sheet-object-1-0")).toBeNull();
+    });
+
+    // Undo restores the last toggle.
+    act(() => {
+      undo();
+    });
+    await waitFor(() => {
+      expect(within(container).getByTestId("chart-value-label-sheet-object-1-0")).toBeTruthy();
+    });
+  });
+
+  it("accepts series value ranges longer than the category count and hints about the mismatch", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+
+    act(() => {
+      setCellInput(0, 0, "Month");
+      setCellInput(0, 1, "Revenue");
+      setCellInput(1, 0, "Jan");
+      setCellInput(1, 1, "10");
+      setCellInput(2, 0, "Feb");
+      setCellInput(2, 1, "15");
+      setCellInput(1, 4, "12");
+      setCellInput(2, 4, "18");
+      setCellInput(3, 4, "25");
+      setSelection({ row: 0, col: 0 }, { row: 2, col: 1 });
+    });
+
+    await user.click(within(container).getByRole("button", { name: "Insert chart" }));
+    const panel = await within(container).findByTestId("chart-editor-panel");
+
+    await user.click(within(panel).getByTestId("chart-editor-series-add"));
+    const valuesInput = within(panel).getByTestId("chart-editor-series-values-new");
+    await user.click(valuesInput);
+    await user.type(valuesInput, "E2:E4{Enter}");
+
+    await waitFor(() => {
+      const chart = getSpreadsheetStoreDebugSnapshot().sheetObjects["sheet-object-1"]?.chart;
+      expect(chart?.series?.[1]).toMatchObject({
+        valuesSource: {
+          range: { start: { row: 1, col: 4 }, end: { row: 3, col: 4 } },
+          sheetId: "sheet_1",
+        },
+      });
+      // Only the first two values plot against the two categories.
+      expect(within(container).getByTestId("chart-bar-sheet-object-1-1-1").getAttribute("data-value"))
+        .toBe("18");
+      expect(within(container).queryByTestId("chart-bar-sheet-object-1-1-2")).toBeNull();
+      // The expanded series row explains the count mismatch without blocking.
+      expect(within(panel).getByText("This range has 3 cells — the chart plots 2 points."))
+        .toBeTruthy();
+    });
+  });
+
   it("adds an independent chart series with a live name-cell reference", async () => {
     const user = userEvent.setup();
     const { container } = render(<Spreadsheet />);

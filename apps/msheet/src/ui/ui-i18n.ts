@@ -329,6 +329,12 @@ export type UiMessageKey =
   | "chartEditor.pendingSeriesHint"
   | "chartEditor.linkedNameCell"
   | "chartEditor.resetSeriesName"
+  | "chartEditor.rangeCountMismatch"
+  | "chartEditor.options"
+  | "chartEditor.dataLabels"
+  | "chartEditor.gridlines"
+  | "chartEditor.categoryAxis"
+  | "chartEditor.valueAxis"
   | "chartEditor.seriesColor"
   | "chartEditor.seriesColorOptions"
   | "chartEditor.useSeriesColor"
@@ -919,7 +925,7 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "chartEditor.newSeriesName": "Series {{index}}",
     "chartEditor.seriesNameLabel": "Name",
     "chartEditor.seriesValues": "Values",
-    "chartEditor.invalidSeriesValues": "Select one row or column with {{count}} cells.",
+    "chartEditor.invalidSeriesValues": "Select cells in one row or column.",
     "chartEditor.moveSeriesUp": "Move {{series}} up",
     "chartEditor.moveSeriesDown": "Move {{series}} down",
     "chartEditor.removeSeries": "Remove {{series}}",
@@ -927,7 +933,7 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "chartEditor.collapseSeries": "Collapse {{series}}",
     "chartEditor.xAxisLabels": "X-axis labels",
     "chartEditor.automaticCategories": "Automatic",
-    "chartEditor.invalidCategoryRange": "Select one row or column with {{count}} cells.",
+    "chartEditor.invalidCategoryRange": "Select cells in one row or column.",
     "chartEditor.useAutomaticCategories": "Reset to automatic",
     "chartEditor.pickSourceRange": "Select data range from the sheet",
     "chartEditor.pickCategoryRange": "Select X-axis labels from the sheet",
@@ -938,6 +944,12 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "chartEditor.pendingSeriesHint": "Select this series' values in the sheet, or type a range.",
     "chartEditor.linkedNameCell": "Uses cell {{cell}}",
     "chartEditor.resetSeriesName": "Reset to automatic",
+    "chartEditor.rangeCountMismatch": "This range has {{count}} cells — the chart plots {{expected}} points.",
+    "chartEditor.options": "Options",
+    "chartEditor.dataLabels": "Data labels",
+    "chartEditor.gridlines": "Gridlines",
+    "chartEditor.categoryAxis": "X-axis",
+    "chartEditor.valueAxis": "Y-axis",
     "chartEditor.seriesColor": "{{series}} color",
     "chartEditor.seriesColorOptions": "{{series}} color options",
     "chartEditor.useSeriesColor": "Use {{series}} color {{color}}",
@@ -1525,7 +1537,7 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "chartEditor.newSeriesName": "Série {{index}}",
     "chartEditor.seriesNameLabel": "Nom",
     "chartEditor.seriesValues": "Valeurs",
-    "chartEditor.invalidSeriesValues": "Sélectionnez une ligne ou une colonne de {{count}} cellules.",
+    "chartEditor.invalidSeriesValues": "Sélectionnez des cellules dans une seule ligne ou colonne.",
     "chartEditor.moveSeriesUp": "Monter {{series}}",
     "chartEditor.moveSeriesDown": "Descendre {{series}}",
     "chartEditor.removeSeries": "Supprimer {{series}}",
@@ -1533,7 +1545,7 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "chartEditor.collapseSeries": "Réduire {{series}}",
     "chartEditor.xAxisLabels": "Étiquettes de l’axe X",
     "chartEditor.automaticCategories": "Automatique",
-    "chartEditor.invalidCategoryRange": "Sélectionnez une ligne ou une colonne de {{count}} cellules.",
+    "chartEditor.invalidCategoryRange": "Sélectionnez des cellules dans une seule ligne ou colonne.",
     "chartEditor.useAutomaticCategories": "Rétablir automatique",
     "chartEditor.pickSourceRange": "Sélectionner la plage de données dans la feuille",
     "chartEditor.pickCategoryRange": "Sélectionner les étiquettes de l’axe X dans la feuille",
@@ -1544,6 +1556,12 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "chartEditor.pendingSeriesHint": "Sélectionnez les valeurs de cette série dans la feuille, ou saisissez une plage.",
     "chartEditor.linkedNameCell": "Utilise la cellule {{cell}}",
     "chartEditor.resetSeriesName": "Rétablir automatique",
+    "chartEditor.rangeCountMismatch": "Cette plage contient {{count}} cellules — le graphique trace {{expected}} points.",
+    "chartEditor.options": "Options",
+    "chartEditor.dataLabels": "Étiquettes de données",
+    "chartEditor.gridlines": "Quadrillage",
+    "chartEditor.categoryAxis": "Axe X",
+    "chartEditor.valueAxis": "Axe Y",
     "chartEditor.seriesColor": "Couleur de {{series}}",
     "chartEditor.seriesColorOptions": "Options de couleur de {{series}}",
     "chartEditor.useSeriesColor": "Utiliser {{color}} pour {{series}}",

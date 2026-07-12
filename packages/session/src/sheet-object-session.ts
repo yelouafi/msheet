@@ -91,12 +91,16 @@ export interface SpreadsheetChartEditorReadModel {
   chartType: ChartType;
   chartTypes: readonly ChartType[];
   customColors: string[];
+  dataLabels: boolean;
   dataMapping: ResolvedChartDataMapping | null;
   objectId: string;
   series: readonly SpreadsheetChartEditorSeriesReadModel[];
   seriesColorPalette: readonly string[];
   seriesCount: number;
+  showCategoryAxis: boolean;
+  showGridlines: boolean;
   showLegend: boolean;
+  showValueAxis: boolean;
   sourceRange: SelectionRange | null;
   sourceRangeText: string;
   sourceOrientation: ChartSourceOrientation | null;
@@ -286,6 +290,7 @@ export class SheetObjectSessionFacet implements SpreadsheetSheetObjectSessionApi
       chartType: object.chart?.type ?? "column",
       chartTypes: SUPPORTED_CHART_RENDER_TYPES,
       customColors: this.context.engine.getCustomColors(),
+      dataLabels: object.chart?.dataLabels ?? false,
       dataMapping: chartData?.mapping ?? null,
       objectId: object.id,
       series: chartRenderModel.series.map((series) => {
@@ -326,7 +331,10 @@ export class SheetObjectSessionFacet implements SpreadsheetSheetObjectSessionApi
       }),
       seriesColorPalette: DEFAULT_CHART_SERIES_COLORS,
       seriesCount: chartData?.series.length ?? 0,
+      showCategoryAxis: object.chart?.showCategoryAxis ?? true,
+      showGridlines: object.chart?.showGridlines ?? true,
       showLegend: object.chart?.showLegend ?? true,
+      showValueAxis: object.chart?.showValueAxis ?? true,
       sourceRange,
       sourceRangeText: sourceRange ? this.formatChartSourceRange(sourceRange) : "",
       sourceOrientation: source?.orientation ?? null,
@@ -577,11 +585,7 @@ export class SheetObjectSessionFacet implements SpreadsheetSheetObjectSessionApi
           return null;
         }
         seenSourceIndexes.add(item.sourceIndex);
-      } else if (!isValidChartSeriesRange(
-        item.valuesSource,
-        chartData.categories.length,
-        this.context,
-      )) {
+      } else if (!isValidChartSeriesRange(item.valuesSource, this.context)) {
         return null;
       }
       if (
@@ -605,10 +609,7 @@ export class SheetObjectSessionFacet implements SpreadsheetSheetObjectSessionApi
       const bounds = normalizeBounds(normalizedCategoryRange);
       const rowCount = bounds.bottomRight.row - bounds.topLeft.row + 1;
       const colCount = bounds.bottomRight.col - bounds.topLeft.col + 1;
-      if (
-        (rowCount > 1 && colCount > 1)
-        || Math.max(rowCount, colCount) !== chartData.categories.length
-      ) {
+      if (rowCount > 1 && colCount > 1) {
         return null;
       }
     }
@@ -760,13 +761,11 @@ function normalizeSelectionRange(range: Pick<SelectionRange, "start" | "end">): 
 
 function isValidChartSeriesRange(
   reference: ChartRangeReference | undefined,
-  categoryCount: number,
   context: SheetObjectSessionContext,
 ): boolean {
   if (!reference || !context.engine.getSheet(reference.sheetId)) return false;
   const bounds = normalizeBounds(reference.range);
   const rowCount = bounds.bottomRight.row - bounds.topLeft.row + 1;
   const colCount = bounds.bottomRight.col - bounds.topLeft.col + 1;
-  return !(rowCount > 1 && colCount > 1)
-    && Math.max(rowCount, colCount) === categoryCount;
+  return !(rowCount > 1 && colCount > 1);
 }
