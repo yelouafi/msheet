@@ -1,6 +1,7 @@
 import type {
   CellCoord,
   ChartDataSource,
+  ChartRangeReference,
   ChartSeriesSpec,
   ChartSheetObjectSpec,
   ChartSourceOrientation,
@@ -13,6 +14,7 @@ import type {
   SheetObjectAnchor,
 } from "@msheet/core/types";
 import {
+  DEFAULT_CHART_SERIES_COLORS,
   SUPPORTED_CHART_RENDER_TYPES,
   createChartRenderReadModel,
   type ChartRenderReadModel,
@@ -70,8 +72,15 @@ export interface SpreadsheetChartEditorSeriesReadModel {
   color: string;
   index: number;
   name: string;
+  nameMode: "cell" | "text";
   nameOverride?: string;
-  sourceIndex: number;
+  nameRangeText: string;
+  nameSheetId: string;
+  nameSourceOverridden: boolean;
+  sourceIndex: number | null;
+  valuesRangeText: string;
+  valuesSheetId: string;
+  valuesSourceOverridden: boolean;
 }
 
 export interface SpreadsheetChartEditorReadModel {
@@ -85,6 +94,7 @@ export interface SpreadsheetChartEditorReadModel {
   dataMapping: ResolvedChartDataMapping | null;
   objectId: string;
   series: readonly SpreadsheetChartEditorSeriesReadModel[];
+  seriesColorPalette: readonly string[];
   seriesCount: number;
   showLegend: boolean;
   sourceRange: SelectionRange | null;
@@ -279,18 +289,42 @@ export class SheetObjectSessionFacet implements SpreadsheetSheetObjectSessionApi
       dataMapping: chartData?.mapping ?? null,
       objectId: object.id,
       series: chartRenderModel.series.map((series) => {
-        const sourceIndex = chartData?.series[series.index]?.sourceIndex ?? series.index;
-        const nameOverride = object.chart?.series
-          ?.find((item) => item.sourceIndex === sourceIndex)
-          ?.name;
+        const resolvedSeries = chartData?.series[series.index];
+        const spec = object.chart?.series?.[series.index];
+        const sourceIndex = resolvedSeries?.sourceIndex ?? null;
+        const nameOverride = spec?.name;
+        const inferredNameCell = !nameOverride ? resolvedSeries?.label?.cell : undefined;
+        const nameSource = spec?.nameSource ?? (inferredNameCell
+          ? {
+              cell: inferredNameCell,
+              sheetId: source?.sheetId ?? object.sheetId,
+            }
+          : undefined);
+        const valueCells = resolvedSeries?.valueCells ?? [];
+        const valuesRange = valueCells.length > 0
+          ? normalizeSelectionRange({
+              start: valueCells[0]!,
+              end: valueCells[valueCells.length - 1]!,
+            })
+          : null;
         return {
           color: series.color,
           index: series.index,
           name: series.name,
+          nameMode: nameSource ? "cell" : "text",
           ...(nameOverride ? { nameOverride } : {}),
+          nameRangeText: nameSource
+            ? this.formatChartSourceRange({ start: nameSource.cell, end: nameSource.cell })
+            : "",
+          nameSheetId: nameSource?.sheetId ?? source?.sheetId ?? object.sheetId,
+          nameSourceOverridden: Boolean(spec?.nameSource),
           sourceIndex,
+          valuesRangeText: valuesRange ? this.formatChartSourceRange(valuesRange) : "",
+          valuesSheetId: spec?.valuesSource?.sheetId ?? source?.sheetId ?? object.sheetId,
+          valuesSourceOverridden: Boolean(spec?.valuesSource),
         };
       }),
+      seriesColorPalette: DEFAULT_CHART_SERIES_COLORS,
       seriesCount: chartData?.series.length ?? 0,
       showLegend: object.chart?.showLegend ?? true,
       sourceRange,
@@ -494,8 +528,7 @@ export class SheetObjectSessionFacet implements SpreadsheetSheetObjectSessionApi
     if (color !== undefined && !normalizedColor) return null;
 
     const chartData = this.context.engine.getResolvedChartData(objectId);
-    const targetSeries = chartData?.series[seriesIndex];
-    if (!chartData || !targetSeries) return null;
+    if (!chartData?.series[seriesIndex]) return null;
 
     const series = object.chart?.series
       ? object.chart.series.map((item) => ({ ...item }))
@@ -503,19 +536,16 @@ export class SheetObjectSessionFacet implements SpreadsheetSheetObjectSessionApi
           ...(object.chart?.seriesStyles?.[index] ?? {}),
           sourceIndex: item.sourceIndex ?? index,
         }));
-    const targetIndex = series.findIndex((item) => (
-      item.sourceIndex === (targetSeries.sourceIndex ?? seriesIndex)
-    ));
-    if (targetIndex < 0) return null;
+    if (!series[seriesIndex]) return null;
     const nextSeries: ChartSeriesSpec = {
-      ...series[targetIndex],
+      ...series[seriesIndex],
     };
     if (normalizedColor) {
       nextSeries.color = normalizedColor;
     } else {
       delete nextSeries.color;
     }
-    series[targetIndex] = nextSeries;
+    series[seriesIndex] = nextSeries;
 
     return this.updateChartSpec(objectId, { series, seriesStyles: undefined });
   }
@@ -531,18 +561,41 @@ export class SheetObjectSessionFacet implements SpreadsheetSheetObjectSessionApi
     if (!chartData) return null;
 
     const availableSourceIndexes = new Set(
-      chartData.series.map((item, index) => item.sourceIndex ?? index),
+      chartData.series.flatMap((item) => (
+        item.sourceIndex === undefined ? [] : [item.sourceIndex]
+      )),
     );
     const seenSourceIndexes = new Set<number>();
     for (const item of series) {
+      if (item.sourceIndex !== undefined) {
+        if (
+          !Number.isInteger(item.sourceIndex)
+          || !availableSourceIndexes.has(item.sourceIndex)
+          || seenSourceIndexes.has(item.sourceIndex)
+          || item.valuesSource
+        ) {
+          return null;
+        }
+        seenSourceIndexes.add(item.sourceIndex);
+      } else if (!isValidChartSeriesRange(
+        item.valuesSource,
+        chartData.categories.length,
+        this.context,
+      )) {
+        return null;
+      }
       if (
-        !Number.isInteger(item.sourceIndex)
-        || !availableSourceIndexes.has(item.sourceIndex)
-        || seenSourceIndexes.has(item.sourceIndex)
+        item.nameSource
+        && (
+          !this.context.engine.getSheet(item.nameSource.sheetId)
+          || !Number.isInteger(item.nameSource.cell.row)
+          || !Number.isInteger(item.nameSource.cell.col)
+          || item.nameSource.cell.row < 0
+          || item.nameSource.cell.col < 0
+        )
       ) {
         return null;
       }
-      seenSourceIndexes.add(item.sourceIndex);
     }
 
     const normalizedCategoryRange = categoryRange
@@ -703,4 +756,17 @@ function normalizeSelectionRange(range: Pick<SelectionRange, "start" | "end">): 
     start: { ...bounds.topLeft },
     end: { ...bounds.bottomRight },
   };
+}
+
+function isValidChartSeriesRange(
+  reference: ChartRangeReference | undefined,
+  categoryCount: number,
+  context: SheetObjectSessionContext,
+): boolean {
+  if (!reference || !context.engine.getSheet(reference.sheetId)) return false;
+  const bounds = normalizeBounds(reference.range);
+  const rowCount = bounds.bottomRight.row - bounds.topLeft.row + 1;
+  const colCount = bounds.bottomRight.col - bounds.topLeft.col + 1;
+  return !(rowCount > 1 && colCount > 1)
+    && Math.max(rowCount, colCount) === categoryCount;
 }

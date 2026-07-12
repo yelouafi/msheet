@@ -160,10 +160,17 @@ export interface ChartRangeReference {
   sheetId: string;
 }
 
+export interface ChartCellReference {
+  cell: CellCoord;
+  sheetId: string;
+}
+
 export interface ChartSeriesSpec {
   color?: string;
   name?: string;
-  sourceIndex: number;
+  nameSource?: ChartCellReference;
+  sourceIndex?: number;
+  valuesSource?: ChartRangeReference;
 }
 
 export interface ChartSheetObjectSpec {

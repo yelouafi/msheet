@@ -313,7 +313,19 @@ export type UiMessageKey =
   | "chartEditor.editData"
   | "chartEditor.selectDataDialogLabel"
   | "chartEditor.legendEntries"
+  | "chartEditor.addSeries"
+  | "chartEditor.newSeriesName"
+  | "chartEditor.editSeries"
   | "chartEditor.seriesName"
+  | "chartEditor.seriesNameLabel"
+  | "chartEditor.seriesNameText"
+  | "chartEditor.seriesNameCell"
+  | "chartEditor.changeSeriesNameCell"
+  | "chartEditor.seriesValues"
+  | "chartEditor.changeSeriesValues"
+  | "chartEditor.invalidSeriesNameCell"
+  | "chartEditor.invalidSeriesValues"
+  | "chartEditor.pickSeriesRange"
   | "chartEditor.moveSeriesUp"
   | "chartEditor.moveSeriesDown"
   | "chartEditor.removeSeries"
@@ -918,7 +930,19 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "chartEditor.editData": "Select data",
     "chartEditor.selectDataDialogLabel": "Select data",
     "chartEditor.legendEntries": "Legend entries (series)",
+    "chartEditor.addSeries": "Add",
+    "chartEditor.newSeriesName": "Series {{index}}",
+    "chartEditor.editSeries": "Edit series",
     "chartEditor.seriesName": "Series {{index}} name",
+    "chartEditor.seriesNameLabel": "Series name",
+    "chartEditor.seriesNameText": "Text",
+    "chartEditor.seriesNameCell": "Cell",
+    "chartEditor.changeSeriesNameCell": "Change",
+    "chartEditor.seriesValues": "Series values",
+    "chartEditor.changeSeriesValues": "Change",
+    "chartEditor.invalidSeriesNameCell": "Select one name cell.",
+    "chartEditor.invalidSeriesValues": "Select one row or column with {{count}} cells.",
+    "chartEditor.pickSeriesRange": "Select cells in the sheet.",
     "chartEditor.moveSeriesUp": "Move {{series}} up",
     "chartEditor.moveSeriesDown": "Move {{series}} down",
     "chartEditor.removeSeries": "Remove {{series}}",
@@ -1520,7 +1544,19 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "chartEditor.editData": "Modifier les données",
     "chartEditor.selectDataDialogLabel": "Sélectionner les données",
     "chartEditor.legendEntries": "Entrées de légende (séries)",
+    "chartEditor.addSeries": "Ajouter",
+    "chartEditor.newSeriesName": "Série {{index}}",
+    "chartEditor.editSeries": "Modifier la série",
     "chartEditor.seriesName": "Nom de la série {{index}}",
+    "chartEditor.seriesNameLabel": "Nom de la série",
+    "chartEditor.seriesNameText": "Texte",
+    "chartEditor.seriesNameCell": "Cellule",
+    "chartEditor.changeSeriesNameCell": "Modifier",
+    "chartEditor.seriesValues": "Valeurs de la série",
+    "chartEditor.changeSeriesValues": "Modifier",
+    "chartEditor.invalidSeriesNameCell": "Sélectionnez une cellule de nom.",
+    "chartEditor.invalidSeriesValues": "Sélectionnez une ligne ou une colonne de {{count}} cellules.",
+    "chartEditor.pickSeriesRange": "Sélectionnez les cellules dans la feuille.",
     "chartEditor.moveSeriesUp": "Monter {{series}}",
     "chartEditor.moveSeriesDown": "Descendre {{series}}",
     "chartEditor.removeSeries": "Supprimer {{series}}",

@@ -374,6 +374,9 @@ describe("SpreadsheetSession package", () => {
     engine.setCellInput(sheetId, 2, 2, "6");
     engine.setCellInput(sheetId, 1, 3, "North");
     engine.setCellInput(sheetId, 2, 3, "South");
+    engine.setCellInput(sheetId, 0, 4, "Forecast");
+    engine.setCellInput(sheetId, 1, 4, "12");
+    engine.setCellInput(sheetId, 2, 4, "18");
     session.selection.setRange({ row: 0, col: 0 }, { row: 2, col: 2 });
     const object = session.sheetObjects.createChartFromSelection();
 
@@ -387,6 +390,14 @@ describe("SpreadsheetSession package", () => {
       series: [
         { color: "#EA4335", name: "Expenses", sourceIndex: 1 },
         { color: "#4285F4", sourceIndex: 0 },
+        {
+          color: "#7E57C2",
+          nameSource: { cell: { row: 0, col: 4 }, sheetId },
+          valuesSource: {
+            range: { start: { row: 1, col: 4 }, end: { row: 2, col: 4 } },
+            sheetId,
+          },
+        },
       ],
     })).toBe(true);
 
@@ -401,6 +412,14 @@ describe("SpreadsheetSession package", () => {
       series: [
         { color: "#ea4335", name: "Expenses", sourceIndex: 1 },
         { color: "#4285f4", sourceIndex: 0 },
+        {
+          color: "#7e57c2",
+          nameSource: { cell: { row: 0, col: 4 }, sheetId },
+          valuesSource: {
+            range: { start: { row: 1, col: 4 }, end: { row: 2, col: 4 } },
+            sheetId,
+          },
+        },
       ],
     });
     expect(session.sheetObjects.getReadModel().resolvedChartDataByObjectId[object!.id]).toMatchObject({
@@ -408,18 +427,43 @@ describe("SpreadsheetSession package", () => {
       series: [
         { color: "#ea4335", name: "Expenses", sourceIndex: 1, values: [4, 6] },
         { color: "#4285f4", name: "Revenue", sourceIndex: 0, values: [10, 15] },
+        { color: "#7e57c2", name: "Forecast", values: [12, 18] },
       ],
     });
     expect(session.sheetObjects.getChartEditorReadModel()).toMatchObject({
       categoryRangeText: "D2:D3",
       series: [
-        { color: "#ea4335", index: 0, name: "Expenses", sourceIndex: 1 },
-        { color: "#4285f4", index: 1, name: "Revenue", sourceIndex: 0 },
+        {
+          color: "#ea4335",
+          index: 0,
+          name: "Expenses",
+          sourceIndex: 1,
+          valuesRangeText: "C2:C3",
+        },
+        {
+          color: "#4285f4",
+          index: 1,
+          name: "Revenue",
+          nameRangeText: "B1",
+          sourceIndex: 0,
+          valuesRangeText: "B2:B3",
+        },
+        {
+          color: "#7e57c2",
+          index: 2,
+          name: "Forecast",
+          nameRangeText: "E1",
+          sourceIndex: null,
+          valuesRangeText: "E2:E3",
+          valuesSourceOverridden: true,
+        },
       ],
     });
 
     engine.setCellInput(sheetId, 0, 1, "Gross sales");
     expect(session.sheetObjects.getChartEditorReadModel()?.series[1]?.name).toBe("Gross sales");
+    engine.setCellInput(sheetId, 0, 4, "Plan");
+    expect(session.sheetObjects.getChartEditorReadModel()?.series[2]?.name).toBe("Plan");
 
     engine.setCellInput(sheetId, 2, 3, "West");
     expect(session.sheetObjects.getReadModel().resolvedChartDataByObjectId[object!.id]?.categories)
@@ -434,7 +478,7 @@ describe("SpreadsheetSession package", () => {
       objectId: object!.id,
       series: [{ color: "#ea4335", name: "Expenses", sourceIndex: 1 }],
     })).toBe(false);
-    expect(session.sheetObjects.getChartEditorReadModel()?.series).toHaveLength(2);
+    expect(session.sheetObjects.getChartEditorReadModel()?.series).toHaveLength(3);
 
     expect(session.sheetObjects.dispatchCommand({
       kind: "setChartDataConfiguration",
@@ -450,7 +494,17 @@ describe("SpreadsheetSession package", () => {
     session.undo();
     expect(session.sheetObjects.getChartEditorReadModel()).toMatchObject({
       categoryRangeText: "D2:D3",
+      seriesCount: 3,
+    });
+
+    session.undo();
+    expect(session.sheetObjects.getChartEditorReadModel()).toMatchObject({
+      categoryRangeText: "",
       seriesCount: 2,
+      series: [
+        { name: "Revenue", sourceIndex: 0 },
+        { name: "Cost", sourceIndex: 1 },
+      ],
     });
   });
 

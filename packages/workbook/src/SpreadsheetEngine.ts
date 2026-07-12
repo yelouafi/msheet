@@ -11,6 +11,7 @@ import type {
   ConditionalFormatRule,
   NamedRange,
   ResolvedChartData,
+  ResolvedChartSeries,
   SelectionRange,
   SheetObject,
   SheetObjectAnchor,
@@ -122,7 +123,9 @@ import {
   type StructuralEdit,
 } from "./structural";
 import {
+  resolveChartCellLabel,
   resolveChartRangeLabels,
+  resolveChartRangeValues,
   resolveRangeChartData,
 } from "./chart-data-resolver";
 import type { NumericBackend } from "@msheet/core/numeric";
@@ -1554,6 +1557,17 @@ export class SpreadsheetEngine {
             if (
               nextObject.kind === "chart"
             ) {
+              const series = nextObject.chart?.series
+                ?.flatMap((item) => (
+                  item.valuesSource?.sheetId === sheetId
+                    ? []
+                    : [{
+                        ...item,
+                        ...(item.nameSource?.sheetId === sheetId
+                          ? { nameSource: undefined }
+                          : {}),
+                      }]
+                ));
               nextObject.chart = {
                 ...nextObject.chart,
                 ...(nextObject.chart?.categorySource?.sheetId === sheetId
@@ -1563,6 +1577,7 @@ export class SpreadsheetEngine {
                   && nextObject.chart.source.sheetId === sheetId
                   ? { source: undefined }
                   : {}),
+                ...(series ? { series } : {}),
               };
             }
             return [objectId, nextObject];
@@ -5619,13 +5634,32 @@ export class SpreadsheetEngine {
       sourceIndex,
     }));
     const series = chart.series
-      ? chart.series.flatMap((spec) => {
-          const source = sourceSeries[spec.sourceIndex];
+      ? chart.series.flatMap((spec, seriesIndex) => {
+          let source: ResolvedChartSeries | undefined;
+          if (spec.sourceIndex !== undefined) {
+            source = sourceSeries[spec.sourceIndex];
+          } else if (spec.valuesSource && this.state.sheets[spec.valuesSource.sheetId]) {
+            const values = resolveChartRangeValues(spec.valuesSource, {
+              getCellData: (row, col) => this.getCellData(spec.valuesSource!.sheetId, row, col),
+            });
+            if (values) {
+              source = {
+                name: `Series ${seriesIndex + 1}`,
+                ...values,
+              };
+            }
+          }
           if (!source) return [];
+          const label = spec.nameSource && this.state.sheets[spec.nameSource.sheetId]
+            ? resolveChartCellLabel(spec.nameSource, source.name, {
+                getCellData: (row, col) => this.getCellData(spec.nameSource!.sheetId, row, col),
+              })
+            : source.label;
           return [{
             ...source,
             ...(spec.color ? { color: spec.color } : {}),
-            ...(spec.name ? { name: spec.name } : {}),
+            ...(label ? { label } : {}),
+            name: spec.name ?? label?.text ?? source.name,
           }];
         })
       : sourceSeries.map((source, sourceIndex) => ({

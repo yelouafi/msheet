@@ -339,6 +339,7 @@ export type {
   BorderEdge,
   BorderStyle,
   ChartDataSource,
+  ChartCellReference,
   ChartRangeReference,
   ChartSeriesSpec,
   ChartSheetObjectSpec,

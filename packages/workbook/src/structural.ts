@@ -491,6 +491,34 @@ function transformSheetObject(
     };
   }
 
+  if (nextObject.kind === "chart" && nextObject.chart?.series) {
+    const series = nextObject.chart.series.flatMap((item) => {
+      const nextSeries = { ...item };
+      if (nextSeries.valuesSource?.sheetId === edit.targetSheetId) {
+        const nextBounds = transformBounds(normalizeBounds(nextSeries.valuesSource.range), edit);
+        if (!nextBounds) return [];
+        nextSeries.valuesSource = {
+          ...nextSeries.valuesSource,
+          range: {
+            start: { ...nextBounds.topLeft },
+            end: { ...nextBounds.bottomRight },
+          },
+        };
+      }
+      if (nextSeries.nameSource?.sheetId === edit.targetSheetId) {
+        const cell = transformCoord(nextSeries.nameSource.cell, edit);
+        nextSeries.nameSource = cell
+          ? { ...nextSeries.nameSource, cell }
+          : undefined;
+      }
+      return [nextSeries];
+    });
+    nextObject.chart = {
+      ...nextObject.chart,
+      series,
+    };
+  }
+
   return nextObject;
 }
 

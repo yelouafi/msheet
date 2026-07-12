@@ -8757,6 +8757,8 @@ describe("Spreadsheet DOM interactions", () => {
     const panel = await within(container).findByTestId("chart-editor-panel");
     await user.click(within(panel).getByTestId("chart-editor-edit-data"));
     let dialog = within(container).getByTestId("chart-editor-data-dialog");
+    await user.click(within(dialog).getByTestId("chart-editor-data-series-select-1"));
+    await user.click(within(dialog).getByTestId("chart-editor-series-name-mode-text"));
     await user.clear(within(dialog).getByTestId("chart-editor-data-series-name-1"));
     await user.type(within(dialog).getByTestId("chart-editor-data-series-name-1"), "Expenses");
     await user.click(within(dialog).getByTestId("chart-editor-data-series-up-1"));
@@ -8800,6 +8802,85 @@ describe("Spreadsheet DOM interactions", () => {
       expect(getSpreadsheetStoreDebugSnapshot().sheetObjects["sheet-object-1"]?.chart?.series)
         .toEqual([{ color: "#34a853", name: "Expenses", sourceIndex: 1 }]);
       expect(within(panel).getByTestId("chart-editor-series-count").textContent).toBe("1");
+    });
+  });
+
+  it("adds an independent chart series with a live name-cell reference", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+
+    act(() => {
+      setCellInput(0, 0, "Month");
+      setCellInput(0, 1, "Revenue");
+      setCellInput(0, 2, "Cost");
+      setCellInput(1, 0, "Jan");
+      setCellInput(1, 1, "10");
+      setCellInput(1, 2, "4");
+      setCellInput(2, 0, "Feb");
+      setCellInput(2, 1, "15");
+      setCellInput(2, 2, "6");
+      setCellInput(0, 4, "Forecast");
+      setCellInput(1, 4, "12");
+      setCellInput(2, 4, "18");
+      setSelection({ row: 0, col: 0 }, { row: 2, col: 2 });
+    });
+
+    await user.click(within(container).getByRole("button", { name: "Insert chart" }));
+    const panel = await within(container).findByTestId("chart-editor-panel");
+    await user.click(within(panel).getByTestId("chart-editor-edit-data"));
+    const dialog = within(container).getByTestId("chart-editor-data-dialog");
+    await user.click(within(dialog).getByTestId("chart-editor-data-series-add"));
+    await user.click(within(dialog).getByTestId("chart-editor-series-name-mode-cell"));
+    await user.click(within(dialog).getByTestId("chart-editor-series-name-range-change"));
+    act(() => {
+      setSelection({ row: 0, col: 4 }, { row: 0, col: 4 });
+    });
+    await waitFor(() => {
+      expect((within(dialog).getByTestId("chart-editor-series-name-range") as HTMLInputElement).value)
+        .toBe("E1");
+    });
+    await user.click(within(dialog).getByTestId("chart-editor-series-values-range-change"));
+    act(() => {
+      setSelection({ row: 1, col: 4 }, { row: 2, col: 4 });
+    });
+    await waitFor(() => {
+      expect((within(dialog).getByTestId("chart-editor-series-values-range") as HTMLInputElement).value)
+        .toBe("E2:E3");
+    });
+
+    expect(within(panel).getByTestId("chart-editor-series-count").textContent).toBe("2");
+    await user.click(within(dialog).getByTestId("chart-editor-data-save"));
+
+    await waitFor(() => {
+      const chart = getSpreadsheetStoreDebugSnapshot().sheetObjects["sheet-object-1"]?.chart;
+      expect(chart?.series).toEqual([
+        { color: "#4285f4", sourceIndex: 0 },
+        { color: "#34a853", sourceIndex: 1 },
+        {
+          color: "#fbbc04",
+          nameSource: { cell: { row: 0, col: 4 }, sheetId: "sheet_1" },
+          valuesSource: {
+            range: { start: { row: 1, col: 4 }, end: { row: 2, col: 4 } },
+            sheetId: "sheet_1",
+          },
+        },
+      ]);
+      expect(within(panel).getByTestId("chart-editor-series-count").textContent).toBe("3");
+      expect(within(panel).getByTestId("chart-editor-series-color-row-2").textContent)
+        .toContain("Forecast");
+      expect(within(container).getByTestId("chart-bar-sheet-object-1-2-1").getAttribute("data-value"))
+        .toBe("18");
+    });
+
+    act(() => {
+      setCellInput(0, 4, "Plan");
+      setCellInput(2, 4, "20");
+    });
+    await waitFor(() => {
+      expect(within(panel).getByTestId("chart-editor-series-color-row-2").textContent)
+        .toContain("Plan");
+      expect(within(container).getByTestId("chart-bar-sheet-object-1-2-1").getAttribute("data-value"))
+        .toBe("20");
     });
   });
 

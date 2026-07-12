@@ -1,6 +1,7 @@
 import { normalizeBounds } from "./bounds";
 import type {
   ChartDataSource,
+  ChartCellReference,
   ChartRangeReference,
   ChartSeriesSpec,
   ChartSeriesStyle,
@@ -112,15 +113,40 @@ export function normalizeChartRangeReference(
 export function normalizeChartSeriesSpec(
   series: ChartSeriesSpec | undefined,
 ): ChartSeriesSpec | undefined {
-  if (!series || !Number.isInteger(series.sourceIndex) || series.sourceIndex < 0) {
-    return undefined;
-  }
+  if (!series) return undefined;
+  const sourceIndex = series.sourceIndex !== undefined
+    && Number.isInteger(series.sourceIndex)
+    && series.sourceIndex >= 0
+    ? series.sourceIndex
+    : undefined;
+  const valuesSource = normalizeChartRangeReference(series.valuesSource);
+  if ((sourceIndex === undefined) === (valuesSource === undefined)) return undefined;
   const color = normalizeDocumentColor(series.color);
   const name = series.name?.trim();
+  const nameSource = normalizeChartCellReference(series.nameSource);
   return {
     ...(color ? { color } : {}),
-    ...(name ? { name } : {}),
-    sourceIndex: series.sourceIndex,
+    ...(nameSource ? { nameSource } : name ? { name } : {}),
+    ...(sourceIndex === undefined ? {} : { sourceIndex }),
+    ...(valuesSource ? { valuesSource } : {}),
+  };
+}
+
+export function normalizeChartCellReference(
+  reference: ChartCellReference | undefined,
+): ChartCellReference | undefined {
+  if (
+    !reference?.sheetId
+    || !Number.isInteger(reference.cell.row)
+    || !Number.isInteger(reference.cell.col)
+    || reference.cell.row < 0
+    || reference.cell.col < 0
+  ) {
+    return undefined;
+  }
+  return {
+    cell: { ...reference.cell },
+    sheetId: reference.sheetId,
   };
 }
 
@@ -132,8 +158,11 @@ export function normalizeChartSeries(
   const normalized: ChartSeriesSpec[] = [];
   for (const candidate of series) {
     const item = normalizeChartSeriesSpec(candidate);
-    if (!item || sourceIndexes.has(item.sourceIndex)) continue;
-    sourceIndexes.add(item.sourceIndex);
+    if (!item) continue;
+    if (item.sourceIndex !== undefined) {
+      if (sourceIndexes.has(item.sourceIndex)) continue;
+      sourceIndexes.add(item.sourceIndex);
+    }
     normalized.push(item);
   }
   return normalized;

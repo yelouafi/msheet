@@ -759,12 +759,17 @@ test("inserts and manages chart sheet objects in a real browser", async () => {
     );
     await setCellInputFromStore(view, 1, 3, "North");
     await setCellInputFromStore(view, 2, 3, "South");
+    await setCellInputFromStore(view, 0, 4, "Forecast");
+    await setCellInputFromStore(view, 1, 4, "12");
+    await setCellInputFromStore(view, 2, 4, "18");
     await view.click('[data-testid="chart-editor-edit-data"]');
     await waitForExpression(
       view,
       `String(!!document.querySelector('[data-testid="chart-editor-data-dialog"]'))`,
       "true",
     );
+    await view.click('[data-testid="chart-editor-data-series-select-1"]');
+    await view.click('[data-testid="chart-editor-series-name-mode-text"]');
     await setTextInputByTestId(view, "chart-editor-data-series-name-1", "Expenses");
     await view.click('[data-testid="chart-editor-data-series-up-1"]');
     await view.click('[data-testid="chart-editor-category-change"]');
@@ -776,6 +781,28 @@ test("inserts and manages chart sheet objects in a real browser", async () => {
         return input instanceof HTMLInputElement ? input.value : '';
       })()`,
       "D2:D3",
+    );
+    await view.click('[data-testid="chart-editor-data-series-add"]');
+    await view.click('[data-testid="chart-editor-series-name-mode-cell"]');
+    await view.click('[data-testid="chart-editor-series-name-range-change"]');
+    await setSelection(view, 0, 4, 0, 4);
+    await waitForExpression(
+      view,
+      `(() => {
+        const input = document.querySelector('[data-testid="chart-editor-series-name-range"]');
+        return input instanceof HTMLInputElement ? input.value : '';
+      })()`,
+      "E1",
+    );
+    await view.click('[data-testid="chart-editor-series-values-range-change"]');
+    await setSelection(view, 1, 4, 2, 4);
+    await waitForExpression(
+      view,
+      `(() => {
+        const input = document.querySelector('[data-testid="chart-editor-series-values-range"]');
+        return input instanceof HTMLInputElement ? input.value : '';
+      })()`,
+      "E2:E3",
     );
     await waitForExpression(
       view,
@@ -799,6 +826,14 @@ test("inserts and manages chart sheet objects in a real browser", async () => {
         series: [
           { color: "#ea4335", name: "Expenses", sourceIndex: 1 },
           { color: "#4285f4", sourceIndex: 0 },
+          {
+            color: "#fbbc04",
+            nameSource: { cell: { row: 0, col: 4 }, sheetId: "sheet_1" },
+            valuesSource: {
+              range: { start: { row: 1, col: 4 }, end: { row: 2, col: 4 } },
+              sheetId: "sheet_1",
+            },
+          },
         ],
       }),
     );
@@ -811,6 +846,16 @@ test("inserts and manages chart sheet objects in a real browser", async () => {
       view,
       `document.querySelector('[data-testid="chart-series-sheet-object-1-0"]')?.textContent?.trim() ?? ''`,
       "Expenses",
+    );
+    await waitForExpression(
+      view,
+      `document.querySelector('[data-testid="chart-series-sheet-object-1-2"]')?.textContent?.trim() ?? ''`,
+      "Forecast",
+    );
+    await waitForExpression(
+      view,
+      `document.querySelector('[data-testid="chart-bar-sheet-object-1-2-1"]')?.getAttribute('data-value') ?? ''`,
+      "18",
     );
 
     await waitForExpression(

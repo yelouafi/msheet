@@ -580,6 +580,9 @@ describe("SpreadsheetEngine workbook package", () => {
       [2, 2, "6"],
       [1, 3, "North"],
       [2, 3, "South"],
+      [0, 4, "Forecast"],
+      [1, 4, "12"],
+      [2, 4, "18"],
     ] as const) {
       engine.setCellInput(sheetId, row, col, input);
     }
@@ -593,6 +596,14 @@ describe("SpreadsheetEngine workbook package", () => {
         series: [
           { color: "#EA4335", name: "Expenses", sourceIndex: 1 },
           { color: "#4285F4", name: "Sales", sourceIndex: 0 },
+          {
+            color: "#7E57C2",
+            nameSource: { cell: { row: 0, col: 4 }, sheetId },
+            valuesSource: {
+              range: { start: { row: 1, col: 4 }, end: { row: 2, col: 4 } },
+              sheetId,
+            },
+          },
         ],
         source: {
           kind: "range",
@@ -608,11 +619,18 @@ describe("SpreadsheetEngine workbook package", () => {
       series: [
         { color: "#ea4335", name: "Expenses", sourceIndex: 1, values: [4, 6] },
         { color: "#4285f4", name: "Sales", sourceIndex: 0, values: [10, 15] },
+        { color: "#7e57c2", name: "Forecast", values: [12, 18] },
       ],
     });
 
     engine.setCellInput(sheetId, 2, 3, "West");
+    engine.setCellInput(sheetId, 0, 4, "Plan");
+    engine.setCellInput(sheetId, 2, 4, "20");
     expect(engine.getResolvedChartData(object!.id)?.categories).toEqual(["North", "West"]);
+    expect(engine.getResolvedChartData(object!.id)?.series[2]).toMatchObject({
+      name: "Plan",
+      values: [12, 20],
+    });
   });
 
   it("moves chart sheet object anchors through structural edits", () => {
@@ -683,6 +701,13 @@ describe("SpreadsheetEngine workbook package", () => {
           range: { start: { row: 1, col: 3 }, end: { row: 2, col: 3 } },
           sheetId: sourceSheetId,
         },
+        series: [{
+          nameSource: { cell: { row: 0, col: 4 }, sheetId: sourceSheetId },
+          valuesSource: {
+            range: { start: { row: 1, col: 4 }, end: { row: 2, col: 4 } },
+            sheetId: sourceSheetId,
+          },
+        }],
         source: {
           kind: "range",
           orientation: "columns",
@@ -702,6 +727,12 @@ describe("SpreadsheetEngine workbook package", () => {
         source: {
           range: { start: { row: 1, col: 0 }, end: { row: 3, col: 2 } },
         },
+        series: [{
+          nameSource: { cell: { row: 1, col: 4 } },
+          valuesSource: {
+            range: { start: { row: 2, col: 4 }, end: { row: 3, col: 4 } },
+          },
+        }],
       },
     });
   });
