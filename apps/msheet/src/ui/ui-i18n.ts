@@ -297,6 +297,10 @@ export type UiMessageKey =
   | "chartEditor.chartType.column"
   | "chartEditor.chartType.bar"
   | "chartEditor.chartType.line"
+  | "chartEditor.chartType.area"
+  | "chartEditor.chartType.pie"
+  | "chartEditor.chartType.doughnut"
+  | "chartEditor.chartType.scatter"
   | "chartEditor.dataRange"
   | "chartEditor.invalidDataRange"
   | "chartEditor.sourceOrientation"
@@ -912,6 +916,10 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "chartEditor.chartType.column": "Column",
     "chartEditor.chartType.bar": "Bar",
     "chartEditor.chartType.line": "Line",
+    "chartEditor.chartType.area": "Area",
+    "chartEditor.chartType.pie": "Pie",
+    "chartEditor.chartType.doughnut": "Doughnut",
+    "chartEditor.chartType.scatter": "Scatter",
     "chartEditor.dataRange": "Data range",
     "chartEditor.invalidDataRange": "Enter one valid range, like A1:B6.",
     "chartEditor.sourceOrientation": "Series in",
@@ -1524,6 +1532,10 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "chartEditor.chartType.column": "Colonnes",
     "chartEditor.chartType.bar": "Barres",
     "chartEditor.chartType.line": "Ligne",
+    "chartEditor.chartType.area": "Aires",
+    "chartEditor.chartType.pie": "Secteurs",
+    "chartEditor.chartType.doughnut": "Anneau",
+    "chartEditor.chartType.scatter": "Nuage de points",
     "chartEditor.dataRange": "Plage de données",
     "chartEditor.invalidDataRange": "Saisissez une seule plage valide, ex. A1:B6.",
     "chartEditor.sourceOrientation": "Séries en",

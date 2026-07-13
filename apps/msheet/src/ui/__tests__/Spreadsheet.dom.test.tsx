@@ -8738,6 +8738,70 @@ describe("Spreadsheet DOM interactions", () => {
     });
   });
 
+  it("switches a live chart through area, pie, doughnut, and scatter renderers", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+
+    act(() => {
+      setCellInput(0, 0, "Month");
+      setCellInput(0, 1, "Revenue");
+      setCellInput(0, 2, "Cost");
+      setCellInput(1, 0, "Jan");
+      setCellInput(1, 1, "10");
+      setCellInput(1, 2, "4");
+      setCellInput(2, 0, "Feb");
+      setCellInput(2, 1, "15");
+      setCellInput(2, 2, "6");
+      setSelection({ row: 0, col: 0 }, { row: 2, col: 2 });
+    });
+
+    await user.click(within(container).getByRole("button", { name: "Insert chart" }));
+    const panel = await within(container).findByTestId("chart-editor-panel");
+    const typeSelect = within(panel).getByTestId("chart-editor-type-select") as HTMLSelectElement;
+    expect(Array.from(typeSelect.options, (option) => option.text)).toEqual([
+      "Column",
+      "Bar",
+      "Line",
+      "Area",
+      "Pie",
+      "Doughnut",
+      "Scatter",
+    ]);
+
+    await user.selectOptions(typeSelect, "area");
+    await waitFor(() => {
+      expect(getSpreadsheetStoreDebugSnapshot().sheetObjects["sheet-object-1"]?.chart?.type)
+        .toBe("area");
+      expect(within(container).getByTestId("chart-render-sheet-object-1").getAttribute("data-chart-kind"))
+        .toBe("area");
+      expect(within(container).getByTestId("chart-area-sheet-object-1-0")).toBeTruthy();
+    });
+
+    await user.selectOptions(typeSelect, "pie");
+    await waitFor(() => {
+      expect(within(container).getByTestId("chart-render-sheet-object-1").getAttribute("data-chart-kind"))
+        .toBe("pie");
+      expect(within(container).getByTestId("chart-slice-sheet-object-1-0").getAttribute("data-value"))
+        .toBe("10");
+    });
+
+    await user.selectOptions(typeSelect, "doughnut");
+    await waitFor(() => {
+      expect(within(container).getByTestId("chart-render-sheet-object-1").getAttribute("data-chart-kind"))
+        .toBe("doughnut");
+      expect(within(container).getByTestId("chart-slice-sheet-object-1-0").getAttribute("d"))
+        .toContain("A 0.58 0.58");
+    });
+
+    await user.selectOptions(typeSelect, "scatter");
+    await waitFor(() => {
+      expect(within(container).getByTestId("chart-render-sheet-object-1").getAttribute("data-chart-kind"))
+        .toBe("scatter");
+      expect(within(container).getByTestId("chart-point-sheet-object-1-0-1").getAttribute("data-x-value"))
+        .toBe("2");
+    });
+  });
+
   it("edits chart series and category labels live from the panel", async () => {
     const user = userEvent.setup();
     const { container } = render(<Spreadsheet />);

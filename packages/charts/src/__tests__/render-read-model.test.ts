@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import type { ResolvedChartData } from "@msheet/core/types";
-import { createChartRenderReadModel } from "../render-read-model";
+import {
+  SUPPORTED_CHART_RENDER_TYPES,
+  createChartRenderReadModel,
+  isSupportedChartRenderType,
+} from "../render-read-model";
 
 const source: ResolvedChartData["source"] = {
   kind: "range",
@@ -246,6 +250,152 @@ describe("chart render read model", () => {
     expect(line.lineSeries[1]?.segments).toEqual(["M 0 0.9333 L 0.5 0.8667 L 1 0.8"]);
   });
 
+  it("derives area fill paths and preserves gaps between contiguous points", () => {
+    const model = createChartRenderReadModel({
+      chart: { type: "area" },
+      data: {
+        categories: ["Jan", "Feb", "Mar", "Apr"],
+        series: [{ name: "Sales", values: [10, 20, null, 15] }],
+        source,
+      },
+      fallbackTitle: "Chart 1",
+    });
+
+    expect(model).toMatchObject({
+      chartType: "area",
+      kind: "area",
+      status: "ready",
+    });
+    if (model.kind !== "area") {
+      throw new Error("Expected area chart render model");
+    }
+    expect(model.areaSeries[0]?.segments).toEqual([
+      "M 0 0.5 L 0.3333 0",
+      "M 1 0.25",
+    ]);
+    expect(model.areaSeries[0]?.areas).toEqual([
+      "M 0 1 L 0 0.5 L 0.3333 0 L 0.3333 1 Z",
+      "M 1 1 L 1 0.25 L 1 1 Z",
+    ]);
+  });
+
+  it("derives pie and doughnut slices from the first series", () => {
+    const data: ResolvedChartData = {
+      categories: ["North", "South", "West"],
+      series: [
+        { name: "Sales", values: [20, -30, 0] },
+        { name: "Cost", values: [4, 6, 8] },
+      ],
+      source,
+    };
+    const pie = createChartRenderReadModel({
+      chart: { dataLabels: true, type: "pie" },
+      data,
+      fallbackTitle: "Chart 1",
+      formatValue: (value) => `$${value}`,
+    });
+
+    expect(pie).toMatchObject({
+      chartType: "pie",
+      kind: "pie",
+      legendItems: [
+        { categoryIndex: 0, name: "North", seriesIndex: 0 },
+        { categoryIndex: 1, name: "South", seriesIndex: 0 },
+      ],
+      status: "ready",
+    });
+    if (pie.kind !== "pie") {
+      throw new Error("Expected pie chart render model");
+    }
+    expect(pie.slices).toHaveLength(2);
+    expect(pie.slices[0]).toMatchObject({
+      categoryIndex: 0,
+      endRatio: 0.4,
+      percentage: 0.4,
+      percentageLabel: "40%",
+      startRatio: 0,
+      value: 20,
+      valueLabel: "$20",
+    });
+    expect(pie.slices[1]).toMatchObject({
+      categoryIndex: 1,
+      endRatio: 1,
+      percentage: 0.6,
+      startRatio: 0.4,
+      value: -30,
+      valueLabel: "$-30",
+    });
+    expect(pie.slices[0]?.path).toContain("A 1 1");
+
+    const doughnut = createChartRenderReadModel({
+      chart: { type: "doughnut" },
+      data,
+      fallbackTitle: "Chart 1",
+    });
+    expect(doughnut).toMatchObject({
+      chartType: "doughnut",
+      innerRadiusRatio: 0.58,
+      kind: "doughnut",
+      status: "ready",
+    });
+    expect(doughnut.kind === "doughnut" ? doughnut.slices[0]?.path : "")
+      .toContain("A 0.58 0.58");
+  });
+
+  it("derives scatter points from numeric categories and falls back to ordinal positions", () => {
+    const numeric = createChartRenderReadModel({
+      chart: { type: "scatter" },
+      data: {
+        categories: ["10", "20", "40"],
+        series: [{ name: "Sales", values: [5, null, 15] }],
+        source,
+      },
+      fallbackTitle: "Chart 1",
+    });
+    expect(numeric).toMatchObject({
+      chartType: "scatter",
+      kind: "scatter",
+      status: "ready",
+      xAxis: { max: 40, min: 0, span: 40 },
+    });
+    if (numeric.kind !== "scatter") {
+      throw new Error("Expected scatter chart render model");
+    }
+    expect(numeric.scatterSeries[0]?.points).toMatchObject([
+      { xLabel: "10", xRatio: 0.25, xValue: 10 },
+      { xLabel: "20", xRatio: 0.5, xValue: 20 },
+      { xLabel: "40", xRatio: 1, xValue: 40 },
+    ]);
+
+    const ordinal = createChartRenderReadModel({
+      chart: { type: "scatter" },
+      data: {
+        categories: ["North", "South"],
+        series: [{ name: "Sales", values: [5, 10] }],
+        source,
+      },
+      fallbackTitle: "Chart 1",
+    });
+    expect(ordinal.kind === "scatter" ? ordinal.scatterSeries[0]?.points : null)
+      .toMatchObject([
+        { categoryName: "North", xLabel: "1", xRatio: 0.5, xValue: 1 },
+        { categoryName: "South", xLabel: "2", xRatio: 1, xValue: 2 },
+      ]);
+  });
+
+  it("advertises every core chart type as renderable", () => {
+    expect(SUPPORTED_CHART_RENDER_TYPES).toEqual([
+      "column",
+      "bar",
+      "line",
+      "area",
+      "pie",
+      "doughnut",
+      "scatter",
+    ]);
+    expect(SUPPORTED_CHART_RENDER_TYPES.every(isSupportedChartRenderType)).toBe(true);
+  });
+
   it("uses per-series color overrides across render variants and legends", () => {
     const data: ResolvedChartData = {
       categories: ["Jan", "Feb"],
@@ -458,12 +608,11 @@ describe("chart render read model", () => {
     });
 
     expect(model).toMatchObject({
-      emptyReason: "unsupportedChartType",
       chartType: "scatter",
-      kind: "unsupported",
+      kind: "scatter",
       legendItems: [],
       showLegend: false,
-      status: "empty",
+      status: "ready",
       title: "Fallback",
       valueAxis: {
         baselineRatio: 1,

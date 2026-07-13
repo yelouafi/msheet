@@ -1371,9 +1371,12 @@ function getChartTypeLabel(
     case "column":
       return t("chartEditor.chartType.column");
     case "area":
+      return t("chartEditor.chartType.area");
     case "doughnut":
+      return t("chartEditor.chartType.doughnut");
     case "pie":
+      return t("chartEditor.chartType.pie");
     case "scatter":
-      return chartType;
+      return t("chartEditor.chartType.scatter");
   }
 }

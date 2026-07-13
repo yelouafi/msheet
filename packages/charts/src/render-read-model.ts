@@ -5,7 +5,15 @@ import type {
   ResolvedChartData,
 } from "@msheet/core/types";
 
-export const SUPPORTED_CHART_RENDER_TYPES = ["column", "bar", "line"] as const satisfies readonly ChartType[];
+export const SUPPORTED_CHART_RENDER_TYPES = [
+  "column",
+  "bar",
+  "line",
+  "area",
+  "pie",
+  "doughnut",
+  "scatter",
+] as const satisfies readonly ChartType[];
 
 export const DEFAULT_CHART_SERIES_COLORS = [
   "#4285f4",
@@ -26,9 +34,13 @@ export type ChartEmptyReason =
   | "unsupportedChartType";
 
 export type ChartRenderKind =
+  | "area"
   | "bar"
   | "column"
+  | "doughnut"
   | "line"
+  | "pie"
+  | "scatter"
   | "unsupported";
 
 export type ChartValueDirection =
@@ -66,6 +78,7 @@ export interface ChartSeriesReadModel {
 }
 
 export interface ChartLegendItemReadModel {
+  categoryIndex?: number;
   color: string;
   name: string;
   seriesIndex: number;
@@ -110,6 +123,39 @@ export interface ChartLineSeriesReadModel {
   segments: readonly string[];
 }
 
+export interface ChartAreaSeriesReadModel extends ChartLineSeriesReadModel {
+  areas: readonly string[];
+}
+
+export interface ChartPieSliceReadModel {
+  categoryIndex: number;
+  categoryName: string;
+  color: string;
+  endRatio: number;
+  labelX: number;
+  labelY: number;
+  path: string;
+  percentage: number;
+  percentageLabel: string;
+  seriesIndex: number;
+  seriesName: string;
+  startRatio: number;
+  value: number;
+  valueLabel: string;
+}
+
+export interface ChartScatterPointReadModel extends ChartLinePointReadModel {
+  xLabel: string;
+  xValue: number;
+}
+
+export interface ChartScatterSeriesReadModel {
+  color: string;
+  index: number;
+  name: string;
+  points: readonly ChartScatterPointReadModel[];
+}
+
 export interface ChartRenderReadModelBase {
   categories: readonly string[];
   chartType: ChartType;
@@ -141,14 +187,40 @@ export interface ChartLineRenderReadModel extends ChartRenderReadModelBase {
   lineSeries: readonly ChartLineSeriesReadModel[];
 }
 
+export interface ChartAreaRenderReadModel extends ChartRenderReadModelBase {
+  areaSeries: readonly ChartAreaSeriesReadModel[];
+  kind: "area";
+}
+
+export interface ChartPieRenderReadModel extends ChartRenderReadModelBase {
+  kind: "pie";
+  slices: readonly ChartPieSliceReadModel[];
+}
+
+export interface ChartDoughnutRenderReadModel extends ChartRenderReadModelBase {
+  innerRadiusRatio: number;
+  kind: "doughnut";
+  slices: readonly ChartPieSliceReadModel[];
+}
+
+export interface ChartScatterRenderReadModel extends ChartRenderReadModelBase {
+  kind: "scatter";
+  scatterSeries: readonly ChartScatterSeriesReadModel[];
+  xAxis: ChartValueAxisReadModel;
+}
+
 export interface ChartUnsupportedRenderReadModel extends ChartRenderReadModelBase {
   kind: "unsupported";
 }
 
 export type ChartRenderReadModel =
+  | ChartAreaRenderReadModel
   | ChartBarRenderReadModel
   | ChartColumnRenderReadModel
+  | ChartDoughnutRenderReadModel
   | ChartLineRenderReadModel
+  | ChartPieRenderReadModel
+  | ChartScatterRenderReadModel
   | ChartUnsupportedRenderReadModel;
 
 export interface ChartRenderReadModelInput {
@@ -182,28 +254,45 @@ export function createChartRenderReadModel({
   const valueAxis = createValueAxis(series, formatLabel);
   const barGroups = createBarGroups(categories, series, valueAxis, formatLabel);
   const lineSeries = createLineSeries(categories, series, valueAxis, formatLabel);
-  const emptyReason = getEmptyReason(data, categories, series);
-  const unsupportedReason = isSupportedChartRenderType(chartType)
+  const areaSeries = createAreaSeries(lineSeries, valueAxis.baselineYRatio);
+  const pieSlices = createPieSlices(categories, series, 0, formatLabel);
+  const doughnutSlices = createPieSlices(categories, series, 0.58, formatLabel);
+  const scatter = createScatterSeries(categories, series, valueAxis, formatLabel);
+  const commonEmptyReason = getEmptyReason(data, categories, series);
+  const emptyReason = commonEmptyReason ?? (
+    (chartType === "pie" || chartType === "doughnut") && pieSlices.length === 0
+      ? "missingValues"
+      : undefined
+  );
+  const renderEmptyReason = isSupportedChartRenderType(chartType)
     ? emptyReason
     : "unsupportedChartType";
-  const baseModel = {
-    categories,
-    chartType,
-    dataLabels: spec.dataLabels ?? false,
-    emptyReason: unsupportedReason,
-    legendItems: !unsupportedReason && showLegend && series.length > 1
+  const legendItems: ChartLegendItemReadModel[] = chartType === "pie" || chartType === "doughnut"
+    ? pieSlices.map((slice) => ({
+        categoryIndex: slice.categoryIndex,
+        color: slice.color,
+        name: slice.categoryName,
+        seriesIndex: slice.seriesIndex,
+      }))
+    : series.length > 1
       ? series.map((item) => ({
           color: item.color,
           name: item.name,
           seriesIndex: item.index,
         }))
-      : [],
+      : [];
+  const baseModel = {
+    categories,
+    chartType,
+    dataLabels: spec.dataLabels ?? false,
+    emptyReason: renderEmptyReason,
+    legendItems: !renderEmptyReason && showLegend ? legendItems : [],
     series,
     showCategoryAxis: spec.showCategoryAxis ?? true,
     showGridlines: spec.showGridlines ?? true,
     showLegend,
     showValueAxis: spec.showValueAxis ?? true,
-    status: unsupportedReason ? "empty" as const : "ready" as const,
+    status: renderEmptyReason ? "empty" as const : "ready" as const,
     title,
     valueAxis,
   };
@@ -221,19 +310,37 @@ export function createChartRenderReadModel({
         kind: "line",
         lineSeries,
       };
+    case "area":
+      return {
+        ...baseModel,
+        areaSeries,
+        kind: "area",
+      };
+    case "pie":
+      return {
+        ...baseModel,
+        kind: "pie",
+        slices: pieSlices,
+      };
+    case "doughnut":
+      return {
+        ...baseModel,
+        innerRadiusRatio: 0.58,
+        kind: "doughnut",
+        slices: doughnutSlices,
+      };
+    case "scatter":
+      return {
+        ...baseModel,
+        kind: "scatter",
+        scatterSeries: scatter.series,
+        xAxis: scatter.xAxis,
+      };
     case "column":
       return {
         ...baseModel,
         columnGroups: barGroups,
         kind: "column",
-      };
-    case "area":
-    case "doughnut":
-    case "pie":
-    case "scatter":
-      return {
-        ...baseModel,
-        kind: "unsupported",
       };
   }
 }
@@ -260,6 +367,13 @@ function createValueAxis(
 ): ChartValueAxisReadModel {
   const values = series.flatMap((item) => item.values)
     .filter((value): value is number => value !== null);
+  return createNumericAxis(values, formatLabel);
+}
+
+function createNumericAxis(
+  values: readonly number[],
+  formatLabel: (value: number) => string,
+): ChartValueAxisReadModel {
   const domain = createValueAxisDomain(values);
   const step = getNiceTickStep(domain.max - domain.min || 1);
   const min = normalizeTickValue(Math.floor(domain.min / step) * step);
@@ -382,6 +496,200 @@ function createLinePathSegments(points: readonly ChartLinePointReadModel[]): str
     segments.push(active.join(" "));
   }
   return segments;
+}
+
+function createAreaSeries(
+  lineSeries: readonly ChartLineSeriesReadModel[],
+  baselineYRatio: number,
+): ChartAreaSeriesReadModel[] {
+  return lineSeries.map((series) => ({
+    ...series,
+    areas: createAreaPathSegments(series.points, baselineYRatio),
+  }));
+}
+
+function createAreaPathSegments(
+  points: readonly ChartLinePointReadModel[],
+  baselineYRatio: number,
+): string[] {
+  const areas: string[] = [];
+  let active: ChartLinePointReadModel[] = [];
+  const flush = () => {
+    const first = active[0];
+    const last = active[active.length - 1];
+    if (!first || !last) return;
+    areas.push([
+      `M ${formatRatio(first.xRatio)} ${formatRatio(baselineYRatio)}`,
+      ...active.map((point) => `L ${formatRatio(point.xRatio)} ${formatRatio(point.yRatio)}`),
+      `L ${formatRatio(last.xRatio)} ${formatRatio(baselineYRatio)}`,
+      "Z",
+    ].join(" "));
+    active = [];
+  };
+
+  for (const point of points) {
+    if (point.value === null) {
+      flush();
+    } else {
+      active.push(point);
+    }
+  }
+  flush();
+  return areas;
+}
+
+function createPieSlices(
+  categories: readonly string[],
+  series: readonly ChartSeriesReadModel[],
+  innerRadius: number,
+  formatLabel: (value: number) => string,
+): ChartPieSliceReadModel[] {
+  const item = series[0];
+  if (!item) return [];
+  const values = categories.map((categoryName, categoryIndex) => ({
+    categoryIndex,
+    categoryName,
+    magnitude: Math.abs(item.values[categoryIndex] ?? 0),
+    value: item.values[categoryIndex] ?? null,
+  })).filter((entry): entry is typeof entry & { value: number } => (
+    entry.value !== null && entry.magnitude > 0
+  ));
+  const total = values.reduce((sum, entry) => sum + entry.magnitude, 0);
+  if (!(total > 0)) return [];
+
+  let startRatio = 0;
+  return values.map((entry, sliceIndex): ChartPieSliceReadModel => {
+    const percentage = entry.magnitude / total;
+    const endRatio = sliceIndex === values.length - 1 ? 1 : startRatio + percentage;
+    const middleRatio = startRatio + percentage / 2;
+    const labelRadius = innerRadius > 0 ? (1 + innerRadius) / 2 : 0.64;
+    const labelPoint = getCircularPoint(labelRadius, middleRatio);
+    const slice = {
+      categoryIndex: entry.categoryIndex,
+      categoryName: entry.categoryName,
+      color: DEFAULT_CHART_SERIES_COLORS[
+        entry.categoryIndex % DEFAULT_CHART_SERIES_COLORS.length
+      ],
+      endRatio,
+      labelX: labelPoint.x,
+      labelY: labelPoint.y,
+      path: createCircularSlicePath(startRatio, endRatio, innerRadius),
+      percentage,
+      percentageLabel: `${Number((percentage * 100).toFixed(1))}%`,
+      seriesIndex: item.index,
+      seriesName: item.name,
+      startRatio,
+      value: entry.value,
+      valueLabel: formatLabel(entry.value),
+    };
+    startRatio = endRatio;
+    return slice;
+  });
+}
+
+function createCircularSlicePath(
+  startRatio: number,
+  endRatio: number,
+  innerRadius: number,
+): string {
+  const span = endRatio - startRatio;
+  const outerStart = getCircularPoint(1, startRatio);
+  const outerEnd = getCircularPoint(1, endRatio);
+  if (span >= 1 - Number.EPSILON) {
+    const outerMiddle = getCircularPoint(1, startRatio + 0.5);
+    if (innerRadius <= 0) {
+      return [
+        "M 0 0",
+        `L ${formatRatio(outerStart.x)} ${formatRatio(outerStart.y)}`,
+        `A 1 1 0 1 1 ${formatRatio(outerMiddle.x)} ${formatRatio(outerMiddle.y)}`,
+        `A 1 1 0 1 1 ${formatRatio(outerStart.x)} ${formatRatio(outerStart.y)}`,
+        "Z",
+      ].join(" ");
+    }
+    const innerStart = getCircularPoint(innerRadius, startRatio);
+    const innerMiddle = getCircularPoint(innerRadius, startRatio + 0.5);
+    return [
+      `M ${formatRatio(outerStart.x)} ${formatRatio(outerStart.y)}`,
+      `A 1 1 0 1 1 ${formatRatio(outerMiddle.x)} ${formatRatio(outerMiddle.y)}`,
+      `A 1 1 0 1 1 ${formatRatio(outerStart.x)} ${formatRatio(outerStart.y)}`,
+      `L ${formatRatio(innerStart.x)} ${formatRatio(innerStart.y)}`,
+      `A ${innerRadius} ${innerRadius} 0 1 0 ${formatRatio(innerMiddle.x)} ${formatRatio(innerMiddle.y)}`,
+      `A ${innerRadius} ${innerRadius} 0 1 0 ${formatRatio(innerStart.x)} ${formatRatio(innerStart.y)}`,
+      "Z",
+    ].join(" ");
+  }
+
+  const largeArc = span > 0.5 ? 1 : 0;
+  if (innerRadius <= 0) {
+    return [
+      "M 0 0",
+      `L ${formatRatio(outerStart.x)} ${formatRatio(outerStart.y)}`,
+      `A 1 1 0 ${largeArc} 1 ${formatRatio(outerEnd.x)} ${formatRatio(outerEnd.y)}`,
+      "Z",
+    ].join(" ");
+  }
+  const innerEnd = getCircularPoint(innerRadius, endRatio);
+  const innerStart = getCircularPoint(innerRadius, startRatio);
+  return [
+    `M ${formatRatio(outerStart.x)} ${formatRatio(outerStart.y)}`,
+    `A 1 1 0 ${largeArc} 1 ${formatRatio(outerEnd.x)} ${formatRatio(outerEnd.y)}`,
+    `L ${formatRatio(innerEnd.x)} ${formatRatio(innerEnd.y)}`,
+    `A ${innerRadius} ${innerRadius} 0 ${largeArc} 0 ${formatRatio(innerStart.x)} ${formatRatio(innerStart.y)}`,
+    "Z",
+  ].join(" ");
+}
+
+function getCircularPoint(radius: number, ratio: number): { x: number; y: number } {
+  const angle = ratio * Math.PI * 2 - Math.PI / 2;
+  return {
+    x: Math.cos(angle) * radius,
+    y: Math.sin(angle) * radius,
+  };
+}
+
+function createScatterSeries(
+  categories: readonly string[],
+  series: readonly ChartSeriesReadModel[],
+  valueAxis: ChartValueAxisReadModel,
+  formatLabel: (value: number) => string,
+): { series: ChartScatterSeriesReadModel[]; xAxis: ChartValueAxisReadModel } {
+  const parsedCategories = categories.map((category) => parseFiniteNumber(category));
+  const useCategoryValues = parsedCategories.every((value) => value !== null);
+  const xValues = categories.map((_, categoryIndex) => (
+    useCategoryValues ? parsedCategories[categoryIndex] ?? categoryIndex + 1 : categoryIndex + 1
+  ));
+  const xAxis = createNumericAxis(xValues, formatAxisTickLabel);
+  return {
+    series: series.map((item) => ({
+      color: item.color,
+      index: item.index,
+      name: item.name,
+      points: categories.map((categoryName, categoryIndex): ChartScatterPointReadModel => {
+        const value = item.values[categoryIndex] ?? null;
+        const xValue = xValues[categoryIndex] ?? categoryIndex + 1;
+        return {
+          categoryIndex,
+          categoryName,
+          value,
+          valueLabel: value === null ? "" : formatLabel(value),
+          xLabel: useCategoryValues ? categoryName : String(categoryIndex + 1),
+          xRatio: normalizeAxisValue(xValue, xAxis.min, xAxis.span),
+          xValue,
+          yRatio: value === null
+            ? valueAxis.baselineYRatio
+            : 1 - normalizeAxisValue(value, valueAxis.min, valueAxis.span),
+        };
+      }),
+    })),
+    xAxis,
+  };
+}
+
+function parseFiniteNumber(value: string): number | null {
+  const normalized = value.trim();
+  if (!normalized) return null;
+  const parsed = Number(normalized);
+  return Number.isFinite(parsed) ? parsed : null;
 }
 
 function formatRatio(value: number): string {

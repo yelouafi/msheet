@@ -769,6 +769,50 @@ test("inserts and manages chart sheet objects in a real browser", async () => {
       })()`,
       "line",
     );
+    await setSelectValueByTestId(view, "chart-editor-type-select", "area");
+    await waitForExpression(
+      view,
+      `document.querySelector('[data-testid="chart-render-sheet-object-1"]')?.getAttribute('data-chart-kind') ?? ''`,
+      "area",
+    );
+    await waitForExpression(
+      view,
+      `String(!!document.querySelector('[data-testid="chart-area-sheet-object-1-0"]'))`,
+      "true",
+    );
+    await setSelectValueByTestId(view, "chart-editor-type-select", "pie");
+    await waitForExpression(
+      view,
+      `document.querySelector('[data-testid="chart-render-sheet-object-1"]')?.getAttribute('data-chart-kind') ?? ''`,
+      "pie",
+    );
+    await waitForExpression(
+      view,
+      `document.querySelector('[data-testid="chart-slice-sheet-object-1-1"]')?.getAttribute('data-value') ?? ''`,
+      "24",
+    );
+    await setSelectValueByTestId(view, "chart-editor-type-select", "doughnut");
+    await waitForExpression(
+      view,
+      `document.querySelector('[data-testid="chart-render-sheet-object-1"]')?.getAttribute('data-chart-kind') ?? ''`,
+      "doughnut",
+    );
+    await waitForExpression(
+      view,
+      `String(document.querySelector('[data-testid="chart-slice-sheet-object-1-0"]')?.getAttribute('d')?.includes('A 0.58 0.58'))`,
+      "true",
+    );
+    await setSelectValueByTestId(view, "chart-editor-type-select", "scatter");
+    await waitForExpression(
+      view,
+      `document.querySelector('[data-testid="chart-render-sheet-object-1"]')?.getAttribute('data-chart-kind') ?? ''`,
+      "scatter",
+    );
+    await waitForExpression(
+      view,
+      `document.querySelector('[data-testid="chart-point-sheet-object-1-0-1"]')?.getAttribute('data-x-value') ?? ''`,
+      "2",
+    );
     await setSelectValueByTestId(view, "chart-editor-type-select", "bar");
     await waitForExpression(
       view,
