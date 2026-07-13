@@ -8,6 +8,7 @@ import type {
   ChartSeriesSpec,
   SelectionRange,
   SpreadsheetChartEditorReadModel,
+  SpreadsheetChartSourceHighlightRange,
   SpreadsheetCustomColorCommand,
   SpreadsheetReferenceHighlightLineStyle,
   SpreadsheetReferenceHighlightSource,
@@ -38,8 +39,7 @@ export interface ChartEditorActions {
   setLegendVisible: (objectId: string, visible: boolean) => boolean;
   setSeriesColor: (objectId: string, seriesIndex: number, color: string | undefined) => boolean;
   setSourceHighlight: (
-    sheetId: string,
-    range: SelectionRange | null,
+    ranges: SpreadsheetChartSourceHighlightRange[],
     lineStyle: SpreadsheetReferenceHighlightLineStyle,
     suppressSelectionOverlay?: boolean,
   ) => boolean;
@@ -77,16 +77,14 @@ function createChartEditorSelectionSnapshot(): ChartEditorSelectionSnapshot {
 }
 
 function createChartSourceHighlightSource(
-  sheetId: string,
-  range: SelectionRange | null,
+  ranges: SpreadsheetChartSourceHighlightRange[],
   lineStyle: SpreadsheetReferenceHighlightLineStyle,
   suppressSelectionOverlay?: boolean,
 ): SpreadsheetReferenceHighlightSource {
   return {
     kind: "chartSource",
     lineStyle,
-    sheetId,
-    range,
+    ranges,
     suppressSelectionOverlay,
   };
 }
@@ -192,14 +190,13 @@ export function useChartEditorModel(): ChartEditorModel {
   );
   const setSourceHighlight = useCallback(
     (
-      sheetId: string,
-      range: SelectionRange | null,
+      ranges: SpreadsheetChartSourceHighlightRange[],
       lineStyle: SpreadsheetReferenceHighlightLineStyle,
       suppressSelectionOverlay?: boolean,
     ) =>
       getSession().referenceHighlights.dispatch({
         kind: "setReferenceHighlightSource",
-        source: createChartSourceHighlightSource(sheetId, range, lineStyle, suppressSelectionOverlay),
+        source: createChartSourceHighlightSource(ranges, lineStyle, suppressSelectionOverlay),
       }),
     [],
   );

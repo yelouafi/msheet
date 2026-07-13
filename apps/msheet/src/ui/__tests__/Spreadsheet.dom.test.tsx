@@ -41,6 +41,7 @@ import {
   setSelection,
   setTableColumnTotal,
   startEditing,
+  getActiveReferenceHighlights,
   getFormulaAssistState,
 } from "../../test-utils/spreadsheet-test-commands";
 import { DEFAULT_COL_WIDTH, DEFAULT_ROW_HEIGHT, MIN_ROW_HEIGHT } from "@msheet/core/spreadsheet-defaults";
@@ -8884,6 +8885,100 @@ describe("Spreadsheet DOM interactions", () => {
     });
   });
 
+  it("highlights chart ranges in their series colors while the panel is open", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+
+    act(() => {
+      setCellInput(0, 0, "Month");
+      setCellInput(0, 1, "Revenue");
+      setCellInput(0, 2, "Cost");
+      setCellInput(1, 0, "Jan");
+      setCellInput(1, 1, "10");
+      setCellInput(1, 2, "4");
+      setCellInput(2, 0, "Feb");
+      setCellInput(2, 1, "15");
+      setCellInput(2, 2, "6");
+      setSelection({ row: 0, col: 0 }, { row: 2, col: 2 });
+    });
+
+    await user.click(within(container).getByRole("button", { name: "Insert chart" }));
+    const panel = await within(container).findByTestId("chart-editor-panel");
+
+    // Idle: category labels grey, each series' header and values in its color.
+    await waitFor(() => {
+      expect(getActiveReferenceHighlights().map((highlight) => ({
+        color: highlight.color,
+        label: highlight.label,
+        lineStyle: highlight.lineStyle,
+      }))).toEqual([
+        { color: "#6b7280", label: "A2:A3", lineStyle: "solid" },
+        { color: "#4285f4", label: "B1", lineStyle: "solid" },
+        { color: "#4285f4", label: "B2:B3", lineStyle: "solid" },
+        { color: "#34a853", label: "C1", lineStyle: "solid" },
+        { color: "#34a853", label: "C2:C3", lineStyle: "solid" },
+      ]);
+    });
+
+    // Picking a series' values shows only that range, dashed, in its color.
+    await user.click(within(panel).getByTestId("chart-editor-series-toggle-1"));
+    await user.click(within(panel).getByTestId("chart-editor-series-values-pick-1"));
+    await waitFor(() => {
+      const highlights = getActiveReferenceHighlights();
+      expect(highlights).toHaveLength(1);
+      expect(highlights[0]).toMatchObject({
+        color: "#34a853",
+        label: "C2:C3",
+        lineStyle: "dashed",
+      });
+    });
+
+    // Escape returns to the full colored overview.
+    fireEvent.keyDown(document, { key: "Escape" });
+    await waitFor(() => {
+      expect(getActiveReferenceHighlights()).toHaveLength(5);
+    });
+  });
+
+  it("arms data-range picking when inserting a chart with no data around the selection", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+
+    act(() => {
+      setCellInput(0, 0, "Month");
+      setCellInput(0, 1, "Revenue");
+      setCellInput(1, 0, "Jan");
+      setCellInput(1, 1, "10");
+      setCellInput(2, 0, "Feb");
+      setCellInput(2, 1, "15");
+      setSelection({ row: 9, col: 6 }, { row: 9, col: 6 });
+    });
+
+    await user.click(within(container).getByRole("button", { name: "Insert chart" }));
+    const panel = await within(container).findByTestId("chart-editor-panel");
+
+    // The chart starts without a source and the panel opens ready to pick one.
+    expect(getSpreadsheetStoreDebugSnapshot().sheetObjects["sheet-object-1"]?.chart?.source)
+      .toBeUndefined();
+    const sourceInput = within(panel).getByTestId("chart-editor-source-range-input");
+    expect(sourceInput.getAttribute("data-picking")).toBe("true");
+
+    act(() => {
+      setSelection({ row: 0, col: 0 }, { row: 2, col: 1 });
+    });
+    fireEvent.mouseUp(document.body);
+
+    await waitFor(() => {
+      expect(getSpreadsheetStoreDebugSnapshot().sheetObjects["sheet-object-1"]?.chart?.source)
+        .toMatchObject({
+          orientation: "columns",
+          range: { start: { row: 0, col: 0 }, end: { row: 2, col: 1 } },
+        });
+      expect(within(container).getByTestId("chart-bar-sheet-object-1-0-1").getAttribute("data-value"))
+        .toBe("15");
+    });
+  });
+
   it("toggles chart display options live from the panel", async () => {
     const user = userEvent.setup();
     const { container } = render(<Spreadsheet />);
@@ -8895,6 +8990,8 @@ describe("Spreadsheet DOM interactions", () => {
       setCellInput(1, 1, "10");
       setCellInput(2, 0, "Feb");
       setCellInput(2, 1, "15");
+      setSelection({ row: 1, col: 1 }, { row: 2, col: 1 });
+      formatSelectedCells({ displayFormat: "#,##0.00" });
       setSelection({ row: 0, col: 0 }, { row: 2, col: 1 });
     });
 
@@ -8902,10 +8999,11 @@ describe("Spreadsheet DOM interactions", () => {
     const panel = await within(container).findByTestId("chart-editor-panel");
 
     // Defaults: gridlines, category labels, and value-axis labels are visible;
-    // data labels are not.
+    // data labels are not. Labels inherit the source cells' number format.
     expect(within(container).getByTestId("chart-axis-tick-sheet-object-1-1")).toBeTruthy();
     expect(within(container).getByTestId("chart-category-sheet-object-1-0")).toBeTruthy();
-    expect(within(container).getByTestId("chart-value-label-sheet-object-1-0")).toBeTruthy();
+    expect(within(container).getByTestId("chart-value-label-sheet-object-1-0").textContent)
+      .toBe("0.00");
     expect(within(container).queryByTestId("chart-data-label-sheet-object-1-0-0")).toBeNull();
 
     await user.click(within(panel).getByTestId("chart-editor-data-labels-toggle"));
@@ -8913,7 +9011,7 @@ describe("Spreadsheet DOM interactions", () => {
       expect(getSpreadsheetStoreDebugSnapshot().sheetObjects["sheet-object-1"]?.chart?.dataLabels)
         .toBe(true);
       expect(within(container).getByTestId("chart-data-label-sheet-object-1-0-0").textContent)
-        .toBe("10");
+        .toBe("10.00");
     });
 
     await user.click(within(panel).getByTestId("chart-editor-gridlines-toggle"));

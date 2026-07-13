@@ -324,33 +324,42 @@ describe("SpreadsheetSession package", () => {
       ],
     });
 
-    const highlightRefs = session.sheetObjects.getChartSourceHighlightRefs(sheetId, nextSourceRange);
-    expect(highlightRefs).toHaveLength(1);
+    const highlightRefs = session.sheetObjects.getChartSourceHighlightRefs([
+      { range: nextSourceRange!, sheetId },
+      { color: "#34a853", range: { start: { row: 0, col: 4 }, end: { row: 2, col: 4 } }, sheetId },
+    ]);
+    expect(highlightRefs).toHaveLength(2);
     expect(highlightRefs[0]).toMatchObject({
       color: "#1a73e8",
       label: "A1:B3",
       sheet: "Sheet1",
     });
     expect(highlightRefs[0]?.cells).toHaveLength(6);
-    expect(session.referenceHighlights.dispatch({
-      kind: "setReferenceHighlightSource",
-      source: {
-        kind: "chartSource",
-        lineStyle: "solid",
-        range: nextSourceRange,
-        sheetId,
-      },
-    })).toBe(true);
-    expect(session.grid.getActiveReferenceHighlights()[0]).toMatchObject({
-      label: "A1:B3",
-      lineStyle: "solid",
+    expect(highlightRefs[1]).toMatchObject({
+      color: "#34a853",
+      label: "E1:E3",
+      sheet: "Sheet1",
     });
     expect(session.referenceHighlights.dispatch({
       kind: "setReferenceHighlightSource",
       source: {
         kind: "chartSource",
-        range: nextSourceRange,
-        sheetId,
+        lineStyle: "solid",
+        ranges: [
+          { range: nextSourceRange!, sheetId },
+          { color: "#34a853", range: { start: { row: 0, col: 4 }, end: { row: 2, col: 4 } }, sheetId },
+        ],
+      },
+    })).toBe(true);
+    expect(session.grid.getActiveReferenceHighlights()).toMatchObject([
+      { color: "#1a73e8", label: "A1:B3", lineStyle: "solid" },
+      { color: "#34a853", label: "E1:E3", lineStyle: "solid" },
+    ]);
+    expect(session.referenceHighlights.dispatch({
+      kind: "setReferenceHighlightSource",
+      source: {
+        kind: "chartSource",
+        ranges: [{ range: nextSourceRange!, sheetId }],
         suppressSelectionOverlay: true,
       },
     })).toBe(true);
@@ -358,6 +367,59 @@ describe("SpreadsheetSession package", () => {
       label: "A1:B3",
       lineStyle: "dashed",
       suppressSelectionOverlay: true,
+    });
+  });
+
+  it("picks smart chart defaults from the selection shape", () => {
+    const sheetId = activeSheetId(session);
+    engine.setCellInput(sheetId, 0, 0, "Month");
+    engine.setCellInput(sheetId, 0, 1, "Jan");
+    engine.setCellInput(sheetId, 0, 2, "Feb");
+    engine.setCellInput(sheetId, 0, 3, "Mar");
+    engine.setCellInput(sheetId, 1, 0, "Revenue");
+    engine.setCellInput(sheetId, 1, 1, "10");
+    engine.setCellInput(sheetId, 1, 2, "15");
+    engine.setCellInput(sheetId, 1, 3, "20");
+
+    // A range wider than tall plots rows as series.
+    session.selection.setRange({ row: 0, col: 0 }, { row: 1, col: 3 });
+    const wide = session.sheetObjects.createChartFromSelection();
+    expect(wide?.chart?.source).toMatchObject({ orientation: "rows" });
+
+    // A single-cell selection expands to the contiguous data region.
+    session.selection.setRange({ row: 1, col: 1 }, { row: 1, col: 1 });
+    const expanded = session.sheetObjects.createChartFromSelection();
+    expect(expanded?.chart?.source).toMatchObject({
+      orientation: "rows",
+      range: {
+        start: { row: 0, col: 0 },
+        end: { row: 1, col: 3 },
+      },
+    });
+
+    // A single empty cell creates a sourceless chart awaiting a data range.
+    session.selection.setRange({ row: 10, col: 6 }, { row: 10, col: 6 });
+    const empty = session.sheetObjects.createChartFromSelection();
+    expect(empty?.chart?.source).toBeUndefined();
+    expect(session.sheetObjects.getChartEditorReadModel()).toMatchObject({
+      objectId: empty!.id,
+      sourceRangeText: "",
+      sourceSheetId: null,
+    });
+
+    // The first source range picked on a sourceless chart also auto-detects
+    // orientation; later range changes keep the stored orientation.
+    expect(session.sheetObjects.setChartSourceRange(empty!.id, {
+      start: { row: 0, col: 0 },
+      end: { row: 1, col: 3 },
+    })).toMatchObject({
+      chart: { source: { orientation: "rows" } },
+    });
+    expect(session.sheetObjects.setChartSourceRange(empty!.id, {
+      start: { row: 0, col: 0 },
+      end: { row: 3, col: 1 },
+    })).toMatchObject({
+      chart: { source: { orientation: "rows" } },
     });
   });
 
@@ -589,6 +651,34 @@ describe("SpreadsheetSession package", () => {
       showGridlines: false,
       showValueAxis: false,
     });
+  });
+
+  it("formats chart labels with the source cells' display format", () => {
+    const { engine: localEngine, session: localSession } = createHarness("en-US");
+    const sheetId = activeSheetId(localSession);
+    localEngine.setCellInput(sheetId, 0, 0, "Month");
+    localEngine.setCellInput(sheetId, 0, 1, "Sales");
+    localEngine.setCellInput(sheetId, 1, 0, "Jan");
+    localEngine.setCellInput(sheetId, 1, 1, "1200");
+    localEngine.setCellInput(sheetId, 2, 0, "Feb");
+    localEngine.setCellInput(sheetId, 2, 1, "2400");
+    localSession.selection.setRange({ row: 1, col: 1 }, { row: 2, col: 1 });
+    localSession.toolbar.formatSelectedCells({ displayFormat: "#,##0.00" });
+    localSession.selection.setRange({ row: 0, col: 0 }, { row: 2, col: 1 });
+    const object = localSession.sheetObjects.createChartFromSelection();
+
+    const model = localSession.sheetObjects.getReadModel()
+      .chartRenderReadModelByObjectId[object!.id];
+    expect(model?.valueAxis.ticks.map((tick) => tick.label)).toEqual([
+      "0.00",
+      "500.00",
+      "1,000.00",
+      "1,500.00",
+      "2,000.00",
+      "2,500.00",
+    ]);
+    expect(model?.kind === "column" ? model.columnGroups[0]?.bars[0]?.valueLabel : null)
+      .toBe("1,200.00");
   });
 
   it("records chart editor commands in session history", () => {

@@ -155,17 +155,20 @@ export interface ChartRenderReadModelInput {
   chart?: ChartSheetObjectSpec;
   data: ResolvedChartData | null;
   fallbackTitle: string;
+  formatValue?: (value: number) => string;
 }
 
 export function createChartRenderReadModel({
   chart,
   data,
   fallbackTitle,
+  formatValue,
 }: ChartRenderReadModelInput): ChartRenderReadModel {
   const spec = normalizeChartSpec(chart);
   const title = spec.title?.trim() || fallbackTitle;
   const chartType = spec.type ?? "column";
   const showLegend = spec.showLegend ?? true;
+  const formatLabel = formatValue ?? formatAxisTickLabel;
   const categories = [...(data?.categories ?? [])];
   const series = (data?.series ?? []).map((item, index): ChartSeriesReadModel => ({
     color: item.color
@@ -176,9 +179,9 @@ export function createChartRenderReadModel({
     name: item.name,
     values: item.values.map(normalizeChartValue),
   }));
-  const valueAxis = createValueAxis(series);
-  const barGroups = createBarGroups(categories, series, valueAxis);
-  const lineSeries = createLineSeries(categories, series, valueAxis);
+  const valueAxis = createValueAxis(series, formatLabel);
+  const barGroups = createBarGroups(categories, series, valueAxis, formatLabel);
+  const lineSeries = createLineSeries(categories, series, valueAxis, formatLabel);
   const emptyReason = getEmptyReason(data, categories, series);
   const unsupportedReason = isSupportedChartRenderType(chartType)
     ? emptyReason
@@ -251,12 +254,17 @@ function getEmptyReason(
   return undefined;
 }
 
-function createValueAxis(series: readonly ChartSeriesReadModel[]): ChartValueAxisReadModel {
+function createValueAxis(
+  series: readonly ChartSeriesReadModel[],
+  formatLabel: (value: number) => string,
+): ChartValueAxisReadModel {
   const values = series.flatMap((item) => item.values)
     .filter((value): value is number => value !== null);
   const domain = createValueAxisDomain(values);
-  const { max, min } = domain;
-  const span = Math.max(1, max - min);
+  const step = getNiceTickStep(domain.max - domain.min || 1);
+  const min = normalizeTickValue(Math.floor(domain.min / step) * step);
+  const max = normalizeTickValue(Math.ceil(domain.max / step) * step);
+  const span = max - min || 1;
   const baseline = clampValue(0, min, max);
   const baselineRatio = normalizeAxisValue(baseline, min, span);
   return {
@@ -268,14 +276,27 @@ function createValueAxis(series: readonly ChartSeriesReadModel[]): ChartValueAxi
     min,
     positiveSpan: Math.max(1, max),
     span,
-    ticks: createValueAxisTicks(min, max, span),
+    ticks: createValueAxisTicks(min, max, step, span, formatLabel),
   };
+}
+
+/**
+ * Rounds a quarter of the domain span to a 1/2/5 × 10ⁿ step so tick values
+ * land on round numbers.
+ */
+function getNiceTickStep(span: number): number {
+  const roughStep = span / 4;
+  const magnitude = Math.pow(10, Math.floor(Math.log10(roughStep)));
+  const fraction = roughStep / magnitude;
+  const niceFraction = fraction < 1.5 ? 1 : fraction < 3 ? 2 : fraction < 7 ? 5 : 10;
+  return niceFraction * magnitude;
 }
 
 function createBarGroups(
   categories: readonly string[],
   series: readonly ChartSeriesReadModel[],
   valueAxis: ChartValueAxisReadModel,
+  formatLabel: (value: number) => string,
 ): ChartColumnGroupReadModel[] {
   return categories.map((categoryName, categoryIndex): ChartColumnGroupReadModel => ({
     bars: series.map((item): ChartColumnBarReadModel => {
@@ -301,7 +322,7 @@ function createBarGroups(
         seriesName: item.name,
         topRatio: Math.min(valueYRatio, valueAxis.baselineYRatio),
         value,
-        valueLabel: value === null ? "" : formatAxisTickLabel(value),
+        valueLabel: value === null ? "" : formatLabel(value),
         valueRatio,
         widthRatio,
       };
@@ -315,6 +336,7 @@ function createLineSeries(
   categories: readonly string[],
   series: readonly ChartSeriesReadModel[],
   valueAxis: ChartValueAxisReadModel,
+  formatLabel: (value: number) => string,
 ): ChartLineSeriesReadModel[] {
   const denominator = Math.max(1, categories.length - 1);
   return series.map((item): ChartLineSeriesReadModel => {
@@ -324,7 +346,7 @@ function createLineSeries(
         categoryIndex,
         categoryName,
         value,
-        valueLabel: value === null ? "" : formatAxisTickLabel(value),
+        valueLabel: value === null ? "" : formatLabel(value),
         xRatio: categories.length === 1 ? 0.5 : categoryIndex / denominator,
         yRatio: value === null
           ? valueAxis.baselineYRatio
@@ -386,29 +408,24 @@ function createValueAxisDomain(values: readonly number[]): { max: number; min: n
 function createValueAxisTicks(
   min: number,
   max: number,
+  step: number,
   span: number,
+  formatLabel: (value: number) => string,
 ): ChartValueAxisTickReadModel[] {
-  const values = [
-    min,
-    min + span * 0.25,
-    min + span * 0.5,
-    min + span * 0.75,
-    max,
-    clampValue(0, min, max),
-  ];
-  return Array.from(new Set(values.map(normalizeTickValue)))
-    .sort((left, right) => left - right)
-    .map((value): ChartValueAxisTickReadModel => {
-      const ratio = normalizeAxisValue(value, min, span);
-      return {
-        isBaseline: value === 0,
-        label: formatAxisTickLabel(value),
-        ratio,
-        value,
-        xRatio: ratio,
-        yRatio: 1 - ratio,
-      };
-    });
+  const count = Math.max(1, Math.round((max - min) / step));
+  return Array.from({ length: count + 1 }, (_, index) => (
+    normalizeTickValue(min + index * step)
+  )).map((value): ChartValueAxisTickReadModel => {
+    const ratio = normalizeAxisValue(value, min, span);
+    return {
+      isBaseline: value === 0,
+      label: formatLabel(value),
+      ratio,
+      value,
+      xRatio: ratio,
+      yRatio: 1 - ratio,
+    };
+  });
 }
 
 function normalizeAxisValue(value: number, min: number, span: number): number {

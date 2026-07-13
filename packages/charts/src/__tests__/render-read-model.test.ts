@@ -96,6 +96,66 @@ describe("chart render read model", () => {
     });
   });
 
+  it("expands the value axis to nice round tick steps", () => {
+    const model = createChartRenderReadModel({
+      chart: {},
+      data: {
+        categories: ["Jan", "Feb"],
+        series: [{ name: "Sales", values: [10, 24] }],
+        source,
+      },
+      fallbackTitle: "Chart 1",
+    });
+
+    expect(model.valueAxis).toMatchObject({ max: 25, min: 0, span: 25 });
+    expect(model.valueAxis.ticks.map((tick) => tick.value)).toEqual([0, 5, 10, 15, 20, 25]);
+    expect(model.valueAxis.ticks.map((tick) => tick.label)).toEqual(["0", "5", "10", "15", "20", "25"]);
+
+    const mixed = createChartRenderReadModel({
+      chart: {},
+      data: {
+        categories: ["Jan", "Feb"],
+        series: [{ name: "Profit", values: [-7, 33] }],
+        source,
+      },
+      fallbackTitle: "Chart 1",
+    });
+    expect(mixed.valueAxis).toMatchObject({ max: 40, min: -10, span: 50 });
+    expect(mixed.valueAxis.ticks.map((tick) => tick.value)).toEqual([-10, 0, 10, 20, 30, 40]);
+
+    const fractional = createChartRenderReadModel({
+      chart: {},
+      data: {
+        categories: ["Jan", "Feb"],
+        series: [{ name: "Rate", values: [0.12, 0.38] }],
+        source,
+      },
+      fallbackTitle: "Chart 1",
+    });
+    expect(fractional.valueAxis).toMatchObject({ max: 0.4, min: 0, span: 0.4 });
+    expect(fractional.valueAxis.ticks.map((tick) => tick.value)).toEqual([0, 0.1, 0.2, 0.3, 0.4]);
+  });
+
+  it("uses a custom value formatter for tick and data labels", () => {
+    const model = createChartRenderReadModel({
+      chart: {},
+      data: {
+        categories: ["Jan"],
+        series: [{ name: "Sales", values: [10] }],
+        source,
+      },
+      fallbackTitle: "Chart 1",
+      formatValue: (value) => `${value.toFixed(1)}€`,
+    });
+
+    expect(model.valueAxis.ticks.map((tick) => tick.label))
+      .toEqual(["0.0€", "2.0€", "4.0€", "6.0€", "8.0€", "10.0€"]);
+    if (model.kind !== "column") {
+      throw new Error("Expected column chart render model");
+    }
+    expect(model.columnGroups[0]?.bars[0]?.valueLabel).toBe("10.0€");
+  });
+
   it("propagates chart display options with defaults", () => {
     const data: ResolvedChartData = {
       categories: ["Jan", "Feb"],

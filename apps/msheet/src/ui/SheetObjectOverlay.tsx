@@ -325,12 +325,11 @@ function ColumnChartContent({
       data-chart-kind={chart.kind}
     >
       <ChartTitle chart={chart} objectId={objectId} />
-      <div className="mt-2 flex min-h-0 flex-1 flex-col">
-        <div className="flex min-h-0 flex-1">
+      <div className="mt-2 grid min-h-0 flex-1 grid-cols-[auto_minmax(0,1fr)] grid-rows-[minmax(0,1fr)_auto]">
           {chart.showValueAxis ? (
             <ChartValueAxisLabels chart={chart} objectId={objectId} orientation="vertical" />
-          ) : null}
-          <div className="relative flex min-h-0 flex-1 gap-2 border-b border-l border-gray-300 px-2 pb-1">
+          ) : <div />}
+          <div className="relative flex min-h-0 gap-2 border-b border-l border-gray-300 px-2 pb-1">
             <ChartValueAxisGridlines chart={chart} objectId={objectId} orientation="horizontal" />
             {chart.columnGroups.map((group) => (
               <div
@@ -369,21 +368,21 @@ function ColumnChartContent({
               </div>
             ))}
           </div>
-        </div>
-        {chart.showCategoryAxis ? (
-          <div className={`mt-1 flex gap-2 px-2 text-[10px] text-gray-600 ${chart.showValueAxis ? "ml-7" : ""}`}>
-            {chart.columnGroups.map((group) => (
-              <div
-                key={`${group.name}:${group.categoryIndex}`}
-                className="min-w-0 flex-1 truncate text-center"
-                data-testid={`chart-category-${objectId}-${group.categoryIndex}`}
-                title={group.name}
-              >
-                {group.name}
-              </div>
-            ))}
-          </div>
-        ) : null}
+          <div />
+          {chart.showCategoryAxis ? (
+            <div className="mt-1 flex gap-2 px-2 text-[10px] text-gray-600">
+              {chart.columnGroups.map((group) => (
+                <div
+                  key={`${group.name}:${group.categoryIndex}`}
+                  className="min-w-0 flex-1 truncate text-center"
+                  data-testid={`chart-category-${objectId}-${group.categoryIndex}`}
+                  title={group.name}
+                >
+                  {group.name}
+                </div>
+              ))}
+            </div>
+          ) : <div />}
       </div>
       {chart.legendItems.length > 0 ? (
         <ChartLegend chart={chart} objectId={objectId} />
@@ -507,12 +506,11 @@ function LineChartContent({
       data-chart-kind={chart.kind}
     >
       <ChartTitle chart={chart} objectId={objectId} />
-      <div className="mt-2 flex min-h-0 flex-1 flex-col">
-        <div className="flex min-h-0 flex-1">
+      <div className="mt-2 grid min-h-0 flex-1 grid-cols-[auto_minmax(0,1fr)] grid-rows-[minmax(0,1fr)_auto]">
           {chart.showValueAxis ? (
             <ChartValueAxisLabels chart={chart} objectId={objectId} orientation="vertical" />
-          ) : null}
-          <div className="relative min-h-0 flex-1">
+          ) : <div />}
+          <div className="relative min-h-0">
             <svg
               className="h-full w-full overflow-visible border-b border-l border-gray-300"
               preserveAspectRatio="none"
@@ -582,21 +580,21 @@ function LineChartContent({
               ))
             )) : null}
           </div>
-        </div>
-        {chart.showCategoryAxis ? (
-          <div className={`mt-1 flex gap-2 px-2 text-[10px] text-gray-600 ${chart.showValueAxis ? "ml-7" : ""}`}>
-            {chart.categories.map((category, categoryIndex) => (
-              <div
-                key={`${category}:${categoryIndex}`}
-                className="min-w-0 flex-1 truncate text-center"
-                data-testid={`chart-category-${objectId}-${categoryIndex}`}
-                title={category}
-              >
-                {category}
-              </div>
-            ))}
-          </div>
-        ) : null}
+          <div />
+          {chart.showCategoryAxis ? (
+            <div className="mt-1 flex gap-2 px-2 text-[10px] text-gray-600">
+              {chart.categories.map((category, categoryIndex) => (
+                <div
+                  key={`${category}:${categoryIndex}`}
+                  className="min-w-0 flex-1 truncate text-center"
+                  data-testid={`chart-category-${objectId}-${categoryIndex}`}
+                  title={category}
+                >
+                  {category}
+                </div>
+              ))}
+            </div>
+          ) : <div />}
       </div>
       {chart.legendItems.length > 0 ? (
         <ChartLegend chart={chart} objectId={objectId} />
@@ -668,8 +666,15 @@ function ChartValueAxisLabels({
     );
   }
 
+  const longestLabel = chart.valueAxis.ticks.reduce((longest, tick) => (
+    tick.label.length > longest.length ? tick.label : longest
+  ), "");
+
   return (
-    <div className="relative w-7 shrink-0 pb-1" data-testid={`chart-value-axis-${objectId}`}>
+    <div className="relative min-w-6 shrink-0 pb-1" data-testid={`chart-value-axis-${objectId}`}>
+      <span aria-hidden className="invisible block whitespace-nowrap pr-1 text-[9px] leading-none">
+        {longestLabel}
+      </span>
       {chart.valueAxis.ticks.map((tick, tickIndex) => (
         <span
           key={`${tick.value}:${tickIndex}`}

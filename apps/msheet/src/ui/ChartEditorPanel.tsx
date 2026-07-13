@@ -16,6 +16,7 @@ import type {
   SelectionRange,
   SpreadsheetChartEditorReadModel,
   SpreadsheetChartEditorSeriesReadModel,
+  SpreadsheetChartSourceHighlightRange,
 } from "./spreadsheet-ui-session";
 import { ColorPickerButton } from "./ColorPickerButton";
 import {
@@ -85,6 +86,8 @@ export function ChartEditorPanel() {
   const commitPickedRef = useRef<(() => void) | null>(null);
   const cancelRangeEditRef = useRef<(() => void) | null>(null);
   const lastPickCommitRef = useRef<{ targetKey: string; time: number } | null>(null);
+  const startRangeEditRef = useRef<((target: RangeEditTarget, picking: boolean) => void) | null>(null);
+  const autoArmedObjectIdRef = useRef<string | null>(null);
   const activeViewModel = viewModel ?? (rangeEdit ? lastViewModel : null);
 
   useEffect(() => {
@@ -93,35 +96,56 @@ export function ChartEditorPanel() {
     setTitleDraft(viewModel.title);
   }, [viewModel]);
 
-  // Highlight the range being edited (dashed) or the chart's source range (solid).
+  // A chart without a data source starts with range picking armed so the
+  // first thing the user does is select their data.
+  useEffect(() => {
+    if (!viewModel || viewModel.sourceSheetId) return;
+    if (autoArmedObjectIdRef.current === viewModel.objectId) return;
+    autoArmedObjectIdRef.current = viewModel.objectId;
+    startRangeEditRef.current?.({ kind: "source" }, true);
+  }, [viewModel]);
+
+  // Highlight the range being edited (dashed, in the color of what it feeds),
+  // or every chart range at once: series values in the series color, labels in
+  // grey.
   useEffect(() => {
     if (!activeViewModel) {
       actions.clearSourceHighlight();
       return undefined;
     }
 
-    const editing = rangeEdit !== null;
-    const highlightRange = editing
-      ? actions.parseSourceRangeText(rangeEdit.text)
-      : activeViewModel.sourceRange;
-    const sheetId = (editing ? rangeEdit.pickedSheetId : null)
-      ?? activeViewModel.sourceSheetId
-      ?? (editing ? activeViewModel.activeSheetId : null);
-    if (!sheetId) {
+    if (rangeEdit) {
+      const range = actions.parseSourceRangeText(rangeEdit.text);
+      const sheetId = rangeEdit.pickedSheetId
+        ?? getRangeEditTargetSheetId(rangeEdit.target, activeViewModel)
+        ?? activeViewModel.activeSheetId;
+      actions.setSourceHighlight(
+        range
+          ? [{
+              color: getRangeEditTargetColor(rangeEdit.target, activeViewModel, pending),
+              range,
+              sheetId,
+            }]
+          : [],
+        "dashed",
+        true,
+      );
+      return () => {
+        actions.clearSourceHighlight();
+      };
+    }
+
+    const ranges = buildChartHighlightRanges(activeViewModel, actions.parseSourceRangeText);
+    if (ranges.length === 0) {
       actions.clearSourceHighlight();
       return undefined;
     }
 
-    actions.setSourceHighlight(
-      sheetId,
-      highlightRange,
-      editing ? "dashed" : "solid",
-      editing,
-    );
+    actions.setSourceHighlight(ranges, "solid", false);
     return () => {
       actions.clearSourceHighlight();
     };
-  }, [actions, activeViewModel, rangeEdit]);
+  }, [actions, activeViewModel, pending, rangeEdit]);
 
   // While picking, mirror the live grid selection into the edited field.
   useEffect(() => {
@@ -402,6 +426,7 @@ export function ChartEditorPanel() {
     }
   };
   cancelRangeEditRef.current = cancelRangeEdit;
+  startRangeEditRef.current = startRangeEdit;
 
   const commitTitle = () => {
     if (titleDraft !== activeViewModel.title) {
@@ -1246,6 +1271,92 @@ function isOneDimensionalRange(range: SelectionRange): boolean {
   const rowCount = Math.abs(range.end.row - range.start.row) + 1;
   const colCount = Math.abs(range.end.col - range.start.col) + 1;
   return !(rowCount > 1 && colCount > 1);
+}
+
+const CHART_PRIMARY_HIGHLIGHT_COLOR = "#1a73e8";
+const CHART_LABEL_HIGHLIGHT_COLOR = "#6b7280";
+
+function getRangeEditTargetSheetId(
+  target: RangeEditTarget,
+  model: SpreadsheetChartEditorReadModel,
+): string | null {
+  switch (target.kind) {
+    case "source":
+    case "category":
+      return model.sourceSheetId;
+    case "values":
+      return target.seriesIndex === "new"
+        ? model.sourceSheetId
+        : model.series[target.seriesIndex]?.valuesSheetId ?? null;
+    case "nameCell":
+      return model.series[target.seriesIndex]?.nameSheetId ?? null;
+  }
+}
+
+function getRangeEditTargetColor(
+  target: RangeEditTarget,
+  model: SpreadsheetChartEditorReadModel,
+  pending: PendingSeries | null,
+): string {
+  switch (target.kind) {
+    case "source":
+      return CHART_PRIMARY_HIGHLIGHT_COLOR;
+    case "category":
+      return CHART_LABEL_HIGHLIGHT_COLOR;
+    case "values":
+      return target.seriesIndex === "new"
+        ? pending?.color ?? CHART_PRIMARY_HIGHLIGHT_COLOR
+        : model.series[target.seriesIndex]?.color ?? CHART_PRIMARY_HIGHLIGHT_COLOR;
+    case "nameCell":
+      return model.series[target.seriesIndex]?.color ?? CHART_PRIMARY_HIGHLIGHT_COLOR;
+  }
+}
+
+function buildChartHighlightRanges(
+  model: SpreadsheetChartEditorReadModel,
+  parseRange: (text: string) => SelectionRange | null,
+): SpreadsheetChartSourceHighlightRange[] {
+  const ranges: SpreadsheetChartSourceHighlightRange[] = [];
+  if (model.categoryRange) {
+    ranges.push({
+      color: CHART_LABEL_HIGHLIGHT_COLOR,
+      range: model.categoryRange,
+      sheetId: model.sourceSheetId ?? model.activeSheetId,
+    });
+  } else if (model.dataMapping?.hasCategoryLabels && model.sourceSheetId) {
+    const cells = model.dataMapping.categoryLabels.flatMap((label) => (
+      label.cell ? [label.cell] : []
+    ));
+    const first = cells[0];
+    const last = cells[cells.length - 1];
+    if (first && last) {
+      ranges.push({
+        color: CHART_LABEL_HIGHLIGHT_COLOR,
+        range: { start: { ...first }, end: { ...last } },
+        sheetId: model.sourceSheetId,
+      });
+    }
+  }
+  for (const series of model.series) {
+    if (series.nameRangeText) {
+      const nameRange = parseRange(series.nameRangeText);
+      if (nameRange) {
+        ranges.push({ color: series.color, range: nameRange, sheetId: series.nameSheetId });
+      }
+    }
+    const valuesRange = parseRange(series.valuesRangeText);
+    if (valuesRange) {
+      ranges.push({ color: series.color, range: valuesRange, sheetId: series.valuesSheetId });
+    }
+  }
+  if (ranges.length === 0 && model.sourceRange && model.sourceSheetId) {
+    ranges.push({
+      color: CHART_PRIMARY_HIGHLIGHT_COLOR,
+      range: model.sourceRange,
+      sheetId: model.sourceSheetId,
+    });
+  }
+  return ranges;
 }
 
 function getChartTypeLabel(

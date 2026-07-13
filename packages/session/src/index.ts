@@ -104,6 +104,7 @@ export type {
   SpreadsheetNameBoxCommitResult,
 } from "./go-to-session";
 export type {
+  SpreadsheetChartSourceHighlightRange,
   SpreadsheetReferenceHighlightCommand,
   SpreadsheetReferenceHighlight,
   SpreadsheetReferenceHighlightLineStyle,

@@ -605,7 +605,7 @@ test("inserts and manages chart sheet objects in a real browser", async () => {
       `Array.from(document.querySelectorAll('[data-testid^="chart-axis-tick-sheet-object-1-"]'))
         .map((entry) => entry.getAttribute('data-value'))
         .join(',')`,
-      "0,6,12,18,24",
+      "0,5,10,15,20,25",
     );
     await waitForExpression(
       view,

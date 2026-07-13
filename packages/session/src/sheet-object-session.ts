@@ -23,12 +23,15 @@ import { normalizeBounds } from "@msheet/core/bounds";
 import { getSelectionBounds } from "@msheet/core/selection";
 import type { FormulaRef } from "@msheet/formula-language";
 import type { SheetObjectAnchorInput } from "@msheet/core/sheet-objects";
+import { DISPLAY_FORMAT_PLAIN_TEXT } from "@msheet/formula/display-format";
+import { formatCellValue } from "./cell-display";
 import {
   cellsForCellRange,
   formatCellRange,
   parseCellRangeText,
 } from "./conditional-format-ranges";
 import { normalizeDocumentColor } from "@msheet/core/document-colors";
+import type { SpreadsheetChartSourceHighlightRange } from "./reference-highlight-session";
 import type { SessionKernel } from "./session-kernel";
 
 export interface SheetObjectSessionState {
@@ -201,7 +204,9 @@ export interface SpreadsheetSheetObjectSessionApi {
   dispatchCommand(command: unknown): boolean;
   duplicateObject(objectId: string): SheetObject | null;
   formatChartSourceRange(range: Pick<SelectionRange, "start" | "end">): string;
-  getChartSourceHighlightRefs(sheetId: string, range: SelectionRange | null): FormulaRef[];
+  getChartSourceHighlightRefs(
+    ranges: readonly SpreadsheetChartSourceHighlightRange[],
+  ): FormulaRef[];
   getChartEditorReadModel(): SpreadsheetChartEditorReadModel | null;
   getReadModel(): SpreadsheetSheetObjectReadModel;
   parseChartSourceRangeText(text: string): SelectionRange | null;
@@ -248,6 +253,7 @@ export class SheetObjectSessionFacet implements SpreadsheetSheetObjectSessionApi
         chart: object.chart,
         data,
         fallbackTitle: object.name,
+        formatValue: this.createChartValueFormatter(object, data),
       });
     }
 
@@ -272,6 +278,7 @@ export class SheetObjectSessionFacet implements SpreadsheetSheetObjectSessionApi
       chart: object.chart,
       data: chartData,
       fallbackTitle: object.name,
+      formatValue: this.createChartValueFormatter(object, chartData),
     });
     const source = object.chart?.source?.kind === "range"
       ? object.chart.source
@@ -347,25 +354,67 @@ export class SheetObjectSessionFacet implements SpreadsheetSheetObjectSessionApi
     return formatCellRange(range);
   }
 
+  /**
+   * Charts inherit their number formatting from the first value cell that
+   * carries a display format, mirroring how spreadsheet apps format axes.
+   */
+  private createChartValueFormatter(
+    object: { chart?: ChartSheetObjectSpec; sheetId: string },
+    data: ResolvedChartData | null,
+  ): ((value: number) => string) | undefined {
+    if (!data) return undefined;
+    const sourceSheetId = object.chart?.source?.sheetId ?? object.sheetId;
+    for (const [index, series] of data.series.entries()) {
+      const sheetId = object.chart?.series?.[index]?.valuesSource?.sheetId ?? sourceSheetId;
+      for (const cell of series.valueCells ?? []) {
+        const displayFormat = this.context.engine
+          .getCellData(sheetId, cell.row, cell.col)?.format?.displayFormat;
+        if (displayFormat && displayFormat !== DISPLAY_FORMAT_PLAIN_TEXT) {
+          return this.createDisplayFormatValueFormatter(displayFormat);
+        }
+      }
+    }
+    return undefined;
+  }
+
+  private createDisplayFormatValueFormatter(displayFormat: string): (value: number) => string {
+    const settings = this.context.engine.getSettings();
+    return (value) => formatCellValue(
+      {
+        format: { displayFormat },
+        input: "",
+        value: { kind: "number", value },
+      },
+      settings.locale,
+      settings.dateOrderPreference,
+      settings.decimalSeparator,
+      settings.thousandsSeparator,
+      settings.functionLanguage,
+    );
+  }
+
   parseChartSourceRangeText(text: string): SelectionRange | null {
     const range = parseCellRangeText(text, this.context.engine.getState().config);
     return range ? normalizeSelectionRange(range) : null;
   }
 
-  getChartSourceHighlightRefs(sheetId: string, range: SelectionRange | null): FormulaRef[] {
-    if (!range) return [];
-    const sheet = this.context.engine.getSheet(sheetId);
-    if (!sheet) return [];
+  getChartSourceHighlightRefs(
+    ranges: readonly SpreadsheetChartSourceHighlightRange[],
+  ): FormulaRef[] {
+    return ranges.flatMap((entry) => {
+      const sheet = this.context.engine.getSheet(entry.sheetId);
+      if (!sheet) return [];
 
-    const normalizedRange = normalizeSelectionRange(range);
-    return [{
-      cells: cellsForCellRange(normalizedRange),
-      color: "#1a73e8",
-      end: 0,
-      label: this.formatChartSourceRange(normalizedRange),
-      sheet: sheet.name,
-      start: 0,
-    }];
+      const normalizedRange = normalizeSelectionRange(entry.range);
+      return [{
+        cells: cellsForCellRange(normalizedRange),
+        color: entry.color ?? "#1a73e8",
+        end: 0,
+        label: this.formatChartSourceRange(normalizedRange),
+        sheet: sheet.name,
+        start: 0,
+      }];
+    });
   }
 
   createChartObject(anchor?: SheetObjectAnchorInput): SheetObject | null {
@@ -394,7 +443,12 @@ export class SheetObjectSessionFacet implements SpreadsheetSheetObjectSessionApi
     const state = this.context.getState();
     if (state.selection.ranges.length !== 1) return null;
 
-    const bounds = getSelectionBounds(state.selection);
+    let bounds = getSelectionBounds(state.selection);
+    if (boundsAreSingleCell(bounds)) {
+      // A single-cell selection charts the contiguous data region around it.
+      bounds = this.context.engine.getCurrentRegion(state.activeSheetId, bounds.topLeft)
+        ?? bounds;
+    }
     const gridCols = this.context.engine.getState().config.cols;
     const safeAnchor = anchor ?? {
       cell: {
@@ -407,18 +461,22 @@ export class SheetObjectSessionFacet implements SpreadsheetSheetObjectSessionApi
     const object = this.context.withDocumentHistoryResult(
       () => this.context.engine.createChartSheetObject(state.activeSheetId, {
         anchor: safeAnchor,
-        chart: {
-          source: {
-            kind: "range",
-            sheetId: state.activeSheetId,
-            range: {
-              start: { ...bounds.topLeft },
-              end: { ...bounds.bottomRight },
+        // Without a usable region the chart starts sourceless; the editor
+        // panel prompts for the data range.
+        chart: boundsAreSingleCell(bounds)
+          ? { type: "column" }
+          : {
+              source: {
+                kind: "range",
+                sheetId: state.activeSheetId,
+                range: {
+                  start: { ...bounds.topLeft },
+                  end: { ...bounds.bottomRight },
+                },
+                orientation: getDefaultChartOrientation(bounds),
+              },
+              type: "column",
             },
-            orientation: "columns",
-          },
-          type: "column",
-        },
       }),
       (result) => result !== null,
     );
@@ -648,11 +706,15 @@ export class SheetObjectSessionFacet implements SpreadsheetSheetObjectSessionApi
     const source = object.chart?.source?.kind === "range"
       ? object.chart.source
       : null;
+    const normalized = normalizeSelectionRange(range);
     return this.updateChartSource(objectId, {
       kind: "range",
       sheetId: source?.sheetId ?? object.sheetId,
-      range: normalizeSelectionRange(range),
-      orientation: source?.orientation ?? "columns",
+      range: normalized,
+      orientation: source?.orientation ?? getDefaultChartOrientation({
+        topLeft: normalized.start,
+        bottomRight: normalized.end,
+      }),
     });
   }
 
@@ -757,6 +819,23 @@ function normalizeSelectionRange(range: Pick<SelectionRange, "start" | "end">): 
     start: { ...bounds.topLeft },
     end: { ...bounds.bottomRight },
   };
+}
+
+function boundsAreSingleCell(bounds: { topLeft: CellCoord; bottomRight: CellCoord }): boolean {
+  return bounds.topLeft.row === bounds.bottomRight.row
+    && bounds.topLeft.col === bounds.bottomRight.col;
+}
+
+/**
+ * Ranges taller than wide read categories down the rows (series in columns);
+ * wider ranges read categories across the columns.
+ */
+function getDefaultChartOrientation(
+  bounds: { topLeft: CellCoord; bottomRight: CellCoord },
+): ChartSourceOrientation {
+  const rowCount = bounds.bottomRight.row - bounds.topLeft.row + 1;
+  const colCount = bounds.bottomRight.col - bounds.topLeft.col + 1;
+  return rowCount >= colCount ? "columns" : "rows";
 }
 
 function isValidChartSeriesRange(

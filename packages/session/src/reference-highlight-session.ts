@@ -7,6 +7,12 @@ export type SpreadsheetReferenceHighlight = FormulaRef & {
   suppressSelectionOverlay?: boolean;
 };
 
+export interface SpreadsheetChartSourceHighlightRange {
+  color?: string;
+  range: SelectionRange;
+  sheetId: string;
+}
+
 export type SpreadsheetReferenceHighlightSource =
   | {
       kind: "conditionalFormat";
@@ -21,8 +27,7 @@ export type SpreadsheetReferenceHighlightSource =
   | {
       kind: "chartSource";
       lineStyle?: SpreadsheetReferenceHighlightLineStyle;
-      range: SelectionRange | null;
-      sheetId: string;
+      ranges: SpreadsheetChartSourceHighlightRange[];
       suppressSelectionOverlay?: boolean;
     };
 
@@ -37,7 +42,7 @@ export type SpreadsheetReferenceHighlightCommand =
     };
 
 export interface ReferenceHighlightSessionContext {
-  getChartSourceHighlightRefs(sheetId: string, range: SelectionRange | null): FormulaRef[];
+  getChartSourceHighlightRefs(ranges: readonly SpreadsheetChartSourceHighlightRange[]): FormulaRef[];
   getConditionalFormatRangeHighlightRefs(ranges: SelectionRange[] | null): SpreadsheetReferenceHighlight[];
   getConditionalFormulaHighlightRefs(input: string): SpreadsheetReferenceHighlight[];
   getFormulaRefs(): SpreadsheetReferenceHighlight[];
@@ -92,7 +97,7 @@ export class ReferenceHighlightSessionFacet implements SpreadsheetReferenceHighl
 
     if (this.source.kind === "chartSource") {
       const lineStyle = this.source.lineStyle ?? "dashed";
-      return this.context.getChartSourceHighlightRefs(this.source.sheetId, this.source.range)
+      return this.context.getChartSourceHighlightRefs(this.source.ranges)
         .map((ref) => ({
           ...ref,
           lineStyle,
@@ -137,13 +142,9 @@ function isSpreadsheetReferenceHighlightSource(
     return false;
   }
   if (source.kind === "chartSource") {
-    return "sheetId" in source
-      && typeof source.sheetId === "string"
-      && "range" in source
-      && (
-        source.range === null
-        || isSelectionRange(source.range)
-      )
+    return "ranges" in source
+      && Array.isArray(source.ranges)
+      && source.ranges.every(isChartSourceHighlightRange)
       && (
         !("lineStyle" in source)
         || source.lineStyle === undefined
@@ -170,6 +171,22 @@ function isSpreadsheetReferenceHighlightSource(
   }
 
   return false;
+}
+
+function isChartSourceHighlightRange(
+  value: unknown,
+): value is SpreadsheetChartSourceHighlightRange {
+  return !!value
+    && typeof value === "object"
+    && "sheetId" in value
+    && typeof value.sheetId === "string"
+    && "range" in value
+    && isSelectionRange(value.range)
+    && (
+      !("color" in value)
+      || value.color === undefined
+      || typeof value.color === "string"
+    );
 }
 
 function isSelectionRange(value: unknown): value is SelectionRange {
@@ -199,14 +216,15 @@ function cloneReferenceHighlightSource(
     return {
       kind: source.kind,
       lineStyle: source.lineStyle,
-      sheetId: source.sheetId,
       suppressSelectionOverlay: source.suppressSelectionOverlay,
-      range: source.range
-        ? {
-            start: { ...source.range.start },
-            end: { ...source.range.end },
-          }
-        : null,
+      ranges: source.ranges.map((entry) => ({
+        color: entry.color,
+        sheetId: entry.sheetId,
+        range: {
+          start: { ...entry.range.start },
+          end: { ...entry.range.end },
+        },
+      })),
     };
   }
 

@@ -312,3 +312,7 @@ export function addGreaterThanConditionalFormatRule(
     stopIfTrue,
   });
 }
+
+export function getActiveReferenceHighlights() {
+  return session.grid.getActiveReferenceHighlights();
+}

@@ -294,8 +294,8 @@ export class SpreadsheetSession {
         this.withDocumentHistoryResult(action, shouldRecord),
     });
     const referenceHighlights = new ReferenceHighlightSessionFacet({
-      getChartSourceHighlightRefs: (sheetId, range) =>
-        sheetObjects.getChartSourceHighlightRefs(sheetId, range),
+      getChartSourceHighlightRefs: (ranges) =>
+        sheetObjects.getChartSourceHighlightRefs(ranges),
       getConditionalFormatRangeHighlightRefs: (ranges) =>
         conditionalFormats.getRangeHighlightRefs(ranges),
       getConditionalFormulaHighlightRefs: (input) =>
