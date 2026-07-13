@@ -16,9 +16,10 @@ import type {
 } from "./grid-surface-interaction-resolver";
 import type { SheetPoint } from "./transaction";
 
-export interface GridTableResizeDragMouseEvent {
+export interface GridTableResizeDragPointerEvent {
   clientX: number;
   clientY: number;
+  pointerId: number;
 }
 
 export interface GridTableResizeDragKeyboardEvent {
@@ -40,13 +41,15 @@ export interface GridTableResizeDragControllerInput {
 }
 
 export interface GridTableResizeDragController<
-  TMouseEvent extends GridTableResizeDragMouseEvent,
+  TPointerEvent extends GridTableResizeDragPointerEvent,
   TKeyboardEvent extends GridTableResizeDragKeyboardEvent,
 > {
+  onWindowBlur: () => void;
   onWindowKeyDown: (event: TKeyboardEvent) => void;
-  onWindowMouseMove: (event: TMouseEvent) => void;
-  onWindowMouseUp: (event: TMouseEvent) => void;
-  startTableResizeDrag: (table: SpreadsheetTable) => boolean;
+  onWindowPointerCancel: (event: TPointerEvent) => void;
+  onWindowPointerMove: (event: TPointerEvent) => void;
+  onWindowPointerUp: (event: TPointerEvent) => void;
+  startTableResizeDrag: (table: SpreadsheetTable, pointerId: number) => boolean;
 }
 
 type TableResizeDragSession = GridDragLifecycleSession<
@@ -57,22 +60,24 @@ type TableResizeDragSession = GridDragLifecycleSession<
 >;
 
 export function createGridTableResizeDragController<
-  TMouseEvent extends GridTableResizeDragMouseEvent,
+  TPointerEvent extends GridTableResizeDragPointerEvent,
   TKeyboardEvent extends GridTableResizeDragKeyboardEvent,
 >({
   getActions,
   getLayout,
   getSheetPointFromPoint,
 }: GridTableResizeDragControllerInput): GridTableResizeDragController<
-  TMouseEvent,
+  TPointerEvent,
   TKeyboardEvent
 > {
   const dragSession: TableResizeDragSession = createGridDragLifecycleSession();
-  let active = false;
+  let activePointerId: number | null = null;
 
-  const finishDrag = (commit: boolean, event?: TMouseEvent) => {
-    if (!active) return;
+  const finishDrag = (commit: boolean, event?: TPointerEvent) => {
+    if (activePointerId === null) return;
+    if (event && event.pointerId !== activePointerId) return;
 
+    const pointerId = activePointerId;
     const point = event
       ? getSheetPointFromPoint()(event.clientX, event.clientY)
       : null;
@@ -82,7 +87,7 @@ export function createGridTableResizeDragController<
     });
     const actions = getActions();
     if (!result) {
-      active = false;
+      activePointerId = null;
       actions.setTableResizePreview(null);
       actions.endTableResizeDrag();
       return;
@@ -95,36 +100,42 @@ export function createGridTableResizeDragController<
       );
     }
 
-    active = result.active;
+    activePointerId = result.active ? pointerId : null;
     actions.setTableResizePreview(result.preview);
-    if (!active) {
+    if (activePointerId === null) {
       actions.endTableResizeDrag();
     }
   };
 
   return {
-    onWindowKeyDown: (event) => {
-      if (!active || event.key !== "Escape") return;
+    onWindowBlur: () => {
       finishDrag(false);
     },
-    onWindowMouseMove: (event) => {
-      if (!active) return;
+    onWindowKeyDown: (event) => {
+      if (activePointerId === null || event.key !== "Escape") return;
+      finishDrag(false);
+    },
+    onWindowPointerCancel: (event) => {
+      finishDrag(false, event);
+    },
+    onWindowPointerMove: (event) => {
+      if (event.pointerId !== activePointerId) return;
 
       const point = getSheetPointFromPoint()(event.clientX, event.clientY);
       const snapshot = dragSession.update(point);
       const actions = getActions();
       if (!snapshot) {
-        active = false;
+        activePointerId = null;
         actions.endTableResizeDrag();
         return;
       }
 
       actions.setTableResizePreview(snapshot.preview);
     },
-    onWindowMouseUp: (event) => {
+    onWindowPointerUp: (event) => {
       finishDrag(true, event);
     },
-    startTableResizeDrag: (table) => {
+    startTableResizeDrag: (table, pointerId) => {
       const controller = createTableResizeDragController({
         layout: getLayout(),
         table,
@@ -132,10 +143,10 @@ export function createGridTableResizeDragController<
       const actions = getActions();
       actions.focusGrid();
       actions.setTableResizePreview(dragSession.start(controller).preview);
-      if (!active) {
+      if (activePointerId === null) {
         actions.beginTableResizeDrag();
       }
-      active = true;
+      activePointerId = pointerId;
       return true;
     },
   };

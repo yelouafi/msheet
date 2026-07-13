@@ -61,11 +61,15 @@ export interface GridRootInteractionControllers<
 export interface GridRootWindowDragController<
   TWindowMouseEvent,
   TKeyboardEvent,
+  TWindowPointerEvent = TWindowMouseEvent,
 > {
   onWindowBlur?: () => void;
   onWindowKeyDown?: GridRootEventHandler<TKeyboardEvent>;
   onWindowMouseMove?: GridRootEventHandler<TWindowMouseEvent>;
   onWindowMouseUp?: GridRootEventHandler<TWindowMouseEvent>;
+  onWindowPointerCancel?: GridRootEventHandler<TWindowPointerEvent>;
+  onWindowPointerMove?: GridRootEventHandler<TWindowPointerEvent>;
+  onWindowPointerUp?: GridRootEventHandler<TWindowPointerEvent>;
 }
 
 export type GridRootWindowDragControllerLane =
@@ -76,15 +80,28 @@ export type GridRootWindowDragControllerLane =
 export interface GridRootWindowDragControllerRegistry<
   TWindowMouseEvent,
   TKeyboardEvent,
+  TWindowPointerEvent = TWindowMouseEvent,
 > {
   autofill?:
-    | GridRootWindowDragController<TWindowMouseEvent, TKeyboardEvent>
+    | GridRootWindowDragController<
+      TWindowMouseEvent,
+      TKeyboardEvent,
+      TWindowPointerEvent
+    >
     | null;
   resize?:
-    | GridRootWindowDragController<TWindowMouseEvent, TKeyboardEvent>
+    | GridRootWindowDragController<
+      TWindowMouseEvent,
+      TKeyboardEvent,
+      TWindowPointerEvent
+    >
     | null;
   tableResize?:
-    | GridRootWindowDragController<TWindowMouseEvent, TKeyboardEvent>
+    | GridRootWindowDragController<
+      TWindowMouseEvent,
+      TKeyboardEvent,
+      TWindowPointerEvent
+    >
     | null;
 }
 
@@ -98,15 +115,22 @@ const GRID_ROOT_WINDOW_DRAG_CONTROLLER_ORDER:
 export function getGridRootWindowDragControllers<
   TWindowMouseEvent,
   TKeyboardEvent,
+  TWindowPointerEvent = TWindowMouseEvent,
 >(
   registry: GridRootWindowDragControllerRegistry<
     TWindowMouseEvent,
-    TKeyboardEvent
+    TKeyboardEvent,
+    TWindowPointerEvent
   >,
-): readonly GridRootWindowDragController<TWindowMouseEvent, TKeyboardEvent>[] {
+): readonly GridRootWindowDragController<
+  TWindowMouseEvent,
+  TKeyboardEvent,
+  TWindowPointerEvent
+>[] {
   const controllers: GridRootWindowDragController<
     TWindowMouseEvent,
-    TKeyboardEvent
+    TKeyboardEvent,
+    TWindowPointerEvent
   >[] = [];
   for (const lane of GRID_ROOT_WINDOW_DRAG_CONTROLLER_ORDER) {
     const controller = registry[lane];
@@ -133,7 +157,8 @@ export interface GridRootInteractionSystem<
   > {
   windowDragControllers: GridRootWindowDragControllerRegistry<
     TWindowMouseEvent,
-    TKeyboardEvent
+    TKeyboardEvent,
+    TWindowPointerEvent
   >;
 }
 
@@ -152,13 +177,25 @@ export interface GridRootInteractionSystemInput<
     TWindowPointerEvent
   > {
   autofillDragController?:
-    | GridRootWindowDragController<TWindowMouseEvent, TKeyboardEvent>
+    | GridRootWindowDragController<
+      TWindowMouseEvent,
+      TKeyboardEvent,
+      TWindowPointerEvent
+    >
     | null;
   resizeDragController?:
-    | GridRootWindowDragController<TWindowMouseEvent, TKeyboardEvent>
+    | GridRootWindowDragController<
+      TWindowMouseEvent,
+      TKeyboardEvent,
+      TWindowPointerEvent
+    >
     | null;
   tableResizeDragController?:
-    | GridRootWindowDragController<TWindowMouseEvent, TKeyboardEvent>
+    | GridRootWindowDragController<
+      TWindowMouseEvent,
+      TKeyboardEvent,
+      TWindowPointerEvent
+    >
     | null;
 }
 

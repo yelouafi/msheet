@@ -27,6 +27,7 @@ function createPointerEvent(
     clientX: 10,
     clientY: 20,
     isPrimary: true,
+    pointerId: 7,
     pointerType: "mouse",
     preventDefault: vi.fn(),
     stopPropagation: vi.fn(),
@@ -103,7 +104,7 @@ describe("grid surface body overlay controller", () => {
     expect(controller.onPointerDown(event)).toBe(true);
     expect(event.preventDefault).toHaveBeenCalledTimes(1);
     expect(event.stopPropagation).toHaveBeenCalledTimes(1);
-    expect(startFillDrag).toHaveBeenCalledTimes(1);
+    expect(startFillDrag).toHaveBeenCalledWith(7);
   });
 
   it("starts table resize drag from a primary table-resize pointer down", () => {
@@ -119,7 +120,7 @@ describe("grid surface body overlay controller", () => {
     });
 
     expect(controller.onPointerDown(event)).toBe(true);
-    expect(startTableResizeDrag).toHaveBeenCalledWith(table);
+    expect(startTableResizeDrag).toHaveBeenCalledWith(table, 7);
   });
 
   it("ignores non-primary, secondary mouse, and empty overlay pointer downs", () => {

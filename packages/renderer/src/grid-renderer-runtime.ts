@@ -115,8 +115,8 @@ export interface GridRendererRuntimeSurfaceInteractionInput {
   interactionResolver: GridSurfaceInteractionResolver;
   rows: number;
   selection: SelectionState;
-  startFillDrag: () => boolean;
-  startTableResizeDrag: (table: SpreadsheetTable) => boolean;
+  startFillDrag: (pointerId: number) => boolean;
+  startTableResizeDrag: (table: SpreadsheetTable, pointerId: number) => boolean;
 }
 
 export interface GridRendererRuntimeSurfaceInteractionModel {
@@ -133,7 +133,8 @@ export interface GridRendererRuntimeRootInteractionInput<
 > {
   autofillDragController: GridRootWindowDragController<
     TWindowMouseEvent,
-    TKeyboardEvent
+    TKeyboardEvent,
+    TWindowPointerEvent
   >;
   interactionControllers: GridRootInteractionControllers<
     TMouseEvent,
@@ -144,11 +145,13 @@ export interface GridRendererRuntimeRootInteractionInput<
   >;
   resizeDragController: GridRootWindowDragController<
     TWindowMouseEvent,
-    TKeyboardEvent
+    TKeyboardEvent,
+    TWindowPointerEvent
   >;
   tableResizeDragController: GridRootWindowDragController<
     TWindowMouseEvent,
-    TKeyboardEvent
+    TKeyboardEvent,
+    TWindowPointerEvent
   >;
 }
 

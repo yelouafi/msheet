@@ -16,8 +16,8 @@ export interface GridSurfaceInteractionInput {
   interactionResolver: GridSurfaceInteractionResolver;
   rows: number;
   selection: SelectionState;
-  startFillDrag: () => boolean;
-  startTableResizeDrag: (table: SpreadsheetTable) => boolean;
+  startFillDrag: (pointerId: number) => boolean;
+  startTableResizeDrag: (table: SpreadsheetTable, pointerId: number) => boolean;
 }
 
 export interface CreateGridSurfaceInteractionInputOptions {
@@ -26,8 +26,8 @@ export interface CreateGridSurfaceInteractionInputOptions {
   interactionResolver: GridSurfaceInteractionResolver;
   rows: number;
   selection: SelectionState;
-  startFillDrag: () => boolean;
-  startTableResizeDrag: (table: SpreadsheetTable) => boolean;
+  startFillDrag: (pointerId: number) => boolean;
+  startTableResizeDrag: (table: SpreadsheetTable, pointerId: number) => boolean;
 }
 
 export function createGridSurfaceInteractionInput({
@@ -60,7 +60,8 @@ export interface CreateGridSurfaceRootInteractionSystemInput<
 > {
   autofillDragController: GridRootWindowDragController<
     TWindowMouseEvent,
-    TKeyboardEvent
+    TKeyboardEvent,
+    TWindowPointerEvent
   >;
   interactionControllers: GridRootInteractionControllers<
     TMouseEvent,
@@ -71,11 +72,13 @@ export interface CreateGridSurfaceRootInteractionSystemInput<
   >;
   resizeDragController: GridRootWindowDragController<
     TWindowMouseEvent,
-    TKeyboardEvent
+    TKeyboardEvent,
+    TWindowPointerEvent
   >;
   tableResizeDragController: GridRootWindowDragController<
     TWindowMouseEvent,
-    TKeyboardEvent
+    TKeyboardEvent,
+    TWindowPointerEvent
   >;
 }
 

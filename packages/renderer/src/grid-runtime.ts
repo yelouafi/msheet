@@ -152,12 +152,12 @@ import {
 import {
   createGridAutofillDragController,
   type GridAutofillDragKeyboardEvent,
-  type GridAutofillDragMouseEvent,
+  type GridAutofillDragPointerEvent,
 } from "./grid-autofill-drag-controller";
 import {
   createGridTableResizeDragController,
   type GridTableResizeDragKeyboardEvent,
-  type GridTableResizeDragMouseEvent,
+  type GridTableResizeDragPointerEvent,
 } from "./grid-table-resize-drag-controller";
 import {
   createGridResizeDragController,
@@ -649,15 +649,18 @@ export interface GridRuntime<
   closeContextMenu: () => boolean;
   getAutofillDragController: () => GridRootWindowDragController<
     TWindowMouseEvent,
-    TKeyboardEvent
+    TKeyboardEvent,
+    TWindowPointerEvent
   >;
   getHeaderResizeDragController: () => GridRootWindowDragController<
     TWindowMouseEvent,
-    TKeyboardEvent
+    TKeyboardEvent,
+    TWindowPointerEvent
   >;
   getTableResizeDragController: () => GridRootWindowDragController<
     TWindowMouseEvent,
-    TKeyboardEvent
+    TKeyboardEvent,
+    TWindowPointerEvent
   >;
   createBodyOverlayInteractionHandlers: (
     input?: GridRuntimeBodyOverlayInteractionInput,
@@ -1503,7 +1506,8 @@ export function createGridRuntime<
     >;
     type RuntimeWindowDragController = GridRootWindowDragController<
       TWindowMouseEvent,
-      TKeyboardEvent
+      TKeyboardEvent,
+      TWindowPointerEvent
     >;
     const bodyOverlay = createBodyOverlayInteractionHandlers();
     const body = createBodyInteractionHandlers({
@@ -1871,7 +1875,7 @@ export function createGridRuntime<
   });
   const runtimeAutofillDragController = createGridAutofillDragController<
     GridFrameFillPreview,
-    GridAutofillDragMouseEvent,
+    GridAutofillDragPointerEvent,
     GridAutofillDragKeyboardEvent
   >({
     getActions: () => ({
@@ -1900,7 +1904,7 @@ export function createGridRuntime<
     getCellFromPoint: () => getCellFromPoint,
   });
   const runtimeTableResizeDragController = createGridTableResizeDragController<
-    GridTableResizeDragMouseEvent,
+    GridTableResizeDragPointerEvent,
     GridTableResizeDragKeyboardEvent
   >({
     getActions: () => ({
@@ -1999,17 +2003,20 @@ export function createGridRuntime<
     getAutofillDragController: () =>
       runtimeAutofillDragController as unknown as GridRootWindowDragController<
         TWindowMouseEvent,
-        TKeyboardEvent
+        TKeyboardEvent,
+        TWindowPointerEvent
       >,
     getHeaderResizeDragController: () =>
       runtimeHeaderResizeDragController as unknown as GridRootWindowDragController<
         TWindowMouseEvent,
-        TKeyboardEvent
+        TKeyboardEvent,
+        TWindowPointerEvent
       >,
     getTableResizeDragController: () =>
       runtimeTableResizeDragController as unknown as GridRootWindowDragController<
         TWindowMouseEvent,
-        TKeyboardEvent
+        TKeyboardEvent,
+        TWindowPointerEvent
       >,
     getCellFromPoint,
     getRendererModel: () => rendererModel,

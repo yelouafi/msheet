@@ -11,6 +11,7 @@ export interface GridSurfaceBodyOverlayPointerEvent {
   clientX: number;
   clientY: number;
   isPrimary: boolean;
+  pointerId: number;
   pointerType: string;
   preventDefault: () => void;
   stopPropagation: () => void;
@@ -18,8 +19,8 @@ export interface GridSurfaceBodyOverlayPointerEvent {
 
 export interface GridSurfaceBodyOverlayActions {
   setCursor: (cursor: string | null) => void;
-  startFillDrag: () => boolean;
-  startTableResizeDrag: (table: SpreadsheetTable) => boolean;
+  startFillDrag: (pointerId: number) => boolean;
+  startTableResizeDrag: (table: SpreadsheetTable, pointerId: number) => boolean;
 }
 
 export interface GridSurfaceBodyOverlayControllerInput {
@@ -55,10 +56,10 @@ export function createGridSurfaceBodyOverlayController<
       event.stopPropagation();
 
       if (intent.kind === "table-resize-drag") {
-        return actions.startTableResizeDrag(intent.table);
+        return actions.startTableResizeDrag(intent.table, event.pointerId);
       }
 
-      return actions.startFillDrag();
+      return actions.startFillDrag(event.pointerId);
     },
     onPointerLeave: () => {
       actions.setCursor(null);

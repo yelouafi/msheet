@@ -5048,7 +5048,8 @@ describe("Spreadsheet DOM interactions", () => {
     const targetY = COL_HEADER_HEIGHT + DEFAULT_ROW_HEIGHT + 6;
 
     act(() => {
-      setCellInput(0, 0, "1");
+      setCellInput(0, 1, "7");
+      setCellInput(0, 0, "=B1");
       setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
     });
     expect(within(container).queryByTestId("fill-handle")).toBeNull();
@@ -5059,21 +5060,23 @@ describe("Spreadsheet DOM interactions", () => {
       clientY: startY,
       pointerId: 2,
     });
-    fireEvent.mouseMove(document, {
+    fireEvent.pointerMove(document, {
       clientX: targetX,
       clientY: targetY,
       button: 0,
       buttons: 1,
+      isPrimary: true,
+      pointerId: 2,
+      pointerType: "mouse",
     });
-    fireEvent.mouseUp(document, {
+    expect(getSelectionCanvasFillRects(container).some((operation) =>
+      operation.fillStyle === "rgba(26, 115, 232, 0.06)"
+    )).toBe(true);
+    fireEvent.pointerUp(document, {
       clientX: targetX,
       clientY: targetY,
       button: 0,
-    });
-    fireEvent.pointerUp(getGridCanvas(container), {
-      clientX: targetX,
-      clientY: targetY,
-      button: 0,
+      buttons: 0,
       isPrimary: true,
       pointerId: 2,
       pointerType: "mouse",
@@ -5082,7 +5085,7 @@ describe("Spreadsheet DOM interactions", () => {
     const state = getSpreadsheetStoreDebugSnapshot();
     expect(state.selection.activeCell).toEqual({ row: 0, col: 0 });
     expect(state.selection.ranges[0].end).toEqual({ row: 1, col: 0 });
-    expect(unwrapCellValue(getCellData(state.activeSheetId, 1, 0)?.value ?? null)).toBe(1);
+    expect(getCellData(state.activeSheetId, 1, 0)?.input).toBe("=B2");
   });
 
   it("shows a ghost guide for column resize and commits once on mouseup", () => {

@@ -4,7 +4,7 @@ import {
   createGridAutofillDragController,
   type GridAutofillDragActions,
   type GridAutofillDragKeyboardEvent,
-  type GridAutofillDragMouseEvent,
+  type GridAutofillDragPointerEvent,
 } from "../grid-autofill-drag-controller";
 import type { GridCellPointResolver } from "../grid-surface-interaction-resolver";
 
@@ -45,17 +45,17 @@ describe("grid autofill drag controller", () => {
     });
     const controller = createGridAutofillDragController<
       FillPreview,
-      GridAutofillDragMouseEvent,
+      GridAutofillDragPointerEvent,
       GridAutofillDragKeyboardEvent
     >({
       getActions: () => actions,
       getCellFromPoint: () => getCellFromPoint,
     });
 
-    expect(controller.startFillDrag()).toBe(true);
-    controller.onWindowMouseMove({ clientX: 20, clientY: 10 });
-    controller.onWindowMouseUp({ clientX: 30, clientY: 10 });
-    controller.onWindowMouseMove({ clientX: 20, clientY: 10 });
+    expect(controller.startFillDrag(7)).toBe(true);
+    controller.onWindowPointerMove({ clientX: 20, clientY: 10, pointerId: 7 });
+    controller.onWindowPointerUp({ clientX: 30, clientY: 10, pointerId: 7 });
+    controller.onWindowPointerMove({ clientX: 20, clientY: 10, pointerId: 7 });
 
     expect(actions.focusGrid).toHaveBeenCalledTimes(1);
     expect(actions.setFillPreview).toHaveBeenCalledTimes(3);
@@ -72,16 +72,16 @@ describe("grid autofill drag controller", () => {
     });
     const controller = createGridAutofillDragController<
       FillPreview,
-      GridAutofillDragMouseEvent,
+      GridAutofillDragPointerEvent,
       GridAutofillDragKeyboardEvent
     >({
       getActions: () => actions,
       getCellFromPoint: () => () => cell(1, 1),
     });
 
-    expect(controller.startFillDrag()).toBe(false);
-    controller.onWindowMouseMove({ clientX: 20, clientY: 10 });
-    controller.onWindowMouseUp({ clientX: 30, clientY: 10 });
+    expect(controller.startFillDrag(7)).toBe(false);
+    controller.onWindowPointerMove({ clientX: 20, clientY: 10, pointerId: 7 });
+    controller.onWindowPointerUp({ clientX: 30, clientY: 10, pointerId: 7 });
 
     expect(actions.focusGrid).not.toHaveBeenCalled();
     expect(actions.setFillPreview).not.toHaveBeenCalled();
@@ -92,20 +92,66 @@ describe("grid autofill drag controller", () => {
     const actions = createActions();
     const controller = createGridAutofillDragController<
       FillPreview,
-      GridAutofillDragMouseEvent,
+      GridAutofillDragPointerEvent,
       GridAutofillDragKeyboardEvent
     >({
       getActions: () => actions,
       getCellFromPoint: () => () => cell(2, 3),
     });
 
-    controller.startFillDrag();
-    controller.onWindowMouseMove({ clientX: 20, clientY: 10 });
+    controller.startFillDrag(7);
+    controller.onWindowPointerMove({ clientX: 20, clientY: 10, pointerId: 7 });
     controller.onWindowKeyDown({ key: "Enter" });
     controller.onWindowKeyDown({ key: "Escape" });
-    controller.onWindowMouseUp({ clientX: 30, clientY: 10 });
+    controller.onWindowPointerUp({ clientX: 30, clientY: 10, pointerId: 7 });
 
     expect(actions.commitAutofill).not.toHaveBeenCalled();
     expect(actions.setFillPreview).toHaveBeenLastCalledWith(null);
+  });
+
+  it("cancels active pointer drags without committing", () => {
+    const actions = createActions();
+    const controller = createGridAutofillDragController<
+      FillPreview,
+      GridAutofillDragPointerEvent,
+      GridAutofillDragKeyboardEvent
+    >({
+      getActions: () => actions,
+      getCellFromPoint: () => () => cell(2, 3),
+    });
+
+    controller.startFillDrag(7);
+    controller.onWindowPointerMove({ clientX: 20, clientY: 10, pointerId: 7 });
+    controller.onWindowPointerCancel({ clientX: 20, clientY: 10, pointerId: 7 });
+    controller.onWindowPointerUp({ clientX: 30, clientY: 10, pointerId: 7 });
+
+    expect(actions.commitAutofill).not.toHaveBeenCalled();
+    expect(actions.setFillPreview).toHaveBeenLastCalledWith(null);
+  });
+
+  it("ignores move, release, and cancel events from other pointers", () => {
+    const actions = createActions();
+    const controller = createGridAutofillDragController<
+      FillPreview,
+      GridAutofillDragPointerEvent,
+      GridAutofillDragKeyboardEvent
+    >({
+      getActions: () => actions,
+      getCellFromPoint: () => () => cell(2, 3),
+    });
+
+    controller.startFillDrag(7);
+    controller.onWindowPointerMove({ clientX: 20, clientY: 10, pointerId: 8 });
+    controller.onWindowPointerUp({ clientX: 20, clientY: 10, pointerId: 8 });
+    controller.onWindowPointerCancel({ clientX: 20, clientY: 10, pointerId: 8 });
+
+    expect(actions.setFillPreview).toHaveBeenCalledTimes(1);
+    expect(actions.commitAutofill).not.toHaveBeenCalled();
+
+    controller.onWindowPointerMove({ clientX: 20, clientY: 10, pointerId: 7 });
+    controller.onWindowPointerUp({ clientX: 30, clientY: 10, pointerId: 7 });
+
+    expect(actions.setFillPreview).toHaveBeenCalledTimes(3);
+    expect(actions.commitAutofill).toHaveBeenCalledWith(cell(2, 3));
   });
 });

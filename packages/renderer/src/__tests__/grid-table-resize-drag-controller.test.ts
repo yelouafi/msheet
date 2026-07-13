@@ -5,7 +5,7 @@ import {
   createGridTableResizeDragController,
   type GridTableResizeDragActions,
   type GridTableResizeDragKeyboardEvent,
-  type GridTableResizeDragMouseEvent,
+  type GridTableResizeDragPointerEvent,
 } from "../grid-table-resize-drag-controller";
 import type { GridSheetPointResolver } from "../grid-surface-interaction-resolver";
 
@@ -63,7 +63,7 @@ describe("grid table resize drag controller", () => {
       y: clientY,
     }));
     const controller = createGridTableResizeDragController<
-      GridTableResizeDragMouseEvent,
+      GridTableResizeDragPointerEvent,
       GridTableResizeDragKeyboardEvent
     >({
       getActions: () => actions,
@@ -71,10 +71,10 @@ describe("grid table resize drag controller", () => {
       getSheetPointFromPoint: () => getSheetPointFromPoint,
     });
 
-    expect(controller.startTableResizeDrag(makeTable())).toBe(true);
-    controller.onWindowMouseMove({ clientX: 455, clientY: 130 });
-    controller.onWindowMouseUp({ clientX: 370, clientY: 108 });
-    controller.onWindowMouseMove({ clientX: 455, clientY: 130 });
+    expect(controller.startTableResizeDrag(makeTable(), 7)).toBe(true);
+    controller.onWindowPointerMove({ clientX: 455, clientY: 130, pointerId: 7 });
+    controller.onWindowPointerUp({ clientX: 370, clientY: 108, pointerId: 7 });
+    controller.onWindowPointerMove({ clientX: 455, clientY: 130, pointerId: 7 });
 
     expect(actions.focusGrid).toHaveBeenCalledTimes(1);
     expect(actions.beginTableResizeDrag).toHaveBeenCalledTimes(1);
@@ -104,7 +104,7 @@ describe("grid table resize drag controller", () => {
   it("cancels active drags from Escape without committing", () => {
     const actions = createActions();
     const controller = createGridTableResizeDragController<
-      GridTableResizeDragMouseEvent,
+      GridTableResizeDragPointerEvent,
       GridTableResizeDragKeyboardEvent
     >({
       getActions: () => actions,
@@ -112,14 +112,41 @@ describe("grid table resize drag controller", () => {
       getSheetPointFromPoint: () => () => ({ x: 455, y: 130 }),
     });
 
-    controller.startTableResizeDrag(makeTable());
-    controller.onWindowMouseMove({ clientX: 455, clientY: 130 });
+    controller.startTableResizeDrag(makeTable(), 7);
+    controller.onWindowPointerMove({ clientX: 455, clientY: 130, pointerId: 7 });
     controller.onWindowKeyDown({ key: "Enter" });
     controller.onWindowKeyDown({ key: "Escape" });
-    controller.onWindowMouseUp({ clientX: 370, clientY: 108 });
+    controller.onWindowPointerUp({ clientX: 370, clientY: 108, pointerId: 7 });
 
     expect(actions.commitTableResize).not.toHaveBeenCalled();
     expect(actions.setTableResizePreview).toHaveBeenLastCalledWith(null);
+    expect(actions.endTableResizeDrag).toHaveBeenCalledTimes(1);
+  });
+
+  it("ignores move, release, and cancel events from other pointers", () => {
+    const actions = createActions();
+    const controller = createGridTableResizeDragController<
+      GridTableResizeDragPointerEvent,
+      GridTableResizeDragKeyboardEvent
+    >({
+      getActions: () => actions,
+      getLayout: () => layout,
+      getSheetPointFromPoint: () => (clientX, clientY) => ({ x: clientX, y: clientY }),
+    });
+
+    controller.startTableResizeDrag(makeTable(), 7);
+    controller.onWindowPointerMove({ clientX: 455, clientY: 130, pointerId: 8 });
+    controller.onWindowPointerUp({ clientX: 370, clientY: 108, pointerId: 8 });
+    controller.onWindowPointerCancel({ clientX: 370, clientY: 108, pointerId: 8 });
+
+    expect(actions.setTableResizePreview).toHaveBeenCalledTimes(1);
+    expect(actions.commitTableResize).not.toHaveBeenCalled();
+    expect(actions.endTableResizeDrag).not.toHaveBeenCalled();
+
+    controller.onWindowPointerMove({ clientX: 455, clientY: 130, pointerId: 7 });
+    controller.onWindowPointerUp({ clientX: 370, clientY: 108, pointerId: 7 });
+
+    expect(actions.commitTableResize).toHaveBeenCalledTimes(1);
     expect(actions.endTableResizeDrag).toHaveBeenCalledTimes(1);
   });
 });

@@ -75,13 +75,17 @@ function createSurfaceController(): GridRootSurfaceController<
 
 function createDragController(): GridRootWindowDragController<
   WindowMouseEventModel,
-  KeyboardEventModel
+  KeyboardEventModel,
+  WindowPointerEventModel
 > {
   return {
     onWindowBlur: vi.fn(),
     onWindowKeyDown: vi.fn(),
     onWindowMouseMove: vi.fn(),
     onWindowMouseUp: vi.fn(),
+    onWindowPointerCancel: vi.fn(),
+    onWindowPointerMove: vi.fn(),
+    onWindowPointerUp: vi.fn(),
   };
 }
 
@@ -366,6 +370,7 @@ describe("grid root interaction controller", () => {
   it("delegates surface events and window pointer events to the surface controller", () => {
     const header = createHeaderController();
     const surface = createSurfaceController();
+    const autofillDrag = createDragController();
     const controller = createGridRootInteractionController<
       MouseEventModel,
       WindowMouseEventModel,
@@ -375,6 +380,7 @@ describe("grid root interaction controller", () => {
       WindowPointerEventModel
     >({
       getInteractionSystem: () => createGridRootInteractionSystem({
+        autofillDragController: autofillDrag,
         header,
         surface,
       }),
@@ -402,6 +408,15 @@ describe("grid root interaction controller", () => {
     expect(surface.onWindowPointerMove).toHaveBeenCalledWith(windowPointerEvent);
     expect(surface.onWindowPointerUp).toHaveBeenCalledWith(windowPointerEvent);
     expect(surface.onWindowPointerCancel).toHaveBeenCalledWith(
+      windowPointerEvent,
+    );
+    expect(autofillDrag.onWindowPointerMove).toHaveBeenCalledWith(
+      windowPointerEvent,
+    );
+    expect(autofillDrag.onWindowPointerUp).toHaveBeenCalledWith(
+      windowPointerEvent,
+    );
+    expect(autofillDrag.onWindowPointerCancel).toHaveBeenCalledWith(
       windowPointerEvent,
     );
   });

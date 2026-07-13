@@ -1620,25 +1620,27 @@ describe("grid runtime", () => {
       rows: 4,
     });
     expect(
-      surfaceInteractionModel.surfaceInteraction.startFillDrag(),
+      surfaceInteractionModel.surfaceInteraction.startFillDrag(7),
     ).toBe(true);
     expect(rootElement.getFocusCount()).toBe(1);
     expect(runtime.getFillPreview()).toBeNull();
 
     const autofillDragController = runtime.getAutofillDragController();
-    autofillDragController.onWindowMouseMove?.({
+    autofillDragController.onWindowPointerMove?.({
       clientX: chrome.rowHeaderWidth + 200 + 1,
       clientY: chrome.columnHeaderHeight + 48 + 1,
-      kind: "window-mouse",
+      kind: "window-pointer",
+      pointerId: 7,
     });
     expect(runtime.getFillPreview()).toMatchObject({
       expanded: createBounds(0, 0, 2, 2),
     });
 
-    autofillDragController.onWindowMouseUp?.({
+    autofillDragController.onWindowPointerUp?.({
       clientX: chrome.rowHeaderWidth + 300 + 1,
       clientY: chrome.columnHeaderHeight + 72 + 1,
-      kind: "window-mouse",
+      kind: "window-pointer",
+      pointerId: 7,
     });
     expect(autofillSelectionTo).toHaveBeenCalledWith({ row: 3, col: 3 });
     expect(runtime.getFillPreview()).toBeNull();
@@ -1689,7 +1691,7 @@ describe("grid runtime", () => {
     });
     const table = createTestTable();
     expect(
-      surfaceInteractionModel.surfaceInteraction.startTableResizeDrag(table),
+      surfaceInteractionModel.surfaceInteraction.startTableResizeDrag(table, 7),
     ).toBe(true);
     expect(rootElement.getFocusCount()).toBe(1);
     expect(rootElement.style.cursor).toBe("nwse-resize");
@@ -1699,20 +1701,22 @@ describe("grid runtime", () => {
     });
 
     const tableResizeDragController = runtime.getTableResizeDragController();
-    tableResizeDragController.onWindowMouseMove?.({
+    tableResizeDragController.onWindowPointerMove?.({
       clientX: chrome.rowHeaderWidth + 351,
       clientY: chrome.columnHeaderHeight + 110,
-      kind: "window-mouse",
+      kind: "window-pointer",
+      pointerId: 7,
     });
     expect(runtime.getTableResizePreview()).toEqual({
       tableId: table.id,
       bounds: createBounds(0, 0, 4, 3),
     });
 
-    tableResizeDragController.onWindowMouseUp?.({
+    tableResizeDragController.onWindowPointerUp?.({
       clientX: chrome.rowHeaderWidth + 351,
       clientY: chrome.columnHeaderHeight + 110,
-      kind: "window-mouse",
+      kind: "window-pointer",
+      pointerId: 7,
     });
     expect(resizeTable).toHaveBeenCalledWith(
       table.id,
@@ -2415,7 +2419,12 @@ type TestWindowMouseEvent = {
   clientY?: number;
   kind: "window-mouse";
 };
-type TestWindowPointerEvent = { kind: "window-pointer" };
+type TestWindowPointerEvent = {
+  clientX?: number;
+  clientY?: number;
+  kind: "window-pointer";
+  pointerId?: number;
+};
 
 function createTestCanvasSurface(): TestCanvasSurface {
   const target = createTestEventTarget();

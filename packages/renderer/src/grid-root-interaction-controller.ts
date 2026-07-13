@@ -364,12 +364,21 @@ export function createGridRootInteractionController<
       },
       onWindowPointerCancel: (event) => {
         getSurface()?.onWindowPointerCancel(event);
+        for (const controller of getWindowDragControllers()) {
+          controller.onWindowPointerCancel?.(event);
+        }
       },
       onWindowPointerMove: (event) => {
         getSurface()?.onWindowPointerMove(event);
+        for (const controller of getWindowDragControllers()) {
+          controller.onWindowPointerMove?.(event);
+        }
       },
       onWindowPointerUp: (event) => {
         getSurface()?.onWindowPointerUp(event);
+        for (const controller of getWindowDragControllers()) {
+          controller.onWindowPointerUp?.(event);
+        }
       },
     },
   };

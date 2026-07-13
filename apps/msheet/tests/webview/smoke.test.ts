@@ -1,11 +1,15 @@
 import { test } from "bun:test";
 import {
   captureFailure,
+  COL_HEADER_HEIGHT,
   clickCell,
+  DEFAULT_COL_WIDTH,
+  DEFAULT_ROW_HEIGHT,
   ensureWebviewTmpDir,
   navigateEnglishSpreadsheet,
   origin,
   pressKey,
+  ROW_HEADER_WIDTH,
   setCellInputFromStore,
   setSelection,
   waitForExpression,
@@ -345,6 +349,109 @@ test("loads the spreadsheet and handles basic real-browser interactions", async 
     const screenshotPath = await captureFailure(view, "webview-smoke-failure");
     throw new Error(
       `Bun WebView smoke test failed. Screenshot: ${screenshotPath}\n${error instanceof Error ? error.message : String(error)}`,
+    );
+  }
+}, 20_000);
+
+test("autofills a formula through pointer drag events in a real browser", async () => {
+  await ensureWebviewTmpDir();
+
+  await using view = new Bun.WebView({
+    width: 1440,
+    height: 900,
+    dataStore: "ephemeral",
+  });
+
+  try {
+    await navigateEnglishSpreadsheet(view);
+    await waitForGridLayoutReady(view);
+    await setCellInputFromStore(view, 0, 1, "7");
+    await setCellInputFromStore(view, 0, 0, "=B1");
+    await setSelection(view, 0, 0, 0, 0);
+
+    await view.evaluate(`(() => {
+      const canvas = document.querySelector('[data-testid="grid-viewport-canvas"]');
+      if (!(canvas instanceof HTMLCanvasElement)) {
+        throw new Error("Missing grid canvas");
+      }
+
+      const rect = canvas.getBoundingClientRect();
+      const clientX = Math.round(rect.left + ${ROW_HEADER_WIDTH} + ${DEFAULT_COL_WIDTH} - 1);
+      const clientY = Math.round(rect.top + ${COL_HEADER_HEIGHT} + ${DEFAULT_ROW_HEIGHT} - 1);
+      const targetY = Math.round(rect.top + ${COL_HEADER_HEIGHT} + ${DEFAULT_ROW_HEIGHT} + 6);
+      const pointerInit = {
+        bubbles: true,
+        cancelable: true,
+        clientX,
+        clientY,
+        button: 0,
+        buttons: 1,
+        pointerId: 7,
+        pointerType: "mouse",
+        isPrimary: true,
+      };
+
+      canvas.dispatchEvent(new PointerEvent("pointerdown", pointerInit));
+      const otherPointerInit = {
+        ...pointerInit,
+        pointerId: 8,
+      };
+      document.dispatchEvent(new PointerEvent("pointermove", {
+        ...otherPointerInit,
+        clientY: targetY,
+      }));
+      document.dispatchEvent(new PointerEvent("pointerup", {
+        ...otherPointerInit,
+        buttons: 0,
+        clientY: targetY,
+      }));
+      document.dispatchEvent(new PointerEvent("pointercancel", {
+        ...otherPointerInit,
+        buttons: 0,
+        clientY: targetY,
+      }));
+      window.__msheetAutofillPointerTest = { pointerInit, targetY };
+    })()`);
+
+    await waitForExpression(
+      view,
+      `(async () => {
+        const { getActiveSheet, getCellData } = await import('/src/test-utils/spreadsheet-test-commands.ts');
+        return getCellData(getActiveSheet().id, 1, 0)?.input ?? '';
+      })()`,
+      "",
+    );
+
+    await view.evaluate(`(() => {
+      const drag = window.__msheetAutofillPointerTest;
+      if (!drag) {
+        throw new Error("Missing active autofill pointer test");
+      }
+
+      document.dispatchEvent(new PointerEvent("pointermove", {
+        ...drag.pointerInit,
+        clientY: drag.targetY,
+      }));
+      document.dispatchEvent(new PointerEvent("pointerup", {
+        ...drag.pointerInit,
+        buttons: 0,
+        clientY: drag.targetY,
+      }));
+      delete window.__msheetAutofillPointerTest;
+    })()`);
+
+    await waitForExpression(
+      view,
+      `(async () => {
+        const { getActiveSheet, getCellData } = await import('/src/test-utils/spreadsheet-test-commands.ts');
+        return getCellData(getActiveSheet().id, 1, 0)?.input ?? '';
+      })()`,
+      "=B2",
+    );
+  } catch (error) {
+    const screenshotPath = await captureFailure(view, "webview-autofill-failure");
+    throw new Error(
+      `Bun WebView autofill test failed. Screenshot: ${screenshotPath}\n${error instanceof Error ? error.message : String(error)}`,
     );
   }
 }, 20_000);

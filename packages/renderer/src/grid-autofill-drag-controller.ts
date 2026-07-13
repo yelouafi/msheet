@@ -11,9 +11,10 @@ import {
 } from "./grid-drag-lifecycle";
 import type { GridCellPointResolver } from "./grid-surface-interaction-resolver";
 
-export interface GridAutofillDragMouseEvent {
+export interface GridAutofillDragPointerEvent {
   clientX: number;
   clientY: number;
+  pointerId: number;
 }
 
 export interface GridAutofillDragKeyboardEvent {
@@ -34,13 +35,15 @@ export interface GridAutofillDragControllerInput<TPreview> {
 }
 
 export interface GridAutofillDragController<
-  TMouseEvent extends GridAutofillDragMouseEvent,
+  TPointerEvent extends GridAutofillDragPointerEvent,
   TKeyboardEvent extends GridAutofillDragKeyboardEvent,
 > {
+  onWindowBlur: () => void;
   onWindowKeyDown: (event: TKeyboardEvent) => void;
-  onWindowMouseMove: (event: TMouseEvent) => void;
-  onWindowMouseUp: (event: TMouseEvent) => void;
-  startFillDrag: () => boolean;
+  onWindowPointerCancel: (event: TPointerEvent) => void;
+  onWindowPointerMove: (event: TPointerEvent) => void;
+  onWindowPointerUp: (event: TPointerEvent) => void;
+  startFillDrag: (pointerId: number) => boolean;
 }
 
 type AutofillDragSession<TPreview> = GridDragLifecycleSession<
@@ -52,21 +55,23 @@ type AutofillDragSession<TPreview> = GridDragLifecycleSession<
 
 export function createGridAutofillDragController<
   TPreview,
-  TMouseEvent extends GridAutofillDragMouseEvent,
+  TPointerEvent extends GridAutofillDragPointerEvent,
   TKeyboardEvent extends GridAutofillDragKeyboardEvent,
 >({
   getActions,
   getCellFromPoint,
 }: GridAutofillDragControllerInput<TPreview>): GridAutofillDragController<
-  TMouseEvent,
+  TPointerEvent,
   TKeyboardEvent
 > {
   const dragSession: AutofillDragSession<TPreview> = createGridDragLifecycleSession();
-  let active = false;
+  let activePointerId: number | null = null;
 
-  const stopFillDrag = (commit: boolean, event?: TMouseEvent) => {
-    if (!active) return;
+  const stopFillDrag = (commit: boolean, event?: TPointerEvent) => {
+    if (activePointerId === null) return;
+    if (event && event.pointerId !== activePointerId) return;
 
+    const pointerId = activePointerId;
     const coord = event
       ? getCellFromPoint()(event.clientX, event.clientY, true)
       : null;
@@ -76,7 +81,7 @@ export function createGridAutofillDragController<
     });
     const actions = getActions();
     if (!result) {
-      active = false;
+      activePointerId = null;
       actions.setFillPreview(null);
       return;
     }
@@ -85,17 +90,23 @@ export function createGridAutofillDragController<
       actions.commitAutofill(result.intent.target);
     }
 
-    active = result.active;
+    activePointerId = result.active ? pointerId : null;
     actions.setFillPreview(result.preview);
   };
 
   return {
-    onWindowKeyDown: (event) => {
-      if (!active || event.key !== "Escape") return;
+    onWindowBlur: () => {
       stopFillDrag(false);
     },
-    onWindowMouseMove: (event) => {
-      if (!active) return;
+    onWindowKeyDown: (event) => {
+      if (activePointerId === null || event.key !== "Escape") return;
+      stopFillDrag(false);
+    },
+    onWindowPointerCancel: (event) => {
+      stopFillDrag(false, event);
+    },
+    onWindowPointerMove: (event) => {
+      if (event.pointerId !== activePointerId) return;
 
       const coord = getCellFromPoint()(event.clientX, event.clientY, true);
       const snapshot = dragSession.update(coord);
@@ -103,10 +114,10 @@ export function createGridAutofillDragController<
         getActions().setFillPreview(snapshot.preview);
       }
     },
-    onWindowMouseUp: (event) => {
+    onWindowPointerUp: (event) => {
       stopFillDrag(true, event);
     },
-    startFillDrag: () => {
+    startFillDrag: (pointerId) => {
       const actions = getActions();
       if (!actions.canStartAutofillDrag()) return false;
 
@@ -115,7 +126,7 @@ export function createGridAutofillDragController<
       });
       actions.focusGrid();
       actions.setFillPreview(dragSession.start(controller).preview);
-      active = true;
+      activePointerId = pointerId;
       return true;
     },
   };
