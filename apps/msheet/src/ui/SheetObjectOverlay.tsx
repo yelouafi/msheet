@@ -589,18 +589,7 @@ function LineChartContent({
           </div>
           <div />
           {chart.showCategoryAxis ? (
-            <div className="mt-1 flex gap-2 px-2 text-[10px] text-gray-600">
-              {chart.categories.map((category, categoryIndex) => (
-                <div
-                  key={`${category}:${categoryIndex}`}
-                  className="min-w-0 flex-1 truncate text-center"
-                  data-testid={`chart-category-${objectId}-${categoryIndex}`}
-                  title={category}
-                >
-                  {category}
-                </div>
-              ))}
-            </div>
+            <ChartCategoryLabels chart={chart} objectId={objectId} />
           ) : <div />}
       </div>
       {chart.legendItems.length > 0 ? (

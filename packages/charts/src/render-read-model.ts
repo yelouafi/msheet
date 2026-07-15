@@ -15,6 +15,8 @@ export const SUPPORTED_CHART_RENDER_TYPES = [
   "scatter",
 ] as const satisfies readonly ChartType[];
 
+const DOUGHNUT_INNER_RADIUS_RATIO = 0.58;
+
 export const DEFAULT_CHART_SERIES_COLORS = [
   "#4285f4",
   "#34a853",
@@ -252,15 +254,17 @@ export function createChartRenderReadModel({
     values: item.values.map(normalizeChartValue),
   }));
   const valueAxis = createValueAxis(series, formatLabel);
-  const barGroups = createBarGroups(categories, series, valueAxis, formatLabel);
-  const lineSeries = createLineSeries(categories, series, valueAxis, formatLabel);
-  const areaSeries = createAreaSeries(lineSeries, valueAxis.baselineYRatio);
-  const pieSlices = createPieSlices(categories, series, 0, formatLabel);
-  const doughnutSlices = createPieSlices(categories, series, 0.58, formatLabel);
-  const scatter = createScatterSeries(categories, series, valueAxis, formatLabel);
+  const circularSlices = chartType === "pie" || chartType === "doughnut"
+    ? createPieSlices(
+        categories,
+        series,
+        chartType === "doughnut" ? DOUGHNUT_INNER_RADIUS_RATIO : 0,
+        formatLabel,
+      )
+    : [];
   const commonEmptyReason = getEmptyReason(data, categories, series);
   const emptyReason = commonEmptyReason ?? (
-    (chartType === "pie" || chartType === "doughnut") && pieSlices.length === 0
+    (chartType === "pie" || chartType === "doughnut") && circularSlices.length === 0
       ? "missingValues"
       : undefined
   );
@@ -268,7 +272,7 @@ export function createChartRenderReadModel({
     ? emptyReason
     : "unsupportedChartType";
   const legendItems: ChartLegendItemReadModel[] = chartType === "pie" || chartType === "doughnut"
-    ? pieSlices.map((slice) => ({
+    ? circularSlices.map((slice) => ({
         categoryIndex: slice.categoryIndex,
         color: slice.color,
         name: slice.categoryName,
@@ -301,45 +305,50 @@ export function createChartRenderReadModel({
     case "bar":
       return {
         ...baseModel,
-        barGroups,
+        barGroups: createBarGroups(categories, series, valueAxis, formatLabel),
         kind: "bar",
       };
     case "line":
       return {
         ...baseModel,
         kind: "line",
-        lineSeries,
+        lineSeries: createLineSeries(categories, series, valueAxis, formatLabel),
       };
     case "area":
       return {
         ...baseModel,
-        areaSeries,
+        areaSeries: createAreaSeries(
+          createLineSeries(categories, series, valueAxis, formatLabel),
+          valueAxis.baselineYRatio,
+        ),
         kind: "area",
       };
     case "pie":
       return {
         ...baseModel,
         kind: "pie",
-        slices: pieSlices,
+        slices: circularSlices,
       };
     case "doughnut":
       return {
         ...baseModel,
-        innerRadiusRatio: 0.58,
+        innerRadiusRatio: DOUGHNUT_INNER_RADIUS_RATIO,
         kind: "doughnut",
-        slices: doughnutSlices,
+        slices: circularSlices,
       };
-    case "scatter":
+    case "scatter": {
+      const scatter = createScatterSeries(categories, series, valueAxis, formatLabel);
       return {
         ...baseModel,
         kind: "scatter",
         scatterSeries: scatter.series,
         xAxis: scatter.xAxis,
       };
+    }
     case "column":
       return {
         ...baseModel,
-        columnGroups: barGroups,
+        columnGroups: createBarGroups(categories, series, valueAxis, formatLabel),
         kind: "column",
       };
   }
