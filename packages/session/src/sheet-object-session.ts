@@ -3,6 +3,7 @@ import type {
   ChartDataSource,
   ChartRangeReference,
   ChartSeriesSpec,
+  ChartSeriesStyle,
   ChartSheetObjectSpec,
   ChartSourceOrientation,
   ChartType,
@@ -17,6 +18,7 @@ import {
   DEFAULT_CHART_SERIES_COLORS,
   SUPPORTED_CHART_RENDER_TYPES,
   createChartRenderReadModel,
+  getChartCategoryColor,
   type ChartRenderReadModel,
 } from "@msheet/charts";
 import { normalizeBounds } from "@msheet/core/bounds";
@@ -86,9 +88,18 @@ export interface SpreadsheetChartEditorSeriesReadModel {
   valuesSourceOverridden: boolean;
 }
 
+export interface SpreadsheetChartEditorCategoryReadModel {
+  color: string;
+  index: number;
+  name: string;
+}
+
 export interface SpreadsheetChartEditorReadModel {
   activeSheetId: string;
   categoryCount: number;
+  // Per-category entries with effective slice colors; only populated for
+  // circular (pie/doughnut) charts, where colors apply per category.
+  categoryItems: readonly SpreadsheetChartEditorCategoryReadModel[];
   categoryRange: SelectionRange | null;
   categoryRangeText: string;
   chartType: ChartType;
@@ -145,6 +156,12 @@ export type SpreadsheetSheetObjectCommand =
       kind: "setChartSeriesColor";
       objectId: string;
       seriesIndex: number;
+    }
+  | {
+      categoryIndex: number;
+      color?: string;
+      kind: "setChartCategoryColor";
+      objectId: string;
     }
   | {
       categoryRange?: SelectionRange;
@@ -217,6 +234,7 @@ export interface SpreadsheetSheetObjectSessionApi {
     categoryRange: SelectionRange | undefined,
   ): SheetObject | null;
   setChartSeriesColor(objectId: string, seriesIndex: number, color: string | undefined): SheetObject | null;
+  setChartCategoryColor(objectId: string, categoryIndex: number, color: string | undefined): SheetObject | null;
   setChartLegendVisible(objectId: string, visible: boolean): SheetObject | null;
   setChartSourceRange(objectId: string, range: SelectionRange): SheetObject | null;
   setChartSourceOrientation(objectId: string, orientation: ChartSourceOrientation): SheetObject | null;
@@ -289,12 +307,20 @@ export class SheetObjectSessionFacet implements SpreadsheetSheetObjectSessionApi
     const categoryRange = object.chart?.categorySource
       ? normalizeSelectionRange(object.chart.categorySource.range)
       : null;
+    const chartType = object.chart?.type ?? "column";
     return {
       activeSheetId: state.activeSheetId,
       categoryCount: chartData?.categories.length ?? 0,
+      categoryItems: chartType === "pie" || chartType === "doughnut"
+        ? (chartData?.categories ?? []).map((name, index) => ({
+            color: getChartCategoryColor(object.chart?.categoryStyles, index),
+            index,
+            name,
+          }))
+        : [],
       categoryRange,
       categoryRangeText: categoryRange ? this.formatChartSourceRange(categoryRange) : "",
-      chartType: object.chart?.type ?? "column",
+      chartType,
       chartTypes: SUPPORTED_CHART_RENDER_TYPES,
       customColors: this.context.engine.getCustomColors(),
       dataLabels: object.chart?.dataLabels ?? false,
@@ -616,6 +642,34 @@ export class SheetObjectSessionFacet implements SpreadsheetSheetObjectSessionApi
     return this.updateChartSpec(objectId, { series, seriesStyles: undefined });
   }
 
+  setChartCategoryColor(
+    objectId: string,
+    categoryIndex: number,
+    color: string | undefined,
+  ): SheetObject | null {
+    if (!Number.isInteger(categoryIndex) || categoryIndex < 0) return null;
+    const object = this.context.engine.getSheetObject(objectId);
+    if (!object || object.kind !== "chart") return null;
+
+    const normalizedColor = color === undefined ? undefined : normalizeDocumentColor(color);
+    if (color !== undefined && !normalizedColor) return null;
+
+    const chartData = this.context.engine.getResolvedChartData(objectId);
+    if (chartData?.categories[categoryIndex] === undefined) return null;
+
+    const categoryStyles: ChartSeriesStyle[] = Array.from(
+      { length: Math.max(object.chart?.categoryStyles?.length ?? 0, categoryIndex + 1) },
+      (_, index) => ({ ...(object.chart?.categoryStyles?.[index] ?? {}) }),
+    );
+    if (normalizedColor) {
+      categoryStyles[categoryIndex] = { color: normalizedColor };
+    } else {
+      categoryStyles[categoryIndex] = {};
+    }
+
+    return this.updateChartSpec(objectId, { categoryStyles });
+  }
+
   setChartDataConfiguration(
     objectId: string,
     series: readonly ChartSeriesSpec[],
@@ -761,6 +815,8 @@ export class SheetObjectSessionFacet implements SpreadsheetSheetObjectSessionApi
         return this.setChartType(command.objectId, command.chartType) !== null;
       case "setChartSeriesColor":
         return this.setChartSeriesColor(command.objectId, command.seriesIndex, command.color) !== null;
+      case "setChartCategoryColor":
+        return this.setChartCategoryColor(command.objectId, command.categoryIndex, command.color) !== null;
       case "setChartDataConfiguration":
         return this.setChartDataConfiguration(
           command.objectId,
@@ -800,6 +856,7 @@ function isSheetObjectCommand(command: unknown): command is SpreadsheetSheetObje
     || kind === "setChartTitle"
     || kind === "setChartType"
     || kind === "setChartSeriesColor"
+    || kind === "setChartCategoryColor"
     || kind === "setChartDataConfiguration"
     || kind === "setChartLegendVisible"
     || kind === "setChartSourceOrientation"

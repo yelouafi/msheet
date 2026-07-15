@@ -370,6 +370,84 @@ describe("SpreadsheetSession package", () => {
     });
   });
 
+  it("edits per-category slice colors on circular charts", () => {
+    const sheetId = activeSheetId(session);
+    engine.setCellInput(sheetId, 0, 0, "Month");
+    engine.setCellInput(sheetId, 0, 1, "Revenue");
+    engine.setCellInput(sheetId, 1, 0, "Jan");
+    engine.setCellInput(sheetId, 1, 1, "10");
+    engine.setCellInput(sheetId, 2, 0, "Feb");
+    engine.setCellInput(sheetId, 2, 1, "15");
+    session.selection.setRange({ row: 0, col: 0 }, { row: 2, col: 1 });
+
+    const object = session.sheetObjects.createChartFromSelection();
+    expect(object).not.toBeNull();
+
+    // Category color entries only surface for circular chart types.
+    expect(session.sheetObjects.getChartEditorReadModel()?.categoryItems).toEqual([]);
+    expect(session.sheetObjects.dispatchCommand({
+      kind: "setChartType",
+      objectId: object!.id,
+      chartType: "pie",
+    })).toBe(true);
+    expect(session.sheetObjects.getChartEditorReadModel()?.categoryItems).toEqual([
+      { color: "#4285f4", index: 0, name: "Jan" },
+      { color: "#34a853", index: 1, name: "Feb" },
+    ]);
+
+    expect(session.sheetObjects.dispatchCommand({
+      kind: "setChartCategoryColor",
+      objectId: object!.id,
+      categoryIndex: 1,
+      color: "#ABC",
+    })).toBe(true);
+    expect(engine.getSheetObject(object!.id)?.chart?.categoryStyles).toEqual([
+      {},
+      { color: "#aabbcc" },
+    ]);
+    expect(session.sheetObjects.getChartEditorReadModel()?.categoryItems).toEqual([
+      { color: "#4285f4", index: 0, name: "Jan" },
+      { color: "#aabbcc", index: 1, name: "Feb" },
+    ]);
+    expect(session.sheetObjects.getReadModel().chartRenderReadModelByObjectId[object!.id]).toMatchObject({
+      kind: "pie",
+      legendItems: [
+        { color: "#4285f4", name: "Jan" },
+        { color: "#aabbcc", name: "Feb" },
+      ],
+      slices: [
+        { categoryName: "Jan", color: "#4285f4" },
+        { categoryName: "Feb", color: "#aabbcc" },
+      ],
+    });
+
+    // Invalid targets are rejected without touching the spec.
+    expect(session.sheetObjects.dispatchCommand({
+      kind: "setChartCategoryColor",
+      objectId: object!.id,
+      categoryIndex: 5,
+      color: "#aabbcc",
+    })).toBe(false);
+    expect(session.sheetObjects.dispatchCommand({
+      kind: "setChartCategoryColor",
+      objectId: object!.id,
+      categoryIndex: 0,
+      color: "not-a-color",
+    })).toBe(false);
+
+    expect(session.sheetObjects.dispatchCommand({
+      kind: "setChartCategoryColor",
+      objectId: object!.id,
+      categoryIndex: 1,
+      color: undefined,
+    })).toBe(true);
+    expect(engine.getSheetObject(object!.id)?.chart?.categoryStyles).toBeUndefined();
+    expect(session.sheetObjects.getChartEditorReadModel()?.categoryItems).toEqual([
+      { color: "#4285f4", index: 0, name: "Jan" },
+      { color: "#34a853", index: 1, name: "Feb" },
+    ]);
+  });
+
   it("picks smart chart defaults from the selection shape", () => {
     const sheetId = activeSheetId(session);
     engine.setCellInput(sheetId, 0, 0, "Month");

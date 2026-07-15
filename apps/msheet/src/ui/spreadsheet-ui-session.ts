@@ -150,6 +150,7 @@ export type {
   RectBounds,
   SelectionRange,
   SelectionState,
+  SpreadsheetChartEditorCategoryReadModel,
   SpreadsheetChartEditorReadModel,
   SpreadsheetChartEditorSeriesReadModel,
   SpreadsheetClipboardPayload,

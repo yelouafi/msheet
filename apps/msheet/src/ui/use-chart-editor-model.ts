@@ -36,6 +36,7 @@ export interface ChartEditorActions {
     series: ChartSeriesSpec[],
     categoryRange: SelectionRange | undefined,
   ) => boolean;
+  setCategoryColor: (objectId: string, categoryIndex: number, color: string | undefined) => boolean;
   setLegendVisible: (objectId: string, visible: boolean) => boolean;
   setSeriesColor: (objectId: string, seriesIndex: number, color: string | undefined) => boolean;
   setSourceHighlight: (
@@ -167,6 +168,15 @@ export function useChartEditorModel(): ChartEditorModel {
     }),
     [dispatchCommand],
   );
+  const setCategoryColor = useCallback(
+    (objectId: string, categoryIndex: number, color: string | undefined) => dispatchCommand({
+      categoryIndex,
+      color,
+      kind: "setChartCategoryColor",
+      objectId,
+    }),
+    [dispatchCommand],
+  );
   const setDataConfiguration = useCallback(
     (
       objectId: string,
@@ -225,6 +235,7 @@ export function useChartEditorModel(): ChartEditorModel {
     parseSourceRangeText,
     selectObject,
     rememberCustomColor,
+    setCategoryColor,
     setDataConfiguration,
     setLegendVisible,
     setSeriesColor,
@@ -242,6 +253,7 @@ export function useChartEditorModel(): ChartEditorModel {
     parseSourceRangeText,
     selectObject,
     rememberCustomColor,
+    setCategoryColor,
     setDataConfiguration,
     setLegendVisible,
     setSeriesColor,

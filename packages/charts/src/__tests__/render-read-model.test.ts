@@ -342,6 +342,35 @@ describe("chart render read model", () => {
       .toContain("A 0.58 0.58");
   });
 
+  it("colors slices from categoryStyles overrides and falls back per category", () => {
+    const model = createChartRenderReadModel({
+      chart: {
+        categoryStyles: [{}, { color: "#112233" }],
+        type: "pie",
+      },
+      data: {
+        categories: ["North", "South", "West"],
+        series: [{ name: "Sales", values: [20, 30, 50] }],
+        source,
+      },
+      fallbackTitle: "Chart 1",
+    });
+
+    if (model.kind !== "pie") {
+      throw new Error("Expected pie chart render model");
+    }
+    expect(model.slices.map((slice) => slice.color)).toEqual([
+      "#4285f4",
+      "#112233",
+      "#fbbc04",
+    ]);
+    expect(model.legendItems.map((item) => item.color)).toEqual([
+      "#4285f4",
+      "#112233",
+      "#fbbc04",
+    ]);
+  });
+
   it("derives scatter points from numeric categories and falls back to ordinal positions", () => {
     const numeric = createChartRenderReadModel({
       chart: { type: "scatter" },

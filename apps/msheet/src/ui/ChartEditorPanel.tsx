@@ -819,6 +819,57 @@ export function ChartEditorPanel() {
           </section>
         ) : null}
 
+        {activeViewModel.categoryItems.length > 0 ? (
+          <section className="flex flex-col gap-2" aria-label={t("chartEditor.sliceColors")}>
+            <div className="text-[12px] font-medium text-gray-700">
+              {t("chartEditor.sliceColors")}
+            </div>
+            <div className="flex flex-col gap-1.5">
+              {activeViewModel.categoryItems.map((category) => (
+                <div
+                  key={`${category.index}:${category.name}`}
+                  className="flex items-center gap-1.5 rounded-md border border-gray-200 bg-gray-50 px-2 py-1"
+                  data-testid={`chart-editor-category-color-row-${category.index}`}
+                >
+                  <span
+                    className="h-3 w-3 shrink-0 rounded-[3px]"
+                    style={{ backgroundColor: category.color }}
+                  />
+                  <span
+                    className="min-w-0 flex-1 truncate text-[12px] font-medium text-gray-800"
+                    title={category.name}
+                  >
+                    {category.name}
+                  </span>
+                  <ColorPickerButton
+                    title={t("chartEditor.sliceColor", { category: category.name })}
+                    menuLabel={t("chartEditor.sliceColorOptions", { category: category.name })}
+                    getSwatchAriaLabel={(color) =>
+                      t("chartEditor.useSliceColor", { category: category.name, color })}
+                    moreColorsInputLabel={t("chartEditor.sliceColorMoreColors", {
+                      category: category.name,
+                    })}
+                    moreColorsLabel={t("toolbar.moreColors")}
+                    customColorsLabel={t("toolbar.customColors")}
+                    resetLabel={t("toolbar.reset")}
+                    moreColorsInputTestId={`chart-category-color-more-input-${category.index}`}
+                    color={category.color}
+                    defaultColor={category.color}
+                    customColors={activeViewModel.customColors}
+                    placement="top"
+                    icon={<ChartSeriesColorIcon color={category.color} />}
+                    onChange={(color) =>
+                      actions.setCategoryColor(activeViewModel.objectId, category.index, color)}
+                    onRememberCustomColor={(color) => {
+                      actions.rememberCustomColor(color);
+                    }}
+                  />
+                </div>
+              ))}
+            </div>
+          </section>
+        ) : null}
+
         <section className="flex flex-col gap-2" aria-label={t("chartEditor.options")}>
           <div className="text-[12px] font-medium text-gray-700">
             {t("chartEditor.options")}

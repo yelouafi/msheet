@@ -70,6 +70,7 @@ export type {
   SpreadsheetToolbarTableCommand,
 } from "./table-session";
 export type {
+  SpreadsheetChartEditorCategoryReadModel,
   SpreadsheetChartEditorReadModel,
   SpreadsheetChartEditorSeriesReadModel,
   SpreadsheetSheetObjectCommand,

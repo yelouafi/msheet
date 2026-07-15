@@ -190,6 +190,7 @@ export function cloneChartSpec(
   return {
     ...spec,
     categorySource: normalizeChartRangeReference(spec.categorySource),
+    categoryStyles: normalizeChartSeriesStyles(spec.categoryStyles),
     series: normalizeChartSeries(spec.series),
     seriesStyles: normalizeChartSeriesStyles(spec.seriesStyles),
     type: normalizeChartType(spec.type),
@@ -202,6 +203,7 @@ export function normalizeChartSpec(
 ): ChartSheetObjectSpec {
   return {
     categorySource: normalizeChartRangeReference(spec?.categorySource),
+    categoryStyles: normalizeChartSeriesStyles(spec?.categoryStyles),
     dataLabels: spec?.dataLabels ?? false,
     showCategoryAxis: spec?.showCategoryAxis ?? true,
     showGridlines: spec?.showGridlines ?? true,

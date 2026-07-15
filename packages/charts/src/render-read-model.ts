@@ -1,5 +1,6 @@
 import { normalizeChartSpec } from "@msheet/core/charts";
 import type {
+  ChartSeriesStyle,
   ChartSheetObjectSpec,
   ChartType,
   ResolvedChartData,
@@ -259,6 +260,7 @@ export function createChartRenderReadModel({
         categories,
         series,
         chartType === "doughnut" ? DOUGHNUT_INNER_RADIUS_RATIO : 0,
+        spec.categoryStyles,
         formatLabel,
       )
     : [];
@@ -352,6 +354,14 @@ export function createChartRenderReadModel({
         kind: "column",
       };
   }
+}
+
+export function getChartCategoryColor(
+  categoryStyles: readonly (ChartSeriesStyle | undefined)[] | undefined,
+  categoryIndex: number,
+): string {
+  return categoryStyles?.[categoryIndex]?.color
+    ?? DEFAULT_CHART_SERIES_COLORS[categoryIndex % DEFAULT_CHART_SERIES_COLORS.length];
 }
 
 export function isSupportedChartRenderType(type: ChartType): boolean {
@@ -551,6 +561,7 @@ function createPieSlices(
   categories: readonly string[],
   series: readonly ChartSeriesReadModel[],
   innerRadius: number,
+  categoryStyles: readonly (ChartSeriesStyle | undefined)[] | undefined,
   formatLabel: (value: number) => string,
 ): ChartPieSliceReadModel[] {
   const item = series[0];
@@ -576,9 +587,7 @@ function createPieSlices(
     const slice = {
       categoryIndex: entry.categoryIndex,
       categoryName: entry.categoryName,
-      color: DEFAULT_CHART_SERIES_COLORS[
-        entry.categoryIndex % DEFAULT_CHART_SERIES_COLORS.length
-      ],
+      color: getChartCategoryColor(categoryStyles, entry.categoryIndex),
       endRatio,
       labelX: labelPoint.x,
       labelY: labelPoint.y,

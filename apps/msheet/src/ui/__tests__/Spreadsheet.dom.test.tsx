@@ -8802,6 +8802,60 @@ describe("Spreadsheet DOM interactions", () => {
     });
   });
 
+  it("applies pie slice colors from the chart editor", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+
+    act(() => {
+      setCellInput(0, 0, "Month");
+      setCellInput(0, 1, "Revenue");
+      setCellInput(1, 0, "Jan");
+      setCellInput(1, 1, "10");
+      setCellInput(2, 0, "Feb");
+      setCellInput(2, 1, "15");
+      setSelection({ row: 0, col: 0 }, { row: 2, col: 1 });
+    });
+
+    await user.click(within(container).getByRole("button", { name: "Insert chart" }));
+    const panel = await within(container).findByTestId("chart-editor-panel");
+
+    expect(within(panel).queryByTestId("chart-editor-category-color-row-0")).toBeNull();
+
+    await user.selectOptions(
+      within(panel).getByTestId("chart-editor-type-select"),
+      "pie",
+    );
+    await waitFor(() => {
+      expect(within(panel).getByTestId("chart-editor-category-color-row-0").textContent)
+        .toContain("Jan");
+      expect(within(panel).getByTestId("chart-editor-category-color-row-1").textContent)
+        .toContain("Feb");
+    });
+
+    await user.click(within(panel).getByRole("button", { name: "Feb slice color" }));
+    await user.click(within(panel).getByRole("menuitemradio", { name: "Use Feb slice color #ea4335" }));
+
+    await waitFor(() => {
+      const chart = getSpreadsheetStoreDebugSnapshot().sheetObjects["sheet-object-1"]?.chart;
+      expect(chart?.categoryStyles).toEqual([
+        {},
+        { color: "#ea4335" },
+      ]);
+      expect(within(container).getByTestId("chart-slice-sheet-object-1-1").getAttribute("fill"))
+        .toBe("#ea4335");
+    });
+
+    await user.click(within(panel).getByRole("button", { name: "Feb slice color" }));
+    await user.click(within(panel).getByRole("button", { name: "Reset" }));
+
+    await waitFor(() => {
+      const chart = getSpreadsheetStoreDebugSnapshot().sheetObjects["sheet-object-1"]?.chart;
+      expect(chart?.categoryStyles).toBeUndefined();
+      expect(within(container).getByTestId("chart-slice-sheet-object-1-1").getAttribute("fill"))
+        .toBe("#34a853");
+    });
+  });
+
   it("edits chart series and category labels live from the panel", async () => {
     const user = userEvent.setup();
     const { container } = render(<Spreadsheet />);

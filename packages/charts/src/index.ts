@@ -2,6 +2,7 @@ export {
   DEFAULT_CHART_SERIES_COLORS,
   SUPPORTED_CHART_RENDER_TYPES,
   createChartRenderReadModel,
+  getChartCategoryColor,
   isSupportedChartRenderType,
   type ChartAreaRenderReadModel,
   type ChartAreaSeriesReadModel,

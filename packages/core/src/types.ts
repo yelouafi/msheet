@@ -175,6 +175,8 @@ export interface ChartSeriesSpec {
 
 export interface ChartSheetObjectSpec {
   categorySource?: ChartRangeReference;
+  // Per-category colors; drives slice colors on circular (pie/doughnut) charts.
+  categoryStyles?: ChartSeriesStyle[];
   dataLabels?: boolean;
   series?: ChartSeriesSpec[];
   seriesStyles?: ChartSeriesStyle[];

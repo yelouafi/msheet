@@ -343,6 +343,11 @@ export type UiMessageKey =
   | "chartEditor.seriesColorOptions"
   | "chartEditor.useSeriesColor"
   | "chartEditor.seriesColorMoreColors"
+  | "chartEditor.sliceColors"
+  | "chartEditor.sliceColor"
+  | "chartEditor.sliceColorOptions"
+  | "chartEditor.useSliceColor"
+  | "chartEditor.sliceColorMoreColors"
   | "conditionalFormat.dialogLabel"
   | "conditionalFormat.title"
   | "conditionalFormat.close"
@@ -962,6 +967,11 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "chartEditor.seriesColorOptions": "{{series}} color options",
     "chartEditor.useSeriesColor": "Use {{series}} color {{color}}",
     "chartEditor.seriesColorMoreColors": "{{series}} color more colors",
+    "chartEditor.sliceColors": "Slice colors",
+    "chartEditor.sliceColor": "{{category}} slice color",
+    "chartEditor.sliceColorOptions": "{{category}} slice color options",
+    "chartEditor.useSliceColor": "Use {{category}} slice color {{color}}",
+    "chartEditor.sliceColorMoreColors": "{{category}} slice color more colors",
     "conditionalFormat.dialogLabel": "Conditional formatting rule",
     "conditionalFormat.title": "Conditional formatting",
     "conditionalFormat.close": "Close",
@@ -1578,6 +1588,11 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "chartEditor.seriesColorOptions": "Options de couleur de {{series}}",
     "chartEditor.useSeriesColor": "Utiliser {{color}} pour {{series}}",
     "chartEditor.seriesColorMoreColors": "Autres couleurs pour {{series}}",
+    "chartEditor.sliceColors": "Couleurs des secteurs",
+    "chartEditor.sliceColor": "Couleur du secteur {{category}}",
+    "chartEditor.sliceColorOptions": "Options de couleur du secteur {{category}}",
+    "chartEditor.useSliceColor": "Utiliser {{color}} pour le secteur {{category}}",
+    "chartEditor.sliceColorMoreColors": "Autres couleurs pour le secteur {{category}}",
     "conditionalFormat.dialogLabel": "Règle de mise en forme conditionnelle",
     "conditionalFormat.title": "Mise en forme conditionnelle",
     "conditionalFormat.close": "Fermer",
