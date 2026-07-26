@@ -304,6 +304,7 @@ export class SheetObjectSessionFacet implements SpreadsheetSheetObjectSessionApi
     const sourceRange = source
       ? normalizeSelectionRange(source.range)
       : null;
+    const sourceSheetId = this.getChartSourceSheetId(object.chart?.source, object.sheetId);
     const categoryRange = object.chart?.categorySource
       ? normalizeSelectionRange(object.chart.categorySource.range)
       : null;
@@ -312,8 +313,12 @@ export class SheetObjectSessionFacet implements SpreadsheetSheetObjectSessionApi
       activeSheetId: state.activeSheetId,
       categoryCount: chartData?.categories.length ?? 0,
       categoryItems: chartType === "pie" || chartType === "doughnut"
-        ? (chartData?.categories ?? []).map((name, index) => ({
-            color: getChartCategoryColor(object.chart?.categoryStyles, index),
+          ? (chartData?.categories ?? []).map((name, index) => ({
+            color: getChartCategoryColor(
+              object.chart?.categoryStyles,
+              index,
+              object.chart?.style?.palette,
+            ),
             index,
             name,
           }))
@@ -335,7 +340,7 @@ export class SheetObjectSessionFacet implements SpreadsheetSheetObjectSessionApi
         const nameSource = spec?.nameSource ?? (inferredNameCell
           ? {
               cell: inferredNameCell,
-              sheetId: source?.sheetId ?? object.sheetId,
+              sheetId: sourceSheetId,
             }
           : undefined);
         const valueCells = resolvedSeries?.valueCells ?? [];
@@ -354,11 +359,11 @@ export class SheetObjectSessionFacet implements SpreadsheetSheetObjectSessionApi
           nameRangeText: nameSource
             ? this.formatChartSourceRange({ start: nameSource.cell, end: nameSource.cell })
             : "",
-          nameSheetId: nameSource?.sheetId ?? source?.sheetId ?? object.sheetId,
+          nameSheetId: nameSource?.sheetId ?? sourceSheetId,
           nameSourceOverridden: Boolean(spec?.nameSource),
           sourceIndex,
           valuesRangeText: valuesRange ? this.formatChartSourceRange(valuesRange) : "",
-          valuesSheetId: spec?.valuesSource?.sheetId ?? source?.sheetId ?? object.sheetId,
+          valuesSheetId: spec?.valuesSource?.sheetId ?? sourceSheetId,
           valuesSourceOverridden: Boolean(spec?.valuesSource),
         };
       }),
@@ -370,8 +375,8 @@ export class SheetObjectSessionFacet implements SpreadsheetSheetObjectSessionApi
       showValueAxis: object.chart?.showValueAxis ?? true,
       sourceRange,
       sourceRangeText: sourceRange ? this.formatChartSourceRange(sourceRange) : "",
-      sourceOrientation: source?.orientation ?? null,
-      sourceSheetId: source?.sheetId ?? null,
+      sourceOrientation: object.chart?.source?.orientation ?? null,
+      sourceSheetId: object.chart?.source ? sourceSheetId : null,
       title: object.chart?.title ?? object.name,
     };
   }
@@ -389,7 +394,7 @@ export class SheetObjectSessionFacet implements SpreadsheetSheetObjectSessionApi
     data: ResolvedChartData | null,
   ): ((value: number) => string) | undefined {
     if (!data) return undefined;
-    const sourceSheetId = object.chart?.source?.sheetId ?? object.sheetId;
+    const sourceSheetId = this.getChartSourceSheetId(object.chart?.source, object.sheetId);
     for (const [index, series] of data.series.entries()) {
       const sheetId = object.chart?.series?.[index]?.valuesSource?.sheetId ?? sourceSheetId;
       for (const cell of series.valueCells ?? []) {
@@ -401,6 +406,22 @@ export class SheetObjectSessionFacet implements SpreadsheetSheetObjectSessionApi
       }
     }
     return undefined;
+  }
+
+  private getChartSourceSheetId(
+    source: ChartDataSource | undefined,
+    fallbackSheetId: string,
+  ): string {
+    switch (source?.kind) {
+      case "range":
+        return source.sheetId;
+      case "table":
+        return this.context.engine.getTable(source.tableId)?.sheetId ?? fallbackSheetId;
+      case "namedRange":
+        return this.context.engine.getNamedRange(source.name)?.sheetId ?? fallbackSheetId;
+      default:
+        return fallbackSheetId;
+    }
   }
 
   private createDisplayFormatValueFormatter(displayFormat: string): (value: number) => string {
@@ -730,7 +751,7 @@ export class SheetObjectSessionFacet implements SpreadsheetSheetObjectSessionApi
       categorySource: normalizedCategoryRange
         ? {
             range: normalizedCategoryRange,
-            sheetId: object.chart?.source?.sheetId ?? object.sheetId,
+            sheetId: this.getChartSourceSheetId(object.chart?.source, object.sheetId),
           }
         : undefined,
       series: series.map((item) => ({ ...item })),
@@ -747,7 +768,7 @@ export class SheetObjectSessionFacet implements SpreadsheetSheetObjectSessionApi
     orientation: ChartSourceOrientation,
   ): SheetObject | null {
     const object = this.context.engine.getSheetObject(objectId);
-    if (!object || object.kind !== "chart" || object.chart?.source?.kind !== "range") return null;
+    if (!object || object.kind !== "chart" || !object.chart?.source) return null;
     return this.updateChartSource(objectId, {
       ...object.chart.source,
       orientation,

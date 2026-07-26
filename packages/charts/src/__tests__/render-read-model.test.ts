@@ -651,4 +651,97 @@ describe("chart render read model", () => {
     });
     expect(model.series[0]?.values).toEqual([null, -5]);
   });
+
+  it("applies blank-cell policies to rendered series and paths", () => {
+    const data: ResolvedChartData = {
+      categories: ["Jan", "Feb", "Mar"],
+      series: [{ name: "Sales", values: [10, null, 30] }],
+      source,
+    };
+    const connected = createChartRenderReadModel({
+      chart: {
+        dataOptions: { blankCellMode: "connect" },
+        type: "line",
+      },
+      data,
+      fallbackTitle: "Chart 1",
+    });
+    expect(connected).toMatchObject({
+      blankCellMode: "connect",
+      series: [{ values: [10, null, 30] }],
+    });
+    expect(connected.kind === "line" ? connected.lineSeries[0]?.segments : null)
+      .toEqual(["M 0 0.6667 L 1 0"]);
+
+    const zeroFilled = createChartRenderReadModel({
+      chart: {
+        dataOptions: { blankCellMode: "zero" },
+      },
+      data,
+      fallbackTitle: "Chart 1",
+    });
+    expect(zeroFilled).toMatchObject({
+      blankCellMode: "zero",
+      series: [{ values: [10, 0, 30] }],
+    });
+    expect(zeroFilled.kind === "column"
+      ? zeroFilled.columnGroups[1]?.bars[0]?.direction
+      : null).toBe("zero");
+  });
+
+  it("uses resolved per-series X values for scatter charts", () => {
+    const model = createChartRenderReadModel({
+      chart: { type: "scatter" },
+      data: {
+        categories: ["A", "B"],
+        series: [{
+          axisGroup: "secondary",
+          chartType: "scatter",
+          name: "Sales",
+          values: [10, 20],
+          xValues: [100, 250],
+        }],
+        source,
+      },
+      fallbackTitle: "Chart 1",
+    });
+
+    expect(model.series[0]).toMatchObject({
+      axisGroup: "secondary",
+      chartType: "scatter",
+      xValues: [100, 250],
+    });
+    expect(model.kind === "scatter"
+      ? model.scatterSeries[0]?.points.map((point) => point.xValue)
+      : null).toEqual([100, 250]);
+    expect(model.kind === "scatter" ? model.xAxis.max : null).toBe(250);
+  });
+
+  it("propagates title visibility and structured color fallbacks", () => {
+    const model = createChartRenderReadModel({
+      chart: {
+        series: [{
+          sourceIndex: 0,
+          style: { line: { color: "#123456" } },
+        }],
+        showTitle: false,
+        style: { palette: ["#abcdef"] },
+      },
+      data: {
+        categories: ["Jan"],
+        series: [
+          { name: "Sales", values: [10] },
+          { name: "Cost", values: [4] },
+        ],
+        source,
+      },
+      fallbackTitle: "Chart 1",
+    });
+
+    expect(model).toMatchObject({
+      showTitle: false,
+      title: "Chart 1",
+    });
+    expect(model.series.map((series) => series.color)).toEqual(["#123456", "#abcdef"]);
+  });
 });

@@ -11,6 +11,9 @@ import type {
   CellCoord,
   CellData,
   CellRef,
+  ChartCellReference,
+  ChartRangeReference,
+  ChartTextSpec,
   ConditionalFormatColorScaleStop,
   ConditionalFormatCondition,
   ConditionalFormatDataBarStop,
@@ -46,7 +49,6 @@ import { normalizeBounds, type RectBounds } from "@msheet/core/bounds";
 import {
   cloneSheetObject,
 } from "@msheet/core/sheet-objects";
-import { cloneChartDataSource } from "@msheet/core/charts";
 import { parseInput } from "./recalc";
 
 export type StructuralEditAxis = "row" | "column";
@@ -434,6 +436,60 @@ function transformNamedRange(
   };
 }
 
+function transformChartRangeReference(
+  reference: ChartRangeReference | undefined,
+  edit: StructuralEdit,
+): ChartRangeReference | undefined {
+  if (!reference) return undefined;
+  if (reference.sheetId !== edit.targetSheetId) {
+    return {
+      ...reference,
+      range: {
+        start: { ...reference.range.start },
+        end: { ...reference.range.end },
+      },
+    };
+  }
+
+  const nextBounds = transformBounds(normalizeBounds(reference.range), edit);
+  return nextBounds
+    ? {
+        ...reference,
+        range: {
+          start: { ...nextBounds.topLeft },
+          end: { ...nextBounds.bottomRight },
+        },
+      }
+    : undefined;
+}
+
+function transformChartCellReference(
+  reference: ChartCellReference | undefined,
+  edit: StructuralEdit,
+): ChartCellReference | undefined {
+  if (!reference) return undefined;
+  if (reference.sheetId !== edit.targetSheetId) {
+    return {
+      ...reference,
+      cell: { ...reference.cell },
+    };
+  }
+
+  const cell = transformCoord(reference.cell, edit);
+  return cell ? { ...reference, cell } : undefined;
+}
+
+function transformChartTextSpec(
+  text: ChartTextSpec | undefined,
+  edit: StructuralEdit,
+): ChartTextSpec | undefined {
+  if (!text) return undefined;
+  return {
+    ...text,
+    source: transformChartCellReference(text.source, edit),
+  };
+}
+
 function transformSheetObject(
   object: SheetObject,
   edit: StructuralEdit,
@@ -453,17 +509,14 @@ function transformSheetObject(
     && nextObject.chart?.source?.kind === "range"
     && nextObject.chart.source.sheetId === edit.targetSheetId
   ) {
-    const source = cloneChartDataSource(nextObject.chart.source);
-    const nextBounds = transformBounds(normalizeBounds(nextObject.chart.source.range), edit);
+    const source = nextObject.chart.source;
+    const transformed = transformChartRangeReference(source, edit);
     nextObject.chart = {
       ...nextObject.chart,
-      source: nextBounds && source
+      source: transformed
         ? {
             ...source,
-            range: {
-              start: { ...nextBounds.topLeft },
-              end: { ...nextBounds.bottomRight },
-            },
+            range: transformed.range,
           }
         : undefined,
     };
@@ -473,21 +526,9 @@ function transformSheetObject(
     nextObject.kind === "chart"
     && nextObject.chart?.categorySource?.sheetId === edit.targetSheetId
   ) {
-    const nextBounds = transformBounds(
-      normalizeBounds(nextObject.chart.categorySource.range),
-      edit,
-    );
     nextObject.chart = {
       ...nextObject.chart,
-      categorySource: nextBounds
-        ? {
-            ...nextObject.chart.categorySource,
-            range: {
-              start: { ...nextBounds.topLeft },
-              end: { ...nextBounds.bottomRight },
-            },
-          }
-        : undefined,
+      categorySource: transformChartRangeReference(nextObject.chart.categorySource, edit),
     };
   }
 
@@ -495,27 +536,69 @@ function transformSheetObject(
     const series = nextObject.chart.series.flatMap((item) => {
       const nextSeries = { ...item };
       if (nextSeries.valuesSource?.sheetId === edit.targetSheetId) {
-        const nextBounds = transformBounds(normalizeBounds(nextSeries.valuesSource.range), edit);
-        if (!nextBounds) return [];
-        nextSeries.valuesSource = {
-          ...nextSeries.valuesSource,
-          range: {
-            start: { ...nextBounds.topLeft },
-            end: { ...nextBounds.bottomRight },
-          },
-        };
+        const valuesSource = transformChartRangeReference(nextSeries.valuesSource, edit);
+        if (!valuesSource) return [];
+        nextSeries.valuesSource = valuesSource;
       }
-      if (nextSeries.nameSource?.sheetId === edit.targetSheetId) {
-        const cell = transformCoord(nextSeries.nameSource.cell, edit);
-        nextSeries.nameSource = cell
-          ? { ...nextSeries.nameSource, cell }
-          : undefined;
-      }
+      nextSeries.bubbleSizeSource = transformChartRangeReference(
+        nextSeries.bubbleSizeSource,
+        edit,
+      );
+      nextSeries.nameSource = transformChartCellReference(nextSeries.nameSource, edit);
+      nextSeries.xValuesSource = transformChartRangeReference(nextSeries.xValuesSource, edit);
       return [nextSeries];
     });
     nextObject.chart = {
       ...nextObject.chart,
       series,
+    };
+  }
+
+  if (nextObject.kind === "chart" && nextObject.chart?.titleOptions) {
+    nextObject.chart = {
+      ...nextObject.chart,
+      titleOptions: {
+        ...nextObject.chart.titleOptions,
+        source: transformChartCellReference(nextObject.chart.titleOptions.source, edit),
+      },
+    };
+  }
+
+  if (nextObject.kind === "chart" && nextObject.chart?.axes) {
+    nextObject.chart = {
+      ...nextObject.chart,
+      axes: {
+        primaryCategory: nextObject.chart.axes.primaryCategory
+          ? {
+              ...nextObject.chart.axes.primaryCategory,
+              title: transformChartTextSpec(
+                nextObject.chart.axes.primaryCategory.title,
+                edit,
+              ),
+            }
+          : undefined,
+        primaryValue: nextObject.chart.axes.primaryValue
+          ? {
+              ...nextObject.chart.axes.primaryValue,
+              title: transformChartTextSpec(nextObject.chart.axes.primaryValue.title, edit),
+            }
+          : undefined,
+        secondaryCategory: nextObject.chart.axes.secondaryCategory
+          ? {
+              ...nextObject.chart.axes.secondaryCategory,
+              title: transformChartTextSpec(
+                nextObject.chart.axes.secondaryCategory.title,
+                edit,
+              ),
+            }
+          : undefined,
+        secondaryValue: nextObject.chart.axes.secondaryValue
+          ? {
+              ...nextObject.chart.axes.secondaryValue,
+              title: transformChartTextSpec(nextObject.chart.axes.secondaryValue.title, edit),
+            }
+          : undefined,
+      },
     };
   }
 

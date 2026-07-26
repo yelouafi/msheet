@@ -1,5 +1,7 @@
 import { normalizeChartSpec } from "@msheet/core/charts";
 import type {
+  ChartAxisGroup,
+  ChartBlankCellMode,
   ChartSeriesStyle,
   ChartSheetObjectSpec,
   ChartType,
@@ -74,10 +76,14 @@ export interface ChartValueAxisReadModel {
 }
 
 export interface ChartSeriesReadModel {
+  axisGroup?: ChartAxisGroup;
+  bubbleSizes?: readonly (number | null)[];
+  chartType?: ChartType;
   color: string;
   index: number;
   name: string;
   values: readonly (number | null)[];
+  xValues?: readonly (number | null)[];
 }
 
 export interface ChartLegendItemReadModel {
@@ -160,6 +166,7 @@ export interface ChartScatterSeriesReadModel {
 }
 
 export interface ChartRenderReadModelBase {
+  blankCellMode: ChartBlankCellMode;
   categories: readonly string[];
   chartType: ChartType;
   dataLabels: boolean;
@@ -169,6 +176,7 @@ export interface ChartRenderReadModelBase {
   showCategoryAxis: boolean;
   showGridlines: boolean;
   showLegend: boolean;
+  showTitle: boolean;
   showValueAxis: boolean;
   status: ChartRenderStatus;
   title: string;
@@ -242,17 +250,32 @@ export function createChartRenderReadModel({
   const spec = normalizeChartSpec(chart);
   const title = spec.title?.trim() || fallbackTitle;
   const chartType = spec.type ?? "column";
+  const blankCellMode = spec.dataOptions?.blankCellMode ?? "gap";
   const showLegend = spec.showLegend ?? true;
   const formatLabel = formatValue ?? formatAxisTickLabel;
   const categories = [...(data?.categories ?? [])];
   const series = (data?.series ?? []).map((item, index): ChartSeriesReadModel => ({
+    ...(item.axisGroup ? { axisGroup: item.axisGroup } : {}),
+    ...(item.bubbleSizes
+      ? { bubbleSizes: item.bubbleSizes.map((value) => normalizeChartValue(value, blankCellMode)) }
+      : {}),
+    ...(item.chartType ? { chartType: item.chartType } : {}),
     color: item.color
       ?? spec.series?.[index]?.color
+      ?? spec.series?.[index]?.style?.color
+      ?? spec.series?.[index]?.style?.fill?.color
+      ?? spec.series?.[index]?.style?.line?.color
       ?? spec.seriesStyles?.[index]?.color
+      ?? spec.seriesStyles?.[index]?.fill?.color
+      ?? spec.seriesStyles?.[index]?.line?.color
+      ?? spec.style?.palette?.[index % spec.style.palette.length]
       ?? DEFAULT_CHART_SERIES_COLORS[index % DEFAULT_CHART_SERIES_COLORS.length],
     index,
     name: item.name,
-    values: item.values.map(normalizeChartValue),
+    values: item.values.map((value) => normalizeChartValue(value, blankCellMode)),
+    ...(item.xValues
+      ? { xValues: item.xValues.map((value) => normalizeChartValue(value, blankCellMode)) }
+      : {}),
   }));
   const valueAxis = createValueAxis(series, formatLabel);
   const circularSlices = chartType === "pie" || chartType === "doughnut"
@@ -261,6 +284,7 @@ export function createChartRenderReadModel({
         series,
         chartType === "doughnut" ? DOUGHNUT_INNER_RADIUS_RATIO : 0,
         spec.categoryStyles,
+        spec.style?.palette,
         formatLabel,
       )
     : [];
@@ -288,6 +312,7 @@ export function createChartRenderReadModel({
         }))
       : [];
   const baseModel = {
+    blankCellMode,
     categories,
     chartType,
     dataLabels: spec.dataLabels ?? false,
@@ -297,6 +322,7 @@ export function createChartRenderReadModel({
     showCategoryAxis: spec.showCategoryAxis ?? true,
     showGridlines: spec.showGridlines ?? true,
     showLegend,
+    showTitle: spec.showTitle ?? true,
     showValueAxis: spec.showValueAxis ?? true,
     status: renderEmptyReason ? "empty" as const : "ready" as const,
     title,
@@ -314,14 +340,21 @@ export function createChartRenderReadModel({
       return {
         ...baseModel,
         kind: "line",
-        lineSeries: createLineSeries(categories, series, valueAxis, formatLabel),
+        lineSeries: createLineSeries(
+          categories,
+          series,
+          valueAxis,
+          formatLabel,
+          blankCellMode,
+        ),
       };
     case "area":
       return {
         ...baseModel,
         areaSeries: createAreaSeries(
-          createLineSeries(categories, series, valueAxis, formatLabel),
+          createLineSeries(categories, series, valueAxis, formatLabel, blankCellMode),
           valueAxis.baselineYRatio,
+          blankCellMode,
         ),
         kind: "area",
       };
@@ -359,8 +392,11 @@ export function createChartRenderReadModel({
 export function getChartCategoryColor(
   categoryStyles: readonly (ChartSeriesStyle | undefined)[] | undefined,
   categoryIndex: number,
+  palette?: readonly string[],
 ): string {
   return categoryStyles?.[categoryIndex]?.color
+    ?? categoryStyles?.[categoryIndex]?.fill?.color
+    ?? palette?.[categoryIndex % palette.length]
     ?? DEFAULT_CHART_SERIES_COLORS[categoryIndex % DEFAULT_CHART_SERIES_COLORS.length];
 }
 
@@ -470,6 +506,7 @@ function createLineSeries(
   series: readonly ChartSeriesReadModel[],
   valueAxis: ChartValueAxisReadModel,
   formatLabel: (value: number) => string,
+  blankCellMode: ChartBlankCellMode,
 ): ChartLineSeriesReadModel[] {
   const denominator = Math.max(1, categories.length - 1);
   return series.map((item): ChartLineSeriesReadModel => {
@@ -491,16 +528,20 @@ function createLineSeries(
       index: item.index,
       name: item.name,
       points,
-      segments: createLinePathSegments(points),
+      segments: createLinePathSegments(points, blankCellMode),
     };
   });
 }
 
-function createLinePathSegments(points: readonly ChartLinePointReadModel[]): string[] {
+function createLinePathSegments(
+  points: readonly ChartLinePointReadModel[],
+  blankCellMode: ChartBlankCellMode,
+): string[] {
   const segments: string[] = [];
   let active: string[] = [];
   for (const point of points) {
     if (point.value === null) {
+      if (blankCellMode === "connect") continue;
       if (active.length > 0) {
         segments.push(active.join(" "));
         active = [];
@@ -520,16 +561,18 @@ function createLinePathSegments(points: readonly ChartLinePointReadModel[]): str
 function createAreaSeries(
   lineSeries: readonly ChartLineSeriesReadModel[],
   baselineYRatio: number,
+  blankCellMode: ChartBlankCellMode,
 ): ChartAreaSeriesReadModel[] {
   return lineSeries.map((series) => ({
     ...series,
-    areas: createAreaPathSegments(series.points, baselineYRatio),
+    areas: createAreaPathSegments(series.points, baselineYRatio, blankCellMode),
   }));
 }
 
 function createAreaPathSegments(
   points: readonly ChartLinePointReadModel[],
   baselineYRatio: number,
+  blankCellMode: ChartBlankCellMode,
 ): string[] {
   const areas: string[] = [];
   let active: ChartLinePointReadModel[] = [];
@@ -548,7 +591,7 @@ function createAreaPathSegments(
 
   for (const point of points) {
     if (point.value === null) {
-      flush();
+      if (blankCellMode !== "connect") flush();
     } else {
       active.push(point);
     }
@@ -562,6 +605,7 @@ function createPieSlices(
   series: readonly ChartSeriesReadModel[],
   innerRadius: number,
   categoryStyles: readonly (ChartSeriesStyle | undefined)[] | undefined,
+  palette: readonly string[] | undefined,
   formatLabel: (value: number) => string,
 ): ChartPieSliceReadModel[] {
   const item = series[0];
@@ -587,7 +631,7 @@ function createPieSlices(
     const slice = {
       categoryIndex: entry.categoryIndex,
       categoryName: entry.categoryName,
-      color: getChartCategoryColor(categoryStyles, entry.categoryIndex),
+      color: getChartCategoryColor(categoryStyles, entry.categoryIndex, palette),
       endRatio,
       labelX: labelPoint.x,
       labelY: labelPoint.y,
@@ -673,8 +717,11 @@ function createScatterSeries(
 ): { series: ChartScatterSeriesReadModel[]; xAxis: ChartValueAxisReadModel } {
   const parsedCategories = categories.map((category) => parseFiniteNumber(category));
   const useCategoryValues = parsedCategories.every((value) => value !== null);
-  const xValues = categories.map((_, categoryIndex) => (
+  const fallbackXValues = categories.map((_, categoryIndex) => (
     useCategoryValues ? parsedCategories[categoryIndex] ?? categoryIndex + 1 : categoryIndex + 1
+  ));
+  const xValues = series.flatMap((item) => (
+    (item.xValues ?? fallbackXValues).filter((value): value is number => value !== null)
   ));
   const xAxis = createNumericAxis(xValues, formatAxisTickLabel);
   return {
@@ -684,7 +731,9 @@ function createScatterSeries(
       name: item.name,
       points: categories.map((categoryName, categoryIndex): ChartScatterPointReadModel => {
         const value = item.values[categoryIndex] ?? null;
-        const xValue = xValues[categoryIndex] ?? categoryIndex + 1;
+        const xValue = item.xValues?.[categoryIndex]
+          ?? fallbackXValues[categoryIndex]
+          ?? categoryIndex + 1;
         return {
           categoryIndex,
           categoryName,
@@ -786,6 +835,10 @@ function formatAxisTickLabel(value: number): string {
     : Number(value.toFixed(2)).toString();
 }
 
-function normalizeChartValue(value: number | null): number | null {
-  return typeof value === "number" && Number.isFinite(value) ? value : null;
+function normalizeChartValue(
+  value: number | null,
+  blankCellMode: ChartBlankCellMode,
+): number | null {
+  if (typeof value === "number" && Number.isFinite(value)) return value;
+  return blankCellMode === "zero" ? 0 : null;
 }

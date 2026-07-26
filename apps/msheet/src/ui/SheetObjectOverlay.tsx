@@ -1017,6 +1017,7 @@ function ChartTitle({
   chart: NonNullable<GridSheetObjectViewModel["chartRenderModel"]>;
   objectId: string;
 }) {
+  if (!chart.showTitle || !chart.title) return null;
   return (
     <div
       className="truncate text-center text-[12px] font-medium text-gray-800"

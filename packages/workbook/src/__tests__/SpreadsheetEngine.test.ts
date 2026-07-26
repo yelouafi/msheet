@@ -303,10 +303,28 @@ describe("SpreadsheetEngine workbook package", () => {
     const object = engine.createChartSheetObject(sheetId, {
       anchor: { cell: { row: 1, col: 1 } },
       chart: {
+        axes: {
+          primaryValue: {
+            maximum: 100,
+            numberFormat: "$#,##0",
+          },
+        },
+        dataOptions: {
+          blankCellMode: "connect",
+          includeHiddenRows: false,
+        },
+        legend: {
+          overlay: true,
+          position: "right",
+        },
         seriesStyles: [
           { color: "#ABC" },
           { color: "not-a-color" },
         ],
+        showTitle: false,
+        style: {
+          palette: ["#123", "not-a-color"],
+        },
       },
       name: "Persisted Chart",
     });
@@ -316,7 +334,25 @@ describe("SpreadsheetEngine workbook package", () => {
       kind: "chart",
       name: "Persisted Chart",
       chart: {
+        axes: {
+          primaryValue: {
+            maximum: 100,
+            numberFormat: "$#,##0",
+          },
+        },
+        dataOptions: {
+          blankCellMode: "connect",
+          includeHiddenRows: false,
+        },
+        legend: {
+          overlay: true,
+          position: "right",
+        },
         seriesStyles: [{ color: "#aabbcc" }],
+        showTitle: false,
+        style: {
+          palette: ["#112233"],
+        },
       },
     });
 
@@ -338,11 +374,29 @@ describe("SpreadsheetEngine workbook package", () => {
       id: object!.id,
       name: "Persisted Chart",
       chart: {
+        axes: {
+          primaryValue: {
+            maximum: 100,
+            numberFormat: "$#,##0",
+          },
+        },
+        dataOptions: {
+          blankCellMode: "connect",
+          includeHiddenRows: false,
+        },
+        legend: {
+          overlay: true,
+          position: "right",
+        },
         seriesStyles: [
           { color: "#123456" },
           {},
           { color: "#fedcba" },
         ],
+        showTitle: false,
+        style: {
+          palette: ["#112233"],
+        },
       },
     });
   });
@@ -440,6 +494,250 @@ describe("SpreadsheetEngine workbook package", () => {
         { name: "Jan", values: [10, 4] },
         { name: "Feb", values: [24, 6] },
       ],
+    });
+  });
+
+  it("resolves table-backed chart sources by stable table and column ids", () => {
+    const engine = createWorkbook();
+    const sheetId = firstSheetId(engine);
+    for (const [row, col, input] of [
+      [0, 0, "Month"],
+      [0, 1, "Region"],
+      [0, 2, "Revenue"],
+      [1, 0, "Jan"],
+      [1, 1, "North"],
+      [1, 2, "10"],
+      [2, 0, "Feb"],
+      [2, 1, "South"],
+      [2, 2, "15"],
+    ] as const) {
+      engine.setCellInput(sheetId, row, col, input);
+    }
+    const table = engine.createTableFromRange(sheetId, {
+      topLeft: { row: 0, col: 0 },
+      bottomRight: { row: 2, col: 2 },
+    });
+    const object = engine.createChartSheetObject(sheetId, {
+      anchor: { cell: { row: 0, col: 5 } },
+      chart: {
+        source: {
+          kind: "table",
+          tableId: table!.id,
+          columnIds: [table!.columns[0]!.id, table!.columns[2]!.id],
+          orientation: "columns",
+        },
+      },
+    });
+
+    expect(engine.getResolvedChartData(object!.id)).toMatchObject({
+      categories: ["Jan", "Feb"],
+      mapping: {
+        valueCells: [
+          [{ row: 1, col: 2 }, { row: 2, col: 2 }],
+        ],
+      },
+      series: [{ name: "Revenue", values: [10, 15] }],
+      source: {
+        kind: "table",
+        tableId: table!.id,
+        columnIds: [table!.columns[0]!.id, table!.columns[2]!.id],
+      },
+    });
+
+    expect(engine.insertTableRows(table!.id, 2)).not.toBeNull();
+    engine.setCellInput(sheetId, 3, 0, "Mar");
+    engine.setCellInput(sheetId, 3, 2, "22");
+    expect(engine.getResolvedChartData(object!.id)).toMatchObject({
+      categories: ["Jan", "Feb", "Mar"],
+      series: [{ name: "Revenue", values: [10, 15, 22] }],
+    });
+
+    expect(engine.renameTable(table!.id, "RenamedSales")).toBe(true);
+    expect(engine.getResolvedChartData(object!.id)?.series[0]?.values).toEqual([10, 15, 22]);
+
+    engine.setCellInput(sheetId, 6, 0, "Apr");
+    engine.setCellInput(sheetId, 6, 1, "30");
+    engine.setCellInput(sheetId, 7, 0, "May");
+    engine.setCellInput(sheetId, 7, 1, "35");
+    const headerlessTable = engine.createTableFromRange(
+      sheetId,
+      {
+        topLeft: { row: 6, col: 0 },
+        bottomRight: { row: 7, col: 1 },
+      },
+      { hasHeaders: false },
+    );
+    const headerlessChart = engine.createChartSheetObject(sheetId, {
+      anchor: { cell: { row: 6, col: 4 } },
+      chart: {
+        source: {
+          kind: "table",
+          tableId: headerlessTable!.id,
+          orientation: "columns",
+        },
+      },
+    });
+    expect(engine.getResolvedChartData(headerlessChart!.id)).toMatchObject({
+      categories: ["Apr", "May"],
+      mapping: { hasSeriesLabels: false },
+      series: [{ name: "Series B", values: [30, 35] }],
+    });
+  });
+
+  it("resolves named-range chart sources through edits and redefinition", () => {
+    const engine = createWorkbook();
+    const sheetId = firstSheetId(engine);
+    for (const [row, col, input] of [
+      [0, 0, "Month"],
+      [0, 1, "Revenue"],
+      [1, 0, "Jan"],
+      [1, 1, "10"],
+      [2, 0, "Feb"],
+      [2, 1, "15"],
+      [5, 0, "Quarter"],
+      [5, 1, "Forecast"],
+      [6, 0, "Q1"],
+      [6, 1, "40"],
+    ] as const) {
+      engine.setCellInput(sheetId, row, col, input);
+    }
+    expect(engine.defineNamedRange("ChartData", {
+      sheetId,
+      start: { row: 0, col: 0 },
+      end: { row: 2, col: 1 },
+    })).toBe(true);
+    const object = engine.createChartSheetObject(sheetId, {
+      anchor: { cell: { row: 0, col: 4 } },
+      chart: {
+        source: {
+          kind: "namedRange",
+          name: "chartdata",
+          orientation: "columns",
+        },
+      },
+    });
+
+    expect(engine.getResolvedChartData(object!.id)).toMatchObject({
+      categories: ["Jan", "Feb"],
+      series: [{ name: "Revenue", values: [10, 15] }],
+    });
+
+    expect(engine.insertRows(sheetId, 0)).toBe(true);
+    expect(engine.getNamedRange("ChartData")).toMatchObject({
+      start: { row: 1, col: 0 },
+      end: { row: 3, col: 1 },
+    });
+    expect(engine.getResolvedChartData(object!.id)?.series[0]?.values).toEqual([10, 15]);
+
+    expect(engine.defineNamedRange("ChartData", {
+      sheetId,
+      start: { row: 6, col: 0 },
+      end: { row: 7, col: 1 },
+    })).toBe(true);
+    expect(engine.getResolvedChartData(object!.id)).toMatchObject({
+      categories: ["Q1"],
+      series: [{ name: "Forecast", values: [40] }],
+    });
+  });
+
+  it("resolves independent series X, Y, and bubble-size references", () => {
+    const engine = createWorkbook();
+    const sheetId = firstSheetId(engine);
+    for (const [row, col, input] of [
+      [0, 0, "Category"],
+      [0, 1, "Base"],
+      [1, 0, "A"],
+      [1, 1, "1"],
+      [2, 0, "B"],
+      [2, 1, "2"],
+      [0, 3, "X"],
+      [1, 3, "10"],
+      [2, 3, "20"],
+      [0, 4, "Y"],
+      [1, 4, "30"],
+      [2, 4, "40"],
+      [0, 5, "Size"],
+      [1, 5, "5"],
+      [2, 5, "8"],
+    ] as const) {
+      engine.setCellInput(sheetId, row, col, input);
+    }
+    const object = engine.createChartSheetObject(sheetId, {
+      anchor: { cell: { row: 0, col: 7 } },
+      chart: {
+        series: [{
+          axisGroup: "secondary",
+          bubbleSizeSource: {
+            range: { start: { row: 1, col: 5 }, end: { row: 2, col: 5 } },
+            sheetId,
+          },
+          chartType: "scatter",
+          nameSource: { cell: { row: 0, col: 4 }, sheetId },
+          valuesSource: {
+            range: { start: { row: 1, col: 4 }, end: { row: 2, col: 4 } },
+            sheetId,
+          },
+          xValuesSource: {
+            range: { start: { row: 1, col: 3 }, end: { row: 2, col: 3 } },
+            sheetId,
+          },
+        }],
+        source: {
+          kind: "range",
+          orientation: "columns",
+          range: { start: { row: 0, col: 0 }, end: { row: 2, col: 1 } },
+          sheetId,
+        },
+      },
+    });
+
+    expect(engine.getResolvedChartData(object!.id)).toMatchObject({
+      mapping: {
+        bubbleSizeCells: [[{ row: 1, col: 5 }, { row: 2, col: 5 }]],
+        valueCells: [[{ row: 1, col: 4 }, { row: 2, col: 4 }]],
+        xValueCells: [[{ row: 1, col: 3 }, { row: 2, col: 3 }]],
+      },
+      series: [{
+        axisGroup: "secondary",
+        bubbleSizes: [5, 8],
+        chartType: "scatter",
+        name: "Y",
+        values: [30, 40],
+        xValues: [10, 20],
+      }],
+    });
+  });
+
+  it("can omit manually hidden rows from chart source resolution", () => {
+    const engine = createWorkbook();
+    const sheetId = firstSheetId(engine);
+    for (const [row, col, input] of [
+      [0, 0, "Month"],
+      [0, 1, "Revenue"],
+      [1, 0, "Jan"],
+      [1, 1, "10"],
+      [2, 0, "Feb"],
+      [2, 1, "15"],
+    ] as const) {
+      engine.setCellInput(sheetId, row, col, input);
+    }
+    expect(engine.hideRows(sheetId, 2)).toBe(true);
+    const object = engine.createChartSheetObject(sheetId, {
+      anchor: { cell: { row: 0, col: 4 } },
+      chart: {
+        dataOptions: { includeHiddenRows: false },
+        source: {
+          kind: "range",
+          orientation: "columns",
+          range: { start: { row: 0, col: 0 }, end: { row: 2, col: 1 } },
+          sheetId,
+        },
+      },
+    });
+
+    expect(engine.getResolvedChartData(object!.id)).toMatchObject({
+      categories: ["Jan"],
+      series: [{ values: [10] }],
     });
   });
 
@@ -800,6 +1098,72 @@ describe("SpreadsheetEngine workbook package", () => {
     });
   });
 
+  it("moves extended chart series, title, and axis references through structural edits", () => {
+    const engine = createWorkbook();
+    const sourceSheetId = firstSheetId(engine);
+    const chartSheetId = engine.addSheet();
+    const object = engine.createChartSheetObject(chartSheetId, {
+      anchor: { cell: { row: 2, col: 2 } },
+      chart: {
+        axes: {
+          primaryValue: {
+            title: {
+              source: { cell: { row: 0, col: 6 }, sheetId: sourceSheetId },
+            },
+          },
+        },
+        series: [{
+          bubbleSizeSource: {
+            range: { start: { row: 1, col: 5 }, end: { row: 2, col: 5 } },
+            sheetId: sourceSheetId,
+          },
+          nameSource: { cell: { row: 0, col: 4 }, sheetId: sourceSheetId },
+          valuesSource: {
+            range: { start: { row: 1, col: 4 }, end: { row: 2, col: 4 } },
+            sheetId: sourceSheetId,
+          },
+          xValuesSource: {
+            range: { start: { row: 1, col: 3 }, end: { row: 2, col: 3 } },
+            sheetId: sourceSheetId,
+          },
+        }],
+        source: {
+          kind: "range",
+          orientation: "columns",
+          range: { start: { row: 0, col: 0 }, end: { row: 2, col: 1 } },
+          sheetId: sourceSheetId,
+        },
+        titleOptions: {
+          source: { cell: { row: 0, col: 7 }, sheetId: sourceSheetId },
+        },
+      },
+    });
+
+    expect(engine.insertRows(sourceSheetId, 0)).toBe(true);
+    expect(engine.getSheetObject(object!.id)?.chart).toMatchObject({
+      axes: {
+        primaryValue: {
+          title: { source: { cell: { row: 1, col: 6 } } },
+        },
+      },
+      series: [{
+        bubbleSizeSource: {
+          range: { start: { row: 2, col: 5 }, end: { row: 3, col: 5 } },
+        },
+        nameSource: { cell: { row: 1, col: 4 } },
+        valuesSource: {
+          range: { start: { row: 2, col: 4 }, end: { row: 3, col: 4 } },
+        },
+        xValuesSource: {
+          range: { start: { row: 2, col: 3 }, end: { row: 3, col: 3 } },
+        },
+      }],
+      titleOptions: {
+        source: { cell: { row: 1, col: 7 } },
+      },
+    });
+  });
+
   it("clears range-backed chart sources when the source sheet is removed", () => {
     const engine = createWorkbook();
     const sourceSheetId = firstSheetId(engine);
@@ -834,6 +1198,51 @@ describe("SpreadsheetEngine workbook package", () => {
     expect(engine.getSheetObject(object!.id)?.chart?.source).toBeUndefined();
     expect(engine.getSheetObject(object!.id)?.chart?.categorySource).toBeUndefined();
     expect(engine.getResolvedChartData(object!.id)).toBeNull();
+  });
+
+  it("clears table and named-range chart sources when their source sheet is removed", () => {
+    const engine = createWorkbook();
+    const sourceSheetId = firstSheetId(engine);
+    const chartSheetId = engine.addSheet();
+    engine.setCellInput(sourceSheetId, 0, 0, "Month");
+    engine.setCellInput(sourceSheetId, 0, 1, "Revenue");
+    engine.setCellInput(sourceSheetId, 1, 0, "Jan");
+    engine.setCellInput(sourceSheetId, 1, 1, "10");
+    const table = engine.createTableFromRange(sourceSheetId, {
+      topLeft: { row: 0, col: 0 },
+      bottomRight: { row: 1, col: 1 },
+    });
+    expect(engine.defineNamedRange("ChartData", {
+      sheetId: sourceSheetId,
+      start: { row: 0, col: 0 },
+      end: { row: 1, col: 1 },
+    })).toBe(true);
+    const tableChart = engine.createChartSheetObject(chartSheetId, {
+      anchor: { cell: { row: 0, col: 0 } },
+      chart: {
+        source: {
+          kind: "table",
+          tableId: table!.id,
+          orientation: "columns",
+        },
+      },
+    });
+    const namedChart = engine.createChartSheetObject(chartSheetId, {
+      anchor: { cell: { row: 5, col: 0 } },
+      chart: {
+        source: {
+          kind: "namedRange",
+          name: "ChartData",
+          orientation: "columns",
+        },
+      },
+    });
+
+    expect(engine.removeSheet(sourceSheetId)).toBe(true);
+    expect(engine.getSheetObject(tableChart!.id)?.chart?.source).toBeUndefined();
+    expect(engine.getSheetObject(namedChart!.id)?.chart?.source).toBeUndefined();
+    // Named ranges remain as invalid references so formulas continue to report #REF!.
+    expect(engine.getNamedRange("ChartData")?.sheetId).toBe(sourceSheetId);
   });
 
   it("finds cells by formula text or displayed value with Excel options", () => {

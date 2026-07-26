@@ -8972,7 +8972,9 @@ describe("Spreadsheet DOM interactions", () => {
     await user.clear(sourceInput);
     await user.type(sourceInput, "A1:B3{Enter}");
     await waitFor(() => {
-      expect(getSpreadsheetStoreDebugSnapshot().sheetObjects["sheet-object-1"]?.chart?.source?.range)
+      const source = getSpreadsheetStoreDebugSnapshot()
+        .sheetObjects["sheet-object-1"]?.chart?.source;
+      expect(source?.kind === "range" ? source.range : null)
         .toEqual({ start: { row: 0, col: 0 }, end: { row: 2, col: 1 } });
     });
 
@@ -8998,7 +9000,9 @@ describe("Spreadsheet DOM interactions", () => {
     });
     fireEvent.mouseUp(document.body);
     await waitFor(() => {
-      expect(getSpreadsheetStoreDebugSnapshot().sheetObjects["sheet-object-1"]?.chart?.source?.range)
+      const source = getSpreadsheetStoreDebugSnapshot()
+        .sheetObjects["sheet-object-1"]?.chart?.source;
+      expect(source?.kind === "range" ? source.range : null)
         .toEqual({ start: { row: 0, col: 0 }, end: { row: 1, col: 2 } });
       expect(within(container).getByTestId("chart-category-sheet-object-1-0").textContent)
         .toBe("Jan");

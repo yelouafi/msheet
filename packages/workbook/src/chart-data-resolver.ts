@@ -1,37 +1,44 @@
-import { normalizeBounds, type RectBounds } from "@msheet/core/bounds";
+import { normalizeBounds } from "@msheet/core/bounds";
 import { colToLetter } from "@msheet/core/cell-address";
 import { isNumericValue, numericToApproxNumber } from "@msheet/core/numeric";
 import type {
   CellCoord,
   CellData,
-  CellRange,
   ChartCellReference,
   ChartDataSource,
   ChartRangeReference,
   ChartSourceOrientation,
+  NamedRange,
   ResolvedChartData,
   ResolvedChartLabel,
   ResolvedChartSeries,
+  SpreadsheetTable,
 } from "@msheet/core/types";
 
 type RangeChartDataSource = Extract<ChartDataSource, { kind: "range" }>;
+type TableChartDataSource = Extract<ChartDataSource, { kind: "table" }>;
+type NamedRangeChartDataSource = Extract<ChartDataSource, { kind: "namedRange" }>;
 
 export interface ResolveRangeChartDataOptions {
   getCellData(row: number, col: number): CellData | undefined;
+  includeColumn?(col: number): boolean;
+  includeRow?(row: number): boolean;
 }
 
 interface ChartDataLayout {
   categoryLabelCells: readonly (CellCoord | null)[];
   categoryLabelFallbacks: readonly string[];
-  firstValueCol: number;
-  firstValueRow: number;
   hasCategoryLabels: boolean;
   hasSeriesLabels: boolean;
   orientation: ChartSourceOrientation;
   seriesLabelCells: readonly (CellCoord | null)[];
   seriesLabelFallbacks: readonly string[];
-  valueColCount: number;
-  valueRowCount: number;
+  valueCells: readonly (readonly CellCoord[])[];
+  valueRange: { start: CellCoord; end: CellCoord };
+}
+
+interface ChartDataLayoutOptions {
+  hasHeaderRow?: boolean;
 }
 
 export function resolveRangeChartData(
@@ -39,51 +46,58 @@ export function resolveRangeChartData(
   options: ResolveRangeChartDataOptions,
 ): ResolvedChartData | null {
   const bounds = normalizeBounds(source.range);
-  const rowCount = bounds.bottomRight.row - bounds.topLeft.row + 1;
-  const colCount = bounds.bottomRight.col - bounds.topLeft.col + 1;
-  if (rowCount <= 0 || colCount <= 0) return null;
+  const rows = createCellRows(
+    bounds.topLeft.row,
+    bounds.bottomRight.row,
+    createIncludedColumns(bounds.topLeft.col, bounds.bottomRight.col, options),
+    options,
+  );
+  return resolveCellMatrixChartData(source, rows, options);
+}
 
-  const layout = source.orientation === "rows"
-    ? createRowsChartDataLayout(boundsToRange(bounds), rowCount, colCount)
-    : createColumnsChartDataLayout(boundsToRange(bounds), rowCount, colCount);
-  const categoryLabels = layout.categoryLabelCells.map((cell, index) => (
-    resolveChartLabel(cell, layout.categoryLabelFallbacks[index] ?? `${index + 1}`, options)
-  ));
-  const seriesLabels = uniquifyLabels(layout.seriesLabelCells.map((cell, index) => (
-    resolveChartLabel(cell, layout.seriesLabelFallbacks[index] ?? `Series ${index + 1}`, options)
-  )));
-  const series = seriesLabels.map((label, seriesIndex): ResolvedChartSeries => {
-    const valueCells = getSeriesValueCells(layout, seriesIndex);
-    return {
-      label,
-      name: label.text,
-      sourceIndex: seriesIndex,
-      valueCells,
-      values: valueCells.map((cell) => getChartCellNumericValue(cell, options)),
-    };
+export function resolveTableChartData(
+  source: TableChartDataSource,
+  table: SpreadsheetTable,
+  options: ResolveRangeChartDataOptions,
+): ResolvedChartData | null {
+  if (source.tableId !== table.id) return null;
+  const bounds = normalizeBounds(table.range);
+  const endRow = table.showTotals && !source.includeTotals
+    ? bounds.bottomRight.row - 1
+    : bounds.bottomRight.row;
+  if (endRow < bounds.topLeft.row || (table.hasHeaders && endRow === bounds.topLeft.row)) {
+    return null;
+  }
+
+  const columnById = new Map(table.columns.map((column) => [column.id, column]));
+  const selectedColumns = source.columnIds
+    ? source.columnIds.flatMap((columnId) => {
+        const column = columnById.get(columnId);
+        return column ? [column] : [];
+      })
+    : [...table.columns].sort((left, right) => left.index - right.index);
+  const columns = selectedColumns
+    .map((column) => bounds.topLeft.col + column.index)
+    .filter((col) => options.includeColumn?.(col) ?? true);
+  const rows = createCellRows(bounds.topLeft.row, endRow, columns, options);
+  return resolveCellMatrixChartData(source, rows, options, {
+    hasHeaderRow: table.hasHeaders,
   });
+}
 
-  return {
-    categories: categoryLabels.map((label) => label.text),
-    categoryLabels,
-    mapping: {
-      categoryLabels,
-      hasCategoryLabels: layout.hasCategoryLabels,
-      hasSeriesLabels: layout.hasSeriesLabels,
-      orientation: layout.orientation,
-      seriesLabels,
-      valueCells: series.map((item) => item.valueCells ?? []),
-      valueRange: {
-        start: { row: layout.firstValueRow, col: layout.firstValueCol },
-        end: {
-          row: layout.firstValueRow + layout.valueRowCount - 1,
-          col: layout.firstValueCol + layout.valueColCount - 1,
-        },
-      },
-    },
-    source,
-    series,
-  };
+export function resolveNamedRangeChartData(
+  source: NamedRangeChartDataSource,
+  namedRange: NamedRange,
+  options: ResolveRangeChartDataOptions,
+): ResolvedChartData | null {
+  const bounds = normalizeBounds(namedRange);
+  const rows = createCellRows(
+    bounds.topLeft.row,
+    bounds.bottomRight.row,
+    createIncludedColumns(bounds.topLeft.col, bounds.bottomRight.col, options),
+    options,
+  );
+  return resolveCellMatrixChartData(source, rows, options);
 }
 
 export function resolveChartRangeLabels(
@@ -133,84 +147,173 @@ export function resolveChartRangeValues(
   };
 }
 
+function resolveCellMatrixChartData(
+  source: ChartDataSource,
+  cellRows: readonly (readonly CellCoord[])[],
+  options: ResolveRangeChartDataOptions,
+  layoutOptions: ChartDataLayoutOptions = {},
+): ResolvedChartData | null {
+  const rowCount = cellRows.length;
+  const colCount = cellRows[0]?.length ?? 0;
+  if (rowCount <= 0 || colCount <= 0 || cellRows.some((row) => row.length !== colCount)) {
+    return null;
+  }
+
+  const layout = source.orientation === "rows"
+    ? createRowsChartDataLayout(cellRows, layoutOptions)
+    : createColumnsChartDataLayout(cellRows, layoutOptions);
+  const categoryLabels = layout.categoryLabelCells.map((cell, index) => (
+    resolveChartLabel(cell, layout.categoryLabelFallbacks[index] ?? `${index + 1}`, options)
+  ));
+  const seriesLabels = uniquifyLabels(layout.seriesLabelCells.map((cell, index) => (
+    resolveChartLabel(cell, layout.seriesLabelFallbacks[index] ?? `Series ${index + 1}`, options)
+  )));
+  const series = seriesLabels.map((label, seriesIndex): ResolvedChartSeries => {
+    const valueCells = layout.valueCells[seriesIndex]?.map((cell) => ({ ...cell })) ?? [];
+    return {
+      label,
+      name: label.text,
+      sourceIndex: seriesIndex,
+      valueCells,
+      values: valueCells.map((cell) => getChartCellNumericValue(cell, options)),
+    };
+  });
+
+  return {
+    categories: categoryLabels.map((label) => label.text),
+    categoryLabels,
+    mapping: {
+      categoryLabels,
+      hasCategoryLabels: layout.hasCategoryLabels,
+      hasSeriesLabels: layout.hasSeriesLabels,
+      orientation: layout.orientation,
+      seriesLabels,
+      valueCells: series.map((item) => item.valueCells ?? []),
+      valueRange: {
+        start: { ...layout.valueRange.start },
+        end: { ...layout.valueRange.end },
+      },
+    },
+    source,
+    series,
+  };
+}
+
 function createColumnsChartDataLayout(
-  range: CellRange,
-  rowCount: number,
-  colCount: number,
+  cellRows: readonly (readonly CellCoord[])[],
+  options: ChartDataLayoutOptions,
 ): ChartDataLayout {
-  const hasSeriesLabels = rowCount > 1;
-  const hasCategoryLabels = colCount > 1 && rowCount > 1;
-  const firstValueRow = range.start.row + (hasSeriesLabels ? 1 : 0);
-  const firstValueCol = range.start.col + (hasCategoryLabels ? 1 : 0);
-  const valueRowCount = Math.max(1, range.end.row - firstValueRow + 1);
-  const valueColCount = Math.max(1, range.end.col - firstValueCol + 1);
+  const rowCount = cellRows.length;
+  const colCount = cellRows[0]?.length ?? 0;
+  const hasSeriesLabels = options.hasHeaderRow ?? rowCount > 1;
+  const hasCategoryLabels = options.hasHeaderRow === false
+    ? colCount > 1
+    : colCount > 1 && rowCount > 1;
+  const firstValueRow = hasSeriesLabels ? 1 : 0;
+  const firstValueCol = hasCategoryLabels ? 1 : 0;
+  const valueRowCount = Math.max(1, rowCount - firstValueRow);
+  const valueColCount = Math.max(1, colCount - firstValueCol);
+  const valueCells = Array.from({ length: valueColCount }, (_, seriesIndex) => (
+    Array.from({ length: valueRowCount }, (_, categoryIndex) => (
+      cellRows[firstValueRow + categoryIndex]?.[firstValueCol + seriesIndex]
+    )).filter((cell): cell is CellCoord => !!cell)
+  ));
 
   return {
     categoryLabelCells: Array.from({ length: valueRowCount }, (_, index) => (
-      hasCategoryLabels ? { row: firstValueRow + index, col: range.start.col } : null
+      hasCategoryLabels ? cellRows[firstValueRow + index]?.[0] ?? null : null
     )),
     categoryLabelFallbacks: Array.from({ length: valueRowCount }, (_, index) => `${index + 1}`),
-    firstValueCol,
-    firstValueRow,
     hasCategoryLabels,
     hasSeriesLabels,
     orientation: "columns",
     seriesLabelCells: Array.from({ length: valueColCount }, (_, index) => (
-      hasSeriesLabels ? { row: range.start.row, col: firstValueCol + index } : null
+      hasSeriesLabels ? cellRows[0]?.[firstValueCol + index] ?? null : null
     )),
-    seriesLabelFallbacks: Array.from({ length: valueColCount }, (_, index) => (
-      hasSeriesLabels ? `Series ${index + 1}` : `Series ${colToLetter(firstValueCol + index)}`
-    )),
-    valueColCount,
-    valueRowCount,
+    seriesLabelFallbacks: Array.from({ length: valueColCount }, (_, index) => {
+      if (hasSeriesLabels) return `Series ${index + 1}`;
+      const cell = cellRows[firstValueRow]?.[firstValueCol + index];
+      return cell ? `Series ${colToLetter(cell.col)}` : `Series ${index + 1}`;
+    }),
+    valueCells,
+    valueRange: getCellEnvelope(valueCells.flat()),
   };
 }
 
 function createRowsChartDataLayout(
-  range: CellRange,
-  rowCount: number,
-  colCount: number,
+  cellRows: readonly (readonly CellCoord[])[],
+  options: ChartDataLayoutOptions,
 ): ChartDataLayout {
+  const rowCount = cellRows.length;
+  const colCount = cellRows[0]?.length ?? 0;
   const hasSeriesLabels = colCount > 1;
-  const hasCategoryLabels = rowCount > 1 && colCount > 1;
-  const firstValueRow = range.start.row + (hasCategoryLabels ? 1 : 0);
-  const firstValueCol = range.start.col + (hasSeriesLabels ? 1 : 0);
-  const valueRowCount = Math.max(1, range.end.row - firstValueRow + 1);
-  const valueColCount = Math.max(1, range.end.col - firstValueCol + 1);
+  const hasCategoryLabels = options.hasHeaderRow === false
+    ? false
+    : rowCount > 1 && colCount > 1;
+  const firstValueRow = hasCategoryLabels ? 1 : 0;
+  const firstValueCol = hasSeriesLabels ? 1 : 0;
+  const valueRowCount = Math.max(1, rowCount - firstValueRow);
+  const valueColCount = Math.max(1, colCount - firstValueCol);
+  const valueCells = Array.from({ length: valueRowCount }, (_, seriesIndex) => (
+    Array.from({ length: valueColCount }, (_, categoryIndex) => (
+      cellRows[firstValueRow + seriesIndex]?.[firstValueCol + categoryIndex]
+    )).filter((cell): cell is CellCoord => !!cell)
+  ));
 
   return {
     categoryLabelCells: Array.from({ length: valueColCount }, (_, index) => (
-      hasCategoryLabels ? { row: range.start.row, col: firstValueCol + index } : null
+      hasCategoryLabels ? cellRows[0]?.[firstValueCol + index] ?? null : null
     )),
     categoryLabelFallbacks: Array.from({ length: valueColCount }, (_, index) => `${index + 1}`),
-    firstValueCol,
-    firstValueRow,
     hasCategoryLabels,
     hasSeriesLabels,
     orientation: "rows",
     seriesLabelCells: Array.from({ length: valueRowCount }, (_, index) => (
-      hasSeriesLabels ? { row: firstValueRow + index, col: range.start.col } : null
+      hasSeriesLabels ? cellRows[firstValueRow + index]?.[0] ?? null : null
     )),
     seriesLabelFallbacks: Array.from({ length: valueRowCount }, (_, index) => `Series ${index + 1}`),
-    valueColCount,
-    valueRowCount,
+    valueCells,
+    valueRange: getCellEnvelope(valueCells.flat()),
   };
 }
 
-function getSeriesValueCells(layout: ChartDataLayout, seriesIndex: number): CellCoord[] {
-  if (layout.orientation === "rows") {
-    const row = layout.firstValueRow + seriesIndex;
-    return Array.from({ length: layout.valueColCount }, (_, categoryIndex) => ({
-      row,
-      col: layout.firstValueCol + categoryIndex,
-    }));
-  }
+function createIncludedColumns(
+  startCol: number,
+  endCol: number,
+  options: ResolveRangeChartDataOptions,
+): number[] {
+  return Array.from({ length: endCol - startCol + 1 }, (_, index) => startCol + index)
+    .filter((col) => options.includeColumn?.(col) ?? true);
+}
 
-  const col = layout.firstValueCol + seriesIndex;
-  return Array.from({ length: layout.valueRowCount }, (_, categoryIndex) => ({
-    row: layout.firstValueRow + categoryIndex,
-    col,
-  }));
+function createCellRows(
+  startRow: number,
+  endRow: number,
+  columns: readonly number[],
+  options: ResolveRangeChartDataOptions,
+): CellCoord[][] {
+  if (columns.length === 0) return [];
+  return Array.from({ length: endRow - startRow + 1 }, (_, index) => startRow + index)
+    .filter((row) => options.includeRow?.(row) ?? true)
+    .map((row) => columns.map((col) => ({ row, col })));
+}
+
+function getCellEnvelope(cells: readonly CellCoord[]): { start: CellCoord; end: CellCoord } {
+  const first = cells[0] ?? { row: 0, col: 0 };
+  let minRow = first.row;
+  let minCol = first.col;
+  let maxRow = first.row;
+  let maxCol = first.col;
+  for (const cell of cells.slice(1)) {
+    minRow = Math.min(minRow, cell.row);
+    minCol = Math.min(minCol, cell.col);
+    maxRow = Math.max(maxRow, cell.row);
+    maxCol = Math.max(maxCol, cell.col);
+  }
+  return {
+    start: { row: minRow, col: minCol },
+    end: { row: maxRow, col: maxCol },
+  };
 }
 
 function resolveChartLabel(
@@ -263,11 +366,4 @@ function getChartCellNumericValue(
   const value = options.getCellData(cell.row, cell.col)?.value;
   if (isNumericValue(value)) return numericToApproxNumber(value);
   return null;
-}
-
-function boundsToRange(bounds: RectBounds): CellRange {
-  return {
-    start: { ...bounds.topLeft },
-    end: { ...bounds.bottomRight },
-  };
 }

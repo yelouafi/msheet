@@ -104,6 +104,8 @@ export type ChartType =
   | "scatter";
 
 export type ChartSourceOrientation = "columns" | "rows";
+export type ChartAxisGroup = "primary" | "secondary";
+export type ChartBlankCellMode = "gap" | "zero" | "connect";
 
 export interface ChartRangeDataSource {
   kind: "range";
@@ -112,7 +114,32 @@ export interface ChartRangeDataSource {
   orientation: ChartSourceOrientation;
 }
 
-export type ChartDataSource = ChartRangeDataSource;
+export interface ChartTableDataSource {
+  kind: "table";
+  tableId: string;
+  /** Stable table-column ids, in chart order. Omit to use every column. */
+  columnIds?: string[];
+  includeTotals?: boolean;
+  orientation: ChartSourceOrientation;
+}
+
+export interface ChartNamedRangeDataSource {
+  kind: "namedRange";
+  name: string;
+  orientation: ChartSourceOrientation;
+}
+
+export type ChartDataSource =
+  | ChartRangeDataSource
+  | ChartTableDataSource
+  | ChartNamedRangeDataSource;
+
+export interface ChartDataOptions {
+  blankCellMode?: ChartBlankCellMode;
+  includeFilteredRows?: boolean;
+  includeHiddenColumns?: boolean;
+  includeHiddenRows?: boolean;
+}
 
 export type ResolvedChartLabelKind = "cell" | "fallback";
 
@@ -126,21 +153,29 @@ export interface ResolvedChartLabel {
 
 export interface ResolvedChartDataMapping {
   categoryLabels: ResolvedChartLabel[];
+  bubbleSizeCells?: CellCoord[][];
   hasCategoryLabels: boolean;
   hasSeriesLabels: boolean;
   orientation: ChartSourceOrientation;
   seriesLabels: ResolvedChartLabel[];
+  xValueCells?: CellCoord[][];
   valueCells: CellCoord[][];
   valueRange: CellRange;
 }
 
 export interface ResolvedChartSeries {
+  axisGroup?: ChartAxisGroup;
+  bubbleSizeCells?: CellCoord[];
+  bubbleSizes?: Array<number | null>;
+  chartType?: ChartType;
   color?: string;
   label?: ResolvedChartLabel;
   name: string;
   sourceIndex?: number;
   valueCells?: CellCoord[];
   values: Array<number | null>;
+  xValueCells?: CellCoord[];
+  xValues?: Array<number | null>;
 }
 
 export interface ResolvedChartData {
@@ -151,8 +186,135 @@ export interface ResolvedChartData {
   series: ResolvedChartSeries[];
 }
 
+export interface ChartFillStyle {
+  color?: string;
+  transparency?: number;
+}
+
+export type ChartLineDashStyle =
+  | "solid"
+  | "dash"
+  | "dot"
+  | "dashDot"
+  | "longDash";
+
+export interface ChartLineStyle {
+  color?: string;
+  dash?: ChartLineDashStyle;
+  transparency?: number;
+  width?: number;
+}
+
+export type ChartMarkerShape =
+  | "automatic"
+  | "circle"
+  | "dash"
+  | "diamond"
+  | "dot"
+  | "none"
+  | "plus"
+  | "square"
+  | "star"
+  | "triangle"
+  | "x";
+
+export interface ChartMarkerStyle {
+  fill?: ChartFillStyle;
+  line?: ChartLineStyle;
+  shape?: ChartMarkerShape;
+  size?: number;
+}
+
 export interface ChartSeriesStyle {
   color?: string;
+  fill?: ChartFillStyle;
+  line?: ChartLineStyle;
+  marker?: ChartMarkerStyle;
+}
+
+export interface ChartTextStyle {
+  bold?: boolean;
+  color?: string;
+  fontFamily?: string;
+  fontSize?: number;
+  italic?: boolean;
+}
+
+export interface ChartTextSpec {
+  source?: ChartCellReference;
+  style?: ChartTextStyle;
+  text?: string;
+}
+
+export interface ChartTitleOptions {
+  position?: "above" | "overlay";
+  source?: ChartCellReference;
+  style?: ChartTextStyle;
+}
+
+export interface ChartGridlineStyle {
+  line?: ChartLineStyle;
+}
+
+export interface ChartAxisSpec {
+  axisType?: "auto" | "category" | "date" | "value";
+  crossesAt?: "auto" | "maximum" | "minimum" | "zero" | number;
+  labelRotation?: number;
+  logarithmic?: boolean;
+  logBase?: number;
+  majorGridlines?: ChartGridlineStyle;
+  majorUnit?: number;
+  maximum?: number;
+  minimum?: number;
+  minorGridlines?: ChartGridlineStyle;
+  minorUnit?: number;
+  numberFormat?: string;
+  position?: "bottom" | "left" | "right" | "top";
+  reverse?: boolean;
+  title?: ChartTextSpec;
+}
+
+export interface ChartAxesSpec {
+  primaryCategory?: ChartAxisSpec;
+  primaryValue?: ChartAxisSpec;
+  secondaryCategory?: ChartAxisSpec;
+  secondaryValue?: ChartAxisSpec;
+}
+
+export interface ChartLegendSpec {
+  overlay?: boolean;
+  position?: "bottom" | "left" | "right" | "top" | "topRight";
+  style?: ChartTextStyle;
+}
+
+export interface ChartDataLabelsSpec {
+  numberFormat?: string;
+  position?:
+    | "auto"
+    | "bestFit"
+    | "callout"
+    | "center"
+    | "insideBase"
+    | "insideEnd"
+    | "outsideEnd";
+  separator?: string;
+  showCategoryName?: boolean;
+  showLegendKey?: boolean;
+  showPercentage?: boolean;
+  showSeriesName?: boolean;
+  showValue?: boolean;
+  style?: ChartTextStyle;
+}
+
+export interface ChartAreaStyle {
+  fill?: ChartFillStyle;
+  line?: ChartLineStyle;
+}
+
+export interface ChartStyleSpec {
+  chartArea?: ChartAreaStyle;
+  palette?: string[];
+  plotArea?: ChartAreaStyle;
 }
 
 export interface ChartRangeReference {
@@ -166,26 +328,38 @@ export interface ChartCellReference {
 }
 
 export interface ChartSeriesSpec {
+  axisGroup?: ChartAxisGroup;
+  bubbleSizeSource?: ChartRangeReference;
+  chartType?: ChartType;
   color?: string;
   name?: string;
   nameSource?: ChartCellReference;
   sourceIndex?: number;
+  style?: ChartSeriesStyle;
   valuesSource?: ChartRangeReference;
+  xValuesSource?: ChartRangeReference;
 }
 
 export interface ChartSheetObjectSpec {
+  axes?: ChartAxesSpec;
   categorySource?: ChartRangeReference;
   // Per-category colors; drives slice colors on circular (pie/doughnut) charts.
   categoryStyles?: ChartSeriesStyle[];
+  dataLabelOptions?: ChartDataLabelsSpec;
   dataLabels?: boolean;
+  dataOptions?: ChartDataOptions;
+  legend?: ChartLegendSpec;
   series?: ChartSeriesSpec[];
   seriesStyles?: ChartSeriesStyle[];
   showCategoryAxis?: boolean;
   showGridlines?: boolean;
   showLegend?: boolean;
+  showTitle?: boolean;
   showValueAxis?: boolean;
   source?: ChartDataSource;
+  style?: ChartStyleSpec;
   title?: string;
+  titleOptions?: ChartTitleOptions;
   type?: ChartType;
 }
 

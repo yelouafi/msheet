@@ -114,6 +114,14 @@ Non-goals for this milestone:
 
 Make charts spreadsheet-native instead of just range snapshots.
 
+Current status:
+
+- Implemented durable range, table, and named-range source descriptors.
+- Table sources use stable table and column ids, follow table renames, and expand with table rows.
+- Named-range sources resolve through the current named-range definition and structural edits.
+- Implemented explicit policies for hidden rows, hidden columns, filtered rows, and blank cells.
+- The existing editor still exposes rectangular range editing only; table/named-range source pickers remain follow-up UI work.
+
 Deliverables:
 
 - Support table-backed sources.
@@ -129,7 +137,7 @@ Preferred source model:
 ```ts
 type ChartDataSource =
   | { kind: "range"; sheetId: string; range: CellRange; orientation: "rows" | "columns" }
-  | { kind: "table"; tableId: string; columns?: string[]; orientation: "rows" | "columns" }
+  | { kind: "table"; tableId: string; columnIds?: string[]; includeTotals?: boolean; orientation: "rows" | "columns" }
   | { kind: "namedRange"; name: string; orientation: "rows" | "columns" };
 ```
 
@@ -138,6 +146,13 @@ This model should stay semantic. The resolved values used for rendering can be a
 ## Milestone 3: Everyday Excel Editing Parity
 
 Bring the common Excel chart editing workflows into msheet.
+
+Domain foundation implemented:
+
+- Independent per-series X, Y, and bubble-size range references.
+- Per-series chart type and primary/secondary axis assignment.
+- Structured axis, legend, title, data-label, chart-area, plot-area, line, fill, marker, and palette specifications.
+- Backward-compatible legacy title/visibility/color fields remain normalized and persisted.
 
 Deliverables:
 

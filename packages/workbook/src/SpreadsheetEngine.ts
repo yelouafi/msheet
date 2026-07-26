@@ -7,6 +7,8 @@ import type {
   CellSource,
   CellValue,
   ChartDataSource,
+  ChartDataOptions,
+  ChartRangeReference,
   ChartSheetObjectSpec,
   ConditionalFormatRule,
   NamedRange,
@@ -126,7 +128,10 @@ import {
   resolveChartCellLabel,
   resolveChartRangeLabels,
   resolveChartRangeValues,
+  resolveNamedRangeChartData,
   resolveRangeChartData,
+  resolveTableChartData,
+  type ResolveRangeChartDataOptions,
 } from "./chart-data-resolver";
 import type { NumericBackend } from "@msheet/core/numeric";
 import { isNumericValue, numberBackend, numericToApproxNumber } from "@msheet/core/numeric";
@@ -1438,7 +1443,13 @@ export class SpreadsheetEngine {
     let data: ResolvedChartData | null = null;
     switch (source.kind) {
       case "range":
-        data = this.resolveRangeChartData(source);
+        data = this.resolveRangeChartData(source, chart.dataOptions);
+        break;
+      case "table":
+        data = this.resolveTableChartData(source, chart.dataOptions);
+        break;
+      case "namedRange":
+        data = this.resolveNamedRangeChartData(source, chart.dataOptions);
         break;
     }
     return data ? this.applyChartConfiguration(data, chart) : null;
@@ -1544,6 +1555,16 @@ export class SpreadsheetEngine {
     if (!this.state.sheets[sheetId]) return false;
 
     this.updateDocument((document) => {
+      const removedTableIds = new Set(
+        Object.values(document.tables)
+          .filter((table) => table.sheetId === sheetId)
+          .map((table) => table.id),
+      );
+      const removedNamedRangeNames = new Set(
+        Object.values(document.namedRanges)
+          .filter((namedRange) => namedRange.sheetId === sheetId)
+          .map((namedRange) => normalizeNamedRangeKey(namedRange.name)),
+      );
       delete document.sheets[sheetId];
       document.sheetOrder = document.sheetOrder.filter((id) => id !== sheetId);
       document.tables = Object.fromEntries(
@@ -1563,19 +1584,57 @@ export class SpreadsheetEngine {
                     ? []
                     : [{
                         ...item,
+                        ...(item.bubbleSizeSource?.sheetId === sheetId
+                          ? { bubbleSizeSource: undefined }
+                          : {}),
                         ...(item.nameSource?.sheetId === sheetId
                           ? { nameSource: undefined }
                           : {}),
+                        ...(item.xValuesSource?.sheetId === sheetId
+                          ? { xValuesSource: undefined }
+                          : {}),
                       }]
                 ));
+              const axes = nextObject.chart?.axes
+                ? Object.fromEntries(
+                    Object.entries(nextObject.chart.axes).map(([key, axis]) => [
+                      key,
+                      axis?.title?.source?.sheetId === sheetId
+                        ? {
+                            ...axis,
+                            title: {
+                              ...axis.title,
+                              source: undefined,
+                            },
+                          }
+                        : axis,
+                    ]),
+                  ) as ChartSheetObjectSpec["axes"]
+                : undefined;
+              const source = nextObject.chart?.source;
+              const sourceWasRemoved = source?.kind === "range"
+                ? source.sheetId === sheetId
+                : source?.kind === "table"
+                  ? removedTableIds.has(source.tableId)
+                  : source?.kind === "namedRange"
+                    ? removedNamedRangeNames.has(normalizeNamedRangeKey(source.name))
+                    : false;
               nextObject.chart = {
                 ...nextObject.chart,
+                ...(axes ? { axes } : {}),
                 ...(nextObject.chart?.categorySource?.sheetId === sheetId
                   ? { categorySource: undefined }
                   : {}),
-                ...(nextObject.chart?.source?.kind === "range"
-                  && nextObject.chart.source.sheetId === sheetId
+                ...(sourceWasRemoved
                   ? { source: undefined }
+                  : {}),
+                ...(nextObject.chart?.titleOptions?.source?.sheetId === sheetId
+                  ? {
+                      titleOptions: {
+                        ...nextObject.chart.titleOptions,
+                        source: undefined,
+                      },
+                    }
                   : {}),
                 ...(series ? { series } : {}),
               };
@@ -5616,12 +5675,59 @@ export class SpreadsheetEngine {
     return nextCell;
   }
 
-  private resolveRangeChartData(source: Extract<ChartDataSource, { kind: "range" }>): ResolvedChartData | null {
-    const sheet = this.state.sheets[source.sheetId];
+  private createChartDataResolverOptions(
+    sheetId: string,
+    dataOptions: ChartDataOptions | undefined,
+  ): ResolveRangeChartDataOptions | null {
+    const sheet = this.state.sheets[sheetId];
     if (!sheet) return null;
 
-    return resolveRangeChartData(source, {
-      getCellData: (row, col) => this.getCellData(source.sheetId, row, col),
+    return {
+      getCellData: (row, col) => this.getCellData(sheetId, row, col),
+      includeColumn: (col) => (
+        dataOptions?.includeHiddenColumns !== false || !sheet.hiddenColumns?.[col]
+      ),
+      includeRow: (row) => (
+        (dataOptions?.includeFilteredRows !== false || !sheet.filteredRows?.[row])
+        && (dataOptions?.includeHiddenRows !== false || !sheet.hiddenRows?.[row])
+      ),
+    };
+  }
+
+  private resolveRangeChartData(
+    source: Extract<ChartDataSource, { kind: "range" }>,
+    dataOptions: ChartDataOptions | undefined,
+  ): ResolvedChartData | null {
+    const options = this.createChartDataResolverOptions(source.sheetId, dataOptions);
+    return options ? resolveRangeChartData(source, options) : null;
+  }
+
+  private resolveTableChartData(
+    source: Extract<ChartDataSource, { kind: "table" }>,
+    dataOptions: ChartDataOptions | undefined,
+  ): ResolvedChartData | null {
+    const table = this.state.tables[source.tableId];
+    if (!table) return null;
+    const options = this.createChartDataResolverOptions(table.sheetId, dataOptions);
+    return options ? resolveTableChartData(source, table, options) : null;
+  }
+
+  private resolveNamedRangeChartData(
+    source: Extract<ChartDataSource, { kind: "namedRange" }>,
+    dataOptions: ChartDataOptions | undefined,
+  ): ResolvedChartData | null {
+    const namedRange = this.state.namedRanges[normalizeNamedRangeKey(source.name)];
+    if (!namedRange) return null;
+    const options = this.createChartDataResolverOptions(namedRange.sheetId, dataOptions);
+    return options ? resolveNamedRangeChartData(source, namedRange, options) : null;
+  }
+
+  private resolveChartSeriesRangeValues(
+    reference: ChartRangeReference | undefined,
+  ): Pick<ResolvedChartSeries, "valueCells" | "values"> | null {
+    if (!reference || !this.state.sheets[reference.sheetId]) return null;
+    return resolveChartRangeValues(reference, {
+      getCellData: (row, col) => this.getCellData(reference.sheetId, row, col),
     });
   }
 
@@ -5638,10 +5744,8 @@ export class SpreadsheetEngine {
           let source: ResolvedChartSeries | undefined;
           if (spec.sourceIndex !== undefined) {
             source = sourceSeries[spec.sourceIndex];
-          } else if (spec.valuesSource && this.state.sheets[spec.valuesSource.sheetId]) {
-            const values = resolveChartRangeValues(spec.valuesSource, {
-              getCellData: (row, col) => this.getCellData(spec.valuesSource!.sheetId, row, col),
-            });
+          } else if (spec.valuesSource) {
+            const values = this.resolveChartSeriesRangeValues(spec.valuesSource);
             if (values) {
               source = {
                 name: `Series ${seriesIndex + 1}`,
@@ -5655,19 +5759,41 @@ export class SpreadsheetEngine {
                 getCellData: (row, col) => this.getCellData(spec.nameSource!.sheetId, row, col),
               })
             : source.label;
+          const xValues = this.resolveChartSeriesRangeValues(spec.xValuesSource);
+          const bubbleSizes = this.resolveChartSeriesRangeValues(spec.bubbleSizeSource);
+          const color = spec.color
+            ?? spec.style?.color
+            ?? spec.style?.fill?.color
+            ?? spec.style?.line?.color;
           return [{
             ...source,
-            ...(spec.color ? { color: spec.color } : {}),
+            ...(spec.axisGroup ? { axisGroup: spec.axisGroup } : {}),
+            ...(bubbleSizes
+              ? {
+                  bubbleSizeCells: bubbleSizes.valueCells,
+                  bubbleSizes: bubbleSizes.values,
+                }
+              : {}),
+            ...(spec.chartType ? { chartType: spec.chartType } : {}),
+            ...(color ? { color } : {}),
             ...(label ? { label } : {}),
             name: spec.name ?? label?.text ?? source.name,
+            ...(xValues
+              ? {
+                  xValueCells: xValues.valueCells,
+                  xValues: xValues.values,
+                }
+              : {}),
           }];
         })
-      : sourceSeries.map((source, sourceIndex) => ({
-          ...source,
-          ...(chart.seriesStyles?.[sourceIndex]?.color
-            ? { color: chart.seriesStyles[sourceIndex]?.color }
-            : {}),
-        }));
+      : sourceSeries.map((source, sourceIndex) => {
+          const style = chart.seriesStyles?.[sourceIndex];
+          const color = style?.color ?? style?.fill?.color ?? style?.line?.color;
+          return {
+            ...source,
+            ...(color ? { color } : {}),
+          };
+        });
 
     let categoryLabels = data.categoryLabels ?? [];
     if (chart.categorySource && this.state.sheets[chart.categorySource.sheetId]) {
@@ -5697,8 +5823,10 @@ export class SpreadsheetEngine {
         ? {
             ...data.mapping,
             categoryLabels,
+            bubbleSizeCells: series.map((item) => item.bubbleSizeCells ?? []),
             seriesLabels: series.flatMap((item) => item.label ? [item.label] : []),
             valueCells: series.map((item) => item.valueCells ?? []),
+            xValueCells: series.map((item) => item.xValueCells ?? []),
           }
         : undefined,
       series,
