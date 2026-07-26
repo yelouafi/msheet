@@ -140,6 +140,35 @@ describe("chart render read model", () => {
     expect(fractional.valueAxis.ticks.map((tick) => tick.value)).toEqual([0, 0.1, 0.2, 0.3, 0.4]);
   });
 
+  it("applies explicit value-axis bounds and major units", () => {
+    const model = createChartRenderReadModel({
+      chart: {
+        axes: {
+          primaryValue: {
+            majorUnit: 5,
+            maximum: 25,
+            minimum: 5,
+          },
+        },
+      },
+      data: {
+        categories: ["Jan", "Feb"],
+        series: [{ name: "Sales", values: [10, 20] }],
+        source,
+      },
+      fallbackTitle: "Chart 1",
+    });
+
+    expect(model.valueAxis).toMatchObject({
+      baseline: 5,
+      baselineRatio: 0,
+      max: 25,
+      min: 5,
+      span: 20,
+    });
+    expect(model.valueAxis.ticks.map((tick) => tick.value)).toEqual([5, 10, 15, 20, 25]);
+  });
+
   it("uses a custom value formatter for tick and data labels", () => {
     const model = createChartRenderReadModel({
       chart: {},

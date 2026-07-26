@@ -302,6 +302,14 @@ export type UiMessageKey =
   | "chartEditor.chartType.doughnut"
   | "chartEditor.chartType.scatter"
   | "chartEditor.dataRange"
+  | "chartEditor.dataSource"
+  | "chartEditor.source.range"
+  | "chartEditor.source.table"
+  | "chartEditor.source.namedRange"
+  | "chartEditor.table"
+  | "chartEditor.tableColumns"
+  | "chartEditor.includeTotals"
+  | "chartEditor.namedRange"
   | "chartEditor.invalidDataRange"
   | "chartEditor.sourceOrientation"
   | "chartEditor.orientation.columns"
@@ -314,6 +322,14 @@ export type UiMessageKey =
   | "chartEditor.newSeriesName"
   | "chartEditor.seriesNameLabel"
   | "chartEditor.seriesValues"
+  | "chartEditor.seriesXValues"
+  | "chartEditor.bubbleSizes"
+  | "chartEditor.seriesType"
+  | "chartEditor.inheritChartType"
+  | "chartEditor.axisGroup"
+  | "chartEditor.primaryAxis"
+  | "chartEditor.secondaryAxis"
+  | "chartEditor.optionalRange"
   | "chartEditor.invalidSeriesValues"
   | "chartEditor.moveSeriesUp"
   | "chartEditor.moveSeriesDown"
@@ -327,6 +343,8 @@ export type UiMessageKey =
   | "chartEditor.pickSourceRange"
   | "chartEditor.pickCategoryRange"
   | "chartEditor.pickSeriesValues"
+  | "chartEditor.pickSeriesXValues"
+  | "chartEditor.pickBubbleSizes"
   | "chartEditor.pickSeriesNameCell"
   | "chartEditor.donePicking"
   | "chartEditor.pickingHint"
@@ -335,6 +353,7 @@ export type UiMessageKey =
   | "chartEditor.resetSeriesName"
   | "chartEditor.rangeCountMismatch"
   | "chartEditor.options"
+  | "chartEditor.showTitle"
   | "chartEditor.dataLabels"
   | "chartEditor.gridlines"
   | "chartEditor.categoryAxis"
@@ -348,6 +367,41 @@ export type UiMessageKey =
   | "chartEditor.sliceColorOptions"
   | "chartEditor.useSliceColor"
   | "chartEditor.sliceColorMoreColors"
+  | "chartEditor.legendAndLabels"
+  | "chartEditor.legendPosition"
+  | "chartEditor.position.right"
+  | "chartEditor.position.left"
+  | "chartEditor.position.top"
+  | "chartEditor.position.bottom"
+  | "chartEditor.position.topRight"
+  | "chartEditor.overlay"
+  | "chartEditor.labelContents"
+  | "chartEditor.labelValue"
+  | "chartEditor.labelCategory"
+  | "chartEditor.labelSeries"
+  | "chartEditor.labelPercentage"
+  | "chartEditor.axisOptions"
+  | "chartEditor.axisMinimum"
+  | "chartEditor.axisMaximum"
+  | "chartEditor.axisMajorUnit"
+  | "chartEditor.labelRotation"
+  | "chartEditor.numberFormat"
+  | "chartEditor.automatic"
+  | "chartEditor.logarithmicScale"
+  | "chartEditor.dataAndStyle"
+  | "chartEditor.blankCells"
+  | "chartEditor.blankCells.gap"
+  | "chartEditor.blankCells.zero"
+  | "chartEditor.blankCells.connect"
+  | "chartEditor.includeHiddenRows"
+  | "chartEditor.includeHiddenColumns"
+  | "chartEditor.includeFilteredRows"
+  | "chartEditor.palette"
+  | "chartEditor.palette.default"
+  | "chartEditor.palette.office"
+  | "chartEditor.palette.earth"
+  | "chartEditor.palette.spectrum"
+  | "chartEditor.palette.custom"
   | "conditionalFormat.dialogLabel"
   | "conditionalFormat.title"
   | "conditionalFormat.close"
@@ -926,6 +980,14 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "chartEditor.chartType.doughnut": "Doughnut",
     "chartEditor.chartType.scatter": "Scatter",
     "chartEditor.dataRange": "Data range",
+    "chartEditor.dataSource": "Data source",
+    "chartEditor.source.range": "Cell range",
+    "chartEditor.source.table": "Table",
+    "chartEditor.source.namedRange": "Named range",
+    "chartEditor.table": "Table",
+    "chartEditor.tableColumns": "Columns",
+    "chartEditor.includeTotals": "Include totals row",
+    "chartEditor.namedRange": "Named range",
     "chartEditor.invalidDataRange": "Enter one valid range, like A1:B6.",
     "chartEditor.sourceOrientation": "Series in",
     "chartEditor.orientation.columns": "Plot columns as series",
@@ -938,6 +1000,14 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "chartEditor.newSeriesName": "Series {{index}}",
     "chartEditor.seriesNameLabel": "Name",
     "chartEditor.seriesValues": "Values",
+    "chartEditor.seriesXValues": "X values",
+    "chartEditor.bubbleSizes": "Bubble sizes",
+    "chartEditor.seriesType": "Series type",
+    "chartEditor.inheritChartType": "Use chart type",
+    "chartEditor.axisGroup": "Axis",
+    "chartEditor.primaryAxis": "Primary",
+    "chartEditor.secondaryAxis": "Secondary",
+    "chartEditor.optionalRange": "Optional",
     "chartEditor.invalidSeriesValues": "Select cells in one row or column.",
     "chartEditor.moveSeriesUp": "Move {{series}} up",
     "chartEditor.moveSeriesDown": "Move {{series}} down",
@@ -951,6 +1021,8 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "chartEditor.pickSourceRange": "Select data range from the sheet",
     "chartEditor.pickCategoryRange": "Select X-axis labels from the sheet",
     "chartEditor.pickSeriesValues": "Select {{series}} values from the sheet",
+    "chartEditor.pickSeriesXValues": "Select {{series}} X values from the sheet",
+    "chartEditor.pickBubbleSizes": "Select {{series}} bubble sizes from the sheet",
     "chartEditor.pickSeriesNameCell": "Link {{series}} name to a cell",
     "chartEditor.donePicking": "Done",
     "chartEditor.pickingHint": "Select cells in the sheet — release to apply, Esc to cancel.",
@@ -959,6 +1031,7 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "chartEditor.resetSeriesName": "Reset to automatic",
     "chartEditor.rangeCountMismatch": "This range has {{count}} cells — the chart plots {{expected}} points.",
     "chartEditor.options": "Options",
+    "chartEditor.showTitle": "Title",
     "chartEditor.dataLabels": "Data labels",
     "chartEditor.gridlines": "Gridlines",
     "chartEditor.categoryAxis": "X-axis",
@@ -972,6 +1045,41 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "chartEditor.sliceColorOptions": "{{category}} slice color options",
     "chartEditor.useSliceColor": "Use {{category}} slice color {{color}}",
     "chartEditor.sliceColorMoreColors": "{{category}} slice color more colors",
+    "chartEditor.legendAndLabels": "Legend & labels",
+    "chartEditor.legendPosition": "Legend position",
+    "chartEditor.position.right": "Right",
+    "chartEditor.position.left": "Left",
+    "chartEditor.position.top": "Top",
+    "chartEditor.position.bottom": "Bottom",
+    "chartEditor.position.topRight": "Top right",
+    "chartEditor.overlay": "Overlay chart",
+    "chartEditor.labelContents": "Label contents",
+    "chartEditor.labelValue": "Value",
+    "chartEditor.labelCategory": "Category name",
+    "chartEditor.labelSeries": "Series name",
+    "chartEditor.labelPercentage": "Percentage",
+    "chartEditor.axisOptions": "Axis options",
+    "chartEditor.axisMinimum": "Minimum",
+    "chartEditor.axisMaximum": "Maximum",
+    "chartEditor.axisMajorUnit": "Major unit",
+    "chartEditor.labelRotation": "Label rotation",
+    "chartEditor.numberFormat": "Number format",
+    "chartEditor.automatic": "Automatic",
+    "chartEditor.logarithmicScale": "Logarithmic scale",
+    "chartEditor.dataAndStyle": "Data & style",
+    "chartEditor.blankCells": "Blank cells",
+    "chartEditor.blankCells.gap": "Show as gaps",
+    "chartEditor.blankCells.zero": "Show as zero",
+    "chartEditor.blankCells.connect": "Connect data points",
+    "chartEditor.includeHiddenRows": "Include hidden rows",
+    "chartEditor.includeHiddenColumns": "Include hidden columns",
+    "chartEditor.includeFilteredRows": "Include filtered rows",
+    "chartEditor.palette": "Color palette",
+    "chartEditor.palette.default": "Default",
+    "chartEditor.palette.office": "Office",
+    "chartEditor.palette.earth": "Earth",
+    "chartEditor.palette.spectrum": "Spectrum",
+    "chartEditor.palette.custom": "Custom",
     "conditionalFormat.dialogLabel": "Conditional formatting rule",
     "conditionalFormat.title": "Conditional formatting",
     "conditionalFormat.close": "Close",
@@ -1547,6 +1655,14 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "chartEditor.chartType.doughnut": "Anneau",
     "chartEditor.chartType.scatter": "Nuage de points",
     "chartEditor.dataRange": "Plage de données",
+    "chartEditor.dataSource": "Source de données",
+    "chartEditor.source.range": "Plage de cellules",
+    "chartEditor.source.table": "Tableau",
+    "chartEditor.source.namedRange": "Plage nommée",
+    "chartEditor.table": "Tableau",
+    "chartEditor.tableColumns": "Colonnes",
+    "chartEditor.includeTotals": "Inclure la ligne des totaux",
+    "chartEditor.namedRange": "Plage nommée",
     "chartEditor.invalidDataRange": "Saisissez une seule plage valide, ex. A1:B6.",
     "chartEditor.sourceOrientation": "Séries en",
     "chartEditor.orientation.columns": "Tracer les colonnes en séries",
@@ -1559,6 +1675,14 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "chartEditor.newSeriesName": "Série {{index}}",
     "chartEditor.seriesNameLabel": "Nom",
     "chartEditor.seriesValues": "Valeurs",
+    "chartEditor.seriesXValues": "Valeurs X",
+    "chartEditor.bubbleSizes": "Tailles des bulles",
+    "chartEditor.seriesType": "Type de série",
+    "chartEditor.inheritChartType": "Utiliser le type du graphique",
+    "chartEditor.axisGroup": "Axe",
+    "chartEditor.primaryAxis": "Principal",
+    "chartEditor.secondaryAxis": "Secondaire",
+    "chartEditor.optionalRange": "Facultatif",
     "chartEditor.invalidSeriesValues": "Sélectionnez des cellules dans une seule ligne ou colonne.",
     "chartEditor.moveSeriesUp": "Monter {{series}}",
     "chartEditor.moveSeriesDown": "Descendre {{series}}",
@@ -1572,6 +1696,8 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "chartEditor.pickSourceRange": "Sélectionner la plage de données dans la feuille",
     "chartEditor.pickCategoryRange": "Sélectionner les étiquettes de l’axe X dans la feuille",
     "chartEditor.pickSeriesValues": "Sélectionner les valeurs de {{series}} dans la feuille",
+    "chartEditor.pickSeriesXValues": "Sélectionner les valeurs X de {{series}} dans la feuille",
+    "chartEditor.pickBubbleSizes": "Sélectionner les tailles de bulles de {{series}} dans la feuille",
     "chartEditor.pickSeriesNameCell": "Lier le nom de {{series}} à une cellule",
     "chartEditor.donePicking": "Terminé",
     "chartEditor.pickingHint": "Sélectionnez des cellules dans la feuille — relâchez pour appliquer, Échap pour annuler.",
@@ -1580,6 +1706,7 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "chartEditor.resetSeriesName": "Rétablir automatique",
     "chartEditor.rangeCountMismatch": "Cette plage contient {{count}} cellules — le graphique trace {{expected}} points.",
     "chartEditor.options": "Options",
+    "chartEditor.showTitle": "Titre",
     "chartEditor.dataLabels": "Étiquettes de données",
     "chartEditor.gridlines": "Quadrillage",
     "chartEditor.categoryAxis": "Axe X",
@@ -1593,6 +1720,41 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "chartEditor.sliceColorOptions": "Options de couleur du secteur {{category}}",
     "chartEditor.useSliceColor": "Utiliser {{color}} pour le secteur {{category}}",
     "chartEditor.sliceColorMoreColors": "Autres couleurs pour le secteur {{category}}",
+    "chartEditor.legendAndLabels": "Légende et étiquettes",
+    "chartEditor.legendPosition": "Position de la légende",
+    "chartEditor.position.right": "Droite",
+    "chartEditor.position.left": "Gauche",
+    "chartEditor.position.top": "Haut",
+    "chartEditor.position.bottom": "Bas",
+    "chartEditor.position.topRight": "En haut à droite",
+    "chartEditor.overlay": "Superposer au graphique",
+    "chartEditor.labelContents": "Contenu des étiquettes",
+    "chartEditor.labelValue": "Valeur",
+    "chartEditor.labelCategory": "Nom de catégorie",
+    "chartEditor.labelSeries": "Nom de série",
+    "chartEditor.labelPercentage": "Pourcentage",
+    "chartEditor.axisOptions": "Options des axes",
+    "chartEditor.axisMinimum": "Minimum",
+    "chartEditor.axisMaximum": "Maximum",
+    "chartEditor.axisMajorUnit": "Unité principale",
+    "chartEditor.labelRotation": "Rotation des étiquettes",
+    "chartEditor.numberFormat": "Format numérique",
+    "chartEditor.automatic": "Automatique",
+    "chartEditor.logarithmicScale": "Échelle logarithmique",
+    "chartEditor.dataAndStyle": "Données et style",
+    "chartEditor.blankCells": "Cellules vides",
+    "chartEditor.blankCells.gap": "Afficher des espaces",
+    "chartEditor.blankCells.zero": "Afficher zéro",
+    "chartEditor.blankCells.connect": "Relier les points",
+    "chartEditor.includeHiddenRows": "Inclure les lignes masquées",
+    "chartEditor.includeHiddenColumns": "Inclure les colonnes masquées",
+    "chartEditor.includeFilteredRows": "Inclure les lignes filtrées",
+    "chartEditor.palette": "Palette de couleurs",
+    "chartEditor.palette.default": "Par défaut",
+    "chartEditor.palette.office": "Office",
+    "chartEditor.palette.earth": "Terre",
+    "chartEditor.palette.spectrum": "Spectre",
+    "chartEditor.palette.custom": "Personnalisée",
     "conditionalFormat.dialogLabel": "Règle de mise en forme conditionnelle",
     "conditionalFormat.title": "Mise en forme conditionnelle",
     "conditionalFormat.close": "Fermer",

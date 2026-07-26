@@ -3,6 +3,8 @@ import {
   useMemo,
 } from "react";
 import type {
+  ChartDataSource,
+  ChartSheetObjectSpec,
   ChartType,
   ChartSourceOrientation,
   ChartSeriesSpec,
@@ -48,6 +50,8 @@ export interface ChartEditorActions {
   setSourceRange: (objectId: string, range: SelectionRange) => boolean;
   setTitle: (objectId: string, title: string) => boolean;
   setType: (objectId: string, chartType: ChartType) => boolean;
+  updateSource: (objectId: string, source: ChartDataSource | undefined) => boolean;
+  updateSpec: (objectId: string, spec: ChartSheetObjectSpec) => boolean;
 }
 
 export interface ChartEditorModel {
@@ -226,6 +230,22 @@ export function useChartEditorModel(): ChartEditorModel {
     }),
     [dispatchCommand],
   );
+  const updateSource = useCallback(
+    (objectId: string, source: ChartDataSource | undefined) => dispatchCommand({
+      kind: "updateChartSource",
+      objectId,
+      source,
+    }),
+    [dispatchCommand],
+  );
+  const updateSpec = useCallback(
+    (objectId: string, spec: ChartSheetObjectSpec) => dispatchCommand({
+      kind: "updateChartSpec",
+      objectId,
+      spec,
+    }),
+    [dispatchCommand],
+  );
   const actions = useMemo<ChartEditorActions>(() => ({
     clearSourceHighlight,
     close,
@@ -244,6 +264,8 @@ export function useChartEditorModel(): ChartEditorModel {
     setSourceRange,
     setTitle,
     setType,
+    updateSource,
+    updateSpec,
   }), [
     clearSourceHighlight,
     close,
@@ -262,6 +284,8 @@ export function useChartEditorModel(): ChartEditorModel {
     setSourceRange,
     setTitle,
     setType,
+    updateSource,
+    updateSpec,
   ]);
 
   return {

@@ -731,6 +731,121 @@ describe("SpreadsheetSession package", () => {
     });
   });
 
+  it("exposes durable chart sources and advanced editor options", () => {
+    const sheetId = activeSheetId(session);
+    engine.setCellInput(sheetId, 0, 0, "Month");
+    engine.setCellInput(sheetId, 0, 1, "Revenue");
+    engine.setCellInput(sheetId, 1, 0, "Jan");
+    engine.setCellInput(sheetId, 1, 1, "10");
+    engine.setCellInput(sheetId, 2, 0, "Feb");
+    engine.setCellInput(sheetId, 2, 1, "15");
+    const table = engine.createTableFromRange(sheetId, {
+      topLeft: { row: 0, col: 0 },
+      bottomRight: { row: 2, col: 1 },
+    });
+    expect(engine.defineNamedRange("ChartData", {
+      sheetId,
+      start: { row: 0, col: 0 },
+      end: { row: 2, col: 1 },
+    })).toBe(true);
+    session.selection.setRange({ row: 0, col: 0 }, { row: 2, col: 1 });
+    const object = session.sheetObjects.createChartFromSelection();
+
+    expect(session.sheetObjects.dispatchCommand({
+      kind: "updateChartSource",
+      objectId: object!.id,
+      source: {
+        kind: "table",
+        tableId: table!.id,
+        columnIds: [table!.columns[0]!.id, table!.columns[1]!.id],
+        orientation: "columns",
+      },
+    })).toBe(true);
+    expect(session.sheetObjects.dispatchCommand({
+      kind: "updateChartSpec",
+      objectId: object!.id,
+      spec: {
+        axes: {
+          primaryValue: { majorUnit: 5, maximum: 20, minimum: 0 },
+        },
+        dataLabelOptions: {
+          position: "outsideEnd",
+          showCategoryName: true,
+          showValue: true,
+        },
+        dataOptions: {
+          blankCellMode: "connect",
+          includeHiddenRows: false,
+        },
+        legend: { overlay: true, position: "top" },
+        series: [{
+          axisGroup: "secondary",
+          chartType: "line",
+          sourceIndex: 0,
+          xValuesSource: {
+            range: { start: { row: 1, col: 0 }, end: { row: 2, col: 0 } },
+            sheetId,
+          },
+        }],
+        showTitle: false,
+        style: { palette: ["#123456", "#abcdef"] },
+      },
+    })).toBe(true);
+
+    expect(session.sheetObjects.getChartEditorReadModel()).toMatchObject({
+      axes: {
+        primaryValue: { majorUnit: 5, maximum: 20, minimum: 0 },
+      },
+      dataLabelOptions: {
+        position: "outsideEnd",
+        showCategoryName: true,
+        showValue: true,
+      },
+      dataOptions: {
+        blankCellMode: "connect",
+        includeHiddenRows: false,
+      },
+      legend: { overlay: true, position: "top" },
+      namedRangeSourceOptions: [{
+        name: "ChartData",
+        sheetId,
+        sheetName: "Sheet1",
+      }],
+      series: [{
+        axisGroup: "secondary",
+        chartTypeOverride: "line",
+        xValuesRangeText: "A2:A3",
+        xValuesSheetId: sheetId,
+      }],
+      showTitle: false,
+      sourceKind: "table",
+      sourceTableColumnIds: [table!.columns[0]!.id, table!.columns[1]!.id],
+      sourceTableId: table!.id,
+      style: { palette: ["#123456", "#abcdef"] },
+      tableSourceOptions: [{
+        id: table!.id,
+        name: table!.name,
+        sheetId,
+        sheetName: "Sheet1",
+      }],
+    });
+
+    expect(session.sheetObjects.dispatchCommand({
+      kind: "updateChartSource",
+      objectId: object!.id,
+      source: {
+        kind: "namedRange",
+        name: "ChartData",
+        orientation: "rows",
+      },
+    })).toBe(true);
+    expect(session.sheetObjects.getChartEditorReadModel()).toMatchObject({
+      sourceKind: "namedRange",
+      sourceNamedRangeName: "ChartData",
+      sourceOrientation: "rows",
+    });
+  });
+
   it("formats chart labels with the source cells' display format", () => {
     const { engine: localEngine, session: localSession } = createHarness("en-US");
     const sheetId = activeSheetId(localSession);

@@ -1,6 +1,7 @@
 import { normalizeChartSpec } from "@msheet/core/charts";
 import type {
   ChartAxisGroup,
+  ChartAxisSpec,
   ChartBlankCellMode,
   ChartSeriesStyle,
   ChartSheetObjectSpec,
@@ -277,7 +278,7 @@ export function createChartRenderReadModel({
       ? { xValues: item.xValues.map((value) => normalizeChartValue(value, blankCellMode)) }
       : {}),
   }));
-  const valueAxis = createValueAxis(series, formatLabel);
+  const valueAxis = createValueAxis(series, formatLabel, spec.axes?.primaryValue);
   const circularSlices = chartType === "pie" || chartType === "doughnut"
     ? createPieSlices(
         categories,
@@ -372,7 +373,13 @@ export function createChartRenderReadModel({
         slices: circularSlices,
       };
     case "scatter": {
-      const scatter = createScatterSeries(categories, series, valueAxis, formatLabel);
+      const scatter = createScatterSeries(
+        categories,
+        series,
+        valueAxis,
+        formatLabel,
+        spec.axes?.primaryCategory,
+      );
       return {
         ...baseModel,
         kind: "scatter",
@@ -419,20 +426,46 @@ function getEmptyReason(
 function createValueAxis(
   series: readonly ChartSeriesReadModel[],
   formatLabel: (value: number) => string,
+  axis: ChartAxisSpec | undefined,
 ): ChartValueAxisReadModel {
   const values = series.flatMap((item) => item.values)
     .filter((value): value is number => value !== null);
-  return createNumericAxis(values, formatLabel);
+  return createNumericAxis(values, formatLabel, axis);
 }
 
 function createNumericAxis(
   values: readonly number[],
   formatLabel: (value: number) => string,
+  axis?: ChartAxisSpec,
 ): ChartValueAxisReadModel {
   const domain = createValueAxisDomain(values);
-  const step = getNiceTickStep(domain.max - domain.min || 1);
-  const min = normalizeTickValue(Math.floor(domain.min / step) * step);
-  const max = normalizeTickValue(Math.ceil(domain.max / step) * step);
+  let requestedMin = axis?.minimum;
+  let requestedMax = axis?.maximum;
+  let rawMin = requestedMin ?? domain.min;
+  let rawMax = requestedMax ?? domain.max;
+  if (rawMax <= rawMin) {
+    if (requestedMin !== undefined && requestedMax === undefined) {
+      rawMax = rawMin + 1;
+    } else if (requestedMax !== undefined && requestedMin === undefined) {
+      rawMin = rawMax - 1;
+    } else {
+      requestedMin = undefined;
+      requestedMax = undefined;
+      rawMin = domain.min;
+      rawMax = domain.max;
+    }
+  }
+  const rawSpan = rawMax - rawMin || 1;
+  const requestedStep = axis?.majorUnit;
+  const step = requestedStep && rawSpan / requestedStep <= 100
+    ? requestedStep
+    : getNiceTickStep(Math.abs(rawSpan));
+  const min = normalizeTickValue(
+    requestedMin ?? Math.floor(Math.min(rawMin, rawMax) / step) * step,
+  );
+  const max = normalizeTickValue(
+    requestedMax ?? Math.ceil(Math.max(rawMin, rawMax) / step) * step,
+  );
   const span = max - min || 1;
   const baseline = clampValue(0, min, max);
   const baselineRatio = normalizeAxisValue(baseline, min, span);
@@ -714,6 +747,7 @@ function createScatterSeries(
   series: readonly ChartSeriesReadModel[],
   valueAxis: ChartValueAxisReadModel,
   formatLabel: (value: number) => string,
+  xAxisSpec?: ChartAxisSpec,
 ): { series: ChartScatterSeriesReadModel[]; xAxis: ChartValueAxisReadModel } {
   const parsedCategories = categories.map((category) => parseFiniteNumber(category));
   const useCategoryValues = parsedCategories.every((value) => value !== null);
@@ -723,7 +757,7 @@ function createScatterSeries(
   const xValues = series.flatMap((item) => (
     (item.xValues ?? fallbackXValues).filter((value): value is number => value !== null)
   ));
-  const xAxis = createNumericAxis(xValues, formatAxisTickLabel);
+  const xAxis = createNumericAxis(xValues, formatAxisTickLabel, xAxisSpec);
   return {
     series: series.map((item) => ({
       color: item.color,

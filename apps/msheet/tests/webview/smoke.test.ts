@@ -704,6 +704,19 @@ test("inserts and manages chart sheet objects in a real browser", async () => {
     );
     await waitForExpression(
       view,
+      `(() => {
+        const select = document.querySelector('[data-testid="chart-editor-source-kind-select"]');
+        return select instanceof HTMLSelectElement ? select.value : '';
+      })()`,
+      "range",
+    );
+    await waitForExpression(
+      view,
+      `String(!!document.querySelector('[data-testid="chart-editor-data-style-options"]'))`,
+      "true",
+    );
+    await waitForExpression(
+      view,
       `document.querySelector('[data-testid="chart-render-sheet-object-1"]')?.getAttribute('data-chart-kind') ?? ''`,
       "column",
     );

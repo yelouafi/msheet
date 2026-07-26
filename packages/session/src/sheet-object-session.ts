@@ -1,11 +1,17 @@
 import type {
   CellCoord,
+  ChartAxesSpec,
+  ChartAxisGroup,
   ChartDataSource,
+  ChartDataLabelsSpec,
+  ChartDataOptions,
+  ChartLegendSpec,
   ChartRangeReference,
   ChartSeriesSpec,
   ChartSeriesStyle,
   ChartSheetObjectSpec,
   ChartSourceOrientation,
+  ChartStyleSpec,
   ChartType,
   ResolvedChartData,
   ResolvedChartDataMapping,
@@ -14,6 +20,7 @@ import type {
   SheetObject,
   SheetObjectAnchor,
 } from "@msheet/core/types";
+import { normalizeChartSpec } from "@msheet/core/charts";
 import {
   DEFAULT_CHART_SERIES_COLORS,
   SUPPORTED_CHART_RENDER_TYPES,
@@ -74,6 +81,10 @@ export interface SpreadsheetSheetObjectReadModel {
 }
 
 export interface SpreadsheetChartEditorSeriesReadModel {
+  axisGroup: ChartAxisGroup;
+  bubbleSizeRangeText: string;
+  bubbleSizeSheetId: string;
+  chartTypeOverride: ChartType | null;
   color: string;
   index: number;
   name: string;
@@ -83,9 +94,12 @@ export interface SpreadsheetChartEditorSeriesReadModel {
   nameSheetId: string;
   nameSourceOverridden: boolean;
   sourceIndex: number | null;
+  style?: ChartSeriesStyle;
   valuesRangeText: string;
   valuesSheetId: string;
   valuesSourceOverridden: boolean;
+  xValuesRangeText: string;
+  xValuesSheetId: string;
 }
 
 export interface SpreadsheetChartEditorCategoryReadModel {
@@ -94,8 +108,29 @@ export interface SpreadsheetChartEditorCategoryReadModel {
   name: string;
 }
 
+export interface SpreadsheetChartEditorTableColumnOption {
+  id: string;
+  name: string;
+}
+
+export interface SpreadsheetChartEditorTableSourceOption {
+  columns: readonly SpreadsheetChartEditorTableColumnOption[];
+  id: string;
+  name: string;
+  sheetId: string;
+  sheetName: string;
+  showTotals: boolean;
+}
+
+export interface SpreadsheetChartEditorNamedRangeSourceOption {
+  name: string;
+  sheetId: string;
+  sheetName: string;
+}
+
 export interface SpreadsheetChartEditorReadModel {
   activeSheetId: string;
+  axes: ChartAxesSpec;
   categoryCount: number;
   // Per-category entries with effective slice colors; only populated for
   // circular (pie/doughnut) charts, where colors apply per category.
@@ -106,7 +141,11 @@ export interface SpreadsheetChartEditorReadModel {
   chartTypes: readonly ChartType[];
   customColors: string[];
   dataLabels: boolean;
+  dataLabelOptions: ChartDataLabelsSpec;
   dataMapping: ResolvedChartDataMapping | null;
+  dataOptions: ChartDataOptions;
+  legend: ChartLegendSpec;
+  namedRangeSourceOptions: readonly SpreadsheetChartEditorNamedRangeSourceOption[];
   objectId: string;
   series: readonly SpreadsheetChartEditorSeriesReadModel[];
   seriesColorPalette: readonly string[];
@@ -114,11 +153,19 @@ export interface SpreadsheetChartEditorReadModel {
   showCategoryAxis: boolean;
   showGridlines: boolean;
   showLegend: boolean;
+  showTitle: boolean;
   showValueAxis: boolean;
+  sourceIncludeTotals: boolean;
+  sourceKind: ChartDataSource["kind"] | null;
+  sourceNamedRangeName: string | null;
   sourceRange: SelectionRange | null;
   sourceRangeText: string;
   sourceOrientation: ChartSourceOrientation | null;
   sourceSheetId: string | null;
+  sourceTableColumnIds: readonly string[];
+  sourceTableId: string | null;
+  style: ChartStyleSpec;
+  tableSourceOptions: readonly SpreadsheetChartEditorTableSourceOption[];
   title: string;
 }
 
@@ -291,6 +338,7 @@ export class SheetObjectSessionFacet implements SpreadsheetSheetObjectSessionApi
     const object = this.context.engine.getSheetObject(state.selectedSheetObjectId);
     if (!object || object.kind !== "chart" || object.sheetId !== state.activeSheetId) return null;
 
+    const chartSpec = normalizeChartSpec(object.chart);
     const chartData = this.context.engine.getResolvedChartData(object.id);
     const chartRenderModel = createChartRenderReadModel({
       chart: object.chart,
@@ -298,26 +346,58 @@ export class SheetObjectSessionFacet implements SpreadsheetSheetObjectSessionApi
       fallbackTitle: object.name,
       formatValue: this.createChartValueFormatter(object, chartData),
     });
-    const source = object.chart?.source?.kind === "range"
-      ? object.chart.source
+    const source = chartSpec.source?.kind === "range"
+      ? chartSpec.source
       : null;
     const sourceRange = source
       ? normalizeSelectionRange(source.range)
       : null;
-    const sourceSheetId = this.getChartSourceSheetId(object.chart?.source, object.sheetId);
-    const categoryRange = object.chart?.categorySource
-      ? normalizeSelectionRange(object.chart.categorySource.range)
+    const sourceSheetId = this.getChartSourceSheetId(chartSpec.source, object.sheetId);
+    const categoryRange = chartSpec.categorySource
+      ? normalizeSelectionRange(chartSpec.categorySource.range)
       : null;
-    const chartType = object.chart?.type ?? "column";
+    const chartType = chartSpec.type ?? "column";
+    const tableSourceOptions = Object.values(this.context.engine.getTables())
+      .flatMap((table): SpreadsheetChartEditorTableSourceOption[] => {
+        const sheet = this.context.engine.getSheet(table.sheetId);
+        if (!sheet) return [];
+        return [{
+          columns: [...table.columns]
+            .sort((left, right) => left.index - right.index)
+            .map((column) => ({ id: column.id, name: column.name })),
+          id: table.id,
+          name: table.name,
+          sheetId: table.sheetId,
+          sheetName: sheet.name,
+          showTotals: table.showTotals ?? false,
+        }];
+      })
+      .sort((left, right) => left.name.localeCompare(right.name));
+    const namedRangeSourceOptions = Object.values(this.context.engine.getNamedRanges())
+      .flatMap((namedRange): SpreadsheetChartEditorNamedRangeSourceOption[] => {
+        const sheet = this.context.engine.getSheet(namedRange.sheetId);
+        if (!sheet) return [];
+        return [{
+          name: namedRange.name,
+          sheetId: namedRange.sheetId,
+          sheetName: sheet.name,
+        }];
+      })
+      .sort((left, right) => left.name.localeCompare(right.name));
+    const tableSource = chartSpec.source?.kind === "table" ? chartSpec.source : null;
+    const tableSourceOption = tableSource
+      ? tableSourceOptions.find((option) => option.id === tableSource.tableId)
+      : undefined;
     return {
       activeSheetId: state.activeSheetId,
+      axes: chartSpec.axes ?? {},
       categoryCount: chartData?.categories.length ?? 0,
       categoryItems: chartType === "pie" || chartType === "doughnut"
           ? (chartData?.categories ?? []).map((name, index) => ({
             color: getChartCategoryColor(
-              object.chart?.categoryStyles,
+              chartSpec.categoryStyles,
               index,
-              object.chart?.style?.palette,
+              chartSpec.style?.palette,
             ),
             index,
             name,
@@ -328,12 +408,16 @@ export class SheetObjectSessionFacet implements SpreadsheetSheetObjectSessionApi
       chartType,
       chartTypes: SUPPORTED_CHART_RENDER_TYPES,
       customColors: this.context.engine.getCustomColors(),
-      dataLabels: object.chart?.dataLabels ?? false,
+      dataLabels: chartSpec.dataLabels ?? false,
+      dataLabelOptions: chartSpec.dataLabelOptions ?? {},
       dataMapping: chartData?.mapping ?? null,
+      dataOptions: chartSpec.dataOptions ?? {},
+      legend: chartSpec.legend ?? {},
+      namedRangeSourceOptions,
       objectId: object.id,
       series: chartRenderModel.series.map((series) => {
         const resolvedSeries = chartData?.series[series.index];
-        const spec = object.chart?.series?.[series.index];
+        const spec = chartSpec.series?.[series.index];
         const sourceIndex = resolvedSeries?.sourceIndex ?? null;
         const nameOverride = spec?.name;
         const inferredNameCell = !nameOverride ? resolvedSeries?.label?.cell : undefined;
@@ -351,6 +435,12 @@ export class SheetObjectSessionFacet implements SpreadsheetSheetObjectSessionApi
             })
           : null;
         return {
+          axisGroup: spec?.axisGroup ?? "primary",
+          bubbleSizeRangeText: spec?.bubbleSizeSource
+            ? this.formatChartSourceRange(spec.bubbleSizeSource.range)
+            : "",
+          bubbleSizeSheetId: spec?.bubbleSizeSource?.sheetId ?? sourceSheetId,
+          chartTypeOverride: spec?.chartType ?? null,
           color: series.color,
           index: series.index,
           name: series.name,
@@ -362,22 +452,39 @@ export class SheetObjectSessionFacet implements SpreadsheetSheetObjectSessionApi
           nameSheetId: nameSource?.sheetId ?? sourceSheetId,
           nameSourceOverridden: Boolean(spec?.nameSource),
           sourceIndex,
+          ...(spec?.style ? { style: spec.style } : {}),
           valuesRangeText: valuesRange ? this.formatChartSourceRange(valuesRange) : "",
           valuesSheetId: spec?.valuesSource?.sheetId ?? sourceSheetId,
           valuesSourceOverridden: Boolean(spec?.valuesSource),
+          xValuesRangeText: spec?.xValuesSource
+            ? this.formatChartSourceRange(spec.xValuesSource.range)
+            : "",
+          xValuesSheetId: spec?.xValuesSource?.sheetId ?? sourceSheetId,
         };
       }),
       seriesColorPalette: DEFAULT_CHART_SERIES_COLORS,
       seriesCount: chartData?.series.length ?? 0,
-      showCategoryAxis: object.chart?.showCategoryAxis ?? true,
-      showGridlines: object.chart?.showGridlines ?? true,
-      showLegend: object.chart?.showLegend ?? true,
-      showValueAxis: object.chart?.showValueAxis ?? true,
+      showCategoryAxis: chartSpec.showCategoryAxis ?? true,
+      showGridlines: chartSpec.showGridlines ?? true,
+      showLegend: chartSpec.showLegend ?? true,
+      showTitle: chartSpec.showTitle ?? true,
+      showValueAxis: chartSpec.showValueAxis ?? true,
+      sourceIncludeTotals: tableSource?.includeTotals ?? false,
+      sourceKind: chartSpec.source?.kind ?? null,
+      sourceNamedRangeName: chartSpec.source?.kind === "namedRange"
+        ? chartSpec.source.name
+        : null,
       sourceRange,
       sourceRangeText: sourceRange ? this.formatChartSourceRange(sourceRange) : "",
-      sourceOrientation: object.chart?.source?.orientation ?? null,
-      sourceSheetId: object.chart?.source ? sourceSheetId : null,
-      title: object.chart?.title ?? object.name,
+      sourceOrientation: chartSpec.source?.orientation ?? null,
+      sourceSheetId: chartSpec.source ? sourceSheetId : null,
+      sourceTableColumnIds: tableSource
+        ? tableSource.columnIds ?? tableSourceOption?.columns.map((column) => column.id) ?? []
+        : [],
+      sourceTableId: tableSource?.tableId ?? null,
+      style: chartSpec.style ?? {},
+      tableSourceOptions,
+      title: chartSpec.title ?? object.name,
     };
   }
 

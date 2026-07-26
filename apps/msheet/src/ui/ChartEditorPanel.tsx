@@ -10,6 +10,13 @@ import type {
   ReactNode,
 } from "react";
 import type {
+  ChartAxisGroup,
+  ChartAxisSpec,
+  ChartBlankCellMode,
+  ChartDataLabelsSpec,
+  ChartDataOptions,
+  ChartDataSource,
+  ChartLegendSpec,
   ChartType,
   ChartSeriesSpec,
   ChartSourceOrientation,
@@ -34,11 +41,28 @@ import { useGridFocusReturn } from "./use-grid-focus-return";
 import { useUiStrings } from "./ui-i18n";
 
 const ORIENTATION_OPTIONS: readonly ChartSourceOrientation[] = ["columns", "rows"];
+const CHART_PALETTE_PRESETS = [
+  { colors: undefined, id: "default" },
+  {
+    colors: ["#4472c4", "#ed7d31", "#a5a5a5", "#ffc000", "#5b9bd5", "#70ad47"],
+    id: "office",
+  },
+  {
+    colors: ["#264653", "#2a9d8f", "#e9c46a", "#f4a261", "#e76f51"],
+    id: "earth",
+  },
+  {
+    colors: ["#5e35b1", "#3949ab", "#1e88e5", "#00acc1", "#43a047", "#fdd835"],
+    id: "spectrum",
+  },
+] as const;
 
 type RangeEditTarget =
   | { kind: "source" }
   | { kind: "category" }
   | { kind: "values"; seriesIndex: number | "new" }
+  | { kind: "xValues"; seriesIndex: number }
+  | { kind: "bubbleSizes"; seriesIndex: number }
   | { kind: "nameCell"; seriesIndex: number };
 
 interface RangeEdit {
@@ -58,6 +82,10 @@ interface PendingSeries {
 function targetsEqual(a: RangeEditTarget, b: RangeEditTarget): boolean {
   if (a.kind !== b.kind) return false;
   if (a.kind === "values" && b.kind === "values") return a.seriesIndex === b.seriesIndex;
+  if (a.kind === "xValues" && b.kind === "xValues") return a.seriesIndex === b.seriesIndex;
+  if (a.kind === "bubbleSizes" && b.kind === "bubbleSizes") {
+    return a.seriesIndex === b.seriesIndex;
+  }
   if (a.kind === "nameCell" && b.kind === "nameCell") return a.seriesIndex === b.seriesIndex;
   return true;
 }
@@ -197,6 +225,9 @@ export function ChartEditorPanel() {
   const buildSeriesSpecs = (model: SpreadsheetChartEditorReadModel): ChartSeriesSpec[] =>
     model.series.map((series) => {
       const spec: ChartSeriesSpec = { color: series.color };
+      if (series.axisGroup === "secondary") spec.axisGroup = "secondary";
+      if (series.chartTypeOverride) spec.chartType = series.chartTypeOverride;
+      if (series.style) spec.style = series.style;
       if (series.nameSourceOverridden) {
         const nameRange = actions.parseSourceRangeText(series.nameRangeText);
         if (nameRange) {
@@ -212,6 +243,20 @@ export function ChartEditorPanel() {
         if (valuesRange) {
           spec.valuesSource = { range: valuesRange, sheetId: series.valuesSheetId };
         }
+      }
+      const xValuesRange = actions.parseSourceRangeText(series.xValuesRangeText);
+      if (xValuesRange) {
+        spec.xValuesSource = {
+          range: xValuesRange,
+          sheetId: series.xValuesSheetId,
+        };
+      }
+      const bubbleSizeRange = actions.parseSourceRangeText(series.bubbleSizeRangeText);
+      if (bubbleSizeRange) {
+        spec.bubbleSizeSource = {
+          range: bubbleSizeRange,
+          sheetId: series.bubbleSizeSheetId,
+        };
       }
       return spec;
     });
@@ -233,6 +278,10 @@ export function ChartEditorPanel() {
         return target.seriesIndex === "new"
           ? pending?.valuesText ?? ""
           : activeViewModel.series[target.seriesIndex]?.valuesRangeText ?? "";
+      case "xValues":
+        return activeViewModel.series[target.seriesIndex]?.xValuesRangeText ?? "";
+      case "bubbleSizes":
+        return activeViewModel.series[target.seriesIndex]?.bubbleSizeRangeText ?? "";
       case "nameCell":
         return activeViewModel.series[target.seriesIndex]?.nameRangeText ?? "";
     }
@@ -297,6 +346,32 @@ export function ChartEditorPanel() {
           range,
           sheetId: edit.pickedSheetId ?? existing.valuesSheetId,
         };
+        specs[edit.target.seriesIndex] = spec;
+        return dispatchSeriesSpecs(specs, currentCategoryRange()) ? succeed() : fail();
+      }
+      case "xValues":
+      case "bubbleSizes": {
+        const range = raw ? actions.parseSourceRangeText(raw) : null;
+        if (raw && (!range || !isOneDimensionalRange(range))) return fail();
+        const existing = activeViewModel.series[edit.target.seriesIndex];
+        if (!existing) return fail();
+        const specs = buildSeriesSpecs(activeViewModel);
+        const spec = { ...specs[edit.target.seriesIndex] };
+        if (edit.target.kind === "xValues") {
+          spec.xValuesSource = range
+            ? {
+                range,
+                sheetId: edit.pickedSheetId ?? existing.xValuesSheetId,
+              }
+            : undefined;
+        } else {
+          spec.bubbleSizeSource = range
+            ? {
+                range,
+                sheetId: edit.pickedSheetId ?? existing.bubbleSizeSheetId,
+              }
+            : undefined;
+        }
         specs[edit.target.seriesIndex] = spec;
         return dispatchSeriesSpecs(specs, currentCategoryRange()) ? succeed() : fail();
       }
@@ -543,12 +618,124 @@ export function ChartEditorPanel() {
     dataLabels?: boolean;
     showCategoryAxis?: boolean;
     showGridlines?: boolean;
+    showTitle?: boolean;
     showValueAxis?: boolean;
-  }) => actions.dispatchCommand({
-    kind: "updateChartSpec",
-    objectId: activeViewModel.objectId,
-    spec,
-  });
+  }) => actions.updateSpec(activeViewModel.objectId, spec);
+
+  const updateSource = (source: ChartDataSource) =>
+    actions.updateSource(activeViewModel.objectId, source);
+  const sourceOrientation = activeViewModel.sourceOrientation ?? "columns";
+  const activeTableSource = activeViewModel.tableSourceOptions.find(
+    (option) => option.id === activeViewModel.sourceTableId,
+  );
+  const changeSourceKind = (kind: ChartDataSource["kind"]) => {
+    if (kind === "range") {
+      const selectedRange = actions.getCurrentSelection().selectionRanges[0];
+      if (selectedRange) {
+        actions.setSourceRange(activeViewModel.objectId, selectedRange);
+      }
+      return;
+    }
+    if (kind === "table") {
+      const table = activeViewModel.tableSourceOptions[0];
+      if (!table) return;
+      updateSource({
+        kind: "table",
+        orientation: sourceOrientation,
+        tableId: table.id,
+      });
+      return;
+    }
+    const namedRange = activeViewModel.namedRangeSourceOptions[0];
+    if (!namedRange) return;
+    updateSource({
+      kind: "namedRange",
+      name: namedRange.name,
+      orientation: sourceOrientation,
+    });
+  };
+  const updateTableSource = (
+    tableId: string,
+    columnIds?: string[],
+    includeTotals: boolean = activeViewModel.sourceIncludeTotals,
+  ) => {
+    updateSource({
+      kind: "table",
+      tableId,
+      ...(columnIds ? { columnIds } : {}),
+      ...(includeTotals ? { includeTotals: true } : {}),
+      orientation: sourceOrientation,
+    });
+  };
+  const toggleTableColumn = (columnId: string, checked: boolean) => {
+    if (!activeTableSource) return;
+    const selected = new Set(activeViewModel.sourceTableColumnIds);
+    if (checked) {
+      selected.add(columnId);
+    } else {
+      selected.delete(columnId);
+    }
+    if (selected.size === 0) return;
+    const allColumnIds = activeTableSource.columns.map((column) => column.id);
+    const ordered = allColumnIds.filter((id) => selected.has(id));
+    updateTableSource(
+      activeTableSource.id,
+      ordered.length === allColumnIds.length ? undefined : ordered,
+    );
+  };
+  const updateSeriesOption = (
+    index: number,
+    option: "axisGroup" | "chartType",
+    value: ChartAxisGroup | ChartType | undefined,
+  ) => {
+    const specs = buildSeriesSpecs(activeViewModel);
+    const spec = { ...specs[index] };
+    if (!spec) return;
+    if (option === "axisGroup") {
+      spec.axisGroup = value === "secondary" ? "secondary" : undefined;
+    } else {
+      spec.chartType = value as ChartType | undefined;
+    }
+    specs[index] = spec;
+    dispatchSeriesSpecs(specs, currentCategoryRange());
+  };
+  const updateLegend = (patch: Partial<ChartLegendSpec>) => actions.updateSpec(
+    activeViewModel.objectId,
+    { legend: { ...activeViewModel.legend, ...patch } },
+  );
+  const updateDataLabelOptions = (patch: Partial<ChartDataLabelsSpec>) => actions.updateSpec(
+    activeViewModel.objectId,
+    { dataLabelOptions: { ...activeViewModel.dataLabelOptions, ...patch } },
+  );
+  const updateDataOptions = (patch: Partial<ChartDataOptions>) => actions.updateSpec(
+    activeViewModel.objectId,
+    { dataOptions: { ...activeViewModel.dataOptions, ...patch } },
+  );
+  const updatePrimaryValueAxis = (patch: Partial<ChartAxisSpec>) => actions.updateSpec(
+    activeViewModel.objectId,
+    {
+      axes: {
+        ...activeViewModel.axes,
+        primaryValue: {
+          ...activeViewModel.axes.primaryValue,
+          ...patch,
+        },
+      },
+    },
+  );
+  const updatePrimaryCategoryAxis = (patch: Partial<ChartAxisSpec>) => actions.updateSpec(
+    activeViewModel.objectId,
+    {
+      axes: {
+        ...activeViewModel.axes,
+        primaryCategory: {
+          ...activeViewModel.axes.primaryCategory,
+          ...patch,
+        },
+      },
+    },
+  );
+  const activePalettePreset = getChartPalettePresetId(activeViewModel.style.palette);
 
   return (
     <aside
@@ -606,23 +793,125 @@ export function ChartEditorPanel() {
           </select>
         </label>
 
-        <div className="flex flex-col gap-1.5">
+        <div className="flex flex-col gap-2">
           <span className="text-[12px] font-medium text-gray-700">
-            {t("chartEditor.dataRange")}
+            {t("chartEditor.dataSource")}
           </span>
-          <ChartRangeField
-            ariaLabel={t("chartEditor.dataRange")}
-            errorMessage={sourceEdit?.invalid ? t("chartEditor.invalidDataRange") : null}
-            hint={sourceEdit?.picking ? t("chartEditor.pickingHint") : null}
-            inputTestId="chart-editor-source-range-input"
-            invalid={Boolean(sourceEdit?.invalid)}
-            pickLabel={t("chartEditor.pickSourceRange")}
-            pickTestId="chart-editor-source-pick"
-            picking={Boolean(sourceEdit?.picking)}
-            value={sourceEdit?.text ?? activeViewModel.sourceRangeText}
-            doneLabel={t("chartEditor.donePicking")}
-            {...rangeFieldHandlers({ kind: "source" })}
-          />
+          <select
+            className="h-8 rounded-md border border-gray-300 bg-white px-2 text-[13px] text-gray-900 outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-600/20"
+            data-testid="chart-editor-source-kind-select"
+            value={activeViewModel.sourceKind ?? "range"}
+            onChange={(event) =>
+              changeSourceKind(event.target.value as ChartDataSource["kind"])}
+          >
+            <option value="range">{t("chartEditor.source.range")}</option>
+            <option
+              value="table"
+              disabled={activeViewModel.tableSourceOptions.length === 0}
+            >
+              {t("chartEditor.source.table")}
+            </option>
+            <option
+              value="namedRange"
+              disabled={activeViewModel.namedRangeSourceOptions.length === 0}
+            >
+              {t("chartEditor.source.namedRange")}
+            </option>
+          </select>
+          {activeViewModel.sourceKind === "table" ? (
+            <div className="flex flex-col gap-2 rounded-md border border-gray-200 bg-gray-50 p-2">
+              <label className="flex flex-col gap-1">
+                <span className="text-[11px] font-medium text-gray-600">
+                  {t("chartEditor.table")}
+                </span>
+                <select
+                  className="h-8 rounded-md border border-gray-300 bg-white px-2 text-[12px] text-gray-900 outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-600/20"
+                  data-testid="chart-editor-source-table-select"
+                  value={activeViewModel.sourceTableId ?? ""}
+                  onChange={(event) => updateTableSource(event.target.value, undefined, false)}
+                >
+                  {activeViewModel.tableSourceOptions.map((option) => (
+                    <option key={option.id} value={option.id}>
+                      {option.name} · {option.sheetName}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              {activeTableSource ? (
+                <fieldset className="flex flex-col gap-1">
+                  <legend className="mb-0.5 text-[11px] font-medium text-gray-600">
+                    {t("chartEditor.tableColumns")}
+                  </legend>
+                  {activeTableSource.columns.map((column) => (
+                    <label
+                      key={column.id}
+                      className="flex items-center justify-between gap-2 text-[12px] text-gray-700"
+                    >
+                      <span className="truncate">{column.name}</span>
+                      <input
+                        type="checkbox"
+                        className="h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-600"
+                        data-testid={`chart-editor-source-table-column-${column.id}`}
+                        checked={activeViewModel.sourceTableColumnIds.includes(column.id)}
+                        onChange={(event) => toggleTableColumn(column.id, event.target.checked)}
+                      />
+                    </label>
+                  ))}
+                </fieldset>
+              ) : null}
+              {activeTableSource?.showTotals ? (
+                <ChartOptionToggle
+                  checked={activeViewModel.sourceIncludeTotals}
+                  label={t("chartEditor.includeTotals")}
+                  testId="chart-editor-source-table-totals"
+                  onChange={(checked) => updateTableSource(
+                    activeTableSource.id,
+                    activeViewModel.sourceTableColumnIds.length
+                      === activeTableSource.columns.length
+                      ? undefined
+                      : [...activeViewModel.sourceTableColumnIds],
+                    checked,
+                  )}
+                />
+              ) : null}
+            </div>
+          ) : activeViewModel.sourceKind === "namedRange" ? (
+            <label className="flex flex-col gap-1">
+              <span className="text-[11px] font-medium text-gray-600">
+                {t("chartEditor.namedRange")}
+              </span>
+              <select
+                className="h-8 rounded-md border border-gray-300 bg-white px-2 text-[12px] text-gray-900 outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-600/20"
+                data-testid="chart-editor-source-named-range-select"
+                value={activeViewModel.sourceNamedRangeName ?? ""}
+                onChange={(event) => updateSource({
+                  kind: "namedRange",
+                  name: event.target.value,
+                  orientation: sourceOrientation,
+                })}
+              >
+                {activeViewModel.namedRangeSourceOptions.map((option) => (
+                  <option key={option.name} value={option.name}>
+                    {option.name} · {option.sheetName}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ) : (
+            <ChartRangeField
+              ariaLabel={t("chartEditor.dataRange")}
+              errorMessage={sourceEdit?.invalid ? t("chartEditor.invalidDataRange") : null}
+              hint={sourceEdit?.picking ? t("chartEditor.pickingHint") : null}
+              inputTestId="chart-editor-source-range-input"
+              invalid={Boolean(sourceEdit?.invalid)}
+              pickLabel={t("chartEditor.pickSourceRange")}
+              pickTestId="chart-editor-source-pick"
+              picking={Boolean(sourceEdit?.picking)}
+              value={sourceEdit?.text ?? activeViewModel.sourceRangeText}
+              doneLabel={t("chartEditor.donePicking")}
+              {...rangeFieldHandlers({ kind: "source" })}
+            />
+          )}
         </div>
 
         <section className="flex flex-col gap-2" aria-label={t("chartEditor.sourceOrientation")}>
@@ -725,6 +1014,10 @@ export function ChartEditorPanel() {
                   removable={activeViewModel.series.length > 1}
                   series={series}
                   viewModel={activeViewModel}
+                  onAxisGroupChange={(axisGroup) =>
+                    updateSeriesOption(index, "axisGroup", axisGroup)}
+                  onChartTypeChange={(chartType) =>
+                    updateSeriesOption(index, "chartType", chartType)}
                   onColorChange={actions.setSeriesColor}
                   onCommitName={(text) => commitSeriesName(index, text)}
                   onEscapeName={() => setNameDraft(null)}
@@ -875,6 +1168,12 @@ export function ChartEditorPanel() {
             {t("chartEditor.options")}
           </div>
           <ChartOptionToggle
+            checked={activeViewModel.showTitle}
+            label={t("chartEditor.showTitle")}
+            testId="chart-editor-title-toggle"
+            onChange={(checked) => setChartOption({ showTitle: checked })}
+          />
+          <ChartOptionToggle
             checked={activeViewModel.showLegend}
             label={t("chartEditor.legend")}
             testId="chart-editor-legend-toggle"
@@ -905,6 +1204,198 @@ export function ChartEditorPanel() {
             onChange={(checked) => setChartOption({ showValueAxis: checked })}
           />
         </section>
+
+        <ChartEditorDetails
+          label={t("chartEditor.legendAndLabels")}
+          testId="chart-editor-legend-label-options"
+        >
+          <label className="flex flex-col gap-1">
+            <span className="text-[11px] font-medium text-gray-600">
+              {t("chartEditor.legendPosition")}
+            </span>
+            <select
+              className="h-8 rounded-md border border-gray-300 bg-white px-2 text-[12px] text-gray-900 outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-600/20"
+              data-testid="chart-editor-legend-position"
+              value={activeViewModel.legend.position ?? "right"}
+              onChange={(event) => updateLegend({
+                position: event.target.value as ChartLegendSpec["position"],
+              })}
+            >
+              <option value="right">{t("chartEditor.position.right")}</option>
+              <option value="left">{t("chartEditor.position.left")}</option>
+              <option value="top">{t("chartEditor.position.top")}</option>
+              <option value="bottom">{t("chartEditor.position.bottom")}</option>
+              <option value="topRight">{t("chartEditor.position.topRight")}</option>
+            </select>
+          </label>
+          <ChartOptionToggle
+            checked={activeViewModel.legend.overlay ?? false}
+            label={t("chartEditor.overlay")}
+            testId="chart-editor-legend-overlay"
+            onChange={(checked) => updateLegend({ overlay: checked })}
+          />
+          <div className="border-t border-gray-200 pt-2">
+            <div className="mb-2 text-[11px] font-semibold text-gray-600">
+              {t("chartEditor.labelContents")}
+            </div>
+            <div className="flex flex-col gap-2">
+              <ChartOptionToggle
+                checked={activeViewModel.dataLabelOptions.showValue ?? true}
+                label={t("chartEditor.labelValue")}
+                testId="chart-editor-label-value"
+                onChange={(checked) => updateDataLabelOptions({ showValue: checked })}
+              />
+              <ChartOptionToggle
+                checked={activeViewModel.dataLabelOptions.showCategoryName ?? false}
+                label={t("chartEditor.labelCategory")}
+                testId="chart-editor-label-category"
+                onChange={(checked) => updateDataLabelOptions({ showCategoryName: checked })}
+              />
+              <ChartOptionToggle
+                checked={activeViewModel.dataLabelOptions.showSeriesName ?? false}
+                label={t("chartEditor.labelSeries")}
+                testId="chart-editor-label-series"
+                onChange={(checked) => updateDataLabelOptions({ showSeriesName: checked })}
+              />
+              <ChartOptionToggle
+                checked={activeViewModel.dataLabelOptions.showPercentage ?? false}
+                label={t("chartEditor.labelPercentage")}
+                testId="chart-editor-label-percentage"
+                onChange={(checked) => updateDataLabelOptions({ showPercentage: checked })}
+              />
+            </div>
+          </div>
+        </ChartEditorDetails>
+
+        <ChartEditorDetails
+          label={t("chartEditor.axisOptions")}
+          testId="chart-editor-axis-options"
+        >
+          <div className="grid grid-cols-2 gap-2">
+            <ChartOptionalNumberField
+              label={t("chartEditor.axisMinimum")}
+              testId="chart-editor-axis-minimum"
+              value={activeViewModel.axes.primaryValue?.minimum}
+              onCommit={(minimum) => updatePrimaryValueAxis({ minimum })}
+            />
+            <ChartOptionalNumberField
+              label={t("chartEditor.axisMaximum")}
+              testId="chart-editor-axis-maximum"
+              value={activeViewModel.axes.primaryValue?.maximum}
+              onCommit={(maximum) => updatePrimaryValueAxis({ maximum })}
+            />
+            <ChartOptionalNumberField
+              label={t("chartEditor.axisMajorUnit")}
+              min={0}
+              testId="chart-editor-axis-major-unit"
+              value={activeViewModel.axes.primaryValue?.majorUnit}
+              onCommit={(majorUnit) => updatePrimaryValueAxis({ majorUnit })}
+            />
+            <ChartOptionalNumberField
+              label={t("chartEditor.labelRotation")}
+              max={90}
+              min={-90}
+              testId="chart-editor-axis-label-rotation"
+              value={activeViewModel.axes.primaryCategory?.labelRotation}
+              onCommit={(labelRotation) => updatePrimaryCategoryAxis({ labelRotation })}
+            />
+          </div>
+          <label className="flex flex-col gap-1">
+            <span className="text-[11px] font-medium text-gray-600">
+              {t("chartEditor.numberFormat")}
+            </span>
+            <input
+              type="text"
+              className="h-8 rounded-md border border-gray-300 bg-white px-2 text-[12px] text-gray-900 outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-600/20"
+              data-testid="chart-editor-axis-number-format"
+              defaultValue={activeViewModel.axes.primaryValue?.numberFormat ?? ""}
+              key={activeViewModel.axes.primaryValue?.numberFormat ?? "automatic"}
+              placeholder={t("chartEditor.automatic")}
+              onBlur={(event) => updatePrimaryValueAxis({
+                numberFormat: event.target.value.trim() || undefined,
+              })}
+              onKeyDown={(event: ReactKeyboardEvent<HTMLInputElement>) => {
+                if (event.key === "Enter") event.currentTarget.blur();
+              }}
+            />
+          </label>
+          <ChartOptionToggle
+            checked={activeViewModel.axes.primaryValue?.logarithmic ?? false}
+            label={t("chartEditor.logarithmicScale")}
+            testId="chart-editor-axis-logarithmic"
+            onChange={(checked) => updatePrimaryValueAxis({ logarithmic: checked })}
+          />
+        </ChartEditorDetails>
+
+        <ChartEditorDetails
+          label={t("chartEditor.dataAndStyle")}
+          testId="chart-editor-data-style-options"
+        >
+          <label className="flex flex-col gap-1">
+            <span className="text-[11px] font-medium text-gray-600">
+              {t("chartEditor.blankCells")}
+            </span>
+            <select
+              className="h-8 rounded-md border border-gray-300 bg-white px-2 text-[12px] text-gray-900 outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-600/20"
+              data-testid="chart-editor-blank-cell-mode"
+              value={activeViewModel.dataOptions.blankCellMode ?? "gap"}
+              onChange={(event) => updateDataOptions({
+                blankCellMode: event.target.value as ChartBlankCellMode,
+              })}
+            >
+              <option value="gap">{t("chartEditor.blankCells.gap")}</option>
+              <option value="zero">{t("chartEditor.blankCells.zero")}</option>
+              <option value="connect">{t("chartEditor.blankCells.connect")}</option>
+            </select>
+          </label>
+          <ChartOptionToggle
+            checked={activeViewModel.dataOptions.includeHiddenRows ?? true}
+            label={t("chartEditor.includeHiddenRows")}
+            testId="chart-editor-include-hidden-rows"
+            onChange={(checked) => updateDataOptions({ includeHiddenRows: checked })}
+          />
+          <ChartOptionToggle
+            checked={activeViewModel.dataOptions.includeHiddenColumns ?? true}
+            label={t("chartEditor.includeHiddenColumns")}
+            testId="chart-editor-include-hidden-columns"
+            onChange={(checked) => updateDataOptions({ includeHiddenColumns: checked })}
+          />
+          <ChartOptionToggle
+            checked={activeViewModel.dataOptions.includeFilteredRows ?? true}
+            label={t("chartEditor.includeFilteredRows")}
+            testId="chart-editor-include-filtered-rows"
+            onChange={(checked) => updateDataOptions({ includeFilteredRows: checked })}
+          />
+          <label className="flex flex-col gap-1 border-t border-gray-200 pt-2">
+            <span className="text-[11px] font-medium text-gray-600">
+              {t("chartEditor.palette")}
+            </span>
+            <select
+              className="h-8 rounded-md border border-gray-300 bg-white px-2 text-[12px] text-gray-900 outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-600/20"
+              data-testid="chart-editor-palette"
+              value={activePalettePreset}
+              onChange={(event) => {
+                const preset = CHART_PALETTE_PRESETS.find(
+                  (candidate) => candidate.id === event.target.value,
+                );
+                actions.updateSpec(activeViewModel.objectId, {
+                  style: {
+                    ...activeViewModel.style,
+                    palette: preset?.colors ? [...preset.colors] : undefined,
+                  },
+                });
+              }}
+            >
+              <option value="default">{t("chartEditor.palette.default")}</option>
+              <option value="office">{t("chartEditor.palette.office")}</option>
+              <option value="earth">{t("chartEditor.palette.earth")}</option>
+              <option value="spectrum">{t("chartEditor.palette.spectrum")}</option>
+              {activePalettePreset === "custom" ? (
+                <option value="custom">{t("chartEditor.palette.custom")}</option>
+              ) : null}
+            </select>
+          </label>
+        </ChartEditorDetails>
       </div>
     </aside>
   );
@@ -935,6 +1426,83 @@ function ChartOptionToggle({
   );
 }
 
+function ChartEditorDetails({
+  children,
+  label,
+  testId,
+}: {
+  children: ReactNode;
+  label: string;
+  testId: string;
+}) {
+  return (
+    <details
+      className="group rounded-md border border-gray-200 bg-gray-50"
+      data-testid={testId}
+    >
+      <summary className="flex cursor-pointer list-none items-center justify-between px-2.5 py-2 text-[12px] font-medium text-gray-700">
+        <span>{label}</span>
+        <span className="text-gray-500 transition-transform group-open:rotate-90">
+          <ChevronRightIcon />
+        </span>
+      </summary>
+      <div className="flex flex-col gap-2.5 border-t border-gray-200 px-2.5 py-2.5">
+        {children}
+      </div>
+    </details>
+  );
+}
+
+function ChartOptionalNumberField({
+  label,
+  max,
+  min,
+  testId,
+  value,
+  onCommit,
+}: {
+  label: string;
+  max?: number;
+  min?: number;
+  testId: string;
+  value: number | undefined;
+  onCommit: (value: number | undefined) => void;
+}) {
+  const commit = (input: HTMLInputElement) => {
+    const text = input.value.trim();
+    if (!text) {
+      onCommit(undefined);
+      return;
+    }
+    const next = Number(text);
+    if (!Number.isFinite(next)) {
+      input.value = value === undefined ? "" : String(value);
+      return;
+    }
+    onCommit(next);
+  };
+
+  return (
+    <label className="flex min-w-0 flex-col gap-1">
+      <span className="truncate text-[11px] font-medium text-gray-600">{label}</span>
+      <input
+        key={value ?? "automatic"}
+        type="number"
+        className="h-8 min-w-0 rounded-md border border-gray-300 bg-white px-2 text-[12px] text-gray-900 outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-600/20"
+        data-testid={testId}
+        defaultValue={value}
+        max={max}
+        min={min}
+        step="any"
+        onBlur={(event) => commit(event.currentTarget)}
+        onKeyDown={(event: ReactKeyboardEvent<HTMLInputElement>) => {
+          if (event.key === "Enter") event.currentTarget.blur();
+        }}
+      />
+    </label>
+  );
+}
+
 function ChartSeriesRow({
   countMismatchHint,
   doneLabel,
@@ -950,6 +1518,8 @@ function ChartSeriesRow({
   removable,
   series,
   viewModel,
+  onAxisGroupChange,
+  onChartTypeChange,
   onColorChange,
   onCommitName,
   onEscapeName,
@@ -981,6 +1551,8 @@ function ChartSeriesRow({
   removable: boolean;
   series: SpreadsheetChartEditorSeriesReadModel;
   viewModel: SpreadsheetChartEditorReadModel;
+  onAxisGroupChange: (axisGroup: ChartAxisGroup) => void;
+  onChartTypeChange: (chartType: ChartType | undefined) => void;
   onColorChange: (objectId: string, seriesIndex: number, color: string | undefined) => boolean;
   onCommitName: (text: string) => void;
   onEscapeName: () => void;
@@ -993,8 +1565,14 @@ function ChartSeriesRow({
 }) {
   const { t } = useUiStrings();
   const valuesTarget: RangeEditTarget = { kind: "values", seriesIndex: index };
+  const xValuesTarget: RangeEditTarget = { kind: "xValues", seriesIndex: index };
+  const bubbleSizesTarget: RangeEditTarget = { kind: "bubbleSizes", seriesIndex: index };
   const nameTarget: RangeEditTarget = { kind: "nameCell", seriesIndex: index };
   const valuesEdit = rangeEdit && targetsEqual(rangeEdit.target, valuesTarget) ? rangeEdit : null;
+  const xValuesEdit = rangeEdit && targetsEqual(rangeEdit.target, xValuesTarget) ? rangeEdit : null;
+  const bubbleSizesEdit = rangeEdit && targetsEqual(rangeEdit.target, bubbleSizesTarget)
+    ? rangeEdit
+    : null;
   const nameCellEdit = rangeEdit && targetsEqual(rangeEdit.target, nameTarget) ? rangeEdit : null;
   const nameOverridden = Boolean(series.nameOverride) || series.nameSourceOverridden;
 
@@ -1047,6 +1625,32 @@ function ChartSeriesRow({
       </div>
       {expanded ? (
         <div className="flex flex-col gap-2.5 border-t border-gray-200 px-2 py-2">
+          <div className="flex items-center justify-end gap-0.5">
+            <ChartDataIconButton
+              disabled={isFirst}
+              label={t("chartEditor.moveSeriesUp", { series: series.name })}
+              onClick={() => onMove(-1)}
+              testId={`chart-editor-series-up-${index}`}
+            >
+              <MoveUpIcon />
+            </ChartDataIconButton>
+            <ChartDataIconButton
+              disabled={isLast}
+              label={t("chartEditor.moveSeriesDown", { series: series.name })}
+              onClick={() => onMove(1)}
+              testId={`chart-editor-series-down-${index}`}
+            >
+              <MoveDownIcon />
+            </ChartDataIconButton>
+            <ChartDataIconButton
+              disabled={!removable}
+              label={t("chartEditor.removeSeries", { series: series.name })}
+              onClick={onRemove}
+              testId={`chart-editor-series-remove-${index}`}
+            >
+              <DeleteIcon />
+            </ChartDataIconButton>
+          </div>
           <div className="flex flex-col gap-1">
             <div className="flex items-center justify-between gap-2">
               <span className="text-[11px] font-medium text-gray-600">
@@ -1118,31 +1722,79 @@ function ChartSeriesRow({
               {...rangeFieldHandlers(valuesTarget)}
             />
           </div>
-          <div className="flex items-center justify-end gap-0.5">
-            <ChartDataIconButton
-              disabled={isFirst}
-              label={t("chartEditor.moveSeriesUp", { series: series.name })}
-              onClick={() => onMove(-1)}
-              testId={`chart-editor-series-up-${index}`}
-            >
-              <MoveUpIcon />
-            </ChartDataIconButton>
-            <ChartDataIconButton
-              disabled={isLast}
-              label={t("chartEditor.moveSeriesDown", { series: series.name })}
-              onClick={() => onMove(1)}
-              testId={`chart-editor-series-down-${index}`}
-            >
-              <MoveDownIcon />
-            </ChartDataIconButton>
-            <ChartDataIconButton
-              disabled={!removable}
-              label={t("chartEditor.removeSeries", { series: series.name })}
-              onClick={onRemove}
-              testId={`chart-editor-series-remove-${index}`}
-            >
-              <DeleteIcon />
-            </ChartDataIconButton>
+          <div className="grid grid-cols-2 gap-2">
+            <label className="flex min-w-0 flex-col gap-1">
+              <span className="text-[11px] font-medium text-gray-600">
+                {t("chartEditor.seriesType")}
+              </span>
+              <select
+                className="h-8 min-w-0 rounded-md border border-gray-300 bg-white px-1.5 text-[11px] text-gray-900 outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-600/20"
+                data-testid={`chart-editor-series-type-${index}`}
+                value={series.chartTypeOverride ?? ""}
+                onChange={(event) => onChartTypeChange(
+                  event.target.value ? event.target.value as ChartType : undefined,
+                )}
+              >
+                <option value="">{t("chartEditor.inheritChartType")}</option>
+                {viewModel.chartTypes.map((chartType) => (
+                  <option key={chartType} value={chartType}>
+                    {getChartTypeLabel(t, chartType)}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="flex min-w-0 flex-col gap-1">
+              <span className="text-[11px] font-medium text-gray-600">
+                {t("chartEditor.axisGroup")}
+              </span>
+              <select
+                className="h-8 min-w-0 rounded-md border border-gray-300 bg-white px-1.5 text-[11px] text-gray-900 outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-600/20"
+                data-testid={`chart-editor-series-axis-${index}`}
+                value={series.axisGroup}
+                onChange={(event) => onAxisGroupChange(event.target.value as ChartAxisGroup)}
+              >
+                <option value="primary">{t("chartEditor.primaryAxis")}</option>
+                <option value="secondary">{t("chartEditor.secondaryAxis")}</option>
+              </select>
+            </label>
+          </div>
+          <div className="flex flex-col gap-1">
+            <span className="text-[11px] font-medium text-gray-600">
+              {t("chartEditor.seriesXValues")}
+            </span>
+            <ChartRangeField
+              ariaLabel={t("chartEditor.seriesXValues")}
+              errorMessage={xValuesEdit?.invalid ? invalidRangeMessage : null}
+              hint={xValuesEdit?.picking ? pickingHint : null}
+              inputTestId={`chart-editor-series-x-values-${index}`}
+              invalid={Boolean(xValuesEdit?.invalid)}
+              pickLabel={t("chartEditor.pickSeriesXValues", { series: series.name })}
+              pickTestId={`chart-editor-series-x-values-pick-${index}`}
+              picking={Boolean(xValuesEdit?.picking)}
+              placeholder={t("chartEditor.optionalRange")}
+              value={xValuesEdit?.text ?? series.xValuesRangeText}
+              doneLabel={doneLabel}
+              {...rangeFieldHandlers(xValuesTarget)}
+            />
+          </div>
+          <div className="flex flex-col gap-1">
+            <span className="text-[11px] font-medium text-gray-600">
+              {t("chartEditor.bubbleSizes")}
+            </span>
+            <ChartRangeField
+              ariaLabel={t("chartEditor.bubbleSizes")}
+              errorMessage={bubbleSizesEdit?.invalid ? invalidRangeMessage : null}
+              hint={bubbleSizesEdit?.picking ? pickingHint : null}
+              inputTestId={`chart-editor-series-bubble-sizes-${index}`}
+              invalid={Boolean(bubbleSizesEdit?.invalid)}
+              pickLabel={t("chartEditor.pickBubbleSizes", { series: series.name })}
+              pickTestId={`chart-editor-series-bubble-sizes-pick-${index}`}
+              picking={Boolean(bubbleSizesEdit?.picking)}
+              placeholder={t("chartEditor.optionalRange")}
+              value={bubbleSizesEdit?.text ?? series.bubbleSizeRangeText}
+              doneLabel={doneLabel}
+              {...rangeFieldHandlers(bubbleSizesTarget)}
+            />
           </div>
         </div>
       ) : null}
@@ -1339,6 +1991,10 @@ function getRangeEditTargetSheetId(
       return target.seriesIndex === "new"
         ? model.sourceSheetId
         : model.series[target.seriesIndex]?.valuesSheetId ?? null;
+    case "xValues":
+      return model.series[target.seriesIndex]?.xValuesSheetId ?? null;
+    case "bubbleSizes":
+      return model.series[target.seriesIndex]?.bubbleSizeSheetId ?? null;
     case "nameCell":
       return model.series[target.seriesIndex]?.nameSheetId ?? null;
   }
@@ -1358,6 +2014,8 @@ function getRangeEditTargetColor(
       return target.seriesIndex === "new"
         ? pending?.color ?? CHART_PRIMARY_HIGHLIGHT_COLOR
         : model.series[target.seriesIndex]?.color ?? CHART_PRIMARY_HIGHLIGHT_COLOR;
+    case "xValues":
+    case "bubbleSizes":
     case "nameCell":
       return model.series[target.seriesIndex]?.color ?? CHART_PRIMARY_HIGHLIGHT_COLOR;
   }
@@ -1399,6 +2057,18 @@ function buildChartHighlightRanges(
     if (valuesRange) {
       ranges.push({ color: series.color, range: valuesRange, sheetId: series.valuesSheetId });
     }
+    const xValuesRange = parseRange(series.xValuesRangeText);
+    if (xValuesRange) {
+      ranges.push({ color: series.color, range: xValuesRange, sheetId: series.xValuesSheetId });
+    }
+    const bubbleSizeRange = parseRange(series.bubbleSizeRangeText);
+    if (bubbleSizeRange) {
+      ranges.push({
+        color: series.color,
+        range: bubbleSizeRange,
+        sheetId: series.bubbleSizeSheetId,
+      });
+    }
   }
   if (ranges.length === 0 && model.sourceRange && model.sourceSheetId) {
     ranges.push({
@@ -1430,4 +2100,13 @@ function getChartTypeLabel(
     case "scatter":
       return t("chartEditor.chartType.scatter");
   }
+}
+
+function getChartPalettePresetId(palette: readonly string[] | undefined): string {
+  if (!palette || palette.length === 0) return "default";
+  return CHART_PALETTE_PRESETS.find((preset) => (
+    preset.colors
+    && preset.colors.length === palette.length
+    && preset.colors.every((color, index) => color === palette[index])
+  ))?.id ?? "custom";
 }

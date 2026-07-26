@@ -1,6 +1,6 @@
 # Charts Roadmap
 
-Generated: 2026-06-27
+Updated: 2026-07-26
 
 ## Scope
 
@@ -120,7 +120,7 @@ Current status:
 - Table sources use stable table and column ids, follow table renames, and expand with table rows.
 - Named-range sources resolve through the current named-range definition and structural edits.
 - Implemented explicit policies for hidden rows, hidden columns, filtered rows, and blank cells.
-- The existing editor still exposes rectangular range editing only; table/named-range source pickers remain follow-up UI work.
+- The chart editor exposes range, table, and named-range source pickers, including stable table-column selection and totals-row policy.
 
 Deliverables:
 
@@ -153,6 +153,14 @@ Domain foundation implemented:
 - Per-series chart type and primary/secondary axis assignment.
 - Structured axis, legend, title, data-label, chart-area, plot-area, line, fill, marker, and palette specifications.
 - Backward-compatible legacy title/visibility/color fields remain normalized and persisted.
+- The chart editor exposes the durable source choices, independent series ranges, combo/axis assignment, basic value-axis bounds, category-axis settings, legend/data-label settings, data policies, and palette presets.
+- Rendering consumes explicit value-axis min/max/major unit, explicit scatter X values, blank-cell policy, hidden/filtered-row policy, title visibility, and chart palettes.
+
+Still open in this milestone:
+
+- Render secondary axes and mixed per-series chart types as true combo charts.
+- Apply legend position/overlay, category-label rotation, axis number formats, logarithmic axes, and the full data-label content model in the chart renderer.
+- Add richer per-series fill, line, marker, and style editing rather than only type, axis, references, and color.
 
 Deliverables:
 

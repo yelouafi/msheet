@@ -9167,6 +9167,112 @@ describe("Spreadsheet DOM interactions", () => {
     });
   });
 
+  it("edits durable chart sources and advanced chart options", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+
+    act(() => {
+      setCellInput(0, 0, "Month");
+      setCellInput(0, 1, "Cost");
+      setCellInput(0, 2, "Revenue");
+      setCellInput(1, 0, "Jan");
+      setCellInput(1, 1, "4");
+      setCellInput(1, 2, "10");
+      setCellInput(2, 0, "Feb");
+      setCellInput(2, 1, "6");
+      setCellInput(2, 2, "15");
+      setCellInput(1, 3, "100");
+      setCellInput(2, 3, "250");
+      setCellInput(1, 4, "5");
+      setCellInput(2, 4, "8");
+      setSelection({ row: 0, col: 0 }, { row: 2, col: 2 });
+      expect(defineNamedRange("ChartData")).toBe(true);
+      expect(createTableFromReference("A1:C3", true).ok).toBe(true);
+      setSelection({ row: 0, col: 0 }, { row: 2, col: 2 });
+    });
+
+    await user.click(within(container).getByRole("button", { name: "Insert chart" }));
+    const panel = await within(container).findByTestId("chart-editor-panel");
+    const sourceKind = within(panel).getByTestId("chart-editor-source-kind-select");
+    const table = Object.values(getSpreadsheetStoreDebugSnapshot().tables)[0]!;
+
+    await user.selectOptions(sourceKind, "table");
+    await waitFor(() => {
+      expect(getSpreadsheetStoreDebugSnapshot().sheetObjects["sheet-object-1"]?.chart?.source)
+        .toMatchObject({ kind: "table", tableId: table.id });
+      expect(within(panel).getByTestId("chart-editor-source-table-select")).toBeTruthy();
+    });
+
+    await user.click(
+      within(panel).getByTestId(`chart-editor-source-table-column-${table.columns[1]!.id}`),
+    );
+    await waitFor(() => {
+      expect(getSpreadsheetStoreDebugSnapshot().sheetObjects["sheet-object-1"]?.chart?.source)
+        .toMatchObject({
+          columnIds: [table.columns[0]!.id, table.columns[2]!.id],
+          kind: "table",
+        });
+    });
+
+    await user.selectOptions(sourceKind, "namedRange");
+    await waitFor(() => {
+      expect(getSpreadsheetStoreDebugSnapshot().sheetObjects["sheet-object-1"]?.chart?.source)
+        .toMatchObject({
+          kind: "namedRange",
+          name: "ChartData",
+        });
+    });
+
+    await user.click(within(panel).getByTestId("chart-editor-series-toggle-0"));
+    await user.selectOptions(within(panel).getByTestId("chart-editor-series-type-0"), "line");
+    await user.selectOptions(within(panel).getByTestId("chart-editor-series-axis-0"), "secondary");
+    const xValuesInput = within(panel).getByTestId("chart-editor-series-x-values-0");
+    await user.type(xValuesInput, "D2:D3{Enter}");
+    const bubbleSizesInput = within(panel).getByTestId("chart-editor-series-bubble-sizes-0");
+    await user.type(bubbleSizesInput, "E2:E3{Enter}");
+
+    await waitFor(() => {
+      expect(getSpreadsheetStoreDebugSnapshot().sheetObjects["sheet-object-1"]?.chart?.series?.[0])
+        .toMatchObject({
+          axisGroup: "secondary",
+          bubbleSizeSource: {
+            range: { start: { row: 1, col: 4 }, end: { row: 2, col: 4 } },
+          },
+          chartType: "line",
+          xValuesSource: {
+            range: { start: { row: 1, col: 3 }, end: { row: 2, col: 3 } },
+          },
+        });
+    });
+
+    await user.click(within(panel).getByText("Axis options"));
+    const minimumInput = within(panel).getByTestId("chart-editor-axis-minimum");
+    await user.type(minimumInput, "0");
+    fireEvent.blur(minimumInput);
+    const maximumInput = within(panel).getByTestId("chart-editor-axis-maximum");
+    await user.type(maximumInput, "20");
+    fireEvent.blur(maximumInput);
+
+    await user.click(within(panel).getByText("Data & style"));
+    await user.selectOptions(within(panel).getByTestId("chart-editor-blank-cell-mode"), "connect");
+    await user.click(within(panel).getByTestId("chart-editor-include-hidden-rows"));
+    await user.selectOptions(within(panel).getByTestId("chart-editor-palette"), "office");
+
+    await waitFor(() => {
+      expect(getSpreadsheetStoreDebugSnapshot().sheetObjects["sheet-object-1"]?.chart)
+        .toMatchObject({
+          axes: { primaryValue: { maximum: 20, minimum: 0 } },
+          dataOptions: {
+            blankCellMode: "connect",
+            includeHiddenRows: false,
+          },
+          style: {
+            palette: ["#4472c4", "#ed7d31", "#a5a5a5", "#ffc000", "#5b9bd5", "#70ad47"],
+          },
+        });
+    });
+  });
+
   it("accepts series value ranges longer than the category count and hints about the mismatch", async () => {
     const user = userEvent.setup();
     const { container } = render(<Spreadsheet />);
