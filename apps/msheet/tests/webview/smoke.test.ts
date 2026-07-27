@@ -49,6 +49,26 @@ async function setTextInputByTestId(
   })()`);
 }
 
+async function setRangeInputByTestId(
+  view: Bun.WebView,
+  testId: string,
+  value: string,
+): Promise<void> {
+  await view.evaluate(`(() => {
+    const testId = ${JSON.stringify(testId)};
+    const value = ${JSON.stringify(value)};
+    const input = document.querySelector(\`[data-testid="\${testId}"]\`);
+    if (!(input instanceof HTMLInputElement) || input.type !== "range") {
+      throw new Error(\`Missing range input \${testId}\`);
+    }
+
+    input.focus();
+    const descriptor = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value");
+    descriptor?.set?.call(input, value);
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  })()`);
+}
+
 async function setSelectValueByTestId(
   view: Bun.WebView,
   testId: string,
@@ -1524,11 +1544,15 @@ test("inserts and manages chart sheet objects in a real browser", async () => {
       "January actual revenue with a deliberately long name fill color",
     );
     await setColorInputByTestId(view, "chart-series-fill-color-more-input-0", "#ff8800");
-    await setTextInputByTestId(view, "chart-editor-series-fill-transparency-0", "35");
+    await setRangeInputByTestId(view, "chart-editor-series-fill-transparency-0", "35");
     await waitForExpression(
       view,
-      `String(JSON.parse(localStorage.getItem('msheet-data') ?? '{}').sheetObjects?.['sheet-object-1']?.chart?.series?.[0]?.style?.fill?.transparency ?? '')`,
-      "0.35",
+      `JSON.stringify({
+        type: document.querySelector('[data-testid="chart-editor-series-fill-transparency-0"]')?.getAttribute('type'),
+        value: document.querySelector('[data-testid="chart-editor-series-fill-transparency-0-value"]')?.textContent,
+        transparency: JSON.parse(localStorage.getItem('msheet-data') ?? '{}').sheetObjects?.['sheet-object-1']?.chart?.series?.[0]?.style?.fill?.transparency,
+      })`,
+      JSON.stringify({ type: "range", value: "35%", transparency: 0.35 }),
     );
     await clickButtonByLabel(
       view,
@@ -1537,7 +1561,7 @@ test("inserts and manages chart sheet objects in a real browser", async () => {
     await setColorInputByTestId(view, "chart-series-line-color-more-input-0", "#7c3aed");
     await setTextInputByTestId(view, "chart-editor-series-line-width-0", "4");
     await setSelectValueByTestId(view, "chart-editor-series-line-dash-0", "dashDot");
-    await setTextInputByTestId(view, "chart-editor-series-line-transparency-0", "25");
+    await setRangeInputByTestId(view, "chart-editor-series-line-transparency-0", "25");
     await setSelectValueByTestId(view, "chart-editor-series-marker-shape-0", "diamond");
     await setTextInputByTestId(view, "chart-editor-series-marker-size-0", "14");
     await clickButtonByLabel(

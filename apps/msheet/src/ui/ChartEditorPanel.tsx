@@ -2171,11 +2171,10 @@ function ChartSeriesRow({
                 onChange={(color) => updateFill({ ...series.style?.fill, color })}
                 onRememberCustomColor={onRememberCustomColor}
               />
-              <ChartSeriesStyleNumberField
+              <ChartSeriesStyleSliderField
                 label={t("chartEditor.fillTransparency")}
                 max={100}
                 min={0}
-                suffix="%"
                 testId={`chart-editor-series-fill-transparency-${index}`}
                 value={Math.round((series.style?.fill?.transparency ?? 0) * 100)}
                 onChange={(value) => updateFill({
@@ -2223,11 +2222,10 @@ function ChartSeriesRow({
                   ))}
                 </select>
               </label>
-              <ChartSeriesStyleNumberField
+              <ChartSeriesStyleSliderField
                 label={t("chartEditor.lineTransparency")}
                 max={100}
                 min={0}
-                suffix="%"
                 testId={`chart-editor-series-line-transparency-${index}`}
                 value={Math.round((series.style?.line?.transparency ?? 0) * 100)}
                 onChange={(value) => updateLine({
@@ -2427,6 +2425,53 @@ function ChartSeriesStyleNumberField({
         />
         {suffix ? <span className="text-[10px] text-gray-500">{suffix}</span> : null}
       </div>
+    </label>
+  );
+}
+
+function ChartSeriesStyleSliderField({
+  label,
+  max,
+  min,
+  step = 1,
+  testId,
+  value,
+  onChange,
+}: {
+  label: string;
+  max: number;
+  min: number;
+  step?: number;
+  testId: string;
+  value: number;
+  onChange: (value: number) => void;
+}) {
+  return (
+    <label className="flex min-w-0 flex-col gap-1">
+      <span className="text-[10px] font-medium text-gray-600">{label}</span>
+      <span className="flex min-w-0 items-center gap-2">
+        <input
+          type="range"
+          aria-valuetext={`${value}%`}
+          className="h-7 min-w-0 flex-1 cursor-pointer accent-blue-600"
+          data-testid={testId}
+          max={max}
+          min={min}
+          step={step}
+          value={value}
+          onChange={(event) => {
+            const parsed = Number(event.target.value);
+            if (!Number.isFinite(parsed)) return;
+            onChange(Math.min(max, Math.max(min, parsed)));
+          }}
+        />
+        <output
+          className="w-8 shrink-0 text-right text-[10px] tabular-nums text-gray-500"
+          data-testid={`${testId}-value`}
+        >
+          {value}%
+        </output>
+      </span>
     </label>
   );
 }

@@ -8776,7 +8776,13 @@ describe("Spreadsheet DOM interactions", () => {
     fireEvent.change(within(container).getByTestId("chart-series-fill-color-more-input-0"), {
       target: { value: "#ff8800" },
     });
-    fireEvent.change(within(panel).getByTestId("chart-editor-series-fill-transparency-0"), {
+    const fillTransparency = within(panel)
+      .getByTestId("chart-editor-series-fill-transparency-0") as HTMLInputElement;
+    expect(fillTransparency.type).toBe("range");
+    expect(
+      within(panel).getByTestId("chart-editor-series-fill-transparency-0-value"),
+    ).toHaveProperty("textContent", "0%");
+    fireEvent.change(fillTransparency, {
       target: { value: "35" },
     });
     await user.click(within(panel).getByRole("button", { name: "Sales line color" }));
@@ -8790,7 +8796,10 @@ describe("Spreadsheet DOM interactions", () => {
       within(panel).getByTestId("chart-editor-series-line-dash-0"),
       "dashDot",
     );
-    fireEvent.change(within(panel).getByTestId("chart-editor-series-line-transparency-0"), {
+    const lineTransparency = within(panel)
+      .getByTestId("chart-editor-series-line-transparency-0") as HTMLInputElement;
+    expect(lineTransparency.type).toBe("range");
+    fireEvent.change(lineTransparency, {
       target: { value: "25" },
     });
     await user.selectOptions(
@@ -8832,6 +8841,12 @@ describe("Spreadsheet DOM interactions", () => {
       expect(bar.style.backgroundColor).toBe("rgba(255, 136, 0, 0.65)");
       expect(bar.style.opacity).toBe("");
       expect(bar.style.borderColor).toBe("rgba(124, 58, 237, 0.75)");
+      expect(
+        within(panel).getByTestId("chart-editor-series-fill-transparency-0-value"),
+      ).toHaveProperty("textContent", "35%");
+      expect(
+        within(panel).getByTestId("chart-editor-series-line-transparency-0-value"),
+      ).toHaveProperty("textContent", "25%");
     });
 
     await user.selectOptions(
