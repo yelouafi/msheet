@@ -75,6 +75,7 @@ describe("chart render read model", () => {
           color: "#4285f4",
           columnLeftRatio: 0.5862,
           columnWidthRatio: 0.1476,
+          dataLabelText: "20",
           direction: "positive",
           heightRatio: 1,
           leftRatio: 0,
@@ -93,6 +94,7 @@ describe("chart render read model", () => {
           color: "#34a853",
           columnLeftRatio: 0.7662,
           columnWidthRatio: 0.1476,
+          dataLabelText: "",
           direction: "blank",
           heightRatio: 0,
           leftRatio: 0,
@@ -247,6 +249,15 @@ describe("chart render read model", () => {
       fallbackTitle: "Chart 1",
     });
     expect(defaults).toMatchObject({
+      dataLabelOptions: {
+        position: "auto",
+        separator: ", ",
+        showCategoryName: false,
+        showLegendKey: false,
+        showPercentage: false,
+        showSeriesName: false,
+        showValue: true,
+      },
       dataLabels: false,
       showCategoryAxis: true,
       showGridlines: true,
@@ -273,6 +284,75 @@ describe("chart render read model", () => {
       throw new Error("Expected column chart render model");
     }
     expect(configured.columnGroups[0]?.bars[0]?.valueLabel).toBe("10");
+  });
+
+  it("composes formatted data-label content with the configured separator", () => {
+    const model = createChartRenderReadModel({
+      chart: {
+        dataLabelOptions: {
+          numberFormat: "$0.0",
+          position: "insideEnd",
+          separator: "\n",
+          showCategoryName: true,
+          showLegendKey: true,
+          showSeriesName: true,
+          showValue: true,
+        },
+        dataLabels: true,
+      },
+      data: {
+        categories: ["Jan"],
+        series: [{ name: "Sales", values: [10] }],
+        source,
+      },
+      fallbackTitle: "Chart 1",
+    });
+
+    expect(model.dataLabelOptions).toEqual({
+      numberFormat: "$0.0",
+      position: "insideEnd",
+      separator: "\n",
+      showCategoryName: true,
+      showLegendKey: true,
+      showPercentage: false,
+      showSeriesName: true,
+      showValue: true,
+    });
+    expect(model.kind === "column" ? model.columnGroups[0]?.bars[0]?.dataLabelText : null)
+      .toBe("Sales\nJan\n$10.0");
+  });
+
+  it("formats pie percentages and derives outside callout geometry", () => {
+    const model = createChartRenderReadModel({
+      chart: {
+        dataLabelOptions: {
+          numberFormat: "0.0%",
+          position: "callout",
+          separator: " · ",
+          showCategoryName: true,
+          showPercentage: true,
+          showValue: false,
+        },
+        dataLabels: true,
+        type: "pie",
+      },
+      data: {
+        categories: ["North", "South"],
+        series: [{ name: "Sales", values: [1, 2] }],
+        source,
+      },
+      fallbackTitle: "Chart 1",
+    });
+
+    if (model.kind !== "pie") {
+      throw new Error("Expected pie chart render model");
+    }
+    expect(model.slices[0]).toMatchObject({
+      dataLabelText: "North · 33.3%",
+      labelAlign: "left",
+    });
+    expect(model.slices[0]?.labelXRatio).toBeGreaterThan(0.5);
+    expect(model.slices[0]?.leaderLine).toContain("M ");
   });
 
   it("derives bar and line render variants from the same resolved data", () => {

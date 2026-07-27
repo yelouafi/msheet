@@ -14,6 +14,7 @@ export {
   type ChartColumnRenderReadModel,
   type ChartComboRenderReadModel,
   type ChartDoughnutRenderReadModel,
+  type ChartDataLabelOptionsReadModel,
   type ChartEmptyReason,
   type ChartLegendItemReadModel,
   type ChartLegendReadModel,

@@ -1314,8 +1314,72 @@ export function ChartEditorPanel() {
                 testId="chart-editor-label-percentage"
                 onChange={(checked) => updateDataLabelOptions({ showPercentage: checked })}
               />
+              <ChartOptionToggle
+                checked={activeViewModel.dataLabelOptions.showLegendKey ?? false}
+                label={t("chartEditor.labelLegendKey")}
+                testId="chart-editor-label-legend-key"
+                onChange={(checked) => updateDataLabelOptions({ showLegendKey: checked })}
+              />
             </div>
           </div>
+          <label className="flex flex-col gap-1">
+            <span className="text-[11px] font-medium text-gray-600">
+              {t("chartEditor.labelPosition")}
+            </span>
+            <select
+              className="h-8 rounded-md border border-gray-300 bg-white px-2 text-[12px] text-gray-900 outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-600/20"
+              data-testid="chart-editor-label-position"
+              value={activeViewModel.dataLabelOptions.position ?? "auto"}
+              onChange={(event) => updateDataLabelOptions({
+                position: event.target.value as ChartDataLabelsSpec["position"],
+              })}
+            >
+              <option value="auto">{t("chartEditor.labelPosition.auto")}</option>
+              <option value="bestFit">{t("chartEditor.labelPosition.bestFit")}</option>
+              <option value="callout">{t("chartEditor.labelPosition.callout")}</option>
+              <option value="center">{t("chartEditor.labelPosition.center")}</option>
+              <option value="insideBase">{t("chartEditor.labelPosition.insideBase")}</option>
+              <option value="insideEnd">{t("chartEditor.labelPosition.insideEnd")}</option>
+              <option value="outsideEnd">{t("chartEditor.labelPosition.outsideEnd")}</option>
+            </select>
+          </label>
+          <label className="flex flex-col gap-1">
+            <span className="text-[11px] font-medium text-gray-600">
+              {t("chartEditor.labelSeparator")}
+            </span>
+            <input
+              type="text"
+              className="h-8 rounded-md border border-gray-300 bg-white px-2 text-[12px] text-gray-900 outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-600/20"
+              data-testid="chart-editor-label-separator"
+              defaultValue={(activeViewModel.dataLabelOptions.separator ?? ", ").replace(/\n/g, "\\n")}
+              key={activeViewModel.dataLabelOptions.separator ?? "default-separator"}
+              onBlur={(event) => updateDataLabelOptions({
+                separator: event.target.value.replace(/\\n/g, "\n"),
+              })}
+              onKeyDown={(event: ReactKeyboardEvent<HTMLInputElement>) => {
+                if (event.key === "Enter") event.currentTarget.blur();
+              }}
+            />
+          </label>
+          <label className="flex flex-col gap-1">
+            <span className="text-[11px] font-medium text-gray-600">
+              {t("chartEditor.labelNumberFormat")}
+            </span>
+            <input
+              type="text"
+              className="h-8 rounded-md border border-gray-300 bg-white px-2 text-[12px] text-gray-900 outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-600/20"
+              data-testid="chart-editor-label-number-format"
+              defaultValue={activeViewModel.dataLabelOptions.numberFormat ?? ""}
+              key={activeViewModel.dataLabelOptions.numberFormat ?? "automatic"}
+              placeholder={t("chartEditor.automatic")}
+              onBlur={(event) => updateDataLabelOptions({
+                numberFormat: event.target.value.trim() || undefined,
+              })}
+              onKeyDown={(event: ReactKeyboardEvent<HTMLInputElement>) => {
+                if (event.key === "Enter") event.currentTarget.blur();
+              }}
+            />
+          </label>
         </ChartEditorDetails>
 
         <ChartEditorDetails

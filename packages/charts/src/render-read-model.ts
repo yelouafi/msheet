@@ -4,6 +4,7 @@ import type {
   ChartAxisGroup,
   ChartAxisSpec,
   ChartBlankCellMode,
+  ChartDataLabelsSpec,
   ChartLegendSpec,
   ChartSeriesStyle,
   ChartSheetObjectSpec,
@@ -22,6 +23,7 @@ export const SUPPORTED_CHART_RENDER_TYPES = [
 ] as const satisfies readonly ChartType[];
 
 const DOUGHNUT_INNER_RADIUS_RATIO = 0.58;
+const CIRCULAR_DATA_LABEL_VIEWBOX_RADIUS = 1.28;
 
 export const DEFAULT_CHART_SERIES_COLORS = [
   "#4285f4",
@@ -124,6 +126,17 @@ export interface ChartLegendReadModel {
   position: NonNullable<ChartLegendSpec["position"]>;
 }
 
+export interface ChartDataLabelOptionsReadModel {
+  numberFormat?: string;
+  position: NonNullable<ChartDataLabelsSpec["position"]>;
+  separator: string;
+  showCategoryName: boolean;
+  showLegendKey: boolean;
+  showPercentage: boolean;
+  showSeriesName: boolean;
+  showValue: boolean;
+}
+
 export interface ChartColumnBarReadModel {
   axisGroup: ChartAxisGroup;
   categoryIndex: number;
@@ -131,6 +144,7 @@ export interface ChartColumnBarReadModel {
   color: string;
   columnLeftRatio: number;
   columnWidthRatio: number;
+  dataLabelText: string;
   direction: ChartValueDirection;
   heightRatio: number;
   leftRatio: number;
@@ -152,6 +166,7 @@ export interface ChartColumnGroupReadModel {
 export interface ChartLinePointReadModel {
   categoryIndex: number;
   categoryName: string;
+  dataLabelText: string;
   value: number | null;
   valueLabel: string;
   xRatio: number;
@@ -177,9 +192,14 @@ export interface ChartPieSliceReadModel {
   categoryIndex: number;
   categoryName: string;
   color: string;
+  dataLabelText: string;
   endRatio: number;
   labelX: number;
+  labelXRatio: number;
   labelY: number;
+  labelYRatio: number;
+  labelAlign: "center" | "left" | "right";
+  leaderLine?: string;
   path: string;
   percentage: number;
   percentageLabel: string;
@@ -208,6 +228,7 @@ export interface ChartRenderReadModelBase {
   categories: readonly string[];
   categoryAxis: ChartCategoryAxisReadModel;
   chartType: ChartType;
+  dataLabelOptions: ChartDataLabelOptionsReadModel;
   dataLabels: boolean;
   emptyReason?: ChartEmptyReason;
   legend: ChartLegendReadModel;
@@ -296,6 +317,13 @@ export interface ChartRenderReadModelInput {
   formatValue?: (value: number) => string;
 }
 
+interface ChartDataLabelDatum {
+  categoryName: string;
+  percentage?: number;
+  seriesName: string;
+  value: number;
+}
+
 export function createChartRenderReadModel({
   chart,
   data,
@@ -313,6 +341,23 @@ export function createChartRenderReadModel({
     position: spec.legend?.position ?? "right",
   };
   const formatLabel = formatValue ?? formatAxisTickLabel;
+  const dataLabelOptions = createDataLabelOptions(spec.dataLabelOptions);
+  const formatDataLabelValue = dataLabelOptions.numberFormat
+    ? (value: number) => formatAxisValue?.(value, dataLabelOptions.numberFormat!)
+      ?? formatNumericForDisplay(
+        { kind: "number", value },
+        dataLabelOptions.numberFormat,
+      )
+    : formatLabel;
+  const formatDataLabelPercentage = dataLabelOptions.numberFormat
+    ? formatDataLabelValue
+    : (value: number) => `${Number((value * 100).toFixed(1))}%`;
+  const formatDataLabel = (datum: ChartDataLabelDatum) => createDataLabelText(
+    datum,
+    dataLabelOptions,
+    formatDataLabelValue,
+    formatDataLabelPercentage,
+  );
   const createAxisFormatter = (
     axis: ChartAxisSpec | undefined,
     fallback: (value: number) => string,
@@ -400,6 +445,8 @@ export function createChartRenderReadModel({
         spec.categoryStyles,
         spec.style?.palette,
         formatLabel,
+        dataLabelOptions.position,
+        formatDataLabel,
       )
     : [];
   const commonEmptyReason = getEmptyReason(data, categories, series);
@@ -428,6 +475,7 @@ export function createChartRenderReadModel({
     categories,
     categoryAxis,
     chartType,
+    dataLabelOptions,
     dataLabels: spec.dataLabels ?? false,
     emptyReason: renderEmptyReason,
     legend,
@@ -457,6 +505,7 @@ export function createChartRenderReadModel({
           formatLabel,
           spec.axes?.secondaryCategory,
           createAxisFormatter(spec.axes?.secondaryCategory, formatAxisTickLabel),
+          formatDataLabel,
         )
       : null;
     return {
@@ -470,6 +519,7 @@ export function createChartRenderReadModel({
               getSeriesValueAxis,
               getSeriesCategoryAxis,
               formatLabel,
+              formatDataLabel,
               blankCellMode,
             ),
             blankCellMode,
@@ -480,6 +530,7 @@ export function createChartRenderReadModel({
         getSeriesValueAxis,
         getSeriesCategoryAxis,
         formatLabel,
+        formatDataLabel,
       ),
       columnGroups: createBarGroups(
         categories,
@@ -487,6 +538,7 @@ export function createChartRenderReadModel({
         getSeriesValueAxis,
         getSeriesCategoryAxis,
         formatLabel,
+        formatDataLabel,
       ),
       kind: "combo",
       lineSeries: chartType === "bar"
@@ -496,6 +548,7 @@ export function createChartRenderReadModel({
             getSeriesValueAxis,
             getSeriesCategoryAxis,
             formatLabel,
+            formatDataLabel,
             blankCellMode,
           )
         : createLineSeries(
@@ -504,6 +557,7 @@ export function createChartRenderReadModel({
             getSeriesValueAxis,
             getSeriesCategoryAxis,
             formatLabel,
+            formatDataLabel,
             blankCellMode,
           ),
       orientation: chartType === "bar" ? "horizontal" : "vertical",
@@ -524,6 +578,7 @@ export function createChartRenderReadModel({
           () => valueAxis,
           () => categoryAxis,
           formatLabel,
+          formatDataLabel,
         ),
         kind: "bar",
       };
@@ -537,6 +592,7 @@ export function createChartRenderReadModel({
           () => valueAxis,
           undefined,
           formatLabel,
+          formatDataLabel,
           blankCellMode,
         ),
       };
@@ -550,6 +606,7 @@ export function createChartRenderReadModel({
             () => valueAxis,
             undefined,
             formatLabel,
+            formatDataLabel,
             blankCellMode,
           ),
           blankCellMode,
@@ -577,6 +634,7 @@ export function createChartRenderReadModel({
         formatLabel,
         spec.axes?.primaryCategory,
         createAxisFormatter(spec.axes?.primaryCategory, formatAxisTickLabel),
+        formatDataLabel,
       );
       return {
         ...baseModel,
@@ -594,6 +652,7 @@ export function createChartRenderReadModel({
           () => valueAxis,
           () => categoryAxis,
           formatLabel,
+          formatDataLabel,
         ),
         kind: "column",
       };
@@ -634,6 +693,37 @@ export function getChartCategoryColor(
 
 export function isSupportedChartRenderType(type: ChartType): boolean {
   return SUPPORTED_CHART_RENDER_TYPES.includes(type as (typeof SUPPORTED_CHART_RENDER_TYPES)[number]);
+}
+
+function createDataLabelOptions(
+  options: ChartDataLabelsSpec | undefined,
+): ChartDataLabelOptionsReadModel {
+  return {
+    ...(options?.numberFormat ? { numberFormat: options.numberFormat } : {}),
+    position: options?.position ?? "auto",
+    separator: options?.separator ?? ", ",
+    showCategoryName: options?.showCategoryName ?? false,
+    showLegendKey: options?.showLegendKey ?? false,
+    showPercentage: options?.showPercentage ?? false,
+    showSeriesName: options?.showSeriesName ?? false,
+    showValue: options?.showValue ?? true,
+  };
+}
+
+function createDataLabelText(
+  datum: ChartDataLabelDatum,
+  options: ChartDataLabelOptionsReadModel,
+  formatValue: (value: number) => string,
+  formatPercentage: (value: number) => string,
+): string {
+  const parts: string[] = [];
+  if (options.showSeriesName) parts.push(datum.seriesName);
+  if (options.showCategoryName) parts.push(datum.categoryName);
+  if (options.showValue) parts.push(formatValue(datum.value));
+  if (options.showPercentage && datum.percentage !== undefined) {
+    parts.push(formatPercentage(datum.percentage));
+  }
+  return parts.join(options.separator);
 }
 
 function getEmptyReason(
@@ -862,6 +952,7 @@ function createBarGroups(
   getValueAxis: (series: ChartSeriesReadModel) => ChartValueAxisReadModel,
   getCategoryAxis: (series: ChartSeriesReadModel) => ChartCategoryAxisReadModel,
   formatLabel: (value: number) => string,
+  formatDataLabel: (datum: ChartDataLabelDatum) => string,
 ): ChartColumnGroupReadModel[] {
   const categoryWidthRatio = 1 / Math.max(1, categories.length);
   const groupWidthRatio = categoryWidthRatio * 0.72;
@@ -897,6 +988,11 @@ function createBarGroups(
           + (seriesSlotWidthRatio - columnWidthRatio) / 2
         ),
         columnWidthRatio: normalizeTickValue(columnWidthRatio),
+        dataLabelText: value === null ? "" : formatDataLabel({
+          categoryName,
+          seriesName: item.name,
+          value,
+        }),
         direction: getValueDirection(value, valueAxis.baseline),
         heightRatio,
         leftRatio: Math.min(valueRatio, valueAxis.baselineXRatio),
@@ -920,6 +1016,7 @@ function createLineSeries(
   getValueAxis: (series: ChartSeriesReadModel) => ChartValueAxisReadModel,
   getCategoryAxis: ((series: ChartSeriesReadModel) => ChartCategoryAxisReadModel) | undefined,
   formatLabel: (value: number) => string,
+  formatDataLabel: (datum: ChartDataLabelDatum) => string,
   blankCellMode: ChartBlankCellMode,
 ): ChartLineSeriesReadModel[] {
   const denominator = Math.max(1, categories.length - 1);
@@ -931,6 +1028,11 @@ function createLineSeries(
       return {
         categoryIndex,
         categoryName,
+        dataLabelText: value === null ? "" : formatDataLabel({
+          categoryName,
+          seriesName: item.name,
+          value,
+        }),
         value,
         valueLabel: value === null ? "" : formatLabel(value),
         xRatio: categoryAxis
@@ -960,6 +1062,7 @@ function createHorizontalLineSeries(
   getValueAxis: (series: ChartSeriesReadModel) => ChartValueAxisReadModel,
   getCategoryAxis: (series: ChartSeriesReadModel) => ChartCategoryAxisReadModel,
   formatLabel: (value: number) => string,
+  formatDataLabel: (datum: ChartDataLabelDatum) => string,
   blankCellMode: ChartBlankCellMode,
 ): ChartLineSeriesReadModel[] {
   return series.map((item): ChartLineSeriesReadModel => {
@@ -970,6 +1073,11 @@ function createHorizontalLineSeries(
       return {
         categoryIndex,
         categoryName,
+        dataLabelText: value === null ? "" : formatDataLabel({
+          categoryName,
+          seriesName: item.name,
+          value,
+        }),
         value,
         valueLabel: value === null ? "" : formatLabel(value),
         xRatio: value === null
@@ -1068,6 +1176,8 @@ function createPieSlices(
   categoryStyles: readonly (ChartSeriesStyle | undefined)[] | undefined,
   palette: readonly string[] | undefined,
   formatLabel: (value: number) => string,
+  dataLabelPosition: ChartDataLabelOptionsReadModel["position"],
+  formatDataLabel: (datum: ChartDataLabelDatum) => string,
 ): ChartPieSliceReadModel[] {
   const item = series[0];
   if (!item) return [];
@@ -1087,15 +1197,34 @@ function createPieSlices(
     const percentage = entry.magnitude / total;
     const endRatio = sliceIndex === values.length - 1 ? 1 : startRatio + percentage;
     const middleRatio = startRatio + percentage / 2;
-    const labelRadius = innerRadius > 0 ? (1 + innerRadius) / 2 : 0.64;
+    const labelRadius = getCircularDataLabelRadius(innerRadius, dataLabelPosition);
     const labelPoint = getCircularPoint(labelRadius, middleRatio);
+    const labelXRatio = (labelPoint.x + CIRCULAR_DATA_LABEL_VIEWBOX_RADIUS)
+      / (CIRCULAR_DATA_LABEL_VIEWBOX_RADIUS * 2);
+    const labelYRatio = (labelPoint.y + CIRCULAR_DATA_LABEL_VIEWBOX_RADIUS)
+      / (CIRCULAR_DATA_LABEL_VIEWBOX_RADIUS * 2);
+    const outside = dataLabelPosition === "outsideEnd" || dataLabelPosition === "callout";
+    const labelAlign: ChartPieSliceReadModel["labelAlign"] = outside
+      ? labelPoint.x < -0.08 ? "right" : labelPoint.x > 0.08 ? "left" : "center"
+      : "center";
+    const leaderLineStart = outside ? getCircularPoint(0.92, middleRatio) : null;
+    const leaderLineEnd = outside ? getCircularPoint(1.08, middleRatio) : null;
     const slice = {
       categoryIndex: entry.categoryIndex,
       categoryName: entry.categoryName,
       color: getChartCategoryColor(categoryStyles, entry.categoryIndex, palette),
       endRatio,
+      labelAlign,
       labelX: labelPoint.x,
+      labelXRatio,
       labelY: labelPoint.y,
+      labelYRatio,
+      ...(leaderLineStart && leaderLineEnd ? {
+        leaderLine: [
+          `M ${formatRatio(leaderLineStart.x)} ${formatRatio(leaderLineStart.y)}`,
+          `L ${formatRatio(leaderLineEnd.x)} ${formatRatio(leaderLineEnd.y)}`,
+        ].join(" "),
+      } : {}),
       path: createCircularSlicePath(startRatio, endRatio, innerRadius),
       percentage,
       percentageLabel: `${Number((percentage * 100).toFixed(1))}%`,
@@ -1103,6 +1232,12 @@ function createPieSlices(
       seriesName: item.name,
       startRatio,
       value: entry.value,
+      dataLabelText: formatDataLabel({
+        categoryName: entry.categoryName,
+        percentage,
+        seriesName: item.name,
+        value: entry.value,
+      }),
       valueLabel: formatLabel(entry.value),
     };
     startRatio = endRatio;
@@ -1162,6 +1297,28 @@ function createCircularSlicePath(
   ].join(" ");
 }
 
+function getCircularDataLabelRadius(
+  innerRadius: number,
+  position: ChartDataLabelOptionsReadModel["position"],
+): number {
+  switch (position) {
+    case "outsideEnd":
+      return 1.04;
+    case "callout":
+      return 0.98;
+    case "center":
+      return innerRadius > 0 ? (1 + innerRadius) / 2 : 0.56;
+    case "insideBase":
+      return innerRadius > 0 ? innerRadius + 0.1 : 0.28;
+    case "insideEnd":
+      return 0.82;
+    case "auto":
+    case "bestFit":
+    default:
+      return innerRadius > 0 ? (1 + innerRadius) / 2 : 0.64;
+  }
+}
+
 function getCircularPoint(radius: number, ratio: number): { x: number; y: number } {
   const angle = ratio * Math.PI * 2 - Math.PI / 2;
   return {
@@ -1177,6 +1334,7 @@ function createScatterSeries(
   formatLabel: (value: number) => string,
   xAxisSpec?: ChartAxisSpec,
   formatXAxisLabel: (value: number) => string = formatAxisTickLabel,
+  formatDataLabel: (datum: ChartDataLabelDatum) => string = ({ value }) => formatLabel(value),
 ): { series: ChartScatterSeriesReadModel[]; xAxis: ChartValueAxisReadModel } {
   const parsedCategories = categories.map((category) => parseFiniteNumber(category));
   const useCategoryValues = parsedCategories.every((value) => value !== null);
@@ -1204,6 +1362,11 @@ function createScatterSeries(
         return {
           categoryIndex,
           categoryName,
+          dataLabelText: value === null ? "" : formatDataLabel({
+            categoryName,
+            seriesName: item.name,
+            value,
+          }),
           value,
           valueLabel: value === null ? "" : formatLabel(value),
           xLabel: useCategoryValues ? categoryName : String(categoryIndex + 1),

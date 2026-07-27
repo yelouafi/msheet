@@ -380,6 +380,17 @@ export type UiMessageKey =
   | "chartEditor.labelCategory"
   | "chartEditor.labelSeries"
   | "chartEditor.labelPercentage"
+  | "chartEditor.labelLegendKey"
+  | "chartEditor.labelPosition"
+  | "chartEditor.labelPosition.auto"
+  | "chartEditor.labelPosition.bestFit"
+  | "chartEditor.labelPosition.callout"
+  | "chartEditor.labelPosition.center"
+  | "chartEditor.labelPosition.insideBase"
+  | "chartEditor.labelPosition.insideEnd"
+  | "chartEditor.labelPosition.outsideEnd"
+  | "chartEditor.labelSeparator"
+  | "chartEditor.labelNumberFormat"
   | "chartEditor.axisOptions"
   | "chartEditor.axisMinimum"
   | "chartEditor.axisMaximum"
@@ -1068,6 +1079,17 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "chartEditor.labelCategory": "Category name",
     "chartEditor.labelSeries": "Series name",
     "chartEditor.labelPercentage": "Percentage",
+    "chartEditor.labelLegendKey": "Legend key",
+    "chartEditor.labelPosition": "Label position",
+    "chartEditor.labelPosition.auto": "Automatic",
+    "chartEditor.labelPosition.bestFit": "Best fit",
+    "chartEditor.labelPosition.callout": "Data callout",
+    "chartEditor.labelPosition.center": "Center",
+    "chartEditor.labelPosition.insideBase": "Inside base",
+    "chartEditor.labelPosition.insideEnd": "Inside end",
+    "chartEditor.labelPosition.outsideEnd": "Outside end",
+    "chartEditor.labelSeparator": "Separator (use \\n for a new line)",
+    "chartEditor.labelNumberFormat": "Label number format",
     "chartEditor.axisOptions": "Axis options",
     "chartEditor.axisMinimum": "Minimum",
     "chartEditor.axisMaximum": "Maximum",
@@ -1753,6 +1775,17 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "chartEditor.labelCategory": "Nom de catégorie",
     "chartEditor.labelSeries": "Nom de série",
     "chartEditor.labelPercentage": "Pourcentage",
+    "chartEditor.labelLegendKey": "Clé de légende",
+    "chartEditor.labelPosition": "Position des étiquettes",
+    "chartEditor.labelPosition.auto": "Automatique",
+    "chartEditor.labelPosition.bestFit": "Meilleur ajustement",
+    "chartEditor.labelPosition.callout": "Légende de données",
+    "chartEditor.labelPosition.center": "Centré",
+    "chartEditor.labelPosition.insideBase": "À l’intérieur de la base",
+    "chartEditor.labelPosition.insideEnd": "À l’intérieur de l’extrémité",
+    "chartEditor.labelPosition.outsideEnd": "À l’extérieur de l’extrémité",
+    "chartEditor.labelSeparator": "Séparateur (utilisez \\n pour une nouvelle ligne)",
+    "chartEditor.labelNumberFormat": "Format numérique des étiquettes",
     "chartEditor.axisOptions": "Options des axes",
     "chartEditor.axisMinimum": "Minimum",
     "chartEditor.axisMaximum": "Maximum",

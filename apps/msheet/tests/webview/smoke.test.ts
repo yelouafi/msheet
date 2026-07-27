@@ -67,6 +67,21 @@ async function setSelectValueByTestId(
   })()`);
 }
 
+async function clickCheckboxByTestId(
+  view: Bun.WebView,
+  testId: string,
+): Promise<void> {
+  await view.evaluate(`(() => {
+    const testId = ${JSON.stringify(testId)};
+    const input = document.querySelector(\`[data-testid="\${testId}"]\`);
+    if (!(input instanceof HTMLInputElement) || input.type !== "checkbox") {
+      throw new Error(\`Missing checkbox \${testId}\`);
+    }
+
+    input.click();
+  })()`);
+}
+
 async function releasePointer(view: Bun.WebView): Promise<void> {
   await view.evaluate(`document.dispatchEvent(new MouseEvent("mouseup", { bubbles: true }))`);
 }
@@ -1481,6 +1496,137 @@ test("inserts and manages chart sheet objects in a real browser", async () => {
       })()`,
       "true",
     );
+
+    // Data-label content, formatting, and positioning stay durable and render mechanically.
+    await clickCheckboxByTestId(view, "chart-editor-data-labels-toggle");
+    await waitForExpression(
+      view,
+      `String(JSON.parse(localStorage.getItem('msheet-data') ?? '{}').sheetObjects?.['sheet-object-1']?.chart?.dataLabels ?? false)`,
+      "true",
+    );
+    await clickCheckboxByTestId(view, "chart-editor-label-category");
+    await waitForExpression(
+      view,
+      `String(JSON.parse(localStorage.getItem('msheet-data') ?? '{}').sheetObjects?.['sheet-object-1']?.chart?.dataLabelOptions?.showCategoryName ?? false)`,
+      "true",
+    );
+    await clickCheckboxByTestId(view, "chart-editor-label-series");
+    await waitForExpression(
+      view,
+      `String(JSON.parse(localStorage.getItem('msheet-data') ?? '{}').sheetObjects?.['sheet-object-1']?.chart?.dataLabelOptions?.showSeriesName ?? false)`,
+      "true",
+    );
+    await clickCheckboxByTestId(view, "chart-editor-label-legend-key");
+    await waitForExpression(
+      view,
+      `String(JSON.parse(localStorage.getItem('msheet-data') ?? '{}').sheetObjects?.['sheet-object-1']?.chart?.dataLabelOptions?.showLegendKey ?? false)`,
+      "true",
+    );
+    await setSelectValueByTestId(view, "chart-editor-label-position", "insideEnd");
+    await waitForExpression(
+      view,
+      `JSON.parse(localStorage.getItem('msheet-data') ?? '{}').sheetObjects?.['sheet-object-1']?.chart?.dataLabelOptions?.position ?? ''`,
+      "insideEnd",
+    );
+    await setTextInputByTestId(view, "chart-editor-label-separator", "\\n");
+    await pressKey(view, "Enter");
+    await waitForExpression(
+      view,
+      `JSON.stringify(JSON.parse(localStorage.getItem('msheet-data') ?? '{}').sheetObjects?.['sheet-object-1']?.chart?.dataLabelOptions?.separator ?? '')`,
+      JSON.stringify("\n"),
+    );
+    await setTextInputByTestId(view, "chart-editor-label-number-format", "$0.0");
+    await pressKey(view, "Enter");
+    await waitForExpression(
+      view,
+      `JSON.parse(localStorage.getItem('msheet-data') ?? '{}').sheetObjects?.['sheet-object-1']?.chart?.dataLabelOptions?.numberFormat ?? ''`,
+      "$0.0",
+    );
+    await waitForExpression(
+      view,
+      `document.querySelector('[data-testid="chart-data-label-sheet-object-1-0-0"]')?.getAttribute('data-label-text') ?? ''`,
+      "January actual revenue with a deliberately long name\nRevenue\n$10.0",
+    );
+    await waitForExpression(
+      view,
+      `(() => {
+        const label = document.querySelector('[data-testid="chart-data-label-sheet-object-1-0-0"]');
+        if (!(label instanceof HTMLElement)) return 'false';
+        return String(
+          label.getAttribute('data-position') === 'insideEnd'
+          && label.style.transform === 'translate(-100%, -50%)'
+          && !!label.querySelector('[data-testid="chart-data-label-sheet-object-1-0-0-legend-key"]')
+        );
+      })()`,
+      "true",
+    );
+
+    // Pie percentages use the same content model and expose callout leader geometry.
+    await setSelectValueByTestId(view, "chart-editor-type-select", "pie");
+    await waitForExpression(
+      view,
+      `document.querySelector('[data-testid="chart-render-sheet-object-1"]')?.getAttribute('data-chart-kind') ?? ''`,
+      "pie",
+    );
+    await clickCheckboxByTestId(view, "chart-editor-label-value");
+    await waitForExpression(
+      view,
+      `String(JSON.parse(localStorage.getItem('msheet-data') ?? '{}').sheetObjects?.['sheet-object-1']?.chart?.dataLabelOptions?.showValue ?? true)`,
+      "false",
+    );
+    await clickCheckboxByTestId(view, "chart-editor-label-series");
+    await waitForExpression(
+      view,
+      `String(JSON.parse(localStorage.getItem('msheet-data') ?? '{}').sheetObjects?.['sheet-object-1']?.chart?.dataLabelOptions?.showSeriesName ?? true)`,
+      "false",
+    );
+    await clickCheckboxByTestId(view, "chart-editor-label-percentage");
+    await waitForExpression(
+      view,
+      `String(JSON.parse(localStorage.getItem('msheet-data') ?? '{}').sheetObjects?.['sheet-object-1']?.chart?.dataLabelOptions?.showPercentage ?? false)`,
+      "true",
+    );
+    await setSelectValueByTestId(view, "chart-editor-label-position", "callout");
+    await waitForExpression(
+      view,
+      `JSON.parse(localStorage.getItem('msheet-data') ?? '{}').sheetObjects?.['sheet-object-1']?.chart?.dataLabelOptions?.position ?? ''`,
+      "callout",
+    );
+    await setTextInputByTestId(view, "chart-editor-label-separator", " · ");
+    await pressKey(view, "Enter");
+    await waitForExpression(
+      view,
+      `JSON.parse(localStorage.getItem('msheet-data') ?? '{}').sheetObjects?.['sheet-object-1']?.chart?.dataLabelOptions?.separator ?? ''`,
+      " · ",
+    );
+    await setTextInputByTestId(view, "chart-editor-label-number-format", "0.0%");
+    await pressKey(view, "Enter");
+    await waitForExpression(
+      view,
+      `document.querySelector('[data-testid="chart-data-label-sheet-object-1-0-0"]')?.getAttribute('data-label-text') ?? ''`,
+      "Revenue · 71.4%",
+    );
+    await waitForExpression(
+      view,
+      `(() => {
+        const chart = document.querySelector('[data-testid="chart-render-sheet-object-1"]');
+        const label = document.querySelector('[data-testid="chart-data-label-sheet-object-1-0-0"]');
+        const leader = document.querySelector('[data-testid="chart-data-label-leader-sheet-object-1-0-0"]');
+        if (!(chart instanceof HTMLElement) || !(label instanceof HTMLElement) || !leader) {
+          return 'false';
+        }
+        const chartRect = chart.getBoundingClientRect();
+        const labelRect = label.getBoundingClientRect();
+        return String(
+          label.getAttribute('data-position') === 'callout'
+          && labelRect.left >= chartRect.left
+          && labelRect.right <= chartRect.right
+          && labelRect.top >= chartRect.top
+          && labelRect.bottom <= chartRect.bottom
+        );
+      })()`,
+      "true",
+    );
     await view.evaluate(`(() => {
       const input = document.querySelector('[data-testid="chart-editor-legend-toggle"]');
       if (!(input instanceof HTMLInputElement)) {
@@ -1708,4 +1854,4 @@ test("inserts and manages chart sheet objects in a real browser", async () => {
       `Bun WebView chart objects test failed. Screenshot: ${screenshotPath}\n${error instanceof Error ? error.message : String(error)}`,
     );
   }
-}, 25_000);
+}, 30_000);

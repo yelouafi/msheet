@@ -9256,6 +9256,105 @@ describe("Spreadsheet DOM interactions", () => {
     }
   });
 
+  it("composes, formats, and positions chart data labels from the editor", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+
+    act(() => {
+      setCellInput(0, 0, "Month");
+      setCellInput(0, 1, "Sales");
+      setCellInput(0, 2, "Cost");
+      setCellInput(1, 0, "Jan");
+      setCellInput(1, 1, "10");
+      setCellInput(1, 2, "4");
+      setCellInput(2, 0, "Feb");
+      setCellInput(2, 1, "15");
+      setCellInput(2, 2, "6");
+      setSelection({ row: 0, col: 0 }, { row: 2, col: 2 });
+    });
+
+    await user.click(within(container).getByRole("button", { name: "Insert chart" }));
+    const panel = await within(container).findByTestId("chart-editor-panel");
+    await user.click(within(panel).getByTestId("chart-editor-data-labels-toggle"));
+    await user.click(within(panel).getByText("Legend & labels"));
+    await user.click(within(panel).getByTestId("chart-editor-label-category"));
+    await user.click(within(panel).getByTestId("chart-editor-label-series"));
+    await user.click(within(panel).getByTestId("chart-editor-label-legend-key"));
+    await user.selectOptions(
+      within(panel).getByTestId("chart-editor-label-position"),
+      "insideEnd",
+    );
+    const separator = within(panel).getByTestId("chart-editor-label-separator");
+    await user.clear(separator);
+    await user.type(separator, "\\n");
+    fireEvent.blur(separator);
+    const numberFormat = within(panel).getByTestId("chart-editor-label-number-format");
+    await user.type(numberFormat, "$0.0");
+    fireEvent.blur(numberFormat);
+
+    await waitFor(() => {
+      expect(getSpreadsheetStoreDebugSnapshot().sheetObjects["sheet-object-1"]?.chart)
+        .toMatchObject({
+          dataLabelOptions: {
+            numberFormat: "$0.0",
+            position: "insideEnd",
+            separator: "\n",
+            showCategoryName: true,
+            showLegendKey: true,
+            showSeriesName: true,
+          },
+          dataLabels: true,
+        });
+      const label = within(container).getByTestId("chart-data-label-sheet-object-1-0-0");
+      expect(label.getAttribute("data-label-text")).toBe("Sales\nJan\n$10.0");
+      expect(label.getAttribute("data-position")).toBe("insideEnd");
+      expect(label.style.transform).toBe("translate(-50%, 0)");
+      expect(within(label).getByTestId("chart-data-label-sheet-object-1-0-0-legend-key"))
+        .toBeTruthy();
+    });
+
+    await user.selectOptions(
+      within(panel).getByTestId("chart-editor-type-select"),
+      "pie",
+    );
+    await user.click(within(panel).getByTestId("chart-editor-label-value"));
+    await user.click(within(panel).getByTestId("chart-editor-label-series"));
+    await user.click(within(panel).getByTestId("chart-editor-label-percentage"));
+    await user.selectOptions(
+      within(panel).getByTestId("chart-editor-label-position"),
+      "callout",
+    );
+    const pieSeparator = within(panel).getByTestId("chart-editor-label-separator");
+    await user.clear(pieSeparator);
+    await user.type(pieSeparator, " · ");
+    fireEvent.blur(pieSeparator);
+    const percentageFormat = within(panel).getByTestId("chart-editor-label-number-format");
+    await user.clear(percentageFormat);
+    await user.type(percentageFormat, "0.0%");
+    fireEvent.blur(percentageFormat);
+
+    await waitFor(() => {
+      const label = within(container).getByTestId("chart-data-label-sheet-object-1-0-0");
+      expect(label.getAttribute("data-label-text")).toBe("Jan · 40.0%");
+      expect(label.getAttribute("data-position")).toBe("callout");
+      expect(within(container).getByTestId("chart-data-label-leader-sheet-object-1-0-0"))
+        .toBeTruthy();
+      expect(
+        getSpreadsheetStoreDebugSnapshot()
+          .sheetObjects["sheet-object-1"]?.chart?.dataLabelOptions,
+      ).toMatchObject({
+        numberFormat: "0.0%",
+        position: "callout",
+        separator: " · ",
+        showCategoryName: true,
+        showLegendKey: true,
+        showPercentage: true,
+        showSeriesName: false,
+        showValue: false,
+      });
+    });
+  });
+
   it("edits durable chart sources and advanced chart options", async () => {
     const user = userEvent.setup();
     const { container } = render(<Spreadsheet />);

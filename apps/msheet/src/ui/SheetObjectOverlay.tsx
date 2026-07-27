@@ -360,16 +360,19 @@ function ColumnChartContent({
                       }}
                       title={`${bar.seriesName} ${group.name}: ${bar.value ?? ""}`}
                     />
-                    {chart.dataLabels && bar.value !== null ? (
-                      <span
-                        className="pointer-events-none absolute left-1/2 z-20 -translate-x-1/2 whitespace-nowrap text-[9px] leading-none text-gray-700"
-                        data-testid={`chart-data-label-${objectId}-${bar.seriesIndex}-${group.categoryIndex}`}
-                        style={bar.direction === "negative"
-                          ? { top: `calc(${toPercent(bar.topRatio + bar.heightRatio)} + 2px)` }
-                          : { top: `calc(${toPercent(bar.topRatio)} - 11px)` }}
-                      >
-                        {bar.valueLabel}
-                      </span>
+                    {bar.value !== null ? (
+                      <ChartDataLabel
+                        chart={chart}
+                        color={bar.color}
+                        inside={isInsideDataLabelPosition(chart.dataLabelOptions.position)}
+                        style={getVerticalBarDataLabelStyle(
+                          bar,
+                          chart.dataLabelOptions.position,
+                          "50%",
+                        )}
+                        testId={`chart-data-label-${objectId}-${bar.seriesIndex}-${group.categoryIndex}`}
+                        text={bar.dataLabelText}
+                      />
                     ) : null}
                   </div>
                 ))}
@@ -674,53 +677,52 @@ function VerticalComboChartContent({
           {chart.dataLabels ? (
             <>
               {columnBars.map((bar) => bar.value === null ? null : (
-                <span
+                <ChartDataLabel
+                  chart={chart}
+                  color={bar.color}
+                  inside={isInsideDataLabelPosition(chart.dataLabelOptions.position)}
                   key={`bar:${bar.seriesIndex}:${bar.categoryIndex}`}
-                  className="pointer-events-none absolute z-20 whitespace-nowrap text-[9px] leading-none text-gray-700"
-                  data-testid={`chart-data-label-${objectId}-${bar.seriesIndex}-${bar.categoryIndex}`}
-                  style={{
-                    left: toPercent(bar.columnLeftRatio + bar.columnWidthRatio / 2),
-                    top: toPercent(bar.direction === "negative"
-                      ? bar.topRatio + bar.heightRatio
-                      : bar.topRatio),
-                    transform: bar.direction === "negative"
-                      ? "translate(-50%, 3px)"
-                      : "translate(-50%, -140%)",
-                  }}
-                >
-                  {bar.valueLabel}
-                </span>
+                  style={getVerticalBarDataLabelStyle(
+                    bar,
+                    chart.dataLabelOptions.position,
+                    toPercent(bar.columnLeftRatio + bar.columnWidthRatio / 2),
+                  )}
+                  testId={`chart-data-label-${objectId}-${bar.seriesIndex}-${bar.categoryIndex}`}
+                  text={bar.dataLabelText}
+                />
               ))}
               {[...chart.areaSeries, ...chart.lineSeries].map((series) => (
                 series.points.map((point) => point.value === null ? null : (
-                  <span
+                  <ChartDataLabel
+                    chart={chart}
+                    color={series.color}
+                    inside={chart.dataLabelOptions.position === "center"}
                     key={`point:${series.index}:${point.categoryIndex}`}
-                    className="pointer-events-none absolute z-20 whitespace-nowrap text-[9px] leading-none text-gray-700"
-                    data-testid={`chart-data-label-${objectId}-${series.index}-${point.categoryIndex}`}
-                    style={{
-                      left: toPercent(point.xRatio),
-                      top: toPercent(point.yRatio),
-                      transform: "translate(-50%, -140%)",
-                    }}
-                  >
-                    {point.valueLabel}
-                  </span>
+                    style={getPointDataLabelStyle(
+                      point.xRatio,
+                      point.yRatio,
+                      chart.dataLabelOptions.position,
+                    )}
+                    testId={`chart-data-label-${objectId}-${series.index}-${point.categoryIndex}`}
+                    text={point.dataLabelText}
+                  />
                 ))
               ))}
               {chart.scatterSeries.map((series) => (
                 series.points.map((point) => point.value === null ? null : (
-                  <span
+                  <ChartDataLabel
+                    chart={chart}
+                    color={series.color}
+                    inside={chart.dataLabelOptions.position === "center"}
                     key={`scatter-label:${series.index}:${point.categoryIndex}`}
-                    className="pointer-events-none absolute z-20 whitespace-nowrap text-[9px] leading-none text-gray-700"
-                    data-testid={`chart-data-label-${objectId}-${series.index}-${point.categoryIndex}`}
-                    style={{
-                      left: toPercent(point.xRatio),
-                      top: toPercent(point.yRatio),
-                      transform: "translate(-50%, -145%)",
-                    }}
-                  >
-                    {point.valueLabel}
-                  </span>
+                    style={getPointDataLabelStyle(
+                      point.xRatio,
+                      point.yRatio,
+                      chart.dataLabelOptions.position,
+                    )}
+                    testId={`chart-data-label-${objectId}-${series.index}-${point.categoryIndex}`}
+                    text={point.dataLabelText}
+                  />
                 ))
               ))}
             </>
@@ -901,37 +903,35 @@ function HorizontalComboChartContent({
           {chart.dataLabels ? (
             <>
               {horizontalBars.map((bar) => bar.value === null ? null : (
-                <span
+                <ChartDataLabel
+                  chart={chart}
+                  color={bar.color}
+                  inside={isInsideDataLabelPosition(chart.dataLabelOptions.position)}
                   key={`bar:${bar.seriesIndex}:${bar.categoryIndex}`}
-                  className="pointer-events-none absolute z-20 whitespace-nowrap text-[9px] leading-none text-gray-700"
-                  data-testid={`chart-data-label-${objectId}-${bar.seriesIndex}-${bar.categoryIndex}`}
-                  style={{
-                    left: toPercent(bar.direction === "negative"
-                      ? bar.leftRatio
-                      : bar.leftRatio + bar.widthRatio),
-                    top: toPercent(bar.columnLeftRatio + bar.columnWidthRatio / 2),
-                    transform: bar.direction === "negative"
-                      ? "translate(calc(-100% - 3px), -50%)"
-                      : "translate(3px, -50%)",
-                  }}
-                >
-                  {bar.valueLabel}
-                </span>
+                  style={getHorizontalBarDataLabelStyle(
+                    bar,
+                    chart.dataLabelOptions.position,
+                    toPercent(bar.columnLeftRatio + bar.columnWidthRatio / 2),
+                  )}
+                  testId={`chart-data-label-${objectId}-${bar.seriesIndex}-${bar.categoryIndex}`}
+                  text={bar.dataLabelText}
+                />
               ))}
               {chart.lineSeries.map((series) => (
                 series.points.map((point) => point.value === null ? null : (
-                  <span
+                  <ChartDataLabel
+                    chart={chart}
+                    color={series.color}
+                    inside={chart.dataLabelOptions.position === "center"}
                     key={`point:${series.index}:${point.categoryIndex}`}
-                    className="pointer-events-none absolute z-20 whitespace-nowrap text-[9px] leading-none text-gray-700"
-                    data-testid={`chart-data-label-${objectId}-${series.index}-${point.categoryIndex}`}
-                    style={{
-                      left: toPercent(point.xRatio),
-                      top: toPercent(point.yRatio),
-                      transform: "translate(-50%, -145%)",
-                    }}
-                  >
-                    {point.valueLabel}
-                  </span>
+                    style={getPointDataLabelStyle(
+                      point.xRatio,
+                      point.yRatio,
+                      chart.dataLabelOptions.position,
+                    )}
+                    testId={`chart-data-label-${objectId}-${series.index}-${point.categoryIndex}`}
+                    text={point.dataLabelText}
+                  />
                 ))
               ))}
             </>
@@ -1017,22 +1017,18 @@ function BarChartContent({
                       }}
                       title={`${bar.seriesName} ${group.name}: ${bar.value ?? ""}`}
                     />
-                    {chart.dataLabels && bar.value !== null ? (
-                      <span
-                        className="pointer-events-none absolute top-1/2 z-20 whitespace-nowrap text-[9px] leading-none text-gray-700"
-                        data-testid={`chart-data-label-${objectId}-${bar.seriesIndex}-${group.categoryIndex}`}
-                        style={bar.direction === "negative"
-                          ? {
-                              left: `calc(${toPercent(bar.leftRatio)} - 2px)`,
-                              transform: "translate(-100%, -50%)",
-                            }
-                          : {
-                              left: `calc(${toPercent(bar.leftRatio + bar.widthRatio)} + 2px)`,
-                              transform: "translateY(-50%)",
-                            }}
-                      >
-                        {bar.valueLabel}
-                      </span>
+                    {bar.value !== null ? (
+                      <ChartDataLabel
+                        chart={chart}
+                        color={bar.color}
+                        inside={isInsideDataLabelPosition(chart.dataLabelOptions.position)}
+                        style={getHorizontalBarDataLabelStyle(
+                          bar,
+                          chart.dataLabelOptions.position,
+                        )}
+                        testId={`chart-data-label-${objectId}-${bar.seriesIndex}-${group.categoryIndex}`}
+                        text={bar.dataLabelText}
+                      />
                     ) : null}
                   </div>
                 ))}
@@ -1128,18 +1124,19 @@ function LineChartContent({
             </svg>
             {chart.dataLabels ? chart.lineSeries.map((series) => (
               series.points.map((point) => point.value === null ? null : (
-                <span
+                <ChartDataLabel
+                  chart={chart}
+                  color={series.color}
+                  inside={chart.dataLabelOptions.position === "center"}
                   key={`${series.name}:${series.index}:${point.categoryIndex}`}
-                  className="pointer-events-none absolute z-20 whitespace-nowrap text-[9px] leading-none text-gray-700"
-                  data-testid={`chart-data-label-${objectId}-${series.index}-${point.categoryIndex}`}
-                  style={{
-                    left: toPercent(point.xRatio),
-                    top: toPercent(point.yRatio),
-                    transform: "translate(-50%, -140%)",
-                  }}
-                >
-                  {point.valueLabel}
-                </span>
+                  style={getPointDataLabelStyle(
+                    point.xRatio,
+                    point.yRatio,
+                    chart.dataLabelOptions.position,
+                  )}
+                  testId={`chart-data-label-${objectId}-${series.index}-${point.categoryIndex}`}
+                  text={point.dataLabelText}
+                />
               ))
             )) : null}
           </div>
@@ -1242,18 +1239,19 @@ function AreaChartContent({
           </svg>
           {chart.dataLabels ? chart.areaSeries.map((series) => (
             series.points.map((point) => point.value === null ? null : (
-              <span
+              <ChartDataLabel
+                chart={chart}
+                color={series.color}
+                inside={chart.dataLabelOptions.position === "center"}
                 key={`${series.name}:${series.index}:${point.categoryIndex}`}
-                className="pointer-events-none absolute z-20 whitespace-nowrap text-[9px] leading-none text-gray-700"
-                data-testid={`chart-data-label-${objectId}-${series.index}-${point.categoryIndex}`}
-                style={{
-                  left: toPercent(point.xRatio),
-                  top: toPercent(point.yRatio),
-                  transform: "translate(-50%, -140%)",
-                }}
-              >
-                {point.valueLabel}
-              </span>
+                style={getPointDataLabelStyle(
+                  point.xRatio,
+                  point.yRatio,
+                  chart.dataLabelOptions.position,
+                )}
+                testId={`chart-data-label-${objectId}-${series.index}-${point.categoryIndex}`}
+                text={point.dataLabelText}
+              />
             ))
           )) : null}
         </div>
@@ -1285,11 +1283,11 @@ function CircularChartContent({
     >
       <ChartTitle chart={chart} objectId={objectId} />
       <ChartLegendLayout chart={chart} objectId={objectId}>
-        <div className="flex min-h-0 flex-1 items-center justify-center py-2">
+        <div className="relative flex min-h-0 flex-1 items-center justify-center py-2">
           <svg
             className="h-full min-h-0 w-full"
             preserveAspectRatio="xMidYMid meet"
-            viewBox="-1.08 -1.08 2.16 2.16"
+            viewBox="-1.28 -1.28 2.56 2.56"
           >
             {chart.slices.map((slice) => (
               <g key={`${slice.seriesIndex}:${slice.categoryIndex}`}>
@@ -1304,24 +1302,38 @@ function CircularChartContent({
                   strokeLinejoin="round"
                   strokeWidth="0.018"
                 />
-                {chart.dataLabels ? (
-                  <text
-                    aria-hidden
-                    data-testid={`chart-data-label-${objectId}-${slice.seriesIndex}-${slice.categoryIndex}`}
-                    dominantBaseline="central"
-                    fill="#374151"
-                    fontSize="0.12"
-                    fontWeight="500"
-                    textAnchor="middle"
-                    x={slice.labelX}
-                    y={slice.labelY}
-                  >
-                    {slice.valueLabel}
-                  </text>
+                {slice.leaderLine && shouldRenderDataLabel(chart, slice.dataLabelText) ? (
+                  <path
+                    d={slice.leaderLine}
+                    data-testid={`chart-data-label-leader-${objectId}-${slice.seriesIndex}-${slice.categoryIndex}`}
+                    fill="none"
+                    stroke="#6b7280"
+                    strokeWidth="0.012"
+                    vectorEffect="non-scaling-stroke"
+                  />
                 ) : null}
               </g>
             ))}
           </svg>
+          {chart.slices.map((slice) => (
+            <ChartDataLabel
+              chart={chart}
+              color={slice.color}
+              inside={!slice.leaderLine}
+              key={`label:${slice.seriesIndex}:${slice.categoryIndex}`}
+              style={{
+                left: toPercent(slice.labelXRatio),
+                top: toPercent(slice.labelYRatio),
+                transform: slice.labelAlign === "left"
+                  ? "translate(0, -50%)"
+                  : slice.labelAlign === "right"
+                    ? "translate(-100%, -50%)"
+                    : "translate(-50%, -50%)",
+              }}
+              testId={`chart-data-label-${objectId}-${slice.seriesIndex}-${slice.categoryIndex}`}
+              text={slice.dataLabelText}
+            />
+          ))}
         </div>
       </ChartLegendLayout>
     </div>
@@ -1422,18 +1434,19 @@ function ScatterChartContent({
           </svg>
           {chart.dataLabels ? chart.scatterSeries.map((series) => (
             series.points.map((point) => point.value === null ? null : (
-              <span
+              <ChartDataLabel
+                chart={chart}
+                color={series.color}
+                inside={chart.dataLabelOptions.position === "center"}
                 key={`${series.name}:${series.index}:${point.categoryIndex}`}
-                className="pointer-events-none absolute z-20 whitespace-nowrap text-[9px] leading-none text-gray-700"
-                data-testid={`chart-data-label-${objectId}-${series.index}-${point.categoryIndex}`}
-                style={{
-                  left: toPercent(point.xRatio),
-                  top: toPercent(point.yRatio),
-                  transform: "translate(-50%, -145%)",
-                }}
-              >
-                {point.valueLabel}
-              </span>
+                style={getPointDataLabelStyle(
+                  point.xRatio,
+                  point.yRatio,
+                  chart.dataLabelOptions.position,
+                )}
+                testId={`chart-data-label-${objectId}-${series.index}-${point.categoryIndex}`}
+                text={point.dataLabelText}
+              />
             ))
           )) : null}
         </div>
@@ -1917,6 +1930,150 @@ function getHorizontalAxisLabelTransform(xRatio: number): string {
   if (xRatio <= 0) return "translateX(0)";
   if (xRatio >= 1) return "translateX(-100%)";
   return "translateX(-50%)";
+}
+
+interface ChartDataLabelProps {
+  chart: NonNullable<GridSheetObjectViewModel["chartRenderModel"]>;
+  color: string;
+  inside?: boolean;
+  style: CSSProperties;
+  testId: string;
+  text: string;
+}
+
+function ChartDataLabel({
+  chart,
+  color,
+  inside = false,
+  style,
+  testId,
+  text,
+}: ChartDataLabelProps) {
+  const showLegendKey = chart.dataLabelOptions.showLegendKey;
+  if (!shouldRenderDataLabel(chart, text)) return null;
+  const callout = chart.dataLabelOptions.position === "callout";
+  return (
+    <span
+      aria-label={text || undefined}
+      className={[
+        "pointer-events-none absolute z-20 flex max-w-[180px] items-center gap-1 text-[9px] leading-tight",
+        callout
+          ? "rounded border border-gray-200 bg-white/95 px-1 py-0.5 text-gray-700 shadow-sm"
+          : inside
+            ? "text-white drop-shadow-sm"
+            : "text-gray-700",
+      ].join(" ")}
+      data-label-text={text}
+      data-position={chart.dataLabelOptions.position}
+      data-show-legend-key={showLegendKey}
+      data-testid={testId}
+      style={style}
+      title={text || undefined}
+    >
+      {showLegendKey ? (
+        <span
+          className="h-2 w-2 shrink-0 rounded-[2px] border border-white/80"
+          data-testid={`${testId}-legend-key`}
+          style={{ backgroundColor: color }}
+        />
+      ) : null}
+      {text ? <span className="min-w-0 whitespace-pre-line">{text}</span> : null}
+    </span>
+  );
+}
+
+function shouldRenderDataLabel(
+  chart: NonNullable<GridSheetObjectViewModel["chartRenderModel"]>,
+  text: string,
+): boolean {
+  return chart.dataLabels && (Boolean(text) || chart.dataLabelOptions.showLegendKey);
+}
+
+function isInsideDataLabelPosition(
+  position: NonNullable<GridSheetObjectViewModel["chartRenderModel"]>["dataLabelOptions"]["position"],
+): boolean {
+  return position === "center" || position === "insideBase" || position === "insideEnd";
+}
+
+function getVerticalBarDataLabelStyle(
+  bar: {
+    direction: "blank" | "negative" | "positive" | "zero";
+    heightRatio: number;
+    topRatio: number;
+  },
+  position: NonNullable<GridSheetObjectViewModel["chartRenderModel"]>["dataLabelOptions"]["position"],
+  left: string,
+): CSSProperties {
+  const endRatio = bar.topRatio + bar.heightRatio;
+  if (position === "center") {
+    return {
+      left,
+      top: toPercent(bar.topRatio + bar.heightRatio / 2),
+      transform: "translate(-50%, -50%)",
+    };
+  }
+  if (position === "insideBase") {
+    return bar.direction === "negative"
+      ? { left, top: `calc(${toPercent(bar.topRatio)} + 2px)`, transform: "translate(-50%, 0)" }
+      : { left, top: `calc(${toPercent(endRatio)} - 2px)`, transform: "translate(-50%, -100%)" };
+  }
+  if (position === "insideEnd") {
+    return bar.direction === "negative"
+      ? { left, top: `calc(${toPercent(endRatio)} - 2px)`, transform: "translate(-50%, -100%)" }
+      : { left, top: `calc(${toPercent(bar.topRatio)} + 2px)`, transform: "translate(-50%, 0)" };
+  }
+  return bar.direction === "negative"
+    ? { left, top: `calc(${toPercent(endRatio)} + 2px)`, transform: "translate(-50%, 0)" }
+    : { left, top: `calc(${toPercent(bar.topRatio)} - 2px)`, transform: "translate(-50%, -100%)" };
+}
+
+function getHorizontalBarDataLabelStyle(
+  bar: {
+    direction: "blank" | "negative" | "positive" | "zero";
+    leftRatio: number;
+    widthRatio: number;
+  },
+  position: NonNullable<GridSheetObjectViewModel["chartRenderModel"]>["dataLabelOptions"]["position"],
+  top: string = "50%",
+): CSSProperties {
+  const endRatio = bar.leftRatio + bar.widthRatio;
+  if (position === "center") {
+    return {
+      left: toPercent(bar.leftRatio + bar.widthRatio / 2),
+      top,
+      transform: "translate(-50%, -50%)",
+    };
+  }
+  if (position === "insideBase") {
+    return bar.direction === "negative"
+      ? { left: `calc(${toPercent(endRatio)} - 2px)`, top, transform: "translate(-100%, -50%)" }
+      : { left: `calc(${toPercent(bar.leftRatio)} + 2px)`, top, transform: "translate(0, -50%)" };
+  }
+  if (position === "insideEnd") {
+    return bar.direction === "negative"
+      ? { left: `calc(${toPercent(bar.leftRatio)} + 2px)`, top, transform: "translate(0, -50%)" }
+      : { left: `calc(${toPercent(endRatio)} - 2px)`, top, transform: "translate(-100%, -50%)" };
+  }
+  return bar.direction === "negative"
+    ? { left: `calc(${toPercent(bar.leftRatio)} - 3px)`, top, transform: "translate(-100%, -50%)" }
+    : { left: `calc(${toPercent(endRatio)} + 3px)`, top, transform: "translate(0, -50%)" };
+}
+
+function getPointDataLabelStyle(
+  xRatio: number,
+  yRatio: number,
+  position: NonNullable<GridSheetObjectViewModel["chartRenderModel"]>["dataLabelOptions"]["position"],
+): CSSProperties {
+  const transform = position === "center"
+    ? "translate(-50%, -50%)"
+    : position === "insideBase"
+      ? "translate(-50%, 45%)"
+      : "translate(-50%, -145%)";
+  return {
+    left: toPercent(xRatio),
+    top: toPercent(yRatio),
+    transform,
+  };
 }
 
 function ChartLegendLayout({
