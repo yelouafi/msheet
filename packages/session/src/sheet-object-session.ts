@@ -318,6 +318,9 @@ export class SheetObjectSessionFacet implements SpreadsheetSheetObjectSessionApi
         chart: object.chart,
         data,
         fallbackTitle: object.name,
+        formatAxisValue: (value, numberFormat) => (
+          this.createDisplayFormatValueFormatter(numberFormat)(value)
+        ),
         formatValue: this.createChartValueFormatter(object, data),
       });
     }
@@ -344,6 +347,9 @@ export class SheetObjectSessionFacet implements SpreadsheetSheetObjectSessionApi
       chart: object.chart,
       data: chartData,
       fallbackTitle: object.name,
+      formatAxisValue: (value, numberFormat) => (
+        this.createDisplayFormatValueFormatter(numberFormat)(value)
+      ),
       formatValue: this.createChartValueFormatter(object, chartData),
     });
     const source = chartSpec.source?.kind === "range"

@@ -9268,6 +9268,14 @@ describe("Spreadsheet DOM interactions", () => {
       .getByTestId("chart-editor-secondary-axis-major-unit");
     await user.type(secondaryMajorUnitInput, "5");
     fireEvent.blur(secondaryMajorUnitInput);
+    const secondaryNumberFormat = within(panel)
+      .getByTestId("chart-editor-secondary-axis-number-format");
+    await user.type(secondaryNumberFormat, "0.0");
+    fireEvent.blur(secondaryNumberFormat);
+    await user.selectOptions(
+      within(panel).getByTestId("chart-editor-secondary-axis-crossing-mode"),
+      "maximum",
+    );
     await user.click(
       within(panel).getByTestId("chart-editor-secondary-category-axis-toggle"),
     );
@@ -9294,7 +9302,12 @@ describe("Spreadsheet DOM interactions", () => {
               position: "top",
               reverse: true,
             },
-            secondaryValue: { majorUnit: 5, maximum: 10 },
+            secondaryValue: {
+              crossesAt: "maximum",
+              majorUnit: 5,
+              maximum: 10,
+              numberFormat: "0.0",
+            },
           },
           dataOptions: {
             blankCellMode: "connect",
@@ -9308,6 +9321,16 @@ describe("Spreadsheet DOM interactions", () => {
         within(container)
           .getByTestId("chart-secondary-value-label-sheet-object-1-2")
           .getAttribute("data-value"),
+      ).toBe("10");
+      expect(
+        within(container)
+          .getByTestId("chart-secondary-value-label-sheet-object-1-2")
+          .textContent,
+      ).toBe("10.0");
+      expect(
+        within(container)
+          .getByTestId("chart-secondary-axis-crossing-sheet-object-1")
+          .getAttribute("data-crossing-value"),
       ).toBe("10");
       expect(
         within(container)
@@ -9437,6 +9460,129 @@ describe("Spreadsheet DOM interactions", () => {
           .getByTestId("chart-editor-series-type-0")
           .querySelector('option[value="scatter"]'),
       ).toBeNull();
+    });
+  });
+
+  it("renders formatted logarithmic axes and explicit crossing values", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+
+    act(() => {
+      setCellInput(0, 0, "X");
+      setCellInput(0, 1, "Y");
+      setCellInput(1, 0, "1");
+      setCellInput(1, 1, "2");
+      setCellInput(2, 0, "10");
+      setCellInput(2, 1, "5");
+      setCellInput(3, 0, "1000");
+      setCellInput(3, 1, "8");
+      setSelection({ row: 0, col: 0 }, { row: 3, col: 1 });
+    });
+
+    await user.click(within(container).getByRole("button", { name: "Insert chart" }));
+    const panel = await within(container).findByTestId("chart-editor-panel");
+    await user.click(within(panel).getByText("Axis options"));
+
+    const minimum = within(panel).getByTestId("chart-editor-axis-minimum");
+    await user.type(minimum, "1");
+    fireEvent.blur(minimum);
+    const maximum = within(panel).getByTestId("chart-editor-axis-maximum");
+    await user.type(maximum, "1000");
+    fireEvent.blur(maximum);
+    const numberFormat = within(panel).getByTestId("chart-editor-axis-number-format");
+    await user.type(numberFormat, "$0.0");
+    fireEvent.blur(numberFormat);
+    await user.click(within(panel).getByTestId("chart-editor-axis-logarithmic"));
+    const logBase = await within(panel).findByTestId("chart-editor-axis-log-base");
+    await user.type(logBase, "10");
+    fireEvent.blur(logBase);
+    await user.selectOptions(
+      within(panel).getByTestId("chart-editor-axis-crossing-mode"),
+      "custom",
+    );
+    const crossingValue = await within(panel)
+      .findByTestId("chart-editor-axis-crossing-value");
+    await user.clear(crossingValue);
+    await user.type(crossingValue, "10");
+    fireEvent.blur(crossingValue);
+
+    await waitFor(() => {
+      expect(getSpreadsheetStoreDebugSnapshot().sheetObjects["sheet-object-1"]?.chart?.axes)
+        .toMatchObject({
+          primaryValue: {
+            crossesAt: 10,
+            logarithmic: true,
+            logBase: 10,
+            maximum: 1000,
+            minimum: 1,
+            numberFormat: "$0.0",
+          },
+        });
+      expect(
+        within(container).getByTestId("chart-value-label-sheet-object-1-0").textContent,
+      ).toBe("$1.0");
+      const crossing = within(container).getByTestId("chart-axis-crossing-sheet-object-1");
+      expect(crossing.getAttribute("data-axis-scale")).toBe("logarithmic");
+      expect(crossing.getAttribute("data-crossing-value")).toBe("10");
+      expect(
+        within(container)
+          .getByTestId("chart-bar-sheet-object-1-0-0")
+          .getAttribute("data-direction"),
+      ).toBe("negative");
+    });
+
+    await user.selectOptions(
+      within(panel).getByTestId("chart-editor-type-select"),
+      "scatter",
+    );
+    const xMinimum = await within(panel).findByTestId("chart-editor-primary-x-axis-minimum");
+    await user.type(xMinimum, "1");
+    fireEvent.blur(xMinimum);
+    const xMaximum = within(panel).getByTestId("chart-editor-primary-x-axis-maximum");
+    await user.type(xMaximum, "1000");
+    fireEvent.blur(xMaximum);
+    const xNumberFormat = within(panel)
+      .getByTestId("chart-editor-primary-x-axis-number-format");
+    await user.type(xNumberFormat, "0.0");
+    fireEvent.blur(xNumberFormat);
+    await user.click(
+      within(panel).getByTestId("chart-editor-primary-x-axis-logarithmic"),
+    );
+    await user.selectOptions(
+      within(panel).getByTestId("chart-editor-primary-x-axis-crossing-mode"),
+      "custom",
+    );
+    const xCrossingValue = await within(panel)
+      .findByTestId("chart-editor-primary-x-axis-crossing-value");
+    await user.clear(xCrossingValue);
+    await user.type(xCrossingValue, "10");
+    fireEvent.blur(xCrossingValue);
+
+    await waitFor(() => {
+      expect(getSpreadsheetStoreDebugSnapshot().sheetObjects["sheet-object-1"]?.chart?.axes)
+        .toMatchObject({
+          primaryCategory: {
+            crossesAt: 10,
+            logarithmic: true,
+            maximum: 1000,
+            minimum: 1,
+            numberFormat: "0.0",
+          },
+        });
+      expect(
+        within(container).getByTestId("chart-category-label-sheet-object-1-0").textContent,
+      ).toBe("1.0");
+      const xCrossing = within(container)
+        .getByTestId("chart-x-axis-crossing-sheet-object-1");
+      expect(xCrossing.getAttribute("data-axis-scale")).toBe("logarithmic");
+      expect(xCrossing.getAttribute("data-crossing-value")).toBe("10");
+      expect(
+        Number(
+          within(container)
+            .getByTestId("chart-point-sheet-object-1-0-1")
+            .getAttribute("cx"),
+        ),
+      ).toBeCloseTo(1 / 3);
     });
   });
 

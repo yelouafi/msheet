@@ -388,6 +388,14 @@ export type UiMessageKey =
   | "chartEditor.numberFormat"
   | "chartEditor.automatic"
   | "chartEditor.logarithmicScale"
+  | "chartEditor.logarithmBase"
+  | "chartEditor.axisCrossing"
+  | "chartEditor.axisCrossing.auto"
+  | "chartEditor.axisCrossing.minimum"
+  | "chartEditor.axisCrossing.maximum"
+  | "chartEditor.axisCrossing.zero"
+  | "chartEditor.axisCrossing.custom"
+  | "chartEditor.axisCrossingValue"
   | "chartEditor.secondaryCategoryAxis"
   | "chartEditor.categoriesReverseOrder"
   | "chartEditor.dataAndStyle"
@@ -1068,6 +1076,14 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "chartEditor.numberFormat": "Number format",
     "chartEditor.automatic": "Automatic",
     "chartEditor.logarithmicScale": "Logarithmic scale",
+    "chartEditor.logarithmBase": "Logarithm base",
+    "chartEditor.axisCrossing": "Axis crosses at",
+    "chartEditor.axisCrossing.auto": "Automatic",
+    "chartEditor.axisCrossing.minimum": "Minimum",
+    "chartEditor.axisCrossing.maximum": "Maximum",
+    "chartEditor.axisCrossing.zero": "Zero",
+    "chartEditor.axisCrossing.custom": "Custom value",
+    "chartEditor.axisCrossingValue": "Crossing value",
     "chartEditor.secondaryCategoryAxis": "Secondary category axis",
     "chartEditor.categoriesReverseOrder": "Categories in reverse order",
     "chartEditor.dataAndStyle": "Data & style",
@@ -1745,6 +1761,14 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "chartEditor.numberFormat": "Format numérique",
     "chartEditor.automatic": "Automatique",
     "chartEditor.logarithmicScale": "Échelle logarithmique",
+    "chartEditor.logarithmBase": "Base logarithmique",
+    "chartEditor.axisCrossing": "Croisement de l’axe",
+    "chartEditor.axisCrossing.auto": "Automatique",
+    "chartEditor.axisCrossing.minimum": "Minimum",
+    "chartEditor.axisCrossing.maximum": "Maximum",
+    "chartEditor.axisCrossing.zero": "Zéro",
+    "chartEditor.axisCrossing.custom": "Valeur personnalisée",
+    "chartEditor.axisCrossingValue": "Valeur de croisement",
     "chartEditor.secondaryCategoryAxis": "Axe secondaire des catégories",
     "chartEditor.categoriesReverseOrder": "Catégories en ordre inverse",
     "chartEditor.dataAndStyle": "Données et style",

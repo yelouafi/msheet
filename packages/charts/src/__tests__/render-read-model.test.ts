@@ -496,6 +496,146 @@ describe("chart render read model", () => {
     });
   });
 
+  it("formats value-axis ticks and anchors columns at an explicit crossing value", () => {
+    const model = createChartRenderReadModel({
+      chart: {
+        axes: {
+          primaryValue: {
+            crossesAt: 25,
+            majorUnit: 25,
+            maximum: 100,
+            minimum: 0,
+            numberFormat: "$0.0",
+          },
+        },
+        type: "column",
+      },
+      data: {
+        categories: ["Jan"],
+        series: [{ name: "Revenue", values: [75] }],
+        source,
+      },
+      fallbackTitle: "Chart 1",
+    });
+
+    expect(model.valueAxis).toMatchObject({
+      baseline: 25,
+      baselineRatio: 0.25,
+      crossingValue: 25,
+      crossingXRatio: 0.25,
+      crossingYRatio: 0.75,
+      numberFormat: "$0.0",
+      scale: "linear",
+      ticks: [
+        { isBaseline: false, label: "$0.0", value: 0 },
+        { isBaseline: true, label: "$25.0", value: 25 },
+        { isBaseline: false, label: "$50.0", value: 50 },
+        { isBaseline: false, label: "$75.0", value: 75 },
+        { isBaseline: false, label: "$100.0", value: 100 },
+      ],
+    });
+    expect(model.kind === "column" ? model.columnGroups[0]?.bars[0] : null).toMatchObject({
+      direction: "positive",
+      heightRatio: 0.5,
+      topRatio: 0.25,
+      value: 75,
+    });
+  });
+
+  it("uses logarithmic value and scatter axes while omitting nonpositive points", () => {
+    const line = createChartRenderReadModel({
+      chart: {
+        axes: {
+          primaryValue: {
+            logarithmic: true,
+            logBase: 10,
+            maximum: 1_000,
+            minimum: 1,
+            numberFormat: "0.0",
+          },
+        },
+        type: "line",
+      },
+      data: {
+        categories: ["A", "B", "C", "D", "E"],
+        series: [{ name: "Revenue", values: [1, 10, 100, 1_000, 0] }],
+        source,
+      },
+      fallbackTitle: "Chart 1",
+    });
+
+    expect(line.valueAxis).toMatchObject({
+      baseline: 1,
+      invalidValueCount: 1,
+      logBase: 10,
+      max: 1_000,
+      min: 1,
+      scale: "logarithmic",
+      ticks: [
+        { label: "1.0", value: 1, yRatio: 1 },
+        { label: "10.0", value: 10 },
+        { label: "100.0", value: 100 },
+        { label: "1000.0", value: 1_000, yRatio: 0 },
+      ],
+    });
+    if (line.kind !== "line") {
+      throw new Error("Expected line chart render model");
+    }
+    expect(line.lineSeries[0]?.points).toMatchObject([
+      { value: 1, yRatio: 1 },
+      { value: 10 },
+      { value: 100 },
+      { value: 1_000, yRatio: 0 },
+      { value: null },
+    ]);
+    expect(line.lineSeries[0]?.points[1]?.yRatio).toBeCloseTo(2 / 3);
+    expect(line.lineSeries[0]?.points[2]?.yRatio).toBeCloseTo(1 / 3);
+
+    const scatter = createChartRenderReadModel({
+      chart: {
+        axes: {
+          primaryCategory: {
+            crossesAt: 10,
+            logarithmic: true,
+            logBase: 10,
+            maximum: 1_000,
+            minimum: 1,
+          },
+          primaryValue: { crossesAt: 5, maximum: 10, minimum: 0 },
+        },
+        type: "scatter",
+      },
+      data: {
+        categories: ["A", "B", "C"],
+        series: [{
+          name: "Revenue",
+          values: [2, 5, 8],
+          xValues: [1, 10, 1_000],
+        }],
+        source,
+      },
+      fallbackTitle: "Chart 1",
+    });
+    if (scatter.kind !== "scatter") {
+      throw new Error("Expected scatter chart render model");
+    }
+    expect(scatter.xAxis).toMatchObject({
+      crossingValue: 10,
+      scale: "logarithmic",
+    });
+    expect(scatter.xAxis.crossingXRatio).toBeCloseTo(1 / 3);
+    expect(scatter.valueAxis).toMatchObject({
+      crossingValue: 5,
+      crossingYRatio: 0.5,
+    });
+    expect(scatter.scatterSeries[0]?.points).toMatchObject([
+      { xRatio: 0, xValue: 1 },
+      { xValue: 10 },
+      { xRatio: 1, xValue: 1_000 },
+    ]);
+    expect(scatter.scatterSeries[0]?.points[1]?.xRatio).toBeCloseTo(1 / 3);
+  });
+
   it("derives area fill paths and preserves gaps between contiguous points", () => {
     const model = createChartRenderReadModel({
       chart: { type: "area" },

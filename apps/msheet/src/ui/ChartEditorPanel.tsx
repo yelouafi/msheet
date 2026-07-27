@@ -786,6 +786,7 @@ export function ChartEditorPanel() {
   const hasScatterSeries = activeViewModel.series.some(
     (series) => series.chartTypeOverride === "scatter",
   );
+  const hasNumericPrimaryXAxis = activeViewModel.chartType === "scatter";
 
   return (
     <aside
@@ -1350,30 +1351,10 @@ export function ChartEditorPanel() {
               onCommit={(labelRotation) => updatePrimaryCategoryAxis({ labelRotation })}
             />
           </div>
-          <label className="flex flex-col gap-1">
-            <span className="text-[11px] font-medium text-gray-600">
-              {t("chartEditor.numberFormat")}
-            </span>
-            <input
-              type="text"
-              className="h-8 rounded-md border border-gray-300 bg-white px-2 text-[12px] text-gray-900 outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-600/20"
-              data-testid="chart-editor-axis-number-format"
-              defaultValue={activeViewModel.axes.primaryValue?.numberFormat ?? ""}
-              key={activeViewModel.axes.primaryValue?.numberFormat ?? "automatic"}
-              placeholder={t("chartEditor.automatic")}
-              onBlur={(event) => updatePrimaryValueAxis({
-                numberFormat: event.target.value.trim() || undefined,
-              })}
-              onKeyDown={(event: ReactKeyboardEvent<HTMLInputElement>) => {
-                if (event.key === "Enter") event.currentTarget.blur();
-              }}
-            />
-          </label>
-          <ChartOptionToggle
-            checked={activeViewModel.axes.primaryValue?.logarithmic ?? false}
-            label={t("chartEditor.logarithmicScale")}
-            testId="chart-editor-axis-logarithmic"
-            onChange={(checked) => updatePrimaryValueAxis({ logarithmic: checked })}
+          <ChartValueAxisAdvancedOptions
+            axis={activeViewModel.axes.primaryValue}
+            testIdPrefix="chart-editor-axis"
+            onUpdate={updatePrimaryValueAxis}
           />
           <ChartOptionToggle
             checked={activeViewModel.axes.primaryCategory?.reverse ?? false}
@@ -1381,6 +1362,39 @@ export function ChartEditorPanel() {
             testId="chart-editor-category-axis-reverse"
             onChange={(checked) => updatePrimaryCategoryAxis({ reverse: checked })}
           />
+          {hasNumericPrimaryXAxis ? (
+            <div className="flex flex-col gap-2 border-t border-gray-200 pt-2">
+              <div className="text-[11px] font-semibold text-gray-700">
+                {t("chartEditor.xAxisLabels")}
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <ChartOptionalNumberField
+                  label={t("chartEditor.axisMinimum")}
+                  testId="chart-editor-primary-x-axis-minimum"
+                  value={activeViewModel.axes.primaryCategory?.minimum}
+                  onCommit={(minimum) => updatePrimaryCategoryAxis({ minimum })}
+                />
+                <ChartOptionalNumberField
+                  label={t("chartEditor.axisMaximum")}
+                  testId="chart-editor-primary-x-axis-maximum"
+                  value={activeViewModel.axes.primaryCategory?.maximum}
+                  onCommit={(maximum) => updatePrimaryCategoryAxis({ maximum })}
+                />
+                <ChartOptionalNumberField
+                  label={t("chartEditor.axisMajorUnit")}
+                  min={0}
+                  testId="chart-editor-primary-x-axis-major-unit"
+                  value={activeViewModel.axes.primaryCategory?.majorUnit}
+                  onCommit={(majorUnit) => updatePrimaryCategoryAxis({ majorUnit })}
+                />
+              </div>
+              <ChartValueAxisAdvancedOptions
+                axis={activeViewModel.axes.primaryCategory}
+                testIdPrefix="chart-editor-primary-x-axis"
+                onUpdate={updatePrimaryCategoryAxis}
+              />
+            </div>
+          ) : null}
           {hasSecondarySeries ? (
             <div className="flex flex-col gap-2 border-t border-gray-200 pt-2">
               <div className="text-[11px] font-semibold text-gray-700">
@@ -1407,6 +1421,11 @@ export function ChartEditorPanel() {
                   onCommit={(majorUnit) => updateSecondaryValueAxis({ majorUnit })}
                 />
               </div>
+              <ChartValueAxisAdvancedOptions
+                axis={activeViewModel.axes.secondaryValue}
+                testIdPrefix="chart-editor-secondary-axis"
+                onUpdate={updateSecondaryValueAxis}
+              />
               {hasScatterSeries ? (
                 <div className="flex flex-col gap-2 border-l-2 border-gray-200 pl-2">
                   <div className="text-[11px] font-semibold text-gray-700">
@@ -1433,6 +1452,11 @@ export function ChartEditorPanel() {
                       onCommit={(majorUnit) => updateSecondaryCategoryAxis({ majorUnit })}
                     />
                   </div>
+                  <ChartValueAxisAdvancedOptions
+                    axis={activeViewModel.axes.secondaryCategory}
+                    testIdPrefix="chart-editor-secondary-x-axis"
+                    onUpdate={updateSecondaryCategoryAxis}
+                  />
                 </div>
               ) : (
                 <>
@@ -1562,6 +1586,96 @@ function ChartOptionToggle({
         onChange={(event) => onChange(event.target.checked)}
       />
     </label>
+  );
+}
+
+function ChartValueAxisAdvancedOptions({
+  axis,
+  testIdPrefix,
+  onUpdate,
+}: {
+  axis: ChartAxisSpec | undefined;
+  testIdPrefix: string;
+  onUpdate: (patch: Partial<ChartAxisSpec>) => void;
+}) {
+  const { t } = useUiStrings();
+  const crossingMode = typeof axis?.crossesAt === "number"
+    ? "custom"
+    : axis?.crossesAt ?? "auto";
+  return (
+    <div className="flex flex-col gap-2">
+      <label className="flex flex-col gap-1">
+        <span className="text-[11px] font-medium text-gray-600">
+          {t("chartEditor.numberFormat")}
+        </span>
+        <input
+          type="text"
+          className="h-8 rounded-md border border-gray-300 bg-white px-2 text-[12px] text-gray-900 outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-600/20"
+          data-testid={`${testIdPrefix}-number-format`}
+          defaultValue={axis?.numberFormat ?? ""}
+          key={axis?.numberFormat ?? "automatic"}
+          placeholder={t("chartEditor.automatic")}
+          onBlur={(event) => onUpdate({
+            numberFormat: event.target.value.trim() || undefined,
+          })}
+          onKeyDown={(event: ReactKeyboardEvent<HTMLInputElement>) => {
+            if (event.key === "Enter") event.currentTarget.blur();
+          }}
+        />
+      </label>
+      <ChartOptionToggle
+        checked={axis?.logarithmic ?? false}
+        label={t("chartEditor.logarithmicScale")}
+        testId={`${testIdPrefix}-logarithmic`}
+        onChange={(checked) => onUpdate({ logarithmic: checked })}
+      />
+      {axis?.logarithmic ? (
+        <ChartOptionalNumberField
+          label={t("chartEditor.logarithmBase")}
+          min={1}
+          testId={`${testIdPrefix}-log-base`}
+          value={axis.logBase}
+          onCommit={(logBase) => onUpdate({ logBase })}
+        />
+      ) : null}
+      <label className="flex min-w-0 flex-col gap-1">
+        <span className="truncate text-[11px] font-medium text-gray-600">
+          {t("chartEditor.axisCrossing")}
+        </span>
+        <select
+          className="h-8 min-w-0 rounded-md border border-gray-300 bg-white px-2 text-[12px] text-gray-900 outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-600/20"
+          data-testid={`${testIdPrefix}-crossing-mode`}
+          value={crossingMode}
+          onChange={(event) => {
+            const mode = event.target.value;
+            onUpdate({
+              crossesAt: mode === "custom"
+                ? typeof axis?.crossesAt === "number"
+                  ? axis.crossesAt
+                  : axis?.logarithmic
+                    ? axis.minimum && axis.minimum > 0 ? axis.minimum : 1
+                    : 0
+                : mode as "auto" | "maximum" | "minimum" | "zero",
+            });
+          }}
+        >
+          <option value="auto">{t("chartEditor.axisCrossing.auto")}</option>
+          <option value="zero">{t("chartEditor.axisCrossing.zero")}</option>
+          <option value="minimum">{t("chartEditor.axisCrossing.minimum")}</option>
+          <option value="maximum">{t("chartEditor.axisCrossing.maximum")}</option>
+          <option value="custom">{t("chartEditor.axisCrossing.custom")}</option>
+        </select>
+      </label>
+      {crossingMode === "custom" ? (
+        <ChartOptionalNumberField
+          label={t("chartEditor.axisCrossingValue")}
+          min={axis?.logarithmic ? Number.MIN_VALUE : undefined}
+          testId={`${testIdPrefix}-crossing-value`}
+          value={typeof axis?.crossesAt === "number" ? axis.crossesAt : undefined}
+          onCommit={(crossesAt) => onUpdate({ crossesAt: crossesAt ?? "auto" })}
+        />
+      ) : null}
+    </div>
   );
 }
 

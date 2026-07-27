@@ -988,6 +988,81 @@ test("inserts and manages chart sheet objects in a real browser", async () => {
       `document.querySelector('[data-testid="chart-category-axis-sheet-object-1"]')?.getAttribute('data-axis-position') ?? ''`,
       "left",
     );
+    await view.evaluate(`(() => {
+      const details = document.querySelector('[data-testid="chart-editor-axis-options"]');
+      if (!(details instanceof HTMLDetailsElement)) {
+        throw new Error("Missing chart axis options");
+      }
+      details.open = true;
+    })()`);
+    await setTextInputByTestId(view, "chart-editor-axis-minimum", "1");
+    await pressKey(view, "Enter");
+    await waitForExpression(
+      view,
+      `String(JSON.parse(localStorage.getItem('msheet-data') ?? '{}').sheetObjects?.['sheet-object-1']?.chart?.axes?.primaryValue?.minimum ?? '')`,
+      "1",
+    );
+    await setTextInputByTestId(view, "chart-editor-axis-maximum", "100");
+    await pressKey(view, "Enter");
+    await waitForExpression(
+      view,
+      `String(JSON.parse(localStorage.getItem('msheet-data') ?? '{}').sheetObjects?.['sheet-object-1']?.chart?.axes?.primaryValue?.maximum ?? '')`,
+      "100",
+    );
+    await setTextInputByTestId(view, "chart-editor-axis-number-format", "$0.0");
+    await pressKey(view, "Enter");
+    await waitForExpression(
+      view,
+      `String(JSON.parse(localStorage.getItem('msheet-data') ?? '{}').sheetObjects?.['sheet-object-1']?.chart?.axes?.primaryValue?.numberFormat ?? '')`,
+      "$0.0",
+    );
+    await view.evaluate(`(() => {
+      const input = document.querySelector('[data-testid="chart-editor-axis-logarithmic"]');
+      if (!(input instanceof HTMLInputElement)) {
+        throw new Error("Missing primary logarithmic-axis toggle");
+      }
+      input.click();
+    })()`);
+    await waitForExpression(
+      view,
+      `String(JSON.parse(localStorage.getItem('msheet-data') ?? '{}').sheetObjects?.['sheet-object-1']?.chart?.axes?.primaryValue?.logarithmic ?? '')`,
+      "true",
+    );
+    await setTextInputByTestId(view, "chart-editor-axis-log-base", "10");
+    await pressKey(view, "Enter");
+    await waitForExpression(
+      view,
+      `String(JSON.parse(localStorage.getItem('msheet-data') ?? '{}').sheetObjects?.['sheet-object-1']?.chart?.axes?.primaryValue?.logBase ?? '')`,
+      "10",
+    );
+    await setSelectValueByTestId(view, "chart-editor-axis-crossing-mode", "custom");
+    await waitForExpression(
+      view,
+      `String(!!document.querySelector('[data-testid="chart-editor-axis-crossing-value"]'))`,
+      "true",
+    );
+    await setTextInputByTestId(view, "chart-editor-axis-crossing-value", "5");
+    await pressKey(view, "Enter");
+    await waitForExpression(
+      view,
+      `String(JSON.parse(localStorage.getItem('msheet-data') ?? '{}').sheetObjects?.['sheet-object-1']?.chart?.axes?.primaryValue?.crossesAt ?? '')`,
+      "5",
+    );
+    await waitForExpression(
+      view,
+      `document.querySelector('[data-testid="chart-axis-crossing-sheet-object-1"]')?.getAttribute('data-axis-scale') ?? ''`,
+      "logarithmic",
+    );
+    await waitForExpression(
+      view,
+      `document.querySelector('[data-testid="chart-axis-crossing-sheet-object-1"]')?.getAttribute('data-crossing-value') ?? ''`,
+      "5",
+    );
+    await waitForExpression(
+      view,
+      `document.querySelector('[data-testid="chart-value-label-sheet-object-1-0"]')?.textContent?.trim() ?? ''`,
+      "$1.0",
+    );
     await setSelectValueByTestId(view, "chart-editor-series-axis-1", "primary");
     await setSelectValueByTestId(view, "chart-editor-series-type-1", "");
     await waitForExpression(

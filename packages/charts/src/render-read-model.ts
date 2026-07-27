@@ -1,4 +1,5 @@
 import { normalizeChartSpec } from "@msheet/core/charts";
+import { formatNumericForDisplay } from "@msheet/core/numeric";
 import type {
   ChartAxisGroup,
   ChartAxisSpec,
@@ -70,9 +71,17 @@ export interface ChartValueAxisReadModel {
   baselineRatio: number;
   baselineXRatio: number;
   baselineYRatio: number;
+  crossingRatio: number;
+  crossingValue: number;
+  crossingXRatio: number;
+  crossingYRatio: number;
+  invalidValueCount: number;
+  logBase: number;
   max: number;
   min: number;
+  numberFormat?: string;
   positiveSpan: number;
+  scale: "linear" | "logarithmic";
   span: number;
   ticks: readonly ChartValueAxisTickReadModel[];
 }
@@ -276,6 +285,7 @@ export interface ChartRenderReadModelInput {
   chart?: ChartSheetObjectSpec;
   data: ResolvedChartData | null;
   fallbackTitle: string;
+  formatAxisValue?: (value: number, numberFormat: string) => string;
   formatValue?: (value: number) => string;
 }
 
@@ -283,6 +293,7 @@ export function createChartRenderReadModel({
   chart,
   data,
   fallbackTitle,
+  formatAxisValue,
   formatValue,
 }: ChartRenderReadModelInput): ChartRenderReadModel {
   const spec = normalizeChartSpec(chart);
@@ -291,6 +302,13 @@ export function createChartRenderReadModel({
   const blankCellMode = spec.dataOptions?.blankCellMode ?? "gap";
   const showLegend = spec.showLegend ?? true;
   const formatLabel = formatValue ?? formatAxisTickLabel;
+  const createAxisFormatter = (
+    axis: ChartAxisSpec | undefined,
+    fallback: (value: number) => string,
+  ) => axis?.numberFormat
+    ? (value: number) => formatAxisValue?.(value, axis.numberFormat!)
+      ?? formatNumericForDisplay({ kind: "number", value }, axis.numberFormat)
+    : fallback;
   const categories = [...(data?.categories ?? [])];
   const categoryAxis = createCategoryAxis(
     categories,
@@ -332,9 +350,17 @@ export function createChartRenderReadModel({
     ? series.filter((item) => item.axisGroup === "secondary")
     : [];
   const hasScatterComboSeries = comboSeriesTypes.some((type) => type === "scatter");
-  const valueAxis = createValueAxis(primarySeries, formatLabel, spec.axes?.primaryValue);
+  const valueAxis = createValueAxis(
+    primarySeries,
+    createAxisFormatter(spec.axes?.primaryValue, formatLabel),
+    spec.axes?.primaryValue,
+  );
   const secondaryValueAxis = secondarySeries.length > 0
-    ? createValueAxis(secondarySeries, formatLabel, spec.axes?.secondaryValue)
+    ? createValueAxis(
+        secondarySeries,
+        createAxisFormatter(spec.axes?.secondaryValue, formatLabel),
+        spec.axes?.secondaryValue,
+      )
     : undefined;
   const secondaryCategoryAxis = !hasScatterComboSeries
     && secondarySeries.length > 0
@@ -420,6 +446,7 @@ export function createChartRenderReadModel({
           secondaryValueAxis ?? valueAxis,
           formatLabel,
           spec.axes?.secondaryCategory,
+          createAxisFormatter(spec.axes?.secondaryCategory, formatAxisTickLabel),
         )
       : null;
     return {
@@ -539,6 +566,7 @@ export function createChartRenderReadModel({
         valueAxis,
         formatLabel,
         spec.axes?.primaryCategory,
+        createAxisFormatter(spec.axes?.primaryCategory, formatAxisTickLabel),
       );
       return {
         ...baseModel,
@@ -665,6 +693,10 @@ function createNumericAxis(
   formatLabel: (value: number) => string,
   axis?: ChartAxisSpec,
 ): ChartValueAxisReadModel {
+  if (axis?.logarithmic) {
+    return createLogarithmicAxis(values, formatLabel, axis);
+  }
+
   const domain = createValueAxisDomain(values);
   let requestedMin = axis?.minimum;
   let requestedMax = axis?.maximum;
@@ -694,19 +726,112 @@ function createNumericAxis(
     requestedMax ?? Math.ceil(Math.max(rawMin, rawMax) / step) * step,
   );
   const span = max - min || 1;
-  const baseline = clampValue(0, min, max);
-  const baselineRatio = normalizeAxisValue(baseline, min, span);
+  const crossingValue = resolveAxisCrossingValue(axis?.crossesAt, min, max, false);
+  const crossingRatio = normalizeLinearAxisValue(crossingValue, min, span);
   return {
-    baseline,
-    baselineRatio,
-    baselineXRatio: baselineRatio,
-    baselineYRatio: 1 - baselineRatio,
+    baseline: crossingValue,
+    baselineRatio: crossingRatio,
+    baselineXRatio: crossingRatio,
+    baselineYRatio: 1 - crossingRatio,
+    crossingRatio,
+    crossingValue,
+    crossingXRatio: crossingRatio,
+    crossingYRatio: 1 - crossingRatio,
+    invalidValueCount: 0,
+    logBase: axis?.logBase ?? 10,
     max,
     min,
+    ...(axis?.numberFormat ? { numberFormat: axis.numberFormat } : {}),
     positiveSpan: Math.max(1, max),
+    scale: "linear",
     span,
-    ticks: createValueAxisTicks(min, max, step, span, formatLabel),
+    ticks: createLinearAxisTicks(min, max, step, span, crossingValue, formatLabel),
   };
+}
+
+function createLogarithmicAxis(
+  values: readonly number[],
+  formatLabel: (value: number) => string,
+  axis: ChartAxisSpec,
+): ChartValueAxisReadModel {
+  const logBase = axis.logBase && axis.logBase > 1 ? axis.logBase : 10;
+  const positiveValues = values.filter((value) => value > 0);
+  const invalidValueCount = values.length - positiveValues.length;
+  const domainMin = positiveValues.length > 0 ? Math.min(...positiveValues) : 1;
+  const domainMax = positiveValues.length > 0 ? Math.max(...positiveValues) : logBase;
+  let requestedMin = axis.minimum && axis.minimum > 0 ? axis.minimum : undefined;
+  let requestedMax = axis.maximum && axis.maximum > 0 ? axis.maximum : undefined;
+  let rawMin = requestedMin ?? domainMin;
+  let rawMax = requestedMax ?? domainMax;
+  if (rawMax <= rawMin) {
+    if (requestedMin !== undefined && requestedMax === undefined) {
+      rawMax = rawMin * logBase;
+    } else if (requestedMax !== undefined && requestedMin === undefined) {
+      rawMin = rawMax / logBase;
+    } else {
+      requestedMin = undefined;
+      requestedMax = undefined;
+      rawMin = domainMin;
+      rawMax = domainMax > domainMin ? domainMax : domainMin * logBase;
+    }
+  }
+  const min = requestedMin ?? normalizeLogTickValue(
+    Math.pow(logBase, Math.floor(logarithm(rawMin, logBase))),
+  );
+  let max = requestedMax ?? normalizeLogTickValue(
+    Math.pow(logBase, Math.ceil(logarithm(rawMax, logBase))),
+  );
+  if (!(max > min)) max = normalizeLogTickValue(min * logBase);
+  const span = max - min;
+  const crossingValue = resolveAxisCrossingValue(axis.crossesAt, min, max, true);
+  const crossingRatio = normalizeLogarithmicAxisValue(crossingValue, min, max, logBase);
+  return {
+    baseline: crossingValue,
+    baselineRatio: crossingRatio,
+    baselineXRatio: crossingRatio,
+    baselineYRatio: 1 - crossingRatio,
+    crossingRatio,
+    crossingValue,
+    crossingXRatio: crossingRatio,
+    crossingYRatio: 1 - crossingRatio,
+    invalidValueCount,
+    logBase,
+    max,
+    min,
+    ...(axis.numberFormat ? { numberFormat: axis.numberFormat } : {}),
+    positiveSpan: Math.max(1, max),
+    scale: "logarithmic",
+    span,
+    ticks: createLogarithmicAxisTicks(
+      min,
+      max,
+      logBase,
+      crossingValue,
+      formatLabel,
+    ),
+  };
+}
+
+function resolveAxisCrossingValue(
+  crossesAt: ChartAxisSpec["crossesAt"],
+  min: number,
+  max: number,
+  logarithmic: boolean,
+): number {
+  if (typeof crossesAt === "number") {
+    return logarithmic && crossesAt <= 0 ? min : clampValue(crossesAt, min, max);
+  }
+  switch (crossesAt) {
+    case "maximum":
+      return max;
+    case "minimum":
+      return min;
+    case "zero":
+      return logarithmic ? min : clampValue(0, min, max);
+    case "auto":
+    default:
+      return logarithmic ? min : clampValue(0, min, max);
+  }
 }
 
 /**
@@ -739,10 +864,10 @@ function createBarGroups(
       const visualCategoryIndex = categoryAxis.reverse
         ? categories.length - categoryIndex - 1
         : categoryIndex;
-      const value = item.values[categoryIndex] ?? null;
+      const value = getRenderableAxisValue(item.values[categoryIndex] ?? null, valueAxis);
       const valueRatio = value === null
         ? valueAxis.baselineRatio
-        : normalizeAxisValue(value, valueAxis.min, valueAxis.span);
+        : normalizeAxisValue(value, valueAxis);
       const valueYRatio = 1 - valueRatio;
       const heightRatio = value === null
         ? 0
@@ -792,7 +917,7 @@ function createLineSeries(
     const valueAxis = getValueAxis(item);
     const categoryAxis = getCategoryAxis?.(item);
     const points = categories.map((categoryName, categoryIndex): ChartLinePointReadModel => {
-      const value = item.values[categoryIndex] ?? null;
+      const value = getRenderableAxisValue(item.values[categoryIndex] ?? null, valueAxis);
       return {
         categoryIndex,
         categoryName,
@@ -803,7 +928,7 @@ function createLineSeries(
           : categories.length === 1 ? 0.5 : categoryIndex / denominator,
         yRatio: value === null
           ? valueAxis.baselineYRatio
-          : 1 - normalizeAxisValue(value, valueAxis.min, valueAxis.span),
+          : 1 - normalizeAxisValue(value, valueAxis),
       };
     });
     return {
@@ -831,7 +956,7 @@ function createHorizontalLineSeries(
     const valueAxis = getValueAxis(item);
     const categoryAxis = getCategoryAxis(item);
     const points = categories.map((categoryName, categoryIndex): ChartLinePointReadModel => {
-      const value = item.values[categoryIndex] ?? null;
+      const value = getRenderableAxisValue(item.values[categoryIndex] ?? null, valueAxis);
       return {
         categoryIndex,
         categoryName,
@@ -839,7 +964,7 @@ function createHorizontalLineSeries(
         valueLabel: value === null ? "" : formatLabel(value),
         xRatio: value === null
           ? valueAxis.baselineXRatio
-          : normalizeAxisValue(value, valueAxis.min, valueAxis.span),
+          : normalizeAxisValue(value, valueAxis),
         yRatio: getCategoryBandCenterRatio(
           categoryIndex,
           categories.length,
@@ -1041,6 +1166,7 @@ function createScatterSeries(
   valueAxis: ChartValueAxisReadModel,
   formatLabel: (value: number) => string,
   xAxisSpec?: ChartAxisSpec,
+  formatXAxisLabel: (value: number) => string = formatAxisTickLabel,
 ): { series: ChartScatterSeriesReadModel[]; xAxis: ChartValueAxisReadModel } {
   const parsedCategories = categories.map((category) => parseFiniteNumber(category));
   const useCategoryValues = parsedCategories.every((value) => value !== null);
@@ -1050,7 +1176,7 @@ function createScatterSeries(
   const xValues = series.flatMap((item) => (
     (item.xValues ?? fallbackXValues).filter((value): value is number => value !== null)
   ));
-  const xAxis = createNumericAxis(xValues, formatAxisTickLabel, xAxisSpec);
+  const xAxis = createNumericAxis(xValues, formatXAxisLabel, xAxisSpec);
   return {
     series: series.map((item) => ({
       axisGroup: item.axisGroup ?? "primary",
@@ -1058,21 +1184,26 @@ function createScatterSeries(
       index: item.index,
       name: item.name,
       points: categories.map((categoryName, categoryIndex): ChartScatterPointReadModel => {
-        const value = item.values[categoryIndex] ?? null;
         const xValue = item.xValues?.[categoryIndex]
           ?? fallbackXValues[categoryIndex]
           ?? categoryIndex + 1;
+        const xValueIsRenderable = isAxisValueRenderable(xValue, xAxis);
+        const value = xValueIsRenderable
+          ? getRenderableAxisValue(item.values[categoryIndex] ?? null, valueAxis)
+          : null;
         return {
           categoryIndex,
           categoryName,
           value,
           valueLabel: value === null ? "" : formatLabel(value),
           xLabel: useCategoryValues ? categoryName : String(categoryIndex + 1),
-          xRatio: normalizeAxisValue(xValue, xAxis.min, xAxis.span),
+          xRatio: xValueIsRenderable
+            ? normalizeAxisValue(xValue, xAxis)
+            : xAxis.baselineXRatio,
           xValue,
           yRatio: value === null
             ? valueAxis.baselineYRatio
-            : 1 - normalizeAxisValue(value, valueAxis.min, valueAxis.span),
+            : 1 - normalizeAxisValue(value, valueAxis),
         };
       }),
     })),
@@ -1108,20 +1239,21 @@ function createValueAxisDomain(values: readonly number[]): { max: number; min: n
   };
 }
 
-function createValueAxisTicks(
+function createLinearAxisTicks(
   min: number,
   max: number,
   step: number,
   span: number,
+  crossingValue: number,
   formatLabel: (value: number) => string,
 ): ChartValueAxisTickReadModel[] {
   const count = Math.max(1, Math.round((max - min) / step));
   return Array.from({ length: count + 1 }, (_, index) => (
     normalizeTickValue(min + index * step)
   )).map((value): ChartValueAxisTickReadModel => {
-    const ratio = normalizeAxisValue(value, min, span);
+    const ratio = normalizeLinearAxisValue(value, min, span);
     return {
-      isBaseline: value === 0,
+      isBaseline: axisValuesEqual(value, crossingValue),
       label: formatLabel(value),
       ratio,
       value,
@@ -1131,8 +1263,68 @@ function createValueAxisTicks(
   });
 }
 
-function normalizeAxisValue(value: number, min: number, span: number): number {
+function createLogarithmicAxisTicks(
+  min: number,
+  max: number,
+  logBase: number,
+  crossingValue: number,
+  formatLabel: (value: number) => string,
+): ChartValueAxisTickReadModel[] {
+  const firstExponent = Math.ceil(logarithm(min, logBase) - Number.EPSILON);
+  const lastExponent = Math.floor(logarithm(max, logBase) + Number.EPSILON);
+  const exponentCount = Math.min(100, Math.max(0, lastExponent - firstExponent + 1));
+  const values = exponentCount > 0
+    ? Array.from({ length: exponentCount }, (_, index) => (
+        normalizeLogTickValue(Math.pow(logBase, firstExponent + index))
+      ))
+    : [min, max];
+  return values.map((value): ChartValueAxisTickReadModel => {
+    const ratio = normalizeLogarithmicAxisValue(value, min, max, logBase);
+    return {
+      isBaseline: axisValuesEqual(value, crossingValue),
+      label: formatLabel(value),
+      ratio,
+      value,
+      xRatio: ratio,
+      yRatio: 1 - ratio,
+    };
+  });
+}
+
+function normalizeAxisValue(value: number, axis: ChartValueAxisReadModel): number {
+  return axis.scale === "logarithmic"
+    ? normalizeLogarithmicAxisValue(value, axis.min, axis.max, axis.logBase)
+    : normalizeLinearAxisValue(value, axis.min, axis.span);
+}
+
+function normalizeLinearAxisValue(value: number, min: number, span: number): number {
   return clampRatio((value - min) / span);
+}
+
+function normalizeLogarithmicAxisValue(
+  value: number,
+  min: number,
+  max: number,
+  logBase: number,
+): number {
+  if (!(value > 0) || !(min > 0) || !(max > min)) return 0;
+  const transformedMin = logarithm(min, logBase);
+  const transformedSpan = logarithm(max, logBase) - transformedMin;
+  return clampRatio((logarithm(value, logBase) - transformedMin) / transformedSpan);
+}
+
+function logarithm(value: number, base: number): number {
+  return Math.log(value) / Math.log(base);
+}
+
+function axisValuesEqual(left: number, right: number): boolean {
+  const scale = Math.max(1, Math.abs(left), Math.abs(right));
+  return Math.abs(left - right) <= Number.EPSILON * scale * 8;
+}
+
+function normalizeLogTickValue(value: number): number {
+  const normalized = Number(value.toPrecision(12));
+  return Object.is(normalized, -0) ? 0 : normalized;
 }
 
 function clampRatio(value: number): number {
@@ -1142,6 +1334,17 @@ function clampRatio(value: number): number {
 
 function clampValue(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value));
+}
+
+function isAxisValueRenderable(value: number, axis: ChartValueAxisReadModel): boolean {
+  return Number.isFinite(value) && (axis.scale === "linear" || value > 0);
+}
+
+function getRenderableAxisValue(
+  value: number | null,
+  axis: ChartValueAxisReadModel,
+): number | null {
+  return value !== null && isAxisValueRenderable(value, axis) ? value : null;
 }
 
 function getValueDirection(value: number | null, baseline: number): ChartValueDirection {

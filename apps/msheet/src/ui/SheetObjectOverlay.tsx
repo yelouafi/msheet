@@ -331,6 +331,12 @@ function ColumnChartContent({
           ) : <div />}
           <div className="relative flex min-h-0 gap-2 border-b border-l border-gray-300 px-2 pb-1">
             <ChartValueAxisGridlines chart={chart} objectId={objectId} orientation="horizontal" />
+            <ChartAxisCrossingGuide
+              axis={chart.valueAxis}
+              objectId={objectId}
+              orientation="horizontal"
+              testIdPrefix="chart-axis"
+            />
             {chart.columnGroups.map((group) => (
               <div
                 key={`${group.name}:${group.categoryIndex}`}
@@ -531,6 +537,28 @@ function VerticalComboChartContent({
                 />
               ) : null
             ))}
+            <ChartAxisCrossingSvgLine
+              axis={chart.valueAxis}
+              objectId={objectId}
+              orientation="horizontal"
+              testIdPrefix="chart-axis"
+            />
+            {chart.secondaryValueAxis ? (
+              <ChartAxisCrossingSvgLine
+                axis={chart.secondaryValueAxis}
+                objectId={objectId}
+                orientation="horizontal"
+                testIdPrefix="chart-secondary-axis"
+              />
+            ) : null}
+            {chart.secondaryXAxis ? (
+              <ChartAxisCrossingSvgLine
+                axis={chart.secondaryXAxis}
+                objectId={objectId}
+                orientation="vertical"
+                testIdPrefix="chart-secondary-x-axis"
+              />
+            ) : null}
             {chart.areaSeries.map((series) => (
               <g
                 key={`${series.name}:${series.index}`}
@@ -799,6 +827,20 @@ function HorizontalComboChartContent({
                 />
               ) : null
             ))}
+            <ChartAxisCrossingSvgLine
+              axis={chart.valueAxis}
+              objectId={objectId}
+              orientation="vertical"
+              testIdPrefix="chart-axis"
+            />
+            {chart.secondaryValueAxis ? (
+              <ChartAxisCrossingSvgLine
+                axis={chart.secondaryValueAxis}
+                objectId={objectId}
+                orientation="vertical"
+                testIdPrefix="chart-secondary-axis"
+              />
+            ) : null}
             {horizontalBars.map((bar) => (
               <rect
                 key={`${bar.seriesName}:${bar.seriesIndex}:${bar.categoryIndex}`}
@@ -937,6 +979,12 @@ function BarChartContent({
       <ChartTitle chart={chart} objectId={objectId} />
       <div className="relative mt-2 flex min-h-0 flex-1 flex-col gap-1 border-b border-l border-gray-300 py-1 pl-1">
         <ChartValueAxisGridlines chart={chart} objectId={objectId} orientation="vertical" />
+        <ChartAxisCrossingGuide
+          axis={chart.valueAxis}
+          objectId={objectId}
+          orientation="vertical"
+          testIdPrefix="chart-axis"
+        />
         {chart.barGroups.map((group) => (
           <div
             key={`${group.name}:${group.categoryIndex}`}
@@ -1044,6 +1092,12 @@ function LineChartContent({
                   />
                 ) : null
               ))}
+              <ChartAxisCrossingSvgLine
+                axis={chart.valueAxis}
+                objectId={objectId}
+                orientation="horizontal"
+                testIdPrefix="chart-axis"
+              />
               {chart.lineSeries.map((series) => (
                 <g key={`${series.name}:${series.index}`} data-testid={`chart-line-${objectId}-${series.index}`}>
                   {series.segments.map((segment, segmentIndex) => (
@@ -1144,6 +1198,12 @@ function AreaChartContent({
                 />
               ) : null
             ))}
+            <ChartAxisCrossingSvgLine
+              axis={chart.valueAxis}
+              objectId={objectId}
+              orientation="horizontal"
+              testIdPrefix="chart-axis"
+            />
             {chart.areaSeries.map((series) => (
               <g key={`${series.name}:${series.index}`} data-testid={`chart-area-${objectId}-${series.index}`}>
                 {series.areas.map((area, areaIndex) => (
@@ -1332,6 +1392,18 @@ function ScatterChartContent({
                 />
               ) : null
             ))}
+            <ChartAxisCrossingSvgLine
+              axis={chart.valueAxis}
+              objectId={objectId}
+              orientation="horizontal"
+              testIdPrefix="chart-axis"
+            />
+            <ChartAxisCrossingSvgLine
+              axis={chart.xAxis}
+              objectId={objectId}
+              orientation="vertical"
+              testIdPrefix="chart-x-axis"
+            />
             {chart.scatterSeries.map((series) => (
               <g key={`${series.name}:${series.index}`} data-testid={`chart-scatter-${objectId}-${series.index}`}>
                 {series.points.map((point) => point.value === null ? null : (
@@ -1534,12 +1606,15 @@ function ChartComboHorizontalValueAxisLabels({
         <span
           key={`${tick.value}:${tickIndex}`}
           className={[
-            "absolute -translate-x-1/2 whitespace-nowrap leading-none",
+            "absolute whitespace-nowrap leading-none",
             position === "top" ? "bottom-1" : "top-1",
           ].join(" ")}
           data-testid={`${testIdPrefix}-label-${objectId}-${tickIndex}`}
           data-value={tick.value}
-          style={{ left: toPercent(tick.xRatio) }}
+          style={{
+            left: toPercent(tick.xRatio),
+            transform: getHorizontalAxisLabelTransform(tick.xRatio),
+          }}
         >
           {tick.label}
         </span>
@@ -1570,12 +1645,15 @@ function ChartComboNumericXAxisLabels({
         <span
           key={`${tick.value}:${tickIndex}`}
           className={[
-            "absolute -translate-x-1/2 whitespace-nowrap leading-none",
+            "absolute whitespace-nowrap leading-none",
             position === "top" ? "bottom-1" : "top-1",
           ].join(" ")}
           data-testid={`chart-secondary-x-value-label-${objectId}-${tickIndex}`}
           data-value={tick.value}
-          style={{ left: toPercent(tick.xRatio) }}
+          style={{
+            left: toPercent(tick.xRatio),
+            transform: getHorizontalAxisLabelTransform(tick.xRatio),
+          }}
         >
           {tick.label}
         </span>
@@ -1596,14 +1674,73 @@ function ChartScatterXAxisLabels({
       {chart.xAxis.ticks.map((tick, tickIndex) => (
         <span
           key={`${tick.value}:${tickIndex}`}
-          className="absolute top-0.5 -translate-x-1/2 whitespace-nowrap text-[9px] leading-none text-gray-500"
+          className="absolute top-0.5 whitespace-nowrap text-[9px] leading-none text-gray-500"
           data-testid={`chart-category-label-${objectId}-${tickIndex}`}
-          style={{ left: toPercent(tick.xRatio) }}
+          style={{
+            left: toPercent(tick.xRatio),
+            transform: getHorizontalAxisLabelTransform(tick.xRatio),
+          }}
         >
           {tick.label}
         </span>
       ))}
     </div>
+  );
+}
+
+function ChartAxisCrossingSvgLine({
+  axis,
+  objectId,
+  orientation,
+  testIdPrefix,
+}: {
+  axis: NonNullable<GridSheetObjectViewModel["chartRenderModel"]>["valueAxis"];
+  objectId: string;
+  orientation: "horizontal" | "vertical";
+  testIdPrefix: string;
+}) {
+  return (
+    <line
+      data-testid={`${testIdPrefix}-crossing-${objectId}`}
+      data-axis-scale={axis.scale}
+      data-crossing-value={axis.crossingValue}
+      stroke="#9ca3af"
+      strokeWidth="0.014"
+      vectorEffect="non-scaling-stroke"
+      x1={orientation === "horizontal" ? 0 : axis.crossingXRatio}
+      x2={orientation === "horizontal" ? 1 : axis.crossingXRatio}
+      y1={orientation === "horizontal" ? axis.crossingYRatio : 0}
+      y2={orientation === "horizontal" ? axis.crossingYRatio : 1}
+    />
+  );
+}
+
+function ChartAxisCrossingGuide({
+  axis,
+  objectId,
+  orientation,
+  testIdPrefix,
+}: {
+  axis: NonNullable<GridSheetObjectViewModel["chartRenderModel"]>["valueAxis"];
+  objectId: string;
+  orientation: "horizontal" | "vertical";
+  testIdPrefix: string;
+}) {
+  return (
+    <div
+      className={[
+        "pointer-events-none absolute z-[1]",
+        orientation === "horizontal"
+          ? "left-0 right-0 border-t border-gray-400"
+          : "bottom-0 top-0 border-l border-gray-400",
+      ].join(" ")}
+      data-testid={`${testIdPrefix}-crossing-${objectId}`}
+      data-axis-scale={axis.scale}
+      data-crossing-value={axis.crossingValue}
+      style={orientation === "horizontal"
+        ? { top: toPercent(axis.crossingYRatio) }
+        : { left: toPercent(axis.crossingXRatio) }}
+    />
   );
 }
 
@@ -1659,9 +1796,12 @@ function ChartValueAxisLabels({
         {chart.valueAxis.ticks.map((tick, tickIndex) => (
           <span
             key={`${tick.value}:${tickIndex}`}
-            className="absolute top-0.5 -translate-x-1/2 whitespace-nowrap text-[9px] leading-none text-gray-500"
+            className="absolute top-0.5 whitespace-nowrap text-[9px] leading-none text-gray-500"
             data-testid={`chart-value-label-${objectId}-${tickIndex}`}
-            style={{ left: toPercent(tick.xRatio) }}
+            style={{
+              left: toPercent(tick.xRatio),
+              transform: getHorizontalAxisLabelTransform(tick.xRatio),
+            }}
           >
             {tick.label}
           </span>
@@ -1778,6 +1918,12 @@ function getHorizontalBarRadiusClass(direction: "blank" | "negative" | "positive
 
 function toPercent(ratio: number): string {
   return `${Math.max(0, Math.min(1, ratio)) * 100}%`;
+}
+
+function getHorizontalAxisLabelTransform(xRatio: number): string {
+  if (xRatio <= 0) return "translateX(0)";
+  if (xRatio >= 1) return "translateX(-100%)";
+  return "translateX(-50%)";
 }
 
 function ChartLegend({
