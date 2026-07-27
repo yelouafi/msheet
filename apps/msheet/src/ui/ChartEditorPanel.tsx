@@ -748,10 +748,38 @@ export function ChartEditorPanel() {
       },
     },
   );
+  const updateSecondaryCategoryAxis = (patch: Partial<ChartAxisSpec>) => actions.updateSpec(
+    activeViewModel.objectId,
+    {
+      axes: {
+        ...activeViewModel.axes,
+        secondaryCategory: {
+          position: "top",
+          ...activeViewModel.axes.secondaryCategory,
+          ...patch,
+        },
+      },
+    },
+  );
+  const setSecondaryCategoryAxisVisible = (visible: boolean) => actions.updateSpec(
+    activeViewModel.objectId,
+    {
+      axes: {
+        ...activeViewModel.axes,
+        secondaryCategory: visible
+          ? {
+              position: "top",
+              ...activeViewModel.axes.secondaryCategory,
+            }
+          : undefined,
+      },
+    },
+  );
   const activePalettePreset = getChartPalettePresetId(activeViewModel.style.palette);
   const hasSecondarySeries = activeViewModel.series.some(
     (series) => series.axisGroup === "secondary",
   );
+  const hasSecondaryCategoryAxis = activeViewModel.axes.secondaryCategory !== undefined;
 
   return (
     <aside
@@ -1341,6 +1369,12 @@ export function ChartEditorPanel() {
             testId="chart-editor-axis-logarithmic"
             onChange={(checked) => updatePrimaryValueAxis({ logarithmic: checked })}
           />
+          <ChartOptionToggle
+            checked={activeViewModel.axes.primaryCategory?.reverse ?? false}
+            label={t("chartEditor.categoriesReverseOrder")}
+            testId="chart-editor-category-axis-reverse"
+            onChange={(checked) => updatePrimaryCategoryAxis({ reverse: checked })}
+          />
           {hasSecondarySeries ? (
             <div className="flex flex-col gap-2 border-t border-gray-200 pt-2">
               <div className="text-[11px] font-semibold text-gray-700">
@@ -1367,6 +1401,30 @@ export function ChartEditorPanel() {
                   onCommit={(majorUnit) => updateSecondaryValueAxis({ majorUnit })}
                 />
               </div>
+              <ChartOptionToggle
+                checked={hasSecondaryCategoryAxis}
+                label={t("chartEditor.secondaryCategoryAxis")}
+                testId="chart-editor-secondary-category-axis-toggle"
+                onChange={setSecondaryCategoryAxisVisible}
+              />
+              {hasSecondaryCategoryAxis ? (
+                <div className="flex flex-col gap-2 border-l-2 border-gray-200 pl-2">
+                  <ChartOptionalNumberField
+                    label={t("chartEditor.labelRotation")}
+                    max={90}
+                    min={-90}
+                    testId="chart-editor-secondary-category-label-rotation"
+                    value={activeViewModel.axes.secondaryCategory?.labelRotation}
+                    onCommit={(labelRotation) => updateSecondaryCategoryAxis({ labelRotation })}
+                  />
+                  <ChartOptionToggle
+                    checked={activeViewModel.axes.secondaryCategory?.reverse ?? false}
+                    label={t("chartEditor.categoriesReverseOrder")}
+                    testId="chart-editor-secondary-category-axis-reverse"
+                    onChange={(checked) => updateSecondaryCategoryAxis({ reverse: checked })}
+                  />
+                </div>
+              ) : null}
             </div>
           ) : null}
         </ChartEditorDetails>

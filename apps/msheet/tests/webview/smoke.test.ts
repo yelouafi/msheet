@@ -920,6 +920,31 @@ test("inserts and manages chart sheet objects in a real browser", async () => {
       `String(!!document.querySelector('[data-testid="chart-secondary-value-axis-sheet-object-1"]'))`,
       "true",
     );
+    await view.evaluate(`(() => {
+      const input = document.querySelector(
+        '[data-testid="chart-editor-secondary-category-axis-toggle"]',
+      );
+      if (!(input instanceof HTMLInputElement)) {
+        throw new Error("Missing secondary category axis toggle");
+      }
+      input.click();
+    })()`);
+    await waitForExpression(
+      view,
+      `document.querySelector('[data-testid="chart-secondary-category-axis-sheet-object-1"]')?.getAttribute('data-axis-position') ?? ''`,
+      "top",
+    );
+    await waitForExpression(
+      view,
+      `document.querySelector('[data-testid="chart-secondary-category-sheet-object-1-0"]')?.textContent?.trim() ?? ''`,
+      "Jan",
+    );
+    await view.evaluate(`(() => {
+      const input = document.querySelector(
+        '[data-testid="chart-editor-secondary-category-axis-toggle"]',
+      );
+      if (input instanceof HTMLInputElement) input.click();
+    })()`);
     await setSelectValueByTestId(view, "chart-editor-series-axis-1", "primary");
     await setSelectValueByTestId(view, "chart-editor-series-type-1", "");
     await setSelectValueByTestId(view, "chart-editor-type-select", "bar");

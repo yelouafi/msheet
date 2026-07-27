@@ -7,6 +7,8 @@ export {
   type ChartAreaRenderReadModel,
   type ChartAreaSeriesReadModel,
   type ChartBarRenderReadModel,
+  type ChartCategoryAxisLabelReadModel,
+  type ChartCategoryAxisReadModel,
   type ChartColumnBarReadModel,
   type ChartColumnGroupReadModel,
   type ChartColumnRenderReadModel,

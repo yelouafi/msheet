@@ -154,11 +154,11 @@ Domain foundation implemented:
 - Structured axis, legend, title, data-label, chart-area, plot-area, line, fill, marker, and palette specifications.
 - Backward-compatible legacy title/visibility/color fields remain normalized and persisted.
 - The chart editor exposes the durable source choices, independent series ranges, combo/axis assignment, basic value-axis bounds, category-axis settings, legend/data-label settings, data policies, and palette presets.
-- Rendering consumes mixed column/line/area series, independent primary/secondary value axes, explicit axis min/max/major unit, explicit scatter X values, blank-cell policy, hidden/filtered-row policy, title visibility, and chart palettes.
+- Rendering consumes mixed column/line/area series, independent primary/secondary value and category axes, explicit axis min/max/major unit, category reversal/rotation, explicit scatter X values, blank-cell policy, hidden/filtered-row policy, title visibility, and chart palettes.
 
 Still open in this milestone:
 
-- Broaden combo compatibility beyond categorical column/line/area series and add secondary category axes.
+- Broaden combo compatibility beyond categorical column/line/area series.
 - Apply legend position/overlay, category-label rotation, axis number formats, logarithmic axes, and the full data-label content model in the chart renderer.
 - Add richer per-series fill, line, marker, and style editing rather than only type, axis, references, and color.
 
@@ -198,6 +198,7 @@ Implemented:
 
 - Mixed column/line/area combo charts.
 - Secondary value axes with independent automatic or explicit scaling.
+- Optional top secondary category axes with independent ordering and label rotation.
 
 Priority order:
 

@@ -9268,6 +9268,16 @@ describe("Spreadsheet DOM interactions", () => {
       .getByTestId("chart-editor-secondary-axis-major-unit");
     await user.type(secondaryMajorUnitInput, "5");
     fireEvent.blur(secondaryMajorUnitInput);
+    await user.click(
+      within(panel).getByTestId("chart-editor-secondary-category-axis-toggle"),
+    );
+    const secondaryCategoryRotation = within(panel)
+      .getByTestId("chart-editor-secondary-category-label-rotation");
+    await user.type(secondaryCategoryRotation, "-45");
+    fireEvent.blur(secondaryCategoryRotation);
+    await user.click(
+      within(panel).getByTestId("chart-editor-secondary-category-axis-reverse"),
+    );
 
     await user.click(within(panel).getByText("Data & style"));
     await user.selectOptions(within(panel).getByTestId("chart-editor-blank-cell-mode"), "connect");
@@ -9279,6 +9289,11 @@ describe("Spreadsheet DOM interactions", () => {
         .toMatchObject({
           axes: {
             primaryValue: { maximum: 20, minimum: 0 },
+            secondaryCategory: {
+              labelRotation: -45,
+              position: "top",
+              reverse: true,
+            },
             secondaryValue: { majorUnit: 5, maximum: 10 },
           },
           dataOptions: {
@@ -9294,6 +9309,19 @@ describe("Spreadsheet DOM interactions", () => {
           .getByTestId("chart-secondary-value-label-sheet-object-1-2")
           .getAttribute("data-value"),
       ).toBe("10");
+      expect(
+        within(container)
+          .getByTestId("chart-secondary-category-axis-sheet-object-1")
+          .getAttribute("data-axis-position"),
+      ).toBe("top");
+      expect(
+        within(container)
+          .getByTestId("chart-secondary-category-sheet-object-1-0")
+          .getAttribute("data-x-ratio"),
+      ).toBe("0.75");
+      expect(
+        within(container).getByTestId("chart-point-sheet-object-1-0-0").style.left,
+      ).toBe("75%");
     });
   });
 

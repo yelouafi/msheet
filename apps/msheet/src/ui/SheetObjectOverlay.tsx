@@ -427,16 +427,37 @@ function ComboChartContent({
   objectId: string;
 }) {
   const columnBars = chart.columnGroups.flatMap((group) => group.bars);
+  const topCategoryAxis = chart.secondaryCategoryAxis?.position === "top"
+    ? { axis: chart.secondaryCategoryAxis, axisGroup: "secondary" as const }
+    : chart.categoryAxis.position === "top"
+      ? { axis: chart.categoryAxis, axisGroup: "primary" as const }
+      : null;
+  const bottomCategoryAxis = chart.categoryAxis.position === "bottom"
+    ? { axis: chart.categoryAxis, axisGroup: "primary" as const }
+    : chart.secondaryCategoryAxis?.position === "bottom"
+      ? { axis: chart.secondaryCategoryAxis, axisGroup: "secondary" as const }
+      : null;
   return (
     <div
       className="flex min-h-0 flex-1 flex-col bg-white px-3 py-2"
       data-testid={`chart-render-${objectId}`}
       data-chart-kind={chart.kind}
       data-chart-base-kind={chart.chartType}
+      data-has-secondary-category-axis={Boolean(chart.secondaryCategoryAxis)}
       data-has-secondary-axis={Boolean(chart.secondaryValueAxis)}
     >
       <ChartTitle chart={chart} objectId={objectId} />
-      <div className="mt-2 grid min-h-0 flex-1 grid-cols-[auto_minmax(0,1fr)_auto] grid-rows-[minmax(0,1fr)_auto]">
+      <div className="mt-2 grid min-h-0 flex-1 grid-cols-[auto_minmax(0,1fr)_auto] grid-rows-[auto_minmax(0,1fr)_auto]">
+        <div />
+        {chart.showCategoryAxis && topCategoryAxis ? (
+          <ChartComboCategoryAxisLabels
+            axis={topCategoryAxis.axis}
+            axisGroup={topCategoryAxis.axisGroup}
+            objectId={objectId}
+            position="top"
+          />
+        ) : <div />}
+        <div />
         {chart.showValueAxis ? (
           <ChartComboValueAxisLabels
             axis={chart.valueAxis}
@@ -450,6 +471,7 @@ function ComboChartContent({
             className={[
               "h-full w-full overflow-visible border-b border-l border-gray-300",
               chart.secondaryValueAxis ? "border-r" : "",
+              topCategoryAxis ? "border-t" : "",
             ].join(" ")}
             preserveAspectRatio="none"
             viewBox="0 0 1 1"
@@ -605,8 +627,13 @@ function ComboChartContent({
           />
         ) : <div />}
         <div />
-        {chart.showCategoryAxis ? (
-          <ChartCategoryLabels chart={chart} objectId={objectId} />
+        {chart.showCategoryAxis && bottomCategoryAxis ? (
+          <ChartComboCategoryAxisLabels
+            axis={bottomCategoryAxis.axis}
+            axisGroup={bottomCategoryAxis.axisGroup}
+            objectId={objectId}
+            position="bottom"
+          />
         ) : <div />}
         <div />
       </div>
@@ -1096,6 +1123,60 @@ function ChartCategoryLabels({
         >
           {category}
         </div>
+      ))}
+    </div>
+  );
+}
+
+function ChartComboCategoryAxisLabels({
+  axis,
+  axisGroup,
+  objectId,
+  position,
+}: {
+  axis: Extract<
+    NonNullable<GridSheetObjectViewModel["chartRenderModel"]>,
+    { kind: "combo" }
+  >["categoryAxis"];
+  axisGroup: "primary" | "secondary";
+  objectId: string;
+  position: "bottom" | "top";
+}) {
+  const rotated = Math.abs(axis.labelRotation) > 0;
+  const axisTestId = axisGroup === "secondary"
+    ? `chart-secondary-category-axis-${objectId}`
+    : `chart-category-axis-${objectId}`;
+  const labelTestId = (categoryIndex: number) => axisGroup === "secondary"
+    ? `chart-secondary-category-${objectId}-${categoryIndex}`
+    : `chart-category-${objectId}-${categoryIndex}`;
+
+  return (
+    <div
+      className="relative shrink-0 text-[10px] text-gray-600"
+      data-testid={axisTestId}
+      data-axis-position={position}
+      data-axis-reversed={axis.reverse}
+      style={{ height: rotated ? 38 : 18 }}
+    >
+      {axis.labels.map((label) => (
+        <span
+          key={`${label.label}:${label.categoryIndex}`}
+          className={[
+            "absolute max-w-24 truncate whitespace-nowrap",
+            position === "top" ? "bottom-1" : "top-1",
+          ].join(" ")}
+          data-category-index={label.categoryIndex}
+          data-testid={labelTestId(label.categoryIndex)}
+          data-x-ratio={label.xRatio}
+          style={{
+            left: toPercent(label.xRatio),
+            transform: `translateX(-50%) rotate(${axis.labelRotation}deg)`,
+            transformOrigin: position === "top" ? "bottom center" : "top center",
+          }}
+          title={label.label}
+        >
+          {label.label}
+        </span>
       ))}
     </div>
   );

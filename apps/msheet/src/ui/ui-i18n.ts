@@ -388,6 +388,8 @@ export type UiMessageKey =
   | "chartEditor.numberFormat"
   | "chartEditor.automatic"
   | "chartEditor.logarithmicScale"
+  | "chartEditor.secondaryCategoryAxis"
+  | "chartEditor.categoriesReverseOrder"
   | "chartEditor.dataAndStyle"
   | "chartEditor.blankCells"
   | "chartEditor.blankCells.gap"
@@ -1066,6 +1068,8 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "chartEditor.numberFormat": "Number format",
     "chartEditor.automatic": "Automatic",
     "chartEditor.logarithmicScale": "Logarithmic scale",
+    "chartEditor.secondaryCategoryAxis": "Secondary category axis",
+    "chartEditor.categoriesReverseOrder": "Categories in reverse order",
     "chartEditor.dataAndStyle": "Data & style",
     "chartEditor.blankCells": "Blank cells",
     "chartEditor.blankCells.gap": "Show as gaps",
@@ -1741,6 +1745,8 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "chartEditor.numberFormat": "Format numérique",
     "chartEditor.automatic": "Automatique",
     "chartEditor.logarithmicScale": "Échelle logarithmique",
+    "chartEditor.secondaryCategoryAxis": "Axe secondaire des catégories",
+    "chartEditor.categoriesReverseOrder": "Catégories en ordre inverse",
     "chartEditor.dataAndStyle": "Données et style",
     "chartEditor.blankCells": "Cellules vides",
     "chartEditor.blankCells.gap": "Afficher des espaces",

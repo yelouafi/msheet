@@ -290,6 +290,7 @@ describe("chart render read model", () => {
       chart: {
         axes: {
           primaryValue: { majorUnit: 100, maximum: 200, minimum: 0 },
+          secondaryCategory: { labelRotation: -45, position: "top", reverse: true },
           secondaryValue: { majorUnit: 0.5, maximum: 1, minimum: 0 },
         },
         type: "column",
@@ -312,7 +313,25 @@ describe("chart render read model", () => {
 
     expect(model).toMatchObject({
       chartType: "column",
+      categoryAxis: {
+        labelRotation: 0,
+        labels: [
+          { categoryIndex: 0, label: "Jan", xRatio: 0.25 },
+          { categoryIndex: 1, label: "Feb", xRatio: 0.75 },
+        ],
+        position: "bottom",
+        reverse: false,
+      },
       kind: "combo",
+      secondaryCategoryAxis: {
+        labelRotation: -45,
+        labels: [
+          { categoryIndex: 0, label: "Jan", xRatio: 0.75 },
+          { categoryIndex: 1, label: "Feb", xRatio: 0.25 },
+        ],
+        position: "top",
+        reverse: true,
+      },
       secondaryValueAxis: {
         max: 1,
         min: 0,
@@ -345,8 +364,8 @@ describe("chart render read model", () => {
       axisGroup: "secondary",
       index: 1,
       points: [
-        { value: 0.25, xRatio: 0, yRatio: 0.75 },
-        { value: 0.5, xRatio: 1, yRatio: 0.5 },
+        { value: 0.25, xRatio: 0.75, yRatio: 0.75 },
+        { value: 0.5, xRatio: 0.25, yRatio: 0.5 },
       ],
     });
   });
