@@ -4,6 +4,7 @@ import type {
   ChartAxisGroup,
   ChartAxisSpec,
   ChartBlankCellMode,
+  ChartLegendSpec,
   ChartSeriesStyle,
   ChartSheetObjectSpec,
   ChartType,
@@ -118,6 +119,11 @@ export interface ChartLegendItemReadModel {
   seriesIndex: number;
 }
 
+export interface ChartLegendReadModel {
+  overlay: boolean;
+  position: NonNullable<ChartLegendSpec["position"]>;
+}
+
 export interface ChartColumnBarReadModel {
   axisGroup: ChartAxisGroup;
   categoryIndex: number;
@@ -204,6 +210,7 @@ export interface ChartRenderReadModelBase {
   chartType: ChartType;
   dataLabels: boolean;
   emptyReason?: ChartEmptyReason;
+  legend: ChartLegendReadModel;
   legendItems: readonly ChartLegendItemReadModel[];
   series: readonly ChartSeriesReadModel[];
   showCategoryAxis: boolean;
@@ -301,6 +308,10 @@ export function createChartRenderReadModel({
   const chartType = spec.type ?? "column";
   const blankCellMode = spec.dataOptions?.blankCellMode ?? "gap";
   const showLegend = spec.showLegend ?? true;
+  const legend: ChartLegendReadModel = {
+    overlay: spec.legend?.overlay ?? false,
+    position: spec.legend?.position ?? "right",
+  };
   const formatLabel = formatValue ?? formatAxisTickLabel;
   const createAxisFormatter = (
     axis: ChartAxisSpec | undefined,
@@ -407,13 +418,11 @@ export function createChartRenderReadModel({
         name: slice.categoryName,
         seriesIndex: slice.seriesIndex,
       }))
-    : series.length > 1
-      ? series.map((item) => ({
-          color: item.color,
-          name: item.name,
-          seriesIndex: item.index,
-        }))
-      : [];
+    : series.map((item) => ({
+        color: item.color,
+        name: item.name,
+        seriesIndex: item.index,
+      }));
   const baseModel = {
     blankCellMode,
     categories,
@@ -421,6 +430,7 @@ export function createChartRenderReadModel({
     chartType,
     dataLabels: spec.dataLabels ?? false,
     emptyReason: renderEmptyReason,
+    legend,
     legendItems: !renderEmptyReason && showLegend ? legendItems : [],
     series,
     showCategoryAxis: spec.showCategoryAxis ?? true,

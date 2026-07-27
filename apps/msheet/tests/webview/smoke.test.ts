@@ -1361,7 +1361,126 @@ test("inserts and manages chart sheet objects in a real browser", async () => {
       `document.querySelector('[data-testid="chart-title-sheet-object-1"]')?.textContent?.trim() ?? ''`,
       "Sales Mix",
     );
+    await setCellInputFromStore(
+      view,
+      1,
+      0,
+      "January actual revenue with a deliberately long name",
+    );
+    await waitForExpression(
+      view,
+      `document.querySelector('[data-testid="chart-series-sheet-object-1-0"]')?.getAttribute('title') ?? ''`,
+      "January actual revenue with a deliberately long name",
+    );
 
+    // A non-overlay legend reserves plot space on its configured side.
+    await waitForExpression(
+      view,
+      `(() => {
+        const layout = document.querySelector('[data-testid="chart-legend-layout-sheet-object-1"]');
+        const plot = document.querySelector('[data-testid="chart-plot-layout-sheet-object-1"]');
+        const legend = document.querySelector('[data-testid="chart-legend-sheet-object-1"]');
+        if (!(layout instanceof HTMLElement)
+          || !(plot instanceof HTMLElement)
+          || !(legend instanceof HTMLElement)) return 'false';
+        const layoutRect = layout.getBoundingClientRect();
+        const plotRect = plot.getBoundingClientRect();
+        const legendRect = legend.getBoundingClientRect();
+        return String(
+          layout.getAttribute('data-legend-position') === 'right'
+          && layout.getAttribute('data-legend-overlay') === 'false'
+          && layoutRect.width - plotRect.width >= 60
+          && Math.abs(plotRect.right - legendRect.left) <= 2
+        );
+      })()`,
+      "true",
+    );
+    await view.evaluate(`(() => {
+      const details = document.querySelector('[data-testid="chart-editor-legend-label-options"]');
+      if (!(details instanceof HTMLDetailsElement)) {
+        throw new Error("Missing legend options");
+      }
+      details.open = true;
+    })()`);
+    await setSelectValueByTestId(view, "chart-editor-legend-position", "left");
+    await waitForExpression(
+      view,
+      `(() => {
+        const raw = localStorage.getItem('msheet-data');
+        if (!raw) return '';
+        return JSON.parse(raw).sheetObjects?.['sheet-object-1']?.chart?.legend?.position ?? '';
+      })()`,
+      "left",
+    );
+    await waitForExpression(
+      view,
+      `(() => {
+        const plot = document.querySelector('[data-testid="chart-plot-layout-sheet-object-1"]');
+        const legend = document.querySelector('[data-testid="chart-legend-sheet-object-1"]');
+        if (!(plot instanceof HTMLElement) || !(legend instanceof HTMLElement)) return 'false';
+        return String(legend.getBoundingClientRect().right <= plot.getBoundingClientRect().left + 2);
+      })()`,
+      "true",
+    );
+
+    // Overlay mode restores the full plot area and places the legend over it.
+    await view.evaluate(`(() => {
+      const input = document.querySelector('[data-testid="chart-editor-legend-overlay"]');
+      if (!(input instanceof HTMLInputElement)) {
+        throw new Error("Missing chart editor legend overlay toggle");
+      }
+      input.click();
+    })()`);
+    await waitForExpression(
+      view,
+      `String(JSON.parse(localStorage.getItem('msheet-data') ?? '{}').sheetObjects?.['sheet-object-1']?.chart?.legend?.overlay ?? false)`,
+      "true",
+    );
+    await waitForExpression(
+      view,
+      `(() => {
+        const layout = document.querySelector('[data-testid="chart-legend-layout-sheet-object-1"]');
+        const plot = document.querySelector('[data-testid="chart-plot-layout-sheet-object-1"]');
+        const legend = document.querySelector('[data-testid="chart-legend-sheet-object-1"]');
+        if (!(layout instanceof HTMLElement)
+          || !(plot instanceof HTMLElement)
+          || !(legend instanceof HTMLElement)) return 'false';
+        const layoutRect = layout.getBoundingClientRect();
+        const plotRect = plot.getBoundingClientRect();
+        const legendRect = legend.getBoundingClientRect();
+        return String(
+          Math.abs(layoutRect.width - plotRect.width) <= 2
+          && legendRect.left >= layoutRect.left
+          && legendRect.right <= layoutRect.right
+        );
+      })()`,
+      "true",
+    );
+    await setSelectValueByTestId(view, "chart-editor-legend-position", "topRight");
+    await waitForExpression(
+      view,
+      `document.querySelector('[data-testid="chart-legend-sheet-object-1"]')?.getAttribute('data-position') ?? ''`,
+      "topRight",
+    );
+    await waitForExpression(
+      view,
+      `(() => {
+        const plot = document.querySelector('[data-testid="chart-plot-layout-sheet-object-1"]');
+        const legend = document.querySelector('[data-testid="chart-legend-sheet-object-1"]');
+        if (!(plot instanceof HTMLElement) || !(legend instanceof HTMLElement)) return 'false';
+        const plotRect = plot.getBoundingClientRect();
+        const legendRect = legend.getBoundingClientRect();
+        const label = legend.querySelector('[data-testid="chart-series-sheet-object-1-0"] span:last-child');
+        return String(
+          legendRect.top >= plotRect.top
+          && legendRect.top <= plotRect.top + 8
+          && legendRect.right <= plotRect.right
+          && label instanceof HTMLElement
+          && label.scrollWidth > label.clientWidth
+        );
+      })()`,
+      "true",
+    );
     await view.evaluate(`(() => {
       const input = document.querySelector('[data-testid="chart-editor-legend-toggle"]');
       if (!(input instanceof HTMLInputElement)) {
@@ -1589,4 +1708,4 @@ test("inserts and manages chart sheet objects in a real browser", async () => {
       `Bun WebView chart objects test failed. Screenshot: ${screenshotPath}\n${error instanceof Error ? error.message : String(error)}`,
     );
   }
-}, 20_000);
+}, 25_000);

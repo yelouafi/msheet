@@ -34,6 +34,10 @@ describe("chart render read model", () => {
     expect(model).toMatchObject({
       chartType: "column",
       kind: "column",
+      legend: {
+        overlay: false,
+        position: "right",
+      },
       showLegend: true,
       status: "ready",
       title: "Revenue",
@@ -103,6 +107,41 @@ describe("chart render read model", () => {
       ],
       categoryIndex: 1,
       name: "Feb",
+    });
+  });
+
+  it("derives positioned and overlay legend layout for single-series charts", () => {
+    const model = createChartRenderReadModel({
+      chart: {
+        legend: {
+          overlay: true,
+          position: "topRight",
+        },
+        showLegend: true,
+        type: "line",
+      },
+      data: {
+        categories: ["Jan", "Feb"],
+        series: [{
+          name: "A single unusually long series name",
+          values: [10, 20],
+        }],
+        source,
+      },
+      fallbackTitle: "Chart 1",
+    });
+
+    expect(model).toMatchObject({
+      legend: {
+        overlay: true,
+        position: "topRight",
+      },
+      legendItems: [{
+        color: "#4285f4",
+        name: "A single unusually long series name",
+        seriesIndex: 0,
+      }],
+      showLegend: true,
     });
   });
 

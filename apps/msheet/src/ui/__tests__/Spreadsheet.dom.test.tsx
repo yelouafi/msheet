@@ -9167,6 +9167,95 @@ describe("Spreadsheet DOM interactions", () => {
     });
   });
 
+  it("positions chart legends and overlays them without reserving plot space", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+
+    act(() => {
+      setCellInput(0, 0, "Month");
+      setCellInput(0, 1, "A single unusually long revenue series");
+      setCellInput(0, 2, "Cost");
+      setCellInput(1, 0, "Jan");
+      setCellInput(1, 1, "10");
+      setCellInput(1, 2, "4");
+      setCellInput(2, 0, "Feb");
+      setCellInput(2, 1, "15");
+      setCellInput(2, 2, "6");
+      setSelection({ row: 0, col: 0 }, { row: 2, col: 2 });
+    });
+
+    await user.click(within(container).getByRole("button", { name: "Insert chart" }));
+    const panel = await within(container).findByTestId("chart-editor-panel");
+    const layout = within(container).getByTestId("chart-legend-layout-sheet-object-1");
+    const plot = within(container).getByTestId("chart-plot-layout-sheet-object-1");
+    const legend = within(container).getByTestId("chart-legend-sheet-object-1");
+
+    expect(layout.getAttribute("data-legend-position")).toBe("right");
+    expect(layout.getAttribute("data-legend-overlay")).toBe("false");
+    expect(Array.from(layout.children)).toEqual([plot, legend]);
+
+    await user.click(within(panel).getByText("Legend & labels"));
+    await user.selectOptions(
+      within(panel).getByTestId("chart-editor-legend-position"),
+      "top",
+    );
+
+    await waitFor(() => {
+      expect(getSpreadsheetStoreDebugSnapshot().sheetObjects["sheet-object-1"]?.chart?.legend)
+        .toMatchObject({ position: "top" });
+      expect(layout.getAttribute("data-legend-position")).toBe("top");
+      expect(Array.from(layout.children)).toEqual([
+        within(container).getByTestId("chart-legend-sheet-object-1"),
+        within(container).getByTestId("chart-plot-layout-sheet-object-1"),
+      ]);
+    });
+
+    await user.click(within(panel).getByTestId("chart-editor-legend-overlay"));
+    await waitFor(() => {
+      expect(getSpreadsheetStoreDebugSnapshot().sheetObjects["sheet-object-1"]?.chart?.legend)
+        .toMatchObject({ overlay: true, position: "top" });
+      expect(layout.getAttribute("data-legend-overlay")).toBe("true");
+      expect(
+        within(container)
+          .getByTestId("chart-legend-sheet-object-1")
+          .getAttribute("data-overlay"),
+      ).toBe("true");
+      expect(Array.from(layout.children)).toEqual([
+        within(container).getByTestId("chart-plot-layout-sheet-object-1"),
+        within(container).getByTestId("chart-legend-sheet-object-1"),
+      ]);
+    });
+
+    await user.selectOptions(
+      within(panel).getByTestId("chart-editor-legend-position"),
+      "left",
+    );
+    await waitFor(() => {
+      expect(
+        within(container)
+          .getByTestId("chart-legend-sheet-object-1")
+          .getAttribute("data-position"),
+      ).toBe("left");
+    });
+
+    const typeSelect = within(panel).getByTestId("chart-editor-type-select");
+    for (const type of ["bar", "line", "area", "pie", "doughnut", "scatter"]) {
+      await user.selectOptions(typeSelect, type);
+      await waitFor(() => {
+        expect(
+          within(container)
+            .getByTestId("chart-render-sheet-object-1")
+            .getAttribute("data-chart-kind"),
+        ).toBe(type);
+        expect(
+          within(container)
+            .getByTestId("chart-legend-sheet-object-1")
+            .getAttribute("data-position"),
+        ).toBe("left");
+      });
+    }
+  });
+
   it("edits durable chart sources and advanced chart options", async () => {
     const user = userEvent.setup();
     const { container } = render(<Spreadsheet />);

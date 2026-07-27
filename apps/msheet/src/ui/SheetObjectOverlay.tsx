@@ -7,6 +7,7 @@ import type {
   CSSProperties,
   KeyboardEvent as ReactKeyboardEvent,
   PointerEvent as ReactPointerEvent,
+  ReactNode,
 } from "react";
 import type {
   GridSheetObjectOverlayViewModel,
@@ -325,7 +326,8 @@ function ColumnChartContent({
       data-chart-kind={chart.kind}
     >
       <ChartTitle chart={chart} objectId={objectId} />
-      <div className="mt-2 grid min-h-0 flex-1 grid-cols-[auto_minmax(0,1fr)] grid-rows-[minmax(0,1fr)_auto]">
+      <ChartLegendLayout chart={chart} objectId={objectId}>
+        <div className="grid min-h-0 flex-1 grid-cols-[auto_minmax(0,1fr)] grid-rows-[minmax(0,1fr)_auto]">
           {chart.showValueAxis ? (
             <ChartValueAxisLabels chart={chart} objectId={objectId} orientation="vertical" />
           ) : <div />}
@@ -389,10 +391,8 @@ function ColumnChartContent({
               ))}
             </div>
           ) : <div />}
-      </div>
-      {chart.legendItems.length > 0 ? (
-        <ChartLegend chart={chart} objectId={objectId} />
-      ) : null}
+        </div>
+      </ChartLegendLayout>
     </div>
   );
 }
@@ -468,7 +468,8 @@ function VerticalComboChartContent({
       data-has-secondary-x-axis={Boolean(chart.secondaryXAxis)}
     >
       <ChartTitle chart={chart} objectId={objectId} />
-      <div className="mt-2 grid min-h-0 flex-1 grid-cols-[auto_minmax(0,1fr)_auto] grid-rows-[auto_minmax(0,1fr)_auto]">
+      <ChartLegendLayout chart={chart} objectId={objectId}>
+        <div className="grid min-h-0 flex-1 grid-cols-[auto_minmax(0,1fr)_auto] grid-rows-[auto_minmax(0,1fr)_auto]">
         <div />
         {chart.showCategoryAxis && chart.secondaryXAxis ? (
           <ChartComboNumericXAxisLabels
@@ -743,10 +744,8 @@ function VerticalComboChartContent({
           />
         ) : <div />}
         <div />
-      </div>
-      {chart.legendItems.length > 0 ? (
-        <ChartLegend chart={chart} objectId={objectId} />
-      ) : null}
+        </div>
+      </ChartLegendLayout>
     </div>
   );
 }
@@ -781,7 +780,8 @@ function HorizontalComboChartContent({
       data-has-secondary-x-axis="false"
     >
       <ChartTitle chart={chart} objectId={objectId} />
-      <div className="mt-2 grid min-h-0 flex-1 grid-cols-[auto_minmax(0,1fr)_auto] grid-rows-[auto_minmax(0,1fr)_auto]">
+      <ChartLegendLayout chart={chart} objectId={objectId}>
+        <div className="grid min-h-0 flex-1 grid-cols-[auto_minmax(0,1fr)_auto] grid-rows-[auto_minmax(0,1fr)_auto]">
         <div />
         {chart.showValueAxis && chart.secondaryValueAxis ? (
           <ChartComboHorizontalValueAxisLabels
@@ -955,10 +955,8 @@ function HorizontalComboChartContent({
           />
         ) : <div />}
         <div />
-      </div>
-      {chart.legendItems.length > 0 ? (
-        <ChartLegend chart={chart} objectId={objectId} />
-      ) : null}
+        </div>
+      </ChartLegendLayout>
     </div>
   );
 }
@@ -977,76 +975,75 @@ function BarChartContent({
       data-chart-kind={chart.kind}
     >
       <ChartTitle chart={chart} objectId={objectId} />
-      <div className="relative mt-2 flex min-h-0 flex-1 flex-col gap-1 border-b border-l border-gray-300 py-1 pl-1">
-        <ChartValueAxisGridlines chart={chart} objectId={objectId} orientation="vertical" />
-        <ChartAxisCrossingGuide
-          axis={chart.valueAxis}
-          objectId={objectId}
-          orientation="vertical"
-          testIdPrefix="chart-axis"
-        />
-        {chart.barGroups.map((group) => (
-          <div
-            key={`${group.name}:${group.categoryIndex}`}
-            className={`relative z-10 grid min-h-0 flex-1 items-center gap-2 ${
-              chart.showCategoryAxis ? "grid-cols-[44px_minmax(0,1fr)]" : "grid-cols-[minmax(0,1fr)]"
-            }`}
-          >
-            {chart.showCategoryAxis ? (
-              <div
-                className="truncate text-right text-[10px] text-gray-600"
-                data-testid={`chart-category-${objectId}-${group.categoryIndex}`}
-                title={group.name}
-              >
-                {group.name}
-              </div>
-            ) : null}
-            <div className="flex min-w-0 flex-col gap-1">
-              {group.bars.map((bar) => (
-                <div key={`${bar.seriesName}:${bar.seriesIndex}`} className="relative h-[7px]">
-                  <div
-                    aria-label={`${bar.seriesName} ${group.name}: ${bar.value ?? "blank"}`}
-                    className={`absolute top-0 h-full ${getHorizontalBarRadiusClass(bar.direction)}`}
-                    data-direction={bar.direction}
-                    data-testid={`chart-bar-${objectId}-${bar.seriesIndex}-${group.categoryIndex}`}
-                    data-value={bar.value ?? ""}
-                    data-width-ratio={bar.widthRatio}
-                    style={{
-                      backgroundColor: bar.color,
-                      left: toPercent(bar.leftRatio),
-                      width: toPercent(bar.widthRatio),
-                    }}
-                    title={`${bar.seriesName} ${group.name}: ${bar.value ?? ""}`}
-                  />
-                  {chart.dataLabels && bar.value !== null ? (
-                    <span
-                      className="pointer-events-none absolute top-1/2 z-20 whitespace-nowrap text-[9px] leading-none text-gray-700"
-                      data-testid={`chart-data-label-${objectId}-${bar.seriesIndex}-${group.categoryIndex}`}
-                      style={bar.direction === "negative"
-                        ? {
-                            left: `calc(${toPercent(bar.leftRatio)} - 2px)`,
-                            transform: "translate(-100%, -50%)",
-                          }
-                        : {
-                            left: `calc(${toPercent(bar.leftRatio + bar.widthRatio)} + 2px)`,
-                            transform: "translateY(-50%)",
-                          }}
-                    >
-                      {bar.valueLabel}
-                    </span>
-                  ) : null}
+      <ChartLegendLayout chart={chart} objectId={objectId}>
+        <div className="relative flex min-h-0 flex-1 flex-col gap-1 border-b border-l border-gray-300 py-1 pl-1">
+          <ChartValueAxisGridlines chart={chart} objectId={objectId} orientation="vertical" />
+          <ChartAxisCrossingGuide
+            axis={chart.valueAxis}
+            objectId={objectId}
+            orientation="vertical"
+            testIdPrefix="chart-axis"
+          />
+          {chart.barGroups.map((group) => (
+            <div
+              key={`${group.name}:${group.categoryIndex}`}
+              className={`relative z-10 grid min-h-0 flex-1 items-center gap-2 ${
+                chart.showCategoryAxis ? "grid-cols-[44px_minmax(0,1fr)]" : "grid-cols-[minmax(0,1fr)]"
+              }`}
+            >
+              {chart.showCategoryAxis ? (
+                <div
+                  className="truncate text-right text-[10px] text-gray-600"
+                  data-testid={`chart-category-${objectId}-${group.categoryIndex}`}
+                  title={group.name}
+                >
+                  {group.name}
                 </div>
-              ))}
+              ) : null}
+              <div className="flex min-w-0 flex-col gap-1">
+                {group.bars.map((bar) => (
+                  <div key={`${bar.seriesName}:${bar.seriesIndex}`} className="relative h-[7px]">
+                    <div
+                      aria-label={`${bar.seriesName} ${group.name}: ${bar.value ?? "blank"}`}
+                      className={`absolute top-0 h-full ${getHorizontalBarRadiusClass(bar.direction)}`}
+                      data-direction={bar.direction}
+                      data-testid={`chart-bar-${objectId}-${bar.seriesIndex}-${group.categoryIndex}`}
+                      data-value={bar.value ?? ""}
+                      data-width-ratio={bar.widthRatio}
+                      style={{
+                        backgroundColor: bar.color,
+                        left: toPercent(bar.leftRatio),
+                        width: toPercent(bar.widthRatio),
+                      }}
+                      title={`${bar.seriesName} ${group.name}: ${bar.value ?? ""}`}
+                    />
+                    {chart.dataLabels && bar.value !== null ? (
+                      <span
+                        className="pointer-events-none absolute top-1/2 z-20 whitespace-nowrap text-[9px] leading-none text-gray-700"
+                        data-testid={`chart-data-label-${objectId}-${bar.seriesIndex}-${group.categoryIndex}`}
+                        style={bar.direction === "negative"
+                          ? {
+                              left: `calc(${toPercent(bar.leftRatio)} - 2px)`,
+                              transform: "translate(-100%, -50%)",
+                            }
+                          : {
+                              left: `calc(${toPercent(bar.leftRatio + bar.widthRatio)} + 2px)`,
+                              transform: "translateY(-50%)",
+                            }}
+                      >
+                        {bar.valueLabel}
+                      </span>
+                    ) : null}
+                  </div>
+                ))}
+              </div>
             </div>
-          </div>
-        ))}
-      </div>
-      {chart.showValueAxis ? (
-        <ChartValueAxisLabels chart={chart} objectId={objectId} orientation="horizontal" />
-      ) : null}
-      {chart.legendItems.length > 0 ? (
-        <ChartLegend chart={chart} objectId={objectId} />
-      ) : null}
+          ))}
+        </div>
+        {chart.showValueAxis ? (
+          <ChartValueAxisLabels chart={chart} objectId={objectId} orientation="horizontal" />
+        ) : null}
+      </ChartLegendLayout>
     </div>
   );
 }
@@ -1065,7 +1062,8 @@ function LineChartContent({
       data-chart-kind={chart.kind}
     >
       <ChartTitle chart={chart} objectId={objectId} />
-      <div className="mt-2 grid min-h-0 flex-1 grid-cols-[auto_minmax(0,1fr)] grid-rows-[minmax(0,1fr)_auto]">
+      <ChartLegendLayout chart={chart} objectId={objectId}>
+        <div className="grid min-h-0 flex-1 grid-cols-[auto_minmax(0,1fr)] grid-rows-[minmax(0,1fr)_auto]">
           {chart.showValueAxis ? (
             <ChartValueAxisLabels chart={chart} objectId={objectId} orientation="vertical" />
           ) : <div />}
@@ -1149,10 +1147,8 @@ function LineChartContent({
           {chart.showCategoryAxis ? (
             <ChartCategoryLabels chart={chart} objectId={objectId} />
           ) : <div />}
-      </div>
-      {chart.legendItems.length > 0 ? (
-        <ChartLegend chart={chart} objectId={objectId} />
-      ) : null}
+        </div>
+      </ChartLegendLayout>
     </div>
   );
 }
@@ -1171,7 +1167,8 @@ function AreaChartContent({
       data-chart-kind={chart.kind}
     >
       <ChartTitle chart={chart} objectId={objectId} />
-      <div className="mt-2 grid min-h-0 flex-1 grid-cols-[auto_minmax(0,1fr)] grid-rows-[minmax(0,1fr)_auto]">
+      <ChartLegendLayout chart={chart} objectId={objectId}>
+        <div className="grid min-h-0 flex-1 grid-cols-[auto_minmax(0,1fr)] grid-rows-[minmax(0,1fr)_auto]">
         {chart.showValueAxis ? (
           <ChartValueAxisLabels chart={chart} objectId={objectId} orientation="vertical" />
         ) : <div />}
@@ -1264,10 +1261,8 @@ function AreaChartContent({
         {chart.showCategoryAxis ? (
           <ChartCategoryLabels chart={chart} objectId={objectId} />
         ) : <div />}
-      </div>
-      {chart.legendItems.length > 0 ? (
-        <ChartLegend chart={chart} objectId={objectId} />
-      ) : null}
+        </div>
+      </ChartLegendLayout>
     </div>
   );
 }
@@ -1289,47 +1284,46 @@ function CircularChartContent({
       data-chart-kind={chart.kind}
     >
       <ChartTitle chart={chart} objectId={objectId} />
-      <div className="flex min-h-0 flex-1 items-center justify-center py-2">
-        <svg
-          className="h-full min-h-0 w-full"
-          preserveAspectRatio="xMidYMid meet"
-          viewBox="-1.08 -1.08 2.16 2.16"
-        >
-          {chart.slices.map((slice) => (
-            <g key={`${slice.seriesIndex}:${slice.categoryIndex}`}>
-              <path
-                aria-label={`${slice.categoryName}: ${slice.value}`}
-                d={slice.path}
-                data-percentage={slice.percentage}
-                data-testid={`chart-slice-${objectId}-${slice.categoryIndex}`}
-                data-value={slice.value}
-                fill={slice.color}
-                stroke="#fff"
-                strokeLinejoin="round"
-                strokeWidth="0.018"
-              />
-              {chart.dataLabels ? (
-                <text
-                  aria-hidden
-                  data-testid={`chart-data-label-${objectId}-${slice.seriesIndex}-${slice.categoryIndex}`}
-                  dominantBaseline="central"
-                  fill="#374151"
-                  fontSize="0.12"
-                  fontWeight="500"
-                  textAnchor="middle"
-                  x={slice.labelX}
-                  y={slice.labelY}
-                >
-                  {slice.valueLabel}
-                </text>
-              ) : null}
-            </g>
-          ))}
-        </svg>
-      </div>
-      {chart.legendItems.length > 0 ? (
-        <ChartLegend chart={chart} objectId={objectId} />
-      ) : null}
+      <ChartLegendLayout chart={chart} objectId={objectId}>
+        <div className="flex min-h-0 flex-1 items-center justify-center py-2">
+          <svg
+            className="h-full min-h-0 w-full"
+            preserveAspectRatio="xMidYMid meet"
+            viewBox="-1.08 -1.08 2.16 2.16"
+          >
+            {chart.slices.map((slice) => (
+              <g key={`${slice.seriesIndex}:${slice.categoryIndex}`}>
+                <path
+                  aria-label={`${slice.categoryName}: ${slice.value}`}
+                  d={slice.path}
+                  data-percentage={slice.percentage}
+                  data-testid={`chart-slice-${objectId}-${slice.categoryIndex}`}
+                  data-value={slice.value}
+                  fill={slice.color}
+                  stroke="#fff"
+                  strokeLinejoin="round"
+                  strokeWidth="0.018"
+                />
+                {chart.dataLabels ? (
+                  <text
+                    aria-hidden
+                    data-testid={`chart-data-label-${objectId}-${slice.seriesIndex}-${slice.categoryIndex}`}
+                    dominantBaseline="central"
+                    fill="#374151"
+                    fontSize="0.12"
+                    fontWeight="500"
+                    textAnchor="middle"
+                    x={slice.labelX}
+                    y={slice.labelY}
+                  >
+                    {slice.valueLabel}
+                  </text>
+                ) : null}
+              </g>
+            ))}
+          </svg>
+        </div>
+      </ChartLegendLayout>
     </div>
   );
 }
@@ -1348,7 +1342,8 @@ function ScatterChartContent({
       data-chart-kind={chart.kind}
     >
       <ChartTitle chart={chart} objectId={objectId} />
-      <div className="mt-2 grid min-h-0 flex-1 grid-cols-[auto_minmax(0,1fr)] grid-rows-[minmax(0,1fr)_auto]">
+      <ChartLegendLayout chart={chart} objectId={objectId}>
+        <div className="grid min-h-0 flex-1 grid-cols-[auto_minmax(0,1fr)] grid-rows-[minmax(0,1fr)_auto]">
         {chart.showValueAxis ? (
           <ChartValueAxisLabels chart={chart} objectId={objectId} orientation="vertical" />
         ) : <div />}
@@ -1446,10 +1441,8 @@ function ScatterChartContent({
         {chart.showCategoryAxis ? (
           <ChartScatterXAxisLabels chart={chart} objectId={objectId} />
         ) : <div />}
-      </div>
-      {chart.legendItems.length > 0 ? (
-        <ChartLegend chart={chart} objectId={objectId} />
-      ) : null}
+        </div>
+      </ChartLegendLayout>
     </div>
   );
 }
@@ -1926,6 +1919,59 @@ function getHorizontalAxisLabelTransform(xRatio: number): string {
   return "translateX(-50%)";
 }
 
+function ChartLegendLayout({
+  chart,
+  children,
+  objectId,
+}: {
+  chart: NonNullable<GridSheetObjectViewModel["chartRenderModel"]>;
+  children: ReactNode;
+  objectId: string;
+}) {
+  const hasLegend = chart.legendItems.length > 0;
+  const position = chart.legend.position;
+  const usesSideLayout = position === "left" || position === "right";
+  const legendBeforePlot = position === "left"
+    || position === "top"
+    || position === "topRight";
+  const plot = (
+    <div
+      className="flex min-h-0 min-w-0 flex-1 flex-col"
+      data-testid={`chart-plot-layout-${objectId}`}
+    >
+      {children}
+    </div>
+  );
+
+  return (
+    <div
+      className={[
+        "mt-2 flex min-h-0 min-w-0 flex-1",
+        chart.legend.overlay
+          ? "relative"
+          : usesSideLayout
+            ? "flex-row"
+            : "flex-col",
+      ].join(" ")}
+      data-testid={`chart-legend-layout-${objectId}`}
+      data-legend-overlay={chart.legend.overlay}
+      data-legend-position={position}
+      data-legend-visible={hasLegend}
+    >
+      {!hasLegend || chart.legend.overlay ? plot : (
+        <>
+          {legendBeforePlot ? <ChartLegend chart={chart} objectId={objectId} /> : null}
+          {plot}
+          {!legendBeforePlot ? <ChartLegend chart={chart} objectId={objectId} /> : null}
+        </>
+      )}
+      {hasLegend && chart.legend.overlay ? (
+        <ChartLegend chart={chart} objectId={objectId} />
+      ) : null}
+    </div>
+  );
+}
+
 function ChartLegend({
   chart,
   objectId,
@@ -1933,13 +1979,49 @@ function ChartLegend({
   chart: NonNullable<GridSheetObjectViewModel["chartRenderModel"]>;
   objectId: string;
 }) {
+  const position = chart.legend.position;
+  const usesSideLayout = position === "left" || position === "right";
+  const placementClassName = chart.legend.overlay
+    ? position === "left"
+      ? "absolute left-1 top-1/2 max-h-[calc(100%-8px)] w-[32%] max-w-[140px] -translate-y-1/2 flex-col justify-center gap-1"
+      : position === "right"
+        ? "absolute right-1 top-1/2 max-h-[calc(100%-8px)] w-[32%] max-w-[140px] -translate-y-1/2 flex-col justify-center gap-1"
+        : position === "bottom"
+          ? "absolute bottom-1 left-1/2 max-h-[34%] w-max max-w-[calc(100%-8px)] -translate-x-1/2 flex-wrap justify-center gap-x-3 gap-y-1"
+          : position === "topRight"
+            ? "absolute right-1 top-1 max-h-[34%] w-max max-w-[calc(100%-8px)] flex-wrap justify-end gap-x-3 gap-y-1"
+            : "absolute left-1/2 top-1 max-h-[34%] w-max max-w-[calc(100%-8px)] -translate-x-1/2 flex-wrap justify-center gap-x-3 gap-y-1"
+    : usesSideLayout
+      ? [
+          "h-full basis-[28%] min-w-[68px] max-w-[140px] shrink-0 flex-col justify-center gap-1",
+          position === "left" ? "pr-2" : "pl-2",
+        ].join(" ")
+      : [
+          "max-h-[34%] w-full shrink-0 flex-wrap items-center gap-x-3 gap-y-1 px-2 py-1",
+          position === "topRight" ? "justify-end" : "justify-center",
+        ].join(" ");
   return (
-    <div className="mt-1 flex flex-wrap justify-center gap-x-3 gap-y-1 text-[10px] text-gray-700">
+    <div
+      className={[
+        "pointer-events-none z-30 flex overflow-hidden text-[10px] text-gray-700",
+        chart.legend.overlay
+          ? "rounded border border-gray-200 bg-white/90 p-1 shadow-sm"
+          : "",
+        placementClassName,
+      ].join(" ")}
+      data-testid={`chart-legend-${objectId}`}
+      data-overlay={chart.legend.overlay}
+      data-position={position}
+    >
       {chart.legendItems.map((item) => (
         <div
           key={`${item.name}:${item.seriesIndex}:${item.categoryIndex ?? "series"}`}
-          className="flex min-w-0 items-center gap-1"
+          className={[
+            "flex min-w-0 items-center gap-1",
+            usesSideLayout ? "w-full" : "max-w-[160px]",
+          ].join(" ")}
           data-testid={`chart-series-${objectId}-${item.categoryIndex ?? item.seriesIndex}`}
+          title={item.name}
         >
           <span
             className="h-2 w-2 shrink-0 rounded-[2px]"

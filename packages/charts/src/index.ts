@@ -16,6 +16,7 @@ export {
   type ChartDoughnutRenderReadModel,
   type ChartEmptyReason,
   type ChartLegendItemReadModel,
+  type ChartLegendReadModel,
   type ChartLinePointReadModel,
   type ChartLineRenderReadModel,
   type ChartLineSeriesReadModel,
