@@ -41,8 +41,9 @@ import { useGridFocusReturn } from "./use-grid-focus-return";
 import { useUiStrings } from "./ui-i18n";
 
 const ORIENTATION_OPTIONS: readonly ChartSourceOrientation[] = ["columns", "rows"];
-const COMBO_BASE_TYPES: readonly ChartType[] = ["column", "line", "area"];
-const COMBO_SERIES_TYPES: readonly ChartType[] = [...COMBO_BASE_TYPES, "scatter"];
+const COMBO_BASE_TYPES: readonly ChartType[] = ["column", "bar", "line", "area"];
+const VERTICAL_COMBO_SERIES_TYPES: readonly ChartType[] = ["column", "line", "area", "scatter"];
+const HORIZONTAL_COMBO_SERIES_TYPES: readonly ChartType[] = ["bar", "line"];
 const CHART_PALETTE_PRESETS = [
   { colors: undefined, id: "default" },
   {
@@ -756,8 +757,8 @@ export function ChartEditorPanel() {
       axes: {
         ...activeViewModel.axes,
         secondaryCategory: {
-          position: "top",
           ...activeViewModel.axes.secondaryCategory,
+          position: activeViewModel.chartType === "bar" ? "right" : "top",
           ...patch,
         },
       },
@@ -770,8 +771,8 @@ export function ChartEditorPanel() {
         ...activeViewModel.axes,
         secondaryCategory: visible
           ? {
-              position: "top",
               ...activeViewModel.axes.secondaryCategory,
+              position: activeViewModel.chartType === "bar" ? "right" : "top",
             }
           : undefined,
       },
@@ -1714,9 +1715,14 @@ function ChartSeriesRow({
   const nameCellEdit = rangeEdit && targetsEqual(rangeEdit.target, nameTarget) ? rangeEdit : null;
   const nameOverridden = Boolean(series.nameOverride) || series.nameSourceOverridden;
   const comboCapable = COMBO_BASE_TYPES.includes(viewModel.chartType);
+  const comboSeriesTypes = viewModel.chartType === "bar"
+    ? HORIZONTAL_COMBO_SERIES_TYPES
+    : VERTICAL_COMBO_SERIES_TYPES;
   const compatibleSeriesTypes = viewModel.chartTypes.filter(
-    (chartType) => COMBO_SERIES_TYPES.includes(chartType),
+    (chartType) => comboSeriesTypes.includes(chartType),
   );
+  const scatterOverrideActive = comboSeriesTypes.includes("scatter")
+    && series.chartTypeOverride === "scatter";
 
   return (
     <div
@@ -1874,7 +1880,7 @@ function ChartSeriesRow({
                 data-testid={`chart-editor-series-type-${index}`}
                 disabled={!comboCapable}
                 value={comboCapable && series.chartTypeOverride
-                  && COMBO_SERIES_TYPES.includes(series.chartTypeOverride)
+                  && comboSeriesTypes.includes(series.chartTypeOverride)
                   ? series.chartTypeOverride
                   : ""}
                 onChange={(event) => onChartTypeChange(
@@ -1902,7 +1908,7 @@ function ChartSeriesRow({
               >
                 <option
                   value="primary"
-                  disabled={series.chartTypeOverride === "scatter"}
+                  disabled={scatterOverrideActive}
                 >
                   {t("chartEditor.primaryAxis")}
                 </option>

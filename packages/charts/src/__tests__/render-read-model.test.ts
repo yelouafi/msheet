@@ -442,6 +442,60 @@ describe("chart render read model", () => {
     expect(model.scatterSeries[0]?.points[1]?.yRatio).toBeCloseTo(0.2);
   });
 
+  it("renders horizontal bar and line combinations against horizontal value axes", () => {
+    const model = createChartRenderReadModel({
+      chart: {
+        axes: {
+          primaryValue: { maximum: 100, minimum: 0 },
+          secondaryCategory: { position: "right", reverse: true },
+          secondaryValue: { maximum: 100, minimum: 0 },
+        },
+        type: "bar",
+      },
+      data: {
+        categories: ["Jan", "Feb"],
+        series: [
+          { name: "Revenue", values: [50, 100] },
+          {
+            axisGroup: "secondary",
+            chartType: "line",
+            name: "Conversion",
+            values: [20, 80],
+          },
+        ],
+        source,
+      },
+      fallbackTitle: "Chart 1",
+    });
+
+    expect(model.kind).toBe("combo");
+    if (model.kind !== "combo") {
+      throw new Error("Expected combo chart render model");
+    }
+    expect(model).toMatchObject({
+      categoryAxis: { position: "left", reverse: false },
+      chartType: "bar",
+      orientation: "horizontal",
+      secondaryCategoryAxis: { position: "right", reverse: true },
+      secondaryValueAxis: { max: 100, min: 0 },
+    });
+    expect(model.barGroups[0]?.bars[0]).toMatchObject({
+      axisGroup: "primary",
+      leftRatio: 0,
+      value: 50,
+      widthRatio: 0.5,
+    });
+    expect(model.lineSeries[0]).toMatchObject({
+      axisGroup: "secondary",
+      baselineXRatio: 0,
+      points: [
+        { value: 20, xRatio: 0.2, yRatio: 0.75 },
+        { value: 80, xRatio: 0.8, yRatio: 0.25 },
+      ],
+      segments: ["M 0.2 0.75 L 0.8 0.25"],
+    });
+  });
+
   it("derives area fill paths and preserves gaps between contiguous points", () => {
     const model = createChartRenderReadModel({
       chart: { type: "area" },

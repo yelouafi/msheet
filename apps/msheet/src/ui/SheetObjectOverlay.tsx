@@ -426,6 +426,18 @@ function ComboChartContent({
   chart: Extract<NonNullable<GridSheetObjectViewModel["chartRenderModel"]>, { kind: "combo" }>;
   objectId: string;
 }) {
+  return chart.orientation === "horizontal"
+    ? <HorizontalComboChartContent chart={chart} objectId={objectId} />
+    : <VerticalComboChartContent chart={chart} objectId={objectId} />;
+}
+
+function VerticalComboChartContent({
+  chart,
+  objectId,
+}: {
+  chart: Extract<NonNullable<GridSheetObjectViewModel["chartRenderModel"]>, { kind: "combo" }>;
+  objectId: string;
+}) {
   const columnBars = chart.columnGroups.flatMap((group) => group.bars);
   const topCategoryAxis = chart.secondaryCategoryAxis?.position === "top"
     ? { axis: chart.secondaryCategoryAxis, axisGroup: "secondary" as const }
@@ -444,6 +456,7 @@ function ComboChartContent({
       data-testid={`chart-render-${objectId}`}
       data-chart-kind={chart.kind}
       data-chart-base-kind={chart.chartType}
+      data-combo-orientation={chart.orientation}
       data-has-secondary-category-axis={Boolean(chart.secondaryCategoryAxis)}
       data-has-secondary-axis={Boolean(chart.secondaryValueAxis)}
       data-has-secondary-x-axis={Boolean(chart.secondaryXAxis)}
@@ -697,6 +710,204 @@ function ComboChartContent({
           <ChartComboCategoryAxisLabels
             axis={bottomCategoryAxis.axis}
             axisGroup={bottomCategoryAxis.axisGroup}
+            objectId={objectId}
+            position="bottom"
+          />
+        ) : <div />}
+        <div />
+      </div>
+      {chart.legendItems.length > 0 ? (
+        <ChartLegend chart={chart} objectId={objectId} />
+      ) : null}
+    </div>
+  );
+}
+
+function HorizontalComboChartContent({
+  chart,
+  objectId,
+}: {
+  chart: Extract<NonNullable<GridSheetObjectViewModel["chartRenderModel"]>, { kind: "combo" }>;
+  objectId: string;
+}) {
+  const horizontalBars = chart.barGroups.flatMap((group) => group.bars);
+  const leftCategoryAxis = chart.categoryAxis.position === "left"
+    ? { axis: chart.categoryAxis, axisGroup: "primary" as const }
+    : chart.secondaryCategoryAxis?.position === "left"
+      ? { axis: chart.secondaryCategoryAxis, axisGroup: "secondary" as const }
+      : null;
+  const rightCategoryAxis = chart.secondaryCategoryAxis?.position === "right"
+    ? { axis: chart.secondaryCategoryAxis, axisGroup: "secondary" as const }
+    : chart.categoryAxis.position === "right"
+      ? { axis: chart.categoryAxis, axisGroup: "primary" as const }
+      : null;
+  return (
+    <div
+      className="flex min-h-0 flex-1 flex-col bg-white px-3 py-2"
+      data-testid={`chart-render-${objectId}`}
+      data-chart-kind={chart.kind}
+      data-chart-base-kind={chart.chartType}
+      data-combo-orientation={chart.orientation}
+      data-has-secondary-category-axis={Boolean(chart.secondaryCategoryAxis)}
+      data-has-secondary-axis={Boolean(chart.secondaryValueAxis)}
+      data-has-secondary-x-axis="false"
+    >
+      <ChartTitle chart={chart} objectId={objectId} />
+      <div className="mt-2 grid min-h-0 flex-1 grid-cols-[auto_minmax(0,1fr)_auto] grid-rows-[auto_minmax(0,1fr)_auto]">
+        <div />
+        {chart.showValueAxis && chart.secondaryValueAxis ? (
+          <ChartComboHorizontalValueAxisLabels
+            axis={chart.secondaryValueAxis}
+            axisGroup="secondary"
+            objectId={objectId}
+            position="top"
+          />
+        ) : <div />}
+        <div />
+        {chart.showCategoryAxis && leftCategoryAxis ? (
+          <ChartComboVerticalCategoryAxisLabels
+            axis={leftCategoryAxis.axis}
+            axisGroup={leftCategoryAxis.axisGroup}
+            objectId={objectId}
+            side="left"
+          />
+        ) : <div />}
+        <div className="relative min-h-0">
+          <svg
+            className={[
+              "h-full w-full overflow-visible border-b border-l border-gray-300",
+              chart.secondaryValueAxis ? "border-t" : "",
+              rightCategoryAxis ? "border-r" : "",
+            ].join(" ")}
+            preserveAspectRatio="none"
+            viewBox="0 0 1 1"
+          >
+            {chart.valueAxis.ticks.map((tick, tickIndex) => (
+              tick.isBaseline || chart.showGridlines ? (
+                <line
+                  key={`${tick.value}:${tickIndex}`}
+                  data-testid={`chart-axis-tick-${objectId}-${tickIndex}`}
+                  data-value={tick.value}
+                  stroke={tick.isBaseline ? "#9ca3af" : "#e5e7eb"}
+                  strokeDasharray={tick.isBaseline ? undefined : "0.03 0.03"}
+                  strokeWidth={tick.isBaseline ? "0.014" : "0.01"}
+                  vectorEffect="non-scaling-stroke"
+                  x1={tick.xRatio}
+                  x2={tick.xRatio}
+                  y1="0"
+                  y2="1"
+                />
+              ) : null
+            ))}
+            {horizontalBars.map((bar) => (
+              <rect
+                key={`${bar.seriesName}:${bar.seriesIndex}:${bar.categoryIndex}`}
+                aria-label={`${bar.seriesName} ${bar.categoryName}: ${bar.value ?? "blank"}`}
+                data-axis-group={bar.axisGroup}
+                data-direction={bar.direction}
+                data-testid={`chart-bar-${objectId}-${bar.seriesIndex}-${bar.categoryIndex}`}
+                data-value={bar.value ?? ""}
+                data-width-ratio={bar.widthRatio}
+                fill={bar.color}
+                height={bar.columnWidthRatio}
+                rx="0.008"
+                vectorEffect="non-scaling-stroke"
+                width={bar.widthRatio}
+                x={bar.leftRatio}
+                y={bar.columnLeftRatio}
+              />
+            ))}
+            {chart.lineSeries.map((series) => (
+              <g
+                key={`${series.name}:${series.index}`}
+                data-axis-group={series.axisGroup}
+                data-testid={`chart-line-${objectId}-${series.index}`}
+              >
+                {series.segments.map((segment, segmentIndex) => (
+                  <path
+                    key={`${series.name}:${segmentIndex}`}
+                    d={segment}
+                    fill="none"
+                    stroke={series.color}
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    strokeWidth="1.5"
+                    vectorEffect="non-scaling-stroke"
+                  />
+                ))}
+              </g>
+            ))}
+          </svg>
+          {chart.lineSeries.map((series) => (
+            series.points.map((point) => point.value === null ? null : (
+              <span
+                key={`marker:${series.index}:${point.categoryIndex}`}
+                aria-label={`${series.name} ${point.categoryName}: ${point.value}`}
+                className="pointer-events-none absolute h-2 w-2 rounded-full border border-white"
+                data-axis-group={series.axisGroup}
+                data-testid={`chart-point-${objectId}-${series.index}-${point.categoryIndex}`}
+                data-value={point.value}
+                style={{
+                  backgroundColor: series.color,
+                  left: toPercent(point.xRatio),
+                  top: toPercent(point.yRatio),
+                  transform: "translate(-50%, -50%)",
+                }}
+              />
+            ))
+          ))}
+          {chart.dataLabels ? (
+            <>
+              {horizontalBars.map((bar) => bar.value === null ? null : (
+                <span
+                  key={`bar:${bar.seriesIndex}:${bar.categoryIndex}`}
+                  className="pointer-events-none absolute z-20 whitespace-nowrap text-[9px] leading-none text-gray-700"
+                  data-testid={`chart-data-label-${objectId}-${bar.seriesIndex}-${bar.categoryIndex}`}
+                  style={{
+                    left: toPercent(bar.direction === "negative"
+                      ? bar.leftRatio
+                      : bar.leftRatio + bar.widthRatio),
+                    top: toPercent(bar.columnLeftRatio + bar.columnWidthRatio / 2),
+                    transform: bar.direction === "negative"
+                      ? "translate(calc(-100% - 3px), -50%)"
+                      : "translate(3px, -50%)",
+                  }}
+                >
+                  {bar.valueLabel}
+                </span>
+              ))}
+              {chart.lineSeries.map((series) => (
+                series.points.map((point) => point.value === null ? null : (
+                  <span
+                    key={`point:${series.index}:${point.categoryIndex}`}
+                    className="pointer-events-none absolute z-20 whitespace-nowrap text-[9px] leading-none text-gray-700"
+                    data-testid={`chart-data-label-${objectId}-${series.index}-${point.categoryIndex}`}
+                    style={{
+                      left: toPercent(point.xRatio),
+                      top: toPercent(point.yRatio),
+                      transform: "translate(-50%, -145%)",
+                    }}
+                  >
+                    {point.valueLabel}
+                  </span>
+                ))
+              ))}
+            </>
+          ) : null}
+        </div>
+        {chart.showCategoryAxis && rightCategoryAxis ? (
+          <ChartComboVerticalCategoryAxisLabels
+            axis={rightCategoryAxis.axis}
+            axisGroup={rightCategoryAxis.axisGroup}
+            objectId={objectId}
+            side="right"
+          />
+        ) : <div />}
+        <div />
+        {chart.showValueAxis ? (
+          <ChartComboHorizontalValueAxisLabels
+            axis={chart.valueAxis}
+            axisGroup="primary"
             objectId={objectId}
             position="bottom"
           />
@@ -1242,6 +1453,95 @@ function ChartComboCategoryAxisLabels({
           title={label.label}
         >
           {label.label}
+        </span>
+      ))}
+    </div>
+  );
+}
+
+function ChartComboVerticalCategoryAxisLabels({
+  axis,
+  axisGroup,
+  objectId,
+  side,
+}: {
+  axis: Extract<
+    NonNullable<GridSheetObjectViewModel["chartRenderModel"]>,
+    { kind: "combo" }
+  >["categoryAxis"];
+  axisGroup: "primary" | "secondary";
+  objectId: string;
+  side: "left" | "right";
+}) {
+  const axisTestId = axisGroup === "secondary"
+    ? `chart-secondary-category-axis-${objectId}`
+    : `chart-category-axis-${objectId}`;
+  const labelTestId = (categoryIndex: number) => axisGroup === "secondary"
+    ? `chart-secondary-category-${objectId}-${categoryIndex}`
+    : `chart-category-${objectId}-${categoryIndex}`;
+
+  return (
+    <div
+      className="relative w-[52px] shrink-0 text-[10px] text-gray-600"
+      data-testid={axisTestId}
+      data-axis-position={side}
+      data-axis-reversed={axis.reverse}
+    >
+      {axis.labels.map((label) => (
+        <span
+          key={`${label.label}:${label.categoryIndex}`}
+          className={[
+            "absolute max-w-[48px] -translate-y-1/2 truncate whitespace-nowrap",
+            side === "left" ? "right-1 text-right" : "left-1 text-left",
+          ].join(" ")}
+          data-category-index={label.categoryIndex}
+          data-testid={labelTestId(label.categoryIndex)}
+          data-y-ratio={label.yRatio}
+          style={{ top: toPercent(label.yRatio) }}
+          title={label.label}
+        >
+          {label.label}
+        </span>
+      ))}
+    </div>
+  );
+}
+
+function ChartComboHorizontalValueAxisLabels({
+  axis,
+  axisGroup,
+  objectId,
+  position,
+}: {
+  axis: Extract<
+    NonNullable<GridSheetObjectViewModel["chartRenderModel"]>,
+    { kind: "combo" }
+  >["valueAxis"];
+  axisGroup: "primary" | "secondary";
+  objectId: string;
+  position: "bottom" | "top";
+}) {
+  const testIdPrefix = axisGroup === "secondary"
+    ? "chart-secondary-value"
+    : "chart-value";
+  return (
+    <div
+      className="relative h-[18px] shrink-0 text-[9px] text-gray-500"
+      data-axis-position={position}
+      data-testid={`${testIdPrefix}-axis-${objectId}`}
+    >
+      {axis.ticks.map((tick, tickIndex) => (
+        <span
+          key={`${tick.value}:${tickIndex}`}
+          className={[
+            "absolute -translate-x-1/2 whitespace-nowrap leading-none",
+            position === "top" ? "bottom-1" : "top-1",
+          ].join(" ")}
+          data-testid={`${testIdPrefix}-label-${objectId}-${tickIndex}`}
+          data-value={tick.value}
+          style={{ left: toPercent(tick.xRatio) }}
+        >
+          {tick.label}
         </span>
       ))}
     </div>

@@ -154,11 +154,11 @@ Domain foundation implemented:
 - Structured axis, legend, title, data-label, chart-area, plot-area, line, fill, marker, and palette specifications.
 - Backward-compatible legacy title/visibility/color fields remain normalized and persisted.
 - The chart editor exposes the durable source choices, independent series ranges, combo/axis assignment, basic value-axis bounds, category-axis settings, legend/data-label settings, data policies, and palette presets.
-- Rendering consumes mixed column/line/area series, secondary-axis scatter overlays with an independent numeric X axis, independent primary/secondary value and category axes, explicit axis min/max/major unit, category reversal/rotation, explicit scatter X values, blank-cell policy, hidden/filtered-row policy, title visibility, and chart palettes.
+- Rendering consumes mixed column/line/area series, horizontal bar/line combinations, secondary-axis scatter overlays with an independent numeric X axis, independent primary/secondary value and category axes, explicit axis min/max/major unit, category reversal/rotation, explicit scatter X values, blank-cell policy, hidden/filtered-row policy, title visibility, and chart palettes.
 
 Still open in this milestone:
 
-- Add horizontal bar combinations and any remaining compatible 2-D series combinations.
+- Add any remaining compatible 2-D series combinations.
 - Apply legend position/overlay, category-label rotation, axis number formats, logarithmic axes, and the full data-label content model in the chart renderer.
 - Add richer per-series fill, line, marker, and style editing rather than only type, axis, references, and color.
 
@@ -197,6 +197,7 @@ Expand toward Excel's broader chart catalog after the chart platform and editing
 Implemented:
 
 - Mixed column/line/area combo charts.
+- Horizontal bar/line combo charts with independent bottom/top value axes.
 - Secondary-axis scatter overlays with independent numeric X scaling.
 - Secondary value axes with independent automatic or explicit scaling.
 - Optional top secondary category axes with independent ordering and label rotation.

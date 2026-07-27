@@ -962,9 +962,34 @@ test("inserts and manages chart sheet objects in a real browser", async () => {
       "1",
     );
     await setSelectValueByTestId(view, "chart-editor-series-type-1", "line");
+    await setSelectValueByTestId(view, "chart-editor-type-select", "bar");
+    await waitForExpression(
+      view,
+      `document.querySelector('[data-testid="chart-render-sheet-object-1"]')?.getAttribute('data-chart-kind') ?? ''`,
+      "combo",
+    );
+    await waitForExpression(
+      view,
+      `document.querySelector('[data-testid="chart-render-sheet-object-1"]')?.getAttribute('data-combo-orientation') ?? ''`,
+      "horizontal",
+    );
+    await waitForExpression(
+      view,
+      `document.querySelector('[data-testid="chart-line-sheet-object-1-1"]')?.getAttribute('data-axis-group') ?? ''`,
+      "secondary",
+    );
+    await waitForExpression(
+      view,
+      `document.querySelector('[data-testid="chart-secondary-value-axis-sheet-object-1"]')?.getAttribute('data-axis-position') ?? ''`,
+      "top",
+    );
+    await waitForExpression(
+      view,
+      `document.querySelector('[data-testid="chart-category-axis-sheet-object-1"]')?.getAttribute('data-axis-position') ?? ''`,
+      "left",
+    );
     await setSelectValueByTestId(view, "chart-editor-series-axis-1", "primary");
     await setSelectValueByTestId(view, "chart-editor-series-type-1", "");
-    await setSelectValueByTestId(view, "chart-editor-type-select", "bar");
     await waitForExpression(
       view,
       `document.querySelector('[data-testid="chart-render-sheet-object-1"]')?.getAttribute('data-chart-kind') ?? ''`,

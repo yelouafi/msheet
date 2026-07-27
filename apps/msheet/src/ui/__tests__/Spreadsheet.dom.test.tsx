@@ -9379,6 +9379,65 @@ describe("Spreadsheet DOM interactions", () => {
         within(container).queryByTestId("chart-secondary-category-axis-sheet-object-1"),
       ).toBeNull();
     });
+
+    await user.selectOptions(
+      within(panel).getByTestId("chart-editor-series-type-0"),
+      "line",
+    );
+    await user.selectOptions(
+      within(panel).getByTestId("chart-editor-type-select"),
+      "bar",
+    );
+
+    await waitFor(() => {
+      const horizontalComboChart =
+        getSpreadsheetStoreDebugSnapshot().sheetObjects["sheet-object-1"]?.chart;
+      expect(horizontalComboChart?.type).toBe("bar");
+      expect(horizontalComboChart?.series?.[0]).toMatchObject({
+        axisGroup: "secondary",
+        chartType: "line",
+      });
+      const horizontalCombo = within(container).getByTestId("chart-render-sheet-object-1");
+      expect(horizontalCombo.getAttribute("data-chart-kind")).toBe("combo");
+      expect(horizontalCombo.getAttribute("data-chart-base-kind")).toBe("bar");
+      expect(horizontalCombo.getAttribute("data-combo-orientation")).toBe("horizontal");
+      expect(
+        within(container)
+          .getByTestId("chart-line-sheet-object-1-0")
+          .getAttribute("data-axis-group"),
+      ).toBe("secondary");
+      expect(
+        within(container)
+          .getByTestId("chart-bar-sheet-object-1-1-0")
+          .getAttribute("data-axis-group"),
+      ).toBe("primary");
+      expect(
+        within(container)
+          .getByTestId("chart-category-axis-sheet-object-1")
+          .getAttribute("data-axis-position"),
+      ).toBe("left");
+      expect(
+        within(container)
+          .getByTestId("chart-secondary-category-axis-sheet-object-1")
+          .getAttribute("data-axis-position"),
+      ).toBe("right");
+      expect(
+        within(container)
+          .getByTestId("chart-secondary-value-axis-sheet-object-1")
+          .getAttribute("data-axis-position"),
+      ).toBe("top");
+      expect(
+        within(container).getByTestId("chart-point-sheet-object-1-0-0").style.left,
+      ).toBe("40%");
+      expect(
+        within(container).getByTestId("chart-point-sheet-object-1-0-0").style.top,
+      ).toBe("75%");
+      expect(
+        within(panel)
+          .getByTestId("chart-editor-series-type-0")
+          .querySelector('option[value="scatter"]'),
+      ).toBeNull();
+    });
   });
 
   it("accepts series value ranges longer than the category count and hints about the mismatch", async () => {
