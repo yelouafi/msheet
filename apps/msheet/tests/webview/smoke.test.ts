@@ -82,6 +82,26 @@ async function clickCheckboxByTestId(
   })()`);
 }
 
+async function setColorInputByTestId(
+  view: Bun.WebView,
+  testId: string,
+  value: string,
+): Promise<void> {
+  await view.evaluate(`(() => {
+    const testId = ${JSON.stringify(testId)};
+    const value = ${JSON.stringify(value)};
+    const input = document.querySelector(\`[data-testid="\${testId}"]\`);
+    if (!(input instanceof HTMLInputElement) || input.type !== "color") {
+      throw new Error(\`Missing color input \${testId}\`);
+    }
+
+    const descriptor = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value");
+    descriptor?.set?.call(input, value);
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+  })()`);
+}
+
 async function releasePointer(view: Bun.WebView): Promise<void> {
   await view.evaluate(`document.dispatchEvent(new MouseEvent("mouseup", { bubbles: true }))`);
 }
@@ -1497,6 +1517,107 @@ test("inserts and manages chart sheet objects in a real browser", async () => {
       "true",
     );
 
+    // Per-series fill, line, and marker styling stays durable across chart types.
+    await view.click('[data-testid="chart-editor-series-toggle-0"]');
+    await clickButtonByLabel(
+      view,
+      "January actual revenue with a deliberately long name fill color",
+    );
+    await setColorInputByTestId(view, "chart-series-fill-color-more-input-0", "#ff8800");
+    await setTextInputByTestId(view, "chart-editor-series-fill-transparency-0", "35");
+    await waitForExpression(
+      view,
+      `String(JSON.parse(localStorage.getItem('msheet-data') ?? '{}').sheetObjects?.['sheet-object-1']?.chart?.series?.[0]?.style?.fill?.transparency ?? '')`,
+      "0.35",
+    );
+    await clickButtonByLabel(
+      view,
+      "January actual revenue with a deliberately long name line color",
+    );
+    await setColorInputByTestId(view, "chart-series-line-color-more-input-0", "#7c3aed");
+    await setTextInputByTestId(view, "chart-editor-series-line-width-0", "4");
+    await setSelectValueByTestId(view, "chart-editor-series-line-dash-0", "dashDot");
+    await setTextInputByTestId(view, "chart-editor-series-line-transparency-0", "25");
+    await setSelectValueByTestId(view, "chart-editor-series-marker-shape-0", "diamond");
+    await setTextInputByTestId(view, "chart-editor-series-marker-size-0", "14");
+    await clickButtonByLabel(
+      view,
+      "January actual revenue with a deliberately long name marker fill color",
+    );
+    await setColorInputByTestId(
+      view,
+      "chart-series-marker-fill-color-more-input-0",
+      "#fbbc04",
+    );
+    await clickButtonByLabel(
+      view,
+      "January actual revenue with a deliberately long name marker outline color",
+    );
+    await setColorInputByTestId(
+      view,
+      "chart-series-marker-line-color-more-input-0",
+      "#111827",
+    );
+    await waitForExpression(
+      view,
+      `JSON.stringify(JSON.parse(localStorage.getItem('msheet-data') ?? '{}').sheetObjects?.['sheet-object-1']?.chart?.series?.[0]?.style ?? {})`,
+      JSON.stringify({
+        fill: { color: "#ff8800", transparency: 0.35 },
+        line: {
+          color: "#7c3aed",
+          dash: "dashDot",
+          transparency: 0.25,
+          width: 4,
+        },
+        marker: {
+          fill: { color: "#fbbc04" },
+          line: { color: "#111827" },
+          shape: "diamond",
+          size: 14,
+        },
+      }),
+    );
+    await waitForExpression(
+      view,
+      `(() => {
+        const bar = document.querySelector('[data-testid="chart-bar-sheet-object-1-0-0"]');
+        if (!(bar instanceof HTMLElement)) return 'false';
+        const style = getComputedStyle(bar);
+        return String(
+          style.backgroundColor === 'rgba(255, 136, 0, 0.65)'
+          && style.opacity === '1'
+          && style.borderColor === 'rgba(124, 58, 237, 0.75)'
+        );
+      })()`,
+      "true",
+    );
+    await setSelectValueByTestId(view, "chart-editor-type-select", "line");
+    await waitForExpression(
+      view,
+      `(() => {
+        const line = document.querySelector('[data-testid="chart-line-sheet-object-1-0"] path');
+        const marker = document.querySelector('[data-testid="chart-point-sheet-object-1-0-0"]');
+        if (!line || !marker) return 'false';
+        return String(
+          line.getAttribute('stroke') === '#7c3aed'
+          && line.getAttribute('stroke-width') === '4'
+          && line.getAttribute('stroke-dasharray') === '16 8 4 8'
+          && line.getAttribute('stroke-opacity') === '0.75'
+          && marker.getAttribute('data-marker-shape') === 'diamond'
+          && marker.getAttribute('data-marker-size') === '14'
+          && marker.getAttribute('data-marker-fill') === '#fbbc04'
+          && marker.getAttribute('data-marker-line') === '#111827'
+        );
+      })()`,
+      "true",
+    );
+    await setSelectValueByTestId(view, "chart-editor-type-select", "bar");
+    await waitForExpression(
+      view,
+      `document.querySelector('[data-testid="chart-render-sheet-object-1"]')?.getAttribute('data-chart-kind') ?? ''`,
+      "bar",
+    );
+
     // Data-label content, formatting, and positioning stay durable and render mechanically.
     await clickCheckboxByTestId(view, "chart-editor-data-labels-toggle");
     await waitForExpression(
@@ -1854,4 +1975,4 @@ test("inserts and manages chart sheet objects in a real browser", async () => {
       `Bun WebView chart objects test failed. Screenshot: ${screenshotPath}\n${error instanceof Error ? error.message : String(error)}`,
     );
   }
-}, 30_000);
+}, 35_000);

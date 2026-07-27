@@ -17,6 +17,9 @@ import type {
   ChartDataOptions,
   ChartDataSource,
   ChartLegendSpec,
+  ChartLineDashStyle,
+  ChartMarkerShape,
+  ChartSeriesStyle,
   ChartType,
   ChartSeriesSpec,
   ChartSourceOrientation,
@@ -44,6 +47,26 @@ const ORIENTATION_OPTIONS: readonly ChartSourceOrientation[] = ["columns", "rows
 const COMBO_BASE_TYPES: readonly ChartType[] = ["column", "bar", "line", "area"];
 const VERTICAL_COMBO_SERIES_TYPES: readonly ChartType[] = ["column", "line", "area", "scatter"];
 const HORIZONTAL_COMBO_SERIES_TYPES: readonly ChartType[] = ["bar", "line"];
+const CHART_LINE_DASH_STYLES: readonly ChartLineDashStyle[] = [
+  "solid",
+  "dash",
+  "dot",
+  "dashDot",
+  "longDash",
+];
+const CHART_MARKER_SHAPES: readonly ChartMarkerShape[] = [
+  "automatic",
+  "circle",
+  "square",
+  "diamond",
+  "triangle",
+  "dash",
+  "dot",
+  "plus",
+  "x",
+  "star",
+  "none",
+];
 const CHART_PALETTE_PRESETS = [
   { colors: undefined, id: "default" },
   {
@@ -1077,6 +1100,7 @@ export function ChartEditorPanel() {
                   onRememberCustomColor={actions.rememberCustomColor}
                   onRemove={() => removeSeries(index)}
                   onResetName={() => resetSeriesName(index)}
+                  onStyleChange={actions.setSeriesStyle}
                   onToggleExpanded={() => setExpandedSeries(
                     expandedSeries === index ? null : index,
                   )}
@@ -1845,6 +1869,7 @@ function ChartSeriesRow({
   onRememberCustomColor,
   onRemove,
   onResetName,
+  onStyleChange,
   onToggleExpanded,
 }: {
   countMismatchHint: string | null;
@@ -1878,6 +1903,11 @@ function ChartSeriesRow({
   onRememberCustomColor: (color: string) => boolean;
   onRemove: () => void;
   onResetName: () => void;
+  onStyleChange: (
+    objectId: string,
+    seriesIndex: number,
+    style: ChartSeriesStyle | undefined,
+  ) => boolean;
   onToggleExpanded: () => void;
 }) {
   const { t } = useUiStrings();
@@ -1901,6 +1931,22 @@ function ChartSeriesRow({
   );
   const scatterOverrideActive = comboSeriesTypes.includes("scatter")
     && series.chartTypeOverride === "scatter";
+  const updateStyle = (style: ChartSeriesStyle | undefined) => {
+    onStyleChange(viewModel.objectId, series.index, style);
+  };
+  const updateFill = (fill: NonNullable<ChartSeriesStyle["fill"]>) => {
+    updateStyle({ ...series.style, fill });
+  };
+  const updateLine = (line: NonNullable<ChartSeriesStyle["line"]>) => {
+    updateStyle({ ...series.style, line });
+  };
+  const updateMarker = (marker: NonNullable<ChartSeriesStyle["marker"]>) => {
+    updateStyle({ ...series.style, marker });
+  };
+  const fillColor = series.style?.fill?.color ?? series.color;
+  const lineColor = series.style?.line?.color ?? series.color;
+  const markerFillColor = series.style?.marker?.fill?.color ?? series.color;
+  const markerLineColor = series.style?.marker?.line?.color ?? "#ffffff";
 
   return (
     <div
@@ -2094,6 +2140,159 @@ function ChartSeriesRow({
               </select>
             </label>
           </div>
+          <div
+            className="flex flex-col gap-2 rounded-md border border-gray-200 bg-white p-2"
+            data-testid={`chart-editor-series-style-${index}`}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[11px] font-semibold text-gray-700">
+                {t("chartEditor.seriesStyle")}
+              </span>
+              {series.style ? (
+                <button
+                  type="button"
+                  className="text-[11px] font-medium text-blue-700 hover:underline"
+                  data-testid={`chart-editor-series-style-reset-${index}`}
+                  onClick={() => updateStyle(undefined)}
+                >
+                  {t("chartEditor.resetSeriesStyle")}
+                </button>
+              ) : null}
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <ChartSeriesStyleColorField
+                color={series.style?.fill?.color}
+                customColors={viewModel.customColors}
+                defaultColor={series.color}
+                effectiveColor={fillColor}
+                label={t("chartEditor.fillColor")}
+                moreColorsInputTestId={`chart-series-fill-color-more-input-${series.index}`}
+                title={t("chartEditor.seriesFillColor", { series: series.name })}
+                onChange={(color) => updateFill({ ...series.style?.fill, color })}
+                onRememberCustomColor={onRememberCustomColor}
+              />
+              <ChartSeriesStyleNumberField
+                label={t("chartEditor.fillTransparency")}
+                max={100}
+                min={0}
+                suffix="%"
+                testId={`chart-editor-series-fill-transparency-${index}`}
+                value={Math.round((series.style?.fill?.transparency ?? 0) * 100)}
+                onChange={(value) => updateFill({
+                  ...series.style?.fill,
+                  transparency: value / 100,
+                })}
+              />
+              <ChartSeriesStyleColorField
+                color={series.style?.line?.color}
+                customColors={viewModel.customColors}
+                defaultColor={series.color}
+                effectiveColor={lineColor}
+                label={t("chartEditor.lineColor")}
+                moreColorsInputTestId={`chart-series-line-color-more-input-${series.index}`}
+                title={t("chartEditor.seriesLineColor", { series: series.name })}
+                onChange={(color) => updateLine({ ...series.style?.line, color })}
+                onRememberCustomColor={onRememberCustomColor}
+              />
+              <ChartSeriesStyleNumberField
+                label={t("chartEditor.lineWidth")}
+                max={12}
+                min={0.5}
+                step={0.5}
+                testId={`chart-editor-series-line-width-${index}`}
+                value={series.style?.line?.width ?? 1.5}
+                onChange={(width) => updateLine({ ...series.style?.line, width })}
+              />
+              <label className="flex min-w-0 flex-col gap-1">
+                <span className="text-[10px] font-medium text-gray-600">
+                  {t("chartEditor.lineDash")}
+                </span>
+                <select
+                  className="h-7 min-w-0 rounded border border-gray-300 bg-white px-1.5 text-[11px]"
+                  data-testid={`chart-editor-series-line-dash-${index}`}
+                  value={series.style?.line?.dash ?? "solid"}
+                  onChange={(event) => updateLine({
+                    ...series.style?.line,
+                    dash: event.target.value as ChartLineDashStyle,
+                  })}
+                >
+                  {CHART_LINE_DASH_STYLES.map((dash) => (
+                    <option key={dash} value={dash}>
+                      {getChartLineDashLabel(t, dash)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <ChartSeriesStyleNumberField
+                label={t("chartEditor.lineTransparency")}
+                max={100}
+                min={0}
+                suffix="%"
+                testId={`chart-editor-series-line-transparency-${index}`}
+                value={Math.round((series.style?.line?.transparency ?? 0) * 100)}
+                onChange={(value) => updateLine({
+                  ...series.style?.line,
+                  transparency: value / 100,
+                })}
+              />
+              <label className="flex min-w-0 flex-col gap-1">
+                <span className="text-[10px] font-medium text-gray-600">
+                  {t("chartEditor.markerShape")}
+                </span>
+                <select
+                  className="h-7 min-w-0 rounded border border-gray-300 bg-white px-1.5 text-[11px]"
+                  data-testid={`chart-editor-series-marker-shape-${index}`}
+                  value={series.style?.marker?.shape ?? "automatic"}
+                  onChange={(event) => updateMarker({
+                    ...series.style?.marker,
+                    shape: event.target.value as ChartMarkerShape,
+                  })}
+                >
+                  {CHART_MARKER_SHAPES.map((shape) => (
+                    <option key={shape} value={shape}>
+                      {getChartMarkerShapeLabel(t, shape)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <ChartSeriesStyleNumberField
+                label={t("chartEditor.markerSize")}
+                max={32}
+                min={2}
+                testId={`chart-editor-series-marker-size-${index}`}
+                value={series.style?.marker?.size ?? 8}
+                onChange={(size) => updateMarker({ ...series.style?.marker, size })}
+              />
+              <ChartSeriesStyleColorField
+                color={series.style?.marker?.fill?.color}
+                customColors={viewModel.customColors}
+                defaultColor={series.color}
+                effectiveColor={markerFillColor}
+                label={t("chartEditor.markerFillColor")}
+                moreColorsInputTestId={`chart-series-marker-fill-color-more-input-${series.index}`}
+                title={t("chartEditor.seriesMarkerFillColor", { series: series.name })}
+                onChange={(color) => updateMarker({
+                  ...series.style?.marker,
+                  fill: { ...series.style?.marker?.fill, color },
+                })}
+                onRememberCustomColor={onRememberCustomColor}
+              />
+              <ChartSeriesStyleColorField
+                color={series.style?.marker?.line?.color}
+                customColors={viewModel.customColors}
+                defaultColor="#ffffff"
+                effectiveColor={markerLineColor}
+                label={t("chartEditor.markerLineColor")}
+                moreColorsInputTestId={`chart-series-marker-line-color-more-input-${series.index}`}
+                title={t("chartEditor.seriesMarkerLineColor", { series: series.name })}
+                onChange={(color) => updateMarker({
+                  ...series.style?.marker,
+                  line: { ...series.style?.marker?.line, color },
+                })}
+                onRememberCustomColor={onRememberCustomColor}
+              />
+            </div>
+          </div>
           <div className="flex flex-col gap-1">
             <span className="text-[11px] font-medium text-gray-600">
               {t("chartEditor.seriesXValues")}
@@ -2135,6 +2334,100 @@ function ChartSeriesRow({
         </div>
       ) : null}
     </div>
+  );
+}
+
+function ChartSeriesStyleColorField({
+  color,
+  customColors,
+  defaultColor,
+  effectiveColor,
+  label,
+  moreColorsInputTestId,
+  title,
+  onChange,
+  onRememberCustomColor,
+}: {
+  color: string | undefined;
+  customColors: string[];
+  defaultColor: string;
+  effectiveColor: string;
+  label: string;
+  moreColorsInputTestId: string;
+  title: string;
+  onChange: (color: string | undefined) => void;
+  onRememberCustomColor: (color: string) => boolean;
+}) {
+  const { t } = useUiStrings();
+  return (
+    <div className="flex min-w-0 items-center justify-between gap-1">
+      <span className="min-w-0 truncate text-[10px] font-medium text-gray-600">
+        {label}
+      </span>
+      <ColorPickerButton
+        title={title}
+        menuLabel={t("chartEditor.styleColorOptions", { label })}
+        getSwatchAriaLabel={(nextColor) =>
+          t("chartEditor.useStyleColor", { color: nextColor, label })}
+        moreColorsInputLabel={t("chartEditor.styleColorMoreColors", { label })}
+        moreColorsLabel={t("toolbar.moreColors")}
+        customColorsLabel={t("toolbar.customColors")}
+        resetLabel={t("toolbar.reset")}
+        moreColorsInputTestId={moreColorsInputTestId}
+        color={color}
+        defaultColor={defaultColor}
+        customColors={customColors}
+        placement="top"
+        icon={<ChartSeriesColorIcon color={effectiveColor} />}
+        onChange={onChange}
+        onRememberCustomColor={(nextColor) => {
+          onRememberCustomColor(nextColor);
+        }}
+      />
+    </div>
+  );
+}
+
+function ChartSeriesStyleNumberField({
+  label,
+  max,
+  min,
+  step = 1,
+  suffix,
+  testId,
+  value,
+  onChange,
+}: {
+  label: string;
+  max: number;
+  min: number;
+  step?: number;
+  suffix?: string;
+  testId: string;
+  value: number;
+  onChange: (value: number) => void;
+}) {
+  return (
+    <label className="flex min-w-0 flex-col gap-1">
+      <span className="text-[10px] font-medium text-gray-600">{label}</span>
+      <div className="flex items-center gap-1">
+        <input
+          type="number"
+          className="h-7 min-w-0 flex-1 rounded border border-gray-300 bg-white px-1.5 text-[11px]"
+          data-testid={testId}
+          max={max}
+          min={min}
+          step={step}
+          value={value}
+          onChange={(event) => {
+            const parsed = Number(event.target.value);
+            if (!Number.isFinite(parsed)) return;
+            onChange(Math.min(max, Math.max(min, parsed)));
+          }}
+        />
+        {suffix ? <span className="text-[10px] text-gray-500">{suffix}</span> : null}
+      </div>
+    </label>
   );
 }
 
@@ -2435,6 +2728,54 @@ function getChartTypeLabel(
       return t("chartEditor.chartType.pie");
     case "scatter":
       return t("chartEditor.chartType.scatter");
+  }
+}
+
+function getChartLineDashLabel(
+  t: ReturnType<typeof useUiStrings>["t"],
+  dash: ChartLineDashStyle,
+): string {
+  switch (dash) {
+    case "solid":
+      return t("chartEditor.lineDash.solid");
+    case "dash":
+      return t("chartEditor.lineDash.dash");
+    case "dot":
+      return t("chartEditor.lineDash.dot");
+    case "dashDot":
+      return t("chartEditor.lineDash.dashDot");
+    case "longDash":
+      return t("chartEditor.lineDash.longDash");
+  }
+}
+
+function getChartMarkerShapeLabel(
+  t: ReturnType<typeof useUiStrings>["t"],
+  shape: ChartMarkerShape,
+): string {
+  switch (shape) {
+    case "automatic":
+      return t("chartEditor.markerShape.automatic");
+    case "circle":
+      return t("chartEditor.markerShape.circle");
+    case "dash":
+      return t("chartEditor.markerShape.dash");
+    case "diamond":
+      return t("chartEditor.markerShape.diamond");
+    case "dot":
+      return t("chartEditor.markerShape.dot");
+    case "none":
+      return t("chartEditor.markerShape.none");
+    case "plus":
+      return t("chartEditor.markerShape.plus");
+    case "square":
+      return t("chartEditor.markerShape.square");
+    case "star":
+      return t("chartEditor.markerShape.star");
+    case "triangle":
+      return t("chartEditor.markerShape.triangle");
+    case "x":
+      return t("chartEditor.markerShape.x");
   }
 }
 

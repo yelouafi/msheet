@@ -20,7 +20,10 @@ import type {
   SheetObject,
   SheetObjectAnchor,
 } from "@msheet/core/types";
-import { normalizeChartSpec } from "@msheet/core/charts";
+import {
+  normalizeChartSeriesStyle,
+  normalizeChartSpec,
+} from "@msheet/core/charts";
 import {
   DEFAULT_CHART_SERIES_COLORS,
   SUPPORTED_CHART_RENDER_TYPES,
@@ -205,6 +208,12 @@ export type SpreadsheetSheetObjectCommand =
       seriesIndex: number;
     }
   | {
+      kind: "setChartSeriesStyle";
+      objectId: string;
+      seriesIndex: number;
+      style?: ChartSeriesStyle;
+    }
+  | {
       categoryIndex: number;
       color?: string;
       kind: "setChartCategoryColor";
@@ -281,6 +290,7 @@ export interface SpreadsheetSheetObjectSessionApi {
     categoryRange: SelectionRange | undefined,
   ): SheetObject | null;
   setChartSeriesColor(objectId: string, seriesIndex: number, color: string | undefined): SheetObject | null;
+  setChartSeriesStyle(objectId: string, seriesIndex: number, style: ChartSeriesStyle | undefined): SheetObject | null;
   setChartCategoryColor(objectId: string, categoryIndex: number, color: string | undefined): SheetObject | null;
   setChartLegendVisible(objectId: string, visible: boolean): SheetObject | null;
   setChartSourceRange(objectId: string, range: SelectionRange): SheetObject | null;
@@ -756,12 +766,7 @@ export class SheetObjectSessionFacet implements SpreadsheetSheetObjectSessionApi
     const chartData = this.context.engine.getResolvedChartData(objectId);
     if (!chartData?.series[seriesIndex]) return null;
 
-    const series = object.chart?.series
-      ? object.chart.series.map((item) => ({ ...item }))
-      : chartData.series.map((item, index): ChartSeriesSpec => ({
-          ...(object.chart?.seriesStyles?.[index] ?? {}),
-          sourceIndex: item.sourceIndex ?? index,
-        }));
+    const series = this.createEditableSeriesSpecs(object, chartData);
     if (!series[seriesIndex]) return null;
     const nextSeries: ChartSeriesSpec = {
       ...series[seriesIndex],
@@ -774,6 +779,52 @@ export class SheetObjectSessionFacet implements SpreadsheetSheetObjectSessionApi
     series[seriesIndex] = nextSeries;
 
     return this.updateChartSpec(objectId, { series, seriesStyles: undefined });
+  }
+
+  setChartSeriesStyle(
+    objectId: string,
+    seriesIndex: number,
+    style: ChartSeriesStyle | undefined,
+  ): SheetObject | null {
+    if (!Number.isInteger(seriesIndex) || seriesIndex < 0) return null;
+    const object = this.context.engine.getSheetObject(objectId);
+    if (!object || object.kind !== "chart") return null;
+    const chartData = this.context.engine.getResolvedChartData(objectId);
+    if (!chartData?.series[seriesIndex]) return null;
+
+    const normalizedStyle = normalizeChartSeriesStyle(style);
+    const series = this.createEditableSeriesSpecs(object, chartData);
+    const nextSeries: ChartSeriesSpec = { ...series[seriesIndex] };
+    if (normalizedStyle) {
+      nextSeries.style = normalizedStyle;
+    } else {
+      delete nextSeries.style;
+    }
+    series[seriesIndex] = nextSeries;
+    return this.updateChartSpec(objectId, { series, seriesStyles: undefined });
+  }
+
+  private createEditableSeriesSpecs(
+    object: SheetObject,
+    chartData: ResolvedChartData,
+  ): ChartSeriesSpec[] {
+    return chartData.series.map((item, index): ChartSeriesSpec => {
+      const existing = object.chart?.series?.[index];
+      const legacy = normalizeChartSeriesStyle(object.chart?.seriesStyles?.[index]);
+      const legacyStyle = legacy
+        ? normalizeChartSeriesStyle({
+            fill: legacy.fill,
+            line: legacy.line,
+            marker: legacy.marker,
+          })
+        : undefined;
+      return {
+        ...(legacy?.color ? { color: legacy.color } : {}),
+        ...(legacyStyle ? { style: legacyStyle } : {}),
+        ...existing,
+        sourceIndex: existing?.sourceIndex ?? item.sourceIndex ?? index,
+      };
+    });
   }
 
   setChartCategoryColor(
@@ -949,6 +1000,8 @@ export class SheetObjectSessionFacet implements SpreadsheetSheetObjectSessionApi
         return this.setChartType(command.objectId, command.chartType) !== null;
       case "setChartSeriesColor":
         return this.setChartSeriesColor(command.objectId, command.seriesIndex, command.color) !== null;
+      case "setChartSeriesStyle":
+        return this.setChartSeriesStyle(command.objectId, command.seriesIndex, command.style) !== null;
       case "setChartCategoryColor":
         return this.setChartCategoryColor(command.objectId, command.categoryIndex, command.color) !== null;
       case "setChartDataConfiguration":
@@ -990,6 +1043,7 @@ function isSheetObjectCommand(command: unknown): command is SpreadsheetSheetObje
     || kind === "setChartTitle"
     || kind === "setChartType"
     || kind === "setChartSeriesColor"
+    || kind === "setChartSeriesStyle"
     || kind === "setChartCategoryColor"
     || kind === "setChartDataConfiguration"
     || kind === "setChartLegendVisible"

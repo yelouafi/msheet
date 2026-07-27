@@ -6,6 +6,8 @@ import type {
   ChartBlankCellMode,
   ChartDataLabelsSpec,
   ChartLegendSpec,
+  ChartLineDashStyle,
+  ChartMarkerShape,
   ChartSeriesStyle,
   ChartSheetObjectSpec,
   ChartType,
@@ -110,8 +112,37 @@ export interface ChartSeriesReadModel {
   color: string;
   index: number;
   name: string;
+  style: ChartSeriesStyleReadModel;
   values: readonly (number | null)[];
   xValues?: readonly (number | null)[];
+}
+
+export interface ChartFillStyleReadModel {
+  color: string;
+  opacity: number;
+}
+
+export interface ChartLineStyleReadModel {
+  color: string;
+  dash: ChartLineDashStyle;
+  dashArray?: string;
+  opacity: number;
+  visible: boolean;
+  width: number;
+}
+
+export interface ChartMarkerStyleReadModel {
+  fill: ChartFillStyleReadModel;
+  line: ChartLineStyleReadModel;
+  shape: Exclude<ChartMarkerShape, "automatic">;
+  size: number;
+  visible: boolean;
+}
+
+export interface ChartSeriesStyleReadModel {
+  fill: ChartFillStyleReadModel;
+  line: ChartLineStyleReadModel;
+  marker: ChartMarkerStyleReadModel;
 }
 
 export interface ChartLegendItemReadModel {
@@ -150,6 +181,7 @@ export interface ChartColumnBarReadModel {
   leftRatio: number;
   seriesIndex: number;
   seriesName: string;
+  style: ChartSeriesStyleReadModel;
   topRatio: number;
   value: number | null;
   valueLabel: string;
@@ -182,6 +214,7 @@ export interface ChartLineSeriesReadModel {
   name: string;
   points: readonly ChartLinePointReadModel[];
   segments: readonly string[];
+  style: ChartSeriesStyleReadModel;
 }
 
 export interface ChartAreaSeriesReadModel extends ChartLineSeriesReadModel {
@@ -221,6 +254,7 @@ export interface ChartScatterSeriesReadModel {
   index: number;
   name: string;
   points: readonly ChartScatterPointReadModel[];
+  style: ChartSeriesStyleReadModel;
 }
 
 export interface ChartRenderReadModelBase {
@@ -371,29 +405,42 @@ export function createChartRenderReadModel({
     spec.axes?.primaryCategory,
     chartType === "bar" ? "left" : "bottom",
   );
-  const series = (data?.series ?? []).map((item, index): ChartSeriesReadModel => ({
-    ...(item.axisGroup ? { axisGroup: item.axisGroup } : {}),
-    ...(item.bubbleSizes
-      ? { bubbleSizes: item.bubbleSizes.map((value) => normalizeChartValue(value, blankCellMode)) }
-      : {}),
-    ...(item.chartType ? { chartType: item.chartType } : {}),
-    color: item.color
+  const baseSeries = (data?.series ?? []).map((item, index) => {
+    const style = mergeChartSeriesStyles(
+      spec.seriesStyles?.[index],
+      spec.series?.[index]?.style,
+    );
+    const color = item.color
       ?? spec.series?.[index]?.color
-      ?? spec.series?.[index]?.style?.color
-      ?? spec.series?.[index]?.style?.fill?.color
-      ?? spec.series?.[index]?.style?.line?.color
-      ?? spec.seriesStyles?.[index]?.color
-      ?? spec.seriesStyles?.[index]?.fill?.color
-      ?? spec.seriesStyles?.[index]?.line?.color
+      ?? style?.color
+      ?? style?.fill?.color
+      ?? style?.line?.color
       ?? spec.style?.palette?.[index % spec.style.palette.length]
-      ?? DEFAULT_CHART_SERIES_COLORS[index % DEFAULT_CHART_SERIES_COLORS.length],
-    index,
-    name: item.name,
-    values: item.values.map((value) => normalizeChartValue(value, blankCellMode)),
-    ...(item.xValues
-      ? { xValues: item.xValues.map((value) => normalizeChartValue(value, blankCellMode)) }
-      : {}),
-  }));
+      ?? DEFAULT_CHART_SERIES_COLORS[index % DEFAULT_CHART_SERIES_COLORS.length];
+    return {
+      ...(item.axisGroup ? { axisGroup: item.axisGroup } : {}),
+      ...(item.bubbleSizes
+        ? { bubbleSizes: item.bubbleSizes.map((value) => normalizeChartValue(value, blankCellMode)) }
+        : {}),
+      ...(item.chartType ? { chartType: item.chartType } : {}),
+      color,
+      index,
+      name: item.name,
+      rawStyle: style,
+      values: item.values.map((value) => normalizeChartValue(value, blankCellMode)),
+      ...(item.xValues
+        ? { xValues: item.xValues.map((value) => normalizeChartValue(value, blankCellMode)) }
+        : {}),
+    };
+  });
+  const series: ChartSeriesReadModel[] = baseSeries.map((item) => {
+    const seriesType = getComboSeriesType(chartType, item) ?? chartType;
+    const { rawStyle, ...seriesItem } = item;
+    return {
+      ...seriesItem,
+      style: createSeriesStyleReadModel(item.color, rawStyle, seriesType),
+    };
+  });
   const comboSeriesTypes = series.map((item) => getComboSeriesType(chartType, item));
   const isCombo = isComboChartType(chartType) && series.some((item, index) => (
     (item.axisGroup ?? "primary") === "secondary"
@@ -466,7 +513,7 @@ export function createChartRenderReadModel({
         seriesIndex: slice.seriesIndex,
       }))
     : series.map((item) => ({
-        color: item.color,
+        color: getSeriesLegendColor(chartType, item),
         name: item.name,
         seriesIndex: item.index,
       }));
@@ -668,7 +715,7 @@ function isComboChartType(type: ChartType): type is "area" | "bar" | "column" | 
 
 function getComboSeriesType(
   chartType: ChartType,
-  series: ChartSeriesReadModel,
+  series: Pick<ChartSeriesReadModel, "axisGroup" | "chartType">,
 ): "area" | "bar" | "column" | "line" | "scatter" | null {
   if (!isComboChartType(chartType)) return null;
   if (chartType === "bar") {
@@ -678,6 +725,131 @@ function getComboSeriesType(
   return series.chartType && VERTICAL_COMBO_SERIES_TYPES.has(series.chartType)
     ? series.chartType as "area" | "column" | "line"
     : chartType;
+}
+
+function mergeChartSeriesStyles(
+  legacy: ChartSeriesStyle | undefined,
+  current: ChartSeriesStyle | undefined,
+): ChartSeriesStyle | undefined {
+  if (!legacy) return current;
+  if (!current) return legacy;
+  const marker = legacy.marker || current.marker
+    ? {
+        ...legacy.marker,
+        ...current.marker,
+        ...(legacy.marker?.fill || current.marker?.fill
+          ? { fill: { ...legacy.marker?.fill, ...current.marker?.fill } }
+          : {}),
+        ...(legacy.marker?.line || current.marker?.line
+          ? { line: { ...legacy.marker?.line, ...current.marker?.line } }
+          : {}),
+      }
+    : undefined;
+  return {
+    ...legacy,
+    ...current,
+    ...(legacy.fill || current.fill ? { fill: { ...legacy.fill, ...current.fill } } : {}),
+    ...(legacy.line || current.line ? { line: { ...legacy.line, ...current.line } } : {}),
+    ...(marker ? { marker } : {}),
+  };
+}
+
+function createSeriesStyleReadModel(
+  color: string,
+  style: ChartSeriesStyle | undefined,
+  seriesType: ChartType,
+): ChartSeriesStyleReadModel {
+  const lineDash = style?.line?.dash ?? "solid";
+  const lineWidth = style?.line?.width ?? 1.5;
+  const markerShape = style?.marker?.shape === "automatic" || !style?.marker?.shape
+    ? "circle"
+    : style.marker.shape;
+  const markerLineDash = style?.marker?.line?.dash ?? "solid";
+  const markerLineWidth = style?.marker?.line?.width ?? 1;
+  const defaultFillOpacity = seriesType === "area" ? 0.24 : 1;
+  const lineVisible = Boolean(style?.line) || seriesType === "line" || seriesType === "area";
+  const markerVisibleByType = seriesType === "line"
+    || seriesType === "area"
+    || seriesType === "scatter";
+  return {
+    fill: {
+      color: style?.fill?.color ?? style?.color ?? color,
+      opacity: style?.fill?.transparency === undefined
+        ? defaultFillOpacity
+        : toOpacity(style.fill.transparency),
+    },
+    line: {
+      color: style?.line?.color ?? style?.color ?? color,
+      dash: lineDash,
+      ...(createLineDashArray(lineDash, lineWidth)
+        ? { dashArray: createLineDashArray(lineDash, lineWidth) }
+        : {}),
+      opacity: toOpacity(style?.line?.transparency),
+      visible: lineVisible,
+      width: lineWidth,
+    },
+    marker: {
+      fill: {
+        color: style?.marker?.fill?.color ?? style?.color ?? color,
+        opacity: toOpacity(style?.marker?.fill?.transparency),
+      },
+      line: {
+        color: style?.marker?.line?.color ?? "#ffffff",
+        dash: markerLineDash,
+        ...(createLineDashArray(markerLineDash, markerLineWidth)
+          ? { dashArray: createLineDashArray(markerLineDash, markerLineWidth) }
+          : {}),
+        opacity: toOpacity(style?.marker?.line?.transparency),
+        visible: markerShape !== "none",
+        width: markerLineWidth,
+      },
+      shape: markerShape,
+      size: clampValue(style?.marker?.size ?? 8, 2, 32),
+      visible: markerVisibleByType && markerShape !== "none",
+    },
+  };
+}
+
+function createLineDashArray(
+  dash: ChartLineDashStyle,
+  width: number,
+): string | undefined {
+  const unit = Math.max(1, width);
+  switch (dash) {
+    case "dash":
+      return `${formatStyleNumber(unit * 4)} ${formatStyleNumber(unit * 2)}`;
+    case "dot":
+      return `${formatStyleNumber(unit)} ${formatStyleNumber(unit * 2)}`;
+    case "dashDot":
+      return [
+        unit * 4,
+        unit * 2,
+        unit,
+        unit * 2,
+      ].map(formatStyleNumber).join(" ");
+    case "longDash":
+      return `${formatStyleNumber(unit * 8)} ${formatStyleNumber(unit * 3)}`;
+    case "solid":
+    default:
+      return undefined;
+  }
+}
+
+function formatStyleNumber(value: number): string {
+  return Number(value.toFixed(2)).toString();
+}
+
+function toOpacity(transparency: number | undefined): number {
+  return transparency === undefined
+    ? 1
+    : Number((1 - clampValue(transparency, 0, 1)).toFixed(4));
+}
+
+function getSeriesLegendColor(chartType: ChartType, series: ChartSeriesReadModel): string {
+  const seriesType = getComboSeriesType(chartType, series) ?? chartType;
+  if (seriesType === "line") return series.style.line.color;
+  if (seriesType === "scatter") return series.style.marker.fill.color;
+  return series.style.fill.color;
 }
 
 export function getChartCategoryColor(
@@ -998,6 +1170,7 @@ function createBarGroups(
         leftRatio: Math.min(valueRatio, valueAxis.baselineXRatio),
         seriesIndex: item.index,
         seriesName: item.name,
+        style: item.style,
         topRatio: Math.min(valueYRatio, valueAxis.baselineYRatio),
         value,
         valueLabel: value === null ? "" : formatLabel(value),
@@ -1052,6 +1225,7 @@ function createLineSeries(
       name: item.name,
       points,
       segments: createLinePathSegments(points, blankCellMode),
+      style: item.style,
     };
   });
 }
@@ -1099,6 +1273,7 @@ function createHorizontalLineSeries(
       name: item.name,
       points,
       segments: createLinePathSegments(points, blankCellMode),
+      style: item.style,
     };
   });
 }
@@ -1379,6 +1554,7 @@ function createScatterSeries(
             : 1 - normalizeAxisValue(value, valueAxis),
         };
       }),
+      style: item.style,
     })),
     xAxis,
   };

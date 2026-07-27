@@ -66,7 +66,7 @@ describe("chart render read model", () => {
     if (model.kind !== "column") {
       throw new Error("Expected column chart render model");
     }
-    expect(model.columnGroups[1]).toEqual({
+    expect(model.columnGroups[1]).toMatchObject({
       bars: [
         {
           axisGroup: "primary",
@@ -971,6 +971,96 @@ describe("chart render read model", () => {
       fallbackTitle: "Chart 1",
     });
     expect(line.kind === "line" ? line.lineSeries[0]?.color : null).toBe("#654321");
+  });
+
+  it("derives effective fill, line, and marker styles for each series", () => {
+    const data: ResolvedChartData = {
+      categories: ["Jan", "Feb"],
+      series: [{ name: "Sales", values: [10, 20] }],
+      source,
+    };
+    const line = createChartRenderReadModel({
+      chart: {
+        series: [{
+          sourceIndex: 0,
+          style: {
+            fill: { color: "#FF8800", transparency: 0.35 },
+            line: {
+              color: "#7C3AED",
+              dash: "dashDot",
+              transparency: 0.25,
+              width: 4,
+            },
+            marker: {
+              fill: { color: "#FBBC04", transparency: 0.1 },
+              line: { color: "#111827", width: 2 },
+              shape: "diamond",
+              size: 14,
+            },
+          },
+        }],
+        showLegend: true,
+        type: "line",
+      },
+      data,
+      fallbackTitle: "Chart 1",
+    });
+
+    if (line.kind !== "line") {
+      throw new Error("Expected line chart render model");
+    }
+    expect(line.series[0]?.style).toEqual({
+      fill: { color: "#ff8800", opacity: 0.65 },
+      line: {
+        color: "#7c3aed",
+        dash: "dashDot",
+        dashArray: "16 8 4 8",
+        opacity: 0.75,
+        visible: true,
+        width: 4,
+      },
+      marker: {
+        fill: { color: "#fbbc04", opacity: 0.9 },
+        line: {
+          color: "#111827",
+          dash: "solid",
+          opacity: 1,
+          visible: true,
+          width: 2,
+        },
+        shape: "diamond",
+        size: 14,
+        visible: true,
+      },
+    });
+    expect(line.lineSeries[0]?.style).toEqual(line.series[0]?.style);
+    expect(line.legendItems[0]?.color).toBe("#7c3aed");
+
+    const column = createChartRenderReadModel({
+      chart: {
+        series: [{
+          sourceIndex: 0,
+          style: {
+            fill: { color: "#FF8800", transparency: 0.35 },
+            line: { color: "#7C3AED", dash: "dash", width: 3 },
+          },
+        }],
+      },
+      data,
+      fallbackTitle: "Chart 1",
+    });
+    expect(column.kind === "column"
+      ? column.columnGroups[0]?.bars[0]?.style
+      : null).toMatchObject({
+      fill: { color: "#ff8800", opacity: 0.65 },
+      line: {
+        color: "#7c3aed",
+        dash: "dash",
+        visible: true,
+        width: 3,
+      },
+    });
+    expect(column.legendItems[0]?.color).toBe("#ff8800");
   });
 
   it("normalizes mixed positive and negative values around a zero baseline", () => {

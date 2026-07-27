@@ -250,11 +250,50 @@ describe("SpreadsheetSession package", () => {
       seriesIndex: 1,
       color: "#ABC",
     })).toBe(true);
+    expect(session.sheetObjects.dispatchCommand({
+      kind: "setChartSeriesStyle",
+      objectId: object!.id,
+      seriesIndex: 1,
+      style: {
+        fill: { color: "#FF8800", transparency: 0.35 },
+        line: {
+          color: "#7C3AED",
+          dash: "dashDot",
+          transparency: 0.25,
+          width: 4,
+        },
+        marker: {
+          fill: { color: "#FBBC04", transparency: 0.1 },
+          line: { color: "#111827", width: 2 },
+          shape: "diamond",
+          size: 14,
+        },
+      },
+    })).toBe(true);
     expect(session.sheetObjects.getChartEditorReadModel()).toMatchObject({
       chartType: "bar",
       series: [
         { color: "#4285f4", index: 0, name: "Jan" },
-        { color: "#aabbcc", index: 1, name: "Feb" },
+        {
+          color: "#aabbcc",
+          index: 1,
+          name: "Feb",
+          style: {
+            fill: { color: "#ff8800", transparency: 0.35 },
+            line: {
+              color: "#7c3aed",
+              dash: "dashDot",
+              transparency: 0.25,
+              width: 4,
+            },
+            marker: {
+              fill: { color: "#fbbc04", transparency: 0.1 },
+              line: { color: "#111827", width: 2 },
+              shape: "diamond",
+              size: 14,
+            },
+          },
+        },
       ],
       title: "Sales Mix",
       showLegend: false,
@@ -265,7 +304,25 @@ describe("SpreadsheetSession package", () => {
       showLegend: false,
       series: [
         { sourceIndex: 0 },
-        { color: "#aabbcc", sourceIndex: 1 },
+        {
+          color: "#aabbcc",
+          sourceIndex: 1,
+          style: {
+            fill: { color: "#ff8800", transparency: 0.35 },
+            line: {
+              color: "#7c3aed",
+              dash: "dashDot",
+              transparency: 0.25,
+              width: 4,
+            },
+            marker: {
+              fill: { color: "#fbbc04", transparency: 0.1 },
+              line: { color: "#111827", width: 2 },
+              shape: "diamond",
+              size: 14,
+            },
+          },
+        },
       ],
       seriesStyles: undefined,
     });
@@ -290,6 +347,12 @@ describe("SpreadsheetSession package", () => {
       objectId: object!.id,
       seriesIndex: 1,
       color: undefined,
+    })).toBe(true);
+    expect(session.sheetObjects.dispatchCommand({
+      kind: "setChartSeriesStyle",
+      objectId: object!.id,
+      seriesIndex: 1,
+      style: undefined,
     })).toBe(true);
     expect(engine.getSheetObject(object!.id)?.chart?.seriesStyles).toBeUndefined();
 

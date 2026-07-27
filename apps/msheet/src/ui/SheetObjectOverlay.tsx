@@ -351,10 +351,22 @@ function ColumnChartContent({
                       className={`absolute left-0 right-0 ${getColumnBarRadiusClass(bar.direction)}`}
                       data-direction={bar.direction}
                       data-height-ratio={bar.heightRatio}
+                      data-fill-color={bar.style.fill.color}
+                      data-line-color={bar.style.line.visible ? bar.style.line.color : "none"}
                       data-testid={`chart-bar-${objectId}-${bar.seriesIndex}-${group.categoryIndex}`}
                       data-value={bar.value ?? ""}
                       style={{
-                        backgroundColor: bar.color,
+                        backgroundColor: toCssColorWithOpacity(
+                          bar.style.fill.color,
+                          bar.style.fill.opacity,
+                        ),
+                        borderColor: bar.style.line.visible
+                          ? toCssColorWithOpacity(bar.style.line.color, bar.style.line.opacity)
+                          : undefined,
+                        borderStyle: bar.style.line.visible
+                          ? getCssLineStyle(bar.style.line.dash)
+                          : undefined,
+                        borderWidth: bar.style.line.visible ? bar.style.line.width : undefined,
                         height: toPercent(bar.heightRatio),
                         top: toPercent(bar.topRatio),
                       }}
@@ -363,7 +375,7 @@ function ColumnChartContent({
                     {bar.value !== null ? (
                       <ChartDataLabel
                         chart={chart}
-                        color={bar.color}
+                        color={bar.style.fill.color}
                         inside={isInsideDataLabelPosition(chart.dataLabelOptions.position)}
                         style={getVerticalBarDataLabelStyle(
                           bar,
@@ -573,8 +585,8 @@ function VerticalComboChartContent({
                   <path
                     key={`${series.name}:area:${areaIndex}`}
                     d={area}
-                    fill={series.color}
-                    fillOpacity="0.24"
+                    fill={series.style.fill.color}
+                    fillOpacity={series.style.fill.opacity}
                     stroke="none"
                   />
                 ))}
@@ -583,10 +595,12 @@ function VerticalComboChartContent({
                     key={`${series.name}:line:${segmentIndex}`}
                     d={segment}
                     fill="none"
-                    stroke={series.color}
+                    stroke={series.style.line.color}
+                    strokeDasharray={series.style.line.dashArray}
+                    strokeOpacity={series.style.line.opacity}
                     strokeLinecap="round"
                     strokeLinejoin="round"
-                    strokeWidth="1.5"
+                    strokeWidth={series.style.line.width}
                     vectorEffect="non-scaling-stroke"
                   />
                 ))}
@@ -599,11 +613,18 @@ function VerticalComboChartContent({
                 data-axis-group={bar.axisGroup}
                 data-direction={bar.direction}
                 data-height-ratio={bar.heightRatio}
+                data-fill-color={bar.style.fill.color}
+                data-line-color={bar.style.line.visible ? bar.style.line.color : "none"}
                 data-testid={`chart-bar-${objectId}-${bar.seriesIndex}-${bar.categoryIndex}`}
                 data-value={bar.value ?? ""}
-                fill={bar.color}
+                fill={bar.style.fill.color}
+                fillOpacity={bar.style.fill.opacity}
                 height={bar.heightRatio}
                 rx="0.008"
+                stroke={bar.style.line.visible ? bar.style.line.color : "none"}
+                strokeDasharray={bar.style.line.dashArray}
+                strokeOpacity={bar.style.line.opacity}
+                strokeWidth={bar.style.line.visible ? bar.style.line.width : 0}
                 vectorEffect="non-scaling-stroke"
                 width={bar.columnWidthRatio}
                 x={bar.columnLeftRatio}
@@ -621,10 +642,12 @@ function VerticalComboChartContent({
                     key={`${series.name}:${segmentIndex}`}
                     d={segment}
                     fill="none"
-                    stroke={series.color}
+                    stroke={series.style.line.color}
+                    strokeDasharray={series.style.line.dashArray}
+                    strokeOpacity={series.style.line.opacity}
                     strokeLinecap="round"
                     strokeLinejoin="round"
-                    strokeWidth="1.5"
+                    strokeWidth={series.style.line.width}
                     vectorEffect="non-scaling-stroke"
                   />
                 ))}
@@ -633,19 +656,15 @@ function VerticalComboChartContent({
           </svg>
           {[...chart.areaSeries, ...chart.lineSeries].map((series) => (
             series.points.map((point) => point.value === null ? null : (
-              <span
+              <ChartSeriesMarker
+                axisGroup={series.axisGroup}
                 key={`marker:${series.index}:${point.categoryIndex}`}
-                aria-label={`${series.name} ${point.categoryName}: ${point.value}`}
-                className="pointer-events-none absolute h-2 w-2 rounded-full border border-white"
-                data-axis-group={series.axisGroup}
-                data-testid={`chart-point-${objectId}-${series.index}-${point.categoryIndex}`}
-                data-value={point.value}
-                style={{
-                  backgroundColor: series.color,
-                  left: toPercent(point.xRatio),
-                  top: toPercent(point.yRatio),
-                  transform: "translate(-50%, -50%)",
-                }}
+                label={`${series.name} ${point.categoryName}: ${point.value}`}
+                style={series.style.marker}
+                testId={`chart-point-${objectId}-${series.index}-${point.categoryIndex}`}
+                value={point.value}
+                xRatio={point.xRatio}
+                yRatio={point.yRatio}
               />
             ))
           ))}
@@ -657,19 +676,16 @@ function VerticalComboChartContent({
               data-testid={`chart-scatter-${objectId}-${series.index}`}
             >
               {series.points.map((point) => point.value === null ? null : (
-                <span
+                <ChartSeriesMarker
+                  axisGroup={series.axisGroup}
                   key={`${series.index}:${point.categoryIndex}`}
-                  aria-label={`${series.name} (${point.xLabel}, ${point.value})`}
-                  className="pointer-events-none absolute h-2.5 w-2.5 rounded-full border border-white"
-                  data-testid={`chart-point-${objectId}-${series.index}-${point.categoryIndex}`}
-                  data-value={point.value}
-                  data-x-value={point.xValue}
-                  style={{
-                    backgroundColor: series.color,
-                    left: toPercent(point.xRatio),
-                    top: toPercent(point.yRatio),
-                    transform: "translate(-50%, -50%)",
-                  }}
+                  label={`${series.name} (${point.xLabel}, ${point.value})`}
+                  style={series.style.marker}
+                  testId={`chart-point-${objectId}-${series.index}-${point.categoryIndex}`}
+                  value={point.value}
+                  xRatio={point.xRatio}
+                  xValue={point.xValue}
+                  yRatio={point.yRatio}
                 />
               ))}
             </div>
@@ -679,7 +695,7 @@ function VerticalComboChartContent({
               {columnBars.map((bar) => bar.value === null ? null : (
                 <ChartDataLabel
                   chart={chart}
-                  color={bar.color}
+                  color={bar.style.fill.color}
                   inside={isInsideDataLabelPosition(chart.dataLabelOptions.position)}
                   key={`bar:${bar.seriesIndex}:${bar.categoryIndex}`}
                   style={getVerticalBarDataLabelStyle(
@@ -695,7 +711,7 @@ function VerticalComboChartContent({
                 series.points.map((point) => point.value === null ? null : (
                   <ChartDataLabel
                     chart={chart}
-                    color={series.color}
+                    color={series.style.line.color}
                     inside={chart.dataLabelOptions.position === "center"}
                     key={`point:${series.index}:${point.categoryIndex}`}
                     style={getPointDataLabelStyle(
@@ -712,7 +728,7 @@ function VerticalComboChartContent({
                 series.points.map((point) => point.value === null ? null : (
                   <ChartDataLabel
                     chart={chart}
-                    color={series.color}
+                    color={series.style.marker.fill.color}
                     inside={chart.dataLabelOptions.position === "center"}
                     key={`scatter-label:${series.index}:${point.categoryIndex}`}
                     style={getPointDataLabelStyle(
@@ -852,9 +868,14 @@ function HorizontalComboChartContent({
                 data-testid={`chart-bar-${objectId}-${bar.seriesIndex}-${bar.categoryIndex}`}
                 data-value={bar.value ?? ""}
                 data-width-ratio={bar.widthRatio}
-                fill={bar.color}
+                fill={bar.style.fill.color}
+                fillOpacity={bar.style.fill.opacity}
                 height={bar.columnWidthRatio}
                 rx="0.008"
+                stroke={bar.style.line.visible ? bar.style.line.color : "none"}
+                strokeDasharray={bar.style.line.dashArray}
+                strokeOpacity={bar.style.line.opacity}
+                strokeWidth={bar.style.line.visible ? bar.style.line.width : 0}
                 vectorEffect="non-scaling-stroke"
                 width={bar.widthRatio}
                 x={bar.leftRatio}
@@ -872,10 +893,12 @@ function HorizontalComboChartContent({
                     key={`${series.name}:${segmentIndex}`}
                     d={segment}
                     fill="none"
-                    stroke={series.color}
+                    stroke={series.style.line.color}
+                    strokeDasharray={series.style.line.dashArray}
+                    strokeOpacity={series.style.line.opacity}
                     strokeLinecap="round"
                     strokeLinejoin="round"
-                    strokeWidth="1.5"
+                    strokeWidth={series.style.line.width}
                     vectorEffect="non-scaling-stroke"
                   />
                 ))}
@@ -884,19 +907,15 @@ function HorizontalComboChartContent({
           </svg>
           {chart.lineSeries.map((series) => (
             series.points.map((point) => point.value === null ? null : (
-              <span
+              <ChartSeriesMarker
+                axisGroup={series.axisGroup}
                 key={`marker:${series.index}:${point.categoryIndex}`}
-                aria-label={`${series.name} ${point.categoryName}: ${point.value}`}
-                className="pointer-events-none absolute h-2 w-2 rounded-full border border-white"
-                data-axis-group={series.axisGroup}
-                data-testid={`chart-point-${objectId}-${series.index}-${point.categoryIndex}`}
-                data-value={point.value}
-                style={{
-                  backgroundColor: series.color,
-                  left: toPercent(point.xRatio),
-                  top: toPercent(point.yRatio),
-                  transform: "translate(-50%, -50%)",
-                }}
+                label={`${series.name} ${point.categoryName}: ${point.value}`}
+                style={series.style.marker}
+                testId={`chart-point-${objectId}-${series.index}-${point.categoryIndex}`}
+                value={point.value}
+                xRatio={point.xRatio}
+                yRatio={point.yRatio}
               />
             ))
           ))}
@@ -905,7 +924,7 @@ function HorizontalComboChartContent({
               {horizontalBars.map((bar) => bar.value === null ? null : (
                 <ChartDataLabel
                   chart={chart}
-                  color={bar.color}
+                  color={bar.style.fill.color}
                   inside={isInsideDataLabelPosition(chart.dataLabelOptions.position)}
                   key={`bar:${bar.seriesIndex}:${bar.categoryIndex}`}
                   style={getHorizontalBarDataLabelStyle(
@@ -921,7 +940,7 @@ function HorizontalComboChartContent({
                 series.points.map((point) => point.value === null ? null : (
                   <ChartDataLabel
                     chart={chart}
-                    color={series.color}
+                    color={series.style.line.color}
                     inside={chart.dataLabelOptions.position === "center"}
                     key={`point:${series.index}:${point.categoryIndex}`}
                     style={getPointDataLabelStyle(
@@ -1011,7 +1030,17 @@ function BarChartContent({
                       data-value={bar.value ?? ""}
                       data-width-ratio={bar.widthRatio}
                       style={{
-                        backgroundColor: bar.color,
+                        backgroundColor: toCssColorWithOpacity(
+                          bar.style.fill.color,
+                          bar.style.fill.opacity,
+                        ),
+                        borderColor: bar.style.line.visible
+                          ? toCssColorWithOpacity(bar.style.line.color, bar.style.line.opacity)
+                          : undefined,
+                        borderStyle: bar.style.line.visible
+                          ? getCssLineStyle(bar.style.line.dash)
+                          : undefined,
+                        borderWidth: bar.style.line.visible ? bar.style.line.width : undefined,
                         left: toPercent(bar.leftRatio),
                         width: toPercent(bar.widthRatio),
                       }}
@@ -1020,7 +1049,7 @@ function BarChartContent({
                     {bar.value !== null ? (
                       <ChartDataLabel
                         chart={chart}
-                        color={bar.color}
+                        color={bar.style.fill.color}
                         inside={isInsideDataLabelPosition(chart.dataLabelOptions.position)}
                         style={getHorizontalBarDataLabelStyle(
                           bar,
@@ -1099,34 +1128,37 @@ function LineChartContent({
                       key={`${series.name}:${segmentIndex}`}
                       d={segment}
                       fill="none"
-                      stroke={series.color}
+                      stroke={series.style.line.color}
+                      strokeDasharray={series.style.line.dashArray}
+                      strokeOpacity={series.style.line.opacity}
                       strokeLinecap="round"
                       strokeLinejoin="round"
-                      strokeWidth="1.5"
-                      vectorEffect="non-scaling-stroke"
-                    />
-                  ))}
-                  {series.points.map((point) => point.value === null ? null : (
-                    <circle
-                      key={`${series.name}:${point.categoryIndex}`}
-                      aria-label={`${series.name} ${point.categoryName}: ${point.value}`}
-                      cx={point.xRatio}
-                      cy={point.yRatio}
-                      data-testid={`chart-point-${objectId}-${series.index}-${point.categoryIndex}`}
-                      data-value={point.value}
-                      fill={series.color}
-                      r="0.025"
+                      strokeWidth={series.style.line.width}
                       vectorEffect="non-scaling-stroke"
                     />
                   ))}
                 </g>
               ))}
             </svg>
+            {chart.lineSeries.map((series) => (
+              series.points.map((point) => point.value === null ? null : (
+                <ChartSeriesMarker
+                  axisGroup={series.axisGroup}
+                  key={`${series.name}:${point.categoryIndex}`}
+                  label={`${series.name} ${point.categoryName}: ${point.value}`}
+                  style={series.style.marker}
+                  testId={`chart-point-${objectId}-${series.index}-${point.categoryIndex}`}
+                  value={point.value}
+                  xRatio={point.xRatio}
+                  yRatio={point.yRatio}
+                />
+              ))
+            ))}
             {chart.dataLabels ? chart.lineSeries.map((series) => (
               series.points.map((point) => point.value === null ? null : (
                 <ChartDataLabel
                   chart={chart}
-                  color={series.color}
+                  color={series.style.line.color}
                   inside={chart.dataLabelOptions.position === "center"}
                   key={`${series.name}:${series.index}:${point.categoryIndex}`}
                   style={getPointDataLabelStyle(
@@ -1204,8 +1236,8 @@ function AreaChartContent({
                   <path
                     key={`${series.name}:area:${areaIndex}`}
                     d={area}
-                    fill={series.color}
-                    fillOpacity="0.24"
+                    fill={series.style.fill.color}
+                    fillOpacity={series.style.fill.opacity}
                     stroke="none"
                   />
                 ))}
@@ -1214,34 +1246,37 @@ function AreaChartContent({
                     key={`${series.name}:line:${segmentIndex}`}
                     d={segment}
                     fill="none"
-                    stroke={series.color}
+                    stroke={series.style.line.color}
+                    strokeDasharray={series.style.line.dashArray}
+                    strokeOpacity={series.style.line.opacity}
                     strokeLinecap="round"
                     strokeLinejoin="round"
-                    strokeWidth="1.5"
-                    vectorEffect="non-scaling-stroke"
-                  />
-                ))}
-                {series.points.map((point) => point.value === null ? null : (
-                  <circle
-                    key={`${series.name}:${point.categoryIndex}`}
-                    aria-label={`${series.name} ${point.categoryName}: ${point.value}`}
-                    cx={point.xRatio}
-                    cy={point.yRatio}
-                    data-testid={`chart-point-${objectId}-${series.index}-${point.categoryIndex}`}
-                    data-value={point.value}
-                    fill={series.color}
-                    r="0.022"
+                    strokeWidth={series.style.line.width}
                     vectorEffect="non-scaling-stroke"
                   />
                 ))}
               </g>
             ))}
           </svg>
+          {chart.areaSeries.map((series) => (
+            series.points.map((point) => point.value === null ? null : (
+              <ChartSeriesMarker
+                axisGroup={series.axisGroup}
+                key={`${series.name}:${point.categoryIndex}`}
+                label={`${series.name} ${point.categoryName}: ${point.value}`}
+                style={series.style.marker}
+                testId={`chart-point-${objectId}-${series.index}-${point.categoryIndex}`}
+                value={point.value}
+                xRatio={point.xRatio}
+                yRatio={point.yRatio}
+              />
+            ))
+          ))}
           {chart.dataLabels ? chart.areaSeries.map((series) => (
             series.points.map((point) => point.value === null ? null : (
               <ChartDataLabel
                 chart={chart}
-                color={series.color}
+                color={series.style.fill.color}
                 inside={chart.dataLabelOptions.position === "center"}
                 key={`${series.name}:${series.index}:${point.categoryIndex}`}
                 style={getPointDataLabelStyle(
@@ -1411,32 +1446,33 @@ function ScatterChartContent({
               orientation="vertical"
               testIdPrefix="chart-x-axis"
             />
-            {chart.scatterSeries.map((series) => (
-              <g key={`${series.name}:${series.index}`} data-testid={`chart-scatter-${objectId}-${series.index}`}>
-                {series.points.map((point) => point.value === null ? null : (
-                  <circle
-                    key={`${series.name}:${point.categoryIndex}`}
-                    aria-label={`${series.name} (${point.xLabel}, ${point.value})`}
-                    cx={point.xRatio}
-                    cy={point.yRatio}
-                    data-testid={`chart-point-${objectId}-${series.index}-${point.categoryIndex}`}
-                    data-value={point.value}
-                    data-x-value={point.xValue}
-                    fill={series.color}
-                    r="0.03"
-                    stroke="#fff"
-                    strokeWidth="0.01"
-                    vectorEffect="non-scaling-stroke"
-                  />
-                ))}
-              </g>
-            ))}
           </svg>
+          {chart.scatterSeries.map((series) => (
+            <div
+              className="contents"
+              data-testid={`chart-scatter-${objectId}-${series.index}`}
+              key={`${series.name}:${series.index}`}
+            >
+              {series.points.map((point) => point.value === null ? null : (
+                <ChartSeriesMarker
+                  axisGroup={series.axisGroup}
+                  key={`${series.name}:${point.categoryIndex}`}
+                  label={`${series.name} (${point.xLabel}, ${point.value})`}
+                  style={series.style.marker}
+                  testId={`chart-point-${objectId}-${series.index}-${point.categoryIndex}`}
+                  value={point.value}
+                  xRatio={point.xRatio}
+                  xValue={point.xValue}
+                  yRatio={point.yRatio}
+                />
+              ))}
+            </div>
+          ))}
           {chart.dataLabels ? chart.scatterSeries.map((series) => (
             series.points.map((point) => point.value === null ? null : (
               <ChartDataLabel
                 chart={chart}
-                color={series.color}
+                color={series.style.marker.fill.color}
                 inside={chart.dataLabelOptions.position === "center"}
                 key={`${series.name}:${series.index}:${point.categoryIndex}`}
                 style={getPointDataLabelStyle(
@@ -1941,6 +1977,84 @@ interface ChartDataLabelProps {
   text: string;
 }
 
+type ChartSeriesMarkerStyle =
+  NonNullable<GridSheetObjectViewModel["chartRenderModel"]>["series"][number]["style"]["marker"];
+
+function ChartSeriesMarker({
+  axisGroup,
+  label,
+  style,
+  testId,
+  value,
+  xRatio,
+  xValue,
+  yRatio,
+}: {
+  axisGroup?: "primary" | "secondary";
+  label: string;
+  style: ChartSeriesMarkerStyle;
+  testId: string;
+  value: number;
+  xRatio: number;
+  xValue?: number;
+  yRatio: number;
+}) {
+  if (!style.visible) return null;
+  const common = {
+    fill: style.fill.color,
+    fillOpacity: style.fill.opacity,
+    stroke: style.line.visible ? style.line.color : "none",
+    strokeDasharray: style.line.dashArray,
+    strokeOpacity: style.line.opacity,
+    strokeWidth: style.line.width,
+  };
+  return (
+    <svg
+      aria-label={label}
+      className="pointer-events-none absolute z-10 overflow-visible"
+      data-axis-group={axisGroup}
+      data-marker-fill={style.fill.color}
+      data-marker-line={style.line.visible ? style.line.color : "none"}
+      data-marker-shape={style.shape}
+      data-marker-size={style.size}
+      data-testid={testId}
+      data-value={value}
+      data-x-value={xValue}
+      height={style.size}
+      style={{
+        left: toPercent(xRatio),
+        top: toPercent(yRatio),
+        transform: "translate(-50%, -50%)",
+      }}
+      viewBox="0 0 10 10"
+      width={style.size}
+    >
+      {style.shape === "circle" ? (
+        <circle cx="5" cy="5" r="4" {...common} />
+      ) : style.shape === "square" ? (
+        <rect height="8" rx="0.7" width="8" x="1" y="1" {...common} />
+      ) : style.shape === "diamond" ? (
+        <polygon points="5,0.7 9.3,5 5,9.3 0.7,5" {...common} />
+      ) : style.shape === "triangle" ? (
+        <polygon points="5,0.6 9.4,9 0.6,9" {...common} />
+      ) : style.shape === "dash" ? (
+        <line x1="1" x2="9" y1="5" y2="5" {...common} fill="none" />
+      ) : style.shape === "dot" ? (
+        <circle cx="5" cy="5" r="1.8" {...common} />
+      ) : style.shape === "plus" ? (
+        <path d="M 5 1 L 5 9 M 1 5 L 9 5" {...common} fill="none" />
+      ) : style.shape === "x" ? (
+        <path d="M 1.4 1.4 L 8.6 8.6 M 8.6 1.4 L 1.4 8.6" {...common} fill="none" />
+      ) : style.shape === "star" ? (
+        <polygon
+          points="5,0.5 6.35,3.3 9.45,3.65 7.15,5.75 7.8,8.85 5,7.3 2.2,8.85 2.85,5.75 0.55,3.65 3.65,3.3"
+          {...common}
+        />
+      ) : null}
+    </svg>
+  );
+}
+
 function ChartDataLabel({
   chart,
   color,
@@ -1980,6 +2094,24 @@ function ChartDataLabel({
       {text ? <span className="min-w-0 whitespace-pre-line">{text}</span> : null}
     </span>
   );
+}
+
+function getCssLineStyle(
+  dash: NonNullable<GridSheetObjectViewModel["chartRenderModel"]>["series"][number]["style"]["line"]["dash"],
+): CSSProperties["borderStyle"] {
+  if (dash === "dot") return "dotted";
+  if (dash === "solid") return "solid";
+  return "dashed";
+}
+
+function toCssColorWithOpacity(color: string, opacity: number): string {
+  if (opacity >= 1) return color;
+  const match = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(color);
+  if (!match) return color;
+  const red = Number.parseInt(match[1]!, 16);
+  const green = Number.parseInt(match[2]!, 16);
+  const blue = Number.parseInt(match[3]!, 16);
+  return `rgba(${red}, ${green}, ${blue}, ${opacity})`;
 }
 
 function shouldRenderDataLabel(

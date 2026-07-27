@@ -8754,6 +8754,122 @@ describe("Spreadsheet DOM interactions", () => {
     });
   });
 
+  it("edits and renders per-series fill, line, and marker styles", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+
+    act(() => {
+      setCellInput(0, 0, "Month");
+      setCellInput(0, 1, "Sales");
+      setCellInput(1, 0, "Jan");
+      setCellInput(1, 1, "10");
+      setCellInput(2, 0, "Feb");
+      setCellInput(2, 1, "15");
+      setSelection({ row: 0, col: 0 }, { row: 2, col: 1 });
+    });
+
+    await user.click(within(container).getByRole("button", { name: "Insert chart" }));
+    const panel = await within(container).findByTestId("chart-editor-panel");
+    await user.click(within(panel).getByTestId("chart-editor-series-toggle-0"));
+
+    await user.click(within(panel).getByRole("button", { name: "Sales fill color" }));
+    fireEvent.change(within(container).getByTestId("chart-series-fill-color-more-input-0"), {
+      target: { value: "#ff8800" },
+    });
+    fireEvent.change(within(panel).getByTestId("chart-editor-series-fill-transparency-0"), {
+      target: { value: "35" },
+    });
+    await user.click(within(panel).getByRole("button", { name: "Sales line color" }));
+    fireEvent.change(within(container).getByTestId("chart-series-line-color-more-input-0"), {
+      target: { value: "#7c3aed" },
+    });
+    fireEvent.change(within(panel).getByTestId("chart-editor-series-line-width-0"), {
+      target: { value: "4" },
+    });
+    await user.selectOptions(
+      within(panel).getByTestId("chart-editor-series-line-dash-0"),
+      "dashDot",
+    );
+    fireEvent.change(within(panel).getByTestId("chart-editor-series-line-transparency-0"), {
+      target: { value: "25" },
+    });
+    await user.selectOptions(
+      within(panel).getByTestId("chart-editor-series-marker-shape-0"),
+      "diamond",
+    );
+    fireEvent.change(within(panel).getByTestId("chart-editor-series-marker-size-0"), {
+      target: { value: "14" },
+    });
+    await user.click(within(panel).getByRole("button", { name: "Sales marker fill color" }));
+    fireEvent.change(within(container).getByTestId("chart-series-marker-fill-color-more-input-0"), {
+      target: { value: "#fbbc04" },
+    });
+    await user.click(within(panel).getByRole("button", { name: "Sales marker outline color" }));
+    fireEvent.change(within(container).getByTestId("chart-series-marker-line-color-more-input-0"), {
+      target: { value: "#111827" },
+    });
+
+    await waitFor(() => {
+      expect(
+        getSpreadsheetStoreDebugSnapshot()
+          .sheetObjects["sheet-object-1"]?.chart?.series?.[0]?.style,
+      ).toEqual({
+        fill: { color: "#ff8800", transparency: 0.35 },
+        line: {
+          color: "#7c3aed",
+          dash: "dashDot",
+          transparency: 0.25,
+          width: 4,
+        },
+        marker: {
+          fill: { color: "#fbbc04" },
+          line: { color: "#111827" },
+          shape: "diamond",
+          size: 14,
+        },
+      });
+      const bar = within(container).getByTestId("chart-bar-sheet-object-1-0-0");
+      expect(bar.style.backgroundColor).toBe("rgba(255, 136, 0, 0.65)");
+      expect(bar.style.opacity).toBe("");
+      expect(bar.style.borderColor).toBe("rgba(124, 58, 237, 0.75)");
+    });
+
+    await user.selectOptions(
+      within(panel).getByTestId("chart-editor-type-select"),
+      "line",
+    );
+
+    await waitFor(() => {
+      const line = within(container)
+        .getByTestId("chart-line-sheet-object-1-0")
+        .querySelector("path");
+      expect(line?.getAttribute("stroke")).toBe("#7c3aed");
+      expect(line?.getAttribute("stroke-width")).toBe("4");
+      expect(line?.getAttribute("stroke-dasharray")).toBe("16 8 4 8");
+      expect(line?.getAttribute("stroke-opacity")).toBe("0.75");
+      const marker = within(container).getByTestId("chart-point-sheet-object-1-0-0");
+      expect(marker.getAttribute("data-marker-shape")).toBe("diamond");
+      expect(marker.getAttribute("data-marker-size")).toBe("14");
+      expect(marker.getAttribute("data-marker-fill")).toBe("#fbbc04");
+      expect(marker.getAttribute("data-marker-line")).toBe("#111827");
+    });
+
+    await user.click(within(panel).getByTestId("chart-editor-series-style-reset-0"));
+    await waitFor(() => {
+      expect(
+        getSpreadsheetStoreDebugSnapshot()
+          .sheetObjects["sheet-object-1"]?.chart?.series?.[0]?.style,
+      ).toBeUndefined();
+      const line = within(container)
+        .getByTestId("chart-line-sheet-object-1-0")
+        .querySelector("path");
+      expect(line?.getAttribute("stroke")).toBe("#4285f4");
+      const marker = within(container).getByTestId("chart-point-sheet-object-1-0-0");
+      expect(marker.getAttribute("data-marker-shape")).toBe("circle");
+      expect(marker.getAttribute("data-marker-size")).toBe("8");
+    });
+  });
+
   it("switches a live chart through area, pie, doughnut, and scatter renderers", async () => {
     const user = userEvent.setup();
     const { container } = render(<Spreadsheet />);

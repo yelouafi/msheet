@@ -351,6 +351,41 @@ export type UiMessageKey =
   | "chartEditor.pendingSeriesHint"
   | "chartEditor.linkedNameCell"
   | "chartEditor.resetSeriesName"
+  | "chartEditor.seriesStyle"
+  | "chartEditor.resetSeriesStyle"
+  | "chartEditor.fillColor"
+  | "chartEditor.fillTransparency"
+  | "chartEditor.lineColor"
+  | "chartEditor.lineWidth"
+  | "chartEditor.lineDash"
+  | "chartEditor.lineTransparency"
+  | "chartEditor.markerShape"
+  | "chartEditor.markerSize"
+  | "chartEditor.markerFillColor"
+  | "chartEditor.markerLineColor"
+  | "chartEditor.seriesFillColor"
+  | "chartEditor.seriesLineColor"
+  | "chartEditor.seriesMarkerFillColor"
+  | "chartEditor.seriesMarkerLineColor"
+  | "chartEditor.styleColorOptions"
+  | "chartEditor.useStyleColor"
+  | "chartEditor.styleColorMoreColors"
+  | "chartEditor.lineDash.solid"
+  | "chartEditor.lineDash.dash"
+  | "chartEditor.lineDash.dot"
+  | "chartEditor.lineDash.dashDot"
+  | "chartEditor.lineDash.longDash"
+  | "chartEditor.markerShape.automatic"
+  | "chartEditor.markerShape.circle"
+  | "chartEditor.markerShape.square"
+  | "chartEditor.markerShape.diamond"
+  | "chartEditor.markerShape.triangle"
+  | "chartEditor.markerShape.dash"
+  | "chartEditor.markerShape.dot"
+  | "chartEditor.markerShape.plus"
+  | "chartEditor.markerShape.x"
+  | "chartEditor.markerShape.star"
+  | "chartEditor.markerShape.none"
   | "chartEditor.rangeCountMismatch"
   | "chartEditor.options"
   | "chartEditor.showTitle"
@@ -1050,6 +1085,41 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "chartEditor.pendingSeriesHint": "Select this series' values in the sheet, or type a range.",
     "chartEditor.linkedNameCell": "Uses cell {{cell}}",
     "chartEditor.resetSeriesName": "Reset to automatic",
+    "chartEditor.seriesStyle": "Series style",
+    "chartEditor.resetSeriesStyle": "Reset style",
+    "chartEditor.fillColor": "Fill color",
+    "chartEditor.fillTransparency": "Fill transparency",
+    "chartEditor.lineColor": "Line color",
+    "chartEditor.lineWidth": "Line width",
+    "chartEditor.lineDash": "Dash type",
+    "chartEditor.lineTransparency": "Line transparency",
+    "chartEditor.markerShape": "Marker shape",
+    "chartEditor.markerSize": "Marker size",
+    "chartEditor.markerFillColor": "Marker fill",
+    "chartEditor.markerLineColor": "Outline",
+    "chartEditor.seriesFillColor": "{{series}} fill color",
+    "chartEditor.seriesLineColor": "{{series}} line color",
+    "chartEditor.seriesMarkerFillColor": "{{series}} marker fill color",
+    "chartEditor.seriesMarkerLineColor": "{{series}} marker outline color",
+    "chartEditor.styleColorOptions": "{{label}} options",
+    "chartEditor.useStyleColor": "Use {{label}} {{color}}",
+    "chartEditor.styleColorMoreColors": "More colors for {{label}}",
+    "chartEditor.lineDash.solid": "Solid",
+    "chartEditor.lineDash.dash": "Dash",
+    "chartEditor.lineDash.dot": "Dot",
+    "chartEditor.lineDash.dashDot": "Dash-dot",
+    "chartEditor.lineDash.longDash": "Long dash",
+    "chartEditor.markerShape.automatic": "Automatic",
+    "chartEditor.markerShape.circle": "Circle",
+    "chartEditor.markerShape.square": "Square",
+    "chartEditor.markerShape.diamond": "Diamond",
+    "chartEditor.markerShape.triangle": "Triangle",
+    "chartEditor.markerShape.dash": "Dash",
+    "chartEditor.markerShape.dot": "Dot",
+    "chartEditor.markerShape.plus": "Plus",
+    "chartEditor.markerShape.x": "X",
+    "chartEditor.markerShape.star": "Star",
+    "chartEditor.markerShape.none": "None",
     "chartEditor.rangeCountMismatch": "This range has {{count}} cells — the chart plots {{expected}} points.",
     "chartEditor.options": "Options",
     "chartEditor.showTitle": "Title",
@@ -1746,6 +1816,41 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "chartEditor.pendingSeriesHint": "Sélectionnez les valeurs de cette série dans la feuille, ou saisissez une plage.",
     "chartEditor.linkedNameCell": "Utilise la cellule {{cell}}",
     "chartEditor.resetSeriesName": "Rétablir automatique",
+    "chartEditor.seriesStyle": "Style de la série",
+    "chartEditor.resetSeriesStyle": "Réinitialiser le style",
+    "chartEditor.fillColor": "Couleur de remplissage",
+    "chartEditor.fillTransparency": "Transparence du remplissage",
+    "chartEditor.lineColor": "Couleur du trait",
+    "chartEditor.lineWidth": "Épaisseur du trait",
+    "chartEditor.lineDash": "Type de tiret",
+    "chartEditor.lineTransparency": "Transparence du trait",
+    "chartEditor.markerShape": "Forme du marqueur",
+    "chartEditor.markerSize": "Taille du marqueur",
+    "chartEditor.markerFillColor": "Remplissage du marqueur",
+    "chartEditor.markerLineColor": "Contour",
+    "chartEditor.seriesFillColor": "Couleur de remplissage de {{series}}",
+    "chartEditor.seriesLineColor": "Couleur du trait de {{series}}",
+    "chartEditor.seriesMarkerFillColor": "Remplissage du marqueur de {{series}}",
+    "chartEditor.seriesMarkerLineColor": "Contour du marqueur de {{series}}",
+    "chartEditor.styleColorOptions": "Options de {{label}}",
+    "chartEditor.useStyleColor": "Utiliser {{label}} {{color}}",
+    "chartEditor.styleColorMoreColors": "Autres couleurs pour {{label}}",
+    "chartEditor.lineDash.solid": "Continu",
+    "chartEditor.lineDash.dash": "Tirets",
+    "chartEditor.lineDash.dot": "Points",
+    "chartEditor.lineDash.dashDot": "Tiret-point",
+    "chartEditor.lineDash.longDash": "Tirets longs",
+    "chartEditor.markerShape.automatic": "Automatique",
+    "chartEditor.markerShape.circle": "Cercle",
+    "chartEditor.markerShape.square": "Carré",
+    "chartEditor.markerShape.diamond": "Losange",
+    "chartEditor.markerShape.triangle": "Triangle",
+    "chartEditor.markerShape.dash": "Tiret",
+    "chartEditor.markerShape.dot": "Point",
+    "chartEditor.markerShape.plus": "Plus",
+    "chartEditor.markerShape.x": "X",
+    "chartEditor.markerShape.star": "Étoile",
+    "chartEditor.markerShape.none": "Aucun",
     "chartEditor.rangeCountMismatch": "Cette plage contient {{count}} cellules — le graphique trace {{expected}} points.",
     "chartEditor.options": "Options",
     "chartEditor.showTitle": "Titre",

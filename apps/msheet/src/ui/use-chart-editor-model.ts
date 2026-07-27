@@ -5,6 +5,7 @@ import {
 import type {
   ChartDataSource,
   ChartSheetObjectSpec,
+  ChartSeriesStyle,
   ChartType,
   ChartSourceOrientation,
   ChartSeriesSpec,
@@ -41,6 +42,11 @@ export interface ChartEditorActions {
   setCategoryColor: (objectId: string, categoryIndex: number, color: string | undefined) => boolean;
   setLegendVisible: (objectId: string, visible: boolean) => boolean;
   setSeriesColor: (objectId: string, seriesIndex: number, color: string | undefined) => boolean;
+  setSeriesStyle: (
+    objectId: string,
+    seriesIndex: number,
+    style: ChartSeriesStyle | undefined,
+  ) => boolean;
   setSourceHighlight: (
     ranges: SpreadsheetChartSourceHighlightRange[],
     lineStyle: SpreadsheetReferenceHighlightLineStyle,
@@ -172,6 +178,19 @@ export function useChartEditorModel(): ChartEditorModel {
     }),
     [dispatchCommand],
   );
+  const setSeriesStyle = useCallback(
+    (
+      objectId: string,
+      seriesIndex: number,
+      style: ChartSeriesStyle | undefined,
+    ) => dispatchCommand({
+      kind: "setChartSeriesStyle",
+      objectId,
+      seriesIndex,
+      style,
+    }),
+    [dispatchCommand],
+  );
   const setCategoryColor = useCallback(
     (objectId: string, categoryIndex: number, color: string | undefined) => dispatchCommand({
       categoryIndex,
@@ -259,6 +278,7 @@ export function useChartEditorModel(): ChartEditorModel {
     setDataConfiguration,
     setLegendVisible,
     setSeriesColor,
+    setSeriesStyle,
     setSourceHighlight,
     setSourceOrientation,
     setSourceRange,
@@ -279,6 +299,7 @@ export function useChartEditorModel(): ChartEditorModel {
     setDataConfiguration,
     setLegendVisible,
     setSeriesColor,
+    setSeriesStyle,
     setSourceHighlight,
     setSourceOrientation,
     setSourceRange,
