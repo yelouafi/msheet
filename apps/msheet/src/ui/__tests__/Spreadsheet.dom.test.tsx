@@ -3768,10 +3768,14 @@ describe("Spreadsheet DOM interactions", () => {
       clientY: startY,
       pointerId: 3,
     });
-    fireEvent.mouseMove(document, {
+    fireEvent.pointerMove(document, {
       clientX: nearTargetX,
       clientY: nearTargetY,
+      button: 0,
       buttons: 1,
+      isPrimary: true,
+      pointerId: 3,
+      pointerType: "mouse",
     });
 
     expect(hasTableResizePreviewCanvas(container)).toBe(true);
@@ -3780,10 +3784,14 @@ describe("Spreadsheet DOM interactions", () => {
       end: { row: 1, col: 1 },
     });
 
-    fireEvent.mouseUp(document, {
+    fireEvent.pointerUp(document, {
       clientX: nearTargetX,
       clientY: nearTargetY,
       button: 0,
+      buttons: 0,
+      isPrimary: true,
+      pointerId: 3,
+      pointerType: "mouse",
     });
     expect(Object.values(getSpreadsheetStoreDebugSnapshot().tables)[0]?.range).toEqual({
       start: { row: 0, col: 0 },
@@ -3795,15 +3803,23 @@ describe("Spreadsheet DOM interactions", () => {
       clientY: startY,
       pointerId: 4,
     });
-    fireEvent.mouseMove(document, {
-      clientX: targetX,
-      clientY: targetY,
-      buttons: 1,
-    });
-    fireEvent.mouseUp(document, {
+    fireEvent.pointerMove(document, {
       clientX: targetX,
       clientY: targetY,
       button: 0,
+      buttons: 1,
+      isPrimary: true,
+      pointerId: 4,
+      pointerType: "mouse",
+    });
+    fireEvent.pointerUp(document, {
+      clientX: targetX,
+      clientY: targetY,
+      button: 0,
+      buttons: 0,
+      isPrimary: true,
+      pointerId: 4,
+      pointerType: "mouse",
     });
 
     const table = Object.values(getSpreadsheetStoreDebugSnapshot().tables)[0];
