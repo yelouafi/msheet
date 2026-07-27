@@ -478,6 +478,7 @@ function VerticalComboChartContent({
       data-chart-kind={chart.kind}
       data-chart-base-kind={chart.chartType}
       data-combo-orientation={chart.orientation}
+      data-has-primary-x-axis={Boolean(chart.primaryXAxis)}
       data-has-secondary-category-axis={Boolean(chart.secondaryCategoryAxis)}
       data-has-secondary-axis={Boolean(chart.secondaryValueAxis)}
       data-has-secondary-x-axis={Boolean(chart.secondaryXAxis)}
@@ -489,6 +490,7 @@ function VerticalComboChartContent({
         {chart.showCategoryAxis && chart.secondaryXAxis ? (
           <ChartComboNumericXAxisLabels
             axis={chart.secondaryXAxis}
+            axisGroup="secondary"
             objectId={objectId}
             position="top"
           />
@@ -553,6 +555,23 @@ function VerticalComboChartContent({
                 />
               ) : null
             ))}
+            {chart.primaryXAxis?.ticks.map((tick, tickIndex) => (
+              tick.isBaseline || chart.showGridlines ? (
+                <line
+                  key={`primary-x:${tick.value}:${tickIndex}`}
+                  data-testid={`chart-primary-x-axis-tick-${objectId}-${tickIndex}`}
+                  data-value={tick.value}
+                  stroke={tick.isBaseline ? "#9ca3af" : "#e5e7eb"}
+                  strokeDasharray={tick.isBaseline ? undefined : "0.03 0.03"}
+                  strokeWidth={tick.isBaseline ? "0.014" : "0.01"}
+                  vectorEffect="non-scaling-stroke"
+                  x1={tick.xRatio}
+                  x2={tick.xRatio}
+                  y1="0"
+                  y2="1"
+                />
+              ) : null
+            ))}
             <ChartAxisCrossingSvgLine
               axis={chart.valueAxis}
               objectId={objectId}
@@ -573,6 +592,14 @@ function VerticalComboChartContent({
                 objectId={objectId}
                 orientation="vertical"
                 testIdPrefix="chart-secondary-x-axis"
+              />
+            ) : null}
+            {chart.primaryXAxis ? (
+              <ChartAxisCrossingSvgLine
+                axis={chart.primaryXAxis}
+                objectId={objectId}
+                orientation="vertical"
+                testIdPrefix="chart-primary-x-axis"
               />
             ) : null}
             {chart.areaSeries.map((series) => (
@@ -652,6 +679,30 @@ function VerticalComboChartContent({
                   />
                 ))}
               </g>
+            ))}
+            {chart.scatterSeries.map((series) => (
+              series.style.line.visible ? (
+                <g
+                  key={`scatter-line:${series.name}:${series.index}`}
+                  data-axis-group={series.axisGroup}
+                  data-testid={`chart-scatter-line-${objectId}-${series.index}`}
+                >
+                  {series.segments.map((segment, segmentIndex) => (
+                    <path
+                      key={`${series.name}:${segmentIndex}`}
+                      d={segment}
+                      fill="none"
+                      stroke={series.style.line.color}
+                      strokeDasharray={series.style.line.dashArray}
+                      strokeOpacity={series.style.line.opacity}
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      strokeWidth={series.style.line.width}
+                      vectorEffect="non-scaling-stroke"
+                    />
+                  ))}
+                </g>
+              ) : null
             ))}
           </svg>
           {[...chart.areaSeries, ...chart.lineSeries].map((series) => (
@@ -753,7 +804,14 @@ function VerticalComboChartContent({
           />
         ) : <div />}
         <div />
-        {chart.showCategoryAxis && bottomCategoryAxis ? (
+        {chart.showCategoryAxis && chart.primaryXAxis ? (
+          <ChartComboNumericXAxisLabels
+            axis={chart.primaryXAxis}
+            axisGroup="primary"
+            objectId={objectId}
+            position="bottom"
+          />
+        ) : chart.showCategoryAxis && bottomCategoryAxis ? (
           <ChartComboCategoryAxisLabels
             axis={bottomCategoryAxis.axis}
             axisGroup={bottomCategoryAxis.axisGroup}
@@ -793,6 +851,7 @@ function HorizontalComboChartContent({
       data-chart-kind={chart.kind}
       data-chart-base-kind={chart.chartType}
       data-combo-orientation={chart.orientation}
+      data-has-primary-x-axis="false"
       data-has-secondary-category-axis={Boolean(chart.secondaryCategoryAxis)}
       data-has-secondary-axis={Boolean(chart.secondaryValueAxis)}
       data-has-secondary-x-axis="false"
@@ -1446,6 +1505,30 @@ function ScatterChartContent({
               orientation="vertical"
               testIdPrefix="chart-x-axis"
             />
+            {chart.scatterSeries.map((series) => (
+              series.style.line.visible ? (
+                <g
+                  key={`scatter-line:${series.name}:${series.index}`}
+                  data-axis-group={series.axisGroup}
+                  data-testid={`chart-scatter-line-${objectId}-${series.index}`}
+                >
+                  {series.segments.map((segment, segmentIndex) => (
+                    <path
+                      key={`${series.name}:${segmentIndex}`}
+                      d={segment}
+                      fill="none"
+                      stroke={series.style.line.color}
+                      strokeDasharray={series.style.line.dashArray}
+                      strokeOpacity={series.style.line.opacity}
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      strokeWidth={series.style.line.width}
+                      vectorEffect="non-scaling-stroke"
+                    />
+                  ))}
+                </g>
+              ) : null
+            ))}
           </svg>
           {chart.scatterSeries.map((series) => (
             <div
@@ -1667,6 +1750,7 @@ function ChartComboHorizontalValueAxisLabels({
 
 function ChartComboNumericXAxisLabels({
   axis,
+  axisGroup,
   objectId,
   position,
 }: {
@@ -1674,14 +1758,18 @@ function ChartComboNumericXAxisLabels({
     NonNullable<GridSheetObjectViewModel["chartRenderModel"]>,
     { kind: "combo" }
   >["valueAxis"];
+  axisGroup: "primary" | "secondary";
   objectId: string;
   position: "bottom" | "top";
 }) {
+  const testIdPrefix = axisGroup === "secondary"
+    ? "chart-secondary-x-value"
+    : "chart-primary-x-value";
   return (
     <div
       className="relative h-[18px] shrink-0 text-[9px] text-gray-500"
       data-axis-position={position}
-      data-testid={`chart-secondary-x-value-axis-${objectId}`}
+      data-testid={`${testIdPrefix}-axis-${objectId}`}
     >
       {axis.ticks.map((tick, tickIndex) => (
         <span
@@ -1690,7 +1778,7 @@ function ChartComboNumericXAxisLabels({
             "absolute whitespace-nowrap leading-none",
             position === "top" ? "bottom-1" : "top-1",
           ].join(" ")}
-          data-testid={`chart-secondary-x-value-label-${objectId}-${tickIndex}`}
+          data-testid={`${testIdPrefix}-label-${objectId}-${tickIndex}`}
           data-value={tick.value}
           style={{
             left: toPercent(tick.xRatio),

@@ -254,6 +254,7 @@ export interface ChartScatterSeriesReadModel {
   index: number;
   name: string;
   points: readonly ChartScatterPointReadModel[];
+  segments: readonly string[];
   style: ChartSeriesStyleReadModel;
 }
 
@@ -305,6 +306,7 @@ export interface ChartComboRenderReadModel extends ChartRenderReadModelBase {
   kind: "combo";
   lineSeries: readonly ChartLineSeriesReadModel[];
   orientation: "horizontal" | "vertical";
+  primaryXAxis?: ChartValueAxisReadModel;
   scatterSeries: readonly ChartScatterSeriesReadModel[];
   secondaryCategoryAxis?: ChartCategoryAxisReadModel;
   secondaryXAxis?: ChartValueAxisReadModel;
@@ -544,15 +546,29 @@ export function createChartRenderReadModel({
     const lineSeries = series.filter((_, index) => comboSeriesTypes[index] === "line");
     const areaSeries = series.filter((_, index) => comboSeriesTypes[index] === "area");
     const scatterSeries = series.filter((_, index) => comboSeriesTypes[index] === "scatter");
-    const scatter = scatterSeries.length > 0
+    const primaryScatter = chartType === "scatter"
       ? createScatterSeries(
           categories,
-          scatterSeries,
+          scatterSeries.filter((item) => (item.axisGroup ?? "primary") === "primary"),
+          valueAxis,
+          formatLabel,
+          spec.axes?.primaryCategory,
+          createAxisFormatter(spec.axes?.primaryCategory, formatAxisTickLabel),
+          formatDataLabel,
+          blankCellMode,
+        )
+      : null;
+    const secondaryScatterSeries = scatterSeries.filter((item) => item.axisGroup === "secondary");
+    const secondaryScatter = secondaryScatterSeries.length > 0
+      ? createScatterSeries(
+          categories,
+          secondaryScatterSeries,
           secondaryValueAxis ?? valueAxis,
           formatLabel,
           spec.axes?.secondaryCategory,
           createAxisFormatter(spec.axes?.secondaryCategory, formatAxisTickLabel),
           formatDataLabel,
+          blankCellMode,
         )
       : null;
     return {
@@ -608,9 +624,13 @@ export function createChartRenderReadModel({
             blankCellMode,
           ),
       orientation: chartType === "bar" ? "horizontal" : "vertical",
-      scatterSeries: scatter?.series ?? [],
+      ...(primaryScatter ? { primaryXAxis: primaryScatter.xAxis } : {}),
+      scatterSeries: [
+        ...(primaryScatter?.series ?? []),
+        ...(secondaryScatter?.series ?? []),
+      ].sort((a, b) => a.index - b.index),
       ...(secondaryCategoryAxis ? { secondaryCategoryAxis } : {}),
-      ...(scatter ? { secondaryXAxis: scatter.xAxis } : {}),
+      ...(secondaryScatter ? { secondaryXAxis: secondaryScatter.xAxis } : {}),
       ...(secondaryValueAxis ? { secondaryValueAxis } : {}),
     };
   }
@@ -682,6 +702,7 @@ export function createChartRenderReadModel({
         spec.axes?.primaryCategory,
         createAxisFormatter(spec.axes?.primaryCategory, formatAxisTickLabel),
         formatDataLabel,
+        blankCellMode,
       );
       return {
         ...baseModel,
@@ -706,10 +727,12 @@ export function createChartRenderReadModel({
   }
 }
 
-const COMBO_CHART_TYPES = new Set<ChartType>(["column", "bar", "line", "area"]);
+const COMBO_CHART_TYPES = new Set<ChartType>(["column", "bar", "line", "area", "scatter"]);
 const VERTICAL_COMBO_SERIES_TYPES = new Set<ChartType>(["column", "line", "area"]);
 
-function isComboChartType(type: ChartType): type is "area" | "bar" | "column" | "line" {
+function isComboChartType(
+  type: ChartType,
+): type is "area" | "bar" | "column" | "line" | "scatter" {
   return COMBO_CHART_TYPES.has(type);
 }
 
@@ -721,6 +744,7 @@ function getComboSeriesType(
   if (chartType === "bar") {
     return series.chartType === "line" ? "line" : "bar";
   }
+  if (chartType === "scatter") return "scatter";
   if (series.chartType === "scatter" && series.axisGroup === "secondary") return "scatter";
   return series.chartType && VERTICAL_COMBO_SERIES_TYPES.has(series.chartType)
     ? series.chartType as "area" | "column" | "line"
@@ -1510,6 +1534,7 @@ function createScatterSeries(
   xAxisSpec?: ChartAxisSpec,
   formatXAxisLabel: (value: number) => string = formatAxisTickLabel,
   formatDataLabel: (datum: ChartDataLabelDatum) => string = ({ value }) => formatLabel(value),
+  blankCellMode: ChartBlankCellMode = "gap",
 ): { series: ChartScatterSeriesReadModel[]; xAxis: ChartValueAxisReadModel } {
   const parsedCategories = categories.map((category) => parseFiniteNumber(category));
   const useCategoryValues = parsedCategories.every((value) => value !== null);
@@ -1521,12 +1546,8 @@ function createScatterSeries(
   ));
   const xAxis = createNumericAxis(xValues, formatXAxisLabel, xAxisSpec);
   return {
-    series: series.map((item) => ({
-      axisGroup: item.axisGroup ?? "primary",
-      color: item.color,
-      index: item.index,
-      name: item.name,
-      points: categories.map((categoryName, categoryIndex): ChartScatterPointReadModel => {
+    series: series.map((item) => {
+      const points = categories.map((categoryName, categoryIndex): ChartScatterPointReadModel => {
         const xValue = item.xValues?.[categoryIndex]
           ?? fallbackXValues[categoryIndex]
           ?? categoryIndex + 1;
@@ -1553,9 +1574,17 @@ function createScatterSeries(
             ? valueAxis.baselineYRatio
             : 1 - normalizeAxisValue(value, valueAxis),
         };
-      }),
-      style: item.style,
-    })),
+      });
+      return {
+        axisGroup: item.axisGroup ?? "primary",
+        color: item.color,
+        index: item.index,
+        name: item.name,
+        points,
+        segments: createLinePathSegments(points, blankCellMode),
+        style: item.style,
+      };
+    }),
     xAxis,
   };
 }

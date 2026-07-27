@@ -8885,6 +8885,92 @@ describe("Spreadsheet DOM interactions", () => {
     });
   });
 
+  it("renders scatter series on independent primary and secondary numeric axes", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+
+    act(() => {
+      setCellInput(0, 0, "Month");
+      setCellInput(0, 1, "Revenue");
+      setCellInput(0, 2, "Rate");
+      setCellInput(0, 3, "Secondary X");
+      setCellInput(1, 0, "Jan");
+      setCellInput(1, 1, "20");
+      setCellInput(1, 2, "0.2");
+      setCellInput(1, 3, "100");
+      setCellInput(2, 0, "Feb");
+      setCellInput(2, 1, "80");
+      setCellInput(2, 2, "0.8");
+      setCellInput(2, 3, "300");
+      setSelection({ row: 0, col: 0 }, { row: 2, col: 2 });
+    });
+
+    await user.click(within(container).getByRole("button", { name: "Insert chart" }));
+    const panel = await within(container).findByTestId("chart-editor-panel");
+    await user.selectOptions(
+      within(panel).getByTestId("chart-editor-type-select"),
+      "scatter",
+    );
+    await user.click(within(panel).getByTestId("chart-editor-series-toggle-1"));
+
+    const seriesType = within(panel)
+      .getByTestId("chart-editor-series-type-1") as HTMLSelectElement;
+    const axisGroup = within(panel)
+      .getByTestId("chart-editor-series-axis-1") as HTMLSelectElement;
+    expect(seriesType.disabled).toBe(true);
+    expect(axisGroup.disabled).toBe(false);
+
+    const xValuesInput = within(panel).getByTestId("chart-editor-series-x-values-1");
+    await user.type(xValuesInput, "D2:D3{Enter}");
+    await user.selectOptions(axisGroup, "secondary");
+    fireEvent.change(
+      within(panel).getByTestId("chart-editor-series-line-width-1"),
+      { target: { value: "3" } },
+    );
+
+    await waitFor(() => {
+      expect(
+        getSpreadsheetStoreDebugSnapshot()
+          .sheetObjects["sheet-object-1"]?.chart?.series?.[1],
+      ).toMatchObject({
+        axisGroup: "secondary",
+        style: { line: { width: 3 } },
+        xValuesSource: {
+          range: { start: { row: 1, col: 3 }, end: { row: 2, col: 3 } },
+        },
+      });
+      const render = within(container).getByTestId("chart-render-sheet-object-1");
+      expect(render.getAttribute("data-chart-kind")).toBe("combo");
+      expect(render.getAttribute("data-chart-base-kind")).toBe("scatter");
+      expect(render.getAttribute("data-has-primary-x-axis")).toBe("true");
+      expect(render.getAttribute("data-has-secondary-x-axis")).toBe("true");
+      expect(
+        within(container)
+          .getByTestId("chart-scatter-sheet-object-1-0")
+          .getAttribute("data-axis-group"),
+      ).toBe("primary");
+      expect(
+        within(container)
+          .getByTestId("chart-scatter-sheet-object-1-1")
+          .getAttribute("data-axis-group"),
+      ).toBe("secondary");
+      expect(
+        within(container)
+          .getByTestId("chart-point-sheet-object-1-1-1")
+          .getAttribute("data-x-value"),
+      ).toBe("300");
+      expect(
+        within(container)
+          .getByTestId("chart-secondary-x-value-label-sheet-object-1-3")
+          .getAttribute("data-value"),
+      ).toBe("300");
+      const scatterLine = within(container)
+        .getByTestId("chart-scatter-line-sheet-object-1-1")
+        .querySelector("path");
+      expect(scatterLine?.getAttribute("stroke-width")).toBe("3");
+    });
+  });
+
   it("switches a live chart through area, pie, doughnut, and scatter renderers", async () => {
     const user = userEvent.setup();
     const { container } = render(<Spreadsheet />);

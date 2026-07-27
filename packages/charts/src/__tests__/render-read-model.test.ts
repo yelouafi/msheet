@@ -561,6 +561,96 @@ describe("chart render read model", () => {
     expect(model.scatterSeries[0]?.points[1]?.yRatio).toBeCloseTo(0.2);
   });
 
+  it("renders dual-axis scatter combinations with independent numeric axes and lines", () => {
+    const model = createChartRenderReadModel({
+      chart: {
+        axes: {
+          primaryCategory: { majorUnit: 5, maximum: 10, minimum: 0 },
+          primaryValue: { majorUnit: 50, maximum: 100, minimum: 0 },
+          secondaryCategory: { majorUnit: 100, maximum: 300, minimum: 100 },
+          secondaryValue: { majorUnit: 0.5, maximum: 1, minimum: 0 },
+        },
+        series: [
+          {
+            sourceIndex: 0,
+            style: {
+              line: { color: "#7c3aed", dash: "dash", width: 3 },
+            },
+          },
+          { sourceIndex: 1 },
+        ],
+        type: "scatter",
+      },
+      data: {
+        categories: ["First", "Second"],
+        series: [
+          {
+            name: "Primary",
+            values: [20, 80],
+            xValues: [1, 9],
+          },
+          {
+            axisGroup: "secondary",
+            name: "Secondary",
+            values: [0.2, 0.8],
+            xValues: [120, 260],
+          },
+        ],
+        source,
+      },
+      fallbackTitle: "Chart 1",
+    });
+
+    expect(model.kind).toBe("combo");
+    if (model.kind !== "combo") {
+      throw new Error("Expected dual-axis scatter combo render model");
+    }
+    expect(model).toMatchObject({
+      chartType: "scatter",
+      orientation: "vertical",
+      primaryXAxis: {
+        max: 10,
+        min: 0,
+        ticks: [
+          { value: 0, xRatio: 0 },
+          { value: 5, xRatio: 0.5 },
+          { value: 10, xRatio: 1 },
+        ],
+      },
+      secondaryValueAxis: { max: 1, min: 0 },
+      secondaryXAxis: {
+        max: 300,
+        min: 100,
+        ticks: [
+          { value: 100, xRatio: 0 },
+          { value: 200, xRatio: 0.5 },
+          { value: 300, xRatio: 1 },
+        ],
+      },
+    });
+    expect(model.scatterSeries[0]).toMatchObject({
+      axisGroup: "primary",
+      segments: ["M 0.1 0.8 L 0.9 0.2"],
+      style: {
+        line: {
+          color: "#7c3aed",
+          dashArray: "12 6",
+          visible: true,
+          width: 3,
+        },
+      },
+    });
+    expect(model.scatterSeries[1]).toMatchObject({
+      axisGroup: "secondary",
+      points: [
+        { value: 0.2, xRatio: 0.1, xValue: 120, yRatio: 0.8 },
+        { value: 0.8, xRatio: 0.8, xValue: 260 },
+      ],
+      segments: ["M 0.1 0.8 L 0.8 0.2"],
+    });
+    expect(model.scatterSeries[1]?.points[1]?.yRatio).toBeCloseTo(0.2);
+  });
+
   it("renders horizontal bar and line combinations against horizontal value axes", () => {
     const model = createChartRenderReadModel({
       chart: {
@@ -1306,10 +1396,10 @@ describe("chart render read model", () => {
       chartType: "scatter",
       xValues: [100, 250],
     });
-    expect(model.kind === "scatter"
+    expect(model.kind === "combo"
       ? model.scatterSeries[0]?.points.map((point) => point.xValue)
       : null).toEqual([100, 250]);
-    expect(model.kind === "scatter" ? model.xAxis.max : null).toBe(250);
+    expect(model.kind === "combo" ? model.secondaryXAxis?.max : null).toBe(250);
   });
 
   it("propagates title visibility and structured color fallbacks", () => {

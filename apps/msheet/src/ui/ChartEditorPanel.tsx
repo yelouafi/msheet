@@ -44,9 +44,10 @@ import { useGridFocusReturn } from "./use-grid-focus-return";
 import { useUiStrings } from "./ui-i18n";
 
 const ORIENTATION_OPTIONS: readonly ChartSourceOrientation[] = ["columns", "rows"];
-const COMBO_BASE_TYPES: readonly ChartType[] = ["column", "bar", "line", "area"];
+const COMBO_BASE_TYPES: readonly ChartType[] = ["column", "bar", "line", "area", "scatter"];
 const VERTICAL_COMBO_SERIES_TYPES: readonly ChartType[] = ["column", "line", "area", "scatter"];
 const HORIZONTAL_COMBO_SERIES_TYPES: readonly ChartType[] = ["bar", "line"];
+const SCATTER_COMBO_SERIES_TYPES: readonly ChartType[] = ["scatter"];
 const CHART_LINE_DASH_STYLES: readonly ChartLineDashStyle[] = [
   "solid",
   "dash",
@@ -1925,11 +1926,17 @@ function ChartSeriesRow({
   const comboCapable = COMBO_BASE_TYPES.includes(viewModel.chartType);
   const comboSeriesTypes = viewModel.chartType === "bar"
     ? HORIZONTAL_COMBO_SERIES_TYPES
-    : VERTICAL_COMBO_SERIES_TYPES;
+    : viewModel.chartType === "scatter"
+      ? SCATTER_COMBO_SERIES_TYPES
+      : VERTICAL_COMBO_SERIES_TYPES;
   const compatibleSeriesTypes = viewModel.chartTypes.filter(
     (chartType) => comboSeriesTypes.includes(chartType),
   );
-  const scatterOverrideActive = comboSeriesTypes.includes("scatter")
+  const seriesTypeEditable = comboCapable && compatibleSeriesTypes.some(
+    (chartType) => chartType !== viewModel.chartType,
+  );
+  const scatterOverrideActive = viewModel.chartType !== "scatter"
+    && comboSeriesTypes.includes("scatter")
     && series.chartTypeOverride === "scatter";
   const updateStyle = (style: ChartSeriesStyle | undefined) => {
     onStyleChange(viewModel.objectId, series.index, style);
@@ -2102,8 +2109,8 @@ function ChartSeriesRow({
               <select
                 className="h-8 min-w-0 rounded-md border border-gray-300 bg-white px-1.5 text-[11px] text-gray-900 outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-600/20"
                 data-testid={`chart-editor-series-type-${index}`}
-                disabled={!comboCapable}
-                value={comboCapable && series.chartTypeOverride
+                disabled={!seriesTypeEditable}
+                value={seriesTypeEditable && series.chartTypeOverride
                   && comboSeriesTypes.includes(series.chartTypeOverride)
                   ? series.chartTypeOverride
                   : ""}

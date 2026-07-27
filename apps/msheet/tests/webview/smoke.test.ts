@@ -881,6 +881,70 @@ test("inserts and manages chart sheet objects in a real browser", async () => {
       `document.querySelector('[data-testid="chart-point-sheet-object-1-0-1"]')?.getAttribute('data-x-value') ?? ''`,
       "2",
     );
+    // Scatter charts support independent primary/secondary numeric axes and straight lines.
+    await view.click('[data-testid="chart-editor-series-toggle-1"]');
+    await waitForExpression(
+      view,
+      `(() => {
+        const type = document.querySelector('[data-testid="chart-editor-series-type-1"]');
+        const axis = document.querySelector('[data-testid="chart-editor-series-axis-1"]');
+        return JSON.stringify({
+          typeDisabled: type instanceof HTMLSelectElement ? type.disabled : null,
+          axisDisabled: axis instanceof HTMLSelectElement ? axis.disabled : null,
+        });
+      })()`,
+      JSON.stringify({ typeDisabled: true, axisDisabled: false }),
+    );
+    await setTextInputByTestId(view, "chart-editor-series-line-width-1", "3");
+    await setSelectValueByTestId(view, "chart-editor-series-axis-1", "secondary");
+    await waitForExpression(
+      view,
+      `(() => {
+        const render = document.querySelector('[data-testid="chart-render-sheet-object-1"]');
+        const primaryX = document.querySelector('[data-testid="chart-primary-x-value-axis-sheet-object-1"]');
+        const secondaryX = document.querySelector('[data-testid="chart-secondary-x-value-axis-sheet-object-1"]');
+        const line = document.querySelector('[data-testid="chart-scatter-line-sheet-object-1-1"]');
+        const path = line?.querySelector('path');
+        return JSON.stringify({
+          kind: render?.getAttribute('data-chart-kind'),
+          base: render?.getAttribute('data-chart-base-kind'),
+          primaryX: !!primaryX,
+          secondaryX: !!secondaryX,
+          axis: line?.getAttribute('data-axis-group'),
+          width: path?.getAttribute('stroke-width'),
+        });
+      })()`,
+      JSON.stringify({
+        kind: "combo",
+        base: "scatter",
+        primaryX: true,
+        secondaryX: true,
+        axis: "secondary",
+        width: "3",
+      }),
+    );
+    await setSelectValueByTestId(view, "chart-editor-series-axis-1", "primary");
+    await view.evaluate(`(() => {
+      const button = document.querySelector(
+        '[data-testid="chart-editor-series-style-reset-1"]',
+      );
+      if (!(button instanceof HTMLButtonElement)) {
+        throw new Error("Missing scatter series style reset");
+      }
+      button.click();
+    })()`);
+    await waitForExpression(
+      view,
+      `document.querySelector('[data-testid="chart-render-sheet-object-1"]')?.getAttribute('data-chart-kind') ?? ''`,
+      "scatter",
+    );
+    await view.evaluate(`(() => {
+      const button = document.querySelector('[data-testid="chart-editor-series-toggle-1"]');
+      if (!(button instanceof HTMLButtonElement)) {
+        throw new Error("Missing scatter series toggle");
+      }
+      button.click();
+    })()`);
     await setSelectValueByTestId(view, "chart-editor-type-select", "bar");
     await waitForExpression(
       view,
@@ -929,7 +993,7 @@ test("inserts and manages chart sheet objects in a real browser", async () => {
         return JSON.stringify(JSON.parse(raw).sheetObjects?.['sheet-object-1']?.chart?.series ?? null);
       })()`,
       JSON.stringify([
-        { sourceIndex: 0 },
+        { color: "#4285f4", sourceIndex: 0 },
         { color: "#ea4335", sourceIndex: 1 },
       ]),
     );
