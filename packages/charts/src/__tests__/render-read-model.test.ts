@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { ResolvedChartData } from "@msheet/core/types";
 import {
   SUPPORTED_CHART_RENDER_TYPES,
-  createChartRenderReadModel,
+  createChartRenderViewModel,
   isSupportedChartRenderType,
 } from "../render-read-model";
 
@@ -18,7 +18,7 @@ const source: ResolvedChartData["source"] = {
 
 describe("chart render read model", () => {
   it("derives column groups, legend items, colors, and value axis from resolved data", () => {
-    const model = createChartRenderReadModel({
+    const model = createChartRenderViewModel({
       chart: { showLegend: true, title: "Revenue" },
       data: {
         categories: ["Jan", "Feb"],
@@ -113,7 +113,7 @@ describe("chart render read model", () => {
   });
 
   it("derives positioned and overlay legend layout for single-series charts", () => {
-    const model = createChartRenderReadModel({
+    const model = createChartRenderViewModel({
       chart: {
         legend: {
           overlay: true,
@@ -148,7 +148,7 @@ describe("chart render read model", () => {
   });
 
   it("expands the value axis to nice round tick steps", () => {
-    const model = createChartRenderReadModel({
+    const model = createChartRenderViewModel({
       chart: {},
       data: {
         categories: ["Jan", "Feb"],
@@ -162,7 +162,7 @@ describe("chart render read model", () => {
     expect(model.valueAxis.ticks.map((tick) => tick.value)).toEqual([0, 5, 10, 15, 20, 25]);
     expect(model.valueAxis.ticks.map((tick) => tick.label)).toEqual(["0", "5", "10", "15", "20", "25"]);
 
-    const mixed = createChartRenderReadModel({
+    const mixed = createChartRenderViewModel({
       chart: {},
       data: {
         categories: ["Jan", "Feb"],
@@ -174,7 +174,7 @@ describe("chart render read model", () => {
     expect(mixed.valueAxis).toMatchObject({ max: 40, min: -10, span: 50 });
     expect(mixed.valueAxis.ticks.map((tick) => tick.value)).toEqual([-10, 0, 10, 20, 30, 40]);
 
-    const fractional = createChartRenderReadModel({
+    const fractional = createChartRenderViewModel({
       chart: {},
       data: {
         categories: ["Jan", "Feb"],
@@ -188,7 +188,7 @@ describe("chart render read model", () => {
   });
 
   it("applies explicit value-axis bounds and major units", () => {
-    const model = createChartRenderReadModel({
+    const model = createChartRenderViewModel({
       chart: {
         axes: {
           primaryValue: {
@@ -217,7 +217,7 @@ describe("chart render read model", () => {
   });
 
   it("uses a custom value formatter for tick and data labels", () => {
-    const model = createChartRenderReadModel({
+    const model = createChartRenderViewModel({
       chart: {},
       data: {
         categories: ["Jan"],
@@ -243,7 +243,7 @@ describe("chart render read model", () => {
       source,
     };
 
-    const defaults = createChartRenderReadModel({
+    const defaults = createChartRenderViewModel({
       chart: {},
       data,
       fallbackTitle: "Chart 1",
@@ -264,7 +264,7 @@ describe("chart render read model", () => {
       showValueAxis: true,
     });
 
-    const configured = createChartRenderReadModel({
+    const configured = createChartRenderViewModel({
       chart: {
         dataLabels: true,
         showCategoryAxis: false,
@@ -287,7 +287,7 @@ describe("chart render read model", () => {
   });
 
   it("composes formatted data-label content with the configured separator", () => {
-    const model = createChartRenderReadModel({
+    const model = createChartRenderViewModel({
       chart: {
         dataLabelOptions: {
           numberFormat: "$0.0",
@@ -323,7 +323,7 @@ describe("chart render read model", () => {
   });
 
   it("formats pie percentages and derives outside callout geometry", () => {
-    const model = createChartRenderReadModel({
+    const model = createChartRenderViewModel({
       chart: {
         dataLabelOptions: {
           numberFormat: "0.0%",
@@ -365,7 +365,7 @@ describe("chart render read model", () => {
       source,
     };
 
-    const bar = createChartRenderReadModel({
+    const bar = createChartRenderViewModel({
       chart: { type: "bar" },
       data,
       fallbackTitle: "Chart 1",
@@ -383,7 +383,7 @@ describe("chart render read model", () => {
       widthRatio: 1,
     });
 
-    const line = createChartRenderReadModel({
+    const line = createChartRenderViewModel({
       chart: { type: "line" },
       data,
       fallbackTitle: "Chart 1",
@@ -405,7 +405,7 @@ describe("chart render read model", () => {
   });
 
   it("derives mixed categorical marks against independent primary and secondary axes", () => {
-    const model = createChartRenderReadModel({
+    const model = createChartRenderViewModel({
       chart: {
         axes: {
           primaryValue: { majorUnit: 100, maximum: 200, minimum: 0 },
@@ -490,7 +490,7 @@ describe("chart render read model", () => {
   });
 
   it("uses combo rendering when a same-type series targets the secondary axis", () => {
-    const model = createChartRenderReadModel({
+    const model = createChartRenderViewModel({
       chart: { type: "column" },
       data: {
         categories: ["Jan"],
@@ -510,7 +510,7 @@ describe("chart render read model", () => {
   });
 
   it("overlays secondary-axis scatter series with an independent numeric X-axis", () => {
-    const model = createChartRenderReadModel({
+    const model = createChartRenderViewModel({
       chart: {
         axes: {
           primaryValue: { maximum: 200, minimum: 0 },
@@ -562,7 +562,7 @@ describe("chart render read model", () => {
   });
 
   it("renders dual-axis scatter combinations with independent numeric axes and lines", () => {
-    const model = createChartRenderReadModel({
+    const model = createChartRenderViewModel({
       chart: {
         axes: {
           primaryCategory: { majorUnit: 5, maximum: 10, minimum: 0 },
@@ -652,7 +652,7 @@ describe("chart render read model", () => {
   });
 
   it("renders horizontal bar and line combinations against horizontal value axes", () => {
-    const model = createChartRenderReadModel({
+    const model = createChartRenderViewModel({
       chart: {
         axes: {
           primaryValue: { maximum: 100, minimum: 0 },
@@ -706,7 +706,7 @@ describe("chart render read model", () => {
   });
 
   it("formats value-axis ticks and anchors columns at an explicit crossing value", () => {
-    const model = createChartRenderReadModel({
+    const model = createChartRenderViewModel({
       chart: {
         axes: {
           primaryValue: {
@@ -752,7 +752,7 @@ describe("chart render read model", () => {
   });
 
   it("uses logarithmic value and scatter axes while omitting nonpositive points", () => {
-    const line = createChartRenderReadModel({
+    const line = createChartRenderViewModel({
       chart: {
         axes: {
           primaryValue: {
@@ -800,7 +800,7 @@ describe("chart render read model", () => {
     expect(line.lineSeries[0]?.points[1]?.yRatio).toBeCloseTo(2 / 3);
     expect(line.lineSeries[0]?.points[2]?.yRatio).toBeCloseTo(1 / 3);
 
-    const scatter = createChartRenderReadModel({
+    const scatter = createChartRenderViewModel({
       chart: {
         axes: {
           primaryCategory: {
@@ -843,10 +843,35 @@ describe("chart render read model", () => {
       { xRatio: 1, xValue: 1_000 },
     ]);
     expect(scatter.scatterSeries[0]?.points[1]?.xRatio).toBeCloseTo(1 / 3);
+
+    const categoryScatter = createChartRenderViewModel({
+      chart: {
+        axes: {
+          primaryCategory: {
+            crossesAt: 10,
+            logarithmic: true,
+            maximum: 1_000,
+            minimum: 1,
+          },
+        },
+        type: "scatter",
+      },
+      data: {
+        categories: ["1", "10", "1000"],
+        series: [{ name: "Revenue", values: [2, 5, 8] }],
+        source,
+      },
+      fallbackTitle: "Chart 1",
+    });
+    expect(
+      categoryScatter.kind === "scatter"
+        ? categoryScatter.scatterSeries[0]?.points[1]?.xRatio
+        : null,
+    ).toBeCloseTo(1 / 3);
   });
 
   it("derives area fill paths and preserves gaps between contiguous points", () => {
-    const model = createChartRenderReadModel({
+    const model = createChartRenderViewModel({
       chart: { type: "area" },
       data: {
         categories: ["Jan", "Feb", "Mar", "Apr"],
@@ -883,7 +908,7 @@ describe("chart render read model", () => {
       ],
       source,
     };
-    const pie = createChartRenderReadModel({
+    const pie = createChartRenderViewModel({
       chart: { dataLabels: true, type: "pie" },
       data,
       fallbackTitle: "Chart 1",
@@ -922,7 +947,7 @@ describe("chart render read model", () => {
     });
     expect(pie.slices[0]?.path).toContain("A 1 1");
 
-    const doughnut = createChartRenderReadModel({
+    const doughnut = createChartRenderViewModel({
       chart: { type: "doughnut" },
       data,
       fallbackTitle: "Chart 1",
@@ -938,7 +963,7 @@ describe("chart render read model", () => {
   });
 
   it("colors slices from categoryStyles overrides and falls back per category", () => {
-    const model = createChartRenderReadModel({
+    const model = createChartRenderViewModel({
       chart: {
         categoryStyles: [{}, { color: "#112233" }],
         type: "pie",
@@ -967,7 +992,7 @@ describe("chart render read model", () => {
   });
 
   it("derives scatter points from numeric categories and falls back to ordinal positions", () => {
-    const numeric = createChartRenderReadModel({
+    const numeric = createChartRenderViewModel({
       chart: { type: "scatter" },
       data: {
         categories: ["10", "20", "40"],
@@ -991,7 +1016,7 @@ describe("chart render read model", () => {
       { xLabel: "40", xRatio: 1, xValue: 40 },
     ]);
 
-    const ordinal = createChartRenderReadModel({
+    const ordinal = createChartRenderViewModel({
       chart: { type: "scatter" },
       data: {
         categories: ["North", "South"],
@@ -1030,7 +1055,7 @@ describe("chart render read model", () => {
       source,
     };
 
-    const column = createChartRenderReadModel({
+    const column = createChartRenderViewModel({
       chart: {
         seriesStyles: [
           { color: "#123456" },
@@ -1052,7 +1077,7 @@ describe("chart render read model", () => {
       { color: "#aabbcc", seriesName: "Cost" },
     ]);
 
-    const line = createChartRenderReadModel({
+    const line = createChartRenderViewModel({
       chart: {
         type: "line",
         seriesStyles: [{ color: "#654321" }],
@@ -1069,7 +1094,7 @@ describe("chart render read model", () => {
       series: [{ name: "Sales", values: [10, 20] }],
       source,
     };
-    const line = createChartRenderReadModel({
+    const line = createChartRenderViewModel({
       chart: {
         series: [{
           sourceIndex: 0,
@@ -1126,7 +1151,7 @@ describe("chart render read model", () => {
     expect(line.lineSeries[0]?.style).toEqual(line.series[0]?.style);
     expect(line.legendItems[0]?.color).toBe("#7c3aed");
 
-    const column = createChartRenderReadModel({
+    const column = createChartRenderViewModel({
       chart: {
         series: [{
           sourceIndex: 0,
@@ -1154,7 +1179,7 @@ describe("chart render read model", () => {
   });
 
   it("normalizes mixed positive and negative values around a zero baseline", () => {
-    const column = createChartRenderReadModel({
+    const column = createChartRenderViewModel({
       chart: { type: "column" },
       data: {
         categories: ["Jan"],
@@ -1209,7 +1234,7 @@ describe("chart render read model", () => {
       },
     ]);
 
-    const line = createChartRenderReadModel({
+    const line = createChartRenderViewModel({
       chart: { type: "line" },
       data: {
         categories: ["Jan", "Feb"],
@@ -1225,7 +1250,7 @@ describe("chart render read model", () => {
   });
 
   it("supports negative-only and all-zero domains without positive-only scaling", () => {
-    const negativeOnly = createChartRenderReadModel({
+    const negativeOnly = createChartRenderViewModel({
       chart: { type: "bar" },
       data: {
         categories: ["Jan"],
@@ -1251,7 +1276,7 @@ describe("chart render read model", () => {
       widthRatio: 1,
     });
 
-    const allZero = createChartRenderReadModel({
+    const allZero = createChartRenderViewModel({
       chart: { type: "line" },
       data: {
         categories: ["Jan", "Feb"],
@@ -1275,7 +1300,7 @@ describe("chart render read model", () => {
   });
 
   it("returns an empty read model for unresolved or non-numeric data", () => {
-    expect(createChartRenderReadModel({
+    expect(createChartRenderViewModel({
       chart: undefined,
       data: null,
       fallbackTitle: "Chart 1",
@@ -1285,7 +1310,7 @@ describe("chart render read model", () => {
       title: "Chart 1",
     });
 
-    expect(createChartRenderReadModel({
+    expect(createChartRenderViewModel({
       chart: { showLegend: true },
       data: {
         categories: ["Jan"],
@@ -1304,7 +1329,7 @@ describe("chart render read model", () => {
   });
 
   it("normalizes chart spec and sanitizes invalid numeric values", () => {
-    const model = createChartRenderReadModel({
+    const model = createChartRenderViewModel({
       chart: {
         showLegend: false,
         title: "  ",
@@ -1343,7 +1368,7 @@ describe("chart render read model", () => {
       series: [{ name: "Sales", values: [10, null, 30] }],
       source,
     };
-    const connected = createChartRenderReadModel({
+    const connected = createChartRenderViewModel({
       chart: {
         dataOptions: { blankCellMode: "connect" },
         type: "line",
@@ -1358,7 +1383,7 @@ describe("chart render read model", () => {
     expect(connected.kind === "line" ? connected.lineSeries[0]?.segments : null)
       .toEqual(["M 0 0.6667 L 1 0"]);
 
-    const zeroFilled = createChartRenderReadModel({
+    const zeroFilled = createChartRenderViewModel({
       chart: {
         dataOptions: { blankCellMode: "zero" },
       },
@@ -1375,7 +1400,7 @@ describe("chart render read model", () => {
   });
 
   it("uses resolved per-series X values for scatter charts", () => {
-    const model = createChartRenderReadModel({
+    const model = createChartRenderViewModel({
       chart: { type: "scatter" },
       data: {
         categories: ["A", "B"],
@@ -1403,7 +1428,7 @@ describe("chart render read model", () => {
   });
 
   it("propagates title visibility and structured color fallbacks", () => {
-    const model = createChartRenderReadModel({
+    const model = createChartRenderViewModel({
       chart: {
         series: [{
           sourceIndex: 0,

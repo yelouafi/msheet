@@ -12,7 +12,11 @@ import type {
   ChartSheetObjectSpec,
   ChartType,
   ResolvedChartData,
+  ResolvedChartSeries,
 } from "@msheet/core/types";
+import {
+  normalizeChartSeriesCombination,
+} from "./chart-capabilities";
 
 export const SUPPORTED_CHART_RENDER_TYPES = [
   "column",
@@ -334,7 +338,7 @@ export interface ChartUnsupportedRenderReadModel extends ChartRenderReadModelBas
   kind: "unsupported";
 }
 
-export type ChartRenderReadModel =
+export type ChartRenderViewModel =
   | ChartAreaRenderReadModel
   | ChartBarRenderReadModel
   | ChartColumnRenderReadModel
@@ -345,13 +349,19 @@ export type ChartRenderReadModel =
   | ChartScatterRenderReadModel
   | ChartUnsupportedRenderReadModel;
 
-export interface ChartRenderReadModelInput {
+/** @deprecated Use ChartRenderViewModel. */
+export type ChartRenderReadModel = ChartRenderViewModel;
+
+export interface ChartRenderViewModelInput {
   chart?: ChartSheetObjectSpec;
   data: ResolvedChartData | null;
   fallbackTitle: string;
   formatAxisValue?: (value: number, numberFormat: string) => string;
   formatValue?: (value: number) => string;
 }
+
+/** @deprecated Use ChartRenderViewModelInput. */
+export type ChartRenderReadModelInput = ChartRenderViewModelInput;
 
 interface ChartDataLabelDatum {
   categoryName: string;
@@ -360,13 +370,13 @@ interface ChartDataLabelDatum {
   value: number;
 }
 
-export function createChartRenderReadModel({
+export function createChartRenderViewModel({
   chart,
   data,
   fallbackTitle,
   formatAxisValue,
   formatValue,
-}: ChartRenderReadModelInput): ChartRenderReadModel {
+}: ChartRenderViewModelInput): ChartRenderViewModel {
   const spec = normalizeChartSpec(chart);
   const title = spec.title?.trim() || fallbackTitle;
   const chartType = spec.type ?? "column";
@@ -408,23 +418,22 @@ export function createChartRenderReadModel({
     chartType === "bar" ? "left" : "bottom",
   );
   const baseSeries = (data?.series ?? []).map((item, index) => {
+    const combination = normalizeChartSeriesCombination(chartType, {
+      ...(item.axisGroup ? { axisGroup: item.axisGroup } : {}),
+      ...(item.chartType ? { chartType: item.chartType } : {}),
+      sourceIndex: item.sourceIndex ?? index,
+    });
     const style = mergeChartSeriesStyles(
       spec.seriesStyles?.[index],
       spec.series?.[index]?.style,
     );
-    const color = item.color
-      ?? spec.series?.[index]?.color
-      ?? style?.color
-      ?? style?.fill?.color
-      ?? style?.line?.color
-      ?? spec.style?.palette?.[index % spec.style.palette.length]
-      ?? DEFAULT_CHART_SERIES_COLORS[index % DEFAULT_CHART_SERIES_COLORS.length];
+    const color = getChartSeriesColorFromSpec(spec, item, index, style);
     return {
-      ...(item.axisGroup ? { axisGroup: item.axisGroup } : {}),
+      ...(combination.axisGroup ? { axisGroup: combination.axisGroup } : {}),
       ...(item.bubbleSizes
         ? { bubbleSizes: item.bubbleSizes.map((value) => normalizeChartValue(value, blankCellMode)) }
         : {}),
-      ...(item.chartType ? { chartType: item.chartType } : {}),
+      ...(combination.chartType ? { chartType: combination.chartType } : {}),
       color,
       index,
       name: item.name,
@@ -727,8 +736,10 @@ export function createChartRenderReadModel({
   }
 }
 
+/** @deprecated Use createChartRenderViewModel. */
+export const createChartRenderReadModel = createChartRenderViewModel;
+
 const COMBO_CHART_TYPES = new Set<ChartType>(["column", "bar", "line", "area", "scatter"]);
-const VERTICAL_COMBO_SERIES_TYPES = new Set<ChartType>(["column", "line", "area"]);
 
 function isComboChartType(
   type: ChartType,
@@ -741,14 +752,9 @@ function getComboSeriesType(
   series: Pick<ChartSeriesReadModel, "axisGroup" | "chartType">,
 ): "area" | "bar" | "column" | "line" | "scatter" | null {
   if (!isComboChartType(chartType)) return null;
-  if (chartType === "bar") {
-    return series.chartType === "line" ? "line" : "bar";
-  }
-  if (chartType === "scatter") return "scatter";
-  if (series.chartType === "scatter" && series.axisGroup === "secondary") return "scatter";
-  return series.chartType && VERTICAL_COMBO_SERIES_TYPES.has(series.chartType)
-    ? series.chartType as "area" | "column" | "line"
-    : chartType;
+  const normalized = normalizeChartSeriesCombination(chartType, series);
+  return (normalized.chartType ?? chartType) as
+    "area" | "bar" | "column" | "line" | "scatter";
 }
 
 function mergeChartSeriesStyles(
@@ -887,8 +893,36 @@ export function getChartCategoryColor(
     ?? DEFAULT_CHART_SERIES_COLORS[categoryIndex % DEFAULT_CHART_SERIES_COLORS.length];
 }
 
+export function getChartSeriesColor(
+  chart: ChartSheetObjectSpec | undefined,
+  series: ResolvedChartSeries,
+  index: number,
+): string {
+  const spec = normalizeChartSpec(chart);
+  const style = mergeChartSeriesStyles(
+    spec.seriesStyles?.[index],
+    spec.series?.[index]?.style,
+  );
+  return getChartSeriesColorFromSpec(spec, series, index, style);
+}
+
 export function isSupportedChartRenderType(type: ChartType): boolean {
   return SUPPORTED_CHART_RENDER_TYPES.includes(type as (typeof SUPPORTED_CHART_RENDER_TYPES)[number]);
+}
+
+function getChartSeriesColorFromSpec(
+  spec: ChartSheetObjectSpec,
+  series: ResolvedChartSeries,
+  index: number,
+  style: ChartSeriesStyle | undefined,
+): string {
+  return series.color
+    ?? spec.series?.[index]?.color
+    ?? style?.color
+    ?? style?.fill?.color
+    ?? style?.line?.color
+    ?? spec.style?.palette?.[index % spec.style.palette.length]
+    ?? DEFAULT_CHART_SERIES_COLORS[index % DEFAULT_CHART_SERIES_COLORS.length];
 }
 
 function createDataLabelOptions(

@@ -14,10 +14,6 @@ export type {
   DelimitedTextSerializeOptions,
 } from "@msheet/workbook";
 export type {
-  ChartRenderReadModel,
-  ChartRenderStatus,
-} from "@msheet/charts";
-export type {
   FormulaAutocompleteResult,
   FormulaRef,
   FormulaReferenceEditState,
@@ -70,6 +66,10 @@ export type {
   SpreadsheetToolbarTableCommand,
 } from "./table-session";
 export type {
+  SpreadsheetChartAxisKey,
+  SpreadsheetChartDisplayOptionsPatch,
+  SpreadsheetChartSeriesNameInput,
+  SpreadsheetChartSeriesRangeTarget,
   SpreadsheetChartEditorCategoryReadModel,
   SpreadsheetChartEditorNamedRangeSourceOption,
   SpreadsheetChartEditorReadModel,

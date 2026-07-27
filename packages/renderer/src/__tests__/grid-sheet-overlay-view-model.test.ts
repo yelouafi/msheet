@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { SpreadsheetTable } from "@msheet/core/types";
-import { createChartRenderReadModel } from "@msheet/charts";
+import { createChartRenderViewModel } from "@msheet/charts";
 import { buildGridLayoutMetrics } from "@msheet/grid-layout";
 import {
   createGridSheetOverlayViewModel,
@@ -95,8 +95,8 @@ describe("grid sheet overlay view model", () => {
           sheetId: "sheet-1",
           zIndex: 3,
         }],
-        chartRenderReadModelByObjectId: {
-          "sheet-object-1": createChartRenderReadModel({
+        chartViewModelByObjectId: {
+          "sheet-object-1": createChartRenderViewModel({
             chart: { title: "Chart 1" },
             data: {
               categories: ["Jan"],
@@ -209,7 +209,7 @@ describe("grid sheet overlay view model", () => {
       id: "sheet-object-1",
       kind: "sheet-object",
       name: "Chart 1",
-      chartRenderModel: {
+      chartViewModel: {
         columnGroups: [{
           bars: [{
             heightRatio: 1,

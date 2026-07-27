@@ -1,8 +1,16 @@
 export {
+  getChartSeriesCapabilities,
+  normalizeChartSeriesCombination,
+  type ChartSeriesCapabilities,
+} from "./chart-capabilities";
+
+export {
   DEFAULT_CHART_SERIES_COLORS,
   SUPPORTED_CHART_RENDER_TYPES,
   createChartRenderReadModel,
+  createChartRenderViewModel,
   getChartCategoryColor,
+  getChartSeriesColor,
   isSupportedChartRenderType,
   type ChartAreaRenderReadModel,
   type ChartAreaSeriesReadModel,
@@ -29,6 +37,8 @@ export {
   type ChartRenderKind,
   type ChartRenderReadModel,
   type ChartRenderReadModelInput,
+  type ChartRenderViewModel,
+  type ChartRenderViewModelInput,
   type ChartRenderStatus,
   type ChartSeriesReadModel,
   type ChartSeriesStyleReadModel,

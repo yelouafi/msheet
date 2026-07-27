@@ -10,8 +10,21 @@ import type {
   ReactNode,
 } from "react";
 import type {
+  GridChartDataLabelPlacementViewModel,
+  GridChartDataLabelPosition,
+  GridSheetObjectDragPreview,
   GridSheetObjectOverlayViewModel,
+  GridSheetObjectResizeHandle,
   GridSheetObjectViewModel,
+} from "./spreadsheet-ui-renderer";
+import {
+  createGridHorizontalBarDataLabelPlacement,
+  createGridPointDataLabelPlacement,
+  createGridVerticalBarDataLabelPlacement,
+  isGridBarDataLabelInsidePosition,
+  isGridPointDataLabelInsidePosition,
+  resolveGridSheetObjectDragPreviewRect,
+  resolveGridSheetObjectResizeRect,
 } from "./spreadsheet-ui-renderer";
 
 interface SheetObjectOverlayProps {
@@ -19,7 +32,7 @@ interface SheetObjectOverlayProps {
 }
 
 interface SheetObjectDragState {
-  handle: SheetObjectResizeHandle | null;
+  handle: GridSheetObjectResizeHandle | null;
   id: string;
   mode: "move" | "resize";
   sheetRect: GridSheetObjectViewModel["sheetRect"];
@@ -27,20 +40,9 @@ interface SheetObjectDragState {
   startY: number;
 }
 
-type SheetObjectResizeHandle = "n" | "ne" | "e" | "se" | "s" | "sw" | "w" | "nw";
-
-interface SheetObjectDragPreview {
-  deltaX: number;
-  deltaY: number;
-  handle: SheetObjectResizeHandle | null;
-  mode: SheetObjectDragState["mode"];
-}
-
-const MIN_SHEET_OBJECT_SIZE = 24;
-
 const RESIZE_HANDLES: readonly {
   cursor: string;
-  handle: SheetObjectResizeHandle;
+  handle: GridSheetObjectResizeHandle;
   style: CSSProperties;
 }[] = [
   { cursor: "nwse-resize", handle: "nw", style: { left: -4, top: -4 } },
@@ -78,12 +80,12 @@ function SheetObject({
 }) {
   const dispatch = model.commands.dispatchCommand;
   const select = () => dispatch(model.commands.createSelectCommand(object.id));
-  const [dragPreview, setDragPreview] = useState<SheetObjectDragPreview | null>(null);
+  const [dragPreview, setDragPreview] = useState<GridSheetObjectDragPreview | null>(null);
 
   const startDrag = (
     event: ReactPointerEvent<HTMLElement>,
     mode: SheetObjectDragState["mode"],
-    handle: SheetObjectResizeHandle | null = null,
+    handle: GridSheetObjectResizeHandle | null = null,
   ) => {
     event.preventDefault();
     event.stopPropagation();
@@ -118,7 +120,12 @@ function SheetObject({
             left: drag.sheetRect.left + deltaX,
             top: drag.sheetRect.top + deltaY,
           }
-        : resolveResizeRect(drag.sheetRect, deltaX, deltaY, drag.handle ?? "se");
+        : resolveGridSheetObjectResizeRect(
+            drag.sheetRect,
+            deltaX,
+            deltaY,
+            drag.handle ?? "se",
+          );
 
       dispatch(model.commands.createUpdateAnchorFromSheetRectCommand(drag.id, nextSheetRect));
       cleanup();
@@ -143,7 +150,10 @@ function SheetObject({
       dispatch(model.commands.createDeleteCommand(object.id));
     }
   };
-  const previewRect = resolvePreviewRect(object, dragPreview);
+  const previewRect = resolveGridSheetObjectDragPreviewRect(
+    object.rect,
+    dragPreview,
+  );
 
   return (
     <div
@@ -224,72 +234,8 @@ function SheetObject({
   );
 }
 
-function resolvePreviewRect(
-  object: GridSheetObjectViewModel,
-  preview: SheetObjectDragPreview | null,
-): GridSheetObjectViewModel["rect"] {
-  if (!preview) return object.rect;
-  if (preview.mode === "move") {
-    return {
-      ...object.rect,
-      left: object.rect.left + preview.deltaX,
-      top: object.rect.top + preview.deltaY,
-    };
-  }
-
-  const nextRect = resolveResizeRect(
-    object.rect,
-    preview.deltaX,
-    preview.deltaY,
-    preview.handle ?? "se",
-  );
-  return nextRect;
-}
-
-function resolveResizeRect(
-  rect: GridSheetObjectViewModel["rect"],
-  deltaX: number,
-  deltaY: number,
-  handle: SheetObjectResizeHandle,
-): GridSheetObjectViewModel["rect"] {
-  const right = rect.left + rect.width;
-  const bottom = rect.top + rect.height;
-  let left = rect.left;
-  let top = rect.top;
-  let width = rect.width;
-  let height = rect.height;
-
-  if (handle.includes("w")) {
-    left = Math.min(
-      right - MIN_SHEET_OBJECT_SIZE,
-      rect.left + deltaX,
-    );
-    width = right - left;
-  } else if (handle.includes("e")) {
-    width = Math.max(MIN_SHEET_OBJECT_SIZE, rect.width + deltaX);
-  }
-
-  if (handle.includes("n")) {
-    top = Math.min(
-      bottom - MIN_SHEET_OBJECT_SIZE,
-      rect.top + deltaY,
-    );
-    height = bottom - top;
-  } else if (handle.includes("s")) {
-    height = Math.max(MIN_SHEET_OBJECT_SIZE, rect.height + deltaY);
-  }
-
-  return {
-    ...rect,
-    left,
-    top,
-    width,
-    height,
-  };
-}
-
 function ChartObjectContent({ object }: { object: GridSheetObjectViewModel }) {
-  const chart = object.chartRenderModel;
+  const chart = object.chartViewModel;
   if (!chart || chart.status !== "ready") {
     return <PlaceholderChartContent />;
   }
@@ -316,7 +262,7 @@ function ColumnChartContent({
   chart,
   objectId,
 }: {
-  chart: Extract<NonNullable<GridSheetObjectViewModel["chartRenderModel"]>, { kind: "column" }>;
+  chart: Extract<NonNullable<GridSheetObjectViewModel["chartViewModel"]>, { kind: "column" }>;
   objectId: string;
 }) {
   return (
@@ -376,11 +322,11 @@ function ColumnChartContent({
                       <ChartDataLabel
                         chart={chart}
                         color={bar.style.fill.color}
-                        inside={isInsideDataLabelPosition(chart.dataLabelOptions.position)}
+                        inside={isGridBarDataLabelInsidePosition(chart.dataLabelOptions.position)}
                         style={getVerticalBarDataLabelStyle(
                           bar,
                           chart.dataLabelOptions.position,
-                          "50%",
+                          0.5,
                         )}
                         testId={`chart-data-label-${objectId}-${bar.seriesIndex}-${group.categoryIndex}`}
                         text={bar.dataLabelText}
@@ -416,7 +362,7 @@ function ChartRenderContent({
   chart,
   objectId,
 }: {
-  chart: NonNullable<GridSheetObjectViewModel["chartRenderModel"]>;
+  chart: NonNullable<GridSheetObjectViewModel["chartViewModel"]>;
   objectId: string;
 }) {
   switch (chart.kind) {
@@ -444,7 +390,7 @@ function ComboChartContent({
   chart,
   objectId,
 }: {
-  chart: Extract<NonNullable<GridSheetObjectViewModel["chartRenderModel"]>, { kind: "combo" }>;
+  chart: Extract<NonNullable<GridSheetObjectViewModel["chartViewModel"]>, { kind: "combo" }>;
   objectId: string;
 }) {
   return chart.orientation === "horizontal"
@@ -456,7 +402,7 @@ function VerticalComboChartContent({
   chart,
   objectId,
 }: {
-  chart: Extract<NonNullable<GridSheetObjectViewModel["chartRenderModel"]>, { kind: "combo" }>;
+  chart: Extract<NonNullable<GridSheetObjectViewModel["chartViewModel"]>, { kind: "combo" }>;
   objectId: string;
 }) {
   const columnBars = chart.columnGroups.flatMap((group) => group.bars);
@@ -747,12 +693,12 @@ function VerticalComboChartContent({
                 <ChartDataLabel
                   chart={chart}
                   color={bar.style.fill.color}
-                  inside={isInsideDataLabelPosition(chart.dataLabelOptions.position)}
+                  inside={isGridBarDataLabelInsidePosition(chart.dataLabelOptions.position)}
                   key={`bar:${bar.seriesIndex}:${bar.categoryIndex}`}
                   style={getVerticalBarDataLabelStyle(
                     bar,
                     chart.dataLabelOptions.position,
-                    toPercent(bar.columnLeftRatio + bar.columnWidthRatio / 2),
+                    bar.columnLeftRatio + bar.columnWidthRatio / 2,
                   )}
                   testId={`chart-data-label-${objectId}-${bar.seriesIndex}-${bar.categoryIndex}`}
                   text={bar.dataLabelText}
@@ -763,7 +709,7 @@ function VerticalComboChartContent({
                   <ChartDataLabel
                     chart={chart}
                     color={series.style.line.color}
-                    inside={chart.dataLabelOptions.position === "center"}
+                    inside={isGridPointDataLabelInsidePosition(chart.dataLabelOptions.position)}
                     key={`point:${series.index}:${point.categoryIndex}`}
                     style={getPointDataLabelStyle(
                       point.xRatio,
@@ -780,7 +726,7 @@ function VerticalComboChartContent({
                   <ChartDataLabel
                     chart={chart}
                     color={series.style.marker.fill.color}
-                    inside={chart.dataLabelOptions.position === "center"}
+                    inside={isGridPointDataLabelInsidePosition(chart.dataLabelOptions.position)}
                     key={`scatter-label:${series.index}:${point.categoryIndex}`}
                     style={getPointDataLabelStyle(
                       point.xRatio,
@@ -830,7 +776,7 @@ function HorizontalComboChartContent({
   chart,
   objectId,
 }: {
-  chart: Extract<NonNullable<GridSheetObjectViewModel["chartRenderModel"]>, { kind: "combo" }>;
+  chart: Extract<NonNullable<GridSheetObjectViewModel["chartViewModel"]>, { kind: "combo" }>;
   objectId: string;
 }) {
   const horizontalBars = chart.barGroups.flatMap((group) => group.bars);
@@ -984,12 +930,12 @@ function HorizontalComboChartContent({
                 <ChartDataLabel
                   chart={chart}
                   color={bar.style.fill.color}
-                  inside={isInsideDataLabelPosition(chart.dataLabelOptions.position)}
+                  inside={isGridBarDataLabelInsidePosition(chart.dataLabelOptions.position)}
                   key={`bar:${bar.seriesIndex}:${bar.categoryIndex}`}
                   style={getHorizontalBarDataLabelStyle(
                     bar,
                     chart.dataLabelOptions.position,
-                    toPercent(bar.columnLeftRatio + bar.columnWidthRatio / 2),
+                    bar.columnLeftRatio + bar.columnWidthRatio / 2,
                   )}
                   testId={`chart-data-label-${objectId}-${bar.seriesIndex}-${bar.categoryIndex}`}
                   text={bar.dataLabelText}
@@ -1000,7 +946,7 @@ function HorizontalComboChartContent({
                   <ChartDataLabel
                     chart={chart}
                     color={series.style.line.color}
-                    inside={chart.dataLabelOptions.position === "center"}
+                    inside={isGridPointDataLabelInsidePosition(chart.dataLabelOptions.position)}
                     key={`point:${series.index}:${point.categoryIndex}`}
                     style={getPointDataLabelStyle(
                       point.xRatio,
@@ -1043,7 +989,7 @@ function BarChartContent({
   chart,
   objectId,
 }: {
-  chart: Extract<NonNullable<GridSheetObjectViewModel["chartRenderModel"]>, { kind: "bar" }>;
+  chart: Extract<NonNullable<GridSheetObjectViewModel["chartViewModel"]>, { kind: "bar" }>;
   objectId: string;
 }) {
   return (
@@ -1109,7 +1055,7 @@ function BarChartContent({
                       <ChartDataLabel
                         chart={chart}
                         color={bar.style.fill.color}
-                        inside={isInsideDataLabelPosition(chart.dataLabelOptions.position)}
+                        inside={isGridBarDataLabelInsidePosition(chart.dataLabelOptions.position)}
                         style={getHorizontalBarDataLabelStyle(
                           bar,
                           chart.dataLabelOptions.position,
@@ -1136,7 +1082,7 @@ function LineChartContent({
   chart,
   objectId,
 }: {
-  chart: Extract<NonNullable<GridSheetObjectViewModel["chartRenderModel"]>, { kind: "line" }>;
+  chart: Extract<NonNullable<GridSheetObjectViewModel["chartViewModel"]>, { kind: "line" }>;
   objectId: string;
 }) {
   return (
@@ -1218,7 +1164,7 @@ function LineChartContent({
                 <ChartDataLabel
                   chart={chart}
                   color={series.style.line.color}
-                  inside={chart.dataLabelOptions.position === "center"}
+                  inside={isGridPointDataLabelInsidePosition(chart.dataLabelOptions.position)}
                   key={`${series.name}:${series.index}:${point.categoryIndex}`}
                   style={getPointDataLabelStyle(
                     point.xRatio,
@@ -1245,7 +1191,7 @@ function AreaChartContent({
   chart,
   objectId,
 }: {
-  chart: Extract<NonNullable<GridSheetObjectViewModel["chartRenderModel"]>, { kind: "area" }>;
+  chart: Extract<NonNullable<GridSheetObjectViewModel["chartViewModel"]>, { kind: "area" }>;
   objectId: string;
 }) {
   return (
@@ -1336,7 +1282,7 @@ function AreaChartContent({
               <ChartDataLabel
                 chart={chart}
                 color={series.style.fill.color}
-                inside={chart.dataLabelOptions.position === "center"}
+                inside={isGridPointDataLabelInsidePosition(chart.dataLabelOptions.position)}
                 key={`${series.name}:${series.index}:${point.categoryIndex}`}
                 style={getPointDataLabelStyle(
                   point.xRatio,
@@ -1364,7 +1310,7 @@ function CircularChartContent({
   objectId,
 }: {
   chart: Extract<
-    NonNullable<GridSheetObjectViewModel["chartRenderModel"]>,
+    NonNullable<GridSheetObjectViewModel["chartViewModel"]>,
     { kind: "doughnut" | "pie" }
   >;
   objectId: string;
@@ -1438,7 +1384,7 @@ function ScatterChartContent({
   chart,
   objectId,
 }: {
-  chart: Extract<NonNullable<GridSheetObjectViewModel["chartRenderModel"]>, { kind: "scatter" }>;
+  chart: Extract<NonNullable<GridSheetObjectViewModel["chartViewModel"]>, { kind: "scatter" }>;
   objectId: string;
 }) {
   return (
@@ -1556,7 +1502,7 @@ function ScatterChartContent({
               <ChartDataLabel
                 chart={chart}
                 color={series.style.marker.fill.color}
-                inside={chart.dataLabelOptions.position === "center"}
+                inside={isGridPointDataLabelInsidePosition(chart.dataLabelOptions.position)}
                 key={`${series.name}:${series.index}:${point.categoryIndex}`}
                 style={getPointDataLabelStyle(
                   point.xRatio,
@@ -1583,7 +1529,7 @@ function ChartCategoryLabels({
   chart,
   objectId,
 }: {
-  chart: NonNullable<GridSheetObjectViewModel["chartRenderModel"]>;
+  chart: NonNullable<GridSheetObjectViewModel["chartViewModel"]>;
   objectId: string;
 }) {
   return (
@@ -1609,7 +1555,7 @@ function ChartComboCategoryAxisLabels({
   position,
 }: {
   axis: Extract<
-    NonNullable<GridSheetObjectViewModel["chartRenderModel"]>,
+    NonNullable<GridSheetObjectViewModel["chartViewModel"]>,
     { kind: "combo" }
   >["categoryAxis"];
   axisGroup: "primary" | "secondary";
@@ -1663,7 +1609,7 @@ function ChartComboVerticalCategoryAxisLabels({
   side,
 }: {
   axis: Extract<
-    NonNullable<GridSheetObjectViewModel["chartRenderModel"]>,
+    NonNullable<GridSheetObjectViewModel["chartViewModel"]>,
     { kind: "combo" }
   >["categoryAxis"];
   axisGroup: "primary" | "secondary";
@@ -1711,7 +1657,7 @@ function ChartComboHorizontalValueAxisLabels({
   position,
 }: {
   axis: Extract<
-    NonNullable<GridSheetObjectViewModel["chartRenderModel"]>,
+    NonNullable<GridSheetObjectViewModel["chartViewModel"]>,
     { kind: "combo" }
   >["valueAxis"];
   axisGroup: "primary" | "secondary";
@@ -1755,7 +1701,7 @@ function ChartComboNumericXAxisLabels({
   position,
 }: {
   axis: Extract<
-    NonNullable<GridSheetObjectViewModel["chartRenderModel"]>,
+    NonNullable<GridSheetObjectViewModel["chartViewModel"]>,
     { kind: "combo" }
   >["valueAxis"];
   axisGroup: "primary" | "secondary";
@@ -1796,7 +1742,7 @@ function ChartScatterXAxisLabels({
   chart,
   objectId,
 }: {
-  chart: Extract<NonNullable<GridSheetObjectViewModel["chartRenderModel"]>, { kind: "scatter" }>;
+  chart: Extract<NonNullable<GridSheetObjectViewModel["chartViewModel"]>, { kind: "scatter" }>;
   objectId: string;
 }) {
   return (
@@ -1824,7 +1770,7 @@ function ChartAxisCrossingSvgLine({
   orientation,
   testIdPrefix,
 }: {
-  axis: NonNullable<GridSheetObjectViewModel["chartRenderModel"]>["valueAxis"];
+  axis: NonNullable<GridSheetObjectViewModel["chartViewModel"]>["valueAxis"];
   objectId: string;
   orientation: "horizontal" | "vertical";
   testIdPrefix: string;
@@ -1851,7 +1797,7 @@ function ChartAxisCrossingGuide({
   orientation,
   testIdPrefix,
 }: {
-  axis: NonNullable<GridSheetObjectViewModel["chartRenderModel"]>["valueAxis"];
+  axis: NonNullable<GridSheetObjectViewModel["chartViewModel"]>["valueAxis"];
   objectId: string;
   orientation: "horizontal" | "vertical";
   testIdPrefix: string;
@@ -1879,7 +1825,7 @@ function ChartValueAxisGridlines({
   objectId,
   orientation,
 }: {
-  chart: NonNullable<GridSheetObjectViewModel["chartRenderModel"]>;
+  chart: NonNullable<GridSheetObjectViewModel["chartViewModel"]>;
   objectId: string;
   orientation: "horizontal" | "vertical";
 }) {
@@ -1916,7 +1862,7 @@ function ChartValueAxisLabels({
   objectId,
   orientation,
 }: {
-  chart: NonNullable<GridSheetObjectViewModel["chartRenderModel"]>;
+  chart: NonNullable<GridSheetObjectViewModel["chartViewModel"]>;
   objectId: string;
   orientation: "horizontal" | "vertical";
 }) {
@@ -1970,7 +1916,7 @@ function ChartComboValueAxisLabels({
   side,
 }: {
   axis: Extract<
-    NonNullable<GridSheetObjectViewModel["chartRenderModel"]>,
+    NonNullable<GridSheetObjectViewModel["chartViewModel"]>,
     { kind: "combo" }
   >["valueAxis"];
   axisGroup: "primary" | "secondary";
@@ -2020,7 +1966,7 @@ function ChartTitle({
   chart,
   objectId,
 }: {
-  chart: NonNullable<GridSheetObjectViewModel["chartRenderModel"]>;
+  chart: NonNullable<GridSheetObjectViewModel["chartViewModel"]>;
   objectId: string;
 }) {
   if (!chart.showTitle || !chart.title) return null;
@@ -2057,7 +2003,7 @@ function getHorizontalAxisLabelTransform(xRatio: number): string {
 }
 
 interface ChartDataLabelProps {
-  chart: NonNullable<GridSheetObjectViewModel["chartRenderModel"]>;
+  chart: NonNullable<GridSheetObjectViewModel["chartViewModel"]>;
   color: string;
   inside?: boolean;
   style: CSSProperties;
@@ -2066,7 +2012,7 @@ interface ChartDataLabelProps {
 }
 
 type ChartSeriesMarkerStyle =
-  NonNullable<GridSheetObjectViewModel["chartRenderModel"]>["series"][number]["style"]["marker"];
+  NonNullable<GridSheetObjectViewModel["chartViewModel"]>["series"][number]["style"]["marker"];
 
 function ChartSeriesMarker({
   axisGroup,
@@ -2185,7 +2131,7 @@ function ChartDataLabel({
 }
 
 function getCssLineStyle(
-  dash: NonNullable<GridSheetObjectViewModel["chartRenderModel"]>["series"][number]["style"]["line"]["dash"],
+  dash: NonNullable<GridSheetObjectViewModel["chartViewModel"]>["series"][number]["style"]["line"]["dash"],
 ): CSSProperties["borderStyle"] {
   if (dash === "dot") return "dotted";
   if (dash === "solid") return "solid";
@@ -2203,16 +2149,10 @@ function toCssColorWithOpacity(color: string, opacity: number): string {
 }
 
 function shouldRenderDataLabel(
-  chart: NonNullable<GridSheetObjectViewModel["chartRenderModel"]>,
+  chart: NonNullable<GridSheetObjectViewModel["chartViewModel"]>,
   text: string,
 ): boolean {
   return chart.dataLabels && (Boolean(text) || chart.dataLabelOptions.showLegendKey);
-}
-
-function isInsideDataLabelPosition(
-  position: NonNullable<GridSheetObjectViewModel["chartRenderModel"]>["dataLabelOptions"]["position"],
-): boolean {
-  return position === "center" || position === "insideBase" || position === "insideEnd";
 }
 
 function getVerticalBarDataLabelStyle(
@@ -2221,30 +2161,12 @@ function getVerticalBarDataLabelStyle(
     heightRatio: number;
     topRatio: number;
   },
-  position: NonNullable<GridSheetObjectViewModel["chartRenderModel"]>["dataLabelOptions"]["position"],
-  left: string,
+  position: GridChartDataLabelPosition,
+  xRatio: number,
 ): CSSProperties {
-  const endRatio = bar.topRatio + bar.heightRatio;
-  if (position === "center") {
-    return {
-      left,
-      top: toPercent(bar.topRatio + bar.heightRatio / 2),
-      transform: "translate(-50%, -50%)",
-    };
-  }
-  if (position === "insideBase") {
-    return bar.direction === "negative"
-      ? { left, top: `calc(${toPercent(bar.topRatio)} + 2px)`, transform: "translate(-50%, 0)" }
-      : { left, top: `calc(${toPercent(endRatio)} - 2px)`, transform: "translate(-50%, -100%)" };
-  }
-  if (position === "insideEnd") {
-    return bar.direction === "negative"
-      ? { left, top: `calc(${toPercent(endRatio)} - 2px)`, transform: "translate(-50%, -100%)" }
-      : { left, top: `calc(${toPercent(bar.topRatio)} + 2px)`, transform: "translate(-50%, 0)" };
-  }
-  return bar.direction === "negative"
-    ? { left, top: `calc(${toPercent(endRatio)} + 2px)`, transform: "translate(-50%, 0)" }
-    : { left, top: `calc(${toPercent(bar.topRatio)} - 2px)`, transform: "translate(-50%, -100%)" };
+  return getChartDataLabelStyle(
+    createGridVerticalBarDataLabelPlacement(bar, position, xRatio),
+  );
 }
 
 function getHorizontalBarDataLabelStyle(
@@ -2253,47 +2175,44 @@ function getHorizontalBarDataLabelStyle(
     leftRatio: number;
     widthRatio: number;
   },
-  position: NonNullable<GridSheetObjectViewModel["chartRenderModel"]>["dataLabelOptions"]["position"],
-  top: string = "50%",
+  position: GridChartDataLabelPosition,
+  yRatio = 0.5,
 ): CSSProperties {
-  const endRatio = bar.leftRatio + bar.widthRatio;
-  if (position === "center") {
-    return {
-      left: toPercent(bar.leftRatio + bar.widthRatio / 2),
-      top,
-      transform: "translate(-50%, -50%)",
-    };
-  }
-  if (position === "insideBase") {
-    return bar.direction === "negative"
-      ? { left: `calc(${toPercent(endRatio)} - 2px)`, top, transform: "translate(-100%, -50%)" }
-      : { left: `calc(${toPercent(bar.leftRatio)} + 2px)`, top, transform: "translate(0, -50%)" };
-  }
-  if (position === "insideEnd") {
-    return bar.direction === "negative"
-      ? { left: `calc(${toPercent(bar.leftRatio)} + 2px)`, top, transform: "translate(0, -50%)" }
-      : { left: `calc(${toPercent(endRatio)} - 2px)`, top, transform: "translate(-100%, -50%)" };
-  }
-  return bar.direction === "negative"
-    ? { left: `calc(${toPercent(bar.leftRatio)} - 3px)`, top, transform: "translate(-100%, -50%)" }
-    : { left: `calc(${toPercent(endRatio)} + 3px)`, top, transform: "translate(0, -50%)" };
+  return getChartDataLabelStyle(
+    createGridHorizontalBarDataLabelPlacement(bar, position, yRatio),
+  );
 }
 
 function getPointDataLabelStyle(
   xRatio: number,
   yRatio: number,
-  position: NonNullable<GridSheetObjectViewModel["chartRenderModel"]>["dataLabelOptions"]["position"],
+  position: GridChartDataLabelPosition,
 ): CSSProperties {
-  const transform = position === "center"
-    ? "translate(-50%, -50%)"
-    : position === "insideBase"
-      ? "translate(-50%, 45%)"
-      : "translate(-50%, -145%)";
+  return getChartDataLabelStyle(
+    createGridPointDataLabelPlacement(xRatio, yRatio, position),
+  );
+}
+
+function getChartDataLabelStyle(
+  placement: GridChartDataLabelPlacementViewModel,
+): CSSProperties {
   return {
-    left: toPercent(xRatio),
-    top: toPercent(yRatio),
-    transform,
+    left: addPixelOffset(toPercent(placement.xRatio), placement.offsetX),
+    top: addPixelOffset(toPercent(placement.yRatio), placement.offsetY),
+    transform: `translate(${
+      toCssTranslate(placement.translateXPercent)
+    }, ${toCssTranslate(placement.translateYPercent)})`,
   };
+}
+
+function toCssTranslate(percent: number): string {
+  return percent === 0 ? "0" : `${percent}%`;
+}
+
+function addPixelOffset(value: string, offset: number): string {
+  if (offset === 0) return value;
+  const operator = offset < 0 ? "-" : "+";
+  return `calc(${value} ${operator} ${Math.abs(offset)}px)`;
 }
 
 function ChartLegendLayout({
@@ -2301,7 +2220,7 @@ function ChartLegendLayout({
   children,
   objectId,
 }: {
-  chart: NonNullable<GridSheetObjectViewModel["chartRenderModel"]>;
+  chart: NonNullable<GridSheetObjectViewModel["chartViewModel"]>;
   children: ReactNode;
   objectId: string;
 }) {
@@ -2353,7 +2272,7 @@ function ChartLegend({
   chart,
   objectId,
 }: {
-  chart: NonNullable<GridSheetObjectViewModel["chartRenderModel"]>;
+  chart: NonNullable<GridSheetObjectViewModel["chartViewModel"]>;
   objectId: string;
 }) {
   const position = chart.legend.position;

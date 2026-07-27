@@ -9998,11 +9998,16 @@ describe("Spreadsheet DOM interactions", () => {
       expect(xCrossing.getAttribute("data-axis-scale")).toBe("logarithmic");
       expect(xCrossing.getAttribute("data-crossing-value")).toBe("10");
       expect(
-        Number(
+        within(container)
+          .getByTestId("chart-point-sheet-object-1-0-1")
+          .getAttribute("data-x-value"),
+      ).toBe("10");
+      expect(
+        Number.parseFloat(
           within(container)
             .getByTestId("chart-point-sheet-object-1-0-1")
-            .getAttribute("cx"),
-        ),
+            .style.left,
+        ) / 100,
       ).toBeCloseTo(1 / 3);
     });
   });

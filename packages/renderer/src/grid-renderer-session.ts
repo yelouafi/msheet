@@ -14,6 +14,7 @@ import type {
   SheetObjectAnchor,
   Worksheet,
 } from "@msheet/core/types";
+import { createChartRenderViewModel } from "@msheet/charts";
 import type { RectBounds } from "@msheet/core/bounds";
 import type {
   CellDisplayResolver,
@@ -285,7 +286,10 @@ export interface GridRendererSession {
   selection: GridRendererSessionSelection;
   sheetObjects?: Pick<
     SpreadsheetSheetObjectSessionApi,
-    "dispatchCommand" | "getReadModel"
+    | "dispatchCommand"
+    | "formatChartValue"
+    | "getChartValueDisplayFormat"
+    | "getReadModel"
   >;
   structural: GridRendererSessionStructural;
   tables: GridRendererSessionTables;
@@ -723,11 +727,33 @@ function createGridRendererSheetObjectsOverlayFromSession(
   if (!sheetObjects) {
     return {
       objects: [],
-      chartRenderReadModelByObjectId: {},
+      chartViewModelByObjectId: {},
       selectedObjectId: null,
     };
   }
   const readModel = sheetObjects.getReadModel();
+  const chartViewModelByObjectId = Object.fromEntries(
+    readModel.objects.flatMap((object) => {
+      if (object.kind !== "chart") return [];
+      const displayFormat = sheetObjects.getChartValueDisplayFormat(object.id);
+      return [[
+        object.id,
+        createChartRenderViewModel({
+          chart: object.chart,
+          data: readModel.chartDataByObjectId[object.id] ?? null,
+          fallbackTitle: object.name,
+          formatAxisValue: (value, numberFormat) =>
+            sheetObjects.formatChartValue(value, numberFormat),
+          ...(displayFormat
+            ? {
+                formatValue: (value: number) =>
+                  sheetObjects.formatChartValue(value, displayFormat),
+              }
+            : {}),
+        }),
+      ]];
+    }),
+  );
   return {
     commands: {
       createDeleteCommand: (objectId: string) => ({
@@ -753,7 +779,7 @@ function createGridRendererSheetObjectsOverlayFromSession(
       dispatchCommand: (command: unknown) =>
         sheetObjects.dispatchCommand(command),
     },
-    chartRenderReadModelByObjectId: readModel.chartRenderReadModelByObjectId,
+    chartViewModelByObjectId,
     objects: readModel.objects,
     selectedObjectId: readModel.selectedObjectId,
   };

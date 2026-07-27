@@ -21,7 +21,6 @@ import type {
   ChartMarkerShape,
   ChartSeriesStyle,
   ChartType,
-  ChartSeriesSpec,
   ChartSourceOrientation,
   SelectionRange,
   SpreadsheetChartEditorReadModel,
@@ -44,10 +43,6 @@ import { useGridFocusReturn } from "./use-grid-focus-return";
 import { useUiStrings } from "./ui-i18n";
 
 const ORIENTATION_OPTIONS: readonly ChartSourceOrientation[] = ["columns", "rows"];
-const COMBO_BASE_TYPES: readonly ChartType[] = ["column", "bar", "line", "area", "scatter"];
-const VERTICAL_COMBO_SERIES_TYPES: readonly ChartType[] = ["column", "line", "area", "scatter"];
-const HORIZONTAL_COMBO_SERIES_TYPES: readonly ChartType[] = ["bar", "line"];
-const SCATTER_COMBO_SERIES_TYPES: readonly ChartType[] = ["scatter"];
 const CHART_LINE_DASH_STYLES: readonly ChartLineDashStyle[] = [
   "solid",
   "dash",
@@ -249,52 +244,6 @@ export function ChartEditorPanel() {
 
   if (!activeViewModel) return null;
 
-  const buildSeriesSpecs = (model: SpreadsheetChartEditorReadModel): ChartSeriesSpec[] =>
-    model.series.map((series) => {
-      const spec: ChartSeriesSpec = { color: series.color };
-      if (series.axisGroup === "secondary") spec.axisGroup = "secondary";
-      if (series.chartTypeOverride) spec.chartType = series.chartTypeOverride;
-      if (series.style) spec.style = series.style;
-      if (series.nameSourceOverridden) {
-        const nameRange = actions.parseSourceRangeText(series.nameRangeText);
-        if (nameRange) {
-          spec.nameSource = { cell: { ...nameRange.start }, sheetId: series.nameSheetId };
-        }
-      } else if (series.nameOverride) {
-        spec.name = series.nameOverride;
-      }
-      if (series.sourceIndex !== null && !series.valuesSourceOverridden) {
-        spec.sourceIndex = series.sourceIndex;
-      } else {
-        const valuesRange = actions.parseSourceRangeText(series.valuesRangeText);
-        if (valuesRange) {
-          spec.valuesSource = { range: valuesRange, sheetId: series.valuesSheetId };
-        }
-      }
-      const xValuesRange = actions.parseSourceRangeText(series.xValuesRangeText);
-      if (xValuesRange) {
-        spec.xValuesSource = {
-          range: xValuesRange,
-          sheetId: series.xValuesSheetId,
-        };
-      }
-      const bubbleSizeRange = actions.parseSourceRangeText(series.bubbleSizeRangeText);
-      if (bubbleSizeRange) {
-        spec.bubbleSizeSource = {
-          range: bubbleSizeRange,
-          sheetId: series.bubbleSizeSheetId,
-        };
-      }
-      return spec;
-    });
-
-  const dispatchSeriesSpecs = (
-    specs: ChartSeriesSpec[],
-    categoryRange: SelectionRange | undefined,
-  ): boolean => actions.setDataConfiguration(activeViewModel.objectId, specs, categoryRange);
-  const currentCategoryRange = (): SelectionRange | undefined =>
-    activeViewModel.categoryRange ?? undefined;
-
   const modelRangeText = (target: RangeEditTarget): string => {
     switch (target.kind) {
       case "source":
@@ -335,46 +284,54 @@ export function ChartEditorPanel() {
       }
       case "category": {
         if (!raw) {
-          return dispatchSeriesSpecs(buildSeriesSpecs(activeViewModel), undefined)
+          return actions.setCategorySource(activeViewModel.objectId, undefined)
             ? succeed()
             : fail();
         }
         const range = actions.parseSourceRangeText(raw);
         if (!range || !isOneDimensionalRange(range)) return fail();
-        return dispatchSeriesSpecs(buildSeriesSpecs(activeViewModel), range) ? succeed() : fail();
+        return actions.setCategorySource(activeViewModel.objectId, {
+          range,
+          sheetId: edit.pickedSheetId
+            ?? activeViewModel.sourceSheetId
+            ?? activeViewModel.activeSheetId,
+        }) ? succeed() : fail();
       }
       case "values": {
         const range = actions.parseSourceRangeText(raw);
         if (!range || !isOneDimensionalRange(range)) return fail();
-        const specs = buildSeriesSpecs(activeViewModel);
         if (edit.target.seriesIndex === "new") {
-          const spec: ChartSeriesSpec = {
-            color: pending?.color ?? activeViewModel.seriesColorPalette[0] ?? "#4285f4",
-            valuesSource: {
+          const updated = actions.addSeries(
+            activeViewModel.objectId,
+            {
               range,
               sheetId: edit.pickedSheetId
                 ?? activeViewModel.sourceSheetId
                 ?? activeViewModel.activeSheetId,
             },
-          };
-          const name = pending?.name.trim();
-          if (name) spec.name = name;
-          specs.push(spec);
-          if (!dispatchSeriesSpecs(specs, currentCategoryRange())) return fail();
+            {
+              color: pending?.color
+                ?? activeViewModel.seriesColorPalette[0]
+                ?? "#4285f4",
+              name: pending?.name.trim() || undefined,
+            },
+          );
+          if (!updated) return fail();
           setPending(null);
           setExpandedSeries(activeViewModel.series.length);
           return succeed();
         }
         const existing = activeViewModel.series[edit.target.seriesIndex];
         if (!existing) return fail();
-        const spec = { ...specs[edit.target.seriesIndex] };
-        delete spec.sourceIndex;
-        spec.valuesSource = {
-          range,
-          sheetId: edit.pickedSheetId ?? existing.valuesSheetId,
-        };
-        specs[edit.target.seriesIndex] = spec;
-        return dispatchSeriesSpecs(specs, currentCategoryRange()) ? succeed() : fail();
+        return actions.setSeriesRange(
+          activeViewModel.objectId,
+          edit.target.seriesIndex,
+          "values",
+          {
+            range,
+            sheetId: edit.pickedSheetId ?? existing.valuesSheetId,
+          },
+        ) ? succeed() : fail();
       }
       case "xValues":
       case "bubbleSizes": {
@@ -382,40 +339,37 @@ export function ChartEditorPanel() {
         if (raw && (!range || !isOneDimensionalRange(range))) return fail();
         const existing = activeViewModel.series[edit.target.seriesIndex];
         if (!existing) return fail();
-        const specs = buildSeriesSpecs(activeViewModel);
-        const spec = { ...specs[edit.target.seriesIndex] };
-        if (edit.target.kind === "xValues") {
-          spec.xValuesSource = range
+        const sheetId = edit.target.kind === "xValues"
+          ? existing.xValuesSheetId
+          : existing.bubbleSizeSheetId;
+        return actions.setSeriesRange(
+          activeViewModel.objectId,
+          edit.target.seriesIndex,
+          edit.target.kind,
+          range
             ? {
                 range,
-                sheetId: edit.pickedSheetId ?? existing.xValuesSheetId,
+                sheetId: edit.pickedSheetId ?? sheetId,
               }
-            : undefined;
-        } else {
-          spec.bubbleSizeSource = range
-            ? {
-                range,
-                sheetId: edit.pickedSheetId ?? existing.bubbleSizeSheetId,
-              }
-            : undefined;
-        }
-        specs[edit.target.seriesIndex] = spec;
-        return dispatchSeriesSpecs(specs, currentCategoryRange()) ? succeed() : fail();
+            : undefined,
+        ) ? succeed() : fail();
       }
       case "nameCell": {
         const range = actions.parseSourceRangeText(raw);
         if (!range) return fail();
         const existing = activeViewModel.series[edit.target.seriesIndex];
         if (!existing) return fail();
-        const specs = buildSeriesSpecs(activeViewModel);
-        const spec = { ...specs[edit.target.seriesIndex] };
-        delete spec.name;
-        spec.nameSource = {
-          cell: { ...range.start },
-          sheetId: edit.pickedSheetId ?? existing.nameSheetId,
-        };
-        specs[edit.target.seriesIndex] = spec;
-        return dispatchSeriesSpecs(specs, currentCategoryRange()) ? succeed() : fail();
+        return actions.setSeriesName(
+          activeViewModel.objectId,
+          edit.target.seriesIndex,
+          {
+            kind: "cell",
+            source: {
+              cell: { ...range.start },
+              sheetId: edit.pickedSheetId ?? existing.nameSheetId,
+            },
+          },
+        ) ? succeed() : fail();
       }
     }
   };
@@ -549,16 +503,13 @@ export function ChartEditorPanel() {
   const moveSeries = (index: number, direction: -1 | 1) => {
     const target = index + direction;
     if (target < 0 || target >= activeViewModel.series.length) return;
-    const specs = buildSeriesSpecs(activeViewModel);
-    [specs[index], specs[target]] = [specs[target]!, specs[index]!];
-    if (dispatchSeriesSpecs(specs, currentCategoryRange()) && expandedSeries === index) {
+    if (actions.moveSeries(activeViewModel.objectId, index, target) && expandedSeries === index) {
       setExpandedSeries(target);
     }
   };
   const removeSeries = (index: number) => {
     if (activeViewModel.series.length <= 1) return;
-    const specs = buildSeriesSpecs(activeViewModel).filter((_, candidate) => candidate !== index);
-    if (dispatchSeriesSpecs(specs, currentCategoryRange()) && expandedSeries === index) {
+    if (actions.removeSeries(activeViewModel.objectId, index) && expandedSeries === index) {
       setExpandedSeries(null);
     }
   };
@@ -568,25 +519,15 @@ export function ChartEditorPanel() {
     if (!series) return;
     const trimmed = text.trim();
     if (trimmed === series.name) return;
-    const specs = buildSeriesSpecs(activeViewModel);
-    const spec = { ...specs[index] };
-    delete spec.nameSource;
-    if (trimmed) {
-      spec.name = trimmed;
-    } else {
-      delete spec.name;
-    }
-    specs[index] = spec;
-    dispatchSeriesSpecs(specs, currentCategoryRange());
+    actions.setSeriesName(
+      activeViewModel.objectId,
+      index,
+      trimmed ? { kind: "text", text: trimmed } : { kind: "automatic" },
+    );
   };
   const resetSeriesName = (index: number) => {
-    const specs = buildSeriesSpecs(activeViewModel);
-    const spec = { ...specs[index] };
-    delete spec.name;
-    delete spec.nameSource;
-    specs[index] = spec;
     setNameDraft(null);
-    dispatchSeriesSpecs(specs, currentCategoryRange());
+    actions.setSeriesName(activeViewModel.objectId, index, { kind: "automatic" });
   };
   const addSeries = () => {
     const color = activeViewModel.seriesColorPalette[
@@ -647,7 +588,7 @@ export function ChartEditorPanel() {
     showGridlines?: boolean;
     showTitle?: boolean;
     showValueAxis?: boolean;
-  }) => actions.updateSpec(activeViewModel.objectId, spec);
+  }) => actions.updateDisplayOptions(activeViewModel.objectId, spec);
 
   const updateSource = (source: ChartDataSource) =>
     actions.updateSource(activeViewModel.objectId, source);
@@ -715,92 +656,59 @@ export function ChartEditorPanel() {
     option: "axisGroup" | "chartType",
     value: ChartAxisGroup | ChartType | undefined,
   ) => {
-    const specs = buildSeriesSpecs(activeViewModel);
-    const spec = { ...specs[index] };
-    if (!spec) return;
     if (option === "axisGroup") {
-      spec.axisGroup = value === "secondary" ? "secondary" : undefined;
+      actions.setSeriesAxisGroup(
+        activeViewModel.objectId,
+        index,
+        value === "secondary" ? "secondary" : "primary",
+      );
     } else {
-      spec.chartType = value as ChartType | undefined;
-      if (value === "scatter") spec.axisGroup = "secondary";
+      actions.setSeriesType(activeViewModel.objectId, index, value as ChartType | undefined);
     }
-    specs[index] = spec;
-    dispatchSeriesSpecs(specs, currentCategoryRange());
   };
-  const updateLegend = (patch: Partial<ChartLegendSpec>) => actions.updateSpec(
+  const updateLegend = (patch: Partial<ChartLegendSpec>) => actions.updateLegend(
     activeViewModel.objectId,
-    { legend: { ...activeViewModel.legend, ...patch } },
+    patch,
   );
-  const updateDataLabelOptions = (patch: Partial<ChartDataLabelsSpec>) => actions.updateSpec(
+  const updateDataLabelOptions = (patch: Partial<ChartDataLabelsSpec>) => actions.updateDataLabels(
     activeViewModel.objectId,
-    { dataLabelOptions: { ...activeViewModel.dataLabelOptions, ...patch } },
+    patch,
   );
-  const updateDataOptions = (patch: Partial<ChartDataOptions>) => actions.updateSpec(
+  const updateDataOptions = (patch: Partial<ChartDataOptions>) => actions.updateDataOptions(
     activeViewModel.objectId,
-    { dataOptions: { ...activeViewModel.dataOptions, ...patch } },
+    patch,
   );
-  const updatePrimaryValueAxis = (patch: Partial<ChartAxisSpec>) => actions.updateSpec(
+  const updatePrimaryValueAxis = (patch: Partial<ChartAxisSpec>) => actions.updateAxis(
     activeViewModel.objectId,
+    "primaryValue",
+    patch,
+  );
+  const updateSecondaryValueAxis = (patch: Partial<ChartAxisSpec>) => actions.updateAxis(
+    activeViewModel.objectId,
+    "secondaryValue",
+    patch,
+  );
+  const updatePrimaryCategoryAxis = (patch: Partial<ChartAxisSpec>) => actions.updateAxis(
+    activeViewModel.objectId,
+    "primaryCategory",
+    patch,
+  );
+  const updateSecondaryCategoryAxis = (patch: Partial<ChartAxisSpec>) => actions.updateAxis(
+    activeViewModel.objectId,
+    "secondaryCategory",
     {
-      axes: {
-        ...activeViewModel.axes,
-        primaryValue: {
-          ...activeViewModel.axes.primaryValue,
-          ...patch,
-        },
-      },
+      position: activeViewModel.chartType === "bar" ? "right" : "top",
+      ...patch,
     },
   );
-  const updateSecondaryValueAxis = (patch: Partial<ChartAxisSpec>) => actions.updateSpec(
+  const setSecondaryCategoryAxisVisible = (visible: boolean) => actions.updateAxis(
     activeViewModel.objectId,
-    {
-      axes: {
-        ...activeViewModel.axes,
-        secondaryValue: {
-          ...activeViewModel.axes.secondaryValue,
-          ...patch,
-        },
-      },
-    },
-  );
-  const updatePrimaryCategoryAxis = (patch: Partial<ChartAxisSpec>) => actions.updateSpec(
-    activeViewModel.objectId,
-    {
-      axes: {
-        ...activeViewModel.axes,
-        primaryCategory: {
-          ...activeViewModel.axes.primaryCategory,
-          ...patch,
-        },
-      },
-    },
-  );
-  const updateSecondaryCategoryAxis = (patch: Partial<ChartAxisSpec>) => actions.updateSpec(
-    activeViewModel.objectId,
-    {
-      axes: {
-        ...activeViewModel.axes,
-        secondaryCategory: {
-          ...activeViewModel.axes.secondaryCategory,
+    "secondaryCategory",
+    visible
+      ? {
           position: activeViewModel.chartType === "bar" ? "right" : "top",
-          ...patch,
-        },
-      },
-    },
-  );
-  const setSecondaryCategoryAxisVisible = (visible: boolean) => actions.updateSpec(
-    activeViewModel.objectId,
-    {
-      axes: {
-        ...activeViewModel.axes,
-        secondaryCategory: visible
-          ? {
-              ...activeViewModel.axes.secondaryCategory,
-              position: activeViewModel.chartType === "bar" ? "right" : "top",
-            }
-          : undefined,
-      },
-    },
+        }
+      : null,
   );
   const activePalettePreset = getChartPalettePresetId(activeViewModel.style.palette);
   const hasSecondarySeries = activeViewModel.series.some(
@@ -1030,7 +938,7 @@ export function ChartEditorPanel() {
                   type="button"
                   className="shrink-0 text-[11px] font-medium text-blue-700 hover:underline"
                   data-testid="chart-editor-category-automatic"
-                  onClick={() => dispatchSeriesSpecs(buildSeriesSpecs(activeViewModel), undefined)}
+                  onClick={() => actions.setCategorySource(activeViewModel.objectId, undefined)}
                 >
                   {t("chartEditor.useAutomaticCategories")}
                 </button>
@@ -1630,11 +1538,8 @@ export function ChartEditorPanel() {
                 const preset = CHART_PALETTE_PRESETS.find(
                   (candidate) => candidate.id === event.target.value,
                 );
-                actions.updateSpec(activeViewModel.objectId, {
-                  style: {
-                    ...activeViewModel.style,
-                    palette: preset?.colors ? [...preset.colors] : undefined,
-                  },
+                actions.updateStyle(activeViewModel.objectId, {
+                  palette: preset?.colors ? [...preset.colors] : undefined,
                 });
               }}
             >
@@ -1923,21 +1828,11 @@ function ChartSeriesRow({
     : null;
   const nameCellEdit = rangeEdit && targetsEqual(rangeEdit.target, nameTarget) ? rangeEdit : null;
   const nameOverridden = Boolean(series.nameOverride) || series.nameSourceOverridden;
-  const comboCapable = COMBO_BASE_TYPES.includes(viewModel.chartType);
-  const comboSeriesTypes = viewModel.chartType === "bar"
-    ? HORIZONTAL_COMBO_SERIES_TYPES
-    : viewModel.chartType === "scatter"
-      ? SCATTER_COMBO_SERIES_TYPES
-      : VERTICAL_COMBO_SERIES_TYPES;
-  const compatibleSeriesTypes = viewModel.chartTypes.filter(
-    (chartType) => comboSeriesTypes.includes(chartType),
-  );
-  const seriesTypeEditable = comboCapable && compatibleSeriesTypes.some(
+  const compatibleSeriesTypes = series.compatibleChartTypes;
+  const seriesTypeEditable = compatibleSeriesTypes.some(
     (chartType) => chartType !== viewModel.chartType,
   );
-  const scatterOverrideActive = viewModel.chartType !== "scatter"
-    && comboSeriesTypes.includes("scatter")
-    && series.chartTypeOverride === "scatter";
+  const axisGroupEditable = series.allowedAxisGroups.length > 1;
   const updateStyle = (style: ChartSeriesStyle | undefined) => {
     onStyleChange(viewModel.objectId, series.index, style);
   };
@@ -2111,7 +2006,7 @@ function ChartSeriesRow({
                 data-testid={`chart-editor-series-type-${index}`}
                 disabled={!seriesTypeEditable}
                 value={seriesTypeEditable && series.chartTypeOverride
-                  && comboSeriesTypes.includes(series.chartTypeOverride)
+                  && compatibleSeriesTypes.includes(series.chartTypeOverride)
                   ? series.chartTypeOverride
                   : ""}
                 onChange={(event) => onChartTypeChange(
@@ -2133,17 +2028,16 @@ function ChartSeriesRow({
               <select
                 className="h-8 min-w-0 rounded-md border border-gray-300 bg-white px-1.5 text-[11px] text-gray-900 outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-600/20"
                 data-testid={`chart-editor-series-axis-${index}`}
-                disabled={!comboCapable}
-                value={comboCapable ? series.axisGroup : "primary"}
+                disabled={!axisGroupEditable}
+                value={series.axisGroup}
                 onChange={(event) => onAxisGroupChange(event.target.value as ChartAxisGroup)}
               >
-                <option
-                  value="primary"
-                  disabled={scatterOverrideActive}
-                >
-                  {t("chartEditor.primaryAxis")}
-                </option>
-                <option value="secondary">{t("chartEditor.secondaryAxis")}</option>
+                {series.allowedAxisGroups.includes("primary") ? (
+                  <option value="primary">{t("chartEditor.primaryAxis")}</option>
+                ) : null}
+                {series.allowedAxisGroups.includes("secondary") ? (
+                  <option value="secondary">{t("chartEditor.secondaryAxis")}</option>
+                ) : null}
               </select>
             </label>
           </div>

@@ -3,14 +3,23 @@ import {
   useMemo,
 } from "react";
 import type {
+  ChartAxisGroup,
+  ChartAxisSpec,
   ChartDataSource,
-  ChartSheetObjectSpec,
+  ChartDataLabelsSpec,
+  ChartDataOptions,
+  ChartLegendSpec,
+  ChartRangeReference,
   ChartSeriesStyle,
+  ChartStyleSpec,
   ChartType,
   ChartSourceOrientation,
-  ChartSeriesSpec,
   SelectionRange,
   SpreadsheetChartEditorReadModel,
+  SpreadsheetChartAxisKey,
+  SpreadsheetChartDisplayOptionsPatch,
+  SpreadsheetChartSeriesNameInput,
+  SpreadsheetChartSeriesRangeTarget,
   SpreadsheetChartSourceHighlightRange,
   SpreadsheetCustomColorCommand,
   SpreadsheetReferenceHighlightLineStyle,
@@ -26,6 +35,11 @@ import {
 } from "./use-focused-external-model";
 
 export interface ChartEditorActions {
+  addSeries: (
+    objectId: string,
+    valuesSource: ChartRangeReference,
+    options?: { color?: string; name?: string },
+  ) => boolean;
   close: () => boolean;
   clearSourceHighlight: () => boolean;
   dispatchCommand: (command: SpreadsheetSheetObjectCommand) => boolean;
@@ -34,18 +48,38 @@ export interface ChartEditorActions {
   parseSourceRangeText: (text: string) => SelectionRange | null;
   selectObject: (objectId: string | null) => boolean;
   rememberCustomColor: (color: string) => boolean;
-  setDataConfiguration: (
-    objectId: string,
-    series: ChartSeriesSpec[],
-    categoryRange: SelectionRange | undefined,
-  ) => boolean;
   setCategoryColor: (objectId: string, categoryIndex: number, color: string | undefined) => boolean;
+  setCategorySource: (
+    objectId: string,
+    source: ChartRangeReference | undefined,
+  ) => boolean;
   setLegendVisible: (objectId: string, visible: boolean) => boolean;
   setSeriesColor: (objectId: string, seriesIndex: number, color: string | undefined) => boolean;
+  setSeriesAxisGroup: (
+    objectId: string,
+    seriesIndex: number,
+    axisGroup: ChartAxisGroup,
+  ) => boolean;
   setSeriesStyle: (
     objectId: string,
     seriesIndex: number,
     style: ChartSeriesStyle | undefined,
+  ) => boolean;
+  setSeriesName: (
+    objectId: string,
+    seriesIndex: number,
+    input: SpreadsheetChartSeriesNameInput,
+  ) => boolean;
+  setSeriesRange: (
+    objectId: string,
+    seriesIndex: number,
+    target: SpreadsheetChartSeriesRangeTarget,
+    source: ChartRangeReference | undefined,
+  ) => boolean;
+  setSeriesType: (
+    objectId: string,
+    seriesIndex: number,
+    chartType: ChartType | undefined,
   ) => boolean;
   setSourceHighlight: (
     ranges: SpreadsheetChartSourceHighlightRange[],
@@ -56,8 +90,22 @@ export interface ChartEditorActions {
   setSourceRange: (objectId: string, range: SelectionRange) => boolean;
   setTitle: (objectId: string, title: string) => boolean;
   setType: (objectId: string, chartType: ChartType) => boolean;
+  moveSeries: (objectId: string, seriesIndex: number, targetIndex: number) => boolean;
+  removeSeries: (objectId: string, seriesIndex: number) => boolean;
+  updateAxis: (
+    objectId: string,
+    axis: SpreadsheetChartAxisKey,
+    patch: Partial<ChartAxisSpec> | null,
+  ) => boolean;
+  updateDataLabels: (objectId: string, patch: Partial<ChartDataLabelsSpec>) => boolean;
+  updateDataOptions: (objectId: string, patch: Partial<ChartDataOptions>) => boolean;
+  updateDisplayOptions: (
+    objectId: string,
+    patch: SpreadsheetChartDisplayOptionsPatch,
+  ) => boolean;
+  updateLegend: (objectId: string, patch: Partial<ChartLegendSpec>) => boolean;
   updateSource: (objectId: string, source: ChartDataSource | undefined) => boolean;
-  updateSpec: (objectId: string, spec: ChartSheetObjectSpec) => boolean;
+  updateStyle: (objectId: string, patch: Partial<ChartStyleSpec>) => boolean;
 }
 
 export interface ChartEditorModel {
@@ -120,6 +168,20 @@ export function useChartEditorModel(): ChartEditorModel {
     (command: SpreadsheetSheetObjectCommand) => getSession().sheetObjects.dispatchCommand(command),
     [],
   );
+  const addSeries = useCallback(
+    (
+      objectId: string,
+      valuesSource: ChartRangeReference,
+      options: { color?: string; name?: string } = {},
+    ) => dispatchCommand({
+      color: options.color,
+      kind: "addChartSeries",
+      name: options.name,
+      objectId,
+      valuesSource,
+    }),
+    [dispatchCommand],
+  );
   const close = useCallback(
     () => dispatchCommand({ kind: "selectSheetObject", objectId: null }),
     [dispatchCommand],
@@ -178,6 +240,15 @@ export function useChartEditorModel(): ChartEditorModel {
     }),
     [dispatchCommand],
   );
+  const setSeriesAxisGroup = useCallback(
+    (objectId: string, seriesIndex: number, axisGroup: ChartAxisGroup) => dispatchCommand({
+      axisGroup,
+      kind: "setChartSeriesAxisGroup",
+      objectId,
+      seriesIndex,
+    }),
+    [dispatchCommand],
+  );
   const setSeriesStyle = useCallback(
     (
       objectId: string,
@@ -191,6 +262,43 @@ export function useChartEditorModel(): ChartEditorModel {
     }),
     [dispatchCommand],
   );
+  const setSeriesType = useCallback(
+    (objectId: string, seriesIndex: number, chartType: ChartType | undefined) => dispatchCommand({
+      chartType,
+      kind: "setChartSeriesType",
+      objectId,
+      seriesIndex,
+    }),
+    [dispatchCommand],
+  );
+  const setSeriesName = useCallback(
+    (
+      objectId: string,
+      seriesIndex: number,
+      input: SpreadsheetChartSeriesNameInput,
+    ) => dispatchCommand({
+      input,
+      kind: "setChartSeriesName",
+      objectId,
+      seriesIndex,
+    }),
+    [dispatchCommand],
+  );
+  const setSeriesRange = useCallback(
+    (
+      objectId: string,
+      seriesIndex: number,
+      target: SpreadsheetChartSeriesRangeTarget,
+      source: ChartRangeReference | undefined,
+    ) => dispatchCommand({
+      kind: "setChartSeriesRange",
+      objectId,
+      seriesIndex,
+      source,
+      target,
+    }),
+    [dispatchCommand],
+  );
   const setCategoryColor = useCallback(
     (objectId: string, categoryIndex: number, color: string | undefined) => dispatchCommand({
       categoryIndex,
@@ -200,16 +308,11 @@ export function useChartEditorModel(): ChartEditorModel {
     }),
     [dispatchCommand],
   );
-  const setDataConfiguration = useCallback(
-    (
-      objectId: string,
-      series: ChartSeriesSpec[],
-      categoryRange: SelectionRange | undefined,
-    ) => dispatchCommand({
-      categoryRange,
-      kind: "setChartDataConfiguration",
+  const setCategorySource = useCallback(
+    (objectId: string, source: ChartRangeReference | undefined) => dispatchCommand({
+      kind: "setChartCategorySource",
       objectId,
-      series,
+      source,
     }),
     [dispatchCommand],
   );
@@ -257,56 +360,145 @@ export function useChartEditorModel(): ChartEditorModel {
     }),
     [dispatchCommand],
   );
-  const updateSpec = useCallback(
-    (objectId: string, spec: ChartSheetObjectSpec) => dispatchCommand({
-      kind: "updateChartSpec",
+  const updateAxis = useCallback(
+    (
+      objectId: string,
+      axis: SpreadsheetChartAxisKey,
+      patch: Partial<ChartAxisSpec> | null,
+    ) => dispatchCommand({
+      axis,
+      kind: "updateChartAxis",
       objectId,
-      spec,
+      patch,
+    }),
+    [dispatchCommand],
+  );
+  const updateDataLabels = useCallback(
+    (objectId: string, patch: Partial<ChartDataLabelsSpec>) => dispatchCommand({
+      kind: "updateChartDataLabels",
+      objectId,
+      patch,
+    }),
+    [dispatchCommand],
+  );
+  const updateDataOptions = useCallback(
+    (objectId: string, patch: Partial<ChartDataOptions>) => dispatchCommand({
+      kind: "updateChartDataOptions",
+      objectId,
+      patch,
+    }),
+    [dispatchCommand],
+  );
+  const updateDisplayOptions = useCallback(
+    (
+      objectId: string,
+      patch: SpreadsheetChartDisplayOptionsPatch,
+    ) => dispatchCommand({
+      kind: "updateChartDisplayOptions",
+      objectId,
+      patch,
+    }),
+    [dispatchCommand],
+  );
+  const updateLegend = useCallback(
+    (objectId: string, patch: Partial<ChartLegendSpec>) => dispatchCommand({
+      kind: "updateChartLegend",
+      objectId,
+      patch,
+    }),
+    [dispatchCommand],
+  );
+  const updateStyle = useCallback(
+    (objectId: string, patch: Partial<ChartStyleSpec>) => dispatchCommand({
+      kind: "updateChartStyle",
+      objectId,
+      patch,
+    }),
+    [dispatchCommand],
+  );
+  const moveSeries = useCallback(
+    (objectId: string, seriesIndex: number, targetIndex: number) => dispatchCommand({
+      kind: "moveChartSeries",
+      objectId,
+      seriesIndex,
+      targetIndex,
+    }),
+    [dispatchCommand],
+  );
+  const removeSeries = useCallback(
+    (objectId: string, seriesIndex: number) => dispatchCommand({
+      kind: "removeChartSeries",
+      objectId,
+      seriesIndex,
     }),
     [dispatchCommand],
   );
   const actions = useMemo<ChartEditorActions>(() => ({
+    addSeries,
     clearSourceHighlight,
     close,
     dispatchCommand,
     formatSourceRange,
     getCurrentSelection,
+    moveSeries,
     parseSourceRangeText,
     selectObject,
+    removeSeries,
     rememberCustomColor,
     setCategoryColor,
-    setDataConfiguration,
+    setCategorySource,
     setLegendVisible,
+    setSeriesAxisGroup,
     setSeriesColor,
+    setSeriesName,
+    setSeriesRange,
     setSeriesStyle,
+    setSeriesType,
     setSourceHighlight,
     setSourceOrientation,
     setSourceRange,
     setTitle,
     setType,
+    updateAxis,
+    updateDataLabels,
+    updateDataOptions,
+    updateDisplayOptions,
+    updateLegend,
     updateSource,
-    updateSpec,
+    updateStyle,
   }), [
+    addSeries,
     clearSourceHighlight,
     close,
     dispatchCommand,
     formatSourceRange,
     getCurrentSelection,
+    moveSeries,
     parseSourceRangeText,
     selectObject,
+    removeSeries,
     rememberCustomColor,
     setCategoryColor,
-    setDataConfiguration,
+    setCategorySource,
     setLegendVisible,
+    setSeriesAxisGroup,
     setSeriesColor,
+    setSeriesName,
+    setSeriesRange,
     setSeriesStyle,
+    setSeriesType,
     setSourceHighlight,
     setSourceOrientation,
     setSourceRange,
     setTitle,
     setType,
+    updateAxis,
+    updateDataLabels,
+    updateDataOptions,
+    updateDisplayOptions,
+    updateLegend,
     updateSource,
-    updateSpec,
+    updateStyle,
   ]);
 
   return {

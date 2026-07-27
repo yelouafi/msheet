@@ -2,7 +2,7 @@ import type {
   SheetObject,
   SheetObjectAnchor,
 } from "@msheet/core/types";
-import type { ChartRenderReadModel } from "@msheet/charts";
+import type { ChartRenderViewModel } from "@msheet/charts";
 import {
   getCellLayoutRect,
   type GridLayoutMetrics,
@@ -33,7 +33,7 @@ export type GridSheetObjectCommandSource =
 
 export interface GridSheetObjectViewModel extends GridOverlayViewModelBase<"sheet-object"> {
   anchor: SheetObjectAnchor;
-  chartRenderModel?: ChartRenderReadModel | null;
+  chartViewModel?: ChartRenderViewModel | null;
   name: string;
   object: SheetObject;
   rect: LayoutRect;
@@ -50,7 +50,7 @@ export interface GridSheetObjectOverlayViewModel
 }
 
 export interface GridSheetObjectOverlaySource {
-  chartRenderReadModelByObjectId?: Record<string, ChartRenderReadModel | null | undefined>;
+  chartViewModelByObjectId?: Record<string, ChartRenderViewModel | null | undefined>;
   commands?: GridSheetObjectCommandSource;
   objects: readonly SheetObject[];
   selectedObjectId: string | null;
@@ -78,7 +78,7 @@ export function createGridSheetObjectOverlayViewModel({
     objects: source.objects
       .map((object) => createGridSheetObjectViewModel({
         layout,
-        chartRenderModel: source.chartRenderReadModelByObjectId?.[object.id] ?? null,
+        chartViewModel: source.chartViewModelByObjectId?.[object.id] ?? null,
         object,
         renderTransaction,
         selected: source.selectedObjectId === object.id,
@@ -124,11 +124,11 @@ function createGridSheetObjectCommandModel(
 function createGridSheetObjectViewModel({
   layout,
   object,
-  chartRenderModel,
+  chartViewModel,
   renderTransaction,
   selected,
 }: {
-  chartRenderModel: ChartRenderReadModel | null;
+  chartViewModel: ChartRenderViewModel | null;
   layout: GridLayoutMetrics;
   object: SheetObject;
   renderTransaction: GridRenderTransaction;
@@ -155,7 +155,7 @@ function createGridSheetObjectViewModel({
       ...object.anchor,
       cell: { ...object.anchor.cell },
     },
-    chartRenderModel,
+    chartViewModel,
     id: object.id,
     kind: "sheet-object",
     name: object.name,

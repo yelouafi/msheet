@@ -34,6 +34,7 @@ import {
   createGridRendererTablesFromSession,
   createGridRendererWindowStateInputFromSession,
   syncGridRendererWindowState,
+  type GridRendererSession,
   type GridRendererSessionWithCells,
   type GridRendererSessionFilterHeaderMenuInput,
 } from "../grid-renderer-session";
@@ -440,7 +441,7 @@ describe("grid renderer session", () => {
         menu: null,
       },
       sheetObjects: {
-        chartRenderReadModelByObjectId: {},
+        chartViewModelByObjectId: {},
         objects: [],
         selectedObjectId: null,
       },
@@ -448,6 +449,95 @@ describe("grid renderer session", () => {
         createCommandModel: expect.any(Function),
       },
     });
+  });
+
+  it("derives chart view models from session chart data and formatting semantics", () => {
+    const objectId = "chart-1";
+    const session = createSession({
+      sheetObjects: {
+        dispatchCommand: () => true,
+        formatChartValue: (value, displayFormat) => `${displayFormat}:${value}`,
+        getChartValueDisplayFormat: () => "#,##0.00",
+        getReadModel: () => ({
+          activeSheetId: "sheet-1",
+          chartDataByObjectId: {
+            [objectId]: {
+              categories: ["Jan"],
+              series: [{
+                name: "Revenue",
+                values: [1200],
+              }],
+              source: {
+                kind: "range",
+                orientation: "columns",
+                range: {
+                  start: { row: 0, col: 0 },
+                  end: { row: 1, col: 1 },
+                },
+                sheetId: "sheet-1",
+              },
+            },
+          },
+          objects: [{
+            anchor: {
+              cell: { row: 0, col: 0 },
+              height: 180,
+              offsetX: 0,
+              offsetY: 0,
+              width: 320,
+            },
+            chart: {
+              axes: {
+                primaryValue: { numberFormat: "$0" },
+              },
+              source: {
+                kind: "range",
+                orientation: "columns",
+                range: {
+                  start: { row: 0, col: 0 },
+                  end: { row: 1, col: 1 },
+                },
+                sheetId: "sheet-1",
+              },
+              type: "column",
+            },
+            id: objectId,
+            kind: "chart",
+            name: "Revenue",
+            sheetId: "sheet-1",
+            zIndex: 1,
+          }],
+          selectedObjectId: objectId,
+        }),
+      },
+    });
+
+    const overlays = createGridRendererSheetOverlaysFromSession(session, {
+      renderTransaction: {
+        freeze: { frozenColumns: 0 },
+      } as never,
+      visibleWindow: {
+        colStart: 0,
+        colEnd: 4,
+      } as never,
+    });
+
+    expect(overlays.sheetObjects?.chartViewModelByObjectId?.[objectId])
+      .toMatchObject({
+        columnGroups: [{
+          bars: [{
+            dataLabelText: "#,##0.00:1200",
+            value: 1200,
+          }],
+        }],
+        kind: "column",
+        status: "ready",
+        valueAxis: {
+          ticks: expect.arrayContaining([
+            expect.objectContaining({ label: expect.stringContaining("$0:") }),
+          ]),
+        },
+      });
   });
 
   it("filters header overlays against the frozen and scrolled pane union", () => {
@@ -717,6 +807,7 @@ function createSession({
     "sheet-1": createSheet("Sheet1"),
     "sheet-2": createSheet("Sheet2"),
   },
+  sheetObjects,
   tables = {},
 }: {
   activeReferenceHighlights?: ReturnType<typeof createReferenceHighlight>[];
@@ -752,6 +843,7 @@ function createSession({
   formulaRefTextSegments?: GridCellEditorFormulaRefTextSegment[];
   formulaSignatureHelpResult?: FormulaSignatureHelpResult | null;
   sheets?: Record<string, Worksheet>;
+  sheetObjects?: GridRendererSession["sheetObjects"];
   tables?: Record<string, SpreadsheetTable>;
 } = {}): GridRendererSessionWithCells<CanvasCellSourceReadModel, undefined> & {
   getLastActiveFilterHeaderMenuSource:
@@ -910,6 +1002,7 @@ function createSession({
       selectRowHeader: () => true,
       selectTableRange: () => true,
     },
+    ...(sheetObjects ? { sheetObjects } : {}),
     structural: {
       setColumnWidth: () => undefined,
       setRowHeight: () => undefined,

@@ -144,32 +144,8 @@ describe("SpreadsheetSession package", () => {
       },
     });
     expect(session.sheetObjects.getReadModel()).toMatchObject({
-      chartRenderReadModelByObjectId: {
-        [object!.id]: {
-          columnGroups: [{
-            bars: [
-              { heightRatio: 10 / 15, seriesName: "Revenue", value: 10 },
-              { heightRatio: expect.closeTo(4 / 15), seriesName: "Cost", value: 4 },
-            ],
-            name: "Jan",
-          }, {
-            bars: [
-              { heightRatio: 1, seriesName: "Revenue", value: 15 },
-              { heightRatio: 6 / 15, seriesName: "Cost", value: 6 },
-            ],
-            name: "Feb",
-          }],
-          legendItems: [
-            { name: "Revenue", seriesIndex: 0 },
-            { name: "Cost", seriesIndex: 1 },
-          ],
-          kind: "column",
-          status: "ready",
-          title: "Chart 1",
-        },
-      },
       selectedObjectId: object!.id,
-      resolvedChartDataByObjectId: {
+      chartDataByObjectId: {
         [object!.id]: {
           categories: ["Jan", "Feb"],
           series: [
@@ -208,7 +184,7 @@ describe("SpreadsheetSession package", () => {
 
     engine.setCellInput(sheetId, 2, 1, "24");
 
-    expect(session.sheetObjects.getReadModel().resolvedChartDataByObjectId[object!.id]?.series[0]?.values)
+    expect(session.sheetObjects.getReadModel().chartDataByObjectId[object!.id]?.series[0]?.values)
       .toEqual([10, 24]);
 
     expect(session.sheetObjects.dispatchCommand({
@@ -221,7 +197,7 @@ describe("SpreadsheetSession package", () => {
       categoryCount: 2,
       seriesCount: 2,
     });
-    expect(session.sheetObjects.getReadModel().resolvedChartDataByObjectId[object!.id]).toMatchObject({
+    expect(session.sheetObjects.getReadModel().chartDataByObjectId[object!.id]).toMatchObject({
       categories: ["Revenue", "Cost"],
       series: [
         { name: "Jan", values: [10, 4] },
@@ -326,22 +302,10 @@ describe("SpreadsheetSession package", () => {
       ],
       seriesStyles: undefined,
     });
-    expect(session.sheetObjects.getReadModel().chartRenderReadModelByObjectId[object!.id]).toMatchObject({
-      barGroups: [{
-        bars: [
-          { color: "#4285f4", seriesName: "Jan", value: 10 },
-          { color: "#aabbcc", seriesName: "Feb", value: 24 },
-        ],
-        name: "Revenue",
-      }, {
-        bars: [
-          { color: "#4285f4", seriesName: "Jan", value: 4 },
-          { color: "#aabbcc", seriesName: "Feb", value: 6 },
-        ],
-        name: "Cost",
-      }],
-      kind: "bar",
-    });
+    expect(session.sheetObjects.getChartEditorReadModel()?.series).toMatchObject([
+      { color: "#4285f4", name: "Jan" },
+      { color: "#aabbcc", name: "Feb" },
+    ]);
     expect(session.sheetObjects.dispatchCommand({
       kind: "setChartSeriesColor",
       objectId: object!.id,
@@ -379,7 +343,7 @@ describe("SpreadsheetSession package", () => {
       },
       orientation: "rows",
     });
-    expect(session.sheetObjects.getReadModel().resolvedChartDataByObjectId[object!.id]).toMatchObject({
+    expect(session.sheetObjects.getReadModel().chartDataByObjectId[object!.id]).toMatchObject({
       categories: ["Revenue"],
       series: [
         { name: "Jan", values: [10] },
@@ -472,18 +436,6 @@ describe("SpreadsheetSession package", () => {
       { color: "#4285f4", index: 0, name: "Jan" },
       { color: "#aabbcc", index: 1, name: "Feb" },
     ]);
-    expect(session.sheetObjects.getReadModel().chartRenderReadModelByObjectId[object!.id]).toMatchObject({
-      kind: "pie",
-      legendItems: [
-        { color: "#4285f4", name: "Jan" },
-        { color: "#aabbcc", name: "Feb" },
-      ],
-      slices: [
-        { categoryName: "Jan", color: "#4285f4" },
-        { categoryName: "Feb", color: "#aabbcc" },
-      ],
-    });
-
     // Invalid targets are rejected without touching the spec.
     expect(session.sheetObjects.dispatchCommand({
       kind: "setChartCategoryColor",
@@ -625,7 +577,7 @@ describe("SpreadsheetSession package", () => {
         },
       ],
     });
-    expect(session.sheetObjects.getReadModel().resolvedChartDataByObjectId[object!.id]).toMatchObject({
+    expect(session.sheetObjects.getReadModel().chartDataByObjectId[object!.id]).toMatchObject({
       categories: ["North", "South"],
       series: [
         { color: "#ea4335", name: "Expenses", sourceIndex: 1, values: [4, 6] },
@@ -669,7 +621,7 @@ describe("SpreadsheetSession package", () => {
     expect(session.sheetObjects.getChartEditorReadModel()?.series[2]?.name).toBe("Plan");
 
     engine.setCellInput(sheetId, 2, 3, "West");
-    expect(session.sheetObjects.getReadModel().resolvedChartDataByObjectId[object!.id]?.categories)
+    expect(session.sheetObjects.getReadModel().chartDataByObjectId[object!.id]?.categories)
       .toEqual(["North", "West"]);
 
     expect(session.sheetObjects.dispatchCommand({
@@ -744,7 +696,7 @@ describe("SpreadsheetSession package", () => {
         },
       ],
     })).toBe(true);
-    expect(session.sheetObjects.getReadModel().resolvedChartDataByObjectId[object!.id]).toMatchObject({
+    expect(session.sheetObjects.getReadModel().chartDataByObjectId[object!.id]).toMatchObject({
       categories: ["North", "2"],
       series: [
         { values: [10, 15] },
@@ -784,14 +736,6 @@ describe("SpreadsheetSession package", () => {
       showValueAxis: false,
     });
 
-    const renderModel = session.sheetObjects.getReadModel()
-      .chartRenderReadModelByObjectId[object!.id];
-    expect(renderModel).toMatchObject({
-      dataLabels: true,
-      showCategoryAxis: true,
-      showGridlines: false,
-      showValueAxis: false,
-    });
   });
 
   it("exposes durable chart sources and advanced editor options", () => {
@@ -923,17 +867,10 @@ describe("SpreadsheetSession package", () => {
     localSession.selection.setRange({ row: 0, col: 0 }, { row: 2, col: 1 });
     const object = localSession.sheetObjects.createChartFromSelection();
 
-    const model = localSession.sheetObjects.getReadModel()
-      .chartRenderReadModelByObjectId[object!.id];
-    expect(model?.valueAxis.ticks.map((tick) => tick.label)).toEqual([
-      "0.00",
-      "500.00",
-      "1,000.00",
-      "1,500.00",
-      "2,000.00",
-      "2,500.00",
-    ]);
-    expect(model?.kind === "column" ? model.columnGroups[0]?.bars[0]?.valueLabel : null)
+    const displayFormat = localSession.sheetObjects
+      .getChartValueDisplayFormat(object!.id);
+    expect(displayFormat).toBe("#,##0.00");
+    expect(localSession.sheetObjects.formatChartValue(1200, displayFormat!))
       .toBe("1,200.00");
   });
 

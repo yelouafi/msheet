@@ -14,15 +14,26 @@ export {
 } from "@msheet/renderer";
 
 export {
+  createGridHorizontalBarDataLabelPlacement,
+  createGridPointDataLabelPlacement,
+  createGridVerticalBarDataLabelPlacement,
+  isGridBarDataLabelInsidePosition,
+  isGridPointDataLabelInsidePosition,
   type GridCellEditorOverlayViewModel,
   type GridCellEditorTextStyle,
+  type GridChartDataLabelPlacementViewModel,
+  type GridChartDataLabelPosition,
   getGridCellEditorVerticalInsets,
   type GridContextMenuAnchorPoint,
   type GridContextMenuViewModel,
   type GridFilterHeaderButtonViewModel,
   type GridFilterHeaderMenuAnchorViewModel,
   type GridResizeOverlayViewModel,
+  resolveGridSheetObjectDragPreviewRect,
+  resolveGridSheetObjectResizeRect,
+  type GridSheetObjectDragPreview,
   type GridSheetObjectOverlayViewModel,
+  type GridSheetObjectResizeHandle,
   type GridSheetObjectViewModel,
   type GridTableTotalRowOverlayViewModel,
 } from "@msheet/renderer";

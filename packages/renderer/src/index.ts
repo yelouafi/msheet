@@ -287,6 +287,16 @@ export {
 } from "./cell-editor-overlay-view-model";
 
 export {
+  createGridHorizontalBarDataLabelPlacement,
+  createGridPointDataLabelPlacement,
+  createGridVerticalBarDataLabelPlacement,
+  isGridBarDataLabelInsidePosition,
+  isGridPointDataLabelInsidePosition,
+  type GridChartDataLabelPlacementViewModel,
+  type GridChartDataLabelPosition,
+} from "./chart-data-label-placement-view-model";
+
+export {
   type GridContextMenuAnchorPoint,
   type GridContextMenuViewModel,
 } from "./grid-context-menu-view-model";
@@ -305,6 +315,13 @@ export {
   type GridSheetObjectOverlayViewModel,
   type GridSheetObjectViewModel,
 } from "./sheet-object-overlay-view-model";
+
+export {
+  resolveGridSheetObjectDragPreviewRect,
+  resolveGridSheetObjectResizeRect,
+  type GridSheetObjectDragPreview,
+  type GridSheetObjectResizeHandle,
+} from "./sheet-object-drag-view-model";
 
 export {
   type GridTableTotalRowOverlayViewModel,
