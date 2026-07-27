@@ -41,7 +41,8 @@ import { useGridFocusReturn } from "./use-grid-focus-return";
 import { useUiStrings } from "./ui-i18n";
 
 const ORIENTATION_OPTIONS: readonly ChartSourceOrientation[] = ["columns", "rows"];
-const COMBO_SERIES_TYPES: readonly ChartType[] = ["column", "line", "area"];
+const COMBO_BASE_TYPES: readonly ChartType[] = ["column", "line", "area"];
+const COMBO_SERIES_TYPES: readonly ChartType[] = [...COMBO_BASE_TYPES, "scatter"];
 const CHART_PALETTE_PRESETS = [
   { colors: undefined, id: "default" },
   {
@@ -696,6 +697,7 @@ export function ChartEditorPanel() {
       spec.axisGroup = value === "secondary" ? "secondary" : undefined;
     } else {
       spec.chartType = value as ChartType | undefined;
+      if (value === "scatter") spec.axisGroup = "secondary";
     }
     specs[index] = spec;
     dispatchSeriesSpecs(specs, currentCategoryRange());
@@ -780,6 +782,9 @@ export function ChartEditorPanel() {
     (series) => series.axisGroup === "secondary",
   );
   const hasSecondaryCategoryAxis = activeViewModel.axes.secondaryCategory !== undefined;
+  const hasScatterSeries = activeViewModel.series.some(
+    (series) => series.chartTypeOverride === "scatter",
+  );
 
   return (
     <aside
@@ -1401,30 +1406,61 @@ export function ChartEditorPanel() {
                   onCommit={(majorUnit) => updateSecondaryValueAxis({ majorUnit })}
                 />
               </div>
-              <ChartOptionToggle
-                checked={hasSecondaryCategoryAxis}
-                label={t("chartEditor.secondaryCategoryAxis")}
-                testId="chart-editor-secondary-category-axis-toggle"
-                onChange={setSecondaryCategoryAxisVisible}
-              />
-              {hasSecondaryCategoryAxis ? (
+              {hasScatterSeries ? (
                 <div className="flex flex-col gap-2 border-l-2 border-gray-200 pl-2">
-                  <ChartOptionalNumberField
-                    label={t("chartEditor.labelRotation")}
-                    max={90}
-                    min={-90}
-                    testId="chart-editor-secondary-category-label-rotation"
-                    value={activeViewModel.axes.secondaryCategory?.labelRotation}
-                    onCommit={(labelRotation) => updateSecondaryCategoryAxis({ labelRotation })}
-                  />
-                  <ChartOptionToggle
-                    checked={activeViewModel.axes.secondaryCategory?.reverse ?? false}
-                    label={t("chartEditor.categoriesReverseOrder")}
-                    testId="chart-editor-secondary-category-axis-reverse"
-                    onChange={(checked) => updateSecondaryCategoryAxis({ reverse: checked })}
-                  />
+                  <div className="text-[11px] font-semibold text-gray-700">
+                    {t("chartEditor.secondaryAxis")} · {t("chartEditor.xAxisLabels")}
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <ChartOptionalNumberField
+                      label={t("chartEditor.axisMinimum")}
+                      testId="chart-editor-secondary-x-axis-minimum"
+                      value={activeViewModel.axes.secondaryCategory?.minimum}
+                      onCommit={(minimum) => updateSecondaryCategoryAxis({ minimum })}
+                    />
+                    <ChartOptionalNumberField
+                      label={t("chartEditor.axisMaximum")}
+                      testId="chart-editor-secondary-x-axis-maximum"
+                      value={activeViewModel.axes.secondaryCategory?.maximum}
+                      onCommit={(maximum) => updateSecondaryCategoryAxis({ maximum })}
+                    />
+                    <ChartOptionalNumberField
+                      label={t("chartEditor.axisMajorUnit")}
+                      min={0}
+                      testId="chart-editor-secondary-x-axis-major-unit"
+                      value={activeViewModel.axes.secondaryCategory?.majorUnit}
+                      onCommit={(majorUnit) => updateSecondaryCategoryAxis({ majorUnit })}
+                    />
+                  </div>
                 </div>
-              ) : null}
+              ) : (
+                <>
+                  <ChartOptionToggle
+                    checked={hasSecondaryCategoryAxis}
+                    label={t("chartEditor.secondaryCategoryAxis")}
+                    testId="chart-editor-secondary-category-axis-toggle"
+                    onChange={setSecondaryCategoryAxisVisible}
+                  />
+                  {hasSecondaryCategoryAxis ? (
+                    <div className="flex flex-col gap-2 border-l-2 border-gray-200 pl-2">
+                      <ChartOptionalNumberField
+                        label={t("chartEditor.labelRotation")}
+                        max={90}
+                        min={-90}
+                        testId="chart-editor-secondary-category-label-rotation"
+                        value={activeViewModel.axes.secondaryCategory?.labelRotation}
+                        onCommit={(labelRotation) => updateSecondaryCategoryAxis({ labelRotation })}
+                      />
+                      <ChartOptionToggle
+                        checked={activeViewModel.axes.secondaryCategory?.reverse ?? false}
+                        label={t("chartEditor.categoriesReverseOrder")}
+                        testId="chart-editor-secondary-category-axis-reverse"
+                        onChange={(checked) => updateSecondaryCategoryAxis({ reverse: checked })}
+                      />
+                    </div>
+                  ) : null}
+                </>
+              )}
             </div>
           ) : null}
         </ChartEditorDetails>
@@ -1677,7 +1713,7 @@ function ChartSeriesRow({
     : null;
   const nameCellEdit = rangeEdit && targetsEqual(rangeEdit.target, nameTarget) ? rangeEdit : null;
   const nameOverridden = Boolean(series.nameOverride) || series.nameSourceOverridden;
-  const comboCapable = COMBO_SERIES_TYPES.includes(viewModel.chartType);
+  const comboCapable = COMBO_BASE_TYPES.includes(viewModel.chartType);
   const compatibleSeriesTypes = viewModel.chartTypes.filter(
     (chartType) => COMBO_SERIES_TYPES.includes(chartType),
   );
@@ -1864,7 +1900,12 @@ function ChartSeriesRow({
                 value={comboCapable ? series.axisGroup : "primary"}
                 onChange={(event) => onAxisGroupChange(event.target.value as ChartAxisGroup)}
               >
-                <option value="primary">{t("chartEditor.primaryAxis")}</option>
+                <option
+                  value="primary"
+                  disabled={series.chartTypeOverride === "scatter"}
+                >
+                  {t("chartEditor.primaryAxis")}
+                </option>
                 <option value="secondary">{t("chartEditor.secondaryAxis")}</option>
               </select>
             </label>

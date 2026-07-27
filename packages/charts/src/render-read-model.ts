@@ -179,6 +179,7 @@ export interface ChartScatterPointReadModel extends ChartLinePointReadModel {
 }
 
 export interface ChartScatterSeriesReadModel {
+  axisGroup: ChartAxisGroup;
   color: string;
   index: number;
   name: string;
@@ -229,7 +230,9 @@ export interface ChartComboRenderReadModel extends ChartRenderReadModelBase {
   columnGroups: readonly ChartColumnGroupReadModel[];
   kind: "combo";
   lineSeries: readonly ChartLineSeriesReadModel[];
+  scatterSeries: readonly ChartScatterSeriesReadModel[];
   secondaryCategoryAxis?: ChartCategoryAxisReadModel;
+  secondaryXAxis?: ChartValueAxisReadModel;
   secondaryValueAxis?: ChartValueAxisReadModel;
 }
 
@@ -309,7 +312,7 @@ export function createChartRenderReadModel({
       ? { xValues: item.xValues.map((value) => normalizeChartValue(value, blankCellMode)) }
       : {}),
   }));
-  const comboSeriesTypes = series.map((item) => getComboSeriesType(chartType, item.chartType));
+  const comboSeriesTypes = series.map((item) => getComboSeriesType(chartType, item));
   const isCombo = isComboChartType(chartType) && series.some((item, index) => (
     (item.axisGroup ?? "primary") === "secondary"
     || comboSeriesTypes[index] !== chartType
@@ -320,11 +323,14 @@ export function createChartRenderReadModel({
   const secondarySeries = isCombo
     ? series.filter((item) => item.axisGroup === "secondary")
     : [];
+  const hasScatterComboSeries = comboSeriesTypes.some((type) => type === "scatter");
   const valueAxis = createValueAxis(primarySeries, formatLabel, spec.axes?.primaryValue);
   const secondaryValueAxis = secondarySeries.length > 0
     ? createValueAxis(secondarySeries, formatLabel, spec.axes?.secondaryValue)
     : undefined;
-  const secondaryCategoryAxis = secondarySeries.length > 0 && spec.axes?.secondaryCategory
+  const secondaryCategoryAxis = !hasScatterComboSeries
+    && secondarySeries.length > 0
+    && spec.axes?.secondaryCategory
     ? createCategoryAxis(categories, spec.axes.secondaryCategory, "top")
     : undefined;
   const getSeriesValueAxis = (item: ChartSeriesReadModel) => (
@@ -393,6 +399,16 @@ export function createChartRenderReadModel({
     const columnSeries = series.filter((_, index) => comboSeriesTypes[index] === "column");
     const lineSeries = series.filter((_, index) => comboSeriesTypes[index] === "line");
     const areaSeries = series.filter((_, index) => comboSeriesTypes[index] === "area");
+    const scatterSeries = series.filter((_, index) => comboSeriesTypes[index] === "scatter");
+    const scatter = scatterSeries.length > 0
+      ? createScatterSeries(
+          categories,
+          scatterSeries,
+          secondaryValueAxis ?? valueAxis,
+          formatLabel,
+          spec.axes?.secondaryCategory,
+        )
+      : null;
     return {
       ...baseModel,
       areaSeries: createAreaSeries(
@@ -422,7 +438,9 @@ export function createChartRenderReadModel({
         formatLabel,
         blankCellMode,
       ),
+      scatterSeries: scatter?.series ?? [],
       ...(secondaryCategoryAxis ? { secondaryCategoryAxis } : {}),
+      ...(scatter ? { secondaryXAxis: scatter.xAxis } : {}),
       ...(secondaryValueAxis ? { secondaryValueAxis } : {}),
     };
   }
@@ -520,10 +538,11 @@ function isComboChartType(type: ChartType): type is "area" | "column" | "line" {
 
 function getComboSeriesType(
   chartType: ChartType,
-  seriesType: ChartType | undefined,
-): "area" | "column" | "line" | null {
+  series: ChartSeriesReadModel,
+): "area" | "column" | "line" | "scatter" | null {
   if (!isComboChartType(chartType)) return null;
-  return seriesType && isComboChartType(seriesType) ? seriesType : chartType;
+  if (series.chartType === "scatter" && series.axisGroup === "secondary") return "scatter";
+  return series.chartType && isComboChartType(series.chartType) ? series.chartType : chartType;
 }
 
 export function getChartCategoryColor(
@@ -945,6 +964,7 @@ function createScatterSeries(
   const xAxis = createNumericAxis(xValues, formatAxisTickLabel, xAxisSpec);
   return {
     series: series.map((item) => ({
+      axisGroup: item.axisGroup ?? "primary",
       color: item.color,
       index: item.index,
       name: item.name,

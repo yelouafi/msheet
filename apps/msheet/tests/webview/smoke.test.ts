@@ -945,6 +945,23 @@ test("inserts and manages chart sheet objects in a real browser", async () => {
       );
       if (input instanceof HTMLInputElement) input.click();
     })()`);
+    await setSelectValueByTestId(view, "chart-editor-series-type-1", "scatter");
+    await waitForExpression(
+      view,
+      `document.querySelector('[data-testid="chart-scatter-sheet-object-1-1"]')?.getAttribute('data-axis-group') ?? ''`,
+      "secondary",
+    );
+    await waitForExpression(
+      view,
+      `String(!!document.querySelector('[data-testid="chart-secondary-x-value-axis-sheet-object-1"]'))`,
+      "true",
+    );
+    await waitForExpression(
+      view,
+      `document.querySelector('[data-testid="chart-point-sheet-object-1-1-0"]')?.getAttribute('data-x-value') ?? ''`,
+      "1",
+    );
+    await setSelectValueByTestId(view, "chart-editor-series-type-1", "line");
     await setSelectValueByTestId(view, "chart-editor-series-axis-1", "primary");
     await setSelectValueByTestId(view, "chart-editor-series-type-1", "");
     await setSelectValueByTestId(view, "chart-editor-type-select", "bar");

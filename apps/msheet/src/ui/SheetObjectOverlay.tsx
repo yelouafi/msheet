@@ -432,6 +432,7 @@ function ComboChartContent({
     : chart.categoryAxis.position === "top"
       ? { axis: chart.categoryAxis, axisGroup: "primary" as const }
       : null;
+  const hasTopAxis = Boolean(chart.secondaryXAxis || topCategoryAxis);
   const bottomCategoryAxis = chart.categoryAxis.position === "bottom"
     ? { axis: chart.categoryAxis, axisGroup: "primary" as const }
     : chart.secondaryCategoryAxis?.position === "bottom"
@@ -445,11 +446,18 @@ function ComboChartContent({
       data-chart-base-kind={chart.chartType}
       data-has-secondary-category-axis={Boolean(chart.secondaryCategoryAxis)}
       data-has-secondary-axis={Boolean(chart.secondaryValueAxis)}
+      data-has-secondary-x-axis={Boolean(chart.secondaryXAxis)}
     >
       <ChartTitle chart={chart} objectId={objectId} />
       <div className="mt-2 grid min-h-0 flex-1 grid-cols-[auto_minmax(0,1fr)_auto] grid-rows-[auto_minmax(0,1fr)_auto]">
         <div />
-        {chart.showCategoryAxis && topCategoryAxis ? (
+        {chart.showCategoryAxis && chart.secondaryXAxis ? (
+          <ChartComboNumericXAxisLabels
+            axis={chart.secondaryXAxis}
+            objectId={objectId}
+            position="top"
+          />
+        ) : chart.showCategoryAxis && topCategoryAxis ? (
           <ChartComboCategoryAxisLabels
             axis={topCategoryAxis.axis}
             axisGroup={topCategoryAxis.axisGroup}
@@ -471,7 +479,7 @@ function ComboChartContent({
             className={[
               "h-full w-full overflow-visible border-b border-l border-gray-300",
               chart.secondaryValueAxis ? "border-r" : "",
-              topCategoryAxis ? "border-t" : "",
+              hasTopAxis ? "border-t" : "",
             ].join(" ")}
             preserveAspectRatio="none"
             viewBox="0 0 1 1"
@@ -490,6 +498,23 @@ function ComboChartContent({
                   x2="1"
                   y1={tick.yRatio}
                   y2={tick.yRatio}
+                />
+              ) : null
+            ))}
+            {chart.secondaryXAxis?.ticks.map((tick, tickIndex) => (
+              tick.isBaseline || chart.showGridlines ? (
+                <line
+                  key={`secondary-x:${tick.value}:${tickIndex}`}
+                  data-testid={`chart-secondary-x-axis-tick-${objectId}-${tickIndex}`}
+                  data-value={tick.value}
+                  stroke={tick.isBaseline ? "#9ca3af" : "#e5e7eb"}
+                  strokeDasharray={tick.isBaseline ? undefined : "0.03 0.03"}
+                  strokeWidth={tick.isBaseline ? "0.014" : "0.01"}
+                  vectorEffect="non-scaling-stroke"
+                  x1={tick.xRatio}
+                  x2={tick.xRatio}
+                  y1="0"
+                  y2="1"
                 />
               ) : null
             ))}
@@ -579,6 +604,31 @@ function ComboChartContent({
               />
             ))
           ))}
+          {chart.scatterSeries.map((series) => (
+            <div
+              key={`scatter:${series.index}`}
+              className="contents"
+              data-axis-group={series.axisGroup}
+              data-testid={`chart-scatter-${objectId}-${series.index}`}
+            >
+              {series.points.map((point) => point.value === null ? null : (
+                <span
+                  key={`${series.index}:${point.categoryIndex}`}
+                  aria-label={`${series.name} (${point.xLabel}, ${point.value})`}
+                  className="pointer-events-none absolute h-2.5 w-2.5 rounded-full border border-white"
+                  data-testid={`chart-point-${objectId}-${series.index}-${point.categoryIndex}`}
+                  data-value={point.value}
+                  data-x-value={point.xValue}
+                  style={{
+                    backgroundColor: series.color,
+                    left: toPercent(point.xRatio),
+                    top: toPercent(point.yRatio),
+                    transform: "translate(-50%, -50%)",
+                  }}
+                />
+              ))}
+            </div>
+          ))}
           {chart.dataLabels ? (
             <>
               {columnBars.map((bar) => bar.value === null ? null : (
@@ -609,6 +659,22 @@ function ComboChartContent({
                       left: toPercent(point.xRatio),
                       top: toPercent(point.yRatio),
                       transform: "translate(-50%, -140%)",
+                    }}
+                  >
+                    {point.valueLabel}
+                  </span>
+                ))
+              ))}
+              {chart.scatterSeries.map((series) => (
+                series.points.map((point) => point.value === null ? null : (
+                  <span
+                    key={`scatter-label:${series.index}:${point.categoryIndex}`}
+                    className="pointer-events-none absolute z-20 whitespace-nowrap text-[9px] leading-none text-gray-700"
+                    data-testid={`chart-data-label-${objectId}-${series.index}-${point.categoryIndex}`}
+                    style={{
+                      left: toPercent(point.xRatio),
+                      top: toPercent(point.yRatio),
+                      transform: "translate(-50%, -145%)",
                     }}
                   >
                     {point.valueLabel}
@@ -1176,6 +1242,42 @@ function ChartComboCategoryAxisLabels({
           title={label.label}
         >
           {label.label}
+        </span>
+      ))}
+    </div>
+  );
+}
+
+function ChartComboNumericXAxisLabels({
+  axis,
+  objectId,
+  position,
+}: {
+  axis: Extract<
+    NonNullable<GridSheetObjectViewModel["chartRenderModel"]>,
+    { kind: "combo" }
+  >["valueAxis"];
+  objectId: string;
+  position: "bottom" | "top";
+}) {
+  return (
+    <div
+      className="relative h-[18px] shrink-0 text-[9px] text-gray-500"
+      data-axis-position={position}
+      data-testid={`chart-secondary-x-value-axis-${objectId}`}
+    >
+      {axis.ticks.map((tick, tickIndex) => (
+        <span
+          key={`${tick.value}:${tickIndex}`}
+          className={[
+            "absolute -translate-x-1/2 whitespace-nowrap leading-none",
+            position === "top" ? "bottom-1" : "top-1",
+          ].join(" ")}
+          data-testid={`chart-secondary-x-value-label-${objectId}-${tickIndex}`}
+          data-value={tick.value}
+          style={{ left: toPercent(tick.xRatio) }}
+        >
+          {tick.label}
         </span>
       ))}
     </div>

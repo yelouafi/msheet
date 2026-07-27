@@ -390,6 +390,58 @@ describe("chart render read model", () => {
       : null).toEqual(["primary", "secondary"]);
   });
 
+  it("overlays secondary-axis scatter series with an independent numeric X-axis", () => {
+    const model = createChartRenderReadModel({
+      chart: {
+        axes: {
+          primaryValue: { maximum: 200, minimum: 0 },
+          secondaryCategory: { majorUnit: 100, maximum: 300, minimum: 100 },
+          secondaryValue: { maximum: 100, minimum: 0 },
+        },
+        type: "column",
+      },
+      data: {
+        categories: ["Jan", "Feb"],
+        series: [
+          { name: "Revenue", values: [100, 200] },
+          {
+            axisGroup: "secondary",
+            chartType: "scatter",
+            name: "Conversion",
+            values: [20, 80],
+            xValues: [120, 260],
+          },
+        ],
+        source,
+      },
+      fallbackTitle: "Chart 1",
+    });
+
+    expect(model.kind).toBe("combo");
+    if (model.kind !== "combo") {
+      throw new Error("Expected combo chart render model");
+    }
+    expect(model.secondaryCategoryAxis).toBeUndefined();
+    expect(model.secondaryXAxis).toMatchObject({
+      max: 300,
+      min: 100,
+      ticks: [
+        { value: 100, xRatio: 0 },
+        { value: 200, xRatio: 0.5 },
+        { value: 300, xRatio: 1 },
+      ],
+    });
+    expect(model.scatterSeries[0]).toMatchObject({
+      axisGroup: "secondary",
+      index: 1,
+      points: [
+        { value: 20, xRatio: 0.1, xValue: 120, yRatio: 0.8 },
+        { value: 80, xRatio: 0.8, xValue: 260 },
+      ],
+    });
+    expect(model.scatterSeries[0]?.points[1]?.yRatio).toBeCloseTo(0.2);
+  });
+
   it("derives area fill paths and preserves gaps between contiguous points", () => {
     const model = createChartRenderReadModel({
       chart: { type: "area" },

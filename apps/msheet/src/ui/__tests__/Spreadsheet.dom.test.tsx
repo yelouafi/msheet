@@ -9323,6 +9323,62 @@ describe("Spreadsheet DOM interactions", () => {
         within(container).getByTestId("chart-point-sheet-object-1-0-0").style.left,
       ).toBe("75%");
     });
+
+    await user.selectOptions(
+      within(panel).getByTestId("chart-editor-series-type-0"),
+      "scatter",
+    );
+    const secondaryXMinimum = await within(panel)
+      .findByTestId("chart-editor-secondary-x-axis-minimum");
+    await user.type(secondaryXMinimum, "100");
+    fireEvent.blur(secondaryXMinimum);
+    const secondaryXMaximum = within(panel)
+      .getByTestId("chart-editor-secondary-x-axis-maximum");
+    await user.type(secondaryXMaximum, "300");
+    fireEvent.blur(secondaryXMaximum);
+    const secondaryXMajorUnit = within(panel)
+      .getByTestId("chart-editor-secondary-x-axis-major-unit");
+    await user.type(secondaryXMajorUnit, "100");
+    fireEvent.blur(secondaryXMajorUnit);
+
+    await waitFor(() => {
+      const scatterComboChart =
+        getSpreadsheetStoreDebugSnapshot().sheetObjects["sheet-object-1"]?.chart;
+      expect(scatterComboChart?.axes).toMatchObject({
+        secondaryCategory: {
+          majorUnit: 100,
+          maximum: 300,
+          minimum: 100,
+        },
+      });
+      expect(scatterComboChart?.series?.[0]).toMatchObject({
+        axisGroup: "secondary",
+        chartType: "scatter",
+      });
+      expect(
+        within(container)
+          .getByTestId("chart-render-sheet-object-1")
+          .getAttribute("data-has-secondary-x-axis"),
+      ).toBe("true");
+      expect(
+        within(container)
+          .getByTestId("chart-scatter-sheet-object-1-0")
+          .getAttribute("data-axis-group"),
+      ).toBe("secondary");
+      expect(
+        within(container)
+          .getByTestId("chart-point-sheet-object-1-0-1")
+          .getAttribute("data-x-value"),
+      ).toBe("250");
+      expect(
+        within(container)
+          .getByTestId("chart-secondary-x-value-label-sheet-object-1-2")
+          .getAttribute("data-value"),
+      ).toBe("300");
+      expect(
+        within(container).queryByTestId("chart-secondary-category-axis-sheet-object-1"),
+      ).toBeNull();
+    });
   });
 
   it("accepts series value ranges longer than the category count and hints about the mismatch", async () => {
