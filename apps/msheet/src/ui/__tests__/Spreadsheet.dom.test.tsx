@@ -9243,6 +9243,14 @@ describe("Spreadsheet DOM interactions", () => {
             range: { start: { row: 1, col: 3 }, end: { row: 2, col: 3 } },
           },
         });
+      expect(within(container).getByTestId("chart-render-sheet-object-1").getAttribute("data-chart-kind"))
+        .toBe("combo");
+      expect(within(container).getByTestId("chart-line-sheet-object-1-0").getAttribute("data-axis-group"))
+        .toBe("secondary");
+      expect(within(container).getByTestId("chart-bar-sheet-object-1-1-0").getAttribute("data-axis-group"))
+        .toBe("primary");
+      expect(within(container).getByTestId("chart-secondary-value-axis-sheet-object-1"))
+        .toBeTruthy();
     });
 
     await user.click(within(panel).getByText("Axis options"));
@@ -9252,6 +9260,14 @@ describe("Spreadsheet DOM interactions", () => {
     const maximumInput = within(panel).getByTestId("chart-editor-axis-maximum");
     await user.type(maximumInput, "20");
     fireEvent.blur(maximumInput);
+    const secondaryMaximumInput = within(panel)
+      .getByTestId("chart-editor-secondary-axis-maximum");
+    await user.type(secondaryMaximumInput, "10");
+    fireEvent.blur(secondaryMaximumInput);
+    const secondaryMajorUnitInput = within(panel)
+      .getByTestId("chart-editor-secondary-axis-major-unit");
+    await user.type(secondaryMajorUnitInput, "5");
+    fireEvent.blur(secondaryMajorUnitInput);
 
     await user.click(within(panel).getByText("Data & style"));
     await user.selectOptions(within(panel).getByTestId("chart-editor-blank-cell-mode"), "connect");
@@ -9261,7 +9277,10 @@ describe("Spreadsheet DOM interactions", () => {
     await waitFor(() => {
       expect(getSpreadsheetStoreDebugSnapshot().sheetObjects["sheet-object-1"]?.chart)
         .toMatchObject({
-          axes: { primaryValue: { maximum: 20, minimum: 0 } },
+          axes: {
+            primaryValue: { maximum: 20, minimum: 0 },
+            secondaryValue: { majorUnit: 5, maximum: 10 },
+          },
           dataOptions: {
             blankCellMode: "connect",
             includeHiddenRows: false,
@@ -9270,6 +9289,11 @@ describe("Spreadsheet DOM interactions", () => {
             palette: ["#4472c4", "#ed7d31", "#a5a5a5", "#ffc000", "#5b9bd5", "#70ad47"],
           },
         });
+      expect(
+        within(container)
+          .getByTestId("chart-secondary-value-label-sheet-object-1-2")
+          .getAttribute("data-value"),
+      ).toBe("10");
     });
   });
 

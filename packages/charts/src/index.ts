@@ -10,6 +10,7 @@ export {
   type ChartColumnBarReadModel,
   type ChartColumnGroupReadModel,
   type ChartColumnRenderReadModel,
+  type ChartComboRenderReadModel,
   type ChartDoughnutRenderReadModel,
   type ChartEmptyReason,
   type ChartLegendItemReadModel,

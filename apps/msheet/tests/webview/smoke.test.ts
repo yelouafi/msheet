@@ -901,6 +901,34 @@ test("inserts and manages chart sheet objects in a real browser", async () => {
       ]),
     );
 
+    // Per-series type and axis choices render as a real combo chart.
+    await setSelectValueByTestId(view, "chart-editor-type-select", "column");
+    await setSelectValueByTestId(view, "chart-editor-series-type-1", "line");
+    await setSelectValueByTestId(view, "chart-editor-series-axis-1", "secondary");
+    await waitForExpression(
+      view,
+      `document.querySelector('[data-testid="chart-render-sheet-object-1"]')?.getAttribute('data-chart-kind') ?? ''`,
+      "combo",
+    );
+    await waitForExpression(
+      view,
+      `document.querySelector('[data-testid="chart-line-sheet-object-1-1"]')?.getAttribute('data-axis-group') ?? ''`,
+      "secondary",
+    );
+    await waitForExpression(
+      view,
+      `String(!!document.querySelector('[data-testid="chart-secondary-value-axis-sheet-object-1"]'))`,
+      "true",
+    );
+    await setSelectValueByTestId(view, "chart-editor-series-axis-1", "primary");
+    await setSelectValueByTestId(view, "chart-editor-series-type-1", "");
+    await setSelectValueByTestId(view, "chart-editor-type-select", "bar");
+    await waitForExpression(
+      view,
+      `document.querySelector('[data-testid="chart-render-sheet-object-1"]')?.getAttribute('data-chart-kind') ?? ''`,
+      "bar",
+    );
+
     // Reorder applies immediately.
     await view.click('[data-testid="chart-editor-series-up-1"]');
     await waitForExpression(

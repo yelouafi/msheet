@@ -1,6 +1,6 @@
 # Charts Roadmap
 
-Updated: 2026-07-26
+Updated: 2026-07-27
 
 ## Scope
 
@@ -154,11 +154,11 @@ Domain foundation implemented:
 - Structured axis, legend, title, data-label, chart-area, plot-area, line, fill, marker, and palette specifications.
 - Backward-compatible legacy title/visibility/color fields remain normalized and persisted.
 - The chart editor exposes the durable source choices, independent series ranges, combo/axis assignment, basic value-axis bounds, category-axis settings, legend/data-label settings, data policies, and palette presets.
-- Rendering consumes explicit value-axis min/max/major unit, explicit scatter X values, blank-cell policy, hidden/filtered-row policy, title visibility, and chart palettes.
+- Rendering consumes mixed column/line/area series, independent primary/secondary value axes, explicit axis min/max/major unit, explicit scatter X values, blank-cell policy, hidden/filtered-row policy, title visibility, and chart palettes.
 
 Still open in this milestone:
 
-- Render secondary axes and mixed per-series chart types as true combo charts.
+- Broaden combo compatibility beyond categorical column/line/area series and add secondary category axes.
 - Apply legend position/overlay, category-label rotation, axis number formats, logarithmic axes, and the full data-label content model in the chart renderer.
 - Add richer per-series fill, line, marker, and style editing rather than only type, axis, references, and color.
 
@@ -194,20 +194,23 @@ Chart element backlog:
 
 Expand toward Excel's broader chart catalog after the chart platform and editing model are stable.
 
+Implemented:
+
+- Mixed column/line/area combo charts.
+- Secondary value axes with independent automatic or explicit scaling.
+
 Priority order:
 
-1. Combo charts
-2. Secondary-axis line/column combinations
-3. Histogram
-4. Pareto
-5. Waterfall
-6. Funnel
-7. Box and whisker
-8. Bubble
-9. Radar
-10. Stock
-11. Treemap
-12. Sunburst
+1. Histogram
+2. Pareto
+3. Waterfall
+4. Funnel
+5. Box and whisker
+6. Bubble
+7. Radar
+8. Stock
+9. Treemap
+10. Sunburst
 
 Likely late or explicitly scoped:
 

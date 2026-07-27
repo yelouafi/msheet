@@ -65,9 +65,12 @@ describe("chart render read model", () => {
     expect(model.columnGroups[1]).toEqual({
       bars: [
         {
+          axisGroup: "primary",
           categoryIndex: 1,
           categoryName: "Feb",
           color: "#4285f4",
+          columnLeftRatio: 0.5862,
+          columnWidthRatio: 0.1476,
           direction: "positive",
           heightRatio: 1,
           leftRatio: 0,
@@ -80,9 +83,12 @@ describe("chart render read model", () => {
           widthRatio: 1,
         },
         {
+          axisGroup: "primary",
           categoryIndex: 1,
           categoryName: "Feb",
           color: "#34a853",
+          columnLeftRatio: 0.7662,
+          columnWidthRatio: 0.1476,
           direction: "blank",
           heightRatio: 0,
           leftRatio: 0,
@@ -277,6 +283,92 @@ describe("chart render read model", () => {
       segments: ["M 0 0.6667", "M 1 0"],
     });
     expect(line.lineSeries[1]?.segments).toEqual(["M 0 0.9333 L 0.5 0.8667 L 1 0.8"]);
+  });
+
+  it("derives mixed categorical marks against independent primary and secondary axes", () => {
+    const model = createChartRenderReadModel({
+      chart: {
+        axes: {
+          primaryValue: { majorUnit: 100, maximum: 200, minimum: 0 },
+          secondaryValue: { majorUnit: 0.5, maximum: 1, minimum: 0 },
+        },
+        type: "column",
+      },
+      data: {
+        categories: ["Jan", "Feb"],
+        series: [
+          { name: "Revenue", values: [100, 200] },
+          {
+            axisGroup: "secondary",
+            chartType: "line",
+            name: "Margin",
+            values: [0.25, 0.5],
+          },
+        ],
+        source,
+      },
+      fallbackTitle: "Chart 1",
+    });
+
+    expect(model).toMatchObject({
+      chartType: "column",
+      kind: "combo",
+      secondaryValueAxis: {
+        max: 1,
+        min: 0,
+        ticks: [
+          { label: "0", value: 0, yRatio: 1 },
+          { label: "0.5", value: 0.5, yRatio: 0.5 },
+          { label: "1", value: 1, yRatio: 0 },
+        ],
+      },
+      valueAxis: {
+        max: 200,
+        min: 0,
+        ticks: [
+          { label: "0", value: 0, yRatio: 1 },
+          { label: "100", value: 100, yRatio: 0.5 },
+          { label: "200", value: 200, yRatio: 0 },
+        ],
+      },
+    });
+    if (model.kind !== "combo") {
+      throw new Error("Expected combo chart render model");
+    }
+    expect(model.columnGroups[1]?.bars[0]).toMatchObject({
+      axisGroup: "primary",
+      heightRatio: 1,
+      seriesIndex: 0,
+      value: 200,
+    });
+    expect(model.lineSeries[0]).toMatchObject({
+      axisGroup: "secondary",
+      index: 1,
+      points: [
+        { value: 0.25, xRatio: 0, yRatio: 0.75 },
+        { value: 0.5, xRatio: 1, yRatio: 0.5 },
+      ],
+    });
+  });
+
+  it("uses combo rendering when a same-type series targets the secondary axis", () => {
+    const model = createChartRenderReadModel({
+      chart: { type: "column" },
+      data: {
+        categories: ["Jan"],
+        series: [
+          { name: "Revenue", values: [100] },
+          { axisGroup: "secondary", name: "Rate", values: [0.2] },
+        ],
+        source,
+      },
+      fallbackTitle: "Chart 1",
+    });
+
+    expect(model.kind).toBe("combo");
+    expect(model.kind === "combo"
+      ? model.columnGroups[0]?.bars.map((bar) => bar.axisGroup)
+      : null).toEqual(["primary", "secondary"]);
   });
 
   it("derives area fill paths and preserves gaps between contiguous points", () => {

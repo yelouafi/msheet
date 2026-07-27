@@ -41,6 +41,7 @@ import { useGridFocusReturn } from "./use-grid-focus-return";
 import { useUiStrings } from "./ui-i18n";
 
 const ORIENTATION_OPTIONS: readonly ChartSourceOrientation[] = ["columns", "rows"];
+const COMBO_SERIES_TYPES: readonly ChartType[] = ["column", "line", "area"];
 const CHART_PALETTE_PRESETS = [
   { colors: undefined, id: "default" },
   {
@@ -723,6 +724,18 @@ export function ChartEditorPanel() {
       },
     },
   );
+  const updateSecondaryValueAxis = (patch: Partial<ChartAxisSpec>) => actions.updateSpec(
+    activeViewModel.objectId,
+    {
+      axes: {
+        ...activeViewModel.axes,
+        secondaryValue: {
+          ...activeViewModel.axes.secondaryValue,
+          ...patch,
+        },
+      },
+    },
+  );
   const updatePrimaryCategoryAxis = (patch: Partial<ChartAxisSpec>) => actions.updateSpec(
     activeViewModel.objectId,
     {
@@ -736,6 +749,9 @@ export function ChartEditorPanel() {
     },
   );
   const activePalettePreset = getChartPalettePresetId(activeViewModel.style.palette);
+  const hasSecondarySeries = activeViewModel.series.some(
+    (series) => series.axisGroup === "secondary",
+  );
 
   return (
     <aside
@@ -1325,6 +1341,34 @@ export function ChartEditorPanel() {
             testId="chart-editor-axis-logarithmic"
             onChange={(checked) => updatePrimaryValueAxis({ logarithmic: checked })}
           />
+          {hasSecondarySeries ? (
+            <div className="flex flex-col gap-2 border-t border-gray-200 pt-2">
+              <div className="text-[11px] font-semibold text-gray-700">
+                {t("chartEditor.secondaryAxis")} · {t("chartEditor.valueAxis")}
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <ChartOptionalNumberField
+                  label={t("chartEditor.axisMinimum")}
+                  testId="chart-editor-secondary-axis-minimum"
+                  value={activeViewModel.axes.secondaryValue?.minimum}
+                  onCommit={(minimum) => updateSecondaryValueAxis({ minimum })}
+                />
+                <ChartOptionalNumberField
+                  label={t("chartEditor.axisMaximum")}
+                  testId="chart-editor-secondary-axis-maximum"
+                  value={activeViewModel.axes.secondaryValue?.maximum}
+                  onCommit={(maximum) => updateSecondaryValueAxis({ maximum })}
+                />
+                <ChartOptionalNumberField
+                  label={t("chartEditor.axisMajorUnit")}
+                  min={0}
+                  testId="chart-editor-secondary-axis-major-unit"
+                  value={activeViewModel.axes.secondaryValue?.majorUnit}
+                  onCommit={(majorUnit) => updateSecondaryValueAxis({ majorUnit })}
+                />
+              </div>
+            </div>
+          ) : null}
         </ChartEditorDetails>
 
         <ChartEditorDetails
@@ -1575,6 +1619,10 @@ function ChartSeriesRow({
     : null;
   const nameCellEdit = rangeEdit && targetsEqual(rangeEdit.target, nameTarget) ? rangeEdit : null;
   const nameOverridden = Boolean(series.nameOverride) || series.nameSourceOverridden;
+  const comboCapable = COMBO_SERIES_TYPES.includes(viewModel.chartType);
+  const compatibleSeriesTypes = viewModel.chartTypes.filter(
+    (chartType) => COMBO_SERIES_TYPES.includes(chartType),
+  );
 
   return (
     <div
@@ -1730,13 +1778,17 @@ function ChartSeriesRow({
               <select
                 className="h-8 min-w-0 rounded-md border border-gray-300 bg-white px-1.5 text-[11px] text-gray-900 outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-600/20"
                 data-testid={`chart-editor-series-type-${index}`}
-                value={series.chartTypeOverride ?? ""}
+                disabled={!comboCapable}
+                value={comboCapable && series.chartTypeOverride
+                  && COMBO_SERIES_TYPES.includes(series.chartTypeOverride)
+                  ? series.chartTypeOverride
+                  : ""}
                 onChange={(event) => onChartTypeChange(
                   event.target.value ? event.target.value as ChartType : undefined,
                 )}
               >
                 <option value="">{t("chartEditor.inheritChartType")}</option>
-                {viewModel.chartTypes.map((chartType) => (
+                {compatibleSeriesTypes.map((chartType) => (
                   <option key={chartType} value={chartType}>
                     {getChartTypeLabel(t, chartType)}
                   </option>
@@ -1750,7 +1802,8 @@ function ChartSeriesRow({
               <select
                 className="h-8 min-w-0 rounded-md border border-gray-300 bg-white px-1.5 text-[11px] text-gray-900 outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-600/20"
                 data-testid={`chart-editor-series-axis-${index}`}
-                value={series.axisGroup}
+                disabled={!comboCapable}
+                value={comboCapable ? series.axisGroup : "primary"}
                 onChange={(event) => onAxisGroupChange(event.target.value as ChartAxisGroup)}
               >
                 <option value="primary">{t("chartEditor.primaryAxis")}</option>
