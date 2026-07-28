@@ -5,6 +5,8 @@ import {
 import type {
   SpreadsheetCreatePivotTableCommand,
   SpreadsheetCreatePivotTableResult,
+  SpreadsheetPivotTableFieldCommand,
+  SpreadsheetPivotTableFieldCommandResult,
   SpreadsheetPivotTableFieldListReadModel,
   SpreadsheetPivotTableInsertReadModel,
 } from "./spreadsheet-ui-session";
@@ -23,6 +25,17 @@ export interface PivotTableInsertActions {
 export interface PivotTableInsertModel {
   actions: PivotTableInsertActions;
   viewModel: SpreadsheetPivotTableInsertReadModel;
+}
+
+export interface PivotTableFieldListActions {
+  dispatchFieldCommand(
+    command: SpreadsheetPivotTableFieldCommand,
+  ): SpreadsheetPivotTableFieldCommandResult;
+}
+
+export interface PivotTableFieldListModel {
+  actions: PivotTableFieldListActions;
+  viewModel: SpreadsheetPivotTableFieldListReadModel | null;
 }
 
 function getSession() {
@@ -46,10 +59,19 @@ export function usePivotTableInsertModel(): PivotTableInsertModel {
   return { actions, viewModel };
 }
 
-export function usePivotTableFieldListModel():
-  SpreadsheetPivotTableFieldListReadModel | null {
-  return useFocusedExternalModel(
+export function usePivotTableFieldListModel(): PivotTableFieldListModel {
+  const viewModel = useFocusedExternalModel(
     subscribeSpreadsheetSessionRuntimeInvalidation,
     () => getSession().pivotTables.getFieldListReadModel(),
   );
+  const dispatchFieldCommand = useCallback(
+    (command: SpreadsheetPivotTableFieldCommand) =>
+      getSession().pivotTables.dispatchFieldCommand(command),
+    [],
+  );
+  const actions = useMemo<PivotTableFieldListActions>(() => ({
+    dispatchFieldCommand,
+  }), [dispatchFieldCommand]);
+
+  return { actions, viewModel };
 }

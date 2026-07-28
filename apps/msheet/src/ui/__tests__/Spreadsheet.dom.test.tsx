@@ -1191,8 +1191,88 @@ describe("Spreadsheet DOM interactions", () => {
     expect(within(fieldList).getAllByText("Region")).toHaveLength(2);
     expect(within(fieldList).getByText("Sum of Units")).toBeTruthy();
     expect(within(fieldList).getByText("Sum of Sales")).toBeTruthy();
-    expect(within(fieldList).getByText("Filters")).toBeTruthy();
-    expect(within(fieldList).getByText("Columns")).toBeTruthy();
+    expect(
+      within(fieldList).getByRole("heading", { name: "Filters" }),
+    ).toBeTruthy();
+    expect(
+      within(fieldList).getByRole("heading", { name: "Columns" }),
+    ).toBeTruthy();
+
+    await user.selectOptions(
+      within(fieldList).getByRole("combobox", {
+        name: "Move Region to another area",
+      }),
+      "columns",
+    );
+    await waitFor(() => {
+      const columnsArea = within(fieldList).getByRole("heading", {
+        name: "Columns",
+      })
+        .closest("section")!;
+      const rowsArea = within(fieldList).getByRole("heading", { name: "Rows" })
+        .closest("section")!;
+      expect(within(columnsArea).getByText("Region")).toBeTruthy();
+      expect(within(rowsArea).queryByText("Region")).toBeNull();
+    });
+
+    await user.click(
+      within(fieldList).getByRole("button", {
+        name: "Move Sum of Sales up",
+      }),
+    );
+    const valuesArea = within(fieldList).getByRole("heading", { name: "Values" })
+      .closest("section")!;
+    expect(valuesArea.textContent!.indexOf("Sum of Sales"))
+      .toBeLessThan(valuesArea.textContent!.indexOf("Sum of Units"));
+
+    await user.selectOptions(
+      within(fieldList).getByRole("combobox", {
+        name: "Summarize Sum of Sales by",
+      }),
+      "average",
+    );
+    await waitFor(() => {
+      expect(within(fieldList).getByText("Average of Sales")).toBeTruthy();
+    });
+
+    await user.selectOptions(
+      within(fieldList).getByRole("combobox", {
+        name: "Add Region to the PivotTable",
+      }),
+      "filters",
+    );
+    await waitFor(() => {
+      const filtersArea = within(fieldList).getByRole("heading", {
+        name: "Filters",
+      })
+        .closest("section")!;
+      expect(within(filtersArea).getByText("Region")).toBeTruthy();
+    });
+
+    const filtersArea = within(fieldList).getByRole("heading", {
+      name: "Filters",
+    })
+      .closest("section")!;
+    await user.click(
+      within(filtersArea).getByRole("button", { name: "Remove Region" }),
+    );
+    await waitFor(() => {
+      expect(within(filtersArea).queryByText("Region")).toBeNull();
+    });
+
+    await user.click(
+      within(fieldList).getByRole("button", {
+        name: "Remove Sum of Units",
+      }),
+    );
+    await waitFor(() => {
+      expect(within(fieldList).queryByText("Sum of Units")).toBeNull();
+      expect(
+        (within(fieldList).getByRole("button", {
+          name: "Remove Average of Sales",
+        }) as HTMLButtonElement).disabled,
+      ).toBe(true);
+    });
   });
 
   it("uses virtual scroll state for pointer hit testing after wheel scrolling", async () => {

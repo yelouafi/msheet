@@ -205,6 +205,165 @@ describe("PivotTableSessionFacet", () => {
     expect(engine.getState().sheetOrder).toContain(destinationSheetId);
   });
 
+  it("moves, reorders, removes, and aggregates fields through undoable session commands", () => {
+    const created = session.pivotTables.createFromSelection();
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+
+    const initialModel = session.pivotTables.getFieldListReadModel();
+    expect(initialModel).not.toBeNull();
+    const regionField = initialModel!.fields.find(
+      (field) => field.name === "Region",
+    )!;
+    const salesField = initialModel!.fields.find(
+      (field) => field.name === "Sales",
+    )!;
+    expect(regionField.areas).toEqual(["rows"]);
+    expect(salesField.areas).toEqual(["values"]);
+    expect(regionField.addCommands.map((option) => option.area)).toEqual([
+      "filters",
+      "values",
+    ]);
+
+    const regionRow = initialModel!.areas.rows[0]!;
+    const moveRegionToColumns = regionRow.moveCommands.find(
+      (option) => option.area === "columns",
+    )!.command;
+    expect(session.pivotTables.dispatchFieldCommand(moveRegionToColumns))
+      .toMatchObject({ ok: true, changed: true });
+    expect(engine.getPivotTable(created.pivotTable.id)?.definition)
+      .toMatchObject({
+        rowFieldIds: [],
+        columnFieldIds: [regionField.id],
+      });
+
+    session.undo();
+    expect(engine.getPivotTable(created.pivotTable.id)?.definition)
+      .toMatchObject({
+        rowFieldIds: [regionField.id],
+        columnFieldIds: [],
+      });
+    session.redo();
+
+    let model = session.pivotTables.getFieldListReadModel()!;
+    const salesMeasure = model.areas.values.find(
+      (item) => item.fieldId === salesField.id,
+    )!;
+    expect(salesMeasure.moveUpCommand).toBeDefined();
+    expect(session.pivotTables.dispatchFieldCommand(salesMeasure.moveUpCommand))
+      .toMatchObject({ ok: true, changed: true });
+    expect(
+      engine.getPivotTable(created.pivotTable.id)?.definition.measures
+        .map((measure) => measure.sourceFieldId),
+    ).toEqual([
+      salesField.id,
+      initialModel!.fields.find((field) => field.name === "Units")!.id,
+    ]);
+
+    model = session.pivotTables.getFieldListReadModel()!;
+    const reorderedSales = model.areas.values[0]!;
+    const averageSales = reorderedSales.aggregationCommands!.find(
+      (option) => option.aggregation === "average",
+    )!.command;
+    expect(session.pivotTables.dispatchFieldCommand(averageSales))
+      .toMatchObject({ ok: true, changed: true });
+    expect(engine.getPivotTable(created.pivotTable.id)?.definition.measures[0])
+      .toMatchObject({
+        caption: "Average of Sales",
+        summarizeBy: "average",
+      });
+    expect(
+      engine.getPivotTableResultState(created.pivotTable.id)?.result?.cells.some(
+        (cell) => (
+          cell.coordinates.measureId === reorderedSales.id
+          && isNumericValue(cell.value)
+          && numericToApproxNumber(cell.value) === 25
+        ),
+      ),
+    ).toBe(true);
+
+    model = session.pivotTables.getFieldListReadModel()!;
+    const addRegionFilter = model.fields
+      .find((field) => field.id === regionField.id)!
+      .addCommands.find((option) => option.area === "filters")!.command;
+    expect(session.pivotTables.dispatchFieldCommand(addRegionFilter))
+      .toMatchObject({ ok: true, changed: true });
+    expect(engine.getPivotTable(created.pivotTable.id)?.definition.filters)
+      .toMatchObject([
+        {
+          fieldId: regionField.id,
+          kind: "items",
+          mode: "exclude",
+          items: [],
+        },
+      ]);
+
+    model = session.pivotTables.getFieldListReadModel()!;
+    expect(
+      session.pivotTables.dispatchFieldCommand(
+        model.areas.filters[0]!.removeCommand,
+      ),
+    ).toMatchObject({ ok: true, changed: true });
+    expect(engine.getPivotTable(created.pivotTable.id)?.definition.filters)
+      .toEqual([]);
+    session.undo();
+    expect(engine.getPivotTable(created.pivotTable.id)?.definition.filters)
+      .toHaveLength(1);
+    session.redo();
+    expect(engine.getPivotTable(created.pivotTable.id)?.definition.filters)
+      .toEqual([]);
+
+    model = session.pivotTables.getFieldListReadModel()!;
+    const unitsMeasure = model.areas.values.find(
+      (item) => item.label === "Sum of Units",
+    )!;
+    const moveUnitsToRows = unitsMeasure.moveCommands.find(
+      (option) => option.area === "rows",
+    )!.command;
+    expect(session.pivotTables.dispatchFieldCommand(moveUnitsToRows))
+      .toMatchObject({ ok: true, changed: true });
+
+    model = session.pivotTables.getFieldListReadModel()!;
+    expect(model.areas.rows.map((item) => item.label)).toEqual(["Units"]);
+    expect(model.areas.values).toHaveLength(1);
+    expect(model.areas.values[0]!.removeCommand).toBeUndefined();
+    expect(
+      session.pivotTables.dispatchFieldCommand({
+        kind: "removePivotTableField",
+        pivotTableId: created.pivotTable.id,
+        itemId: model.areas.values[0]!.id,
+        area: "values",
+      }),
+    ).toEqual({ ok: false, code: "minimumMeasure" });
+  });
+
+  it("rejects malformed and stale PivotTable field commands", () => {
+    expect(session.pivotTables.dispatchFieldCommand({ kind: "nope" })).toEqual({
+      ok: false,
+      code: "invalidCommand",
+    });
+    expect(
+      session.pivotTables.dispatchFieldCommand({
+        kind: "addPivotTableField",
+        pivotTableId: "missing",
+        fieldId: "field",
+        area: "rows",
+      }),
+    ).toEqual({ ok: false, code: "missingPivotTable" });
+
+    const created = session.pivotTables.createFromSelection();
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+    expect(
+      session.pivotTables.dispatchFieldCommand({
+        kind: "removePivotTableField",
+        pivotTableId: created.pivotTable.id,
+        itemId: "missing",
+        area: "rows",
+      }),
+    ).toEqual({ ok: false, code: "missingItem" });
+  });
+
   it("cleans up the source and destination sheet when placement fails", () => {
     ({ engine, session } = createHarness(3, 3));
     sourceSheetId = session.getState().activeSheetId;

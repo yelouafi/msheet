@@ -463,7 +463,16 @@ Implemented in Slice 2A on 2026-07-28:
 - Added a thin Insert PivotTable dialog and contextual field-list panel whose React components render session models without deriving source fields or placements.
 - Added focused range-source, table-source, heuristic, generated-cell, failure-cleanup, undo/redo, DOM, and Bun.WebView coverage.
 
-Slice 2A intentionally limits placement to a new worksheet and keeps the field list read-only. Existing-sheet placement and semantic field-layout mutations remain for the next slices.
+Implemented in Slice 2B on 2026-07-28:
+
+- Added serializable session commands to add, remove, reorder, and move fields between Filters, Columns, Rows, and Values.
+- Added value-aggregation commands for Sum, Count, Count Numbers, Average, Minimum, and Maximum, including regenerated default measure captions.
+- Embedded valid add, move, reorder, remove, and aggregation command descriptors in the field-list read model so React does not derive PivotTable mutation rules.
+- Protected the last remaining measure, rejected stale or duplicate placements, retained the previous report on workbook preflight failure, and recorded only successful mutations in session history.
+- Made the contextual field-list panel interactive with localized controls and transient app-side error presentation.
+- Added focused session, DOM, and Bun.WebView coverage for field-layout changes, aggregation, report updates, and undo/redo.
+
+Slices 2A and 2B intentionally limit placement to a new worksheet. Existing-sheet placement, measure captions, filter-member selection, and the remaining contextual PivotTable commands remain for the next slices.
 
 Ship the first complete authoring loop over local worksheet data.
 

@@ -2147,6 +2147,52 @@ test("creates a PivotTable and exposes its field list in a real browser", async 
       })()`,
       "A1",
     );
+
+    await setSelectValueByTestId(
+      view,
+      "pivot-move-pivot-source-1:field:1",
+      "columns",
+    );
+    await waitForExpression(
+      view,
+      `(async () => {
+        const binding = await import('/src/store/spreadsheet-session-runtime-binding.ts');
+        const areas = binding.getSpreadsheetSessionRuntimeBinding()
+          .session.pivotTables.getFieldListReadModel()?.areas;
+        return JSON.stringify({
+          rows: areas?.rows.map((item) => item.label) ?? [],
+          columns: areas?.columns.map((item) => item.label) ?? [],
+        });
+      })()`,
+      JSON.stringify({ rows: [], columns: ["Region"] }),
+    );
+
+    await setSelectValueByTestId(
+      view,
+      "pivot-aggregation-pivot-source-1:measure:2",
+      "average",
+    );
+    await waitForExpression(
+      view,
+      `document.querySelector('[data-testid="pivot-table-field-list"]')?.textContent?.includes('Average of Sales') ? 'true' : 'false'`,
+      "true",
+    );
+
+    await setSelectValueByTestId(
+      view,
+      "pivot-add-pivot-source-1:field:1",
+      "filters",
+    );
+    await waitForExpression(
+      view,
+      `(async () => {
+        const binding = await import('/src/store/spreadsheet-session-runtime-binding.ts');
+        return binding.getSpreadsheetSessionRuntimeBinding()
+          .session.pivotTables.getFieldListReadModel()
+          ?.areas.filters.map((item) => item.label).join(',') ?? '';
+      })()`,
+      "Region",
+    );
   } catch (error) {
     const screenshotPath = await captureFailure(view, "webview-pivot-table-failure");
     throw new Error(

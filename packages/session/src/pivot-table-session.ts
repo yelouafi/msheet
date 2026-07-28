@@ -16,7 +16,9 @@ import {
   PivotSourceResolutionError,
   type PivotAggregation,
   type PivotDefinition,
+  type PivotFilter,
   type PivotGeneratedCellMatch,
+  type PivotMeasure,
   type PivotRefreshError,
   type PivotSource,
   type ResolvedPivotSource,
@@ -77,6 +79,18 @@ export interface SpreadsheetPivotTableFieldReadModel {
   id: string;
   name: string;
   isNumeric: boolean;
+  areas: readonly SpreadsheetPivotTableFieldArea[];
+  addCommands: readonly SpreadsheetPivotTableAreaCommandOption[];
+}
+
+export interface SpreadsheetPivotTableAreaCommandOption {
+  area: SpreadsheetPivotTableFieldArea;
+  command: SpreadsheetPivotTableFieldCommand;
+}
+
+export interface SpreadsheetPivotTableAggregationCommandOption {
+  aggregation: PivotAggregation;
+  command: SpreadsheetPivotTableFieldCommand;
 }
 
 export interface SpreadsheetPivotTableFieldAreaItemReadModel {
@@ -85,6 +99,11 @@ export interface SpreadsheetPivotTableFieldAreaItemReadModel {
   label: string;
   kind: "field" | "measure";
   aggregation?: PivotAggregation;
+  moveCommands: readonly SpreadsheetPivotTableAreaCommandOption[];
+  removeCommand?: SpreadsheetPivotTableFieldCommand;
+  moveUpCommand?: SpreadsheetPivotTableFieldCommand;
+  moveDownCommand?: SpreadsheetPivotTableFieldCommand;
+  aggregationCommands?: readonly SpreadsheetPivotTableAggregationCommandOption[];
 }
 
 export interface SpreadsheetPivotTableFieldListReadModel {
@@ -104,6 +123,62 @@ export interface SpreadsheetPivotTableFieldListReadModel {
     measureId?: string;
   };
 }
+
+export type SpreadsheetPivotTableFieldCommand =
+  | {
+      kind: "addPivotTableField";
+      pivotTableId: string;
+      fieldId: string;
+      area: SpreadsheetPivotTableFieldArea;
+    }
+  | {
+      kind: "movePivotTableField";
+      pivotTableId: string;
+      itemId: string;
+      fromArea: SpreadsheetPivotTableFieldArea;
+      toArea: SpreadsheetPivotTableFieldArea;
+    }
+  | {
+      kind: "removePivotTableField";
+      pivotTableId: string;
+      itemId: string;
+      area: SpreadsheetPivotTableFieldArea;
+    }
+  | {
+      kind: "reorderPivotTableField";
+      pivotTableId: string;
+      itemId: string;
+      area: SpreadsheetPivotTableFieldArea;
+      toIndex: number;
+    }
+  | {
+      kind: "setPivotTableMeasureAggregation";
+      pivotTableId: string;
+      measureId: string;
+      aggregation: PivotAggregation;
+    };
+
+export type SpreadsheetPivotTableFieldCommandErrorCode =
+  | "invalidCommand"
+  | "missingPivotTable"
+  | "invalidSource"
+  | "unknownField"
+  | "missingItem"
+  | "duplicatePlacement"
+  | "minimumMeasure"
+  | "updateFailed";
+
+export type SpreadsheetPivotTableFieldCommandResult =
+  | {
+      ok: true;
+      changed: boolean;
+      pivotTable: SpreadsheetPivotTable;
+    }
+  | {
+      ok: false;
+      code: SpreadsheetPivotTableFieldCommandErrorCode;
+      error?: PivotRefreshError;
+    };
 
 export interface PivotTableSessionState {
   activeSheetId: string;
@@ -140,6 +215,7 @@ export interface PivotTableSessionContext
 export interface SpreadsheetPivotTableSessionApi {
   createFromSelection(): SpreadsheetCreatePivotTableResult;
   dispatchCreateCommand(command: unknown): SpreadsheetCreatePivotTableResult;
+  dispatchFieldCommand(command: unknown): SpreadsheetPivotTableFieldCommandResult;
   getActivePivotTableId(): string | null;
   getFieldListReadModel(): SpreadsheetPivotTableFieldListReadModel | null;
   getInsertReadModel(): SpreadsheetPivotTableInsertReadModel;
@@ -165,6 +241,20 @@ interface PivotFieldProfile {
 }
 
 const FIRST_CELL: CellCoord = { row: 0, col: 0 };
+const PIVOT_FIELD_AREAS: readonly SpreadsheetPivotTableFieldArea[] = [
+  "filters",
+  "columns",
+  "rows",
+  "values",
+];
+const PIVOT_AGGREGATIONS: readonly PivotAggregation[] = [
+  "sum",
+  "count",
+  "countNumbers",
+  "average",
+  "min",
+  "max",
+];
 
 export class PivotTableSessionFacet implements SpreadsheetPivotTableSessionApi {
   constructor(private readonly context: PivotTableSessionContext) {}
@@ -266,6 +356,63 @@ export class PivotTableSessionFacet implements SpreadsheetPivotTableSessionApi {
     return this.createFromSelection();
   }
 
+  dispatchFieldCommand(command: unknown): SpreadsheetPivotTableFieldCommandResult {
+    if (!isSpreadsheetPivotTableFieldCommand(command)) {
+      return { ok: false, code: "invalidCommand" };
+    }
+
+    const pivotTable = this.context.engine.getPivotTable(command.pivotTableId);
+    if (!pivotTable) return { ok: false, code: "missingPivotTable" };
+    const source = this.context.engine.getPivotSource(pivotTable.sourceId);
+    if (!source) return { ok: false, code: "invalidSource" };
+
+    let resolved: ResolvedPivotSource;
+    try {
+      resolved = this.context.engine.resolvePivotSource(source);
+    } catch (error) {
+      if (error instanceof PivotSourceResolutionError) {
+        return { ok: false, code: "invalidSource" };
+      }
+      throw error;
+    }
+
+    const profiles = createFieldProfiles(resolved);
+    const transformed = applyPivotTableFieldCommand(
+      pivotTable,
+      profiles,
+      command,
+    );
+    if (!transformed.ok) return transformed;
+    if (!transformed.changed) {
+      return {
+        ok: true,
+        changed: false,
+        pivotTable,
+      };
+    }
+
+    return this.context.withDocumentHistoryResult(
+      (): SpreadsheetPivotTableFieldCommandResult => {
+        const updated = this.context.engine.updatePivotTableDefinition(
+          pivotTable.id,
+          transformed.definition,
+        );
+        return updated.ok
+          ? {
+              ok: true,
+              changed: true,
+              pivotTable: updated.pivotTable,
+            }
+          : {
+              ok: false,
+              code: "updateFailed",
+              error: updated.error,
+            };
+      },
+      (result) => result.ok && result.changed,
+    );
+  }
+
   getActivePivotTableId(): string | null {
     return this.getActiveGeneratedCell()?.pivotTableId ?? null;
   }
@@ -289,38 +436,81 @@ export class PivotTableSessionFacet implements SpreadsheetPivotTableSessionApi {
 
     const profiles = createFieldProfiles(resolved);
     const fieldById = new Map(profiles.map((field) => [field.id, field]));
+    const definition = pivotTable.definition;
     const fieldItem = (
+      area: Exclude<SpreadsheetPivotTableFieldArea, "values">,
       fieldId: string,
-      id: string = fieldId,
-    ): SpreadsheetPivotTableFieldAreaItemReadModel => ({
-      id,
-      fieldId,
-      label: fieldById.get(fieldId)?.name ?? fieldId,
-      kind: "field",
-    });
+      id: string,
+      index: number,
+      itemCount: number,
+    ): SpreadsheetPivotTableFieldAreaItemReadModel =>
+      createFieldAreaItemReadModel({
+        area,
+        definition,
+        fieldId,
+        id,
+        index,
+        itemCount,
+        kind: "field",
+        label: fieldById.get(fieldId)?.name ?? fieldId,
+        pivotTable,
+      });
 
     return {
       pivotTableId: pivotTable.id,
       name: pivotTable.name,
       sourceLabel: formatPivotSourceLabel(source, this.context.engine.getState()),
-      fields: profiles,
+      fields: profiles.map((field) => ({
+        ...field,
+        areas: getPivotFieldAreas(definition, field.id),
+        addCommands: createAddFieldCommandOptions(
+          pivotTable,
+          definition,
+          field.id,
+        ),
+      })),
       areas: {
-        filters: pivotTable.definition.filters.map((filter) =>
-          fieldItem(filter.fieldId, filter.id)
+        filters: definition.filters.map((filter, index) =>
+          fieldItem(
+            "filters",
+            filter.fieldId,
+            filter.id,
+            index,
+            definition.filters.length,
+          )
         ),
-        columns: pivotTable.definition.columnFieldIds.map((fieldId) =>
-          fieldItem(fieldId)
+        columns: definition.columnFieldIds.map((fieldId, index) =>
+          fieldItem(
+            "columns",
+            fieldId,
+            fieldId,
+            index,
+            definition.columnFieldIds.length,
+          )
         ),
-        rows: pivotTable.definition.rowFieldIds.map((fieldId) =>
-          fieldItem(fieldId)
+        rows: definition.rowFieldIds.map((fieldId, index) =>
+          fieldItem(
+            "rows",
+            fieldId,
+            fieldId,
+            index,
+            definition.rowFieldIds.length,
+          )
         ),
-        values: pivotTable.definition.measures.map((measure) => ({
-          id: measure.id,
-          fieldId: measure.sourceFieldId,
-          label: measure.caption,
-          kind: "measure",
-          aggregation: measure.summarizeBy,
-        })),
+        values: definition.measures.map((measure, index) =>
+          createFieldAreaItemReadModel({
+            aggregation: measure.summarizeBy,
+            area: "values",
+            definition,
+            fieldId: measure.sourceFieldId,
+            id: measure.id,
+            index,
+            itemCount: definition.measures.length,
+            kind: "measure",
+            label: measure.caption,
+            pivotTable,
+          })
+        ),
       },
       selectedCell: {
         role: match.cell.role,
@@ -421,6 +611,519 @@ export function isSpreadsheetCreatePivotTableCommand(
     && command.kind === "createPivotTableFromSelection"
     && "destination" in command
     && command.destination === "newSheet";
+}
+
+export function isSpreadsheetPivotTableFieldCommand(
+  command: unknown,
+): command is SpreadsheetPivotTableFieldCommand {
+  if (!command || typeof command !== "object") return false;
+  const candidate = command as Record<string, unknown>;
+  if (
+    typeof candidate.pivotTableId !== "string"
+    || candidate.pivotTableId.length === 0
+    || typeof candidate.kind !== "string"
+  ) {
+    return false;
+  }
+
+  switch (candidate.kind) {
+    case "addPivotTableField":
+      return typeof candidate.fieldId === "string"
+        && isPivotTableFieldArea(candidate.area);
+    case "movePivotTableField":
+      return typeof candidate.itemId === "string"
+        && isPivotTableFieldArea(candidate.fromArea)
+        && isPivotTableFieldArea(candidate.toArea);
+    case "removePivotTableField":
+      return typeof candidate.itemId === "string"
+        && isPivotTableFieldArea(candidate.area);
+    case "reorderPivotTableField":
+      return typeof candidate.itemId === "string"
+        && isPivotTableFieldArea(candidate.area)
+        && typeof candidate.toIndex === "number"
+        && Number.isInteger(candidate.toIndex)
+        && candidate.toIndex >= 0;
+    case "setPivotTableMeasureAggregation":
+      return typeof candidate.measureId === "string"
+        && isPivotAggregation(candidate.aggregation);
+    default:
+      return false;
+  }
+}
+
+interface MutablePivotDefinition {
+  rowFieldIds: string[];
+  columnFieldIds: string[];
+  filters: PivotFilter[];
+  measures: PivotMeasure[];
+}
+
+type PivotFieldCommandTransformation =
+  | {
+      ok: true;
+      changed: boolean;
+      definition: PivotDefinition;
+    }
+  | {
+      ok: false;
+      code: SpreadsheetPivotTableFieldCommandErrorCode;
+    };
+
+interface PivotFieldAreaItemLocation {
+  fieldId: string;
+  index: number;
+}
+
+interface CreateFieldAreaItemReadModelInput {
+  aggregation?: PivotAggregation;
+  area: SpreadsheetPivotTableFieldArea;
+  definition: PivotDefinition;
+  fieldId: string;
+  id: string;
+  index: number;
+  itemCount: number;
+  kind: "field" | "measure";
+  label: string;
+  pivotTable: SpreadsheetPivotTable;
+}
+
+function applyPivotTableFieldCommand(
+  pivotTable: SpreadsheetPivotTable,
+  profiles: readonly PivotFieldProfile[],
+  command: SpreadsheetPivotTableFieldCommand,
+): PivotFieldCommandTransformation {
+  const fieldById = new Map(profiles.map((field) => [field.id, field]));
+  const definition = createMutablePivotDefinition(pivotTable.definition);
+
+  switch (command.kind) {
+    case "addPivotTableField": {
+      const field = fieldById.get(command.fieldId);
+      if (!field) return { ok: false, code: "unknownField" };
+      if (!canAddFieldToArea(definition, field.id, command.area)) {
+        return { ok: false, code: "duplicatePlacement" };
+      }
+      addFieldToArea(definition, pivotTable, field, command.area);
+      return { ok: true, changed: true, definition };
+    }
+    case "movePivotTableField": {
+      const location = findPivotFieldAreaItem(
+        definition,
+        command.fromArea,
+        command.itemId,
+      );
+      if (!location) return { ok: false, code: "missingItem" };
+      const field = fieldById.get(location.fieldId);
+      if (!field) return { ok: false, code: "unknownField" };
+      if (command.fromArea === command.toArea) {
+        return { ok: true, changed: false, definition };
+      }
+      if (command.fromArea === "values" && definition.measures.length === 1) {
+        return { ok: false, code: "minimumMeasure" };
+      }
+
+      removeFieldAreaItem(definition, command.fromArea, location.index);
+      if (!canAddFieldToArea(definition, field.id, command.toArea)) {
+        return { ok: false, code: "duplicatePlacement" };
+      }
+      addFieldToArea(definition, pivotTable, field, command.toArea);
+      return { ok: true, changed: true, definition };
+    }
+    case "removePivotTableField": {
+      const location = findPivotFieldAreaItem(
+        definition,
+        command.area,
+        command.itemId,
+      );
+      if (!location) return { ok: false, code: "missingItem" };
+      if (command.area === "values" && definition.measures.length === 1) {
+        return { ok: false, code: "minimumMeasure" };
+      }
+      removeFieldAreaItem(definition, command.area, location.index);
+      return { ok: true, changed: true, definition };
+    }
+    case "reorderPivotTableField": {
+      const location = findPivotFieldAreaItem(
+        definition,
+        command.area,
+        command.itemId,
+      );
+      if (!location) return { ok: false, code: "missingItem" };
+      const itemCount = getPivotFieldAreaItemCount(definition, command.area);
+      const toIndex = Math.min(command.toIndex, itemCount - 1);
+      if (location.index === toIndex) {
+        return { ok: true, changed: false, definition };
+      }
+      reorderFieldAreaItem(
+        definition,
+        command.area,
+        location.index,
+        toIndex,
+      );
+      return { ok: true, changed: true, definition };
+    }
+    case "setPivotTableMeasureAggregation": {
+      const measureIndex = definition.measures.findIndex(
+        (measure) => measure.id === command.measureId,
+      );
+      if (measureIndex < 0) return { ok: false, code: "missingItem" };
+      const measure = definition.measures[measureIndex]!;
+      const field = fieldById.get(measure.sourceFieldId);
+      if (!field) return { ok: false, code: "unknownField" };
+      if (measure.summarizeBy === command.aggregation) {
+        return { ok: true, changed: false, definition };
+      }
+      definition.measures[measureIndex] = {
+        ...measure,
+        caption: createMeasureCaption(command.aggregation, field.name),
+        summarizeBy: command.aggregation,
+      };
+      return { ok: true, changed: true, definition };
+    }
+  }
+}
+
+function createMutablePivotDefinition(
+  definition: PivotDefinition,
+): MutablePivotDefinition {
+  return {
+    rowFieldIds: [...definition.rowFieldIds],
+    columnFieldIds: [...definition.columnFieldIds],
+    filters: definition.filters.map((filter) => ({
+      ...filter,
+      items: [...filter.items],
+    })),
+    measures: definition.measures.map((measure) => ({ ...measure })),
+  };
+}
+
+function findPivotFieldAreaItem(
+  definition: PivotDefinition,
+  area: SpreadsheetPivotTableFieldArea,
+  itemId: string,
+): PivotFieldAreaItemLocation | null {
+  switch (area) {
+    case "filters": {
+      const index = definition.filters.findIndex((filter) => filter.id === itemId);
+      return index < 0
+        ? null
+        : { fieldId: definition.filters[index]!.fieldId, index };
+    }
+    case "columns": {
+      const index = definition.columnFieldIds.indexOf(itemId);
+      return index < 0 ? null : { fieldId: itemId, index };
+    }
+    case "rows": {
+      const index = definition.rowFieldIds.indexOf(itemId);
+      return index < 0 ? null : { fieldId: itemId, index };
+    }
+    case "values": {
+      const index = definition.measures.findIndex(
+        (measure) => measure.id === itemId,
+      );
+      return index < 0
+        ? null
+        : { fieldId: definition.measures[index]!.sourceFieldId, index };
+    }
+  }
+}
+
+function canAddFieldToArea(
+  definition: PivotDefinition,
+  fieldId: string,
+  area: SpreadsheetPivotTableFieldArea,
+): boolean {
+  switch (area) {
+    case "filters":
+      return !definition.filters.some((filter) => filter.fieldId === fieldId);
+    case "columns":
+    case "rows":
+      return !definition.rowFieldIds.includes(fieldId)
+        && !definition.columnFieldIds.includes(fieldId);
+    case "values":
+      return true;
+  }
+}
+
+function addFieldToArea(
+  definition: MutablePivotDefinition,
+  pivotTable: SpreadsheetPivotTable,
+  field: PivotFieldProfile,
+  area: SpreadsheetPivotTableFieldArea,
+): void {
+  switch (area) {
+    case "filters":
+      definition.filters.push({
+        id: nextPivotFilterId(pivotTable, definition),
+        kind: "items",
+        fieldId: field.id,
+        mode: "exclude",
+        items: [],
+      });
+      return;
+    case "columns":
+      definition.columnFieldIds.push(field.id);
+      return;
+    case "rows":
+      definition.rowFieldIds.push(field.id);
+      return;
+    case "values": {
+      const aggregation: PivotAggregation = field.isNumeric ? "sum" : "count";
+      definition.measures.push({
+        id: nextPivotMeasureId(pivotTable, definition),
+        sourceFieldId: field.id,
+        caption: createMeasureCaption(aggregation, field.name),
+        summarizeBy: aggregation,
+      });
+    }
+  }
+}
+
+function removeFieldAreaItem(
+  definition: MutablePivotDefinition,
+  area: SpreadsheetPivotTableFieldArea,
+  index: number,
+): void {
+  switch (area) {
+    case "filters":
+      definition.filters.splice(index, 1);
+      return;
+    case "columns":
+      definition.columnFieldIds.splice(index, 1);
+      return;
+    case "rows":
+      definition.rowFieldIds.splice(index, 1);
+      return;
+    case "values":
+      definition.measures.splice(index, 1);
+  }
+}
+
+function reorderFieldAreaItem(
+  definition: MutablePivotDefinition,
+  area: SpreadsheetPivotTableFieldArea,
+  fromIndex: number,
+  toIndex: number,
+): void {
+  switch (area) {
+    case "filters": {
+      const [item] = definition.filters.splice(fromIndex, 1);
+      definition.filters.splice(toIndex, 0, item!);
+      return;
+    }
+    case "columns": {
+      const [item] = definition.columnFieldIds.splice(fromIndex, 1);
+      definition.columnFieldIds.splice(toIndex, 0, item!);
+      return;
+    }
+    case "rows": {
+      const [item] = definition.rowFieldIds.splice(fromIndex, 1);
+      definition.rowFieldIds.splice(toIndex, 0, item!);
+      return;
+    }
+    case "values": {
+      const [item] = definition.measures.splice(fromIndex, 1);
+      definition.measures.splice(toIndex, 0, item!);
+    }
+  }
+}
+
+function getPivotFieldAreaItemCount(
+  definition: PivotDefinition,
+  area: SpreadsheetPivotTableFieldArea,
+): number {
+  switch (area) {
+    case "filters":
+      return definition.filters.length;
+    case "columns":
+      return definition.columnFieldIds.length;
+    case "rows":
+      return definition.rowFieldIds.length;
+    case "values":
+      return definition.measures.length;
+  }
+}
+
+function getPivotFieldAreas(
+  definition: PivotDefinition,
+  fieldId: string,
+): SpreadsheetPivotTableFieldArea[] {
+  return PIVOT_FIELD_AREAS.filter((area) => {
+    switch (area) {
+      case "filters":
+        return definition.filters.some((filter) => filter.fieldId === fieldId);
+      case "columns":
+        return definition.columnFieldIds.includes(fieldId);
+      case "rows":
+        return definition.rowFieldIds.includes(fieldId);
+      case "values":
+        return definition.measures.some(
+          (measure) => measure.sourceFieldId === fieldId,
+        );
+    }
+  });
+}
+
+function createAddFieldCommandOptions(
+  pivotTable: SpreadsheetPivotTable,
+  definition: PivotDefinition,
+  fieldId: string,
+): SpreadsheetPivotTableAreaCommandOption[] {
+  return PIVOT_FIELD_AREAS
+    .filter((area) => canAddFieldToArea(definition, fieldId, area))
+    .map((area) => ({
+      area,
+      command: {
+        kind: "addPivotTableField",
+        pivotTableId: pivotTable.id,
+        fieldId,
+        area,
+      },
+    }));
+}
+
+function createFieldAreaItemReadModel({
+  aggregation,
+  area,
+  definition,
+  fieldId,
+  id,
+  index,
+  itemCount,
+  kind,
+  label,
+  pivotTable,
+}: CreateFieldAreaItemReadModelInput): SpreadsheetPivotTableFieldAreaItemReadModel {
+  const canLeaveArea = area !== "values" || definition.measures.length > 1;
+  const definitionWithoutItem = createMutablePivotDefinition(definition);
+  removeFieldAreaItem(definitionWithoutItem, area, index);
+  const moveCommands = canLeaveArea
+    ? PIVOT_FIELD_AREAS
+        .filter((targetArea) => (
+          targetArea !== area
+          && canAddFieldToArea(definitionWithoutItem, fieldId, targetArea)
+        ))
+        .map((targetArea) => ({
+          area: targetArea,
+          command: {
+            kind: "movePivotTableField" as const,
+            pivotTableId: pivotTable.id,
+            itemId: id,
+            fromArea: area,
+            toArea: targetArea,
+          },
+        }))
+    : [];
+
+  return {
+    id,
+    fieldId,
+    label,
+    kind,
+    ...(aggregation ? { aggregation } : {}),
+    moveCommands,
+    ...(canLeaveArea
+      ? {
+          removeCommand: {
+            kind: "removePivotTableField",
+            pivotTableId: pivotTable.id,
+            itemId: id,
+            area,
+          } as const,
+        }
+      : {}),
+    ...(index > 0
+      ? {
+          moveUpCommand: {
+            kind: "reorderPivotTableField",
+            pivotTableId: pivotTable.id,
+            itemId: id,
+            area,
+            toIndex: index - 1,
+          } as const,
+        }
+      : {}),
+    ...(index < itemCount - 1
+      ? {
+          moveDownCommand: {
+            kind: "reorderPivotTableField",
+            pivotTableId: pivotTable.id,
+            itemId: id,
+            area,
+            toIndex: index + 1,
+          } as const,
+        }
+      : {}),
+    ...(kind === "measure"
+      ? {
+          aggregationCommands: PIVOT_AGGREGATIONS.map((nextAggregation) => ({
+            aggregation: nextAggregation,
+            command: {
+              kind: "setPivotTableMeasureAggregation",
+              pivotTableId: pivotTable.id,
+              measureId: id,
+              aggregation: nextAggregation,
+            },
+          })),
+        }
+      : {}),
+  };
+}
+
+function nextPivotFilterId(
+  pivotTable: SpreadsheetPivotTable,
+  definition: PivotDefinition,
+): string {
+  let index = 1;
+  while (
+    definition.filters.some(
+      (filter) => filter.id === `${pivotTable.id}:filter:${index}`,
+    )
+  ) {
+    index += 1;
+  }
+  return `${pivotTable.id}:filter:${index}`;
+}
+
+function nextPivotMeasureId(
+  pivotTable: SpreadsheetPivotTable,
+  definition: PivotDefinition,
+): string {
+  let index = 1;
+  while (
+    definition.measures.some(
+      (measure) => measure.id === `${pivotTable.sourceId}:measure:${index}`,
+    )
+  ) {
+    index += 1;
+  }
+  return `${pivotTable.sourceId}:measure:${index}`;
+}
+
+function createMeasureCaption(
+  aggregation: PivotAggregation,
+  fieldName: string,
+): string {
+  const prefix: Record<PivotAggregation, string> = {
+    sum: "Sum",
+    count: "Count",
+    countNumbers: "Count Numbers",
+    average: "Average",
+    min: "Min",
+    max: "Max",
+  };
+  return `${prefix[aggregation]} of ${fieldName}`;
+}
+
+function isPivotTableFieldArea(
+  value: unknown,
+): value is SpreadsheetPivotTableFieldArea {
+  return typeof value === "string"
+    && PIVOT_FIELD_AREAS.includes(value as SpreadsheetPivotTableFieldArea);
+}
+
+function isPivotAggregation(value: unknown): value is PivotAggregation {
+  return typeof value === "string"
+    && PIVOT_AGGREGATIONS.includes(value as PivotAggregation);
 }
 
 function createFieldProfiles(

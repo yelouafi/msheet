@@ -129,11 +129,31 @@ export type UiMessageKey =
   | "pivotTable.area.columns"
   | "pivotTable.area.rows"
   | "pivotTable.area.values"
+  | "pivotTable.addTo"
+  | "pivotTable.addField"
+  | "pivotTable.moveTo"
+  | "pivotTable.moveField"
+  | "pivotTable.remove"
+  | "pivotTable.removeField"
+  | "pivotTable.moveUp"
+  | "pivotTable.moveDown"
+  | "pivotTable.moveFieldUp"
+  | "pivotTable.moveFieldDown"
+  | "pivotTable.summarizeField"
+  | "pivotTable.aggregation.sum"
+  | "pivotTable.aggregation.count"
+  | "pivotTable.aggregation.countNumbers"
+  | "pivotTable.aggregation.average"
+  | "pivotTable.aggregation.min"
+  | "pivotTable.aggregation.max"
   | "pivotTable.error.editing"
   | "pivotTable.error.invalidSelection"
   | "pivotTable.error.emptySource"
   | "pivotTable.error.invalidSource"
   | "pivotTable.error.creationFailed"
+  | "pivotTable.error.minimumMeasure"
+  | "pivotTable.error.duplicatePlacement"
+  | "pivotTable.error.fieldUpdateFailed"
   | "toolbar.undo"
   | "toolbar.redo"
   | "toolbar.copy"
@@ -886,11 +906,31 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "pivotTable.area.columns": "Columns",
     "pivotTable.area.rows": "Rows",
     "pivotTable.area.values": "Values",
+    "pivotTable.addTo": "Add to…",
+    "pivotTable.addField": "Add {{label}} to the PivotTable",
+    "pivotTable.moveTo": "Move to…",
+    "pivotTable.moveField": "Move {{label}} to another area",
+    "pivotTable.remove": "Remove",
+    "pivotTable.removeField": "Remove {{label}}",
+    "pivotTable.moveUp": "Move up",
+    "pivotTable.moveDown": "Move down",
+    "pivotTable.moveFieldUp": "Move {{label}} up",
+    "pivotTable.moveFieldDown": "Move {{label}} down",
+    "pivotTable.summarizeField": "Summarize {{label}} by",
+    "pivotTable.aggregation.sum": "Sum",
+    "pivotTable.aggregation.count": "Count",
+    "pivotTable.aggregation.countNumbers": "Count Numbers",
+    "pivotTable.aggregation.average": "Average",
+    "pivotTable.aggregation.min": "Minimum",
+    "pivotTable.aggregation.max": "Maximum",
     "pivotTable.error.editing": "Finish editing the current cell before creating a PivotTable.",
     "pivotTable.error.invalidSelection": "Select one continuous table or range.",
     "pivotTable.error.emptySource": "The selected source has no data rows.",
     "pivotTable.error.invalidSource": "The selected source needs valid, unique column headers.",
     "pivotTable.error.creationFailed": "The PivotTable could not be created at its destination.",
+    "pivotTable.error.minimumMeasure": "A PivotTable must keep at least one value.",
+    "pivotTable.error.duplicatePlacement": "That field is already in the selected area.",
+    "pivotTable.error.fieldUpdateFailed": "The PivotTable field layout could not be updated.",
     "toolbar.undo": "Undo",
     "toolbar.redo": "Redo",
     "toolbar.copy": "Copy",
@@ -1640,11 +1680,31 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "pivotTable.area.columns": "Colonnes",
     "pivotTable.area.rows": "Lignes",
     "pivotTable.area.values": "Valeurs",
+    "pivotTable.addTo": "Ajouter à…",
+    "pivotTable.addField": "Ajouter {{label}} au tableau croisé dynamique",
+    "pivotTable.moveTo": "Déplacer vers…",
+    "pivotTable.moveField": "Déplacer {{label}} vers une autre zone",
+    "pivotTable.remove": "Supprimer",
+    "pivotTable.removeField": "Supprimer {{label}}",
+    "pivotTable.moveUp": "Monter",
+    "pivotTable.moveDown": "Descendre",
+    "pivotTable.moveFieldUp": "Monter {{label}}",
+    "pivotTable.moveFieldDown": "Descendre {{label}}",
+    "pivotTable.summarizeField": "Synthétiser {{label}} par",
+    "pivotTable.aggregation.sum": "Somme",
+    "pivotTable.aggregation.count": "Nombre",
+    "pivotTable.aggregation.countNumbers": "Nombre de valeurs numériques",
+    "pivotTable.aggregation.average": "Moyenne",
+    "pivotTable.aggregation.min": "Minimum",
+    "pivotTable.aggregation.max": "Maximum",
     "pivotTable.error.editing": "Terminez la modification de la cellule avant de créer un tableau croisé dynamique.",
     "pivotTable.error.invalidSelection": "Sélectionnez un seul tableau ou une seule plage continue.",
     "pivotTable.error.emptySource": "La source sélectionnée ne contient aucune ligne de données.",
     "pivotTable.error.invalidSource": "La source sélectionnée doit avoir des en-têtes de colonne valides et uniques.",
     "pivotTable.error.creationFailed": "Le tableau croisé dynamique n'a pas pu être créé à sa destination.",
+    "pivotTable.error.minimumMeasure": "Un tableau croisé dynamique doit conserver au moins une valeur.",
+    "pivotTable.error.duplicatePlacement": "Ce champ se trouve déjà dans la zone sélectionnée.",
+    "pivotTable.error.fieldUpdateFailed": "La disposition des champs du tableau croisé dynamique n'a pas pu être mise à jour.",
     "toolbar.undo": "Annuler",
     "toolbar.redo": "Rétablir",
     "toolbar.copy": "Copier",

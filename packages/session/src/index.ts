@@ -68,8 +68,13 @@ export type {
 export type {
   SpreadsheetCreatePivotTableCommand,
   SpreadsheetCreatePivotTableResult,
+  SpreadsheetPivotTableAggregationCommandOption,
+  SpreadsheetPivotTableAreaCommandOption,
   SpreadsheetPivotTableFieldArea,
   SpreadsheetPivotTableFieldAreaItemReadModel,
+  SpreadsheetPivotTableFieldCommand,
+  SpreadsheetPivotTableFieldCommandErrorCode,
+  SpreadsheetPivotTableFieldCommandResult,
   SpreadsheetPivotTableFieldListReadModel,
   SpreadsheetPivotTableFieldReadModel,
   SpreadsheetPivotTableInsertErrorCode,
