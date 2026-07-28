@@ -2238,6 +2238,95 @@ test("creates a PivotTable and exposes its field list in a real browser", async 
       })()`,
       "true",
     );
+
+    await view.evaluate(`(async () => {
+      const runtime = await import('/src/store/spreadsheet-runtime.ts');
+      const sourceSheetId = runtime.getSpreadsheetRuntime()
+        .engine.getState().sheetOrder[0];
+      runtime.getSpreadsheetRuntime()
+        .engine.setCellInput(sourceSheetId, 1, 2, '40');
+    })()`);
+    await waitForExpression(
+      view,
+      `(async () => {
+        const { getActiveSheet, getCellData } = await import('/src/test-utils/spreadsheet-test-commands.ts');
+        const sheet = getActiveSheet();
+        const value = getCellData(sheet.id, 2, 2)?.value;
+        return value && typeof value === 'object' && 'value' in value
+          ? String(value.value)
+          : String(value ?? '');
+      })()`,
+      "20",
+    );
+
+    await view.click('[data-testid="pivot-table-command-trigger"]');
+    await waitForExpression(
+      view,
+      `String(!!document.querySelector('[data-testid="pivot-table-command-menu"]'))`,
+      "true",
+    );
+    await view.click('[data-testid="pivot-table-refresh"]');
+    await waitForExpression(
+      view,
+      `(async () => {
+        const { getActiveSheet, getCellData } = await import('/src/test-utils/spreadsheet-test-commands.ts');
+        const sheet = getActiveSheet();
+        const value = getCellData(sheet.id, 2, 2)?.value;
+        return value && typeof value === 'object' && 'value' in value
+          ? String(value.value)
+          : String(value ?? '');
+      })()`,
+      "40",
+    );
+
+    await view.evaluate(`window.confirm = () => true`);
+    await view.click('[data-testid="pivot-table-command-trigger"]');
+    await view.click('[data-testid="pivot-table-delete"]');
+    await waitForExpression(
+      view,
+      `(async () => {
+        const runtime = await import('/src/store/spreadsheet-runtime.ts');
+        const engine = runtime.getSpreadsheetRuntime().engine;
+        return JSON.stringify({
+          panel: !!document.querySelector('[data-testid="pivot-table-field-list"]'),
+          pivotTables: Object.keys(engine.getPivotTables()).length,
+          sources: Object.keys(engine.getPivotSources()).length,
+        });
+      })()`,
+      JSON.stringify({ panel: false, pivotTables: 0, sources: 0 }),
+    );
+
+    await view.evaluate(`(async () => {
+      const binding = await import('/src/store/spreadsheet-session-runtime-binding.ts');
+      binding.getSpreadsheetSessionRuntimeBinding().session.undo();
+    })()`);
+    await waitForExpression(
+      view,
+      `String(!!document.querySelector('[data-testid="pivot-table-field-list"]'))`,
+      "true",
+    );
+    await waitForExpression(
+      view,
+      `(async () => {
+        const { getActiveSheet, getCellData } = await import('/src/test-utils/spreadsheet-test-commands.ts');
+        const sheet = getActiveSheet();
+        const value = getCellData(sheet.id, 2, 2)?.value;
+        return value && typeof value === 'object' && 'value' in value
+          ? String(value.value)
+          : String(value ?? '');
+      })()`,
+      "40",
+    );
+
+    await view.evaluate(`(async () => {
+      const binding = await import('/src/store/spreadsheet-session-runtime-binding.ts');
+      binding.getSpreadsheetSessionRuntimeBinding().session.redo();
+    })()`);
+    await waitForExpression(
+      view,
+      `String(!!document.querySelector('[data-testid="pivot-table-field-list"]'))`,
+      "false",
+    );
   } catch (error) {
     const screenshotPath = await captureFailure(view, "webview-pivot-table-failure");
     throw new Error(

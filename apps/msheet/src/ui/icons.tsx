@@ -23,6 +23,7 @@ import {
   IconColumns,
   IconCopy,
   IconCut,
+  IconDotsVertical,
   IconEraser,
   IconEye,
   IconEyeOff,
@@ -40,6 +41,7 @@ import {
   IconRowInsertBottom,
   IconRowInsertTop,
   IconRowRemove,
+  IconRefresh,
   IconSearch,
   IconSettings,
   IconSortAZ,
@@ -309,6 +311,14 @@ export function AddIcon({ className = "" }: { className?: string } = {}) {
 
 export function DeleteIcon({ className = "" }: { className?: string } = {}) {
   return <TablerToolbarIcon icon={IconTrash} size={COMPACT_ICON_SIZE} stroke={COMPACT_ICON_STROKE} className={className} />;
+}
+
+export function MoreIcon({ className = "" }: { className?: string } = {}) {
+  return <TablerToolbarIcon icon={IconDotsVertical} size={COMPACT_ICON_SIZE} stroke={COMPACT_ICON_STROKE} className={className} />;
+}
+
+export function RefreshIcon({ className = "" }: { className?: string } = {}) {
+  return <TablerToolbarIcon icon={IconRefresh} size={COMPACT_ICON_SIZE} stroke={COMPACT_ICON_STROKE} className={className} />;
 }
 
 export function MoveUpIcon({ className = "" }: { className?: string } = {}) {

@@ -158,6 +158,10 @@ export type UiMessageKey =
   | "pivotTable.filterClear"
   | "pivotTable.filterCancel"
   | "pivotTable.filterApply"
+  | "pivotTable.commands"
+  | "pivotTable.refresh"
+  | "pivotTable.delete"
+  | "pivotTable.deleteConfirm"
   | "pivotTable.error.editing"
   | "pivotTable.error.invalidSelection"
   | "pivotTable.error.emptySource"
@@ -165,6 +169,8 @@ export type UiMessageKey =
   | "pivotTable.error.creationFailed"
   | "pivotTable.error.minimumMeasure"
   | "pivotTable.error.duplicatePlacement"
+  | "pivotTable.error.refreshFailed"
+  | "pivotTable.error.deleteFailed"
   | "pivotTable.error.fieldUpdateFailed"
   | "toolbar.undo"
   | "toolbar.redo"
@@ -947,6 +953,10 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "pivotTable.filterClear": "Clear filter",
     "pivotTable.filterCancel": "Cancel",
     "pivotTable.filterApply": "Apply",
+    "pivotTable.commands": "PivotTable actions",
+    "pivotTable.refresh": "Refresh",
+    "pivotTable.delete": "Delete PivotTable",
+    "pivotTable.deleteConfirm": "Delete \"{{name}}\"? You can undo this action.",
     "pivotTable.error.editing": "Finish editing the current cell before creating a PivotTable.",
     "pivotTable.error.invalidSelection": "Select one continuous table or range.",
     "pivotTable.error.emptySource": "The selected source has no data rows.",
@@ -954,6 +964,8 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "pivotTable.error.creationFailed": "The PivotTable could not be created at its destination.",
     "pivotTable.error.minimumMeasure": "A PivotTable must keep at least one value.",
     "pivotTable.error.duplicatePlacement": "That field is already in the selected area.",
+    "pivotTable.error.refreshFailed": "The PivotTable could not be refreshed. The previous report was kept.",
+    "pivotTable.error.deleteFailed": "The PivotTable could not be deleted.",
     "pivotTable.error.fieldUpdateFailed": "The PivotTable field layout could not be updated.",
     "toolbar.undo": "Undo",
     "toolbar.redo": "Redo",
@@ -1733,6 +1745,10 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "pivotTable.filterClear": "Effacer le filtre",
     "pivotTable.filterCancel": "Annuler",
     "pivotTable.filterApply": "Appliquer",
+    "pivotTable.commands": "Actions du tableau croisé dynamique",
+    "pivotTable.refresh": "Actualiser",
+    "pivotTable.delete": "Supprimer le tableau croisé dynamique",
+    "pivotTable.deleteConfirm": "Supprimer « {{name}} » ? Vous pouvez annuler cette action.",
     "pivotTable.error.editing": "Terminez la modification de la cellule avant de créer un tableau croisé dynamique.",
     "pivotTable.error.invalidSelection": "Sélectionnez un seul tableau ou une seule plage continue.",
     "pivotTable.error.emptySource": "La source sélectionnée ne contient aucune ligne de données.",
@@ -1740,6 +1756,8 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "pivotTable.error.creationFailed": "Le tableau croisé dynamique n'a pas pu être créé à sa destination.",
     "pivotTable.error.minimumMeasure": "Un tableau croisé dynamique doit conserver au moins une valeur.",
     "pivotTable.error.duplicatePlacement": "Ce champ se trouve déjà dans la zone sélectionnée.",
+    "pivotTable.error.refreshFailed": "Le tableau croisé dynamique n'a pas pu être actualisé. Le rapport précédent a été conservé.",
+    "pivotTable.error.deleteFailed": "Le tableau croisé dynamique n'a pas pu être supprimé.",
     "pivotTable.error.fieldUpdateFailed": "La disposition des champs du tableau croisé dynamique n'a pas pu être mise à jour.",
     "toolbar.undo": "Annuler",
     "toolbar.redo": "Rétablir",

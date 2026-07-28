@@ -8,6 +8,7 @@ import { Spreadsheet } from "../Spreadsheet";
 import { ConditionalFormatPanel } from "../ConditionalFormatPanel";
 import { startEditing as startEditingFromUi } from "../spreadsheet-editor-actions";
 import { initializeSpreadsheetStore, resetSpreadsheetStore } from "../../store/spreadsheet-store";
+import { getSpreadsheetRuntime } from "../../store/spreadsheet-runtime";
 import { getSpreadsheetStoreDebugSnapshot } from "../../../tests/spreadsheet-store-debug";
 import {
   addConditionalFormatRule,
@@ -30,6 +31,7 @@ import {
   getClipboardPayload,
   hideColumns,
   hideRows,
+  redo,
   undo,
   setActiveCell,
   setCellInput,
@@ -1138,6 +1140,7 @@ describe("Spreadsheet DOM interactions", () => {
     });
     mockGridLayout();
     const { container } = render(<Spreadsheet />);
+    const sourceSheet = getActiveSheet();
 
     act(() => {
       [
@@ -1197,6 +1200,27 @@ describe("Spreadsheet DOM interactions", () => {
     expect(
       within(fieldList).getByRole("heading", { name: "Columns" }),
     ).toBeTruthy();
+
+    act(() => {
+      getSpreadsheetRuntime().engine.setCellInput(sourceSheet.id, 1, 2, "25");
+    });
+    expect(
+      unwrapCellValue(getCellData(destinationSheet.id, 1, 2)?.value ?? null),
+    ).toBe(20);
+    await user.click(
+      within(fieldList).getByRole("button", { name: "PivotTable actions" }),
+    );
+    await user.click(
+      within(document.body).getByRole("menuitem", { name: "Refresh" }),
+    );
+    await waitFor(() => {
+      expect(
+        unwrapCellValue(getCellData(destinationSheet.id, 1, 2)?.value ?? null),
+      ).toBe(25);
+      expect(
+        within(document.body).queryByTestId("pivot-table-command-menu"),
+      ).toBeNull();
+    });
 
     await user.selectOptions(
       within(fieldList).getByRole("combobox", {
@@ -1314,6 +1338,43 @@ describe("Spreadsheet DOM interactions", () => {
           name: "Remove Average of Sales",
         }) as HTMLButtonElement).disabled,
       ).toBe(true);
+    });
+
+    const confirmDelete = vi.spyOn(window, "confirm").mockReturnValue(true);
+    await user.click(
+      within(fieldList).getByRole("button", { name: "PivotTable actions" }),
+    );
+    await user.click(
+      within(document.body).getByRole("menuitem", {
+        name: "Delete PivotTable",
+      }),
+    );
+    expect(confirmDelete).toHaveBeenCalledWith(
+      "Delete \"PivotTable1\"? You can undo this action.",
+    );
+    await waitFor(() => {
+      expect(
+        within(container).queryByTestId("pivot-table-field-list"),
+      ).toBeNull();
+      expect(getCellData(destinationSheet.id, 0, 0)).toBeUndefined();
+    });
+
+    act(() => undo());
+    await waitFor(() => {
+      expect(
+        within(container).getByTestId("pivot-table-field-list"),
+      ).toBeTruthy();
+      expect(
+        unwrapCellValue(getCellData(destinationSheet.id, 2, 1)?.value ?? null),
+      ).toBe(25);
+    });
+
+    act(() => redo());
+    await waitFor(() => {
+      expect(
+        within(container).queryByTestId("pivot-table-field-list"),
+      ).toBeNull();
+      expect(getCellData(destinationSheet.id, 0, 0)).toBeUndefined();
     });
   });
 

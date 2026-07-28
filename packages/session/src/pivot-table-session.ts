@@ -136,6 +136,14 @@ export interface SpreadsheetPivotTableFieldListReadModel {
   pivotTableId: string;
   name: string;
   sourceLabel: string;
+  refreshCommand: Extract<
+    SpreadsheetPivotTableCommand,
+    { kind: "refreshPivotTable" }
+  >;
+  deleteCommand: Extract<
+    SpreadsheetPivotTableCommand,
+    { kind: "deletePivotTable" }
+  >;
   fields: readonly SpreadsheetPivotTableFieldReadModel[];
   areas: {
     filters: readonly SpreadsheetPivotTableFieldAreaItemReadModel[];
@@ -149,6 +157,34 @@ export interface SpreadsheetPivotTableFieldListReadModel {
     measureId?: string;
   };
 }
+
+export type SpreadsheetPivotTableCommand =
+  | {
+      kind: "refreshPivotTable";
+      pivotTableId: string;
+    }
+  | {
+      kind: "deletePivotTable";
+      pivotTableId: string;
+    };
+
+export type SpreadsheetPivotTableCommandErrorCode =
+  | "invalidCommand"
+  | "missingPivotTable"
+  | "refreshFailed"
+  | "deleteFailed";
+
+export type SpreadsheetPivotTableCommandResult =
+  | {
+      ok: true;
+      changed: true;
+      pivotTableId: string;
+    }
+  | {
+      ok: false;
+      code: SpreadsheetPivotTableCommandErrorCode;
+      error?: PivotRefreshError;
+    };
 
 export type SpreadsheetPivotTableFieldCommand =
   | {
@@ -252,6 +288,7 @@ export interface PivotTableSessionContext
 
 export interface SpreadsheetPivotTableSessionApi {
   createFromSelection(): SpreadsheetCreatePivotTableResult;
+  dispatchCommand(command: unknown): SpreadsheetPivotTableCommandResult;
   dispatchCreateCommand(command: unknown): SpreadsheetCreatePivotTableResult;
   dispatchFieldCommand(command: unknown): SpreadsheetPivotTableFieldCommandResult;
   getActivePivotTableId(): string | null;
@@ -399,6 +436,45 @@ export class PivotTableSessionFacet implements SpreadsheetPivotTableSessionApi {
     return this.createFromSelection();
   }
 
+  dispatchCommand(command: unknown): SpreadsheetPivotTableCommandResult {
+    if (!isSpreadsheetPivotTableCommand(command)) {
+      return { ok: false, code: "invalidCommand" };
+    }
+
+    const pivotTable = this.context.engine.getPivotTable(command.pivotTableId);
+    if (!pivotTable) return { ok: false, code: "missingPivotTable" };
+
+    if (command.kind === "refreshPivotTable") {
+      const refreshed = this.context.engine.refreshPivotTable(pivotTable.id);
+      return refreshed.ok
+        ? {
+            ok: true,
+            changed: true,
+            pivotTableId: pivotTable.id,
+          }
+        : {
+            ok: false,
+            code: "refreshFailed",
+            error: refreshed.error,
+          };
+    }
+
+    return this.context.withDocumentHistoryResult(
+      (): SpreadsheetPivotTableCommandResult => {
+        if (!this.context.engine.removePivotTable(pivotTable.id)) {
+          return { ok: false, code: "deleteFailed" };
+        }
+        this.context.engine.removePivotSource(pivotTable.sourceId);
+        return {
+          ok: true,
+          changed: true,
+          pivotTableId: pivotTable.id,
+        };
+      },
+      (result) => result.ok,
+    );
+  }
+
   dispatchFieldCommand(command: unknown): SpreadsheetPivotTableFieldCommandResult {
     if (!isSpreadsheetPivotTableFieldCommand(command)) {
       return { ok: false, code: "invalidCommand" };
@@ -514,6 +590,14 @@ export class PivotTableSessionFacet implements SpreadsheetPivotTableSessionApi {
       pivotTableId: pivotTable.id,
       name: pivotTable.name,
       sourceLabel: formatPivotSourceLabel(source, this.context.engine.getState()),
+      refreshCommand: {
+        kind: "refreshPivotTable",
+        pivotTableId: pivotTable.id,
+      },
+      deleteCommand: {
+        kind: "deletePivotTable",
+        pivotTableId: pivotTable.id,
+      },
       fields: profiles.map((field) => ({
         ...field,
         areas: getPivotFieldAreas(definition, field.id),
@@ -666,6 +750,19 @@ export function isSpreadsheetCreatePivotTableCommand(
     && command.kind === "createPivotTableFromSelection"
     && "destination" in command
     && command.destination === "newSheet";
+}
+
+export function isSpreadsheetPivotTableCommand(
+  command: unknown,
+): command is SpreadsheetPivotTableCommand {
+  if (!command || typeof command !== "object") return false;
+  const candidate = command as Record<string, unknown>;
+  return typeof candidate.pivotTableId === "string"
+    && candidate.pivotTableId.length > 0
+    && (
+      candidate.kind === "refreshPivotTable"
+      || candidate.kind === "deletePivotTable"
+    );
 }
 
 export function isSpreadsheetPivotTableFieldCommand(

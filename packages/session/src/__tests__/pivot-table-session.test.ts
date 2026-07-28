@@ -205,6 +205,102 @@ describe("PivotTableSessionFacet", () => {
     expect(engine.getState().sheetOrder).toContain(destinationSheetId);
   });
 
+  it("refreshes retained results and deletes PivotTables through contextual commands", () => {
+    const created = session.pivotTables.createFromSelection();
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+    const destinationSheetId = created.pivotTable.sheetId;
+
+    let model = session.pivotTables.getFieldListReadModel()!;
+    expect(model.refreshCommand).toEqual({
+      kind: "refreshPivotTable",
+      pivotTableId: created.pivotTable.id,
+    });
+    expect(model.deleteCommand).toEqual({
+      kind: "deletePivotTable",
+      pivotTableId: created.pivotTable.id,
+    });
+
+    engine.setCellInput(sourceSheetId, 1, 2, "25");
+    expect(cellValue(engine, destinationSheetId, 1, 2)).toBe(20);
+    const historyLengthBeforeRefresh = session.getState().undoStack.length;
+    expect(session.pivotTables.dispatchCommand(model.refreshCommand)).toEqual({
+      ok: true,
+      changed: true,
+      pivotTableId: created.pivotTable.id,
+    });
+    expect(cellValue(engine, destinationSheetId, 1, 2)).toBe(25);
+    expect(engine.getPivotTable(created.pivotTable.id)).toMatchObject({
+      resultRevision: 2,
+    });
+    expect(engine.getPivotSource(created.source.id)).toMatchObject({
+      revision: 2,
+    });
+    expect(session.getState().undoStack).toHaveLength(historyLengthBeforeRefresh);
+
+    expect(session.pivotTables.dispatchCommand({ kind: "nope" })).toEqual({
+      ok: false,
+      code: "invalidCommand",
+    });
+
+    model = session.pivotTables.getFieldListReadModel()!;
+    expect(session.pivotTables.dispatchCommand(model.deleteCommand)).toEqual({
+      ok: true,
+      changed: true,
+      pivotTableId: created.pivotTable.id,
+    });
+    expect(engine.getPivotTable(created.pivotTable.id)).toBeUndefined();
+    expect(engine.getPivotSource(created.source.id)).toBeUndefined();
+    expect(session.pivotTables.getFieldListReadModel()).toBeNull();
+
+    session.undo();
+    expect(engine.getPivotTable(created.pivotTable.id)).toMatchObject({
+      resultRevision: 2,
+    });
+    expect(engine.getPivotSource(created.source.id)).toMatchObject({
+      revision: 2,
+    });
+    expect(cellValue(engine, destinationSheetId, 1, 2)).toBe(25);
+    expect(session.pivotTables.getFieldListReadModel()).not.toBeNull();
+
+    session.redo();
+    expect(engine.getPivotTable(created.pivotTable.id)).toBeUndefined();
+    expect(engine.getPivotSource(created.source.id)).toBeUndefined();
+    expect(
+      session.pivotTables.dispatchCommand(model.deleteCommand),
+    ).toEqual({
+      ok: false,
+      code: "missingPivotTable",
+    });
+  });
+
+  it("retains the previous report when a contextual refresh fails", () => {
+    engine.setCellInput(sourceSheetId, 2, 0, "East");
+    const created = session.pivotTables.createFromSelection();
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+    const destinationSheetId = created.pivotTable.sheetId;
+
+    expect(cellValue(engine, destinationSheetId, 1, 1)).toBe(5);
+    engine.setCellInput(destinationSheetId, 3, 0, "blocker");
+    engine.setCellInput(sourceSheetId, 2, 0, "West");
+
+    const model = session.pivotTables.getFieldListReadModel()!;
+    expect(session.pivotTables.dispatchCommand(model.refreshCommand))
+      .toMatchObject({
+        ok: false,
+        code: "refreshFailed",
+        error: { code: "collision" },
+      });
+    expect(engine.getPivotTable(created.pivotTable.id)).toMatchObject({
+      resultRevision: 1,
+    });
+    expect(cellValue(engine, destinationSheetId, 1, 0)).toBe("East");
+    expect(cellValue(engine, destinationSheetId, 1, 1)).toBe(5);
+    expect(cellValue(engine, destinationSheetId, 3, 0)).toBe("blocker");
+    expect(session.getState().undoStack).toHaveLength(1);
+  });
+
   it("moves, reorders, removes, and aggregates fields through undoable session commands", () => {
     const created = session.pivotTables.createFromSelection();
     expect(created.ok).toBe(true);

@@ -481,7 +481,16 @@ Implemented in Slice 2C on 2026-07-28:
 - Kept search, open-menu state, and draft checkbox selection app-side while leaving filter meaning and mutations in the session.
 - Added focused session, DOM, and Bun.WebView coverage for member selection, filtering, clearing, report updates, and undo/redo.
 
-Slices 2A through 2C intentionally limit placement to a new worksheet. Existing-sheet placement, measure captions, and the remaining contextual PivotTable commands remain for the next slices.
+Implemented in Slice 2D on 2026-07-29:
+
+- Added session-owned contextual Refresh and Delete command descriptors to the active PivotTable field-list read model.
+- Added manual Refresh over the workbook's atomic refresh primitive, preserving the prior report and surfacing a panel error when recomputation or placement fails.
+- Kept Refresh out of the undo stack because it recomputes derived output rather than changing authoring state.
+- Added undoable Delete with cleanup of an unshared PivotTable source and full restoration on undo.
+- Added a compact localized header menu with refresh, confirmed deletion, outside-click dismissal, and Escape handling.
+- Added focused session, DOM, and Bun.WebView coverage for stale results, successful and failed refresh, deletion, source cleanup, undo, and redo.
+
+Slices 2A through 2D intentionally limit placement to a new worksheet. Existing-sheet placement, measure captions, Change Data Source, and Move PivotTable remain for the next slices.
 
 Ship the first complete authoring loop over local worksheet data.
 

@@ -5,6 +5,8 @@ import {
 import type {
   SpreadsheetCreatePivotTableCommand,
   SpreadsheetCreatePivotTableResult,
+  SpreadsheetPivotTableCommand,
+  SpreadsheetPivotTableCommandResult,
   SpreadsheetPivotTableFieldCommand,
   SpreadsheetPivotTableFieldCommandResult,
   SpreadsheetPivotTableFieldListReadModel,
@@ -28,6 +30,9 @@ export interface PivotTableInsertModel {
 }
 
 export interface PivotTableFieldListActions {
+  dispatchCommand(
+    command: SpreadsheetPivotTableCommand,
+  ): SpreadsheetPivotTableCommandResult;
   dispatchFieldCommand(
     command: SpreadsheetPivotTableFieldCommand,
   ): SpreadsheetPivotTableFieldCommandResult;
@@ -69,9 +74,15 @@ export function usePivotTableFieldListModel(): PivotTableFieldListModel {
       getSession().pivotTables.dispatchFieldCommand(command),
     [],
   );
+  const dispatchCommand = useCallback(
+    (command: SpreadsheetPivotTableCommand) =>
+      getSession().pivotTables.dispatchCommand(command),
+    [],
+  );
   const actions = useMemo<PivotTableFieldListActions>(() => ({
+    dispatchCommand,
     dispatchFieldCommand,
-  }), [dispatchFieldCommand]);
+  }), [dispatchCommand, dispatchFieldCommand]);
 
   return { actions, viewModel };
 }

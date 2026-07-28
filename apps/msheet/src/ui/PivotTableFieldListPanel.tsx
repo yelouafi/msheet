@@ -1,11 +1,14 @@
 import { useState } from "react";
 import type {
+  SpreadsheetPivotTableCommand,
+  SpreadsheetPivotTableCommandErrorCode,
   SpreadsheetPivotTableFieldArea,
   SpreadsheetPivotTableFieldAreaItemReadModel,
   SpreadsheetPivotTableFieldCommand,
   SpreadsheetPivotTableFieldCommandErrorCode,
 } from "./spreadsheet-ui-session";
-import { FilterIcon } from "./icons";
+import { FilterIcon, MoreIcon } from "./icons";
+import { PivotTableCommandMenu } from "./PivotTableCommandMenu";
 import { PivotTableFilterMenu } from "./PivotTableFilterMenu";
 import { usePivotTableFieldListModel } from "./use-pivot-table-model";
 import { useUiStrings } from "./ui-i18n";
@@ -177,8 +180,10 @@ function FieldArea({
   );
 }
 
-function getFieldCommandErrorMessage(
-  code: SpreadsheetPivotTableFieldCommandErrorCode,
+function getPivotTableCommandErrorMessage(
+  code:
+    | SpreadsheetPivotTableCommandErrorCode
+    | SpreadsheetPivotTableFieldCommandErrorCode,
   t: ReturnType<typeof useUiStrings>["t"],
 ): string {
   switch (code) {
@@ -186,6 +191,10 @@ function getFieldCommandErrorMessage(
       return t("pivotTable.error.minimumMeasure");
     case "duplicatePlacement":
       return t("pivotTable.error.duplicatePlacement");
+    case "refreshFailed":
+      return t("pivotTable.error.refreshFailed");
+    case "deleteFailed":
+      return t("pivotTable.error.deleteFailed");
     default:
       return t("pivotTable.error.fieldUpdateFailed");
   }
@@ -195,7 +204,12 @@ export function PivotTableFieldListPanel() {
   const { t } = useUiStrings();
   const { actions, viewModel } = usePivotTableFieldListModel();
   const [errorCode, setErrorCode] =
-    useState<SpreadsheetPivotTableFieldCommandErrorCode | null>(null);
+    useState<
+      | SpreadsheetPivotTableCommandErrorCode
+      | SpreadsheetPivotTableFieldCommandErrorCode
+      | null
+    >(null);
+  const [commandMenuAnchor, setCommandMenuAnchor] = useState<DOMRect | null>(null);
   const [openFilter, setOpenFilter] = useState<{
     itemId: string;
     anchorRect: DOMRect;
@@ -204,6 +218,10 @@ export function PivotTableFieldListPanel() {
 
   const dispatchCommand = (command: SpreadsheetPivotTableFieldCommand) => {
     const result = actions.dispatchFieldCommand(command);
+    setErrorCode(result.ok ? null : result.code);
+  };
+  const dispatchPivotTableCommand = (command: SpreadsheetPivotTableCommand) => {
+    const result = actions.dispatchCommand(command);
     setErrorCode(result.ok ? null : result.code);
   };
   const openFilterItem = openFilter
@@ -217,13 +235,31 @@ export function PivotTableFieldListPanel() {
       data-testid="pivot-table-field-list"
       className="relative flex w-[360px] shrink-0 flex-col border-l border-gray-300 bg-white"
     >
-      <div className="border-b border-gray-200 px-3 py-2.5">
-        <h2 className="text-[15px] font-semibold text-gray-900">
-          {viewModel.name}
-        </h2>
-        <p className="mt-0.5 truncate text-[11px] text-gray-500">
-          {viewModel.sourceLabel}
-        </p>
+      <div className="flex items-start gap-2 border-b border-gray-200 px-3 py-2.5">
+        <div className="min-w-0 flex-1">
+          <h2 className="truncate text-[15px] font-semibold text-gray-900">
+            {viewModel.name}
+          </h2>
+          <p className="mt-0.5 truncate text-[11px] text-gray-500">
+            {viewModel.sourceLabel}
+          </p>
+        </div>
+        <button
+          type="button"
+          aria-label={t("pivotTable.commands")}
+          aria-haspopup="menu"
+          aria-expanded={commandMenuAnchor !== null}
+          data-testid="pivot-table-command-trigger"
+          className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-gray-500 hover:bg-gray-100 hover:text-gray-800"
+          onClick={(event) => {
+            const anchorRect = event.currentTarget.getBoundingClientRect();
+            setCommandMenuAnchor((current) => (
+              current ? null : anchorRect
+            ));
+          }}
+        >
+          <MoreIcon />
+        </button>
       </div>
 
       <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden p-3">
@@ -232,7 +268,7 @@ export function PivotTableFieldListPanel() {
             role="alert"
             className="rounded-md border border-red-200 bg-red-50 px-2.5 py-2 text-[11px] text-red-700"
           >
-            {getFieldCommandErrorMessage(errorCode, t)}
+            {getPivotTableCommandErrorMessage(errorCode, t)}
           </p>
         ) : null}
 
@@ -310,6 +346,16 @@ export function PivotTableFieldListPanel() {
           filter={openFilterItem.filter}
           onClose={() => setOpenFilter(null)}
           onCommand={dispatchCommand}
+        />
+      ) : null}
+      {commandMenuAnchor ? (
+        <PivotTableCommandMenu
+          anchorRect={commandMenuAnchor}
+          deleteCommand={viewModel.deleteCommand}
+          name={viewModel.name}
+          refreshCommand={viewModel.refreshCommand}
+          onClose={() => setCommandMenuAnchor(null)}
+          onCommand={dispatchPivotTableCommand}
         />
       ) : null}
     </aside>
