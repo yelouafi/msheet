@@ -60,6 +60,11 @@ export interface RecalculationOptions {
   formulaPlan?: FormulaRecalcPlan;
   dirtyRoots?: Iterable<string>;
   functionRegistry?: FormulaFunctionRegistry;
+  virtualCellProvider?: FormulaVirtualCellProvider;
+}
+
+export interface FormulaVirtualCellProvider {
+  getCellData(sheetId: string, row: number, col: number): CellData | undefined;
 }
 
 export interface FormulaRecalcPlan {
@@ -609,6 +614,14 @@ function recalculateOnce(
   }
 
   const evaluationNow = options.now ?? new Date();
+  const getResolvedCellData = (
+    sheetId: string,
+    row: number,
+    col: number,
+  ): CellData | undefined => (
+    options.virtualCellProvider?.getCellData(sheetId, row, col)
+    ?? sheets[sheetId]?.cells[cellKey(row, col)]
+  );
 
   // Create evaluation context
   const ctx: EvalContext = {
@@ -643,14 +656,14 @@ function recalculateOnce(
       const sheetId = sheetNameToId[sheetName] ?? sheetName;
       const sheet = sheets[sheetId];
       if (!sheet) return new SpreadsheetError(ErrorType.REF);
-      const cell = sheet.cells[cellKey(row, col)];
+      const cell = getResolvedCellData(sheetId, row, col);
       return cell?.value ?? null;
     },
     getCellInput(sheetName: string, row: number, col: number): string | null {
       const sheetId = sheetNameToId[sheetName] ?? sheetName;
       const sheet = sheets[sheetId];
       if (!sheet) return null;
-      const cell = sheet.cells[cellKey(row, col)];
+      const cell = getResolvedCellData(sheetId, row, col);
       return cell?.input ?? null;
     },
     isRowFiltered(sheetName: string, row: number): boolean {
@@ -669,7 +682,7 @@ function recalculateOnce(
       for (let r = startRow; r <= endRow; r++) {
         const row: CellValue[] = [];
         for (let c = startCol; c <= endCol; c++) {
-          const cell = sheet.cells[cellKey(r, c)];
+          const cell = getResolvedCellData(sheetId, r, c);
           row.push(cell?.value ?? null);
         }
         result.push(row);
@@ -695,7 +708,11 @@ function recalculateOnce(
     };
     try {
       const result = evaluate(formula, ctx);
-      projectFormulaResult(sheet, ctx.currentCell, cell, result);
+      projectFormulaResult(sheet, ctx.currentCell, cell, result, {
+        isCellBlocked: (row, col) => (
+          options.virtualCellProvider?.getCellData(sheetId, row, col) !== undefined
+        ),
+      });
     } catch {
       sheet.cells[coord] = { ...cell, value: new SpreadsheetError(ErrorType.VALUE) };
     }

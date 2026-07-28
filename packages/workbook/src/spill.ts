@@ -106,6 +106,9 @@ export function projectFormulaResult(
   anchor: CellCoord,
   anchorCell: CellData,
   result: FormulaResult,
+  options: {
+    isCellBlocked?: (row: number, col: number) => boolean;
+  } = {},
 ): CellValue {
   const anchorKey = cellKey(anchor.row, anchor.col);
 
@@ -152,7 +155,7 @@ export function projectFormulaResult(
       if (row === anchor.row && col === anchor.col) continue;
 
       const existing = sheet.cells[cellKey(row, col)];
-      if (isBlockingCell(existing)) {
+      if (options.isCellBlocked?.(row, col) || isBlockingCell(existing)) {
         const error = new SpreadsheetError(ErrorType.SPILL);
         sheet.cells[anchorKey] = {
           ...anchorCell,

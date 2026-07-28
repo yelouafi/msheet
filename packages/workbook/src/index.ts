@@ -22,7 +22,9 @@ export type {
   SpreadsheetTableSortResult,
   CreateSpreadsheetTableOptions,
   CellWrite,
+  CellWriteResult,
   ColumnWidthWrite,
+  PivotProtectedCellError,
   WriteCellsOptions,
 } from "./SpreadsheetEngine";
 export type {

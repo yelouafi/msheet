@@ -2,6 +2,7 @@ import {
   isNumericValue,
   numericToApproxNumber,
 } from "@msheet/core/numeric";
+import { ErrorType } from "@msheet/core/errors";
 import type { CellValue } from "@msheet/core/types";
 import { describe, expect, it } from "vitest";
 import {
@@ -129,7 +130,11 @@ describe("durable PivotTable lifecycle", () => {
         },
       },
     });
-    expect(engine.getCellData(sheetId, 5, 0)).toBeUndefined();
+    expect(engine.getCellData(sheetId, 5, 0)).toMatchObject({
+      input: "",
+      value: "Region",
+    });
+    expect(engine.getState().sheets[sheetId]?.cells["5,0"]).toBeUndefined();
     expect(grandTotal(created.resultState)).toBe(30);
 
     engine.setCellInput(sheetId, 1, 1, "15");
@@ -143,6 +148,167 @@ describe("durable PivotTable lifecycle", () => {
       resultRevision: 2,
     });
     expect(grandTotal(refreshed.resultState)).toBe(35);
+  });
+
+  it("exposes generated cells to formulas and invalidates them on refresh, move, and removal", () => {
+    const engine = new SpreadsheetEngine({
+      rows: 30,
+      cols: 10,
+    });
+    const sheetId = firstSheetId(engine);
+    setSalesSource(engine, sheetId);
+    addSalesSource(engine, sheetId);
+    engine.setCellInput(sheetId, 10, 0, "=SUM(B7:B9)");
+    engine.setCellInput(sheetId, 20, 0, "=B16");
+
+    const created = engine.createPivotTable({
+      sourceId,
+      ...destination(sheetId),
+      definition: salesDefinition(),
+    });
+    if (!created.ok) throw new Error("Expected PivotTable creation to succeed");
+
+    expect(engine.getCellData(sheetId, 5, 0)?.value).toBe("Region");
+    expect(engine.getCellData(sheetId, 5, 1)?.value).toBe("Sum of Sales");
+    expect(engine.getCellData(sheetId, 6, 0)?.value).toBe("North");
+    expect(numericValue(engine.getCellData(sheetId, 6, 1)?.value)).toBe(10);
+    expect(numericValue(engine.getCellData(sheetId, 8, 1)?.value)).toBe(30);
+    expect(numericValue(engine.getCellData(sheetId, 10, 0)?.value)).toBe(60);
+    expect(numericValue(engine.getCellData(sheetId, 20, 0)?.value)).toBeNull();
+    expect(engine.getState().sheets[sheetId]?.cells["6,1"]).toBeUndefined();
+
+    engine.setCellInput(sheetId, 1, 1, "15");
+    expect(numericValue(engine.getCellData(sheetId, 10, 0)?.value)).toBe(60);
+
+    const refreshed = engine.refreshPivotTable(created.pivotTable.id);
+    if (!refreshed.ok) throw new Error("Expected PivotTable refresh to succeed");
+    expect(numericValue(engine.getCellData(sheetId, 8, 1)?.value)).toBe(35);
+    expect(numericValue(engine.getCellData(sheetId, 10, 0)?.value)).toBe(70);
+
+    const moved = engine.movePivotTable(created.pivotTable.id, {
+      sheetId,
+      anchor: { row: 12, col: 0 },
+    });
+    if (!moved.ok) throw new Error("Expected PivotTable move to succeed");
+    expect(engine.getCellData(sheetId, 5, 0)).toBeUndefined();
+    expect(numericValue(engine.getCellData(sheetId, 10, 0)?.value)).toBe(0);
+    expect(numericValue(engine.getCellData(sheetId, 15, 1)?.value)).toBe(35);
+    expect(numericValue(engine.getCellData(sheetId, 20, 0)?.value)).toBe(35);
+
+    expect(engine.removePivotTable(created.pivotTable.id)).toBe(true);
+    expect(engine.getCellData(sheetId, 12, 0)).toBeUndefined();
+    expect(numericValue(engine.getCellData(sheetId, 20, 0)?.value)).toBeNull();
+  });
+
+  it("rejects direct and bulk writes into generated regions without partial mutation", () => {
+    const engine = createWorkbook();
+    const sheetId = firstSheetId(engine);
+    setSalesSource(engine, sheetId);
+    addSalesSource(engine, sheetId);
+    engine.formatCells(sheetId, [{ row: 6, col: 1 }], { bold: true });
+    const created = engine.createPivotTable({
+      sourceId,
+      ...destination(sheetId),
+      definition: salesDefinition(),
+    });
+    if (!created.ok) throw new Error("Expected PivotTable creation to succeed");
+
+    expect(engine.getCellData(sheetId, 6, 1)).toMatchObject({
+      value: expect.anything(),
+      format: { bold: true },
+    });
+    expect(engine.setCellInput(sheetId, 6, 1, "999")).toMatchObject({
+      ok: false,
+      error: {
+        code: "protectedPivotTableRegion",
+        pivotTableId: created.pivotTable.id,
+        sheetId,
+        coord: { row: 6, col: 1 },
+        range: {
+          start: { row: 5, col: 0 },
+          end: { row: 8, col: 1 },
+        },
+      },
+    });
+    expect(numericValue(engine.getCellData(sheetId, 6, 1)?.value)).toBe(10);
+
+    const bulkWrite = engine.writeCells([
+      {
+        kind: "input",
+        sheetId,
+        row: 10,
+        col: 2,
+        input: "must not commit",
+      },
+      {
+        kind: "delete",
+        sheetId,
+        row: 7,
+        col: 1,
+      },
+    ]);
+    expect(bulkWrite).toMatchObject({
+      ok: false,
+      error: {
+        code: "protectedPivotTableRegion",
+        coord: { row: 7, col: 1 },
+      },
+    });
+    expect(engine.getCellData(sheetId, 10, 2)).toBeUndefined();
+    expect(numericValue(engine.getCellData(sheetId, 7, 1)?.value)).toBe(20);
+
+    expect(engine.clearCells(sheetId, [{ row: 5, col: 0 }])).toMatchObject({
+      ok: false,
+      error: { code: "protectedPivotTableRegion" },
+    });
+    expect(engine.formatCells(
+      sheetId,
+      [{ row: 6, col: 1 }],
+      { italic: true },
+    )).toMatchObject({
+      ok: false,
+      error: { code: "protectedPivotTableRegion" },
+    });
+    expect(engine.formatCellPatches(sheetId, [{
+      coord: { row: 6, col: 1 },
+      format: { underline: true },
+    }])).toMatchObject({
+      ok: false,
+      error: { code: "protectedPivotTableRegion" },
+    });
+    expect(engine.getCellData(sheetId, 6, 1)?.format).toEqual({ bold: true });
+    expect(engine.getState().sheets[sheetId]?.cells["6,1"]).toMatchObject({
+      input: "",
+      value: null,
+      format: { bold: true },
+    });
+  });
+
+  it("blocks dynamic-array spills from projecting into a generated region", () => {
+    const engine = new SpreadsheetEngine({
+      rows: 30,
+      cols: 10,
+    });
+    const sheetId = firstSheetId(engine);
+    setSalesSource(engine, sheetId);
+    addSalesSource(engine, sheetId);
+    const created = engine.createPivotTable({
+      sourceId,
+      sheetId,
+      anchor: { row: 5, col: 3 },
+      definition: salesDefinition(),
+    });
+    if (!created.ok) throw new Error("Expected PivotTable creation to succeed");
+
+    expect(engine.setCellInput(sheetId, 6, 0, "=SEQUENCE(1,5)")).toEqual({
+      ok: true,
+    });
+    expect(engine.getCellData(sheetId, 6, 0)?.value).toMatchObject({
+      type: ErrorType.SPILL,
+    });
+    expect(engine.getCellData(sheetId, 6, 0)?.spill).toBeUndefined();
+    expect(engine.getCellData(sheetId, 6, 3)?.value).toBe("North");
+    expect(numericValue(engine.getCellData(sheetId, 6, 4)?.value)).toBe(10);
   });
 
   it("preflights result resizing and moves without changing the last valid placement", () => {
@@ -584,6 +750,7 @@ describe("durable PivotTable lifecycle", () => {
     engine.setCellInput(sheetId, 1, 1, "15");
     const refreshed = engine.refreshPivotTable(created.pivotTable.id);
     if (!refreshed.ok) throw new Error("Expected PivotTable refresh to succeed");
+    engine.setCellInput(sheetId, 10, 0, "=B9");
 
     const savedState = persistence.load();
     if (!savedState) throw new Error("Expected PivotTable state to be persisted");
@@ -614,6 +781,8 @@ describe("durable PivotTable lifecycle", () => {
       },
     });
     expect(grandTotal(restored.getPivotTableResultState("Durable Sales"))).toBe(35);
+    expect(numericValue(restored.getCellData(sheetId, 10, 0)?.value)).toBe(35);
+    expect(restored.getState().sheets[sheetId]?.cells["8,1"]).toBeUndefined();
 
     const legacyState = JSON.parse(JSON.stringify(savedState)) as PersistedState;
     const legacyPivot = legacyState.pivotTables?.[created.pivotTable.id] as
@@ -632,7 +801,7 @@ describe("durable PivotTable lifecycle", () => {
     });
     const placedLegacy = legacyRestored.movePivotTable(created.pivotTable.id, {
       sheetId,
-      anchor: { row: 10, col: 0 },
+      anchor: { row: 12, col: 0 },
     });
     expect(placedLegacy.ok).toBe(true);
   });

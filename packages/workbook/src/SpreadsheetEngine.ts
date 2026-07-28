@@ -166,9 +166,11 @@ import {
   type PivotTableRefreshResult,
   type PivotTableResultState,
   type PivotTabularLayout,
+  type PivotTabularLayoutCell,
   type ResolvedPivotSource,
   type SpreadsheetPivotTable,
 } from "./pivot";
+import { clonePivotCellValue } from "./pivot/value";
 import type { NumericBackend } from "@msheet/core/numeric";
 import { isNumericValue, numberBackend, numericToApproxNumber } from "@msheet/core/numeric";
 import type { DateOrderPreference } from "@msheet/core/temporal";
@@ -341,6 +343,22 @@ export interface WriteCellsOptions {
   reapplyFilters?: boolean;
 }
 
+export interface PivotProtectedCellError {
+  code: "protectedPivotTableRegion";
+  message: string;
+  pivotTableId: PivotTableId;
+  sheetId: string;
+  coord: CellCoord;
+  range: CellRange;
+}
+
+export type CellWriteResult =
+  | { ok: true }
+  | {
+      ok: false;
+      error: PivotProtectedCellError;
+    };
+
 interface DocumentMutationOptions extends WriteCellsOptions {
   dirtyFormulaRoots?: Iterable<string>;
 }
@@ -361,6 +379,12 @@ interface TableBodyRowMetrics {
   bounds: RectBounds;
   bodyStartRow: number;
   bodyRowCount: number;
+}
+
+interface PivotGeneratedCellMatch {
+  pivotTableId: PivotTableId;
+  cell: PivotTabularLayoutCell;
+  region: PivotGeneratedRegion;
 }
 
 interface TableColumnRename {
@@ -663,6 +687,7 @@ export class SpreadsheetEngine {
     this.syncPivotTableCounter();
     this.syncSheetObjectCounter();
     this.rebuildPivotResultStates();
+    this.doRecalc();
   }
 
   /**
@@ -741,6 +766,7 @@ export class SpreadsheetEngine {
     this.doRecalc();
     this.reapplyFiltersForDocument(this.state);
     this.rebuildPivotResultStates();
+    this.doRecalc();
     this.notify();
     this.persistState();
   }
@@ -771,7 +797,16 @@ export class SpreadsheetEngine {
   /**
    * Sets the raw input string for a cell, parsing formulas and clearing empty values.
    */
-  setCellInput(sheetId: string, row: number, col: number, input: string): void {
+  setCellInput(sheetId: string, row: number, col: number, input: string): CellWriteResult {
+    const sheet = this.state.sheets[sheetId];
+    const target = this.resolveSheetCoord(sheet, { row, col });
+    const rejection = this.rejectProtectedPivotCellWrites([{
+      sheetId,
+      row: target.row,
+      col: target.col,
+    }]);
+    if (rejection) return rejection;
+
     const dirtyFormulaRoots: string[] = [];
     this.updateDocument((document) => {
       const sheet = document.sheets[sheetId];
@@ -826,6 +861,7 @@ export class SpreadsheetEngine {
         this.rebuildFormulaPlan(document);
       }
     }, { dirtyFormulaRoots });
+    return { ok: true };
   }
 
   /**
@@ -884,9 +920,14 @@ export class SpreadsheetEngine {
   /**
    * Applies a batch of cell-level writes and recalculates once for the batch.
    */
-  writeCells(writes: Iterable<CellWrite>, options: WriteCellsOptions = {}): void {
+  writeCells(
+    writes: Iterable<CellWrite>,
+    options: WriteCellsOptions = {},
+  ): CellWriteResult {
     const entries = [...writes];
-    if (entries.length === 0) return;
+    if (entries.length === 0) return { ok: true };
+    const rejection = this.rejectProtectedPivotCellWrites(entries);
+    if (rejection) return rejection;
 
     const dirtyFormulaRoots = new Set<string>();
     const mutationOptions: DocumentMutationOptions = { ...options };
@@ -1001,12 +1042,20 @@ export class SpreadsheetEngine {
         this.rebuildFormulaPlan(document);
       }
     }, mutationOptions);
+    return { ok: true };
   }
 
   /**
    * Clears the input and computed value for each provided cell coordinate.
    */
-  clearCells(sheetId: string, coords: Iterable<CellCoord>): void {
+  clearCells(sheetId: string, coords: Iterable<CellCoord>): CellWriteResult {
+    const sheet = this.state.sheets[sheetId];
+    const targets = [...coords].map((coord) => this.resolveSheetCoord(sheet, coord));
+    const rejection = this.rejectProtectedPivotCellWrites(
+      targets.map((coord) => ({ sheetId, row: coord.row, col: coord.col })),
+    );
+    if (rejection) return rejection;
+
     const dirtyFormulaRoots: string[] = [];
     this.updateDocument((document) => {
       const sheet = document.sheets[sheetId];
@@ -1014,7 +1063,7 @@ export class SpreadsheetEngine {
 
       const cleared = new Set<string>();
       const calculatedColumnEdits: TableCalculatedColumnCellEdit[] = [];
-      for (const coord of coords) {
+      for (const coord of targets) {
         const target = this.resolveSheetCoord(sheet, coord);
         const key = cellKey(target.row, target.col);
         if (cleared.has(key)) continue;
@@ -1038,6 +1087,7 @@ export class SpreadsheetEngine {
       }
       this.syncTableCalculatedColumnsForCellEdits(document, calculatedColumnEdits);
     }, { dirtyFormulaRoots });
+    return { ok: true };
   }
 
   /**
@@ -1047,13 +1097,20 @@ export class SpreadsheetEngine {
     sheetId: string,
     coords: Iterable<CellCoord>,
     format: Partial<CellFormat>,
-  ): void {
+  ): CellWriteResult {
+    const sheet = this.state.sheets[sheetId];
+    const targets = [...coords].map((coord) => this.resolveSheetCoord(sheet, coord));
+    const rejection = this.rejectProtectedPivotCellWrites(
+      targets.map((coord) => ({ sheetId, row: coord.row, col: coord.col })),
+    );
+    if (rejection) return rejection;
+
     this.updateDocument((document) => {
       const sheet = document.sheets[sheetId];
       if (!sheet) return;
 
       const formatted = new Set<string>();
-      for (const coord of coords) {
+      for (const coord of targets) {
         const target = this.resolveSheetCoord(sheet, coord);
         const key = cellKey(target.row, target.col);
         if (formatted.has(key)) continue;
@@ -1064,6 +1121,7 @@ export class SpreadsheetEngine {
         sheet.cells[key].format = mergeCellFormats(sheet.cells[key].format, format);
       }
     }, { recalc: false });
+    return { ok: true };
   }
 
   /**
@@ -1072,13 +1130,23 @@ export class SpreadsheetEngine {
   formatCellPatches(
     sheetId: string,
     patches: Iterable<CellFormatPatch>,
-  ): void {
+  ): CellWriteResult {
+    const entries = [...patches];
+    const sheet = this.state.sheets[sheetId];
+    const rejection = this.rejectProtectedPivotCellWrites(
+      entries.map((patch) => {
+        const target = this.resolveSheetCoord(sheet, patch.coord);
+        return { sheetId, row: target.row, col: target.col };
+      }),
+    );
+    if (rejection) return rejection;
+
     this.updateDocument((document) => {
       const sheet = document.sheets[sheetId];
       if (!sheet) return;
 
       const mergedPatches = new Map<string, Partial<CellFormat>>();
-      for (const patch of patches) {
+      for (const patch of entries) {
         const target = this.resolveSheetCoord(sheet, patch.coord);
         const key = cellKey(target.row, target.col);
         mergedPatches.set(key, {
@@ -1094,6 +1162,7 @@ export class SpreadsheetEngine {
         sheet.cells[key].format = mergeCellFormats(sheet.cells[key].format, format);
       }
     }, { recalc: false });
+    return { ok: true };
   }
 
   /**
@@ -2569,7 +2638,7 @@ export class SpreadsheetEngine {
         });
         refreshedPivotTables.push(cloneSpreadsheetPivotTable(nextPivotTable));
       }
-    }, { recalc: false, reapplyFilters: false });
+    }, { reapplyFilters: false });
 
     return {
       ok: true,
@@ -2656,7 +2725,7 @@ export class SpreadsheetEngine {
     this.updateDocument((document) => {
       document.pivotTables[pivotTable.id] = cloneSpreadsheetPivotTable(pivotTable);
       this.pivotResultStates.set(pivotTable.id, resultState);
-    }, { recalc: false, reapplyFilters: false });
+    }, { reapplyFilters: false });
 
     return {
       ok: true,
@@ -2867,7 +2936,7 @@ export class SpreadsheetEngine {
     this.updateDocument((document) => {
       document.pivotTables[pivotTable.id] = cloneSpreadsheetPivotTable(nextPivotTable);
       this.pivotResultStates.set(pivotTable.id, nextResultState);
-    }, { recalc: false, reapplyFilters: false });
+    }, { reapplyFilters: false });
 
     return {
       ok: true,
@@ -2898,7 +2967,7 @@ export class SpreadsheetEngine {
     this.updateDocument((document) => {
       delete document.pivotTables[pivotTable.id];
       this.pivotResultStates.delete(pivotTable.id);
-    }, { recalc: false, reapplyFilters: false });
+    }, { reapplyFilters: false });
     return true;
   }
 
@@ -3771,10 +3840,99 @@ export class SpreadsheetEngine {
   }
 
   /**
-   * Returns the stored cell data for a coordinate, if present.
+   * Returns resolved cell data, including values from generated PivotTable regions.
    */
   getCellData(sheetId: string, row: number, col: number): CellData | undefined {
-    return this.state.sheets[sheetId]?.cells[cellKey(row, col)];
+    return (
+      this.getPivotGeneratedCellData(sheetId, row, col)
+      ?? this.state.sheets[sheetId]?.cells[cellKey(row, col)]
+    );
+  }
+
+  private getPivotGeneratedCellData(
+    sheetId: string,
+    row: number,
+    col: number,
+  ): CellData | undefined {
+    const match = this.findPivotGeneratedCell(sheetId, row, col);
+    if (!match) return undefined;
+
+    const storedCell = this.state.sheets[sheetId]?.cells[cellKey(row, col)];
+    if (
+      storedCell
+      && (
+        storedCell.input.trim() !== ""
+        || storedCell.value !== null
+        || storedCell.spill !== undefined
+      )
+    ) {
+      return undefined;
+    }
+
+    const format = cloneCellFormat(storedCell?.format);
+    return {
+      input: "",
+      value: clonePivotCellValue(match.cell.value),
+      ...(format ? { format } : {}),
+    };
+  }
+
+  private findPivotGeneratedCell(
+    sheetId: string,
+    row: number,
+    col: number,
+  ): PivotGeneratedCellMatch | null {
+    for (const [pivotTableId, resultState] of this.pivotResultStates) {
+      const { layout, region } = resultState;
+      if (!layout || !region || region.sheetId !== sheetId) continue;
+      if (
+        row < region.range.start.row
+        || row > region.range.end.row
+        || col < region.range.start.col
+        || col > region.range.end.col
+      ) {
+        continue;
+      }
+
+      const rowOffset = row - region.anchor.row;
+      const colOffset = col - region.anchor.col;
+      const cell = layout.cells[rowOffset * layout.width + colOffset];
+      if (!cell) continue;
+      return {
+        pivotTableId,
+        cell,
+        region,
+      };
+    }
+    return null;
+  }
+
+  private rejectProtectedPivotCellWrites(
+    targets: Iterable<Pick<CellWriteBase, "sheetId" | "row" | "col">>,
+  ): CellWriteResult | null {
+    for (const target of targets) {
+      const match = this.findPivotGeneratedCell(
+        target.sheetId,
+        target.row,
+        target.col,
+      );
+      if (!match) continue;
+      return {
+        ok: false,
+        error: {
+          code: "protectedPivotTableRegion",
+          message: "PivotTable result cells cannot be edited directly.",
+          pivotTableId: match.pivotTableId,
+          sheetId: target.sheetId,
+          coord: { row: target.row, col: target.col },
+          range: {
+            start: { ...match.region.range.start },
+            end: { ...match.region.range.end },
+          },
+        },
+      };
+    }
+    return null;
   }
 
   getNamedRange(name: string): NamedRange | undefined {
@@ -4508,7 +4666,7 @@ export class SpreadsheetEngine {
     this.updateDocument((document) => {
       document.pivotTables[pivotTable.id] = cloneSpreadsheetPivotTable(nextPivotTable);
       this.pivotResultStates.set(pivotTable.id, resultState);
-    }, { recalc: false, reapplyFilters: false });
+    }, { reapplyFilters: false });
 
     return {
       ok: true,
@@ -6322,6 +6480,11 @@ export class SpreadsheetEngine {
       formulaPlan: this.formulaRecalcPlan,
       dirtyRoots,
       functionRegistry: this.formulaFunctionRegistry,
+      virtualCellProvider: {
+        getCellData: (sheetId, row, col) => (
+          this.getPivotGeneratedCellData(sheetId, row, col)
+        ),
+      },
     });
   }
 

@@ -352,11 +352,21 @@ Implemented in Slice 1C on 2026-07-28:
 - Persisted destinations and rederived layouts/regions on load and snapshot restoration.
 - Kept generated layout cells out of ordinary worksheet cell storage pending formula-visible value and edit-protection integration.
 
+Implemented in Slice 1D on 2026-07-28:
+
+- Added a workbook-level virtual-cell provider that resolves generated PivotTable cells without inserting them into worksheet cell storage.
+- Made normal scalar and range formula references consume generated labels and values.
+- Recalculated formula dependents after create, refresh, definition changes, shared-source refreshes, moves, removals, reloads, and snapshot restoration.
+- Made dynamic-array projection treat every generated-region coordinate, including semantic blanks, as a spill blocker.
+- Added structured `protectedPivotTableRegion` failures for direct input, clear, delete, bulk-write, and formatting APIs.
+- Preflighted multi-cell writes atomically so a batch that touches one protected pivot cell commits nothing.
+- Preserved pre-existing format-only cells beneath virtual pivot values while rejecting later direct formatting changes.
+- Verified that generated values remain absent from persisted worksheet cells across refresh and reload.
+- Expanded the focused workbook suite to 329 passing tests, including formula invalidation, move/removal behavior, spill protection, atomic write rejection, and reload rederivation.
+
 Remaining before Milestone 1 is complete:
 
-- Protected generated-region value integration and direct-edit rejection.
-- Formula-visible generated values and dependency invalidation.
-- Reverse collision protection for ordinary workbook mutations.
+- Reverse collision protection for region-level workbook mutations such as merges, tables, sorting, and range transforms.
 - Structural-edit and undo/redo behavior around generated regions.
 
 Turn the kernel into a workbook-native report object.
