@@ -180,7 +180,7 @@ export function PivotTableFieldListPanel() {
       data-testid="pivot-table-field-list"
       className="flex w-[360px] shrink-0 flex-col border-l border-gray-300 bg-white"
     >
-      <div className="border-b border-gray-200 px-4 py-3">
+      <div className="border-b border-gray-200 px-3 py-2.5">
         <h2 className="text-[15px] font-semibold text-gray-900">
           {viewModel.name}
         </h2>
@@ -189,7 +189,7 @@ export function PivotTableFieldListPanel() {
         </p>
       </div>
 
-      <div className="flex-1 space-y-5 overflow-y-auto p-4">
+      <div className="flex-1 space-y-4 overflow-y-auto p-3">
         {errorCode ? (
           <p
             role="alert"
@@ -200,17 +200,17 @@ export function PivotTableFieldListPanel() {
         ) : null}
 
         <section>
-          <h3 className="text-[11px] font-semibold uppercase tracking-wide text-gray-500">
+          <h3 className="text-[10px] font-semibold uppercase tracking-wide text-gray-500">
             {t("pivotTable.availableFields")}
           </h3>
-          <div className="mt-1.5 space-y-1">
+          <div className="mt-1 overflow-hidden rounded-md border border-gray-200 bg-white">
             {viewModel.fields.map((field) => (
               <div
                 key={field.id}
-                className="flex items-center gap-2 rounded-md px-2 py-1.5 text-[12px] text-gray-800 hover:bg-gray-50"
+                className="group relative flex h-7 items-center gap-1.5 border-b border-gray-100 px-1.5 text-[11px] text-gray-800 last:border-b-0 hover:bg-gray-50 focus-within:bg-gray-50"
               >
                 <span
-                  className={`flex h-4 w-4 shrink-0 items-center justify-center rounded text-[9px] font-semibold ${
+                  className={`flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded text-[8px] font-semibold ${
                     field.isNumeric
                       ? "bg-blue-50 text-blue-700"
                       : "bg-gray-100 text-gray-600"
@@ -218,12 +218,14 @@ export function PivotTableFieldListPanel() {
                 >
                   {field.isNumeric ? "#" : "Aa"}
                 </span>
-                <span className="min-w-0 flex-1 truncate">{field.name}</span>
+                <span className="min-w-0 flex-1 truncate" title={field.name}>
+                  {field.name}
+                </span>
                 <select
                   data-testid={`pivot-add-${field.id}`}
                   defaultValue=""
                   aria-label={t("pivotTable.addField", { label: field.name })}
-                  className="h-7 max-w-[118px] rounded border border-gray-200 bg-white px-1.5 text-[11px] text-gray-600 outline-none focus:border-blue-400"
+                  className="pointer-events-none absolute right-0.5 top-0.5 h-6 w-[104px] rounded border border-gray-200 bg-white px-1 text-[10px] text-gray-600 opacity-0 shadow-sm outline-none transition-opacity group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100 focus:border-blue-400"
                   onChange={(event) => {
                     const option = field.addCommands.find(
                       (candidate) => candidate.area === event.currentTarget.value,
