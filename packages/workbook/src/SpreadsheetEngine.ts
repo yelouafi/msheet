@@ -143,7 +143,6 @@ import {
 import {
   clonePivotSource,
   clonePivotSources,
-  clonePivotTableResultState,
   cloneSpreadsheetPivotTable,
   cloneSpreadsheetPivotTables,
   createPivotGeneratedRegion,
@@ -3827,7 +3826,8 @@ export class SpreadsheetEngine {
     for (const pivotTable of Object.values(this.state.pivotTables)) {
       if (pivotTable.sheetId !== edit.targetSheetId) continue;
 
-      const resultState = this.pivotOrchestrator.getRuntimeResultState(pivotTable.id);
+      const resultState = this.pivotOrchestrator
+        .getRuntimeResultStateSnapshot(pivotTable.id);
       const region = resultState?.region;
       const start = edit.axis === "row"
         ? (region?.range.start.row ?? pivotTable.anchor.row)
@@ -3890,10 +3890,11 @@ export class SpreadsheetEngine {
   ): Map<PivotTableId, PivotTableResultState> {
     const nextStates = new Map<PivotTableId, PivotTableResultState>();
     for (const pivotTable of Object.values(pivotTables)) {
-      const previous = this.pivotOrchestrator.getRuntimeResultState(pivotTable.id);
+      const previous = this.pivotOrchestrator
+        .getRuntimeResultStateSnapshot(pivotTable.id);
       if (!previous) continue;
 
-      const next = clonePivotTableResultState(previous);
+      const next = previous;
       if (
         pivotTable.sheetId === edit.targetSheetId
         && next.layout

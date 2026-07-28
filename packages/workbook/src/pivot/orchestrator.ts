@@ -351,16 +351,22 @@ export class PivotTableOrchestrator {
     return resultState ? clonePivotTableResultState(resultState) : undefined;
   }
 
-  getRuntimeResultState(
+  getRuntimeResultStateSnapshot(
     pivotTableId: PivotTableId,
   ): PivotTableResultState | undefined {
-    return this.resultStates.get(pivotTableId);
+    const resultState = this.resultStates.get(pivotTableId);
+    return resultState ? clonePivotTableResultState(resultState) : undefined;
   }
 
   replaceRuntimeResultStates(
-    resultStates: Map<PivotTableId, PivotTableResultState>,
+    resultStates: ReadonlyMap<PivotTableId, PivotTableResultState>,
   ): void {
-    this.resultStates = resultStates;
+    this.resultStates = new Map(
+      Array.from(resultStates, ([pivotTableId, resultState]) => [
+        pivotTableId,
+        clonePivotTableResultState(resultState),
+      ]),
+    );
   }
 
   removeRuntimeResultStates(pivotTableIds: Iterable<PivotTableId>): void {
