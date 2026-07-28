@@ -25,6 +25,7 @@ export type PivotSourceId = string;
 export interface PivotRangeSource {
   id: PivotSourceId;
   kind: "range";
+  revision: number;
   sheetId: string;
   range: CellRange;
   fieldIds: readonly PivotFieldId[];
@@ -33,6 +34,7 @@ export interface PivotRangeSource {
 export interface PivotTableSource {
   id: PivotSourceId;
   kind: "table";
+  revision: number;
   tableId: string;
 }
 
@@ -95,6 +97,12 @@ export class PivotSourceResolutionError extends Error {
   }
 }
 
+export function normalizePivotSourceRevision(revision: number | undefined): number {
+  return typeof revision === "number" && Number.isInteger(revision) && revision > 0
+    ? revision
+    : 1;
+}
+
 export function createPivotRangeSource(
   input: CreatePivotRangeSourceInput,
 ): PivotRangeSource {
@@ -128,6 +136,7 @@ export function createPivotRangeSource(
   return {
     id: input.id,
     kind: "range",
+    revision: 1,
     sheetId: input.sheetId,
     range: {
       start: { ...bounds.topLeft },
@@ -151,6 +160,7 @@ export function createPivotTableSource(
   return {
     id: input.id,
     kind: "table",
+    revision: 1,
     tableId: input.tableId,
   };
 }

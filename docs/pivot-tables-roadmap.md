@@ -391,6 +391,19 @@ Implemented in Slice 1F on 2026-07-28:
 - Routed session structural commands through result-aware history so successful edits undo/redo and rejected edits create no history entry.
 - Expanded the focused workbook suite to 335 passing tests and the session suite to 313 passing tests.
 
+Implemented in Slice 1G on 2026-07-28:
+
+- Routed session effective-cell and grid read models through the workbook's resolved cell API so renderer consumers receive virtual PivotTable labels, values, semantic blanks, stored formats, and conditional-format overlays.
+- Added structured `dependencyCycle` preflight for PivotTable create, refresh, definition update, shared-source update, snapshot restore, and reload.
+- Defined the initial dependency policy explicitly: a PivotTable source formula may not depend directly or transitively on any active or proposed PivotTable output.
+- Preserved the previous valid result and revisions when a refresh is rejected for a dependency cycle, preventing iterative stale-result drift.
+- Rebuilt persisted reports in two deterministic phases and activated them in sheet/anchor/id order.
+- Quarantined reload-time placement losers by retaining their semantic result and layout but clearing the active generated region, so overlapping reports no longer compete through map iteration order and can still be moved to recover.
+- Moved durable source revision ownership from each report to the shared PivotSource.
+- Made refresh and source-descriptor updates advance the shared source revision, kept definition-only changes from advancing it, and stamped each runtime result with the source revision it consumed so stale dependent reports are observable.
+- Added migration that promotes legacy per-report source revisions onto their shared source and strips the obsolete report property on the next document clone.
+- Expanded the focused workbook suite to 338 passing tests and retained all 313 session tests.
+
 Turn the kernel into a workbook-native report object.
 
 Deliverables:

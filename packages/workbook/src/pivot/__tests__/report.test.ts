@@ -12,6 +12,7 @@ import {
   type PersistedState,
   type PivotDefinition,
   type PivotTableResultState,
+  type SpreadsheetPivotTable,
 } from "../../index";
 
 const sourceId = "sales-source";
@@ -115,7 +116,6 @@ describe("durable PivotTable lifecycle", () => {
       name: "PivotTable1",
       sheetId,
       anchor: { row: 5, col: 0 },
-      sourceRevision: 1,
       resultRevision: 1,
     });
     expect(created.resultState).toMatchObject({
@@ -145,9 +145,10 @@ describe("durable PivotTable lifecycle", () => {
     expect(refreshed.ok).toBe(true);
     if (!refreshed.ok) throw new Error("Expected PivotTable refresh to succeed");
     expect(refreshed.pivotTable).toMatchObject({
-      sourceRevision: 2,
       resultRevision: 2,
     });
+    expect(engine.getPivotSource(sourceId)?.revision).toBe(2);
+    expect(refreshed.resultState.sourceRevision).toBe(2);
     expect(grandTotal(refreshed.resultState)).toBe(35);
   });
 
@@ -478,7 +479,6 @@ describe("durable PivotTable lifecycle", () => {
       },
       pivotTable: {
         anchor: { row: 5, col: 0 },
-        sourceRevision: 1,
         resultRevision: 1,
       },
       previousResultState: {
@@ -500,10 +500,10 @@ describe("durable PivotTable lifecycle", () => {
     if (!expanded.ok) throw new Error("Expected PivotTable resize to succeed");
     expect(expanded).toMatchObject({
       pivotTable: {
-        sourceRevision: 2,
         resultRevision: 2,
       },
       resultState: {
+        sourceRevision: 1,
         layout: { width: 3, height: 4 },
         region: {
           range: {
@@ -526,7 +526,6 @@ describe("durable PivotTable lifecycle", () => {
       },
       pivotTable: {
         anchor: { row: 5, col: 0 },
-        sourceRevision: 2,
         resultRevision: 2,
       },
     });
@@ -539,7 +538,6 @@ describe("durable PivotTable lifecycle", () => {
     expect(moved).toMatchObject({
       pivotTable: {
         anchor: { row: 10, col: 2 },
-        sourceRevision: 2,
         resultRevision: 2,
       },
       resultState: {
@@ -693,7 +691,6 @@ describe("durable PivotTable lifecycle", () => {
         detailCode: "duplicateHeader",
       },
       pivotTable: {
-        sourceRevision: 1,
         resultRevision: 1,
       },
       previousResultState: {
@@ -725,7 +722,6 @@ describe("durable PivotTable lifecycle", () => {
     });
     expect(engine.getPivotTable(created.pivotTable.id)).toMatchObject({
       definition: salesDefinition(),
-      sourceRevision: 1,
       resultRevision: 1,
     });
     expect(grandTotal(engine.getPivotTableResultState(created.pivotTable.id))).toBe(30);
@@ -781,11 +777,9 @@ describe("durable PivotTable lifecycle", () => {
       },
     });
     expect(engine.getPivotTable(sumPivot.pivotTable.id)).toMatchObject({
-      sourceRevision: 1,
       resultRevision: 1,
     });
     expect(engine.getPivotTable(countPivot.pivotTable.id)).toMatchObject({
-      sourceRevision: 1,
       resultRevision: 1,
     });
 
@@ -818,11 +812,9 @@ describe("durable PivotTable lifecycle", () => {
       },
     });
     expect(engine.getPivotTable(sumPivot.pivotTable.id)).toMatchObject({
-      sourceRevision: 1,
       resultRevision: 1,
     });
     expect(engine.getPivotTable(countPivot.pivotTable.id)).toMatchObject({
-      sourceRevision: 1,
       resultRevision: 1,
     });
 
@@ -835,16 +827,198 @@ describe("durable PivotTable lifecycle", () => {
 
     expect(updated.ok).toBe(true);
     if (!updated.ok) throw new Error("Expected pivot source update to succeed");
+    expect(updated.source.revision).toBe(2);
     expect(updated.pivotTables.map((pivotTable) => [
       pivotTable.name,
-      pivotTable.sourceRevision,
       pivotTable.resultRevision,
     ])).toEqual([
-      ["Sum Pivot", 2, 2],
-      ["Count Pivot", 2, 2],
+      ["Sum Pivot", 2],
+      ["Count Pivot", 2],
     ]);
     expect(grandTotal(engine.getPivotTableResultState(sumPivot.pivotTable.id))).toBe(35);
     expect(grandTotal(engine.getPivotTableResultState(countPivot.pivotTable.id))).toBe(3);
+  });
+
+  it("keeps source revision on the shared source and exposes stale dependent results", () => {
+    const engine = createWorkbook();
+    const sheetId = firstSheetId(engine);
+    setSalesSource(engine, sheetId);
+    addSalesSource(engine, sheetId);
+    const first = engine.createPivotTable({
+      name: "First Report",
+      sourceId,
+      ...destination(sheetId),
+      definition: salesDefinition(),
+    });
+    const second = engine.createPivotTable({
+      name: "Second Report",
+      sourceId,
+      ...destination(sheetId, 10),
+      definition: salesDefinition(),
+    });
+    if (!first.ok || !second.ok) {
+      throw new Error("Expected both PivotTables to be created");
+    }
+
+    const definitionUpdate = engine.updatePivotTableDefinition(
+      first.pivotTable.id,
+      salesDefinition("count"),
+    );
+    expect(definitionUpdate.ok).toBe(true);
+    if (!definitionUpdate.ok) throw new Error("Expected definition update to succeed");
+    expect(engine.getPivotSource(sourceId)?.revision).toBe(1);
+    expect(definitionUpdate.pivotTable.resultRevision).toBe(2);
+    expect(definitionUpdate.resultState.sourceRevision).toBe(1);
+    expect(engine.getPivotTableResultState(second.pivotTable.id)).toMatchObject({
+      sourceRevision: 1,
+      resultRevision: 1,
+    });
+
+    engine.setCellInput(sheetId, 1, 1, "15");
+    const refreshed = engine.refreshPivotTable(first.pivotTable.id);
+    expect(refreshed.ok).toBe(true);
+    if (!refreshed.ok) throw new Error("Expected refresh to succeed");
+    expect(engine.getPivotSource(sourceId)?.revision).toBe(2);
+    expect(refreshed.resultState).toMatchObject({
+      sourceRevision: 2,
+      resultRevision: 3,
+    });
+    expect(engine.getPivotTableResultState(second.pivotTable.id)).toMatchObject({
+      sourceRevision: 1,
+      resultRevision: 1,
+    });
+  });
+
+  it("rejects formula-to-PivotTable dependency cycles without advancing revisions", () => {
+    const engine = createWorkbook();
+    const sheetId = firstSheetId(engine);
+    setSalesSource(engine, sheetId);
+    addSalesSource(engine, sheetId);
+    const created = engine.createPivotTable({
+      sourceId,
+      ...destination(sheetId),
+      definition: salesDefinition(),
+    });
+    if (!created.ok) throw new Error("Expected PivotTable creation to succeed");
+
+    engine.setCellInput(sheetId, 1, 1, "=B9+1");
+    expect(numericValue(engine.getCellData(sheetId, 1, 1)?.value)).toBe(31);
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      const refresh = engine.refreshPivotTable(created.pivotTable.id);
+      expect(refresh).toMatchObject({
+        ok: false,
+        error: { code: "dependencyCycle" },
+        pivotTable: { resultRevision: 1 },
+        previousResultState: {
+          sourceRevision: 1,
+          resultRevision: 1,
+        },
+      });
+      expect(engine.getPivotSource(sourceId)?.revision).toBe(1);
+      expect(grandTotal(engine.getPivotTableResultState(created.pivotTable.id))).toBe(30);
+      expect(numericValue(engine.getCellData(sheetId, 1, 1)?.value)).toBe(31);
+    }
+
+    const restored = createWorkbook();
+    restored.replaceDocument(engine.createDocumentSnapshot());
+    expect(restored.getPivotTableResultState(created.pivotTable.id)).toMatchObject({
+      region: null,
+      lastRefreshError: { code: "dependencyCycle" },
+    });
+    expect(restored.getCellData(sheetId, 5, 0)).toBeUndefined();
+    expect(restored.movePivotTable(created.pivotTable.id, destination(sheetId)))
+      .toMatchObject({
+        ok: false,
+        error: { code: "dependencyCycle" },
+      });
+
+    const createEngine = createWorkbook();
+    const createSheetId = firstSheetId(createEngine);
+    setSalesSource(createEngine, createSheetId);
+    createEngine.setCellInput(createSheetId, 1, 1, "=B9+1");
+    addSalesSource(createEngine, createSheetId);
+    expect(createEngine.createPivotTable({
+      sourceId,
+      ...destination(createSheetId),
+      definition: salesDefinition(),
+    })).toMatchObject({
+      ok: false,
+      error: { code: "dependencyCycle" },
+    });
+    expect(createEngine.getPivotTables()).toEqual({});
+  });
+
+  it("quarantines overlapping persisted reports with a deterministic active winner", () => {
+    let persistedState: PersistedState | null = null;
+    const persistence = {
+      load: (): PersistedState | null => (
+        persistedState
+          ? JSON.parse(JSON.stringify(persistedState)) as PersistedState
+          : null
+      ),
+      save: (state: PersistedState): void => {
+        persistedState = JSON.parse(JSON.stringify(state)) as PersistedState;
+      },
+    };
+    const engine = createWorkbook(persistence);
+    const sheetId = firstSheetId(engine);
+    setSalesSource(engine, sheetId);
+    addSalesSource(engine, sheetId);
+    const first = engine.createPivotTable({
+      name: "First Report",
+      sourceId,
+      ...destination(sheetId),
+      definition: salesDefinition(),
+    });
+    const second = engine.createPivotTable({
+      name: "Second Report",
+      sourceId,
+      ...destination(sheetId, 10),
+      definition: salesDefinition(),
+    });
+    const collisionState = persistence.load();
+    if (!first.ok || !second.ok || !collisionState?.pivotTables) {
+      throw new Error("Expected persisted PivotTables");
+    }
+
+    const firstPersisted = collisionState.pivotTables[first.pivotTable.id]!;
+    const secondPersisted = collisionState.pivotTables[second.pivotTable.id]!;
+    secondPersisted.anchor = { ...firstPersisted.anchor };
+    collisionState.pivotTables = {
+      [second.pivotTable.id]: secondPersisted,
+      [first.pivotTable.id]: firstPersisted,
+    };
+    persistedState = collisionState;
+
+    const restored = createWorkbook(persistence);
+    expect(restored.getPivotTableResultState(first.pivotTable.id)).toMatchObject({
+      region: {
+        range: {
+          start: { row: 5, col: 0 },
+          end: { row: 8, col: 1 },
+        },
+      },
+    });
+    expect(restored.getPivotTableResultState(second.pivotTable.id)).toMatchObject({
+      result: { includedRecordCount: 2 },
+      layout: { width: 2, height: 4 },
+      region: null,
+      lastRefreshError: {
+        code: "collision",
+        blockingRegion: {
+          kind: "pivotTable",
+          objectId: first.pivotTable.id,
+        },
+      },
+    });
+    expect(restored.getCellData(sheetId, 5, 0)?.value).toBe("Region");
+
+    const moved = restored.movePivotTable(second.pivotTable.id, {
+      sheetId,
+      anchor: { row: 10, col: 0 },
+    });
+    expect(moved.ok).toBe(true);
+    expect(restored.getCellData(sheetId, 10, 0)?.value).toBe("Region");
   });
 
   it("persists definitions and revisions, then rederives local results on load", () => {
@@ -877,12 +1051,11 @@ describe("durable PivotTable lifecycle", () => {
 
     const savedState = persistence.load();
     if (!savedState) throw new Error("Expected PivotTable state to be persisted");
-    expect(savedState.pivotSources?.[sourceId]).toBeDefined();
+    expect(savedState.pivotSources?.[sourceId]).toMatchObject({ revision: 2 });
     expect(savedState.pivotTables?.[created.pivotTable.id]).toMatchObject({
       name: "Durable Sales",
       sheetId,
       anchor: { row: 5, col: 0 },
-      sourceRevision: 2,
       resultRevision: 2,
     });
 
@@ -891,10 +1064,11 @@ describe("durable PivotTable lifecycle", () => {
       id: created.pivotTable.id,
       sheetId,
       anchor: { row: 5, col: 0 },
-      sourceRevision: 2,
       resultRevision: 2,
     });
+    expect(restored.getPivotSource(sourceId)?.revision).toBe(2);
     expect(restored.getPivotTableResultState("Durable Sales")).toMatchObject({
+      sourceRevision: 2,
       layout: { width: 2, height: 4 },
       region: {
         range: {
@@ -906,6 +1080,27 @@ describe("durable PivotTable lifecycle", () => {
     expect(grandTotal(restored.getPivotTableResultState("Durable Sales"))).toBe(35);
     expect(numericValue(restored.getCellData(sheetId, 10, 0)?.value)).toBe(35);
     expect(restored.getState().sheets[sheetId]?.cells["8,1"]).toBeUndefined();
+
+    const legacyRevisionState = JSON.parse(JSON.stringify(savedState)) as PersistedState;
+    const legacySource = legacyRevisionState.pivotSources?.[sourceId] as
+      | { revision?: number }
+      | undefined;
+    const legacyRevisionPivot = legacyRevisionState.pivotTables?.[created.pivotTable.id] as
+      | (SpreadsheetPivotTable & { sourceRevision?: number })
+      | undefined;
+    if (!legacySource || !legacyRevisionPivot) {
+      throw new Error("Expected persisted PivotTable revision state");
+    }
+    delete legacySource.revision;
+    legacyRevisionPivot.sourceRevision = 7;
+    persistedState = legacyRevisionState;
+
+    const legacyRevisionRestored = createWorkbook(persistence);
+    expect(legacyRevisionRestored.getPivotSource(sourceId)?.revision).toBe(7);
+    expect(legacyRevisionRestored.getPivotTableResultState(created.pivotTable.id))
+      .toMatchObject({ sourceRevision: 7 });
+    expect(legacyRevisionRestored.getPivotTable(created.pivotTable.id))
+      .not.toHaveProperty("sourceRevision");
 
     const legacyState = JSON.parse(JSON.stringify(savedState)) as PersistedState;
     const legacyPivot = legacyState.pivotTables?.[created.pivotTable.id] as
@@ -976,7 +1171,6 @@ describe("durable PivotTable lifecycle", () => {
     });
     expect(engine.getPivotTable(created.pivotTable.id)).toMatchObject({
       anchor: { row: 6, col: 0 },
-      sourceRevision: 1,
       resultRevision: 1,
     });
     expect(engine.getPivotTableResultState(created.pivotTable.id)).toMatchObject({
@@ -1048,7 +1242,6 @@ describe("durable PivotTable lifecycle", () => {
     });
     expect(columnEngine.getPivotTable(columnPivot.pivotTable.id)).toMatchObject({
       anchor: { row: 5, col: 5 },
-      sourceRevision: 1,
       resultRevision: 1,
     });
     expect(columnEngine.getPivotTableResultState(columnPivot.pivotTable.id)).toMatchObject({
@@ -1093,7 +1286,6 @@ describe("durable PivotTable lifecycle", () => {
     expect(engine.deleteColumns(sheetId, 0)).toBe(false);
     expect(engine.getPivotTable(created.pivotTable.id)).toMatchObject({
       anchor: { row: 5, col: 0 },
-      sourceRevision: 1,
       resultRevision: 1,
     });
     expect(engine.getPivotTableResultState(created.pivotTable.id)).toMatchObject({
@@ -1163,7 +1355,6 @@ describe("durable PivotTable lifecycle", () => {
       },
     });
     expect(engine.getPivotTable(created.pivotTable.id)).toMatchObject({
-      sourceRevision: 1,
       resultRevision: 1,
     });
     expect(grandTotal(engine.getPivotTableResultState(created.pivotTable.id))).toBe(30);
@@ -1202,6 +1393,7 @@ describe("durable PivotTable lifecycle", () => {
     expect(added).toEqual({
       id: tableSourceId,
       kind: "table",
+      revision: 1,
       tableId: table.id,
     });
     const created = engine.createPivotTable({
@@ -1241,6 +1433,7 @@ describe("durable PivotTable lifecycle", () => {
     expect(engine.getPivotSource(tableSourceId)).toEqual({
       id: tableSourceId,
       kind: "table",
+      revision: 1,
       tableId: table.id,
     });
     const refreshed = engine.refreshPivotTable(created.pivotTable.id);

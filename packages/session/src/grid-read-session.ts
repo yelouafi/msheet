@@ -1,6 +1,6 @@
 import {
   createConditionalFormatEvaluationCache,
-  getEffectiveCellData as resolveEffectiveCellData,
+  getEffectiveCellFormat,
   type ConditionalFormatEvaluationCache,
   type ConditionalFormatEvaluationOptions,
 } from "@msheet/conditional-formatting";
@@ -219,13 +219,23 @@ export class GridReadSessionFacet implements SpreadsheetGridReadSessionApi {
     const coord = options.resolveMergeAnchor === false
       ? { row, col }
       : this.getCellMergeState(row, col, sheetId).anchor;
-
-    return resolveEffectiveCellData(
+    const cell = this.context.engine.getCellData(sheetId, coord.row, coord.col);
+    const format = getEffectiveCellFormat(
       sheet,
       coord,
+      cell?.format,
       options.context?.conditionalFormatOptions
         ?? this.getConditionalFormatEvaluationOptions(options.conditionalFormatCache),
     );
+    if (!cell) {
+      return format ? { input: "", value: null, format } : undefined;
+    }
+    return format === cell.format
+      ? cell
+      : {
+          ...cell,
+          ...(format ? { format } : {}),
+        };
   }
 
   getStableEffectiveCellData(

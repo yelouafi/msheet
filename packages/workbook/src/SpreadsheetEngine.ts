@@ -32,7 +32,7 @@ import {
   normalizeBounds,
   type RectBounds,
 } from "@msheet/core/bounds";
-import { cellKey, colToLetter } from "@msheet/core/cell-address";
+import { cellKey, colToLetter, sheetCellKey } from "@msheet/core/cell-address";
 import { isError } from "@msheet/core/errors";
 import { DEFAULT_COLS, DEFAULT_ROWS, MIN_ROW_HEIGHT } from "@msheet/core/spreadsheet-defaults";
 import type { SpreadsheetDocumentState } from "./document-state";
@@ -2616,7 +2616,10 @@ export class SpreadsheetEngine {
       };
     }
 
-    const nextSource = clonePivotSource(source);
+    const nextSource = {
+      ...clonePivotSource(source),
+      revision: previousSource.revision + 1,
+    };
     const affectedPivotTables = Object.values(this.state.pivotTables)
       .filter((pivotTable) => pivotTable.sourceId === source.id);
     let resolvedSource: ResolvedPivotSource;
@@ -2651,6 +2654,21 @@ export class SpreadsheetEngine {
             anchor: pivotTable.anchor,
           },
         );
+        const dependencyError = this.preflightPivotDependencyCycle(
+          resolvedSource,
+          [
+            artifacts.region,
+            this.pivotResultStates.get(pivotTable.id)?.region ?? null,
+          ],
+          {
+            pivotTableId: pivotTable.id,
+            sourceId: source.id,
+          },
+        );
+        if (dependencyError) {
+          this.recordPivotRefreshErrors([pivotTable.id], dependencyError);
+          return { ok: false, error: dependencyError };
+        }
         const placementError = this.preflightPivotPlacement(
           pivotTable.id,
           source.id,
@@ -2687,7 +2705,6 @@ export class SpreadsheetEngine {
         const nextPivotTable: SpreadsheetPivotTable = {
           ...pivotTable,
           definition: clonePivotDefinition(pivotTable.definition),
-          sourceRevision: pivotTable.sourceRevision + 1,
           resultRevision: pivotTable.resultRevision + 1,
         };
         const artifacts = nextArtifacts.get(pivotTable.id);
@@ -2695,7 +2712,7 @@ export class SpreadsheetEngine {
         document.pivotTables[pivotTable.id] = nextPivotTable;
         this.pivotResultStates.set(pivotTable.id, {
           pivotTableId: pivotTable.id,
-          sourceRevision: nextPivotTable.sourceRevision,
+          sourceRevision: nextSource.revision,
           resultRevision: nextPivotTable.resultRevision,
           result: artifacts.result,
           layout: artifacts.layout,
@@ -2753,6 +2770,14 @@ export class SpreadsheetEngine {
         sheetId: input.sheetId,
         anchor: input.anchor,
       });
+      const dependencyError = this.preflightPivotDependencyCycle(
+        resolvedSource,
+        [artifacts.region],
+        { sourceId: input.sourceId },
+      );
+      if (dependencyError) {
+        return { ok: false, error: dependencyError };
+      }
     } catch (error) {
       return {
         ok: false,
@@ -2776,12 +2801,11 @@ export class SpreadsheetEngine {
       sheetId: input.sheetId,
       anchor: { ...input.anchor },
       definition,
-      sourceRevision: 1,
       resultRevision: 1,
     };
     const resultState: PivotTableResultState = {
       pivotTableId: pivotTable.id,
-      sourceRevision: pivotTable.sourceRevision,
+      sourceRevision: source.revision,
       resultRevision: pivotTable.resultRevision,
       result: artifacts.result,
       layout: artifacts.layout,
@@ -2848,6 +2872,20 @@ export class SpreadsheetEngine {
           anchor: pivotTable.anchor,
         },
       );
+      const dependencyError = this.preflightPivotDependencyCycle(
+        resolvedSource,
+        [
+          artifacts.region,
+          this.pivotResultStates.get(pivotTable.id)?.region ?? null,
+        ],
+        {
+          pivotTableId: pivotTable.id,
+          sourceId: pivotTable.sourceId,
+        },
+      );
+      if (dependencyError) {
+        return this.failPivotTableRefresh(pivotTable, dependencyError);
+      }
       const placementError = this.preflightPivotPlacement(
         pivotTable.id,
         pivotTable.sourceId,
@@ -2861,6 +2899,7 @@ export class SpreadsheetEngine {
         pivotTable,
         pivotTable.definition,
         artifacts,
+        true,
       );
     } catch (error) {
       return this.failPivotTableRefresh(
@@ -2908,6 +2947,20 @@ export class SpreadsheetEngine {
           anchor: pivotTable.anchor,
         },
       );
+      const dependencyError = this.preflightPivotDependencyCycle(
+        resolvedSource,
+        [
+          artifacts.region,
+          this.pivotResultStates.get(pivotTable.id)?.region ?? null,
+        ],
+        {
+          pivotTableId: pivotTable.id,
+          sourceId: pivotTable.sourceId,
+        },
+      );
+      if (dependencyError) {
+        return this.failPivotTableRefresh(pivotTable, dependencyError);
+      }
       const placementError = this.preflightPivotPlacement(
         pivotTable.id,
         pivotTable.sourceId,
@@ -2921,6 +2974,7 @@ export class SpreadsheetEngine {
         pivotTable,
         nextDefinition,
         artifacts,
+        false,
       );
     } catch (error) {
       return this.failPivotTableRefresh(
@@ -2962,6 +3016,26 @@ export class SpreadsheetEngine {
       destination.anchor,
       previousResultState.layout,
     );
+    const source = this.state.pivotSources[pivotTable.sourceId];
+    if (source) {
+      try {
+        const resolvedSource = this.resolvePivotSource(source);
+        const dependencyError = this.preflightPivotDependencyCycle(
+          resolvedSource,
+          [region, previousResultState.region],
+          {
+            pivotTableId: pivotTable.id,
+            sourceId: pivotTable.sourceId,
+          },
+        );
+        if (dependencyError) {
+          return this.failPivotTableRefresh(pivotTable, dependencyError);
+        }
+      } catch (error) {
+        if (!(error instanceof PivotSourceResolutionError)) throw error;
+        // Moving a retained result remains allowed when its source cannot currently refresh.
+      }
+    }
     const placementError = this.preflightPivotPlacement(
       pivotTable.id,
       pivotTable.sourceId,
@@ -2980,6 +3054,7 @@ export class SpreadsheetEngine {
     };
     const retainedError = previousResultState.lastRefreshError
       && !this.isPivotPlacementError(previousResultState.lastRefreshError)
+      && previousResultState.lastRefreshError.code !== "dependencyCycle"
       ? {
           ...previousResultState.lastRefreshError,
           ...(previousResultState.lastRefreshError.blockingRegion
@@ -4997,16 +5072,20 @@ export class SpreadsheetEngine {
     pivotTable: SpreadsheetPivotTable,
     definition: PivotDefinition,
     artifacts: ComputedPivotArtifacts,
+    advanceSourceRevision: boolean,
   ): PivotTableRefreshResult {
+    const source = this.state.pivotSources[pivotTable.sourceId];
+    const nextSourceRevision = source
+      ? source.revision + (advanceSourceRevision ? 1 : 0)
+      : 1;
     const nextPivotTable: SpreadsheetPivotTable = {
       ...pivotTable,
       definition: clonePivotDefinition(definition),
-      sourceRevision: pivotTable.sourceRevision + 1,
       resultRevision: pivotTable.resultRevision + 1,
     };
     const resultState: PivotTableResultState = {
       pivotTableId: pivotTable.id,
-      sourceRevision: nextPivotTable.sourceRevision,
+      sourceRevision: nextSourceRevision,
       resultRevision: nextPivotTable.resultRevision,
       result: artifacts.result,
       layout: artifacts.layout,
@@ -5014,6 +5093,12 @@ export class SpreadsheetEngine {
     };
 
     this.updateDocument((document) => {
+      if (source && advanceSourceRevision) {
+        document.pivotSources[source.id] = {
+          ...clonePivotSource(source),
+          revision: nextSourceRevision,
+        };
+      }
       document.pivotTables[pivotTable.id] = cloneSpreadsheetPivotTable(nextPivotTable);
       this.pivotResultStates.set(pivotTable.id, resultState);
     }, { reapplyFilters: false });
@@ -5057,7 +5142,9 @@ export class SpreadsheetEngine {
       const previous = this.pivotResultStates.get(pivotTableId);
       this.pivotResultStates.set(pivotTableId, {
         pivotTableId,
-        sourceRevision: previous?.sourceRevision ?? pivotTable.sourceRevision,
+        sourceRevision: previous?.sourceRevision
+          ?? this.state.pivotSources[pivotTable.sourceId]?.revision
+          ?? 1,
         resultRevision: previous?.resultRevision ?? pivotTable.resultRevision,
         result: previous?.result ?? null,
         layout: previous?.layout ?? null,
@@ -5131,6 +5218,75 @@ export class SpreadsheetEngine {
         layout,
       ),
     };
+  }
+
+  private preflightPivotDependencyCycle(
+    resolvedSource: ResolvedPivotSource,
+    regions: readonly (PivotGeneratedRegion | null)[],
+    context: {
+      pivotTableId?: PivotTableId;
+      sourceId: PivotSourceId;
+    },
+  ): PivotRefreshError | null {
+    const generatedCellKeys = new Set<string>();
+    const activeRegions = Array.from(this.pivotResultStates.values())
+      .map((state) => state.region);
+    for (const region of [...activeRegions, ...regions]) {
+      if (!region) continue;
+      const bounds = normalizeBounds(region.range);
+      for (let row = bounds.topLeft.row; row <= bounds.bottomRight.row; row += 1) {
+        for (let col = bounds.topLeft.col; col <= bounds.bottomRight.col; col += 1) {
+          generatedCellKeys.add(sheetCellKey(region.sheetId, row, col));
+        }
+      }
+    }
+    if (generatedCellKeys.size === 0) return null;
+
+    const sourceRows = new Set(resolvedSource.sourceRows);
+    if (
+      resolvedSource.source.kind === "range"
+      && resolvedSource.headerRow !== null
+    ) {
+      sourceRows.add(resolvedSource.headerRow);
+    }
+    for (const row of sourceRows) {
+      for (const field of resolvedSource.fields) {
+        const sourceCellKey = sheetCellKey(
+          resolvedSource.sheetId,
+          row,
+          field.sourceColumn,
+        );
+        if (this.formulaDependsOnAnyCell(sourceCellKey, generatedCellKeys)) {
+          return {
+            code: "dependencyCycle",
+            message: "PivotTable sources cannot contain formulas that depend on PivotTable output.",
+            ...context,
+          };
+        }
+      }
+    }
+    return null;
+  }
+
+  private formulaDependsOnAnyCell(
+    formulaCellKey: string,
+    targetCellKeys: ReadonlySet<string>,
+  ): boolean {
+    if (!this.formulaRecalcPlan.graph.has(formulaCellKey)) return false;
+    const pending = [formulaCellKey];
+    const visited = new Set<string>();
+    while (pending.length > 0) {
+      const current = pending.pop()!;
+      if (visited.has(current)) continue;
+      visited.add(current);
+      for (const dependency of this.formulaRecalcPlan.graph.get(current) ?? []) {
+        if (targetCellKeys.has(dependency)) return true;
+        if (this.formulaRecalcPlan.graph.has(dependency)) {
+          pending.push(dependency);
+        }
+      }
+    }
+    return false;
   }
 
   private preflightPivotPlacement(
@@ -5397,12 +5553,29 @@ export class SpreadsheetEngine {
 
   private rebuildPivotResultStates(): void {
     this.pivotResultStates.clear();
-    for (const pivotTable of Object.values(this.state.pivotTables)) {
+    const sheetOrder = new Map(
+      this.state.sheetOrder.map((sheetId, index) => [sheetId, index]),
+    );
+    const pivotTables = Object.values(this.state.pivotTables).sort((left, right) => (
+      (sheetOrder.get(left.sheetId) ?? Number.MAX_SAFE_INTEGER)
+        - (sheetOrder.get(right.sheetId) ?? Number.MAX_SAFE_INTEGER)
+      || left.anchor.row - right.anchor.row
+      || left.anchor.col - right.anchor.col
+      || left.id.localeCompare(right.id)
+    ));
+    const candidates = new Map<PivotTableId, {
+      pivotTable: SpreadsheetPivotTable;
+      source: PivotSource;
+      resolvedSource: ResolvedPivotSource;
+      artifacts: ComputedPivotArtifacts;
+    }>();
+
+    for (const pivotTable of pivotTables) {
       const source = this.state.pivotSources[pivotTable.sourceId];
       if (!source) {
         this.pivotResultStates.set(pivotTable.id, {
           pivotTableId: pivotTable.id,
-          sourceRevision: pivotTable.sourceRevision,
+          sourceRevision: 1,
           resultRevision: pivotTable.resultRevision,
           result: null,
           layout: null,
@@ -5427,18 +5600,16 @@ export class SpreadsheetEngine {
             anchor: pivotTable.anchor,
           },
         );
-        this.pivotResultStates.set(pivotTable.id, {
-          pivotTableId: pivotTable.id,
-          sourceRevision: pivotTable.sourceRevision,
-          resultRevision: pivotTable.resultRevision,
-          result: artifacts.result,
-          layout: artifacts.layout,
-          region: artifacts.region,
+        candidates.set(pivotTable.id, {
+          pivotTable,
+          source,
+          resolvedSource,
+          artifacts,
         });
       } catch (error) {
         this.pivotResultStates.set(pivotTable.id, {
           pivotTableId: pivotTable.id,
-          sourceRevision: pivotTable.sourceRevision,
+          sourceRevision: source.revision,
           resultRevision: pivotTable.resultRevision,
           result: null,
           layout: null,
@@ -5451,19 +5622,33 @@ export class SpreadsheetEngine {
       }
     }
 
-    for (const pivotTable of Object.values(this.state.pivotTables)) {
-      const resultState = this.pivotResultStates.get(pivotTable.id);
-      if (!resultState?.region) continue;
-      const placementError = this.preflightPivotPlacement(
-        pivotTable.id,
-        pivotTable.sourceId,
-        resultState.region,
-        { excludePivotTableIds: new Set([pivotTable.id]) },
+    const candidateRegions = Array.from(candidates.values())
+      .map((candidate) => candidate.artifacts.region);
+    for (const pivotTable of pivotTables) {
+      const candidate = candidates.get(pivotTable.id);
+      if (!candidate) continue;
+      const dependencyError = this.preflightPivotDependencyCycle(
+        candidate.resolvedSource,
+        candidateRegions,
+        {
+          pivotTableId: pivotTable.id,
+          sourceId: pivotTable.sourceId,
+        },
       );
-      if (!placementError) continue;
+      const placementError = dependencyError
+        ?? this.preflightPivotPlacement(
+          pivotTable.id,
+          pivotTable.sourceId,
+          candidate.artifacts.region,
+        );
       this.pivotResultStates.set(pivotTable.id, {
-        ...resultState,
-        lastRefreshError: placementError,
+        pivotTableId: pivotTable.id,
+        sourceRevision: candidate.source.revision,
+        resultRevision: pivotTable.resultRevision,
+        result: candidate.artifacts.result,
+        layout: candidate.artifacts.layout,
+        region: placementError ? null : candidate.artifacts.region,
+        ...(placementError ? { lastRefreshError: placementError } : {}),
       });
     }
   }
@@ -6737,7 +6922,10 @@ export class SpreadsheetEngine {
       }
       const restoredSheets = persisted.sheets as Record<string, Worksheet>;
       const restoredTables = cloneSpreadsheetTables(persisted.tables);
-      const restoredPivotSources = clonePivotSources(persisted.pivotSources);
+      const restoredPivotSources = clonePivotSources(
+        persisted.pivotSources,
+        persisted.pivotTables,
+      );
       const restoredPivotTables = cloneSpreadsheetPivotTables(persisted.pivotTables);
       const restoredSheetObjects = cloneSheetObjects(persisted.sheetObjects);
       this.rebuildFormulaPlan({

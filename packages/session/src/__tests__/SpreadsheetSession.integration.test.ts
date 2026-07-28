@@ -2789,6 +2789,16 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
     });
     if (!created.ok) throw new Error("Expected PivotTable creation to succeed");
 
+    expect(engine.getCellData(sheetId, 6, 0)?.value).toBe("Region");
+    expect(session.grid.getEffectiveCellData(6, 0)?.value).toBe("Region");
+    expect(session.grid.getCellReadModel(6, 0).cell?.value).toBe("Region");
+    const pivotReadModels = session.grid.getCellReadModels({
+      topLeft: { row: 6, col: 0 },
+      bottomRight: { row: 9, col: 1 },
+    });
+    expect(pivotReadModels).toHaveLength(8);
+    expect(pivotReadModels.every((model) => model.cell !== undefined)).toBe(true);
+
     session.selection.setActiveCell({ row: 0, col: 0 });
     expect(session.structural.insertRowsAbove()).toBe(true);
     expect(engine.getPivotTable(created.pivotTable.id)?.anchor).toEqual({ row: 7, col: 0 });

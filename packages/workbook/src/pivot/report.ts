@@ -13,10 +13,11 @@ import type {
   PivotResult,
   PivotResultCell,
 } from "./types";
-import type {
-  PivotSource,
-  PivotSourceId,
-  PivotSourceResolutionErrorCode,
+import {
+  normalizePivotSourceRevision,
+  type PivotSource,
+  type PivotSourceId,
+  type PivotSourceResolutionErrorCode,
 } from "./source";
 import { clonePivotCellValue } from "./value";
 
@@ -29,7 +30,6 @@ export interface SpreadsheetPivotTable {
   sheetId: string;
   anchor: CellCoord;
   definition: PivotDefinition;
-  sourceRevision: number;
   resultRevision: number;
 }
 
@@ -50,6 +50,7 @@ export type PivotRefreshErrorCode =
   | "collision"
   | "invalidName"
   | "nameConflict"
+  | "dependencyCycle"
   | "sourceResolution"
   | "computation";
 
@@ -120,24 +121,41 @@ export function clonePivotSource(source: PivotSource): PivotSource {
   return source.kind === "range"
     ? {
         ...source,
+        revision: normalizePivotSourceRevision(source.revision),
         range: {
           start: { ...source.range.start },
           end: { ...source.range.end },
         },
         fieldIds: [...source.fieldIds],
       }
-    : { ...source };
+    : {
+        ...source,
+        revision: normalizePivotSourceRevision(source.revision),
+      };
 }
 
 export function clonePivotSources(
   sources: Record<PivotSourceId, PivotSource> | undefined,
+  pivotTables?: Record<PivotTableId, SpreadsheetPivotTable> | undefined,
 ): Record<PivotSourceId, PivotSource> {
-  return Object.fromEntries(
+  const cloned = Object.fromEntries(
     Object.entries(sources ?? {}).map(([sourceId, source]) => [
       sourceId,
       clonePivotSource(source),
     ]),
   );
+  for (const pivotTable of Object.values(pivotTables ?? {})) {
+    const legacyRevision = (pivotTable as SpreadsheetPivotTable & {
+      sourceRevision?: number;
+    }).sourceRevision;
+    const source = cloned[pivotTable.sourceId];
+    if (!source || !legacyRevision) continue;
+    source.revision = Math.max(
+      source.revision,
+      normalizePivotSourceRevision(legacyRevision),
+    );
+  }
+  return cloned;
 }
 
 export function clonePivotDefinition(
@@ -158,10 +176,16 @@ export function cloneSpreadsheetPivotTable(
   pivotTable: SpreadsheetPivotTable,
 ): SpreadsheetPivotTable {
   return {
-    ...pivotTable,
+    id: pivotTable.id,
+    name: pivotTable.name,
+    sourceId: pivotTable.sourceId,
     sheetId: pivotTable.sheetId ?? "",
     anchor: pivotTable.anchor ? { ...pivotTable.anchor } : { row: 0, col: 0 },
     definition: clonePivotDefinition(pivotTable.definition),
+    resultRevision: Number.isInteger(pivotTable.resultRevision)
+      && pivotTable.resultRevision > 0
+      ? pivotTable.resultRevision
+      : 1,
   };
 }
 

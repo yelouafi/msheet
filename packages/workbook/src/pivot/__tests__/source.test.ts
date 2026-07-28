@@ -315,6 +315,7 @@ describe("pivot workbook source adapters", () => {
     expect(() => engine.resolvePivotSource({
       id: "bad-field-count",
       kind: "range",
+      revision: 1,
       sheetId,
       range: {
         start: { row: 0, col: 0 },
