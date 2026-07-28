@@ -1,5 +1,17 @@
 export { computePivotResult } from "./aggregate";
 export {
+  clonePivotGeneratedRegion,
+  clonePivotTabularLayout,
+  computePivotTabularLayout,
+  createPivotGeneratedRegion,
+  type ComputePivotTabularLayoutInput,
+  type PivotGeneratedRegion,
+  type PivotTabularCellRole,
+  type PivotTabularLayout,
+  type PivotTabularLayoutCell,
+} from "./layout";
+export {
+  clonePivotBlockingRegion,
   clonePivotDefinition,
   clonePivotSource,
   clonePivotSources,
@@ -7,10 +19,13 @@ export {
   cloneSpreadsheetPivotTable,
   cloneSpreadsheetPivotTables,
   type CreatePivotTableInput,
+  type PivotBlockingRegion,
+  type PivotCollisionKind,
   type PivotRefreshError,
   type PivotRefreshErrorCode,
   type PivotSourceUpdateResult,
   type PivotTableId,
+  type PivotTableDestination,
   type PivotTableRefreshResult,
   type PivotTableResultState,
   type SpreadsheetPivotTable,

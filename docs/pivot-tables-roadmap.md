@@ -339,12 +339,25 @@ Implemented in Slice 1B on 2026-07-28:
 - Rederived local-source results during workbook load and document snapshot restoration without incrementing revisions.
 - Added focused lifecycle coverage for refresh, failure recovery, shared-source updates, persistence/reload, snapshots, naming, and deletion.
 
+Implemented in Slice 1C on 2026-07-28:
+
+- Added a deterministic tabular layout over semantic pivot results without coupling aggregation to worksheet placement.
+- Added semantic layout cells for row/column field headers, repeated tabular members, measure headers, values, blanks, and grand totals.
+- Supported nested axes, multiple ordered measures, row-only, column-only, and no-axis report footprints.
+- Added durable destination sheet/anchor properties and derived inclusive generated-region metadata.
+- Made create, move, refresh, definition updates, and shared-source updates preflight the full next footprint before committing.
+- Added structured collision regions for source overlap, ordinary cells, merged cells, dynamic-array spills, tables, other PivotTables, and grid overflow.
+- Preserved the previous result, definition, destination, footprint, and revisions after an unsuccessful placement or resize.
+- Validated proposed regions against one another during shared-source refresh so the batch remains atomic.
+- Persisted destinations and rederived layouts/regions on load and snapshot restoration.
+- Kept generated layout cells out of ordinary worksheet cell storage pending formula-visible value and edit-protection integration.
+
 Remaining before Milestone 1 is complete:
 
-- Tabular result layout and protected generated regions.
+- Protected generated-region value integration and direct-edit rejection.
 - Formula-visible generated values and dependency invalidation.
-- Destination-aware create and move commands.
-- Collision, structural-edit, persistence, reload, and undo/redo behavior.
+- Reverse collision protection for ordinary workbook mutations.
+- Structural-edit and undo/redo behavior around generated regions.
 
 Turn the kernel into a workbook-native report object.
 

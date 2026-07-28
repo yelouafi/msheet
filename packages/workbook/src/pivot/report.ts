@@ -1,6 +1,10 @@
-import { ErrorType, SpreadsheetError } from "@msheet/core/errors";
-import { isNumericValue } from "@msheet/core/numeric";
-import type { CellValue } from "@msheet/core/types";
+import type { CellCoord, CellRange } from "@msheet/core/types";
+import {
+  clonePivotGeneratedRegion,
+  clonePivotTabularLayout,
+  type PivotGeneratedRegion,
+  type PivotTabularLayout,
+} from "./layout";
 import type {
   PivotComputationErrorCode,
   PivotDefinition,
@@ -14,6 +18,7 @@ import type {
   PivotSourceId,
   PivotSourceResolutionErrorCode,
 } from "./source";
+import { clonePivotCellValue } from "./value";
 
 export type PivotTableId = string;
 
@@ -21,6 +26,8 @@ export interface SpreadsheetPivotTable {
   id: PivotTableId;
   name: string;
   sourceId: PivotSourceId;
+  sheetId: string;
+  anchor: CellCoord;
   definition: PivotDefinition;
   sourceRevision: number;
   resultRevision: number;
@@ -29,16 +36,37 @@ export interface SpreadsheetPivotTable {
 export interface CreatePivotTableInput {
   name?: string;
   sourceId: PivotSourceId;
+  sheetId: string;
+  anchor: CellCoord;
   definition: PivotDefinition;
 }
 
 export type PivotRefreshErrorCode =
   | "missingPivotTable"
   | "missingSource"
+  | "missingDestinationSheet"
+  | "invalidDestination"
+  | "destinationOutOfBounds"
+  | "collision"
   | "invalidName"
   | "nameConflict"
   | "sourceResolution"
   | "computation";
+
+export type PivotCollisionKind =
+  | "source"
+  | "cell"
+  | "merge"
+  | "spill"
+  | "table"
+  | "pivotTable";
+
+export interface PivotBlockingRegion {
+  kind: PivotCollisionKind;
+  sheetId: string;
+  range: CellRange;
+  objectId?: string;
+}
 
 export interface PivotRefreshError {
   code: PivotRefreshErrorCode;
@@ -46,6 +74,7 @@ export interface PivotRefreshError {
   pivotTableId?: PivotTableId;
   sourceId?: PivotSourceId;
   detailCode?: PivotSourceResolutionErrorCode | PivotComputationErrorCode;
+  blockingRegion?: PivotBlockingRegion;
 }
 
 export interface PivotTableResultState {
@@ -53,6 +82,8 @@ export interface PivotTableResultState {
   sourceRevision: number;
   resultRevision: number;
   result: PivotResult | null;
+  layout: PivotTabularLayout | null;
+  region: PivotGeneratedRegion | null;
   lastRefreshError?: PivotRefreshError;
 }
 
@@ -79,6 +110,11 @@ export type PivotSourceUpdateResult =
       ok: false;
       error: PivotRefreshError;
     };
+
+export interface PivotTableDestination {
+  sheetId: string;
+  anchor: CellCoord;
+}
 
 export function clonePivotSource(source: PivotSource): PivotSource {
   return source.kind === "range"
@@ -123,6 +159,8 @@ export function cloneSpreadsheetPivotTable(
 ): SpreadsheetPivotTable {
   return {
     ...pivotTable,
+    sheetId: pivotTable.sheetId ?? "",
+    anchor: pivotTable.anchor ? { ...pivotTable.anchor } : { row: 0, col: 0 },
     definition: clonePivotDefinition(pivotTable.definition),
   };
 }
@@ -144,9 +182,34 @@ export function clonePivotTableResultState(
   return {
     ...state,
     result: state.result ? clonePivotResult(state.result) : null,
+    layout: state.layout ? clonePivotTabularLayout(state.layout) : null,
+    region: state.region ? clonePivotGeneratedRegion(state.region) : null,
     ...(state.lastRefreshError
-      ? { lastRefreshError: { ...state.lastRefreshError } }
+      ? {
+          lastRefreshError: {
+            ...state.lastRefreshError,
+            ...(state.lastRefreshError.blockingRegion
+              ? {
+                  blockingRegion: clonePivotBlockingRegion(
+                    state.lastRefreshError.blockingRegion,
+                  ),
+                }
+              : {}),
+          },
+        }
       : {}),
+  };
+}
+
+export function clonePivotBlockingRegion(
+  region: PivotBlockingRegion,
+): PivotBlockingRegion {
+  return {
+    ...region,
+    range: {
+      start: { ...region.range.start },
+      end: { ...region.range.end },
+    },
   };
 }
 
@@ -188,26 +251,4 @@ function clonePivotMemberReference(
     ...reference,
     value: clonePivotCellValue(reference.value),
   };
-}
-
-function clonePivotCellValue(value: CellValue): CellValue {
-  if (isSpreadsheetErrorLike(value)) {
-    return new SpreadsheetError(value.type, value.message);
-  }
-  if (isNumericValue(value)) {
-    return { ...value };
-  }
-  return value;
-}
-
-function isSpreadsheetErrorLike(
-  value: CellValue,
-): value is SpreadsheetError {
-  if (value instanceof SpreadsheetError) return true;
-  if (typeof value !== "object" || value === null || !("type" in value)) {
-    return false;
-  }
-  return Object.values(ErrorType).includes(
-    (value as { type: ErrorType }).type,
-  );
 }

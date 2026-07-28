@@ -74,6 +74,13 @@ function salesDefinition(
   };
 }
 
+function destination(sheetId: string, row: number = 5) {
+  return {
+    sheetId,
+    anchor: { row, col: 0 },
+  };
+}
+
 function numericValue(value: CellValue | undefined): number | null {
   return value && isNumericValue(value)
     ? numericToApproxNumber(value)
@@ -95,6 +102,7 @@ describe("durable PivotTable lifecycle", () => {
 
     const created = engine.createPivotTable({
       sourceId,
+      ...destination(sheetId),
       definition: salesDefinition(),
     });
     expect(created.ok).toBe(true);
@@ -103,9 +111,25 @@ describe("durable PivotTable lifecycle", () => {
     expect(created.pivotTable).toMatchObject({
       id: "pivot-table-1",
       name: "PivotTable1",
+      sheetId,
+      anchor: { row: 5, col: 0 },
       sourceRevision: 1,
       resultRevision: 1,
     });
+    expect(created.resultState).toMatchObject({
+      layout: {
+        width: 2,
+        height: 4,
+      },
+      region: {
+        sheetId,
+        range: {
+          start: { row: 5, col: 0 },
+          end: { row: 8, col: 1 },
+        },
+      },
+    });
+    expect(engine.getCellData(sheetId, 5, 0)).toBeUndefined();
     expect(grandTotal(created.resultState)).toBe(30);
 
     engine.setCellInput(sheetId, 1, 1, "15");
@@ -121,6 +145,243 @@ describe("durable PivotTable lifecycle", () => {
     expect(grandTotal(refreshed.resultState)).toBe(35);
   });
 
+  it("preflights result resizing and moves without changing the last valid placement", () => {
+    const engine = createWorkbook();
+    const sheetId = firstSheetId(engine);
+    setSalesSource(engine, sheetId);
+    addSalesSource(engine, sheetId);
+    const created = engine.createPivotTable({
+      sourceId,
+      ...destination(sheetId),
+      definition: salesDefinition(),
+    });
+    if (!created.ok) throw new Error("Expected PivotTable creation to succeed");
+
+    engine.setCellInput(sheetId, 5, 2, "Blocked");
+    const expandedDefinition: PivotDefinition = {
+      ...salesDefinition(),
+      measures: [
+        ...salesDefinition().measures,
+        {
+          id: "sales-count",
+          sourceFieldId: salesFieldId,
+          caption: "Count of Sales",
+          summarizeBy: "count",
+        },
+      ],
+    };
+    const failedResize = engine.updatePivotTableDefinition(
+      created.pivotTable.id,
+      expandedDefinition,
+    );
+    expect(failedResize).toMatchObject({
+      ok: false,
+      error: {
+        code: "collision",
+        blockingRegion: {
+          kind: "cell",
+          sheetId,
+          range: {
+            start: { row: 5, col: 2 },
+            end: { row: 5, col: 2 },
+          },
+        },
+      },
+      pivotTable: {
+        anchor: { row: 5, col: 0 },
+        sourceRevision: 1,
+        resultRevision: 1,
+      },
+      previousResultState: {
+        layout: { width: 2, height: 4 },
+        region: {
+          range: {
+            start: { row: 5, col: 0 },
+            end: { row: 8, col: 1 },
+          },
+        },
+      },
+    });
+
+    engine.setCellInput(sheetId, 5, 2, "");
+    const expanded = engine.updatePivotTableDefinition(
+      created.pivotTable.id,
+      expandedDefinition,
+    );
+    if (!expanded.ok) throw new Error("Expected PivotTable resize to succeed");
+    expect(expanded).toMatchObject({
+      pivotTable: {
+        sourceRevision: 2,
+        resultRevision: 2,
+      },
+      resultState: {
+        layout: { width: 3, height: 4 },
+        region: {
+          range: {
+            start: { row: 5, col: 0 },
+            end: { row: 8, col: 2 },
+          },
+        },
+      },
+    });
+
+    const failedMove = engine.movePivotTable(created.pivotTable.id, {
+      sheetId,
+      anchor: { row: 0, col: 0 },
+    });
+    expect(failedMove).toMatchObject({
+      ok: false,
+      error: {
+        code: "collision",
+        blockingRegion: { kind: "source" },
+      },
+      pivotTable: {
+        anchor: { row: 5, col: 0 },
+        sourceRevision: 2,
+        resultRevision: 2,
+      },
+    });
+
+    const moved = engine.movePivotTable(created.pivotTable.id, {
+      sheetId,
+      anchor: { row: 10, col: 2 },
+    });
+    if (!moved.ok) throw new Error("Expected PivotTable move to succeed");
+    expect(moved).toMatchObject({
+      pivotTable: {
+        anchor: { row: 10, col: 2 },
+        sourceRevision: 2,
+        resultRevision: 2,
+      },
+      resultState: {
+        region: {
+          range: {
+            start: { row: 10, col: 2 },
+            end: { row: 13, col: 4 },
+          },
+        },
+      },
+    });
+    expect(moved.resultState.lastRefreshError).toBeUndefined();
+  });
+
+  it("reports each destination blocker with a structured blocking region", () => {
+    function setup(includeFormulaPacks: boolean = false) {
+      const engine = new SpreadsheetEngine({
+        persistence: null,
+        rows: 30,
+        cols: 10,
+        includeDefaultFormulaFunctionPacks: includeFormulaPacks,
+      });
+      const sheetId = firstSheetId(engine);
+      setSalesSource(engine, sheetId);
+      addSalesSource(engine, sheetId);
+      return { engine, sheetId };
+    }
+
+    function createAt(
+      engine: SpreadsheetEngine,
+      sheetId: string,
+      row: number,
+      col: number = 0,
+    ) {
+      return engine.createPivotTable({
+        sourceId,
+        sheetId,
+        anchor: { row, col },
+        definition: salesDefinition(),
+      });
+    }
+
+    {
+      const { engine, sheetId } = setup();
+      expect(createAt(engine, sheetId, 0)).toMatchObject({
+        ok: false,
+        error: {
+          code: "collision",
+          blockingRegion: { kind: "source" },
+        },
+      });
+    }
+    {
+      const { engine, sheetId } = setup();
+      engine.setCellInput(sheetId, 5, 0, "Blocked");
+      expect(createAt(engine, sheetId, 5)).toMatchObject({
+        ok: false,
+        error: {
+          code: "collision",
+          blockingRegion: { kind: "cell" },
+        },
+      });
+    }
+    {
+      const { engine, sheetId } = setup();
+      engine.mergeRange(sheetId, {
+        topLeft: { row: 5, col: 0 },
+        bottomRight: { row: 5, col: 1 },
+      });
+      expect(createAt(engine, sheetId, 5)).toMatchObject({
+        ok: false,
+        error: {
+          code: "collision",
+          blockingRegion: { kind: "merge" },
+        },
+      });
+    }
+    {
+      const { engine, sheetId } = setup();
+      expect(engine.createTableFromRange(sheetId, {
+        topLeft: { row: 5, col: 0 },
+        bottomRight: { row: 6, col: 1 },
+      })).not.toBeNull();
+      expect(createAt(engine, sheetId, 5)).toMatchObject({
+        ok: false,
+        error: {
+          code: "collision",
+          blockingRegion: { kind: "table" },
+        },
+      });
+    }
+    {
+      const { engine, sheetId } = setup(true);
+      engine.setCellInput(sheetId, 5, 0, "=SEQUENCE(2,2)");
+      expect(engine.getCellData(sheetId, 5, 0)?.spill).toMatchObject({
+        kind: "anchor",
+        width: 2,
+        height: 2,
+      });
+      expect(createAt(engine, sheetId, 5)).toMatchObject({
+        ok: false,
+        error: {
+          code: "collision",
+          blockingRegion: { kind: "spill" },
+        },
+      });
+    }
+    {
+      const { engine, sheetId } = setup();
+      const first = createAt(engine, sheetId, 5);
+      if (!first.ok) throw new Error("Expected first PivotTable to succeed");
+      expect(createAt(engine, sheetId, 6)).toMatchObject({
+        ok: false,
+        error: {
+          code: "collision",
+          blockingRegion: {
+            kind: "pivotTable",
+            objectId: first.pivotTable.id,
+          },
+        },
+      });
+    }
+    {
+      const { engine, sheetId } = setup();
+      expect(createAt(engine, sheetId, 29, 9)).toMatchObject({
+        ok: false,
+        error: { code: "destinationOutOfBounds" },
+      });
+    }
+  });
+
   it("preserves the last valid result and definition when refresh or update fails", () => {
     const engine = createWorkbook();
     const sheetId = firstSheetId(engine);
@@ -129,6 +390,7 @@ describe("durable PivotTable lifecycle", () => {
     const created = engine.createPivotTable({
       name: "Sales Pivot",
       sourceId,
+      ...destination(sheetId),
       definition: salesDefinition(),
     });
     if (!created.ok) throw new Error("Expected PivotTable creation to succeed");
@@ -194,11 +456,13 @@ describe("durable PivotTable lifecycle", () => {
     const sumPivot = engine.createPivotTable({
       name: "Sum Pivot",
       sourceId,
+      ...destination(sheetId),
       definition: salesDefinition("sum"),
     });
     const countPivot = engine.createPivotTable({
       name: "Count Pivot",
       sourceId,
+      ...destination(sheetId, 9),
       definition: salesDefinition("count"),
     });
     if (!sumPivot.ok || !countPivot.ok) {
@@ -236,9 +500,9 @@ describe("durable PivotTable lifecycle", () => {
       resultRevision: 1,
     });
 
-    engine.setCellInput(sheetId, 3, 0, "North");
+    engine.setCellInput(sheetId, 3, 0, "East");
     engine.setCellInput(sheetId, 3, 1, "5");
-    const updated = engine.updatePivotSource(createPivotRangeSource({
+    const expandedSource = createPivotRangeSource({
       id: sourceId,
       sheetId,
       range: {
@@ -246,7 +510,39 @@ describe("durable PivotTable lifecycle", () => {
         end: { row: 3, col: 1 },
       },
       fieldIds: [regionFieldId, salesFieldId],
-    }));
+    });
+    const failedPlacementUpdate = engine.updatePivotSource(expandedSource);
+    expect(failedPlacementUpdate).toMatchObject({
+      ok: false,
+      error: {
+        code: "collision",
+        blockingRegion: {
+          kind: "pivotTable",
+          objectId: sumPivot.pivotTable.id,
+        },
+      },
+    });
+    expect(engine.getPivotSource(sourceId)).toMatchObject({
+      range: {
+        start: { row: 0, col: 0 },
+        end: { row: 2, col: 1 },
+      },
+    });
+    expect(engine.getPivotTable(sumPivot.pivotTable.id)).toMatchObject({
+      sourceRevision: 1,
+      resultRevision: 1,
+    });
+    expect(engine.getPivotTable(countPivot.pivotTable.id)).toMatchObject({
+      sourceRevision: 1,
+      resultRevision: 1,
+    });
+
+    const moved = engine.movePivotTable(countPivot.pivotTable.id, {
+      sheetId,
+      anchor: { row: 10, col: 0 },
+    });
+    expect(moved.ok).toBe(true);
+    const updated = engine.updatePivotSource(expandedSource);
 
     expect(updated.ok).toBe(true);
     if (!updated.ok) throw new Error("Expected pivot source update to succeed");
@@ -281,6 +577,7 @@ describe("durable PivotTable lifecycle", () => {
     const created = engine.createPivotTable({
       name: "Durable Sales",
       sourceId,
+      ...destination(sheetId),
       definition: salesDefinition(),
     });
     if (!created.ok) throw new Error("Expected PivotTable creation to succeed");
@@ -293,6 +590,8 @@ describe("durable PivotTable lifecycle", () => {
     expect(savedState.pivotSources?.[sourceId]).toBeDefined();
     expect(savedState.pivotTables?.[created.pivotTable.id]).toMatchObject({
       name: "Durable Sales",
+      sheetId,
+      anchor: { row: 5, col: 0 },
       sourceRevision: 2,
       resultRevision: 2,
     });
@@ -300,10 +599,42 @@ describe("durable PivotTable lifecycle", () => {
     const restored = createWorkbook(persistence);
     expect(restored.getPivotTable("Durable Sales")).toMatchObject({
       id: created.pivotTable.id,
+      sheetId,
+      anchor: { row: 5, col: 0 },
       sourceRevision: 2,
       resultRevision: 2,
     });
+    expect(restored.getPivotTableResultState("Durable Sales")).toMatchObject({
+      layout: { width: 2, height: 4 },
+      region: {
+        range: {
+          start: { row: 5, col: 0 },
+          end: { row: 8, col: 1 },
+        },
+      },
+    });
     expect(grandTotal(restored.getPivotTableResultState("Durable Sales"))).toBe(35);
+
+    const legacyState = JSON.parse(JSON.stringify(savedState)) as PersistedState;
+    const legacyPivot = legacyState.pivotTables?.[created.pivotTable.id] as
+      | (Partial<typeof created.pivotTable> & { id: string })
+      | undefined;
+    if (!legacyPivot) throw new Error("Expected persisted PivotTable definition");
+    delete legacyPivot.sheetId;
+    delete legacyPivot.anchor;
+    persistedState = legacyState;
+
+    const legacyRestored = createWorkbook(persistence);
+    expect(legacyRestored.getPivotTableResultState(created.pivotTable.id)).toMatchObject({
+      result: { includedRecordCount: 2 },
+      layout: { width: 2, height: 4 },
+      lastRefreshError: { code: "missingDestinationSheet" },
+    });
+    const placedLegacy = legacyRestored.movePivotTable(created.pivotTable.id, {
+      sheetId,
+      anchor: { row: 10, col: 0 },
+    });
+    expect(placedLegacy.ok).toBe(true);
   });
 
   it("includes pivot definitions in document snapshots and rebuilds results on restore", () => {
@@ -313,6 +644,7 @@ describe("durable PivotTable lifecycle", () => {
     addSalesSource(engine, sheetId);
     const created = engine.createPivotTable({
       sourceId,
+      ...destination(sheetId),
       definition: salesDefinition(),
     });
     if (!created.ok) throw new Error("Expected PivotTable creation to succeed");
@@ -336,6 +668,7 @@ describe("durable PivotTable lifecycle", () => {
     const first = engine.createPivotTable({
       name: "Sales Analysis",
       sourceId,
+      ...destination(sheetId),
       definition: salesDefinition(),
     });
     if (!first.ok) throw new Error("Expected PivotTable creation to succeed");
@@ -343,6 +676,7 @@ describe("durable PivotTable lifecycle", () => {
     const duplicate = engine.createPivotTable({
       name: "sales analysis",
       sourceId,
+      ...destination(sheetId, 10),
       definition: salesDefinition(),
     });
     expect(duplicate).toMatchObject({
