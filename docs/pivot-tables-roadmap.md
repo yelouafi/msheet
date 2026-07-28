@@ -250,13 +250,21 @@ Implemented in Slice 0A on 2026-07-28:
 - Attached row members, column members, and measure identity to every aggregate result.
 - Added focused coverage for the reference Region × Product scenario, nested paths, mixed-type member identities, ignored nonnumeric measures, empty intersections, and invalid definitions.
 
+Implemented in Slice 0B on 2026-07-28:
+
+- Generalized the definition and result contracts to preserve multiple ordered measures.
+- Added no-axis, row-only, column-only, and row × column result shapes without duplicate total accumulation.
+- Added Count, Count Numbers, Average, Min, and Max alongside Sum.
+- Defined Count as the number of nonblank values and Count Numbers as the number of numeric values.
+- Kept missing intersections empty while returning zero for existing groups when Sum, Count, or Count Numbers has no contributing values.
+- Added per-result source-record, nonblank-value, and numeric-value counts.
+- Added validation for missing, duplicate, unknown, and unsupported measure definitions.
+- Expanded focused coverage to ten pivot-kernel tests, including every initial shape and aggregation.
+
 Remaining before Milestone 0 is complete:
 
-- No-axis, row-only, and column-only shapes.
-- Count, Count Numbers, Average, Min, and Max.
-- Multiple measures.
 - The initial filter contracts and pre-aggregation filter stage.
-- Broader source-value and error-semantic fixtures.
+- Broader source-value, date, and error-semantic fixtures.
 
 Build a pure, deterministic aggregation kernel before persistence or UI work.
 

@@ -14,7 +14,13 @@ export interface PivotRecord {
   readonly [fieldId: PivotFieldId]: CellValue | undefined;
 }
 
-export type PivotAggregation = "sum";
+export type PivotAggregation =
+  | "sum"
+  | "count"
+  | "countNumbers"
+  | "average"
+  | "min"
+  | "max";
 
 export interface PivotMeasure {
   id: PivotMeasureId;
@@ -26,7 +32,7 @@ export interface PivotMeasure {
 export interface PivotDefinition {
   rowFieldIds: readonly PivotFieldId[];
   columnFieldIds: readonly PivotFieldId[];
-  measure: PivotMeasure;
+  measures: readonly PivotMeasure[];
 }
 
 export interface ComputePivotResultInput {
@@ -67,6 +73,7 @@ export interface PivotResultCell {
   role: PivotResultValueRole;
   coordinates: PivotSemanticCoordinates;
   sourceRecordCount: number;
+  nonBlankValueCount: number;
   numericValueCount: number;
 }
 
@@ -81,8 +88,10 @@ export interface PivotResult {
 export type PivotComputationErrorCode =
   | "invalidDefinition"
   | "duplicateField"
+  | "duplicateMeasure"
+  | "missingMeasure"
   | "unknownField"
-  | "missingAxis";
+  | "unsupportedAggregation";
 
 export class PivotComputationError extends Error {
   constructor(

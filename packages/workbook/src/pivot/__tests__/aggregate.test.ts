@@ -10,6 +10,7 @@ import {
   computePivotResult,
   PivotComputationError,
   type PivotDefinition,
+  type PivotMeasure,
   type PivotRecord,
   type PivotResult,
   type PivotSourceField,
@@ -21,15 +22,17 @@ const fields: readonly PivotSourceField[] = [
   { id: "sales", name: "Sales" },
 ];
 
+const sumMeasure: PivotMeasure = {
+  id: "sales-sum",
+  sourceFieldId: "sales",
+  caption: "Sum of Sales",
+  summarizeBy: "sum",
+};
+
 const definition: PivotDefinition = {
   rowFieldIds: ["region"],
   columnFieldIds: ["product"],
-  measure: {
-    id: "sales-sum",
-    sourceFieldId: "sales",
-    caption: "Sum of Sales",
-    summarizeBy: "sum",
-  },
+  measures: [sumMeasure],
 };
 
 function numeric(value: number) {
@@ -67,7 +70,7 @@ describe("pivot aggregation kernel", () => {
     const result = computePivotResult({ fields, records, definition });
 
     expect(result.sourceRecordCount).toBe(5);
-    expect(result.measures).toEqual([definition.measure]);
+    expect(result.measures).toEqual(definition.measures);
     expect(result.rowTree.map((member) => ({
       fieldId: member.fieldId,
       value: member.value,
@@ -182,7 +185,7 @@ describe("pivot aggregation kernel", () => {
     const nestedDefinition: PivotDefinition = {
       rowFieldIds: ["region", "product"],
       columnFieldIds: ["year"],
-      measure: definition.measure,
+      measures: definition.measures,
     };
     const records: readonly PivotRecord[] = [
       { region: "North", product: "A", year: numeric(2025), sales: numeric(10) },
@@ -330,7 +333,276 @@ describe("pivot aggregation kernel", () => {
     ]);
   });
 
-  it("rejects duplicate axis fields and unknown measure fields", () => {
+  it("supports row-only, column-only, and no-axis result shapes", () => {
+    const records: readonly PivotRecord[] = [
+      { region: "North", product: "A", sales: numeric(10) },
+      { region: "North", product: "B", sales: numeric(5) },
+      { region: "South", product: "A", sales: numeric(7) },
+    ];
+
+    const rowOnly = computePivotResult({
+      fields,
+      records,
+      definition: {
+        rowFieldIds: ["region"],
+        columnFieldIds: [],
+        measures: [sumMeasure],
+      },
+    });
+    expect(rowOnly.columnTree).toEqual([]);
+    expect(plainResultCells(rowOnly).map(({ role, row, column, value }) => ({
+      role,
+      row,
+      column,
+      value,
+    }))).toEqual([
+      { role: "value", row: ["North"], column: [], value: 15 },
+      { role: "value", row: ["South"], column: [], value: 7 },
+      { role: "grandTotal", row: [], column: [], value: 22 },
+    ]);
+
+    const columnOnly = computePivotResult({
+      fields,
+      records,
+      definition: {
+        rowFieldIds: [],
+        columnFieldIds: ["product"],
+        measures: [sumMeasure],
+      },
+    });
+    expect(columnOnly.rowTree).toEqual([]);
+    expect(plainResultCells(columnOnly).map(({ role, row, column, value }) => ({
+      role,
+      row,
+      column,
+      value,
+    }))).toEqual([
+      { role: "value", row: [], column: ["A"], value: 17 },
+      { role: "value", row: [], column: ["B"], value: 5 },
+      { role: "grandTotal", row: [], column: [], value: 22 },
+    ]);
+
+    const noAxes = computePivotResult({
+      fields,
+      records,
+      definition: {
+        rowFieldIds: [],
+        columnFieldIds: [],
+        measures: [sumMeasure],
+      },
+    });
+    expect(noAxes.rowTree).toEqual([]);
+    expect(noAxes.columnTree).toEqual([]);
+    expect(plainResultCells(noAxes).map(({ role, row, column, value }) => ({
+      role,
+      row,
+      column,
+      value,
+    }))).toEqual([
+      { role: "grandTotal", row: [], column: [], value: 22 },
+    ]);
+  });
+
+  it("computes multiple ordered measures with Excel-style summary functions", () => {
+    const records: readonly PivotRecord[] = [
+      { region: "North", product: "A", sales: numeric(10) },
+      { region: "North", product: "A", sales: numeric(20) },
+      { region: "North", product: "A", sales: "bad" },
+      { region: "North", product: "A", sales: true },
+      { region: "North", product: "A", sales: null },
+      {
+        region: "North",
+        product: "A",
+        sales: new SpreadsheetError(ErrorType.VALUE),
+      },
+    ];
+    const measures: readonly PivotMeasure[] = [
+      sumMeasure,
+      {
+        id: "sales-count",
+        sourceFieldId: "sales",
+        caption: "Count of Sales",
+        summarizeBy: "count",
+      },
+      {
+        id: "sales-count-numbers",
+        sourceFieldId: "sales",
+        caption: "Count Numbers of Sales",
+        summarizeBy: "countNumbers",
+      },
+      {
+        id: "sales-average",
+        sourceFieldId: "sales",
+        caption: "Average of Sales",
+        summarizeBy: "average",
+      },
+      {
+        id: "sales-min",
+        sourceFieldId: "sales",
+        caption: "Min of Sales",
+        summarizeBy: "min",
+      },
+      {
+        id: "sales-max",
+        sourceFieldId: "sales",
+        caption: "Max of Sales",
+        summarizeBy: "max",
+      },
+    ];
+
+    const result = computePivotResult({
+      fields,
+      records,
+      definition: {
+        rowFieldIds: [],
+        columnFieldIds: [],
+        measures,
+      },
+    });
+
+    expect(result.measures).toEqual(measures);
+    expect(result.cells.map((cell) => ({
+      measureId: cell.coordinates.measureId,
+      role: cell.role,
+      value: plainValue(cell.value),
+      sourceRecordCount: cell.sourceRecordCount,
+      nonBlankValueCount: cell.nonBlankValueCount,
+      numericValueCount: cell.numericValueCount,
+    }))).toEqual([
+      {
+        measureId: "sales-sum",
+        role: "grandTotal",
+        value: 30,
+        sourceRecordCount: 6,
+        nonBlankValueCount: 5,
+        numericValueCount: 2,
+      },
+      {
+        measureId: "sales-count",
+        role: "grandTotal",
+        value: 5,
+        sourceRecordCount: 6,
+        nonBlankValueCount: 5,
+        numericValueCount: 2,
+      },
+      {
+        measureId: "sales-count-numbers",
+        role: "grandTotal",
+        value: 2,
+        sourceRecordCount: 6,
+        nonBlankValueCount: 5,
+        numericValueCount: 2,
+      },
+      {
+        measureId: "sales-average",
+        role: "grandTotal",
+        value: 15,
+        sourceRecordCount: 6,
+        nonBlankValueCount: 5,
+        numericValueCount: 2,
+      },
+      {
+        measureId: "sales-min",
+        role: "grandTotal",
+        value: 10,
+        sourceRecordCount: 6,
+        nonBlankValueCount: 5,
+        numericValueCount: 2,
+      },
+      {
+        measureId: "sales-max",
+        role: "grandTotal",
+        value: 20,
+        sourceRecordCount: 6,
+        nonBlankValueCount: 5,
+        numericValueCount: 2,
+      },
+    ]);
+  });
+
+  it("returns zero counts and sums but empty numeric statistics for existing nonnumeric groups", () => {
+    const measures: readonly PivotMeasure[] = [
+      sumMeasure,
+      {
+        id: "sales-count",
+        sourceFieldId: "sales",
+        caption: "Count of Sales",
+        summarizeBy: "count",
+      },
+      {
+        id: "sales-count-numbers",
+        sourceFieldId: "sales",
+        caption: "Count Numbers of Sales",
+        summarizeBy: "countNumbers",
+      },
+      {
+        id: "sales-average",
+        sourceFieldId: "sales",
+        caption: "Average of Sales",
+        summarizeBy: "average",
+      },
+      {
+        id: "sales-min",
+        sourceFieldId: "sales",
+        caption: "Min of Sales",
+        summarizeBy: "min",
+      },
+      {
+        id: "sales-max",
+        sourceFieldId: "sales",
+        caption: "Max of Sales",
+        summarizeBy: "max",
+      },
+    ];
+    const result = computePivotResult({
+      fields,
+      records: [
+        { region: "North", product: "A", sales: null },
+        { region: "North", product: "A", sales: null },
+      ],
+      definition: {
+        rowFieldIds: [],
+        columnFieldIds: [],
+        measures,
+      },
+    });
+
+    expect(result.cells.map((cell) => plainValue(cell.value))).toEqual([
+      0,
+      0,
+      0,
+      null,
+      null,
+      null,
+    ]);
+  });
+
+  it("keeps all measures empty when no source records exist", () => {
+    const result = computePivotResult({
+      fields,
+      records: [],
+      definition: {
+        rowFieldIds: [],
+        columnFieldIds: [],
+        measures: [
+          sumMeasure,
+          {
+            id: "sales-count",
+            sourceFieldId: "sales",
+            caption: "Count of Sales",
+            summarizeBy: "count",
+          },
+        ],
+      },
+    });
+
+    expect(result.cells.map((cell) => plainValue(cell.value))).toEqual([
+      null,
+      null,
+    ]);
+  });
+
+  it("rejects duplicate axis fields and invalid measure definitions", () => {
     expect(() => computePivotResult({
       fields,
       records: [],
@@ -345,13 +617,35 @@ describe("pivot aggregation kernel", () => {
       records: [],
       definition: {
         ...definition,
-        measure: {
-          ...definition.measure,
+        measures: [{
+          ...sumMeasure,
           sourceFieldId: "missing",
-        },
+        }],
       },
     })).toThrowError(expect.objectContaining({
       code: "unknownField",
+    }));
+
+    expect(() => computePivotResult({
+      fields,
+      records: [],
+      definition: {
+        ...definition,
+        measures: [],
+      },
+    })).toThrowError(expect.objectContaining({
+      code: "missingMeasure",
+    }));
+
+    expect(() => computePivotResult({
+      fields,
+      records: [],
+      definition: {
+        ...definition,
+        measures: [sumMeasure, sumMeasure],
+      },
+    })).toThrowError(expect.objectContaining({
+      code: "duplicateMeasure",
     }));
   });
 });

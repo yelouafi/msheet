@@ -7,9 +7,11 @@ import {
 import type { CellValue } from "@msheet/core/types";
 import {
   PivotComputationError,
+  type PivotAggregation,
   type ComputePivotResultInput,
   type PivotDefinition,
   type PivotFieldId,
+  type PivotMeasure,
   type PivotMemberId,
   type PivotMemberNode,
   type PivotMemberReference,
@@ -34,9 +36,12 @@ interface PivotAxisTreeBuilder {
   rootByItemKey: Map<string, MutablePivotMemberNode>;
 }
 
-interface PivotSumAccumulator {
+interface PivotAccumulator {
   sum: NumericValue | null;
+  min: NumericValue | null;
+  max: NumericValue | null;
   sourceRecordCount: number;
+  nonBlankValueCount: number;
   numericValueCount: number;
 }
 
@@ -44,6 +49,16 @@ interface PivotMemberIdentityPart {
   fieldId: PivotFieldId;
   itemKey: string;
 }
+
+const EMPTY_MEMBER_PATH: readonly PivotMemberReference[] = [];
+const SUPPORTED_AGGREGATIONS: ReadonlySet<PivotAggregation> = new Set([
+  "sum",
+  "count",
+  "countNumbers",
+  "average",
+  "min",
+  "max",
+]);
 
 export function computePivotResult(input: ComputePivotResultInput): PivotResult {
   validateDefinition(input.fields, input.definition);
@@ -53,8 +68,16 @@ export function computePivotResult(input: ComputePivotResultInput): PivotResult 
   const columnTreeBuilder = createAxisTreeBuilder();
   const rowLeafPaths = new Map<string, readonly PivotMemberReference[]>();
   const columnLeafPaths = new Map<string, readonly PivotMemberReference[]>();
-  const accumulators = new Map<string, PivotSumAccumulator>();
-  const measure = input.definition.measure;
+  const accumulators = new Map<string, PivotAccumulator>();
+  const hasRowFields = input.definition.rowFieldIds.length > 0;
+  const hasColumnFields = input.definition.columnFieldIds.length > 0;
+
+  if (!hasRowFields) {
+    rowLeafPaths.set(createPathKey(EMPTY_MEMBER_PATH), EMPTY_MEMBER_PATH);
+  }
+  if (!hasColumnFields) {
+    columnLeafPaths.set(createPathKey(EMPTY_MEMBER_PATH), EMPTY_MEMBER_PATH);
+  }
 
   for (const record of input.records) {
     const rowPath = addRecordToAxisTree(
@@ -73,61 +96,95 @@ export function computePivotResult(input: ComputePivotResultInput): PivotResult 
     rowLeafPaths.set(createPathKey(rowPath), rowPath);
     columnLeafPaths.set(createPathKey(columnPath), columnPath);
 
-    const value = readRecordValue(record, measure.sourceFieldId);
-    addToAccumulator(accumulators, rowPath, columnPath, measure.id, value, numericBackend);
-    addToAccumulator(accumulators, rowPath, [], measure.id, value, numericBackend);
-    addToAccumulator(accumulators, [], columnPath, measure.id, value, numericBackend);
-    addToAccumulator(accumulators, [], [], measure.id, value, numericBackend);
+    const rowScopes = hasRowFields
+      ? [rowPath, EMPTY_MEMBER_PATH]
+      : [EMPTY_MEMBER_PATH];
+    const columnScopes = hasColumnFields
+      ? [columnPath, EMPTY_MEMBER_PATH]
+      : [EMPTY_MEMBER_PATH];
+
+    for (const measure of input.definition.measures) {
+      const value = readRecordValue(record, measure.sourceFieldId);
+      for (const rowScope of rowScopes) {
+        for (const columnScope of columnScopes) {
+          addToAccumulator(
+            accumulators,
+            rowScope,
+            columnScope,
+            measure.id,
+            value,
+            numericBackend,
+          );
+        }
+      }
+    }
   }
 
   const orderedRowPaths = [...rowLeafPaths.values()];
   const orderedColumnPaths = [...columnLeafPaths.values()];
   const cells: PivotResultCell[] = [];
+  const baseRole: PivotResultValueRole = hasRowFields || hasColumnFields
+    ? "value"
+    : "grandTotal";
 
   for (const rowPath of orderedRowPaths) {
     for (const columnPath of orderedColumnPaths) {
-      cells.push(createResultCell(
+      appendResultCells(
+        cells,
         accumulators,
         rowPath,
         columnPath,
-        measure.id,
-        "value",
-      ));
+        input.definition.measures,
+        baseRole,
+        numericBackend,
+      );
     }
   }
 
-  for (const rowPath of orderedRowPaths) {
-    cells.push(createResultCell(
-      accumulators,
-      rowPath,
-      [],
-      measure.id,
-      "rowGrandTotal",
-    ));
+  if (hasRowFields && hasColumnFields) {
+    for (const rowPath of orderedRowPaths) {
+      appendResultCells(
+        cells,
+        accumulators,
+        rowPath,
+        EMPTY_MEMBER_PATH,
+        input.definition.measures,
+        "rowGrandTotal",
+        numericBackend,
+      );
+    }
   }
 
-  for (const columnPath of orderedColumnPaths) {
-    cells.push(createResultCell(
-      accumulators,
-      [],
-      columnPath,
-      measure.id,
-      "columnGrandTotal",
-    ));
+  if (hasRowFields && hasColumnFields) {
+    for (const columnPath of orderedColumnPaths) {
+      appendResultCells(
+        cells,
+        accumulators,
+        EMPTY_MEMBER_PATH,
+        columnPath,
+        input.definition.measures,
+        "columnGrandTotal",
+        numericBackend,
+      );
+    }
   }
 
-  cells.push(createResultCell(
-    accumulators,
-    [],
-    [],
-    measure.id,
-    "grandTotal",
-  ));
+  if (hasRowFields || hasColumnFields) {
+    appendResultCells(
+      cells,
+      accumulators,
+      EMPTY_MEMBER_PATH,
+      EMPTY_MEMBER_PATH,
+      input.definition.measures,
+      "grandTotal",
+      numericBackend,
+    );
+  }
 
   return {
     rowTree: finalizeMemberTree(rowTreeBuilder.roots),
     columnTree: finalizeMemberTree(columnTreeBuilder.roots),
-    measures: [{ ...measure }],
+    measures: input.definition.measures.map((measure) => ({ ...measure })),
     cells,
     sourceRecordCount: input.records.length,
   };
@@ -154,13 +211,6 @@ function validateDefinition(
     fieldIds.add(field.id);
   }
 
-  if (definition.rowFieldIds.length === 0 || definition.columnFieldIds.length === 0) {
-    throw new PivotComputationError(
-      "missingAxis",
-      "The first pivot slice requires at least one row field and one column field.",
-    );
-  }
-
   const axisFieldIds = new Set<PivotFieldId>();
   for (const fieldId of [...definition.rowFieldIds, ...definition.columnFieldIds]) {
     if (!fieldIds.has(fieldId)) {
@@ -178,17 +228,41 @@ function validateDefinition(
     axisFieldIds.add(fieldId);
   }
 
-  if (definition.measure.id.length === 0) {
+  if (definition.measures.length === 0) {
     throw new PivotComputationError(
-      "invalidDefinition",
-      "Pivot measure ids must not be empty.",
+      "missingMeasure",
+      "A pivot definition must contain at least one measure.",
     );
   }
-  if (!fieldIds.has(definition.measure.sourceFieldId)) {
-    throw new PivotComputationError(
-      "unknownField",
-      `Pivot measure field "${definition.measure.sourceFieldId}" does not exist in the source schema.`,
-    );
+
+  const measureIds = new Set<string>();
+  for (const measure of definition.measures) {
+    if (measure.id.length === 0) {
+      throw new PivotComputationError(
+        "invalidDefinition",
+        "Pivot measure ids must not be empty.",
+      );
+    }
+    if (measureIds.has(measure.id)) {
+      throw new PivotComputationError(
+        "duplicateMeasure",
+        `Pivot measure id "${measure.id}" is duplicated.`,
+      );
+    }
+    measureIds.add(measure.id);
+
+    if (!fieldIds.has(measure.sourceFieldId)) {
+      throw new PivotComputationError(
+        "unknownField",
+        `Pivot measure field "${measure.sourceFieldId}" does not exist in the source schema.`,
+      );
+    }
+    if (!SUPPORTED_AGGREGATIONS.has(measure.summarizeBy)) {
+      throw new PivotComputationError(
+        "unsupportedAggregation",
+        `Pivot aggregation "${measure.summarizeBy}" is not supported.`,
+      );
+    }
   }
 }
 
@@ -281,7 +355,7 @@ function createAccumulatorKey(
 }
 
 function addToAccumulator(
-  accumulators: Map<string, PivotSumAccumulator>,
+  accumulators: Map<string, PivotAccumulator>,
   rowPath: readonly PivotMemberReference[],
   columnPath: readonly PivotMemberReference[],
   measureId: string,
@@ -293,40 +367,107 @@ function addToAccumulator(
   if (!accumulator) {
     accumulator = {
       sum: null,
+      min: null,
+      max: null,
       sourceRecordCount: 0,
+      nonBlankValueCount: 0,
       numericValueCount: 0,
     };
     accumulators.set(key, accumulator);
   }
 
   accumulator.sourceRecordCount += 1;
+  if (value !== null) {
+    accumulator.nonBlankValueCount += 1;
+  }
   if (!isNumericValue(value)) return;
 
   accumulator.sum = accumulator.sum === null
     ? value
     : numericBackend.add(accumulator.sum, value);
+  if (accumulator.min === null || numericBackend.compare(value, accumulator.min) < 0) {
+    accumulator.min = value;
+  }
+  if (accumulator.max === null || numericBackend.compare(value, accumulator.max) > 0) {
+    accumulator.max = value;
+  }
   accumulator.numericValueCount += 1;
 }
 
-function createResultCell(
-  accumulators: ReadonlyMap<string, PivotSumAccumulator>,
+function appendResultCells(
+  cells: PivotResultCell[],
+  accumulators: ReadonlyMap<string, PivotAccumulator>,
   rowPath: readonly PivotMemberReference[],
   columnPath: readonly PivotMemberReference[],
-  measureId: string,
+  measures: readonly PivotMeasure[],
   role: PivotResultValueRole,
+  numericBackend: NumericBackend,
+): void {
+  for (const measure of measures) {
+    cells.push(createResultCell(
+      accumulators,
+      rowPath,
+      columnPath,
+      measure,
+      role,
+      numericBackend,
+    ));
+  }
+}
+
+function createResultCell(
+  accumulators: ReadonlyMap<string, PivotAccumulator>,
+  rowPath: readonly PivotMemberReference[],
+  columnPath: readonly PivotMemberReference[],
+  measure: PivotMeasure,
+  role: PivotResultValueRole,
+  numericBackend: NumericBackend,
 ): PivotResultCell {
-  const accumulator = accumulators.get(createAccumulatorKey(rowPath, columnPath, measureId));
+  const accumulator = accumulators.get(createAccumulatorKey(
+    rowPath,
+    columnPath,
+    measure.id,
+  ));
   return {
-    value: accumulator?.sum ?? null,
+    value: finalizeAggregateValue(accumulator, measure.summarizeBy, numericBackend),
     role,
     coordinates: {
       row: rowPath.map(cloneMemberReference),
       column: columnPath.map(cloneMemberReference),
-      measureId,
+      measureId: measure.id,
     },
     sourceRecordCount: accumulator?.sourceRecordCount ?? 0,
+    nonBlankValueCount: accumulator?.nonBlankValueCount ?? 0,
     numericValueCount: accumulator?.numericValueCount ?? 0,
   };
+}
+
+function finalizeAggregateValue(
+  accumulator: PivotAccumulator | undefined,
+  aggregation: PivotAggregation,
+  numericBackend: NumericBackend,
+): CellValue {
+  if (!accumulator || accumulator.sourceRecordCount === 0) return null;
+
+  switch (aggregation) {
+    case "sum":
+      return accumulator.sum ?? numericBackend.fromNumber(0);
+    case "count":
+      return numericBackend.fromNumber(accumulator.nonBlankValueCount);
+    case "countNumbers":
+      return numericBackend.fromNumber(accumulator.numericValueCount);
+    case "average":
+      return accumulator.sum === null
+        ? null
+        : numericBackend.div(
+            accumulator.sum,
+            numericBackend.fromNumber(accumulator.numericValueCount),
+          );
+    case "min":
+      return accumulator.min;
+    case "max":
+      return accumulator.max;
+  }
 }
 
 function cloneMemberReference(member: PivotMemberReference): PivotMemberReference {
@@ -352,4 +493,3 @@ function finalizeMemberTree(
 function readRecordValue(record: PivotRecord, fieldId: PivotFieldId): CellValue {
   return record[fieldId] ?? null;
 }
-
