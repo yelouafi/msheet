@@ -1,0 +1,95 @@
+import type { NumericBackend } from "@msheet/core/numeric";
+import type { CellValue } from "@msheet/core/types";
+
+export type PivotFieldId = string;
+export type PivotMeasureId = string;
+export type PivotMemberId = string;
+
+export interface PivotSourceField {
+  id: PivotFieldId;
+  name: string;
+}
+
+export interface PivotRecord {
+  readonly [fieldId: PivotFieldId]: CellValue | undefined;
+}
+
+export type PivotAggregation = "sum";
+
+export interface PivotMeasure {
+  id: PivotMeasureId;
+  sourceFieldId: PivotFieldId;
+  caption: string;
+  summarizeBy: PivotAggregation;
+}
+
+export interface PivotDefinition {
+  rowFieldIds: readonly PivotFieldId[];
+  columnFieldIds: readonly PivotFieldId[];
+  measure: PivotMeasure;
+}
+
+export interface ComputePivotResultInput {
+  fields: readonly PivotSourceField[];
+  records: readonly PivotRecord[];
+  definition: PivotDefinition;
+  numericBackend?: NumericBackend;
+}
+
+export interface PivotMemberReference {
+  fieldId: PivotFieldId;
+  memberId: PivotMemberId;
+  value: CellValue;
+}
+
+export interface PivotMemberNode {
+  id: PivotMemberId;
+  fieldId: PivotFieldId;
+  value: CellValue;
+  recordCount: number;
+  children: readonly PivotMemberNode[];
+}
+
+export interface PivotSemanticCoordinates {
+  row: readonly PivotMemberReference[];
+  column: readonly PivotMemberReference[];
+  measureId: PivotMeasureId;
+}
+
+export type PivotResultValueRole =
+  | "value"
+  | "rowGrandTotal"
+  | "columnGrandTotal"
+  | "grandTotal";
+
+export interface PivotResultCell {
+  value: CellValue;
+  role: PivotResultValueRole;
+  coordinates: PivotSemanticCoordinates;
+  sourceRecordCount: number;
+  numericValueCount: number;
+}
+
+export interface PivotResult {
+  rowTree: readonly PivotMemberNode[];
+  columnTree: readonly PivotMemberNode[];
+  measures: readonly PivotMeasure[];
+  cells: readonly PivotResultCell[];
+  sourceRecordCount: number;
+}
+
+export type PivotComputationErrorCode =
+  | "invalidDefinition"
+  | "duplicateField"
+  | "unknownField"
+  | "missingAxis";
+
+export class PivotComputationError extends Error {
+  constructor(
+    public readonly code: PivotComputationErrorCode,
+    message: string,
+  ) {
+    super(message);
+    this.name = "PivotComputationError";
+  }
+}

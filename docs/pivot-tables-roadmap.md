@@ -238,7 +238,25 @@ Initial source-value rules must cover:
 
 ## Milestone 0: Headless Pivot Kernel
 
-Status: Not started
+Status: In progress
+
+Implemented in Slice 0A on 2026-07-28:
+
+- Added workbook-owned pivot field, record, definition, measure, member-tree, semantic-coordinate, result-cell, and structured-error contracts.
+- Added a deterministic in-memory row × column aggregation kernel.
+- Added nested row and column member paths with typed, stable member identities.
+- Added `SUM`, row grand totals, column grand totals, and the overall grand total.
+- Preserved the distinction between an empty intersection and a numeric zero.
+- Attached row members, column members, and measure identity to every aggregate result.
+- Added focused coverage for the reference Region × Product scenario, nested paths, mixed-type member identities, ignored nonnumeric measures, empty intersections, and invalid definitions.
+
+Remaining before Milestone 0 is complete:
+
+- No-axis, row-only, and column-only shapes.
+- Count, Count Numbers, Average, Min, and Max.
+- Multiple measures.
+- The initial filter contracts and pre-aggregation filter stage.
+- Broader source-value and error-semantic fixtures.
 
 Build a pure, deterministic aggregation kernel before persistence or UI work.
 
@@ -711,4 +729,3 @@ Resolve these through small design tests rather than app prototypes:
 - [Calculate values in a PivotTable](https://support.microsoft.com/en-us/office/calculate-values-in-a-pivottable-11f41417-da80-435c-a5c6-b0185e59da77)
 - [Use slicers to filter data](https://support.microsoft.com/en-us/excel/get-started/use-slicers-to-filter-data)
 - [Work with PivotTables using the Excel JavaScript API](https://learn.microsoft.com/en-us/office/dev/add-ins/excel/excel-add-ins-pivottables)
-
