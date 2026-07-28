@@ -88,7 +88,9 @@ import {
 import type { FormulaFunctionPack } from "@msheet/formula/function-pack";
 import {
   createBorderStyle,
+  getOwnerCellForBorderEdge,
   normalizeBorderEdge,
+  parseBorderEdgeKey,
   withBorderEdgeContribution,
   type BorderEdgeOwner,
 } from "@msheet/core/borders";
@@ -1456,13 +1458,30 @@ export class SpreadsheetEngine {
   patchBorderEdges(
     sheetId: string,
     patches: Iterable<BorderEdgePatch>,
-  ): void {
+  ): CellWriteResult {
+    const entries = [...patches];
+    const targets = entries.flatMap((patch) => {
+      const edge = parseBorderEdgeKey(patch.key);
+      if (!edge) return [];
+      const owners: BorderEdgeOwner[] = patch.owner
+        ? [patch.owner]
+        : ["start", "end"];
+      return owners.flatMap((owner) => {
+        const coord = getOwnerCellForBorderEdge(edge, owner);
+        return coord
+          ? [{ sheetId, row: coord.row, col: coord.col }]
+          : [];
+      });
+    });
+    const rejection = this.rejectProtectedPivotCellWrites(targets);
+    if (rejection) return rejection;
+
     this.updateDocument((document) => {
       const sheet = document.sheets[sheetId];
       if (!sheet) return;
 
       const mergedPatches = new Map<string, BorderEdgePatch>();
-      for (const patch of patches) {
+      for (const patch of entries) {
         mergedPatches.set(`${patch.key}:${patch.owner ?? "both"}`, {
           ...patch,
           style: patch.style ? createBorderStyle(patch.style) : null,
@@ -1492,6 +1511,7 @@ export class SpreadsheetEngine {
         }
       }
     }, { recalc: false });
+    return { ok: true };
   }
 
   getSheetObject(objectId: string): SheetObject | undefined {
@@ -1883,6 +1903,9 @@ export class SpreadsheetEngine {
 
     const bounds = this.normalizeTableBounds(input.start, input.end ?? input.start);
     if (!bounds) return null;
+    if (this.hasPivotGeneratedRegionIntersection(input.sheetId, bounds)) {
+      return null;
+    }
 
     const name = input.name?.trim() || this.nextDefaultTableName();
     if (!this.isTableNameAvailable(name)) return null;
@@ -1945,6 +1968,9 @@ export class SpreadsheetEngine {
 
     const currentBounds = normalizeSpreadsheetTableBounds(table.range.start, table.range.end);
     if (areBoundsEqual(currentBounds, nextBounds)) return null;
+    if (this.hasPivotGeneratedRegionIntersection(table.sheetId, nextBounds)) {
+      return null;
+    }
 
     const range = boundsToCellRange(nextBounds);
     const probe = {
@@ -2044,6 +2070,9 @@ export class SpreadsheetEngine {
 
     const normalizedBounds = this.normalizeTableBounds(nextBounds.topLeft, nextBounds.bottomRight);
     if (!normalizedBounds) return null;
+    if (this.hasPivotGeneratedRegionIntersection(table.sheetId, normalizedBounds)) {
+      return null;
+    }
     if (showTotals && this.rowSegmentHasContent(sheet, nextBounds.bottomRight.row, nextBounds)) {
       return null;
     }
@@ -2359,6 +2388,7 @@ export class SpreadsheetEngine {
     const bodyBounds = getSpreadsheetTableDataBodyBounds(table);
     if (
       !bodyBounds
+      || this.hasPivotGeneratedRegionIntersection(table.sheetId, bodyBounds)
       || this.hasMergeInRange(table.sheetId, bodyBounds)
       || this.hasSpillInRange(sheet, bodyBounds)
     ) {
@@ -2977,7 +3007,16 @@ export class SpreadsheetEngine {
     mode: MergeSelectionMode = "all",
   ): MergeCommandResult {
     const sheet = this.state.sheets[sheetId];
-    return canMergeBounds(sheet, normalizeBounds(bounds), mode);
+    const normalized = normalizeBounds(bounds);
+    const result = canMergeBounds(sheet, normalized, mode);
+    if (
+      result.ok
+      && result.changed !== false
+      && this.hasPivotGeneratedRegionIntersection(sheetId, normalized)
+    ) {
+      return { ok: false, reason: "protected-region" };
+    }
+    return result;
   }
 
   mergeRange(
@@ -3905,6 +3944,21 @@ export class SpreadsheetEngine {
       };
     }
     return null;
+  }
+
+  private hasPivotGeneratedRegionIntersection(
+    sheetId: string,
+    bounds: RectBounds,
+  ): boolean {
+    const normalized = normalizeBounds(bounds);
+    for (const resultState of this.pivotResultStates.values()) {
+      const region = resultState.region;
+      if (!region || region.sheetId !== sheetId) continue;
+      if (doBoundsIntersect(normalized, normalizeBounds(region.range))) {
+        return true;
+      }
+    }
+    return false;
   }
 
   private rejectProtectedPivotCellWrites(
@@ -5647,6 +5701,9 @@ export class SpreadsheetEngine {
 
     const normalizedBounds = this.normalizeTableBounds(bounds.topLeft, bounds.bottomRight);
     if (!normalizedBounds) return false;
+    if (this.hasPivotGeneratedRegionIntersection(table.sheetId, normalizedBounds)) {
+      return false;
+    }
 
     const range = boundsToCellRange(normalizedBounds, table.range.sheet);
     const probe = {
@@ -6784,6 +6841,7 @@ export class SpreadsheetEngine {
       || sortCol < bounds.topLeft.col
       || sortCol > bounds.bottomRight.col
       || bounds.topLeft.row + 1 > bounds.bottomRight.row
+      || this.hasPivotGeneratedRegionIntersection(sheetId, bounds)
       || this.hasMergeInRange(sheetId, bounds)
       || this.hasSpillInRange(sheet, bounds)
     );

@@ -22,7 +22,7 @@ export type MergeSelectionMode = "all" | "horizontal" | "vertical";
 
 export interface MergeCommandResult {
   ok: boolean;
-  reason?: "single-cell" | "overlap" | "missing-sheet";
+  reason?: "single-cell" | "overlap" | "missing-sheet" | "protected-region";
   changed?: boolean;
 }
 

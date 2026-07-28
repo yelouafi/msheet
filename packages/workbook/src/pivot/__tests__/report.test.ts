@@ -311,6 +311,128 @@ describe("durable PivotTable lifecycle", () => {
     expect(numericValue(engine.getCellData(sheetId, 6, 4)?.value)).toBe(10);
   });
 
+  it("rejects reverse collisions from merges, tables, sorts, and border edits", () => {
+    const engine = createWorkbook();
+    const sheetId = firstSheetId(engine);
+    setSalesSource(engine, sheetId);
+    addSalesSource(engine, sheetId);
+    const created = engine.createPivotTable({
+      sourceId,
+      ...destination(sheetId),
+      definition: salesDefinition(),
+    });
+    if (!created.ok) throw new Error("Expected PivotTable creation to succeed");
+
+    const pivotHeaderBounds = {
+      topLeft: { row: 5, col: 0 },
+      bottomRight: { row: 5, col: 1 },
+    };
+    expect(engine.canMergeRange(sheetId, pivotHeaderBounds)).toEqual({
+      ok: false,
+      reason: "protected-region",
+    });
+    expect(engine.mergeRange(sheetId, pivotHeaderBounds)).toEqual({
+      ok: false,
+      reason: "protected-region",
+    });
+    expect(engine.getState().sheets[sheetId]?.merges).toEqual({});
+
+    expect(engine.createTableFromRange(sheetId, {
+      topLeft: { row: 5, col: 0 },
+      bottomRight: { row: 6, col: 1 },
+    })).toBeNull();
+
+    const totalRowTable = engine.createTableFromRange(sheetId, {
+      topLeft: { row: 3, col: 0 },
+      bottomRight: { row: 4, col: 1 },
+    });
+    if (!totalRowTable) throw new Error("Expected adjacent table creation to succeed");
+    expect(engine.setTableTotalRow(totalRowTable.id, true)).toBeNull();
+    expect(engine.getTable(totalRowTable.id)?.range).toMatchObject({
+      start: { row: 3, col: 0 },
+      end: { row: 4, col: 1 },
+    });
+
+    const sideTable = engine.createTableFromRange(sheetId, {
+      topLeft: { row: 5, col: 3 },
+      bottomRight: { row: 6, col: 4 },
+    });
+    if (!sideTable) throw new Error("Expected side table creation to succeed");
+    expect(engine.resizeTable(sideTable.id, {
+      topLeft: { row: 5, col: 1 },
+      bottomRight: { row: 6, col: 4 },
+    })).toBeNull();
+    expect(engine.getTable(sideTable.id)?.range).toMatchObject({
+      start: { row: 5, col: 3 },
+      end: { row: 6, col: 4 },
+    });
+
+    engine.setCellInput(sheetId, 5, 2, "Sort");
+    engine.setCellInput(sheetId, 6, 2, "2");
+    engine.setCellInput(sheetId, 7, 2, "1");
+    engine.setCellInput(sheetId, 8, 2, "3");
+    expect(engine.sortRangeByColumn(
+      sheetId,
+      {
+        topLeft: { row: 5, col: 0 },
+        bottomRight: { row: 8, col: 2 },
+      },
+      2,
+    )).toBe(false);
+    expect(numericValue(engine.getCellData(sheetId, 6, 2)?.value)).toBe(2);
+    expect(numericValue(engine.getCellData(sheetId, 7, 2)?.value)).toBe(1);
+
+    expect(engine.patchBorderEdges(sheetId, [{
+      key: "h:6:0",
+      owner: "start",
+      style: {
+        color: "#ff0000",
+        width: 1,
+        lineStyle: "solid",
+      },
+    }])).toMatchObject({
+      ok: false,
+      error: {
+        code: "protectedPivotTableRegion",
+        pivotTableId: created.pivotTable.id,
+        coord: { row: 5, col: 0 },
+      },
+    });
+    expect(engine.getState().sheets[sheetId]?.borderEdges).toEqual({});
+    expect(engine.getCellData(sheetId, 5, 0)?.value).toBe("Region");
+    expect(numericValue(engine.getCellData(sheetId, 8, 1)?.value)).toBe(30);
+  });
+
+  it("keeps a safe adjacent edit while suppressing table auto-expansion into a pivot", () => {
+    const engine = createWorkbook();
+    const sheetId = firstSheetId(engine);
+    setSalesSource(engine, sheetId);
+    addSalesSource(engine, sheetId);
+    const created = engine.createPivotTable({
+      sourceId,
+      ...destination(sheetId),
+      definition: salesDefinition(),
+    });
+    if (!created.ok) throw new Error("Expected PivotTable creation to succeed");
+
+    const table = engine.createTableFromRange(sheetId, {
+      topLeft: { row: 3, col: 0 },
+      bottomRight: { row: 4, col: 2 },
+    });
+    if (!table) throw new Error("Expected adjacent table creation to succeed");
+
+    expect(engine.setCellInput(sheetId, 5, 2, "standalone")).toEqual({
+      ok: true,
+    });
+    expect(engine.getCellData(sheetId, 5, 2)?.value).toBe("standalone");
+    expect(engine.getTable(table.id)?.range).toMatchObject({
+      start: { row: 3, col: 0 },
+      end: { row: 4, col: 2 },
+    });
+    expect(engine.getCellData(sheetId, 5, 0)?.value).toBe("Region");
+    expect(engine.getCellData(sheetId, 5, 1)?.value).toBe("Sum of Sales");
+  });
+
   it("preflights result resizing and moves without changing the last valid placement", () => {
     const engine = createWorkbook();
     const sheetId = firstSheetId(engine);

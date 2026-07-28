@@ -364,9 +364,20 @@ Implemented in Slice 1D on 2026-07-28:
 - Verified that generated values remain absent from persisted worksheet cells across refresh and reload.
 - Expanded the focused workbook suite to 329 passing tests, including formula invalidation, move/removal behavior, spill protection, atomic write rejection, and reload rederivation.
 
+Implemented in Slice 1E on 2026-07-28:
+
+- Added one workbook-owned generated-region intersection preflight for non-cell mutations.
+- Made merge preflight return the explicit package-neutral `protected-region` reason before any merge metadata or cells change.
+- Rejected table creation, manual resize, and total-row expansion when the next table footprint intersects a PivotTable.
+- Prevented table auto-expansion from engulfing a PivotTable when an otherwise safe adjacent cell edit would expand the table across the generated region.
+- Guarded table duplicate removal plus value/color range and table sorts against generated-region intersections.
+- Rejected shared border-edge patches whose owning cell belongs to a generated PivotTable region.
+- Preserved existing command result contracts: merge commands return their reason, table commands return `null`, sort commands return `false`, and protected cell/border writes return their structured error.
+- Added atomic rejection coverage proving PivotTable values, ordinary cells, table bounds, merges, and borders remain unchanged.
+- Expanded the focused workbook suite to 331 passing tests and retained all 46 core tests.
+
 Remaining before Milestone 1 is complete:
 
-- Reverse collision protection for region-level workbook mutations such as merges, tables, sorting, and range transforms.
 - Structural-edit and undo/redo behavior around generated regions.
 
 Turn the kernel into a workbook-native report object.
