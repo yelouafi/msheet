@@ -326,13 +326,24 @@ Implemented in Slice 1A on 2026-07-28:
 - Added structured errors for missing sheets/tables, invalid ranges, field-count mismatches, empty/duplicate range headers, and malformed table metadata.
 - Added five focused source-adapter tests, including direct execution through the pivot kernel.
 
+Implemented in Slice 1B on 2026-07-28:
+
+- Added durable workbook document state for shared pivot source descriptors and PivotTable report definitions.
+- Added workbook-owned source and report CRUD APIs with case-insensitive PivotTable name uniqueness and guarded source deletion.
+- Added monotonically increasing source and result revisions to each report.
+- Added manual refresh and atomic definition updates that compute the full next semantic result before committing.
+- Preserved the previous successful result, definition, and revisions when source resolution or aggregation fails.
+- Added structured refresh errors that retain the source/computation detail code and clear on the next successful refresh.
+- Made a shared source-descriptor update refresh every dependent PivotTable in one document transaction.
+- Persisted definitions and revisions while keeping semantic results as a derived workbook-owned runtime cache.
+- Rederived local-source results during workbook load and document snapshot restoration without incrementing revisions.
+- Added focused lifecycle coverage for refresh, failure recovery, shared-source updates, persistence/reload, snapshots, naming, and deletion.
+
 Remaining before Milestone 1 is complete:
 
-- Durable PivotTable definitions in workbook document state.
-- Source/result revisions, refresh transactions, and structured refresh failures.
 - Tabular result layout and protected generated regions.
 - Formula-visible generated values and dependency invalidation.
-- Create, update, move, rename, refresh, and delete workbook commands.
+- Destination-aware create and move commands.
 - Collision, structural-edit, persistence, reload, and undo/redo behavior.
 
 Turn the kernel into a workbook-native report object.

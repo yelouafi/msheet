@@ -1,5 +1,21 @@
 export { computePivotResult } from "./aggregate";
 export {
+  clonePivotDefinition,
+  clonePivotSource,
+  clonePivotSources,
+  clonePivotTableResultState,
+  cloneSpreadsheetPivotTable,
+  cloneSpreadsheetPivotTables,
+  type CreatePivotTableInput,
+  type PivotRefreshError,
+  type PivotRefreshErrorCode,
+  type PivotSourceUpdateResult,
+  type PivotTableId,
+  type PivotTableRefreshResult,
+  type PivotTableResultState,
+  type SpreadsheetPivotTable,
+} from "./report";
+export {
   createPivotRangeSource,
   createPivotTableSource,
   resolvePivotSource,

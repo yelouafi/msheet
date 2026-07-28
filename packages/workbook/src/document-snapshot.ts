@@ -12,12 +12,22 @@ import { cloneBorderEdges } from "@msheet/core/borders";
 import { cloneNamedRanges } from "@msheet/core/named-ranges";
 import { cloneSpreadsheetTables } from "@msheet/core/tables";
 import { cloneSheetObjects } from "@msheet/core/sheet-objects";
+import {
+  clonePivotSources,
+  cloneSpreadsheetPivotTables,
+  type PivotSource,
+  type PivotSourceId,
+  type PivotTableId,
+  type SpreadsheetPivotTable,
+} from "./pivot";
 
 export interface DocumentSnapshot {
   sheets: Record<string, Worksheet>;
   sheetOrder: string[];
   namedRanges: Record<string, NamedRange>;
   tables: Record<string, SpreadsheetTable>;
+  pivotSources?: Record<PivotSourceId, PivotSource>;
+  pivotTables?: Record<PivotTableId, SpreadsheetPivotTable>;
   sheetObjects?: Record<string, SheetObject>;
   config: { rows: number; cols: number };
 }
@@ -71,6 +81,8 @@ function cloneSheets(sheets: Record<string, Worksheet>): Record<string, Workshee
 
 export function cloneDocument(
   document: Pick<SpreadsheetDocumentState, "sheets" | "sheetOrder" | "namedRanges" | "tables" | "config"> & {
+    pivotSources?: Record<PivotSourceId, PivotSource>;
+    pivotTables?: Record<PivotTableId, SpreadsheetPivotTable>;
     sheetObjects?: Record<string, SheetObject>;
   },
 ): DocumentSnapshot {
@@ -79,6 +91,8 @@ export function cloneDocument(
     sheetOrder: [...document.sheetOrder],
     namedRanges: cloneNamedRanges(document.namedRanges),
     tables: cloneSpreadsheetTables(document.tables),
+    pivotSources: clonePivotSources(document.pivotSources),
+    pivotTables: cloneSpreadsheetPivotTables(document.pivotTables),
     sheetObjects: cloneSheetObjects(document.sheetObjects),
     config: { ...document.config },
   };

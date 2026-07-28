@@ -134,9 +134,27 @@ import {
   type ResolveRangeChartDataOptions,
 } from "./chart-data-resolver";
 import {
+  clonePivotDefinition,
+  clonePivotSource,
+  clonePivotSources,
+  clonePivotTableResultState,
+  cloneSpreadsheetPivotTable,
+  cloneSpreadsheetPivotTables,
+  computePivotResult,
+  PivotComputationError,
+  PivotSourceResolutionError,
   resolvePivotSource as resolvePivotSourceData,
+  type CreatePivotTableInput,
+  type PivotDefinition,
+  type PivotRefreshError,
   type PivotSource,
+  type PivotSourceId,
+  type PivotSourceUpdateResult,
+  type PivotTableId,
+  type PivotTableRefreshResult,
+  type PivotTableResultState,
   type ResolvedPivotSource,
+  type SpreadsheetPivotTable,
 } from "./pivot";
 import type { NumericBackend } from "@msheet/core/numeric";
 import { isNumericValue, numberBackend, numericToApproxNumber } from "@msheet/core/numeric";
@@ -195,6 +213,8 @@ export interface PersistedState {
   config?: { rows?: number; cols?: number };
   namedRanges?: Record<string, NamedRange>;
   tables?: Record<string, SpreadsheetTable>;
+  pivotSources?: Record<PivotSourceId, PivotSource>;
+  pivotTables?: Record<PivotTableId, SpreadsheetPivotTable>;
   sheetObjects?: Record<string, SheetObject>;
   locale?: string;
   functionLanguage?: FormulaLanguageSetting;
@@ -548,6 +568,8 @@ export class SpreadsheetEngine {
   private listeners: Set<Listener> = new Set();
   private sheetCounter = 0;
   private tableCounter = 0;
+  private pivotTableCounter = 0;
+  private pivotResultStates = new Map<PivotTableId, PivotTableResultState>();
   private readonly numericBackend: NumericBackend;
   private locale: string | undefined;
   private functionLanguage: FormulaLanguageSetting;
@@ -610,7 +632,9 @@ export class SpreadsheetEngine {
     this.syncNextBorderWriteOrder();
     this.syncConditionalFormatCounter();
     this.syncTableCounter();
+    this.syncPivotTableCounter();
     this.syncSheetObjectCounter();
+    this.rebuildPivotResultStates();
   }
 
   /**
@@ -663,6 +687,8 @@ export class SpreadsheetEngine {
       sheetOrder: [...this.state.sheetOrder],
       namedRanges: { ...this.state.namedRanges },
       tables: { ...this.state.tables },
+      pivotSources: { ...this.state.pivotSources },
+      pivotTables: { ...this.state.pivotTables },
       sheetObjects: { ...this.state.sheetObjects },
       config: { ...this.state.config },
     };
@@ -681,10 +707,12 @@ export class SpreadsheetEngine {
     this.syncNextBorderWriteOrder();
     this.syncConditionalFormatCounter();
     this.syncTableCounter();
+    this.syncPivotTableCounter();
     this.syncSheetObjectCounter();
     this.rebuildFormulaPlan(this.state);
     this.doRecalc();
     this.reapplyFiltersForDocument(this.state);
+    this.rebuildPivotResultStates();
     this.notify();
     this.persistState();
   }
@@ -2392,6 +2420,317 @@ export class SpreadsheetEngine {
     });
   }
 
+  addPivotSource(source: PivotSource): PivotSource | null {
+    if (this.state.pivotSources[source.id]) return null;
+
+    const nextSource = clonePivotSource(source);
+    this.resolvePivotSource(nextSource);
+    this.updateDocument((document) => {
+      document.pivotSources[nextSource.id] = clonePivotSource(nextSource);
+    }, { recalc: false, reapplyFilters: false });
+
+    return clonePivotSource(nextSource);
+  }
+
+  getPivotSource(sourceId: PivotSourceId): PivotSource | undefined {
+    const source = this.state.pivotSources[sourceId];
+    return source ? clonePivotSource(source) : undefined;
+  }
+
+  getPivotSources(): Record<PivotSourceId, PivotSource> {
+    return clonePivotSources(this.state.pivotSources);
+  }
+
+  updatePivotSource(source: PivotSource): PivotSourceUpdateResult {
+    const previousSource = this.state.pivotSources[source.id];
+    if (!previousSource) {
+      return {
+        ok: false,
+        error: {
+          code: "missingSource",
+          message: `Pivot source "${source.id}" does not exist.`,
+          sourceId: source.id,
+        },
+      };
+    }
+
+    const nextSource = clonePivotSource(source);
+    const affectedPivotTables = Object.values(this.state.pivotTables)
+      .filter((pivotTable) => pivotTable.sourceId === source.id);
+    let resolvedSource: ResolvedPivotSource;
+    try {
+      resolvedSource = this.resolvePivotSource(nextSource);
+    } catch (error) {
+      const refreshError = this.createPivotRefreshError(error, {
+        sourceId: source.id,
+      });
+      this.recordPivotRefreshErrors(
+        affectedPivotTables.map((pivotTable) => pivotTable.id),
+        refreshError,
+      );
+      return { ok: false, error: refreshError };
+    }
+
+    const nextResults = new Map<PivotTableId, ReturnType<typeof computePivotResult>>();
+    for (const pivotTable of affectedPivotTables) {
+      try {
+        nextResults.set(
+          pivotTable.id,
+          computePivotResult({
+            fields: resolvedSource.fields,
+            records: resolvedSource.records,
+            definition: pivotTable.definition,
+            numericBackend: this.numericBackend,
+          }),
+        );
+      } catch (error) {
+        const refreshError = this.createPivotRefreshError(error, {
+          pivotTableId: pivotTable.id,
+          sourceId: source.id,
+        });
+        this.recordPivotRefreshErrors([pivotTable.id], refreshError);
+        return { ok: false, error: refreshError };
+      }
+    }
+
+    const refreshedPivotTables: SpreadsheetPivotTable[] = [];
+    this.updateDocument((document) => {
+      document.pivotSources[source.id] = clonePivotSource(nextSource);
+      for (const pivotTable of affectedPivotTables) {
+        const nextPivotTable: SpreadsheetPivotTable = {
+          ...pivotTable,
+          definition: clonePivotDefinition(pivotTable.definition),
+          sourceRevision: pivotTable.sourceRevision + 1,
+          resultRevision: pivotTable.resultRevision + 1,
+        };
+        const nextResult = nextResults.get(pivotTable.id);
+        if (!nextResult) continue;
+        document.pivotTables[pivotTable.id] = nextPivotTable;
+        this.pivotResultStates.set(pivotTable.id, {
+          pivotTableId: pivotTable.id,
+          sourceRevision: nextPivotTable.sourceRevision,
+          resultRevision: nextPivotTable.resultRevision,
+          result: nextResult,
+        });
+        refreshedPivotTables.push(cloneSpreadsheetPivotTable(nextPivotTable));
+      }
+    }, { recalc: false, reapplyFilters: false });
+
+    return {
+      ok: true,
+      source: clonePivotSource(nextSource),
+      pivotTables: refreshedPivotTables,
+    };
+  }
+
+  removePivotSource(sourceId: PivotSourceId): boolean {
+    if (!this.state.pivotSources[sourceId]) return false;
+    if (
+      Object.values(this.state.pivotTables).some(
+        (pivotTable) => pivotTable.sourceId === sourceId,
+      )
+    ) {
+      return false;
+    }
+
+    this.updateDocument((document) => {
+      delete document.pivotSources[sourceId];
+    }, { recalc: false, reapplyFilters: false });
+    return true;
+  }
+
+  createPivotTable(input: CreatePivotTableInput): PivotTableRefreshResult {
+    const source = this.state.pivotSources[input.sourceId];
+    if (!source) {
+      return {
+        ok: false,
+        error: {
+          code: "missingSource",
+          message: `Pivot source "${input.sourceId}" does not exist.`,
+          sourceId: input.sourceId,
+        },
+      };
+    }
+
+    const name = input.name?.trim() || this.nextDefaultPivotTableName();
+    const nameError = this.validatePivotTableName(name);
+    if (nameError) return { ok: false, error: nameError };
+
+    const definition = clonePivotDefinition(input.definition);
+    let result: ReturnType<typeof computePivotResult>;
+    try {
+      const resolvedSource = this.resolvePivotSource(source);
+      result = computePivotResult({
+        fields: resolvedSource.fields,
+        records: resolvedSource.records,
+        definition,
+        numericBackend: this.numericBackend,
+      });
+    } catch (error) {
+      return {
+        ok: false,
+        error: this.createPivotRefreshError(error, {
+          sourceId: input.sourceId,
+        }),
+      };
+    }
+
+    const pivotTable: SpreadsheetPivotTable = {
+      id: this.nextPivotTableId(),
+      name,
+      sourceId: input.sourceId,
+      definition,
+      sourceRevision: 1,
+      resultRevision: 1,
+    };
+    const resultState: PivotTableResultState = {
+      pivotTableId: pivotTable.id,
+      sourceRevision: pivotTable.sourceRevision,
+      resultRevision: pivotTable.resultRevision,
+      result,
+    };
+    this.updateDocument((document) => {
+      document.pivotTables[pivotTable.id] = cloneSpreadsheetPivotTable(pivotTable);
+      this.pivotResultStates.set(pivotTable.id, resultState);
+    }, { recalc: false, reapplyFilters: false });
+
+    return {
+      ok: true,
+      pivotTable: cloneSpreadsheetPivotTable(pivotTable),
+      resultState: clonePivotTableResultState(resultState),
+    };
+  }
+
+  getPivotTable(pivotTableIdOrName: string): SpreadsheetPivotTable | undefined {
+    const pivotTable = this.resolvePivotTable(pivotTableIdOrName);
+    return pivotTable ? cloneSpreadsheetPivotTable(pivotTable) : undefined;
+  }
+
+  getPivotTables(): Record<PivotTableId, SpreadsheetPivotTable> {
+    return cloneSpreadsheetPivotTables(this.state.pivotTables);
+  }
+
+  getPivotTableResultState(
+    pivotTableIdOrName: string,
+  ): PivotTableResultState | undefined {
+    const pivotTable = this.resolvePivotTable(pivotTableIdOrName);
+    if (!pivotTable) return undefined;
+    const resultState = this.pivotResultStates.get(pivotTable.id);
+    return resultState ? clonePivotTableResultState(resultState) : undefined;
+  }
+
+  refreshPivotTable(pivotTableIdOrName: string): PivotTableRefreshResult {
+    const pivotTable = this.resolvePivotTable(pivotTableIdOrName);
+    if (!pivotTable) {
+      return {
+        ok: false,
+        error: {
+          code: "missingPivotTable",
+          message: `PivotTable "${pivotTableIdOrName}" does not exist.`,
+        },
+      };
+    }
+    const source = this.state.pivotSources[pivotTable.sourceId];
+    if (!source) {
+      return this.failPivotTableRefresh(pivotTable, {
+        code: "missingSource",
+        message: `Pivot source "${pivotTable.sourceId}" does not exist.`,
+        pivotTableId: pivotTable.id,
+        sourceId: pivotTable.sourceId,
+      });
+    }
+
+    try {
+      const resolvedSource = this.resolvePivotSource(source);
+      const result = computePivotResult({
+        fields: resolvedSource.fields,
+        records: resolvedSource.records,
+        definition: pivotTable.definition,
+        numericBackend: this.numericBackend,
+      });
+      return this.commitPivotTableResult(pivotTable, pivotTable.definition, result);
+    } catch (error) {
+      return this.failPivotTableRefresh(
+        pivotTable,
+        this.createPivotRefreshError(error, {
+          pivotTableId: pivotTable.id,
+          sourceId: pivotTable.sourceId,
+        }),
+      );
+    }
+  }
+
+  updatePivotTableDefinition(
+    pivotTableIdOrName: string,
+    definition: PivotDefinition,
+  ): PivotTableRefreshResult {
+    const pivotTable = this.resolvePivotTable(pivotTableIdOrName);
+    if (!pivotTable) {
+      return {
+        ok: false,
+        error: {
+          code: "missingPivotTable",
+          message: `PivotTable "${pivotTableIdOrName}" does not exist.`,
+        },
+      };
+    }
+    const source = this.state.pivotSources[pivotTable.sourceId];
+    if (!source) {
+      return this.failPivotTableRefresh(pivotTable, {
+        code: "missingSource",
+        message: `Pivot source "${pivotTable.sourceId}" does not exist.`,
+        pivotTableId: pivotTable.id,
+        sourceId: pivotTable.sourceId,
+      });
+    }
+
+    const nextDefinition = clonePivotDefinition(definition);
+    try {
+      const resolvedSource = this.resolvePivotSource(source);
+      const result = computePivotResult({
+        fields: resolvedSource.fields,
+        records: resolvedSource.records,
+        definition: nextDefinition,
+        numericBackend: this.numericBackend,
+      });
+      return this.commitPivotTableResult(pivotTable, nextDefinition, result);
+    } catch (error) {
+      return this.failPivotTableRefresh(
+        pivotTable,
+        this.createPivotRefreshError(error, {
+          pivotTableId: pivotTable.id,
+          sourceId: pivotTable.sourceId,
+        }),
+      );
+    }
+  }
+
+  renamePivotTable(pivotTableIdOrName: string, name: string): boolean {
+    const pivotTable = this.resolvePivotTable(pivotTableIdOrName);
+    if (!pivotTable) return false;
+
+    const nextName = name.trim();
+    if (nextName === pivotTable.name) return false;
+    if (this.validatePivotTableName(nextName, pivotTable.id)) return false;
+
+    this.updateDocument((document) => {
+      const target = document.pivotTables[pivotTable.id];
+      if (target) target.name = nextName;
+    }, { recalc: false, reapplyFilters: false });
+    return true;
+  }
+
+  removePivotTable(pivotTableIdOrName: string): boolean {
+    const pivotTable = this.resolvePivotTable(pivotTableIdOrName);
+    if (!pivotTable) return false;
+
+    this.updateDocument((document) => {
+      delete document.pivotTables[pivotTable.id];
+      this.pivotResultStates.delete(pivotTable.id);
+    }, { recalc: false, reapplyFilters: false });
+    return true;
+  }
+
   canMergeRange(
     sheetId: string,
     bounds: RectBounds,
@@ -3919,12 +4258,210 @@ export class SpreadsheetEngine {
     return `table_${++this.tableCounter}`;
   }
 
+  private nextPivotTableId(): string {
+    return `pivot-table-${++this.pivotTableCounter}`;
+  }
+
   private nextDefaultTableName(): string {
     let index = 1;
     while (!this.isTableNameAvailable(`Table${index}`)) {
       index += 1;
     }
     return `Table${index}`;
+  }
+
+  private nextDefaultPivotTableName(): string {
+    let index = 1;
+    while (this.validatePivotTableName(`PivotTable${index}`)) {
+      index += 1;
+    }
+    return `PivotTable${index}`;
+  }
+
+  private resolvePivotTable(
+    pivotTableIdOrName: string,
+  ): SpreadsheetPivotTable | undefined {
+    const byId = this.state.pivotTables[pivotTableIdOrName];
+    if (byId) return byId;
+    const nameKey = pivotTableIdOrName.trim().toUpperCase();
+    return Object.values(this.state.pivotTables).find(
+      (pivotTable) => pivotTable.name.toUpperCase() === nameKey,
+    );
+  }
+
+  private validatePivotTableName(
+    name: string,
+    excludePivotTableId?: PivotTableId,
+  ): PivotRefreshError | null {
+    if (name.trim().length === 0) {
+      return {
+        code: "invalidName",
+        message: "PivotTable names cannot be empty.",
+      };
+    }
+    const nameKey = name.trim().toUpperCase();
+    const conflict = Object.values(this.state.pivotTables).find(
+      (pivotTable) =>
+        pivotTable.id !== excludePivotTableId
+        && pivotTable.name.toUpperCase() === nameKey,
+    );
+    return conflict
+      ? {
+          code: "nameConflict",
+          message: `PivotTable name "${name.trim()}" is already in use.`,
+          pivotTableId: conflict.id,
+        }
+      : null;
+  }
+
+  private commitPivotTableResult(
+    pivotTable: SpreadsheetPivotTable,
+    definition: PivotDefinition,
+    result: ReturnType<typeof computePivotResult>,
+  ): PivotTableRefreshResult {
+    const nextPivotTable: SpreadsheetPivotTable = {
+      ...pivotTable,
+      definition: clonePivotDefinition(definition),
+      sourceRevision: pivotTable.sourceRevision + 1,
+      resultRevision: pivotTable.resultRevision + 1,
+    };
+    const resultState: PivotTableResultState = {
+      pivotTableId: pivotTable.id,
+      sourceRevision: nextPivotTable.sourceRevision,
+      resultRevision: nextPivotTable.resultRevision,
+      result,
+    };
+
+    this.updateDocument((document) => {
+      document.pivotTables[pivotTable.id] = cloneSpreadsheetPivotTable(nextPivotTable);
+      this.pivotResultStates.set(pivotTable.id, resultState);
+    }, { recalc: false, reapplyFilters: false });
+
+    return {
+      ok: true,
+      pivotTable: cloneSpreadsheetPivotTable(nextPivotTable),
+      resultState: clonePivotTableResultState(resultState),
+    };
+  }
+
+  private failPivotTableRefresh(
+    pivotTable: SpreadsheetPivotTable,
+    error: PivotRefreshError,
+  ): PivotTableRefreshResult {
+    this.recordPivotRefreshErrors([pivotTable.id], error);
+    const previousResultState = this.pivotResultStates.get(pivotTable.id);
+    return {
+      ok: false,
+      error: { ...error },
+      pivotTable: cloneSpreadsheetPivotTable(pivotTable),
+      ...(previousResultState
+        ? { previousResultState: clonePivotTableResultState(previousResultState) }
+        : {}),
+    };
+  }
+
+  private recordPivotRefreshErrors(
+    pivotTableIds: readonly PivotTableId[],
+    error: PivotRefreshError,
+  ): void {
+    let changed = false;
+    for (const pivotTableId of pivotTableIds) {
+      const pivotTable = this.state.pivotTables[pivotTableId];
+      if (!pivotTable) continue;
+      const previous = this.pivotResultStates.get(pivotTableId);
+      this.pivotResultStates.set(pivotTableId, {
+        pivotTableId,
+        sourceRevision: previous?.sourceRevision ?? pivotTable.sourceRevision,
+        resultRevision: previous?.resultRevision ?? pivotTable.resultRevision,
+        result: previous?.result ?? null,
+        lastRefreshError: {
+          ...error,
+          pivotTableId,
+          sourceId: error.sourceId ?? pivotTable.sourceId,
+        },
+      });
+      changed = true;
+    }
+    if (changed) this.notify();
+  }
+
+  private createPivotRefreshError(
+    error: unknown,
+    context: {
+      pivotTableId?: PivotTableId;
+      sourceId?: PivotSourceId;
+    },
+  ): PivotRefreshError {
+    if (error instanceof PivotSourceResolutionError) {
+      return {
+        code: "sourceResolution",
+        message: error.message,
+        ...(context.pivotTableId ? { pivotTableId: context.pivotTableId } : {}),
+        ...(context.sourceId || error.sourceId
+          ? { sourceId: context.sourceId ?? error.sourceId }
+          : {}),
+        detailCode: error.code,
+      };
+    }
+    if (error instanceof PivotComputationError) {
+      return {
+        code: "computation",
+        message: error.message,
+        ...(context.pivotTableId ? { pivotTableId: context.pivotTableId } : {}),
+        ...(context.sourceId ? { sourceId: context.sourceId } : {}),
+        detailCode: error.code,
+      };
+    }
+    throw error;
+  }
+
+  private rebuildPivotResultStates(): void {
+    this.pivotResultStates.clear();
+    for (const pivotTable of Object.values(this.state.pivotTables)) {
+      const source = this.state.pivotSources[pivotTable.sourceId];
+      if (!source) {
+        this.pivotResultStates.set(pivotTable.id, {
+          pivotTableId: pivotTable.id,
+          sourceRevision: pivotTable.sourceRevision,
+          resultRevision: pivotTable.resultRevision,
+          result: null,
+          lastRefreshError: {
+            code: "missingSource",
+            message: `Pivot source "${pivotTable.sourceId}" does not exist.`,
+            pivotTableId: pivotTable.id,
+            sourceId: pivotTable.sourceId,
+          },
+        });
+        continue;
+      }
+
+      try {
+        const resolvedSource = this.resolvePivotSource(source);
+        const result = computePivotResult({
+          fields: resolvedSource.fields,
+          records: resolvedSource.records,
+          definition: pivotTable.definition,
+          numericBackend: this.numericBackend,
+        });
+        this.pivotResultStates.set(pivotTable.id, {
+          pivotTableId: pivotTable.id,
+          sourceRevision: pivotTable.sourceRevision,
+          resultRevision: pivotTable.resultRevision,
+          result,
+        });
+      } catch (error) {
+        this.pivotResultStates.set(pivotTable.id, {
+          pivotTableId: pivotTable.id,
+          sourceRevision: pivotTable.sourceRevision,
+          resultRevision: pivotTable.resultRevision,
+          result: null,
+          lastRefreshError: this.createPivotRefreshError(error, {
+            pivotTableId: pivotTable.id,
+            sourceId: pivotTable.sourceId,
+          }),
+        });
+      }
+    }
   }
 
   private normalizeTableBounds(start: CellCoord, end: CellCoord): RectBounds | null {
@@ -5121,7 +5658,16 @@ export class SpreadsheetEngine {
     };
   }
 
-  private initState(): Pick<SpreadsheetDocumentState, "sheets" | "sheetOrder" | "namedRanges" | "tables" | "sheetObjects"> & {
+  private initState(): Pick<
+    SpreadsheetDocumentState,
+    | "sheets"
+    | "sheetOrder"
+    | "namedRanges"
+    | "tables"
+    | "pivotSources"
+    | "pivotTables"
+    | "sheetObjects"
+  > & {
     config?: { rows?: number; cols?: number };
   } {
     const persisted = this.persistence?.load() ?? null;
@@ -5184,6 +5730,8 @@ export class SpreadsheetEngine {
       }
       const restoredSheets = persisted.sheets as Record<string, Worksheet>;
       const restoredTables = cloneSpreadsheetTables(persisted.tables);
+      const restoredPivotSources = clonePivotSources(persisted.pivotSources);
+      const restoredPivotTables = cloneSpreadsheetPivotTables(persisted.pivotTables);
       const restoredSheetObjects = cloneSheetObjects(persisted.sheetObjects);
       this.rebuildFormulaPlan({
         sheets: restoredSheets,
@@ -5216,6 +5764,8 @@ export class SpreadsheetEngine {
         sheetOrder: persisted.sheetOrder,
         namedRanges: persisted.namedRanges ?? {},
         tables: restoredTables,
+        pivotSources: restoredPivotSources,
+        pivotTables: restoredPivotTables,
         sheetObjects: restoredSheetObjects,
         config: persisted.config,
       };
@@ -5229,19 +5779,31 @@ export class SpreadsheetEngine {
       sheetOrder: [id],
       namedRanges: {},
       tables: {},
+      pivotSources: {},
+      pivotTables: {},
       sheetObjects: {},
     };
   }
 
   private persistState(): void {
     if (!this.persistence) return;
-    const { sheets, sheetOrder, namedRanges, tables, sheetObjects } = this.state;
+    const {
+      sheets,
+      sheetOrder,
+      namedRanges,
+      tables,
+      pivotSources,
+      pivotTables,
+      sheetObjects,
+    } = this.state;
     this.persistence.save({
       sheets,
       sheetOrder,
       config: { ...this.state.config },
       namedRanges,
       tables,
+      pivotSources,
+      pivotTables,
       sheetObjects,
       locale: this.locale,
       functionLanguage: this.functionLanguage,
@@ -6283,6 +6845,16 @@ export class SpreadsheetEngine {
       maxId = Math.max(maxId, Number.parseInt(match[1], 10));
     }
     this.tableCounter = Math.max(this.tableCounter, maxId);
+  }
+
+  private syncPivotTableCounter(): void {
+    let maxId = 0;
+    for (const pivotTable of Object.values(this.state.pivotTables)) {
+      const match = pivotTable.id.match(/^pivot-table-(\d+)$/);
+      if (!match) continue;
+      maxId = Math.max(maxId, Number.parseInt(match[1], 10));
+    }
+    this.pivotTableCounter = Math.max(this.pivotTableCounter, maxId);
   }
 
   private nextSheetObjectId(): string {
