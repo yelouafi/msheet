@@ -35,6 +35,12 @@ interface PivotScaleFixture {
   pivotTableId: string;
 }
 
+interface PivotStructuralEditFixture extends PivotScaleFixture {
+  sheetId: string;
+  insertRow: number;
+  layoutCellCount: number;
+}
+
 interface FormulaGraphHarness {
   formulaRecalcPlan: {
     graph: ReadonlyMap<string, ReadonlySet<string>>;
@@ -177,6 +183,33 @@ function createPivotScaleFixture(
   return {
     engine,
     pivotTableId: created.pivotTable.id,
+  };
+}
+
+function createPivotStructuralEditFixture(): PivotStructuralEditFixture {
+  const fixture = createPivotScaleFixture({
+    rowCount: 2_000,
+    fieldCount: 20,
+    dimensionCardinality: 2_000,
+    measureCount: 19,
+  });
+  const resultState = fixture.engine.getPivotTableResultState(
+    fixture.pivotTableId,
+  );
+  if (!resultState?.layout || !resultState.region) {
+    throw new Error("Expected an active PivotTable structural-edit fixture.");
+  }
+  const layoutCellCount = resultState.layout.cells.length;
+  if (layoutCellCount !== 40_040) {
+    throw new Error(
+      `Expected 40,040 layout cells, received ${layoutCellCount}.`,
+    );
+  }
+  return {
+    ...fixture,
+    sheetId: SHEET_ID,
+    insertRow: resultState.region.anchor.row,
+    layoutCellCount,
   };
 }
 
@@ -325,6 +358,7 @@ const pivotScaleFixtures = {
     measureCount: 8,
   }),
 };
+const pivotStructuralEditFixture = createPivotStructuralEditFixture();
 
 const generatedAreaFixture = createGeneratedAreaFixture();
 const formulaVolumeFixtures = {
@@ -382,6 +416,29 @@ describe("PivotTable refresh scale", () => {
   benchmarkRefresh(
     "5k rows x 8 measures",
     pivotScaleFixtures.multipleMeasures,
+  );
+});
+
+describe("PivotTable structural-edit scale", () => {
+  const fixture = pivotStructuralEditFixture;
+
+  bench(
+    `insert one row at a ${fixture.layoutCellCount.toLocaleString("en-US")}-cell generated-region boundary`,
+    () => {
+      if (!fixture.engine.insertRows(fixture.sheetId, fixture.insertRow)) {
+        throw new Error("PivotTable structural-edit benchmark insert failed.");
+      }
+      queueMicrotask(() => {
+        // Tinybench yields between synchronous samples, keeping restoration untimed.
+        // Vitest does not forward Tinybench's per-task iteration hooks.
+        if (!fixture.engine.deleteRows(fixture.sheetId, fixture.insertRow)) {
+          throw new Error(
+            "Failed to restore the PivotTable structural-edit benchmark fixture.",
+          );
+        }
+      });
+    },
+    BENCH_OPTIONS,
   );
 });
 

@@ -406,6 +406,7 @@ Implemented in Slice 1G on 2026-07-28:
 - Expanded the focused workbook suite to 338 passing tests and retained all 313 session tests.
 - Extracted workbook-internal PivotTable lifecycle and runtime-result ownership from `SpreadsheetEngine` into a `PivotTableOrchestrator`, with focused dependency-cycle and placement-validation collaborators; the engine now remains the public façade and workbook integration boundary. Structural-edit result state crosses that boundary as cloned snapshots on both ingress and egress.
 - Added direct collaborator contract coverage for active-region dependency exclusion and deterministic placement precedence across source, merge, table, active/proposed PivotTable, spill, and cell blockers.
+- Added a deterministic 40,040-layout-cell structural-edit benchmark that times row insertion at the generated-region boundary while restoring the fixture outside each measured iteration.
 
 Turn the kernel into a workbook-native report object.
 
@@ -661,6 +662,7 @@ Performance work starts with the kernel rather than being deferred until the UI 
 
 - Run `npm run bench:pivot` with deterministic fixtures to baseline refresh across tall sources, wide sources, high-cardinality dimensions, and multiple measures.
 - Track dependency-cycle preflight separately across generated-region area, source-formula volume, and transitive dependency depth.
+- Track structural-edit cost separately with a deterministic approximately 40k-layout-cell PivotTable; keep fixture restoration outside each measured iteration and rerun this baseline before raising supported PivotTable sizes.
 - Keep aggregation out of renderer frame construction and React render paths.
 - Version source snapshots and pivot results so unchanged inputs do not recompute accidentally.
 - Avoid materializing more combinations than the semantic result requires.
