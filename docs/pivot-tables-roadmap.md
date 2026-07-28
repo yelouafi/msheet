@@ -311,7 +311,7 @@ Exit criteria:
 
 ## Milestone 1: Durable PivotTable and Generated Region
 
-Status: In progress
+Status: Complete
 
 Implemented in Slice 1A on 2026-07-28:
 
@@ -376,9 +376,20 @@ Implemented in Slice 1E on 2026-07-28:
 - Added atomic rejection coverage proving PivotTable values, ordinary cells, table bounds, merges, and borders remain unchanged.
 - Expanded the focused workbook suite to 331 passing tests and retained all 46 core tests.
 
-Remaining before Milestone 1 is complete:
+Implemented in Slice 1F on 2026-07-28:
 
-- Structural-edit and undo/redo behavior around generated regions.
+- Added workbook-owned row and column structural-edit preflight for generated PivotTable regions.
+- Made insertions at or before a generated region move the complete report while rejecting insertions that would split it.
+- Rejected row or column deletion that intersects a generated region and insertions that would push any part of it beyond the fixed grid.
+- Transformed durable PivotTable anchors and runtime generated regions without changing source or result revisions.
+- Kept formula references aligned with moved virtual PivotTable values.
+- Transformed range-source coordinates through row and column edits while retaining surviving stable field ids and allocating deterministic ids for inserted source columns.
+- Kept table-backed PivotSources attached to stable table and table-column ids as their tables move.
+- Rejected complete deletion of a live range or table source and removal of fields used by live report definitions while allowing safe partial source edits; retained the previous manual-refresh result until the next refresh.
+- Made sheet renames identity-safe, rejected deletion of a source sheet used by a surviving PivotTable, and removed destination-owned PivotTables when their sheet is deleted.
+- Restored definitions, sources, destinations, and rederived results through document snapshots.
+- Routed session structural commands through result-aware history so successful edits undo/redo and rejected edits create no history entry.
+- Expanded the focused workbook suite to 335 passing tests and the session suite to 313 passing tests.
 
 Turn the kernel into a workbook-native report object.
 

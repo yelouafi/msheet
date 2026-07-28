@@ -160,6 +160,7 @@ import {
   type PivotDefinition,
   type PivotGeneratedRegion,
   type PivotRefreshError,
+  type PivotRangeSource,
   type PivotSource,
   type PivotSourceId,
   type PivotSourceUpdateResult,
@@ -1704,12 +1705,35 @@ export class SpreadsheetEngine {
     if (this.state.sheetOrder.length <= 1) return false;
     if (!this.state.sheets[sheetId]) return false;
 
+    const removedTableIds = new Set(
+      Object.values(this.state.tables)
+        .filter((table) => table.sheetId === sheetId)
+        .map((table) => table.id),
+    );
+    const removedPivotTableIds = new Set(
+      Object.values(this.state.pivotTables)
+        .filter((pivotTable) => pivotTable.sheetId === sheetId)
+        .map((pivotTable) => pivotTable.id),
+    );
+    const removedPivotSourceIds = new Set(
+      Object.values(this.state.pivotSources)
+        .filter((source) => (
+          source.kind === "range"
+            ? source.sheetId === sheetId
+            : removedTableIds.has(source.tableId)
+        ))
+        .map((source) => source.id),
+    );
+    if (
+      Object.values(this.state.pivotTables).some((pivotTable) => (
+        !removedPivotTableIds.has(pivotTable.id)
+        && removedPivotSourceIds.has(pivotTable.sourceId)
+      ))
+    ) {
+      return false;
+    }
+
     this.updateDocument((document) => {
-      const removedTableIds = new Set(
-        Object.values(document.tables)
-          .filter((table) => table.sheetId === sheetId)
-          .map((table) => table.id),
-      );
       const removedNamedRangeNames = new Set(
         Object.values(document.namedRanges)
           .filter((namedRange) => namedRange.sheetId === sheetId)
@@ -1720,6 +1744,17 @@ export class SpreadsheetEngine {
       document.tables = Object.fromEntries(
         Object.entries(document.tables).filter(([, table]) => table.sheetId !== sheetId),
       );
+      document.pivotSources = Object.fromEntries(
+        Object.entries(document.pivotSources)
+          .filter(([sourceId]) => !removedPivotSourceIds.has(sourceId)),
+      );
+      document.pivotTables = Object.fromEntries(
+        Object.entries(document.pivotTables)
+          .filter(([pivotTableId]) => !removedPivotTableIds.has(pivotTableId)),
+      );
+      for (const pivotTableId of removedPivotTableIds) {
+        this.pivotResultStates.delete(pivotTableId);
+      }
       document.sheetObjects = Object.fromEntries(
         Object.entries(document.sheetObjects)
           .filter(([, object]) => object.sheetId !== sheetId)
@@ -4072,12 +4107,28 @@ export class SpreadsheetEngine {
       targetSheetId: sheetId,
       targetSheetName: sheet.name,
     };
+    if (!this.canApplyPivotStructuralEdit(edit)) return false;
     const nextTables = this.transformTablesForRowStructuralEdit(
       this.state.tables,
       edit,
       tableOverride,
     );
     if (this.tablesOverlap(nextTables)) return false;
+    const nextPivotSources = this.transformPivotSourcesForStructuralEdit(
+      this.state.pivotSources,
+      this.state.tables,
+      nextTables,
+      edit,
+    );
+    if (this.invalidatesPivotSourceBindings(nextPivotSources, nextTables)) return false;
+    const nextPivotTables = this.transformPivotTablesForStructuralEdit(
+      this.state.pivotTables,
+      edit,
+    );
+    const nextPivotResultStates = this.transformPivotResultStatesForStructuralEdit(
+      nextPivotTables,
+      edit,
+    );
 
     this.updateDocument((document) => {
       const transformed = applyStructuralEditToWorkbook(
@@ -4105,6 +4156,9 @@ export class SpreadsheetEngine {
         edit,
         tableOverride,
       );
+      document.pivotSources = nextPivotSources;
+      document.pivotTables = nextPivotTables;
+      this.pivotResultStates = nextPivotResultStates;
       for (const table of Object.values(document.tables)) {
         if (table.sheetId !== sheetId) continue;
         this.refreshTableCalculatedColumnFormulasFromBody(document, table);
@@ -4139,6 +4193,7 @@ export class SpreadsheetEngine {
       targetSheetId: sheetId,
       targetSheetName: sheet.name,
     };
+    if (!this.canApplyPivotStructuralEdit(edit)) return false;
     const nextTables = this.transformTablesForColumnStructuralEdit(
       this.state.tables,
       this.state.sheets,
@@ -4146,6 +4201,21 @@ export class SpreadsheetEngine {
       tableOverride,
     );
     if (this.tablesOverlap(nextTables)) return false;
+    const nextPivotSources = this.transformPivotSourcesForStructuralEdit(
+      this.state.pivotSources,
+      this.state.tables,
+      nextTables,
+      edit,
+    );
+    if (this.invalidatesPivotSourceBindings(nextPivotSources, nextTables)) return false;
+    const nextPivotTables = this.transformPivotTablesForStructuralEdit(
+      this.state.pivotTables,
+      edit,
+    );
+    const nextPivotResultStates = this.transformPivotResultStatesForStructuralEdit(
+      nextPivotTables,
+      edit,
+    );
     const deletedColumnInvalidations = this.getDeletedTableColumnInvalidationsForColumnStructuralEdit(
       this.state.tables,
       edit,
@@ -4178,6 +4248,9 @@ export class SpreadsheetEngine {
         edit,
         tableOverride,
       );
+      document.pivotSources = nextPivotSources;
+      document.pivotTables = nextPivotTables;
+      this.pivotResultStates = nextPivotResultStates;
       this.rewriteDeletedTableColumnReferences(document, deletedColumnInvalidations);
       for (const table of Object.values(document.tables)) {
         if (table.sheetId !== sheetId) continue;
@@ -4192,6 +4265,229 @@ export class SpreadsheetEngine {
     }, { formulaPlan: "preserve" });
 
     return true;
+  }
+
+  private canApplyPivotStructuralEdit(edit: StructuralEdit): boolean {
+    for (const pivotTable of Object.values(this.state.pivotTables)) {
+      if (pivotTable.sheetId !== edit.targetSheetId) continue;
+
+      const resultState = this.pivotResultStates.get(pivotTable.id);
+      const region = resultState?.region;
+      const start = edit.axis === "row"
+        ? (region?.range.start.row ?? pivotTable.anchor.row)
+        : (region?.range.start.col ?? pivotTable.anchor.col);
+      const end = edit.axis === "row"
+        ? (region?.range.end.row ?? pivotTable.anchor.row)
+        : (region?.range.end.col ?? pivotTable.anchor.col);
+
+      if (edit.kind === "insert") {
+        if (edit.start > start && edit.start <= end) {
+          return false;
+        }
+      } else {
+        const deleteEnd = edit.start + edit.count - 1;
+        if (edit.start <= end && deleteEnd >= start) {
+          return false;
+        }
+      }
+
+      const nextStart = edit.axis === "row"
+        ? this.transformStructuralRowIndex(start, edit)
+        : this.transformStructuralColumnIndex(start, edit);
+      const nextEnd = edit.axis === "row"
+        ? this.transformStructuralRowIndex(end, edit)
+        : this.transformStructuralColumnIndex(end, edit);
+      if (nextStart === null || nextEnd === null) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  private transformPivotTablesForStructuralEdit(
+    pivotTables: Record<PivotTableId, SpreadsheetPivotTable>,
+    edit: StructuralEdit,
+  ): Record<PivotTableId, SpreadsheetPivotTable> {
+    const nextPivotTables: Record<PivotTableId, SpreadsheetPivotTable> = {};
+    for (const pivotTable of Object.values(pivotTables)) {
+      const nextPivotTable = cloneSpreadsheetPivotTable(pivotTable);
+      if (pivotTable.sheetId === edit.targetSheetId) {
+        const currentIndex = edit.axis === "row"
+          ? pivotTable.anchor.row
+          : pivotTable.anchor.col;
+        const nextIndex = edit.axis === "row"
+          ? this.transformStructuralRowIndex(currentIndex, edit)
+          : this.transformStructuralColumnIndex(currentIndex, edit);
+        if (nextIndex === null) continue;
+        nextPivotTable.anchor = edit.axis === "row"
+          ? { row: nextIndex, col: pivotTable.anchor.col }
+          : { row: pivotTable.anchor.row, col: nextIndex };
+      }
+      nextPivotTables[nextPivotTable.id] = nextPivotTable;
+    }
+    return nextPivotTables;
+  }
+
+  private transformPivotResultStatesForStructuralEdit(
+    pivotTables: Record<PivotTableId, SpreadsheetPivotTable>,
+    edit: StructuralEdit,
+  ): Map<PivotTableId, PivotTableResultState> {
+    const nextStates = new Map<PivotTableId, PivotTableResultState>();
+    for (const pivotTable of Object.values(pivotTables)) {
+      const previous = this.pivotResultStates.get(pivotTable.id);
+      if (!previous) continue;
+
+      const next = clonePivotTableResultState(previous);
+      if (
+        pivotTable.sheetId === edit.targetSheetId
+        && next.layout
+        && next.region
+      ) {
+        next.region = createPivotGeneratedRegion(
+          pivotTable.sheetId,
+          pivotTable.anchor,
+          next.layout,
+        );
+        if (
+          next.lastRefreshError
+          && this.isPivotPlacementError(next.lastRefreshError)
+        ) {
+          delete next.lastRefreshError;
+        }
+      }
+      nextStates.set(pivotTable.id, next);
+    }
+    return nextStates;
+  }
+
+  private transformPivotSourcesForStructuralEdit(
+    pivotSources: Record<PivotSourceId, PivotSource>,
+    currentTables: Record<string, SpreadsheetTable>,
+    nextTables: Record<string, SpreadsheetTable>,
+    edit: StructuralEdit,
+  ): Record<PivotSourceId, PivotSource> {
+    const nextSources: Record<PivotSourceId, PivotSource> = {};
+    for (const source of Object.values(pivotSources)) {
+      if (source.kind === "table") {
+        const currentTable = currentTables[source.tableId];
+        if (
+          currentTable?.sheetId === edit.targetSheetId
+          && !nextTables[source.tableId]
+        ) {
+          continue;
+        }
+        nextSources[source.id] = clonePivotSource(source);
+        continue;
+      }
+
+      if (source.sheetId !== edit.targetSheetId) {
+        nextSources[source.id] = clonePivotSource(source);
+        continue;
+      }
+
+      const transformed = this.transformPivotRangeSourceForStructuralEdit(
+        source,
+        edit,
+      );
+      if (transformed) {
+        nextSources[source.id] = transformed;
+      }
+    }
+    return nextSources;
+  }
+
+  private transformPivotRangeSourceForStructuralEdit(
+    source: PivotRangeSource,
+    edit: StructuralEdit,
+  ): PivotRangeSource | null {
+    const bounds = normalizeBounds(source.range);
+    if (edit.axis === "row") {
+      const rows = this.projectStructuralRowRange(
+        bounds.topLeft.row,
+        bounds.bottomRight.row,
+        edit,
+      );
+      if (!rows) return null;
+      return {
+        ...source,
+        range: boundsToCellRange({
+          topLeft: { row: rows.start, col: bounds.topLeft.col },
+          bottomRight: { row: rows.end, col: bounds.bottomRight.col },
+        }, source.range.sheet),
+        fieldIds: [...source.fieldIds],
+      };
+    }
+
+    const columns = this.projectStructuralColumnRange(
+      bounds.topLeft.col,
+      bounds.bottomRight.col,
+      edit,
+    );
+    if (!columns) return null;
+
+    const projectedFieldIds = new Map<number, string>();
+    source.fieldIds.forEach((fieldId, index) => {
+      const currentCol = bounds.topLeft.col + index;
+      const nextCol = this.transformStructuralColumnIndex(currentCol, edit);
+      if (nextCol !== null) {
+        projectedFieldIds.set(nextCol, fieldId);
+      }
+    });
+    const usedFieldIds = new Set(source.fieldIds);
+    const fieldIds: string[] = [];
+    for (let col = columns.start; col <= columns.end; col += 1) {
+      const existingFieldId = projectedFieldIds.get(col);
+      if (existingFieldId) {
+        fieldIds.push(existingFieldId);
+        continue;
+      }
+      const fieldId = this.nextPivotRangeFieldId(source.id, usedFieldIds);
+      usedFieldIds.add(fieldId);
+      fieldIds.push(fieldId);
+    }
+
+    return {
+      ...source,
+      range: boundsToCellRange({
+        topLeft: { row: bounds.topLeft.row, col: columns.start },
+        bottomRight: { row: bounds.bottomRight.row, col: columns.end },
+      }, source.range.sheet),
+      fieldIds,
+    };
+  }
+
+  private nextPivotRangeFieldId(
+    sourceId: PivotSourceId,
+    usedFieldIds: ReadonlySet<string>,
+  ): string {
+    let index = 1;
+    while (usedFieldIds.has(`${sourceId}:field:${index}`)) {
+      index += 1;
+    }
+    return `${sourceId}:field:${index}`;
+  }
+
+  private invalidatesPivotSourceBindings(
+    nextPivotSources: Record<PivotSourceId, PivotSource>,
+    nextTables: Record<string, SpreadsheetTable>,
+  ): boolean {
+    return Object.values(this.state.pivotTables).some((pivotTable) => {
+      const source = nextPivotSources[pivotTable.sourceId];
+      if (!source) return true;
+
+      const availableFieldIds = new Set(
+        source.kind === "range"
+          ? source.fieldIds
+          : nextTables[source.tableId]?.columns.map((column) => column.id) ?? [],
+      );
+      const usedFieldIds = [
+        ...pivotTable.definition.rowFieldIds,
+        ...pivotTable.definition.columnFieldIds,
+        ...pivotTable.definition.filters.map((filter) => filter.fieldId),
+        ...pivotTable.definition.measures.map((measure) => measure.sourceFieldId),
+      ];
+      return usedFieldIds.some((fieldId) => !availableFieldIds.has(fieldId));
+    });
   }
 
   private transformTablesForRowStructuralEdit(

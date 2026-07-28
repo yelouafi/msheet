@@ -371,6 +371,8 @@ export class SpreadsheetSession {
       setSelectionFocus: (coord) => selection.internal.setFocus(coord),
       setState: (partial) => this.set(partial),
       withDocumentHistory: (action) => this.withDocumentHistory(action),
+      withDocumentHistoryResult: (action, shouldRecord) =>
+        this.withDocumentHistoryResult(action, shouldRecord),
     });
     toolbar = new ToolbarSessionFacet({
       engine: this.engine,

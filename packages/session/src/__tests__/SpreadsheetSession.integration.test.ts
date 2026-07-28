@@ -1,5 +1,9 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { SpreadsheetEngine } from "@msheet/workbook";
+import {
+  createPivotRangeSource,
+  SpreadsheetEngine,
+  type PivotDefinition,
+} from "@msheet/workbook";
 import { SpreadsheetSession } from "../SpreadsheetSession";
 import { ErrorType, SpreadsheetError } from "@msheet/core/errors";
 import { cellKey } from "@msheet/core/cell-address";
@@ -2742,6 +2746,80 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
     expect(engine.getNamedRange("Input")).toMatchObject({
       end: { row: 1, col: 0 },
     });
+  });
+
+  it("undoes and redoes safe PivotTable structural moves without recording rejections", () => {
+    const sheetId = activeSheetId(session);
+    [
+      ["Region", "Sales"],
+      ["North", "10"],
+      ["South", "20"],
+    ].forEach((row, rowIndex) => {
+      row.forEach((value, colIndex) => {
+        engine.setCellInput(sheetId, rowIndex, colIndex, value);
+      });
+    });
+    const pivotSourceId = "session-pivot-source";
+    const regionId = `${pivotSourceId}:field:1`;
+    const salesId = `${pivotSourceId}:field:2`;
+    engine.addPivotSource(createPivotRangeSource({
+      id: pivotSourceId,
+      sheetId,
+      range: {
+        start: { row: 0, col: 0 },
+        end: { row: 2, col: 1 },
+      },
+    }));
+    const definition: PivotDefinition = {
+      rowFieldIds: [regionId],
+      columnFieldIds: [],
+      filters: [],
+      measures: [{
+        id: "session-sales-sum",
+        sourceFieldId: salesId,
+        caption: "Sum of Sales",
+        summarizeBy: "sum",
+      }],
+    };
+    const created = engine.createPivotTable({
+      sourceId: pivotSourceId,
+      sheetId,
+      anchor: { row: 6, col: 0 },
+      definition,
+    });
+    if (!created.ok) throw new Error("Expected PivotTable creation to succeed");
+
+    session.selection.setActiveCell({ row: 0, col: 0 });
+    expect(session.structural.insertRowsAbove()).toBe(true);
+    expect(engine.getPivotTable(created.pivotTable.id)?.anchor).toEqual({ row: 7, col: 0 });
+    expect(engine.getPivotSource(pivotSourceId)).toMatchObject({
+      range: {
+        start: { row: 1, col: 0 },
+        end: { row: 3, col: 1 },
+      },
+    });
+    expect(engine.getCellData(sheetId, 7, 0)?.value).toBe("Region");
+
+    session.toolbar.executeHistoryClipboardCommand({ kind: "undo" });
+    expect(engine.getPivotTable(created.pivotTable.id)?.anchor).toEqual({ row: 6, col: 0 });
+    expect(engine.getPivotSource(pivotSourceId)).toMatchObject({
+      range: {
+        start: { row: 0, col: 0 },
+        end: { row: 2, col: 1 },
+      },
+    });
+    expect(engine.getCellData(sheetId, 6, 0)?.value).toBe("Region");
+
+    session.toolbar.executeHistoryClipboardCommand({ kind: "redo" });
+    expect(engine.getPivotTable(created.pivotTable.id)?.anchor).toEqual({ row: 7, col: 0 });
+    expect(engine.getCellData(sheetId, 7, 0)?.value).toBe("Region");
+
+    const undoDepth = session.getState().undoStack.length;
+    session.selection.setActiveCell({ row: 8, col: 0 });
+    expect(session.structural.insertRowsAbove()).toBe(false);
+    expect(session.getState().undoStack).toHaveLength(undoDepth);
+    expect(engine.getPivotTable(created.pivotTable.id)?.anchor).toEqual({ row: 7, col: 0 });
+    expect(engine.getCellData(sheetId, 8, 0)?.value).toBe("North");
   });
 
   it("deletes rows and rewrites cross-sheet references", () => {

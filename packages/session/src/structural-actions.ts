@@ -16,6 +16,10 @@ export interface StructuralActionContext {
   selection: SelectionState;
   blocked: boolean;
   withDocumentHistory: (action: () => void) => void;
+  withDocumentHistoryResult: <T>(
+    action: () => T,
+    shouldRecord?: (result: T) => boolean,
+  ) => T;
   setSelectionFocus: (coord: CellCoord) => CellCoord;
   setSelection: (selection: SelectionState) => void;
   buildSelectionState: (anchor: CellCoord, extent: CellCoord) => SelectionState;
@@ -264,10 +268,9 @@ export function insertRowsAbove(context: StructuralActionContext): boolean {
   const rowBounds = getWholeRowSelectionBounds(context);
   const startRow = rowBounds?.topLeft.row ?? context.selection.activeCell.row;
   const rowCount = rowBounds ? rowBounds.bottomRight.row - rowBounds.topLeft.row + 1 : 1;
-  let inserted = false;
-  context.withDocumentHistory(() => {
-    inserted = context.engine.insertRows(context.activeSheetId, startRow, rowCount);
-  });
+  const inserted = context.withDocumentHistoryResult(
+    () => context.engine.insertRows(context.activeSheetId, startRow, rowCount),
+  );
   if (!inserted) return false;
 
   if (rowBounds) {
@@ -293,10 +296,9 @@ export function insertRowsBelow(context: StructuralActionContext): boolean {
   const anchorRow = rowBounds?.bottomRight.row ?? context.selection.activeCell.row;
   const rowCount = rowBounds ? rowBounds.bottomRight.row - rowBounds.topLeft.row + 1 : 1;
   const startRow = Math.min(anchorRow + 1, rows - 1);
-  let inserted = false;
-  context.withDocumentHistory(() => {
-    inserted = context.engine.insertRows(context.activeSheetId, startRow, rowCount);
-  });
+  const inserted = context.withDocumentHistoryResult(
+    () => context.engine.insertRows(context.activeSheetId, startRow, rowCount),
+  );
   if (!inserted) return false;
 
   if (rowBounds) {
@@ -321,10 +323,9 @@ export function deleteRows(context: StructuralActionContext): boolean {
   const rowBounds = getWholeRowSelectionBounds(context);
   const startRow = rowBounds?.topLeft.row ?? context.selection.activeCell.row;
   const rowCount = rowBounds ? rowBounds.bottomRight.row - rowBounds.topLeft.row + 1 : 1;
-  let deleted = false;
-  context.withDocumentHistory(() => {
-    deleted = context.engine.deleteRows(context.activeSheetId, startRow, rowCount);
-  });
+  const deleted = context.withDocumentHistoryResult(
+    () => context.engine.deleteRows(context.activeSheetId, startRow, rowCount),
+  );
   if (!deleted) return false;
 
   if (rowBounds) {
@@ -355,10 +356,9 @@ export function insertColumnsLeft(context: StructuralActionContext): boolean {
   const columnBounds = getWholeColumnSelectionBounds(context);
   const startCol = columnBounds?.topLeft.col ?? context.selection.activeCell.col;
   const columnCount = columnBounds ? columnBounds.bottomRight.col - columnBounds.topLeft.col + 1 : 1;
-  let inserted = false;
-  context.withDocumentHistory(() => {
-    inserted = context.engine.insertColumns(context.activeSheetId, startCol, columnCount);
-  });
+  const inserted = context.withDocumentHistoryResult(
+    () => context.engine.insertColumns(context.activeSheetId, startCol, columnCount),
+  );
   if (!inserted) return false;
 
   if (columnBounds) {
@@ -384,10 +384,9 @@ export function insertColumnsRight(context: StructuralActionContext): boolean {
   const anchorCol = columnBounds?.bottomRight.col ?? context.selection.activeCell.col;
   const columnCount = columnBounds ? columnBounds.bottomRight.col - columnBounds.topLeft.col + 1 : 1;
   const startCol = Math.min(anchorCol + 1, cols - 1);
-  let inserted = false;
-  context.withDocumentHistory(() => {
-    inserted = context.engine.insertColumns(context.activeSheetId, startCol, columnCount);
-  });
+  const inserted = context.withDocumentHistoryResult(
+    () => context.engine.insertColumns(context.activeSheetId, startCol, columnCount),
+  );
   if (!inserted) return false;
 
   if (columnBounds) {
@@ -412,10 +411,9 @@ export function deleteColumns(context: StructuralActionContext): boolean {
   const columnBounds = getWholeColumnSelectionBounds(context);
   const startCol = columnBounds?.topLeft.col ?? context.selection.activeCell.col;
   const columnCount = columnBounds ? columnBounds.bottomRight.col - columnBounds.topLeft.col + 1 : 1;
-  let deleted = false;
-  context.withDocumentHistory(() => {
-    deleted = context.engine.deleteColumns(context.activeSheetId, startCol, columnCount);
-  });
+  const deleted = context.withDocumentHistoryResult(
+    () => context.engine.deleteColumns(context.activeSheetId, startCol, columnCount),
+  );
   if (!deleted) return false;
 
   if (columnBounds) {

@@ -7,6 +7,7 @@ import type { CellValue } from "@msheet/core/types";
 import { describe, expect, it } from "vitest";
 import {
   createPivotRangeSource,
+  createPivotTableSource,
   SpreadsheetEngine,
   type PersistedState,
   type PivotDefinition,
@@ -948,6 +949,310 @@ describe("durable PivotTable lifecycle", () => {
     engine.replaceDocument(snapshot);
     expect(engine.getPivotSource(sourceId)).toBeDefined();
     expect(engine.getPivotTable(created.pivotTable.id)).toBeDefined();
+    expect(grandTotal(engine.getPivotTableResultState(created.pivotTable.id))).toBe(30);
+  });
+
+  it("moves generated regions and range sources through safe structural edits", () => {
+    const engine = createWorkbook();
+    const sheetId = firstSheetId(engine);
+    setSalesSource(engine, sheetId);
+    addSalesSource(engine, sheetId);
+    engine.setCellInput(sheetId, 10, 3, "=B9");
+    const created = engine.createPivotTable({
+      sourceId,
+      ...destination(sheetId),
+      definition: salesDefinition(),
+    });
+    if (!created.ok) throw new Error("Expected PivotTable creation to succeed");
+    const beforeInsert = engine.createDocumentSnapshot();
+
+    expect(engine.insertRows(sheetId, 0)).toBe(true);
+    expect(engine.getPivotSource(sourceId)).toMatchObject({
+      range: {
+        start: { row: 1, col: 0 },
+        end: { row: 3, col: 1 },
+      },
+      fieldIds: [regionFieldId, salesFieldId],
+    });
+    expect(engine.getPivotTable(created.pivotTable.id)).toMatchObject({
+      anchor: { row: 6, col: 0 },
+      sourceRevision: 1,
+      resultRevision: 1,
+    });
+    expect(engine.getPivotTableResultState(created.pivotTable.id)).toMatchObject({
+      region: {
+        range: {
+          start: { row: 6, col: 0 },
+          end: { row: 9, col: 1 },
+        },
+      },
+    });
+    expect(engine.getCellData(sheetId, 6, 0)?.value).toBe("Region");
+    expect(numericValue(engine.getCellData(sheetId, 9, 1)?.value)).toBe(30);
+    expect(engine.getCellData(sheetId, 11, 3)?.input).toBe("=B10");
+    expect(numericValue(engine.getCellData(sheetId, 11, 3)?.value)).toBe(30);
+    const afterInsert = engine.createDocumentSnapshot();
+
+    engine.replaceDocument(beforeInsert);
+    expect(engine.getPivotSource(sourceId)).toMatchObject({
+      range: {
+        start: { row: 0, col: 0 },
+        end: { row: 2, col: 1 },
+      },
+    });
+    expect(engine.getPivotTable(created.pivotTable.id)?.anchor).toEqual({ row: 5, col: 0 });
+    expect(engine.getCellData(sheetId, 5, 0)?.value).toBe("Region");
+
+    engine.replaceDocument(afterInsert);
+    expect(engine.getPivotTable(created.pivotTable.id)?.anchor).toEqual({ row: 6, col: 0 });
+    expect(engine.getCellData(sheetId, 6, 0)?.value).toBe("Region");
+    expect(engine.deleteRows(sheetId, 0)).toBe(true);
+    expect(engine.getPivotTable(created.pivotTable.id)?.anchor).toEqual({ row: 5, col: 0 });
+    expect(engine.getCellData(sheetId, 10, 3)?.input).toBe("=B9");
+    expect(numericValue(engine.getCellData(sheetId, 10, 3)?.value)).toBe(30);
+    expect(engine.getPivotSource(sourceId)).toMatchObject({
+      range: {
+        start: { row: 0, col: 0 },
+        end: { row: 2, col: 1 },
+      },
+    });
+
+    expect(engine.insertRows(sheetId, 5)).toBe(true);
+    expect(engine.getPivotTable(created.pivotTable.id)?.anchor).toEqual({ row: 6, col: 0 });
+    expect(engine.deleteRows(sheetId, 5)).toBe(true);
+    expect(engine.getPivotTable(created.pivotTable.id)?.anchor).toEqual({ row: 5, col: 0 });
+
+    const columnEngine = createWorkbook();
+    const columnSheetId = firstSheetId(columnEngine);
+    setSalesSource(columnEngine, columnSheetId);
+    addSalesSource(columnEngine, columnSheetId);
+    const columnPivot = columnEngine.createPivotTable({
+      sourceId,
+      sheetId: columnSheetId,
+      anchor: { row: 5, col: 4 },
+      definition: salesDefinition(),
+    });
+    if (!columnPivot.ok) throw new Error("Expected PivotTable creation to succeed");
+
+    expect(columnEngine.insertColumns(columnSheetId, 1)).toBe(true);
+    expect(columnEngine.getPivotSource(sourceId)).toMatchObject({
+      range: {
+        start: { row: 0, col: 0 },
+        end: { row: 2, col: 2 },
+      },
+      fieldIds: [
+        regionFieldId,
+        `${sourceId}:field:3`,
+        salesFieldId,
+      ],
+    });
+    expect(columnEngine.getPivotTable(columnPivot.pivotTable.id)).toMatchObject({
+      anchor: { row: 5, col: 5 },
+      sourceRevision: 1,
+      resultRevision: 1,
+    });
+    expect(columnEngine.getPivotTableResultState(columnPivot.pivotTable.id)).toMatchObject({
+      region: {
+        range: {
+          start: { row: 5, col: 5 },
+          end: { row: 8, col: 6 },
+        },
+      },
+    });
+    expect(columnEngine.getCellData(columnSheetId, 5, 5)?.value).toBe("Region");
+
+    expect(columnEngine.deleteColumns(columnSheetId, 1)).toBe(true);
+    expect(columnEngine.getPivotSource(sourceId)).toMatchObject({
+      range: {
+        start: { row: 0, col: 0 },
+        end: { row: 2, col: 1 },
+      },
+      fieldIds: [regionFieldId, salesFieldId],
+    });
+    expect(columnEngine.getPivotTable(columnPivot.pivotTable.id)?.anchor).toEqual({
+      row: 5,
+      col: 4,
+    });
+  });
+
+  it("rejects structural edits that split, delete, or push a generated region off-grid", () => {
+    const engine = createWorkbook();
+    const sheetId = firstSheetId(engine);
+    setSalesSource(engine, sheetId);
+    addSalesSource(engine, sheetId);
+    const created = engine.createPivotTable({
+      sourceId,
+      ...destination(sheetId),
+      definition: salesDefinition(),
+    });
+    if (!created.ok) throw new Error("Expected PivotTable creation to succeed");
+
+    expect(engine.insertRows(sheetId, 6)).toBe(false);
+    expect(engine.deleteRows(sheetId, 5)).toBe(false);
+    expect(engine.insertColumns(sheetId, 1)).toBe(false);
+    expect(engine.deleteColumns(sheetId, 0)).toBe(false);
+    expect(engine.getPivotTable(created.pivotTable.id)).toMatchObject({
+      anchor: { row: 5, col: 0 },
+      sourceRevision: 1,
+      resultRevision: 1,
+    });
+    expect(engine.getPivotTableResultState(created.pivotTable.id)).toMatchObject({
+      region: {
+        range: {
+          start: { row: 5, col: 0 },
+          end: { row: 8, col: 1 },
+        },
+      },
+    });
+    expect(engine.getCellData(sheetId, 5, 0)?.value).toBe("Region");
+    expect(numericValue(engine.getCellData(sheetId, 8, 1)?.value)).toBe(30);
+    expect(engine.getCellData(sheetId, 1, 0)?.input).toBe("North");
+
+    const moved = engine.movePivotTable(created.pivotTable.id, {
+      sheetId,
+      anchor: { row: 26, col: 0 },
+    });
+    expect(moved.ok).toBe(true);
+    expect(engine.insertRows(sheetId, 0)).toBe(false);
+    expect(engine.getPivotTable(created.pivotTable.id)?.anchor).toEqual({ row: 26, col: 0 });
+    expect(engine.getPivotTableResultState(created.pivotTable.id)?.region?.range.end).toEqual({
+      row: 29,
+      col: 1,
+    });
+  });
+
+  it("protects live PivotTable sources from complete row, column, and sheet deletion", () => {
+    const engine = createWorkbook();
+    const sourceSheetId = firstSheetId(engine);
+    const destinationSheetId = engine.addSheet();
+    setSalesSource(engine, sourceSheetId);
+    addSalesSource(engine, sourceSheetId);
+    const created = engine.createPivotTable({
+      sourceId,
+      ...destination(destinationSheetId),
+      definition: salesDefinition(),
+    });
+    if (!created.ok) throw new Error("Expected PivotTable creation to succeed");
+
+    expect(engine.renameSheet(sourceSheetId, "Source Data")).toBe(true);
+    expect(engine.renameSheet(destinationSheetId, "Pivot Report")).toBe(true);
+    expect(engine.getPivotSource(sourceId)).toMatchObject({ sheetId: sourceSheetId });
+    expect(engine.getPivotTable(created.pivotTable.id)).toMatchObject({
+      sheetId: destinationSheetId,
+    });
+    expect(grandTotal(engine.getPivotTableResultState(created.pivotTable.id))).toBe(30);
+
+    expect(engine.deleteRows(sourceSheetId, 0, 3)).toBe(false);
+    expect(engine.deleteColumns(sourceSheetId, 0, 2)).toBe(false);
+    expect(engine.deleteColumns(sourceSheetId, 1)).toBe(false);
+    expect(engine.getPivotSource(sourceId)).toMatchObject({
+      range: {
+        start: { row: 0, col: 0 },
+        end: { row: 2, col: 1 },
+      },
+      fieldIds: [regionFieldId, salesFieldId],
+    });
+    expect(engine.getCellData(sourceSheetId, 2, 0)?.input).toBe("South");
+    expect(grandTotal(engine.getPivotTableResultState(created.pivotTable.id))).toBe(30);
+
+    expect(engine.deleteRows(sourceSheetId, 2)).toBe(true);
+    expect(engine.getPivotSource(sourceId)).toMatchObject({
+      range: {
+        start: { row: 0, col: 0 },
+        end: { row: 1, col: 1 },
+      },
+    });
+    expect(engine.getPivotTable(created.pivotTable.id)).toMatchObject({
+      sourceRevision: 1,
+      resultRevision: 1,
+    });
+    expect(grandTotal(engine.getPivotTableResultState(created.pivotTable.id))).toBe(30);
+
+    const refreshed = engine.refreshPivotTable(created.pivotTable.id);
+    expect(refreshed.ok).toBe(true);
+    if (!refreshed.ok) throw new Error("Expected PivotTable refresh to succeed");
+    expect(grandTotal(refreshed.resultState)).toBe(10);
+    expect(engine.removeSheet(sourceSheetId)).toBe(false);
+    expect(engine.getState().sheets[sourceSheetId]).toBeDefined();
+
+    expect(engine.removeSheet(destinationSheetId)).toBe(true);
+    expect(engine.getPivotTable(created.pivotTable.id)).toBeUndefined();
+    expect(engine.getPivotTableResultState(created.pivotTable.id)).toBeUndefined();
+    expect(engine.getPivotSource(sourceId)).toBeDefined();
+  });
+
+  it("keeps table-backed sources attached to stable table and column ids", () => {
+    const engine = createWorkbook();
+    const sourceSheetId = firstSheetId(engine);
+    const destinationSheetId = engine.addSheet();
+    setSalesSource(engine, sourceSheetId);
+    const table = engine.createTable({
+      sheetId: sourceSheetId,
+      start: { row: 0, col: 0 },
+      end: { row: 2, col: 1 },
+      name: "SalesData",
+      hasHeaders: true,
+    });
+    if (!table) throw new Error("Expected table creation to succeed");
+    const tableSourceId = "sales-table-source";
+    const added = engine.addPivotSource(createPivotTableSource({
+      id: tableSourceId,
+      tableId: table.id,
+    }));
+    expect(added).toEqual({
+      id: tableSourceId,
+      kind: "table",
+      tableId: table.id,
+    });
+    const created = engine.createPivotTable({
+      sourceId: tableSourceId,
+      ...destination(destinationSheetId),
+      definition: {
+        rowFieldIds: [table.columns[0]!.id],
+        columnFieldIds: [],
+        filters: [],
+        measures: [{
+          id: "table-sales-sum",
+          sourceFieldId: table.columns[1]!.id,
+          caption: "Sum of Sales",
+          summarizeBy: "sum",
+        }],
+      },
+    });
+    if (!created.ok) throw new Error("Expected PivotTable creation to succeed");
+    const originalColumnIds = table.columns.map((column) => column.id);
+
+    expect(engine.insertRows(sourceSheetId, 0)).toBe(true);
+    expect(engine.getTable(table.id)?.range).toEqual({
+      start: { row: 1, col: 0 },
+      end: { row: 3, col: 1 },
+    });
+    expect(engine.insertColumns(sourceSheetId, 0)).toBe(true);
+    expect(engine.getTable(table.id)).toMatchObject({
+      range: {
+        start: { row: 1, col: 1 },
+        end: { row: 3, col: 2 },
+      },
+      columns: [
+        { id: originalColumnIds[0] },
+        { id: originalColumnIds[1] },
+      ],
+    });
+    expect(engine.getPivotSource(tableSourceId)).toEqual({
+      id: tableSourceId,
+      kind: "table",
+      tableId: table.id,
+    });
+    const refreshed = engine.refreshPivotTable(created.pivotTable.id);
+    expect(refreshed.ok).toBe(true);
+    if (!refreshed.ok) throw new Error("Expected PivotTable refresh to succeed");
+    expect(grandTotal(refreshed.resultState)).toBe(30);
+
+    expect(engine.deleteRows(sourceSheetId, 1, 3)).toBe(false);
+    expect(engine.deleteColumns(sourceSheetId, 1, 2)).toBe(false);
+    expect(engine.deleteColumns(sourceSheetId, 2)).toBe(false);
+    expect(engine.getTable(table.id)).toBeDefined();
+    expect(engine.getPivotSource(tableSourceId)).toBeDefined();
     expect(grandTotal(engine.getPivotTableResultState(created.pivotTable.id))).toBe(30);
   });
 

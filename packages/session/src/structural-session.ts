@@ -32,7 +32,12 @@ export interface StructuralSessionStatePatch {
 export interface StructuralSessionContext
   extends Pick<
     SessionKernel<StructuralSessionState, StructuralSessionStatePatch>,
-    "dismissClipboardOverlay" | "engine" | "getState" | "setState" | "withDocumentHistory"
+    | "dismissClipboardOverlay"
+    | "engine"
+    | "getState"
+    | "setState"
+    | "withDocumentHistory"
+    | "withDocumentHistoryResult"
   > {
   buildSelectionState(anchor: CellCoord, extent: CellCoord): SelectionState;
   isFormulaMode(): boolean;
@@ -156,6 +161,8 @@ export class StructuralSessionFacet implements SpreadsheetStructuralSessionApi {
       selection: state.selection,
       blocked: !!state.editingCell || this.context.isFormulaMode(),
       withDocumentHistory: (action) => this.context.withDocumentHistory(action),
+      withDocumentHistoryResult: (action, shouldRecord) =>
+        this.context.withDocumentHistoryResult(action, shouldRecord),
       setSelectionFocus: (coord) => this.context.setSelectionFocus(coord),
       setSelection: (selection) => this.context.setState({ selection }),
       buildSelectionState: (anchor, extent) =>
