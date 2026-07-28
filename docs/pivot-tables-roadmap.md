@@ -311,7 +311,29 @@ Exit criteria:
 
 ## Milestone 1: Durable PivotTable and Generated Region
 
-Status: Not started
+Status: In progress
+
+Implemented in Slice 1A on 2026-07-28:
+
+- Added stable range and table PivotSource descriptors.
+- Added range-source field ids that remain stable when header labels change.
+- Reused stable table-column ids and current table metadata names for table sources.
+- Added a workbook source resolver that produces the kernel's existing field and record contracts.
+- Read computed cell values while preserving physical source-row and source-column mappings.
+- Excluded range/table headers and table total rows from source records.
+- Included manually hidden and filter-hidden source rows by explicit policy.
+- Supported headerless tables through their durable table-column metadata.
+- Added structured errors for missing sheets/tables, invalid ranges, field-count mismatches, empty/duplicate range headers, and malformed table metadata.
+- Added five focused source-adapter tests, including direct execution through the pivot kernel.
+
+Remaining before Milestone 1 is complete:
+
+- Durable PivotTable definitions in workbook document state.
+- Source/result revisions, refresh transactions, and structured refresh failures.
+- Tabular result layout and protected generated regions.
+- Formula-visible generated values and dependency invalidation.
+- Create, update, move, rename, refresh, and delete workbook commands.
+- Collision, structural-edit, persistence, reload, and undo/redo behavior.
 
 Turn the kernel into a workbook-native report object.
 

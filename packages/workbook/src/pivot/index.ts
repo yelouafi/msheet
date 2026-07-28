@@ -1,5 +1,21 @@
 export { computePivotResult } from "./aggregate";
 export {
+  createPivotRangeSource,
+  createPivotTableSource,
+  resolvePivotSource,
+  PivotSourceResolutionError,
+  type CreatePivotRangeSourceInput,
+  type CreatePivotTableSourceInput,
+  type PivotRangeSource,
+  type PivotSource,
+  type PivotSourceId,
+  type PivotSourceResolutionErrorCode,
+  type PivotTableSource,
+  type ResolvedPivotSource,
+  type ResolvedPivotSourceField,
+  type ResolvePivotSourceOptions,
+} from "./source";
+export {
   PivotComputationError,
   type ComputePivotResultInput,
   type PivotAggregation,

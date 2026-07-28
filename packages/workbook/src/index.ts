@@ -63,7 +63,13 @@ export {
 } from "./settings";
 export {
   computePivotResult,
+  createPivotRangeSource,
+  createPivotTableSource,
   PivotComputationError,
+  PivotSourceResolutionError,
+  resolvePivotSource,
+  type CreatePivotRangeSourceInput,
+  type CreatePivotTableSourceInput,
   type ComputePivotResultInput,
   type PivotAggregation,
   type PivotComputationErrorCode,
@@ -82,6 +88,14 @@ export {
   type PivotResult,
   type PivotResultCell,
   type PivotResultValueRole,
+  type PivotRangeSource,
   type PivotSemanticCoordinates,
+  type PivotSource,
   type PivotSourceField,
+  type PivotSourceId,
+  type PivotSourceResolutionErrorCode,
+  type PivotTableSource,
+  type ResolvedPivotSource,
+  type ResolvedPivotSourceField,
+  type ResolvePivotSourceOptions,
 } from "./pivot";

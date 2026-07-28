@@ -133,6 +133,11 @@ import {
   resolveTableChartData,
   type ResolveRangeChartDataOptions,
 } from "./chart-data-resolver";
+import {
+  resolvePivotSource as resolvePivotSourceData,
+  type PivotSource,
+  type ResolvedPivotSource,
+} from "./pivot";
 import type { NumericBackend } from "@msheet/core/numeric";
 import { isNumericValue, numberBackend, numericToApproxNumber } from "@msheet/core/numeric";
 import type { DateOrderPreference } from "@msheet/core/temporal";
@@ -2375,6 +2380,16 @@ export class SpreadsheetEngine {
 
   getTables(): Record<string, SpreadsheetTable> {
     return cloneSpreadsheetTables(this.state.tables);
+  }
+
+  resolvePivotSource(source: PivotSource): ResolvedPivotSource {
+    return resolvePivotSourceData(source, {
+      grid: this.state.config,
+      hasSheet: (sheetId) => !!this.state.sheets[sheetId],
+      getTable: (tableId) => this.state.tables[tableId],
+      getCellData: (sheetId, row, col) => this.getCellData(sheetId, row, col),
+      numericBackend: this.numericBackend,
+    });
   }
 
   canMergeRange(
