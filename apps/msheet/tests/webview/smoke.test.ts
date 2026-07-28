@@ -2193,6 +2193,51 @@ test("creates a PivotTable and exposes its field list in a real browser", async 
       })()`,
       "Region",
     );
+
+    await view.click('[data-testid^="pivot-filter-"]');
+    await waitForExpression(
+      view,
+      `String(!!document.querySelector('[data-testid="pivot-table-filter-menu"]'))`,
+      "true",
+    );
+    await view.click(
+      '[data-testid="pivot-table-filter-member-1"] input[type="checkbox"]',
+    );
+    await view.click('[data-testid="pivot-table-filter-apply"]');
+    await waitForExpression(
+      view,
+      `(async () => {
+        const binding = await import('/src/store/spreadsheet-session-runtime-binding.ts');
+        const filter = binding.getSpreadsheetSessionRuntimeBinding()
+          .session.pivotTables.getFieldListReadModel()
+          ?.areas.filters[0]?.filter;
+        return JSON.stringify({
+          active: filter?.isActive ?? false,
+          selected: filter?.selectedMemberKeys.length ?? 0,
+        });
+      })()`,
+      JSON.stringify({ active: true, selected: 1 }),
+    );
+    await waitForExpression(
+      view,
+      `(async () => {
+        const { getActiveSheet, getCellData } = await import('/src/test-utils/spreadsheet-test-commands.ts');
+        const sheet = getActiveSheet();
+        const value = getCellData(sheet.id, 2, 2)?.value;
+        return value && typeof value === 'object' && 'value' in value
+          ? String(value.value)
+          : String(value ?? '');
+      })()`,
+      "20",
+    );
+    await waitForExpression(
+      view,
+      `(() => {
+        const button = document.querySelector('[data-testid^="pivot-filter-"]');
+        return String(button?.classList.contains('text-blue-700') ?? false);
+      })()`,
+      "true",
+    );
   } catch (error) {
     const screenshotPath = await captureFailure(view, "webview-pivot-table-failure");
     throw new Error(

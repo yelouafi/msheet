@@ -4,10 +4,14 @@ import {
   type RectBounds,
 } from "@msheet/core/bounds";
 import { colToLetter } from "@msheet/core/cell-address";
-import { isNumericValue } from "@msheet/core/numeric";
+import {
+  isNumericValue,
+  type NumericBackend,
+} from "@msheet/core/numeric";
 import { getSelectionBounds } from "@msheet/core/selection";
 import type {
   CellCoord,
+  CellValue,
   SelectionState,
 } from "@msheet/core/types";
 import {
@@ -93,6 +97,27 @@ export interface SpreadsheetPivotTableAggregationCommandOption {
   command: SpreadsheetPivotTableFieldCommand;
 }
 
+export interface SpreadsheetPivotTableFilterMemberReadModel {
+  key: string;
+  label: string;
+  count: number;
+  isBlank: boolean;
+}
+
+export interface SpreadsheetPivotTableFilterReadModel {
+  isActive: boolean;
+  members: readonly SpreadsheetPivotTableFilterMemberReadModel[];
+  selectedMemberKeys: readonly string[];
+  applyCommand: Extract<
+    SpreadsheetPivotTableFieldCommand,
+    { kind: "setPivotTableFilterSelection" }
+  >;
+  clearCommand: Extract<
+    SpreadsheetPivotTableFieldCommand,
+    { kind: "clearPivotTableFilter" }
+  >;
+}
+
 export interface SpreadsheetPivotTableFieldAreaItemReadModel {
   id: string;
   fieldId: string;
@@ -104,6 +129,7 @@ export interface SpreadsheetPivotTableFieldAreaItemReadModel {
   moveUpCommand?: SpreadsheetPivotTableFieldCommand;
   moveDownCommand?: SpreadsheetPivotTableFieldCommand;
   aggregationCommands?: readonly SpreadsheetPivotTableAggregationCommandOption[];
+  filter?: SpreadsheetPivotTableFilterReadModel;
 }
 
 export interface SpreadsheetPivotTableFieldListReadModel {
@@ -156,6 +182,17 @@ export type SpreadsheetPivotTableFieldCommand =
       pivotTableId: string;
       measureId: string;
       aggregation: PivotAggregation;
+    }
+  | {
+      kind: "setPivotTableFilterSelection";
+      pivotTableId: string;
+      filterId: string;
+      selectedMemberKeys: readonly string[];
+    }
+  | {
+      kind: "clearPivotTableFilter";
+      pivotTableId: string;
+      filterId: string;
     };
 
 export type SpreadsheetPivotTableFieldCommandErrorCode =
@@ -166,6 +203,7 @@ export type SpreadsheetPivotTableFieldCommandErrorCode =
   | "missingItem"
   | "duplicatePlacement"
   | "minimumMeasure"
+  | "invalidFilterSelection"
   | "updateFailed";
 
 export type SpreadsheetPivotTableFieldCommandResult =
@@ -238,6 +276,11 @@ interface PivotFieldProfile {
   id: string;
   name: string;
   isNumeric: boolean;
+}
+
+interface PivotFilterMember
+  extends SpreadsheetPivotTableFilterMemberReadModel {
+  value: CellValue;
 }
 
 const FIRST_CELL: CellCoord = { row: 0, col: 0 };
@@ -376,11 +419,11 @@ export class PivotTableSessionFacet implements SpreadsheetPivotTableSessionApi {
       throw error;
     }
 
-    const profiles = createFieldProfiles(resolved);
     const transformed = applyPivotTableFieldCommand(
       pivotTable,
-      profiles,
+      resolved,
       command,
+      this.context.engine.getNumericBackend(),
     );
     if (!transformed.ok) return transformed;
     if (!transformed.changed) {
@@ -443,6 +486,7 @@ export class PivotTableSessionFacet implements SpreadsheetPivotTableSessionApi {
       id: string,
       index: number,
       itemCount: number,
+      filter?: PivotFilter,
     ): SpreadsheetPivotTableFieldAreaItemReadModel =>
       createFieldAreaItemReadModel({
         area,
@@ -454,6 +498,16 @@ export class PivotTableSessionFacet implements SpreadsheetPivotTableSessionApi {
         kind: "field",
         label: fieldById.get(fieldId)?.name ?? fieldId,
         pivotTable,
+        ...(filter
+          ? {
+              filter: createPivotTableFilterReadModel(
+                pivotTable,
+                filter,
+                resolved,
+                this.context.engine.getNumericBackend(),
+              ),
+            }
+          : {}),
       });
 
     return {
@@ -477,6 +531,7 @@ export class PivotTableSessionFacet implements SpreadsheetPivotTableSessionApi {
             filter.id,
             index,
             definition.filters.length,
+            filter,
           )
         ),
         columns: definition.columnFieldIds.map((fieldId, index) =>
@@ -646,6 +701,14 @@ export function isSpreadsheetPivotTableFieldCommand(
     case "setPivotTableMeasureAggregation":
       return typeof candidate.measureId === "string"
         && isPivotAggregation(candidate.aggregation);
+    case "setPivotTableFilterSelection":
+      return typeof candidate.filterId === "string"
+        && Array.isArray(candidate.selectedMemberKeys)
+        && candidate.selectedMemberKeys.every(
+          (key) => typeof key === "string",
+        );
+    case "clearPivotTableFilter":
+      return typeof candidate.filterId === "string";
     default:
       return false;
   }
@@ -685,13 +748,16 @@ interface CreateFieldAreaItemReadModelInput {
   kind: "field" | "measure";
   label: string;
   pivotTable: SpreadsheetPivotTable;
+  filter?: SpreadsheetPivotTableFilterReadModel;
 }
 
 function applyPivotTableFieldCommand(
   pivotTable: SpreadsheetPivotTable,
-  profiles: readonly PivotFieldProfile[],
+  resolved: ResolvedPivotSource,
   command: SpreadsheetPivotTableFieldCommand,
+  numericBackend: NumericBackend,
 ): PivotFieldCommandTransformation {
+  const profiles = createFieldProfiles(resolved);
   const fieldById = new Map(profiles.map((field) => [field.id, field]));
   const definition = createMutablePivotDefinition(pivotTable.definition);
 
@@ -776,6 +842,66 @@ function applyPivotTableFieldCommand(
         ...measure,
         caption: createMeasureCaption(command.aggregation, field.name),
         summarizeBy: command.aggregation,
+      };
+      return { ok: true, changed: true, definition };
+    }
+    case "setPivotTableFilterSelection": {
+      const filterIndex = definition.filters.findIndex(
+        (filter) => filter.id === command.filterId,
+      );
+      if (filterIndex < 0) return { ok: false, code: "missingItem" };
+      const filter = definition.filters[filterIndex]!;
+      const members = createPivotFilterMembers(
+        resolved,
+        filter.fieldId,
+        numericBackend,
+      );
+      const memberByKey = new Map(
+        members.map((member) => [member.key, member]),
+      );
+      const selectedKeys = new Set(command.selectedMemberKeys);
+      if (
+        selectedKeys.size === 0
+        || [...selectedKeys].some((key) => !memberByKey.has(key))
+      ) {
+        return { ok: false, code: "invalidFilterSelection" };
+      }
+
+      const currentSelectedKeys = new Set(
+        getSelectedPivotFilterMemberKeys(filter, members, numericBackend),
+      );
+      if (setsEqual(currentSelectedKeys, selectedKeys)) {
+        return { ok: true, changed: false, definition };
+      }
+
+      definition.filters[filterIndex] = selectedKeys.size === members.length
+        ? {
+            ...filter,
+            mode: "exclude",
+            items: [],
+          }
+        : {
+            ...filter,
+            mode: "include",
+            items: members
+              .filter((member) => selectedKeys.has(member.key))
+              .map((member) => member.value),
+          };
+      return { ok: true, changed: true, definition };
+    }
+    case "clearPivotTableFilter": {
+      const filterIndex = definition.filters.findIndex(
+        (filter) => filter.id === command.filterId,
+      );
+      if (filterIndex < 0) return { ok: false, code: "missingItem" };
+      const filter = definition.filters[filterIndex]!;
+      if (filter.mode === "exclude" && filter.items.length === 0) {
+        return { ok: true, changed: false, definition };
+      }
+      definition.filters[filterIndex] = {
+        ...filter,
+        mode: "exclude",
+        items: [],
       };
       return { ok: true, changed: true, definition };
     }
@@ -986,6 +1112,7 @@ function createFieldAreaItemReadModel({
   area,
   definition,
   fieldId,
+  filter,
   id,
   index,
   itemCount,
@@ -1020,6 +1147,7 @@ function createFieldAreaItemReadModel({
     label,
     kind,
     ...(aggregation ? { aggregation } : {}),
+    ...(filter ? { filter } : {}),
     moveCommands,
     ...(canLeaveArea
       ? {
@@ -1067,6 +1195,124 @@ function createFieldAreaItemReadModel({
         }
       : {}),
   };
+}
+
+function createPivotTableFilterReadModel(
+  pivotTable: SpreadsheetPivotTable,
+  filter: PivotFilter,
+  resolved: ResolvedPivotSource,
+  numericBackend: NumericBackend,
+): SpreadsheetPivotTableFilterReadModel {
+  const members = createPivotFilterMembers(
+    resolved,
+    filter.fieldId,
+    numericBackend,
+  );
+  const selectedMemberKeys = getSelectedPivotFilterMemberKeys(
+    filter,
+    members,
+    numericBackend,
+  );
+  return {
+    isActive: selectedMemberKeys.length !== members.length,
+    members: members.map(({ key, label, count, isBlank }) => ({
+      key,
+      label,
+      count,
+      isBlank,
+    })),
+    selectedMemberKeys,
+    applyCommand: {
+      kind: "setPivotTableFilterSelection",
+      pivotTableId: pivotTable.id,
+      filterId: filter.id,
+      selectedMemberKeys,
+    },
+    clearCommand: {
+      kind: "clearPivotTableFilter",
+      pivotTableId: pivotTable.id,
+      filterId: filter.id,
+    },
+  };
+}
+
+function createPivotFilterMembers(
+  resolved: ResolvedPivotSource,
+  fieldId: string,
+  numericBackend: NumericBackend,
+): PivotFilterMember[] {
+  const members: PivotFilterMember[] = [];
+  const memberByKey = new Map<string, PivotFilterMember>();
+  for (const record of resolved.records) {
+    const value = record[fieldId] ?? null;
+    const key = createPivotFilterMemberKey(value, numericBackend);
+    const existing = memberByKey.get(key);
+    if (existing) {
+      existing.count += 1;
+      continue;
+    }
+    const member: PivotFilterMember = {
+      key,
+      value,
+      label: formatPivotFilterMemberLabel(value, numericBackend),
+      count: 1,
+      isBlank: value === null,
+    };
+    memberByKey.set(key, member);
+    members.push(member);
+  }
+  return members;
+}
+
+function getSelectedPivotFilterMemberKeys(
+  filter: PivotFilter,
+  members: readonly PivotFilterMember[],
+  numericBackend: NumericBackend,
+): string[] {
+  const filterItemKeys = new Set(
+    filter.items.map((item) => createPivotFilterMemberKey(item, numericBackend)),
+  );
+  return members
+    .filter((member) => (
+      filter.mode === "include"
+        ? filterItemKeys.has(member.key)
+        : !filterItemKeys.has(member.key)
+    ))
+    .map((member) => member.key);
+}
+
+function createPivotFilterMemberKey(
+  value: CellValue,
+  numericBackend: NumericBackend,
+): string {
+  if (value === null) return "blank";
+  if (isNumericValue(value)) {
+    return `number:${numericBackend.toCanonicalString(value)}`;
+  }
+  if (typeof value === "string") return `string:${value.length}:${value}`;
+  if (typeof value === "boolean") {
+    return `boolean:${value ? "true" : "false"}`;
+  }
+  return `error:${value.type}`;
+}
+
+function formatPivotFilterMemberLabel(
+  value: CellValue,
+  numericBackend: NumericBackend,
+): string {
+  if (value === null) return "";
+  if (isNumericValue(value)) return String(numericBackend.toApproxNumber(value));
+  if (typeof value === "boolean") return value ? "TRUE" : "FALSE";
+  if (typeof value === "string") return value;
+  return value.toString();
+}
+
+function setsEqual(
+  left: ReadonlySet<string>,
+  right: ReadonlySet<string>,
+): boolean {
+  return left.size === right.size
+    && [...left].every((value) => right.has(value));
 }
 
 function nextPivotFilterId(

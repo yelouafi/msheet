@@ -77,6 +77,8 @@ export type {
   SpreadsheetPivotTableFieldCommandResult,
   SpreadsheetPivotTableFieldListReadModel,
   SpreadsheetPivotTableFieldReadModel,
+  SpreadsheetPivotTableFilterMemberReadModel,
+  SpreadsheetPivotTableFilterReadModel,
   SpreadsheetPivotTableInsertErrorCode,
   SpreadsheetPivotTableInsertFieldReadModel,
   SpreadsheetPivotTableInsertReadModel,

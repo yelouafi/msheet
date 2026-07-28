@@ -472,7 +472,16 @@ Implemented in Slice 2B on 2026-07-28:
 - Made the contextual field-list panel interactive with localized controls and transient app-side error presentation.
 - Added focused session, DOM, and Bun.WebView coverage for field-layout changes, aggregation, report updates, and undo/redo.
 
-Slices 2A and 2B intentionally limit placement to a new worksheet. Existing-sheet placement, measure captions, filter-member selection, and the remaining contextual PivotTable commands remain for the next slices.
+Implemented in Slice 2C on 2026-07-28:
+
+- Added a session-owned filter read model with stable member identities, display labels, occurrence counts, selected-member state, and apply/clear command descriptors.
+- Added undoable commands to apply or clear PivotTable member filters while rejecting empty, stale, or unknown member selections.
+- Canonicalized the all-members-selected state to an inactive filter and preserved workbook-owned filter evaluation and report regeneration.
+- Added an Excel-style searchable checkbox menu with select-all, member counts, clear/cancel/apply controls, and a visible active-filter indicator.
+- Kept search, open-menu state, and draft checkbox selection app-side while leaving filter meaning and mutations in the session.
+- Added focused session, DOM, and Bun.WebView coverage for member selection, filtering, clearing, report updates, and undo/redo.
+
+Slices 2A through 2C intentionally limit placement to a new worksheet. Existing-sheet placement, measure captions, and the remaining contextual PivotTable commands remain for the next slices.
 
 Ship the first complete authoring loop over local worksheet data.
 

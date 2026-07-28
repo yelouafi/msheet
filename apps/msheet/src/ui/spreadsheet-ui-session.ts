@@ -215,6 +215,8 @@ export type {
   SpreadsheetPivotTableFieldCommandErrorCode,
   SpreadsheetPivotTableFieldCommandResult,
   SpreadsheetPivotTableFieldListReadModel,
+  SpreadsheetPivotTableFilterMemberReadModel,
+  SpreadsheetPivotTableFilterReadModel,
   SpreadsheetPivotTableInsertErrorCode,
   SpreadsheetPivotTableInsertReadModel,
   SpreadsheetChartSourceHighlightRange,

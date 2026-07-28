@@ -146,6 +146,18 @@ export type UiMessageKey =
   | "pivotTable.aggregation.average"
   | "pivotTable.aggregation.min"
   | "pivotTable.aggregation.max"
+  | "pivotTable.filterField"
+  | "pivotTable.filterTitle"
+  | "pivotTable.filterSearch"
+  | "pivotTable.filterSearchPlaceholder"
+  | "pivotTable.filterSelectAll"
+  | "pivotTable.filterBlank"
+  | "pivotTable.filterEmptyString"
+  | "pivotTable.filterNoMatches"
+  | "pivotTable.filterSelected"
+  | "pivotTable.filterClear"
+  | "pivotTable.filterCancel"
+  | "pivotTable.filterApply"
   | "pivotTable.error.editing"
   | "pivotTable.error.invalidSelection"
   | "pivotTable.error.emptySource"
@@ -923,6 +935,18 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "pivotTable.aggregation.average": "Average",
     "pivotTable.aggregation.min": "Minimum",
     "pivotTable.aggregation.max": "Maximum",
+    "pivotTable.filterField": "Filter {{label}}",
+    "pivotTable.filterTitle": "Filter {{label}}",
+    "pivotTable.filterSearch": "Search {{label}} values",
+    "pivotTable.filterSearchPlaceholder": "Search values",
+    "pivotTable.filterSelectAll": "Select all",
+    "pivotTable.filterBlank": "(Blank)",
+    "pivotTable.filterEmptyString": "(Empty string)",
+    "pivotTable.filterNoMatches": "No matching values",
+    "pivotTable.filterSelected": "{{selected}} of {{total}} selected",
+    "pivotTable.filterClear": "Clear filter",
+    "pivotTable.filterCancel": "Cancel",
+    "pivotTable.filterApply": "Apply",
     "pivotTable.error.editing": "Finish editing the current cell before creating a PivotTable.",
     "pivotTable.error.invalidSelection": "Select one continuous table or range.",
     "pivotTable.error.emptySource": "The selected source has no data rows.",
@@ -1697,6 +1721,18 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "pivotTable.aggregation.average": "Moyenne",
     "pivotTable.aggregation.min": "Minimum",
     "pivotTable.aggregation.max": "Maximum",
+    "pivotTable.filterField": "Filtrer {{label}}",
+    "pivotTable.filterTitle": "Filtrer {{label}}",
+    "pivotTable.filterSearch": "Rechercher dans les valeurs de {{label}}",
+    "pivotTable.filterSearchPlaceholder": "Rechercher des valeurs",
+    "pivotTable.filterSelectAll": "Tout sélectionner",
+    "pivotTable.filterBlank": "(Vide)",
+    "pivotTable.filterEmptyString": "(Chaîne vide)",
+    "pivotTable.filterNoMatches": "Aucune valeur correspondante",
+    "pivotTable.filterSelected": "{{selected}} sur {{total}} sélectionné(s)",
+    "pivotTable.filterClear": "Effacer le filtre",
+    "pivotTable.filterCancel": "Annuler",
+    "pivotTable.filterApply": "Appliquer",
     "pivotTable.error.editing": "Terminez la modification de la cellule avant de créer un tableau croisé dynamique.",
     "pivotTable.error.invalidSelection": "Sélectionnez un seul tableau ou une seule plage continue.",
     "pivotTable.error.emptySource": "La source sélectionnée ne contient aucune ligne de données.",

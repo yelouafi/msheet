@@ -5,15 +5,22 @@ import type {
   SpreadsheetPivotTableFieldCommand,
   SpreadsheetPivotTableFieldCommandErrorCode,
 } from "./spreadsheet-ui-session";
+import { FilterIcon } from "./icons";
+import { PivotTableFilterMenu } from "./PivotTableFilterMenu";
 import { usePivotTableFieldListModel } from "./use-pivot-table-model";
 import { useUiStrings } from "./ui-i18n";
 
 function FieldAreaItem({
   item,
   onCommand,
+  onOpenFilter,
 }: {
   item: SpreadsheetPivotTableFieldAreaItemReadModel;
   onCommand(command: SpreadsheetPivotTableFieldCommand): void;
+  onOpenFilter(
+    item: SpreadsheetPivotTableFieldAreaItemReadModel,
+    anchor: HTMLElement,
+  ): void;
 }) {
   const { t } = useUiStrings();
   return (
@@ -25,6 +32,20 @@ function FieldAreaItem({
         <span className="min-w-0 flex-1 truncate px-1" title={item.label}>
           {item.label}
         </span>
+        {item.filter ? (
+          <button
+            type="button"
+            data-testid={`pivot-filter-${item.id}`}
+            aria-label={t("pivotTable.filterField", { label: item.label })}
+            title={t("pivotTable.filterField", { label: item.label })}
+            className={`flex h-5 w-5 items-center justify-center rounded hover:bg-blue-50 hover:text-blue-700 ${
+              item.filter.isActive ? "text-blue-700" : "text-gray-500"
+            }`}
+            onClick={(event) => onOpenFilter(item, event.currentTarget)}
+          >
+            <FilterIcon />
+          </button>
+        ) : null}
         <button
           type="button"
           disabled={!item.moveUpCommand}
@@ -115,10 +136,15 @@ function FieldArea({
   area,
   items,
   onCommand,
+  onOpenFilter,
 }: {
   area: SpreadsheetPivotTableFieldArea;
   items: readonly SpreadsheetPivotTableFieldAreaItemReadModel[];
   onCommand(command: SpreadsheetPivotTableFieldCommand): void;
+  onOpenFilter(
+    item: SpreadsheetPivotTableFieldAreaItemReadModel,
+    anchor: HTMLElement,
+  ): void;
 }) {
   const { t } = useUiStrings();
   return (
@@ -137,6 +163,7 @@ function FieldArea({
                 key={item.id}
                 item={item}
                 onCommand={onCommand}
+                onOpenFilter={onOpenFilter}
               />
             ))}
           </div>
@@ -169,19 +196,26 @@ export function PivotTableFieldListPanel() {
   const { actions, viewModel } = usePivotTableFieldListModel();
   const [errorCode, setErrorCode] =
     useState<SpreadsheetPivotTableFieldCommandErrorCode | null>(null);
+  const [openFilter, setOpenFilter] = useState<{
+    itemId: string;
+    anchorRect: DOMRect;
+  } | null>(null);
   if (!viewModel) return null;
 
   const dispatchCommand = (command: SpreadsheetPivotTableFieldCommand) => {
     const result = actions.dispatchFieldCommand(command);
     setErrorCode(result.ok ? null : result.code);
   };
+  const openFilterItem = openFilter
+    ? viewModel.areas.filters.find((item) => item.id === openFilter.itemId)
+    : null;
 
   return (
     <aside
       role="complementary"
       aria-label={t("pivotTable.fieldListTitle")}
       data-testid="pivot-table-field-list"
-      className="flex w-[360px] shrink-0 flex-col border-l border-gray-300 bg-white"
+      className="relative flex w-[360px] shrink-0 flex-col border-l border-gray-300 bg-white"
     >
       <div className="border-b border-gray-200 px-3 py-2.5">
         <h2 className="text-[15px] font-semibold text-gray-900">
@@ -257,11 +291,27 @@ export function PivotTableFieldListPanel() {
                 area={area}
                 items={viewModel.areas[area]}
                 onCommand={dispatchCommand}
+                onOpenFilter={(item, anchor) => {
+                  setOpenFilter({
+                    itemId: item.id,
+                    anchorRect: anchor.getBoundingClientRect(),
+                  });
+                }}
               />
             ))}
           </div>
         </div>
       </div>
+      {openFilter && openFilterItem?.filter ? (
+        <PivotTableFilterMenu
+          key={`${openFilterItem.id}:${openFilterItem.filter.selectedMemberKeys.join("|")}`}
+          anchorRect={openFilter.anchorRect}
+          fieldLabel={openFilterItem.label}
+          filter={openFilterItem.filter}
+          onClose={() => setOpenFilter(null)}
+          onCommand={dispatchCommand}
+        />
+      ) : null}
     </aside>
   );
 }

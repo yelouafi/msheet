@@ -337,6 +337,109 @@ describe("PivotTableSessionFacet", () => {
     ).toEqual({ ok: false, code: "minimumMeasure" });
   });
 
+  it("builds member options and applies undoable PivotTable filter selections", () => {
+    engine.setCellInput(sourceSheetId, 3, 0, "East");
+    engine.setCellInput(sourceSheetId, 3, 1, "4");
+    engine.setCellInput(sourceSheetId, 3, 2, "40");
+    session.selection.setRange({ row: 0, col: 0 }, { row: 3, col: 2 });
+
+    const created = session.pivotTables.createFromSelection();
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+
+    let model = session.pivotTables.getFieldListReadModel()!;
+    const regionField = model.fields.find((field) => field.name === "Region")!;
+    const addRegionFilter = regionField.addCommands.find(
+      (option) => option.area === "filters",
+    )!.command;
+    expect(session.pivotTables.dispatchFieldCommand(addRegionFilter))
+      .toMatchObject({ ok: true, changed: true });
+
+    model = session.pivotTables.getFieldListReadModel()!;
+    const regionFilter = model.areas.filters[0]!.filter!;
+    expect(regionFilter).toMatchObject({
+      isActive: false,
+      members: [
+        { label: "East", count: 2, isBlank: false },
+        { label: "West", count: 1, isBlank: false },
+      ],
+    });
+    expect(regionFilter.selectedMemberKeys).toEqual(
+      regionFilter.members.map((member) => member.key),
+    );
+
+    const eastKey = regionFilter.members.find(
+      (member) => member.label === "East",
+    )!.key;
+    expect(
+      session.pivotTables.dispatchFieldCommand({
+        ...regionFilter.applyCommand,
+        selectedMemberKeys: [eastKey],
+      }),
+    ).toMatchObject({ ok: true, changed: true });
+    expect(engine.getPivotTable(created.pivotTable.id)?.definition.filters[0])
+      .toMatchObject({
+        mode: "include",
+        items: ["East"],
+      });
+    expect(
+      engine.getPivotTableResultState(created.pivotTable.id)
+        ?.result?.includedRecordCount,
+    ).toBe(2);
+    expect(
+      engine.getPivotTableResultState(created.pivotTable.id)?.result?.cells.some(
+        (cell) => (
+          cell.coordinates.measureId === "pivot-source-1:measure:2"
+          && isNumericValue(cell.value)
+          && numericToApproxNumber(cell.value) === 60
+        ),
+      ),
+    ).toBe(true);
+
+    model = session.pivotTables.getFieldListReadModel()!;
+    expect(model.areas.filters[0]!.filter).toMatchObject({
+      isActive: true,
+      selectedMemberKeys: [eastKey],
+    });
+
+    session.undo();
+    expect(
+      engine.getPivotTableResultState(created.pivotTable.id)
+        ?.result?.includedRecordCount,
+    ).toBe(3);
+    session.redo();
+    expect(
+      engine.getPivotTableResultState(created.pivotTable.id)
+        ?.result?.includedRecordCount,
+    ).toBe(2);
+
+    model = session.pivotTables.getFieldListReadModel()!;
+    expect(
+      session.pivotTables.dispatchFieldCommand(
+        model.areas.filters[0]!.filter!.clearCommand,
+      ),
+    ).toMatchObject({ ok: true, changed: true });
+    expect(
+      engine.getPivotTableResultState(created.pivotTable.id)
+        ?.result?.includedRecordCount,
+    ).toBe(3);
+
+    model = session.pivotTables.getFieldListReadModel()!;
+    const clearedFilter = model.areas.filters[0]!.filter!;
+    expect(
+      session.pivotTables.dispatchFieldCommand({
+        ...clearedFilter.applyCommand,
+        selectedMemberKeys: [],
+      }),
+    ).toEqual({ ok: false, code: "invalidFilterSelection" });
+    expect(
+      session.pivotTables.dispatchFieldCommand({
+        ...clearedFilter.applyCommand,
+        selectedMemberKeys: ["missing-member"],
+      }),
+    ).toEqual({ ok: false, code: "invalidFilterSelection" });
+  });
+
   it("rejects malformed and stale PivotTable field commands", () => {
     expect(session.pivotTables.dispatchFieldCommand({ kind: "nope" })).toEqual({
       ok: false,

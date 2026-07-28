@@ -1253,6 +1253,48 @@ describe("Spreadsheet DOM interactions", () => {
       name: "Filters",
     })
       .closest("section")!;
+    const filterButton = within(filtersArea).getByRole("button", {
+      name: "Filter Region",
+    });
+    await user.click(filterButton);
+    let filterDialog = within(document.body).getByRole("dialog", {
+      name: "Filter Region",
+    });
+    const filterSearch = within(filterDialog).getByRole("searchbox", {
+      name: "Search Region values",
+    });
+    await user.type(filterSearch, "West");
+    expect(within(filterDialog).getByLabelText("West")).toBeTruthy();
+    expect(within(filterDialog).queryByLabelText("East")).toBeNull();
+    await user.clear(filterSearch);
+    await user.click(within(filterDialog).getByLabelText("West"));
+    await user.click(
+      within(filterDialog).getByTestId("pivot-table-filter-apply"),
+    );
+    await waitFor(() => {
+      expect(
+        within(document.body).queryByTestId("pivot-table-filter-menu"),
+      ).toBeNull();
+      expect(filterButton.className.split(/\s+/)).toContain("text-blue-700");
+    });
+
+    await user.click(filterButton);
+    filterDialog = within(document.body).getByRole("dialog", {
+      name: "Filter Region",
+    });
+    expect(
+      (within(filterDialog).getByLabelText("East") as HTMLInputElement).checked,
+    ).toBe(true);
+    expect(
+      (within(filterDialog).getByLabelText("West") as HTMLInputElement).checked,
+    ).toBe(false);
+    await user.click(
+      within(filterDialog).getByRole("button", { name: "Clear filter" }),
+    );
+    await waitFor(() => {
+      expect(filterButton.className.split(/\s+/)).not.toContain("text-blue-700");
+    });
+
     await user.click(
       within(filtersArea).getByRole("button", { name: "Remove Region" }),
     );
