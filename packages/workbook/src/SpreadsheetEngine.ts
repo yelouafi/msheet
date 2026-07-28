@@ -407,6 +407,10 @@ interface ComputedPivotArtifacts {
   region: PivotGeneratedRegion;
 }
 
+interface PivotDependencyPreflightOptions {
+  excludeActivePivotTableIds?: ReadonlySet<PivotTableId>;
+}
+
 interface PivotPlacementPreflightOptions {
   excludePivotTableIds?: ReadonlySet<PivotTableId>;
   proposedRegions?: readonly {
@@ -3022,11 +3026,12 @@ export class SpreadsheetEngine {
         const resolvedSource = this.resolvePivotSource(source);
         const dependencyError = this.preflightPivotDependencyCycle(
           resolvedSource,
-          [region, previousResultState.region],
+          [region],
           {
             pivotTableId: pivotTable.id,
             sourceId: pivotTable.sourceId,
           },
+          { excludeActivePivotTableIds: new Set([pivotTable.id]) },
         );
         if (dependencyError) {
           return this.failPivotTableRefresh(pivotTable, dependencyError);
@@ -5227,10 +5232,14 @@ export class SpreadsheetEngine {
       pivotTableId?: PivotTableId;
       sourceId: PivotSourceId;
     },
+    options: PivotDependencyPreflightOptions = {},
   ): PivotRefreshError | null {
     const generatedCellKeys = new Set<string>();
-    const activeRegions = Array.from(this.pivotResultStates.values())
-      .map((state) => state.region);
+    const activeRegions = Array.from(this.pivotResultStates.entries())
+      .filter(([pivotTableId]) => (
+        !options.excludeActivePivotTableIds?.has(pivotTableId)
+      ))
+      .map(([, state]) => state.region);
     for (const region of [...activeRegions, ...regions]) {
       if (!region) continue;
       const bounds = normalizeBounds(region.range);

@@ -932,6 +932,40 @@ describe("durable PivotTable lifecycle", () => {
         error: { code: "dependencyCycle" },
       });
 
+    const recoveredMove = engine.movePivotTable(
+      created.pivotTable.id,
+      destination(sheetId, 10),
+    );
+    expect(recoveredMove).toMatchObject({
+      ok: true,
+      pivotTable: {
+        anchor: { row: 10, col: 0 },
+        resultRevision: 1,
+      },
+      resultState: {
+        sourceRevision: 1,
+        resultRevision: 1,
+      },
+    });
+    if (!recoveredMove.ok) throw new Error("Expected recovery move to succeed");
+    expect(recoveredMove.resultState).not.toHaveProperty("lastRefreshError");
+    expect(engine.getCellData(sheetId, 5, 0)).toBeUndefined();
+    expect(engine.getCellData(sheetId, 10, 0)?.value).toBe("Region");
+    expect(numericValue(engine.getCellData(sheetId, 1, 1)?.value)).toBe(1);
+    expect(grandTotal(engine.getPivotTableResultState(created.pivotTable.id))).toBe(30);
+
+    const recoveredRefresh = engine.refreshPivotTable(created.pivotTable.id);
+    expect(recoveredRefresh).toMatchObject({
+      ok: true,
+      pivotTable: { resultRevision: 2 },
+      resultState: {
+        sourceRevision: 2,
+        resultRevision: 2,
+      },
+    });
+    expect(engine.getPivotSource(sourceId)?.revision).toBe(2);
+    expect(grandTotal(engine.getPivotTableResultState(created.pivotTable.id))).toBe(21);
+
     const createEngine = createWorkbook();
     const createSheetId = firstSheetId(createEngine);
     setSalesSource(createEngine, createSheetId);

@@ -397,6 +397,7 @@ Implemented in Slice 1G on 2026-07-28:
 - Added structured `dependencyCycle` preflight for PivotTable create, refresh, definition update, shared-source update, snapshot restore, and reload.
 - Defined the initial dependency policy explicitly: a PivotTable source formula may not depend directly or transitively on any active or proposed PivotTable output.
 - Preserved the previous valid result and revisions when a refresh is rejected for a dependency cycle, preventing iterative stale-result drift.
+- Allowed relocation to exclude the moving report's old region from dependency preflight, so moving away can break a cycle non-destructively while the proposed destination and every other active PivotTable remain checked.
 - Rebuilt persisted reports in two deterministic phases and activated them in sheet/anchor/id order.
 - Quarantined reload-time placement losers by retaining their semantic result and layout but clearing the active generated region, so overlapping reports no longer compete through map iteration order and can still be moved to recover.
 - Moved durable source revision ownership from each report to the shared PivotSource.
