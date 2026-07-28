@@ -8,8 +8,10 @@ import type { SpreadsheetDocumentState } from "../document-state";
 import {
   clonePivotBlockingRegion,
   clonePivotDefinition,
+  clonePivotGeneratedRegion,
   clonePivotSource,
   clonePivotSources,
+  clonePivotTabularLayoutCell,
   clonePivotTableResultState,
   cloneSpreadsheetPivotTable,
   cloneSpreadsheetPivotTables,
@@ -669,8 +671,8 @@ export class PivotTableOrchestrator {
       if (!cell) continue;
       return {
         pivotTableId,
-        cell,
-        region,
+        cell: clonePivotTabularLayoutCell(cell),
+        region: clonePivotGeneratedRegion(region),
       };
     }
     return null;

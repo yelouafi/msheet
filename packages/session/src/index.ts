@@ -66,6 +66,18 @@ export type {
   SpreadsheetToolbarTableCommand,
 } from "./table-session";
 export type {
+  SpreadsheetCreatePivotTableCommand,
+  SpreadsheetCreatePivotTableResult,
+  SpreadsheetPivotTableFieldArea,
+  SpreadsheetPivotTableFieldAreaItemReadModel,
+  SpreadsheetPivotTableFieldListReadModel,
+  SpreadsheetPivotTableFieldReadModel,
+  SpreadsheetPivotTableInsertErrorCode,
+  SpreadsheetPivotTableInsertFieldReadModel,
+  SpreadsheetPivotTableInsertReadModel,
+  SpreadsheetPivotTableSessionApi,
+} from "./pivot-table-session";
+export type {
   SpreadsheetChartAxisKey,
   SpreadsheetChartDisplayOptionsPatch,
   SpreadsheetChartSeriesNameInput,

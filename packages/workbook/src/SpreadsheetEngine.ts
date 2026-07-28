@@ -161,7 +161,10 @@ import {
   type SpreadsheetPivotTable,
 } from "./pivot";
 import { clonePivotCellValue } from "./pivot/value";
-import { PivotTableOrchestrator } from "./pivot/orchestrator";
+import {
+  PivotTableOrchestrator,
+  type PivotGeneratedCellMatch,
+} from "./pivot/orchestrator";
 import { isPivotPlacementError } from "./pivot/placement";
 import type { NumericBackend } from "@msheet/core/numeric";
 import { isNumericValue, numberBackend, numericToApproxNumber } from "@msheet/core/numeric";
@@ -2595,6 +2598,14 @@ export class SpreadsheetEngine {
     return this.pivotOrchestrator.getResultState(pivotTableIdOrName);
   }
 
+  getPivotGeneratedCell(
+    sheetId: string,
+    row: number,
+    col: number,
+  ): PivotGeneratedCellMatch | null {
+    return this.pivotOrchestrator.findGeneratedCell(sheetId, row, col);
+  }
+
   refreshPivotTable(pivotTableIdOrName: string): PivotTableRefreshResult {
     return this.pivotOrchestrator.refresh(pivotTableIdOrName);
   }
@@ -3513,7 +3524,7 @@ export class SpreadsheetEngine {
     row: number,
     col: number,
   ): CellData | undefined {
-    const match = this.findPivotGeneratedCell(sheetId, row, col);
+    const match = this.getPivotGeneratedCell(sheetId, row, col);
     if (!match) return undefined;
 
     const storedCell = this.state.sheets[sheetId]?.cells[cellKey(row, col)];
@@ -3536,14 +3547,6 @@ export class SpreadsheetEngine {
     };
   }
 
-  private findPivotGeneratedCell(
-    sheetId: string,
-    row: number,
-    col: number,
-  ) {
-    return this.pivotOrchestrator.findGeneratedCell(sheetId, row, col);
-  }
-
   private hasPivotGeneratedRegionIntersection(
     sheetId: string,
     bounds: RectBounds,
@@ -3555,7 +3558,7 @@ export class SpreadsheetEngine {
     targets: Iterable<Pick<CellWriteBase, "sheetId" | "row" | "col">>,
   ): CellWriteResult | null {
     for (const target of targets) {
-      const match = this.findPivotGeneratedCell(
+      const match = this.getPivotGeneratedCell(
         target.sheetId,
         target.row,
         target.col,

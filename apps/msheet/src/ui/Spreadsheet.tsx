@@ -5,8 +5,10 @@ import { SheetTabs } from "./SheetTabs";
 import { ChartEditorPanel } from "./ChartEditorPanel";
 import { ConditionalFormatPanel } from "./ConditionalFormatPanel";
 import { CreateTableDialog } from "./CreateTableDialog";
+import { CreatePivotTableDialog } from "./CreatePivotTableDialog";
 import { FindDialog } from "./FindDialog";
 import { GoToDialog } from "./GoToDialog";
+import { PivotTableFieldListPanel } from "./PivotTableFieldListPanel";
 import { useCallback, useEffect, useState } from "react";
 import { useGridFocusReturn } from "./use-grid-focus-return";
 import { useSheetObjectActions } from "./use-sheet-object-actions";
@@ -20,6 +22,7 @@ function isEditableShortcutTarget(target: EventTarget | null): boolean {
 
 export function Spreadsheet() {
   const [conditionalFormatPanelOpen, setConditionalFormatPanelOpen] = useState(false);
+  const [createPivotTableDialogOpen, setCreatePivotTableDialogOpen] = useState(false);
   const [createTableDialogOpen, setCreateTableDialogOpen] = useState(false);
   const [findDialogOpen, setFindDialogOpen] = useState(false);
   const [findDialogMode, setFindDialogMode] = useState<FindDialogMode>("find");
@@ -41,6 +44,7 @@ export function Spreadsheet() {
     const handleKeyDown = (event: KeyboardEvent) => {
       if (
         createTableDialogOpen
+        || createPivotTableDialogOpen
         || findDialogOpen
         || goToDialogOpen
         || isEditableShortcutTarget(event.target)
@@ -88,7 +92,12 @@ export function Spreadsheet() {
     return () => {
       document.removeEventListener("keydown", handleKeyDown);
     };
-  }, [createTableDialogOpen, findDialogOpen, goToDialogOpen]);
+  }, [
+    createPivotTableDialogOpen,
+    createTableDialogOpen,
+    findDialogOpen,
+    goToDialogOpen,
+  ]);
 
   return (
     <div className="flex flex-col h-screen bg-white">
@@ -100,11 +109,13 @@ export function Spreadsheet() {
           setFindDialogOpen(true);
         }}
         onInsertChart={sheetObjectActions.insertChart}
+        onInsertPivotTable={() => setCreatePivotTableDialogOpen(true)}
         onToggleConditionalFormatPanel={toggleConditionalFormatPanel}
       />
       <FormulaBar />
       <div className="flex min-h-0 flex-1">
         <Grid />
+        <PivotTableFieldListPanel />
         {conditionalFormatPanelOpen ? (
           <ConditionalFormatPanel onClose={closeConditionalFormatPanel} />
         ) : null}
@@ -119,6 +130,11 @@ export function Spreadsheet() {
       ) : null}
       {createTableDialogOpen ? (
         <CreateTableDialog onClose={() => setCreateTableDialogOpen(false)} />
+      ) : null}
+      {createPivotTableDialogOpen ? (
+        <CreatePivotTableDialog
+          onClose={() => setCreatePivotTableDialogOpen(false)}
+        />
       ) : null}
     </div>
   );

@@ -112,6 +112,28 @@ export type UiMessageKey =
   | "createTable.empty"
   | "createTable.invalidReference"
   | "createTable.invalidTableRange"
+  | "pivotTable.dialogLabel"
+  | "pivotTable.title"
+  | "pivotTable.description"
+  | "pivotTable.source"
+  | "pivotTable.sourceUnavailable"
+  | "pivotTable.fields"
+  | "pivotTable.destination"
+  | "pivotTable.newWorksheet"
+  | "pivotTable.create"
+  | "pivotTable.cancel"
+  | "pivotTable.noFields"
+  | "pivotTable.fieldListTitle"
+  | "pivotTable.availableFields"
+  | "pivotTable.area.filters"
+  | "pivotTable.area.columns"
+  | "pivotTable.area.rows"
+  | "pivotTable.area.values"
+  | "pivotTable.error.editing"
+  | "pivotTable.error.invalidSelection"
+  | "pivotTable.error.emptySource"
+  | "pivotTable.error.invalidSource"
+  | "pivotTable.error.creationFailed"
   | "toolbar.undo"
   | "toolbar.redo"
   | "toolbar.copy"
@@ -135,6 +157,7 @@ export type UiMessageKey =
   | "toolbar.exportTsv"
   | "toolbar.find"
   | "toolbar.insertChart"
+  | "toolbar.insertPivotTable"
   | "toolbar.currencyFormat"
   | "toolbar.percentFormat"
   | "toolbar.decreaseDecimalPlaces"
@@ -846,6 +869,28 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "createTable.empty": "Enter a table range.",
     "createTable.invalidReference": "Enter a valid range for this workbook.",
     "createTable.invalidTableRange": "That range cannot be used for a table.",
+    "pivotTable.dialogLabel": "Create PivotTable",
+    "pivotTable.title": "Create PivotTable",
+    "pivotTable.description": "Summarize the selected table or range on a new worksheet.",
+    "pivotTable.source": "Source",
+    "pivotTable.sourceUnavailable": "No valid source selected",
+    "pivotTable.fields": "Initial field layout",
+    "pivotTable.destination": "Destination",
+    "pivotTable.newWorksheet": "New worksheet",
+    "pivotTable.create": "Create",
+    "pivotTable.cancel": "Cancel",
+    "pivotTable.noFields": "No fields",
+    "pivotTable.fieldListTitle": "PivotTable fields",
+    "pivotTable.availableFields": "Available fields",
+    "pivotTable.area.filters": "Filters",
+    "pivotTable.area.columns": "Columns",
+    "pivotTable.area.rows": "Rows",
+    "pivotTable.area.values": "Values",
+    "pivotTable.error.editing": "Finish editing the current cell before creating a PivotTable.",
+    "pivotTable.error.invalidSelection": "Select one continuous table or range.",
+    "pivotTable.error.emptySource": "The selected source has no data rows.",
+    "pivotTable.error.invalidSource": "The selected source needs valid, unique column headers.",
+    "pivotTable.error.creationFailed": "The PivotTable could not be created at its destination.",
     "toolbar.undo": "Undo",
     "toolbar.redo": "Redo",
     "toolbar.copy": "Copy",
@@ -869,6 +914,7 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "toolbar.exportTsv": "Export TSV",
     "toolbar.find": "Find",
     "toolbar.insertChart": "Insert chart",
+    "toolbar.insertPivotTable": "Insert PivotTable",
     "toolbar.currencyFormat": "Currency format",
     "toolbar.percentFormat": "Percent format",
     "toolbar.decreaseDecimalPlaces": "Decrease decimal places",
@@ -1577,6 +1623,28 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "createTable.empty": "Saisissez une plage de tableau.",
     "createTable.invalidReference": "Saisissez une plage valide pour ce classeur.",
     "createTable.invalidTableRange": "Cette plage ne peut pas être utilisée pour un tableau.",
+    "pivotTable.dialogLabel": "Créer un tableau croisé dynamique",
+    "pivotTable.title": "Créer un tableau croisé dynamique",
+    "pivotTable.description": "Synthétisez le tableau ou la plage sélectionnée dans une nouvelle feuille.",
+    "pivotTable.source": "Source",
+    "pivotTable.sourceUnavailable": "Aucune source valide sélectionnée",
+    "pivotTable.fields": "Disposition initiale des champs",
+    "pivotTable.destination": "Destination",
+    "pivotTable.newWorksheet": "Nouvelle feuille",
+    "pivotTable.create": "Créer",
+    "pivotTable.cancel": "Annuler",
+    "pivotTable.noFields": "Aucun champ",
+    "pivotTable.fieldListTitle": "Champs du tableau croisé dynamique",
+    "pivotTable.availableFields": "Champs disponibles",
+    "pivotTable.area.filters": "Filtres",
+    "pivotTable.area.columns": "Colonnes",
+    "pivotTable.area.rows": "Lignes",
+    "pivotTable.area.values": "Valeurs",
+    "pivotTable.error.editing": "Terminez la modification de la cellule avant de créer un tableau croisé dynamique.",
+    "pivotTable.error.invalidSelection": "Sélectionnez un seul tableau ou une seule plage continue.",
+    "pivotTable.error.emptySource": "La source sélectionnée ne contient aucune ligne de données.",
+    "pivotTable.error.invalidSource": "La source sélectionnée doit avoir des en-têtes de colonne valides et uniques.",
+    "pivotTable.error.creationFailed": "Le tableau croisé dynamique n'a pas pu être créé à sa destination.",
     "toolbar.undo": "Annuler",
     "toolbar.redo": "Rétablir",
     "toolbar.copy": "Copier",
@@ -1600,6 +1668,7 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "toolbar.exportTsv": "Exporter TSV",
     "toolbar.find": "Rechercher",
     "toolbar.insertChart": "Insérer un graphique",
+    "toolbar.insertPivotTable": "Insérer un tableau croisé dynamique",
     "toolbar.currencyFormat": "Format monétaire",
     "toolbar.percentFormat": "Format pourcentage",
     "toolbar.decreaseDecimalPlaces": "Réduire les décimales",

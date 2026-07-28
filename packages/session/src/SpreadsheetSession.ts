@@ -84,6 +84,10 @@ import {
   DelimitedTextSessionFacet,
   type SpreadsheetDelimitedTextSessionApi,
 } from "./delimited-text-session";
+import {
+  PivotTableSessionFacet,
+  type SpreadsheetPivotTableSessionApi,
+} from "./pivot-table-session";
 
 export interface SessionState {
   activeSheetId: string;
@@ -125,6 +129,7 @@ interface SessionFacets {
   goTo: SpreadsheetGoToSessionApi;
   grid: SpreadsheetGridReadSessionApi;
   gridContextMenu: SpreadsheetGridContextMenuSessionApi;
+  pivotTables: SpreadsheetPivotTableSessionApi;
   referenceHighlights: SpreadsheetReferenceHighlightSessionApi;
   selection: SelectionSessionFacet;
   sheetObjects: SpreadsheetSheetObjectSessionApi;
@@ -150,6 +155,7 @@ export class SpreadsheetSession {
   readonly goTo: SpreadsheetGoToSessionApi;
   readonly grid: SpreadsheetGridReadSessionApi;
   readonly gridContextMenu: SpreadsheetGridContextMenuSessionApi;
+  readonly pivotTables: SpreadsheetPivotTableSessionApi;
   readonly referenceHighlights: SpreadsheetReferenceHighlightSessionApi;
   readonly selection: SpreadsheetSelectionSessionApi;
   private readonly selectionFacet: SelectionSessionFacet;
@@ -201,6 +207,7 @@ export class SpreadsheetSession {
     this.goTo = facets.goTo;
     this.grid = facets.grid;
     this.gridContextMenu = facets.gridContextMenu;
+    this.pivotTables = facets.pivotTables;
     this.referenceHighlights = facets.referenceHighlights;
     this.selectionFacet = facets.selection;
     this.selection = facets.selection;
@@ -374,6 +381,20 @@ export class SpreadsheetSession {
       withDocumentHistoryResult: (action, shouldRecord) =>
         this.withDocumentHistoryResult(action, shouldRecord),
     });
+    const pivotTables = new PivotTableSessionFacet({
+      engine: this.engine,
+      buildSelectionState: (anchor, extent, sheetId) =>
+        selection.internal.buildState(anchor, extent, sheetId),
+      dismissClipboardOverlay: () => this.dismissClipboardOverlay(),
+      getState: () => this.state,
+      resetEditingState: (sheetId) => this.resetEditingState(sheetId),
+      setSelectionFocus: (coord, sheetId) =>
+        selection.internal.setFocus(coord, sheetId),
+      setState: (partial) => this.set(partial),
+      withDocumentHistory: (action) => this.withDocumentHistory(action),
+      withDocumentHistoryResult: (action, shouldRecord) =>
+        this.withDocumentHistoryResult(action, shouldRecord),
+    });
     toolbar = new ToolbarSessionFacet({
       engine: this.engine,
       buildSelectionState: (anchor, extent) => selection.internal.buildState(anchor, extent),
@@ -420,6 +441,7 @@ export class SpreadsheetSession {
       goTo,
       grid,
       gridContextMenu,
+      pivotTables,
       referenceHighlights,
       selection,
       sheetObjects,

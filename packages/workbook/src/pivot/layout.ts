@@ -239,20 +239,26 @@ export function clonePivotTabularLayout(
 ): PivotTabularLayout {
   return {
     ...layout,
-    cells: layout.cells.map((cell) => ({
-      ...cell,
-      offset: { ...cell.offset },
-      value: clonePivotCellValue(cell.value),
-      ...(cell.coordinates
-        ? {
-            coordinates: {
-              row: cloneMemberPath(cell.coordinates.row),
-              column: cloneMemberPath(cell.coordinates.column),
-              measureId: cell.coordinates.measureId,
-            },
-          }
-        : {}),
-    })),
+    cells: layout.cells.map(clonePivotTabularLayoutCell),
+  };
+}
+
+export function clonePivotTabularLayoutCell(
+  cell: PivotTabularLayoutCell,
+): PivotTabularLayoutCell {
+  return {
+    ...cell,
+    offset: { ...cell.offset },
+    value: clonePivotCellValue(cell.value),
+    ...(cell.coordinates
+      ? {
+          coordinates: {
+            row: cloneMemberPath(cell.coordinates.row),
+            column: cloneMemberPath(cell.coordinates.column),
+            measureId: cell.coordinates.measureId,
+          },
+        }
+      : {}),
   };
 }
 

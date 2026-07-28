@@ -169,6 +169,34 @@ export function ChartIcon() {
   return <TablerToolbarIcon icon={IconChartBar} />;
 }
 
+export function PivotTableIcon() {
+  return (
+    <svg
+      width="15"
+      height="15"
+      viewBox="0 0 15 15"
+      aria-hidden="true"
+      className="shrink-0"
+    >
+      <path
+        d="M2 2.25h11v10.5H2zM2 5.5h11M5.5 2.25v10.5"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.25"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M7.5 8h3M9.75 6.75 11 8 9.75 9.25"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.25"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
 export function RangeSelectIcon() {
   return <TablerToolbarIcon icon={IconTable} size={16} stroke={1.8} />;
 }

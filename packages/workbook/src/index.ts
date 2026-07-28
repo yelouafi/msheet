@@ -58,6 +58,7 @@ export type {
 } from "./regions";
 export type { SpreadsheetDocumentState } from "./document-state";
 export type { DocumentSnapshot } from "./document-snapshot";
+export type { PivotGeneratedCellMatch } from "./pivot/orchestrator";
 export {
   resolveCurrencySymbol,
   resolveDefaultCurrencySymbol,

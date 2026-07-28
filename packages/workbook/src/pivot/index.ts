@@ -2,6 +2,7 @@ export { computePivotResult } from "./aggregate";
 export {
   clonePivotGeneratedRegion,
   clonePivotTabularLayout,
+  clonePivotTabularLayoutCell,
   computePivotTabularLayout,
   createPivotGeneratedRegion,
   type ComputePivotTabularLayoutInput,

@@ -12,6 +12,7 @@ interface ToolbarProps {
   onCreateTable: () => void;
   onFind: () => void;
   onInsertChart: () => void;
+  onInsertPivotTable: () => void;
   onToggleConditionalFormatPanel: () => void;
 }
 
@@ -20,6 +21,7 @@ export function Toolbar({
   onCreateTable,
   onFind,
   onInsertChart,
+  onInsertPivotTable,
   onToggleConditionalFormatPanel,
 }: ToolbarProps) {
   const historyClipboard = useToolbarHistoryClipboardModel();
@@ -49,6 +51,7 @@ export function Toolbar({
           onCreateTable={onCreateTable}
           onFind={onFind}
           onInsertChart={onInsertChart}
+          onInsertPivotTable={onInsertPivotTable}
         />
       </div>
     </div>

@@ -2064,3 +2064,93 @@ test("inserts and manages chart sheet objects in a real browser", async () => {
     );
   }
 }, 35_000);
+
+test("creates a PivotTable and exposes its field list in a real browser", async () => {
+  await ensureWebviewTmpDir();
+
+  await using view = new Bun.WebView({
+    width: 1440,
+    height: 900,
+    dataStore: "ephemeral",
+  });
+
+  try {
+    await navigateEnglishSpreadsheet(view);
+    await waitForGridLayoutReady(view);
+
+    const rows = [
+      ["Region", "Units", "Sales"],
+      ["East", "2", "20"],
+      ["West", "3", "30"],
+    ];
+    for (let row = 0; row < rows.length; row += 1) {
+      for (let col = 0; col < rows[row]!.length; col += 1) {
+        await setCellInputFromStore(view, row, col, rows[row]![col]!);
+      }
+    }
+    await setSelection(view, 0, 0, 2, 2);
+
+    await clickButtonByLabel(view, "Insert PivotTable");
+    await waitForExpression(
+      view,
+      `String(!!document.querySelector('[role="dialog"][aria-label="Create PivotTable"]'))`,
+      "true",
+    );
+    await waitForExpression(
+      view,
+      `document.querySelector('[data-testid="pivot-table-source"]')?.textContent?.trim() ?? ''`,
+      "=Sheet1!$A$1:$C$3",
+    );
+
+    await view.click('[data-testid="create-pivot-table-submit"]');
+    await waitForExpression(
+      view,
+      `String(document.querySelectorAll('[data-testid="sheet-tab"]').length)`,
+      "2",
+    );
+    await waitForExpression(
+      view,
+      `String(!!document.querySelector('[data-testid="pivot-table-field-list"]'))`,
+      "true",
+    );
+    await waitForExpression(
+      view,
+      `document.querySelector('[data-testid="pivot-table-field-list"]')?.textContent?.includes('Sum of Sales') ? 'true' : 'false'`,
+      "true",
+    );
+    await waitForExpression(
+      view,
+      `(async () => {
+        const { getActiveSheet, getCellData } = await import('/src/test-utils/spreadsheet-test-commands.ts');
+        const sheet = getActiveSheet();
+        return String(getCellData(sheet.id, 0, 0)?.value ?? '');
+      })()`,
+      "Region",
+    );
+    await waitForExpression(
+      view,
+      `(async () => {
+        const { getActiveSheet, getCellData } = await import('/src/test-utils/spreadsheet-test-commands.ts');
+        const sheet = getActiveSheet();
+        const value = getCellData(sheet.id, 1, 2)?.value;
+        return value && typeof value === 'object' && 'value' in value
+          ? String(value.value)
+          : String(value ?? '');
+      })()`,
+      "20",
+    );
+    await waitForExpression(
+      view,
+      `(() => {
+        const input = document.querySelector('[data-testid="active-cell-label"]');
+        return input instanceof HTMLInputElement ? input.value : '';
+      })()`,
+      "A1",
+    );
+  } catch (error) {
+    const screenshotPath = await captureFailure(view, "webview-pivot-table-failure");
+    throw new Error(
+      `Bun WebView PivotTable test failed. Screenshot: ${screenshotPath}\n${error instanceof Error ? error.message : String(error)}`,
+    );
+  }
+}, 25_000);

@@ -1128,6 +1128,73 @@ describe("Spreadsheet DOM interactions", () => {
     expect(within(container).queryByTestId("corner-header-hitbox")).toBeNull();
   });
 
+  it("creates a PivotTable on a new sheet and shows its session-owned field model", async () => {
+    const user = userEvent.setup();
+    resetSpreadsheetStore({
+      persistence: null,
+      rows: 20,
+      cols: 10,
+      displayLanguage: "en",
+    });
+    mockGridLayout();
+    const { container } = render(<Spreadsheet />);
+
+    act(() => {
+      [
+        ["Region", "Units", "Sales"],
+        ["East", "2", "20"],
+        ["West", "3", "30"],
+      ].forEach((row, rowIndex) => {
+        row.forEach((value, colIndex) => {
+          setCellInput(rowIndex, colIndex, value);
+        });
+      });
+      setSelection({ row: 0, col: 0 }, { row: 2, col: 2 });
+    });
+
+    await user.click(
+      within(container).getByRole("button", { name: "Insert PivotTable" }),
+    );
+    const dialog = within(document.body).getByRole("dialog", {
+      name: "Create PivotTable",
+    });
+    expect(within(dialog).getByTestId("pivot-table-source").textContent)
+      .toBe("=Sheet1!$A$1:$C$3");
+    expect(within(dialog).getAllByText("Rows")).toHaveLength(1);
+    expect(within(dialog).getAllByText("Values")).toHaveLength(2);
+
+    await user.click(
+      within(dialog).getByTestId("create-pivot-table-submit"),
+    );
+
+    await waitFor(() => {
+      expect(within(container).getAllByTestId("sheet-tab")).toHaveLength(2);
+      expect(
+        within(container).getByTestId("pivot-table-field-list"),
+      ).toBeTruthy();
+    });
+
+    const destinationSheet = getActiveSheet();
+    expect(
+      unwrapCellValue(getCellData(destinationSheet.id, 0, 0)?.value ?? null),
+    ).toBe("Region");
+    expect(
+      unwrapCellValue(getCellData(destinationSheet.id, 1, 2)?.value ?? null),
+    ).toBe(20);
+    expect(
+      (within(container).getByTestId("active-cell-label") as HTMLInputElement).value,
+    ).toBe("A1");
+
+    const fieldList = within(container).getByRole("complementary", {
+      name: "PivotTable fields",
+    });
+    expect(within(fieldList).getAllByText("Region")).toHaveLength(2);
+    expect(within(fieldList).getByText("Sum of Units")).toBeTruthy();
+    expect(within(fieldList).getByText("Sum of Sales")).toBeTruthy();
+    expect(within(fieldList).getByText("Filters")).toBeTruthy();
+    expect(within(fieldList).getByText("Columns")).toBeTruthy();
+  });
+
   it("uses virtual scroll state for pointer hit testing after wheel scrolling", async () => {
     resetSpreadsheetStore({ persistence: null, rows: 100, cols: 30 });
     mockGridLayout();

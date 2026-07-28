@@ -451,7 +451,19 @@ Exit criteria:
 
 ## Milestone 2: First User-Facing PivotTable
 
-Status: Not started
+Status: In progress
+
+Implemented in Slice 2A on 2026-07-28:
+
+- Added a cloned workbook semantic query for generated PivotTable cells, including report identity, cell role, field/measure ids, semantic coordinates, and generated-region metadata.
+- Added a session-owned PivotTable facet that resolves the current table or range source, validates its schema, profiles source fields, and owns initial placement heuristics.
+- Defaulted numeric fields to Sum measures in Values and nonnumeric fields to Rows, with a Count fallback for all-text sources.
+- Added one undoable create command that allocates a durable source, creates the report on a new sheet, activates the report anchor, and compensates fully when creation or placement fails.
+- Added active PivotTable selection meaning and a read-only field-list read model with available fields plus Filters, Columns, Rows, and Values areas.
+- Added a thin Insert PivotTable dialog and contextual field-list panel whose React components render session models without deriving source fields or placements.
+- Added focused range-source, table-source, heuristic, generated-cell, failure-cleanup, undo/redo, DOM, and Bun.WebView coverage.
+
+Slice 2A intentionally limits placement to a new worksheet and keeps the field list read-only. Existing-sheet placement and semantic field-layout mutations remain for the next slices.
 
 Ship the first complete authoring loop over local worksheet data.
 
