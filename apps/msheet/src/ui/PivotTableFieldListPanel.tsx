@@ -122,11 +122,14 @@ function FieldArea({
 }) {
   const { t } = useUiStrings();
   return (
-    <section>
-      <h3 className="text-[11px] font-semibold uppercase tracking-wide text-gray-500">
+    <section className="flex min-h-0 flex-col">
+      <h3 className="mb-1 shrink-0 text-[12px] font-semibold text-gray-600">
         {t(`pivotTable.area.${area}`)}
       </h3>
-      <div className="mt-1 min-h-[44px] rounded-lg border border-dashed border-gray-300 bg-gray-50/70 p-1.5">
+      <div
+        data-testid={`pivot-area-${area}`}
+        className="min-h-0 flex-1 overflow-y-auto rounded-md border border-dashed border-gray-300 bg-gray-50/70 p-1.5"
+      >
         {items.length > 0 ? (
           <div className="space-y-1">
             {items.map((item) => (
@@ -189,7 +192,7 @@ export function PivotTableFieldListPanel() {
         </p>
       </div>
 
-      <div className="flex-1 space-y-4 overflow-y-auto p-3">
+      <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden p-3">
         {errorCode ? (
           <p
             role="alert"
@@ -199,62 +202,64 @@ export function PivotTableFieldListPanel() {
           </p>
         ) : null}
 
-        <section>
-          <h3 className="text-[10px] font-semibold uppercase tracking-wide text-gray-500">
-            {t("pivotTable.availableFields")}
-          </h3>
-          <div className="mt-1 overflow-hidden rounded-md border border-gray-200 bg-white">
-            {viewModel.fields.map((field) => (
-              <div
-                key={field.id}
-                className="group relative flex h-7 items-center gap-1.5 border-b border-gray-100 px-1.5 text-[11px] text-gray-800 last:border-b-0 hover:bg-gray-50 focus-within:bg-gray-50"
-              >
-                <span
-                  className={`flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded text-[8px] font-semibold ${
-                    field.isNumeric
-                      ? "bg-blue-50 text-blue-700"
-                      : "bg-gray-100 text-gray-600"
-                  }`}
+        <div className="grid min-h-0 flex-1 grid-rows-[minmax(132px,0.7fr)_minmax(0,2fr)] gap-3">
+          <section className="flex min-h-0 flex-col">
+            <h3 className="mb-1 shrink-0 text-[10px] font-semibold uppercase tracking-wide text-gray-500">
+              {t("pivotTable.availableFields")}
+            </h3>
+            <div className="min-h-0 flex-1 overflow-y-auto rounded-md border border-gray-200 bg-white">
+              {viewModel.fields.map((field) => (
+                <div
+                  key={field.id}
+                  className="group relative flex h-7 items-center gap-1.5 border-b border-gray-100 px-1.5 text-[11px] text-gray-800 last:border-b-0 hover:bg-gray-50 focus-within:bg-gray-50"
                 >
-                  {field.isNumeric ? "#" : "Aa"}
-                </span>
-                <span className="min-w-0 flex-1 truncate" title={field.name}>
-                  {field.name}
-                </span>
-                <select
-                  data-testid={`pivot-add-${field.id}`}
-                  defaultValue=""
-                  aria-label={t("pivotTable.addField", { label: field.name })}
-                  className="pointer-events-none absolute right-0.5 top-0.5 h-6 w-[104px] rounded border border-gray-200 bg-white px-1 text-[10px] text-gray-600 opacity-0 shadow-sm outline-none transition-opacity group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100 focus:border-blue-400"
-                  onChange={(event) => {
-                    const option = field.addCommands.find(
-                      (candidate) => candidate.area === event.currentTarget.value,
-                    );
-                    event.currentTarget.value = "";
-                    if (option) dispatchCommand(option.command);
-                  }}
-                >
-                  <option value="">{t("pivotTable.addTo")}</option>
-                  {field.addCommands.map((option) => (
-                    <option key={option.area} value={option.area}>
-                      {t(`pivotTable.area.${option.area}`)}
-                    </option>
-                  ))}
-                </select>
-              </div>
+                  <span
+                    className={`flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded text-[8px] font-semibold ${
+                      field.isNumeric
+                        ? "bg-blue-50 text-blue-700"
+                        : "bg-gray-100 text-gray-600"
+                    }`}
+                  >
+                    {field.isNumeric ? "#" : "Aa"}
+                  </span>
+                  <span className="min-w-0 flex-1 truncate" title={field.name}>
+                    {field.name}
+                  </span>
+                  <select
+                    data-testid={`pivot-add-${field.id}`}
+                    defaultValue=""
+                    aria-label={t("pivotTable.addField", { label: field.name })}
+                    className="pointer-events-none absolute right-0.5 top-0.5 h-6 w-[104px] rounded border border-gray-200 bg-white px-1 text-[10px] text-gray-600 opacity-0 shadow-sm outline-none transition-opacity group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100 focus:border-blue-400"
+                    onChange={(event) => {
+                      const option = field.addCommands.find(
+                        (candidate) => candidate.area === event.currentTarget.value,
+                      );
+                      event.currentTarget.value = "";
+                      if (option) dispatchCommand(option.command);
+                    }}
+                  >
+                    <option value="">{t("pivotTable.addTo")}</option>
+                    {field.addCommands.map((option) => (
+                      <option key={option.area} value={option.area}>
+                        {t(`pivotTable.area.${option.area}`)}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              ))}
+            </div>
+          </section>
+
+          <div className="grid min-h-0 grid-cols-2 grid-rows-2 gap-3">
+            {(["filters", "columns", "rows", "values"] as const).map((area) => (
+              <FieldArea
+                key={area}
+                area={area}
+                items={viewModel.areas[area]}
+                onCommand={dispatchCommand}
+              />
             ))}
           </div>
-        </section>
-
-        <div className="grid grid-cols-2 gap-3">
-          {(["filters", "columns", "rows", "values"] as const).map((area) => (
-            <FieldArea
-              key={area}
-              area={area}
-              items={viewModel.areas[area]}
-              onCommand={dispatchCommand}
-            />
-          ))}
         </div>
       </div>
     </aside>
