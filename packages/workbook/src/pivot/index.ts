@@ -6,6 +6,10 @@ export {
   type PivotComputationErrorCode,
   type PivotDefinition,
   type PivotFieldId,
+  type PivotFilter,
+  type PivotFilterId,
+  type PivotItemFilter,
+  type PivotItemFilterMode,
   type PivotMeasure,
   type PivotMeasureId,
   type PivotMemberId,
@@ -18,4 +22,3 @@ export {
   type PivotSemanticCoordinates,
   type PivotSourceField,
 } from "./types";
-

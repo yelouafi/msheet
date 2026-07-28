@@ -32,6 +32,7 @@ const sumMeasure: PivotMeasure = {
 const definition: PivotDefinition = {
   rowFieldIds: ["region"],
   columnFieldIds: ["product"],
+  filters: [],
   measures: [sumMeasure],
 };
 
@@ -70,6 +71,7 @@ describe("pivot aggregation kernel", () => {
     const result = computePivotResult({ fields, records, definition });
 
     expect(result.sourceRecordCount).toBe(5);
+    expect(result.includedRecordCount).toBe(5);
     expect(result.measures).toEqual(definition.measures);
     expect(result.rowTree.map((member) => ({
       fieldId: member.fieldId,
@@ -185,6 +187,7 @@ describe("pivot aggregation kernel", () => {
     const nestedDefinition: PivotDefinition = {
       rowFieldIds: ["region", "product"],
       columnFieldIds: ["year"],
+      filters: [],
       measures: definition.measures,
     };
     const records: readonly PivotRecord[] = [
@@ -346,6 +349,7 @@ describe("pivot aggregation kernel", () => {
       definition: {
         rowFieldIds: ["region"],
         columnFieldIds: [],
+        filters: [],
         measures: [sumMeasure],
       },
     });
@@ -367,6 +371,7 @@ describe("pivot aggregation kernel", () => {
       definition: {
         rowFieldIds: [],
         columnFieldIds: ["product"],
+        filters: [],
         measures: [sumMeasure],
       },
     });
@@ -388,6 +393,7 @@ describe("pivot aggregation kernel", () => {
       definition: {
         rowFieldIds: [],
         columnFieldIds: [],
+        filters: [],
         measures: [sumMeasure],
       },
     });
@@ -456,6 +462,7 @@ describe("pivot aggregation kernel", () => {
       definition: {
         rowFieldIds: [],
         columnFieldIds: [],
+        filters: [],
         measures,
       },
     });
@@ -563,6 +570,7 @@ describe("pivot aggregation kernel", () => {
       definition: {
         rowFieldIds: [],
         columnFieldIds: [],
+        filters: [],
         measures,
       },
     });
@@ -584,6 +592,7 @@ describe("pivot aggregation kernel", () => {
       definition: {
         rowFieldIds: [],
         columnFieldIds: [],
+        filters: [],
         measures: [
           sumMeasure,
           {
@@ -600,6 +609,149 @@ describe("pivot aggregation kernel", () => {
       null,
       null,
     ]);
+  });
+
+  it("applies typed include and exclude filters before building members and totals", () => {
+    const filteredFields: readonly PivotSourceField[] = [
+      ...fields,
+      { id: "channel", name: "Channel" },
+    ];
+    const records: readonly PivotRecord[] = [
+      { region: "North", product: "A", channel: "Online", sales: numeric(10) },
+      { region: "North", product: "B", channel: "Online", sales: numeric(20) },
+      { region: "South", product: "A", channel: "Retail", sales: numeric(7) },
+      { region: "South", product: "A", channel: "Online", sales: numeric(3) },
+      { region: "South", product: "B", channel: "Online", sales: numeric(5) },
+    ];
+
+    const result = computePivotResult({
+      fields: filteredFields,
+      records,
+      definition: {
+        rowFieldIds: ["region"],
+        columnFieldIds: ["product"],
+        filters: [
+          {
+            id: "online-only",
+            kind: "items",
+            fieldId: "channel",
+            mode: "include",
+            items: ["Online"],
+          },
+          {
+            id: "exclude-product-b",
+            kind: "items",
+            fieldId: "product",
+            mode: "exclude",
+            items: ["B"],
+          },
+        ],
+        measures: [sumMeasure],
+      },
+    });
+
+    expect(result.sourceRecordCount).toBe(5);
+    expect(result.includedRecordCount).toBe(2);
+    expect(result.rowTree.map((member) => member.value)).toEqual([
+      "North",
+      "South",
+    ]);
+    expect(result.columnTree.map((member) => member.value)).toEqual(["A"]);
+    expect(plainResultCells(result).map(({ role, row, column, value }) => ({
+      role,
+      row,
+      column,
+      value,
+    }))).toEqual([
+      { role: "value", row: ["North"], column: ["A"], value: 10 },
+      { role: "value", row: ["South"], column: ["A"], value: 3 },
+      { role: "rowGrandTotal", row: ["North"], column: [], value: 10 },
+      { role: "rowGrandTotal", row: ["South"], column: [], value: 3 },
+      { role: "columnGrandTotal", row: [], column: ["A"], value: 13 },
+      { role: "grandTotal", row: [], column: [], value: 13 },
+    ]);
+  });
+
+  it("matches blank, error, numeric date-serial, and string filter items by typed identity", () => {
+    const typedFields: readonly PivotSourceField[] = [
+      ...fields,
+      { id: "eventDate", name: "Event Date" },
+    ];
+    const records: readonly PivotRecord[] = [
+      { region: "North", product: "A", eventDate: numeric(45292), sales: numeric(10) },
+      { region: "North", product: "A", eventDate: numeric(45293), sales: numeric(20) },
+      { region: "North", product: "A", eventDate: "45292", sales: numeric(30) },
+      { region: "North", product: "A", eventDate: null, sales: numeric(40) },
+      {
+        region: "North",
+        product: "A",
+        eventDate: new SpreadsheetError(ErrorType.NA),
+        sales: numeric(50),
+      },
+      { region: "North", product: "A", eventDate: ErrorType.NA, sales: numeric(60) },
+    ];
+    const computeForItem = (item: CellValue) => computePivotResult({
+      fields: typedFields,
+      records,
+      definition: {
+        rowFieldIds: [],
+        columnFieldIds: [],
+        filters: [{
+          id: "event-date-item",
+          kind: "items",
+          fieldId: "eventDate",
+          mode: "include",
+          items: [item],
+        }],
+        measures: [sumMeasure],
+      },
+    });
+
+    const dateSerial = computeForItem(numeric(45292));
+    expect(dateSerial.includedRecordCount).toBe(1);
+    expect(plainValue(dateSerial.cells[0]?.value ?? null)).toBe(10);
+
+    const blank = computeForItem(null);
+    expect(blank.includedRecordCount).toBe(1);
+    expect(plainValue(blank.cells[0]?.value ?? null)).toBe(40);
+
+    const error = computeForItem(new SpreadsheetError(ErrorType.NA));
+    expect(error.includedRecordCount).toBe(1);
+    expect(plainValue(error.cells[0]?.value ?? null)).toBe(50);
+
+    const errorText = computeForItem(ErrorType.NA);
+    expect(errorText.includedRecordCount).toBe(1);
+    expect(plainValue(errorText.cells[0]?.value ?? null)).toBe(60);
+  });
+
+  it("gives empty include and exclude item sets deterministic identities", () => {
+    const computeWithMode = (mode: "include" | "exclude") => computePivotResult({
+      fields,
+      records: [
+        { region: "North", product: "A", sales: numeric(10) },
+        { region: "South", product: "B", sales: numeric(20) },
+      ],
+      definition: {
+        rowFieldIds: [],
+        columnFieldIds: [],
+        filters: [{
+          id: "empty-items",
+          kind: "items",
+          fieldId: "region",
+          mode,
+          items: [],
+        }],
+        measures: [sumMeasure],
+      },
+    });
+
+    const include = computeWithMode("include");
+    expect(include.includedRecordCount).toBe(0);
+    expect(plainValue(include.cells[0]?.value ?? null)).toBeNull();
+
+    const exclude = computeWithMode("exclude");
+    expect(exclude.includedRecordCount).toBe(2);
+    expect(plainValue(exclude.cells[0]?.value ?? null)).toBe(30);
   });
 
   it("rejects duplicate axis fields and invalid measure definitions", () => {
@@ -646,6 +798,49 @@ describe("pivot aggregation kernel", () => {
       },
     })).toThrowError(expect.objectContaining({
       code: "duplicateMeasure",
+    }));
+
+    expect(() => computePivotResult({
+      fields,
+      records: [],
+      definition: {
+        ...definition,
+        filters: [{
+          id: "bad-filter",
+          kind: "items",
+          fieldId: "missing",
+          mode: "include",
+          items: [],
+        }],
+      },
+    })).toThrowError(expect.objectContaining({
+      code: "unknownField",
+    }));
+
+    expect(() => computePivotResult({
+      fields,
+      records: [],
+      definition: {
+        ...definition,
+        filters: [
+          {
+            id: "duplicate-filter",
+            kind: "items",
+            fieldId: "region",
+            mode: "include",
+            items: ["North"],
+          },
+          {
+            id: "duplicate-filter",
+            kind: "items",
+            fieldId: "product",
+            mode: "exclude",
+            items: ["B"],
+          },
+        ],
+      },
+    })).toThrowError(expect.objectContaining({
+      code: "duplicateFilter",
     }));
   });
 });

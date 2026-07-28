@@ -238,7 +238,7 @@ Initial source-value rules must cover:
 
 ## Milestone 0: Headless Pivot Kernel
 
-Status: In progress
+Status: Complete
 
 Implemented in Slice 0A on 2026-07-28:
 
@@ -261,10 +261,21 @@ Implemented in Slice 0B on 2026-07-28:
 - Added validation for missing, duplicate, unknown, and unsupported measure definitions.
 - Expanded focused coverage to ten pivot-kernel tests, including every initial shape and aggregation.
 
-Remaining before Milestone 0 is complete:
+Implemented in Slice 0C on 2026-07-28:
 
-- The initial filter contracts and pre-aggregation filter stage.
-- Broader source-value, date, and error-semantic fixtures.
+- Added stable item-filter ids with typed include and exclude sets.
+- Combined filters with AND semantics and applied them before member-tree construction and aggregation.
+- Added total-source-row and included-row counts to the semantic result.
+- Reused typed member identity for filter matching, including blanks, numbers, strings, booleans, and spreadsheet error types.
+- Pinned spreadsheet date values to their numeric serial identity until calendar grouping is introduced in Milestone 4.
+- Added deterministic empty include/exclude behavior and validation for duplicate or unknown filter definitions.
+- Expanded focused coverage to thirteen pivot-kernel tests and completed the initial mixed-value fixture matrix.
+
+Milestone 0 intentionally defers:
+
+- Label filters, value filters, and Top N to Milestone 3.
+- Calendar and numeric interval grouping to Milestone 4.
+- Worksheet range/table source adapters, persistence, and generated regions to Milestone 1.
 
 Build a pure, deterministic aggregation kernel before persistence or UI work.
 

@@ -11,6 +11,8 @@ import {
   type ComputePivotResultInput,
   type PivotDefinition,
   type PivotFieldId,
+  type PivotFilter,
+  type PivotItemFilterMode,
   type PivotMeasure,
   type PivotMemberId,
   type PivotMemberNode,
@@ -50,6 +52,12 @@ interface PivotMemberIdentityPart {
   itemKey: string;
 }
 
+interface CompiledPivotItemFilter {
+  fieldId: PivotFieldId;
+  mode: PivotItemFilterMode;
+  itemKeys: ReadonlySet<string>;
+}
+
 const EMPTY_MEMBER_PATH: readonly PivotMemberReference[] = [];
 const SUPPORTED_AGGREGATIONS: ReadonlySet<PivotAggregation> = new Set([
   "sum",
@@ -64,6 +72,7 @@ export function computePivotResult(input: ComputePivotResultInput): PivotResult 
   validateDefinition(input.fields, input.definition);
 
   const numericBackend = input.numericBackend ?? numberBackend;
+  const filters = compilePivotFilters(input.definition.filters, numericBackend);
   const rowTreeBuilder = createAxisTreeBuilder();
   const columnTreeBuilder = createAxisTreeBuilder();
   const rowLeafPaths = new Map<string, readonly PivotMemberReference[]>();
@@ -71,6 +80,7 @@ export function computePivotResult(input: ComputePivotResultInput): PivotResult 
   const accumulators = new Map<string, PivotAccumulator>();
   const hasRowFields = input.definition.rowFieldIds.length > 0;
   const hasColumnFields = input.definition.columnFieldIds.length > 0;
+  let includedRecordCount = 0;
 
   if (!hasRowFields) {
     rowLeafPaths.set(createPathKey(EMPTY_MEMBER_PATH), EMPTY_MEMBER_PATH);
@@ -80,6 +90,9 @@ export function computePivotResult(input: ComputePivotResultInput): PivotResult 
   }
 
   for (const record of input.records) {
+    if (!recordMatchesFilters(record, filters, numericBackend)) continue;
+    includedRecordCount += 1;
+
     const rowPath = addRecordToAxisTree(
       rowTreeBuilder,
       input.definition.rowFieldIds,
@@ -187,6 +200,7 @@ export function computePivotResult(input: ComputePivotResultInput): PivotResult 
     measures: input.definition.measures.map((measure) => ({ ...measure })),
     cells,
     sourceRecordCount: input.records.length,
+    includedRecordCount,
   };
 }
 
@@ -228,6 +242,39 @@ function validateDefinition(
     axisFieldIds.add(fieldId);
   }
 
+  const filterIds = new Set<string>();
+  for (const filter of definition.filters) {
+    if (filter.id.length === 0) {
+      throw new PivotComputationError(
+        "invalidDefinition",
+        "Pivot filter ids must not be empty.",
+      );
+    }
+    if (filterIds.has(filter.id)) {
+      throw new PivotComputationError(
+        "duplicateFilter",
+        `Pivot filter id "${filter.id}" is duplicated.`,
+      );
+    }
+    filterIds.add(filter.id);
+
+    if (!fieldIds.has(filter.fieldId)) {
+      throw new PivotComputationError(
+        "unknownField",
+        `Pivot filter field "${filter.fieldId}" does not exist in the source schema.`,
+      );
+    }
+    if (
+      filter.kind !== "items"
+      || (filter.mode !== "include" && filter.mode !== "exclude")
+    ) {
+      throw new PivotComputationError(
+        "unsupportedFilter",
+        `Pivot filter "${filter.id}" has an unsupported filter definition.`,
+      );
+    }
+  }
+
   if (definition.measures.length === 0) {
     throw new PivotComputationError(
       "missingMeasure",
@@ -264,6 +311,34 @@ function validateDefinition(
       );
     }
   }
+}
+
+function compilePivotFilters(
+  filters: readonly PivotFilter[],
+  numericBackend: NumericBackend,
+): readonly CompiledPivotItemFilter[] {
+  return filters.map((filter): CompiledPivotItemFilter => ({
+    fieldId: filter.fieldId,
+    mode: filter.mode,
+    itemKeys: new Set(filter.items.map((item) => (
+      createPivotItemKey(item, numericBackend)
+    ))),
+  }));
+}
+
+function recordMatchesFilters(
+  record: PivotRecord,
+  filters: readonly CompiledPivotItemFilter[],
+  numericBackend: NumericBackend,
+): boolean {
+  return filters.every((filter) => {
+    const itemKey = createPivotItemKey(
+      readRecordValue(record, filter.fieldId),
+      numericBackend,
+    );
+    const matches = filter.itemKeys.has(itemKey);
+    return filter.mode === "include" ? matches : !matches;
+  });
 }
 
 function createAxisTreeBuilder(): PivotAxisTreeBuilder {
