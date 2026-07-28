@@ -23,6 +23,7 @@
     "bench:formula:large": "npm --workspace @msheet/app run bench:formula:large",
     "bench:formula:hotspots": "npm --workspace @msheet/app run bench:formula:hotspots",
     "bench:formula:sweeps": "npm --workspace @msheet/app run bench:formula:sweeps",
+    "bench:pivot": "npm --workspace @msheet/workbook run bench:pivot",
     "test:webview": "npm --workspace @msheet/app run test:webview"
   }
 }

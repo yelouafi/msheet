@@ -657,7 +657,8 @@ Exit criteria must be defined in a separate data-model roadmap before this miles
 
 Performance work starts with the kernel rather than being deferred until the UI exists.
 
-- Add deterministic benchmarks for tall sources, wide sources, high-cardinality dimensions, and multiple measures.
+- Run `npm run bench:pivot` with deterministic fixtures to baseline refresh across tall sources, wide sources, high-cardinality dimensions, and multiple measures.
+- Track dependency-cycle preflight separately across generated-region area, source-formula volume, and transitive dependency depth.
 - Keep aggregation out of renderer frame construction and React render paths.
 - Version source snapshots and pivot results so unchanged inputs do not recompute accidentally.
 - Avoid materializing more combinations than the semantic result requires.
