@@ -238,6 +238,9 @@ Deliverables:
 
 Do not start here. PivotCharts should follow a pivot/data-source milestone.
 
+The PivotTable foundation and sequencing are tracked in the
+[PivotTables Roadmap](./pivot-tables-roadmap.md).
+
 Required foundations:
 
 - Pivot/data model: source table or range, fields, aggregations, grouping, filters, sort, and refresh.

@@ -1,0 +1,714 @@
+# PivotTables Roadmap
+
+Updated: 2026-07-28
+
+Status: Proposed
+
+## Scope
+
+This roadmap describes the path from no PivotTable support to an Excel-parity-oriented PivotTable platform in `msheet`.
+
+The near-term goal is not to reproduce Power Pivot, OLAP, every Excel layout option, and PivotCharts in one pass. The goal is to establish the correct durable model for a PivotTable as a stateful workbook report, ship a useful single-source PivotTable workflow, and then add Excel's analysis and presentation depth in independently testable milestones.
+
+A PivotTable is not a normal cell range and is not a dynamic-array formula. It is a durable report definition over a source, plus a derived result that occupies a protected generated worksheet region.
+
+The central Excel authoring model is:
+
+- Choose a tabular source.
+- Place fields into Filters, Columns, Rows, and Values.
+- Configure base aggregations such as Sum, Count, and Average.
+- Filter, sort, group, expand, collapse, and refresh the result.
+- Configure report layout, subtotals, grand totals, number formats, and styles.
+- Optionally connect slicers, timelines, formulas, and PivotCharts.
+
+## Roadmap Rules
+
+Use these rules to keep implementation sequencing on the rails:
+
+1. Do not begin multi-table, external-data, PivotChart, or slicer work before the single-source PivotTable model is durable and tested.
+2. Do not let React or the app store derive pivot fields, aggregation results, result-cell meaning, filters, or placement.
+3. Do not persist a PivotTable as a set of ordinary worksheet cells.
+4. Do not couple the aggregation kernel to a particular visual layout.
+5. Do not add `GETPIVOTDATA` until PivotTable identity and semantic result coordinates are stable.
+6. Do not treat `PIVOTBY` as the implementation of PivotTables. It is a separate formula feature that may later reuse the aggregation kernel.
+7. A milestone is complete only when its exit criteria and layer-appropriate tests pass.
+8. Any exception to this sequence should be recorded in this document with the reason and the replacement invariant.
+
+## Product Boundary
+
+Keep these related features distinct:
+
+- **PivotTable**: durable workbook object with field layout, refresh state, protected generated output, and interactive analysis.
+- **`PIVOTBY` and `GROUPBY`**: dynamic-array formulas that spill computed results and have no field-list or report-object lifecycle.
+- **`GETPIVOTDATA`**: formula integration that addresses a value by PivotTable identity and semantic field/item coordinates.
+- **PivotChart**: chart source bound to a PivotTable result and field state.
+- **Slicer and timeline**: floating sheet objects that dispatch filters to one or more compatible PivotTables.
+- **Data Model / Power Pivot**: multi-table relationships, model measures, external connections, and OLAP-like semantics.
+
+The first complete PivotTable should not depend on any of the adjacent features above.
+
+## Architecture Invariants
+
+### The definition is durable; the result is derived
+
+Persist the source descriptor, field identities, axes, measures, filters, sort, layout, style, refresh configuration, and destination. Derive the displayed result from that definition.
+
+For local workbook sources, the first version may rederive result and cache data when loading rather than serializing a full copy of source records. Keep the source/cache abstraction explicit so shared and external caches can be added later without changing PivotTable identity.
+
+### The result is a protected generated region
+
+Pivot output must:
+
+- Participate in workbook cell-value resolution so formulas such as `=B7` can reference displayed pivot values.
+- Expose semantic roles such as field header, item, subtotal, grand total, measure header, and value.
+- Reject direct cell edits without destroying the PivotTable.
+- Grow and shrink atomically during refresh or field changes.
+- Detect collisions before replacing the previous valid result.
+- Trigger dependent formula recalculation when its result version changes.
+- Remain distinguishable from dynamic-array spill cells.
+
+Existing spill collision and dependency behavior is a useful precedent, but PivotTables need their own object identity and region metadata.
+
+### Stable ids are separate from labels
+
+Commands and persisted definitions must refer to pivot, source, field, and measure ids rather than presentation labels.
+
+- A table-backed field should follow its stable table-column id.
+- A range-backed field needs a persisted field id independent of the current header text.
+- Renaming a source header should update the display name without silently creating a different field when the source column is otherwise continuous.
+- Duplicate and blank headers require deterministic normalization and validation.
+
+### Refresh is atomic
+
+A refresh computes and validates the next result before committing it.
+
+- On success, replace the result and increment its version.
+- On source or schema failure, keep the previous valid result and expose a structured error.
+- On destination collision, keep the previous valid result and expose the blocking range.
+- Never partially write a new PivotTable result.
+
+Manual refresh is sufficient for the first user-facing version. Automatic refresh can be added later as a per-source policy.
+
+### Semantic computation is layout-independent
+
+The aggregation result should describe member trees, measures, totals, and semantic intersections before compact, outline, or tabular layout is applied. This prevents report layout from becoming part of aggregation correctness.
+
+### Localization boundaries remain intact
+
+- `locale` may affect source date/number interpretation, comparison, sorting, grouping, and formatting semantics.
+- `functionLanguage` affects formula vocabulary, including future formula integrations.
+- `displayLanguage` affects only app labels such as field-list and dialog text.
+
+Do not push `displayLanguage` into workbook, session, renderer, or persistence.
+
+## Target Architecture
+
+- `packages/workbook`
+  - Own durable PivotTable definitions, source descriptors, source/cache state, aggregation, filters, grouping, sort, refresh, result versions, generated regions, persistence, formula-visible values, and structural edit behavior.
+  - Start the pure pivot domain under a focused workbook module. Extract a separate headless package only if reuse by `PIVOTBY`, external execution, or independent versioning makes the boundary valuable.
+
+- `packages/session`
+  - Own active PivotTable state, pivot selection meaning, field-list and dialog read models, command availability, PivotTable commands, and undo/redo integration.
+  - Expose command descriptors for spreadsheet mutations rather than callbacks embedded in read models.
+
+- `packages/interaction`
+  - Convert pivot header, value, keyboard, pointer, expand/collapse, and filter-menu intents into session commands.
+  - Remain independent of DOM nodes and React events.
+
+- `packages/renderer`
+  - Own result placement, viewport visibility, grid geometry, semantic pivot cell view models, hit testing, expand/collapse glyph placement, filter anchors, selection outlines, and generated-region painting.
+  - React should not recalculate pivot cell geometry or semantic cell roles.
+
+- `apps/msheet`
+  - Own the Insert PivotTable flow, field-list React presentation, drag-and-drop mechanics, dialogs, DOM focus, pointer capture, transient drafts, and localized labels.
+  - Render session and renderer models mechanically.
+
+- `packages/core`
+  - Contain only package-neutral pivot ids and descriptors that genuinely need to cross package boundaries.
+  - Do not move aggregation behavior into `core`.
+
+## Concept Map
+
+```mermaid
+flowchart TD
+  A["Range or table source"] --> B["Pivot source descriptor"]
+  B --> C["Resolved schema and source snapshot"]
+  C --> D["PivotTable definition"]
+  D --> E["Filter and group"]
+  E --> F["Aggregate member trees"]
+  F --> G["Totals and value transforms"]
+  G --> H["Semantic pivot result"]
+  H --> I["Workbook generated region"]
+  I --> J["Renderer pivot view model"]
+  J --> K["Canvas and DOM hosts"]
+  L["Field-list read model"] --> K
+  K --> M["Semantic commands and intents"]
+  M --> D
+  I --> N["Formula cell-value resolution"]
+```
+
+## Model Direction
+
+The exact types should emerge through tests, but the durable shape should remain close to:
+
+```ts
+interface PivotTableDefinition {
+  id: PivotTableId;
+  name: string;
+  sourceId: PivotSourceId;
+  sheetId: string;
+  anchor: CellCoord;
+  rowFields: PivotFieldPlacement[];
+  columnFields: PivotFieldPlacement[];
+  reportFilters: PivotReportFilter[];
+  measures: PivotMeasure[];
+  sort: PivotSortRule[];
+  layout: PivotLayoutOptions;
+  style: PivotStyleOptions;
+  refreshPolicy: PivotRefreshPolicy;
+}
+
+interface PivotMeasure {
+  id: PivotMeasureId;
+  sourceFieldId: PivotFieldId;
+  caption: string;
+  summarizeBy: PivotAggregation;
+  showValuesAs?: PivotValueTransform;
+  numberFormat?: string;
+}
+```
+
+The derived result should retain meaning rather than flatten immediately to cell values:
+
+```ts
+interface PivotResult {
+  pivotTableId: PivotTableId;
+  version: number;
+  rowTree: PivotMemberNode[];
+  columnTree: PivotMemberNode[];
+  measures: PivotResultMeasure[];
+  intersections: PivotValueIntersection[];
+  grandTotals: PivotGrandTotals;
+  sourceRevision: number;
+}
+
+interface PivotResultCell {
+  value: CellValue;
+  role:
+    | "fieldHeader"
+    | "member"
+    | "measureHeader"
+    | "value"
+    | "subtotal"
+    | "grandTotal";
+  coordinates?: PivotSemanticCoordinates;
+}
+```
+
+`PivotSemanticCoordinates` should be sufficient for selection meaning, drill-through, PivotCharts, and eventual `GETPIVOTDATA` without reverse-engineering labels from rendered cells.
+
+## Aggregation Semantics
+
+The computation pipeline should have explicit stages:
+
+1. Resolve the source and schema.
+2. Normalize source values without losing spreadsheet value types or errors.
+3. Apply report and item filters that operate before aggregation.
+4. Derive grouped field values.
+5. Build ordered row and column member trees.
+6. Aggregate each row × column × measure intersection.
+7. Calculate subtotals and grand totals.
+8. Apply post-aggregation value transforms such as percentages and running totals.
+9. Apply value-dependent sort, value filters, and Top N at their defined stage.
+10. Produce the semantic result.
+11. Apply compact, outline, or tabular report layout.
+12. Validate and commit the generated region atomically.
+
+Tests must pin down the ordering of these stages. Filters, totals, value transforms, and sorting are not interchangeable operations.
+
+Initial source-value rules must cover:
+
+- Numbers, strings, booleans, dates, blanks, and errors.
+- Numeric aggregation with blanks and mixed types.
+- `Count` versus `Count Numbers`.
+- Stable equality and ordering for grouping keys.
+- Duplicate displayed labels backed by distinct typed values.
+- Source formulas and recalculated source values.
+- Filtered and hidden source rows, with an explicit policy rather than accidental renderer behavior.
+
+## Milestone 0: Headless Pivot Kernel
+
+Status: Not started
+
+Build a pure, deterministic aggregation kernel before persistence or UI work.
+
+Deliverables:
+
+- Define pivot ids, source field descriptors, field placements, measures, filters, member nodes, semantic coordinates, and result types.
+- Resolve a rectangular in-memory record source into stable typed fields.
+- Support row and column member trees.
+- Support no-axis, row-only, column-only, and row × column results.
+- Support Sum, Count, Count Numbers, Average, Min, and Max.
+- Support multiple measures in the result contract even if the first UI exposes only one.
+- Support grand totals.
+- Define deterministic default ordering and blank/error handling.
+- Produce semantic result cells independently of worksheet layout.
+- Add fixtures for mixed types, blanks, errors, dates, duplicate labels, and multiple measures.
+
+Non-goals:
+
+- Workbook persistence
+- Generated worksheet placement
+- Field-list UI
+- Subtotals
+- Grouping
+- Value transforms
+- Shared caches
+
+Exit criteria:
+
+- The same source and definition always produce the same semantic result.
+- The kernel has no DOM, React, Zustand, renderer, or browser dependency.
+- Workbook package tests cover all initial aggregation and type rules.
+- The result contract can answer the source field/item coordinates behind every aggregate value.
+
+## Milestone 1: Durable PivotTable and Generated Region
+
+Status: Not started
+
+Turn the kernel into a workbook-native report object.
+
+Deliverables:
+
+- Add range and table PivotTable source descriptors.
+- Add durable PivotTable definitions to workbook document state.
+- Add create, update, move, refresh, rename, and delete workbook commands.
+- Add source schema validation and stable range-field ids.
+- Add source and result revisions plus structured refresh errors.
+- Implement a tabular first layout over the semantic result.
+- Add a protected generated region with semantic cell metadata.
+- Make generated values visible to normal formula references.
+- Recalculate dependents when a committed pivot result changes.
+- Detect destination collisions before create, move, field change, or refresh.
+- Preserve the previous valid result when refresh fails.
+- Define behavior for row/column insertion, deletion, source movement, source deletion, sheet rename, sheet deletion, and destination movement.
+- Reject a source that overlaps its own generated result.
+- Persist definitions and rederive local-source results on load.
+- Integrate workbook undo/redo boundaries without storing transient partial computations.
+
+Collision policy for this milestone:
+
+- Never overwrite ordinary cells, merged cells, dynamic-array spills, tables, or another PivotTable.
+- Return a structured blocking-region error.
+- Keep the previous PivotTable result intact on an unsuccessful resize or refresh.
+
+Non-goals:
+
+- Compact and outline layouts
+- Automatic refresh
+- Field-list UI
+- Pivot source based on another PivotTable
+- Cross-workbook sources
+
+Exit criteria:
+
+- A headless test can create, persist, reload, refresh, move, and delete a PivotTable.
+- Normal formulas can reference generated pivot cells and recalculate after refresh.
+- Direct edits inside a generated region are rejected without corrupting the report.
+- Structural edits and collisions have explicit, tested outcomes.
+
+## Milestone 2: First User-Facing PivotTable
+
+Status: Not started
+
+Ship the first complete authoring loop over local worksheet data.
+
+Deliverables:
+
+- Add Insert > PivotTable from a selected range or table.
+- Support placement on a new sheet or at a valid anchor on an existing sheet.
+- Add a session-owned PivotTable field-list read model.
+- Add field-list areas for Filters, Columns, Rows, and Values.
+- Add semantic commands to add, remove, reorder, and move fields between areas.
+- Add measure aggregation and caption commands.
+- Apply initial field-placement heuristics:
+  - Numeric fields default to Values.
+  - Nonnumeric fields default to Rows.
+  - Heuristics are session behavior, not React behavior.
+- Add active PivotTable selection and contextual command availability.
+- Add renderer view models for pivot cells, field headers, generated-region outlines, and filter anchors.
+- Add interaction intents for selecting PivotTable cells and invoking field menus.
+- Add manual Refresh, Change Data Source, Move PivotTable, and Delete PivotTable commands.
+- Integrate all mutations with session undo/redo.
+- Keep field-list drag/drop mechanics and transient UI state in the app.
+
+Reference acceptance scenario:
+
+1. Start with a source containing Date, Region, Product, Units, and Sales.
+2. Create a PivotTable on a new sheet.
+3. Place Region in Rows, Product in Columns, and Sales in Values.
+4. Change Sales from Sum to Average.
+5. Add Units as a second measure.
+6. Place Date in Filters and select a subset.
+7. Change source values and manually refresh.
+8. Reference one generated value from an ordinary formula.
+9. Undo and redo a field-layout change.
+10. Save and reload without losing the PivotTable definition.
+
+Non-goals:
+
+- Label filters, value filters, and Top N
+- Date grouping
+- Expand/collapse
+- Slicers
+- PivotCharts
+- Calculated fields
+- `GETPIVOTDATA`
+
+Exit criteria:
+
+- The reference acceptance scenario passes in a real-browser smoke test.
+- React does not derive source fields, aggregations, pivot coordinates, or grid placement.
+- Workbook, session, interaction, renderer, and app tests pass for their respective responsibilities.
+
+## Milestone 3: Everyday Excel Analysis
+
+Status: Not started
+
+Add the filtering, sorting, totals, and layout controls needed for ordinary PivotTable work.
+
+Deliverables:
+
+- Item selection filters with search and select-all behavior.
+- Report filters.
+- Label filters.
+- Value filters.
+- Top and Bottom N by a selected measure.
+- Sort members by label or aggregate value.
+- Per-field subtotals.
+- Row and column grand-total controls.
+- Compact, outline, and tabular layouts.
+- Repeat item labels.
+- Show items with no data where the source model can support it.
+- Expand and collapse hierarchy members.
+- Preserve expansion state by stable member identity.
+- Measure number formats.
+- PivotTable style options and basic banding.
+- Copying displayed results as values through the browser clipboard bridge.
+
+Required semantic tests:
+
+- Filters are applied at the correct pre- or post-aggregation stage.
+- Sorting by values uses the selected measure and semantic parent scope.
+- Subtotals do not double-count child totals.
+- Collapsed members affect presentation without changing aggregate correctness.
+- Layout changes preserve semantic coordinates and formula-visible values.
+
+Exit criteria:
+
+- Common filtering and sorting workflows do not require rebuilding the PivotTable.
+- Switching among compact, outline, and tabular layout does not change aggregate values.
+- Every visible aggregate retains stable semantic coordinates.
+
+## Milestone 4: Grouping and Value Calculations
+
+Status: Not started
+
+Add Excel's second calculation layer and commonly used grouping workflows.
+
+Deliverables:
+
+- Date grouping by year, quarter, month, day, and supported combinations.
+- Numeric interval grouping with start, end, and step.
+- Manual item grouping after the automatic grouping model is stable.
+- Multiple instances of the same source field in Values.
+- `Show Values As`:
+  - Percent of grand total
+  - Percent of row total
+  - Percent of column total
+  - Percent of parent row total
+  - Percent of parent column total
+  - Difference from
+  - Percent difference from
+  - Running total
+  - Percent running total
+  - Rank smallest to largest
+  - Rank largest to smallest
+- Base field and base item selection for transforms that require them.
+- Rename and configure grouped fields without losing stable identities.
+
+Non-goals:
+
+- DAX measures
+- OLAP calculated members
+- External cube semantics
+
+Exit criteria:
+
+- Base aggregation and `Show Values As` are represented as distinct model stages.
+- Multiple views of the same source field can appear side by side without aliasing each other's configuration.
+- Grouping survives refresh when source members remain compatible.
+
+## Milestone 5: Spreadsheet and Exploration Integration
+
+Status: Not started
+
+Make PivotTables participate deeply in the rest of the spreadsheet.
+
+Deliverables:
+
+- Implement `GETPIVOTDATA` over PivotTable identity and semantic coordinates.
+- Add Excel-like generated-reference behavior when a user points a formula at a PivotTable value.
+- Add Show Details/drill-through to a new worksheet for local sources.
+- Add PivotTable-aware conditional-format scope.
+- Add PivotTable selection commands such as select labels, values, or entire report.
+- Add refresh-all integration and per-source automatic refresh policy.
+- Add copy, duplicate, and move-between-sheet behavior.
+- Define how named ranges and charts may consume a PivotTable result.
+- Establish a shared chart data-source contract for the PivotChart milestone.
+
+Exit criteria:
+
+- `GETPIVOTDATA` remains stable across sort, filtering, expansion, refresh, and report-layout changes when the addressed semantic item still exists.
+- Drill-through rows match the source records contributing to the selected aggregate.
+- Refresh and formula recalculation form one deterministic workbook transaction.
+
+## Milestone 6: Shared Sources and Interactive Controls
+
+Status: Not started
+
+Add reusable source/cache state and sheet-level controls.
+
+Deliverables:
+
+- Allow compatible PivotTables to share a PivotSource/PivotCache.
+- Define which grouping and refresh properties belong to the shared source versus an individual PivotTable.
+- Add slicers as floating sheet objects.
+- Allow a slicer to connect to compatible PivotTables sharing a source.
+- Add date timelines after date grouping and slicer connections are stable.
+- Add PivotCharts through the chart data-source contract.
+- Keep chart field state synchronized with its PivotTable.
+- Refresh all PivotTables and PivotCharts sharing a source atomically.
+
+Exit criteria:
+
+- Refreshing a shared source updates all connected PivotTables consistently.
+- Slicer selection is a semantic command and is not owned by React callbacks.
+- A PivotChart updates after pivot field, filter, grouping, or refresh changes.
+
+## Milestone 7: Data Model and External Sources
+
+Status: Not started
+
+Treat this as a separate data-platform expansion, not as unfinished core PivotTable work.
+
+Potential deliverables:
+
+- Multiple related workbook tables.
+- Relationship management and validation.
+- Distinct Count where supported by the source model.
+- Model measures and calculated measures.
+- External connection descriptors.
+- Asynchronous refresh lifecycle, progress, cancellation, and error recovery.
+- Persisted or externalized cache records where a source cannot be reconstructed locally.
+- Import/export compatibility with Excel PivotTable definitions and caches.
+- OLAP-like hierarchies, if explicitly chosen.
+
+Explicitly deferred pending a separate product decision:
+
+- Full Power Pivot parity
+- DAX language implementation
+- Power BI dataset connectivity
+- Excel cube-function parity
+- Arbitrary database credential and connection management
+
+Exit criteria must be defined in a separate data-model roadmap before this milestone begins.
+
+## Performance and Scale
+
+Performance work starts with the kernel rather than being deferred until the UI exists.
+
+- Add deterministic benchmarks for tall sources, wide sources, high-cardinality dimensions, and multiple measures.
+- Keep aggregation out of renderer frame construction and React render paths.
+- Version source snapshots and pivot results so unchanged inputs do not recompute accidentally.
+- Avoid materializing more combinations than the semantic result requires.
+- Measure both refresh time and retained memory.
+- Establish baseline fixtures at increasing sizes before setting user-facing performance budgets.
+- If synchronous computation becomes visibly blocking, add a host-neutral computation job contract before choosing a browser worker implementation.
+- Commit a result only after the full next result and footprint are valid.
+
+## Error Model
+
+Expose structured errors through workbook/session read models. Do not make React infer failures from missing output.
+
+Initial error categories:
+
+- Invalid or deleted source
+- Missing or duplicate source headers
+- Empty source
+- Unsupported source shape
+- Missing source field
+- Invalid aggregation for source values
+- Invalid filter or grouping configuration
+- Destination collision
+- Source/result overlap
+- Result exceeds worksheet bounds
+- Refresh failed
+- Persisted definition version unsupported
+
+Errors should include ids and ranges needed for session commands and renderer highlights, while app code supplies localized presentation text.
+
+## Validation Strategy
+
+### Workbook
+
+Add tests for:
+
+- Aggregation semantics and type handling.
+- Source/schema resolution.
+- Persistence and migration.
+- Source and result revisions.
+- Refresh success and failure.
+- Generated-region value resolution and edit protection.
+- Formula dependencies on generated values.
+- Collision detection.
+- Structural row, column, sheet, range, and table changes.
+- Undo/redo transaction boundaries.
+
+Run:
+
+```sh
+npm --workspace @msheet/workbook run test
+```
+
+### Session
+
+Add tests under `packages/session/src/__tests__/` for:
+
+- Field-list read models.
+- Active PivotTable state.
+- Command availability and dispatch.
+- Filter, measure, layout, refresh, move, and delete commands.
+- Undo/redo integration.
+- Semantic selection and dialog read models.
+
+Run:
+
+```sh
+npm --workspace @msheet/session run test
+```
+
+### Interaction
+
+Add tests under `packages/interaction/src/__tests__/` for:
+
+- Pivot cell and header intents.
+- Keyboard navigation.
+- Expand/collapse and field-menu invocation.
+- Drag/drop field intent normalization where it is not purely DOM mechanics.
+
+Run:
+
+```sh
+npm --workspace @msheet/interaction run test
+```
+
+### Renderer
+
+Add tests under `packages/renderer/src/__tests__/` for:
+
+- Generated-region layout.
+- Semantic cell view models.
+- Pane-aware placement and viewport clipping.
+- Hit testing.
+- Filter and expand/collapse anchors.
+- Selection outlines.
+- Layout changes and result resizing.
+
+Run:
+
+```sh
+npm --workspace @msheet/renderer run test
+```
+
+### App
+
+Add focused React tests and repo-local Bun.WebView smoke coverage for:
+
+- Creating a PivotTable.
+- Field-list drag/drop.
+- Changing a measure.
+- Filtering and refreshing.
+- Collision and error presentation.
+- Focus and keyboard behavior.
+- Save/reload flows.
+
+Use the repo-local `msheet-bun-webview` skill and run:
+
+```sh
+npm run test:webview
+```
+
+For broad milestone completion, also run:
+
+```sh
+npm run check
+npm run build
+```
+
+## Cross-Milestone Correctness Matrix
+
+Keep permanent regression fixtures that combine:
+
+- Range and table sources.
+- Numbers, strings, booleans, dates, blanks, errors, and mixed-type fields.
+- Zero, one, and multiple row/column fields.
+- Zero, one, and multiple measures.
+- Filters before aggregation and filters based on aggregate values.
+- Subtotals and grand totals.
+- Layout changes.
+- Grouping and refresh.
+- Source schema changes.
+- Formulas referencing generated values.
+- Collisions with ordinary cells, tables, merged cells, spills, and other PivotTables.
+- Save/load and undo/redo.
+
+Add new capabilities to the shared matrix rather than testing every milestone only in isolation.
+
+## Decisions Locked for the First Slice
+
+- Sources: local rectangular range and local workbook table.
+- Destination: new sheet or explicit existing-sheet anchor.
+- Refresh: manual.
+- First report layout: tabular.
+- Initial aggregations: Sum, Count, Count Numbers, Average, Min, and Max.
+- Initial totals: grand totals.
+- Result representation: protected generated region with semantic metadata.
+- Persistence: durable definition; local-source result may be rederived on load.
+- Collision behavior: fail atomically and preserve the previous result.
+- Editing: generated cells are selectable and copyable but not directly editable.
+- Formula visibility: normal cell references can read generated values.
+- UI ownership: session read models plus semantic commands; app owns only DOM mechanics and presentation.
+- Package strategy: begin inside workbook/session/interaction/renderer boundaries; do not create a pivot package solely for organizational symmetry.
+
+## Open Decisions Before Milestone 1
+
+Resolve these through small design tests rather than app prototypes:
+
+- Whether generated-region metadata should extend a general workbook region abstraction or use a PivotTable-specific index.
+- How formula dependency aliases map generated coordinates back to a PivotTable result version.
+- The exact precedence rules when structural edits move a source or destination through another generated region.
+- Whether local filtered-out table rows participate in a PivotTable source by default.
+- How range-backed stable field ids survive inserted, deleted, and reordered source columns.
+- The serialized schema version and migration policy for PivotTable definitions.
+
+## Excel Reference Surfaces
+
+- [Create a PivotTable to analyze worksheet data](https://support.microsoft.com/en-us/excel/get-started/create-a-pivottable-to-analyze-worksheet-data)
+- [Use the Field List to arrange fields in a PivotTable](https://support.microsoft.com/en-us/excel/get-started/use-the-field-list-to-arrange-fields-in-a-pivottable)
+- [Overview of PivotTables and PivotCharts](https://support.microsoft.com/en-us/excel/overview-of-pivottables-and-pivotcharts)
+- [Show different calculations in PivotTable value fields](https://support.microsoft.com/en-us/excel/show-different-calculations-in-pivottable-value-fields)
+- [Calculate values in a PivotTable](https://support.microsoft.com/en-us/office/calculate-values-in-a-pivottable-11f41417-da80-435c-a5c6-b0185e59da77)
+- [Use slicers to filter data](https://support.microsoft.com/en-us/excel/get-started/use-slicers-to-filter-data)
+- [Work with PivotTables using the Excel JavaScript API](https://learn.microsoft.com/en-us/office/dev/add-ins/excel/excel-add-ins-pivottables)
+
