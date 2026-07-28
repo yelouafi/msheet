@@ -8,8 +8,10 @@ import {
   type PivotDefinition,
   type PivotGeneratedRegion,
   type PivotRefreshError,
+  type PivotTableResultState,
   type ResolvedPivotSource,
 } from "../../index";
+import { preflightPivotDependencyCycle } from "../dependency-cycle";
 
 const SHEET_ID = "pivot-benchmark-sheet";
 const SOURCE_ID = "pivot-benchmark-source";
@@ -17,6 +19,7 @@ const BENCH_OPTIONS = {
   time: 500,
   warmupTime: 100,
 };
+const EMPTY_RESULT_STATES = new Map<string, PivotTableResultState>();
 
 let sink = 0;
 
@@ -32,12 +35,10 @@ interface PivotScaleFixture {
   pivotTableId: string;
 }
 
-interface DependencyPreflightHarness {
-  preflightPivotDependencyCycle(
-    resolvedSource: ResolvedPivotSource,
-    regions: readonly (PivotGeneratedRegion | null)[],
-    context: { sourceId: string },
-  ): PivotRefreshError | null;
+interface FormulaGraphHarness {
+  formulaRecalcPlan: {
+    graph: ReadonlyMap<string, ReadonlySet<string>>;
+  };
 }
 
 interface DependencyPreflightFixture {
@@ -219,13 +220,14 @@ function runDependencyPreflight(
   region: PivotGeneratedRegion,
 ): PivotRefreshError | null {
   // This is deliberately an internal microbenchmark. Keep the production API closed.
-  const harness = fixture.engine as unknown as DependencyPreflightHarness;
-  return harness.preflightPivotDependencyCycle.call(
-    fixture.engine,
-    fixture.resolvedSource,
-    [region],
-    { sourceId: SOURCE_ID },
-  );
+  const harness = fixture.engine as unknown as FormulaGraphHarness;
+  return preflightPivotDependencyCycle({
+    resolvedSource: fixture.resolvedSource,
+    regions: [region],
+    context: { sourceId: SOURCE_ID },
+    resultStates: EMPTY_RESULT_STATES,
+    formulaGraph: harness.formulaRecalcPlan.graph,
+  });
 }
 
 function verifyDependencyPreflightFixture(

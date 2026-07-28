@@ -404,6 +404,7 @@ Implemented in Slice 1G on 2026-07-28:
 - Made refresh and source-descriptor updates advance the shared source revision, kept definition-only changes from advancing it, and stamped each runtime result with the source revision it consumed so stale dependent reports are observable.
 - Added migration that promotes legacy per-report source revisions onto their shared source and strips the obsolete report property on the next document clone.
 - Expanded the focused workbook suite to 338 passing tests and retained all 313 session tests.
+- Extracted workbook-internal PivotTable lifecycle and runtime-result ownership from `SpreadsheetEngine` into a `PivotTableOrchestrator`, with focused dependency-cycle and placement-validation collaborators; the engine now remains the public façade and workbook integration boundary.
 
 Turn the kernel into a workbook-native report object.
 
