@@ -154,7 +154,7 @@ function FieldAreaItem({
           data-testid={`pivot-drag-item-${item.id}`}
           aria-label={t("pivotTable.dragField", { label: item.label })}
           title={t("pivotTable.dragField", { label: item.label })}
-          className="flex h-4 w-3 shrink-0 touch-none cursor-grab items-center justify-center rounded text-gray-400 hover:bg-gray-100 hover:text-gray-700 active:cursor-grabbing"
+          className="flex h-6 w-6 shrink-0 touch-none cursor-grab items-center justify-center rounded text-gray-400 hover:bg-gray-100 hover:text-gray-700 active:cursor-grabbing"
           onPointerDown={(event) => {
             onDragStart(
               createPlacedFieldDragSource(area, index, item),
@@ -171,72 +171,79 @@ function FieldAreaItem({
         >
           {item.label}
         </span>
-        {item.filter ? (
+        <div className="pointer-events-none absolute right-0 top-0 z-10 flex rounded bg-white opacity-0 shadow-sm transition-opacity group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100">
+          {item.filter ? (
+            <button
+              type="button"
+              data-testid={`pivot-filter-${item.id}`}
+              data-pivot-field-action=""
+              aria-label={t("pivotTable.filterField", { label: item.label })}
+              title={t("pivotTable.filterField", { label: item.label })}
+              className={`flex h-6 w-6 shrink-0 items-center justify-center rounded hover:bg-blue-50 hover:text-blue-700 ${
+                item.filter.isActive ? "text-blue-700" : "text-gray-500"
+              }`}
+              onClick={(event) => onOpenFilter(item, event.currentTarget)}
+            >
+              <FilterIcon />
+            </button>
+          ) : null}
+          {item.captionCommand ? (
+            <button
+              type="button"
+              data-testid={`pivot-caption-${item.id}`}
+              data-pivot-field-action=""
+              aria-label={t("pivotTable.valueFieldSettingsFor", {
+                label: item.label,
+              })}
+              title={t("pivotTable.valueFieldSettings")}
+              className="flex h-6 w-6 items-center justify-center rounded text-gray-500 hover:bg-gray-100 hover:text-gray-800"
+              onClick={() => onOpenValueFieldSettings(item)}
+            >
+              <GearIcon />
+            </button>
+          ) : null}
           <button
             type="button"
-            data-testid={`pivot-filter-${item.id}`}
-            aria-label={t("pivotTable.filterField", { label: item.label })}
-            title={t("pivotTable.filterField", { label: item.label })}
-            className={`flex h-4 w-4 shrink-0 items-center justify-center rounded hover:bg-blue-50 hover:text-blue-700 ${
-              item.filter.isActive ? "text-blue-700" : "text-gray-500"
-            }`}
-            onClick={(event) => onOpenFilter(item, event.currentTarget)}
+            data-pivot-field-action=""
+            disabled={!item.moveUpCommand}
+            aria-label={t("pivotTable.moveFieldUp", { label: item.label })}
+            title={t("pivotTable.moveUp")}
+            className="h-6 w-6 shrink-0 rounded text-[10px] text-gray-500 hover:bg-gray-100 disabled:cursor-default disabled:opacity-25"
+            onClick={() => {
+              if (item.moveUpCommand) onCommand(item.moveUpCommand);
+            }}
           >
-            <FilterIcon />
+            ↑
           </button>
-        ) : null}
-        {item.captionCommand ? (
           <button
             type="button"
-            data-testid={`pivot-caption-${item.id}`}
-            aria-label={t("pivotTable.valueFieldSettingsFor", {
-              label: item.label,
-            })}
-            title={t("pivotTable.valueFieldSettings")}
-            className="pointer-events-none absolute right-[48px] top-0 z-10 flex h-4 w-4 items-center justify-center rounded bg-white text-gray-500 opacity-0 shadow-sm transition-opacity hover:bg-gray-100 hover:text-gray-800 group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100"
-            onClick={() => onOpenValueFieldSettings(item)}
+            data-pivot-field-action=""
+            disabled={!item.moveDownCommand}
+            aria-label={t("pivotTable.moveFieldDown", { label: item.label })}
+            title={t("pivotTable.moveDown")}
+            className="h-6 w-6 shrink-0 rounded text-[10px] text-gray-500 hover:bg-gray-100 disabled:cursor-default disabled:opacity-25"
+            onClick={() => {
+              if (item.moveDownCommand) onCommand(item.moveDownCommand);
+            }}
           >
-            <GearIcon />
+            ↓
           </button>
-        ) : null}
-        <button
-          type="button"
-          disabled={!item.moveUpCommand}
-          aria-label={t("pivotTable.moveFieldUp", { label: item.label })}
-          title={t("pivotTable.moveUp")}
-          className="h-4 w-4 shrink-0 rounded text-[10px] text-gray-500 hover:bg-gray-100 disabled:cursor-default disabled:opacity-25"
-          onClick={() => {
-            if (item.moveUpCommand) onCommand(item.moveUpCommand);
-          }}
-        >
-          ↑
-        </button>
-        <button
-          type="button"
-          disabled={!item.moveDownCommand}
-          aria-label={t("pivotTable.moveFieldDown", { label: item.label })}
-          title={t("pivotTable.moveDown")}
-          className="h-4 w-4 shrink-0 rounded text-[10px] text-gray-500 hover:bg-gray-100 disabled:cursor-default disabled:opacity-25"
-          onClick={() => {
-            if (item.moveDownCommand) onCommand(item.moveDownCommand);
-          }}
-        >
-          ↓
-        </button>
-        <button
-          type="button"
-          disabled={!item.removeCommand}
-          aria-label={t("pivotTable.removeField", { label: item.label })}
-          title={item.removeCommand
-            ? t("pivotTable.remove")
-            : t("pivotTable.error.minimumMeasure")}
-          className="h-4 w-4 shrink-0 rounded text-[12px] leading-none text-gray-500 hover:bg-red-50 hover:text-red-700 disabled:cursor-default disabled:opacity-25"
-          onClick={() => {
-            if (item.removeCommand) onCommand(item.removeCommand);
-          }}
-        >
-          ×
-        </button>
+          <button
+            type="button"
+            disabled={!item.removeCommand}
+            data-pivot-field-action=""
+            aria-label={t("pivotTable.removeField", { label: item.label })}
+            title={item.removeCommand
+              ? t("pivotTable.remove")
+              : t("pivotTable.error.minimumMeasure")}
+            className="h-6 w-6 shrink-0 rounded text-[12px] leading-none text-gray-500 hover:bg-red-50 hover:text-red-700 disabled:cursor-default disabled:opacity-25"
+            onClick={() => {
+              if (item.removeCommand) onCommand(item.removeCommand);
+            }}
+          >
+            ×
+          </button>
+        </div>
       </div>
 
       {item.aggregationCommands ? (

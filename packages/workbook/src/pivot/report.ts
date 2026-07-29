@@ -2,8 +2,10 @@ import type { CellCoord, CellRange } from "@msheet/core/types";
 import {
   clonePivotGeneratedRegion,
   clonePivotTabularLayout,
+  clonePivotTabularLayoutCell,
   type PivotGeneratedRegion,
   type PivotTabularLayout,
+  type PivotTabularLayoutCell,
 } from "./layout";
 import type {
   PivotComputationErrorCode,
@@ -88,6 +90,27 @@ export interface PivotTableResultState {
   layout: PivotTabularLayout | null;
   region: PivotGeneratedRegion | null;
   lastRefreshError?: PivotRefreshError;
+}
+
+export interface PivotTableResultWindowQuery {
+  ranges?: readonly CellRange[];
+}
+
+export interface PivotTableResultWindowLayout {
+  width: number;
+  height: number;
+  headerRowCount: number;
+  rowHeaderColumnCount: number;
+  cells: readonly PivotTabularLayoutCell[];
+}
+
+export interface PivotTableResultWindow {
+  pivotTableId: PivotTableId;
+  sourceRevision: number;
+  resultRevision: number;
+  sourceFields: readonly ResolvedPivotSourceField[] | null;
+  layoutWindow: PivotTableResultWindowLayout | null;
+  region: PivotGeneratedRegion | null;
 }
 
 export type PivotTableRefreshResult =
@@ -226,6 +249,70 @@ export function clonePivotTableResultState(
         }
       : {}),
   };
+}
+
+export function createPivotTableResultWindow(
+  state: PivotTableResultState,
+  query?: PivotTableResultWindowQuery,
+): PivotTableResultWindow {
+  return {
+    pivotTableId: state.pivotTableId,
+    sourceRevision: state.sourceRevision,
+    resultRevision: state.resultRevision,
+    sourceFields: state.sourceFields?.map((field) => ({ ...field })) ?? null,
+    layoutWindow: state.layout
+      ? {
+          width: state.layout.width,
+          height: state.layout.height,
+          headerRowCount: state.layout.headerRowCount,
+          rowHeaderColumnCount: state.layout.rowHeaderColumnCount,
+          cells: getPivotTableResultWindowCells(
+            state.layout,
+            state.region,
+            query,
+          ).map(clonePivotTabularLayoutCell),
+        }
+      : null,
+    region: state.region ? clonePivotGeneratedRegion(state.region) : null,
+  };
+}
+
+function getPivotTableResultWindowCells(
+  layout: PivotTabularLayout,
+  region: PivotGeneratedRegion | null,
+  query: PivotTableResultWindowQuery | undefined,
+): readonly PivotTabularLayoutCell[] {
+  if (!query?.ranges) return layout.cells;
+  if (!region || query.ranges.length === 0) return [];
+
+  const indexes = new Set<number>();
+  for (const range of query.ranges) {
+    const rangeStartRow = Math.min(range.start.row, range.end.row);
+    const rangeEndRow = Math.max(range.start.row, range.end.row);
+    const rangeStartCol = Math.min(range.start.col, range.end.col);
+    const rangeEndCol = Math.max(range.start.col, range.end.col);
+    const startRow = Math.max(region.range.start.row, rangeStartRow);
+    const endRow = Math.min(region.range.end.row, rangeEndRow);
+    const startCol = Math.max(region.range.start.col, rangeStartCol);
+    const endCol = Math.min(region.range.end.col, rangeEndCol);
+    if (startRow > endRow || startCol > endCol) continue;
+
+    for (let row = startRow; row <= endRow; row += 1) {
+      const rowOffset = row - region.anchor.row;
+      for (let col = startCol; col <= endCol; col += 1) {
+        indexes.add(
+          rowOffset * layout.width + col - region.anchor.col,
+        );
+      }
+    }
+  }
+
+  return [...indexes]
+    .sort((left, right) => left - right)
+    .flatMap((index) => {
+      const cell = layout.cells[index];
+      return cell ? [cell] : [];
+    });
 }
 
 export function clonePivotBlockingRegion(

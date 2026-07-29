@@ -18,6 +18,7 @@ export {
   clonePivotSource,
   clonePivotSources,
   clonePivotTableResultState,
+  createPivotTableResultWindow,
   cloneSpreadsheetPivotTable,
   cloneSpreadsheetPivotTables,
   type CreatePivotTableInput,
@@ -30,6 +31,9 @@ export {
   type PivotTableDestination,
   type PivotTableRefreshResult,
   type PivotTableResultState,
+  type PivotTableResultWindow,
+  type PivotTableResultWindowLayout,
+  type PivotTableResultWindowQuery,
   type SpreadsheetPivotTable,
 } from "./report";
 export {

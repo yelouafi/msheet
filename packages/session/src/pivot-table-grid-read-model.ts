@@ -4,8 +4,6 @@ import {
   PivotSourceResolutionError,
   type PivotGeneratedCellMatch,
   type PivotTabularCellRole,
-  type PivotTabularLayout,
-  type PivotTabularLayoutCell,
   type SpreadsheetEngine,
 } from "@msheet/workbook";
 import {
@@ -120,12 +118,24 @@ export function createPivotTableGridOverlayReadModel(
   query?: SpreadsheetPivotTableGridOverlayQuery,
 ): SpreadsheetPivotTableGridOverlayReadModel | null {
   const pivotTable = engine.getPivotTable(match.pivotTableId);
-  const resultState = engine.getPivotTableResultState(match.pivotTableId);
-  if (!pivotTable || !resultState?.layout || !resultState.region) return null;
-  const { layout, region } = resultState;
+  const resultWindow = engine.getPivotTableResultWindow(
+    match.pivotTableId,
+    query
+      ? {
+          ranges: query.windows.map((window) => ({
+            start: { ...window.topLeft },
+            end: { ...window.bottomRight },
+          })),
+        }
+      : undefined,
+  );
+  if (!pivotTable || !resultWindow?.layoutWindow || !resultWindow.region) {
+    return null;
+  }
+  const { layoutWindow, region } = resultWindow;
 
   const fieldNameById = new Map(
-    (resultState.sourceFields ?? []).map((field) => [
+    (resultWindow.sourceFields ?? []).map((field) => [
       field.id,
       field.name,
     ]),
@@ -133,14 +143,7 @@ export function createPivotTableGridOverlayReadModel(
 
   const cells: SpreadsheetPivotTableGridCellReadModel[] = [];
   const headers: SpreadsheetPivotTableGridHeaderReadModel[] = [];
-  for (
-    const cell of getPivotTableGridOverlayLayoutCells(
-      layout,
-      region.anchor,
-      region.range,
-      query,
-    )
-  ) {
+  for (const cell of layoutWindow.cells) {
     const coord = {
       row: region.anchor.row + cell.offset.row,
       col: region.anchor.col + cell.offset.col,
@@ -200,36 +203,4 @@ function isPivotTableGridHeaderRole(
   return role === "rowFieldHeader"
     || role === "columnFieldHeader"
     || role === "measureHeader";
-}
-
-function getPivotTableGridOverlayLayoutCells(
-  layout: PivotTabularLayout,
-  anchor: CellCoord,
-  range: { start: CellCoord; end: CellCoord },
-  query: SpreadsheetPivotTableGridOverlayQuery | undefined,
-): readonly PivotTabularLayoutCell[] {
-  if (!query) return layout.cells;
-
-  const indexes = new Set<number>();
-  for (const window of query.windows) {
-    const startRow = Math.max(range.start.row, window.topLeft.row);
-    const endRow = Math.min(range.end.row, window.bottomRight.row);
-    const startCol = Math.max(range.start.col, window.topLeft.col);
-    const endCol = Math.min(range.end.col, window.bottomRight.col);
-    if (startRow > endRow || startCol > endCol) continue;
-
-    for (let row = startRow; row <= endRow; row += 1) {
-      const rowOffset = row - anchor.row;
-      for (let col = startCol; col <= endCol; col += 1) {
-        indexes.add(rowOffset * layout.width + col - anchor.col);
-      }
-    }
-  }
-
-  return [...indexes]
-    .sort((left, right) => left - right)
-    .flatMap((index) => {
-      const cell = layout.cells[index];
-      return cell ? [cell] : [];
-    });
 }

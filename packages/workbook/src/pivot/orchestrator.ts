@@ -13,6 +13,7 @@ import {
   clonePivotSources,
   clonePivotTabularLayoutCell,
   clonePivotTableResultState,
+  createPivotTableResultWindow,
   cloneSpreadsheetPivotTable,
   cloneSpreadsheetPivotTables,
   computePivotResult,
@@ -31,6 +32,8 @@ import {
   type PivotTableId,
   type PivotTableRefreshResult,
   type PivotTableResultState,
+  type PivotTableResultWindow,
+  type PivotTableResultWindowQuery,
   type PivotTabularLayoutCell,
   type ResolvedPivotSource,
   type SpreadsheetPivotTable,
@@ -354,6 +357,18 @@ export class PivotTableOrchestrator {
     if (!pivotTable) return undefined;
     const resultState = this.resultStates.get(pivotTable.id);
     return resultState ? clonePivotTableResultState(resultState) : undefined;
+  }
+
+  getResultWindow(
+    pivotTableIdOrName: string,
+    query?: PivotTableResultWindowQuery,
+  ): PivotTableResultWindow | undefined {
+    const pivotTable = this.resolve(pivotTableIdOrName);
+    if (!pivotTable) return undefined;
+    const resultState = this.resultStates.get(pivotTable.id);
+    return resultState
+      ? createPivotTableResultWindow(resultState, query)
+      : undefined;
   }
 
   getRuntimeResultStateSnapshot(

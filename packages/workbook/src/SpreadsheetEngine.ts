@@ -157,6 +157,8 @@ import {
   type PivotTableId,
   type PivotTableRefreshResult,
   type PivotTableResultState,
+  type PivotTableResultWindow,
+  type PivotTableResultWindowQuery,
   type ResolvedPivotSource,
   type SpreadsheetPivotTable,
 } from "./pivot";
@@ -2596,6 +2598,13 @@ export class SpreadsheetEngine {
     pivotTableIdOrName: string,
   ): PivotTableResultState | undefined {
     return this.pivotOrchestrator.getResultState(pivotTableIdOrName);
+  }
+
+  getPivotTableResultWindow(
+    pivotTableIdOrName: string,
+    query?: PivotTableResultWindowQuery,
+  ): PivotTableResultWindow | undefined {
+    return this.pivotOrchestrator.getResultWindow(pivotTableIdOrName, query);
   }
 
   getPivotGeneratedCell(

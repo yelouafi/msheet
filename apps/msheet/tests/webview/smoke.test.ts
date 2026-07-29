@@ -2205,6 +2205,22 @@ test("creates a PivotTable and exposes its field list in a real browser", async 
     );
     await waitForExpression(
       view,
+      `(() => {
+        const targets = Array.from(
+          document.querySelectorAll('[data-pivot-field-action]'),
+        );
+        return String(
+          targets.length > 0
+            && targets.every((target) => {
+              const rect = target.getBoundingClientRect();
+              return rect.width >= 24 && rect.height >= 24;
+            }),
+        );
+      })()`,
+      "true",
+    );
+    await waitForExpression(
+      view,
       `JSON.stringify({
         overlay: !!document.querySelector('[data-testid="pivot-table-grid-overlay"]'),
         outline: document.querySelectorAll('[data-testid="pivot-table-outline-frame"]').length,

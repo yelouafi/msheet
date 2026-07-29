@@ -195,6 +195,25 @@ describe("PivotTableSessionFacet", () => {
       sheetId: destinationSheetId,
     });
 
+    const getFullResultState = vi.spyOn(engine, "getPivotTableResultState");
+    expect(session.pivotTables.getGridOverlayReadModel({
+      windows: [{
+        topLeft: { row: 0, col: 1 },
+        bottomRight: { row: 0, col: 2 },
+      }],
+    })).toMatchObject({
+      cells: [
+        { coord: { row: 0, col: 1 }, role: "measureHeader" },
+        { coord: { row: 0, col: 2 }, role: "measureHeader" },
+      ],
+      headers: [
+        { coord: { row: 0, col: 1 }, label: "Sum of Units" },
+        { coord: { row: 0, col: 2 }, label: "Sum of Sales" },
+      ],
+    });
+    expect(getFullResultState).not.toHaveBeenCalled();
+    getFullResultState.mockRestore();
+
     session.selection.setActiveCell({ row: 1, col: 2 });
     expect(session.pivotTables.getFieldListReadModel()?.selectedCell).toEqual({
       role: "value",

@@ -152,6 +152,69 @@ describe("durable PivotTable lifecycle", () => {
     expect(grandTotal(refreshed.resultState)).toBe(35);
   });
 
+  it("projects immutable PivotTable result windows before cloning layout cells", () => {
+    const engine = createWorkbook();
+    const sheetId = firstSheetId(engine);
+    setSalesSource(engine, sheetId);
+    addSalesSource(engine, sheetId);
+
+    const created = engine.createPivotTable({
+      sourceId,
+      ...destination(sheetId),
+      definition: salesDefinition(),
+    });
+    if (!created.ok) throw new Error("Expected PivotTable creation to succeed");
+
+    const query = {
+      ranges: [{
+        start: { row: 6, col: 1 },
+        end: { row: 6, col: 1 },
+      }],
+    };
+    const window = engine.getPivotTableResultWindow(
+      created.pivotTable.id,
+      query,
+    );
+
+    expect(window).toMatchObject({
+      pivotTableId: created.pivotTable.id,
+      sourceFields: [
+        { id: regionFieldId, name: "Region" },
+        { id: salesFieldId, name: "Sales" },
+      ],
+      layoutWindow: {
+        width: 2,
+        height: 4,
+        cells: [{
+          offset: { row: 1, col: 1 },
+          role: "value",
+        }],
+      },
+      region: {
+        anchor: { row: 5, col: 0 },
+      },
+    });
+    expect(window?.layoutWindow?.cells).toHaveLength(1);
+    expect(numericValue(window?.layoutWindow?.cells[0]?.value)).toBe(10);
+
+    window!.sourceFields![0]!.name = "Mutated";
+    window!.layoutWindow!.cells[0]!.offset.row = 99;
+    window!.layoutWindow!.cells[0]!.value = "Mutated";
+    window!.region!.anchor.row = 99;
+
+    const nextWindow = engine.getPivotTableResultWindow(
+      created.pivotTable.id,
+      query,
+    );
+    expect(nextWindow?.sourceFields?.[0]?.name).toBe("Region");
+    expect(nextWindow?.layoutWindow?.cells[0]?.offset).toEqual({
+      row: 1,
+      col: 1,
+    });
+    expect(numericValue(nextWindow?.layoutWindow?.cells[0]?.value)).toBe(10);
+    expect(nextWindow?.region?.anchor).toEqual({ row: 5, col: 0 });
+  });
+
   it("exposes generated cells to formulas and invalidates them on refresh, move, and removal", () => {
     const engine = new SpreadsheetEngine({
       rows: 30,
