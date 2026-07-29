@@ -499,7 +499,16 @@ Implemented in Slice 2E on 2026-07-29:
 - Added compact localized destination controls to the Create dialog plus a Move PivotTable entry and focused move dialog in the header action menu.
 - Added focused session, DOM, and Bun.WebView coverage for existing-sheet creation, cross-sheet movement, validation, collision retention, and undo/redo.
 
-Slices 2A through 2E now cover placement and report lifecycle. Measure captions and Change Data Source remain for the next slices.
+Implemented in Slice 2F on 2026-07-29:
+
+- Added an undoable session command for custom value-field captions with whitespace normalization, a 255-character limit, stale-measure rejection, and no-op history suppression.
+- Preserved custom captions when aggregation changes while continuing to regenerate untouched default captions such as Sum of Sales to Average of Sales.
+- Embedded caption command descriptors in Values-area items so React does not derive measure mutation semantics.
+- Added a compact localized Value Field Settings dialog, opened from a right-side gear that appears on hover or keyboard focus.
+- Regenerated report headers immediately after caption changes and retained workbook preflight failure handling through the existing definition-update command path.
+- Added focused session, DOM, and Bun.WebView coverage for validation, custom/default caption behavior, report output, and undo/redo.
+
+Slices 2A through 2F now cover placement, report lifecycle, and measure captions. Change Data Source remains for the next slice.
 
 Ship the first complete authoring loop over local worksheet data.
 

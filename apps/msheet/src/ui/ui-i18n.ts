@@ -148,6 +148,11 @@ export type UiMessageKey =
   | "pivotTable.moveFieldUp"
   | "pivotTable.moveFieldDown"
   | "pivotTable.summarizeField"
+  | "pivotTable.valueFieldSettings"
+  | "pivotTable.valueFieldSettingsFor"
+  | "pivotTable.valueFieldSettingsDescription"
+  | "pivotTable.customName"
+  | "pivotTable.save"
   | "pivotTable.aggregation.sum"
   | "pivotTable.aggregation.count"
   | "pivotTable.aggregation.countNumbers"
@@ -178,6 +183,7 @@ export type UiMessageKey =
   | "pivotTable.error.creationFailed"
   | "pivotTable.error.minimumMeasure"
   | "pivotTable.error.duplicatePlacement"
+  | "pivotTable.error.invalidCaption"
   | "pivotTable.error.refreshFailed"
   | "pivotTable.error.moveFailed"
   | "pivotTable.error.missingPivotTable"
@@ -954,6 +960,11 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "pivotTable.moveFieldUp": "Move {{label}} up",
     "pivotTable.moveFieldDown": "Move {{label}} down",
     "pivotTable.summarizeField": "Summarize {{label}} by",
+    "pivotTable.valueFieldSettings": "Value Field Settings",
+    "pivotTable.valueFieldSettingsFor": "Value Field Settings for {{label}}",
+    "pivotTable.valueFieldSettingsDescription": "Set the name shown for this value field in the report.",
+    "pivotTable.customName": "Custom name",
+    "pivotTable.save": "Save",
     "pivotTable.aggregation.sum": "Sum",
     "pivotTable.aggregation.count": "Count",
     "pivotTable.aggregation.countNumbers": "Count Numbers",
@@ -984,6 +995,7 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "pivotTable.error.creationFailed": "The PivotTable could not be created at its destination.",
     "pivotTable.error.minimumMeasure": "A PivotTable must keep at least one value.",
     "pivotTable.error.duplicatePlacement": "That field is already in the selected area.",
+    "pivotTable.error.invalidCaption": "Enter a value-field name between 1 and 255 characters.",
     "pivotTable.error.refreshFailed": "The PivotTable could not be refreshed. The previous report was kept.",
     "pivotTable.error.moveFailed": "The PivotTable cannot fit at that location. The previous report was kept.",
     "pivotTable.error.missingPivotTable": "This PivotTable no longer exists.",
@@ -1757,6 +1769,11 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "pivotTable.moveFieldUp": "Monter {{label}}",
     "pivotTable.moveFieldDown": "Descendre {{label}}",
     "pivotTable.summarizeField": "Synthétiser {{label}} par",
+    "pivotTable.valueFieldSettings": "Paramètres du champ de valeurs",
+    "pivotTable.valueFieldSettingsFor": "Paramètres du champ de valeurs pour {{label}}",
+    "pivotTable.valueFieldSettingsDescription": "Définissez le nom affiché pour ce champ de valeurs dans le rapport.",
+    "pivotTable.customName": "Nom personnalisé",
+    "pivotTable.save": "Enregistrer",
     "pivotTable.aggregation.sum": "Somme",
     "pivotTable.aggregation.count": "Nombre",
     "pivotTable.aggregation.countNumbers": "Nombre de valeurs numériques",
@@ -1787,6 +1804,7 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "pivotTable.error.creationFailed": "Le tableau croisé dynamique n'a pas pu être créé à sa destination.",
     "pivotTable.error.minimumMeasure": "Un tableau croisé dynamique doit conserver au moins une valeur.",
     "pivotTable.error.duplicatePlacement": "Ce champ se trouve déjà dans la zone sélectionnée.",
+    "pivotTable.error.invalidCaption": "Saisissez un nom de champ de valeurs comprenant entre 1 et 255 caractères.",
     "pivotTable.error.refreshFailed": "Le tableau croisé dynamique n'a pas pu être actualisé. Le rapport précédent a été conservé.",
     "pivotTable.error.moveFailed": "Le tableau croisé dynamique ne peut pas tenir à cet emplacement. Le rapport précédent a été conservé.",
     "pivotTable.error.missingPivotTable": "Ce tableau croisé dynamique n'existe plus.",

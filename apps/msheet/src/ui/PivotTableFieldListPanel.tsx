@@ -7,10 +7,13 @@ import type {
   SpreadsheetPivotTableFieldCommand,
   SpreadsheetPivotTableFieldCommandErrorCode,
 } from "./spreadsheet-ui-session";
-import { FilterIcon, MoreIcon } from "./icons";
+import { FilterIcon, GearIcon, MoreIcon } from "./icons";
 import { MovePivotTableDialog } from "./MovePivotTableDialog";
 import { PivotTableCommandMenu } from "./PivotTableCommandMenu";
 import { PivotTableFilterMenu } from "./PivotTableFilterMenu";
+import {
+  PivotTableValueFieldSettingsDialog,
+} from "./PivotTableValueFieldSettingsDialog";
 import { usePivotTableFieldListModel } from "./use-pivot-table-model";
 import { useUiStrings } from "./ui-i18n";
 
@@ -18,6 +21,7 @@ function FieldAreaItem({
   item,
   onCommand,
   onOpenFilter,
+  onOpenValueFieldSettings,
 }: {
   item: SpreadsheetPivotTableFieldAreaItemReadModel;
   onCommand(command: SpreadsheetPivotTableFieldCommand): void;
@@ -25,14 +29,17 @@ function FieldAreaItem({
     item: SpreadsheetPivotTableFieldAreaItemReadModel,
     anchor: HTMLElement,
   ): void;
+  onOpenValueFieldSettings(
+    item: SpreadsheetPivotTableFieldAreaItemReadModel,
+  ): void;
 }) {
   const { t } = useUiStrings();
   return (
     <div
       data-testid={`pivot-area-item-${item.id}`}
-      className="space-y-1 rounded-md border border-gray-200 bg-white p-1.5 text-[12px] text-gray-800 shadow-sm"
+      className="group space-y-1 rounded-md border border-gray-200 bg-white p-1.5 text-[12px] text-gray-800 shadow-sm"
     >
-      <div className="flex min-w-0 items-center gap-1">
+      <div className="relative flex min-w-0 items-center gap-1">
         <span className="min-w-0 flex-1 truncate px-1" title={item.label}>
           {item.label}
         </span>
@@ -48,6 +55,20 @@ function FieldAreaItem({
             onClick={(event) => onOpenFilter(item, event.currentTarget)}
           >
             <FilterIcon />
+          </button>
+        ) : null}
+        {item.captionCommand ? (
+          <button
+            type="button"
+            data-testid={`pivot-caption-${item.id}`}
+            aria-label={t("pivotTable.valueFieldSettingsFor", {
+              label: item.label,
+            })}
+            title={t("pivotTable.valueFieldSettings")}
+            className="pointer-events-none absolute right-[64px] top-0 z-10 flex h-5 w-5 items-center justify-center rounded bg-white text-gray-500 opacity-0 shadow-sm transition-opacity hover:bg-gray-100 hover:text-gray-800 group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100"
+            onClick={() => onOpenValueFieldSettings(item)}
+          >
+            <GearIcon />
           </button>
         ) : null}
         <button
@@ -141,6 +162,7 @@ function FieldArea({
   items,
   onCommand,
   onOpenFilter,
+  onOpenValueFieldSettings,
 }: {
   area: SpreadsheetPivotTableFieldArea;
   items: readonly SpreadsheetPivotTableFieldAreaItemReadModel[];
@@ -148,6 +170,9 @@ function FieldArea({
   onOpenFilter(
     item: SpreadsheetPivotTableFieldAreaItemReadModel,
     anchor: HTMLElement,
+  ): void;
+  onOpenValueFieldSettings(
+    item: SpreadsheetPivotTableFieldAreaItemReadModel,
   ): void;
 }) {
   const { t } = useUiStrings();
@@ -168,6 +193,7 @@ function FieldArea({
                 item={item}
                 onCommand={onCommand}
                 onOpenFilter={onOpenFilter}
+                onOpenValueFieldSettings={onOpenValueFieldSettings}
               />
             ))}
           </div>
@@ -192,6 +218,8 @@ function getPivotTableCommandErrorMessage(
       return t("pivotTable.error.minimumMeasure");
     case "duplicatePlacement":
       return t("pivotTable.error.duplicatePlacement");
+    case "invalidCaption":
+      return t("pivotTable.error.invalidCaption");
     case "refreshFailed":
       return t("pivotTable.error.refreshFailed");
     case "invalidDestination":
@@ -216,6 +244,8 @@ export function PivotTableFieldListPanel() {
     >(null);
   const [commandMenuAnchor, setCommandMenuAnchor] = useState<DOMRect | null>(null);
   const [moveDialogOpen, setMoveDialogOpen] = useState(false);
+  const [openValueFieldSettingsId, setOpenValueFieldSettingsId] =
+    useState<string | null>(null);
   const [openFilter, setOpenFilter] = useState<{
     itemId: string;
     anchorRect: DOMRect;
@@ -225,6 +255,7 @@ export function PivotTableFieldListPanel() {
   const dispatchCommand = (command: SpreadsheetPivotTableFieldCommand) => {
     const result = actions.dispatchFieldCommand(command);
     setErrorCode(result.ok ? null : result.code);
+    return result;
   };
   const dispatchPivotTableCommand = (command: SpreadsheetPivotTableCommand) => {
     const result = actions.dispatchCommand(command);
@@ -233,6 +264,11 @@ export function PivotTableFieldListPanel() {
   };
   const openFilterItem = openFilter
     ? viewModel.areas.filters.find((item) => item.id === openFilter.itemId)
+    : null;
+  const openValueFieldSettingsItem = openValueFieldSettingsId
+    ? viewModel.areas.values.find(
+        (item) => item.id === openValueFieldSettingsId,
+      )
     : null;
 
   return (
@@ -340,6 +376,9 @@ export function PivotTableFieldListPanel() {
                     anchorRect: anchor.getBoundingClientRect(),
                   });
                 }}
+                onOpenValueFieldSettings={(item) => {
+                  setOpenValueFieldSettingsId(item.id);
+                }}
               />
             ))}
           </div>
@@ -373,6 +412,13 @@ export function PivotTableFieldListPanel() {
           sheets={viewModel.destinationSheets}
           onClose={() => setMoveDialogOpen(false)}
           onCommand={dispatchPivotTableCommand}
+        />
+      ) : null}
+      {openValueFieldSettingsItem?.captionCommand ? (
+        <PivotTableValueFieldSettingsDialog
+          command={openValueFieldSettingsItem.captionCommand}
+          onClose={() => setOpenValueFieldSettingsId(null)}
+          onCommand={dispatchCommand}
         />
       ) : null}
     </aside>

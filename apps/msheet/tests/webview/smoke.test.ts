@@ -2167,6 +2167,54 @@ test("creates a PivotTable and exposes its field list in a real browser", async 
       JSON.stringify({ rows: [], columns: ["Region"] }),
     );
 
+    await view.evaluate(`(() => {
+      const button = document.querySelector(
+        '[data-testid="pivot-caption-pivot-source-1:measure:2"]',
+      );
+      if (!(button instanceof HTMLButtonElement)) {
+        throw new Error('Missing value-field settings button');
+      }
+      button.focus();
+    })()`);
+    await waitForExpression(
+      view,
+      `(() => {
+        const button = document.querySelector(
+          '[data-testid="pivot-caption-pivot-source-1:measure:2"]',
+        );
+        return button ? getComputedStyle(button).opacity : '';
+      })()`,
+      "1",
+    );
+    await view.click(
+      '[data-testid="pivot-caption-pivot-source-1:measure:2"]',
+    );
+    await waitForExpression(
+      view,
+      `String(!!document.querySelector('[data-testid="pivot-table-value-field-settings-dialog"]'))`,
+      "true",
+    );
+    await setTextInputByTestId(
+      view,
+      "pivot-table-measure-caption-input",
+      "Net Sales",
+    );
+    await view.click('[data-testid="pivot-table-measure-caption-submit"]');
+    await waitForExpression(
+      view,
+      `(async () => {
+        const binding = await import('/src/store/spreadsheet-session-runtime-binding.ts');
+        const measure = binding.getSpreadsheetSessionRuntimeBinding()
+          .session.pivotTables.getFieldListReadModel()
+          ?.areas.values.find((item) => item.id === 'pivot-source-1:measure:2');
+        return JSON.stringify({
+          label: measure?.label ?? '',
+          dialog: !!document.querySelector('[data-testid="pivot-table-value-field-settings-dialog"]'),
+        });
+      })()`,
+      JSON.stringify({ label: "Net Sales", dialog: false }),
+    );
+
     await setSelectValueByTestId(
       view,
       "pivot-aggregation-pivot-source-1:measure:2",
@@ -2174,8 +2222,17 @@ test("creates a PivotTable and exposes its field list in a real browser", async 
     );
     await waitForExpression(
       view,
-      `document.querySelector('[data-testid="pivot-table-field-list"]')?.textContent?.includes('Average of Sales') ? 'true' : 'false'`,
-      "true",
+      `(async () => {
+        const binding = await import('/src/store/spreadsheet-session-runtime-binding.ts');
+        const measure = binding.getSpreadsheetSessionRuntimeBinding()
+          .session.pivotTables.getFieldListReadModel()
+          ?.areas.values.find((item) => item.id === 'pivot-source-1:measure:2');
+        return JSON.stringify({
+          label: measure?.label ?? '',
+          aggregation: measure?.aggregation ?? '',
+        });
+      })()`,
+      JSON.stringify({ label: "Net Sales", aggregation: "average" }),
     );
 
     await setSelectValueByTestId(
@@ -2376,4 +2433,4 @@ test("creates a PivotTable and exposes its field list in a real browser", async 
       `Bun WebView PivotTable test failed. Screenshot: ${screenshotPath}\n${error instanceof Error ? error.message : String(error)}`,
     );
   }
-}, 25_000);
+}, 35_000);

@@ -1249,14 +1249,51 @@ describe("Spreadsheet DOM interactions", () => {
     expect(valuesArea.textContent!.indexOf("Sum of Sales"))
       .toBeLessThan(valuesArea.textContent!.indexOf("Sum of Units"));
 
+    await user.click(
+      within(fieldList).getByRole("button", {
+        name: "Value Field Settings for Sum of Sales",
+      }),
+    );
+    const valueFieldSettings = within(document.body).getByRole("dialog", {
+      name: "Value Field Settings",
+    });
+    const customName = within(valueFieldSettings).getByRole("textbox", {
+      name: "Custom name",
+    });
+    expect((customName as HTMLInputElement).value).toBe("Sum of Sales");
+    await user.clear(customName);
+    await user.click(
+      within(valueFieldSettings).getByTestId(
+        "pivot-table-measure-caption-submit",
+      ),
+    );
+    expect(within(valueFieldSettings).getByRole("alert").textContent).toBe(
+      "Enter a value-field name between 1 and 255 characters.",
+    );
+    await user.type(customName, "Net Sales");
+    await user.click(
+      within(valueFieldSettings).getByTestId(
+        "pivot-table-measure-caption-submit",
+      ),
+    );
+    await waitFor(() => {
+      expect(within(fieldList).getByText("Net Sales")).toBeTruthy();
+      expect(
+        within(document.body).queryByTestId(
+          "pivot-table-value-field-settings-dialog",
+        ),
+      ).toBeNull();
+    });
+
     await user.selectOptions(
       within(fieldList).getByRole("combobox", {
-        name: "Summarize Sum of Sales by",
+        name: "Summarize Net Sales by",
       }),
       "average",
     );
     await waitFor(() => {
-      expect(within(fieldList).getByText("Average of Sales")).toBeTruthy();
+      expect(within(fieldList).getByText("Net Sales")).toBeTruthy();
+      expect(within(fieldList).queryByText("Average of Sales")).toBeNull();
     });
 
     await user.selectOptions(
@@ -1335,7 +1372,7 @@ describe("Spreadsheet DOM interactions", () => {
       expect(within(fieldList).queryByText("Sum of Units")).toBeNull();
       expect(
         (within(fieldList).getByRole("button", {
-          name: "Remove Average of Sales",
+          name: "Remove Net Sales",
         }) as HTMLButtonElement).disabled,
       ).toBe(true);
     });

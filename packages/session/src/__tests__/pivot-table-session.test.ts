@@ -654,6 +654,124 @@ describe("PivotTableSessionFacet", () => {
     ).toEqual({ ok: false, code: "minimumMeasure" });
   });
 
+  it("renames measures and preserves custom captions across aggregation changes", () => {
+    const created = session.pivotTables.createFromSelection();
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+    const destinationSheetId = created.pivotTable.sheetId;
+    let model = session.pivotTables.getFieldListReadModel()!;
+    const salesMeasure = model.areas.values.find(
+      (item) => item.label === "Sum of Sales",
+    )!;
+
+    expect(salesMeasure.captionCommand).toEqual({
+      kind: "setPivotTableMeasureCaption",
+      pivotTableId: created.pivotTable.id,
+      measureId: salesMeasure.id,
+      caption: "Sum of Sales",
+    });
+    expect(session.pivotTables.dispatchFieldCommand({
+      ...salesMeasure.captionCommand!,
+      measureId: "missing-measure",
+      caption: "Net Sales",
+    })).toEqual({
+      ok: false,
+      code: "missingItem",
+    });
+    expect(session.pivotTables.dispatchFieldCommand({
+      ...salesMeasure.captionCommand!,
+      caption: "   ",
+    })).toEqual({
+      ok: false,
+      code: "invalidCaption",
+    });
+    expect(session.pivotTables.dispatchFieldCommand({
+      ...salesMeasure.captionCommand!,
+      caption: "x".repeat(256),
+    })).toEqual({
+      ok: false,
+      code: "invalidCaption",
+    });
+    expect(session.getState().undoStack).toHaveLength(1);
+
+    expect(session.pivotTables.dispatchFieldCommand({
+      ...salesMeasure.captionCommand!,
+      caption: "  Net Sales  ",
+    })).toMatchObject({
+      ok: true,
+      changed: true,
+    });
+    expect(engine.getPivotTable(created.pivotTable.id)?.definition.measures)
+      .toContainEqual({
+        id: salesMeasure.id,
+        sourceFieldId: salesMeasure.fieldId,
+        caption: "Net Sales",
+        summarizeBy: "sum",
+      });
+    expect(cellValue(engine, destinationSheetId, 0, 2)).toBe("Net Sales");
+    expect(session.getState().undoStack).toHaveLength(2);
+
+    model = session.pivotTables.getFieldListReadModel()!;
+    const renamedSales = model.areas.values.find(
+      (item) => item.id === salesMeasure.id,
+    )!;
+    expect(renamedSales.captionCommand?.caption).toBe("Net Sales");
+    expect(session.pivotTables.dispatchFieldCommand({
+      ...renamedSales.captionCommand!,
+      caption: " Net Sales ",
+    })).toMatchObject({
+      ok: true,
+      changed: false,
+    });
+    expect(session.getState().undoStack).toHaveLength(2);
+
+    const averageCommand = renamedSales.aggregationCommands!.find(
+      (option) => option.aggregation === "average",
+    )!.command;
+    expect(session.pivotTables.dispatchFieldCommand(averageCommand))
+      .toMatchObject({
+        ok: true,
+        changed: true,
+      });
+    expect(engine.getPivotTable(created.pivotTable.id)?.definition.measures)
+      .toContainEqual({
+        id: salesMeasure.id,
+        sourceFieldId: salesMeasure.fieldId,
+        caption: "Net Sales",
+        summarizeBy: "average",
+      });
+    expect(cellValue(engine, destinationSheetId, 0, 2)).toBe("Net Sales");
+    expect(session.getState().undoStack).toHaveLength(3);
+
+    session.undo();
+    expect(engine.getPivotTable(created.pivotTable.id)?.definition.measures)
+      .toContainEqual({
+        id: salesMeasure.id,
+        sourceFieldId: salesMeasure.fieldId,
+        caption: "Net Sales",
+        summarizeBy: "sum",
+      });
+    session.undo();
+    expect(engine.getPivotTable(created.pivotTable.id)?.definition.measures)
+      .toContainEqual({
+        id: salesMeasure.id,
+        sourceFieldId: salesMeasure.fieldId,
+        caption: "Sum of Sales",
+        summarizeBy: "sum",
+      });
+    expect(cellValue(engine, destinationSheetId, 0, 2)).toBe("Sum of Sales");
+
+    session.redo();
+    session.redo();
+    expect(engine.getPivotTable(created.pivotTable.id)?.definition.measures)
+      .toContainEqual({
+        id: salesMeasure.id,
+        sourceFieldId: salesMeasure.fieldId,
+        caption: "Net Sales",
+        summarizeBy: "average",
+      });
+  });
+
   it("builds member options and applies undoable PivotTable filter selections", () => {
     engine.setCellInput(sourceSheetId, 3, 0, "East");
     engine.setCellInput(sourceSheetId, 3, 1, "4");

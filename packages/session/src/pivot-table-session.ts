@@ -152,6 +152,10 @@ export interface SpreadsheetPivotTableFieldAreaItemReadModel {
   moveUpCommand?: SpreadsheetPivotTableFieldCommand;
   moveDownCommand?: SpreadsheetPivotTableFieldCommand;
   aggregationCommands?: readonly SpreadsheetPivotTableAggregationCommandOption[];
+  captionCommand?: Extract<
+    SpreadsheetPivotTableFieldCommand,
+    { kind: "setPivotTableMeasureCaption" }
+  >;
   filter?: SpreadsheetPivotTableFilterReadModel;
 }
 
@@ -255,6 +259,12 @@ export type SpreadsheetPivotTableFieldCommand =
       aggregation: PivotAggregation;
     }
   | {
+      kind: "setPivotTableMeasureCaption";
+      pivotTableId: string;
+      measureId: string;
+      caption: string;
+    }
+  | {
       kind: "setPivotTableFilterSelection";
       pivotTableId: string;
       filterId: string;
@@ -274,6 +284,7 @@ export type SpreadsheetPivotTableFieldCommandErrorCode =
   | "missingItem"
   | "duplicatePlacement"
   | "minimumMeasure"
+  | "invalidCaption"
   | "invalidFilterSelection"
   | "updateFailed";
 
@@ -382,6 +393,7 @@ const PIVOT_AGGREGATIONS: readonly PivotAggregation[] = [
   "min",
   "max",
 ];
+const MAX_PIVOT_MEASURE_CAPTION_LENGTH = 255;
 
 export class PivotTableSessionFacet implements SpreadsheetPivotTableSessionApi {
   constructor(private readonly context: PivotTableSessionContext) {}
@@ -948,6 +960,9 @@ export function isSpreadsheetPivotTableFieldCommand(
     case "setPivotTableMeasureAggregation":
       return typeof candidate.measureId === "string"
         && isPivotAggregation(candidate.aggregation);
+    case "setPivotTableMeasureCaption":
+      return typeof candidate.measureId === "string"
+        && typeof candidate.caption === "string";
     case "setPivotTableFilterSelection":
       return typeof candidate.filterId === "string"
         && Array.isArray(candidate.selectedMemberKeys)
@@ -1085,10 +1100,36 @@ function applyPivotTableFieldCommand(
       if (measure.summarizeBy === command.aggregation) {
         return { ok: true, changed: false, definition };
       }
+      const hasDefaultCaption = measure.caption
+        === createMeasureCaption(measure.summarizeBy, field.name);
       definition.measures[measureIndex] = {
         ...measure,
-        caption: createMeasureCaption(command.aggregation, field.name),
+        caption: hasDefaultCaption
+          ? createMeasureCaption(command.aggregation, field.name)
+          : measure.caption,
         summarizeBy: command.aggregation,
+      };
+      return { ok: true, changed: true, definition };
+    }
+    case "setPivotTableMeasureCaption": {
+      const measureIndex = definition.measures.findIndex(
+        (measure) => measure.id === command.measureId,
+      );
+      if (measureIndex < 0) return { ok: false, code: "missingItem" };
+      const caption = command.caption.trim();
+      if (
+        caption.length === 0
+        || caption.length > MAX_PIVOT_MEASURE_CAPTION_LENGTH
+      ) {
+        return { ok: false, code: "invalidCaption" };
+      }
+      const measure = definition.measures[measureIndex]!;
+      if (measure.caption === caption) {
+        return { ok: true, changed: false, definition };
+      }
+      definition.measures[measureIndex] = {
+        ...measure,
+        caption,
       };
       return { ok: true, changed: true, definition };
     }
@@ -1430,6 +1471,12 @@ function createFieldAreaItemReadModel({
       : {}),
     ...(kind === "measure"
       ? {
+          captionCommand: {
+            kind: "setPivotTableMeasureCaption" as const,
+            pivotTableId: pivotTable.id,
+            measureId: id,
+            caption: label,
+          },
           aggregationCommands: PIVOT_AGGREGATIONS.map((nextAggregation) => ({
             aggregation: nextAggregation,
             command: {
