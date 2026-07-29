@@ -41,6 +41,23 @@ export interface PivotMeasure {
   summarizeBy: PivotAggregation;
 }
 
+export type PivotSortDirection = "ascending" | "descending";
+
+export type PivotSortBy =
+  | {
+      kind: "label";
+    }
+  | {
+      kind: "value";
+      measureId: PivotMeasureId;
+    };
+
+export interface PivotSortRule {
+  fieldId: PivotFieldId;
+  direction: PivotSortDirection;
+  by: PivotSortBy;
+}
+
 export type PivotItemFilterMode = "include" | "exclude";
 
 export interface PivotItemFilter {
@@ -58,12 +75,19 @@ export interface PivotDefinition {
   columnFieldIds: readonly PivotFieldId[];
   filters: readonly PivotFilter[];
   measures: readonly PivotMeasure[];
+  /**
+   * Optional only for backwards compatibility with persisted pre-sorting
+   * PivotTable definitions. Cloned and newly-authored definitions normalize
+   * this to an array.
+   */
+  sort?: readonly PivotSortRule[];
 }
 
 export interface ComputePivotResultInput {
   fields: readonly PivotSourceField[];
   records: readonly PivotRecord[];
   definition: PivotDefinition;
+  locale?: string;
   numericBackend?: NumericBackend;
 }
 
@@ -116,10 +140,13 @@ export type PivotComputationErrorCode =
   | "duplicateField"
   | "duplicateFilter"
   | "duplicateMeasure"
+  | "duplicateSort"
   | "missingMeasure"
+  | "unknownMeasure"
   | "unknownField"
   | "unsupportedAggregation"
-  | "unsupportedFilter";
+  | "unsupportedFilter"
+  | "unsupportedSort";
 
 export class PivotComputationError extends Error {
   constructor(

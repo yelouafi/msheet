@@ -262,6 +262,256 @@ describe("pivot aggregation kernel", () => {
     expect(new Set(first.rowTree.map((member) => member.id)).size).toBe(5);
   });
 
+  it("sorts nested row and column member siblings by label without changing member identity", () => {
+    const nestedFields: readonly PivotSourceField[] = [
+      ...fields,
+      { id: "city", name: "City" },
+      { id: "channel", name: "Channel" },
+    ];
+    const records: readonly PivotRecord[] = [
+      {
+        region: "South",
+        city: "B",
+        product: "2",
+        channel: "Retail",
+        sales: numeric(1),
+      },
+      {
+        region: "South",
+        city: "A",
+        product: "10",
+        channel: "Online",
+        sales: numeric(2),
+      },
+      {
+        region: "North",
+        city: "B",
+        product: "2",
+        channel: "Online",
+        sales: numeric(3),
+      },
+      {
+        region: "North",
+        city: "A",
+        product: "10",
+        channel: "Retail",
+        sales: numeric(4),
+      },
+    ];
+    const unsorted = computePivotResult({
+      fields: nestedFields,
+      records,
+      definition: {
+        rowFieldIds: ["region", "city"],
+        columnFieldIds: ["product"],
+        filters: [],
+        measures: [sumMeasure],
+      },
+    });
+    const sorted = computePivotResult({
+      fields: nestedFields,
+      records,
+      locale: "en-US",
+      definition: {
+        rowFieldIds: ["region", "city"],
+        columnFieldIds: ["product"],
+        filters: [],
+        measures: [sumMeasure],
+        sort: [
+          {
+            fieldId: "region",
+            direction: "ascending",
+            by: { kind: "label" },
+          },
+          {
+            fieldId: "city",
+            direction: "descending",
+            by: { kind: "label" },
+          },
+          {
+            fieldId: "product",
+            direction: "ascending",
+            by: { kind: "label" },
+          },
+        ],
+      },
+    });
+
+    expect(sorted.rowTree.map((region) => ({
+      id: region.id,
+      value: region.value,
+      cities: region.children.map((city) => city.value),
+    }))).toEqual([
+      {
+        id: unsorted.rowTree[1]?.id,
+        value: "North",
+        cities: ["B", "A"],
+      },
+      {
+        id: unsorted.rowTree[0]?.id,
+        value: "South",
+        cities: ["B", "A"],
+      },
+    ]);
+    expect(sorted.columnTree.map((member) => member.value)).toEqual([
+      "2",
+      "10",
+    ]);
+    expect(
+      sorted.cells
+        .filter((cell) => cell.role === "value")
+        .map((cell) => ({
+          row: cell.coordinates.row.map((member) => member.value),
+          column: cell.coordinates.column.map((member) => member.value),
+        })),
+    ).toEqual([
+      { row: ["North", "B"], column: ["2"] },
+      { row: ["North", "B"], column: ["10"] },
+      { row: ["North", "A"], column: ["2"] },
+      { row: ["North", "A"], column: ["10"] },
+      { row: ["South", "B"], column: ["2"] },
+      { row: ["South", "B"], column: ["10"] },
+      { row: ["South", "A"], column: ["2"] },
+      { row: ["South", "A"], column: ["10"] },
+    ]);
+  });
+
+  it("sorts nested siblings by the selected aggregate in each semantic parent scope", () => {
+    const valueFields: readonly PivotSourceField[] = [
+      { id: "region", name: "Region" },
+      { id: "city", name: "City" },
+      { id: "sales", name: "Sales" },
+      { id: "units", name: "Units" },
+    ];
+    const averageUnits: PivotMeasure = {
+      id: "units-average",
+      sourceFieldId: "units",
+      caption: "Average of Units",
+      summarizeBy: "average",
+    };
+    const records: readonly PivotRecord[] = [
+      { region: "North", city: "Alpha", sales: numeric(5), units: numeric(100) },
+      { region: "North", city: "Beta", sales: numeric(10), units: numeric(0) },
+      { region: "North", city: "Beta", sales: numeric(10), units: numeric(0) },
+      { region: "North", city: "Beta", sales: numeric(10), units: numeric(0) },
+      { region: "South", city: "Gamma", sales: numeric(10), units: numeric(30) },
+      { region: "South", city: "Gamma", sales: numeric(10), units: numeric(30) },
+      { region: "South", city: "Delta", sales: numeric(50), units: numeric(30) },
+    ];
+
+    const result = computePivotResult({
+      fields: valueFields,
+      records,
+      definition: {
+        rowFieldIds: ["region", "city"],
+        columnFieldIds: [],
+        filters: [],
+        measures: [sumMeasure, averageUnits],
+        sort: [
+          {
+            fieldId: "region",
+            direction: "descending",
+            by: { kind: "value", measureId: averageUnits.id },
+          },
+          {
+            fieldId: "city",
+            direction: "descending",
+            by: { kind: "value", measureId: sumMeasure.id },
+          },
+        ],
+      },
+    });
+
+    expect(result.rowTree.map((region) => ({
+      value: region.value,
+      cities: region.children.map((city) => city.value),
+    }))).toEqual([
+      { value: "South", cities: ["Delta", "Gamma"] },
+      { value: "North", cities: ["Beta", "Alpha"] },
+    ]);
+  });
+
+  it("sorts nested column siblings by aggregate value within each parent", () => {
+    const columnFields: readonly PivotSourceField[] = [
+      { id: "region", name: "Region" },
+      { id: "category", name: "Category" },
+      { id: "product", name: "Product" },
+      { id: "sales", name: "Sales" },
+    ];
+    const result = computePivotResult({
+      fields: columnFields,
+      records: [
+        { region: "All", category: "Hardware", product: "X", sales: numeric(25) },
+        { region: "All", category: "Hardware", product: "Y", sales: numeric(5) },
+        { region: "All", category: "Software", product: "A", sales: numeric(10) },
+        { region: "All", category: "Software", product: "B", sales: numeric(30) },
+      ],
+      definition: {
+        rowFieldIds: ["region"],
+        columnFieldIds: ["category", "product"],
+        filters: [],
+        measures: [sumMeasure],
+        sort: [
+          {
+            fieldId: "category",
+            direction: "descending",
+            by: { kind: "value", measureId: sumMeasure.id },
+          },
+          {
+            fieldId: "product",
+            direction: "ascending",
+            by: { kind: "value", measureId: sumMeasure.id },
+          },
+        ],
+      },
+    });
+
+    expect(result.columnTree.map((category) => ({
+      value: category.value,
+      products: category.children.map((product) => product.value),
+    }))).toEqual([
+      { value: "Software", products: ["A", "B"] },
+      { value: "Hardware", products: ["Y", "X"] },
+    ]);
+  });
+
+  it("applies item filters before value sorting", () => {
+    const filteredFields: readonly PivotSourceField[] = [
+      ...fields,
+      { id: "channel", name: "Channel" },
+    ];
+    const result = computePivotResult({
+      fields: filteredFields,
+      records: [
+        { region: "South", channel: "Retail", sales: numeric(100) },
+        { region: "South", channel: "Online", sales: numeric(1) },
+        { region: "North", channel: "Online", sales: numeric(10) },
+      ],
+      definition: {
+        rowFieldIds: ["region"],
+        columnFieldIds: [],
+        filters: [{
+          id: "online-only",
+          kind: "items",
+          fieldId: "channel",
+          mode: "include",
+          items: ["Online"],
+        }],
+        measures: [sumMeasure],
+        sort: [{
+          fieldId: "region",
+          direction: "descending",
+          by: { kind: "value", measureId: sumMeasure.id },
+        }],
+      },
+    });
+
+    expect(result.rowTree.map((member) => member.value)).toEqual([
+      "North",
+      "South",
+    ]);
+  });
+
   it("ignores nonnumeric measure values without treating them as zero records", () => {
     const records: readonly PivotRecord[] = [
       { region: "North", product: "A", sales: numeric(2) },
@@ -841,6 +1091,43 @@ describe("pivot aggregation kernel", () => {
       },
     })).toThrowError(expect.objectContaining({
       code: "duplicateFilter",
+    }));
+
+    expect(() => computePivotResult({
+      fields,
+      records: [],
+      definition: {
+        ...definition,
+        sort: [
+          {
+            fieldId: "region",
+            direction: "ascending",
+            by: { kind: "label" },
+          },
+          {
+            fieldId: "region",
+            direction: "descending",
+            by: { kind: "value", measureId: sumMeasure.id },
+          },
+        ],
+      },
+    })).toThrowError(expect.objectContaining({
+      code: "duplicateSort",
+    }));
+
+    expect(() => computePivotResult({
+      fields,
+      records: [],
+      definition: {
+        ...definition,
+        sort: [{
+          fieldId: "product",
+          direction: "ascending",
+          by: { kind: "value", measureId: "missing" },
+        }],
+      },
+    })).toThrowError(expect.objectContaining({
+      code: "unknownMeasure",
     }));
   });
 });

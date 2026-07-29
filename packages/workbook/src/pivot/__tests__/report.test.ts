@@ -1138,7 +1138,14 @@ describe("durable PivotTable lifecycle", () => {
       name: "Durable Sales",
       sourceId,
       ...destination(sheetId),
-      definition: salesDefinition(),
+      definition: {
+        ...salesDefinition(),
+        sort: [{
+          fieldId: regionFieldId,
+          direction: "descending",
+          by: { kind: "label" },
+        }],
+      },
     });
     if (!created.ok) throw new Error("Expected PivotTable creation to succeed");
     engine.setCellInput(sheetId, 1, 1, "15");
@@ -1154,6 +1161,13 @@ describe("durable PivotTable lifecycle", () => {
       sheetId,
       anchor: { row: 5, col: 0 },
       resultRevision: 2,
+      definition: {
+        sort: [{
+          fieldId: regionFieldId,
+          direction: "descending",
+          by: { kind: "label" },
+        }],
+      },
     });
 
     const restored = createWorkbook(persistence);
@@ -1175,6 +1189,11 @@ describe("durable PivotTable lifecycle", () => {
       },
     });
     expect(grandTotal(restored.getPivotTableResultState("Durable Sales"))).toBe(35);
+    expect(
+      restored
+        .getPivotTableResultState("Durable Sales")
+        ?.result?.rowTree.map((member) => member.value),
+    ).toEqual(["South", "North"]);
     expect(numericValue(restored.getCellData(sheetId, 10, 0)?.value)).toBe(35);
     expect(restored.getState().sheets[sheetId]?.cells["8,1"]).toBeUndefined();
 

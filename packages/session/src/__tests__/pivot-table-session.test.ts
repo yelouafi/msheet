@@ -917,6 +917,161 @@ describe("PivotTableSessionFacet", () => {
     ).toEqual({ ok: false, code: "minimumMeasure" });
   });
 
+  it("sorts axis fields by labels or selected measures through undoable commands", () => {
+    const created = session.pivotTables.createFromSelection();
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+    const destinationSheetId = created.pivotTable.sheetId;
+
+    let model = session.pivotTables.getFieldListReadModel()!;
+    let region = model.areas.rows[0]!;
+    expect(region.sortOptionId).toBe("none");
+    expect(region.sortOptions?.map((option) => option.id)).toEqual([
+      "none",
+      "label:ascending",
+      "label:descending",
+      "value:pivot-source-1:measure:1:descending",
+      "value:pivot-source-1:measure:1:ascending",
+      "value:pivot-source-1:measure:2:descending",
+      "value:pivot-source-1:measure:2:ascending",
+    ]);
+    expect(region.sortOptions?.find(
+      (option) => option.id === "value:pivot-source-1:measure:2:descending",
+    )).toMatchObject({
+      kind: "value",
+      direction: "descending",
+      measureCaption: "Sum of Sales",
+      measureId: "pivot-source-1:measure:2",
+    });
+
+    const labelDescending = region.sortOptions!.find(
+      (option) => option.id === "label:descending",
+    )!.command;
+    expect(session.pivotTables.dispatchFieldCommand(labelDescending))
+      .toMatchObject({ ok: true, changed: true });
+    expect(engine.getPivotTable(created.pivotTable.id)?.definition.sort)
+      .toEqual([{
+        fieldId: region.fieldId,
+        direction: "descending",
+        by: { kind: "label" },
+      }]);
+    expect(cellValue(engine, destinationSheetId, 1, 0)).toBe("West");
+    expect(cellValue(engine, destinationSheetId, 2, 0)).toBe("East");
+    expect(session.getState().undoStack).toHaveLength(2);
+
+    expect(session.pivotTables.dispatchFieldCommand(labelDescending))
+      .toMatchObject({ ok: true, changed: false });
+    expect(session.getState().undoStack).toHaveLength(2);
+
+    model = session.pivotTables.getFieldListReadModel()!;
+    region = model.areas.rows[0]!;
+    expect(region.sortOptionId).toBe("label:descending");
+    const salesAscending = region.sortOptions!.find(
+      (option) => (
+        option.kind === "value"
+        && option.measureCaption === "Sum of Sales"
+        && option.direction === "ascending"
+      ),
+    )!.command;
+    expect(session.pivotTables.dispatchFieldCommand(salesAscending))
+      .toMatchObject({ ok: true, changed: true });
+    expect(engine.getPivotTable(created.pivotTable.id)?.definition.sort)
+      .toEqual([{
+        fieldId: region.fieldId,
+        direction: "ascending",
+        by: {
+          kind: "value",
+          measureId: "pivot-source-1:measure:2",
+        },
+      }]);
+    expect(cellValue(engine, destinationSheetId, 1, 0)).toBe("East");
+    expect(cellValue(engine, destinationSheetId, 2, 0)).toBe("West");
+
+    session.undo();
+    expect(engine.getPivotTable(created.pivotTable.id)?.definition.sort)
+      .toEqual([{
+        fieldId: region.fieldId,
+        direction: "descending",
+        by: { kind: "label" },
+      }]);
+    expect(cellValue(engine, destinationSheetId, 1, 0)).toBe("West");
+    session.redo();
+    expect(engine.getPivotTable(created.pivotTable.id)?.definition.sort)
+      .toEqual([{
+        fieldId: region.fieldId,
+        direction: "ascending",
+        by: {
+          kind: "value",
+          measureId: "pivot-source-1:measure:2",
+        },
+      }]);
+
+    model = session.pivotTables.getFieldListReadModel()!;
+    region = model.areas.rows[0]!;
+    expect(region.sortOptionId)
+      .toBe("value:pivot-source-1:measure:2:ascending");
+    expect(session.pivotTables.dispatchFieldCommand(
+      region.sortOptions!.find((option) => option.kind === "none")!.command,
+    )).toMatchObject({ ok: true, changed: true });
+    expect(engine.getPivotTable(created.pivotTable.id)?.definition.sort)
+      .toEqual([]);
+
+    expect(session.pivotTables.dispatchFieldCommand({
+      kind: "setPivotTableFieldSort",
+      pivotTableId: created.pivotTable.id,
+      fieldId: "pivot-source-1:field:2",
+      direction: "ascending",
+      by: { kind: "label" },
+    })).toEqual({ ok: false, code: "invalidSort" });
+    expect(session.pivotTables.dispatchFieldCommand({
+      kind: "setPivotTableFieldSort",
+      pivotTableId: created.pivotTable.id,
+      fieldId: region.fieldId,
+      direction: "descending",
+      by: { kind: "value", measureId: "missing" },
+    })).toEqual({ ok: false, code: "invalidSort" });
+  });
+
+  it("removes sort rules whose axis field or selected measure is removed", () => {
+    const created = session.pivotTables.createFromSelection();
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+
+    let model = session.pivotTables.getFieldListReadModel()!;
+    let region = model.areas.rows[0]!;
+    const salesSort = region.sortOptions!.find(
+      (option) => option.measureCaption === "Sum of Sales",
+    )!.command;
+    expect(session.pivotTables.dispatchFieldCommand(salesSort))
+      .toMatchObject({ ok: true, changed: true });
+
+    model = session.pivotTables.getFieldListReadModel()!;
+    const salesMeasure = model.areas.values.find(
+      (item) => item.label === "Sum of Sales",
+    )!;
+    expect(session.pivotTables.dispatchFieldCommand(salesMeasure.removeCommand))
+      .toMatchObject({ ok: true, changed: true });
+    expect(engine.getPivotTable(created.pivotTable.id)?.definition.sort)
+      .toEqual([]);
+
+    model = session.pivotTables.getFieldListReadModel()!;
+    region = model.areas.rows[0]!;
+    const labelSort = region.sortOptions!.find(
+      (option) => option.id === "label:ascending",
+    )!.command;
+    expect(session.pivotTables.dispatchFieldCommand(labelSort))
+      .toMatchObject({ ok: true, changed: true });
+    model = session.pivotTables.getFieldListReadModel()!;
+    region = model.areas.rows[0]!;
+    const moveToFilters = region.moveCommands.find(
+      (option) => option.area === "filters",
+    )!.command;
+    expect(session.pivotTables.dispatchFieldCommand(moveToFilters))
+      .toMatchObject({ ok: true, changed: true });
+    expect(engine.getPivotTable(created.pivotTable.id)?.definition.sort)
+      .toEqual([]);
+  });
+
   it("places added and moved fields at exact drop indexes in one history step", () => {
     const created = session.pivotTables.createFromSelection();
     expect(created.ok).toBe(true);

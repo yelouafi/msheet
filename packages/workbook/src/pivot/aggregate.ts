@@ -1,3 +1,4 @@
+import { isError } from "@msheet/core/errors";
 import {
   isNumericValue,
   numberBackend,
@@ -21,6 +22,8 @@ import {
   type PivotResult,
   type PivotResultCell,
   type PivotResultValueRole,
+  type PivotSortDirection,
+  type PivotSortRule,
   type PivotSourceField,
 } from "./types";
 
@@ -73,21 +76,22 @@ export function computePivotResult(input: ComputePivotResultInput): PivotResult 
 
   const numericBackend = input.numericBackend ?? numberBackend;
   const filters = compilePivotFilters(input.definition.filters, numericBackend);
+  const sortRuleByFieldId = new Map(
+    (input.definition.sort ?? []).map((rule) => [rule.fieldId, rule]),
+  );
+  const valueSortMeasureIdByFieldId = new Map(
+    [...sortRuleByFieldId.values()].flatMap((rule) => (
+      rule.by.kind === "value"
+        ? [[rule.fieldId, rule.by.measureId] as const]
+        : []
+    )),
+  );
   const rowTreeBuilder = createAxisTreeBuilder();
   const columnTreeBuilder = createAxisTreeBuilder();
-  const rowLeafPaths = new Map<string, readonly PivotMemberReference[]>();
-  const columnLeafPaths = new Map<string, readonly PivotMemberReference[]>();
   const accumulators = new Map<string, PivotAccumulator>();
   const hasRowFields = input.definition.rowFieldIds.length > 0;
   const hasColumnFields = input.definition.columnFieldIds.length > 0;
   let includedRecordCount = 0;
-
-  if (!hasRowFields) {
-    rowLeafPaths.set(createPathKey(EMPTY_MEMBER_PATH), EMPTY_MEMBER_PATH);
-  }
-  if (!hasColumnFields) {
-    columnLeafPaths.set(createPathKey(EMPTY_MEMBER_PATH), EMPTY_MEMBER_PATH);
-  }
 
   for (const record of input.records) {
     if (!recordMatchesFilters(record, filters, numericBackend)) continue;
@@ -105,9 +109,6 @@ export function computePivotResult(input: ComputePivotResultInput): PivotResult 
       record,
       numericBackend,
     );
-
-    rowLeafPaths.set(createPathKey(rowPath), rowPath);
-    columnLeafPaths.set(createPathKey(columnPath), columnPath);
 
     const rowScopes = hasRowFields
       ? [rowPath, EMPTY_MEMBER_PATH]
@@ -130,11 +131,82 @@ export function computePivotResult(input: ComputePivotResultInput): PivotResult 
           );
         }
       }
+
+      if (valueSortMeasureIdByFieldId.size > 0) {
+        for (const rowPrefix of getProperPathPrefixes(rowPath)) {
+          const fieldId = rowPrefix[rowPrefix.length - 1]?.fieldId;
+          if (
+            !fieldId
+            || valueSortMeasureIdByFieldId.get(fieldId) !== measure.id
+          ) {
+            continue;
+          }
+          addToAccumulator(
+            accumulators,
+            rowPrefix,
+            EMPTY_MEMBER_PATH,
+            measure.id,
+            value,
+            numericBackend,
+          );
+        }
+        for (const columnPrefix of getProperPathPrefixes(columnPath)) {
+          const fieldId = columnPrefix[columnPrefix.length - 1]?.fieldId;
+          if (
+            !fieldId
+            || valueSortMeasureIdByFieldId.get(fieldId) !== measure.id
+          ) {
+            continue;
+          }
+          addToAccumulator(
+            accumulators,
+            EMPTY_MEMBER_PATH,
+            columnPrefix,
+            measure.id,
+            value,
+            numericBackend,
+          );
+        }
+      }
     }
   }
 
-  const orderedRowPaths = [...rowLeafPaths.values()];
-  const orderedColumnPaths = [...columnLeafPaths.values()];
+  if (sortRuleByFieldId.size > 0) {
+    const measureById = new Map(
+      input.definition.measures.map((measure) => [measure.id, measure]),
+    );
+    const collator = new Intl.Collator(input.locale, {
+      numeric: true,
+      sensitivity: "base",
+    });
+    sortPivotAxisTree(
+      rowTreeBuilder.roots,
+      EMPTY_MEMBER_PATH,
+      "row",
+      sortRuleByFieldId,
+      measureById,
+      accumulators,
+      numericBackend,
+      collator,
+    );
+    sortPivotAxisTree(
+      columnTreeBuilder.roots,
+      EMPTY_MEMBER_PATH,
+      "column",
+      sortRuleByFieldId,
+      measureById,
+      accumulators,
+      numericBackend,
+      collator,
+    );
+  }
+
+  const orderedRowPaths = hasRowFields
+    ? flattenMutableLeafPaths(rowTreeBuilder.roots)
+    : [EMPTY_MEMBER_PATH];
+  const orderedColumnPaths = hasColumnFields
+    ? flattenMutableLeafPaths(columnTreeBuilder.roots)
+    : [EMPTY_MEMBER_PATH];
   const cells: PivotResultCell[] = [];
   const baseRole: PivotResultValueRole = hasRowFields || hasColumnFields
     ? "value"
@@ -311,6 +383,46 @@ function validateDefinition(
       );
     }
   }
+
+  const sortFieldIds = new Set<string>();
+  for (const rule of definition.sort ?? []) {
+    if (sortFieldIds.has(rule.fieldId)) {
+      throw new PivotComputationError(
+        "duplicateSort",
+        `Pivot sort field "${rule.fieldId}" is used more than once.`,
+      );
+    }
+    sortFieldIds.add(rule.fieldId);
+
+    if (!axisFieldIds.has(rule.fieldId)) {
+      throw new PivotComputationError(
+        "unknownField",
+        `Pivot sort field "${rule.fieldId}" is not placed on an axis.`,
+      );
+    }
+    if (
+      rule.direction !== "ascending"
+      && rule.direction !== "descending"
+    ) {
+      throw new PivotComputationError(
+        "unsupportedSort",
+        `Pivot sort field "${rule.fieldId}" has an unsupported direction.`,
+      );
+    }
+    if (rule.by.kind === "label") continue;
+    if (rule.by.kind !== "value") {
+      throw new PivotComputationError(
+        "unsupportedSort",
+        `Pivot sort field "${rule.fieldId}" has an unsupported sort definition.`,
+      );
+    }
+    if (!measureIds.has(rule.by.measureId)) {
+      throw new PivotComputationError(
+        "unknownMeasure",
+        `Pivot sort measure "${rule.by.measureId}" does not exist.`,
+      );
+    }
+  }
 }
 
 function compilePivotFilters(
@@ -411,10 +523,6 @@ function createMemberId(parts: readonly PivotMemberIdentityPart[]): PivotMemberI
     `${fieldId.length}:${fieldId}${itemKey.length}:${itemKey}`
   )).join("|");
   return `pivot-member:${identity}`;
-}
-
-function createPathKey(path: readonly PivotMemberReference[]): string {
-  return JSON.stringify(path.map((member) => member.memberId));
 }
 
 function createAccumulatorKey(
@@ -563,6 +671,190 @@ function finalizeMemberTree(
     recordCount: node.recordCount,
     children: finalizeMemberTree(node.children),
   }));
+}
+
+function getProperPathPrefixes(
+  path: readonly PivotMemberReference[],
+): readonly (readonly PivotMemberReference[])[] {
+  const prefixes: PivotMemberReference[][] = [];
+  for (let length = 1; length < path.length; length += 1) {
+    prefixes.push(path.slice(0, length).map(cloneMemberReference));
+  }
+  return prefixes;
+}
+
+function flattenMutableLeafPaths(
+  nodes: readonly MutablePivotMemberNode[],
+  parentPath: readonly PivotMemberReference[] = EMPTY_MEMBER_PATH,
+): readonly (readonly PivotMemberReference[])[] {
+  return nodes.flatMap((node) => {
+    const path = [
+      ...parentPath,
+      {
+        fieldId: node.fieldId,
+        memberId: node.id,
+        value: node.value,
+      },
+    ];
+    return node.children.length > 0
+      ? flattenMutableLeafPaths(node.children, path)
+      : [path];
+  });
+}
+
+function sortPivotAxisTree(
+  nodes: MutablePivotMemberNode[],
+  parentPath: readonly PivotMemberReference[],
+  axis: "row" | "column",
+  sortRuleByFieldId: ReadonlyMap<string, PivotSortRule>,
+  measureById: ReadonlyMap<string, PivotMeasure>,
+  accumulators: ReadonlyMap<string, PivotAccumulator>,
+  numericBackend: NumericBackend,
+  collator: Intl.Collator,
+): void {
+  const rule = nodes[0]
+    ? sortRuleByFieldId.get(nodes[0].fieldId)
+    : undefined;
+  if (rule) {
+    const measure = rule.by.kind === "value"
+      ? measureById.get(rule.by.measureId)
+      : undefined;
+    const originalIndex = new Map(
+      nodes.map((node, index) => [node.id, index]),
+    );
+    nodes.sort((left, right) => {
+      const comparison = comparePivotMembers(
+        left,
+        right,
+        parentPath,
+        axis,
+        rule,
+        measure,
+        accumulators,
+        numericBackend,
+        collator,
+      );
+      return comparison !== 0
+        ? comparison
+        : (originalIndex.get(left.id) ?? 0) - (originalIndex.get(right.id) ?? 0);
+    });
+  }
+
+  for (const node of nodes) {
+    sortPivotAxisTree(
+      node.children,
+      [
+        ...parentPath,
+        {
+          fieldId: node.fieldId,
+          memberId: node.id,
+          value: node.value,
+        },
+      ],
+      axis,
+      sortRuleByFieldId,
+      measureById,
+      accumulators,
+      numericBackend,
+      collator,
+    );
+  }
+}
+
+function comparePivotMembers(
+  left: MutablePivotMemberNode,
+  right: MutablePivotMemberNode,
+  parentPath: readonly PivotMemberReference[],
+  axis: "row" | "column",
+  rule: PivotSortRule,
+  measure: PivotMeasure | undefined,
+  accumulators: ReadonlyMap<string, PivotAccumulator>,
+  numericBackend: NumericBackend,
+  collator: Intl.Collator,
+): number {
+  if (rule.by.kind === "label") {
+    return comparePivotSortValues(
+      left.value,
+      right.value,
+      rule.direction,
+      numericBackend,
+      collator,
+    );
+  }
+  if (!measure) return 0;
+
+  const leftPath = [
+    ...parentPath,
+    { fieldId: left.fieldId, memberId: left.id, value: left.value },
+  ];
+  const rightPath = [
+    ...parentPath,
+    { fieldId: right.fieldId, memberId: right.id, value: right.value },
+  ];
+  const leftAccumulator = accumulators.get(createAccumulatorKey(
+    axis === "row" ? leftPath : EMPTY_MEMBER_PATH,
+    axis === "column" ? leftPath : EMPTY_MEMBER_PATH,
+    measure.id,
+  ));
+  const rightAccumulator = accumulators.get(createAccumulatorKey(
+    axis === "row" ? rightPath : EMPTY_MEMBER_PATH,
+    axis === "column" ? rightPath : EMPTY_MEMBER_PATH,
+    measure.id,
+  ));
+  return comparePivotSortValues(
+    finalizeAggregateValue(
+      leftAccumulator,
+      measure.summarizeBy,
+      numericBackend,
+    ),
+    finalizeAggregateValue(
+      rightAccumulator,
+      measure.summarizeBy,
+      numericBackend,
+    ),
+    rule.direction,
+    numericBackend,
+    collator,
+  );
+}
+
+function comparePivotSortValues(
+  left: CellValue,
+  right: CellValue,
+  direction: PivotSortDirection,
+  numericBackend: NumericBackend,
+  collator: Intl.Collator,
+): number {
+  const leftBlank = left === null || left === "";
+  const rightBlank = right === null || right === "";
+  if (leftBlank || rightBlank) {
+    if (leftBlank && rightBlank) return 0;
+    return leftBlank ? 1 : -1;
+  }
+
+  const leftRank = getPivotSortValueRank(left);
+  const rightRank = getPivotSortValueRank(right);
+  if (leftRank !== rightRank) return leftRank - rightRank;
+
+  let comparison = 0;
+  if (typeof left === "boolean" && typeof right === "boolean") {
+    comparison = Number(left) - Number(right);
+  } else if (isNumericValue(left) && isNumericValue(right)) {
+    comparison = numericBackend.compare(left, right);
+  } else if (isError(left) && isError(right)) {
+    comparison = collator.compare(left.toString(), right.toString());
+  } else {
+    comparison = collator.compare(String(left), String(right));
+  }
+  return direction === "ascending" ? comparison : -comparison;
+}
+
+function getPivotSortValueRank(value: CellValue): number {
+  if (isNumericValue(value)) return 0;
+  if (typeof value === "string") return 1;
+  if (typeof value === "boolean") return 2;
+  if (isError(value)) return 3;
+  return 4;
 }
 
 function readRecordValue(record: PivotRecord, fieldId: PivotFieldId): CellValue {

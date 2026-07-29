@@ -170,6 +170,12 @@ export type UiMessageKey =
   | "pivotTable.aggregation.average"
   | "pivotTable.aggregation.min"
   | "pivotTable.aggregation.max"
+  | "pivotTable.sortField"
+  | "pivotTable.sort.none"
+  | "pivotTable.sort.labelAscending"
+  | "pivotTable.sort.labelDescending"
+  | "pivotTable.sort.valueAscending"
+  | "pivotTable.sort.valueDescending"
   | "pivotTable.filterField"
   | "pivotTable.filterTitle"
   | "pivotTable.filterSearch"
@@ -995,6 +1001,12 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "pivotTable.aggregation.average": "Average",
     "pivotTable.aggregation.min": "Minimum",
     "pivotTable.aggregation.max": "Maximum",
+    "pivotTable.sortField": "Sort {{label}}",
+    "pivotTable.sort.none": "Source order",
+    "pivotTable.sort.labelAscending": "Label — ascending",
+    "pivotTable.sort.labelDescending": "Label — descending",
+    "pivotTable.sort.valueAscending": "{{measure}} — smallest to largest",
+    "pivotTable.sort.valueDescending": "{{measure}} — largest to smallest",
     "pivotTable.filterField": "Filter {{label}}",
     "pivotTable.filterTitle": "Filter {{label}}",
     "pivotTable.filterSearch": "Search {{label}} values",
@@ -1817,6 +1829,12 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "pivotTable.aggregation.average": "Moyenne",
     "pivotTable.aggregation.min": "Minimum",
     "pivotTable.aggregation.max": "Maximum",
+    "pivotTable.sortField": "Trier {{label}}",
+    "pivotTable.sort.none": "Ordre de la source",
+    "pivotTable.sort.labelAscending": "Libellé — croissant",
+    "pivotTable.sort.labelDescending": "Libellé — décroissant",
+    "pivotTable.sort.valueAscending": "{{measure}} — du plus petit au plus grand",
+    "pivotTable.sort.valueDescending": "{{measure}} — du plus grand au plus petit",
     "pivotTable.filterField": "Filtrer {{label}}",
     "pivotTable.filterTitle": "Filtrer {{label}}",
     "pivotTable.filterSearch": "Rechercher dans les valeurs de {{label}}",

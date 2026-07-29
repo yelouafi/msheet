@@ -209,6 +209,7 @@ export type {
   SpreadsheetPasteSpecialMode,
   SpreadsheetPivotTableAggregationCommandOption,
   SpreadsheetPivotTableAreaCommandOption,
+  SpreadsheetPivotTableSortCommandOption,
   SpreadsheetPivotTableCommand,
   SpreadsheetPivotTableCommandErrorCode,
   SpreadsheetPivotTableCommandResult,

@@ -61,6 +61,7 @@ export interface PivotTableOrchestratorHost {
   ): void;
   resolveSource(source: PivotSource): ResolvedPivotSource;
   getFormulaGraph(): ReadonlyMap<string, ReadonlySet<string>>;
+  getLocale(): string | undefined;
   notifyRuntimeChange(): void;
   numericBackend: NumericBackend;
 }
@@ -1009,6 +1010,7 @@ export class PivotTableOrchestrator {
       fields: resolvedSource.fields,
       records: resolvedSource.records,
       definition,
+      locale: this.host.getLocale(),
       numericBackend: this.host.numericBackend,
     });
     const layout = computePivotTabularLayout({

@@ -663,6 +663,7 @@ export class SpreadsheetEngine {
       },
       resolveSource: (source) => this.resolvePivotSource(source),
       getFormulaGraph: () => this.formulaRecalcPlan.graph,
+      getLocale: () => this.locale,
       notifyRuntimeChange: () => this.notify(),
       numericBackend: this.numericBackend,
     });

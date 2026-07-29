@@ -73,6 +73,9 @@ export {
   type PivotResultCell,
   type PivotResultValueRole,
   type PivotSemanticCoordinates,
+  type PivotSortBy,
+  type PivotSortDirection,
+  type PivotSortRule,
   type PivotSourceField,
   type PivotSourceFieldKind,
 } from "./types";

@@ -70,6 +70,7 @@ export type {
   SpreadsheetCreatePivotTableResult,
   SpreadsheetPivotTableAggregationCommandOption,
   SpreadsheetPivotTableAreaCommandOption,
+  SpreadsheetPivotTableSortCommandOption,
   SpreadsheetPivotTableCommand,
   SpreadsheetPivotTableCommandErrorCode,
   SpreadsheetPivotTableCommandResult,

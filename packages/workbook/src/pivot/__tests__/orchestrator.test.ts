@@ -25,6 +25,7 @@ function createOrchestrator(): PivotTableOrchestrator {
       throw new Error("Source resolution is not used by this test.");
     },
     getFormulaGraph: () => new Map(),
+    getLocale: () => "en-US",
     notifyRuntimeChange: () => {},
     numericBackend: numberBackend,
   };

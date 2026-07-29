@@ -26,6 +26,9 @@ import {
   type PivotGeneratedCellMatch,
   type PivotMeasure,
   type PivotRefreshError,
+  type PivotSortBy,
+  type PivotSortDirection,
+  type PivotSortRule,
   type PivotSource,
   type PivotSourceFieldKind,
   type ResolvedPivotSource,
@@ -145,6 +148,15 @@ export interface SpreadsheetPivotTableAggregationCommandOption {
   command: SpreadsheetPivotTableFieldCommand;
 }
 
+export interface SpreadsheetPivotTableSortCommandOption {
+  id: string;
+  kind: "none" | PivotSortBy["kind"];
+  direction?: PivotSortDirection;
+  measureCaption?: string;
+  measureId?: string;
+  command: SpreadsheetPivotTableFieldCommand;
+}
+
 export interface SpreadsheetPivotTableFieldAreaItemReadModel {
   id: string;
   fieldId: string;
@@ -156,6 +168,8 @@ export interface SpreadsheetPivotTableFieldAreaItemReadModel {
   moveUpCommand?: SpreadsheetPivotTableFieldCommand;
   moveDownCommand?: SpreadsheetPivotTableFieldCommand;
   aggregationCommands?: readonly SpreadsheetPivotTableAggregationCommandOption[];
+  sortOptionId?: string;
+  sortOptions?: readonly SpreadsheetPivotTableSortCommandOption[];
   captionCommand?: Extract<
     SpreadsheetPivotTableFieldCommand,
     { kind: "setPivotTableMeasureCaption" }
@@ -291,6 +305,18 @@ export type SpreadsheetPivotTableFieldCommand =
       kind: "clearPivotTableFilter";
       pivotTableId: string;
       filterId: string;
+    }
+  | {
+      kind: "setPivotTableFieldSort";
+      pivotTableId: string;
+      fieldId: string;
+      direction: PivotSortDirection;
+      by: PivotSortBy;
+    }
+  | {
+      kind: "clearPivotTableFieldSort";
+      pivotTableId: string;
+      fieldId: string;
     };
 
 export type SpreadsheetPivotTableFieldCommandErrorCode =
@@ -303,6 +329,7 @@ export type SpreadsheetPivotTableFieldCommandErrorCode =
   | "minimumMeasure"
   | "invalidCaption"
   | "invalidFilterSelection"
+  | "invalidSort"
   | "updateFailed";
 
 export type SpreadsheetPivotTableFieldCommandResult =
@@ -1123,6 +1150,12 @@ export function isSpreadsheetPivotTableFieldCommand(
         );
     case "clearPivotTableFilter":
       return typeof candidate.filterId === "string";
+    case "setPivotTableFieldSort":
+      return typeof candidate.fieldId === "string"
+        && isPivotSortDirection(candidate.direction)
+        && isPivotSortBy(candidate.by);
+    case "clearPivotTableFieldSort":
+      return typeof candidate.fieldId === "string";
     default:
       return false;
   }
@@ -1133,6 +1166,7 @@ interface MutablePivotDefinition {
   columnFieldIds: string[];
   filters: PivotFilter[];
   measures: PivotMeasure[];
+  sort: PivotSortRule[];
 }
 
 type PivotFieldCommandTransformation =
@@ -1235,6 +1269,7 @@ function applyPivotTableFieldCommand(
         command.toArea,
         command.toIndex,
       );
+      prunePivotSortRules(definition);
       return { ok: true, changed: true, definition };
     }
     case "removePivotTableField": {
@@ -1248,6 +1283,7 @@ function applyPivotTableFieldCommand(
         return { ok: false, code: "minimumMeasure" };
       }
       removeFieldAreaItem(definition, command.area, location.index);
+      prunePivotSortRules(definition);
       return { ok: true, changed: true, definition };
     }
     case "reorderPivotTableField": {
@@ -1374,6 +1410,51 @@ function applyPivotTableFieldCommand(
       };
       return { ok: true, changed: true, definition };
     }
+    case "setPivotTableFieldSort": {
+      if (
+        !definition.rowFieldIds.includes(command.fieldId)
+        && !definition.columnFieldIds.includes(command.fieldId)
+      ) {
+        return { ok: false, code: "invalidSort" };
+      }
+      if (command.by.kind === "value") {
+        const measureId = command.by.measureId;
+        if (!definition.measures.some((measure) => measure.id === measureId)) {
+          return { ok: false, code: "invalidSort" };
+        }
+      }
+
+      const nextRule: PivotSortRule = {
+        fieldId: command.fieldId,
+        direction: command.direction,
+        by: { ...command.by },
+      };
+      const sortIndex = definition.sort.findIndex(
+        (rule) => rule.fieldId === command.fieldId,
+      );
+      const currentRule = sortIndex >= 0
+        ? definition.sort[sortIndex]
+        : undefined;
+      if (currentRule && arePivotSortRulesEqual(currentRule, nextRule)) {
+        return { ok: true, changed: false, definition };
+      }
+      if (sortIndex >= 0) {
+        definition.sort[sortIndex] = nextRule;
+      } else {
+        definition.sort.push(nextRule);
+      }
+      return { ok: true, changed: true, definition };
+    }
+    case "clearPivotTableFieldSort": {
+      const sortIndex = definition.sort.findIndex(
+        (rule) => rule.fieldId === command.fieldId,
+      );
+      if (sortIndex < 0) {
+        return { ok: true, changed: false, definition };
+      }
+      definition.sort.splice(sortIndex, 1);
+      return { ok: true, changed: true, definition };
+    }
   }
 }
 
@@ -1388,6 +1469,10 @@ function createMutablePivotDefinition(
       items: [...filter.items],
     })),
     measures: definition.measures.map((measure) => ({ ...measure })),
+    sort: (definition.sort ?? []).map((rule) => ({
+      ...rule,
+      by: { ...rule.by },
+    })),
   };
 }
 
@@ -1650,6 +1735,13 @@ function createFieldAreaItemReadModel({
     kind,
     ...(aggregation ? { aggregation } : {}),
     ...(filter ? { filter } : {}),
+    ...(area === "rows" || area === "columns"
+      ? createPivotSortReadModelProperties(
+          pivotTable,
+          definition,
+          fieldId,
+        )
+      : {}),
     moveCommands,
     ...(canLeaveArea
       ? {
@@ -1703,6 +1795,110 @@ function createFieldAreaItemReadModel({
         }
       : {}),
   };
+}
+
+function createPivotSortReadModelProperties(
+  pivotTable: SpreadsheetPivotTable,
+  definition: PivotDefinition,
+  fieldId: string,
+): Pick<
+  SpreadsheetPivotTableFieldAreaItemReadModel,
+  "sortOptionId" | "sortOptions"
+> {
+  const currentRule = (definition.sort ?? []).find(
+    (rule) => rule.fieldId === fieldId,
+  );
+  const options: SpreadsheetPivotTableSortCommandOption[] = [{
+    id: "none",
+    kind: "none",
+    command: {
+      kind: "clearPivotTableFieldSort",
+      pivotTableId: pivotTable.id,
+      fieldId,
+    },
+  }];
+
+  for (const direction of ["ascending", "descending"] as const) {
+    options.push({
+      id: `label:${direction}`,
+      kind: "label",
+      direction,
+      command: {
+        kind: "setPivotTableFieldSort",
+        pivotTableId: pivotTable.id,
+        fieldId,
+        direction,
+        by: { kind: "label" },
+      },
+    });
+  }
+  for (const measure of definition.measures) {
+    for (const direction of ["descending", "ascending"] as const) {
+      options.push({
+        id: `value:${measure.id}:${direction}`,
+        kind: "value",
+        direction,
+        measureCaption: measure.caption,
+        measureId: measure.id,
+        command: {
+          kind: "setPivotTableFieldSort",
+          pivotTableId: pivotTable.id,
+          fieldId,
+          direction,
+          by: {
+            kind: "value",
+            measureId: measure.id,
+          },
+        },
+      });
+    }
+  }
+
+  return {
+    sortOptionId: currentRule
+      ? getPivotSortOptionId(currentRule)
+      : "none",
+    sortOptions: options,
+  };
+}
+
+function getPivotSortOptionId(rule: PivotSortRule): string {
+  return rule.by.kind === "label"
+    ? `label:${rule.direction}`
+    : `value:${rule.by.measureId}:${rule.direction}`;
+}
+
+function arePivotSortRulesEqual(
+  left: PivotSortRule,
+  right: PivotSortRule,
+): boolean {
+  return left.fieldId === right.fieldId
+    && left.direction === right.direction
+    && left.by.kind === right.by.kind
+    && (
+      left.by.kind === "label"
+      || (
+        right.by.kind === "value"
+        && left.by.measureId === right.by.measureId
+      )
+    );
+}
+
+function prunePivotSortRules(definition: MutablePivotDefinition): void {
+  const axisFieldIds = new Set([
+    ...definition.rowFieldIds,
+    ...definition.columnFieldIds,
+  ]);
+  const measureIds = new Set(
+    definition.measures.map((measure) => measure.id),
+  );
+  definition.sort = definition.sort.filter((rule) => (
+    axisFieldIds.has(rule.fieldId)
+    && (
+      rule.by.kind === "label"
+      || measureIds.has(rule.by.measureId)
+    )
+  ));
 }
 
 function setsEqual(
@@ -1785,6 +1981,21 @@ function isPivotAggregation(value: unknown): value is PivotAggregation {
     && PIVOT_AGGREGATIONS.includes(value as PivotAggregation);
 }
 
+function isPivotSortDirection(value: unknown): value is PivotSortDirection {
+  return value === "ascending" || value === "descending";
+}
+
+function isPivotSortBy(value: unknown): value is PivotSortBy {
+  if (!value || typeof value !== "object") return false;
+  const candidate = value as Record<string, unknown>;
+  return candidate.kind === "label"
+    || (
+      candidate.kind === "value"
+      && typeof candidate.measureId === "string"
+      && candidate.measureId.length > 0
+    );
+}
+
 function isOptionalPivotTableTargetIndex(value: unknown): boolean {
   return value === undefined
     || (
@@ -1818,6 +2029,7 @@ function createInitialDefinition(
       .map((field) => field.id),
     columnFieldIds: [],
     filters: [],
+    sort: [],
     measures: valueFields.map((field, index) => {
       const summarizeBy: PivotAggregation = field.isNumeric ? "sum" : "count";
       const prefix = field.isNumeric ? "Sum" : "Count";

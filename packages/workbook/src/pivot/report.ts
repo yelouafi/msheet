@@ -194,6 +194,10 @@ export function clonePivotDefinition(
       items: filter.items.map(clonePivotCellValue),
     })),
     measures: definition.measures.map((measure) => ({ ...measure })),
+    sort: (definition.sort ?? []).map((rule) => ({
+      ...rule,
+      by: { ...rule.by },
+    })),
   };
 }
 

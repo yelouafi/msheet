@@ -2263,6 +2263,40 @@ test("creates a PivotTable and exposes its field list in a real browser", async 
       "A1",
     );
 
+    await setSelectValueByTestId(
+      view,
+      "pivot-sort-pivot-source-1:field:1",
+      "label:descending",
+    );
+    await waitForExpression(
+      view,
+      `(async () => {
+        const runtime = await import('/src/store/spreadsheet-runtime.ts');
+        const binding = await import('/src/store/spreadsheet-session-runtime-binding.ts');
+        const engine = runtime.getSpreadsheetRuntime().engine;
+        const pivotTable = Object.values(engine.getPivotTables())[0];
+        const sheet = engine.getState().sheets[pivotTable?.sheetId ?? ''];
+        const model = binding.getSpreadsheetSessionRuntimeBinding()
+          .session.pivotTables.getFieldListReadModel();
+        return JSON.stringify({
+          firstMember: sheet && pivotTable
+            ? engine.getCellData(pivotTable.sheetId, 1, 0)?.value ?? null
+            : null,
+          sort: pivotTable?.definition.sort ?? [],
+          selected: model?.areas.rows[0]?.sortOptionId ?? '',
+        });
+      })()`,
+      JSON.stringify({
+        firstMember: "West",
+        sort: [{
+          fieldId: "pivot-source-1:field:1",
+          direction: "descending",
+          by: { kind: "label" },
+        }],
+        selected: "label:descending",
+      }),
+    );
+
     await pointerDragPivotField(
       view,
       "pivot-drag-item-pivot-source-1:field:1",

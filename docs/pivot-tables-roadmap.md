@@ -617,7 +617,20 @@ Exit criteria:
 
 ## Milestone 3: Everyday Excel Analysis
 
-Status: Not started
+Status: In progress
+
+Implemented in Slice 3A on 2026-07-29:
+
+- Added durable per-axis-field sort rules for label and aggregate-value order, with stable field and measure ids and explicit ascending or descending direction.
+- Applied item filters before value sorting and sorted every nested sibling group within its semantic parent scope.
+- Added lightweight row and column prefix aggregates so sorting outer hierarchy members by Sum, Count, Count Numbers, Average, Min, or Max uses the mathematically correct source-level aggregate.
+- Reused workbook locale and typed spreadsheet values for deterministic label comparison, kept blanks last, retained source order as the stable tie-breaker, and preserved member ids and semantic coordinates.
+- Persisted and cloned sort rules, rederived sorted results on reload, and kept definition updates on the existing atomic refresh and placement path.
+- Added session-owned sort command descriptors and read models, undo/redo integration, stale target validation, no-op suppression, and automatic cleanup when a sorted axis field or selected measure is removed.
+- Added localized field-panel sort controls that mechanically render session options for row and column fields.
+- Added focused workbook, session, DOM, and Bun.WebView coverage for label sorting, selected-measure value sorting, nested parent scopes, filtering stage order, persistence, undo/redo, and real-browser interaction.
+
+Item-selection filters, report-filter placement, search, select-all behavior, and direct grid filter invocation were completed in Milestone 2 Slices 2C, 2I, 2J, and 2K; Milestone 3 carries those deliverables forward rather than reimplementing them.
 
 Add the filtering, sorting, totals, and layout controls needed for ordinary PivotTable work.
 

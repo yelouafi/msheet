@@ -267,6 +267,40 @@ function FieldAreaItem({
         </select>
       ) : null}
 
+      {item.sortOptions ? (
+        <select
+          data-testid={`pivot-sort-${item.id}`}
+          value={item.sortOptionId}
+          aria-label={t("pivotTable.sortField", { label: item.label })}
+          className="h-6 w-full rounded border border-gray-200 bg-white px-1 text-[10px] text-gray-700 outline-none focus:border-blue-400"
+          onChange={(event) => {
+            const option = item.sortOptions?.find(
+              (candidate) => candidate.id === event.currentTarget.value,
+            );
+            if (option) onCommand(option.command);
+          }}
+        >
+          {item.sortOptions.map((option) => (
+            <option key={option.id} value={option.id}>
+              {option.kind === "none"
+                ? t("pivotTable.sort.none")
+                : option.kind === "label"
+                  ? t(
+                      option.direction === "ascending"
+                        ? "pivotTable.sort.labelAscending"
+                        : "pivotTable.sort.labelDescending",
+                    )
+                  : t(
+                      option.direction === "ascending"
+                        ? "pivotTable.sort.valueAscending"
+                        : "pivotTable.sort.valueDescending",
+                      { measure: option.measureCaption ?? "" },
+                    )}
+            </option>
+          ))}
+        </select>
+      ) : null}
+
       <select
         data-testid={`pivot-move-${item.id}`}
         defaultValue=""

@@ -1281,6 +1281,25 @@ describe("Spreadsheet DOM interactions", () => {
       ).toBeNull();
     });
 
+    await user.selectOptions(
+      within(fieldList).getByRole("combobox", { name: "Sort Region" }),
+      "label:descending",
+    );
+    await waitFor(() => {
+      expect(
+        unwrapCellValue(getCellData(destinationSheet.id, 1, 0)?.value ?? null),
+      ).toBe("West");
+      expect(
+        getSpreadsheetRuntime()
+          .engine.getPivotTable("pivot-table-1")
+          ?.definition.sort,
+      ).toEqual([{
+        fieldId: "pivot-source-1:field:1",
+        direction: "descending",
+        by: { kind: "label" },
+      }]);
+    });
+
     dragPivotField(
       within(fieldList).getByTestId(
         "pivot-drag-item-pivot-source-1:field:1",
