@@ -1,5 +1,9 @@
 import type { CellCoord } from "@msheet/core/types";
-import type { Direction, SpreadsheetSession } from "@msheet/session";
+import type {
+  Direction,
+  SpreadsheetPivotTableGridFilterMenuTarget,
+  SpreadsheetSession,
+} from "@msheet/session";
 
 export type KeyboardTarget = "grid" | "editor";
 export type PointerMode = "idle" | "selecting" | "formulaRef" | "fill";
@@ -12,6 +16,15 @@ export interface KeyInput {
   ctrl?: boolean;
   alt?: boolean;
 }
+
+export type PivotTableFilterMenuIntent =
+  | {
+      kind: "openPivotTableFilterMenu";
+      target: SpreadsheetPivotTableGridFilterMenuTarget;
+    }
+  | {
+      kind: "closePivotTableFilterMenu";
+    };
 
 export interface InteractionState {
   keyboardTarget: KeyboardTarget;
@@ -92,6 +105,12 @@ export class SpreadsheetInteractionController {
 
   private syncWithSession(): void {
     const sessionState = this.session.getState();
+    if (
+      this.session.pivotTables.getActiveGridFilterMenuTarget()
+      && !this.session.pivotTables.getActiveGridFilterMenuReadModel()
+    ) {
+      this.session.pivotTables.clearActiveGridFilterMenuTarget();
+    }
     if (!sessionState.editingCell) {
       const nextPointerMode =
         this.state.pointerMode === "selecting" || this.state.pointerMode === "fill"
@@ -119,6 +138,27 @@ export class SpreadsheetInteractionController {
       this.session.editor.focusEditor(start, end);
     }
     this.set({ keyboardTarget: "editor" });
+  }
+
+  /**
+   * Handles semantic PivotTable filter-menu intents from renderer-owned grid affordances.
+   */
+  handlePivotTableFilterMenuIntent(
+    intent: PivotTableFilterMenuIntent,
+  ): boolean {
+    switch (intent.kind) {
+      case "openPivotTableFilterMenu": {
+        const opened = this.session.pivotTables.setActiveGridFilterMenuTarget(
+          intent.target,
+        );
+        if (opened) this.focusGrid();
+        return opened;
+      }
+      case "closePivotTableFilterMenu":
+        this.session.pivotTables.clearActiveGridFilterMenuTarget();
+        this.focusGrid();
+        return true;
+    }
   }
 
   /**

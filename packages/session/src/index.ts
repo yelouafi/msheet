@@ -84,19 +84,25 @@ export type {
   SpreadsheetPivotTableFieldCommandResult,
   SpreadsheetPivotTableFieldListReadModel,
   SpreadsheetPivotTableFieldReadModel,
-  SpreadsheetPivotTableFilterMemberReadModel,
-  SpreadsheetPivotTableFilterReadModel,
-  SpreadsheetPivotTableGridCellReadModel,
-  SpreadsheetPivotTableGridFilterReadModel,
-  SpreadsheetPivotTableGridHeaderReadModel,
-  SpreadsheetPivotTableGridHeaderRole,
-  SpreadsheetPivotTableGridOverlayReadModel,
-  SpreadsheetPivotTableGridOverlayQuery,
   SpreadsheetPivotTableInsertErrorCode,
   SpreadsheetPivotTableInsertFieldReadModel,
   SpreadsheetPivotTableInsertReadModel,
   SpreadsheetPivotTableSessionApi,
 } from "./pivot-table-session";
+export type {
+  SpreadsheetPivotTableFilterMemberReadModel,
+  SpreadsheetPivotTableFilterReadModel,
+} from "./pivot-table-filter-read-model";
+export type {
+  SpreadsheetPivotTableGridCellReadModel,
+  SpreadsheetPivotTableGridFilterMenuReadModel,
+  SpreadsheetPivotTableGridFilterMenuTarget,
+  SpreadsheetPivotTableGridFilterReadModel,
+  SpreadsheetPivotTableGridHeaderReadModel,
+  SpreadsheetPivotTableGridHeaderRole,
+  SpreadsheetPivotTableGridOverlayQuery,
+  SpreadsheetPivotTableGridOverlayReadModel,
+} from "./pivot-table-grid-read-model";
 export type {
   SpreadsheetChartAxisKey,
   SpreadsheetChartDisplayOptionsPatch,

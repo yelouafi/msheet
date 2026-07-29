@@ -546,7 +546,16 @@ Implemented in Slice 2J on 2026-07-29:
 - Restored persisted PivotTable sources and definitions through the app local-storage loader.
 - Added the complete Date/Region/Product/Units/Sales acceptance scenario to the Bun.WebView smoke suite, including Average Sales, a second measure, date filtering, refresh, ordinary formula reference, field-layout undo/redo, and save/reload.
 
-Slices 2A through 2J cover the complete first authoring loop over local worksheet data, including pointer and keyboard field placement plus renderer-owned grid affordances.
+Implemented in Slice 2K on 2026-07-29:
+
+- Added explicit interaction intents for opening and closing PivotTable grid filter menus.
+- Moved the active grid filter-menu target and its complete semantic read model into session, including stale-target cleanup when PivotTable context changes.
+- Removed the grid overlay's join against the field-list model; React now reports renderer-owned filter identities through interaction and owns only DOM anchor geometry, focus, and menu rendering.
+- Split PivotTable filter and grid-overlay derivation out of the session facet into focused read-model modules.
+- Split field-area rendering and drag/drop geometry out of the field-list panel without changing command ownership or behavior.
+- Added session, interaction, DOM, and real-browser coverage for the new intent path.
+
+Slices 2A through 2K cover the complete first authoring loop over local worksheet data, including pointer and keyboard field placement plus renderer-owned grid affordances.
 
 Ship the first complete authoring loop over local worksheet data.
 

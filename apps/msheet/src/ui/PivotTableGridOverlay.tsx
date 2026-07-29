@@ -1,44 +1,31 @@
 import {
   memo,
   useEffect,
-  useMemo,
   useState,
 } from "react";
 import { ChevronDownIcon, FilterIcon } from "./icons";
 import { PivotTableFilterMenu } from "./PivotTableFilterMenu";
 import type { GridPivotTableOverlayViewModel } from "./spreadsheet-ui-renderer";
-import { usePivotTableFieldListModel } from "./use-pivot-table-model";
+import { usePivotTableGridModel } from "./use-pivot-table-grid-model";
 import { useUiStrings } from "./ui-i18n";
 
 interface PivotTableGridOverlayProps {
   model: GridPivotTableOverlayViewModel;
 }
 
-interface OpenPivotFilter {
-  anchorRect: DOMRect;
-  filterId: string;
-}
-
 export const PivotTableGridOverlay = memo(function PivotTableGridOverlay({
   model,
 }: PivotTableGridOverlayProps) {
   const { t } = useUiStrings();
-  const { actions, viewModel } = usePivotTableFieldListModel();
-  const [openFilter, setOpenFilter] = useState<OpenPivotFilter | null>(null);
+  const { actions, filterMenu } = usePivotTableGridModel();
+  const [filterAnchorRect, setFilterAnchorRect] = useState<DOMRect | null>(null);
 
   useEffect(() => {
-    setOpenFilter(null);
+    setFilterAnchorRect(null);
   }, [model.pivotTableId]);
 
-  const filterItem = useMemo(() => (
-    openFilter
-      ? viewModel?.areas.filters.find(
-          (item) => item.id === openFilter.filterId,
-        ) ?? null
-      : null
-  ), [openFilter, viewModel]);
-
-  if (!model.pivotTableId) return null;
+  const pivotTableId = model.pivotTableId;
+  if (!pivotTableId) return null;
 
   return (
     <>
@@ -99,7 +86,7 @@ export const PivotTableGridOverlay = memo(function PivotTableGridOverlay({
             onPointerDown={(event) => {
               event.preventDefault();
               event.stopPropagation();
-              actions.selectGridHeader(anchor.coord);
+              actions.selectHeader(anchor.coord);
             }}
             onClick={(event) => event.stopPropagation()}
           >
@@ -115,7 +102,10 @@ export const PivotTableGridOverlay = memo(function PivotTableGridOverlay({
               label: anchor.label,
             })}
             aria-haspopup="dialog"
-            aria-expanded={openFilter?.filterId === anchor.filterId}
+            aria-expanded={
+              filterMenu?.target.filterId === anchor.filterId
+              && filterMenu.target.pivotTableId === pivotTableId
+            }
             className={`pointer-events-auto absolute flex items-center justify-center rounded-[2px] border bg-white shadow-sm transition hover:opacity-100 focus:outline-none focus:ring-2 focus:ring-emerald-600/40 ${
               anchor.isActive
                 ? "border-emerald-700 text-emerald-800 opacity-100"
@@ -141,13 +131,24 @@ export const PivotTableGridOverlay = memo(function PivotTableGridOverlay({
             }}
             onClick={(event) => {
               event.stopPropagation();
-              const nextOpen = openFilter?.filterId === anchor.filterId
-                ? null
-                : {
-                    anchorRect: event.currentTarget.getBoundingClientRect(),
-                    filterId: anchor.filterId,
-                  };
-              setOpenFilter(nextOpen);
+              const isOpen =
+                filterMenu?.target.filterId === anchor.filterId
+                && filterMenu.target.pivotTableId === pivotTableId;
+              if (isOpen) {
+                actions.closeFilterMenu();
+                setFilterAnchorRect(null);
+                return;
+              }
+              const opened = actions.openFilterMenu({
+                fieldId: anchor.fieldId,
+                filterId: anchor.filterId,
+                pivotTableId,
+              });
+              if (opened) {
+                setFilterAnchorRect(
+                  event.currentTarget.getBoundingClientRect(),
+                );
+              }
             }}
           >
             <FilterIcon />
@@ -155,12 +156,15 @@ export const PivotTableGridOverlay = memo(function PivotTableGridOverlay({
         ))}
       </div>
 
-      {openFilter && filterItem?.filter ? (
+      {filterAnchorRect && filterMenu ? (
         <PivotTableFilterMenu
-          anchorRect={openFilter.anchorRect}
-          fieldLabel={filterItem.label}
-          filter={filterItem.filter}
-          onClose={() => setOpenFilter(null)}
+          anchorRect={filterAnchorRect}
+          fieldLabel={filterMenu.fieldLabel}
+          filter={filterMenu.filter}
+          onClose={() => {
+            actions.closeFilterMenu();
+            setFilterAnchorRect(null);
+          }}
           onCommand={(command) => actions.dispatchFieldCommand(command)}
         />
       ) : null}

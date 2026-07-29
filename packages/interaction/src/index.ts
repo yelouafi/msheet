@@ -4,5 +4,6 @@ export {
   type InteractionState,
   type KeyboardTarget,
   type KeyInput,
+  type PivotTableFilterMenuIntent,
   type PointerMode,
 } from "./InteractionController";

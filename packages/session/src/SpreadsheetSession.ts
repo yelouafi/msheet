@@ -387,6 +387,7 @@ export class SpreadsheetSession {
         selection.internal.buildState(anchor, extent, sheetId),
       dismissClipboardOverlay: () => this.dismissClipboardOverlay(),
       getState: () => this.state,
+      notify: () => this.notify(),
       resetEditingState: (sheetId) => this.resetEditingState(sheetId),
       setSelectionFocus: (coord, sheetId) =>
         selection.internal.setFocus(coord, sheetId),

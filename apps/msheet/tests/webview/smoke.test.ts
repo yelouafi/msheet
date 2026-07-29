@@ -2358,6 +2358,19 @@ test("creates a PivotTable and exposes its field list in a real browser", async 
       `String(!!document.querySelector('[data-testid="pivot-table-filter-menu"]'))`,
       "true",
     );
+    await waitForExpression(
+      view,
+      `(async () => {
+        const binding = await import('/src/store/spreadsheet-session-runtime-binding.ts');
+        return JSON.stringify(binding.getSpreadsheetSessionRuntimeBinding()
+          .session.pivotTables.getActiveGridFilterMenuTarget());
+      })()`,
+      JSON.stringify({
+        fieldId: "pivot-source-1:field:1",
+        filterId: "pivot-table-1:filter:1",
+        pivotTableId: "pivot-table-1",
+      }),
+    );
     await view.click(
       '[data-testid="pivot-table-filter-member-1"] input[type="checkbox"]',
     );

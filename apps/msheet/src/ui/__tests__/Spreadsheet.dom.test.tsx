@@ -1383,6 +1383,14 @@ describe("Spreadsheet DOM interactions", () => {
       "pivot-table-filter-anchor-pivot-table-1:filter:1",
     );
     await user.click(gridFilterButton);
+    expect(
+      getSpreadsheetRuntime()
+        .session.pivotTables.getActiveGridFilterMenuTarget(),
+    ).toEqual({
+      fieldId: "pivot-source-1:field:1",
+      filterId: "pivot-table-1:filter:1",
+      pivotTableId: "pivot-table-1",
+    });
     let filterDialog = within(document.body).getByRole("dialog", {
       name: "Filter Region",
     });
@@ -1403,6 +1411,10 @@ describe("Spreadsheet DOM interactions", () => {
       ).toBeNull();
       expect(filterButton.className.split(/\s+/)).toContain("text-blue-700");
       expect(gridFilterButton.dataset.filterActive).toBe("true");
+      expect(
+        getSpreadsheetRuntime()
+          .session.pivotTables.getActiveGridFilterMenuTarget(),
+      ).toBeNull();
     });
 
     act(() => {
@@ -1437,6 +1449,10 @@ describe("Spreadsheet DOM interactions", () => {
     await user.click(
       within(filterDialog).getByRole("button", { name: "Cancel" }),
     );
+    expect(
+      getSpreadsheetRuntime()
+        .session.pivotTables.getActiveGridFilterMenuTarget(),
+    ).toBeNull();
 
     await user.click(filterButton);
     filterDialog = within(document.body).getByRole("dialog", {

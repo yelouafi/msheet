@@ -1,0 +1,181 @@
+import {
+  isNumericValue,
+  type NumericBackend,
+} from "@msheet/core/numeric";
+import { formatTemporalInput } from "@msheet/core/temporal";
+import type { CellValue } from "@msheet/core/types";
+import type {
+  PivotFilter,
+  PivotSourceFieldKind,
+  ResolvedPivotSource,
+  SpreadsheetPivotTable,
+} from "@msheet/workbook";
+import type { SpreadsheetPivotTableFieldCommand } from "./pivot-table-session";
+
+export interface SpreadsheetPivotTableFilterMemberReadModel {
+  key: string;
+  label: string;
+  count: number;
+  isBlank: boolean;
+}
+
+export interface SpreadsheetPivotTableFilterReadModel {
+  isActive: boolean;
+  members: readonly SpreadsheetPivotTableFilterMemberReadModel[];
+  selectedMemberKeys: readonly string[];
+  applyCommand: Extract<
+    SpreadsheetPivotTableFieldCommand,
+    { kind: "setPivotTableFilterSelection" }
+  >;
+  clearCommand: Extract<
+    SpreadsheetPivotTableFieldCommand,
+    { kind: "clearPivotTableFilter" }
+  >;
+}
+
+export interface PivotFilterMember
+  extends SpreadsheetPivotTableFilterMemberReadModel {
+  value: CellValue;
+}
+
+export interface PivotFilterMemberFormatOptions {
+  dateOrderPreference?: Parameters<typeof formatTemporalInput>[3];
+  locale?: string;
+}
+
+export function createPivotTableFilterReadModel(
+  pivotTable: SpreadsheetPivotTable,
+  filter: PivotFilter,
+  resolved: ResolvedPivotSource,
+  numericBackend: NumericBackend,
+  formatOptions?: PivotFilterMemberFormatOptions,
+): SpreadsheetPivotTableFilterReadModel {
+  const members = createPivotFilterMembers(
+    resolved,
+    filter.fieldId,
+    numericBackend,
+    formatOptions,
+  );
+  const selectedMemberKeys = getSelectedPivotFilterMemberKeys(
+    filter,
+    members,
+    numericBackend,
+  );
+  return {
+    isActive: selectedMemberKeys.length !== members.length,
+    members: members.map(({ key, label, count, isBlank }) => ({
+      key,
+      label,
+      count,
+      isBlank,
+    })),
+    selectedMemberKeys,
+    applyCommand: {
+      kind: "setPivotTableFilterSelection",
+      pivotTableId: pivotTable.id,
+      filterId: filter.id,
+      selectedMemberKeys,
+    },
+    clearCommand: {
+      kind: "clearPivotTableFilter",
+      pivotTableId: pivotTable.id,
+      filterId: filter.id,
+    },
+  };
+}
+
+export function createPivotFilterMembers(
+  resolved: ResolvedPivotSource,
+  fieldId: string,
+  numericBackend: NumericBackend,
+  formatOptions?: PivotFilterMemberFormatOptions,
+): PivotFilterMember[] {
+  const fieldKind = resolved.fields.find((field) => field.id === fieldId)?.kind
+    ?? "mixed";
+  const members: PivotFilterMember[] = [];
+  const memberByKey = new Map<string, PivotFilterMember>();
+  for (const record of resolved.records) {
+    const value = record[fieldId] ?? null;
+    const key = createPivotFilterMemberKey(value, numericBackend);
+    const existing = memberByKey.get(key);
+    if (existing) {
+      existing.count += 1;
+      continue;
+    }
+    const member: PivotFilterMember = {
+      key,
+      value,
+      label: formatPivotFilterMemberLabel(
+        value,
+        numericBackend,
+        fieldKind,
+        formatOptions,
+      ),
+      count: 1,
+      isBlank: value === null,
+    };
+    memberByKey.set(key, member);
+    members.push(member);
+  }
+  return members;
+}
+
+export function getSelectedPivotFilterMemberKeys(
+  filter: PivotFilter,
+  members: readonly PivotFilterMember[],
+  numericBackend: NumericBackend,
+): string[] {
+  const filterItemKeys = new Set(
+    filter.items.map((item) => createPivotFilterMemberKey(item, numericBackend)),
+  );
+  return members
+    .filter((member) => (
+      filter.mode === "include"
+        ? filterItemKeys.has(member.key)
+        : !filterItemKeys.has(member.key)
+    ))
+    .map((member) => member.key);
+}
+
+function createPivotFilterMemberKey(
+  value: CellValue,
+  numericBackend: NumericBackend,
+): string {
+  if (value === null) return "blank";
+  if (isNumericValue(value)) {
+    return `number:${numericBackend.toCanonicalString(value)}`;
+  }
+  if (typeof value === "string") return `string:${value.length}:${value}`;
+  if (typeof value === "boolean") {
+    return `boolean:${value ? "true" : "false"}`;
+  }
+  return `error:${value.type}`;
+}
+
+function formatPivotFilterMemberLabel(
+  value: CellValue,
+  numericBackend: NumericBackend,
+  fieldKind: PivotSourceFieldKind,
+  formatOptions?: PivotFilterMemberFormatOptions,
+): string {
+  if (value === null) return "";
+  if (isNumericValue(value)) {
+    const numericValue = numericBackend.toApproxNumber(value);
+    if (
+      fieldKind === "date"
+      || fieldKind === "date-time"
+      || fieldKind === "time"
+    ) {
+      return formatTemporalInput(
+        numericValue,
+        fieldKind,
+        formatOptions?.locale,
+        formatOptions?.dateOrderPreference,
+      );
+    }
+    return String(numericValue);
+  }
+  if (typeof value === "boolean") return value ? "TRUE" : "FALSE";
+  if (typeof value === "string") return value;
+  return value.toString();
+}

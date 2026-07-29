@@ -1224,6 +1224,37 @@ describe("PivotTableSessionFacet", () => {
     expect(regionFilter.selectedMemberKeys).toEqual(
       regionFilter.members.map((member) => member.key),
     );
+    const gridFilterTarget = {
+      fieldId: regionField.id,
+      filterId: model.areas.filters[0]!.id,
+      pivotTableId: created.pivotTable.id,
+    };
+    expect(session.pivotTables.setActiveGridFilterMenuTarget({
+      ...gridFilterTarget,
+      filterId: "missing-filter",
+    })).toBe(false);
+    expect(session.pivotTables.getActiveGridFilterMenuTarget()).toBeNull();
+    expect(
+      session.pivotTables.setActiveGridFilterMenuTarget(gridFilterTarget),
+    ).toBe(true);
+    expect(session.pivotTables.getActiveGridFilterMenuReadModel())
+      .toMatchObject({
+        fieldLabel: "Region",
+        filter: {
+          members: [
+            { label: "East", count: 2 },
+            { label: "West", count: 1 },
+          ],
+        },
+        target: gridFilterTarget,
+      });
+    const returnedTarget =
+      session.pivotTables.getActiveGridFilterMenuTarget()!;
+    returnedTarget.filterId = "mutated";
+    expect(session.pivotTables.getActiveGridFilterMenuTarget())
+      .toEqual(gridFilterTarget);
+    session.pivotTables.clearActiveGridFilterMenuTarget();
+    expect(session.pivotTables.getActiveGridFilterMenuReadModel()).toBeNull();
 
     const eastKey = regionFilter.members.find(
       (member) => member.label === "East",

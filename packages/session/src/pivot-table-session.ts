@@ -9,14 +9,11 @@ import {
   labelToCoord,
 } from "@msheet/core/cell-address";
 import {
-  isNumericValue,
   type NumericBackend,
 } from "@msheet/core/numeric";
 import { getSelectionBounds } from "@msheet/core/selection";
-import { formatTemporalInput } from "@msheet/core/temporal";
 import type {
   CellCoord,
-  CellValue,
   SelectionState,
 } from "@msheet/core/types";
 import {
@@ -31,9 +28,6 @@ import {
   type PivotRefreshError,
   type PivotSource,
   type PivotSourceFieldKind,
-  type PivotTabularCellRole,
-  type PivotTabularLayout,
-  type PivotTabularLayoutCell,
   type ResolvedPivotSource,
   type SpreadsheetPivotTable,
 } from "@msheet/workbook";
@@ -42,6 +36,20 @@ import {
   formatCellRange,
   parseCellRangeText,
 } from "./conditional-format-ranges";
+import {
+  createPivotFilterMembers,
+  createPivotTableFilterReadModel,
+  getSelectedPivotFilterMemberKeys,
+  type SpreadsheetPivotTableFilterReadModel,
+} from "./pivot-table-filter-read-model";
+import {
+  createPivotTableGridFilterMenuReadModel,
+  createPivotTableGridOverlayReadModel,
+  type SpreadsheetPivotTableGridFilterMenuReadModel,
+  type SpreadsheetPivotTableGridFilterMenuTarget,
+  type SpreadsheetPivotTableGridOverlayQuery,
+  type SpreadsheetPivotTableGridOverlayReadModel,
+} from "./pivot-table-grid-read-model";
 import { findCurrentStructuredReferenceTable } from "./table-session";
 
 export type SpreadsheetPivotTableInsertErrorCode =
@@ -137,27 +145,6 @@ export interface SpreadsheetPivotTableAggregationCommandOption {
   command: SpreadsheetPivotTableFieldCommand;
 }
 
-export interface SpreadsheetPivotTableFilterMemberReadModel {
-  key: string;
-  label: string;
-  count: number;
-  isBlank: boolean;
-}
-
-export interface SpreadsheetPivotTableFilterReadModel {
-  isActive: boolean;
-  members: readonly SpreadsheetPivotTableFilterMemberReadModel[];
-  selectedMemberKeys: readonly string[];
-  applyCommand: Extract<
-    SpreadsheetPivotTableFieldCommand,
-    { kind: "setPivotTableFilterSelection" }
-  >;
-  clearCommand: Extract<
-    SpreadsheetPivotTableFieldCommand,
-    { kind: "clearPivotTableFilter" }
-  >;
-}
-
 export interface SpreadsheetPivotTableFieldAreaItemReadModel {
   id: string;
   fieldId: string;
@@ -209,50 +196,6 @@ export interface SpreadsheetPivotTableFieldListReadModel {
     fieldId?: string;
     measureId?: string;
   };
-}
-
-export type SpreadsheetPivotTableGridHeaderRole =
-  | "rowFieldHeader"
-  | "columnFieldHeader"
-  | "measureHeader";
-
-export interface SpreadsheetPivotTableGridHeaderReadModel {
-  coord: CellCoord;
-  fieldId?: string;
-  id: string;
-  label: string;
-  measureId?: string;
-  role: SpreadsheetPivotTableGridHeaderRole;
-}
-
-export interface SpreadsheetPivotTableGridCellReadModel {
-  coord: CellCoord;
-  fieldId?: string;
-  id: string;
-  measureId?: string;
-  memberId?: string;
-  role: PivotTabularCellRole;
-}
-
-export interface SpreadsheetPivotTableGridFilterReadModel {
-  fieldId: string;
-  filterId: string;
-  isActive: boolean;
-  label: string;
-}
-
-export interface SpreadsheetPivotTableGridOverlayReadModel {
-  bounds: RectBounds;
-  cells: readonly SpreadsheetPivotTableGridCellReadModel[];
-  filters: readonly SpreadsheetPivotTableGridFilterReadModel[];
-  headers: readonly SpreadsheetPivotTableGridHeaderReadModel[];
-  name: string;
-  pivotTableId: string;
-  sheetId: string;
-}
-
-export interface SpreadsheetPivotTableGridOverlayQuery {
-  windows: readonly RectBounds[];
 }
 
 export type SpreadsheetPivotTableCommand =
@@ -402,6 +345,7 @@ export interface PivotTableSessionStatePatch {
 export interface PivotTableSessionContext
   extends SessionKernel<PivotTableSessionState, PivotTableSessionStatePatch> {
   buildSelectionState(anchor: CellCoord, extent: CellCoord, sheetId: string): SelectionState;
+  notify(): void;
   resetEditingState(sheetId: string): PivotTableSessionStatePatch;
   setSelectionFocus(coord: CellCoord, sheetId: string): CellCoord;
 }
@@ -413,12 +357,22 @@ export interface SpreadsheetPivotTableSessionApi {
   dispatchCommand(command: unknown): SpreadsheetPivotTableCommandResult;
   dispatchCreateCommand(command: unknown): SpreadsheetCreatePivotTableResult;
   dispatchFieldCommand(command: unknown): SpreadsheetPivotTableFieldCommandResult;
+  clearActiveGridFilterMenuTarget(): void;
+  getActiveGridFilterMenuReadModel():
+    | SpreadsheetPivotTableGridFilterMenuReadModel
+    | null;
+  getActiveGridFilterMenuTarget():
+    | SpreadsheetPivotTableGridFilterMenuTarget
+    | null;
   getActivePivotTableId(): string | null;
   getFieldListReadModel(): SpreadsheetPivotTableFieldListReadModel | null;
   getGridOverlayReadModel(
     query?: SpreadsheetPivotTableGridOverlayQuery,
   ): SpreadsheetPivotTableGridOverlayReadModel | null;
   getInsertReadModel(): SpreadsheetPivotTableInsertReadModel;
+  setActiveGridFilterMenuTarget(
+    target: SpreadsheetPivotTableGridFilterMenuTarget | null,
+  ): boolean;
 }
 
 interface PreparedPivotSource {
@@ -451,11 +405,6 @@ interface PivotFieldProfile {
   isNumeric: boolean;
 }
 
-interface PivotFilterMember
-  extends SpreadsheetPivotTableFilterMemberReadModel {
-  value: CellValue;
-}
-
 const FIRST_CELL: CellCoord = { row: 0, col: 0 };
 const PIVOT_FIELD_AREAS: readonly SpreadsheetPivotTableFieldArea[] = [
   "filters",
@@ -473,15 +422,11 @@ const PIVOT_AGGREGATIONS: readonly PivotAggregation[] = [
 ];
 const MAX_PIVOT_MEASURE_CAPTION_LENGTH = 255;
 
-function isPivotTableGridHeaderRole(
-  role: PivotGeneratedCellMatch["cell"]["role"],
-): role is SpreadsheetPivotTableGridHeaderRole {
-  return role === "rowFieldHeader"
-    || role === "columnFieldHeader"
-    || role === "measureHeader";
-}
-
 export class PivotTableSessionFacet implements SpreadsheetPivotTableSessionApi {
+  private activeGridFilterMenuTarget:
+    | SpreadsheetPivotTableGridFilterMenuTarget
+    | null = null;
+
   constructor(private readonly context: PivotTableSessionContext) {}
 
   getInsertReadModel(): SpreadsheetPivotTableInsertReadModel {
@@ -807,8 +752,58 @@ export class PivotTableSessionFacet implements SpreadsheetPivotTableSessionApi {
     );
   }
 
+  clearActiveGridFilterMenuTarget(): void {
+    this.setActiveGridFilterMenuTarget(null);
+  }
+
+  getActiveGridFilterMenuReadModel():
+    | SpreadsheetPivotTableGridFilterMenuReadModel
+    | null {
+    const target = this.activeGridFilterMenuTarget;
+    if (!target) return null;
+    const match = this.getActiveGeneratedCell();
+    return match
+      ? createPivotTableGridFilterMenuReadModel(
+          this.context.engine,
+          match,
+          target,
+        )
+      : null;
+  }
+
+  getActiveGridFilterMenuTarget():
+    | SpreadsheetPivotTableGridFilterMenuTarget
+    | null {
+    return this.activeGridFilterMenuTarget
+      ? clonePivotTableGridFilterMenuTarget(this.activeGridFilterMenuTarget)
+      : null;
+  }
+
   getActivePivotTableId(): string | null {
     return this.getActiveGeneratedCell()?.pivotTableId ?? null;
+  }
+
+  setActiveGridFilterMenuTarget(
+    target: SpreadsheetPivotTableGridFilterMenuTarget | null,
+  ): boolean {
+    if (!target) {
+      if (!this.activeGridFilterMenuTarget) return true;
+      this.activeGridFilterMenuTarget = null;
+      this.context.notify();
+      return true;
+    }
+
+    const previous = this.activeGridFilterMenuTarget;
+    this.activeGridFilterMenuTarget =
+      clonePivotTableGridFilterMenuTarget(target);
+    if (!this.getActiveGridFilterMenuReadModel()) {
+      this.activeGridFilterMenuTarget = previous;
+      return false;
+    }
+    if (arePivotTableGridFilterMenuTargetsEqual(previous, target)) return true;
+
+    this.context.notify();
+    return true;
   }
 
   getFieldListReadModel(): SpreadsheetPivotTableFieldListReadModel | null {
@@ -965,91 +960,9 @@ export class PivotTableSessionFacet implements SpreadsheetPivotTableSessionApi {
     query?: SpreadsheetPivotTableGridOverlayQuery,
   ): SpreadsheetPivotTableGridOverlayReadModel | null {
     const match = this.getActiveGeneratedCell();
-    if (!match) return null;
-
-    const pivotTable = this.context.engine.getPivotTable(match.pivotTableId);
-    const resultState = this.context.engine.getPivotTableResultState(
-      match.pivotTableId,
-    );
-    if (!pivotTable || !resultState?.layout || !resultState.region) return null;
-    const { layout, region } = resultState;
-
-    const source = this.context.engine.getPivotSource(pivotTable.sourceId);
-    let fieldNameById = new Map<string, string>();
-    if (source) {
-      try {
-        fieldNameById = new Map(
-          this.context.engine.resolvePivotSource(source).fields.map((field) => [
-            field.id,
-            field.name,
-          ]),
-        );
-      } catch (error) {
-        if (!(error instanceof PivotSourceResolutionError)) throw error;
-      }
-    }
-
-    const cells: SpreadsheetPivotTableGridCellReadModel[] = [];
-    const headers: SpreadsheetPivotTableGridHeaderReadModel[] = [];
-    for (
-      const cell of getPivotTableGridOverlayLayoutCells(
-        layout,
-        region.anchor,
-        region.range,
-        query,
-      )
-    ) {
-      const coord = {
-        row: region.anchor.row + cell.offset.row,
-        col: region.anchor.col + cell.offset.col,
-      };
-      cells.push({
-        coord,
-        id: [
-          match.pivotTableId,
-          "cell",
-          cell.offset.row,
-          cell.offset.col,
-        ].join(":"),
-        role: cell.role,
-        ...(cell.fieldId ? { fieldId: cell.fieldId } : {}),
-        ...(cell.measureId ? { measureId: cell.measureId } : {}),
-        ...(cell.memberId ? { memberId: cell.memberId } : {}),
-      });
-      if (isPivotTableGridHeaderRole(cell.role)) {
-        headers.push({
-          coord,
-          id: [
-            match.pivotTableId,
-            cell.role,
-            cell.offset.row,
-            cell.offset.col,
-          ].join(":"),
-          label: typeof cell.value === "string" ? cell.value : "",
-          role: cell.role,
-          ...(cell.fieldId ? { fieldId: cell.fieldId } : {}),
-          ...(cell.measureId ? { measureId: cell.measureId } : {}),
-        });
-      }
-    }
-
-    return {
-      bounds: {
-        topLeft: { ...region.range.start },
-        bottomRight: { ...region.range.end },
-      },
-      cells,
-      filters: pivotTable.definition.filters.map((filter) => ({
-        fieldId: filter.fieldId,
-        filterId: filter.id,
-        isActive: filter.mode !== "exclude" || filter.items.length > 0,
-        label: fieldNameById.get(filter.fieldId) ?? filter.fieldId,
-      })),
-      headers,
-      name: pivotTable.name,
-      pivotTableId: pivotTable.id,
-      sheetId: pivotTable.sheetId,
-    };
+    return match
+      ? createPivotTableGridOverlayReadModel(this.context.engine, match, query)
+      : null;
   }
 
   private getActiveGeneratedCell(): PivotGeneratedCellMatch | null {
@@ -1792,154 +1705,27 @@ function createFieldAreaItemReadModel({
   };
 }
 
-function createPivotTableFilterReadModel(
-  pivotTable: SpreadsheetPivotTable,
-  filter: PivotFilter,
-  resolved: ResolvedPivotSource,
-  numericBackend: NumericBackend,
-  formatOptions?: PivotFilterMemberFormatOptions,
-): SpreadsheetPivotTableFilterReadModel {
-  const members = createPivotFilterMembers(
-    resolved,
-    filter.fieldId,
-    numericBackend,
-    formatOptions,
-  );
-  const selectedMemberKeys = getSelectedPivotFilterMemberKeys(
-    filter,
-    members,
-    numericBackend,
-  );
-  return {
-    isActive: selectedMemberKeys.length !== members.length,
-    members: members.map(({ key, label, count, isBlank }) => ({
-      key,
-      label,
-      count,
-      isBlank,
-    })),
-    selectedMemberKeys,
-    applyCommand: {
-      kind: "setPivotTableFilterSelection",
-      pivotTableId: pivotTable.id,
-      filterId: filter.id,
-      selectedMemberKeys,
-    },
-    clearCommand: {
-      kind: "clearPivotTableFilter",
-      pivotTableId: pivotTable.id,
-      filterId: filter.id,
-    },
-  };
-}
-
-function createPivotFilterMembers(
-  resolved: ResolvedPivotSource,
-  fieldId: string,
-  numericBackend: NumericBackend,
-  formatOptions?: PivotFilterMemberFormatOptions,
-): PivotFilterMember[] {
-  const fieldKind = resolved.fields.find((field) => field.id === fieldId)?.kind
-    ?? "mixed";
-  const members: PivotFilterMember[] = [];
-  const memberByKey = new Map<string, PivotFilterMember>();
-  for (const record of resolved.records) {
-    const value = record[fieldId] ?? null;
-    const key = createPivotFilterMemberKey(value, numericBackend);
-    const existing = memberByKey.get(key);
-    if (existing) {
-      existing.count += 1;
-      continue;
-    }
-    const member: PivotFilterMember = {
-      key,
-      value,
-      label: formatPivotFilterMemberLabel(
-        value,
-        numericBackend,
-        fieldKind,
-        formatOptions,
-      ),
-      count: 1,
-      isBlank: value === null,
-    };
-    memberByKey.set(key, member);
-    members.push(member);
-  }
-  return members;
-}
-
-function getSelectedPivotFilterMemberKeys(
-  filter: PivotFilter,
-  members: readonly PivotFilterMember[],
-  numericBackend: NumericBackend,
-): string[] {
-  const filterItemKeys = new Set(
-    filter.items.map((item) => createPivotFilterMemberKey(item, numericBackend)),
-  );
-  return members
-    .filter((member) => (
-      filter.mode === "include"
-        ? filterItemKeys.has(member.key)
-        : !filterItemKeys.has(member.key)
-    ))
-    .map((member) => member.key);
-}
-
-function createPivotFilterMemberKey(
-  value: CellValue,
-  numericBackend: NumericBackend,
-): string {
-  if (value === null) return "blank";
-  if (isNumericValue(value)) {
-    return `number:${numericBackend.toCanonicalString(value)}`;
-  }
-  if (typeof value === "string") return `string:${value.length}:${value}`;
-  if (typeof value === "boolean") {
-    return `boolean:${value ? "true" : "false"}`;
-  }
-  return `error:${value.type}`;
-}
-
-function formatPivotFilterMemberLabel(
-  value: CellValue,
-  numericBackend: NumericBackend,
-  fieldKind: PivotSourceFieldKind,
-  formatOptions?: PivotFilterMemberFormatOptions,
-): string {
-  if (value === null) return "";
-  if (isNumericValue(value)) {
-    const numericValue = numericBackend.toApproxNumber(value);
-    if (
-      fieldKind === "date"
-      || fieldKind === "date-time"
-      || fieldKind === "time"
-    ) {
-      return formatTemporalInput(
-        numericValue,
-        fieldKind,
-        formatOptions?.locale,
-        formatOptions?.dateOrderPreference,
-      );
-    }
-    return String(numericValue);
-  }
-  if (typeof value === "boolean") return value ? "TRUE" : "FALSE";
-  if (typeof value === "string") return value;
-  return value.toString();
-}
-
-interface PivotFilterMemberFormatOptions {
-  dateOrderPreference?: Parameters<typeof formatTemporalInput>[3];
-  locale?: string;
-}
-
 function setsEqual(
   left: ReadonlySet<string>,
   right: ReadonlySet<string>,
 ): boolean {
   return left.size === right.size
     && [...left].every((value) => right.has(value));
+}
+
+function clonePivotTableGridFilterMenuTarget(
+  target: SpreadsheetPivotTableGridFilterMenuTarget,
+): SpreadsheetPivotTableGridFilterMenuTarget {
+  return { ...target };
+}
+
+function arePivotTableGridFilterMenuTargetsEqual(
+  left: SpreadsheetPivotTableGridFilterMenuTarget | null,
+  right: SpreadsheetPivotTableGridFilterMenuTarget | null,
+): boolean {
+  return left?.pivotTableId === right?.pivotTableId
+    && left?.filterId === right?.filterId
+    && left?.fieldId === right?.fieldId;
 }
 
 function nextPivotFilterId(
@@ -1997,38 +1783,6 @@ function isPivotTableFieldArea(
 function isPivotAggregation(value: unknown): value is PivotAggregation {
   return typeof value === "string"
     && PIVOT_AGGREGATIONS.includes(value as PivotAggregation);
-}
-
-function getPivotTableGridOverlayLayoutCells(
-  layout: PivotTabularLayout,
-  anchor: CellCoord,
-  range: { start: CellCoord; end: CellCoord },
-  query: SpreadsheetPivotTableGridOverlayQuery | undefined,
-): readonly PivotTabularLayoutCell[] {
-  if (!query) return layout.cells;
-
-  const indexes = new Set<number>();
-  for (const window of query.windows) {
-    const startRow = Math.max(range.start.row, window.topLeft.row);
-    const endRow = Math.min(range.end.row, window.bottomRight.row);
-    const startCol = Math.max(range.start.col, window.topLeft.col);
-    const endCol = Math.min(range.end.col, window.bottomRight.col);
-    if (startRow > endRow || startCol > endCol) continue;
-
-    for (let row = startRow; row <= endRow; row += 1) {
-      const rowOffset = row - anchor.row;
-      for (let col = startCol; col <= endCol; col += 1) {
-        indexes.add(rowOffset * layout.width + col - anchor.col);
-      }
-    }
-  }
-
-  return [...indexes]
-    .sort((left, right) => left - right)
-    .flatMap((index) => {
-      const cell = layout.cells[index];
-      return cell ? [cell] : [];
-    });
 }
 
 function isOptionalPivotTableTargetIndex(value: unknown): boolean {

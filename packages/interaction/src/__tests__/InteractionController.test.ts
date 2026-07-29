@@ -10,6 +10,43 @@ function createHarness() {
   return { engine, session, controller };
 }
 
+function createPivotFilterTarget(
+  engine: SpreadsheetEngine,
+  session: SpreadsheetSession,
+) {
+  const sheetId = session.getState().activeSheetId;
+  [
+    ["Region", "Sales"],
+    ["East", "20"],
+    ["West", "30"],
+  ].forEach((row, rowIndex) => {
+    row.forEach((value, colIndex) => {
+      engine.setCellInput(sheetId, rowIndex, colIndex, value);
+    });
+  });
+  session.selection.setRange({ row: 0, col: 0 }, { row: 2, col: 1 });
+  const created = session.pivotTables.createFromSelection();
+  if (!created.ok) throw new Error("Expected PivotTable creation to succeed");
+
+  let model = session.pivotTables.getFieldListReadModel();
+  const region = model?.fields.find((field) => field.name === "Region");
+  const addFilter = region?.addCommands.find(
+    (option) => option.area === "filters",
+  );
+  if (!region || !addFilter) throw new Error("Expected Region filter command");
+  const added = session.pivotTables.dispatchFieldCommand(addFilter.command);
+  if (!added.ok) throw new Error("Expected Region filter to be added");
+
+  model = session.pivotTables.getFieldListReadModel();
+  const filter = model?.areas.filters[0];
+  if (!filter) throw new Error("Expected Region filter read model");
+  return {
+    fieldId: region.id,
+    filterId: filter.id,
+    pivotTableId: created.pivotTable.id,
+  };
+}
+
 describe("SpreadsheetInteractionController keyboard routing", () => {
   let engine: SpreadsheetEngine;
   let session: SpreadsheetSession;
@@ -143,6 +180,44 @@ describe("SpreadsheetInteractionController pointer policy", () => {
 
   beforeEach(() => {
     ({ engine, session, controller } = createHarness());
+  });
+
+  it("routes PivotTable grid filter-menu intents through session targets", () => {
+    const target = createPivotFilterTarget(engine, session);
+
+    expect(controller.handlePivotTableFilterMenuIntent({
+      kind: "openPivotTableFilterMenu",
+      target,
+    })).toBe(true);
+    expect(session.pivotTables.getActiveGridFilterMenuTarget()).toEqual(target);
+    expect(session.pivotTables.getActiveGridFilterMenuReadModel())
+      .toMatchObject({
+        fieldLabel: "Region",
+        target,
+      });
+
+    expect(controller.handlePivotTableFilterMenuIntent({
+      kind: "closePivotTableFilterMenu",
+    })).toBe(true);
+    expect(session.pivotTables.getActiveGridFilterMenuTarget()).toBeNull();
+
+    expect(controller.handlePivotTableFilterMenuIntent({
+      kind: "openPivotTableFilterMenu",
+      target: { ...target, filterId: "missing-filter" },
+    })).toBe(false);
+    expect(session.pivotTables.getActiveGridFilterMenuTarget()).toBeNull();
+  });
+
+  it("clears a PivotTable grid filter target when grid context leaves the report", () => {
+    const target = createPivotFilterTarget(engine, session);
+    expect(controller.handlePivotTableFilterMenuIntent({
+      kind: "openPivotTableFilterMenu",
+      target,
+    })).toBe(true);
+
+    session.selection.setActiveCell({ row: 10, col: 9 });
+
+    expect(session.pivotTables.getActiveGridFilterMenuTarget()).toBeNull();
   });
 
   it("selects a cell on pointer down and extends the selection while dragging", () => {
