@@ -2,6 +2,7 @@ import type { RectBounds } from "@msheet/core/bounds";
 import type { CellCoord } from "@msheet/core/types";
 import {
   PivotSourceResolutionError,
+  type PivotAxisItemFilter,
   type PivotGeneratedCellMatch,
   type PivotItemFilter,
   type PivotTabularCellRole,
@@ -12,6 +13,7 @@ import {
   type SpreadsheetPivotTableAxisFieldReadModel,
 } from "./pivot-table-axis-field-read-model";
 import {
+  createPivotTableAxisItemFilterReadModelFromMembers,
   createPivotTableFilterReadModel,
   type SpreadsheetPivotTableFilterReadModel,
 } from "./pivot-table-filter-read-model";
@@ -183,6 +185,26 @@ export function createPivotTableGridOverlayReadModel(
                   pivotTable.definition,
                   cell.fieldId,
                   engine.getNumericBackend(),
+                  resultWindow.sourceFields && resultWindow.sourceMembers
+                    ? createPivotTableAxisItemFilterReadModelFromMembers(
+                        pivotTable,
+                        cell.fieldId,
+                        pivotTable.definition.filters.find(
+                          (filter): filter is PivotAxisItemFilter => (
+                            filter.kind === "axisItems"
+                            && filter.fieldId === cell.fieldId
+                          ),
+                        ),
+                        resultWindow.sourceFields,
+                        resultWindow.sourceMembers,
+                        engine.getNumericBackend(),
+                        {
+                          dateOrderPreference:
+                            engine.getSettings().dateOrderPreference,
+                          locale: engine.getLocale(),
+                        },
+                      )
+                    : undefined,
                 ),
               }
             : {}

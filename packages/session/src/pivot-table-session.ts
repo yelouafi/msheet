@@ -21,6 +21,7 @@ import {
   createPivotTableSource,
   PivotSourceResolutionError,
   type PivotAggregation,
+  type PivotAxisItemFilter,
   type PivotDefinition,
   type PivotFilter,
   type PivotGeneratedCellMatch,
@@ -51,8 +52,10 @@ import {
 } from "./conditional-format-ranges";
 import {
   createPivotFilterMembers,
+  createPivotTableAxisItemFilterReadModel,
   createPivotTableFilterReadModel,
   getSelectedPivotFilterMemberKeys,
+  type SpreadsheetPivotTableAxisItemFilterReadModel,
   type SpreadsheetPivotTableFilterReadModel,
 } from "./pivot-table-filter-read-model";
 import {
@@ -242,6 +245,7 @@ export interface SpreadsheetPivotTableFieldAreaItemReadModel {
     { kind: "setPivotTableMeasureCaption" }
   >;
   filter?: SpreadsheetPivotTableFilterReadModel;
+  itemFilter?: SpreadsheetPivotTableAxisItemFilterReadModel;
   labelFilter?: SpreadsheetPivotTableLabelFilterReadModel;
   rankFilter?: SpreadsheetPivotTableRankFilterReadModel;
   valueFilter?: SpreadsheetPivotTableValueFilterReadModel;
@@ -375,6 +379,17 @@ export type SpreadsheetPivotTableFieldCommand =
       kind: "clearPivotTableFilter";
       pivotTableId: string;
       filterId: string;
+    }
+  | {
+      kind: "setPivotTableFieldItemFilterSelection";
+      pivotTableId: string;
+      fieldId: string;
+      selectedMemberKeys: readonly string[];
+    }
+  | {
+      kind: "clearPivotTableFieldItemFilter";
+      pivotTableId: string;
+      fieldId: string;
     }
   | {
       kind: "setPivotTableFieldLabelFilter";
@@ -989,6 +1004,27 @@ export class PivotTableSessionFacet implements SpreadsheetPivotTableSessionApi {
     ): SpreadsheetPivotTableFieldAreaItemReadModel =>
       createFieldAreaItemReadModel({
         area,
+        ...(area === "rows" || area === "columns"
+          ? {
+              axisItemFilter: createPivotTableAxisItemFilterReadModel(
+                pivotTable,
+                fieldId,
+                definition.filters.find(
+                  (candidate): candidate is PivotAxisItemFilter => (
+                    candidate.kind === "axisItems"
+                    && candidate.fieldId === fieldId
+                  ),
+                ),
+                resolved,
+                numericBackend,
+                {
+                  dateOrderPreference:
+                    this.context.engine.getSettings().dateOrderPreference,
+                  locale: this.context.engine.getLocale(),
+                },
+              ),
+            }
+          : {}),
         definition,
         fieldId,
         id,
@@ -1273,6 +1309,14 @@ export function isSpreadsheetPivotTableFieldCommand(
         );
     case "clearPivotTableFilter":
       return typeof candidate.filterId === "string";
+    case "setPivotTableFieldItemFilterSelection":
+      return typeof candidate.fieldId === "string"
+        && Array.isArray(candidate.selectedMemberKeys)
+        && candidate.selectedMemberKeys.every(
+          (key) => typeof key === "string",
+        );
+    case "clearPivotTableFieldItemFilter":
+      return typeof candidate.fieldId === "string";
     case "setPivotTableFieldLabelFilter":
       return typeof candidate.fieldId === "string"
         && isPivotLabelFilterOperator(candidate.operator)
@@ -1336,6 +1380,7 @@ interface PivotFieldAreaItemLocation {
 interface CreateFieldAreaItemReadModelInput {
   aggregation?: PivotAggregation;
   area: SpreadsheetPivotTableFieldArea;
+  axisItemFilter?: SpreadsheetPivotTableAxisItemFilterReadModel;
   definition: PivotDefinition;
   fieldId: string;
   id: string;
@@ -1563,6 +1608,82 @@ function applyPivotTableFieldCommand(
         mode: "exclude",
         items: [],
       };
+      return { ok: true, changed: true, definition };
+    }
+    case "setPivotTableFieldItemFilterSelection": {
+      if (
+        !definition.rowFieldIds.includes(command.fieldId)
+        && !definition.columnFieldIds.includes(command.fieldId)
+      ) {
+        return { ok: false, code: "invalidFilterSelection" };
+      }
+      const members = createPivotFilterMembers(
+        resolved,
+        command.fieldId,
+        numericBackend,
+      );
+      const memberByKey = new Map(
+        members.map((member) => [member.key, member]),
+      );
+      const selectedKeys = new Set(command.selectedMemberKeys);
+      if (
+        selectedKeys.size === 0
+        || [...selectedKeys].some((key) => !memberByKey.has(key))
+      ) {
+        return { ok: false, code: "invalidFilterSelection" };
+      }
+      const filterIndex = definition.filters.findIndex((filter) => (
+        filter.kind === "axisItems"
+        && filter.fieldId === command.fieldId
+      ));
+      const currentFilter = filterIndex >= 0
+        ? definition.filters[filterIndex] as PivotAxisItemFilter
+        : undefined;
+      const currentSelectedKeys = new Set(
+        currentFilter
+          ? getSelectedPivotFilterMemberKeys(
+              currentFilter,
+              members,
+              numericBackend,
+            )
+          : members.map((member) => member.key),
+      );
+      if (setsEqual(currentSelectedKeys, selectedKeys)) {
+        return { ok: true, changed: false, definition };
+      }
+      if (selectedKeys.size === members.length) {
+        if (filterIndex >= 0) definition.filters.splice(filterIndex, 1);
+        return {
+          ok: true,
+          changed: filterIndex >= 0,
+          definition,
+        };
+      }
+      const nextFilter: PivotAxisItemFilter = {
+        id: currentFilter?.id ?? nextPivotFilterId(pivotTable, definition),
+        kind: "axisItems",
+        fieldId: command.fieldId,
+        mode: "include",
+        items: members
+          .filter((member) => selectedKeys.has(member.key))
+          .map((member) => member.value),
+      };
+      if (filterIndex >= 0) {
+        definition.filters[filterIndex] = nextFilter;
+      } else {
+        definition.filters.push(nextFilter);
+      }
+      return { ok: true, changed: true, definition };
+    }
+    case "clearPivotTableFieldItemFilter": {
+      const filterIndex = definition.filters.findIndex((filter) => (
+        filter.kind === "axisItems"
+        && filter.fieldId === command.fieldId
+      ));
+      if (filterIndex < 0) {
+        return { ok: true, changed: false, definition };
+      }
+      definition.filters.splice(filterIndex, 1);
       return { ok: true, changed: true, definition };
     }
     case "setPivotTableFieldLabelFilter": {
@@ -1834,7 +1955,7 @@ function createMutablePivotDefinition(
     rowFieldIds: [...definition.rowFieldIds],
     columnFieldIds: [...definition.columnFieldIds],
     filters: definition.filters.map((filter) => (
-      filter.kind === "items"
+      filter.kind === "items" || filter.kind === "axisItems"
         ? { ...filter, items: [...filter.items] }
         : filter.kind === "value"
           ? {
@@ -2086,6 +2207,7 @@ function createAddFieldCommandOptions(
 function createFieldAreaItemReadModel({
   aggregation,
   area,
+  axisItemFilter,
   definition,
   fieldId,
   filter,
@@ -2131,6 +2253,7 @@ function createFieldAreaItemReadModel({
           definition,
           fieldId,
           numericBackend,
+          axisItemFilter,
         )
       : {}),
     moveCommands,
@@ -2224,8 +2347,13 @@ function prunePivotAxisFeatures(definition: MutablePivotDefinition): void {
     || (
       axisFieldIds.has(filter.fieldId)
       && (
+        filter.kind === "axisItems"
+        ||
         filter.kind === "label"
-        || measureIds.has(filter.measureId)
+        || (
+          (filter.kind === "value" || filter.kind === "rank")
+          && measureIds.has(filter.measureId)
+        )
       )
     )
   ));

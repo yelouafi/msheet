@@ -71,6 +71,21 @@ export interface PivotItemFilter {
   items: readonly CellValue[];
 }
 
+/**
+ * A member-selection filter attached to a row or column field.
+ *
+ * This is intentionally distinct from `PivotItemFilter`: `items` filters own
+ * placement in the PivotTable's report-filter area, while `axisItems` filters
+ * power the member checklist in an axis-field dropdown.
+ */
+export interface PivotAxisItemFilter {
+  id: PivotFilterId;
+  kind: "axisItems";
+  fieldId: PivotFieldId;
+  mode: PivotItemFilterMode;
+  items: readonly CellValue[];
+}
+
 export type PivotLabelFilterOperator =
   | "equals"
   | "notEquals"
@@ -120,6 +135,7 @@ export interface PivotRankFilter {
 
 export type PivotFilter =
   | PivotItemFilter
+  | PivotAxisItemFilter
   | PivotLabelFilter
   | PivotValueFilter
   | PivotRankFilter;

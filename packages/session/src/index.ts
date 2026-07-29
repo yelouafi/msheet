@@ -98,6 +98,7 @@ export type {
   SpreadsheetPivotTableValueFilterReadModel,
 } from "./pivot-table-session";
 export type {
+  SpreadsheetPivotTableAxisItemFilterReadModel,
   SpreadsheetPivotTableFilterMemberReadModel,
   SpreadsheetPivotTableFilterReadModel,
 } from "./pivot-table-filter-read-model";

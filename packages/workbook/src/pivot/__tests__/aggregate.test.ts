@@ -513,6 +513,36 @@ describe("pivot aggregation kernel", () => {
     ]);
   });
 
+  it("applies axis item filters without requiring a report-filter field", () => {
+    const result = computePivotResult({
+      fields,
+      records: [
+        { region: "North", sales: numeric(10) },
+        { region: "South", sales: numeric(20) },
+        { region: "West", sales: numeric(30) },
+      ],
+      definition: {
+        rowFieldIds: ["region"],
+        columnFieldIds: [],
+        filters: [{
+          id: "selected-regions",
+          kind: "axisItems",
+          fieldId: "region",
+          mode: "include",
+          items: ["North", "West"],
+        }],
+        measures: [sumMeasure],
+        sort: [],
+      },
+    });
+
+    expect(result.rowTree.map((member) => member.value)).toEqual([
+      "North",
+      "West",
+    ]);
+    expect(result.includedRecordCount).toBe(2);
+  });
+
   it.each([
     ["equals", "north", ["North"]],
     ["notEquals", "north", ["Northeast", "South", "EAST"]],

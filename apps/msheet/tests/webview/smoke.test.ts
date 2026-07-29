@@ -2269,11 +2269,7 @@ test("creates a PivotTable and exposes its field list in a real browser", async 
       `String(!!document.querySelector('[data-testid="pivot-table-grid-field-menu"]'))`,
       "true",
     );
-    await setSelectValueByTestId(
-      view,
-      "pivot-table-grid-field-sort",
-      "label:descending",
-    );
+    await view.click('[data-testid="pivot-table-grid-sort-descending"]');
     await waitForExpression(
       view,
       `(async () => {
@@ -2309,16 +2305,15 @@ test("creates a PivotTable and exposes its field list in a real browser", async 
       `String(!!document.querySelector('[data-testid="pivot-table-grid-field-menu"]'))`,
       "true",
     );
-    await view.click('[data-testid="pivot-table-grid-label-filter"]');
+    await setSelectValueByTestId(
+      view,
+      "pivot-table-grid-label-filter",
+      "beginsWith",
+    );
     await waitForExpression(
       view,
       `String(!!document.querySelector('[data-testid="pivot-table-label-filter-dialog"]'))`,
       "true",
-    );
-    await setSelectValueByTestId(
-      view,
-      "pivot-table-label-filter-operator",
-      "beginsWith",
     );
     await setTextInputByTestId(
       view,
@@ -2368,12 +2363,9 @@ test("creates a PivotTable and exposes its field list in a real browser", async 
       `String(!!document.querySelector('[data-testid="pivot-table-grid-field-menu"]'))`,
       "true",
     );
-    await waitForExpression(
-      view,
-      `document.querySelector('[data-testid="pivot-table-grid-field-menu"]')?.textContent?.includes('Begins with: E') ? 'true' : 'false'`,
-      "true",
+    await view.click(
+      '[data-testid="pivot-table-grid-clear-field-filter"]',
     );
-    await view.click('[data-testid="pivot-table-grid-clear-filter"]');
     await waitForExpression(
       view,
       `(async () => {
@@ -2403,7 +2395,11 @@ test("creates a PivotTable and exposes its field list in a real browser", async 
       `String(!!document.querySelector('[data-testid="pivot-table-grid-field-menu"]'))`,
       "true",
     );
-    await view.click('[data-testid="pivot-table-grid-value-filter"]');
+    await setSelectValueByTestId(
+      view,
+      "pivot-table-grid-value-filter",
+      "value:greaterThan",
+    );
     await waitForExpression(
       view,
       `String(!!document.querySelector('[data-testid="pivot-table-value-filter-dialog"]'))`,
@@ -2413,11 +2409,6 @@ test("creates a PivotTable and exposes its field list in a real browser", async 
       view,
       "pivot-table-value-filter-measure",
       "pivot-source-1:measure:2",
-    );
-    await setSelectValueByTestId(
-      view,
-      "pivot-table-value-filter-operator",
-      "greaterThan",
     );
     await setTextInputByTestId(
       view,
@@ -2469,12 +2460,9 @@ test("creates a PivotTable and exposes its field list in a real browser", async 
     );
 
     await view.click('[data-testid="pivot-table-field-header-anchor-0-0"]');
-    await waitForExpression(
-      view,
-      `document.querySelector('[data-testid="pivot-table-grid-field-menu"]')?.textContent?.includes('Sum of Sales · Greater than 20') ? 'true' : 'false'`,
-      "true",
+    await view.click(
+      '[data-testid="pivot-table-grid-clear-field-filter"]',
     );
-    await view.click('[data-testid="pivot-table-grid-clear-filter"]');
     await waitForExpression(
       view,
       `(async () => {
@@ -2500,16 +2488,15 @@ test("creates a PivotTable and exposes its field list in a real browser", async 
       `String(!!document.querySelector('[data-testid="pivot-table-grid-field-menu"]'))`,
       "true",
     );
-    await view.click('[data-testid="pivot-table-grid-rank-filter"]');
+    await setSelectValueByTestId(
+      view,
+      "pivot-table-grid-value-filter",
+      "rank:bottom",
+    );
     await waitForExpression(
       view,
       `String(!!document.querySelector('[data-testid="pivot-table-rank-filter-dialog"]'))`,
       "true",
-    );
-    await setSelectValueByTestId(
-      view,
-      "pivot-table-rank-filter-direction",
-      "bottom",
     );
     await setTextInputByTestId(
       view,
@@ -2566,12 +2553,9 @@ test("creates a PivotTable and exposes its field list in a real browser", async 
     );
 
     await view.click('[data-testid="pivot-table-field-header-anchor-0-0"]');
-    await waitForExpression(
-      view,
-      `document.querySelector('[data-testid="pivot-table-grid-field-menu"]')?.textContent?.includes('Bottom 1 items · Sum of Sales') ? 'true' : 'false'`,
-      "true",
+    await view.click(
+      '[data-testid="pivot-table-grid-clear-field-filter"]',
     );
-    await view.click('[data-testid="pivot-table-grid-clear-filter"]');
     await waitForExpression(
       view,
       `(async () => {
@@ -2589,6 +2573,71 @@ test("creates a PivotTable and exposes its field list in a real browser", async 
         active: "false",
         filters: [],
       }),
+    );
+
+    await view.click('[data-testid="pivot-table-field-header-anchor-0-0"]');
+    await waitForExpression(
+      view,
+      `String(!!document.querySelector('[data-testid="pivot-table-grid-filter-search"]'))`,
+      "true",
+    );
+    await view.click(
+      '[data-testid="pivot-table-grid-filter-member-0"] input[type="checkbox"]',
+    );
+    await view.click('[data-testid="pivot-table-grid-filter-apply"]');
+    await waitForExpression(
+      view,
+      `(async () => {
+        const runtime = await import('/src/store/spreadsheet-runtime.ts');
+        const binding = await import('/src/store/spreadsheet-session-runtime-binding.ts');
+        const engine = runtime.getSpreadsheetRuntime().engine;
+        const pivotTable = Object.values(engine.getPivotTables())[0];
+        const filters = pivotTable?.definition.filters ?? [];
+        const areas = binding.getSpreadsheetSessionRuntimeBinding()
+          .session.pivotTables.getFieldListReadModel()?.areas;
+        return JSON.stringify({
+          active: document.querySelector(
+            '[data-testid="pivot-table-field-header-anchor-0-0"]',
+          )?.getAttribute('data-filter-active') ?? '',
+          filter: filters[0] ?? null,
+          firstMember: pivotTable
+            ? engine.getCellData(pivotTable.sheetId, 1, 0)?.value ?? null
+            : null,
+          reportFilters: areas?.filters.length ?? -1,
+        });
+      })()`,
+      JSON.stringify({
+        active: "true",
+        filter: {
+          id: "pivot-table-1:filter:1",
+          kind: "axisItems",
+          fieldId: "pivot-source-1:field:1",
+          mode: "include",
+          items: ["West"],
+        },
+        firstMember: "West",
+        reportFilters: 0,
+      }),
+    );
+
+    await view.click('[data-testid="pivot-table-field-header-anchor-0-0"]');
+    await view.click(
+      '[data-testid="pivot-table-grid-clear-field-filter"]',
+    );
+    await waitForExpression(
+      view,
+      `(async () => {
+        const runtime = await import('/src/store/spreadsheet-runtime.ts');
+        const engine = runtime.getSpreadsheetRuntime().engine;
+        const pivotTable = Object.values(engine.getPivotTables())[0];
+        return JSON.stringify({
+          active: document.querySelector(
+            '[data-testid="pivot-table-field-header-anchor-0-0"]',
+          )?.getAttribute('data-filter-active') ?? '',
+          filters: pivotTable?.definition.filters ?? [],
+        });
+      })()`,
+      JSON.stringify({ active: "false", filters: [] }),
     );
 
     await pointerDragPivotField(

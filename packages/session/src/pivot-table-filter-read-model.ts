@@ -5,9 +5,12 @@ import {
 import { formatTemporalInput } from "@msheet/core/temporal";
 import type { CellValue } from "@msheet/core/types";
 import type {
+  PivotAxisItemFilter,
   PivotItemFilter,
+  PivotSourceMember,
   PivotSourceFieldKind,
   ResolvedPivotSource,
+  ResolvedPivotSourceField,
   SpreadsheetPivotTable,
 } from "@msheet/workbook";
 import type { SpreadsheetPivotTableFieldCommand } from "./pivot-table-session";
@@ -30,6 +33,20 @@ export interface SpreadsheetPivotTableFilterReadModel {
   clearCommand: Extract<
     SpreadsheetPivotTableFieldCommand,
     { kind: "clearPivotTableFilter" }
+  >;
+}
+
+export interface SpreadsheetPivotTableAxisItemFilterReadModel {
+  isActive: boolean;
+  members: readonly SpreadsheetPivotTableFilterMemberReadModel[];
+  selectedMemberKeys: readonly string[];
+  applyCommand: Extract<
+    SpreadsheetPivotTableFieldCommand,
+    { kind: "setPivotTableFieldItemFilterSelection" }
+  >;
+  clearCommand: Extract<
+    SpreadsheetPivotTableFieldCommand,
+    { kind: "clearPivotTableFieldItemFilter" }
   >;
 }
 
@@ -84,6 +101,99 @@ export function createPivotTableFilterReadModel(
   };
 }
 
+export function createPivotTableAxisItemFilterReadModel(
+  pivotTable: SpreadsheetPivotTable,
+  fieldId: string,
+  filter: PivotAxisItemFilter | undefined,
+  resolved: ResolvedPivotSource,
+  numericBackend: NumericBackend,
+  formatOptions?: PivotFilterMemberFormatOptions,
+): SpreadsheetPivotTableAxisItemFilterReadModel {
+  const members = createPivotFilterMembers(
+    resolved,
+    fieldId,
+    numericBackend,
+    formatOptions,
+  );
+  return createAxisItemFilterReadModel(
+    pivotTable,
+    fieldId,
+    filter,
+    members,
+    numericBackend,
+  );
+}
+
+export function createPivotTableAxisItemFilterReadModelFromMembers(
+  pivotTable: SpreadsheetPivotTable,
+  fieldId: string,
+  filter: PivotAxisItemFilter | undefined,
+  sourceFields: readonly ResolvedPivotSourceField[],
+  sourceMembers: readonly PivotSourceMember[],
+  numericBackend: NumericBackend,
+  formatOptions?: PivotFilterMemberFormatOptions,
+): SpreadsheetPivotTableAxisItemFilterReadModel {
+  const fieldKind = sourceFields.find((field) => field.id === fieldId)?.kind
+    ?? "mixed";
+  const members = sourceMembers
+    .filter((member) => member.fieldId === fieldId)
+    .map((member): PivotFilterMember => ({
+      key: createPivotFilterMemberKey(member.value, numericBackend),
+      value: member.value,
+      label: formatPivotFilterMemberLabel(
+        member.value,
+        numericBackend,
+        fieldKind,
+        formatOptions,
+      ),
+      count: member.count,
+      isBlank: member.value === null,
+    }));
+  return createAxisItemFilterReadModel(
+    pivotTable,
+    fieldId,
+    filter,
+    members,
+    numericBackend,
+  );
+}
+
+function createAxisItemFilterReadModel(
+  pivotTable: SpreadsheetPivotTable,
+  fieldId: string,
+  filter: PivotAxisItemFilter | undefined,
+  members: readonly PivotFilterMember[],
+  numericBackend: NumericBackend,
+): SpreadsheetPivotTableAxisItemFilterReadModel {
+  const selectedMemberKeys = filter
+    ? getSelectedPivotFilterMemberKeys(filter, members, numericBackend)
+    : members.map((member) => member.key);
+  return {
+    isActive: Boolean(
+      filter
+      && selectedMemberKeys.length !== members.length,
+    ),
+    members: members.map(({ key, label, count, isBlank }) => ({
+      key,
+      label,
+      count,
+      isBlank,
+    })),
+    selectedMemberKeys,
+    applyCommand: {
+      kind: "setPivotTableFieldItemFilterSelection",
+      pivotTableId: pivotTable.id,
+      fieldId,
+      selectedMemberKeys,
+    },
+    clearCommand: {
+      kind: "clearPivotTableFieldItemFilter",
+      pivotTableId: pivotTable.id,
+      fieldId,
+    },
+  };
+}
+
 export function createPivotFilterMembers(
   resolved: ResolvedPivotSource,
   fieldId: string,
@@ -121,7 +231,7 @@ export function createPivotFilterMembers(
 }
 
 export function getSelectedPivotFilterMemberKeys(
-  filter: PivotItemFilter,
+  filter: PivotItemFilter | PivotAxisItemFilter,
   members: readonly PivotFilterMember[],
   numericBackend: NumericBackend,
 ): string[] {

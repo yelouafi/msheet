@@ -178,7 +178,14 @@ export type UiMessageKey =
   | "pivotTable.sort.labelDescending"
   | "pivotTable.sort.valueAscending"
   | "pivotTable.sort.valueDescending"
+  | "pivotTable.sort"
   | "pivotTable.sortBy"
+  | "pivotTable.sortAscending"
+  | "pivotTable.sortDescending"
+  | "pivotTable.filter"
+  | "pivotTable.filterByLabel"
+  | "pivotTable.filterByValue"
+  | "pivotTable.filterChooseOne"
   | "pivotTable.labelFilters"
   | "pivotTable.clearLabelFilter"
   | "pivotTable.valueFilters"
@@ -1057,7 +1064,14 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "pivotTable.sort.labelDescending": "Label — descending",
     "pivotTable.sort.valueAscending": "{{measure}} — smallest to largest",
     "pivotTable.sort.valueDescending": "{{measure}} — largest to smallest",
+    "pivotTable.sort": "Sort",
     "pivotTable.sortBy": "Sort by",
+    "pivotTable.sortAscending": "Ascending",
+    "pivotTable.sortDescending": "Descending",
+    "pivotTable.filter": "Filter",
+    "pivotTable.filterByLabel": "By label",
+    "pivotTable.filterByValue": "By value",
+    "pivotTable.filterChooseOne": "Choose one",
     "pivotTable.labelFilters": "Label Filters…",
     "pivotTable.clearLabelFilter": "Clear label filter",
     "pivotTable.valueFilters": "Value Filters…",
@@ -1933,7 +1947,14 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "pivotTable.sort.labelDescending": "Libellé — décroissant",
     "pivotTable.sort.valueAscending": "{{measure}} — du plus petit au plus grand",
     "pivotTable.sort.valueDescending": "{{measure}} — du plus grand au plus petit",
+    "pivotTable.sort": "Trier",
     "pivotTable.sortBy": "Trier par",
+    "pivotTable.sortAscending": "Croissant",
+    "pivotTable.sortDescending": "Décroissant",
+    "pivotTable.filter": "Filtrer",
+    "pivotTable.filterByLabel": "Par étiquette",
+    "pivotTable.filterByValue": "Par valeur",
+    "pivotTable.filterChooseOne": "Choisir",
     "pivotTable.labelFilters": "Filtres d’étiquette…",
     "pivotTable.clearLabelFilter": "Effacer le filtre d’étiquette",
     "pivotTable.valueFilters": "Filtres de valeurs…",

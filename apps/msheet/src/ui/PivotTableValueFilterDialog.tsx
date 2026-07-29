@@ -37,6 +37,7 @@ const VALUE_FILTER_OPERATORS: readonly ValueFilterOperator[] = [
 
 interface PivotTableValueFilterDialogProps {
   fieldLabel: string;
+  initialOperator?: ValueFilterOperator;
   valueFilter: SpreadsheetPivotTableValueFilterReadModel;
   onClose(): void;
   onCommand(
@@ -46,6 +47,7 @@ interface PivotTableValueFilterDialogProps {
 
 export function PivotTableValueFilterDialog({
   fieldLabel,
+  initialOperator,
   valueFilter,
   onClose,
   onCommand,
@@ -55,7 +57,9 @@ export function PivotTableValueFilterDialog({
   const valueRef = useRef<HTMLInputElement>(null);
   const [measureId, setMeasureId] = useState(valueFilter.measureId);
   const [operator, setOperator] =
-    useState<ValueFilterOperator>(valueFilter.operator);
+    useState<ValueFilterOperator>(
+      initialOperator ?? valueFilter.operator,
+    );
   const [value, setValue] = useState(valueFilter.value);
   const [secondValue, setSecondValue] = useState(valueFilter.secondValue);
   const [errorCode, setErrorCode] =

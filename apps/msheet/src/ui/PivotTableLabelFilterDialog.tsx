@@ -35,6 +35,7 @@ const LABEL_FILTER_OPERATORS: readonly LabelFilterOperator[] = [
 
 interface PivotTableLabelFilterDialogProps {
   fieldLabel: string;
+  initialOperator?: LabelFilterOperator;
   labelFilter: SpreadsheetPivotTableLabelFilterReadModel;
   onClose(): void;
   onCommand(
@@ -44,6 +45,7 @@ interface PivotTableLabelFilterDialogProps {
 
 export function PivotTableLabelFilterDialog({
   fieldLabel,
+  initialOperator,
   labelFilter,
   onClose,
   onCommand,
@@ -52,7 +54,9 @@ export function PivotTableLabelFilterDialog({
   const returnFocusToGrid = useGridFocusReturn();
   const inputRef = useRef<HTMLInputElement>(null);
   const [operator, setOperator] =
-    useState<LabelFilterOperator>(labelFilter.operator);
+    useState<LabelFilterOperator>(
+      initialOperator ?? labelFilter.operator,
+    );
   const [value, setValue] = useState(labelFilter.value);
   const [errorCode, setErrorCode] =
     useState<SpreadsheetPivotTableFieldCommandErrorCode | null>(null);

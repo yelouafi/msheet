@@ -224,6 +224,7 @@ export type {
   SpreadsheetPivotTableFieldCommandErrorCode,
   SpreadsheetPivotTableFieldCommandResult,
   SpreadsheetPivotTableFieldListReadModel,
+  SpreadsheetPivotTableAxisItemFilterReadModel,
   SpreadsheetPivotTableFilterMemberReadModel,
   SpreadsheetPivotTableFilterReadModel,
   SpreadsheetPivotTableGridCellReadModel,

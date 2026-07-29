@@ -1283,9 +1283,10 @@ describe("Spreadsheet DOM interactions", () => {
     expect(
       (within(container).getByTestId("active-cell-label") as HTMLInputElement).value,
     ).toBe("C2");
-    await user.selectOptions(
-      within(gridFieldMenu).getByRole("combobox", { name: "Sort Region" }),
-      "label:descending",
+    await user.click(
+      within(gridFieldMenu).getByTestId(
+        "pivot-table-grid-sort-descending",
+      ),
     );
     await waitFor(() => {
       expect(
@@ -1311,8 +1312,11 @@ describe("Spreadsheet DOM interactions", () => {
     gridFieldMenu = within(document.body).getByRole("dialog", {
       name: "Pivot field menu for Region",
     });
-    await user.click(
-      within(gridFieldMenu).getByRole("button", { name: "Label Filters…" }),
+    await user.selectOptions(
+      within(gridFieldMenu).getByRole("combobox", {
+        name: "Label Filters…",
+      }),
+      "beginsWith",
     );
     await waitFor(() => {
       expect(
@@ -1322,10 +1326,11 @@ describe("Spreadsheet DOM interactions", () => {
     const labelFilterDialog = within(document.body).getByRole("dialog", {
       name: "Label filter for Region",
     });
-    await user.selectOptions(
-      within(labelFilterDialog).getByRole("combobox", { name: "Condition" }),
-      "beginsWith",
-    );
+    expect(
+      (within(labelFilterDialog).getByRole("combobox", {
+        name: "Condition",
+      }) as HTMLSelectElement).value,
+    ).toBe("beginsWith");
     await user.type(
       within(labelFilterDialog).getByRole("textbox", { name: "Value" }),
       "E",
@@ -1359,13 +1364,10 @@ describe("Spreadsheet DOM interactions", () => {
     gridFieldMenu = within(document.body).getByRole("dialog", {
       name: "Pivot field menu for Region",
     });
-    expect(
-      within(gridFieldMenu).getByText("Begins with: E"),
-    ).toBeTruthy();
     await user.click(
-      within(gridFieldMenu).getByRole("button", {
-        name: "Clear Filter From “Region”",
-      }),
+      within(gridFieldMenu).getByTestId(
+        "pivot-table-grid-clear-field-filter",
+      ),
     );
     await waitFor(() => {
       expect(
@@ -1386,8 +1388,11 @@ describe("Spreadsheet DOM interactions", () => {
     gridFieldMenu = within(document.body).getByRole("dialog", {
       name: "Pivot field menu for Region",
     });
-    await user.click(
-      within(gridFieldMenu).getByRole("button", { name: "Value Filters…" }),
+    await user.selectOptions(
+      within(gridFieldMenu).getByRole("combobox", {
+        name: "Value Filters…",
+      }),
+      "value:greaterThan",
     );
     const valueFilterDialog = within(document.body).getByRole("dialog", {
       name: "Value filter for Region",
@@ -1398,10 +1403,11 @@ describe("Spreadsheet DOM interactions", () => {
       }),
       "pivot-source-1:measure:2",
     );
-    await user.selectOptions(
-      within(valueFilterDialog).getByRole("combobox", { name: "Condition" }),
-      "greaterThan",
-    );
+    expect(
+      (within(valueFilterDialog).getByRole("combobox", {
+        name: "Condition",
+      }) as HTMLSelectElement).value,
+    ).toBe("greaterThan");
     await user.type(
       within(valueFilterDialog).getByRole("textbox", { name: "Value" }),
       "25",
@@ -1438,13 +1444,10 @@ describe("Spreadsheet DOM interactions", () => {
     gridFieldMenu = within(document.body).getByRole("dialog", {
       name: "Pivot field menu for Region",
     });
-    expect(
-      within(gridFieldMenu).getByText("Sum of Sales · Greater than 25"),
-    ).toBeTruthy();
     await user.click(
-      within(gridFieldMenu).getByRole("button", {
-        name: "Clear Filter From “Region”",
-      }),
+      within(gridFieldMenu).getByTestId(
+        "pivot-table-grid-clear-field-filter",
+      ),
     );
     await waitFor(() => {
       expect(
@@ -1462,18 +1465,20 @@ describe("Spreadsheet DOM interactions", () => {
     gridFieldMenu = within(document.body).getByRole("dialog", {
       name: "Pivot field menu for Region",
     });
-    await user.click(
-      within(gridFieldMenu).getByRole("button", { name: "Top 10…" }),
+    await user.selectOptions(
+      within(gridFieldMenu).getByRole("combobox", {
+        name: "Value Filters…",
+      }),
+      "rank:bottom",
     );
     const rankFilterDialog = within(document.body).getByRole("dialog", {
       name: "Top 10 filter for Region",
     });
-    await user.selectOptions(
-      within(rankFilterDialog).getByRole("combobox", {
+    expect(
+      (within(rankFilterDialog).getByRole("combobox", {
         name: "Top or bottom",
-      }),
-      "bottom",
-    );
+      }) as HTMLSelectElement).value,
+    ).toBe("bottom");
     const rankCount = within(rankFilterDialog).getByRole("spinbutton", {
       name: "Number of items",
     });
@@ -1519,13 +1524,10 @@ describe("Spreadsheet DOM interactions", () => {
     gridFieldMenu = within(document.body).getByRole("dialog", {
       name: "Pivot field menu for Region",
     });
-    expect(
-      within(gridFieldMenu).getByText("Bottom 1 items · Sum of Sales"),
-    ).toBeTruthy();
     await user.click(
-      within(gridFieldMenu).getByRole("button", {
-        name: "Clear Filter From “Region”",
-      }),
+      within(gridFieldMenu).getByTestId(
+        "pivot-table-grid-clear-field-filter",
+      ),
     );
     await waitFor(() => {
       expect(
@@ -1536,6 +1538,64 @@ describe("Spreadsheet DOM interactions", () => {
       expect(
         unwrapCellValue(getCellData(destinationSheet.id, 1, 0)?.value ?? null),
       ).toBe("West");
+      expect(getGridRegionHeader().dataset.filterActive).toBe("false");
+    });
+
+    fireEvent.click(getGridRegionHeader());
+    gridFieldMenu = within(document.body).getByRole("dialog", {
+      name: "Pivot field menu for Region",
+    });
+    expect(
+      within(gridFieldMenu).getByPlaceholderText("Search values"),
+    ).toBeTruthy();
+    const eastMember = within(gridFieldMenu).getByTestId(
+      "pivot-table-grid-filter-member-0",
+    );
+    await user.click(within(eastMember).getByRole("checkbox"));
+    await user.click(
+      within(gridFieldMenu).getByTestId("pivot-table-grid-filter-apply"),
+    );
+    await waitFor(() => {
+      expect(
+        getSpreadsheetRuntime()
+          .engine.getPivotTable("pivot-table-1")
+          ?.definition.filters,
+      ).toEqual([expect.objectContaining({
+        kind: "axisItems",
+        fieldId: "pivot-source-1:field:1",
+        mode: "include",
+        items: ["West"],
+      })]);
+      expect(
+        unwrapCellValue(getCellData(destinationSheet.id, 1, 0)?.value ?? null),
+      ).toBe("West");
+      expect(
+        unwrapCellValue(getCellData(destinationSheet.id, 2, 0)?.value ?? null),
+      ).toBe("Grand Total");
+      expect(getGridRegionHeader().dataset.filterActive).toBe("true");
+      const filtersArea = within(fieldList).getByRole("heading", {
+        name: "Filters",
+      }).closest("section")!;
+      expect(
+        within(filtersArea).queryByTestId(/pivot-area-item-/),
+      ).toBeNull();
+    });
+
+    fireEvent.click(getGridRegionHeader());
+    gridFieldMenu = within(document.body).getByRole("dialog", {
+      name: "Pivot field menu for Region",
+    });
+    await user.click(
+      within(gridFieldMenu).getByTestId(
+        "pivot-table-grid-clear-field-filter",
+      ),
+    );
+    await waitFor(() => {
+      expect(
+        getSpreadsheetRuntime()
+          .engine.getPivotTable("pivot-table-1")
+          ?.definition.filters,
+      ).toEqual([]);
       expect(getGridRegionHeader().dataset.filterActive).toBe("false");
     });
 

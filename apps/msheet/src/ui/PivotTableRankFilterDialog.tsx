@@ -24,6 +24,7 @@ type ClearRankFilterCommand = Extract<
 
 interface PivotTableRankFilterDialogProps {
   fieldLabel: string;
+  initialDirection?: SpreadsheetPivotTableRankFilterReadModel["direction"];
   rankFilter: SpreadsheetPivotTableRankFilterReadModel;
   onClose(): void;
   onCommand(
@@ -33,6 +34,7 @@ interface PivotTableRankFilterDialogProps {
 
 export function PivotTableRankFilterDialog({
   fieldLabel,
+  initialDirection,
   rankFilter,
   onClose,
   onCommand,
@@ -40,7 +42,9 @@ export function PivotTableRankFilterDialog({
   const { t } = useUiStrings();
   const returnFocusToGrid = useGridFocusReturn();
   const countRef = useRef<HTMLInputElement>(null);
-  const [direction, setDirection] = useState(rankFilter.direction);
+  const [direction, setDirection] = useState(
+    initialDirection ?? rankFilter.direction,
+  );
   const [count, setCount] = useState(String(rankFilter.count));
   const [measureId, setMeasureId] = useState(rankFilter.measureId);
   const [errorCode, setErrorCode] =

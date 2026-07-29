@@ -33,19 +33,34 @@ export const PivotTableGridOverlay = memo(function PivotTableGridOverlay({
     anchorId: string;
     anchorRect: DOMRect;
   } | null>(null);
-  const [labelFilterAnchorId, setLabelFilterAnchorId] =
-    useState<string | null>(null);
-  const [valueFilterAnchorId, setValueFilterAnchorId] =
-    useState<string | null>(null);
-  const [rankFilterAnchorId, setRankFilterAnchorId] =
-    useState<string | null>(null);
+  const [labelFilterTarget, setLabelFilterTarget] = useState<{
+    anchorId: string;
+    operator:
+      NonNullable<GridPivotTableOverlayViewModel[
+        "fieldHeaderAnchors"
+      ][number]["axisField"]>["labelFilter"]["operator"];
+  } | null>(null);
+  const [valueFilterTarget, setValueFilterTarget] = useState<{
+    anchorId: string;
+    operator:
+      NonNullable<GridPivotTableOverlayViewModel[
+        "fieldHeaderAnchors"
+      ][number]["axisField"]>["valueFilter"]["operator"];
+  } | null>(null);
+  const [rankFilterTarget, setRankFilterTarget] = useState<{
+    anchorId: string;
+    direction:
+      NonNullable<GridPivotTableOverlayViewModel[
+        "fieldHeaderAnchors"
+      ][number]["axisField"]>["rankFilter"]["direction"];
+  } | null>(null);
 
   useEffect(() => {
     setFilterAnchorRect(null);
     setFieldMenuTarget(null);
-    setLabelFilterAnchorId(null);
-    setValueFilterAnchorId(null);
-    setRankFilterAnchorId(null);
+    setLabelFilterTarget(null);
+    setValueFilterTarget(null);
+    setRankFilterTarget(null);
   }, [model.pivotTableId]);
 
   const pivotTableId = model.pivotTableId;
@@ -58,26 +73,26 @@ export const PivotTableGridOverlay = memo(function PivotTableGridOverlay({
         ),
       ) ?? null
     : null;
-  const labelFilterAnchor = labelFilterAnchorId
+  const labelFilterAnchor = labelFilterTarget
     ? model.fieldHeaderAnchors.find(
         (anchor) => (
-          anchor.id === labelFilterAnchorId
+          anchor.id === labelFilterTarget.anchorId
           && Boolean(anchor.axisField)
         ),
       ) ?? null
     : null;
-  const valueFilterAnchor = valueFilterAnchorId
+  const valueFilterAnchor = valueFilterTarget
     ? model.fieldHeaderAnchors.find(
         (anchor) => (
-          anchor.id === valueFilterAnchorId
+          anchor.id === valueFilterTarget.anchorId
           && Boolean(anchor.axisField)
         ),
       ) ?? null
     : null;
-  const rankFilterAnchor = rankFilterAnchorId
+  const rankFilterAnchor = rankFilterTarget
     ? model.fieldHeaderAnchors.find(
         (anchor) => (
-          anchor.id === rankFilterAnchorId
+          anchor.id === rankFilterTarget.anchorId
           && Boolean(anchor.axisField)
         ),
       ) ?? null
@@ -272,20 +287,29 @@ export const PivotTableGridOverlay = memo(function PivotTableGridOverlay({
           fieldLabel={fieldMenuAnchor.label}
           onClose={() => setFieldMenuTarget(null)}
           onCommand={(command) => actions.dispatchFieldCommand(command)}
-          onOpenLabelFilter={() => {
-            setLabelFilterAnchorId(fieldMenuAnchor.id);
-            setValueFilterAnchorId(null);
-            setRankFilterAnchorId(null);
+          onOpenLabelFilter={(operator) => {
+            setLabelFilterTarget({
+              anchorId: fieldMenuAnchor.id,
+              operator,
+            });
+            setValueFilterTarget(null);
+            setRankFilterTarget(null);
           }}
-          onOpenRankFilter={() => {
-            setRankFilterAnchorId(fieldMenuAnchor.id);
-            setLabelFilterAnchorId(null);
-            setValueFilterAnchorId(null);
+          onOpenRankFilter={(direction) => {
+            setRankFilterTarget({
+              anchorId: fieldMenuAnchor.id,
+              direction,
+            });
+            setLabelFilterTarget(null);
+            setValueFilterTarget(null);
           }}
-          onOpenValueFilter={() => {
-            setValueFilterAnchorId(fieldMenuAnchor.id);
-            setLabelFilterAnchorId(null);
-            setRankFilterAnchorId(null);
+          onOpenValueFilter={(operator) => {
+            setValueFilterTarget({
+              anchorId: fieldMenuAnchor.id,
+              operator,
+            });
+            setLabelFilterTarget(null);
+            setRankFilterTarget(null);
           }}
         />
       ) : null}
@@ -294,8 +318,9 @@ export const PivotTableGridOverlay = memo(function PivotTableGridOverlay({
         ? createPortal(
             <PivotTableLabelFilterDialog
               fieldLabel={labelFilterAnchor.label}
+              initialOperator={labelFilterTarget?.operator}
               labelFilter={labelFilterAnchor.axisField.labelFilter}
-              onClose={() => setLabelFilterAnchorId(null)}
+              onClose={() => setLabelFilterTarget(null)}
               onCommand={(command) => actions.dispatchFieldCommand(command)}
             />,
             document.body,
@@ -306,8 +331,9 @@ export const PivotTableGridOverlay = memo(function PivotTableGridOverlay({
         ? createPortal(
             <PivotTableRankFilterDialog
               fieldLabel={rankFilterAnchor.label}
+              initialDirection={rankFilterTarget?.direction}
               rankFilter={rankFilterAnchor.axisField.rankFilter}
-              onClose={() => setRankFilterAnchorId(null)}
+              onClose={() => setRankFilterTarget(null)}
               onCommand={(command) => actions.dispatchFieldCommand(command)}
             />,
             document.body,
@@ -318,8 +344,9 @@ export const PivotTableGridOverlay = memo(function PivotTableGridOverlay({
         ? createPortal(
             <PivotTableValueFilterDialog
               fieldLabel={valueFilterAnchor.label}
+              initialOperator={valueFilterTarget?.operator}
               valueFilter={valueFilterAnchor.axisField.valueFilter}
-              onClose={() => setValueFilterAnchorId(null)}
+              onClose={() => setValueFilterTarget(null)}
               onCommand={(command) => actions.dispatchFieldCommand(command)}
             />,
             document.body,

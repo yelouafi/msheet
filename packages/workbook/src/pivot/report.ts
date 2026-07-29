@@ -1,4 +1,8 @@
-import type { CellCoord, CellRange } from "@msheet/core/types";
+import type {
+  CellCoord,
+  CellRange,
+  CellValue,
+} from "@msheet/core/types";
 import {
   clonePivotGeneratedRegion,
   clonePivotTabularLayout,
@@ -81,11 +85,18 @@ export interface PivotRefreshError {
   blockingRegion?: PivotBlockingRegion;
 }
 
+export interface PivotSourceMember {
+  fieldId: string;
+  value: CellValue;
+  count: number;
+}
+
 export interface PivotTableResultState {
   pivotTableId: PivotTableId;
   sourceRevision: number;
   resultRevision: number;
   sourceFields: readonly ResolvedPivotSourceField[] | null;
+  sourceMembers?: readonly PivotSourceMember[] | null;
   result: PivotResult | null;
   layout: PivotTabularLayout | null;
   region: PivotGeneratedRegion | null;
@@ -109,6 +120,7 @@ export interface PivotTableResultWindow {
   sourceRevision: number;
   resultRevision: number;
   sourceFields: readonly ResolvedPivotSourceField[] | null;
+  sourceMembers: readonly PivotSourceMember[] | null;
   layoutWindow: PivotTableResultWindowLayout | null;
   region: PivotGeneratedRegion | null;
 }
@@ -190,7 +202,7 @@ export function clonePivotDefinition(
     rowFieldIds: [...definition.rowFieldIds],
     columnFieldIds: [...definition.columnFieldIds],
     filters: definition.filters.map((filter) => (
-      filter.kind === "items"
+      filter.kind === "items" || filter.kind === "axisItems"
         ? {
             ...filter,
             items: filter.items.map(clonePivotCellValue),
@@ -247,6 +259,10 @@ export function clonePivotTableResultState(
   return {
     ...state,
     sourceFields: state.sourceFields?.map((field) => ({ ...field })) ?? null,
+    sourceMembers: state.sourceMembers?.map((member) => ({
+      ...member,
+      value: clonePivotCellValue(member.value),
+    })) ?? null,
     result: state.result ? clonePivotResult(state.result) : null,
     layout: state.layout ? clonePivotTabularLayout(state.layout) : null,
     region: state.region ? clonePivotGeneratedRegion(state.region) : null,
@@ -276,6 +292,10 @@ export function createPivotTableResultWindow(
     sourceRevision: state.sourceRevision,
     resultRevision: state.resultRevision,
     sourceFields: state.sourceFields?.map((field) => ({ ...field })) ?? null,
+    sourceMembers: state.sourceMembers?.map((member) => ({
+      ...member,
+      value: clonePivotCellValue(member.value),
+    })) ?? null,
     layoutWindow: state.layout
       ? {
           width: state.layout.width,

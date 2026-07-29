@@ -14,6 +14,9 @@ import type {
   SpreadsheetPivotTableSortCommandOption,
   SpreadsheetPivotTableValueFilterReadModel,
 } from "./pivot-table-session";
+import type {
+  SpreadsheetPivotTableAxisItemFilterReadModel,
+} from "./pivot-table-filter-read-model";
 
 export interface SpreadsheetPivotTableAxisFieldReadModel {
   clearFiltersCommand: Extract<
@@ -21,6 +24,7 @@ export interface SpreadsheetPivotTableAxisFieldReadModel {
     { kind: "clearPivotTableFieldFilters" }
   >;
   isFiltered: boolean;
+  itemFilter?: SpreadsheetPivotTableAxisItemFilterReadModel;
   labelFilter: SpreadsheetPivotTableLabelFilterReadModel;
   rankFilter: SpreadsheetPivotTableRankFilterReadModel;
   sortOptionId: string;
@@ -33,6 +37,7 @@ export function createPivotTableAxisFieldReadModel(
   definition: PivotDefinition,
   fieldId: string,
   numericBackend: NumericBackend,
+  itemFilter?: SpreadsheetPivotTableAxisItemFilterReadModel,
 ): SpreadsheetPivotTableAxisFieldReadModel {
   const currentRule = (definition.sort ?? []).find(
     (rule) => rule.fieldId === fieldId,
@@ -115,6 +120,12 @@ export function createPivotTableAxisFieldReadModel(
       fieldId,
     },
     isFiltered: Boolean(filter || valueFilter || rankFilter),
+    ...(itemFilter ? {
+      itemFilter,
+      isFiltered: Boolean(
+        itemFilter.isActive || filter || valueFilter || rankFilter,
+      ),
+    } : {}),
     labelFilter: {
       isActive: Boolean(filter),
       operator,

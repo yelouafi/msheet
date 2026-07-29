@@ -4,6 +4,8 @@ import {
   type RectBounds,
 } from "@msheet/core/bounds";
 import type { NumericBackend } from "@msheet/core/numeric";
+import { isNumericValue } from "@msheet/core/numeric";
+import type { CellValue } from "@msheet/core/types";
 import type { SpreadsheetDocumentState } from "../document-state";
 import {
   clonePivotBlockingRegion,
@@ -26,6 +28,7 @@ import {
   type PivotGeneratedRegion,
   type PivotRefreshError,
   type PivotSource,
+  type PivotSourceMember,
   type PivotSourceId,
   type PivotSourceUpdateResult,
   type PivotTableDestination,
@@ -74,6 +77,7 @@ export interface PivotGeneratedCellMatch {
 
 interface ComputedPivotArtifacts {
   sourceFields: ResolvedPivotSource["fields"];
+  sourceMembers: readonly PivotSourceMember[];
   result: ReturnType<typeof computePivotResult>;
   layout: ReturnType<typeof computePivotTabularLayout>;
   region: PivotGeneratedRegion;
@@ -232,6 +236,7 @@ export class PivotTableOrchestrator {
           sourceRevision: nextSource.revision,
           resultRevision: nextPivotTable.resultRevision,
           sourceFields: artifacts.sourceFields,
+          sourceMembers: artifacts.sourceMembers,
           result: artifacts.result,
           layout: artifacts.layout,
           region: artifacts.region,
@@ -326,6 +331,7 @@ export class PivotTableOrchestrator {
       sourceRevision: source.revision,
       resultRevision: pivotTable.resultRevision,
       sourceFields: artifacts.sourceFields,
+      sourceMembers: artifacts.sourceMembers,
       result: artifacts.result,
       layout: artifacts.layout,
       region: artifacts.region,
@@ -743,6 +749,7 @@ export class PivotTableOrchestrator {
           sourceRevision: 1,
           resultRevision: pivotTable.resultRevision,
           sourceFields: null,
+          sourceMembers: null,
           result: null,
           layout: null,
           region: null,
@@ -778,6 +785,7 @@ export class PivotTableOrchestrator {
           sourceRevision: source.revision,
           resultRevision: pivotTable.resultRevision,
           sourceFields: null,
+          sourceMembers: null,
           result: null,
           layout: null,
           region: null,
@@ -813,6 +821,7 @@ export class PivotTableOrchestrator {
         sourceRevision: candidate.source.revision,
         resultRevision: pivotTable.resultRevision,
         sourceFields: candidate.artifacts.sourceFields,
+        sourceMembers: candidate.artifacts.sourceMembers,
         result: candidate.artifacts.result,
         layout: candidate.artifacts.layout,
         region: placementError ? null : candidate.artifacts.region,
@@ -894,6 +903,7 @@ export class PivotTableOrchestrator {
       sourceRevision: nextSourceRevision,
       resultRevision: nextPivotTable.resultRevision,
       sourceFields: artifacts.sourceFields,
+      sourceMembers: artifacts.sourceMembers,
       result: artifacts.result,
       layout: artifacts.layout,
       region: artifacts.region,
@@ -954,6 +964,7 @@ export class PivotTableOrchestrator {
           ?? 1,
         resultRevision: previous?.resultRevision ?? pivotTable.resultRevision,
         sourceFields: previous?.sourceFields ?? null,
+        sourceMembers: previous?.sourceMembers ?? null,
         result: previous?.result ?? null,
         layout: previous?.layout ?? null,
         region: previous?.region ?? null,
@@ -1020,6 +1031,10 @@ export class PivotTableOrchestrator {
     });
     return {
       sourceFields: resolvedSource.fields.map((field) => ({ ...field })),
+      sourceMembers: createPivotSourceMembers(
+        resolvedSource,
+        this.host.numericBackend,
+      ),
       result,
       layout,
       region: createPivotGeneratedRegion(
@@ -1064,4 +1079,46 @@ export class PivotTableOrchestrator {
       options,
     });
   }
+}
+
+function createPivotSourceMembers(
+  resolvedSource: ResolvedPivotSource,
+  numericBackend: NumericBackend,
+): PivotSourceMember[] {
+  const members: PivotSourceMember[] = [];
+  for (const field of resolvedSource.fields) {
+    const memberByKey = new Map<string, PivotSourceMember>();
+    for (const record of resolvedSource.records) {
+      const value = record[field.id] ?? null;
+      const key = createPivotSourceMemberKey(value, numericBackend);
+      const existing = memberByKey.get(key);
+      if (existing) {
+        existing.count += 1;
+        continue;
+      }
+      const member: PivotSourceMember = {
+        fieldId: field.id,
+        value,
+        count: 1,
+      };
+      memberByKey.set(key, member);
+      members.push(member);
+    }
+  }
+  return members;
+}
+
+function createPivotSourceMemberKey(
+  value: CellValue,
+  numericBackend: NumericBackend,
+): string {
+  if (value === null) return "blank";
+  if (isNumericValue(value)) {
+    return `number:${numericBackend.toCanonicalString(value)}`;
+  }
+  if (typeof value === "string") return `string:${value.length}:${value}`;
+  if (typeof value === "boolean") {
+    return `boolean:${value ? "true" : "false"}`;
+  }
+  return `error:${value.type}`;
 }

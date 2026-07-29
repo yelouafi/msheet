@@ -501,6 +501,7 @@ function validateDefinition(
   }
 
   const filterIds = new Set<string>();
+  const axisItemFilterFieldIds = new Set<string>();
   const labelFilterFieldIds = new Set<string>();
   const valueFilterFieldIds = new Set<string>();
   const rankFilterFieldIds = new Set<string>();
@@ -536,6 +537,20 @@ function validateDefinition(
       throw new PivotComputationError(
         "unknownField",
         `Pivot ${filter.kind} filter field "${filter.fieldId}" is not placed on an axis.`,
+      );
+    }
+    if (filter.kind === "axisItems") {
+      if (axisItemFilterFieldIds.has(filter.fieldId)) {
+        throw new PivotComputationError(
+          "duplicateFilter",
+          `Pivot axis item filter field "${filter.fieldId}" is used more than once.`,
+        );
+      }
+      axisItemFilterFieldIds.add(filter.fieldId);
+      if (filter.mode === "include" || filter.mode === "exclude") continue;
+      throw new PivotComputationError(
+        "unsupportedFilter",
+        `Pivot filter "${filter.id}" has an unsupported filter definition.`,
       );
     }
     if (filter.kind === "label") {

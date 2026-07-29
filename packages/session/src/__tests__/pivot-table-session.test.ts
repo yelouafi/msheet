@@ -1054,6 +1054,100 @@ describe("PivotTableSessionFacet", () => {
     })).toEqual({ ok: false, code: "invalidSort" });
   });
 
+  it("filters row and column members from the axis dropdown without creating a report filter", () => {
+    const created = session.pivotTables.createFromSelection();
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+    const destinationSheetId = created.pivotTable.sheetId;
+
+    let axisField = session.pivotTables.getGridOverlayReadModel()
+      ?.headers.find((header) => header.axisField)?.axisField;
+    expect(axisField?.itemFilter).toMatchObject({
+      isActive: false,
+      members: [
+        { label: "East", count: 1 },
+        { label: "West", count: 1 },
+      ],
+      applyCommand: {
+        kind: "setPivotTableFieldItemFilterSelection",
+        fieldId: "pivot-source-1:field:1",
+      },
+      clearCommand: {
+        kind: "clearPivotTableFieldItemFilter",
+        fieldId: "pivot-source-1:field:1",
+      },
+    });
+    const westKey = axisField!.itemFilter!.members.find(
+      (member) => member.label === "West",
+    )!.key;
+    const applyWest = {
+      ...axisField!.itemFilter!.applyCommand,
+      selectedMemberKeys: [westKey],
+    };
+
+    expect(session.pivotTables.dispatchFieldCommand(applyWest))
+      .toMatchObject({ ok: true, changed: true });
+    expect(engine.getPivotTable(created.pivotTable.id)?.definition.filters)
+      .toEqual([expect.objectContaining({
+        kind: "axisItems",
+        fieldId: "pivot-source-1:field:1",
+        mode: "include",
+        items: ["West"],
+      })]);
+    const filteredFieldList =
+      session.pivotTables.getFieldListReadModel()!;
+    expect(filteredFieldList.areas.filters).toEqual([]);
+    expect(filteredFieldList.areas.rows[0]).toMatchObject({
+      isFiltered: true,
+      itemFilter: {
+        isActive: true,
+        selectedMemberKeys: [westKey],
+      },
+    });
+    expect(cellValue(engine, destinationSheetId, 1, 0)).toBe("West");
+    expect(cellValue(engine, destinationSheetId, 2, 0)).toBe("Grand Total");
+
+    const undoCount = session.getState().undoStack.length;
+    expect(session.pivotTables.dispatchFieldCommand(applyWest))
+      .toMatchObject({ ok: true, changed: false });
+    expect(session.getState().undoStack).toHaveLength(undoCount);
+    session.undo();
+    expect(cellValue(engine, destinationSheetId, 1, 0)).toBe("East");
+    session.redo();
+    expect(cellValue(engine, destinationSheetId, 1, 0)).toBe("West");
+
+    axisField = session.pivotTables.getGridOverlayReadModel()
+      ?.headers.find((header) => header.axisField)?.axisField;
+    expect(axisField).toMatchObject({
+      isFiltered: true,
+      itemFilter: {
+        isActive: true,
+        selectedMemberKeys: [westKey],
+      },
+    });
+
+    let fieldList = session.pivotTables.getFieldListReadModel()!;
+    expect(session.pivotTables.dispatchFieldCommand(
+      fieldList.areas.rows[0]!.moveCommands.find(
+        (option) => option.area === "columns",
+      )!.command,
+    )).toMatchObject({ ok: true, changed: true });
+    expect(engine.getPivotTable(created.pivotTable.id)?.definition.filters)
+      .toEqual([expect.objectContaining({ kind: "axisItems" })]);
+
+    fieldList = session.pivotTables.getFieldListReadModel()!;
+    expect(session.pivotTables.dispatchFieldCommand(
+      fieldList.areas.columns[0]!.moveCommands.find(
+        (option) => option.area === "filters",
+      )!.command,
+    )).toMatchObject({ ok: true, changed: true });
+    expect(engine.getPivotTable(created.pivotTable.id)?.definition.filters)
+      .toEqual([expect.objectContaining({
+        kind: "items",
+        fieldId: "pivot-source-1:field:1",
+      })]);
+  });
+
   it("filters axis labels before aggregation and sorting through undoable commands", () => {
     engine.setCellInput(sourceSheetId, 1, 0, "North");
     engine.setCellInput(sourceSheetId, 1, 2, "10");
