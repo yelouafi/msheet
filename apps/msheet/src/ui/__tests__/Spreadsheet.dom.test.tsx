@@ -1458,6 +1458,87 @@ describe("Spreadsheet DOM interactions", () => {
       expect(getGridRegionHeader().dataset.filterActive).toBe("false");
     });
 
+    fireEvent.click(getGridRegionHeader());
+    gridFieldMenu = within(document.body).getByRole("dialog", {
+      name: "Pivot field menu for Region",
+    });
+    await user.click(
+      within(gridFieldMenu).getByRole("button", { name: "Top 10…" }),
+    );
+    const rankFilterDialog = within(document.body).getByRole("dialog", {
+      name: "Top 10 filter for Region",
+    });
+    await user.selectOptions(
+      within(rankFilterDialog).getByRole("combobox", {
+        name: "Top or bottom",
+      }),
+      "bottom",
+    );
+    const rankCount = within(rankFilterDialog).getByRole("spinbutton", {
+      name: "Number of items",
+    });
+    await user.clear(rankCount);
+    await user.type(rankCount, "1");
+    await user.selectOptions(
+      within(rankFilterDialog).getByRole("combobox", {
+        name: "Value field",
+      }),
+      "pivot-source-1:measure:2",
+    );
+    await user.click(
+      within(rankFilterDialog).getByTestId("pivot-table-rank-filter-apply"),
+    );
+    await waitFor(() => {
+      expect(
+        getSpreadsheetRuntime()
+          .engine.getPivotTable("pivot-table-1")
+          ?.definition.filters,
+      ).toEqual([expect.objectContaining({
+        kind: "rank",
+        fieldId: "pivot-source-1:field:1",
+        measureId: "pivot-source-1:measure:2",
+        direction: "bottom",
+        count: 1,
+      })]);
+      expect(
+        unwrapCellValue(getCellData(destinationSheet.id, 1, 0)?.value ?? null),
+      ).toBe("East");
+      expect(
+        unwrapCellValue(getCellData(destinationSheet.id, 2, 0)?.value ?? null),
+      ).toBe("Grand Total");
+      expect(
+        unwrapCellValue(getCellData(destinationSheet.id, 2, 2)?.value ?? null),
+      ).toBe(25);
+      expect(getGridRegionHeader().dataset.filterActive).toBe("true");
+      expect(
+        within(document.body).queryByTestId("pivot-table-rank-filter-dialog"),
+      ).toBeNull();
+    });
+
+    fireEvent.click(getGridRegionHeader());
+    gridFieldMenu = within(document.body).getByRole("dialog", {
+      name: "Pivot field menu for Region",
+    });
+    expect(
+      within(gridFieldMenu).getByText("Bottom 1 items · Sum of Sales"),
+    ).toBeTruthy();
+    await user.click(
+      within(gridFieldMenu).getByRole("button", {
+        name: "Clear Filter From “Region”",
+      }),
+    );
+    await waitFor(() => {
+      expect(
+        getSpreadsheetRuntime()
+          .engine.getPivotTable("pivot-table-1")
+          ?.definition.filters,
+      ).toEqual([]);
+      expect(
+        unwrapCellValue(getCellData(destinationSheet.id, 1, 0)?.value ?? null),
+      ).toBe("West");
+      expect(getGridRegionHeader().dataset.filterActive).toBe("false");
+    });
+
     dragPivotField(
       within(fieldList).getByTestId(
         "pivot-drag-item-pivot-source-1:field:1",

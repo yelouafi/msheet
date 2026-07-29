@@ -2494,6 +2494,103 @@ test("creates a PivotTable and exposes its field list in a real browser", async 
       }),
     );
 
+    await view.click('[data-testid="pivot-table-field-header-anchor-0-0"]');
+    await waitForExpression(
+      view,
+      `String(!!document.querySelector('[data-testid="pivot-table-grid-field-menu"]'))`,
+      "true",
+    );
+    await view.click('[data-testid="pivot-table-grid-rank-filter"]');
+    await waitForExpression(
+      view,
+      `String(!!document.querySelector('[data-testid="pivot-table-rank-filter-dialog"]'))`,
+      "true",
+    );
+    await setSelectValueByTestId(
+      view,
+      "pivot-table-rank-filter-direction",
+      "bottom",
+    );
+    await setTextInputByTestId(
+      view,
+      "pivot-table-rank-filter-count",
+      "1",
+    );
+    await setSelectValueByTestId(
+      view,
+      "pivot-table-rank-filter-measure",
+      "pivot-source-1:measure:2",
+    );
+    await view.click('[data-testid="pivot-table-rank-filter-apply"]');
+    await waitForExpression(
+      view,
+      `(async () => {
+        const runtime = await import('/src/store/spreadsheet-runtime.ts');
+        const binding = await import('/src/store/spreadsheet-session-runtime-binding.ts');
+        const engine = runtime.getSpreadsheetRuntime().engine;
+        const pivotTable = Object.values(engine.getPivotTables())[0];
+        const model = binding.getSpreadsheetSessionRuntimeBinding()
+          .session.pivotTables.getFieldListReadModel();
+        const filter = pivotTable?.definition.filters.find(
+          (candidate) => candidate.kind === 'rank',
+        );
+        return JSON.stringify({
+          active: model?.areas.rows[0]?.rankFilter?.isActive ?? false,
+          dialog: !!document.querySelector(
+            '[data-testid="pivot-table-rank-filter-dialog"]',
+          ),
+          filter: filter ? {
+            count: filter.count,
+            direction: filter.direction,
+            fieldId: filter.fieldId,
+            kind: filter.kind,
+            measureId: filter.measureId,
+          } : null,
+          firstMember: pivotTable
+            ? engine.getCellData(pivotTable.sheetId, 1, 0)?.value ?? null
+            : null,
+        });
+      })()`,
+      JSON.stringify({
+        active: true,
+        dialog: false,
+        filter: {
+          count: 1,
+          direction: "bottom",
+          fieldId: "pivot-source-1:field:1",
+          kind: "rank",
+          measureId: "pivot-source-1:measure:2",
+        },
+        firstMember: "East",
+      }),
+    );
+
+    await view.click('[data-testid="pivot-table-field-header-anchor-0-0"]');
+    await waitForExpression(
+      view,
+      `document.querySelector('[data-testid="pivot-table-grid-field-menu"]')?.textContent?.includes('Bottom 1 items · Sum of Sales') ? 'true' : 'false'`,
+      "true",
+    );
+    await view.click('[data-testid="pivot-table-grid-clear-filter"]');
+    await waitForExpression(
+      view,
+      `(async () => {
+        const runtime = await import('/src/store/spreadsheet-runtime.ts');
+        const engine = runtime.getSpreadsheetRuntime().engine;
+        const pivotTable = Object.values(engine.getPivotTables())[0];
+        return JSON.stringify({
+          active: document.querySelector(
+            '[data-testid="pivot-table-field-header-anchor-0-0"]',
+          )?.getAttribute('data-filter-active') ?? '',
+          filters: pivotTable?.definition.filters ?? [],
+        });
+      })()`,
+      JSON.stringify({
+        active: "false",
+        filters: [],
+      }),
+    );
+
     await pointerDragPivotField(
       view,
       "pivot-drag-item-pivot-source-1:field:1",

@@ -235,6 +235,7 @@ export type {
   SpreadsheetPivotTableGridOverlayReadModel,
   SpreadsheetPivotTableInsertErrorCode,
   SpreadsheetPivotTableLabelFilterReadModel,
+  SpreadsheetPivotTableRankFilterReadModel,
   SpreadsheetPivotTableInsertReadModel,
   SpreadsheetPivotTableValueFilterMeasureReadModel,
   SpreadsheetPivotTableValueFilterReadModel,

@@ -78,6 +78,29 @@ describe("PivotTable overlay view model", () => {
               operator: "contains",
               value: "e",
             },
+            rankFilter: {
+              applyCommand: {
+                count: "10",
+                direction: "top",
+                fieldId: "field-region",
+                kind: "setPivotTableFieldRankFilter",
+                measureId: "measure-sales",
+                pivotTableId: "pivot-1",
+              },
+              clearCommand: {
+                fieldId: "field-region",
+                kind: "clearPivotTableFieldRankFilter",
+                pivotTableId: "pivot-1",
+              },
+              count: 10,
+              direction: "top",
+              isActive: false,
+              measureId: "measure-sales",
+              measures: [{
+                id: "measure-sales",
+                label: "Sum of Sales",
+              }],
+            },
             valueFilter: {
               applyCommand: {
                 fieldId: "field-region",

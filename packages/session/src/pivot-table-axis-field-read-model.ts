@@ -2,6 +2,7 @@ import type { NumericBackend } from "@msheet/core/numeric";
 import type {
   PivotDefinition,
   PivotLabelFilter,
+  PivotRankFilter,
   PivotSortRule,
   PivotValueFilter,
   SpreadsheetPivotTable,
@@ -9,6 +10,7 @@ import type {
 import type {
   SpreadsheetPivotTableFieldCommand,
   SpreadsheetPivotTableLabelFilterReadModel,
+  SpreadsheetPivotTableRankFilterReadModel,
   SpreadsheetPivotTableSortCommandOption,
   SpreadsheetPivotTableValueFilterReadModel,
 } from "./pivot-table-session";
@@ -20,6 +22,7 @@ export interface SpreadsheetPivotTableAxisFieldReadModel {
   >;
   isFiltered: boolean;
   labelFilter: SpreadsheetPivotTableLabelFilterReadModel;
+  rankFilter: SpreadsheetPivotTableRankFilterReadModel;
   sortOptionId: string;
   sortOptions: readonly SpreadsheetPivotTableSortCommandOption[];
   valueFilter: SpreadsheetPivotTableValueFilterReadModel;
@@ -97,6 +100,13 @@ export function createPivotTableAxisFieldReadModel(
   const valueFilterSecondValue = valueFilter?.secondValue
     ? numericBackend.toCanonicalString(valueFilter.secondValue)
     : "";
+  const rankFilter = definition.filters.find((candidate) => (
+    candidate.kind === "rank" && candidate.fieldId === fieldId
+  )) as PivotRankFilter | undefined;
+  const rankFilterMeasureId =
+    rankFilter?.measureId ?? definition.measures[0]?.id ?? "";
+  const rankFilterDirection = rankFilter?.direction ?? "top";
+  const rankFilterCount = rankFilter?.count ?? 10;
 
   return {
     clearFiltersCommand: {
@@ -104,7 +114,7 @@ export function createPivotTableAxisFieldReadModel(
       pivotTableId: pivotTable.id,
       fieldId,
     },
-    isFiltered: Boolean(filter || valueFilter),
+    isFiltered: Boolean(filter || valueFilter || rankFilter),
     labelFilter: {
       isActive: Boolean(filter),
       operator,
@@ -118,6 +128,29 @@ export function createPivotTableAxisFieldReadModel(
       },
       clearCommand: {
         kind: "clearPivotTableFieldLabelFilter",
+        pivotTableId: pivotTable.id,
+        fieldId,
+      },
+    },
+    rankFilter: {
+      isActive: Boolean(rankFilter),
+      measureId: rankFilterMeasureId,
+      measures: definition.measures.map((measure) => ({
+        id: measure.id,
+        label: measure.caption,
+      })),
+      direction: rankFilterDirection,
+      count: rankFilterCount,
+      applyCommand: {
+        kind: "setPivotTableFieldRankFilter",
+        pivotTableId: pivotTable.id,
+        fieldId,
+        measureId: rankFilterMeasureId,
+        direction: rankFilterDirection,
+        count: String(rankFilterCount),
+      },
+      clearCommand: {
+        kind: "clearPivotTableFieldRankFilter",
         pivotTableId: pivotTable.id,
         fieldId,
       },

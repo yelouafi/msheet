@@ -92,6 +92,7 @@ export type {
   SpreadsheetPivotTableInsertFieldReadModel,
   SpreadsheetPivotTableInsertReadModel,
   SpreadsheetPivotTableLabelFilterReadModel,
+  SpreadsheetPivotTableRankFilterReadModel,
   SpreadsheetPivotTableSessionApi,
   SpreadsheetPivotTableValueFilterMeasureReadModel,
   SpreadsheetPivotTableValueFilterReadModel,

@@ -28,6 +28,8 @@ import {
   type PivotLabelFilter,
   type PivotLabelFilterOperator,
   type PivotMeasure,
+  type PivotRankFilter,
+  type PivotRankFilterDirection,
   type PivotRefreshError,
   type PivotSortBy,
   type PivotSortDirection,
@@ -201,6 +203,22 @@ export interface SpreadsheetPivotTableValueFilterReadModel {
   >;
 }
 
+export interface SpreadsheetPivotTableRankFilterReadModel {
+  isActive: boolean;
+  measureId: string;
+  measures: readonly SpreadsheetPivotTableValueFilterMeasureReadModel[];
+  direction: PivotRankFilterDirection;
+  count: number;
+  applyCommand: Extract<
+    SpreadsheetPivotTableFieldCommand,
+    { kind: "setPivotTableFieldRankFilter" }
+  >;
+  clearCommand: Extract<
+    SpreadsheetPivotTableFieldCommand,
+    { kind: "clearPivotTableFieldRankFilter" }
+  >;
+}
+
 export interface SpreadsheetPivotTableFieldAreaItemReadModel {
   id: string;
   fieldId: string;
@@ -225,6 +243,7 @@ export interface SpreadsheetPivotTableFieldAreaItemReadModel {
   >;
   filter?: SpreadsheetPivotTableFilterReadModel;
   labelFilter?: SpreadsheetPivotTableLabelFilterReadModel;
+  rankFilter?: SpreadsheetPivotTableRankFilterReadModel;
   valueFilter?: SpreadsheetPivotTableValueFilterReadModel;
 }
 
@@ -384,6 +403,19 @@ export type SpreadsheetPivotTableFieldCommand =
       fieldId: string;
     }
   | {
+      kind: "setPivotTableFieldRankFilter";
+      pivotTableId: string;
+      fieldId: string;
+      measureId: string;
+      direction: PivotRankFilterDirection;
+      count: string;
+    }
+  | {
+      kind: "clearPivotTableFieldRankFilter";
+      pivotTableId: string;
+      fieldId: string;
+    }
+  | {
       kind: "clearPivotTableFieldFilters";
       pivotTableId: string;
       fieldId: string;
@@ -413,6 +445,7 @@ export type SpreadsheetPivotTableFieldCommandErrorCode =
   | "invalidFilterSelection"
   | "invalidLabelFilter"
   | "invalidValueFilter"
+  | "invalidRankFilter"
   | "invalidSort"
   | "updateFailed";
 
@@ -534,6 +567,7 @@ const PIVOT_AGGREGATIONS: readonly PivotAggregation[] = [
 const MAX_PIVOT_MEASURE_CAPTION_LENGTH = 255;
 const MAX_PIVOT_LABEL_FILTER_VALUE_LENGTH = 255;
 const MAX_PIVOT_VALUE_FILTER_VALUE_LENGTH = 255;
+const MAX_PIVOT_RANK_FILTER_COUNT = 1_000;
 
 export class PivotTableSessionFacet implements SpreadsheetPivotTableSessionApi {
   private activeGridFilterMenuTarget:
@@ -1255,6 +1289,13 @@ export function isSpreadsheetPivotTableFieldCommand(
           || typeof candidate.secondValue === "string"
         );
     case "clearPivotTableFieldValueFilter":
+      return typeof candidate.fieldId === "string";
+    case "setPivotTableFieldRankFilter":
+      return typeof candidate.fieldId === "string"
+        && typeof candidate.measureId === "string"
+        && isPivotRankFilterDirection(candidate.direction)
+        && typeof candidate.count === "string";
+    case "clearPivotTableFieldRankFilter":
     case "clearPivotTableFieldFilters":
       return typeof candidate.fieldId === "string";
     case "setPivotTableFieldSort":
@@ -1661,6 +1702,65 @@ function applyPivotTableFieldCommand(
     case "clearPivotTableFieldValueFilter": {
       const filterIndex = definition.filters.findIndex((filter) => (
         filter.kind === "value" && filter.fieldId === command.fieldId
+      ));
+      if (filterIndex < 0) {
+        return { ok: true, changed: false, definition };
+      }
+      definition.filters.splice(filterIndex, 1);
+      return { ok: true, changed: true, definition };
+    }
+    case "setPivotTableFieldRankFilter": {
+      if (
+        !definition.rowFieldIds.includes(command.fieldId)
+        && !definition.columnFieldIds.includes(command.fieldId)
+      ) {
+        return { ok: false, code: "invalidRankFilter" };
+      }
+      const countText = command.count.trim();
+      const count = Number(countText);
+      if (
+        !definition.measures.some(
+          (measure) => measure.id === command.measureId,
+        )
+        || !isPivotRankFilterDirection(command.direction)
+        || !/^\d+$/.test(countText)
+        || !Number.isSafeInteger(count)
+        || count < 1
+        || count > MAX_PIVOT_RANK_FILTER_COUNT
+      ) {
+        return { ok: false, code: "invalidRankFilter" };
+      }
+      const filterIndex = definition.filters.findIndex((filter) => (
+        filter.kind === "rank" && filter.fieldId === command.fieldId
+      ));
+      const currentFilter = filterIndex >= 0
+        ? definition.filters[filterIndex] as PivotRankFilter
+        : undefined;
+      if (
+        currentFilter?.measureId === command.measureId
+        && currentFilter.direction === command.direction
+        && currentFilter.count === count
+      ) {
+        return { ok: true, changed: false, definition };
+      }
+      const nextFilter: PivotRankFilter = {
+        id: currentFilter?.id ?? nextPivotFilterId(pivotTable, definition),
+        kind: "rank",
+        fieldId: command.fieldId,
+        measureId: command.measureId,
+        direction: command.direction,
+        count,
+      };
+      if (filterIndex >= 0) {
+        definition.filters[filterIndex] = nextFilter;
+      } else {
+        definition.filters.push(nextFilter);
+      }
+      return { ok: true, changed: true, definition };
+    }
+    case "clearPivotTableFieldRankFilter": {
+      const filterIndex = definition.filters.findIndex((filter) => (
+        filter.kind === "rank" && filter.fieldId === command.fieldId
       ));
       if (filterIndex < 0) {
         return { ok: true, changed: false, definition };
@@ -2275,6 +2375,12 @@ function isPivotValueFilterOperator(
     || value === "lessThanOrEqual"
     || value === "between"
     || value === "notBetween";
+}
+
+function isPivotRankFilterDirection(
+  value: unknown,
+): value is PivotRankFilterDirection {
+  return value === "top" || value === "bottom";
 }
 
 function isOptionalPivotTableTargetIndex(value: unknown): boolean {

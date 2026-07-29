@@ -182,6 +182,7 @@ export type UiMessageKey =
   | "pivotTable.labelFilters"
   | "pivotTable.clearLabelFilter"
   | "pivotTable.valueFilters"
+  | "pivotTable.top10Filter"
   | "pivotTable.clearFieldFilter"
   | "pivotTable.filterField"
   | "pivotTable.filterTitle"
@@ -221,6 +222,17 @@ export type UiMessageKey =
   | "pivotTable.valueFilter.lessThanOrEqual"
   | "pivotTable.valueFilter.between"
   | "pivotTable.valueFilter.notBetween"
+  | "pivotTable.rankFilterTitle"
+  | "pivotTable.rankFilterDescription"
+  | "pivotTable.rankFilterShow"
+  | "pivotTable.rankFilterDirection"
+  | "pivotTable.rankFilterCount"
+  | "pivotTable.rankFilterItems"
+  | "pivotTable.rankFilterBy"
+  | "pivotTable.rankFilterMeasure"
+  | "pivotTable.rankFilter.top"
+  | "pivotTable.rankFilter.bottom"
+  | "pivotTable.rankFilterSummary"
   | "pivotTable.commands"
   | "pivotTable.refresh"
   | "pivotTable.delete"
@@ -236,6 +248,7 @@ export type UiMessageKey =
   | "pivotTable.error.invalidCaption"
   | "pivotTable.error.invalidLabelFilter"
   | "pivotTable.error.invalidValueFilter"
+  | "pivotTable.error.invalidRankFilter"
   | "pivotTable.error.refreshFailed"
   | "pivotTable.error.moveFailed"
   | "pivotTable.error.invalidChangeSource"
@@ -1048,6 +1061,7 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "pivotTable.labelFilters": "Label Filters…",
     "pivotTable.clearLabelFilter": "Clear label filter",
     "pivotTable.valueFilters": "Value Filters…",
+    "pivotTable.top10Filter": "Top 10…",
     "pivotTable.clearFieldFilter": "Clear Filter From “{{label}}”",
     "pivotTable.filterField": "Filter {{label}}",
     "pivotTable.filterTitle": "Filter {{label}}",
@@ -1087,6 +1101,17 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "pivotTable.valueFilter.lessThanOrEqual": "Less than or equal to",
     "pivotTable.valueFilter.between": "Between",
     "pivotTable.valueFilter.notBetween": "Not between",
+    "pivotTable.rankFilterTitle": "Top 10 filter for {{label}}",
+    "pivotTable.rankFilterDescription": "Keep the highest or lowest items by an aggregated value.",
+    "pivotTable.rankFilterShow": "Show",
+    "pivotTable.rankFilterDirection": "Top or bottom",
+    "pivotTable.rankFilterCount": "Number of items",
+    "pivotTable.rankFilterItems": "Items",
+    "pivotTable.rankFilterBy": "By value field",
+    "pivotTable.rankFilterMeasure": "Value field",
+    "pivotTable.rankFilter.top": "Top",
+    "pivotTable.rankFilter.bottom": "Bottom",
+    "pivotTable.rankFilterSummary": "{{direction}} {{count}} items · {{measure}}",
     "pivotTable.commands": "PivotTable actions",
     "pivotTable.refresh": "Refresh",
     "pivotTable.delete": "Delete PivotTable",
@@ -1102,6 +1127,7 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "pivotTable.error.invalidCaption": "Enter a value-field name between 1 and 255 characters.",
     "pivotTable.error.invalidLabelFilter": "Enter label-filter text between 1 and 255 characters.",
     "pivotTable.error.invalidValueFilter": "Enter valid numeric filter values. For ranges, the minimum cannot exceed the maximum.",
+    "pivotTable.error.invalidRankFilter": "Enter a whole number of items from 1 to 1000 and choose a value field.",
     "pivotTable.error.refreshFailed": "The PivotTable could not be refreshed. The previous report was kept.",
     "pivotTable.error.moveFailed": "The PivotTable cannot fit at that location. The previous report was kept.",
     "pivotTable.error.invalidChangeSource": "Choose a worksheet range with valid, unique headers and at least one data row.",
@@ -1911,6 +1937,7 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "pivotTable.labelFilters": "Filtres d’étiquette…",
     "pivotTable.clearLabelFilter": "Effacer le filtre d’étiquette",
     "pivotTable.valueFilters": "Filtres de valeurs…",
+    "pivotTable.top10Filter": "10 premiers…",
     "pivotTable.clearFieldFilter": "Effacer le filtre de « {{label}} »",
     "pivotTable.filterField": "Filtrer {{label}}",
     "pivotTable.filterTitle": "Filtrer {{label}}",
@@ -1950,6 +1977,17 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "pivotTable.valueFilter.lessThanOrEqual": "Est inférieur ou égal à",
     "pivotTable.valueFilter.between": "Est compris entre",
     "pivotTable.valueFilter.notBetween": "N’est pas compris entre",
+    "pivotTable.rankFilterTitle": "Filtre des 10 premiers pour {{label}}",
+    "pivotTable.rankFilterDescription": "Conservez les éléments les plus élevés ou les plus faibles selon une valeur agrégée.",
+    "pivotTable.rankFilterShow": "Afficher",
+    "pivotTable.rankFilterDirection": "Premiers ou derniers",
+    "pivotTable.rankFilterCount": "Nombre d’éléments",
+    "pivotTable.rankFilterItems": "Éléments",
+    "pivotTable.rankFilterBy": "Par champ de valeurs",
+    "pivotTable.rankFilterMeasure": "Champ de valeurs",
+    "pivotTable.rankFilter.top": "Premiers",
+    "pivotTable.rankFilter.bottom": "Derniers",
+    "pivotTable.rankFilterSummary": "{{direction}} {{count}} éléments · {{measure}}",
     "pivotTable.commands": "Actions du tableau croisé dynamique",
     "pivotTable.refresh": "Actualiser",
     "pivotTable.delete": "Supprimer le tableau croisé dynamique",
@@ -1965,6 +2003,7 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "pivotTable.error.invalidCaption": "Saisissez un nom de champ de valeurs comprenant entre 1 et 255 caractères.",
     "pivotTable.error.invalidLabelFilter": "Saisissez un texte de filtre d’étiquette comprenant entre 1 et 255 caractères.",
     "pivotTable.error.invalidValueFilter": "Saisissez des valeurs numériques valides. Pour une plage, le minimum ne peut pas dépasser le maximum.",
+    "pivotTable.error.invalidRankFilter": "Saisissez un nombre entier d’éléments compris entre 1 et 1000 et choisissez un champ de valeurs.",
     "pivotTable.error.refreshFailed": "Le tableau croisé dynamique n'a pas pu être actualisé. Le rapport précédent a été conservé.",
     "pivotTable.error.moveFailed": "Le tableau croisé dynamique ne peut pas tenir à cet emplacement. Le rapport précédent a été conservé.",
     "pivotTable.error.invalidChangeSource": "Choisissez une plage avec des en-têtes valides et uniques, et au moins une ligne de données.",

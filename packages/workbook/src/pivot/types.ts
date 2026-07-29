@@ -107,10 +107,22 @@ export interface PivotValueFilter {
   secondValue?: NumericValue;
 }
 
+export type PivotRankFilterDirection = "top" | "bottom";
+
+export interface PivotRankFilter {
+  id: PivotFilterId;
+  kind: "rank";
+  fieldId: PivotFieldId;
+  measureId: PivotMeasureId;
+  direction: PivotRankFilterDirection;
+  count: number;
+}
+
 export type PivotFilter =
   | PivotItemFilter
   | PivotLabelFilter
-  | PivotValueFilter;
+  | PivotValueFilter
+  | PivotRankFilter;
 
 export interface PivotDefinition {
   rowFieldIds: readonly PivotFieldId[];

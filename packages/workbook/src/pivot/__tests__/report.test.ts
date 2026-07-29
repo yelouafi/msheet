@@ -1359,6 +1359,65 @@ describe("durable PivotTable lifecycle", () => {
     ).toBe(20);
   });
 
+  it("persists rank filters and reapplies them while rebuilding results", () => {
+    let persistedState: PersistedState | null = null;
+    const persistence = {
+      load: (): PersistedState | null => (
+        persistedState
+          ? JSON.parse(JSON.stringify(persistedState)) as PersistedState
+          : null
+      ),
+      save: (state: PersistedState): void => {
+        persistedState = JSON.parse(JSON.stringify(state)) as PersistedState;
+      },
+    };
+    const engine = createWorkbook(persistence);
+    const sheetId = firstSheetId(engine);
+    setSalesSource(engine, sheetId);
+    addSalesSource(engine, sheetId);
+    const definition: PivotDefinition = {
+      ...salesDefinition(),
+      filters: [{
+        id: "top-region-by-sales",
+        kind: "rank",
+        fieldId: regionFieldId,
+        measureId: "sales-sum",
+        direction: "top",
+        count: 1,
+      }],
+    };
+    const created = engine.createPivotTable({
+      name: "Top Sales Region",
+      sourceId,
+      ...destination(sheetId),
+      definition,
+    });
+    if (!created.ok) throw new Error("Expected PivotTable creation to succeed");
+
+    expect(persistence.load()?.pivotTables?.[created.pivotTable.id]?.definition)
+      .toMatchObject({
+        filters: [{
+          id: "top-region-by-sales",
+          kind: "rank",
+          fieldId: regionFieldId,
+          measureId: "sales-sum",
+          direction: "top",
+          count: 1,
+        }],
+      });
+
+    const restored = createWorkbook(persistence);
+    expect(restored.getPivotTable("Top Sales Region")?.definition.filters)
+      .toEqual(definition.filters);
+    expect(
+      restored
+        .getPivotTableResultState("Top Sales Region")
+        ?.result?.rowTree.map((member) => member.value),
+    ).toEqual(["South"]);
+    expect(grandTotal(restored.getPivotTableResultState("Top Sales Region")))
+      .toBe(20);
+  });
+
   it("includes pivot definitions in document snapshots and rebuilds results on restore", () => {
     const engine = createWorkbook();
     const sheetId = firstSheetId(engine);

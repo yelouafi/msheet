@@ -656,6 +656,15 @@ Implemented in Slice 3C on 2026-07-29:
 - Extended the grid header-cell menu with an Excel-style Value Filters dialog, active-condition summary, shared filtered icon, and “Clear Filter From” command covering both label and value filters.
 - Added focused workbook, persistence, session, renderer, DOM, and Bun.WebView coverage for all comparison operators, nested scopes, row/column intersections, selected measures, totals, history, pruning, and the direct grid workflow.
 
+Implemented in Slice 3D on 2026-07-29:
+
+- Added durable Top and Bottom N item filters for axis fields against a selected measure, with exact positive item counts and stable field and measure ids.
+- Ranked aggregated numeric values independently within every semantic parent scope after comparison value filters, preserved source order among retained items unless an explicit sort applies, and used source order as the deterministic tie-breaker.
+- Rebuilt visible row, column, and grand totals from surviving intersections and excluded nonnumeric aggregate values from rank candidates.
+- Added session-owned rank-filter read models and apply, clear, and common field-filter command descriptors with validation, no-op suppression, undo/redo, persistence, axis-move retention, and cleanup when the referenced field or measure is removed.
+- Extended the grid header-cell menu with a localized Excel-style Top 10 dialog for Top or Bottom, item count, and value-field selection, plus active summaries and the shared filtered icon.
+- Added focused workbook, persistence, session, renderer, DOM, and Bun.WebView coverage for top and bottom selection, nested scopes, comparison-filter composition, selected-measure sorting, totals, history, pruning, and the direct grid workflow.
+
 Item-selection filters, report-filter placement, search, select-all behavior, and direct grid filter invocation were completed in Milestone 2 Slices 2C, 2I, 2J, and 2K; Milestone 3 carries those deliverables forward rather than reimplementing them.
 
 Add the filtering, sorting, totals, and layout controls needed for ordinary PivotTable work.
