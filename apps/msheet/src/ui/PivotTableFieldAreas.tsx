@@ -143,18 +143,18 @@ function FieldAreaItem({
     <div
       data-testid={`pivot-area-item-${item.id}`}
       data-pivot-drop-item=""
-      className={`group space-y-1 rounded-md border border-gray-200 bg-white p-1.5 text-[12px] text-gray-800 shadow-sm transition-opacity ${
+      className={`group space-y-0.5 rounded-md border border-gray-200 bg-white p-1 text-[11px] leading-tight text-gray-800 shadow-sm transition-opacity ${
         isDragging ? "opacity-40" : ""
       }`}
     >
-      <div className="relative flex min-w-0 items-center gap-1">
+      <div className="relative flex min-w-0 items-start gap-0.5">
         <button
           type="button"
           tabIndex={-1}
           data-testid={`pivot-drag-item-${item.id}`}
           aria-label={t("pivotTable.dragField", { label: item.label })}
           title={t("pivotTable.dragField", { label: item.label })}
-          className="flex h-5 w-4 shrink-0 touch-none cursor-grab items-center justify-center rounded text-gray-400 hover:bg-gray-100 hover:text-gray-700 active:cursor-grabbing"
+          className="flex h-4 w-3 shrink-0 touch-none cursor-grab items-center justify-center rounded text-gray-400 hover:bg-gray-100 hover:text-gray-700 active:cursor-grabbing"
           onPointerDown={(event) => {
             onDragStart(
               createPlacedFieldDragSource(area, index, item),
@@ -164,7 +164,11 @@ function FieldAreaItem({
         >
           <DragHandleIcon />
         </button>
-        <span className="min-w-0 flex-1 truncate px-1" title={item.label}>
+        <span
+          data-pivot-field-label=""
+          className="min-w-0 flex-1 whitespace-normal break-words px-0.5 py-0.5 font-medium leading-[1.15]"
+          title={item.label}
+        >
           {item.label}
         </span>
         {item.filter ? (
@@ -173,7 +177,7 @@ function FieldAreaItem({
             data-testid={`pivot-filter-${item.id}`}
             aria-label={t("pivotTable.filterField", { label: item.label })}
             title={t("pivotTable.filterField", { label: item.label })}
-            className={`flex h-5 w-5 items-center justify-center rounded hover:bg-blue-50 hover:text-blue-700 ${
+            className={`flex h-4 w-4 shrink-0 items-center justify-center rounded hover:bg-blue-50 hover:text-blue-700 ${
               item.filter.isActive ? "text-blue-700" : "text-gray-500"
             }`}
             onClick={(event) => onOpenFilter(item, event.currentTarget)}
@@ -189,7 +193,7 @@ function FieldAreaItem({
               label: item.label,
             })}
             title={t("pivotTable.valueFieldSettings")}
-            className="pointer-events-none absolute right-[64px] top-0 z-10 flex h-5 w-5 items-center justify-center rounded bg-white text-gray-500 opacity-0 shadow-sm transition-opacity hover:bg-gray-100 hover:text-gray-800 group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100"
+            className="pointer-events-none absolute right-[48px] top-0 z-10 flex h-4 w-4 items-center justify-center rounded bg-white text-gray-500 opacity-0 shadow-sm transition-opacity hover:bg-gray-100 hover:text-gray-800 group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100"
             onClick={() => onOpenValueFieldSettings(item)}
           >
             <GearIcon />
@@ -200,7 +204,7 @@ function FieldAreaItem({
           disabled={!item.moveUpCommand}
           aria-label={t("pivotTable.moveFieldUp", { label: item.label })}
           title={t("pivotTable.moveUp")}
-          className="h-5 w-5 rounded text-[11px] text-gray-500 hover:bg-gray-100 disabled:cursor-default disabled:opacity-25"
+          className="h-4 w-4 shrink-0 rounded text-[10px] text-gray-500 hover:bg-gray-100 disabled:cursor-default disabled:opacity-25"
           onClick={() => {
             if (item.moveUpCommand) onCommand(item.moveUpCommand);
           }}
@@ -212,7 +216,7 @@ function FieldAreaItem({
           disabled={!item.moveDownCommand}
           aria-label={t("pivotTable.moveFieldDown", { label: item.label })}
           title={t("pivotTable.moveDown")}
-          className="h-5 w-5 rounded text-[11px] text-gray-500 hover:bg-gray-100 disabled:cursor-default disabled:opacity-25"
+          className="h-4 w-4 shrink-0 rounded text-[10px] text-gray-500 hover:bg-gray-100 disabled:cursor-default disabled:opacity-25"
           onClick={() => {
             if (item.moveDownCommand) onCommand(item.moveDownCommand);
           }}
@@ -226,7 +230,7 @@ function FieldAreaItem({
           title={item.removeCommand
             ? t("pivotTable.remove")
             : t("pivotTable.error.minimumMeasure")}
-          className="h-5 w-5 rounded text-[14px] leading-none text-gray-500 hover:bg-red-50 hover:text-red-700 disabled:cursor-default disabled:opacity-25"
+          className="h-4 w-4 shrink-0 rounded text-[12px] leading-none text-gray-500 hover:bg-red-50 hover:text-red-700 disabled:cursor-default disabled:opacity-25"
           onClick={() => {
             if (item.removeCommand) onCommand(item.removeCommand);
           }}
@@ -240,7 +244,7 @@ function FieldAreaItem({
           data-testid={`pivot-aggregation-${item.id}`}
           value={item.aggregation}
           aria-label={t("pivotTable.summarizeField", { label: item.label })}
-          className="h-7 w-full rounded border border-gray-200 bg-white px-1.5 text-[11px] text-gray-700 outline-none focus:border-blue-400"
+          className="h-6 w-full rounded border border-gray-200 bg-white px-1 text-[10px] text-gray-700 outline-none focus:border-blue-400"
           onChange={(event) => {
             const option = item.aggregationCommands?.find(
               (candidate) => candidate.aggregation === event.currentTarget.value,
@@ -261,7 +265,7 @@ function FieldAreaItem({
         defaultValue=""
         disabled={item.moveCommands.length === 0}
         aria-label={t("pivotTable.moveField", { label: item.label })}
-        className="h-7 w-full rounded border border-gray-200 bg-white px-1.5 text-[11px] text-gray-700 outline-none focus:border-blue-400 disabled:bg-gray-50 disabled:text-gray-400"
+        className="h-6 w-full rounded border border-gray-200 bg-white px-1 text-[10px] text-gray-700 outline-none focus:border-blue-400 disabled:bg-gray-50 disabled:text-gray-400"
         onChange={(event) => {
           const option = item.moveCommands.find(
             (candidate) => candidate.area === event.currentTarget.value,
@@ -313,7 +317,7 @@ export function PivotTableFieldArea({
   const showDropIndicator = dropTarget?.valid === true;
   return (
     <section className="flex min-h-0 flex-col">
-      <h3 className="mb-1 shrink-0 text-[12px] font-semibold text-gray-600">
+      <h3 className="mb-1 shrink-0 text-[11px] font-semibold text-gray-600">
         {t(`pivotTable.area.${area}`)}
       </h3>
       <div
@@ -322,7 +326,7 @@ export function PivotTableFieldArea({
         data-pivot-drop-state={dropTarget
           ? dropTarget.valid ? "valid" : "invalid"
           : undefined}
-        className={`relative min-h-0 flex-1 overflow-y-auto rounded-md border border-dashed bg-gray-50/70 p-1.5 transition-colors ${
+        className={`relative min-h-0 flex-1 overflow-y-auto rounded-md border border-dashed bg-gray-50/70 p-1 transition-colors ${
           dropTarget
             ? dropTarget.valid
               ? "border-green-600 bg-green-50/70 ring-1 ring-green-600/20"
