@@ -13,6 +13,7 @@ import {
   formatCellScalarValue,
   getCellDisplayTextColor,
   getDisplayFormatLabel,
+  inferTemporalInputKindFromDisplayFormat,
   stepDisplayFormatFractionDigits,
 } from "../display-format";
 import { numberBackend } from "@msheet/core/numeric";
@@ -100,6 +101,29 @@ describe("display format helpers", () => {
         { displayFormat: DISPLAY_FORMAT_DATE_TIME },
       ),
     ).toBe("9/26/2008 15:59:00");
+  });
+
+  it("infers temporal semantics from the selected display-format section", () => {
+    expect(inferTemporalInputKindFromDisplayFormat("yyyy-mm-dd", 46023))
+      .toBe("date");
+    expect(inferTemporalInputKindFromDisplayFormat("h:mm:ss AM/PM", 0.5))
+      .toBe("time");
+    expect(inferTemporalInputKindFromDisplayFormat(
+      "yyyy-mm-dd h:mm",
+      46023.5,
+    )).toBe("date-time");
+    expect(inferTemporalInputKindFromDisplayFormat(
+      "[<1]h:mm;yyyy-mm-dd",
+      0.5,
+    )).toBe("time");
+    expect(inferTemporalInputKindFromDisplayFormat(
+      "[<1]h:mm;yyyy-mm-dd",
+      46023,
+    )).toBe("date");
+    expect(inferTemporalInputKindFromDisplayFormat("0.00", 46023))
+      .toBeUndefined();
+    expect(inferTemporalInputKindFromDisplayFormat("[h]:mm:ss", 1.5))
+      .toBeUndefined();
   });
 
   it("formats durations from spreadsheet serial numbers", () => {

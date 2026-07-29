@@ -555,7 +555,15 @@ Implemented in Slice 2K on 2026-07-29:
 - Split field-area rendering and drag/drop geometry out of the field-list panel without changing command ownership or behavior.
 - Added session, interaction, DOM, and real-browser coverage for the new intent path.
 
-Slices 2A through 2K cover the complete first authoring loop over local worksheet data, including pointer and keyboard field placement plus renderer-owned grid affordances.
+Implemented in Slice 2L on 2026-07-29:
+
+- Added a shared display-format semantic query that distinguishes date, time, and date-time patterns using the selected compiled format section.
+- Made Pivot source profiling use that semantic format as a conservative fallback for numeric formula results, preserving calculated date columns as nonnumeric fields with formatted filter members.
+- Cached cloned source-field schema alongside each workbook Pivot result and retained it across successful refreshes, placement changes, failures, runtime snapshots, and restore.
+- Removed full Pivot source resolution from grid-overlay reads; field labels now come from the cached result schema without materializing source records during renderer updates.
+- Extended workbook, session, and Bun.WebView acceptance coverage to use formula-backed Date values and guard the overlay path against `resolvePivotSource()` calls.
+
+Slices 2A through 2L cover the complete first authoring loop over local worksheet data, including pointer and keyboard field placement plus renderer-owned grid affordances.
 
 Ship the first complete authoring loop over local worksheet data.
 

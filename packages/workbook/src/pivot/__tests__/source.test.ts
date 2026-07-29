@@ -293,6 +293,66 @@ describe("pivot workbook source adapters", () => {
     ]);
   });
 
+  it("infers temporal semantics for formula results from their display format", () => {
+    const engine = createWorkbook();
+    const sheetId = firstSheetId(engine);
+    setMatrix(engine, sheetId, 0, 0, [
+      ["Raw Date", "Calculated Date", "Metric"],
+      ["2026-01-01", "=A2", "=1+1"],
+      ["2026-01-02", "=A3", "=2+2"],
+    ]);
+    engine.formatCells(sheetId, [
+      { row: 1, col: 1 },
+      { row: 2, col: 1 },
+    ], {
+      displayFormat: "yyyy-mm-dd",
+    });
+    engine.formatCells(sheetId, [
+      { row: 1, col: 2 },
+      { row: 2, col: 2 },
+    ], {
+      displayFormat: "0.00",
+    });
+
+    expect(engine.getCellData(sheetId, 1, 1)).toMatchObject({
+      source: { kind: "formula" },
+      format: { displayFormat: "yyyy-mm-dd" },
+    });
+    const resolved = engine.resolvePivotSource(createPivotRangeSource({
+      id: "calculated-dates",
+      sheetId,
+      range: {
+        start: { row: 0, col: 1 },
+        end: { row: 2, col: 2 },
+      },
+    }));
+
+    expect(resolved.fields).toEqual([
+      {
+        id: "calculated-dates:field:1",
+        kind: "date",
+        name: "Calculated Date",
+        sourceColumn: 1,
+      },
+      {
+        id: "calculated-dates:field:2",
+        kind: "number",
+        name: "Metric",
+        sourceColumn: 2,
+      },
+    ]);
+    expect(plainRecords(resolved.records)).toEqual([
+      {
+        "calculated-dates:field:1": 46023,
+        "calculated-dates:field:2": 2,
+      },
+      {
+        "calculated-dates:field:1": 46024,
+        "calculated-dates:field:2": 4,
+      },
+    ]);
+  });
+
   it("accepts numeric and boolean range headers but rejects blank and duplicate headers", () => {
     const engine = createWorkbook();
     const sheetId = firstSheetId(engine);

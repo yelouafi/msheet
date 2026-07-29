@@ -8,6 +8,7 @@ import {
   getSpreadsheetTableBounds,
   getSpreadsheetTableDataBodyBounds,
 } from "@msheet/core/tables";
+import { inferTemporalInputKindFromDisplayFormat } from "@msheet/formula";
 import type {
   CellData,
   CellRange,
@@ -337,9 +338,11 @@ function resolvePivotSourceFieldKind(
   options: ResolvePivotSourceOptions,
 ): PivotSourceFieldKind {
   let kind: PivotSourceFieldKind = "blank";
+  const numericBackend = options.numericBackend ?? numberBackend;
   for (const row of sourceRows) {
     const nextKind = getPivotSourceCellKind(
       options.getCellData(sheetId, row, sourceColumn),
+      numericBackend,
     );
     if (nextKind === "blank") continue;
     if (kind === "blank") {
@@ -353,6 +356,7 @@ function resolvePivotSourceFieldKind(
 
 function getPivotSourceCellKind(
   cell: CellData | undefined,
+  numericBackend: NumericBackend,
 ): PivotSourceFieldKind {
   const value = cell?.value ?? null;
   if (value === null) return "blank";
@@ -362,7 +366,13 @@ function getPivotSourceCellKind(
   ) {
     return cell.source.temporalKind;
   }
-  if (isNumericValue(value)) return "number";
+  if (isNumericValue(value)) {
+    const temporalKind = inferTemporalInputKindFromDisplayFormat(
+      cell?.format?.displayFormat,
+      numericBackend.toApproxNumber(value),
+    );
+    return temporalKind ?? "number";
+  }
   if (typeof value === "boolean") return "boolean";
   if (typeof value === "string") return "text";
   return "mixed";

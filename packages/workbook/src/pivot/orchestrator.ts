@@ -69,6 +69,7 @@ export interface PivotGeneratedCellMatch {
 }
 
 interface ComputedPivotArtifacts {
+  sourceFields: ResolvedPivotSource["fields"];
   result: ReturnType<typeof computePivotResult>;
   layout: ReturnType<typeof computePivotTabularLayout>;
   region: PivotGeneratedRegion;
@@ -226,6 +227,7 @@ export class PivotTableOrchestrator {
           pivotTableId: pivotTable.id,
           sourceRevision: nextSource.revision,
           resultRevision: nextPivotTable.resultRevision,
+          sourceFields: artifacts.sourceFields,
           result: artifacts.result,
           layout: artifacts.layout,
           region: artifacts.region,
@@ -319,6 +321,7 @@ export class PivotTableOrchestrator {
       pivotTableId: pivotTable.id,
       sourceRevision: source.revision,
       resultRevision: pivotTable.resultRevision,
+      sourceFields: artifacts.sourceFields,
       result: artifacts.result,
       layout: artifacts.layout,
       region: artifacts.region,
@@ -723,6 +726,7 @@ export class PivotTableOrchestrator {
           pivotTableId: pivotTable.id,
           sourceRevision: 1,
           resultRevision: pivotTable.resultRevision,
+          sourceFields: null,
           result: null,
           layout: null,
           region: null,
@@ -757,6 +761,7 @@ export class PivotTableOrchestrator {
           pivotTableId: pivotTable.id,
           sourceRevision: source.revision,
           resultRevision: pivotTable.resultRevision,
+          sourceFields: null,
           result: null,
           layout: null,
           region: null,
@@ -791,6 +796,7 @@ export class PivotTableOrchestrator {
         pivotTableId: pivotTable.id,
         sourceRevision: candidate.source.revision,
         resultRevision: pivotTable.resultRevision,
+        sourceFields: candidate.artifacts.sourceFields,
         result: candidate.artifacts.result,
         layout: candidate.artifacts.layout,
         region: placementError ? null : candidate.artifacts.region,
@@ -871,6 +877,7 @@ export class PivotTableOrchestrator {
       pivotTableId: pivotTable.id,
       sourceRevision: nextSourceRevision,
       resultRevision: nextPivotTable.resultRevision,
+      sourceFields: artifacts.sourceFields,
       result: artifacts.result,
       layout: artifacts.layout,
       region: artifacts.region,
@@ -930,6 +937,7 @@ export class PivotTableOrchestrator {
           ?? this.document.pivotSources[pivotTable.sourceId]?.revision
           ?? 1,
         resultRevision: previous?.resultRevision ?? pivotTable.resultRevision,
+        sourceFields: previous?.sourceFields ?? null,
         result: previous?.result ?? null,
         layout: previous?.layout ?? null,
         region: previous?.region ?? null,
@@ -994,6 +1002,7 @@ export class PivotTableOrchestrator {
       result,
     });
     return {
+      sourceFields: resolvedSource.fields.map((field) => ({ ...field })),
       result,
       layout,
       region: createPivotGeneratedRegion(

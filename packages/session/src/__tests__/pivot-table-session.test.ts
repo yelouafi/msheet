@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { numericToApproxNumber, isNumericValue } from "@msheet/core/numeric";
 import { SpreadsheetEngine } from "@msheet/workbook";
 import { SpreadsheetSession } from "../SpreadsheetSession";
@@ -1090,19 +1090,27 @@ describe("PivotTableSessionFacet", () => {
       });
   });
 
-  it("keeps dates out of Values and formats date filter members semantically", () => {
+  it("keeps formula-backed dates out of Values and formats their filters semantically", () => {
     const datedRows = [
-      ["Date", "Product", "Region", "Units", "Sales"],
-      ["2026-01-01", "A", "East", "2", "20"],
-      ["2026-01-02", "B", "West", "3", "30"],
+      ["Date", "Product", "Region", "Units", "Sales", "Raw Date"],
+      ["=F2", "A", "East", "2", "20", "2026-01-01"],
+      ["=F3", "B", "West", "3", "30", "2026-01-02"],
     ];
     datedRows.forEach((row, rowIndex) => {
       row.forEach((value, colIndex) => {
         engine.setCellInput(sourceSheetId, rowIndex, colIndex, value);
       });
     });
+    engine.formatCells(sourceSheetId, [
+      { row: 1, col: 0 },
+      { row: 2, col: 0 },
+    ], {
+      displayFormat: "yyyy-mm-dd",
+    });
     engine.setSettings({ dateOrderPreference: "ymd" });
     session.selection.setRange({ row: 0, col: 0 }, { row: 2, col: 4 });
+    expect(engine.getCellData(sourceSheetId, 1, 0)?.source)
+      .toEqual({ kind: "formula" });
 
     const insertModel = session.pivotTables.getInsertReadModel();
     expect(insertModel.fields).toMatchObject([
@@ -1173,6 +1181,7 @@ describe("PivotTableSessionFacet", () => {
     expect(created.ok).toBe(true);
     if (!created.ok) return;
 
+    const resolveSource = vi.spyOn(engine, "resolvePivotSource");
     const model = session.pivotTables.getGridOverlayReadModel({
       windows: [{
         topLeft: { row: 1, col: 1 },
@@ -1182,6 +1191,8 @@ describe("PivotTableSessionFacet", () => {
         bottomRight: { row: 1, col: 2 },
       }],
     });
+    expect(resolveSource).not.toHaveBeenCalled();
+    resolveSource.mockRestore();
 
     expect(model?.cells.map((cell) => cell.coord)).toEqual([
       { row: 1, col: 1 },
@@ -1192,6 +1203,36 @@ describe("PivotTableSessionFacet", () => {
       topLeft: { row: 0, col: 0 },
       bottomRight: { row: 3, col: 2 },
     });
+  });
+
+  it("labels grid filters from the cached result schema", () => {
+    const created = session.pivotTables.createFromSelection();
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+
+    let model = session.pivotTables.getFieldListReadModel()!;
+    const region = model.fields.find((field) => field.name === "Region")!;
+    const addFilter = region.addCommands.find(
+      (option) => option.area === "filters",
+    )!.command;
+    expect(session.pivotTables.dispatchFieldCommand(addFilter))
+      .toMatchObject({ ok: true, changed: true });
+    expect(session.pivotTables.getGridOverlayReadModel()?.filters[0]?.label)
+      .toBe("Region");
+
+    engine.setCellInput(sourceSheetId, 0, 0, "Area");
+    expect(session.pivotTables.getGridOverlayReadModel()?.filters[0]?.label)
+      .toBe("Region");
+    expect(engine.refreshPivotTable(created.pivotTable.id).ok).toBe(true);
+
+    const resolveSource = vi.spyOn(engine, "resolvePivotSource");
+    model = session.pivotTables.getFieldListReadModel()!;
+    expect(model.areas.filters[0]?.label).toBe("Area");
+    resolveSource.mockClear();
+    expect(session.pivotTables.getGridOverlayReadModel()?.filters[0]?.label)
+      .toBe("Area");
+    expect(resolveSource).not.toHaveBeenCalled();
+    resolveSource.mockRestore();
   });
 
   it("builds member options and applies undoable PivotTable filter selections", () => {
@@ -1289,12 +1330,15 @@ describe("PivotTableSessionFacet", () => {
       isActive: true,
       selectedMemberKeys: [eastKey],
     });
+    const resolveSource = vi.spyOn(engine, "resolvePivotSource");
     expect(session.pivotTables.getGridOverlayReadModel()?.filters).toEqual([{
       fieldId: regionField.id,
       filterId: model.areas.filters[0]!.id,
       isActive: true,
       label: "Region",
     }]);
+    expect(resolveSource).not.toHaveBeenCalled();
+    resolveSource.mockRestore();
 
     session.undo();
     expect(

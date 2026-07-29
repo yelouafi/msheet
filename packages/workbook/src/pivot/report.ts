@@ -18,6 +18,7 @@ import {
   type PivotSource,
   type PivotSourceId,
   type PivotSourceResolutionErrorCode,
+  type ResolvedPivotSourceField,
 } from "./source";
 import { clonePivotCellValue } from "./value";
 
@@ -82,6 +83,7 @@ export interface PivotTableResultState {
   pivotTableId: PivotTableId;
   sourceRevision: number;
   resultRevision: number;
+  sourceFields: readonly ResolvedPivotSourceField[] | null;
   result: PivotResult | null;
   layout: PivotTabularLayout | null;
   region: PivotGeneratedRegion | null;
@@ -205,6 +207,7 @@ export function clonePivotTableResultState(
 ): PivotTableResultState {
   return {
     ...state,
+    sourceFields: state.sourceFields?.map((field) => ({ ...field })) ?? null,
     result: state.result ? clonePivotResult(state.result) : null,
     layout: state.layout ? clonePivotTabularLayout(state.layout) : null,
     region: state.region ? clonePivotGeneratedRegion(state.region) : null,

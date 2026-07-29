@@ -20,6 +20,7 @@ import {
   formatTemporalDisplay,
   getSerialDateParts,
   type DateOrderPreference,
+  type TemporalInputKind,
 } from "@msheet/core/temporal";
 
 export const DEFAULT_CURRENCY_SYMBOL = "$";
@@ -165,6 +166,50 @@ function getCompiledDisplayFormat(
   const compiled = compileDisplayFormat(trimmed);
   compiledDisplayFormatCache.set(trimmed, compiled);
   return compiled;
+}
+
+function inferTemporalInputKindFromSection(
+  section: CompiledDisplayFormatSection,
+): TemporalInputKind | undefined {
+  if (section.kind !== "date-time") return undefined;
+
+  let hasDatePart = false;
+  let hasTimePart = false;
+  for (const part of section.parts) {
+    if (part.kind !== "date") continue;
+    switch (part.field) {
+      case "year":
+      case "month":
+      case "monthName":
+      case "day":
+      case "weekday":
+        hasDatePart = true;
+        break;
+      case "hour":
+      case "minute":
+      case "second":
+      case "meridiem":
+        hasTimePart = true;
+        break;
+    }
+  }
+
+  if (hasDatePart && hasTimePart) return "date-time";
+  if (hasDatePart) return "date";
+  if (hasTimePart) return "time";
+  return undefined;
+}
+
+export function inferTemporalInputKindFromDisplayFormat(
+  displayFormat: string | undefined,
+  numericValue: number,
+): TemporalInputKind | undefined {
+  const compiled = getCompiledDisplayFormat(displayFormat);
+  if (!compiled) return undefined;
+  const selection = selectDisplayFormatSection(compiled, numericValue);
+  return selection
+    ? inferTemporalInputKindFromSection(selection.section)
+    : undefined;
 }
 
 function resolveCompiledDisplayFormatColor(

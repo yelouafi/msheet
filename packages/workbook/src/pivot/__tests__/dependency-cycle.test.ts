@@ -40,6 +40,7 @@ function resolvedSource(): ResolvedPivotSource {
     sheetId,
     fields: [{
       id: "field-1",
+      kind: "number",
       name: "Value",
       sourceColumn: 0,
     }],
@@ -58,6 +59,7 @@ function resultState(region: PivotGeneratedRegion): PivotTableResultState {
     pivotTableId,
     sourceRevision: 1,
     resultRevision: 1,
+    sourceFields: null,
     result: null,
     layout: null,
     region,

@@ -104,6 +104,7 @@ function createResultState(
     pivotTableId,
     sourceRevision: 1,
     resultRevision: 1,
+    sourceFields: null,
     result: null,
     layout: null,
     region,

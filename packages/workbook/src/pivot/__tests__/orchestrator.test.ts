@@ -36,6 +36,12 @@ function createResultState(): PivotTableResultState {
     pivotTableId: "pivot-table-1",
     sourceRevision: 1,
     resultRevision: 1,
+    sourceFields: [{
+      id: "field-1",
+      kind: "text",
+      name: "Region",
+      sourceColumn: 0,
+    }],
     result: null,
     layout: null,
     region: null,
@@ -64,12 +70,14 @@ describe("PivotTableOrchestrator runtime result state", () => {
 
     orchestrator.replaceRuntimeResultStates(sourceStates);
     sourceState.sourceRevision = 99;
+    sourceState.sourceFields![0]!.name = "Mutated";
     sourceState.lastRefreshError!.blockingRegion!.range.start.row = 99;
     sourceStates.clear();
 
     const snapshot = orchestrator.getRuntimeResultStateSnapshot("pivot-table-1");
     expect(snapshot).toMatchObject({
       sourceRevision: 1,
+      sourceFields: [{ name: "Region" }],
       lastRefreshError: {
         blockingRegion: {
           range: { start: { row: 1, col: 2 } },
@@ -79,11 +87,13 @@ describe("PivotTableOrchestrator runtime result state", () => {
 
     if (!snapshot) throw new Error("Expected a runtime result-state snapshot.");
     snapshot.sourceRevision = 42;
+    snapshot.sourceFields![0]!.name = "Mutated again";
     snapshot.lastRefreshError!.blockingRegion!.range.start.row = 42;
 
     expect(orchestrator.getRuntimeResultStateSnapshot("pivot-table-1"))
       .toMatchObject({
         sourceRevision: 1,
+        sourceFields: [{ name: "Region" }],
         lastRefreshError: {
           blockingRegion: {
             range: { start: { row: 1, col: 2 } },

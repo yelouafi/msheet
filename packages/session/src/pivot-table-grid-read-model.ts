@@ -124,20 +124,12 @@ export function createPivotTableGridOverlayReadModel(
   if (!pivotTable || !resultState?.layout || !resultState.region) return null;
   const { layout, region } = resultState;
 
-  const source = engine.getPivotSource(pivotTable.sourceId);
-  let fieldNameById = new Map<string, string>();
-  if (source) {
-    try {
-      fieldNameById = new Map(
-        engine.resolvePivotSource(source).fields.map((field) => [
-          field.id,
-          field.name,
-        ]),
-      );
-    } catch (error) {
-      if (!(error instanceof PivotSourceResolutionError)) throw error;
-    }
-  }
+  const fieldNameById = new Map(
+    (resultState.sourceFields ?? []).map((field) => [
+      field.id,
+      field.name,
+    ]),
+  );
 
   const cells: SpreadsheetPivotTableGridCellReadModel[] = [];
   const headers: SpreadsheetPivotTableGridHeaderReadModel[] = [];

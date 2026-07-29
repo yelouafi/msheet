@@ -2633,17 +2633,28 @@ test("completes the PivotTable M2 acceptance scenario across reload", async () =
     })()`);
 
     const rows = [
-      ["Date", "Region", "Product", "Units", "Sales"],
-      ["2026-01-01", "East", "A", "2", "20"],
-      ["2026-01-02", "East", "B", "4", "40"],
-      ["2026-01-03", "West", "A", "6", "60"],
-      ["2026-01-04", "West", "B", "8", "80"],
+      ["Date", "Region", "Product", "Units", "Sales", "Raw Date"],
+      ["=F2", "East", "A", "2", "20", "2026-01-01"],
+      ["=F3", "East", "B", "4", "40", "2026-01-02"],
+      ["=F4", "West", "A", "6", "60", "2026-01-03"],
+      ["=F5", "West", "B", "8", "80", "2026-01-04"],
     ];
     for (let row = 0; row < rows.length; row += 1) {
       for (let col = 0; col < rows[row]!.length; col += 1) {
         await setCellInputFromStore(view, row, col, rows[row]![col]!);
       }
     }
+    await view.evaluate(`(async () => {
+      const runtime = await import('/src/store/spreadsheet-runtime.ts');
+      const engine = runtime.getSpreadsheetRuntime().engine;
+      const sourceSheetId = engine.getState().sheetOrder[0];
+      engine.formatCells(sourceSheetId, [
+        { row: 1, col: 0 },
+        { row: 2, col: 0 },
+        { row: 3, col: 0 },
+        { row: 4, col: 0 },
+      ], { displayFormat: 'yyyy-mm-dd' });
+    })()`);
     await setSelection(view, 0, 0, 4, 4);
 
     await clickButtonByLabel(view, "Insert PivotTable");
@@ -2656,10 +2667,15 @@ test("completes the PivotTable M2 acceptance scenario across reload", async () =
     await waitForExpression(
       view,
       `(async () => {
+        const runtime = await import('/src/store/spreadsheet-runtime.ts');
         const binding = await import('/src/store/spreadsheet-session-runtime-binding.ts');
+        const engine = runtime.getSpreadsheetRuntime().engine;
+        const sourceSheetId = engine.getState().sheetOrder[0];
         const model = binding.getSpreadsheetSessionRuntimeBinding()
           .session.pivotTables.getFieldListReadModel();
         return JSON.stringify({
+          calculatedSource: engine.getCellData(sourceSheetId, 1, 0)?.source?.kind
+            ?? null,
           fields: model?.fields.map((field) => ({
             name: field.name,
             kind: field.kind,
@@ -2669,6 +2685,7 @@ test("completes the PivotTable M2 acceptance scenario across reload", async () =
         });
       })()`,
       JSON.stringify({
+        calculatedSource: "formula",
         fields: [
           { name: "Date", kind: "date" },
           { name: "Region", kind: "text" },
@@ -3034,8 +3051,12 @@ test("completes the PivotTable M2 acceptance scenario across reload", async () =
         const pivotTable = Object.values(engine.getPivotTables())[0];
         const sourceSheetId = engine.getState().sheetOrder[0];
         const formulaCell = engine.getCellData(sourceSheetId, 0, 6);
+        const calculatedDateCell = engine.getCellData(sourceSheetId, 1, 0);
+        const resultState = pivotTable
+          ? engine.getPivotTableResultState(pivotTable.id)
+          : undefined;
         const label = pivotTable
-          ? engine.getPivotTableResultState(pivotTable.id)?.layout?.cells.find(
+          ? resultState?.layout?.cells.find(
               (cell) => cell.role === 'grandTotalLabel',
             )?.value
           : null;
@@ -3052,6 +3073,10 @@ test("completes the PivotTable M2 acceptance scenario across reload", async () =
           })) ?? [],
           formula: formulaCell?.input ?? '',
           formulaValue: Number(formulaCell?.value?.value ?? formulaCell?.value),
+          calculatedDateSource: calculatedDateCell?.source?.kind ?? null,
+          dateKind: resultState?.sourceFields?.find(
+            (field) => field.id === 'pivot-source-1:field:1',
+          )?.kind ?? null,
           grandTotal: label ?? null,
         });
       })()`,
@@ -3075,6 +3100,8 @@ test("completes the PivotTable M2 acceptance scenario across reload", async () =
         ],
         formula: "=Sheet2!C2",
         formulaValue: 100,
+        calculatedDateSource: "formula",
+        dateKind: "date",
         grandTotal: "Grand Total",
       }),
       8_000,
