@@ -221,6 +221,9 @@ export function clonePivotDefinition(
     ...(definition.grandTotalMode
       ? { grandTotalMode: definition.grandTotalMode }
       : {}),
+    ...(definition.subtotals
+      ? { subtotals: definition.subtotals.map((rule) => ({ ...rule })) }
+      : {}),
     sort: (definition.sort ?? []).map((rule) => ({
       ...rule,
       by: { ...rule.by },

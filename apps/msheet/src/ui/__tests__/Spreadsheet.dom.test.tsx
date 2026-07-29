@@ -2043,6 +2043,84 @@ describe("Spreadsheet DOM interactions", () => {
     });
   });
 
+  it("controls automatic field subtotals from the field panel with undo and redo", async () => {
+    const user = userEvent.setup();
+    resetSpreadsheetStore({
+      persistence: null,
+      rows: 20,
+      cols: 10,
+      displayLanguage: "en",
+    });
+    mockGridLayout();
+    const { container } = render(<Spreadsheet />);
+    let pivotTableId = "";
+    let destinationSheetId = "";
+
+    act(() => {
+      [
+        ["Region", "City", "Sales"],
+        ["East", "Boston", "20"],
+        ["West", "Miami", "30"],
+      ].forEach((row, rowIndex) => {
+        row.forEach((value, colIndex) => {
+          setCellInput(rowIndex, colIndex, value);
+        });
+      });
+      setSelection({ row: 0, col: 0 }, { row: 2, col: 2 });
+      const created = getSpreadsheetSessionRuntimeBinding()
+        .session.pivotTables.createFromSelection();
+      if (!created.ok) throw new Error("Expected PivotTable creation");
+      pivotTableId = created.pivotTable.id;
+      destinationSheetId = created.pivotTable.sheetId;
+    });
+
+    const fieldList = await within(container).findByRole("complementary", {
+      name: "PivotTable fields",
+    });
+    const subtotalMode = within(fieldList).getByRole("combobox", {
+      name: "Subtotals for Region",
+    }) as HTMLSelectElement;
+    expect(subtotalMode.value).toBe("none");
+    expect(
+      unwrapCellValue(getCellData(destinationSheetId, 2, 0)?.value ?? null),
+    ).toBe("West");
+
+    await user.selectOptions(subtotalMode, "automatic");
+    await waitFor(() => {
+      expect(
+        getSpreadsheetRuntime()
+          .engine.getPivotTable(pivotTableId)
+          ?.definition.subtotals,
+      ).toEqual([{
+        fieldId: "pivot-source-1:field:1",
+        mode: "automatic",
+      }]);
+      expect(
+        unwrapCellValue(getCellData(destinationSheetId, 2, 0)?.value ?? null),
+      ).toBe("East Total");
+      expect(
+        unwrapCellValue(getCellData(destinationSheetId, 2, 2)?.value ?? null),
+      ).toBe(20);
+      expect(subtotalMode.value).toBe("automatic");
+    });
+
+    act(() => undo());
+    await waitFor(() => {
+      expect(
+        unwrapCellValue(getCellData(destinationSheetId, 2, 0)?.value ?? null),
+      ).toBe("West");
+      expect(subtotalMode.value).toBe("none");
+    });
+
+    act(() => redo());
+    await waitFor(() => {
+      expect(
+        unwrapCellValue(getCellData(destinationSheetId, 2, 0)?.value ?? null),
+      ).toBe("East Total");
+      expect(subtotalMode.value).toBe("automatic");
+    });
+  });
+
   it("creates on an existing worksheet and moves the PivotTable through its action menu", async () => {
     const user = userEvent.setup();
     resetSpreadsheetStore({

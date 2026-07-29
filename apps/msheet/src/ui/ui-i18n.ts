@@ -148,6 +148,9 @@ export type UiMessageKey =
   | "pivotTable.grandTotals.rowsOnly"
   | "pivotTable.grandTotals.columnsOnly"
   | "pivotTable.grandTotals.off"
+  | "pivotTable.subtotalsFor"
+  | "pivotTable.subtotal.none"
+  | "pivotTable.subtotal.automatic"
   | "pivotTable.area.filters"
   | "pivotTable.area.columns"
   | "pivotTable.area.rows"
@@ -261,6 +264,7 @@ export type UiMessageKey =
   | "pivotTable.error.invalidLabelFilter"
   | "pivotTable.error.invalidValueFilter"
   | "pivotTable.error.invalidRankFilter"
+  | "pivotTable.error.invalidSubtotal"
   | "pivotTable.error.refreshFailed"
   | "pivotTable.error.moveFailed"
   | "pivotTable.error.invalidChangeSource"
@@ -1039,6 +1043,9 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "pivotTable.grandTotals.rowsOnly": "On for Rows Only",
     "pivotTable.grandTotals.columnsOnly": "On for Columns Only",
     "pivotTable.grandTotals.off": "Off for Rows and Columns",
+    "pivotTable.subtotalsFor": "Subtotals for {{label}}",
+    "pivotTable.subtotal.none": "No subtotals",
+    "pivotTable.subtotal.automatic": "Automatic subtotals",
     "pivotTable.area.filters": "Filters",
     "pivotTable.area.columns": "Columns",
     "pivotTable.area.rows": "Rows",
@@ -1152,6 +1159,7 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "pivotTable.error.invalidLabelFilter": "Enter label-filter text between 1 and 255 characters.",
     "pivotTable.error.invalidValueFilter": "Enter valid numeric filter values. For ranges, the minimum cannot exceed the maximum.",
     "pivotTable.error.invalidRankFilter": "Enter a whole number of items from 1 to 1000 and choose a value field.",
+    "pivotTable.error.invalidSubtotal": "Choose a valid subtotal option for a row or column field.",
     "pivotTable.error.refreshFailed": "The PivotTable could not be refreshed. The previous report was kept.",
     "pivotTable.error.moveFailed": "The PivotTable cannot fit at that location. The previous report was kept.",
     "pivotTable.error.invalidChangeSource": "Choose a worksheet range with valid, unique headers and at least one data row.",
@@ -1927,6 +1935,9 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "pivotTable.grandTotals.rowsOnly": "Activés pour les lignes uniquement",
     "pivotTable.grandTotals.columnsOnly": "Activés pour les colonnes uniquement",
     "pivotTable.grandTotals.off": "Désactivés pour les lignes et les colonnes",
+    "pivotTable.subtotalsFor": "Sous-totaux pour {{label}}",
+    "pivotTable.subtotal.none": "Aucun sous-total",
+    "pivotTable.subtotal.automatic": "Sous-totaux automatiques",
     "pivotTable.area.filters": "Filtres",
     "pivotTable.area.columns": "Colonnes",
     "pivotTable.area.rows": "Lignes",
@@ -2040,6 +2051,7 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "pivotTable.error.invalidLabelFilter": "Saisissez un texte de filtre d’étiquette comprenant entre 1 et 255 caractères.",
     "pivotTable.error.invalidValueFilter": "Saisissez des valeurs numériques valides. Pour une plage, le minimum ne peut pas dépasser le maximum.",
     "pivotTable.error.invalidRankFilter": "Saisissez un nombre entier d’éléments compris entre 1 et 1000 et choisissez un champ de valeurs.",
+    "pivotTable.error.invalidSubtotal": "Choisissez une option de sous-total valide pour un champ de ligne ou de colonne.",
     "pivotTable.error.refreshFailed": "Le tableau croisé dynamique n'a pas pu être actualisé. Le rapport précédent a été conservé.",
     "pivotTable.error.moveFailed": "Le tableau croisé dynamique ne peut pas tenir à cet emplacement. Le rapport précédent a été conservé.",
     "pivotTable.error.invalidChangeSource": "Choisissez une plage avec des en-têtes valides et uniques, et au moins une ligne de données.",

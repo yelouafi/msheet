@@ -1297,6 +1297,101 @@ describe("durable PivotTable lifecycle", () => {
       .toMatchObject({ width: 2, height: 4 });
   });
 
+  it("persists automatic field subtotals and defaults legacy definitions to none", () => {
+    let persistedState: PersistedState | null = null;
+    const persistence = {
+      load: (): PersistedState | null => (
+        persistedState
+          ? JSON.parse(JSON.stringify(persistedState)) as PersistedState
+          : null
+      ),
+      save: (state: PersistedState): void => {
+        persistedState = JSON.parse(JSON.stringify(state)) as PersistedState;
+      },
+    };
+    const engine = createWorkbook(persistence);
+    const sheetId = firstSheetId(engine);
+    [
+      ["Region", "City", "Sales"],
+      ["North", "New York", "10"],
+      ["North", "Boston", "20"],
+      ["South", "Miami", "7"],
+    ].forEach((row, rowIndex) => {
+      row.forEach((value, colIndex) => {
+        engine.setCellInput(sheetId, rowIndex, colIndex, value);
+      });
+    });
+    const subtotalSourceId = "subtotal-source";
+    engine.addPivotSource(createPivotRangeSource({
+      id: subtotalSourceId,
+      sheetId,
+      range: {
+        start: { row: 0, col: 0 },
+        end: { row: 3, col: 2 },
+      },
+    }));
+    const created = engine.createPivotTable({
+      name: "Regional Subtotals",
+      sourceId: subtotalSourceId,
+      sheetId,
+      anchor: { row: 6, col: 0 },
+      definition: {
+        rowFieldIds: [
+          `${subtotalSourceId}:field:1`,
+          `${subtotalSourceId}:field:2`,
+        ],
+        columnFieldIds: [],
+        filters: [],
+        measures: [{
+          id: "subtotal-sales",
+          sourceFieldId: `${subtotalSourceId}:field:3`,
+          caption: "Sum of Sales",
+          summarizeBy: "sum",
+        }],
+        subtotals: [{
+          fieldId: `${subtotalSourceId}:field:1`,
+          mode: "automatic",
+        }],
+      },
+    });
+    if (!created.ok) throw new Error("Expected PivotTable creation to succeed");
+
+    expect(persistence.load()?.pivotTables?.[created.pivotTable.id]?.definition)
+      .toMatchObject({
+        subtotals: [{
+          fieldId: `${subtotalSourceId}:field:1`,
+          mode: "automatic",
+        }],
+      });
+    expect(created.resultState.layout).toMatchObject({ width: 3, height: 7 });
+    expect(engine.getCellData(sheetId, 9, 0)?.value).toBe("North Total");
+    expect(numericValue(engine.getCellData(sheetId, 9, 2)?.value)).toBe(30);
+
+    const restored = createWorkbook(persistence);
+    expect(restored.getPivotTable("Regional Subtotals")?.definition.subtotals)
+      .toEqual([{
+        fieldId: `${subtotalSourceId}:field:1`,
+        mode: "automatic",
+      }]);
+    expect(restored.getPivotTableResultState("Regional Subtotals")?.layout)
+      .toMatchObject({ width: 3, height: 7 });
+    expect(restored.getCellData(sheetId, 9, 0)?.value).toBe("North Total");
+
+    const legacyState = persistence.load();
+    const legacyPivot = legacyState?.pivotTables?.[created.pivotTable.id];
+    if (!legacyState || !legacyPivot) {
+      throw new Error("Expected persisted PivotTable state");
+    }
+    delete legacyPivot.definition.subtotals;
+    persistedState = legacyState;
+
+    const legacyRestored = createWorkbook(persistence);
+    expect(legacyRestored.getPivotTable("Regional Subtotals")?.definition)
+      .not.toHaveProperty("subtotals");
+    expect(legacyRestored.getPivotTableResultState("Regional Subtotals")?.layout)
+      .toMatchObject({ width: 3, height: 5 });
+  });
+
   it("persists label filters and reapplies them while rebuilding results", () => {
     let persistedState: PersistedState | null = null;
     const persistence = {

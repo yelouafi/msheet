@@ -223,6 +223,92 @@ describe("pivot tabular layout", () => {
     }
   });
 
+  it("projects automatic row and column subtotals with semantic labels and roles", () => {
+    const rowDefinition: PivotDefinition = {
+      rowFieldIds: ["region", "product"],
+      columnFieldIds: [],
+      filters: [],
+      measures: [{
+        id: "sales-sum",
+        sourceFieldId: "sales",
+        caption: "Sum of Sales",
+        summarizeBy: "sum",
+      }],
+      subtotals: [{ fieldId: "region", mode: "automatic" }],
+    };
+    const rowResult = computePivotResult({
+      fields,
+      records,
+      definition: rowDefinition,
+    });
+    const rowLayout = computePivotTabularLayout({
+      fields,
+      definition: rowDefinition,
+      result: rowResult,
+    });
+
+    expect(rowLayout).toMatchObject({
+      width: 3,
+      height: 7,
+      headerRowCount: 1,
+      rowHeaderColumnCount: 2,
+    });
+    expect(cell(rowLayout, 3, 0)).toMatchObject({
+      role: "subtotalLabel",
+      value: "North Total",
+      fieldId: "region",
+    });
+    expect(cell(rowLayout, 3, 1)?.role).toBe("blank");
+    expect(cell(rowLayout, 3, 2)?.role).toBe("rowSubtotal");
+    expect(plainValue(cell(rowLayout, 3, 2)?.value)).toBe(30);
+    expect(cell(rowLayout, 5, 0)).toMatchObject({
+      role: "subtotalLabel",
+      value: "South Total",
+    });
+    expect(plainValue(cell(rowLayout, 5, 2)?.value)).toBe(7);
+    expect(cell(rowLayout, 6, 0)).toMatchObject({
+      role: "grandTotalLabel",
+      value: "Grand Total",
+    });
+
+    const columnDefinition: PivotDefinition = {
+      rowFieldIds: [],
+      columnFieldIds: ["region", "product"],
+      filters: [],
+      measures: rowDefinition.measures,
+      subtotals: [{ fieldId: "region", mode: "automatic" }],
+    };
+    const columnResult = computePivotResult({
+      fields,
+      records,
+      definition: columnDefinition,
+    });
+    const columnLayout = computePivotTabularLayout({
+      fields,
+      definition: columnDefinition,
+      result: columnResult,
+    });
+
+    expect(columnLayout).toMatchObject({
+      width: 7,
+      height: 4,
+      headerRowCount: 3,
+      rowHeaderColumnCount: 1,
+    });
+    expect(cell(columnLayout, 0, 3)).toMatchObject({
+      role: "subtotalLabel",
+      value: "North Total",
+      fieldId: "region",
+    });
+    expect(cell(columnLayout, 3, 3)?.role).toBe("columnSubtotal");
+    expect(plainValue(cell(columnLayout, 3, 3)?.value)).toBe(30);
+    expect(cell(columnLayout, 0, 5)).toMatchObject({
+      role: "subtotalLabel",
+      value: "South Total",
+    });
+    expect(plainValue(cell(columnLayout, 3, 5)?.value)).toBe(7);
+  });
+
   it("uses one label column and one row for a no-axis report", () => {
     const definition: PivotDefinition = {
       rowFieldIds: [],

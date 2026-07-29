@@ -64,6 +64,19 @@ export function isPivotGrandTotalMode(
     || value === "off";
 }
 
+export type PivotSubtotalMode = "none" | "automatic";
+
+export interface PivotSubtotalRule {
+  fieldId: PivotFieldId;
+  mode: PivotSubtotalMode;
+}
+
+export function isPivotSubtotalMode(
+  value: unknown,
+): value is PivotSubtotalMode {
+  return value === "none" || value === "automatic";
+}
+
 export type PivotSortBy =
   | {
       kind: "label";
@@ -169,6 +182,11 @@ export interface PivotDefinition {
    */
   grandTotalMode?: PivotGrandTotalMode;
   /**
+   * Optional only for backwards compatibility with persisted PivotTables.
+   * Missing values retain the historical no-subtotals behavior.
+   */
+  subtotals?: readonly PivotSubtotalRule[];
+  /**
    * Optional only for backwards compatibility with persisted pre-sorting
    * PivotTable definitions. Cloned and newly-authored definitions normalize
    * this to an array.
@@ -206,6 +224,9 @@ export interface PivotSemanticCoordinates {
 
 export type PivotResultValueRole =
   | "value"
+  | "rowSubtotal"
+  | "columnSubtotal"
+  | "subtotal"
   | "rowGrandTotal"
   | "columnGrandTotal"
   | "grandTotal";

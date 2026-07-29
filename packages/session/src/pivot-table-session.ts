@@ -21,6 +21,7 @@ import {
   createPivotTableSource,
   DEFAULT_PIVOT_GRAND_TOTAL_MODE,
   isPivotGrandTotalMode,
+  isPivotSubtotalMode,
   PivotSourceResolutionError,
   type PivotAggregation,
   type PivotAxisItemFilter,
@@ -40,6 +41,8 @@ import {
   type PivotSortRule,
   type PivotSource,
   type PivotSourceFieldKind,
+  type PivotSubtotalMode,
+  type PivotSubtotalRule,
   type PivotValueFilter,
   type PivotValueFilterOperator,
   type ResolvedPivotSource,
@@ -173,6 +176,19 @@ export interface SpreadsheetPivotTableSortCommandOption {
   command: SpreadsheetPivotTableFieldCommand;
 }
 
+export interface SpreadsheetPivotTableSubtotalCommandOption {
+  mode: PivotSubtotalMode;
+  command: Extract<
+    SpreadsheetPivotTableFieldCommand,
+    { kind: "setPivotTableFieldSubtotal" }
+  >;
+}
+
+export interface SpreadsheetPivotTableSubtotalReadModel {
+  mode: PivotSubtotalMode;
+  options: readonly SpreadsheetPivotTableSubtotalCommandOption[];
+}
+
 export interface SpreadsheetPivotTableLabelFilterReadModel {
   isActive: boolean;
   operator: PivotLabelFilterOperator;
@@ -243,6 +259,7 @@ export interface SpreadsheetPivotTableFieldAreaItemReadModel {
   aggregationCommands?: readonly SpreadsheetPivotTableAggregationCommandOption[];
   sortOptionId?: string;
   sortOptions?: readonly SpreadsheetPivotTableSortCommandOption[];
+  subtotal?: SpreadsheetPivotTableSubtotalReadModel;
   captionCommand?: Extract<
     SpreadsheetPivotTableFieldCommand,
     { kind: "setPivotTableMeasureCaption" }
@@ -459,6 +476,12 @@ export type SpreadsheetPivotTableFieldCommand =
       fieldId: string;
     }
   | {
+      kind: "setPivotTableFieldSubtotal";
+      pivotTableId: string;
+      fieldId: string;
+      mode: PivotSubtotalMode;
+    }
+  | {
       kind: "setPivotTableFieldSort";
       pivotTableId: string;
       fieldId: string;
@@ -484,6 +507,7 @@ export type SpreadsheetPivotTableFieldCommandErrorCode =
   | "invalidLabelFilter"
   | "invalidValueFilter"
   | "invalidRankFilter"
+  | "invalidSubtotal"
   | "invalidSort"
   | "updateFailed";
 
@@ -607,6 +631,10 @@ const PIVOT_GRAND_TOTAL_MODES: readonly PivotGrandTotalMode[] = [
   "rowsOnly",
   "columnsOnly",
   "off",
+];
+const PIVOT_SUBTOTAL_MODES: readonly PivotSubtotalMode[] = [
+  "none",
+  "automatic",
 ];
 const MAX_PIVOT_MEASURE_CAPTION_LENGTH = 255;
 const MAX_PIVOT_LABEL_FILTER_VALUE_LENGTH = 255;
@@ -1421,6 +1449,9 @@ export function isSpreadsheetPivotTableFieldCommand(
     case "clearPivotTableFieldRankFilter":
     case "clearPivotTableFieldFilters":
       return typeof candidate.fieldId === "string";
+    case "setPivotTableFieldSubtotal":
+      return typeof candidate.fieldId === "string"
+        && isPivotSubtotalMode(candidate.mode);
     case "setPivotTableFieldSort":
       return typeof candidate.fieldId === "string"
         && isPivotSortDirection(candidate.direction)
@@ -1439,6 +1470,7 @@ interface MutablePivotDefinition {
   grandTotalMode?: PivotGrandTotalMode;
   measures: PivotMeasure[];
   sort: PivotSortRule[];
+  subtotals: PivotSubtotalRule[];
 }
 
 type PivotFieldCommandTransformation =
@@ -1980,6 +2012,37 @@ function applyPivotTableFieldCommand(
       definition.filters = nextFilters;
       return { ok: true, changed: true, definition };
     }
+    case "setPivotTableFieldSubtotal": {
+      if (
+        !definition.rowFieldIds.includes(command.fieldId)
+        && !definition.columnFieldIds.includes(command.fieldId)
+      ) {
+        return { ok: false, code: "invalidSubtotal" };
+      }
+      const subtotalIndex = definition.subtotals.findIndex(
+        (rule) => rule.fieldId === command.fieldId,
+      );
+      const currentMode = subtotalIndex >= 0
+        ? definition.subtotals[subtotalIndex]!.mode
+        : "none";
+      if (currentMode === command.mode) {
+        return { ok: true, changed: false, definition };
+      }
+      if (command.mode === "none") {
+        definition.subtotals.splice(subtotalIndex, 1);
+      } else {
+        const nextRule: PivotSubtotalRule = {
+          fieldId: command.fieldId,
+          mode: command.mode,
+        };
+        if (subtotalIndex >= 0) {
+          definition.subtotals[subtotalIndex] = nextRule;
+        } else {
+          definition.subtotals.push(nextRule);
+        }
+      }
+      return { ok: true, changed: true, definition };
+    }
     case "setPivotTableFieldSort": {
       if (
         !definition.rowFieldIds.includes(command.fieldId)
@@ -2055,6 +2118,7 @@ function createMutablePivotDefinition(
       ...rule,
       by: { ...rule.by },
     })),
+    subtotals: (definition.subtotals ?? []).map((rule) => ({ ...rule })),
   };
 }
 
@@ -2339,6 +2403,24 @@ function createFieldAreaItemReadModel({
           axisItemFilter,
         )
       : {}),
+    ...(area === "rows" || area === "columns"
+      ? {
+          subtotal: {
+            mode: definition.subtotals?.find(
+              (rule) => rule.fieldId === fieldId,
+            )?.mode ?? "none",
+            options: PIVOT_SUBTOTAL_MODES.map((mode) => ({
+              mode,
+              command: {
+                kind: "setPivotTableFieldSubtotal" as const,
+                pivotTableId: pivotTable.id,
+                fieldId,
+                mode,
+              },
+            })),
+          },
+        }
+      : {}),
     moveCommands,
     ...(canLeaveArea
       ? {
@@ -2424,6 +2506,9 @@ function prunePivotAxisFeatures(definition: MutablePivotDefinition): void {
       rule.by.kind === "label"
       || measureIds.has(rule.by.measureId)
     )
+  ));
+  definition.subtotals = definition.subtotals.filter((rule) => (
+    axisFieldIds.has(rule.fieldId)
   ));
   definition.filters = definition.filters.filter((filter) => (
     filter.kind === "items"
@@ -2629,6 +2714,7 @@ function createInitialDefinition(
     filters: [],
     grandTotalMode: DEFAULT_PIVOT_GRAND_TOTAL_MODE,
     sort: [],
+    subtotals: [],
     measures: valueFields.map((field, index) => {
       const summarizeBy: PivotAggregation = field.isNumeric ? "sum" : "count";
       const prefix = field.isNumeric ? "Sum" : "Count";

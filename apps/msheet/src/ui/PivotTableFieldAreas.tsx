@@ -323,6 +323,27 @@ function FieldAreaItem({
         </select>
       ) : null}
 
+      {item.subtotal ? (
+        <select
+          data-testid={`pivot-subtotal-${item.id}`}
+          value={item.subtotal.mode}
+          aria-label={t("pivotTable.subtotalsFor", { label: item.label })}
+          className="h-6 w-full rounded border border-gray-200 bg-white px-1 text-[10px] text-gray-700 outline-none focus:border-blue-400"
+          onChange={(event) => {
+            const option = item.subtotal?.options.find(
+              (candidate) => candidate.mode === event.currentTarget.value,
+            );
+            if (option) onCommand(option.command);
+          }}
+        >
+          {item.subtotal.options.map((option) => (
+            <option key={option.mode} value={option.mode}>
+              {t(`pivotTable.subtotal.${option.mode}`)}
+            </option>
+          ))}
+        </select>
+      ) : null}
+
       <select
         data-testid={`pivot-move-${item.id}`}
         defaultValue=""

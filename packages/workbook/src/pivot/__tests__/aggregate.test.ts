@@ -235,6 +235,151 @@ describe("pivot aggregation kernel", () => {
     });
   });
 
+  it("computes automatic row, column, and intersection subtotals from visible leaves", () => {
+    const subtotalFields: readonly PivotSourceField[] = [
+      { id: "region", name: "Region" },
+      { id: "city", name: "City" },
+      { id: "category", name: "Category" },
+      { id: "product", name: "Product" },
+      { id: "sales", name: "Sales" },
+    ];
+    const subtotalDefinition: PivotDefinition = {
+      rowFieldIds: ["region", "city"],
+      columnFieldIds: ["category", "product"],
+      filters: [],
+      measures: [sumMeasure],
+      subtotals: [
+        { fieldId: "region", mode: "automatic" },
+        { fieldId: "category", mode: "automatic" },
+      ],
+    };
+    const result = computePivotResult({
+      fields: subtotalFields,
+      records: [
+        {
+          region: "North",
+          city: "New York",
+          category: "Hardware",
+          product: "Laptop",
+          sales: numeric(10),
+        },
+        {
+          region: "North",
+          city: "New York",
+          category: "Hardware",
+          product: "Desktop",
+          sales: numeric(20),
+        },
+        {
+          region: "North",
+          city: "Boston",
+          category: "Hardware",
+          product: "Laptop",
+          sales: numeric(30),
+        },
+        {
+          region: "South",
+          city: "Miami",
+          category: "Hardware",
+          product: "Laptop",
+          sales: numeric(7),
+        },
+        {
+          region: "South",
+          city: "Miami",
+          category: "Software",
+          product: "Suite",
+          sales: numeric(8),
+        },
+      ],
+      definition: subtotalDefinition,
+    });
+    const cells = plainResultCells(result);
+    const findCell = (
+      role: string,
+      row: readonly string[],
+      column: readonly string[],
+    ) => cells.find((candidate) => (
+      candidate.role === role
+      && JSON.stringify(candidate.row) === JSON.stringify(row)
+      && JSON.stringify(candidate.column) === JSON.stringify(column)
+    ));
+
+    expect(findCell(
+      "rowSubtotal",
+      ["North"],
+      ["Hardware", "Laptop"],
+    )).toMatchObject({ value: 40, sourceRecordCount: 2 });
+    expect(findCell(
+      "columnSubtotal",
+      ["North", "New York"],
+      ["Hardware"],
+    )).toMatchObject({ value: 30, sourceRecordCount: 2 });
+    expect(findCell(
+      "subtotal",
+      ["North"],
+      ["Hardware"],
+    )).toMatchObject({ value: 60, sourceRecordCount: 3 });
+    expect(findCell(
+      "rowSubtotal",
+      ["North"],
+      [],
+    )).toMatchObject({ value: 60, sourceRecordCount: 3 });
+    expect(findCell(
+      "columnSubtotal",
+      [],
+      ["Hardware"],
+    )).toMatchObject({ value: 67, sourceRecordCount: 4 });
+    expect(findCell("grandTotal", [], [])).toMatchObject({
+      value: 75,
+      sourceRecordCount: 5,
+    });
+
+    const filtered = computePivotResult({
+      fields: subtotalFields,
+      records: [
+        {
+          region: "North",
+          city: "New York",
+          category: "Hardware",
+          product: "Laptop",
+          sales: numeric(10),
+        },
+        {
+          region: "North",
+          city: "Boston",
+          category: "Hardware",
+          product: "Laptop",
+          sales: numeric(30),
+        },
+        {
+          region: "South",
+          city: "Miami",
+          category: "Hardware",
+          product: "Laptop",
+          sales: numeric(7),
+        },
+      ],
+      definition: {
+        ...subtotalDefinition,
+        filters: [{
+          id: "north-only",
+          kind: "label",
+          fieldId: "region",
+          operator: "beginsWith",
+          value: "N",
+        }],
+      },
+    });
+    expect(
+      plainResultCells(filtered).find((candidate) => (
+        candidate.role === "rowSubtotal"
+        && candidate.row[0] === "North"
+        && candidate.column.length === 0
+      )),
+    ).toMatchObject({ value: 40, sourceRecordCount: 2 });
+  });
+
   it("uses typed member identities and deterministic first-seen ordering", () => {
     const notAvailable = new SpreadsheetError(ErrorType.NA);
     const records: readonly PivotRecord[] = [
@@ -1562,6 +1707,45 @@ describe("pivot aggregation kernel", () => {
         columnFieldIds: ["region"],
       },
     })).toThrowError(PivotComputationError);
+
+    expect(() => computePivotResult({
+      fields,
+      records: [],
+      definition: {
+        ...definition,
+        subtotals: [{ fieldId: "sales", mode: "automatic" }],
+      },
+    })).toThrowError(expect.objectContaining({
+      code: "invalidDefinition",
+    }));
+
+    expect(() => computePivotResult({
+      fields,
+      records: [],
+      definition: {
+        ...definition,
+        subtotals: [
+          { fieldId: "region", mode: "automatic" },
+          { fieldId: "region", mode: "automatic" },
+        ],
+      },
+    })).toThrowError(expect.objectContaining({
+      code: "invalidDefinition",
+    }));
+
+    expect(() => computePivotResult({
+      fields,
+      records: [],
+      definition: {
+        ...definition,
+        subtotals: [{
+          fieldId: "region",
+          mode: "custom" as "automatic",
+        }],
+      },
+    })).toThrowError(expect.objectContaining({
+      code: "invalidDefinition",
+    }));
 
     expect(() => computePivotResult({
       fields,

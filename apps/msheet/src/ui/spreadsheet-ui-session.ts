@@ -211,6 +211,8 @@ export type {
   SpreadsheetPivotTableAreaCommandOption,
   SpreadsheetPivotTableAxisFieldReadModel,
   SpreadsheetPivotTableSortCommandOption,
+  SpreadsheetPivotTableSubtotalCommandOption,
+  SpreadsheetPivotTableSubtotalReadModel,
   SpreadsheetPivotTableCommand,
   SpreadsheetPivotTableCommandErrorCode,
   SpreadsheetPivotTableCommandResult,

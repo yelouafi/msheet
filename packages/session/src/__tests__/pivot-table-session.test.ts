@@ -286,7 +286,7 @@ describe("PivotTableSessionFacet", () => {
     expect(engine.getPivotTableResultState(created.pivotTable.id)?.layout)
       .toMatchObject({ width: 3, height: 3 });
     expect(cellValue(engine, created.pivotTable.sheetId, 3, 0)).toBeNull();
-    expect(engine.getPivotTableResultState(created.pivotTable.id)?.result.cells)
+    expect(engine.getPivotTableResultState(created.pivotTable.id)?.result?.cells)
       .toEqual(expect.arrayContaining([
         expect.objectContaining({
           role: "grandTotal",
@@ -331,6 +331,92 @@ describe("PivotTableSessionFacet", () => {
       ok: false,
       code: "invalidCommand",
     });
+  });
+
+  it("controls automatic field subtotals through durable undoable commands", () => {
+    [
+      ["Region", "City", "Sales"],
+      ["East", "Boston", "20"],
+      ["West", "Miami", "30"],
+    ].forEach((row, rowIndex) => {
+      row.forEach((value, colIndex) => {
+        engine.setCellInput(sourceSheetId, rowIndex, colIndex, value);
+      });
+    });
+    const created = session.pivotTables.createFromSelection();
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+
+    let model = session.pivotTables.getFieldListReadModel()!;
+    const region = model.areas.rows[0]!;
+    expect(region.subtotal).toMatchObject({
+      mode: "none",
+      options: [{ mode: "none" }, { mode: "automatic" }],
+    });
+    expect(model.areas.rows[1]?.subtotal?.mode).toBe("none");
+    expect(cellValue(engine, created.pivotTable.sheetId, 3, 0))
+      .toBe("Grand Total");
+
+    const automatic = region.subtotal!.options.find(
+      (option) => option.mode === "automatic",
+    )!.command;
+    expect(session.pivotTables.dispatchFieldCommand(automatic)).toMatchObject({
+      ok: true,
+      changed: true,
+    });
+    expect(engine.getPivotTable(created.pivotTable.id)?.definition.subtotals)
+      .toEqual([{
+        fieldId: "pivot-source-1:field:1",
+        mode: "automatic",
+      }]);
+    expect(engine.getPivotTableResultState(created.pivotTable.id)?.layout)
+      .toMatchObject({ width: 3, height: 6 });
+    expect(cellValue(engine, created.pivotTable.sheetId, 2, 0))
+      .toBe("East Total");
+    expect(cellValue(engine, created.pivotTable.sheetId, 2, 2)).toBe(20);
+    expect(cellValue(engine, created.pivotTable.sheetId, 4, 0))
+      .toBe("West Total");
+    expect(cellValue(engine, created.pivotTable.sheetId, 4, 2)).toBe(30);
+
+    model = session.pivotTables.getFieldListReadModel()!;
+    expect(model.areas.rows[0]?.subtotal?.mode).toBe("automatic");
+    expect(session.pivotTables.dispatchFieldCommand(
+      model.areas.rows[0]!.subtotal!.options.find(
+        (option) => option.mode === "automatic",
+      )!.command,
+    )).toMatchObject({ ok: true, changed: false });
+
+    session.undo();
+    expect(engine.getPivotTable(created.pivotTable.id)?.definition.subtotals)
+      .toEqual([]);
+    expect(cellValue(engine, created.pivotTable.sheetId, 2, 0)).toBe("West");
+    session.redo();
+    expect(cellValue(engine, created.pivotTable.sheetId, 2, 0))
+      .toBe("East Total");
+
+    const moved = session.pivotTables.dispatchFieldCommand({
+      kind: "movePivotTableField",
+      pivotTableId: created.pivotTable.id,
+      itemId: "pivot-source-1:field:1",
+      fromArea: "rows",
+      toArea: "filters",
+    });
+    expect(moved).toMatchObject({ ok: true, changed: true });
+    expect(engine.getPivotTable(created.pivotTable.id)?.definition.subtotals)
+      .toEqual([]);
+
+    expect(session.pivotTables.dispatchFieldCommand({
+      kind: "setPivotTableFieldSubtotal",
+      pivotTableId: created.pivotTable.id,
+      fieldId: "pivot-source-1:field:1",
+      mode: "automatic",
+    })).toEqual({ ok: false, code: "invalidSubtotal" });
+    expect(session.pivotTables.dispatchFieldCommand({
+      kind: "setPivotTableFieldSubtotal",
+      pivotTableId: created.pivotTable.id,
+      fieldId: "pivot-source-1:field:2",
+      mode: "sometimes",
+    })).toEqual({ ok: false, code: "invalidCommand" });
   });
 
   it("uses the containing table as the durable source", () => {

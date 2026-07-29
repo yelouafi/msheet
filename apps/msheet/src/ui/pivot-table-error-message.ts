@@ -23,6 +23,8 @@ export function getPivotTableCommandErrorMessage(
       return t("pivotTable.error.invalidValueFilter");
     case "invalidRankFilter":
       return t("pivotTable.error.invalidRankFilter");
+    case "invalidSubtotal":
+      return t("pivotTable.error.invalidSubtotal");
     case "refreshFailed":
       return t("pivotTable.error.refreshFailed");
     case "invalidDestination":

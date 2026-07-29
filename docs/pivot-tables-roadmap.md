@@ -673,6 +673,15 @@ Implemented in Slice 3E.1 on 2026-07-30:
 - Added a localized Grand totals selector to the PivotTable field panel, rendered mechanically from the session read model.
 - Added focused workbook, persistence, session, DOM, production-build, package-boundary, Bun.WebView interaction, and visual coverage for all four modes and legacy defaults.
 
+Implemented in Slice 3E.2 on 2026-07-30:
+
+- Added durable per-field subtotal rules for row and column axes, with `None` and `Automatic` modes and a legacy default of no subtotals.
+- Derived row subtotals, column subtotals, and nested row/column subtotal intersections strictly from visible leaf intersections, preserving correct `sum`, `count`, `countNumbers`, `average`, `min`, and `max` accumulator semantics without double-counting child totals.
+- Projected automatic subtotals after each visible hierarchy group with stable semantic coordinates, dedicated subtotal value roles, and Excel-style `<member> Total` labels while keeping grand-total visibility independent.
+- Added session-owned subtotal read models and commands with validation, no-op suppression, undo/redo, persistence, retention across row/column moves, and cleanup when a field leaves both axes.
+- Added localized per-field subtotal selectors to the Rows and Columns cards in the PivotTable field panel.
+- Added focused aggregation, layout, persistence, session, DOM, production-build, Bun.WebView interaction, and visual coverage for nested row/column subtotals, intersections, filtering, legacy defaults, history, and pruning.
+
 Item-selection filters, report-filter placement, search, select-all behavior, and direct grid filter invocation were completed in Milestone 2 Slices 2C, 2I, 2J, and 2K; Milestone 3 carries those deliverables forward rather than reimplementing them.
 
 Add the filtering, sorting, totals, and layout controls needed for ordinary PivotTable work.

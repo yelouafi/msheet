@@ -74,6 +74,8 @@ export type {
   SpreadsheetPivotTableAggregationCommandOption,
   SpreadsheetPivotTableAreaCommandOption,
   SpreadsheetPivotTableSortCommandOption,
+  SpreadsheetPivotTableSubtotalCommandOption,
+  SpreadsheetPivotTableSubtotalReadModel,
   SpreadsheetPivotTableCommand,
   SpreadsheetPivotTableCommandErrorCode,
   SpreadsheetPivotTableCommandResult,
