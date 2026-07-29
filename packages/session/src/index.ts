@@ -8,6 +8,9 @@ export {
   parseDelimitedText,
 } from "@msheet/workbook";
 export type {
+  SpreadsheetPivotTableAxisFieldReadModel,
+} from "./pivot-table-axis-field-read-model";
+export type {
   DelimitedTextDelimiter,
   DelimitedTextParseErrorCode,
   DelimitedTextParseOptions,

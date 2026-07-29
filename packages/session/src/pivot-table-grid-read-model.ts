@@ -8,6 +8,10 @@ import {
   type SpreadsheetEngine,
 } from "@msheet/workbook";
 import {
+  createPivotTableAxisFieldReadModel,
+  type SpreadsheetPivotTableAxisFieldReadModel,
+} from "./pivot-table-axis-field-read-model";
+import {
   createPivotTableFilterReadModel,
   type SpreadsheetPivotTableFilterReadModel,
 } from "./pivot-table-filter-read-model";
@@ -18,6 +22,7 @@ export type SpreadsheetPivotTableGridHeaderRole =
   | "measureHeader";
 
 export interface SpreadsheetPivotTableGridHeaderReadModel {
+  axisField?: SpreadsheetPivotTableAxisFieldReadModel;
   coord: CellCoord;
   fieldId?: string;
   id: string;
@@ -166,6 +171,21 @@ export function createPivotTableGridOverlayReadModel(
     });
     if (isPivotTableGridHeaderRole(cell.role)) {
       headers.push({
+        ...(
+          cell.fieldId
+          && (
+            cell.role === "rowFieldHeader"
+            || cell.role === "columnFieldHeader"
+          )
+            ? {
+                axisField: createPivotTableAxisFieldReadModel(
+                  pivotTable,
+                  pivotTable.definition,
+                  cell.fieldId,
+                ),
+              }
+            : {}
+        ),
         coord,
         id: [
           match.pivotTableId,

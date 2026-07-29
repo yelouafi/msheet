@@ -54,6 +54,46 @@ describe("PivotTable overlay view model", () => {
           label: "Date",
         }],
         headers: [{
+          axisField: {
+            labelFilter: {
+              applyCommand: {
+                fieldId: "field-region",
+                kind: "setPivotTableFieldLabelFilter",
+                operator: "contains",
+                pivotTableId: "pivot-1",
+                value: "e",
+              },
+              clearCommand: {
+                fieldId: "field-region",
+                kind: "clearPivotTableFieldLabelFilter",
+                pivotTableId: "pivot-1",
+              },
+              isActive: true,
+              operator: "contains",
+              value: "e",
+            },
+            sortOptionId: "label:descending",
+            sortOptions: [{
+              command: {
+                fieldId: "field-region",
+                kind: "clearPivotTableFieldSort",
+                pivotTableId: "pivot-1",
+              },
+              id: "none",
+              kind: "none",
+            }, {
+              command: {
+                by: { kind: "label" },
+                direction: "descending",
+                fieldId: "field-region",
+                kind: "setPivotTableFieldSort",
+                pivotTableId: "pivot-1",
+              },
+              direction: "descending",
+              id: "label:descending",
+              kind: "label",
+            }],
+          },
           coord: { row: 2, col: 1 },
           fieldId: "field-region",
           id: "header-region",
@@ -96,7 +136,9 @@ describe("PivotTable overlay view model", () => {
       },
       coord: { row: 2, col: 1 },
       fieldId: "field-region",
+      isFiltered: true,
       role: "rowFieldHeader",
+      sortDirection: "descending",
     });
     expect(model.cells).toEqual([
       expect.objectContaining({

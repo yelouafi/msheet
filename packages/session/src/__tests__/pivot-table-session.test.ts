@@ -173,6 +173,14 @@ describe("PivotTableSessionFacet", () => {
       filters: [],
       headers: [
         {
+          axisField: {
+            labelFilter: {
+              isActive: false,
+              operator: "contains",
+              value: "",
+            },
+            sortOptionId: "none",
+          },
           coord: { row: 0, col: 0 },
           fieldId: "pivot-source-1:field:1",
           label: "Region",
@@ -1104,6 +1112,16 @@ describe("PivotTableSessionFacet", () => {
       .toMatchObject({ ok: true, changed: true });
     expect(cellValue(engine, destinationSheetId, 1, 0)).toBe("Northeast");
     expect(cellValue(engine, destinationSheetId, 2, 0)).toBe("North");
+    expect(
+      session.pivotTables.getGridOverlayReadModel()?.headers[0]?.axisField,
+    ).toMatchObject({
+      labelFilter: {
+        isActive: true,
+        operator: "beginsWith",
+        value: "n",
+      },
+      sortOptionId: "value:pivot-source-1:measure:2:descending",
+    });
 
     session.undo();
     expect(cellValue(engine, destinationSheetId, 1, 0)).toBe("North");

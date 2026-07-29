@@ -140,6 +140,8 @@ export type UiMessageKey =
   | "pivotTable.noFields"
   | "pivotTable.fieldListTitle"
   | "pivotTable.gridSelectField"
+  | "pivotTable.gridFieldMenuButton"
+  | "pivotTable.gridFieldMenuTitle"
   | "pivotTable.availableFields"
   | "pivotTable.area.filters"
   | "pivotTable.area.columns"
@@ -176,6 +178,9 @@ export type UiMessageKey =
   | "pivotTable.sort.labelDescending"
   | "pivotTable.sort.valueAscending"
   | "pivotTable.sort.valueDescending"
+  | "pivotTable.sortBy"
+  | "pivotTable.labelFilters"
+  | "pivotTable.clearLabelFilter"
   | "pivotTable.filterField"
   | "pivotTable.filterTitle"
   | "pivotTable.filterSearch"
@@ -983,6 +988,8 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "pivotTable.noFields": "No fields",
     "pivotTable.fieldListTitle": "PivotTable fields",
     "pivotTable.gridSelectField": "Select {{label}} in PivotTable fields",
+    "pivotTable.gridFieldMenuButton": "Open PivotTable menu for {{label}}",
+    "pivotTable.gridFieldMenuTitle": "Pivot field menu for {{label}}",
     "pivotTable.availableFields": "Available fields",
     "pivotTable.area.filters": "Filters",
     "pivotTable.area.columns": "Columns",
@@ -1019,6 +1026,9 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "pivotTable.sort.labelDescending": "Label — descending",
     "pivotTable.sort.valueAscending": "{{measure}} — smallest to largest",
     "pivotTable.sort.valueDescending": "{{measure}} — largest to smallest",
+    "pivotTable.sortBy": "Sort by",
+    "pivotTable.labelFilters": "Label Filters…",
+    "pivotTable.clearLabelFilter": "Clear label filter",
     "pivotTable.filterField": "Filter {{label}}",
     "pivotTable.filterTitle": "Filter {{label}}",
     "pivotTable.filterSearch": "Search {{label}} values",
@@ -1823,6 +1833,8 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "pivotTable.noFields": "Aucun champ",
     "pivotTable.fieldListTitle": "Champs du tableau croisé dynamique",
     "pivotTable.gridSelectField": "Sélectionner {{label}} dans les champs du tableau croisé dynamique",
+    "pivotTable.gridFieldMenuButton": "Ouvrir le menu du tableau croisé dynamique pour {{label}}",
+    "pivotTable.gridFieldMenuTitle": "Menu du champ croisé dynamique pour {{label}}",
     "pivotTable.availableFields": "Champs disponibles",
     "pivotTable.area.filters": "Filtres",
     "pivotTable.area.columns": "Colonnes",
@@ -1859,6 +1871,9 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "pivotTable.sort.labelDescending": "Libellé — décroissant",
     "pivotTable.sort.valueAscending": "{{measure}} — du plus petit au plus grand",
     "pivotTable.sort.valueDescending": "{{measure}} — du plus grand au plus petit",
+    "pivotTable.sortBy": "Trier par",
+    "pivotTable.labelFilters": "Filtres d’étiquette…",
+    "pivotTable.clearLabelFilter": "Effacer le filtre d’étiquette",
     "pivotTable.filterField": "Filtrer {{label}}",
     "pivotTable.filterTitle": "Filtrer {{label}}",
     "pivotTable.filterSearch": "Rechercher dans les valeurs de {{label}}",

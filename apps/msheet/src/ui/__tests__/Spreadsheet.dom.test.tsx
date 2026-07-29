@@ -1229,7 +1229,7 @@ describe("Spreadsheet DOM interactions", () => {
     expect(
       within(container).getAllByTestId("pivot-table-outline-frame"),
     ).not.toHaveLength(0);
-    const gridRegionHeader = within(container).getByTestId(
+    const getGridRegionHeader = () => within(container).getByTestId(
       "pivot-table-field-header-anchor-0-0",
     );
     act(() => {
@@ -1240,12 +1240,7 @@ describe("Spreadsheet DOM interactions", () => {
         (within(container).getByTestId("active-cell-label") as HTMLInputElement).value,
       ).toBe("C2");
     });
-    await user.click(gridRegionHeader);
-    await waitFor(() => {
-      expect(
-        (within(container).getByTestId("active-cell-label") as HTMLInputElement).value,
-      ).toBe("A1");
-    });
+    expect(getGridRegionHeader().getAttribute("aria-haspopup")).toBe("dialog");
 
     const fieldList = within(container).getByRole("complementary", {
       name: "PivotTable fields",
@@ -1281,8 +1276,15 @@ describe("Spreadsheet DOM interactions", () => {
       ).toBeNull();
     });
 
+    fireEvent.click(getGridRegionHeader());
+    let gridFieldMenu = within(document.body).getByRole("dialog", {
+      name: "Pivot field menu for Region",
+    });
+    expect(
+      (within(container).getByTestId("active-cell-label") as HTMLInputElement).value,
+    ).toBe("C2");
     await user.selectOptions(
-      within(fieldList).getByRole("combobox", { name: "Sort Region" }),
+      within(gridFieldMenu).getByRole("combobox", { name: "Sort Region" }),
       "label:descending",
     );
     await waitFor(() => {
@@ -1298,14 +1300,26 @@ describe("Spreadsheet DOM interactions", () => {
         direction: "descending",
         by: { kind: "label" },
       }]);
+      expect(getGridRegionHeader().dataset.sortDirection).toBe("descending");
+      expect(
+        within(document.body).queryByTestId("pivot-table-grid-field-menu"),
+      ).toBeNull();
     });
 
-    const labelFilterButton = within(fieldList).getByRole("button", {
-      name: "Label filter Region",
+    expect(getGridRegionHeader().dataset.filterActive).toBe("false");
+    fireEvent.click(getGridRegionHeader());
+    gridFieldMenu = within(document.body).getByRole("dialog", {
+      name: "Pivot field menu for Region",
     });
-    expect(labelFilterButton.dataset.filterActive).toBe("false");
-    await user.click(labelFilterButton);
-    let labelFilterDialog = within(document.body).getByRole("dialog", {
+    await user.click(
+      within(gridFieldMenu).getByRole("button", { name: "Label Filters…" }),
+    );
+    await waitFor(() => {
+      expect(
+        within(document.body).queryByTestId("pivot-table-grid-field-menu"),
+      ).toBeNull();
+    });
+    const labelFilterDialog = within(document.body).getByRole("dialog", {
       name: "Label filter for Region",
     });
     await user.selectOptions(
@@ -1333,7 +1347,7 @@ describe("Spreadsheet DOM interactions", () => {
       expect(
         unwrapCellValue(getCellData(destinationSheet.id, 1, 0)?.value ?? null),
       ).toBe("East");
-      expect(labelFilterButton.dataset.filterActive).toBe("true");
+      expect(getGridRegionHeader().dataset.filterActive).toBe("true");
       expect(
         within(document.body).queryByTestId(
           "pivot-table-label-filter-dialog",
@@ -1341,18 +1355,17 @@ describe("Spreadsheet DOM interactions", () => {
       ).toBeNull();
     });
 
-    await user.click(labelFilterButton);
-    labelFilterDialog = within(document.body).getByRole("dialog", {
-      name: "Label filter for Region",
+    fireEvent.click(getGridRegionHeader());
+    gridFieldMenu = within(document.body).getByRole("dialog", {
+      name: "Pivot field menu for Region",
     });
     expect(
-      within(labelFilterDialog).getByRole("combobox", { name: "Condition" }),
-    ).toMatchObject({ value: "beginsWith" });
-    expect(
-      within(labelFilterDialog).getByRole("textbox", { name: "Value" }),
-    ).toMatchObject({ value: "E" });
+      within(gridFieldMenu).getByText("Begins with: E"),
+    ).toBeTruthy();
     await user.click(
-      within(labelFilterDialog).getByRole("button", { name: "Clear filter" }),
+      within(gridFieldMenu).getByRole("button", {
+        name: "Clear label filter",
+      }),
     );
     await waitFor(() => {
       expect(
@@ -1363,7 +1376,10 @@ describe("Spreadsheet DOM interactions", () => {
       expect(
         unwrapCellValue(getCellData(destinationSheet.id, 1, 0)?.value ?? null),
       ).toBe("West");
-      expect(labelFilterButton.dataset.filterActive).toBe("false");
+      expect(getGridRegionHeader().dataset.filterActive).toBe("false");
+      expect(
+        within(document.body).queryByTestId("pivot-table-grid-field-menu"),
+      ).toBeNull();
     });
 
     dragPivotField(

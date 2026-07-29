@@ -7,6 +7,7 @@ import {
   type LayoutRect,
 } from "@msheet/grid-layout";
 import type {
+  SpreadsheetPivotTableAxisFieldReadModel,
   SpreadsheetPivotTableGridCellReadModel,
   SpreadsheetPivotTableGridHeaderRole,
   SpreadsheetPivotTableGridOverlayReadModel,
@@ -46,12 +47,15 @@ export interface GridPivotTableCellViewModel
 
 export interface GridPivotTableFieldHeaderAnchorViewModel
   extends GridOverlayViewModelBase<"pivot-table-field-header-anchor"> {
+  axisField?: SpreadsheetPivotTableAxisFieldReadModel;
   buttonRect: LayoutRect;
   coord: CellCoord;
   fieldId?: string;
+  isFiltered: boolean;
   label: string;
   measureId?: string;
   role: SpreadsheetPivotTableGridHeaderRole;
+  sortDirection?: "ascending" | "descending";
 }
 
 export interface GridPivotTableFilterAnchorViewModel
@@ -111,13 +115,22 @@ export function createGridPivotTableOverlayViewModel({
         : null;
       if (!buttonRect) return [];
 
+      const selectedSortOption = header.axisField?.sortOptions.find(
+        (option) => option.id === header.axisField?.sortOptionId,
+      );
+
       return [{
+        ...(header.axisField ? { axisField: header.axisField } : {}),
         buttonRect,
         coord: header.coord,
         id: `pivot-table-field-header-anchor:${header.id}`,
+        isFiltered: header.axisField?.labelFilter.isActive ?? false,
         kind: "pivot-table-field-header-anchor" as const,
         label: header.label,
         role: header.role,
+        ...(selectedSortOption?.direction
+          ? { sortDirection: selectedSortOption.direction }
+          : {}),
         ...(header.fieldId ? { fieldId: header.fieldId } : {}),
         ...(header.measureId ? { measureId: header.measureId } : {}),
       }];

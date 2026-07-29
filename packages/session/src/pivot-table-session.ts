@@ -39,6 +39,9 @@ import {
 } from "@msheet/workbook";
 import type { SessionKernel } from "./session-kernel";
 import {
+  createPivotTableAxisFieldReadModel,
+} from "./pivot-table-axis-field-read-model";
+import {
   formatCellRange,
   parseCellRangeText,
 } from "./conditional-format-ranges";
@@ -1843,18 +1846,11 @@ function createFieldAreaItemReadModel({
     ...(aggregation ? { aggregation } : {}),
     ...(filter ? { filter } : {}),
     ...(area === "rows" || area === "columns"
-      ? {
-          ...createPivotSortReadModelProperties(
-            pivotTable,
-            definition,
-            fieldId,
-          ),
-          labelFilter: createPivotLabelFilterReadModel(
-            pivotTable,
-            definition,
-            fieldId,
-          ),
-        }
+      ? createPivotTableAxisFieldReadModel(
+          pivotTable,
+          definition,
+          fieldId,
+        )
       : {}),
     moveCommands,
     ...(canLeaveArea
@@ -1911,77 +1907,6 @@ function createFieldAreaItemReadModel({
   };
 }
 
-function createPivotSortReadModelProperties(
-  pivotTable: SpreadsheetPivotTable,
-  definition: PivotDefinition,
-  fieldId: string,
-): Pick<
-  SpreadsheetPivotTableFieldAreaItemReadModel,
-  "sortOptionId" | "sortOptions"
-> {
-  const currentRule = (definition.sort ?? []).find(
-    (rule) => rule.fieldId === fieldId,
-  );
-  const options: SpreadsheetPivotTableSortCommandOption[] = [{
-    id: "none",
-    kind: "none",
-    command: {
-      kind: "clearPivotTableFieldSort",
-      pivotTableId: pivotTable.id,
-      fieldId,
-    },
-  }];
-
-  for (const direction of ["ascending", "descending"] as const) {
-    options.push({
-      id: `label:${direction}`,
-      kind: "label",
-      direction,
-      command: {
-        kind: "setPivotTableFieldSort",
-        pivotTableId: pivotTable.id,
-        fieldId,
-        direction,
-        by: { kind: "label" },
-      },
-    });
-  }
-  for (const measure of definition.measures) {
-    for (const direction of ["descending", "ascending"] as const) {
-      options.push({
-        id: `value:${measure.id}:${direction}`,
-        kind: "value",
-        direction,
-        measureCaption: measure.caption,
-        measureId: measure.id,
-        command: {
-          kind: "setPivotTableFieldSort",
-          pivotTableId: pivotTable.id,
-          fieldId,
-          direction,
-          by: {
-            kind: "value",
-            measureId: measure.id,
-          },
-        },
-      });
-    }
-  }
-
-  return {
-    sortOptionId: currentRule
-      ? getPivotSortOptionId(currentRule)
-      : "none",
-    sortOptions: options,
-  };
-}
-
-function getPivotSortOptionId(rule: PivotSortRule): string {
-  return rule.by.kind === "label"
-    ? `label:${rule.direction}`
-    : `value:${rule.by.measureId}:${rule.direction}`;
-}
-
 function arePivotSortRulesEqual(
   left: PivotSortRule,
   right: PivotSortRule,
@@ -2016,35 +1941,6 @@ function prunePivotAxisFeatures(definition: MutablePivotDefinition): void {
   definition.filters = definition.filters.filter((filter) => (
     filter.kind === "items" || axisFieldIds.has(filter.fieldId)
   ));
-}
-
-function createPivotLabelFilterReadModel(
-  pivotTable: SpreadsheetPivotTable,
-  definition: PivotDefinition,
-  fieldId: string,
-): SpreadsheetPivotTableLabelFilterReadModel {
-  const filter = definition.filters.find((candidate) => (
-    candidate.kind === "label" && candidate.fieldId === fieldId
-  )) as PivotLabelFilter | undefined;
-  const operator = filter?.operator ?? "contains";
-  const value = filter?.value ?? "";
-  return {
-    isActive: Boolean(filter),
-    operator,
-    value,
-    applyCommand: {
-      kind: "setPivotTableFieldLabelFilter",
-      pivotTableId: pivotTable.id,
-      fieldId,
-      operator,
-      value,
-    },
-    clearCommand: {
-      kind: "clearPivotTableFieldLabelFilter",
-      pivotTableId: pivotTable.id,
-      fieldId,
-    },
-  };
 }
 
 function getPivotItemFilters(

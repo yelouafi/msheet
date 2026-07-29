@@ -209,6 +209,7 @@ export type {
   SpreadsheetPasteSpecialMode,
   SpreadsheetPivotTableAggregationCommandOption,
   SpreadsheetPivotTableAreaCommandOption,
+  SpreadsheetPivotTableAxisFieldReadModel,
   SpreadsheetPivotTableSortCommandOption,
   SpreadsheetPivotTableCommand,
   SpreadsheetPivotTableCommandErrorCode,

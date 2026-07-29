@@ -3,8 +3,16 @@ import {
   useEffect,
   useState,
 } from "react";
-import { ChevronDownIcon, FilterIcon } from "./icons";
+import { createPortal } from "react-dom";
+import {
+  ChevronDownIcon,
+  FilterIcon,
+  MoveDownIcon,
+  MoveUpIcon,
+} from "./icons";
 import { PivotTableFilterMenu } from "./PivotTableFilterMenu";
+import { PivotTableGridFieldMenu } from "./PivotTableGridFieldMenu";
+import { PivotTableLabelFilterDialog } from "./PivotTableLabelFilterDialog";
 import type { GridPivotTableOverlayViewModel } from "./spreadsheet-ui-renderer";
 import { usePivotTableGridModel } from "./use-pivot-table-grid-model";
 import { useUiStrings } from "./ui-i18n";
@@ -19,13 +27,37 @@ export const PivotTableGridOverlay = memo(function PivotTableGridOverlay({
   const { t } = useUiStrings();
   const { actions, filterMenu } = usePivotTableGridModel();
   const [filterAnchorRect, setFilterAnchorRect] = useState<DOMRect | null>(null);
+  const [fieldMenuTarget, setFieldMenuTarget] = useState<{
+    anchorId: string;
+    anchorRect: DOMRect;
+  } | null>(null);
+  const [labelFilterAnchorId, setLabelFilterAnchorId] =
+    useState<string | null>(null);
 
   useEffect(() => {
     setFilterAnchorRect(null);
+    setFieldMenuTarget(null);
+    setLabelFilterAnchorId(null);
   }, [model.pivotTableId]);
 
   const pivotTableId = model.pivotTableId;
   if (!pivotTableId) return null;
+  const fieldMenuAnchor = fieldMenuTarget
+    ? model.fieldHeaderAnchors.find(
+        (anchor) => (
+          anchor.id === fieldMenuTarget.anchorId
+          && Boolean(anchor.axisField)
+        ),
+      ) ?? null
+    : null;
+  const labelFilterAnchor = labelFilterAnchorId
+    ? model.fieldHeaderAnchors.find(
+        (anchor) => (
+          anchor.id === labelFilterAnchorId
+          && Boolean(anchor.axisField)
+        ),
+      ) ?? null
+    : null;
 
   return (
     <>
@@ -61,38 +93,77 @@ export const PivotTableGridOverlay = memo(function PivotTableGridOverlay({
           />
         ))}
 
-        {model.fieldHeaderAnchors.map((anchor) => (
-          <button
-            key={anchor.id}
-            type="button"
-            aria-label={t("pivotTable.gridSelectField", {
-              label: anchor.label,
-            })}
-            className="pointer-events-auto absolute flex items-center justify-center rounded-[2px] border border-emerald-700/40 bg-white/95 text-emerald-800 opacity-0 shadow-sm transition-opacity hover:opacity-100 focus:opacity-100 focus:outline-none focus:ring-2 focus:ring-emerald-600/40"
-            data-pivot-header-role={anchor.role}
-            data-testid={`pivot-table-field-header-anchor-${anchor.coord.row}-${anchor.coord.col}`}
-            style={{
-              height: `${anchor.buttonRect.height}px`,
-              left: `${anchor.buttonRect.left}px`,
-              pointerEvents: "auto",
-              position: "absolute",
-              top: `${anchor.buttonRect.top}px`,
-              width: `${anchor.buttonRect.width}px`,
-              zIndex: 34,
-            }}
-            title={t("pivotTable.gridSelectField", {
-              label: anchor.label,
-            })}
-            onPointerDown={(event) => {
-              event.preventDefault();
-              event.stopPropagation();
-              actions.selectHeader(anchor.coord);
-            }}
-            onClick={(event) => event.stopPropagation()}
-          >
-            <ChevronDownIcon />
-          </button>
-        ))}
+        {model.fieldHeaderAnchors.map((anchor) => {
+          const hasAxisMenu = Boolean(anchor.axisField);
+          const active = anchor.isFiltered || Boolean(anchor.sortDirection);
+          const menuIsOpen = fieldMenuAnchor?.id === anchor.id;
+          const label = hasAxisMenu
+            ? t("pivotTable.gridFieldMenuButton", { label: anchor.label })
+            : t("pivotTable.gridSelectField", { label: anchor.label });
+
+          return (
+            <button
+              key={anchor.id}
+              type="button"
+              aria-label={label}
+              aria-haspopup={hasAxisMenu ? "dialog" : undefined}
+              aria-expanded={hasAxisMenu ? menuIsOpen : undefined}
+              aria-controls={
+                menuIsOpen ? "pivot-table-grid-field-menu" : undefined
+              }
+              className={`pointer-events-auto absolute flex items-center justify-center rounded-[2px] border bg-white shadow-sm transition focus:outline-none focus:ring-2 focus:ring-green-600/40 ${
+                hasAxisMenu
+                  ? active
+                    ? "border-green-700 text-green-700"
+                    : "border-slate-400 bg-slate-100 text-slate-700 hover:border-slate-500 hover:bg-white hover:text-slate-900"
+                  : "border-emerald-700/40 text-emerald-800 opacity-0 hover:opacity-100 focus:opacity-100"
+              }`}
+              data-filter-active={anchor.isFiltered ? "true" : "false"}
+              data-pivot-header-role={anchor.role}
+              data-sort-direction={anchor.sortDirection ?? "none"}
+              data-testid={`pivot-table-field-header-anchor-${anchor.coord.row}-${anchor.coord.col}`}
+              style={{
+                height: `${anchor.buttonRect.height}px`,
+                left: `${anchor.buttonRect.left}px`,
+                pointerEvents: "auto",
+                position: "absolute",
+                top: `${anchor.buttonRect.top}px`,
+                width: `${anchor.buttonRect.width}px`,
+                zIndex: 34,
+              }}
+              title={label}
+              onPointerDown={(event) => {
+                event.preventDefault();
+                event.stopPropagation();
+                if (!hasAxisMenu) actions.selectHeader(anchor.coord);
+              }}
+              onClick={(event) => {
+                event.stopPropagation();
+                if (!hasAxisMenu) return;
+                if (menuIsOpen) {
+                  setFieldMenuTarget(null);
+                  return;
+                }
+                actions.closeFilterMenu();
+                setFilterAnchorRect(null);
+                setFieldMenuTarget({
+                  anchorId: anchor.id,
+                  anchorRect: event.currentTarget.getBoundingClientRect(),
+                });
+              }}
+            >
+              {anchor.isFiltered ? (
+                <FilterIcon />
+              ) : anchor.sortDirection === "ascending" ? (
+                <MoveUpIcon />
+              ) : anchor.sortDirection === "descending" ? (
+                <MoveDownIcon />
+              ) : (
+                <ChevronDownIcon />
+              )}
+            </button>
+          );
+        })}
 
         {model.filterAnchors.map((anchor) => (
           <button
@@ -131,6 +202,7 @@ export const PivotTableGridOverlay = memo(function PivotTableGridOverlay({
             }}
             onClick={(event) => {
               event.stopPropagation();
+              setFieldMenuTarget(null);
               const isOpen =
                 filterMenu?.target.filterId === anchor.filterId
                 && filterMenu.target.pivotTableId === pivotTableId;
@@ -168,6 +240,31 @@ export const PivotTableGridOverlay = memo(function PivotTableGridOverlay({
           onCommand={(command) => actions.dispatchFieldCommand(command)}
         />
       ) : null}
+
+      {fieldMenuTarget && fieldMenuAnchor?.axisField ? (
+        <PivotTableGridFieldMenu
+          anchorRect={fieldMenuTarget.anchorRect}
+          axisField={fieldMenuAnchor.axisField}
+          fieldLabel={fieldMenuAnchor.label}
+          onClose={() => setFieldMenuTarget(null)}
+          onCommand={(command) => actions.dispatchFieldCommand(command)}
+          onOpenLabelFilter={() => {
+            setLabelFilterAnchorId(fieldMenuAnchor.id);
+          }}
+        />
+      ) : null}
+
+      {labelFilterAnchor?.axisField
+        ? createPortal(
+            <PivotTableLabelFilterDialog
+              fieldLabel={labelFilterAnchor.label}
+              labelFilter={labelFilterAnchor.axisField.labelFilter}
+              onClose={() => setLabelFilterAnchorId(null)}
+              onCommand={(command) => actions.dispatchFieldCommand(command)}
+            />,
+            document.body,
+          )
+        : null}
     </>
   );
 });

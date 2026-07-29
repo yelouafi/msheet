@@ -2263,9 +2263,15 @@ test("creates a PivotTable and exposes its field list in a real browser", async 
       "A1",
     );
 
+    await view.click('[data-testid="pivot-table-field-header-anchor-0-0"]');
+    await waitForExpression(
+      view,
+      `String(!!document.querySelector('[data-testid="pivot-table-grid-field-menu"]'))`,
+      "true",
+    );
     await setSelectValueByTestId(
       view,
-      "pivot-sort-pivot-source-1:field:1",
+      "pivot-table-grid-field-sort",
       "label:descending",
     );
     await waitForExpression(
@@ -2297,18 +2303,13 @@ test("creates a PivotTable and exposes its field list in a real browser", async 
       }),
     );
 
-    await view.evaluate(`(() => {
-      const button = document.querySelector(
-        '[data-testid="pivot-label-filter-pivot-source-1:field:1"]',
-      );
-      if (!(button instanceof HTMLButtonElement)) {
-        throw new Error('Missing axis label-filter button');
-      }
-      button.focus();
-    })()`);
-    await view.click(
-      '[data-testid="pivot-label-filter-pivot-source-1:field:1"]',
+    await view.click('[data-testid="pivot-table-field-header-anchor-0-0"]');
+    await waitForExpression(
+      view,
+      `String(!!document.querySelector('[data-testid="pivot-table-grid-field-menu"]'))`,
+      "true",
     );
+    await view.click('[data-testid="pivot-table-grid-label-filter"]');
     await waitForExpression(
       view,
       `String(!!document.querySelector('[data-testid="pivot-table-label-filter-dialog"]'))`,
@@ -2361,38 +2362,18 @@ test("creates a PivotTable and exposes its field list in a real browser", async 
       }),
     );
 
-    await view.evaluate(`(() => {
-      const button = document.querySelector(
-        '[data-testid="pivot-label-filter-pivot-source-1:field:1"]',
-      );
-      if (!(button instanceof HTMLButtonElement)) {
-        throw new Error('Missing active axis label-filter button');
-      }
-      button.click();
-    })()`);
+    await view.click('[data-testid="pivot-table-field-header-anchor-0-0"]');
     await waitForExpression(
       view,
-      `JSON.stringify({
-        operator: document.querySelector(
-          '[data-testid="pivot-table-label-filter-operator"]',
-        )?.value ?? '',
-        value: document.querySelector(
-          '[data-testid="pivot-table-label-filter-value"]',
-        )?.value ?? '',
-      })`,
-      JSON.stringify({ operator: "beginsWith", value: "E" }),
+      `String(!!document.querySelector('[data-testid="pivot-table-grid-field-menu"]'))`,
+      "true",
     );
-    await view.evaluate(`(() => {
-      const dialog = document.querySelector(
-        '[data-testid="pivot-table-label-filter-dialog"]',
-      );
-      const button = Array.from(dialog?.querySelectorAll('button') ?? [])
-        .find((candidate) => candidate.textContent?.trim() === 'Clear filter');
-      if (!(button instanceof HTMLButtonElement)) {
-        throw new Error('Missing clear label-filter button');
-      }
-      button.click();
-    })()`);
+    await waitForExpression(
+      view,
+      `document.querySelector('[data-testid="pivot-table-grid-field-menu"]')?.textContent?.includes('Begins with: E') ? 'true' : 'false'`,
+      "true",
+    );
+    await view.click('[data-testid="pivot-table-grid-clear-label-filter"]');
     await waitForExpression(
       view,
       `(async () => {
@@ -2401,7 +2382,7 @@ test("creates a PivotTable and exposes its field list in a real browser", async 
         const pivotTable = Object.values(engine.getPivotTables())[0];
         return JSON.stringify({
           active: document.querySelector(
-            '[data-testid="pivot-label-filter-pivot-source-1:field:1"]',
+            '[data-testid="pivot-table-field-header-anchor-0-0"]',
           )?.getAttribute('data-filter-active') ?? '',
           filters: pivotTable?.definition.filters ?? [],
           firstMember: pivotTable

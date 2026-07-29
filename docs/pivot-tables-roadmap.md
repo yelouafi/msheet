@@ -640,6 +640,14 @@ Implemented in Slice 3B on 2026-07-29:
 - Added a localized field-panel dialog whose operator and text drafts stay app-side until Apply, plus an active-state filter indicator on row and column fields.
 - Added focused workbook, session, DOM, persistence, and Bun.WebView coverage for every operator, filter composition, pre-aggregation ordering, value-sort interaction, clear behavior, history, pruning, and reload.
 
+Implemented in Slice 3B.1 on 2026-07-29:
+
+- Added persistent dropdown buttons directly to row and column field header cells, matching the worksheet table-header interaction pattern.
+- Added a renderer-owned, pane-aware anchor view model that carries session-owned sort and label-filter state without making React derive spreadsheet meaning or grid geometry.
+- Added a localized Excel-style field menu for sorting, opening Label Filters, and clearing the active label filter while retaining the field-panel controls as a secondary path.
+- Reflected active label filters and ascending or descending sorts in the header button icon and exposed the state through accessible menu semantics.
+- Added focused session, renderer, DOM, and Bun.WebView coverage for the direct grid workflow.
+
 Item-selection filters, report-filter placement, search, select-all behavior, and direct grid filter invocation were completed in Milestone 2 Slices 2C, 2I, 2J, and 2K; Milestone 3 carries those deliverables forward rather than reimplementing them.
 
 Add the filtering, sorting, totals, and layout controls needed for ordinary PivotTable work.
