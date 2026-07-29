@@ -508,7 +508,17 @@ Implemented in Slice 2F on 2026-07-29:
 - Regenerated report headers immediately after caption changes and retained workbook preflight failure handling through the existing definition-update command path.
 - Added focused session, DOM, and Bun.WebView coverage for validation, custom/default caption behavior, report output, and undo/redo.
 
-Slices 2A through 2F now cover placement, report lifecycle, and measure captions. Change Data Source remains for the next slice.
+Implemented in Slice 2G on 2026-07-29:
+
+- Added a session-owned Change Data Source command descriptor with worksheet and A1-range inputs, grid-bound validation, schema resolution, and no-op history suppression.
+- Rebased changed range fields onto existing durable field ids by matching unique header names, so reordered columns preserve row, column, filter, measure, aggregation, and custom-caption meaning.
+- Routed compatible source changes through the workbook's atomic shared-source update and recorded the successful source/report update as one undoable document change.
+- Retained the previous source, generated report, and history when the proposed range is invalid, empty, missing required fields, colliding, cyclic, or otherwise fails workbook recomputation.
+- Preserved table-backed source semantics when its displayed worksheet range is submitted unchanged, while allowing an explicit changed range to become the report's durable range source.
+- Added a compact localized Change PivotTable Data Source dialog to the contextual action menu.
+- Added focused session, DOM, and Bun.WebView coverage for validation, reordered columns, stable field identity, report regeneration, failure retention, no-op behavior, undo, and redo.
+
+Slices 2A through 2G now cover the complete menu-driven authoring loop over local worksheet data. The remaining Milestone 2 work is renderer-owned PivotTable affordances plus interaction and drag/drop polish.
 
 Ship the first complete authoring loop over local worksheet data.
 

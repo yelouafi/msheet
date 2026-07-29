@@ -130,6 +130,13 @@ export type UiMessageKey =
   | "pivotTable.moveDescription"
   | "pivotTable.movePivotTable"
   | "pivotTable.move"
+  | "pivotTable.changeSourceDialogLabel"
+  | "pivotTable.changeSourceTitle"
+  | "pivotTable.changeSourceDescription"
+  | "pivotTable.changeSource"
+  | "pivotTable.sourceWorksheet"
+  | "pivotTable.sourceRange"
+  | "pivotTable.apply"
   | "pivotTable.noFields"
   | "pivotTable.fieldListTitle"
   | "pivotTable.availableFields"
@@ -186,6 +193,8 @@ export type UiMessageKey =
   | "pivotTable.error.invalidCaption"
   | "pivotTable.error.refreshFailed"
   | "pivotTable.error.moveFailed"
+  | "pivotTable.error.invalidChangeSource"
+  | "pivotTable.error.changeSourceFailed"
   | "pivotTable.error.missingPivotTable"
   | "pivotTable.error.deleteFailed"
   | "pivotTable.error.fieldUpdateFailed"
@@ -942,6 +951,13 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "pivotTable.moveDescription": "Choose a new top-left location for \"{{name}}\".",
     "pivotTable.movePivotTable": "Move PivotTable…",
     "pivotTable.move": "Move",
+    "pivotTable.changeSourceDialogLabel": "Change PivotTable Data Source",
+    "pivotTable.changeSourceTitle": "Change PivotTable Data Source",
+    "pivotTable.changeSourceDescription": "Choose the worksheet range used by \"{{name}}\".",
+    "pivotTable.changeSource": "Change Data Source…",
+    "pivotTable.sourceWorksheet": "Source worksheet",
+    "pivotTable.sourceRange": "Source range",
+    "pivotTable.apply": "Apply",
     "pivotTable.noFields": "No fields",
     "pivotTable.fieldListTitle": "PivotTable fields",
     "pivotTable.availableFields": "Available fields",
@@ -998,6 +1014,8 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "pivotTable.error.invalidCaption": "Enter a value-field name between 1 and 255 characters.",
     "pivotTable.error.refreshFailed": "The PivotTable could not be refreshed. The previous report was kept.",
     "pivotTable.error.moveFailed": "The PivotTable cannot fit at that location. The previous report was kept.",
+    "pivotTable.error.invalidChangeSource": "Choose a worksheet range with valid, unique headers and at least one data row.",
+    "pivotTable.error.changeSourceFailed": "The new source is not compatible with this PivotTable. The previous source and report were kept.",
     "pivotTable.error.missingPivotTable": "This PivotTable no longer exists.",
     "pivotTable.error.deleteFailed": "The PivotTable could not be deleted.",
     "pivotTable.error.fieldUpdateFailed": "The PivotTable field layout could not be updated.",
@@ -1751,6 +1769,13 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "pivotTable.moveDescription": "Choisissez un nouvel emplacement de départ pour « {{name}} ».",
     "pivotTable.movePivotTable": "Déplacer le tableau croisé dynamique…",
     "pivotTable.move": "Déplacer",
+    "pivotTable.changeSourceDialogLabel": "Modifier la source de données du tableau croisé dynamique",
+    "pivotTable.changeSourceTitle": "Modifier la source de données",
+    "pivotTable.changeSourceDescription": "Choisissez la plage de feuille utilisée par « {{name}} ».",
+    "pivotTable.changeSource": "Modifier la source de données…",
+    "pivotTable.sourceWorksheet": "Feuille source",
+    "pivotTable.sourceRange": "Plage source",
+    "pivotTable.apply": "Appliquer",
     "pivotTable.noFields": "Aucun champ",
     "pivotTable.fieldListTitle": "Champs du tableau croisé dynamique",
     "pivotTable.availableFields": "Champs disponibles",
@@ -1807,6 +1832,8 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "pivotTable.error.invalidCaption": "Saisissez un nom de champ de valeurs comprenant entre 1 et 255 caractères.",
     "pivotTable.error.refreshFailed": "Le tableau croisé dynamique n'a pas pu être actualisé. Le rapport précédent a été conservé.",
     "pivotTable.error.moveFailed": "Le tableau croisé dynamique ne peut pas tenir à cet emplacement. Le rapport précédent a été conservé.",
+    "pivotTable.error.invalidChangeSource": "Choisissez une plage avec des en-têtes valides et uniques, et au moins une ligne de données.",
+    "pivotTable.error.changeSourceFailed": "La nouvelle source n'est pas compatible avec ce tableau croisé dynamique. La source et le rapport précédents ont été conservés.",
     "pivotTable.error.missingPivotTable": "Ce tableau croisé dynamique n'existe plus.",
     "pivotTable.error.deleteFailed": "Le tableau croisé dynamique n'a pas pu être supprimé.",
     "pivotTable.error.fieldUpdateFailed": "La disposition des champs du tableau croisé dynamique n'a pas pu être mise à jour.",

@@ -7,6 +7,7 @@ import {
   DeleteIcon,
   MoveIcon,
   RefreshIcon,
+  SourceIcon,
 } from "./icons";
 import { useUiStrings } from "./ui-i18n";
 
@@ -22,6 +23,7 @@ interface PivotTableCommandMenuProps {
     { kind: "refreshPivotTable" }
   >;
   onClose(): void;
+  onChangeSource(): void;
   onCommand(command: SpreadsheetPivotTableCommand): void;
   onMove(): void;
 }
@@ -32,6 +34,7 @@ export function PivotTableCommandMenu({
   name,
   refreshCommand,
   onClose,
+  onChangeSource,
   onCommand,
   onMove,
 }: PivotTableCommandMenuProps) {
@@ -54,7 +57,7 @@ export function PivotTableCommandMenu({
   );
   const top = Math.max(
     8,
-    Math.min(anchorRect.bottom + 4, window.innerHeight - 136),
+    Math.min(anchorRect.bottom + 4, window.innerHeight - 168),
   );
 
   return createPortal(
@@ -82,6 +85,19 @@ export function PivotTableCommandMenu({
         >
           <RefreshIcon className="text-gray-500" />
           <span>{t("pivotTable.refresh")}</span>
+        </button>
+        <button
+          type="button"
+          role="menuitem"
+          data-testid="pivot-table-change-source"
+          className="flex h-8 w-full items-center gap-2 rounded-md px-2.5 text-left text-[12px] text-gray-700 hover:bg-gray-100"
+          onClick={() => {
+            onChangeSource();
+            onClose();
+          }}
+        >
+          <SourceIcon className="text-gray-500" />
+          <span>{t("pivotTable.changeSource")}</span>
         </button>
         <button
           type="button"

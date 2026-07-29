@@ -7,6 +7,7 @@ import type {
   SpreadsheetPivotTableFieldCommand,
   SpreadsheetPivotTableFieldCommandErrorCode,
 } from "./spreadsheet-ui-session";
+import { ChangePivotTableSourceDialog } from "./ChangePivotTableSourceDialog";
 import { FilterIcon, GearIcon, MoreIcon } from "./icons";
 import { MovePivotTableDialog } from "./MovePivotTableDialog";
 import { PivotTableCommandMenu } from "./PivotTableCommandMenu";
@@ -226,6 +227,10 @@ function getPivotTableCommandErrorMessage(
       return t("pivotTable.error.invalidDestination");
     case "moveFailed":
       return t("pivotTable.error.moveFailed");
+    case "invalidSource":
+      return t("pivotTable.error.invalidChangeSource");
+    case "changeSourceFailed":
+      return t("pivotTable.error.changeSourceFailed");
     case "deleteFailed":
       return t("pivotTable.error.deleteFailed");
     default:
@@ -243,6 +248,7 @@ export function PivotTableFieldListPanel() {
       | null
     >(null);
   const [commandMenuAnchor, setCommandMenuAnchor] = useState<DOMRect | null>(null);
+  const [changeSourceDialogOpen, setChangeSourceDialogOpen] = useState(false);
   const [moveDialogOpen, setMoveDialogOpen] = useState(false);
   const [openValueFieldSettingsId, setOpenValueFieldSettingsId] =
     useState<string | null>(null);
@@ -401,8 +407,18 @@ export function PivotTableFieldListPanel() {
           name={viewModel.name}
           refreshCommand={viewModel.refreshCommand}
           onClose={() => setCommandMenuAnchor(null)}
+          onChangeSource={() => setChangeSourceDialogOpen(true)}
           onCommand={dispatchPivotTableCommand}
           onMove={() => setMoveDialogOpen(true)}
+        />
+      ) : null}
+      {changeSourceDialogOpen ? (
+        <ChangePivotTableSourceDialog
+          command={viewModel.changeSourceCommand}
+          name={viewModel.name}
+          sheets={viewModel.destinationSheets}
+          onClose={() => setChangeSourceDialogOpen(false)}
+          onCommand={dispatchPivotTableCommand}
         />
       ) : null}
       {moveDialogOpen ? (

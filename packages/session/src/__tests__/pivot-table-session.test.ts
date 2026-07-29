@@ -185,6 +185,25 @@ describe("PivotTableSessionFacet", () => {
       revision: 1,
       tableId: table!.id,
     });
+    const model = session.pivotTables.getFieldListReadModel()!;
+    expect(model.changeSourceCommand).toEqual({
+      kind: "changePivotTableSource",
+      pivotTableId: result.pivotTable.id,
+      source: {
+        kind: "range",
+        sheetId: sourceSheetId,
+        range: "A1:C3",
+      },
+    });
+    expect(
+      session.pivotTables.dispatchCommand(model.changeSourceCommand),
+    ).toEqual({
+      ok: true,
+      changed: false,
+      pivotTableId: result.pivotTable.id,
+    });
+    expect(engine.getPivotSource(result.source.id)).toEqual(result.source);
+    expect(session.getState().undoStack).toHaveLength(1);
   });
 
   it("records creation as one undoable document change", () => {
@@ -422,6 +441,182 @@ describe("PivotTableSessionFacet", () => {
     })).toEqual({
       ok: false,
       code: "invalidDestination",
+    });
+    expect(session.getState().undoStack).toHaveLength(historyLength);
+  });
+
+  it("changes a range source transactionally while retaining field identity", () => {
+    const replacementRows = [
+      ["Sales", "Region", "Units"],
+      ["40", "East", "4"],
+      ["60", "West", "6"],
+      ["80", "East", "8"],
+    ];
+    replacementRows.forEach((row, rowIndex) => {
+      row.forEach((value, colIndex) => {
+        engine.setCellInput(sourceSheetId, rowIndex, colIndex + 4, value);
+      });
+    });
+
+    const created = session.pivotTables.createFromSelection();
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+    const destinationSheetId = created.pivotTable.sheetId;
+    const model = session.pivotTables.getFieldListReadModel()!;
+    expect(model.changeSourceCommand).toEqual({
+      kind: "changePivotTableSource",
+      pivotTableId: created.pivotTable.id,
+      source: {
+        kind: "range",
+        sheetId: sourceSheetId,
+        range: "A1:C3",
+      },
+    });
+
+    expect(session.pivotTables.dispatchCommand({
+      ...model.changeSourceCommand,
+      source: {
+        kind: "range",
+        sheetId: sourceSheetId,
+        range: "$E$1:$G$4",
+      },
+    })).toEqual({
+      ok: true,
+      changed: true,
+      pivotTableId: created.pivotTable.id,
+    });
+    expect(engine.getPivotSource(created.source.id)).toMatchObject({
+      kind: "range",
+      sheetId: sourceSheetId,
+      revision: 2,
+      range: {
+        start: { row: 0, col: 4 },
+        end: { row: 3, col: 6 },
+      },
+      fieldIds: [
+        "pivot-source-1:field:3",
+        "pivot-source-1:field:1",
+        "pivot-source-1:field:2",
+      ],
+    });
+    expect(engine.getPivotTable(created.pivotTable.id)).toMatchObject({
+      resultRevision: 2,
+      definition: {
+        rowFieldIds: ["pivot-source-1:field:1"],
+        measures: [
+          { sourceFieldId: "pivot-source-1:field:2" },
+          { sourceFieldId: "pivot-source-1:field:3" },
+        ],
+      },
+    });
+    expect(cellValue(engine, destinationSheetId, 0, 0)).toBe("Region");
+    expect(cellValue(engine, destinationSheetId, 1, 0)).toBe("East");
+    expect(cellValue(engine, destinationSheetId, 1, 1)).toBe(12);
+    expect(cellValue(engine, destinationSheetId, 1, 2)).toBe(120);
+    expect(cellValue(engine, destinationSheetId, 3, 1)).toBe(18);
+    expect(cellValue(engine, destinationSheetId, 3, 2)).toBe(180);
+    expect(session.pivotTables.getFieldListReadModel()?.sourceLabel).toBe(
+      "=Sheet1!$E$1:$G$4",
+    );
+    expect(session.getState().undoStack).toHaveLength(2);
+
+    session.undo();
+    expect(engine.getPivotSource(created.source.id)).toMatchObject({
+      revision: 1,
+      range: {
+        start: { row: 0, col: 0 },
+        end: { row: 2, col: 2 },
+      },
+      fieldIds: [
+        "pivot-source-1:field:1",
+        "pivot-source-1:field:2",
+        "pivot-source-1:field:3",
+      ],
+    });
+    expect(cellValue(engine, destinationSheetId, 1, 1)).toBe(2);
+    expect(cellValue(engine, destinationSheetId, 1, 2)).toBe(20);
+
+    session.redo();
+    expect(engine.getPivotSource(created.source.id)).toMatchObject({
+      revision: 2,
+      range: {
+        start: { row: 0, col: 4 },
+        end: { row: 3, col: 6 },
+      },
+    });
+    expect(cellValue(engine, destinationSheetId, 1, 1)).toBe(12);
+    expect(cellValue(engine, destinationSheetId, 1, 2)).toBe(120);
+  });
+
+  it("retains the prior report when a source change is invalid or incompatible", () => {
+    const created = session.pivotTables.createFromSelection();
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+    const destinationSheetId = created.pivotTable.sheetId;
+    const model = session.pivotTables.getFieldListReadModel()!;
+    const historyLength = session.getState().undoStack.length;
+
+    for (const source of [
+      { kind: "range" as const, sheetId: "missing-sheet", range: "A1:C3" },
+      { kind: "range" as const, sheetId: sourceSheetId, range: "" },
+      { kind: "range" as const, sheetId: sourceSheetId, range: "A0:C3" },
+    ]) {
+      expect(session.pivotTables.dispatchCommand({
+        ...model.changeSourceCommand,
+        source,
+      })).toEqual({
+        ok: false,
+        code: "invalidSource",
+      });
+    }
+
+    engine.setCellInput(sourceSheetId, 0, 4, "Region");
+    engine.setCellInput(sourceSheetId, 0, 5, "Units");
+    expect(session.pivotTables.dispatchCommand({
+      ...model.changeSourceCommand,
+      source: {
+        kind: "range",
+        sheetId: sourceSheetId,
+        range: "E1:F1",
+      },
+    })).toEqual({
+      ok: false,
+      code: "invalidSource",
+    });
+    engine.setCellInput(sourceSheetId, 1, 4, "East");
+    engine.setCellInput(sourceSheetId, 1, 5, "9");
+    engine.setCellInput(sourceSheetId, 2, 4, "West");
+    engine.setCellInput(sourceSheetId, 2, 5, "10");
+
+    expect(session.pivotTables.dispatchCommand({
+      ...model.changeSourceCommand,
+      source: {
+        kind: "range",
+        sheetId: sourceSheetId,
+        range: "E1:F3",
+      },
+    })).toMatchObject({
+      ok: false,
+      code: "changeSourceFailed",
+      error: {
+        code: "computation",
+        detailCode: "unknownField",
+      },
+    });
+    expect(engine.getPivotSource(created.source.id)).toEqual(created.source);
+    expect(engine.getPivotTable(created.pivotTable.id)).toMatchObject({
+      resultRevision: 1,
+    });
+    expect(cellValue(engine, destinationSheetId, 1, 1)).toBe(2);
+    expect(cellValue(engine, destinationSheetId, 1, 2)).toBe(20);
+    expect(session.getState().undoStack).toHaveLength(historyLength);
+
+    expect(
+      session.pivotTables.dispatchCommand(model.changeSourceCommand),
+    ).toEqual({
+      ok: true,
+      changed: false,
+      pivotTableId: created.pivotTable.id,
     });
     expect(session.getState().undoStack).toHaveLength(historyLength);
   });

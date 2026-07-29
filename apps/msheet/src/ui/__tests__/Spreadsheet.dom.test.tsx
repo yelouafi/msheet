@@ -1152,6 +1152,15 @@ describe("Spreadsheet DOM interactions", () => {
           setCellInput(rowIndex, colIndex, value);
         });
       });
+      [
+        ["Sales", "Region", "Units"],
+        ["70", "East", "7"],
+        ["80", "West", "8"],
+      ].forEach((row, rowIndex) => {
+        row.forEach((value, colIndex) => {
+          setCellInput(rowIndex, colIndex + 4, value);
+        });
+      });
       setSelection({ row: 0, col: 0 }, { row: 2, col: 2 });
     });
 
@@ -1377,6 +1386,80 @@ describe("Spreadsheet DOM interactions", () => {
       ).toBe(true);
     });
 
+    await user.click(
+      within(fieldList).getByRole("button", { name: "PivotTable actions" }),
+    );
+    await user.click(
+      within(document.body).getByRole("menuitem", {
+        name: "Change Data Source…",
+      }),
+    );
+    const changeSourceDialog = within(document.body).getByRole("dialog", {
+      name: "Change PivotTable Data Source",
+    });
+    expect(
+      (within(changeSourceDialog).getByRole("combobox", {
+        name: "Source worksheet",
+      }) as HTMLSelectElement).value,
+    ).toBe(sourceSheet.id);
+    const sourceRange = within(changeSourceDialog).getByRole("textbox", {
+      name: "Source range",
+    });
+    expect((sourceRange as HTMLInputElement).value).toBe("A1:C3");
+    await user.clear(sourceRange);
+    await user.click(
+      within(changeSourceDialog).getByTestId(
+        "change-pivot-table-source-submit",
+      ),
+    );
+    expect(within(changeSourceDialog).getByRole("alert").textContent).toBe(
+      "Choose a worksheet range with valid, unique headers and at least one data row.",
+    );
+    expect(
+      Object.values(
+        getSpreadsheetRuntime().engine.getPivotSources(),
+      )[0],
+    ).toMatchObject({
+      kind: "range",
+      range: {
+        start: { row: 0, col: 0 },
+        end: { row: 2, col: 2 },
+      },
+    });
+    await user.type(sourceRange, "E1:G3");
+    await user.click(
+      within(changeSourceDialog).getByTestId(
+        "change-pivot-table-source-submit",
+      ),
+    );
+    await waitFor(() => {
+      expect(
+        within(document.body).queryByTestId(
+          "change-pivot-table-source-dialog",
+        ),
+      ).toBeNull();
+      expect(
+        within(fieldList).getByText("=Sheet1!$E$1:$G$3"),
+      ).toBeTruthy();
+    });
+    expect(
+      Object.values(
+        getSpreadsheetRuntime().engine.getPivotSources(),
+      )[0],
+    ).toMatchObject({
+      kind: "range",
+      sheetId: sourceSheet.id,
+      range: {
+        start: { row: 0, col: 4 },
+        end: { row: 2, col: 6 },
+      },
+      fieldIds: [
+        "pivot-source-1:field:3",
+        "pivot-source-1:field:1",
+        "pivot-source-1:field:2",
+      ],
+    });
+
     const confirmDelete = vi.spyOn(window, "confirm").mockReturnValue(true);
     await user.click(
       within(fieldList).getByRole("button", { name: "PivotTable actions" }),
@@ -1402,8 +1485,16 @@ describe("Spreadsheet DOM interactions", () => {
         within(container).getByTestId("pivot-table-field-list"),
       ).toBeTruthy();
       expect(
-        unwrapCellValue(getCellData(destinationSheet.id, 2, 1)?.value ?? null),
-      ).toBe(25);
+        Object.values(
+          getSpreadsheetRuntime().engine.getPivotSources(),
+        )[0],
+      ).toMatchObject({
+        kind: "range",
+        range: {
+          start: { row: 0, col: 4 },
+          end: { row: 2, col: 6 },
+        },
+      });
     });
 
     act(() => redo());

@@ -2088,6 +2088,21 @@ test("creates a PivotTable and exposes its field list in a real browser", async 
         await setCellInputFromStore(view, row, col, rows[row]![col]!);
       }
     }
+    const replacementRows = [
+      ["Sales", "Region", "Units"],
+      ["50", "East", "5"],
+      ["90", "West", "9"],
+    ];
+    for (let row = 0; row < replacementRows.length; row += 1) {
+      for (let col = 0; col < replacementRows[row]!.length; col += 1) {
+        await setCellInputFromStore(
+          view,
+          row,
+          col + 4,
+          replacementRows[row]![col]!,
+        );
+      }
+    }
     await setSelection(view, 0, 0, 2, 2);
 
     await clickButtonByLabel(view, "Insert PivotTable");
@@ -2337,6 +2352,64 @@ test("creates a PivotTable and exposes its field list in a real browser", async 
     );
 
     await view.click('[data-testid="pivot-table-command-trigger"]');
+    await view.click('[data-testid="pivot-table-change-source"]');
+    await waitForExpression(
+      view,
+      `String(!!document.querySelector('[data-testid="change-pivot-table-source-dialog"]'))`,
+      "true",
+    );
+    await setTextInputByTestId(
+      view,
+      "pivot-table-source-range",
+      "E1:G3",
+    );
+    await view.click('[data-testid="change-pivot-table-source-submit"]');
+    await waitForExpression(
+      view,
+      `(async () => {
+        const runtime = await import('/src/store/spreadsheet-runtime.ts');
+        const binding = await import('/src/store/spreadsheet-session-runtime-binding.ts');
+        const engine = runtime.getSpreadsheetRuntime().engine;
+        const source = Object.values(engine.getPivotSources())[0];
+        const model = binding.getSpreadsheetSessionRuntimeBinding()
+          .session.pivotTables.getFieldListReadModel();
+        return JSON.stringify({
+          label: model?.sourceLabel ?? '',
+          range: source?.kind === 'range' ? source.range : null,
+          revision: source?.revision ?? null,
+          fieldIds: source?.kind === 'range' ? source.fieldIds : [],
+          dialog: !!document.querySelector('[data-testid="change-pivot-table-source-dialog"]'),
+        });
+      })()`,
+      JSON.stringify({
+        label: "=Sheet1!$E$1:$G$3",
+        range: {
+          start: { row: 0, col: 4 },
+          end: { row: 2, col: 6 },
+        },
+        revision: 3,
+        fieldIds: [
+          "pivot-source-1:field:3",
+          "pivot-source-1:field:1",
+          "pivot-source-1:field:2",
+        ],
+        dialog: false,
+      }),
+    );
+    await waitForExpression(
+      view,
+      `(async () => {
+        const { getActiveSheet, getCellData } = await import('/src/test-utils/spreadsheet-test-commands.ts');
+        const sheet = getActiveSheet();
+        const value = getCellData(sheet.id, 2, 2)?.value;
+        return value && typeof value === 'object' && 'value' in value
+          ? String(value.value)
+          : String(value ?? '');
+      })()`,
+      "50",
+    );
+
+    await view.click('[data-testid="pivot-table-command-trigger"]');
     await view.click('[data-testid="pivot-table-move"]');
     await waitForExpression(
       view,
@@ -2415,7 +2488,7 @@ test("creates a PivotTable and exposes its field list in a real browser", async 
           ? String(value.value)
           : String(value ?? '');
       })()`,
-      "40",
+      "50",
     );
 
     await view.evaluate(`(async () => {

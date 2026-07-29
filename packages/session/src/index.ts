@@ -76,6 +76,7 @@ export type {
   SpreadsheetPivotTableDestinationInput,
   SpreadsheetPivotTableDestinationSheetReadModel,
   SpreadsheetPivotTableExistingDestinationInput,
+  SpreadsheetPivotTableRangeSourceInput,
   SpreadsheetPivotTableFieldArea,
   SpreadsheetPivotTableFieldAreaItemReadModel,
   SpreadsheetPivotTableFieldCommand,

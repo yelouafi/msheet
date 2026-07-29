@@ -33,6 +33,10 @@ import {
   type SpreadsheetPivotTable,
 } from "@msheet/workbook";
 import type { SessionKernel } from "./session-kernel";
+import {
+  formatCellRange,
+  parseCellRangeText,
+} from "./conditional-format-ranges";
 import { findCurrentStructuredReferenceTable } from "./table-session";
 
 export type SpreadsheetPivotTableInsertErrorCode =
@@ -88,6 +92,12 @@ export interface SpreadsheetPivotTableExistingDestinationInput {
   kind: "existingSheet";
   sheetId: string;
   anchor: string;
+}
+
+export interface SpreadsheetPivotTableRangeSourceInput {
+  kind: "range";
+  sheetId: string;
+  range: string;
 }
 
 export type SpreadsheetCreatePivotTableResult =
@@ -171,6 +181,10 @@ export interface SpreadsheetPivotTableFieldListReadModel {
     SpreadsheetPivotTableCommand,
     { kind: "movePivotTable" }
   >;
+  changeSourceCommand: Extract<
+    SpreadsheetPivotTableCommand,
+    { kind: "changePivotTableSource" }
+  >;
   deleteCommand: Extract<
     SpreadsheetPivotTableCommand,
     { kind: "deletePivotTable" }
@@ -203,14 +217,21 @@ export type SpreadsheetPivotTableCommand =
       kind: "movePivotTable";
       pivotTableId: string;
       destination: SpreadsheetPivotTableExistingDestinationInput;
+    }
+  | {
+      kind: "changePivotTableSource";
+      pivotTableId: string;
+      source: SpreadsheetPivotTableRangeSourceInput;
     };
 
 export type SpreadsheetPivotTableCommandErrorCode =
   | "invalidCommand"
   | "missingPivotTable"
   | "invalidDestination"
+  | "invalidSource"
   | "refreshFailed"
   | "moveFailed"
+  | "changeSourceFailed"
   | "deleteFailed";
 
 export type SpreadsheetPivotTableCommandResult =
@@ -550,6 +571,47 @@ export class PivotTableSessionFacet implements SpreadsheetPivotTableSessionApi {
           };
     }
 
+    if (command.kind === "changePivotTableSource") {
+      const currentSource = this.context.engine.getPivotSource(
+        pivotTable.sourceId,
+      );
+      if (!currentSource) return { ok: false, code: "invalidSource" };
+
+      const prepared = prepareChangedPivotRangeSource(
+        this.context,
+        currentSource,
+        command.source,
+      );
+      if (!prepared.ok) return { ok: false, code: "invalidSource" };
+      if (!prepared.changed) {
+        return {
+          ok: true,
+          changed: false,
+          pivotTableId: pivotTable.id,
+        };
+      }
+
+      return this.context.withDocumentHistoryResult(
+        (): SpreadsheetPivotTableCommandResult => {
+          const updated = this.context.engine.updatePivotSource(
+            prepared.source,
+          );
+          return updated.ok
+            ? {
+                ok: true,
+                changed: true,
+                pivotTableId: pivotTable.id,
+              }
+            : {
+                ok: false,
+                code: "changeSourceFailed",
+                error: updated.error,
+              };
+        },
+        (result) => result.ok && result.changed,
+      );
+    }
+
     if (command.kind === "movePivotTable") {
       const destination = resolvePivotTableDestination(
         command.destination,
@@ -700,6 +762,11 @@ export class PivotTableSessionFacet implements SpreadsheetPivotTableSessionApi {
       if (error instanceof PivotSourceResolutionError) return null;
       throw error;
     }
+    const changeSourceInput = createPivotTableRangeSourceInput(
+      source,
+      this.context.engine.getState(),
+    );
+    if (!changeSourceInput) return null;
 
     const profiles = createFieldProfiles(resolved);
     const fieldById = new Map(profiles.map((field) => [field.id, field]));
@@ -750,6 +817,11 @@ export class PivotTableSessionFacet implements SpreadsheetPivotTableSessionApi {
           sheetId: pivotTable.sheetId,
           anchor: coordToLabel(pivotTable.anchor),
         },
+      },
+      changeSourceCommand: {
+        kind: "changePivotTableSource",
+        pivotTableId: pivotTable.id,
+        source: changeSourceInput,
       },
       deleteCommand: {
         kind: "deletePivotTable",
@@ -923,6 +995,10 @@ export function isSpreadsheetPivotTableCommand(
       || (
         candidate.kind === "movePivotTable"
         && isPivotTableDestinationInput(candidate.destination, false)
+      )
+      || (
+        candidate.kind === "changePivotTableSource"
+        && isPivotTableRangeSourceInput(candidate.source)
       )
     );
 }
@@ -1729,6 +1805,16 @@ function isPivotTableDestinationInput(
     && typeof candidate.anchor === "string";
 }
 
+function isPivotTableRangeSourceInput(
+  value: unknown,
+): value is SpreadsheetPivotTableRangeSourceInput {
+  if (!value || typeof value !== "object") return false;
+  const candidate = value as Record<string, unknown>;
+  return candidate.kind === "range"
+    && typeof candidate.sheetId === "string"
+    && typeof candidate.range === "string";
+}
+
 function resolvePivotTableDestination(
   destination: SpreadsheetPivotTableDestinationInput,
   document: ReturnType<PivotTableSessionContext["engine"]["getState"]>,
@@ -1751,6 +1837,137 @@ function resolvePivotTableDestination(
     sheetId: destination.sheetId,
     anchor,
   };
+}
+
+type PrepareChangedPivotRangeSourceResult =
+  | {
+      ok: true;
+      changed: false;
+    }
+  | {
+      ok: true;
+      changed: true;
+      source: PivotSource;
+    }
+  | {
+      ok: false;
+    };
+
+function prepareChangedPivotRangeSource(
+  context: PivotTableSessionContext,
+  currentSource: PivotSource,
+  input: SpreadsheetPivotTableRangeSourceInput,
+): PrepareChangedPivotRangeSourceResult {
+  const document = context.engine.getState();
+  if (!document.sheets[input.sheetId]) return { ok: false };
+  const parsedRange = parseCellRangeText(input.range, document.config);
+  if (!parsedRange) return { ok: false };
+
+  const currentRangeInput = createPivotTableRangeSourceInput(
+    currentSource,
+    document,
+  );
+  if (!currentRangeInput) return { ok: false };
+  if (
+    currentRangeInput.sheetId === input.sheetId
+    && areCellRangesEqual(
+      parsedRange,
+      parseCellRangeText(currentRangeInput.range, document.config)!,
+    )
+  ) {
+    return { ok: true, changed: false };
+  }
+
+  try {
+    const currentResolved = context.engine.resolvePivotSource(currentSource);
+    const width = Math.abs(parsedRange.end.col - parsedRange.start.col) + 1;
+    const candidateSource = createPivotRangeSource({
+      id: currentSource.id,
+      sheetId: input.sheetId,
+      range: parsedRange,
+      fieldIds: Array.from(
+        { length: width },
+        (_, index) => `${currentSource.id}:candidate:${index + 1}`,
+      ),
+    });
+    const candidateResolved = context.engine.resolvePivotSource(candidateSource);
+    if (candidateResolved.records.length === 0) return { ok: false };
+
+    const currentFieldIdByName = new Map(
+      currentResolved.fields.map((field) => [field.name, field.id]),
+    );
+    const reservedFieldIds = new Set(
+      currentResolved.fields.map((field) => field.id),
+    );
+    const assignedFieldIds = new Set<string>();
+    let nextFieldIndex = 1;
+    const nextFieldId = (): string => {
+      while (
+        reservedFieldIds.has(`${currentSource.id}:field:${nextFieldIndex}`)
+        || assignedFieldIds.has(`${currentSource.id}:field:${nextFieldIndex}`)
+      ) {
+        nextFieldIndex += 1;
+      }
+      const fieldId = `${currentSource.id}:field:${nextFieldIndex}`;
+      nextFieldIndex += 1;
+      return fieldId;
+    };
+    const fieldIds = candidateResolved.fields.map((field) => {
+      const retainedFieldId = currentFieldIdByName.get(field.name);
+      const fieldId = retainedFieldId && !assignedFieldIds.has(retainedFieldId)
+        ? retainedFieldId
+        : nextFieldId();
+      assignedFieldIds.add(fieldId);
+      return fieldId;
+    });
+
+    return {
+      ok: true,
+      changed: true,
+      source: createPivotRangeSource({
+        id: currentSource.id,
+        sheetId: input.sheetId,
+        range: parsedRange,
+        fieldIds,
+      }),
+    };
+  } catch (error) {
+    if (error instanceof PivotSourceResolutionError) return { ok: false };
+    throw error;
+  }
+}
+
+function createPivotTableRangeSourceInput(
+  source: PivotSource,
+  document: ReturnType<PivotTableSessionContext["engine"]["getState"]>,
+): SpreadsheetPivotTableRangeSourceInput | null {
+  if (source.kind === "range") {
+    return {
+      kind: "range",
+      sheetId: source.sheetId,
+      range: formatCellRange(source.range),
+    };
+  }
+
+  const table = document.tables[source.tableId];
+  if (!table) return null;
+  return {
+    kind: "range",
+    sheetId: table.sheetId,
+    range: formatCellRange(table.range),
+  };
+}
+
+function areCellRangesEqual(
+  left: { start: CellCoord; end: CellCoord },
+  right: { start: CellCoord; end: CellCoord },
+): boolean {
+  const leftBounds = normalizeBounds(left);
+  const rightBounds = normalizeBounds(right);
+  return leftBounds.topLeft.row === rightBounds.topLeft.row
+    && leftBounds.topLeft.col === rightBounds.topLeft.col
+    && leftBounds.bottomRight.row === rightBounds.bottomRight.row
+    && leftBounds.bottomRight.col === rightBounds.bottomRight.col;
 }
 
 function nextPivotSourceId(
