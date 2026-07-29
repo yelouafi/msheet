@@ -87,6 +87,81 @@ async function setSelectValueByTestId(
   })()`);
 }
 
+async function pointerDragPivotField(
+  view: Bun.WebView,
+  sourceTestId: string,
+  targetArea: string,
+  targetIndex: number,
+): Promise<void> {
+  await view.evaluate(`(() => {
+    const sourceTestId = ${JSON.stringify(sourceTestId)};
+    const targetArea = ${JSON.stringify(targetArea)};
+    const targetIndex = ${targetIndex};
+    const source = document.querySelector(
+      \`[data-testid="\${sourceTestId}"]\`,
+    );
+    const area = document.querySelector(
+      \`[data-pivot-drop-area="\${targetArea}"]\`,
+    );
+    if (!(source instanceof HTMLElement)) {
+      throw new Error(\`Missing PivotTable drag source \${sourceTestId}\`);
+    }
+    if (!(area instanceof HTMLElement)) {
+      throw new Error(\`Missing PivotTable drop area \${targetArea}\`);
+    }
+
+    const items = Array.from(
+      area.querySelectorAll("[data-pivot-drop-item]"),
+    );
+    const targetItem = items[targetIndex];
+    const sourceRect = source.getBoundingClientRect();
+    const areaRect = area.getBoundingClientRect();
+    const targetRect = targetItem?.getBoundingClientRect();
+    const clientX = targetRect
+      ? targetRect.left + Math.min(16, targetRect.width / 2)
+      : areaRect.left + Math.min(16, areaRect.width / 2);
+    const clientY = targetRect
+      ? targetRect.top + 1
+      : items.length > 0
+        ? items[items.length - 1].getBoundingClientRect().bottom + 1
+        : areaRect.top + Math.min(16, areaRect.height / 2);
+    const pointerId = 84;
+    source.dispatchEvent(new PointerEvent("pointerdown", {
+      bubbles: true,
+      cancelable: true,
+      clientX: sourceRect.left + Math.min(8, sourceRect.width / 2),
+      clientY: sourceRect.top + Math.min(8, sourceRect.height / 2),
+      button: 0,
+      buttons: 1,
+      isPrimary: true,
+      pointerId,
+      pointerType: "mouse",
+    }));
+    area.dispatchEvent(new PointerEvent("pointermove", {
+      bubbles: true,
+      cancelable: true,
+      clientX,
+      clientY,
+      button: 0,
+      buttons: 1,
+      isPrimary: true,
+      pointerId,
+      pointerType: "mouse",
+    }));
+    area.dispatchEvent(new PointerEvent("pointerup", {
+      bubbles: true,
+      cancelable: true,
+      clientX,
+      clientY,
+      button: 0,
+      buttons: 0,
+      isPrimary: true,
+      pointerId,
+      pointerType: "mouse",
+    }));
+  })()`);
+}
+
 async function clickCheckboxByTestId(
   view: Bun.WebView,
   testId: string,
@@ -2163,10 +2238,11 @@ test("creates a PivotTable and exposes its field list in a real browser", async 
       "A1",
     );
 
-    await setSelectValueByTestId(
+    await pointerDragPivotField(
       view,
-      "pivot-move-pivot-source-1:field:1",
+      "pivot-drag-item-pivot-source-1:field:1",
       "columns",
+      0,
     );
     await waitForExpression(
       view,
@@ -2250,10 +2326,11 @@ test("creates a PivotTable and exposes its field list in a real browser", async 
       JSON.stringify({ label: "Net Sales", aggregation: "average" }),
     );
 
-    await setSelectValueByTestId(
+    await pointerDragPivotField(
       view,
-      "pivot-add-pivot-source-1:field:1",
+      "pivot-drag-field-pivot-source-1:field:1",
       "filters",
+      0,
     );
     await waitForExpression(
       view,

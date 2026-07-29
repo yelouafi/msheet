@@ -1039,6 +1039,33 @@ function dragCells(
   });
 }
 
+function dragPivotField(
+  source: HTMLElement,
+  target: HTMLElement,
+  clientY = 10,
+) {
+  const pointer = {
+    clientX: 100,
+    clientY,
+    button: 0,
+    isPrimary: true,
+    pointerId: 42,
+    pointerType: "mouse",
+  };
+  fireEvent.pointerDown(source, {
+    ...pointer,
+    buttons: 1,
+  });
+  fireEvent.pointerMove(target, {
+    ...pointer,
+    buttons: 1,
+  });
+  fireEvent.pointerUp(target, {
+    ...pointer,
+    buttons: 0,
+  });
+}
+
 function rightClickCell(container: HTMLElement, row: number, col: number) {
   const surface = getGridCanvas(container);
   const clientX = ROW_HEADER_WIDTH + (col * DEFAULT_COL_WIDTH) + 10;
@@ -1231,11 +1258,11 @@ describe("Spreadsheet DOM interactions", () => {
       ).toBeNull();
     });
 
-    await user.selectOptions(
-      within(fieldList).getByRole("combobox", {
-        name: "Move Region to another area",
-      }),
-      "columns",
+    dragPivotField(
+      within(fieldList).getByTestId(
+        "pivot-drag-item-pivot-source-1:field:1",
+      ),
+      within(fieldList).getByTestId("pivot-area-columns"),
     );
     await waitFor(() => {
       const columnsArea = within(fieldList).getByRole("heading", {
@@ -1248,10 +1275,13 @@ describe("Spreadsheet DOM interactions", () => {
       expect(within(rowsArea).queryByText("Region")).toBeNull();
     });
 
-    await user.click(
-      within(fieldList).getByRole("button", {
-        name: "Move Sum of Sales up",
-      }),
+    dragPivotField(
+      within(fieldList).getByTestId(
+        "pivot-drag-item-pivot-source-1:measure:2",
+      ),
+      within(fieldList).getByTestId(
+        "pivot-area-item-pivot-source-1:measure:1",
+      ),
     );
     const valuesArea = within(fieldList).getByRole("heading", { name: "Values" })
       .closest("section")!;
@@ -1305,11 +1335,11 @@ describe("Spreadsheet DOM interactions", () => {
       expect(within(fieldList).queryByText("Average of Sales")).toBeNull();
     });
 
-    await user.selectOptions(
-      within(fieldList).getByRole("combobox", {
-        name: "Add Region to the PivotTable",
-      }),
-      "filters",
+    dragPivotField(
+      within(fieldList).getByTestId(
+        "pivot-drag-field-pivot-source-1:field:1",
+      ),
+      within(fieldList).getByTestId("pivot-area-filters"),
     );
     await waitFor(() => {
       const filtersArea = within(fieldList).getByRole("heading", {
@@ -1385,6 +1415,48 @@ describe("Spreadsheet DOM interactions", () => {
         }) as HTMLButtonElement).disabled,
       ).toBe(true);
     });
+
+    const remainingMeasureHandle = within(fieldList).getByTestId(
+      "pivot-drag-item-pivot-source-1:measure:2",
+    );
+    const rowsDropArea = within(fieldList).getByTestId("pivot-area-rows");
+    fireEvent.pointerDown(remainingMeasureHandle, {
+      clientX: 100,
+      clientY: 10,
+      button: 0,
+      buttons: 1,
+      isPrimary: true,
+      pointerId: 43,
+      pointerType: "mouse",
+    });
+    fireEvent.pointerMove(rowsDropArea, {
+      clientX: 100,
+      clientY: 10,
+      button: 0,
+      buttons: 1,
+      isPrimary: true,
+      pointerId: 43,
+      pointerType: "mouse",
+    });
+    expect(rowsDropArea.dataset.pivotDropState).toBe("invalid");
+    expect(
+      within(document.body).getByTestId("pivot-field-drag-preview")
+        .textContent,
+    ).toContain("Cannot place here");
+    fireEvent.pointerUp(rowsDropArea, {
+      clientX: 100,
+      clientY: 10,
+      button: 0,
+      buttons: 0,
+      isPrimary: true,
+      pointerId: 43,
+      pointerType: "mouse",
+    });
+    expect(
+      (within(fieldList).getByRole("button", {
+        name: "Remove Net Sales",
+      }) as HTMLButtonElement).disabled,
+    ).toBe(true);
 
     await user.click(
       within(fieldList).getByRole("button", { name: "PivotTable actions" }),

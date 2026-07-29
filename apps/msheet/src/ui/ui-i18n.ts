@@ -146,6 +146,9 @@ export type UiMessageKey =
   | "pivotTable.area.values"
   | "pivotTable.addTo"
   | "pivotTable.addField"
+  | "pivotTable.dragField"
+  | "pivotTable.dropInArea"
+  | "pivotTable.dropNotAllowed"
   | "pivotTable.moveTo"
   | "pivotTable.moveField"
   | "pivotTable.remove"
@@ -967,6 +970,9 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "pivotTable.area.values": "Values",
     "pivotTable.addTo": "Add to…",
     "pivotTable.addField": "Add {{label}} to the PivotTable",
+    "pivotTable.dragField": "Drag {{label}}",
+    "pivotTable.dropInArea": "Drop in {{area}}",
+    "pivotTable.dropNotAllowed": "Cannot place here",
     "pivotTable.moveTo": "Move to…",
     "pivotTable.moveField": "Move {{label}} to another area",
     "pivotTable.remove": "Remove",
@@ -1785,6 +1791,9 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "pivotTable.area.values": "Valeurs",
     "pivotTable.addTo": "Ajouter à…",
     "pivotTable.addField": "Ajouter {{label}} au tableau croisé dynamique",
+    "pivotTable.dragField": "Faire glisser {{label}}",
+    "pivotTable.dropInArea": "Déposer dans {{area}}",
+    "pivotTable.dropNotAllowed": "Placement impossible ici",
     "pivotTable.moveTo": "Déplacer vers…",
     "pivotTable.moveField": "Déplacer {{label}} vers une autre zone",
     "pivotTable.remove": "Supprimer",

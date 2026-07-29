@@ -849,6 +849,80 @@ describe("PivotTableSessionFacet", () => {
     ).toEqual({ ok: false, code: "minimumMeasure" });
   });
 
+  it("places added and moved fields at exact drop indexes in one history step", () => {
+    const created = session.pivotTables.createFromSelection();
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+
+    let model = session.pivotTables.getFieldListReadModel()!;
+    const salesField = model.fields.find((field) => field.name === "Sales")!;
+    const addSalesValue = salesField.addCommands.find(
+      (option) => option.area === "values",
+    )!.command;
+    expect(session.pivotTables.dispatchFieldCommand({
+      ...addSalesValue,
+      toIndex: 0,
+    })).toMatchObject({ ok: true, changed: true });
+    expect(
+      engine.getPivotTable(created.pivotTable.id)?.definition.measures
+        .map((measure) => [measure.id, measure.sourceFieldId]),
+    ).toEqual([
+      ["pivot-source-1:measure:3", salesField.id],
+      ["pivot-source-1:measure:1", "pivot-source-1:field:2"],
+      ["pivot-source-1:measure:2", salesField.id],
+    ]);
+    expect(session.getState().undoStack).toHaveLength(2);
+
+    session.undo();
+    expect(
+      engine.getPivotTable(created.pivotTable.id)?.definition.measures
+        .map((measure) => measure.id),
+    ).toEqual([
+      "pivot-source-1:measure:1",
+      "pivot-source-1:measure:2",
+    ]);
+
+    model = session.pivotTables.getFieldListReadModel()!;
+    const salesMeasure = model.areas.values.find(
+      (item) => item.fieldId === salesField.id,
+    )!;
+    const moveSalesToRows = salesMeasure.moveCommands.find(
+      (option) => option.area === "rows",
+    )!.command;
+    expect(session.pivotTables.dispatchFieldCommand({
+      ...moveSalesToRows,
+      toIndex: 0,
+    })).toMatchObject({ ok: true, changed: true });
+    expect(engine.getPivotTable(created.pivotTable.id)?.definition)
+      .toMatchObject({
+        rowFieldIds: [
+          salesField.id,
+          "pivot-source-1:field:1",
+        ],
+        measures: [
+          { id: "pivot-source-1:measure:1" },
+        ],
+      });
+    expect(session.getState().undoStack).toHaveLength(2);
+
+    session.undo();
+    expect(engine.getPivotTable(created.pivotTable.id)?.definition)
+      .toMatchObject({
+        rowFieldIds: ["pivot-source-1:field:1"],
+        measures: [
+          { id: "pivot-source-1:measure:1" },
+          { id: "pivot-source-1:measure:2" },
+        ],
+      });
+    expect(session.pivotTables.dispatchFieldCommand({
+      ...addSalesValue,
+      toIndex: -1,
+    })).toEqual({
+      ok: false,
+      code: "invalidCommand",
+    });
+  });
+
   it("renames measures and preserves custom captions across aggregation changes", () => {
     const created = session.pivotTables.createFromSelection();
     expect(created.ok).toBe(true);

@@ -518,7 +518,16 @@ Implemented in Slice 2G on 2026-07-29:
 - Added a compact localized Change PivotTable Data Source dialog to the contextual action menu.
 - Added focused session, DOM, and Bun.WebView coverage for validation, reordered columns, stable field identity, report regeneration, failure retention, no-op behavior, undo, and redo.
 
-Slices 2A through 2G now cover the complete menu-driven authoring loop over local worksheet data. The remaining Milestone 2 work is renderer-owned PivotTable affordances plus interaction and drag/drop polish.
+Implemented in Slice 2H on 2026-07-29:
+
+- Extended session add and cross-area move commands with validated exact target indexes, while keeping existing descriptor-driven select controls backward compatible.
+- Applied every add, move, or reorder drop as one definition update and one undoable history entry, with workbook recomputation and preflight remaining authoritative.
+- Added app-owned pointer drag state with dedicated handles for available and placed fields, exact insertion indicators, a floating drag preview, Escape/cancel cleanup, and visible invalid-target feedback.
+- Derived valid drop areas from session-provided add and move command descriptors, so React owns pointer geometry without duplicating PivotTable placement rules.
+- Preserved the compact select, arrow, and remove controls as keyboard-accessible fallbacks.
+- Added focused session, DOM, and Bun.WebView coverage for indexed insertion, cross-area movement, same-area reordering, available-field placement, last-measure rejection, undo, and real-browser pointer events.
+
+Slices 2A through 2H now cover the complete authoring loop over local worksheet data, including pointer and keyboard field placement. The remaining Milestone 2 work is renderer-owned PivotTable outlines, field-header/filter anchors, and grid interaction affordances.
 
 Ship the first complete authoring loop over local worksheet data.
 
