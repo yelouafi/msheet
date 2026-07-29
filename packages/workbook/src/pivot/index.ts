@@ -54,7 +54,9 @@ export {
   type ResolvePivotSourceOptions,
 } from "./source";
 export {
+  DEFAULT_PIVOT_GRAND_TOTAL_MODE,
   PivotComputationError,
+  isPivotGrandTotalMode,
   type ComputePivotResultInput,
   type PivotAggregation,
   type PivotAxisItemFilter,
@@ -63,6 +65,7 @@ export {
   type PivotFieldId,
   type PivotFilter,
   type PivotFilterId,
+  type PivotGrandTotalMode,
   type PivotItemFilter,
   type PivotItemFilterMode,
   type PivotLabelFilter,

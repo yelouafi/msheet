@@ -1240,6 +1240,63 @@ describe("durable PivotTable lifecycle", () => {
     expect(placedLegacy.ok).toBe(true);
   });
 
+  it("persists grand-total visibility and defaults legacy definitions to both axes", () => {
+    let persistedState: PersistedState | null = null;
+    const persistence = {
+      load: (): PersistedState | null => (
+        persistedState
+          ? JSON.parse(JSON.stringify(persistedState)) as PersistedState
+          : null
+      ),
+      save: (state: PersistedState): void => {
+        persistedState = JSON.parse(JSON.stringify(state)) as PersistedState;
+      },
+    };
+    const engine = createWorkbook(persistence);
+    const sheetId = firstSheetId(engine);
+    setSalesSource(engine, sheetId);
+    addSalesSource(engine, sheetId);
+    const created = engine.createPivotTable({
+      name: "No Grand Totals",
+      sourceId,
+      ...destination(sheetId),
+      definition: {
+        ...salesDefinition(),
+        grandTotalMode: "off",
+      },
+    });
+    if (!created.ok) throw new Error("Expected PivotTable creation to succeed");
+
+    expect(persistence.load()?.pivotTables?.[created.pivotTable.id]?.definition)
+      .toMatchObject({ grandTotalMode: "off" });
+    expect(created.resultState.layout).toMatchObject({ width: 2, height: 3 });
+    expect(grandTotal(created.resultState)).toBe(30);
+    expect(engine.getCellData(sheetId, 8, 0)).toBeUndefined();
+
+    const restored = createWorkbook(persistence);
+    expect(restored.getPivotTable("No Grand Totals")?.definition)
+      .toMatchObject({ grandTotalMode: "off" });
+    expect(restored.getPivotTableResultState("No Grand Totals")?.layout)
+      .toMatchObject({ width: 2, height: 3 });
+    expect(grandTotal(restored.getPivotTableResultState("No Grand Totals")))
+      .toBe(30);
+
+    const legacyState = persistence.load();
+    const legacyPivot = legacyState
+      ?.pivotTables?.[created.pivotTable.id];
+    if (!legacyState || !legacyPivot) {
+      throw new Error("Expected persisted PivotTable state");
+    }
+    delete legacyPivot.definition.grandTotalMode;
+    persistedState = legacyState;
+
+    const legacyRestored = createWorkbook(persistence);
+    expect(legacyRestored.getPivotTable("No Grand Totals")?.definition)
+      .not.toHaveProperty("grandTotalMode");
+    expect(legacyRestored.getPivotTableResultState("No Grand Totals")?.layout)
+      .toMatchObject({ width: 2, height: 4 });
+  });
+
   it("persists label filters and reapplies them while rebuilding results", () => {
     let persistedState: PersistedState | null = null;
     const persistence = {

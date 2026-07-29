@@ -224,6 +224,8 @@ export type {
   SpreadsheetPivotTableFieldCommandErrorCode,
   SpreadsheetPivotTableFieldCommandResult,
   SpreadsheetPivotTableFieldListReadModel,
+  SpreadsheetPivotTableGrandTotalOption,
+  SpreadsheetPivotTableGrandTotalsReadModel,
   SpreadsheetPivotTableAxisItemFilterReadModel,
   SpreadsheetPivotTableFilterMemberReadModel,
   SpreadsheetPivotTableFilterReadModel,

@@ -7,6 +7,7 @@ import {
 } from "@msheet/core/numeric";
 import type { CellValue } from "@msheet/core/types";
 import {
+  isPivotGrandTotalMode,
   PivotComputationError,
   type PivotAggregation,
   type ComputePivotResultInput,
@@ -429,6 +430,16 @@ function validateDefinition(
   definition: PivotDefinition,
   numericBackend: NumericBackend,
 ): void {
+  if (
+    definition.grandTotalMode !== undefined
+    && !isPivotGrandTotalMode(definition.grandTotalMode)
+  ) {
+    throw new PivotComputationError(
+      "invalidDefinition",
+      `Pivot grand-total mode "${String(definition.grandTotalMode)}" is not supported.`,
+    );
+  }
+
   const fieldIds = new Set<PivotFieldId>();
   for (const field of fields) {
     if (field.id.length === 0) {

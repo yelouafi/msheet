@@ -665,6 +665,14 @@ Implemented in Slice 3D on 2026-07-29:
 - Extended the grid header-cell menu with a localized Excel-style Top 10 dialog for Top or Bottom, item count, and value-field selection, plus active summaries and the shared filtered icon.
 - Added focused workbook, persistence, session, renderer, DOM, and Bun.WebView coverage for top and bottom selection, nested scopes, comparison-filter composition, selected-measure sorting, totals, history, pruning, and the direct grid workflow.
 
+Implemented in Slice 3E.1 on 2026-07-30:
+
+- Added a durable four-state grand-total mode matching Excel's On for Rows and Columns, On for Rows Only, On for Columns Only, and Off for Rows and Columns choices, while defaulting legacy definitions to the prior rows-and-columns behavior.
+- Kept grand-total visibility in the tabular layout stage so hiding totals contracts the generated report region without changing computed aggregates or stable semantic coordinates.
+- Added session-owned grand-total options and command descriptors with validation, no-op suppression, undo/redo, persistence, and atomic placement checks through the existing PivotTable definition update path.
+- Added a localized Grand totals selector to the PivotTable field panel, rendered mechanically from the session read model.
+- Added focused workbook, persistence, session, DOM, production-build, package-boundary, Bun.WebView interaction, and visual coverage for all four modes and legacy defaults.
+
 Item-selection filters, report-filter placement, search, select-all behavior, and direct grid filter invocation were completed in Milestone 2 Slices 2C, 2I, 2J, and 2K; Milestone 3 carries those deliverables forward rather than reimplementing them.
 
 Add the filtering, sorting, totals, and layout controls needed for ordinary PivotTable work.

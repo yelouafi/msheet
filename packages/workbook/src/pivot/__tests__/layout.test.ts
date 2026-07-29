@@ -126,6 +126,103 @@ describe("pivot tabular layout", () => {
     });
   });
 
+  it("shows row and column grand totals independently without changing detail coordinates", () => {
+    const baseDefinition: PivotDefinition = {
+      rowFieldIds: ["region"],
+      columnFieldIds: ["product"],
+      filters: [],
+      measures: [{
+        id: "sales-sum",
+        sourceFieldId: "sales",
+        caption: "Sum of Sales",
+        summarizeBy: "sum",
+      }],
+    };
+    const result = computePivotResult({
+      fields,
+      records,
+      definition: baseDefinition,
+    });
+    const layouts = {
+      rowsAndColumns: computePivotTabularLayout({
+        fields,
+        result,
+        definition: {
+          ...baseDefinition,
+          grandTotalMode: "rowsAndColumns",
+        },
+      }),
+      rowsOnly: computePivotTabularLayout({
+        fields,
+        result,
+        definition: {
+          ...baseDefinition,
+          grandTotalMode: "rowsOnly",
+        },
+      }),
+      columnsOnly: computePivotTabularLayout({
+        fields,
+        result,
+        definition: {
+          ...baseDefinition,
+          grandTotalMode: "columnsOnly",
+        },
+      }),
+      off: computePivotTabularLayout({
+        fields,
+        result,
+        definition: {
+          ...baseDefinition,
+          grandTotalMode: "off",
+        },
+      }),
+    };
+
+    expect(layouts.rowsAndColumns).toMatchObject({ width: 4, height: 5 });
+    expect(layouts.rowsOnly).toMatchObject({ width: 4, height: 4 });
+    expect(layouts.columnsOnly).toMatchObject({ width: 3, height: 5 });
+    expect(layouts.off).toMatchObject({ width: 3, height: 4 });
+    expect(computePivotTabularLayout({
+      fields,
+      result,
+      definition: baseDefinition,
+    })).toMatchObject({ width: 4, height: 5 });
+
+    expect(layouts.rowsOnly.cells.some(
+      (candidate) => candidate.role === "rowGrandTotal",
+    )).toBe(true);
+    expect(layouts.rowsOnly.cells.some(
+      (candidate) => candidate.role === "columnGrandTotal",
+    )).toBe(false);
+    expect(layouts.columnsOnly.cells.some(
+      (candidate) => candidate.role === "rowGrandTotal",
+    )).toBe(false);
+    expect(layouts.columnsOnly.cells.some(
+      (candidate) => candidate.role === "columnGrandTotal",
+    )).toBe(true);
+    expect(layouts.off.cells.some((candidate) => (
+      candidate.role === "rowGrandTotal"
+      || candidate.role === "columnGrandTotal"
+      || candidate.role === "grandTotal"
+      || candidate.role === "grandTotalLabel"
+    ))).toBe(false);
+
+    for (const layout of Object.values(layouts)) {
+      const northA = layout.cells.find((candidate) => (
+        candidate.role === "value"
+        && candidate.measureId === "sales-sum"
+        && candidate.coordinates?.row[0]?.value === "North"
+        && candidate.coordinates.column[0]?.value === "A"
+      ));
+      expect(northA?.coordinates).toMatchObject({
+        row: [{ fieldId: "region", value: "North" }],
+        column: [{ fieldId: "product", value: "A" }],
+        measureId: "sales-sum",
+      });
+      expect(plainValue(northA?.value)).toBe(10);
+    }
+  });
+
   it("uses one label column and one row for a no-axis report", () => {
     const definition: PivotDefinition = {
       rowFieldIds: [],

@@ -121,6 +121,15 @@ describe("PivotTableSessionFacet", () => {
         { name: "Units", isNumeric: true },
         { name: "Sales", isNumeric: true },
       ],
+      grandTotals: {
+        mode: "rowsAndColumns",
+        options: [
+          { mode: "rowsAndColumns" },
+          { mode: "rowsOnly" },
+          { mode: "columnsOnly" },
+          { mode: "off" },
+        ],
+      },
       areas: {
         filters: [],
         columns: [],
@@ -244,6 +253,84 @@ describe("PivotTableSessionFacet", () => {
 
     session.selection.setActiveCell({ row: 10, col: 9 });
     expect(session.pivotTables.getGridOverlayReadModel()).toBeNull();
+  });
+
+  it("changes grand-total visibility through durable undoable PivotTable commands", () => {
+    const created = session.pivotTables.createFromSelection();
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+
+    let model = session.pivotTables.getFieldListReadModel()!;
+    expect(model.grandTotals.mode).toBe("rowsAndColumns");
+    expect(model.grandTotals.options.map((option) => option.mode)).toEqual([
+      "rowsAndColumns",
+      "rowsOnly",
+      "columnsOnly",
+      "off",
+    ]);
+    expect(cellValue(engine, created.pivotTable.sheetId, 3, 0))
+      .toBe("Grand Total");
+    expect(engine.getPivotTableResultState(created.pivotTable.id)?.layout)
+      .toMatchObject({ width: 3, height: 4 });
+
+    const offCommand = model.grandTotals.options.find(
+      (option) => option.mode === "off",
+    )!.command;
+    expect(session.pivotTables.dispatchCommand(offCommand)).toEqual({
+      ok: true,
+      changed: true,
+      pivotTableId: created.pivotTable.id,
+    });
+    expect(engine.getPivotTable(created.pivotTable.id)?.definition)
+      .toMatchObject({ grandTotalMode: "off" });
+    expect(engine.getPivotTableResultState(created.pivotTable.id)?.layout)
+      .toMatchObject({ width: 3, height: 3 });
+    expect(cellValue(engine, created.pivotTable.sheetId, 3, 0)).toBeNull();
+    expect(engine.getPivotTableResultState(created.pivotTable.id)?.result.cells)
+      .toEqual(expect.arrayContaining([
+        expect.objectContaining({
+          role: "grandTotal",
+          coordinates: {
+            row: [],
+            column: [],
+            measureId: "pivot-source-1:measure:1",
+          },
+        }),
+      ]));
+    expect(session.getState().undoStack).toHaveLength(2);
+
+    model = session.pivotTables.getFieldListReadModel()!;
+    expect(model.grandTotals.mode).toBe("off");
+    expect(session.pivotTables.dispatchCommand(
+      model.grandTotals.options.find(
+        (option) => option.mode === "off",
+      )!.command,
+    )).toEqual({
+      ok: true,
+      changed: false,
+      pivotTableId: created.pivotTable.id,
+    });
+    expect(session.getState().undoStack).toHaveLength(2);
+
+    session.undo();
+    expect(engine.getPivotTable(created.pivotTable.id)?.definition)
+      .toMatchObject({ grandTotalMode: "rowsAndColumns" });
+    expect(cellValue(engine, created.pivotTable.sheetId, 3, 0))
+      .toBe("Grand Total");
+
+    session.redo();
+    expect(engine.getPivotTable(created.pivotTable.id)?.definition)
+      .toMatchObject({ grandTotalMode: "off" });
+    expect(cellValue(engine, created.pivotTable.sheetId, 3, 0)).toBeNull();
+
+    expect(session.pivotTables.dispatchCommand({
+      kind: "setPivotTableGrandTotalMode",
+      pivotTableId: created.pivotTable.id,
+      mode: "invalid",
+    })).toEqual({
+      ok: false,
+      code: "invalidCommand",
+    });
   });
 
   it("uses the containing table as the durable source", () => {

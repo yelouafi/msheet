@@ -2263,6 +2263,63 @@ test("creates a PivotTable and exposes its field list in a real browser", async 
       "A1",
     );
 
+    await setSelectValueByTestId(
+      view,
+      "pivot-grand-total-mode",
+      "off",
+    );
+    await waitForExpression(
+      view,
+      `(async () => {
+        const runtime = await import('/src/store/spreadsheet-runtime.ts');
+        const engine = runtime.getSpreadsheetRuntime().engine;
+        const pivotTable = Object.values(engine.getPivotTables())[0];
+        const state = pivotTable
+          ? engine.getPivotTableResultState(pivotTable.id)
+          : null;
+        return JSON.stringify({
+          end: state?.region.range.end ?? null,
+          mode: pivotTable?.definition.grandTotalMode ?? '',
+          total: pivotTable
+            ? engine.getCellData(pivotTable.sheetId, 3, 0)?.value ?? null
+            : null,
+        });
+      })()`,
+      JSON.stringify({
+        end: { row: 2, col: 2 },
+        mode: "off",
+        total: null,
+      }),
+    );
+    await setSelectValueByTestId(
+      view,
+      "pivot-grand-total-mode",
+      "rowsAndColumns",
+    );
+    await waitForExpression(
+      view,
+      `(async () => {
+        const runtime = await import('/src/store/spreadsheet-runtime.ts');
+        const engine = runtime.getSpreadsheetRuntime().engine;
+        const pivotTable = Object.values(engine.getPivotTables())[0];
+        const state = pivotTable
+          ? engine.getPivotTableResultState(pivotTable.id)
+          : null;
+        return JSON.stringify({
+          end: state?.region.range.end ?? null,
+          mode: pivotTable?.definition.grandTotalMode ?? '',
+          total: pivotTable
+            ? engine.getCellData(pivotTable.sheetId, 3, 0)?.value ?? null
+            : null,
+        });
+      })()`,
+      JSON.stringify({
+        end: { row: 3, col: 2 },
+        mode: "rowsAndColumns",
+        total: "Grand Total",
+      }),
+    );
+
     await view.click('[data-testid="pivot-table-field-header-anchor-0-0"]');
     await waitForExpression(
       view,

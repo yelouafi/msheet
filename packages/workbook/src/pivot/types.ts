@@ -46,6 +46,24 @@ export interface PivotMeasure {
 
 export type PivotSortDirection = "ascending" | "descending";
 
+export type PivotGrandTotalMode =
+  | "rowsAndColumns"
+  | "rowsOnly"
+  | "columnsOnly"
+  | "off";
+
+export const DEFAULT_PIVOT_GRAND_TOTAL_MODE: PivotGrandTotalMode =
+  "rowsAndColumns";
+
+export function isPivotGrandTotalMode(
+  value: unknown,
+): value is PivotGrandTotalMode {
+  return value === "rowsAndColumns"
+    || value === "rowsOnly"
+    || value === "columnsOnly"
+    || value === "off";
+}
+
 export type PivotSortBy =
   | {
       kind: "label";
@@ -145,6 +163,11 @@ export interface PivotDefinition {
   columnFieldIds: readonly PivotFieldId[];
   filters: readonly PivotFilter[];
   measures: readonly PivotMeasure[];
+  /**
+   * Optional only for backwards compatibility with persisted PivotTables.
+   * Missing values retain the historical rows-and-columns behavior.
+   */
+  grandTotalMode?: PivotGrandTotalMode;
   /**
    * Optional only for backwards compatibility with persisted pre-sorting
    * PivotTable definitions. Cloned and newly-authored definitions normalize

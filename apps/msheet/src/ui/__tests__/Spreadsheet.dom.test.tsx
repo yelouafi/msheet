@@ -9,6 +9,9 @@ import { ConditionalFormatPanel } from "../ConditionalFormatPanel";
 import { startEditing as startEditingFromUi } from "../spreadsheet-editor-actions";
 import { initializeSpreadsheetStore, resetSpreadsheetStore } from "../../store/spreadsheet-store";
 import { getSpreadsheetRuntime } from "../../store/spreadsheet-runtime";
+import {
+  getSpreadsheetSessionRuntimeBinding,
+} from "../../store/spreadsheet-session-runtime-binding";
 import { getSpreadsheetStoreDebugSnapshot } from "../../../tests/spreadsheet-store-debug";
 import {
   addConditionalFormatRule,
@@ -1969,6 +1972,74 @@ describe("Spreadsheet DOM interactions", () => {
         within(container).queryByTestId("pivot-table-field-list"),
       ).toBeNull();
       expect(getCellData(destinationSheet.id, 0, 0)).toBeUndefined();
+    });
+  });
+
+  it("controls PivotTable grand totals from the field panel with undo and redo", async () => {
+    const user = userEvent.setup();
+    resetSpreadsheetStore({
+      persistence: null,
+      rows: 20,
+      cols: 10,
+      displayLanguage: "en",
+    });
+    mockGridLayout();
+    const { container } = render(<Spreadsheet />);
+    let pivotTableId = "";
+    let destinationSheetId = "";
+
+    act(() => {
+      [
+        ["Region", "Units", "Sales"],
+        ["East", "2", "20"],
+        ["West", "3", "30"],
+      ].forEach((row, rowIndex) => {
+        row.forEach((value, colIndex) => {
+          setCellInput(rowIndex, colIndex, value);
+        });
+      });
+      setSelection({ row: 0, col: 0 }, { row: 2, col: 2 });
+      const created = getSpreadsheetSessionRuntimeBinding()
+        .session.pivotTables.createFromSelection();
+      if (!created.ok) throw new Error("Expected PivotTable creation");
+      pivotTableId = created.pivotTable.id;
+      destinationSheetId = created.pivotTable.sheetId;
+    });
+
+    const fieldList = await within(container).findByRole("complementary", {
+      name: "PivotTable fields",
+    });
+    const grandTotalMode = within(fieldList).getByRole("combobox", {
+      name: "Grand totals",
+    }) as HTMLSelectElement;
+    expect(grandTotalMode.value).toBe("rowsAndColumns");
+    expect(
+      unwrapCellValue(getCellData(destinationSheetId, 3, 0)?.value ?? null),
+    ).toBe("Grand Total");
+
+    await user.selectOptions(grandTotalMode, "off");
+    await waitFor(() => {
+      expect(
+        getSpreadsheetRuntime()
+          .engine.getPivotTable(pivotTableId)
+          ?.definition.grandTotalMode,
+      ).toBe("off");
+      expect(getCellData(destinationSheetId, 3, 0)).toBeUndefined();
+      expect(grandTotalMode.value).toBe("off");
+    });
+
+    act(() => undo());
+    await waitFor(() => {
+      expect(
+        unwrapCellValue(getCellData(destinationSheetId, 3, 0)?.value ?? null),
+      ).toBe("Grand Total");
+      expect(grandTotalMode.value).toBe("rowsAndColumns");
+    });
+
+    act(() => redo());
+    await waitFor(() => {
+      expect(getCellData(destinationSheetId, 3, 0)).toBeUndefined();
+      expect(grandTotalMode.value).toBe("off");
     });
   });
 

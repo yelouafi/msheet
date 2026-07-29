@@ -17,6 +17,7 @@ import type {
   PivotSemanticCoordinates,
   PivotSourceField,
 } from "./types";
+import { DEFAULT_PIVOT_GRAND_TOTAL_MODE } from "./types";
 import { clonePivotCellValue } from "./value";
 
 export type PivotTabularCellRole =
@@ -74,6 +75,12 @@ interface PivotDataColumn {
 export function computePivotTabularLayout(
   input: ComputePivotTabularLayoutInput,
 ): PivotTabularLayout {
+  const grandTotalMode = input.definition.grandTotalMode
+    ?? DEFAULT_PIVOT_GRAND_TOTAL_MODE;
+  const showRowGrandTotals = grandTotalMode === "rowsAndColumns"
+    || grandTotalMode === "rowsOnly";
+  const showColumnGrandTotals = grandTotalMode === "rowsAndColumns"
+    || grandTotalMode === "columnsOnly";
   const fieldById = new Map(input.fields.map((field) => [field.id, field]));
   const rowPaths = input.definition.rowFieldIds.length > 0
     ? flattenLeafPaths(input.result.rowTree)
@@ -85,13 +92,13 @@ export function computePivotTabularLayout(
   const headerRowCount = Math.max(1, input.definition.columnFieldIds.length + 1);
   const bodyRows = [
     ...rowPaths.map((path) => ({ path, isGrandTotal: false })),
-    ...(input.definition.rowFieldIds.length > 0
+    ...(input.definition.rowFieldIds.length > 0 && showColumnGrandTotals
       ? [{ path: [] as readonly PivotMemberReference[], isGrandTotal: true }]
       : []),
   ];
   const columnGroups = [
     ...columnPaths.map((path) => ({ path, isGrandTotal: false })),
-    ...(input.definition.columnFieldIds.length > 0
+    ...(input.definition.columnFieldIds.length > 0 && showRowGrandTotals
       ? [{ path: [] as readonly PivotMemberReference[], isGrandTotal: true }]
       : []),
   ];

@@ -88,6 +88,8 @@ export type {
   SpreadsheetPivotTableFieldCommandResult,
   SpreadsheetPivotTableFieldListReadModel,
   SpreadsheetPivotTableFieldReadModel,
+  SpreadsheetPivotTableGrandTotalOption,
+  SpreadsheetPivotTableGrandTotalsReadModel,
   SpreadsheetPivotTableInsertErrorCode,
   SpreadsheetPivotTableInsertFieldReadModel,
   SpreadsheetPivotTableInsertReadModel,

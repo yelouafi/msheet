@@ -218,6 +218,9 @@ export function clonePivotDefinition(
           : { ...filter }
     )),
     measures: definition.measures.map((measure) => ({ ...measure })),
+    ...(definition.grandTotalMode
+      ? { grandTotalMode: definition.grandTotalMode }
+      : {}),
     sort: (definition.sort ?? []).map((rule) => ({
       ...rule,
       by: { ...rule.by },

@@ -143,6 +143,11 @@ export type UiMessageKey =
   | "pivotTable.gridFieldMenuButton"
   | "pivotTable.gridFieldMenuTitle"
   | "pivotTable.availableFields"
+  | "pivotTable.grandTotals"
+  | "pivotTable.grandTotals.rowsAndColumns"
+  | "pivotTable.grandTotals.rowsOnly"
+  | "pivotTable.grandTotals.columnsOnly"
+  | "pivotTable.grandTotals.off"
   | "pivotTable.area.filters"
   | "pivotTable.area.columns"
   | "pivotTable.area.rows"
@@ -1029,6 +1034,11 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "pivotTable.gridFieldMenuButton": "Open PivotTable menu for {{label}}",
     "pivotTable.gridFieldMenuTitle": "Pivot field menu for {{label}}",
     "pivotTable.availableFields": "Available fields",
+    "pivotTable.grandTotals": "Grand totals",
+    "pivotTable.grandTotals.rowsAndColumns": "On for Rows and Columns",
+    "pivotTable.grandTotals.rowsOnly": "On for Rows Only",
+    "pivotTable.grandTotals.columnsOnly": "On for Columns Only",
+    "pivotTable.grandTotals.off": "Off for Rows and Columns",
     "pivotTable.area.filters": "Filters",
     "pivotTable.area.columns": "Columns",
     "pivotTable.area.rows": "Rows",
@@ -1912,6 +1922,11 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "pivotTable.gridFieldMenuButton": "Ouvrir le menu du tableau croisé dynamique pour {{label}}",
     "pivotTable.gridFieldMenuTitle": "Menu du champ croisé dynamique pour {{label}}",
     "pivotTable.availableFields": "Champs disponibles",
+    "pivotTable.grandTotals": "Totaux généraux",
+    "pivotTable.grandTotals.rowsAndColumns": "Activés pour les lignes et les colonnes",
+    "pivotTable.grandTotals.rowsOnly": "Activés pour les lignes uniquement",
+    "pivotTable.grandTotals.columnsOnly": "Activés pour les colonnes uniquement",
+    "pivotTable.grandTotals.off": "Désactivés pour les lignes et les colonnes",
     "pivotTable.area.filters": "Filtres",
     "pivotTable.area.columns": "Colonnes",
     "pivotTable.area.rows": "Lignes",
