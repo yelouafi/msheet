@@ -93,6 +93,8 @@ export type {
   SpreadsheetPivotTableInsertReadModel,
   SpreadsheetPivotTableLabelFilterReadModel,
   SpreadsheetPivotTableSessionApi,
+  SpreadsheetPivotTableValueFilterMeasureReadModel,
+  SpreadsheetPivotTableValueFilterReadModel,
 } from "./pivot-table-session";
 export type {
   SpreadsheetPivotTableFilterMemberReadModel,

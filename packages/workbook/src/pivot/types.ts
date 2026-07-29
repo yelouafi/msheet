@@ -1,4 +1,7 @@
-import type { NumericBackend } from "@msheet/core/numeric";
+import type {
+  NumericBackend,
+  NumericValue,
+} from "@msheet/core/numeric";
 import type { CellValue } from "@msheet/core/types";
 
 export type PivotFieldId = string;
@@ -84,7 +87,30 @@ export interface PivotLabelFilter {
   value: string;
 }
 
-export type PivotFilter = PivotItemFilter | PivotLabelFilter;
+export type PivotValueFilterOperator =
+  | "equals"
+  | "notEquals"
+  | "greaterThan"
+  | "greaterThanOrEqual"
+  | "lessThan"
+  | "lessThanOrEqual"
+  | "between"
+  | "notBetween";
+
+export interface PivotValueFilter {
+  id: PivotFilterId;
+  kind: "value";
+  fieldId: PivotFieldId;
+  measureId: PivotMeasureId;
+  operator: PivotValueFilterOperator;
+  value: NumericValue;
+  secondValue?: NumericValue;
+}
+
+export type PivotFilter =
+  | PivotItemFilter
+  | PivotLabelFilter
+  | PivotValueFilter;
 
 export interface PivotDefinition {
   rowFieldIds: readonly PivotFieldId[];

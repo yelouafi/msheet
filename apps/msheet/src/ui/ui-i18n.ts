@@ -181,6 +181,8 @@ export type UiMessageKey =
   | "pivotTable.sortBy"
   | "pivotTable.labelFilters"
   | "pivotTable.clearLabelFilter"
+  | "pivotTable.valueFilters"
+  | "pivotTable.clearFieldFilter"
   | "pivotTable.filterField"
   | "pivotTable.filterTitle"
   | "pivotTable.filterSearch"
@@ -204,6 +206,21 @@ export type UiMessageKey =
   | "pivotTable.labelFilter.endsWith"
   | "pivotTable.labelFilter.contains"
   | "pivotTable.labelFilter.doesNotContain"
+  | "pivotTable.valueFilterTitle"
+  | "pivotTable.valueFilterDescription"
+  | "pivotTable.valueFilterMeasure"
+  | "pivotTable.valueFilterOperator"
+  | "pivotTable.valueFilterValue"
+  | "pivotTable.valueFilterMinimum"
+  | "pivotTable.valueFilterMaximum"
+  | "pivotTable.valueFilter.equals"
+  | "pivotTable.valueFilter.notEquals"
+  | "pivotTable.valueFilter.greaterThan"
+  | "pivotTable.valueFilter.greaterThanOrEqual"
+  | "pivotTable.valueFilter.lessThan"
+  | "pivotTable.valueFilter.lessThanOrEqual"
+  | "pivotTable.valueFilter.between"
+  | "pivotTable.valueFilter.notBetween"
   | "pivotTable.commands"
   | "pivotTable.refresh"
   | "pivotTable.delete"
@@ -218,6 +235,7 @@ export type UiMessageKey =
   | "pivotTable.error.duplicatePlacement"
   | "pivotTable.error.invalidCaption"
   | "pivotTable.error.invalidLabelFilter"
+  | "pivotTable.error.invalidValueFilter"
   | "pivotTable.error.refreshFailed"
   | "pivotTable.error.moveFailed"
   | "pivotTable.error.invalidChangeSource"
@@ -1029,6 +1047,8 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "pivotTable.sortBy": "Sort by",
     "pivotTable.labelFilters": "Label Filters…",
     "pivotTable.clearLabelFilter": "Clear label filter",
+    "pivotTable.valueFilters": "Value Filters…",
+    "pivotTable.clearFieldFilter": "Clear Filter From “{{label}}”",
     "pivotTable.filterField": "Filter {{label}}",
     "pivotTable.filterTitle": "Filter {{label}}",
     "pivotTable.filterSearch": "Search {{label}} values",
@@ -1052,6 +1072,21 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "pivotTable.labelFilter.endsWith": "Ends with",
     "pivotTable.labelFilter.contains": "Contains",
     "pivotTable.labelFilter.doesNotContain": "Does not contain",
+    "pivotTable.valueFilterTitle": "Value filter for {{label}}",
+    "pivotTable.valueFilterDescription": "Show axis items whose aggregated value matches this condition.",
+    "pivotTable.valueFilterMeasure": "Value field",
+    "pivotTable.valueFilterOperator": "Condition",
+    "pivotTable.valueFilterValue": "Value",
+    "pivotTable.valueFilterMinimum": "Minimum",
+    "pivotTable.valueFilterMaximum": "Maximum",
+    "pivotTable.valueFilter.equals": "Equals",
+    "pivotTable.valueFilter.notEquals": "Does not equal",
+    "pivotTable.valueFilter.greaterThan": "Greater than",
+    "pivotTable.valueFilter.greaterThanOrEqual": "Greater than or equal to",
+    "pivotTable.valueFilter.lessThan": "Less than",
+    "pivotTable.valueFilter.lessThanOrEqual": "Less than or equal to",
+    "pivotTable.valueFilter.between": "Between",
+    "pivotTable.valueFilter.notBetween": "Not between",
     "pivotTable.commands": "PivotTable actions",
     "pivotTable.refresh": "Refresh",
     "pivotTable.delete": "Delete PivotTable",
@@ -1066,6 +1101,7 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "pivotTable.error.duplicatePlacement": "That field is already in the selected area.",
     "pivotTable.error.invalidCaption": "Enter a value-field name between 1 and 255 characters.",
     "pivotTable.error.invalidLabelFilter": "Enter label-filter text between 1 and 255 characters.",
+    "pivotTable.error.invalidValueFilter": "Enter valid numeric filter values. For ranges, the minimum cannot exceed the maximum.",
     "pivotTable.error.refreshFailed": "The PivotTable could not be refreshed. The previous report was kept.",
     "pivotTable.error.moveFailed": "The PivotTable cannot fit at that location. The previous report was kept.",
     "pivotTable.error.invalidChangeSource": "Choose a worksheet range with valid, unique headers and at least one data row.",
@@ -1874,6 +1910,8 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "pivotTable.sortBy": "Trier par",
     "pivotTable.labelFilters": "Filtres d’étiquette…",
     "pivotTable.clearLabelFilter": "Effacer le filtre d’étiquette",
+    "pivotTable.valueFilters": "Filtres de valeurs…",
+    "pivotTable.clearFieldFilter": "Effacer le filtre de « {{label}} »",
     "pivotTable.filterField": "Filtrer {{label}}",
     "pivotTable.filterTitle": "Filtrer {{label}}",
     "pivotTable.filterSearch": "Rechercher dans les valeurs de {{label}}",
@@ -1897,6 +1935,21 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "pivotTable.labelFilter.endsWith": "Se termine par",
     "pivotTable.labelFilter.contains": "Contient",
     "pivotTable.labelFilter.doesNotContain": "Ne contient pas",
+    "pivotTable.valueFilterTitle": "Filtre de valeurs pour {{label}}",
+    "pivotTable.valueFilterDescription": "Affichez les éléments de l’axe dont la valeur agrégée correspond à cette condition.",
+    "pivotTable.valueFilterMeasure": "Champ de valeurs",
+    "pivotTable.valueFilterOperator": "Condition",
+    "pivotTable.valueFilterValue": "Valeur",
+    "pivotTable.valueFilterMinimum": "Minimum",
+    "pivotTable.valueFilterMaximum": "Maximum",
+    "pivotTable.valueFilter.equals": "Est égal à",
+    "pivotTable.valueFilter.notEquals": "N’est pas égal à",
+    "pivotTable.valueFilter.greaterThan": "Est supérieur à",
+    "pivotTable.valueFilter.greaterThanOrEqual": "Est supérieur ou égal à",
+    "pivotTable.valueFilter.lessThan": "Est inférieur à",
+    "pivotTable.valueFilter.lessThanOrEqual": "Est inférieur ou égal à",
+    "pivotTable.valueFilter.between": "Est compris entre",
+    "pivotTable.valueFilter.notBetween": "N’est pas compris entre",
     "pivotTable.commands": "Actions du tableau croisé dynamique",
     "pivotTable.refresh": "Actualiser",
     "pivotTable.delete": "Supprimer le tableau croisé dynamique",
@@ -1911,6 +1964,7 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "pivotTable.error.duplicatePlacement": "Ce champ se trouve déjà dans la zone sélectionnée.",
     "pivotTable.error.invalidCaption": "Saisissez un nom de champ de valeurs comprenant entre 1 et 255 caractères.",
     "pivotTable.error.invalidLabelFilter": "Saisissez un texte de filtre d’étiquette comprenant entre 1 et 255 caractères.",
+    "pivotTable.error.invalidValueFilter": "Saisissez des valeurs numériques valides. Pour une plage, le minimum ne peut pas dépasser le maximum.",
     "pivotTable.error.refreshFailed": "Le tableau croisé dynamique n'a pas pu être actualisé. Le rapport précédent a été conservé.",
     "pivotTable.error.moveFailed": "Le tableau croisé dynamique ne peut pas tenir à cet emplacement. Le rapport précédent a été conservé.",
     "pivotTable.error.invalidChangeSource": "Choisissez une plage avec des en-têtes valides et uniques, et au moins une ligne de données.",

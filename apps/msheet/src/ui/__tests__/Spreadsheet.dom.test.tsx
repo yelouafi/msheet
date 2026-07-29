@@ -1364,7 +1364,7 @@ describe("Spreadsheet DOM interactions", () => {
     ).toBeTruthy();
     await user.click(
       within(gridFieldMenu).getByRole("button", {
-        name: "Clear label filter",
+        name: "Clear Filter From “Region”",
       }),
     );
     await waitFor(() => {
@@ -1380,6 +1380,82 @@ describe("Spreadsheet DOM interactions", () => {
       expect(
         within(document.body).queryByTestId("pivot-table-grid-field-menu"),
       ).toBeNull();
+    });
+
+    fireEvent.click(getGridRegionHeader());
+    gridFieldMenu = within(document.body).getByRole("dialog", {
+      name: "Pivot field menu for Region",
+    });
+    await user.click(
+      within(gridFieldMenu).getByRole("button", { name: "Value Filters…" }),
+    );
+    const valueFilterDialog = within(document.body).getByRole("dialog", {
+      name: "Value filter for Region",
+    });
+    await user.selectOptions(
+      within(valueFilterDialog).getByRole("combobox", {
+        name: "Value field",
+      }),
+      "pivot-source-1:measure:2",
+    );
+    await user.selectOptions(
+      within(valueFilterDialog).getByRole("combobox", { name: "Condition" }),
+      "greaterThan",
+    );
+    await user.type(
+      within(valueFilterDialog).getByRole("textbox", { name: "Value" }),
+      "25",
+    );
+    await user.click(
+      within(valueFilterDialog).getByTestId("pivot-table-value-filter-apply"),
+    );
+    await waitFor(() => {
+      expect(
+        getSpreadsheetRuntime()
+          .engine.getPivotTable("pivot-table-1")
+          ?.definition.filters,
+      ).toEqual([expect.objectContaining({
+        kind: "value",
+        fieldId: "pivot-source-1:field:1",
+        measureId: "pivot-source-1:measure:2",
+        operator: "greaterThan",
+      })]);
+      expect(
+        unwrapCellValue(getCellData(destinationSheet.id, 1, 0)?.value ?? null),
+      ).toBe("West");
+      expect(
+        unwrapCellValue(getCellData(destinationSheet.id, 2, 0)?.value ?? null),
+      ).toBe("Grand Total");
+      expect(getGridRegionHeader().dataset.filterActive).toBe("true");
+      expect(
+        within(document.body).queryByTestId(
+          "pivot-table-value-filter-dialog",
+        ),
+      ).toBeNull();
+    });
+
+    fireEvent.click(getGridRegionHeader());
+    gridFieldMenu = within(document.body).getByRole("dialog", {
+      name: "Pivot field menu for Region",
+    });
+    expect(
+      within(gridFieldMenu).getByText("Sum of Sales · Greater than 25"),
+    ).toBeTruthy();
+    await user.click(
+      within(gridFieldMenu).getByRole("button", {
+        name: "Clear Filter From “Region”",
+      }),
+    );
+    await waitFor(() => {
+      expect(
+        getSpreadsheetRuntime()
+          .engine.getPivotTable("pivot-table-1")
+          ?.definition.filters,
+      ).toEqual([]);
+      expect(
+        unwrapCellValue(getCellData(destinationSheet.id, 1, 0)?.value ?? null),
+      ).toBe("West");
+      expect(getGridRegionHeader().dataset.filterActive).toBe("false");
     });
 
     dragPivotField(

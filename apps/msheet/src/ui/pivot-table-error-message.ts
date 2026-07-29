@@ -17,6 +17,10 @@ export function getPivotTableCommandErrorMessage(
       return t("pivotTable.error.duplicatePlacement");
     case "invalidCaption":
       return t("pivotTable.error.invalidCaption");
+    case "invalidLabelFilter":
+      return t("pivotTable.error.invalidLabelFilter");
+    case "invalidValueFilter":
+      return t("pivotTable.error.invalidValueFilter");
     case "refreshFailed":
       return t("pivotTable.error.refreshFailed");
     case "invalidDestination":

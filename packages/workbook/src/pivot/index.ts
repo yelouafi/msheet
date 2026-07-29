@@ -65,6 +65,8 @@ export {
   type PivotItemFilterMode,
   type PivotLabelFilter,
   type PivotLabelFilterOperator,
+  type PivotValueFilter,
+  type PivotValueFilterOperator,
   type PivotMeasure,
   type PivotMeasureId,
   type PivotMemberId,

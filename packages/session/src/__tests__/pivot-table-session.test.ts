@@ -174,12 +174,20 @@ describe("PivotTableSessionFacet", () => {
       headers: [
         {
           axisField: {
+            isFiltered: false,
             labelFilter: {
               isActive: false,
               operator: "contains",
               value: "",
             },
             sortOptionId: "none",
+            valueFilter: {
+              isActive: false,
+              measureId: "pivot-source-1:measure:1",
+              operator: "greaterThan",
+              secondValue: "",
+              value: "",
+            },
           },
           coord: { row: 0, col: 0 },
           fieldId: "pivot-source-1:field:1",
@@ -1192,6 +1200,171 @@ describe("PivotTableSessionFacet", () => {
     model = session.pivotTables.getFieldListReadModel()!;
     expect(model.areas.columns).toEqual([]);
     expect(model.areas.filters).toHaveLength(1);
+  });
+
+  it("filters axis items by aggregated values through durable undoable commands", () => {
+    engine.setCellInput(sourceSheetId, 1, 0, "North");
+    engine.setCellInput(sourceSheetId, 1, 2, "10");
+    engine.setCellInput(sourceSheetId, 2, 0, "Northeast");
+    engine.setCellInput(sourceSheetId, 2, 2, "30");
+    engine.setCellInput(sourceSheetId, 3, 0, "South");
+    engine.setCellInput(sourceSheetId, 3, 1, "4");
+    engine.setCellInput(sourceSheetId, 3, 2, "100");
+    session.selection.setRange({ row: 0, col: 0 }, { row: 3, col: 2 });
+
+    const created = session.pivotTables.createFromSelection();
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+    const destinationSheetId = created.pivotTable.sheetId;
+
+    let model = session.pivotTables.getFieldListReadModel()!;
+    let region = model.areas.rows[0]!;
+    const salesMeasure = region.valueFilter!.measures.find(
+      (measure) => measure.label === "Sum of Sales",
+    )!;
+    expect(region.valueFilter).toMatchObject({
+      isActive: false,
+      operator: "greaterThan",
+      secondValue: "",
+      value: "",
+      applyCommand: {
+        kind: "setPivotTableFieldValueFilter",
+        fieldId: region.fieldId,
+      },
+      clearCommand: {
+        kind: "clearPivotTableFieldValueFilter",
+        fieldId: region.fieldId,
+      },
+    });
+
+    expect(session.pivotTables.dispatchFieldCommand({
+      ...region.valueFilter!.applyCommand,
+      measureId: salesMeasure.id,
+      operator: "greaterThan",
+      value: "25",
+    })).toMatchObject({ ok: true, changed: true });
+    const storedFilter = engine.getPivotTable(
+      created.pivotTable.id,
+    )?.definition.filters.find((filter) => filter.kind === "value");
+    expect(storedFilter).toMatchObject({
+      kind: "value",
+      fieldId: region.fieldId,
+      measureId: salesMeasure.id,
+      operator: "greaterThan",
+    });
+    if (!storedFilter || storedFilter.kind !== "value") return;
+    expect(numericToApproxNumber(storedFilter.value)).toBe(25);
+    expect(cellValue(engine, destinationSheetId, 1, 0)).toBe("Northeast");
+    expect(cellValue(engine, destinationSheetId, 2, 0)).toBe("South");
+    expect(cellValue(engine, destinationSheetId, 3, 0)).toBe("Grand Total");
+    expect(cellValue(engine, destinationSheetId, 3, 2)).toBe(130);
+
+    model = session.pivotTables.getFieldListReadModel()!;
+    region = model.areas.rows[0]!;
+    expect(region.valueFilter).toMatchObject({
+      isActive: true,
+      measureId: salesMeasure.id,
+      operator: "greaterThan",
+      value: "25",
+    });
+    expect(
+      session.pivotTables.getGridOverlayReadModel()?.headers[0]?.axisField,
+    ).toMatchObject({
+      isFiltered: true,
+      valueFilter: {
+        isActive: true,
+        measureId: salesMeasure.id,
+        operator: "greaterThan",
+        value: "25",
+      },
+    });
+
+    const undoCount = session.getState().undoStack.length;
+    expect(session.pivotTables.dispatchFieldCommand({
+      ...region.valueFilter!.applyCommand,
+      value: "25.0",
+    })).toMatchObject({ ok: true, changed: false });
+    expect(session.getState().undoStack).toHaveLength(undoCount);
+
+    session.undo();
+    expect(cellValue(engine, destinationSheetId, 1, 0)).toBe("North");
+    expect(cellValue(engine, destinationSheetId, 3, 0)).toBe("South");
+    session.redo();
+    expect(cellValue(engine, destinationSheetId, 1, 0)).toBe("Northeast");
+
+    model = session.pivotTables.getFieldListReadModel()!;
+    region = model.areas.rows[0]!;
+    expect(session.pivotTables.dispatchFieldCommand({
+      ...region.labelFilter!.applyCommand,
+      operator: "contains",
+      value: "th",
+    })).toMatchObject({ ok: true, changed: true });
+    model = session.pivotTables.getFieldListReadModel()!;
+    region = model.areas.rows[0]!;
+    expect(region.isFiltered).toBe(true);
+    expect(region.labelFilter?.isActive).toBe(true);
+    expect(region.valueFilter?.isActive).toBe(true);
+    expect(session.pivotTables.dispatchFieldCommand(
+      region.clearFiltersCommand!,
+    )).toMatchObject({ ok: true, changed: true });
+    expect(engine.getPivotTable(created.pivotTable.id)?.definition.filters)
+      .toEqual([]);
+
+    expect(session.pivotTables.dispatchFieldCommand({
+      ...region.valueFilter!.applyCommand,
+      measureId: salesMeasure.id,
+      value: "not a number",
+    })).toEqual({ ok: false, code: "invalidValueFilter" });
+    expect(session.pivotTables.dispatchFieldCommand({
+      ...region.valueFilter!.applyCommand,
+      measureId: "missing",
+      value: "25",
+    })).toEqual({ ok: false, code: "invalidValueFilter" });
+    expect(session.pivotTables.dispatchFieldCommand({
+      ...region.valueFilter!.applyCommand,
+      measureId: salesMeasure.id,
+      operator: "between",
+      value: "100",
+      secondValue: "25",
+    })).toEqual({ ok: false, code: "invalidValueFilter" });
+  });
+
+  it("retains value filters across axes and prunes them with their measure", () => {
+    const created = session.pivotTables.createFromSelection();
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+
+    let model = session.pivotTables.getFieldListReadModel()!;
+    let region = model.areas.rows[0]!;
+    const salesMeasureId = region.valueFilter!.measures.find(
+      (measure) => measure.label === "Sum of Sales",
+    )!.id;
+    expect(session.pivotTables.dispatchFieldCommand({
+      ...region.valueFilter!.applyCommand,
+      measureId: salesMeasureId,
+      operator: "greaterThanOrEqual",
+      value: "20",
+    })).toMatchObject({ ok: true, changed: true });
+
+    expect(session.pivotTables.dispatchFieldCommand(
+      region.moveCommands.find((option) => option.area === "columns")!.command,
+    )).toMatchObject({ ok: true, changed: true });
+    model = session.pivotTables.getFieldListReadModel()!;
+    const regionColumn = model.areas.columns[0]!;
+    expect(regionColumn.valueFilter).toMatchObject({
+      isActive: true,
+      measureId: salesMeasureId,
+      operator: "greaterThanOrEqual",
+      value: "20",
+    });
+
+    const salesMeasure = model.areas.values.find(
+      (item) => item.label === "Sum of Sales",
+    )!;
+    expect(session.pivotTables.dispatchFieldCommand(salesMeasure.removeCommand))
+      .toMatchObject({ ok: true, changed: true });
+    expect(engine.getPivotTable(created.pivotTable.id)?.definition.filters)
+      .toEqual([]);
   });
 
   it("removes sort rules whose axis field or selected measure is removed", () => {

@@ -13,6 +13,7 @@ import {
 import { PivotTableFilterMenu } from "./PivotTableFilterMenu";
 import { PivotTableGridFieldMenu } from "./PivotTableGridFieldMenu";
 import { PivotTableLabelFilterDialog } from "./PivotTableLabelFilterDialog";
+import { PivotTableValueFilterDialog } from "./PivotTableValueFilterDialog";
 import type { GridPivotTableOverlayViewModel } from "./spreadsheet-ui-renderer";
 import { usePivotTableGridModel } from "./use-pivot-table-grid-model";
 import { useUiStrings } from "./ui-i18n";
@@ -33,11 +34,14 @@ export const PivotTableGridOverlay = memo(function PivotTableGridOverlay({
   } | null>(null);
   const [labelFilterAnchorId, setLabelFilterAnchorId] =
     useState<string | null>(null);
+  const [valueFilterAnchorId, setValueFilterAnchorId] =
+    useState<string | null>(null);
 
   useEffect(() => {
     setFilterAnchorRect(null);
     setFieldMenuTarget(null);
     setLabelFilterAnchorId(null);
+    setValueFilterAnchorId(null);
   }, [model.pivotTableId]);
 
   const pivotTableId = model.pivotTableId;
@@ -54,6 +58,14 @@ export const PivotTableGridOverlay = memo(function PivotTableGridOverlay({
     ? model.fieldHeaderAnchors.find(
         (anchor) => (
           anchor.id === labelFilterAnchorId
+          && Boolean(anchor.axisField)
+        ),
+      ) ?? null
+    : null;
+  const valueFilterAnchor = valueFilterAnchorId
+    ? model.fieldHeaderAnchors.find(
+        (anchor) => (
+          anchor.id === valueFilterAnchorId
           && Boolean(anchor.axisField)
         ),
       ) ?? null
@@ -250,6 +262,11 @@ export const PivotTableGridOverlay = memo(function PivotTableGridOverlay({
           onCommand={(command) => actions.dispatchFieldCommand(command)}
           onOpenLabelFilter={() => {
             setLabelFilterAnchorId(fieldMenuAnchor.id);
+            setValueFilterAnchorId(null);
+          }}
+          onOpenValueFilter={() => {
+            setValueFilterAnchorId(fieldMenuAnchor.id);
+            setLabelFilterAnchorId(null);
           }}
         />
       ) : null}
@@ -260,6 +277,18 @@ export const PivotTableGridOverlay = memo(function PivotTableGridOverlay({
               fieldLabel={labelFilterAnchor.label}
               labelFilter={labelFilterAnchor.axisField.labelFilter}
               onClose={() => setLabelFilterAnchorId(null)}
+              onCommand={(command) => actions.dispatchFieldCommand(command)}
+            />,
+            document.body,
+          )
+        : null}
+
+      {valueFilterAnchor?.axisField
+        ? createPortal(
+            <PivotTableValueFilterDialog
+              fieldLabel={valueFilterAnchor.label}
+              valueFilter={valueFilterAnchor.axisField.valueFilter}
+              onClose={() => setValueFilterAnchorId(null)}
               onCommand={(command) => actions.dispatchFieldCommand(command)}
             />,
             document.body,

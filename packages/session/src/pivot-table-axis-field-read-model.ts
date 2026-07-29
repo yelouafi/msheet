@@ -1,24 +1,35 @@
+import type { NumericBackend } from "@msheet/core/numeric";
 import type {
   PivotDefinition,
   PivotLabelFilter,
   PivotSortRule,
+  PivotValueFilter,
   SpreadsheetPivotTable,
 } from "@msheet/workbook";
 import type {
+  SpreadsheetPivotTableFieldCommand,
   SpreadsheetPivotTableLabelFilterReadModel,
   SpreadsheetPivotTableSortCommandOption,
+  SpreadsheetPivotTableValueFilterReadModel,
 } from "./pivot-table-session";
 
 export interface SpreadsheetPivotTableAxisFieldReadModel {
+  clearFiltersCommand: Extract<
+    SpreadsheetPivotTableFieldCommand,
+    { kind: "clearPivotTableFieldFilters" }
+  >;
+  isFiltered: boolean;
   labelFilter: SpreadsheetPivotTableLabelFilterReadModel;
   sortOptionId: string;
   sortOptions: readonly SpreadsheetPivotTableSortCommandOption[];
+  valueFilter: SpreadsheetPivotTableValueFilterReadModel;
 }
 
 export function createPivotTableAxisFieldReadModel(
   pivotTable: SpreadsheetPivotTable,
   definition: PivotDefinition,
   fieldId: string,
+  numericBackend: NumericBackend,
 ): SpreadsheetPivotTableAxisFieldReadModel {
   const currentRule = (definition.sort ?? []).find(
     (rule) => rule.fieldId === fieldId,
@@ -74,8 +85,26 @@ export function createPivotTableAxisFieldReadModel(
   )) as PivotLabelFilter | undefined;
   const operator = filter?.operator ?? "contains";
   const value = filter?.value ?? "";
+  const valueFilter = definition.filters.find((candidate) => (
+    candidate.kind === "value" && candidate.fieldId === fieldId
+  )) as PivotValueFilter | undefined;
+  const valueFilterOperator = valueFilter?.operator ?? "greaterThan";
+  const valueFilterMeasureId =
+    valueFilter?.measureId ?? definition.measures[0]?.id ?? "";
+  const valueFilterValue = valueFilter
+    ? numericBackend.toCanonicalString(valueFilter.value)
+    : "";
+  const valueFilterSecondValue = valueFilter?.secondValue
+    ? numericBackend.toCanonicalString(valueFilter.secondValue)
+    : "";
 
   return {
+    clearFiltersCommand: {
+      kind: "clearPivotTableFieldFilters",
+      pivotTableId: pivotTable.id,
+      fieldId,
+    },
+    isFiltered: Boolean(filter || valueFilter),
     labelFilter: {
       isActive: Boolean(filter),
       operator,
@@ -89,6 +118,34 @@ export function createPivotTableAxisFieldReadModel(
       },
       clearCommand: {
         kind: "clearPivotTableFieldLabelFilter",
+        pivotTableId: pivotTable.id,
+        fieldId,
+      },
+    },
+    valueFilter: {
+      isActive: Boolean(valueFilter),
+      measureId: valueFilterMeasureId,
+      measures: definition.measures.map((measure) => ({
+        id: measure.id,
+        label: measure.caption,
+      })),
+      operator: valueFilterOperator,
+      value: valueFilterValue,
+      secondValue: valueFilterSecondValue,
+      applyCommand: {
+        kind: "setPivotTableFieldValueFilter",
+        pivotTableId: pivotTable.id,
+        fieldId,
+        measureId: valueFilterMeasureId,
+        operator: valueFilterOperator,
+        value: valueFilterValue,
+        ...(valueFilterOperator === "between"
+          || valueFilterOperator === "notBetween"
+          ? { secondValue: valueFilterSecondValue }
+          : {}),
+      },
+      clearCommand: {
+        kind: "clearPivotTableFieldValueFilter",
         pivotTableId: pivotTable.id,
         fieldId,
       },

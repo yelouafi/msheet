@@ -182,6 +182,7 @@ export function createPivotTableGridOverlayReadModel(
                   pivotTable,
                   pivotTable.definition,
                   cell.fieldId,
+                  engine.getNumericBackend(),
                 ),
               }
             : {}

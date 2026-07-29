@@ -648,6 +648,14 @@ Implemented in Slice 3B.1 on 2026-07-29:
 - Reflected active label filters and ascending or descending sorts in the header button icon and exposed the state through accessible menu semantics.
 - Added focused session, renderer, DOM, and Bun.WebView coverage for the direct grid workflow.
 
+Implemented in Slice 3C on 2026-07-29:
+
+- Added durable per-axis-field value filters for Equals, Does Not Equal, Greater Than, Greater Than or Equal To, Less Than, Less Than or Equal To, Between, and Not Between against a selected measure.
+- Evaluated value filters after source aggregation within each field’s semantic parent scope, then applied value sorting to the surviving members and recomputed displayed subtotals and grand totals from visible intersections.
+- Added session-owned apply, clear, and common field-filter command descriptors with locale-aware numeric parsing, validation, no-op suppression, undo/redo, persistence, axis-move retention, and cleanup when the referenced field or measure is removed.
+- Extended the grid header-cell menu with an Excel-style Value Filters dialog, active-condition summary, shared filtered icon, and “Clear Filter From” command covering both label and value filters.
+- Added focused workbook, persistence, session, renderer, DOM, and Bun.WebView coverage for all comparison operators, nested scopes, row/column intersections, selected measures, totals, history, pruning, and the direct grid workflow.
+
 Item-selection filters, report-filter placement, search, select-all behavior, and direct grid filter invocation were completed in Milestone 2 Slices 2C, 2I, 2J, and 2K; Milestone 3 carries those deliverables forward rather than reimplementing them.
 
 Add the filtering, sorting, totals, and layout controls needed for ordinary PivotTable work.

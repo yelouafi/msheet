@@ -55,6 +55,12 @@ describe("PivotTable overlay view model", () => {
         }],
         headers: [{
           axisField: {
+            clearFiltersCommand: {
+              fieldId: "field-region",
+              kind: "clearPivotTableFieldFilters",
+              pivotTableId: "pivot-1",
+            },
+            isFiltered: true,
             labelFilter: {
               applyCommand: {
                 fieldId: "field-region",
@@ -71,6 +77,30 @@ describe("PivotTable overlay view model", () => {
               isActive: true,
               operator: "contains",
               value: "e",
+            },
+            valueFilter: {
+              applyCommand: {
+                fieldId: "field-region",
+                kind: "setPivotTableFieldValueFilter",
+                measureId: "measure-sales",
+                operator: "greaterThan",
+                pivotTableId: "pivot-1",
+                value: "",
+              },
+              clearCommand: {
+                fieldId: "field-region",
+                kind: "clearPivotTableFieldValueFilter",
+                pivotTableId: "pivot-1",
+              },
+              isActive: false,
+              measureId: "measure-sales",
+              measures: [{
+                id: "measure-sales",
+                label: "Sum of Sales",
+              }],
+              operator: "greaterThan",
+              secondValue: "",
+              value: "",
             },
             sortOptionId: "label:descending",
             sortOptions: [{

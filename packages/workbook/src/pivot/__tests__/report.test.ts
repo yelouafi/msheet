@@ -1297,6 +1297,68 @@ describe("durable PivotTable lifecycle", () => {
       .toBe(10);
   });
 
+  it("persists value filters and reapplies them while rebuilding results", () => {
+    let persistedState: PersistedState | null = null;
+    const persistence = {
+      load: (): PersistedState | null => (
+        persistedState
+          ? JSON.parse(JSON.stringify(persistedState)) as PersistedState
+          : null
+      ),
+      save: (state: PersistedState): void => {
+        persistedState = JSON.parse(JSON.stringify(state)) as PersistedState;
+      },
+    };
+    const engine = createWorkbook(persistence);
+    const sheetId = firstSheetId(engine);
+    setSalesSource(engine, sheetId);
+    addSalesSource(engine, sheetId);
+    const definition: PivotDefinition = {
+      ...salesDefinition(),
+      filters: [{
+        id: "region-sales-over-15",
+        kind: "value",
+        fieldId: regionFieldId,
+        measureId: "sales-sum",
+        operator: "greaterThan",
+        value: engine.getNumericBackend().fromNumber(15),
+      }],
+    };
+    const created = engine.createPivotTable({
+      name: "Value Filtered Sales",
+      sourceId,
+      ...destination(sheetId),
+      definition,
+    });
+    if (!created.ok) throw new Error("Expected PivotTable creation to succeed");
+
+    expect(persistence.load()?.pivotTables?.[created.pivotTable.id]?.definition)
+      .toMatchObject({
+        filters: [{
+          id: "region-sales-over-15",
+          kind: "value",
+          fieldId: regionFieldId,
+          measureId: "sales-sum",
+          operator: "greaterThan",
+          value: { kind: "number", value: 15 },
+        }],
+      });
+
+    const restored = createWorkbook(persistence);
+    expect(restored.getPivotTable("Value Filtered Sales")?.definition.filters)
+      .toEqual(definition.filters);
+    expect(
+      restored
+        .getPivotTableResultState("Value Filtered Sales")
+        ?.result?.rowTree.map((member) => member.value),
+    ).toEqual(["South"]);
+    expect(
+      grandTotal(
+        restored.getPivotTableResultState("Value Filtered Sales"),
+      ),
+    ).toBe(20);
+  });
+
   it("includes pivot definitions in document snapshots and rebuilds results on restore", () => {
     const engine = createWorkbook();
     const sheetId = firstSheetId(engine);

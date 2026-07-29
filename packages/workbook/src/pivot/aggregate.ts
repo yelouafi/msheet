@@ -26,6 +26,8 @@ import {
   type PivotSortDirection,
   type PivotSortRule,
   type PivotSourceField,
+  type PivotValueFilter,
+  type PivotValueFilterOperator,
 } from "./types";
 
 interface MutablePivotMemberNode {
@@ -92,26 +94,49 @@ ReadonlySet<PivotLabelFilterOperator> = new Set([
   "contains",
   "doesNotContain",
 ]);
+const SUPPORTED_VALUE_FILTER_OPERATORS:
+ReadonlySet<PivotValueFilterOperator> = new Set([
+  "equals",
+  "notEquals",
+  "greaterThan",
+  "greaterThanOrEqual",
+  "lessThan",
+  "lessThanOrEqual",
+  "between",
+  "notBetween",
+]);
 
 export function computePivotResult(input: ComputePivotResultInput): PivotResult {
-  validateDefinition(input.fields, input.definition);
-
   const numericBackend = input.numericBackend ?? numberBackend;
-  const filters = compilePivotFilters(
+  validateDefinition(input.fields, input.definition, numericBackend);
+  const recordFilters = compilePivotRecordFilters(
     input.definition.filters,
     numericBackend,
     input.locale,
   );
+  const valueFilters = input.definition.filters.filter(
+    (filter): filter is PivotValueFilter => filter.kind === "value",
+  );
   const sortRuleByFieldId = new Map(
     (input.definition.sort ?? []).map((rule) => [rule.fieldId, rule]),
   );
-  const valueSortMeasureIdByFieldId = new Map(
-    [...sortRuleByFieldId.values()].flatMap((rule) => (
-      rule.by.kind === "value"
-        ? [[rule.fieldId, rule.by.measureId] as const]
-        : []
-    )),
-  );
+  const valueDependentMeasureIdsByFieldId =
+    new Map<string, Set<string>>();
+  for (const rule of sortRuleByFieldId.values()) {
+    if (rule.by.kind !== "value") continue;
+    addValueDependentMeasureId(
+      valueDependentMeasureIdsByFieldId,
+      rule.fieldId,
+      rule.by.measureId,
+    );
+  }
+  for (const filter of valueFilters) {
+    addValueDependentMeasureId(
+      valueDependentMeasureIdsByFieldId,
+      filter.fieldId,
+      filter.measureId,
+    );
+  }
   const rowTreeBuilder = createAxisTreeBuilder();
   const columnTreeBuilder = createAxisTreeBuilder();
   const accumulators = new Map<string, PivotAccumulator>();
@@ -120,7 +145,14 @@ export function computePivotResult(input: ComputePivotResultInput): PivotResult 
   let includedRecordCount = 0;
 
   for (const record of input.records) {
-    if (!recordMatchesFilters(record, filters, numericBackend, input.locale)) {
+    if (
+      !recordMatchesFilters(
+        record,
+        recordFilters,
+        numericBackend,
+        input.locale,
+      )
+    ) {
       continue;
     }
     includedRecordCount += 1;
@@ -160,12 +192,14 @@ export function computePivotResult(input: ComputePivotResultInput): PivotResult 
         }
       }
 
-      if (valueSortMeasureIdByFieldId.size > 0) {
+      if (valueDependentMeasureIdsByFieldId.size > 0) {
         for (const rowPrefix of getProperPathPrefixes(rowPath)) {
           const fieldId = rowPrefix[rowPrefix.length - 1]?.fieldId;
           if (
             !fieldId
-            || valueSortMeasureIdByFieldId.get(fieldId) !== measure.id
+            || !valueDependentMeasureIdsByFieldId
+              .get(fieldId)
+              ?.has(measure.id)
           ) {
             continue;
           }
@@ -182,7 +216,9 @@ export function computePivotResult(input: ComputePivotResultInput): PivotResult 
           const fieldId = columnPrefix[columnPrefix.length - 1]?.fieldId;
           if (
             !fieldId
-            || valueSortMeasureIdByFieldId.get(fieldId) !== measure.id
+            || !valueDependentMeasureIdsByFieldId
+              .get(fieldId)
+              ?.has(measure.id)
           ) {
             continue;
           }
@@ -199,10 +235,34 @@ export function computePivotResult(input: ComputePivotResultInput): PivotResult 
     }
   }
 
-  if (sortRuleByFieldId.size > 0) {
-    const measureById = new Map(
-      input.definition.measures.map((measure) => [measure.id, measure]),
+  const measureById = new Map(
+    input.definition.measures.map((measure) => [measure.id, measure]),
+  );
+  if (valueFilters.length > 0) {
+    const valueFilterByFieldId = new Map(
+      valueFilters.map((filter) => [filter.fieldId, filter]),
     );
+    filterPivotAxisTree(
+      rowTreeBuilder.roots,
+      EMPTY_MEMBER_PATH,
+      "row",
+      valueFilterByFieldId,
+      measureById,
+      accumulators,
+      numericBackend,
+    );
+    filterPivotAxisTree(
+      columnTreeBuilder.roots,
+      EMPTY_MEMBER_PATH,
+      "column",
+      valueFilterByFieldId,
+      measureById,
+      accumulators,
+      numericBackend,
+    );
+  }
+
+  if (sortRuleByFieldId.size > 0) {
     const collator = new Intl.Collator(input.locale, {
       numeric: true,
       sensitivity: "base",
@@ -235,6 +295,23 @@ export function computePivotResult(input: ComputePivotResultInput): PivotResult 
   const orderedColumnPaths = hasColumnFields
     ? flattenMutableLeafPaths(columnTreeBuilder.roots)
     : [EMPTY_MEMBER_PATH];
+  const resultAccumulators = valueFilters.length > 0
+    ? createVisibleResultAccumulators(
+        accumulators,
+        orderedRowPaths,
+        orderedColumnPaths,
+        input.definition.measures,
+        hasRowFields,
+        hasColumnFields,
+        numericBackend,
+      )
+    : accumulators;
+  const visibleIncludedRecordCount = valueFilters.length > 0
+    ? getVisibleIncludedRecordCount(
+        resultAccumulators,
+        input.definition.measures[0],
+      )
+    : includedRecordCount;
   const cells: PivotResultCell[] = [];
   const baseRole: PivotResultValueRole = hasRowFields || hasColumnFields
     ? "value"
@@ -244,7 +321,7 @@ export function computePivotResult(input: ComputePivotResultInput): PivotResult 
     for (const columnPath of orderedColumnPaths) {
       appendResultCells(
         cells,
-        accumulators,
+        resultAccumulators,
         rowPath,
         columnPath,
         input.definition.measures,
@@ -258,7 +335,7 @@ export function computePivotResult(input: ComputePivotResultInput): PivotResult 
     for (const rowPath of orderedRowPaths) {
       appendResultCells(
         cells,
-        accumulators,
+        resultAccumulators,
         rowPath,
         EMPTY_MEMBER_PATH,
         input.definition.measures,
@@ -272,7 +349,7 @@ export function computePivotResult(input: ComputePivotResultInput): PivotResult 
     for (const columnPath of orderedColumnPaths) {
       appendResultCells(
         cells,
-        accumulators,
+        resultAccumulators,
         EMPTY_MEMBER_PATH,
         columnPath,
         input.definition.measures,
@@ -285,7 +362,7 @@ export function computePivotResult(input: ComputePivotResultInput): PivotResult 
   if (hasRowFields || hasColumnFields) {
     appendResultCells(
       cells,
-      accumulators,
+      resultAccumulators,
       EMPTY_MEMBER_PATH,
       EMPTY_MEMBER_PATH,
       input.definition.measures,
@@ -300,13 +377,14 @@ export function computePivotResult(input: ComputePivotResultInput): PivotResult 
     measures: input.definition.measures.map((measure) => ({ ...measure })),
     cells,
     sourceRecordCount: input.records.length,
-    includedRecordCount,
+    includedRecordCount: visibleIncludedRecordCount,
   };
 }
 
 function validateDefinition(
   fields: readonly PivotSourceField[],
   definition: PivotDefinition,
+  numericBackend: NumericBackend,
 ): void {
   const fieldIds = new Set<PivotFieldId>();
   for (const field of fields) {
@@ -342,61 +420,6 @@ function validateDefinition(
     axisFieldIds.add(fieldId);
   }
 
-  const filterIds = new Set<string>();
-  const labelFilterFieldIds = new Set<string>();
-  for (const filter of definition.filters) {
-    if (filter.id.length === 0) {
-      throw new PivotComputationError(
-        "invalidDefinition",
-        "Pivot filter ids must not be empty.",
-      );
-    }
-    if (filterIds.has(filter.id)) {
-      throw new PivotComputationError(
-        "duplicateFilter",
-        `Pivot filter id "${filter.id}" is duplicated.`,
-      );
-    }
-    filterIds.add(filter.id);
-
-    if (!fieldIds.has(filter.fieldId)) {
-      throw new PivotComputationError(
-        "unknownField",
-        `Pivot filter field "${filter.fieldId}" does not exist in the source schema.`,
-      );
-    }
-    if (filter.kind === "items") {
-      if (filter.mode === "include" || filter.mode === "exclude") continue;
-      throw new PivotComputationError(
-        "unsupportedFilter",
-        `Pivot filter "${filter.id}" has an unsupported filter definition.`,
-      );
-    }
-    if (!axisFieldIds.has(filter.fieldId)) {
-      throw new PivotComputationError(
-        "unknownField",
-        `Pivot label filter field "${filter.fieldId}" is not placed on an axis.`,
-      );
-    }
-    if (labelFilterFieldIds.has(filter.fieldId)) {
-      throw new PivotComputationError(
-        "duplicateFilter",
-        `Pivot label filter field "${filter.fieldId}" is used more than once.`,
-      );
-    }
-    labelFilterFieldIds.add(filter.fieldId);
-    if (
-      !SUPPORTED_LABEL_FILTER_OPERATORS.has(filter.operator)
-      || typeof filter.value !== "string"
-      || filter.value.trim().length === 0
-    ) {
-      throw new PivotComputationError(
-        "unsupportedFilter",
-        `Pivot filter "${filter.id}" has an unsupported filter definition.`,
-      );
-    }
-  }
-
   if (definition.measures.length === 0) {
     throw new PivotComputationError(
       "missingMeasure",
@@ -430,6 +453,98 @@ function validateDefinition(
       throw new PivotComputationError(
         "unsupportedAggregation",
         `Pivot aggregation "${measure.summarizeBy}" is not supported.`,
+      );
+    }
+  }
+
+  const filterIds = new Set<string>();
+  const labelFilterFieldIds = new Set<string>();
+  const valueFilterFieldIds = new Set<string>();
+  for (const filter of definition.filters) {
+    if (filter.id.length === 0) {
+      throw new PivotComputationError(
+        "invalidDefinition",
+        "Pivot filter ids must not be empty.",
+      );
+    }
+    if (filterIds.has(filter.id)) {
+      throw new PivotComputationError(
+        "duplicateFilter",
+        `Pivot filter id "${filter.id}" is duplicated.`,
+      );
+    }
+    filterIds.add(filter.id);
+
+    if (!fieldIds.has(filter.fieldId)) {
+      throw new PivotComputationError(
+        "unknownField",
+        `Pivot filter field "${filter.fieldId}" does not exist in the source schema.`,
+      );
+    }
+    if (filter.kind === "items") {
+      if (filter.mode === "include" || filter.mode === "exclude") continue;
+      throw new PivotComputationError(
+        "unsupportedFilter",
+        `Pivot filter "${filter.id}" has an unsupported filter definition.`,
+      );
+    }
+    if (!axisFieldIds.has(filter.fieldId)) {
+      throw new PivotComputationError(
+        "unknownField",
+        `Pivot ${filter.kind} filter field "${filter.fieldId}" is not placed on an axis.`,
+      );
+    }
+    if (filter.kind === "label") {
+      if (labelFilterFieldIds.has(filter.fieldId)) {
+        throw new PivotComputationError(
+          "duplicateFilter",
+          `Pivot label filter field "${filter.fieldId}" is used more than once.`,
+        );
+      }
+      labelFilterFieldIds.add(filter.fieldId);
+      if (
+        !SUPPORTED_LABEL_FILTER_OPERATORS.has(filter.operator)
+        || typeof filter.value !== "string"
+        || filter.value.trim().length === 0
+      ) {
+        throw new PivotComputationError(
+          "unsupportedFilter",
+          `Pivot filter "${filter.id}" has an unsupported filter definition.`,
+        );
+      }
+      continue;
+    }
+
+    if (valueFilterFieldIds.has(filter.fieldId)) {
+      throw new PivotComputationError(
+        "duplicateFilter",
+        `Pivot value filter field "${filter.fieldId}" is used more than once.`,
+      );
+    }
+    valueFilterFieldIds.add(filter.fieldId);
+    const requiresSecondValue = filter.operator === "between"
+      || filter.operator === "notBetween";
+    if (
+      !SUPPORTED_VALUE_FILTER_OPERATORS.has(filter.operator)
+      || !measureIds.has(filter.measureId)
+      || !isNumericValue(filter.value)
+      || (
+        requiresSecondValue
+          ? (
+              !isNumericValue(filter.secondValue)
+              || numericBackend.compare(
+                filter.value,
+                filter.secondValue,
+              ) > 0
+            )
+          : filter.secondValue !== undefined
+      )
+    ) {
+      throw new PivotComputationError(
+        !measureIds.has(filter.measureId)
+          ? "unknownMeasure"
+          : "unsupportedFilter",
+        `Pivot filter "${filter.id}" has an unsupported filter definition.`,
       );
     }
   }
@@ -475,28 +590,29 @@ function validateDefinition(
   }
 }
 
-function compilePivotFilters(
+function compilePivotRecordFilters(
   filters: readonly PivotFilter[],
   numericBackend: NumericBackend,
   locale?: string,
 ): readonly CompiledPivotFilter[] {
-  return filters.map((filter): CompiledPivotFilter => {
+  return filters.flatMap((filter): readonly CompiledPivotFilter[] => {
     if (filter.kind === "label") {
-      return {
+      return [{
         kind: "label",
         fieldId: filter.fieldId,
         operator: filter.operator,
         value: normalizePivotLabelText(filter.value, locale),
-      };
+      }];
     }
-    return {
+    if (filter.kind === "value") return [];
+    return [{
       kind: "items",
       fieldId: filter.fieldId,
       mode: filter.mode,
       itemKeys: new Set(filter.items.map((item) => (
         createPivotItemKey(item, numericBackend)
       ))),
-    };
+    }];
   });
 }
 
@@ -812,6 +928,264 @@ function flattenMutableLeafPaths(
       ? flattenMutableLeafPaths(node.children, path)
       : [path];
   });
+}
+
+function addValueDependentMeasureId(
+  measureIdsByFieldId: Map<string, Set<string>>,
+  fieldId: string,
+  measureId: string,
+): void {
+  const measureIds = measureIdsByFieldId.get(fieldId) ?? new Set<string>();
+  measureIds.add(measureId);
+  measureIdsByFieldId.set(fieldId, measureIds);
+}
+
+function filterPivotAxisTree(
+  nodes: MutablePivotMemberNode[],
+  parentPath: readonly PivotMemberReference[],
+  axis: "row" | "column",
+  valueFilterByFieldId: ReadonlyMap<string, PivotValueFilter>,
+  measureById: ReadonlyMap<string, PivotMeasure>,
+  accumulators: ReadonlyMap<string, PivotAccumulator>,
+  numericBackend: NumericBackend,
+): void {
+  const retainedNodes: MutablePivotMemberNode[] = [];
+  for (const node of nodes) {
+    const nodePath = [
+      ...parentPath,
+      {
+        fieldId: node.fieldId,
+        memberId: node.id,
+        value: node.value,
+      },
+    ];
+    const hadChildren = node.children.length > 0;
+    filterPivotAxisTree(
+      node.children,
+      nodePath,
+      axis,
+      valueFilterByFieldId,
+      measureById,
+      accumulators,
+      numericBackend,
+    );
+    if (hadChildren) {
+      node.recordCount = node.children.reduce(
+        (count, child) => count + child.recordCount,
+        0,
+      );
+      if (node.children.length === 0) continue;
+    }
+
+    const filter = valueFilterByFieldId.get(node.fieldId);
+    if (filter) {
+      const measure = measureById.get(filter.measureId);
+      if (!measure) continue;
+      const accumulator = accumulators.get(createAccumulatorKey(
+        axis === "row" ? nodePath : EMPTY_MEMBER_PATH,
+        axis === "column" ? nodePath : EMPTY_MEMBER_PATH,
+        measure.id,
+      ));
+      const value = finalizeAggregateValue(
+        accumulator,
+        measure.summarizeBy,
+        numericBackend,
+      );
+      if (!matchesPivotValueFilter(value, filter, numericBackend)) {
+        continue;
+      }
+    }
+    retainedNodes.push(node);
+  }
+
+  nodes.splice(0, nodes.length, ...retainedNodes);
+}
+
+function matchesPivotValueFilter(
+  value: CellValue,
+  filter: PivotValueFilter,
+  numericBackend: NumericBackend,
+): boolean {
+  if (!isNumericValue(value)) return false;
+  const comparison = numericBackend.compare(value, filter.value);
+  switch (filter.operator) {
+    case "equals":
+      return comparison === 0;
+    case "notEquals":
+      return comparison !== 0;
+    case "greaterThan":
+      return comparison > 0;
+    case "greaterThanOrEqual":
+      return comparison >= 0;
+    case "lessThan":
+      return comparison < 0;
+    case "lessThanOrEqual":
+      return comparison <= 0;
+    case "between":
+      return comparison >= 0
+        && numericBackend.compare(value, filter.secondValue!) <= 0;
+    case "notBetween":
+      return comparison < 0
+        || numericBackend.compare(value, filter.secondValue!) > 0;
+  }
+}
+
+function createVisibleResultAccumulators(
+  source: ReadonlyMap<string, PivotAccumulator>,
+  rowPaths: readonly (readonly PivotMemberReference[])[],
+  columnPaths: readonly (readonly PivotMemberReference[])[],
+  measures: readonly PivotMeasure[],
+  hasRowFields: boolean,
+  hasColumnFields: boolean,
+  numericBackend: NumericBackend,
+): ReadonlyMap<string, PivotAccumulator> {
+  const result = new Map(source);
+  for (const measure of measures) {
+    if (hasRowFields && hasColumnFields) {
+      for (const rowPath of rowPaths) {
+        replaceMergedAccumulator(
+          result,
+          createAccumulatorKey(rowPath, EMPTY_MEMBER_PATH, measure.id),
+          mergeVisibleAccumulators(
+            source,
+            columnPaths.map((columnPath) => (
+              createAccumulatorKey(rowPath, columnPath, measure.id)
+            )),
+            numericBackend,
+          ),
+        );
+      }
+      for (const columnPath of columnPaths) {
+        replaceMergedAccumulator(
+          result,
+          createAccumulatorKey(EMPTY_MEMBER_PATH, columnPath, measure.id),
+          mergeVisibleAccumulators(
+            source,
+            rowPaths.map((rowPath) => (
+              createAccumulatorKey(rowPath, columnPath, measure.id)
+            )),
+            numericBackend,
+          ),
+        );
+      }
+      replaceMergedAccumulator(
+        result,
+        createAccumulatorKey(
+          EMPTY_MEMBER_PATH,
+          EMPTY_MEMBER_PATH,
+          measure.id,
+        ),
+        mergeVisibleAccumulators(
+          source,
+          rowPaths.flatMap((rowPath) => (
+            columnPaths.map((columnPath) => (
+              createAccumulatorKey(rowPath, columnPath, measure.id)
+            ))
+          )),
+          numericBackend,
+        ),
+      );
+      continue;
+    }
+
+    const visibleKeys = hasRowFields
+      ? rowPaths.map((rowPath) => (
+          createAccumulatorKey(rowPath, EMPTY_MEMBER_PATH, measure.id)
+        ))
+      : columnPaths.map((columnPath) => (
+          createAccumulatorKey(EMPTY_MEMBER_PATH, columnPath, measure.id)
+        ));
+    replaceMergedAccumulator(
+      result,
+      createAccumulatorKey(
+        EMPTY_MEMBER_PATH,
+        EMPTY_MEMBER_PATH,
+        measure.id,
+      ),
+      mergeVisibleAccumulators(source, visibleKeys, numericBackend),
+    );
+  }
+  return result;
+}
+
+function mergeVisibleAccumulators(
+  source: ReadonlyMap<string, PivotAccumulator>,
+  keys: readonly string[],
+  numericBackend: NumericBackend,
+): PivotAccumulator | undefined {
+  let merged: PivotAccumulator | undefined;
+  for (const key of keys) {
+    const accumulator = source.get(key);
+    if (!accumulator) continue;
+    merged = merged
+      ? mergePivotAccumulators(merged, accumulator, numericBackend)
+      : clonePivotAccumulator(accumulator);
+  }
+  return merged;
+}
+
+function mergePivotAccumulators(
+  target: PivotAccumulator,
+  source: PivotAccumulator,
+  numericBackend: NumericBackend,
+): PivotAccumulator {
+  return {
+    sum: target.sum === null
+      ? source.sum
+      : source.sum === null
+        ? target.sum
+        : numericBackend.add(target.sum, source.sum),
+    min: target.min === null
+      ? source.min
+      : source.min === null
+        ? target.min
+        : numericBackend.compare(target.min, source.min) <= 0
+          ? target.min
+          : source.min,
+    max: target.max === null
+      ? source.max
+      : source.max === null
+        ? target.max
+        : numericBackend.compare(target.max, source.max) >= 0
+          ? target.max
+          : source.max,
+    sourceRecordCount:
+      target.sourceRecordCount + source.sourceRecordCount,
+    nonBlankValueCount:
+      target.nonBlankValueCount + source.nonBlankValueCount,
+    numericValueCount:
+      target.numericValueCount + source.numericValueCount,
+  };
+}
+
+function clonePivotAccumulator(
+  accumulator: PivotAccumulator,
+): PivotAccumulator {
+  return { ...accumulator };
+}
+
+function replaceMergedAccumulator(
+  result: Map<string, PivotAccumulator>,
+  key: string,
+  accumulator: PivotAccumulator | undefined,
+): void {
+  if (accumulator) {
+    result.set(key, accumulator);
+  } else {
+    result.delete(key);
+  }
+}
+
+function getVisibleIncludedRecordCount(
+  accumulators: ReadonlyMap<string, PivotAccumulator>,
+  measure: PivotMeasure | undefined,
+): number {
+  if (!measure) return 0;
+  return accumulators.get(createAccumulatorKey(
+    EMPTY_MEMBER_PATH,
+    EMPTY_MEMBER_PATH,
+    measure.id,
+  ))?.sourceRecordCount ?? 0;
 }
 
 function sortPivotAxisTree(

@@ -124,7 +124,7 @@ export function createGridPivotTableOverlayViewModel({
         buttonRect,
         coord: header.coord,
         id: `pivot-table-field-header-anchor:${header.id}`,
-        isFiltered: header.axisField?.labelFilter.isActive ?? false,
+        isFiltered: header.axisField?.isFiltered ?? false,
         kind: "pivot-table-field-header-anchor" as const,
         label: header.label,
         role: header.role,

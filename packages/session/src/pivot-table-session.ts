@@ -34,6 +34,8 @@ import {
   type PivotSortRule,
   type PivotSource,
   type PivotSourceFieldKind,
+  type PivotValueFilter,
+  type PivotValueFilterOperator,
   type ResolvedPivotSource,
   type SpreadsheetPivotTable,
 } from "@msheet/workbook";
@@ -177,12 +179,39 @@ export interface SpreadsheetPivotTableLabelFilterReadModel {
   >;
 }
 
+export interface SpreadsheetPivotTableValueFilterMeasureReadModel {
+  id: string;
+  label: string;
+}
+
+export interface SpreadsheetPivotTableValueFilterReadModel {
+  isActive: boolean;
+  measureId: string;
+  measures: readonly SpreadsheetPivotTableValueFilterMeasureReadModel[];
+  operator: PivotValueFilterOperator;
+  value: string;
+  secondValue: string;
+  applyCommand: Extract<
+    SpreadsheetPivotTableFieldCommand,
+    { kind: "setPivotTableFieldValueFilter" }
+  >;
+  clearCommand: Extract<
+    SpreadsheetPivotTableFieldCommand,
+    { kind: "clearPivotTableFieldValueFilter" }
+  >;
+}
+
 export interface SpreadsheetPivotTableFieldAreaItemReadModel {
   id: string;
   fieldId: string;
   label: string;
   kind: "field" | "measure";
   aggregation?: PivotAggregation;
+  clearFiltersCommand?: Extract<
+    SpreadsheetPivotTableFieldCommand,
+    { kind: "clearPivotTableFieldFilters" }
+  >;
+  isFiltered?: boolean;
   moveCommands: readonly SpreadsheetPivotTableAreaCommandOption[];
   removeCommand?: SpreadsheetPivotTableFieldCommand;
   moveUpCommand?: SpreadsheetPivotTableFieldCommand;
@@ -196,6 +225,7 @@ export interface SpreadsheetPivotTableFieldAreaItemReadModel {
   >;
   filter?: SpreadsheetPivotTableFilterReadModel;
   labelFilter?: SpreadsheetPivotTableLabelFilterReadModel;
+  valueFilter?: SpreadsheetPivotTableValueFilterReadModel;
 }
 
 export interface SpreadsheetPivotTableFieldListReadModel {
@@ -340,6 +370,25 @@ export type SpreadsheetPivotTableFieldCommand =
       fieldId: string;
     }
   | {
+      kind: "setPivotTableFieldValueFilter";
+      pivotTableId: string;
+      fieldId: string;
+      measureId: string;
+      operator: PivotValueFilterOperator;
+      value: string;
+      secondValue?: string;
+    }
+  | {
+      kind: "clearPivotTableFieldValueFilter";
+      pivotTableId: string;
+      fieldId: string;
+    }
+  | {
+      kind: "clearPivotTableFieldFilters";
+      pivotTableId: string;
+      fieldId: string;
+    }
+  | {
       kind: "setPivotTableFieldSort";
       pivotTableId: string;
       fieldId: string;
@@ -363,6 +412,7 @@ export type SpreadsheetPivotTableFieldCommandErrorCode =
   | "invalidCaption"
   | "invalidFilterSelection"
   | "invalidLabelFilter"
+  | "invalidValueFilter"
   | "invalidSort"
   | "updateFailed";
 
@@ -483,6 +533,7 @@ const PIVOT_AGGREGATIONS: readonly PivotAggregation[] = [
 ];
 const MAX_PIVOT_MEASURE_CAPTION_LENGTH = 255;
 const MAX_PIVOT_LABEL_FILTER_VALUE_LENGTH = 255;
+const MAX_PIVOT_VALUE_FILTER_VALUE_LENGTH = 255;
 
 export class PivotTableSessionFacet implements SpreadsheetPivotTableSessionApi {
   private activeGridFilterMenuTarget:
@@ -893,6 +944,7 @@ export class PivotTableSessionFacet implements SpreadsheetPivotTableSessionApi {
     const profiles = createFieldProfiles(resolved);
     const fieldById = new Map(profiles.map((field) => [field.id, field]));
     const definition = pivotTable.definition;
+    const numericBackend = this.context.engine.getNumericBackend();
     const fieldItem = (
       area: Exclude<SpreadsheetPivotTableFieldArea, "values">,
       fieldId: string,
@@ -910,6 +962,7 @@ export class PivotTableSessionFacet implements SpreadsheetPivotTableSessionApi {
         itemCount,
         kind: "field",
         label: fieldById.get(fieldId)?.name ?? fieldId,
+        numericBackend,
         pivotTable,
         ...(filter
           ? {
@@ -917,7 +970,7 @@ export class PivotTableSessionFacet implements SpreadsheetPivotTableSessionApi {
                 pivotTable,
                 filter,
                 resolved,
-                this.context.engine.getNumericBackend(),
+                numericBackend,
                 {
                   dateOrderPreference:
                     this.context.engine.getSettings().dateOrderPreference,
@@ -1006,6 +1059,7 @@ export class PivotTableSessionFacet implements SpreadsheetPivotTableSessionApi {
             itemCount: definition.measures.length,
             kind: "measure",
             label: measure.caption,
+            numericBackend,
             pivotTable,
           })
         ),
@@ -1191,6 +1245,18 @@ export function isSpreadsheetPivotTableFieldCommand(
         && typeof candidate.value === "string";
     case "clearPivotTableFieldLabelFilter":
       return typeof candidate.fieldId === "string";
+    case "setPivotTableFieldValueFilter":
+      return typeof candidate.fieldId === "string"
+        && typeof candidate.measureId === "string"
+        && isPivotValueFilterOperator(candidate.operator)
+        && typeof candidate.value === "string"
+        && (
+          candidate.secondValue === undefined
+          || typeof candidate.secondValue === "string"
+        );
+    case "clearPivotTableFieldValueFilter":
+    case "clearPivotTableFieldFilters":
+      return typeof candidate.fieldId === "string";
     case "setPivotTableFieldSort":
       return typeof candidate.fieldId === "string"
         && isPivotSortDirection(candidate.direction)
@@ -1236,6 +1302,7 @@ interface CreateFieldAreaItemReadModelInput {
   itemCount: number;
   kind: "field" | "measure";
   label: string;
+  numericBackend: NumericBackend;
   pivotTable: SpreadsheetPivotTable;
   filter?: SpreadsheetPivotTableFilterReadModel;
 }
@@ -1508,6 +1575,110 @@ function applyPivotTableFieldCommand(
       definition.filters.splice(filterIndex, 1);
       return { ok: true, changed: true, definition };
     }
+    case "setPivotTableFieldValueFilter": {
+      if (
+        !definition.rowFieldIds.includes(command.fieldId)
+        && !definition.columnFieldIds.includes(command.fieldId)
+      ) {
+        return { ok: false, code: "invalidValueFilter" };
+      }
+      if (
+        !definition.measures.some(
+          (measure) => measure.id === command.measureId,
+        )
+        || !isPivotValueFilterOperator(command.operator)
+      ) {
+        return { ok: false, code: "invalidValueFilter" };
+      }
+      const valueText = command.value.trim();
+      const secondValueText = command.secondValue?.trim() ?? "";
+      const value = numericBackend.parseInput(valueText);
+      const requiresSecondValue = command.operator === "between"
+        || command.operator === "notBetween";
+      const secondValue = requiresSecondValue
+        ? numericBackend.parseInput(secondValueText)
+        : null;
+      if (
+        valueText.length === 0
+        || valueText.length > MAX_PIVOT_VALUE_FILTER_VALUE_LENGTH
+        || !value
+        || (
+          requiresSecondValue
+          && (
+            secondValueText.length === 0
+            || secondValueText.length
+              > MAX_PIVOT_VALUE_FILTER_VALUE_LENGTH
+            || !secondValue
+            || numericBackend.compare(value, secondValue) > 0
+          )
+        )
+      ) {
+        return { ok: false, code: "invalidValueFilter" };
+      }
+      const filterIndex = definition.filters.findIndex((filter) => (
+        filter.kind === "value" && filter.fieldId === command.fieldId
+      ));
+      const currentFilter = filterIndex >= 0
+        ? definition.filters[filterIndex] as PivotValueFilter
+        : undefined;
+      if (
+        currentFilter?.measureId === command.measureId
+        && currentFilter.operator === command.operator
+        && numericBackend.equals(currentFilter.value, value)
+        && (
+          requiresSecondValue
+            ? (
+                currentFilter.secondValue !== undefined
+                && secondValue !== null
+                && numericBackend.equals(
+                  currentFilter.secondValue,
+                  secondValue,
+                )
+              )
+            : currentFilter.secondValue === undefined
+        )
+      ) {
+        return { ok: true, changed: false, definition };
+      }
+      const nextFilter: PivotValueFilter = {
+        id: currentFilter?.id ?? nextPivotFilterId(pivotTable, definition),
+        kind: "value",
+        fieldId: command.fieldId,
+        measureId: command.measureId,
+        operator: command.operator,
+        value,
+        ...(requiresSecondValue && secondValue
+          ? { secondValue }
+          : {}),
+      };
+      if (filterIndex >= 0) {
+        definition.filters[filterIndex] = nextFilter;
+      } else {
+        definition.filters.push(nextFilter);
+      }
+      return { ok: true, changed: true, definition };
+    }
+    case "clearPivotTableFieldValueFilter": {
+      const filterIndex = definition.filters.findIndex((filter) => (
+        filter.kind === "value" && filter.fieldId === command.fieldId
+      ));
+      if (filterIndex < 0) {
+        return { ok: true, changed: false, definition };
+      }
+      definition.filters.splice(filterIndex, 1);
+      return { ok: true, changed: true, definition };
+    }
+    case "clearPivotTableFieldFilters": {
+      const nextFilters = definition.filters.filter((filter) => (
+        filter.fieldId !== command.fieldId
+        || filter.kind === "items"
+      ));
+      if (nextFilters.length === definition.filters.length) {
+        return { ok: true, changed: false, definition };
+      }
+      definition.filters = nextFilters;
+      return { ok: true, changed: true, definition };
+    }
     case "setPivotTableFieldSort": {
       if (
         !definition.rowFieldIds.includes(command.fieldId)
@@ -1565,7 +1736,15 @@ function createMutablePivotDefinition(
     filters: definition.filters.map((filter) => (
       filter.kind === "items"
         ? { ...filter, items: [...filter.items] }
-        : { ...filter }
+        : filter.kind === "value"
+          ? {
+              ...filter,
+              value: { ...filter.value },
+              ...(filter.secondValue
+                ? { secondValue: { ...filter.secondValue } }
+                : {}),
+            }
+          : { ...filter }
     )),
     measures: definition.measures.map((measure) => ({ ...measure })),
     sort: (definition.sort ?? []).map((rule) => ({
@@ -1815,6 +1994,7 @@ function createFieldAreaItemReadModel({
   itemCount,
   kind,
   label,
+  numericBackend,
   pivotTable,
 }: CreateFieldAreaItemReadModelInput): SpreadsheetPivotTableFieldAreaItemReadModel {
   const canLeaveArea = area !== "values" || definition.measures.length > 1;
@@ -1850,6 +2030,7 @@ function createFieldAreaItemReadModel({
           pivotTable,
           definition,
           fieldId,
+          numericBackend,
         )
       : {}),
     moveCommands,
@@ -1939,7 +2120,14 @@ function prunePivotAxisFeatures(definition: MutablePivotDefinition): void {
     )
   ));
   definition.filters = definition.filters.filter((filter) => (
-    filter.kind === "items" || axisFieldIds.has(filter.fieldId)
+    filter.kind === "items"
+    || (
+      axisFieldIds.has(filter.fieldId)
+      && (
+        filter.kind === "label"
+        || measureIds.has(filter.measureId)
+      )
+    )
   ));
 }
 
@@ -1958,15 +2146,15 @@ function replacePivotItemFilters(
   definition: MutablePivotDefinition,
   itemFilters: readonly PivotItemFilter[],
 ): void {
-  const labelFilters = definition.filters.filter(
-    (filter): filter is PivotLabelFilter => filter.kind === "label",
+  const axisFilters = definition.filters.filter(
+    (filter) => filter.kind !== "items",
   );
   definition.filters = [
     ...itemFilters.map((filter) => ({
       ...filter,
       items: [...filter.items],
     })),
-    ...labelFilters,
+    ...axisFilters,
   ];
 }
 
@@ -2074,6 +2262,19 @@ function isPivotLabelFilterOperator(
     || value === "endsWith"
     || value === "contains"
     || value === "doesNotContain";
+}
+
+function isPivotValueFilterOperator(
+  value: unknown,
+): value is PivotValueFilterOperator {
+  return value === "equals"
+    || value === "notEquals"
+    || value === "greaterThan"
+    || value === "greaterThanOrEqual"
+    || value === "lessThan"
+    || value === "lessThanOrEqual"
+    || value === "between"
+    || value === "notBetween";
 }
 
 function isOptionalPivotTableTargetIndex(value: unknown): boolean {

@@ -14,6 +14,7 @@ import {
   type PivotRecord,
   type PivotResult,
   type PivotSourceField,
+  type PivotValueFilterOperator,
 } from "../../index";
 
 const fields: readonly PivotSourceField[] = [
@@ -601,6 +602,176 @@ describe("pivot aggregation kernel", () => {
         expect.objectContaining({ row: ["Northeast"], value: 20 }),
         expect.objectContaining({ row: ["North"], value: 10 }),
       ]);
+  });
+
+  it.each([
+    ["equals", 40, undefined, ["South"], 40, 1],
+    ["notEquals", 40, undefined, ["North", "East"], 110, 3],
+    ["greaterThan", 35, undefined, ["South", "East"], 120, 2],
+    ["greaterThanOrEqual", 40, undefined, ["South", "East"], 120, 2],
+    ["lessThan", 40, undefined, ["North"], 30, 2],
+    ["lessThanOrEqual", 40, undefined, ["North", "South"], 70, 3],
+    ["between", 35, 60, ["South"], 40, 1],
+    ["notBetween", 35, 60, ["North", "East"], 110, 3],
+  ] as const)(
+    "applies the post-aggregation %s value filter and updates totals",
+    (
+      operator,
+      value,
+      secondValue,
+      expectedMembers,
+      expectedGrandTotal,
+      expectedRecordCount,
+    ) => {
+      const result = computePivotResult({
+        fields,
+        records: [
+          { region: "North", sales: numeric(10) },
+          { region: "North", sales: numeric(20) },
+          { region: "South", sales: numeric(40) },
+          { region: "East", sales: numeric(80) },
+        ],
+        definition: {
+          rowFieldIds: ["region"],
+          columnFieldIds: [],
+          filters: [{
+            id: "region-value-filter",
+            kind: "value",
+            fieldId: "region",
+            measureId: sumMeasure.id,
+            operator: operator as PivotValueFilterOperator,
+            value: numeric(value),
+            ...(secondValue === undefined
+              ? {}
+              : { secondValue: numeric(secondValue) }),
+          }],
+          measures: [sumMeasure],
+        },
+      });
+
+      expect(result.rowTree.map((member) => member.value))
+        .toEqual(expectedMembers);
+      expect(result.includedRecordCount).toBe(expectedRecordCount);
+      expect(
+        plainResultCells(result).find(({ role }) => role === "grandTotal"),
+      ).toMatchObject({ value: expectedGrandTotal });
+    },
+  );
+
+  it("evaluates nested value filters in each semantic parent scope", () => {
+    const result = computePivotResult({
+      fields,
+      records: [
+        { region: "North", product: "A", sales: numeric(60) },
+        { region: "North", product: "B", sales: numeric(10) },
+        { region: "South", product: "A", sales: numeric(20) },
+        { region: "South", product: "B", sales: numeric(70) },
+      ],
+      definition: {
+        rowFieldIds: ["region", "product"],
+        columnFieldIds: [],
+        filters: [{
+          id: "product-value-filter",
+          kind: "value",
+          fieldId: "product",
+          measureId: sumMeasure.id,
+          operator: "greaterThan",
+          value: numeric(50),
+        }],
+        measures: [sumMeasure],
+      },
+    });
+
+    expect(result.rowTree.map((region) => ({
+      region: region.value,
+      products: region.children.map((product) => product.value),
+      recordCount: region.recordCount,
+    }))).toEqual([
+      { region: "North", products: ["A"], recordCount: 1 },
+      { region: "South", products: ["B"], recordCount: 1 },
+    ]);
+    expect(
+      plainResultCells(result).find(({ role }) => role === "grandTotal"),
+    ).toMatchObject({ value: 130 });
+  });
+
+  it("rebuilds row, column, and grand totals from visible intersections", () => {
+    const result = computePivotResult({
+      fields,
+      records: [
+        { region: "North", product: "A", sales: numeric(60) },
+        { region: "North", product: "B", sales: numeric(30) },
+        { region: "South", product: "A", sales: numeric(10) },
+        { region: "South", product: "B", sales: numeric(10) },
+      ],
+      definition: {
+        rowFieldIds: ["region"],
+        columnFieldIds: ["product"],
+        filters: [{
+          id: "product-value-filter",
+          kind: "value",
+          fieldId: "product",
+          measureId: sumMeasure.id,
+          operator: "greaterThan",
+          value: numeric(50),
+        }],
+        measures: [sumMeasure],
+      },
+    });
+
+    expect(result.columnTree.map((member) => member.value)).toEqual(["A"]);
+    expect(plainResultCells(result)).toEqual([
+      expect.objectContaining({ role: "value", row: ["North"], column: ["A"], value: 60 }),
+      expect.objectContaining({ role: "value", row: ["South"], column: ["A"], value: 10 }),
+      expect.objectContaining({ role: "rowGrandTotal", row: ["North"], value: 60 }),
+      expect.objectContaining({ role: "rowGrandTotal", row: ["South"], value: 10 }),
+      expect.objectContaining({ role: "columnGrandTotal", column: ["A"], value: 70 }),
+      expect.objectContaining({ role: "grandTotal", value: 70 }),
+    ]);
+    expect(result.includedRecordCount).toBe(2);
+  });
+
+  it("supports different measures for value filtering and value sorting", () => {
+    const unitsMeasure: PivotMeasure = {
+      id: "units-sum",
+      sourceFieldId: "units",
+      caption: "Sum of Units",
+      summarizeBy: "sum",
+    };
+    const result = computePivotResult({
+      fields: [
+        ...fields,
+        { id: "units", name: "Units" },
+      ],
+      records: [
+        { region: "North", sales: numeric(60), units: numeric(1) },
+        { region: "South", sales: numeric(70), units: numeric(3) },
+        { region: "East", sales: numeric(20), units: numeric(100) },
+      ],
+      definition: {
+        rowFieldIds: ["region"],
+        columnFieldIds: [],
+        filters: [{
+          id: "sales-filter",
+          kind: "value",
+          fieldId: "region",
+          measureId: sumMeasure.id,
+          operator: "greaterThan",
+          value: numeric(50),
+        }],
+        measures: [sumMeasure, unitsMeasure],
+        sort: [{
+          fieldId: "region",
+          direction: "descending",
+          by: { kind: "value", measureId: unitsMeasure.id },
+        }],
+      },
+    });
+
+    expect(result.rowTree.map((member) => member.value)).toEqual([
+      "South",
+      "North",
+    ]);
   });
 
   it("ignores nonnumeric measure values without treating them as zero records", () => {
@@ -1238,6 +1409,61 @@ describe("pivot aggregation kernel", () => {
           fieldId: "region",
           operator: "startsWith" as "beginsWith",
           value: "",
+        }],
+      },
+    })).toThrowError(expect.objectContaining({
+      code: "unsupportedFilter",
+    }));
+
+    expect(() => computePivotResult({
+      fields,
+      records: [],
+      definition: {
+        ...definition,
+        filters: [{
+          id: "missing-value-filter-measure",
+          kind: "value",
+          fieldId: "region",
+          measureId: "missing",
+          operator: "greaterThan",
+          value: numeric(10),
+        }],
+      },
+    })).toThrowError(expect.objectContaining({
+      code: "unknownMeasure",
+    }));
+
+    expect(() => computePivotResult({
+      fields,
+      records: [],
+      definition: {
+        ...definition,
+        filters: [{
+          id: "invalid-between-filter",
+          kind: "value",
+          fieldId: "region",
+          measureId: sumMeasure.id,
+          operator: "between",
+          value: numeric(20),
+        }],
+      },
+    })).toThrowError(expect.objectContaining({
+      code: "unsupportedFilter",
+    }));
+
+    expect(() => computePivotResult({
+      fields,
+      records: [],
+      definition: {
+        ...definition,
+        filters: [{
+          id: "reversed-between-filter",
+          kind: "value",
+          fieldId: "region",
+          measureId: sumMeasure.id,
+          operator: "between",
+          value: numeric(20),
+          secondValue: numeric(10),
         }],
       },
     })).toThrowError(expect.objectContaining({

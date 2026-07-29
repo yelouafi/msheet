@@ -236,6 +236,8 @@ export type {
   SpreadsheetPivotTableInsertErrorCode,
   SpreadsheetPivotTableLabelFilterReadModel,
   SpreadsheetPivotTableInsertReadModel,
+  SpreadsheetPivotTableValueFilterMeasureReadModel,
+  SpreadsheetPivotTableValueFilterReadModel,
   SpreadsheetChartSourceHighlightRange,
   SpreadsheetChartAxisKey,
   SpreadsheetChartDisplayOptionsPatch,
