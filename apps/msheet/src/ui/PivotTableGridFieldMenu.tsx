@@ -1,7 +1,6 @@
 import {
   useEffect,
   useMemo,
-  useRef,
   useState,
 } from "react";
 import { createPortal } from "react-dom";
@@ -11,7 +10,16 @@ import type {
   SpreadsheetPivotTableFieldCommandErrorCode,
   SpreadsheetPivotTableFieldCommandResult,
 } from "./spreadsheet-ui-session";
-import { SearchIcon } from "./icons";
+import {
+  SortAscendingIcon,
+  SortDescendingIcon,
+} from "./icons";
+import { SortButton } from "./filter-header-menu-controls";
+import {
+  FilterValueChecklist,
+  filterValueChecklistOptions,
+} from "./filter-value-checklist";
+import { setsEqual } from "./filter-header-menu-utils";
 import { getPivotTableCommandErrorMessage } from "./pivot-table-error-message";
 import { useUiStrings } from "./ui-i18n";
 
@@ -67,8 +75,6 @@ export function PivotTableGridFieldMenu({
 }: PivotTableGridFieldMenuProps) {
   const { t } = useUiStrings();
   const itemFilter = axisField.itemFilter;
-  const searchRef = useRef<HTMLInputElement>(null);
-  const selectAllRef = useRef<HTMLInputElement>(null);
   const [search, setSearch] = useState("");
   const [selectedKeys, setSelectedKeys] = useState(
     () => new Set(itemFilter?.selectedMemberKeys ?? []),
@@ -79,26 +85,19 @@ export function PivotTableGridFieldMenu({
   const [errorCode, setErrorCode] =
     useState<SpreadsheetPivotTableFieldCommandErrorCode | null>(null);
 
-  const normalizedSearch = search.trim().toLocaleLowerCase();
-  const filteredMembers = useMemo(
-    () => itemFilter
-      ? (
-          normalizedSearch
-            ? itemFilter.members.filter((member) => (
-                (member.isBlank
-                  ? t("pivotTable.filterBlank")
-                  : member.label
-                ).toLocaleLowerCase().includes(normalizedSearch)
-              ))
-            : itemFilter.members
-        )
-      : [],
-    [itemFilter, normalizedSearch, t],
+  const memberOptions = useMemo(
+    () => itemFilter?.members.map((member) => ({
+      key: member.key,
+      label: member.isBlank
+        ? t("pivotTable.filterBlank")
+        : member.label || t("pivotTable.filterEmptyString"),
+      count: member.count,
+    })) ?? [],
+    [itemFilter, t],
   );
-  const allVisibleSelected = filteredMembers.length > 0
-    && filteredMembers.every((member) => selectedKeys.has(member.key));
-  const someVisibleSelected = filteredMembers.some(
-    (member) => selectedKeys.has(member.key),
+  const filteredMembers = useMemo(
+    () => filterValueChecklistOptions(memberOptions, search),
+    [memberOptions, search],
   );
   const selectionChanged = itemFilter
     ? !setsEqual(
@@ -111,16 +110,6 @@ export function PivotTableGridFieldMenu({
     : axisField.sortOptionId.endsWith(":descending")
       ? "descending"
       : null;
-
-  useEffect(() => {
-    searchRef.current?.focus();
-  }, []);
-
-  useEffect(() => {
-    if (!selectAllRef.current) return;
-    selectAllRef.current.indeterminate =
-      someVisibleSelected && !allVisibleSelected;
-  }, [allVisibleSelected, someVisibleSelected]);
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -189,34 +178,22 @@ export function PivotTableGridFieldMenu({
               {t("pivotTable.sort")}
             </h4>
             <div className="grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                data-testid="pivot-table-grid-sort-ascending"
-                disabled={sortBy === "none"}
-                className={`h-9 rounded border px-2 text-[12px] font-medium transition disabled:cursor-default disabled:text-gray-300 ${
-                  sortDirection === "ascending"
-                    ? "border-green-700 bg-green-50 text-green-800"
-                    : "border-gray-300 bg-gray-50 text-gray-800 hover:bg-white"
-                }`}
+              <SortButton
+                active={sortDirection === "ascending"}
+                testId="pivot-table-grid-sort-ascending"
+                icon={<SortAscendingIcon />}
+                label={t("pivotTable.sortAscending")}
+                tone="green"
                 onClick={() => runSort("ascending")}
-              >
-                <span className="mr-1 text-green-700">A↧Z</span>
-                {t("pivotTable.sortAscending")}
-              </button>
-              <button
-                type="button"
-                data-testid="pivot-table-grid-sort-descending"
-                disabled={sortBy === "none"}
-                className={`h-9 rounded border px-2 text-[12px] font-medium transition disabled:cursor-default disabled:text-gray-300 ${
-                  sortDirection === "descending"
-                    ? "border-green-700 bg-green-50 text-green-800"
-                    : "border-gray-300 bg-gray-50 text-gray-800 hover:bg-white"
-                }`}
+              />
+              <SortButton
+                active={sortDirection === "descending"}
+                testId="pivot-table-grid-sort-descending"
+                icon={<SortDescendingIcon />}
+                label={t("pivotTable.sortDescending")}
+                tone="green"
                 onClick={() => runSort("descending")}
-              >
-                <span className="mr-1 text-green-700">Z↧A</span>
-                {t("pivotTable.sortDescending")}
-              </button>
+              />
             </div>
 
             <label className="mt-2 grid grid-cols-[76px_1fr] items-center gap-2">
@@ -328,101 +305,48 @@ export function PivotTableGridFieldMenu({
 
           {itemFilter ? (
             <section>
-              <div className="relative">
-                <span className="pointer-events-none absolute inset-y-0 left-2 flex items-center text-gray-400">
-                  <SearchIcon />
-                </span>
-                <input
-                  ref={searchRef}
-                  type="search"
-                  value={search}
-                  data-testid="pivot-table-grid-filter-search"
-                  aria-label={t("pivotTable.filterSearch", {
-                    label: fieldLabel,
-                  })}
-                  placeholder={t("pivotTable.filterSearchPlaceholder")}
-                  className="h-8 w-full rounded-md border border-gray-200 bg-white pl-7 pr-2 text-[12px] text-gray-800 outline-none focus:border-green-700 focus:ring-2 focus:ring-green-600/20"
-                  onChange={(event) => setSearch(event.target.value)}
-                />
-              </div>
-
-              <div className="mt-2 rounded-md border border-gray-200 bg-white">
-                <div className="max-h-[172px] overflow-y-auto px-1.5 py-1">
-                  <label className="flex cursor-pointer items-center gap-2 rounded px-1.5 py-1 text-[12px] font-medium text-gray-700 hover:bg-gray-50">
-                    <input
-                      ref={selectAllRef}
-                      type="checkbox"
-                      checked={allVisibleSelected}
-                      data-testid="pivot-table-grid-filter-select-all"
-                      className="h-3.5 w-3.5 rounded border-gray-300 accent-green-700"
-                      onChange={(event) => {
-                        const checked = event.target.checked;
-                        setSelectedKeys((current) => {
-                          const next = new Set(current);
-                          for (const member of filteredMembers) {
-                            if (checked) next.add(member.key);
-                            else next.delete(member.key);
-                          }
-                          return next;
-                        });
-                      }}
-                    />
-                    <span>{t("pivotTable.filterSelectAll")}</span>
-                    <span className="ml-auto text-[10px] font-normal text-gray-400">
-                      {t("pivotTable.filterSelected", {
-                        selected: selectedKeys.size,
-                        total: itemFilter.members.length,
-                      })}
-                    </span>
-                  </label>
-
-                  {filteredMembers.length > 0 ? (
-                    filteredMembers.map((member, index) => {
-                      const inputId =
-                        `pivot-table-grid-filter-member-${index}`;
-                      return (
-                        <div
-                          key={member.key}
-                          data-testid={`pivot-table-grid-filter-member-${index}`}
-                          className="flex items-center gap-2 rounded px-1.5 py-1 hover:bg-gray-50"
-                        >
-                          <input
-                            id={inputId}
-                            type="checkbox"
-                            checked={selectedKeys.has(member.key)}
-                            className="h-3.5 w-3.5 rounded border-gray-300 accent-green-700"
-                            onChange={(event) => {
-                              const checked = event.target.checked;
-                              setSelectedKeys((current) => {
-                                const next = new Set(current);
-                                if (checked) next.add(member.key);
-                                else next.delete(member.key);
-                                return next;
-                              });
-                            }}
-                          />
-                          <label
-                            htmlFor={inputId}
-                            className="min-w-0 flex-1 cursor-pointer truncate text-[12px] text-gray-800"
-                          >
-                            {member.isBlank
-                              ? t("pivotTable.filterBlank")
-                              : member.label
-                                || t("pivotTable.filterEmptyString")}
-                          </label>
-                          <span className="shrink-0 text-[10px] text-gray-400">
-                            {member.count}
-                          </span>
-                        </div>
-                      );
-                    })
-                  ) : (
-                    <p className="px-2 py-5 text-center text-[12px] text-gray-400">
-                      {t("pivotTable.filterNoMatches")}
-                    </p>
-                  )}
-                </div>
-              </div>
+              <FilterValueChecklist
+                ariaLabel={t("pivotTable.filterSearch", {
+                  label: fieldLabel,
+                })}
+                filteredOptions={filteredMembers}
+                maxListHeight={172}
+                noMatchesLabel={t("pivotTable.filterNoMatches")}
+                search={search}
+                searchPlaceholder={t("pivotTable.filterSearchPlaceholder")}
+                selectAllLabel={t("pivotTable.filterSelectAll")}
+                selectedKeys={selectedKeys}
+                selectionSummary={t("pivotTable.filterSelected", {
+                  selected: selectedKeys.size,
+                  total: itemFilter.members.length,
+                })}
+                testIds={{
+                  search: "pivot-table-grid-filter-search",
+                  selectAll: "pivot-table-grid-filter-select-all",
+                  option: (index) =>
+                    `pivot-table-grid-filter-member-${index}`,
+                }}
+                tone="green"
+                onSearchChange={setSearch}
+                onToggleAllVisible={(checked) => {
+                  setSelectedKeys((current) => {
+                    const next = new Set(current);
+                    for (const member of filteredMembers) {
+                      if (checked) next.add(member.key);
+                      else next.delete(member.key);
+                    }
+                    return next;
+                  });
+                }}
+                onToggleOption={(key, checked) => {
+                  setSelectedKeys((current) => {
+                    const next = new Set(current);
+                    if (checked) next.add(key);
+                    else next.delete(key);
+                    return next;
+                  });
+                }}
+              />
             </section>
           ) : null}
         </div>
@@ -488,12 +412,4 @@ function getSortById(sortOptionId: string): string {
   }
   if (sortOptionId.startsWith("label:")) return "label";
   return "label";
-}
-
-function setsEqual(
-  left: ReadonlySet<string>,
-  right: ReadonlySet<string>,
-): boolean {
-  return left.size === right.size
-    && [...left].every((value) => right.has(value));
 }

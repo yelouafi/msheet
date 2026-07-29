@@ -6,6 +6,7 @@ import type {
   FilterMenuMode,
   WorksheetFilterCriterion,
 } from "./spreadsheet-ui-session";
+import { filterValueChecklistOptions } from "./filter-value-checklist";
 import { setsEqual } from "./filter-header-menu-utils";
 
 export interface FilterHeaderMenuDraftState extends Omit<FilterMenuDraftInput, "selectedKeys"> {
@@ -36,8 +37,7 @@ export function getFilteredHeaderOptions(
   options: FilterHeaderOption[],
   deferredSearch: string,
 ): FilterHeaderOption[] {
-  if (!deferredSearch) return options;
-  return options.filter((option) => option.label.toLowerCase().includes(deferredSearch));
+  return filterValueChecklistOptions(options, deferredSearch);
 }
 
 export function buildFilterHeaderMenuDraftInput({

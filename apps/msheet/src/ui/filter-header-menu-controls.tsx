@@ -86,14 +86,19 @@ export function SortButton({
   testId,
   icon,
   label,
+  tone = "blue",
   onClick,
 }: {
   active?: boolean;
   testId: string;
   icon: ReactNode;
   label: string;
+  tone?: "blue" | "green";
   onClick: () => void;
 }) {
+  const activeClasses = tone === "green"
+    ? "border-green-700 bg-green-50 text-green-800"
+    : "border-blue-300 bg-blue-50 text-blue-800";
   return (
     <button
       type="button"
@@ -101,7 +106,7 @@ export function SortButton({
       aria-pressed={active}
       className={`inline-flex h-8 items-center justify-center gap-1 whitespace-nowrap rounded-md border px-2 text-[12px] font-medium shadow-sm transition ${
         active
-          ? "border-blue-300 bg-blue-50 text-blue-800"
+          ? activeClasses
           : "border-gray-300 bg-white text-gray-800 hover:bg-gray-50"
       }`}
       onClick={onClick}
