@@ -1405,6 +1405,39 @@ describe("Spreadsheet DOM interactions", () => {
       expect(gridFilterButton.dataset.filterActive).toBe("true");
     });
 
+    act(() => {
+      getSpreadsheetRuntime().engine.setCellInput(
+        destinationSheet.id,
+        0,
+        5,
+        "BLOCK",
+      );
+    });
+    await user.click(gridFilterButton);
+    filterDialog = within(document.body).getByRole("dialog", {
+      name: "Filter Region",
+    });
+    await user.click(
+      within(filterDialog).getByRole("button", { name: "Clear filter" }),
+    );
+    expect(within(filterDialog).getByRole("alert").textContent).toBe(
+      "The PivotTable field layout could not be updated.",
+    );
+    expect(
+      within(document.body).getByTestId("pivot-table-filter-menu"),
+    ).toBeTruthy();
+    act(() => {
+      getSpreadsheetRuntime().engine.setCellInput(
+        destinationSheet.id,
+        0,
+        5,
+        "",
+      );
+    });
+    await user.click(
+      within(filterDialog).getByRole("button", { name: "Cancel" }),
+    );
+
     await user.click(filterButton);
     filterDialog = within(document.body).getByRole("dialog", {
       name: "Filter Region",

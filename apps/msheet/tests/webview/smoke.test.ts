@@ -2599,3 +2599,480 @@ test("creates a PivotTable and exposes its field list in a real browser", async 
     );
   }
 }, 35_000);
+
+test("completes the PivotTable M2 acceptance scenario across reload", async () => {
+  await ensureWebviewTmpDir();
+
+  await using view = new Bun.WebView({
+    width: 1440,
+    height: 900,
+    dataStore: "ephemeral",
+  });
+
+  try {
+    await navigateEnglishSpreadsheet(view);
+    await waitForGridLayoutReady(view);
+    await view.evaluate(`(async () => {
+      const runtime = await import('/src/store/spreadsheet-runtime.ts');
+      runtime.getSpreadsheetRuntime().engine.setSettings({
+        dateOrderPreference: 'ymd',
+      });
+    })()`);
+
+    const rows = [
+      ["Date", "Region", "Product", "Units", "Sales"],
+      ["2026-01-01", "East", "A", "2", "20"],
+      ["2026-01-02", "East", "B", "4", "40"],
+      ["2026-01-03", "West", "A", "6", "60"],
+      ["2026-01-04", "West", "B", "8", "80"],
+    ];
+    for (let row = 0; row < rows.length; row += 1) {
+      for (let col = 0; col < rows[row]!.length; col += 1) {
+        await setCellInputFromStore(view, row, col, rows[row]![col]!);
+      }
+    }
+    await setSelection(view, 0, 0, 4, 4);
+
+    await clickButtonByLabel(view, "Insert PivotTable");
+    await view.click('[data-testid="create-pivot-table-submit"]');
+    await waitForExpression(
+      view,
+      `String(!!document.querySelector('[data-testid="pivot-table-field-list"]'))`,
+      "true",
+    );
+    await waitForExpression(
+      view,
+      `(async () => {
+        const binding = await import('/src/store/spreadsheet-session-runtime-binding.ts');
+        const model = binding.getSpreadsheetSessionRuntimeBinding()
+          .session.pivotTables.getFieldListReadModel();
+        return JSON.stringify({
+          fields: model?.fields.map((field) => ({
+            name: field.name,
+            kind: field.kind,
+          })) ?? [],
+          rows: model?.areas.rows.map((item) => item.label) ?? [],
+          values: model?.areas.values.map((item) => item.label) ?? [],
+        });
+      })()`,
+      JSON.stringify({
+        fields: [
+          { name: "Date", kind: "date" },
+          { name: "Region", kind: "text" },
+          { name: "Product", kind: "text" },
+          { name: "Units", kind: "number" },
+          { name: "Sales", kind: "number" },
+        ],
+        rows: ["Date", "Region", "Product"],
+        values: ["Sum of Units", "Sum of Sales"],
+      }),
+    );
+    await waitForExpression(
+      view,
+      `(async () => {
+        const runtime = await import('/src/store/spreadsheet-runtime.ts');
+        const engine = runtime.getSpreadsheetRuntime().engine;
+        const pivotTable = Object.values(engine.getPivotTables())[0];
+        const state = pivotTable
+          ? engine.getPivotTableResultState(pivotTable.id)
+          : undefined;
+        const label = state?.layout?.cells.find(
+          (cell) => cell.role === 'grandTotalLabel',
+        )?.value;
+        const firstDateMember = state?.layout?.cells.find(
+          (cell) => cell.fieldId === 'pivot-source-1:field:1'
+            && cell.role === 'rowMember',
+        );
+        return JSON.stringify({
+          grandTotal: label ?? null,
+          dateSource: firstDateMember?.source ?? null,
+        });
+      })()`,
+      JSON.stringify({
+        grandTotal: "Grand Total",
+        dateSource: { kind: "temporal", temporalKind: "date" },
+      }),
+    );
+
+    await clickButtonByLabel(view, "Remove Sum of Units");
+    await waitForExpression(
+      view,
+      `(async () => {
+        const binding = await import('/src/store/spreadsheet-session-runtime-binding.ts');
+        return JSON.stringify(binding.getSpreadsheetSessionRuntimeBinding()
+          .session.pivotTables.getFieldListReadModel()
+          ?.areas.values.map((item) => item.label) ?? []);
+      })()`,
+      JSON.stringify(["Sum of Sales"]),
+    );
+    await setSelectValueByTestId(
+      view,
+      "pivot-add-pivot-source-1:field:4",
+      "values",
+    );
+    await waitForExpression(
+      view,
+      `(async () => {
+        const binding = await import('/src/store/spreadsheet-session-runtime-binding.ts');
+        return JSON.stringify(binding.getSpreadsheetSessionRuntimeBinding()
+          .session.pivotTables.getFieldListReadModel()
+          ?.areas.values.map((item) => item.label) ?? []);
+      })()`,
+      JSON.stringify(["Sum of Sales", "Sum of Units"]),
+    );
+    await setSelectValueByTestId(
+      view,
+      "pivot-aggregation-pivot-source-1:measure:2",
+      "average",
+    );
+
+    await pointerDragPivotField(
+      view,
+      "pivot-drag-item-pivot-source-1:field:3",
+      "columns",
+      0,
+    );
+    await pointerDragPivotField(
+      view,
+      "pivot-drag-item-pivot-source-1:field:1",
+      "filters",
+      0,
+    );
+    await waitForExpression(
+      view,
+      `(async () => {
+        const binding = await import('/src/store/spreadsheet-session-runtime-binding.ts');
+        const areas = binding.getSpreadsheetSessionRuntimeBinding()
+          .session.pivotTables.getFieldListReadModel()?.areas;
+        return JSON.stringify({
+          filters: areas?.filters.map((item) => item.label) ?? [],
+          columns: areas?.columns.map((item) => item.label) ?? [],
+          rows: areas?.rows.map((item) => item.label) ?? [],
+          values: areas?.values.map((item) => ({
+            label: item.label,
+            aggregation: item.aggregation,
+          })) ?? [],
+        });
+      })()`,
+      JSON.stringify({
+        filters: ["Date"],
+        columns: ["Product"],
+        rows: ["Region"],
+        values: [
+          { label: "Average of Sales", aggregation: "average" },
+          { label: "Sum of Units", aggregation: "sum" },
+        ],
+      }),
+    );
+
+    await view.click('[data-testid^="pivot-table-filter-anchor-"]');
+    await waitForExpression(
+      view,
+      `JSON.stringify(Array.from(
+        document.querySelectorAll('[data-testid^="pivot-table-filter-member-"] label'),
+      ).map((label) => label.textContent?.trim() ?? ''))`,
+      JSON.stringify([
+        "2026/01/01",
+        "2026/01/02",
+        "2026/01/03",
+        "2026/01/04",
+      ]),
+    );
+    await view.click(
+      '[data-testid="pivot-table-filter-member-2"] input[type="checkbox"]',
+    );
+    await view.click(
+      '[data-testid="pivot-table-filter-member-3"] input[type="checkbox"]',
+    );
+    await view.click('[data-testid="pivot-table-filter-apply"]');
+    await waitForExpression(
+      view,
+      `(async () => {
+        const binding = await import('/src/store/spreadsheet-session-runtime-binding.ts');
+        const filter = binding.getSpreadsheetSessionRuntimeBinding()
+          .session.pivotTables.getFieldListReadModel()
+          ?.areas.filters[0]?.filter;
+        return JSON.stringify({
+          active: filter?.isActive ?? false,
+          selected: filter?.selectedMemberKeys.length ?? 0,
+        });
+      })()`,
+      JSON.stringify({ active: true, selected: 2 }),
+    );
+
+    await view.evaluate(`(async () => {
+      const runtime = await import('/src/store/spreadsheet-runtime.ts');
+      const engine = runtime.getSpreadsheetRuntime().engine;
+      const sourceSheetId = engine.getState().sheetOrder[0];
+      engine.setCellInput(sourceSheetId, 1, 4, '100');
+    })()`);
+    await waitForExpression(
+      view,
+      `(async () => {
+        const runtime = await import('/src/store/spreadsheet-runtime.ts');
+        const engine = runtime.getSpreadsheetRuntime().engine;
+        const pivotTable = Object.values(engine.getPivotTables())[0];
+        const result = pivotTable
+          ? engine.getPivotTableResultState(pivotTable.id)?.result
+          : undefined;
+        const values = result?.cells
+          .filter((cell) => cell.role === 'value'
+            && cell.coordinates.measureId === 'pivot-source-1:measure:2')
+          .map((cell) => Number(cell.value?.value ?? cell.value))
+          .filter(Number.isFinite)
+          .sort((left, right) => left - right) ?? [];
+        return JSON.stringify(values);
+      })()`,
+      JSON.stringify([20, 40]),
+    );
+    await view.click('[data-testid="pivot-table-command-trigger"]');
+    await view.click('[data-testid="pivot-table-refresh"]');
+    await waitForExpression(
+      view,
+      `(async () => {
+        const runtime = await import('/src/store/spreadsheet-runtime.ts');
+        const engine = runtime.getSpreadsheetRuntime().engine;
+        const pivotTable = Object.values(engine.getPivotTables())[0];
+        const result = pivotTable
+          ? engine.getPivotTableResultState(pivotTable.id)?.result
+          : undefined;
+        const values = result?.cells
+          .filter((cell) => cell.role === 'value'
+            && cell.coordinates.measureId === 'pivot-source-1:measure:2')
+          .map((cell) => Number(cell.value?.value ?? cell.value))
+          .filter(Number.isFinite)
+          .sort((left, right) => left - right) ?? [];
+        return JSON.stringify(values);
+      })()`,
+      JSON.stringify([40, 100]),
+    );
+
+    await waitForExpression(
+      view,
+      `(async () => {
+        const runtime = await import('/src/store/spreadsheet-runtime.ts');
+        const engine = runtime.getSpreadsheetRuntime().engine;
+        const pivotTable = Object.values(engine.getPivotTables())[0];
+        const state = pivotTable
+          ? engine.getPivotTableResultState(pivotTable.id)
+          : undefined;
+        const generatedCell = state?.layout?.cells.find(
+          (cell) => cell.role === 'value'
+            && cell.measureId === 'pivot-source-1:measure:2'
+            && cell.value !== null,
+        );
+        if (!pivotTable || !state?.region || !generatedCell) return '';
+
+        const generatedRow = state.region.anchor.row + generatedCell.offset.row;
+        const generatedCol = state.region.anchor.col + generatedCell.offset.col;
+        const sheetName = engine.getState().sheets[pivotTable.sheetId]?.name;
+        const reference = String.fromCharCode(65 + generatedCol)
+          + String(generatedRow + 1);
+        const sourceSheetId = engine.getState().sheetOrder[0];
+        engine.setCellInput(sourceSheetId, 0, 6, \`=\${sheetName}!\${reference}\`);
+        const formulaCell = engine.getCellData(sourceSheetId, 0, 6);
+        const generated = engine.getCellData(
+          pivotTable.sheetId,
+          generatedRow,
+          generatedCol,
+        );
+        return JSON.stringify({
+          input: formulaCell?.input ?? '',
+          formulaValue: Number(formulaCell?.value?.value ?? formulaCell?.value),
+          generatedValue: Number(generated?.value?.value ?? generated?.value),
+        });
+      })()`,
+      JSON.stringify({
+        input: "=Sheet2!B3",
+        formulaValue: 100,
+        generatedValue: 100,
+      }),
+    );
+
+    await pointerDragPivotField(
+      view,
+      "pivot-drag-item-pivot-source-1:field:3",
+      "rows",
+      1,
+    );
+    await waitForExpression(
+      view,
+      `(async () => {
+        const binding = await import('/src/store/spreadsheet-session-runtime-binding.ts');
+        const areas = binding.getSpreadsheetSessionRuntimeBinding()
+          .session.pivotTables.getFieldListReadModel()?.areas;
+        return JSON.stringify({
+          rows: areas?.rows.map((item) => item.label) ?? [],
+          columns: areas?.columns.map((item) => item.label) ?? [],
+        });
+      })()`,
+      JSON.stringify({ rows: ["Region", "Product"], columns: [] }),
+    );
+    await view.evaluate(`(async () => {
+      const binding = await import('/src/store/spreadsheet-session-runtime-binding.ts');
+      binding.getSpreadsheetSessionRuntimeBinding().session.undo();
+    })()`);
+    await waitForExpression(
+      view,
+      `(async () => {
+        const binding = await import('/src/store/spreadsheet-session-runtime-binding.ts');
+        const areas = binding.getSpreadsheetSessionRuntimeBinding()
+          .session.pivotTables.getFieldListReadModel()?.areas;
+        return JSON.stringify({
+          rows: areas?.rows.map((item) => item.label) ?? [],
+          columns: areas?.columns.map((item) => item.label) ?? [],
+        });
+      })()`,
+      JSON.stringify({ rows: ["Region"], columns: ["Product"] }),
+    );
+    await view.evaluate(`(async () => {
+      const binding = await import('/src/store/spreadsheet-session-runtime-binding.ts');
+      binding.getSpreadsheetSessionRuntimeBinding().session.redo();
+    })()`);
+    await waitForExpression(
+      view,
+      `(async () => {
+        const binding = await import('/src/store/spreadsheet-session-runtime-binding.ts');
+        const areas = binding.getSpreadsheetSessionRuntimeBinding()
+          .session.pivotTables.getFieldListReadModel()?.areas;
+        return JSON.stringify({
+          rows: areas?.rows.map((item) => item.label) ?? [],
+          columns: areas?.columns.map((item) => item.label) ?? [],
+        });
+      })()`,
+      JSON.stringify({ rows: ["Region", "Product"], columns: [] }),
+    );
+
+    await waitForExpression(
+      view,
+      `(async () => {
+        const runtime = await import('/src/store/spreadsheet-runtime.ts');
+        const engine = runtime.getSpreadsheetRuntime().engine;
+        const pivotTable = Object.values(engine.getPivotTables())[0];
+        const state = pivotTable
+          ? engine.getPivotTableResultState(pivotTable.id)
+          : undefined;
+        const generatedCell = state?.layout?.cells.find(
+          (cell) => cell.role === 'value'
+            && cell.measureId === 'pivot-source-1:measure:2'
+            && cell.value !== null,
+        );
+        if (!pivotTable || !state?.region || !generatedCell) return '';
+
+        const generatedRow = state.region.anchor.row + generatedCell.offset.row;
+        const generatedCol = state.region.anchor.col + generatedCell.offset.col;
+        const sheetName = engine.getState().sheets[pivotTable.sheetId]?.name;
+        const reference = String.fromCharCode(65 + generatedCol)
+          + String(generatedRow + 1);
+        const sourceSheetId = engine.getState().sheetOrder[0];
+        engine.setCellInput(sourceSheetId, 0, 6, \`=\${sheetName}!\${reference}\`);
+        const formulaCell = engine.getCellData(sourceSheetId, 0, 6);
+        const generated = engine.getCellData(
+          pivotTable.sheetId,
+          generatedRow,
+          generatedCol,
+        );
+        return JSON.stringify({
+          input: formulaCell?.input ?? '',
+          formulaValue: Number(formulaCell?.value?.value ?? formulaCell?.value),
+          generatedValue: Number(generated?.value?.value ?? generated?.value),
+        });
+      })()`,
+      JSON.stringify({
+        input: "=Sheet2!C2",
+        formulaValue: 100,
+        generatedValue: 100,
+      }),
+    );
+
+    await waitForExpression(
+      view,
+      `(() => {
+        const data = JSON.parse(localStorage.getItem('msheet-data') ?? '{}');
+        const pivotTable = Object.values(data.pivotTables ?? {})[0];
+        const sourceSheetId = data.sheetOrder?.[0];
+        return JSON.stringify({
+          pivotTables: Object.keys(data.pivotTables ?? {}).length,
+          pivotSources: Object.keys(data.pivotSources ?? {}).length,
+          rows: pivotTable?.definition?.rowFieldIds ?? [],
+          formula: data.sheets?.[sourceSheetId]?.cells?.['0,6']?.input ?? '',
+        });
+      })()`,
+      JSON.stringify({
+        pivotTables: 1,
+        pivotSources: 1,
+        rows: [
+          "pivot-source-1:field:2",
+          "pivot-source-1:field:3",
+        ],
+        formula: "=Sheet2!C2",
+      }),
+      6_000,
+    );
+
+    await view.navigate(origin);
+    await waitForExpression(view, "document.title", "msheet");
+    await waitForGridLayoutReady(view);
+    await waitForExpression(
+      view,
+      `(async () => {
+        const runtime = await import('/src/store/spreadsheet-runtime.ts');
+        const engine = runtime.getSpreadsheetRuntime().engine;
+        const pivotTable = Object.values(engine.getPivotTables())[0];
+        const sourceSheetId = engine.getState().sheetOrder[0];
+        const formulaCell = engine.getCellData(sourceSheetId, 0, 6);
+        const label = pivotTable
+          ? engine.getPivotTableResultState(pivotTable.id)?.layout?.cells.find(
+              (cell) => cell.role === 'grandTotalLabel',
+            )?.value
+          : null;
+        return JSON.stringify({
+          pivotTables: Object.keys(engine.getPivotTables()).length,
+          pivotSources: Object.keys(engine.getPivotSources()).length,
+          rows: pivotTable?.definition.rowFieldIds ?? [],
+          filters: pivotTable?.definition.filters.map(
+            (filter) => filter.items.length,
+          ) ?? [],
+          measures: pivotTable?.definition.measures.map((measure) => ({
+            fieldId: measure.sourceFieldId,
+            summarizeBy: measure.summarizeBy,
+          })) ?? [],
+          formula: formulaCell?.input ?? '',
+          formulaValue: Number(formulaCell?.value?.value ?? formulaCell?.value),
+          grandTotal: label ?? null,
+        });
+      })()`,
+      JSON.stringify({
+        pivotTables: 1,
+        pivotSources: 1,
+        rows: [
+          "pivot-source-1:field:2",
+          "pivot-source-1:field:3",
+        ],
+        filters: [2],
+        measures: [
+          {
+            fieldId: "pivot-source-1:field:5",
+            summarizeBy: "average",
+          },
+          {
+            fieldId: "pivot-source-1:field:4",
+            summarizeBy: "sum",
+          },
+        ],
+        formula: "=Sheet2!C2",
+        formulaValue: 100,
+        grandTotal: "Grand Total",
+      }),
+      8_000,
+    );
+  } catch (error) {
+    const screenshotPath = await captureFailure(
+      view,
+      "webview-pivot-m2-acceptance-failure",
+    );
+    throw new Error(
+      `Bun WebView PivotTable M2 acceptance test failed. Screenshot: ${screenshotPath}\n${error instanceof Error ? error.message : String(error)}`,
+    );
+  }
+}, 45_000);

@@ -18,6 +18,7 @@ import type {
   PivotFieldId,
   PivotRecord,
   PivotSourceField,
+  PivotSourceFieldKind,
 } from "./types";
 
 export type PivotSourceId = string;
@@ -53,6 +54,7 @@ export interface CreatePivotTableSourceInput {
 }
 
 export interface ResolvedPivotSourceField extends PivotSourceField {
+  kind: PivotSourceFieldKind;
   sourceColumn: number;
 }
 
@@ -202,21 +204,6 @@ function resolveRangePivotSource(
   validateRangeFieldIds(source.id, source.fieldIds, width);
 
   const numericBackend = options.numericBackend ?? numberBackend;
-  const fields = source.fieldIds.map((fieldId, index): ResolvedPivotSourceField => {
-    const sourceColumn = bounds.topLeft.col + index;
-    return {
-      id: fieldId,
-      name: resolveRangeHeaderName(
-        source,
-        index,
-        options.getCellData(source.sheetId, bounds.topLeft.row, sourceColumn),
-        numericBackend,
-      ),
-      sourceColumn,
-    };
-  });
-  validateFieldNames(source.id, fields);
-
   const firstDataRow = bounds.topLeft.row + 1;
   const dataRange = firstDataRow <= bounds.bottomRight.row
     ? {
@@ -227,6 +214,26 @@ function resolveRangePivotSource(
   const sourceRows = dataRange
     ? createInclusiveIndexes(dataRange.start.row, dataRange.end.row)
     : [];
+  const fields = source.fieldIds.map((fieldId, index): ResolvedPivotSourceField => {
+    const sourceColumn = bounds.topLeft.col + index;
+    return {
+      id: fieldId,
+      kind: resolvePivotSourceFieldKind(
+        source.sheetId,
+        sourceRows,
+        sourceColumn,
+        options,
+      ),
+      name: resolveRangeHeaderName(
+        source,
+        index,
+        options.getCellData(source.sheetId, bounds.topLeft.row, sourceColumn),
+        numericBackend,
+      ),
+      sourceColumn,
+    };
+  });
+  validateFieldNames(source.id, fields);
 
   return {
     source: clonePivotSource(source),
@@ -274,18 +281,23 @@ function resolveTablePivotSource(
     );
   }
 
+  const bodyBounds = getSpreadsheetTableDataBodyBounds(table);
+  const sourceRows = bodyBounds
+    ? createInclusiveIndexes(bodyBounds.topLeft.row, bodyBounds.bottomRight.row)
+    : [];
   const fields = columns.map((column): ResolvedPivotSourceField => ({
     id: column.id,
+    kind: resolvePivotSourceFieldKind(
+      table.sheetId,
+      sourceRows,
+      bounds.topLeft.col + column.index,
+      options,
+    ),
     name: column.name.trim(),
     sourceColumn: bounds.topLeft.col + column.index,
   }));
   validateFieldIds(source.id, fields.map((field) => field.id), "invalidTable");
   validateFieldNames(source.id, fields, "invalidTable");
-
-  const bodyBounds = getSpreadsheetTableDataBodyBounds(table);
-  const sourceRows = bodyBounds
-    ? createInclusiveIndexes(bodyBounds.topLeft.row, bodyBounds.bottomRight.row)
-    : [];
 
   return {
     source: clonePivotSource(source),
@@ -316,6 +328,44 @@ function materializeRecords(
     }
     return record;
   });
+}
+
+function resolvePivotSourceFieldKind(
+  sheetId: string,
+  sourceRows: readonly number[],
+  sourceColumn: number,
+  options: ResolvePivotSourceOptions,
+): PivotSourceFieldKind {
+  let kind: PivotSourceFieldKind = "blank";
+  for (const row of sourceRows) {
+    const nextKind = getPivotSourceCellKind(
+      options.getCellData(sheetId, row, sourceColumn),
+    );
+    if (nextKind === "blank") continue;
+    if (kind === "blank") {
+      kind = nextKind;
+      continue;
+    }
+    if (nextKind !== kind) return "mixed";
+  }
+  return kind;
+}
+
+function getPivotSourceCellKind(
+  cell: CellData | undefined,
+): PivotSourceFieldKind {
+  const value = cell?.value ?? null;
+  if (value === null) return "blank";
+  if (
+    cell?.source?.kind === "temporal"
+    && isNumericValue(value)
+  ) {
+    return cell.source.temporalKind;
+  }
+  if (isNumericValue(value)) return "number";
+  if (typeof value === "boolean") return "boolean";
+  if (typeof value === "string") return "text";
+  return "mixed";
 }
 
 function resolveRangeHeaderName(

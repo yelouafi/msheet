@@ -23,6 +23,8 @@ export function loadState(): PersistedState | null {
       config: data.config,
       namedRanges: data.namedRanges ?? {},
       tables: data.tables ?? {},
+      pivotSources: data.pivotSources ?? {},
+      pivotTables: data.pivotTables ?? {},
       locale: data.locale,
       functionLanguage: data.functionLanguage,
       dateOrderPreference: data.dateOrderPreference,

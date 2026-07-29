@@ -90,7 +90,7 @@ describe("pivot tabular layout", () => {
     });
     expect(cell(layout, 0, 5)).toMatchObject({
       role: "grandTotalLabel",
-      value: null,
+      value: "Grand Total",
     });
     expect(cell(layout, 1, 0)).toMatchObject({
       role: "rowFieldHeader",
@@ -113,7 +113,7 @@ describe("pivot tabular layout", () => {
     expect(plainValue(cell(layout, 2, 6)?.value)).toBe(2);
     expect(cell(layout, 4, 0)).toMatchObject({
       role: "grandTotalLabel",
-      value: null,
+      value: "Grand Total",
     });
     expect(cell(layout, 4, 3)?.role).toBe("columnGrandTotal");
     expect(plainValue(cell(layout, 4, 3)?.value)).toBe(20);
@@ -159,11 +159,52 @@ describe("pivot tabular layout", () => {
     expect(cell(layout, 0, 1)?.value).toBe("Sum of Sales");
     expect(cell(layout, 1, 0)).toMatchObject({
       role: "grandTotalLabel",
-      value: null,
+      value: "Grand Total",
     });
     expect(cell(layout, 1, 1)?.role).toBe("grandTotal");
     expect(plainValue(cell(layout, 1, 1)?.value)).toBe(37);
     expect(plainValue(cell(layout, 1, 2)?.value)).toBe(3);
+  });
+
+  it("carries temporal field semantics into generated member cells", () => {
+    const datedFields: readonly PivotSourceField[] = [
+      { id: "date", kind: "date", name: "Date" },
+      { id: "sales", kind: "number", name: "Sales" },
+    ];
+    const datedRecords: readonly PivotRecord[] = [{
+      date: numberBackend.fromNumber(46023),
+      sales: numberBackend.fromNumber(10),
+    }];
+    const definition: PivotDefinition = {
+      rowFieldIds: ["date"],
+      columnFieldIds: [],
+      filters: [],
+      measures: [{
+        id: "sales-sum",
+        sourceFieldId: "sales",
+        caption: "Sum of Sales",
+        summarizeBy: "sum",
+      }],
+    };
+    const result = computePivotResult({
+      fields: datedFields,
+      records: datedRecords,
+      definition,
+    });
+    const layout = computePivotTabularLayout({
+      fields: datedFields,
+      definition,
+      result,
+    });
+
+    expect(cell(layout, 1, 0)).toMatchObject({
+      fieldId: "date",
+      role: "rowMember",
+      source: {
+        kind: "temporal",
+        temporalKind: "date",
+      },
+    });
   });
 
   it("derives an inclusive generated region from an anchor and layout", () => {

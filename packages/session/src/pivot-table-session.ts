@@ -13,6 +13,7 @@ import {
   type NumericBackend,
 } from "@msheet/core/numeric";
 import { getSelectionBounds } from "@msheet/core/selection";
+import { formatTemporalInput } from "@msheet/core/temporal";
 import type {
   CellCoord,
   CellValue,
@@ -29,7 +30,10 @@ import {
   type PivotMeasure,
   type PivotRefreshError,
   type PivotSource,
+  type PivotSourceFieldKind,
   type PivotTabularCellRole,
+  type PivotTabularLayout,
+  type PivotTabularLayoutCell,
   type ResolvedPivotSource,
   type SpreadsheetPivotTable,
 } from "@msheet/workbook";
@@ -56,6 +60,7 @@ export type SpreadsheetPivotTableFieldArea =
 
 export interface SpreadsheetPivotTableInsertFieldReadModel {
   id: string;
+  kind: PivotSourceFieldKind;
   name: string;
   isNumeric: boolean;
   defaultAreas: readonly SpreadsheetPivotTableFieldArea[];
@@ -115,6 +120,7 @@ export type SpreadsheetCreatePivotTableResult =
 
 export interface SpreadsheetPivotTableFieldReadModel {
   id: string;
+  kind: PivotSourceFieldKind;
   name: string;
   isNumeric: boolean;
   areas: readonly SpreadsheetPivotTableFieldArea[];
@@ -243,6 +249,10 @@ export interface SpreadsheetPivotTableGridOverlayReadModel {
   name: string;
   pivotTableId: string;
   sheetId: string;
+}
+
+export interface SpreadsheetPivotTableGridOverlayQuery {
+  windows: readonly RectBounds[];
 }
 
 export type SpreadsheetPivotTableCommand =
@@ -405,7 +415,9 @@ export interface SpreadsheetPivotTableSessionApi {
   dispatchFieldCommand(command: unknown): SpreadsheetPivotTableFieldCommandResult;
   getActivePivotTableId(): string | null;
   getFieldListReadModel(): SpreadsheetPivotTableFieldListReadModel | null;
-  getGridOverlayReadModel(): SpreadsheetPivotTableGridOverlayReadModel | null;
+  getGridOverlayReadModel(
+    query?: SpreadsheetPivotTableGridOverlayQuery,
+  ): SpreadsheetPivotTableGridOverlayReadModel | null;
   getInsertReadModel(): SpreadsheetPivotTableInsertReadModel;
 }
 
@@ -434,6 +446,7 @@ type ResolvedPivotTableDestination =
 
 interface PivotFieldProfile {
   id: string;
+  kind: PivotSourceFieldKind;
   name: string;
   isNumeric: boolean;
 }
@@ -848,6 +861,11 @@ export class PivotTableSessionFacet implements SpreadsheetPivotTableSessionApi {
                 filter,
                 resolved,
                 this.context.engine.getNumericBackend(),
+                {
+                  dateOrderPreference:
+                    this.context.engine.getSettings().dateOrderPreference,
+                  locale: this.context.engine.getLocale(),
+                },
               ),
             }
           : {}),
@@ -943,7 +961,9 @@ export class PivotTableSessionFacet implements SpreadsheetPivotTableSessionApi {
     };
   }
 
-  getGridOverlayReadModel(): SpreadsheetPivotTableGridOverlayReadModel | null {
+  getGridOverlayReadModel(
+    query?: SpreadsheetPivotTableGridOverlayQuery,
+  ): SpreadsheetPivotTableGridOverlayReadModel | null {
     const match = this.getActiveGeneratedCell();
     if (!match) return null;
 
@@ -969,12 +989,22 @@ export class PivotTableSessionFacet implements SpreadsheetPivotTableSessionApi {
       }
     }
 
-    const cells: SpreadsheetPivotTableGridCellReadModel[] = layout.cells.map(
-      (cell) => ({
-        coord: {
-          row: region.anchor.row + cell.offset.row,
-          col: region.anchor.col + cell.offset.col,
-        },
+    const cells: SpreadsheetPivotTableGridCellReadModel[] = [];
+    const headers: SpreadsheetPivotTableGridHeaderReadModel[] = [];
+    for (
+      const cell of getPivotTableGridOverlayLayoutCells(
+        layout,
+        region.anchor,
+        region.range,
+        query,
+      )
+    ) {
+      const coord = {
+        row: region.anchor.row + cell.offset.row,
+        col: region.anchor.col + cell.offset.col,
+      };
+      cells.push({
+        coord,
         id: [
           match.pivotTableId,
           "cell",
@@ -985,8 +1015,23 @@ export class PivotTableSessionFacet implements SpreadsheetPivotTableSessionApi {
         ...(cell.fieldId ? { fieldId: cell.fieldId } : {}),
         ...(cell.measureId ? { measureId: cell.measureId } : {}),
         ...(cell.memberId ? { memberId: cell.memberId } : {}),
-      }),
-    );
+      });
+      if (isPivotTableGridHeaderRole(cell.role)) {
+        headers.push({
+          coord,
+          id: [
+            match.pivotTableId,
+            cell.role,
+            cell.offset.row,
+            cell.offset.col,
+          ].join(":"),
+          label: typeof cell.value === "string" ? cell.value : "",
+          role: cell.role,
+          ...(cell.fieldId ? { fieldId: cell.fieldId } : {}),
+          ...(cell.measureId ? { measureId: cell.measureId } : {}),
+        });
+      }
+    }
 
     return {
       bounds: {
@@ -1000,26 +1045,7 @@ export class PivotTableSessionFacet implements SpreadsheetPivotTableSessionApi {
         isActive: filter.mode !== "exclude" || filter.items.length > 0,
         label: fieldNameById.get(filter.fieldId) ?? filter.fieldId,
       })),
-      headers: layout.cells.flatMap((cell) => {
-        if (!isPivotTableGridHeaderRole(cell.role)) return [];
-
-        return [{
-          coord: {
-            row: region.anchor.row + cell.offset.row,
-            col: region.anchor.col + cell.offset.col,
-          },
-          id: [
-            match.pivotTableId,
-            cell.role,
-            cell.offset.row,
-            cell.offset.col,
-          ].join(":"),
-          label: typeof cell.value === "string" ? cell.value : "",
-          role: cell.role,
-          ...(cell.fieldId ? { fieldId: cell.fieldId } : {}),
-          ...(cell.measureId ? { measureId: cell.measureId } : {}),
-        }];
-      }),
+      headers,
       name: pivotTable.name,
       pivotTableId: pivotTable.id,
       sheetId: pivotTable.sheetId,
@@ -1771,11 +1797,13 @@ function createPivotTableFilterReadModel(
   filter: PivotFilter,
   resolved: ResolvedPivotSource,
   numericBackend: NumericBackend,
+  formatOptions?: PivotFilterMemberFormatOptions,
 ): SpreadsheetPivotTableFilterReadModel {
   const members = createPivotFilterMembers(
     resolved,
     filter.fieldId,
     numericBackend,
+    formatOptions,
   );
   const selectedMemberKeys = getSelectedPivotFilterMemberKeys(
     filter,
@@ -1809,7 +1837,10 @@ function createPivotFilterMembers(
   resolved: ResolvedPivotSource,
   fieldId: string,
   numericBackend: NumericBackend,
+  formatOptions?: PivotFilterMemberFormatOptions,
 ): PivotFilterMember[] {
+  const fieldKind = resolved.fields.find((field) => field.id === fieldId)?.kind
+    ?? "mixed";
   const members: PivotFilterMember[] = [];
   const memberByKey = new Map<string, PivotFilterMember>();
   for (const record of resolved.records) {
@@ -1823,7 +1854,12 @@ function createPivotFilterMembers(
     const member: PivotFilterMember = {
       key,
       value,
-      label: formatPivotFilterMemberLabel(value, numericBackend),
+      label: formatPivotFilterMemberLabel(
+        value,
+        numericBackend,
+        fieldKind,
+        formatOptions,
+      ),
       count: 1,
       isBlank: value === null,
     };
@@ -1868,12 +1904,34 @@ function createPivotFilterMemberKey(
 function formatPivotFilterMemberLabel(
   value: CellValue,
   numericBackend: NumericBackend,
+  fieldKind: PivotSourceFieldKind,
+  formatOptions?: PivotFilterMemberFormatOptions,
 ): string {
   if (value === null) return "";
-  if (isNumericValue(value)) return String(numericBackend.toApproxNumber(value));
+  if (isNumericValue(value)) {
+    const numericValue = numericBackend.toApproxNumber(value);
+    if (
+      fieldKind === "date"
+      || fieldKind === "date-time"
+      || fieldKind === "time"
+    ) {
+      return formatTemporalInput(
+        numericValue,
+        fieldKind,
+        formatOptions?.locale,
+        formatOptions?.dateOrderPreference,
+      );
+    }
+    return String(numericValue);
+  }
   if (typeof value === "boolean") return value ? "TRUE" : "FALSE";
   if (typeof value === "string") return value;
   return value.toString();
+}
+
+interface PivotFilterMemberFormatOptions {
+  dateOrderPreference?: Parameters<typeof formatTemporalInput>[3];
+  locale?: string;
 }
 
 function setsEqual(
@@ -1941,6 +1999,38 @@ function isPivotAggregation(value: unknown): value is PivotAggregation {
     && PIVOT_AGGREGATIONS.includes(value as PivotAggregation);
 }
 
+function getPivotTableGridOverlayLayoutCells(
+  layout: PivotTabularLayout,
+  anchor: CellCoord,
+  range: { start: CellCoord; end: CellCoord },
+  query: SpreadsheetPivotTableGridOverlayQuery | undefined,
+): readonly PivotTabularLayoutCell[] {
+  if (!query) return layout.cells;
+
+  const indexes = new Set<number>();
+  for (const window of query.windows) {
+    const startRow = Math.max(range.start.row, window.topLeft.row);
+    const endRow = Math.min(range.end.row, window.bottomRight.row);
+    const startCol = Math.max(range.start.col, window.topLeft.col);
+    const endCol = Math.min(range.end.col, window.bottomRight.col);
+    if (startRow > endRow || startCol > endCol) continue;
+
+    for (let row = startRow; row <= endRow; row += 1) {
+      const rowOffset = row - anchor.row;
+      for (let col = startCol; col <= endCol; col += 1) {
+        indexes.add(rowOffset * layout.width + col - anchor.col);
+      }
+    }
+  }
+
+  return [...indexes]
+    .sort((left, right) => left - right)
+    .flatMap((index) => {
+      const cell = layout.cells[index];
+      return cell ? [cell] : [];
+    });
+}
+
 function isOptionalPivotTableTargetIndex(value: unknown): boolean {
   return value === undefined
     || (
@@ -1953,17 +2043,12 @@ function isOptionalPivotTableTargetIndex(value: unknown): boolean {
 function createFieldProfiles(
   resolved: ResolvedPivotSource,
 ): PivotFieldProfile[] {
-  return resolved.fields.map((field) => {
-    const populatedValues = resolved.records
-      .map((record) => record[field.id])
-      .filter((value) => value !== null && value !== undefined);
-    return {
-      id: field.id,
-      name: field.name,
-      isNumeric: populatedValues.length > 0
-        && populatedValues.every(isNumericValue),
-    };
-  });
+  return resolved.fields.map((field) => ({
+    id: field.id,
+    kind: field.kind,
+    name: field.name,
+    isNumeric: field.kind === "number",
+  }));
 }
 
 function createInitialDefinition(

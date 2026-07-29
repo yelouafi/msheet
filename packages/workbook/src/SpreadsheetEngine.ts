@@ -3543,6 +3543,7 @@ export class SpreadsheetEngine {
     return {
       input: "",
       value: clonePivotCellValue(match.cell.value),
+      ...(match.cell.source ? { source: { ...match.cell.source } } : {}),
       ...(format ? { format } : {}),
     };
   }

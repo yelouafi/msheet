@@ -711,7 +711,18 @@ export function createGridRendererSheetOverlaysFromSession<
         ) as TFilterMenu | null
         : null,
     },
-    pivotTable: session.pivotTables?.getGridOverlayReadModel() ?? null,
+    pivotTable: session.pivotTables?.getGridOverlayReadModel({
+      windows: (renderTransaction.cellPanes ?? []).map((pane) => ({
+        topLeft: {
+          row: pane.window.rowStart,
+          col: pane.window.colStart,
+        },
+        bottomRight: {
+          row: pane.window.rowEnd,
+          col: pane.window.colEnd,
+        },
+      })),
+    }) ?? null,
     sheetObjects: createGridRendererSheetObjectsOverlayFromSession(session),
     tableTotalRow: {
       createCommandModel: (tableId, columnIndex) => ({

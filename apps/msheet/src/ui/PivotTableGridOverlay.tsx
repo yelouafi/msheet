@@ -161,9 +161,7 @@ export const PivotTableGridOverlay = memo(function PivotTableGridOverlay({
           fieldLabel={filterItem.label}
           filter={filterItem.filter}
           onClose={() => setOpenFilter(null)}
-          onCommand={(command) => {
-            actions.dispatchFieldCommand(command);
-          }}
+          onCommand={(command) => actions.dispatchFieldCommand(command)}
         />
       ) : null}
     </>

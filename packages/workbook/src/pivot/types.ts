@@ -6,9 +6,20 @@ export type PivotFilterId = string;
 export type PivotMeasureId = string;
 export type PivotMemberId = string;
 
+export type PivotSourceFieldKind =
+  | "blank"
+  | "boolean"
+  | "date"
+  | "date-time"
+  | "mixed"
+  | "number"
+  | "text"
+  | "time";
+
 export interface PivotSourceField {
   id: PivotFieldId;
   name: string;
+  kind?: PivotSourceFieldKind;
 }
 
 export interface PivotRecord {

@@ -23,6 +23,7 @@ import {
 import { MovePivotTableDialog } from "./MovePivotTableDialog";
 import { PivotTableCommandMenu } from "./PivotTableCommandMenu";
 import { PivotTableFilterMenu } from "./PivotTableFilterMenu";
+import { getPivotTableCommandErrorMessage } from "./pivot-table-error-message";
 import {
   PivotTableValueFieldSettingsDialog,
 } from "./PivotTableValueFieldSettingsDialog";
@@ -400,36 +401,6 @@ function FieldArea({
   );
 }
 
-function getPivotTableCommandErrorMessage(
-  code:
-    | SpreadsheetPivotTableCommandErrorCode
-    | SpreadsheetPivotTableFieldCommandErrorCode,
-  t: ReturnType<typeof useUiStrings>["t"],
-): string {
-  switch (code) {
-    case "minimumMeasure":
-      return t("pivotTable.error.minimumMeasure");
-    case "duplicatePlacement":
-      return t("pivotTable.error.duplicatePlacement");
-    case "invalidCaption":
-      return t("pivotTable.error.invalidCaption");
-    case "refreshFailed":
-      return t("pivotTable.error.refreshFailed");
-    case "invalidDestination":
-      return t("pivotTable.error.invalidDestination");
-    case "moveFailed":
-      return t("pivotTable.error.moveFailed");
-    case "invalidSource":
-      return t("pivotTable.error.invalidChangeSource");
-    case "changeSourceFailed":
-      return t("pivotTable.error.changeSourceFailed");
-    case "deleteFailed":
-      return t("pivotTable.error.deleteFailed");
-    default:
-      return t("pivotTable.error.fieldUpdateFailed");
-  }
-}
-
 export function PivotTableFieldListPanel() {
   const { t } = useUiStrings();
   const { actions, viewModel } = usePivotTableFieldListModel();
@@ -722,7 +693,11 @@ export function PivotTableFieldListPanel() {
                         : "bg-gray-100 text-gray-600"
                     }`}
                   >
-                    {field.isNumeric ? "#" : "Aa"}
+                    {field.kind === "date" || field.kind === "date-time"
+                      ? "D"
+                      : field.kind === "time"
+                        ? "T"
+                        : field.isNumeric ? "#" : "Aa"}
                   </span>
                   <span className="min-w-0 flex-1 truncate" title={field.name}>
                     {field.name}

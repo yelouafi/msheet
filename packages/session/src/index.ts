@@ -91,6 +91,7 @@ export type {
   SpreadsheetPivotTableGridHeaderReadModel,
   SpreadsheetPivotTableGridHeaderRole,
   SpreadsheetPivotTableGridOverlayReadModel,
+  SpreadsheetPivotTableGridOverlayQuery,
   SpreadsheetPivotTableInsertErrorCode,
   SpreadsheetPivotTableInsertFieldReadModel,
   SpreadsheetPivotTableInsertReadModel,

@@ -65,18 +65,21 @@ describe("PivotTableSessionFacet", () => {
       fields: [
         {
           id: "pivot-source-1:field:1",
+          kind: "text",
           name: "Region",
           isNumeric: false,
           defaultAreas: ["rows"],
         },
         {
           id: "pivot-source-1:field:2",
+          kind: "number",
           name: "Units",
           isNumeric: true,
           defaultAreas: ["values"],
         },
         {
           id: "pivot-source-1:field:3",
+          kind: "number",
           name: "Sales",
           isNumeric: true,
           defaultAreas: ["values"],
@@ -1085,6 +1088,110 @@ describe("PivotTableSessionFacet", () => {
         caption: "Net Sales",
         summarizeBy: "average",
       });
+  });
+
+  it("keeps dates out of Values and formats date filter members semantically", () => {
+    const datedRows = [
+      ["Date", "Product", "Region", "Units", "Sales"],
+      ["2026-01-01", "A", "East", "2", "20"],
+      ["2026-01-02", "B", "West", "3", "30"],
+    ];
+    datedRows.forEach((row, rowIndex) => {
+      row.forEach((value, colIndex) => {
+        engine.setCellInput(sourceSheetId, rowIndex, colIndex, value);
+      });
+    });
+    engine.setSettings({ dateOrderPreference: "ymd" });
+    session.selection.setRange({ row: 0, col: 0 }, { row: 2, col: 4 });
+
+    const insertModel = session.pivotTables.getInsertReadModel();
+    expect(insertModel.fields).toMatchObject([
+      {
+        kind: "date",
+        name: "Date",
+        isNumeric: false,
+        defaultAreas: ["rows"],
+      },
+      {
+        kind: "text",
+        name: "Product",
+        isNumeric: false,
+        defaultAreas: ["rows"],
+      },
+      {
+        kind: "text",
+        name: "Region",
+        isNumeric: false,
+        defaultAreas: ["rows"],
+      },
+      {
+        kind: "number",
+        name: "Units",
+        isNumeric: true,
+        defaultAreas: ["values"],
+      },
+      {
+        kind: "number",
+        name: "Sales",
+        isNumeric: true,
+        defaultAreas: ["values"],
+      },
+    ]);
+
+    const created = session.pivotTables.createFromSelection();
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+    expect(created.pivotTable.definition.measures.map(
+      (measure) => measure.caption,
+    )).toEqual(["Sum of Units", "Sum of Sales"]);
+    expect(
+      engine.getCellData(created.pivotTable.sheetId, 1, 0)?.source,
+    ).toEqual({
+      kind: "temporal",
+      temporalKind: "date",
+    });
+
+    let model = session.pivotTables.getFieldListReadModel()!;
+    const dateField = model.fields.find((field) => field.name === "Date")!;
+    const dateRow = model.areas.rows.find(
+      (item) => item.fieldId === dateField.id,
+    )!;
+    const moveToFilters = dateRow.moveCommands.find(
+      (option) => option.area === "filters",
+    )!.command;
+    expect(session.pivotTables.dispatchFieldCommand(moveToFilters))
+      .toMatchObject({ ok: true, changed: true });
+
+    model = session.pivotTables.getFieldListReadModel()!;
+    expect(
+      model.areas.filters[0]!.filter!.members.map((member) => member.label),
+    ).toEqual(["2026/01/01", "2026/01/02"]);
+  });
+
+  it("returns only semantic cells inside requested grid windows", () => {
+    const created = session.pivotTables.createFromSelection();
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+
+    const model = session.pivotTables.getGridOverlayReadModel({
+      windows: [{
+        topLeft: { row: 1, col: 1 },
+        bottomRight: { row: 1, col: 2 },
+      }, {
+        topLeft: { row: 1, col: 2 },
+        bottomRight: { row: 1, col: 2 },
+      }],
+    });
+
+    expect(model?.cells.map((cell) => cell.coord)).toEqual([
+      { row: 1, col: 1 },
+      { row: 1, col: 2 },
+    ]);
+    expect(model?.headers).toEqual([]);
+    expect(model?.bounds).toEqual({
+      topLeft: { row: 0, col: 0 },
+      bottomRight: { row: 3, col: 2 },
+    });
   });
 
   it("builds member options and applies undoable PivotTable filter selections", () => {

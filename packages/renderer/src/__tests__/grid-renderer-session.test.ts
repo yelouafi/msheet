@@ -453,6 +453,7 @@ describe("grid renderer session", () => {
   });
 
   it("passes the session-owned PivotTable grid read model into sheet overlays", () => {
+    let receivedQuery: unknown;
     const pivotTable = {
       bounds: {
         topLeft: { row: 1, col: 2 },
@@ -483,12 +484,23 @@ describe("grid renderer session", () => {
     };
     const session = createSession({
       pivotTables: {
-        getGridOverlayReadModel: () => pivotTable,
+        getGridOverlayReadModel: (query) => {
+          receivedQuery = query;
+          return pivotTable;
+        },
       },
     });
 
     expect(createGridRendererSheetOverlaysFromSession(session, {
       renderTransaction: {
+        cellPanes: [{
+          window: {
+            rowStart: 2,
+            rowEnd: 6,
+            colStart: 3,
+            colEnd: 7,
+          },
+        }],
         freeze: {
           frozenColumns: 0,
         },
@@ -498,6 +510,12 @@ describe("grid renderer session", () => {
         colEnd: 8,
       } as never,
     }).pivotTable).toBe(pivotTable);
+    expect(receivedQuery).toEqual({
+      windows: [{
+        topLeft: { row: 2, col: 3 },
+        bottomRight: { row: 6, col: 7 },
+      }],
+    });
   });
 
   it("derives chart view models from session chart data and formatting semantics", () => {

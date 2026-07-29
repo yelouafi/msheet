@@ -536,7 +536,17 @@ Implemented in Slice 2I on 2026-07-29:
 - Added direct grid filter-menu invocation using the existing session-owned member/filter commands, including active-filter state on the grid anchor.
 - Added focused session, renderer, DOM, and Bun.WebView coverage for semantic models, scrolling, frozen panes, header selection, filter invocation, and real-browser placement.
 
-Slices 2A through 2I cover the complete first authoring loop over local worksheet data, including pointer and keyboard field placement plus renderer-owned grid affordances.
+Implemented in Slice 2J on 2026-07-29:
+
+- Added workbook-owned source-field kinds so date, date-time, and time cells retain their temporal semantics even though their computed values use numeric serials.
+- Kept placement heuristics and locale-aware filter-member labels in session, carried temporal metadata into generated member cells, and added a distinct Date field badge in the app.
+- Added an explicit workbook semantic `Grand Total` label for row and column total-label cells without pushing app `displayLanguage` into workbook.
+- Made filter commands return their typed result to both field-list and grid menus; rejected report expansion now keeps the menu open and displays localized feedback.
+- Added viewport-window parameters to the session grid-overlay query and changed its dense-layout access to allocate and traverse only requested pane intersections.
+- Restored persisted PivotTable sources and definitions through the app local-storage loader.
+- Added the complete Date/Region/Product/Units/Sales acceptance scenario to the Bun.WebView smoke suite, including Average Sales, a second measure, date filtering, refresh, ordinary formula reference, field-layout undo/redo, and save/reload.
+
+Slices 2A through 2J cover the complete first authoring loop over local worksheet data, including pointer and keyboard field placement plus renderer-owned grid affordances.
 
 Ship the first complete authoring loop over local worksheet data.
 

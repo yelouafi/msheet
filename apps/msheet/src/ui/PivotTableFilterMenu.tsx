@@ -7,9 +7,12 @@ import {
 import { createPortal } from "react-dom";
 import type {
   SpreadsheetPivotTableFieldCommand,
+  SpreadsheetPivotTableFieldCommandErrorCode,
+  SpreadsheetPivotTableFieldCommandResult,
   SpreadsheetPivotTableFilterReadModel,
 } from "./spreadsheet-ui-session";
 import { SearchIcon } from "./icons";
+import { getPivotTableCommandErrorMessage } from "./pivot-table-error-message";
 import { useUiStrings } from "./ui-i18n";
 
 interface PivotTableFilterMenuProps {
@@ -17,7 +20,9 @@ interface PivotTableFilterMenuProps {
   fieldLabel: string;
   filter: SpreadsheetPivotTableFilterReadModel;
   onClose(): void;
-  onCommand(command: SpreadsheetPivotTableFieldCommand): void;
+  onCommand(
+    command: SpreadsheetPivotTableFieldCommand,
+  ): SpreadsheetPivotTableFieldCommandResult;
 }
 
 export function PivotTableFilterMenu({
@@ -29,6 +34,8 @@ export function PivotTableFilterMenu({
 }: PivotTableFilterMenuProps) {
   const { t } = useUiStrings();
   const [search, setSearch] = useState("");
+  const [errorCode, setErrorCode] =
+    useState<SpreadsheetPivotTableFieldCommandErrorCode | null>(null);
   const [selectedKeys, setSelectedKeys] = useState(
     () => new Set(filter.selectedMemberKeys),
   );
@@ -55,6 +62,14 @@ export function PivotTableFilterMenu({
     selectedKeys,
     new Set(filter.selectedMemberKeys),
   );
+  const runCommand = (command: SpreadsheetPivotTableFieldCommand) => {
+    const result = onCommand(command);
+    if (result.ok) {
+      onClose();
+      return;
+    }
+    setErrorCode(result.code);
+  };
 
   useEffect(() => {
     searchRef.current?.focus();
@@ -201,13 +216,21 @@ export function PivotTableFilterMenu({
           </div>
         </div>
 
+        {errorCode ? (
+          <p
+            role="alert"
+            className="mx-3 mb-2 rounded-md border border-red-200 bg-red-50 px-2.5 py-2 text-[11px] text-red-700"
+          >
+            {getPivotTableCommandErrorMessage(errorCode, t)}
+          </p>
+        ) : null}
+
         <div className="flex items-center justify-between border-t border-gray-200 px-3 py-2">
           <button
             type="button"
             className="rounded px-2 py-1 text-[11px] font-medium text-gray-600 hover:bg-gray-100"
             onClick={() => {
-              onCommand(filter.clearCommand);
-              onClose();
+              runCommand(filter.clearCommand);
             }}
           >
             {t("pivotTable.filterClear")}
@@ -226,11 +249,10 @@ export function PivotTableFilterMenu({
               data-testid="pivot-table-filter-apply"
               className="rounded bg-blue-600 px-3 py-1 text-[11px] font-medium text-white hover:bg-blue-700 disabled:cursor-default disabled:bg-blue-200"
               onClick={() => {
-                onCommand({
+                runCommand({
                   ...filter.applyCommand,
                   selectedMemberKeys: [...selectedKeys],
                 });
-                onClose();
               }}
             >
               {t("pivotTable.filterApply")}

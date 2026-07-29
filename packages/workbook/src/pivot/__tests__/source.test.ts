@@ -94,16 +94,19 @@ describe("pivot workbook source adapters", () => {
     expect(resolved.fields).toEqual([
       {
         id: "sales-range:field:1",
+        kind: "text",
         name: "Region",
         sourceColumn: 0,
       },
       {
         id: "sales-range:field:2",
+        kind: "text",
         name: "Product",
         sourceColumn: 1,
       },
       {
         id: "sales-range:field:3",
+        kind: "number",
         name: "Sales",
         sourceColumn: 2,
       },
@@ -153,6 +156,7 @@ describe("pivot workbook source adapters", () => {
     const renamed = engine.resolvePivotSource(source);
     expect(renamed.fields[0]).toEqual({
       id: "sales-range:field:1",
+      kind: "text",
       name: "Area",
       sourceColumn: 0,
     });
@@ -187,9 +191,9 @@ describe("pivot workbook source adapters", () => {
     const resolved = engine.resolvePivotSource(source);
 
     expect(resolved.fields).toEqual([
-      { id: "column_1", name: "Region", sourceColumn: 0 },
-      { id: "column_2", name: "Product", sourceColumn: 1 },
-      { id: "column_3", name: "Sales", sourceColumn: 2 },
+      { id: "column_1", kind: "text", name: "Region", sourceColumn: 0 },
+      { id: "column_2", kind: "text", name: "Product", sourceColumn: 1 },
+      { id: "column_3", kind: "number", name: "Sales", sourceColumn: 2 },
     ]);
     expect(resolved.headerRow).toBe(0);
     expect(resolved.dataRange).toEqual({
@@ -207,6 +211,7 @@ describe("pivot workbook source adapters", () => {
     const renamed = engine.resolvePivotSource(source);
     expect(renamed.fields[0]).toEqual({
       id: "column_1",
+      kind: "text",
       name: "Area",
       sourceColumn: 0,
     });
@@ -233,14 +238,58 @@ describe("pivot workbook source adapters", () => {
     }));
 
     expect(resolved.fields).toEqual([
-      { id: "column_1", name: "Column1", sourceColumn: 2 },
-      { id: "column_2", name: "Column2", sourceColumn: 3 },
+      { id: "column_1", kind: "text", name: "Column1", sourceColumn: 2 },
+      { id: "column_2", kind: "number", name: "Column2", sourceColumn: 3 },
     ]);
     expect(resolved.headerRow).toBeNull();
     expect(resolved.sourceRows).toEqual([5, 6]);
     expect(plainRecords(resolved.records)).toEqual([
       { column_1: "North", column_2: 10 },
       { column_1: "South", column_2: 20 },
+    ]);
+  });
+
+  it("preserves temporal field semantics alongside numeric serial values", () => {
+    const engine = createWorkbook();
+    const sheetId = firstSheetId(engine);
+    setMatrix(engine, sheetId, 0, 0, [
+      ["Date", "Sales"],
+      ["2026-01-01", "10"],
+      ["2026-01-02", "20"],
+    ]);
+
+    const resolved = engine.resolvePivotSource(createPivotRangeSource({
+      id: "dated-sales",
+      sheetId,
+      range: {
+        start: { row: 0, col: 0 },
+        end: { row: 2, col: 1 },
+      },
+    }));
+
+    expect(resolved.fields).toEqual([
+      {
+        id: "dated-sales:field:1",
+        kind: "date",
+        name: "Date",
+        sourceColumn: 0,
+      },
+      {
+        id: "dated-sales:field:2",
+        kind: "number",
+        name: "Sales",
+        sourceColumn: 1,
+      },
+    ]);
+    expect(plainRecords(resolved.records)).toEqual([
+      {
+        "dated-sales:field:1": 46023,
+        "dated-sales:field:2": 10,
+      },
+      {
+        "dated-sales:field:1": 46024,
+        "dated-sales:field:2": 20,
+      },
     ]);
   });
 

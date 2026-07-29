@@ -1,4 +1,9 @@
-import type { CellCoord, CellRange, CellValue } from "@msheet/core/types";
+import type {
+  CellCoord,
+  CellRange,
+  CellSource,
+  CellValue,
+} from "@msheet/core/types";
 import type {
   PivotDefinition,
   PivotFieldId,
@@ -24,6 +29,8 @@ export type PivotTabularCellRole =
   | "grandTotalLabel"
   | PivotResultValueRole;
 
+export const DEFAULT_PIVOT_GRAND_TOTAL_LABEL = "Grand Total";
+
 export interface PivotTabularLayoutCell {
   offset: CellCoord;
   value: CellValue;
@@ -32,6 +39,7 @@ export interface PivotTabularLayoutCell {
   memberId?: PivotMemberId;
   measureId?: PivotMeasureId;
   coordinates?: PivotSemanticCoordinates;
+  source?: CellSource;
 }
 
 export interface PivotTabularLayout {
@@ -133,7 +141,7 @@ export function computePivotTabularLayout(
             row: input.definition.columnFieldIds.length - 1,
             col,
           },
-          value: null,
+          value: DEFAULT_PIVOT_GRAND_TOTAL_LABEL,
           role: "grandTotalLabel",
           measureId: dataColumn.measureId,
         });
@@ -147,6 +155,7 @@ export function computePivotTabularLayout(
           fieldId: member.fieldId,
           memberId: member.memberId,
           measureId: dataColumn.measureId,
+          ...getPivotMemberCellSource(fieldById.get(member.fieldId)),
         });
       });
     }
@@ -163,7 +172,7 @@ export function computePivotTabularLayout(
     if (bodyRow.isGrandTotal || input.definition.rowFieldIds.length === 0) {
       setLayoutCell(cells, width, {
         offset: { row, col: 0 },
-        value: null,
+        value: DEFAULT_PIVOT_GRAND_TOTAL_LABEL,
         role: "grandTotalLabel",
       });
     } else {
@@ -174,6 +183,7 @@ export function computePivotTabularLayout(
           role: "rowMember",
           fieldId: member.fieldId,
           memberId: member.memberId,
+          ...getPivotMemberCellSource(fieldById.get(member.fieldId)),
         });
       });
     }
@@ -250,6 +260,7 @@ export function clonePivotTabularLayoutCell(
     ...cell,
     offset: { ...cell.offset },
     value: clonePivotCellValue(cell.value),
+    ...(cell.source ? { source: { ...cell.source } } : {}),
     ...(cell.coordinates
       ? {
           coordinates: {
@@ -259,6 +270,24 @@ export function clonePivotTabularLayoutCell(
           },
         }
       : {}),
+  };
+}
+
+function getPivotMemberCellSource(
+  field: PivotSourceField | undefined,
+): Pick<PivotTabularLayoutCell, "source"> | Record<string, never> {
+  if (
+    field?.kind !== "date"
+    && field?.kind !== "date-time"
+    && field?.kind !== "time"
+  ) {
+    return {};
+  }
+  return {
+    source: {
+      kind: "temporal",
+      temporalKind: field.kind,
+    },
   };
 }
 

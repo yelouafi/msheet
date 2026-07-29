@@ -5,6 +5,7 @@ export {
   clonePivotTabularLayoutCell,
   computePivotTabularLayout,
   createPivotGeneratedRegion,
+  DEFAULT_PIVOT_GRAND_TOTAL_LABEL,
   type ComputePivotTabularLayoutInput,
   type PivotGeneratedRegion,
   type PivotTabularCellRole,
@@ -69,4 +70,5 @@ export {
   type PivotResultValueRole,
   type PivotSemanticCoordinates,
   type PivotSourceField,
+  type PivotSourceFieldKind,
 } from "./types";
