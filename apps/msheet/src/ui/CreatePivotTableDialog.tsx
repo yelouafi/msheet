@@ -7,6 +7,10 @@ import {
 import type {
   SpreadsheetPivotTableInsertErrorCode,
 } from "./spreadsheet-ui-session";
+import {
+  PivotTableDestinationFields,
+  type PivotTableDestinationMode,
+} from "./PivotTableDestinationFields";
 import { useGridFocusReturn } from "./use-grid-focus-return";
 import { usePivotTableInsertModel } from "./use-pivot-table-model";
 import { useUiStrings, type UiMessageKey } from "./ui-i18n";
@@ -27,6 +31,8 @@ function errorCodeToMessageKey(
       return "pivotTable.error.emptySource";
     case "invalidSource":
       return "pivotTable.error.invalidSource";
+    case "invalidDestination":
+      return "pivotTable.error.invalidDestination";
     case "creationFailed":
       return "pivotTable.error.creationFailed";
   }
@@ -43,6 +49,18 @@ export function CreatePivotTableDialog({
     useState<SpreadsheetPivotTableInsertErrorCode | null>(
       viewModel.errorCode ?? null,
     );
+  const [destinationMode, setDestinationMode] =
+    useState<PivotTableDestinationMode>(viewModel.destination.kind);
+  const [destinationSheetId, setDestinationSheetId] = useState(
+    viewModel.destination.kind === "existingSheet"
+      ? viewModel.destination.sheetId
+      : viewModel.destinationSheets[0]?.id ?? "",
+  );
+  const [destinationAnchor, setDestinationAnchor] = useState(
+    viewModel.destination.kind === "existingSheet"
+      ? viewModel.destination.anchor
+      : "A1",
+  );
 
   const closeDialog = useCallback(() => {
     onClose();
@@ -66,10 +84,16 @@ export function CreatePivotTableDialog({
   const submit = () => {
     const result = actions.dispatchCreateCommand({
       kind: "createPivotTableFromSelection",
-      destination: "newSheet",
+      destination: destinationMode === "newSheet"
+        ? { kind: "newSheet" }
+        : {
+            kind: "existingSheet",
+            sheetId: destinationSheetId,
+            anchor: destinationAnchor,
+          },
     });
     if (result.ok) {
-      onClose();
+      closeDialog();
       return;
     }
     setErrorCode(result.code);
@@ -146,21 +170,25 @@ export function CreatePivotTableDialog({
             </div>
           </section>
 
-          <fieldset>
-            <legend className="text-[12px] font-semibold uppercase tracking-wide text-gray-500">
-              {t("pivotTable.destination")}
-            </legend>
-            <label className="mt-1.5 flex items-center gap-2 rounded-lg border border-green-700/40 bg-green-50/40 px-3 py-2 text-[13px] text-gray-800">
-              <input
-                type="radio"
-                name="pivot-destination"
-                checked
-                readOnly
-                className="accent-green-700"
-              />
-              {t("pivotTable.newWorksheet")}
-            </label>
-          </fieldset>
+          <PivotTableDestinationFields
+            allowNewSheet
+            anchor={destinationAnchor}
+            mode={destinationMode}
+            sheetId={destinationSheetId}
+            sheets={viewModel.destinationSheets}
+            onAnchorChange={(anchor) => {
+              setDestinationAnchor(anchor);
+              setErrorCode(null);
+            }}
+            onModeChange={(mode) => {
+              setDestinationMode(mode);
+              setErrorCode(null);
+            }}
+            onSheetIdChange={(sheetId) => {
+              setDestinationSheetId(sheetId);
+              setErrorCode(null);
+            }}
+          />
         </div>
 
         {errorCode ? (

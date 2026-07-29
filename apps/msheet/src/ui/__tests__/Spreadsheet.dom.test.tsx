@@ -1378,6 +1378,157 @@ describe("Spreadsheet DOM interactions", () => {
     });
   });
 
+  it("creates on an existing worksheet and moves the PivotTable through its action menu", async () => {
+    const user = userEvent.setup();
+    resetSpreadsheetStore({
+      persistence: null,
+      rows: 20,
+      cols: 10,
+      displayLanguage: "en",
+    });
+    mockGridLayout();
+    const { container } = render(<Spreadsheet />);
+    const sourceSheet = getActiveSheet();
+    let moveSheetId = "";
+
+    act(() => {
+      [
+        ["Region", "Units", "Sales"],
+        ["East", "2", "20"],
+        ["West", "3", "30"],
+      ].forEach((row, rowIndex) => {
+        row.forEach((value, colIndex) => {
+          setCellInput(rowIndex, colIndex, value);
+        });
+      });
+      setSelection({ row: 0, col: 0 }, { row: 2, col: 2 });
+      moveSheetId = getSpreadsheetRuntime().engine.addSheet();
+    });
+
+    await user.click(
+      within(container).getByRole("button", { name: "Insert PivotTable" }),
+    );
+    const createDialog = within(document.body).getByRole("dialog", {
+      name: "Create PivotTable",
+    });
+    await user.click(
+      within(createDialog).getByLabelText("Existing worksheet"),
+    );
+    expect(
+      (within(createDialog).getByRole("combobox", {
+        name: "Worksheet",
+      }) as HTMLSelectElement).value,
+    ).toBe(sourceSheet.id);
+    const createLocation = within(createDialog).getByRole("textbox", {
+      name: "Location",
+    });
+    await user.clear(createLocation);
+    await user.click(
+      within(createDialog).getByTestId("create-pivot-table-submit"),
+    );
+    expect(within(createDialog).getByRole("alert").textContent).toBe(
+      "Choose a worksheet and enter a valid cell, like E1.",
+    );
+    expect(
+      within(container).queryByTestId("pivot-table-field-list"),
+    ).toBeNull();
+    await user.type(createLocation, "E1");
+    await user.click(
+      within(createDialog).getByTestId("create-pivot-table-submit"),
+    );
+
+    await waitFor(() => {
+      expect(getActiveSheet().id).toBe(sourceSheet.id);
+      expect(
+        within(container).getByTestId("pivot-table-field-list"),
+      ).toBeTruthy();
+      expect(
+        unwrapCellValue(getCellData(sourceSheet.id, 0, 4)?.value ?? null),
+      ).toBe("Region");
+    });
+    expect(within(container).getAllByTestId("sheet-tab")).toHaveLength(2);
+    expect(
+      (within(container).getByTestId("active-cell-label") as HTMLInputElement)
+        .value,
+    ).toBe("E1");
+
+    const fieldList = within(container).getByRole("complementary", {
+      name: "PivotTable fields",
+    });
+    await user.click(
+      within(fieldList).getByRole("button", { name: "PivotTable actions" }),
+    );
+    await user.click(
+      within(document.body).getByRole("menuitem", {
+        name: "Move PivotTable…",
+      }),
+    );
+    const moveDialog = within(document.body).getByRole("dialog", {
+      name: "Move PivotTable",
+    });
+    expect(
+      (within(moveDialog).getByRole("textbox", {
+        name: "Location",
+      }) as HTMLInputElement).value,
+    ).toBe("E1");
+    await user.selectOptions(
+      within(moveDialog).getByRole("combobox", { name: "Worksheet" }),
+      moveSheetId,
+    );
+    const moveLocation = within(moveDialog).getByRole("textbox", {
+      name: "Location",
+    });
+    await user.clear(moveLocation);
+    await user.type(moveLocation, "B2");
+    await user.click(
+      within(moveDialog).getByTestId("move-pivot-table-submit"),
+    );
+
+    await waitFor(() => {
+      expect(getActiveSheet().id).toBe(moveSheetId);
+      expect(
+        unwrapCellValue(getCellData(moveSheetId, 1, 1)?.value ?? null),
+      ).toBe("Region");
+      expect(getCellData(sourceSheet.id, 0, 4)).toBeUndefined();
+      expect(
+        within(document.body).queryByTestId("move-pivot-table-dialog"),
+      ).toBeNull();
+    });
+    const pivotTableId = Object.keys(
+      getSpreadsheetRuntime().engine.getPivotTables(),
+    )[0]!;
+
+    act(() => undo());
+    await waitFor(() => {
+      expect(
+        getSpreadsheetRuntime().engine.getPivotTable(pivotTableId),
+      ).toMatchObject({
+        sheetId: sourceSheet.id,
+        anchor: { row: 0, col: 4 },
+      });
+      expect(
+        unwrapCellValue(getCellData(sourceSheet.id, 0, 4)?.value ?? null),
+      ).toBe("Region");
+      expect(getCellData(moveSheetId, 1, 1)).toBeUndefined();
+    });
+
+    act(() => redo());
+    await waitFor(() => {
+      expect(
+        getSpreadsheetRuntime().engine.getPivotTable(pivotTableId),
+      ).toMatchObject({
+        sheetId: moveSheetId,
+        anchor: { row: 1, col: 1 },
+      });
+      expect(
+        unwrapCellValue(getCellData(moveSheetId, 2, 3)?.value ?? null),
+      ).toBe(20);
+      expect(
+        within(container).getByTestId("pivot-table-field-list"),
+      ).toBeTruthy();
+    });
+  });
+
   it("uses virtual scroll state for pointer hit testing after wheel scrolling", async () => {
     resetSpreadsheetStore({ persistence: null, rows: 100, cols: 30 });
     mockGridLayout();

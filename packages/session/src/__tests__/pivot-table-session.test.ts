@@ -54,7 +54,10 @@ describe("PivotTableSessionFacet", () => {
   it("creates a range-backed PivotTable on a new sheet with session-owned heuristics", () => {
     expect(session.pivotTables.getInsertReadModel()).toEqual({
       canCreate: true,
-      destination: "newSheet",
+      destination: { kind: "newSheet" },
+      destinationSheets: [
+        { id: sourceSheetId, name: "Sheet1" },
+      ],
       source: {
         kind: "range",
         label: "=Sheet1!$A$1:$C$3",
@@ -83,7 +86,7 @@ describe("PivotTableSessionFacet", () => {
 
     const result = session.pivotTables.dispatchCreateCommand({
       kind: "createPivotTableFromSelection",
-      destination: "newSheet",
+      destination: { kind: "newSheet" },
     });
 
     expect(result.ok).toBe(true);
@@ -203,6 +206,224 @@ describe("PivotTableSessionFacet", () => {
     });
     expect(engine.getPivotSource(result.source.id)).toEqual(result.source);
     expect(engine.getState().sheetOrder).toContain(destinationSheetId);
+  });
+
+  it("creates on an existing sheet and preserves that sheet across undo and redo", () => {
+    const result = session.pivotTables.dispatchCreateCommand({
+      kind: "createPivotTableFromSelection",
+      destination: {
+        kind: "existingSheet",
+        sheetId: sourceSheetId,
+        anchor: "$E$1",
+      },
+    });
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(engine.getState().sheetOrder).toEqual([sourceSheetId]);
+    expect(result.pivotTable).toMatchObject({
+      sheetId: sourceSheetId,
+      anchor: { row: 0, col: 4 },
+    });
+    expect(session.getState()).toMatchObject({
+      activeSheetId: sourceSheetId,
+      selection: {
+        activeCell: { row: 0, col: 4 },
+      },
+    });
+    expect(cellValue(engine, sourceSheetId, 0, 4)).toBe("Region");
+    expect(cellValue(engine, sourceSheetId, 1, 6)).toBe(20);
+    expect(session.getState().undoStack).toHaveLength(1);
+
+    session.undo();
+    expect(engine.getPivotTable(result.pivotTable.id)).toBeUndefined();
+    expect(engine.getPivotSources()).toEqual({});
+    expect(engine.getState().sheetOrder).toEqual([sourceSheetId]);
+    expect(cellValue(engine, sourceSheetId, 0, 0)).toBe("Region");
+    expect(engine.getCellData(sourceSheetId, 0, 4)).toBeUndefined();
+
+    session.redo();
+    expect(engine.getPivotTable(result.pivotTable.id)).toMatchObject({
+      sheetId: sourceSheetId,
+      anchor: { row: 0, col: 4 },
+    });
+    expect(cellValue(engine, sourceSheetId, 1, 6)).toBe(20);
+  });
+
+  it("rejects invalid and colliding existing-sheet creation without history", () => {
+    expect(session.pivotTables.dispatchCreateCommand({
+      kind: "createPivotTableFromSelection",
+      destination: {
+        kind: "existingSheet",
+        sheetId: sourceSheetId,
+        anchor: "A0",
+      },
+    })).toEqual({
+      ok: false,
+      code: "invalidDestination",
+    });
+    expect(session.pivotTables.dispatchCreateCommand({
+      kind: "createPivotTableFromSelection",
+      destination: {
+        kind: "existingSheet",
+        sheetId: sourceSheetId,
+        anchor: "",
+      },
+    })).toEqual({
+      ok: false,
+      code: "invalidDestination",
+    });
+    expect(session.pivotTables.dispatchCreateCommand({
+      kind: "createPivotTableFromSelection",
+      destination: {
+        kind: "existingSheet",
+        sheetId: "missing-sheet",
+        anchor: "E1",
+      },
+    })).toEqual({
+      ok: false,
+      code: "invalidDestination",
+    });
+
+    const collision = session.pivotTables.dispatchCreateCommand({
+      kind: "createPivotTableFromSelection",
+      destination: {
+        kind: "existingSheet",
+        sheetId: sourceSheetId,
+        anchor: "A1",
+      },
+    });
+    expect(collision).toMatchObject({
+      ok: false,
+      code: "creationFailed",
+      error: {
+        code: "collision",
+        blockingRegion: { kind: "source" },
+      },
+    });
+    expect(engine.getPivotTables()).toEqual({});
+    expect(engine.getPivotSources()).toEqual({});
+    expect(session.getState().undoStack).toHaveLength(0);
+  });
+
+  it("moves a PivotTable with retained results and one undoable command", () => {
+    const created = session.pivotTables.createFromSelection();
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+    const originalSheetId = created.pivotTable.sheetId;
+    const model = session.pivotTables.getFieldListReadModel()!;
+
+    expect(model.moveCommand).toEqual({
+      kind: "movePivotTable",
+      pivotTableId: created.pivotTable.id,
+      destination: {
+        kind: "existingSheet",
+        sheetId: originalSheetId,
+        anchor: "A1",
+      },
+    });
+    expect(model.destinationSheets).toEqual([
+      { id: sourceSheetId, name: "Sheet1" },
+      { id: originalSheetId, name: "Sheet2" },
+    ]);
+
+    expect(session.pivotTables.dispatchCommand({
+      ...model.moveCommand,
+      destination: {
+        kind: "existingSheet",
+        sheetId: sourceSheetId,
+        anchor: "E6",
+      },
+    })).toEqual({
+      ok: true,
+      changed: true,
+      pivotTableId: created.pivotTable.id,
+    });
+    expect(engine.getPivotTable(created.pivotTable.id)).toMatchObject({
+      sheetId: sourceSheetId,
+      anchor: { row: 5, col: 4 },
+      resultRevision: 1,
+    });
+    expect(engine.getCellData(originalSheetId, 0, 0)).toBeUndefined();
+    expect(cellValue(engine, sourceSheetId, 5, 4)).toBe("Region");
+    expect(cellValue(engine, sourceSheetId, 6, 6)).toBe(20);
+    expect(session.getState()).toMatchObject({
+      activeSheetId: sourceSheetId,
+      selection: {
+        activeCell: { row: 5, col: 4 },
+      },
+    });
+    expect(session.getState().undoStack).toHaveLength(2);
+
+    session.undo();
+    expect(engine.getPivotTable(created.pivotTable.id)).toMatchObject({
+      sheetId: originalSheetId,
+      anchor: { row: 0, col: 0 },
+      resultRevision: 1,
+    });
+    expect(cellValue(engine, originalSheetId, 1, 2)).toBe(20);
+    expect(engine.getCellData(sourceSheetId, 5, 4)).toBeUndefined();
+
+    session.redo();
+    expect(engine.getPivotTable(created.pivotTable.id)).toMatchObject({
+      sheetId: sourceSheetId,
+      anchor: { row: 5, col: 4 },
+    });
+    expect(cellValue(engine, sourceSheetId, 6, 6)).toBe(20);
+  });
+
+  it("retains the prior placement when moving fails and skips no-op history", () => {
+    const created = session.pivotTables.createFromSelection();
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+    const originalSheetId = created.pivotTable.sheetId;
+    const model = session.pivotTables.getFieldListReadModel()!;
+    const historyLength = session.getState().undoStack.length;
+
+    expect(session.pivotTables.dispatchCommand(model.moveCommand)).toEqual({
+      ok: true,
+      changed: false,
+      pivotTableId: created.pivotTable.id,
+    });
+    expect(session.getState().undoStack).toHaveLength(historyLength);
+
+    engine.setCellInput(sourceSheetId, 5, 4, "blocker");
+    const failed = session.pivotTables.dispatchCommand({
+      ...model.moveCommand,
+      destination: {
+        kind: "existingSheet",
+        sheetId: sourceSheetId,
+        anchor: "E6",
+      },
+    });
+    expect(failed).toMatchObject({
+      ok: false,
+      code: "moveFailed",
+      error: {
+        code: "collision",
+        blockingRegion: { kind: "cell" },
+      },
+    });
+    expect(engine.getPivotTable(created.pivotTable.id)).toMatchObject({
+      sheetId: originalSheetId,
+      anchor: { row: 0, col: 0 },
+    });
+    expect(cellValue(engine, originalSheetId, 1, 2)).toBe(20);
+    expect(cellValue(engine, sourceSheetId, 5, 4)).toBe("blocker");
+    expect(session.getState().undoStack).toHaveLength(historyLength);
+
+    expect(session.pivotTables.dispatchCommand({
+      ...model.moveCommand,
+      destination: {
+        kind: "existingSheet",
+        sheetId: sourceSheetId,
+        anchor: "A0",
+      },
+    })).toEqual({
+      ok: false,
+      code: "invalidDestination",
+    });
+    expect(session.getState().undoStack).toHaveLength(historyLength);
   });
 
   it("refreshes retained results and deletes PivotTables through contextual commands", () => {
@@ -586,7 +807,10 @@ describe("PivotTableSessionFacet", () => {
     session.selection.addRange({ row: 4, col: 4 });
     expect(session.pivotTables.getInsertReadModel()).toEqual({
       canCreate: false,
-      destination: "newSheet",
+      destination: { kind: "newSheet" },
+      destinationSheets: [
+        { id: sourceSheetId, name: "Sheet1" },
+      ],
       source: null,
       fields: [],
       errorCode: "invalidSelection",

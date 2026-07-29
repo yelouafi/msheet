@@ -8,6 +8,7 @@ import type {
   SpreadsheetPivotTableFieldCommandErrorCode,
 } from "./spreadsheet-ui-session";
 import { FilterIcon, MoreIcon } from "./icons";
+import { MovePivotTableDialog } from "./MovePivotTableDialog";
 import { PivotTableCommandMenu } from "./PivotTableCommandMenu";
 import { PivotTableFilterMenu } from "./PivotTableFilterMenu";
 import { usePivotTableFieldListModel } from "./use-pivot-table-model";
@@ -193,6 +194,10 @@ function getPivotTableCommandErrorMessage(
       return t("pivotTable.error.duplicatePlacement");
     case "refreshFailed":
       return t("pivotTable.error.refreshFailed");
+    case "invalidDestination":
+      return t("pivotTable.error.invalidDestination");
+    case "moveFailed":
+      return t("pivotTable.error.moveFailed");
     case "deleteFailed":
       return t("pivotTable.error.deleteFailed");
     default:
@@ -210,6 +215,7 @@ export function PivotTableFieldListPanel() {
       | null
     >(null);
   const [commandMenuAnchor, setCommandMenuAnchor] = useState<DOMRect | null>(null);
+  const [moveDialogOpen, setMoveDialogOpen] = useState(false);
   const [openFilter, setOpenFilter] = useState<{
     itemId: string;
     anchorRect: DOMRect;
@@ -223,6 +229,7 @@ export function PivotTableFieldListPanel() {
   const dispatchPivotTableCommand = (command: SpreadsheetPivotTableCommand) => {
     const result = actions.dispatchCommand(command);
     setErrorCode(result.ok ? null : result.code);
+    return result;
   };
   const openFilterItem = openFilter
     ? viewModel.areas.filters.find((item) => item.id === openFilter.itemId)
@@ -355,6 +362,16 @@ export function PivotTableFieldListPanel() {
           name={viewModel.name}
           refreshCommand={viewModel.refreshCommand}
           onClose={() => setCommandMenuAnchor(null)}
+          onCommand={dispatchPivotTableCommand}
+          onMove={() => setMoveDialogOpen(true)}
+        />
+      ) : null}
+      {moveDialogOpen ? (
+        <MovePivotTableDialog
+          command={viewModel.moveCommand}
+          name={viewModel.name}
+          sheets={viewModel.destinationSheets}
+          onClose={() => setMoveDialogOpen(false)}
           onCommand={dispatchPivotTableCommand}
         />
       ) : null}

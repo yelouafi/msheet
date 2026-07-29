@@ -490,7 +490,16 @@ Implemented in Slice 2D on 2026-07-29:
 - Added a compact localized header menu with refresh, confirmed deletion, outside-click dismissal, and Escape handling.
 - Added focused session, DOM, and Bun.WebView coverage for stale results, successful and failed refresh, deletion, source cleanup, undo, and redo.
 
-Slices 2A through 2D intentionally limit placement to a new worksheet. Existing-sheet placement, measure captions, Change Data Source, and Move PivotTable remain for the next slices.
+Implemented in Slice 2E on 2026-07-29:
+
+- Added a shared session destination contract with workbook-ordered worksheet options and session-owned A1 anchor parsing, sheet lookup, and grid-bound validation.
+- Extended creation to place PivotTables at explicit existing-sheet anchors without adding or removing the destination worksheet during undo and redo.
+- Added a contextual Move PivotTable command that retains computed results, activates the new report anchor, skips no-op history, and records successful moves as one undoable document change.
+- Preserved the prior placement when collision, source overlap, missing-sheet, or bounds preflight rejects a create or move; failed operations do not enter history.
+- Added compact localized destination controls to the Create dialog plus a Move PivotTable entry and focused move dialog in the header action menu.
+- Added focused session, DOM, and Bun.WebView coverage for existing-sheet creation, cross-sheet movement, validation, collision retention, and undo/redo.
+
+Slices 2A through 2E now cover placement and report lifecycle. Measure captions and Change Data Source remain for the next slices.
 
 Ship the first complete authoring loop over local worksheet data.
 

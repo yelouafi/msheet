@@ -7,6 +7,7 @@ import {
   IconArrowBackUp,
   IconArrowForwardUp,
   IconArrowUp,
+  IconArrowsMove,
   IconChartBar,
   IconChevronDown,
   IconChevronRight,
@@ -319,6 +320,10 @@ export function MoreIcon({ className = "" }: { className?: string } = {}) {
 
 export function RefreshIcon({ className = "" }: { className?: string } = {}) {
   return <TablerToolbarIcon icon={IconRefresh} size={COMPACT_ICON_SIZE} stroke={COMPACT_ICON_STROKE} className={className} />;
+}
+
+export function MoveIcon({ className = "" }: { className?: string } = {}) {
+  return <TablerToolbarIcon icon={IconArrowsMove} size={COMPACT_ICON_SIZE} stroke={COMPACT_ICON_STROKE} className={className} />;
 }
 
 export function MoveUpIcon({ className = "" }: { className?: string } = {}) {

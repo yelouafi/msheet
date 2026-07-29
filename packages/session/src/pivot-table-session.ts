@@ -3,7 +3,11 @@ import {
   normalizeBounds,
   type RectBounds,
 } from "@msheet/core/bounds";
-import { colToLetter } from "@msheet/core/cell-address";
+import {
+  colToLetter,
+  coordToLabel,
+  labelToCoord,
+} from "@msheet/core/cell-address";
 import {
   isNumericValue,
   type NumericBackend,
@@ -36,6 +40,7 @@ export type SpreadsheetPivotTableInsertErrorCode =
   | "invalidSelection"
   | "emptySource"
   | "invalidSource"
+  | "invalidDestination"
   | "creationFailed";
 
 export type SpreadsheetPivotTableFieldArea =
@@ -53,7 +58,8 @@ export interface SpreadsheetPivotTableInsertFieldReadModel {
 
 export interface SpreadsheetPivotTableInsertReadModel {
   canCreate: boolean;
-  destination: "newSheet";
+  destination: SpreadsheetPivotTableDestinationInput;
+  destinationSheets: readonly SpreadsheetPivotTableDestinationSheetReadModel[];
   source: {
     kind: "range" | "table";
     label: string;
@@ -64,7 +70,24 @@ export interface SpreadsheetPivotTableInsertReadModel {
 
 export interface SpreadsheetCreatePivotTableCommand {
   kind: "createPivotTableFromSelection";
-  destination: "newSheet";
+  destination: SpreadsheetPivotTableDestinationInput;
+}
+
+export interface SpreadsheetPivotTableDestinationSheetReadModel {
+  id: string;
+  name: string;
+}
+
+export type SpreadsheetPivotTableDestinationInput =
+  | {
+      kind: "newSheet";
+    }
+  | SpreadsheetPivotTableExistingDestinationInput;
+
+export interface SpreadsheetPivotTableExistingDestinationInput {
+  kind: "existingSheet";
+  sheetId: string;
+  anchor: string;
 }
 
 export type SpreadsheetCreatePivotTableResult =
@@ -140,10 +163,15 @@ export interface SpreadsheetPivotTableFieldListReadModel {
     SpreadsheetPivotTableCommand,
     { kind: "refreshPivotTable" }
   >;
+  moveCommand: Extract<
+    SpreadsheetPivotTableCommand,
+    { kind: "movePivotTable" }
+  >;
   deleteCommand: Extract<
     SpreadsheetPivotTableCommand,
     { kind: "deletePivotTable" }
   >;
+  destinationSheets: readonly SpreadsheetPivotTableDestinationSheetReadModel[];
   fields: readonly SpreadsheetPivotTableFieldReadModel[];
   areas: {
     filters: readonly SpreadsheetPivotTableFieldAreaItemReadModel[];
@@ -166,18 +194,25 @@ export type SpreadsheetPivotTableCommand =
   | {
       kind: "deletePivotTable";
       pivotTableId: string;
+    }
+  | {
+      kind: "movePivotTable";
+      pivotTableId: string;
+      destination: SpreadsheetPivotTableExistingDestinationInput;
     };
 
 export type SpreadsheetPivotTableCommandErrorCode =
   | "invalidCommand"
   | "missingPivotTable"
+  | "invalidDestination"
   | "refreshFailed"
+  | "moveFailed"
   | "deleteFailed";
 
 export type SpreadsheetPivotTableCommandResult =
   | {
       ok: true;
-      changed: true;
+      changed: boolean;
       pivotTableId: string;
     }
   | {
@@ -287,7 +322,9 @@ export interface PivotTableSessionContext
 }
 
 export interface SpreadsheetPivotTableSessionApi {
-  createFromSelection(): SpreadsheetCreatePivotTableResult;
+  createFromSelection(
+    destination?: SpreadsheetPivotTableDestinationInput,
+  ): SpreadsheetCreatePivotTableResult;
   dispatchCommand(command: unknown): SpreadsheetPivotTableCommandResult;
   dispatchCreateCommand(command: unknown): SpreadsheetCreatePivotTableResult;
   dispatchFieldCommand(command: unknown): SpreadsheetPivotTableFieldCommandResult;
@@ -307,6 +344,16 @@ type PreparePivotSourceResult =
   | {
       ok: false;
       code: SpreadsheetPivotTableInsertErrorCode;
+    };
+
+type ResolvedPivotTableDestination =
+  | {
+      kind: "newSheet";
+    }
+  | {
+      kind: "existingSheet";
+      sheetId: string;
+      anchor: CellCoord;
     };
 
 interface PivotFieldProfile {
@@ -341,10 +388,17 @@ export class PivotTableSessionFacet implements SpreadsheetPivotTableSessionApi {
 
   getInsertReadModel(): SpreadsheetPivotTableInsertReadModel {
     const prepared = this.prepareSource();
+    const destinationSheets = createPivotTableDestinationSheetReadModels(
+      this.context.engine.getState(),
+    );
+    const destination: SpreadsheetPivotTableDestinationInput = {
+      kind: "newSheet",
+    };
     if (!prepared.ok) {
       return {
         canCreate: false,
-        destination: "newSheet",
+        destination,
+        destinationSheets,
         source: null,
         fields: [],
         errorCode: prepared.code,
@@ -355,7 +409,8 @@ export class PivotTableSessionFacet implements SpreadsheetPivotTableSessionApi {
     const hasNumericField = profiles.some((field) => field.isNumeric);
     return {
       canCreate: true,
-      destination: "newSheet",
+      destination,
+      destinationSheets,
       source: {
         kind: prepared.prepared.source.kind,
         label: prepared.prepared.label,
@@ -371,31 +426,52 @@ export class PivotTableSessionFacet implements SpreadsheetPivotTableSessionApi {
     };
   }
 
-  createFromSelection(): SpreadsheetCreatePivotTableResult {
+  createFromSelection(
+    destination: SpreadsheetPivotTableDestinationInput = {
+      kind: "newSheet",
+    },
+  ): SpreadsheetCreatePivotTableResult {
     const prepared = this.prepareSource();
     if (!prepared.ok) {
       return { ok: false, code: prepared.code };
+    }
+    const resolvedDestination = resolvePivotTableDestination(
+      destination,
+      this.context.engine.getState(),
+    );
+    if (!resolvedDestination) {
+      return { ok: false, code: "invalidDestination" };
     }
 
     const definition = createInitialDefinition(prepared.prepared.resolved);
     const result = this.context.withDocumentHistoryResult(
       (): SpreadsheetCreatePivotTableResult => {
-        const destinationSheetId = this.context.engine.addSheet();
+        const createdDestinationSheet = resolvedDestination.kind === "newSheet";
+        const destinationSheetId = createdDestinationSheet
+          ? this.context.engine.addSheet()
+          : resolvedDestination.sheetId;
+        const anchor = resolvedDestination.kind === "newSheet"
+          ? FIRST_CELL
+          : resolvedDestination.anchor;
         const source = this.context.engine.addPivotSource(prepared.prepared.source);
         if (!source) {
-          this.context.engine.removeSheet(destinationSheetId);
+          if (createdDestinationSheet) {
+            this.context.engine.removeSheet(destinationSheetId);
+          }
           return { ok: false, code: "creationFailed" };
         }
 
         const created = this.context.engine.createPivotTable({
           sourceId: source.id,
           sheetId: destinationSheetId,
-          anchor: FIRST_CELL,
+          anchor,
           definition,
         });
         if (!created.ok) {
           this.context.engine.removePivotSource(source.id);
-          this.context.engine.removeSheet(destinationSheetId);
+          if (createdDestinationSheet) {
+            this.context.engine.removeSheet(destinationSheetId);
+          }
           return {
             ok: false,
             code: "creationFailed",
@@ -414,12 +490,15 @@ export class PivotTableSessionFacet implements SpreadsheetPivotTableSessionApi {
 
     if (!result.ok) return result;
 
-    this.context.setSelectionFocus(FIRST_CELL, result.pivotTable.sheetId);
+    this.context.setSelectionFocus(
+      result.pivotTable.anchor,
+      result.pivotTable.sheetId,
+    );
     this.context.setState({
       activeSheetId: result.pivotTable.sheetId,
       selection: this.context.buildSelectionState(
-        FIRST_CELL,
-        FIRST_CELL,
+        result.pivotTable.anchor,
+        result.pivotTable.anchor,
         result.pivotTable.sheetId,
       ),
       selectedSheetObjectId: null,
@@ -433,7 +512,7 @@ export class PivotTableSessionFacet implements SpreadsheetPivotTableSessionApi {
     if (!isSpreadsheetCreatePivotTableCommand(command)) {
       return { ok: false, code: "invalidSelection" };
     }
-    return this.createFromSelection();
+    return this.createFromSelection(command.destination);
   }
 
   dispatchCommand(command: unknown): SpreadsheetPivotTableCommandResult {
@@ -457,6 +536,63 @@ export class PivotTableSessionFacet implements SpreadsheetPivotTableSessionApi {
             code: "refreshFailed",
             error: refreshed.error,
           };
+    }
+
+    if (command.kind === "movePivotTable") {
+      const destination = resolvePivotTableDestination(
+        command.destination,
+        this.context.engine.getState(),
+      );
+      if (!destination || destination.kind !== "existingSheet") {
+        return { ok: false, code: "invalidDestination" };
+      }
+      if (
+        pivotTable.sheetId === destination.sheetId
+        && pivotTable.anchor.row === destination.anchor.row
+        && pivotTable.anchor.col === destination.anchor.col
+      ) {
+        return {
+          ok: true,
+          changed: false,
+          pivotTableId: pivotTable.id,
+        };
+      }
+
+      const moved = this.context.withDocumentHistoryResult(
+        (): SpreadsheetPivotTableCommandResult => {
+          const moveResult = this.context.engine.movePivotTable(
+            pivotTable.id,
+            destination,
+          );
+          return moveResult.ok
+            ? {
+                ok: true,
+                changed: true,
+                pivotTableId: pivotTable.id,
+              }
+            : {
+                ok: false,
+                code: "moveFailed",
+                error: moveResult.error,
+              };
+        },
+        (moveResult) => moveResult.ok && moveResult.changed,
+      );
+      if (!moved.ok) return moved;
+
+      this.context.setSelectionFocus(destination.anchor, destination.sheetId);
+      this.context.setState({
+        activeSheetId: destination.sheetId,
+        selection: this.context.buildSelectionState(
+          destination.anchor,
+          destination.anchor,
+          destination.sheetId,
+        ),
+        selectedSheetObjectId: null,
+        ...this.context.resetEditingState(destination.sheetId),
+      });
+      this.context.dismissClipboardOverlay();
+      return moved;
     }
 
     return this.context.withDocumentHistoryResult(
@@ -594,10 +730,22 @@ export class PivotTableSessionFacet implements SpreadsheetPivotTableSessionApi {
         kind: "refreshPivotTable",
         pivotTableId: pivotTable.id,
       },
+      moveCommand: {
+        kind: "movePivotTable",
+        pivotTableId: pivotTable.id,
+        destination: {
+          kind: "existingSheet",
+          sheetId: pivotTable.sheetId,
+          anchor: coordToLabel(pivotTable.anchor),
+        },
+      },
       deleteCommand: {
         kind: "deletePivotTable",
         pivotTableId: pivotTable.id,
       },
+      destinationSheets: createPivotTableDestinationSheetReadModels(
+        this.context.engine.getState(),
+      ),
       fields: profiles.map((field) => ({
         ...field,
         areas: getPivotFieldAreas(definition, field.id),
@@ -744,12 +892,10 @@ export class PivotTableSessionFacet implements SpreadsheetPivotTableSessionApi {
 export function isSpreadsheetCreatePivotTableCommand(
   command: unknown,
 ): command is SpreadsheetCreatePivotTableCommand {
-  return !!command
-    && typeof command === "object"
-    && "kind" in command
-    && command.kind === "createPivotTableFromSelection"
-    && "destination" in command
-    && command.destination === "newSheet";
+  if (!command || typeof command !== "object") return false;
+  const candidate = command as Record<string, unknown>;
+  return candidate.kind === "createPivotTableFromSelection"
+    && isPivotTableDestinationInput(candidate.destination, true);
 }
 
 export function isSpreadsheetPivotTableCommand(
@@ -762,6 +908,10 @@ export function isSpreadsheetPivotTableCommand(
     && (
       candidate.kind === "refreshPivotTable"
       || candidate.kind === "deletePivotTable"
+      || (
+        candidate.kind === "movePivotTable"
+        && isPivotTableDestinationInput(candidate.destination, false)
+      )
     );
 }
 
@@ -1508,6 +1658,51 @@ function createInitialDefinition(
         summarizeBy,
       };
     }),
+  };
+}
+
+function createPivotTableDestinationSheetReadModels(
+  document: ReturnType<PivotTableSessionContext["engine"]["getState"]>,
+): SpreadsheetPivotTableDestinationSheetReadModel[] {
+  return document.sheetOrder.flatMap((sheetId) => {
+    const sheet = document.sheets[sheetId];
+    return sheet ? [{ id: sheet.id, name: sheet.name }] : [];
+  });
+}
+
+function isPivotTableDestinationInput(
+  value: unknown,
+  allowNewSheet: boolean,
+): value is SpreadsheetPivotTableDestinationInput {
+  if (!value || typeof value !== "object") return false;
+  const candidate = value as Record<string, unknown>;
+  if (candidate.kind === "newSheet") return allowNewSheet;
+  return candidate.kind === "existingSheet"
+    && typeof candidate.sheetId === "string"
+    && typeof candidate.anchor === "string";
+}
+
+function resolvePivotTableDestination(
+  destination: SpreadsheetPivotTableDestinationInput,
+  document: ReturnType<PivotTableSessionContext["engine"]["getState"]>,
+): ResolvedPivotTableDestination | null {
+  if (destination.kind === "newSheet") return destination;
+  if (!document.sheets[destination.sheetId]) return null;
+
+  const anchor = labelToCoord(destination.anchor.trim().replace(/\$/g, ""));
+  if (
+    !anchor
+    || anchor.row < 0
+    || anchor.col < 0
+    || anchor.row >= document.config.rows
+    || anchor.col >= document.config.cols
+  ) {
+    return null;
+  }
+  return {
+    kind: "existingSheet",
+    sheetId: destination.sheetId,
+    anchor,
   };
 }
 

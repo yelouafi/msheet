@@ -2279,6 +2279,49 @@ test("creates a PivotTable and exposes its field list in a real browser", async 
       "40",
     );
 
+    await view.click('[data-testid="pivot-table-command-trigger"]');
+    await view.click('[data-testid="pivot-table-move"]');
+    await waitForExpression(
+      view,
+      `String(!!document.querySelector('[data-testid="move-pivot-table-dialog"]'))`,
+      "true",
+    );
+    await setSelectValueByTestId(
+      view,
+      "pivot-table-destination-sheet",
+      "sheet_1",
+    );
+    await setTextInputByTestId(
+      view,
+      "pivot-table-destination-anchor",
+      "E6",
+    );
+    await view.click('[data-testid="move-pivot-table-submit"]');
+    await waitForExpression(
+      view,
+      `(async () => {
+        const runtime = await import('/src/store/spreadsheet-runtime.ts');
+        const { getActiveSheet, getCellData } = await import('/src/test-utils/spreadsheet-test-commands.ts');
+        const engine = runtime.getSpreadsheetRuntime().engine;
+        const pivotTable = Object.values(engine.getPivotTables())[0];
+        const sheet = getActiveSheet();
+        return JSON.stringify({
+          activeSheet: sheet.name,
+          anchor: pivotTable?.anchor ?? null,
+          sheetId: pivotTable?.sheetId ?? null,
+          generated: !!engine.getPivotGeneratedCell(sheet.id, 5, 4),
+          dialog: !!document.querySelector('[data-testid="move-pivot-table-dialog"]'),
+        });
+      })()`,
+      JSON.stringify({
+        activeSheet: "Sheet1",
+        anchor: { col: 4, row: 5 },
+        sheetId: "sheet_1",
+        generated: true,
+        dialog: false,
+      }),
+    );
+
     await view.evaluate(`window.confirm = () => true`);
     await view.click('[data-testid="pivot-table-command-trigger"]');
     await view.click('[data-testid="pivot-table-delete"]');
@@ -2310,7 +2353,7 @@ test("creates a PivotTable and exposes its field list in a real browser", async 
       `(async () => {
         const { getActiveSheet, getCellData } = await import('/src/test-utils/spreadsheet-test-commands.ts');
         const sheet = getActiveSheet();
-        const value = getCellData(sheet.id, 2, 2)?.value;
+        const value = getCellData(sheet.id, 7, 6)?.value;
         return value && typeof value === 'object' && 'value' in value
           ? String(value.value)
           : String(value ?? '');
