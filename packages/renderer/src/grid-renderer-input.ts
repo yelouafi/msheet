@@ -3,6 +3,7 @@ import type {
   GridWindow,
 } from "@msheet/grid-layout";
 import type { SpreadsheetTableTotalFunction } from "@msheet/core/types";
+import type { SpreadsheetPivotTableGridOverlayReadModel } from "@msheet/session";
 import type { BorderOverlayKeys } from "./border-overlay";
 import type {
   GridFrameClipboardModel,
@@ -101,6 +102,7 @@ export interface GridRendererInputSheetOverlays<
     TSort,
     TFilterMenu
   >;
+  pivotTable?: SpreadsheetPivotTableGridOverlayReadModel | null;
   sheetObjects?: GridSheetObjectOverlaySource;
   tableTotalRow: GridRendererInputTableTotalRowOverlay;
 }
@@ -240,6 +242,7 @@ export function createGridRendererInput<
         headers: [],
         menu: null,
       },
+      pivotTable: null,
       sheetObjects: {
         objects: [],
         selectedObjectId: null,

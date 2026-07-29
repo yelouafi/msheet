@@ -31,6 +31,7 @@ import type {
   SpreadsheetFilterSessionApi,
   SpreadsheetGridReadDisplaySettings,
   SpreadsheetGridReadSessionApi,
+  SpreadsheetPivotTableSessionApi,
   SpreadsheetSelectionSessionApi,
   SpreadsheetSheetObjectSessionApi,
   SpreadsheetStructuralSessionApi,
@@ -218,6 +219,11 @@ export type GridRendererSessionTables = Pick<
   | "resize"
 >;
 
+export type GridRendererSessionPivotTables = Pick<
+  SpreadsheetPivotTableSessionApi,
+  "getGridOverlayReadModel"
+>;
+
 export type GridRendererSessionCellReadModel = CellReadModel;
 
 export type GridRendererSessionCellDisplay = FormattedCellDisplay;
@@ -283,6 +289,7 @@ export interface GridRendererSession {
   editor: GridRendererSessionEditor;
   filters: GridRendererSessionFilters;
   grid: GridRendererSessionGridReadApi;
+  pivotTables?: GridRendererSessionPivotTables;
   selection: GridRendererSessionSelection;
   sheetObjects?: Pick<
     SpreadsheetSheetObjectSessionApi,
@@ -704,6 +711,7 @@ export function createGridRendererSheetOverlaysFromSession<
         ) as TFilterMenu | null
         : null,
     },
+    pivotTable: session.pivotTables?.getGridOverlayReadModel() ?? null,
     sheetObjects: createGridRendererSheetObjectsOverlayFromSession(session),
     tableTotalRow: {
       createCommandModel: (tableId, columnIndex) => ({

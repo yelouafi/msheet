@@ -139,6 +139,7 @@ export type UiMessageKey =
   | "pivotTable.apply"
   | "pivotTable.noFields"
   | "pivotTable.fieldListTitle"
+  | "pivotTable.gridSelectField"
   | "pivotTable.availableFields"
   | "pivotTable.area.filters"
   | "pivotTable.area.columns"
@@ -963,6 +964,7 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "pivotTable.apply": "Apply",
     "pivotTable.noFields": "No fields",
     "pivotTable.fieldListTitle": "PivotTable fields",
+    "pivotTable.gridSelectField": "Select {{label}} in PivotTable fields",
     "pivotTable.availableFields": "Available fields",
     "pivotTable.area.filters": "Filters",
     "pivotTable.area.columns": "Columns",
@@ -1784,6 +1786,7 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "pivotTable.apply": "Appliquer",
     "pivotTable.noFields": "Aucun champ",
     "pivotTable.fieldListTitle": "Champs du tableau croisé dynamique",
+    "pivotTable.gridSelectField": "Sélectionner {{label}} dans les champs du tableau croisé dynamique",
     "pivotTable.availableFields": "Champs disponibles",
     "pivotTable.area.filters": "Filtres",
     "pivotTable.area.columns": "Colonnes",

@@ -311,6 +311,16 @@ export {
 } from "./grid-resize-overlay-view-model";
 
 export {
+  createGridPivotTableOverlayViewModel,
+  type GridPivotTableCellViewModel,
+  type GridPivotTableFieldHeaderAnchorViewModel,
+  type GridPivotTableFilterAnchorViewModel,
+  type GridPivotTableOutlineFrameViewModel,
+  type GridPivotTableOutlineSide,
+  type GridPivotTableOverlayViewModel,
+} from "./pivot-table-overlay-view-model";
+
+export {
   type GridSheetObjectCommandModel,
   type GridSheetObjectOverlayViewModel,
   type GridSheetObjectViewModel,

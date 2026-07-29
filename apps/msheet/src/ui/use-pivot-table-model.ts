@@ -36,6 +36,7 @@ export interface PivotTableFieldListActions {
   dispatchFieldCommand(
     command: SpreadsheetPivotTableFieldCommand,
   ): SpreadsheetPivotTableFieldCommandResult;
+  selectGridHeader(coord: { row: number; col: number }): void;
 }
 
 export interface PivotTableFieldListModel {
@@ -79,10 +80,20 @@ export function usePivotTableFieldListModel(): PivotTableFieldListModel {
       getSession().pivotTables.dispatchCommand(command),
     [],
   );
+  const selectGridHeader = useCallback((coord: {
+    row: number;
+    col: number;
+  }) => {
+    const { interaction } = getSpreadsheetSessionRuntimeBinding();
+    interaction.pointerDownOnCell(coord);
+    interaction.pointerUp();
+    interaction.focusGrid();
+  }, []);
   const actions = useMemo<PivotTableFieldListActions>(() => ({
     dispatchCommand,
     dispatchFieldCommand,
-  }), [dispatchCommand, dispatchFieldCommand]);
+    selectGridHeader,
+  }), [dispatchCommand, dispatchFieldCommand, selectGridHeader]);
 
   return { actions, viewModel };
 }

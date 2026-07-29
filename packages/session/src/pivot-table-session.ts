@@ -29,6 +29,7 @@ import {
   type PivotMeasure,
   type PivotRefreshError,
   type PivotSource,
+  type PivotTabularCellRole,
   type ResolvedPivotSource,
   type SpreadsheetPivotTable,
 } from "@msheet/workbook";
@@ -204,6 +205,46 @@ export interface SpreadsheetPivotTableFieldListReadModel {
   };
 }
 
+export type SpreadsheetPivotTableGridHeaderRole =
+  | "rowFieldHeader"
+  | "columnFieldHeader"
+  | "measureHeader";
+
+export interface SpreadsheetPivotTableGridHeaderReadModel {
+  coord: CellCoord;
+  fieldId?: string;
+  id: string;
+  label: string;
+  measureId?: string;
+  role: SpreadsheetPivotTableGridHeaderRole;
+}
+
+export interface SpreadsheetPivotTableGridCellReadModel {
+  coord: CellCoord;
+  fieldId?: string;
+  id: string;
+  measureId?: string;
+  memberId?: string;
+  role: PivotTabularCellRole;
+}
+
+export interface SpreadsheetPivotTableGridFilterReadModel {
+  fieldId: string;
+  filterId: string;
+  isActive: boolean;
+  label: string;
+}
+
+export interface SpreadsheetPivotTableGridOverlayReadModel {
+  bounds: RectBounds;
+  cells: readonly SpreadsheetPivotTableGridCellReadModel[];
+  filters: readonly SpreadsheetPivotTableGridFilterReadModel[];
+  headers: readonly SpreadsheetPivotTableGridHeaderReadModel[];
+  name: string;
+  pivotTableId: string;
+  sheetId: string;
+}
+
 export type SpreadsheetPivotTableCommand =
   | {
       kind: "refreshPivotTable";
@@ -364,6 +405,7 @@ export interface SpreadsheetPivotTableSessionApi {
   dispatchFieldCommand(command: unknown): SpreadsheetPivotTableFieldCommandResult;
   getActivePivotTableId(): string | null;
   getFieldListReadModel(): SpreadsheetPivotTableFieldListReadModel | null;
+  getGridOverlayReadModel(): SpreadsheetPivotTableGridOverlayReadModel | null;
   getInsertReadModel(): SpreadsheetPivotTableInsertReadModel;
 }
 
@@ -417,6 +459,14 @@ const PIVOT_AGGREGATIONS: readonly PivotAggregation[] = [
   "max",
 ];
 const MAX_PIVOT_MEASURE_CAPTION_LENGTH = 255;
+
+function isPivotTableGridHeaderRole(
+  role: PivotGeneratedCellMatch["cell"]["role"],
+): role is SpreadsheetPivotTableGridHeaderRole {
+  return role === "rowFieldHeader"
+    || role === "columnFieldHeader"
+    || role === "measureHeader";
+}
 
 export class PivotTableSessionFacet implements SpreadsheetPivotTableSessionApi {
   constructor(private readonly context: PivotTableSessionContext) {}
@@ -890,6 +940,89 @@ export class PivotTableSessionFacet implements SpreadsheetPivotTableSessionApi {
         ...(match.cell.fieldId ? { fieldId: match.cell.fieldId } : {}),
         ...(match.cell.measureId ? { measureId: match.cell.measureId } : {}),
       },
+    };
+  }
+
+  getGridOverlayReadModel(): SpreadsheetPivotTableGridOverlayReadModel | null {
+    const match = this.getActiveGeneratedCell();
+    if (!match) return null;
+
+    const pivotTable = this.context.engine.getPivotTable(match.pivotTableId);
+    const resultState = this.context.engine.getPivotTableResultState(
+      match.pivotTableId,
+    );
+    if (!pivotTable || !resultState?.layout || !resultState.region) return null;
+    const { layout, region } = resultState;
+
+    const source = this.context.engine.getPivotSource(pivotTable.sourceId);
+    let fieldNameById = new Map<string, string>();
+    if (source) {
+      try {
+        fieldNameById = new Map(
+          this.context.engine.resolvePivotSource(source).fields.map((field) => [
+            field.id,
+            field.name,
+          ]),
+        );
+      } catch (error) {
+        if (!(error instanceof PivotSourceResolutionError)) throw error;
+      }
+    }
+
+    const cells: SpreadsheetPivotTableGridCellReadModel[] = layout.cells.map(
+      (cell) => ({
+        coord: {
+          row: region.anchor.row + cell.offset.row,
+          col: region.anchor.col + cell.offset.col,
+        },
+        id: [
+          match.pivotTableId,
+          "cell",
+          cell.offset.row,
+          cell.offset.col,
+        ].join(":"),
+        role: cell.role,
+        ...(cell.fieldId ? { fieldId: cell.fieldId } : {}),
+        ...(cell.measureId ? { measureId: cell.measureId } : {}),
+        ...(cell.memberId ? { memberId: cell.memberId } : {}),
+      }),
+    );
+
+    return {
+      bounds: {
+        topLeft: { ...region.range.start },
+        bottomRight: { ...region.range.end },
+      },
+      cells,
+      filters: pivotTable.definition.filters.map((filter) => ({
+        fieldId: filter.fieldId,
+        filterId: filter.id,
+        isActive: filter.mode !== "exclude" || filter.items.length > 0,
+        label: fieldNameById.get(filter.fieldId) ?? filter.fieldId,
+      })),
+      headers: layout.cells.flatMap((cell) => {
+        if (!isPivotTableGridHeaderRole(cell.role)) return [];
+
+        return [{
+          coord: {
+            row: region.anchor.row + cell.offset.row,
+            col: region.anchor.col + cell.offset.col,
+          },
+          id: [
+            match.pivotTableId,
+            cell.role,
+            cell.offset.row,
+            cell.offset.col,
+          ].join(":"),
+          label: typeof cell.value === "string" ? cell.value : "",
+          role: cell.role,
+          ...(cell.fieldId ? { fieldId: cell.fieldId } : {}),
+          ...(cell.measureId ? { measureId: cell.measureId } : {}),
+        }];
+      }),
+      name: pivotTable.name,
+      pivotTableId: pivotTable.id,
+      sheetId: pivotTable.sheetId,
     };
   }
 

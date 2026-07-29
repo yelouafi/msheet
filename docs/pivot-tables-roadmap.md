@@ -1,6 +1,6 @@
 # PivotTables Roadmap
 
-Updated: 2026-07-28
+Updated: 2026-07-29
 
 Status: Proposed
 
@@ -451,7 +451,7 @@ Exit criteria:
 
 ## Milestone 2: First User-Facing PivotTable
 
-Status: In progress
+Status: Complete
 
 Implemented in Slice 2A on 2026-07-28:
 
@@ -527,7 +527,16 @@ Implemented in Slice 2H on 2026-07-29:
 - Preserved the compact select, arrow, and remove controls as keyboard-accessible fallbacks.
 - Added focused session, DOM, and Bun.WebView coverage for indexed insertion, cross-area movement, same-area reordering, available-field placement, last-measure rejection, undo, and real-browser pointer events.
 
-Slices 2A through 2H now cover the complete authoring loop over local worksheet data, including pointer and keyboard field placement. The remaining Milestone 2 work is renderer-owned PivotTable outlines, field-header/filter anchors, and grid interaction affordances.
+Implemented in Slice 2I on 2026-07-29:
+
+- Added a session-owned active PivotTable grid-overlay read model with generated-region bounds, semantic generated-cell roles, row/column/measure header coordinates, and report-filter identities.
+- Added renderer-owned semantic cell view models and viewport-clipped generated-region outlines that split cleanly across frozen panes without painting internal seams.
+- Added renderer-positioned field-header and report-filter anchors, with React rendering their geometry mechanically.
+- Routed field-header affordances through the existing interaction controller so they select the corresponding generated cell and update PivotTable context.
+- Added direct grid filter-menu invocation using the existing session-owned member/filter commands, including active-filter state on the grid anchor.
+- Added focused session, renderer, DOM, and Bun.WebView coverage for semantic models, scrolling, frozen panes, header selection, filter invocation, and real-browser placement.
+
+Slices 2A through 2I cover the complete first authoring loop over local worksheet data, including pointer and keyboard field placement plus renderer-owned grid affordances.
 
 Ship the first complete authoring loop over local worksheet data.
 

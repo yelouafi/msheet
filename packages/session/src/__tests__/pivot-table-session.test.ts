@@ -148,12 +148,58 @@ describe("PivotTableSessionFacet", () => {
         fieldId: "pivot-source-1:field:1",
       },
     });
+    expect(session.pivotTables.getGridOverlayReadModel()).toMatchObject({
+      bounds: {
+        topLeft: { row: 0, col: 0 },
+        bottomRight: { row: 3, col: 2 },
+      },
+      cells: expect.arrayContaining([
+        {
+          coord: { row: 0, col: 0 },
+          fieldId: "pivot-source-1:field:1",
+          id: `${result.pivotTable.id}:cell:0:0`,
+          role: "rowFieldHeader",
+        },
+        {
+          coord: { row: 1, col: 2 },
+          id: `${result.pivotTable.id}:cell:1:2`,
+          measureId: "pivot-source-1:measure:2",
+          role: "value",
+        },
+      ]),
+      filters: [],
+      headers: [
+        {
+          coord: { row: 0, col: 0 },
+          fieldId: "pivot-source-1:field:1",
+          label: "Region",
+          role: "rowFieldHeader",
+        },
+        {
+          coord: { row: 0, col: 1 },
+          label: "Sum of Units",
+          measureId: "pivot-source-1:measure:1",
+          role: "measureHeader",
+        },
+        {
+          coord: { row: 0, col: 2 },
+          label: "Sum of Sales",
+          measureId: "pivot-source-1:measure:2",
+          role: "measureHeader",
+        },
+      ],
+      pivotTableId: result.pivotTable.id,
+      sheetId: destinationSheetId,
+    });
 
     session.selection.setActiveCell({ row: 1, col: 2 });
     expect(session.pivotTables.getFieldListReadModel()?.selectedCell).toEqual({
       role: "value",
       measureId: "pivot-source-1:measure:2",
     });
+
+    session.selection.setActiveCell({ row: 10, col: 9 });
+    expect(session.pivotTables.getGridOverlayReadModel()).toBeNull();
   });
 
   it("uses the containing table as the durable source", () => {
@@ -1105,6 +1151,12 @@ describe("PivotTableSessionFacet", () => {
       isActive: true,
       selectedMemberKeys: [eastKey],
     });
+    expect(session.pivotTables.getGridOverlayReadModel()?.filters).toEqual([{
+      fieldId: regionField.id,
+      filterId: model.areas.filters[0]!.id,
+      isActive: true,
+      label: "Region",
+    }]);
 
     session.undo();
     expect(

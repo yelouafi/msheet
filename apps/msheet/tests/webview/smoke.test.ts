@@ -2205,6 +2205,15 @@ test("creates a PivotTable and exposes its field list in a real browser", async 
     );
     await waitForExpression(
       view,
+      `JSON.stringify({
+        overlay: !!document.querySelector('[data-testid="pivot-table-grid-overlay"]'),
+        outline: document.querySelectorAll('[data-testid="pivot-table-outline-frame"]').length,
+        header: !!document.querySelector('[data-testid="pivot-table-field-header-anchor-0-0"]'),
+      })`,
+      JSON.stringify({ overlay: true, outline: 1, header: true }),
+    );
+    await waitForExpression(
+      view,
       `document.querySelector('[data-testid="pivot-table-field-list"]')?.textContent?.includes('Sum of Sales') ? 'true' : 'false'`,
       "true",
     );
@@ -2343,7 +2352,7 @@ test("creates a PivotTable and exposes its field list in a real browser", async 
       "Region",
     );
 
-    await view.click('[data-testid^="pivot-filter-"]');
+    await view.click('[data-testid^="pivot-table-filter-anchor-"]');
     await waitForExpression(
       view,
       `String(!!document.querySelector('[data-testid="pivot-table-filter-menu"]'))`,
@@ -2366,6 +2375,12 @@ test("creates a PivotTable and exposes its field list in a real browser", async 
         });
       })()`,
       JSON.stringify({ active: true, selected: 1 }),
+    );
+    await waitForExpression(
+      view,
+      `document.querySelector('[data-testid^="pivot-table-filter-anchor-"]')
+        ?.getAttribute('data-filter-active') ?? ''`,
+      "true",
     );
     await waitForExpression(
       view,

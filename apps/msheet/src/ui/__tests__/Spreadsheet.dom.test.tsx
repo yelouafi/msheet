@@ -1223,6 +1223,29 @@ describe("Spreadsheet DOM interactions", () => {
     expect(
       (within(container).getByTestId("active-cell-label") as HTMLInputElement).value,
     ).toBe("A1");
+    expect(
+      within(container).getByTestId("pivot-table-grid-overlay"),
+    ).toBeTruthy();
+    expect(
+      within(container).getAllByTestId("pivot-table-outline-frame"),
+    ).not.toHaveLength(0);
+    const gridRegionHeader = within(container).getByTestId(
+      "pivot-table-field-header-anchor-0-0",
+    );
+    act(() => {
+      setActiveCell({ row: 1, col: 2 });
+    });
+    await waitFor(() => {
+      expect(
+        (within(container).getByTestId("active-cell-label") as HTMLInputElement).value,
+      ).toBe("C2");
+    });
+    await user.click(gridRegionHeader);
+    await waitFor(() => {
+      expect(
+        (within(container).getByTestId("active-cell-label") as HTMLInputElement).value,
+      ).toBe("A1");
+    });
 
     const fieldList = within(container).getByRole("complementary", {
       name: "PivotTable fields",
@@ -1356,7 +1379,10 @@ describe("Spreadsheet DOM interactions", () => {
     const filterButton = within(filtersArea).getByRole("button", {
       name: "Filter Region",
     });
-    await user.click(filterButton);
+    const gridFilterButton = within(container).getByTestId(
+      "pivot-table-filter-anchor-pivot-table-1:filter:1",
+    );
+    await user.click(gridFilterButton);
     let filterDialog = within(document.body).getByRole("dialog", {
       name: "Filter Region",
     });
@@ -1376,6 +1402,7 @@ describe("Spreadsheet DOM interactions", () => {
         within(document.body).queryByTestId("pivot-table-filter-menu"),
       ).toBeNull();
       expect(filterButton.className.split(/\s+/)).toContain("text-blue-700");
+      expect(gridFilterButton.dataset.filterActive).toBe("true");
     });
 
     await user.click(filterButton);

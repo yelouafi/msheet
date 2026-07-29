@@ -28,6 +28,10 @@ import {
   type GridSheetObjectOverlayViewModel,
 } from "./sheet-object-overlay-view-model";
 import type { GridRenderTransaction } from "./transaction";
+import {
+  createGridPivotTableOverlayViewModel,
+  type GridPivotTableOverlayViewModel,
+} from "./pivot-table-overlay-view-model";
 
 export interface GridSheetOverlayViewModel<
   TFilterTarget extends GridFilterHeaderTarget,
@@ -40,6 +44,7 @@ export interface GridSheetOverlayViewModel<
     TSort,
     TFilterMenu
   >;
+  pivotTable: GridPivotTableOverlayViewModel;
   resizePreview: GridResizeOverlayViewModel | null;
   sheetObjects: GridSheetObjectOverlayViewModel;
   tableTotalRow: GridTableTotalRowOverlayViewModel<
@@ -69,6 +74,11 @@ export interface CreateGridSheetOverlayViewModelInput<
     TFilterMenu
   >["sheetObjects"];
   layout: GridLayoutMetrics;
+  pivotTable?: GridRendererInputSheetOverlays<
+    TFilterTarget,
+    TSort,
+    TFilterMenu
+  >["pivotTable"];
   renderTransaction: GridRenderTransaction;
   tableTotalRow: GridRendererInputTableTotalRowOverlay;
   tableModel: GridFrameTableModel;
@@ -83,6 +93,7 @@ export function createGridSheetOverlayViewModel<
   filterHeader,
   sheetObjects,
   layout,
+  pivotTable,
   renderTransaction,
   tableTotalRow,
   tableModel,
@@ -104,6 +115,11 @@ export function createGridSheetOverlayViewModel<
       layout,
       menu: filterHeader.menu ?? null,
       renderTransaction,
+    }),
+    pivotTable: createGridPivotTableOverlayViewModel({
+      layout,
+      renderTransaction,
+      source: pivotTable,
     }),
     resizePreview: null,
     sheetObjects: createGridSheetObjectOverlayViewModel({

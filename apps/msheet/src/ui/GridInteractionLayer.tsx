@@ -3,6 +3,7 @@ import { CellEditor } from "./CellEditor";
 import { FilterHeaderOverlay } from "./FilterHeaderOverlay";
 import { GridContextMenuLayer } from "./GridContextMenuLayer";
 import { GridResizeOverlay } from "./GridResizeOverlay";
+import { PivotTableGridOverlay } from "./PivotTableGridOverlay";
 import { SheetObjectOverlay } from "./SheetObjectOverlay";
 import { TableTotalRowOverlay } from "./TableTotalRowOverlay";
 import type {
@@ -49,6 +50,9 @@ export const GridInteractionLayer = memo(function GridInteractionLayer({
       <FilterHeaderOverlay
         model={sheetOverlayModel.filterHeader}
         overlayHostRef={overlayHostRef}
+      />
+      <PivotTableGridOverlay
+        model={sheetOverlayModel.pivotTable}
       />
       <TableTotalRowOverlay
         model={sheetOverlayModel.tableTotalRow}

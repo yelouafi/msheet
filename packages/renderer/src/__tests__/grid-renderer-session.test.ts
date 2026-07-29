@@ -440,6 +440,7 @@ describe("grid renderer session", () => {
         }],
         menu: null,
       },
+      pivotTable: null,
       sheetObjects: {
         chartViewModelByObjectId: {},
         objects: [],
@@ -449,6 +450,54 @@ describe("grid renderer session", () => {
         createCommandModel: expect.any(Function),
       },
     });
+  });
+
+  it("passes the session-owned PivotTable grid read model into sheet overlays", () => {
+    const pivotTable = {
+      bounds: {
+        topLeft: { row: 1, col: 2 },
+        bottomRight: { row: 4, col: 5 },
+      },
+      cells: [{
+        coord: { row: 1, col: 2 },
+        fieldId: "field-region",
+        id: "cell-region",
+        role: "rowFieldHeader" as const,
+      }],
+      filters: [{
+        fieldId: "field-date",
+        filterId: "filter-date",
+        isActive: true,
+        label: "Date",
+      }],
+      headers: [{
+        coord: { row: 1, col: 2 },
+        fieldId: "field-region",
+        id: "header-region",
+        label: "Region",
+        role: "rowFieldHeader" as const,
+      }],
+      name: "PivotTable1",
+      pivotTableId: "pivot-1",
+      sheetId: "sheet-1",
+    };
+    const session = createSession({
+      pivotTables: {
+        getGridOverlayReadModel: () => pivotTable,
+      },
+    });
+
+    expect(createGridRendererSheetOverlaysFromSession(session, {
+      renderTransaction: {
+        freeze: {
+          frozenColumns: 0,
+        },
+      } as never,
+      visibleWindow: {
+        colStart: 0,
+        colEnd: 8,
+      } as never,
+    }).pivotTable).toBe(pivotTable);
   });
 
   it("derives chart view models from session chart data and formatting semantics", () => {
@@ -803,6 +852,7 @@ function createSession({
   formulaRefs = [],
   formulaRefTextSegments = [],
   formulaSignatureHelpResult = null,
+  pivotTables,
   sheets = {
     "sheet-1": createSheet("Sheet1"),
     "sheet-2": createSheet("Sheet2"),
@@ -842,6 +892,7 @@ function createSession({
   formulaRefs?: FormulaRef[];
   formulaRefTextSegments?: GridCellEditorFormulaRefTextSegment[];
   formulaSignatureHelpResult?: FormulaSignatureHelpResult | null;
+  pivotTables?: GridRendererSession["pivotTables"];
   sheets?: Record<string, Worksheet>;
   sheetObjects?: GridRendererSession["sheetObjects"];
   tables?: Record<string, SpreadsheetTable>;
@@ -989,6 +1040,7 @@ function createSession({
       editingSheetId,
       selection,
     }),
+    ...(pivotTables ? { pivotTables } : {}),
     selection: {
       autofillTo: () => undefined,
       extendColumnHeaderSelection: () => true,

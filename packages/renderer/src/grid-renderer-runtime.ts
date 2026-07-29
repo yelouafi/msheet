@@ -229,6 +229,7 @@ export function createGridRendererRuntimeModel<
       cellEditor: input.sheetOverlays.cellEditor ?? null,
       filterHeader: input.sheetOverlays.filterHeader,
       layout: input.layout,
+      pivotTable: input.sheetOverlays.pivotTable,
       renderTransaction: input.renderTransaction,
       sheetObjects: input.sheetOverlays.sheetObjects,
       tableTotalRow: input.sheetOverlays.tableTotalRow,
