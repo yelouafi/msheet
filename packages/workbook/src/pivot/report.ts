@@ -189,10 +189,14 @@ export function clonePivotDefinition(
   return {
     rowFieldIds: [...definition.rowFieldIds],
     columnFieldIds: [...definition.columnFieldIds],
-    filters: definition.filters.map((filter) => ({
-      ...filter,
-      items: filter.items.map(clonePivotCellValue),
-    })),
+    filters: definition.filters.map((filter) => (
+      filter.kind === "items"
+        ? {
+            ...filter,
+            items: filter.items.map(clonePivotCellValue),
+          }
+        : { ...filter }
+    )),
     measures: definition.measures.map((measure) => ({ ...measure })),
     sort: (definition.sort ?? []).map((rule) => ({
       ...rule,

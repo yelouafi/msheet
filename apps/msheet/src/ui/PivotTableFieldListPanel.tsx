@@ -23,6 +23,7 @@ import {
 } from "./PivotTableFieldAreas";
 import { PivotTableCommandMenu } from "./PivotTableCommandMenu";
 import { PivotTableFilterMenu } from "./PivotTableFilterMenu";
+import { PivotTableLabelFilterDialog } from "./PivotTableLabelFilterDialog";
 import { getPivotTableCommandErrorMessage } from "./pivot-table-error-message";
 import {
   PivotTableValueFieldSettingsDialog,
@@ -53,6 +54,8 @@ export function PivotTableFieldListPanel() {
   const [changeSourceDialogOpen, setChangeSourceDialogOpen] = useState(false);
   const [moveDialogOpen, setMoveDialogOpen] = useState(false);
   const [openValueFieldSettingsId, setOpenValueFieldSettingsId] =
+    useState<string | null>(null);
+  const [openLabelFilterFieldId, setOpenLabelFilterFieldId] =
     useState<string | null>(null);
   const [openFilter, setOpenFilter] = useState<{
     itemId: string;
@@ -231,6 +234,12 @@ export function PivotTableFieldListPanel() {
         (item) => item.id === openValueFieldSettingsId,
       )
     : null;
+  const openLabelFilterItem = openLabelFilterFieldId
+    ? [
+        ...viewModel.areas.rows,
+        ...viewModel.areas.columns,
+      ].find((item) => item.fieldId === openLabelFilterFieldId)
+    : null;
 
   return (
     <aside
@@ -371,6 +380,9 @@ export function PivotTableFieldListPanel() {
                     anchorRect: anchor.getBoundingClientRect(),
                   });
                 }}
+                onOpenLabelFilter={(item) => {
+                  setOpenLabelFilterFieldId(item.fieldId);
+                }}
                 onOpenValueFieldSettings={(item) => {
                   setOpenValueFieldSettingsId(item.id);
                 }}
@@ -423,6 +435,14 @@ export function PivotTableFieldListPanel() {
         <PivotTableValueFieldSettingsDialog
           command={openValueFieldSettingsItem.captionCommand}
           onClose={() => setOpenValueFieldSettingsId(null)}
+          onCommand={dispatchCommand}
+        />
+      ) : null}
+      {openLabelFilterItem?.labelFilter ? (
+        <PivotTableLabelFilterDialog
+          fieldLabel={openLabelFilterItem.label}
+          labelFilter={openLabelFilterItem.labelFilter}
+          onClose={() => setOpenLabelFilterFieldId(null)}
           onCommand={dispatchCommand}
         />
       ) : null}

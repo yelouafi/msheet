@@ -188,6 +188,17 @@ export type UiMessageKey =
   | "pivotTable.filterClear"
   | "pivotTable.filterCancel"
   | "pivotTable.filterApply"
+  | "pivotTable.labelFilterField"
+  | "pivotTable.labelFilterTitle"
+  | "pivotTable.labelFilterDescription"
+  | "pivotTable.labelFilterOperator"
+  | "pivotTable.labelFilterValue"
+  | "pivotTable.labelFilter.equals"
+  | "pivotTable.labelFilter.notEquals"
+  | "pivotTable.labelFilter.beginsWith"
+  | "pivotTable.labelFilter.endsWith"
+  | "pivotTable.labelFilter.contains"
+  | "pivotTable.labelFilter.doesNotContain"
   | "pivotTable.commands"
   | "pivotTable.refresh"
   | "pivotTable.delete"
@@ -201,6 +212,7 @@ export type UiMessageKey =
   | "pivotTable.error.minimumMeasure"
   | "pivotTable.error.duplicatePlacement"
   | "pivotTable.error.invalidCaption"
+  | "pivotTable.error.invalidLabelFilter"
   | "pivotTable.error.refreshFailed"
   | "pivotTable.error.moveFailed"
   | "pivotTable.error.invalidChangeSource"
@@ -1019,6 +1031,17 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "pivotTable.filterClear": "Clear filter",
     "pivotTable.filterCancel": "Cancel",
     "pivotTable.filterApply": "Apply",
+    "pivotTable.labelFilterField": "Label filter {{label}}",
+    "pivotTable.labelFilterTitle": "Label filter for {{label}}",
+    "pivotTable.labelFilterDescription": "Show axis items whose labels match this condition.",
+    "pivotTable.labelFilterOperator": "Condition",
+    "pivotTable.labelFilterValue": "Value",
+    "pivotTable.labelFilter.equals": "Equals",
+    "pivotTable.labelFilter.notEquals": "Does not equal",
+    "pivotTable.labelFilter.beginsWith": "Begins with",
+    "pivotTable.labelFilter.endsWith": "Ends with",
+    "pivotTable.labelFilter.contains": "Contains",
+    "pivotTable.labelFilter.doesNotContain": "Does not contain",
     "pivotTable.commands": "PivotTable actions",
     "pivotTable.refresh": "Refresh",
     "pivotTable.delete": "Delete PivotTable",
@@ -1032,6 +1055,7 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "pivotTable.error.minimumMeasure": "A PivotTable must keep at least one value.",
     "pivotTable.error.duplicatePlacement": "That field is already in the selected area.",
     "pivotTable.error.invalidCaption": "Enter a value-field name between 1 and 255 characters.",
+    "pivotTable.error.invalidLabelFilter": "Enter label-filter text between 1 and 255 characters.",
     "pivotTable.error.refreshFailed": "The PivotTable could not be refreshed. The previous report was kept.",
     "pivotTable.error.moveFailed": "The PivotTable cannot fit at that location. The previous report was kept.",
     "pivotTable.error.invalidChangeSource": "Choose a worksheet range with valid, unique headers and at least one data row.",
@@ -1847,6 +1871,17 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "pivotTable.filterClear": "Effacer le filtre",
     "pivotTable.filterCancel": "Annuler",
     "pivotTable.filterApply": "Appliquer",
+    "pivotTable.labelFilterField": "Filtre d’étiquette {{label}}",
+    "pivotTable.labelFilterTitle": "Filtre d’étiquette pour {{label}}",
+    "pivotTable.labelFilterDescription": "Affichez les éléments de l’axe dont les étiquettes correspondent à cette condition.",
+    "pivotTable.labelFilterOperator": "Condition",
+    "pivotTable.labelFilterValue": "Valeur",
+    "pivotTable.labelFilter.equals": "Est égal à",
+    "pivotTable.labelFilter.notEquals": "N’est pas égal à",
+    "pivotTable.labelFilter.beginsWith": "Commence par",
+    "pivotTable.labelFilter.endsWith": "Se termine par",
+    "pivotTable.labelFilter.contains": "Contient",
+    "pivotTable.labelFilter.doesNotContain": "Ne contient pas",
     "pivotTable.commands": "Actions du tableau croisé dynamique",
     "pivotTable.refresh": "Actualiser",
     "pivotTable.delete": "Supprimer le tableau croisé dynamique",
@@ -1860,6 +1895,7 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "pivotTable.error.minimumMeasure": "Un tableau croisé dynamique doit conserver au moins une valeur.",
     "pivotTable.error.duplicatePlacement": "Ce champ se trouve déjà dans la zone sélectionnée.",
     "pivotTable.error.invalidCaption": "Saisissez un nom de champ de valeurs comprenant entre 1 et 255 caractères.",
+    "pivotTable.error.invalidLabelFilter": "Saisissez un texte de filtre d’étiquette comprenant entre 1 et 255 caractères.",
     "pivotTable.error.refreshFailed": "Le tableau croisé dynamique n'a pas pu être actualisé. Le rapport précédent a été conservé.",
     "pivotTable.error.moveFailed": "Le tableau croisé dynamique ne peut pas tenir à cet emplacement. Le rapport précédent a été conservé.",
     "pivotTable.error.invalidChangeSource": "Choisissez une plage avec des en-têtes valides et uniques, et au moins une ligne de données.",

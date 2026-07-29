@@ -5,7 +5,7 @@ import {
 import { formatTemporalInput } from "@msheet/core/temporal";
 import type { CellValue } from "@msheet/core/types";
 import type {
-  PivotFilter,
+  PivotItemFilter,
   PivotSourceFieldKind,
   ResolvedPivotSource,
   SpreadsheetPivotTable,
@@ -45,7 +45,7 @@ export interface PivotFilterMemberFormatOptions {
 
 export function createPivotTableFilterReadModel(
   pivotTable: SpreadsheetPivotTable,
-  filter: PivotFilter,
+  filter: PivotItemFilter,
   resolved: ResolvedPivotSource,
   numericBackend: NumericBackend,
   formatOptions?: PivotFilterMemberFormatOptions,
@@ -121,7 +121,7 @@ export function createPivotFilterMembers(
 }
 
 export function getSelectedPivotFilterMemberKeys(
-  filter: PivotFilter,
+  filter: PivotItemFilter,
   members: readonly PivotFilterMember[],
   numericBackend: NumericBackend,
 ): string[] {

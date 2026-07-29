@@ -3,6 +3,7 @@ import type { CellCoord } from "@msheet/core/types";
 import {
   PivotSourceResolutionError,
   type PivotGeneratedCellMatch,
+  type PivotItemFilter,
   type PivotTabularCellRole,
   type SpreadsheetEngine,
 } from "@msheet/workbook";
@@ -77,7 +78,9 @@ export function createPivotTableGridFilterMenuReadModel(
   const pivotTable = engine.getPivotTable(target.pivotTableId);
   if (!pivotTable) return null;
   const filter = pivotTable.definition.filters.find(
-    (candidate) => (
+    (candidate): candidate is PivotItemFilter => (
+      candidate.kind === "items"
+      &&
       candidate.id === target.filterId
       && candidate.fieldId === target.fieldId
     ),
@@ -184,12 +187,16 @@ export function createPivotTableGridOverlayReadModel(
       bottomRight: { ...region.range.end },
     },
     cells,
-    filters: pivotTable.definition.filters.map((filter) => ({
-      fieldId: filter.fieldId,
-      filterId: filter.id,
-      isActive: filter.mode !== "exclude" || filter.items.length > 0,
-      label: fieldNameById.get(filter.fieldId) ?? filter.fieldId,
-    })),
+    filters: pivotTable.definition.filters.flatMap((filter) => (
+      filter.kind === "items"
+        ? [{
+            fieldId: filter.fieldId,
+            filterId: filter.id,
+            isActive: filter.mode !== "exclude" || filter.items.length > 0,
+            label: fieldNameById.get(filter.fieldId) ?? filter.fieldId,
+          }]
+        : []
+    )),
     headers,
     name: pivotTable.name,
     pivotTableId: pivotTable.id,

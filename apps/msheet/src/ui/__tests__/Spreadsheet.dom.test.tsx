@@ -1300,6 +1300,72 @@ describe("Spreadsheet DOM interactions", () => {
       }]);
     });
 
+    const labelFilterButton = within(fieldList).getByRole("button", {
+      name: "Label filter Region",
+    });
+    expect(labelFilterButton.dataset.filterActive).toBe("false");
+    await user.click(labelFilterButton);
+    let labelFilterDialog = within(document.body).getByRole("dialog", {
+      name: "Label filter for Region",
+    });
+    await user.selectOptions(
+      within(labelFilterDialog).getByRole("combobox", { name: "Condition" }),
+      "beginsWith",
+    );
+    await user.type(
+      within(labelFilterDialog).getByRole("textbox", { name: "Value" }),
+      "E",
+    );
+    await user.click(
+      within(labelFilterDialog).getByTestId("pivot-table-label-filter-apply"),
+    );
+    await waitFor(() => {
+      expect(
+        getSpreadsheetRuntime()
+          .engine.getPivotTable("pivot-table-1")
+          ?.definition.filters,
+      ).toEqual([expect.objectContaining({
+        kind: "label",
+        fieldId: "pivot-source-1:field:1",
+        operator: "beginsWith",
+        value: "E",
+      })]);
+      expect(
+        unwrapCellValue(getCellData(destinationSheet.id, 1, 0)?.value ?? null),
+      ).toBe("East");
+      expect(labelFilterButton.dataset.filterActive).toBe("true");
+      expect(
+        within(document.body).queryByTestId(
+          "pivot-table-label-filter-dialog",
+        ),
+      ).toBeNull();
+    });
+
+    await user.click(labelFilterButton);
+    labelFilterDialog = within(document.body).getByRole("dialog", {
+      name: "Label filter for Region",
+    });
+    expect(
+      within(labelFilterDialog).getByRole("combobox", { name: "Condition" }),
+    ).toMatchObject({ value: "beginsWith" });
+    expect(
+      within(labelFilterDialog).getByRole("textbox", { name: "Value" }),
+    ).toMatchObject({ value: "E" });
+    await user.click(
+      within(labelFilterDialog).getByRole("button", { name: "Clear filter" }),
+    );
+    await waitFor(() => {
+      expect(
+        getSpreadsheetRuntime()
+          .engine.getPivotTable("pivot-table-1")
+          ?.definition.filters,
+      ).toEqual([]);
+      expect(
+        unwrapCellValue(getCellData(destinationSheet.id, 1, 0)?.value ?? null),
+      ).toBe("West");
+      expect(labelFilterButton.dataset.filterActive).toBe("false");
+    });
+
     dragPivotField(
       within(fieldList).getByTestId(
         "pivot-drag-item-pivot-source-1:field:1",

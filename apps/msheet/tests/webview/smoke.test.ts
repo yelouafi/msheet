@@ -2297,6 +2297,125 @@ test("creates a PivotTable and exposes its field list in a real browser", async 
       }),
     );
 
+    await view.evaluate(`(() => {
+      const button = document.querySelector(
+        '[data-testid="pivot-label-filter-pivot-source-1:field:1"]',
+      );
+      if (!(button instanceof HTMLButtonElement)) {
+        throw new Error('Missing axis label-filter button');
+      }
+      button.focus();
+    })()`);
+    await view.click(
+      '[data-testid="pivot-label-filter-pivot-source-1:field:1"]',
+    );
+    await waitForExpression(
+      view,
+      `String(!!document.querySelector('[data-testid="pivot-table-label-filter-dialog"]'))`,
+      "true",
+    );
+    await setSelectValueByTestId(
+      view,
+      "pivot-table-label-filter-operator",
+      "beginsWith",
+    );
+    await setTextInputByTestId(
+      view,
+      "pivot-table-label-filter-value",
+      "E",
+    );
+    await view.click('[data-testid="pivot-table-label-filter-apply"]');
+    await waitForExpression(
+      view,
+      `(async () => {
+        const runtime = await import('/src/store/spreadsheet-runtime.ts');
+        const binding = await import('/src/store/spreadsheet-session-runtime-binding.ts');
+        const engine = runtime.getSpreadsheetRuntime().engine;
+        const pivotTable = Object.values(engine.getPivotTables())[0];
+        const model = binding.getSpreadsheetSessionRuntimeBinding()
+          .session.pivotTables.getFieldListReadModel();
+        return JSON.stringify({
+          active: model?.areas.rows[0]?.labelFilter?.isActive ?? false,
+          dialog: !!document.querySelector(
+            '[data-testid="pivot-table-label-filter-dialog"]',
+          ),
+          filters: pivotTable?.definition.filters ?? [],
+          firstMember: pivotTable
+            ? engine.getCellData(pivotTable.sheetId, 1, 0)?.value ?? null
+            : null,
+          gridFilters: model?.areas.filters.length ?? -1,
+        });
+      })()`,
+      JSON.stringify({
+        active: true,
+        dialog: false,
+        filters: [{
+          id: "pivot-table-1:filter:1",
+          kind: "label",
+          fieldId: "pivot-source-1:field:1",
+          operator: "beginsWith",
+          value: "E",
+        }],
+        firstMember: "East",
+        gridFilters: 0,
+      }),
+    );
+
+    await view.evaluate(`(() => {
+      const button = document.querySelector(
+        '[data-testid="pivot-label-filter-pivot-source-1:field:1"]',
+      );
+      if (!(button instanceof HTMLButtonElement)) {
+        throw new Error('Missing active axis label-filter button');
+      }
+      button.click();
+    })()`);
+    await waitForExpression(
+      view,
+      `JSON.stringify({
+        operator: document.querySelector(
+          '[data-testid="pivot-table-label-filter-operator"]',
+        )?.value ?? '',
+        value: document.querySelector(
+          '[data-testid="pivot-table-label-filter-value"]',
+        )?.value ?? '',
+      })`,
+      JSON.stringify({ operator: "beginsWith", value: "E" }),
+    );
+    await view.evaluate(`(() => {
+      const dialog = document.querySelector(
+        '[data-testid="pivot-table-label-filter-dialog"]',
+      );
+      const button = Array.from(dialog?.querySelectorAll('button') ?? [])
+        .find((candidate) => candidate.textContent?.trim() === 'Clear filter');
+      if (!(button instanceof HTMLButtonElement)) {
+        throw new Error('Missing clear label-filter button');
+      }
+      button.click();
+    })()`);
+    await waitForExpression(
+      view,
+      `(async () => {
+        const runtime = await import('/src/store/spreadsheet-runtime.ts');
+        const engine = runtime.getSpreadsheetRuntime().engine;
+        const pivotTable = Object.values(engine.getPivotTables())[0];
+        return JSON.stringify({
+          active: document.querySelector(
+            '[data-testid="pivot-label-filter-pivot-source-1:field:1"]',
+          )?.getAttribute('data-filter-active') ?? '',
+          filters: pivotTable?.definition.filters ?? [],
+          firstMember: pivotTable
+            ? engine.getCellData(pivotTable.sheetId, 1, 0)?.value ?? null
+            : null,
+        });
+      })()`,
+      JSON.stringify({
+        active: "false",
+        filters: [],
+        firstMember: "West",
+      }),
+    );
+
     await pointerDragPivotField(
       view,
       "pivot-drag-item-pivot-source-1:field:1",

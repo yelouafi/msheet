@@ -88,6 +88,7 @@ export type {
   SpreadsheetPivotTableInsertErrorCode,
   SpreadsheetPivotTableInsertFieldReadModel,
   SpreadsheetPivotTableInsertReadModel,
+  SpreadsheetPivotTableLabelFilterReadModel,
   SpreadsheetPivotTableSessionApi,
 } from "./pivot-table-session";
 export type {

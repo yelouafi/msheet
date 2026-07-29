@@ -14,6 +14,7 @@ import {
   type PivotFieldId,
   type PivotFilter,
   type PivotItemFilterMode,
+  type PivotLabelFilterOperator,
   type PivotMeasure,
   type PivotMemberId,
   type PivotMemberNode,
@@ -56,10 +57,22 @@ interface PivotMemberIdentityPart {
 }
 
 interface CompiledPivotItemFilter {
+  kind: "items";
   fieldId: PivotFieldId;
   mode: PivotItemFilterMode;
   itemKeys: ReadonlySet<string>;
 }
+
+interface CompiledPivotLabelFilter {
+  kind: "label";
+  fieldId: PivotFieldId;
+  operator: PivotLabelFilterOperator;
+  value: string;
+}
+
+type CompiledPivotFilter =
+  | CompiledPivotItemFilter
+  | CompiledPivotLabelFilter;
 
 const EMPTY_MEMBER_PATH: readonly PivotMemberReference[] = [];
 const SUPPORTED_AGGREGATIONS: ReadonlySet<PivotAggregation> = new Set([
@@ -70,12 +83,25 @@ const SUPPORTED_AGGREGATIONS: ReadonlySet<PivotAggregation> = new Set([
   "min",
   "max",
 ]);
+const SUPPORTED_LABEL_FILTER_OPERATORS:
+ReadonlySet<PivotLabelFilterOperator> = new Set([
+  "equals",
+  "notEquals",
+  "beginsWith",
+  "endsWith",
+  "contains",
+  "doesNotContain",
+]);
 
 export function computePivotResult(input: ComputePivotResultInput): PivotResult {
   validateDefinition(input.fields, input.definition);
 
   const numericBackend = input.numericBackend ?? numberBackend;
-  const filters = compilePivotFilters(input.definition.filters, numericBackend);
+  const filters = compilePivotFilters(
+    input.definition.filters,
+    numericBackend,
+    input.locale,
+  );
   const sortRuleByFieldId = new Map(
     (input.definition.sort ?? []).map((rule) => [rule.fieldId, rule]),
   );
@@ -94,7 +120,9 @@ export function computePivotResult(input: ComputePivotResultInput): PivotResult 
   let includedRecordCount = 0;
 
   for (const record of input.records) {
-    if (!recordMatchesFilters(record, filters, numericBackend)) continue;
+    if (!recordMatchesFilters(record, filters, numericBackend, input.locale)) {
+      continue;
+    }
     includedRecordCount += 1;
 
     const rowPath = addRecordToAxisTree(
@@ -315,6 +343,7 @@ function validateDefinition(
   }
 
   const filterIds = new Set<string>();
+  const labelFilterFieldIds = new Set<string>();
   for (const filter of definition.filters) {
     if (filter.id.length === 0) {
       throw new PivotComputationError(
@@ -336,9 +365,30 @@ function validateDefinition(
         `Pivot filter field "${filter.fieldId}" does not exist in the source schema.`,
       );
     }
+    if (filter.kind === "items") {
+      if (filter.mode === "include" || filter.mode === "exclude") continue;
+      throw new PivotComputationError(
+        "unsupportedFilter",
+        `Pivot filter "${filter.id}" has an unsupported filter definition.`,
+      );
+    }
+    if (!axisFieldIds.has(filter.fieldId)) {
+      throw new PivotComputationError(
+        "unknownField",
+        `Pivot label filter field "${filter.fieldId}" is not placed on an axis.`,
+      );
+    }
+    if (labelFilterFieldIds.has(filter.fieldId)) {
+      throw new PivotComputationError(
+        "duplicateFilter",
+        `Pivot label filter field "${filter.fieldId}" is used more than once.`,
+      );
+    }
+    labelFilterFieldIds.add(filter.fieldId);
     if (
-      filter.kind !== "items"
-      || (filter.mode !== "include" && filter.mode !== "exclude")
+      !SUPPORTED_LABEL_FILTER_OPERATORS.has(filter.operator)
+      || typeof filter.value !== "string"
+      || filter.value.trim().length === 0
     ) {
       throw new PivotComputationError(
         "unsupportedFilter",
@@ -428,29 +478,91 @@ function validateDefinition(
 function compilePivotFilters(
   filters: readonly PivotFilter[],
   numericBackend: NumericBackend,
-): readonly CompiledPivotItemFilter[] {
-  return filters.map((filter): CompiledPivotItemFilter => ({
-    fieldId: filter.fieldId,
-    mode: filter.mode,
-    itemKeys: new Set(filter.items.map((item) => (
-      createPivotItemKey(item, numericBackend)
-    ))),
-  }));
+  locale?: string,
+): readonly CompiledPivotFilter[] {
+  return filters.map((filter): CompiledPivotFilter => {
+    if (filter.kind === "label") {
+      return {
+        kind: "label",
+        fieldId: filter.fieldId,
+        operator: filter.operator,
+        value: normalizePivotLabelText(filter.value, locale),
+      };
+    }
+    return {
+      kind: "items",
+      fieldId: filter.fieldId,
+      mode: filter.mode,
+      itemKeys: new Set(filter.items.map((item) => (
+        createPivotItemKey(item, numericBackend)
+      ))),
+    };
+  });
 }
 
 function recordMatchesFilters(
   record: PivotRecord,
-  filters: readonly CompiledPivotItemFilter[],
+  filters: readonly CompiledPivotFilter[],
   numericBackend: NumericBackend,
+  locale?: string,
 ): boolean {
   return filters.every((filter) => {
+    const value = readRecordValue(record, filter.fieldId);
+    if (filter.kind === "label") {
+      return matchesPivotLabelFilter(
+        createPivotLabelText(value, numericBackend),
+        filter.operator,
+        filter.value,
+        locale,
+      );
+    }
     const itemKey = createPivotItemKey(
-      readRecordValue(record, filter.fieldId),
+      value,
       numericBackend,
     );
     const matches = filter.itemKeys.has(itemKey);
     return filter.mode === "include" ? matches : !matches;
   });
+}
+
+function matchesPivotLabelFilter(
+  label: string,
+  operator: PivotLabelFilterOperator,
+  value: string,
+  locale?: string,
+): boolean {
+  const normalizedLabel = normalizePivotLabelText(label, locale);
+  switch (operator) {
+    case "equals":
+      return normalizedLabel === value;
+    case "notEquals":
+      return normalizedLabel !== value;
+    case "beginsWith":
+      return normalizedLabel.startsWith(value);
+    case "endsWith":
+      return normalizedLabel.endsWith(value);
+    case "contains":
+      return normalizedLabel.includes(value);
+    case "doesNotContain":
+      return !normalizedLabel.includes(value);
+  }
+}
+
+function normalizePivotLabelText(value: string, locale?: string): string {
+  return locale ? value.toLocaleLowerCase(locale) : value.toLocaleLowerCase();
+}
+
+function createPivotLabelText(
+  value: CellValue,
+  numericBackend: NumericBackend,
+): string {
+  if (value === null) return "";
+  if (isNumericValue(value)) {
+    return String(numericBackend.toApproxNumber(value));
+  }
+  if (typeof value === "boolean") return value ? "TRUE" : "FALSE";
+  if (typeof value === "string") return value;
+  return value.toString();
 }
 
 function createAxisTreeBuilder(): PivotAxisTreeBuilder {

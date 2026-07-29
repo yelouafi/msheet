@@ -630,6 +630,16 @@ Implemented in Slice 3A on 2026-07-29:
 - Added localized field-panel sort controls that mechanically render session options for row and column fields.
 - Added focused workbook, session, DOM, and Bun.WebView coverage for label sorting, selected-measure value sorting, nested parent scopes, filtering stage order, persistence, undo/redo, and real-browser interaction.
 
+Implemented in Slice 3B on 2026-07-29:
+
+- Added durable per-axis-field label filters with Equals, Does Not Equal, Begins With, Ends With, Contains, and Does Not Contain operators.
+- Applied label filters before member-tree construction, aggregation, and Slice 3A sorting, with case-insensitive locale-aware text matching and AND composition with item filters.
+- Kept report/item filters and axis label filters as distinct durable definitions so label filters do not appear in the Filters area or the grid checkbox menu.
+- Added session-owned label-filter read models and apply/clear command descriptors, input validation, no-op suppression, undo/redo, and automatic cleanup when a field leaves both axes.
+- Preserved label filters while moving fields between Rows and Columns, and persisted and rederived them through workbook reload.
+- Added a localized field-panel dialog whose operator and text drafts stay app-side until Apply, plus an active-state filter indicator on row and column fields.
+- Added focused workbook, session, DOM, persistence, and Bun.WebView coverage for every operator, filter composition, pre-aggregation ordering, value-sort interaction, clear behavior, history, pruning, and reload.
+
 Item-selection filters, report-filter placement, search, select-all behavior, and direct grid filter invocation were completed in Milestone 2 Slices 2C, 2I, 2J, and 2K; Milestone 3 carries those deliverables forward rather than reimplementing them.
 
 Add the filtering, sorting, totals, and layout controls needed for ordinary PivotTable work.

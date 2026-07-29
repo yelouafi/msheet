@@ -119,6 +119,7 @@ function FieldAreaItem({
   onCommand,
   onDragStart,
   onOpenFilter,
+  onOpenLabelFilter,
   onOpenValueFieldSettings,
 }: {
   area: SpreadsheetPivotTableFieldArea;
@@ -133,6 +134,9 @@ function FieldAreaItem({
   onOpenFilter(
     item: SpreadsheetPivotTableFieldAreaItemReadModel,
     anchor: HTMLElement,
+  ): void;
+  onOpenLabelFilter(
+    item: SpreadsheetPivotTableFieldAreaItemReadModel,
   ): void;
   onOpenValueFieldSettings(
     item: SpreadsheetPivotTableFieldAreaItemReadModel,
@@ -172,6 +176,24 @@ function FieldAreaItem({
           {item.label}
         </span>
         <div className="pointer-events-none absolute right-0 top-0 z-10 flex rounded bg-white opacity-0 shadow-sm transition-opacity group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100">
+          {item.labelFilter ? (
+            <button
+              type="button"
+              data-testid={`pivot-label-filter-${item.id}`}
+              data-filter-active={item.labelFilter.isActive}
+              data-pivot-field-action=""
+              aria-label={t("pivotTable.labelFilterField", {
+                label: item.label,
+              })}
+              title={t("pivotTable.labelFilterField", { label: item.label })}
+              className={`flex h-6 w-6 shrink-0 items-center justify-center rounded hover:bg-blue-50 hover:text-blue-700 ${
+                item.labelFilter.isActive ? "text-blue-700" : "text-gray-500"
+              }`}
+              onClick={() => onOpenLabelFilter(item)}
+            >
+              <FilterIcon />
+            </button>
+          ) : null}
           {item.filter ? (
             <button
               type="button"
@@ -333,6 +355,7 @@ export function PivotTableFieldArea({
   onCommand,
   onDragStart,
   onOpenFilter,
+  onOpenLabelFilter,
   onOpenValueFieldSettings,
 }: {
   area: SpreadsheetPivotTableFieldArea;
@@ -346,6 +369,9 @@ export function PivotTableFieldArea({
   onOpenFilter(
     item: SpreadsheetPivotTableFieldAreaItemReadModel,
     anchor: HTMLElement,
+  ): void;
+  onOpenLabelFilter(
+    item: SpreadsheetPivotTableFieldAreaItemReadModel,
   ): void;
   onOpenValueFieldSettings(
     item: SpreadsheetPivotTableFieldAreaItemReadModel,
@@ -401,6 +427,7 @@ export function PivotTableFieldArea({
                   onCommand={onCommand}
                   onDragStart={onDragStart}
                   onOpenFilter={onOpenFilter}
+                  onOpenLabelFilter={onOpenLabelFilter}
                   onOpenValueFieldSettings={onOpenValueFieldSettings}
                 />
               </div>

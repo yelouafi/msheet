@@ -233,6 +233,7 @@ export type {
   SpreadsheetPivotTableGridHeaderRole,
   SpreadsheetPivotTableGridOverlayReadModel,
   SpreadsheetPivotTableInsertErrorCode,
+  SpreadsheetPivotTableLabelFilterReadModel,
   SpreadsheetPivotTableInsertReadModel,
   SpreadsheetChartSourceHighlightRange,
   SpreadsheetChartAxisKey,

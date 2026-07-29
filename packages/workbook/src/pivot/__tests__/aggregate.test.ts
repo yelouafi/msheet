@@ -512,6 +512,97 @@ describe("pivot aggregation kernel", () => {
     ]);
   });
 
+  it.each([
+    ["equals", "north", ["North"]],
+    ["notEquals", "north", ["Northeast", "South", "EAST"]],
+    ["beginsWith", "no", ["North", "Northeast"]],
+    ["endsWith", "th", ["North", "South"]],
+    ["contains", "east", ["Northeast", "EAST"]],
+    ["doesNotContain", "east", ["North", "South"]],
+  ] as const)(
+    "applies the case-insensitive %s axis label filter",
+    (operator, value, expectedMembers) => {
+      const result = computePivotResult({
+        fields,
+        records: [
+          { region: "North", sales: numeric(10) },
+          { region: "Northeast", sales: numeric(20) },
+          { region: "South", sales: numeric(30) },
+          { region: "EAST", sales: numeric(40) },
+        ],
+        definition: {
+          rowFieldIds: ["region"],
+          columnFieldIds: [],
+          filters: [{
+            id: "region-label-filter",
+            kind: "label",
+            fieldId: "region",
+            operator,
+            value,
+          }],
+          measures: [sumMeasure],
+        },
+      });
+
+      expect(result.rowTree.map((member) => member.value))
+        .toEqual(expectedMembers);
+      expect(result.includedRecordCount).toBe(expectedMembers.length);
+    },
+  );
+
+  it("applies label and item filters before aggregation and value sorting", () => {
+    const filteredFields: readonly PivotSourceField[] = [
+      ...fields,
+      { id: "channel", name: "Channel" },
+    ];
+    const result = computePivotResult({
+      fields: filteredFields,
+      records: [
+        { region: "North", channel: "Online", sales: numeric(10) },
+        { region: "Northeast", channel: "Retail", sales: numeric(100) },
+        { region: "Northeast", channel: "Online", sales: numeric(20) },
+        { region: "South", channel: "Online", sales: numeric(1000) },
+      ],
+      definition: {
+        rowFieldIds: ["region"],
+        columnFieldIds: [],
+        filters: [
+          {
+            id: "region-label-filter",
+            kind: "label",
+            fieldId: "region",
+            operator: "beginsWith",
+            value: "n",
+          },
+          {
+            id: "online-only",
+            kind: "items",
+            fieldId: "channel",
+            mode: "include",
+            items: ["Online"],
+          },
+        ],
+        measures: [sumMeasure],
+        sort: [{
+          fieldId: "region",
+          direction: "descending",
+          by: { kind: "value", measureId: sumMeasure.id },
+        }],
+      },
+    });
+
+    expect(result.includedRecordCount).toBe(2);
+    expect(result.rowTree.map((member) => member.value)).toEqual([
+      "Northeast",
+      "North",
+    ]);
+    expect(plainResultCells(result).filter(({ role }) => role === "value"))
+      .toEqual([
+        expect.objectContaining({ row: ["Northeast"], value: 20 }),
+        expect.objectContaining({ row: ["North"], value: 10 }),
+      ]);
+  });
+
   it("ignores nonnumeric measure values without treating them as zero records", () => {
     const records: readonly PivotRecord[] = [
       { region: "North", product: "A", sales: numeric(2) },
@@ -1091,6 +1182,66 @@ describe("pivot aggregation kernel", () => {
       },
     })).toThrowError(expect.objectContaining({
       code: "duplicateFilter",
+    }));
+
+    expect(() => computePivotResult({
+      fields,
+      records: [],
+      definition: {
+        ...definition,
+        filters: [{
+          id: "non-axis-label-filter",
+          kind: "label",
+          fieldId: "sales",
+          operator: "contains",
+          value: "1",
+        }],
+      },
+    })).toThrowError(expect.objectContaining({
+      code: "unknownField",
+    }));
+
+    expect(() => computePivotResult({
+      fields,
+      records: [],
+      definition: {
+        ...definition,
+        filters: [
+          {
+            id: "first-region-label-filter",
+            kind: "label",
+            fieldId: "region",
+            operator: "contains",
+            value: "n",
+          },
+          {
+            id: "second-region-label-filter",
+            kind: "label",
+            fieldId: "region",
+            operator: "beginsWith",
+            value: "s",
+          },
+        ],
+      },
+    })).toThrowError(expect.objectContaining({
+      code: "duplicateFilter",
+    }));
+
+    expect(() => computePivotResult({
+      fields,
+      records: [],
+      definition: {
+        ...definition,
+        filters: [{
+          id: "invalid-label-filter",
+          kind: "label",
+          fieldId: "region",
+          operator: "startsWith" as "beginsWith",
+          value: "",
+        }],
+      },
+    })).toThrowError(expect.objectContaining({
+      code: "unsupportedFilter",
     }));
 
     expect(() => computePivotResult({

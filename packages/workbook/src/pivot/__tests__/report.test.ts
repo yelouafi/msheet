@@ -1240,6 +1240,63 @@ describe("durable PivotTable lifecycle", () => {
     expect(placedLegacy.ok).toBe(true);
   });
 
+  it("persists label filters and reapplies them while rebuilding results", () => {
+    let persistedState: PersistedState | null = null;
+    const persistence = {
+      load: (): PersistedState | null => (
+        persistedState
+          ? JSON.parse(JSON.stringify(persistedState)) as PersistedState
+          : null
+      ),
+      save: (state: PersistedState): void => {
+        persistedState = JSON.parse(JSON.stringify(state)) as PersistedState;
+      },
+    };
+    const engine = createWorkbook(persistence);
+    const sheetId = firstSheetId(engine);
+    setSalesSource(engine, sheetId);
+    addSalesSource(engine, sheetId);
+    const definition: PivotDefinition = {
+      ...salesDefinition(),
+      filters: [{
+        id: "region-begins-n",
+        kind: "label",
+        fieldId: regionFieldId,
+        operator: "beginsWith",
+        value: "n",
+      }],
+    };
+    const created = engine.createPivotTable({
+      name: "Filtered Sales",
+      sourceId,
+      ...destination(sheetId),
+      definition,
+    });
+    if (!created.ok) throw new Error("Expected PivotTable creation to succeed");
+
+    expect(persistence.load()?.pivotTables?.[created.pivotTable.id]?.definition)
+      .toMatchObject({
+        filters: [{
+          id: "region-begins-n",
+          kind: "label",
+          fieldId: regionFieldId,
+          operator: "beginsWith",
+          value: "n",
+        }],
+      });
+
+    const restored = createWorkbook(persistence);
+    expect(restored.getPivotTable("Filtered Sales")?.definition.filters)
+      .toEqual(definition.filters);
+    expect(
+      restored
+        .getPivotTableResultState("Filtered Sales")
+        ?.result?.rowTree.map((member) => member.value),
+    ).toEqual(["North"]);
+    expect(grandTotal(restored.getPivotTableResultState("Filtered Sales")))
+      .toBe(10);
+  });
+
   it("includes pivot definitions in document snapshots and rebuilds results on restore", () => {
     const engine = createWorkbook();
     const sheetId = firstSheetId(engine);

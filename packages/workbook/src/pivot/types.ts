@@ -68,7 +68,23 @@ export interface PivotItemFilter {
   items: readonly CellValue[];
 }
 
-export type PivotFilter = PivotItemFilter;
+export type PivotLabelFilterOperator =
+  | "equals"
+  | "notEquals"
+  | "beginsWith"
+  | "endsWith"
+  | "contains"
+  | "doesNotContain";
+
+export interface PivotLabelFilter {
+  id: PivotFilterId;
+  kind: "label";
+  fieldId: PivotFieldId;
+  operator: PivotLabelFilterOperator;
+  value: string;
+}
+
+export type PivotFilter = PivotItemFilter | PivotLabelFilter;
 
 export interface PivotDefinition {
   rowFieldIds: readonly PivotFieldId[];

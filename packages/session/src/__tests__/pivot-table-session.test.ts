@@ -1032,6 +1032,150 @@ describe("PivotTableSessionFacet", () => {
     })).toEqual({ ok: false, code: "invalidSort" });
   });
 
+  it("filters axis labels before aggregation and sorting through undoable commands", () => {
+    engine.setCellInput(sourceSheetId, 1, 0, "North");
+    engine.setCellInput(sourceSheetId, 1, 2, "10");
+    engine.setCellInput(sourceSheetId, 2, 0, "Northeast");
+    engine.setCellInput(sourceSheetId, 2, 2, "30");
+    engine.setCellInput(sourceSheetId, 3, 0, "South");
+    engine.setCellInput(sourceSheetId, 3, 1, "4");
+    engine.setCellInput(sourceSheetId, 3, 2, "100");
+    session.selection.setRange({ row: 0, col: 0 }, { row: 3, col: 2 });
+
+    const created = session.pivotTables.createFromSelection();
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+    const destinationSheetId = created.pivotTable.sheetId;
+
+    let model = session.pivotTables.getFieldListReadModel()!;
+    let region = model.areas.rows[0]!;
+    expect(region.labelFilter).toMatchObject({
+      isActive: false,
+      operator: "contains",
+      value: "",
+      applyCommand: {
+        kind: "setPivotTableFieldLabelFilter",
+        fieldId: region.fieldId,
+      },
+      clearCommand: {
+        kind: "clearPivotTableFieldLabelFilter",
+        fieldId: region.fieldId,
+      },
+    });
+
+    expect(session.pivotTables.dispatchFieldCommand({
+      ...region.labelFilter!.applyCommand,
+      operator: "beginsWith",
+      value: " n ",
+    })).toMatchObject({ ok: true, changed: true });
+    expect(engine.getPivotTable(created.pivotTable.id)?.definition.filters)
+      .toEqual([expect.objectContaining({
+        kind: "label",
+        fieldId: region.fieldId,
+        operator: "beginsWith",
+        value: "n",
+      })]);
+    expect(cellValue(engine, destinationSheetId, 1, 0)).toBe("North");
+    expect(cellValue(engine, destinationSheetId, 2, 0)).toBe("Northeast");
+    expect(cellValue(engine, destinationSheetId, 3, 0)).toBe("Grand Total");
+    expect(model.areas.filters).toEqual([]);
+    expect(session.pivotTables.getGridOverlayReadModel()?.filters).toEqual([]);
+
+    model = session.pivotTables.getFieldListReadModel()!;
+    region = model.areas.rows[0]!;
+    expect(region.labelFilter).toMatchObject({
+      isActive: true,
+      operator: "beginsWith",
+      value: "n",
+    });
+    const undoCount = session.getState().undoStack.length;
+    expect(session.pivotTables.dispatchFieldCommand({
+      ...region.labelFilter!.applyCommand,
+      value: " n ",
+    })).toMatchObject({ ok: true, changed: false });
+    expect(session.getState().undoStack).toHaveLength(undoCount);
+
+    const salesDescending = region.sortOptions!.find((option) => (
+      option.kind === "value"
+      && option.measureCaption === "Sum of Sales"
+      && option.direction === "descending"
+    ))!.command;
+    expect(session.pivotTables.dispatchFieldCommand(salesDescending))
+      .toMatchObject({ ok: true, changed: true });
+    expect(cellValue(engine, destinationSheetId, 1, 0)).toBe("Northeast");
+    expect(cellValue(engine, destinationSheetId, 2, 0)).toBe("North");
+
+    session.undo();
+    expect(cellValue(engine, destinationSheetId, 1, 0)).toBe("North");
+    session.undo();
+    expect(engine.getPivotTable(created.pivotTable.id)?.definition.filters)
+      .toEqual([]);
+    expect(cellValue(engine, destinationSheetId, 3, 0)).toBe("South");
+    session.redo();
+    session.redo();
+    expect(cellValue(engine, destinationSheetId, 1, 0)).toBe("Northeast");
+
+    model = session.pivotTables.getFieldListReadModel()!;
+    region = model.areas.rows[0]!;
+    expect(session.pivotTables.dispatchFieldCommand(
+      region.labelFilter!.clearCommand,
+    )).toMatchObject({ ok: true, changed: true });
+    expect(session.pivotTables.dispatchFieldCommand(
+      region.labelFilter!.clearCommand,
+    )).toMatchObject({ ok: true, changed: false });
+
+    expect(session.pivotTables.dispatchFieldCommand({
+      ...region.labelFilter!.applyCommand,
+      value: " ",
+    })).toEqual({ ok: false, code: "invalidLabelFilter" });
+    expect(session.pivotTables.dispatchFieldCommand({
+      ...region.labelFilter!.applyCommand,
+      fieldId: "pivot-source-1:field:2",
+      value: "2",
+    })).toEqual({ ok: false, code: "invalidLabelFilter" });
+  });
+
+  it("retains label filters across axes and prunes them when leaving the axes", () => {
+    const created = session.pivotTables.createFromSelection();
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+
+    let model = session.pivotTables.getFieldListReadModel()!;
+    let region = model.areas.rows[0]!;
+    expect(session.pivotTables.dispatchFieldCommand({
+      ...region.labelFilter!.applyCommand,
+      operator: "equals",
+      value: "East",
+    })).toMatchObject({ ok: true, changed: true });
+
+    model = session.pivotTables.getFieldListReadModel()!;
+    region = model.areas.rows[0]!;
+    expect(session.pivotTables.dispatchFieldCommand(
+      region.moveCommands.find((option) => option.area === "columns")!.command,
+    )).toMatchObject({ ok: true, changed: true });
+    model = session.pivotTables.getFieldListReadModel()!;
+    const regionColumn = model.areas.columns[0]!;
+    expect(regionColumn.labelFilter).toMatchObject({
+      isActive: true,
+      operator: "equals",
+      value: "East",
+    });
+
+    expect(session.pivotTables.dispatchFieldCommand(
+      regionColumn.moveCommands.find(
+        (option) => option.area === "filters",
+      )!.command,
+    )).toMatchObject({ ok: true, changed: true });
+    expect(engine.getPivotTable(created.pivotTable.id)?.definition.filters)
+      .toEqual([expect.objectContaining({
+        kind: "items",
+        fieldId: region.fieldId,
+      })]);
+    model = session.pivotTables.getFieldListReadModel()!;
+    expect(model.areas.columns).toEqual([]);
+    expect(model.areas.filters).toHaveLength(1);
+  });
+
   it("removes sort rules whose axis field or selected measure is removed", () => {
     const created = session.pivotTables.createFromSelection();
     expect(created.ok).toBe(true);
