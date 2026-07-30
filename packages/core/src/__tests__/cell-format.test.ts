@@ -6,6 +6,7 @@ import {
   cloneCellFormat,
   mergeCellFormats,
   normalizeCellFontSize,
+  normalizeCellIndent,
   normalizeCellFormat,
   normalizeSheetCellFormats,
 } from "../cell-format";
@@ -17,6 +18,15 @@ describe("cell format", () => {
     expect(normalizeCellFontSize(4.2)).toBe(MIN_CELL_FONT_SIZE);
     expect(normalizeCellFontSize(80)).toBe(MAX_CELL_FONT_SIZE);
     expect(normalizeCellFontSize(12.6)).toBe(13);
+  });
+
+  it("normalizes indentation levels", () => {
+    expect(normalizeCellIndent(undefined)).toBeUndefined();
+    expect(normalizeCellIndent(Number.NaN)).toBeUndefined();
+    expect(normalizeCellIndent(-2)).toBe(0);
+    expect(normalizeCellIndent(2.6)).toBe(3);
+    expect(normalizeCellIndent(99)).toBe(15);
+    expect(normalizeCellFormat({ indent: 2.6 })).toEqual({ indent: 3 });
   });
 
   it("normalizes scalar format fields and trims text fields", () => {

@@ -5,6 +5,7 @@ export {
   clonePivotTabularLayoutCell,
   computePivotTabularLayout,
   createPivotGeneratedRegion,
+  DEFAULT_PIVOT_COMPACT_ROW_HEADER_LABEL,
   DEFAULT_PIVOT_GRAND_TOTAL_LABEL,
   DEFAULT_PIVOT_SUBTOTAL_LABEL,
   type ComputePivotTabularLayoutInput,
@@ -56,8 +57,10 @@ export {
 } from "./source";
 export {
   DEFAULT_PIVOT_GRAND_TOTAL_MODE,
+  DEFAULT_PIVOT_REPORT_LAYOUT,
   PivotComputationError,
   isPivotGrandTotalMode,
+  isPivotReportLayout,
   isPivotSubtotalMode,
   type ComputePivotResultInput,
   type PivotAggregation,
@@ -74,6 +77,7 @@ export {
   type PivotLabelFilterOperator,
   type PivotRankFilter,
   type PivotRankFilterDirection,
+  type PivotReportLayout,
   type PivotValueFilter,
   type PivotValueFilterOperator,
   type PivotMeasure,

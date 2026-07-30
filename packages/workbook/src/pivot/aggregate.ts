@@ -8,6 +8,7 @@ import {
 import type { CellValue } from "@msheet/core/types";
 import {
   isPivotGrandTotalMode,
+  isPivotReportLayout,
   isPivotSubtotalMode,
   PivotComputationError,
   type PivotAggregation,
@@ -531,6 +532,16 @@ function validateDefinition(
     throw new PivotComputationError(
       "invalidDefinition",
       `Pivot grand-total mode "${String(definition.grandTotalMode)}" is not supported.`,
+    );
+  }
+
+  if (
+    definition.reportLayout !== undefined
+    && !isPivotReportLayout(definition.reportLayout)
+  ) {
+    throw new PivotComputationError(
+      "invalidDefinition",
+      `Pivot report layout "${String(definition.reportLayout)}" is not supported.`,
     );
   }
 

@@ -77,6 +77,16 @@ export function isPivotSubtotalMode(
   return value === "none" || value === "automatic";
 }
 
+export type PivotReportLayout = "compact" | "outline" | "tabular";
+
+export const DEFAULT_PIVOT_REPORT_LAYOUT: PivotReportLayout = "tabular";
+
+export function isPivotReportLayout(
+  value: unknown,
+): value is PivotReportLayout {
+  return value === "compact" || value === "outline" || value === "tabular";
+}
+
 export type PivotSortBy =
   | {
       kind: "label";
@@ -186,6 +196,11 @@ export interface PivotDefinition {
    * Missing values retain the historical no-subtotals behavior.
    */
   subtotals?: readonly PivotSubtotalRule[];
+  /**
+   * Optional only for backwards compatibility with persisted PivotTables.
+   * Missing values retain the historical tabular projection.
+   */
+  reportLayout?: PivotReportLayout;
   /**
    * Optional only for backwards compatibility with persisted pre-sorting
    * PivotTable definitions. Cloned and newly-authored definitions normalize

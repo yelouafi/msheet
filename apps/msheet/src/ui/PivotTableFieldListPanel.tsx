@@ -26,6 +26,9 @@ import { PivotTableFilterMenu } from "./PivotTableFilterMenu";
 import {
   PivotTableGrandTotalsControl,
 } from "./PivotTableGrandTotalsControl";
+import {
+  PivotTableReportLayoutControl,
+} from "./PivotTableReportLayoutControl";
 import { PivotTableLabelFilterDialog } from "./PivotTableLabelFilterDialog";
 import { getPivotTableCommandErrorMessage } from "./pivot-table-error-message";
 import {
@@ -393,6 +396,10 @@ export function PivotTableFieldListPanel() {
             ))}
           </div>
         </div>
+        <PivotTableReportLayoutControl
+          reportLayout={viewModel.reportLayout}
+          onCommand={dispatchPivotTableCommand}
+        />
         <PivotTableGrandTotalsControl
           grandTotals={viewModel.grandTotals}
           onCommand={dispatchPivotTableCommand}

@@ -2043,6 +2043,118 @@ describe("Spreadsheet DOM interactions", () => {
     });
   });
 
+  it("switches PivotTable report layouts from the field panel with undo and redo", async () => {
+    const user = userEvent.setup();
+    resetSpreadsheetStore({
+      persistence: null,
+      rows: 20,
+      cols: 10,
+      displayLanguage: "en",
+    });
+    mockGridLayout();
+    const { container } = render(<Spreadsheet />);
+    let pivotTableId = "";
+    let destinationSheetId = "";
+
+    act(() => {
+      [
+        ["Region", "City", "Sales"],
+        ["East", "Boston", "20"],
+        ["West", "Miami", "30"],
+      ].forEach((row, rowIndex) => {
+        row.forEach((value, colIndex) => {
+          setCellInput(rowIndex, colIndex, value);
+        });
+      });
+      setSelection({ row: 0, col: 0 }, { row: 2, col: 2 });
+      const created = getSpreadsheetSessionRuntimeBinding()
+        .session.pivotTables.createFromSelection();
+      if (!created.ok) throw new Error("Expected PivotTable creation");
+      pivotTableId = created.pivotTable.id;
+      destinationSheetId = created.pivotTable.sheetId;
+    });
+
+    const fieldList = await within(container).findByRole("complementary", {
+      name: "PivotTable fields",
+    });
+    const reportLayout = within(fieldList).getByRole("combobox", {
+      name: "Report layout",
+    }) as HTMLSelectElement;
+    expect(reportLayout.value).toBe("tabular");
+    expect(
+      getSpreadsheetRuntime()
+        .engine.getPivotTableResultState(pivotTableId)
+        ?.layout,
+    ).toMatchObject({ width: 3, height: 4 });
+    expect(
+      unwrapCellValue(getCellData(destinationSheetId, 1, 1)?.value ?? null),
+    ).toBe("Boston");
+
+    await user.selectOptions(reportLayout, "compact");
+    await waitFor(() => {
+      expect(
+        getSpreadsheetRuntime()
+          .engine.getPivotTable(pivotTableId)
+          ?.definition.reportLayout,
+      ).toBe("compact");
+      expect(
+        getSpreadsheetRuntime()
+          .engine.getPivotTableResultState(pivotTableId)
+          ?.layout,
+      ).toMatchObject({ width: 2, height: 6 });
+      expect(
+        unwrapCellValue(getCellData(destinationSheetId, 0, 0)?.value ?? null),
+      ).toBe("Row Labels");
+      expect(
+        unwrapCellValue(getCellData(destinationSheetId, 1, 0)?.value ?? null),
+      ).toBe("East");
+      expect(
+        unwrapCellValue(getCellData(destinationSheetId, 2, 0)?.value ?? null),
+      ).toBe("Boston");
+      expect(getCellData(destinationSheetId, 2, 0)?.format?.indent).toBe(1);
+      expect(
+        unwrapCellValue(getCellData(destinationSheetId, 2, 1)?.value ?? null),
+      ).toBe(20);
+      expect(reportLayout.value).toBe("compact");
+    });
+
+    await user.selectOptions(reportLayout, "outline");
+    await waitFor(() => {
+      expect(
+        getSpreadsheetRuntime()
+          .engine.getPivotTableResultState(pivotTableId)
+          ?.layout,
+      ).toMatchObject({ width: 3, height: 6 });
+      expect(
+        unwrapCellValue(getCellData(destinationSheetId, 2, 0)?.value ?? null),
+      ).toBeNull();
+      expect(
+        unwrapCellValue(getCellData(destinationSheetId, 2, 1)?.value ?? null),
+      ).toBe("Boston");
+      expect(
+        unwrapCellValue(getCellData(destinationSheetId, 2, 2)?.value ?? null),
+      ).toBe(20);
+      expect(reportLayout.value).toBe("outline");
+    });
+
+    act(() => undo());
+    await waitFor(() => {
+      expect(reportLayout.value).toBe("compact");
+      expect(
+        unwrapCellValue(getCellData(destinationSheetId, 2, 0)?.value ?? null),
+      ).toBe("Boston");
+      expect(getCellData(destinationSheetId, 2, 0)?.format?.indent).toBe(1);
+    });
+
+    act(() => redo());
+    await waitFor(() => {
+      expect(reportLayout.value).toBe("outline");
+      expect(
+        unwrapCellValue(getCellData(destinationSheetId, 2, 1)?.value ?? null),
+      ).toBe("Boston");
+    });
+  });
+
   it("controls automatic field subtotals from the field panel with undo and redo", async () => {
     const user = userEvent.setup();
     resetSpreadsheetStore({

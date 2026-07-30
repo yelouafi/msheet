@@ -2140,6 +2140,188 @@ test("inserts and manages chart sheet objects in a real browser", async () => {
   }
 }, 35_000);
 
+test("switches PivotTable report layouts in a real browser", async () => {
+  await ensureWebviewTmpDir();
+
+  await using view = new Bun.WebView({
+    width: 1440,
+    height: 900,
+    dataStore: "ephemeral",
+  });
+
+  try {
+    await navigateEnglishSpreadsheet(view);
+    await waitForGridLayoutReady(view);
+
+    const rows = [
+      ["Region", "City", "Sales"],
+      ["East", "Boston", "20"],
+      ["West", "Miami", "30"],
+    ];
+    for (let row = 0; row < rows.length; row += 1) {
+      for (let col = 0; col < rows[row]!.length; col += 1) {
+        await setCellInputFromStore(view, row, col, rows[row]![col]!);
+      }
+    }
+    await setSelection(view, 0, 0, 2, 2);
+    await clickButtonByLabel(view, "Insert PivotTable");
+    await waitForExpression(
+      view,
+      `String(!!document.querySelector('[role="dialog"][aria-label="Create PivotTable"]'))`,
+      "true",
+    );
+    await view.click('[data-testid="create-pivot-table-submit"]');
+    await waitForExpression(
+      view,
+      `String(!!document.querySelector('[data-testid="pivot-table-field-list"]'))`,
+      "true",
+    );
+
+    await setSelectValueByTestId(
+      view,
+      "pivot-report-layout-mode",
+      "compact",
+    );
+    await waitForExpression(
+      view,
+      `(async () => {
+        const runtime = await import('/src/store/spreadsheet-runtime.ts');
+        const engine = runtime.getSpreadsheetRuntime().engine;
+        const pivotTable = Object.values(engine.getPivotTables())[0];
+        const select = document.querySelector(
+          '[data-testid="pivot-report-layout-mode"]',
+        );
+        const plain = (value) => value && typeof value === 'object'
+          && 'value' in value
+          ? Number(value.value)
+          : value ?? null;
+        return JSON.stringify({
+          end: pivotTable
+            ? engine.getPivotTableResultState(pivotTable.id)?.region.range.end
+              ?? null
+            : null,
+          layout: pivotTable?.definition.reportLayout ?? null,
+          mode: select instanceof HTMLSelectElement ? select.value : '',
+          header: pivotTable
+            ? plain(engine.getCellData(pivotTable.sheetId, 0, 0)?.value)
+            : null,
+          group: pivotTable
+            ? plain(engine.getCellData(pivotTable.sheetId, 1, 0)?.value)
+            : null,
+          child: pivotTable
+            ? plain(engine.getCellData(pivotTable.sheetId, 2, 0)?.value)
+            : null,
+          indent: pivotTable
+            ? engine.getCellData(pivotTable.sheetId, 2, 0)?.format?.indent
+              ?? 0
+            : 0,
+          value: pivotTable
+            ? plain(engine.getCellData(pivotTable.sheetId, 2, 1)?.value)
+            : null,
+        });
+      })()`,
+      JSON.stringify({
+        end: { row: 5, col: 1 },
+        layout: "compact",
+        mode: "compact",
+        header: "Row Labels",
+        group: "East",
+        child: "Boston",
+        indent: 1,
+        value: 20,
+      }),
+    );
+    await captureFailure(view, "pivot-report-layout-compact");
+
+    await setSelectValueByTestId(
+      view,
+      "pivot-report-layout-mode",
+      "outline",
+    );
+    await waitForExpression(
+      view,
+      `(async () => {
+        const runtime = await import('/src/store/spreadsheet-runtime.ts');
+        const engine = runtime.getSpreadsheetRuntime().engine;
+        const pivotTable = Object.values(engine.getPivotTables())[0];
+        const plain = (value) => value && typeof value === 'object'
+          && 'value' in value
+          ? Number(value.value)
+          : value ?? null;
+        return JSON.stringify({
+          end: pivotTable
+            ? engine.getPivotTableResultState(pivotTable.id)?.region.range.end
+              ?? null
+            : null,
+          layout: pivotTable?.definition.reportLayout ?? null,
+          group: pivotTable
+            ? plain(engine.getCellData(pivotTable.sheetId, 1, 0)?.value)
+            : null,
+          child: pivotTable
+            ? plain(engine.getCellData(pivotTable.sheetId, 2, 1)?.value)
+            : null,
+          value: pivotTable
+            ? plain(engine.getCellData(pivotTable.sheetId, 2, 2)?.value)
+            : null,
+        });
+      })()`,
+      JSON.stringify({
+        end: { row: 5, col: 2 },
+        layout: "outline",
+        group: "East",
+        child: "Boston",
+        value: 20,
+      }),
+    );
+
+    await setSelectValueByTestId(
+      view,
+      "pivot-report-layout-mode",
+      "tabular",
+    );
+    await waitForExpression(
+      view,
+      `(async () => {
+        const runtime = await import('/src/store/spreadsheet-runtime.ts');
+        const engine = runtime.getSpreadsheetRuntime().engine;
+        const pivotTable = Object.values(engine.getPivotTables())[0];
+        const value = pivotTable
+          ? engine.getCellData(pivotTable.sheetId, 1, 2)?.value ?? null
+          : null;
+        return JSON.stringify({
+          end: pivotTable
+            ? engine.getPivotTableResultState(pivotTable.id)?.region.range.end
+              ?? null
+            : null,
+          layout: pivotTable?.definition.reportLayout ?? null,
+          member: pivotTable
+            ? engine.getCellData(pivotTable.sheetId, 1, 1)?.value ?? null
+            : null,
+          value: value && typeof value === 'object' && 'value' in value
+            ? Number(value.value)
+            : value,
+        });
+      })()`,
+      JSON.stringify({
+        end: { row: 3, col: 2 },
+        layout: "tabular",
+        member: "Boston",
+        value: 20,
+      }),
+    );
+  } catch (error) {
+    const screenshotPath = await captureFailure(
+      view,
+      "webview-pivot-report-layout-failure",
+    );
+    throw new Error(
+      `Bun WebView PivotTable report-layout test failed. Screenshot: ${screenshotPath}\n${
+        error instanceof Error ? error.message : String(error)
+      }`,
+    );
+  }
+}, 30_000);
+
 test("shows automatic PivotTable field subtotals in a real browser", async () => {
   await ensureWebviewTmpDir();
 

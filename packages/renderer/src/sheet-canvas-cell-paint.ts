@@ -6,6 +6,7 @@ import type { GridCanvasContext2D } from "./canvas";
 import { coverGridSeamStrokeRect, snapThinStrokeRect } from "./stroke";
 import {
   getCanvasCellVerticalInsets,
+  SHEET_CELL_INDENT_WIDTH,
   SHEET_CELL_PADDING_X,
   type CanvasCell,
 } from "./sheet-canvas-types";
@@ -128,7 +129,13 @@ export function drawCellText(
 
   const left = cell.rect.left - scrollLeft;
   const top = cell.rect.top - scrollTop;
-  const maxTextWidth = Math.max(0, cell.rect.width - (SHEET_CELL_PADDING_X * 2));
+  const indentWidth = cell.textAlign === "left"
+    ? (cell.indentLevel ?? 0) * SHEET_CELL_INDENT_WIDTH
+    : 0;
+  const maxTextWidth = Math.max(
+    0,
+    cell.rect.width - (SHEET_CELL_PADDING_X * 2) - indentWidth,
+  );
   const clipLeft = cell.textClipRect.left - scrollLeft;
 
   ctx.save();
@@ -161,7 +168,12 @@ export function drawCellText(
     const baselineY = lineTop + ((cell.lineHeight - textHeight) / 2) + ascent;
     const lineWidth = ctx.measureText(line).width;
     const textAlign = getPaintTextAlign(cell, lineWidth, maxTextWidth);
-    const textX = getTextLineAnchorX(textAlign, left, cell.rect.width);
+    const textX = getTextLineAnchorX(
+      textAlign,
+      left,
+      cell.rect.width,
+      indentWidth,
+    );
 
     ctx.textAlign = textAlign;
     ctx.fillText(line, textX, baselineY);
@@ -207,10 +219,11 @@ function getTextLineAnchorX(
   textAlign: CanvasCell["textAlign"],
   left: number,
   width: number,
+  indentWidth: number,
 ) {
   if (textAlign === "center") return left + (width / 2);
   if (textAlign === "right") return left + width - SHEET_CELL_PADDING_X;
-  return left + SHEET_CELL_PADDING_X;
+  return left + SHEET_CELL_PADDING_X + indentWidth;
 }
 
 function getPaintTextAlign(

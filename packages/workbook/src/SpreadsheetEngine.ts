@@ -3549,7 +3549,10 @@ export class SpreadsheetEngine {
       return undefined;
     }
 
-    const format = cloneCellFormat(storedCell?.format);
+    const storedFormat = cloneCellFormat(storedCell?.format);
+    const format = match.cell.indentLevel && match.cell.indentLevel > 0
+      ? mergeCellFormats(storedFormat, { indent: match.cell.indentLevel })
+      : storedFormat;
     return {
       input: "",
       value: clonePivotCellValue(match.cell.value),

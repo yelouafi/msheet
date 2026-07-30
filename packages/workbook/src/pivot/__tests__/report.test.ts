@@ -1392,6 +1392,99 @@ describe("durable PivotTable lifecycle", () => {
       .toMatchObject({ width: 3, height: 5 });
   });
 
+  it("persists report layout and defaults legacy definitions to tabular", () => {
+    let persistedState: PersistedState | null = null;
+    const persistence = {
+      load: (): PersistedState | null => (
+        persistedState
+          ? JSON.parse(JSON.stringify(persistedState)) as PersistedState
+          : null
+      ),
+      save: (state: PersistedState): void => {
+        persistedState = JSON.parse(JSON.stringify(state)) as PersistedState;
+      },
+    };
+    const engine = createWorkbook(persistence);
+    const sheetId = firstSheetId(engine);
+    [
+      ["Region", "City", "Sales"],
+      ["East", "Boston", "20"],
+      ["West", "Miami", "30"],
+    ].forEach((row, rowIndex) => {
+      row.forEach((value, colIndex) => {
+        engine.setCellInput(sheetId, rowIndex, colIndex, value);
+      });
+    });
+    const layoutSourceId = "layout-source";
+    engine.addPivotSource(createPivotRangeSource({
+      id: layoutSourceId,
+      sheetId,
+      range: {
+        start: { row: 0, col: 0 },
+        end: { row: 2, col: 2 },
+      },
+    }));
+    const created = engine.createPivotTable({
+      name: "Compact Sales",
+      sourceId: layoutSourceId,
+      sheetId,
+      anchor: { row: 6, col: 0 },
+      definition: {
+        rowFieldIds: [
+          `${layoutSourceId}:field:1`,
+          `${layoutSourceId}:field:2`,
+        ],
+        columnFieldIds: [],
+        filters: [],
+        measures: [{
+          id: "layout-sales",
+          sourceFieldId: `${layoutSourceId}:field:3`,
+          caption: "Sum of Sales",
+          summarizeBy: "sum",
+        }],
+        reportLayout: "compact",
+      },
+    });
+    if (!created.ok) throw new Error("Expected PivotTable creation to succeed");
+
+    expect(persistence.load()?.pivotTables?.[created.pivotTable.id]?.definition)
+      .toMatchObject({ reportLayout: "compact" });
+    expect(created.resultState.layout).toMatchObject({ width: 2, height: 6 });
+    expect(engine.getCellData(sheetId, 6, 0)?.value).toBe("Row Labels");
+    expect(engine.getCellData(sheetId, 7, 0)?.value).toBe("East");
+    expect(engine.getCellData(sheetId, 8, 0)).toMatchObject({
+      value: "Boston",
+      format: { indent: 1 },
+    });
+    expect(numericValue(engine.getCellData(sheetId, 8, 1)?.value)).toBe(20);
+
+    const restored = createWorkbook(persistence);
+    expect(restored.getPivotTable("Compact Sales")?.definition.reportLayout)
+      .toBe("compact");
+    expect(restored.getPivotTableResultState("Compact Sales")?.layout)
+      .toMatchObject({ width: 2, height: 6 });
+    expect(restored.getCellData(sheetId, 8, 0)).toMatchObject({
+      value: "Boston",
+      format: { indent: 1 },
+    });
+
+    const legacyState = persistence.load();
+    const legacyPivot = legacyState?.pivotTables?.[created.pivotTable.id];
+    if (!legacyState || !legacyPivot) {
+      throw new Error("Expected persisted PivotTable state");
+    }
+    delete legacyPivot.definition.reportLayout;
+    persistedState = legacyState;
+
+    const legacyRestored = createWorkbook(persistence);
+    expect(legacyRestored.getPivotTable("Compact Sales")?.definition)
+      .not.toHaveProperty("reportLayout");
+    expect(legacyRestored.getPivotTableResultState("Compact Sales")?.layout)
+      .toMatchObject({ width: 3, height: 4 });
+    expect(legacyRestored.getCellData(sheetId, 7, 0)?.value).toBe("East");
+    expect(legacyRestored.getCellData(sheetId, 7, 1)?.value).toBe("Boston");
+  });
+
   it("persists label filters and reapplies them while rebuilding results", () => {
     let persistedState: PersistedState | null = null;
     const persistence = {

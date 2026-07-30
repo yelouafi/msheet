@@ -333,6 +333,90 @@ describe("PivotTableSessionFacet", () => {
     });
   });
 
+  it("switches report layouts through durable undoable PivotTable commands", () => {
+    [
+      ["Region", "City", "Sales"],
+      ["East", "Boston", "20"],
+      ["West", "Miami", "30"],
+    ].forEach((row, rowIndex) => {
+      row.forEach((value, colIndex) => {
+        engine.setCellInput(sourceSheetId, rowIndex, colIndex, value);
+      });
+    });
+    const created = session.pivotTables.createFromSelection();
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+
+    let model = session.pivotTables.getFieldListReadModel()!;
+    expect(model.reportLayout).toMatchObject({
+      layout: "tabular",
+      options: [
+        { layout: "compact" },
+        { layout: "outline" },
+        { layout: "tabular" },
+      ],
+    });
+    expect(engine.getPivotTableResultState(created.pivotTable.id)?.layout)
+      .toMatchObject({ width: 3, height: 4 });
+
+    const compact = model.reportLayout.options.find(
+      (option) => option.layout === "compact",
+    )!.command;
+    expect(session.pivotTables.dispatchCommand(compact)).toEqual({
+      ok: true,
+      changed: true,
+      pivotTableId: created.pivotTable.id,
+    });
+    expect(engine.getPivotTable(created.pivotTable.id)?.definition.reportLayout)
+      .toBe("compact");
+    expect(engine.getPivotTableResultState(created.pivotTable.id)?.layout)
+      .toMatchObject({ width: 2, height: 6 });
+    expect(cellValue(engine, created.pivotTable.sheetId, 0, 0))
+      .toBe("Row Labels");
+    expect(cellValue(engine, created.pivotTable.sheetId, 1, 0)).toBe("East");
+    expect(cellValue(engine, created.pivotTable.sheetId, 1, 1)).toBeNull();
+    expect(cellValue(engine, created.pivotTable.sheetId, 2, 0)).toBe("Boston");
+    expect(engine.getCellData(created.pivotTable.sheetId, 2, 0)?.format?.indent)
+      .toBe(1);
+    expect(cellValue(engine, created.pivotTable.sheetId, 2, 1)).toBe(20);
+
+    model = session.pivotTables.getFieldListReadModel()!;
+    expect(model.reportLayout.layout).toBe("compact");
+    expect(session.pivotTables.dispatchCommand(compact)).toEqual({
+      ok: true,
+      changed: false,
+      pivotTableId: created.pivotTable.id,
+    });
+
+    session.undo();
+    expect(session.pivotTables.getFieldListReadModel()?.reportLayout.layout)
+      .toBe("tabular");
+    expect(engine.getPivotTableResultState(created.pivotTable.id)?.layout)
+      .toMatchObject({ width: 3, height: 4 });
+    session.redo();
+    expect(session.pivotTables.getFieldListReadModel()?.reportLayout.layout)
+      .toBe("compact");
+
+    model = session.pivotTables.getFieldListReadModel()!;
+    expect(session.pivotTables.dispatchCommand(
+      model.reportLayout.options.find(
+        (option) => option.layout === "outline",
+      )!.command,
+    )).toMatchObject({ ok: true, changed: true });
+    expect(engine.getPivotTableResultState(created.pivotTable.id)?.layout)
+      .toMatchObject({ width: 3, height: 6 });
+    expect(cellValue(engine, created.pivotTable.sheetId, 1, 0)).toBe("East");
+    expect(cellValue(engine, created.pivotTable.sheetId, 2, 0)).toBeNull();
+    expect(cellValue(engine, created.pivotTable.sheetId, 2, 1)).toBe("Boston");
+    expect(cellValue(engine, created.pivotTable.sheetId, 2, 2)).toBe(20);
+
+    expect(session.pivotTables.dispatchCommand({
+      kind: "setPivotTableReportLayout",
+      pivotTableId: created.pivotTable.id,
+      layout: "stacked",
+    })).toEqual({ ok: false, code: "invalidCommand" });
+  });
+
   it("controls automatic field subtotals through durable undoable commands", () => {
     [
       ["Region", "City", "Sales"],

@@ -1,5 +1,6 @@
 import {
   DEFAULT_CELL_FONT_SIZE,
+  normalizeCellIndent,
   normalizeCellFontSize,
 } from "@msheet/core/cell-format";
 import type {
@@ -25,6 +26,10 @@ export interface CanvasCellTextDecorations {
 
 export function getCanvasCellWrapStyle(cell: CellData | undefined): CellWrapStyle {
   return cell?.format?.wrapStyle ?? "overflow";
+}
+
+export function getCanvasCellIndentLevel(cell: CellData | undefined): number {
+  return normalizeCellIndent(cell?.format?.indent) ?? 0;
 }
 
 export function getCanvasCellVerticalAlign(

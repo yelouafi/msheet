@@ -37,6 +37,7 @@ export function areCellFormatsEqual(left?: CellFormat, right?: CellFormat): bool
     left?.align === right?.align &&
     left?.verticalAlign === right?.verticalAlign &&
     left?.wrapStyle === right?.wrapStyle &&
+    left?.indent === right?.indent &&
     left?.displayFormat === right?.displayFormat &&
     left?.displayFormatSource === right?.displayFormatSource &&
     areDataBarsEqual(left?.dataBar, right?.dataBar)

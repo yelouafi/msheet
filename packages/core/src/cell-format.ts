@@ -3,6 +3,7 @@ import type { CellFormat, CellFormatDataBar, Worksheet } from "./types";
 export const DEFAULT_CELL_FONT_SIZE = 13;
 export const MIN_CELL_FONT_SIZE = 6;
 export const MAX_CELL_FONT_SIZE = 72;
+export const MAX_CELL_INDENT = 15;
 
 function setFormatValue<K extends keyof CellFormat>(
   target: CellFormat,
@@ -59,6 +60,11 @@ export function normalizeCellFontSize(fontSize: number | undefined): number | un
   return Math.min(MAX_CELL_FONT_SIZE, Math.max(MIN_CELL_FONT_SIZE, Math.round(fontSize)));
 }
 
+export function normalizeCellIndent(indent: number | undefined): number | undefined {
+  if (indent === undefined || !Number.isFinite(indent)) return undefined;
+  return Math.min(MAX_CELL_INDENT, Math.max(0, Math.round(indent)));
+}
+
 export function normalizeCellFormat(
   format?: Partial<CellFormat>,
 ): CellFormat | undefined {
@@ -77,6 +83,7 @@ export function normalizeCellFormat(
   setFormatValue(normalized, "align", format.align);
   setFormatValue(normalized, "verticalAlign", format.verticalAlign);
   setFormatValue(normalized, "wrapStyle", format.wrapStyle);
+  setFormatValue(normalized, "indent", normalizeCellIndent(format.indent));
   setFormatValue(normalized, "displayFormat", displayFormat);
   setFormatValue(normalized, "dataBar", normalizeDataBarFormat(format.dataBar));
   if (displayFormat) {

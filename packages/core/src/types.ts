@@ -509,6 +509,7 @@ export interface CellFormat {
   align?: "left" | "center" | "right";
   verticalAlign?: "top" | "middle" | "bottom";
   wrapStyle?: CellWrapStyle;
+  indent?: number;
   displayFormat?: string;
   displayFormatSource?: "auto";
   dataBar?: CellFormatDataBar;

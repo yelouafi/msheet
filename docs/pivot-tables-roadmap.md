@@ -682,6 +682,15 @@ Implemented in Slice 3E.2 on 2026-07-30:
 - Added localized per-field subtotal selectors to the Rows and Columns cards in the PivotTable field panel.
 - Added focused aggregation, layout, persistence, session, DOM, production-build, Bun.WebView interaction, and visual coverage for nested row/column subtotals, intersections, filtering, legacy defaults, history, and pruning.
 
+Implemented in Slice 3F.1 on 2026-07-30:
+
+- Added durable Compact, Outline, and Tabular report-layout modes, with legacy definitions defaulting to the existing tabular presentation.
+- Kept report layout strictly in the projection stage so aggregate results, formula-visible member values, and semantic coordinates remain unchanged when the presentation changes.
+- Added Compact Form with one indented Row Labels column, Outline Form with hierarchy members on separate rows and field columns, and Tabular Form with the existing repeated full paths and subtotals after groups.
+- Added transient generated-cell indentation through the shared cell-format and canvas pipeline, including autofit measurement, without adding display whitespace to the stored member value.
+- Added a session-owned report-layout read model and undoable command with validation, no-op suppression, persistence, placement checks, and a localized field-panel selector.
+- Added focused aggregation validation, layout, persistence, session, renderer, DOM, production-build, Bun.WebView interaction, and visual coverage for all three modes and legacy defaults.
+
 Item-selection filters, report-filter placement, search, select-all behavior, and direct grid filter invocation were completed in Milestone 2 Slices 2C, 2I, 2J, and 2K; Milestone 3 carries those deliverables forward rather than reimplementing them.
 
 Add the filtering, sorting, totals, and layout controls needed for ordinary PivotTable work.

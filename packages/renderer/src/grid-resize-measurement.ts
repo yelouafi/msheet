@@ -38,6 +38,7 @@ import {
 import {
   SHEET_CELL_PADDING_X,
   SHEET_CELL_PADDING_Y,
+  SHEET_CELL_INDENT_WIDTH,
 } from "./sheet-canvas-types";
 
 export interface GridResizeMeasuredSize {
@@ -364,7 +365,10 @@ function measureCellTextSize(
   measurement.style.flex = "none";
   measurement.style.alignItems =
     verticalAlign === "top" ? "flex-start" : verticalAlign === "bottom" ? "flex-end" : "center";
-  measurement.style.paddingLeft = `${SHEET_CELL_PADDING_X}px`;
+  measurement.style.paddingLeft = `${
+    SHEET_CELL_PADDING_X
+    + ((cell?.format?.indent ?? 0) * SHEET_CELL_INDENT_WIDTH)
+  }px`;
   measurement.style.paddingRight = `${SHEET_CELL_PADDING_X}px`;
   measurement.style.paddingTop = `${SHEET_CELL_PADDING_Y}px`;
   measurement.style.paddingBottom = `${SHEET_CELL_PADDING_Y}px`;

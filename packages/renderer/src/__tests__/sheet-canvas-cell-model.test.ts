@@ -190,6 +190,7 @@ describe("sheet canvas cell model", () => {
           },
           fontFamily: "Georgia, serif",
           fontSize: 18,
+          indent: 2,
           italic: true,
           strikethrough: true,
           underline: true,
@@ -215,6 +216,7 @@ describe("sheet canvas cell model", () => {
       fontSize: 18,
       forcedBoldFont: "italic 700 18px Georgia, serif",
       hiddenFont: "400 13px ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif",
+      indentLevel: 2,
       isActive: true,
       isSelected: true,
       lineHeight: 28,
@@ -225,6 +227,7 @@ describe("sheet canvas cell model", () => {
       verticalAlign: "bottom",
       wrapStyle: "wrap",
     });
+    expect(createCanvasCellModel(source)).toMatchObject({ indentLevel: 2 });
   });
 
   it("reads the visible window and filters invalid layout rects", () => {

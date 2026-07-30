@@ -20,7 +20,9 @@ import {
   createPivotRangeSource,
   createPivotTableSource,
   DEFAULT_PIVOT_GRAND_TOTAL_MODE,
+  DEFAULT_PIVOT_REPORT_LAYOUT,
   isPivotGrandTotalMode,
+  isPivotReportLayout,
   isPivotSubtotalMode,
   PivotSourceResolutionError,
   type PivotAggregation,
@@ -36,6 +38,7 @@ import {
   type PivotRankFilter,
   type PivotRankFilterDirection,
   type PivotRefreshError,
+  type PivotReportLayout,
   type PivotSortBy,
   type PivotSortDirection,
   type PivotSortRule,
@@ -284,6 +287,19 @@ export interface SpreadsheetPivotTableGrandTotalsReadModel {
   options: readonly SpreadsheetPivotTableGrandTotalOption[];
 }
 
+export interface SpreadsheetPivotTableReportLayoutOption {
+  layout: PivotReportLayout;
+  command: Extract<
+    SpreadsheetPivotTableCommand,
+    { kind: "setPivotTableReportLayout" }
+  >;
+}
+
+export interface SpreadsheetPivotTableReportLayoutReadModel {
+  layout: PivotReportLayout;
+  options: readonly SpreadsheetPivotTableReportLayoutOption[];
+}
+
 export interface SpreadsheetPivotTableFieldListReadModel {
   pivotTableId: string;
   name: string;
@@ -307,6 +323,7 @@ export interface SpreadsheetPivotTableFieldListReadModel {
   destinationSheets: readonly SpreadsheetPivotTableDestinationSheetReadModel[];
   fields: readonly SpreadsheetPivotTableFieldReadModel[];
   grandTotals: SpreadsheetPivotTableGrandTotalsReadModel;
+  reportLayout: SpreadsheetPivotTableReportLayoutReadModel;
   areas: {
     filters: readonly SpreadsheetPivotTableFieldAreaItemReadModel[];
     columns: readonly SpreadsheetPivotTableFieldAreaItemReadModel[];
@@ -343,6 +360,11 @@ export type SpreadsheetPivotTableCommand =
       kind: "setPivotTableGrandTotalMode";
       pivotTableId: string;
       mode: PivotGrandTotalMode;
+    }
+  | {
+      kind: "setPivotTableReportLayout";
+      pivotTableId: string;
+      layout: PivotReportLayout;
     };
 
 export type SpreadsheetPivotTableCommandErrorCode =
@@ -632,6 +654,11 @@ const PIVOT_GRAND_TOTAL_MODES: readonly PivotGrandTotalMode[] = [
   "columnsOnly",
   "off",
 ];
+const PIVOT_REPORT_LAYOUTS: readonly PivotReportLayout[] = [
+  "compact",
+  "outline",
+  "tabular",
+];
 const PIVOT_SUBTOTAL_MODES: readonly PivotSubtotalMode[] = [
   "none",
   "automatic",
@@ -802,6 +829,41 @@ export class PivotTableSessionFacet implements SpreadsheetPivotTableSessionApi {
             {
               ...pivotTable.definition,
               grandTotalMode: command.mode,
+            },
+          );
+          return updated.ok
+            ? {
+                ok: true,
+                changed: true,
+                pivotTableId: pivotTable.id,
+              }
+            : {
+                ok: false,
+                code: "updateFailed",
+                error: updated.error,
+              };
+        },
+        (result) => result.ok && result.changed,
+      );
+    }
+
+    if (command.kind === "setPivotTableReportLayout") {
+      const currentLayout = pivotTable.definition.reportLayout
+        ?? DEFAULT_PIVOT_REPORT_LAYOUT;
+      if (currentLayout === command.layout) {
+        return {
+          ok: true,
+          changed: false,
+          pivotTableId: pivotTable.id,
+        };
+      }
+      return this.context.withDocumentHistoryResult(
+        (): SpreadsheetPivotTableCommandResult => {
+          const updated = this.context.engine.updatePivotTableDefinition(
+            pivotTable.id,
+            {
+              ...pivotTable.definition,
+              reportLayout: command.layout,
             },
           );
           return updated.ok
@@ -1192,6 +1254,17 @@ export class PivotTableSessionFacet implements SpreadsheetPivotTableSessionApi {
           },
         })),
       },
+      reportLayout: {
+        layout: definition.reportLayout ?? DEFAULT_PIVOT_REPORT_LAYOUT,
+        options: PIVOT_REPORT_LAYOUTS.map((layout) => ({
+          layout,
+          command: {
+            kind: "setPivotTableReportLayout",
+            pivotTableId: pivotTable.id,
+            layout,
+          },
+        })),
+      },
       areas: {
         filters: getPivotItemFilters(definition).map((filter, index, filters) =>
           fieldItem(
@@ -1367,6 +1440,10 @@ export function isSpreadsheetPivotTableCommand(
         candidate.kind === "setPivotTableGrandTotalMode"
         && isPivotGrandTotalMode(candidate.mode)
       )
+      || (
+        candidate.kind === "setPivotTableReportLayout"
+        && isPivotReportLayout(candidate.layout)
+      )
     );
 }
 
@@ -1469,6 +1546,7 @@ interface MutablePivotDefinition {
   filters: PivotFilter[];
   grandTotalMode?: PivotGrandTotalMode;
   measures: PivotMeasure[];
+  reportLayout?: PivotReportLayout;
   sort: PivotSortRule[];
   subtotals: PivotSubtotalRule[];
 }
@@ -2113,6 +2191,9 @@ function createMutablePivotDefinition(
     ...(definition.grandTotalMode
       ? { grandTotalMode: definition.grandTotalMode }
       : {}),
+    ...(definition.reportLayout
+      ? { reportLayout: definition.reportLayout }
+      : {}),
     measures: definition.measures.map((measure) => ({ ...measure })),
     sort: (definition.sort ?? []).map((rule) => ({
       ...rule,
@@ -2713,6 +2794,7 @@ function createInitialDefinition(
     columnFieldIds: [],
     filters: [],
     grandTotalMode: DEFAULT_PIVOT_GRAND_TOTAL_MODE,
+    reportLayout: DEFAULT_PIVOT_REPORT_LAYOUT,
     sort: [],
     subtotals: [],
     measures: valueFields.map((field, index) => {

@@ -1713,6 +1713,17 @@ describe("pivot aggregation kernel", () => {
       records: [],
       definition: {
         ...definition,
+        reportLayout: "stacked" as "tabular",
+      },
+    })).toThrowError(expect.objectContaining({
+      code: "invalidDefinition",
+    }));
+
+    expect(() => computePivotResult({
+      fields,
+      records: [],
+      definition: {
+        ...definition,
         subtotals: [{ fieldId: "sales", mode: "automatic" }],
       },
     })).toThrowError(expect.objectContaining({

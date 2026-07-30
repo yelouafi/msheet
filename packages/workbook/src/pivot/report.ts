@@ -224,6 +224,9 @@ export function clonePivotDefinition(
     ...(definition.subtotals
       ? { subtotals: definition.subtotals.map((rule) => ({ ...rule })) }
       : {}),
+    ...(definition.reportLayout
+      ? { reportLayout: definition.reportLayout }
+      : {}),
     sort: (definition.sort ?? []).map((rule) => ({
       ...rule,
       by: { ...rule.by },

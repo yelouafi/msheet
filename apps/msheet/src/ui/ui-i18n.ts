@@ -148,6 +148,10 @@ export type UiMessageKey =
   | "pivotTable.grandTotals.rowsOnly"
   | "pivotTable.grandTotals.columnsOnly"
   | "pivotTable.grandTotals.off"
+  | "pivotTable.reportLayout"
+  | "pivotTable.reportLayout.compact"
+  | "pivotTable.reportLayout.outline"
+  | "pivotTable.reportLayout.tabular"
   | "pivotTable.subtotalsFor"
   | "pivotTable.subtotal.none"
   | "pivotTable.subtotal.automatic"
@@ -1043,6 +1047,10 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "pivotTable.grandTotals.rowsOnly": "On for Rows Only",
     "pivotTable.grandTotals.columnsOnly": "On for Columns Only",
     "pivotTable.grandTotals.off": "Off for Rows and Columns",
+    "pivotTable.reportLayout": "Report layout",
+    "pivotTable.reportLayout.compact": "Show in Compact Form",
+    "pivotTable.reportLayout.outline": "Show in Outline Form",
+    "pivotTable.reportLayout.tabular": "Show in Tabular Form",
     "pivotTable.subtotalsFor": "Subtotals for {{label}}",
     "pivotTable.subtotal.none": "No subtotals",
     "pivotTable.subtotal.automatic": "Automatic subtotals",
@@ -1935,6 +1943,10 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "pivotTable.grandTotals.rowsOnly": "Activés pour les lignes uniquement",
     "pivotTable.grandTotals.columnsOnly": "Activés pour les colonnes uniquement",
     "pivotTable.grandTotals.off": "Désactivés pour les lignes et les colonnes",
+    "pivotTable.reportLayout": "Disposition du rapport",
+    "pivotTable.reportLayout.compact": "Afficher sous forme compacte",
+    "pivotTable.reportLayout.outline": "Afficher sous forme hiérarchique",
+    "pivotTable.reportLayout.tabular": "Afficher sous forme tabulaire",
     "pivotTable.subtotalsFor": "Sous-totaux pour {{label}}",
     "pivotTable.subtotal.none": "Aucun sous-total",
     "pivotTable.subtotal.automatic": "Sous-totaux automatiques",

@@ -309,6 +309,119 @@ describe("pivot tabular layout", () => {
     expect(plainValue(cell(columnLayout, 3, 5)?.value)).toBe(7);
   });
 
+  it("switches compact, outline, and tabular row geometry without changing values", () => {
+    const baseDefinition: PivotDefinition = {
+      rowFieldIds: ["region", "product"],
+      columnFieldIds: [],
+      filters: [],
+      measures: [{
+        id: "sales-sum",
+        sourceFieldId: "sales",
+        caption: "Sum of Sales",
+        summarizeBy: "sum",
+      }],
+      subtotals: [{ fieldId: "region", mode: "automatic" }],
+    };
+    const result = computePivotResult({
+      fields,
+      records,
+      definition: baseDefinition,
+    });
+    const layouts = Object.fromEntries(
+      (["compact", "outline", "tabular"] as const).map((reportLayout) => [
+        reportLayout,
+        computePivotTabularLayout({
+          fields,
+          result,
+          definition: { ...baseDefinition, reportLayout },
+        }),
+      ]),
+    ) as Record<"compact" | "outline" | "tabular", PivotTabularLayout>;
+
+    expect(layouts.compact).toMatchObject({
+      width: 2,
+      height: 7,
+      rowHeaderColumnCount: 1,
+    });
+    expect(cell(layouts.compact, 0, 0)).toMatchObject({
+      role: "rowFieldHeader",
+      value: "Row Labels",
+      fieldId: "region",
+    });
+    expect(cell(layouts.compact, 1, 0)).toMatchObject({
+      role: "subtotalLabel",
+      value: "North Total",
+      indentLevel: 0,
+    });
+    expect(cell(layouts.compact, 2, 0)).toMatchObject({
+      role: "rowMember",
+      value: "A",
+      fieldId: "product",
+      indentLevel: 1,
+    });
+    expect(cell(layouts.compact, 2, 1)?.role).toBe("value");
+    expect(plainValue(cell(layouts.compact, 2, 1)?.value)).toBe(10);
+
+    expect(layouts.outline).toMatchObject({
+      width: 3,
+      height: 7,
+      rowHeaderColumnCount: 2,
+    });
+    expect(cell(layouts.outline, 1, 0)).toMatchObject({
+      role: "subtotalLabel",
+      value: "North Total",
+    });
+    expect(cell(layouts.outline, 2, 0)?.role).toBe("blank");
+    expect(cell(layouts.outline, 2, 1)).toMatchObject({
+      role: "rowMember",
+      value: "A",
+      fieldId: "product",
+    });
+    expect(plainValue(cell(layouts.outline, 2, 2)?.value)).toBe(10);
+
+    expect(layouts.tabular).toMatchObject({
+      width: 3,
+      height: 7,
+      rowHeaderColumnCount: 2,
+    });
+    expect(cell(layouts.tabular, 1, 0)).toMatchObject({
+      role: "rowMember",
+      value: "North",
+    });
+    expect(cell(layouts.tabular, 1, 1)).toMatchObject({
+      role: "rowMember",
+      value: "A",
+    });
+    expect(cell(layouts.tabular, 3, 0)).toMatchObject({
+      role: "subtotalLabel",
+      value: "North Total",
+    });
+
+    const legacy = computePivotTabularLayout({
+      fields,
+      definition: baseDefinition,
+      result,
+    });
+    expect(legacy).toEqual(layouts.tabular);
+
+    for (const layout of Object.values(layouts)) {
+      const northA = layout.cells.find((candidate) => (
+        candidate.role === "value"
+        && candidate.coordinates?.row[0]?.value === "North"
+        && candidate.coordinates.row[1]?.value === "A"
+      ));
+      expect(plainValue(northA?.value)).toBe(10);
+      expect(northA?.coordinates).toMatchObject({
+        row: [
+          { fieldId: "region", value: "North" },
+          { fieldId: "product", value: "A" },
+        ],
+        column: [],
+        measureId: "sales-sum",
+      });
+    }
+  });
+
   it("uses one label column and one row for a no-axis report", () => {
     const definition: PivotDefinition = {
       rowFieldIds: [],

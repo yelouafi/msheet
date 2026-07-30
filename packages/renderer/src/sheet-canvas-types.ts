@@ -4,6 +4,7 @@ import type { LayoutRect } from "@msheet/grid-layout";
 
 export const SHEET_CELL_PADDING_X = 4;
 export const SHEET_CELL_PADDING_Y = 2;
+export const SHEET_CELL_INDENT_WIDTH = 12;
 
 export const TABLE_HEADER_FILL = "#1f5f7a";
 export const TABLE_HEADER_TEXT = "#fff";
@@ -31,6 +32,7 @@ export interface CanvasCell {
   displayValue: string;
   font: string;
   fontSize: number;
+  indentLevel?: number;
   lineHeight: number;
   rect: LayoutRect;
   strikethrough: boolean;

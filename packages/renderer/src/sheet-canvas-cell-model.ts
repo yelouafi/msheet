@@ -18,6 +18,7 @@ import type {
 } from "./sheet-canvas-types";
 import {
   getCanvasCellFont,
+  getCanvasCellIndentLevel,
   getCanvasCellLineHeight,
   getCanvasCellTextDecorations,
   getCanvasCellTextSize,
@@ -35,6 +36,7 @@ export interface CanvasCellModelSource {
   fontSize: number;
   forcedBoldFont: string;
   hiddenFont: string;
+  indentLevel?: number;
   isActive: boolean;
   isEditing: boolean;
   isSelected: boolean;
@@ -152,6 +154,7 @@ export function createCanvasCellModelSource({
     fontSize: getCanvasCellTextSize(cell),
     forcedBoldFont: getCanvasCellFont(cell, true),
     hiddenFont: getCanvasCellFont(undefined),
+    indentLevel: getCanvasCellIndentLevel(cell),
     isActive,
     isEditing,
     isSelected,
@@ -278,6 +281,9 @@ export function createCanvasCellModel(
         ? source.forcedBoldFont
         : source.font,
     fontSize: source.fontSize,
+    ...((source.indentLevel ?? 0) > 0
+      ? { indentLevel: source.indentLevel }
+      : {}),
     lineHeight: source.lineHeight,
     rect: source.rect,
     strikethrough: source.strikethrough,

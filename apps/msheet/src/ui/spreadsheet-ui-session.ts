@@ -241,6 +241,8 @@ export type {
   SpreadsheetPivotTableInsertErrorCode,
   SpreadsheetPivotTableLabelFilterReadModel,
   SpreadsheetPivotTableRankFilterReadModel,
+  SpreadsheetPivotTableReportLayoutOption,
+  SpreadsheetPivotTableReportLayoutReadModel,
   SpreadsheetPivotTableInsertReadModel,
   SpreadsheetPivotTableValueFilterMeasureReadModel,
   SpreadsheetPivotTableValueFilterReadModel,
