@@ -923,6 +923,15 @@ describe("PivotTable Show Values As calculations", () => {
         baseFieldId: "region",
       },
     };
+    const percentRunningMeasure = {
+      ...rawSalesMeasure,
+      id: "sales-percent-running-region",
+      caption: "% Running Total",
+      valueCalculation: {
+        kind: "percentRunningTotal" as const,
+        baseFieldId: "region",
+      },
+    };
     const records: readonly PivotRecord[] = [
       { region: "East", sales: numeric(10) },
       { region: "West", sales: numeric(30) },
@@ -935,7 +944,7 @@ describe("PivotTable Show Values As calculations", () => {
         rowFieldIds: ["region"],
         columnFieldIds: [],
         filters: [],
-        measures: [runningMeasure],
+        measures: [runningMeasure, percentRunningMeasure],
         sort: [{
           fieldId: "region",
           direction: "descending",
@@ -974,6 +983,35 @@ describe("PivotTable Show Values As calculations", () => {
       [],
       "grandTotal",
     ))).toBe(60);
+    expect(approximateValue(findCell(
+      result,
+      percentRunningMeasure.id,
+      ["West"],
+      [],
+    ))).toBeCloseTo(0.5);
+    expect(approximateValue(findCell(
+      result,
+      percentRunningMeasure.id,
+      ["North"],
+      [],
+    ))).toBeCloseTo(5 / 6);
+    expect(approximateValue(findCell(
+      result,
+      percentRunningMeasure.id,
+      ["East"],
+      [],
+    ))).toBeCloseTo(1);
+    expect(approximateValue(findCell(
+      result,
+      percentRunningMeasure.id,
+      [],
+      [],
+      "grandTotal",
+    ))).toBeCloseTo(1);
+    expect(result.measures).toContainEqual(expect.objectContaining({
+      id: percentRunningMeasure.id,
+      displayFormat: DEFAULT_PIVOT_PERCENT_DISPLAY_FORMAT,
+    }));
 
     const filtered = computePivotResult({
       fields,
@@ -988,7 +1026,7 @@ describe("PivotTable Show Values As calculations", () => {
           mode: "exclude",
           items: ["North"],
         }],
-        measures: [runningMeasure],
+        measures: [runningMeasure, percentRunningMeasure],
         sort: [{
           fieldId: "region",
           direction: "descending",
@@ -1013,6 +1051,50 @@ describe("PivotTable Show Values As calculations", () => {
       [],
       "grandTotal",
     ))).toBe(40);
+    expect(approximateValue(findCell(
+      filtered,
+      percentRunningMeasure.id,
+      ["West"],
+      [],
+    ))).toBeCloseTo(0.75);
+    expect(approximateValue(findCell(
+      filtered,
+      percentRunningMeasure.id,
+      ["East"],
+      [],
+    ))).toBeCloseTo(1);
+    expect(approximateValue(findCell(
+      filtered,
+      percentRunningMeasure.id,
+      [],
+      [],
+      "grandTotal",
+    ))).toBeCloseTo(1);
+
+    const zeroScope = computePivotResult({
+      fields,
+      records: [
+        { region: "East", sales: numeric(0) },
+        { region: "West", sales: numeric(0) },
+      ],
+      definition: {
+        rowFieldIds: ["region"],
+        columnFieldIds: [],
+        filters: [],
+        measures: [percentRunningMeasure],
+      },
+    });
+    for (const row of [["East"], ["West"], []] as const) {
+      const cell = findCell(
+        zeroScope,
+        percentRunningMeasure.id,
+        row,
+        [],
+        row.length === 0 ? "grandTotal" : undefined,
+      );
+      expect(cell?.value).toBeInstanceOf(SpreadsheetError);
+      expect((cell?.value as SpreadsheetError).type).toBe(ErrorType.DIV0);
+    }
   });
 
   it("restarts Running Total inside parents and matches nested descendants", () => {
@@ -1039,6 +1121,15 @@ describe("PivotTable Show Values As calculations", () => {
         baseFieldId: "region",
       },
     };
+    const cityPercentRunningMeasure = {
+      ...rawSalesMeasure,
+      id: "sales-percent-running-city",
+      caption: "% Running Total by City",
+      valueCalculation: {
+        kind: "percentRunningTotal" as const,
+        baseFieldId: "city",
+      },
+    };
     const result = computePivotResult({
       fields: nestedFields,
       records: [
@@ -1051,7 +1142,11 @@ describe("PivotTable Show Values As calculations", () => {
         rowFieldIds: ["region", "city"],
         columnFieldIds: [],
         filters: [],
-        measures: [cityRunningMeasure, regionRunningMeasure],
+        measures: [
+          cityRunningMeasure,
+          regionRunningMeasure,
+          cityPercentRunningMeasure,
+        ],
       },
     });
 
@@ -1098,6 +1193,30 @@ describe("PivotTable Show Values As calculations", () => {
       [],
       "grandTotal",
     ))).toBe(65);
+    expect(approximateValue(findCell(
+      result,
+      cityPercentRunningMeasure.id,
+      ["East", "Boston"],
+      [],
+    ))).toBeCloseTo(1 / 3);
+    expect(approximateValue(findCell(
+      result,
+      cityPercentRunningMeasure.id,
+      ["East", "Cambridge"],
+      [],
+    ))).toBeCloseTo(1);
+    expect(approximateValue(findCell(
+      result,
+      cityPercentRunningMeasure.id,
+      ["West", "Boston"],
+      [],
+    ))).toBeCloseTo(6 / 7);
+    expect(approximateValue(findCell(
+      result,
+      cityPercentRunningMeasure.id,
+      ["West", "Miami"],
+      [],
+    ))).toBeCloseTo(1);
 
     const columnResult = computePivotResult({
       fields: nestedFields,
@@ -1111,7 +1230,7 @@ describe("PivotTable Show Values As calculations", () => {
         rowFieldIds: ["region"],
         columnFieldIds: ["city"],
         filters: [],
-        measures: [cityRunningMeasure],
+        measures: [cityRunningMeasure, cityPercentRunningMeasure],
       },
     });
     expect(approximateValue(findCell(
@@ -1139,6 +1258,31 @@ describe("PivotTable Show Values As calculations", () => {
       [],
       "rowGrandTotal",
     ))).toBe(35);
+    expect(approximateValue(findCell(
+      columnResult,
+      cityPercentRunningMeasure.id,
+      ["East"],
+      ["Boston"],
+    ))).toBeCloseTo(1 / 3);
+    expect(approximateValue(findCell(
+      columnResult,
+      cityPercentRunningMeasure.id,
+      ["East"],
+      ["Cambridge"],
+    ))).toBeCloseTo(1);
+    expect(approximateValue(findCell(
+      columnResult,
+      cityPercentRunningMeasure.id,
+      ["West"],
+      ["Miami"],
+    ))).toBeCloseTo(1);
+    expect(approximateValue(findCell(
+      columnResult,
+      cityPercentRunningMeasure.id,
+      ["West"],
+      [],
+      "rowGrandTotal",
+    ))).toBeCloseTo(1);
   });
 
   it("rejects unsupported Show Values As modes", () => {
@@ -1192,6 +1336,24 @@ describe("PivotTable Show Values As calculations", () => {
           ...rawSalesMeasure,
           valueCalculation: {
             kind: "runningTotal",
+            baseFieldId: "product",
+          },
+        }],
+      },
+    })).toThrowError(expect.objectContaining({
+      code: "invalidDefinition",
+    }));
+    expect(() => computePivotResult({
+      fields,
+      records: [],
+      definition: {
+        rowFieldIds: ["region"],
+        columnFieldIds: [],
+        filters: [],
+        measures: [{
+          ...rawSalesMeasure,
+          valueCalculation: {
+            kind: "percentRunningTotal",
             baseFieldId: "product",
           },
         }],

@@ -47,7 +47,8 @@ export type PivotPercentageValueCalculationKind =
   | "percentOfColumnTotal"
   | "percentOfParentRowTotal"
   | "percentOfParentColumnTotal"
-  | "percentDifferenceFrom";
+  | "percentDifferenceFrom"
+  | "percentRunningTotal";
 
 export type PivotBaseItemValueCalculationKind =
   | "differenceFrom"
@@ -55,7 +56,8 @@ export type PivotBaseItemValueCalculationKind =
 
 export type PivotBaseFieldValueCalculationKind =
   | PivotBaseItemValueCalculationKind
-  | "runningTotal";
+  | "runningTotal"
+  | "percentRunningTotal";
 
 export type PivotValueCalculationKind =
   | "normal"
@@ -82,7 +84,7 @@ export type PivotBaseItemValueCalculation =
 export type PivotBaseFieldValueCalculation =
   | PivotBaseItemValueCalculation
   | {
-      kind: "runningTotal";
+      kind: "runningTotal" | "percentRunningTotal";
       baseFieldId: PivotFieldId;
     };
 
@@ -91,7 +93,7 @@ export type PivotValueCalculation =
   | {
       kind: Exclude<
         PivotPercentageValueCalculationKind,
-        "percentDifferenceFrom"
+        "percentDifferenceFrom" | "percentRunningTotal"
       >;
     }
   | PivotBaseFieldValueCalculation;
@@ -119,7 +121,10 @@ export function isPivotValueCalculation(
     return true;
   }
   if (
-    calculation.kind === "runningTotal"
+    (
+      calculation.kind === "runningTotal"
+      || calculation.kind === "percentRunningTotal"
+    )
     && "baseFieldId" in calculation
     && typeof calculation.baseFieldId === "string"
     && calculation.baseFieldId.length > 0
@@ -161,7 +166,8 @@ export function isPivotPercentageValueCalculation(
     || value?.kind === "percentOfColumnTotal"
     || value?.kind === "percentOfParentRowTotal"
     || value?.kind === "percentOfParentColumnTotal"
-    || value?.kind === "percentDifferenceFrom";
+    || value?.kind === "percentDifferenceFrom"
+    || value?.kind === "percentRunningTotal";
 }
 
 export function isPivotBaseItemValueCalculation(
@@ -175,7 +181,8 @@ export function isPivotBaseFieldValueCalculation(
   value: PivotValueCalculation | undefined,
 ): value is PivotBaseFieldValueCalculation {
   return isPivotBaseItemValueCalculation(value)
-    || value?.kind === "runningTotal";
+    || value?.kind === "runningTotal"
+    || value?.kind === "percentRunningTotal";
 }
 
 export type PivotDateGroupingLevel =

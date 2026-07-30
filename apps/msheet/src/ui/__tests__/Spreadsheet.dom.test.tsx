@@ -2386,6 +2386,9 @@ describe("Spreadsheet DOM interactions", () => {
     expect(within(showValuesAs).getByRole("option", {
       name: "Running Total",
     })).toBeTruthy();
+    expect(within(showValuesAs).getByRole("option", {
+      name: "% Running Total",
+    })).toBeTruthy();
     await user.selectOptions(showValuesAs, "percentOfRowTotal");
     expect(
       within(settings).getByTestId(
@@ -2440,6 +2443,19 @@ describe("Spreadsheet DOM interactions", () => {
     expect(within(settings).queryByRole("combobox", {
       name: "Base item",
     })).toBeNull();
+    await user.selectOptions(showValuesAs, "percentRunningTotal");
+    expect(showValuesAs.value).toBe("percentRunningTotal");
+    expect(within(settings).getByRole("combobox", {
+      name: "Base field",
+    })).toBeTruthy();
+    expect(within(settings).queryByRole("combobox", {
+      name: "Base item",
+    })).toBeNull();
+    expect(
+      within(settings).getByTestId(
+        "pivot-table-measure-display-format-button",
+      ).textContent,
+    ).toContain("Percent");
     await user.selectOptions(showValuesAs, "percentOfParentRowTotal");
     expect(within(settings).queryByRole("combobox", {
       name: "Base field",

@@ -43,11 +43,13 @@ function isBaseFieldValueCalculation(
     kind:
       | "differenceFrom"
       | "percentDifferenceFrom"
-      | "runningTotal";
+      | "runningTotal"
+      | "percentRunningTotal";
   }
 > {
   return isBaseItemValueCalculation(value)
-    || value.kind === "runningTotal";
+    || value.kind === "runningTotal"
+    || value.kind === "percentRunningTotal";
 }
 
 interface PivotTableValueFieldSettingsDialogProps {
@@ -206,6 +208,7 @@ export function PivotTableValueFieldSettingsDialog({
                   || value === "percentOfParentColumnTotal"
                   || value === "percentDifferenceFrom"
                   || value === "runningTotal"
+                  || value === "percentRunningTotal"
                 ? value
                 : value === "differenceFrom"
                   ? value
@@ -214,11 +217,15 @@ export function PivotTableValueFieldSettingsDialog({
                 nextKind === "differenceFrom"
                 || nextKind === "percentDifferenceFrom"
                 || nextKind === "runningTotal"
+                || nextKind === "percentRunningTotal"
               ) {
                 const baseFieldId =
                   valueCalculationSettings.baseFields[0]?.fieldId;
                 if (!baseFieldId) return;
-                if (nextKind === "runningTotal") {
+                if (
+                  nextKind === "runningTotal"
+                  || nextKind === "percentRunningTotal"
+                ) {
                   setValueCalculation({ kind: nextKind, baseFieldId });
                 } else {
                   setValueCalculation({
@@ -277,6 +284,12 @@ export function PivotTableValueFieldSettingsDialog({
             >
               {t("pivotTable.showValuesAs.runningTotal")}
             </option>
+            <option
+              value="percentRunningTotal"
+              disabled={valueCalculationSettings.baseFields.length === 0}
+            >
+              {t("pivotTable.showValuesAs.percentRunningTotal")}
+            </option>
           </select>
         </label>
 
@@ -306,7 +319,7 @@ export function PivotTableValueFieldSettingsDialog({
                     setBaseItemKey("previous");
                   } else {
                     setValueCalculation({
-                      kind: "runningTotal",
+                      kind: valueCalculation.kind,
                       baseFieldId,
                     });
                   }

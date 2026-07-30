@@ -895,6 +895,14 @@ Implemented in Slice 4D.6 on 2026-07-30:
 - Reused the session-owned Base field read model and atomic Worker-backed Value Field Settings command.
 - Added workbook, session, DOM, production-build, boundary, and Bun.WebView coverage with visible cumulative output.
 
+Implemented in Slice 4D.7 on 2026-07-30:
+
+- Added Percent Running Total on the same required Base field model as Running Total, with no Base item control.
+- Divided each cached cumulative aggregate by the final cumulative aggregate in its semantic sibling series, preserving final sorted and filtered order, parent restarts, and matching nested descendants.
+- Rendered subtotal and grand-total coordinates outside the Base field as `100%`, returned `#DIV/0!` for zero-total scopes, and applied the standard `0.00%` default format.
+- Reused the session-owned Base field read model, atomic Worker-backed settings command, and cumulative prefix cache.
+- Added workbook, session, DOM, production-build, boundary, and Bun.WebView coverage with visible Worker-backed output.
+
 Deliverables:
 
 - Date grouping by year, quarter, month, day, and supported combinations.

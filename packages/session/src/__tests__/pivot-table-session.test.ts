@@ -3725,12 +3725,57 @@ describe("PivotTableSessionFacet", () => {
       },
     });
 
+    const runningMeasure = session.pivotTables
+      .getFieldListReadModel()!
+      .areas.values.find((item) => item.id === duplicateSales.id)!;
+    expect(session.pivotTables.dispatchFieldCommand({
+      ...runningMeasure.settingsCommand!,
+      caption: "% Running Total",
+      displayFormat: undefined,
+      valueCalculation: {
+        kind: "percentRunningTotal",
+        baseFieldId: region.fieldId,
+      },
+    })).toMatchObject({ ok: true, changed: true });
+    expect(cellValue(engine, created.pivotTable.sheetId, 1, 3))
+      .toBeCloseTo(0.4);
+    expect(cellValue(engine, created.pivotTable.sheetId, 2, 3))
+      .toBeCloseTo(1);
+    expect(cellValue(engine, created.pivotTable.sheetId, 3, 3))
+      .toBeCloseTo(1);
+    expect(
+      engine.getCellData(created.pivotTable.sheetId, 2, 3)
+        ?.format?.displayFormat,
+    ).toBe("0.00%");
+    expect(
+      session.pivotTables
+        .getFieldListReadModel()!
+        .areas.values.find((item) => item.id === duplicateSales.id),
+    ).toMatchObject({
+      valueCalculation: {
+        value: {
+          kind: "percentRunningTotal",
+          baseFieldId: region.fieldId,
+        },
+        selectedBaseItemKey: "previous",
+      },
+      settingsCommand: {
+        displayFormat: "0.00%",
+        valueCalculation: {
+          kind: "percentRunningTotal",
+          baseFieldId: region.fieldId,
+        },
+      },
+    });
+
     session.undo();
-    expect(cellValue(engine, created.pivotTable.sheetId, 1, 3)).toBeNull();
-    expect(cellValue(engine, created.pivotTable.sheetId, 2, 3)).toBeCloseTo(0.5);
-    session.redo();
     expect(cellValue(engine, created.pivotTable.sheetId, 1, 3)).toBe(20);
     expect(cellValue(engine, created.pivotTable.sheetId, 2, 3)).toBe(50);
+    session.redo();
+    expect(cellValue(engine, created.pivotTable.sheetId, 1, 3))
+      .toBeCloseTo(0.4);
+    expect(cellValue(engine, created.pivotTable.sheetId, 2, 3))
+      .toBeCloseTo(1);
   });
 
   it("keeps formula-backed dates out of Values and formats their filters semantically", () => {

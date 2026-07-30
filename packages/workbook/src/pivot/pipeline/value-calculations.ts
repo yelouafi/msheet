@@ -64,10 +64,13 @@ export function applyPivotValueCalculations({
       cell.coordinates.measureId,
     );
     if (!calculation) return cell;
-    if (calculation.kind === "runningTotal") {
+    if (
+      calculation.kind === "runningTotal"
+      || calculation.kind === "percentRunningTotal"
+    ) {
       return {
         ...cell,
-        value: calculateRunningTotal(
+        value: calculateRunningValue(
           cell,
           calculation,
           definition.rowFieldIds,
@@ -118,11 +121,11 @@ export function applyPivotValueCalculations({
   };
 }
 
-function calculateRunningTotal(
+function calculateRunningValue(
   cell: PivotResultCell,
   calculation: Extract<
     PivotBaseFieldValueCalculation,
-    { kind: "runningTotal" }
+    { kind: "runningTotal" | "percentRunningTotal" }
   >,
   rowFieldIds: readonly string[],
   columnFieldIds: readonly string[],
@@ -144,7 +147,9 @@ function calculateRunningTotal(
     fieldIndex < 0
     || axisCoordinates[fieldIndex]?.fieldId !== calculation.baseFieldId
   ) {
-    return clonePivotCellValue(cell.value);
+    return calculation.kind === "percentRunningTotal"
+      ? calculatePercentage(cell.value, cell.value, numericBackend)
+      : clonePivotCellValue(cell.value);
   }
 
   const series = resolveRunningTotalAxisSeries(
@@ -154,12 +159,53 @@ function calculateRunningTotal(
   );
   if (!series) return null;
 
+  const runningTotal = calculateRunningTotalAtSeriesIndex(
+    series.currentIndex,
+    axisCoordinates,
+    fieldIndex,
+    rowFieldIndex >= 0,
+    cell,
+    series,
+    baseCellByCoordinates,
+    runningTotalByCoordinates,
+    numericBackend,
+  );
+  if (calculation.kind === "runningTotal") return runningTotal;
+
+  const scopeTotal = calculateRunningTotalAtSeriesIndex(
+    series.siblings.length - 1,
+    axisCoordinates,
+    fieldIndex,
+    rowFieldIndex >= 0,
+    cell,
+    series,
+    baseCellByCoordinates,
+    runningTotalByCoordinates,
+    numericBackend,
+  );
+  return calculatePercentage(runningTotal, scopeTotal, numericBackend);
+}
+
+function calculateRunningTotalAtSeriesIndex(
+  targetIndex: number,
+  axisCoordinates: readonly PivotMemberReference[],
+  fieldIndex: number,
+  isRowAxis: boolean,
+  cell: PivotResultCell,
+  series: {
+    siblings: readonly PivotMemberNode[];
+    currentIndex: number;
+  },
+  baseCellByCoordinates: ReadonlyMap<string, PivotResultCell>,
+  runningTotalByCoordinates: Map<string, PivotResultCell["value"]>,
+  numericBackend: PivotValueCalculationInput["numericBackend"],
+): PivotResultCell["value"] {
   const pending: {
     key: string;
     value: PivotResultCell["value"];
   }[] = [];
   let total: NumericValue | null = null;
-  for (let index = series.currentIndex; index >= 0; index -= 1) {
+  for (let index = targetIndex; index >= 0; index -= 1) {
     const peer = createPeerAxisCoordinates(
       axisCoordinates,
       fieldIndex,
@@ -167,7 +213,7 @@ function calculateRunningTotal(
       numericBackend,
     );
     if (!peer) continue;
-    const coordinates = rowFieldIndex >= 0
+    const coordinates = isRowAxis
       ? { row: peer, column: cell.coordinates.column }
       : { row: cell.coordinates.row, column: peer };
     const key = createPivotValueCoordinatesKey(
@@ -235,7 +281,7 @@ function getPercentageDenominatorCoordinates(
   cell: PivotResultCell,
   calculation: Exclude<
     PivotPercentageValueCalculationKind,
-    "percentDifferenceFrom"
+    "percentDifferenceFrom" | "percentRunningTotal"
   >,
 ): {
   row: readonly PivotMemberReference[];
