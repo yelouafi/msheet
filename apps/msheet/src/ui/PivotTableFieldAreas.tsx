@@ -209,7 +209,7 @@ function FieldAreaItem({
               <FilterIcon />
             </button>
           ) : null}
-          {item.captionCommand ? (
+          {item.settingsCommand ? (
             <button
               type="button"
               data-testid={`pivot-caption-${item.id}`}

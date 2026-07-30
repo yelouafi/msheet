@@ -44,6 +44,7 @@ export interface PivotTabularLayoutCell {
   offset: CellCoord;
   value: CellValue;
   role: PivotTabularCellRole;
+  displayFormat?: string;
   fieldId?: PivotFieldId;
   hasChildren?: boolean;
   isCollapsed?: boolean;
@@ -79,6 +80,7 @@ export interface ComputePivotTabularLayoutInput {
 
 interface PivotDataColumn {
   columnPath: readonly PivotMemberReference[];
+  displayFormat?: string;
   measureId: PivotMeasureId;
   measureCaption: string;
   isGrandTotal: boolean;
@@ -187,6 +189,9 @@ export function computePivotTabularLayout(
   const dataColumns: PivotDataColumn[] = columnGroups.flatMap((group) =>
     input.result.measures.map((measure) => ({
       columnPath: group.path,
+      ...(measure.displayFormat
+        ? { displayFormat: measure.displayFormat }
+        : {}),
       measureId: measure.id,
       measureCaption: measure.caption,
       isGrandTotal: group.isGrandTotal,
@@ -399,6 +404,9 @@ export function computePivotTabularLayout(
           bodyRow.isSubtotal,
           dataColumn.isSubtotal,
         ),
+        ...(dataColumn.displayFormat
+          ? { displayFormat: dataColumn.displayFormat }
+          : {}),
         measureId: dataColumn.measureId,
         coordinates,
       });

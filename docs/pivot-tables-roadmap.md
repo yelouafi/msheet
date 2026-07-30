@@ -718,6 +718,14 @@ Implemented in Slice 3G.2 on 2026-07-30:
 - Reused the renderer-owned, pane-aware polished +/- affordance directly on column-member header cells, with explicit row/column axis metadata and mechanical React dispatch.
 - Added focused aggregation, layout, persistence, session, renderer, DOM, production-build, Bun.WebView interaction, and visual coverage for column collapse, expansion, row/column group intersections, reload, refresh, history, and semantic invariants.
 
+Implemented in Slice 3H.1 on 2026-07-30:
+
+- Added an optional durable display format per value measure, with legacy definitions remaining Automatic.
+- Projected the selected format onto detail, subtotal, collapsed-group, and grand-total value cells without changing aggregate values, semantic coordinates, or formula-visible values.
+- Added one atomic session command for value-field caption and number-format changes, including validation, no-op suppression, undo/redo, persistence, refresh stability, and a settings read model carrying locale-aware preview settings.
+- Extracted the existing conditional-format number picker into a shared display-format picker and reused it in Value Field Settings for Automatic, Number, Percent, Scientific, Currency, Currency rounded, and custom patterns.
+- Added focused layout, generated-cell formatting, style-merging, persistence, session, DOM, production-build, Bun.WebView interaction, and visual coverage for per-measure formatting and custom patterns.
+
 Item-selection filters, report-filter placement, search, select-all behavior, and direct grid filter invocation were completed in Milestone 2 Slices 2C, 2I, 2J, and 2K; Milestone 3 carries those deliverables forward rather than reimplementing them.
 
 Add the filtering, sorting, totals, and layout controls needed for ordinary PivotTable work.

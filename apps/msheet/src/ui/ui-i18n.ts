@@ -270,6 +270,7 @@ export type UiMessageKey =
   | "pivotTable.error.minimumMeasure"
   | "pivotTable.error.duplicatePlacement"
   | "pivotTable.error.invalidCaption"
+  | "pivotTable.error.invalidNumberFormat"
   | "pivotTable.error.invalidLabelFilter"
   | "pivotTable.error.invalidValueFilter"
   | "pivotTable.error.invalidRankFilter"
@@ -1084,7 +1085,7 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "pivotTable.summarizeField": "Summarize {{label}} by",
     "pivotTable.valueFieldSettings": "Value Field Settings",
     "pivotTable.valueFieldSettingsFor": "Value Field Settings for {{label}}",
-    "pivotTable.valueFieldSettingsDescription": "Set the name shown for this value field in the report.",
+    "pivotTable.valueFieldSettingsDescription": "Set the name and number format shown for this value field in the report.",
     "pivotTable.customName": "Custom name",
     "pivotTable.save": "Save",
     "pivotTable.aggregation.sum": "Sum",
@@ -1174,6 +1175,7 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "pivotTable.error.minimumMeasure": "A PivotTable must keep at least one value.",
     "pivotTable.error.duplicatePlacement": "That field is already in the selected area.",
     "pivotTable.error.invalidCaption": "Enter a value-field name between 1 and 255 characters.",
+    "pivotTable.error.invalidNumberFormat": "Enter a number-format pattern no longer than 255 characters.",
     "pivotTable.error.invalidLabelFilter": "Enter label-filter text between 1 and 255 characters.",
     "pivotTable.error.invalidValueFilter": "Enter valid numeric filter values. For ranges, the minimum cannot exceed the maximum.",
     "pivotTable.error.invalidRankFilter": "Enter a whole number of items from 1 to 1000 and choose a value field.",
@@ -1985,7 +1987,7 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "pivotTable.summarizeField": "Synthétiser {{label}} par",
     "pivotTable.valueFieldSettings": "Paramètres du champ de valeurs",
     "pivotTable.valueFieldSettingsFor": "Paramètres du champ de valeurs pour {{label}}",
-    "pivotTable.valueFieldSettingsDescription": "Définissez le nom affiché pour ce champ de valeurs dans le rapport.",
+    "pivotTable.valueFieldSettingsDescription": "Définissez le nom et le format numérique affichés pour ce champ de valeurs dans le rapport.",
     "pivotTable.customName": "Nom personnalisé",
     "pivotTable.save": "Enregistrer",
     "pivotTable.aggregation.sum": "Somme",
@@ -2075,6 +2077,7 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "pivotTable.error.minimumMeasure": "Un tableau croisé dynamique doit conserver au moins une valeur.",
     "pivotTable.error.duplicatePlacement": "Ce champ se trouve déjà dans la zone sélectionnée.",
     "pivotTable.error.invalidCaption": "Saisissez un nom de champ de valeurs comprenant entre 1 et 255 caractères.",
+    "pivotTable.error.invalidNumberFormat": "Saisissez un format numérique ne dépassant pas 255 caractères.",
     "pivotTable.error.invalidLabelFilter": "Saisissez un texte de filtre d’étiquette comprenant entre 1 et 255 caractères.",
     "pivotTable.error.invalidValueFilter": "Saisissez des valeurs numériques valides. Pour une plage, le minimum ne peut pas dépasser le maximum.",
     "pivotTable.error.invalidRankFilter": "Saisissez un nombre entier d’éléments compris entre 1 et 1000 et choisissez un champ de valeurs.",

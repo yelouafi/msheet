@@ -2474,6 +2474,96 @@ describe("PivotTableSessionFacet", () => {
       });
   });
 
+  it("updates a measure caption and number format atomically", () => {
+    const created = session.pivotTables.createFromSelection();
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+
+    const model = session.pivotTables.getFieldListReadModel()!;
+    const salesMeasure = model.areas.values.find(
+      (item) => item.label === "Sum of Sales",
+    )!;
+    expect(salesMeasure.settingsCommand).toEqual({
+      kind: "setPivotTableMeasureSettings",
+      pivotTableId: created.pivotTable.id,
+      measureId: salesMeasure.id,
+      caption: "Sum of Sales",
+    });
+    expect(model.numberFormatSettings).toMatchObject({
+      currencySymbol: expect.any(String),
+      decimalSeparator: expect.any(String),
+      thousandsSeparator: expect.any(String),
+    });
+
+    expect(session.pivotTables.dispatchFieldCommand({
+      ...salesMeasure.settingsCommand!,
+      displayFormat: "x".repeat(256),
+    })).toEqual({
+      ok: false,
+      code: "invalidNumberFormat",
+    });
+    expect(session.getState().undoStack).toHaveLength(1);
+
+    expect(session.pivotTables.dispatchFieldCommand({
+      ...salesMeasure.settingsCommand!,
+      caption: "  Net Sales  ",
+      displayFormat: "  \"$\"#,##0.00  ",
+    })).toMatchObject({
+      ok: true,
+      changed: true,
+    });
+    expect(engine.getPivotTable(created.pivotTable.id)?.definition.measures)
+      .toContainEqual({
+        id: salesMeasure.id,
+        sourceFieldId: salesMeasure.fieldId,
+        caption: "Net Sales",
+        summarizeBy: "sum",
+        displayFormat: "\"$\"#,##0.00",
+      });
+    expect(session.getState().undoStack).toHaveLength(2);
+
+    const resultState = engine.getPivotTableResultState(
+      created.pivotTable.id,
+    )!;
+    const valueCell = resultState.layout!.cells.find((candidate) => (
+      candidate.measureId === salesMeasure.id
+      && candidate.role === "value"
+    ))!;
+    expect(engine.getCellData(
+      created.pivotTable.sheetId,
+      created.pivotTable.anchor.row + valueCell.offset.row,
+      created.pivotTable.anchor.col + valueCell.offset.col,
+    )?.format?.displayFormat).toBe("\"$\"#,##0.00");
+
+    const updatedMeasure = session.pivotTables
+      .getFieldListReadModel()!
+      .areas.values.find((item) => item.id === salesMeasure.id)!;
+    expect(updatedMeasure.settingsCommand).toMatchObject({
+      caption: "Net Sales",
+      displayFormat: "\"$\"#,##0.00",
+    });
+    expect(session.pivotTables.dispatchFieldCommand({
+      ...updatedMeasure.settingsCommand!,
+      displayFormat: undefined,
+    })).toMatchObject({
+      ok: true,
+      changed: true,
+    });
+    expect(
+      engine.getPivotTable(created.pivotTable.id)
+        ?.definition.measures.find((measure) => measure.id === salesMeasure.id)
+        ?.displayFormat,
+    ).toBeUndefined();
+    expect(session.getState().undoStack).toHaveLength(3);
+
+    session.undo();
+    expect(
+      engine.getPivotTable(created.pivotTable.id)
+        ?.definition.measures.find((measure) => measure.id === salesMeasure.id)
+        ?.displayFormat,
+    ).toBe("\"$\"#,##0.00");
+  });
+
   it("keeps formula-backed dates out of Values and formats their filters semantically", () => {
     const datedRows = [
       ["Date", "Product", "Region", "Units", "Sales", "Raw Date"],

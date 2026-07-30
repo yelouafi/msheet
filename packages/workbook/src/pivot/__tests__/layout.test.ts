@@ -53,12 +53,14 @@ describe("pivot tabular layout", () => {
           sourceFieldId: "sales",
           caption: "Sum of Sales",
           summarizeBy: "sum",
+          displayFormat: "\"$\"#,##0.00",
         },
         {
           id: "sales-count",
           sourceFieldId: "sales",
           caption: "Count of Sales",
           summarizeBy: "count",
+          displayFormat: "0",
         },
       ],
     };
@@ -102,14 +104,17 @@ describe("pivot tabular layout", () => {
       value: "Sum of Sales",
       measureId: "sales-sum",
     });
+    expect(cell(layout, 1, 1)).not.toHaveProperty("displayFormat");
     expect(cell(layout, 2, 0)).toMatchObject({
       role: "rowMember",
       value: "North",
       fieldId: "region",
     });
     expect(cell(layout, 2, 1)?.role).toBe("value");
+    expect(cell(layout, 2, 1)?.displayFormat).toBe("\"$\"#,##0.00");
     expect(plainValue(cell(layout, 2, 1)?.value)).toBe(10);
     expect(cell(layout, 2, 6)?.role).toBe("rowGrandTotal");
+    expect(cell(layout, 2, 6)?.displayFormat).toBe("0");
     expect(plainValue(cell(layout, 2, 6)?.value)).toBe(2);
     expect(cell(layout, 4, 0)).toMatchObject({
       role: "grandTotalLabel",

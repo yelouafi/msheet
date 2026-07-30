@@ -5,23 +5,30 @@ import {
   useState,
 } from "react";
 import type {
+  SpreadsheetPivotTableFieldListReadModel,
   SpreadsheetPivotTableFieldCommand,
   SpreadsheetPivotTableFieldCommandErrorCode,
   SpreadsheetPivotTableFieldCommandResult,
 } from "./spreadsheet-ui-session";
+import {
+  isCustomDisplayFormatValue,
+} from "./spreadsheet-ui-session";
+import { DisplayFormatPicker } from "./display-format-picker";
 import { useGridFocusReturn } from "./use-grid-focus-return";
 import { useUiStrings, type UiMessageKey } from "./ui-i18n";
 
-type SetMeasureCaptionCommand = Extract<
+type SetMeasureSettingsCommand = Extract<
   SpreadsheetPivotTableFieldCommand,
-  { kind: "setPivotTableMeasureCaption" }
+  { kind: "setPivotTableMeasureSettings" }
 >;
 
 interface PivotTableValueFieldSettingsDialogProps {
-  command: SetMeasureCaptionCommand;
+  command: SetMeasureSettingsCommand;
+  numberFormatSettings:
+    SpreadsheetPivotTableFieldListReadModel["numberFormatSettings"];
   onClose(): void;
   onCommand(
-    command: SetMeasureCaptionCommand,
+    command: SetMeasureSettingsCommand,
   ): SpreadsheetPivotTableFieldCommandResult;
 }
 
@@ -30,11 +37,14 @@ function errorCodeToMessageKey(
 ): UiMessageKey {
   return code === "invalidCaption"
     ? "pivotTable.error.invalidCaption"
+    : code === "invalidNumberFormat"
+      ? "pivotTable.error.invalidNumberFormat"
     : "pivotTable.error.fieldUpdateFailed";
 }
 
 export function PivotTableValueFieldSettingsDialog({
   command,
+  numberFormatSettings,
   onClose,
   onCommand,
 }: PivotTableValueFieldSettingsDialogProps) {
@@ -42,6 +52,17 @@ export function PivotTableValueFieldSettingsDialog({
   const returnFocusToGrid = useGridFocusReturn();
   const captionInputRef = useRef<HTMLInputElement>(null);
   const [caption, setCaption] = useState(command.caption);
+  const [displayFormat, setDisplayFormat] = useState(
+    command.displayFormat,
+  );
+  const [customFormatOpen, setCustomFormatOpen] = useState(
+    isCustomDisplayFormatValue(
+      command.displayFormat,
+      numberFormatSettings.currencySymbol,
+      numberFormatSettings.locale,
+      numberFormatSettings.dateOrderPreference,
+    ),
+  );
   const [errorCode, setErrorCode] =
     useState<SpreadsheetPivotTableFieldCommandErrorCode | null>(null);
 
@@ -68,6 +89,7 @@ export function PivotTableValueFieldSettingsDialog({
     const result = onCommand({
       ...command,
       caption,
+      displayFormat: displayFormat?.trim() || undefined,
     });
     if (result.ok) {
       closeDialog();
@@ -119,6 +141,63 @@ export function PivotTableValueFieldSettingsDialog({
             }}
           />
         </label>
+
+        <div className="mt-4">
+          <span className="text-[11px] font-semibold uppercase tracking-wide text-gray-500">
+            {t("toolbar.numberFormat")}
+          </span>
+          <DisplayFormatPicker
+            value={displayFormat}
+            currencySymbol={numberFormatSettings.currencySymbol}
+            locale={numberFormatSettings.locale}
+            functionLanguage={numberFormatSettings.functionLanguage}
+            dateOrderPreference={numberFormatSettings.dateOrderPreference}
+            decimalSeparator={numberFormatSettings.decimalSeparator}
+            thousandsSeparator={numberFormatSettings.thousandsSeparator}
+            includeCustom
+            allowedOptionIds={[
+              "automatic",
+              "number",
+              "percent",
+              "scientific",
+              "currency",
+              "currency-rounded",
+              "custom-format",
+            ]}
+            rootClassName="mt-1.5 w-full"
+            buttonClassName="w-full justify-between px-2.5"
+            testId="pivot-table-measure-display-format-button"
+            onChange={(nextDisplayFormat) => {
+              setDisplayFormat(nextDisplayFormat);
+              setCustomFormatOpen(false);
+              setErrorCode(null);
+            }}
+            onCustomFormat={() => {
+              setCustomFormatOpen(true);
+              setErrorCode(null);
+            }}
+          />
+          {customFormatOpen ? (
+            <label className="mt-2 block">
+              <span className="sr-only">
+                {t("toolbar.customFormat.formatPattern")}
+              </span>
+              <input
+                type="text"
+                aria-label={t("toolbar.customFormat.formatPattern")}
+                data-testid="pivot-table-measure-custom-format-input"
+                value={displayFormat ?? ""}
+                maxLength={255}
+                placeholder="#,##0.00"
+                className="h-9 w-full rounded-lg border border-gray-200 bg-white px-2.5 font-mono text-[12px] text-gray-800 outline-none focus:border-green-700"
+                onChange={(event) => {
+                  setDisplayFormat(event.currentTarget.value);
+                  setErrorCode(null);
+                }}
+              />
+            </label>
+          ) : null}
+        </div>
 
         {errorCode ? (
           <p

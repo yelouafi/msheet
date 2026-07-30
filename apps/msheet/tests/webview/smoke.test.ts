@@ -2822,6 +2822,146 @@ test("shows automatic PivotTable field subtotals in a real browser", async () =>
   }
 }, 30_000);
 
+test("formats a PivotTable measure through Value Field Settings in a real browser", async () => {
+  await ensureWebviewTmpDir();
+
+  await using view = new Bun.WebView({
+    width: 1440,
+    height: 900,
+    dataStore: "ephemeral",
+  });
+
+  try {
+    await navigateEnglishSpreadsheet(view);
+    await waitForGridLayoutReady(view);
+
+    const rows = [
+      ["Region", "Units", "Sales"],
+      ["East", "2", "20"],
+      ["West", "3", "30"],
+    ];
+    for (let row = 0; row < rows.length; row += 1) {
+      for (let col = 0; col < rows[row]!.length; col += 1) {
+        await setCellInputFromStore(view, row, col, rows[row]![col]!);
+      }
+    }
+    await setSelection(view, 0, 0, 2, 2);
+    await clickButtonByLabel(view, "Insert PivotTable");
+    await waitForExpression(
+      view,
+      `String(!!document.querySelector('[role="dialog"][aria-label="Create PivotTable"]'))`,
+      "true",
+    );
+    await view.click('[data-testid="create-pivot-table-submit"]');
+    await waitForExpression(
+      view,
+      `String(!!document.querySelector('[data-testid="pivot-table-field-list"]'))`,
+      "true",
+    );
+
+    await view.evaluate(`(() => {
+      const button = Array.from(document.querySelectorAll("button")).find(
+        (candidate) => candidate.getAttribute("aria-label")
+          === "Value Field Settings for Sum of Sales",
+      );
+      if (!(button instanceof HTMLButtonElement)) {
+        throw new Error("Missing Sales value-field settings button");
+      }
+      button.click();
+    })()`);
+    await waitForExpression(
+      view,
+      `String(!!document.querySelector('[data-testid="pivot-table-value-field-settings-dialog"]'))`,
+      "true",
+    );
+    await view.click(
+      '[data-testid="pivot-table-measure-display-format-button"]',
+    );
+    await waitForExpression(
+      view,
+      `String(!!document.querySelector('[role="menu"][aria-label="Number format options"]'))`,
+      "true",
+    );
+    await captureFailure(view, "pivot-measure-number-format-picker");
+
+    await view.evaluate(`(() => {
+      const menu = document.querySelector(
+        '[role="menu"][aria-label="Number format options"]',
+      );
+      const button = Array.from(menu?.querySelectorAll("button") ?? []).find(
+        (candidate) => candidate.querySelector(
+          "span.min-w-0",
+        )?.textContent?.trim() === "Currency",
+      );
+      if (!(button instanceof HTMLButtonElement)) {
+        throw new Error("Missing Currency number-format option");
+      }
+      button.click();
+    })()`);
+    await view.click('[data-testid="pivot-table-measure-caption-submit"]');
+
+    await waitForExpression(
+      view,
+      `(async () => {
+        const runtime = await import('/src/store/spreadsheet-runtime.ts');
+        const engine = runtime.getSpreadsheetRuntime().engine;
+        const pivotTable = Object.values(engine.getPivotTables())[0];
+        const measure = pivotTable?.definition.measures.find(
+          (candidate) => candidate.sourceFieldId === "pivot-source-1:field:3",
+        );
+        const state = pivotTable
+          ? engine.getPivotTableResultState(pivotTable.id)
+          : null;
+        const valueCells = state?.layout?.cells.filter(
+          (cell) => cell.measureId === measure?.id
+            && (
+              cell.role === "value"
+              || cell.role === "columnGrandTotal"
+              || cell.role === "rowGrandTotal"
+              || cell.role === "grandTotal"
+              || cell.role === "subtotal"
+            ),
+        ) ?? [];
+        const formats = pivotTable
+          ? valueCells.map((cell) => engine.getCellData(
+              pivotTable.sheetId,
+              pivotTable.anchor.row + cell.offset.row,
+              pivotTable.anchor.col + cell.offset.col,
+            )?.format?.displayFormat ?? null)
+          : [];
+        return JSON.stringify({
+          dialogOpen: !!document.querySelector(
+            '[data-testid="pivot-table-value-field-settings-dialog"]',
+          ),
+          displayFormat: measure?.displayFormat ?? null,
+          formattedValueCells: formats.length,
+          everyValueCellFormatted:
+            formats.length > 0 && formats.every(
+              (format) => format === measure?.displayFormat,
+            ),
+        });
+      })()`,
+      JSON.stringify({
+        dialogOpen: false,
+        displayFormat: "$#,##0.00",
+        formattedValueCells: 3,
+        everyValueCellFormatted: true,
+      }),
+    );
+    await captureFailure(view, "pivot-measure-number-format-applied");
+  } catch (error) {
+    const screenshotPath = await captureFailure(
+      view,
+      "webview-pivot-measure-number-format-failure",
+    );
+    throw new Error(
+      `Bun WebView PivotTable measure number-format test failed. Screenshot: ${screenshotPath}\n${
+        error instanceof Error ? error.message : String(error)
+      }`,
+    );
+  }
+}, 30_000);
+
 test("creates a PivotTable and exposes its field list in a real browser", async () => {
   await ensureWebviewTmpDir();
 

@@ -51,6 +51,7 @@ import {
   type PivotValueFilter,
   type PivotValueFilterOperator,
   type ResolvedPivotSource,
+  type SpreadsheetSettings,
   type SpreadsheetPivotTable,
 } from "@msheet/workbook";
 import type { SessionKernel } from "./session-kernel";
@@ -61,6 +62,7 @@ import {
   formatCellRange,
   parseCellRangeText,
 } from "./conditional-format-ranges";
+import { getResolvedCurrencySymbol } from "./display-format-menu";
 import {
   createPivotFilterMembers,
   createPivotTableAxisItemFilterReadModel,
@@ -269,6 +271,10 @@ export interface SpreadsheetPivotTableFieldAreaItemReadModel {
     SpreadsheetPivotTableFieldCommand,
     { kind: "setPivotTableMeasureCaption" }
   >;
+  settingsCommand?: Extract<
+    SpreadsheetPivotTableFieldCommand,
+    { kind: "setPivotTableMeasureSettings" }
+  >;
   filter?: SpreadsheetPivotTableFilterReadModel;
   itemFilter?: SpreadsheetPivotTableAxisItemFilterReadModel;
   labelFilter?: SpreadsheetPivotTableLabelFilterReadModel;
@@ -340,6 +346,14 @@ export interface SpreadsheetPivotTableFieldListReadModel {
   fields: readonly SpreadsheetPivotTableFieldReadModel[];
   grandTotals: SpreadsheetPivotTableGrandTotalsReadModel;
   itemLabels: SpreadsheetPivotTableItemLabelsReadModel;
+  numberFormatSettings: {
+    currencySymbol: string;
+    locale: string | undefined;
+    functionLanguage: SpreadsheetSettings["functionLanguage"];
+    dateOrderPreference: SpreadsheetSettings["dateOrderPreference"];
+    decimalSeparator: string;
+    thousandsSeparator: string;
+  };
   reportLayout: SpreadsheetPivotTableReportLayoutReadModel;
   areas: {
     filters: readonly SpreadsheetPivotTableFieldAreaItemReadModel[];
@@ -467,6 +481,13 @@ export type SpreadsheetPivotTableFieldCommand =
       caption: string;
     }
   | {
+      kind: "setPivotTableMeasureSettings";
+      pivotTableId: string;
+      measureId: string;
+      caption: string;
+      displayFormat?: string;
+    }
+  | {
       kind: "setPivotTableFilterSelection";
       pivotTableId: string;
       filterId: string;
@@ -560,6 +581,7 @@ export type SpreadsheetPivotTableFieldCommandErrorCode =
   | "duplicatePlacement"
   | "minimumMeasure"
   | "invalidCaption"
+  | "invalidNumberFormat"
   | "invalidFilterSelection"
   | "invalidLabelFilter"
   | "invalidValueFilter"
@@ -699,6 +721,7 @@ const PIVOT_SUBTOTAL_MODES: readonly PivotSubtotalMode[] = [
   "automatic",
 ];
 const MAX_PIVOT_MEASURE_CAPTION_LENGTH = 255;
+const MAX_PIVOT_MEASURE_DISPLAY_FORMAT_LENGTH = 255;
 const MAX_PIVOT_LABEL_FILTER_VALUE_LENGTH = 255;
 const MAX_PIVOT_VALUE_FILTER_VALUE_LENGTH = 255;
 const MAX_PIVOT_RANK_FILTER_COUNT = 1_000;
@@ -1282,6 +1305,7 @@ export class PivotTableSessionFacet implements SpreadsheetPivotTableSessionApi {
     const fieldById = new Map(profiles.map((field) => [field.id, field]));
     const definition = pivotTable.definition;
     const numericBackend = this.context.engine.getNumericBackend();
+    const spreadsheetSettings = this.context.engine.getSettings();
     const fieldItem = (
       area: Exclude<SpreadsheetPivotTableFieldArea, "values">,
       fieldId: string,
@@ -1412,7 +1436,18 @@ export class PivotTableSessionFacet implements SpreadsheetPivotTableSessionApi {
             pivotTableId: pivotTable.id,
             repeat,
           },
-        })),
+          })),
+      },
+      numberFormatSettings: {
+        currencySymbol: getResolvedCurrencySymbol(
+          spreadsheetSettings.locale,
+          spreadsheetSettings.currencySymbol,
+        ),
+        locale: spreadsheetSettings.locale,
+        functionLanguage: spreadsheetSettings.functionLanguage,
+        dateOrderPreference: spreadsheetSettings.dateOrderPreference,
+        decimalSeparator: spreadsheetSettings.decimalSeparator,
+        thousandsSeparator: spreadsheetSettings.thousandsSeparator,
       },
       areas: {
         filters: getPivotItemFilters(definition).map((filter, index, filters) =>
@@ -1448,6 +1483,9 @@ export class PivotTableSessionFacet implements SpreadsheetPivotTableSessionApi {
             aggregation: measure.summarizeBy,
             area: "values",
             definition,
+            ...(measure.displayFormat
+              ? { displayFormat: measure.displayFormat }
+              : {}),
             fieldId: measure.sourceFieldId,
             id: measure.id,
             index,
@@ -1647,6 +1685,13 @@ export function isSpreadsheetPivotTableFieldCommand(
     case "setPivotTableMeasureCaption":
       return typeof candidate.measureId === "string"
         && typeof candidate.caption === "string";
+    case "setPivotTableMeasureSettings":
+      return typeof candidate.measureId === "string"
+        && typeof candidate.caption === "string"
+        && (
+          candidate.displayFormat === undefined
+          || typeof candidate.displayFormat === "string"
+        );
     case "setPivotTableFilterSelection":
       return typeof candidate.filterId === "string"
         && Array.isArray(candidate.selectedMemberKeys)
@@ -1737,6 +1782,7 @@ interface CreateFieldAreaItemReadModelInput {
   area: SpreadsheetPivotTableFieldArea;
   axisItemFilter?: SpreadsheetPivotTableAxisItemFilterReadModel;
   definition: PivotDefinition;
+  displayFormat?: string;
   fieldId: string;
   id: string;
   index: number;
@@ -1897,6 +1943,44 @@ function applyPivotTableFieldCommand(
         ...measure,
         caption,
       };
+      return { ok: true, changed: true, definition };
+    }
+    case "setPivotTableMeasureSettings": {
+      const measureIndex = definition.measures.findIndex(
+        (measure) => measure.id === command.measureId,
+      );
+      if (measureIndex < 0) return { ok: false, code: "missingItem" };
+      const caption = command.caption.trim();
+      if (
+        caption.length === 0
+        || caption.length > MAX_PIVOT_MEASURE_CAPTION_LENGTH
+      ) {
+        return { ok: false, code: "invalidCaption" };
+      }
+      const displayFormat = command.displayFormat?.trim() || undefined;
+      if (
+        displayFormat
+        && displayFormat.length > MAX_PIVOT_MEASURE_DISPLAY_FORMAT_LENGTH
+      ) {
+        return { ok: false, code: "invalidNumberFormat" };
+      }
+      const measure = definition.measures[measureIndex]!;
+      if (
+        measure.caption === caption
+        && measure.displayFormat === displayFormat
+      ) {
+        return { ok: true, changed: false, definition };
+      }
+      const updatedMeasure: PivotMeasure = {
+        ...measure,
+        caption,
+      };
+      if (displayFormat) {
+        updatedMeasure.displayFormat = displayFormat;
+      } else {
+        delete updatedMeasure.displayFormat;
+      }
+      definition.measures[measureIndex] = updatedMeasure;
       return { ok: true, changed: true, definition };
     }
     case "setPivotTableFilterSelection": {
@@ -2611,6 +2695,7 @@ function createFieldAreaItemReadModel({
   area,
   axisItemFilter,
   definition,
+  displayFormat,
   fieldId,
   filter,
   id,
@@ -2716,6 +2801,13 @@ function createFieldAreaItemReadModel({
             pivotTableId: pivotTable.id,
             measureId: id,
             caption: label,
+          },
+          settingsCommand: {
+            kind: "setPivotTableMeasureSettings" as const,
+            pivotTableId: pivotTable.id,
+            measureId: id,
+            caption: label,
+            ...(displayFormat ? { displayFormat } : {}),
           },
           aggregationCommands: PIVOT_AGGREGATIONS.map((nextAggregation) => ({
             aggregation: nextAggregation,

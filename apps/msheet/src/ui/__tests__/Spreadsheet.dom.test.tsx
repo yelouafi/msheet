@@ -1656,6 +1656,19 @@ describe("Spreadsheet DOM interactions", () => {
     await user.type(customName, "Net Sales");
     await user.click(
       within(valueFieldSettings).getByTestId(
+        "pivot-table-measure-display-format-button",
+      ),
+    );
+    const numberFormatMenu = within(document.body).getByRole("menu", {
+      name: "Number format options",
+    });
+    await user.click(
+      within(numberFormatMenu).getByRole("menuitemradio", {
+        name: /^Currency\$/,
+      }),
+    );
+    await user.click(
+      within(valueFieldSettings).getByTestId(
         "pivot-table-measure-caption-submit",
       ),
     );
@@ -1666,6 +1679,52 @@ describe("Spreadsheet DOM interactions", () => {
           "pivot-table-value-field-settings-dialog",
         ),
       ).toBeNull();
+    });
+    expect(
+      getSpreadsheetRuntime()
+        .engine.getPivotTable("pivot-table-1")
+        ?.definition.measures.find((measure) => measure.caption === "Net Sales")
+        ?.displayFormat,
+    ).toBe("$#,##0.00");
+
+    await user.click(
+      within(fieldList).getByRole("button", {
+        name: "Value Field Settings for Net Sales",
+      }),
+    );
+    const customFormatSettings = within(document.body).getByRole("dialog", {
+      name: "Value Field Settings",
+    });
+    await user.click(
+      within(customFormatSettings).getByTestId(
+        "pivot-table-measure-display-format-button",
+      ),
+    );
+    await user.click(
+      within(document.body).getByRole("menuitem", {
+        name: "Custom format ...",
+      }),
+    );
+    const customFormatInput = within(customFormatSettings).getByRole(
+      "textbox",
+      { name: "Format pattern" },
+    );
+    await user.clear(customFormatInput);
+    await user.type(customFormatInput, "#,##0.000");
+    await user.click(
+      within(customFormatSettings).getByTestId(
+        "pivot-table-measure-caption-submit",
+      ),
+    );
+    await waitFor(() => {
+      expect(
+        getSpreadsheetRuntime()
+          .engine.getPivotTable("pivot-table-1")
+          ?.definition.measures.find(
+            (measure) => measure.caption === "Net Sales",
+          )
+          ?.displayFormat,
+      ).toBe("#,##0.000");
     });
 
     await user.selectOptions(

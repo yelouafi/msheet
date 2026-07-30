@@ -3550,8 +3550,16 @@ export class SpreadsheetEngine {
     }
 
     const storedFormat = cloneCellFormat(storedCell?.format);
-    const format = match.cell.indentLevel && match.cell.indentLevel > 0
-      ? mergeCellFormats(storedFormat, { indent: match.cell.indentLevel })
+    const generatedFormat = {
+      ...(match.cell.indentLevel && match.cell.indentLevel > 0
+        ? { indent: match.cell.indentLevel }
+        : {}),
+      ...(match.cell.displayFormat
+        ? { displayFormat: match.cell.displayFormat }
+        : {}),
+    };
+    const format = Object.keys(generatedFormat).length > 0
+      ? mergeCellFormats(storedFormat, generatedFormat)
       : storedFormat;
     return {
       input: "",

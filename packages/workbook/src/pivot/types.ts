@@ -42,6 +42,7 @@ export interface PivotMeasure {
   sourceFieldId: PivotFieldId;
   caption: string;
   summarizeBy: PivotAggregation;
+  displayFormat?: string;
 }
 
 export type PivotSortDirection = "ascending" | "descending";

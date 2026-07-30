@@ -106,7 +106,13 @@ describe("durable PivotTable lifecycle", () => {
     const created = engine.createPivotTable({
       sourceId,
       ...destination(sheetId),
-      definition: salesDefinition(),
+      definition: {
+        ...salesDefinition(),
+        measures: salesDefinition().measures.map((measure) => ({
+          ...measure,
+          displayFormat: "\"$\"#,##0.00",
+        })),
+      },
     });
     expect(created.ok).toBe(true);
     if (!created.ok) throw new Error("Expected PivotTable creation to succeed");
@@ -229,7 +235,13 @@ describe("durable PivotTable lifecycle", () => {
     const created = engine.createPivotTable({
       sourceId,
       ...destination(sheetId),
-      definition: salesDefinition(),
+      definition: {
+        ...salesDefinition(),
+        measures: salesDefinition().measures.map((measure) => ({
+          ...measure,
+          displayFormat: "\"$\"#,##0.00",
+        })),
+      },
     });
     if (!created.ok) throw new Error("Expected PivotTable creation to succeed");
 
@@ -237,6 +249,8 @@ describe("durable PivotTable lifecycle", () => {
     expect(engine.getCellData(sheetId, 5, 1)?.value).toBe("Sum of Sales");
     expect(engine.getCellData(sheetId, 6, 0)?.value).toBe("North");
     expect(numericValue(engine.getCellData(sheetId, 6, 1)?.value)).toBe(10);
+    expect(engine.getCellData(sheetId, 6, 1)?.format?.displayFormat)
+      .toBe("\"$\"#,##0.00");
     expect(numericValue(engine.getCellData(sheetId, 8, 1)?.value)).toBe(30);
     expect(numericValue(engine.getCellData(sheetId, 10, 0)?.value)).toBe(60);
     expect(numericValue(engine.getCellData(sheetId, 20, 0)?.value)).toBeNull();
@@ -248,6 +262,8 @@ describe("durable PivotTable lifecycle", () => {
     const refreshed = engine.refreshPivotTable(created.pivotTable.id);
     if (!refreshed.ok) throw new Error("Expected PivotTable refresh to succeed");
     expect(numericValue(engine.getCellData(sheetId, 8, 1)?.value)).toBe(35);
+    expect(engine.getCellData(sheetId, 8, 1)?.format?.displayFormat)
+      .toBe("\"$\"#,##0.00");
     expect(numericValue(engine.getCellData(sheetId, 10, 0)?.value)).toBe(70);
 
     const moved = engine.movePivotTable(created.pivotTable.id, {
@@ -274,13 +290,22 @@ describe("durable PivotTable lifecycle", () => {
     const created = engine.createPivotTable({
       sourceId,
       ...destination(sheetId),
-      definition: salesDefinition(),
+      definition: {
+        ...salesDefinition(),
+        measures: salesDefinition().measures.map((measure) => ({
+          ...measure,
+          displayFormat: "\"$\"#,##0.00",
+        })),
+      },
     });
     if (!created.ok) throw new Error("Expected PivotTable creation to succeed");
 
     expect(engine.getCellData(sheetId, 6, 1)).toMatchObject({
       value: expect.anything(),
-      format: { bold: true },
+      format: {
+        bold: true,
+        displayFormat: "\"$\"#,##0.00",
+      },
     });
     expect(engine.setCellInput(sheetId, 6, 1, "999")).toMatchObject({
       ok: false,
@@ -341,7 +366,10 @@ describe("durable PivotTable lifecycle", () => {
       ok: false,
       error: { code: "protectedPivotTableRegion" },
     });
-    expect(engine.getCellData(sheetId, 6, 1)?.format).toEqual({ bold: true });
+    expect(engine.getCellData(sheetId, 6, 1)?.format).toEqual({
+      bold: true,
+      displayFormat: "\"$\"#,##0.00",
+    });
     expect(engine.getState().sheets[sheetId]?.cells["6,1"]).toMatchObject({
       input: "",
       value: null,
@@ -1140,6 +1168,10 @@ describe("durable PivotTable lifecycle", () => {
       ...destination(sheetId),
       definition: {
         ...salesDefinition(),
+        measures: salesDefinition().measures.map((measure) => ({
+          ...measure,
+          displayFormat: "\"$\"#,##0.00",
+        })),
         sort: [{
           fieldId: regionFieldId,
           direction: "descending",
@@ -1162,6 +1194,9 @@ describe("durable PivotTable lifecycle", () => {
       anchor: { row: 5, col: 0 },
       resultRevision: 2,
       definition: {
+        measures: [{
+          displayFormat: "\"$\"#,##0.00",
+        }],
         sort: [{
           fieldId: regionFieldId,
           direction: "descending",
@@ -1178,6 +1213,12 @@ describe("durable PivotTable lifecycle", () => {
       resultRevision: 2,
     });
     expect(restored.getPivotSource(sourceId)?.revision).toBe(2);
+    expect(
+      restored.getPivotTable("Durable Sales")?.definition.measures[0]
+        ?.displayFormat,
+    ).toBe("\"$\"#,##0.00");
+    expect(restored.getCellData(sheetId, 8, 1)?.format?.displayFormat)
+      .toBe("\"$\"#,##0.00");
     expect(restored.getPivotTableResultState("Durable Sales")).toMatchObject({
       sourceRevision: 2,
       layout: { width: 2, height: 4 },
