@@ -201,6 +201,14 @@ export interface SpreadsheetPivotTableSubtotalReadModel {
   options: readonly SpreadsheetPivotTableSubtotalCommandOption[];
 }
 
+export interface SpreadsheetPivotTableShowItemsWithNoDataReadModel {
+  checked: boolean;
+  command: Extract<
+    SpreadsheetPivotTableFieldCommand,
+    { kind: "setPivotTableFieldShowItemsWithNoData" }
+  >;
+}
+
 export interface SpreadsheetPivotTableLabelFilterReadModel {
   isActive: boolean;
   operator: PivotLabelFilterOperator;
@@ -271,6 +279,7 @@ export interface SpreadsheetPivotTableFieldAreaItemReadModel {
   aggregationCommands?: readonly SpreadsheetPivotTableAggregationCommandOption[];
   sortOptionId?: string;
   sortOptions?: readonly SpreadsheetPivotTableSortCommandOption[];
+  showItemsWithNoData?: SpreadsheetPivotTableShowItemsWithNoDataReadModel;
   subtotal?: SpreadsheetPivotTableSubtotalReadModel;
   captionCommand?: Extract<
     SpreadsheetPivotTableFieldCommand,
@@ -606,6 +615,12 @@ export type SpreadsheetPivotTableFieldCommand =
       mode: PivotSubtotalMode;
     }
   | {
+      kind: "setPivotTableFieldShowItemsWithNoData";
+      pivotTableId: string;
+      fieldId: string;
+      value: boolean;
+    }
+  | {
       kind: "setPivotTableFieldSort";
       pivotTableId: string;
       fieldId: string;
@@ -632,6 +647,7 @@ export type SpreadsheetPivotTableFieldCommandErrorCode =
   | "invalidLabelFilter"
   | "invalidValueFilter"
   | "invalidRankFilter"
+  | "invalidShowItemsWithNoData"
   | "invalidSubtotal"
   | "invalidSort"
   | "updateFailed";
@@ -1890,6 +1906,9 @@ export function isSpreadsheetPivotTableFieldCommand(
     case "setPivotTableFieldSubtotal":
       return typeof candidate.fieldId === "string"
         && isPivotSubtotalMode(candidate.mode);
+    case "setPivotTableFieldShowItemsWithNoData":
+      return typeof candidate.fieldId === "string"
+        && typeof candidate.value === "boolean";
     case "setPivotTableFieldSort":
       return typeof candidate.fieldId === "string"
         && isPivotSortDirection(candidate.direction)
@@ -1911,6 +1930,7 @@ interface MutablePivotDefinition {
   measures: PivotMeasure[];
   reportLayout?: PivotReportLayout;
   repeatItemLabels?: boolean;
+  showItemsWithNoDataFieldIds: string[];
   sort: PivotSortRule[];
   style?: PivotStyleOptions;
   subtotals: PivotSubtotalRule[];
@@ -2525,6 +2545,27 @@ function applyPivotTableFieldCommand(
       }
       return { ok: true, changed: true, definition };
     }
+    case "setPivotTableFieldShowItemsWithNoData": {
+      if (
+        !definition.rowFieldIds.includes(command.fieldId)
+        && !definition.columnFieldIds.includes(command.fieldId)
+      ) {
+        return { ok: false, code: "invalidShowItemsWithNoData" };
+      }
+      const fieldIndex = definition.showItemsWithNoDataFieldIds.indexOf(
+        command.fieldId,
+      );
+      const currentValue = fieldIndex >= 0;
+      if (currentValue === command.value) {
+        return { ok: true, changed: false, definition };
+      }
+      if (command.value) {
+        definition.showItemsWithNoDataFieldIds.push(command.fieldId);
+      } else {
+        definition.showItemsWithNoDataFieldIds.splice(fieldIndex, 1);
+      }
+      return { ok: true, changed: true, definition };
+    }
     case "setPivotTableFieldSort": {
       if (
         !definition.rowFieldIds.includes(command.fieldId)
@@ -2607,6 +2648,9 @@ function createMutablePivotDefinition(
     ...(definition.repeatItemLabels !== undefined
       ? { repeatItemLabels: definition.repeatItemLabels }
       : {}),
+    showItemsWithNoDataFieldIds: [
+      ...(definition.showItemsWithNoDataFieldIds ?? []),
+    ],
     ...(definition.style
       ? { style: { ...definition.style } }
       : {}),
@@ -2917,6 +2961,16 @@ function createFieldAreaItemReadModel({
               },
             })),
           },
+          showItemsWithNoData: {
+            checked: definition.showItemsWithNoDataFieldIds?.includes(fieldId)
+              ?? false,
+            command: {
+              kind: "setPivotTableFieldShowItemsWithNoData" as const,
+              pivotTableId: pivotTable.id,
+              fieldId,
+              value: !definition.showItemsWithNoDataFieldIds?.includes(fieldId),
+            },
+          },
         }
       : {}),
     moveCommands,
@@ -3015,6 +3069,10 @@ function prunePivotAxisFeatures(definition: MutablePivotDefinition): void {
   definition.subtotals = definition.subtotals.filter((rule) => (
     axisFieldIds.has(rule.fieldId)
   ));
+  definition.showItemsWithNoDataFieldIds =
+    definition.showItemsWithNoDataFieldIds.filter((fieldId) => (
+      axisFieldIds.has(fieldId)
+    ));
   definition.filters = definition.filters.filter((filter) => (
     filter.kind === "items"
     || (
@@ -3222,6 +3280,7 @@ function createInitialDefinition(
     grandTotalMode: DEFAULT_PIVOT_GRAND_TOTAL_MODE,
     reportLayout: DEFAULT_PIVOT_REPORT_LAYOUT,
     repeatItemLabels: DEFAULT_PIVOT_REPEAT_ITEM_LABELS,
+    showItemsWithNoDataFieldIds: [],
     sort: [],
     style: { ...DEFAULT_NEW_PIVOT_STYLE_OPTIONS },
     subtotals: [],

@@ -279,6 +279,12 @@ export interface PivotDefinition {
    */
   repeatItemLabels?: boolean;
   /**
+   * Axis fields whose source-backed members remain visible when other field
+   * filters leave them without contributing records. Missing values retain
+   * the historical data-only member projection.
+   */
+  showItemsWithNoDataFieldIds?: readonly PivotFieldId[];
+  /**
    * Optional only for backwards compatibility with persisted pre-sorting
    * PivotTable definitions. Cloned and newly-authored definitions normalize
    * this to an array.

@@ -115,6 +115,19 @@ describe("durable PivotTable lifecycle", () => {
     expect(clone.style).not.toBe(definition.style);
   });
 
+  it("clones show-items-with-no-data field identities without sharing references", () => {
+    const definition: PivotDefinition = {
+      ...salesDefinition(),
+      showItemsWithNoDataFieldIds: [regionFieldId],
+    };
+    const clone = clonePivotDefinition(definition);
+
+    expect(clone.showItemsWithNoDataFieldIds)
+      .toEqual(definition.showItemsWithNoDataFieldIds);
+    expect(clone.showItemsWithNoDataFieldIds)
+      .not.toBe(definition.showItemsWithNoDataFieldIds);
+  });
+
   it("creates a durable report and refreshes its result and revisions atomically", () => {
     const engine = createWorkbook();
     const sheetId = firstSheetId(engine);
@@ -1632,6 +1645,95 @@ describe("durable PivotTable lifecycle", () => {
       .not.toHaveProperty("repeatItemLabels");
     expect(legacyRestored.getCellData(sheetId, 8, 0)?.value).toBe("East");
     expect(legacyRestored.getCellData(sheetId, 8, 1)?.value).toBe("Cambridge");
+  });
+
+  it("persists show-items-with-no-data fields and keeps legacy reports data-only", () => {
+    let persistedState: PersistedState | null = null;
+    const persistence = {
+      load: (): PersistedState | null => (
+        persistedState
+          ? JSON.parse(JSON.stringify(persistedState)) as PersistedState
+          : null
+      ),
+      save: (state: PersistedState): void => {
+        persistedState = JSON.parse(JSON.stringify(state)) as PersistedState;
+      },
+    };
+    const engine = createWorkbook(persistence);
+    const sheetId = firstSheetId(engine);
+    [
+      ["Region", "Channel", "Sales"],
+      ["East", "Online", "10"],
+      ["West", "Retail", "20"],
+      ["North", "Online", "30"],
+    ].forEach((row, rowIndex) => {
+      row.forEach((value, colIndex) => {
+        engine.setCellInput(sheetId, rowIndex, colIndex, value);
+      });
+    });
+    const noDataSourceId = "no-data-source";
+    const noDataRegionFieldId = `${noDataSourceId}:field:1`;
+    engine.addPivotSource(createPivotRangeSource({
+      id: noDataSourceId,
+      sheetId,
+      range: {
+        start: { row: 0, col: 0 },
+        end: { row: 3, col: 2 },
+      },
+    }));
+    const created = engine.createPivotTable({
+      name: "All Regions",
+      sourceId: noDataSourceId,
+      sheetId,
+      anchor: { row: 6, col: 0 },
+      definition: {
+        rowFieldIds: [noDataRegionFieldId],
+        columnFieldIds: [],
+        filters: [{
+          id: "online-only",
+          kind: "items",
+          fieldId: `${noDataSourceId}:field:2`,
+          mode: "include",
+          items: ["Online"],
+        }],
+        measures: [{
+          id: "no-data-sales",
+          sourceFieldId: `${noDataSourceId}:field:3`,
+          caption: "Sum of Sales",
+          summarizeBy: "sum",
+        }],
+        showItemsWithNoDataFieldIds: [noDataRegionFieldId],
+      },
+    });
+    if (!created.ok) throw new Error("Expected PivotTable creation to succeed");
+
+    expect(
+      persistence.load()?.pivotTables?.[created.pivotTable.id]?.definition
+        .showItemsWithNoDataFieldIds,
+    ).toEqual([noDataRegionFieldId]);
+    expect(engine.getCellData(sheetId, 8, 0)?.value).toBe("West");
+    expect(engine.getCellData(sheetId, 8, 1)?.value).toBeNull();
+
+    const restored = createWorkbook(persistence);
+    expect(
+      restored.getPivotTable("All Regions")
+        ?.definition.showItemsWithNoDataFieldIds,
+    ).toEqual([noDataRegionFieldId]);
+    expect(restored.getCellData(sheetId, 8, 0)?.value).toBe("West");
+    expect(restored.getCellData(sheetId, 8, 1)?.value).toBeNull();
+
+    const legacyState = persistence.load();
+    const legacyPivot = legacyState?.pivotTables?.[created.pivotTable.id];
+    if (!legacyState || !legacyPivot) {
+      throw new Error("Expected persisted PivotTable state");
+    }
+    delete legacyPivot.definition.showItemsWithNoDataFieldIds;
+    persistedState = legacyState;
+
+    const legacyRestored = createWorkbook(persistence);
+    expect(legacyRestored.getPivotTable("All Regions")?.definition)
+      .not.toHaveProperty("showItemsWithNoDataFieldIds");
+    expect(legacyRestored.getCellData(sheetId, 8, 0)?.value).toBe("North");
   });
 
   it("persists PivotTable style intent and keeps legacy reports unstyled", () => {

@@ -2823,6 +2823,160 @@ test("shows automatic PivotTable field subtotals in a real browser", async () =>
   }
 }, 30_000);
 
+test("shows filtered-out PivotTable items as blank rows in a real browser", async () => {
+  await ensureWebviewTmpDir();
+
+  await using view = new Bun.WebView({
+    width: 1440,
+    height: 900,
+    dataStore: "ephemeral",
+  });
+
+  try {
+    await navigateEnglishSpreadsheet(view);
+    await waitForGridLayoutReady(view);
+
+    const rows = [
+      ["Region", "Channel", "Sales"],
+      ["East", "Online", "10"],
+      ["West", "Retail", "20"],
+      ["North", "Online", "30"],
+    ];
+    for (let row = 0; row < rows.length; row += 1) {
+      for (let col = 0; col < rows[row]!.length; col += 1) {
+        await setCellInputFromStore(view, row, col, rows[row]![col]!);
+      }
+    }
+    await setSelection(view, 0, 0, rows.length - 1, rows[0]!.length - 1);
+    await clickButtonByLabel(view, "Insert PivotTable");
+    await waitForExpression(
+      view,
+      `String(!!document.querySelector('[role="dialog"][aria-label="Create PivotTable"]'))`,
+      "true",
+    );
+    await view.click('[data-testid="create-pivot-table-submit"]');
+    await waitForExpression(
+      view,
+      `String(!!document.querySelector('[data-testid="pivot-table-field-list"]'))`,
+      "true",
+    );
+
+    await view.evaluate(`(async () => {
+      const binding = await import(
+        '/src/store/spreadsheet-session-runtime-binding.ts'
+      );
+      const session = binding.getSpreadsheetSessionRuntimeBinding().session;
+      const model = session.pivotTables.getFieldListReadModel();
+      const channel = model?.areas.rows.find(
+        (item) => item.fieldId === 'pivot-source-1:field:2',
+      );
+      if (!channel) throw new Error('Missing Channel row field');
+      const moved = session.pivotTables.dispatchFieldCommand({
+        kind: 'movePivotTableField',
+        pivotTableId: model.pivotTableId,
+        itemId: channel.id,
+        fromArea: 'rows',
+        toArea: 'filters',
+      });
+      if (!moved.ok) throw new Error('Could not move Channel to Filters');
+      const nextModel = session.pivotTables.getFieldListReadModel();
+      const channelFilter = nextModel?.areas.filters[0]?.filter;
+      const online = channelFilter?.members.find(
+        (member) => member.label === 'Online',
+      );
+      if (!channelFilter || !online) {
+        throw new Error('Missing Online Channel filter item');
+      }
+      const filtered = session.pivotTables.dispatchFieldCommand({
+        ...channelFilter.applyCommand,
+        selectedMemberKeys: [online.key],
+      });
+      if (!filtered.ok) throw new Error('Could not filter Channel to Online');
+    })()`);
+    await waitForExpression(
+      view,
+      `String(!!document.querySelector(
+        '[data-testid="pivot-show-items-with-no-data-pivot-source-1:field:1"]',
+      ))`,
+      "true",
+    );
+
+    await clickCheckboxByTestId(
+      view,
+      "pivot-show-items-with-no-data-pivot-source-1:field:1",
+    );
+    await waitForExpression(
+      view,
+      `(async () => {
+        const runtime = await import('/src/store/spreadsheet-runtime.ts');
+        const engine = runtime.getSpreadsheetRuntime().engine;
+        const pivotTable = Object.values(engine.getPivotTables())[0];
+        const state = pivotTable
+          ? engine.getPivotTableResultState(pivotTable.id)
+          : null;
+        const plain = (value) => (
+          value && typeof value === 'object' && 'value' in value
+            ? Number(value.value)
+            : value ?? null
+        );
+        const westCell = state?.result?.cells.find((cell) => (
+          cell.role === 'value'
+          && cell.coordinates.row.at(-1)?.value === 'West'
+        ));
+        const checkbox = document.querySelector(
+          '[data-testid="pivot-show-items-with-no-data-pivot-source-1:field:1"]',
+        );
+        return JSON.stringify({
+          checked: checkbox instanceof HTMLInputElement
+            ? checkbox.checked
+            : false,
+          showItemsWithNoDataFieldIds:
+            pivotTable?.definition.showItemsWithNoDataFieldIds ?? [],
+          end: state?.region.range.end ?? null,
+          rows: pivotTable ? [1, 2, 3, 4].map((row) => ({
+            label: plain(engine.getCellData(pivotTable.sheetId, row, 0)?.value),
+            value: plain(engine.getCellData(pivotTable.sheetId, row, 1)?.value),
+          })) : [],
+          west: westCell ? {
+            value: plain(westCell.value),
+            sourceRecordCount: westCell.sourceRecordCount,
+            coordinates: westCell.coordinates.row.map(
+              (member) => member.value,
+            ),
+          } : null,
+        });
+      })()`,
+      JSON.stringify({
+        checked: true,
+        showItemsWithNoDataFieldIds: ["pivot-source-1:field:1"],
+        end: { row: 4, col: 1 },
+        rows: [
+          { label: "East", value: 10 },
+          { label: "West", value: null },
+          { label: "North", value: 30 },
+          { label: "Grand Total", value: 40 },
+        ],
+        west: {
+          value: null,
+          sourceRecordCount: 0,
+          coordinates: ["West"],
+        },
+      }),
+    );
+    await captureFailure(view, "pivot-show-items-with-no-data");
+  } catch (error) {
+    const screenshotPath = await captureFailure(
+      view,
+      "webview-pivot-show-items-with-no-data-failure",
+    );
+    throw new Error(
+      `Bun WebView PivotTable show-items-with-no-data test failed. Screenshot: ${screenshotPath}\n${
+        error instanceof Error ? error.message : String(error)
+      }`,
+    );
+  }
+}, 30_000);
+
 test("formats a PivotTable measure through Value Field Settings in a real browser", async () => {
   await ensureWebviewTmpDir();
 

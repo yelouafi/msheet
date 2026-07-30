@@ -617,7 +617,7 @@ Exit criteria:
 
 ## Milestone 3: Everyday Excel Analysis
 
-Status: In progress
+Status: Complete
 
 Implemented in Slice 3A on 2026-07-29:
 
@@ -743,6 +743,16 @@ Implemented in Slice 3H.3 on 2026-07-30:
 - Kept generated reports immutable by degrading Cut selections that intersect a PivotTable to a value copy rather than scheduling generated-cell deletion.
 - Added a literal-value workbook write path so formula-like Pivot labels remain text when pasted.
 - Added focused workbook, session, DOM, toolbar, context-menu, keyboard clipboard, rich-payload paste, production-build, Bun.WebView interaction, and visual coverage.
+
+Implemented in Slice 3I on 2026-07-30:
+
+- Added a durable per-axis-field Show Items With No Data setting, with legacy definitions retaining the historical data-only member projection.
+- Retained source-backed member combinations after filters on other fields remove every contributing record, while filters targeting the member’s own field—including value and rank filters—continue to take precedence.
+- Emitted blank aggregates with zero contributing records instead of fabricating numeric zeroes, preserving totals, source record counts, stable member identities, and semantic coordinates.
+- Preserved source order when no explicit sort applies, kept no-data members last for aggregate-value sorts, and composed the behavior across nested row and column hierarchies.
+- Added a session-owned undoable field command and read model with no-op suppression, persistence, refresh stability, validation, and automatic cleanup when the field leaves both axes.
+- Added a localized per-field checkbox beside the existing axis-field subtotal control.
+- Added focused aggregation, sorting, filtering, cloning, persistence, legacy-default, session, DOM, production-build, Bun.WebView interaction, and visual coverage.
 
 Item-selection filters, report-filter placement, search, select-all behavior, and direct grid filter invocation were completed in Milestone 2 Slices 2C, 2I, 2J, and 2K; Milestone 3 carries those deliverables forward rather than reimplementing them.
 

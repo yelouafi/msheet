@@ -1051,6 +1051,103 @@ describe("PivotTableSessionFacet", () => {
     })).toEqual({ ok: false, code: "invalidCommand" });
   });
 
+  it("shows filtered-out source items as durable blank axis members", () => {
+    [
+      ["Region", "Channel", "Sales"],
+      ["East", "Online", "10"],
+      ["West", "Retail", "20"],
+      ["North", "Online", "30"],
+    ].forEach((row, rowIndex) => {
+      row.forEach((value, colIndex) => {
+        engine.setCellInput(sourceSheetId, rowIndex, colIndex, value);
+      });
+    });
+    session.selection.setRange({ row: 0, col: 0 }, { row: 3, col: 2 });
+    const created = session.pivotTables.createFromSelection();
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+
+    const regionFieldId = "pivot-source-1:field:1";
+    const channelFieldId = "pivot-source-1:field:2";
+    expect(engine.updatePivotTableDefinition(created.pivotTable.id, {
+      ...created.pivotTable.definition,
+      rowFieldIds: [regionFieldId],
+      filters: [{
+        id: `${created.pivotTable.id}:filter:1`,
+        kind: "items",
+        fieldId: channelFieldId,
+        mode: "include",
+        items: ["Online"],
+      }],
+    })).toMatchObject({ ok: true });
+
+    let model = session.pivotTables.getFieldListReadModel()!;
+    const region = model.areas.rows[0]!;
+    expect(region.showItemsWithNoData).toMatchObject({
+      checked: false,
+      command: {
+        kind: "setPivotTableFieldShowItemsWithNoData",
+        pivotTableId: created.pivotTable.id,
+        fieldId: regionFieldId,
+        value: true,
+      },
+    });
+    expect(cellValue(engine, created.pivotTable.sheetId, 1, 0)).toBe("East");
+    expect(cellValue(engine, created.pivotTable.sheetId, 2, 0)).toBe("North");
+    expect(cellValue(engine, created.pivotTable.sheetId, 3, 0))
+      .toBe("Grand Total");
+
+    expect(session.pivotTables.dispatchFieldCommand(
+      region.showItemsWithNoData!.command,
+    )).toMatchObject({ ok: true, changed: true });
+    expect(
+      engine.getPivotTable(created.pivotTable.id)
+        ?.definition.showItemsWithNoDataFieldIds,
+    ).toEqual([regionFieldId]);
+    expect(cellValue(engine, created.pivotTable.sheetId, 1, 0)).toBe("East");
+    expect(cellValue(engine, created.pivotTable.sheetId, 1, 1)).toBe(10);
+    expect(cellValue(engine, created.pivotTable.sheetId, 2, 0)).toBe("West");
+    expect(cellValue(engine, created.pivotTable.sheetId, 2, 1)).toBeNull();
+    expect(cellValue(engine, created.pivotTable.sheetId, 3, 0)).toBe("North");
+    expect(cellValue(engine, created.pivotTable.sheetId, 3, 1)).toBe(30);
+    expect(cellValue(engine, created.pivotTable.sheetId, 4, 0))
+      .toBe("Grand Total");
+    expect(cellValue(engine, created.pivotTable.sheetId, 4, 1)).toBe(40);
+
+    expect(session.pivotTables.dispatchFieldCommand(
+      region.showItemsWithNoData!.command,
+    )).toMatchObject({ ok: true, changed: false });
+
+    session.undo();
+    expect(
+      engine.getPivotTable(created.pivotTable.id)
+        ?.definition.showItemsWithNoDataFieldIds,
+    ).toEqual([]);
+    expect(cellValue(engine, created.pivotTable.sheetId, 2, 0)).toBe("North");
+    session.redo();
+    expect(cellValue(engine, created.pivotTable.sheetId, 2, 0)).toBe("West");
+
+    model = session.pivotTables.getFieldListReadModel()!;
+    expect(model.areas.rows[0]?.showItemsWithNoData?.checked).toBe(true);
+    expect(session.pivotTables.dispatchFieldCommand({
+      kind: "movePivotTableField",
+      pivotTableId: created.pivotTable.id,
+      itemId: regionFieldId,
+      fromArea: "rows",
+      toArea: "filters",
+    })).toMatchObject({ ok: true, changed: true });
+    expect(
+      engine.getPivotTable(created.pivotTable.id)
+        ?.definition.showItemsWithNoDataFieldIds,
+    ).toEqual([]);
+    expect(session.pivotTables.dispatchFieldCommand({
+      kind: "setPivotTableFieldShowItemsWithNoData",
+      pivotTableId: created.pivotTable.id,
+      fieldId: regionFieldId,
+      value: true,
+    })).toEqual({ ok: false, code: "invalidShowItemsWithNoData" });
+  });
+
   it("uses the containing table as the durable source", () => {
     const table = engine.createTableFromRange(sourceSheetId, {
       topLeft: { row: 0, col: 0 },

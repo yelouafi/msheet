@@ -344,6 +344,22 @@ function FieldAreaItem({
         </select>
       ) : null}
 
+      {item.showItemsWithNoData ? (
+        <label className="flex min-h-6 cursor-pointer items-center gap-1.5 rounded px-1 text-[10px] text-gray-700 hover:bg-gray-50">
+          <input
+            type="checkbox"
+            data-testid={`pivot-show-items-with-no-data-${item.id}`}
+            checked={item.showItemsWithNoData.checked}
+            aria-label={t("pivotTable.showItemsWithNoDataFor", {
+              label: item.label,
+            })}
+            className="h-3.5 w-3.5 accent-green-700"
+            onChange={() => onCommand(item.showItemsWithNoData!.command)}
+          />
+          <span>{t("pivotTable.showItemsWithNoData")}</span>
+        </label>
+      ) : null}
+
       <select
         data-testid={`pivot-move-${item.id}`}
         defaultValue=""

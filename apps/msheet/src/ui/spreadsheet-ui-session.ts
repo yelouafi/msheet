@@ -213,6 +213,7 @@ export type {
   SpreadsheetPivotTableSortCommandOption,
   SpreadsheetPivotTableSubtotalCommandOption,
   SpreadsheetPivotTableSubtotalReadModel,
+  SpreadsheetPivotTableShowItemsWithNoDataReadModel,
   SpreadsheetPivotTableCommand,
   SpreadsheetPivotTableCommandErrorCode,
   SpreadsheetPivotTableCommandResult,

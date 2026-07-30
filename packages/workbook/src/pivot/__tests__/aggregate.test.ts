@@ -779,6 +779,199 @@ describe("pivot aggregation kernel", () => {
       ]);
   });
 
+  it("shows source-backed axis items with no data without overriding their own filters", () => {
+    const noDataFields: readonly PivotSourceField[] = [
+      ...fields,
+      { id: "channel", name: "Channel" },
+    ];
+    const records: readonly PivotRecord[] = [
+      {
+        region: "North",
+        product: "A",
+        channel: "Online",
+        sales: numeric(10),
+      },
+      {
+        region: "North",
+        product: "B",
+        channel: "Retail",
+        sales: numeric(20),
+      },
+      {
+        region: "South",
+        product: "A",
+        channel: "Retail",
+        sales: numeric(30),
+      },
+      {
+        region: "West",
+        product: "C",
+        channel: "Online",
+        sales: numeric(40),
+      },
+    ];
+    const filters: PivotDefinition["filters"] = [
+      {
+        id: "online-only",
+        kind: "items",
+        fieldId: "channel",
+        mode: "include",
+        items: ["Online"],
+      },
+      {
+        id: "north-or-south",
+        kind: "axisItems",
+        fieldId: "region",
+        mode: "include",
+        items: ["North", "South"],
+      },
+    ];
+
+    const childItems = computePivotResult({
+      fields: noDataFields,
+      records,
+      definition: {
+        rowFieldIds: ["region", "product"],
+        columnFieldIds: [],
+        filters,
+        measures: [sumMeasure],
+        showItemsWithNoDataFieldIds: ["product"],
+      },
+    });
+
+    expect(childItems.includedRecordCount).toBe(1);
+    expect(childItems.rowTree.map((region) => ({
+      value: region.value,
+      recordCount: region.recordCount,
+      products: region.children.map((product) => ({
+        value: product.value,
+        recordCount: product.recordCount,
+      })),
+    }))).toEqual([{
+      value: "North",
+      recordCount: 1,
+      products: [
+        { value: "A", recordCount: 1 },
+        { value: "B", recordCount: 0 },
+      ],
+    }]);
+    expect(plainResultCells(childItems).filter(({ role }) => role === "value"))
+      .toEqual([
+        expect.objectContaining({ row: ["North", "A"], value: 10 }),
+        expect.objectContaining({
+          row: ["North", "B"],
+          value: null,
+          sourceRecordCount: 0,
+        }),
+      ]);
+
+    const parentAndChildItems = computePivotResult({
+      fields: noDataFields,
+      records,
+      definition: {
+        rowFieldIds: ["region", "product"],
+        columnFieldIds: [],
+        filters,
+        measures: [sumMeasure],
+        showItemsWithNoDataFieldIds: ["region", "product"],
+      },
+    });
+
+    expect(parentAndChildItems.rowTree.map((region) => ({
+      value: region.value,
+      products: region.children.map((product) => product.value),
+    }))).toEqual([
+      { value: "North", products: ["A", "B"] },
+      { value: "South", products: ["A"] },
+    ]);
+    expect(plainResultCells(parentAndChildItems).filter(
+      ({ role }) => role === "value",
+    )).toEqual([
+      expect.objectContaining({ row: ["North", "A"], value: 10 }),
+      expect.objectContaining({ row: ["North", "B"], value: null }),
+      expect.objectContaining({ row: ["South", "A"], value: null }),
+    ]);
+
+    const columnItems = computePivotResult({
+      fields: noDataFields,
+      records,
+      definition: {
+        rowFieldIds: ["region"],
+        columnFieldIds: ["product"],
+        filters: [filters[0]!],
+        measures: [sumMeasure],
+        showItemsWithNoDataFieldIds: ["product"],
+      },
+    });
+    expect(columnItems.columnTree.map((product) => product.value)).toEqual([
+      "A",
+      "B",
+      "C",
+    ]);
+    expect(plainResultCells(columnItems)).toEqual(expect.arrayContaining([
+      expect.objectContaining({
+        role: "value",
+        row: ["North"],
+        column: ["B"],
+        value: null,
+        sourceRecordCount: 0,
+      }),
+      expect.objectContaining({
+        role: "columnGrandTotal",
+        row: [],
+        column: ["B"],
+        value: null,
+        sourceRecordCount: 0,
+      }),
+    ]));
+
+    const sortedItems = computePivotResult({
+      fields: noDataFields,
+      records,
+      definition: {
+        rowFieldIds: ["region"],
+        columnFieldIds: [],
+        filters: [filters[0]!],
+        measures: [sumMeasure],
+        showItemsWithNoDataFieldIds: ["region"],
+        sort: [{
+          fieldId: "region",
+          direction: "descending",
+          by: { kind: "value", measureId: sumMeasure.id },
+        }],
+      },
+    });
+    expect(sortedItems.rowTree.map((region) => region.value)).toEqual([
+      "West",
+      "North",
+      "South",
+    ]);
+
+    const explicitlyValueFiltered = computePivotResult({
+      fields: noDataFields,
+      records,
+      definition: {
+        rowFieldIds: ["region"],
+        columnFieldIds: [],
+        filters: [
+          filters[0]!,
+          {
+            id: "sales-over-15",
+            kind: "value",
+            fieldId: "region",
+            measureId: sumMeasure.id,
+            operator: "greaterThan",
+            value: numeric(15),
+          },
+        ],
+        measures: [sumMeasure],
+        showItemsWithNoDataFieldIds: ["region"],
+      },
+    });
+    expect(explicitlyValueFiltered.rowTree.map((region) => region.value))
+      .toEqual(["West"]);
+  });
+
   it.each([
     ["equals", 40, undefined, ["South"], 40, 1],
     ["notEquals", 40, undefined, ["North", "East"], 110, 3],
@@ -1747,6 +1940,28 @@ describe("pivot aggregation kernel", () => {
       definition: {
         ...definition,
         repeatItemLabels: "sometimes" as unknown as boolean,
+      },
+    })).toThrowError(expect.objectContaining({
+      code: "invalidDefinition",
+    }));
+
+    expect(() => computePivotResult({
+      fields,
+      records: [],
+      definition: {
+        ...definition,
+        showItemsWithNoDataFieldIds: ["region", "region"],
+      },
+    })).toThrowError(expect.objectContaining({
+      code: "invalidDefinition",
+    }));
+
+    expect(() => computePivotResult({
+      fields,
+      records: [],
+      definition: {
+        ...definition,
+        showItemsWithNoDataFieldIds: ["sales"],
       },
     })).toThrowError(expect.objectContaining({
       code: "invalidDefinition",

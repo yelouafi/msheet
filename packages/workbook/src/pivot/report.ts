@@ -236,6 +236,13 @@ export function clonePivotDefinition(
     ...(definition.repeatItemLabels !== undefined
       ? { repeatItemLabels: definition.repeatItemLabels }
       : {}),
+    ...(definition.showItemsWithNoDataFieldIds
+      ? {
+          showItemsWithNoDataFieldIds: [
+            ...definition.showItemsWithNoDataFieldIds,
+          ],
+        }
+      : {}),
     ...(definition.style
       ? { style: { ...definition.style } }
       : {}),

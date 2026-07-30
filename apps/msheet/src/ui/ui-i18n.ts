@@ -168,6 +168,8 @@ export type UiMessageKey =
   | "pivotTable.subtotalsFor"
   | "pivotTable.subtotal.none"
   | "pivotTable.subtotal.automatic"
+  | "pivotTable.showItemsWithNoData"
+  | "pivotTable.showItemsWithNoDataFor"
   | "pivotTable.area.filters"
   | "pivotTable.area.columns"
   | "pivotTable.area.rows"
@@ -1081,6 +1083,8 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "pivotTable.subtotalsFor": "Subtotals for {{label}}",
     "pivotTable.subtotal.none": "No subtotals",
     "pivotTable.subtotal.automatic": "Automatic subtotals",
+    "pivotTable.showItemsWithNoData": "Show items with no data",
+    "pivotTable.showItemsWithNoDataFor": "Show items with no data for {{label}}",
     "pivotTable.area.filters": "Filters",
     "pivotTable.area.columns": "Columns",
     "pivotTable.area.rows": "Rows",
@@ -1991,6 +1995,8 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "pivotTable.subtotalsFor": "Sous-totaux pour {{label}}",
     "pivotTable.subtotal.none": "Aucun sous-total",
     "pivotTable.subtotal.automatic": "Sous-totaux automatiques",
+    "pivotTable.showItemsWithNoData": "Afficher les éléments sans données",
+    "pivotTable.showItemsWithNoDataFor": "Afficher les éléments sans données pour {{label}}",
     "pivotTable.area.filters": "Filtres",
     "pivotTable.area.columns": "Colonnes",
     "pivotTable.area.rows": "Lignes",

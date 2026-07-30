@@ -160,12 +160,41 @@ export function computePivotResult(input: ComputePivotResultInput): PivotResult 
   }
   const rowTreeBuilder = createAxisTreeBuilder();
   const columnTreeBuilder = createAxisTreeBuilder();
+  const showItemsWithNoDataFieldIds = new Set(
+    input.definition.showItemsWithNoDataFieldIds ?? [],
+  );
+  const sourceRowTreeBuilder = input.definition.rowFieldIds.some((fieldId) => (
+    showItemsWithNoDataFieldIds.has(fieldId)
+  ))
+    ? createAxisTreeBuilder()
+    : null;
+  const sourceColumnTreeBuilder = input.definition.columnFieldIds.some(
+    (fieldId) => showItemsWithNoDataFieldIds.has(fieldId),
+  )
+    ? createAxisTreeBuilder()
+    : null;
   const accumulators = new Map<string, PivotAccumulator>();
   const hasRowFields = input.definition.rowFieldIds.length > 0;
   const hasColumnFields = input.definition.columnFieldIds.length > 0;
   let includedRecordCount = 0;
 
   for (const record of input.records) {
+    if (sourceRowTreeBuilder) {
+      addRecordToAxisTree(
+        sourceRowTreeBuilder,
+        input.definition.rowFieldIds,
+        record,
+        numericBackend,
+      );
+    }
+    if (sourceColumnTreeBuilder) {
+      addRecordToAxisTree(
+        sourceColumnTreeBuilder,
+        input.definition.columnFieldIds,
+        record,
+        numericBackend,
+      );
+    }
     if (
       !recordMatchesFilters(
         record,
@@ -305,6 +334,35 @@ export function computePivotResult(input: ComputePivotResultInput): PivotResult 
       accumulators,
       numericBackend,
     );
+  }
+
+  if (showItemsWithNoDataFieldIds.size > 0) {
+    const postAggregateFilterFieldIds = new Set([
+      ...valueFilters.map((filter) => filter.fieldId),
+      ...rankFilters.map((filter) => filter.fieldId),
+    ]);
+    if (sourceRowTreeBuilder) {
+      mergePivotAxisItemsWithNoData(
+        rowTreeBuilder.roots,
+        sourceRowTreeBuilder.roots,
+        showItemsWithNoDataFieldIds,
+        postAggregateFilterFieldIds,
+        recordFilters,
+        numericBackend,
+        input.locale,
+      );
+    }
+    if (sourceColumnTreeBuilder) {
+      mergePivotAxisItemsWithNoData(
+        columnTreeBuilder.roots,
+        sourceColumnTreeBuilder.roots,
+        showItemsWithNoDataFieldIds,
+        postAggregateFilterFieldIds,
+        recordFilters,
+        numericBackend,
+        input.locale,
+      );
+    }
   }
 
   if (sortRuleByFieldId.size > 0) {
@@ -645,6 +703,22 @@ function validateDefinition(
     );
   }
 
+  const showItemsWithNoDataFieldIds =
+    definition.showItemsWithNoDataFieldIds ?? [];
+  if (
+    !Array.isArray(showItemsWithNoDataFieldIds)
+    || showItemsWithNoDataFieldIds.some((fieldId) => (
+      typeof fieldId !== "string" || fieldId.length === 0
+    ))
+    || new Set(showItemsWithNoDataFieldIds).size
+      !== showItemsWithNoDataFieldIds.length
+  ) {
+    throw new PivotComputationError(
+      "invalidDefinition",
+      "Pivot fields showing items with no data must have unique non-empty identities.",
+    );
+  }
+
   if (
     definition.style !== undefined
     && (
@@ -667,6 +741,14 @@ function validateDefinition(
     ...definition.rowFieldIds,
     ...definition.columnFieldIds,
   ]);
+  for (const fieldId of showItemsWithNoDataFieldIds) {
+    if (!axisFieldIdSet.has(fieldId)) {
+      throw new PivotComputationError(
+        "invalidDefinition",
+        `Pivot field "${fieldId}" showing items with no data is not placed on an axis.`,
+      );
+    }
+  }
   const subtotalFieldIds = new Set<string>();
   for (const rule of definition.subtotals ?? []) {
     if (!axisFieldIdSet.has(rule.fieldId)) {
@@ -1074,6 +1156,84 @@ function addRecordToAxisTree(
   }
 
   return path;
+}
+
+function mergePivotAxisItemsWithNoData(
+  targetNodes: MutablePivotMemberNode[],
+  sourceNodes: readonly MutablePivotMemberNode[],
+  showItemsWithNoDataFieldIds: ReadonlySet<PivotFieldId>,
+  postAggregateFilterFieldIds: ReadonlySet<PivotFieldId>,
+  recordFilters: readonly CompiledPivotFilter[],
+  numericBackend: NumericBackend,
+  locale?: string,
+): void {
+  const targetById = new Map(targetNodes.map((node) => [node.id, node]));
+  const orderedTargetNodes: MutablePivotMemberNode[] = [];
+  for (const sourceNode of sourceNodes) {
+    let targetNode = targetById.get(sourceNode.id);
+    if (!targetNode) {
+      if (
+        !showItemsWithNoDataFieldIds.has(sourceNode.fieldId)
+        || postAggregateFilterFieldIds.has(sourceNode.fieldId)
+        || !pivotMemberMatchesOwnRecordFilters(
+          sourceNode,
+          recordFilters,
+          numericBackend,
+          locale,
+        )
+      ) {
+        continue;
+      }
+      targetNode = {
+        id: sourceNode.id,
+        fieldId: sourceNode.fieldId,
+        value: sourceNode.value,
+        recordCount: 0,
+        children: [],
+        childByItemKey: new Map(),
+      };
+      targetNodes.push(targetNode);
+      targetById.set(targetNode.id, targetNode);
+    }
+    orderedTargetNodes.push(targetNode);
+    mergePivotAxisItemsWithNoData(
+      targetNode.children,
+      sourceNode.children,
+      showItemsWithNoDataFieldIds,
+      postAggregateFilterFieldIds,
+      recordFilters,
+      numericBackend,
+      locale,
+    );
+  }
+  const orderedIds = new Set(orderedTargetNodes.map((node) => node.id));
+  orderedTargetNodes.push(
+    ...targetNodes.filter((node) => !orderedIds.has(node.id)),
+  );
+  targetNodes.splice(0, targetNodes.length, ...orderedTargetNodes);
+}
+
+function pivotMemberMatchesOwnRecordFilters(
+  member: Pick<MutablePivotMemberNode, "fieldId" | "value">,
+  filters: readonly CompiledPivotFilter[],
+  numericBackend: NumericBackend,
+  locale?: string,
+): boolean {
+  return filters.every((filter) => {
+    if (filter.fieldId !== member.fieldId) return true;
+    if (filter.kind === "label") {
+      return matchesPivotLabelFilter(
+        createPivotLabelText(member.value, numericBackend),
+        filter.operator,
+        filter.value,
+        locale,
+      );
+    }
+    const matches = filter.itemKeys.has(
+      createPivotItemKey(member.value, numericBackend),
+    );
+    return filter.mode === "include" ? matches : !matches;
+  });
 }
 
 function createPivotItemKey(value: CellValue, numericBackend: NumericBackend): string {

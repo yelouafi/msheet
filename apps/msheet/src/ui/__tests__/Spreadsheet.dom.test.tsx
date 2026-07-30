@@ -2782,6 +2782,100 @@ describe("Spreadsheet DOM interactions", () => {
     });
   });
 
+  it("shows filtered-out PivotTable items as blank rows from the field panel", async () => {
+    const user = userEvent.setup();
+    resetSpreadsheetStore({
+      persistence: null,
+      rows: 20,
+      cols: 10,
+      displayLanguage: "en",
+    });
+    mockGridLayout();
+    const { container } = render(<Spreadsheet />);
+    let pivotTableId = "";
+    let destinationSheetId = "";
+
+    act(() => {
+      [
+        ["Region", "Channel", "Sales"],
+        ["East", "Online", "10"],
+        ["West", "Retail", "20"],
+        ["North", "Online", "30"],
+      ].forEach((row, rowIndex) => {
+        row.forEach((value, colIndex) => {
+          setCellInput(rowIndex, colIndex, value);
+        });
+      });
+      setSelection({ row: 0, col: 0 }, { row: 3, col: 2 });
+      const session = getSpreadsheetSessionRuntimeBinding().session;
+      const created = session.pivotTables.createFromSelection();
+      if (!created.ok) throw new Error("Expected PivotTable creation");
+      pivotTableId = created.pivotTable.id;
+      destinationSheetId = created.pivotTable.sheetId;
+      const updated = getSpreadsheetRuntime().engine.updatePivotTableDefinition(
+        pivotTableId,
+        {
+          ...created.pivotTable.definition,
+          rowFieldIds: ["pivot-source-1:field:1"],
+          filters: [{
+            id: `${pivotTableId}:filter:1`,
+            kind: "items",
+            fieldId: "pivot-source-1:field:2",
+            mode: "include",
+            items: ["Online"],
+          }],
+        },
+      );
+      if (!updated.ok) throw new Error("Expected PivotTable filter update");
+    });
+
+    const fieldList = await within(container).findByRole("complementary", {
+      name: "PivotTable fields",
+    });
+    const showItems = within(fieldList).getByRole("checkbox", {
+      name: "Show items with no data for Region",
+    }) as HTMLInputElement;
+    expect(showItems.checked).toBe(false);
+    expect(
+      unwrapCellValue(getCellData(destinationSheetId, 2, 0)?.value ?? null),
+    ).toBe("North");
+
+    await user.click(showItems);
+    await waitFor(() => {
+      expect(showItems.checked).toBe(true);
+      expect(
+        getSpreadsheetRuntime()
+          .engine.getPivotTable(pivotTableId)
+          ?.definition.showItemsWithNoDataFieldIds,
+      ).toEqual(["pivot-source-1:field:1"]);
+      expect(
+        unwrapCellValue(getCellData(destinationSheetId, 2, 0)?.value ?? null),
+      ).toBe("West");
+      expect(
+        unwrapCellValue(getCellData(destinationSheetId, 2, 1)?.value ?? null),
+      ).toBeNull();
+      expect(
+        unwrapCellValue(getCellData(destinationSheetId, 4, 1)?.value ?? null),
+      ).toBe(40);
+    });
+
+    act(() => undo());
+    await waitFor(() => {
+      expect(showItems.checked).toBe(false);
+      expect(
+        unwrapCellValue(getCellData(destinationSheetId, 2, 0)?.value ?? null),
+      ).toBe("North");
+    });
+
+    act(() => redo());
+    await waitFor(() => {
+      expect(showItems.checked).toBe(true);
+      expect(
+        unwrapCellValue(getCellData(destinationSheetId, 2, 0)?.value ?? null),
+      ).toBe("West");
+    });
+  });
+
   it("creates on an existing worksheet and moves the PivotTable through its action menu", async () => {
     const user = userEvent.setup();
     resetSpreadsheetStore({
