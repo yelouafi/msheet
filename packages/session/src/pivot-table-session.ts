@@ -530,6 +530,16 @@ export type SpreadsheetPivotTableCommandResult =
       error?: PivotRefreshError;
     };
 
+type PreparedPivotTableDefinitionCommand =
+  | {
+      status: "complete";
+      result: SpreadsheetPivotTableCommandResult;
+    }
+  | {
+      status: "ready";
+      definition: PivotDefinition;
+    };
+
 export type SpreadsheetPivotTableFieldCommand =
   | {
       kind: "addPivotTableField";
@@ -1035,14 +1045,19 @@ export class PivotTableSessionFacet implements SpreadsheetPivotTableSessionApi {
       return { ok: false, code: "invalidCommand" };
     }
 
-    return this.computations.enqueue(command.pivotTableId, async () => {
-      if (command.kind !== "refreshPivotTable") {
-        return this.dispatchCommand(command);
-      }
-      const pivotTable = this.context.engine.getPivotTable(
-        command.pivotTableId,
-      );
-      if (!pivotTable) return { ok: false, code: "missingPivotTable" };
+    return this.computations.enqueue(
+      command.pivotTableId,
+      () => this.dispatchCommandAsyncNow(command),
+    );
+  }
+
+  private async dispatchCommandAsyncNow(
+    command: SpreadsheetPivotTableCommand,
+  ): Promise<SpreadsheetPivotTableCommandResult> {
+    const pivotTable = this.context.engine.getPivotTable(command.pivotTableId);
+    if (!pivotTable) return { ok: false, code: "missingPivotTable" };
+
+    if (command.kind === "refreshPivotTable") {
       const refreshed = await this.computations.run(
         pivotTable.id,
         () => this.context.engine.refreshPivotTableAsync(pivotTable.id),
@@ -1065,7 +1080,44 @@ export class PivotTableSessionFacet implements SpreadsheetPivotTableSessionApi {
             code: "refreshFailed",
             error: refreshed.error,
           };
-    });
+    }
+
+    const prepared = this.prepareDefinitionCommand(command, pivotTable);
+    if (prepared) {
+      if (prepared.status === "complete") return prepared.result;
+      return this.context.withDocumentHistoryResultAsync(
+        async (): Promise<SpreadsheetPivotTableCommandResult> => {
+          const updated = await this.computations.run(
+            pivotTable.id,
+            () => this.context.engine.updatePivotTableDefinitionAsync(
+              pivotTable.id,
+              prepared.definition,
+            ),
+          );
+          if (isDiscardedPivotComputation(updated)) {
+            return {
+              ok: true,
+              changed: false,
+              pivotTableId: pivotTable.id,
+            };
+          }
+          return updated.ok
+            ? {
+                ok: true,
+                changed: true,
+                pivotTableId: pivotTable.id,
+              }
+            : {
+                ok: false,
+                code: "updateFailed",
+                error: updated.error,
+              };
+        },
+        (result) => result.ok && result.changed,
+      );
+    }
+
+    return this.dispatchCommand(command);
   }
 
   dispatchCommand(command: unknown): SpreadsheetPivotTableCommandResult {
@@ -1076,212 +1128,14 @@ export class PivotTableSessionFacet implements SpreadsheetPivotTableSessionApi {
     const pivotTable = this.context.engine.getPivotTable(command.pivotTableId);
     if (!pivotTable) return { ok: false, code: "missingPivotTable" };
 
-    if (command.kind === "setPivotTableGrandTotalMode") {
-      const currentMode = pivotTable.definition.grandTotalMode
-        ?? DEFAULT_PIVOT_GRAND_TOTAL_MODE;
-      if (currentMode === command.mode) {
-        return {
-          ok: true,
-          changed: false,
-          pivotTableId: pivotTable.id,
-        };
-      }
+    const prepared = this.prepareDefinitionCommand(command, pivotTable);
+    if (prepared) {
+      if (prepared.status === "complete") return prepared.result;
       return this.context.withDocumentHistoryResult(
         (): SpreadsheetPivotTableCommandResult => {
           const updated = this.context.engine.updatePivotTableDefinition(
             pivotTable.id,
-            {
-              ...pivotTable.definition,
-              grandTotalMode: command.mode,
-            },
-          );
-          return updated.ok
-            ? {
-                ok: true,
-                changed: true,
-                pivotTableId: pivotTable.id,
-              }
-            : {
-                ok: false,
-                code: "updateFailed",
-                error: updated.error,
-              };
-        },
-        (result) => result.ok && result.changed,
-      );
-    }
-
-    if (command.kind === "setPivotTableReportLayout") {
-      const currentLayout = pivotTable.definition.reportLayout
-        ?? DEFAULT_PIVOT_REPORT_LAYOUT;
-      if (currentLayout === command.layout) {
-        return {
-          ok: true,
-          changed: false,
-          pivotTableId: pivotTable.id,
-        };
-      }
-      return this.context.withDocumentHistoryResult(
-        (): SpreadsheetPivotTableCommandResult => {
-          const updated = this.context.engine.updatePivotTableDefinition(
-            pivotTable.id,
-            {
-              ...pivotTable.definition,
-              reportLayout: command.layout,
-            },
-          );
-          return updated.ok
-            ? {
-                ok: true,
-                changed: true,
-                pivotTableId: pivotTable.id,
-              }
-            : {
-                ok: false,
-                code: "updateFailed",
-                error: updated.error,
-              };
-        },
-        (result) => result.ok && result.changed,
-      );
-    }
-
-    if (command.kind === "setPivotTableRepeatItemLabels") {
-      const currentValue = pivotTable.definition.repeatItemLabels
-        ?? DEFAULT_PIVOT_REPEAT_ITEM_LABELS;
-      if (currentValue === command.repeat) {
-        return {
-          ok: true,
-          changed: false,
-          pivotTableId: pivotTable.id,
-        };
-      }
-      return this.context.withDocumentHistoryResult(
-        (): SpreadsheetPivotTableCommandResult => {
-          const updated = this.context.engine.updatePivotTableDefinition(
-            pivotTable.id,
-            {
-              ...pivotTable.definition,
-              repeatItemLabels: command.repeat,
-            },
-          );
-          return updated.ok
-            ? {
-                ok: true,
-                changed: true,
-                pivotTableId: pivotTable.id,
-              }
-            : {
-                ok: false,
-                code: "updateFailed",
-                error: updated.error,
-              };
-        },
-        (result) => result.ok && result.changed,
-      );
-    }
-
-    if (
-      command.kind === "setPivotTableStyle"
-      || command.kind === "setPivotTableStyleOption"
-    ) {
-      const currentStyle = normalizePivotStyleOptions(
-        pivotTable.definition.style,
-      );
-      const nextStyle: PivotStyleOptions = command.kind === "setPivotTableStyle"
-        ? {
-            ...currentStyle,
-            styleId: command.styleId,
-          }
-        : {
-            ...currentStyle,
-            [command.option]: command.value,
-          };
-      if (
-        currentStyle.styleId === nextStyle.styleId
-        && currentStyle.showRowHeaders === nextStyle.showRowHeaders
-        && currentStyle.showColumnHeaders === nextStyle.showColumnHeaders
-        && currentStyle.bandedRows === nextStyle.bandedRows
-        && currentStyle.bandedColumns === nextStyle.bandedColumns
-      ) {
-        return {
-          ok: true,
-          changed: false,
-          pivotTableId: pivotTable.id,
-        };
-      }
-      return this.context.withDocumentHistoryResult(
-        (): SpreadsheetPivotTableCommandResult => {
-          const updated = this.context.engine.updatePivotTableDefinition(
-            pivotTable.id,
-            {
-              ...pivotTable.definition,
-              style: nextStyle,
-            },
-          );
-          return updated.ok
-            ? {
-                ok: true,
-                changed: true,
-                pivotTableId: pivotTable.id,
-              }
-            : {
-                ok: false,
-                code: "updateFailed",
-                error: updated.error,
-              };
-        },
-        (result) => result.ok && result.changed,
-      );
-    }
-
-    if (
-      command.kind === "setPivotTableRowMemberExpanded"
-      || command.kind === "setPivotTableColumnMemberExpanded"
-    ) {
-      const isRowAxis = command.kind === "setPivotTableRowMemberExpanded";
-      const result = this.context.engine
-        .getPivotTableResultState(pivotTable.id)?.result;
-      const member = result
-        ? findPivotMemberNode(
-            isRowAxis ? result.rowTree : result.columnTree,
-            command.memberId,
-          )
-        : null;
-      if (!member || member.children.length === 0) {
-        return { ok: false, code: "missingMember" };
-      }
-      const collapsedMemberIds = new Set(
-        isRowAxis
-          ? pivotTable.definition.collapsedRowMemberIds ?? []
-          : pivotTable.definition.collapsedColumnMemberIds ?? [],
-      );
-      const isExpanded = !collapsedMemberIds.has(command.memberId);
-      if (isExpanded === command.expanded) {
-        return {
-          ok: true,
-          changed: false,
-          pivotTableId: pivotTable.id,
-        };
-      }
-      if (command.expanded) {
-        collapsedMemberIds.delete(command.memberId);
-      } else {
-        collapsedMemberIds.add(command.memberId);
-      }
-      return this.context.withDocumentHistoryResult(
-        (): SpreadsheetPivotTableCommandResult => {
-          const updated = this.context.engine.updatePivotTableDefinition(
-            pivotTable.id,
-            isRowAxis
-              ? {
-                  ...pivotTable.definition,
-                  collapsedRowMemberIds: [...collapsedMemberIds],
-                }
-              : {
-                  ...pivotTable.definition,
-                  collapsedColumnMemberIds: [...collapsedMemberIds],
-                },
+            prepared.definition,
           );
           return updated.ok
             ? {
@@ -1426,6 +1280,130 @@ export class PivotTableSessionFacet implements SpreadsheetPivotTableSessionApi {
       },
       (result) => result.ok,
     );
+  }
+
+  private prepareDefinitionCommand(
+    command: SpreadsheetPivotTableCommand,
+    pivotTable: SpreadsheetPivotTable,
+  ): PreparedPivotTableDefinitionCommand | null {
+    if (command.kind === "setPivotTableGrandTotalMode") {
+      const currentMode = pivotTable.definition.grandTotalMode
+        ?? DEFAULT_PIVOT_GRAND_TOTAL_MODE;
+      return currentMode === command.mode
+        ? completePivotTableCommand(pivotTable.id)
+        : {
+            status: "ready",
+            definition: {
+              ...pivotTable.definition,
+              grandTotalMode: command.mode,
+            },
+          };
+    }
+
+    if (command.kind === "setPivotTableReportLayout") {
+      const currentLayout = pivotTable.definition.reportLayout
+        ?? DEFAULT_PIVOT_REPORT_LAYOUT;
+      return currentLayout === command.layout
+        ? completePivotTableCommand(pivotTable.id)
+        : {
+            status: "ready",
+            definition: {
+              ...pivotTable.definition,
+              reportLayout: command.layout,
+            },
+          };
+    }
+
+    if (command.kind === "setPivotTableRepeatItemLabels") {
+      const currentValue = pivotTable.definition.repeatItemLabels
+        ?? DEFAULT_PIVOT_REPEAT_ITEM_LABELS;
+      return currentValue === command.repeat
+        ? completePivotTableCommand(pivotTable.id)
+        : {
+            status: "ready",
+            definition: {
+              ...pivotTable.definition,
+              repeatItemLabels: command.repeat,
+            },
+          };
+    }
+
+    if (
+      command.kind === "setPivotTableStyle"
+      || command.kind === "setPivotTableStyleOption"
+    ) {
+      const currentStyle = normalizePivotStyleOptions(
+        pivotTable.definition.style,
+      );
+      const nextStyle: PivotStyleOptions = command.kind === "setPivotTableStyle"
+        ? {
+            ...currentStyle,
+            styleId: command.styleId,
+          }
+        : {
+            ...currentStyle,
+            [command.option]: command.value,
+          };
+      if (arePivotStylesEqual(currentStyle, nextStyle)) {
+        return completePivotTableCommand(pivotTable.id);
+      }
+      return {
+        status: "ready",
+        definition: {
+          ...pivotTable.definition,
+          style: nextStyle,
+        },
+      };
+    }
+
+    if (
+      command.kind === "setPivotTableRowMemberExpanded"
+      || command.kind === "setPivotTableColumnMemberExpanded"
+    ) {
+      const isRowAxis = command.kind === "setPivotTableRowMemberExpanded";
+      const result = this.context.engine
+        .getPivotTableResultState(pivotTable.id)?.result;
+      const member = result
+        ? findPivotMemberNode(
+            isRowAxis ? result.rowTree : result.columnTree,
+            command.memberId,
+          )
+        : null;
+      if (!member || member.children.length === 0) {
+        return {
+          status: "complete",
+          result: { ok: false, code: "missingMember" },
+        };
+      }
+      const collapsedMemberIds = new Set(
+        isRowAxis
+          ? pivotTable.definition.collapsedRowMemberIds ?? []
+          : pivotTable.definition.collapsedColumnMemberIds ?? [],
+      );
+      const isExpanded = !collapsedMemberIds.has(command.memberId);
+      if (isExpanded === command.expanded) {
+        return completePivotTableCommand(pivotTable.id);
+      }
+      if (command.expanded) {
+        collapsedMemberIds.delete(command.memberId);
+      } else {
+        collapsedMemberIds.add(command.memberId);
+      }
+      return {
+        status: "ready",
+        definition: isRowAxis
+          ? {
+              ...pivotTable.definition,
+              collapsedRowMemberIds: [...collapsedMemberIds],
+            }
+          : {
+              ...pivotTable.definition,
+              collapsedColumnMemberIds: [...collapsedMemberIds],
+            },
+      };
+    }
+
+    return null;
   }
 
   dispatchFieldCommand(command: unknown): SpreadsheetPivotTableFieldCommandResult {
@@ -1973,6 +1951,30 @@ function isDiscardedPivotComputation(
     result.error.code === "computationCanceled"
     || result.error.code === "staleComputation"
   );
+}
+
+function completePivotTableCommand(
+  pivotTableId: string,
+): PreparedPivotTableDefinitionCommand {
+  return {
+    status: "complete",
+    result: {
+      ok: true,
+      changed: false,
+      pivotTableId,
+    },
+  };
+}
+
+function arePivotStylesEqual(
+  left: PivotStyleOptions,
+  right: PivotStyleOptions,
+): boolean {
+  return left.styleId === right.styleId
+    && left.showRowHeaders === right.showRowHeaders
+    && left.showColumnHeaders === right.showColumnHeaders
+    && left.bandedRows === right.bandedRows
+    && left.bandedColumns === right.bandedColumns;
 }
 
 export function isSpreadsheetCreatePivotTableCommand(

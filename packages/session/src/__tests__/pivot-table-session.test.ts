@@ -1864,6 +1864,152 @@ describe("PivotTableSessionFacet", () => {
     expect(session.pivotTables.getFieldListReadModel()?.isComputing).toBe(false);
   });
 
+  it("runs every presentation definition command through the queued worker path", async () => {
+    const deferred = createDeferredPivotExecutor();
+    ({ engine, session } = createHarness(20, 10, deferred.executor));
+    sourceSheetId = session.getState().activeSheetId;
+    setSalesSource(engine, sourceSheetId);
+    session.selection.setRange({ row: 0, col: 0 }, { row: 2, col: 2 });
+    const created = session.pivotTables.createFromSelection();
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+
+    const pivotTableId = created.pivotTable.id;
+    const historyLength = session.getState().undoStack.length;
+    const commands = [
+      {
+        kind: "setPivotTableGrandTotalMode",
+        pivotTableId,
+        mode: "off",
+      },
+      {
+        kind: "setPivotTableReportLayout",
+        pivotTableId,
+        layout: "compact",
+      },
+      {
+        kind: "setPivotTableRepeatItemLabels",
+        pivotTableId,
+        repeat: false,
+      },
+      {
+        kind: "setPivotTableStyle",
+        pivotTableId,
+        styleId: "mediumGreen",
+      },
+      {
+        kind: "setPivotTableStyleOption",
+        pivotTableId,
+        option: "bandedColumns",
+        value: true,
+      },
+    ] as const;
+    const results = commands.map((command) =>
+      session.pivotTables.dispatchCommandAsync(command)
+    );
+
+    expect(deferred.executions).toHaveLength(1);
+    expect(
+      engine.getPivotTable(pivotTableId)?.definition.grandTotalMode,
+    ).toBe("rowsAndColumns");
+
+    for (let index = 0; index < commands.length; index += 1) {
+      const execution = deferred.executions[index]!;
+      expect(execution.input.definition).toMatchObject({
+        grandTotalMode: "off",
+        ...(index >= 1 ? { reportLayout: "compact" } : {}),
+        ...(index >= 2 ? { repeatItemLabels: false } : {}),
+        ...(index >= 3
+          ? { style: { styleId: "mediumGreen" } }
+          : {}),
+        ...(index >= 4
+          ? { style: { styleId: "mediumGreen", bandedColumns: true } }
+          : {}),
+      });
+      execution.resolve(computePivotResult(execution.input));
+      await expect(results[index]).resolves.toMatchObject({
+        ok: true,
+        changed: true,
+      });
+      if (index < commands.length - 1) {
+        await vi.waitFor(() => {
+          expect(deferred.executions).toHaveLength(index + 2);
+        });
+      }
+    }
+
+    expect(engine.getPivotTable(pivotTableId)?.definition).toMatchObject({
+      grandTotalMode: "off",
+      reportLayout: "compact",
+      repeatItemLabels: false,
+      style: {
+        styleId: "mediumGreen",
+        bandedColumns: true,
+      },
+    });
+    expect(session.getState().undoStack)
+      .toHaveLength(historyLength + commands.length);
+
+    session.undo();
+    expect(
+      engine.getPivotTable(pivotTableId)?.definition.style?.bandedColumns,
+    ).toBe(false);
+  });
+
+  it("collapses hierarchy members through an atomic worker-backed definition update", async () => {
+    const deferred = createDeferredPivotExecutor();
+    ({ engine, session } = createHarness(20, 10, deferred.executor));
+    sourceSheetId = session.getState().activeSheetId;
+    [
+      ["Region", "City", "Sales"],
+      ["East", "Boston", "20"],
+      ["East", "Cambridge", "10"],
+      ["West", "Miami", "30"],
+    ].forEach((row, rowIndex) => {
+      row.forEach((value, colIndex) => {
+        engine.setCellInput(sourceSheetId, rowIndex, colIndex, value);
+      });
+    });
+    session.selection.setRange({ row: 0, col: 0 }, { row: 3, col: 2 });
+    const created = session.pivotTables.createFromSelection();
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+
+    const pivotTableId = created.pivotTable.id;
+    const eastMemberId = engine
+      .getPivotTableResultState(pivotTableId)?.result?.rowTree[0]?.id;
+    if (!eastMemberId) throw new Error("Expected nested East row member.");
+    const historyLength = session.getState().undoStack.length;
+    const result = session.pivotTables.dispatchCommandAsync({
+      kind: "setPivotTableRowMemberExpanded",
+      pivotTableId,
+      memberId: eastMemberId,
+      expanded: false,
+    });
+
+    const execution = deferred.executions[0]!;
+    expect(execution.input.definition.collapsedRowMemberIds)
+      .toEqual([eastMemberId]);
+    expect(
+      engine.getPivotTable(pivotTableId)?.definition.collapsedRowMemberIds,
+    ).toEqual([]);
+
+    execution.resolve(computePivotResult(execution.input));
+    await expect(result).resolves.toMatchObject({
+      ok: true,
+      changed: true,
+    });
+    expect(
+      engine.getPivotTable(pivotTableId)?.definition.collapsedRowMemberIds,
+    ).toEqual([eastMemberId]);
+    expect(session.getState().undoStack).toHaveLength(historyLength + 1);
+
+    session.undo();
+    expect(
+      engine.getPivotTable(pivotTableId)?.definition.collapsedRowMemberIds,
+    ).toEqual([]);
+  });
+
   it("retains the previous report when a contextual refresh fails", () => {
     engine.setCellInput(sourceSheetId, 2, 0, "East");
     const created = session.pivotTables.createFromSelection();

@@ -827,6 +827,14 @@ Implemented in Slice 4B.1 on 2026-07-30:
 - Added workbook stale/cancel/transport tests, session atomic-history/queue/cancel tests, app executor tests proving non-blocking completion and termination, and real-browser coverage through all 12 PivotTable Bun.WebView journeys.
 - Re-ran the deterministic complex benchmark after the worker boundary: direct computation averaged about 244 ms under the 650 ms ceiling, while the synchronous end-to-end baseline remained about 456 ms.
 
+Implemented in Slice 4B.2 on 2026-07-30:
+
+- Routed every existing PivotTable definition change through the queued asynchronous computation path in browser hosts, including totals, report layout, repeated labels, style options, and row or column expansion state in addition to field commands.
+- Reused one session-owned definition-command preparer for synchronous headless callers and asynchronous browser callers, keeping validation, no-op detection, and definition transformations identical across hosts.
+- Kept source changes, placement moves, and deletion on the workbook host because they mutate document ownership rather than the PivotTable calculation definition.
+- Preserved per-PivotTable command ordering, stale-result rejection, cancellation, atomic publication, and one undo entry per successful setting change.
+- Added focused session coverage proving cumulative queued rebasing across the presentation commands and atomic worker-backed hierarchy collapse.
+
 Deliverables:
 
 - Date grouping by year, quarter, month, day, and supported combinations.
