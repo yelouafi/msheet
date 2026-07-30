@@ -1,5 +1,6 @@
 import {
   isNumericValue,
+  numberBackend,
   numericToApproxNumber,
 } from "@msheet/core/numeric";
 import { ErrorType } from "@msheet/core/errors";
@@ -143,6 +144,25 @@ describe("durable PivotTable lifecycle", () => {
     expect(clone.dateGroupings?.[0]).not.toBe(definition.dateGroupings?.[0]);
     expect(clone.dateGroupings?.[0]?.levels)
       .not.toBe(definition.dateGroupings?.[0]?.levels);
+  });
+
+  it("clones numeric-grouping rules without sharing durable references", () => {
+    const definition: PivotDefinition = {
+      ...salesDefinition(),
+      numericGroupings: [{
+        fieldId: regionFieldId,
+        start: numberBackend.fromNumber(0),
+        end: numberBackend.fromNumber(100),
+        step: numberBackend.fromNumber(10),
+      }],
+    };
+    const clone = clonePivotDefinition(definition);
+
+    expect(clone.numericGroupings).toEqual(definition.numericGroupings);
+    expect(clone.numericGroupings).not.toBe(definition.numericGroupings);
+    expect(clone.numericGroupings[0]).not.toBe(definition.numericGroupings?.[0]);
+    expect(clone.numericGroupings[0]?.start)
+      .not.toBe(definition.numericGroupings?.[0]?.start);
   });
 
   it("creates a durable report and refreshes its result and revisions atomically", () => {
@@ -1242,7 +1262,7 @@ describe("durable PivotTable lifecycle", () => {
       anchor: { row: 5, col: 0 },
       resultRevision: 2,
       definition: {
-        schemaVersion: 3,
+        schemaVersion: 4,
         grandTotalMode: "rowsAndColumns",
         reportLayout: "tabular",
         repeatItemLabels: true,

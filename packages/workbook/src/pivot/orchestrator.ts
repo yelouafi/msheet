@@ -22,6 +22,7 @@ import {
   computePivotTabularLayout,
   createPivotGeneratedRegion,
   materializePivotDateGroupings,
+  materializePivotNumericGroupings,
   normalizePivotStyleOptions,
   PivotComputationError,
   PivotComputationCanceledError,
@@ -1278,11 +1279,16 @@ export class PivotTableOrchestrator {
     definition: PivotDefinition,
     destination: PivotTableDestination,
   ): PreparedPivotArtifactComputation {
-    const grouped = materializePivotDateGroupings(
+    const dateGrouped = materializePivotDateGroupings(
       resolvedSource,
       definition,
       this.host.numericBackend,
       this.host.getLocale(),
+    );
+    const grouped = materializePivotNumericGroupings(
+      dateGrouped,
+      dateGrouped.definition,
+      this.host.numericBackend,
     );
     return {
       definition: grouped.definition,
@@ -1301,6 +1307,16 @@ export class PivotTableOrchestrator {
         ...field,
         ...(field.dateGrouping
           ? { dateGrouping: { ...field.dateGrouping } }
+          : {}),
+        ...(field.numericGrouping
+          ? {
+              numericGrouping: {
+                sourceFieldId: field.numericGrouping.sourceFieldId,
+                start: { ...field.numericGrouping.start },
+                end: { ...field.numericGrouping.end },
+                step: { ...field.numericGrouping.step },
+              },
+            }
           : {}),
       })),
       sourceMembers: createPivotSourceMembers(

@@ -918,6 +918,15 @@ Implemented in Slice 4D.9 on 2026-07-30:
 - Preserved Excel-style competition ranks for ties, blank nonnumeric peers, blank totals outside the Base field, and one-sort-per-series caching.
 - Added workbook, session, DOM, production-build, boundary, and Worker-backed Bun.WebView coverage.
 
+Implemented in Slice 4E on 2026-07-30:
+
+- Added durable numeric interval grouping for number fields placed in Rows or Columns, configured with explicit Starting at, Ending at, and By values.
+- Materialized one stable derived interval field before aggregation, using lower-inclusive buckets, an end-inclusive final bucket, and explicit underflow and overflow members.
+- Preserved numeric interval order independently of labels, remapped axis features to the derived field, and rebuilt groups deterministically across refresh and Worker transport.
+- Added a session-owned grouping read model and validated atomic commands with no-op suppression, stale-axis pruning, undo/redo, persistence schema version 4, and grouping removal.
+- Added an Excel-style accessible grouping dialog with shared modal focus containment, localized controls, inline validation, active summaries, and clear-grouping behavior.
+- Added workbook, session, DOM, production-build, boundary, and Worker-backed Bun.WebView coverage with visible grouped output.
+
 Deliverables:
 
 - Date grouping by year, quarter, month, day, and supported combinations.

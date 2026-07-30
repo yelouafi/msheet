@@ -3936,6 +3936,119 @@ describe("PivotTableSessionFacet", () => {
     ).toEqual(["2026/01/01", "2026/01/02"]);
   });
 
+  it("groups numeric axes into durable intervals with validation and undo", () => {
+    [
+      ["Amount", "Sales"],
+      ["-5", "10"],
+      ["0", "20"],
+      ["9.5", "30"],
+      ["10", "40"],
+      ["19.99", "50"],
+      ["20", "60"],
+      ["30", "70"],
+      ["35", "80"],
+    ].forEach((row, rowIndex) => {
+      row.forEach((value, colIndex) => {
+        engine.setCellInput(sourceSheetId, rowIndex, colIndex, value);
+      });
+    });
+    session.selection.setRange({ row: 0, col: 0 }, { row: 8, col: 1 });
+
+    const created = session.pivotTables.createFromSelection();
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+
+    let model = session.pivotTables.getFieldListReadModel()!;
+    const amountField = model.fields.find((field) => field.name === "Amount")!;
+    const addToRows = amountField.addCommands.find(
+      (option) => option.area === "rows",
+    )!.command;
+    expect(session.pivotTables.dispatchFieldCommand(addToRows))
+      .toMatchObject({ ok: true, changed: true });
+
+    model = session.pivotTables.getFieldListReadModel()!;
+    let amountRow = model.areas.rows.find(
+      (item) => item.fieldId === amountField.id,
+    )!;
+    expect(amountRow.numericGrouping).toMatchObject({
+      isActive: false,
+      start: "-5",
+      end: "35",
+      step: "5",
+    });
+
+    expect(session.pivotTables.dispatchFieldCommand({
+      ...amountRow.numericGrouping!.applyCommand,
+      start: "0",
+      end: "30",
+      step: "10",
+    })).toMatchObject({ ok: true, changed: true });
+    expect(
+      engine.getPivotTable(created.pivotTable.id)?.definition.numericGroupings,
+    ).toEqual([{
+      fieldId: amountField.id,
+      start: { kind: "number", value: 0 },
+      end: { kind: "number", value: 30 },
+      step: { kind: "number", value: 10 },
+    }]);
+
+    const resultState = engine.getPivotTableResultState(created.pivotTable.id)!;
+    expect(
+      resultState.sourceFields?.[resultState.sourceFields.length - 1],
+    ).toMatchObject({
+      name: "Amount Groups",
+      numericGrouping: {
+        sourceFieldId: amountField.id,
+      },
+    });
+    expect(resultState.result?.rowTree.map((group) => group.value)).toEqual([
+      "<0",
+      "0–<10",
+      "10–<20",
+      "20–30",
+      ">30",
+    ]);
+
+    model = session.pivotTables.getFieldListReadModel()!;
+    amountRow = model.areas.rows.find(
+      (item) => item.fieldId === amountField.id,
+    )!;
+    expect(amountRow.numericGrouping).toMatchObject({
+      isActive: true,
+      start: "0",
+      end: "30",
+      step: "10",
+    });
+    expect(amountRow.sortOptions).toBeUndefined();
+
+    expect(session.pivotTables.dispatchFieldCommand({
+      ...amountRow.numericGrouping!.applyCommand,
+      start: "30",
+      end: "0",
+      step: "10",
+    })).toEqual({ ok: false, code: "invalidNumericGrouping" });
+
+    session.undo();
+    expect(
+      engine.getPivotTable(created.pivotTable.id)?.definition.numericGroupings,
+    ).toEqual([]);
+    session.redo();
+    expect(
+      engine.getPivotTable(created.pivotTable.id)?.definition.numericGroupings,
+    ).toHaveLength(1);
+
+    model = session.pivotTables.getFieldListReadModel()!;
+    amountRow = model.areas.rows.find(
+      (item) => item.fieldId === amountField.id,
+    )!;
+    expect(session.pivotTables.dispatchFieldCommand(
+      amountRow.numericGrouping!.clearCommand,
+    )).toMatchObject({ ok: true, changed: true });
+    expect(
+      engine.getPivotTable(created.pivotTable.id)?.definition.numericGroupings,
+    ).toEqual([]);
+  });
+
   it("groups date axes into durable calendar hierarchies with undo and redo", () => {
     [
       ["Date", "Sales"],

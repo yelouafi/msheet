@@ -182,6 +182,15 @@ export type UiMessageKey =
   | "pivotTable.dateGrouping.yearsQuartersMonths"
   | "pivotTable.dateGrouping.yearsMonthsDays"
   | "pivotTable.dateGrouping.yearsQuartersMonthsDays"
+  | "pivotTable.numericGroupingFor"
+  | "pivotTable.numericGrouping.open"
+  | "pivotTable.numericGrouping.active"
+  | "pivotTable.numericGroupingTitle"
+  | "pivotTable.numericGroupingDescription"
+  | "pivotTable.numericGrouping.start"
+  | "pivotTable.numericGrouping.end"
+  | "pivotTable.numericGrouping.step"
+  | "pivotTable.numericGrouping.clear"
   | "pivotTable.area.filters"
   | "pivotTable.area.columns"
   | "pivotTable.area.rows"
@@ -323,6 +332,7 @@ export type UiMessageKey =
   | "pivotTable.error.invalidRankFilter"
   | "pivotTable.error.invalidSubtotal"
   | "pivotTable.error.invalidDateGrouping"
+  | "pivotTable.error.invalidNumericGrouping"
   | "pivotTable.error.refreshFailed"
   | "pivotTable.error.moveFailed"
   | "pivotTable.error.invalidChangeSource"
@@ -1135,6 +1145,15 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "pivotTable.dateGrouping.yearsQuartersMonths": "Years, Quarters, Months",
     "pivotTable.dateGrouping.yearsMonthsDays": "Years, Months, Days",
     "pivotTable.dateGrouping.yearsQuartersMonthsDays": "Years, Quarters, Months, Days",
+    "pivotTable.numericGroupingFor": "Group numbers for {{label}}",
+    "pivotTable.numericGrouping.open": "Group numbers…",
+    "pivotTable.numericGrouping.active": "{{start}} to {{end}} by {{step}}",
+    "pivotTable.numericGroupingTitle": "Group numbers for {{label}}",
+    "pivotTable.numericGroupingDescription": "Choose the first value, last value, and interval size for the groups.",
+    "pivotTable.numericGrouping.start": "Starting at",
+    "pivotTable.numericGrouping.end": "Ending at",
+    "pivotTable.numericGrouping.step": "By",
+    "pivotTable.numericGrouping.clear": "Clear grouping",
     "pivotTable.area.filters": "Filters",
     "pivotTable.area.columns": "Columns",
     "pivotTable.area.rows": "Rows",
@@ -1276,6 +1295,7 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "pivotTable.error.invalidRankFilter": "Enter a whole number of items from 1 to 1000 and choose a value field.",
     "pivotTable.error.invalidSubtotal": "Choose a valid subtotal option for a row or column field.",
     "pivotTable.error.invalidDateGrouping": "Choose a valid calendar grouping for a date field in Rows or Columns.",
+    "pivotTable.error.invalidNumericGrouping": "Enter valid numbers with Starting at less than Ending at and By greater than zero.",
     "pivotTable.error.refreshFailed": "The PivotTable could not be refreshed. The previous report was kept.",
     "pivotTable.error.moveFailed": "The PivotTable cannot fit at that location. The previous report was kept.",
     "pivotTable.error.invalidChangeSource": "Choose a worksheet range with valid, unique headers and at least one data row.",
@@ -2085,6 +2105,15 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "pivotTable.dateGrouping.yearsQuartersMonths": "Années, trimestres, mois",
     "pivotTable.dateGrouping.yearsMonthsDays": "Années, mois, jours",
     "pivotTable.dateGrouping.yearsQuartersMonthsDays": "Années, trimestres, mois, jours",
+    "pivotTable.numericGroupingFor": "Regrouper les nombres pour {{label}}",
+    "pivotTable.numericGrouping.open": "Regrouper les nombres…",
+    "pivotTable.numericGrouping.active": "{{start}} à {{end}} par {{step}}",
+    "pivotTable.numericGroupingTitle": "Regrouper les nombres pour {{label}}",
+    "pivotTable.numericGroupingDescription": "Choisissez la première valeur, la dernière valeur et la taille d’intervalle des groupes.",
+    "pivotTable.numericGrouping.start": "Début",
+    "pivotTable.numericGrouping.end": "Fin",
+    "pivotTable.numericGrouping.step": "Par",
+    "pivotTable.numericGrouping.clear": "Effacer le regroupement",
     "pivotTable.area.filters": "Filtres",
     "pivotTable.area.columns": "Colonnes",
     "pivotTable.area.rows": "Lignes",
@@ -2226,6 +2255,7 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "pivotTable.error.invalidRankFilter": "Saisissez un nombre entier d’éléments compris entre 1 et 1000 et choisissez un champ de valeurs.",
     "pivotTable.error.invalidSubtotal": "Choisissez une option de sous-total valide pour un champ de ligne ou de colonne.",
     "pivotTable.error.invalidDateGrouping": "Choisissez un regroupement calendaire valide pour un champ de date placé dans Lignes ou Colonnes.",
+    "pivotTable.error.invalidNumericGrouping": "Saisissez des nombres valides avec un début inférieur à la fin et un intervalle supérieur à zéro.",
     "pivotTable.error.refreshFailed": "Le tableau croisé dynamique n'a pas pu être actualisé. Le rapport précédent a été conservé.",
     "pivotTable.error.moveFailed": "Le tableau croisé dynamique ne peut pas tenir à cet emplacement. Le rapport précédent a été conservé.",
     "pivotTable.error.invalidChangeSource": "Choisissez une plage avec des en-têtes valides et uniques, et au moins une ligne de données.",

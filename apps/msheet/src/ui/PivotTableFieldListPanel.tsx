@@ -31,6 +31,9 @@ import {
 } from "./PivotTableReportLayoutControl";
 import { PivotTableStyleControl } from "./PivotTableStyleControl";
 import { PivotTableLabelFilterDialog } from "./PivotTableLabelFilterDialog";
+import {
+  PivotTableNumericGroupingDialog,
+} from "./PivotTableNumericGroupingDialog";
 import { getPivotTableCommandErrorMessage } from "./pivot-table-error-message";
 import {
   PivotTableValueFieldSettingsDialog,
@@ -63,6 +66,8 @@ export function PivotTableFieldListPanel() {
   const [openValueFieldSettingsId, setOpenValueFieldSettingsId] =
     useState<string | null>(null);
   const [openLabelFilterFieldId, setOpenLabelFilterFieldId] =
+    useState<string | null>(null);
+  const [openNumericGroupingFieldId, setOpenNumericGroupingFieldId] =
     useState<string | null>(null);
   const [openFilter, setOpenFilter] = useState<{
     itemId: string;
@@ -251,6 +256,12 @@ export function PivotTableFieldListPanel() {
         ...viewModel.areas.columns,
       ].find((item) => item.fieldId === openLabelFilterFieldId)
     : null;
+  const openNumericGroupingItem = openNumericGroupingFieldId
+    ? [
+        ...viewModel.areas.rows,
+        ...viewModel.areas.columns,
+      ].find((item) => item.fieldId === openNumericGroupingFieldId)
+    : null;
 
   return (
     <aside
@@ -398,6 +409,9 @@ export function PivotTableFieldListPanel() {
                 onOpenLabelFilter={(item) => {
                   setOpenLabelFilterFieldId(item.fieldId);
                 }}
+                onOpenNumericGrouping={(item) => {
+                  setOpenNumericGroupingFieldId(item.fieldId);
+                }}
                 onOpenValueFieldSettings={(item) => {
                   setOpenValueFieldSettingsId(item.id);
                 }}
@@ -475,6 +489,14 @@ export function PivotTableFieldListPanel() {
           fieldLabel={openLabelFilterItem.label}
           labelFilter={openLabelFilterItem.labelFilter}
           onClose={() => setOpenLabelFilterFieldId(null)}
+          onCommand={dispatchCommand}
+        />
+      ) : null}
+      {openNumericGroupingItem?.numericGrouping ? (
+        <PivotTableNumericGroupingDialog
+          fieldLabel={openNumericGroupingItem.label}
+          numericGrouping={openNumericGroupingItem.numericGrouping}
+          onClose={() => setOpenNumericGroupingFieldId(null)}
           onCommand={dispatchCommand}
         />
       ) : null}

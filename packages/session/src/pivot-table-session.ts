@@ -9,7 +9,9 @@ import {
   labelToCoord,
 } from "@msheet/core/cell-address";
 import {
+  isNumericValue,
   type NumericBackend,
+  type NumericValue,
 } from "@msheet/core/numeric";
 import { getSelectionBounds } from "@msheet/core/selection";
 import type {
@@ -53,6 +55,7 @@ import {
   type PivotLabelFilterOperator,
   type PivotMeasure,
   type PivotMemberNode,
+  type PivotNumericGroupingRule,
   type PivotRankFilter,
   type PivotRankFilterDirection,
   type PivotRefreshError,
@@ -254,6 +257,21 @@ export interface SpreadsheetPivotTableDateGroupingReadModel {
   options: readonly SpreadsheetPivotTableDateGroupingCommandOption[];
 }
 
+export interface SpreadsheetPivotTableNumericGroupingReadModel {
+  isActive: boolean;
+  start: string;
+  end: string;
+  step: string;
+  applyCommand: Extract<
+    SpreadsheetPivotTableFieldCommand,
+    { kind: "setPivotTableFieldNumericGrouping" }
+  >;
+  clearCommand: Extract<
+    SpreadsheetPivotTableFieldCommand,
+    { kind: "clearPivotTableFieldNumericGrouping" }
+  >;
+}
+
 export interface SpreadsheetPivotTableLabelFilterReadModel {
   isActive: boolean;
   operator: PivotLabelFilterOperator;
@@ -326,6 +344,7 @@ export interface SpreadsheetPivotTableFieldAreaItemReadModel {
   sortOptionId?: string;
   sortOptions?: readonly SpreadsheetPivotTableSortCommandOption[];
   dateGrouping?: SpreadsheetPivotTableDateGroupingReadModel;
+  numericGrouping?: SpreadsheetPivotTableNumericGroupingReadModel;
   showItemsWithNoData?: SpreadsheetPivotTableShowItemsWithNoDataReadModel;
   subtotal?: SpreadsheetPivotTableSubtotalReadModel;
   captionCommand?: Extract<
@@ -704,6 +723,19 @@ export type SpreadsheetPivotTableFieldCommand =
       levels: readonly PivotDateGroupingLevel[];
     }
   | {
+      kind: "setPivotTableFieldNumericGrouping";
+      pivotTableId: string;
+      fieldId: string;
+      start: string;
+      end: string;
+      step: string;
+    }
+  | {
+      kind: "clearPivotTableFieldNumericGrouping";
+      pivotTableId: string;
+      fieldId: string;
+    }
+  | {
       kind: "setPivotTableFieldSort";
       pivotTableId: string;
       fieldId: string;
@@ -733,6 +765,7 @@ export type SpreadsheetPivotTableFieldCommandErrorCode =
   | "invalidRankFilter"
   | "invalidShowItemsWithNoData"
   | "invalidDateGrouping"
+  | "invalidNumericGrouping"
   | "invalidSubtotal"
   | "invalidSort"
   | "updateFailed";
@@ -928,6 +961,7 @@ const MAX_PIVOT_MEASURE_DISPLAY_FORMAT_LENGTH = 255;
 const MAX_PIVOT_LABEL_FILTER_VALUE_LENGTH = 255;
 const MAX_PIVOT_VALUE_FILTER_VALUE_LENGTH = 255;
 const MAX_PIVOT_RANK_FILTER_COUNT = 1_000;
+const MAX_PIVOT_NUMERIC_GROUPING_VALUE_LENGTH = 64;
 
 export class PivotTableSessionFacet implements SpreadsheetPivotTableSessionApi {
   private activeGridFilterMenuTarget:
@@ -1637,6 +1671,7 @@ export class PivotTableSessionFacet implements SpreadsheetPivotTableSessionApi {
             }
           : {}),
         definition,
+        resolved,
         fieldKind: fieldById.get(fieldId)?.kind,
         fieldId,
         id,
@@ -1807,6 +1842,7 @@ export class PivotTableSessionFacet implements SpreadsheetPivotTableSessionApi {
             aggregation: measure.summarizeBy,
             area: "values",
             definition,
+            resolved,
             ...(
               measure.displayFormat
               || isPivotPercentageValueCalculation(measure.valueCalculation)
@@ -2195,6 +2231,13 @@ export function isSpreadsheetPivotTableFieldCommand(
           candidate.levels.length === 0
           || isSupportedPivotDateGroupingLevels(candidate.levels)
         );
+    case "setPivotTableFieldNumericGrouping":
+      return typeof candidate.fieldId === "string"
+        && typeof candidate.start === "string"
+        && typeof candidate.end === "string"
+        && typeof candidate.step === "string";
+    case "clearPivotTableFieldNumericGrouping":
+      return typeof candidate.fieldId === "string";
     case "setPivotTableFieldSort":
       return typeof candidate.fieldId === "string"
         && isPivotSortDirection(candidate.direction)
@@ -2212,6 +2255,7 @@ interface MutablePivotDefinition {
   collapsedColumnMemberIds?: string[];
   collapsedRowMemberIds?: string[];
   dateGroupings: PivotDateGroupingRule[];
+  numericGroupings: PivotNumericGroupingRule[];
   filters: PivotFilter[];
   grandTotalMode?: PivotGrandTotalMode;
   measures: PivotMeasure[];
@@ -2255,6 +2299,7 @@ interface CreateFieldAreaItemReadModelInput {
   label: string;
   numericBackend: NumericBackend;
   pivotTable: SpreadsheetPivotTable;
+  resolved: ResolvedPivotSource;
   filter?: SpreadsheetPivotTableFilterReadModel;
 }
 
@@ -2943,6 +2988,89 @@ function applyPivotTableFieldCommand(
       }
       return { ok: true, changed: true, definition };
     }
+    case "setPivotTableFieldNumericGrouping": {
+      const field = fieldById.get(command.fieldId);
+      const startText = command.start.trim();
+      const endText = command.end.trim();
+      const stepText = command.step.trim();
+      const start = numericBackend.parseInput(startText);
+      const end = numericBackend.parseInput(endText);
+      const step = numericBackend.parseInput(stepText);
+      if (
+        !field
+        || field.kind !== "number"
+        || (
+          !definition.rowFieldIds.includes(command.fieldId)
+          && !definition.columnFieldIds.includes(command.fieldId)
+        )
+        || startText.length === 0
+        || startText.length > MAX_PIVOT_NUMERIC_GROUPING_VALUE_LENGTH
+        || endText.length === 0
+        || endText.length > MAX_PIVOT_NUMERIC_GROUPING_VALUE_LENGTH
+        || stepText.length === 0
+        || stepText.length > MAX_PIVOT_NUMERIC_GROUPING_VALUE_LENGTH
+        || !start
+        || !end
+        || !step
+        || numericBackend.compare(start, end) >= 0
+        || numericBackend.compare(
+          step,
+          numericBackend.fromNumber(0),
+        ) <= 0
+      ) {
+        return { ok: false, code: "invalidNumericGrouping" };
+      }
+      const groupingIndex = definition.numericGroupings.findIndex(
+        (rule) => rule.fieldId === command.fieldId,
+      );
+      const current = groupingIndex >= 0
+        ? definition.numericGroupings[groupingIndex]
+        : undefined;
+      if (
+        current
+        && numericBackend.equals(current.start, start)
+        && numericBackend.equals(current.end, end)
+        && numericBackend.equals(current.step, step)
+      ) {
+        return { ok: true, changed: false, definition };
+      }
+      const nextRule: PivotNumericGroupingRule = {
+        fieldId: command.fieldId,
+        start: { ...start },
+        end: { ...end },
+        step: { ...step },
+      };
+      if (groupingIndex >= 0) {
+        definition.numericGroupings[groupingIndex] = nextRule;
+      } else {
+        definition.numericGroupings.push(nextRule);
+      }
+      clearPivotAxisFieldFeatures(definition, command.fieldId);
+      if (definition.rowFieldIds.includes(command.fieldId)) {
+        definition.collapsedRowMemberIds = [];
+      }
+      if (definition.columnFieldIds.includes(command.fieldId)) {
+        definition.collapsedColumnMemberIds = [];
+      }
+      return { ok: true, changed: true, definition };
+    }
+    case "clearPivotTableFieldNumericGrouping": {
+      const groupingIndex = definition.numericGroupings.findIndex(
+        (rule) => rule.fieldId === command.fieldId,
+      );
+      if (groupingIndex < 0) {
+        return { ok: true, changed: false, definition };
+      }
+      definition.numericGroupings.splice(groupingIndex, 1);
+      clearPivotAxisFieldFeatures(definition, command.fieldId);
+      if (definition.rowFieldIds.includes(command.fieldId)) {
+        definition.collapsedRowMemberIds = [];
+      }
+      if (definition.columnFieldIds.includes(command.fieldId)) {
+        definition.collapsedColumnMemberIds = [];
+      }
+      return { ok: true, changed: true, definition };
+    }
     case "setPivotTableFieldSort": {
       if (
         !definition.rowFieldIds.includes(command.fieldId)
@@ -3000,6 +3128,12 @@ function createMutablePivotDefinition(
     dateGroupings: (definition.dateGroupings ?? []).map((rule) => ({
       fieldId: rule.fieldId,
       levels: [...rule.levels],
+    })),
+    numericGroupings: (definition.numericGroupings ?? []).map((rule) => ({
+      fieldId: rule.fieldId,
+      start: { ...rule.start },
+      end: { ...rule.end },
+      step: { ...rule.step },
     })),
     ...(definition.collapsedRowMemberIds
       ? { collapsedRowMemberIds: [...definition.collapsedRowMemberIds] }
@@ -3303,9 +3437,13 @@ function createFieldAreaItemReadModel({
   label,
   numericBackend,
   pivotTable,
+  resolved,
 }: CreateFieldAreaItemReadModelInput): SpreadsheetPivotTableFieldAreaItemReadModel {
   const canLeaveArea = area !== "values" || definition.measures.length > 1;
   const dateGroupingRule = definition.dateGroupings?.find(
+    (rule) => rule.fieldId === fieldId,
+  );
+  const numericGroupingRule = definition.numericGroupings?.find(
     (rule) => rule.fieldId === fieldId,
   );
   const definitionWithoutItem = createMutablePivotDefinition(definition);
@@ -3336,7 +3474,9 @@ function createFieldAreaItemReadModel({
     ...(aggregation ? { aggregation } : {}),
     ...(valueCalculation ? { valueCalculation } : {}),
     ...(filter ? { filter } : {}),
-    ...((area === "rows" || area === "columns") && !dateGroupingRule
+    ...((area === "rows" || area === "columns")
+      && !dateGroupingRule
+      && !numericGroupingRule
       ? createPivotTableAxisFieldReadModel(
           pivotTable,
           definition,
@@ -3365,6 +3505,21 @@ function createFieldAreaItemReadModel({
                 },
               })),
             },
+          }
+        : {}
+    ),
+    ...(
+      (area === "rows" || area === "columns")
+      && kind === "field"
+      && fieldKind === "number"
+        ? {
+            numericGrouping: createPivotNumericGroupingReadModel(
+              pivotTable,
+              fieldId,
+              numericGroupingRule,
+              resolved,
+              numericBackend,
+            ),
           }
         : {}
     ),
@@ -3573,6 +3728,9 @@ function prunePivotAxisFeatures(definition: MutablePivotDefinition): void {
   definition.dateGroupings = definition.dateGroupings.filter((rule) => (
     axisFieldIds.has(rule.fieldId)
   ));
+  definition.numericGroupings = definition.numericGroupings.filter((rule) => (
+    axisFieldIds.has(rule.fieldId)
+  ));
   definition.sort = definition.sort.filter((rule) => (
     axisFieldIds.has(rule.fieldId)
     && (
@@ -3629,6 +3787,82 @@ function clearPivotAxisFieldFeatures(
     definition.showItemsWithNoDataFieldIds.filter(
       (candidate) => candidate !== fieldId,
     );
+}
+
+function createPivotNumericGroupingReadModel(
+  pivotTable: SpreadsheetPivotTable,
+  fieldId: string,
+  rule: PivotNumericGroupingRule | undefined,
+  resolved: ResolvedPivotSource,
+  numericBackend: NumericBackend,
+): SpreadsheetPivotTableNumericGroupingReadModel {
+  const defaults = rule ?? getPivotNumericGroupingDefaults(
+    fieldId,
+    resolved,
+    numericBackend,
+  );
+  const start = numericBackend.toCanonicalString(defaults.start);
+  const end = numericBackend.toCanonicalString(defaults.end);
+  const step = numericBackend.toCanonicalString(defaults.step);
+  return {
+    isActive: rule !== undefined,
+    start,
+    end,
+    step,
+    applyCommand: {
+      kind: "setPivotTableFieldNumericGrouping",
+      pivotTableId: pivotTable.id,
+      fieldId,
+      start,
+      end,
+      step,
+    },
+    clearCommand: {
+      kind: "clearPivotTableFieldNumericGrouping",
+      pivotTableId: pivotTable.id,
+      fieldId,
+    },
+  };
+}
+
+function getPivotNumericGroupingDefaults(
+  fieldId: string,
+  resolved: ResolvedPivotSource,
+  numericBackend: NumericBackend,
+): Omit<PivotNumericGroupingRule, "fieldId"> {
+  let minimum: NumericValue | null = null;
+  let maximum: NumericValue | null = null;
+  for (const record of resolved.records) {
+    const value = record[fieldId];
+    if (!isNumericValue(value)) continue;
+    if (!minimum || numericBackend.compare(value, minimum) < 0) {
+      minimum = value;
+    }
+    if (!maximum || numericBackend.compare(value, maximum) > 0) {
+      maximum = value;
+    }
+  }
+  const start = minimum
+    ? { ...minimum }
+    : numericBackend.fromNumber(0);
+  const end = maximum && numericBackend.compare(start, maximum) < 0
+    ? { ...maximum }
+    : numericBackend.add(start, numericBackend.fromNumber(1));
+  const range = numericBackend.toApproxNumber(
+    numericBackend.sub(end, start),
+  );
+  const rawStep = range / 10;
+  const magnitude = 10 ** Math.floor(Math.log10(rawStep));
+  const normalized = rawStep / magnitude;
+  const niceFactor = normalized <= 1
+    ? 1
+    : normalized <= 2
+      ? 2
+      : normalized <= 5
+        ? 5
+        : 10;
+  const step = numericBackend.fromNumber(niceFactor * magnitude);
+  return { start, end, step };
 }
 
 function getPivotDateGroupingPresetId(
@@ -3884,6 +4118,7 @@ function createInitialDefinition(
     collapsedColumnMemberIds: [],
     collapsedRowMemberIds: [],
     dateGroupings: [],
+    numericGroupings: [],
     filters: [],
     grandTotalMode: DEFAULT_PIVOT_GRAND_TOTAL_MODE,
     reportLayout: DEFAULT_PIVOT_REPORT_LAYOUT,

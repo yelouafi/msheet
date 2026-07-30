@@ -13,7 +13,7 @@ import {
 } from "./types";
 import { clonePivotCellValue } from "./value";
 
-export const PIVOT_DEFINITION_SCHEMA_VERSION = 3 as const;
+export const PIVOT_DEFINITION_SCHEMA_VERSION = 4 as const;
 
 /**
  * Current durable PivotTable definition shape.
@@ -22,12 +22,12 @@ export const PIVOT_DEFINITION_SCHEMA_VERSION = 3 as const;
  * represented by `NormalizedPivotDefinition` and do not carry persistence
  * metadata.
  */
-export interface PersistedPivotDefinitionV3
+export interface PersistedPivotDefinitionV4
   extends NormalizedPivotDefinition {
   schemaVersion: typeof PIVOT_DEFINITION_SCHEMA_VERSION;
 }
 
-export type PersistedPivotDefinition = PersistedPivotDefinitionV3;
+export type PersistedPivotDefinition = PersistedPivotDefinitionV4;
 
 function clonePivotFilter(filter: PivotFilter): PivotFilter {
   if (filter.kind === "items" || filter.kind === "axisItems") {
@@ -99,6 +99,12 @@ export function normalizePivotDefinition(
     dateGroupings: (definition.dateGroupings ?? []).map((rule) => ({
       fieldId: rule.fieldId,
       levels: [...rule.levels],
+    })),
+    numericGroupings: (definition.numericGroupings ?? []).map((rule) => ({
+      fieldId: rule.fieldId,
+      start: { ...rule.start },
+      end: { ...rule.end },
+      step: { ...rule.step },
     })),
     showItemsWithNoDataFieldIds: [
       ...(definition.showItemsWithNoDataFieldIds ?? []),

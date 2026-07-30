@@ -6,6 +6,7 @@ import {
 } from "@msheet/core/numeric";
 import type { CellValue } from "@msheet/core/types";
 import { comparePivotDateGroupingValues } from "../date-grouping";
+import { comparePivotNumericGroupingValues } from "../numeric-grouping";
 import type {
   PivotBaseAggregationResult,
   PreparedPivotComputationInput,
@@ -355,6 +356,25 @@ function computeNormalizedPivotResult(
       dateGroupingFieldById,
       sortRuleByFieldId,
       input.locale,
+    );
+  }
+  const numericGroupingFieldById = new Map(
+    input.fields.flatMap((field) => (
+      field.numericGrouping ? [[field.id, field] as const] : []
+    )),
+  );
+  if (numericGroupingFieldById.size > 0) {
+    sortPivotNumericGroupedAxisTree(
+      rowTreeBuilder.roots,
+      numericGroupingFieldById,
+      sortRuleByFieldId,
+      numericBackend,
+    );
+    sortPivotNumericGroupedAxisTree(
+      columnTreeBuilder.roots,
+      numericGroupingFieldById,
+      sortRuleByFieldId,
+      numericBackend,
     );
   }
 
@@ -968,6 +988,39 @@ function sortPivotDateGroupedAxisTree(
       left.value,
       right.value,
       locale,
+    );
+  });
+}
+
+function sortPivotNumericGroupedAxisTree(
+  nodes: MutablePivotMemberNode[],
+  fieldById: ReadonlyMap<PivotFieldId, PivotSourceField>,
+  explicitSortRuleByFieldId: ReadonlyMap<PivotFieldId, PivotSortRule>,
+  numericBackend: NumericBackend,
+): void {
+  for (const node of nodes) {
+    sortPivotNumericGroupedAxisTree(
+      node.children,
+      fieldById,
+      explicitSortRuleByFieldId,
+      numericBackend,
+    );
+  }
+  const field = nodes[0] ? fieldById.get(nodes[0].fieldId) : undefined;
+  if (
+    !field?.numericGrouping
+    || explicitSortRuleByFieldId.has(field.id)
+  ) {
+    return;
+  }
+  nodes.sort((left, right) => {
+    if (left.value === null) return right.value === null ? 0 : 1;
+    if (right.value === null) return -1;
+    return comparePivotNumericGroupingValues(
+      field,
+      left.value,
+      right.value,
+      numericBackend,
     );
   });
 }

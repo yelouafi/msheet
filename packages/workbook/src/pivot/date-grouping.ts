@@ -324,6 +324,16 @@ function cloneResolvedPivotField(
     ...(field.dateGrouping
       ? { dateGrouping: { ...field.dateGrouping } }
       : {}),
+    ...(field.numericGrouping
+      ? {
+          numericGrouping: {
+            sourceFieldId: field.numericGrouping.sourceFieldId,
+            start: { ...field.numericGrouping.start },
+            end: { ...field.numericGrouping.end },
+            step: { ...field.numericGrouping.step },
+          },
+        }
+      : {}),
   };
 }
 

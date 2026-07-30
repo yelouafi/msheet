@@ -4847,6 +4847,219 @@ test("groups PivotTable dates from the field panel in a real browser", async () 
   }
 }, 30_000);
 
+test("groups PivotTable numbers through the worker in a real browser", async () => {
+  await ensureWebviewTmpDir();
+
+  await using view = new Bun.WebView({
+    width: 1440,
+    height: 900,
+    dataStore: "ephemeral",
+  });
+
+  try {
+    await navigateEnglishSpreadsheet(view);
+    await waitForGridLayoutReady(view);
+    await view.evaluate(`(() => {
+      const NativeWorker = window.Worker;
+      window.__pivotWorkerStarts = 0;
+      window.Worker = new Proxy(NativeWorker, {
+        construct(Target, args) {
+          window.__pivotWorkerStarts += 1;
+          return Reflect.construct(Target, args);
+        },
+      });
+    })()`);
+
+    const rows = [
+      ["Amount", "Sales"],
+      ["-5", "10"],
+      ["0", "20"],
+      ["9.5", "30"],
+      ["10", "40"],
+      ["19.99", "50"],
+      ["20", "60"],
+      ["30", "70"],
+      ["35", "80"],
+    ];
+    for (let row = 0; row < rows.length; row += 1) {
+      for (let col = 0; col < rows[row]!.length; col += 1) {
+        await setCellInputFromStore(view, row, col, rows[row]![col]!);
+      }
+    }
+    await setSelection(view, 0, 0, 8, 1);
+    await clickButtonByLabel(view, "Insert PivotTable");
+    await waitForExpression(
+      view,
+      `String(!!document.querySelector('[role="dialog"][aria-label="Create PivotTable"]'))`,
+      "true",
+    );
+    await view.click('[data-testid="create-pivot-table-submit"]');
+    await waitForExpression(
+      view,
+      `String(!!document.querySelector('[data-testid="pivot-table-field-list"]'))`,
+      "true",
+    );
+    await setSelectValueByTestId(
+      view,
+      "pivot-add-pivot-source-1:field:1",
+      "rows",
+    );
+    await waitForExpression(
+      view,
+      `String(!!document.querySelector('[data-testid="pivot-numeric-grouping-pivot-source-1:field:1"]'))`,
+      "true",
+    );
+    await clickButtonByLabel(view, "Group numbers for Amount");
+    await waitForExpression(
+      view,
+      `(() => {
+        const dialog = document.querySelector(
+          '[data-testid="pivot-table-numeric-grouping-dialog"]',
+        );
+        const start = document.querySelector(
+          '[data-testid="pivot-table-numeric-grouping-start"]',
+        );
+        const end = document.querySelector(
+          '[data-testid="pivot-table-numeric-grouping-end"]',
+        );
+        const step = document.querySelector(
+          '[data-testid="pivot-table-numeric-grouping-step"]',
+        );
+        return JSON.stringify({
+          open: dialog !== null,
+          start: start instanceof HTMLInputElement ? start.value : null,
+          end: end instanceof HTMLInputElement ? end.value : null,
+          step: step instanceof HTMLInputElement ? step.value : null,
+          focused: document.activeElement === start,
+        });
+      })()`,
+      JSON.stringify({
+        open: true,
+        start: "-5",
+        end: "35",
+        step: "5",
+        focused: true,
+      }),
+    );
+
+    await setTextInputByTestId(
+      view,
+      "pivot-table-numeric-grouping-start",
+      "0",
+    );
+    await setTextInputByTestId(
+      view,
+      "pivot-table-numeric-grouping-end",
+      "30",
+    );
+    await setTextInputByTestId(
+      view,
+      "pivot-table-numeric-grouping-step",
+      "10",
+    );
+    await view.click('[data-testid="pivot-table-numeric-grouping-apply"]');
+
+    await waitForExpression(
+      view,
+      `(async () => {
+        const runtime = await import('/src/store/spreadsheet-runtime.ts');
+        const binding = await import(
+          '/src/store/spreadsheet-session-runtime-binding.ts'
+        );
+        const engine = runtime.getSpreadsheetRuntime().engine;
+        const pivotTable = Object.values(engine.getPivotTables())[0];
+        const state = pivotTable
+          ? engine.getPivotTableResultState(pivotTable.id)
+          : null;
+        const model = binding.getSpreadsheetSessionRuntimeBinding()
+          .session.pivotTables.getFieldListReadModel();
+        const button = document.querySelector(
+          '[data-testid="pivot-numeric-grouping-pivot-source-1:field:1"]',
+        );
+        return JSON.stringify({
+          busy: model?.isComputing ?? null,
+          workerUsed: (window.__pivotWorkerStarts ?? 0) > 0,
+          grouping: pivotTable?.definition.numericGroupings ?? [],
+          sourceField: state?.sourceFields?.at(-1) ?? null,
+          headers: state?.layout?.cells
+            .filter((cell) => cell.role === 'rowFieldHeader')
+            .map((cell) => cell.value) ?? [],
+          groups: state?.result?.rowTree.map((group) => group.value) ?? [],
+          button: button?.textContent?.trim() ?? null,
+        });
+      })()`,
+      JSON.stringify({
+        busy: false,
+        workerUsed: true,
+        grouping: [{
+          fieldId: "pivot-source-1:field:1",
+          start: { kind: "number", value: 0 },
+          end: { kind: "number", value: 30 },
+          step: { kind: "number", value: 10 },
+        }],
+        sourceField: {
+          id: "pivot-source-1:field:1:numeric-group",
+          kind: "text",
+          name: "Amount Groups",
+          sourceColumn: 0,
+          numericGrouping: {
+            sourceFieldId: "pivot-source-1:field:1",
+            start: { kind: "number", value: 0 },
+            end: { kind: "number", value: 30 },
+            step: { kind: "number", value: 10 },
+          },
+        },
+        headers: ["Amount Groups"],
+        groups: ["<0", "0–<10", "10–<20", "20–30", ">30"],
+        button: "0 to 30 by 10",
+      }),
+    );
+    await clickButtonByLabel(view, "Group numbers for Amount");
+    await waitForExpression(
+      view,
+      `(() => {
+        const start = document.querySelector(
+          '[data-testid="pivot-table-numeric-grouping-start"]',
+        );
+        const end = document.querySelector(
+          '[data-testid="pivot-table-numeric-grouping-end"]',
+        );
+        const step = document.querySelector(
+          '[data-testid="pivot-table-numeric-grouping-step"]',
+        );
+        const clear = document.querySelector(
+          '[data-testid="pivot-table-numeric-grouping-clear"]',
+        );
+        return JSON.stringify({
+          start: start instanceof HTMLInputElement ? start.value : null,
+          end: end instanceof HTMLInputElement ? end.value : null,
+          step: step instanceof HTMLInputElement ? step.value : null,
+          clearEnabled: clear instanceof HTMLButtonElement
+            ? !clear.disabled
+            : null,
+        });
+      })()`,
+      JSON.stringify({
+        start: "0",
+        end: "30",
+        step: "10",
+        clearEnabled: true,
+      }),
+    );
+    await captureFailure(view, "pivot-numeric-grouping");
+  } catch (error) {
+    const screenshotPath = await captureFailure(
+      view,
+      "webview-pivot-numeric-grouping-failure",
+    );
+    throw new Error(
+      `Bun WebView PivotTable numeric-grouping test failed. Screenshot: ${screenshotPath}\n${
+        error instanceof Error ? error.message : String(error)
+      }`,
+    );
+  }
+}, 30_000);
+
 test("shows filtered-out PivotTable items as blank rows in a real browser", async () => {
   await ensureWebviewTmpDir();
 

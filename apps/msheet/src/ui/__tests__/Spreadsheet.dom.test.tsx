@@ -3291,6 +3291,133 @@ describe("Spreadsheet DOM interactions", () => {
     });
   });
 
+  it("groups PivotTable numbers into intervals from an accessible dialog", async () => {
+    const user = userEvent.setup();
+    resetSpreadsheetStore({
+      persistence: null,
+      rows: 20,
+      cols: 10,
+      displayLanguage: "en",
+    });
+    mockGridLayout();
+    const { container } = render(<Spreadsheet />);
+    let pivotTableId = "";
+
+    act(() => {
+      [
+        ["Amount", "Sales"],
+        ["-5", "10"],
+        ["0", "20"],
+        ["9.5", "30"],
+        ["10", "40"],
+        ["19.99", "50"],
+        ["20", "60"],
+        ["30", "70"],
+        ["35", "80"],
+      ].forEach((row, rowIndex) => {
+        row.forEach((value, colIndex) => {
+          setCellInput(rowIndex, colIndex, value);
+        });
+      });
+      setSelection({ row: 0, col: 0 }, { row: 8, col: 1 });
+      const created = getSpreadsheetSessionRuntimeBinding()
+        .session.pivotTables.createFromSelection();
+      if (!created.ok) throw new Error("Expected PivotTable creation");
+      pivotTableId = created.pivotTable.id;
+    });
+
+    const fieldList = await within(container).findByRole("complementary", {
+      name: "PivotTable fields",
+    });
+    await user.selectOptions(
+      within(fieldList).getByTestId("pivot-add-pivot-source-1:field:1"),
+      "rows",
+    );
+    const groupingButton = await within(fieldList).findByRole("button", {
+      name: "Group numbers for Amount",
+    });
+    expect(groupingButton.textContent).toBe("Group numbers…");
+    await user.click(groupingButton);
+
+    const dialog = within(document.body).getByRole("dialog", {
+      name: "Group numbers for Amount",
+    });
+    const start = within(dialog).getByRole("textbox", {
+      name: "Starting at",
+    }) as HTMLInputElement;
+    const end = within(dialog).getByRole("textbox", {
+      name: "Ending at",
+    }) as HTMLInputElement;
+    const step = within(dialog).getByRole("textbox", {
+      name: "By",
+    }) as HTMLInputElement;
+    await waitFor(() => {
+      expect(document.activeElement).toBe(start);
+    });
+    expect(start.value).toBe("-5");
+    expect(end.value).toBe("35");
+    expect(step.value).toBe("5");
+
+    await user.clear(step);
+    await user.type(step, "0");
+    await user.click(
+      within(dialog).getByTestId("pivot-table-numeric-grouping-apply"),
+    );
+    expect((await within(dialog).findByRole("alert")).textContent).toContain(
+      "By greater than zero",
+    );
+
+    await user.clear(start);
+    await user.type(start, "0");
+    await user.clear(end);
+    await user.type(end, "30");
+    await user.clear(step);
+    await user.type(step, "10");
+    await user.click(
+      within(dialog).getByTestId("pivot-table-numeric-grouping-apply"),
+    );
+
+    await waitFor(() => {
+      expect(
+        getSpreadsheetRuntime()
+          .engine.getPivotTable(pivotTableId)
+          ?.definition.numericGroupings,
+      ).toEqual([{
+        fieldId: "pivot-source-1:field:1",
+        start: { kind: "number", value: 0 },
+        end: { kind: "number", value: 30 },
+        step: { kind: "number", value: 10 },
+      }]);
+      expect(groupingButton.textContent).toBe("0 to 30 by 10");
+      expect(
+        getSpreadsheetRuntime()
+          .engine.getPivotTableResultState(pivotTableId)
+          ?.result?.rowTree.map((group) => group.value),
+      ).toEqual(["<0", "0–<10", "10–<20", "20–30", ">30"]);
+    });
+
+    await user.click(groupingButton);
+    const activeDialog = within(document.body).getByRole("dialog", {
+      name: "Group numbers for Amount",
+    });
+    expect((
+      within(activeDialog).getByTestId(
+        "pivot-table-numeric-grouping-clear",
+      ) as HTMLButtonElement
+    ).disabled).toBe(false);
+    await user.click(
+      within(activeDialog).getByTestId("pivot-table-numeric-grouping-clear"),
+    );
+    await waitFor(() => {
+      expect(groupingButton.textContent).toBe("Group numbers…");
+      expect(
+        getSpreadsheetRuntime()
+          .engine.getPivotTable(pivotTableId)
+          ?.definition.numericGroupings,
+      ).toEqual([]);
+    });
+  });
+
   it("groups PivotTable dates into a calendar hierarchy from the field panel", async () => {
     const user = userEvent.setup();
     resetSpreadsheetStore({

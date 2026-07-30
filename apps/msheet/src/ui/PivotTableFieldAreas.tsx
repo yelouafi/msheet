@@ -120,6 +120,7 @@ function FieldAreaItem({
   onDragStart,
   onOpenFilter,
   onOpenLabelFilter,
+  onOpenNumericGrouping,
   onOpenValueFieldSettings,
 }: {
   area: SpreadsheetPivotTableFieldArea;
@@ -136,6 +137,9 @@ function FieldAreaItem({
     anchor: HTMLElement,
   ): void;
   onOpenLabelFilter(
+    item: SpreadsheetPivotTableFieldAreaItemReadModel,
+  ): void;
+  onOpenNumericGrouping(
     item: SpreadsheetPivotTableFieldAreaItemReadModel,
   ): void;
   onOpenValueFieldSettings(
@@ -310,6 +314,26 @@ function FieldAreaItem({
         </select>
       ) : null}
 
+      {item.numericGrouping ? (
+        <button
+          type="button"
+          data-testid={`pivot-numeric-grouping-${item.id}`}
+          aria-label={t("pivotTable.numericGroupingFor", {
+            label: item.label,
+          })}
+          className="h-6 w-full truncate rounded border border-gray-200 bg-white px-1 text-left text-[10px] text-gray-700 outline-none hover:bg-gray-50 focus:border-blue-400"
+          onClick={() => onOpenNumericGrouping(item)}
+        >
+          {item.numericGrouping.isActive
+            ? t("pivotTable.numericGrouping.active", {
+                start: item.numericGrouping.start,
+                end: item.numericGrouping.end,
+                step: item.numericGrouping.step,
+              })
+            : t("pivotTable.numericGrouping.open")}
+        </button>
+      ) : null}
+
       {item.sortOptions ? (
         <select
           data-testid={`pivot-sort-${item.id}`}
@@ -414,6 +438,7 @@ export function PivotTableFieldArea({
   onDragStart,
   onOpenFilter,
   onOpenLabelFilter,
+  onOpenNumericGrouping,
   onOpenValueFieldSettings,
 }: {
   area: SpreadsheetPivotTableFieldArea;
@@ -429,6 +454,9 @@ export function PivotTableFieldArea({
     anchor: HTMLElement,
   ): void;
   onOpenLabelFilter(
+    item: SpreadsheetPivotTableFieldAreaItemReadModel,
+  ): void;
+  onOpenNumericGrouping(
     item: SpreadsheetPivotTableFieldAreaItemReadModel,
   ): void;
   onOpenValueFieldSettings(
@@ -486,6 +514,7 @@ export function PivotTableFieldArea({
                   onDragStart={onDragStart}
                   onOpenFilter={onOpenFilter}
                   onOpenLabelFilter={onOpenLabelFilter}
+                  onOpenNumericGrouping={onOpenNumericGrouping}
                   onOpenValueFieldSettings={onOpenValueFieldSettings}
                 />
               </div>

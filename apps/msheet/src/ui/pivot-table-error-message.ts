@@ -29,6 +29,8 @@ export function getPivotTableCommandErrorMessage(
       return t("pivotTable.error.invalidSubtotal");
     case "invalidDateGrouping":
       return t("pivotTable.error.invalidDateGrouping");
+    case "invalidNumericGrouping":
+      return t("pivotTable.error.invalidNumericGrouping");
     case "refreshFailed":
       return t("pivotTable.error.refreshFailed");
     case "invalidDestination":

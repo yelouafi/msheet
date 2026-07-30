@@ -27,6 +27,12 @@ export interface PivotSourceField {
     sourceFieldId: PivotFieldId;
     level: PivotDateGroupingLevel;
   };
+  numericGrouping?: {
+    sourceFieldId: PivotFieldId;
+    start: NumericValue;
+    end: NumericValue;
+    step: NumericValue;
+  };
 }
 
 export interface PivotRecord {
@@ -212,6 +218,13 @@ export type PivotDateGroupingLevel =
 export interface PivotDateGroupingRule {
   fieldId: PivotFieldId;
   levels: readonly PivotDateGroupingLevel[];
+}
+
+export interface PivotNumericGroupingRule {
+  fieldId: PivotFieldId;
+  start: NumericValue;
+  end: NumericValue;
+  step: NumericValue;
 }
 
 export interface PivotMeasure {
@@ -455,6 +468,11 @@ export interface PivotDefinition {
    */
   dateGroupings?: readonly PivotDateGroupingRule[];
   /**
+   * Numeric intervals derived from number fields placed on an axis.
+   * Omit to keep source numeric members ungrouped.
+   */
+  numericGroupings?: readonly PivotNumericGroupingRule[];
+  /**
    * Axis fields whose source-backed members remain visible when other field
    * filters leave them without contributing records. Omit for a data-only
    * member projection.
@@ -487,6 +505,7 @@ export interface NormalizedPivotDefinition {
   reportLayout: PivotReportLayout;
   repeatItemLabels: boolean;
   dateGroupings: readonly PivotDateGroupingRule[];
+  numericGroupings: readonly PivotNumericGroupingRule[];
   showItemsWithNoDataFieldIds: readonly PivotFieldId[];
   sort: readonly PivotSortRule[];
   style: PivotStyleOptions;
