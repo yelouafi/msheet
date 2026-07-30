@@ -1,5 +1,6 @@
 import { normalizeBounds, type RectBounds } from "@msheet/core/bounds";
 import type {
+  CellValue,
   SelectionState,
 } from "@msheet/core/types";
 import type {
@@ -25,6 +26,14 @@ export type GridContextMenuCommand =
   | { kind: "filterByCellValue" }
   | { kind: "hideColumns" }
   | { kind: "hideRows" }
+  | {
+      kind: "groupPivotTableItems";
+      pivotTableId: string;
+      fieldId: string;
+      groupId: string;
+      name: string;
+      items: readonly CellValue[];
+    }
   | { kind: "insertClipboardCells"; shift: SpreadsheetClipboardInsertShift }
   | { kind: "insertColumnsLeft" }
   | { kind: "insertColumnsRight" }
@@ -36,6 +45,12 @@ export type GridContextMenuCommand =
   | { kind: "insertTableRowsBelow" }
   | { kind: "paste" }
   | { kind: "pasteSpecial"; mode: SpreadsheetPasteSpecialMode }
+  | {
+      kind: "ungroupPivotTableItems";
+      pivotTableId: string;
+      fieldId: string;
+      groupIds: readonly string[];
+    }
   | { kind: "showHiddenColumns" }
   | { kind: "showHiddenRows" };
 
@@ -85,6 +100,7 @@ export type GridContextMenuCommandItemKind =
   | "filterByCellValue"
   | "hideColumns"
   | "hideRows"
+  | "groupPivotTableItems"
   | "insertClipboardCells"
   | "insertColumnsLeft"
   | "insertColumnsRight"
@@ -95,6 +111,7 @@ export type GridContextMenuCommandItemKind =
   | "insertTableRowsAbove"
   | "insertTableRowsBelow"
   | "paste"
+  | "ungroupPivotTableItems"
   | "showHiddenColumns"
   | "showHiddenRows";
 
@@ -132,6 +149,7 @@ export type GridContextMenuSectionKind =
   | "clipboard"
   | "clear"
   | "filter"
+  | "pivot"
   | "rowVisibility"
   | "columnVisibility"
   | "rowStructural"
@@ -170,6 +188,14 @@ export interface GridContextMenuModelInput {
   hiddenColumns: Record<number, boolean>;
   hiddenRows: Record<number, boolean>;
   kind: GridContextMenuKind;
+  pivotGroupCommand?: Extract<
+    GridContextMenuCommand,
+    { kind: "groupPivotTableItems" }
+  >;
+  pivotUngroupCommand?: Extract<
+    GridContextMenuCommand,
+    { kind: "ungroupPivotTableItems" }
+  >;
   rows: number;
   selection: SelectionState;
 }
@@ -389,6 +415,14 @@ interface GridContextMenuSectionsInput {
   canShowHiddenRows: boolean;
   canStructuralEdit: boolean;
   commands: GridContextMenuCommandModel;
+  pivotGroupCommand?: Extract<
+    GridContextMenuCommand,
+    { kind: "groupPivotTableItems" }
+  >;
+  pivotUngroupCommand?: Extract<
+    GridContextMenuCommand,
+    { kind: "ungroupPivotTableItems" }
+  >;
   visibility: GridContextMenuSectionVisibility;
 }
 
@@ -406,6 +440,8 @@ function createGridContextMenuSections({
   canShowHiddenRows,
   canStructuralEdit,
   commands,
+  pivotGroupCommand,
+  pivotUngroupCommand,
   visibility,
 }: GridContextMenuSectionsInput): readonly GridContextMenuSection[] {
   const sections: GridContextMenuSection[] = [
@@ -432,6 +468,26 @@ function createGridContextMenuSections({
       ],
     },
   ];
+
+  if (pivotGroupCommand || pivotUngroupCommand) {
+    sections.push({
+      kind: "pivot",
+      items: [
+        ...(pivotGroupCommand
+          ? [createCommandItem(
+              "groupPivotTableItems",
+              pivotGroupCommand,
+            )]
+          : []),
+        ...(pivotUngroupCommand
+          ? [createCommandItem(
+              "ungroupPivotTableItems",
+              pivotUngroupCommand,
+            )]
+          : []),
+      ],
+    });
+  }
 
   if (visibility.showFilterActions) {
     sections.push({
@@ -530,6 +586,8 @@ export function createGridContextMenuModel({
   hiddenColumns,
   hiddenRows,
   kind,
+  pivotGroupCommand,
+  pivotUngroupCommand,
   rows,
   selection,
 }: GridContextMenuModelInput): GridContextMenuModel {
@@ -599,6 +657,8 @@ export function createGridContextMenuModel({
       canShowHiddenRows,
       canStructuralEdit,
       commands,
+      pivotGroupCommand,
+      pivotUngroupCommand,
       visibility,
     }),
   };

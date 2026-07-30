@@ -31,7 +31,7 @@ export {
   normalizePivotDefinition,
   PIVOT_DEFINITION_SCHEMA_VERSION,
   type PersistedPivotDefinition,
-  type PersistedPivotDefinitionV4,
+  type PersistedPivotDefinitionV5,
 } from "./definition";
 export {
   comparePivotDateGroupingValues,
@@ -41,6 +41,11 @@ export {
   SUPPORTED_PIVOT_DATE_GROUPING_LEVELS,
   type MaterializedPivotDateGroupings,
 } from "./date-grouping";
+export {
+  getPivotManualGroupingFieldId,
+  materializePivotManualGroupings,
+  type MaterializedPivotManualGroupings,
+} from "./manual-grouping";
 export {
   comparePivotNumericGroupingValues,
   getPivotNumericGroupingFieldId,
@@ -93,7 +98,7 @@ export {
   createPersistedSpreadsheetPivotTables,
   restorePersistedSpreadsheetPivotTable,
   restorePersistedSpreadsheetPivotTables,
-  type PersistedSpreadsheetPivotTableV4,
+  type PersistedSpreadsheetPivotTableV5,
 } from "./persistence";
 export {
   createPivotRangeSource,
@@ -142,6 +147,8 @@ export {
   type PivotDefinition,
   type PivotDateGroupingLevel,
   type PivotDateGroupingRule,
+  type PivotManualGroup,
+  type PivotManualGroupingRule,
   type PivotNumericGroupingRule,
   type PivotFieldId,
   type PivotFilter,

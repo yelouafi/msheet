@@ -9,6 +9,7 @@ import {
   navigateEnglishSpreadsheet,
   origin,
   pressKey,
+  rightClickCell,
   ROW_HEADER_WIDTH,
   setCellInputFromStore,
   setSelection,
@@ -5054,6 +5055,148 @@ test("groups PivotTable numbers through the worker in a real browser", async () 
     );
     throw new Error(
       `Bun WebView PivotTable numeric-grouping test failed. Screenshot: ${screenshotPath}\n${
+        error instanceof Error ? error.message : String(error)
+      }`,
+    );
+  }
+}, 30_000);
+
+test("manually groups selected PivotTable items from the grid menu in a real browser", async () => {
+  await ensureWebviewTmpDir();
+
+  await using view = new Bun.WebView({
+    width: 1440,
+    height: 900,
+    dataStore: "ephemeral",
+  });
+
+  try {
+    await navigateEnglishSpreadsheet(view);
+    await waitForGridLayoutReady(view);
+    await view.evaluate(`(() => {
+      const NativeWorker = window.Worker;
+      window.__pivotWorkerStarts = 0;
+      window.Worker = new Proxy(NativeWorker, {
+        construct(Target, args) {
+          window.__pivotWorkerStarts += 1;
+          return Reflect.construct(Target, args);
+        },
+      });
+    })()`);
+
+    const rows = [
+      ["Region", "Sales"],
+      ["East", "10"],
+      ["North", "20"],
+      ["South", "30"],
+      ["West", "40"],
+    ];
+    for (let row = 0; row < rows.length; row += 1) {
+      for (let col = 0; col < rows[row]!.length; col += 1) {
+        await setCellInputFromStore(view, row, col, rows[row]![col]!);
+      }
+    }
+    await setSelection(view, 0, 0, 4, 1);
+    await clickButtonByLabel(view, "Insert PivotTable");
+    await waitForExpression(
+      view,
+      `String(!!document.querySelector('[role="dialog"][aria-label="Create PivotTable"]'))`,
+      "true",
+    );
+    await view.click('[data-testid="create-pivot-table-submit"]');
+    await waitForExpression(
+      view,
+      `String(!!document.querySelector('[data-testid="pivot-table-field-list"]'))`,
+      "true",
+    );
+
+    await setSelection(view, 1, 0, 2, 0);
+    await rightClickCell(view, 1, 0);
+    await waitForExpression(
+      view,
+      `String(!!document.querySelector(
+        '[data-testid="grid-context-menu-group-pivot-items"]',
+      ))`,
+      "true",
+    );
+    await view.click(
+      '[data-testid="grid-context-menu-group-pivot-items"]',
+    );
+
+    await waitForExpression(
+      view,
+      `(async () => {
+        const runtime = await import('/src/store/spreadsheet-runtime.ts');
+        const engine = runtime.getSpreadsheetRuntime().engine;
+        const pivotTable = Object.values(engine.getPivotTables())[0];
+        const state = pivotTable
+          ? engine.getPivotTableResultState(pivotTable.id)
+          : null;
+        return JSON.stringify({
+          workerUsed: (window.__pivotWorkerStarts ?? 0) > 0,
+          grouping: pivotTable?.definition.manualGroupings ?? [],
+          groups: state?.result?.rowTree.map((member) => member.value) ?? [],
+          firstValue: state?.layout?.cells.find((cell) => (
+            cell.role === 'value'
+            && cell.offset.row === 1
+            && cell.offset.col === 1
+          ))?.value ?? null,
+        });
+      })()`,
+      JSON.stringify({
+        workerUsed: true,
+        grouping: [{
+          fieldId: "pivot-source-1:field:1",
+          groups: [{
+            id: "pivot-source-1:field:1:manual-group:1",
+            name: "Group1",
+            items: ["East", "North"],
+          }],
+        }],
+        groups: ["Group1", "South", "West"],
+        firstValue: { kind: "number", value: 30 },
+      }),
+    );
+
+    await setSelection(view, 1, 0, 1, 0);
+    await rightClickCell(view, 1, 0);
+    await waitForExpression(
+      view,
+      `String(!!document.querySelector(
+        '[data-testid="grid-context-menu-ungroup-pivot-items"]',
+      ))`,
+      "true",
+    );
+    await captureFailure(view, "pivot-manual-item-grouping");
+    await view.click(
+      '[data-testid="grid-context-menu-ungroup-pivot-items"]',
+    );
+    await waitForExpression(
+      view,
+      `(async () => {
+        const runtime = await import('/src/store/spreadsheet-runtime.ts');
+        const engine = runtime.getSpreadsheetRuntime().engine;
+        const pivotTable = Object.values(engine.getPivotTables())[0];
+        const state = pivotTable
+          ? engine.getPivotTableResultState(pivotTable.id)
+          : null;
+        return JSON.stringify({
+          grouping: pivotTable?.definition.manualGroupings ?? [],
+          groups: state?.result?.rowTree.map((member) => member.value) ?? [],
+        });
+      })()`,
+      JSON.stringify({
+        grouping: [],
+        groups: ["East", "North", "South", "West"],
+      }),
+    );
+  } catch (error) {
+    const screenshotPath = await captureFailure(
+      view,
+      "webview-pivot-manual-item-grouping-failure",
+    );
+    throw new Error(
+      `Bun WebView PivotTable manual-grouping test failed. Screenshot: ${screenshotPath}\n${
         error instanceof Error ? error.message : String(error)
       }`,
     );

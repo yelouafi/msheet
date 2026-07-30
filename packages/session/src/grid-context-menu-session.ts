@@ -2,6 +2,7 @@ import type { SelectionState } from "@msheet/core/types";
 import type { SpreadsheetClipboard } from "./clipboard";
 import type { SpreadsheetClipboardSessionApi } from "./clipboard-session";
 import type { SpreadsheetFilterSessionApi } from "./filter-session";
+import type { SpreadsheetPivotTableSessionApi } from "./pivot-table-session";
 import {
   createGridContextMenuModel,
   type GridContextMenuCommand,
@@ -27,6 +28,7 @@ export interface GridContextMenuSessionContext
   > {
   clipboard: SpreadsheetClipboardSessionApi;
   filters: SpreadsheetFilterSessionApi;
+  pivotTables: SpreadsheetPivotTableSessionApi;
   structural: SpreadsheetStructuralSessionApi;
   tables: SpreadsheetTableSessionApi;
   toolbar: SpreadsheetToolbarSessionApi;
@@ -45,6 +47,9 @@ export class GridContextMenuSessionFacet implements SpreadsheetGridContextMenuSe
     const document = this.context.engine.getState();
     const state = this.context.getState();
     const sheet = document.sheets[state.activeSheetId];
+    const pivotGrouping = kind === "cell"
+      ? this.context.pivotTables.getManualGroupingReadModel()
+      : null;
 
     return createGridContextMenuModel({
       canClearFilter: this.context.filters.canClearRangeFilters(),
@@ -59,6 +64,12 @@ export class GridContextMenuSessionFacet implements SpreadsheetGridContextMenuSe
       hiddenColumns: sheet?.hiddenColumns ?? {},
       hiddenRows: sheet?.hiddenRows ?? {},
       kind,
+      ...(pivotGrouping?.groupCommand
+        ? { pivotGroupCommand: pivotGrouping.groupCommand }
+        : {}),
+      ...(pivotGrouping?.ungroupCommand
+        ? { pivotUngroupCommand: pivotGrouping.ungroupCommand }
+        : {}),
       rows: document.config.rows,
       selection: state.selection,
     });
@@ -103,6 +114,11 @@ export class GridContextMenuSessionFacet implements SpreadsheetGridContextMenuSe
       case "showHiddenColumns":
       case "showHiddenRows":
         return this.context.structural.dispatch(command);
+      case "groupPivotTableItems":
+      case "ungroupPivotTableItems":
+        void this.context.pivotTables.dispatchCommandAsync(command);
+        this.context.dismissClipboardOverlay();
+        return true;
       case "deleteTableColumns":
         return this.executeClipboardDismissingCommand(() =>
           this.context.tables.deleteColumns()
@@ -181,6 +197,7 @@ function isGridContextMenuCommand(command: unknown): command is GridContextMenuC
     || command.kind === "filterByCellValue"
     || command.kind === "hideColumns"
     || command.kind === "hideRows"
+    || command.kind === "groupPivotTableItems"
     || command.kind === "insertClipboardCells"
     || command.kind === "insertColumnsLeft"
     || command.kind === "insertColumnsRight"
@@ -193,5 +210,6 @@ function isGridContextMenuCommand(command: unknown): command is GridContextMenuC
     || command.kind === "paste"
     || command.kind === "pasteSpecial"
     || command.kind === "showHiddenColumns"
-    || command.kind === "showHiddenRows";
+    || command.kind === "showHiddenRows"
+    || command.kind === "ungroupPivotTableItems";
 }

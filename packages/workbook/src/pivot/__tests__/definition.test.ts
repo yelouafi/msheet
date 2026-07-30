@@ -5,7 +5,7 @@ import {
   normalizePivotDefinition,
   PIVOT_DEFINITION_SCHEMA_VERSION,
   restorePersistedSpreadsheetPivotTable,
-  type PersistedSpreadsheetPivotTableV4,
+  type PersistedSpreadsheetPivotTableV5,
   type PivotDefinition,
 } from "../index";
 
@@ -43,6 +43,7 @@ describe("PivotDefinition normalization and persistence", () => {
       repeatItemLabels: true,
       dateGroupings: [],
       numericGroupings: [],
+      manualGroupings: [],
       showItemsWithNoDataFieldIds: [],
       sort: [],
       style: {
@@ -78,6 +79,14 @@ describe("PivotDefinition normalization and persistence", () => {
         end: numberBackend.fromNumber(100),
         step: numberBackend.fromNumber(10),
       }],
+      manualGroupings: [{
+        fieldId: "region",
+        groups: [{
+          id: "region:manual-group:1",
+          name: "Group1",
+          items: ["East", "North"],
+        }],
+      }],
     });
 
     expect(persisted).toMatchObject({
@@ -103,6 +112,14 @@ describe("PivotDefinition normalization and persistence", () => {
         start: { kind: "number", value: 0 },
         end: { kind: "number", value: 100 },
         step: { kind: "number", value: 10 },
+      }],
+      manualGroupings: [{
+        fieldId: "region",
+        groups: [{
+          id: "region:manual-group:1",
+          name: "Group1",
+          items: ["East", "North"],
+        }],
       }],
     });
 
@@ -134,6 +151,13 @@ describe("PivotDefinition normalization and persistence", () => {
     expect(restored.numericGroupings[0]?.start).not.toBe(
       persisted.numericGroupings[0]?.start,
     );
+    expect(restored.manualGroupings).toEqual(persisted.manualGroupings);
+    expect(restored.manualGroupings[0]).not.toBe(
+      persisted.manualGroupings[0],
+    );
+    expect(restored.manualGroupings[0]?.groups[0]?.items).not.toBe(
+      persisted.manualGroupings[0]?.groups[0]?.items,
+    );
   });
 
   it("rejects unversioned and unknown persisted definitions", () => {
@@ -141,13 +165,13 @@ describe("PivotDefinition normalization and persistence", () => {
     const { schemaVersion: _schemaVersion, ...unversioned } = current;
     const createPersistedTable = (
       definition: unknown,
-    ): PersistedSpreadsheetPivotTableV4 => ({
+    ): PersistedSpreadsheetPivotTableV5 => ({
       id: "pivot-1",
       name: "PivotTable1",
       sourceId: "source-1",
       sheetId: "sheet-1",
       anchor: { row: 0, col: 0 },
-      definition: definition as PersistedSpreadsheetPivotTableV4["definition"],
+      definition: definition as PersistedSpreadsheetPivotTableV5["definition"],
       resultRevision: 1,
     });
 
@@ -157,9 +181,9 @@ describe("PivotDefinition normalization and persistence", () => {
       "Unsupported persisted PivotDefinition schema version: undefined.",
     );
     expect(() => restorePersistedSpreadsheetPivotTable(
-      createPersistedTable({ ...current, schemaVersion: 5 }),
+      createPersistedTable({ ...current, schemaVersion: 6 }),
     )).toThrow(
-      "Unsupported persisted PivotDefinition schema version: 5.",
+      "Unsupported persisted PivotDefinition schema version: 6.",
     );
   });
 });

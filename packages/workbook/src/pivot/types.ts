@@ -33,6 +33,9 @@ export interface PivotSourceField {
     end: NumericValue;
     step: NumericValue;
   };
+  manualGrouping?: {
+    sourceFieldId: PivotFieldId;
+  };
 }
 
 export interface PivotRecord {
@@ -225,6 +228,17 @@ export interface PivotNumericGroupingRule {
   start: NumericValue;
   end: NumericValue;
   step: NumericValue;
+}
+
+export interface PivotManualGroup {
+  id: string;
+  name: string;
+  items: readonly CellValue[];
+}
+
+export interface PivotManualGroupingRule {
+  fieldId: PivotFieldId;
+  groups: readonly PivotManualGroup[];
 }
 
 export interface PivotMeasure {
@@ -473,6 +487,11 @@ export interface PivotDefinition {
    */
   numericGroupings?: readonly PivotNumericGroupingRule[];
   /**
+   * User-authored item rollups derived from fields placed on an axis.
+   * Omit to keep source members ungrouped.
+   */
+  manualGroupings?: readonly PivotManualGroupingRule[];
+  /**
    * Axis fields whose source-backed members remain visible when other field
    * filters leave them without contributing records. Omit for a data-only
    * member projection.
@@ -506,6 +525,7 @@ export interface NormalizedPivotDefinition {
   repeatItemLabels: boolean;
   dateGroupings: readonly PivotDateGroupingRule[];
   numericGroupings: readonly PivotNumericGroupingRule[];
+  manualGroupings: readonly PivotManualGroupingRule[];
   showItemsWithNoDataFieldIds: readonly PivotFieldId[];
   sort: readonly PivotSortRule[];
   style: PivotStyleOptions;

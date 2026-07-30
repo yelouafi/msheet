@@ -927,11 +927,20 @@ Implemented in Slice 4E on 2026-07-30:
 - Added an Excel-style accessible grouping dialog with shared modal focus containment, localized controls, inline validation, active summaries, and clear-grouping behavior.
 - Added workbook, session, DOM, production-build, boundary, and Worker-backed Bun.WebView coverage with visible grouped output.
 
+Implemented in Slice 4F on 2026-07-30:
+
+- Added Excel-style manual item rollups from the grid: select two or more row or column members from one field, right-click, and choose Group; selecting a grouped member exposes Ungroup.
+- Persisted stable group ids, automatic collision-free `GroupN` names, and source member values in the normalized PivotTable definition, with the development-only schema advanced to version 5.
+- Materialized one derived grouped field before aggregation while retaining ungrouped source members, rebuilding the same rollups after refresh and Worker transport without changing source data.
+- Kept member selection and command availability session-owned, reused the standard grid context menu for presentation, and routed Group and Ungroup through the queued asynchronous computation path as atomic undoable operations.
+- Prevented undersized or overlapping groups, name collisions, and combinations with automatic date or numeric grouping; dormant items survive source refreshes and removing an axis field prunes its manual groups.
+- Added workbook materialization and persistence coverage, session selection/read-model/context-menu/undo coverage, DOM interaction coverage, and a Worker-backed Bun.WebView journey with visual proof.
+
 Deliverables:
 
 - Date grouping by year, quarter, month, day, and supported combinations.
 - Numeric interval grouping with start, end, and step.
-- Manual item grouping after the automatic grouping model is stable.
+- Manual item grouping.
 - Multiple instances of the same source field in Values.
 - `Show Values As`:
   - Percent of grand total

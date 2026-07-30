@@ -1262,7 +1262,7 @@ describe("durable PivotTable lifecycle", () => {
       anchor: { row: 5, col: 0 },
       resultRevision: 2,
       definition: {
-        schemaVersion: 4,
+        schemaVersion: 5,
         grandTotalMode: "rowsAndColumns",
         reportLayout: "tabular",
         repeatItemLabels: true,

@@ -3089,6 +3089,90 @@ describe("Spreadsheet DOM interactions", () => {
     });
   });
 
+  it("groups and ungroups selected PivotTable members from the cell menu", async () => {
+    const user = userEvent.setup();
+    resetSpreadsheetStore({
+      persistence: null,
+      rows: 20,
+      cols: 10,
+      displayLanguage: "en",
+    });
+    mockGridLayout();
+    const { container } = render(<Spreadsheet />);
+    let pivotTableId = "";
+    let destinationSheetId = "";
+
+    act(() => {
+      [
+        ["Region", "Sales"],
+        ["East", "10"],
+        ["North", "20"],
+        ["South", "30"],
+        ["West", "40"],
+      ].forEach((row, rowIndex) => {
+        row.forEach((value, colIndex) => {
+          setCellInput(rowIndex, colIndex, value);
+        });
+      });
+      setSelection({ row: 0, col: 0 }, { row: 4, col: 1 });
+      const created = getSpreadsheetSessionRuntimeBinding()
+        .session.pivotTables.createFromSelection();
+      if (!created.ok) throw new Error("Expected PivotTable creation");
+      pivotTableId = created.pivotTable.id;
+      destinationSheetId = created.pivotTable.sheetId;
+      setSelection({ row: 1, col: 0 }, { row: 2, col: 0 });
+    });
+
+    rightClickCell(container, 1, 0);
+    let menu = within(document.body).getByRole("menu", {
+      name: "Cell actions",
+    });
+    const group = within(menu).getByRole("menuitem", { name: "Group" });
+    expect(
+      within(menu)
+        .getByTestId("grid-context-menu-group-pivot-items")
+        .querySelector("svg[aria-hidden='true']"),
+    ).toBeTruthy();
+    await user.click(group);
+
+    await waitFor(() => {
+      expect(
+        getSpreadsheetRuntime()
+          .engine.getPivotTable(pivotTableId)
+          ?.definition.manualGroupings,
+      ).toHaveLength(1);
+      expect(
+        unwrapCellValue(getCellData(destinationSheetId, 1, 0)?.value ?? null),
+      ).toBe("Group1");
+      expect(
+        unwrapCellValue(getCellData(destinationSheetId, 1, 1)?.value ?? null),
+      ).toBe(30);
+    });
+
+    act(() => {
+      setActiveCell({ row: 1, col: 0 });
+    });
+    rightClickCell(container, 1, 0);
+    menu = within(document.body).getByRole("menu", { name: "Cell actions" });
+    await user.click(
+      within(menu).getByRole("menuitem", { name: "Ungroup" }),
+    );
+
+    await waitFor(() => {
+      expect(
+        getSpreadsheetRuntime()
+          .engine.getPivotTable(pivotTableId)
+          ?.definition.manualGroupings,
+      ).toEqual([]);
+      expect(
+        unwrapCellValue(getCellData(destinationSheetId, 1, 0)?.value ?? null),
+      ).toBe("East");
+      expect(
+        unwrapCellValue(getCellData(destinationSheetId, 2, 0)?.value ?? null),
+      ).toBe("North");
+    });
+  });
+
   it("expands and collapses PivotTable column members from grid cells", async () => {
     const user = userEvent.setup();
     resetSpreadsheetStore({

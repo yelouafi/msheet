@@ -200,6 +200,47 @@ export function GridContextMenuFilterSection({
   );
 }
 
+export function GridContextMenuPivotSection({
+  onClose,
+  section,
+  dispatchCommand,
+}: {
+  onClose: () => void;
+  section: GridContextMenuSection;
+  dispatchCommand: GridContextMenuCommandDispatcher;
+}) {
+  const { t } = useUiStrings();
+  const groupItem = getCommandItem(section, "groupPivotTableItems");
+  const ungroupItem = getCommandItem(section, "ungroupPivotTableItems");
+
+  return (
+    <>
+      {groupItem ? (
+        <GridContextMenuCommandButton
+          icon={<RangeSelectIcon />}
+          item={groupItem}
+          testId="grid-context-menu-group-pivot-items"
+          onClose={onClose}
+          dispatchCommand={dispatchCommand}
+        >
+          {t("contextMenu.groupPivotItems")}
+        </GridContextMenuCommandButton>
+      ) : null}
+      {ungroupItem ? (
+        <GridContextMenuCommandButton
+          icon={<RangeSelectIcon />}
+          item={ungroupItem}
+          testId="grid-context-menu-ungroup-pivot-items"
+          onClose={onClose}
+          dispatchCommand={dispatchCommand}
+        >
+          {t("contextMenu.ungroupPivotItems")}
+        </GridContextMenuCommandButton>
+      ) : null}
+    </>
+  );
+}
+
 export function GridContextMenuRowVisibilitySection({
   onClose,
   section,

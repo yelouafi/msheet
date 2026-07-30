@@ -887,8 +887,10 @@ export type UiMessageKey =
   | "contextMenu.insertCopiedCells"
   | "contextMenu.insertCutCells"
   | "contextMenu.createFilter"
+  | "contextMenu.groupPivotItems"
   | "contextMenu.filterByCellValue"
   | "contextMenu.clearFilter"
+  | "contextMenu.ungroupPivotItems"
   | "contextMenu.hideRows"
   | "contextMenu.showHiddenRows"
   | "contextMenu.insertRowsAbove"
@@ -1850,8 +1852,10 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "contextMenu.insertCopiedCells": "Insert copied cells",
     "contextMenu.insertCutCells": "Insert cut cells",
     "contextMenu.createFilter": "Create filter",
+    "contextMenu.groupPivotItems": "Group",
     "contextMenu.filterByCellValue": "Filter by cell value",
     "contextMenu.clearFilter": "Clear filter",
+    "contextMenu.ungroupPivotItems": "Ungroup",
     "contextMenu.hideRows": "Hide rows",
     "contextMenu.showHiddenRows": "Show hidden rows",
     "contextMenu.insertRowsAbove": "Insert rows above",
@@ -2810,8 +2814,10 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "contextMenu.insertCopiedCells": "Insérer les cellules copiées",
     "contextMenu.insertCutCells": "Insérer les cellules coupées",
     "contextMenu.createFilter": "Créer un filtre",
+    "contextMenu.groupPivotItems": "Grouper",
     "contextMenu.filterByCellValue": "Filtrer par la valeur de la cellule",
     "contextMenu.clearFilter": "Effacer le filtre",
+    "contextMenu.ungroupPivotItems": "Dissocier",
     "contextMenu.hideRows": "Masquer les lignes",
     "contextMenu.showHiddenRows": "Afficher les lignes masquées",
     "contextMenu.insertRowsAbove": "Insérer des lignes au-dessus",

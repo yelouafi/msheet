@@ -4049,6 +4049,102 @@ describe("PivotTableSessionFacet", () => {
     ).toEqual([]);
   });
 
+  it("groups selected PivotTable members from the grid context menu", async () => {
+    [
+      ["Region", "Sales"],
+      ["East", "10"],
+      ["North", "20"],
+      ["South", "30"],
+      ["West", "40"],
+    ].forEach((row, rowIndex) => {
+      row.forEach((value, colIndex) => {
+        engine.setCellInput(sourceSheetId, rowIndex, colIndex, value);
+      });
+    });
+    session.selection.setRange({ row: 0, col: 0 }, { row: 4, col: 1 });
+
+    const created = session.pivotTables.createFromSelection();
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+
+    session.selection.setRange({ row: 1, col: 0 }, { row: 2, col: 0 });
+    const grouping = session.pivotTables.getManualGroupingReadModel();
+    expect(grouping).toMatchObject({
+      groupCommand: {
+        kind: "groupPivotTableItems",
+        pivotTableId: created.pivotTable.id,
+        fieldId: `${created.source.id}:field:1`,
+        groupId: `${created.source.id}:field:1:manual-group:1`,
+        name: "Group1",
+        items: ["East", "North"],
+      },
+    });
+    const contextMenu = session.gridContextMenu.getModel("cell");
+    expect(contextMenu.sections.find((section) => section.kind === "pivot"))
+      .toMatchObject({
+        items: [{
+          kind: "groupPivotTableItems",
+          enabled: true,
+        }],
+      });
+    expect(contextMenu.dispatchCommand(grouping!.groupCommand!)).toBe(true);
+
+    await vi.waitFor(() => {
+      expect(
+        engine.getPivotTable(created.pivotTable.id)?.definition.manualGroupings,
+      ).toHaveLength(1);
+    });
+    expect(
+      engine.getPivotTableResultState(created.pivotTable.id)
+        ?.result?.rowTree.map((member) => member.value),
+    ).toEqual(["Group1", "South", "West"]);
+    expect(cellValue(engine, created.pivotTable.sheetId, 1, 0)).toBe("Group1");
+    expect(cellValue(engine, created.pivotTable.sheetId, 1, 1)).toBe(30);
+
+    session.selection.setActiveCell({ row: 1, col: 0 });
+    const ungrouping = session.pivotTables.getManualGroupingReadModel();
+    expect(ungrouping).toMatchObject({
+      ungroupCommand: {
+        kind: "ungroupPivotTableItems",
+        groupIds: [`${created.source.id}:field:1:manual-group:1`],
+      },
+    });
+    expect(
+      session.gridContextMenu.getModel("cell").sections.find(
+        (section) => section.kind === "pivot",
+      ),
+    ).toMatchObject({
+      items: [{
+        kind: "ungroupPivotTableItems",
+        enabled: true,
+      }],
+    });
+    expect(
+      session.gridContextMenu
+        .getModel("cell")
+        .dispatchCommand(ungrouping!.ungroupCommand!),
+    ).toBe(true);
+
+    await vi.waitFor(() => {
+      expect(
+        engine.getPivotTable(created.pivotTable.id)?.definition.manualGroupings,
+      ).toEqual([]);
+    });
+    expect(
+      engine.getPivotTableResultState(created.pivotTable.id)
+        ?.result?.rowTree.map((member) => member.value),
+    ).toEqual(["East", "North", "South", "West"]);
+
+    session.undo();
+    expect(
+      engine.getPivotTable(created.pivotTable.id)?.definition.manualGroupings,
+    ).toHaveLength(1);
+    session.redo();
+    expect(
+      engine.getPivotTable(created.pivotTable.id)?.definition.manualGroupings,
+    ).toEqual([]);
+  });
+
   it("groups date axes into durable calendar hierarchies with undo and redo", () => {
     [
       ["Date", "Sales"],

@@ -1,0 +1,239 @@
+import {
+  isNumericValue,
+  numberBackend,
+  numericToApproxNumber,
+} from "@msheet/core/numeric";
+import { describe, expect, it } from "vitest";
+import {
+  computePivotResult,
+  computePivotTabularLayout,
+  getPivotManualGroupingFieldId,
+  materializePivotManualGroupings,
+  type PivotDefinition,
+  type ResolvedPivotSource,
+} from "../../index";
+
+const sourceId = "orders";
+const regionFieldId = `${sourceId}:field:1`;
+const salesFieldId = `${sourceId}:field:2`;
+
+function numeric(value: number) {
+  return numberBackend.fromNumber(value);
+}
+
+function createResolvedSource(): ResolvedPivotSource {
+  const regions = ["East", "North", "South", "West"];
+  return {
+    source: {
+      id: sourceId,
+      kind: "range",
+      revision: 1,
+      sheetId: "sheet-1",
+      range: {
+        start: { row: 0, col: 0 },
+        end: { row: regions.length, col: 1 },
+      },
+      fieldIds: [regionFieldId, salesFieldId],
+    },
+    sheetId: "sheet-1",
+    fields: [
+      {
+        id: regionFieldId,
+        name: "Region",
+        kind: "text",
+        sourceColumn: 0,
+      },
+      {
+        id: salesFieldId,
+        name: "Sales",
+        kind: "number",
+        sourceColumn: 1,
+      },
+    ],
+    records: regions.map((region, index) => ({
+      [regionFieldId]: region,
+      [salesFieldId]: numeric(index + 1),
+    })),
+    sourceRows: regions.map((_, index) => index + 1),
+    headerRow: 0,
+    dataRange: {
+      start: { row: 1, col: 0 },
+      end: { row: regions.length, col: 1 },
+    },
+  };
+}
+
+function createDefinition(
+  axis: "row" | "column" = "row",
+): PivotDefinition {
+  return {
+    rowFieldIds: axis === "row" ? [regionFieldId] : [],
+    columnFieldIds: axis === "column" ? [regionFieldId] : [],
+    filters: [],
+    measures: [{
+      id: "sales-sum",
+      sourceFieldId: salesFieldId,
+      caption: "Sum of Sales",
+      summarizeBy: "sum",
+    }],
+    manualGroupings: [{
+      fieldId: regionFieldId,
+      groups: [{
+        id: `${regionFieldId}:manual-group:1`,
+        name: "Group1",
+        items: ["East", "North"],
+      }],
+    }],
+  };
+}
+
+describe("PivotTable manual item grouping", () => {
+  it("rolls selected source members into a durable derived axis member", () => {
+    const materialized = materializePivotManualGroupings(
+      createResolvedSource(),
+      createDefinition(),
+      numberBackend,
+    );
+    const groupedFieldId = getPivotManualGroupingFieldId(regionFieldId);
+
+    expect(materialized.definition.rowFieldIds).toEqual([groupedFieldId]);
+    expect(materialized.fields[materialized.fields.length - 1]).toMatchObject({
+      id: groupedFieldId,
+      name: "Region Groups",
+      kind: "text",
+      manualGrouping: {
+        sourceFieldId: regionFieldId,
+      },
+    });
+    expect(materialized.records.map((record) => record[groupedFieldId]))
+      .toEqual(["Group1", "Group1", "South", "West"]);
+
+    const result = computePivotResult({
+      fields: materialized.fields,
+      records: materialized.records,
+      definition: materialized.definition,
+    });
+    expect(result.rowTree.map((member) => member.value)).toEqual([
+      "Group1",
+      "South",
+      "West",
+    ]);
+    expect(result.cells.map((cell) => (
+      isNumericValue(cell.value)
+        ? numericToApproxNumber(cell.value)
+        : cell.value
+    ))).toEqual([3, 3, 4, 10]);
+
+    const layout = computePivotTabularLayout({
+      fields: materialized.fields,
+      definition: materialized.definition,
+      result,
+    });
+    expect(layout.cells.find((cell) => (
+      cell.role === "rowFieldHeader"
+    ))?.value).toBe("Region Groups");
+  });
+
+  it("groups column axes and remaps derived-axis features", () => {
+    const definition = {
+      ...createDefinition("column"),
+      subtotals: [{ fieldId: regionFieldId, mode: "automatic" as const }],
+      showItemsWithNoDataFieldIds: [regionFieldId],
+      sort: [{
+        fieldId: regionFieldId,
+        direction: "descending" as const,
+        by: { kind: "label" as const },
+      }],
+    };
+    const materialized = materializePivotManualGroupings(
+      createResolvedSource(),
+      definition,
+      numberBackend,
+    );
+    const groupedFieldId = getPivotManualGroupingFieldId(regionFieldId);
+
+    expect(materialized.definition.columnFieldIds).toEqual([groupedFieldId]);
+    expect(materialized.definition.subtotals).toEqual([{
+      fieldId: groupedFieldId,
+      mode: "automatic",
+    }]);
+    expect(materialized.definition.showItemsWithNoDataFieldIds)
+      .toEqual([groupedFieldId]);
+    expect(materialized.definition.sort[0]?.fieldId).toBe(groupedFieldId);
+  });
+
+  it("retains dormant group items when source members temporarily disappear", () => {
+    const source = createResolvedSource();
+    const materialized = materializePivotManualGroupings(
+      {
+        ...source,
+        records: source.records.filter((record) => (
+          record[regionFieldId] !== "North"
+        )),
+      },
+      createDefinition(),
+      numberBackend,
+    );
+    const groupedFieldId = getPivotManualGroupingFieldId(regionFieldId);
+
+    expect(materialized.records.map((record) => record[groupedFieldId]))
+      .toEqual(["Group1", "South", "West"]);
+    expect(materialized.definition.manualGroupings[0]?.groups[0]?.items)
+      .toEqual(["East", "North"]);
+  });
+
+  it("rejects undersized, overlapping, colliding, and automatic-grouped items", () => {
+    const source = createResolvedSource();
+    const definitions: PivotDefinition[] = [
+      {
+        ...createDefinition(),
+        manualGroupings: [{
+          fieldId: regionFieldId,
+          groups: [{
+            id: "group-1",
+            name: "Group1",
+            items: ["East"],
+          }],
+        }],
+      },
+      {
+        ...createDefinition(),
+        manualGroupings: [{
+          fieldId: regionFieldId,
+          groups: [
+            { id: "group-1", name: "Group1", items: ["East", "North"] },
+            { id: "group-2", name: "Group2", items: ["North", "South"] },
+          ],
+        }],
+      },
+      {
+        ...createDefinition(),
+        manualGroupings: [{
+          fieldId: regionFieldId,
+          groups: [{
+            id: "group-1",
+            name: "West",
+            items: ["East", "North"],
+          }],
+        }],
+      },
+      {
+        ...createDefinition(),
+        dateGroupings: [{
+          fieldId: regionFieldId,
+          levels: ["year"],
+        }],
+      },
+    ];
+
+    for (const definition of definitions) {
+      expect(() => materializePivotManualGroupings(
+        source,
+        definition,
+        numberBackend,
+      )).toThrowError(expect.objectContaining({
+        code: "invalidDefinition",
+      }));
+    }
+  });
+});

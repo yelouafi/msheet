@@ -12,6 +12,7 @@ import {
   GridContextMenuColumnStructuralSection,
   GridContextMenuColumnVisibilitySection,
   GridContextMenuFilterSection,
+  GridContextMenuPivotSection,
   GridContextMenuRowStructuralSection,
   GridContextMenuRowVisibilitySection,
 } from "./grid-context-menu-sections";
@@ -81,6 +82,14 @@ export function GridContextMenu({
       case "filter":
         return (
           <GridContextMenuFilterSection
+            section={section}
+            onClose={onClose}
+            dispatchCommand={dispatchCommand}
+          />
+        );
+      case "pivot":
+        return (
+          <GridContextMenuPivotSection
             section={section}
             onClose={onClose}
             dispatchCommand={dispatchCommand}

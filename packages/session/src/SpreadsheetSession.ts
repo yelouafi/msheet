@@ -431,6 +431,7 @@ export class SpreadsheetSession {
       dismissClipboardOverlay: () => this.dismissClipboardOverlay(),
       filters,
       getState: () => this.state,
+      pivotTables,
       structural,
       tables,
       toolbar,

@@ -10,14 +10,14 @@ import {
   type SpreadsheetPivotTable,
 } from "./report";
 
-export interface PersistedSpreadsheetPivotTableV4
+export interface PersistedSpreadsheetPivotTableV5
   extends Omit<SpreadsheetPivotTable, "definition"> {
   definition: PersistedPivotDefinition;
 }
 
 export function createPersistedSpreadsheetPivotTable(
   pivotTable: SpreadsheetPivotTable,
-): PersistedSpreadsheetPivotTableV4 {
+): PersistedSpreadsheetPivotTableV5 {
   return {
     id: pivotTable.id,
     name: pivotTable.name,
@@ -31,7 +31,7 @@ export function createPersistedSpreadsheetPivotTable(
 
 export function createPersistedSpreadsheetPivotTables(
   pivotTables: Record<PivotTableId, SpreadsheetPivotTable> | undefined,
-): Record<PivotTableId, PersistedSpreadsheetPivotTableV4> {
+): Record<PivotTableId, PersistedSpreadsheetPivotTableV5> {
   return Object.fromEntries(
     Object.entries(pivotTables ?? {}).map(([pivotTableId, pivotTable]) => [
       pivotTableId,
@@ -41,7 +41,7 @@ export function createPersistedSpreadsheetPivotTables(
 }
 
 export function restorePersistedSpreadsheetPivotTable(
-  pivotTable: PersistedSpreadsheetPivotTableV4,
+  pivotTable: PersistedSpreadsheetPivotTableV5,
 ): SpreadsheetPivotTable {
   const schemaVersion = (
     pivotTable.definition as { schemaVersion?: unknown }
@@ -58,7 +58,7 @@ export function restorePersistedSpreadsheetPivotTable(
 }
 
 export function restorePersistedSpreadsheetPivotTables(
-  pivotTables: Record<PivotTableId, PersistedSpreadsheetPivotTableV4> | undefined,
+  pivotTables: Record<PivotTableId, PersistedSpreadsheetPivotTableV5> | undefined,
 ): Record<PivotTableId, SpreadsheetPivotTable> {
   return Object.fromEntries(
     Object.entries(pivotTables ?? {}).map(([pivotTableId, pivotTable]) => [

@@ -245,6 +245,9 @@ export function clonePivotTableResultState(
             },
           }
         : {}),
+      ...(field.manualGrouping
+        ? { manualGrouping: { ...field.manualGrouping } }
+        : {}),
     })) ?? null,
     sourceMembers: state.sourceMembers?.map((member) => ({
       ...member,
@@ -292,6 +295,9 @@ export function createPivotTableResultWindow(
               step: { ...field.numericGrouping.step },
             },
           }
+        : {}),
+      ...(field.manualGrouping
+        ? { manualGrouping: { ...field.manualGrouping } }
         : {}),
     })) ?? null,
     sourceMembers: state.sourceMembers?.map((member) => ({

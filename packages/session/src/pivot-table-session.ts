@@ -55,6 +55,7 @@ import {
   type PivotLabelFilterOperator,
   type PivotMeasure,
   type PivotMemberNode,
+  type PivotManualGroupingRule,
   type PivotNumericGroupingRule,
   type PivotRankFilter,
   type PivotRankFilterDirection,
@@ -78,6 +79,11 @@ import {
   type SpreadsheetPivotTable,
 } from "@msheet/workbook";
 import type { SessionKernel } from "./session-kernel";
+import {
+  clonePivotManualGroupingRule,
+  createPivotTableManualGroupingReadModel,
+  preparePivotTableManualGroupingCommand,
+} from "./pivot-table-manual-grouping";
 import {
   createPivotTableAxisFieldReadModel,
 } from "./pivot-table-axis-field-read-model";
@@ -497,6 +503,17 @@ export interface SpreadsheetPivotTableFieldListReadModel {
   };
 }
 
+export interface SpreadsheetPivotTableManualGroupingReadModel {
+  groupCommand?: Extract<
+    SpreadsheetPivotTableCommand,
+    { kind: "groupPivotTableItems" }
+  >;
+  ungroupCommand?: Extract<
+    SpreadsheetPivotTableCommand,
+    { kind: "ungroupPivotTableItems" }
+  >;
+}
+
 export type SpreadsheetPivotTableCommand =
   | {
       kind: "refreshPivotTable";
@@ -553,6 +570,20 @@ export type SpreadsheetPivotTableCommand =
       pivotTableId: string;
       memberId: string;
       expanded: boolean;
+    }
+  | {
+      kind: "groupPivotTableItems";
+      pivotTableId: string;
+      fieldId: string;
+      groupId: string;
+      name: string;
+      items: readonly CellValue[];
+    }
+  | {
+      kind: "ungroupPivotTableItems";
+      pivotTableId: string;
+      fieldId: string;
+      groupIds: readonly string[];
     };
 
 export type SpreadsheetPivotTableCommandErrorCode =
@@ -564,6 +595,7 @@ export type SpreadsheetPivotTableCommandErrorCode =
   | "moveFailed"
   | "changeSourceFailed"
   | "missingMember"
+  | "invalidGrouping"
   | "updateFailed"
   | "deleteFailed";
 
@@ -846,6 +878,9 @@ export interface SpreadsheetPivotTableSessionApi {
     query?: SpreadsheetPivotTableGridOverlayQuery,
   ): SpreadsheetPivotTableGridOverlayReadModel | null;
   getInsertReadModel(): SpreadsheetPivotTableInsertReadModel;
+  getManualGroupingReadModel():
+    | SpreadsheetPivotTableManualGroupingReadModel
+    | null;
   setActiveGridFilterMenuTarget(
     target: SpreadsheetPivotTableGridFilterMenuTarget | null,
   ): boolean;
@@ -1423,6 +1458,26 @@ export class PivotTableSessionFacet implements SpreadsheetPivotTableSessionApi {
     }
 
     if (
+      command.kind === "groupPivotTableItems"
+      || command.kind === "ungroupPivotTableItems"
+    ) {
+      const prepared = preparePivotTableManualGroupingCommand(
+        this.context.engine,
+        pivotTable,
+        command,
+      );
+      if (!prepared.ok) {
+        return {
+          status: "complete",
+          result: { ok: false, code: "invalidGrouping" },
+        };
+      }
+      return prepared.changed
+        ? { status: "ready", definition: prepared.definition }
+        : completePivotTableCommand(pivotTable.id);
+    }
+
+    if (
       command.kind === "setPivotTableRowMemberExpanded"
       || command.kind === "setPivotTableColumnMemberExpanded"
     ) {
@@ -1586,6 +1641,15 @@ export class PivotTableSessionFacet implements SpreadsheetPivotTableSessionApi {
 
   getActivePivotTableId(): string | null {
     return this.getActiveGeneratedCell()?.pivotTableId ?? null;
+  }
+
+  getManualGroupingReadModel():
+    | SpreadsheetPivotTableManualGroupingReadModel
+    | null {
+    return createPivotTableManualGroupingReadModel(
+      this.context.engine,
+      this.context.getState(),
+    );
   }
 
   setActiveGridFilterMenuTarget(
@@ -2119,7 +2183,42 @@ export function isSpreadsheetPivotTableCommand(
         && candidate.memberId.length > 0
         && typeof candidate.expanded === "boolean"
       )
+      || (
+        candidate.kind === "groupPivotTableItems"
+        && typeof candidate.fieldId === "string"
+        && candidate.fieldId.length > 0
+        && typeof candidate.groupId === "string"
+        && candidate.groupId.length > 0
+        && typeof candidate.name === "string"
+        && Array.isArray(candidate.items)
+        && candidate.items.every(isPivotCommandCellValue)
+      )
+      || (
+        candidate.kind === "ungroupPivotTableItems"
+        && typeof candidate.fieldId === "string"
+        && candidate.fieldId.length > 0
+        && Array.isArray(candidate.groupIds)
+        && candidate.groupIds.length > 0
+        && candidate.groupIds.every((groupId) => (
+          typeof groupId === "string" && groupId.length > 0
+        ))
+      )
     );
+}
+
+function isPivotCommandCellValue(value: unknown): value is CellValue {
+  if (
+    value === null
+    || typeof value === "string"
+    || typeof value === "boolean"
+    || isNumericValue(value)
+  ) {
+    return true;
+  }
+  return typeof value === "object"
+    && value !== null
+    && "type" in value
+    && typeof value.type === "string";
 }
 
 function isPivotTableStyleOptionId(
@@ -2255,6 +2354,7 @@ interface MutablePivotDefinition {
   collapsedColumnMemberIds?: string[];
   collapsedRowMemberIds?: string[];
   dateGroupings: PivotDateGroupingRule[];
+  manualGroupings: PivotManualGroupingRule[];
   numericGroupings: PivotNumericGroupingRule[];
   filters: PivotFilter[];
   grandTotalMode?: PivotGrandTotalMode;
@@ -2978,6 +3078,9 @@ function applyPivotTableFieldCommand(
         } else {
           definition.dateGroupings.push(nextRule);
         }
+        definition.manualGroupings = definition.manualGroupings.filter(
+          (rule) => rule.fieldId !== command.fieldId,
+        );
       }
       clearPivotAxisFieldFeatures(definition, command.fieldId);
       if (definition.rowFieldIds.includes(command.fieldId)) {
@@ -3045,6 +3148,9 @@ function applyPivotTableFieldCommand(
       } else {
         definition.numericGroupings.push(nextRule);
       }
+      definition.manualGroupings = definition.manualGroupings.filter(
+        (rule) => rule.fieldId !== command.fieldId,
+      );
       clearPivotAxisFieldFeatures(definition, command.fieldId);
       if (definition.rowFieldIds.includes(command.fieldId)) {
         definition.collapsedRowMemberIds = [];
@@ -3135,6 +3241,9 @@ function createMutablePivotDefinition(
       end: { ...rule.end },
       step: { ...rule.step },
     })),
+    manualGroupings: (definition.manualGroupings ?? []).map(
+      clonePivotManualGroupingRule,
+    ),
     ...(definition.collapsedRowMemberIds
       ? { collapsedRowMemberIds: [...definition.collapsedRowMemberIds] }
       : {}),
@@ -3731,6 +3840,9 @@ function prunePivotAxisFeatures(definition: MutablePivotDefinition): void {
   definition.numericGroupings = definition.numericGroupings.filter((rule) => (
     axisFieldIds.has(rule.fieldId)
   ));
+  definition.manualGroupings = definition.manualGroupings.filter((rule) => (
+    axisFieldIds.has(rule.fieldId)
+  ));
   definition.sort = definition.sort.filter((rule) => (
     axisFieldIds.has(rule.fieldId)
     && (
@@ -4118,6 +4230,7 @@ function createInitialDefinition(
     collapsedColumnMemberIds: [],
     collapsedRowMemberIds: [],
     dateGroupings: [],
+    manualGroupings: [],
     numericGroupings: [],
     filters: [],
     grandTotalMode: DEFAULT_PIVOT_GRAND_TOTAL_MODE,
