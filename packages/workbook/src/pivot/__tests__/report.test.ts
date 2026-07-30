@@ -1685,6 +1685,116 @@ describe("durable PivotTable lifecycle", () => {
     expect(legacyRestored.getCellData(sheetId, 8, 1)?.value).toBe("Cambridge");
   });
 
+  it("persists collapsed column members by stable identity across refresh", () => {
+    let persistedState: PersistedState | null = null;
+    const persistence = {
+      load: (): PersistedState | null => (
+        persistedState
+          ? JSON.parse(JSON.stringify(persistedState)) as PersistedState
+          : null
+      ),
+      save: (state: PersistedState): void => {
+        persistedState = JSON.parse(JSON.stringify(state)) as PersistedState;
+      },
+    };
+    const engine = createWorkbook(persistence);
+    const sheetId = firstSheetId(engine);
+    [
+      ["Region", "Year", "Quarter", "Sales"],
+      ["East", "FY25", "Q1", "20"],
+      ["East", "FY25", "Q2", "10"],
+      ["West", "FY25", "Q1", "5"],
+      ["West", "FY26", "Q1", "7"],
+    ].forEach((row, rowIndex) => {
+      row.forEach((value, colIndex) => {
+        engine.setCellInput(sheetId, rowIndex, colIndex, value);
+      });
+    });
+    const collapseSourceId = "column-collapse-source";
+    engine.addPivotSource(createPivotRangeSource({
+      id: collapseSourceId,
+      sheetId,
+      range: {
+        start: { row: 0, col: 0 },
+        end: { row: 4, col: 3 },
+      },
+    }));
+    const created = engine.createPivotTable({
+      name: "Collapsed Columns",
+      sourceId: collapseSourceId,
+      sheetId,
+      anchor: { row: 6, col: 0 },
+      definition: {
+        rowFieldIds: [`${collapseSourceId}:field:1`],
+        columnFieldIds: [
+          `${collapseSourceId}:field:2`,
+          `${collapseSourceId}:field:3`,
+        ],
+        filters: [],
+        measures: [{
+          id: "column-collapse-sales",
+          sourceFieldId: `${collapseSourceId}:field:4`,
+          caption: "Sum of Sales",
+          summarizeBy: "sum",
+        }],
+      },
+    });
+    if (!created.ok) throw new Error("Expected PivotTable creation to succeed");
+    const fy25Id = created.resultState.result?.columnTree[0]?.id;
+    if (!fy25Id) throw new Error("Expected FY25 member identity");
+
+    const collapsed = engine.updatePivotTableDefinition(
+      created.pivotTable.id,
+      {
+        ...created.pivotTable.definition,
+        collapsedColumnMemberIds: [fy25Id],
+      },
+    );
+    if (!collapsed.ok) throw new Error("Expected collapse to succeed");
+
+    expect(persistence.load()?.pivotTables?.[created.pivotTable.id]?.definition)
+      .toMatchObject({ collapsedColumnMemberIds: [fy25Id] });
+    expect(collapsed.resultState.layout).toMatchObject({ width: 4, height: 6 });
+    expect(engine.getCellData(sheetId, 6, 1)?.value).toBe("FY25");
+    expect(engine.getCellData(sheetId, 7, 1)?.value).toBeNull();
+    expect(numericValue(engine.getCellData(sheetId, 9, 1)?.value)).toBe(30);
+
+    const restored = createWorkbook(persistence);
+    expect(
+      restored.getPivotTable("Collapsed Columns")
+        ?.definition.collapsedColumnMemberIds,
+    ).toEqual([fy25Id]);
+    expect(restored.getPivotTableResultState("Collapsed Columns")?.layout)
+      .toMatchObject({ width: 4, height: 6 });
+
+    restored.setCellInput(sheetId, 1, 3, "25");
+    const refreshed = restored.refreshPivotTable("Collapsed Columns");
+    if (!refreshed.ok) throw new Error("Expected refresh to succeed");
+    expect(
+      refreshed.resultState.result?.columnTree[0]?.id,
+    ).toBe(fy25Id);
+    expect(numericValue(restored.getCellData(sheetId, 9, 1)?.value)).toBe(35);
+    expect(
+      restored.getPivotTable("Collapsed Columns")
+        ?.definition.collapsedColumnMemberIds,
+    ).toEqual([fy25Id]);
+
+    const legacyState = persistence.load();
+    const legacyPivot = legacyState?.pivotTables?.[created.pivotTable.id];
+    if (!legacyState || !legacyPivot) {
+      throw new Error("Expected persisted PivotTable state");
+    }
+    delete legacyPivot.definition.collapsedColumnMemberIds;
+    persistedState = legacyState;
+
+    const legacyRestored = createWorkbook(persistence);
+    expect(legacyRestored.getPivotTable("Collapsed Columns")?.definition)
+      .not.toHaveProperty("collapsedColumnMemberIds");
+    expect(legacyRestored.getPivotTableResultState("Collapsed Columns")?.layout)
+      .toMatchObject({ width: 5, height: 6 });
+    expect(legacyRestored.getCellData(sheetId, 7, 1)?.value).toBe("Q1");
+  });
+
   it("persists label filters and reapplies them while rebuilding results", () => {
     let persistedState: PersistedState | null = null;
     const persistence = {

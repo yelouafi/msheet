@@ -46,6 +46,7 @@ describe("PivotTable overlay view model", () => {
           fieldId: "field-region",
           id: "cell-north",
           memberExpansion: {
+            axis: "row",
             command: {
               kind: "setPivotTableRowMemberExpanded",
               pivotTableId: "pivot-1",
@@ -57,6 +58,23 @@ describe("PivotTable overlay view model", () => {
           },
           memberId: "member-north",
           role: "rowMember",
+        }, {
+          coord: { row: 2, col: 2 },
+          fieldId: "field-year",
+          id: "cell-fy25",
+          memberExpansion: {
+            axis: "column",
+            command: {
+              kind: "setPivotTableColumnMemberExpanded",
+              pivotTableId: "pivot-1",
+              memberId: "member-fy25",
+              expanded: true,
+            },
+            isExpanded: false,
+            label: "FY25",
+          },
+          memberId: "member-fy25",
+          role: "columnMember",
         }, {
           coord: { row: 3, col: 2 },
           id: "cell-value",
@@ -222,6 +240,12 @@ describe("PivotTable overlay view model", () => {
         role: "rowMember",
       }),
       expect.objectContaining({
+        coord: { row: 2, col: 2 },
+        fieldId: "field-year",
+        memberId: "member-fy25",
+        role: "columnMember",
+      }),
+      expect.objectContaining({
         coord: { row: 3, col: 2 },
         measureId: "measure-sales",
         role: "value",
@@ -235,6 +259,7 @@ describe("PivotTable overlay view model", () => {
     });
     expect(model.memberExpansionAnchors).toEqual([
       expect.objectContaining({
+        axis: "row",
         buttonRect: {
           height: 16,
           left: 8,
@@ -251,6 +276,25 @@ describe("PivotTable overlay view model", () => {
         isExpanded: true,
         label: "North",
         memberId: "member-north",
+      }),
+      expect.objectContaining({
+        axis: "column",
+        buttonRect: {
+          height: 16,
+          left: 108,
+          top: 37,
+          width: 16,
+        },
+        command: {
+          kind: "setPivotTableColumnMemberExpanded",
+          pivotTableId: "pivot-1",
+          memberId: "member-fy25",
+          expanded: true,
+        },
+        coord: { row: 2, col: 2 },
+        isExpanded: false,
+        label: "FY25",
+        memberId: "member-fy25",
       }),
     ]);
   });

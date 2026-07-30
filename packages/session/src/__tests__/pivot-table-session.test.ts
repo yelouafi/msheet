@@ -528,6 +528,7 @@ describe("PivotTableSessionFacet", () => {
       ?.cells.find((cell) => cell.memberExpansion?.label === "East")
       ?.memberExpansion;
     expect(eastExpansion).toMatchObject({
+      axis: "row",
       isExpanded: true,
       command: {
         kind: "setPivotTableRowMemberExpanded",
@@ -559,6 +560,7 @@ describe("PivotTableSessionFacet", () => {
       ?.cells.find((cell) => cell.memberId === eastId)
       ?.memberExpansion;
     expect(collapsedExpansion).toMatchObject({
+      axis: "row",
       isExpanded: false,
       command: {
         kind: "setPivotTableRowMemberExpanded",
@@ -619,6 +621,152 @@ describe("PivotTableSessionFacet", () => {
       kind: "setPivotTableRowMemberExpanded",
       pivotTableId: created.pivotTable.id,
       memberId: "missing-member",
+      expanded: false,
+    })).toEqual({ ok: false, code: "missingMember" });
+  });
+
+  it("collapses column hierarchy members through stable grid commands", () => {
+    [
+      ["Region", "Year", "Quarter", "Sales"],
+      ["East", "FY25", "Q1", "20"],
+      ["East", "FY25", "Q2", "10"],
+      ["West", "FY25", "Q1", "5"],
+      ["West", "FY26", "Q1", "7"],
+    ].forEach((row, rowIndex) => {
+      row.forEach((value, colIndex) => {
+        engine.setCellInput(sourceSheetId, rowIndex, colIndex, value);
+      });
+    });
+    session.selection.setRange({ row: 0, col: 0 }, { row: 4, col: 3 });
+    const created = session.pivotTables.createFromSelection();
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+
+    let fieldList = session.pivotTables.getFieldListReadModel()!;
+    const yearMove = fieldList.areas.rows
+      .find((item) => item.fieldId === "pivot-source-1:field:2")!
+      .moveCommands.find((option) => option.area === "columns")!.command;
+    expect(session.pivotTables.dispatchFieldCommand(yearMove))
+      .toMatchObject({ ok: true, changed: true });
+    fieldList = session.pivotTables.getFieldListReadModel()!;
+    const quarterMove = fieldList.areas.rows
+      .find((item) => item.fieldId === "pivot-source-1:field:3")!
+      .moveCommands.find((option) => option.area === "columns")!.command;
+    expect(session.pivotTables.dispatchFieldCommand(quarterMove))
+      .toMatchObject({ ok: true, changed: true });
+
+    const expandedResult = engine.getPivotTableResultState(
+      created.pivotTable.id,
+    );
+    const fy25Id = expandedResult?.result?.columnTree[0]?.id;
+    expect(fy25Id).toBeTruthy();
+    expect(expandedResult?.layout).toMatchObject({ width: 5, height: 6 });
+    const fy25Expansion = session.pivotTables
+      .getGridOverlayReadModel()
+      ?.cells.find((cell) => (
+        cell.memberExpansion?.axis === "column"
+        && cell.memberExpansion.label === "FY25"
+      ))
+      ?.memberExpansion;
+    expect(fy25Expansion).toMatchObject({
+      axis: "column",
+      isExpanded: true,
+      command: {
+        kind: "setPivotTableColumnMemberExpanded",
+        memberId: fy25Id,
+        expanded: false,
+      },
+    });
+    if (!fy25Expansion) throw new Error("Expected FY25 expansion command");
+
+    expect(session.pivotTables.dispatchCommand(fy25Expansion.command))
+      .toEqual({
+        ok: true,
+        changed: true,
+        pivotTableId: created.pivotTable.id,
+      });
+    expect(
+      engine.getPivotTable(created.pivotTable.id)
+        ?.definition.collapsedColumnMemberIds,
+    ).toEqual([fy25Id]);
+    expect(engine.getPivotTableResultState(created.pivotTable.id)?.layout)
+      .toMatchObject({ width: 4, height: 6 });
+    expect(cellValue(engine, created.pivotTable.sheetId, 0, 1)).toBe("FY25");
+    expect(cellValue(engine, created.pivotTable.sheetId, 1, 1)).toBeNull();
+    expect(cellValue(engine, created.pivotTable.sheetId, 3, 0)).toBe("East");
+    expect(cellValue(engine, created.pivotTable.sheetId, 3, 1)).toBe(30);
+
+    const collapsedExpansion = session.pivotTables
+      .getGridOverlayReadModel()
+      ?.cells.find((cell) => cell.memberId === fy25Id)
+      ?.memberExpansion;
+    expect(collapsedExpansion).toMatchObject({
+      axis: "column",
+      isExpanded: false,
+      command: {
+        kind: "setPivotTableColumnMemberExpanded",
+        memberId: fy25Id,
+        expanded: true,
+      },
+    });
+    expect(session.pivotTables.dispatchCommand(fy25Expansion.command))
+      .toEqual({
+        ok: true,
+        changed: false,
+        pivotTableId: created.pivotTable.id,
+      });
+
+    session.undo();
+    expect(engine.getPivotTableResultState(created.pivotTable.id)?.layout)
+      .toMatchObject({ width: 5, height: 6 });
+    expect(cellValue(engine, created.pivotTable.sheetId, 1, 1)).toBe("Q1");
+    session.redo();
+    expect(engine.getPivotTableResultState(created.pivotTable.id)?.layout)
+      .toMatchObject({ width: 4, height: 6 });
+
+    engine.setCellInput(sourceSheetId, 1, 3, "25");
+    expect(session.pivotTables.dispatchCommand({
+      kind: "refreshPivotTable",
+      pivotTableId: created.pivotTable.id,
+    })).toMatchObject({ ok: true, changed: true });
+    expect(
+      engine.getPivotTableResultState(created.pivotTable.id)
+        ?.result?.columnTree[0]?.id,
+    ).toBe(fy25Id);
+    expect(cellValue(engine, created.pivotTable.sheetId, 3, 1)).toBe(35);
+    expect(
+      engine.getPivotTable(created.pivotTable.id)
+        ?.definition.collapsedColumnMemberIds,
+    ).toEqual([fy25Id]);
+
+    const expandCommand = session.pivotTables
+      .getGridOverlayReadModel()
+      ?.cells.find((cell) => cell.memberId === fy25Id)
+      ?.memberExpansion?.command;
+    if (!expandCommand) throw new Error("Expected FY25 expand command");
+    engine.setCellInput(created.pivotTable.sheetId, 0, 4, "Blocker");
+    expect(session.pivotTables.dispatchCommand(expandCommand))
+      .toMatchObject({ ok: false, code: "updateFailed" });
+    expect(
+      engine.getPivotTable(created.pivotTable.id)
+        ?.definition.collapsedColumnMemberIds,
+    ).toEqual([fy25Id]);
+    engine.setCellInput(created.pivotTable.sheetId, 0, 4, "");
+    expect(session.pivotTables.dispatchCommand(expandCommand))
+      .toMatchObject({ ok: true, changed: true });
+    expect(engine.getPivotTableResultState(created.pivotTable.id)?.layout)
+      .toMatchObject({ width: 5, height: 6 });
+
+    expect(session.pivotTables.dispatchCommand({
+      kind: "setPivotTableColumnMemberExpanded",
+      pivotTableId: created.pivotTable.id,
+      memberId: "missing-member",
+      expanded: false,
+    })).toEqual({ ok: false, code: "missingMember" });
+    expect(session.pivotTables.dispatchCommand({
+      kind: "setPivotTableRowMemberExpanded",
+      pivotTableId: created.pivotTable.id,
+      memberId: fy25Id,
       expanded: false,
     })).toEqual({ ok: false, code: "missingMember" });
   });

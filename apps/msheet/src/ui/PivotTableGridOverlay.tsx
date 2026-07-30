@@ -146,6 +146,7 @@ export const PivotTableGridOverlay = memo(function PivotTableGridOverlay({
               aria-label={label}
               aria-expanded={anchor.isExpanded}
               className="pointer-events-auto absolute flex items-center justify-center rounded-none border border-[#9fb4cc] bg-[#eef1f4] p-0 shadow-none transition-colors hover:border-[#7896b5] hover:bg-[#e4e9ee] focus:outline-none focus:ring-1 focus:ring-green-600/60"
+              data-member-axis={anchor.axis}
               data-member-id={anchor.memberId}
               data-testid={`pivot-table-member-expansion-${anchor.coord.row}-${anchor.coord.col}`}
               style={{

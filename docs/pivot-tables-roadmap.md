@@ -709,6 +709,15 @@ Implemented in Slice 3G.1 on 2026-07-30:
 - Added renderer-owned, pane-aware +/- anchors directly on the first visible row-member cell for each expandable group, with localized accessible labels and mechanical React dispatch.
 - Added focused aggregation, layout, persistence, session, renderer, DOM, production-build, Bun.WebView interaction, and visual coverage for collapse, expand, reload, refresh, history, and semantic invariants.
 
+Implemented in Slice 3G.2 on 2026-07-30:
+
+- Added durable collapsed column-member identities keyed by each member’s stable field/value path, with legacy definitions remaining fully expanded.
+- Extended presentation-only hierarchy aggregates to the complete row-group × column-group lattice, preserving correct intersections when either or both axes are collapsed.
+- Projected collapsed column groups as one aggregate column while retaining hidden descendants in the semantic result and composing with filters, sorting, subtotals, grand totals, multiple measures, and row expansion state.
+- Added session-owned column expand/collapse command descriptors with member validation, no-op suppression, undo/redo, persistence, refresh stability, axis isolation, and atomic placement checks when re-expanding.
+- Reused the renderer-owned, pane-aware polished +/- affordance directly on column-member header cells, with explicit row/column axis metadata and mechanical React dispatch.
+- Added focused aggregation, layout, persistence, session, renderer, DOM, production-build, Bun.WebView interaction, and visual coverage for column collapse, expansion, row/column group intersections, reload, refresh, history, and semantic invariants.
+
 Item-selection filters, report-filter placement, search, select-all behavior, and direct grid filter invocation were completed in Milestone 2 Slices 2C, 2I, 2J, and 2K; Milestone 3 carries those deliverables forward rather than reimplementing them.
 
 Add the filtering, sorting, totals, and layout controls needed for ordinary PivotTable work.

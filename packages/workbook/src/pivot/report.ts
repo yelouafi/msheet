@@ -204,6 +204,9 @@ export function clonePivotDefinition(
     ...(definition.collapsedRowMemberIds
       ? { collapsedRowMemberIds: [...definition.collapsedRowMemberIds] }
       : {}),
+    ...(definition.collapsedColumnMemberIds
+      ? { collapsedColumnMemberIds: [...definition.collapsedColumnMemberIds] }
+      : {}),
     filters: definition.filters.map((filter) => (
       filter.kind === "items" || filter.kind === "axisItems"
         ? {

@@ -2296,6 +2296,7 @@ describe("Spreadsheet DOM interactions", () => {
       name: "Collapse East",
     });
     expect(collapseEast.getAttribute("aria-expanded")).toBe("true");
+    expect(collapseEast.getAttribute("data-member-axis")).toBe("row");
     expect(
       getSpreadsheetRuntime()
         .engine.getPivotTableResultState(pivotTableId)
@@ -2358,6 +2359,130 @@ describe("Spreadsheet DOM interactions", () => {
       expect(
         unwrapCellValue(getCellData(destinationSheetId, 2, 1)?.value ?? null),
       ).toBe("Cambridge");
+    });
+  });
+
+  it("expands and collapses PivotTable column members from grid cells", async () => {
+    const user = userEvent.setup();
+    resetSpreadsheetStore({
+      persistence: null,
+      rows: 20,
+      cols: 10,
+      displayLanguage: "en",
+    });
+    mockGridLayout();
+    const { container } = render(<Spreadsheet />);
+    let pivotTableId = "";
+    let destinationSheetId = "";
+    let fy25Id = "";
+
+    act(() => {
+      [
+        ["Region", "Year", "Quarter", "Sales"],
+        ["East", "FY25", "Q1", "20"],
+        ["East", "FY25", "Q2", "10"],
+        ["West", "FY25", "Q1", "5"],
+        ["West", "FY26", "Q1", "7"],
+      ].forEach((row, rowIndex) => {
+        row.forEach((value, colIndex) => {
+          setCellInput(rowIndex, colIndex, value);
+        });
+      });
+      setSelection({ row: 0, col: 0 }, { row: 4, col: 3 });
+      const pivotTables = getSpreadsheetSessionRuntimeBinding()
+        .session.pivotTables;
+      const created = pivotTables.createFromSelection();
+      if (!created.ok) throw new Error("Expected PivotTable creation");
+      pivotTableId = created.pivotTable.id;
+      destinationSheetId = created.pivotTable.sheetId;
+
+      let fieldList = pivotTables.getFieldListReadModel();
+      const yearMove = fieldList?.areas.rows
+        .find((item) => item.fieldId === "pivot-source-1:field:2")
+        ?.moveCommands.find((option) => option.area === "columns")?.command;
+      if (!yearMove || !pivotTables.dispatchFieldCommand(yearMove).ok) {
+        throw new Error("Expected Year to move to Columns");
+      }
+      fieldList = pivotTables.getFieldListReadModel();
+      const quarterMove = fieldList?.areas.rows
+        .find((item) => item.fieldId === "pivot-source-1:field:3")
+        ?.moveCommands.find((option) => option.area === "columns")?.command;
+      if (!quarterMove || !pivotTables.dispatchFieldCommand(quarterMove).ok) {
+        throw new Error("Expected Quarter to move to Columns");
+      }
+      fy25Id = getSpreadsheetRuntime()
+        .engine.getPivotTableResultState(pivotTableId)
+        ?.result?.columnTree[0]?.id ?? "";
+    });
+
+    const collapseFy25 = await within(container).findByRole("button", {
+      name: "Collapse FY25",
+    });
+    expect(collapseFy25.getAttribute("aria-expanded")).toBe("true");
+    expect(collapseFy25.getAttribute("data-member-axis")).toBe("column");
+    expect(
+      getSpreadsheetRuntime()
+        .engine.getPivotTableResultState(pivotTableId)
+        ?.region?.range.end,
+    ).toEqual({ row: 5, col: 4 });
+    expect(
+      unwrapCellValue(getCellData(destinationSheetId, 1, 1)?.value ?? null),
+    ).toBe("Q1");
+
+    await user.click(collapseFy25);
+    const expandFy25 = await within(container).findByRole("button", {
+      name: "Expand FY25",
+    });
+    await waitFor(() => {
+      expect(expandFy25.getAttribute("aria-expanded")).toBe("false");
+      expect(expandFy25.getAttribute("data-member-axis")).toBe("column");
+      expect(
+        getSpreadsheetRuntime()
+          .engine.getPivotTable(pivotTableId)
+          ?.definition.collapsedColumnMemberIds,
+      ).toEqual([fy25Id]);
+      expect(
+        getSpreadsheetRuntime()
+          .engine.getPivotTableResultState(pivotTableId)
+          ?.region?.range.end,
+      ).toEqual({ row: 5, col: 3 });
+      expect(
+        unwrapCellValue(getCellData(destinationSheetId, 0, 1)?.value ?? null),
+      ).toBe("FY25");
+      expect(
+        unwrapCellValue(getCellData(destinationSheetId, 1, 1)?.value ?? null),
+      ).toBeNull();
+      expect(
+        unwrapCellValue(getCellData(destinationSheetId, 3, 0)?.value ?? null),
+      ).toBe("East");
+      expect(
+        unwrapCellValue(getCellData(destinationSheetId, 3, 1)?.value ?? null),
+      ).toBe(30);
+    });
+
+    act(() => undo());
+    await within(container).findByRole("button", { name: "Collapse FY25" });
+    await waitFor(() => {
+      expect(
+        unwrapCellValue(getCellData(destinationSheetId, 1, 1)?.value ?? null),
+      ).toBe("Q1");
+    });
+
+    act(() => redo());
+    const redoExpandFy25 = await within(container).findByRole("button", {
+      name: "Expand FY25",
+    });
+    await user.click(redoExpandFy25);
+    await within(container).findByRole("button", { name: "Collapse FY25" });
+    await waitFor(() => {
+      expect(
+        getSpreadsheetRuntime()
+          .engine.getPivotTable(pivotTableId)
+          ?.definition.collapsedColumnMemberIds,
+      ).toEqual([]);
+      expect(
+        unwrapCellValue(getCellData(destinationSheetId, 1, 1)?.value ?? null),
+      ).toBe("Q1");
     });
   });
 

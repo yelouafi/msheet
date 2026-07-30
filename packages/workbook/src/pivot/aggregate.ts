@@ -342,6 +342,9 @@ export function computePivotResult(input: ComputePivotResultInput): PivotResult 
   const rowGroupPaths = hasRowFields
     ? flattenMutableGroupPaths(rowTreeBuilder.roots)
     : [];
+  const columnGroupPaths = hasColumnFields
+    ? flattenMutableGroupPaths(columnTreeBuilder.roots)
+    : [];
   const automaticSubtotalFieldIds = new Set(
     (input.definition.subtotals ?? [])
       .filter((rule) => rule.mode === "automatic")
@@ -364,6 +367,7 @@ export function computePivotResult(input: ComputePivotResultInput): PivotResult 
   const resultAccumulators = (
     hasPostAggregateFilters
     || rowGroupPaths.length > 0
+    || columnGroupPaths.length > 0
     || rowSubtotalPaths.length > 0
     || columnSubtotalPaths.length > 0
   )
@@ -372,7 +376,7 @@ export function computePivotResult(input: ComputePivotResultInput): PivotResult 
         orderedRowPaths,
         orderedColumnPaths,
         rowGroupPaths,
-        columnSubtotalPaths,
+        columnGroupPaths,
         input.definition.measures,
         hasRowFields,
         hasColumnFields,
@@ -515,31 +519,52 @@ export function computePivotResult(input: ComputePivotResultInput): PivotResult 
   }
 
   const groupCells: PivotResultCell[] = [];
+  const groupRowPaths = dedupePivotMemberPaths([
+    ...orderedRowPaths,
+    ...rowGroupPaths,
+    ...rowSubtotalPaths,
+    ...(hasRowFields ? [EMPTY_MEMBER_PATH] : []),
+  ]);
   const groupColumnPaths = dedupePivotMemberPaths([
     ...orderedColumnPaths,
+    ...columnGroupPaths,
     ...columnSubtotalPaths,
     ...(hasColumnFields ? [EMPTY_MEMBER_PATH] : []),
   ]);
-  const columnSubtotalMemberIds = new Set(
-    columnSubtotalPaths.flatMap((path) => {
+  const rowGroupMemberIds = new Set(
+    rowGroupPaths.flatMap((path) => {
       const memberId = path[path.length - 1]?.memberId;
       return memberId ? [memberId] : [];
     }),
   );
-  for (const rowPath of rowGroupPaths) {
+  const columnGroupMemberIds = new Set(
+    columnGroupPaths.flatMap((path) => {
+      const memberId = path[path.length - 1]?.memberId;
+      return memberId ? [memberId] : [];
+    }),
+  );
+  for (const rowPath of groupRowPaths) {
     for (const columnPath of groupColumnPaths) {
+      const rowMemberId = rowPath[rowPath.length - 1]?.memberId;
+      const columnMemberId = columnPath[columnPath.length - 1]?.memberId;
+      const isRowGroup = rowMemberId
+        ? rowGroupMemberIds.has(rowMemberId)
+        : false;
+      const isColumnGroup = columnMemberId
+        ? columnGroupMemberIds.has(columnMemberId)
+        : false;
+      if (!isRowGroup && !isColumnGroup) continue;
       appendResultCells(
         groupCells,
         resultAccumulators,
         rowPath,
         columnPath,
         input.definition.measures,
-        columnPath.length > 0
-          && columnSubtotalMemberIds.has(
-            columnPath[columnPath.length - 1]!.memberId,
-          )
+        isRowGroup && isColumnGroup
           ? "subtotal"
-          : "rowSubtotal",
+          : isRowGroup
+            ? "rowSubtotal"
+            : "columnSubtotal",
         numericBackend,
       );
     }
@@ -572,6 +597,20 @@ function validateDefinition(
     throw new PivotComputationError(
       "invalidDefinition",
       "Collapsed PivotTable row members must have unique non-empty identities.",
+    );
+  }
+  const collapsedColumnMemberIds = definition.collapsedColumnMemberIds ?? [];
+  if (
+    !Array.isArray(collapsedColumnMemberIds)
+    || collapsedColumnMemberIds.some((memberId) => (
+      typeof memberId !== "string" || memberId.length === 0
+    ))
+    || new Set(collapsedColumnMemberIds).size
+      !== collapsedColumnMemberIds.length
+  ) {
+    throw new PivotComputationError(
+      "invalidDefinition",
+      "Collapsed PivotTable column members must have unique non-empty identities.",
     );
   }
 
@@ -1471,21 +1510,21 @@ function createVisibleResultAccumulators(
   source: ReadonlyMap<string, PivotAccumulator>,
   rowPaths: readonly (readonly PivotMemberReference[])[],
   columnPaths: readonly (readonly PivotMemberReference[])[],
-  rowSubtotalPaths: readonly (readonly PivotMemberReference[])[],
-  columnSubtotalPaths: readonly (readonly PivotMemberReference[])[],
+  rowAggregatePaths: readonly (readonly PivotMemberReference[])[],
+  columnAggregatePaths: readonly (readonly PivotMemberReference[])[],
   measures: readonly PivotMeasure[],
   hasRowFields: boolean,
   hasColumnFields: boolean,
   numericBackend: NumericBackend,
 ): ReadonlyMap<string, PivotAccumulator> {
   const result = new Map(source);
-  const rowSubtotalGroups = rowSubtotalPaths.map((path) => ({
+  const rowAggregateGroups = rowAggregatePaths.map((path) => ({
     path,
     leafPaths: rowPaths.filter((candidate) => (
       isPivotMemberPathPrefix(path, candidate)
     )),
   }));
-  const columnSubtotalGroups = columnSubtotalPaths.map((path) => ({
+  const columnAggregateGroups = columnAggregatePaths.map((path) => ({
     path,
     leafPaths: columnPaths.filter((candidate) => (
       isPivotMemberPathPrefix(path, candidate)
@@ -1555,18 +1594,18 @@ function createVisibleResultAccumulators(
       );
     }
 
-    for (const rowSubtotal of rowSubtotalGroups) {
+    for (const rowAggregate of rowAggregateGroups) {
       for (const columnPath of columnPaths) {
         replaceMergedAccumulator(
           result,
           createAccumulatorKey(
-            rowSubtotal.path,
+            rowAggregate.path,
             columnPath,
             measure.id,
           ),
           mergeVisibleAccumulators(
             source,
-            rowSubtotal.leafPaths.map((rowPath) => (
+            rowAggregate.leafPaths.map((rowPath) => (
               createAccumulatorKey(rowPath, columnPath, measure.id)
             )),
             numericBackend,
@@ -1577,13 +1616,13 @@ function createVisibleResultAccumulators(
         replaceMergedAccumulator(
           result,
           createAccumulatorKey(
-            rowSubtotal.path,
+            rowAggregate.path,
             EMPTY_MEMBER_PATH,
             measure.id,
           ),
           mergeVisibleAccumulators(
             source,
-            rowSubtotal.leafPaths.flatMap((rowPath) => (
+            rowAggregate.leafPaths.flatMap((rowPath) => (
               columnPaths.map((columnPath) => (
                 createAccumulatorKey(rowPath, columnPath, measure.id)
               ))
@@ -1594,18 +1633,18 @@ function createVisibleResultAccumulators(
       }
     }
 
-    for (const columnSubtotal of columnSubtotalGroups) {
+    for (const columnAggregate of columnAggregateGroups) {
       for (const rowPath of rowPaths) {
         replaceMergedAccumulator(
           result,
           createAccumulatorKey(
             rowPath,
-            columnSubtotal.path,
+            columnAggregate.path,
             measure.id,
           ),
           mergeVisibleAccumulators(
             source,
-            columnSubtotal.leafPaths.map((columnPath) => (
+            columnAggregate.leafPaths.map((columnPath) => (
               createAccumulatorKey(rowPath, columnPath, measure.id)
             )),
             numericBackend,
@@ -1617,13 +1656,13 @@ function createVisibleResultAccumulators(
           result,
           createAccumulatorKey(
             EMPTY_MEMBER_PATH,
-            columnSubtotal.path,
+            columnAggregate.path,
             measure.id,
           ),
           mergeVisibleAccumulators(
             source,
             rowPaths.flatMap((rowPath) => (
-              columnSubtotal.leafPaths.map((columnPath) => (
+              columnAggregate.leafPaths.map((columnPath) => (
                 createAccumulatorKey(rowPath, columnPath, measure.id)
               ))
             )),
@@ -1633,19 +1672,19 @@ function createVisibleResultAccumulators(
       }
     }
 
-    for (const rowSubtotal of rowSubtotalGroups) {
-      for (const columnSubtotal of columnSubtotalGroups) {
+    for (const rowAggregate of rowAggregateGroups) {
+      for (const columnAggregate of columnAggregateGroups) {
         replaceMergedAccumulator(
           result,
           createAccumulatorKey(
-            rowSubtotal.path,
-            columnSubtotal.path,
+            rowAggregate.path,
+            columnAggregate.path,
             measure.id,
           ),
           mergeVisibleAccumulators(
             source,
-            rowSubtotal.leafPaths.flatMap((rowPath) => (
-              columnSubtotal.leafPaths.map((columnPath) => (
+            rowAggregate.leafPaths.flatMap((rowPath) => (
+              columnAggregate.leafPaths.map((columnPath) => (
                 createAccumulatorKey(rowPath, columnPath, measure.id)
               ))
             )),

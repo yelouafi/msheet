@@ -47,6 +47,7 @@ export interface PivotTabularLayoutCell {
   fieldId?: PivotFieldId;
   hasChildren?: boolean;
   isCollapsed?: boolean;
+  memberExpansionAxis?: "row" | "column";
   memberId?: PivotMemberId;
   measureId?: PivotMeasureId;
   indentLevel?: number;
@@ -117,11 +118,19 @@ export function computePivotTabularLayout(
   const collapsedRowMemberIds = new Set(
     input.definition.collapsedRowMemberIds ?? [],
   );
+  const collapsedColumnMemberIds = new Set(
+    input.definition.collapsedColumnMemberIds ?? [],
+  );
   const rowMemberExpansionById = createPivotMemberExpansionStateMap(
     input.result.rowTree,
     collapsedRowMemberIds,
   );
-  const renderedExpansionMemberIds = new Set<PivotMemberId>();
+  const columnMemberExpansionById = createPivotMemberExpansionStateMap(
+    input.result.columnTree,
+    collapsedColumnMemberIds,
+  );
+  const renderedRowExpansionMemberIds = new Set<PivotMemberId>();
+  const renderedColumnExpansionMemberIds = new Set<PivotMemberId>();
   const fieldById = new Map(input.fields.map((field) => [field.id, field]));
   const rowPaths = input.definition.rowFieldIds.length > 0
     ? reportLayout === "tabular"
@@ -140,7 +149,7 @@ export function computePivotTabularLayout(
     ? flattenAxisLayoutPaths(
         input.result.columnTree,
         subtotalFieldIds,
-        new Set(),
+        collapsedColumnMemberIds,
       )
     : [{ path: [], isGroupHeader: false, isSubtotal: false }];
   const rowHeaderColumnCount = reportLayout === "compact"
@@ -253,6 +262,15 @@ export function computePivotTabularLayout(
           fieldId: member.fieldId,
           memberId: member.memberId,
           measureId: dataColumn.measureId,
+          ...(columnMemberExpansionById.has(member.memberId)
+            ? { indentLevel: 2 }
+            : {}),
+          ...takePivotMemberExpansionProperties(
+            member.memberId,
+            columnMemberExpansionById,
+            renderedColumnExpansionMemberIds,
+            "column",
+          ),
           ...getPivotMemberCellSource(fieldById.get(member.fieldId)),
         });
       });
@@ -293,7 +311,8 @@ export function computePivotTabularLayout(
           ...takePivotMemberExpansionProperties(
             member.memberId,
             rowMemberExpansionById,
-            renderedExpansionMemberIds,
+            renderedRowExpansionMemberIds,
+            "row",
           ),
           ...getPivotMemberCellSource(fieldById.get(member.fieldId)),
         });
@@ -316,7 +335,8 @@ export function computePivotTabularLayout(
           ...takePivotMemberExpansionProperties(
             member.memberId,
             rowMemberExpansionById,
-            renderedExpansionMemberIds,
+            renderedRowExpansionMemberIds,
+            "row",
           ),
           ...getPivotMemberCellSource(fieldById.get(member.fieldId)),
         });
@@ -347,7 +367,8 @@ export function computePivotTabularLayout(
           ...takePivotMemberExpansionProperties(
             member.memberId,
             rowMemberExpansionById,
-            renderedExpansionMemberIds,
+            renderedRowExpansionMemberIds,
+            "row",
           ),
           ...getPivotMemberCellSource(fieldById.get(member.fieldId)),
         });
@@ -578,9 +599,10 @@ function takePivotMemberExpansionProperties(
   memberId: PivotMemberId,
   expansionById: ReadonlyMap<PivotMemberId, PivotMemberExpansionState>,
   renderedMemberIds: Set<PivotMemberId>,
+  axis: "row" | "column",
 ): Pick<
   PivotTabularLayoutCell,
-  "hasChildren" | "isCollapsed"
+  "hasChildren" | "isCollapsed" | "memberExpansionAxis"
 > | Record<string, never> {
   const expansion = expansionById.get(memberId);
   if (!expansion || renderedMemberIds.has(memberId)) return {};
@@ -588,6 +610,7 @@ function takePivotMemberExpansionProperties(
   return {
     hasChildren: true,
     isCollapsed: expansion.isCollapsed,
+    memberExpansionAxis: axis,
   };
 }
 

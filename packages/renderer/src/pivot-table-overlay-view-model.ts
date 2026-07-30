@@ -72,6 +72,7 @@ export interface GridPivotTableFilterAnchorViewModel
 
 export interface GridPivotTableMemberExpansionAnchorViewModel
   extends GridOverlayViewModelBase<"pivot-table-member-expansion-anchor"> {
+  axis: SpreadsheetPivotTableGridMemberExpansionReadModel["axis"];
   buttonRect: LayoutRect;
   command: SpreadsheetPivotTableGridMemberExpansionReadModel["command"];
   coord: CellCoord;
@@ -217,6 +218,7 @@ function createGridPivotTableMemberExpansionAnchors({
     if (!buttonRect) return [];
 
     return [{
+      axis: cell.memberExpansion.axis,
       buttonRect,
       command: { ...cell.memberExpansion.command },
       coord: cell.coord,

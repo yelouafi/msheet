@@ -44,12 +44,20 @@ export interface SpreadsheetPivotTableGridCellReadModel {
 }
 
 export interface SpreadsheetPivotTableGridMemberExpansionReadModel {
-  command: {
-    kind: "setPivotTableRowMemberExpanded";
-    pivotTableId: string;
-    memberId: string;
-    expanded: boolean;
-  };
+  axis: "row" | "column";
+  command:
+    | {
+        kind: "setPivotTableRowMemberExpanded";
+        pivotTableId: string;
+        memberId: string;
+        expanded: boolean;
+      }
+    | {
+        kind: "setPivotTableColumnMemberExpanded";
+        pivotTableId: string;
+        memberId: string;
+        expanded: boolean;
+      };
   isExpanded: boolean;
   label: string;
 }
@@ -181,11 +189,14 @@ export function createPivotTableGridOverlayReadModel(
       role: cell.role,
       ...(cell.fieldId ? { fieldId: cell.fieldId } : {}),
       ...(cell.measureId ? { measureId: cell.measureId } : {}),
-      ...(cell.hasChildren && cell.memberId
+      ...(cell.hasChildren && cell.memberId && cell.memberExpansionAxis
         ? {
             memberExpansion: {
+              axis: cell.memberExpansionAxis,
               command: {
-                kind: "setPivotTableRowMemberExpanded" as const,
+                kind: cell.memberExpansionAxis === "row"
+                  ? "setPivotTableRowMemberExpanded" as const
+                  : "setPivotTableColumnMemberExpanded" as const,
                 pivotTableId: pivotTable.id,
                 memberId: cell.memberId,
                 expanded: cell.isCollapsed === true,

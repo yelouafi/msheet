@@ -551,6 +551,7 @@ describe("pivot tabular layout", () => {
     expect(cell(expanded, 1, 0)).toMatchObject({
       hasChildren: true,
       isCollapsed: false,
+      memberExpansionAxis: "row",
       memberId: northId,
       role: "rowMember",
       value: "North",
@@ -561,6 +562,7 @@ describe("pivot tabular layout", () => {
     expect(cell(collapsed, 1, 0)).toMatchObject({
       hasChildren: true,
       isCollapsed: true,
+      memberExpansionAxis: "row",
       memberId: northId,
       role: "rowMember",
       value: "North",
@@ -631,6 +633,260 @@ describe("pivot tabular layout", () => {
       candidate.value === "A"
     ))).toBe(false);
     expect(plainValue(cell(filteredCollapsed, 1, 2)?.value)).toBe(20);
+  });
+
+  it("collapses column hierarchy members without changing aggregate results", () => {
+    const definition: PivotDefinition = {
+      rowFieldIds: [],
+      columnFieldIds: ["region", "product"],
+      filters: [],
+      measures: [{
+        id: "sales-sum",
+        sourceFieldId: "sales",
+        caption: "Sum of Sales",
+        summarizeBy: "sum",
+      }],
+    };
+    const expandedResult = computePivotResult({ fields, records, definition });
+    const northId = expandedResult.columnTree[0]!.id;
+    const collapsedDefinition: PivotDefinition = {
+      ...definition,
+      collapsedColumnMemberIds: [northId],
+    };
+    const collapsedResult = computePivotResult({
+      fields,
+      records,
+      definition: collapsedDefinition,
+    });
+
+    expect(collapsedResult).toEqual(expandedResult);
+    expect(
+      expandedResult.groupCells.find((candidate) => (
+        candidate.coordinates.row.length === 0
+        && candidate.coordinates.column[
+          candidate.coordinates.column.length - 1
+        ]?.memberId === northId
+      )),
+    ).toMatchObject({
+      role: "columnSubtotal",
+      value: numberBackend.fromNumber(30),
+    });
+
+    const expanded = computePivotTabularLayout({
+      fields,
+      definition,
+      result: expandedResult,
+    });
+    const collapsed = computePivotTabularLayout({
+      fields,
+      definition: collapsedDefinition,
+      result: collapsedResult,
+    });
+
+    expect(expanded).toMatchObject({
+      width: 5,
+      height: 4,
+      headerRowCount: 3,
+    });
+    expect(cell(expanded, 0, 1)).toMatchObject({
+      hasChildren: true,
+      indentLevel: 2,
+      isCollapsed: false,
+      memberExpansionAxis: "column",
+      memberId: northId,
+      role: "columnMember",
+      value: "North",
+    });
+    expect(cell(expanded, 0, 2)).not.toHaveProperty("hasChildren");
+    expect(cell(expanded, 1, 1)?.value).toBe("A");
+    expect(cell(expanded, 1, 2)?.value).toBe("B");
+
+    expect(collapsed).toMatchObject({ width: 4, height: 4 });
+    expect(cell(collapsed, 0, 1)).toMatchObject({
+      hasChildren: true,
+      indentLevel: 2,
+      isCollapsed: true,
+      memberExpansionAxis: "column",
+      memberId: northId,
+      role: "columnMember",
+      value: "North",
+    });
+    expect(cell(collapsed, 1, 1)).toMatchObject({
+      role: "blank",
+      value: null,
+    });
+    expect(cell(collapsed, 3, 1)?.role).toBe("columnSubtotal");
+    expect(plainValue(cell(collapsed, 3, 1)?.value)).toBe(30);
+    expect(cell(collapsed, 3, 1)?.coordinates?.column).toHaveLength(1);
+    expect(cell(collapsed, 0, 2)?.value).toBe("South");
+    expect(cell(collapsed, 1, 2)?.value).toBe("A");
+    expect(plainValue(cell(collapsed, 3, 2)?.value)).toBe(7);
+    expect(plainValue(cell(collapsed, 3, 3)?.value)).toBe(37);
+
+    const multipleMeasuresDefinition: PivotDefinition = {
+      ...collapsedDefinition,
+      measures: [
+        ...definition.measures,
+        {
+          id: "sales-count",
+          sourceFieldId: "sales",
+          caption: "Count of Sales",
+          summarizeBy: "count",
+        },
+      ],
+    };
+    const multipleMeasuresResult = computePivotResult({
+      fields,
+      records,
+      definition: multipleMeasuresDefinition,
+    });
+    const multipleMeasures = computePivotTabularLayout({
+      fields,
+      definition: multipleMeasuresDefinition,
+      result: multipleMeasuresResult,
+    });
+    expect(multipleMeasures).toMatchObject({ width: 7, height: 4 });
+    expect(cell(multipleMeasures, 0, 1)).toMatchObject({
+      hasChildren: true,
+      memberExpansionAxis: "column",
+      value: "North",
+    });
+    expect(cell(multipleMeasures, 0, 2)).toMatchObject({ value: "North" });
+    expect(cell(multipleMeasures, 0, 2)).not.toHaveProperty("hasChildren");
+    expect(plainValue(cell(multipleMeasures, 3, 1)?.value)).toBe(30);
+    expect(plainValue(cell(multipleMeasures, 3, 2)?.value)).toBe(2);
+
+    const filteredDefinition: PivotDefinition = {
+      ...definition,
+      filters: [{
+        id: "products-over-15",
+        kind: "value",
+        fieldId: "product",
+        measureId: "sales-sum",
+        operator: "greaterThan",
+        value: numberBackend.fromNumber(15),
+      }],
+    };
+    const filteredResult = computePivotResult({
+      fields,
+      records,
+      definition: filteredDefinition,
+    });
+    const filteredNorthId = filteredResult.columnTree[0]!.id;
+    const filteredCollapsed = computePivotTabularLayout({
+      fields,
+      definition: {
+        ...filteredDefinition,
+        collapsedColumnMemberIds: [filteredNorthId],
+      },
+      result: filteredResult,
+    });
+    expect(filteredCollapsed).toMatchObject({ width: 3, height: 4 });
+    expect(filteredCollapsed.cells.some((candidate) => (
+      candidate.value === "B"
+    ))).toBe(false);
+    expect(plainValue(cell(filteredCollapsed, 3, 1)?.value)).toBe(20);
+  });
+
+  it("projects collapsed row and column groups from their shared aggregate", () => {
+    const crossFields: readonly PivotSourceField[] = [
+      { id: "region", name: "Region" },
+      { id: "city", name: "City" },
+      { id: "year", name: "Year" },
+      { id: "quarter", name: "Quarter" },
+      { id: "sales", name: "Sales" },
+    ];
+    const crossRecords: readonly PivotRecord[] = [
+      {
+        region: "East",
+        city: "Boston",
+        year: "FY25",
+        quarter: "Q1",
+        sales: numberBackend.fromNumber(10),
+      },
+      {
+        region: "East",
+        city: "Cambridge",
+        year: "FY25",
+        quarter: "Q2",
+        sales: numberBackend.fromNumber(20),
+      },
+      {
+        region: "West",
+        city: "Miami",
+        year: "FY25",
+        quarter: "Q1",
+        sales: numberBackend.fromNumber(5),
+      },
+      {
+        region: "West",
+        city: "Miami",
+        year: "FY26",
+        quarter: "Q1",
+        sales: numberBackend.fromNumber(7),
+      },
+    ];
+    const definition: PivotDefinition = {
+      rowFieldIds: ["region", "city"],
+      columnFieldIds: ["year", "quarter"],
+      filters: [],
+      measures: [{
+        id: "sales-sum",
+        sourceFieldId: "sales",
+        caption: "Sum of Sales",
+        summarizeBy: "sum",
+      }],
+    };
+    const result = computePivotResult({
+      fields: crossFields,
+      records: crossRecords,
+      definition,
+    });
+    const eastId = result.rowTree[0]!.id;
+    const fy25Id = result.columnTree[0]!.id;
+    const groupIntersection = result.groupCells.find((candidate) => (
+      candidate.coordinates.row[
+        candidate.coordinates.row.length - 1
+      ]?.memberId === eastId
+      && candidate.coordinates.column[
+        candidate.coordinates.column.length - 1
+      ]?.memberId === fy25Id
+    ));
+
+    expect(groupIntersection).toMatchObject({
+      role: "subtotal",
+      value: numberBackend.fromNumber(30),
+    });
+    const layout = computePivotTabularLayout({
+      fields: crossFields,
+      definition: {
+        ...definition,
+        collapsedRowMemberIds: [eastId],
+        collapsedColumnMemberIds: [fy25Id],
+      },
+      result,
+    });
+
+    expect(layout).toMatchObject({ width: 5, height: 6 });
+    expect(cell(layout, 0, 2)).toMatchObject({
+      isCollapsed: true,
+      memberExpansionAxis: "column",
+      value: "FY25",
+    });
+    expect(cell(layout, 3, 0)).toMatchObject({
+      isCollapsed: true,
+      memberExpansionAxis: "row",
+      value: "East",
+    });
+    expect(cell(layout, 3, 2)).toMatchObject({
+      role: "subtotal",
+      value: numberBackend.fromNumber(30),
+    });
+    expect(result.cells.some((candidate) => (
+      candidate.coordinates.row.some((member) => member.value === "Boston")
+      && candidate.coordinates.column.some((member) => member.value === "Q1")
+      && plainValue(candidate.value) === 10
+    ))).toBe(true);
   });
 
   it("uses one label column and one row for a no-axis report", () => {

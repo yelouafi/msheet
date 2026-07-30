@@ -393,6 +393,12 @@ export type SpreadsheetPivotTableCommand =
       pivotTableId: string;
       memberId: string;
       expanded: boolean;
+    }
+  | {
+      kind: "setPivotTableColumnMemberExpanded";
+      pivotTableId: string;
+      memberId: string;
+      expanded: boolean;
     };
 
 export type SpreadsheetPivotTableCommandErrorCode =
@@ -946,17 +952,26 @@ export class PivotTableSessionFacet implements SpreadsheetPivotTableSessionApi {
       );
     }
 
-    if (command.kind === "setPivotTableRowMemberExpanded") {
+    if (
+      command.kind === "setPivotTableRowMemberExpanded"
+      || command.kind === "setPivotTableColumnMemberExpanded"
+    ) {
+      const isRowAxis = command.kind === "setPivotTableRowMemberExpanded";
       const result = this.context.engine
         .getPivotTableResultState(pivotTable.id)?.result;
       const member = result
-        ? findPivotMemberNode(result.rowTree, command.memberId)
+        ? findPivotMemberNode(
+            isRowAxis ? result.rowTree : result.columnTree,
+            command.memberId,
+          )
         : null;
       if (!member || member.children.length === 0) {
         return { ok: false, code: "missingMember" };
       }
       const collapsedMemberIds = new Set(
-        pivotTable.definition.collapsedRowMemberIds ?? [],
+        isRowAxis
+          ? pivotTable.definition.collapsedRowMemberIds ?? []
+          : pivotTable.definition.collapsedColumnMemberIds ?? [],
       );
       const isExpanded = !collapsedMemberIds.has(command.memberId);
       if (isExpanded === command.expanded) {
@@ -975,10 +990,15 @@ export class PivotTableSessionFacet implements SpreadsheetPivotTableSessionApi {
         (): SpreadsheetPivotTableCommandResult => {
           const updated = this.context.engine.updatePivotTableDefinition(
             pivotTable.id,
-            {
-              ...pivotTable.definition,
-              collapsedRowMemberIds: [...collapsedMemberIds],
-            },
+            isRowAxis
+              ? {
+                  ...pivotTable.definition,
+                  collapsedRowMemberIds: [...collapsedMemberIds],
+                }
+              : {
+                  ...pivotTable.definition,
+                  collapsedColumnMemberIds: [...collapsedMemberIds],
+                },
           );
           return updated.ok
             ? {
@@ -1578,7 +1598,10 @@ export function isSpreadsheetPivotTableCommand(
         && typeof candidate.repeat === "boolean"
       )
       || (
-        candidate.kind === "setPivotTableRowMemberExpanded"
+        (
+          candidate.kind === "setPivotTableRowMemberExpanded"
+          || candidate.kind === "setPivotTableColumnMemberExpanded"
+        )
         && typeof candidate.memberId === "string"
         && candidate.memberId.length > 0
         && typeof candidate.expanded === "boolean"
@@ -1682,6 +1705,7 @@ export function isSpreadsheetPivotTableFieldCommand(
 interface MutablePivotDefinition {
   rowFieldIds: string[];
   columnFieldIds: string[];
+  collapsedColumnMemberIds?: string[];
   collapsedRowMemberIds?: string[];
   filters: PivotFilter[];
   grandTotalMode?: PivotGrandTotalMode;
@@ -2319,6 +2343,9 @@ function createMutablePivotDefinition(
     ...(definition.collapsedRowMemberIds
       ? { collapsedRowMemberIds: [...definition.collapsedRowMemberIds] }
       : {}),
+    ...(definition.collapsedColumnMemberIds
+      ? { collapsedColumnMemberIds: [...definition.collapsedColumnMemberIds] }
+      : {}),
     filters: definition.filters.map((filter) => (
       filter.kind === "items" || filter.kind === "axisItems"
         ? { ...filter, items: [...filter.items] }
@@ -2939,6 +2966,7 @@ function createInitialDefinition(
       .filter((field) => !field.isNumeric)
       .map((field) => field.id),
     columnFieldIds: [],
+    collapsedColumnMemberIds: [],
     collapsedRowMemberIds: [],
     filters: [],
     grandTotalMode: DEFAULT_PIVOT_GRAND_TOTAL_MODE,
