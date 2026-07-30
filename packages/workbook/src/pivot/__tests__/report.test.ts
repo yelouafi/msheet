@@ -8,6 +8,7 @@ import { describe, expect, it } from "vitest";
 import {
   createPivotRangeSource,
   createPivotTableSource,
+  clonePivotDefinition,
   SpreadsheetEngine,
   type PersistedState,
   type PivotDefinition,
@@ -97,6 +98,23 @@ function grandTotal(state: PivotTableResultState | undefined): number | null {
 }
 
 describe("durable PivotTable lifecycle", () => {
+  it("clones PivotTable style options without sharing durable references", () => {
+    const definition: PivotDefinition = {
+      ...salesDefinition(),
+      style: {
+        styleId: "mediumGreen",
+        showRowHeaders: true,
+        showColumnHeaders: true,
+        bandedRows: true,
+        bandedColumns: false,
+      },
+    };
+    const clone = clonePivotDefinition(definition);
+
+    expect(clone.style).toEqual(definition.style);
+    expect(clone.style).not.toBe(definition.style);
+  });
+
   it("creates a durable report and refreshes its result and revisions atomically", () => {
     const engine = createWorkbook();
     const sheetId = firstSheetId(engine);
@@ -1614,6 +1632,85 @@ describe("durable PivotTable lifecycle", () => {
       .not.toHaveProperty("repeatItemLabels");
     expect(legacyRestored.getCellData(sheetId, 8, 0)?.value).toBe("East");
     expect(legacyRestored.getCellData(sheetId, 8, 1)?.value).toBe("Cambridge");
+  });
+
+  it("persists PivotTable style intent and keeps legacy reports unstyled", () => {
+    let persistedState: PersistedState | null = null;
+    const persistence = {
+      load: (): PersistedState | null => (
+        persistedState
+          ? JSON.parse(JSON.stringify(persistedState)) as PersistedState
+          : null
+      ),
+      save: (state: PersistedState): void => {
+        persistedState = JSON.parse(JSON.stringify(state)) as PersistedState;
+      },
+    };
+    const engine = createWorkbook(persistence);
+    const sheetId = firstSheetId(engine);
+    setSalesSource(engine, sheetId);
+    addSalesSource(engine, sheetId);
+    const created = engine.createPivotTable({
+      name: "Styled Sales",
+      sourceId,
+      ...destination(sheetId),
+      definition: {
+        ...salesDefinition(),
+        style: {
+          styleId: "mediumGreen",
+          showRowHeaders: true,
+          showColumnHeaders: true,
+          bandedRows: true,
+          bandedColumns: true,
+        },
+      },
+    });
+    if (!created.ok) throw new Error("Expected PivotTable creation to succeed");
+
+    expect(persistence.load()?.pivotTables?.[created.pivotTable.id]?.definition)
+      .toMatchObject({
+        style: {
+          styleId: "mediumGreen",
+          showRowHeaders: true,
+          showColumnHeaders: true,
+          bandedRows: true,
+          bandedColumns: true,
+        },
+      });
+    const restored = createWorkbook(persistence);
+    expect(restored.getPivotTable("Styled Sales")?.definition.style).toEqual({
+      styleId: "mediumGreen",
+      showRowHeaders: true,
+      showColumnHeaders: true,
+      bandedRows: true,
+      bandedColumns: true,
+    });
+    expect(restored.getPivotGeneratedCell(sheetId, 5, 0)?.style).toMatchObject({
+      styleId: "mediumGreen",
+      bandedRows: true,
+      bandedColumns: true,
+    });
+
+    const legacyState = persistence.load();
+    const legacyPivot = legacyState?.pivotTables?.[created.pivotTable.id];
+    if (!legacyState || !legacyPivot) {
+      throw new Error("Expected persisted PivotTable state");
+    }
+    delete legacyPivot.definition.style;
+    persistedState = legacyState;
+
+    const legacyRestored = createWorkbook(persistence);
+    expect(legacyRestored.getPivotTable("Styled Sales")?.definition)
+      .not.toHaveProperty("style");
+    expect(
+      legacyRestored.getPivotGeneratedCell(sheetId, 5, 0)?.style,
+    ).toEqual({
+      styleId: "none",
+      showRowHeaders: true,
+      showColumnHeaders: true,
+      bandedRows: false,
+      bandedColumns: false,
+    });
   });
 
   it("persists collapsed row members by stable identity across refresh", () => {

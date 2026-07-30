@@ -32,6 +32,10 @@ import {
   type CellDisplayResolver,
   type FormattedCellDisplay,
 } from "./cell-display";
+import {
+  createPivotTableCellStyleReadModel,
+  type SpreadsheetPivotTableCellStyleReadModel,
+} from "./pivot-table-grid-read-model";
 
 export type SpreadsheetGridReadDisplaySettings = Pick<
   SpreadsheetSettings,
@@ -80,6 +84,7 @@ export interface CellReadModel {
   isActive: boolean;
   isSelected: boolean;
   isEditing: boolean;
+  pivotTableStyle?: SpreadsheetPivotTableCellStyleReadModel;
 }
 
 export interface GridReadSessionContext {
@@ -283,6 +288,12 @@ export class GridReadSessionFacet implements SpreadsheetGridReadSessionApi {
     const isSelected =
       sheetId === state.activeSheetId &&
       isBoundsInSelection(bounds, state.selection);
+    const pivotTableStyle = createPivotTableCellStyleReadModel(
+      this.context.engine,
+      sheetId,
+      anchor.row,
+      anchor.col,
+    );
 
     return {
       coord: { row, col },
@@ -295,6 +306,7 @@ export class GridReadSessionFacet implements SpreadsheetGridReadSessionApi {
       isActive,
       isSelected,
       isEditing,
+      ...(pivotTableStyle ? { pivotTableStyle } : {}),
     };
   }
 

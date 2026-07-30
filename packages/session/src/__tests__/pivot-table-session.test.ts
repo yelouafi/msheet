@@ -333,6 +333,101 @@ describe("PivotTableSessionFacet", () => {
     });
   });
 
+  it("applies durable PivotTable presets and row/column banding options", () => {
+    const created = session.pivotTables.createFromSelection();
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+
+    expect(
+      engine.getPivotTable(created.pivotTable.id)?.definition.style,
+    ).toEqual({
+      styleId: "lightGreen",
+      showRowHeaders: true,
+      showColumnHeaders: true,
+      bandedRows: true,
+      bandedColumns: false,
+    });
+
+    let model = session.pivotTables.getFieldListReadModel()!;
+    expect(model.style).toMatchObject({
+      styleId: "lightGreen",
+      presets: [
+        { styleId: "none" },
+        { styleId: "lightGreen" },
+        { styleId: "mediumGreen" },
+      ],
+      options: [
+        { id: "showRowHeaders", checked: true },
+        { id: "showColumnHeaders", checked: true },
+        { id: "bandedRows", checked: true },
+        { id: "bandedColumns", checked: false },
+      ],
+    });
+    expect(
+      session.grid.getCellReadModel(0, 1).pivotTableStyle,
+    ).toMatchObject({
+      styleId: "lightGreen",
+      role: "measureHeader",
+      bodyRowIndex: -1,
+      dataColumnIndex: 0,
+    });
+    expect(
+      session.grid.getCellReadModel(1, 1).pivotTableStyle,
+    ).toMatchObject({
+      styleId: "lightGreen",
+      role: "value",
+      bodyRowIndex: 0,
+      dataColumnIndex: 0,
+      bandedRows: true,
+      bandedColumns: false,
+    });
+
+    const mediumGreen = model.style.presets.find(
+      (preset) => preset.styleId === "mediumGreen",
+    )!.command;
+    expect(session.pivotTables.dispatchCommand(mediumGreen)).toEqual({
+      ok: true,
+      changed: true,
+      pivotTableId: created.pivotTable.id,
+    });
+
+    model = session.pivotTables.getFieldListReadModel()!;
+    const bandedColumns = model.style.options.find(
+      (option) => option.id === "bandedColumns",
+    )!.command;
+    expect(session.pivotTables.dispatchCommand(bandedColumns)).toEqual({
+      ok: true,
+      changed: true,
+      pivotTableId: created.pivotTable.id,
+    });
+    expect(
+      engine.getPivotTable(created.pivotTable.id)?.definition.style,
+    ).toMatchObject({
+      styleId: "mediumGreen",
+      bandedRows: true,
+      bandedColumns: true,
+    });
+
+    session.undo();
+    model = session.pivotTables.getFieldListReadModel()!;
+    expect(model.style.styleId).toBe("mediumGreen");
+    expect(model.style.options.find(
+      (option) => option.id === "bandedColumns",
+    )?.checked).toBe(false);
+    session.redo();
+    model = session.pivotTables.getFieldListReadModel()!;
+    expect(model.style.styleId).toBe("mediumGreen");
+    expect(model.style.options.find(
+      (option) => option.id === "bandedColumns",
+    )?.checked).toBe(true);
+
+    expect(session.pivotTables.dispatchCommand({
+      kind: "setPivotTableStyle",
+      pivotTableId: created.pivotTable.id,
+      styleId: "neon",
+    })).toEqual({ ok: false, code: "invalidCommand" });
+  });
+
   it("switches report layouts through durable undoable PivotTable commands", () => {
     [
       ["Region", "City", "Sales"],

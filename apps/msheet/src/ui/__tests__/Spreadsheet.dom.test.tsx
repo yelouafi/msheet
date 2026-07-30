@@ -2102,6 +2102,88 @@ describe("Spreadsheet DOM interactions", () => {
     });
   });
 
+  it("applies PivotTable style presets and banding from the field panel", async () => {
+    const user = userEvent.setup();
+    resetSpreadsheetStore({
+      persistence: null,
+      rows: 20,
+      cols: 10,
+      displayLanguage: "en",
+    });
+    mockGridLayout();
+    const { container } = render(<Spreadsheet />);
+    let pivotTableId = "";
+
+    act(() => {
+      [
+        ["Region", "Units", "Sales"],
+        ["East", "2", "20"],
+        ["West", "3", "30"],
+      ].forEach((row, rowIndex) => {
+        row.forEach((value, colIndex) => {
+          setCellInput(rowIndex, colIndex, value);
+        });
+      });
+      setSelection({ row: 0, col: 0 }, { row: 2, col: 2 });
+      const created = getSpreadsheetSessionRuntimeBinding()
+        .session.pivotTables.createFromSelection();
+      if (!created.ok) throw new Error("Expected PivotTable creation");
+      pivotTableId = created.pivotTable.id;
+    });
+
+    const fieldList = await within(container).findByRole("complementary", {
+      name: "PivotTable fields",
+    });
+    const lightGreen = within(fieldList).getByRole("radio", {
+      name: "Light green",
+    });
+    const mediumGreen = within(fieldList).getByRole("radio", {
+      name: "Medium green",
+    });
+    const bandedColumns = within(fieldList).getByRole("checkbox", {
+      name: "Banded columns",
+    }) as HTMLInputElement;
+    expect(lightGreen.getAttribute("aria-checked")).toBe("true");
+    expect(bandedColumns.checked).toBe(false);
+
+    await user.click(mediumGreen);
+    await waitFor(() => {
+      expect(
+        getSpreadsheetRuntime()
+          .engine.getPivotTable(pivotTableId)
+          ?.definition.style?.styleId,
+      ).toBe("mediumGreen");
+      expect(mediumGreen.getAttribute("aria-checked")).toBe("true");
+    });
+
+    await user.click(bandedColumns);
+    await waitFor(() => {
+      expect(
+        getSpreadsheetRuntime()
+          .engine.getPivotTable(pivotTableId)
+          ?.definition.style?.bandedColumns,
+      ).toBe(true);
+      expect(bandedColumns.checked).toBe(true);
+    });
+
+    await user.click(within(fieldList).getByRole("radio", { name: "None" }));
+    await waitFor(() => {
+      expect(bandedColumns.disabled).toBe(true);
+      expect(
+        getSpreadsheetRuntime()
+          .engine.getPivotTable(pivotTableId)
+          ?.definition.style?.styleId,
+      ).toBe("none");
+    });
+
+    act(() => undo());
+    await waitFor(() => {
+      expect(mediumGreen.getAttribute("aria-checked")).toBe("true");
+      expect(bandedColumns.disabled).toBe(false);
+      expect(bandedColumns.checked).toBe(true);
+    });
+  });
+
   it("switches PivotTable report layouts from the field panel with undo and redo", async () => {
     const user = userEvent.setup();
     resetSpreadsheetStore({

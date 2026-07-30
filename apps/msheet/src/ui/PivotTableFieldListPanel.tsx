@@ -29,6 +29,7 @@ import {
 import {
   PivotTableReportLayoutControl,
 } from "./PivotTableReportLayoutControl";
+import { PivotTableStyleControl } from "./PivotTableStyleControl";
 import { PivotTableLabelFilterDialog } from "./PivotTableLabelFilterDialog";
 import { getPivotTableCommandErrorMessage } from "./pivot-table-error-message";
 import {
@@ -403,6 +404,10 @@ export function PivotTableFieldListPanel() {
         />
         <PivotTableGrandTotalsControl
           grandTotals={viewModel.grandTotals}
+          onCommand={dispatchPivotTableCommand}
+        />
+        <PivotTableStyleControl
+          style={viewModel.style}
           onCommand={dispatchPivotTableCommand}
         />
       </div>

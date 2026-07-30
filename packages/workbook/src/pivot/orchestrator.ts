@@ -21,6 +21,7 @@ import {
   computePivotResult,
   computePivotTabularLayout,
   createPivotGeneratedRegion,
+  normalizePivotStyleOptions,
   PivotComputationError,
   PivotSourceResolutionError,
   type CreatePivotTableInput,
@@ -31,6 +32,7 @@ import {
   type PivotSourceMember,
   type PivotSourceId,
   type PivotSourceUpdateResult,
+  type PivotStyleOptions,
   type PivotTableDestination,
   type PivotTableId,
   type PivotTableRefreshResult,
@@ -72,7 +74,10 @@ export interface PivotTableOrchestratorHost {
 export interface PivotGeneratedCellMatch {
   pivotTableId: PivotTableId;
   cell: PivotTabularLayoutCell;
+  headerRowCount: number;
   region: PivotGeneratedRegion;
+  rowHeaderColumnCount: number;
+  style: PivotStyleOptions;
 }
 
 interface ComputedPivotArtifacts {
@@ -694,10 +699,15 @@ export class PivotTableOrchestrator {
       const colOffset = col - region.anchor.col;
       const cell = layout.cells[rowOffset * layout.width + colOffset];
       if (!cell) continue;
+      const pivotTable = this.document.pivotTables[pivotTableId];
+      if (!pivotTable) continue;
       return {
         pivotTableId,
         cell: clonePivotTabularLayoutCell(cell),
+        headerRowCount: layout.headerRowCount,
         region: clonePivotGeneratedRegion(region),
+        rowHeaderColumnCount: layout.rowHeaderColumnCount,
+        style: normalizePivotStyleOptions(pivotTable.definition.style),
       };
     }
     return null;

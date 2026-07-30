@@ -112,6 +112,7 @@ export type GridRendererSessionDocumentState = Pick<
   ReturnType<SpreadsheetGridReadSessionApi["getDocumentState"]>,
   "sheets" | "tables"
 > & {
+  pivotTables?: ReturnType<SpreadsheetGridReadSessionApi["getDocumentState"]>["pivotTables"];
   sheetObjects?: ReturnType<SpreadsheetGridReadSessionApi["getDocumentState"]>["sheetObjects"];
 };
 
@@ -581,7 +582,7 @@ export function createGridRendererRenderKeyFromSession(
   session: GridRendererSession,
 ): string {
   const { activeSheetId, editingCell, editingSheetId, selection } = session.getState();
-  const { sheets, tables } = session.grid.getDocumentState();
+  const { pivotTables = {}, sheets, tables } = session.grid.getDocumentState();
   const activeSheet = sheets[activeSheetId];
 
   return JSON.stringify({
@@ -592,6 +593,14 @@ export function createGridRendererRenderKeyFromSession(
     editingSheetId,
     merges: activeSheet?.merges ?? {},
     selection,
+    pivotTableStyles: Object.values(pivotTables)
+      .filter((pivotTable) => pivotTable.sheetId === activeSheetId)
+      .map((pivotTable) => ({
+        anchor: pivotTable.anchor,
+        id: pivotTable.id,
+        resultRevision: pivotTable.resultRevision,
+        style: pivotTable.definition.style,
+      })),
     tables: Object.values(tables)
       .filter((table) => table.sheetId === activeSheetId)
       .map((table) => ({

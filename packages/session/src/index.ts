@@ -102,6 +102,10 @@ export type {
   SpreadsheetPivotTableReportLayoutOption,
   SpreadsheetPivotTableReportLayoutReadModel,
   SpreadsheetPivotTableSessionApi,
+  SpreadsheetPivotTableStyleOptionId,
+  SpreadsheetPivotTableStyleOptionReadModel,
+  SpreadsheetPivotTableStylePresetReadModel,
+  SpreadsheetPivotTableStyleReadModel,
   SpreadsheetPivotTableValueFilterMeasureReadModel,
   SpreadsheetPivotTableValueFilterReadModel,
 } from "./pivot-table-session";
@@ -111,6 +115,7 @@ export type {
   SpreadsheetPivotTableFilterReadModel,
 } from "./pivot-table-filter-read-model";
 export type {
+  SpreadsheetPivotTableCellStyleReadModel,
   SpreadsheetPivotTableGridCellReadModel,
   SpreadsheetPivotTableGridFilterMenuReadModel,
   SpreadsheetPivotTableGridFilterMenuTarget,

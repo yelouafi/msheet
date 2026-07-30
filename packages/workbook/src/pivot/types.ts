@@ -89,6 +89,66 @@ export function isPivotReportLayout(
   return value === "compact" || value === "outline" || value === "tabular";
 }
 
+export type PivotStyleId = "none" | "lightGreen" | "mediumGreen";
+
+export interface PivotStyleOptions {
+  styleId: PivotStyleId;
+  showRowHeaders: boolean;
+  showColumnHeaders: boolean;
+  bandedRows: boolean;
+  bandedColumns: boolean;
+}
+
+/**
+ * Missing style settings preserve the historical unstyled PivotTable output.
+ * New PivotTables opt into `DEFAULT_NEW_PIVOT_STYLE_OPTIONS` explicitly.
+ */
+export const DEFAULT_PIVOT_STYLE_OPTIONS: Readonly<PivotStyleOptions> =
+  Object.freeze({
+    styleId: "none",
+    showRowHeaders: true,
+    showColumnHeaders: true,
+    bandedRows: false,
+    bandedColumns: false,
+  });
+
+export const DEFAULT_NEW_PIVOT_STYLE_OPTIONS: Readonly<PivotStyleOptions> =
+  Object.freeze({
+    styleId: "lightGreen",
+    showRowHeaders: true,
+    showColumnHeaders: true,
+    bandedRows: true,
+    bandedColumns: false,
+  });
+
+export function isPivotStyleId(value: unknown): value is PivotStyleId {
+  return value === "none"
+    || value === "lightGreen"
+    || value === "mediumGreen";
+}
+
+export function normalizePivotStyleOptions(
+  options: Partial<PivotStyleOptions> | undefined,
+): PivotStyleOptions {
+  return {
+    styleId: isPivotStyleId(options?.styleId)
+      ? options.styleId
+      : DEFAULT_PIVOT_STYLE_OPTIONS.styleId,
+    showRowHeaders: typeof options?.showRowHeaders === "boolean"
+      ? options.showRowHeaders
+      : DEFAULT_PIVOT_STYLE_OPTIONS.showRowHeaders,
+    showColumnHeaders: typeof options?.showColumnHeaders === "boolean"
+      ? options.showColumnHeaders
+      : DEFAULT_PIVOT_STYLE_OPTIONS.showColumnHeaders,
+    bandedRows: typeof options?.bandedRows === "boolean"
+      ? options.bandedRows
+      : DEFAULT_PIVOT_STYLE_OPTIONS.bandedRows,
+    bandedColumns: typeof options?.bandedColumns === "boolean"
+      ? options.bandedColumns
+      : DEFAULT_PIVOT_STYLE_OPTIONS.bandedColumns,
+  };
+}
+
 export type PivotSortBy =
   | {
       kind: "label";
@@ -224,6 +284,11 @@ export interface PivotDefinition {
    * this to an array.
    */
   sort?: readonly PivotSortRule[];
+  /**
+   * Semantic PivotTable presentation choices. The renderer owns the palette;
+   * missing values preserve the historical unstyled output.
+   */
+  style?: PivotStyleOptions;
 }
 
 export interface ComputePivotResultInput {

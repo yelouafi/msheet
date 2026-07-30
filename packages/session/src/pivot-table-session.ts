@@ -19,12 +19,15 @@ import type {
 import {
   createPivotRangeSource,
   createPivotTableSource,
+  DEFAULT_NEW_PIVOT_STYLE_OPTIONS,
   DEFAULT_PIVOT_GRAND_TOTAL_MODE,
   DEFAULT_PIVOT_REPORT_LAYOUT,
   DEFAULT_PIVOT_REPEAT_ITEM_LABELS,
   isPivotGrandTotalMode,
   isPivotReportLayout,
+  isPivotStyleId,
   isPivotSubtotalMode,
+  normalizePivotStyleOptions,
   PivotSourceResolutionError,
   type PivotAggregation,
   type PivotAxisItemFilter,
@@ -48,6 +51,8 @@ import {
   type PivotSourceFieldKind,
   type PivotSubtotalMode,
   type PivotSubtotalRule,
+  type PivotStyleId,
+  type PivotStyleOptions,
   type PivotValueFilter,
   type PivotValueFilterOperator,
   type ResolvedPivotSource,
@@ -322,6 +327,35 @@ export interface SpreadsheetPivotTableItemLabelsReadModel {
   options: readonly SpreadsheetPivotTableItemLabelOption[];
 }
 
+export type SpreadsheetPivotTableStyleOptionId =
+  | "showRowHeaders"
+  | "showColumnHeaders"
+  | "bandedRows"
+  | "bandedColumns";
+
+export interface SpreadsheetPivotTableStylePresetReadModel {
+  styleId: PivotStyleId;
+  command: Extract<
+    SpreadsheetPivotTableCommand,
+    { kind: "setPivotTableStyle" }
+  >;
+}
+
+export interface SpreadsheetPivotTableStyleOptionReadModel {
+  id: SpreadsheetPivotTableStyleOptionId;
+  checked: boolean;
+  command: Extract<
+    SpreadsheetPivotTableCommand,
+    { kind: "setPivotTableStyleOption" }
+  >;
+}
+
+export interface SpreadsheetPivotTableStyleReadModel {
+  styleId: PivotStyleId;
+  presets: readonly SpreadsheetPivotTableStylePresetReadModel[];
+  options: readonly SpreadsheetPivotTableStyleOptionReadModel[];
+}
+
 export interface SpreadsheetPivotTableFieldListReadModel {
   pivotTableId: string;
   name: string;
@@ -355,6 +389,7 @@ export interface SpreadsheetPivotTableFieldListReadModel {
     thousandsSeparator: string;
   };
   reportLayout: SpreadsheetPivotTableReportLayoutReadModel;
+  style: SpreadsheetPivotTableStyleReadModel;
   areas: {
     filters: readonly SpreadsheetPivotTableFieldAreaItemReadModel[];
     columns: readonly SpreadsheetPivotTableFieldAreaItemReadModel[];
@@ -401,6 +436,17 @@ export type SpreadsheetPivotTableCommand =
       kind: "setPivotTableRepeatItemLabels";
       pivotTableId: string;
       repeat: boolean;
+    }
+  | {
+      kind: "setPivotTableStyle";
+      pivotTableId: string;
+      styleId: PivotStyleId;
+    }
+  | {
+      kind: "setPivotTableStyleOption";
+      pivotTableId: string;
+      option: SpreadsheetPivotTableStyleOptionId;
+      value: boolean;
     }
   | {
       kind: "setPivotTableRowMemberExpanded";
@@ -716,6 +762,18 @@ const PIVOT_REPORT_LAYOUTS: readonly PivotReportLayout[] = [
   "outline",
   "tabular",
 ];
+const PIVOT_STYLE_IDS: readonly PivotStyleId[] = [
+  "none",
+  "lightGreen",
+  "mediumGreen",
+];
+const PIVOT_STYLE_OPTION_IDS:
+  readonly SpreadsheetPivotTableStyleOptionId[] = [
+  "showRowHeaders",
+  "showColumnHeaders",
+  "bandedRows",
+  "bandedColumns",
+];
 const PIVOT_SUBTOTAL_MODES: readonly PivotSubtotalMode[] = [
   "none",
   "automatic",
@@ -957,6 +1015,60 @@ export class PivotTableSessionFacet implements SpreadsheetPivotTableSessionApi {
             {
               ...pivotTable.definition,
               repeatItemLabels: command.repeat,
+            },
+          );
+          return updated.ok
+            ? {
+                ok: true,
+                changed: true,
+                pivotTableId: pivotTable.id,
+              }
+            : {
+                ok: false,
+                code: "updateFailed",
+                error: updated.error,
+              };
+        },
+        (result) => result.ok && result.changed,
+      );
+    }
+
+    if (
+      command.kind === "setPivotTableStyle"
+      || command.kind === "setPivotTableStyleOption"
+    ) {
+      const currentStyle = normalizePivotStyleOptions(
+        pivotTable.definition.style,
+      );
+      const nextStyle: PivotStyleOptions = command.kind === "setPivotTableStyle"
+        ? {
+            ...currentStyle,
+            styleId: command.styleId,
+          }
+        : {
+            ...currentStyle,
+            [command.option]: command.value,
+          };
+      if (
+        currentStyle.styleId === nextStyle.styleId
+        && currentStyle.showRowHeaders === nextStyle.showRowHeaders
+        && currentStyle.showColumnHeaders === nextStyle.showColumnHeaders
+        && currentStyle.bandedRows === nextStyle.bandedRows
+        && currentStyle.bandedColumns === nextStyle.bandedColumns
+      ) {
+        return {
+          ok: true,
+          changed: false,
+          pivotTableId: pivotTable.id,
+        };
+      }
+      return this.context.withDocumentHistoryResult(
+        (): SpreadsheetPivotTableCommandResult => {
+          const updated = this.context.engine.updatePivotTableDefinition(
+            pivotTable.id,
+            {
+              ...pivotTable.definition,
+              style: nextStyle,
             },
           );
           return updated.ok
@@ -1304,6 +1416,7 @@ export class PivotTableSessionFacet implements SpreadsheetPivotTableSessionApi {
     const profiles = createFieldProfiles(resolved);
     const fieldById = new Map(profiles.map((field) => [field.id, field]));
     const definition = pivotTable.definition;
+    const pivotStyle = normalizePivotStyleOptions(definition.style);
     const numericBackend = this.context.engine.getNumericBackend();
     const spreadsheetSettings = this.context.engine.getSettings();
     const fieldItem = (
@@ -1437,6 +1550,29 @@ export class PivotTableSessionFacet implements SpreadsheetPivotTableSessionApi {
             repeat,
           },
           })),
+      },
+      style: {
+        styleId: pivotStyle.styleId,
+        presets: PIVOT_STYLE_IDS.map((styleId) => ({
+          styleId,
+          command: {
+            kind: "setPivotTableStyle",
+            pivotTableId: pivotTable.id,
+            styleId,
+          },
+        })),
+        options: PIVOT_STYLE_OPTION_IDS.map((option) => {
+          return {
+            id: option,
+            checked: pivotStyle[option],
+            command: {
+              kind: "setPivotTableStyleOption",
+              pivotTableId: pivotTable.id,
+              option,
+              value: !pivotStyle[option],
+            },
+          };
+        }),
       },
       numberFormatSettings: {
         currencySymbol: getResolvedCurrencySymbol(
@@ -1636,6 +1772,15 @@ export function isSpreadsheetPivotTableCommand(
         && typeof candidate.repeat === "boolean"
       )
       || (
+        candidate.kind === "setPivotTableStyle"
+        && isPivotStyleId(candidate.styleId)
+      )
+      || (
+        candidate.kind === "setPivotTableStyleOption"
+        && isPivotTableStyleOptionId(candidate.option)
+        && typeof candidate.value === "boolean"
+      )
+      || (
         (
           candidate.kind === "setPivotTableRowMemberExpanded"
           || candidate.kind === "setPivotTableColumnMemberExpanded"
@@ -1645,6 +1790,15 @@ export function isSpreadsheetPivotTableCommand(
         && typeof candidate.expanded === "boolean"
       )
     );
+}
+
+function isPivotTableStyleOptionId(
+  value: unknown,
+): value is SpreadsheetPivotTableStyleOptionId {
+  return value === "showRowHeaders"
+    || value === "showColumnHeaders"
+    || value === "bandedRows"
+    || value === "bandedColumns";
 }
 
 export function isSpreadsheetPivotTableFieldCommand(
@@ -1758,6 +1912,7 @@ interface MutablePivotDefinition {
   reportLayout?: PivotReportLayout;
   repeatItemLabels?: boolean;
   sort: PivotSortRule[];
+  style?: PivotStyleOptions;
   subtotals: PivotSubtotalRule[];
 }
 
@@ -2452,6 +2607,9 @@ function createMutablePivotDefinition(
     ...(definition.repeatItemLabels !== undefined
       ? { repeatItemLabels: definition.repeatItemLabels }
       : {}),
+    ...(definition.style
+      ? { style: { ...definition.style } }
+      : {}),
     measures: definition.measures.map((measure) => ({ ...measure })),
     sort: (definition.sort ?? []).map((rule) => ({
       ...rule,
@@ -3065,6 +3223,7 @@ function createInitialDefinition(
     reportLayout: DEFAULT_PIVOT_REPORT_LAYOUT,
     repeatItemLabels: DEFAULT_PIVOT_REPEAT_ITEM_LABELS,
     sort: [],
+    style: { ...DEFAULT_NEW_PIVOT_STYLE_OPTIONS },
     subtotals: [],
     measures: valueFields.map((field, index) => {
       const summarizeBy: PivotAggregation = field.isNumeric ? "sum" : "count";

@@ -15,6 +15,7 @@ import type {
 import type {
   CanvasCellSourceReadModel,
 } from "./sheet-canvas-cell-model";
+import { getCanvasPivotTableCellStyle } from "./sheet-canvas-pivot-table-style";
 import type {
   GridRendererSessionCellDisplay,
   GridRendererSessionCellsSource,
@@ -49,6 +50,7 @@ export function createGridRendererCellSource<
             readModel.cell,
             readModel.isActive,
             readModel.isSelected,
+            readModel.pivotTableStyle,
           ),
         resolveCellDataBar: (readModel) => readModel.cell?.format?.dataBar,
         resolveCellDisplayText: (readModel) => resolveModelDisplay(readModel).text,
@@ -68,8 +70,12 @@ function getGridRendererCellBackgroundColor(
   cell: CellData | undefined,
   isActive: boolean,
   isSelected: boolean,
+  pivotTableStyle: CanvasCellSourceReadModel["pivotTableStyle"],
 ): string | null {
   if (cell?.format?.bgColor) return cell.format.bgColor;
+  const pivotBackground =
+    getCanvasPivotTableCellStyle(pivotTableStyle)?.backgroundColor;
+  if (pivotBackground) return pivotBackground;
   if (isActive) return "#fff";
   if (isSelected) return "#e8f0fe";
   return null;

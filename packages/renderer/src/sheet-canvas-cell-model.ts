@@ -3,6 +3,9 @@ import type {
   CellData,
   SpreadsheetTable,
 } from "@msheet/core/types";
+import type {
+  SpreadsheetPivotTableCellStyleReadModel,
+} from "@msheet/session";
 import {
   getBoundsLayoutRect,
   gridWindowToBounds,
@@ -26,6 +29,7 @@ import {
   getCanvasCellWrapStyle,
 } from "./sheet-canvas-cell-style";
 import { getCanvasTableCellStyle } from "./sheet-canvas-table-style";
+import { getCanvasPivotTableCellStyle } from "./sheet-canvas-pivot-table-style";
 
 export interface CanvasCellModelSource {
   bounds: RectBounds;
@@ -41,6 +45,7 @@ export interface CanvasCellModelSource {
   isEditing: boolean;
   isSelected: boolean;
   lineHeight: number;
+  pivotTableStyle?: SpreadsheetPivotTableCellStyleReadModel;
   rect: CanvasCell["rect"];
   strikethrough: boolean;
   textAlign: CanvasCell["textAlign"];
@@ -77,6 +82,7 @@ export interface CreateCanvasCellModelSourceInput {
   isActive: boolean;
   isEditing: boolean;
   isSelected: boolean;
+  pivotTableStyle?: SpreadsheetPivotTableCellStyleReadModel;
   rect: CanvasCell["rect"];
   textAlign: CanvasCell["textAlign"];
   textClipRect: CanvasCellTextClipRect;
@@ -89,6 +95,7 @@ export interface CanvasCellSourceReadModel {
   isActive: boolean;
   isEditing: boolean;
   isSelected: boolean;
+  pivotTableStyle?: SpreadsheetPivotTableCellStyleReadModel;
 }
 
 export interface CanvasCellSourceReader<
@@ -138,6 +145,7 @@ export function createCanvasCellModelSource({
   isActive,
   isEditing,
   isSelected,
+  pivotTableStyle,
   rect,
   textAlign,
   textClipRect,
@@ -159,6 +167,7 @@ export function createCanvasCellModelSource({
     isEditing,
     isSelected,
     lineHeight: getCanvasCellLineHeight(cell),
+    ...(pivotTableStyle ? { pivotTableStyle } : {}),
     rect,
     strikethrough: textDecorations.strikethrough,
     textAlign,
@@ -193,6 +202,7 @@ export function createCanvasCellSourceProvider<
         isActive: model.isActive,
         isEditing: model.isEditing,
         isSelected: model.isSelected,
+        pivotTableStyle: model.pivotTableStyle,
         rect,
         textAlign: resolveTextAlign(model),
         textClipRect: resolveTextClipRect({
@@ -254,14 +264,16 @@ export function createCanvasCellModel(
   tables: readonly SpreadsheetTable[] = [],
 ): CanvasCell {
   const tableStyle = getCanvasTableCellStyle(tables, source.bounds.topLeft);
-  const hiddenByTable = !!tableStyle?.hidden;
+  const pivotTableStyle = getCanvasPivotTableCellStyle(source.pivotTableStyle);
+  const structuredStyle = pivotTableStyle ?? tableStyle;
+  const hiddenByTable = !!structuredStyle?.hidden;
   const explicitBackgroundColor = hiddenByTable ? null : source.explicitBackgroundColor;
-  const selectionBackgroundColor = tableStyle && !hiddenByTable
+  const selectionBackgroundColor = structuredStyle && !hiddenByTable
     ? null
     : getCanvasSelectionBackground(source.isActive, source.isSelected);
   const backgroundColor =
     explicitBackgroundColor
-    ?? (hiddenByTable ? null : tableStyle?.backgroundColor)
+    ?? (hiddenByTable ? null : structuredStyle?.backgroundColor)
     ?? selectionBackgroundColor
     ?? null;
 
@@ -277,7 +289,7 @@ export function createCanvasCellModel(
       : source.displayText,
     font: hiddenByTable
       ? source.hiddenFont
-      : tableStyle?.bold
+      : structuredStyle?.bold
         ? source.forcedBoldFont
         : source.font,
     fontSize: source.fontSize,
@@ -291,7 +303,7 @@ export function createCanvasCellModel(
     textClipRect: source.textClipRect,
     textColor: hiddenByTable
       ? "#000"
-      : source.textColorOverride ?? tableStyle?.textColor ?? "#000",
+      : source.textColorOverride ?? structuredStyle?.textColor ?? "#000",
     underline: source.underline,
     verticalAlign: source.verticalAlign,
     wrapStyle: source.wrapStyle,

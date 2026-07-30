@@ -1757,6 +1757,40 @@ describe("pivot aggregation kernel", () => {
       records: [],
       definition: {
         ...definition,
+        style: {
+          styleId: "neon" as "none",
+          showRowHeaders: true,
+          showColumnHeaders: true,
+          bandedRows: true,
+          bandedColumns: false,
+        },
+      },
+    })).toThrowError(expect.objectContaining({
+      code: "invalidDefinition",
+    }));
+
+    expect(() => computePivotResult({
+      fields,
+      records: [],
+      definition: {
+        ...definition,
+        style: {
+          styleId: "lightGreen",
+          showRowHeaders: "yes" as unknown as boolean,
+          showColumnHeaders: true,
+          bandedRows: true,
+          bandedColumns: false,
+        },
+      },
+    })).toThrowError(expect.objectContaining({
+      code: "invalidDefinition",
+    }));
+
+    expect(() => computePivotResult({
+      fields,
+      records: [],
+      definition: {
+        ...definition,
         subtotals: [{ fieldId: "sales", mode: "automatic" }],
       },
     })).toThrowError(expect.objectContaining({

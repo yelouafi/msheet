@@ -9,6 +9,7 @@ import type { CellValue } from "@msheet/core/types";
 import {
   isPivotGrandTotalMode,
   isPivotReportLayout,
+  isPivotStyleId,
   isPivotSubtotalMode,
   PivotComputationError,
   type PivotAggregation,
@@ -641,6 +642,24 @@ function validateDefinition(
     throw new PivotComputationError(
       "invalidDefinition",
       "Pivot repeat-item-labels setting must be a boolean.",
+    );
+  }
+
+  if (
+    definition.style !== undefined
+    && (
+      !definition.style
+      || typeof definition.style !== "object"
+      || !isPivotStyleId(definition.style.styleId)
+      || typeof definition.style.showRowHeaders !== "boolean"
+      || typeof definition.style.showColumnHeaders !== "boolean"
+      || typeof definition.style.bandedRows !== "boolean"
+      || typeof definition.style.bandedColumns !== "boolean"
+    )
+  ) {
+    throw new PivotComputationError(
+      "invalidDefinition",
+      "PivotTable style settings are invalid.",
     );
   }
 

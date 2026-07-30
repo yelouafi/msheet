@@ -152,6 +152,14 @@ export type UiMessageKey =
   | "pivotTable.reportLayout.compact"
   | "pivotTable.reportLayout.outline"
   | "pivotTable.reportLayout.tabular"
+  | "pivotTable.style"
+  | "pivotTable.style.none"
+  | "pivotTable.style.lightGreen"
+  | "pivotTable.style.mediumGreen"
+  | "pivotTable.style.showRowHeaders"
+  | "pivotTable.style.showColumnHeaders"
+  | "pivotTable.style.bandedRows"
+  | "pivotTable.style.bandedColumns"
   | "pivotTable.itemLabels"
   | "pivotTable.itemLabels.repeat"
   | "pivotTable.itemLabels.doNotRepeat"
@@ -1057,6 +1065,14 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "pivotTable.reportLayout.compact": "Show in Compact Form",
     "pivotTable.reportLayout.outline": "Show in Outline Form",
     "pivotTable.reportLayout.tabular": "Show in Tabular Form",
+    "pivotTable.style": "PivotTable style",
+    "pivotTable.style.none": "None",
+    "pivotTable.style.lightGreen": "Light green",
+    "pivotTable.style.mediumGreen": "Medium green",
+    "pivotTable.style.showRowHeaders": "Row headers",
+    "pivotTable.style.showColumnHeaders": "Column headers",
+    "pivotTable.style.bandedRows": "Banded rows",
+    "pivotTable.style.bandedColumns": "Banded columns",
     "pivotTable.itemLabels": "Item labels",
     "pivotTable.itemLabels.repeat": "Repeat All Item Labels",
     "pivotTable.itemLabels.doNotRepeat": "Do Not Repeat Item Labels",
@@ -1959,6 +1975,14 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "pivotTable.reportLayout.compact": "Afficher sous forme compacte",
     "pivotTable.reportLayout.outline": "Afficher sous forme hiérarchique",
     "pivotTable.reportLayout.tabular": "Afficher sous forme tabulaire",
+    "pivotTable.style": "Style du tableau croisé dynamique",
+    "pivotTable.style.none": "Aucun",
+    "pivotTable.style.lightGreen": "Vert clair",
+    "pivotTable.style.mediumGreen": "Vert moyen",
+    "pivotTable.style.showRowHeaders": "En-têtes de lignes",
+    "pivotTable.style.showColumnHeaders": "En-têtes de colonnes",
+    "pivotTable.style.bandedRows": "Lignes à bandes",
+    "pivotTable.style.bandedColumns": "Colonnes à bandes",
     "pivotTable.itemLabels": "Étiquettes d’éléments",
     "pivotTable.itemLabels.repeat": "Répéter toutes les étiquettes d’éléments",
     "pivotTable.itemLabels.doNotRepeat": "Ne pas répéter les étiquettes d’éléments",

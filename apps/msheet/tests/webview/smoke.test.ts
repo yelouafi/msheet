@@ -2962,6 +2962,128 @@ test("formats a PivotTable measure through Value Field Settings in a real browse
   }
 }, 30_000);
 
+test("applies PivotTable style presets and banding in a real browser", async () => {
+  await ensureWebviewTmpDir();
+
+  await using view = new Bun.WebView({
+    width: 1440,
+    height: 960,
+    dataStore: "ephemeral",
+  });
+
+  try {
+    await navigateEnglishSpreadsheet(view);
+    await waitForGridLayoutReady(view);
+
+    const rows = [
+      ["Region", "Quarter", "Units", "Sales"],
+      ["East", "Q1", "2", "20"],
+      ["East", "Q2", "4", "40"],
+      ["North", "Q1", "3", "30"],
+      ["South", "Q1", "5", "50"],
+      ["West", "Q2", "6", "60"],
+    ];
+    for (let row = 0; row < rows.length; row += 1) {
+      for (let col = 0; col < rows[row]!.length; col += 1) {
+        await setCellInputFromStore(view, row, col, rows[row]![col]!);
+      }
+    }
+    await setSelection(view, 0, 0, rows.length - 1, rows[0]!.length - 1);
+    await clickButtonByLabel(view, "Insert PivotTable");
+    await waitForExpression(
+      view,
+      `String(!!document.querySelector('[role="dialog"][aria-label="Create PivotTable"]'))`,
+      "true",
+    );
+    await view.click('[data-testid="create-pivot-table-submit"]');
+    await waitForExpression(
+      view,
+      `String(!!document.querySelector('[data-testid="pivot-table-style"]'))`,
+      "true",
+    );
+
+    await view.click('[data-testid="pivot-style-preset-mediumGreen"]');
+    await view.click('[data-testid="pivot-style-option-bandedColumns"]');
+    await waitForExpression(
+      view,
+      `(async () => {
+        const runtime = await import('/src/store/spreadsheet-runtime.ts');
+        const binding = await import(
+          '/src/store/spreadsheet-session-runtime-binding.ts'
+        );
+        const engine = runtime.getSpreadsheetRuntime().engine;
+        const session = binding.getSpreadsheetSessionRuntimeBinding().session;
+        const pivotTable = Object.values(engine.getPivotTables())[0];
+        const headerStyle = session.grid.getCellReadModel(0, 2)
+          .pivotTableStyle;
+        const bodyStyle = session.grid.getCellReadModel(1, 2)
+          .pivotTableStyle;
+        return JSON.stringify({
+          style: pivotTable?.definition.style ?? null,
+          headerStyle: headerStyle
+            ? {
+                styleId: headerStyle.styleId,
+                role: headerStyle.role,
+                bodyRowIndex: headerStyle.bodyRowIndex,
+              }
+            : null,
+          bodyStyle: bodyStyle
+            ? {
+                role: bodyStyle.role,
+                bodyRowIndex: bodyStyle.bodyRowIndex,
+                dataColumnIndex: bodyStyle.dataColumnIndex,
+                bandedRows: bodyStyle.bandedRows,
+                bandedColumns: bodyStyle.bandedColumns,
+              }
+            : null,
+          mediumSelected: document.querySelector(
+            '[data-testid="pivot-style-preset-mediumGreen"]',
+          )?.getAttribute("aria-checked"),
+          bandedColumnsChecked: (
+            document.querySelector(
+              '[data-testid="pivot-style-option-bandedColumns"]',
+            )
+          )?.checked,
+        });
+      })()`,
+      JSON.stringify({
+        style: {
+          styleId: "mediumGreen",
+          showRowHeaders: true,
+          showColumnHeaders: true,
+          bandedRows: true,
+          bandedColumns: true,
+        },
+        headerStyle: {
+          styleId: "mediumGreen",
+          role: "measureHeader",
+          bodyRowIndex: -1,
+        },
+        bodyStyle: {
+          role: "value",
+          bodyRowIndex: 0,
+          dataColumnIndex: 0,
+          bandedRows: true,
+          bandedColumns: true,
+        },
+        mediumSelected: "true",
+        bandedColumnsChecked: true,
+      }),
+    );
+    await captureFailure(view, "pivot-table-style-banding");
+  } catch (error) {
+    const screenshotPath = await captureFailure(
+      view,
+      "webview-pivot-table-style-banding-failure",
+    );
+    throw new Error(
+      `Bun WebView PivotTable style test failed. Screenshot: ${screenshotPath}\n${
+        error instanceof Error ? error.message : String(error)
+      }`,
+    );
+  }
+}, 30_000);
+
 test("creates a PivotTable and exposes its field list in a real browser", async () => {
   await ensureWebviewTmpDir();
 

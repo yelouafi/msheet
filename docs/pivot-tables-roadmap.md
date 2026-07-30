@@ -726,6 +726,15 @@ Implemented in Slice 3H.1 on 2026-07-30:
 - Extracted the existing conditional-format number picker into a shared display-format picker and reused it in Value Field Settings for Automatic, Number, Percent, Scientific, Currency, Currency rounded, and custom patterns.
 - Added focused layout, generated-cell formatting, style-merging, persistence, session, DOM, production-build, Bun.WebView interaction, and visual coverage for per-measure formatting and custom patterns.
 
+Implemented in Slice 3H.2 on 2026-07-30:
+
+- Added durable PivotTable style intent with None, Light Green, and Medium Green presets plus Row Headers, Column Headers, Banded Rows, and Banded Columns options.
+- Kept color palettes renderer-owned: the workbook persists only semantic preset and option choices, the session supplies per-cell Pivot roles and band indices, and the canvas resolves the actual fills, text colors, and bold treatment.
+- Preserved historical documents by treating missing style settings as None, while newly created PivotTables start with the Light Green preset and banded rows.
+- Added session-owned style read models and undoable commands with validation, no-op suppression, persistence, refresh stability, and render-key invalidation.
+- Added a localized PivotTable style gallery with compact palette previews and accessible option toggles in the field panel.
+- Added focused cloning, session, renderer, cell-source, DOM, production-build, Bun.WebView interaction, and visual coverage for presets, headers, totals, explicit-format precedence, and row/column banding.
+
 Item-selection filters, report-filter placement, search, select-all behavior, and direct grid filter invocation were completed in Milestone 2 Slices 2C, 2I, 2J, and 2K; Milestone 3 carries those deliverables forward rather than reimplementing them.
 
 Add the filtering, sorting, totals, and layout controls needed for ordinary PivotTable work.
