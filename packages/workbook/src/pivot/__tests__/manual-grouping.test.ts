@@ -78,6 +78,7 @@ function createDefinition(
     }],
     manualGroupings: [{
       fieldId: regionFieldId,
+      fieldName: "Region Groups",
       groups: [{
         id: `${regionFieldId}:manual-group:1`,
         name: "Group1",
@@ -103,6 +104,10 @@ describe("PivotTable manual item grouping", () => {
       kind: "text",
       manualGrouping: {
         sourceFieldId: regionFieldId,
+        groups: [{
+          id: `${regionFieldId}:manual-group:1`,
+          name: "Group1",
+        }],
       },
     });
     expect(materialized.records.map((record) => record[groupedFieldId]))
@@ -132,6 +137,49 @@ describe("PivotTable manual item grouping", () => {
     expect(layout.cells.find((cell) => (
       cell.role === "rowFieldHeader"
     ))?.value).toBe("Region Groups");
+  });
+
+  it("preserves generated member identity when group captions are renamed", () => {
+    const source = createResolvedSource();
+    const original = materializePivotManualGroupings(
+      source,
+      createDefinition(),
+      numberBackend,
+    );
+    const originalResult = computePivotResult({
+      fields: original.fields,
+      records: original.records,
+      definition: original.definition,
+    });
+    const originalGroupId = originalResult.rowTree[0]?.id;
+
+    const renamed = materializePivotManualGroupings(
+      source,
+      {
+        ...createDefinition(),
+        manualGroupings: [{
+          fieldId: regionFieldId,
+          fieldName: "Territories",
+          groups: [{
+            id: `${regionFieldId}:manual-group:1`,
+            name: "Atlantic",
+            items: ["East", "North"],
+          }],
+        }],
+      },
+      numberBackend,
+    );
+    const renamedResult = computePivotResult({
+      fields: renamed.fields,
+      records: renamed.records,
+      definition: renamed.definition,
+    });
+
+    expect(renamed.fields.at(-1)?.name).toBe("Territories");
+    expect(renamedResult.rowTree[0]).toMatchObject({
+      id: originalGroupId,
+      value: "Atlantic",
+    });
   });
 
   it("groups column axes and remaps derived-axis features", () => {
@@ -189,6 +237,7 @@ describe("PivotTable manual item grouping", () => {
         ...createDefinition(),
         manualGroupings: [{
           fieldId: regionFieldId,
+          fieldName: "Region Groups",
           groups: [{
             id: "group-1",
             name: "Group1",
@@ -200,6 +249,7 @@ describe("PivotTable manual item grouping", () => {
         ...createDefinition(),
         manualGroupings: [{
           fieldId: regionFieldId,
+          fieldName: "Region Groups",
           groups: [
             { id: "group-1", name: "Group1", items: ["East", "North"] },
             { id: "group-2", name: "Group2", items: ["North", "South"] },
@@ -210,6 +260,7 @@ describe("PivotTable manual item grouping", () => {
         ...createDefinition(),
         manualGroupings: [{
           fieldId: regionFieldId,
+          fieldName: "Region Groups",
           groups: [{
             id: "group-1",
             name: "West",

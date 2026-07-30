@@ -31,6 +31,8 @@ export function getPivotTableCommandErrorMessage(
       return t("pivotTable.error.invalidDateGrouping");
     case "invalidNumericGrouping":
       return t("pivotTable.error.invalidNumericGrouping");
+    case "invalidGrouping":
+      return t("pivotTable.error.invalidManualGrouping");
     case "refreshFailed":
       return t("pivotTable.error.refreshFailed");
     case "invalidDestination":

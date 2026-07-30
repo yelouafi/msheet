@@ -35,6 +35,10 @@ export interface PivotSourceField {
   };
   manualGrouping?: {
     sourceFieldId: PivotFieldId;
+    groups: readonly {
+      id: string;
+      name: string;
+    }[];
   };
 }
 
@@ -238,6 +242,7 @@ export interface PivotManualGroup {
 
 export interface PivotManualGroupingRule {
   fieldId: PivotFieldId;
+  fieldName: string;
   groups: readonly PivotManualGroup[];
 }
 

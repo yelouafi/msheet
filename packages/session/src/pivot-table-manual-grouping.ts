@@ -19,11 +19,18 @@ import {
 import type {
   SpreadsheetPivotTableCommand,
   SpreadsheetPivotTableManualGroupingReadModel,
+  SpreadsheetPivotTableManualGroupingSettingsReadModel,
 } from "./pivot-table-session";
+import { createPivotFilterMembers } from "./pivot-table-filter-read-model";
 
 type ManualGroupingCommand = Extract<
   SpreadsheetPivotTableCommand,
-  { kind: "groupPivotTableItems" | "ungroupPivotTableItems" }
+  {
+    kind:
+      | "configurePivotTableManualGrouping"
+      | "groupPivotTableItems"
+      | "ungroupPivotTableItems";
+  }
 >;
 
 export type PreparedPivotTableManualGroupingCommand =
@@ -140,9 +147,13 @@ export function preparePivotTableManualGroupingCommand(
   pivotTable: SpreadsheetPivotTable,
   command: ManualGroupingCommand,
 ): PreparedPivotTableManualGroupingCommand {
-  return command.kind === "groupPivotTableItems"
-    ? prepareGroupCommand(engine, pivotTable, command)
-    : prepareUngroupCommand(pivotTable, command);
+  if (command.kind === "groupPivotTableItems") {
+    return prepareGroupCommand(engine, pivotTable, command);
+  }
+  if (command.kind === "ungroupPivotTableItems") {
+    return prepareUngroupCommand(pivotTable, command);
+  }
+  return prepareConfigureCommand(engine, pivotTable, command);
 }
 
 export function clonePivotManualGroupingRule(
@@ -150,7 +161,45 @@ export function clonePivotManualGroupingRule(
 ): PivotManualGroupingRule {
   return {
     fieldId: rule.fieldId,
+    fieldName: rule.fieldName,
     groups: rule.groups.map(clonePivotManualGroup),
+  };
+}
+
+export function createPivotTableManualGroupingSettingsReadModel(
+  pivotTable: SpreadsheetPivotTable,
+  rule: PivotManualGroupingRule,
+  resolved: Parameters<typeof createPivotFilterMembers>[0],
+  numericBackend: NumericBackend,
+): SpreadsheetPivotTableManualGroupingSettingsReadModel {
+  const memberLabelByKey = new Map(
+    createPivotFilterMembers(
+      resolved,
+      rule.fieldId,
+      numericBackend,
+    ).map((member) => [
+      createPivotCellValueKey(member.value, numericBackend),
+      member.label,
+    ]),
+  );
+  const groups = rule.groups.map((group) => ({
+    id: group.id,
+    name: group.name,
+    itemLabels: group.items.map((item) => (
+      memberLabelByKey.get(createPivotCellValueKey(item, numericBackend))
+      ?? String(item ?? "")
+    )),
+  }));
+  return {
+    fieldName: rule.fieldName,
+    groups,
+    applyCommand: {
+      kind: "configurePivotTableManualGrouping",
+      pivotTableId: pivotTable.id,
+      fieldId: rule.fieldId,
+      fieldName: rule.fieldName,
+      groups: groups.map(({ id, name }) => ({ id, name })),
+    },
   };
 }
 
@@ -256,6 +305,8 @@ function prepareGroupCommand(
 
   const nextRule: PivotManualGroupingRule = {
     fieldId: command.fieldId,
+    fieldName: currentRule?.fieldName
+      ?? `${getPivotSourceFieldName(engine, pivotTable, command.fieldId)} Groups`,
     groups: [
       ...(currentRule?.groups ?? []).map(clonePivotManualGroup),
       {
@@ -322,6 +373,7 @@ function prepareUngroupCommand(
   } else {
     manualGroupings[groupingIndex] = {
       fieldId: currentRule.fieldId,
+      fieldName: currentRule.fieldName,
       groups: groups.map(clonePivotManualGroup),
     };
   }
@@ -333,6 +385,83 @@ function prepareUngroupCommand(
       manualGroupings,
       collapsedRowMemberIds: [],
       collapsedColumnMemberIds: [],
+    },
+  };
+}
+
+function prepareConfigureCommand(
+  engine: SpreadsheetEngine,
+  pivotTable: SpreadsheetPivotTable,
+  command: Extract<
+    ManualGroupingCommand,
+    { kind: "configurePivotTableManualGrouping" }
+  >,
+): PreparedPivotTableManualGroupingCommand {
+  const groupingIndex = pivotTable.definition.manualGroupings.findIndex(
+    (rule) => rule.fieldId === command.fieldId,
+  );
+  if (groupingIndex < 0) return { ok: false };
+  const currentRule = pivotTable.definition.manualGroupings[groupingIndex]!;
+  if (
+    command.groups.length !== currentRule.groups.length
+    || command.groups.some((group, index) => (
+      group.id !== currentRule.groups[index]?.id
+    ))
+  ) {
+    return { ok: false };
+  }
+
+  const fieldName = command.fieldName.trim();
+  const names = command.groups.map((group) => group.name.trim());
+  if (
+    fieldName.length === 0
+    || fieldName.length > 255
+    || names.some((name) => name.length === 0 || name.length > 255)
+    || new Set(names).size !== names.length
+  ) {
+    return { ok: false };
+  }
+
+  const numericBackend = engine.getNumericBackend();
+  const groupedItemKeys = new Set(currentRule.groups.flatMap((group) => (
+    group.items.map((item) => createPivotCellValueKey(item, numericBackend))
+  )));
+  const sourceMemberKeys = new Set(
+    (engine.getPivotTableResultState(pivotTable.id)?.sourceMembers ?? [])
+      .filter((member) => member.fieldId === command.fieldId)
+      .map((member) => createPivotCellValueKey(member.value, numericBackend)),
+  );
+  if (names.some((name) => {
+    const key = createPivotCellValueKey(name, numericBackend);
+    return sourceMemberKeys.has(key) && !groupedItemKeys.has(key);
+  })) {
+    return { ok: false };
+  }
+
+  if (
+    fieldName === currentRule.fieldName
+    && names.every((name, index) => name === currentRule.groups[index]?.name)
+  ) {
+    return { ok: true, changed: false };
+  }
+
+  const manualGroupings = pivotTable.definition.manualGroupings.map(
+    clonePivotManualGroupingRule,
+  );
+  manualGroupings[groupingIndex] = {
+    fieldId: currentRule.fieldId,
+    fieldName,
+    groups: currentRule.groups.map((group, index) => ({
+      ...clonePivotManualGroup(group),
+      name: names[index]!,
+    })),
+  };
+  return {
+    ok: true,
+    changed: true,
+    definition: {
+      ...pivotTable.definition,
+      manualGroupings,
     },
   };
 }
@@ -387,4 +516,14 @@ function createNextPivotManualGroupIdentity(
     const name = `Group${index}`;
     if (!usedIds.has(id) && !usedNames.has(name)) return { id, name };
   }
+}
+
+function getPivotSourceFieldName(
+  engine: SpreadsheetEngine,
+  pivotTable: SpreadsheetPivotTable,
+  fieldId: string,
+): string {
+  return engine.getPivotTableResultState(pivotTable.id)
+    ?.sourceFields?.find((field) => field.id === fieldId)?.name
+    ?? fieldId;
 }

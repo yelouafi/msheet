@@ -134,6 +134,7 @@ function computeNormalizedPivotResult(
   }
   const rowTreeBuilder = createAxisTreeBuilder();
   const columnTreeBuilder = createAxisTreeBuilder();
+  const fieldById = new Map(input.fields.map((field) => [field.id, field]));
   const showItemsWithNoDataFieldIds = new Set(
     input.definition.showItemsWithNoDataFieldIds,
   );
@@ -159,6 +160,7 @@ function computeNormalizedPivotResult(
         input.definition.rowFieldIds,
         record,
         numericBackend,
+        fieldById,
       );
     }
     if (sourceColumnTreeBuilder) {
@@ -167,6 +169,7 @@ function computeNormalizedPivotResult(
         input.definition.columnFieldIds,
         record,
         numericBackend,
+        fieldById,
       );
     }
     if (
@@ -186,12 +189,14 @@ function computeNormalizedPivotResult(
       input.definition.rowFieldIds,
       record,
       numericBackend,
+      fieldById,
     );
     const columnPath = addRecordToAxisTree(
       columnTreeBuilder,
       input.definition.columnFieldIds,
       record,
       numericBackend,
+      fieldById,
     );
 
     const rowScopes = hasRowFields
@@ -592,6 +597,7 @@ function addRecordToAxisTree(
   fieldIds: readonly PivotFieldId[],
   record: PivotRecord,
   numericBackend: NumericBackend,
+  fieldById: ReadonlyMap<PivotFieldId, PivotSourceField>,
 ): readonly PivotMemberReference[] {
   const path: PivotMemberReference[] = [];
   const identityParts: PivotMemberIdentityPart[] = [];
@@ -600,7 +606,11 @@ function addRecordToAxisTree(
 
   for (const fieldId of fieldIds) {
     const value = readRecordValue(record, fieldId);
-    const itemKey = createPivotItemKey(value, numericBackend);
+    const itemKey = createPivotMemberIdentityItemKey(
+      fieldById.get(fieldId),
+      value,
+      numericBackend,
+    );
     const siblingKey = createSiblingKey(fieldId, itemKey);
     identityParts.push({ fieldId, itemKey });
 
@@ -629,6 +639,20 @@ function addRecordToAxisTree(
   }
 
   return path;
+}
+
+function createPivotMemberIdentityItemKey(
+  field: PivotSourceField | undefined,
+  value: CellValue,
+  numericBackend: NumericBackend,
+): string {
+  if (field?.manualGrouping && typeof value === "string") {
+    const group = field.manualGrouping.groups.find(
+      (candidate) => candidate.name === value,
+    );
+    if (group) return `manual-group:${group.id.length}:${group.id}`;
+  }
+  return createPivotItemKey(value, numericBackend);
 }
 
 function mergePivotAxisItemsWithNoData(

@@ -31,7 +31,7 @@ export {
   normalizePivotDefinition,
   PIVOT_DEFINITION_SCHEMA_VERSION,
   type PersistedPivotDefinition,
-  type PersistedPivotDefinitionV5,
+  type PersistedPivotDefinitionV6,
 } from "./definition";
 export {
   comparePivotDateGroupingValues,
@@ -98,7 +98,7 @@ export {
   createPersistedSpreadsheetPivotTables,
   restorePersistedSpreadsheetPivotTable,
   restorePersistedSpreadsheetPivotTables,
-  type PersistedSpreadsheetPivotTableV5,
+  type PersistedSpreadsheetPivotTableV6,
 } from "./persistence";
 export {
   createPivotRangeSource,

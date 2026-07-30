@@ -120,6 +120,7 @@ function FieldAreaItem({
   onDragStart,
   onOpenFilter,
   onOpenLabelFilter,
+  onOpenManualGrouping,
   onOpenNumericGrouping,
   onOpenValueFieldSettings,
 }: {
@@ -137,6 +138,9 @@ function FieldAreaItem({
     anchor: HTMLElement,
   ): void;
   onOpenLabelFilter(
+    item: SpreadsheetPivotTableFieldAreaItemReadModel,
+  ): void;
+  onOpenManualGrouping(
     item: SpreadsheetPivotTableFieldAreaItemReadModel,
   ): void;
   onOpenNumericGrouping(
@@ -334,6 +338,30 @@ function FieldAreaItem({
         </button>
       ) : null}
 
+      {item.manualGrouping ? (
+        <button
+          type="button"
+          data-testid={`pivot-manual-grouping-${item.id}`}
+          aria-label={t("pivotTable.manualGroupingFor", {
+            label: item.label,
+          })}
+          className="flex h-7 w-full items-center gap-1.5 truncate rounded border border-gray-200 bg-white px-1.5 text-left text-[10px] text-gray-700 outline-none hover:bg-gray-50 focus:border-green-700"
+          onClick={() => onOpenManualGrouping(item)}
+        >
+          <span className="shrink-0 text-gray-400">
+            <GearIcon />
+          </span>
+          <span className="truncate">
+            {t(item.manualGrouping.groups.length === 1
+              ? "pivotTable.manualGrouping.summary.one"
+              : "pivotTable.manualGrouping.summary.many", {
+              count: item.manualGrouping.groups.length,
+              name: item.manualGrouping.fieldName,
+            })}
+          </span>
+        </button>
+      ) : null}
+
       {item.sortOptions ? (
         <select
           data-testid={`pivot-sort-${item.id}`}
@@ -438,6 +466,7 @@ export function PivotTableFieldArea({
   onDragStart,
   onOpenFilter,
   onOpenLabelFilter,
+  onOpenManualGrouping,
   onOpenNumericGrouping,
   onOpenValueFieldSettings,
 }: {
@@ -454,6 +483,9 @@ export function PivotTableFieldArea({
     anchor: HTMLElement,
   ): void;
   onOpenLabelFilter(
+    item: SpreadsheetPivotTableFieldAreaItemReadModel,
+  ): void;
+  onOpenManualGrouping(
     item: SpreadsheetPivotTableFieldAreaItemReadModel,
   ): void;
   onOpenNumericGrouping(
@@ -514,6 +546,7 @@ export function PivotTableFieldArea({
                   onDragStart={onDragStart}
                   onOpenFilter={onOpenFilter}
                   onOpenLabelFilter={onOpenLabelFilter}
+                  onOpenManualGrouping={onOpenManualGrouping}
                   onOpenNumericGrouping={onOpenNumericGrouping}
                   onOpenValueFieldSettings={onOpenValueFieldSettings}
                 />

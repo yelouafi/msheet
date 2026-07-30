@@ -77,9 +77,13 @@ export function materializePivotManualGroupings(
       ...sourceField,
       id,
       kind: sourceField.kind === "text" ? "text" as const : "mixed" as const,
-      name: `${sourceField.name} Groups`,
+      name: rule.fieldName.trim(),
       manualGrouping: {
         sourceFieldId: rule.fieldId,
+        groups: rule.groups.map((group) => ({
+          id: group.id,
+          name: group.name.trim(),
+        })),
       },
     };
   });
@@ -163,6 +167,9 @@ function validatePivotManualGroupingRule(
   if (
     typeof rule.fieldId !== "string"
     || rule.fieldId.length === 0
+    || typeof rule.fieldName !== "string"
+    || rule.fieldName.trim().length === 0
+    || rule.fieldName.trim().length > 255
     || !Array.isArray(rule.groups)
     || rule.groups.length === 0
   ) {
@@ -305,7 +312,14 @@ function cloneResolvedPivotField(
         }
       : {}),
     ...(field.manualGrouping
-      ? { manualGrouping: { ...field.manualGrouping } }
+      ? {
+          manualGrouping: {
+            sourceFieldId: field.manualGrouping.sourceFieldId,
+            groups: field.manualGrouping.groups.map((group) => ({
+              ...group,
+            })),
+          },
+        }
       : {}),
   };
 }

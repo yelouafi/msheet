@@ -191,6 +191,14 @@ export type UiMessageKey =
   | "pivotTable.numericGrouping.end"
   | "pivotTable.numericGrouping.step"
   | "pivotTable.numericGrouping.clear"
+  | "pivotTable.manualGroupingFor"
+  | "pivotTable.manualGrouping.summary.one"
+  | "pivotTable.manualGrouping.summary.many"
+  | "pivotTable.manualGroupingTitle"
+  | "pivotTable.manualGroupingDescription"
+  | "pivotTable.manualGrouping.fieldName"
+  | "pivotTable.manualGrouping.groupName"
+  | "pivotTable.manualGrouping.members"
   | "pivotTable.area.filters"
   | "pivotTable.area.columns"
   | "pivotTable.area.rows"
@@ -333,6 +341,7 @@ export type UiMessageKey =
   | "pivotTable.error.invalidSubtotal"
   | "pivotTable.error.invalidDateGrouping"
   | "pivotTable.error.invalidNumericGrouping"
+  | "pivotTable.error.invalidManualGrouping"
   | "pivotTable.error.refreshFailed"
   | "pivotTable.error.moveFailed"
   | "pivotTable.error.invalidChangeSource"
@@ -1156,6 +1165,14 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "pivotTable.numericGrouping.end": "Ending at",
     "pivotTable.numericGrouping.step": "By",
     "pivotTable.numericGrouping.clear": "Clear grouping",
+    "pivotTable.manualGroupingFor": "Manual group settings for {{label}}",
+    "pivotTable.manualGrouping.summary.one": "1 group · {{name}}",
+    "pivotTable.manualGrouping.summary.many": "{{count}} groups · {{name}}",
+    "pivotTable.manualGroupingTitle": "Manual group settings for {{label}}",
+    "pivotTable.manualGroupingDescription": "Rename the grouped field and its groups without changing which source items belong to them.",
+    "pivotTable.manualGrouping.fieldName": "Grouped field name",
+    "pivotTable.manualGrouping.groupName": "Group {{index}} name",
+    "pivotTable.manualGrouping.members": "Members",
     "pivotTable.area.filters": "Filters",
     "pivotTable.area.columns": "Columns",
     "pivotTable.area.rows": "Rows",
@@ -1298,6 +1315,7 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "pivotTable.error.invalidSubtotal": "Choose a valid subtotal option for a row or column field.",
     "pivotTable.error.invalidDateGrouping": "Choose a valid calendar grouping for a date field in Rows or Columns.",
     "pivotTable.error.invalidNumericGrouping": "Enter valid numbers with Starting at less than Ending at and By greater than zero.",
+    "pivotTable.error.invalidManualGrouping": "Enter a unique, non-empty name for the grouped field and every group.",
     "pivotTable.error.refreshFailed": "The PivotTable could not be refreshed. The previous report was kept.",
     "pivotTable.error.moveFailed": "The PivotTable cannot fit at that location. The previous report was kept.",
     "pivotTable.error.invalidChangeSource": "Choose a worksheet range with valid, unique headers and at least one data row.",
@@ -2118,6 +2136,14 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "pivotTable.numericGrouping.end": "Fin",
     "pivotTable.numericGrouping.step": "Par",
     "pivotTable.numericGrouping.clear": "Effacer le regroupement",
+    "pivotTable.manualGroupingFor": "Paramètres du regroupement manuel pour {{label}}",
+    "pivotTable.manualGrouping.summary.one": "1 groupe · {{name}}",
+    "pivotTable.manualGrouping.summary.many": "{{count}} groupes · {{name}}",
+    "pivotTable.manualGroupingTitle": "Paramètres du regroupement manuel pour {{label}}",
+    "pivotTable.manualGroupingDescription": "Renommez le champ regroupé et ses groupes sans modifier les éléments sources qu’ils contiennent.",
+    "pivotTable.manualGrouping.fieldName": "Nom du champ regroupé",
+    "pivotTable.manualGrouping.groupName": "Nom du groupe {{index}}",
+    "pivotTable.manualGrouping.members": "Éléments",
     "pivotTable.area.filters": "Filtres",
     "pivotTable.area.columns": "Colonnes",
     "pivotTable.area.rows": "Lignes",
@@ -2260,6 +2286,7 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "pivotTable.error.invalidSubtotal": "Choisissez une option de sous-total valide pour un champ de ligne ou de colonne.",
     "pivotTable.error.invalidDateGrouping": "Choisissez un regroupement calendaire valide pour un champ de date placé dans Lignes ou Colonnes.",
     "pivotTable.error.invalidNumericGrouping": "Saisissez des nombres valides avec un début inférieur à la fin et un intervalle supérieur à zéro.",
+    "pivotTable.error.invalidManualGrouping": "Saisissez un nom unique et non vide pour le champ regroupé et chaque groupe.",
     "pivotTable.error.refreshFailed": "Le tableau croisé dynamique n'a pas pu être actualisé. Le rapport précédent a été conservé.",
     "pivotTable.error.moveFailed": "Le tableau croisé dynamique ne peut pas tenir à cet emplacement. Le rapport précédent a été conservé.",
     "pivotTable.error.invalidChangeSource": "Choisissez une plage avec des en-têtes valides et uniques, et au moins une ligne de données.",

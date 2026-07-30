@@ -5147,6 +5147,7 @@ test("manually groups selected PivotTable items from the grid menu in a real bro
         workerUsed: true,
         grouping: [{
           fieldId: "pivot-source-1:field:1",
+          fieldName: "Region Groups",
           groups: [{
             id: "pivot-source-1:field:1:manual-group:1",
             name: "Group1",
@@ -5155,6 +5156,69 @@ test("manually groups selected PivotTable items from the grid menu in a real bro
         }],
         groups: ["Group1", "South", "West"],
         firstValue: { kind: "number", value: 30 },
+      }),
+    );
+
+    await view.evaluate(`(async () => {
+      const runtime = await import('/src/store/spreadsheet-runtime.ts');
+      const engine = runtime.getSpreadsheetRuntime().engine;
+      const pivotTable = Object.values(engine.getPivotTables())[0];
+      window.__manualGroupingMemberId = pivotTable
+        ? engine.getPivotTableResultState(pivotTable.id)?.result?.rowTree[0]?.id
+        : null;
+    })()`);
+    await clickButtonByLabel(view, "Manual group settings for Region");
+    await waitForExpression(
+      view,
+      `String(!!document.querySelector(
+        '[data-testid="pivot-table-manual-grouping-dialog"]',
+      ))`,
+      "true",
+    );
+    await setTextInputByTestId(
+      view,
+      "pivot-table-manual-grouping-field-name",
+      "Territories",
+    );
+    await setTextInputByTestId(
+      view,
+      "pivot-table-manual-grouping-group-name-pivot-source-1:field:1:manual-group:1",
+      "Atlantic",
+    );
+    await captureFailure(view, "pivot-manual-group-settings");
+    await view.click('[data-testid="pivot-table-manual-grouping-apply"]');
+    await waitForExpression(
+      view,
+      `(async () => {
+        const runtime = await import('/src/store/spreadsheet-runtime.ts');
+        const engine = runtime.getSpreadsheetRuntime().engine;
+        const pivotTable = Object.values(engine.getPivotTables())[0];
+        const state = pivotTable
+          ? engine.getPivotTableResultState(pivotTable.id)
+          : null;
+        return JSON.stringify({
+          grouping: pivotTable?.definition.manualGroupings ?? [],
+          fieldHeader: state?.layout?.cells.find((cell) => (
+            cell.role === 'rowFieldHeader'
+          ))?.value ?? null,
+          member: state?.result?.rowTree[0]?.value ?? null,
+          identityStable: state?.result?.rowTree[0]?.id
+            === window.__manualGroupingMemberId,
+        });
+      })()`,
+      JSON.stringify({
+        grouping: [{
+          fieldId: "pivot-source-1:field:1",
+          fieldName: "Territories",
+          groups: [{
+            id: "pivot-source-1:field:1:manual-group:1",
+            name: "Atlantic",
+            items: ["East", "North"],
+          }],
+        }],
+        fieldHeader: "Territories",
+        member: "Atlantic",
+        identityStable: true,
       }),
     );
 

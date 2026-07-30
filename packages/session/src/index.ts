@@ -78,6 +78,7 @@ export type {
   SpreadsheetPivotTableDateGroupingReadModel,
   SpreadsheetPivotTableNumericGroupingReadModel,
   SpreadsheetPivotTableManualGroupingReadModel,
+  SpreadsheetPivotTableManualGroupingSettingsReadModel,
   SpreadsheetPivotTableSortCommandOption,
   SpreadsheetPivotTableSubtotalCommandOption,
   SpreadsheetPivotTableSubtotalReadModel,

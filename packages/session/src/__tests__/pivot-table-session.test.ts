@@ -4101,6 +4101,83 @@ describe("PivotTableSessionFacet", () => {
     expect(cellValue(engine, created.pivotTable.sheetId, 1, 0)).toBe("Group1");
     expect(cellValue(engine, created.pivotTable.sheetId, 1, 1)).toBe(30);
 
+    const originalGroupMemberId = engine
+      .getPivotTableResultState(created.pivotTable.id)
+      ?.result?.rowTree[0]?.id;
+    let fieldList = session.pivotTables.getFieldListReadModel()!;
+    let regionRow = fieldList.areas.rows.find(
+      (item) => item.fieldId === `${created.source.id}:field:1`,
+    )!;
+    expect(regionRow.manualGrouping).toMatchObject({
+      fieldName: "Region Groups",
+      groups: [{
+        id: `${created.source.id}:field:1:manual-group:1`,
+        name: "Group1",
+        itemLabels: ["East", "North"],
+      }],
+      applyCommand: {
+        kind: "configurePivotTableManualGrouping",
+      },
+    });
+    expect(await session.pivotTables.dispatchCommand({
+      ...regionRow.manualGrouping!.applyCommand,
+    })).toMatchObject({ ok: true, changed: false });
+    expect(await session.pivotTables.dispatchCommand({
+      ...regionRow.manualGrouping!.applyCommand,
+      groups: [{
+        id: `${created.source.id}:field:1:manual-group:1`,
+        name: "West",
+      }],
+    })).toEqual({ ok: false, code: "invalidGrouping" });
+    expect(await session.pivotTables.dispatchCommand({
+      ...regionRow.manualGrouping!.applyCommand,
+      fieldName: "Territories",
+      groups: [{
+        id: `${created.source.id}:field:1:manual-group:1`,
+        name: "Atlantic",
+      }],
+    })).toMatchObject({ ok: true, changed: true });
+
+    await vi.waitFor(() => {
+      expect(
+        engine.getPivotTable(created.pivotTable.id)?.definition.manualGroupings,
+      ).toEqual([{
+        fieldId: `${created.source.id}:field:1`,
+        fieldName: "Territories",
+        groups: [{
+          id: `${created.source.id}:field:1:manual-group:1`,
+          name: "Atlantic",
+          items: ["East", "North"],
+        }],
+      }]);
+      expect(
+        engine.getPivotTableResultState(created.pivotTable.id)
+          ?.result?.rowTree[0],
+      ).toMatchObject({
+        id: originalGroupMemberId,
+        value: "Atlantic",
+      });
+      expect(cellValue(engine, created.pivotTable.sheetId, 0, 0))
+        .toBe("Territories");
+    });
+
+    session.undo();
+    expect(
+      engine.getPivotTable(created.pivotTable.id)
+        ?.definition.manualGroupings[0],
+    ).toMatchObject({
+      fieldName: "Region Groups",
+      groups: [{ name: "Group1" }],
+    });
+    session.redo();
+    expect(
+      engine.getPivotTable(created.pivotTable.id)
+        ?.definition.manualGroupings[0],
+    ).toMatchObject({
+      fieldName: "Territories",
+      groups: [{ name: "Atlantic" }],
+    });
+
     session.selection.setActiveCell({ row: 1, col: 0 });
     const ungrouping = session.pivotTables.getManualGroupingReadModel();
     expect(ungrouping).toMatchObject({
@@ -4138,7 +4215,10 @@ describe("PivotTableSessionFacet", () => {
     session.undo();
     expect(
       engine.getPivotTable(created.pivotTable.id)?.definition.manualGroupings,
-    ).toHaveLength(1);
+    ).toMatchObject([{
+      fieldName: "Territories",
+      groups: [{ name: "Atlantic" }],
+    }]);
     session.redo();
     expect(
       engine.getPivotTable(created.pivotTable.id)?.definition.manualGroupings,

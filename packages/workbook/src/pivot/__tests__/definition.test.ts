@@ -5,7 +5,7 @@ import {
   normalizePivotDefinition,
   PIVOT_DEFINITION_SCHEMA_VERSION,
   restorePersistedSpreadsheetPivotTable,
-  type PersistedSpreadsheetPivotTableV5,
+  type PersistedSpreadsheetPivotTableV6,
   type PivotDefinition,
 } from "../index";
 
@@ -81,6 +81,7 @@ describe("PivotDefinition normalization and persistence", () => {
       }],
       manualGroupings: [{
         fieldId: "region",
+        fieldName: "Region Groups",
         groups: [{
           id: "region:manual-group:1",
           name: "Group1",
@@ -115,6 +116,7 @@ describe("PivotDefinition normalization and persistence", () => {
       }],
       manualGroupings: [{
         fieldId: "region",
+        fieldName: "Region Groups",
         groups: [{
           id: "region:manual-group:1",
           name: "Group1",
@@ -165,13 +167,13 @@ describe("PivotDefinition normalization and persistence", () => {
     const { schemaVersion: _schemaVersion, ...unversioned } = current;
     const createPersistedTable = (
       definition: unknown,
-    ): PersistedSpreadsheetPivotTableV5 => ({
+    ): PersistedSpreadsheetPivotTableV6 => ({
       id: "pivot-1",
       name: "PivotTable1",
       sourceId: "source-1",
       sheetId: "sheet-1",
       anchor: { row: 0, col: 0 },
-      definition: definition as PersistedSpreadsheetPivotTableV5["definition"],
+      definition: definition as PersistedSpreadsheetPivotTableV6["definition"],
       resultRevision: 1,
     });
 
@@ -181,9 +183,9 @@ describe("PivotDefinition normalization and persistence", () => {
       "Unsupported persisted PivotDefinition schema version: undefined.",
     );
     expect(() => restorePersistedSpreadsheetPivotTable(
-      createPersistedTable({ ...current, schemaVersion: 6 }),
+      createPersistedTable({ ...current, schemaVersion: 7 }),
     )).toThrow(
-      "Unsupported persisted PivotDefinition schema version: 6.",
+      "Unsupported persisted PivotDefinition schema version: 7.",
     );
   });
 });

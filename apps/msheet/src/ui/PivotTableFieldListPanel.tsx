@@ -32,6 +32,9 @@ import {
 import { PivotTableStyleControl } from "./PivotTableStyleControl";
 import { PivotTableLabelFilterDialog } from "./PivotTableLabelFilterDialog";
 import {
+  PivotTableManualGroupingDialog,
+} from "./PivotTableManualGroupingDialog";
+import {
   PivotTableNumericGroupingDialog,
 } from "./PivotTableNumericGroupingDialog";
 import { getPivotTableCommandErrorMessage } from "./pivot-table-error-message";
@@ -66,6 +69,8 @@ export function PivotTableFieldListPanel() {
   const [openValueFieldSettingsId, setOpenValueFieldSettingsId] =
     useState<string | null>(null);
   const [openLabelFilterFieldId, setOpenLabelFilterFieldId] =
+    useState<string | null>(null);
+  const [openManualGroupingFieldId, setOpenManualGroupingFieldId] =
     useState<string | null>(null);
   const [openNumericGroupingFieldId, setOpenNumericGroupingFieldId] =
     useState<string | null>(null);
@@ -262,6 +267,12 @@ export function PivotTableFieldListPanel() {
         ...viewModel.areas.columns,
       ].find((item) => item.fieldId === openNumericGroupingFieldId)
     : null;
+  const openManualGroupingItem = openManualGroupingFieldId
+    ? [
+        ...viewModel.areas.rows,
+        ...viewModel.areas.columns,
+      ].find((item) => item.fieldId === openManualGroupingFieldId)
+    : null;
 
   return (
     <aside
@@ -409,6 +420,9 @@ export function PivotTableFieldListPanel() {
                 onOpenLabelFilter={(item) => {
                   setOpenLabelFilterFieldId(item.fieldId);
                 }}
+                onOpenManualGrouping={(item) => {
+                  setOpenManualGroupingFieldId(item.fieldId);
+                }}
                 onOpenNumericGrouping={(item) => {
                   setOpenNumericGroupingFieldId(item.fieldId);
                 }}
@@ -498,6 +512,14 @@ export function PivotTableFieldListPanel() {
           numericGrouping={openNumericGroupingItem.numericGrouping}
           onClose={() => setOpenNumericGroupingFieldId(null)}
           onCommand={dispatchCommand}
+        />
+      ) : null}
+      {openManualGroupingItem?.manualGrouping ? (
+        <PivotTableManualGroupingDialog
+          fieldLabel={openManualGroupingItem.label}
+          manualGrouping={openManualGroupingItem.manualGrouping}
+          onClose={() => setOpenManualGroupingFieldId(null)}
+          onCommand={dispatchPivotTableCommand}
         />
       ) : null}
       {fieldDragState ? createPortal(

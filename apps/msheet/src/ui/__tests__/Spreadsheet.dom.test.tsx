@@ -3149,6 +3149,50 @@ describe("Spreadsheet DOM interactions", () => {
       ).toBe(30);
     });
 
+    await user.click(
+      within(document.body).getByRole("button", {
+        name: "Manual group settings for Region",
+      }),
+    );
+    const groupingDialog = within(document.body).getByRole("dialog", {
+      name: "Manual group settings for Region",
+    });
+    const fieldNameInput = within(groupingDialog).getByRole("textbox", {
+      name: "Grouped field name",
+    });
+    await waitFor(() => expect(document.activeElement).toBe(fieldNameInput));
+    await user.keyboard("{Shift>}{Tab}{/Shift}");
+    expect(
+      document.activeElement,
+    ).toBe(within(groupingDialog).getByRole("button", { name: "Save" }));
+    await user.clear(fieldNameInput);
+    await user.type(fieldNameInput, "Territories");
+    const groupNameInput = within(groupingDialog).getByRole("textbox", {
+      name: "Group 1 name",
+    });
+    await user.clear(groupNameInput);
+    await user.type(groupNameInput, "Atlantic");
+    await user.click(
+      within(groupingDialog).getByRole("button", { name: "Save" }),
+    );
+
+    await waitFor(() => {
+      expect(
+        unwrapCellValue(getCellData(destinationSheetId, 0, 0)?.value ?? null),
+      ).toBe("Territories");
+      expect(
+        unwrapCellValue(getCellData(destinationSheetId, 1, 0)?.value ?? null),
+      ).toBe("Atlantic");
+      expect(
+        getSpreadsheetRuntime()
+          .engine.getPivotTable(pivotTableId)
+          ?.definition.manualGroupings[0],
+      ).toMatchObject({
+        fieldName: "Territories",
+        groups: [{ name: "Atlantic" }],
+      });
+    });
+
     act(() => {
       setActiveCell({ row: 1, col: 0 });
     });

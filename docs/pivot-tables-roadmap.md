@@ -936,6 +936,14 @@ Implemented in Slice 4F on 2026-07-30:
 - Prevented undersized or overlapping groups, name collisions, and combinations with automatic date or numeric grouping; dormant items survive source refreshes and removing an axis field prunes its manual groups.
 - Added workbook materialization and persistence coverage, session selection/read-model/context-menu/undo coverage, DOM interaction coverage, and a Worker-backed Bun.WebView journey with visual proof.
 
+Implemented in Slice 4G on 2026-07-30:
+
+- Added durable, independently configurable captions for manually grouped fields and every manual group, with the development-only persisted-definition schema advanced to version 6.
+- Preserved group ids, source-member assignments, generated PivotTable member ids, and hierarchy state when captions change by separating member identity from visible group text.
+- Added a session-owned settings read model and one validated, no-op-aware report command that saves all caption changes through the queued Worker computation path as one atomic undo entry.
+- Added an accessible Manual Group Settings dialog with shared modal focus containment, source-member summaries, localized validation, and a compact field-panel entry point.
+- Added workbook identity and persistence coverage, session command/read-model/undo coverage, DOM keyboard and interaction coverage, production-build validation, and Worker-backed Bun.WebView visual proof.
+
 Deliverables:
 
 - Date grouping by year, quarter, month, day, and supported combinations.

@@ -82,6 +82,7 @@ import type { SessionKernel } from "./session-kernel";
 import {
   clonePivotManualGroupingRule,
   createPivotTableManualGroupingReadModel,
+  createPivotTableManualGroupingSettingsReadModel,
   preparePivotTableManualGroupingCommand,
 } from "./pivot-table-manual-grouping";
 import {
@@ -350,6 +351,7 @@ export interface SpreadsheetPivotTableFieldAreaItemReadModel {
   sortOptionId?: string;
   sortOptions?: readonly SpreadsheetPivotTableSortCommandOption[];
   dateGrouping?: SpreadsheetPivotTableDateGroupingReadModel;
+  manualGrouping?: SpreadsheetPivotTableManualGroupingSettingsReadModel;
   numericGrouping?: SpreadsheetPivotTableNumericGroupingReadModel;
   showItemsWithNoData?: SpreadsheetPivotTableShowItemsWithNoDataReadModel;
   subtotal?: SpreadsheetPivotTableSubtotalReadModel;
@@ -366,6 +368,19 @@ export interface SpreadsheetPivotTableFieldAreaItemReadModel {
   labelFilter?: SpreadsheetPivotTableLabelFilterReadModel;
   rankFilter?: SpreadsheetPivotTableRankFilterReadModel;
   valueFilter?: SpreadsheetPivotTableValueFilterReadModel;
+}
+
+export interface SpreadsheetPivotTableManualGroupingSettingsReadModel {
+  fieldName: string;
+  groups: readonly {
+    id: string;
+    name: string;
+    itemLabels: readonly string[];
+  }[];
+  applyCommand: Extract<
+    SpreadsheetPivotTableCommand,
+    { kind: "configurePivotTableManualGrouping" }
+  >;
 }
 
 export interface SpreadsheetPivotTableValueCalculationBaseItemReadModel {
@@ -584,6 +599,16 @@ export type SpreadsheetPivotTableCommand =
       pivotTableId: string;
       fieldId: string;
       groupIds: readonly string[];
+    }
+  | {
+      kind: "configurePivotTableManualGrouping";
+      pivotTableId: string;
+      fieldId: string;
+      fieldName: string;
+      groups: readonly {
+        id: string;
+        name: string;
+      }[];
     };
 
 export type SpreadsheetPivotTableCommandErrorCode =
@@ -1460,6 +1485,7 @@ export class PivotTableSessionFacet implements SpreadsheetPivotTableSessionApi {
     if (
       command.kind === "groupPivotTableItems"
       || command.kind === "ungroupPivotTableItems"
+      || command.kind === "configurePivotTableManualGrouping"
     ) {
       const prepared = preparePivotTableManualGroupingCommand(
         this.context.engine,
@@ -2201,6 +2227,23 @@ export function isSpreadsheetPivotTableCommand(
         && candidate.groupIds.length > 0
         && candidate.groupIds.every((groupId) => (
           typeof groupId === "string" && groupId.length > 0
+        ))
+      )
+      || (
+        candidate.kind === "configurePivotTableManualGrouping"
+        && typeof candidate.fieldId === "string"
+        && candidate.fieldId.length > 0
+        && typeof candidate.fieldName === "string"
+        && Array.isArray(candidate.groups)
+        && candidate.groups.length > 0
+        && candidate.groups.every((group) => (
+          typeof group === "object"
+          && group !== null
+          && "id" in group
+          && typeof group.id === "string"
+          && group.id.length > 0
+          && "name" in group
+          && typeof group.name === "string"
         ))
       )
     );
@@ -3555,6 +3598,9 @@ function createFieldAreaItemReadModel({
   const numericGroupingRule = definition.numericGroupings?.find(
     (rule) => rule.fieldId === fieldId,
   );
+  const manualGroupingRule = definition.manualGroupings?.find(
+    (rule) => rule.fieldId === fieldId,
+  );
   const definitionWithoutItem = createMutablePivotDefinition(definition);
   removeFieldAreaItem(definitionWithoutItem, area, index);
   const moveCommands = canLeaveArea
@@ -3583,6 +3629,16 @@ function createFieldAreaItemReadModel({
     ...(aggregation ? { aggregation } : {}),
     ...(valueCalculation ? { valueCalculation } : {}),
     ...(filter ? { filter } : {}),
+    ...(manualGroupingRule
+      ? {
+          manualGrouping: createPivotTableManualGroupingSettingsReadModel(
+            pivotTable,
+            manualGroupingRule,
+            resolved,
+            numericBackend,
+          ),
+        }
+      : {}),
     ...((area === "rows" || area === "columns")
       && !dateGroupingRule
       && !numericGroupingRule
