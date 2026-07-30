@@ -175,7 +175,8 @@ describe("PivotTable manual item grouping", () => {
       definition: renamed.definition,
     });
 
-    expect(renamed.fields.at(-1)?.name).toBe("Territories");
+    expect(renamed.fields[renamed.fields.length - 1]?.name)
+      .toBe("Territories");
     expect(renamedResult.rowTree[0]).toMatchObject({
       id: originalGroupId,
       value: "Atlantic",
