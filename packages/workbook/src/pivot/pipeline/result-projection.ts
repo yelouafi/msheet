@@ -6,6 +6,7 @@ import type {
   PivotResultCell,
   PivotResultValueRole,
 } from "../types";
+import { clonePivotMeasure } from "../definition";
 
 type PivotMemberPath = readonly PivotMemberReference[];
 
@@ -178,7 +179,7 @@ export function projectPivotResult({
   return {
     rowTree: finalizeRowTree(),
     columnTree: finalizeColumnTree(),
-    measures: measures.map((measure) => ({ ...measure })),
+    measures: measures.map(clonePivotMeasure),
     cells,
     groupCells,
     sourceRecordCount,

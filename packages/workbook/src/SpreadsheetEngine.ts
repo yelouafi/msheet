@@ -163,7 +163,7 @@ import {
   type PivotTableResultState,
   type PivotTableResultWindow,
   type PivotTableResultWindowQuery,
-  type PersistedSpreadsheetPivotTableV2,
+  type PersistedSpreadsheetPivotTableV3,
   type ResolvedPivotSource,
   type SpreadsheetPivotTable,
 } from "./pivot";
@@ -231,7 +231,7 @@ export interface PersistedState {
   namedRanges?: Record<string, NamedRange>;
   tables?: Record<string, SpreadsheetTable>;
   pivotSources?: Record<PivotSourceId, PivotSource>;
-  pivotTables?: Record<PivotTableId, PersistedSpreadsheetPivotTableV2>;
+  pivotTables?: Record<PivotTableId, PersistedSpreadsheetPivotTableV3>;
   sheetObjects?: Record<string, SheetObject>;
   locale?: string;
   functionLanguage?: FormulaLanguageSetting;

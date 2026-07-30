@@ -3294,7 +3294,7 @@ describe("PivotTableSessionFacet", () => {
       pivotTableId: created.pivotTable.id,
       measureId: salesMeasure.id,
       caption: "Sum of Sales",
-      showValuesAs: "normal",
+      valueCalculation: { kind: "normal" },
     });
     expect(model.numberFormatSettings).toMatchObject({
       currencySymbol: expect.any(String),
@@ -3391,12 +3391,12 @@ describe("PivotTableSessionFacet", () => {
     )!;
     expect(duplicateSales.settingsCommand).toMatchObject({
       caption: "Sum of Sales2",
-      showValuesAs: "normal",
+      valueCalculation: { kind: "normal" },
     });
     expect(session.pivotTables.dispatchFieldCommand({
       ...duplicateSales.settingsCommand!,
       caption: "% of Grand Total",
-      showValuesAs: "percentOfGrandTotal",
+      valueCalculation: { kind: "percentOfGrandTotal" },
     })).toMatchObject({ ok: true, changed: true });
 
     expect(
@@ -3406,7 +3406,7 @@ describe("PivotTableSessionFacet", () => {
       sourceFieldId: salesField.id,
       caption: "% of Grand Total",
       summarizeBy: "sum",
-      showValuesAs: "percentOfGrandTotal",
+      valueCalculation: { kind: "percentOfGrandTotal" },
     });
     expect(cellValue(engine, destinationSheetId, 1, 2)).toBe(20);
     expect(cellValue(engine, destinationSheetId, 1, 3)).toBeCloseTo(0.4);
@@ -3421,11 +3421,13 @@ describe("PivotTableSessionFacet", () => {
       .areas.values.find((item) => item.id === duplicateSales.id)!;
     expect(percentMeasure).toMatchObject({
       label: "% of Grand Total",
-      showValuesAs: "percentOfGrandTotal",
+      valueCalculation: {
+        value: { kind: "percentOfGrandTotal" },
+      },
       settingsCommand: {
         caption: "% of Grand Total",
         displayFormat: "0.00%",
-        showValuesAs: "percentOfGrandTotal",
+        valueCalculation: { kind: "percentOfGrandTotal" },
       },
     });
 
@@ -3433,7 +3435,7 @@ describe("PivotTableSessionFacet", () => {
       ...percentMeasure.settingsCommand!,
       caption: "% of Row Total",
       displayFormat: undefined,
-      showValuesAs: "percentOfRowTotal",
+      valueCalculation: { kind: "percentOfRowTotal" },
     })).toMatchObject({ ok: true, changed: true });
     expect(
       engine.getPivotTable(created.pivotTable.id)?.definition.measures[2],
@@ -3442,7 +3444,7 @@ describe("PivotTableSessionFacet", () => {
       sourceFieldId: salesField.id,
       caption: "% of Row Total",
       summarizeBy: "sum",
-      showValuesAs: "percentOfRowTotal",
+      valueCalculation: { kind: "percentOfRowTotal" },
     });
     expect(cellValue(engine, destinationSheetId, 1, 3)).toBe(1);
     expect(cellValue(engine, destinationSheetId, 2, 3)).toBe(1);
@@ -3454,13 +3456,13 @@ describe("PivotTableSessionFacet", () => {
     expect(percentMeasure.settingsCommand).toMatchObject({
       caption: "% of Row Total",
       displayFormat: "0.00%",
-      showValuesAs: "percentOfRowTotal",
+      valueCalculation: { kind: "percentOfRowTotal" },
     });
     expect(session.pivotTables.dispatchFieldCommand({
       ...percentMeasure.settingsCommand!,
       caption: "% of Column Total",
       displayFormat: undefined,
-      showValuesAs: "percentOfColumnTotal",
+      valueCalculation: { kind: "percentOfColumnTotal" },
     })).toMatchObject({ ok: true, changed: true });
     expect(
       engine.getPivotTable(created.pivotTable.id)?.definition.measures[2],
@@ -3469,7 +3471,7 @@ describe("PivotTableSessionFacet", () => {
       sourceFieldId: salesField.id,
       caption: "% of Column Total",
       summarizeBy: "sum",
-      showValuesAs: "percentOfColumnTotal",
+      valueCalculation: { kind: "percentOfColumnTotal" },
     });
     expect(cellValue(engine, destinationSheetId, 1, 3)).toBeCloseTo(0.4);
     expect(cellValue(engine, destinationSheetId, 2, 3)).toBeCloseTo(0.6);
@@ -3482,7 +3484,7 @@ describe("PivotTableSessionFacet", () => {
       ...percentMeasure.settingsCommand!,
       caption: "% of Parent Row Total",
       displayFormat: undefined,
-      showValuesAs: "percentOfParentRowTotal",
+      valueCalculation: { kind: "percentOfParentRowTotal" },
     })).toMatchObject({ ok: true, changed: true });
     expect(
       engine.getPivotTable(created.pivotTable.id)?.definition.measures[2],
@@ -3491,7 +3493,7 @@ describe("PivotTableSessionFacet", () => {
       sourceFieldId: salesField.id,
       caption: "% of Parent Row Total",
       summarizeBy: "sum",
-      showValuesAs: "percentOfParentRowTotal",
+      valueCalculation: { kind: "percentOfParentRowTotal" },
     });
     expect(cellValue(engine, destinationSheetId, 1, 3)).toBeCloseTo(0.4);
     expect(cellValue(engine, destinationSheetId, 2, 3)).toBeCloseTo(0.6);
@@ -3503,7 +3505,7 @@ describe("PivotTableSessionFacet", () => {
       ...percentMeasure.settingsCommand!,
       caption: "% of Parent Column Total",
       displayFormat: undefined,
-      showValuesAs: "percentOfParentColumnTotal",
+      valueCalculation: { kind: "percentOfParentColumnTotal" },
     })).toMatchObject({ ok: true, changed: true });
     expect(
       engine.getPivotTable(created.pivotTable.id)?.definition.measures[2],
@@ -3512,7 +3514,7 @@ describe("PivotTableSessionFacet", () => {
       sourceFieldId: salesField.id,
       caption: "% of Parent Column Total",
       summarizeBy: "sum",
-      showValuesAs: "percentOfParentColumnTotal",
+      valueCalculation: { kind: "percentOfParentColumnTotal" },
     });
     expect(cellValue(engine, destinationSheetId, 1, 3)).toBe(1);
     expect(cellValue(engine, destinationSheetId, 2, 3)).toBe(1);
@@ -3522,7 +3524,7 @@ describe("PivotTableSessionFacet", () => {
       engine.getPivotTable(created.pivotTable.id)?.definition.measures[2],
     ).toMatchObject({
       caption: "% of Parent Row Total",
-      showValuesAs: "percentOfParentRowTotal",
+      valueCalculation: { kind: "percentOfParentRowTotal" },
     });
     expect(cellValue(engine, destinationSheetId, 1, 3)).toBeCloseTo(0.4);
     session.undo();
@@ -3530,7 +3532,7 @@ describe("PivotTableSessionFacet", () => {
       engine.getPivotTable(created.pivotTable.id)?.definition.measures[2],
     ).toMatchObject({
       caption: "% of Column Total",
-      showValuesAs: "percentOfColumnTotal",
+      valueCalculation: { kind: "percentOfColumnTotal" },
     });
     expect(cellValue(engine, destinationSheetId, 1, 3)).toBeCloseTo(0.4);
     session.undo();
@@ -3538,7 +3540,7 @@ describe("PivotTableSessionFacet", () => {
       engine.getPivotTable(created.pivotTable.id)?.definition.measures[2],
     ).toMatchObject({
       caption: "% of Row Total",
-      showValuesAs: "percentOfRowTotal",
+      valueCalculation: { kind: "percentOfRowTotal" },
     });
     expect(cellValue(engine, destinationSheetId, 1, 3)).toBe(1);
     session.undo();
@@ -3546,7 +3548,7 @@ describe("PivotTableSessionFacet", () => {
       engine.getPivotTable(created.pivotTable.id)?.definition.measures[2],
     ).toMatchObject({
       caption: "% of Grand Total",
-      showValuesAs: "percentOfGrandTotal",
+      valueCalculation: { kind: "percentOfGrandTotal" },
     });
     expect(cellValue(engine, destinationSheetId, 1, 3)).toBeCloseTo(0.4);
     session.undo();
@@ -3559,6 +3561,92 @@ describe("PivotTableSessionFacet", () => {
       summarizeBy: "sum",
     });
     expect(cellValue(engine, destinationSheetId, 1, 3)).toBe(20);
+  });
+
+  it("exposes and applies parameterized Difference From settings", () => {
+    const created = session.pivotTables.createFromSelection();
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+
+    let model = session.pivotTables.getFieldListReadModel()!;
+    const salesField = model.fields.find((field) => field.name === "Sales")!;
+    expect(session.pivotTables.dispatchFieldCommand(
+      salesField.addCommands.find((option) => option.area === "values")!.command,
+    )).toMatchObject({ ok: true, changed: true });
+
+    model = session.pivotTables.getFieldListReadModel()!;
+    const duplicateSales = model.areas.values.find(
+      (item) => item.label === "Sum of Sales2",
+    )!;
+    const region = model.areas.rows[0]!;
+    expect(duplicateSales.valueCalculation).toMatchObject({
+      value: { kind: "normal" },
+      selectedBaseItemKey: "previous",
+      baseFields: [{
+        fieldId: region.fieldId,
+        label: "Region",
+        items: [
+          { label: "East", value: "East" },
+          { label: "West", value: "West" },
+        ],
+      }],
+    });
+
+    expect(session.pivotTables.dispatchFieldCommand({
+      ...duplicateSales.settingsCommand!,
+      caption: "Difference From Previous",
+      valueCalculation: {
+        kind: "differenceFrom",
+        baseFieldId: region.fieldId,
+        baseItem: { kind: "previous" },
+      },
+    })).toMatchObject({ ok: true, changed: true });
+    expect(cellValue(engine, created.pivotTable.sheetId, 1, 3)).toBeNull();
+    expect(cellValue(engine, created.pivotTable.sheetId, 2, 3)).toBe(10);
+    expect(cellValue(engine, created.pivotTable.sheetId, 3, 3)).toBeNull();
+
+    const differenceMeasure = session.pivotTables
+      .getFieldListReadModel()!
+      .areas.values.find((item) => item.id === duplicateSales.id)!;
+    expect(differenceMeasure).toMatchObject({
+      valueCalculation: {
+        value: {
+          kind: "differenceFrom",
+          baseFieldId: region.fieldId,
+          baseItem: { kind: "previous" },
+        },
+        selectedBaseItemKey: "previous",
+      },
+      settingsCommand: {
+        valueCalculation: {
+          kind: "differenceFrom",
+          baseFieldId: region.fieldId,
+          baseItem: { kind: "previous" },
+        },
+      },
+    });
+    expect(differenceMeasure.settingsCommand).not.toHaveProperty(
+      "displayFormat",
+    );
+
+    const east = differenceMeasure.valueCalculation!.baseFields[0]!.items
+      .find((item) => item.label === "East")!;
+    expect(session.pivotTables.dispatchFieldCommand({
+      ...differenceMeasure.settingsCommand!,
+      caption: "Difference From East",
+      valueCalculation: {
+        kind: "differenceFrom",
+        baseFieldId: region.fieldId,
+        baseItem: { kind: "item", value: east.value },
+      },
+    })).toMatchObject({ ok: true, changed: true });
+    expect(cellValue(engine, created.pivotTable.sheetId, 1, 3)).toBe(0);
+    expect(cellValue(engine, created.pivotTable.sheetId, 2, 3)).toBe(10);
+
+    session.undo();
+    expect(cellValue(engine, created.pivotTable.sheetId, 1, 3)).toBeNull();
+    session.redo();
+    expect(cellValue(engine, created.pivotTable.sheetId, 1, 3)).toBe(0);
   });
 
   it("keeps formula-backed dates out of Values and formats their filters semantically", () => {

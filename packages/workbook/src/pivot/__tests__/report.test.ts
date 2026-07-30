@@ -1242,7 +1242,7 @@ describe("durable PivotTable lifecycle", () => {
       anchor: { row: 5, col: 0 },
       resultRevision: 2,
       definition: {
-        schemaVersion: 2,
+        schemaVersion: 3,
         grandTotalMode: "rowsAndColumns",
         reportLayout: "tabular",
         repeatItemLabels: true,
@@ -1336,7 +1336,7 @@ describe("durable PivotTable lifecycle", () => {
             sourceFieldId: salesFieldId,
             caption: "% of Parent Row Total",
             summarizeBy: "sum",
-            showValuesAs: "percentOfParentRowTotal",
+            valueCalculation: { kind: "percentOfParentRowTotal" },
           },
         ],
       },
@@ -1357,7 +1357,7 @@ describe("durable PivotTable lifecycle", () => {
           sourceFieldId: salesFieldId,
           caption: "% of Parent Row Total",
           summarizeBy: "sum",
-          showValuesAs: "percentOfParentRowTotal",
+          valueCalculation: { kind: "percentOfParentRowTotal" },
         },
       ]);
     expect(restored.getCellData(sheetId, 5, 1)?.value).toBe("Sum of Sales");

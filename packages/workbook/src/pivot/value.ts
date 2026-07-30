@@ -1,5 +1,8 @@
 import { ErrorType, SpreadsheetError } from "@msheet/core/errors";
-import { isNumericValue } from "@msheet/core/numeric";
+import {
+  isNumericValue,
+  type NumericBackend,
+} from "@msheet/core/numeric";
 import type { CellValue } from "@msheet/core/types";
 
 export function clonePivotCellValue(value: CellValue): CellValue {
@@ -10,6 +13,28 @@ export function clonePivotCellValue(value: CellValue): CellValue {
     return { ...value };
   }
   return value;
+}
+
+export function createPivotCellValueKey(
+  value: CellValue,
+  numericBackend: NumericBackend,
+): string {
+  if (value === null) return "blank";
+  if (isNumericValue(value)) {
+    return `number:${numericBackend.toCanonicalString(value)}`;
+  }
+  if (typeof value === "string") return `string:${value.length}:${value}`;
+  if (typeof value === "boolean") return `boolean:${value ? "true" : "false"}`;
+  return `error:${value.type}`;
+}
+
+export function arePivotCellValuesEqual(
+  left: CellValue,
+  right: CellValue,
+  numericBackend: NumericBackend,
+): boolean {
+  return createPivotCellValueKey(left, numericBackend)
+    === createPivotCellValueKey(right, numericBackend);
 }
 
 function isSpreadsheetErrorLike(

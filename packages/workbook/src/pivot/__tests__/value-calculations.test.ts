@@ -34,7 +34,7 @@ const percentSalesMeasure = {
   sourceFieldId: "sales",
   caption: "% of Grand Total",
   summarizeBy: "sum" as const,
-  showValuesAs: "percentOfGrandTotal" as const,
+  valueCalculation: { kind: "percentOfGrandTotal" as const },
 };
 
 const percentOfRowSalesMeasure = {
@@ -42,7 +42,7 @@ const percentOfRowSalesMeasure = {
   sourceFieldId: "sales",
   caption: "% of Row Total",
   summarizeBy: "sum" as const,
-  showValuesAs: "percentOfRowTotal" as const,
+  valueCalculation: { kind: "percentOfRowTotal" as const },
 };
 
 const percentOfColumnSalesMeasure = {
@@ -50,7 +50,7 @@ const percentOfColumnSalesMeasure = {
   sourceFieldId: "sales",
   caption: "% of Column Total",
   summarizeBy: "sum" as const,
-  showValuesAs: "percentOfColumnTotal" as const,
+  valueCalculation: { kind: "percentOfColumnTotal" as const },
 };
 
 const percentOfParentRowSalesMeasure = {
@@ -58,7 +58,7 @@ const percentOfParentRowSalesMeasure = {
   sourceFieldId: "sales",
   caption: "% of Parent Row Total",
   summarizeBy: "sum" as const,
-  showValuesAs: "percentOfParentRowTotal" as const,
+  valueCalculation: { kind: "percentOfParentRowTotal" as const },
 };
 
 const percentOfParentColumnSalesMeasure = {
@@ -66,7 +66,7 @@ const percentOfParentColumnSalesMeasure = {
   sourceFieldId: "sales",
   caption: "% of Parent Column Total",
   summarizeBy: "sum" as const,
-  showValuesAs: "percentOfParentColumnTotal" as const,
+  valueCalculation: { kind: "percentOfParentColumnTotal" as const },
 };
 
 function numeric(value: number) {
@@ -148,7 +148,7 @@ describe("PivotTable Show Values As calculations", () => {
     expect(result.measures[1]).toMatchObject({
       id: "sales-percent",
       displayFormat: DEFAULT_PIVOT_PERCENT_DISPLAY_FORMAT,
-      showValuesAs: "percentOfGrandTotal",
+      valueCalculation: { kind: "percentOfGrandTotal" },
     });
 
     const layout = computePivotTabularLayout({
@@ -246,11 +246,11 @@ describe("PivotTable Show Values As calculations", () => {
     )).toBe(1);
     expect(result.measures.slice(1)).toMatchObject([
       {
-        showValuesAs: "percentOfRowTotal",
+        valueCalculation: { kind: "percentOfRowTotal" },
         displayFormat: DEFAULT_PIVOT_PERCENT_DISPLAY_FORMAT,
       },
       {
-        showValuesAs: "percentOfColumnTotal",
+        valueCalculation: { kind: "percentOfColumnTotal" },
         displayFormat: DEFAULT_PIVOT_PERCENT_DISPLAY_FORMAT,
       },
     ]);
@@ -611,6 +611,208 @@ describe("PivotTable Show Values As calculations", () => {
     )).toBeCloseTo(1.5);
   });
 
+  it("computes Difference From against sorted row peers and explicit items", () => {
+    const records: readonly PivotRecord[] = [
+      { region: "East", sales: numeric(10) },
+      { region: "West", sales: numeric(30) },
+      { region: "North", sales: numeric(20) },
+    ];
+    const previousMeasure = {
+      ...rawSalesMeasure,
+      id: "sales-difference-previous",
+      caption: "Difference From Previous",
+      valueCalculation: {
+        kind: "differenceFrom" as const,
+        baseFieldId: "region",
+        baseItem: { kind: "previous" as const },
+      },
+    };
+    const eastMeasure = {
+      ...rawSalesMeasure,
+      id: "sales-difference-east",
+      caption: "Difference From East",
+      valueCalculation: {
+        kind: "differenceFrom" as const,
+        baseFieldId: "region",
+        baseItem: { kind: "item" as const, value: "East" },
+      },
+    };
+    const result = computePivotResult({
+      fields,
+      records,
+      definition: {
+        rowFieldIds: ["region"],
+        columnFieldIds: [],
+        filters: [],
+        measures: [previousMeasure, eastMeasure],
+        sort: [{
+          fieldId: "region",
+          direction: "descending",
+          by: { kind: "value", measureId: previousMeasure.id },
+        }],
+      },
+    });
+
+    expect(result.rowTree.map((member) => member.value)).toEqual([
+      "West",
+      "North",
+      "East",
+    ]);
+    expect(findCell(
+      result,
+      previousMeasure.id,
+      ["West"],
+      [],
+    )?.value).toBeNull();
+    expect(approximateValue(findCell(
+      result,
+      previousMeasure.id,
+      ["North"],
+      [],
+    ))).toBe(-10);
+    expect(approximateValue(findCell(
+      result,
+      previousMeasure.id,
+      ["East"],
+      [],
+    ))).toBe(-10);
+    expect(approximateValue(findCell(
+      result,
+      eastMeasure.id,
+      ["West"],
+      [],
+    ))).toBe(20);
+    expect(approximateValue(findCell(
+      result,
+      eastMeasure.id,
+      ["East"],
+      [],
+    ))).toBe(0);
+    expect(findCell(
+      result,
+      previousMeasure.id,
+      [],
+      [],
+      "grandTotal",
+    )?.value).toBeNull();
+
+    const filtered = computePivotResult({
+      fields,
+      records,
+      definition: {
+        rowFieldIds: ["region"],
+        columnFieldIds: [],
+        filters: [{
+          id: "exclude-north",
+          kind: "axisItems",
+          fieldId: "region",
+          mode: "exclude",
+          items: ["North"],
+        }],
+        measures: [previousMeasure],
+        sort: [{
+          fieldId: "region",
+          direction: "descending",
+          by: { kind: "value", measureId: previousMeasure.id },
+        }],
+      },
+    });
+    expect(filtered.rowTree.map((member) => member.value)).toEqual([
+      "West",
+      "East",
+    ]);
+    expect(approximateValue(findCell(
+      filtered,
+      previousMeasure.id,
+      ["East"],
+      [],
+    ))).toBe(-20);
+  });
+
+  it("resolves Difference From on columns and through nested descendants", () => {
+    const nestedFields: readonly PivotSourceField[] = [
+      { id: "region", kind: "text", name: "Region" },
+      { id: "city", kind: "text", name: "City" },
+      { id: "product", kind: "text", name: "Product" },
+      { id: "sales", kind: "number", name: "Sales" },
+    ];
+    const columnMeasure = {
+      ...rawSalesMeasure,
+      id: "sales-next-product",
+      valueCalculation: {
+        kind: "differenceFrom" as const,
+        baseFieldId: "product",
+        baseItem: { kind: "next" as const },
+      },
+    };
+    const nestedMeasure = {
+      ...rawSalesMeasure,
+      id: "sales-next-region",
+      valueCalculation: {
+        kind: "differenceFrom" as const,
+        baseFieldId: "region",
+        baseItem: { kind: "next" as const },
+      },
+    };
+    const records: readonly PivotRecord[] = [
+      { region: "East", city: "Boston", product: "A", sales: numeric(10) },
+      { region: "East", city: "Boston", product: "B", sales: numeric(30) },
+      { region: "East", city: "Cambridge", product: "A", sales: numeric(20) },
+      { region: "West", city: "Boston", product: "A", sales: numeric(40) },
+    ];
+    const columnResult = computePivotResult({
+      fields: nestedFields,
+      records,
+      definition: {
+        rowFieldIds: ["region"],
+        columnFieldIds: ["product"],
+        filters: [],
+        measures: [columnMeasure],
+      },
+    });
+    expect(approximateValue(findCell(
+      columnResult,
+      columnMeasure.id,
+      ["East"],
+      ["A"],
+    ))).toBe(0);
+    expect(findCell(
+      columnResult,
+      columnMeasure.id,
+      ["East"],
+      ["B"],
+    )?.value).toBeNull();
+
+    const nestedResult = computePivotResult({
+      fields: nestedFields,
+      records,
+      definition: {
+        rowFieldIds: ["region", "city"],
+        columnFieldIds: [],
+        filters: [],
+        measures: [nestedMeasure],
+      },
+    });
+    expect(approximateValue(findCell(
+      nestedResult,
+      nestedMeasure.id,
+      ["East", "Boston"],
+      [],
+    ))).toBe(0);
+    expect(findCell(
+      nestedResult,
+      nestedMeasure.id,
+      ["East", "Cambridge"],
+      [],
+    )?.value).toBeNull();
+    expect(findCell(
+      nestedResult,
+      nestedMeasure.id,
+      ["West", "Boston"],
+      [],
+    )?.value).toBeNull();
+  });
+
   it("rejects unsupported Show Values As modes", () => {
     expect(() => computePivotResult({
       fields,
@@ -621,7 +823,31 @@ describe("PivotTable Show Values As calculations", () => {
         filters: [],
         measures: [{
           ...percentSalesMeasure,
-          showValuesAs: "percentOfMoon" as "percentOfGrandTotal",
+          valueCalculation: {
+            kind: "percentOfMoon" as "percentOfGrandTotal",
+          },
+        }],
+      },
+    })).toThrowError(expect.objectContaining({
+      code: "invalidDefinition",
+    }));
+  });
+
+  it("rejects Difference From base fields outside the axes", () => {
+    expect(() => computePivotResult({
+      fields,
+      records: [],
+      definition: {
+        rowFieldIds: ["region"],
+        columnFieldIds: [],
+        filters: [],
+        measures: [{
+          ...rawSalesMeasure,
+          valueCalculation: {
+            kind: "differenceFrom",
+            baseFieldId: "product",
+            baseItem: { kind: "previous" },
+          },
         }],
       },
     })).toThrowError(expect.objectContaining({

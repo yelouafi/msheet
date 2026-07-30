@@ -4,7 +4,7 @@ import {
   normalizePivotDefinition,
   PIVOT_DEFINITION_SCHEMA_VERSION,
   restorePersistedSpreadsheetPivotTable,
-  type PersistedSpreadsheetPivotTableV2,
+  type PersistedSpreadsheetPivotTableV3,
   type PivotDefinition,
 } from "../index";
 
@@ -56,6 +56,14 @@ describe("PivotDefinition normalization and persistence", () => {
   it("emits a versioned durable shape and removes persistence metadata on restore", () => {
     const persisted = createPersistedPivotDefinition({
       ...sparseDefinition(),
+      measures: [{
+        ...sparseDefinition().measures[0]!,
+        valueCalculation: {
+          kind: "differenceFrom",
+          baseFieldId: "region",
+          baseItem: { kind: "item", value: "North" },
+        },
+      }],
       collapsedRowMemberIds: ["region:north"],
       sort: [{
         fieldId: "region",
@@ -70,6 +78,13 @@ describe("PivotDefinition normalization and persistence", () => {
       grandTotalMode: "rowsAndColumns",
       reportLayout: "tabular",
       repeatItemLabels: true,
+      measures: [{
+        valueCalculation: {
+          kind: "differenceFrom",
+          baseFieldId: "region",
+          baseItem: { kind: "item", value: "North" },
+        },
+      }],
       sort: [{
         fieldId: "region",
         direction: "descending",
@@ -92,6 +107,12 @@ describe("PivotDefinition normalization and persistence", () => {
     );
     expect(restored.sort[0]).not.toBe(persisted.sort[0]);
     expect(restored.sort[0]?.by).not.toBe(persisted.sort[0]?.by);
+    expect(restored.measures[0]?.valueCalculation).toEqual(
+      persisted.measures[0]?.valueCalculation,
+    );
+    expect(restored.measures[0]?.valueCalculation).not.toBe(
+      persisted.measures[0]?.valueCalculation,
+    );
   });
 
   it("rejects unversioned and unknown persisted definitions", () => {
@@ -99,13 +120,13 @@ describe("PivotDefinition normalization and persistence", () => {
     const { schemaVersion: _schemaVersion, ...unversioned } = current;
     const createPersistedTable = (
       definition: unknown,
-    ): PersistedSpreadsheetPivotTableV2 => ({
+    ): PersistedSpreadsheetPivotTableV3 => ({
       id: "pivot-1",
       name: "PivotTable1",
       sourceId: "source-1",
       sheetId: "sheet-1",
       anchor: { row: 0, col: 0 },
-      definition: definition as PersistedSpreadsheetPivotTableV2["definition"],
+      definition: definition as PersistedSpreadsheetPivotTableV3["definition"],
       resultRevision: 1,
     });
 
@@ -115,9 +136,9 @@ describe("PivotDefinition normalization and persistence", () => {
       "Unsupported persisted PivotDefinition schema version: undefined.",
     );
     expect(() => restorePersistedSpreadsheetPivotTable(
-      createPersistedTable({ ...current, schemaVersion: 3 }),
+      createPersistedTable({ ...current, schemaVersion: 4 }),
     )).toThrow(
-      "Unsupported persisted PivotDefinition schema version: 3.",
+      "Unsupported persisted PivotDefinition schema version: 4.",
     );
   });
 });

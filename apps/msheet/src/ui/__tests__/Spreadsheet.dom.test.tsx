@@ -2377,6 +2377,9 @@ describe("Spreadsheet DOM interactions", () => {
     expect(within(showValuesAs).getByRole("option", {
       name: "% of Parent Column Total",
     })).toBeTruthy();
+    expect(within(showValuesAs).getByRole("option", {
+      name: "Difference From",
+    })).toBeTruthy();
     await user.selectOptions(showValuesAs, "percentOfRowTotal");
     expect(
       within(settings).getByTestId(
@@ -2389,7 +2392,34 @@ describe("Spreadsheet DOM interactions", () => {
         "pivot-table-measure-display-format-button",
       ).textContent,
     ).toContain("Percent");
+    await user.selectOptions(showValuesAs, "differenceFrom");
+    const baseField = within(settings).getByRole("combobox", {
+      name: "Base field",
+    }) as HTMLSelectElement;
+    expect(baseField.value).toBe("pivot-source-1:field:1");
+    expect(within(baseField).getByRole("option", {
+      name: "Region",
+    })).toBeTruthy();
+    const baseItem = within(settings).getByRole("combobox", {
+      name: "Base item",
+    }) as HTMLSelectElement;
+    expect(baseItem.value).toBe("previous");
+    expect(within(baseItem).getByRole("option", {
+      name: "(previous)",
+    })).toBeTruthy();
+    expect(within(baseItem).getByRole("option", {
+      name: "(next)",
+    })).toBeTruthy();
+    expect(within(baseItem).getByRole("option", {
+      name: "East",
+    })).toBeTruthy();
+    expect(within(baseItem).getByRole("option", {
+      name: "West",
+    })).toBeTruthy();
     await user.selectOptions(showValuesAs, "percentOfParentRowTotal");
+    expect(within(settings).queryByRole("combobox", {
+      name: "Base field",
+    })).toBeNull();
 
     await user.clear(customName);
     await user.type(customName, "% of Parent Row Total");
@@ -2414,7 +2444,7 @@ describe("Spreadsheet DOM interactions", () => {
         id: "pivot-source-1:measure:3",
         caption: "% of Parent Row Total",
         displayFormat: DISPLAY_FORMAT_PERCENT_VALUE,
-        showValuesAs: "percentOfParentRowTotal",
+        valueCalculation: { kind: "percentOfParentRowTotal" },
       });
       expect(
         unwrapCellValue(

@@ -8,10 +8,11 @@ import {
   type NormalizedPivotDefinition,
   type PivotDefinition,
   type PivotFilter,
+  type PivotMeasure,
 } from "./types";
 import { clonePivotCellValue } from "./value";
 
-export const PIVOT_DEFINITION_SCHEMA_VERSION = 2 as const;
+export const PIVOT_DEFINITION_SCHEMA_VERSION = 3 as const;
 
 /**
  * Current durable PivotTable definition shape.
@@ -20,12 +21,12 @@ export const PIVOT_DEFINITION_SCHEMA_VERSION = 2 as const;
  * represented by `NormalizedPivotDefinition` and do not carry persistence
  * metadata.
  */
-export interface PersistedPivotDefinitionV2
+export interface PersistedPivotDefinitionV3
   extends NormalizedPivotDefinition {
   schemaVersion: typeof PIVOT_DEFINITION_SCHEMA_VERSION;
 }
 
-export type PersistedPivotDefinition = PersistedPivotDefinitionV2;
+export type PersistedPivotDefinition = PersistedPivotDefinitionV3;
 
 function clonePivotFilter(filter: PivotFilter): PivotFilter {
   if (filter.kind === "items" || filter.kind === "axisItems") {
@@ -46,6 +47,30 @@ function clonePivotFilter(filter: PivotFilter): PivotFilter {
   return { ...filter };
 }
 
+export function clonePivotMeasure(measure: PivotMeasure): PivotMeasure {
+  const valueCalculation = measure.valueCalculation;
+  return {
+    ...measure,
+    ...(valueCalculation
+      ? {
+          valueCalculation: valueCalculation.kind === "differenceFrom"
+            ? {
+                ...valueCalculation,
+                baseItem: valueCalculation.baseItem.kind === "item"
+                  ? {
+                      kind: "item" as const,
+                      value: clonePivotCellValue(
+                        valueCalculation.baseItem.value,
+                      ),
+                    }
+                  : { ...valueCalculation.baseItem },
+              }
+            : { ...valueCalculation },
+        }
+      : {}),
+  };
+}
+
 /**
  * Converts sparse authoring inputs into the one complete shape used by
  * workbook runtime state.
@@ -57,7 +82,7 @@ export function normalizePivotDefinition(
     rowFieldIds: [...definition.rowFieldIds],
     columnFieldIds: [...definition.columnFieldIds],
     filters: definition.filters.map(clonePivotFilter),
-    measures: definition.measures.map((measure) => ({ ...measure })),
+    measures: definition.measures.map(clonePivotMeasure),
     collapsedRowMemberIds: [...(definition.collapsedRowMemberIds ?? [])],
     collapsedColumnMemberIds: [...(definition.collapsedColumnMemberIds ?? [])],
     grandTotalMode: isPivotGrandTotalMode(definition.grandTotalMode)

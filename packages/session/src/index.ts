@@ -112,6 +112,9 @@ export type {
   SpreadsheetPivotTableStyleReadModel,
   SpreadsheetPivotTableValueFilterMeasureReadModel,
   SpreadsheetPivotTableValueFilterReadModel,
+  SpreadsheetPivotTableValueCalculationBaseFieldReadModel,
+  SpreadsheetPivotTableValueCalculationBaseItemReadModel,
+  SpreadsheetPivotTableValueCalculationReadModel,
 } from "./pivot-table-session";
 export type {
   SpreadsheetPivotTableAxisItemFilterReadModel,

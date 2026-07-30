@@ -26,6 +26,9 @@ type SetMeasureSettingsCommand = Extract<
 
 interface PivotTableValueFieldSettingsDialogProps {
   command: SetMeasureSettingsCommand;
+  valueCalculationSettings: NonNullable<
+    SpreadsheetPivotTableFieldListReadModel["areas"]["values"][number]["valueCalculation"]
+  >;
   numberFormatSettings:
     SpreadsheetPivotTableFieldListReadModel["numberFormatSettings"];
   onClose(): void;
@@ -48,6 +51,7 @@ function errorCodeToMessageKey(
 
 export function PivotTableValueFieldSettingsDialog({
   command,
+  valueCalculationSettings,
   numberFormatSettings,
   onClose,
   onCommand,
@@ -56,7 +60,12 @@ export function PivotTableValueFieldSettingsDialog({
   const returnFocusToGrid = useGridFocusReturn();
   const captionInputRef = useRef<HTMLInputElement>(null);
   const [caption, setCaption] = useState(command.caption);
-  const [showValuesAs, setShowValuesAs] = useState(command.showValuesAs);
+  const [valueCalculation, setValueCalculation] = useState(
+    command.valueCalculation,
+  );
+  const [baseItemKey, setBaseItemKey] = useState(
+    valueCalculationSettings.selectedBaseItemKey,
+  );
   const [displayFormat, setDisplayFormat] = useState(
     command.displayFormat,
   );
@@ -95,7 +104,7 @@ export function PivotTableValueFieldSettingsDialog({
       ...command,
       caption,
       displayFormat: displayFormat?.trim() || undefined,
-      showValuesAs,
+      valueCalculation,
     });
     if (result.ok) {
       closeDialog();
@@ -103,6 +112,11 @@ export function PivotTableValueFieldSettingsDialog({
     }
     setErrorCode(result.code);
   };
+  const selectedBaseField = valueCalculation.kind === "differenceFrom"
+    ? valueCalculationSettings.baseFields.find(
+        (field) => field.fieldId === valueCalculation.baseFieldId,
+      )
+    : undefined;
 
   return (
     <div
@@ -155,20 +169,34 @@ export function PivotTableValueFieldSettingsDialog({
           <select
             aria-label={t("pivotTable.showValuesAs")}
             data-testid="pivot-table-show-values-as"
-            value={showValuesAs}
+            value={valueCalculation.kind}
             className="mt-1.5 h-9 w-full rounded-lg border border-gray-200 bg-white px-2.5 text-[12px] text-gray-800 outline-none focus:border-green-700"
             onChange={(event) => {
               const value = event.currentTarget.value;
-              const nextShowValuesAs = value === "percentOfGrandTotal"
+              const nextKind = value === "percentOfGrandTotal"
                   || value === "percentOfRowTotal"
                   || value === "percentOfColumnTotal"
                   || value === "percentOfParentRowTotal"
                   || value === "percentOfParentColumnTotal"
                 ? value
-                : "normal";
-              setShowValuesAs(nextShowValuesAs);
+                : value === "differenceFrom"
+                  ? value
+                  : "normal";
+              if (nextKind === "differenceFrom") {
+                const baseFieldId =
+                  valueCalculationSettings.baseFields[0]?.fieldId;
+                if (!baseFieldId) return;
+                setValueCalculation({
+                  kind: "differenceFrom",
+                  baseFieldId,
+                  baseItem: { kind: "previous" },
+                });
+                setBaseItemKey("previous");
+              } else {
+                setValueCalculation({ kind: nextKind });
+              }
               if (
-                nextShowValuesAs !== "normal"
+                nextKind.startsWith("percentOf")
                 && !displayFormat
               ) {
                 setDisplayFormat(DISPLAY_FORMAT_PERCENT_VALUE);
@@ -195,8 +223,87 @@ export function PivotTableValueFieldSettingsDialog({
             <option value="percentOfParentColumnTotal">
               {t("pivotTable.showValuesAs.percentOfParentColumnTotal")}
             </option>
+            <option
+              value="differenceFrom"
+              disabled={valueCalculationSettings.baseFields.length === 0}
+            >
+              {t("pivotTable.showValuesAs.differenceFrom")}
+            </option>
           </select>
         </label>
+
+        {valueCalculation.kind === "differenceFrom" ? (
+          <div className="mt-4 grid grid-cols-2 gap-3">
+            <label className="block">
+              <span className="text-[11px] font-semibold uppercase tracking-wide text-gray-500">
+                {t("pivotTable.baseField")}
+              </span>
+              <select
+                aria-label={t("pivotTable.baseField")}
+                data-testid="pivot-table-value-calculation-base-field"
+                value={valueCalculation.baseFieldId}
+                className="mt-1.5 h-9 w-full rounded-lg border border-gray-200 bg-white px-2.5 text-[12px] text-gray-800 outline-none focus:border-green-700"
+                onChange={(event) => {
+                  setValueCalculation({
+                    kind: "differenceFrom",
+                    baseFieldId: event.currentTarget.value,
+                    baseItem: { kind: "previous" },
+                  });
+                  setBaseItemKey("previous");
+                  setErrorCode(null);
+                }}
+              >
+                {valueCalculationSettings.baseFields.map((field) => (
+                  <option key={field.fieldId} value={field.fieldId}>
+                    {field.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="block">
+              <span className="text-[11px] font-semibold uppercase tracking-wide text-gray-500">
+                {t("pivotTable.baseItem")}
+              </span>
+              <select
+                aria-label={t("pivotTable.baseItem")}
+                data-testid="pivot-table-value-calculation-base-item"
+                value={baseItemKey}
+                className="mt-1.5 h-9 w-full rounded-lg border border-gray-200 bg-white px-2.5 text-[12px] text-gray-800 outline-none focus:border-green-700"
+                onChange={(event) => {
+                  const nextKey = event.currentTarget.value;
+                  setBaseItemKey(nextKey);
+                  const baseItem = nextKey === "previous"
+                    ? { kind: "previous" as const }
+                    : nextKey === "next"
+                      ? { kind: "next" as const }
+                      : {
+                          kind: "item" as const,
+                          value: selectedBaseField?.items.find(
+                            (item) => item.key === nextKey,
+                          )?.value ?? null,
+                        };
+                  setValueCalculation({
+                    ...valueCalculation,
+                    baseItem,
+                  });
+                  setErrorCode(null);
+                }}
+              >
+                <option value="previous">
+                  {t("pivotTable.baseItem.previous")}
+                </option>
+                <option value="next">
+                  {t("pivotTable.baseItem.next")}
+                </option>
+                {selectedBaseField?.items.map((item) => (
+                  <option key={item.key} value={item.key}>
+                    {item.label || t("pivotTable.baseItem.blank")}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+        ) : null}
 
         <div className="mt-4">
           <span className="text-[11px] font-semibold uppercase tracking-wide text-gray-500">

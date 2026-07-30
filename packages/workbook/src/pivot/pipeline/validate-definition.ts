@@ -5,7 +5,7 @@ import {
 import {
   isPivotGrandTotalMode,
   isPivotReportLayout,
-  isPivotShowValuesAs,
+  isPivotValueCalculation,
   isPivotStyleId,
   isPivotSubtotalMode,
   PivotComputationError,
@@ -271,12 +271,26 @@ export function validatePivotDefinition(
       );
     }
     if (
-      measure.showValuesAs !== undefined
-      && !isPivotShowValuesAs(measure.showValuesAs)
+      measure.valueCalculation !== undefined
+      && !isPivotValueCalculation(measure.valueCalculation)
     ) {
       throw new PivotComputationError(
         "invalidDefinition",
-        `Pivot Show Values As mode "${String(measure.showValuesAs)}" is not supported.`,
+        "Pivot value calculation is not supported.",
+      );
+    }
+    if (
+      measure.valueCalculation?.kind === "differenceFrom"
+      && !definition.rowFieldIds.includes(
+        measure.valueCalculation.baseFieldId,
+      )
+      && !definition.columnFieldIds.includes(
+        measure.valueCalculation.baseFieldId,
+      )
+    ) {
+      throw new PivotComputationError(
+        "invalidDefinition",
+        `Pivot Difference From base field "${measure.valueCalculation.baseFieldId}" must be placed on a row or column axis.`,
       );
     }
   }

@@ -212,6 +212,12 @@ export type UiMessageKey =
   | "pivotTable.showValuesAs.percentOfColumnTotal"
   | "pivotTable.showValuesAs.percentOfParentRowTotal"
   | "pivotTable.showValuesAs.percentOfParentColumnTotal"
+  | "pivotTable.showValuesAs.differenceFrom"
+  | "pivotTable.baseField"
+  | "pivotTable.baseItem"
+  | "pivotTable.baseItem.previous"
+  | "pivotTable.baseItem.next"
+  | "pivotTable.baseItem.blank"
   | "pivotTable.save"
   | "pivotTable.aggregation.sum"
   | "pivotTable.aggregation.count"
@@ -1154,6 +1160,12 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "pivotTable.showValuesAs.percentOfColumnTotal": "% of Column Total",
     "pivotTable.showValuesAs.percentOfParentRowTotal": "% of Parent Row Total",
     "pivotTable.showValuesAs.percentOfParentColumnTotal": "% of Parent Column Total",
+    "pivotTable.showValuesAs.differenceFrom": "Difference From",
+    "pivotTable.baseField": "Base field",
+    "pivotTable.baseItem": "Base item",
+    "pivotTable.baseItem.previous": "(previous)",
+    "pivotTable.baseItem.next": "(next)",
+    "pivotTable.baseItem.blank": "(blank)",
     "pivotTable.save": "Save",
     "pivotTable.aggregation.sum": "Sum",
     "pivotTable.aggregation.count": "Count",
@@ -2093,6 +2105,12 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "pivotTable.showValuesAs.percentOfColumnTotal": "% du total de la colonne",
     "pivotTable.showValuesAs.percentOfParentRowTotal": "% du total de la ligne parente",
     "pivotTable.showValuesAs.percentOfParentColumnTotal": "% du total de la colonne parente",
+    "pivotTable.showValuesAs.differenceFrom": "Différence par rapport à",
+    "pivotTable.baseField": "Champ de base",
+    "pivotTable.baseItem": "Élément de base",
+    "pivotTable.baseItem.previous": "(précédent)",
+    "pivotTable.baseItem.next": "(suivant)",
+    "pivotTable.baseItem.blank": "(vide)",
     "pivotTable.save": "Enregistrer",
     "pivotTable.aggregation.sum": "Somme",
     "pivotTable.aggregation.count": "Nombre",

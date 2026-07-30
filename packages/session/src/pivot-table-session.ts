@@ -14,9 +14,13 @@ import {
 import { getSelectionBounds } from "@msheet/core/selection";
 import type {
   CellCoord,
+  CellValue,
   SelectionState,
 } from "@msheet/core/types";
 import {
+  arePivotCellValuesEqual,
+  clonePivotCellValue,
+  createPivotCellValueKey,
   createPivotRangeSource,
   createPivotTableSource,
   DEFAULT_NEW_PIVOT_STYLE_OPTIONS,
@@ -24,11 +28,11 @@ import {
   DEFAULT_PIVOT_PERCENT_DISPLAY_FORMAT,
   DEFAULT_PIVOT_REPORT_LAYOUT,
   DEFAULT_PIVOT_REPEAT_ITEM_LABELS,
-  DEFAULT_PIVOT_SHOW_VALUES_AS,
+  DEFAULT_PIVOT_VALUE_CALCULATION,
   isPivotGrandTotalMode,
-  isPivotPercentageShowValuesAs,
+  isPivotPercentageValueCalculation,
   isPivotReportLayout,
-  isPivotShowValuesAs,
+  isPivotValueCalculation,
   isPivotStyleId,
   isPivotSubtotalMode,
   isSupportedPivotDateGroupingLevels,
@@ -51,7 +55,7 @@ import {
   type PivotRankFilterDirection,
   type PivotRefreshError,
   type PivotReportLayout,
-  type PivotShowValuesAs,
+  type PivotValueCalculation,
   type PivotTableRefreshResult,
   type PivotSortBy,
   type PivotSortDirection,
@@ -306,7 +310,7 @@ export interface SpreadsheetPivotTableFieldAreaItemReadModel {
   label: string;
   kind: "field" | "measure";
   aggregation?: PivotAggregation;
-  showValuesAs?: PivotShowValuesAs;
+  valueCalculation?: SpreadsheetPivotTableValueCalculationReadModel;
   clearFiltersCommand?: Extract<
     SpreadsheetPivotTableFieldCommand,
     { kind: "clearPivotTableFieldFilters" }
@@ -335,6 +339,24 @@ export interface SpreadsheetPivotTableFieldAreaItemReadModel {
   labelFilter?: SpreadsheetPivotTableLabelFilterReadModel;
   rankFilter?: SpreadsheetPivotTableRankFilterReadModel;
   valueFilter?: SpreadsheetPivotTableValueFilterReadModel;
+}
+
+export interface SpreadsheetPivotTableValueCalculationBaseItemReadModel {
+  key: string;
+  label: string;
+  value: CellValue;
+}
+
+export interface SpreadsheetPivotTableValueCalculationBaseFieldReadModel {
+  fieldId: string;
+  label: string;
+  items: readonly SpreadsheetPivotTableValueCalculationBaseItemReadModel[];
+}
+
+export interface SpreadsheetPivotTableValueCalculationReadModel {
+  value: PivotValueCalculation;
+  selectedBaseItemKey: string;
+  baseFields: readonly SpreadsheetPivotTableValueCalculationBaseFieldReadModel[];
 }
 
 export interface SpreadsheetPivotTableGrandTotalOption {
@@ -593,7 +615,7 @@ export type SpreadsheetPivotTableFieldCommand =
       measureId: string;
       caption: string;
       displayFormat?: string;
-      showValuesAs: PivotShowValuesAs;
+      valueCalculation: PivotValueCalculation;
     }
   | {
       kind: "setPivotTableFilterSelection";
@@ -1785,15 +1807,24 @@ export class PivotTableSessionFacet implements SpreadsheetPivotTableSessionApi {
             definition,
             ...(
               measure.displayFormat
-              || isPivotPercentageShowValuesAs(measure.showValuesAs)
+              || isPivotPercentageValueCalculation(measure.valueCalculation)
                 ? {
                     displayFormat: measure.displayFormat
                       ?? DEFAULT_PIVOT_PERCENT_DISPLAY_FORMAT,
                   }
                 : {}
             ),
-            showValuesAs: measure.showValuesAs
-              ?? DEFAULT_PIVOT_SHOW_VALUES_AS,
+            valueCalculation: createPivotTableValueCalculationReadModel(
+              measure.valueCalculation ?? DEFAULT_PIVOT_VALUE_CALCULATION,
+              definition,
+              resolved,
+              fieldById,
+              numericBackend,
+              {
+                dateOrderPreference: spreadsheetSettings.dateOrderPreference,
+                locale: spreadsheetSettings.locale,
+              },
+            ),
             fieldId: measure.sourceFieldId,
             id: measure.id,
             index,
@@ -2103,7 +2134,7 @@ export function isSpreadsheetPivotTableFieldCommand(
     case "setPivotTableMeasureSettings":
       return typeof candidate.measureId === "string"
         && typeof candidate.caption === "string"
-        && isPivotShowValuesAs(candidate.showValuesAs)
+        && isPivotValueCalculation(candidate.valueCalculation)
         && (
           candidate.displayFormat === undefined
           || typeof candidate.displayFormat === "string"
@@ -2212,7 +2243,7 @@ interface CreateFieldAreaItemReadModelInput {
   axisItemFilter?: SpreadsheetPivotTableAxisItemFilterReadModel;
   definition: PivotDefinition;
   displayFormat?: string;
-  showValuesAs?: PivotShowValuesAs;
+  valueCalculation?: SpreadsheetPivotTableValueCalculationReadModel;
   fieldKind?: PivotSourceFieldKind;
   fieldId: string;
   id: string;
@@ -2400,7 +2431,14 @@ function applyPivotTableFieldCommand(
         return { ok: false, code: "invalidCaption" };
       }
       const measure = definition.measures[measureIndex]!;
-      const showValuesAs = command.showValuesAs;
+      const valueCalculation = command.valueCalculation;
+      if (
+        valueCalculation.kind === "differenceFrom"
+        && !definition.rowFieldIds.includes(valueCalculation.baseFieldId)
+        && !definition.columnFieldIds.includes(valueCalculation.baseFieldId)
+      ) {
+        return { ok: false, code: "missingItem" };
+      }
       if (
         measure.caption !== caption
         && isPivotMeasureCaptionTaken(definition, caption, measure.id)
@@ -2417,8 +2455,11 @@ function applyPivotTableFieldCommand(
       if (
         measure.caption === caption
         && measure.displayFormat === displayFormat
-        && (measure.showValuesAs ?? DEFAULT_PIVOT_SHOW_VALUES_AS)
-          === showValuesAs
+        && arePivotValueCalculationsEqual(
+          measure.valueCalculation ?? DEFAULT_PIVOT_VALUE_CALCULATION,
+          valueCalculation,
+          numericBackend,
+        )
       ) {
         return { ok: true, changed: false, definition };
       }
@@ -2431,10 +2472,11 @@ function applyPivotTableFieldCommand(
       } else {
         delete updatedMeasure.displayFormat;
       }
-      if (showValuesAs === DEFAULT_PIVOT_SHOW_VALUES_AS) {
-        delete updatedMeasure.showValuesAs;
+      if (valueCalculation.kind === "normal") {
+        delete updatedMeasure.valueCalculation;
       } else {
-        updatedMeasure.showValuesAs = showValuesAs;
+        updatedMeasure.valueCalculation =
+          clonePivotValueCalculation(valueCalculation);
       }
       definition.measures[measureIndex] = updatedMeasure;
       return { ok: true, changed: true, definition };
@@ -2991,7 +3033,16 @@ function createMutablePivotDefinition(
     ...(definition.style
       ? { style: { ...definition.style } }
       : {}),
-    measures: definition.measures.map((measure) => ({ ...measure })),
+    measures: definition.measures.map((measure) => ({
+      ...measure,
+      ...(measure.valueCalculation
+        ? {
+            valueCalculation: clonePivotValueCalculation(
+              measure.valueCalculation,
+            ),
+          }
+        : {}),
+    })),
     sort: (definition.sort ?? []).map((rule) => ({
       ...rule,
       by: { ...rule.by },
@@ -3239,7 +3290,7 @@ function createFieldAreaItemReadModel({
   axisItemFilter,
   definition,
   displayFormat,
-  showValuesAs,
+  valueCalculation,
   fieldKind,
   fieldId,
   filter,
@@ -3281,7 +3332,7 @@ function createFieldAreaItemReadModel({
     label,
     kind,
     ...(aggregation ? { aggregation } : {}),
-    ...(showValuesAs ? { showValuesAs } : {}),
+    ...(valueCalculation ? { valueCalculation } : {}),
     ...(filter ? { filter } : {}),
     ...((area === "rows" || area === "columns") && !dateGroupingRule
       ? createPivotTableAxisFieldReadModel(
@@ -3390,7 +3441,9 @@ function createFieldAreaItemReadModel({
             measureId: id,
             caption: label,
             ...(displayFormat ? { displayFormat } : {}),
-            showValuesAs: showValuesAs ?? DEFAULT_PIVOT_SHOW_VALUES_AS,
+            valueCalculation: clonePivotValueCalculation(
+              valueCalculation?.value ?? DEFAULT_PIVOT_VALUE_CALCULATION,
+            ),
           },
           aggregationCommands: PIVOT_AGGREGATIONS.map((nextAggregation) => ({
             aggregation: nextAggregation,
@@ -3404,6 +3457,88 @@ function createFieldAreaItemReadModel({
         }
       : {}),
   };
+}
+
+function createPivotTableValueCalculationReadModel(
+  value: PivotValueCalculation,
+  definition: PivotDefinition,
+  resolved: ResolvedPivotSource,
+  fieldById: ReadonlyMap<string, PivotFieldProfile>,
+  numericBackend: NumericBackend,
+  formatOptions: {
+    dateOrderPreference?: SpreadsheetSettings["dateOrderPreference"];
+    locale?: string;
+  },
+): SpreadsheetPivotTableValueCalculationReadModel {
+  const baseFields = [
+    ...definition.rowFieldIds,
+    ...definition.columnFieldIds,
+  ].map((fieldId) => ({
+    fieldId,
+    label: fieldById.get(fieldId)?.name ?? fieldId,
+    items: createPivotFilterMembers(
+      resolved,
+      fieldId,
+      numericBackend,
+      formatOptions,
+    ).map((member) => ({
+      key: `item:${member.key}`,
+      label: member.label,
+      value: clonePivotCellValue(member.value),
+    })),
+  }));
+  const selectedBaseItemKey = value.kind !== "differenceFrom"
+    ? "previous"
+    : value.baseItem.kind === "item"
+      ? `item:${createPivotCellValueKey(
+          value.baseItem.value,
+          numericBackend,
+        )}`
+      : value.baseItem.kind;
+  return {
+    value: clonePivotValueCalculation(value),
+    selectedBaseItemKey,
+    baseFields,
+  };
+}
+
+function clonePivotValueCalculation(
+  value: PivotValueCalculation,
+): PivotValueCalculation {
+  if (value.kind !== "differenceFrom") return { ...value };
+  return {
+    ...value,
+    baseItem: value.baseItem.kind === "item"
+      ? {
+          kind: "item",
+          value: clonePivotCellValue(value.baseItem.value),
+        }
+      : { ...value.baseItem },
+  };
+}
+
+function arePivotValueCalculationsEqual(
+  left: PivotValueCalculation,
+  right: PivotValueCalculation,
+  numericBackend: NumericBackend,
+): boolean {
+  if (left.kind !== right.kind) return false;
+  if (left.kind !== "differenceFrom" || right.kind !== "differenceFrom") {
+    return true;
+  }
+  if (
+    left.baseFieldId !== right.baseFieldId
+    || left.baseItem.kind !== right.baseItem.kind
+  ) {
+    return false;
+  }
+  return left.baseItem.kind !== "item" || right.baseItem.kind !== "item"
+    ? true
+    : arePivotCellValuesEqual(
+        left.baseItem.value,
+        right.baseItem.value,
+        numericBackend,
+      );
 }
 
 function arePivotSortRulesEqual(
@@ -3447,6 +3582,16 @@ function prunePivotAxisFeatures(definition: MutablePivotDefinition): void {
     definition.showItemsWithNoDataFieldIds.filter((fieldId) => (
       axisFieldIds.has(fieldId)
     ));
+  definition.measures = definition.measures.map((measure) => {
+    if (
+      measure.valueCalculation?.kind !== "differenceFrom"
+      || axisFieldIds.has(measure.valueCalculation.baseFieldId)
+    ) {
+      return measure;
+    }
+    const { valueCalculation: _valueCalculation, ...baseMeasure } = measure;
+    return baseMeasure;
+  });
   definition.filters = definition.filters.filter((filter) => (
     filter.kind === "items"
     || (

@@ -28,7 +28,10 @@ import {
   type ResolvedPivotSourceField,
 } from "./source";
 import { clonePivotCellValue } from "./value";
-import { normalizePivotDefinition } from "./definition";
+import {
+  clonePivotMeasure,
+  normalizePivotDefinition,
+} from "./definition";
 
 export type PivotTableId = string;
 
@@ -346,7 +349,7 @@ function clonePivotResult(result: PivotResult): PivotResult {
   return {
     rowTree: result.rowTree.map(clonePivotMemberNode),
     columnTree: result.columnTree.map(clonePivotMemberNode),
-    measures: result.measures.map((measure) => ({ ...measure })),
+    measures: result.measures.map(clonePivotMeasure),
     cells: result.cells.map(clonePivotResultCell),
     groupCells: result.groupCells.map(clonePivotResultCell),
     sourceRecordCount: result.sourceRecordCount,

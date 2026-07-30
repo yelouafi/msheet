@@ -462,6 +462,9 @@ export function PivotTableFieldListPanel() {
       {openValueFieldSettingsItem?.settingsCommand ? (
         <PivotTableValueFieldSettingsDialog
           command={openValueFieldSettingsItem.settingsCommand}
+          valueCalculationSettings={
+            openValueFieldSettingsItem.valueCalculation!
+          }
           numberFormatSettings={viewModel.numberFormatSettings}
           onClose={() => setOpenValueFieldSettingsId(null)}
           onCommand={dispatchCommand}

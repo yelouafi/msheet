@@ -173,7 +173,7 @@ interface PivotMeasure {
   sourceFieldId: PivotFieldId;
   caption: string;
   summarizeBy: PivotAggregation;
-  showValuesAs?: PivotValueTransform;
+  valueCalculation?: PivotValueCalculation;
   numberFormat?: string;
 }
 ```
@@ -868,6 +868,16 @@ Implemented in Slice 4D.3 on 2026-07-30:
 - Reused materialized subtotal and hierarchy group cells so parent percentages remain correct for nested axes even when parent subtotals are hidden or groups are collapsed.
 - Preserved percentage formatting, base-value filtering, zero-denominator errors, Worker execution, persistence, and atomic undo/redo through the existing measure-settings path.
 - Added nested row/column, subtotal, group-intersection, top-level fallback, persistence, session, DOM, and real-browser coverage for both parent modes.
+
+Implemented in Slice 4D.4 on 2026-07-30:
+
+- Replaced the scalar `showValuesAs` option with a discriminated `valueCalculation` model so calculations with parameters do not add unrelated optional properties to `PivotMeasure`.
+- Added Difference From with Previous, Next, and explicit Base item choices over any row or column Base field.
+- Defined Previous and Next against final sorted and filtered sibling order, and resolved explicit items within the current parent group; nested descendants compare only with matching descendants in the peer group.
+- Left totals that do not contain the Base field and cells without a valid peer blank, propagated spreadsheet errors, and retained the measure's ordinary number format instead of forcing percentage formatting.
+- Added conditional Base field and Base item controls to Value Field Settings, with session-owned source-member options and one atomic Worker-backed settings command.
+- Bumped the development-only persisted PivotTable definition schema to version 3 and deep-cloned explicit Base item values across persistence, session history, and result snapshots.
+- Added workbook, session, DOM, build, boundary, and real-browser coverage, including proof that Difference From executes through the browser Worker.
 
 Deliverables:
 

@@ -41,39 +41,87 @@ export type PivotAggregation =
   | "min"
   | "max";
 
-export type PivotPercentageShowValuesAs =
+export type PivotPercentageValueCalculationKind =
   | "percentOfGrandTotal"
   | "percentOfRowTotal"
   | "percentOfColumnTotal"
   | "percentOfParentRowTotal"
   | "percentOfParentColumnTotal";
 
-export type PivotShowValuesAs =
+export type PivotValueCalculationKind =
   | "normal"
-  | PivotPercentageShowValuesAs;
+  | PivotPercentageValueCalculationKind
+  | "differenceFrom";
 
-export const DEFAULT_PIVOT_SHOW_VALUES_AS: PivotShowValuesAs = "normal";
+export type PivotValueCalculationBaseItem =
+  | { kind: "previous" }
+  | { kind: "next" }
+  | { kind: "item"; value: CellValue };
+
+export type PivotValueCalculation =
+  | { kind: "normal" }
+  | { kind: PivotPercentageValueCalculationKind }
+  | {
+      kind: "differenceFrom";
+      baseFieldId: PivotFieldId;
+      baseItem: PivotValueCalculationBaseItem;
+    };
+
+export const DEFAULT_PIVOT_VALUE_CALCULATION: PivotValueCalculation = {
+  kind: "normal",
+};
 export const DEFAULT_PIVOT_PERCENT_DISPLAY_FORMAT = "0.00%";
 
-export function isPivotShowValuesAs(
+export function isPivotValueCalculation(
   value: unknown,
-): value is PivotShowValuesAs {
-  return value === "normal"
-    || value === "percentOfGrandTotal"
-    || value === "percentOfRowTotal"
-    || value === "percentOfColumnTotal"
-    || value === "percentOfParentRowTotal"
-    || value === "percentOfParentColumnTotal";
+): value is PivotValueCalculation {
+  if (typeof value !== "object" || value === null || !("kind" in value)) {
+    return false;
+  }
+  const calculation = value as Partial<PivotValueCalculation>;
+  if (
+    calculation.kind === "normal"
+    || calculation.kind === "percentOfGrandTotal"
+    || calculation.kind === "percentOfRowTotal"
+    || calculation.kind === "percentOfColumnTotal"
+    || calculation.kind === "percentOfParentRowTotal"
+    || calculation.kind === "percentOfParentColumnTotal"
+  ) {
+    return true;
+  }
+  if (
+    calculation.kind !== "differenceFrom"
+    || !("baseFieldId" in calculation)
+    || typeof calculation.baseFieldId !== "string"
+    || calculation.baseFieldId.length === 0
+    || !("baseItem" in calculation)
+    || typeof calculation.baseItem !== "object"
+    || calculation.baseItem === null
+    || !("kind" in calculation.baseItem)
+  ) {
+    return false;
+  }
+  const baseItem = calculation.baseItem;
+  return baseItem.kind === "previous"
+    || baseItem.kind === "next"
+    || (
+      baseItem.kind === "item"
+      && "value" in baseItem
+      && baseItem.value !== undefined
+    );
 }
 
-export function isPivotPercentageShowValuesAs(
-  value: PivotShowValuesAs | undefined,
-): value is PivotPercentageShowValuesAs {
-  return value === "percentOfGrandTotal"
-    || value === "percentOfRowTotal"
-    || value === "percentOfColumnTotal"
-    || value === "percentOfParentRowTotal"
-    || value === "percentOfParentColumnTotal";
+export function isPivotPercentageValueCalculation(
+  value: PivotValueCalculation | undefined,
+): value is Extract<
+  PivotValueCalculation,
+  { kind: PivotPercentageValueCalculationKind }
+> {
+  return value?.kind === "percentOfGrandTotal"
+    || value?.kind === "percentOfRowTotal"
+    || value?.kind === "percentOfColumnTotal"
+    || value?.kind === "percentOfParentRowTotal"
+    || value?.kind === "percentOfParentColumnTotal";
 }
 
 export type PivotDateGroupingLevel =
@@ -93,8 +141,8 @@ export interface PivotMeasure {
   caption: string;
   summarizeBy: PivotAggregation;
   displayFormat?: string;
-  /** Omit, or use `normal`, to expose the base aggregate unchanged. */
-  showValuesAs?: PivotShowValuesAs;
+  /** Omit, or use `{ kind: "normal" }`, to expose the base aggregate unchanged. */
+  valueCalculation?: PivotValueCalculation;
 }
 
 export type PivotSortDirection = "ascending" | "descending";
