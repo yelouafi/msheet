@@ -23,6 +23,14 @@ interface PivotTableGridOverlayProps {
   model: GridPivotTableOverlayViewModel;
 }
 
+function restorePivotTableFieldHeaderFocus(
+  coord: { row: number; col: number },
+): void {
+  document.getElementById(
+    `pivot-table-field-header-${coord.row}-${coord.col}`,
+  )?.focus();
+}
+
 export const PivotTableGridOverlay = memo(function PivotTableGridOverlay({
   model,
 }: PivotTableGridOverlayProps) {
@@ -193,6 +201,7 @@ export const PivotTableGridOverlay = memo(function PivotTableGridOverlay({
           return (
             <button
               key={anchor.id}
+              id={`pivot-table-field-header-${anchor.coord.row}-${anchor.coord.col}`}
               type="button"
               aria-label={label}
               aria-haspopup={hasAxisMenu ? "dialog" : undefined}
@@ -336,6 +345,9 @@ export const PivotTableGridOverlay = memo(function PivotTableGridOverlay({
           axisField={fieldMenuAnchor.axisField}
           fieldLabel={fieldMenuAnchor.label}
           onClose={() => setFieldMenuTarget(null)}
+          onReturnFocus={() => {
+            restorePivotTableFieldHeaderFocus(fieldMenuAnchor.coord);
+          }}
           onCommand={(command) => actions.dispatchFieldCommand(command)}
           onOpenLabelFilter={(operator) => {
             setLabelFilterTarget({

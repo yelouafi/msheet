@@ -3,9 +3,13 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { Profiler } from "react";
+import { Profiler, useState } from "react";
 import { Spreadsheet } from "../Spreadsheet";
 import { ConditionalFormatPanel } from "../ConditionalFormatPanel";
+import { PivotTableGridFieldMenu } from "../PivotTableGridFieldMenu";
+import type {
+  SpreadsheetPivotTableAxisFieldReadModel,
+} from "../spreadsheet-ui-session";
 import { startEditing as startEditingFromUi } from "../spreadsheet-editor-actions";
 import { initializeSpreadsheetStore, resetSpreadsheetStore } from "../../store/spreadsheet-store";
 import { getSpreadsheetRuntime } from "../../store/spreadsheet-runtime";
@@ -2034,6 +2038,189 @@ describe("Spreadsheet DOM interactions", () => {
     });
   });
 
+  it("contains PivotTable field-menu focus, restores its trigger, and explains active conditions", async () => {
+    const user = userEvent.setup();
+    const pivotTableId = "pivot-table-focus-test";
+    const fieldId = "field-region";
+    const measureId = "measure-sales";
+    const axisField: SpreadsheetPivotTableAxisFieldReadModel = {
+      clearFiltersCommand: {
+        kind: "clearPivotTableFieldFilters",
+        pivotTableId,
+        fieldId,
+      },
+      isFiltered: true,
+      sortOptionId: "none",
+      sortOptions: [{
+        id: "none",
+        kind: "none",
+        command: {
+          kind: "clearPivotTableFieldSort",
+          pivotTableId,
+          fieldId,
+        },
+      }, {
+        id: "label:ascending",
+        kind: "label",
+        direction: "ascending",
+        command: {
+          kind: "setPivotTableFieldSort",
+          pivotTableId,
+          fieldId,
+          direction: "ascending",
+          by: { kind: "label" },
+        },
+      }, {
+        id: "label:descending",
+        kind: "label",
+        direction: "descending",
+        command: {
+          kind: "setPivotTableFieldSort",
+          pivotTableId,
+          fieldId,
+          direction: "descending",
+          by: { kind: "label" },
+        },
+      }],
+      labelFilter: {
+        isActive: true,
+        operator: "beginsWith",
+        value: "E",
+        applyCommand: {
+          kind: "setPivotTableFieldLabelFilter",
+          pivotTableId,
+          fieldId,
+          operator: "beginsWith",
+          value: "E",
+        },
+        clearCommand: {
+          kind: "clearPivotTableFieldLabelFilter",
+          pivotTableId,
+          fieldId,
+        },
+      },
+      valueFilter: {
+        isActive: true,
+        measureId,
+        measures: [{ id: measureId, label: "Sum of Sales" }],
+        operator: "between",
+        value: "20",
+        secondValue: "40",
+        applyCommand: {
+          kind: "setPivotTableFieldValueFilter",
+          pivotTableId,
+          fieldId,
+          measureId,
+          operator: "between",
+          value: "20",
+          secondValue: "40",
+        },
+        clearCommand: {
+          kind: "clearPivotTableFieldValueFilter",
+          pivotTableId,
+          fieldId,
+        },
+      },
+      rankFilter: {
+        isActive: true,
+        measureId,
+        measures: [{ id: measureId, label: "Sum of Sales" }],
+        direction: "bottom",
+        count: 3,
+        applyCommand: {
+          kind: "setPivotTableFieldRankFilter",
+          pivotTableId,
+          fieldId,
+          measureId,
+          direction: "bottom",
+          count: "3",
+        },
+        clearCommand: {
+          kind: "clearPivotTableFieldRankFilter",
+          pivotTableId,
+          fieldId,
+        },
+      },
+    };
+
+    function FieldMenuFocusHarness() {
+      const [open, setOpen] = useState(false);
+      return (
+        <>
+          <button
+            type="button"
+            data-testid="pivot-field-menu-focus-trigger"
+            onClick={() => setOpen(true)}
+          >
+            Region menu
+          </button>
+          {open ? (
+            <PivotTableGridFieldMenu
+              anchorRect={new DOMRect(40, 40, 20, 20)}
+              axisField={axisField}
+              fieldLabel="Region"
+              onClose={() => setOpen(false)}
+              onCommand={() => {
+                throw new Error("No command expected in focus test");
+              }}
+              onOpenLabelFilter={() => {}}
+              onOpenRankFilter={() => {}}
+              onOpenValueFilter={() => {}}
+            />
+          ) : null}
+        </>
+      );
+    }
+
+    const { container } = render(<FieldMenuFocusHarness />);
+    const trigger = within(container).getByTestId(
+      "pivot-field-menu-focus-trigger",
+    );
+    await user.click(trigger);
+    const menu = within(document.body).getByRole("dialog", {
+      name: "Pivot field menu for Region",
+    });
+    const firstControl = within(menu).getByTestId(
+      "pivot-table-grid-sort-ascending",
+    );
+    const lastControl = within(menu).getByTestId(
+      "pivot-table-grid-filter-cancel",
+    );
+
+    await waitFor(() => {
+      expect(document.activeElement).toBe(firstControl);
+    });
+    expect(menu.getAttribute("aria-modal")).toBe("true");
+    expect(
+      within(menu).getByTestId("pivot-table-grid-label-filter-summary")
+        .textContent,
+    ).toBe("Label: Begins with “E”");
+    expect(
+      within(menu).getByTestId("pivot-table-grid-value-filter-summary")
+        .textContent,
+    ).toBe("Value: Sum of Sales · Between 20 and 40");
+    expect(
+      within(menu).getByTestId("pivot-table-grid-rank-filter-summary")
+        .textContent,
+    ).toBe("Rank: Bottom 3 items · Sum of Sales");
+
+    lastControl.focus();
+    await user.tab();
+    expect(document.activeElement).toBe(firstControl);
+    await user.tab({ shift: true });
+    expect(document.activeElement).toBe(lastControl);
+
+    await user.keyboard("{Escape}");
+    await waitFor(() => {
+      expect(
+        within(document.body).queryByTestId(
+          "pivot-table-grid-field-menu",
+        ),
+      ).toBeNull();
+      expect(document.activeElement).toBe(trigger);
+    });
+  });
+
   it("controls PivotTable grand totals from the field panel with undo and redo", async () => {
     const user = userEvent.setup();
     resetSpreadsheetStore({
@@ -2779,6 +2966,88 @@ describe("Spreadsheet DOM interactions", () => {
         unwrapCellValue(getCellData(destinationSheetId, 2, 0)?.value ?? null),
       ).toBe("East Total");
       expect(subtotalMode.value).toBe("automatic");
+    });
+  });
+
+  it("groups PivotTable dates into a calendar hierarchy from the field panel", async () => {
+    const user = userEvent.setup();
+    resetSpreadsheetStore({
+      persistence: null,
+      rows: 20,
+      cols: 10,
+      displayLanguage: "en",
+    });
+    mockGridLayout();
+    const { container } = render(<Spreadsheet />);
+    let pivotTableId = "";
+
+    act(() => {
+      [
+        ["Date", "Sales"],
+        [String(buildDateSerial(2024, 1, 5)), "10"],
+        [String(buildDateSerial(2024, 3, 15)), "20"],
+        [String(buildDateSerial(2025, 1, 10)), "30"],
+        [String(buildDateSerial(2025, 4, 2)), "40"],
+      ].forEach((row, rowIndex) => {
+        row.forEach((value, colIndex) => {
+          setCellInput(rowIndex, colIndex, value);
+        });
+      });
+      getSpreadsheetRuntime().engine.formatCells(
+        getActiveSheet().id,
+        [
+          { row: 1, col: 0 },
+          { row: 2, col: 0 },
+          { row: 3, col: 0 },
+          { row: 4, col: 0 },
+        ],
+        { displayFormat: "yyyy-mm-dd" },
+      );
+      setSelection({ row: 0, col: 0 }, { row: 4, col: 1 });
+      const created = getSpreadsheetSessionRuntimeBinding()
+        .session.pivotTables.createFromSelection();
+      if (!created.ok) throw new Error("Expected PivotTable creation");
+      pivotTableId = created.pivotTable.id;
+    });
+
+    const fieldList = await within(container).findByRole("complementary", {
+      name: "PivotTable fields",
+    });
+    const grouping = within(fieldList).getByRole("combobox", {
+      name: "Group dates for Date",
+    }) as HTMLSelectElement;
+    expect(grouping.value).toBe("none");
+    expect(Array.from(grouping.options).map((option) => option.text)).toContain(
+      "Years, Quarters, Months",
+    );
+
+    await user.selectOptions(grouping, "yearsQuartersMonths");
+    await waitFor(() => {
+      expect(grouping.value).toBe("yearsQuartersMonths");
+      expect(
+        getSpreadsheetRuntime()
+          .engine.getPivotTable(pivotTableId)
+          ?.definition.dateGroupings,
+      ).toEqual([{
+        fieldId: "pivot-source-1:field:1",
+        levels: ["year", "quarter", "month"],
+      }]);
+      expect(
+        getSpreadsheetRuntime()
+          .engine.getPivotTableResultState(pivotTableId)
+          ?.layout?.cells
+          .filter((cell) => cell.role === "rowFieldHeader")
+          .map((cell) => cell.value),
+      ).toEqual(["Years", "Quarters", "Months"]);
+    });
+
+    act(() => undo());
+    await waitFor(() => {
+      expect(grouping.value).toBe("none");
+    });
+    act(() => redo());
+    await waitFor(() => {
+      expect(grouping.value).toBe("yearsQuartersMonths");
     });
   });
 

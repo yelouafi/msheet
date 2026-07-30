@@ -23,6 +23,10 @@ export interface PivotSourceField {
   id: PivotFieldId;
   name: string;
   kind?: PivotSourceFieldKind;
+  dateGrouping?: {
+    sourceFieldId: PivotFieldId;
+    level: PivotDateGroupingLevel;
+  };
 }
 
 export interface PivotRecord {
@@ -36,6 +40,17 @@ export type PivotAggregation =
   | "average"
   | "min"
   | "max";
+
+export type PivotDateGroupingLevel =
+  | "year"
+  | "quarter"
+  | "month"
+  | "day";
+
+export interface PivotDateGroupingRule {
+  fieldId: PivotFieldId;
+  levels: readonly PivotDateGroupingLevel[];
+}
 
 export interface PivotMeasure {
   id: PivotMeasureId;
@@ -243,6 +258,10 @@ export type PivotFilter =
   | PivotValueFilter
   | PivotRankFilter;
 
+/**
+ * Sparse authoring input. Workbook boundaries expand omitted presentation
+ * options into `NormalizedPivotDefinition` before storing or computing.
+ */
 export interface PivotDefinition {
   rowFieldIds: readonly PivotFieldId[];
   columnFieldIds: readonly PivotFieldId[];
@@ -250,51 +269,63 @@ export interface PivotDefinition {
   measures: readonly PivotMeasure[];
   /**
    * Stable row-hierarchy member identities whose descendants are hidden.
-   * Missing values retain the historical fully expanded presentation.
+   * Omit for a fully expanded presentation.
    */
   collapsedRowMemberIds?: readonly PivotMemberId[];
   /**
    * Stable column-hierarchy member identities whose descendants are hidden.
-   * Missing values retain the historical fully expanded presentation.
+   * Omit for a fully expanded presentation.
    */
   collapsedColumnMemberIds?: readonly PivotMemberId[];
-  /**
-   * Optional only for backwards compatibility with persisted PivotTables.
-   * Missing values retain the historical rows-and-columns behavior.
-   */
+  /** Omit to show grand totals for rows and columns. */
   grandTotalMode?: PivotGrandTotalMode;
-  /**
-   * Optional only for backwards compatibility with persisted PivotTables.
-   * Missing values retain the historical no-subtotals behavior.
-   */
+  /** Omit for no automatic subtotals. */
   subtotals?: readonly PivotSubtotalRule[];
-  /**
-   * Optional only for backwards compatibility with persisted PivotTables.
-   * Missing values retain the historical tabular projection.
-   */
+  /** Omit for tabular layout. */
   reportLayout?: PivotReportLayout;
-  /**
-   * Optional only for backwards compatibility with persisted PivotTables.
-   * Missing values retain the historical repeated tabular item labels.
-   */
+  /** Omit to repeat tabular item labels. */
   repeatItemLabels?: boolean;
   /**
+   * Calendar hierarchies derived from date or date-time axis fields.
+   * Omit to keep source date members ungrouped.
+   */
+  dateGroupings?: readonly PivotDateGroupingRule[];
+  /**
    * Axis fields whose source-backed members remain visible when other field
-   * filters leave them without contributing records. Missing values retain
-   * the historical data-only member projection.
+   * filters leave them without contributing records. Omit for a data-only
+   * member projection.
    */
   showItemsWithNoDataFieldIds?: readonly PivotFieldId[];
-  /**
-   * Optional only for backwards compatibility with persisted pre-sorting
-   * PivotTable definitions. Cloned and newly-authored definitions normalize
-   * this to an array.
-   */
+  /** Omit to retain source member order. */
   sort?: readonly PivotSortRule[];
   /**
    * Semantic PivotTable presentation choices. The renderer owns the palette;
-   * missing values preserve the historical unstyled output.
+   * omit for the default unstyled output.
    */
   style?: PivotStyleOptions;
+}
+
+/**
+ * Canonical in-memory PivotTable definition.
+ *
+ * Public authoring inputs may omit presentation properties. Workbook
+ * boundaries normalize them once so runtime code never infers defaults.
+ */
+export interface NormalizedPivotDefinition {
+  rowFieldIds: readonly PivotFieldId[];
+  columnFieldIds: readonly PivotFieldId[];
+  filters: readonly PivotFilter[];
+  measures: readonly PivotMeasure[];
+  collapsedRowMemberIds: readonly PivotMemberId[];
+  collapsedColumnMemberIds: readonly PivotMemberId[];
+  grandTotalMode: PivotGrandTotalMode;
+  subtotals: readonly PivotSubtotalRule[];
+  reportLayout: PivotReportLayout;
+  repeatItemLabels: boolean;
+  dateGroupings: readonly PivotDateGroupingRule[];
+  showItemsWithNoDataFieldIds: readonly PivotFieldId[];
+  sort: readonly PivotSortRule[];
+  style: PivotStyleOptions;
 }
 
 export interface ComputePivotResultInput {

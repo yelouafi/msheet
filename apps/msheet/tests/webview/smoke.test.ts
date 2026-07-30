@@ -2823,6 +2823,120 @@ test("shows automatic PivotTable field subtotals in a real browser", async () =>
   }
 }, 30_000);
 
+test("groups PivotTable dates from the field panel in a real browser", async () => {
+  await ensureWebviewTmpDir();
+
+  await using view = new Bun.WebView({
+    width: 1440,
+    height: 900,
+    dataStore: "ephemeral",
+  });
+
+  try {
+    await navigateEnglishSpreadsheet(view);
+    await waitForGridLayoutReady(view);
+
+    const rows = [
+      ["Date", "Sales"],
+      ["2024-01-05", "10"],
+      ["2024-03-15", "20"],
+      ["2025-01-10", "30"],
+      ["2025-04-02", "40"],
+    ];
+    for (let row = 0; row < rows.length; row += 1) {
+      for (let col = 0; col < rows[row]!.length; col += 1) {
+        await setCellInputFromStore(view, row, col, rows[row]![col]!);
+      }
+    }
+    await view.evaluate(`(async () => {
+      const commands = await import('/src/test-utils/spreadsheet-test-commands.ts');
+      const runtime = await import('/src/store/spreadsheet-runtime.ts');
+      runtime.getSpreadsheetRuntime().engine.formatCells(
+        commands.getActiveSheet().id,
+        [
+          { row: 1, col: 0 },
+          { row: 2, col: 0 },
+          { row: 3, col: 0 },
+          { row: 4, col: 0 },
+        ],
+        { displayFormat: 'yyyy-mm-dd' },
+      );
+    })()`);
+    await setSelection(view, 0, 0, 4, 1);
+    await clickButtonByLabel(view, "Insert PivotTable");
+    await waitForExpression(
+      view,
+      `String(!!document.querySelector('[role="dialog"][aria-label="Create PivotTable"]'))`,
+      "true",
+    );
+    await view.click('[data-testid="create-pivot-table-submit"]');
+    await waitForExpression(
+      view,
+      `String(!!document.querySelector('[data-testid="pivot-table-field-list"]'))`,
+      "true",
+    );
+    await waitForExpression(
+      view,
+      `String(!!document.querySelector('[data-testid="pivot-date-grouping-pivot-source-1:field:1"]'))`,
+      "true",
+    );
+
+    await setSelectValueByTestId(
+      view,
+      "pivot-date-grouping-pivot-source-1:field:1",
+      "yearsQuartersMonths",
+    );
+    await waitForExpression(
+      view,
+      `(async () => {
+        const runtime = await import('/src/store/spreadsheet-runtime.ts');
+        const engine = runtime.getSpreadsheetRuntime().engine;
+        const pivotTable = Object.values(engine.getPivotTables())[0];
+        const state = pivotTable
+          ? engine.getPivotTableResultState(pivotTable.id)
+          : null;
+        const select = document.querySelector(
+          '[data-testid="pivot-date-grouping-pivot-source-1:field:1"]',
+        );
+        return JSON.stringify({
+          grouping: pivotTable?.definition.dateGroupings ?? [],
+          headers: state?.layout?.cells
+            .filter((cell) => cell.role === 'rowFieldHeader')
+            .map((cell) => cell.value) ?? [],
+          mode: select instanceof HTMLSelectElement ? select.value : '',
+          years: state?.result?.rowTree.map((year) => ({
+            value: year.value,
+            quarters: year.children.map((quarter) => quarter.value),
+          })) ?? [],
+        });
+      })()`,
+      JSON.stringify({
+        grouping: [{
+          fieldId: "pivot-source-1:field:1",
+          levels: ["year", "quarter", "month"],
+        }],
+        headers: ["Years", "Quarters", "Months"],
+        mode: "yearsQuartersMonths",
+        years: [
+          { value: "2024", quarters: ["Q1"] },
+          { value: "2025", quarters: ["Q1", "Q2"] },
+        ],
+      }),
+    );
+    await captureFailure(view, "pivot-date-grouping");
+  } catch (error) {
+    const screenshotPath = await captureFailure(
+      view,
+      "webview-pivot-date-grouping-failure",
+    );
+    throw new Error(
+      `Bun WebView PivotTable date-grouping test failed. Screenshot: ${screenshotPath}\n${
+        error instanceof Error ? error.message : String(error)
+      }`,
+    );
+  }
+}, 30_000);
+
 test("shows filtered-out PivotTable items as blank rows in a real browser", async () => {
   await ensureWebviewTmpDir();
 
@@ -3404,6 +3518,119 @@ test("copies displayed PivotTable results as ordinary values in a real browser",
   }
 }, 30_000);
 
+test("keeps PivotTable field-menu keyboard focus contained and restores its trigger", async () => {
+  await ensureWebviewTmpDir();
+
+  await using view = new Bun.WebView({
+    width: 1440,
+    height: 900,
+    dataStore: "ephemeral",
+  });
+
+  try {
+    await navigateEnglishSpreadsheet(view);
+    await waitForGridLayoutReady(view);
+
+    const rows = [
+      ["Region", "Units", "Sales"],
+      ["East", "2", "20"],
+      ["West", "3", "30"],
+    ];
+    for (let row = 0; row < rows.length; row += 1) {
+      for (let col = 0; col < rows[row]!.length; col += 1) {
+        await setCellInputFromStore(view, row, col, rows[row]![col]!);
+      }
+    }
+    await setSelection(view, 0, 0, 2, 2);
+    await clickButtonByLabel(view, "Insert PivotTable");
+    await waitForExpression(
+      view,
+      `String(!!document.querySelector('[role="dialog"][aria-label="Create PivotTable"]'))`,
+      "true",
+    );
+    await view.click('[data-testid="create-pivot-table-submit"]');
+    await waitForExpression(
+      view,
+      `String(!!document.querySelector('[data-testid="pivot-table-field-header-anchor-0-0"]'))`,
+      "true",
+    );
+
+    await view.click('[data-testid="pivot-table-field-header-anchor-0-0"]');
+    await waitForExpression(
+      view,
+      `String(!!document.querySelector('[data-testid="pivot-table-grid-field-menu"]'))`,
+      "true",
+    );
+    await waitForExpression(
+      view,
+      `String(!!document.activeElement?.closest('[data-testid="pivot-table-grid-field-menu"]'))`,
+      "true",
+    );
+
+    await view.evaluate(`(() => {
+      const cancel = document.querySelector(
+        '[data-testid="pivot-table-grid-filter-cancel"]',
+      );
+      if (!(cancel instanceof HTMLButtonElement)) {
+        throw new Error('Missing PivotTable field-menu cancel button');
+      }
+      cancel.focus();
+    })()`);
+    await pressKey(view, "Tab");
+    await waitForExpression(
+      view,
+      `document.activeElement?.getAttribute('data-testid') ?? ''`,
+      "pivot-table-grid-sort-ascending",
+    );
+    await view.evaluate(`(() => {
+      const target = document.activeElement;
+      if (!(target instanceof HTMLElement)) {
+        throw new Error('Missing active PivotTable field-menu control');
+      }
+      target.dispatchEvent(new KeyboardEvent('keydown', {
+        key: 'Tab',
+        code: 'Tab',
+        shiftKey: true,
+        bubbles: true,
+        cancelable: true,
+      }));
+    })()`);
+    await waitForExpression(
+      view,
+      `document.activeElement?.getAttribute('data-testid') ?? ''`,
+      "pivot-table-grid-filter-cancel",
+    );
+    await captureFailure(view, "pivot-m3-review-keyboard-focus");
+
+    await pressKey(view, "Escape");
+    await waitForExpression(
+      view,
+      `JSON.stringify({
+        menu: !!document.querySelector('[data-testid="pivot-table-grid-field-menu"]'),
+        focus: document.activeElement?.getAttribute('data-testid') ?? '',
+        headerId: document.querySelector(
+          '[data-testid="pivot-table-field-header-anchor-0-0"]',
+        )?.id ?? '',
+      })`,
+      JSON.stringify({
+        menu: false,
+        focus: "pivot-table-field-header-anchor-0-0",
+        headerId: "pivot-table-field-header-0-0",
+      }),
+    );
+  } catch (error) {
+    const screenshotPath = await captureFailure(
+      view,
+      "webview-pivot-field-menu-keyboard-failure",
+    );
+    throw new Error(
+      `Bun WebView PivotTable field-menu keyboard test failed. Screenshot: ${screenshotPath}\n${
+        error instanceof Error ? error.message : String(error)
+      }`,
+    );
+  }
+}, 30_000);
+
 test("creates a PivotTable and exposes its field list in a real browser", async () => {
   await ensureWebviewTmpDir();
 
@@ -3684,6 +3911,11 @@ test("creates a PivotTable and exposes its field list in a real browser", async 
       `String(!!document.querySelector('[data-testid="pivot-table-grid-field-menu"]'))`,
       "true",
     );
+    await waitForExpression(
+      view,
+      `document.querySelector('[data-testid="pivot-table-grid-label-filter-summary"]')?.textContent?.trim() ?? ''`,
+      "Label: Begins with “E”",
+    );
     await view.click(
       '[data-testid="pivot-table-grid-clear-field-filter"]',
     );
@@ -3781,6 +4013,12 @@ test("creates a PivotTable and exposes its field list in a real browser", async 
     );
 
     await view.click('[data-testid="pivot-table-field-header-anchor-0-0"]');
+    await waitForExpression(
+      view,
+      `document.querySelector('[data-testid="pivot-table-grid-value-filter-summary"]')?.textContent?.trim() ?? ''`,
+      "Value: Sum of Sales · Greater than 20",
+    );
+    await captureFailure(view, "pivot-m3-review-active-filter-summary");
     await view.click(
       '[data-testid="pivot-table-grid-clear-field-filter"]',
     );
@@ -3874,6 +4112,11 @@ test("creates a PivotTable and exposes its field list in a real browser", async 
     );
 
     await view.click('[data-testid="pivot-table-field-header-anchor-0-0"]');
+    await waitForExpression(
+      view,
+      `document.querySelector('[data-testid="pivot-table-grid-rank-filter-summary"]')?.textContent?.trim() ?? ''`,
+      "Rank: Bottom 1 items · Sum of Sales",
+    );
     await view.click(
       '[data-testid="pivot-table-grid-clear-field-filter"]',
     );

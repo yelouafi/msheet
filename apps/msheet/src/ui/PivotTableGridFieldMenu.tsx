@@ -1,5 +1,4 @@
 import {
-  useEffect,
   useMemo,
   useState,
 } from "react";
@@ -21,6 +20,7 @@ import {
 } from "./filter-value-checklist";
 import { setsEqual } from "./filter-header-menu-utils";
 import { getPivotTableCommandErrorMessage } from "./pivot-table-error-message";
+import { usePopoverFocus } from "./use-popover-focus";
 import { useUiStrings } from "./ui-i18n";
 
 type LabelFilterOperator =
@@ -50,11 +50,15 @@ const VALUE_FILTER_OPERATORS: readonly ValueFilterOperator[] = [
   "notBetween",
 ];
 
+const PIVOT_TABLE_GRID_FIELD_MENU_OWNER_ID =
+  "pivot-table-grid-field-menu";
+
 interface PivotTableGridFieldMenuProps {
   anchorRect: DOMRect;
   axisField: SpreadsheetPivotTableAxisFieldReadModel;
   fieldLabel: string;
   onClose(): void;
+  onReturnFocus?(): void;
   onCommand(
     command: SpreadsheetPivotTableFieldCommand,
   ): SpreadsheetPivotTableFieldCommandResult;
@@ -68,6 +72,7 @@ export function PivotTableGridFieldMenu({
   axisField,
   fieldLabel,
   onClose,
+  onReturnFocus,
   onCommand,
   onOpenLabelFilter,
   onOpenRankFilter,
@@ -110,21 +115,56 @@ export function PivotTableGridFieldMenu({
     : axisField.sortOptionId.endsWith(":descending")
       ? "descending"
       : null;
-
-  useEffect(() => {
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
-      event.preventDefault();
-      onClose();
-    };
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [onClose]);
+  const labelFilterSummary = axisField.labelFilter.isActive
+    ? t("pivotTable.labelFilterActiveSummary", {
+        operator: t(
+          `pivotTable.labelFilter.${axisField.labelFilter.operator}`,
+        ),
+        value: axisField.labelFilter.value,
+      })
+    : null;
+  const valueFilterMeasure = axisField.valueFilter.measures.find(
+    (measure) => measure.id === axisField.valueFilter.measureId,
+  );
+  const valueFilterSummary = axisField.valueFilter.isActive
+    ? t(
+        axisField.valueFilter.operator === "between"
+          || axisField.valueFilter.operator === "notBetween"
+          ? "pivotTable.valueFilterRangeActiveSummary"
+          : "pivotTable.valueFilterActiveSummary",
+        {
+          measure:
+            valueFilterMeasure?.label ?? axisField.valueFilter.measureId,
+          operator: t(
+            `pivotTable.valueFilter.${axisField.valueFilter.operator}`,
+          ),
+          value: axisField.valueFilter.value,
+          secondValue: axisField.valueFilter.secondValue,
+        },
+      )
+    : null;
+  const rankFilterMeasure = axisField.rankFilter.measures.find(
+    (measure) => measure.id === axisField.rankFilter.measureId,
+  );
+  const rankFilterSummary = axisField.rankFilter.isActive
+    ? t("pivotTable.rankFilterActiveSummary", {
+        direction: t(
+          `pivotTable.rankFilter.${axisField.rankFilter.direction}`,
+        ),
+        count: axisField.rankFilter.count,
+        measure: rankFilterMeasure?.label ?? axisField.rankFilter.measureId,
+      })
+    : null;
+  const { closeAndRestoreFocus } = usePopoverFocus({
+    onClose,
+    onReturnFocus,
+    ownerId: PIVOT_TABLE_GRID_FIELD_MENU_OWNER_ID,
+  });
 
   const runCommand = (command: SpreadsheetPivotTableFieldCommand) => {
     const result = onCommand(command);
     if (result.ok) {
-      onClose();
+      closeAndRestoreFocus();
       return;
     }
     setErrorCode(result.code);
@@ -152,14 +192,16 @@ export function PivotTableGridFieldMenu({
   return createPortal(
     <div
       className="fixed inset-0 z-50"
-      onPointerDown={onClose}
+      onPointerDown={closeAndRestoreFocus}
     >
       <div
-        id="pivot-table-grid-field-menu"
+        id={PIVOT_TABLE_GRID_FIELD_MENU_OWNER_ID}
         role="dialog"
+        aria-modal="true"
         aria-label={t("pivotTable.gridFieldMenuTitle", {
           label: fieldLabel,
         })}
+        data-menu-owned-by={PIVOT_TABLE_GRID_FIELD_MENU_OWNER_ID}
         data-testid="pivot-table-grid-field-menu"
         style={{ left, top, width: menuWidth }}
         className="fixed overflow-hidden rounded-xl border border-gray-300 bg-white shadow-[0_18px_48px_rgba(15,23,42,0.24)]"
@@ -301,6 +343,35 @@ export function PivotTableGridFieldMenu({
                 </optgroup>
               </select>
             </label>
+
+            {labelFilterSummary || valueFilterSummary || rankFilterSummary ? (
+              <div
+                aria-label={t("pivotTable.activeFilterConditions")}
+                className="mt-2 rounded-md border border-green-200 bg-green-50 px-2.5 py-2"
+                data-testid="pivot-table-grid-active-filter-conditions"
+              >
+                <p className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-green-800">
+                  {t("pivotTable.activeFilterConditions")}
+                </p>
+                <div className="space-y-0.5 text-[11px] leading-4 text-green-950">
+                  {labelFilterSummary ? (
+                    <p data-testid="pivot-table-grid-label-filter-summary">
+                      {labelFilterSummary}
+                    </p>
+                  ) : null}
+                  {valueFilterSummary ? (
+                    <p data-testid="pivot-table-grid-value-filter-summary">
+                      {valueFilterSummary}
+                    </p>
+                  ) : null}
+                  {rankFilterSummary ? (
+                    <p data-testid="pivot-table-grid-rank-filter-summary">
+                      {rankFilterSummary}
+                    </p>
+                  ) : null}
+                </div>
+              </div>
+            ) : null}
           </section>
 
           {itemFilter ? (
@@ -373,8 +444,9 @@ export function PivotTableGridFieldMenu({
           <div className="flex items-center gap-1.5">
             <button
               type="button"
+              data-testid="pivot-table-grid-filter-cancel"
               className="rounded px-2.5 py-1 text-[11px] text-gray-600 hover:bg-gray-100"
-              onClick={onClose}
+              onClick={closeAndRestoreFocus}
             >
               {t("pivotTable.filterCancel")}
             </button>

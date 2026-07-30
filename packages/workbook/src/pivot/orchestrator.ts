@@ -21,6 +21,7 @@ import {
   computePivotResult,
   computePivotTabularLayout,
   createPivotGeneratedRegion,
+  materializePivotDateGroupings,
   normalizePivotStyleOptions,
   PivotComputationError,
   PivotSourceResolutionError,
@@ -1027,20 +1028,31 @@ export class PivotTableOrchestrator {
     definition: PivotDefinition,
     destination: PivotTableDestination,
   ): ComputedPivotArtifacts {
-    const result = computePivotResult({
-      fields: resolvedSource.fields,
-      records: resolvedSource.records,
+    const grouped = materializePivotDateGroupings(
+      resolvedSource,
       definition,
+      this.host.numericBackend,
+      this.host.getLocale(),
+    );
+    const result = computePivotResult({
+      fields: grouped.fields,
+      records: grouped.records,
+      definition: grouped.definition,
       locale: this.host.getLocale(),
       numericBackend: this.host.numericBackend,
     });
     const layout = computePivotTabularLayout({
-      fields: resolvedSource.fields,
-      definition,
+      fields: grouped.fields,
+      definition: grouped.definition,
       result,
     });
     return {
-      sourceFields: resolvedSource.fields.map((field) => ({ ...field })),
+      sourceFields: grouped.fields.map((field) => ({
+        ...field,
+        ...(field.dateGrouping
+          ? { dateGrouping: { ...field.dateGrouping } }
+          : {}),
+      })),
       sourceMembers: createPivotSourceMembers(
         resolvedSource,
         this.host.numericBackend,

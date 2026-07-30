@@ -793,9 +793,18 @@ Exit criteria:
 
 ## Milestone 4: Grouping and Value Calculations
 
-Status: Not started
+Status: In progress
 
 Add Excel's second calculation layer and commonly used grouping workflows.
+
+Implemented in Slice 4A on 2026-07-30:
+
+- Added durable date grouping for Year, Quarter, Month, Day, and supported calendar combinations on row and column fields, while legacy definitions remain ungrouped.
+- Materialized stable derived calendar fields and records inside the workbook orchestration layer before aggregation, preserving the original source schema and definition identities for refresh, persistence, and session commands.
+- Applied chronological calendar ordering by default, localized month member labels, ISO standalone day labels, and explicit-sort precedence.
+- Added a session-owned grouping read model and undoable field command with validation, no-op suppression, persistence, refresh stability, stale axis-feature cleanup, collapse reset, and automatic pruning when the source field leaves both axes.
+- Added a localized per-date-field grouping selector to the PivotTable field panel and kept derived grid headers free of commands that target non-durable field identities.
+- Added focused materialization, aggregation, layout, cloning, persistence, refresh, legacy-default, session, DOM, production-build, and Bun.WebView visual coverage.
 
 Deliverables:
 

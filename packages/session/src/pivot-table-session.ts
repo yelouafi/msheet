@@ -27,10 +27,13 @@ import {
   isPivotReportLayout,
   isPivotStyleId,
   isPivotSubtotalMode,
+  isSupportedPivotDateGroupingLevels,
   normalizePivotStyleOptions,
   PivotSourceResolutionError,
   type PivotAggregation,
   type PivotAxisItemFilter,
+  type PivotDateGroupingLevel,
+  type PivotDateGroupingRule,
   type PivotDefinition,
   type PivotFilter,
   type PivotGrandTotalMode,
@@ -209,6 +212,33 @@ export interface SpreadsheetPivotTableShowItemsWithNoDataReadModel {
   >;
 }
 
+export type SpreadsheetPivotTableDateGroupingPresetId =
+  | "none"
+  | "years"
+  | "quarters"
+  | "months"
+  | "days"
+  | "yearsQuarters"
+  | "yearsMonths"
+  | "quartersMonths"
+  | "yearsQuartersMonths"
+  | "yearsMonthsDays"
+  | "yearsQuartersMonthsDays";
+
+export interface SpreadsheetPivotTableDateGroupingCommandOption {
+  id: SpreadsheetPivotTableDateGroupingPresetId;
+  levels: readonly PivotDateGroupingLevel[];
+  command: Extract<
+    SpreadsheetPivotTableFieldCommand,
+    { kind: "setPivotTableFieldDateGrouping" }
+  >;
+}
+
+export interface SpreadsheetPivotTableDateGroupingReadModel {
+  presetId: SpreadsheetPivotTableDateGroupingPresetId;
+  options: readonly SpreadsheetPivotTableDateGroupingCommandOption[];
+}
+
 export interface SpreadsheetPivotTableLabelFilterReadModel {
   isActive: boolean;
   operator: PivotLabelFilterOperator;
@@ -279,6 +309,7 @@ export interface SpreadsheetPivotTableFieldAreaItemReadModel {
   aggregationCommands?: readonly SpreadsheetPivotTableAggregationCommandOption[];
   sortOptionId?: string;
   sortOptions?: readonly SpreadsheetPivotTableSortCommandOption[];
+  dateGrouping?: SpreadsheetPivotTableDateGroupingReadModel;
   showItemsWithNoData?: SpreadsheetPivotTableShowItemsWithNoDataReadModel;
   subtotal?: SpreadsheetPivotTableSubtotalReadModel;
   captionCommand?: Extract<
@@ -621,6 +652,12 @@ export type SpreadsheetPivotTableFieldCommand =
       value: boolean;
     }
   | {
+      kind: "setPivotTableFieldDateGrouping";
+      pivotTableId: string;
+      fieldId: string;
+      levels: readonly PivotDateGroupingLevel[];
+    }
+  | {
       kind: "setPivotTableFieldSort";
       pivotTableId: string;
       fieldId: string;
@@ -648,6 +685,7 @@ export type SpreadsheetPivotTableFieldCommandErrorCode =
   | "invalidValueFilter"
   | "invalidRankFilter"
   | "invalidShowItemsWithNoData"
+  | "invalidDateGrouping"
   | "invalidSubtotal"
   | "invalidSort"
   | "updateFailed";
@@ -793,6 +831,28 @@ const PIVOT_STYLE_OPTION_IDS:
 const PIVOT_SUBTOTAL_MODES: readonly PivotSubtotalMode[] = [
   "none",
   "automatic",
+];
+const PIVOT_DATE_GROUPING_PRESETS: readonly {
+  id: SpreadsheetPivotTableDateGroupingPresetId;
+  levels: readonly PivotDateGroupingLevel[];
+}[] = [
+  { id: "none", levels: [] },
+  { id: "years", levels: ["year"] },
+  { id: "quarters", levels: ["quarter"] },
+  { id: "months", levels: ["month"] },
+  { id: "days", levels: ["day"] },
+  { id: "yearsQuarters", levels: ["year", "quarter"] },
+  { id: "yearsMonths", levels: ["year", "month"] },
+  { id: "quartersMonths", levels: ["quarter", "month"] },
+  {
+    id: "yearsQuartersMonths",
+    levels: ["year", "quarter", "month"],
+  },
+  { id: "yearsMonthsDays", levels: ["year", "month", "day"] },
+  {
+    id: "yearsQuartersMonthsDays",
+    levels: ["year", "quarter", "month", "day"],
+  },
 ];
 const MAX_PIVOT_MEASURE_CAPTION_LENGTH = 255;
 const MAX_PIVOT_MEASURE_DISPLAY_FORMAT_LENGTH = 255;
@@ -1467,6 +1527,7 @@ export class PivotTableSessionFacet implements SpreadsheetPivotTableSessionApi {
             }
           : {}),
         definition,
+        fieldKind: fieldById.get(fieldId)?.kind,
         fieldId,
         id,
         index,
@@ -1909,6 +1970,13 @@ export function isSpreadsheetPivotTableFieldCommand(
     case "setPivotTableFieldShowItemsWithNoData":
       return typeof candidate.fieldId === "string"
         && typeof candidate.value === "boolean";
+    case "setPivotTableFieldDateGrouping":
+      return typeof candidate.fieldId === "string"
+        && Array.isArray(candidate.levels)
+        && (
+          candidate.levels.length === 0
+          || isSupportedPivotDateGroupingLevels(candidate.levels)
+        );
     case "setPivotTableFieldSort":
       return typeof candidate.fieldId === "string"
         && isPivotSortDirection(candidate.direction)
@@ -1925,6 +1993,7 @@ interface MutablePivotDefinition {
   columnFieldIds: string[];
   collapsedColumnMemberIds?: string[];
   collapsedRowMemberIds?: string[];
+  dateGroupings: PivotDateGroupingRule[];
   filters: PivotFilter[];
   grandTotalMode?: PivotGrandTotalMode;
   measures: PivotMeasure[];
@@ -1958,6 +2027,7 @@ interface CreateFieldAreaItemReadModelInput {
   axisItemFilter?: SpreadsheetPivotTableAxisItemFilterReadModel;
   definition: PivotDefinition;
   displayFormat?: string;
+  fieldKind?: PivotSourceFieldKind;
   fieldId: string;
   id: string;
   index: number;
@@ -2566,6 +2636,58 @@ function applyPivotTableFieldCommand(
       }
       return { ok: true, changed: true, definition };
     }
+    case "setPivotTableFieldDateGrouping": {
+      const field = fieldById.get(command.fieldId);
+      if (
+        !field
+        || (field.kind !== "date" && field.kind !== "date-time")
+        || (
+          !definition.rowFieldIds.includes(command.fieldId)
+          && !definition.columnFieldIds.includes(command.fieldId)
+        )
+        || (
+          command.levels.length > 0
+          && !isSupportedPivotDateGroupingLevels(command.levels)
+        )
+      ) {
+        return { ok: false, code: "invalidDateGrouping" };
+      }
+      const groupingIndex = definition.dateGroupings.findIndex(
+        (rule) => rule.fieldId === command.fieldId,
+      );
+      const currentLevels = groupingIndex >= 0
+        ? definition.dateGroupings[groupingIndex]!.levels
+        : [];
+      if (
+        currentLevels.length === command.levels.length
+        && currentLevels.every((level, index) => (
+          level === command.levels[index]
+        ))
+      ) {
+        return { ok: true, changed: false, definition };
+      }
+      if (command.levels.length === 0) {
+        if (groupingIndex >= 0) definition.dateGroupings.splice(groupingIndex, 1);
+      } else {
+        const nextRule: PivotDateGroupingRule = {
+          fieldId: command.fieldId,
+          levels: [...command.levels],
+        };
+        if (groupingIndex >= 0) {
+          definition.dateGroupings[groupingIndex] = nextRule;
+        } else {
+          definition.dateGroupings.push(nextRule);
+        }
+      }
+      clearPivotAxisFieldFeatures(definition, command.fieldId);
+      if (definition.rowFieldIds.includes(command.fieldId)) {
+        definition.collapsedRowMemberIds = [];
+      }
+      if (definition.columnFieldIds.includes(command.fieldId)) {
+        definition.collapsedColumnMemberIds = [];
+      }
+      return { ok: true, changed: true, definition };
+    }
     case "setPivotTableFieldSort": {
       if (
         !definition.rowFieldIds.includes(command.fieldId)
@@ -2620,6 +2742,10 @@ function createMutablePivotDefinition(
   return {
     rowFieldIds: [...definition.rowFieldIds],
     columnFieldIds: [...definition.columnFieldIds],
+    dateGroupings: (definition.dateGroupings ?? []).map((rule) => ({
+      fieldId: rule.fieldId,
+      levels: [...rule.levels],
+    })),
     ...(definition.collapsedRowMemberIds
       ? { collapsedRowMemberIds: [...definition.collapsedRowMemberIds] }
       : {}),
@@ -2898,6 +3024,7 @@ function createFieldAreaItemReadModel({
   axisItemFilter,
   definition,
   displayFormat,
+  fieldKind,
   fieldId,
   filter,
   id,
@@ -2909,6 +3036,9 @@ function createFieldAreaItemReadModel({
   pivotTable,
 }: CreateFieldAreaItemReadModelInput): SpreadsheetPivotTableFieldAreaItemReadModel {
   const canLeaveArea = area !== "values" || definition.measures.length > 1;
+  const dateGroupingRule = definition.dateGroupings?.find(
+    (rule) => rule.fieldId === fieldId,
+  );
   const definitionWithoutItem = createMutablePivotDefinition(definition);
   removeFieldAreaItem(definitionWithoutItem, area, index);
   const moveCommands = canLeaveArea
@@ -2936,7 +3066,7 @@ function createFieldAreaItemReadModel({
     kind,
     ...(aggregation ? { aggregation } : {}),
     ...(filter ? { filter } : {}),
-    ...(area === "rows" || area === "columns"
+    ...((area === "rows" || area === "columns") && !dateGroupingRule
       ? createPivotTableAxisFieldReadModel(
           pivotTable,
           definition,
@@ -2945,6 +3075,29 @@ function createFieldAreaItemReadModel({
           axisItemFilter,
         )
       : {}),
+    ...(
+      (area === "rows" || area === "columns")
+      && kind === "field"
+      && (fieldKind === "date" || fieldKind === "date-time")
+        ? {
+            dateGrouping: {
+              presetId: getPivotDateGroupingPresetId(
+                dateGroupingRule?.levels ?? [],
+              ),
+              options: PIVOT_DATE_GROUPING_PRESETS.map((preset) => ({
+                id: preset.id,
+                levels: [...preset.levels],
+                command: {
+                  kind: "setPivotTableFieldDateGrouping" as const,
+                  pivotTableId: pivotTable.id,
+                  fieldId,
+                  levels: [...preset.levels],
+                },
+              })),
+            },
+          }
+        : {}
+    ),
     ...(area === "rows" || area === "columns"
       ? {
           subtotal: {
@@ -3059,6 +3212,9 @@ function prunePivotAxisFeatures(definition: MutablePivotDefinition): void {
   const measureIds = new Set(
     definition.measures.map((measure) => measure.id),
   );
+  definition.dateGroupings = definition.dateGroupings.filter((rule) => (
+    axisFieldIds.has(rule.fieldId)
+  ));
   definition.sort = definition.sort.filter((rule) => (
     axisFieldIds.has(rule.fieldId)
     && (
@@ -3088,6 +3244,32 @@ function prunePivotAxisFeatures(definition: MutablePivotDefinition): void {
       )
     )
   ));
+}
+
+function clearPivotAxisFieldFeatures(
+  definition: MutablePivotDefinition,
+  fieldId: string,
+): void {
+  definition.filters = definition.filters.filter((filter) => (
+    filter.kind === "items" || filter.fieldId !== fieldId
+  ));
+  definition.sort = definition.sort.filter((rule) => rule.fieldId !== fieldId);
+  definition.subtotals = definition.subtotals.filter(
+    (rule) => rule.fieldId !== fieldId,
+  );
+  definition.showItemsWithNoDataFieldIds =
+    definition.showItemsWithNoDataFieldIds.filter(
+      (candidate) => candidate !== fieldId,
+    );
+}
+
+function getPivotDateGroupingPresetId(
+  levels: readonly PivotDateGroupingLevel[],
+): SpreadsheetPivotTableDateGroupingPresetId {
+  return PIVOT_DATE_GROUPING_PRESETS.find((preset) => (
+    preset.levels.length === levels.length
+    && preset.levels.every((level, index) => level === levels[index])
+  ))?.id ?? "none";
 }
 
 function getPivotItemFilters(
@@ -3276,6 +3458,7 @@ function createInitialDefinition(
     columnFieldIds: [],
     collapsedColumnMemberIds: [],
     collapsedRowMemberIds: [],
+    dateGroupings: [],
     filters: [],
     grandTotalMode: DEFAULT_PIVOT_GRAND_TOTAL_MODE,
     reportLayout: DEFAULT_PIVOT_REPORT_LAYOUT,

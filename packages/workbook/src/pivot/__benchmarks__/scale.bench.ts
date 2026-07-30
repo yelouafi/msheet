@@ -35,6 +35,12 @@ interface PivotScaleFixture {
   pivotTableId: string;
 }
 
+interface PivotNestedAxesFixture extends PivotScaleFixture {
+  sourceRowCount: number;
+  visibleRowLeafCount: number;
+  visibleColumnLeafCount: number;
+}
+
 interface PivotStructuralEditFixture extends PivotScaleFixture {
   sheetId: string;
   insertRow: number;
@@ -183,6 +189,215 @@ function createPivotScaleFixture(
   return {
     engine,
     pivotTableId: created.pivotTable.id,
+  };
+}
+
+function createPivotNestedAxesFixture(): PivotNestedAxesFixture {
+  const rowParentCount = 12;
+  const rowChildCount = 20;
+  const columnParentCount = 6;
+  const columnChildCount = 4;
+  const recordsPerIntersection = 2;
+  const sourceRowCount = rowParentCount
+    * rowChildCount
+    * columnParentCount
+    * columnChildCount
+    * recordsPerIntersection;
+  const sheet = createSheet();
+  [
+    "Region",
+    "Product",
+    "Year",
+    "Quarter",
+    "Sales",
+    "Units",
+    "Margin",
+  ].forEach((header, col) => {
+    setTextCell(sheet, 0, col, header);
+  });
+
+  let row = 1;
+  for (let region = 0; region < rowParentCount; region += 1) {
+    for (let product = 0; product < rowChildCount; product += 1) {
+      for (let year = 0; year < columnParentCount; year += 1) {
+        for (let quarter = 0; quarter < columnChildCount; quarter += 1) {
+          for (
+            let record = 0;
+            record < recordsPerIntersection;
+            record += 1
+          ) {
+            const sales = ((product + 1) * 2)
+              + region
+              + year
+              + quarter
+              + record;
+            setTextCell(sheet, row, 0, `Region ${region + 1}`);
+            setTextCell(sheet, row, 1, `Product ${product + 1}`);
+            setTextCell(sheet, row, 2, `FY${year + 1}`);
+            setTextCell(sheet, row, 3, `Q${quarter + 1}`);
+            setNumberCell(sheet, row, 4, sales);
+            setNumberCell(
+              sheet,
+              row,
+              5,
+              ((region + product + quarter + record) % 17) + 1,
+            );
+            setNumberCell(sheet, row, 6, (sales * 3) - product);
+            row += 1;
+          }
+        }
+      }
+    }
+  }
+  if (row - 1 !== sourceRowCount) {
+    throw new Error(
+      `Expected ${sourceRowCount} nested-axis source rows, received ${row - 1}.`,
+    );
+  }
+
+  const engine = createEngine(sheet, sourceRowCount + 512, 128);
+  const source = createPivotRangeSource({
+    id: SOURCE_ID,
+    sheetId: SHEET_ID,
+    range: {
+      start: { row: 0, col: 0 },
+      end: { row: sourceRowCount, col: 6 },
+    },
+  });
+  if (!engine.addPivotSource(source)) {
+    throw new Error("Failed to add nested-axis PivotTable benchmark source.");
+  }
+
+  const definition: PivotDefinition = {
+    rowFieldIds: [fieldId(0), fieldId(1)],
+    columnFieldIds: [fieldId(2), fieldId(3)],
+    filters: [{
+      id: "product-sales-over-1200",
+      kind: "value",
+      fieldId: fieldId(1),
+      measureId: "sales-sum",
+      operator: "greaterThan",
+      value: numberBackend.fromNumber(1_200),
+    }],
+    measures: [
+      {
+        id: "sales-sum",
+        sourceFieldId: fieldId(4),
+        caption: "Sum of Sales",
+        summarizeBy: "sum",
+      },
+      {
+        id: "units-sum",
+        sourceFieldId: fieldId(5),
+        caption: "Sum of Units",
+        summarizeBy: "sum",
+      },
+      {
+        id: "margin-sum",
+        sourceFieldId: fieldId(6),
+        caption: "Sum of Margin",
+        summarizeBy: "sum",
+      },
+    ],
+    subtotals: [
+      { fieldId: fieldId(0), mode: "automatic" },
+      { fieldId: fieldId(2), mode: "automatic" },
+    ],
+  };
+  const created = engine.createPivotTable({
+    sourceId: SOURCE_ID,
+    sheetId: SHEET_ID,
+    anchor: { row: sourceRowCount + 5, col: 0 },
+    definition,
+  });
+  if (!created.ok) {
+    throw new Error(
+      `Failed to create nested-axis PivotTable benchmark: ${created.error.message}`,
+    );
+  }
+  const initialResult = created.resultState.result;
+  const collapsedRowMemberId = initialResult?.rowTree[0]?.id;
+  const collapsedColumnMemberId = initialResult?.columnTree[0]?.id;
+  if (!initialResult || !collapsedRowMemberId || !collapsedColumnMemberId) {
+    throw new Error(
+      "Expected nested-axis PivotTable benchmark members on both axes.",
+    );
+  }
+
+  const collapsed = engine.updatePivotTableDefinition(
+    created.pivotTable.id,
+    {
+      ...definition,
+      collapsedRowMemberIds: [collapsedRowMemberId],
+      collapsedColumnMemberIds: [collapsedColumnMemberId],
+    },
+  );
+  if (!collapsed.ok) {
+    throw new Error(
+      `Failed to collapse nested-axis PivotTable benchmark groups: ${collapsed.error.message}`,
+    );
+  }
+  const result = collapsed.resultState.result;
+  if (!result) {
+    throw new Error("Expected an active nested-axis PivotTable benchmark.");
+  }
+  const visibleRowLeafCount = result.rowTree.reduce(
+    (count, member) => count + member.children.length,
+    0,
+  );
+  const visibleColumnLeafCount = result.columnTree.reduce(
+    (count, member) => count + member.children.length,
+    0,
+  );
+  if (
+    result.rowTree.length !== rowParentCount
+    || result.columnTree.length !== columnParentCount
+    || visibleRowLeafCount <= rowParentCount
+    || visibleRowLeafCount >= rowParentCount * rowChildCount
+    || visibleColumnLeafCount
+      !== columnParentCount * columnChildCount
+    || result.includedRecordCount <= 0
+    || result.includedRecordCount >= sourceRowCount
+  ) {
+    throw new Error(
+      "Expected the nested-axis benchmark value filter to retain multi-level members on both axes.",
+    );
+  }
+  const collapsedGroupIntersections = result.groupCells.filter((cell) => (
+    cell.role === "subtotal"
+    && cell.coordinates.row[cell.coordinates.row.length - 1]?.memberId
+      === collapsedRowMemberId
+    && cell.coordinates.column[cell.coordinates.column.length - 1]?.memberId
+      === collapsedColumnMemberId
+  ));
+  if (collapsedGroupIntersections.length !== definition.measures.length) {
+    throw new Error(
+      "Expected the nested-axis benchmark to materialize every measure at the collapsed row-column group intersection.",
+    );
+  }
+  const layout = collapsed.resultState.layout;
+  const hasCollapsedRowGroup = layout?.cells.some((cell) => (
+    cell.memberExpansionAxis === "row"
+    && cell.memberId === collapsedRowMemberId
+    && cell.isCollapsed === true
+  ));
+  const hasCollapsedColumnGroup = layout?.cells.some((cell) => (
+    cell.memberExpansionAxis === "column"
+    && cell.memberId === collapsedColumnMemberId
+    && cell.isCollapsed === true
+  ));
+  if (!hasCollapsedRowGroup || !hasCollapsedColumnGroup) {
+    throw new Error(
+      "Expected the nested-axis benchmark layout to retain collapsed groups on both axes.",
+    );
+  }
+
+  return {
+    engine,
+    pivotTableId: collapsed.pivotTable.id,
+    sourceRowCount,
+    visibleRowLeafCount,
+    visibleColumnLeafCount,
   };
 }
 
@@ -357,6 +572,7 @@ const pivotScaleFixtures = {
     dimensionCardinality: 100,
     measureCount: 8,
   }),
+  nestedAxes: createPivotNestedAxesFixture(),
 };
 const pivotStructuralEditFixture = createPivotStructuralEditFixture();
 
@@ -416,6 +632,15 @@ describe("PivotTable refresh scale", () => {
   benchmarkRefresh(
     "5k rows x 8 measures",
     pivotScaleFixtures.multipleMeasures,
+  );
+  benchmarkRefresh(
+    [
+      `${pivotScaleFixtures.nestedAxes.sourceRowCount.toLocaleString("en-US")} rows`,
+      `${pivotScaleFixtures.nestedAxes.visibleRowLeafCount} filtered row leaves`,
+      `${pivotScaleFixtures.nestedAxes.visibleColumnLeafCount} column leaves`,
+      "2-level axes x 3 measures with collapsed groups",
+    ].join(", "),
+    pivotScaleFixtures.nestedAxes,
   );
 });
 

@@ -199,6 +199,10 @@ export function createPivotTableGridOverlayReadModel(
       field.name,
     ]),
   );
+  const durableAxisFieldIds = new Set([
+    ...pivotTable.definition.rowFieldIds,
+    ...pivotTable.definition.columnFieldIds,
+  ]);
 
   const cells: SpreadsheetPivotTableGridCellReadModel[] = [];
   const headers: SpreadsheetPivotTableGridHeaderReadModel[] = [];
@@ -241,6 +245,7 @@ export function createPivotTableGridOverlayReadModel(
       headers.push({
         ...(
           cell.fieldId
+          && durableAxisFieldIds.has(cell.fieldId)
           && (
             cell.role === "rowFieldHeader"
             || cell.role === "columnFieldHeader"

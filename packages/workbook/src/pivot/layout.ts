@@ -5,6 +5,7 @@ import type {
   CellValue,
 } from "@msheet/core/types";
 import type {
+  NormalizedPivotDefinition,
   PivotDefinition,
   PivotFieldId,
   PivotMeasureId,
@@ -18,11 +19,7 @@ import type {
   PivotSemanticCoordinates,
   PivotSourceField,
 } from "./types";
-import {
-  DEFAULT_PIVOT_GRAND_TOTAL_MODE,
-  DEFAULT_PIVOT_REPORT_LAYOUT,
-  DEFAULT_PIVOT_REPEAT_ITEM_LABELS,
-} from "./types";
+import { normalizePivotDefinition } from "./definition";
 import { clonePivotCellValue } from "./value";
 
 export type PivotTabularCellRole =
@@ -102,26 +99,37 @@ interface PivotMemberExpansionState {
 export function computePivotTabularLayout(
   input: ComputePivotTabularLayoutInput,
 ): PivotTabularLayout {
-  const grandTotalMode = input.definition.grandTotalMode
-    ?? DEFAULT_PIVOT_GRAND_TOTAL_MODE;
-  const reportLayout: PivotReportLayout = input.definition.reportLayout
-    ?? DEFAULT_PIVOT_REPORT_LAYOUT;
-  const repeatItemLabels = input.definition.repeatItemLabels
-    ?? DEFAULT_PIVOT_REPEAT_ITEM_LABELS;
+  return computeNormalizedPivotTabularLayout({
+    ...input,
+    definition: normalizePivotDefinition(input.definition),
+  });
+}
+
+type NormalizedComputePivotTabularLayoutInput =
+  Omit<ComputePivotTabularLayoutInput, "definition"> & {
+    definition: NormalizedPivotDefinition;
+  };
+
+function computeNormalizedPivotTabularLayout(
+  input: NormalizedComputePivotTabularLayoutInput,
+): PivotTabularLayout {
+  const grandTotalMode = input.definition.grandTotalMode;
+  const reportLayout: PivotReportLayout = input.definition.reportLayout;
+  const repeatItemLabels = input.definition.repeatItemLabels;
   const showRowGrandTotals = grandTotalMode === "rowsAndColumns"
     || grandTotalMode === "rowsOnly";
   const showColumnGrandTotals = grandTotalMode === "rowsAndColumns"
     || grandTotalMode === "columnsOnly";
   const subtotalFieldIds = new Set(
-    (input.definition.subtotals ?? [])
+    input.definition.subtotals
       .filter((rule) => rule.mode === "automatic")
       .map((rule) => rule.fieldId),
   );
   const collapsedRowMemberIds = new Set(
-    input.definition.collapsedRowMemberIds ?? [],
+    input.definition.collapsedRowMemberIds,
   );
   const collapsedColumnMemberIds = new Set(
-    input.definition.collapsedColumnMemberIds ?? [],
+    input.definition.collapsedColumnMemberIds,
   );
   const rowMemberExpansionById = createPivotMemberExpansionStateMap(
     input.result.rowTree,

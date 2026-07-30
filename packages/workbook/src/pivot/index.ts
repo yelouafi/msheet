@@ -1,5 +1,20 @@
 export { computePivotResult } from "./aggregate";
 export {
+  createPersistedPivotDefinition,
+  normalizePivotDefinition,
+  PIVOT_DEFINITION_SCHEMA_VERSION,
+  type PersistedPivotDefinition,
+  type PersistedPivotDefinitionV1,
+} from "./definition";
+export {
+  comparePivotDateGroupingValues,
+  getPivotDateGroupingFieldId,
+  isSupportedPivotDateGroupingLevels,
+  materializePivotDateGroupings,
+  SUPPORTED_PIVOT_DATE_GROUPING_LEVELS,
+  type MaterializedPivotDateGroupings,
+} from "./date-grouping";
+export {
   clonePivotGeneratedRegion,
   clonePivotTabularLayout,
   clonePivotTabularLayoutCell,
@@ -40,6 +55,13 @@ export {
   type SpreadsheetPivotTable,
 } from "./report";
 export {
+  createPersistedSpreadsheetPivotTable,
+  createPersistedSpreadsheetPivotTables,
+  restorePersistedSpreadsheetPivotTable,
+  restorePersistedSpreadsheetPivotTables,
+  type PersistedSpreadsheetPivotTableV1,
+} from "./persistence";
+export {
   createPivotRangeSource,
   createPivotTableSource,
   resolvePivotSource,
@@ -68,10 +90,13 @@ export {
   isPivotSubtotalMode,
   normalizePivotStyleOptions,
   type ComputePivotResultInput,
+  type NormalizedPivotDefinition,
   type PivotAggregation,
   type PivotAxisItemFilter,
   type PivotComputationErrorCode,
   type PivotDefinition,
+  type PivotDateGroupingLevel,
+  type PivotDateGroupingRule,
   type PivotFieldId,
   type PivotFilter,
   type PivotFilterId,

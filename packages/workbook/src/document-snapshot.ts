@@ -91,7 +91,7 @@ export function cloneDocument(
     sheetOrder: [...document.sheetOrder],
     namedRanges: cloneNamedRanges(document.namedRanges),
     tables: cloneSpreadsheetTables(document.tables),
-    pivotSources: clonePivotSources(document.pivotSources, document.pivotTables),
+    pivotSources: clonePivotSources(document.pivotSources),
     pivotTables: cloneSpreadsheetPivotTables(document.pivotTables),
     sheetObjects: cloneSheetObjects(document.sheetObjects),
     config: { ...document.config },

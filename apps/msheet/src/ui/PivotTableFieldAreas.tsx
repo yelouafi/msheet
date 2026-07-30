@@ -289,6 +289,27 @@ function FieldAreaItem({
         </select>
       ) : null}
 
+      {item.dateGrouping ? (
+        <select
+          data-testid={`pivot-date-grouping-${item.id}`}
+          value={item.dateGrouping.presetId}
+          aria-label={t("pivotTable.dateGroupingFor", { label: item.label })}
+          className="h-6 w-full rounded border border-gray-200 bg-white px-1 text-[10px] text-gray-700 outline-none focus:border-blue-400"
+          onChange={(event) => {
+            const option = item.dateGrouping?.options.find(
+              (candidate) => candidate.id === event.currentTarget.value,
+            );
+            if (option) onCommand(option.command);
+          }}
+        >
+          {item.dateGrouping.options.map((option) => (
+            <option key={option.id} value={option.id}>
+              {t(`pivotTable.dateGrouping.${option.id}`)}
+            </option>
+          ))}
+        </select>
+      ) : null}
+
       {item.sortOptions ? (
         <select
           data-testid={`pivot-sort-${item.id}`}

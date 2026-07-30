@@ -170,6 +170,18 @@ export type UiMessageKey =
   | "pivotTable.subtotal.automatic"
   | "pivotTable.showItemsWithNoData"
   | "pivotTable.showItemsWithNoDataFor"
+  | "pivotTable.dateGroupingFor"
+  | "pivotTable.dateGrouping.none"
+  | "pivotTable.dateGrouping.years"
+  | "pivotTable.dateGrouping.quarters"
+  | "pivotTable.dateGrouping.months"
+  | "pivotTable.dateGrouping.days"
+  | "pivotTable.dateGrouping.yearsQuarters"
+  | "pivotTable.dateGrouping.yearsMonths"
+  | "pivotTable.dateGrouping.quartersMonths"
+  | "pivotTable.dateGrouping.yearsQuartersMonths"
+  | "pivotTable.dateGrouping.yearsMonthsDays"
+  | "pivotTable.dateGrouping.yearsQuartersMonthsDays"
   | "pivotTable.area.filters"
   | "pivotTable.area.columns"
   | "pivotTable.area.rows"
@@ -241,6 +253,8 @@ export type UiMessageKey =
   | "pivotTable.labelFilter.endsWith"
   | "pivotTable.labelFilter.contains"
   | "pivotTable.labelFilter.doesNotContain"
+  | "pivotTable.activeFilterConditions"
+  | "pivotTable.labelFilterActiveSummary"
   | "pivotTable.valueFilterTitle"
   | "pivotTable.valueFilterDescription"
   | "pivotTable.valueFilterMeasure"
@@ -256,6 +270,8 @@ export type UiMessageKey =
   | "pivotTable.valueFilter.lessThanOrEqual"
   | "pivotTable.valueFilter.between"
   | "pivotTable.valueFilter.notBetween"
+  | "pivotTable.valueFilterActiveSummary"
+  | "pivotTable.valueFilterRangeActiveSummary"
   | "pivotTable.rankFilterTitle"
   | "pivotTable.rankFilterDescription"
   | "pivotTable.rankFilterShow"
@@ -267,6 +283,7 @@ export type UiMessageKey =
   | "pivotTable.rankFilter.top"
   | "pivotTable.rankFilter.bottom"
   | "pivotTable.rankFilterSummary"
+  | "pivotTable.rankFilterActiveSummary"
   | "pivotTable.commands"
   | "pivotTable.refresh"
   | "pivotTable.delete"
@@ -285,6 +302,7 @@ export type UiMessageKey =
   | "pivotTable.error.invalidValueFilter"
   | "pivotTable.error.invalidRankFilter"
   | "pivotTable.error.invalidSubtotal"
+  | "pivotTable.error.invalidDateGrouping"
   | "pivotTable.error.refreshFailed"
   | "pivotTable.error.moveFailed"
   | "pivotTable.error.invalidChangeSource"
@@ -1085,6 +1103,18 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "pivotTable.subtotal.automatic": "Automatic subtotals",
     "pivotTable.showItemsWithNoData": "Show items with no data",
     "pivotTable.showItemsWithNoDataFor": "Show items with no data for {{label}}",
+    "pivotTable.dateGroupingFor": "Group dates for {{label}}",
+    "pivotTable.dateGrouping.none": "Do not group",
+    "pivotTable.dateGrouping.years": "Years",
+    "pivotTable.dateGrouping.quarters": "Quarters",
+    "pivotTable.dateGrouping.months": "Months",
+    "pivotTable.dateGrouping.days": "Days",
+    "pivotTable.dateGrouping.yearsQuarters": "Years, Quarters",
+    "pivotTable.dateGrouping.yearsMonths": "Years, Months",
+    "pivotTable.dateGrouping.quartersMonths": "Quarters, Months",
+    "pivotTable.dateGrouping.yearsQuartersMonths": "Years, Quarters, Months",
+    "pivotTable.dateGrouping.yearsMonthsDays": "Years, Months, Days",
+    "pivotTable.dateGrouping.yearsQuartersMonthsDays": "Years, Quarters, Months, Days",
     "pivotTable.area.filters": "Filters",
     "pivotTable.area.columns": "Columns",
     "pivotTable.area.rows": "Rows",
@@ -1156,6 +1186,8 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "pivotTable.labelFilter.endsWith": "Ends with",
     "pivotTable.labelFilter.contains": "Contains",
     "pivotTable.labelFilter.doesNotContain": "Does not contain",
+    "pivotTable.activeFilterConditions": "Active filter conditions",
+    "pivotTable.labelFilterActiveSummary": "Label: {{operator}} “{{value}}”",
     "pivotTable.valueFilterTitle": "Value filter for {{label}}",
     "pivotTable.valueFilterDescription": "Show axis items whose aggregated value matches this condition.",
     "pivotTable.valueFilterMeasure": "Value field",
@@ -1171,6 +1203,8 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "pivotTable.valueFilter.lessThanOrEqual": "Less than or equal to",
     "pivotTable.valueFilter.between": "Between",
     "pivotTable.valueFilter.notBetween": "Not between",
+    "pivotTable.valueFilterActiveSummary": "Value: {{measure}} · {{operator}} {{value}}",
+    "pivotTable.valueFilterRangeActiveSummary": "Value: {{measure}} · {{operator}} {{value}} and {{secondValue}}",
     "pivotTable.rankFilterTitle": "Top 10 filter for {{label}}",
     "pivotTable.rankFilterDescription": "Keep the highest or lowest items by an aggregated value.",
     "pivotTable.rankFilterShow": "Show",
@@ -1182,6 +1216,7 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "pivotTable.rankFilter.top": "Top",
     "pivotTable.rankFilter.bottom": "Bottom",
     "pivotTable.rankFilterSummary": "{{direction}} {{count}} items · {{measure}}",
+    "pivotTable.rankFilterActiveSummary": "Rank: {{direction}} {{count}} items · {{measure}}",
     "pivotTable.commands": "PivotTable actions",
     "pivotTable.refresh": "Refresh",
     "pivotTable.delete": "Delete PivotTable",
@@ -1200,6 +1235,7 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "pivotTable.error.invalidValueFilter": "Enter valid numeric filter values. For ranges, the minimum cannot exceed the maximum.",
     "pivotTable.error.invalidRankFilter": "Enter a whole number of items from 1 to 1000 and choose a value field.",
     "pivotTable.error.invalidSubtotal": "Choose a valid subtotal option for a row or column field.",
+    "pivotTable.error.invalidDateGrouping": "Choose a valid calendar grouping for a date field in Rows or Columns.",
     "pivotTable.error.refreshFailed": "The PivotTable could not be refreshed. The previous report was kept.",
     "pivotTable.error.moveFailed": "The PivotTable cannot fit at that location. The previous report was kept.",
     "pivotTable.error.invalidChangeSource": "Choose a worksheet range with valid, unique headers and at least one data row.",
@@ -1997,6 +2033,18 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "pivotTable.subtotal.automatic": "Sous-totaux automatiques",
     "pivotTable.showItemsWithNoData": "Afficher les éléments sans données",
     "pivotTable.showItemsWithNoDataFor": "Afficher les éléments sans données pour {{label}}",
+    "pivotTable.dateGroupingFor": "Regrouper les dates pour {{label}}",
+    "pivotTable.dateGrouping.none": "Ne pas regrouper",
+    "pivotTable.dateGrouping.years": "Années",
+    "pivotTable.dateGrouping.quarters": "Trimestres",
+    "pivotTable.dateGrouping.months": "Mois",
+    "pivotTable.dateGrouping.days": "Jours",
+    "pivotTable.dateGrouping.yearsQuarters": "Années, trimestres",
+    "pivotTable.dateGrouping.yearsMonths": "Années, mois",
+    "pivotTable.dateGrouping.quartersMonths": "Trimestres, mois",
+    "pivotTable.dateGrouping.yearsQuartersMonths": "Années, trimestres, mois",
+    "pivotTable.dateGrouping.yearsMonthsDays": "Années, mois, jours",
+    "pivotTable.dateGrouping.yearsQuartersMonthsDays": "Années, trimestres, mois, jours",
     "pivotTable.area.filters": "Filtres",
     "pivotTable.area.columns": "Colonnes",
     "pivotTable.area.rows": "Lignes",
@@ -2068,6 +2116,8 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "pivotTable.labelFilter.endsWith": "Se termine par",
     "pivotTable.labelFilter.contains": "Contient",
     "pivotTable.labelFilter.doesNotContain": "Ne contient pas",
+    "pivotTable.activeFilterConditions": "Conditions de filtre actives",
+    "pivotTable.labelFilterActiveSummary": "Étiquette : {{operator}} « {{value}} »",
     "pivotTable.valueFilterTitle": "Filtre de valeurs pour {{label}}",
     "pivotTable.valueFilterDescription": "Affichez les éléments de l’axe dont la valeur agrégée correspond à cette condition.",
     "pivotTable.valueFilterMeasure": "Champ de valeurs",
@@ -2083,6 +2133,8 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "pivotTable.valueFilter.lessThanOrEqual": "Est inférieur ou égal à",
     "pivotTable.valueFilter.between": "Est compris entre",
     "pivotTable.valueFilter.notBetween": "N’est pas compris entre",
+    "pivotTable.valueFilterActiveSummary": "Valeur : {{measure}} · {{operator}} {{value}}",
+    "pivotTable.valueFilterRangeActiveSummary": "Valeur : {{measure}} · {{operator}} {{value}} et {{secondValue}}",
     "pivotTable.rankFilterTitle": "Filtre des 10 premiers pour {{label}}",
     "pivotTable.rankFilterDescription": "Conservez les éléments les plus élevés ou les plus faibles selon une valeur agrégée.",
     "pivotTable.rankFilterShow": "Afficher",
@@ -2094,6 +2146,7 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "pivotTable.rankFilter.top": "Premiers",
     "pivotTable.rankFilter.bottom": "Derniers",
     "pivotTable.rankFilterSummary": "{{direction}} {{count}} éléments · {{measure}}",
+    "pivotTable.rankFilterActiveSummary": "Classement : {{direction}} {{count}} éléments · {{measure}}",
     "pivotTable.commands": "Actions du tableau croisé dynamique",
     "pivotTable.refresh": "Actualiser",
     "pivotTable.delete": "Supprimer le tableau croisé dynamique",
@@ -2112,6 +2165,7 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "pivotTable.error.invalidValueFilter": "Saisissez des valeurs numériques valides. Pour une plage, le minimum ne peut pas dépasser le maximum.",
     "pivotTable.error.invalidRankFilter": "Saisissez un nombre entier d’éléments compris entre 1 et 1000 et choisissez un champ de valeurs.",
     "pivotTable.error.invalidSubtotal": "Choisissez une option de sous-total valide pour un champ de ligne ou de colonne.",
+    "pivotTable.error.invalidDateGrouping": "Choisissez un regroupement calendaire valide pour un champ de date placé dans Lignes ou Colonnes.",
     "pivotTable.error.refreshFailed": "Le tableau croisé dynamique n'a pas pu être actualisé. Le rapport précédent a été conservé.",
     "pivotTable.error.moveFailed": "Le tableau croisé dynamique ne peut pas tenir à cet emplacement. Le rapport précédent a été conservé.",
     "pivotTable.error.invalidChangeSource": "Choisissez une plage avec des en-têtes valides et uniques, et au moins une ligne de données.",

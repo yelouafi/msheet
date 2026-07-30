@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { numericToApproxNumber, isNumericValue } from "@msheet/core/numeric";
+import { buildDateSerial } from "@msheet/core/temporal";
 import { SpreadsheetEngine } from "@msheet/workbook";
 import { SpreadsheetSession } from "../SpreadsheetSession";
 
@@ -2939,6 +2940,103 @@ describe("PivotTableSessionFacet", () => {
     expect(
       model.areas.filters[0]!.filter!.members.map((member) => member.label),
     ).toEqual(["2026/01/01", "2026/01/02"]);
+  });
+
+  it("groups date axes into durable calendar hierarchies with undo and redo", () => {
+    [
+      ["Date", "Sales"],
+      [String(buildDateSerial(2024, 1, 5)), "10"],
+      [String(buildDateSerial(2024, 3, 15)), "20"],
+      [String(buildDateSerial(2025, 1, 10)), "30"],
+      [String(buildDateSerial(2025, 4, 2)), "40"],
+    ].forEach((row, rowIndex) => {
+      row.forEach((value, colIndex) => {
+        engine.setCellInput(sourceSheetId, rowIndex, colIndex, value);
+      });
+    });
+    engine.formatCells(sourceSheetId, [
+      { row: 1, col: 0 },
+      { row: 2, col: 0 },
+      { row: 3, col: 0 },
+      { row: 4, col: 0 },
+    ], {
+      displayFormat: "yyyy-mm-dd",
+    });
+    session.selection.setRange({ row: 0, col: 0 }, { row: 4, col: 1 });
+
+    const created = session.pivotTables.createFromSelection();
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+
+    let model = session.pivotTables.getFieldListReadModel()!;
+    const dateField = model.fields.find((field) => field.name === "Date")!;
+    let dateRow = model.areas.rows.find(
+      (item) => item.fieldId === dateField.id,
+    )!;
+    expect(dateRow.dateGrouping?.presetId).toBe("none");
+    expect(dateRow.dateGrouping?.options.slice(0, 4)).toMatchObject([
+        { id: "none", levels: [] },
+        { id: "years", levels: ["year"] },
+        { id: "quarters", levels: ["quarter"] },
+        { id: "months", levels: ["month"] },
+    ]);
+
+    const groupCommand = dateRow.dateGrouping!.options.find(
+      (option) => option.id === "yearsQuartersMonths",
+    )!.command;
+    expect(session.pivotTables.dispatchFieldCommand(groupCommand))
+      .toMatchObject({ ok: true, changed: true });
+    expect(engine.getPivotTable(created.pivotTable.id)?.definition.dateGroupings)
+      .toEqual([{
+        fieldId: dateField.id,
+        levels: ["year", "quarter", "month"],
+      }]);
+
+    const resultState = engine.getPivotTableResultState(created.pivotTable.id)!;
+    expect(resultState.sourceFields?.slice(-3)).toMatchObject([
+      { name: "Years", dateGrouping: { level: "year" } },
+      { name: "Quarters", dateGrouping: { level: "quarter" } },
+      { name: "Months", dateGrouping: { level: "month" } },
+    ]);
+    expect(resultState.result?.rowTree.map((year) => ({
+      value: year.value,
+      quarters: year.children.map((quarter) => quarter.value),
+    }))).toEqual([
+      { value: "2024", quarters: ["Q1"] },
+      { value: "2025", quarters: ["Q1", "Q2"] },
+    ]);
+
+    model = session.pivotTables.getFieldListReadModel()!;
+    dateRow = model.areas.rows.find((item) => item.fieldId === dateField.id)!;
+    expect(dateRow.dateGrouping?.presetId).toBe("yearsQuartersMonths");
+    expect(dateRow.sortOptions).toBeUndefined();
+
+    session.undo();
+    expect(engine.getPivotTable(created.pivotTable.id)?.definition.dateGroupings)
+      .toEqual([]);
+    session.redo();
+    expect(engine.getPivotTable(created.pivotTable.id)?.definition.dateGroupings)
+      .toEqual([{
+        fieldId: dateField.id,
+        levels: ["year", "quarter", "month"],
+      }]);
+
+    expect(session.pivotTables.dispatchFieldCommand({
+      kind: "setPivotTableFieldDateGrouping",
+      pivotTableId: created.pivotTable.id,
+      fieldId: "pivot-source-1:field:2",
+      levels: ["year"],
+    })).toEqual({ ok: false, code: "invalidDateGrouping" });
+
+    expect(session.pivotTables.dispatchFieldCommand({
+      kind: "movePivotTableField",
+      pivotTableId: created.pivotTable.id,
+      itemId: dateField.id,
+      fromArea: "rows",
+      toArea: "filters",
+    })).toMatchObject({ ok: true, changed: true });
+    expect(engine.getPivotTable(created.pivotTable.id)?.definition.dateGroupings)
+      .toEqual([]);
   });
 
   it("returns only semantic cells inside requested grid windows", () => {

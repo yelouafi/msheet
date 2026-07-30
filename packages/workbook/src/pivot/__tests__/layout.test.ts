@@ -402,12 +402,12 @@ describe("pivot tabular layout", () => {
       value: "North Total",
     });
 
-    const legacy = computePivotTabularLayout({
+    const defaultLayout = computePivotTabularLayout({
       fields,
       definition: baseDefinition,
       result,
     });
-    expect(legacy).toEqual(layouts.tabular);
+    expect(defaultLayout).toEqual(layouts.tabular);
 
     for (const layout of Object.values(layouts)) {
       const northA = layout.cells.find((candidate) => (

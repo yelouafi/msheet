@@ -144,8 +144,9 @@ import {
   clonePivotSource,
   clonePivotSources,
   cloneSpreadsheetPivotTable,
-  cloneSpreadsheetPivotTables,
+  createPersistedSpreadsheetPivotTables,
   createPivotGeneratedRegion,
+  restorePersistedSpreadsheetPivotTables,
   resolvePivotSource as resolvePivotSourceData,
   type CreatePivotTableInput,
   type PivotDefinition,
@@ -159,6 +160,7 @@ import {
   type PivotTableResultState,
   type PivotTableResultWindow,
   type PivotTableResultWindowQuery,
+  type PersistedSpreadsheetPivotTableV1,
   type ResolvedPivotSource,
   type SpreadsheetPivotTable,
 } from "./pivot";
@@ -226,7 +228,7 @@ export interface PersistedState {
   namedRanges?: Record<string, NamedRange>;
   tables?: Record<string, SpreadsheetTable>;
   pivotSources?: Record<PivotSourceId, PivotSource>;
-  pivotTables?: Record<PivotTableId, SpreadsheetPivotTable>;
+  pivotTables?: Record<PivotTableId, PersistedSpreadsheetPivotTableV1>;
   sheetObjects?: Record<string, SheetObject>;
   locale?: string;
   functionLanguage?: FormulaLanguageSetting;
@@ -5820,11 +5822,10 @@ export class SpreadsheetEngine {
       }
       const restoredSheets = persisted.sheets as Record<string, Worksheet>;
       const restoredTables = cloneSpreadsheetTables(persisted.tables);
-      const restoredPivotSources = clonePivotSources(
-        persisted.pivotSources,
+      const restoredPivotSources = clonePivotSources(persisted.pivotSources);
+      const restoredPivotTables = restorePersistedSpreadsheetPivotTables(
         persisted.pivotTables,
       );
-      const restoredPivotTables = cloneSpreadsheetPivotTables(persisted.pivotTables);
       const restoredSheetObjects = cloneSheetObjects(persisted.sheetObjects);
       this.rebuildFormulaPlan({
         sheets: restoredSheets,
@@ -5896,7 +5897,7 @@ export class SpreadsheetEngine {
       namedRanges,
       tables,
       pivotSources,
-      pivotTables,
+      pivotTables: createPersistedSpreadsheetPivotTables(pivotTables),
       sheetObjects,
       locale: this.locale,
       functionLanguage: this.functionLanguage,

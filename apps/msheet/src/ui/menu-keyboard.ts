@@ -50,6 +50,32 @@ export function focusMenuElement(element: HTMLElement | undefined): boolean {
   return true;
 }
 
+export function containOwnedMenuTabFocus(
+  event: KeyboardEvent,
+  ownerId: string,
+): boolean {
+  if (event.key !== "Tab") return false;
+
+  const focusable = getOwnedMenuFocusableElements(ownerId);
+  if (focusable.length === 0) return false;
+
+  const activeElement = document.activeElement instanceof HTMLElement
+    ? document.activeElement
+    : null;
+  const activeIndex = activeElement ? focusable.indexOf(activeElement) : -1;
+  const shouldWrapBackward = event.shiftKey && activeIndex <= 0;
+  const shouldWrapForward =
+    !event.shiftKey && activeIndex === focusable.length - 1;
+  if (!shouldWrapBackward && !shouldWrapForward && activeIndex !== -1) {
+    return false;
+  }
+
+  event.preventDefault();
+  return focusMenuElement(
+    event.shiftKey ? focusable[focusable.length - 1] : focusable[0],
+  );
+}
+
 export function focusRelativeMenuElement(
   elements: HTMLElement[],
   current: HTMLElement | null,

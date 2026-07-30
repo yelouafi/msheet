@@ -3,6 +3,7 @@ import {
   numericToApproxNumber,
 } from "@msheet/core/numeric";
 import { ErrorType } from "@msheet/core/errors";
+import { buildDateSerial } from "@msheet/core/temporal";
 import type { CellValue } from "@msheet/core/types";
 import { describe, expect, it } from "vitest";
 import {
@@ -13,7 +14,6 @@ import {
   type PersistedState,
   type PivotDefinition,
   type PivotTableResultState,
-  type SpreadsheetPivotTable,
 } from "../../index";
 
 const sourceId = "sales-source";
@@ -126,6 +126,23 @@ describe("durable PivotTable lifecycle", () => {
       .toEqual(definition.showItemsWithNoDataFieldIds);
     expect(clone.showItemsWithNoDataFieldIds)
       .not.toBe(definition.showItemsWithNoDataFieldIds);
+  });
+
+  it("clones date-grouping rules without sharing durable references", () => {
+    const definition: PivotDefinition = {
+      ...salesDefinition(),
+      dateGroupings: [{
+        fieldId: regionFieldId,
+        levels: ["year", "quarter", "month"],
+      }],
+    };
+    const clone = clonePivotDefinition(definition);
+
+    expect(clone.dateGroupings).toEqual(definition.dateGroupings);
+    expect(clone.dateGroupings).not.toBe(definition.dateGroupings);
+    expect(clone.dateGroupings?.[0]).not.toBe(definition.dateGroupings?.[0]);
+    expect(clone.dateGroupings?.[0]?.levels)
+      .not.toBe(definition.dateGroupings?.[0]?.levels);
   });
 
   it("creates a durable report and refreshes its result and revisions atomically", () => {
@@ -1225,6 +1242,10 @@ describe("durable PivotTable lifecycle", () => {
       anchor: { row: 5, col: 0 },
       resultRevision: 2,
       definition: {
+        schemaVersion: 1,
+        grandTotalMode: "rowsAndColumns",
+        reportLayout: "tabular",
+        repeatItemLabels: true,
         measures: [{
           displayFormat: "\"$\"#,##0.00",
         }],
@@ -1248,6 +1269,22 @@ describe("durable PivotTable lifecycle", () => {
       restored.getPivotTable("Durable Sales")?.definition.measures[0]
         ?.displayFormat,
     ).toBe("\"$\"#,##0.00");
+    expect(restored.getPivotTable("Durable Sales")?.definition).toMatchObject({
+      collapsedRowMemberIds: [],
+      collapsedColumnMemberIds: [],
+      grandTotalMode: "rowsAndColumns",
+      subtotals: [],
+      reportLayout: "tabular",
+      repeatItemLabels: true,
+      showItemsWithNoDataFieldIds: [],
+      sort: [{
+        fieldId: regionFieldId,
+        direction: "descending",
+        by: { kind: "label" },
+      }],
+    });
+    expect(restored.getPivotTable("Durable Sales")?.definition)
+      .not.toHaveProperty("schemaVersion");
     expect(restored.getCellData(sheetId, 8, 1)?.format?.displayFormat)
       .toBe("\"$\"#,##0.00");
     expect(restored.getPivotTableResultState("Durable Sales")).toMatchObject({
@@ -1268,51 +1305,107 @@ describe("durable PivotTable lifecycle", () => {
     ).toEqual(["South", "North"]);
     expect(numericValue(restored.getCellData(sheetId, 10, 0)?.value)).toBe(35);
     expect(restored.getState().sheets[sheetId]?.cells["8,1"]).toBeUndefined();
-
-    const legacyRevisionState = JSON.parse(JSON.stringify(savedState)) as PersistedState;
-    const legacySource = legacyRevisionState.pivotSources?.[sourceId] as
-      | { revision?: number }
-      | undefined;
-    const legacyRevisionPivot = legacyRevisionState.pivotTables?.[created.pivotTable.id] as
-      | (SpreadsheetPivotTable & { sourceRevision?: number })
-      | undefined;
-    if (!legacySource || !legacyRevisionPivot) {
-      throw new Error("Expected persisted PivotTable revision state");
-    }
-    delete legacySource.revision;
-    legacyRevisionPivot.sourceRevision = 7;
-    persistedState = legacyRevisionState;
-
-    const legacyRevisionRestored = createWorkbook(persistence);
-    expect(legacyRevisionRestored.getPivotSource(sourceId)?.revision).toBe(7);
-    expect(legacyRevisionRestored.getPivotTableResultState(created.pivotTable.id))
-      .toMatchObject({ sourceRevision: 7 });
-    expect(legacyRevisionRestored.getPivotTable(created.pivotTable.id))
-      .not.toHaveProperty("sourceRevision");
-
-    const legacyState = JSON.parse(JSON.stringify(savedState)) as PersistedState;
-    const legacyPivot = legacyState.pivotTables?.[created.pivotTable.id] as
-      | (Partial<typeof created.pivotTable> & { id: string })
-      | undefined;
-    if (!legacyPivot) throw new Error("Expected persisted PivotTable definition");
-    delete legacyPivot.sheetId;
-    delete legacyPivot.anchor;
-    persistedState = legacyState;
-
-    const legacyRestored = createWorkbook(persistence);
-    expect(legacyRestored.getPivotTableResultState(created.pivotTable.id)).toMatchObject({
-      result: { includedRecordCount: 2 },
-      layout: { width: 2, height: 4 },
-      lastRefreshError: { code: "missingDestinationSheet" },
-    });
-    const placedLegacy = legacyRestored.movePivotTable(created.pivotTable.id, {
-      sheetId,
-      anchor: { row: 12, col: 0 },
-    });
-    expect(placedLegacy.ok).toBe(true);
   });
 
-  it("persists grand-total visibility and defaults legacy definitions to both axes", () => {
+  it("persists calendar date grouping and reapplies it across refresh", () => {
+    let persistedState: PersistedState | null = null;
+    const persistence = {
+      load: (): PersistedState | null => (
+        persistedState
+          ? JSON.parse(JSON.stringify(persistedState)) as PersistedState
+          : null
+      ),
+      save: (state: PersistedState): void => {
+        persistedState = JSON.parse(JSON.stringify(state)) as PersistedState;
+      },
+    };
+    const engine = createWorkbook(persistence);
+    const sheetId = firstSheetId(engine);
+    [
+      ["Date", "Sales"],
+      [String(buildDateSerial(2024, 1, 5)), "10"],
+      [String(buildDateSerial(2024, 4, 2)), "20"],
+      [String(buildDateSerial(2025, 1, 10)), "30"],
+    ].forEach((row, rowIndex) => {
+      row.forEach((value, colIndex) => {
+        engine.setCellInput(sheetId, rowIndex, colIndex, value);
+      });
+    });
+    engine.formatCells(sheetId, [
+      { row: 1, col: 0 },
+      { row: 2, col: 0 },
+      { row: 3, col: 0 },
+    ], { displayFormat: "yyyy-mm-dd" });
+    const dateSourceId = "dated-sales-source";
+    const dateFieldId = `${dateSourceId}:field:1`;
+    engine.addPivotSource(createPivotRangeSource({
+      id: dateSourceId,
+      sheetId,
+      range: {
+        start: { row: 0, col: 0 },
+        end: { row: 3, col: 1 },
+      },
+    }));
+    const created = engine.createPivotTable({
+      name: "Sales by Calendar",
+      sourceId: dateSourceId,
+      sheetId,
+      anchor: { row: 10, col: 0 },
+      definition: {
+        rowFieldIds: [dateFieldId],
+        columnFieldIds: [],
+        filters: [],
+        dateGroupings: [{
+          fieldId: dateFieldId,
+          levels: ["year", "quarter", "month"],
+        }],
+        measures: [{
+          id: "dated-sales-sum",
+          sourceFieldId: `${dateSourceId}:field:2`,
+          caption: "Sum of Sales",
+          summarizeBy: "sum",
+        }],
+      },
+    });
+    if (!created.ok) throw new Error("Expected grouped PivotTable creation");
+    expect(created.resultState.result?.rowTree.map((year) => year.value))
+      .toEqual(["2024", "2025"]);
+    expect(created.resultState.sourceFields?.slice(-3)).toMatchObject([
+      { name: "Years", dateGrouping: { level: "year" } },
+      { name: "Quarters", dateGrouping: { level: "quarter" } },
+      { name: "Months", dateGrouping: { level: "month" } },
+    ]);
+    expect(
+      persistence.load()?.pivotTables?.[created.pivotTable.id]
+        ?.definition.dateGroupings,
+    ).toEqual([{
+      fieldId: dateFieldId,
+      levels: ["year", "quarter", "month"],
+    }]);
+
+    engine.setCellInput(sheetId, 1, 0, String(buildDateSerial(2026, 7, 8)));
+    const refreshed = engine.refreshPivotTable(created.pivotTable.id);
+    if (!refreshed.ok) throw new Error("Expected grouped PivotTable refresh");
+    expect(refreshed.resultState.result?.rowTree.map((year) => year.value))
+      .toEqual(["2024", "2025", "2026"]);
+    expect(refreshed.pivotTable.definition.dateGroupings).toEqual([{
+      fieldId: dateFieldId,
+      levels: ["year", "quarter", "month"],
+    }]);
+
+    const restored = createWorkbook(persistence);
+    expect(restored.getPivotTable("Sales by Calendar")?.definition.dateGroupings)
+      .toEqual([{
+        fieldId: dateFieldId,
+        levels: ["year", "quarter", "month"],
+      }]);
+    expect(
+      restored.getPivotTableResultState("Sales by Calendar")
+        ?.result?.rowTree.map((year) => year.value),
+    ).toEqual(["2024", "2025", "2026"]);
+  });
+
+  it("persists grand-total visibility across reload", () => {
     let persistedState: PersistedState | null = null;
     const persistence = {
       load: (): PersistedState | null => (
@@ -1352,24 +1445,9 @@ describe("durable PivotTable lifecycle", () => {
       .toMatchObject({ width: 2, height: 3 });
     expect(grandTotal(restored.getPivotTableResultState("No Grand Totals")))
       .toBe(30);
-
-    const legacyState = persistence.load();
-    const legacyPivot = legacyState
-      ?.pivotTables?.[created.pivotTable.id];
-    if (!legacyState || !legacyPivot) {
-      throw new Error("Expected persisted PivotTable state");
-    }
-    delete legacyPivot.definition.grandTotalMode;
-    persistedState = legacyState;
-
-    const legacyRestored = createWorkbook(persistence);
-    expect(legacyRestored.getPivotTable("No Grand Totals")?.definition)
-      .not.toHaveProperty("grandTotalMode");
-    expect(legacyRestored.getPivotTableResultState("No Grand Totals")?.layout)
-      .toMatchObject({ width: 2, height: 4 });
   });
 
-  it("persists automatic field subtotals and defaults legacy definitions to none", () => {
+  it("persists automatic field subtotals across reload", () => {
     let persistedState: PersistedState | null = null;
     const persistence = {
       load: (): PersistedState | null => (
@@ -1448,23 +1526,9 @@ describe("durable PivotTable lifecycle", () => {
     expect(restored.getPivotTableResultState("Regional Subtotals")?.layout)
       .toMatchObject({ width: 3, height: 7 });
     expect(restored.getCellData(sheetId, 9, 0)?.value).toBe("North Total");
-
-    const legacyState = persistence.load();
-    const legacyPivot = legacyState?.pivotTables?.[created.pivotTable.id];
-    if (!legacyState || !legacyPivot) {
-      throw new Error("Expected persisted PivotTable state");
-    }
-    delete legacyPivot.definition.subtotals;
-    persistedState = legacyState;
-
-    const legacyRestored = createWorkbook(persistence);
-    expect(legacyRestored.getPivotTable("Regional Subtotals")?.definition)
-      .not.toHaveProperty("subtotals");
-    expect(legacyRestored.getPivotTableResultState("Regional Subtotals")?.layout)
-      .toMatchObject({ width: 3, height: 5 });
   });
 
-  it("persists report layout and defaults legacy definitions to tabular", () => {
+  it("persists report layout across reload", () => {
     let persistedState: PersistedState | null = null;
     const persistence = {
       load: (): PersistedState | null => (
@@ -1539,25 +1603,9 @@ describe("durable PivotTable lifecycle", () => {
       value: "Boston",
       format: { indent: 3 },
     });
-
-    const legacyState = persistence.load();
-    const legacyPivot = legacyState?.pivotTables?.[created.pivotTable.id];
-    if (!legacyState || !legacyPivot) {
-      throw new Error("Expected persisted PivotTable state");
-    }
-    delete legacyPivot.definition.reportLayout;
-    persistedState = legacyState;
-
-    const legacyRestored = createWorkbook(persistence);
-    expect(legacyRestored.getPivotTable("Compact Sales")?.definition)
-      .not.toHaveProperty("reportLayout");
-    expect(legacyRestored.getPivotTableResultState("Compact Sales")?.layout)
-      .toMatchObject({ width: 3, height: 4 });
-    expect(legacyRestored.getCellData(sheetId, 7, 0)?.value).toBe("East");
-    expect(legacyRestored.getCellData(sheetId, 7, 1)?.value).toBe("Boston");
   });
 
-  it("persists repeated item labels and defaults legacy definitions to repeat", () => {
+  it("persists repeated item labels across reload", () => {
     let persistedState: PersistedState | null = null;
     const persistence = {
       load: (): PersistedState | null => (
@@ -1631,23 +1679,9 @@ describe("durable PivotTable lifecycle", () => {
     ).toBe(false);
     expect(restored.getCellData(sheetId, 8, 0)?.value).toBeNull();
     expect(restored.getCellData(sheetId, 8, 1)?.value).toBe("Cambridge");
-
-    const legacyState = persistence.load();
-    const legacyPivot = legacyState?.pivotTables?.[created.pivotTable.id];
-    if (!legacyState || !legacyPivot) {
-      throw new Error("Expected persisted PivotTable state");
-    }
-    delete legacyPivot.definition.repeatItemLabels;
-    persistedState = legacyState;
-
-    const legacyRestored = createWorkbook(persistence);
-    expect(legacyRestored.getPivotTable("Unrepeated Labels")?.definition)
-      .not.toHaveProperty("repeatItemLabels");
-    expect(legacyRestored.getCellData(sheetId, 8, 0)?.value).toBe("East");
-    expect(legacyRestored.getCellData(sheetId, 8, 1)?.value).toBe("Cambridge");
   });
 
-  it("persists show-items-with-no-data fields and keeps legacy reports data-only", () => {
+  it("persists show-items-with-no-data fields across reload", () => {
     let persistedState: PersistedState | null = null;
     const persistence = {
       load: (): PersistedState | null => (
@@ -1721,22 +1755,9 @@ describe("durable PivotTable lifecycle", () => {
     ).toEqual([noDataRegionFieldId]);
     expect(restored.getCellData(sheetId, 8, 0)?.value).toBe("West");
     expect(restored.getCellData(sheetId, 8, 1)?.value).toBeNull();
-
-    const legacyState = persistence.load();
-    const legacyPivot = legacyState?.pivotTables?.[created.pivotTable.id];
-    if (!legacyState || !legacyPivot) {
-      throw new Error("Expected persisted PivotTable state");
-    }
-    delete legacyPivot.definition.showItemsWithNoDataFieldIds;
-    persistedState = legacyState;
-
-    const legacyRestored = createWorkbook(persistence);
-    expect(legacyRestored.getPivotTable("All Regions")?.definition)
-      .not.toHaveProperty("showItemsWithNoDataFieldIds");
-    expect(legacyRestored.getCellData(sheetId, 8, 0)?.value).toBe("North");
   });
 
-  it("persists PivotTable style intent and keeps legacy reports unstyled", () => {
+  it("persists PivotTable style intent across reload", () => {
     let persistedState: PersistedState | null = null;
     const persistence = {
       load: (): PersistedState | null => (
@@ -1791,27 +1812,6 @@ describe("durable PivotTable lifecycle", () => {
       styleId: "mediumGreen",
       bandedRows: true,
       bandedColumns: true,
-    });
-
-    const legacyState = persistence.load();
-    const legacyPivot = legacyState?.pivotTables?.[created.pivotTable.id];
-    if (!legacyState || !legacyPivot) {
-      throw new Error("Expected persisted PivotTable state");
-    }
-    delete legacyPivot.definition.style;
-    persistedState = legacyState;
-
-    const legacyRestored = createWorkbook(persistence);
-    expect(legacyRestored.getPivotTable("Styled Sales")?.definition)
-      .not.toHaveProperty("style");
-    expect(
-      legacyRestored.getPivotGeneratedCell(sheetId, 5, 0)?.style,
-    ).toEqual({
-      styleId: "none",
-      showRowHeaders: true,
-      showColumnHeaders: true,
-      bandedRows: false,
-      bandedColumns: false,
     });
   });
 
@@ -1907,22 +1907,6 @@ describe("durable PivotTable lifecycle", () => {
       restored.getPivotTable("Collapsed Sales")
         ?.definition.collapsedRowMemberIds,
     ).toEqual([eastId]);
-
-    const legacyState = persistence.load();
-    const legacyPivot = legacyState?.pivotTables?.[created.pivotTable.id];
-    if (!legacyState || !legacyPivot) {
-      throw new Error("Expected persisted PivotTable state");
-    }
-    delete legacyPivot.definition.collapsedRowMemberIds;
-    persistedState = legacyState;
-
-    const legacyRestored = createWorkbook(persistence);
-    expect(legacyRestored.getPivotTable("Collapsed Sales")?.definition)
-      .not.toHaveProperty("collapsedRowMemberIds");
-    expect(legacyRestored.getPivotTableResultState("Collapsed Sales")?.layout)
-      .toMatchObject({ width: 3, height: 5 });
-    expect(legacyRestored.getCellData(sheetId, 8, 0)?.value).toBe("East");
-    expect(legacyRestored.getCellData(sheetId, 8, 1)?.value).toBe("Cambridge");
   });
 
   it("persists collapsed column members by stable identity across refresh", () => {
@@ -2018,21 +2002,6 @@ describe("durable PivotTable lifecycle", () => {
       restored.getPivotTable("Collapsed Columns")
         ?.definition.collapsedColumnMemberIds,
     ).toEqual([fy25Id]);
-
-    const legacyState = persistence.load();
-    const legacyPivot = legacyState?.pivotTables?.[created.pivotTable.id];
-    if (!legacyState || !legacyPivot) {
-      throw new Error("Expected persisted PivotTable state");
-    }
-    delete legacyPivot.definition.collapsedColumnMemberIds;
-    persistedState = legacyState;
-
-    const legacyRestored = createWorkbook(persistence);
-    expect(legacyRestored.getPivotTable("Collapsed Columns")?.definition)
-      .not.toHaveProperty("collapsedColumnMemberIds");
-    expect(legacyRestored.getPivotTableResultState("Collapsed Columns")?.layout)
-      .toMatchObject({ width: 5, height: 6 });
-    expect(legacyRestored.getCellData(sheetId, 7, 1)?.value).toBe("Q1");
   });
 
   it("persists label filters and reapplies them while rebuilding results", () => {

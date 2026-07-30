@@ -1,0 +1,123 @@
+import { describe, expect, it } from "vitest";
+import {
+  createPersistedPivotDefinition,
+  normalizePivotDefinition,
+  PIVOT_DEFINITION_SCHEMA_VERSION,
+  restorePersistedSpreadsheetPivotTable,
+  type PersistedSpreadsheetPivotTableV1,
+  type PivotDefinition,
+} from "../index";
+
+function sparseDefinition(): PivotDefinition {
+  return {
+    rowFieldIds: ["region"],
+    columnFieldIds: [],
+    filters: [],
+    measures: [{
+      id: "sales-sum",
+      sourceFieldId: "sales",
+      caption: "Sum of Sales",
+      summarizeBy: "sum",
+    }],
+  };
+}
+
+describe("PivotDefinition normalization and persistence", () => {
+  it("normalizes sparse authoring definitions into a complete runtime shape", () => {
+    expect(normalizePivotDefinition(sparseDefinition())).toEqual({
+      rowFieldIds: ["region"],
+      columnFieldIds: [],
+      filters: [],
+      measures: [{
+        id: "sales-sum",
+        sourceFieldId: "sales",
+        caption: "Sum of Sales",
+        summarizeBy: "sum",
+      }],
+      collapsedRowMemberIds: [],
+      collapsedColumnMemberIds: [],
+      grandTotalMode: "rowsAndColumns",
+      subtotals: [],
+      reportLayout: "tabular",
+      repeatItemLabels: true,
+      dateGroupings: [],
+      showItemsWithNoDataFieldIds: [],
+      sort: [],
+      style: {
+        styleId: "none",
+        showRowHeaders: true,
+        showColumnHeaders: true,
+        bandedRows: false,
+        bandedColumns: false,
+      },
+    });
+  });
+
+  it("emits a versioned durable shape and removes persistence metadata on restore", () => {
+    const persisted = createPersistedPivotDefinition({
+      ...sparseDefinition(),
+      collapsedRowMemberIds: ["region:north"],
+      sort: [{
+        fieldId: "region",
+        direction: "descending",
+        by: { kind: "label" },
+      }],
+    });
+
+    expect(persisted).toMatchObject({
+      schemaVersion: PIVOT_DEFINITION_SCHEMA_VERSION,
+      collapsedRowMemberIds: ["region:north"],
+      grandTotalMode: "rowsAndColumns",
+      reportLayout: "tabular",
+      repeatItemLabels: true,
+      sort: [{
+        fieldId: "region",
+        direction: "descending",
+        by: { kind: "label" },
+      }],
+    });
+
+    const restored = restorePersistedSpreadsheetPivotTable({
+      id: "pivot-1",
+      name: "PivotTable1",
+      sourceId: "source-1",
+      sheetId: "sheet-1",
+      anchor: { row: 0, col: 0 },
+      definition: persisted,
+      resultRevision: 1,
+    }).definition;
+    expect(restored).not.toHaveProperty("schemaVersion");
+    expect(restored.collapsedRowMemberIds).not.toBe(
+      persisted.collapsedRowMemberIds,
+    );
+    expect(restored.sort[0]).not.toBe(persisted.sort[0]);
+    expect(restored.sort[0]?.by).not.toBe(persisted.sort[0]?.by);
+  });
+
+  it("rejects unversioned and unknown persisted definitions", () => {
+    const current = createPersistedPivotDefinition(sparseDefinition());
+    const { schemaVersion: _schemaVersion, ...unversioned } = current;
+    const createPersistedTable = (
+      definition: unknown,
+    ): PersistedSpreadsheetPivotTableV1 => ({
+      id: "pivot-1",
+      name: "PivotTable1",
+      sourceId: "source-1",
+      sheetId: "sheet-1",
+      anchor: { row: 0, col: 0 },
+      definition: definition as PersistedSpreadsheetPivotTableV1["definition"],
+      resultRevision: 1,
+    });
+
+    expect(() => restorePersistedSpreadsheetPivotTable(
+      createPersistedTable(unversioned),
+    )).toThrow(
+      "Unsupported persisted PivotDefinition schema version: undefined.",
+    );
+    expect(() => restorePersistedSpreadsheetPivotTable(
+      createPersistedTable({ ...current, schemaVersion: 2 }),
+    )).toThrow(
+      "Unsupported persisted PivotDefinition schema version: 2.",
+    );
+  });
+});

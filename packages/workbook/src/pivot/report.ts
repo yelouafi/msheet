@@ -16,6 +16,7 @@ import type {
   PivotDefinition,
   PivotMemberNode,
   PivotMemberReference,
+  NormalizedPivotDefinition,
   PivotResult,
   PivotResultCell,
 } from "./types";
@@ -27,6 +28,7 @@ import {
   type ResolvedPivotSourceField,
 } from "./source";
 import { clonePivotCellValue } from "./value";
+import { normalizePivotDefinition } from "./definition";
 
 export type PivotTableId = string;
 
@@ -36,7 +38,7 @@ export interface SpreadsheetPivotTable {
   sourceId: PivotSourceId;
   sheetId: string;
   anchor: CellCoord;
-  definition: PivotDefinition;
+  definition: NormalizedPivotDefinition;
   resultRevision: number;
 }
 
@@ -173,84 +175,19 @@ export function clonePivotSource(source: PivotSource): PivotSource {
 
 export function clonePivotSources(
   sources: Record<PivotSourceId, PivotSource> | undefined,
-  pivotTables?: Record<PivotTableId, SpreadsheetPivotTable> | undefined,
 ): Record<PivotSourceId, PivotSource> {
-  const cloned = Object.fromEntries(
+  return Object.fromEntries(
     Object.entries(sources ?? {}).map(([sourceId, source]) => [
       sourceId,
       clonePivotSource(source),
     ]),
   );
-  for (const pivotTable of Object.values(pivotTables ?? {})) {
-    const legacyRevision = (pivotTable as SpreadsheetPivotTable & {
-      sourceRevision?: number;
-    }).sourceRevision;
-    const source = cloned[pivotTable.sourceId];
-    if (!source || !legacyRevision) continue;
-    source.revision = Math.max(
-      source.revision,
-      normalizePivotSourceRevision(legacyRevision),
-    );
-  }
-  return cloned;
 }
 
 export function clonePivotDefinition(
   definition: PivotDefinition,
-): PivotDefinition {
-  return {
-    rowFieldIds: [...definition.rowFieldIds],
-    columnFieldIds: [...definition.columnFieldIds],
-    ...(definition.collapsedRowMemberIds
-      ? { collapsedRowMemberIds: [...definition.collapsedRowMemberIds] }
-      : {}),
-    ...(definition.collapsedColumnMemberIds
-      ? { collapsedColumnMemberIds: [...definition.collapsedColumnMemberIds] }
-      : {}),
-    filters: definition.filters.map((filter) => (
-      filter.kind === "items" || filter.kind === "axisItems"
-        ? {
-            ...filter,
-            items: filter.items.map(clonePivotCellValue),
-          }
-        : filter.kind === "value"
-          ? {
-              ...filter,
-              value: { ...filter.value },
-              ...(filter.secondValue
-                ? { secondValue: { ...filter.secondValue } }
-                : {}),
-            }
-          : { ...filter }
-    )),
-    measures: definition.measures.map((measure) => ({ ...measure })),
-    ...(definition.grandTotalMode
-      ? { grandTotalMode: definition.grandTotalMode }
-      : {}),
-    ...(definition.subtotals
-      ? { subtotals: definition.subtotals.map((rule) => ({ ...rule })) }
-      : {}),
-    ...(definition.reportLayout
-      ? { reportLayout: definition.reportLayout }
-      : {}),
-    ...(definition.repeatItemLabels !== undefined
-      ? { repeatItemLabels: definition.repeatItemLabels }
-      : {}),
-    ...(definition.showItemsWithNoDataFieldIds
-      ? {
-          showItemsWithNoDataFieldIds: [
-            ...definition.showItemsWithNoDataFieldIds,
-          ],
-        }
-      : {}),
-    ...(definition.style
-      ? { style: { ...definition.style } }
-      : {}),
-    sort: (definition.sort ?? []).map((rule) => ({
-      ...rule,
-      by: { ...rule.by },
-    })),
-  };
+): NormalizedPivotDefinition {
+  return normalizePivotDefinition(definition);
 }
 
 export function cloneSpreadsheetPivotTable(
@@ -260,13 +197,10 @@ export function cloneSpreadsheetPivotTable(
     id: pivotTable.id,
     name: pivotTable.name,
     sourceId: pivotTable.sourceId,
-    sheetId: pivotTable.sheetId ?? "",
-    anchor: pivotTable.anchor ? { ...pivotTable.anchor } : { row: 0, col: 0 },
+    sheetId: pivotTable.sheetId,
+    anchor: { ...pivotTable.anchor },
     definition: clonePivotDefinition(pivotTable.definition),
-    resultRevision: Number.isInteger(pivotTable.resultRevision)
-      && pivotTable.resultRevision > 0
-      ? pivotTable.resultRevision
-      : 1,
+    resultRevision: pivotTable.resultRevision,
   };
 }
 
@@ -286,7 +220,12 @@ export function clonePivotTableResultState(
 ): PivotTableResultState {
   return {
     ...state,
-    sourceFields: state.sourceFields?.map((field) => ({ ...field })) ?? null,
+    sourceFields: state.sourceFields?.map((field) => ({
+      ...field,
+      ...(field.dateGrouping
+        ? { dateGrouping: { ...field.dateGrouping } }
+        : {}),
+    })) ?? null,
     sourceMembers: state.sourceMembers?.map((member) => ({
       ...member,
       value: clonePivotCellValue(member.value),
@@ -319,7 +258,12 @@ export function createPivotTableResultWindow(
     pivotTableId: state.pivotTableId,
     sourceRevision: state.sourceRevision,
     resultRevision: state.resultRevision,
-    sourceFields: state.sourceFields?.map((field) => ({ ...field })) ?? null,
+    sourceFields: state.sourceFields?.map((field) => ({
+      ...field,
+      ...(field.dateGrouping
+        ? { dateGrouping: { ...field.dateGrouping } }
+        : {}),
+    })) ?? null,
     sourceMembers: state.sourceMembers?.map((member) => ({
       ...member,
       value: clonePivotCellValue(member.value),

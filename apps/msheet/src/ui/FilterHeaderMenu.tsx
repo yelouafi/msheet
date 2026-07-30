@@ -34,6 +34,7 @@ import {
 import { useFilterHeaderMenuGlobalEvents } from "./use-filter-header-menu-global-events";
 import { useFilterHeaderMenuPosition } from "./use-filter-header-menu-position";
 import { useFilterHeaderMenuDraft } from "./use-filter-header-menu-draft";
+import { usePopoverFocus } from "./use-popover-focus";
 import {
   clickFocusedToggleControl,
   shouldKeepNativeControlKeyHandling,
@@ -135,14 +136,13 @@ export function FilterHeaderMenu({
     overlayHostRef,
   });
 
-  const closeAndRestoreFocus = useCallback(() => {
-    onClose();
-    if (!onReturnFocus || typeof window === "undefined") return;
-
-    const schedule = window.requestAnimationFrame
-      ?? ((callback: FrameRequestCallback) => window.setTimeout(() => callback(0), 0));
-    schedule(() => onReturnFocus());
-  }, [onClose, onReturnFocus]);
+  const { closeAndRestoreFocus } = usePopoverFocus({
+    escapeIgnoreSelector:
+      `[data-menu-portal-owned-by="${FILTER_HEADER_MENU_OWNER_ID}"]`,
+    onClose,
+    onReturnFocus,
+    ownerId: FILTER_HEADER_MENU_OWNER_ID,
+  });
 
   const dispatchAndRestoreFocus = useCallback((command: FilterHeaderMenuCommand) => {
     const handled = onDispatchCommand(command);
@@ -157,7 +157,6 @@ export function FilterHeaderMenu({
   }, [initialDraftState]);
 
   useFilterHeaderMenuGlobalEvents({
-    closeAndRestoreFocus,
     onClose,
   });
 

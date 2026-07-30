@@ -6,6 +6,8 @@ import {
   type NumericValue,
 } from "@msheet/core/numeric";
 import type { CellValue } from "@msheet/core/types";
+import { comparePivotDateGroupingValues } from "./date-grouping";
+import { normalizePivotDefinition } from "./definition";
 import {
   isPivotGrandTotalMode,
   isPivotReportLayout,
@@ -14,6 +16,7 @@ import {
   PivotComputationError,
   type PivotAggregation,
   type ComputePivotResultInput,
+  type NormalizedPivotDefinition,
   type PivotDefinition,
   type PivotFieldId,
   type PivotFilter,
@@ -120,6 +123,21 @@ ReadonlySet<PivotRankFilterDirection> = new Set([
 export function computePivotResult(input: ComputePivotResultInput): PivotResult {
   const numericBackend = input.numericBackend ?? numberBackend;
   validateDefinition(input.fields, input.definition, numericBackend);
+  return computeNormalizedPivotResult({
+    ...input,
+    definition: normalizePivotDefinition(input.definition),
+  }, numericBackend);
+}
+
+type NormalizedComputePivotResultInput =
+  Omit<ComputePivotResultInput, "definition"> & {
+    definition: NormalizedPivotDefinition;
+  };
+
+function computeNormalizedPivotResult(
+  input: NormalizedComputePivotResultInput,
+  numericBackend: NumericBackend,
+): PivotResult {
   const recordFilters = compilePivotRecordFilters(
     input.definition.filters,
     numericBackend,
@@ -132,7 +150,7 @@ export function computePivotResult(input: ComputePivotResultInput): PivotResult 
     (filter): filter is PivotRankFilter => filter.kind === "rank",
   );
   const sortRuleByFieldId = new Map(
-    (input.definition.sort ?? []).map((rule) => [rule.fieldId, rule]),
+    input.definition.sort.map((rule) => [rule.fieldId, rule]),
   );
   const valueDependentMeasureIdsByFieldId =
     new Map<string, Set<string>>();
@@ -161,7 +179,7 @@ export function computePivotResult(input: ComputePivotResultInput): PivotResult 
   const rowTreeBuilder = createAxisTreeBuilder();
   const columnTreeBuilder = createAxisTreeBuilder();
   const showItemsWithNoDataFieldIds = new Set(
-    input.definition.showItemsWithNoDataFieldIds ?? [],
+    input.definition.showItemsWithNoDataFieldIds,
   );
   const sourceRowTreeBuilder = input.definition.rowFieldIds.some((fieldId) => (
     showItemsWithNoDataFieldIds.has(fieldId)
@@ -365,6 +383,26 @@ export function computePivotResult(input: ComputePivotResultInput): PivotResult 
     }
   }
 
+  const dateGroupingFieldById = new Map(
+    input.fields.flatMap((field) => (
+      field.dateGrouping ? [[field.id, field] as const] : []
+    )),
+  );
+  if (dateGroupingFieldById.size > 0) {
+    sortPivotDateGroupedAxisTree(
+      rowTreeBuilder.roots,
+      dateGroupingFieldById,
+      sortRuleByFieldId,
+      input.locale,
+    );
+    sortPivotDateGroupedAxisTree(
+      columnTreeBuilder.roots,
+      dateGroupingFieldById,
+      sortRuleByFieldId,
+      input.locale,
+    );
+  }
+
   if (sortRuleByFieldId.size > 0) {
     const collator = new Intl.Collator(input.locale, {
       numeric: true,
@@ -405,7 +443,7 @@ export function computePivotResult(input: ComputePivotResultInput): PivotResult 
     ? flattenMutableGroupPaths(columnTreeBuilder.roots)
     : [];
   const automaticSubtotalFieldIds = new Set(
-    (input.definition.subtotals ?? [])
+    input.definition.subtotals
       .filter((rule) => rule.mode === "automatic")
       .map((rule) => rule.fieldId),
   );
@@ -1501,6 +1539,34 @@ function addValueDependentMeasureId(
   const measureIds = measureIdsByFieldId.get(fieldId) ?? new Set<string>();
   measureIds.add(measureId);
   measureIdsByFieldId.set(fieldId, measureIds);
+}
+
+function sortPivotDateGroupedAxisTree(
+  nodes: MutablePivotMemberNode[],
+  fieldById: ReadonlyMap<PivotFieldId, PivotSourceField>,
+  explicitSortRuleByFieldId: ReadonlyMap<PivotFieldId, PivotSortRule>,
+  locale?: string,
+): void {
+  for (const node of nodes) {
+    sortPivotDateGroupedAxisTree(
+      node.children,
+      fieldById,
+      explicitSortRuleByFieldId,
+      locale,
+    );
+  }
+  const field = nodes[0] ? fieldById.get(nodes[0].fieldId) : undefined;
+  if (!field?.dateGrouping || explicitSortRuleByFieldId.has(field.id)) return;
+  nodes.sort((left, right) => {
+    if (left.value === null) return right.value === null ? 0 : 1;
+    if (right.value === null) return -1;
+    return comparePivotDateGroupingValues(
+      field,
+      left.value,
+      right.value,
+      locale,
+    );
+  });
 }
 
 function filterPivotAxisTree(
