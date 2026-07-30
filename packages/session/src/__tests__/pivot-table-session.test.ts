@@ -417,6 +417,90 @@ describe("PivotTableSessionFacet", () => {
     })).toEqual({ ok: false, code: "invalidCommand" });
   });
 
+  it("controls repeated tabular item labels through durable undoable commands", () => {
+    [
+      ["Region", "City", "Sales"],
+      ["East", "Boston", "20"],
+      ["East", "Cambridge", "10"],
+      ["West", "Miami", "30"],
+    ].forEach((row, rowIndex) => {
+      row.forEach((value, colIndex) => {
+        engine.setCellInput(sourceSheetId, rowIndex, colIndex, value);
+      });
+    });
+    session.selection.setRange({ row: 0, col: 0 }, { row: 3, col: 2 });
+    const created = session.pivotTables.createFromSelection();
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+
+    let model = session.pivotTables.getFieldListReadModel()!;
+    expect(model.itemLabels).toMatchObject({
+      repeat: true,
+      isEffective: true,
+      options: [{ repeat: true }, { repeat: false }],
+    });
+    expect(cellValue(engine, created.pivotTable.sheetId, 1, 0)).toBe("East");
+    expect(cellValue(engine, created.pivotTable.sheetId, 2, 0)).toBe("East");
+    expect(cellValue(engine, created.pivotTable.sheetId, 2, 1))
+      .toBe("Cambridge");
+
+    const doNotRepeat = model.itemLabels.options.find(
+      (option) => !option.repeat,
+    )!.command;
+    expect(session.pivotTables.dispatchCommand(doNotRepeat)).toEqual({
+      ok: true,
+      changed: true,
+      pivotTableId: created.pivotTable.id,
+    });
+    expect(
+      engine.getPivotTable(created.pivotTable.id)?.definition.repeatItemLabels,
+    ).toBe(false);
+    expect(cellValue(engine, created.pivotTable.sheetId, 2, 0)).toBeNull();
+    expect(cellValue(engine, created.pivotTable.sheetId, 2, 1))
+      .toBe("Cambridge");
+    expect(cellValue(engine, created.pivotTable.sheetId, 2, 2)).toBe(10);
+    const layout = engine
+      .getPivotTableResultState(created.pivotTable.id)?.layout;
+    expect(
+      layout?.cells.find((cell) => (
+          cell.offset.row === 2
+          && cell.offset.col === 2
+        ))?.coordinates?.row.map((member) => member.value),
+    ).toEqual(["East", "Cambridge"]);
+
+    expect(session.pivotTables.dispatchCommand(doNotRepeat)).toEqual({
+      ok: true,
+      changed: false,
+      pivotTableId: created.pivotTable.id,
+    });
+    session.undo();
+    expect(session.pivotTables.getFieldListReadModel()?.itemLabels.repeat)
+      .toBe(true);
+    expect(cellValue(engine, created.pivotTable.sheetId, 2, 0)).toBe("East");
+    session.redo();
+    expect(session.pivotTables.getFieldListReadModel()?.itemLabels.repeat)
+      .toBe(false);
+    expect(cellValue(engine, created.pivotTable.sheetId, 2, 0)).toBeNull();
+
+    model = session.pivotTables.getFieldListReadModel()!;
+    expect(session.pivotTables.dispatchCommand(
+      model.reportLayout.options.find(
+        (option) => option.layout === "compact",
+      )!.command,
+    )).toMatchObject({ ok: true, changed: true });
+    expect(session.pivotTables.getFieldListReadModel()?.itemLabels)
+      .toMatchObject({ repeat: false, isEffective: false });
+    expect(
+      engine.getPivotTable(created.pivotTable.id)?.definition.repeatItemLabels,
+    ).toBe(false);
+
+    expect(session.pivotTables.dispatchCommand({
+      kind: "setPivotTableRepeatItemLabels",
+      pivotTableId: created.pivotTable.id,
+      repeat: "sometimes",
+    })).toEqual({ ok: false, code: "invalidCommand" });
+  });
+
   it("controls automatic field subtotals through durable undoable commands", () => {
     [
       ["Region", "City", "Sales"],

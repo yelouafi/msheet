@@ -2156,6 +2156,7 @@ test("switches PivotTable report layouts in a real browser", async () => {
     const rows = [
       ["Region", "City", "Sales"],
       ["East", "Boston", "20"],
+      ["East", "Cambridge", "10"],
       ["West", "Miami", "30"],
     ];
     for (let row = 0; row < rows.length; row += 1) {
@@ -2163,7 +2164,7 @@ test("switches PivotTable report layouts in a real browser", async () => {
         await setCellInputFromStore(view, row, col, rows[row]![col]!);
       }
     }
-    await setSelection(view, 0, 0, 2, 2);
+    await setSelection(view, 0, 0, 3, 2);
     await clickButtonByLabel(view, "Insert PivotTable");
     await waitForExpression(
       view,
@@ -2221,7 +2222,7 @@ test("switches PivotTable report layouts in a real browser", async () => {
         });
       })()`,
       JSON.stringify({
-        end: { row: 5, col: 1 },
+        end: { row: 6, col: 1 },
         layout: "compact",
         mode: "compact",
         header: "Row Labels",
@@ -2266,7 +2267,7 @@ test("switches PivotTable report layouts in a real browser", async () => {
         });
       })()`,
       JSON.stringify({
-        end: { row: 5, col: 2 },
+        end: { row: 6, col: 2 },
         layout: "outline",
         group: "East",
         child: "Boston",
@@ -2303,12 +2304,72 @@ test("switches PivotTable report layouts in a real browser", async () => {
         });
       })()`,
       JSON.stringify({
-        end: { row: 3, col: 2 },
+        end: { row: 4, col: 2 },
         layout: "tabular",
         member: "Boston",
         value: 20,
       }),
     );
+
+    await setSelectValueByTestId(
+      view,
+      "pivot-repeat-item-labels-mode",
+      "doNotRepeat",
+    );
+    await waitForExpression(
+      view,
+      `(async () => {
+        const runtime = await import('/src/store/spreadsheet-runtime.ts');
+        const engine = runtime.getSpreadsheetRuntime().engine;
+        const pivotTable = Object.values(engine.getPivotTables())[0];
+        const select = document.querySelector(
+          '[data-testid="pivot-repeat-item-labels-mode"]',
+        );
+        const plain = (value) => value && typeof value === 'object'
+          && 'value' in value
+          ? Number(value.value)
+          : value ?? null;
+        const valueCell = pivotTable
+          ? engine.getPivotTableResultState(pivotTable.id)?.layout.cells.find(
+              (cell) => cell.offset.row === 2 && cell.offset.col === 2,
+            )
+          : null;
+        return JSON.stringify({
+          end: pivotTable
+            ? engine.getPivotTableResultState(pivotTable.id)?.region.range.end
+              ?? null
+            : null,
+          repeat: pivotTable?.definition.repeatItemLabels ?? null,
+          mode: select instanceof HTMLSelectElement ? select.value : '',
+          firstParent: pivotTable
+            ? plain(engine.getCellData(pivotTable.sheetId, 1, 0)?.value)
+            : null,
+          repeatedParent: pivotTable
+            ? plain(engine.getCellData(pivotTable.sheetId, 2, 0)?.value)
+            : null,
+          child: pivotTable
+            ? plain(engine.getCellData(pivotTable.sheetId, 2, 1)?.value)
+            : null,
+          value: pivotTable
+            ? plain(engine.getCellData(pivotTable.sheetId, 2, 2)?.value)
+            : null,
+          coordinates: valueCell?.coordinates?.row.map(
+            (member) => member.value,
+          ) ?? null,
+        });
+      })()`,
+      JSON.stringify({
+        end: { row: 4, col: 2 },
+        repeat: false,
+        mode: "doNotRepeat",
+        firstParent: "East",
+        repeatedParent: null,
+        child: "Cambridge",
+        value: 10,
+        coordinates: ["East", "Cambridge"],
+      }),
+    );
+    await captureFailure(view, "pivot-repeat-item-labels");
   } catch (error) {
     const screenshotPath = await captureFailure(
       view,

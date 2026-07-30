@@ -21,6 +21,7 @@ import type {
 import {
   DEFAULT_PIVOT_GRAND_TOTAL_MODE,
   DEFAULT_PIVOT_REPORT_LAYOUT,
+  DEFAULT_PIVOT_REPEAT_ITEM_LABELS,
 } from "./types";
 import { clonePivotCellValue } from "./value";
 
@@ -94,6 +95,8 @@ export function computePivotTabularLayout(
     ?? DEFAULT_PIVOT_GRAND_TOTAL_MODE;
   const reportLayout: PivotReportLayout = input.definition.reportLayout
     ?? DEFAULT_PIVOT_REPORT_LAYOUT;
+  const repeatItemLabels = input.definition.repeatItemLabels
+    ?? DEFAULT_PIVOT_REPEAT_ITEM_LABELS;
   const showRowGrandTotals = grandTotalMode === "rowsAndColumns"
     || grandTotalMode === "rowsOnly";
   const showColumnGrandTotals = grandTotalMode === "rowsAndColumns"
@@ -276,6 +279,14 @@ export function computePivotTabularLayout(
       bodyRow.path.forEach((member, fieldIndex) => {
         const isSubtotalLabel = bodyRow.isSubtotal
           && fieldIndex === bodyRow.path.length - 1;
+        const previousBodyRow = bodyRows[bodyRowIndex - 1];
+        const isRepeatedAncestorLabel = (
+          !repeatItemLabels
+          && !bodyRow.isSubtotal
+          && fieldIndex < bodyRow.path.length - 1
+          && previousBodyRow?.path[fieldIndex]?.memberId === member.memberId
+        );
+        if (isRepeatedAncestorLabel) return;
         setLayoutCell(cells, width, {
           offset: { row, col: fieldIndex },
           value: isSubtotalLabel

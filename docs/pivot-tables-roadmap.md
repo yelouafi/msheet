@@ -691,6 +691,15 @@ Implemented in Slice 3F.1 on 2026-07-30:
 - Added a session-owned report-layout read model and undoable command with validation, no-op suppression, persistence, placement checks, and a localized field-panel selector.
 - Added focused aggregation validation, layout, persistence, session, renderer, DOM, production-build, Bun.WebView interaction, and visual coverage for all three modes and legacy defaults.
 
+Implemented in Slice 3F.2 on 2026-07-30:
+
+- Added a durable Repeat All Item Labels / Do Not Repeat Item Labels setting, with legacy definitions retaining the historical repeated-label behavior.
+- Suppressed only duplicate tabular ancestor cells when repetition is disabled, leaving leaf labels, subtotal labels, aggregate values, formula-visible values, and semantic coordinates unchanged.
+- Preserved the preference while switching layouts and exposed it as effective only in Tabular Form; Compact and Outline projections remain unchanged.
+- Added a session-owned item-label read model and undoable command with validation, no-op suppression, persistence, and atomic placement checks.
+- Grouped the localized Item labels selector with the Report layout control in the PivotTable field panel.
+- Added focused layout, aggregation validation, persistence, session, DOM, Bun.WebView interaction, and visual coverage for repeated and suppressed labels, legacy defaults, history, and cross-layout behavior.
+
 Item-selection filters, report-filter placement, search, select-all behavior, and direct grid filter invocation were completed in Milestone 2 Slices 2C, 2I, 2J, and 2K; Milestone 3 carries those deliverables forward rather than reimplementing them.
 
 Add the filtering, sorting, totals, and layout controls needed for ordinary PivotTable work.

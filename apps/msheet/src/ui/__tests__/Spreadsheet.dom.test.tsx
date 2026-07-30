@@ -2155,6 +2155,107 @@ describe("Spreadsheet DOM interactions", () => {
     });
   });
 
+  it("controls repeated PivotTable item labels from the field panel", async () => {
+    const user = userEvent.setup();
+    resetSpreadsheetStore({
+      persistence: null,
+      rows: 20,
+      cols: 10,
+      displayLanguage: "en",
+    });
+    mockGridLayout();
+    const { container } = render(<Spreadsheet />);
+    let pivotTableId = "";
+    let destinationSheetId = "";
+
+    act(() => {
+      [
+        ["Region", "City", "Sales"],
+        ["East", "Boston", "20"],
+        ["East", "Cambridge", "10"],
+        ["West", "Miami", "30"],
+      ].forEach((row, rowIndex) => {
+        row.forEach((value, colIndex) => {
+          setCellInput(rowIndex, colIndex, value);
+        });
+      });
+      setSelection({ row: 0, col: 0 }, { row: 3, col: 2 });
+      const created = getSpreadsheetSessionRuntimeBinding()
+        .session.pivotTables.createFromSelection();
+      if (!created.ok) throw new Error("Expected PivotTable creation");
+      pivotTableId = created.pivotTable.id;
+      destinationSheetId = created.pivotTable.sheetId;
+    });
+
+    const fieldList = await within(container).findByRole("complementary", {
+      name: "PivotTable fields",
+    });
+    const itemLabels = within(fieldList).getByRole("combobox", {
+      name: "Item labels",
+    }) as HTMLSelectElement;
+    const reportLayout = within(fieldList).getByRole("combobox", {
+      name: "Report layout",
+    }) as HTMLSelectElement;
+    expect(itemLabels.value).toBe("repeat");
+    expect(itemLabels.disabled).toBe(false);
+    expect(
+      unwrapCellValue(getCellData(destinationSheetId, 2, 0)?.value ?? null),
+    ).toBe("East");
+
+    await user.selectOptions(itemLabels, "doNotRepeat");
+    await waitFor(() => {
+      expect(
+        getSpreadsheetRuntime()
+          .engine.getPivotTable(pivotTableId)
+          ?.definition.repeatItemLabels,
+      ).toBe(false);
+      expect(
+        unwrapCellValue(getCellData(destinationSheetId, 2, 0)?.value ?? null),
+      ).toBeNull();
+      expect(
+        unwrapCellValue(getCellData(destinationSheetId, 2, 1)?.value ?? null),
+      ).toBe("Cambridge");
+      expect(
+        unwrapCellValue(getCellData(destinationSheetId, 2, 2)?.value ?? null),
+      ).toBe(10);
+      expect(itemLabels.value).toBe("doNotRepeat");
+    });
+
+    act(() => undo());
+    await waitFor(() => {
+      expect(itemLabels.value).toBe("repeat");
+      expect(
+        unwrapCellValue(getCellData(destinationSheetId, 2, 0)?.value ?? null),
+      ).toBe("East");
+    });
+    act(() => redo());
+    await waitFor(() => {
+      expect(itemLabels.value).toBe("doNotRepeat");
+      expect(
+        unwrapCellValue(getCellData(destinationSheetId, 2, 0)?.value ?? null),
+      ).toBeNull();
+    });
+
+    await user.selectOptions(reportLayout, "compact");
+    await waitFor(() => {
+      expect(itemLabels.disabled).toBe(true);
+      expect(itemLabels.value).toBe("doNotRepeat");
+      expect(
+        getSpreadsheetRuntime()
+          .engine.getPivotTable(pivotTableId)
+          ?.definition.repeatItemLabels,
+      ).toBe(false);
+    });
+
+    await user.selectOptions(reportLayout, "tabular");
+    await waitFor(() => {
+      expect(itemLabels.disabled).toBe(false);
+      expect(
+        unwrapCellValue(getCellData(destinationSheetId, 2, 0)?.value ?? null),
+      ).toBeNull();
+    });
+  });
+
   it("controls automatic field subtotals from the field panel with undo and redo", async () => {
     const user = userEvent.setup();
     resetSpreadsheetStore({

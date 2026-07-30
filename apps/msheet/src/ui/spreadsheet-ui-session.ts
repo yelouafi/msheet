@@ -244,6 +244,8 @@ export type {
   SpreadsheetPivotTableReportLayoutOption,
   SpreadsheetPivotTableReportLayoutReadModel,
   SpreadsheetPivotTableInsertReadModel,
+  SpreadsheetPivotTableItemLabelOption,
+  SpreadsheetPivotTableItemLabelsReadModel,
   SpreadsheetPivotTableValueFilterMeasureReadModel,
   SpreadsheetPivotTableValueFilterReadModel,
   SpreadsheetChartSourceHighlightRange,

@@ -80,6 +80,7 @@ export function isPivotSubtotalMode(
 export type PivotReportLayout = "compact" | "outline" | "tabular";
 
 export const DEFAULT_PIVOT_REPORT_LAYOUT: PivotReportLayout = "tabular";
+export const DEFAULT_PIVOT_REPEAT_ITEM_LABELS = true;
 
 export function isPivotReportLayout(
   value: unknown,
@@ -201,6 +202,11 @@ export interface PivotDefinition {
    * Missing values retain the historical tabular projection.
    */
   reportLayout?: PivotReportLayout;
+  /**
+   * Optional only for backwards compatibility with persisted PivotTables.
+   * Missing values retain the historical repeated tabular item labels.
+   */
+  repeatItemLabels?: boolean;
   /**
    * Optional only for backwards compatibility with persisted pre-sorting
    * PivotTable definitions. Cloned and newly-authored definitions normalize

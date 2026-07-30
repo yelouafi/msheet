@@ -1485,6 +1485,96 @@ describe("durable PivotTable lifecycle", () => {
     expect(legacyRestored.getCellData(sheetId, 7, 1)?.value).toBe("Boston");
   });
 
+  it("persists repeated item labels and defaults legacy definitions to repeat", () => {
+    let persistedState: PersistedState | null = null;
+    const persistence = {
+      load: (): PersistedState | null => (
+        persistedState
+          ? JSON.parse(JSON.stringify(persistedState)) as PersistedState
+          : null
+      ),
+      save: (state: PersistedState): void => {
+        persistedState = JSON.parse(JSON.stringify(state)) as PersistedState;
+      },
+    };
+    const engine = createWorkbook(persistence);
+    const sheetId = firstSheetId(engine);
+    [
+      ["Region", "City", "Sales"],
+      ["East", "Boston", "20"],
+      ["East", "Cambridge", "10"],
+      ["West", "Miami", "30"],
+    ].forEach((row, rowIndex) => {
+      row.forEach((value, colIndex) => {
+        engine.setCellInput(sheetId, rowIndex, colIndex, value);
+      });
+    });
+    const itemLabelSourceId = "item-label-source";
+    engine.addPivotSource(createPivotRangeSource({
+      id: itemLabelSourceId,
+      sheetId,
+      range: {
+        start: { row: 0, col: 0 },
+        end: { row: 3, col: 2 },
+      },
+    }));
+    const created = engine.createPivotTable({
+      name: "Unrepeated Labels",
+      sourceId: itemLabelSourceId,
+      sheetId,
+      anchor: { row: 6, col: 0 },
+      definition: {
+        rowFieldIds: [
+          `${itemLabelSourceId}:field:1`,
+          `${itemLabelSourceId}:field:2`,
+        ],
+        columnFieldIds: [],
+        filters: [],
+        measures: [{
+          id: "item-label-sales",
+          sourceFieldId: `${itemLabelSourceId}:field:3`,
+          caption: "Sum of Sales",
+          summarizeBy: "sum",
+        }],
+        reportLayout: "tabular",
+        repeatItemLabels: false,
+      },
+    });
+    if (!created.ok) throw new Error("Expected PivotTable creation to succeed");
+
+    expect(persistence.load()?.pivotTables?.[created.pivotTable.id]?.definition)
+      .toMatchObject({
+        reportLayout: "tabular",
+        repeatItemLabels: false,
+      });
+    expect(created.resultState.layout).toMatchObject({ width: 3, height: 5 });
+    expect(engine.getCellData(sheetId, 7, 0)?.value).toBe("East");
+    expect(engine.getCellData(sheetId, 8, 0)?.value).toBeNull();
+    expect(engine.getCellData(sheetId, 8, 1)?.value).toBe("Cambridge");
+    expect(numericValue(engine.getCellData(sheetId, 8, 2)?.value)).toBe(10);
+
+    const restored = createWorkbook(persistence);
+    expect(
+      restored.getPivotTable("Unrepeated Labels")?.definition.repeatItemLabels,
+    ).toBe(false);
+    expect(restored.getCellData(sheetId, 8, 0)?.value).toBeNull();
+    expect(restored.getCellData(sheetId, 8, 1)?.value).toBe("Cambridge");
+
+    const legacyState = persistence.load();
+    const legacyPivot = legacyState?.pivotTables?.[created.pivotTable.id];
+    if (!legacyState || !legacyPivot) {
+      throw new Error("Expected persisted PivotTable state");
+    }
+    delete legacyPivot.definition.repeatItemLabels;
+    persistedState = legacyState;
+
+    const legacyRestored = createWorkbook(persistence);
+    expect(legacyRestored.getPivotTable("Unrepeated Labels")?.definition)
+      .not.toHaveProperty("repeatItemLabels");
+    expect(legacyRestored.getCellData(sheetId, 8, 0)?.value).toBe("East");
+    expect(legacyRestored.getCellData(sheetId, 8, 1)?.value).toBe("Cambridge");
+  });
+
   it("persists label filters and reapplies them while rebuilding results", () => {
     let persistedState: PersistedState | null = null;
     const persistence = {

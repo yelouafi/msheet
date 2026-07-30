@@ -58,6 +58,7 @@ export {
 export {
   DEFAULT_PIVOT_GRAND_TOTAL_MODE,
   DEFAULT_PIVOT_REPORT_LAYOUT,
+  DEFAULT_PIVOT_REPEAT_ITEM_LABELS,
   PivotComputationError,
   isPivotGrandTotalMode,
   isPivotReportLayout,

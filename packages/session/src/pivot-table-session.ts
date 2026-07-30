@@ -21,6 +21,7 @@ import {
   createPivotTableSource,
   DEFAULT_PIVOT_GRAND_TOTAL_MODE,
   DEFAULT_PIVOT_REPORT_LAYOUT,
+  DEFAULT_PIVOT_REPEAT_ITEM_LABELS,
   isPivotGrandTotalMode,
   isPivotReportLayout,
   isPivotSubtotalMode,
@@ -300,6 +301,20 @@ export interface SpreadsheetPivotTableReportLayoutReadModel {
   options: readonly SpreadsheetPivotTableReportLayoutOption[];
 }
 
+export interface SpreadsheetPivotTableItemLabelOption {
+  repeat: boolean;
+  command: Extract<
+    SpreadsheetPivotTableCommand,
+    { kind: "setPivotTableRepeatItemLabels" }
+  >;
+}
+
+export interface SpreadsheetPivotTableItemLabelsReadModel {
+  repeat: boolean;
+  isEffective: boolean;
+  options: readonly SpreadsheetPivotTableItemLabelOption[];
+}
+
 export interface SpreadsheetPivotTableFieldListReadModel {
   pivotTableId: string;
   name: string;
@@ -323,6 +338,7 @@ export interface SpreadsheetPivotTableFieldListReadModel {
   destinationSheets: readonly SpreadsheetPivotTableDestinationSheetReadModel[];
   fields: readonly SpreadsheetPivotTableFieldReadModel[];
   grandTotals: SpreadsheetPivotTableGrandTotalsReadModel;
+  itemLabels: SpreadsheetPivotTableItemLabelsReadModel;
   reportLayout: SpreadsheetPivotTableReportLayoutReadModel;
   areas: {
     filters: readonly SpreadsheetPivotTableFieldAreaItemReadModel[];
@@ -365,6 +381,11 @@ export type SpreadsheetPivotTableCommand =
       kind: "setPivotTableReportLayout";
       pivotTableId: string;
       layout: PivotReportLayout;
+    }
+  | {
+      kind: "setPivotTableRepeatItemLabels";
+      pivotTableId: string;
+      repeat: boolean;
     };
 
 export type SpreadsheetPivotTableCommandErrorCode =
@@ -882,6 +903,41 @@ export class PivotTableSessionFacet implements SpreadsheetPivotTableSessionApi {
       );
     }
 
+    if (command.kind === "setPivotTableRepeatItemLabels") {
+      const currentValue = pivotTable.definition.repeatItemLabels
+        ?? DEFAULT_PIVOT_REPEAT_ITEM_LABELS;
+      if (currentValue === command.repeat) {
+        return {
+          ok: true,
+          changed: false,
+          pivotTableId: pivotTable.id,
+        };
+      }
+      return this.context.withDocumentHistoryResult(
+        (): SpreadsheetPivotTableCommandResult => {
+          const updated = this.context.engine.updatePivotTableDefinition(
+            pivotTable.id,
+            {
+              ...pivotTable.definition,
+              repeatItemLabels: command.repeat,
+            },
+          );
+          return updated.ok
+            ? {
+                ok: true,
+                changed: true,
+                pivotTableId: pivotTable.id,
+              }
+            : {
+                ok: false,
+                code: "updateFailed",
+                error: updated.error,
+              };
+        },
+        (result) => result.ok && result.changed,
+      );
+    }
+
     if (command.kind === "refreshPivotTable") {
       const refreshed = this.context.engine.refreshPivotTable(pivotTable.id);
       return refreshed.ok
@@ -1265,6 +1321,21 @@ export class PivotTableSessionFacet implements SpreadsheetPivotTableSessionApi {
           },
         })),
       },
+      itemLabels: {
+        repeat: definition.repeatItemLabels
+          ?? DEFAULT_PIVOT_REPEAT_ITEM_LABELS,
+        isEffective: (
+          definition.reportLayout ?? DEFAULT_PIVOT_REPORT_LAYOUT
+        ) === "tabular",
+        options: [true, false].map((repeat) => ({
+          repeat,
+          command: {
+            kind: "setPivotTableRepeatItemLabels",
+            pivotTableId: pivotTable.id,
+            repeat,
+          },
+        })),
+      },
       areas: {
         filters: getPivotItemFilters(definition).map((filter, index, filters) =>
           fieldItem(
@@ -1444,6 +1515,10 @@ export function isSpreadsheetPivotTableCommand(
         candidate.kind === "setPivotTableReportLayout"
         && isPivotReportLayout(candidate.layout)
       )
+      || (
+        candidate.kind === "setPivotTableRepeatItemLabels"
+        && typeof candidate.repeat === "boolean"
+      )
     );
 }
 
@@ -1547,6 +1622,7 @@ interface MutablePivotDefinition {
   grandTotalMode?: PivotGrandTotalMode;
   measures: PivotMeasure[];
   reportLayout?: PivotReportLayout;
+  repeatItemLabels?: boolean;
   sort: PivotSortRule[];
   subtotals: PivotSubtotalRule[];
 }
@@ -2194,6 +2270,9 @@ function createMutablePivotDefinition(
     ...(definition.reportLayout
       ? { reportLayout: definition.reportLayout }
       : {}),
+    ...(definition.repeatItemLabels !== undefined
+      ? { repeatItemLabels: definition.repeatItemLabels }
+      : {}),
     measures: definition.measures.map((measure) => ({ ...measure })),
     sort: (definition.sort ?? []).map((rule) => ({
       ...rule,
@@ -2795,6 +2874,7 @@ function createInitialDefinition(
     filters: [],
     grandTotalMode: DEFAULT_PIVOT_GRAND_TOTAL_MODE,
     reportLayout: DEFAULT_PIVOT_REPORT_LAYOUT,
+    repeatItemLabels: DEFAULT_PIVOT_REPEAT_ITEM_LABELS,
     sort: [],
     subtotals: [],
     measures: valueFields.map((field, index) => {

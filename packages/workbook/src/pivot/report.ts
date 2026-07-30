@@ -227,6 +227,9 @@ export function clonePivotDefinition(
     ...(definition.reportLayout
       ? { reportLayout: definition.reportLayout }
       : {}),
+    ...(definition.repeatItemLabels !== undefined
+      ? { repeatItemLabels: definition.repeatItemLabels }
+      : {}),
     sort: (definition.sort ?? []).map((rule) => ({
       ...rule,
       by: { ...rule.by },

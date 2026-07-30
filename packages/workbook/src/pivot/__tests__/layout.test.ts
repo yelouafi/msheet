@@ -422,6 +422,79 @@ describe("pivot tabular layout", () => {
     }
   });
 
+  it("suppresses repeated tabular ancestors without changing semantic values", () => {
+    const definition: PivotDefinition = {
+      rowFieldIds: ["region", "product"],
+      columnFieldIds: [],
+      filters: [],
+      measures: [{
+        id: "sales-sum",
+        sourceFieldId: "sales",
+        caption: "Sum of Sales",
+        summarizeBy: "sum",
+      }],
+      reportLayout: "tabular",
+      subtotals: [{ fieldId: "region", mode: "automatic" }],
+    };
+    const result = computePivotResult({ fields, records, definition });
+    const repeated = computePivotTabularLayout({
+      fields,
+      definition: { ...definition, repeatItemLabels: true },
+      result,
+    });
+    const notRepeated = computePivotTabularLayout({
+      fields,
+      definition: { ...definition, repeatItemLabels: false },
+      result,
+    });
+
+    expect(computePivotTabularLayout({ fields, definition, result }))
+      .toEqual(repeated);
+    expect(cell(repeated, 2, 0)).toMatchObject({
+      role: "rowMember",
+      value: "North",
+    });
+    expect(cell(notRepeated, 1, 0)).toMatchObject({
+      role: "rowMember",
+      value: "North",
+    });
+    expect(cell(notRepeated, 2, 0)).toMatchObject({
+      role: "blank",
+      value: null,
+    });
+    expect(cell(notRepeated, 2, 1)).toMatchObject({
+      role: "rowMember",
+      value: "B",
+    });
+    expect(cell(notRepeated, 3, 0)).toMatchObject({
+      role: "subtotalLabel",
+      value: "North Total",
+    });
+    expect(plainValue(cell(notRepeated, 2, 2)?.value)).toBe(20);
+    expect(cell(notRepeated, 2, 2)?.coordinates)
+      .toEqual(cell(repeated, 2, 2)?.coordinates);
+
+    for (const reportLayout of ["compact", "outline"] as const) {
+      expect(computePivotTabularLayout({
+        fields,
+        definition: {
+          ...definition,
+          reportLayout,
+          repeatItemLabels: false,
+        },
+        result,
+      })).toEqual(computePivotTabularLayout({
+        fields,
+        definition: {
+          ...definition,
+          reportLayout,
+          repeatItemLabels: true,
+        },
+        result,
+      }));
+    }
+  });
+
   it("uses one label column and one row for a no-axis report", () => {
     const definition: PivotDefinition = {
       rowFieldIds: [],

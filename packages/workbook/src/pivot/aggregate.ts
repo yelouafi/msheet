@@ -545,6 +545,16 @@ function validateDefinition(
     );
   }
 
+  if (
+    definition.repeatItemLabels !== undefined
+    && typeof definition.repeatItemLabels !== "boolean"
+  ) {
+    throw new PivotComputationError(
+      "invalidDefinition",
+      "Pivot repeat-item-labels setting must be a boolean.",
+    );
+  }
+
   const axisFieldIdSet = new Set([
     ...definition.rowFieldIds,
     ...definition.columnFieldIds,

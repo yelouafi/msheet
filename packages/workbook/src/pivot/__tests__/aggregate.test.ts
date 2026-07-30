@@ -1724,6 +1724,17 @@ describe("pivot aggregation kernel", () => {
       records: [],
       definition: {
         ...definition,
+        repeatItemLabels: "sometimes" as unknown as boolean,
+      },
+    })).toThrowError(expect.objectContaining({
+      code: "invalidDefinition",
+    }));
+
+    expect(() => computePivotResult({
+      fields,
+      records: [],
+      definition: {
+        ...definition,
         subtotals: [{ fieldId: "sales", mode: "automatic" }],
       },
     })).toThrowError(expect.objectContaining({

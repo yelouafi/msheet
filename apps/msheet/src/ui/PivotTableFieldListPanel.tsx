@@ -397,6 +397,7 @@ export function PivotTableFieldListPanel() {
           </div>
         </div>
         <PivotTableReportLayoutControl
+          itemLabels={viewModel.itemLabels}
           reportLayout={viewModel.reportLayout}
           onCommand={dispatchPivotTableCommand}
         />

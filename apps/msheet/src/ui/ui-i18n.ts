@@ -152,6 +152,9 @@ export type UiMessageKey =
   | "pivotTable.reportLayout.compact"
   | "pivotTable.reportLayout.outline"
   | "pivotTable.reportLayout.tabular"
+  | "pivotTable.itemLabels"
+  | "pivotTable.itemLabels.repeat"
+  | "pivotTable.itemLabels.doNotRepeat"
   | "pivotTable.subtotalsFor"
   | "pivotTable.subtotal.none"
   | "pivotTable.subtotal.automatic"
@@ -1051,6 +1054,9 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "pivotTable.reportLayout.compact": "Show in Compact Form",
     "pivotTable.reportLayout.outline": "Show in Outline Form",
     "pivotTable.reportLayout.tabular": "Show in Tabular Form",
+    "pivotTable.itemLabels": "Item labels",
+    "pivotTable.itemLabels.repeat": "Repeat All Item Labels",
+    "pivotTable.itemLabels.doNotRepeat": "Do Not Repeat Item Labels",
     "pivotTable.subtotalsFor": "Subtotals for {{label}}",
     "pivotTable.subtotal.none": "No subtotals",
     "pivotTable.subtotal.automatic": "Automatic subtotals",
@@ -1947,6 +1953,9 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "pivotTable.reportLayout.compact": "Afficher sous forme compacte",
     "pivotTable.reportLayout.outline": "Afficher sous forme hiérarchique",
     "pivotTable.reportLayout.tabular": "Afficher sous forme tabulaire",
+    "pivotTable.itemLabels": "Étiquettes d’éléments",
+    "pivotTable.itemLabels.repeat": "Répéter toutes les étiquettes d’éléments",
+    "pivotTable.itemLabels.doNotRepeat": "Ne pas répéter les étiquettes d’éléments",
     "pivotTable.subtotalsFor": "Sous-totaux pour {{label}}",
     "pivotTable.subtotal.none": "Aucun sous-total",
     "pivotTable.subtotal.automatic": "Sous-totaux automatiques",
