@@ -1,5 +1,21 @@
 export { computePivotResult } from "./aggregate";
 export {
+  createPivotComputationJob,
+  evaluatePivotComputationBudget,
+  PIVOT_COMPUTATION_PERFORMANCE_BUDGET,
+  PIVOT_COMPUTATION_STAGE_IDS,
+  PivotComputationCanceledError,
+  runPivotComputationJob,
+  type CreatePivotComputationJobOptions,
+  type PivotComputationBudgetEvaluation,
+  type PivotComputationJob,
+  type PivotComputationJobMetrics,
+  type PivotComputationJobSnapshot,
+  type PivotComputationJobStatus,
+  type PivotComputationStageId,
+  type PivotComputationStageTiming,
+} from "./computation-job";
+export {
   createPersistedPivotDefinition,
   normalizePivotDefinition,
   PIVOT_DEFINITION_SCHEMA_VERSION,

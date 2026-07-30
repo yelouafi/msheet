@@ -3,8 +3,13 @@ import { numberBackend } from "@msheet/core/numeric";
 import type { Worksheet } from "@msheet/core/types";
 import { bench, describe } from "vitest";
 import {
+  createPivotComputationJob,
   createPivotRangeSource,
+  evaluatePivotComputationBudget,
+  PIVOT_COMPUTATION_PERFORMANCE_BUDGET,
+  runPivotComputationJob,
   SpreadsheetEngine,
+  type ComputePivotResultInput,
   type PivotDefinition,
   type PivotGeneratedRegion,
   type PivotRefreshError,
@@ -36,6 +41,7 @@ interface PivotScaleFixture {
 }
 
 interface PivotNestedAxesFixture extends PivotScaleFixture {
+  computationInput: ComputePivotResultInput;
   sourceRowCount: number;
   visibleRowLeafCount: number;
   visibleColumnLeafCount: number;
@@ -267,6 +273,7 @@ function createPivotNestedAxesFixture(): PivotNestedAxesFixture {
   if (!engine.addPivotSource(source)) {
     throw new Error("Failed to add nested-axis PivotTable benchmark source.");
   }
+  const resolvedSource = engine.resolvePivotSource(source);
 
   const definition: PivotDefinition = {
     rowFieldIds: [fieldId(0), fieldId(1)],
@@ -393,6 +400,12 @@ function createPivotNestedAxesFixture(): PivotNestedAxesFixture {
   }
 
   return {
+    computationInput: {
+      fields: resolvedSource.fields,
+      records: resolvedSource.records,
+      definition: collapsed.pivotTable.definition,
+      numericBackend: numberBackend,
+    },
     engine,
     pivotTableId: collapsed.pivotTable.id,
     sourceRowCount,
@@ -641,6 +654,35 @@ describe("PivotTable refresh scale", () => {
       "2-level axes x 3 measures with collapsed groups",
     ].join(", "),
     pivotScaleFixtures.nestedAxes,
+  );
+});
+
+describe("PivotTable computation-job budget", () => {
+  const fixture = pivotScaleFixtures.nestedAxes;
+  const totalBudgetMs =
+    PIVOT_COMPUTATION_PERFORMANCE_BUDGET.nestedAxesTotalDurationMs;
+
+  bench(
+    [
+      `${fixture.sourceRowCount.toLocaleString("en-US")} rows`,
+      "base aggregation + value-calculation job",
+      `total budget <= ${totalBudgetMs} ms`,
+    ].join(", "),
+    () => {
+      const job = createPivotComputationJob(fixture.computationInput);
+      const result = runPivotComputationJob(job);
+      const evaluation = evaluatePivotComputationBudget(
+        job.getSnapshot().metrics,
+        totalBudgetMs,
+      );
+      if (evaluation.totalOverBudget) {
+        throw new Error(
+          `Pivot computation-job budget exceeded ${totalBudgetMs} ms.`,
+        );
+      }
+      sink += result.cells.length;
+    },
+    BENCH_OPTIONS,
   );
 });
 

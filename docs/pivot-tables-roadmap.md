@@ -799,12 +799,23 @@ Add Excel's second calculation layer and commonly used grouping workflows.
 
 Implemented in Slice 4A on 2026-07-30:
 
-- Added durable date grouping for Year, Quarter, Month, Day, and supported calendar combinations on row and column fields, while legacy definitions remain ungrouped.
+- Added durable date grouping for Year, Quarter, Month, Day, and supported calendar combinations on row and column fields, while definitions without grouping remain ungrouped.
 - Materialized stable derived calendar fields and records inside the workbook orchestration layer before aggregation, preserving the original source schema and definition identities for refresh, persistence, and session commands.
 - Applied chronological calendar ordering by default, localized month member labels, ISO standalone day labels, and explicit-sort precedence.
 - Added a session-owned grouping read model and undoable field command with validation, no-op suppression, persistence, refresh stability, stale axis-feature cleanup, collapse reset, and automatic pruning when the source field leaves both axes.
 - Added a localized per-date-field grouping selector to the PivotTable field panel and kept derived grid headers free of commands that target non-durable field identities.
-- Added focused materialization, aggregation, layout, cloning, persistence, refresh, legacy-default, session, DOM, production-build, and Bun.WebView visual coverage.
+- Added focused materialization, aggregation, layout, cloning, persistence, refresh, default-behavior, session, DOM, production-build, and Bun.WebView visual coverage.
+
+Implemented in Slice 4B on 2026-07-30:
+
+- Established a 50 ms cooperative host-task budget and a 650 ms total-throughput ceiling for the deterministic 11,520-row nested-axis computation fixture.
+- Added a host-neutral computation job with explicit progress snapshots, cancellation between stages, per-stage timing, budget evaluation, and no timer, promise, worker, DOM, or browser ownership.
+- Routed the existing synchronous `computePivotResult` facade—and therefore workbook and session PivotTable refresh paths—through that job boundary.
+- Split the former aggregation entry point into a small facade, a base-aggregation pipeline module, isolated definition validation, and an explicit post-aggregate value-calculation stage.
+- Represented base aggregation with a distinct internal result type so `Show Values As` can extend the value-calculation stage without becoming part of base aggregation.
+- Retained atomic workbook commits: jobs expose no partial semantic result, and cancellation before value projection leaves the previous report untouched.
+- Added a budget-enforced direct computation-job benchmark alongside the end-to-end refresh benchmark. On the implementation baseline, the direct job averaged about 224 ms and end-to-end nested refresh averaged about 403 ms.
+- Kept the synchronous facade as a transitional executor. Its base-aggregation stage still exceeds the 50 ms host-task budget on the complex fixture, making host scheduling or off-thread execution an explicit follow-up before heavier value transforms.
 
 Deliverables:
 
@@ -925,8 +936,9 @@ Performance work starts with the kernel rather than being deferred until the UI 
 - Version source snapshots and pivot results so unchanged inputs do not recompute accidentally.
 - Avoid materializing more combinations than the semantic result requires.
 - Measure both refresh time and retained memory.
-- Establish baseline fixtures at increasing sizes before setting user-facing performance budgets.
-- If synchronous computation becomes visibly blocking, add a host-neutral computation job contract before choosing a browser worker implementation.
+- Treat 50 ms as the maximum cooperative host task and 650 ms as the total-throughput regression ceiling for the deterministic 11,520-row nested-axis computation fixture.
+- Drive PivotTable computation through the host-neutral job contract before choosing a browser worker or another scheduling implementation.
+- Keep synchronous execution as a compatibility adapter only; it does not satisfy the 50 ms host-task budget for complex nested reports.
 - Commit a result only after the full next result and footprint are valid.
 
 ## Error Model
