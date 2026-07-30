@@ -911,6 +911,13 @@ Implemented in Slice 4D.8 on 2026-07-30:
 - Cached every rank in a semantic peer series after one numeric sort, keeping the Worker-side value-calculation stage sub-quadratic.
 - Reused the session-owned Base field read model and atomic settings command, with workbook, session, DOM, production-build, boundary, and Bun.WebView coverage.
 
+Implemented in Slice 4D.9 on 2026-07-30:
+
+- Added Rank Largest to Smallest on the same required Base field model, with no Base item control.
+- Reused the filtered semantic sibling series and parent-scoped row/column behavior from ascending rank while reversing only numeric rank order.
+- Preserved Excel-style competition ranks for ties, blank nonnumeric peers, blank totals outside the Base field, and one-sort-per-series caching.
+- Added workbook, session, DOM, production-build, boundary, and Worker-backed Bun.WebView coverage.
+
 Deliverables:
 
 - Date grouping by year, quarter, month, day, and supported combinations.

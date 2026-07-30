@@ -1386,6 +1386,107 @@ describe("PivotTable Show Values As calculations", () => {
     ))).toBe(3);
   });
 
+  it("ranks largest values with Excel-style competition ties", () => {
+    const rankMeasure = {
+      ...rawSalesMeasure,
+      id: "sales-rank-largest",
+      caption: "Rank Largest to Smallest",
+      valueCalculation: {
+        kind: "rankLargestToSmallest" as const,
+        baseFieldId: "region",
+      },
+    };
+    const records: readonly PivotRecord[] = [
+      { region: "East", sales: numeric(10) },
+      { region: "West", sales: numeric(30) },
+      { region: "North", sales: numeric(20) },
+      { region: "South", sales: numeric(20) },
+    ];
+    const result = computePivotResult({
+      fields,
+      records,
+      definition: {
+        rowFieldIds: ["region"],
+        columnFieldIds: [],
+        filters: [],
+        measures: [rankMeasure],
+        sort: [{
+          fieldId: "region",
+          direction: "ascending",
+          by: { kind: "value", measureId: rankMeasure.id },
+        }],
+      },
+    });
+
+    expect(approximateValue(findCell(
+      result,
+      rankMeasure.id,
+      ["East"],
+      [],
+    ))).toBe(4);
+    expect(approximateValue(findCell(
+      result,
+      rankMeasure.id,
+      ["North"],
+      [],
+    ))).toBe(2);
+    expect(approximateValue(findCell(
+      result,
+      rankMeasure.id,
+      ["South"],
+      [],
+    ))).toBe(2);
+    expect(approximateValue(findCell(
+      result,
+      rankMeasure.id,
+      ["West"],
+      [],
+    ))).toBe(1);
+    expect(findCell(
+      result,
+      rankMeasure.id,
+      [],
+      [],
+      "grandTotal",
+    )?.value).toBeNull();
+    expect(result.measures[0]).not.toHaveProperty("displayFormat");
+
+    const filtered = computePivotResult({
+      fields,
+      records,
+      definition: {
+        rowFieldIds: ["region"],
+        columnFieldIds: [],
+        filters: [{
+          id: "exclude-west",
+          kind: "axisItems",
+          fieldId: "region",
+          mode: "exclude",
+          items: ["West"],
+        }],
+        measures: [rankMeasure],
+      },
+    });
+    expect(approximateValue(findCell(
+      filtered,
+      rankMeasure.id,
+      ["East"],
+      [],
+    ))).toBe(3);
+    expect(approximateValue(findCell(
+      filtered,
+      rankMeasure.id,
+      ["North"],
+      [],
+    ))).toBe(1);
+    expect(approximateValue(findCell(
+      filtered,
+      rankMeasure.id,
+      ["South"],
+      [],
+    ))).toBe(1);
+  });
+
   it("restarts smallest ranks inside parents and ranks column peers", () => {
     const nestedFields: readonly PivotSourceField[] = [
       { id: "region", kind: "text", name: "Region" },
@@ -1579,6 +1680,24 @@ describe("PivotTable Show Values As calculations", () => {
           ...rawSalesMeasure,
           valueCalculation: {
             kind: "rankSmallestToLargest",
+            baseFieldId: "product",
+          },
+        }],
+      },
+    })).toThrowError(expect.objectContaining({
+      code: "invalidDefinition",
+    }));
+    expect(() => computePivotResult({
+      fields,
+      records: [],
+      definition: {
+        rowFieldIds: ["region"],
+        columnFieldIds: [],
+        filters: [],
+        measures: [{
+          ...rawSalesMeasure,
+          valueCalculation: {
+            kind: "rankLargestToSmallest",
             baseFieldId: "product",
           },
         }],

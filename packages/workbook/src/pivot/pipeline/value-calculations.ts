@@ -68,10 +68,13 @@ export function applyPivotValueCalculations({
       cell.coordinates.measureId,
     );
     if (!calculation) return cell;
-    if (calculation.kind === "rankSmallestToLargest") {
+    if (
+      calculation.kind === "rankSmallestToLargest"
+      || calculation.kind === "rankLargestToSmallest"
+    ) {
       return {
         ...cell,
-        value: calculateRankSmallestToLargest(
+        value: calculateRank(
           cell,
           calculation,
           definition.rowFieldIds,
@@ -141,11 +144,11 @@ export function applyPivotValueCalculations({
   };
 }
 
-function calculateRankSmallestToLargest(
+function calculateRank(
   cell: PivotResultCell,
   calculation: Extract<
     PivotBaseFieldValueCalculation,
-    { kind: "rankSmallestToLargest" }
+    { kind: "rankSmallestToLargest" | "rankLargestToSmallest" }
   >,
   rowFieldIds: readonly string[],
   columnFieldIds: readonly string[],
@@ -219,7 +222,9 @@ function calculateRankSmallestToLargest(
   }
 
   numericEntries.sort((left, right) => (
-    numericBackend.compare(left.value, right.value)
+    calculation.kind === "rankLargestToSmallest"
+      ? numericBackend.compare(right.value, left.value)
+      : numericBackend.compare(left.value, right.value)
   ));
   let previousValue: NumericValue | null = null;
   let previousRank = 0;

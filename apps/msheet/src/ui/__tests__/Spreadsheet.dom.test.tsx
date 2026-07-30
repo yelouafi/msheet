@@ -2392,6 +2392,9 @@ describe("Spreadsheet DOM interactions", () => {
     expect(within(showValuesAs).getByRole("option", {
       name: "Rank Smallest to Largest",
     })).toBeTruthy();
+    expect(within(showValuesAs).getByRole("option", {
+      name: "Rank Largest to Smallest",
+    })).toBeTruthy();
     await user.selectOptions(showValuesAs, "percentOfRowTotal");
     expect(
       within(settings).getByTestId(
@@ -2461,6 +2464,14 @@ describe("Spreadsheet DOM interactions", () => {
     ).toContain("Percent");
     await user.selectOptions(showValuesAs, "rankSmallestToLargest");
     expect(showValuesAs.value).toBe("rankSmallestToLargest");
+    expect(within(settings).getByRole("combobox", {
+      name: "Base field",
+    })).toBeTruthy();
+    expect(within(settings).queryByRole("combobox", {
+      name: "Base item",
+    })).toBeNull();
+    await user.selectOptions(showValuesAs, "rankLargestToSmallest");
+    expect(showValuesAs.value).toBe("rankLargestToSmallest");
     expect(within(settings).getByRole("combobox", {
       name: "Base field",
     })).toBeTruthy();

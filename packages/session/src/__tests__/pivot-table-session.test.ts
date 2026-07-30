@@ -3807,14 +3807,47 @@ describe("PivotTableSessionFacet", () => {
       },
     });
 
+    const rankSmallestMeasure = session.pivotTables
+      .getFieldListReadModel()!
+      .areas.values.find((item) => item.id === duplicateSales.id)!;
+    expect(session.pivotTables.dispatchFieldCommand({
+      ...rankSmallestMeasure.settingsCommand!,
+      caption: "Rank Largest to Smallest",
+      displayFormat: undefined,
+      valueCalculation: {
+        kind: "rankLargestToSmallest",
+        baseFieldId: region.fieldId,
+      },
+    })).toMatchObject({ ok: true, changed: true });
+    expect(cellValue(engine, created.pivotTable.sheetId, 1, 3)).toBe(2);
+    expect(cellValue(engine, created.pivotTable.sheetId, 2, 3)).toBe(1);
+    expect(cellValue(engine, created.pivotTable.sheetId, 3, 3)).toBeNull();
+    expect(
+      session.pivotTables
+        .getFieldListReadModel()!
+        .areas.values.find((item) => item.id === duplicateSales.id),
+    ).toMatchObject({
+      valueCalculation: {
+        value: {
+          kind: "rankLargestToSmallest",
+          baseFieldId: region.fieldId,
+        },
+        selectedBaseItemKey: "previous",
+      },
+      settingsCommand: {
+        valueCalculation: {
+          kind: "rankLargestToSmallest",
+          baseFieldId: region.fieldId,
+        },
+      },
+    });
+
     session.undo();
-    expect(cellValue(engine, created.pivotTable.sheetId, 1, 3))
-      .toBeCloseTo(0.4);
-    expect(cellValue(engine, created.pivotTable.sheetId, 2, 3))
-      .toBeCloseTo(1);
-    session.redo();
     expect(cellValue(engine, created.pivotTable.sheetId, 1, 3)).toBe(1);
     expect(cellValue(engine, created.pivotTable.sheetId, 2, 3)).toBe(2);
+    session.redo();
+    expect(cellValue(engine, created.pivotTable.sheetId, 1, 3)).toBe(2);
+    expect(cellValue(engine, created.pivotTable.sheetId, 2, 3)).toBe(1);
   });
 
   it("keeps formula-backed dates out of Values and formats their filters semantically", () => {

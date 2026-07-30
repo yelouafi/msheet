@@ -45,13 +45,15 @@ function isBaseFieldValueCalculation(
       | "percentDifferenceFrom"
       | "runningTotal"
       | "percentRunningTotal"
-      | "rankSmallestToLargest";
+      | "rankSmallestToLargest"
+      | "rankLargestToSmallest";
   }
 > {
   return isBaseItemValueCalculation(value)
     || value.kind === "runningTotal"
     || value.kind === "percentRunningTotal"
-    || value.kind === "rankSmallestToLargest";
+    || value.kind === "rankSmallestToLargest"
+    || value.kind === "rankLargestToSmallest";
 }
 
 interface PivotTableValueFieldSettingsDialogProps {
@@ -212,6 +214,7 @@ export function PivotTableValueFieldSettingsDialog({
                   || value === "runningTotal"
                   || value === "percentRunningTotal"
                   || value === "rankSmallestToLargest"
+                  || value === "rankLargestToSmallest"
                 ? value
                 : value === "differenceFrom"
                   ? value
@@ -222,6 +225,7 @@ export function PivotTableValueFieldSettingsDialog({
                 || nextKind === "runningTotal"
                 || nextKind === "percentRunningTotal"
                 || nextKind === "rankSmallestToLargest"
+                || nextKind === "rankLargestToSmallest"
               ) {
                 const baseFieldId =
                   valueCalculationSettings.baseFields[0]?.fieldId;
@@ -230,6 +234,7 @@ export function PivotTableValueFieldSettingsDialog({
                   nextKind === "runningTotal"
                   || nextKind === "percentRunningTotal"
                   || nextKind === "rankSmallestToLargest"
+                  || nextKind === "rankLargestToSmallest"
                 ) {
                   setValueCalculation({ kind: nextKind, baseFieldId });
                 } else {
@@ -300,6 +305,12 @@ export function PivotTableValueFieldSettingsDialog({
               disabled={valueCalculationSettings.baseFields.length === 0}
             >
               {t("pivotTable.showValuesAs.rankSmallestToLargest")}
+            </option>
+            <option
+              value="rankLargestToSmallest"
+              disabled={valueCalculationSettings.baseFields.length === 0}
+            >
+              {t("pivotTable.showValuesAs.rankLargestToSmallest")}
             </option>
           </select>
         </label>

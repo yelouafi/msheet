@@ -58,7 +58,8 @@ export type PivotBaseFieldValueCalculationKind =
   | PivotBaseItemValueCalculationKind
   | "runningTotal"
   | "percentRunningTotal"
-  | "rankSmallestToLargest";
+  | "rankSmallestToLargest"
+  | "rankLargestToSmallest";
 
 export type PivotValueCalculationKind =
   | "normal"
@@ -94,6 +95,10 @@ export type PivotBaseFieldValueCalculation =
     }
   | {
       kind: "rankSmallestToLargest";
+      baseFieldId: PivotFieldId;
+    }
+  | {
+      kind: "rankLargestToSmallest";
       baseFieldId: PivotFieldId;
     };
 
@@ -134,6 +139,7 @@ export function isPivotValueCalculation(
       calculation.kind === "runningTotal"
       || calculation.kind === "percentRunningTotal"
       || calculation.kind === "rankSmallestToLargest"
+      || calculation.kind === "rankLargestToSmallest"
     )
     && "baseFieldId" in calculation
     && typeof calculation.baseFieldId === "string"
@@ -193,7 +199,8 @@ export function isPivotBaseFieldValueCalculation(
   return isPivotBaseItemValueCalculation(value)
     || value?.kind === "runningTotal"
     || value?.kind === "percentRunningTotal"
-    || value?.kind === "rankSmallestToLargest";
+    || value?.kind === "rankSmallestToLargest"
+    || value?.kind === "rankLargestToSmallest";
 }
 
 export type PivotDateGroupingLevel =

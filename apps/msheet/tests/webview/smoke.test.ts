@@ -3325,6 +3325,7 @@ test("shows PivotTable values as percent of row and column totals", async () => 
           "Running Total",
           "% Running Total",
           "Rank Smallest to Largest",
+          "Rank Largest to Smallest",
         ].join("|"),
       }),
     );
@@ -3676,6 +3677,7 @@ test("shows PivotTable values as percent of parent row and column totals", async
           "Running Total",
           "% Running Total",
           "Rank Smallest to Largest",
+          "Rank Largest to Smallest",
         ].join("|"),
       }),
     );
@@ -4493,6 +4495,136 @@ test("calculates PivotTable base-field modes in a worker and exposes shared cont
       }),
     );
     await captureFailure(view, "pivot-rank-smallest-to-largest");
+
+    await setTextInputByTestId(
+      view,
+      "pivot-table-measure-caption-input",
+      "Rank Largest to Smallest",
+    );
+    await setSelectValueByTestId(
+      view,
+      "pivot-table-show-values-as",
+      "rankLargestToSmallest",
+    );
+    await waitForExpression(
+      view,
+      `(() => {
+        const baseField = document.querySelector(
+          '[data-testid="pivot-table-value-calculation-base-field"]',
+        );
+        const baseItem = document.querySelector(
+          '[data-testid="pivot-table-value-calculation-base-item"]',
+        );
+        return JSON.stringify({
+          field: baseField instanceof HTMLSelectElement
+            ? baseField.selectedOptions[0]?.text
+            : null,
+          itemExists: baseItem !== null,
+        });
+      })()`,
+      JSON.stringify({
+        field: "Region",
+        itemExists: false,
+      }),
+    );
+    await view.click('[data-testid="pivot-table-measure-caption-submit"]');
+
+    await waitForExpression(
+      view,
+      `(async () => {
+        const runtime = await import('/src/store/spreadsheet-runtime.ts');
+        const binding = await import(
+          '/src/store/spreadsheet-session-runtime-binding.ts'
+        );
+        const engine = runtime.getSpreadsheetRuntime().engine;
+        const pivotTable = Object.values(engine.getPivotTables())[0];
+        const result = pivotTable
+          ? engine.getPivotTableResultState(pivotTable.id)?.result
+          : null;
+        const plain = (value) => value && typeof value === 'object'
+          && 'value' in value
+          ? Number(value.value)
+          : value ?? null;
+        const values = Object.fromEntries(
+          (result?.cells ?? [])
+            .filter((cell) => (
+              cell.coordinates.measureId === 'pivot-source-1:measure:2'
+              && cell.coordinates.column.length === 0
+            ))
+            .map((cell) => [
+              cell.coordinates.row.map((member) => member.value).join('/')
+                || 'Grand Total',
+              plain(cell.value),
+            ]),
+        );
+        const model = binding.getSpreadsheetSessionRuntimeBinding()
+          .session.pivotTables.getFieldListReadModel();
+        return JSON.stringify({
+          busy: model?.isComputing ?? null,
+          workerUsed: (window.__pivotWorkerStarts ?? 0) > 0,
+          measure: pivotTable?.definition.measures[1] ?? null,
+          values,
+        });
+      })()`,
+      JSON.stringify({
+        busy: false,
+        workerUsed: true,
+        measure: {
+          id: "pivot-source-1:measure:2",
+          sourceFieldId: "pivot-source-1:field:2",
+          caption: "Rank Largest to Smallest",
+          summarizeBy: "sum",
+          valueCalculation: {
+            kind: "rankLargestToSmallest",
+            baseFieldId: "pivot-source-1:field:1",
+          },
+        },
+        values: {
+          East: 2,
+          West: 1,
+          North: 3,
+          "Grand Total": null,
+        },
+      }),
+    );
+    await clickButtonByLabel(
+      view,
+      "Value Field Settings for Rank Largest to Smallest",
+    );
+    await waitForExpression(
+      view,
+      `(() => {
+        const calculation = document.querySelector(
+          '[data-testid="pivot-table-show-values-as"]',
+        );
+        const baseField = document.querySelector(
+          '[data-testid="pivot-table-value-calculation-base-field"]',
+        );
+        const baseItem = document.querySelector(
+          '[data-testid="pivot-table-value-calculation-base-item"]',
+        );
+        const format = document.querySelector(
+          '[data-testid="pivot-table-measure-display-format-button"]',
+        );
+        return JSON.stringify({
+          calculation: calculation instanceof HTMLSelectElement
+            ? calculation.value
+            : null,
+          field: baseField instanceof HTMLSelectElement
+            ? baseField.selectedOptions[0]?.text
+            : null,
+          itemExists: baseItem !== null,
+          format: format?.textContent?.trim() ?? null,
+        });
+      })()`,
+      JSON.stringify({
+        calculation: "rankLargestToSmallest",
+        field: "Region",
+        itemExists: false,
+        format: "123Automatic",
+      }),
+    );
+    await captureFailure(view, "pivot-rank-largest-to-smallest");
   } catch (error) {
     const screenshotPath = await captureFailure(
       view,
