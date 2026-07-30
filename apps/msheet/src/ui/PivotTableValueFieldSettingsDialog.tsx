@@ -44,12 +44,14 @@ function isBaseFieldValueCalculation(
       | "differenceFrom"
       | "percentDifferenceFrom"
       | "runningTotal"
-      | "percentRunningTotal";
+      | "percentRunningTotal"
+      | "rankSmallestToLargest";
   }
 > {
   return isBaseItemValueCalculation(value)
     || value.kind === "runningTotal"
-    || value.kind === "percentRunningTotal";
+    || value.kind === "percentRunningTotal"
+    || value.kind === "rankSmallestToLargest";
 }
 
 interface PivotTableValueFieldSettingsDialogProps {
@@ -209,6 +211,7 @@ export function PivotTableValueFieldSettingsDialog({
                   || value === "percentDifferenceFrom"
                   || value === "runningTotal"
                   || value === "percentRunningTotal"
+                  || value === "rankSmallestToLargest"
                 ? value
                 : value === "differenceFrom"
                   ? value
@@ -218,6 +221,7 @@ export function PivotTableValueFieldSettingsDialog({
                 || nextKind === "percentDifferenceFrom"
                 || nextKind === "runningTotal"
                 || nextKind === "percentRunningTotal"
+                || nextKind === "rankSmallestToLargest"
               ) {
                 const baseFieldId =
                   valueCalculationSettings.baseFields[0]?.fieldId;
@@ -225,6 +229,7 @@ export function PivotTableValueFieldSettingsDialog({
                 if (
                   nextKind === "runningTotal"
                   || nextKind === "percentRunningTotal"
+                  || nextKind === "rankSmallestToLargest"
                 ) {
                   setValueCalculation({ kind: nextKind, baseFieldId });
                 } else {
@@ -289,6 +294,12 @@ export function PivotTableValueFieldSettingsDialog({
               disabled={valueCalculationSettings.baseFields.length === 0}
             >
               {t("pivotTable.showValuesAs.percentRunningTotal")}
+            </option>
+            <option
+              value="rankSmallestToLargest"
+              disabled={valueCalculationSettings.baseFields.length === 0}
+            >
+              {t("pivotTable.showValuesAs.rankSmallestToLargest")}
             </option>
           </select>
         </label>

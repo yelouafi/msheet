@@ -3768,14 +3768,53 @@ describe("PivotTableSessionFacet", () => {
       },
     });
 
+    const percentRunningMeasure = session.pivotTables
+      .getFieldListReadModel()!
+      .areas.values.find((item) => item.id === duplicateSales.id)!;
+    expect(session.pivotTables.dispatchFieldCommand({
+      ...percentRunningMeasure.settingsCommand!,
+      caption: "Rank Smallest to Largest",
+      displayFormat: undefined,
+      valueCalculation: {
+        kind: "rankSmallestToLargest",
+        baseFieldId: region.fieldId,
+      },
+    })).toMatchObject({ ok: true, changed: true });
+    expect(cellValue(engine, created.pivotTable.sheetId, 1, 3)).toBe(1);
+    expect(cellValue(engine, created.pivotTable.sheetId, 2, 3)).toBe(2);
+    expect(cellValue(engine, created.pivotTable.sheetId, 3, 3)).toBeNull();
+    expect(
+      engine.getCellData(created.pivotTable.sheetId, 2, 3)
+        ?.format?.displayFormat,
+    ).toBeUndefined();
+    expect(
+      session.pivotTables
+        .getFieldListReadModel()!
+        .areas.values.find((item) => item.id === duplicateSales.id),
+    ).toMatchObject({
+      valueCalculation: {
+        value: {
+          kind: "rankSmallestToLargest",
+          baseFieldId: region.fieldId,
+        },
+        selectedBaseItemKey: "previous",
+      },
+      settingsCommand: {
+        valueCalculation: {
+          kind: "rankSmallestToLargest",
+          baseFieldId: region.fieldId,
+        },
+      },
+    });
+
     session.undo();
-    expect(cellValue(engine, created.pivotTable.sheetId, 1, 3)).toBe(20);
-    expect(cellValue(engine, created.pivotTable.sheetId, 2, 3)).toBe(50);
-    session.redo();
     expect(cellValue(engine, created.pivotTable.sheetId, 1, 3))
       .toBeCloseTo(0.4);
     expect(cellValue(engine, created.pivotTable.sheetId, 2, 3))
       .toBeCloseTo(1);
+    session.redo();
+    expect(cellValue(engine, created.pivotTable.sheetId, 1, 3)).toBe(1);
+    expect(cellValue(engine, created.pivotTable.sheetId, 2, 3)).toBe(2);
   });
 
   it("keeps formula-backed dates out of Values and formats their filters semantically", () => {

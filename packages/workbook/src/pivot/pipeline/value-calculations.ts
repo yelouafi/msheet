@@ -59,11 +59,31 @@ export function applyPivotValueCalculations({
     string,
     PivotResultCell["value"]
   >();
+  const rankByCoordinates = new Map<
+    string,
+    PivotResultCell["value"]
+  >();
   const transformCell = (cell: PivotResultCell): PivotResultCell => {
     const calculation = calculationByMeasureId.get(
       cell.coordinates.measureId,
     );
     if (!calculation) return cell;
+    if (calculation.kind === "rankSmallestToLargest") {
+      return {
+        ...cell,
+        value: calculateRankSmallestToLargest(
+          cell,
+          calculation,
+          definition.rowFieldIds,
+          definition.columnFieldIds,
+          baseResult.rowTree,
+          baseResult.columnTree,
+          baseCellByCoordinates,
+          rankByCoordinates,
+          numericBackend,
+        ),
+      };
+    }
     if (
       calculation.kind === "runningTotal"
       || calculation.kind === "percentRunningTotal"
@@ -121,6 +141,105 @@ export function applyPivotValueCalculations({
   };
 }
 
+function calculateRankSmallestToLargest(
+  cell: PivotResultCell,
+  calculation: Extract<
+    PivotBaseFieldValueCalculation,
+    { kind: "rankSmallestToLargest" }
+  >,
+  rowFieldIds: readonly string[],
+  columnFieldIds: readonly string[],
+  rowTree: readonly PivotMemberNode[],
+  columnTree: readonly PivotMemberNode[],
+  baseCellByCoordinates: ReadonlyMap<string, PivotResultCell>,
+  rankByCoordinates: Map<string, PivotResultCell["value"]>,
+  numericBackend: PivotValueCalculationInput["numericBackend"],
+): PivotResultCell["value"] {
+  const rowFieldIndex = rowFieldIds.indexOf(calculation.baseFieldId);
+  const columnFieldIndex = columnFieldIds.indexOf(calculation.baseFieldId);
+  const isRowAxis = rowFieldIndex >= 0;
+  const axisCoordinates = isRowAxis
+    ? cell.coordinates.row
+    : cell.coordinates.column;
+  const fieldIndex = isRowAxis ? rowFieldIndex : columnFieldIndex;
+  if (
+    fieldIndex < 0
+    || axisCoordinates[fieldIndex]?.fieldId !== calculation.baseFieldId
+  ) {
+    return null;
+  }
+
+  const currentKey = createPivotValueCoordinatesKey(
+    cell.coordinates.measureId,
+    cell.coordinates.row,
+    cell.coordinates.column,
+  );
+  if (rankByCoordinates.has(currentKey)) {
+    return clonePivotCellValue(rankByCoordinates.get(currentKey) ?? null);
+  }
+
+  const series = resolveBaseFieldAxisSeries(
+    axisCoordinates,
+    isRowAxis ? rowTree : columnTree,
+    fieldIndex,
+  );
+  if (!series) return null;
+
+  const numericEntries: {
+    key: string;
+    value: NumericValue;
+  }[] = [];
+  for (const sibling of series.siblings) {
+    const peer = createPeerAxisCoordinates(
+      axisCoordinates,
+      fieldIndex,
+      sibling,
+      numericBackend,
+    );
+    if (!peer) continue;
+    const coordinates = isRowAxis
+      ? { row: peer, column: cell.coordinates.column }
+      : { row: cell.coordinates.row, column: peer };
+    const key = createPivotValueCoordinatesKey(
+      cell.coordinates.measureId,
+      coordinates.row,
+      coordinates.column,
+    );
+    const value = baseCellByCoordinates.get(key)?.value ?? null;
+    if (isNumericValue(value)) {
+      numericEntries.push({ key, value });
+    } else {
+      rankByCoordinates.set(
+        key,
+        typeof value === "object"
+          ? clonePivotCellValue(value)
+          : null,
+      );
+    }
+  }
+
+  numericEntries.sort((left, right) => (
+    numericBackend.compare(left.value, right.value)
+  ));
+  let previousValue: NumericValue | null = null;
+  let previousRank = 0;
+  for (let index = 0; index < numericEntries.length; index += 1) {
+    const entry = numericEntries[index]!;
+    const rank = previousValue !== null
+      && numericBackend.equals(previousValue, entry.value)
+      ? previousRank
+      : index + 1;
+    rankByCoordinates.set(
+      entry.key,
+      numericBackend.fromNumber(rank),
+    );
+    previousValue = entry.value;
+    previousRank = rank;
+  }
+
+  return clonePivotCellValue(rankByCoordinates.get(currentKey) ?? null);
+}
+
 function calculateRunningValue(
   cell: PivotResultCell,
   calculation: Extract<
@@ -152,7 +271,7 @@ function calculateRunningValue(
       : clonePivotCellValue(cell.value);
   }
 
-  const series = resolveRunningTotalAxisSeries(
+  const series = resolveBaseFieldAxisSeries(
     axisCoordinates,
     rowFieldIndex >= 0 ? rowTree : columnTree,
     fieldIndex,
@@ -395,7 +514,7 @@ function resolveDifferenceFromAxisCoordinates(
   );
 }
 
-function resolveRunningTotalAxisSeries(
+function resolveBaseFieldAxisSeries(
   coordinates: readonly PivotMemberReference[],
   tree: readonly PivotMemberNode[],
   fieldIndex: number,

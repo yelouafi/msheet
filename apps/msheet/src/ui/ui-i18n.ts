@@ -216,6 +216,7 @@ export type UiMessageKey =
   | "pivotTable.showValuesAs.percentDifferenceFrom"
   | "pivotTable.showValuesAs.runningTotal"
   | "pivotTable.showValuesAs.percentRunningTotal"
+  | "pivotTable.showValuesAs.rankSmallestToLargest"
   | "pivotTable.baseField"
   | "pivotTable.baseItem"
   | "pivotTable.baseItem.previous"
@@ -1167,6 +1168,7 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "pivotTable.showValuesAs.percentDifferenceFrom": "% Difference From",
     "pivotTable.showValuesAs.runningTotal": "Running Total",
     "pivotTable.showValuesAs.percentRunningTotal": "% Running Total",
+    "pivotTable.showValuesAs.rankSmallestToLargest": "Rank Smallest to Largest",
     "pivotTable.baseField": "Base field",
     "pivotTable.baseItem": "Base item",
     "pivotTable.baseItem.previous": "(previous)",
@@ -2115,6 +2117,7 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "pivotTable.showValuesAs.percentDifferenceFrom": "% de différence par rapport à",
     "pivotTable.showValuesAs.runningTotal": "Total cumulé",
     "pivotTable.showValuesAs.percentRunningTotal": "% du total cumulé",
+    "pivotTable.showValuesAs.rankSmallestToLargest": "Rang du plus petit au plus grand",
     "pivotTable.baseField": "Champ de base",
     "pivotTable.baseItem": "Élément de base",
     "pivotTable.baseItem.previous": "(précédent)",

@@ -903,6 +903,14 @@ Implemented in Slice 4D.7 on 2026-07-30:
 - Reused the session-owned Base field read model, atomic Worker-backed settings command, and cumulative prefix cache.
 - Added workbook, session, DOM, production-build, boundary, and Bun.WebView coverage with visible Worker-backed output.
 
+Implemented in Slice 4D.8 on 2026-07-30:
+
+- Added Rank Smallest to Largest with a required Base field and no Base item control.
+- Ranked numeric base aggregates within each final filtered sibling series, restarting inside parent groups and matching nested descendants across row and column axes.
+- Used Excel-style competition ranks for ties, ignored blank and nonnumeric peers, and left subtotal and grand-total coordinates outside the Base field blank.
+- Cached every rank in a semantic peer series after one numeric sort, keeping the Worker-side value-calculation stage sub-quadratic.
+- Reused the session-owned Base field read model and atomic settings command, with workbook, session, DOM, production-build, boundary, and Bun.WebView coverage.
+
 Deliverables:
 
 - Date grouping by year, quarter, month, day, and supported combinations.

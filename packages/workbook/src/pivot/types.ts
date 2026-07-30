@@ -57,7 +57,8 @@ export type PivotBaseItemValueCalculationKind =
 export type PivotBaseFieldValueCalculationKind =
   | PivotBaseItemValueCalculationKind
   | "runningTotal"
-  | "percentRunningTotal";
+  | "percentRunningTotal"
+  | "rankSmallestToLargest";
 
 export type PivotValueCalculationKind =
   | "normal"
@@ -84,7 +85,15 @@ export type PivotBaseItemValueCalculation =
 export type PivotBaseFieldValueCalculation =
   | PivotBaseItemValueCalculation
   | {
-      kind: "runningTotal" | "percentRunningTotal";
+      kind: "runningTotal";
+      baseFieldId: PivotFieldId;
+    }
+  | {
+      kind: "percentRunningTotal";
+      baseFieldId: PivotFieldId;
+    }
+  | {
+      kind: "rankSmallestToLargest";
       baseFieldId: PivotFieldId;
     };
 
@@ -124,6 +133,7 @@ export function isPivotValueCalculation(
     (
       calculation.kind === "runningTotal"
       || calculation.kind === "percentRunningTotal"
+      || calculation.kind === "rankSmallestToLargest"
     )
     && "baseFieldId" in calculation
     && typeof calculation.baseFieldId === "string"
@@ -182,7 +192,8 @@ export function isPivotBaseFieldValueCalculation(
 ): value is PivotBaseFieldValueCalculation {
   return isPivotBaseItemValueCalculation(value)
     || value?.kind === "runningTotal"
-    || value?.kind === "percentRunningTotal";
+    || value?.kind === "percentRunningTotal"
+    || value?.kind === "rankSmallestToLargest";
 }
 
 export type PivotDateGroupingLevel =

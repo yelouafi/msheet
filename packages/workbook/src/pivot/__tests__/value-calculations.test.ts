@@ -1285,6 +1285,213 @@ describe("PivotTable Show Values As calculations", () => {
     ))).toBeCloseTo(1);
   });
 
+  it("ranks smallest values with Excel-style competition ties", () => {
+    const rankMeasure = {
+      ...rawSalesMeasure,
+      id: "sales-rank-smallest",
+      caption: "Rank Smallest to Largest",
+      valueCalculation: {
+        kind: "rankSmallestToLargest" as const,
+        baseFieldId: "region",
+      },
+    };
+    const records: readonly PivotRecord[] = [
+      { region: "East", sales: numeric(10) },
+      { region: "West", sales: numeric(30) },
+      { region: "North", sales: numeric(20) },
+      { region: "South", sales: numeric(20) },
+    ];
+    const result = computePivotResult({
+      fields,
+      records,
+      definition: {
+        rowFieldIds: ["region"],
+        columnFieldIds: [],
+        filters: [],
+        measures: [rankMeasure],
+        sort: [{
+          fieldId: "region",
+          direction: "descending",
+          by: { kind: "value", measureId: rankMeasure.id },
+        }],
+      },
+    });
+
+    expect(approximateValue(findCell(
+      result,
+      rankMeasure.id,
+      ["East"],
+      [],
+    ))).toBe(1);
+    expect(approximateValue(findCell(
+      result,
+      rankMeasure.id,
+      ["North"],
+      [],
+    ))).toBe(2);
+    expect(approximateValue(findCell(
+      result,
+      rankMeasure.id,
+      ["South"],
+      [],
+    ))).toBe(2);
+    expect(approximateValue(findCell(
+      result,
+      rankMeasure.id,
+      ["West"],
+      [],
+    ))).toBe(4);
+    expect(findCell(
+      result,
+      rankMeasure.id,
+      [],
+      [],
+      "grandTotal",
+    )?.value).toBeNull();
+    expect(result.measures[0]).not.toHaveProperty("displayFormat");
+
+    const filtered = computePivotResult({
+      fields,
+      records,
+      definition: {
+        rowFieldIds: ["region"],
+        columnFieldIds: [],
+        filters: [{
+          id: "exclude-east",
+          kind: "axisItems",
+          fieldId: "region",
+          mode: "exclude",
+          items: ["East"],
+        }],
+        measures: [rankMeasure],
+      },
+    });
+    expect(approximateValue(findCell(
+      filtered,
+      rankMeasure.id,
+      ["North"],
+      [],
+    ))).toBe(1);
+    expect(approximateValue(findCell(
+      filtered,
+      rankMeasure.id,
+      ["South"],
+      [],
+    ))).toBe(1);
+    expect(approximateValue(findCell(
+      filtered,
+      rankMeasure.id,
+      ["West"],
+      [],
+    ))).toBe(3);
+  });
+
+  it("restarts smallest ranks inside parents and ranks column peers", () => {
+    const nestedFields: readonly PivotSourceField[] = [
+      { id: "region", kind: "text", name: "Region" },
+      { id: "city", kind: "text", name: "City" },
+      { id: "sales", kind: "number", name: "Sales" },
+    ];
+    const rankMeasure = {
+      ...rawSalesMeasure,
+      id: "sales-rank-city",
+      caption: "Rank City Sales",
+      valueCalculation: {
+        kind: "rankSmallestToLargest" as const,
+        baseFieldId: "city",
+      },
+    };
+    const records: readonly PivotRecord[] = [
+      { region: "East", city: "Boston", sales: numeric(10) },
+      { region: "East", city: "Cambridge", sales: numeric(20) },
+      { region: "East", city: "Miami", sales: numeric(20) },
+      { region: "West", city: "Boston", sales: numeric(30) },
+      { region: "West", city: "Miami", sales: numeric(5) },
+    ];
+    const rowResult = computePivotResult({
+      fields: nestedFields,
+      records,
+      definition: {
+        rowFieldIds: ["region", "city"],
+        columnFieldIds: [],
+        filters: [],
+        measures: [rankMeasure],
+      },
+    });
+    expect(approximateValue(findCell(
+      rowResult,
+      rankMeasure.id,
+      ["East", "Boston"],
+      [],
+    ))).toBe(1);
+    expect(approximateValue(findCell(
+      rowResult,
+      rankMeasure.id,
+      ["East", "Cambridge"],
+      [],
+    ))).toBe(2);
+    expect(approximateValue(findCell(
+      rowResult,
+      rankMeasure.id,
+      ["East", "Miami"],
+      [],
+    ))).toBe(2);
+    expect(approximateValue(findCell(
+      rowResult,
+      rankMeasure.id,
+      ["West", "Miami"],
+      [],
+    ))).toBe(1);
+    expect(approximateValue(findCell(
+      rowResult,
+      rankMeasure.id,
+      ["West", "Boston"],
+      [],
+    ))).toBe(2);
+
+    const columnResult = computePivotResult({
+      fields: nestedFields,
+      records,
+      definition: {
+        rowFieldIds: ["region"],
+        columnFieldIds: ["city"],
+        filters: [],
+        measures: [rankMeasure],
+      },
+    });
+    expect(approximateValue(findCell(
+      columnResult,
+      rankMeasure.id,
+      ["East"],
+      ["Boston"],
+    ))).toBe(1);
+    expect(approximateValue(findCell(
+      columnResult,
+      rankMeasure.id,
+      ["East"],
+      ["Cambridge"],
+    ))).toBe(2);
+    expect(approximateValue(findCell(
+      columnResult,
+      rankMeasure.id,
+      ["East"],
+      ["Miami"],
+    ))).toBe(2);
+    expect(findCell(
+      columnResult,
+      rankMeasure.id,
+      ["West"],
+      ["Cambridge"],
+    )?.value).toBeNull();
+    expect(findCell(
+      columnResult,
+      rankMeasure.id,
+      ["West"],
+      [],
+      "rowGrandTotal",
+    )?.value).toBeNull();
+  });
+
   it("rejects unsupported Show Values As modes", () => {
     expect(() => computePivotResult({
       fields,
@@ -1354,6 +1561,24 @@ describe("PivotTable Show Values As calculations", () => {
           ...rawSalesMeasure,
           valueCalculation: {
             kind: "percentRunningTotal",
+            baseFieldId: "product",
+          },
+        }],
+      },
+    })).toThrowError(expect.objectContaining({
+      code: "invalidDefinition",
+    }));
+    expect(() => computePivotResult({
+      fields,
+      records: [],
+      definition: {
+        rowFieldIds: ["region"],
+        columnFieldIds: [],
+        filters: [],
+        measures: [{
+          ...rawSalesMeasure,
+          valueCalculation: {
+            kind: "rankSmallestToLargest",
             baseFieldId: "product",
           },
         }],
