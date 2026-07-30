@@ -1,6 +1,4 @@
 import {
-  useCallback,
-  useEffect,
   useRef,
   useState,
 } from "react";
@@ -11,6 +9,7 @@ import type {
   SpreadsheetPivotTableValueFilterReadModel,
 } from "./spreadsheet-ui-session";
 import { useGridFocusReturn } from "./use-grid-focus-return";
+import { useModalFocus } from "./use-modal-focus";
 import { useUiStrings } from "./ui-i18n";
 
 type ValueFilterOperator =
@@ -54,6 +53,7 @@ export function PivotTableValueFilterDialog({
 }: PivotTableValueFilterDialogProps) {
   const { t } = useUiStrings();
   const returnFocusToGrid = useGridFocusReturn();
+  const dialogRef = useRef<HTMLFormElement>(null);
   const valueRef = useRef<HTMLInputElement>(null);
   const [measureId, setMeasureId] = useState(valueFilter.measureId);
   const [operator, setOperator] =
@@ -67,24 +67,12 @@ export function PivotTableValueFilterDialog({
 
   const usesSecondValue = operator === "between" || operator === "notBetween";
 
-  const closeDialog = useCallback(() => {
-    onClose();
-    returnFocusToGrid();
-  }, [onClose, returnFocusToGrid]);
-
-  useEffect(() => {
-    valueRef.current?.focus();
-  }, []);
-
-  useEffect(() => {
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
-      event.preventDefault();
-      closeDialog();
-    };
-    document.addEventListener("keydown", handleKeyDown);
-    return () => document.removeEventListener("keydown", handleKeyDown);
-  }, [closeDialog]);
+  const { closeAndRestoreFocus: closeDialog } = useModalFocus({
+    containerRef: dialogRef,
+    initialFocusRef: valueRef,
+    onClose,
+    onReturnFocus: returnFocusToGrid,
+  });
 
   const apply = () => {
     const result = onCommand({
@@ -118,6 +106,7 @@ export function PivotTableValueFilterDialog({
       }}
     >
       <form
+        ref={dialogRef}
         role="dialog"
         aria-modal="true"
         aria-label={t("pivotTable.valueFilterTitle", { label: fieldLabel })}

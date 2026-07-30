@@ -1,6 +1,4 @@
 import {
-  useCallback,
-  useEffect,
   useRef,
   useState,
 } from "react";
@@ -11,6 +9,7 @@ import type {
   SpreadsheetPivotTableRankFilterReadModel,
 } from "./spreadsheet-ui-session";
 import { useGridFocusReturn } from "./use-grid-focus-return";
+import { useModalFocus } from "./use-modal-focus";
 import { useUiStrings } from "./ui-i18n";
 
 type ApplyRankFilterCommand = Extract<
@@ -41,6 +40,7 @@ export function PivotTableRankFilterDialog({
 }: PivotTableRankFilterDialogProps) {
   const { t } = useUiStrings();
   const returnFocusToGrid = useGridFocusReturn();
+  const dialogRef = useRef<HTMLFormElement>(null);
   const countRef = useRef<HTMLInputElement>(null);
   const [direction, setDirection] = useState(
     initialDirection ?? rankFilter.direction,
@@ -50,25 +50,13 @@ export function PivotTableRankFilterDialog({
   const [errorCode, setErrorCode] =
     useState<SpreadsheetPivotTableFieldCommandErrorCode | null>(null);
 
-  const closeDialog = useCallback(() => {
-    onClose();
-    returnFocusToGrid();
-  }, [onClose, returnFocusToGrid]);
-
-  useEffect(() => {
-    countRef.current?.focus();
-    countRef.current?.select();
-  }, []);
-
-  useEffect(() => {
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
-      event.preventDefault();
-      closeDialog();
-    };
-    document.addEventListener("keydown", handleKeyDown);
-    return () => document.removeEventListener("keydown", handleKeyDown);
-  }, [closeDialog]);
+  const { closeAndRestoreFocus: closeDialog } = useModalFocus({
+    containerRef: dialogRef,
+    initialFocusRef: countRef,
+    onClose,
+    onInitialFocus: () => countRef.current?.select(),
+    onReturnFocus: returnFocusToGrid,
+  });
 
   const apply = () => {
     const result = onCommand({
@@ -101,6 +89,7 @@ export function PivotTableRankFilterDialog({
       }}
     >
       <form
+        ref={dialogRef}
         role="dialog"
         aria-modal="true"
         aria-label={t("pivotTable.rankFilterTitle", { label: fieldLabel })}

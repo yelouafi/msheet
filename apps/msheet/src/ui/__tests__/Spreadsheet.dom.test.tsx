@@ -505,6 +505,19 @@ function getNameBoxInput(container: HTMLElement) {
   return within(container).getByLabelText("Name box") as HTMLInputElement;
 }
 
+async function expectTabFocusContained(
+  user: ReturnType<typeof userEvent.setup>,
+  firstControl: HTMLElement,
+  lastControl: HTMLElement,
+) {
+  lastControl.focus();
+  await user.tab();
+  expect(document.activeElement).toBe(firstControl);
+
+  await user.tab({ shift: true });
+  expect(document.activeElement).toBe(lastControl);
+}
+
 async function chooseConditionalFormatRule(
   user: ReturnType<typeof userEvent.setup>,
   panel: HTMLElement,
@@ -1164,7 +1177,7 @@ describe("Spreadsheet DOM interactions", () => {
     expect(within(container).queryByTestId("corner-header-hitbox")).toBeNull();
   });
 
-  it("creates a PivotTable on a new sheet and shows its session-owned field model", async () => {
+  it("creates a PivotTable and contains secondary filter-dialog keyboard focus", async () => {
     const user = userEvent.setup();
     resetSpreadsheetStore({
       persistence: null,
@@ -1338,8 +1351,21 @@ describe("Spreadsheet DOM interactions", () => {
         name: "Condition",
       }) as HTMLSelectElement).value,
     ).toBe("beginsWith");
+    const labelFilterValue = within(labelFilterDialog).getByRole("textbox", {
+      name: "Value",
+    });
+    await waitFor(() => {
+      expect(document.activeElement).toBe(labelFilterValue);
+    });
+    await expectTabFocusContained(
+      user,
+      within(labelFilterDialog).getByRole("combobox", {
+        name: "Condition",
+      }),
+      within(labelFilterDialog).getByRole("button", { name: "Cancel" }),
+    );
     await user.type(
-      within(labelFilterDialog).getByRole("textbox", { name: "Value" }),
+      labelFilterValue,
       "E",
     );
     await user.click(
@@ -1404,6 +1430,19 @@ describe("Spreadsheet DOM interactions", () => {
     const valueFilterDialog = within(document.body).getByRole("dialog", {
       name: "Value filter for Region",
     });
+    const valueFilterValue = within(valueFilterDialog).getByRole("textbox", {
+      name: "Value",
+    });
+    await waitFor(() => {
+      expect(document.activeElement).toBe(valueFilterValue);
+    });
+    await expectTabFocusContained(
+      user,
+      within(valueFilterDialog).getByRole("combobox", {
+        name: "Value field",
+      }),
+      within(valueFilterDialog).getByRole("button", { name: "Cancel" }),
+    );
     await user.selectOptions(
       within(valueFilterDialog).getByRole("combobox", {
         name: "Value field",
@@ -1416,7 +1455,7 @@ describe("Spreadsheet DOM interactions", () => {
       }) as HTMLSelectElement).value,
     ).toBe("greaterThan");
     await user.type(
-      within(valueFilterDialog).getByRole("textbox", { name: "Value" }),
+      valueFilterValue,
       "25",
     );
     await user.click(
@@ -1489,6 +1528,16 @@ describe("Spreadsheet DOM interactions", () => {
     const rankCount = within(rankFilterDialog).getByRole("spinbutton", {
       name: "Number of items",
     });
+    await waitFor(() => {
+      expect(document.activeElement).toBe(rankCount);
+    });
+    await expectTabFocusContained(
+      user,
+      within(rankFilterDialog).getByRole("combobox", {
+        name: "Top or bottom",
+      }),
+      within(rankFilterDialog).getByTestId("pivot-table-rank-filter-apply"),
+    );
     await user.clear(rankCount);
     await user.type(rankCount, "1");
     await user.selectOptions(

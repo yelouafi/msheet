@@ -54,9 +54,14 @@ export function containOwnedMenuTabFocus(
   event: KeyboardEvent,
   ownerId: string,
 ): boolean {
-  if (event.key !== "Tab") return false;
+  return containTabFocus(event, getOwnedMenuFocusableElements(ownerId));
+}
 
-  const focusable = getOwnedMenuFocusableElements(ownerId);
+export function containTabFocus(
+  event: KeyboardEvent,
+  focusable: readonly HTMLElement[],
+): boolean {
+  if (event.key !== "Tab") return false;
   if (focusable.length === 0) return false;
 
   const activeElement = document.activeElement instanceof HTMLElement
