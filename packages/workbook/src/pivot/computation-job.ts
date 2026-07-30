@@ -73,6 +73,19 @@ export interface PivotComputationJob {
   runNext(): PivotComputationJobSnapshot;
 }
 
+export interface PivotComputationExecution {
+  cancel(): void;
+  result: Promise<PivotResult>;
+}
+
+/**
+ * Host-provided execution policy. Workbook owns the computation input and
+ * semantics; browser workers, server workers, or test fakes own execution.
+ */
+export interface PivotComputationExecutor {
+  execute(input: ComputePivotResultInput): PivotComputationExecution;
+}
+
 export interface CreatePivotComputationJobOptions {
   now?: () => number;
 }
@@ -250,3 +263,22 @@ export function runPivotComputationJob(
   }
   return result;
 }
+
+/**
+ * Default executor for headless hosts and tests. It preserves the async task
+ * contract but still runs computation on the calling JavaScript thread.
+ */
+export const synchronousPivotComputationExecutor: PivotComputationExecutor = {
+  execute(input): PivotComputationExecution {
+    let canceled = false;
+    return {
+      cancel(): void {
+        canceled = true;
+      },
+      result: Promise.resolve().then(() => {
+        if (canceled) throw new PivotComputationCanceledError();
+        return runPivotComputationJob(createPivotComputationJob(input));
+      }),
+    };
+  },
+};

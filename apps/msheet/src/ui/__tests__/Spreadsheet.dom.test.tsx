@@ -1682,8 +1682,10 @@ describe("Spreadsheet DOM interactions", () => {
     );
     const valuesArea = within(fieldList).getByRole("heading", { name: "Values" })
       .closest("section")!;
-    expect(valuesArea.textContent!.indexOf("Sum of Sales"))
-      .toBeLessThan(valuesArea.textContent!.indexOf("Sum of Units"));
+    await waitFor(() => {
+      expect(valuesArea.textContent!.indexOf("Sum of Sales"))
+        .toBeLessThan(valuesArea.textContent!.indexOf("Sum of Units"));
+    });
 
     await user.click(
       within(fieldList).getByRole("button", {

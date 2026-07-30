@@ -10,6 +10,7 @@ import type {
   SpreadsheetPivotTableDestinationSheetReadModel,
 } from "./spreadsheet-ui-session";
 import { PivotTableDestinationFields } from "./PivotTableDestinationFields";
+import type { MaybePromise } from "./maybe-promise";
 import { useGridFocusReturn } from "./use-grid-focus-return";
 import { useUiStrings, type UiMessageKey } from "./ui-i18n";
 
@@ -22,7 +23,9 @@ interface MovePivotTableDialogProps {
   command: MovePivotTableCommand;
   name: string;
   onClose(): void;
-  onCommand(command: MovePivotTableCommand): SpreadsheetPivotTableCommandResult;
+  onCommand(
+    command: MovePivotTableCommand,
+  ): MaybePromise<SpreadsheetPivotTableCommandResult>;
   sheets: readonly SpreadsheetPivotTableDestinationSheetReadModel[];
 }
 
@@ -77,8 +80,8 @@ export function MovePivotTableDialog({
     return () => document.removeEventListener("keydown", handleKeyDown);
   }, [closeDialog]);
 
-  const submit = () => {
-    const result = onCommand({
+  const submit = async () => {
+    const result = await onCommand({
       ...command,
       destination: {
         kind: "existingSheet",

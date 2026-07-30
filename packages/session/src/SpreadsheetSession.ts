@@ -15,6 +15,7 @@ import {
   type HistoryState,
   withHistory,
   withHistoryResult,
+  withHistoryResultAsync,
   undo as undoHistory,
   redo as redoHistory,
 } from "./history";
@@ -395,6 +396,8 @@ export class SpreadsheetSession {
       withDocumentHistory: (action) => this.withDocumentHistory(action),
       withDocumentHistoryResult: (action, shouldRecord) =>
         this.withDocumentHistoryResult(action, shouldRecord),
+      withDocumentHistoryResultAsync: (action, shouldRecord) =>
+        this.withDocumentHistoryResultAsync(action, shouldRecord),
     });
     toolbar = new ToolbarSessionFacet({
       engine: this.engine,
@@ -508,6 +511,19 @@ export class SpreadsheetSession {
     shouldRecord?: (result: T) => boolean,
   ): T {
     return withHistoryResult(
+      () => this.engine.createDocumentSnapshot(),
+      () => this.getHistoryState(),
+      (history) => this.setHistoryState(history),
+      action,
+      shouldRecord,
+    );
+  }
+
+  private withDocumentHistoryResultAsync<T>(
+    action: () => Promise<T>,
+    shouldRecord?: (result: T) => boolean,
+  ): Promise<T> {
+    return withHistoryResultAsync(
       () => this.engine.createDocumentSnapshot(),
       () => this.getHistoryState(),
       (history) => this.setHistoryState(history),

@@ -9,6 +9,7 @@ import type {
   SpreadsheetPivotTableLabelFilterReadModel,
 } from "./spreadsheet-ui-session";
 import { useGridFocusReturn } from "./use-grid-focus-return";
+import type { MaybePromise } from "./maybe-promise";
 import { useModalFocus } from "./use-modal-focus";
 import { useUiStrings } from "./ui-i18n";
 
@@ -39,7 +40,7 @@ interface PivotTableLabelFilterDialogProps {
   onClose(): void;
   onCommand(
     command: ApplyLabelFilterCommand | ClearLabelFilterCommand,
-  ): SpreadsheetPivotTableFieldCommandResult;
+  ): MaybePromise<SpreadsheetPivotTableFieldCommandResult>;
 }
 
 export function PivotTableLabelFilterDialog({
@@ -68,8 +69,8 @@ export function PivotTableLabelFilterDialog({
     onReturnFocus: returnFocusToGrid,
   });
 
-  const apply = () => {
-    const result = onCommand({
+  const apply = async () => {
+    const result = await onCommand({
       ...labelFilter.applyCommand,
       operator,
       value,
@@ -81,8 +82,8 @@ export function PivotTableLabelFilterDialog({
     setErrorCode(result.code);
   };
 
-  const clear = () => {
-    const result = onCommand(labelFilter.clearCommand);
+  const clear = async () => {
+    const result = await onCommand(labelFilter.clearCommand);
     if (result.ok) {
       closeDialog();
       return;

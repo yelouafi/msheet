@@ -14,6 +14,7 @@ import {
   isCustomDisplayFormatValue,
 } from "./spreadsheet-ui-session";
 import { DisplayFormatPicker } from "./display-format-picker";
+import type { MaybePromise } from "./maybe-promise";
 import { useGridFocusReturn } from "./use-grid-focus-return";
 import { useUiStrings, type UiMessageKey } from "./ui-i18n";
 
@@ -29,7 +30,7 @@ interface PivotTableValueFieldSettingsDialogProps {
   onClose(): void;
   onCommand(
     command: SetMeasureSettingsCommand,
-  ): SpreadsheetPivotTableFieldCommandResult;
+  ): MaybePromise<SpreadsheetPivotTableFieldCommandResult>;
 }
 
 function errorCodeToMessageKey(
@@ -85,8 +86,8 @@ export function PivotTableValueFieldSettingsDialog({
     return () => document.removeEventListener("keydown", handleKeyDown);
   }, [closeDialog]);
 
-  const submit = () => {
-    const result = onCommand({
+  const submit = async () => {
+    const result = await onCommand({
       ...command,
       caption,
       displayFormat: displayFormat?.trim() || undefined,

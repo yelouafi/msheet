@@ -148,7 +148,9 @@ import {
   createPivotGeneratedRegion,
   restorePersistedSpreadsheetPivotTables,
   resolvePivotSource as resolvePivotSourceData,
+  synchronousPivotComputationExecutor,
   type CreatePivotTableInput,
+  type PivotComputationExecutor,
   type PivotDefinition,
   type PivotRangeSource,
   type PivotSource,
@@ -157,6 +159,7 @@ import {
   type PivotTableDestination,
   type PivotTableId,
   type PivotTableRefreshResult,
+  type PivotTableRefreshTask,
   type PivotTableResultState,
   type PivotTableResultWindow,
   type PivotTableResultWindowQuery,
@@ -256,6 +259,7 @@ export interface EngineOptions {
    */
   includeBuiltinFormulaFunctionPacks?: boolean;
   formulaFunctionPacks?: readonly FormulaFunctionPack[];
+  pivotComputationExecutor?: PivotComputationExecutor;
 }
 
 function normalizeGridDimension(value: number | undefined, fallback: number): number {
@@ -627,6 +631,8 @@ export class SpreadsheetEngine {
   private nextBorderWriteOrder = 1;
   private conditionalFormatCounter = 0;
   private sheetObjectCounter = 0;
+  private runtimeRevision = 0;
+  private readonly pivotComputationExecutor: PivotComputationExecutor;
 
   /**
    * Creates a new engine with optional persistence and grid sizing settings.
@@ -634,6 +640,9 @@ export class SpreadsheetEngine {
   constructor(options: EngineOptions = {}) {
     this.persistence = options.persistence ?? null;
     this.numericBackend = options.numericBackend ?? numberBackend;
+    this.pivotComputationExecutor =
+      options.pivotComputationExecutor
+      ?? synchronousPivotComputationExecutor;
     this.locale = options.locale;
     this.functionLanguage = normalizeFunctionLanguageSetting(options.functionLanguage);
     this.hasConfiguredLocale = options.locale !== undefined;
@@ -667,6 +676,7 @@ export class SpreadsheetEngine {
     };
     this.pivotOrchestrator = new PivotTableOrchestrator({
       getDocument: () => this.state,
+      getDocumentRevision: () => this.runtimeRevision,
       updateDocument: (mutation, mutationOptions) => {
         this.updateDocument(mutation, mutationOptions);
       },
@@ -2646,11 +2656,31 @@ export class SpreadsheetEngine {
     return this.pivotOrchestrator.refresh(pivotTableIdOrName);
   }
 
+  refreshPivotTableAsync(
+    pivotTableIdOrName: string,
+  ): PivotTableRefreshTask {
+    return this.pivotOrchestrator.refreshAsync(
+      pivotTableIdOrName,
+      this.pivotComputationExecutor,
+    );
+  }
+
   updatePivotTableDefinition(
     pivotTableIdOrName: string,
     definition: PivotDefinition,
   ): PivotTableRefreshResult {
     return this.pivotOrchestrator.updateDefinition(pivotTableIdOrName, definition);
+  }
+
+  updatePivotTableDefinitionAsync(
+    pivotTableIdOrName: string,
+    definition: PivotDefinition,
+  ): PivotTableRefreshTask {
+    return this.pivotOrchestrator.updateDefinitionAsync(
+      pivotTableIdOrName,
+      definition,
+      this.pivotComputationExecutor,
+    );
   }
 
   movePivotTable(
@@ -3680,6 +3710,7 @@ export class SpreadsheetEngine {
   }
 
   private notify(): void {
+    this.runtimeRevision += 1;
     for (const fn of this.listeners) fn();
   }
 

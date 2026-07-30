@@ -61,7 +61,9 @@ export type PivotRefreshErrorCode =
   | "nameConflict"
   | "dependencyCycle"
   | "sourceResolution"
-  | "computation";
+  | "computation"
+  | "computationCanceled"
+  | "staleComputation";
 
 export type PivotCollisionKind =
   | "source"
@@ -103,6 +105,11 @@ export interface PivotTableResultState {
   layout: PivotTabularLayout | null;
   region: PivotGeneratedRegion | null;
   lastRefreshError?: PivotRefreshError;
+}
+
+export interface PivotTableRefreshTask {
+  cancel(): void;
+  result: Promise<PivotTableRefreshResult>;
 }
 
 export interface PivotTableResultWindowQuery {

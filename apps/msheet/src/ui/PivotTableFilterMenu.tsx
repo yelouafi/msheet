@@ -16,6 +16,7 @@ import {
 } from "./filter-value-checklist";
 import { setsEqual } from "./filter-header-menu-utils";
 import { getPivotTableCommandErrorMessage } from "./pivot-table-error-message";
+import type { MaybePromise } from "./maybe-promise";
 import { useUiStrings } from "./ui-i18n";
 
 interface PivotTableFilterMenuProps {
@@ -25,7 +26,7 @@ interface PivotTableFilterMenuProps {
   onClose(): void;
   onCommand(
     command: SpreadsheetPivotTableFieldCommand,
-  ): SpreadsheetPivotTableFieldCommandResult;
+  ): MaybePromise<SpreadsheetPivotTableFieldCommandResult>;
 }
 
 export function PivotTableFilterMenu({
@@ -60,8 +61,8 @@ export function PivotTableFilterMenu({
     selectedKeys,
     new Set(filter.selectedMemberKeys),
   );
-  const runCommand = (command: SpreadsheetPivotTableFieldCommand) => {
-    const result = onCommand(command);
+  const runCommand = async (command: SpreadsheetPivotTableFieldCommand) => {
+    const result = await onCommand(command);
     if (result.ok) {
       onClose();
       return;

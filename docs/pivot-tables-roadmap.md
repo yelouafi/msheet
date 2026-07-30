@@ -817,6 +817,16 @@ Implemented in Slice 4B on 2026-07-30:
 - Added a budget-enforced direct computation-job benchmark alongside the end-to-end refresh benchmark. On the implementation baseline, the direct job averaged about 224 ms and end-to-end nested refresh averaged about 403 ms.
 - Kept the synchronous facade as a transitional executor. Its base-aggregation stage still exceeds the 50 ms host-task budget on the complex fixture, making host scheduling or off-thread execution an explicit follow-up before heavier value transforms.
 
+Implemented in Slice 4B.1 on 2026-07-30:
+
+- Added a workbook-owned serializable computation request/response contract that preserves spreadsheet errors across structured-clone boundaries while keeping the numeric backend host-neutral.
+- Added asynchronous refresh and definition-update tasks with explicit cancellation, document-revision stale-result rejection, repeated dependency and placement validation, and atomic publication only after the complete result returns.
+- Added a session-owned computation controller that serializes rapid commands per PivotTable, permits independent PivotTables to compute concurrently, exposes busy state through the field-list read model, and records successful worker-backed definition changes as one undo entry.
+- Added a dedicated app module Worker for refresh and field-definition commands, with actual cancellation by worker termination and a synchronous fallback for non-browser hosts and DOM tests.
+- Kept source materialization, document ownership, layout, placement, and commit on the workbook host; only the aggregation/value-calculation request crosses the worker boundary.
+- Added workbook stale/cancel/transport tests, session atomic-history/queue/cancel tests, app executor tests proving non-blocking completion and termination, and real-browser coverage through all 12 PivotTable Bun.WebView journeys.
+- Re-ran the deterministic complex benchmark after the worker boundary: direct computation averaged about 244 ms under the 650 ms ceiling, while the synchronous end-to-end baseline remained about 456 ms.
+
 Deliverables:
 
 - Date grouping by year, quarter, month, day, and supported combinations.

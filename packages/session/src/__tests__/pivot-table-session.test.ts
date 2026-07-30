@@ -1,14 +1,62 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { numericToApproxNumber, isNumericValue } from "@msheet/core/numeric";
 import { buildDateSerial } from "@msheet/core/temporal";
-import { SpreadsheetEngine } from "@msheet/workbook";
+import {
+  computePivotResult,
+  SpreadsheetEngine,
+  type ComputePivotResultInput,
+  type PivotComputationExecution,
+  type PivotComputationExecutor,
+  type PivotResult,
+} from "@msheet/workbook";
 import { SpreadsheetSession } from "../SpreadsheetSession";
 
-function createHarness(rows = 20, cols = 10) {
+interface DeferredPivotExecution {
+  canceled: boolean;
+  input: ComputePivotResultInput;
+  resolve(result: PivotResult): void;
+}
+
+function createDeferredPivotExecutor(): {
+  executions: DeferredPivotExecution[];
+  executor: PivotComputationExecutor;
+} {
+  const executions: DeferredPivotExecution[] = [];
+  return {
+    executions,
+    executor: {
+      execute(input): PivotComputationExecution {
+        let resolve!: (result: PivotResult) => void;
+        const result = new Promise<PivotResult>((nextResolve) => {
+          resolve = nextResolve;
+        });
+        const execution: DeferredPivotExecution = {
+          canceled: false,
+          input,
+          resolve,
+        };
+        executions.push(execution);
+        return {
+          cancel(): void {
+            execution.canceled = true;
+          },
+          result,
+        };
+      },
+    },
+  };
+}
+
+function createHarness(
+  rows = 20,
+  cols = 10,
+  pivotComputationExecutor?: PivotComputationExecutor,
+) {
   const engine = new SpreadsheetEngine({
     persistence: null,
     rows,
     cols,
+    ...(pivotComputationExecutor ? { pivotComputationExecutor } : {}),
   });
   const session = new SpreadsheetSession(engine);
   return { engine, session };
@@ -1681,6 +1729,139 @@ describe("PivotTableSessionFacet", () => {
       ok: false,
       code: "missingPivotTable",
     });
+  });
+
+  it("commits worker-backed field commands as one atomic history entry", async () => {
+    const deferred = createDeferredPivotExecutor();
+    ({ engine, session } = createHarness(20, 10, deferred.executor));
+    sourceSheetId = session.getState().activeSheetId;
+    setSalesSource(engine, sourceSheetId);
+    session.selection.setRange({ row: 0, col: 0 }, { row: 2, col: 2 });
+    const created = session.pivotTables.createFromSelection();
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+
+    const model = session.pivotTables.getFieldListReadModel()!;
+    const removeSales = model.areas.values[1]?.removeCommand;
+    if (!removeSales) throw new Error("Expected removable Sales measure.");
+    const historyLength = session.getState().undoStack.length;
+    const commandResult =
+      session.pivotTables.dispatchFieldCommandAsync(removeSales);
+
+    expect(deferred.executions).toHaveLength(1);
+    expect(session.pivotTables.getFieldListReadModel()?.isComputing).toBe(true);
+    expect(
+      engine.getPivotTable(created.pivotTable.id)?.definition.measures,
+    ).toHaveLength(2);
+    expect(session.getState().undoStack).toHaveLength(historyLength);
+
+    const execution = deferred.executions[0]!;
+    execution.resolve(computePivotResult(execution.input));
+    await expect(commandResult).resolves.toMatchObject({
+      ok: true,
+      changed: true,
+    });
+
+    expect(session.pivotTables.getFieldListReadModel()?.isComputing).toBe(false);
+    expect(
+      engine.getPivotTable(created.pivotTable.id)?.definition.measures,
+    ).toHaveLength(1);
+    expect(session.getState().undoStack).toHaveLength(historyLength + 1);
+
+    session.undo();
+    expect(
+      engine.getPivotTable(created.pivotTable.id)?.definition.measures,
+    ).toHaveLength(2);
+  });
+
+  it("cancels an in-flight field computation without publishing or recording it", async () => {
+    const deferred = createDeferredPivotExecutor();
+    ({ engine, session } = createHarness(20, 10, deferred.executor));
+    sourceSheetId = session.getState().activeSheetId;
+    setSalesSource(engine, sourceSheetId);
+    session.selection.setRange({ row: 0, col: 0 }, { row: 2, col: 2 });
+    const created = session.pivotTables.createFromSelection();
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+
+    const model = session.pivotTables.getFieldListReadModel()!;
+    const removeSales = model.areas.values[1]?.removeCommand;
+    if (!removeSales) throw new Error("Expected removable Sales measure.");
+    const historyLength = session.getState().undoStack.length;
+    const commandResult =
+      session.pivotTables.dispatchFieldCommandAsync(removeSales);
+    const execution = deferred.executions[0]!;
+
+    expect(
+      session.pivotTables.cancelComputation(created.pivotTable.id),
+    ).toBe(true);
+    expect(execution.canceled).toBe(true);
+    execution.resolve(computePivotResult(execution.input));
+
+    await expect(commandResult).resolves.toMatchObject({
+      ok: true,
+      changed: false,
+    });
+    expect(session.pivotTables.getFieldListReadModel()?.isComputing).toBe(false);
+    expect(
+      engine.getPivotTable(created.pivotTable.id)?.definition.measures,
+    ).toHaveLength(2);
+    expect(session.getState().undoStack).toHaveLength(historyLength);
+  });
+
+  it("serializes rapid field commands and rebases each on the prior commit", async () => {
+    const deferred = createDeferredPivotExecutor();
+    ({ engine, session } = createHarness(20, 10, deferred.executor));
+    sourceSheetId = session.getState().activeSheetId;
+    setSalesSource(engine, sourceSheetId);
+    session.selection.setRange({ row: 0, col: 0 }, { row: 2, col: 2 });
+    const created = session.pivotTables.createFromSelection();
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+
+    const model = session.pivotTables.getFieldListReadModel()!;
+    const removeSales = model.areas.values[1]?.removeCommand;
+    const averageUnits = model.areas.values[0]?.aggregationCommands?.find(
+      (option) => option.aggregation === "average",
+    )?.command;
+    if (!removeSales || !averageUnits) {
+      throw new Error("Expected queued measure commands.");
+    }
+
+    const firstResult =
+      session.pivotTables.dispatchFieldCommandAsync(removeSales);
+    const secondResult =
+      session.pivotTables.dispatchFieldCommandAsync(averageUnits);
+    expect(deferred.executions).toHaveLength(1);
+
+    const firstExecution = deferred.executions[0]!;
+    firstExecution.resolve(computePivotResult(firstExecution.input));
+    await expect(firstResult).resolves.toMatchObject({
+      ok: true,
+      changed: true,
+    });
+    await vi.waitFor(() => {
+      expect(deferred.executions).toHaveLength(2);
+    });
+
+    const secondExecution = deferred.executions[1]!;
+    expect(secondExecution.input.definition.measures).toMatchObject([{
+      id: "pivot-source-1:measure:1",
+      summarizeBy: "average",
+    }]);
+    secondExecution.resolve(computePivotResult(secondExecution.input));
+    await expect(secondResult).resolves.toMatchObject({
+      ok: true,
+      changed: true,
+    });
+
+    expect(
+      engine.getPivotTable(created.pivotTable.id)?.definition.measures,
+    ).toMatchObject([{
+      id: "pivot-source-1:measure:1",
+      summarizeBy: "average",
+    }]);
+    expect(session.pivotTables.getFieldListReadModel()?.isComputing).toBe(false);
   });
 
   it("retains the previous report when a contextual refresh fails", () => {

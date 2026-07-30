@@ -2,11 +2,16 @@ import { SpreadsheetInteractionController } from "@msheet/interaction";
 import { SpreadsheetSession } from "@msheet/session";
 import {
   SpreadsheetEngine,
+  synchronousPivotComputationExecutor,
   type EngineOptions,
+  type PivotComputationExecutor,
   type PersistenceAdapter,
   type SpreadsheetSettings,
 } from "@msheet/workbook";
 import { loadState, debouncedSave } from "./persistence";
+import {
+  pivotComputationWorkerExecutor,
+} from "../workers/pivot-computation-worker-executor";
 
 export type {
   EditorSurface,
@@ -54,6 +59,12 @@ let formulaReady = formulaFunctionPacks.length > 0;
 let fullPresetFormulaFunctionPacksPromise: Promise<NonNullable<EngineOptions["formulaFunctionPacks"]>> | null = null;
 let formulaHydrationPromise: Promise<void> | null = null;
 let nextRuntimeId = 1;
+
+function getPivotComputationExecutor(): PivotComputationExecutor {
+  return typeof Worker === "function"
+    ? pivotComputationWorkerExecutor
+    : synchronousPivotComputationExecutor;
+}
 
 function setSpreadsheetRuntimeFormulaFunctionPacks(
   packs: NonNullable<EngineOptions["formulaFunctionPacks"]>,
@@ -108,6 +119,7 @@ export function createSpreadsheetRuntime(options: SpreadsheetRuntimeOptions): Sp
     currencySymbol: options.currencySymbol,
     includeDefaultFormulaFunctionPacks: false,
     formulaFunctionPacks: resolvedFormulaFunctionPacks,
+    pivotComputationExecutor: getPivotComputationExecutor(),
   });
   formulaReady = resolvedFormulaFunctionPacks.length > 0;
   const session = new SpreadsheetSession(engine);

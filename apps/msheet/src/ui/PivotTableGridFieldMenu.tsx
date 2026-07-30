@@ -20,6 +20,7 @@ import {
 } from "./filter-value-checklist";
 import { setsEqual } from "./filter-header-menu-utils";
 import { getPivotTableCommandErrorMessage } from "./pivot-table-error-message";
+import type { MaybePromise } from "./maybe-promise";
 import { usePopoverFocus } from "./use-popover-focus";
 import { useUiStrings } from "./ui-i18n";
 
@@ -61,7 +62,7 @@ interface PivotTableGridFieldMenuProps {
   onReturnFocus?(): void;
   onCommand(
     command: SpreadsheetPivotTableFieldCommand,
-  ): SpreadsheetPivotTableFieldCommandResult;
+  ): MaybePromise<SpreadsheetPivotTableFieldCommandResult>;
   onOpenLabelFilter(operator: LabelFilterOperator): void;
   onOpenRankFilter(direction: RankFilterDirection): void;
   onOpenValueFilter(operator: ValueFilterOperator): void;
@@ -161,8 +162,8 @@ export function PivotTableGridFieldMenu({
     ownerId: PIVOT_TABLE_GRID_FIELD_MENU_OWNER_ID,
   });
 
-  const runCommand = (command: SpreadsheetPivotTableFieldCommand) => {
-    const result = onCommand(command);
+  const runCommand = async (command: SpreadsheetPivotTableFieldCommand) => {
+    const result = await onCommand(command);
     if (result.ok) {
       closeAndRestoreFocus();
       return;

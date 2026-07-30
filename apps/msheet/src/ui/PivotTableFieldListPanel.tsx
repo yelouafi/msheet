@@ -153,13 +153,17 @@ export function PivotTableFieldListPanel() {
 
   if (!viewModel) return null;
 
-  const dispatchCommand = (command: SpreadsheetPivotTableFieldCommand) => {
-    const result = actions.dispatchFieldCommand(command);
+  const dispatchCommand = async (
+    command: SpreadsheetPivotTableFieldCommand,
+  ) => {
+    const result = await actions.dispatchFieldCommand(command);
     setErrorCode(result.ok ? null : result.code);
     return result;
   };
-  const dispatchPivotTableCommand = (command: SpreadsheetPivotTableCommand) => {
-    const result = actions.dispatchCommand(command);
+  const dispatchPivotTableCommand = async (
+    command: SpreadsheetPivotTableCommand,
+  ) => {
+    const result = await actions.dispatchCommand(command);
     setErrorCode(result.ok ? null : result.code);
     return result;
   };
@@ -252,6 +256,7 @@ export function PivotTableFieldListPanel() {
     <aside
       role="complementary"
       aria-label={t("pivotTable.fieldListTitle")}
+      aria-busy={viewModel.isComputing}
       data-testid="pivot-table-field-list"
       className="relative flex w-[360px] shrink-0 flex-col border-l border-gray-300 bg-white"
     >

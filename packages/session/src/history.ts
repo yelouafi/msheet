@@ -56,6 +56,33 @@ export function withHistoryResult<T>(
   return result;
 }
 
+/**
+ * Async counterpart of `withHistoryResult`.
+ *
+ * The before snapshot is captured before work is scheduled and the after
+ * snapshot only after the command has committed. This keeps worker-backed
+ * document commands as one atomic undo entry.
+ */
+export async function withHistoryResultAsync<T>(
+  getSnapshot: () => DocumentSnapshot,
+  getHistory: () => HistoryState,
+  setHistory: (state: Partial<HistoryState>) => void,
+  action: () => Promise<T>,
+  shouldRecord: (result: T) => boolean = (result) => Boolean(result),
+): Promise<T> {
+  const before = getSnapshot();
+  const result = await action();
+  if (!shouldRecord(result)) return result;
+
+  const after = getSnapshot();
+  const entry: HistoryEntry = { before, after };
+  const undoStack = [...getHistory().undoStack, entry];
+  if (undoStack.length > MAX_HISTORY_STACK) undoStack.shift();
+
+  setHistory({ undoStack, redoStack: [] });
+  return result;
+}
+
 export function undo(
   getHistory: () => HistoryState,
   setHistory: (state: Partial<HistoryState>) => void,

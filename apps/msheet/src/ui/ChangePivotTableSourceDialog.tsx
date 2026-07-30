@@ -10,6 +10,7 @@ import type {
   SpreadsheetPivotTableDestinationSheetReadModel,
 } from "./spreadsheet-ui-session";
 import { useGridFocusReturn } from "./use-grid-focus-return";
+import type { MaybePromise } from "./maybe-promise";
 import { useUiStrings, type UiMessageKey } from "./ui-i18n";
 
 type ChangePivotTableSourceCommand = Extract<
@@ -23,7 +24,7 @@ interface ChangePivotTableSourceDialogProps {
   onClose(): void;
   onCommand(
     command: ChangePivotTableSourceCommand,
-  ): SpreadsheetPivotTableCommandResult;
+  ): MaybePromise<SpreadsheetPivotTableCommandResult>;
   sheets: readonly SpreadsheetPivotTableDestinationSheetReadModel[];
 }
 
@@ -78,8 +79,8 @@ export function ChangePivotTableSourceDialog({
     return () => document.removeEventListener("keydown", handleKeyDown);
   }, [closeDialog]);
 
-  const submit = () => {
-    const result = onCommand({
+  const submit = async () => {
+    const result = await onCommand({
       ...command,
       source: {
         kind: "range",

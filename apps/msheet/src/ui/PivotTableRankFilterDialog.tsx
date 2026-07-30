@@ -9,6 +9,7 @@ import type {
   SpreadsheetPivotTableRankFilterReadModel,
 } from "./spreadsheet-ui-session";
 import { useGridFocusReturn } from "./use-grid-focus-return";
+import type { MaybePromise } from "./maybe-promise";
 import { useModalFocus } from "./use-modal-focus";
 import { useUiStrings } from "./ui-i18n";
 
@@ -28,7 +29,7 @@ interface PivotTableRankFilterDialogProps {
   onClose(): void;
   onCommand(
     command: ApplyRankFilterCommand | ClearRankFilterCommand,
-  ): SpreadsheetPivotTableFieldCommandResult;
+  ): MaybePromise<SpreadsheetPivotTableFieldCommandResult>;
 }
 
 export function PivotTableRankFilterDialog({
@@ -58,8 +59,8 @@ export function PivotTableRankFilterDialog({
     onReturnFocus: returnFocusToGrid,
   });
 
-  const apply = () => {
-    const result = onCommand({
+  const apply = async () => {
+    const result = await onCommand({
       ...rankFilter.applyCommand,
       direction,
       count,
@@ -72,8 +73,8 @@ export function PivotTableRankFilterDialog({
     setErrorCode(result.code);
   };
 
-  const clear = () => {
-    const result = onCommand(rankFilter.clearCommand);
+  const clear = async () => {
+    const result = await onCommand(rankFilter.clearCommand);
     if (result.ok) {
       closeDialog();
       return;

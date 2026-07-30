@@ -47,6 +47,7 @@ import {
   type PivotRankFilterDirection,
   type PivotRefreshError,
   type PivotReportLayout,
+  type PivotTableRefreshResult,
   type PivotSortBy,
   type PivotSortDirection,
   type PivotSortRule,
@@ -88,6 +89,9 @@ import {
   type SpreadsheetPivotTableGridOverlayReadModel,
 } from "./pivot-table-grid-read-model";
 import { findCurrentStructuredReferenceTable } from "./table-session";
+import {
+  PivotTableComputationController,
+} from "./pivot-table-computation-controller";
 
 export type SpreadsheetPivotTableInsertErrorCode =
   | "editing"
@@ -397,6 +401,7 @@ export interface SpreadsheetPivotTableStyleReadModel {
 }
 
 export interface SpreadsheetPivotTableFieldListReadModel {
+  isComputing: boolean;
   pivotTableId: string;
   name: string;
   sourceLabel: string;
@@ -733,6 +738,10 @@ export interface PivotTableSessionContext
   notify(): void;
   resetEditingState(sheetId: string): PivotTableSessionStatePatch;
   setSelectionFocus(coord: CellCoord, sheetId: string): CellCoord;
+  withDocumentHistoryResultAsync<T>(
+    action: () => Promise<T>,
+    shouldRecord?: (result: T) => boolean,
+  ): Promise<T>;
 }
 
 export interface SpreadsheetPivotTableSessionApi {
@@ -740,8 +749,15 @@ export interface SpreadsheetPivotTableSessionApi {
     destination?: SpreadsheetPivotTableDestinationInput,
   ): SpreadsheetCreatePivotTableResult;
   dispatchCommand(command: unknown): SpreadsheetPivotTableCommandResult;
+  dispatchCommandAsync(
+    command: unknown,
+  ): Promise<SpreadsheetPivotTableCommandResult>;
   dispatchCreateCommand(command: unknown): SpreadsheetCreatePivotTableResult;
   dispatchFieldCommand(command: unknown): SpreadsheetPivotTableFieldCommandResult;
+  dispatchFieldCommandAsync(
+    command: unknown,
+  ): Promise<SpreadsheetPivotTableFieldCommandResult>;
+  cancelComputation(pivotTableId: string): boolean;
   clearActiveGridFilterMenuTarget(): void;
   getActiveGridFilterMenuReadModel():
     | SpreadsheetPivotTableGridFilterMenuReadModel
@@ -771,6 +787,17 @@ type PreparePivotSourceResult =
   | {
       ok: false;
       code: SpreadsheetPivotTableInsertErrorCode;
+    };
+
+type PreparedPivotTableFieldCommand =
+  | {
+      status: "complete";
+      result: SpreadsheetPivotTableFieldCommandResult;
+    }
+  | {
+      status: "ready";
+      definition: PivotDefinition;
+      pivotTable: SpreadsheetPivotTable;
     };
 
 type ResolvedPivotTableDestination =
@@ -864,8 +891,13 @@ export class PivotTableSessionFacet implements SpreadsheetPivotTableSessionApi {
   private activeGridFilterMenuTarget:
     | SpreadsheetPivotTableGridFilterMenuTarget
     | null = null;
+  private readonly computations: PivotTableComputationController;
 
-  constructor(private readonly context: PivotTableSessionContext) {}
+  constructor(private readonly context: PivotTableSessionContext) {
+    this.computations = new PivotTableComputationController(
+      () => this.context.notify(),
+    );
+  }
 
   getInsertReadModel(): SpreadsheetPivotTableInsertReadModel {
     const prepared = this.prepareSource();
@@ -994,6 +1026,46 @@ export class PivotTableSessionFacet implements SpreadsheetPivotTableSessionApi {
       return { ok: false, code: "invalidSelection" };
     }
     return this.createFromSelection(command.destination);
+  }
+
+  async dispatchCommandAsync(
+    command: unknown,
+  ): Promise<SpreadsheetPivotTableCommandResult> {
+    if (!isSpreadsheetPivotTableCommand(command)) {
+      return { ok: false, code: "invalidCommand" };
+    }
+
+    return this.computations.enqueue(command.pivotTableId, async () => {
+      if (command.kind !== "refreshPivotTable") {
+        return this.dispatchCommand(command);
+      }
+      const pivotTable = this.context.engine.getPivotTable(
+        command.pivotTableId,
+      );
+      if (!pivotTable) return { ok: false, code: "missingPivotTable" };
+      const refreshed = await this.computations.run(
+        pivotTable.id,
+        () => this.context.engine.refreshPivotTableAsync(pivotTable.id),
+      );
+      if (isDiscardedPivotComputation(refreshed)) {
+        return {
+          ok: true,
+          changed: false,
+          pivotTableId: pivotTable.id,
+        };
+      }
+      return refreshed.ok
+        ? {
+            ok: true,
+            changed: true,
+            pivotTableId: pivotTable.id,
+          }
+        : {
+            ok: false,
+            code: "refreshFailed",
+            error: refreshed.error,
+          };
+    });
   }
 
   dispatchCommand(command: unknown): SpreadsheetPivotTableCommandResult {
@@ -1360,42 +1432,14 @@ export class PivotTableSessionFacet implements SpreadsheetPivotTableSessionApi {
     if (!isSpreadsheetPivotTableFieldCommand(command)) {
       return { ok: false, code: "invalidCommand" };
     }
-
-    const pivotTable = this.context.engine.getPivotTable(command.pivotTableId);
-    if (!pivotTable) return { ok: false, code: "missingPivotTable" };
-    const source = this.context.engine.getPivotSource(pivotTable.sourceId);
-    if (!source) return { ok: false, code: "invalidSource" };
-
-    let resolved: ResolvedPivotSource;
-    try {
-      resolved = this.context.engine.resolvePivotSource(source);
-    } catch (error) {
-      if (error instanceof PivotSourceResolutionError) {
-        return { ok: false, code: "invalidSource" };
-      }
-      throw error;
-    }
-
-    const transformed = applyPivotTableFieldCommand(
-      pivotTable,
-      resolved,
-      command,
-      this.context.engine.getNumericBackend(),
-    );
-    if (!transformed.ok) return transformed;
-    if (!transformed.changed) {
-      return {
-        ok: true,
-        changed: false,
-        pivotTable,
-      };
-    }
+    const prepared = this.prepareFieldCommand(command);
+    if (prepared.status === "complete") return prepared.result;
 
     return this.context.withDocumentHistoryResult(
       (): SpreadsheetPivotTableFieldCommandResult => {
         const updated = this.context.engine.updatePivotTableDefinition(
-          pivotTable.id,
-          transformed.definition,
+          prepared.pivotTable.id,
+          prepared.definition,
         );
         return updated.ok
           ? {
@@ -1411,6 +1455,62 @@ export class PivotTableSessionFacet implements SpreadsheetPivotTableSessionApi {
       },
       (result) => result.ok && result.changed,
     );
+  }
+
+  async dispatchFieldCommandAsync(
+    command: unknown,
+  ): Promise<SpreadsheetPivotTableFieldCommandResult> {
+    if (!isSpreadsheetPivotTableFieldCommand(command)) {
+      return { ok: false, code: "invalidCommand" };
+    }
+    return this.computations.enqueue(
+      command.pivotTableId,
+      () => this.dispatchFieldCommandAsyncNow(command),
+    );
+  }
+
+  private async dispatchFieldCommandAsyncNow(
+    command: SpreadsheetPivotTableFieldCommand,
+  ): Promise<SpreadsheetPivotTableFieldCommandResult> {
+    const prepared = this.prepareFieldCommand(command);
+    if (prepared.status === "complete") return prepared.result;
+
+    return this.context.withDocumentHistoryResultAsync(
+      async (): Promise<SpreadsheetPivotTableFieldCommandResult> => {
+        const updated = await this.computations.run(
+          prepared.pivotTable.id,
+          () => this.context.engine.updatePivotTableDefinitionAsync(
+            prepared.pivotTable.id,
+            prepared.definition,
+          ),
+        );
+        if (isDiscardedPivotComputation(updated)) {
+          return {
+            ok: true,
+            changed: false,
+            pivotTable:
+              this.context.engine.getPivotTable(prepared.pivotTable.id)
+              ?? prepared.pivotTable,
+          };
+        }
+        return updated.ok
+          ? {
+              ok: true,
+              changed: true,
+              pivotTable: updated.pivotTable,
+            }
+          : {
+              ok: false,
+              code: "updateFailed",
+              error: updated.error,
+            };
+      },
+      (result) => result.ok && result.changed,
+    );
+  }
+
+  cancelComputation(pivotTableId: string): boolean {
+    return this.computations.cancel(pivotTableId);
   }
 
   clearActiveGridFilterMenuTarget(): void {
@@ -1554,6 +1654,7 @@ export class PivotTableSessionFacet implements SpreadsheetPivotTableSessionApi {
       });
 
     return {
+      isComputing: this.computations.isComputing(pivotTable.id),
       pivotTableId: pivotTable.id,
       name: pivotTable.name,
       sourceLabel: formatPivotSourceLabel(source, this.context.engine.getState()),
@@ -1807,6 +1908,71 @@ export class PivotTableSessionFacet implements SpreadsheetPivotTableSessionApi {
       throw error;
     }
   }
+
+  private prepareFieldCommand(
+    command: SpreadsheetPivotTableFieldCommand,
+  ): PreparedPivotTableFieldCommand {
+    const pivotTable = this.context.engine.getPivotTable(command.pivotTableId);
+    if (!pivotTable) {
+      return {
+        status: "complete",
+        result: { ok: false, code: "missingPivotTable" },
+      };
+    }
+    const source = this.context.engine.getPivotSource(pivotTable.sourceId);
+    if (!source) {
+      return {
+        status: "complete",
+        result: { ok: false, code: "invalidSource" },
+      };
+    }
+
+    let resolved: ResolvedPivotSource;
+    try {
+      resolved = this.context.engine.resolvePivotSource(source);
+    } catch (error) {
+      if (error instanceof PivotSourceResolutionError) {
+        return {
+          status: "complete",
+          result: { ok: false, code: "invalidSource" },
+        };
+      }
+      throw error;
+    }
+
+    const transformed = applyPivotTableFieldCommand(
+      pivotTable,
+      resolved,
+      command,
+      this.context.engine.getNumericBackend(),
+    );
+    if (!transformed.ok) {
+      return { status: "complete", result: transformed };
+    }
+    return transformed.changed
+      ? {
+          status: "ready",
+          definition: transformed.definition,
+          pivotTable,
+        }
+      : {
+          status: "complete",
+          result: {
+            ok: true,
+            changed: false,
+            pivotTable,
+          },
+        };
+  }
+}
+
+function isDiscardedPivotComputation(
+  result: PivotTableRefreshResult,
+): boolean {
+  return !result.ok && (
+    result.error.code === "computationCanceled"
+    || result.error.code === "staleComputation"
+  );
 }
 
 export function isSpreadsheetCreatePivotTableCommand(

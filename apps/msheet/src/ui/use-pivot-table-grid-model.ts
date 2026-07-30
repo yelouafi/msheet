@@ -20,10 +20,10 @@ export interface PivotTableGridActions {
   closeFilterMenu(): void;
   dispatchCommand(
     command: SpreadsheetPivotTableCommand,
-  ): SpreadsheetPivotTableCommandResult;
+  ): Promise<SpreadsheetPivotTableCommandResult>;
   dispatchFieldCommand(
     command: SpreadsheetPivotTableFieldCommand,
-  ): SpreadsheetPivotTableFieldCommandResult;
+  ): Promise<SpreadsheetPivotTableFieldCommandResult>;
   openFilterMenu(target: SpreadsheetPivotTableGridFilterMenuTarget): boolean;
   selectHeader(coord: { row: number; col: number }): void;
 }
@@ -48,13 +48,13 @@ export function usePivotTableGridModel(): PivotTableGridModel {
   const dispatchFieldCommand = useCallback(
     (command: SpreadsheetPivotTableFieldCommand) =>
       getSpreadsheetSessionRuntimeBinding()
-        .session.pivotTables.dispatchFieldCommand(command),
+        .session.pivotTables.dispatchFieldCommandAsync(command),
     [],
   );
   const dispatchCommand = useCallback(
     (command: SpreadsheetPivotTableCommand) =>
       getSpreadsheetSessionRuntimeBinding()
-        .session.pivotTables.dispatchCommand(command),
+        .session.pivotTables.dispatchCommandAsync(command),
     [],
   );
   const openFilterMenu = useCallback(

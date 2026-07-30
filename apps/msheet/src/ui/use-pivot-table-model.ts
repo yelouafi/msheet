@@ -32,10 +32,10 @@ export interface PivotTableInsertModel {
 export interface PivotTableFieldListActions {
   dispatchCommand(
     command: SpreadsheetPivotTableCommand,
-  ): SpreadsheetPivotTableCommandResult;
+  ): Promise<SpreadsheetPivotTableCommandResult>;
   dispatchFieldCommand(
     command: SpreadsheetPivotTableFieldCommand,
-  ): SpreadsheetPivotTableFieldCommandResult;
+  ): Promise<SpreadsheetPivotTableFieldCommandResult>;
 }
 
 export interface PivotTableFieldListModel {
@@ -71,12 +71,12 @@ export function usePivotTableFieldListModel(): PivotTableFieldListModel {
   );
   const dispatchFieldCommand = useCallback(
     (command: SpreadsheetPivotTableFieldCommand) =>
-      getSession().pivotTables.dispatchFieldCommand(command),
+      getSession().pivotTables.dispatchFieldCommandAsync(command),
     [],
   );
   const dispatchCommand = useCallback(
     (command: SpreadsheetPivotTableCommand) =>
-      getSession().pivotTables.dispatchCommand(command),
+      getSession().pivotTables.dispatchCommandAsync(command),
     [],
   );
   const actions = useMemo<PivotTableFieldListActions>(() => ({

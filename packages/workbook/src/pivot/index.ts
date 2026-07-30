@@ -6,8 +6,11 @@ export {
   PIVOT_COMPUTATION_STAGE_IDS,
   PivotComputationCanceledError,
   runPivotComputationJob,
+  synchronousPivotComputationExecutor,
   type CreatePivotComputationJobOptions,
   type PivotComputationBudgetEvaluation,
+  type PivotComputationExecution,
+  type PivotComputationExecutor,
   type PivotComputationJob,
   type PivotComputationJobMetrics,
   type PivotComputationJobSnapshot,
@@ -15,6 +18,14 @@ export {
   type PivotComputationStageId,
   type PivotComputationStageTiming,
 } from "./computation-job";
+export {
+  createPivotComputationTransportRequest,
+  executePivotComputationTransportRequest,
+  restorePivotComputationTransportResult,
+  type PivotComputationTransportFailure,
+  type PivotComputationTransportRequest,
+  type PivotComputationTransportResponse,
+} from "./computation-transport";
 export {
   createPersistedPivotDefinition,
   normalizePivotDefinition,
@@ -64,6 +75,7 @@ export {
   type PivotTableId,
   type PivotTableDestination,
   type PivotTableRefreshResult,
+  type PivotTableRefreshTask,
   type PivotTableResultState,
   type PivotTableResultWindow,
   type PivotTableResultWindowLayout,

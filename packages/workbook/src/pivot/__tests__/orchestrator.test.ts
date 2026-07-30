@@ -20,6 +20,7 @@ function createOrchestrator(): PivotTableOrchestrator {
   };
   const host: PivotTableOrchestratorHost = {
     getDocument: () => document,
+    getDocumentRevision: () => 0,
     updateDocument: (mutation) => mutation(document),
     resolveSource: () => {
       throw new Error("Source resolution is not used by this test.");

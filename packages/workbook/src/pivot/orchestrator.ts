@@ -24,9 +24,12 @@ import {
   materializePivotDateGroupings,
   normalizePivotStyleOptions,
   PivotComputationError,
+  PivotComputationCanceledError,
   PivotSourceResolutionError,
   type CreatePivotTableInput,
+  type ComputePivotResultInput,
   type PivotDefinition,
+  type PivotComputationExecutor,
   type PivotGeneratedRegion,
   type PivotRefreshError,
   type PivotSource,
@@ -37,6 +40,7 @@ import {
   type PivotTableDestination,
   type PivotTableId,
   type PivotTableRefreshResult,
+  type PivotTableRefreshTask,
   type PivotTableResultState,
   type PivotTableResultWindow,
   type PivotTableResultWindowQuery,
@@ -61,6 +65,7 @@ interface PivotDocumentMutationOptions {
 
 export interface PivotTableOrchestratorHost {
   getDocument(): SpreadsheetDocumentState;
+  getDocumentRevision(): number;
   updateDocument(
     mutation: (document: SpreadsheetDocumentState) => void,
     options?: PivotDocumentMutationOptions,
@@ -87,6 +92,14 @@ interface ComputedPivotArtifacts {
   result: ReturnType<typeof computePivotResult>;
   layout: ReturnType<typeof computePivotTabularLayout>;
   region: PivotGeneratedRegion;
+}
+
+interface PreparedPivotArtifactComputation {
+  definition: PivotDefinition;
+  destination: PivotTableDestination;
+  input: ComputePivotResultInput;
+  sourceFields: ResolvedPivotSource["fields"];
+  sourceMembers: readonly PivotSourceMember[];
 }
 
 export class PivotTableOrchestrator {
@@ -479,6 +492,28 @@ export class PivotTableOrchestrator {
     }
   }
 
+  refreshAsync(
+    pivotTableIdOrName: string,
+    executor: PivotComputationExecutor,
+  ): PivotTableRefreshTask {
+    const pivotTable = this.resolve(pivotTableIdOrName);
+    if (!pivotTable) {
+      return this.createCompletedRefreshTask({
+        ok: false,
+        error: {
+          code: "missingPivotTable",
+          message: `PivotTable "${pivotTableIdOrName}" does not exist.`,
+        },
+      });
+    }
+    return this.beginExistingPivotComputation(
+      pivotTable,
+      pivotTable.definition,
+      true,
+      executor,
+    );
+  }
+
   updateDefinition(
     pivotTableIdOrName: string,
     definition: PivotDefinition,
@@ -552,6 +587,29 @@ export class PivotTableOrchestrator {
         }),
       );
     }
+  }
+
+  updateDefinitionAsync(
+    pivotTableIdOrName: string,
+    definition: PivotDefinition,
+    executor: PivotComputationExecutor,
+  ): PivotTableRefreshTask {
+    const pivotTable = this.resolve(pivotTableIdOrName);
+    if (!pivotTable) {
+      return this.createCompletedRefreshTask({
+        ok: false,
+        error: {
+          code: "missingPivotTable",
+          message: `PivotTable "${pivotTableIdOrName}" does not exist.`,
+        },
+      });
+    }
+    return this.beginExistingPivotComputation(
+      pivotTable,
+      clonePivotDefinition(definition),
+      false,
+      executor,
+    );
   }
 
   move(
@@ -938,6 +996,162 @@ export class PivotTableOrchestrator {
     };
   }
 
+  private beginExistingPivotComputation(
+    pivotTable: SpreadsheetPivotTable,
+    definition: PivotDefinition,
+    advanceSourceRevision: boolean,
+    executor: PivotComputationExecutor,
+  ): PivotTableRefreshTask {
+    const source = this.document.pivotSources[pivotTable.sourceId];
+    if (!source) {
+      return this.createCompletedRefreshTask(this.failRefresh(pivotTable, {
+        code: "missingSource",
+        message: `Pivot source "${pivotTable.sourceId}" does not exist.`,
+        pivotTableId: pivotTable.id,
+        sourceId: pivotTable.sourceId,
+      }));
+    }
+
+    let resolvedSource: ResolvedPivotSource;
+    let prepared: PreparedPivotArtifactComputation;
+    try {
+      resolvedSource = this.resolveSource(source);
+      prepared = this.prepareArtifactComputation(
+        resolvedSource,
+        definition,
+        {
+          sheetId: pivotTable.sheetId,
+          anchor: pivotTable.anchor,
+        },
+      );
+    } catch (error) {
+      return this.createCompletedRefreshTask(this.failRefresh(
+        pivotTable,
+        this.createRefreshError(error, {
+          pivotTableId: pivotTable.id,
+          sourceId: pivotTable.sourceId,
+        }),
+      ));
+    }
+
+    const documentRevision = this.host.getDocumentRevision();
+    let execution: ReturnType<PivotComputationExecutor["execute"]>;
+    try {
+      execution = executor.execute(prepared.input);
+    } catch (error) {
+      return this.createCompletedRefreshTask(this.failRefresh(
+        pivotTable,
+        this.createExecutionRefreshError(error, {
+          pivotTableId: pivotTable.id,
+          sourceId: pivotTable.sourceId,
+        }),
+      ));
+    }
+    let canceled = false;
+    const result = execution.result
+      .then((computedResult): PivotTableRefreshResult => {
+        if (canceled) {
+          return this.createUncommittedRefreshFailure(pivotTable, {
+            code: "computationCanceled",
+            message: "PivotTable computation was canceled.",
+            pivotTableId: pivotTable.id,
+            sourceId: pivotTable.sourceId,
+          });
+        }
+        if (this.host.getDocumentRevision() !== documentRevision) {
+          return this.createUncommittedRefreshFailure(pivotTable, {
+            code: "staleComputation",
+            message: "PivotTable computation became stale before commit.",
+            pivotTableId: pivotTable.id,
+            sourceId: pivotTable.sourceId,
+          });
+        }
+
+        const artifacts = this.completeArtifactComputation(
+          prepared,
+          computedResult,
+        );
+        const dependencyError = this.preflightDependencyCycle(
+          resolvedSource,
+          [
+            artifacts.region,
+            this.resultStates.get(pivotTable.id)?.region ?? null,
+          ],
+          {
+            pivotTableId: pivotTable.id,
+            sourceId: pivotTable.sourceId,
+          },
+        );
+        if (dependencyError) {
+          return this.failRefresh(pivotTable, dependencyError);
+        }
+        const placementError = this.preflightPlacement(
+          pivotTable.id,
+          pivotTable.sourceId,
+          artifacts.region,
+          { excludePivotTableIds: new Set([pivotTable.id]) },
+        );
+        if (placementError) {
+          return this.failRefresh(pivotTable, placementError);
+        }
+        return this.commitResult(
+          pivotTable,
+          definition,
+          artifacts,
+          advanceSourceRevision,
+        );
+      })
+      .catch((error): PivotTableRefreshResult => {
+        if (canceled || error instanceof PivotComputationCanceledError) {
+          return this.createUncommittedRefreshFailure(pivotTable, {
+            code: "computationCanceled",
+            message: "PivotTable computation was canceled.",
+            pivotTableId: pivotTable.id,
+            sourceId: pivotTable.sourceId,
+          });
+        }
+        return this.failRefresh(
+          pivotTable,
+          this.createExecutionRefreshError(error, {
+            pivotTableId: pivotTable.id,
+            sourceId: pivotTable.sourceId,
+          }),
+        );
+      });
+
+    return {
+      cancel(): void {
+        canceled = true;
+        execution.cancel();
+      },
+      result,
+    };
+  }
+
+  private createCompletedRefreshTask(
+    result: PivotTableRefreshResult,
+  ): PivotTableRefreshTask {
+    return {
+      cancel(): void {},
+      result: Promise.resolve(result),
+    };
+  }
+
+  private createUncommittedRefreshFailure(
+    pivotTable: SpreadsheetPivotTable,
+    error: PivotRefreshError,
+  ): PivotTableRefreshResult {
+    const previousResultState = this.resultStates.get(pivotTable.id);
+    return {
+      ok: false,
+      error: { ...error },
+      pivotTable: cloneSpreadsheetPivotTable(pivotTable),
+      ...(previousResultState
+        ? { previousResultState: clonePivotTableResultState(previousResultState) }
+        : {}),
+    };
+  }
+
   private failRefresh(
     pivotTable: SpreadsheetPivotTable,
     error: PivotRefreshError,
@@ -1023,30 +1237,66 @@ export class PivotTableOrchestrator {
     throw error;
   }
 
+  private createExecutionRefreshError(
+    error: unknown,
+    context: {
+      pivotTableId: PivotTableId;
+      sourceId: PivotSourceId;
+    },
+  ): PivotRefreshError {
+    if (error instanceof PivotComputationError) {
+      return this.createRefreshError(error, context);
+    }
+    return {
+      code: "computation",
+      message: error instanceof Error
+        ? error.message
+        : "PivotTable host computation failed.",
+      pivotTableId: context.pivotTableId,
+      sourceId: context.sourceId,
+    };
+  }
+
   private computeArtifacts(
     resolvedSource: ResolvedPivotSource,
     definition: PivotDefinition,
     destination: PivotTableDestination,
   ): ComputedPivotArtifacts {
+    const prepared = this.prepareArtifactComputation(
+      resolvedSource,
+      definition,
+      destination,
+    );
+    return this.completeArtifactComputation(
+      prepared,
+      computePivotResult(prepared.input),
+    );
+  }
+
+  private prepareArtifactComputation(
+    resolvedSource: ResolvedPivotSource,
+    definition: PivotDefinition,
+    destination: PivotTableDestination,
+  ): PreparedPivotArtifactComputation {
     const grouped = materializePivotDateGroupings(
       resolvedSource,
       definition,
       this.host.numericBackend,
       this.host.getLocale(),
     );
-    const result = computePivotResult({
-      fields: grouped.fields,
-      records: grouped.records,
-      definition: grouped.definition,
-      locale: this.host.getLocale(),
-      numericBackend: this.host.numericBackend,
-    });
-    const layout = computePivotTabularLayout({
-      fields: grouped.fields,
-      definition: grouped.definition,
-      result,
-    });
     return {
+      definition: grouped.definition,
+      destination: {
+        sheetId: destination.sheetId,
+        anchor: { ...destination.anchor },
+      },
+      input: {
+        fields: grouped.fields,
+        records: grouped.records,
+        definition: grouped.definition,
+        locale: this.host.getLocale(),
+        numericBackend: this.host.numericBackend,
+      },
       sourceFields: grouped.fields.map((field) => ({
         ...field,
         ...(field.dateGrouping
@@ -1057,11 +1307,26 @@ export class PivotTableOrchestrator {
         resolvedSource,
         this.host.numericBackend,
       ),
+    };
+  }
+
+  private completeArtifactComputation(
+    prepared: PreparedPivotArtifactComputation,
+    result: ReturnType<typeof computePivotResult>,
+  ): ComputedPivotArtifacts {
+    const layout = computePivotTabularLayout({
+      fields: prepared.sourceFields,
+      definition: prepared.definition,
+      result,
+    });
+    return {
+      sourceFields: prepared.sourceFields,
+      sourceMembers: prepared.sourceMembers,
       result,
       layout,
       region: createPivotGeneratedRegion(
-        destination.sheetId,
-        destination.anchor,
+        prepared.destination.sheetId,
+        prepared.destination.anchor,
         layout,
       ),
     };
