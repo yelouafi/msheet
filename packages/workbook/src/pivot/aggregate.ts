@@ -339,6 +339,9 @@ export function computePivotResult(input: ComputePivotResultInput): PivotResult 
   const orderedColumnPaths = hasColumnFields
     ? flattenMutableLeafPaths(columnTreeBuilder.roots)
     : [EMPTY_MEMBER_PATH];
+  const rowGroupPaths = hasRowFields
+    ? flattenMutableGroupPaths(rowTreeBuilder.roots)
+    : [];
   const automaticSubtotalFieldIds = new Set(
     (input.definition.subtotals ?? [])
       .filter((rule) => rule.mode === "automatic")
@@ -360,6 +363,7 @@ export function computePivotResult(input: ComputePivotResultInput): PivotResult 
     valueFilters.length > 0 || rankFilters.length > 0;
   const resultAccumulators = (
     hasPostAggregateFilters
+    || rowGroupPaths.length > 0
     || rowSubtotalPaths.length > 0
     || columnSubtotalPaths.length > 0
   )
@@ -367,7 +371,7 @@ export function computePivotResult(input: ComputePivotResultInput): PivotResult 
         accumulators,
         orderedRowPaths,
         orderedColumnPaths,
-        rowSubtotalPaths,
+        rowGroupPaths,
         columnSubtotalPaths,
         input.definition.measures,
         hasRowFields,
@@ -510,11 +514,43 @@ export function computePivotResult(input: ComputePivotResultInput): PivotResult 
     );
   }
 
+  const groupCells: PivotResultCell[] = [];
+  const groupColumnPaths = dedupePivotMemberPaths([
+    ...orderedColumnPaths,
+    ...columnSubtotalPaths,
+    ...(hasColumnFields ? [EMPTY_MEMBER_PATH] : []),
+  ]);
+  const columnSubtotalMemberIds = new Set(
+    columnSubtotalPaths.flatMap((path) => {
+      const memberId = path[path.length - 1]?.memberId;
+      return memberId ? [memberId] : [];
+    }),
+  );
+  for (const rowPath of rowGroupPaths) {
+    for (const columnPath of groupColumnPaths) {
+      appendResultCells(
+        groupCells,
+        resultAccumulators,
+        rowPath,
+        columnPath,
+        input.definition.measures,
+        columnPath.length > 0
+          && columnSubtotalMemberIds.has(
+            columnPath[columnPath.length - 1]!.memberId,
+          )
+          ? "subtotal"
+          : "rowSubtotal",
+        numericBackend,
+      );
+    }
+  }
+
   return {
     rowTree: finalizeMemberTree(rowTreeBuilder.roots),
     columnTree: finalizeMemberTree(columnTreeBuilder.roots),
     measures: input.definition.measures.map((measure) => ({ ...measure })),
     cells,
+    groupCells,
     sourceRecordCount: input.records.length,
     includedRecordCount: visibleIncludedRecordCount,
   };
@@ -525,6 +561,20 @@ function validateDefinition(
   definition: PivotDefinition,
   numericBackend: NumericBackend,
 ): void {
+  const collapsedRowMemberIds = definition.collapsedRowMemberIds ?? [];
+  if (
+    !Array.isArray(collapsedRowMemberIds)
+    || collapsedRowMemberIds.some((memberId) => (
+      typeof memberId !== "string" || memberId.length === 0
+    ))
+    || new Set(collapsedRowMemberIds).size !== collapsedRowMemberIds.length
+  ) {
+    throw new PivotComputationError(
+      "invalidDefinition",
+      "Collapsed PivotTable row members must have unique non-empty identities.",
+    );
+  }
+
   if (
     definition.grandTotalMode !== undefined
     && !isPivotGrandTotalMode(definition.grandTotalMode)
@@ -1188,6 +1238,40 @@ function flattenMutableSubtotalPaths(
     return node.children.length > 0 && subtotalFieldIds.has(node.fieldId)
       ? [...childSubtotals, path]
       : childSubtotals;
+  });
+}
+
+function flattenMutableGroupPaths(
+  nodes: readonly MutablePivotMemberNode[],
+  parentPath: readonly PivotMemberReference[] = EMPTY_MEMBER_PATH,
+): readonly (readonly PivotMemberReference[])[] {
+  return nodes.flatMap((node) => {
+    const path = [
+      ...parentPath,
+      {
+        fieldId: node.fieldId,
+        memberId: node.id,
+        value: node.value,
+      },
+    ];
+    return node.children.length > 0
+      ? [
+          path,
+          ...flattenMutableGroupPaths(node.children, path),
+        ]
+      : [];
+  });
+}
+
+function dedupePivotMemberPaths(
+  paths: readonly (readonly PivotMemberReference[])[],
+): readonly (readonly PivotMemberReference[])[] {
+  const seen = new Set<string>();
+  return paths.filter((path) => {
+    const key = path[path.length - 1]?.memberId ?? "pivot-member-path:empty";
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
   });
 }
 

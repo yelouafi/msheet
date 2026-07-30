@@ -101,6 +101,7 @@ export interface BoundsCornerHandleCommandInput extends BoundsCornerHandleModelI
 
 export interface SheetOverlayButtonModelInput {
   anchorRect: LayoutRect | null;
+  buttonAlignment?: "start" | "end";
   buttonHeight: number;
   buttonInset?: number;
   buttonMinTopInset?: number;
@@ -348,6 +349,7 @@ export function createBoundsCornerHandleCommands({
 
 export function createSheetOverlayButtonModel({
   anchorRect,
+  buttonAlignment = "end",
   buttonHeight,
   buttonInset = 2,
   buttonMinTopInset = 2,
@@ -375,10 +377,15 @@ export function createSheetOverlayButtonModel({
   const normalizedTopInset = Math.max(0, buttonMinTopInset);
   const normalizedButtonInset = Math.max(0, buttonInset);
   const preferredButtonLeft = buttonOutsideOffset === undefined
-    ? Math.max(
-        geometry.rect.left + normalizedStartInset,
-        geometry.rect.left + geometry.rect.width - buttonWidth - normalizedRightInset,
-      )
+    ? buttonAlignment === "start"
+      ? geometry.rect.left + normalizedStartInset
+      : Math.max(
+          geometry.rect.left + normalizedStartInset,
+          geometry.rect.left
+            + geometry.rect.width
+            - buttonWidth
+            - normalizedRightInset,
+        )
     : geometry.rect.left + geometry.rect.width + buttonOutsideOffset;
   const clipRight = geometry.clipBounds.left + geometry.clipBounds.width;
 

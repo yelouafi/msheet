@@ -188,6 +188,11 @@ export interface PivotDefinition {
   filters: readonly PivotFilter[];
   measures: readonly PivotMeasure[];
   /**
+   * Stable row-hierarchy member identities whose descendants are hidden.
+   * Missing values retain the historical fully expanded presentation.
+   */
+  collapsedRowMemberIds?: readonly PivotMemberId[];
+  /**
    * Optional only for backwards compatibility with persisted PivotTables.
    * Missing values retain the historical rows-and-columns behavior.
    */
@@ -266,6 +271,11 @@ export interface PivotResult {
   columnTree: readonly PivotMemberNode[];
   measures: readonly PivotMeasure[];
   cells: readonly PivotResultCell[];
+  /**
+   * Precomputed hierarchy aggregates used by presentation-only projections
+   * such as collapsed row groups. These remain stable across expansion state.
+   */
+  groupCells: readonly PivotResultCell[];
   sourceRecordCount: number;
   includedRecordCount: number;
 }

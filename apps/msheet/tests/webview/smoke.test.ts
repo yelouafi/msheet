@@ -2140,6 +2140,141 @@ test("inserts and manages chart sheet objects in a real browser", async () => {
   }
 }, 35_000);
 
+test("expands and collapses PivotTable row members in a real browser", async () => {
+  await ensureWebviewTmpDir();
+
+  await using view = new Bun.WebView({
+    width: 1440,
+    height: 900,
+    dataStore: "ephemeral",
+  });
+
+  try {
+    await navigateEnglishSpreadsheet(view);
+    await waitForGridLayoutReady(view);
+
+    const rows = [
+      ["Region", "City", "Sales"],
+      ["East", "Boston", "20"],
+      ["East", "Cambridge", "10"],
+      ["West", "Miami", "30"],
+    ];
+    for (let row = 0; row < rows.length; row += 1) {
+      for (let col = 0; col < rows[row]!.length; col += 1) {
+        await setCellInputFromStore(view, row, col, rows[row]![col]!);
+      }
+    }
+    await setSelection(view, 0, 0, 3, 2);
+    await clickButtonByLabel(view, "Insert PivotTable");
+    await waitForExpression(
+      view,
+      `String(!!document.querySelector('[role="dialog"][aria-label="Create PivotTable"]'))`,
+      "true",
+    );
+    await view.click('[data-testid="create-pivot-table-submit"]');
+    await waitForExpression(
+      view,
+      `String(!!document.querySelector('[aria-label="Collapse East"]'))`,
+      "true",
+    );
+
+    await view.click('[aria-label="Collapse East"]');
+    await waitForExpression(
+      view,
+      `(async () => {
+        const runtime = await import('/src/store/spreadsheet-runtime.ts');
+        const engine = runtime.getSpreadsheetRuntime().engine;
+        const pivotTable = Object.values(engine.getPivotTables())[0];
+        const state = pivotTable
+          ? engine.getPivotTableResultState(pivotTable.id)
+          : null;
+        const plain = (value) => value && typeof value === 'object'
+          && 'value' in value
+          ? Number(value.value)
+          : value ?? null;
+        const hiddenChild = state?.result?.cells.find((cell) => (
+          cell.coordinates.row.at(-1)?.value === 'Cambridge'
+          && cell.coordinates.column.length === 0
+        ));
+        const button = document.querySelector('[aria-label="Expand East"]');
+        const collapsedIds = pivotTable?.definition.collapsedRowMemberIds ?? [];
+        return JSON.stringify({
+          collapsedCount: collapsedIds.length,
+          collapsedIsEast: collapsedIds[0] === state?.result?.rowTree[0]?.id,
+          end: state?.region?.range.end ?? null,
+          parent: pivotTable
+            ? plain(engine.getCellData(pivotTable.sheetId, 1, 0)?.value)
+            : null,
+          childCell: pivotTable
+            ? plain(engine.getCellData(pivotTable.sheetId, 1, 1)?.value)
+            : null,
+          groupValue: pivotTable
+            ? plain(engine.getCellData(pivotTable.sheetId, 1, 2)?.value)
+            : null,
+          nextParent: pivotTable
+            ? plain(engine.getCellData(pivotTable.sheetId, 2, 0)?.value)
+            : null,
+          hiddenChildValue: plain(hiddenChild?.value),
+          expandButton: button instanceof HTMLButtonElement
+            ? button.getAttribute('aria-expanded')
+            : null,
+        });
+      })()`,
+      JSON.stringify({
+        collapsedCount: 1,
+        collapsedIsEast: true,
+        end: { row: 3, col: 2 },
+        parent: "East",
+        childCell: null,
+        groupValue: 30,
+        nextParent: "West",
+        hiddenChildValue: 10,
+        expandButton: "false",
+      }),
+    );
+    await captureFailure(view, "pivot-row-member-collapsed");
+
+    await view.click('[aria-label="Expand East"]');
+    await waitForExpression(
+      view,
+      `(async () => {
+        const runtime = await import('/src/store/spreadsheet-runtime.ts');
+        const engine = runtime.getSpreadsheetRuntime().engine;
+        const pivotTable = Object.values(engine.getPivotTables())[0];
+        return JSON.stringify({
+          collapsed: pivotTable?.definition.collapsedRowMemberIds ?? [],
+          end: pivotTable
+            ? engine.getPivotTableResultState(pivotTable.id)?.region.range.end
+              ?? null
+            : null,
+          child: pivotTable
+            ? engine.getCellData(pivotTable.sheetId, 2, 1)?.value ?? null
+            : null,
+          collapseButton: !!document.querySelector(
+            '[aria-label="Collapse East"]',
+          ),
+        });
+      })()`,
+      JSON.stringify({
+        collapsed: [],
+        end: { row: 4, col: 2 },
+        child: "Cambridge",
+        collapseButton: true,
+      }),
+    );
+  } catch (error) {
+    const screenshotPath = await captureFailure(
+      view,
+      "webview-pivot-row-member-collapse-failure",
+    );
+    throw new Error(
+      `Bun WebView PivotTable row-member collapse test failed. Screenshot: ${screenshotPath}\n${
+        error instanceof Error ? error.message : String(error)
+      }`,
+    );
+  }
+}, 30_000);
+
 test("switches PivotTable report layouts in a real browser", async () => {
   await ensureWebviewTmpDir();
 
@@ -2228,7 +2363,7 @@ test("switches PivotTable report layouts in a real browser", async () => {
         header: "Row Labels",
         group: "East",
         child: "Boston",
-        indent: 1,
+        indent: 2,
         value: 20,
       }),
     );

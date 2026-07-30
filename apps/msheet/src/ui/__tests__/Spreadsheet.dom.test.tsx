@@ -2111,7 +2111,7 @@ describe("Spreadsheet DOM interactions", () => {
       expect(
         unwrapCellValue(getCellData(destinationSheetId, 2, 0)?.value ?? null),
       ).toBe("Boston");
-      expect(getCellData(destinationSheetId, 2, 0)?.format?.indent).toBe(1);
+      expect(getCellData(destinationSheetId, 2, 0)?.format?.indent).toBe(2);
       expect(
         unwrapCellValue(getCellData(destinationSheetId, 2, 1)?.value ?? null),
       ).toBe(20);
@@ -2143,7 +2143,7 @@ describe("Spreadsheet DOM interactions", () => {
       expect(
         unwrapCellValue(getCellData(destinationSheetId, 2, 0)?.value ?? null),
       ).toBe("Boston");
-      expect(getCellData(destinationSheetId, 2, 0)?.format?.indent).toBe(1);
+      expect(getCellData(destinationSheetId, 2, 0)?.format?.indent).toBe(2);
     });
 
     act(() => redo());
@@ -2253,6 +2253,111 @@ describe("Spreadsheet DOM interactions", () => {
       expect(
         unwrapCellValue(getCellData(destinationSheetId, 2, 0)?.value ?? null),
       ).toBeNull();
+    });
+  });
+
+  it("expands and collapses PivotTable row members from grid cells", async () => {
+    const user = userEvent.setup();
+    resetSpreadsheetStore({
+      persistence: null,
+      rows: 20,
+      cols: 10,
+      displayLanguage: "en",
+    });
+    mockGridLayout();
+    const { container } = render(<Spreadsheet />);
+    let pivotTableId = "";
+    let destinationSheetId = "";
+    let eastId = "";
+
+    act(() => {
+      [
+        ["Region", "City", "Sales"],
+        ["East", "Boston", "20"],
+        ["East", "Cambridge", "10"],
+        ["West", "Miami", "30"],
+      ].forEach((row, rowIndex) => {
+        row.forEach((value, colIndex) => {
+          setCellInput(rowIndex, colIndex, value);
+        });
+      });
+      setSelection({ row: 0, col: 0 }, { row: 3, col: 2 });
+      const created = getSpreadsheetSessionRuntimeBinding()
+        .session.pivotTables.createFromSelection();
+      if (!created.ok) throw new Error("Expected PivotTable creation");
+      pivotTableId = created.pivotTable.id;
+      destinationSheetId = created.pivotTable.sheetId;
+      eastId = getSpreadsheetRuntime()
+        .engine.getPivotTableResultState(pivotTableId)
+        ?.result?.rowTree[0]?.id ?? "";
+    });
+
+    const collapseEast = await within(container).findByRole("button", {
+      name: "Collapse East",
+    });
+    expect(collapseEast.getAttribute("aria-expanded")).toBe("true");
+    expect(
+      getSpreadsheetRuntime()
+        .engine.getPivotTableResultState(pivotTableId)
+        ?.region?.range.end,
+    ).toEqual({ row: 4, col: 2 });
+    expect(
+      unwrapCellValue(getCellData(destinationSheetId, 2, 1)?.value ?? null),
+    ).toBe("Cambridge");
+
+    await user.click(collapseEast);
+    const expandEast = await within(container).findByRole("button", {
+      name: "Expand East",
+    });
+    await waitFor(() => {
+      expect(expandEast.getAttribute("aria-expanded")).toBe("false");
+      expect(
+        getSpreadsheetRuntime()
+          .engine.getPivotTable(pivotTableId)
+          ?.definition.collapsedRowMemberIds,
+      ).toEqual([eastId]);
+      expect(
+        getSpreadsheetRuntime()
+          .engine.getPivotTableResultState(pivotTableId)
+          ?.region?.range.end,
+      ).toEqual({ row: 3, col: 2 });
+      expect(
+        unwrapCellValue(getCellData(destinationSheetId, 1, 0)?.value ?? null),
+      ).toBe("East");
+      expect(
+        unwrapCellValue(getCellData(destinationSheetId, 1, 1)?.value ?? null),
+      ).toBeNull();
+      expect(
+        unwrapCellValue(getCellData(destinationSheetId, 1, 2)?.value ?? null),
+      ).toBe(30);
+      expect(
+        unwrapCellValue(getCellData(destinationSheetId, 2, 0)?.value ?? null),
+      ).toBe("West");
+    });
+
+    act(() => undo());
+    await within(container).findByRole("button", { name: "Collapse East" });
+    await waitFor(() => {
+      expect(
+        unwrapCellValue(getCellData(destinationSheetId, 2, 1)?.value ?? null),
+      ).toBe("Cambridge");
+    });
+
+    act(() => redo());
+    const redoExpandEast = await within(container).findByRole("button", {
+      name: "Expand East",
+    });
+    await user.click(redoExpandEast);
+    await within(container).findByRole("button", { name: "Collapse East" });
+    await waitFor(() => {
+      expect(
+        getSpreadsheetRuntime()
+          .engine.getPivotTable(pivotTableId)
+          ?.definition.collapsedRowMemberIds,
+      ).toEqual([]);
+      expect(
+        unwrapCellValue(getCellData(destinationSheetId, 2, 1)?.value ?? null),
+      ).toBe("Cambridge");
     });
   });
 

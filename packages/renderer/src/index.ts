@@ -315,6 +315,7 @@ export {
   type GridPivotTableCellViewModel,
   type GridPivotTableFieldHeaderAnchorViewModel,
   type GridPivotTableFilterAnchorViewModel,
+  type GridPivotTableMemberExpansionAnchorViewModel,
   type GridPivotTableOutlineFrameViewModel,
   type GridPivotTableOutlineSide,
   type GridPivotTableOverlayViewModel,

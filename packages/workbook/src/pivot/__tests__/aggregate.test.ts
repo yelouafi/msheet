@@ -1704,6 +1704,17 @@ describe("pivot aggregation kernel", () => {
       records: [],
       definition: {
         ...definition,
+        collapsedRowMemberIds: ["duplicate", "duplicate"],
+      },
+    })).toThrowError(expect.objectContaining({
+      code: "invalidDefinition",
+    }));
+
+    expect(() => computePivotResult({
+      fields,
+      records: [],
+      definition: {
+        ...definition,
         columnFieldIds: ["region"],
       },
     })).toThrowError(PivotComputationError);

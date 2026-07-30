@@ -3,6 +3,8 @@ import {
   useMemo,
 } from "react";
 import type {
+  SpreadsheetPivotTableCommand,
+  SpreadsheetPivotTableCommandResult,
   SpreadsheetPivotTableFieldCommand,
   SpreadsheetPivotTableFieldCommandResult,
   SpreadsheetPivotTableGridFilterMenuReadModel,
@@ -16,6 +18,9 @@ import { useFocusedExternalModel } from "./use-focused-external-model";
 
 export interface PivotTableGridActions {
   closeFilterMenu(): void;
+  dispatchCommand(
+    command: SpreadsheetPivotTableCommand,
+  ): SpreadsheetPivotTableCommandResult;
   dispatchFieldCommand(
     command: SpreadsheetPivotTableFieldCommand,
   ): SpreadsheetPivotTableFieldCommandResult;
@@ -46,6 +51,12 @@ export function usePivotTableGridModel(): PivotTableGridModel {
         .session.pivotTables.dispatchFieldCommand(command),
     [],
   );
+  const dispatchCommand = useCallback(
+    (command: SpreadsheetPivotTableCommand) =>
+      getSpreadsheetSessionRuntimeBinding()
+        .session.pivotTables.dispatchCommand(command),
+    [],
+  );
   const openFilterMenu = useCallback(
     (target: SpreadsheetPivotTableGridFilterMenuTarget) =>
       getSpreadsheetSessionRuntimeBinding()
@@ -66,11 +77,13 @@ export function usePivotTableGridModel(): PivotTableGridModel {
   }, []);
   const actions = useMemo<PivotTableGridActions>(() => ({
     closeFilterMenu,
+    dispatchCommand,
     dispatchFieldCommand,
     openFilterMenu,
     selectHeader,
   }), [
     closeFilterMenu,
+    dispatchCommand,
     dispatchFieldCommand,
     openFilterMenu,
     selectHeader,

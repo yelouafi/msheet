@@ -155,6 +155,8 @@ export type UiMessageKey =
   | "pivotTable.itemLabels"
   | "pivotTable.itemLabels.repeat"
   | "pivotTable.itemLabels.doNotRepeat"
+  | "pivotTable.expandMember"
+  | "pivotTable.collapseMember"
   | "pivotTable.subtotalsFor"
   | "pivotTable.subtotal.none"
   | "pivotTable.subtotal.automatic"
@@ -1057,6 +1059,8 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "pivotTable.itemLabels": "Item labels",
     "pivotTable.itemLabels.repeat": "Repeat All Item Labels",
     "pivotTable.itemLabels.doNotRepeat": "Do Not Repeat Item Labels",
+    "pivotTable.expandMember": "Expand {{label}}",
+    "pivotTable.collapseMember": "Collapse {{label}}",
     "pivotTable.subtotalsFor": "Subtotals for {{label}}",
     "pivotTable.subtotal.none": "No subtotals",
     "pivotTable.subtotal.automatic": "Automatic subtotals",
@@ -1956,6 +1960,8 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "pivotTable.itemLabels": "Étiquettes d’éléments",
     "pivotTable.itemLabels.repeat": "Répéter toutes les étiquettes d’éléments",
     "pivotTable.itemLabels.doNotRepeat": "Ne pas répéter les étiquettes d’éléments",
+    "pivotTable.expandMember": "Développer {{label}}",
+    "pivotTable.collapseMember": "Réduire {{label}}",
     "pivotTable.subtotalsFor": "Sous-totaux pour {{label}}",
     "pivotTable.subtotal.none": "Aucun sous-total",
     "pivotTable.subtotal.automatic": "Sous-totaux automatiques",

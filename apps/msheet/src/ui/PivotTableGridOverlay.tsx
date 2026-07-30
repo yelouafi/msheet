@@ -132,6 +132,48 @@ export const PivotTableGridOverlay = memo(function PivotTableGridOverlay({
           />
         ))}
 
+        {model.memberExpansionAnchors.map((anchor) => {
+          const label = t(
+            anchor.isExpanded
+              ? "pivotTable.collapseMember"
+              : "pivotTable.expandMember",
+            { label: anchor.label },
+          );
+          return (
+            <button
+              key={anchor.id}
+              type="button"
+              aria-label={label}
+              aria-expanded={anchor.isExpanded}
+              className="pointer-events-auto absolute flex items-center justify-center rounded-[1px] border border-slate-500 bg-white text-[11px] font-semibold leading-none text-slate-700 shadow-sm hover:border-green-700 hover:text-green-800 focus:outline-none focus:ring-2 focus:ring-green-600/40"
+              data-member-id={anchor.memberId}
+              data-testid={`pivot-table-member-expansion-${anchor.coord.row}-${anchor.coord.col}`}
+              style={{
+                height: `${anchor.buttonRect.height}px`,
+                left: `${anchor.buttonRect.left}px`,
+                pointerEvents: "auto",
+                position: "absolute",
+                top: `${anchor.buttonRect.top}px`,
+                width: `${anchor.buttonRect.width}px`,
+                zIndex: 35,
+              }}
+              title={label}
+              onPointerDown={(event) => {
+                event.preventDefault();
+                event.stopPropagation();
+              }}
+              onClick={(event) => {
+                event.stopPropagation();
+                actions.dispatchCommand(anchor.command);
+              }}
+            >
+              <span aria-hidden="true">
+                {anchor.isExpanded ? "−" : "+"}
+              </span>
+            </button>
+          );
+        })}
+
         {model.fieldHeaderAnchors.map((anchor) => {
           const hasAxisMenu = Boolean(anchor.axisField);
           const active = anchor.isFiltered || Boolean(anchor.sortDirection);

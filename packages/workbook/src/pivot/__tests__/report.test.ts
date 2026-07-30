@@ -1454,7 +1454,7 @@ describe("durable PivotTable lifecycle", () => {
     expect(engine.getCellData(sheetId, 7, 0)?.value).toBe("East");
     expect(engine.getCellData(sheetId, 8, 0)).toMatchObject({
       value: "Boston",
-      format: { indent: 1 },
+      format: { indent: 2 },
     });
     expect(numericValue(engine.getCellData(sheetId, 8, 1)?.value)).toBe(20);
 
@@ -1465,7 +1465,7 @@ describe("durable PivotTable lifecycle", () => {
       .toMatchObject({ width: 2, height: 6 });
     expect(restored.getCellData(sheetId, 8, 0)).toMatchObject({
       value: "Boston",
-      format: { indent: 1 },
+      format: { indent: 2 },
     });
 
     const legacyState = persistence.load();
@@ -1571,6 +1571,116 @@ describe("durable PivotTable lifecycle", () => {
     const legacyRestored = createWorkbook(persistence);
     expect(legacyRestored.getPivotTable("Unrepeated Labels")?.definition)
       .not.toHaveProperty("repeatItemLabels");
+    expect(legacyRestored.getCellData(sheetId, 8, 0)?.value).toBe("East");
+    expect(legacyRestored.getCellData(sheetId, 8, 1)?.value).toBe("Cambridge");
+  });
+
+  it("persists collapsed row members by stable identity across refresh", () => {
+    let persistedState: PersistedState | null = null;
+    const persistence = {
+      load: (): PersistedState | null => (
+        persistedState
+          ? JSON.parse(JSON.stringify(persistedState)) as PersistedState
+          : null
+      ),
+      save: (state: PersistedState): void => {
+        persistedState = JSON.parse(JSON.stringify(state)) as PersistedState;
+      },
+    };
+    const engine = createWorkbook(persistence);
+    const sheetId = firstSheetId(engine);
+    [
+      ["Region", "City", "Sales"],
+      ["East", "Boston", "20"],
+      ["East", "Cambridge", "10"],
+      ["West", "Miami", "30"],
+    ].forEach((row, rowIndex) => {
+      row.forEach((value, colIndex) => {
+        engine.setCellInput(sheetId, rowIndex, colIndex, value);
+      });
+    });
+    const collapseSourceId = "collapse-source";
+    engine.addPivotSource(createPivotRangeSource({
+      id: collapseSourceId,
+      sheetId,
+      range: {
+        start: { row: 0, col: 0 },
+        end: { row: 3, col: 2 },
+      },
+    }));
+    const created = engine.createPivotTable({
+      name: "Collapsed Sales",
+      sourceId: collapseSourceId,
+      sheetId,
+      anchor: { row: 6, col: 0 },
+      definition: {
+        rowFieldIds: [
+          `${collapseSourceId}:field:1`,
+          `${collapseSourceId}:field:2`,
+        ],
+        columnFieldIds: [],
+        filters: [],
+        measures: [{
+          id: "collapse-sales",
+          sourceFieldId: `${collapseSourceId}:field:3`,
+          caption: "Sum of Sales",
+          summarizeBy: "sum",
+        }],
+      },
+    });
+    if (!created.ok) throw new Error("Expected PivotTable creation to succeed");
+    const eastId = created.resultState.result?.rowTree[0]?.id;
+    if (!eastId) throw new Error("Expected East member identity");
+
+    const collapsed = engine.updatePivotTableDefinition(
+      created.pivotTable.id,
+      {
+        ...created.pivotTable.definition,
+        collapsedRowMemberIds: [eastId],
+      },
+    );
+    if (!collapsed.ok) throw new Error("Expected collapse to succeed");
+
+    expect(persistence.load()?.pivotTables?.[created.pivotTable.id]?.definition)
+      .toMatchObject({ collapsedRowMemberIds: [eastId] });
+    expect(collapsed.resultState.layout).toMatchObject({ width: 3, height: 4 });
+    expect(engine.getCellData(sheetId, 7, 0)?.value).toBe("East");
+    expect(engine.getCellData(sheetId, 7, 1)?.value).toBeNull();
+    expect(numericValue(engine.getCellData(sheetId, 7, 2)?.value)).toBe(30);
+
+    const restored = createWorkbook(persistence);
+    expect(
+      restored.getPivotTable("Collapsed Sales")
+        ?.definition.collapsedRowMemberIds,
+    ).toEqual([eastId]);
+    expect(restored.getPivotTableResultState("Collapsed Sales")?.layout)
+      .toMatchObject({ width: 3, height: 4 });
+
+    restored.setCellInput(sheetId, 1, 2, "25");
+    const refreshed = restored.refreshPivotTable("Collapsed Sales");
+    if (!refreshed.ok) throw new Error("Expected refresh to succeed");
+    expect(
+      refreshed.resultState.result?.rowTree[0]?.id,
+    ).toBe(eastId);
+    expect(numericValue(restored.getCellData(sheetId, 7, 2)?.value)).toBe(35);
+    expect(
+      restored.getPivotTable("Collapsed Sales")
+        ?.definition.collapsedRowMemberIds,
+    ).toEqual([eastId]);
+
+    const legacyState = persistence.load();
+    const legacyPivot = legacyState?.pivotTables?.[created.pivotTable.id];
+    if (!legacyState || !legacyPivot) {
+      throw new Error("Expected persisted PivotTable state");
+    }
+    delete legacyPivot.definition.collapsedRowMemberIds;
+    persistedState = legacyState;
+
+    const legacyRestored = createWorkbook(persistence);
+    expect(legacyRestored.getPivotTable("Collapsed Sales")?.definition)
+      .not.toHaveProperty("collapsedRowMemberIds");
+    expect(legacyRestored.getPivotTableResultState("Collapsed Sales")?.layout)
+      .toMatchObject({ width: 3, height: 5 });
     expect(legacyRestored.getCellData(sheetId, 8, 0)?.value).toBe("East");
     expect(legacyRestored.getCellData(sheetId, 8, 1)?.value).toBe("Cambridge");
   });

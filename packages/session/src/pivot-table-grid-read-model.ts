@@ -38,8 +38,20 @@ export interface SpreadsheetPivotTableGridCellReadModel {
   fieldId?: string;
   id: string;
   measureId?: string;
+  memberExpansion?: SpreadsheetPivotTableGridMemberExpansionReadModel;
   memberId?: string;
   role: PivotTabularCellRole;
+}
+
+export interface SpreadsheetPivotTableGridMemberExpansionReadModel {
+  command: {
+    kind: "setPivotTableRowMemberExpanded";
+    pivotTableId: string;
+    memberId: string;
+    expanded: boolean;
+  };
+  isExpanded: boolean;
+  label: string;
 }
 
 export interface SpreadsheetPivotTableGridFilterReadModel {
@@ -169,6 +181,20 @@ export function createPivotTableGridOverlayReadModel(
       role: cell.role,
       ...(cell.fieldId ? { fieldId: cell.fieldId } : {}),
       ...(cell.measureId ? { measureId: cell.measureId } : {}),
+      ...(cell.hasChildren && cell.memberId
+        ? {
+            memberExpansion: {
+              command: {
+                kind: "setPivotTableRowMemberExpanded" as const,
+                pivotTableId: pivotTable.id,
+                memberId: cell.memberId,
+                expanded: cell.isCollapsed === true,
+              },
+              isExpanded: cell.isCollapsed !== true,
+              label: typeof cell.value === "string" ? cell.value : "",
+            },
+          }
+        : {}),
       ...(cell.memberId ? { memberId: cell.memberId } : {}),
     });
     if (isPivotTableGridHeaderRole(cell.role)) {

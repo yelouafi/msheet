@@ -201,6 +201,9 @@ export function clonePivotDefinition(
   return {
     rowFieldIds: [...definition.rowFieldIds],
     columnFieldIds: [...definition.columnFieldIds],
+    ...(definition.collapsedRowMemberIds
+      ? { collapsedRowMemberIds: [...definition.collapsedRowMemberIds] }
+      : {}),
     filters: definition.filters.map((filter) => (
       filter.kind === "items" || filter.kind === "axisItems"
         ? {
@@ -381,6 +384,7 @@ function clonePivotResult(result: PivotResult): PivotResult {
     columnTree: result.columnTree.map(clonePivotMemberNode),
     measures: result.measures.map((measure) => ({ ...measure })),
     cells: result.cells.map(clonePivotResultCell),
+    groupCells: result.groupCells.map(clonePivotResultCell),
     sourceRecordCount: result.sourceRecordCount,
     includedRecordCount: result.includedRecordCount,
   };

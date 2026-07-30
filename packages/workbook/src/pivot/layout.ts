@@ -45,6 +45,8 @@ export interface PivotTabularLayoutCell {
   value: CellValue;
   role: PivotTabularCellRole;
   fieldId?: PivotFieldId;
+  hasChildren?: boolean;
+  isCollapsed?: boolean;
   memberId?: PivotMemberId;
   measureId?: PivotMeasureId;
   indentLevel?: number;
@@ -85,7 +87,13 @@ interface PivotDataColumn {
 interface PivotAxisLayoutPath {
   path: readonly PivotMemberReference[];
   isGroupHeader: boolean;
+  isCollapsed?: boolean;
   isSubtotal: boolean;
+}
+
+interface PivotMemberExpansionState {
+  hasChildren: true;
+  isCollapsed: boolean;
 }
 
 export function computePivotTabularLayout(
@@ -106,14 +114,34 @@ export function computePivotTabularLayout(
       .filter((rule) => rule.mode === "automatic")
       .map((rule) => rule.fieldId),
   );
+  const collapsedRowMemberIds = new Set(
+    input.definition.collapsedRowMemberIds ?? [],
+  );
+  const rowMemberExpansionById = createPivotMemberExpansionStateMap(
+    input.result.rowTree,
+    collapsedRowMemberIds,
+  );
+  const renderedExpansionMemberIds = new Set<PivotMemberId>();
   const fieldById = new Map(input.fields.map((field) => [field.id, field]));
   const rowPaths = input.definition.rowFieldIds.length > 0
     ? reportLayout === "tabular"
-      ? flattenAxisLayoutPaths(input.result.rowTree, subtotalFieldIds)
-      : flattenGroupedRowLayoutPaths(input.result.rowTree, subtotalFieldIds)
+      ? flattenAxisLayoutPaths(
+          input.result.rowTree,
+          subtotalFieldIds,
+          collapsedRowMemberIds,
+        )
+      : flattenGroupedRowLayoutPaths(
+          input.result.rowTree,
+          subtotalFieldIds,
+          collapsedRowMemberIds,
+        )
     : [{ path: [], isGroupHeader: false, isSubtotal: false }];
   const columnPaths = input.definition.columnFieldIds.length > 0
-    ? flattenAxisLayoutPaths(input.result.columnTree, subtotalFieldIds)
+    ? flattenAxisLayoutPaths(
+        input.result.columnTree,
+        subtotalFieldIds,
+        new Set(),
+      )
     : [{ path: [], isGroupHeader: false, isSubtotal: false }];
   const rowHeaderColumnCount = reportLayout === "compact"
     ? 1
@@ -160,7 +188,8 @@ export function computePivotTabularLayout(
   const height = headerRowCount + bodyRows.length;
   const cells = createBlankCells(width, height);
   const valueCellByKey = new Map(
-    input.result.cells.map((cell) => [createResultCellKey(cell), cell]),
+    [...input.result.cells, ...input.result.groupCells]
+      .map((cell) => [createResultCellKey(cell), cell]),
   );
 
   const bottomHeaderRow = headerRowCount - 1;
@@ -256,7 +285,16 @@ export function computePivotTabularLayout(
           role: isSubtotalLabel ? "subtotalLabel" : "rowMember",
           fieldId: member.fieldId,
           memberId: member.memberId,
-          indentLevel: Math.max(0, bodyRow.path.length - 1),
+          indentLevel: Math.max(
+            0,
+            bodyRow.path.length - 1
+              + (rowMemberExpansionById.size > 0 ? 1 : 0),
+          ),
+          ...takePivotMemberExpansionProperties(
+            member.memberId,
+            rowMemberExpansionById,
+            renderedExpansionMemberIds,
+          ),
           ...getPivotMemberCellSource(fieldById.get(member.fieldId)),
         });
       }
@@ -272,6 +310,14 @@ export function computePivotTabularLayout(
           role: isSubtotalLabel ? "subtotalLabel" : "rowMember",
           fieldId: member.fieldId,
           memberId: member.memberId,
+          ...(rowMemberExpansionById.has(member.memberId)
+            ? { indentLevel: 1 }
+            : {}),
+          ...takePivotMemberExpansionProperties(
+            member.memberId,
+            rowMemberExpansionById,
+            renderedExpansionMemberIds,
+          ),
           ...getPivotMemberCellSource(fieldById.get(member.fieldId)),
         });
       }
@@ -295,6 +341,14 @@ export function computePivotTabularLayout(
           role: isSubtotalLabel ? "subtotalLabel" : "rowMember",
           fieldId: member.fieldId,
           memberId: member.memberId,
+          ...(rowMemberExpansionById.has(member.memberId)
+            ? { indentLevel: 1 }
+            : {}),
+          ...takePivotMemberExpansionProperties(
+            member.memberId,
+            rowMemberExpansionById,
+            renderedExpansionMemberIds,
+          ),
           ...getPivotMemberCellSource(fieldById.get(member.fieldId)),
         });
       });
@@ -422,6 +476,7 @@ export function clonePivotGeneratedRegion(
 function flattenAxisLayoutPaths(
   nodes: readonly PivotMemberNode[],
   subtotalFieldIds: ReadonlySet<string>,
+  collapsedMemberIds: ReadonlySet<PivotMemberId>,
   parentPath: readonly PivotMemberReference[] = [],
 ): readonly PivotAxisLayoutPath[] {
   return nodes.flatMap((node) => {
@@ -436,9 +491,18 @@ function flattenAxisLayoutPaths(
     if (node.children.length === 0) {
       return [{ path, isGroupHeader: false, isSubtotal: false }];
     }
+    if (collapsedMemberIds.has(node.id)) {
+      return [{
+        path,
+        isCollapsed: true,
+        isGroupHeader: false,
+        isSubtotal: subtotalFieldIds.has(node.fieldId),
+      }];
+    }
     const children = flattenAxisLayoutPaths(
       node.children,
       subtotalFieldIds,
+      collapsedMemberIds,
       path,
     );
     return subtotalFieldIds.has(node.fieldId)
@@ -450,6 +514,7 @@ function flattenAxisLayoutPaths(
 function flattenGroupedRowLayoutPaths(
   nodes: readonly PivotMemberNode[],
   subtotalFieldIds: ReadonlySet<string>,
+  collapsedMemberIds: ReadonlySet<PivotMemberId>,
   parentPath: readonly PivotMemberReference[] = [],
 ): readonly PivotAxisLayoutPath[] {
   return nodes.flatMap((node) => {
@@ -465,6 +530,14 @@ function flattenGroupedRowLayoutPaths(
       return [{ path, isGroupHeader: false, isSubtotal: false }];
     }
     const isSubtotal = subtotalFieldIds.has(node.fieldId);
+    if (collapsedMemberIds.has(node.id)) {
+      return [{
+        path,
+        isCollapsed: true,
+        isGroupHeader: false,
+        isSubtotal,
+      }];
+    }
     return [
       {
         path,
@@ -474,10 +547,48 @@ function flattenGroupedRowLayoutPaths(
       ...flattenGroupedRowLayoutPaths(
         node.children,
         subtotalFieldIds,
+        collapsedMemberIds,
         path,
       ),
     ];
   });
+}
+
+function createPivotMemberExpansionStateMap(
+  nodes: readonly PivotMemberNode[],
+  collapsedMemberIds: ReadonlySet<PivotMemberId>,
+): ReadonlyMap<PivotMemberId, PivotMemberExpansionState> {
+  const result = new Map<PivotMemberId, PivotMemberExpansionState>();
+  const visit = (members: readonly PivotMemberNode[]): void => {
+    for (const member of members) {
+      if (member.children.length > 0) {
+        result.set(member.id, {
+          hasChildren: true,
+          isCollapsed: collapsedMemberIds.has(member.id),
+        });
+        visit(member.children);
+      }
+    }
+  };
+  visit(nodes);
+  return result;
+}
+
+function takePivotMemberExpansionProperties(
+  memberId: PivotMemberId,
+  expansionById: ReadonlyMap<PivotMemberId, PivotMemberExpansionState>,
+  renderedMemberIds: Set<PivotMemberId>,
+): Pick<
+  PivotTabularLayoutCell,
+  "hasChildren" | "isCollapsed"
+> | Record<string, never> {
+  const expansion = expansionById.get(memberId);
+  if (!expansion || renderedMemberIds.has(memberId)) return {};
+  renderedMemberIds.add(memberId);
+  return {
+    hasChildren: true,
+    isCollapsed: expansion.isCollapsed,
+  };
 }
 
 function createPivotSubtotalLabel(value: CellValue): string {

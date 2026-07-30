@@ -351,13 +351,13 @@ describe("pivot tabular layout", () => {
     expect(cell(layouts.compact, 1, 0)).toMatchObject({
       role: "subtotalLabel",
       value: "North Total",
-      indentLevel: 0,
+      indentLevel: 1,
     });
     expect(cell(layouts.compact, 2, 0)).toMatchObject({
       role: "rowMember",
       value: "A",
       fieldId: "product",
-      indentLevel: 1,
+      indentLevel: 2,
     });
     expect(cell(layouts.compact, 2, 1)?.role).toBe("value");
     expect(plainValue(cell(layouts.compact, 2, 1)?.value)).toBe(10);
@@ -493,6 +493,144 @@ describe("pivot tabular layout", () => {
         result,
       }));
     }
+  });
+
+  it("collapses row hierarchy members without changing aggregate results", () => {
+    const definition: PivotDefinition = {
+      rowFieldIds: ["region", "product"],
+      columnFieldIds: [],
+      filters: [],
+      measures: [{
+        id: "sales-sum",
+        sourceFieldId: "sales",
+        caption: "Sum of Sales",
+        summarizeBy: "sum",
+      }],
+      reportLayout: "tabular",
+    };
+    const expandedResult = computePivotResult({
+      fields,
+      records,
+      definition,
+    });
+    const northId = expandedResult.rowTree[0]!.id;
+    const southId = expandedResult.rowTree[1]!.id;
+    const collapsedDefinition: PivotDefinition = {
+      ...definition,
+      collapsedRowMemberIds: [northId],
+    };
+    const collapsedResult = computePivotResult({
+      fields,
+      records,
+      definition: collapsedDefinition,
+    });
+
+    expect(collapsedResult).toEqual(expandedResult);
+    expect(
+      expandedResult.groupCells.find((candidate) => (
+        candidate.coordinates.row[candidate.coordinates.row.length - 1]?.memberId === northId
+        && candidate.coordinates.column.length === 0
+      )),
+    ).toMatchObject({
+      role: "rowSubtotal",
+      value: numberBackend.fromNumber(30),
+    });
+
+    const expanded = computePivotTabularLayout({
+      fields,
+      definition,
+      result: expandedResult,
+    });
+    const collapsed = computePivotTabularLayout({
+      fields,
+      definition: collapsedDefinition,
+      result: collapsedResult,
+    });
+
+    expect(expanded).toMatchObject({ width: 3, height: 5 });
+    expect(cell(expanded, 1, 0)).toMatchObject({
+      hasChildren: true,
+      isCollapsed: false,
+      memberId: northId,
+      role: "rowMember",
+      value: "North",
+    });
+    expect(cell(expanded, 2, 0)).not.toHaveProperty("hasChildren");
+
+    expect(collapsed).toMatchObject({ width: 3, height: 4 });
+    expect(cell(collapsed, 1, 0)).toMatchObject({
+      hasChildren: true,
+      isCollapsed: true,
+      memberId: northId,
+      role: "rowMember",
+      value: "North",
+    });
+    expect(cell(collapsed, 1, 1)).toMatchObject({
+      role: "blank",
+      value: null,
+    });
+    expect(cell(collapsed, 1, 2)?.role).toBe("rowSubtotal");
+    expect(plainValue(cell(collapsed, 1, 2)?.value)).toBe(30);
+    expect(cell(collapsed, 1, 2)?.coordinates?.row).toHaveLength(1);
+    expect(cell(collapsed, 2, 0)?.value).toBe("South");
+    expect(cell(collapsed, 2, 1)?.value).toBe("A");
+    expect(plainValue(cell(collapsed, 2, 2)?.value)).toBe(7);
+
+    const compact = computePivotTabularLayout({
+      fields,
+      definition: {
+        ...collapsedDefinition,
+        collapsedRowMemberIds: [northId, southId],
+        reportLayout: "compact",
+      },
+      result: collapsedResult,
+    });
+    expect(compact).toMatchObject({ width: 2, height: 4 });
+    expect(cell(compact, 1, 0)).toMatchObject({
+      hasChildren: true,
+      indentLevel: 1,
+      isCollapsed: true,
+      value: "North",
+    });
+    expect(plainValue(cell(compact, 1, 1)?.value)).toBe(30);
+    expect(cell(compact, 2, 0)).toMatchObject({
+      hasChildren: true,
+      indentLevel: 1,
+      isCollapsed: true,
+      value: "South",
+    });
+    expect(plainValue(cell(compact, 2, 1)?.value)).toBe(7);
+
+    const filteredDefinition: PivotDefinition = {
+      ...definition,
+      filters: [{
+        id: "products-over-15",
+        kind: "value",
+        fieldId: "product",
+        measureId: "sales-sum",
+        operator: "greaterThan",
+        value: numberBackend.fromNumber(15),
+      }],
+    };
+    const filteredResult = computePivotResult({
+      fields,
+      records,
+      definition: filteredDefinition,
+    });
+    const filteredNorthId = filteredResult.rowTree[0]!.id;
+    const filteredCollapsed = computePivotTabularLayout({
+      fields,
+      definition: {
+        ...filteredDefinition,
+        collapsedRowMemberIds: [filteredNorthId],
+      },
+      result: filteredResult,
+    });
+    expect(filteredCollapsed).toMatchObject({ width: 3, height: 3 });
+    expect(filteredCollapsed.cells.some((candidate) => (
+      candidate.value === "A"
+    ))).toBe(false);
+    expect(plainValue(cell(filteredCollapsed, 1, 2)?.value)).toBe(20);
   });
 
   it("uses one label column and one row for a no-axis report", () => {

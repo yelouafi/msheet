@@ -700,6 +700,15 @@ Implemented in Slice 3F.2 on 2026-07-30:
 - Grouped the localized Item labels selector with the Report layout control in the PivotTable field panel.
 - Added focused layout, aggregation validation, persistence, session, DOM, Bun.WebView interaction, and visual coverage for repeated and suppressed labels, legacy defaults, history, and cross-layout behavior.
 
+Implemented in Slice 3G.1 on 2026-07-30:
+
+- Added durable collapsed row-member identities keyed by each member’s stable field/value path, with legacy definitions remaining fully expanded.
+- Kept collapse presentation-only by computing hierarchy group aggregates independently of expansion state; hidden descendants remain present in the semantic result with unchanged values and coordinates.
+- Projected collapsed row groups as a single aggregate row in Compact, Outline, and Tabular forms while preserving filters, sorting, subtotals, grand totals, and layout-specific labels.
+- Added session-owned expand/collapse command descriptors with member validation, no-op suppression, undo/redo, persistence, refresh stability, and atomic placement checks when re-expanding.
+- Added renderer-owned, pane-aware +/- anchors directly on the first visible row-member cell for each expandable group, with localized accessible labels and mechanical React dispatch.
+- Added focused aggregation, layout, persistence, session, renderer, DOM, production-build, Bun.WebView interaction, and visual coverage for collapse, expand, reload, refresh, history, and semantic invariants.
+
 Item-selection filters, report-filter placement, search, select-all behavior, and direct grid filter invocation were completed in Milestone 2 Slices 2C, 2I, 2J, and 2K; Milestone 3 carries those deliverables forward rather than reimplementing them.
 
 Add the filtering, sorting, totals, and layout controls needed for ordinary PivotTable work.

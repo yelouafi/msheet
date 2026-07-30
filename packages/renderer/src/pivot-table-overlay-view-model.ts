@@ -10,6 +10,7 @@ import type {
   SpreadsheetPivotTableAxisFieldReadModel,
   SpreadsheetPivotTableGridCellReadModel,
   SpreadsheetPivotTableGridHeaderRole,
+  SpreadsheetPivotTableGridMemberExpansionReadModel,
   SpreadsheetPivotTableGridOverlayReadModel,
 } from "@msheet/session";
 import {
@@ -26,6 +27,7 @@ import {
 
 const PIVOT_AFFORDANCE_SIZE = 18;
 const PIVOT_AFFORDANCE_GAP = 2;
+const PIVOT_MEMBER_EXPANSION_SIZE = 12;
 
 export type GridPivotTableOutlineSide = "top" | "right" | "bottom" | "left";
 
@@ -67,12 +69,24 @@ export interface GridPivotTableFilterAnchorViewModel
   label: string;
 }
 
+export interface GridPivotTableMemberExpansionAnchorViewModel
+  extends GridOverlayViewModelBase<"pivot-table-member-expansion-anchor"> {
+  buttonRect: LayoutRect;
+  command: SpreadsheetPivotTableGridMemberExpansionReadModel["command"];
+  coord: CellCoord;
+  fieldId?: string;
+  isExpanded: boolean;
+  label: string;
+  memberId: string;
+}
+
 export interface GridPivotTableOverlayViewModel
   extends GridOverlayViewModelBase<"pivot-table-overlay"> {
   bounds: RectBounds | null;
   cells: GridPivotTableCellViewModel[];
   fieldHeaderAnchors: GridPivotTableFieldHeaderAnchorViewModel[];
   filterAnchors: GridPivotTableFilterAnchorViewModel[];
+  memberExpansionAnchors: GridPivotTableMemberExpansionAnchorViewModel[];
   name: string | null;
   outlineFrames: GridPivotTableOutlineFrameViewModel[];
   pivotTableId: string | null;
@@ -142,6 +156,11 @@ export function createGridPivotTableOverlayViewModel({
     }),
     id: `pivot-table-overlay:${source.pivotTableId}`,
     kind: "pivot-table-overlay",
+    memberExpansionAnchors: createGridPivotTableMemberExpansionAnchors({
+      layout,
+      renderTransaction,
+      source,
+    }),
     name: source.name,
     outlineFrames: createGridPivotTableOutlineFrames({
       bounds: source.bounds,
@@ -161,10 +180,53 @@ function createEmptyGridPivotTableOverlayViewModel(): GridPivotTableOverlayViewM
     filterAnchors: [],
     id: "pivot-table-overlay",
     kind: "pivot-table-overlay",
+    memberExpansionAnchors: [],
     name: null,
     outlineFrames: [],
     pivotTableId: null,
   };
+}
+
+function createGridPivotTableMemberExpansionAnchors({
+  layout,
+  renderTransaction,
+  source,
+}: {
+  layout: GridLayoutMetrics;
+  renderTransaction: GridRenderTransaction;
+  source: SpreadsheetPivotTableGridOverlayReadModel;
+}): GridPivotTableMemberExpansionAnchorViewModel[] {
+  return source.cells.flatMap((cell) => {
+    if (!cell.memberExpansion || !cell.memberId) return [];
+    const anchorRect = getCellLayoutRect(layout, cell.coord);
+    const button = createSheetOverlayButtonModel({
+      anchorRect,
+      buttonAlignment: "start",
+      buttonHeight: PIVOT_MEMBER_EXPANSION_SIZE,
+      buttonStartInset: 2,
+      buttonWidth: PIVOT_MEMBER_EXPANSION_SIZE,
+      renderTransaction,
+    });
+    const buttonRect = button
+      ? getSheetOverlayHostLocalRect(renderTransaction, {
+          ...button,
+          rect: button.buttonRect,
+        })
+      : null;
+    if (!buttonRect) return [];
+
+    return [{
+      buttonRect,
+      command: { ...cell.memberExpansion.command },
+      coord: cell.coord,
+      id: `pivot-table-member-expansion-anchor:${cell.id}`,
+      isExpanded: cell.memberExpansion.isExpanded,
+      kind: "pivot-table-member-expansion-anchor" as const,
+      label: cell.memberExpansion.label,
+      memberId: cell.memberId,
+      ...(cell.fieldId ? { fieldId: cell.fieldId } : {}),
+    }];
+  });
 }
 
 function createGridPivotTableCellViewModels({

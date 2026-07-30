@@ -115,6 +115,7 @@ export type {
   SpreadsheetPivotTableGridFilterMenuReadModel,
   SpreadsheetPivotTableGridFilterMenuTarget,
   SpreadsheetPivotTableGridFilterReadModel,
+  SpreadsheetPivotTableGridMemberExpansionReadModel,
   SpreadsheetPivotTableGridHeaderReadModel,
   SpreadsheetPivotTableGridHeaderRole,
   SpreadsheetPivotTableGridOverlayQuery,

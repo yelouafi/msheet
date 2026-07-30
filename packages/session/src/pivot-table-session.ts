@@ -36,6 +36,7 @@ import {
   type PivotLabelFilter,
   type PivotLabelFilterOperator,
   type PivotMeasure,
+  type PivotMemberNode,
   type PivotRankFilter,
   type PivotRankFilterDirection,
   type PivotRefreshError,
@@ -386,6 +387,12 @@ export type SpreadsheetPivotTableCommand =
       kind: "setPivotTableRepeatItemLabels";
       pivotTableId: string;
       repeat: boolean;
+    }
+  | {
+      kind: "setPivotTableRowMemberExpanded";
+      pivotTableId: string;
+      memberId: string;
+      expanded: boolean;
     };
 
 export type SpreadsheetPivotTableCommandErrorCode =
@@ -396,6 +403,7 @@ export type SpreadsheetPivotTableCommandErrorCode =
   | "refreshFailed"
   | "moveFailed"
   | "changeSourceFailed"
+  | "missingMember"
   | "updateFailed"
   | "deleteFailed";
 
@@ -935,6 +943,56 @@ export class PivotTableSessionFacet implements SpreadsheetPivotTableSessionApi {
               };
         },
         (result) => result.ok && result.changed,
+      );
+    }
+
+    if (command.kind === "setPivotTableRowMemberExpanded") {
+      const result = this.context.engine
+        .getPivotTableResultState(pivotTable.id)?.result;
+      const member = result
+        ? findPivotMemberNode(result.rowTree, command.memberId)
+        : null;
+      if (!member || member.children.length === 0) {
+        return { ok: false, code: "missingMember" };
+      }
+      const collapsedMemberIds = new Set(
+        pivotTable.definition.collapsedRowMemberIds ?? [],
+      );
+      const isExpanded = !collapsedMemberIds.has(command.memberId);
+      if (isExpanded === command.expanded) {
+        return {
+          ok: true,
+          changed: false,
+          pivotTableId: pivotTable.id,
+        };
+      }
+      if (command.expanded) {
+        collapsedMemberIds.delete(command.memberId);
+      } else {
+        collapsedMemberIds.add(command.memberId);
+      }
+      return this.context.withDocumentHistoryResult(
+        (): SpreadsheetPivotTableCommandResult => {
+          const updated = this.context.engine.updatePivotTableDefinition(
+            pivotTable.id,
+            {
+              ...pivotTable.definition,
+              collapsedRowMemberIds: [...collapsedMemberIds],
+            },
+          );
+          return updated.ok
+            ? {
+                ok: true,
+                changed: true,
+                pivotTableId: pivotTable.id,
+              }
+            : {
+                ok: false,
+                code: "updateFailed",
+                error: updated.error,
+              };
+        },
+        (commandResult) => commandResult.ok && commandResult.changed,
       );
     }
 
@@ -1519,6 +1577,12 @@ export function isSpreadsheetPivotTableCommand(
         candidate.kind === "setPivotTableRepeatItemLabels"
         && typeof candidate.repeat === "boolean"
       )
+      || (
+        candidate.kind === "setPivotTableRowMemberExpanded"
+        && typeof candidate.memberId === "string"
+        && candidate.memberId.length > 0
+        && typeof candidate.expanded === "boolean"
+      )
     );
 }
 
@@ -1618,6 +1682,7 @@ export function isSpreadsheetPivotTableFieldCommand(
 interface MutablePivotDefinition {
   rowFieldIds: string[];
   columnFieldIds: string[];
+  collapsedRowMemberIds?: string[];
   filters: PivotFilter[];
   grandTotalMode?: PivotGrandTotalMode;
   measures: PivotMeasure[];
@@ -2251,6 +2316,9 @@ function createMutablePivotDefinition(
   return {
     rowFieldIds: [...definition.rowFieldIds],
     columnFieldIds: [...definition.columnFieldIds],
+    ...(definition.collapsedRowMemberIds
+      ? { collapsedRowMemberIds: [...definition.collapsedRowMemberIds] }
+      : {}),
     filters: definition.filters.map((filter) => (
       filter.kind === "items" || filter.kind === "axisItems"
         ? { ...filter, items: [...filter.items] }
@@ -2871,6 +2939,7 @@ function createInitialDefinition(
       .filter((field) => !field.isNumeric)
       .map((field) => field.id),
     columnFieldIds: [],
+    collapsedRowMemberIds: [],
     filters: [],
     grandTotalMode: DEFAULT_PIVOT_GRAND_TOTAL_MODE,
     reportLayout: DEFAULT_PIVOT_REPORT_LAYOUT,
@@ -2888,6 +2957,18 @@ function createInitialDefinition(
       };
     }),
   };
+}
+
+function findPivotMemberNode(
+  nodes: readonly PivotMemberNode[],
+  memberId: string,
+): PivotMemberNode | null {
+  for (const node of nodes) {
+    if (node.id === memberId) return node;
+    const child = findPivotMemberNode(node.children, memberId);
+    if (child) return child;
+  }
+  return null;
 }
 
 function createPivotTableDestinationSheetReadModels(

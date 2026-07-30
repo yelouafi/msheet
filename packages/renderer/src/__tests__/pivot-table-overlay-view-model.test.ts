@@ -42,6 +42,22 @@ describe("PivotTable overlay view model", () => {
           id: "cell-region",
           role: "rowFieldHeader",
         }, {
+          coord: { row: 3, col: 1 },
+          fieldId: "field-region",
+          id: "cell-north",
+          memberExpansion: {
+            command: {
+              kind: "setPivotTableRowMemberExpanded",
+              pivotTableId: "pivot-1",
+              memberId: "member-north",
+              expanded: false,
+            },
+            isExpanded: true,
+            label: "North",
+          },
+          memberId: "member-north",
+          role: "rowMember",
+        }, {
           coord: { row: 3, col: 2 },
           id: "cell-value",
           measureId: "measure-sales",
@@ -200,6 +216,12 @@ describe("PivotTable overlay view model", () => {
         role: "rowFieldHeader",
       }),
       expect.objectContaining({
+        coord: { row: 3, col: 1 },
+        fieldId: "field-region",
+        memberId: "member-north",
+        role: "rowMember",
+      }),
+      expect.objectContaining({
         coord: { row: 3, col: 2 },
         measureId: "measure-sales",
         role: "value",
@@ -211,6 +233,26 @@ describe("PivotTable overlay view model", () => {
       isActive: true,
       label: "Date",
     });
+    expect(model.memberExpansionAnchors).toEqual([
+      expect.objectContaining({
+        buttonRect: {
+          height: 12,
+          left: 2,
+          top: 69,
+          width: 12,
+        },
+        command: {
+          kind: "setPivotTableRowMemberExpanded",
+          pivotTableId: "pivot-1",
+          memberId: "member-north",
+          expanded: false,
+        },
+        coord: { row: 3, col: 1 },
+        isExpanded: true,
+        label: "North",
+        memberId: "member-north",
+      }),
+    ]);
   });
 
   it("splits report outlines across frozen panes without painting internal seams", () => {
@@ -288,6 +330,7 @@ describe("PivotTable overlay view model", () => {
       filterAnchors: [],
       id: "pivot-table-overlay",
       kind: "pivot-table-overlay",
+      memberExpansionAnchors: [],
       name: null,
       outlineFrames: [],
       pivotTableId: null,
