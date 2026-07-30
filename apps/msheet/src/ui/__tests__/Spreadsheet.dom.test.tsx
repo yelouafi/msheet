@@ -2184,6 +2184,83 @@ describe("Spreadsheet DOM interactions", () => {
     });
   });
 
+  it("copies displayed PivotTable results through toolbar and context-menu clipboard bridges", async () => {
+    const user = userEvent.setup();
+    const { clipboard, restore } = installMockBrowserClipboard();
+    resetSpreadsheetStore({
+      persistence: null,
+      rows: 20,
+      cols: 10,
+      displayLanguage: "en",
+    });
+    mockGridLayout();
+
+    try {
+      const { container } = render(<Spreadsheet />);
+      let pivotTableId = "";
+      act(() => {
+        [
+          ["Region", "Units", "Sales"],
+          ["East", "2", "20"],
+          ["West", "3", "30"],
+        ].forEach((row, rowIndex) => {
+          row.forEach((value, colIndex) => {
+            setCellInput(rowIndex, colIndex, value);
+          });
+        });
+        setSelection({ row: 0, col: 0 }, { row: 2, col: 2 });
+        const binding = getSpreadsheetSessionRuntimeBinding();
+        const created = binding.session.pivotTables.createFromSelection();
+        if (!created.ok) throw new Error("Expected PivotTable creation");
+        pivotTableId = created.pivotTable.id;
+        const pivotTable = getSpreadsheetRuntime()
+          .engine.getPivotTable(pivotTableId)!;
+        const formatted = getSpreadsheetRuntime()
+          .engine.updatePivotTableDefinition(pivotTableId, {
+            ...pivotTable.definition,
+            measures: pivotTable.definition.measures.map((measure, index) => (
+              index === 1
+                ? { ...measure, displayFormat: "0.00" }
+                : measure
+            )),
+          });
+        if (!formatted.ok) throw new Error("Expected PivotTable formatting");
+        setSelection({ row: 0, col: 0 }, { row: 3, col: 2 });
+      });
+
+      const expectedText = [
+        "Region\tSum of Units\tSum of Sales",
+        "East\t2\t20.00",
+        "West\t3\t30.00",
+        "Grand Total\t5\t50.00",
+      ].join("\n");
+      await user.click(within(container).getByTitle("Copy"));
+      expect(clipboard.writeText).toHaveBeenLastCalledWith(expectedText);
+      expect(
+        getSpreadsheetStoreDebugSnapshot()
+          .clipboard?.cells["1,2"]?.materializedValue,
+      ).toMatchObject({
+        source: {
+          kind: "number",
+          fractionDigits: 0,
+          isPercent: false,
+        },
+      });
+
+      act(() => {
+        setSelection({ row: 0, col: 0 }, { row: 3, col: 2 });
+      });
+      rightClickCell(container, 1, 1);
+      await user.click(
+        within(document.body).getByRole("menuitem", { name: "Copy" }),
+      );
+      expect(clipboard.writeText).toHaveBeenLastCalledWith(expectedText);
+      expect(clipboard.writeText).toHaveBeenCalledTimes(2);
+    } finally {
+      restore();
+    }
+  });
+
   it("switches PivotTable report layouts from the field panel with undo and redo", async () => {
     const user = userEvent.setup();
     resetSpreadsheetStore({

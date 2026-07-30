@@ -317,7 +317,9 @@ export type {
   AutofillPlan,
 } from "./autofill";
 export type {
+  SpreadsheetClipboardCell,
   SpreadsheetClipboardInsertShift,
+  SpreadsheetClipboardMaterializedValue,
   SpreadsheetClipboardPayload,
   SpreadsheetPasteSpecialMode,
 } from "./clipboard";

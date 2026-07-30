@@ -3103,6 +3103,29 @@ describe("SpreadsheetEngine workbook package", () => {
     expect(unwrapCellValue(cell?.value ?? null)).toBe(100);
   });
 
+  it("writes frozen literal values without reparsing formula-like text", () => {
+    const engine = createWorkbook();
+    const sheetId = firstSheetId(engine);
+
+    engine.writeCells([{
+      kind: "literal-value",
+      sheetId,
+      row: 0,
+      col: 0,
+      input: "=North",
+      value: "=North",
+      source: { kind: "text" },
+      format: { bold: true },
+    }]);
+
+    expect(engine.getCellData(sheetId, 0, 0)).toMatchObject({
+      input: "'=North",
+      value: "=North",
+      source: { kind: "text" },
+      format: { bold: true },
+    });
+  });
+
   it("rewrites conditional format ranges and formulas during row inserts", () => {
     const engine = createWorkbook();
     const sheetId = firstSheetId(engine);

@@ -3,6 +3,7 @@ import type {
   BorderEdge,
   CellCoord,
   CellFormat,
+  CellSource,
   CellValue,
   ConditionalFormatRule,
   SelectionRange,
@@ -24,7 +25,13 @@ export type SpreadsheetClipboardInsertShift = "down" | "right";
 export interface SpreadsheetClipboardCell {
   input: string;
   format?: CellFormat;
+  materializedValue?: SpreadsheetClipboardMaterializedValue;
   valueText?: string;
+}
+
+export interface SpreadsheetClipboardMaterializedValue {
+  value: CellValue;
+  source?: Exclude<CellSource, { kind: "formula" }>;
 }
 
 export interface SpreadsheetClipboard {
@@ -49,8 +56,25 @@ export function cloneClipboardCell(
   return {
     input: cell.input,
     format: cloneCellFormat(cell.format),
+    ...(cell.materializedValue
+      ? {
+          materializedValue: {
+            value: cloneClipboardCellValue(cell.materializedValue.value),
+            ...(cell.materializedValue.source
+              ? { source: { ...cell.materializedValue.source } }
+              : {}),
+          },
+        }
+      : {}),
     valueText: cell.valueText,
   };
+}
+
+function cloneClipboardCellValue(value: CellValue): CellValue {
+  if (value instanceof SpreadsheetError) {
+    return new SpreadsheetError(value.type, value.message);
+  }
+  return isNumericValue(value) ? { ...value } : value;
 }
 
 export function cloneClipboard(

@@ -13,6 +13,7 @@ import {
   setCellInputFromStore,
   setSelection,
   waitForExpression,
+  waitForGridKeyboardClipboardReady,
   waitForGridLayoutReady,
 } from "./harness";
 
@@ -3078,6 +3079,171 @@ test("applies PivotTable style presets and banding in a real browser", async () 
     );
     throw new Error(
       `Bun WebView PivotTable style test failed. Screenshot: ${screenshotPath}\n${
+        error instanceof Error ? error.message : String(error)
+      }`,
+    );
+  }
+}, 30_000);
+
+test("copies displayed PivotTable results as ordinary values in a real browser", async () => {
+  await ensureWebviewTmpDir();
+
+  await using view = new Bun.WebView({
+    width: 1440,
+    height: 900,
+    dataStore: "ephemeral",
+  });
+
+  try {
+    await navigateEnglishSpreadsheet(view);
+    await waitForGridLayoutReady(view);
+
+    const rows = [
+      ["Region", "Units", "Sales"],
+      ["East", "2", "20"],
+      ["West", "3", "30"],
+    ];
+    for (let row = 0; row < rows.length; row += 1) {
+      for (let col = 0; col < rows[row]!.length; col += 1) {
+        await setCellInputFromStore(view, row, col, rows[row]![col]!);
+      }
+    }
+    await setSelection(view, 0, 0, 2, 2);
+    await clickButtonByLabel(view, "Insert PivotTable");
+    await waitForExpression(
+      view,
+      `String(!!document.querySelector('[role="dialog"][aria-label="Create PivotTable"]'))`,
+      "true",
+    );
+    await view.click('[data-testid="create-pivot-table-submit"]');
+    await waitForExpression(
+      view,
+      `String(!!document.querySelector('[data-testid="pivot-table-field-list"]'))`,
+      "true",
+    );
+    await view.evaluate(`(async () => {
+      const runtime = await import('/src/store/spreadsheet-runtime.ts');
+      const engine = runtime.getSpreadsheetRuntime().engine;
+      const pivotTable = Object.values(engine.getPivotTables())[0];
+      if (!pivotTable) throw new Error('Missing PivotTable');
+      const updated = engine.updatePivotTableDefinition(pivotTable.id, {
+        ...pivotTable.definition,
+        measures: pivotTable.definition.measures.map((measure, index) =>
+          index === 1
+            ? { ...measure, displayFormat: '0.00' }
+            : measure
+        ),
+      });
+      if (!updated.ok) throw new Error('Failed to format PivotTable measure');
+    })()`);
+    await setSelection(view, 0, 0, 3, 2);
+    await waitForGridKeyboardClipboardReady(view);
+
+    await view.evaluate(`(() => {
+      const grid = document.querySelector('[data-testid="grid-root"]');
+      if (!(grid instanceof HTMLElement)) throw new Error('Missing grid root');
+      const data = {};
+      const event = new Event('copy', { bubbles: true, cancelable: true });
+      Object.defineProperty(event, 'clipboardData', {
+        value: {
+          getData: (type) => data[type] ?? '',
+          setData: (type, value) => {
+            data[type] = value;
+          },
+        },
+      });
+      grid.focus();
+      grid.dispatchEvent(event);
+      window.__pivotClipboardData = data;
+    })()`);
+
+    const expectedText = [
+      "Region\tSum of Units\tSum of Sales",
+      "East\t2\t20.00",
+      "West\t3\t30.00",
+      "Grand Total\t5\t50.00",
+    ].join("\n");
+    await waitForExpression(
+      view,
+      `(() => {
+        const data = window.__pivotClipboardData ?? {};
+        const payload = JSON.parse(
+          data['application/x-msheet'] ?? 'null',
+        );
+        const valueCell = payload?.clipboard?.cells?.['1,2'];
+        return JSON.stringify({
+          text: data['text/plain'] ?? null,
+          mode: payload?.clipboardMode ?? null,
+          input: valueCell?.input ?? null,
+          valueText: valueCell?.valueText ?? null,
+          source: valueCell?.materializedValue?.source ?? null,
+        });
+      })()`,
+      JSON.stringify({
+        text: expectedText,
+        mode: "copy",
+        input: "20",
+        valueText: "20",
+        source: {
+          kind: "number",
+          fractionDigits: 0,
+          isPercent: false,
+        },
+      }),
+    );
+
+    await setSelection(view, 0, 5, 0, 5);
+    await view.evaluate(`(() => {
+      const grid = document.querySelector('[data-testid="grid-root"]');
+      if (!(grid instanceof HTMLElement)) throw new Error('Missing grid root');
+      const data = window.__pivotClipboardData ?? {};
+      const event = new Event('paste', { bubbles: true, cancelable: true });
+      Object.defineProperty(event, 'clipboardData', {
+        value: {
+          getData: (type) => data[type] ?? '',
+          setData: () => {},
+        },
+      });
+      grid.focus();
+      grid.dispatchEvent(event);
+    })()`);
+    await waitForExpression(
+      view,
+      `(async () => {
+        const runtime = await import('/src/store/spreadsheet-runtime.ts');
+        const engine = runtime.getSpreadsheetRuntime().engine;
+        const pivotTable = Object.values(engine.getPivotTables())[0];
+        if (!pivotTable) return 'missing';
+        const header = engine.getCellData(pivotTable.sheetId, 0, 5);
+        const value = engine.getCellData(pivotTable.sheetId, 1, 7);
+        return JSON.stringify({
+          headerInput: header?.input ?? null,
+          headerValue: header?.value ?? null,
+          valueInput: value?.input ?? null,
+          valueDisplayFormat: value?.format?.displayFormat ?? null,
+          isGenerated: !!engine.getPivotGeneratedCell(
+            pivotTable.sheetId,
+            1,
+            7,
+          ),
+        });
+      })()`,
+      JSON.stringify({
+        headerInput: "Region",
+        headerValue: "Region",
+        valueInput: "20",
+        valueDisplayFormat: "0.00",
+        isGenerated: false,
+      }),
+    );
+    await captureFailure(view, "pivot-copy-as-values");
+  } catch (error) {
+    const screenshotPath = await captureFailure(
+      view,
+      "webview-pivot-copy-as-values-failure",
+    );
+    throw new Error(
+      `Bun WebView PivotTable copy-as-values test failed. Screenshot: ${screenshotPath}\n${
         error instanceof Error ? error.message : String(error)
       }`,
     );

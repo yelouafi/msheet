@@ -280,6 +280,13 @@ export type CellWrite =
       formulaMode?: "user" | "canonical";
     })
   | (CellWriteBase & {
+      kind: "literal-value";
+      input: string;
+      value: CellValue;
+      source?: Exclude<CellSource, { kind: "formula" }> | undefined;
+      format?: CellFormat | undefined;
+    })
+  | (CellWriteBase & {
       kind: "value-input";
       displayText: string;
       fallback?: {
@@ -945,6 +952,23 @@ export class SpreadsheetEngine {
             headerSyncTargets.push({ sheetId: write.sheetId, coord: write });
             autoExpansionTargets.push({ sheetId: write.sheetId, coord: write });
             break;
+          case "literal-value": {
+            const format = cloneCellFormat(write.format);
+            const input = write.source?.kind === "text"
+              && isFormulaInput(write.input)
+              ? `'${write.input}`
+              : write.input;
+            sheet.cells[key] = {
+              input,
+              value: clonePivotCellValue(write.value),
+              ...(write.source ? { source: { ...write.source } } : {}),
+              ...(format ? { format } : {}),
+            };
+            this.syncFormulaPlanCell(document, write.sheetId, key);
+            headerSyncTargets.push({ sheetId: write.sheetId, coord: write });
+            autoExpansionTargets.push({ sheetId: write.sheetId, coord: write });
+            break;
+          }
           case "value-input":
             sheet.cells[key] = this.parseCellInput(
               this.resolveValuePasteInput(write.displayText, write.fallback),

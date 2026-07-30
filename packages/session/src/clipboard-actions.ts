@@ -10,11 +10,16 @@ import {
 } from "@msheet/core/borders";
 import { cellKey } from "@msheet/core/cell-address";
 import { cloneCellFormat } from "@msheet/core/cell-format";
-import { parseNumericInputDetailsWithSeparators } from "@msheet/core/numeric";
+import {
+  isNumericValue,
+  parseNumericInputDetailsWithSeparators,
+} from "@msheet/core/numeric";
 import { getSelectionBounds, iterateSelection } from "@msheet/core/selection";
 import type {
   BorderStyle,
   CellCoord,
+  CellData,
+  CellSource,
   SelectionState,
   Worksheet,
 } from "@msheet/core/types";
@@ -34,6 +39,7 @@ import {
   parseTSV,
   stringifyTSV,
   type SpreadsheetClipboard,
+  type SpreadsheetClipboardCell,
   type SpreadsheetClipboardInsertShift,
   type SpreadsheetClipboardPayload,
   type SpreadsheetPasteSpecialMode,
@@ -45,6 +51,81 @@ import {
 } from "./conditional-format-clipboard";
 
 type FormulaValuePasteFallback = NonNullable<Extract<CellWrite, { kind: "value-input" }>["fallback"]>;
+type MaterializedCellSource = Exclude<CellSource, { kind: "formula" }>;
+
+function getMaterializedCellSource(
+  cell: CellData,
+): MaterializedCellSource | undefined {
+  if (cell.source && cell.source.kind !== "formula") {
+    return { ...cell.source };
+  }
+  if (typeof cell.value === "string") return { kind: "text" };
+  if (typeof cell.value === "boolean") return { kind: "boolean" };
+  if (!isNumericValue(cell.value)) return undefined;
+
+  const details = parseNumericInputDetailsWithSeparators(
+    cellValueToClipboardText(cell.value),
+    {
+      decimalSeparator: ".",
+      thousandsSeparator: "",
+    },
+  );
+  return {
+    kind: "number",
+    fractionDigits: details?.fractionDigits ?? 0,
+    isPercent: false,
+  };
+}
+
+function createMaterializedClipboardCell(
+  cell: CellData,
+): SpreadsheetClipboardCell {
+  const valueText = cellValueToClipboardText(cell.value);
+  const source = getMaterializedCellSource(cell);
+  return {
+    input: valueText,
+    format: cloneCellFormat(cell.format),
+    materializedValue: {
+      value: cell.value,
+      ...(source ? { source } : {}),
+    },
+    valueText,
+  };
+}
+
+function createMaterializedValueWrite(
+  srcCell: SpreadsheetClipboardCell,
+  sheetId: string,
+  row: number,
+  col: number,
+  format = srcCell.format,
+): CellWrite {
+  const materialized = srcCell.materializedValue;
+  if (!materialized) {
+    throw new Error("Expected a materialized clipboard value.");
+  }
+  return {
+    kind: "literal-value",
+    sheetId,
+    row,
+    col,
+    input: srcCell.input,
+    value: materialized.value,
+    ...(materialized.source ? { source: materialized.source } : {}),
+    format,
+  };
+}
+
+function hasStoredCellContent(cell: CellData | undefined): boolean {
+  return Boolean(
+    cell
+    && (
+      cell.input.trim() !== ""
+      || cell.value !== null
+      || cell.spill !== undefined
+    ),
+  );
+}
 
 export interface ClipboardActionStatePatch {
   selection?: SelectionState;
@@ -639,6 +720,16 @@ function getClipboardPasteAllWrites(
         continue;
       }
 
+      if (srcCell.materializedValue) {
+        writes.push(createMaterializedValueWrite(
+          srcCell,
+          context.activeSheetId,
+          row,
+          col,
+        ));
+        continue;
+      }
+
       const rowOffset = row - (topLeft.row + r);
       const colOffset = col - (topLeft.col + c);
       const input = clipboardMode === "copy"
@@ -828,6 +919,17 @@ function applyClipboardPaste(
             continue;
           }
 
+          if (srcCell.materializedValue) {
+            cellWrites.push(createMaterializedValueWrite(
+              srcCell,
+              context.activeSheetId,
+              row,
+              col,
+              targetSheet.cells[cellKey(row, col)]?.format,
+            ));
+            continue;
+          }
+
           if (isFormulaInput(srcCell.input)) {
             const { displayText, fallback } = buildFormulaClipboardValueDisplay(
               srcCell,
@@ -863,6 +965,16 @@ function applyClipboardPaste(
         }
 
         if (mode === "formula") {
+          if (srcCell?.materializedValue) {
+            cellWrites.push(createMaterializedValueWrite(
+              srcCell,
+              context.activeSheetId,
+              row,
+              col,
+              targetSheet.cells[cellKey(row, col)]?.format,
+            ));
+            continue;
+          }
           const input =
             srcCell === null
               ? ""
@@ -883,6 +995,16 @@ function applyClipboardPaste(
             row,
             col,
           });
+          continue;
+        }
+
+        if (srcCell.materializedValue) {
+          cellWrites.push(createMaterializedValueWrite(
+            srcCell,
+            context.activeSheetId,
+            row,
+            col,
+          ));
           continue;
         }
 
@@ -1124,16 +1246,26 @@ export function copy(context: ClipboardActionContext): void {
   const ranges = getRelativeClipboardRanges(selection);
   for (const coord of iterateSelection(selection)) {
     const key = cellKey(coord.row, coord.col);
-    const cell = sheet.cells[key];
+    const storedCell = sheet.cells[key];
+    const generated = context.engine.getPivotGeneratedCell(
+      activeSheetId,
+      coord.row,
+      coord.col,
+    );
+    const materializedCell = generated && !hasStoredCellContent(storedCell)
+      ? context.engine.getCellData(activeSheetId, coord.row, coord.col)
+      : undefined;
     const relKey = cellKey(
       coord.row - bounds.topLeft.row,
       coord.col - bounds.topLeft.col,
     );
-    cells[relKey] = cell
+    cells[relKey] = materializedCell && materializedCell.value !== null
+      ? createMaterializedClipboardCell(materializedCell)
+      : storedCell
       ? {
-          input: cell.input,
-          format: cloneCellFormat(cell.format),
-          valueText: cellValueToClipboardText(cell.value),
+          input: storedCell.input,
+          format: cloneCellFormat(storedCell.format),
+          valueText: cellValueToClipboardText(storedCell.value),
         }
       : null;
   }
@@ -1194,9 +1326,20 @@ export function copy(context: ClipboardActionContext): void {
 }
 
 export function cut(context: ClipboardActionContext): void {
+  const containsGeneratedPivotCell = Array.from(
+    iterateSelection(context.selection),
+  ).some((coord) => (
+    context.engine.getPivotGeneratedCell(
+      context.activeSheetId,
+      coord.row,
+      coord.col,
+    ) !== null
+  ));
   copy(context);
   context.setState({
-    clipboardMode: "cut",
+    // Generated PivotTable results cannot be moved independently from their
+    // report. Treat Cut as a frozen-value copy instead of scheduling deletion.
+    clipboardMode: containsGeneratedPivotCell ? "copy" : "cut",
     clipboardOverlayVisible: true,
   });
 }
@@ -1219,7 +1362,7 @@ export function copySelectionAsTSV(context: ClipboardActionContext): string {
   for (let r = bounds.topLeft.row; r <= bounds.bottomRight.row; r++) {
     const row: string[] = [];
     for (let c = bounds.topLeft.col; c <= bounds.bottomRight.col; c++) {
-      const cell = sheet.cells[cellKey(r, c)];
+      const cell = context.engine.getCellData(activeSheetId, r, c);
       row.push(formatCellDisplayValue(
         cell,
         locale,

@@ -735,6 +735,15 @@ Implemented in Slice 3H.2 on 2026-07-30:
 - Added a localized PivotTable style gallery with compact palette previews and accessible option toggles in the field panel.
 - Added focused cloning, session, renderer, cell-source, DOM, production-build, Bun.WebView interaction, and visual coverage for presets, headers, totals, explicit-format precedence, and row/column banding.
 
+Implemented in Slice 3H.3 on 2026-07-30:
+
+- Materialized generated PivotTable cells into the shared clipboard payload as frozen literal values instead of reading only stored worksheet cells.
+- Exported full, partial, and mixed PivotTable selections through the browser clipboard bridge using their displayed, localized text and per-measure number formats.
+- Preserved rich in-app clipboard data so pasting creates ordinary cells with frozen values and relevant number formats, without formulas or PivotTable semantics.
+- Kept generated reports immutable by degrading Cut selections that intersect a PivotTable to a value copy rather than scheduling generated-cell deletion.
+- Added a literal-value workbook write path so formula-like Pivot labels remain text when pasted.
+- Added focused workbook, session, DOM, toolbar, context-menu, keyboard clipboard, rich-payload paste, production-build, Bun.WebView interaction, and visual coverage.
+
 Item-selection filters, report-filter placement, search, select-all behavior, and direct grid filter invocation were completed in Milestone 2 Slices 2C, 2I, 2J, and 2K; Milestone 3 carries those deliverables forward rather than reimplementing them.
 
 Add the filtering, sorting, totals, and layout controls needed for ordinary PivotTable work.

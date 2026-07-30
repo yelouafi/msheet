@@ -428,6 +428,105 @@ describe("PivotTableSessionFacet", () => {
     })).toEqual({ ok: false, code: "invalidCommand" });
   });
 
+  it("copies generated PivotTable results as displayed frozen values", () => {
+    const created = session.pivotTables.createFromSelection();
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+
+    const pivotTable = engine.getPivotTable(created.pivotTable.id)!;
+    const formatted = engine.updatePivotTableDefinition(pivotTable.id, {
+      ...pivotTable.definition,
+      measures: pivotTable.definition.measures.map((measure, index) => (
+        index === 1
+          ? { ...measure, displayFormat: "0.00" }
+          : measure
+      )),
+    });
+    expect(formatted.ok).toBe(true);
+
+    engine.setCellInput(created.pivotTable.sheetId, 1, 4, "Note");
+    session.selection.setRange({ row: 1, col: 2 }, { row: 1, col: 4 });
+    expect(session.clipboard.copySelectionAsTSV()).toBe("20.00\t\tNote");
+    session.clipboard.copy();
+    expect(session.clipboard.getPayload()?.clipboard.cells).toMatchObject({
+      "0,0": {
+        input: "20",
+        materializedValue: expect.any(Object),
+      },
+      "0,1": null,
+      "0,2": {
+        input: "Note",
+      },
+    });
+
+    session.selection.setRange({ row: 0, col: 0 }, { row: 3, col: 2 });
+    expect(session.clipboard.copySelectionAsTSV()).toBe([
+      "Region\tSum of Units\tSum of Sales",
+      "East\t2\t20.00",
+      "West\t3\t30.00",
+      "Grand Total\t5\t50.00",
+    ].join("\n"));
+    session.clipboard.copy();
+
+    const payload = session.clipboard.getPayload();
+    expect(payload?.clipboard.cells["0,0"]).toMatchObject({
+      input: "Region",
+      materializedValue: {
+        value: "Region",
+        source: { kind: "text" },
+      },
+    });
+    expect(payload?.clipboard.cells["1,2"]).toMatchObject({
+      input: "20",
+      format: { displayFormat: "0.00" },
+      materializedValue: {
+        source: {
+          kind: "number",
+          fractionDigits: 0,
+          isPercent: false,
+        },
+      },
+    });
+
+    session.selection.setActiveCell({ row: 6, col: 5 });
+    session.clipboard.paste();
+    expect(engine.getPivotGeneratedCell(
+      created.pivotTable.sheetId,
+      6,
+      5,
+    )).toBeNull();
+    expect(engine.getCellData(created.pivotTable.sheetId, 6, 5)).toMatchObject({
+      input: "Region",
+      value: "Region",
+      source: { kind: "text" },
+    });
+    expect(engine.getCellData(created.pivotTable.sheetId, 7, 7)).toMatchObject({
+      input: "20",
+      format: { displayFormat: "0.00" },
+      source: {
+        kind: "number",
+        fractionDigits: 0,
+        isPercent: false,
+      },
+    });
+    expect(cellValue(engine, created.pivotTable.sheetId, 7, 7)).toBe(20);
+    expect(cellValue(engine, created.pivotTable.sheetId, 9, 7)).toBe(50);
+
+    engine.setCellInput(sourceSheetId, 1, 2, "25");
+    expect(engine.refreshPivotTable(created.pivotTable.id).ok).toBe(true);
+    expect(cellValue(engine, created.pivotTable.sheetId, 1, 2)).toBe(25);
+    expect(cellValue(engine, created.pivotTable.sheetId, 7, 7)).toBe(20);
+
+    session.selection.setRange({ row: 0, col: 0 }, { row: 3, col: 2 });
+    session.clipboard.cut();
+    expect(session.clipboard.getOverlayModel()).toEqual({
+      hasClipboard: true,
+      mode: "copy",
+      visible: true,
+    });
+    expect(cellValue(engine, created.pivotTable.sheetId, 0, 0)).toBe("Region");
+  });
+
   it("switches report layouts through durable undoable PivotTable commands", () => {
     [
       ["Region", "City", "Sales"],
