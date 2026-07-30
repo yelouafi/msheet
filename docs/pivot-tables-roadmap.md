@@ -853,6 +853,14 @@ Implemented in Slice 4D.1 on 2026-07-30:
 - Bumped the development-only PivotTable persisted-definition schema to version 2 and preserved the calculation mode across save, restore, refresh, and Worker transport.
 - Added focused workbook pipeline, filtering, subtotal, collapse, zero-total, validation, persistence, session, DOM, production-build, and Bun.WebView coverage.
 
+Implemented in Slice 4D.2 on 2026-07-30:
+
+- Added Percent of Row Total and Percent of Column Total to the same measure-level `Show Values As` model and Value Field Settings selector.
+- Introduced coordinate-aware denominator lookup over the untouched semantic result: row percentages retain the cell’s row path and clear its column path, while column percentages retain the column path and clear the row path.
+- Included hierarchy group cells in denominator lookup so nested subtotals and collapsed row/column intersections use their own semantic totals instead of falling back to the grand total.
+- Preserved the existing post-aggregate contract: value and rank filters still use base aggregates, ordinary measures remain untouched, percentage modes default to `0.00%`, and zero row or column denominators produce `#DIV/0!`.
+- Verified side-by-side raw, row-percentage, and column-percentage measures across nested axes, subtotal and group intersections, persistence, Worker-backed commands, undo/redo, DOM presentation, and real-browser output.
+
 Deliverables:
 
 - Date grouping by year, quarter, month, day, and supported combinations.

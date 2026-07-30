@@ -41,9 +41,14 @@ export type PivotAggregation =
   | "min"
   | "max";
 
+export type PivotPercentageShowValuesAs =
+  | "percentOfGrandTotal"
+  | "percentOfRowTotal"
+  | "percentOfColumnTotal";
+
 export type PivotShowValuesAs =
   | "normal"
-  | "percentOfGrandTotal";
+  | PivotPercentageShowValuesAs;
 
 export const DEFAULT_PIVOT_SHOW_VALUES_AS: PivotShowValuesAs = "normal";
 export const DEFAULT_PIVOT_PERCENT_DISPLAY_FORMAT = "0.00%";
@@ -51,7 +56,18 @@ export const DEFAULT_PIVOT_PERCENT_DISPLAY_FORMAT = "0.00%";
 export function isPivotShowValuesAs(
   value: unknown,
 ): value is PivotShowValuesAs {
-  return value === "normal" || value === "percentOfGrandTotal";
+  return value === "normal"
+    || value === "percentOfGrandTotal"
+    || value === "percentOfRowTotal"
+    || value === "percentOfColumnTotal";
+}
+
+export function isPivotPercentageShowValuesAs(
+  value: PivotShowValuesAs | undefined,
+): value is PivotPercentageShowValuesAs {
+  return value === "percentOfGrandTotal"
+    || value === "percentOfRowTotal"
+    || value === "percentOfColumnTotal";
 }
 
 export type PivotDateGroupingLevel =

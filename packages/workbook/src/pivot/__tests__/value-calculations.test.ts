@@ -37,6 +37,22 @@ const percentSalesMeasure = {
   showValuesAs: "percentOfGrandTotal" as const,
 };
 
+const percentOfRowSalesMeasure = {
+  id: "sales-percent-row",
+  sourceFieldId: "sales",
+  caption: "% of Row Total",
+  summarizeBy: "sum" as const,
+  showValuesAs: "percentOfRowTotal" as const,
+};
+
+const percentOfColumnSalesMeasure = {
+  id: "sales-percent-column",
+  sourceFieldId: "sales",
+  caption: "% of Column Total",
+  summarizeBy: "sum" as const,
+  showValuesAs: "percentOfColumnTotal" as const,
+};
+
 function numeric(value: number) {
   return numberBackend.fromNumber(value);
 }
@@ -132,6 +148,204 @@ describe("PivotTable Show Values As calculations", () => {
     ))).toMatchObject({
       displayFormat: DEFAULT_PIVOT_PERCENT_DISPLAY_FORMAT,
     });
+  });
+
+  it("computes percent of row and column totals from semantic coordinates", () => {
+    const records: readonly PivotRecord[] = [
+      { region: "East", product: "A", sales: numeric(20) },
+      { region: "East", product: "B", sales: numeric(30) },
+      { region: "West", product: "A", sales: numeric(50) },
+    ];
+    const result = computePivotResult({
+      fields,
+      records,
+      definition: {
+        rowFieldIds: ["region"],
+        columnFieldIds: ["product"],
+        filters: [],
+        measures: [
+          rawSalesMeasure,
+          percentOfRowSalesMeasure,
+          percentOfColumnSalesMeasure,
+        ],
+      },
+    });
+
+    expect(approximateValue(
+      findCell(result, "sales-raw", ["East"], ["A"]),
+    )).toBe(20);
+    expect(approximateValue(
+      findCell(result, "sales-percent-row", ["East"], ["A"]),
+    )).toBeCloseTo(0.4);
+    expect(approximateValue(
+      findCell(result, "sales-percent-row", ["East"], ["B"]),
+    )).toBeCloseTo(0.6);
+    expect(approximateValue(
+      findCell(result, "sales-percent-row", ["West"], ["A"]),
+    )).toBe(1);
+    expect(approximateValue(
+      findCell(
+        result,
+        "sales-percent-row",
+        ["East"],
+        [],
+        "rowGrandTotal",
+      ),
+    )).toBe(1);
+    expect(approximateValue(
+      findCell(result, "sales-percent-column", ["East"], ["A"]),
+    )).toBeCloseTo(2 / 7);
+    expect(approximateValue(
+      findCell(result, "sales-percent-column", ["West"], ["A"]),
+    )).toBeCloseTo(5 / 7);
+    expect(approximateValue(
+      findCell(result, "sales-percent-column", ["East"], ["B"]),
+    )).toBe(1);
+    expect(approximateValue(
+      findCell(
+        result,
+        "sales-percent-column",
+        [],
+        ["A"],
+        "columnGrandTotal",
+      ),
+    )).toBe(1);
+    expect(approximateValue(
+      findCell(
+        result,
+        "sales-percent-column",
+        ["East"],
+        [],
+        "rowGrandTotal",
+      ),
+    )).toBeCloseTo(0.5);
+    expect(approximateValue(
+      findCell(
+        result,
+        "sales-percent-column",
+        [],
+        [],
+        "grandTotal",
+      ),
+    )).toBe(1);
+    expect(result.measures.slice(1)).toMatchObject([
+      {
+        showValuesAs: "percentOfRowTotal",
+        displayFormat: DEFAULT_PIVOT_PERCENT_DISPLAY_FORMAT,
+      },
+      {
+        showValuesAs: "percentOfColumnTotal",
+        displayFormat: DEFAULT_PIVOT_PERCENT_DISPLAY_FORMAT,
+      },
+    ]);
+  });
+
+  it("resolves nested subtotal and group denominators on both axes", () => {
+    const nestedFields: readonly PivotSourceField[] = [
+      { id: "region", kind: "text", name: "Region" },
+      { id: "city", kind: "text", name: "City" },
+      { id: "year", kind: "text", name: "Year" },
+      { id: "quarter", kind: "text", name: "Quarter" },
+      { id: "sales", kind: "number", name: "Sales" },
+    ];
+    const records: readonly PivotRecord[] = [
+      {
+        region: "East",
+        city: "Boston",
+        year: "FY25",
+        quarter: "Q1",
+        sales: numeric(10),
+      },
+      {
+        region: "East",
+        city: "Boston",
+        year: "FY25",
+        quarter: "Q2",
+        sales: numeric(30),
+      },
+      {
+        region: "East",
+        city: "Boston",
+        year: "FY26",
+        quarter: "Q1",
+        sales: numeric(10),
+      },
+      {
+        region: "East",
+        city: "Cambridge",
+        year: "FY25",
+        quarter: "Q1",
+        sales: numeric(10),
+      },
+      {
+        region: "West",
+        city: "Miami",
+        year: "FY25",
+        quarter: "Q1",
+        sales: numeric(40),
+      },
+    ];
+    const result = computePivotResult({
+      fields: nestedFields,
+      records,
+      definition: {
+        rowFieldIds: ["region", "city"],
+        columnFieldIds: ["year", "quarter"],
+        filters: [],
+        subtotals: [
+          { fieldId: "region", mode: "automatic" },
+          { fieldId: "year", mode: "automatic" },
+        ],
+        measures: [
+          percentOfRowSalesMeasure,
+          percentOfColumnSalesMeasure,
+        ],
+      },
+    });
+
+    expect(approximateValue(findCell(
+      result,
+      "sales-percent-row",
+      ["East", "Boston"],
+      ["FY25", "Q1"],
+    ))).toBeCloseTo(0.2);
+    expect(approximateValue(findCell(
+      result,
+      "sales-percent-column",
+      ["East", "Boston"],
+      ["FY25", "Q1"],
+    ))).toBeCloseTo(1 / 6);
+    expect(approximateValue(findCell(
+      result,
+      "sales-percent-row",
+      ["East"],
+      ["FY25"],
+      "subtotal",
+    ))).toBeCloseTo(5 / 6);
+    expect(approximateValue(findCell(
+      result,
+      "sales-percent-column",
+      ["East"],
+      ["FY25"],
+      "subtotal",
+    ))).toBeCloseTo(5 / 9);
+
+    const rowGroup = result.groupCells.find((cell) => (
+      cell.coordinates.measureId === "sales-percent-row"
+      && cell.coordinates.row[cell.coordinates.row.length - 1]?.value
+        === "East"
+      && cell.coordinates.column[cell.coordinates.column.length - 1]?.value
+        === "FY25"
+    ));
+    const columnGroup = result.groupCells.find((cell) => (
+      cell.coordinates.measureId === "sales-percent-column"
+      && cell.coordinates.row[cell.coordinates.row.length - 1]?.value
+        === "East"
+      && cell.coordinates.column[cell.coordinates.column.length - 1]?.value
+        === "FY25"
+    ));
+    expect(approximateValue(rowGroup)).toBeCloseTo(5 / 6);
+    expect(approximateValue(columnGroup)).toBeCloseTo(5 / 9);
   });
 
   it("keeps value filters on base aggregates before percentage projection", () => {
@@ -238,6 +452,55 @@ describe("PivotTable Show Values As calculations", () => {
       expect(cell.value).toBeInstanceOf(SpreadsheetError);
       expect((cell.value as SpreadsheetError).type).toBe(ErrorType.DIV0);
     }
+  });
+
+  it("returns division errors for zero row and column denominators", () => {
+    const records: readonly PivotRecord[] = [
+      { region: "East", product: "A", sales: numeric(10) },
+      { region: "East", product: "B", sales: numeric(-10) },
+      { region: "West", product: "A", sales: numeric(-10) },
+      { region: "West", product: "B", sales: numeric(30) },
+    ];
+    const result = computePivotResult({
+      fields,
+      records,
+      definition: {
+        rowFieldIds: ["region"],
+        columnFieldIds: ["product"],
+        filters: [],
+        measures: [
+          percentOfRowSalesMeasure,
+          percentOfColumnSalesMeasure,
+        ],
+      },
+    });
+
+    for (const product of ["A", "B"]) {
+      const cell = findCell(
+        result,
+        "sales-percent-row",
+        ["East"],
+        [product],
+      );
+      expect(cell?.value).toBeInstanceOf(SpreadsheetError);
+      expect((cell?.value as SpreadsheetError).type).toBe(ErrorType.DIV0);
+    }
+    for (const region of ["East", "West"]) {
+      const cell = findCell(
+        result,
+        "sales-percent-column",
+        [region],
+        ["A"],
+      );
+      expect(cell?.value).toBeInstanceOf(SpreadsheetError);
+      expect((cell?.value as SpreadsheetError).type).toBe(ErrorType.DIV0);
+    }
+    expect(approximateValue(
+      findCell(result, "sales-percent-row", ["West"], ["B"]),
+    )).toBeCloseTo(1.5);
+    expect(approximateValue(
+      findCell(result, "sales-percent-column", ["West"], ["B"]),
+    )).toBeCloseTo(1.5);
   });
 
   it("rejects unsupported Show Values As modes", () => {

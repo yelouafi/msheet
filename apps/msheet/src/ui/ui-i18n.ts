@@ -208,6 +208,8 @@ export type UiMessageKey =
   | "pivotTable.showValuesAs"
   | "pivotTable.showValuesAs.normal"
   | "pivotTable.showValuesAs.percentOfGrandTotal"
+  | "pivotTable.showValuesAs.percentOfRowTotal"
+  | "pivotTable.showValuesAs.percentOfColumnTotal"
   | "pivotTable.save"
   | "pivotTable.aggregation.sum"
   | "pivotTable.aggregation.count"
@@ -1146,6 +1148,8 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "pivotTable.showValuesAs": "Show values as",
     "pivotTable.showValuesAs.normal": "No calculation",
     "pivotTable.showValuesAs.percentOfGrandTotal": "% of Grand Total",
+    "pivotTable.showValuesAs.percentOfRowTotal": "% of Row Total",
+    "pivotTable.showValuesAs.percentOfColumnTotal": "% of Column Total",
     "pivotTable.save": "Save",
     "pivotTable.aggregation.sum": "Sum",
     "pivotTable.aggregation.count": "Count",
@@ -2081,6 +2085,8 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "pivotTable.showValuesAs": "Afficher les valeurs en",
     "pivotTable.showValuesAs.normal": "Aucun calcul",
     "pivotTable.showValuesAs.percentOfGrandTotal": "% du total général",
+    "pivotTable.showValuesAs.percentOfRowTotal": "% du total de la ligne",
+    "pivotTable.showValuesAs.percentOfColumnTotal": "% du total de la colonne",
     "pivotTable.save": "Enregistrer",
     "pivotTable.aggregation.sum": "Somme",
     "pivotTable.aggregation.count": "Nombre",

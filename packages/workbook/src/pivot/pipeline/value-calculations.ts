@@ -2,7 +2,10 @@ import { ErrorType, SpreadsheetError } from "@msheet/core/errors";
 import { isNumericValue, type NumericValue } from "@msheet/core/numeric";
 import {
   DEFAULT_PIVOT_PERCENT_DISPLAY_FORMAT,
+  isPivotPercentageShowValuesAs,
   type PivotMeasure,
+  type PivotMemberReference,
+  type PivotPercentageShowValuesAs,
   type PivotResult,
   type PivotResultCell,
 } from "../types";
@@ -21,32 +24,48 @@ export function applyPivotValueCalculations({
   definition,
   numericBackend,
 }: PivotValueCalculationInput): PivotResult {
-  const calculatedMeasureIds = new Set(
-    definition.measures
-      .filter((measure) => (
-        measure.showValuesAs === "percentOfGrandTotal"
-      ))
-      .map((measure) => measure.id),
+  const calculationByMeasureId = new Map(
+    definition.measures.flatMap((measure) => (
+      isPivotPercentageShowValuesAs(measure.showValuesAs)
+        ? [[measure.id, measure.showValuesAs] as const]
+        : []
+    )),
   );
-  if (calculatedMeasureIds.size === 0) return baseResult;
+  if (calculationByMeasureId.size === 0) return baseResult;
 
-  const grandTotalByMeasureId = new Map(
-    baseResult.cells
+  const baseCellByCoordinates = new Map(
+    [...baseResult.cells, ...baseResult.groupCells]
       .filter((cell) => (
-        cell.role === "grandTotal"
-        && cell.coordinates.row.length === 0
-        && cell.coordinates.column.length === 0
+        calculationByMeasureId.has(cell.coordinates.measureId)
       ))
-      .map((cell) => [cell.coordinates.measureId, cell.value]),
+      .map((cell) => [
+        createPivotValueCoordinatesKey(
+          cell.coordinates.measureId,
+          cell.coordinates.row,
+          cell.coordinates.column,
+        ),
+        cell,
+      ]),
   );
   const transformCell = (cell: PivotResultCell): PivotResultCell => {
-    if (!calculatedMeasureIds.has(cell.coordinates.measureId)) return cell;
-    const denominator = grandTotalByMeasureId.get(
+    const calculation = calculationByMeasureId.get(
       cell.coordinates.measureId,
-    ) ?? null;
+    );
+    if (!calculation) return cell;
+    const denominatorCoordinates = getDenominatorCoordinates(
+      cell,
+      calculation,
+    );
+    const denominator = baseCellByCoordinates.get(
+      createPivotValueCoordinatesKey(
+        cell.coordinates.measureId,
+        denominatorCoordinates.row,
+        denominatorCoordinates.column,
+      ),
+    )?.value ?? null;
     return {
       ...cell,
-      value: calculatePercentOfGrandTotal(
+      value: calculatePercentage(
         cell.value,
         denominator,
         numericBackend,
@@ -65,8 +84,8 @@ export function applyPivotValueCalculations({
 function withDefaultPercentDisplayFormat(
   measure: PivotMeasure,
 ): PivotMeasure {
-  return measure.showValuesAs === "percentOfGrandTotal"
-      && !measure.displayFormat
+  return isPivotPercentageShowValuesAs(measure.showValuesAs)
+    && !measure.displayFormat
     ? {
         ...measure,
         displayFormat: DEFAULT_PIVOT_PERCENT_DISPLAY_FORMAT,
@@ -74,7 +93,36 @@ function withDefaultPercentDisplayFormat(
     : measure;
 }
 
-function calculatePercentOfGrandTotal(
+function getDenominatorCoordinates(
+  cell: PivotResultCell,
+  calculation: PivotPercentageShowValuesAs,
+): {
+  row: readonly PivotMemberReference[];
+  column: readonly PivotMemberReference[];
+} {
+  switch (calculation) {
+    case "percentOfGrandTotal":
+      return { row: [], column: [] };
+    case "percentOfRowTotal":
+      return { row: cell.coordinates.row, column: [] };
+    case "percentOfColumnTotal":
+      return { row: [], column: cell.coordinates.column };
+  }
+}
+
+function createPivotValueCoordinatesKey(
+  measureId: string,
+  row: readonly PivotMemberReference[],
+  column: readonly PivotMemberReference[],
+): string {
+  return JSON.stringify([
+    measureId,
+    row.map((member) => member.memberId),
+    column.map((member) => member.memberId),
+  ]);
+}
+
+function calculatePercentage(
   value: PivotResultCell["value"],
   denominator: PivotResultCell["value"],
   numericBackend: PivotValueCalculationInput["numericBackend"],

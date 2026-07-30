@@ -158,13 +158,15 @@ export function PivotTableValueFieldSettingsDialog({
             value={showValuesAs}
             className="mt-1.5 h-9 w-full rounded-lg border border-gray-200 bg-white px-2.5 text-[12px] text-gray-800 outline-none focus:border-green-700"
             onChange={(event) => {
-              const nextShowValuesAs =
-                event.currentTarget.value === "percentOfGrandTotal"
-                  ? "percentOfGrandTotal"
-                  : "normal";
+              const value = event.currentTarget.value;
+              const nextShowValuesAs = value === "percentOfGrandTotal"
+                  || value === "percentOfRowTotal"
+                  || value === "percentOfColumnTotal"
+                ? value
+                : "normal";
               setShowValuesAs(nextShowValuesAs);
               if (
-                nextShowValuesAs === "percentOfGrandTotal"
+                nextShowValuesAs !== "normal"
                 && !displayFormat
               ) {
                 setDisplayFormat(DISPLAY_FORMAT_PERCENT_VALUE);
@@ -178,6 +180,12 @@ export function PivotTableValueFieldSettingsDialog({
             </option>
             <option value="percentOfGrandTotal">
               {t("pivotTable.showValuesAs.percentOfGrandTotal")}
+            </option>
+            <option value="percentOfRowTotal">
+              {t("pivotTable.showValuesAs.percentOfRowTotal")}
+            </option>
+            <option value="percentOfColumnTotal">
+              {t("pivotTable.showValuesAs.percentOfColumnTotal")}
             </option>
           </select>
         </label>

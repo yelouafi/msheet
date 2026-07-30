@@ -2362,7 +2362,16 @@ describe("Spreadsheet DOM interactions", () => {
       name: "Show values as",
     }) as HTMLSelectElement;
     expect(showValuesAs.value).toBe("normal");
-    await user.selectOptions(showValuesAs, "percentOfGrandTotal");
+    expect(within(showValuesAs).getByRole("option", {
+      name: "% of Grand Total",
+    })).toBeTruthy();
+    expect(within(showValuesAs).getByRole("option", {
+      name: "% of Row Total",
+    })).toBeTruthy();
+    expect(within(showValuesAs).getByRole("option", {
+      name: "% of Column Total",
+    })).toBeTruthy();
+    await user.selectOptions(showValuesAs, "percentOfRowTotal");
     expect(
       within(settings).getByTestId(
         "pivot-table-measure-display-format-button",
@@ -2374,10 +2383,10 @@ describe("Spreadsheet DOM interactions", () => {
         "pivot-table-measure-display-format-button",
       ).textContent,
     ).toContain("Percent");
-    await user.selectOptions(showValuesAs, "percentOfGrandTotal");
+    await user.selectOptions(showValuesAs, "percentOfColumnTotal");
 
     await user.clear(customName);
-    await user.type(customName, "% of Grand Total");
+    await user.type(customName, "% of Column Total");
     await user.click(
       within(settings).getByTestId("pivot-table-measure-caption-submit"),
     );
@@ -2388,16 +2397,16 @@ describe("Spreadsheet DOM interactions", () => {
         ),
       ).toBeNull();
       expect(within(fieldList).getByText("Sum of Sales")).toBeTruthy();
-      expect(within(fieldList).getByText("% of Grand Total")).toBeTruthy();
+      expect(within(fieldList).getByText("% of Column Total")).toBeTruthy();
       expect(
         getSpreadsheetRuntime()
           .engine.getPivotTable(pivotTableId)
           ?.definition.measures[2],
       ).toMatchObject({
         id: "pivot-source-1:measure:3",
-        caption: "% of Grand Total",
+        caption: "% of Column Total",
         displayFormat: DISPLAY_FORMAT_PERCENT_VALUE,
-        showValuesAs: "percentOfGrandTotal",
+        showValuesAs: "percentOfColumnTotal",
       });
       expect(
         unwrapCellValue(

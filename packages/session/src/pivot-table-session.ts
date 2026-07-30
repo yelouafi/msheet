@@ -26,6 +26,7 @@ import {
   DEFAULT_PIVOT_REPEAT_ITEM_LABELS,
   DEFAULT_PIVOT_SHOW_VALUES_AS,
   isPivotGrandTotalMode,
+  isPivotPercentageShowValuesAs,
   isPivotReportLayout,
   isPivotShowValuesAs,
   isPivotStyleId,
@@ -1784,7 +1785,7 @@ export class PivotTableSessionFacet implements SpreadsheetPivotTableSessionApi {
             definition,
             ...(
               measure.displayFormat
-              || measure.showValuesAs === "percentOfGrandTotal"
+              || isPivotPercentageShowValuesAs(measure.showValuesAs)
                 ? {
                     displayFormat: measure.displayFormat
                       ?? DEFAULT_PIVOT_PERCENT_DISPLAY_FORMAT,
