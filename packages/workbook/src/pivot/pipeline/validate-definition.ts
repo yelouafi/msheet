@@ -3,7 +3,7 @@ import {
   type NumericBackend,
 } from "@msheet/core/numeric";
 import {
-  isPivotBaseItemValueCalculation,
+  isPivotBaseFieldValueCalculation,
   isPivotGrandTotalMode,
   isPivotReportLayout,
   isPivotValueCalculation,
@@ -281,7 +281,7 @@ export function validatePivotDefinition(
       );
     }
     if (
-      isPivotBaseItemValueCalculation(measure.valueCalculation)
+      isPivotBaseFieldValueCalculation(measure.valueCalculation)
       && !definition.rowFieldIds.includes(
         measure.valueCalculation.baseFieldId,
       )

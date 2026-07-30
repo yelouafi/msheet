@@ -35,6 +35,21 @@ function isBaseItemValueCalculation(
     || value.kind === "percentDifferenceFrom";
 }
 
+function isBaseFieldValueCalculation(
+  value: ValueCalculation,
+): value is Extract<
+  ValueCalculation,
+  {
+    kind:
+      | "differenceFrom"
+      | "percentDifferenceFrom"
+      | "runningTotal";
+  }
+> {
+  return isBaseItemValueCalculation(value)
+    || value.kind === "runningTotal";
+}
+
 interface PivotTableValueFieldSettingsDialogProps {
   command: SetMeasureSettingsCommand;
   valueCalculationSettings: NonNullable<
@@ -123,7 +138,7 @@ export function PivotTableValueFieldSettingsDialog({
     }
     setErrorCode(result.code);
   };
-  const selectedBaseField = isBaseItemValueCalculation(valueCalculation)
+  const selectedBaseField = isBaseFieldValueCalculation(valueCalculation)
     ? valueCalculationSettings.baseFields.find(
         (field) => field.fieldId === valueCalculation.baseFieldId,
       )
@@ -190,6 +205,7 @@ export function PivotTableValueFieldSettingsDialog({
                   || value === "percentOfParentRowTotal"
                   || value === "percentOfParentColumnTotal"
                   || value === "percentDifferenceFrom"
+                  || value === "runningTotal"
                 ? value
                 : value === "differenceFrom"
                   ? value
@@ -197,16 +213,21 @@ export function PivotTableValueFieldSettingsDialog({
               if (
                 nextKind === "differenceFrom"
                 || nextKind === "percentDifferenceFrom"
+                || nextKind === "runningTotal"
               ) {
                 const baseFieldId =
                   valueCalculationSettings.baseFields[0]?.fieldId;
                 if (!baseFieldId) return;
-                setValueCalculation({
-                  kind: nextKind,
-                  baseFieldId,
-                  baseItem: { kind: "previous" },
-                });
-                setBaseItemKey("previous");
+                if (nextKind === "runningTotal") {
+                  setValueCalculation({ kind: nextKind, baseFieldId });
+                } else {
+                  setValueCalculation({
+                    kind: nextKind,
+                    baseFieldId,
+                    baseItem: { kind: "previous" },
+                  });
+                  setBaseItemKey("previous");
+                }
               } else {
                 setValueCalculation({ kind: nextKind });
               }
@@ -250,11 +271,21 @@ export function PivotTableValueFieldSettingsDialog({
             >
               {t("pivotTable.showValuesAs.percentDifferenceFrom")}
             </option>
+            <option
+              value="runningTotal"
+              disabled={valueCalculationSettings.baseFields.length === 0}
+            >
+              {t("pivotTable.showValuesAs.runningTotal")}
+            </option>
           </select>
         </label>
 
-        {isBaseItemValueCalculation(valueCalculation) ? (
-          <div className="mt-4 grid grid-cols-2 gap-3">
+        {isBaseFieldValueCalculation(valueCalculation) ? (
+          <div className={`mt-4 grid gap-3 ${
+            isBaseItemValueCalculation(valueCalculation)
+              ? "grid-cols-2"
+              : "grid-cols-1"
+          }`}>
             <label className="block">
               <span className="text-[11px] font-semibold uppercase tracking-wide text-gray-500">
                 {t("pivotTable.baseField")}
@@ -265,12 +296,20 @@ export function PivotTableValueFieldSettingsDialog({
                 value={valueCalculation.baseFieldId}
                 className="mt-1.5 h-9 w-full rounded-lg border border-gray-200 bg-white px-2.5 text-[12px] text-gray-800 outline-none focus:border-green-700"
                 onChange={(event) => {
-                  setValueCalculation({
-                    kind: valueCalculation.kind,
-                    baseFieldId: event.currentTarget.value,
-                    baseItem: { kind: "previous" },
-                  });
-                  setBaseItemKey("previous");
+                  const baseFieldId = event.currentTarget.value;
+                  if (isBaseItemValueCalculation(valueCalculation)) {
+                    setValueCalculation({
+                      kind: valueCalculation.kind,
+                      baseFieldId,
+                      baseItem: { kind: "previous" },
+                    });
+                    setBaseItemKey("previous");
+                  } else {
+                    setValueCalculation({
+                      kind: "runningTotal",
+                      baseFieldId,
+                    });
+                  }
                   setErrorCode(null);
                 }}
               >
@@ -281,48 +320,50 @@ export function PivotTableValueFieldSettingsDialog({
                 ))}
               </select>
             </label>
-            <label className="block">
-              <span className="text-[11px] font-semibold uppercase tracking-wide text-gray-500">
-                {t("pivotTable.baseItem")}
-              </span>
-              <select
-                aria-label={t("pivotTable.baseItem")}
-                data-testid="pivot-table-value-calculation-base-item"
-                value={baseItemKey}
-                className="mt-1.5 h-9 w-full rounded-lg border border-gray-200 bg-white px-2.5 text-[12px] text-gray-800 outline-none focus:border-green-700"
-                onChange={(event) => {
-                  const nextKey = event.currentTarget.value;
-                  setBaseItemKey(nextKey);
-                  const baseItem = nextKey === "previous"
-                    ? { kind: "previous" as const }
-                    : nextKey === "next"
-                      ? { kind: "next" as const }
-                      : {
-                          kind: "item" as const,
-                          value: selectedBaseField?.items.find(
-                            (item) => item.key === nextKey,
-                          )?.value ?? null,
-                        };
-                  setValueCalculation({
-                    ...valueCalculation,
-                    baseItem,
-                  });
-                  setErrorCode(null);
-                }}
-              >
-                <option value="previous">
-                  {t("pivotTable.baseItem.previous")}
-                </option>
-                <option value="next">
-                  {t("pivotTable.baseItem.next")}
-                </option>
-                {selectedBaseField?.items.map((item) => (
-                  <option key={item.key} value={item.key}>
-                    {item.label || t("pivotTable.baseItem.blank")}
+            {isBaseItemValueCalculation(valueCalculation) ? (
+              <label className="block">
+                <span className="text-[11px] font-semibold uppercase tracking-wide text-gray-500">
+                  {t("pivotTable.baseItem")}
+                </span>
+                <select
+                  aria-label={t("pivotTable.baseItem")}
+                  data-testid="pivot-table-value-calculation-base-item"
+                  value={baseItemKey}
+                  className="mt-1.5 h-9 w-full rounded-lg border border-gray-200 bg-white px-2.5 text-[12px] text-gray-800 outline-none focus:border-green-700"
+                  onChange={(event) => {
+                    const nextKey = event.currentTarget.value;
+                    setBaseItemKey(nextKey);
+                    const baseItem = nextKey === "previous"
+                      ? { kind: "previous" as const }
+                      : nextKey === "next"
+                        ? { kind: "next" as const }
+                        : {
+                            kind: "item" as const,
+                            value: selectedBaseField?.items.find(
+                              (item) => item.key === nextKey,
+                            )?.value ?? null,
+                          };
+                    setValueCalculation({
+                      ...valueCalculation,
+                      baseItem,
+                    });
+                    setErrorCode(null);
+                  }}
+                >
+                  <option value="previous">
+                    {t("pivotTable.baseItem.previous")}
                   </option>
-                ))}
-              </select>
-            </label>
+                  <option value="next">
+                    {t("pivotTable.baseItem.next")}
+                  </option>
+                  {selectedBaseField?.items.map((item) => (
+                    <option key={item.key} value={item.key}>
+                      {item.label || t("pivotTable.baseItem.blank")}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            ) : null}
           </div>
         ) : null}
 

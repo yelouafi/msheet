@@ -29,6 +29,7 @@ import {
   DEFAULT_PIVOT_REPORT_LAYOUT,
   DEFAULT_PIVOT_REPEAT_ITEM_LABELS,
   DEFAULT_PIVOT_VALUE_CALCULATION,
+  isPivotBaseFieldValueCalculation,
   isPivotBaseItemValueCalculation,
   isPivotGrandTotalMode,
   isPivotPercentageValueCalculation,
@@ -2434,7 +2435,7 @@ function applyPivotTableFieldCommand(
       const measure = definition.measures[measureIndex]!;
       const valueCalculation = command.valueCalculation;
       if (
-        isPivotBaseItemValueCalculation(valueCalculation)
+        isPivotBaseFieldValueCalculation(valueCalculation)
         && !definition.rowFieldIds.includes(valueCalculation.baseFieldId)
         && !definition.columnFieldIds.includes(valueCalculation.baseFieldId)
       ) {
@@ -3525,17 +3526,17 @@ function arePivotValueCalculationsEqual(
 ): boolean {
   if (left.kind !== right.kind) return false;
   if (
-    !isPivotBaseItemValueCalculation(left)
-    || !isPivotBaseItemValueCalculation(right)
+    !isPivotBaseFieldValueCalculation(left)
+    || !isPivotBaseFieldValueCalculation(right)
   ) {
     return true;
   }
+  if (left.baseFieldId !== right.baseFieldId) return false;
   if (
-    left.baseFieldId !== right.baseFieldId
-    || left.baseItem.kind !== right.baseItem.kind
-  ) {
-    return false;
-  }
+    !isPivotBaseItemValueCalculation(left)
+    || !isPivotBaseItemValueCalculation(right)
+  ) return true;
+  if (left.baseItem.kind !== right.baseItem.kind) return false;
   return left.baseItem.kind !== "item" || right.baseItem.kind !== "item"
     ? true
     : arePivotCellValuesEqual(
@@ -3588,7 +3589,7 @@ function prunePivotAxisFeatures(definition: MutablePivotDefinition): void {
     ));
   definition.measures = definition.measures.map((measure) => {
     if (
-      !isPivotBaseItemValueCalculation(measure.valueCalculation)
+      !isPivotBaseFieldValueCalculation(measure.valueCalculation)
       || axisFieldIds.has(measure.valueCalculation.baseFieldId)
     ) {
       return measure;

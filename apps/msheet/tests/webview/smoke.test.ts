@@ -3322,6 +3322,7 @@ test("shows PivotTable values as percent of row and column totals", async () => 
           "% of Parent Column Total",
           "Difference From",
           "% Difference From",
+          "Running Total",
         ].join("|"),
       }),
     );
@@ -3670,6 +3671,7 @@ test("shows PivotTable values as percent of parent row and column totals", async
           "% of Parent Column Total",
           "Difference From",
           "% Difference From",
+          "Running Total",
         ].join("|"),
       }),
     );
@@ -3687,7 +3689,7 @@ test("shows PivotTable values as percent of parent row and column totals", async
   }
 }, 30_000);
 
-test("calculates PivotTable difference modes in a worker and exposes base controls", async () => {
+test("calculates PivotTable base-field modes in a worker and exposes shared controls", async () => {
   await ensureWebviewTmpDir();
 
   await using view = new Bun.WebView({
@@ -4042,18 +4044,167 @@ test("calculates PivotTable difference modes in a worker and exposes base contro
       }),
     );
     await captureFailure(view, "pivot-percent-difference-from-previous");
+
+    await setTextInputByTestId(
+      view,
+      "pivot-table-measure-caption-input",
+      "Running Total",
+    );
+    await setSelectValueByTestId(
+      view,
+      "pivot-table-show-values-as",
+      "runningTotal",
+    );
+    await waitForExpression(
+      view,
+      `(() => {
+        const baseField = document.querySelector(
+          '[data-testid="pivot-table-value-calculation-base-field"]',
+        );
+        const baseItem = document.querySelector(
+          '[data-testid="pivot-table-value-calculation-base-item"]',
+        );
+        return JSON.stringify({
+          field: baseField instanceof HTMLSelectElement
+            ? baseField.selectedOptions[0]?.text
+            : null,
+          itemExists: baseItem !== null,
+        });
+      })()`,
+      JSON.stringify({
+        field: "Region",
+        itemExists: false,
+      }),
+    );
+    await view.click(
+      '[data-testid="pivot-table-measure-display-format-button"]',
+    );
+    await waitForExpression(
+      view,
+      `String(!!document.querySelector('[role="menuitemradio"]'))`,
+      "true",
+    );
+    await view.evaluate(`(() => {
+      const automatic = Array.from(
+        document.querySelectorAll('[role="menuitemradio"]'),
+      ).find((entry) => entry.textContent?.includes('Automatic'));
+      if (!(automatic instanceof HTMLButtonElement)) {
+        throw new Error('Missing Automatic number format');
+      }
+      automatic.click();
+    })()`);
+    await waitForExpression(
+      view,
+      `document.querySelector(
+        '[data-testid="pivot-table-measure-display-format-button"]',
+      )?.textContent?.trim() ?? null`,
+      "123Automatic",
+    );
+    await view.click('[data-testid="pivot-table-measure-caption-submit"]');
+
+    await waitForExpression(
+      view,
+      `(async () => {
+        const runtime = await import('/src/store/spreadsheet-runtime.ts');
+        const binding = await import(
+          '/src/store/spreadsheet-session-runtime-binding.ts'
+        );
+        const engine = runtime.getSpreadsheetRuntime().engine;
+        const pivotTable = Object.values(engine.getPivotTables())[0];
+        const result = pivotTable
+          ? engine.getPivotTableResultState(pivotTable.id)?.result
+          : null;
+        const plain = (value) => value && typeof value === 'object'
+          && 'value' in value
+          ? Number(value.value)
+          : value ?? null;
+        const values = Object.fromEntries(
+          (result?.cells ?? [])
+            .filter((cell) => (
+              cell.coordinates.measureId === 'pivot-source-1:measure:2'
+              && cell.coordinates.column.length === 0
+            ))
+            .map((cell) => [
+              cell.coordinates.row.map((member) => member.value).join('/')
+                || 'Grand Total',
+              plain(cell.value),
+            ]),
+        );
+        const model = binding.getSpreadsheetSessionRuntimeBinding()
+          .session.pivotTables.getFieldListReadModel();
+        return JSON.stringify({
+          busy: model?.isComputing ?? null,
+          workerUsed: (window.__pivotWorkerStarts ?? 0) > 0,
+          measure: pivotTable?.definition.measures[1] ?? null,
+          values,
+        });
+      })()`,
+      JSON.stringify({
+        busy: false,
+        workerUsed: true,
+        measure: {
+          id: "pivot-source-1:measure:2",
+          sourceFieldId: "pivot-source-1:field:2",
+          caption: "Running Total",
+          summarizeBy: "sum",
+          valueCalculation: {
+            kind: "runningTotal",
+            baseFieldId: "pivot-source-1:field:1",
+          },
+        },
+        values: {
+          East: 20,
+          West: 50,
+          North: 60,
+          "Grand Total": 60,
+        },
+      }),
+    );
+    await clickButtonByLabel(
+      view,
+      "Value Field Settings for Running Total",
+    );
+    await waitForExpression(
+      view,
+      `(() => {
+        const calculation = document.querySelector(
+          '[data-testid="pivot-table-show-values-as"]',
+        );
+        const baseField = document.querySelector(
+          '[data-testid="pivot-table-value-calculation-base-field"]',
+        );
+        const baseItem = document.querySelector(
+          '[data-testid="pivot-table-value-calculation-base-item"]',
+        );
+        return JSON.stringify({
+          calculation: calculation instanceof HTMLSelectElement
+            ? calculation.value
+            : null,
+          field: baseField instanceof HTMLSelectElement
+            ? baseField.selectedOptions[0]?.text
+            : null,
+          itemExists: baseItem !== null,
+        });
+      })()`,
+      JSON.stringify({
+        calculation: "runningTotal",
+        field: "Region",
+        itemExists: false,
+      }),
+    );
+    await captureFailure(view, "pivot-running-total");
   } catch (error) {
     const screenshotPath = await captureFailure(
       view,
       "webview-pivot-difference-from-previous-failure",
     );
     throw new Error(
-      `Bun WebView PivotTable difference-mode test failed. Screenshot: ${screenshotPath}\n${
+      `Bun WebView PivotTable base-field calculation test failed. Screenshot: ${screenshotPath}\n${
         error instanceof Error ? error.message : String(error)
       }`,
     );
   }
-}, 30_000);
+}, 40_000);
 
 test("shows automatic PivotTable field subtotals in a real browser", async () => {
   await ensureWebviewTmpDir();

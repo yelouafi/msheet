@@ -887,6 +887,14 @@ Implemented in Slice 4D.5 on 2026-07-30:
 - Reused the conditional Value Field Settings controls and atomic Worker-backed command while applying the standard `0.00%` default format.
 - Added workbook, session, persistence, DOM, production-build, boundary, and Bun.WebView coverage with visible Worker-backed output.
 
+Implemented in Slice 4D.6 on 2026-07-30:
+
+- Added Running Total with a required Base field and no irrelevant Base item option.
+- Accumulated untouched base aggregates through the final sorted and filtered sibling order, restarting inside each parent group and matching deeper descendants by semantic value.
+- Preserved ordinary subtotals and grand totals when their coordinates do not contain the Base field, and propagated spreadsheet errors encountered in a cumulative series.
+- Reused the session-owned Base field read model and atomic Worker-backed Value Field Settings command.
+- Added workbook, session, DOM, production-build, boundary, and Bun.WebView coverage with visible cumulative output.
+
 Deliverables:
 
 - Date grouping by year, quarter, month, day, and supported combinations.

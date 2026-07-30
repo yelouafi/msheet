@@ -53,10 +53,14 @@ export type PivotBaseItemValueCalculationKind =
   | "differenceFrom"
   | "percentDifferenceFrom";
 
+export type PivotBaseFieldValueCalculationKind =
+  | PivotBaseItemValueCalculationKind
+  | "runningTotal";
+
 export type PivotValueCalculationKind =
   | "normal"
   | PivotPercentageValueCalculationKind
-  | "differenceFrom";
+  | PivotBaseFieldValueCalculationKind;
 
 export type PivotValueCalculationBaseItem =
   | { kind: "previous" }
@@ -75,6 +79,13 @@ export type PivotBaseItemValueCalculation =
       baseItem: PivotValueCalculationBaseItem;
     };
 
+export type PivotBaseFieldValueCalculation =
+  | PivotBaseItemValueCalculation
+  | {
+      kind: "runningTotal";
+      baseFieldId: PivotFieldId;
+    };
+
 export type PivotValueCalculation =
   | { kind: "normal" }
   | {
@@ -83,7 +94,7 @@ export type PivotValueCalculation =
         "percentDifferenceFrom"
       >;
     }
-  | PivotBaseItemValueCalculation;
+  | PivotBaseFieldValueCalculation;
 
 export const DEFAULT_PIVOT_VALUE_CALCULATION: PivotValueCalculation = {
   kind: "normal",
@@ -104,6 +115,14 @@ export function isPivotValueCalculation(
     || calculation.kind === "percentOfColumnTotal"
     || calculation.kind === "percentOfParentRowTotal"
     || calculation.kind === "percentOfParentColumnTotal"
+  ) {
+    return true;
+  }
+  if (
+    calculation.kind === "runningTotal"
+    && "baseFieldId" in calculation
+    && typeof calculation.baseFieldId === "string"
+    && calculation.baseFieldId.length > 0
   ) {
     return true;
   }
@@ -150,6 +169,13 @@ export function isPivotBaseItemValueCalculation(
 ): value is PivotBaseItemValueCalculation {
   return value?.kind === "differenceFrom"
     || value?.kind === "percentDifferenceFrom";
+}
+
+export function isPivotBaseFieldValueCalculation(
+  value: PivotValueCalculation | undefined,
+): value is PivotBaseFieldValueCalculation {
+  return isPivotBaseItemValueCalculation(value)
+    || value?.kind === "runningTotal";
 }
 
 export type PivotDateGroupingLevel =

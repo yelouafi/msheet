@@ -214,6 +214,7 @@ export type UiMessageKey =
   | "pivotTable.showValuesAs.percentOfParentColumnTotal"
   | "pivotTable.showValuesAs.differenceFrom"
   | "pivotTable.showValuesAs.percentDifferenceFrom"
+  | "pivotTable.showValuesAs.runningTotal"
   | "pivotTable.baseField"
   | "pivotTable.baseItem"
   | "pivotTable.baseItem.previous"
@@ -1163,6 +1164,7 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "pivotTable.showValuesAs.percentOfParentColumnTotal": "% of Parent Column Total",
     "pivotTable.showValuesAs.differenceFrom": "Difference From",
     "pivotTable.showValuesAs.percentDifferenceFrom": "% Difference From",
+    "pivotTable.showValuesAs.runningTotal": "Running Total",
     "pivotTable.baseField": "Base field",
     "pivotTable.baseItem": "Base item",
     "pivotTable.baseItem.previous": "(previous)",
@@ -2109,6 +2111,7 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "pivotTable.showValuesAs.percentOfParentColumnTotal": "% du total de la colonne parente",
     "pivotTable.showValuesAs.differenceFrom": "Différence par rapport à",
     "pivotTable.showValuesAs.percentDifferenceFrom": "% de différence par rapport à",
+    "pivotTable.showValuesAs.runningTotal": "Total cumulé",
     "pivotTable.baseField": "Champ de base",
     "pivotTable.baseItem": "Élément de base",
     "pivotTable.baseItem.previous": "(précédent)",

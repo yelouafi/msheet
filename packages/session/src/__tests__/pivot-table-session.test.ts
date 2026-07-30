@@ -3563,7 +3563,7 @@ describe("PivotTableSessionFacet", () => {
     expect(cellValue(engine, destinationSheetId, 1, 3)).toBe(20);
   });
 
-  it("exposes and applies parameterized Difference From settings", () => {
+  it("exposes and applies base-field value calculation settings", () => {
     const created = session.pivotTables.createFromSelection();
     expect(created.ok).toBe(true);
     if (!created.ok) return;
@@ -3686,11 +3686,51 @@ describe("PivotTableSessionFacet", () => {
       },
     });
 
+    const percentDifferenceMeasure = session.pivotTables
+      .getFieldListReadModel()!
+      .areas.values.find((item) => item.id === duplicateSales.id)!;
+    expect(session.pivotTables.dispatchFieldCommand({
+      ...percentDifferenceMeasure.settingsCommand!,
+      caption: "Running Total",
+      displayFormat: undefined,
+      valueCalculation: {
+        kind: "runningTotal",
+        baseFieldId: region.fieldId,
+      },
+    })).toMatchObject({ ok: true, changed: true });
+    expect(cellValue(engine, created.pivotTable.sheetId, 1, 3)).toBe(20);
+    expect(cellValue(engine, created.pivotTable.sheetId, 2, 3)).toBe(50);
+    expect(cellValue(engine, created.pivotTable.sheetId, 3, 3)).toBe(50);
+    expect(
+      engine.getCellData(created.pivotTable.sheetId, 2, 3)
+        ?.format?.displayFormat,
+    ).toBeUndefined();
+    expect(
+      session.pivotTables
+        .getFieldListReadModel()!
+        .areas.values.find((item) => item.id === duplicateSales.id),
+    ).toMatchObject({
+      valueCalculation: {
+        value: {
+          kind: "runningTotal",
+          baseFieldId: region.fieldId,
+        },
+        selectedBaseItemKey: "previous",
+      },
+      settingsCommand: {
+        valueCalculation: {
+          kind: "runningTotal",
+          baseFieldId: region.fieldId,
+        },
+      },
+    });
+
     session.undo();
-    expect(cellValue(engine, created.pivotTable.sheetId, 1, 3)).toBe(0);
-    session.redo();
     expect(cellValue(engine, created.pivotTable.sheetId, 1, 3)).toBeNull();
     expect(cellValue(engine, created.pivotTable.sheetId, 2, 3)).toBeCloseTo(0.5);
+    session.redo();
+    expect(cellValue(engine, created.pivotTable.sheetId, 1, 3)).toBe(20);
+    expect(cellValue(engine, created.pivotTable.sheetId, 2, 3)).toBe(50);
   });
 
   it("keeps formula-backed dates out of Values and formats their filters semantically", () => {

@@ -5,6 +5,7 @@ import {
   isPivotBaseItemValueCalculation,
   isPivotPercentageValueCalculation,
   type PivotBaseItemValueCalculation,
+  type PivotBaseFieldValueCalculation,
   type PivotMeasure,
   type PivotMemberNode,
   type PivotMemberReference,
@@ -54,11 +55,31 @@ export function applyPivotValueCalculations({
         cell,
       ]),
   );
+  const runningTotalByCoordinates = new Map<
+    string,
+    PivotResultCell["value"]
+  >();
   const transformCell = (cell: PivotResultCell): PivotResultCell => {
     const calculation = calculationByMeasureId.get(
       cell.coordinates.measureId,
     );
     if (!calculation) return cell;
+    if (calculation.kind === "runningTotal") {
+      return {
+        ...cell,
+        value: calculateRunningTotal(
+          cell,
+          calculation,
+          definition.rowFieldIds,
+          definition.columnFieldIds,
+          baseResult.rowTree,
+          baseResult.columnTree,
+          baseCellByCoordinates,
+          runningTotalByCoordinates,
+          numericBackend,
+        ),
+      };
+    }
     const comparisonCoordinates = isPivotBaseItemValueCalculation(calculation)
       ? getBaseItemComparisonCoordinates(
           cell,
@@ -95,6 +116,107 @@ export function applyPivotValueCalculations({
     cells: baseResult.cells.map(transformCell),
     groupCells: baseResult.groupCells.map(transformCell),
   };
+}
+
+function calculateRunningTotal(
+  cell: PivotResultCell,
+  calculation: Extract<
+    PivotBaseFieldValueCalculation,
+    { kind: "runningTotal" }
+  >,
+  rowFieldIds: readonly string[],
+  columnFieldIds: readonly string[],
+  rowTree: readonly PivotMemberNode[],
+  columnTree: readonly PivotMemberNode[],
+  baseCellByCoordinates: ReadonlyMap<string, PivotResultCell>,
+  runningTotalByCoordinates: Map<string, PivotResultCell["value"]>,
+  numericBackend: PivotValueCalculationInput["numericBackend"],
+): PivotResultCell["value"] {
+  const rowFieldIndex = rowFieldIds.indexOf(calculation.baseFieldId);
+  const columnFieldIndex = columnFieldIds.indexOf(calculation.baseFieldId);
+  const axisCoordinates = rowFieldIndex >= 0
+    ? cell.coordinates.row
+    : cell.coordinates.column;
+  const fieldIndex = rowFieldIndex >= 0
+    ? rowFieldIndex
+    : columnFieldIndex;
+  if (
+    fieldIndex < 0
+    || axisCoordinates[fieldIndex]?.fieldId !== calculation.baseFieldId
+  ) {
+    return clonePivotCellValue(cell.value);
+  }
+
+  const series = resolveRunningTotalAxisSeries(
+    axisCoordinates,
+    rowFieldIndex >= 0 ? rowTree : columnTree,
+    fieldIndex,
+  );
+  if (!series) return null;
+
+  const pending: {
+    key: string;
+    value: PivotResultCell["value"];
+  }[] = [];
+  let total: NumericValue | null = null;
+  for (let index = series.currentIndex; index >= 0; index -= 1) {
+    const peer = createPeerAxisCoordinates(
+      axisCoordinates,
+      fieldIndex,
+      series.siblings[index]!,
+      numericBackend,
+    );
+    if (!peer) continue;
+    const coordinates = rowFieldIndex >= 0
+      ? { row: peer, column: cell.coordinates.column }
+      : { row: cell.coordinates.row, column: peer };
+    const key = createPivotValueCoordinatesKey(
+      cell.coordinates.measureId,
+      coordinates.row,
+      coordinates.column,
+    );
+    if (runningTotalByCoordinates.has(key)) {
+      const cached = runningTotalByCoordinates.get(key) ?? null;
+      total = isNumericValue(cached) ? cached : null;
+      if (cached !== null && !isNumericValue(cached)) {
+        for (const entry of pending) {
+          runningTotalByCoordinates.set(
+            entry.key,
+            clonePivotCellValue(cached),
+          );
+        }
+        return clonePivotCellValue(cached);
+      }
+      break;
+    }
+    pending.push({
+      key,
+      value: baseCellByCoordinates.get(key)?.value ?? null,
+    });
+  }
+
+  for (let index = pending.length - 1; index >= 0; index -= 1) {
+    const entry = pending[index]!;
+    const value = entry.value;
+    if (value !== null) {
+      if (!isNumericValue(value)) {
+        if (typeof value !== "object") return null;
+        const error = clonePivotCellValue(value);
+        for (let rest = index; rest >= 0; rest -= 1) {
+          runningTotalByCoordinates.set(
+            pending[rest]!.key,
+            clonePivotCellValue(error),
+          );
+        }
+        return error;
+      }
+      total = total === null
+        ? value
+        : numericBackend.add(total, value);
+    }
+    runningTotalByCoordinates.set(entry.key, total);
+  }
+  return total;
 }
 
 function withDefaultPercentDisplayFormat(
@@ -219,13 +341,57 @@ function resolveDifferenceFromAxisCoordinates(
         ));
   if (!comparisonNode) return null;
 
+  return createPeerAxisCoordinates(
+    coordinates,
+    fieldIndex,
+    comparisonNode,
+    numericBackend,
+  );
+}
+
+function resolveRunningTotalAxisSeries(
+  coordinates: readonly PivotMemberReference[],
+  tree: readonly PivotMemberNode[],
+  fieldIndex: number,
+): {
+  siblings: readonly PivotMemberNode[];
+  currentIndex: number;
+} | null {
+  const currentMember = coordinates[fieldIndex];
+  if (!currentMember) return null;
+
+  let siblings = tree;
+  for (let index = 0; index < fieldIndex; index += 1) {
+    const ancestor = coordinates[index];
+    if (!ancestor) return null;
+    const ancestorNode = siblings.find(
+      (node) => node.id === ancestor.memberId,
+    );
+    if (!ancestorNode) return null;
+    siblings = ancestorNode.children;
+  }
+
+  const currentIndex = siblings.findIndex(
+    (node) => node.id === currentMember.memberId,
+  );
+  if (currentIndex < 0) return null;
+
+  return { siblings, currentIndex };
+}
+
+function createPeerAxisCoordinates(
+  coordinates: readonly PivotMemberReference[],
+  fieldIndex: number,
+  peerNode: PivotMemberNode,
+  numericBackend: PivotValueCalculationInput["numericBackend"],
+): readonly PivotMemberReference[] | null {
   const nextCoordinates = coordinates.slice(0, fieldIndex);
-  nextCoordinates.push(toMemberReference(comparisonNode));
-  let comparisonAncestor = comparisonNode;
+  nextCoordinates.push(toMemberReference(peerNode));
+  let peerAncestor = peerNode;
   for (let index = fieldIndex + 1; index < coordinates.length; index += 1) {
     const currentDescendant = coordinates[index];
     if (!currentDescendant) return null;
-    const comparisonDescendant = comparisonAncestor.children.find((node) => (
+    const peerDescendant = peerAncestor.children.find((node) => (
       node.fieldId === currentDescendant.fieldId
       && arePivotCellValuesEqual(
         node.value,
@@ -233,9 +399,9 @@ function resolveDifferenceFromAxisCoordinates(
         numericBackend,
       )
     ));
-    if (!comparisonDescendant) return null;
-    nextCoordinates.push(toMemberReference(comparisonDescendant));
-    comparisonAncestor = comparisonDescendant;
+    if (!peerDescendant) return null;
+    nextCoordinates.push(toMemberReference(peerDescendant));
+    peerAncestor = peerDescendant;
   }
   return nextCoordinates;
 }
