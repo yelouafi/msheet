@@ -46,7 +46,12 @@ export type PivotPercentageValueCalculationKind =
   | "percentOfRowTotal"
   | "percentOfColumnTotal"
   | "percentOfParentRowTotal"
-  | "percentOfParentColumnTotal";
+  | "percentOfParentColumnTotal"
+  | "percentDifferenceFrom";
+
+export type PivotBaseItemValueCalculationKind =
+  | "differenceFrom"
+  | "percentDifferenceFrom";
 
 export type PivotValueCalculationKind =
   | "normal"
@@ -58,14 +63,27 @@ export type PivotValueCalculationBaseItem =
   | { kind: "next" }
   | { kind: "item"; value: CellValue };
 
-export type PivotValueCalculation =
-  | { kind: "normal" }
-  | { kind: PivotPercentageValueCalculationKind }
+export type PivotBaseItemValueCalculation =
   | {
       kind: "differenceFrom";
       baseFieldId: PivotFieldId;
       baseItem: PivotValueCalculationBaseItem;
+    }
+  | {
+      kind: "percentDifferenceFrom";
+      baseFieldId: PivotFieldId;
+      baseItem: PivotValueCalculationBaseItem;
     };
+
+export type PivotValueCalculation =
+  | { kind: "normal" }
+  | {
+      kind: Exclude<
+        PivotPercentageValueCalculationKind,
+        "percentDifferenceFrom"
+      >;
+    }
+  | PivotBaseItemValueCalculation;
 
 export const DEFAULT_PIVOT_VALUE_CALCULATION: PivotValueCalculation = {
   kind: "normal",
@@ -90,7 +108,10 @@ export function isPivotValueCalculation(
     return true;
   }
   if (
-    calculation.kind !== "differenceFrom"
+    (
+      calculation.kind !== "differenceFrom"
+      && calculation.kind !== "percentDifferenceFrom"
+    )
     || !("baseFieldId" in calculation)
     || typeof calculation.baseFieldId !== "string"
     || calculation.baseFieldId.length === 0
@@ -113,15 +134,22 @@ export function isPivotValueCalculation(
 
 export function isPivotPercentageValueCalculation(
   value: PivotValueCalculation | undefined,
-): value is Extract<
-  PivotValueCalculation,
-  { kind: PivotPercentageValueCalculationKind }
-> {
+): value is PivotValueCalculation & {
+  kind: PivotPercentageValueCalculationKind;
+} {
   return value?.kind === "percentOfGrandTotal"
     || value?.kind === "percentOfRowTotal"
     || value?.kind === "percentOfColumnTotal"
     || value?.kind === "percentOfParentRowTotal"
-    || value?.kind === "percentOfParentColumnTotal";
+    || value?.kind === "percentOfParentColumnTotal"
+    || value?.kind === "percentDifferenceFrom";
+}
+
+export function isPivotBaseItemValueCalculation(
+  value: PivotValueCalculation | undefined,
+): value is PivotBaseItemValueCalculation {
+  return value?.kind === "differenceFrom"
+    || value?.kind === "percentDifferenceFrom";
 }
 
 export type PivotDateGroupingLevel =

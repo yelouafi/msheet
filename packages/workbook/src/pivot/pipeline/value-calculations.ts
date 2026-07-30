@@ -2,14 +2,15 @@ import { ErrorType, SpreadsheetError } from "@msheet/core/errors";
 import { isNumericValue, type NumericValue } from "@msheet/core/numeric";
 import {
   DEFAULT_PIVOT_PERCENT_DISPLAY_FORMAT,
+  isPivotBaseItemValueCalculation,
   isPivotPercentageValueCalculation,
+  type PivotBaseItemValueCalculation,
   type PivotMeasure,
   type PivotMemberNode,
   type PivotMemberReference,
   type PivotPercentageValueCalculationKind,
   type PivotResult,
   type PivotResultCell,
-  type PivotValueCalculation,
 } from "../types";
 import {
   arePivotCellValuesEqual,
@@ -58,9 +59,8 @@ export function applyPivotValueCalculations({
       cell.coordinates.measureId,
     );
     if (!calculation) return cell;
-    const comparisonCoordinates = isPivotPercentageValueCalculation(calculation)
-      ? getPercentageDenominatorCoordinates(cell, calculation.kind)
-      : getDifferenceFromCoordinates(
+    const comparisonCoordinates = isPivotBaseItemValueCalculation(calculation)
+      ? getBaseItemComparisonCoordinates(
           cell,
           calculation,
           definition.rowFieldIds,
@@ -68,7 +68,8 @@ export function applyPivotValueCalculations({
           baseResult.rowTree,
           baseResult.columnTree,
           numericBackend,
-        );
+        )
+      : getPercentageDenominatorCoordinates(cell, calculation.kind);
     const comparison = comparisonCoordinates
       ? baseCellByCoordinates.get(
           createPivotValueCoordinatesKey(
@@ -80,9 +81,11 @@ export function applyPivotValueCalculations({
       : null;
     return {
       ...cell,
-      value: isPivotPercentageValueCalculation(calculation)
-        ? calculatePercentage(cell.value, comparison, numericBackend)
-        : calculateDifference(cell.value, comparison, numericBackend),
+      value: calculation.kind === "differenceFrom"
+        ? calculateDifference(cell.value, comparison, numericBackend)
+        : calculation.kind === "percentDifferenceFrom"
+          ? calculatePercentDifference(cell.value, comparison, numericBackend)
+          : calculatePercentage(cell.value, comparison, numericBackend),
     };
   };
 
@@ -108,7 +111,10 @@ function withDefaultPercentDisplayFormat(
 
 function getPercentageDenominatorCoordinates(
   cell: PivotResultCell,
-  calculation: PivotPercentageValueCalculationKind,
+  calculation: Exclude<
+    PivotPercentageValueCalculationKind,
+    "percentDifferenceFrom"
+  >,
 ): {
   row: readonly PivotMemberReference[];
   column: readonly PivotMemberReference[];
@@ -133,9 +139,9 @@ function getPercentageDenominatorCoordinates(
   }
 }
 
-function getDifferenceFromCoordinates(
+function getBaseItemComparisonCoordinates(
   cell: PivotResultCell,
-  calculation: Extract<PivotValueCalculation, { kind: "differenceFrom" }>,
+  calculation: PivotBaseItemValueCalculation,
   rowFieldIds: readonly string[],
   columnFieldIds: readonly string[],
   rowTree: readonly PivotMemberNode[],
@@ -178,7 +184,7 @@ function resolveDifferenceFromAxisCoordinates(
   coordinates: readonly PivotMemberReference[],
   tree: readonly PivotMemberNode[],
   fieldIndex: number,
-  calculation: Extract<PivotValueCalculation, { kind: "differenceFrom" }>,
+  calculation: PivotBaseItemValueCalculation,
   numericBackend: PivotValueCalculationInput["numericBackend"],
 ): readonly PivotMemberReference[] | null {
   const currentMember = coordinates[fieldIndex];
@@ -288,4 +294,25 @@ function calculateDifference(
       : null;
   }
   return numericBackend.sub(value, comparison);
+}
+
+function calculatePercentDifference(
+  value: PivotResultCell["value"],
+  comparison: PivotResultCell["value"],
+  numericBackend: PivotValueCalculationInput["numericBackend"],
+): PivotResultCell["value"] {
+  if (value === null || comparison === null) return null;
+  if (!isNumericValue(value)) return clonePivotCellValue(value);
+  if (!isNumericValue(comparison)) {
+    return typeof comparison === "object"
+      ? clonePivotCellValue(comparison)
+      : null;
+  }
+  if (numericBackend.isZero(comparison)) {
+    return new SpreadsheetError(ErrorType.DIV0);
+  }
+  return numericBackend.div(
+    numericBackend.sub(value, comparison),
+    comparison,
+  );
 }

@@ -2380,6 +2380,9 @@ describe("Spreadsheet DOM interactions", () => {
     expect(within(showValuesAs).getByRole("option", {
       name: "Difference From",
     })).toBeTruthy();
+    expect(within(showValuesAs).getByRole("option", {
+      name: "% Difference From",
+    })).toBeTruthy();
     await user.selectOptions(showValuesAs, "percentOfRowTotal");
     expect(
       within(settings).getByTestId(
@@ -2416,6 +2419,16 @@ describe("Spreadsheet DOM interactions", () => {
     expect(within(baseItem).getByRole("option", {
       name: "West",
     })).toBeTruthy();
+    await user.selectOptions(showValuesAs, "percentDifferenceFrom");
+    expect(showValuesAs.value).toBe("percentDifferenceFrom");
+    expect(within(settings).getByRole("combobox", {
+      name: "Base field",
+    })).toBeTruthy();
+    expect(
+      within(settings).getByTestId(
+        "pivot-table-measure-display-format-button",
+      ).textContent,
+    ).toContain("Percent");
     await user.selectOptions(showValuesAs, "percentOfParentRowTotal");
     expect(within(settings).queryByRole("combobox", {
       name: "Base field",

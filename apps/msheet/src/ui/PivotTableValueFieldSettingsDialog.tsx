@@ -23,6 +23,17 @@ type SetMeasureSettingsCommand = Extract<
   SpreadsheetPivotTableFieldCommand,
   { kind: "setPivotTableMeasureSettings" }
 >;
+type ValueCalculation = SetMeasureSettingsCommand["valueCalculation"];
+
+function isBaseItemValueCalculation(
+  value: ValueCalculation,
+): value is Extract<
+  ValueCalculation,
+  { kind: "differenceFrom" | "percentDifferenceFrom" }
+> {
+  return value.kind === "differenceFrom"
+    || value.kind === "percentDifferenceFrom";
+}
 
 interface PivotTableValueFieldSettingsDialogProps {
   command: SetMeasureSettingsCommand;
@@ -112,7 +123,7 @@ export function PivotTableValueFieldSettingsDialog({
     }
     setErrorCode(result.code);
   };
-  const selectedBaseField = valueCalculation.kind === "differenceFrom"
+  const selectedBaseField = isBaseItemValueCalculation(valueCalculation)
     ? valueCalculationSettings.baseFields.find(
         (field) => field.fieldId === valueCalculation.baseFieldId,
       )
@@ -178,16 +189,20 @@ export function PivotTableValueFieldSettingsDialog({
                   || value === "percentOfColumnTotal"
                   || value === "percentOfParentRowTotal"
                   || value === "percentOfParentColumnTotal"
+                  || value === "percentDifferenceFrom"
                 ? value
                 : value === "differenceFrom"
                   ? value
                   : "normal";
-              if (nextKind === "differenceFrom") {
+              if (
+                nextKind === "differenceFrom"
+                || nextKind === "percentDifferenceFrom"
+              ) {
                 const baseFieldId =
                   valueCalculationSettings.baseFields[0]?.fieldId;
                 if (!baseFieldId) return;
                 setValueCalculation({
-                  kind: "differenceFrom",
+                  kind: nextKind,
                   baseFieldId,
                   baseItem: { kind: "previous" },
                 });
@@ -196,7 +211,7 @@ export function PivotTableValueFieldSettingsDialog({
                 setValueCalculation({ kind: nextKind });
               }
               if (
-                nextKind.startsWith("percentOf")
+                nextKind.startsWith("percent")
                 && !displayFormat
               ) {
                 setDisplayFormat(DISPLAY_FORMAT_PERCENT_VALUE);
@@ -229,10 +244,16 @@ export function PivotTableValueFieldSettingsDialog({
             >
               {t("pivotTable.showValuesAs.differenceFrom")}
             </option>
+            <option
+              value="percentDifferenceFrom"
+              disabled={valueCalculationSettings.baseFields.length === 0}
+            >
+              {t("pivotTable.showValuesAs.percentDifferenceFrom")}
+            </option>
           </select>
         </label>
 
-        {valueCalculation.kind === "differenceFrom" ? (
+        {isBaseItemValueCalculation(valueCalculation) ? (
           <div className="mt-4 grid grid-cols-2 gap-3">
             <label className="block">
               <span className="text-[11px] font-semibold uppercase tracking-wide text-gray-500">
@@ -245,7 +266,7 @@ export function PivotTableValueFieldSettingsDialog({
                 className="mt-1.5 h-9 w-full rounded-lg border border-gray-200 bg-white px-2.5 text-[12px] text-gray-800 outline-none focus:border-green-700"
                 onChange={(event) => {
                   setValueCalculation({
-                    kind: "differenceFrom",
+                    kind: valueCalculation.kind,
                     baseFieldId: event.currentTarget.value,
                     baseItem: { kind: "previous" },
                   });

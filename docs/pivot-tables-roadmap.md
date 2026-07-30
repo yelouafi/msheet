@@ -879,6 +879,14 @@ Implemented in Slice 4D.4 on 2026-07-30:
 - Bumped the development-only persisted PivotTable definition schema to version 3 and deep-cloned explicit Base item values across persistence, session history, and result snapshots.
 - Added workbook, session, DOM, build, boundary, and real-browser coverage, including proof that Difference From executes through the browser Worker.
 
+Implemented in Slice 4D.5 on 2026-07-30:
+
+- Added Percent Difference From on the same parameterized Base field/Base item model as Difference From, including Previous, Next, and explicit item comparisons.
+- Calculated `(current - base) / base` after aggregation against the untouched semantic result, so sorting, filtering, nested scopes, and hidden group aggregates retain the established peer-resolution rules.
+- Returned blank when no comparison peer exists, propagated spreadsheet errors, and produced `#DIV/0!` when the comparison aggregate is zero.
+- Reused the conditional Value Field Settings controls and atomic Worker-backed command while applying the standard `0.00%` default format.
+- Added workbook, session, persistence, DOM, production-build, boundary, and Bun.WebView coverage with visible Worker-backed output.
+
 Deliverables:
 
 - Date grouping by year, quarter, month, day, and supported combinations.

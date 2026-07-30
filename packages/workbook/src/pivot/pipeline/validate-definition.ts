@@ -3,6 +3,7 @@ import {
   type NumericBackend,
 } from "@msheet/core/numeric";
 import {
+  isPivotBaseItemValueCalculation,
   isPivotGrandTotalMode,
   isPivotReportLayout,
   isPivotValueCalculation,
@@ -280,7 +281,7 @@ export function validatePivotDefinition(
       );
     }
     if (
-      measure.valueCalculation?.kind === "differenceFrom"
+      isPivotBaseItemValueCalculation(measure.valueCalculation)
       && !definition.rowFieldIds.includes(
         measure.valueCalculation.baseFieldId,
       )
@@ -290,7 +291,7 @@ export function validatePivotDefinition(
     ) {
       throw new PivotComputationError(
         "invalidDefinition",
-        `Pivot Difference From base field "${measure.valueCalculation.baseFieldId}" must be placed on a row or column axis.`,
+        `Pivot base field "${measure.valueCalculation.baseFieldId}" must be placed on a row or column axis.`,
       );
     }
   }

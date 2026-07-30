@@ -59,7 +59,7 @@ describe("PivotDefinition normalization and persistence", () => {
       measures: [{
         ...sparseDefinition().measures[0]!,
         valueCalculation: {
-          kind: "differenceFrom",
+          kind: "percentDifferenceFrom",
           baseFieldId: "region",
           baseItem: { kind: "item", value: "North" },
         },
@@ -80,7 +80,7 @@ describe("PivotDefinition normalization and persistence", () => {
       repeatItemLabels: true,
       measures: [{
         valueCalculation: {
-          kind: "differenceFrom",
+          kind: "percentDifferenceFrom",
           baseFieldId: "region",
           baseItem: { kind: "item", value: "North" },
         },

@@ -813,6 +813,106 @@ describe("PivotTable Show Values As calculations", () => {
     )?.value).toBeNull();
   });
 
+  it("computes Percent Difference From and reports a zero base as DIV/0", () => {
+    const previousMeasure = {
+      ...rawSalesMeasure,
+      id: "sales-percent-difference-previous",
+      caption: "% Difference From Previous",
+      valueCalculation: {
+        kind: "percentDifferenceFrom" as const,
+        baseFieldId: "region",
+        baseItem: { kind: "previous" as const },
+      },
+    };
+    const eastMeasure = {
+      ...rawSalesMeasure,
+      id: "sales-percent-difference-east",
+      caption: "% Difference From East",
+      valueCalculation: {
+        kind: "percentDifferenceFrom" as const,
+        baseFieldId: "region",
+        baseItem: { kind: "item" as const, value: "East" },
+      },
+    };
+    const result = computePivotResult({
+      fields,
+      records: [
+        { region: "East", sales: numeric(10) },
+        { region: "West", sales: numeric(30) },
+        { region: "North", sales: numeric(20) },
+      ],
+      definition: {
+        rowFieldIds: ["region"],
+        columnFieldIds: [],
+        filters: [],
+        measures: [previousMeasure, eastMeasure],
+      },
+    });
+
+    expect(findCell(
+      result,
+      previousMeasure.id,
+      ["East"],
+      [],
+    )?.value).toBeNull();
+    expect(approximateValue(findCell(
+      result,
+      previousMeasure.id,
+      ["West"],
+      [],
+    ))).toBe(2);
+    expect(approximateValue(findCell(
+      result,
+      previousMeasure.id,
+      ["North"],
+      [],
+    ))).toBeCloseTo(-1 / 3);
+    expect(approximateValue(findCell(
+      result,
+      eastMeasure.id,
+      ["East"],
+      [],
+    ))).toBe(0);
+    expect(approximateValue(findCell(
+      result,
+      eastMeasure.id,
+      ["West"],
+      [],
+    ))).toBe(2);
+    expect(result.measures).toMatchObject([
+      {
+        valueCalculation: { kind: "percentDifferenceFrom" },
+        displayFormat: DEFAULT_PIVOT_PERCENT_DISPLAY_FORMAT,
+      },
+      {
+        valueCalculation: { kind: "percentDifferenceFrom" },
+        displayFormat: DEFAULT_PIVOT_PERCENT_DISPLAY_FORMAT,
+      },
+    ]);
+
+    const zeroBase = computePivotResult({
+      fields,
+      records: [
+        { region: "East", sales: numeric(0) },
+        { region: "West", sales: numeric(10) },
+      ],
+      definition: {
+        rowFieldIds: ["region"],
+        columnFieldIds: [],
+        filters: [],
+        measures: [previousMeasure],
+      },
+    });
+    const west = findCell(
+      zeroBase,
+      previousMeasure.id,
+      ["West"],
+      [],
+    );
+    expect(west?.value).toBeInstanceOf(SpreadsheetError);
+    expect((west?.value as SpreadsheetError).type).toBe(ErrorType.DIV0);
+  });
+
   it("rejects unsupported Show Values As modes", () => {
     expect(() => computePivotResult({
       fields,
@@ -833,7 +933,7 @@ describe("PivotTable Show Values As calculations", () => {
     }));
   });
 
-  it("rejects Difference From base fields outside the axes", () => {
+  it("rejects base-dependent calculation fields outside the axes", () => {
     expect(() => computePivotResult({
       fields,
       records: [],
@@ -844,7 +944,7 @@ describe("PivotTable Show Values As calculations", () => {
         measures: [{
           ...rawSalesMeasure,
           valueCalculation: {
-            kind: "differenceFrom",
+            kind: "percentDifferenceFrom",
             baseFieldId: "product",
             baseItem: { kind: "previous" },
           },

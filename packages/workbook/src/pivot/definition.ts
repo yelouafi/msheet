@@ -2,6 +2,7 @@ import {
   DEFAULT_PIVOT_GRAND_TOTAL_MODE,
   DEFAULT_PIVOT_REPORT_LAYOUT,
   DEFAULT_PIVOT_REPEAT_ITEM_LABELS,
+  isPivotBaseItemValueCalculation,
   isPivotGrandTotalMode,
   isPivotReportLayout,
   normalizePivotStyleOptions,
@@ -53,7 +54,7 @@ export function clonePivotMeasure(measure: PivotMeasure): PivotMeasure {
     ...measure,
     ...(valueCalculation
       ? {
-          valueCalculation: valueCalculation.kind === "differenceFrom"
+          valueCalculation: isPivotBaseItemValueCalculation(valueCalculation)
             ? {
                 ...valueCalculation,
                 baseItem: valueCalculation.baseItem.kind === "item"

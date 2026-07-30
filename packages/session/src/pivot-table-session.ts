@@ -29,6 +29,7 @@ import {
   DEFAULT_PIVOT_REPORT_LAYOUT,
   DEFAULT_PIVOT_REPEAT_ITEM_LABELS,
   DEFAULT_PIVOT_VALUE_CALCULATION,
+  isPivotBaseItemValueCalculation,
   isPivotGrandTotalMode,
   isPivotPercentageValueCalculation,
   isPivotReportLayout,
@@ -2433,7 +2434,7 @@ function applyPivotTableFieldCommand(
       const measure = definition.measures[measureIndex]!;
       const valueCalculation = command.valueCalculation;
       if (
-        valueCalculation.kind === "differenceFrom"
+        isPivotBaseItemValueCalculation(valueCalculation)
         && !definition.rowFieldIds.includes(valueCalculation.baseFieldId)
         && !definition.columnFieldIds.includes(valueCalculation.baseFieldId)
       ) {
@@ -3487,7 +3488,7 @@ function createPivotTableValueCalculationReadModel(
       value: clonePivotCellValue(member.value),
     })),
   }));
-  const selectedBaseItemKey = value.kind !== "differenceFrom"
+  const selectedBaseItemKey = !isPivotBaseItemValueCalculation(value)
     ? "previous"
     : value.baseItem.kind === "item"
       ? `item:${createPivotCellValueKey(
@@ -3505,7 +3506,7 @@ function createPivotTableValueCalculationReadModel(
 function clonePivotValueCalculation(
   value: PivotValueCalculation,
 ): PivotValueCalculation {
-  if (value.kind !== "differenceFrom") return { ...value };
+  if (!isPivotBaseItemValueCalculation(value)) return { ...value };
   return {
     ...value,
     baseItem: value.baseItem.kind === "item"
@@ -3523,7 +3524,10 @@ function arePivotValueCalculationsEqual(
   numericBackend: NumericBackend,
 ): boolean {
   if (left.kind !== right.kind) return false;
-  if (left.kind !== "differenceFrom" || right.kind !== "differenceFrom") {
+  if (
+    !isPivotBaseItemValueCalculation(left)
+    || !isPivotBaseItemValueCalculation(right)
+  ) {
     return true;
   }
   if (
@@ -3584,7 +3588,7 @@ function prunePivotAxisFeatures(definition: MutablePivotDefinition): void {
     ));
   definition.measures = definition.measures.map((measure) => {
     if (
-      measure.valueCalculation?.kind !== "differenceFrom"
+      !isPivotBaseItemValueCalculation(measure.valueCalculation)
       || axisFieldIds.has(measure.valueCalculation.baseFieldId)
     ) {
       return measure;

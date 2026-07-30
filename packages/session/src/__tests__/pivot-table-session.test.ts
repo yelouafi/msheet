@@ -3643,10 +3643,54 @@ describe("PivotTableSessionFacet", () => {
     expect(cellValue(engine, created.pivotTable.sheetId, 1, 3)).toBe(0);
     expect(cellValue(engine, created.pivotTable.sheetId, 2, 3)).toBe(10);
 
-    session.undo();
+    const explicitDifferenceMeasure = session.pivotTables
+      .getFieldListReadModel()!
+      .areas.values.find((item) => item.id === duplicateSales.id)!;
+    expect(session.pivotTables.dispatchFieldCommand({
+      ...explicitDifferenceMeasure.settingsCommand!,
+      caption: "% Difference From Previous",
+      displayFormat: undefined,
+      valueCalculation: {
+        kind: "percentDifferenceFrom",
+        baseFieldId: region.fieldId,
+        baseItem: { kind: "previous" },
+      },
+    })).toMatchObject({ ok: true, changed: true });
     expect(cellValue(engine, created.pivotTable.sheetId, 1, 3)).toBeNull();
-    session.redo();
+    expect(cellValue(engine, created.pivotTable.sheetId, 2, 3)).toBeCloseTo(0.5);
+    expect(cellValue(engine, created.pivotTable.sheetId, 3, 3)).toBeNull();
+    expect(
+      engine.getCellData(created.pivotTable.sheetId, 2, 3)
+        ?.format?.displayFormat,
+    ).toBe("0.00%");
+    expect(
+      session.pivotTables
+        .getFieldListReadModel()!
+        .areas.values.find((item) => item.id === duplicateSales.id),
+    ).toMatchObject({
+      valueCalculation: {
+        value: {
+          kind: "percentDifferenceFrom",
+          baseFieldId: region.fieldId,
+          baseItem: { kind: "previous" },
+        },
+        selectedBaseItemKey: "previous",
+      },
+      settingsCommand: {
+        displayFormat: "0.00%",
+        valueCalculation: {
+          kind: "percentDifferenceFrom",
+          baseFieldId: region.fieldId,
+          baseItem: { kind: "previous" },
+        },
+      },
+    });
+
+    session.undo();
     expect(cellValue(engine, created.pivotTable.sheetId, 1, 3)).toBe(0);
+    session.redo();
+    expect(cellValue(engine, created.pivotTable.sheetId, 1, 3)).toBeNull();
+    expect(cellValue(engine, created.pivotTable.sheetId, 2, 3)).toBeCloseTo(0.5);
   });
 
   it("keeps formula-backed dates out of Values and formats their filters semantically", () => {
