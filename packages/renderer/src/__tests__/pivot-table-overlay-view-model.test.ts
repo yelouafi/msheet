@@ -236,10 +236,10 @@ describe("PivotTable overlay view model", () => {
     expect(model.memberExpansionAnchors).toEqual([
       expect.objectContaining({
         buttonRect: {
-          height: 12,
-          left: 2,
-          top: 69,
-          width: 12,
+          height: 16,
+          left: 8,
+          top: 67,
+          width: 16,
         },
         command: {
           kind: "setPivotTableRowMemberExpanded",

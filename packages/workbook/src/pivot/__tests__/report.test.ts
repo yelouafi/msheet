@@ -1454,7 +1454,7 @@ describe("durable PivotTable lifecycle", () => {
     expect(engine.getCellData(sheetId, 7, 0)?.value).toBe("East");
     expect(engine.getCellData(sheetId, 8, 0)).toMatchObject({
       value: "Boston",
-      format: { indent: 2 },
+      format: { indent: 3 },
     });
     expect(numericValue(engine.getCellData(sheetId, 8, 1)?.value)).toBe(20);
 
@@ -1465,7 +1465,7 @@ describe("durable PivotTable lifecycle", () => {
       .toMatchObject({ width: 2, height: 6 });
     expect(restored.getCellData(sheetId, 8, 0)).toMatchObject({
       value: "Boston",
-      format: { indent: 2 },
+      format: { indent: 3 },
     });
 
     const legacyState = persistence.load();

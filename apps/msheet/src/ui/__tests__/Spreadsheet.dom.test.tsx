@@ -2111,7 +2111,7 @@ describe("Spreadsheet DOM interactions", () => {
       expect(
         unwrapCellValue(getCellData(destinationSheetId, 2, 0)?.value ?? null),
       ).toBe("Boston");
-      expect(getCellData(destinationSheetId, 2, 0)?.format?.indent).toBe(2);
+      expect(getCellData(destinationSheetId, 2, 0)?.format?.indent).toBe(3);
       expect(
         unwrapCellValue(getCellData(destinationSheetId, 2, 1)?.value ?? null),
       ).toBe(20);
@@ -2143,7 +2143,7 @@ describe("Spreadsheet DOM interactions", () => {
       expect(
         unwrapCellValue(getCellData(destinationSheetId, 2, 0)?.value ?? null),
       ).toBe("Boston");
-      expect(getCellData(destinationSheetId, 2, 0)?.format?.indent).toBe(2);
+      expect(getCellData(destinationSheetId, 2, 0)?.format?.indent).toBe(3);
     });
 
     act(() => redo());

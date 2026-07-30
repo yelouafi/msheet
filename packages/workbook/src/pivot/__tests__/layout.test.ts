@@ -351,13 +351,13 @@ describe("pivot tabular layout", () => {
     expect(cell(layouts.compact, 1, 0)).toMatchObject({
       role: "subtotalLabel",
       value: "North Total",
-      indentLevel: 1,
+      indentLevel: 2,
     });
     expect(cell(layouts.compact, 2, 0)).toMatchObject({
       role: "rowMember",
       value: "A",
       fieldId: "product",
-      indentLevel: 2,
+      indentLevel: 3,
     });
     expect(cell(layouts.compact, 2, 1)?.role).toBe("value");
     expect(plainValue(cell(layouts.compact, 2, 1)?.value)).toBe(10);
@@ -588,14 +588,14 @@ describe("pivot tabular layout", () => {
     expect(compact).toMatchObject({ width: 2, height: 4 });
     expect(cell(compact, 1, 0)).toMatchObject({
       hasChildren: true,
-      indentLevel: 1,
+      indentLevel: 2,
       isCollapsed: true,
       value: "North",
     });
     expect(plainValue(cell(compact, 1, 1)?.value)).toBe(30);
     expect(cell(compact, 2, 0)).toMatchObject({
       hasChildren: true,
-      indentLevel: 1,
+      indentLevel: 2,
       isCollapsed: true,
       value: "South",
     });

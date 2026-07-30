@@ -27,7 +27,8 @@ import {
 
 const PIVOT_AFFORDANCE_SIZE = 18;
 const PIVOT_AFFORDANCE_GAP = 2;
-const PIVOT_MEMBER_EXPANSION_SIZE = 12;
+const PIVOT_MEMBER_EXPANSION_SIZE = 16;
+const PIVOT_MEMBER_EXPANSION_START_INSET = 8;
 
 export type GridPivotTableOutlineSide = "top" | "right" | "bottom" | "left";
 
@@ -203,7 +204,7 @@ function createGridPivotTableMemberExpansionAnchors({
       anchorRect,
       buttonAlignment: "start",
       buttonHeight: PIVOT_MEMBER_EXPANSION_SIZE,
-      buttonStartInset: 2,
+      buttonStartInset: PIVOT_MEMBER_EXPANSION_START_INSET,
       buttonWidth: PIVOT_MEMBER_EXPANSION_SIZE,
       renderTransaction,
     });

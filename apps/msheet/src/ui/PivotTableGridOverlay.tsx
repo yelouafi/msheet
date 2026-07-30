@@ -145,7 +145,7 @@ export const PivotTableGridOverlay = memo(function PivotTableGridOverlay({
               type="button"
               aria-label={label}
               aria-expanded={anchor.isExpanded}
-              className="pointer-events-auto absolute flex items-center justify-center rounded-[1px] border border-slate-500 bg-white text-[11px] font-semibold leading-none text-slate-700 shadow-sm hover:border-green-700 hover:text-green-800 focus:outline-none focus:ring-2 focus:ring-green-600/40"
+              className="pointer-events-auto absolute flex items-center justify-center rounded-none border border-[#9fb4cc] bg-[#eef1f4] p-0 shadow-none transition-colors hover:border-[#7896b5] hover:bg-[#e4e9ee] focus:outline-none focus:ring-1 focus:ring-green-600/60"
               data-member-id={anchor.memberId}
               data-testid={`pivot-table-member-expansion-${anchor.coord.row}-${anchor.coord.col}`}
               style={{
@@ -167,8 +167,15 @@ export const PivotTableGridOverlay = memo(function PivotTableGridOverlay({
                 actions.dispatchCommand(anchor.command);
               }}
             >
-              <span aria-hidden="true">
-                {anchor.isExpanded ? "−" : "+"}
+              <span
+                aria-hidden="true"
+                className="relative block h-[10px] w-[10px]"
+                data-testid="pivot-table-member-expansion-icon"
+              >
+                <span className="absolute left-0 top-1/2 h-px w-full -translate-y-1/2 bg-[#365f91]" />
+                {!anchor.isExpanded ? (
+                  <span className="absolute left-1/2 top-0 h-full w-px -translate-x-1/2 bg-[#365f91]" />
+                ) : null}
               </span>
             </button>
           );

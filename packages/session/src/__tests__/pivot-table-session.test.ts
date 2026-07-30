@@ -377,7 +377,7 @@ describe("PivotTableSessionFacet", () => {
     expect(cellValue(engine, created.pivotTable.sheetId, 1, 1)).toBeNull();
     expect(cellValue(engine, created.pivotTable.sheetId, 2, 0)).toBe("Boston");
     expect(engine.getCellData(created.pivotTable.sheetId, 2, 0)?.format?.indent)
-      .toBe(2);
+      .toBe(3);
     expect(cellValue(engine, created.pivotTable.sheetId, 2, 1)).toBe(20);
 
     model = session.pivotTables.getFieldListReadModel()!;

@@ -2197,6 +2197,14 @@ test("expands and collapses PivotTable row members in a real browser", async () 
           && cell.coordinates.column.length === 0
         ));
         const button = document.querySelector('[aria-label="Expand East"]');
+        const buttonRect = button instanceof HTMLButtonElement
+          ? button.getBoundingClientRect()
+          : null;
+        const buttonIcon = button instanceof HTMLButtonElement
+          ? button.querySelector(
+              '[data-testid="pivot-table-member-expansion-icon"]',
+            )
+          : null;
         const collapsedIds = pivotTable?.definition.collapsedRowMemberIds ?? [];
         return JSON.stringify({
           collapsedCount: collapsedIds.length,
@@ -2218,6 +2226,16 @@ test("expands and collapses PivotTable row members in a real browser", async () 
           expandButton: button instanceof HTMLButtonElement
             ? button.getAttribute('aria-expanded')
             : null,
+          buttonSize: buttonRect
+            ? {
+                height: Math.round(buttonRect.height),
+                width: Math.round(buttonRect.width),
+              }
+            : null,
+          buttonCornerRadius: button instanceof HTMLButtonElement
+            ? getComputedStyle(button).borderTopLeftRadius
+            : null,
+          iconStrokeCount: buttonIcon?.childElementCount ?? 0,
         });
       })()`,
       JSON.stringify({
@@ -2230,6 +2248,9 @@ test("expands and collapses PivotTable row members in a real browser", async () 
         nextParent: "West",
         hiddenChildValue: 10,
         expandButton: "false",
+        buttonSize: { height: 16, width: 16 },
+        buttonCornerRadius: "0px",
+        iconStrokeCount: 2,
       }),
     );
     await captureFailure(view, "pivot-row-member-collapsed");
@@ -2363,7 +2384,7 @@ test("switches PivotTable report layouts in a real browser", async () => {
         header: "Row Labels",
         group: "East",
         child: "Boston",
-        indent: 2,
+        indent: 3,
         value: 20,
       }),
     );

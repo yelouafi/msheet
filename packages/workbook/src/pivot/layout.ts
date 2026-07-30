@@ -288,7 +288,7 @@ export function computePivotTabularLayout(
           indentLevel: Math.max(
             0,
             bodyRow.path.length - 1
-              + (rowMemberExpansionById.size > 0 ? 1 : 0),
+              + (rowMemberExpansionById.size > 0 ? 2 : 0),
           ),
           ...takePivotMemberExpansionProperties(
             member.memberId,
@@ -311,7 +311,7 @@ export function computePivotTabularLayout(
           fieldId: member.fieldId,
           memberId: member.memberId,
           ...(rowMemberExpansionById.has(member.memberId)
-            ? { indentLevel: 1 }
+            ? { indentLevel: 2 }
             : {}),
           ...takePivotMemberExpansionProperties(
             member.memberId,
@@ -342,7 +342,7 @@ export function computePivotTabularLayout(
           fieldId: member.fieldId,
           memberId: member.memberId,
           ...(rowMemberExpansionById.has(member.memberId)
-            ? { indentLevel: 1 }
+            ? { indentLevel: 2 }
             : {}),
           ...takePivotMemberExpansionProperties(
             member.memberId,
