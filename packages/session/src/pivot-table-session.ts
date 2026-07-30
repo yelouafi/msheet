@@ -21,10 +21,13 @@ import {
   createPivotTableSource,
   DEFAULT_NEW_PIVOT_STYLE_OPTIONS,
   DEFAULT_PIVOT_GRAND_TOTAL_MODE,
+  DEFAULT_PIVOT_PERCENT_DISPLAY_FORMAT,
   DEFAULT_PIVOT_REPORT_LAYOUT,
   DEFAULT_PIVOT_REPEAT_ITEM_LABELS,
+  DEFAULT_PIVOT_SHOW_VALUES_AS,
   isPivotGrandTotalMode,
   isPivotReportLayout,
+  isPivotShowValuesAs,
   isPivotStyleId,
   isPivotSubtotalMode,
   isSupportedPivotDateGroupingLevels,
@@ -47,6 +50,7 @@ import {
   type PivotRankFilterDirection,
   type PivotRefreshError,
   type PivotReportLayout,
+  type PivotShowValuesAs,
   type PivotTableRefreshResult,
   type PivotSortBy,
   type PivotSortDirection,
@@ -301,6 +305,7 @@ export interface SpreadsheetPivotTableFieldAreaItemReadModel {
   label: string;
   kind: "field" | "measure";
   aggregation?: PivotAggregation;
+  showValuesAs?: PivotShowValuesAs;
   clearFiltersCommand?: Extract<
     SpreadsheetPivotTableFieldCommand,
     { kind: "clearPivotTableFieldFilters" }
@@ -587,6 +592,7 @@ export type SpreadsheetPivotTableFieldCommand =
       measureId: string;
       caption: string;
       displayFormat?: string;
+      showValuesAs: PivotShowValuesAs;
     }
   | {
       kind: "setPivotTableFilterSelection";
@@ -1776,9 +1782,17 @@ export class PivotTableSessionFacet implements SpreadsheetPivotTableSessionApi {
             aggregation: measure.summarizeBy,
             area: "values",
             definition,
-            ...(measure.displayFormat
-              ? { displayFormat: measure.displayFormat }
-              : {}),
+            ...(
+              measure.displayFormat
+              || measure.showValuesAs === "percentOfGrandTotal"
+                ? {
+                    displayFormat: measure.displayFormat
+                      ?? DEFAULT_PIVOT_PERCENT_DISPLAY_FORMAT,
+                  }
+                : {}
+            ),
+            showValuesAs: measure.showValuesAs
+              ?? DEFAULT_PIVOT_SHOW_VALUES_AS,
             fieldId: measure.sourceFieldId,
             id: measure.id,
             index,
@@ -2088,6 +2102,7 @@ export function isSpreadsheetPivotTableFieldCommand(
     case "setPivotTableMeasureSettings":
       return typeof candidate.measureId === "string"
         && typeof candidate.caption === "string"
+        && isPivotShowValuesAs(candidate.showValuesAs)
         && (
           candidate.displayFormat === undefined
           || typeof candidate.displayFormat === "string"
@@ -2196,6 +2211,7 @@ interface CreateFieldAreaItemReadModelInput {
   axisItemFilter?: SpreadsheetPivotTableAxisItemFilterReadModel;
   definition: PivotDefinition;
   displayFormat?: string;
+  showValuesAs?: PivotShowValuesAs;
   fieldKind?: PivotSourceFieldKind;
   fieldId: string;
   id: string;
@@ -2383,6 +2399,7 @@ function applyPivotTableFieldCommand(
         return { ok: false, code: "invalidCaption" };
       }
       const measure = definition.measures[measureIndex]!;
+      const showValuesAs = command.showValuesAs;
       if (
         measure.caption !== caption
         && isPivotMeasureCaptionTaken(definition, caption, measure.id)
@@ -2399,6 +2416,8 @@ function applyPivotTableFieldCommand(
       if (
         measure.caption === caption
         && measure.displayFormat === displayFormat
+        && (measure.showValuesAs ?? DEFAULT_PIVOT_SHOW_VALUES_AS)
+          === showValuesAs
       ) {
         return { ok: true, changed: false, definition };
       }
@@ -2410,6 +2429,11 @@ function applyPivotTableFieldCommand(
         updatedMeasure.displayFormat = displayFormat;
       } else {
         delete updatedMeasure.displayFormat;
+      }
+      if (showValuesAs === DEFAULT_PIVOT_SHOW_VALUES_AS) {
+        delete updatedMeasure.showValuesAs;
+      } else {
+        updatedMeasure.showValuesAs = showValuesAs;
       }
       definition.measures[measureIndex] = updatedMeasure;
       return { ok: true, changed: true, definition };
@@ -3214,6 +3238,7 @@ function createFieldAreaItemReadModel({
   axisItemFilter,
   definition,
   displayFormat,
+  showValuesAs,
   fieldKind,
   fieldId,
   filter,
@@ -3255,6 +3280,7 @@ function createFieldAreaItemReadModel({
     label,
     kind,
     ...(aggregation ? { aggregation } : {}),
+    ...(showValuesAs ? { showValuesAs } : {}),
     ...(filter ? { filter } : {}),
     ...((area === "rows" || area === "columns") && !dateGroupingRule
       ? createPivotTableAxisFieldReadModel(
@@ -3363,6 +3389,7 @@ function createFieldAreaItemReadModel({
             measureId: id,
             caption: label,
             ...(displayFormat ? { displayFormat } : {}),
+            showValuesAs: showValuesAs ?? DEFAULT_PIVOT_SHOW_VALUES_AS,
           },
           aggregationCommands: PIVOT_AGGREGATIONS.map((nextAggregation) => ({
             aggregation: nextAggregation,

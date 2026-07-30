@@ -3294,6 +3294,7 @@ describe("PivotTableSessionFacet", () => {
       pivotTableId: created.pivotTable.id,
       measureId: salesMeasure.id,
       caption: "Sum of Sales",
+      showValuesAs: "normal",
     });
     expect(model.numberFormatSettings).toMatchObject({
       currencySymbol: expect.any(String),
@@ -3368,6 +3369,76 @@ describe("PivotTableSessionFacet", () => {
         ?.definition.measures.find((measure) => measure.id === salesMeasure.id)
         ?.displayFormat,
     ).toBe("\"$\"#,##0.00");
+  });
+
+  it("shows a repeated value measure as a percent of the grand total", () => {
+    const created = session.pivotTables.createFromSelection();
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+    const destinationSheetId = created.pivotTable.sheetId;
+
+    let model = session.pivotTables.getFieldListReadModel()!;
+    const salesField = model.fields.find((field) => field.name === "Sales")!;
+    const addAnotherSales = salesField.addCommands.find(
+      (option) => option.area === "values",
+    )!.command;
+    expect(session.pivotTables.dispatchFieldCommand(addAnotherSales))
+      .toMatchObject({ ok: true, changed: true });
+
+    model = session.pivotTables.getFieldListReadModel()!;
+    const duplicateSales = model.areas.values.find(
+      (item) => item.label === "Sum of Sales2",
+    )!;
+    expect(duplicateSales.settingsCommand).toMatchObject({
+      caption: "Sum of Sales2",
+      showValuesAs: "normal",
+    });
+    expect(session.pivotTables.dispatchFieldCommand({
+      ...duplicateSales.settingsCommand!,
+      caption: "% of Grand Total",
+      showValuesAs: "percentOfGrandTotal",
+    })).toMatchObject({ ok: true, changed: true });
+
+    expect(
+      engine.getPivotTable(created.pivotTable.id)?.definition.measures[2],
+    ).toEqual({
+      id: duplicateSales.id,
+      sourceFieldId: salesField.id,
+      caption: "% of Grand Total",
+      summarizeBy: "sum",
+      showValuesAs: "percentOfGrandTotal",
+    });
+    expect(cellValue(engine, destinationSheetId, 1, 2)).toBe(20);
+    expect(cellValue(engine, destinationSheetId, 1, 3)).toBeCloseTo(0.4);
+    expect(cellValue(engine, destinationSheetId, 2, 3)).toBeCloseTo(0.6);
+    expect(cellValue(engine, destinationSheetId, 3, 3)).toBeCloseTo(1);
+    expect(
+      engine.getCellData(destinationSheetId, 1, 3)?.format?.displayFormat,
+    ).toBe("0.00%");
+
+    const percentMeasure = session.pivotTables
+      .getFieldListReadModel()!
+      .areas.values.find((item) => item.id === duplicateSales.id)!;
+    expect(percentMeasure).toMatchObject({
+      label: "% of Grand Total",
+      showValuesAs: "percentOfGrandTotal",
+      settingsCommand: {
+        caption: "% of Grand Total",
+        displayFormat: "0.00%",
+        showValuesAs: "percentOfGrandTotal",
+      },
+    });
+
+    session.undo();
+    expect(
+      engine.getPivotTable(created.pivotTable.id)?.definition.measures[2],
+    ).toEqual({
+      id: duplicateSales.id,
+      sourceFieldId: salesField.id,
+      caption: "Sum of Sales2",
+      summarizeBy: "sum",
+    });
+    expect(cellValue(engine, destinationSheetId, 1, 3)).toBe(20);
   });
 
   it("keeps formula-backed dates out of Values and formats their filters semantically", () => {

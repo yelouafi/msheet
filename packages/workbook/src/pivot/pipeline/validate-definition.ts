@@ -5,6 +5,7 @@ import {
 import {
   isPivotGrandTotalMode,
   isPivotReportLayout,
+  isPivotShowValuesAs,
   isPivotStyleId,
   isPivotSubtotalMode,
   PivotComputationError,
@@ -267,6 +268,15 @@ export function validatePivotDefinition(
       throw new PivotComputationError(
         "unsupportedAggregation",
         `Pivot aggregation "${measure.summarizeBy}" is not supported.`,
+      );
+    }
+    if (
+      measure.showValuesAs !== undefined
+      && !isPivotShowValuesAs(measure.showValuesAs)
+    ) {
+      throw new PivotComputationError(
+        "invalidDefinition",
+        `Pivot Show Values As mode "${String(measure.showValuesAs)}" is not supported.`,
       );
     }
   }

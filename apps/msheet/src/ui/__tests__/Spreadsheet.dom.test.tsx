@@ -2358,8 +2358,26 @@ describe("Spreadsheet DOM interactions", () => {
       "Use a unique value-field name.",
     );
 
+    const showValuesAs = within(settings).getByRole("combobox", {
+      name: "Show values as",
+    }) as HTMLSelectElement;
+    expect(showValuesAs.value).toBe("normal");
+    await user.selectOptions(showValuesAs, "percentOfGrandTotal");
+    expect(
+      within(settings).getByTestId(
+        "pivot-table-measure-display-format-button",
+      ).textContent,
+    ).toContain("Percent");
+    await user.selectOptions(showValuesAs, "normal");
+    expect(
+      within(settings).getByTestId(
+        "pivot-table-measure-display-format-button",
+      ).textContent,
+    ).toContain("Percent");
+    await user.selectOptions(showValuesAs, "percentOfGrandTotal");
+
     await user.clear(customName);
-    await user.type(customName, "Sales Copy");
+    await user.type(customName, "% of Grand Total");
     await user.click(
       within(settings).getByTestId("pivot-table-measure-caption-submit"),
     );
@@ -2370,20 +2388,40 @@ describe("Spreadsheet DOM interactions", () => {
         ),
       ).toBeNull();
       expect(within(fieldList).getByText("Sum of Sales")).toBeTruthy();
-      expect(within(fieldList).getByText("Sales Copy")).toBeTruthy();
+      expect(within(fieldList).getByText("% of Grand Total")).toBeTruthy();
       expect(
         getSpreadsheetRuntime()
           .engine.getPivotTable(pivotTableId)
           ?.definition.measures[2],
       ).toMatchObject({
         id: "pivot-source-1:measure:3",
-        caption: "Sales Copy",
+        caption: "% of Grand Total",
+        displayFormat: DISPLAY_FORMAT_PERCENT_VALUE,
+        showValuesAs: "percentOfGrandTotal",
       });
+      expect(
+        unwrapCellValue(
+          getCellData(destinationSheetId, 1, 2)?.value ?? null,
+        ),
+      ).toBe(20);
+      expect(
+        unwrapCellValue(
+          getCellData(destinationSheetId, 1, 3)?.value ?? null,
+        ),
+      ).toBeCloseTo(0.4);
+      expect(
+        getCellData(destinationSheetId, 1, 3)?.format?.displayFormat,
+      ).toBe(DISPLAY_FORMAT_PERCENT_VALUE);
     });
 
     act(() => undo());
     await waitFor(() => {
       expect(within(fieldList).getByText("Sum of Sales2")).toBeTruthy();
+      expect(
+        unwrapCellValue(
+          getCellData(destinationSheetId, 1, 3)?.value ?? null,
+        ),
+      ).toBe(20);
     });
     act(() => undo());
     await waitFor(() => {

@@ -31,7 +31,7 @@ export {
   normalizePivotDefinition,
   PIVOT_DEFINITION_SCHEMA_VERSION,
   type PersistedPivotDefinition,
-  type PersistedPivotDefinitionV1,
+  type PersistedPivotDefinitionV2,
 } from "./definition";
 export {
   comparePivotDateGroupingValues,
@@ -87,7 +87,7 @@ export {
   createPersistedSpreadsheetPivotTables,
   restorePersistedSpreadsheetPivotTable,
   restorePersistedSpreadsheetPivotTables,
-  type PersistedSpreadsheetPivotTableV1,
+  type PersistedSpreadsheetPivotTableV2,
 } from "./persistence";
 export {
   createPivotRangeSource,
@@ -108,12 +108,15 @@ export {
 export {
   DEFAULT_PIVOT_GRAND_TOTAL_MODE,
   DEFAULT_NEW_PIVOT_STYLE_OPTIONS,
+  DEFAULT_PIVOT_PERCENT_DISPLAY_FORMAT,
   DEFAULT_PIVOT_REPORT_LAYOUT,
   DEFAULT_PIVOT_REPEAT_ITEM_LABELS,
+  DEFAULT_PIVOT_SHOW_VALUES_AS,
   DEFAULT_PIVOT_STYLE_OPTIONS,
   PivotComputationError,
   isPivotGrandTotalMode,
   isPivotReportLayout,
+  isPivotShowValuesAs,
   isPivotStyleId,
   isPivotSubtotalMode,
   normalizePivotStyleOptions,
@@ -136,6 +139,7 @@ export {
   type PivotRankFilter,
   type PivotRankFilterDirection,
   type PivotReportLayout,
+  type PivotShowValuesAs,
   type PivotStyleId,
   type PivotStyleOptions,
   type PivotValueFilter,

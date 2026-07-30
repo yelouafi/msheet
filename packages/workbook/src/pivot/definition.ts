@@ -11,7 +11,7 @@ import {
 } from "./types";
 import { clonePivotCellValue } from "./value";
 
-export const PIVOT_DEFINITION_SCHEMA_VERSION = 1 as const;
+export const PIVOT_DEFINITION_SCHEMA_VERSION = 2 as const;
 
 /**
  * Current durable PivotTable definition shape.
@@ -20,12 +20,12 @@ export const PIVOT_DEFINITION_SCHEMA_VERSION = 1 as const;
  * represented by `NormalizedPivotDefinition` and do not carry persistence
  * metadata.
  */
-export interface PersistedPivotDefinitionV1
+export interface PersistedPivotDefinitionV2
   extends NormalizedPivotDefinition {
   schemaVersion: typeof PIVOT_DEFINITION_SCHEMA_VERSION;
 }
 
-export type PersistedPivotDefinition = PersistedPivotDefinitionV1;
+export type PersistedPivotDefinition = PersistedPivotDefinitionV2;
 
 function clonePivotFilter(filter: PivotFilter): PivotFilter {
   if (filter.kind === "items" || filter.kind === "axisItems") {

@@ -1242,7 +1242,7 @@ describe("durable PivotTable lifecycle", () => {
       anchor: { row: 5, col: 0 },
       resultRevision: 2,
       definition: {
-        schemaVersion: 1,
+        schemaVersion: 2,
         grandTotalMode: "rowsAndColumns",
         reportLayout: "tabular",
         repeatItemLabels: true,
@@ -1334,9 +1334,9 @@ describe("durable PivotTable lifecycle", () => {
           {
             id: "sales-copy",
             sourceFieldId: salesFieldId,
-            caption: "Count of Sales",
-            summarizeBy: "count",
-            displayFormat: "0.00",
+            caption: "% of Grand Total",
+            summarizeBy: "sum",
+            showValuesAs: "percentOfGrandTotal",
           },
         ],
       },
@@ -1355,15 +1355,20 @@ describe("durable PivotTable lifecycle", () => {
         {
           id: "sales-copy",
           sourceFieldId: salesFieldId,
-          caption: "Count of Sales",
-          summarizeBy: "count",
-          displayFormat: "0.00",
+          caption: "% of Grand Total",
+          summarizeBy: "sum",
+          showValuesAs: "percentOfGrandTotal",
         },
       ]);
     expect(restored.getCellData(sheetId, 5, 1)?.value).toBe("Sum of Sales");
-    expect(restored.getCellData(sheetId, 5, 2)?.value).toBe("Count of Sales");
+    expect(restored.getCellData(sheetId, 5, 2)?.value).toBe(
+      "% of Grand Total",
+    );
     expect(numericValue(restored.getCellData(sheetId, 6, 1)?.value)).toBe(10);
-    expect(numericValue(restored.getCellData(sheetId, 6, 2)?.value)).toBe(1);
+    expect(numericValue(restored.getCellData(sheetId, 6, 2)?.value))
+      .toBeCloseTo(1 / 3);
+    expect(restored.getCellData(sheetId, 6, 2)?.format?.displayFormat)
+      .toBe("0.00%");
   });
 
   it("persists calendar date grouping and reapplies it across refresh", () => {

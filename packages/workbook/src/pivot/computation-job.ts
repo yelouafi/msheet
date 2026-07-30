@@ -219,6 +219,7 @@ export function createPivotComputationJob(
           state.result = applyPivotValueCalculations({
             baseResult: state.baseResult,
             definition: state.preparedInput.definition,
+            numericBackend: state.preparedInput.numericBackend,
           });
         }
       } catch (error) {

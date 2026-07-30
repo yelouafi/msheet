@@ -27,4 +27,5 @@ export type PreparedPivotComputationInput =
 export interface PivotValueCalculationInput {
   baseResult: PivotBaseAggregationResult;
   definition: NormalizedPivotDefinition;
+  numericBackend: NumericBackend;
 }

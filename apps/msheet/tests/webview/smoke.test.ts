@@ -2841,14 +2841,112 @@ test("adds the same source field as independent PivotTable value measures", asyn
         value: 20,
       }),
     );
-    await captureFailure(view, "pivot-repeated-value-measures");
+
+    await clickButtonByLabel(
+      view,
+      "Value Field Settings for Sum of Sales2",
+    );
+    await waitForExpression(
+      view,
+      `String(!!document.querySelector(
+        '[data-testid="pivot-table-value-field-settings-dialog"]',
+      ))`,
+      "true",
+    );
+    await setTextInputByTestId(
+      view,
+      "pivot-table-measure-caption-input",
+      "% of Grand Total",
+    );
+    await setSelectValueByTestId(
+      view,
+      "pivot-table-show-values-as",
+      "percentOfGrandTotal",
+    );
+    await view.click('[data-testid="pivot-table-measure-caption-submit"]');
+    await waitForExpression(
+      view,
+      `(async () => {
+        const runtime = await import('/src/store/spreadsheet-runtime.ts');
+        const engine = runtime.getSpreadsheetRuntime().engine;
+        const pivotTable = Object.values(engine.getPivotTables())[0];
+        const plain = (value) => value && typeof value === 'object'
+          && 'value' in value
+          ? Number(value.value)
+          : value ?? null;
+        const cell = (row, col) => pivotTable
+          ? engine.getCellData(pivotTable.sheetId, row, col)
+          : null;
+        return JSON.stringify({
+          dialogOpen: !!document.querySelector(
+            '[data-testid="pivot-table-value-field-settings-dialog"]',
+          ),
+          busy: document.querySelector(
+            '[data-testid="pivot-table-field-list"]',
+          )?.getAttribute('aria-busy'),
+          measure: pivotTable?.definition.measures[2] ?? null,
+          rawEast: plain(cell(1, 2)?.value),
+          percentEast: plain(cell(1, 3)?.value),
+          percentWest: plain(cell(2, 3)?.value),
+          percentGrandTotal: plain(cell(3, 3)?.value),
+          displayFormat: cell(1, 3)?.format?.displayFormat ?? null,
+        });
+      })()`,
+      JSON.stringify({
+        dialogOpen: false,
+        busy: "false",
+        measure: {
+          id: "pivot-source-1:measure:3",
+          sourceFieldId: "pivot-source-1:field:3",
+          caption: "% of Grand Total",
+          summarizeBy: "sum",
+          displayFormat: "0.00%",
+          showValuesAs: "percentOfGrandTotal",
+        },
+        rawEast: 20,
+        percentEast: 0.4,
+        percentWest: 0.6,
+        percentGrandTotal: 1,
+        displayFormat: "0.00%",
+      }),
+    );
+
+    await clickButtonByLabel(
+      view,
+      "Value Field Settings for % of Grand Total",
+    );
+    await waitForExpression(
+      view,
+      `(() => {
+        const dialog = document.querySelector(
+          '[data-testid="pivot-table-value-field-settings-dialog"]',
+        );
+        const selector = dialog?.querySelector(
+          '[data-testid="pivot-table-show-values-as"]',
+        );
+        const format = dialog?.querySelector(
+          '[data-testid="pivot-table-measure-display-format-button"]',
+        );
+        return JSON.stringify({
+          showValuesAs: selector instanceof HTMLSelectElement
+            ? selector.value
+            : null,
+          format: format?.textContent?.trim() ?? null,
+        });
+      })()`,
+      JSON.stringify({
+        showValuesAs: "percentOfGrandTotal",
+        format: "123Percent",
+      }),
+    );
+    await captureFailure(view, "pivot-percent-of-grand-total");
   } catch (error) {
     const screenshotPath = await captureFailure(
       view,
-      "webview-pivot-repeated-value-measures-failure",
+      "webview-pivot-percent-of-grand-total-failure",
     );
     throw new Error(
-      `Bun WebView repeated PivotTable value-measure test failed. Screenshot: ${screenshotPath}\n${
+      `Bun WebView Percent of Grand Total test failed. Screenshot: ${screenshotPath}\n${
         error instanceof Error ? error.message : String(error)
       }`,
     );

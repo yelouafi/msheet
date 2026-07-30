@@ -843,6 +843,16 @@ Implemented in Slice 4C on 2026-07-30:
 - Kept row, column, and report-filter duplicate protections unchanged while labeling the available-field Values command as “add another” when the source field is already represented there.
 - Verified independent refresh, persistence, undo/redo, formatting, aggregation, queued Worker computation, generated output, and real-browser behavior.
 
+Implemented in Slice 4D.1 on 2026-07-30:
+
+- Added the first `Show Values As` mode, Percent of Grand Total, as a measure-level calculation that can sit beside an untransformed instance of the same source field.
+- Implemented the calculation in the explicit post-aggregate value-calculation stage, using the complete filtered grand total for the same measure while leaving base aggregates unchanged.
+- Kept value and rank filters defined against base aggregate values so switching the display calculation does not change which members pass those filters.
+- Applied the percentage transform consistently to detail values, row and column totals, subtotals, collapsed group values, and the grand total; a zero denominator produces the spreadsheet `#DIV/0!` error.
+- Added an Excel-style Show Values As selector to Value Field Settings, with `0.00%` as the default percentage display format and one atomic, undoable Worker-backed settings command for caption, calculation, and number format.
+- Bumped the development-only PivotTable persisted-definition schema to version 2 and preserved the calculation mode across save, restore, refresh, and Worker transport.
+- Added focused workbook pipeline, filtering, subtotal, collapse, zero-total, validation, persistence, session, DOM, production-build, and Bun.WebView coverage.
+
 Deliverables:
 
 - Date grouping by year, quarter, month, day, and supported combinations.

@@ -205,6 +205,9 @@ export type UiMessageKey =
   | "pivotTable.valueFieldSettingsFor"
   | "pivotTable.valueFieldSettingsDescription"
   | "pivotTable.customName"
+  | "pivotTable.showValuesAs"
+  | "pivotTable.showValuesAs.normal"
+  | "pivotTable.showValuesAs.percentOfGrandTotal"
   | "pivotTable.save"
   | "pivotTable.aggregation.sum"
   | "pivotTable.aggregation.count"
@@ -1138,8 +1141,11 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "pivotTable.summarizeField": "Summarize {{label}} by",
     "pivotTable.valueFieldSettings": "Value Field Settings",
     "pivotTable.valueFieldSettingsFor": "Value Field Settings for {{label}}",
-    "pivotTable.valueFieldSettingsDescription": "Set the name and number format shown for this value field in the report.",
+    "pivotTable.valueFieldSettingsDescription": "Set the calculation, name, and number format shown for this value field in the report.",
     "pivotTable.customName": "Custom name",
+    "pivotTable.showValuesAs": "Show values as",
+    "pivotTable.showValuesAs.normal": "No calculation",
+    "pivotTable.showValuesAs.percentOfGrandTotal": "% of Grand Total",
     "pivotTable.save": "Save",
     "pivotTable.aggregation.sum": "Sum",
     "pivotTable.aggregation.count": "Count",
@@ -2070,8 +2076,11 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "pivotTable.summarizeField": "Synthétiser {{label}} par",
     "pivotTable.valueFieldSettings": "Paramètres du champ de valeurs",
     "pivotTable.valueFieldSettingsFor": "Paramètres du champ de valeurs pour {{label}}",
-    "pivotTable.valueFieldSettingsDescription": "Définissez le nom et le format numérique affichés pour ce champ de valeurs dans le rapport.",
+    "pivotTable.valueFieldSettingsDescription": "Définissez le calcul, le nom et le format numérique affichés pour ce champ de valeurs dans le rapport.",
     "pivotTable.customName": "Nom personnalisé",
+    "pivotTable.showValuesAs": "Afficher les valeurs en",
+    "pivotTable.showValuesAs.normal": "Aucun calcul",
+    "pivotTable.showValuesAs.percentOfGrandTotal": "% du total général",
     "pivotTable.save": "Enregistrer",
     "pivotTable.aggregation.sum": "Somme",
     "pivotTable.aggregation.count": "Nombre",

@@ -11,6 +11,7 @@ import type {
   SpreadsheetPivotTableFieldCommandResult,
 } from "./spreadsheet-ui-session";
 import {
+  DISPLAY_FORMAT_PERCENT_VALUE,
   isCustomDisplayFormatValue,
 } from "./spreadsheet-ui-session";
 import { DisplayFormatPicker } from "./display-format-picker";
@@ -55,6 +56,7 @@ export function PivotTableValueFieldSettingsDialog({
   const returnFocusToGrid = useGridFocusReturn();
   const captionInputRef = useRef<HTMLInputElement>(null);
   const [caption, setCaption] = useState(command.caption);
+  const [showValuesAs, setShowValuesAs] = useState(command.showValuesAs);
   const [displayFormat, setDisplayFormat] = useState(
     command.displayFormat,
   );
@@ -93,6 +95,7 @@ export function PivotTableValueFieldSettingsDialog({
       ...command,
       caption,
       displayFormat: displayFormat?.trim() || undefined,
+      showValuesAs,
     });
     if (result.ok) {
       closeDialog();
@@ -143,6 +146,40 @@ export function PivotTableValueFieldSettingsDialog({
               setErrorCode(null);
             }}
           />
+        </label>
+
+        <label className="mt-4 block">
+          <span className="text-[11px] font-semibold uppercase tracking-wide text-gray-500">
+            {t("pivotTable.showValuesAs")}
+          </span>
+          <select
+            aria-label={t("pivotTable.showValuesAs")}
+            data-testid="pivot-table-show-values-as"
+            value={showValuesAs}
+            className="mt-1.5 h-9 w-full rounded-lg border border-gray-200 bg-white px-2.5 text-[12px] text-gray-800 outline-none focus:border-green-700"
+            onChange={(event) => {
+              const nextShowValuesAs =
+                event.currentTarget.value === "percentOfGrandTotal"
+                  ? "percentOfGrandTotal"
+                  : "normal";
+              setShowValuesAs(nextShowValuesAs);
+              if (
+                nextShowValuesAs === "percentOfGrandTotal"
+                && !displayFormat
+              ) {
+                setDisplayFormat(DISPLAY_FORMAT_PERCENT_VALUE);
+                setCustomFormatOpen(false);
+              }
+              setErrorCode(null);
+            }}
+          >
+            <option value="normal">
+              {t("pivotTable.showValuesAs.normal")}
+            </option>
+            <option value="percentOfGrandTotal">
+              {t("pivotTable.showValuesAs.percentOfGrandTotal")}
+            </option>
+          </select>
         </label>
 
         <div className="mt-4">

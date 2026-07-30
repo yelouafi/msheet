@@ -41,6 +41,19 @@ export type PivotAggregation =
   | "min"
   | "max";
 
+export type PivotShowValuesAs =
+  | "normal"
+  | "percentOfGrandTotal";
+
+export const DEFAULT_PIVOT_SHOW_VALUES_AS: PivotShowValuesAs = "normal";
+export const DEFAULT_PIVOT_PERCENT_DISPLAY_FORMAT = "0.00%";
+
+export function isPivotShowValuesAs(
+  value: unknown,
+): value is PivotShowValuesAs {
+  return value === "normal" || value === "percentOfGrandTotal";
+}
+
 export type PivotDateGroupingLevel =
   | "year"
   | "quarter"
@@ -58,6 +71,8 @@ export interface PivotMeasure {
   caption: string;
   summarizeBy: PivotAggregation;
   displayFormat?: string;
+  /** Omit, or use `normal`, to expose the base aggregate unchanged. */
+  showValuesAs?: PivotShowValuesAs;
 }
 
 export type PivotSortDirection = "ascending" | "descending";
