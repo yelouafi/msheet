@@ -835,6 +835,14 @@ Implemented in Slice 4B.2 on 2026-07-30:
 - Preserved per-PivotTable command ordering, stale-result rejection, cancellation, atomic publication, and one undo entry per successful setting change.
 - Added focused session coverage proving cumulative queued rebasing across the presentation commands and atomic worker-backed hierarchy collapse.
 
+Implemented in Slice 4C on 2026-07-30:
+
+- Made repeated instances of one source field in Values an explicit product workflow, with each instance retaining its own stable measure id, aggregation, caption, number format, position, generated cells, and semantic coordinates.
+- Added deterministic Excel-style automatic caption disambiguation (`Sum of Sales`, `Sum of Sales2`, and so on), including collision-free caption updates when an instance changes aggregation.
+- Enforced non-empty, case-insensitively unique value-field captions at the durable computation boundary and surfaced a specific duplicate-name error through the session and localized Value Field Settings UI.
+- Kept row, column, and report-filter duplicate protections unchanged while labeling the available-field Values command as “add another” when the source field is already represented there.
+- Verified independent refresh, persistence, undo/redo, formatting, aggregation, queued Worker computation, generated output, and real-browser behavior.
+
 Deliverables:
 
 - Date grouping by year, quarter, month, day, and supported combinations.

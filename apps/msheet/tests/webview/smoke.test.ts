@@ -2728,6 +2728,133 @@ test("switches PivotTable report layouts in a real browser", async () => {
   }
 }, 30_000);
 
+test("adds the same source field as independent PivotTable value measures", async () => {
+  await ensureWebviewTmpDir();
+
+  await using view = new Bun.WebView({
+    width: 1440,
+    height: 900,
+    dataStore: "ephemeral",
+  });
+
+  try {
+    await navigateEnglishSpreadsheet(view);
+    await waitForGridLayoutReady(view);
+
+    const rows = [
+      ["Region", "Units", "Sales"],
+      ["East", "2", "20"],
+      ["West", "3", "30"],
+    ];
+    for (let row = 0; row < rows.length; row += 1) {
+      for (let col = 0; col < rows[row]!.length; col += 1) {
+        await setCellInputFromStore(view, row, col, rows[row]![col]!);
+      }
+    }
+    await setSelection(view, 0, 0, 2, 2);
+    await clickButtonByLabel(view, "Insert PivotTable");
+    await waitForExpression(
+      view,
+      `String(!!document.querySelector('[role="dialog"][aria-label="Create PivotTable"]'))`,
+      "true",
+    );
+    await view.click('[data-testid="create-pivot-table-submit"]');
+    await waitForExpression(
+      view,
+      `String(!!document.querySelector('[data-testid="pivot-table-field-list"]'))`,
+      "true",
+    );
+    await waitForExpression(
+      view,
+      `(() => {
+        const select = document.querySelector(
+          '[data-testid="pivot-add-pivot-source-1\\\\:field\\\\:3"]',
+        );
+        return select instanceof HTMLSelectElement
+          ? Array.from(select.options).map((option) => option.text).join('|')
+          : '';
+      })()`,
+      "Add to…|Filters|Columns|Rows|Values (add another)",
+    );
+
+    await setSelectValueByTestId(
+      view,
+      "pivot-add-pivot-source-1:field:3",
+      "values",
+    );
+    await waitForExpression(
+      view,
+      `(async () => {
+        const runtime = await import('/src/store/spreadsheet-runtime.ts');
+        const engine = runtime.getSpreadsheetRuntime().engine;
+        const pivotTable = Object.values(engine.getPivotTables())[0];
+        const plain = (value) => value && typeof value === 'object'
+          && 'value' in value
+          ? Number(value.value)
+          : value ?? null;
+        return JSON.stringify({
+          busy: document.querySelector(
+            '[data-testid="pivot-table-field-list"]',
+          )?.getAttribute('aria-busy'),
+          end: pivotTable
+            ? engine.getPivotTableResultState(pivotTable.id)?.region.range.end
+              ?? null
+            : null,
+          measures: pivotTable?.definition.measures.map((measure) => ({
+            id: measure.id,
+            sourceFieldId: measure.sourceFieldId,
+            caption: measure.caption,
+            summarizeBy: measure.summarizeBy,
+          })) ?? [],
+          header: pivotTable
+            ? plain(engine.getCellData(pivotTable.sheetId, 0, 3)?.value)
+            : null,
+          value: pivotTable
+            ? plain(engine.getCellData(pivotTable.sheetId, 1, 3)?.value)
+            : null,
+        });
+      })()`,
+      JSON.stringify({
+        busy: "false",
+        end: { row: 3, col: 3 },
+        measures: [
+          {
+            id: "pivot-source-1:measure:1",
+            sourceFieldId: "pivot-source-1:field:2",
+            caption: "Sum of Units",
+            summarizeBy: "sum",
+          },
+          {
+            id: "pivot-source-1:measure:2",
+            sourceFieldId: "pivot-source-1:field:3",
+            caption: "Sum of Sales",
+            summarizeBy: "sum",
+          },
+          {
+            id: "pivot-source-1:measure:3",
+            sourceFieldId: "pivot-source-1:field:3",
+            caption: "Sum of Sales2",
+            summarizeBy: "sum",
+          },
+        ],
+        header: "Sum of Sales2",
+        value: 20,
+      }),
+    );
+    await captureFailure(view, "pivot-repeated-value-measures");
+  } catch (error) {
+    const screenshotPath = await captureFailure(
+      view,
+      "webview-pivot-repeated-value-measures-failure",
+    );
+    throw new Error(
+      `Bun WebView repeated PivotTable value-measure test failed. Screenshot: ${screenshotPath}\n${
+        error instanceof Error ? error.message : String(error)
+      }`,
+    );
+  }
+}, 30_000);
+
 test("shows automatic PivotTable field subtotals in a real browser", async () => {
   await ensureWebviewTmpDir();
 

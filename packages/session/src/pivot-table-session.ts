@@ -694,6 +694,7 @@ export type SpreadsheetPivotTableFieldCommandErrorCode =
   | "duplicatePlacement"
   | "minimumMeasure"
   | "invalidCaption"
+  | "duplicateCaption"
   | "invalidNumberFormat"
   | "invalidFilterSelection"
   | "invalidLabelFilter"
@@ -2325,12 +2326,20 @@ function applyPivotTableFieldCommand(
       if (measure.summarizeBy === command.aggregation) {
         return { ok: true, changed: false, definition };
       }
-      const hasDefaultCaption = measure.caption
-        === createMeasureCaption(measure.summarizeBy, field.name);
+      const hasDefaultCaption = isAutomaticMeasureCaption(
+        measure.caption,
+        measure.summarizeBy,
+        field.name,
+      );
       definition.measures[measureIndex] = {
         ...measure,
         caption: hasDefaultCaption
-          ? createMeasureCaption(command.aggregation, field.name)
+          ? createUniqueMeasureCaption(
+              command.aggregation,
+              field.name,
+              definition.measures,
+              measure.id,
+            )
           : measure.caption,
         summarizeBy: command.aggregation,
       };
@@ -2352,6 +2361,9 @@ function applyPivotTableFieldCommand(
       if (measure.caption === caption) {
         return { ok: true, changed: false, definition };
       }
+      if (isPivotMeasureCaptionTaken(definition, caption, measure.id)) {
+        return { ok: false, code: "duplicateCaption" };
+      }
       definition.measures[measureIndex] = {
         ...measure,
         caption,
@@ -2370,6 +2382,13 @@ function applyPivotTableFieldCommand(
       ) {
         return { ok: false, code: "invalidCaption" };
       }
+      const measure = definition.measures[measureIndex]!;
+      if (
+        measure.caption !== caption
+        && isPivotMeasureCaptionTaken(definition, caption, measure.id)
+      ) {
+        return { ok: false, code: "duplicateCaption" };
+      }
       const displayFormat = command.displayFormat?.trim() || undefined;
       if (
         displayFormat
@@ -2377,7 +2396,6 @@ function applyPivotTableFieldCommand(
       ) {
         return { ok: false, code: "invalidNumberFormat" };
       }
-      const measure = definition.measures[measureIndex]!;
       if (
         measure.caption === caption
         && measure.displayFormat === displayFormat
@@ -3057,7 +3075,11 @@ function addFieldToArea(
       const measure: PivotMeasure = {
         id: nextPivotMeasureId(pivotTable, definition),
         sourceFieldId: field.id,
-        caption: createMeasureCaption(aggregation, field.name),
+        caption: createUniqueMeasureCaption(
+          aggregation,
+          field.name,
+          definition.measures,
+        ),
         summarizeBy: aggregation,
       };
       definition.measures.splice(
@@ -3533,6 +3555,63 @@ function createMeasureCaption(
     max: "Max",
   };
   return `${prefix[aggregation]} of ${fieldName}`;
+}
+
+function createUniqueMeasureCaption(
+  aggregation: PivotAggregation,
+  fieldName: string,
+  measures: readonly PivotMeasure[],
+  excludedMeasureId?: string,
+): string {
+  const baseCaption = createMeasureCaption(aggregation, fieldName);
+  const captions = new Set(
+    measures
+      .filter((measure) => measure.id !== excludedMeasureId)
+      .map((measure) => normalizePivotMeasureCaptionKey(measure.caption)),
+  );
+  if (!captions.has(normalizePivotMeasureCaptionKey(baseCaption))) {
+    return baseCaption;
+  }
+
+  let suffix = 2;
+  while (
+    captions.has(normalizePivotMeasureCaptionKey(`${baseCaption}${suffix}`))
+  ) {
+    suffix += 1;
+  }
+  return `${baseCaption}${suffix}`;
+}
+
+function isAutomaticMeasureCaption(
+  caption: string,
+  aggregation: PivotAggregation,
+  fieldName: string,
+): boolean {
+  const baseCaption = createMeasureCaption(aggregation, fieldName);
+  if (caption === baseCaption) return true;
+  if (!caption.startsWith(baseCaption)) return false;
+  const suffix = caption.slice(baseCaption.length);
+  if (!/^\d+$/.test(suffix)) return false;
+  const suffixNumber = Number(suffix);
+  return Number.isSafeInteger(suffixNumber)
+    && suffixNumber >= 2
+    && String(suffixNumber) === suffix;
+}
+
+function isPivotMeasureCaptionTaken(
+  definition: PivotDefinition,
+  caption: string,
+  excludedMeasureId: string,
+): boolean {
+  const captionKey = normalizePivotMeasureCaptionKey(caption);
+  return definition.measures.some((measure) => (
+    measure.id !== excludedMeasureId
+    && normalizePivotMeasureCaptionKey(measure.caption) === captionKey
+  ));
+}
+
+function normalizePivotMeasureCaptionKey(caption: string): string {
+  return caption.trim().toLowerCase();
 }
 
 function isPivotTableFieldArea(

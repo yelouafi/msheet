@@ -225,6 +225,7 @@ export function validatePivotDefinition(
   }
 
   const measureIds = new Set<string>();
+  const measureCaptions = new Set<string>();
   for (const measure of definition.measures) {
     if (measure.id.length === 0) {
       throw new PivotComputationError(
@@ -239,6 +240,22 @@ export function validatePivotDefinition(
       );
     }
     measureIds.add(measure.id);
+
+    const caption = measure.caption.trim();
+    if (caption.length === 0) {
+      throw new PivotComputationError(
+        "invalidDefinition",
+        "Pivot measure captions must not be empty.",
+      );
+    }
+    const captionKey = caption.toLowerCase();
+    if (measureCaptions.has(captionKey)) {
+      throw new PivotComputationError(
+        "invalidDefinition",
+        `Pivot measure caption "${measure.caption}" is duplicated.`,
+      );
+    }
+    measureCaptions.add(captionKey);
 
     if (!fieldIds.has(measure.sourceFieldId)) {
       throw new PivotComputationError(

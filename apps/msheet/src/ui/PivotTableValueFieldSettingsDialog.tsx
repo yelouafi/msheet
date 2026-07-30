@@ -38,6 +38,8 @@ function errorCodeToMessageKey(
 ): UiMessageKey {
   return code === "invalidCaption"
     ? "pivotTable.error.invalidCaption"
+    : code === "duplicateCaption"
+      ? "pivotTable.error.duplicateCaption"
     : code === "invalidNumberFormat"
       ? "pivotTable.error.invalidNumberFormat"
     : "pivotTable.error.fieldUpdateFailed";

@@ -2975,6 +2975,193 @@ describe("PivotTableSessionFacet", () => {
     });
   });
 
+  it("keeps repeated value-field instances independently addressable", () => {
+    const created = session.pivotTables.createFromSelection();
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+    const destinationSheetId = created.pivotTable.sheetId;
+
+    let model = session.pivotTables.getFieldListReadModel()!;
+    const salesField = model.fields.find((field) => field.name === "Sales")!;
+    const addAnotherSales = salesField.addCommands.find(
+      (option) => option.area === "values",
+    )!.command;
+    expect(session.pivotTables.dispatchFieldCommand(addAnotherSales))
+      .toMatchObject({ ok: true, changed: true });
+
+    let measures = engine
+      .getPivotTable(created.pivotTable.id)!.definition.measures;
+    expect(measures).toMatchObject([
+      {
+        id: "pivot-source-1:measure:1",
+        caption: "Sum of Units",
+      },
+      {
+        id: "pivot-source-1:measure:2",
+        sourceFieldId: salesField.id,
+        caption: "Sum of Sales",
+        summarizeBy: "sum",
+      },
+      {
+        id: "pivot-source-1:measure:3",
+        sourceFieldId: salesField.id,
+        caption: "Sum of Sales2",
+        summarizeBy: "sum",
+      },
+    ]);
+    expect(cellValue(engine, destinationSheetId, 0, 2)).toBe("Sum of Sales");
+    expect(cellValue(engine, destinationSheetId, 0, 3)).toBe("Sum of Sales2");
+    expect(cellValue(engine, destinationSheetId, 1, 2)).toBe(20);
+    expect(cellValue(engine, destinationSheetId, 1, 3)).toBe(20);
+
+    model = session.pivotTables.getFieldListReadModel()!;
+    const duplicateSales = model.areas.values.find(
+      (item) => item.id === "pivot-source-1:measure:3",
+    )!;
+    expect(session.pivotTables.dispatchFieldCommand({
+      ...duplicateSales.settingsCommand!,
+      caption: "sum of sales",
+    })).toEqual({
+      ok: false,
+      code: "duplicateCaption",
+    });
+    expect(session.pivotTables.dispatchFieldCommand({
+      ...duplicateSales.settingsCommand!,
+      caption: "Sales Copy",
+      displayFormat: "0.00",
+    })).toMatchObject({ ok: true, changed: true });
+
+    model = session.pivotTables.getFieldListReadModel()!;
+    const salesCopy = model.areas.values.find(
+      (item) => item.id === duplicateSales.id,
+    )!;
+    const countSalesCopy = salesCopy.aggregationCommands!.find(
+      (option) => option.aggregation === "count",
+    )!.command;
+    expect(session.pivotTables.dispatchFieldCommand(countSalesCopy))
+      .toMatchObject({ ok: true, changed: true });
+
+    measures = engine
+      .getPivotTable(created.pivotTable.id)!.definition.measures;
+    expect(measures[1]).toMatchObject({
+      id: "pivot-source-1:measure:2",
+      caption: "Sum of Sales",
+      summarizeBy: "sum",
+    });
+    expect(measures[1]).not.toHaveProperty("displayFormat");
+    expect(measures[2]).toMatchObject({
+      id: "pivot-source-1:measure:3",
+      caption: "Sales Copy",
+      summarizeBy: "count",
+      displayFormat: "0.00",
+    });
+    expect(cellValue(engine, destinationSheetId, 1, 2)).toBe(20);
+    expect(cellValue(engine, destinationSheetId, 1, 3)).toBe(1);
+
+    engine.setCellInput(sourceSheetId, 1, 2, "40");
+    expect(engine.refreshPivotTable(created.pivotTable.id).ok).toBe(true);
+    measures = engine
+      .getPivotTable(created.pivotTable.id)!.definition.measures;
+    expect(measures.map((measure) => measure.id)).toEqual([
+      "pivot-source-1:measure:1",
+      "pivot-source-1:measure:2",
+      "pivot-source-1:measure:3",
+    ]);
+    expect(cellValue(engine, destinationSheetId, 1, 2)).toBe(40);
+    expect(cellValue(engine, destinationSheetId, 1, 3)).toBe(1);
+
+    session.undo();
+    expect(
+      engine.getPivotTable(created.pivotTable.id)?.definition.measures[2],
+    ).toMatchObject({
+      id: "pivot-source-1:measure:3",
+      caption: "Sales Copy",
+      summarizeBy: "sum",
+    });
+    session.undo();
+    expect(
+      engine.getPivotTable(created.pivotTable.id)?.definition.measures[2],
+    ).toMatchObject({
+      id: "pivot-source-1:measure:3",
+      caption: "Sum of Sales2",
+      summarizeBy: "sum",
+    });
+    session.undo();
+    expect(
+      engine.getPivotTable(created.pivotTable.id)?.definition.measures
+        .map((measure) => measure.id),
+    ).toEqual([
+      "pivot-source-1:measure:1",
+      "pivot-source-1:measure:2",
+    ]);
+
+    session.redo();
+    expect(
+      engine.getPivotTable(created.pivotTable.id)?.definition.measures[2],
+    ).toMatchObject({
+      id: "pivot-source-1:measure:3",
+      caption: "Sum of Sales2",
+    });
+  });
+
+  it("keeps generated captions unique as repeated measures change aggregation", () => {
+    const created = session.pivotTables.createFromSelection();
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+
+    let model = session.pivotTables.getFieldListReadModel()!;
+    const salesField = model.fields.find((field) => field.name === "Sales")!;
+    const addAnotherSales = salesField.addCommands.find(
+      (option) => option.area === "values",
+    )!.command;
+    expect(session.pivotTables.dispatchFieldCommand(addAnotherSales))
+      .toMatchObject({ ok: true, changed: true });
+
+    model = session.pivotTables.getFieldListReadModel()!;
+    let duplicateSales = model.areas.values.find(
+      (item) => item.id === "pivot-source-1:measure:3",
+    )!;
+    expect(session.pivotTables.dispatchFieldCommand(
+      duplicateSales.aggregationCommands!.find(
+        (option) => option.aggregation === "average",
+      )!.command,
+    )).toMatchObject({ ok: true, changed: true });
+    expect(
+      engine.getPivotTable(created.pivotTable.id)?.definition.measures[2],
+    ).toMatchObject({
+      id: "pivot-source-1:measure:3",
+      caption: "Average of Sales",
+      summarizeBy: "average",
+    });
+
+    expect(session.pivotTables.dispatchFieldCommand(addAnotherSales))
+      .toMatchObject({ ok: true, changed: true });
+    expect(
+      engine.getPivotTable(created.pivotTable.id)?.definition.measures[3],
+    ).toMatchObject({
+      id: "pivot-source-1:measure:4",
+      caption: "Sum of Sales2",
+      summarizeBy: "sum",
+    });
+
+    model = session.pivotTables.getFieldListReadModel()!;
+    duplicateSales = model.areas.values.find(
+      (item) => item.id === "pivot-source-1:measure:3",
+    )!;
+    expect(session.pivotTables.dispatchFieldCommand(
+      duplicateSales.aggregationCommands!.find(
+        (option) => option.aggregation === "sum",
+      )!.command,
+    )).toMatchObject({ ok: true, changed: true });
+    expect(
+      engine.getPivotTable(created.pivotTable.id)?.definition.measures[2],
+    ).toMatchObject({
+      id: "pivot-source-1:measure:3",
+      caption: "Sum of Sales3",
+      summarizeBy: "sum",
+    });
+  });
+
   it("renames measures and preserves custom captions across aggregation changes", () => {
     const created = session.pivotTables.createFromSelection();
     expect(created.ok).toBe(true);

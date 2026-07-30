@@ -2081,6 +2081,24 @@ describe("pivot aggregation kernel", () => {
       records: [],
       definition: {
         ...definition,
+        measures: [
+          sumMeasure,
+          {
+            ...sumMeasure,
+            id: "sales-copy",
+            caption: "sum OF sales",
+          },
+        ],
+      },
+    })).toThrowError(expect.objectContaining({
+      code: "invalidDefinition",
+    }));
+
+    expect(() => computePivotResult({
+      fields,
+      records: [],
+      definition: {
+        ...definition,
         filters: [{
           id: "bad-filter",
           kind: "items",

@@ -368,7 +368,10 @@ export function PivotTableFieldListPanel() {
                     <option value="">{t("pivotTable.addTo")}</option>
                     {field.addCommands.map((option) => (
                       <option key={option.area} value={option.area}>
-                        {t(`pivotTable.area.${option.area}`)}
+                        {option.area === "values"
+                          && field.areas.includes("values")
+                          ? t("pivotTable.addAnotherValue")
+                          : t(`pivotTable.area.${option.area}`)}
                       </option>
                     ))}
                   </select>

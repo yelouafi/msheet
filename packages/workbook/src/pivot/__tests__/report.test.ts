@@ -1307,6 +1307,65 @@ describe("durable PivotTable lifecycle", () => {
     expect(restored.getState().sheets[sheetId]?.cells["8,1"]).toBeUndefined();
   });
 
+  it("persists repeated source fields as independent value measures", () => {
+    let persistedState: PersistedState | null = null;
+    const persistence = {
+      load: (): PersistedState | null => (
+        persistedState
+          ? JSON.parse(JSON.stringify(persistedState)) as PersistedState
+          : null
+      ),
+      save: (state: PersistedState): void => {
+        persistedState = JSON.parse(JSON.stringify(state)) as PersistedState;
+      },
+    };
+    const engine = createWorkbook(persistence);
+    const sheetId = firstSheetId(engine);
+    setSalesSource(engine, sheetId);
+    addSalesSource(engine, sheetId);
+    const created = engine.createPivotTable({
+      name: "Sales Views",
+      sourceId,
+      ...destination(sheetId),
+      definition: {
+        ...salesDefinition(),
+        measures: [
+          salesDefinition().measures[0]!,
+          {
+            id: "sales-copy",
+            sourceFieldId: salesFieldId,
+            caption: "Count of Sales",
+            summarizeBy: "count",
+            displayFormat: "0.00",
+          },
+        ],
+      },
+    });
+    if (!created.ok) throw new Error("Expected PivotTable creation to succeed");
+
+    const restored = createWorkbook(persistence);
+    expect(restored.getPivotTable("Sales Views")?.definition.measures)
+      .toEqual([
+        {
+          id: "sales-sum",
+          sourceFieldId: salesFieldId,
+          caption: "Sum of Sales",
+          summarizeBy: "sum",
+        },
+        {
+          id: "sales-copy",
+          sourceFieldId: salesFieldId,
+          caption: "Count of Sales",
+          summarizeBy: "count",
+          displayFormat: "0.00",
+        },
+      ]);
+    expect(restored.getCellData(sheetId, 5, 1)?.value).toBe("Sum of Sales");
+    expect(restored.getCellData(sheetId, 5, 2)?.value).toBe("Count of Sales");
+    expect(numericValue(restored.getCellData(sheetId, 6, 1)?.value)).toBe(10);
+    expect(numericValue(restored.getCellData(sheetId, 6, 2)?.value)).toBe(1);
+  });
+
   it("persists calendar date grouping and reapplies it across refresh", () => {
     let persistedState: PersistedState | null = null;
     const persistence = {

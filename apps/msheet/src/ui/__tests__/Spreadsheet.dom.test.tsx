@@ -2272,6 +2272,130 @@ describe("Spreadsheet DOM interactions", () => {
     });
   });
 
+  it("adds and configures another instance of a field in PivotTable Values", async () => {
+    const user = userEvent.setup();
+    resetSpreadsheetStore({
+      persistence: null,
+      rows: 20,
+      cols: 10,
+      displayLanguage: "en",
+    });
+    mockGridLayout();
+    const { container } = render(<Spreadsheet />);
+    let pivotTableId = "";
+    let destinationSheetId = "";
+
+    act(() => {
+      [
+        ["Region", "Units", "Sales"],
+        ["East", "2", "20"],
+        ["West", "3", "30"],
+      ].forEach((row, rowIndex) => {
+        row.forEach((value, colIndex) => {
+          setCellInput(rowIndex, colIndex, value);
+        });
+      });
+      setSelection({ row: 0, col: 0 }, { row: 2, col: 2 });
+      const created = getSpreadsheetSessionRuntimeBinding()
+        .session.pivotTables.createFromSelection();
+      if (!created.ok) throw new Error("Expected PivotTable creation");
+      pivotTableId = created.pivotTable.id;
+      destinationSheetId = created.pivotTable.sheetId;
+    });
+
+    const fieldList = await within(container).findByRole("complementary", {
+      name: "PivotTable fields",
+    });
+    const addSales = within(fieldList).getByTestId(
+      "pivot-add-pivot-source-1:field:3",
+    );
+    expect(
+      within(addSales).getByRole("option", {
+        name: "Values (add another)",
+      }),
+    ).toBeTruthy();
+
+    await user.selectOptions(addSales, "values");
+    await waitFor(() => {
+      expect(
+        getSpreadsheetRuntime()
+          .engine.getPivotTable(pivotTableId)
+          ?.definition.measures,
+      ).toMatchObject([
+        { id: "pivot-source-1:measure:1", caption: "Sum of Units" },
+        { id: "pivot-source-1:measure:2", caption: "Sum of Sales" },
+        { id: "pivot-source-1:measure:3", caption: "Sum of Sales2" },
+      ]);
+      expect(
+        unwrapCellValue(
+          getCellData(destinationSheetId, 0, 3)?.value ?? null,
+        ),
+      ).toBe("Sum of Sales2");
+      expect(
+        unwrapCellValue(
+          getCellData(destinationSheetId, 1, 3)?.value ?? null,
+        ),
+      ).toBe(20);
+    });
+
+    await user.click(
+      within(fieldList).getByRole("button", {
+        name: "Value Field Settings for Sum of Sales2",
+      }),
+    );
+    const settings = within(document.body).getByRole("dialog", {
+      name: "Value Field Settings",
+    });
+    const customName = within(settings).getByRole("textbox", {
+      name: "Custom name",
+    });
+    await user.clear(customName);
+    await user.type(customName, "Sum of Sales");
+    await user.click(
+      within(settings).getByTestId("pivot-table-measure-caption-submit"),
+    );
+    expect((await within(settings).findByRole("alert")).textContent).toBe(
+      "Use a unique value-field name.",
+    );
+
+    await user.clear(customName);
+    await user.type(customName, "Sales Copy");
+    await user.click(
+      within(settings).getByTestId("pivot-table-measure-caption-submit"),
+    );
+    await waitFor(() => {
+      expect(
+        within(document.body).queryByTestId(
+          "pivot-table-value-field-settings-dialog",
+        ),
+      ).toBeNull();
+      expect(within(fieldList).getByText("Sum of Sales")).toBeTruthy();
+      expect(within(fieldList).getByText("Sales Copy")).toBeTruthy();
+      expect(
+        getSpreadsheetRuntime()
+          .engine.getPivotTable(pivotTableId)
+          ?.definition.measures[2],
+      ).toMatchObject({
+        id: "pivot-source-1:measure:3",
+        caption: "Sales Copy",
+      });
+    });
+
+    act(() => undo());
+    await waitFor(() => {
+      expect(within(fieldList).getByText("Sum of Sales2")).toBeTruthy();
+    });
+    act(() => undo());
+    await waitFor(() => {
+      expect(within(fieldList).queryByText("Sum of Sales2")).toBeNull();
+      expect(
+        getSpreadsheetRuntime()
+          .engine.getPivotTable(pivotTableId)
+          ?.definition.measures,
+      ).toHaveLength(2);
+    });
+  });
+
   it("controls PivotTable grand totals from the field panel with undo and redo", async () => {
     const user = userEvent.setup();
     resetSpreadsheetStore({

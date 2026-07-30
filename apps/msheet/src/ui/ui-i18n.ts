@@ -187,6 +187,7 @@ export type UiMessageKey =
   | "pivotTable.area.rows"
   | "pivotTable.area.values"
   | "pivotTable.addTo"
+  | "pivotTable.addAnotherValue"
   | "pivotTable.addField"
   | "pivotTable.dragField"
   | "pivotTable.dropInArea"
@@ -297,6 +298,7 @@ export type UiMessageKey =
   | "pivotTable.error.minimumMeasure"
   | "pivotTable.error.duplicatePlacement"
   | "pivotTable.error.invalidCaption"
+  | "pivotTable.error.duplicateCaption"
   | "pivotTable.error.invalidNumberFormat"
   | "pivotTable.error.invalidLabelFilter"
   | "pivotTable.error.invalidValueFilter"
@@ -1120,6 +1122,7 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "pivotTable.area.rows": "Rows",
     "pivotTable.area.values": "Values",
     "pivotTable.addTo": "Add to…",
+    "pivotTable.addAnotherValue": "Values (add another)",
     "pivotTable.addField": "Add {{label}} to the PivotTable",
     "pivotTable.dragField": "Drag {{label}}",
     "pivotTable.dropInArea": "Drop in {{area}}",
@@ -1230,6 +1233,7 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "pivotTable.error.minimumMeasure": "A PivotTable must keep at least one value.",
     "pivotTable.error.duplicatePlacement": "That field is already in the selected area.",
     "pivotTable.error.invalidCaption": "Enter a value-field name between 1 and 255 characters.",
+    "pivotTable.error.duplicateCaption": "Use a unique value-field name.",
     "pivotTable.error.invalidNumberFormat": "Enter a number-format pattern no longer than 255 characters.",
     "pivotTable.error.invalidLabelFilter": "Enter label-filter text between 1 and 255 characters.",
     "pivotTable.error.invalidValueFilter": "Enter valid numeric filter values. For ranges, the minimum cannot exceed the maximum.",
@@ -2050,6 +2054,7 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "pivotTable.area.rows": "Lignes",
     "pivotTable.area.values": "Valeurs",
     "pivotTable.addTo": "Ajouter à…",
+    "pivotTable.addAnotherValue": "Valeurs (ajouter une autre)",
     "pivotTable.addField": "Ajouter {{label}} au tableau croisé dynamique",
     "pivotTable.dragField": "Faire glisser {{label}}",
     "pivotTable.dropInArea": "Déposer dans {{area}}",
@@ -2160,6 +2165,7 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "pivotTable.error.minimumMeasure": "Un tableau croisé dynamique doit conserver au moins une valeur.",
     "pivotTable.error.duplicatePlacement": "Ce champ se trouve déjà dans la zone sélectionnée.",
     "pivotTable.error.invalidCaption": "Saisissez un nom de champ de valeurs comprenant entre 1 et 255 caractères.",
+    "pivotTable.error.duplicateCaption": "Utilisez un nom de champ de valeurs unique.",
     "pivotTable.error.invalidNumberFormat": "Saisissez un format numérique ne dépassant pas 255 caractères.",
     "pivotTable.error.invalidLabelFilter": "Saisissez un texte de filtre d’étiquette comprenant entre 1 et 255 caractères.",
     "pivotTable.error.invalidValueFilter": "Saisissez des valeurs numériques valides. Pour une plage, le minimum ne peut pas dépasser le maximum.",
