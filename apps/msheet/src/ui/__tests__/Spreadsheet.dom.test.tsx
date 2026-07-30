@@ -2371,6 +2371,12 @@ describe("Spreadsheet DOM interactions", () => {
     expect(within(showValuesAs).getByRole("option", {
       name: "% of Column Total",
     })).toBeTruthy();
+    expect(within(showValuesAs).getByRole("option", {
+      name: "% of Parent Row Total",
+    })).toBeTruthy();
+    expect(within(showValuesAs).getByRole("option", {
+      name: "% of Parent Column Total",
+    })).toBeTruthy();
     await user.selectOptions(showValuesAs, "percentOfRowTotal");
     expect(
       within(settings).getByTestId(
@@ -2383,10 +2389,10 @@ describe("Spreadsheet DOM interactions", () => {
         "pivot-table-measure-display-format-button",
       ).textContent,
     ).toContain("Percent");
-    await user.selectOptions(showValuesAs, "percentOfColumnTotal");
+    await user.selectOptions(showValuesAs, "percentOfParentRowTotal");
 
     await user.clear(customName);
-    await user.type(customName, "% of Column Total");
+    await user.type(customName, "% of Parent Row Total");
     await user.click(
       within(settings).getByTestId("pivot-table-measure-caption-submit"),
     );
@@ -2397,16 +2403,18 @@ describe("Spreadsheet DOM interactions", () => {
         ),
       ).toBeNull();
       expect(within(fieldList).getByText("Sum of Sales")).toBeTruthy();
-      expect(within(fieldList).getByText("% of Column Total")).toBeTruthy();
+      expect(
+        within(fieldList).getByText("% of Parent Row Total"),
+      ).toBeTruthy();
       expect(
         getSpreadsheetRuntime()
           .engine.getPivotTable(pivotTableId)
           ?.definition.measures[2],
       ).toMatchObject({
         id: "pivot-source-1:measure:3",
-        caption: "% of Column Total",
+        caption: "% of Parent Row Total",
         displayFormat: DISPLAY_FORMAT_PERCENT_VALUE,
-        showValuesAs: "percentOfColumnTotal",
+        showValuesAs: "percentOfParentRowTotal",
       });
       expect(
         unwrapCellValue(

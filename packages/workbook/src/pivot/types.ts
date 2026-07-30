@@ -44,7 +44,9 @@ export type PivotAggregation =
 export type PivotPercentageShowValuesAs =
   | "percentOfGrandTotal"
   | "percentOfRowTotal"
-  | "percentOfColumnTotal";
+  | "percentOfColumnTotal"
+  | "percentOfParentRowTotal"
+  | "percentOfParentColumnTotal";
 
 export type PivotShowValuesAs =
   | "normal"
@@ -59,7 +61,9 @@ export function isPivotShowValuesAs(
   return value === "normal"
     || value === "percentOfGrandTotal"
     || value === "percentOfRowTotal"
-    || value === "percentOfColumnTotal";
+    || value === "percentOfColumnTotal"
+    || value === "percentOfParentRowTotal"
+    || value === "percentOfParentColumnTotal";
 }
 
 export function isPivotPercentageShowValuesAs(
@@ -67,7 +71,9 @@ export function isPivotPercentageShowValuesAs(
 ): value is PivotPercentageShowValuesAs {
   return value === "percentOfGrandTotal"
     || value === "percentOfRowTotal"
-    || value === "percentOfColumnTotal";
+    || value === "percentOfColumnTotal"
+    || value === "percentOfParentRowTotal"
+    || value === "percentOfParentColumnTotal";
 }
 
 export type PivotDateGroupingLevel =

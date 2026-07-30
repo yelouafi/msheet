@@ -88,6 +88,43 @@ async function setSelectValueByTestId(
   })()`);
 }
 
+async function configurePivotValueField(
+  view: Bun.WebView,
+  currentCaption: string,
+  caption: string,
+  showValuesAs: string,
+): Promise<void> {
+  await clickButtonByLabel(
+    view,
+    `Value Field Settings for ${currentCaption}`,
+  );
+  await waitForExpression(
+    view,
+    `String(!!document.querySelector(
+      '[data-testid="pivot-table-value-field-settings-dialog"]',
+    ))`,
+    "true",
+  );
+  await setTextInputByTestId(
+    view,
+    "pivot-table-measure-caption-input",
+    caption,
+  );
+  await setSelectValueByTestId(
+    view,
+    "pivot-table-show-values-as",
+    showValuesAs,
+  );
+  await view.click('[data-testid="pivot-table-measure-caption-submit"]');
+  await waitForExpression(
+    view,
+    `String(!!document.querySelector(
+      '[data-testid="pivot-table-value-field-settings-dialog"]',
+    ))`,
+    "false",
+  );
+}
+
 async function pointerDragPivotField(
   view: Bun.WebView,
   sourceTestId: string,
@@ -3281,6 +3318,8 @@ test("shows PivotTable values as percent of row and column totals", async () => 
           "% of Grand Total",
           "% of Row Total",
           "% of Column Total",
+          "% of Parent Row Total",
+          "% of Parent Column Total",
         ].join("|"),
       }),
     );
@@ -3292,6 +3331,352 @@ test("shows PivotTable values as percent of row and column totals", async () => 
     );
     throw new Error(
       `Bun WebView PivotTable row/column percentage test failed. Screenshot: ${screenshotPath}\n${
+        error instanceof Error ? error.message : String(error)
+      }`,
+    );
+  }
+}, 30_000);
+
+test("shows PivotTable values as percent of parent row and column totals", async () => {
+  await ensureWebviewTmpDir();
+
+  await using view = new Bun.WebView({
+    width: 1440,
+    height: 900,
+    dataStore: "ephemeral",
+  });
+
+  try {
+    await navigateEnglishSpreadsheet(view);
+    await waitForGridLayoutReady(view);
+
+    const rows = [
+      ["Region", "City", "Year", "Quarter", "Sales"],
+      ["East", "Boston", "FY25", "Q1", "10"],
+      ["East", "Boston", "FY25", "Q2", "30"],
+      ["East", "Boston", "FY26", "Q1", "10"],
+      ["East", "Cambridge", "FY25", "Q1", "10"],
+      ["West", "Miami", "FY25", "Q1", "40"],
+    ];
+    for (let row = 0; row < rows.length; row += 1) {
+      for (let col = 0; col < rows[row]!.length; col += 1) {
+        await setCellInputFromStore(view, row, col, rows[row]![col]!);
+      }
+    }
+    await setSelection(view, 0, 0, 5, 4);
+    await clickButtonByLabel(view, "Insert PivotTable");
+    await waitForExpression(
+      view,
+      `String(!!document.querySelector(
+        '[role="dialog"][aria-label="Create PivotTable"]',
+      ))`,
+      "true",
+    );
+    await view.click('[data-testid="create-pivot-table-submit"]');
+    await waitForExpression(
+      view,
+      `String(!!document.querySelector(
+        '[data-testid="pivot-table-field-list"]',
+      ))`,
+      "true",
+    );
+
+    await pointerDragPivotField(
+      view,
+      "pivot-drag-item-pivot-source-1:field:3",
+      "columns",
+      0,
+    );
+    await waitForExpression(
+      view,
+      `(async () => {
+        const binding = await import(
+          '/src/store/spreadsheet-session-runtime-binding.ts'
+        );
+        const model = binding.getSpreadsheetSessionRuntimeBinding()
+          .session.pivotTables.getFieldListReadModel();
+        return JSON.stringify({
+          busy: model?.isComputing ?? null,
+          rows: model?.areas.rows.map((item) => item.label) ?? [],
+          columns: model?.areas.columns.map((item) => item.label) ?? [],
+        });
+      })()`,
+      JSON.stringify({
+        busy: false,
+        rows: ["Region", "City", "Quarter"],
+        columns: ["Year"],
+      }),
+    );
+    await pointerDragPivotField(
+      view,
+      "pivot-drag-item-pivot-source-1:field:4",
+      "columns",
+      1,
+    );
+    await waitForExpression(
+      view,
+      `(async () => {
+        const binding = await import(
+          '/src/store/spreadsheet-session-runtime-binding.ts'
+        );
+        const model = binding.getSpreadsheetSessionRuntimeBinding()
+          .session.pivotTables.getFieldListReadModel();
+        return JSON.stringify({
+          busy: model?.isComputing ?? null,
+          rows: model?.areas.rows.map((item) => item.label) ?? [],
+          columns: model?.areas.columns.map((item) => item.label) ?? [],
+          values: model?.areas.values.map((item) => item.label) ?? [],
+        });
+      })()`,
+      JSON.stringify({
+        busy: false,
+        rows: ["Region", "City"],
+        columns: ["Year", "Quarter"],
+        values: ["Sum of Sales"],
+      }),
+    );
+
+    await setSelectValueByTestId(
+      view,
+      "pivot-add-pivot-source-1:field:5",
+      "values",
+    );
+    await waitForExpression(
+      view,
+      `(async () => {
+        const binding = await import(
+          '/src/store/spreadsheet-session-runtime-binding.ts'
+        );
+        const model = binding.getSpreadsheetSessionRuntimeBinding()
+          .session.pivotTables.getFieldListReadModel();
+        return JSON.stringify({
+          busy: model?.isComputing ?? null,
+          values: model?.areas.values.map((item) => item.label) ?? [],
+        });
+      })()`,
+      JSON.stringify({
+        busy: false,
+        values: ["Sum of Sales", "Sum of Sales2"],
+      }),
+    );
+    await setSelectValueByTestId(
+      view,
+      "pivot-add-pivot-source-1:field:5",
+      "values",
+    );
+    await waitForExpression(
+      view,
+      `(async () => {
+        const binding = await import(
+          '/src/store/spreadsheet-session-runtime-binding.ts'
+        );
+        const model = binding.getSpreadsheetSessionRuntimeBinding()
+          .session.pivotTables.getFieldListReadModel();
+        return JSON.stringify({
+          busy: model?.isComputing ?? null,
+          values: model?.areas.values.map((item) => item.label) ?? [],
+        });
+      })()`,
+      JSON.stringify({
+        busy: false,
+        values: ["Sum of Sales", "Sum of Sales2", "Sum of Sales3"],
+      }),
+    );
+
+    await configurePivotValueField(
+      view,
+      "Sum of Sales2",
+      "% of Parent Row Total",
+      "percentOfParentRowTotal",
+    );
+    await configurePivotValueField(
+      view,
+      "Sum of Sales3",
+      "% of Parent Column Total",
+      "percentOfParentColumnTotal",
+    );
+
+    await waitForExpression(
+      view,
+      `(async () => {
+        const runtime = await import('/src/store/spreadsheet-runtime.ts');
+        const binding = await import(
+          '/src/store/spreadsheet-session-runtime-binding.ts'
+        );
+        const engine = runtime.getSpreadsheetRuntime().engine;
+        const pivotTable = Object.values(engine.getPivotTables())[0];
+        const result = pivotTable
+          ? engine.getPivotTableResultState(pivotTable.id)?.result
+          : null;
+        const plain = (value) => value && typeof value === 'object'
+          && 'value' in value
+          ? Number(value.value)
+          : value ?? null;
+        const rounded = (value) => {
+          const number = plain(value);
+          return typeof number === 'number'
+            ? Math.round(number * 1_000_000) / 1_000_000
+            : number;
+        };
+        const hasCoordinates = (cell, measureId, row, column) => (
+          cell.coordinates.measureId === measureId
+          && JSON.stringify(
+            cell.coordinates.row.map((member) => member.value),
+          ) === JSON.stringify(row)
+          && JSON.stringify(
+            cell.coordinates.column.map((member) => member.value),
+          ) === JSON.stringify(column)
+        );
+        const findValue = (measureId, row, column, role) => {
+          const cell = result?.cells.find((candidate) => (
+            hasCoordinates(candidate, measureId, row, column)
+            && (!role || candidate.role === role)
+          ));
+          return rounded(cell?.value ?? null);
+        };
+        const findGroupValue = (measureId, row, column) => {
+          const cell = result?.groupCells.find((candidate) => (
+            hasCoordinates(candidate, measureId, row, column)
+          ));
+          return rounded(cell?.value ?? null);
+        };
+        const model = binding.getSpreadsheetSessionRuntimeBinding()
+          .session.pivotTables.getFieldListReadModel();
+        return JSON.stringify({
+          busy: model?.isComputing ?? null,
+          definition: pivotTable
+            ? {
+                rows: pivotTable.definition.rowFieldIds,
+                columns: pivotTable.definition.columnFieldIds,
+                measures: pivotTable.definition.measures,
+              }
+            : null,
+          rawBostonQ1: findValue(
+            'pivot-source-1:measure:1',
+            ['East', 'Boston'],
+            ['FY25', 'Q1'],
+          ),
+          parentRowBostonQ1: findValue(
+            'pivot-source-1:measure:2',
+            ['East', 'Boston'],
+            ['FY25', 'Q1'],
+          ),
+          parentColumnBostonQ1: findValue(
+            'pivot-source-1:measure:3',
+            ['East', 'Boston'],
+            ['FY25', 'Q1'],
+          ),
+          parentRowBostonGrand: findValue(
+            'pivot-source-1:measure:2',
+            ['East', 'Boston'],
+            [],
+            'rowGrandTotal',
+          ),
+          parentColumnQ1Grand: findValue(
+            'pivot-source-1:measure:3',
+            [],
+            ['FY25', 'Q1'],
+            'columnGrandTotal',
+          ),
+          parentRowEastFy25Group: findGroupValue(
+            'pivot-source-1:measure:2',
+            ['East'],
+            ['FY25'],
+          ),
+          parentColumnEastFy25Group: findGroupValue(
+            'pivot-source-1:measure:3',
+            ['East'],
+            ['FY25'],
+          ),
+        });
+      })()`,
+      JSON.stringify({
+        busy: false,
+        definition: {
+          rows: [
+            "pivot-source-1:field:1",
+            "pivot-source-1:field:2",
+          ],
+          columns: [
+            "pivot-source-1:field:3",
+            "pivot-source-1:field:4",
+          ],
+          measures: [
+            {
+              id: "pivot-source-1:measure:1",
+              sourceFieldId: "pivot-source-1:field:5",
+              caption: "Sum of Sales",
+              summarizeBy: "sum",
+            },
+            {
+              id: "pivot-source-1:measure:2",
+              sourceFieldId: "pivot-source-1:field:5",
+              caption: "% of Parent Row Total",
+              summarizeBy: "sum",
+              displayFormat: "0.00%",
+              showValuesAs: "percentOfParentRowTotal",
+            },
+            {
+              id: "pivot-source-1:measure:3",
+              sourceFieldId: "pivot-source-1:field:5",
+              caption: "% of Parent Column Total",
+              summarizeBy: "sum",
+              displayFormat: "0.00%",
+              showValuesAs: "percentOfParentColumnTotal",
+            },
+          ],
+        },
+        rawBostonQ1: 10,
+        parentRowBostonQ1: 0.5,
+        parentColumnBostonQ1: 0.25,
+        parentRowBostonGrand: 0.833333,
+        parentColumnQ1Grand: 0.666667,
+        parentRowEastFy25Group: 0.555556,
+        parentColumnEastFy25Group: 0.833333,
+      }),
+    );
+
+    await clickButtonByLabel(
+      view,
+      "Value Field Settings for % of Parent Row Total",
+    );
+    await waitForExpression(
+      view,
+      `(() => {
+        const selector = document.querySelector(
+          '[data-testid="pivot-table-show-values-as"]',
+        );
+        return JSON.stringify({
+          value: selector instanceof HTMLSelectElement
+            ? selector.value
+            : null,
+          options: selector instanceof HTMLSelectElement
+            ? Array.from(selector.options)
+                .map((option) => option.text)
+                .join('|')
+            : null,
+        });
+      })()`,
+      JSON.stringify({
+        value: "percentOfParentRowTotal",
+        options: [
+          "No calculation",
+          "% of Grand Total",
+          "% of Row Total",
+          "% of Column Total",
+          "% of Parent Row Total",
+          "% of Parent Column Total",
+        ].join("|"),
+      }),
+    );
+    await captureFailure(view, "pivot-percent-parent-row-column-totals");
+  } catch (error) {
+    const screenshotPath = await captureFailure(
+      view,
+      "webview-pivot-percent-parent-row-column-totals-failure",
+    );
+    throw new Error(
+      `Bun WebView PivotTable parent percentage test failed. Screenshot: ${screenshotPath}\n${
         error instanceof Error ? error.message : String(error)
       }`,
     );

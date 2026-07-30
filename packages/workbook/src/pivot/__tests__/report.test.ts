@@ -1334,9 +1334,9 @@ describe("durable PivotTable lifecycle", () => {
           {
             id: "sales-copy",
             sourceFieldId: salesFieldId,
-            caption: "% of Column Total",
+            caption: "% of Parent Row Total",
             summarizeBy: "sum",
-            showValuesAs: "percentOfColumnTotal",
+            showValuesAs: "percentOfParentRowTotal",
           },
         ],
       },
@@ -1355,14 +1355,14 @@ describe("durable PivotTable lifecycle", () => {
         {
           id: "sales-copy",
           sourceFieldId: salesFieldId,
-          caption: "% of Column Total",
+          caption: "% of Parent Row Total",
           summarizeBy: "sum",
-          showValuesAs: "percentOfColumnTotal",
+          showValuesAs: "percentOfParentRowTotal",
         },
       ]);
     expect(restored.getCellData(sheetId, 5, 1)?.value).toBe("Sum of Sales");
     expect(restored.getCellData(sheetId, 5, 2)?.value).toBe(
-      "% of Column Total",
+      "% of Parent Row Total",
     );
     expect(numericValue(restored.getCellData(sheetId, 6, 1)?.value)).toBe(10);
     expect(numericValue(restored.getCellData(sheetId, 6, 2)?.value))

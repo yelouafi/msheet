@@ -53,6 +53,22 @@ const percentOfColumnSalesMeasure = {
   showValuesAs: "percentOfColumnTotal" as const,
 };
 
+const percentOfParentRowSalesMeasure = {
+  id: "sales-percent-parent-row",
+  sourceFieldId: "sales",
+  caption: "% of Parent Row Total",
+  summarizeBy: "sum" as const,
+  showValuesAs: "percentOfParentRowTotal" as const,
+};
+
+const percentOfParentColumnSalesMeasure = {
+  id: "sales-percent-parent-column",
+  sourceFieldId: "sales",
+  caption: "% of Parent Column Total",
+  summarizeBy: "sum" as const,
+  showValuesAs: "percentOfParentColumnTotal" as const,
+};
+
 function numeric(value: number) {
   return numberBackend.fromNumber(value);
 }
@@ -240,7 +256,7 @@ describe("PivotTable Show Values As calculations", () => {
     ]);
   });
 
-  it("resolves nested subtotal and group denominators on both axes", () => {
+  it("resolves nested subtotal, group, and parent denominators", () => {
     const nestedFields: readonly PivotSourceField[] = [
       { id: "region", kind: "text", name: "Region" },
       { id: "city", kind: "text", name: "City" },
@@ -299,6 +315,8 @@ describe("PivotTable Show Values As calculations", () => {
         measures: [
           percentOfRowSalesMeasure,
           percentOfColumnSalesMeasure,
+          percentOfParentRowSalesMeasure,
+          percentOfParentColumnSalesMeasure,
         ],
       },
     });
@@ -329,6 +347,60 @@ describe("PivotTable Show Values As calculations", () => {
       ["FY25"],
       "subtotal",
     ))).toBeCloseTo(5 / 9);
+    expect(approximateValue(findCell(
+      result,
+      "sales-percent-parent-row",
+      ["East", "Boston"],
+      ["FY25", "Q1"],
+    ))).toBeCloseTo(0.5);
+    expect(approximateValue(findCell(
+      result,
+      "sales-percent-parent-column",
+      ["East", "Boston"],
+      ["FY25", "Q1"],
+    ))).toBeCloseTo(0.25);
+    expect(approximateValue(findCell(
+      result,
+      "sales-percent-parent-row",
+      ["East"],
+      ["FY25"],
+      "subtotal",
+    ))).toBeCloseTo(5 / 9);
+    expect(approximateValue(findCell(
+      result,
+      "sales-percent-parent-column",
+      ["East"],
+      ["FY25"],
+      "subtotal",
+    ))).toBeCloseTo(5 / 6);
+    expect(approximateValue(findCell(
+      result,
+      "sales-percent-parent-row",
+      ["East", "Boston"],
+      [],
+      "rowGrandTotal",
+    ))).toBeCloseTo(5 / 6);
+    expect(approximateValue(findCell(
+      result,
+      "sales-percent-parent-column",
+      [],
+      ["FY25", "Q1"],
+      "columnGrandTotal",
+    ))).toBeCloseTo(2 / 3);
+    expect(approximateValue(findCell(
+      result,
+      "sales-percent-parent-row",
+      [],
+      [],
+      "grandTotal",
+    ))).toBe(1);
+    expect(approximateValue(findCell(
+      result,
+      "sales-percent-parent-column",
+      [],
+      [],
+      "grandTotal",
+    ))).toBe(1);
 
     const rowGroup = result.groupCells.find((cell) => (
       cell.coordinates.measureId === "sales-percent-row"
@@ -344,8 +416,24 @@ describe("PivotTable Show Values As calculations", () => {
       && cell.coordinates.column[cell.coordinates.column.length - 1]?.value
         === "FY25"
     ));
+    const parentRowGroup = result.groupCells.find((cell) => (
+      cell.coordinates.measureId === "sales-percent-parent-row"
+      && cell.coordinates.row[cell.coordinates.row.length - 1]?.value
+        === "East"
+      && cell.coordinates.column[cell.coordinates.column.length - 1]?.value
+        === "FY25"
+    ));
+    const parentColumnGroup = result.groupCells.find((cell) => (
+      cell.coordinates.measureId === "sales-percent-parent-column"
+      && cell.coordinates.row[cell.coordinates.row.length - 1]?.value
+        === "East"
+      && cell.coordinates.column[cell.coordinates.column.length - 1]?.value
+        === "FY25"
+    ));
     expect(approximateValue(rowGroup)).toBeCloseTo(5 / 6);
     expect(approximateValue(columnGroup)).toBeCloseTo(5 / 9);
+    expect(approximateValue(parentRowGroup)).toBeCloseTo(5 / 9);
+    expect(approximateValue(parentColumnGroup)).toBeCloseTo(5 / 6);
   });
 
   it("keeps value filters on base aggregates before percentage projection", () => {
@@ -471,6 +559,8 @@ describe("PivotTable Show Values As calculations", () => {
         measures: [
           percentOfRowSalesMeasure,
           percentOfColumnSalesMeasure,
+          percentOfParentRowSalesMeasure,
+          percentOfParentColumnSalesMeasure,
         ],
       },
     });
@@ -495,6 +585,24 @@ describe("PivotTable Show Values As calculations", () => {
       expect(cell?.value).toBeInstanceOf(SpreadsheetError);
       expect((cell?.value as SpreadsheetError).type).toBe(ErrorType.DIV0);
     }
+    const parentRowCell = findCell(
+      result,
+      "sales-percent-parent-row",
+      ["East"],
+      ["A"],
+    );
+    expect(parentRowCell?.value).toBeInstanceOf(SpreadsheetError);
+    expect((parentRowCell?.value as SpreadsheetError).type)
+      .toBe(ErrorType.DIV0);
+    const parentColumnCell = findCell(
+      result,
+      "sales-percent-parent-column",
+      ["East"],
+      ["A"],
+    );
+    expect(parentColumnCell?.value).toBeInstanceOf(SpreadsheetError);
+    expect((parentColumnCell?.value as SpreadsheetError).type)
+      .toBe(ErrorType.DIV0);
     expect(approximateValue(
       findCell(result, "sales-percent-row", ["West"], ["B"]),
     )).toBeCloseTo(1.5);

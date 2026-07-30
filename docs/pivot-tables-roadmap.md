@@ -861,6 +861,14 @@ Implemented in Slice 4D.2 on 2026-07-30:
 - Preserved the existing post-aggregate contract: value and rank filters still use base aggregates, ordinary measures remain untouched, percentage modes default to `0.00%`, and zero row or column denominators produce `#DIV/0!`.
 - Verified side-by-side raw, row-percentage, and column-percentage measures across nested axes, subtotal and group intersections, persistence, Worker-backed commands, undo/redo, DOM presentation, and real-browser output.
 
+Implemented in Slice 4D.3 on 2026-07-30:
+
+- Added Percent of Parent Row Total and Percent of Parent Column Total without introducing Base Field or Base Item configuration.
+- Defined parent denominators semantically by removing the deepest row or column member while retaining the opposite-axis coordinates; top-level members therefore compare with the corresponding grand-total axis.
+- Reused materialized subtotal and hierarchy group cells so parent percentages remain correct for nested axes even when parent subtotals are hidden or groups are collapsed.
+- Preserved percentage formatting, base-value filtering, zero-denominator errors, Worker execution, persistence, and atomic undo/redo through the existing measure-settings path.
+- Added nested row/column, subtotal, group-intersection, top-level fallback, persistence, session, DOM, and real-browser coverage for both parent modes.
+
 Deliverables:
 
 - Date grouping by year, quarter, month, day, and supported combinations.

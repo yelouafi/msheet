@@ -162,6 +162,8 @@ export function PivotTableValueFieldSettingsDialog({
               const nextShowValuesAs = value === "percentOfGrandTotal"
                   || value === "percentOfRowTotal"
                   || value === "percentOfColumnTotal"
+                  || value === "percentOfParentRowTotal"
+                  || value === "percentOfParentColumnTotal"
                 ? value
                 : "normal";
               setShowValuesAs(nextShowValuesAs);
@@ -186,6 +188,12 @@ export function PivotTableValueFieldSettingsDialog({
             </option>
             <option value="percentOfColumnTotal">
               {t("pivotTable.showValuesAs.percentOfColumnTotal")}
+            </option>
+            <option value="percentOfParentRowTotal">
+              {t("pivotTable.showValuesAs.percentOfParentRowTotal")}
+            </option>
+            <option value="percentOfParentColumnTotal">
+              {t("pivotTable.showValuesAs.percentOfParentColumnTotal")}
             </option>
           </select>
         </label>

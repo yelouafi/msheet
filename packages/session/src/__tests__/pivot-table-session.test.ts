@@ -3475,6 +3475,64 @@ describe("PivotTableSessionFacet", () => {
     expect(cellValue(engine, destinationSheetId, 2, 3)).toBeCloseTo(0.6);
     expect(cellValue(engine, destinationSheetId, 3, 3)).toBe(1);
 
+    percentMeasure = session.pivotTables
+      .getFieldListReadModel()!
+      .areas.values.find((item) => item.id === duplicateSales.id)!;
+    expect(session.pivotTables.dispatchFieldCommand({
+      ...percentMeasure.settingsCommand!,
+      caption: "% of Parent Row Total",
+      displayFormat: undefined,
+      showValuesAs: "percentOfParentRowTotal",
+    })).toMatchObject({ ok: true, changed: true });
+    expect(
+      engine.getPivotTable(created.pivotTable.id)?.definition.measures[2],
+    ).toEqual({
+      id: duplicateSales.id,
+      sourceFieldId: salesField.id,
+      caption: "% of Parent Row Total",
+      summarizeBy: "sum",
+      showValuesAs: "percentOfParentRowTotal",
+    });
+    expect(cellValue(engine, destinationSheetId, 1, 3)).toBeCloseTo(0.4);
+    expect(cellValue(engine, destinationSheetId, 2, 3)).toBeCloseTo(0.6);
+
+    percentMeasure = session.pivotTables
+      .getFieldListReadModel()!
+      .areas.values.find((item) => item.id === duplicateSales.id)!;
+    expect(session.pivotTables.dispatchFieldCommand({
+      ...percentMeasure.settingsCommand!,
+      caption: "% of Parent Column Total",
+      displayFormat: undefined,
+      showValuesAs: "percentOfParentColumnTotal",
+    })).toMatchObject({ ok: true, changed: true });
+    expect(
+      engine.getPivotTable(created.pivotTable.id)?.definition.measures[2],
+    ).toEqual({
+      id: duplicateSales.id,
+      sourceFieldId: salesField.id,
+      caption: "% of Parent Column Total",
+      summarizeBy: "sum",
+      showValuesAs: "percentOfParentColumnTotal",
+    });
+    expect(cellValue(engine, destinationSheetId, 1, 3)).toBe(1);
+    expect(cellValue(engine, destinationSheetId, 2, 3)).toBe(1);
+
+    session.undo();
+    expect(
+      engine.getPivotTable(created.pivotTable.id)?.definition.measures[2],
+    ).toMatchObject({
+      caption: "% of Parent Row Total",
+      showValuesAs: "percentOfParentRowTotal",
+    });
+    expect(cellValue(engine, destinationSheetId, 1, 3)).toBeCloseTo(0.4);
+    session.undo();
+    expect(
+      engine.getPivotTable(created.pivotTable.id)?.definition.measures[2],
+    ).toMatchObject({
+      caption: "% of Column Total",
+      showValuesAs: "percentOfColumnTotal",
+    });
+    expect(cellValue(engine, destinationSheetId, 1, 3)).toBeCloseTo(0.4);
     session.undo();
     expect(
       engine.getPivotTable(created.pivotTable.id)?.definition.measures[2],

@@ -107,6 +107,16 @@ function getDenominatorCoordinates(
       return { row: cell.coordinates.row, column: [] };
     case "percentOfColumnTotal":
       return { row: [], column: cell.coordinates.column };
+    case "percentOfParentRowTotal":
+      return {
+        row: cell.coordinates.row.slice(0, -1),
+        column: cell.coordinates.column,
+      };
+    case "percentOfParentColumnTotal":
+      return {
+        row: cell.coordinates.row,
+        column: cell.coordinates.column.slice(0, -1),
+      };
   }
 }
 
