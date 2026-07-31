@@ -3,11 +3,13 @@ import {
 } from "react";
 import type {
   ConditionalFormatRule,
+  ConditionalFormatPivotScope,
   FormulaReferenceEditInput,
   FormulaReferenceEditOutput,
   SelectionRange,
   SpreadsheetReferenceHighlightCommand,
   SpreadsheetReferenceHighlightSource,
+  SpreadsheetConditionalFormatPivotScopeReadModel,
 } from "./spreadsheet-ui-session";
 import {
   getSpreadsheetSessionRuntimeBinding,
@@ -39,6 +41,12 @@ function conditionalFormatRulesIntersectRanges(
   ranges: SelectionRange[],
 ): boolean {
   return getSession().conditionalFormats.rulesIntersectRanges(rules, ranges);
+}
+
+function getConditionalFormatPivotScopeReadModel(
+  scope: ConditionalFormatPivotScope,
+): SpreadsheetConditionalFormatPivotScopeReadModel | null {
+  return getSession().conditionalFormats.getPivotScopeReadModel(scope);
 }
 
 function formatConditionalFormulaReferenceRanges(
@@ -103,6 +111,7 @@ export function useConditionalFormatSessionModel(): ConditionalFormatSessionBrid
       normalizeFormulaInputForUi: normalizeConditionalFormulaInputForUi,
       parseRangeText: parseConditionalFormatRangeText,
       rulesIntersectRanges: conditionalFormatRulesIntersectRanges,
+      getPivotScopeReadModel: getConditionalFormatPivotScopeReadModel,
       createSetReferenceHighlightCommand: createSetConditionalFormatReferenceHighlightCommand,
       clearReferenceHighlightCommand: {
         kind: "clearReferenceHighlightSource",

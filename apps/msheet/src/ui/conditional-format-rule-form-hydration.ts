@@ -46,6 +46,7 @@ export function hydrateConditionalFormatRuleForm({
     fontFamily: regularFormat?.fontFamily,
     fontSize: regularFormat?.fontSize,
     horizontalAlign: regularFormat?.align,
+    pivotScope: rule.scope ? { ...rule.scope } : null,
     stopIfTrue: rule.stopIfTrue === true,
     styleBold: rule.format.bold === true,
     styleItalic: rule.format.italic === true,

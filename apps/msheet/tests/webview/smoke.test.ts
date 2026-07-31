@@ -32,6 +32,18 @@ async function clickButtonByLabel(view: Bun.WebView, label: string): Promise<voi
   })()`);
 }
 
+async function clickButtonByText(view: Bun.WebView, text: string): Promise<void> {
+  await view.evaluate(`(() => {
+    const text = ${JSON.stringify(text)};
+    const button = Array.from(document.querySelectorAll("button"))
+      .find((entry) => entry.textContent?.trim() === text);
+    if (!(button instanceof HTMLButtonElement)) {
+      throw new Error(\`Missing button \${text}\`);
+    }
+    button.click();
+  })()`);
+}
+
 async function setTextInputByTestId(
   view: Bun.WebView,
   testId: string,
@@ -2518,6 +2530,173 @@ test("expands and collapses PivotTable column members in a real browser", async 
     );
     throw new Error(
       `Bun WebView PivotTable column-member collapse test failed. Screenshot: ${screenshotPath}\n${
+        error instanceof Error ? error.message : String(error)
+      }`,
+    );
+  }
+}, 30_000);
+
+test("keeps PivotTable value conditional formats attached to their semantic measure", async () => {
+  await ensureWebviewTmpDir();
+
+  await using view = new Bun.WebView({
+    width: 1440,
+    height: 900,
+    dataStore: "ephemeral",
+  });
+
+  try {
+    await navigateEnglishSpreadsheet(view);
+    await waitForGridLayoutReady(view);
+
+    const rows = [
+      ["Region", "City", "Sales"],
+      ["East", "Boston", "20"],
+      ["East", "Cambridge", "10"],
+      ["West", "Miami", "30"],
+    ];
+    for (let row = 0; row < rows.length; row += 1) {
+      for (let col = 0; col < rows[row]!.length; col += 1) {
+        await setCellInputFromStore(view, row, col, rows[row]![col]!);
+      }
+    }
+    await setSelection(view, 0, 0, 3, 2);
+    await clickButtonByLabel(view, "Insert PivotTable");
+    await waitForExpression(
+      view,
+      `String(!!document.querySelector('[role="dialog"][aria-label="Create PivotTable"]'))`,
+      "true",
+    );
+    await view.click('[data-testid="create-pivot-table-submit"]');
+    await waitForExpression(
+      view,
+      `String(!!document.querySelector('[data-testid="pivot-table-field-list"]'))`,
+      "true",
+    );
+    await setSelectValueByTestId(view, "pivot-report-layout-mode", "compact");
+    await waitForExpression(
+      view,
+      `(async () => {
+        const runtime = await import('/src/store/spreadsheet-runtime.ts');
+        const engine = runtime.getSpreadsheetRuntime().engine;
+        return Object.values(engine.getPivotTables())[0]?.definition.reportLayout ?? null;
+      })()`,
+      "compact",
+    );
+    await clickCell(view, 2, 1);
+    await clickButtonByLabel(view, "Conditional formatting");
+    await waitForExpression(
+      view,
+      `String(!!document.querySelector('[role="complementary"][aria-label="Conditional formatting"]'))`,
+      "true",
+    );
+    await clickButtonByLabel(view, "New rule");
+    await waitForExpression(
+      view,
+      `String(!!document.querySelector('[data-testid="conditional-format-apply-scope"]'))`,
+      "true",
+    );
+    await setSelectValueByTestId(
+      view,
+      "conditional-format-apply-scope",
+      "pivotTableValues",
+    );
+    await waitForExpression(
+      view,
+      `JSON.stringify((() => {
+        const range = document.querySelector('input[aria-label="Apply to range"]');
+        const scope = document.querySelector('[data-testid="conditional-format-apply-scope"]');
+        return {
+          disabled: range instanceof HTMLInputElement ? range.disabled : false,
+          label: scope instanceof HTMLSelectElement
+            ? scope.selectedOptions[0]?.textContent?.trim() ?? ''
+            : '',
+        };
+      })())`,
+      JSON.stringify({
+        disabled: true,
+        label: "All cells showing Sum of Sales values in PivotTable1",
+      }),
+    );
+    await clickButtonByText(view, "Add rule");
+
+    const semanticCoverageExpression = `(async () => {
+      const runtime = await import('/src/store/spreadsheet-runtime.ts');
+      const engine = runtime.getSpreadsheetRuntime().engine;
+      const pivotTable = Object.values(engine.getPivotTables())[0];
+      const state = pivotTable
+        ? engine.getPivotTableResultState(pivotTable.id)
+        : null;
+      const rule = pivotTable
+        ? engine.getSheet(pivotTable.sheetId)?.conditionalFormats?.[0]
+        : null;
+      const semanticCells = (state?.layout?.cells ?? [])
+        .filter((cell) => cell.coordinates?.measureId === rule?.scope?.measureId)
+        .map((cell) => String(state.region.anchor.row + cell.offset.row)
+          + ',' + String(state.region.anchor.col + cell.offset.col))
+        .sort();
+      const coveredCells = (rule?.ranges ?? []).flatMap((range) => {
+        const cells = [];
+        for (let row = range.start.row; row <= range.end.row; row += 1) {
+          for (let col = range.start.col; col <= range.end.col; col += 1) {
+            cells.push(String(row) + ',' + String(col));
+          }
+        }
+        return cells;
+      }).sort();
+      return JSON.stringify({
+        layout: pivotTable?.definition.reportLayout ?? null,
+        scope: rule?.scope ?? null,
+        coverageMatches: JSON.stringify(coveredCells) === JSON.stringify(semanticCells),
+      });
+    })()`;
+    await waitForExpression(
+      view,
+      semanticCoverageExpression,
+      JSON.stringify({
+        layout: "compact",
+        scope: {
+          kind: "pivotTableValues",
+          pivotTableId: "pivot-table-1",
+          measureId: "pivot-source-1:measure:1",
+        },
+        coverageMatches: true,
+      }),
+    );
+
+    await view.evaluate(`(async () => {
+      const binding = await import('/src/store/spreadsheet-session-runtime-binding.ts');
+      const pivotTables = binding.getSpreadsheetSessionRuntimeBinding().session.pivotTables;
+      const model = pivotTables.getFieldListReadModel();
+      if (!model) throw new Error('Missing PivotTable field-list read model');
+      const result = pivotTables.dispatchCommand({
+        kind: 'setPivotTableReportLayout',
+        pivotTableId: model.pivotTableId,
+        layout: 'tabular',
+      });
+      if (!result.ok) throw new Error('Failed to switch PivotTable layout');
+    })()`);
+    await waitForExpression(
+      view,
+      semanticCoverageExpression,
+      JSON.stringify({
+        layout: "tabular",
+        scope: {
+          kind: "pivotTableValues",
+          pivotTableId: "pivot-table-1",
+          measureId: "pivot-source-1:measure:1",
+        },
+        coverageMatches: true,
+      }),
+    );
+    await captureFailure(view, "pivot-conditional-format-semantic-scope");
+  } catch (error) {
+    const screenshotPath = await captureFailure(
+      view,
+      "webview-pivot-conditional-format-scope-failure",
+    );
+    throw new Error(
+      `Bun WebView PivotTable conditional-format scope test failed. Screenshot: ${screenshotPath}\n${
         error instanceof Error ? error.message : String(error)
       }`,
     );

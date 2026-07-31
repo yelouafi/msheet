@@ -702,6 +702,9 @@ export type UiMessageKey =
   | "conditionalFormat.rule"
   | "conditionalFormat.ruleFamily"
   | "conditionalFormat.applyToRange"
+  | "conditionalFormat.applyScope"
+  | "conditionalFormat.applyScopeSelection"
+  | "conditionalFormat.applyScopePivotValues"
   | "conditionalFormat.invalidRange"
   | "conditionalFormat.invalidNumberOperand"
   | "conditionalFormat.invalidTextOperand"
@@ -868,6 +871,7 @@ export type UiMessageKey =
   | "conditionalFormat.ruleSummary.thisMonth"
   | "conditionalFormat.ruleSummary.nextMonth"
   | "conditionalFormat.rangeLabel"
+  | "conditionalFormat.pivotScopeRuleLabel"
   | "conditionalFormat.editRuleAction"
   | "conditionalFormat.duplicateRuleAction"
   | "conditionalFormat.deleteRuleAction"
@@ -1677,6 +1681,9 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "conditionalFormat.rule": "Format cells if",
     "conditionalFormat.ruleFamily": "Rule family",
     "conditionalFormat.applyToRange": "Apply to range",
+    "conditionalFormat.applyScope": "Apply rule to",
+    "conditionalFormat.applyScopeSelection": "Selected cells",
+    "conditionalFormat.applyScopePivotValues": "All cells showing {{measure}} values in {{pivot}}",
     "conditionalFormat.invalidRange": "Enter a valid range",
     "conditionalFormat.invalidNumberOperand": "Enter a number or valid formula",
     "conditionalFormat.invalidTextOperand": "Enter text or a valid formula",
@@ -1843,6 +1850,7 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "conditionalFormat.ruleSummary.thisMonth": "This month",
     "conditionalFormat.ruleSummary.nextMonth": "Next month",
     "conditionalFormat.rangeLabel": "Range {{range}}",
+    "conditionalFormat.pivotScopeRuleLabel": "{{pivot}} · all {{measure}} values",
     "conditionalFormat.editRuleAction": "Edit rule {{summary}}",
     "conditionalFormat.duplicateRuleAction": "Duplicate rule {{summary}}",
     "conditionalFormat.deleteRuleAction": "Delete rule {{summary}}",
@@ -2649,6 +2657,9 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "conditionalFormat.rule": "Mettre en forme les cellules si",
     "conditionalFormat.ruleFamily": "Famille de regles",
     "conditionalFormat.applyToRange": "Appliquer à la plage",
+    "conditionalFormat.applyScope": "Appliquer la règle à",
+    "conditionalFormat.applyScopeSelection": "Cellules sélectionnées",
+    "conditionalFormat.applyScopePivotValues": "Toutes les cellules affichant les valeurs {{measure}} dans {{pivot}}",
     "conditionalFormat.invalidRange": "Saisissez une plage valide",
     "conditionalFormat.invalidNumberOperand": "Saisissez un nombre ou une formule valide",
     "conditionalFormat.invalidTextOperand": "Saisissez du texte ou une formule valide",
@@ -2815,6 +2826,7 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "conditionalFormat.ruleSummary.thisMonth": "Ce mois-ci",
     "conditionalFormat.ruleSummary.nextMonth": "Le mois prochain",
     "conditionalFormat.rangeLabel": "Plage {{range}}",
+    "conditionalFormat.pivotScopeRuleLabel": "{{pivot}} · toutes les valeurs {{measure}}",
     "conditionalFormat.editRuleAction": "Modifier la règle {{summary}}",
     "conditionalFormat.duplicateRuleAction": "Dupliquer la règle {{summary}}",
     "conditionalFormat.deleteRuleAction": "Supprimer la règle {{summary}}",

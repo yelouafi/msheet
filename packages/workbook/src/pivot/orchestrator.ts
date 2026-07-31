@@ -4,6 +4,11 @@ import {
   type RectBounds,
 } from "@msheet/core/bounds";
 import type { NumericBackend } from "@msheet/core/numeric";
+import type {
+  CellRange,
+  ConditionalFormatPivotScope,
+  ConditionalFormatRule,
+} from "@msheet/core/types";
 import type { SpreadsheetDocumentState } from "../document-state";
 import {
   clonePivotBlockingRegion,
@@ -267,6 +272,11 @@ export class PivotTableOrchestrator {
           region: artifacts.region,
         });
         this.sourceSnapshots.set(pivotTable.id, artifacts.sourceSnapshot);
+        this.synchronizeConditionalFormatScopes(
+          document,
+          pivotTable.id,
+          this.resultStates.get(pivotTable.id),
+        );
         refreshedPivotTables.push(cloneSpreadsheetPivotTable(nextPivotTable));
       }
     }, { reapplyFilters: false });
@@ -366,6 +376,11 @@ export class PivotTableOrchestrator {
       document.pivotTables[pivotTable.id] = cloneSpreadsheetPivotTable(pivotTable);
       this.resultStates.set(pivotTable.id, resultState);
       this.sourceSnapshots.set(pivotTable.id, artifacts.sourceSnapshot);
+      this.synchronizeConditionalFormatScopes(
+        document,
+        pivotTable.id,
+        resultState,
+      );
     }, { reapplyFilters: false });
 
     return {
@@ -717,6 +732,11 @@ export class PivotTableOrchestrator {
     this.host.updateDocument((document) => {
       document.pivotTables[pivotTable.id] = cloneSpreadsheetPivotTable(nextPivotTable);
       this.resultStates.set(pivotTable.id, nextResultState);
+      this.synchronizeConditionalFormatScopes(
+        document,
+        pivotTable.id,
+        nextResultState,
+      );
     }, { reapplyFilters: false });
 
     return {
@@ -749,6 +769,7 @@ export class PivotTableOrchestrator {
       delete document.pivotTables[pivotTable.id];
       this.resultStates.delete(pivotTable.id);
       this.sourceSnapshots.delete(pivotTable.id);
+      this.synchronizeConditionalFormatScopes(document, pivotTable.id);
     }, { reapplyFilters: false });
     return true;
   }
@@ -801,6 +822,34 @@ export class PivotTableOrchestrator {
       };
     }
     return this.getData(match.pivotTableId, query);
+  }
+
+  getConditionalFormatScopeAtCell(
+    sheetId: string,
+    row: number,
+    col: number,
+  ): ConditionalFormatPivotScope | null {
+    const match = this.findGeneratedCell(sheetId, row, col);
+    const measureId = match?.cell.coordinates?.measureId;
+    return match && measureId
+      ? {
+          kind: "pivotTableValues",
+          pivotTableId: match.pivotTableId,
+          measureId,
+        }
+      : null;
+  }
+
+  resolveConditionalFormatScope(
+    sheetId: string,
+    scope: ConditionalFormatPivotScope,
+  ): CellRange[] {
+    const pivotTable = this.document.pivotTables[scope.pivotTableId];
+    if (!pivotTable || pivotTable.sheetId !== sheetId) return [];
+    return createPivotConditionalFormatRanges(
+      this.resultStates.get(pivotTable.id),
+      scope.measureId,
+    );
   }
 
   getDetailsAtCell(
@@ -1006,6 +1055,56 @@ export class PivotTableOrchestrator {
         candidate.artifacts.sourceSnapshot,
       );
     }
+    for (const pivotTable of pivotTables) {
+      this.synchronizeConditionalFormatScopes(
+        this.document,
+        pivotTable.id,
+        this.resultStates.get(pivotTable.id),
+      );
+    }
+  }
+
+  private synchronizeConditionalFormatScopes(
+    document: SpreadsheetDocumentState,
+    pivotTableId: PivotTableId,
+    resultState?: PivotTableResultState,
+  ): void {
+    const pivotTable = document.pivotTables[pivotTableId];
+    const targetSheet = pivotTable
+      ? document.sheets[pivotTable.sheetId]
+      : undefined;
+    const movedRules: ConditionalFormatRule[] = [];
+
+    for (const sheet of Object.values(document.sheets)) {
+      const nextRules: ConditionalFormatRule[] = [];
+      for (const rule of sheet.conditionalFormats ?? []) {
+        if (rule.scope?.pivotTableId !== pivotTableId) {
+          nextRules.push(rule);
+          continue;
+        }
+        if (!targetSheet) continue;
+        const nextRule = {
+          ...rule,
+          ranges: createPivotConditionalFormatRanges(
+            resultState,
+            rule.scope.measureId,
+          ),
+        };
+        if (sheet.id === targetSheet.id) {
+          nextRules.push(nextRule);
+        } else {
+          movedRules.push(nextRule);
+        }
+      }
+      setConditionalFormatRules(sheet, nextRules);
+    }
+
+    if (targetSheet && movedRules.length > 0) {
+      setConditionalFormatRules(targetSheet, [
+        ...(targetSheet.conditionalFormats ?? []),
+        ...movedRules,
+      ]);
+    }
   }
 
   private get document(): SpreadsheetDocumentState {
@@ -1097,6 +1196,11 @@ export class PivotTableOrchestrator {
       document.pivotTables[pivotTable.id] = cloneSpreadsheetPivotTable(nextPivotTable);
       this.resultStates.set(pivotTable.id, resultState);
       this.sourceSnapshots.set(pivotTable.id, artifacts.sourceSnapshot);
+      this.synchronizeConditionalFormatScopes(
+        document,
+        pivotTable.id,
+        resultState,
+      );
     }, { reapplyFilters: false });
 
     return {
@@ -1564,6 +1668,62 @@ function createPivotTableSourceSnapshot(
     )),
     sourceRows: [...source.sourceRows],
   };
+}
+
+function createPivotConditionalFormatRanges(
+  state: PivotTableResultState | undefined,
+  measureId: string,
+): CellRange[] {
+  if (!state?.layout || !state.region) return [];
+  const rowsByColumn = new Map<number, number[]>();
+  for (const cell of state.layout.cells) {
+    if (cell.coordinates?.measureId !== measureId) continue;
+    const row = state.region.anchor.row + cell.offset.row;
+    const col = state.region.anchor.col + cell.offset.col;
+    const rows = rowsByColumn.get(col) ?? [];
+    rows.push(row);
+    rowsByColumn.set(col, rows);
+  }
+
+  const ranges: CellRange[] = [];
+  for (const [col, unorderedRows] of [...rowsByColumn].sort((a, b) => a[0] - b[0])) {
+    const rows = [...new Set(unorderedRows)].sort((a, b) => a - b);
+    let start = rows[0];
+    let end = rows[0];
+    if (start === undefined || end === undefined) continue;
+    for (let index = 1; index < rows.length; index += 1) {
+      const row = rows[index]!;
+      if (row === end + 1) {
+        end = row;
+        continue;
+      }
+      ranges.push({
+        start: { row: start, col },
+        end: { row: end, col },
+      });
+      start = row;
+      end = row;
+    }
+    ranges.push({
+      start: { row: start, col },
+      end: { row: end, col },
+    });
+  }
+  return ranges;
+}
+
+function setConditionalFormatRules(
+  sheet: SpreadsheetDocumentState["sheets"][string],
+  rules: readonly ConditionalFormatRule[],
+): void {
+  if (rules.length === 0) {
+    delete sheet.conditionalFormats;
+    return;
+  }
+  sheet.conditionalFormats = rules.map((rule, priority) => ({
+    ...rule,
+    priority,
+  }));
 }
 
 function haveSamePivotSourceDependencies(

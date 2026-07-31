@@ -3,6 +3,7 @@ import type {
   CellFormat,
   CellRange,
   ConditionalFormatCondition,
+  ConditionalFormatPivotScope,
   ConditionalFormatRule,
   SelectionRange,
 } from "@msheet/core/types";
@@ -42,6 +43,7 @@ export type SpreadsheetConditionalFormatRuleCommand =
       condition: ConditionalFormatCondition;
       format: Partial<CellFormat>;
       ranges?: SelectionRange[];
+      scope?: ConditionalFormatPivotScope;
       stopIfTrue?: boolean;
     }
   | {
@@ -49,12 +51,14 @@ export type SpreadsheetConditionalFormatRuleCommand =
       condition: ConditionalFormatCondition;
       format: Partial<CellFormat>;
       ranges?: SelectionRange[];
+      scope?: ConditionalFormatPivotScope;
       stopIfTrue?: boolean;
     }
   | {
       kind: "addGreaterThanConditionalFormatRule";
       format: Partial<CellFormat>;
       ranges?: SelectionRange[];
+      scope?: ConditionalFormatPivotScope;
       stopIfTrue?: boolean;
       value: number;
     }
@@ -64,6 +68,7 @@ export type SpreadsheetConditionalFormatRuleCommand =
       format: Partial<CellFormat>;
       ranges?: SelectionRange[];
       ruleId: string;
+      scope?: ConditionalFormatPivotScope;
       stopIfTrue?: boolean;
     }
   | {
@@ -72,6 +77,7 @@ export type SpreadsheetConditionalFormatRuleCommand =
       format: Partial<CellFormat>;
       ranges?: SelectionRange[];
       ruleId: string;
+      scope?: ConditionalFormatPivotScope;
       stopIfTrue?: boolean;
     }
   | {
@@ -79,6 +85,7 @@ export type SpreadsheetConditionalFormatRuleCommand =
       format: Partial<CellFormat>;
       ranges?: SelectionRange[];
       ruleId: string;
+      scope?: ConditionalFormatPivotScope;
       stopIfTrue?: boolean;
       value: number;
     }
@@ -116,7 +123,14 @@ export interface SpreadsheetConditionalFormatPanelViewModel {
   allRules: ConditionalFormatRule[];
   customColors: string[];
   formatSettings: SpreadsheetConditionalFormatPanelFormatSettings;
+  pivotScopeOption: SpreadsheetConditionalFormatPivotScopeReadModel | null;
   rangeSeparator: string;
+}
+
+export interface SpreadsheetConditionalFormatPivotScopeReadModel {
+  measureCaption: string;
+  pivotTableName: string;
+  scope: ConditionalFormatPivotScope;
 }
 
 export interface SpreadsheetConditionalFormatRulesMenuAvailability {
@@ -139,6 +153,7 @@ export interface ConditionalFormatSessionState {
   activeSheetId: string;
   editingCell: CellCoord | null;
   selection: {
+    activeCell: CellCoord;
     ranges: SelectionRange[];
   };
 }
@@ -165,6 +180,9 @@ export interface SpreadsheetConditionalFormatSessionApi {
     ranges: SelectionRange[],
   ): boolean;
   getPanelViewModel(): SpreadsheetConditionalFormatPanelViewModel;
+  getPivotScopeReadModel(
+    scope: ConditionalFormatPivotScope,
+  ): SpreadsheetConditionalFormatPivotScopeReadModel | null;
   getRulesMenuAvailability(
     ranges?: SelectionRange[],
   ): SpreadsheetConditionalFormatRulesMenuAvailability;
@@ -188,18 +206,21 @@ export interface SpreadsheetConditionalFormatSessionApi {
     format: Partial<CellFormat>,
     ranges?: SelectionRange[],
     stopIfTrue?: boolean,
+    scope?: ConditionalFormatPivotScope,
   ): boolean;
   addCellValueRule(
     condition: ConditionalFormatCondition,
     format: Partial<CellFormat>,
     ranges?: SelectionRange[],
     stopIfTrue?: boolean,
+    scope?: ConditionalFormatPivotScope,
   ): boolean;
   addGreaterThanRule(
     value: number,
     format: Partial<CellFormat>,
     ranges?: SelectionRange[],
     stopIfTrue?: boolean,
+    scope?: ConditionalFormatPivotScope,
   ): boolean;
   updateRule(
     ruleId: string,
@@ -207,6 +228,7 @@ export interface SpreadsheetConditionalFormatSessionApi {
     format: Partial<CellFormat>,
     ranges?: SelectionRange[],
     stopIfTrue?: boolean,
+    scope?: ConditionalFormatPivotScope,
   ): boolean;
   updateCellValueRule(
     ruleId: string,
@@ -214,6 +236,7 @@ export interface SpreadsheetConditionalFormatSessionApi {
     format: Partial<CellFormat>,
     ranges?: SelectionRange[],
     stopIfTrue?: boolean,
+    scope?: ConditionalFormatPivotScope,
   ): boolean;
   updateGreaterThanRule(
     ruleId: string,
@@ -221,6 +244,7 @@ export interface SpreadsheetConditionalFormatSessionApi {
     format: Partial<CellFormat>,
     ranges?: SelectionRange[],
     stopIfTrue?: boolean,
+    scope?: ConditionalFormatPivotScope,
   ): boolean;
   duplicateRule(ruleId: string): boolean;
   deleteRule(ruleId: string): boolean;
@@ -264,7 +288,22 @@ export class ConditionalFormatSessionFacet implements SpreadsheetConditionalForm
       allRules: this.getActiveRules(),
       customColors: this.context.engine.getCustomColors(),
       formatSettings: this.context.getFormatSettings(),
+      pivotScopeOption: this.getPivotScopeOptionForActiveCell(),
       rangeSeparator: this.context.getFormulaArgumentSeparator(),
+    };
+  }
+
+  getPivotScopeReadModel(
+    scope: ConditionalFormatPivotScope,
+  ): SpreadsheetConditionalFormatPivotScopeReadModel | null {
+    const pivotTable = this.context.engine.getPivotTable(scope.pivotTableId);
+    if (!pivotTable) return null;
+    const measure = pivotTable.definition.measures.find(({ id }) => id === scope.measureId);
+    if (!measure) return null;
+    return {
+      measureCaption: measure.caption,
+      pivotTableName: pivotTable.name,
+      scope: { ...scope },
     };
   }
 
@@ -359,6 +398,7 @@ export class ConditionalFormatSessionFacet implements SpreadsheetConditionalForm
     format: Partial<CellFormat>,
     ranges: SelectionRange[] = this.context.getState().selection.ranges,
     stopIfTrue = false,
+    scope?: ConditionalFormatPivotScope,
   ): boolean {
     const state = this.context.getState();
     if (state.editingCell) return false;
@@ -376,12 +416,13 @@ export class ConditionalFormatSessionFacet implements SpreadsheetConditionalForm
       ranges,
       this.context.engine.getState().config,
     );
-    if (normalizedRanges.length === 0) return false;
+    if (normalizedRanges.length === 0 && !scope) return false;
 
     let added = false;
     this.context.withDocumentHistory(() => {
       added = this.context.engine.addConditionalFormatRule(state.activeSheetId, {
         ranges: normalizedRanges,
+        ...(scope ? { scope } : {}),
         ...(stopIfTrue ? { stopIfTrue: true } : {}),
         condition,
         format: normalizedFormat,
@@ -395,9 +436,10 @@ export class ConditionalFormatSessionFacet implements SpreadsheetConditionalForm
     format: Partial<CellFormat>,
     ranges: SelectionRange[] = this.context.getState().selection.ranges,
     stopIfTrue = false,
+    scope?: ConditionalFormatPivotScope,
   ): boolean {
     if (condition.type !== "cellValue") return false;
-    return this.addRule(condition, format, ranges, stopIfTrue);
+    return this.addRule(condition, format, ranges, stopIfTrue, scope);
   }
 
   addGreaterThanRule(
@@ -405,6 +447,7 @@ export class ConditionalFormatSessionFacet implements SpreadsheetConditionalForm
     format: Partial<CellFormat>,
     ranges: SelectionRange[] = this.context.getState().selection.ranges,
     stopIfTrue = false,
+    scope?: ConditionalFormatPivotScope,
   ): boolean {
     return this.addCellValueRule(
       {
@@ -415,6 +458,7 @@ export class ConditionalFormatSessionFacet implements SpreadsheetConditionalForm
       format,
       ranges,
       stopIfTrue,
+      scope,
     );
   }
 
@@ -424,6 +468,7 @@ export class ConditionalFormatSessionFacet implements SpreadsheetConditionalForm
     format: Partial<CellFormat>,
     ranges?: SelectionRange[],
     stopIfTrue?: boolean,
+    scope?: ConditionalFormatPivotScope,
   ): boolean {
     const state = this.context.getState();
     if (state.editingCell) return false;
@@ -448,13 +493,14 @@ export class ConditionalFormatSessionFacet implements SpreadsheetConditionalForm
       })),
       this.context.engine.getState().config,
     );
-    if (normalizedRanges.length === 0) return false;
+    if (normalizedRanges.length === 0 && !scope) return false;
 
     const nextStopIfTrue = stopIfTrue ?? (existingRule.stopIfTrue === true);
     let updated = false;
     this.context.withDocumentHistory(() => {
       updated = this.context.engine.updateConditionalFormatRule(state.activeSheetId, ruleId, {
         ranges: normalizedRanges,
+        ...(scope ? { scope } : {}),
         ...(nextStopIfTrue ? { stopIfTrue: true } : {}),
         condition,
         format: normalizedFormat,
@@ -469,6 +515,7 @@ export class ConditionalFormatSessionFacet implements SpreadsheetConditionalForm
     format: Partial<CellFormat>,
     ranges?: SelectionRange[],
     stopIfTrue?: boolean,
+    scope?: ConditionalFormatPivotScope,
   ): boolean {
     if (condition.type !== "cellValue") return false;
 
@@ -477,7 +524,7 @@ export class ConditionalFormatSessionFacet implements SpreadsheetConditionalForm
     const existingRule = sheet?.conditionalFormats?.find((rule) => rule.id === ruleId);
     if (!existingRule || existingRule.condition.type !== "cellValue") return false;
 
-    return this.updateRule(ruleId, condition, format, ranges, stopIfTrue);
+    return this.updateRule(ruleId, condition, format, ranges, stopIfTrue, scope);
   }
 
   updateGreaterThanRule(
@@ -486,6 +533,7 @@ export class ConditionalFormatSessionFacet implements SpreadsheetConditionalForm
     format: Partial<CellFormat>,
     ranges?: SelectionRange[],
     stopIfTrue?: boolean,
+    scope?: ConditionalFormatPivotScope,
   ): boolean {
     return this.updateCellValueRule(
       ruleId,
@@ -497,6 +545,7 @@ export class ConditionalFormatSessionFacet implements SpreadsheetConditionalForm
       format,
       ranges,
       stopIfTrue,
+      scope,
     );
   }
 
@@ -603,6 +652,7 @@ export class ConditionalFormatSessionFacet implements SpreadsheetConditionalForm
           command.format,
           command.ranges,
           command.stopIfTrue,
+          command.scope,
         );
       case "addCellValueConditionalFormatRule":
         return this.addCellValueRule(
@@ -610,6 +660,7 @@ export class ConditionalFormatSessionFacet implements SpreadsheetConditionalForm
           command.format,
           command.ranges,
           command.stopIfTrue,
+          command.scope,
         );
       case "addGreaterThanConditionalFormatRule":
         return this.addGreaterThanRule(
@@ -617,6 +668,7 @@ export class ConditionalFormatSessionFacet implements SpreadsheetConditionalForm
           command.format,
           command.ranges,
           command.stopIfTrue,
+          command.scope,
         );
       case "updateConditionalFormatRule":
         return this.updateRule(
@@ -625,6 +677,7 @@ export class ConditionalFormatSessionFacet implements SpreadsheetConditionalForm
           command.format,
           command.ranges,
           command.stopIfTrue,
+          command.scope,
         );
       case "updateCellValueConditionalFormatRule":
         return this.updateCellValueRule(
@@ -633,6 +686,7 @@ export class ConditionalFormatSessionFacet implements SpreadsheetConditionalForm
           command.format,
           command.ranges,
           command.stopIfTrue,
+          command.scope,
         );
       case "updateGreaterThanConditionalFormatRule":
         return this.updateGreaterThanRule(
@@ -641,6 +695,7 @@ export class ConditionalFormatSessionFacet implements SpreadsheetConditionalForm
           command.format,
           command.ranges,
           command.stopIfTrue,
+          command.scope,
         );
       case "duplicateConditionalFormatRule":
         return this.duplicateRule(command.ruleId);
@@ -671,5 +726,15 @@ export class ConditionalFormatSessionFacet implements SpreadsheetConditionalForm
       decimalSeparator: settings.decimalSeparator,
       functionRegistry: this.context.engine.getFormulaFunctionRegistry(),
     };
+  }
+
+  private getPivotScopeOptionForActiveCell(): SpreadsheetConditionalFormatPivotScopeReadModel | null {
+    const state = this.context.getState();
+    const scope = this.context.engine.getConditionalFormatPivotScopeAtCell(
+      state.activeSheetId,
+      state.selection.activeCell.row,
+      state.selection.activeCell.col,
+    );
+    return scope ? this.getPivotScopeReadModel(scope) : null;
   }
 }

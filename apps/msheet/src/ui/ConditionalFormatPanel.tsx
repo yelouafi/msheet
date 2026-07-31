@@ -24,6 +24,7 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
     allRules,
     customColors,
     formatSettings,
+    pivotScopeOption,
     rangeSeparator,
   } = panelModel.viewModel;
   const {
@@ -40,6 +41,7 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
     allRules,
     conditionalFormatSession,
     getCurrentSelectionRangeText: selectionStore.getCurrentSelectionRangeText,
+    pivotScopeOption,
     rangeSeparator,
   });
   const formFields = ruleForm.formFields;
@@ -147,7 +149,20 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
           rulesMenuOpen={rulesMenuOpen}
           rulesMenuAvailability={rulesMenuAvailability}
           rulesMenuRef={rulesMenuRef}
-          formatRuleRanges={(rule) => conditionalFormatSession.formatRanges(rule.ranges, rangeSeparator)}
+          formatRuleTarget={(rule) => {
+            if (rule.scope) {
+              const scopeModel = conditionalFormatSession.getPivotScopeReadModel(rule.scope);
+              if (scopeModel) {
+                return t("conditionalFormat.pivotScopeRuleLabel", {
+                  measure: scopeModel.measureCaption,
+                  pivot: scopeModel.pivotTableName,
+                });
+              }
+            }
+            return t("conditionalFormat.rangeLabel", {
+              range: conditionalFormatSession.formatRanges(rule.ranges, rangeSeparator),
+            });
+          }}
           getRuleSummary={getRuleSummary}
           onNewRule={ruleEditor.openNewForm}
           onToggleRulesMenu={toggleRulesMenu}
@@ -186,6 +201,7 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
             derived={formFields.derived}
             formatSettings={formatSettings}
             referenceEditing={referenceEditing}
+            pivotScopeOption={ruleForm.pivotScopeOption}
             ruleOptions={formRuleOptions}
             validation={formFields.validation}
             values={formValues}

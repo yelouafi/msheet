@@ -365,4 +365,38 @@ describe("conditional formatting evaluator", () => {
       ["later", 1, "#aabbcc", "#aabbcc"],
     ]);
   });
+
+  it("accepts empty materialized ranges only for a valid PivotTable value scope", () => {
+    const scoped = normalizeConditionalFormatRule({
+      id: "pivot-values",
+      ranges: [],
+      scope: {
+        kind: "pivotTableValues",
+        pivotTableId: " pivot-1 ",
+        measureId: " sales ",
+      },
+      condition: { type: "cellValue", operator: "greaterThan", value: 100 },
+      format: { bgColor: "#ffffff" },
+    }, 0, { functionRegistry });
+
+    expect(scoped).toMatchObject({
+      ranges: [],
+      scope: {
+        kind: "pivotTableValues",
+        pivotTableId: "pivot-1",
+        measureId: "sales",
+      },
+    });
+    expect(normalizeConditionalFormatRule({
+      id: "invalid-pivot-values",
+      ranges: [],
+      scope: {
+        kind: "pivotTableValues",
+        pivotTableId: "pivot-1",
+        measureId: " ",
+      },
+      condition: { type: "cellValue", operator: "greaterThan", value: 100 },
+      format: { bgColor: "#ffffff" },
+    }, 0, { functionRegistry })).toBeNull();
+  });
 });

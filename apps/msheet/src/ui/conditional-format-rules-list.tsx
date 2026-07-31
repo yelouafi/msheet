@@ -17,7 +17,7 @@ interface ConditionalFormatRulesListProps {
     clearAll: boolean;
   };
   rulesMenuRef: RefObject<HTMLDivElement | null>;
-  formatRuleRanges: (rule: ConditionalFormatRule) => string;
+  formatRuleTarget: (rule: ConditionalFormatRule) => string;
   getRuleSummary: (rule: ConditionalFormatRule) => string;
   onNewRule: () => void;
   onToggleRulesMenu: () => void;
@@ -38,7 +38,7 @@ export function ConditionalFormatRulesList({
   rulesMenuOpen,
   rulesMenuAvailability,
   rulesMenuRef,
-  formatRuleRanges,
+  formatRuleTarget,
   getRuleSummary,
   onNewRule,
   onToggleRulesMenu,
@@ -91,9 +91,7 @@ export function ConditionalFormatRulesList({
         <ol className="space-y-1.5">
           {visibleRules.map((rule) => {
             const summary = getRuleSummary(rule);
-            const rangeLabel = t("conditionalFormat.rangeLabel", {
-              range: formatRuleRanges(rule),
-            });
+            const rangeLabel = formatRuleTarget(rule);
             const ruleIndex = allRules.findIndex((candidate) => candidate.id === rule.id);
             const selected = selectedRuleId === rule.id;
 

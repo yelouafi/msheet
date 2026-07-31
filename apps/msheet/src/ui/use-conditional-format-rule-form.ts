@@ -1,5 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
-import { type ConditionalFormatRule } from "./spreadsheet-ui-session";
+import {
+  type ConditionalFormatRule,
+  type SpreadsheetConditionalFormatPivotScopeReadModel,
+} from "./spreadsheet-ui-session";
 import type { ConditionalFormatSessionBridge } from "./conditional-format-session-bridge";
 import { dateInputValueFromDate } from "./conditional-format-operand-input";
 import {
@@ -20,6 +23,7 @@ interface UseConditionalFormatRuleFormOptions {
   conditionalFormatSession: ConditionalFormatSessionBridge;
   getCurrentSelectionRangeText: () => string;
   rangeSeparator: string;
+  pivotScopeOption: SpreadsheetConditionalFormatPivotScopeReadModel | null;
 }
 
 export function useConditionalFormatRuleForm({
@@ -27,6 +31,7 @@ export function useConditionalFormatRuleForm({
   conditionalFormatSession,
   getCurrentSelectionRangeText,
   rangeSeparator,
+  pivotScopeOption: activePivotScopeOption,
 }: UseConditionalFormatRuleFormOptions) {
   const [formFieldValues, setFormFieldValues] = useState<ConditionalFormatRuleFormFieldValues>(() => (
     createDefaultConditionalFormatRuleFormValues({
@@ -51,6 +56,9 @@ export function useConditionalFormatRuleForm({
   const editingRule = formMode === "edit" && editingRuleId
     ? allRules.find((rule) => rule.id === editingRuleId)
     : null;
+  const pivotScopeOption = formFieldValues.pivotScope
+    ? conditionalFormatSession.getPivotScopeReadModel(formFieldValues.pivotScope)
+    : activePivotScopeOption;
   const parsedRanges = useMemo(
     () => conditionalFormatSession.parseRangeText(rangeText, rangeSeparator),
     [conditionalFormatSession, rangeSeparator, rangeText],
@@ -155,6 +163,7 @@ export function useConditionalFormatRuleForm({
     formMode,
     getReferenceTargetValue,
     parsedRanges,
+    pivotScopeOption,
     referenceValues,
     resetFormFields,
     setFormMode,

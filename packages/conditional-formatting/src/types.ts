@@ -13,6 +13,7 @@ export interface ConditionalFormatRuleInput {
   ranges: ConditionalFormatRule["ranges"];
   priority?: number;
   stopIfTrue?: boolean;
+  scope?: ConditionalFormatRule["scope"];
   condition: ConditionalFormatRule["condition"];
   format: Partial<CellFormat>;
 }

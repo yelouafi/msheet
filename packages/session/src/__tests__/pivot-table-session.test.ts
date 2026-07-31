@@ -308,6 +308,46 @@ describe("PivotTableSessionFacet", () => {
     expect(session.pivotTables.getGridOverlayReadModel()).toBeNull();
   });
 
+  it("exposes and dispatches a semantic conditional-format scope for Pivot values", () => {
+    const created = session.pivotTables.dispatchCreateCommand({
+      kind: "createPivotTableFromSelection",
+      destination: { kind: "newSheet" },
+    });
+    if (!created.ok) throw new Error("Expected PivotTable creation to succeed");
+    const resultState = engine.getPivotTableResultState(created.pivotTable.id)!;
+    const salesCell = resultState.layout!.cells.find(
+      (cell) => cell.coordinates?.measureId === "pivot-source-1:measure:2",
+    )!;
+    const selectedCell = {
+      row: resultState.region!.range.start.row + salesCell.offset.row,
+      col: resultState.region!.range.start.col + salesCell.offset.col,
+    };
+    session.selection.setRange(selectedCell, selectedCell);
+
+    const option = session.conditionalFormats.getPanelViewModel().pivotScopeOption;
+    expect(option).toMatchObject({
+      measureCaption: "Sum of Sales",
+      pivotTableName: created.pivotTable.name,
+      scope: {
+        kind: "pivotTableValues",
+        pivotTableId: created.pivotTable.id,
+        measureId: "pivot-source-1:measure:2",
+      },
+    });
+    expect(session.conditionalFormats.addGreaterThanRule(
+      25,
+      { bgColor: "#ffcccc" },
+      undefined,
+      false,
+      option!.scope,
+    )).toBe(true);
+
+    const rule = engine.getSheet(created.pivotTable.sheetId)!.conditionalFormats![0]!;
+    expect(rule.scope).toEqual(option!.scope);
+    expect(rule.ranges.length).toBeGreaterThan(0);
+    expect(session.conditionalFormats.getPivotScopeReadModel(rule.scope!)).toEqual(option);
+  });
+
   it("shows contributing PivotTable records on a new undoable worksheet", () => {
     const created = session.pivotTables.dispatchCreateCommand({
       kind: "createPivotTableFromSelection",

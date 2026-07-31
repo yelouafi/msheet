@@ -11,6 +11,7 @@ import type {
   ChartRangeReference,
   ChartSheetObjectSpec,
   ConditionalFormatRule,
+  ConditionalFormatPivotScope,
   NamedRange,
   ResolvedChartData,
   ResolvedChartSeries,
@@ -1200,9 +1201,15 @@ export class SpreadsheetEngine {
   ): string | null {
     if (!this.state.sheets[sheetId]) return null;
 
+    if (input.scope && !this.isValidConditionalFormatPivotScope(sheetId, input.scope)) {
+      return null;
+    }
     const id = input.id?.trim() || this.nextConditionalFormatRuleId();
     const rule = this.normalizeConditionalFormatRule({
       ...input,
+      ranges: input.scope
+        ? this.pivotOrchestrator.resolveConditionalFormatScope(sheetId, input.scope)
+        : input.ranges,
       id,
       priority: 0,
     }, 0, { functionRegistry: this.formulaFunctionRegistry });
@@ -1246,9 +1253,15 @@ export class SpreadsheetEngine {
     );
     const existingRule = existingRules.find((rule) => rule.id === ruleId);
     if (!existingRule) return false;
+    if (input.scope && !this.isValidConditionalFormatPivotScope(sheetId, input.scope)) {
+      return false;
+    }
 
     const nextRule = this.normalizeConditionalFormatRule({
       ...input,
+      ranges: input.scope
+        ? this.pivotOrchestrator.resolveConditionalFormatScope(sheetId, input.scope)
+        : input.ranges,
       id: ruleId,
       priority: existingRule.priority,
     }, existingRule.priority, { functionRegistry: this.formulaFunctionRegistry });
@@ -1367,11 +1380,22 @@ export class SpreadsheetEngine {
         targetSheet.conditionalFormats,
         { functionRegistry: this.formulaFunctionRegistry },
       )
-        .map((rule) => ({
-          ...rule,
-          ranges: rule.ranges.flatMap((range) => subtractConditionalFormatRange(range, clearBounds)),
-        }))
-        .filter((rule) => rule.ranges.length > 0);
+        .flatMap((rule) => {
+          const removeScopedRule = rule.scope && rule.ranges.some((range) => (
+            clearBounds.some((bounds) => (
+              intersectBounds(normalizeBounds(range), bounds) !== null
+            ))
+          ));
+          if (removeScopedRule) return [];
+          const nextRanges = rule.scope
+            ? rule.ranges
+            : rule.ranges.flatMap((range) => (
+                subtractConditionalFormatRange(range, clearBounds)
+              ));
+          return nextRanges.length > 0 || rule.scope
+            ? [{ ...rule, ranges: nextRanges }]
+            : [];
+        });
 
       if (nextRules.length > 0) {
         targetSheet.conditionalFormats = this.normalizeConditionalFormatRules(
@@ -2678,6 +2702,18 @@ export class SpreadsheetEngine {
     col: number,
   ): PivotGeneratedCellMatch | null {
     return this.pivotOrchestrator.findGeneratedCell(sheetId, row, col);
+  }
+
+  getConditionalFormatPivotScopeAtCell(
+    sheetId: string,
+    row: number,
+    col: number,
+  ): ConditionalFormatPivotScope | null {
+    return this.pivotOrchestrator.getConditionalFormatScopeAtCell(
+      sheetId,
+      row,
+      col,
+    );
   }
 
   refreshPivotTable(pivotTableIdOrName: string): PivotTableRefreshResult {
@@ -6973,6 +7009,17 @@ export class SpreadsheetEngine {
     },
   ): ConditionalFormatRule | null {
     return normalizeConditionalFormatRule(input, fallbackPriority, options);
+  }
+
+  private isValidConditionalFormatPivotScope(
+    sheetId: string,
+    scope: ConditionalFormatPivotScope,
+  ): boolean {
+    const pivotTable = this.pivotOrchestrator.get(scope.pivotTableId);
+    return pivotTable?.sheetId === sheetId
+      && pivotTable.definition.measures.some((measure) => (
+        measure.id === scope.measureId
+      ));
   }
 
   private normalizeConditionalFormatRules(

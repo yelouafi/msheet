@@ -511,6 +511,15 @@ export function cloneConditionalFormatRule(
     })),
     priority: Number.isFinite(rule.priority) ? rule.priority : 0,
     ...(rule.stopIfTrue ? { stopIfTrue: true } : {}),
+    ...(rule.scope
+      ? {
+          scope: {
+            kind: "pivotTableValues",
+            pivotTableId: rule.scope.pivotTableId,
+            measureId: rule.scope.measureId,
+          },
+        }
+      : {}),
     condition: cloneCondition(rule.condition),
     format: cloneCellFormat(rule.format) ?? {},
   };
@@ -539,7 +548,8 @@ export function normalizeConditionalFormatRule(
         ...(range.sheet ? { sheet: range.sheet } : {}),
       };
     });
-  if (ranges.length === 0) return null;
+  const scope = normalizeConditionalFormatPivotScope(input.scope);
+  if (ranges.length === 0 && !scope) return null;
 
   const condition = normalizeCondition(input.condition, options);
   if (!condition) return null;
@@ -557,8 +567,28 @@ export function normalizeConditionalFormatRule(
     ranges,
     priority: Number.isFinite(input.priority) ? input.priority! : fallbackPriority,
     ...(input.stopIfTrue ? { stopIfTrue: true } : {}),
+    ...(scope ? { scope } : {}),
     condition,
     format,
+  };
+}
+
+function normalizeConditionalFormatPivotScope(
+  scope: ConditionalFormatRuleInput["scope"],
+): ConditionalFormatRule["scope"] | undefined {
+  if (
+    scope?.kind !== "pivotTableValues"
+    || typeof scope.pivotTableId !== "string"
+    || scope.pivotTableId.trim().length === 0
+    || typeof scope.measureId !== "string"
+    || scope.measureId.trim().length === 0
+  ) {
+    return undefined;
+  }
+  return {
+    kind: "pivotTableValues",
+    pivotTableId: scope.pivotTableId.trim(),
+    measureId: scope.measureId.trim(),
   };
 }
 

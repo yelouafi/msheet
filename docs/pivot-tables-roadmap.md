@@ -1019,6 +1019,14 @@ Implemented in Slice 5C on 2026-07-31:
 - Exposed **Show Details** only for non-empty generated value cells in the cell context menu, with English and French presentation strings and no PivotTable semantics derived by React.
 - Added workbook, session, DOM, and repeatable Bun.WebView coverage for detail and grand-total rows, value-filtered totals, source snapshot refresh behavior, menu availability, typed worksheet output, and history.
 
+Implemented in Slice 5D on 2026-07-31:
+
+- Added a durable conditional-format target for all generated cells belonging to one PivotTable measure, identified by stable PivotTable and measure IDs rather than a frozen worksheet range.
+- Kept the existing conditional-format evaluator range-based by materializing semantic targets inside the workbook, then rematerializing them after refresh, definition changes, report-layout changes, expansion/collapse, source updates, persistence restore, and moves between worksheets.
+- Removed scoped rules when their PivotTable is deleted, migrated them with moved reports, and made clearing any covered Pivot value remove the whole semantic rule instead of leaving fragments that a refresh would restore.
+- Added a session read model that exposes the applicable PivotTable name and measure caption for the active generated value cell, plus scoped conditional-format commands that keep Pivot semantics out of React.
+- Added an English/French rule-editor target choice between selected cells and all cells showing the active Pivot measure, a semantic rule-list label, and workbook, session, form, DOM, persistence, and repeatable Bun.WebView coverage.
+
 Deliverables:
 
 - Implement `GETPIVOTDATA` over PivotTable identity and semantic coordinates.

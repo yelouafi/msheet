@@ -39,6 +39,7 @@ interface ConditionalFormatReferenceInputProps {
   onValueChange: (value: string) => void;
   errorId?: string;
   errorMessage?: string;
+  disabled?: boolean;
   inputMode?: InputHTMLAttributes<HTMLInputElement>["inputMode"];
   invalid?: boolean;
   label?: string;
@@ -54,6 +55,7 @@ export function ConditionalFormatReferenceInput({
   onValueChange,
   errorId,
   errorMessage,
+  disabled = false,
   inputMode,
   invalid = false,
   label,
@@ -64,6 +66,7 @@ export function ConditionalFormatReferenceInput({
       <input
         type={type}
         inputMode={inputMode}
+        disabled={disabled}
         ref={bridge.registerReferenceInput(target)}
         className={bridge.getReferenceInputClass(
           target,

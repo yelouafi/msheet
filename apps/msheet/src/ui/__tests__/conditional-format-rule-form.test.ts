@@ -32,6 +32,7 @@ function rangeLabel(selectionRange: Pick<SelectionRange, "start" | "end">): stri
 }
 
 const conditionalFormatSession: ConditionalFormatSessionBridge = {
+  getPivotScopeReadModel: () => null,
   formatFormulaReferenceRanges: (ranges, _refSheetId, separator = ",") => (
     ranges.map(rangeLabel).join(`${separator} `)
   ),
@@ -356,6 +357,34 @@ describe("conditional format rule form hydration", () => {
 });
 
 describe("conditional format rule draft building", () => {
+  it("builds a semantic PivotTable value scope without a materialized range draft", () => {
+    const pivotScope = {
+      kind: "pivotTableValues" as const,
+      pivotTableId: "pivot-1",
+      measureId: "sales",
+    };
+    const formValues = values({ pivotScope, rangeText: "" });
+    const derived = deriveConditionalFormatRuleFormState({
+      editingRegularFormat: undefined,
+      formulaInput: conditionalFormatSession,
+      parsedRanges: null,
+      values: formValues,
+    });
+    const draft = buildConditionalFormatRuleDraft({
+      canApply: derived.canApply,
+      editingRegularFormat: undefined,
+      formulaInput: conditionalFormatSession,
+      parsedRanges: null,
+      values: formValues,
+    });
+
+    expect(derived.validation.rangeInvalid).toBe(false);
+    expect(draft).toMatchObject({
+      ranges: [],
+      scope: pivotScope,
+    });
+  });
+
   it("builds regular rule drafts with preserved explicit false text styles", () => {
     const draft = buildConditionalFormatRuleDraft({
       canApply: true,

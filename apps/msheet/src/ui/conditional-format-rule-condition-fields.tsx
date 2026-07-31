@@ -15,11 +15,13 @@ import type {
 } from "./conditional-format-rule-form-contract";
 import { ConditionalFormatSingleReferenceConditionField } from "./conditional-format-single-reference-condition-field";
 import { useUiStrings } from "./ui-i18n";
+import type { SpreadsheetConditionalFormatPivotScopeReadModel } from "./spreadsheet-ui-session";
 
 interface ConditionalFormatRuleConditionFieldsProps {
   actions: ConditionalFormatRuleFormActions;
   derived: ConditionalFormatRuleFormDerived;
   referenceEditing: ConditionalFormatRuleFormReferenceEditing;
+  pivotScopeOption: SpreadsheetConditionalFormatPivotScopeReadModel | null;
   ruleOptions: ConditionalFormatRuleFormRuleOptions;
   validation: ConditionalFormatRuleFormValidation;
   values: ConditionalFormatRuleFormValues;
@@ -29,6 +31,7 @@ export function ConditionalFormatRuleConditionFields({
   actions,
   derived,
   referenceEditing,
+  pivotScopeOption,
   ruleOptions,
   validation,
   values,
@@ -82,6 +85,7 @@ export function ConditionalFormatRuleConditionFields({
     setRankedMode,
     setRankedValue,
     setRangeText,
+    setPivotScope,
     setTextValue,
     setThreshold,
     setThreshold2,
@@ -96,6 +100,35 @@ export function ConditionalFormatRuleConditionFields({
 
   return (
     <div className="space-y-3 rounded-md border border-slate-200 bg-slate-50/70 px-3 py-3 shadow-[inset_3px_0_0_rgba(100,116,139,0.28)]">
+      {pivotScopeOption ? (
+        <label className="block">
+          <span className="mb-1 block text-[13px] font-medium text-gray-700">
+            {t("conditionalFormat.applyScope")}
+          </span>
+          <select
+            data-testid="conditional-format-apply-scope"
+            className="h-[32px] w-full rounded-md border border-gray-300 bg-white px-2 text-[13px] text-gray-800"
+            value={values.pivotScope ? "pivotTableValues" : "selection"}
+            onFocus={clearReferenceTarget}
+            onChange={(event) => {
+              setPivotScope(
+                event.target.value === "pivotTableValues"
+                  ? { ...pivotScopeOption.scope }
+                  : null,
+              );
+            }}
+            aria-label={t("conditionalFormat.applyScope")}
+          >
+            <option value="selection">{t("conditionalFormat.applyScopeSelection")}</option>
+            <option value="pivotTableValues">
+              {t("conditionalFormat.applyScopePivotValues", {
+                measure: pivotScopeOption.measureCaption,
+                pivot: pivotScopeOption.pivotTableName,
+              })}
+            </option>
+          </select>
+        </label>
+      ) : null}
       <ConditionalFormatReferenceInput
         ariaLabel={t("conditionalFormat.applyToRange")}
         baseClassName="h-[32px] w-full rounded-md border px-2 text-[13px] text-gray-800"
@@ -103,6 +136,7 @@ export function ConditionalFormatRuleConditionFields({
         errorId="conditional-format-range-error"
         errorMessage={t("conditionalFormat.invalidRange")}
         invalid={rangeInvalid}
+        disabled={values.pivotScope !== null}
         label={t("conditionalFormat.applyToRange")}
         target="applyRange"
         value={rangeText}

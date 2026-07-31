@@ -1,10 +1,12 @@
 import type {
   ConditionalFormatRule,
+  ConditionalFormatPivotScope,
   FormulaReferenceEditInput,
   FormulaReferenceEditOutput,
   SelectionRange,
   SpreadsheetReferenceHighlightCommand,
   SpreadsheetReferenceHighlightSource,
+  SpreadsheetConditionalFormatPivotScopeReadModel,
 } from "./spreadsheet-ui-session";
 
 export type ConditionalFormatRange = Pick<SelectionRange, "start" | "end">;
@@ -32,6 +34,9 @@ export interface ConditionalFormatSessionBridge extends ConditionalFormatFormula
     rules: ConditionalFormatRule[],
     ranges: SelectionRange[],
   ) => boolean;
+  getPivotScopeReadModel: (
+    scope: ConditionalFormatPivotScope,
+  ) => SpreadsheetConditionalFormatPivotScopeReadModel | null;
   createSetReferenceHighlightCommand: (
     source: SpreadsheetReferenceHighlightSource,
   ) => SpreadsheetReferenceHighlightCommand;

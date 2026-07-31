@@ -1,6 +1,7 @@
 import type {
   CellFormat,
   ConditionalFormatCondition,
+  ConditionalFormatPivotScope,
   ConditionalFormatRule,
   SelectionRange,
   SpreadsheetCustomColorCommand,
@@ -21,6 +22,7 @@ interface UseConditionalFormatRuleEditorArgs {
     format: Partial<CellFormat>,
     ranges?: SelectionRange[],
     stopIfTrue?: boolean,
+    scope?: ConditionalFormatPivotScope,
   ) => boolean;
   clearReferenceTarget: () => void;
   closeRulesMenu: () => void;
@@ -38,6 +40,7 @@ interface UseConditionalFormatRuleEditorArgs {
     format: Partial<CellFormat>,
     ranges?: SelectionRange[],
     stopIfTrue?: boolean,
+    scope?: ConditionalFormatPivotScope,
   ) => boolean;
 }
 
@@ -122,6 +125,7 @@ export function useConditionalFormatRuleEditor({
         draft.format,
         draft.ranges,
         draft.stopIfTrue,
+        draft.scope,
       );
       if (updated) {
         closeForm();
@@ -134,6 +138,7 @@ export function useConditionalFormatRuleEditor({
       draft.format,
       draft.ranges,
       draft.stopIfTrue,
+      draft.scope,
     );
     if (added) {
       closeForm();

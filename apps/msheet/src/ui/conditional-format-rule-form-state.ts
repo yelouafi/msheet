@@ -44,6 +44,7 @@ export function createDefaultConditionalFormatRuleFormValues({
     minStopType: "min",
     minStopValue: "",
     operator: "greaterThan",
+    pivotScope: null,
     rangeText,
     rankedMode: "count",
     rankedValue: "10",

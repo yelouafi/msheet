@@ -102,7 +102,7 @@ export function deriveConditionalFormatRuleFormState({
     && !verticalAlign
     && !hasExplicitFalseTextStyle(editingRegularFormat)
     && !hasPreservedRegularStyleOutput(editingRegularFormat);
-  const rangeInvalid = parsedRanges === null;
+  const rangeInvalid = values.pivotScope === null && parsedRanges === null;
   const thresholdInvalid = needsNumericValue
     && !isValidNumberOperandInput(threshold, formulaInput);
   const threshold2Invalid = needsSecondThreshold

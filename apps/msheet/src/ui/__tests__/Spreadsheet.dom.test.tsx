@@ -9653,6 +9653,51 @@ describe("Spreadsheet DOM interactions", () => {
     });
   });
 
+  it("creates a semantic conditional format for all values of a Pivot measure", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+    let pivotTableId = "";
+
+    act(() => {
+      [
+        ["Region", "Units", "Sales"],
+        ["East", "2", "20"],
+        ["West", "3", "30"],
+      ].forEach((row, rowIndex) => {
+        row.forEach((value, colIndex) => setCellInput(rowIndex, colIndex, value));
+      });
+      setSelection({ row: 0, col: 0 }, { row: 2, col: 2 });
+      const created = getSpreadsheetSessionRuntimeBinding()
+        .session.pivotTables.dispatchCreateCommand({
+          kind: "createPivotTableFromSelection",
+          destination: { kind: "newSheet" },
+        });
+      if (!created.ok) throw new Error("Expected PivotTable creation to succeed");
+      pivotTableId = created.pivotTable.id;
+      setActiveCell({ row: 1, col: 2 });
+    });
+
+    await user.click(within(container).getByRole("button", { name: "Conditional formatting" }));
+    const panel = within(container).getByRole("complementary", { name: "Conditional formatting" });
+    await user.click(within(panel).getByRole("button", { name: "New rule" }));
+    const scope = within(panel).getByRole("combobox", { name: "Apply rule to" });
+    await user.selectOptions(scope, "pivotTableValues");
+    expect((within(panel).getByRole("textbox", { name: "Apply to range" }) as HTMLInputElement).disabled)
+      .toBe(true);
+    await user.click(within(panel).getByRole("button", { name: "Add rule" }));
+
+    await waitFor(() => {
+      const rule = getActiveSheet().conditionalFormats?.[0];
+      expect(rule?.scope).toEqual({
+        kind: "pivotTableValues",
+        pivotTableId,
+        measureId: "pivot-source-1:measure:2",
+      });
+      expect(rule?.ranges.length).toBeGreaterThan(0);
+      expect(within(panel).getByText(/all Sum of Sales values/)).toBeTruthy();
+    });
+  });
+
   it("uses the active argument separator for conditional format multi-ranges", async () => {
     const user = userEvent.setup();
     const { container } = render(<Spreadsheet />);

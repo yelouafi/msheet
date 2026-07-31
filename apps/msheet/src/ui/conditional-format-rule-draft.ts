@@ -27,7 +27,7 @@ export function buildConditionalFormatRuleDraft({
   parsedRanges,
   values,
 }: BuildConditionalFormatRuleDraftArgs): ConditionalFormatRuleDraft | null {
-  if (!canApply || !parsedRanges) return null;
+  if (!canApply || (!parsedRanges && !values.pivotScope)) return null;
   const condition = buildConditionalFormatRuleCondition(values, formulaInput);
   if (!condition) return null;
   const format: Partial<CellFormat> = condition.type === "colorScale"
@@ -39,7 +39,8 @@ export function buildConditionalFormatRuleDraft({
   return {
     condition,
     format,
-    ranges: parsedRanges,
+    ranges: parsedRanges ?? [],
+    ...(values.pivotScope ? { scope: { ...values.pivotScope } } : {}),
     stopIfTrue: values.stopIfTrue,
   };
 }

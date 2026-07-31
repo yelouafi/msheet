@@ -672,8 +672,16 @@ export interface ConditionalFormatRule {
   ranges: CellRange[];
   priority: number;
   stopIfTrue?: boolean;
+  scope?: ConditionalFormatPivotScope;
   condition: ConditionalFormatCondition;
   format: CellFormat;
+}
+
+/** Semantic PivotTable target whose concrete grid ranges are workbook-derived. */
+export interface ConditionalFormatPivotScope {
+  kind: "pivotTableValues";
+  pivotTableId: string;
+  measureId: string;
 }
 
 export type CellSource =

@@ -4,6 +4,7 @@ import {
 import type {
   CellFormat,
   ConditionalFormatCondition,
+  ConditionalFormatPivotScope,
   SelectionRange,
   SpreadsheetConditionalFormatRuleCommand,
   SpreadsheetCustomColorCommand,
@@ -38,6 +39,7 @@ function addConditionalFormatRule(
   format: Partial<CellFormat>,
   ranges?: SelectionRange[],
   stopIfTrue?: boolean,
+  scope?: ConditionalFormatPivotScope,
 ): boolean {
   return dispatchConditionalFormatRuleCommand({
     kind: "addConditionalFormatRule",
@@ -45,6 +47,7 @@ function addConditionalFormatRule(
     format,
     ranges,
     stopIfTrue,
+    scope,
   });
 }
 
@@ -54,6 +57,7 @@ function updateConditionalFormatRule(
   format: Partial<CellFormat>,
   ranges?: SelectionRange[],
   stopIfTrue?: boolean,
+  scope?: ConditionalFormatPivotScope,
 ): boolean {
   return dispatchConditionalFormatRuleCommand({
     kind: "updateConditionalFormatRule",
@@ -62,6 +66,7 @@ function updateConditionalFormatRule(
     format,
     ranges,
     stopIfTrue,
+    scope,
   });
 }
 

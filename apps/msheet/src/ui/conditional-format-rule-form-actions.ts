@@ -61,6 +61,9 @@ export function createConditionalFormatRuleFormActions({
   const setMinStopValue = (value: SetStateAction<string>) => setFormFieldValue("minStopValue", value);
   const setOperator = (value: ConditionalFormatConditionOption) => setFormFieldValue("operator", value);
   const setRangeText = (value: string) => setFormFieldValue("rangeText", value);
+  const setPivotScope = (value: ConditionalFormatRuleDraftValues["pivotScope"]) => {
+    setFormFieldValue("pivotScope", value);
+  };
   const setRankedMode = (value: "count" | "percent") => setFormFieldValue("rankedMode", value);
   const setRankedValue = (value: string) => setFormFieldValue("rankedValue", value);
   const setStopIfTrue = (value: boolean) => setFormFieldValue("stopIfTrue", value);
@@ -217,6 +220,7 @@ export function createConditionalFormatRuleFormActions({
     setRankedMode,
     setRankedValue,
     setRangeText,
+    setPivotScope,
     setStopIfTrue,
     setStyleBold,
     setStyleItalic,

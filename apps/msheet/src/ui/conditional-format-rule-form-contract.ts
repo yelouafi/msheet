@@ -2,6 +2,7 @@ import type { Dispatch, FocusEvent, SetStateAction } from "react";
 import {
   type CellFormat,
   type CellWrapStyle,
+  type ConditionalFormatPivotScope,
   type SpreadsheetSettings,
 } from "./spreadsheet-ui-session";
 import {
@@ -37,6 +38,7 @@ export interface ConditionalFormatRuleFormValues {
   minStopType: ColorScaleStopType;
   minStopValue: string;
   operator: ConditionalFormatConditionOption;
+  pivotScope: ConditionalFormatPivotScope | null;
   rangeText: string;
   rankedMode: "count" | "percent";
   rankedValue: string;
@@ -143,6 +145,7 @@ export interface ConditionalFormatRuleFormActions {
   setRankedMode: (value: "count" | "percent") => void;
   setRankedValue: (value: string) => void;
   setRangeText: (value: string) => void;
+  setPivotScope: (value: ConditionalFormatPivotScope | null) => void;
   setStopIfTrue: (value: boolean) => void;
   setStyleBold: Dispatch<SetStateAction<boolean>>;
   setStyleItalic: Dispatch<SetStateAction<boolean>>;
