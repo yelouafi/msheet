@@ -2256,6 +2256,49 @@ describe("PivotTableSessionFacet", () => {
       .toBe(beforeRevision + 1);
   });
 
+  it("prioritizes a field command over an in-flight automatic refresh", async () => {
+    const deferred = createDeferredPivotExecutor();
+    ({ engine, session } = createHarness(20, 10, deferred.executor));
+    sourceSheetId = session.getState().activeSheetId;
+    setSalesSource(engine, sourceSheetId);
+    session.selection.setRange({ row: 0, col: 0 }, { row: 2, col: 2 });
+    const created = session.pivotTables.createFromSelection();
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+    engine.setPivotSourceRefreshPolicy(
+      created.source.id,
+      "onSourceChange",
+    );
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(deferred.executions).toHaveLength(0);
+
+    engine.setCellInput(sourceSheetId, 1, 2, "25");
+    await vi.waitFor(() => expect(deferred.executions).toHaveLength(1));
+    const automaticExecution = deferred.executions[0]!;
+    const removeSales = session.pivotTables.getFieldListReadModel()!
+      .areas.values[1]?.removeCommand;
+    if (!removeSales) throw new Error("Expected removable Sales measure.");
+
+    const commandResult =
+      session.pivotTables.dispatchFieldCommandAsync(removeSales);
+    expect(automaticExecution.canceled).toBe(true);
+    expect(deferred.executions).toHaveLength(2);
+    const commandExecution = deferred.executions[1]!;
+
+    automaticExecution.resolve(computePivotOutput(automaticExecution.input));
+    await Promise.resolve();
+    commandExecution.resolve(computePivotOutput(commandExecution.input));
+
+    await expect(commandResult).resolves.toMatchObject({
+      ok: true,
+      changed: true,
+    });
+    expect(
+      engine.getPivotTable(created.pivotTable.id)?.definition.measures,
+    ).toHaveLength(1);
+  });
+
   it("commits worker-backed field commands as one atomic history entry", async () => {
     const deferred = createDeferredPivotExecutor();
     ({ engine, session } = createHarness(20, 10, deferred.executor));

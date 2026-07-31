@@ -7,7 +7,10 @@ import {
   type PivotComputationTransportResponse,
 } from "@msheet/workbook";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { pivotComputationWorkerExecutor } from "../pivot-computation-worker-executor";
+import {
+  createPivotComputationWorkerExecutor,
+  pivotComputationWorkerExecutor,
+} from "../pivot-computation-worker-executor";
 
 interface PostedWorkerMessage {
   id: number;
@@ -114,5 +117,65 @@ describe("pivotComputationWorkerExecutor", () => {
       PivotComputationCanceledError,
     );
     expect(worker.terminated).toBe(true);
+  });
+
+  it("bounds the number of concurrently active workers", async () => {
+    vi.stubGlobal("Worker", FakeWorker);
+    const executor = createPivotComputationWorkerExecutor(2);
+    const executions = [
+      executor.execute(input),
+      executor.execute(input),
+      executor.execute(input),
+    ];
+
+    expect(FakeWorker.instances).toHaveLength(2);
+
+    FakeWorker.instances[0]!.complete();
+    await executions[0]!.result;
+
+    expect(FakeWorker.instances).toHaveLength(3);
+    expect(FakeWorker.instances[2]!.postedMessage).not.toBeNull();
+
+    FakeWorker.instances[1]!.complete();
+    FakeWorker.instances[2]!.complete();
+    await Promise.all(executions.map((execution) => execution.result));
+  });
+
+  it("cancels queued work without creating another worker", async () => {
+    vi.stubGlobal("Worker", FakeWorker);
+    const executor = createPivotComputationWorkerExecutor(1);
+    const activeExecution = executor.execute(input);
+    const queuedExecution = executor.execute(input);
+
+    queuedExecution.cancel();
+
+    await expect(queuedExecution.result).rejects.toBeInstanceOf(
+      PivotComputationCanceledError,
+    );
+    expect(FakeWorker.instances).toHaveLength(1);
+
+    FakeWorker.instances[0]!.complete();
+    await activeExecution.result;
+    expect(FakeWorker.instances).toHaveLength(1);
+  });
+
+  it("does not start queued workers while canceling a batch", async () => {
+    vi.stubGlobal("Worker", FakeWorker);
+    const executor = createPivotComputationWorkerExecutor(2);
+    const executions = [
+      executor.execute(input),
+      executor.execute(input),
+      executor.execute(input),
+      executor.execute(input),
+    ];
+
+    for (const execution of executions) execution.cancel();
+
+    const results = await Promise.allSettled(
+      executions.map((execution) => execution.result),
+    );
+    expect(results).toHaveLength(4);
+    expect(results.every((result) => result.status === "rejected")).toBe(true);
+    expect(FakeWorker.instances).toHaveLength(2);
   });
 });

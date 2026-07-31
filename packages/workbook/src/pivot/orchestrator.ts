@@ -337,6 +337,7 @@ export class PivotTableOrchestrator {
   }
 
   refreshAll(): PivotTableRefreshAllResult {
+    this.cancelAutomaticRefreshTask();
     const pivotTables = this.getRefreshOrderedPivotTables();
     const missingSourcePivot = pivotTables.find(
       (pivotTable) => !this.document.pivotSources[pivotTable.sourceId],
@@ -359,8 +360,7 @@ export class PivotTableOrchestrator {
   refreshAllAsync(
     executor: PivotComputationExecutor,
   ): PivotTableRefreshAllTask {
-    this.automaticRefreshTask?.cancel();
-    this.automaticRefreshTask = null;
+    this.cancelAutomaticRefreshTask();
     const pivotTables = this.getRefreshOrderedPivotTables();
     const missingSourcePivot = pivotTables.find(
       (pivotTable) => !this.document.pivotSources[pivotTable.sourceId],
@@ -407,7 +407,7 @@ export class PivotTableOrchestrator {
       });
     }
 
-    this.automaticRefreshTask?.cancel();
+    this.cancelAutomaticRefreshTask();
     const task = this.beginDeferredRefreshSourcesComputation(
       sourceIds,
       true,
@@ -420,6 +420,18 @@ export class PivotTableOrchestrator {
       }
     });
     return task;
+  }
+
+  /**
+   * Cancels the detached automatic refresh before it is superseded by a new
+   * automatic invalidation or an explicit computation. Explicit computations
+   * therefore cannot race it to commit the same PivotTable dependency snapshot.
+   */
+  private cancelAutomaticRefreshTask(): void {
+    const task = this.automaticRefreshTask;
+    if (!task) return;
+    this.automaticRefreshTask = null;
+    task.cancel();
   }
 
   private beginDeferredRefreshSourcesComputation(
@@ -1098,6 +1110,7 @@ export class PivotTableOrchestrator {
         },
       };
     }
+    this.cancelAutomaticRefreshTask();
     const source = this.document.pivotSources[pivotTable.sourceId];
     if (!source) {
       return this.failRefresh(pivotTable, {
@@ -1172,6 +1185,7 @@ export class PivotTableOrchestrator {
         },
       });
     }
+    this.cancelAutomaticRefreshTask();
     return this.beginExistingPivotComputation(
       pivotTable,
       pivotTable.definition,
@@ -1194,6 +1208,7 @@ export class PivotTableOrchestrator {
         },
       };
     }
+    this.cancelAutomaticRefreshTask();
     const source = this.document.pivotSources[pivotTable.sourceId];
     if (!source) {
       return this.failRefresh(pivotTable, {
@@ -1270,6 +1285,7 @@ export class PivotTableOrchestrator {
         },
       });
     }
+    this.cancelAutomaticRefreshTask();
     return this.beginExistingPivotComputation(
       pivotTable,
       clonePivotDefinition(definition),

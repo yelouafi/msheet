@@ -201,6 +201,36 @@ describe("asynchronous PivotTable computation", () => {
     });
   });
 
+  it("cancels an in-flight automatic refresh before an explicit refresh", async () => {
+    const deferred = createDeferredExecutor();
+    const fixture = createPivotFixture(deferred.executor);
+    const pivotTable = fixture.engine.getPivotTable(fixture.pivotTableId)!;
+    fixture.engine.setPivotSourceRefreshPolicy(
+      pivotTable.sourceId,
+      "onSourceChange",
+    );
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(deferred.executions).toHaveLength(0);
+
+    fixture.engine.setCellInput(fixture.sheetId, 1, 1, "25");
+    await vi.waitFor(() => expect(deferred.executions).toHaveLength(1));
+    const automaticExecution = deferred.executions[0]!;
+
+    const explicitTask = fixture.engine.refreshPivotTableAsync(pivotTable.id);
+    expect(automaticExecution.canceled).toBe(true);
+    expect(deferred.executions).toHaveLength(2);
+    const explicitExecution = deferred.executions[1]!;
+
+    automaticExecution.resolve(computePivotOutput(automaticExecution.input));
+    await Promise.resolve();
+    explicitExecution.resolve(computePivotOutput(explicitExecution.input));
+
+    await expect(explicitTask.result).resolves.toMatchObject({ ok: true });
+    expect(fixture.engine.getPivotTable(pivotTable.id)?.resultRevision)
+      .toBe(pivotTable.resultRevision + 1);
+  });
+
   it("invalidates an automatic source through formula dependencies", async () => {
     const deferred = createDeferredExecutor();
     const fixture = createPivotFixture(deferred.executor);
