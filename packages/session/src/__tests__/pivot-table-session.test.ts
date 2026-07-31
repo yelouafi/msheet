@@ -1847,6 +1847,97 @@ describe("PivotTableSessionFacet", () => {
     ).toBe("rowsOnly");
   });
 
+  it("rebases in-flight PivotTable history after undoing an unrelated chart", async () => {
+    const deferred = createDeferredPivotExecutor();
+    ({ engine, session } = createHarness(20, 10, deferred.executor));
+    sourceSheetId = session.getState().activeSheetId;
+    setSalesSource(engine, sourceSheetId);
+    session.selection.setRange({ row: 0, col: 0 }, { row: 2, col: 2 });
+    const created = session.pivotTables.createFromSelection();
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+
+    const chart = session.sheetObjects.createChartObject();
+    if (!chart) throw new Error("Expected chart creation to succeed");
+    const commandResult = session.pivotTables.dispatchCommandAsync({
+      kind: "setPivotTableGrandTotalMode",
+      pivotTableId: created.pivotTable.id,
+      mode: "off",
+    });
+    expect(deferred.executions).toHaveLength(1);
+
+    session.undo();
+    expect(engine.getSheetObject(chart.id)).toBeUndefined();
+
+    deferred.executions[0]!.resolve(
+      computePivotOutput(deferred.executions[0]!.input),
+    );
+    await expect(commandResult).resolves.toMatchObject({
+      ok: true,
+      changed: true,
+    });
+    expect(engine.getSheetObject(chart.id)).toBeUndefined();
+
+    session.undo();
+    expect(
+      engine.getPivotTable(created.pivotTable.id)?.definition.grandTotalMode,
+    ).toBe("rowsAndColumns");
+    expect(engine.getSheetObject(chart.id)).toBeUndefined();
+
+    session.redo();
+    expect(
+      engine.getPivotTable(created.pivotTable.id)?.definition.grandTotalMode,
+    ).toBe("off");
+    expect(engine.getSheetObject(chart.id)).toBeUndefined();
+  });
+
+  it("rebases in-flight PivotTable history after redoing an unrelated chart", async () => {
+    const deferred = createDeferredPivotExecutor();
+    ({ engine, session } = createHarness(20, 10, deferred.executor));
+    sourceSheetId = session.getState().activeSheetId;
+    setSalesSource(engine, sourceSheetId);
+    session.selection.setRange({ row: 0, col: 0 }, { row: 2, col: 2 });
+    const created = session.pivotTables.createFromSelection();
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+
+    const chart = session.sheetObjects.createChartObject();
+    if (!chart) throw new Error("Expected chart creation to succeed");
+    session.undo();
+    expect(engine.getSheetObject(chart.id)).toBeUndefined();
+
+    const commandResult = session.pivotTables.dispatchCommandAsync({
+      kind: "setPivotTableGrandTotalMode",
+      pivotTableId: created.pivotTable.id,
+      mode: "off",
+    });
+    expect(deferred.executions).toHaveLength(1);
+
+    session.redo();
+    expect(engine.getSheetObject(chart.id)).toBeDefined();
+
+    deferred.executions[0]!.resolve(
+      computePivotOutput(deferred.executions[0]!.input),
+    );
+    await expect(commandResult).resolves.toMatchObject({
+      ok: true,
+      changed: true,
+    });
+    expect(engine.getSheetObject(chart.id)).toBeDefined();
+
+    session.undo();
+    expect(
+      engine.getPivotTable(created.pivotTable.id)?.definition.grandTotalMode,
+    ).toBe("rowsAndColumns");
+    expect(engine.getSheetObject(chart.id)).toBeDefined();
+
+    session.redo();
+    expect(
+      engine.getPivotTable(created.pivotTable.id)?.definition.grandTotalMode,
+    ).toBe("off");
+    expect(engine.getSheetObject(chart.id)).toBeDefined();
+  });
+
   it("cancels an in-flight field computation without publishing or recording it", async () => {
     const deferred = createDeferredPivotExecutor();
     ({ engine, session } = createHarness(20, 10, deferred.executor));

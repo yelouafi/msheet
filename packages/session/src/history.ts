@@ -10,8 +10,8 @@ export interface HistoryEntry {
 export interface HistoryState {
   undoStack: HistoryEntry[];
   redoStack: HistoryEntry[];
-  /** Monotonic count of newly published undo entries. */
-  historyPublicationVersion: number;
+  /** Monotonic count of history-head movements. */
+  historyHeadVersion: number;
 }
 
 /**
@@ -58,8 +58,7 @@ export function withHistoryResult<T>(
   setHistory({
     undoStack,
     redoStack: [],
-    historyPublicationVersion:
-      currentHistory.historyPublicationVersion + 1,
+    historyHeadVersion: currentHistory.historyHeadVersion + 1,
   });
   return result;
 }
@@ -68,9 +67,10 @@ export function withHistoryResult<T>(
  * Async counterpart of `withHistoryResult`.
  *
  * The before snapshot is captured before work is scheduled and rebased onto
- * any history entries published while the command was in flight. Independent
- * worker-backed commands may compute concurrently, but their completed
- * snapshots still form a non-overlapping undo timeline.
+ * the current history head when a publication, undo, or redo moves it while
+ * the command is in flight. Independent worker-backed commands may compute
+ * concurrently, but their completed snapshots still form a non-overlapping
+ * undo timeline.
  */
 export async function withHistoryResultAsync<T>(
   getSnapshot: () => DocumentSnapshot,
@@ -80,19 +80,19 @@ export async function withHistoryResultAsync<T>(
   shouldRecord: (result: T) => boolean = (result) => Boolean(result),
 ): Promise<T> {
   const before = getSnapshot();
-  const historyPublicationVersionAtStart =
-    getHistory().historyPublicationVersion;
+  const historyHeadVersionAtStart = getHistory().historyHeadVersion;
   const result = await action();
   if (!shouldRecord(result)) return result;
 
   const after = getSnapshot();
   const currentHistory = getHistory();
   const currentUndoStack = currentHistory.undoStack;
-  const historyAdvancedWhileInFlight =
-    currentHistory.historyPublicationVersion
-      !== historyPublicationVersionAtStart;
-  const rebasedBefore = historyAdvancedWhileInFlight
-    ? currentUndoStack[currentUndoStack.length - 1]?.after ?? before
+  const historyHeadMovedWhileInFlight =
+    currentHistory.historyHeadVersion !== historyHeadVersionAtStart;
+  const rebasedBefore = historyHeadMovedWhileInFlight
+    ? currentUndoStack[currentUndoStack.length - 1]?.after
+      ?? currentHistory.redoStack[currentHistory.redoStack.length - 1]?.before
+      ?? before
     : before;
   const entry: HistoryEntry = { before: rebasedBefore, after };
   const undoStack = [...currentUndoStack, entry];
@@ -101,8 +101,7 @@ export async function withHistoryResultAsync<T>(
   setHistory({
     undoStack,
     redoStack: [],
-    historyPublicationVersion:
-      currentHistory.historyPublicationVersion + 1,
+    historyHeadVersion: currentHistory.historyHeadVersion + 1,
   });
   return result;
 }
@@ -112,7 +111,7 @@ export function undo(
   setHistory: (state: Partial<HistoryState>) => void,
   setDocument: (document: DocumentSnapshot) => void,
 ): void {
-  const { undoStack, redoStack } = getHistory();
+  const { undoStack, redoStack, historyHeadVersion } = getHistory();
   if (undoStack.length === 0) return;
 
   const entry = undoStack[undoStack.length - 1];
@@ -120,7 +119,11 @@ export function undo(
   const newRedo = [...redoStack, entry];
 
   setDocument(entry.before);
-  setHistory({ undoStack: newUndo, redoStack: newRedo });
+  setHistory({
+    undoStack: newUndo,
+    redoStack: newRedo,
+    historyHeadVersion: historyHeadVersion + 1,
+  });
 }
 
 export function redo(
@@ -128,7 +131,7 @@ export function redo(
   setHistory: (state: Partial<HistoryState>) => void,
   setDocument: (document: DocumentSnapshot) => void,
 ): void {
-  const { undoStack, redoStack } = getHistory();
+  const { undoStack, redoStack, historyHeadVersion } = getHistory();
   if (redoStack.length === 0) return;
 
   const entry = redoStack[redoStack.length - 1];
@@ -136,5 +139,9 @@ export function redo(
   const newUndo = [...undoStack, entry];
 
   setDocument(entry.after);
-  setHistory({ undoStack: newUndo, redoStack: newRedo });
+  setHistory({
+    undoStack: newUndo,
+    redoStack: newRedo,
+    historyHeadVersion: historyHeadVersion + 1,
+  });
 }
