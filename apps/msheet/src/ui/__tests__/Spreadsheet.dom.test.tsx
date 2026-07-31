@@ -1296,6 +1296,65 @@ describe("Spreadsheet DOM interactions", () => {
       ).toBeNull();
     });
 
+    await user.click(
+      within(fieldList).getByRole("button", { name: "PivotTable actions" }),
+    );
+    const automaticRefresh = within(document.body).getByRole(
+      "menuitemcheckbox",
+      { name: "Refresh automatically when source changes" },
+    );
+    expect(automaticRefresh.getAttribute("aria-checked")).toBe("false");
+    await user.click(automaticRefresh);
+    await waitFor(() => {
+      expect(
+        Object.values(getSpreadsheetRuntime().engine.getPivotSources())[0]
+          ?.refreshPolicy,
+      ).toBe("onSourceChange");
+    });
+
+    act(() => {
+      getSpreadsheetRuntime().engine.setCellInput(sourceSheet.id, 1, 2, "27");
+    });
+    await waitFor(() => {
+      expect(
+        unwrapCellValue(getCellData(destinationSheet.id, 1, 2)?.value ?? null),
+      ).toBe(27);
+    });
+
+    await user.click(
+      within(fieldList).getByRole("button", { name: "PivotTable actions" }),
+    );
+    const enabledAutomaticRefresh = within(document.body).getByRole(
+      "menuitemcheckbox",
+      { name: "Refresh automatically when source changes" },
+    );
+    expect(enabledAutomaticRefresh.getAttribute("aria-checked")).toBe("true");
+    await user.click(enabledAutomaticRefresh);
+    await waitFor(() => {
+      expect(
+        Object.values(getSpreadsheetRuntime().engine.getPivotSources())[0]
+          ?.refreshPolicy,
+      ).toBe("manual");
+    });
+    act(() => {
+      getSpreadsheetRuntime().engine.setCellInput(sourceSheet.id, 1, 2, "25");
+    });
+    expect(
+      unwrapCellValue(getCellData(destinationSheet.id, 1, 2)?.value ?? null),
+    ).toBe(27);
+
+    await user.click(
+      within(fieldList).getByRole("button", { name: "PivotTable actions" }),
+    );
+    await user.click(
+      within(document.body).getByRole("menuitem", { name: "Refresh All" }),
+    );
+    await waitFor(() => {
+      expect(
+        unwrapCellValue(getCellData(destinationSheet.id, 1, 2)?.value ?? null),
+      ).toBe(25);
+    });
+
     fireEvent.click(getGridRegionHeader());
     let gridFieldMenu = within(document.body).getByRole("dialog", {
       name: "Pivot field menu for Region",

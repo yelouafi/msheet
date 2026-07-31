@@ -224,6 +224,7 @@ export type {
   SpreadsheetPivotTableSubtotalReadModel,
   SpreadsheetPivotTableShowItemsWithNoDataReadModel,
   SpreadsheetPivotTableSelectionReadModel,
+  SpreadsheetPivotTableRefreshPolicyReadModel,
   SpreadsheetPivotTableSelectionTarget,
   SpreadsheetPivotTableCommand,
   SpreadsheetPivotTableCommandErrorCode,

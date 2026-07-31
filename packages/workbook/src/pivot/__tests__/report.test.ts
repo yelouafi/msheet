@@ -226,6 +226,131 @@ describe("durable PivotTable lifecycle", () => {
     expect(grandTotal(refreshed.resultState)).toBe(35);
   });
 
+  it("refreshes all reports per shared source and automatically refreshes opted-in sources", () => {
+    const engine = createWorkbook();
+    const sheetId = firstSheetId(engine);
+    setSalesSource(engine, sheetId);
+    addSalesSource(engine, sheetId);
+    const first = engine.createPivotTable({
+      name: "First Sales",
+      sourceId,
+      ...destination(sheetId),
+      definition: salesDefinition(),
+    });
+    const second = engine.createPivotTable({
+      name: "Second Sales",
+      sourceId,
+      ...destination(sheetId, 10),
+      definition: salesDefinition(),
+    });
+    if (!first.ok || !second.ok) {
+      throw new Error("Expected both PivotTables to be created");
+    }
+
+    expect(engine.getPivotSource(sourceId)).toMatchObject({
+      refreshPolicy: "manual",
+      revision: 1,
+    });
+    engine.setCellInput(sheetId, 1, 1, "15");
+    expect(grandTotal(engine.getPivotTableResultState(first.pivotTable.id))).toBe(30);
+    expect(grandTotal(engine.getPivotTableResultState(second.pivotTable.id))).toBe(30);
+
+    expect(engine.refreshAllPivotTables()).toMatchObject({
+      ok: true,
+      sources: [{ id: sourceId, revision: 2 }],
+      pivotTables: [
+        { id: first.pivotTable.id, resultRevision: 2 },
+        { id: second.pivotTable.id, resultRevision: 2 },
+      ],
+    });
+    expect(grandTotal(engine.getPivotTableResultState(first.pivotTable.id))).toBe(35);
+    expect(grandTotal(engine.getPivotTableResultState(second.pivotTable.id))).toBe(35);
+
+    engine.setCellInput(sheetId, 2, 1, "25");
+    expect(grandTotal(engine.getPivotTableResultState(first.pivotTable.id))).toBe(35);
+    expect(engine.setPivotSourceRefreshPolicy(sourceId, "onSourceChange"))
+      .toMatchObject({ refreshPolicy: "onSourceChange", revision: 3 });
+    expect(grandTotal(engine.getPivotTableResultState(first.pivotTable.id))).toBe(40);
+    expect(grandTotal(engine.getPivotTableResultState(second.pivotTable.id))).toBe(40);
+
+    engine.setCellInput(sheetId, 1, 1, "17");
+    expect(engine.getPivotSource(sourceId)).toMatchObject({
+      refreshPolicy: "onSourceChange",
+      revision: 4,
+    });
+    expect(engine.getPivotTable(first.pivotTable.id)).toMatchObject({
+      resultRevision: 4,
+    });
+    expect(engine.getPivotTable(second.pivotTable.id)).toMatchObject({
+      resultRevision: 4,
+    });
+    expect(grandTotal(engine.getPivotTableResultState(first.pivotTable.id))).toBe(42);
+    expect(grandTotal(engine.getPivotTableResultState(second.pivotTable.id))).toBe(42);
+
+    engine.setCellInput(sheetId, 20, 5, "unrelated");
+    expect(engine.getPivotSource(sourceId)?.revision).toBe(4);
+    expect(engine.getPivotTable(first.pivotTable.id)?.resultRevision).toBe(4);
+
+    expect(engine.setPivotSourceRefreshPolicy(sourceId, "manual"))
+      .toMatchObject({ refreshPolicy: "manual", revision: 4 });
+    engine.setCellInput(sheetId, 1, 1, "50");
+    expect(grandTotal(engine.getPivotTableResultState(first.pivotTable.id))).toBe(42);
+  });
+
+  it("keeps every previous report when a refresh-all batch cannot be placed", () => {
+    const engine = createWorkbook();
+    const sheetId = firstSheetId(engine);
+    setSalesSource(engine, sheetId);
+    engine.setCellInput(sheetId, 3, 0, "North");
+    engine.setCellInput(sheetId, 3, 1, "5");
+    engine.addPivotSource(createPivotRangeSource({
+      id: sourceId,
+      sheetId,
+      range: {
+        start: { row: 0, col: 0 },
+        end: { row: 3, col: 1 },
+      },
+    }));
+    const first = engine.createPivotTable({
+      name: "First Sales",
+      sourceId,
+      ...destination(sheetId),
+      definition: salesDefinition(),
+    });
+    const second = engine.createPivotTable({
+      name: "Second Sales",
+      sourceId,
+      ...destination(sheetId, 10),
+      definition: salesDefinition(),
+    });
+    if (!first.ok || !second.ok) {
+      throw new Error("Expected both PivotTables to be created");
+    }
+    engine.setCellInput(sheetId, 9, 0, "blocker");
+    engine.setCellInput(sheetId, 3, 0, "East");
+    engine.setCellInput(sheetId, 3, 1, "50");
+
+    expect(engine.refreshAllPivotTables()).toMatchObject({
+      ok: false,
+      error: {
+        code: "collision",
+        pivotTableId: first.pivotTable.id,
+        blockingRegion: {
+          kind: "cell",
+          range: {
+            start: { row: 9, col: 0 },
+            end: { row: 9, col: 0 },
+          },
+        },
+      },
+    });
+    expect(engine.getPivotSource(sourceId)?.revision).toBe(1);
+    expect(engine.getPivotTable(first.pivotTable.id)?.resultRevision).toBe(1);
+    expect(engine.getPivotTable(second.pivotTable.id)?.resultRevision).toBe(1);
+    expect(grandTotal(engine.getPivotTableResultState(first.pivotTable.id))).toBe(35);
+    expect(grandTotal(engine.getPivotTableResultState(second.pivotTable.id))).toBe(35);
+  });
+
   it("projects immutable PivotTable result windows before cloning layout cells", () => {
     const engine = createWorkbook();
     const sheetId = firstSheetId(engine);
@@ -1251,11 +1376,15 @@ describe("durable PivotTable lifecycle", () => {
     engine.setCellInput(sheetId, 1, 1, "15");
     const refreshed = engine.refreshPivotTable(created.pivotTable.id);
     if (!refreshed.ok) throw new Error("Expected PivotTable refresh to succeed");
+    engine.setPivotSourceRefreshPolicy(sourceId, "onSourceChange");
     engine.setCellInput(sheetId, 10, 0, "=B9");
 
     const savedState = persistence.load();
     if (!savedState) throw new Error("Expected PivotTable state to be persisted");
-    expect(savedState.pivotSources?.[sourceId]).toMatchObject({ revision: 2 });
+    expect(savedState.pivotSources?.[sourceId]).toMatchObject({
+      refreshPolicy: "onSourceChange",
+      revision: 2,
+    });
     expect(savedState.pivotTables?.[created.pivotTable.id]).toMatchObject({
       name: "Durable Sales",
       sheetId,
@@ -1284,7 +1413,10 @@ describe("durable PivotTable lifecycle", () => {
       anchor: { row: 5, col: 0 },
       resultRevision: 2,
     });
-    expect(restored.getPivotSource(sourceId)?.revision).toBe(2);
+    expect(restored.getPivotSource(sourceId)).toMatchObject({
+      refreshPolicy: "onSourceChange",
+      revision: 2,
+    });
     expect(
       restored.getPivotTable("Durable Sales")?.definition.measures[0]
         ?.displayFormat,
@@ -2535,6 +2667,7 @@ describe("durable PivotTable lifecycle", () => {
     expect(added).toEqual({
       id: tableSourceId,
       kind: "table",
+      refreshPolicy: "manual",
       revision: 1,
       tableId: table.id,
     });
@@ -2575,6 +2708,7 @@ describe("durable PivotTable lifecycle", () => {
     expect(engine.getPivotSource(tableSourceId)).toEqual({
       id: tableSourceId,
       kind: "table",
+      refreshPolicy: "manual",
       revision: 1,
       tableId: table.id,
     });

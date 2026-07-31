@@ -21,6 +21,7 @@ import type {
   PivotResultCell,
 } from "./types";
 import {
+  normalizePivotRefreshPolicy,
   normalizePivotSourceRevision,
   type PivotSource,
   type PivotSourceId,
@@ -161,6 +162,17 @@ export type PivotSourceUpdateResult =
       error: PivotRefreshError;
     };
 
+export type PivotTableRefreshAllResult =
+  | {
+      ok: true;
+      sources: readonly PivotSource[];
+      pivotTables: readonly SpreadsheetPivotTable[];
+    }
+  | {
+      ok: false;
+      error: PivotRefreshError;
+    };
+
 export interface PivotTableDestination {
   sheetId: string;
   anchor: CellCoord;
@@ -171,6 +183,7 @@ export function clonePivotSource(source: PivotSource): PivotSource {
     ? {
         ...source,
         revision: normalizePivotSourceRevision(source.revision),
+        refreshPolicy: normalizePivotRefreshPolicy(source.refreshPolicy),
         range: {
           start: { ...source.range.start },
           end: { ...source.range.end },
@@ -180,6 +193,7 @@ export function clonePivotSource(source: PivotSource): PivotSource {
     : {
         ...source,
         revision: normalizePivotSourceRevision(source.revision),
+        refreshPolicy: normalizePivotRefreshPolicy(source.refreshPolicy),
       };
 }
 

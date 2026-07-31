@@ -158,12 +158,14 @@ import {
   type PivotDrillThroughResult,
   type PivotDefinition,
   type PivotRangeSource,
+  type PivotRefreshPolicy,
   type PivotSource,
   type PivotSourceId,
   type PivotSourceUpdateResult,
   type PivotTableDestination,
   type PivotTableId,
   type PivotTableRefreshResult,
+  type PivotTableRefreshAllResult,
   type PivotTableRefreshTask,
   type PivotTableResultState,
   type PivotTableResultWindow,
@@ -376,6 +378,7 @@ export type CellWriteResult =
 
 interface DocumentMutationOptions extends WriteCellsOptions {
   dirtyFormulaRoots?: Iterable<string>;
+  refreshAutomaticPivotSources?: boolean;
 }
 
 interface RowStructuralTableOverride {
@@ -683,7 +686,10 @@ export class SpreadsheetEngine {
       getDocument: () => this.state,
       getDocumentRevision: () => this.runtimeRevision,
       updateDocument: (mutation, mutationOptions) => {
-        this.updateDocument(mutation, mutationOptions);
+        this.updateDocument(mutation, {
+          ...mutationOptions,
+          refreshAutomaticPivotSources: false,
+        });
       },
       resolveSource: (source) => this.resolvePivotSource(source),
       getFormulaGraph: () => this.formulaRecalcPlan.graph,
@@ -743,6 +749,9 @@ export class SpreadsheetEngine {
     }
     if (filtersChanged) {
       this.doRecalc();
+    }
+    if (options.refreshAutomaticPivotSources ?? true) {
+      this.pivotOrchestrator.refreshAutomaticSources();
     }
     this.state = {
       ...this.state,
@@ -2643,6 +2652,21 @@ export class SpreadsheetEngine {
     return this.pivotOrchestrator.updateSource(source);
   }
 
+  setPivotSourceRefreshPolicy(
+    sourceId: PivotSourceId,
+    refreshPolicy: PivotRefreshPolicy,
+  ): PivotSource | null {
+    const updated = this.pivotOrchestrator.setSourceRefreshPolicy(
+      sourceId,
+      refreshPolicy,
+    );
+    if (updated && refreshPolicy === "onSourceChange") {
+      this.pivotOrchestrator.refreshAutomaticSources();
+      return this.pivotOrchestrator.getSource(sourceId) ?? null;
+    }
+    return updated;
+  }
+
   removePivotSource(sourceId: PivotSourceId): boolean {
     return this.pivotOrchestrator.removeSource(sourceId);
   }
@@ -2718,6 +2742,10 @@ export class SpreadsheetEngine {
 
   refreshPivotTable(pivotTableIdOrName: string): PivotTableRefreshResult {
     return this.pivotOrchestrator.refresh(pivotTableIdOrName);
+  }
+
+  refreshAllPivotTables(): PivotTableRefreshAllResult {
+    return this.pivotOrchestrator.refreshAll();
   }
 
   refreshPivotTableAsync(

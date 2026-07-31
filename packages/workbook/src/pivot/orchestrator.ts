@@ -41,6 +41,7 @@ import {
   type PivotComputationOutput,
   type PivotGeneratedRegion,
   type PivotRefreshError,
+  type PivotRefreshPolicy,
   type PivotSource,
   type PivotSourceMember,
   type PivotSourceId,
@@ -49,6 +50,7 @@ import {
   type PivotTableDestination,
   type PivotTableId,
   type PivotTableRefreshResult,
+  type PivotTableRefreshAllResult,
   type PivotTableRefreshTask,
   type PivotTableResultState,
   type PivotTableSourceSnapshot,
@@ -71,6 +73,7 @@ import {
 interface PivotDocumentMutationOptions {
   recalc?: boolean;
   reapplyFilters?: boolean;
+  refreshAutomaticPivotSources?: boolean;
 }
 
 export interface PivotTableOrchestratorHost {
@@ -152,6 +155,28 @@ export class PivotTableOrchestrator {
 
   getSources(): Record<PivotSourceId, PivotSource> {
     return clonePivotSources(this.document.pivotSources);
+  }
+
+  setSourceRefreshPolicy(
+    sourceId: PivotSourceId,
+    refreshPolicy: PivotRefreshPolicy,
+  ): PivotSource | null {
+    const source = this.document.pivotSources[sourceId];
+    if (!source) return null;
+    if (source.refreshPolicy === refreshPolicy) return clonePivotSource(source);
+
+    const nextSource = {
+      ...clonePivotSource(source),
+      refreshPolicy,
+    };
+    this.host.updateDocument((document) => {
+      document.pivotSources[sourceId] = clonePivotSource(nextSource);
+    }, {
+      recalc: false,
+      reapplyFilters: false,
+      refreshAutomaticPivotSources: false,
+    });
+    return clonePivotSource(nextSource);
   }
 
   updateSource(source: PivotSource): PivotSourceUpdateResult {
@@ -286,6 +311,218 @@ export class PivotTableOrchestrator {
       source: clonePivotSource(nextSource),
       pivotTables: refreshedPivotTables,
     };
+  }
+
+  refreshAll(): PivotTableRefreshAllResult {
+    const pivotTables = this.getRefreshOrderedPivotTables();
+    const missingSourcePivot = pivotTables.find(
+      (pivotTable) => !this.document.pivotSources[pivotTable.sourceId],
+    );
+    if (missingSourcePivot) {
+      const error: PivotRefreshError = {
+        code: "missingSource",
+        message: `Pivot source "${missingSourcePivot.sourceId}" does not exist.`,
+        pivotTableId: missingSourcePivot.id,
+        sourceId: missingSourcePivot.sourceId,
+      };
+      this.recordRefreshErrors([missingSourcePivot.id], error);
+      return { ok: false, error };
+    }
+    return this.refreshSources(new Set(
+      pivotTables.map((pivotTable) => pivotTable.sourceId),
+    ));
+  }
+
+  refreshAutomaticSources(): PivotTableRefreshAllResult {
+    const sourceIds = new Set<PivotSourceId>();
+    const pivotTables = this.getRefreshOrderedPivotTables();
+    for (const source of Object.values(this.document.pivotSources)) {
+      if (source.refreshPolicy !== "onSourceChange") continue;
+      const dependentPivotTables = pivotTables.filter(
+        (candidate) => candidate.sourceId === source.id,
+      );
+      if (dependentPivotTables.length === 0) continue;
+      try {
+        const currentSnapshot = createPivotTableSourceSnapshot(
+          this.resolveSource(source),
+        );
+        if (dependentPivotTables.some((pivotTable) => {
+          const previousSnapshot = this.sourceSnapshots.get(pivotTable.id);
+          const resultState = this.resultStates.get(pivotTable.id);
+          return !previousSnapshot
+            || resultState?.sourceRevision !== source.revision
+            || !haveSamePivotTableSourceSnapshot(
+              currentSnapshot,
+              previousSnapshot,
+            );
+        })) {
+          sourceIds.add(source.id);
+        }
+      } catch {
+        sourceIds.add(source.id);
+      }
+    }
+    return this.refreshSources(sourceIds);
+  }
+
+  private refreshSources(
+    sourceIds: ReadonlySet<PivotSourceId>,
+  ): PivotTableRefreshAllResult {
+    if (sourceIds.size === 0) {
+      return { ok: true, sources: [], pivotTables: [] };
+    }
+    const pivotTables = this.getRefreshOrderedPivotTables().filter(
+      (pivotTable) => sourceIds.has(pivotTable.sourceId),
+    );
+    const nextSources = new Map<PivotSourceId, PivotSource>();
+    const resolvedSources = new Map<PivotSourceId, ResolvedPivotSource>();
+    for (const sourceId of [...sourceIds].sort()) {
+      const source = this.document.pivotSources[sourceId];
+      if (!source) continue;
+      const nextSource = {
+        ...clonePivotSource(source),
+        revision: source.revision + 1,
+      };
+      try {
+        resolvedSources.set(sourceId, this.resolveSource(nextSource));
+        nextSources.set(sourceId, nextSource);
+      } catch (error) {
+        const refreshError = this.createRefreshError(error, { sourceId });
+        this.recordRefreshErrors(
+          pivotTables
+            .filter((pivotTable) => pivotTable.sourceId === sourceId)
+            .map((pivotTable) => pivotTable.id),
+          refreshError,
+        );
+        return { ok: false, error: refreshError };
+      }
+    }
+
+    const nextArtifacts = new Map<PivotTableId, ComputedPivotArtifacts>();
+    for (const pivotTable of pivotTables) {
+      const resolvedSource = resolvedSources.get(pivotTable.sourceId);
+      if (!resolvedSource) continue;
+      try {
+        nextArtifacts.set(pivotTable.id, this.computeArtifacts(
+          resolvedSource,
+          pivotTable.definition,
+          {
+            sheetId: pivotTable.sheetId,
+            anchor: pivotTable.anchor,
+          },
+        ));
+      } catch (error) {
+        const refreshError = this.createRefreshError(error, {
+          pivotTableId: pivotTable.id,
+          sourceId: pivotTable.sourceId,
+        });
+        this.recordRefreshErrors([pivotTable.id], refreshError);
+        return { ok: false, error: refreshError };
+      }
+    }
+
+    const proposedRegions = pivotTables.flatMap((pivotTable) => {
+      const artifacts = nextArtifacts.get(pivotTable.id);
+      return artifacts
+        ? [{ pivotTableId: pivotTable.id, region: artifacts.region }]
+        : [];
+    });
+    const refreshedPivotTableIds = new Set(
+      pivotTables.map((pivotTable) => pivotTable.id),
+    );
+    const acceptedRegions: typeof proposedRegions = [];
+    for (const pivotTable of pivotTables) {
+      const artifacts = nextArtifacts.get(pivotTable.id);
+      const resolvedSource = resolvedSources.get(pivotTable.sourceId);
+      const nextSource = nextSources.get(pivotTable.sourceId);
+      if (!artifacts || !resolvedSource || !nextSource) continue;
+      const dependencyError = this.preflightDependencyCycle(
+        resolvedSource,
+        proposedRegions.map((candidate) => candidate.region),
+        {
+          pivotTableId: pivotTable.id,
+          sourceId: pivotTable.sourceId,
+        },
+      );
+      const placementError = dependencyError ?? this.preflightPlacement(
+        pivotTable.id,
+        pivotTable.sourceId,
+        artifacts.region,
+        {
+          excludePivotTableIds: refreshedPivotTableIds,
+          proposedRegions: acceptedRegions,
+          sourceOverride: nextSource,
+        },
+      );
+      if (placementError) {
+        this.recordRefreshErrors([pivotTable.id], placementError);
+        return { ok: false, error: placementError };
+      }
+      acceptedRegions.push({
+        pivotTableId: pivotTable.id,
+        region: artifacts.region,
+      });
+    }
+
+    const refreshedPivotTables: SpreadsheetPivotTable[] = [];
+    this.host.updateDocument((document) => {
+      for (const source of nextSources.values()) {
+        document.pivotSources[source.id] = clonePivotSource(source);
+      }
+      for (const pivotTable of pivotTables) {
+        const artifacts = nextArtifacts.get(pivotTable.id);
+        const source = nextSources.get(pivotTable.sourceId);
+        if (!artifacts || !source) continue;
+        const nextPivotTable: SpreadsheetPivotTable = {
+          ...pivotTable,
+          definition: clonePivotDefinition(pivotTable.definition),
+          resultRevision: pivotTable.resultRevision + 1,
+        };
+        const nextResultState: PivotTableResultState = {
+          pivotTableId: pivotTable.id,
+          sourceRevision: source.revision,
+          resultRevision: nextPivotTable.resultRevision,
+          sourceFields: artifacts.sourceFields,
+          sourceMembers: artifacts.sourceMembers,
+          result: artifacts.result,
+          layout: artifacts.layout,
+          region: artifacts.region,
+        };
+        document.pivotTables[pivotTable.id] = cloneSpreadsheetPivotTable(
+          nextPivotTable,
+        );
+        this.resultStates.set(pivotTable.id, nextResultState);
+        this.sourceSnapshots.set(pivotTable.id, artifacts.sourceSnapshot);
+        this.synchronizeConditionalFormatScopes(
+          document,
+          pivotTable.id,
+          nextResultState,
+        );
+        refreshedPivotTables.push(cloneSpreadsheetPivotTable(nextPivotTable));
+      }
+    }, {
+      reapplyFilters: false,
+      refreshAutomaticPivotSources: false,
+    });
+
+    return {
+      ok: true,
+      sources: [...nextSources.values()].map(clonePivotSource),
+      pivotTables: refreshedPivotTables,
+    };
+  }
+
+  private getRefreshOrderedPivotTables(): SpreadsheetPivotTable[] {
+    const sheetOrder = new Map(
+      this.document.sheetOrder.map((sheetId, index) => [sheetId, index]),
+    );
+    return Object.values(this.document.pivotTables).sort((left, right) => (
+      (sheetOrder.get(left.sheetId) ?? Number.MAX_SAFE_INTEGER)
+        - (sheetOrder.get(right.sheetId) ?? Number.MAX_SAFE_INTEGER)
+      || left.anchor.row - right.anchor.row
+      || left.anchor.col - right.anchor.col
+      || left.id.localeCompare(right.id)
+    ));
   }
 
   removeSource(sourceId: PivotSourceId): boolean {
@@ -1749,4 +1986,11 @@ function haveSameResolvedPivotSourceDependencies(
       ...right,
       source: undefined,
     });
+}
+
+function haveSamePivotTableSourceSnapshot(
+  left: PivotTableSourceSnapshot,
+  right: PivotTableSourceSnapshot,
+): boolean {
+  return JSON.stringify(left) === JSON.stringify(right);
 }

@@ -7171,6 +7171,86 @@ test("creates a PivotTable and exposes its field list in a real browser", async 
     );
 
     await view.click('[data-testid="pivot-table-command-trigger"]');
+    await view.click('[data-testid="pivot-table-auto-refresh"]');
+    await waitForExpression(
+      view,
+      `(async () => {
+        const runtime = await import('/src/store/spreadsheet-runtime.ts');
+        return Object.values(runtime.getSpreadsheetRuntime().engine.getPivotSources())[0]
+          ?.refreshPolicy ?? '';
+      })()`,
+      "onSourceChange",
+    );
+    await view.evaluate(`(async () => {
+      const runtime = await import('/src/store/spreadsheet-runtime.ts');
+      const engine = runtime.getSpreadsheetRuntime().engine;
+      const sourceSheetId = engine.getState().sheetOrder[0];
+      engine.setCellInput(sourceSheetId, 1, 2, '45');
+    })()`);
+    await waitForExpression(
+      view,
+      `(async () => {
+        const { getActiveSheet, getCellData } = await import('/src/test-utils/spreadsheet-test-commands.ts');
+        const sheet = getActiveSheet();
+        const value = getCellData(sheet.id, 2, 2)?.value;
+        return value && typeof value === 'object' && 'value' in value
+          ? String(value.value)
+          : String(value ?? '');
+      })()`,
+      "45",
+    );
+    await view.click('[data-testid="pivot-table-command-trigger"]');
+    await waitForExpression(
+      view,
+      `document.querySelector('[data-testid="pivot-table-auto-refresh"]')
+        ?.getAttribute('aria-checked') ?? ''`,
+      "true",
+    );
+    await captureFailure(view, "pivot-source-auto-refresh");
+    await view.click('[data-testid="pivot-table-auto-refresh"]');
+    await waitForExpression(
+      view,
+      `(async () => {
+        const runtime = await import('/src/store/spreadsheet-runtime.ts');
+        return Object.values(runtime.getSpreadsheetRuntime().engine.getPivotSources())[0]
+          ?.refreshPolicy ?? '';
+      })()`,
+      "manual",
+    );
+    await view.evaluate(`(async () => {
+      const runtime = await import('/src/store/spreadsheet-runtime.ts');
+      const engine = runtime.getSpreadsheetRuntime().engine;
+      const sourceSheetId = engine.getState().sheetOrder[0];
+      engine.setCellInput(sourceSheetId, 1, 2, '42');
+    })()`);
+    await waitForExpression(
+      view,
+      `(async () => {
+        const { getActiveSheet, getCellData } = await import('/src/test-utils/spreadsheet-test-commands.ts');
+        const sheet = getActiveSheet();
+        const value = getCellData(sheet.id, 2, 2)?.value;
+        return value && typeof value === 'object' && 'value' in value
+          ? String(value.value)
+          : String(value ?? '');
+      })()`,
+      "45",
+    );
+    await view.click('[data-testid="pivot-table-command-trigger"]');
+    await view.click('[data-testid="pivot-table-refresh-all"]');
+    await waitForExpression(
+      view,
+      `(async () => {
+        const { getActiveSheet, getCellData } = await import('/src/test-utils/spreadsheet-test-commands.ts');
+        const sheet = getActiveSheet();
+        const value = getCellData(sheet.id, 2, 2)?.value;
+        return value && typeof value === 'object' && 'value' in value
+          ? String(value.value)
+          : String(value ?? '');
+      })()`,
+      "42",
+    );
+
+    await view.click('[data-testid="pivot-table-command-trigger"]');
     await view.click('[data-testid="pivot-table-change-source"]');
     await waitForExpression(
       view,
@@ -7206,7 +7286,7 @@ test("creates a PivotTable and exposes its field list in a real browser", async 
           start: { row: 0, col: 4 },
           end: { row: 2, col: 6 },
         },
-        revision: 3,
+        revision: 5,
         fieldIds: [
           "pivot-source-1:field:3",
           "pivot-source-1:field:1",

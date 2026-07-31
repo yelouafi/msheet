@@ -1460,6 +1460,7 @@ describe("PivotTableSessionFacet", () => {
     expect(result.source).toEqual({
       id: "pivot-source-1",
       kind: "table",
+      refreshPolicy: "manual",
       revision: 1,
       tableId: table!.id,
     });
@@ -1966,6 +1967,73 @@ describe("PivotTableSessionFacet", () => {
       ok: false,
       code: "missingPivotTable",
     });
+  });
+
+  it("owns refresh-all and shared-source automatic refresh policy commands", async () => {
+    const created = session.pivotTables.createFromSelection();
+    if (!created.ok) throw new Error("Expected PivotTable creation");
+    const destinationSheetId = created.pivotTable.sheetId;
+    let model = session.pivotTables.getFieldListReadModel()!;
+
+    expect(model.refreshAllCommand).toEqual({
+      kind: "refreshAllPivotTables",
+      pivotTableId: created.pivotTable.id,
+    });
+    expect(model.refreshPolicy).toEqual({
+      policy: "manual",
+      setManualCommand: {
+        kind: "setPivotSourceRefreshPolicy",
+        pivotTableId: created.pivotTable.id,
+        policy: "manual",
+      },
+      setOnSourceChangeCommand: {
+        kind: "setPivotSourceRefreshPolicy",
+        pivotTableId: created.pivotTable.id,
+        policy: "onSourceChange",
+      },
+    });
+
+    const historyLength = session.getState().undoStack.length;
+    expect(await session.pivotTables.dispatchCommandAsync(
+      model.refreshPolicy.setOnSourceChangeCommand,
+    )).toEqual({
+      ok: true,
+      changed: true,
+      pivotTableId: created.pivotTable.id,
+    });
+    expect(session.getState().undoStack).toHaveLength(historyLength + 1);
+    expect(engine.getPivotSource(created.source.id)?.refreshPolicy)
+      .toBe("onSourceChange");
+    session.undo();
+    expect(engine.getPivotSource(created.source.id)?.refreshPolicy).toBe("manual");
+    session.redo();
+    expect(engine.getPivotSource(created.source.id)?.refreshPolicy)
+      .toBe("onSourceChange");
+
+    engine.setCellInput(sourceSheetId, 1, 2, "25");
+    expect(cellValue(engine, destinationSheetId, 1, 2)).toBe(25);
+    expect(engine.getPivotSource(created.source.id)?.revision).toBe(2);
+
+    model = session.pivotTables.getFieldListReadModel()!;
+    expect(model.refreshPolicy.policy).toBe("onSourceChange");
+    expect(await session.pivotTables.dispatchCommandAsync(
+      model.refreshPolicy.setManualCommand,
+    )).toMatchObject({ ok: true, changed: true });
+    engine.setCellInput(sourceSheetId, 1, 2, "27");
+    expect(cellValue(engine, destinationSheetId, 1, 2)).toBe(25);
+
+    model = session.pivotTables.getFieldListReadModel()!;
+    const historyBeforeRefreshAll = session.getState().undoStack.length;
+    expect(await session.pivotTables.dispatchCommandAsync(
+      model.refreshAllCommand,
+    )).toEqual({
+      ok: true,
+      changed: true,
+      pivotTableId: created.pivotTable.id,
+    });
+    expect(cellValue(engine, destinationSheetId, 1, 2)).toBe(27);
+    expect(engine.getPivotSource(created.source.id)?.revision).toBe(3);
+    expect(session.getState().undoStack).toHaveLength(historyBeforeRefreshAll);
   });
 
   it("commits worker-backed field commands as one atomic history entry", async () => {

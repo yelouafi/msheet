@@ -273,6 +273,8 @@ export function PivotTableFieldListPanel() {
         ...viewModel.areas.columns,
       ].find((item) => item.fieldId === openManualGroupingFieldId)
     : null;
+  const displayedErrorCode = errorCode
+    ?? (viewModel.lastRefreshError ? "refreshFailed" : null);
 
   return (
     <aside
@@ -310,12 +312,12 @@ export function PivotTableFieldListPanel() {
       </div>
 
       <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden p-3">
-        {errorCode ? (
+        {displayedErrorCode ? (
           <p
             role="alert"
             className="rounded-md border border-red-200 bg-red-50 px-2.5 py-2 text-[11px] text-red-700"
           >
-            {getPivotTableCommandErrorMessage(errorCode, t)}
+            {getPivotTableCommandErrorMessage(displayedErrorCode, t)}
           </p>
         ) : null}
 
@@ -462,7 +464,9 @@ export function PivotTableFieldListPanel() {
           anchorRect={commandMenuAnchor}
           deleteCommand={viewModel.deleteCommand}
           name={viewModel.name}
+          refreshAllCommand={viewModel.refreshAllCommand}
           refreshCommand={viewModel.refreshCommand}
+          refreshPolicy={viewModel.refreshPolicy}
           onClose={() => setCommandMenuAnchor(null)}
           onChangeSource={() => setChangeSourceDialogOpen(true)}
           onCommand={dispatchPivotTableCommand}

@@ -1035,6 +1035,15 @@ Implemented in Slice 5E on 2026-07-31:
 - Added a localized **Select** submenu to the PivotTable cell context menu with **Entire PivotTable**, **Labels**, and **Values** commands; React renders the session descriptors mechanically.
 - Added session, context-menu DOM, report-layout recomputation, and repeatable Bun.WebView coverage, including a compact report whose value selection contains discontiguous ranges.
 
+Implemented in Slice 5F on 2026-07-31:
+
+- Added a durable source-owned refresh policy with a migration-safe `manual` default and an opt-in `onSourceChange` mode shared by every PivotTable using that source.
+- Added workbook-native **Refresh All** planning that resolves each shared source once, advances its revision once, computes and preflights every dependent report deterministically, and publishes all successful source/report revisions in one document transaction.
+- Compared post-recalculation source snapshots for opted-in range and table sources after workbook mutations, automatically refreshing all dependent reports only when their effective schema or records changed; unrelated edits remain no-ops.
+- Preserved every previous report when a Refresh All or automatic-refresh batch fails, retained structured refresh errors for the affected report, and exposed those errors through the session field-list read model.
+- Added session-owned Refresh All and undoable refresh-policy command descriptors plus a localized field-list menu with **Refresh**, **Refresh All**, and **Refresh automatically when source changes** controls.
+- Added workbook, persistence, session, DOM, and repeatable Bun.WebView coverage for shared-source revisions, automatic and manual behavior, undo/redo, Refresh All, menu state, and real-browser result updates.
+
 Deliverables:
 
 - Implement `GETPIVOTDATA` over PivotTable identity and semantic coordinates.

@@ -322,6 +322,8 @@ export type UiMessageKey =
   | "pivotTable.rankFilterActiveSummary"
   | "pivotTable.commands"
   | "pivotTable.refresh"
+  | "pivotTable.refreshAll"
+  | "pivotTable.refreshAutomatically"
   | "pivotTable.delete"
   | "pivotTable.deleteConfirm"
   | "pivotTable.error.editing"
@@ -1306,6 +1308,8 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "pivotTable.rankFilterActiveSummary": "Rank: {{direction}} {{count}} items · {{measure}}",
     "pivotTable.commands": "PivotTable actions",
     "pivotTable.refresh": "Refresh",
+    "pivotTable.refreshAll": "Refresh All",
+    "pivotTable.refreshAutomatically": "Refresh automatically when source changes",
     "pivotTable.delete": "Delete PivotTable",
     "pivotTable.deleteConfirm": "Delete \"{{name}}\"? You can undo this action.",
     "pivotTable.error.editing": "Finish editing the current cell before creating a PivotTable.",
@@ -2287,6 +2291,8 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "pivotTable.rankFilterActiveSummary": "Classement : {{direction}} {{count}} éléments · {{measure}}",
     "pivotTable.commands": "Actions du tableau croisé dynamique",
     "pivotTable.refresh": "Actualiser",
+    "pivotTable.refreshAll": "Tout actualiser",
+    "pivotTable.refreshAutomatically": "Actualiser automatiquement lorsque la source change",
     "pivotTable.delete": "Supprimer le tableau croisé dynamique",
     "pivotTable.deleteConfirm": "Supprimer « {{name}} » ? Vous pouvez annuler cette action.",
     "pivotTable.error.editing": "Terminez la modification de la cellule avant de créer un tableau croisé dynamique.",

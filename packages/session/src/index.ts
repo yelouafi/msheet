@@ -86,6 +86,7 @@ export type {
   SpreadsheetPivotTableShowItemsWithNoDataReadModel,
   SpreadsheetPivotTableShowDetailsReadModel,
   SpreadsheetPivotTableSelectionReadModel,
+  SpreadsheetPivotTableRefreshPolicyReadModel,
   SpreadsheetPivotTableSelectionTarget,
   SpreadsheetPivotTableCommand,
   SpreadsheetPivotTableCommandErrorCode,

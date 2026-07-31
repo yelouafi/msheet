@@ -24,7 +24,16 @@ import type {
 
 export type PivotSourceId = string;
 
-export interface PivotRangeSource {
+export type PivotRefreshPolicy = "manual" | "onSourceChange";
+
+export const DEFAULT_PIVOT_REFRESH_POLICY: PivotRefreshPolicy = "manual";
+
+interface PivotSourceRefreshOptions {
+  /** Missing in legacy snapshots and normalized to manual when cloned. */
+  refreshPolicy?: PivotRefreshPolicy;
+}
+
+export interface PivotRangeSource extends PivotSourceRefreshOptions {
   id: PivotSourceId;
   kind: "range";
   revision: number;
@@ -33,7 +42,7 @@ export interface PivotRangeSource {
   fieldIds: readonly PivotFieldId[];
 }
 
-export interface PivotTableSource {
+export interface PivotTableSource extends PivotSourceRefreshOptions {
   id: PivotSourceId;
   kind: "table";
   revision: number;
@@ -47,11 +56,13 @@ export interface CreatePivotRangeSourceInput {
   sheetId: string;
   range: CellRange;
   fieldIds?: readonly PivotFieldId[];
+  refreshPolicy?: PivotRefreshPolicy;
 }
 
 export interface CreatePivotTableSourceInput {
   id: PivotSourceId;
   tableId: string;
+  refreshPolicy?: PivotRefreshPolicy;
 }
 
 export interface ResolvedPivotSourceField extends PivotSourceField {
@@ -106,6 +117,12 @@ export function normalizePivotSourceRevision(revision: number | undefined): numb
     : 1;
 }
 
+export function normalizePivotRefreshPolicy(
+  policy: PivotRefreshPolicy | undefined,
+): PivotRefreshPolicy {
+  return policy === "onSourceChange" ? policy : DEFAULT_PIVOT_REFRESH_POLICY;
+}
+
 export function createPivotRangeSource(
   input: CreatePivotRangeSourceInput,
 ): PivotRangeSource {
@@ -140,6 +157,7 @@ export function createPivotRangeSource(
     id: input.id,
     kind: "range",
     revision: 1,
+    refreshPolicy: normalizePivotRefreshPolicy(input.refreshPolicy),
     sheetId: input.sheetId,
     range: {
       start: { ...bounds.topLeft },
@@ -164,6 +182,7 @@ export function createPivotTableSource(
     id: input.id,
     kind: "table",
     revision: 1,
+    refreshPolicy: normalizePivotRefreshPolicy(input.refreshPolicy),
     tableId: input.tableId,
   };
 }

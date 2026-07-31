@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { createPortal } from "react-dom";
 import type {
   SpreadsheetPivotTableCommand,
+  SpreadsheetPivotTableRefreshPolicyReadModel,
 } from "./spreadsheet-ui-session";
 import {
   DeleteIcon,
@@ -22,6 +23,11 @@ interface PivotTableCommandMenuProps {
     SpreadsheetPivotTableCommand,
     { kind: "refreshPivotTable" }
   >;
+  refreshAllCommand: Extract<
+    SpreadsheetPivotTableCommand,
+    { kind: "refreshAllPivotTables" }
+  >;
+  refreshPolicy: SpreadsheetPivotTableRefreshPolicyReadModel;
   onClose(): void;
   onChangeSource(): void;
   onCommand(command: SpreadsheetPivotTableCommand): void;
@@ -33,6 +39,8 @@ export function PivotTableCommandMenu({
   deleteCommand,
   name,
   refreshCommand,
+  refreshAllCommand,
+  refreshPolicy,
   onClose,
   onChangeSource,
   onCommand,
@@ -57,7 +65,7 @@ export function PivotTableCommandMenu({
   );
   const top = Math.max(
     8,
-    Math.min(anchorRect.bottom + 4, window.innerHeight - 168),
+    Math.min(anchorRect.bottom + 4, window.innerHeight - 240),
   );
 
   return createPortal(
@@ -86,6 +94,44 @@ export function PivotTableCommandMenu({
           <RefreshIcon className="text-gray-500" />
           <span>{t("pivotTable.refresh")}</span>
         </button>
+        <button
+          type="button"
+          role="menuitem"
+          data-testid="pivot-table-refresh-all"
+          className="flex h-8 w-full items-center gap-2 rounded-md px-2.5 text-left text-[12px] text-gray-700 hover:bg-gray-100"
+          onClick={() => {
+            onCommand(refreshAllCommand);
+            onClose();
+          }}
+        >
+          <RefreshIcon className="text-gray-500" />
+          <span>{t("pivotTable.refreshAll")}</span>
+        </button>
+        <div className="my-1 border-t border-gray-100" />
+        <button
+          type="button"
+          role="menuitemcheckbox"
+          aria-checked={refreshPolicy.policy === "onSourceChange"}
+          data-testid="pivot-table-auto-refresh"
+          className="flex min-h-8 w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-[12px] text-gray-700 hover:bg-gray-100"
+          onClick={() => {
+            onCommand(
+              refreshPolicy.policy === "onSourceChange"
+                ? refreshPolicy.setManualCommand
+                : refreshPolicy.setOnSourceChangeCommand,
+            );
+            onClose();
+          }}
+        >
+          <span
+            aria-hidden="true"
+            className="flex h-4 w-4 shrink-0 items-center justify-center rounded border border-gray-300 text-[11px] text-blue-700"
+          >
+            {refreshPolicy.policy === "onSourceChange" ? "✓" : ""}
+          </span>
+          <span>{t("pivotTable.refreshAutomatically")}</span>
+        </button>
+        <div className="my-1 border-t border-gray-100" />
         <button
           type="button"
           role="menuitem"

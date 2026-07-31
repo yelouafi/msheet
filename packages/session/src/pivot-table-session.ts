@@ -68,6 +68,7 @@ import {
   type PivotRankFilter,
   type PivotRankFilterDirection,
   type PivotRefreshError,
+  type PivotRefreshPolicy,
   type PivotReportLayout,
   type PivotValueCalculation,
   type PivotTableRefreshResult,
@@ -493,6 +494,7 @@ export interface SpreadsheetPivotTableStyleReadModel {
 
 export interface SpreadsheetPivotTableFieldListReadModel {
   isComputing: boolean;
+  lastRefreshError?: PivotRefreshError;
   pivotTableId: string;
   name: string;
   sourceLabel: string;
@@ -500,6 +502,11 @@ export interface SpreadsheetPivotTableFieldListReadModel {
     SpreadsheetPivotTableCommand,
     { kind: "refreshPivotTable" }
   >;
+  refreshAllCommand: Extract<
+    SpreadsheetPivotTableCommand,
+    { kind: "refreshAllPivotTables" }
+  >;
+  refreshPolicy: SpreadsheetPivotTableRefreshPolicyReadModel;
   moveCommand: Extract<
     SpreadsheetPivotTableCommand,
     { kind: "movePivotTable" }
@@ -537,6 +544,18 @@ export interface SpreadsheetPivotTableFieldListReadModel {
     fieldId?: string;
     measureId?: string;
   };
+}
+
+export interface SpreadsheetPivotTableRefreshPolicyReadModel {
+  policy: PivotRefreshPolicy;
+  setManualCommand: Extract<
+    SpreadsheetPivotTableCommand,
+    { kind: "setPivotSourceRefreshPolicy" }
+  >;
+  setOnSourceChangeCommand: Extract<
+    SpreadsheetPivotTableCommand,
+    { kind: "setPivotSourceRefreshPolicy" }
+  >;
 }
 
 export interface SpreadsheetPivotTableManualGroupingReadModel {
@@ -590,6 +609,15 @@ export type SpreadsheetPivotTableCommand =
   | {
       kind: "refreshPivotTable";
       pivotTableId: string;
+    }
+  | {
+      kind: "refreshAllPivotTables";
+      pivotTableId: string;
+    }
+  | {
+      kind: "setPivotSourceRefreshPolicy";
+      pivotTableId: string;
+      policy: PivotRefreshPolicy;
     }
   | {
       kind: "deletePivotTable";
@@ -1272,6 +1300,21 @@ export class PivotTableSessionFacet implements SpreadsheetPivotTableSessionApi {
           };
     }
 
+    if (command.kind === "refreshAllPivotTables") {
+      const refreshed = this.context.engine.refreshAllPivotTables();
+      return refreshed.ok
+        ? {
+            ok: true,
+            changed: refreshed.pivotTables.length > 0,
+            pivotTableId: pivotTable.id,
+          }
+        : {
+            ok: false,
+            code: "refreshFailed",
+            error: refreshed.error,
+          };
+    }
+
     const prepared = this.prepareDefinitionCommand(command, pivotTable);
     if (prepared) {
       if (prepared.status === "complete") return prepared.result;
@@ -1446,6 +1489,50 @@ export class PivotTableSessionFacet implements SpreadsheetPivotTableSessionApi {
             code: "refreshFailed",
             error: refreshed.error,
           };
+    }
+
+    if (command.kind === "refreshAllPivotTables") {
+      const refreshed = this.context.engine.refreshAllPivotTables();
+      return refreshed.ok
+        ? {
+            ok: true,
+            changed: refreshed.pivotTables.length > 0,
+            pivotTableId: pivotTable.id,
+          }
+        : {
+            ok: false,
+            code: "refreshFailed",
+            error: refreshed.error,
+          };
+    }
+
+    if (command.kind === "setPivotSourceRefreshPolicy") {
+      const source = this.context.engine.getPivotSource(pivotTable.sourceId);
+      if (!source) return { ok: false, code: "invalidSource" };
+      const currentPolicy = source.refreshPolicy ?? "manual";
+      if (currentPolicy === command.policy) {
+        return {
+          ok: true,
+          changed: false,
+          pivotTableId: pivotTable.id,
+        };
+      }
+      return this.context.withDocumentHistoryResult(
+        (): SpreadsheetPivotTableCommandResult => {
+          const updated = this.context.engine.setPivotSourceRefreshPolicy(
+            source.id,
+            command.policy,
+          );
+          return updated
+            ? {
+                ok: true,
+                changed: true,
+                pivotTableId: pivotTable.id,
+              }
+            : { ok: false, code: "invalidSource" };
+        },
+        (commandResult) => commandResult.ok && commandResult.changed,
+      );
     }
 
     if (command.kind === "changePivotTableSource") {
@@ -2023,12 +2110,32 @@ export class PivotTableSessionFacet implements SpreadsheetPivotTableSessionApi {
 
     return {
       isComputing: this.computations.isComputing(pivotTable.id),
+      ...(resultState?.lastRefreshError
+        ? { lastRefreshError: resultState.lastRefreshError }
+        : {}),
       pivotTableId: pivotTable.id,
       name: pivotTable.name,
       sourceLabel: formatPivotSourceLabel(source, this.context.engine.getState()),
       refreshCommand: {
         kind: "refreshPivotTable",
         pivotTableId: pivotTable.id,
+      },
+      refreshAllCommand: {
+        kind: "refreshAllPivotTables",
+        pivotTableId: pivotTable.id,
+      },
+      refreshPolicy: {
+        policy: source.refreshPolicy ?? "manual",
+        setManualCommand: {
+          kind: "setPivotSourceRefreshPolicy",
+          pivotTableId: pivotTable.id,
+          policy: "manual",
+        },
+        setOnSourceChangeCommand: {
+          kind: "setPivotSourceRefreshPolicy",
+          pivotTableId: pivotTable.id,
+          policy: "onSourceChange",
+        },
       },
       moveCommand: {
         kind: "movePivotTable",
@@ -2470,6 +2577,14 @@ export function isSpreadsheetPivotTableCommand(
         && (candidate.col as number) >= 0
       )
       || candidate.kind === "refreshPivotTable"
+      || candidate.kind === "refreshAllPivotTables"
+      || (
+        candidate.kind === "setPivotSourceRefreshPolicy"
+        && (
+          candidate.policy === "manual"
+          || candidate.policy === "onSourceChange"
+        )
+      )
       || candidate.kind === "deletePivotTable"
       || (
         candidate.kind === "movePivotTable"
