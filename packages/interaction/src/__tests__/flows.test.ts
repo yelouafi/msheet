@@ -3,7 +3,11 @@ import type { CellValue } from "@msheet/core/types";
 import { isNumericValue, numericToApproxNumber } from "@msheet/core/numeric";
 import { FORMULA_FUNCTION_PACKS } from "@msheet/formula-packs-full-preset";
 import { SpreadsheetSession } from "@msheet/session";
-import { SpreadsheetEngine } from "@msheet/workbook";
+import {
+  createPivotRangeSource,
+  SpreadsheetEngine,
+  type PivotDefinition,
+} from "@msheet/workbook";
 import {
   materializeFormulaResult,
   type FormulaResult,
@@ -68,6 +72,71 @@ describe("headless spreadsheet flows", () => {
     expect(controller.handleEditorKey({ key: "Enter" }, "cell")).toBe(true);
     expect(cellValue(engine, session, 0, 2)).toBe(30);
     expect(session.getState().selection.activeCell).toEqual({ row: 1, col: 2 });
+  });
+
+  it("points formula clicks at PivotTable values through GETPIVOTDATA", () => {
+    const sheetId = session.getState().activeSheetId;
+    [
+      ["Region", "Sales"],
+      ["North", "10"],
+      ["South", "20"],
+    ].forEach((values, row) => {
+      values.forEach((value, col) => engine.setCellInput(sheetId, row, col, value));
+    });
+    const sourceId = "interaction-pivot-source";
+    engine.addPivotSource(createPivotRangeSource({
+      id: sourceId,
+      sheetId,
+      range: {
+        start: { row: 0, col: 0 },
+        end: { row: 2, col: 1 },
+      },
+    }));
+    const definition: PivotDefinition = {
+      rowFieldIds: [`${sourceId}:field:1`],
+      columnFieldIds: [],
+      filters: [],
+      measures: [{
+        id: "interaction-sales-sum",
+        sourceFieldId: `${sourceId}:field:2`,
+        caption: "Sum of Sales",
+        summarizeBy: "sum",
+      }],
+    };
+    const created = engine.createPivotTable({
+      sourceId,
+      sheetId,
+      anchor: { row: 8, col: 0 },
+      definition,
+    });
+    if (!created.ok) throw new Error("Expected PivotTable creation to succeed");
+    const result = engine.getPivotTableResultState(created.pivotTable.id);
+    const valueCell = result?.layout?.cells.find((cell) => (
+      cell.role === "value"
+      && cell.coordinates?.row[0]?.displayValue === "North"
+    ));
+    if (!valueCell || !result?.region) throw new Error("Expected PivotTable value cell");
+    const target = {
+      row: result.region.anchor.row + valueCell.offset.row,
+      col: result.region.anchor.col + valueCell.offset.col,
+    };
+
+    session.selection.setActiveCell({ row: 4, col: 5 });
+    expect(controller.handleGridKey({ key: "=" })).toBe(true);
+    controller.pointerDownOnCell(target);
+
+    expect(controller.getState()).toMatchObject({
+      keyboardTarget: "editor",
+      pointerMode: "formulaRef",
+    });
+    expect(session.getState().editValue).toBe(
+      '=GETPIVOTDATA("Sum of Sales",$A$9,"Region","North")',
+    );
+
+    controller.pointerUp();
+    expect(controller.getState().pointerMode).toBe("idle");
+    expect(controller.handleEditorKey({ key: "Enter" }, "cell")).toBe(true);
+    expect(cellValue(engine, session, 4, 5)).toBe(10);
   });
 
   it("inserts a workbook name when clicking an exactly named cell reference", () => {

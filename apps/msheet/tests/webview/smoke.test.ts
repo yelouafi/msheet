@@ -14,6 +14,7 @@ import {
   setCellInputFromStore,
   setSelection,
   waitForExpression,
+  waitForFormulaBarValue,
   waitForGridKeyboardClipboardReady,
   waitForGridLayoutReady,
 } from "./harness";
@@ -7445,3 +7446,86 @@ test("completes the PivotTable M2 acceptance scenario across reload", async () =
     );
   }
 }, 45_000);
+
+test("generates GETPIVOTDATA when a formula points at a PivotTable value", async () => {
+  await ensureWebviewTmpDir();
+
+  await using view = new Bun.WebView({
+    width: 1440,
+    height: 900,
+    dataStore: "ephemeral",
+  });
+
+  try {
+    await navigateEnglishSpreadsheet(view);
+    await waitForGridLayoutReady(view);
+    const rows = [
+      ["Region", "Sales"],
+      ["North", "10"],
+      ["South", "20"],
+    ];
+    for (let row = 0; row < rows.length; row += 1) {
+      for (let col = 0; col < rows[row]!.length; col += 1) {
+        await setCellInputFromStore(view, row, col, rows[row]![col]!);
+      }
+    }
+    await setSelection(view, 0, 0, 2, 1);
+    const targetJson = await view.evaluate(`(async () => {
+      const binding = await import('/src/store/spreadsheet-session-runtime-binding.ts');
+      const session = binding.getSpreadsheetSessionRuntimeBinding().session;
+      const created = session.pivotTables.createFromSelection();
+      if (!created.ok) throw new Error('Expected PivotTable creation to succeed');
+      session.sheets.setActiveSheet(created.pivotTable.sheetId);
+      const runtime = await import('/src/store/spreadsheet-runtime.ts');
+      const engine = runtime.getSpreadsheetRuntime().engine;
+      const state = engine.getPivotTableResultState(created.pivotTable.id);
+      const cell = state?.layout?.cells.find((candidate) => (
+        candidate.role === 'value'
+        && candidate.coordinates?.row.some(
+          (member) => member.displayValue === 'North',
+        )
+      ));
+      if (!state?.region || !cell) throw new Error('Expected PivotTable value cell');
+      return JSON.stringify({
+        row: state.region.anchor.row + cell.offset.row,
+        col: state.region.anchor.col + cell.offset.col,
+      });
+    })()`);
+    const target = JSON.parse(String(targetJson)) as { row: number; col: number };
+    await waitForGridLayoutReady(view);
+
+    await clickCell(view, 0, 5);
+    await view.click('textarea[aria-label="Formula bar"]');
+    await view.type("=");
+    await waitForFormulaBarValue(view, "=");
+    await clickCell(view, target.row, target.col);
+
+    const generated = '=GETPIVOTDATA("Sum of Sales",$A$1,"Region","North")';
+    await waitForFormulaBarValue(view, generated);
+    await pressKey(view, "Enter");
+    await waitForExpression(
+      view,
+      `(async () => {
+        const runtime = await import('/src/store/spreadsheet-runtime.ts');
+        const binding = await import('/src/store/spreadsheet-session-runtime-binding.ts');
+        const engine = runtime.getSpreadsheetRuntime().engine;
+        const sheetId = binding.getSpreadsheetSessionRuntimeBinding()
+          .session.getState().activeSheetId;
+        const cell = engine.getCellData(sheetId, 0, 5);
+        return JSON.stringify({
+          input: cell?.input ?? '',
+          value: Number(cell?.value?.value ?? cell?.value),
+        });
+      })()`,
+      JSON.stringify({ input: generated, value: 10 }),
+    );
+  } catch (error) {
+    const screenshotPath = await captureFailure(
+      view,
+      "webview-pivot-getpivotdata-reference-failure",
+    );
+    throw new Error(
+      `Bun WebView PivotTable formula-reference test failed. Screenshot: ${screenshotPath}\n${error instanceof Error ? error.message : String(error)}`,
+    );
+  }
+}, 25_000);

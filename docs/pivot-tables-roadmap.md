@@ -1002,6 +1002,14 @@ Implemented in Slice 5A on 2026-07-31:
 - Kept PivotTable publication and formula recalculation in one workbook mutation, so successful synchronous and Worker-backed report commits expose only the complete next semantic result to dependent formulas.
 - Added formula-pack and workbook coverage for argument validation, host delegation, localized parsing, semantic totals, value calculations, sort, layout, collapse, filtering, refresh, error mapping, and localized date grouping.
 
+Implemented in Slice 5B on 2026-07-31:
+
+- Made the session editor generate `GETPIVOTDATA` when a formula points at a generated PivotTable value, using the clicked cell's stable measure and row/column member coordinates instead of letting React or the renderer reconstruct report meaning.
+- Generated an absolute reference to the report anchor, including quoted cross-sheet qualification, and localized the function name, argument separators, booleans, and numeric literals through the workbook's formula dialect.
+- Verified every candidate against the workbook's semantic PivotTable query before insertion. PivotTable headers, ambiguous coordinates, unsupported blank/error items, and workbooks without the function pack retain ordinary cell-reference behavior.
+- Preserved normal range semantics for reference drags: a click inserts the semantic scalar expression, while extending that active reference replaces it with the selected A1 range.
+- Added focused session and interaction coverage for detail values, grand totals, evaluation, localization, cross-sheet formulas, fallbacks, and pointer routing, plus a repeatable Bun.WebView journey that enters a formula and clicks a rendered PivotTable value on the canvas.
+
 Deliverables:
 
 - Implement `GETPIVOTDATA` over PivotTable identity and semantic coordinates.

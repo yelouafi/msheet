@@ -36,6 +36,7 @@ import {
 } from "@msheet/formula-language";
 import { cellValueToClipboardText } from "./clipboard";
 import { findCurrentStructuredReferenceTable } from "./table-session";
+import { buildPivotTableFormulaReferenceLabel } from "./pivot-table-formula-reference";
 
 function cellsForBounds(bounds: RectBounds): CellCoord[] {
   const cells: CellCoord[] = [];
@@ -1012,6 +1013,15 @@ export class EditorSessionFacet implements SpreadsheetEditorSessionApi {
 
   private makeRefLabel(coord: CellCoord, refSheetId: string): string {
     const state = this.context.getState();
+    const pivotReference = buildPivotTableFormulaReferenceLabel(
+      this.context.engine,
+      refSheetId,
+      coord.row,
+      coord.col,
+      state.editingSheetId,
+    );
+    if (pivotReference) return pivotReference;
+
     const document = this.context.engine.getState();
     return buildFormulaReferenceLabel(coord, refSheetId, {
       sheets: document.sheets,
