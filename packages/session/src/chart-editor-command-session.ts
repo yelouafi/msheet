@@ -638,6 +638,9 @@ export class ChartEditorCommandSession {
       case "namedRange":
         return this.context.engine.getNamedRange(source.name)?.sheetId
           ?? fallbackSheetId;
+      case "pivotTableResult":
+        return this.context.engine.getPivotTable(source.pivotTableId)?.sheetId
+          ?? fallbackSheetId;
       default:
         return fallbackSheetId;
     }

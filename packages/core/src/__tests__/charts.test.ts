@@ -6,7 +6,7 @@ import {
 } from "../charts";
 
 describe("chart domain normalization", () => {
-  it("normalizes durable table and named-range sources", () => {
+  it("normalizes durable table, named-range, and PivotTable-result sources", () => {
     expect(normalizeChartDataSource({
       kind: "table",
       tableId: " table_1 ",
@@ -29,6 +29,16 @@ describe("chart domain normalization", () => {
       kind: "namedRange",
       name: "SalesData",
       orientation: "columns",
+    });
+
+    expect(normalizeChartDataSource({
+      kind: "pivotTableResult",
+      pivotTableId: " pivot-table-1 ",
+      orientation: "rows",
+    })).toEqual({
+      kind: "pivotTableResult",
+      pivotTableId: "pivot-table-1",
+      orientation: "rows",
     });
   });
 

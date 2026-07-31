@@ -1177,6 +1177,70 @@ describe("Spreadsheet DOM interactions", () => {
     expect(within(container).queryByTestId("corner-header-hitbox")).toBeNull();
   });
 
+  it("creates durable named-range and chart consumers from a PivotTable result", async () => {
+    const user = userEvent.setup();
+    resetSpreadsheetStore({
+      persistence: null,
+      rows: 20,
+      cols: 10,
+      displayLanguage: "en",
+    });
+    mockGridLayout();
+    const { container } = render(<Spreadsheet />);
+
+    act(() => {
+      [
+        ["Region", "Units", "Sales"],
+        ["East", "2", "20"],
+        ["West", "3", "30"],
+      ].forEach((row, rowIndex) => {
+        row.forEach((value, colIndex) => {
+          setCellInput(rowIndex, colIndex, value);
+        });
+      });
+      setSelection({ row: 0, col: 0 }, { row: 2, col: 2 });
+    });
+
+    await user.click(within(container).getByRole("button", { name: "Insert PivotTable" }));
+    const dialog = within(document.body).getByRole("dialog", {
+      name: "Create PivotTable",
+    });
+    await user.click(within(dialog).getByTestId("create-pivot-table-submit"));
+    await waitFor(() => {
+      expect(getSpreadsheetRuntime().engine.getPivotTableResultState("pivot-table-1")?.region)
+        .toBeDefined();
+    });
+
+    const region = getSpreadsheetRuntime().engine
+      .getPivotTableResultState("pivot-table-1")!.region!;
+    act(() => {
+      setSelection(region.range.start, region.range.end);
+      expect(defineNamedRange("PivotReport")).toBe(true);
+    });
+    expect(getSpreadsheetStoreDebugSnapshot().namedRanges.PIVOTREPORT).toMatchObject({
+      source: {
+        kind: "pivotTableResult",
+        pivotTableId: "pivot-table-1",
+      },
+    });
+
+    await user.click(within(container).getByRole("button", { name: "Insert chart" }));
+    const panel = await within(container).findByTestId("chart-editor-panel");
+    expect(getSpreadsheetStoreDebugSnapshot().sheetObjects["sheet-object-1"]?.chart?.source)
+      .toEqual({
+        kind: "pivotTableResult",
+        pivotTableId: "pivot-table-1",
+        orientation: "columns",
+      });
+    expect(
+      (within(panel).getByTestId("chart-editor-source-kind-select") as HTMLSelectElement).value,
+    ).toBe("pivotTableResult");
+    expect(
+      (within(panel).getByTestId("chart-editor-source-pivot-table-select") as HTMLSelectElement)
+        .value,
+    ).toBe("pivot-table-1");
+  });
+
   it("creates a PivotTable and contains secondary filter-dialog keyboard focus", async () => {
     const user = userEvent.setup();
     resetSpreadsheetStore({

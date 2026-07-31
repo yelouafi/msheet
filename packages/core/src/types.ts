@@ -26,6 +26,13 @@ export interface NamedRange {
   sheetId: string;
   start: CellCoord;
   end: CellCoord;
+  /** Stable semantic owner when this range materializes a generated report. */
+  source?: PivotTableResultReference;
+}
+
+export interface PivotTableResultReference {
+  kind: "pivotTableResult";
+  pivotTableId: string;
 }
 
 export interface SpreadsheetTableColumn {
@@ -129,10 +136,16 @@ export interface ChartNamedRangeDataSource {
   orientation: ChartSourceOrientation;
 }
 
+export interface ChartPivotTableResultDataSource
+  extends PivotTableResultReference {
+  orientation: ChartSourceOrientation;
+}
+
 export type ChartDataSource =
   | ChartRangeDataSource
   | ChartTableDataSource
-  | ChartNamedRangeDataSource;
+  | ChartNamedRangeDataSource
+  | ChartPivotTableResultDataSource;
 
 export interface ChartDataOptions {
   blankCellMode?: ChartBlankCellMode;

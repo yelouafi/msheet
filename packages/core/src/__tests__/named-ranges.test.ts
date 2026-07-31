@@ -50,13 +50,19 @@ describe("named ranges", () => {
         sheetId: "sheet1",
         start: { row: 1, col: 2 },
         end: { row: 3, col: 4 },
+        source: {
+          kind: "pivotTableResult",
+          pivotTableId: "pivot-table-1",
+        },
       },
     };
 
     const cloned = cloneNamedRanges(ranges);
     cloned.TOTAL.start.row = 99;
+    cloned.TOTAL.source!.pivotTableId = "pivot-table-2";
 
     expect(ranges.TOTAL.start.row).toBe(1);
+    expect(ranges.TOTAL.source?.pivotTableId).toBe("pivot-table-1");
     expect(findNamedRangeForBounds(
       ranges,
       "sheet1",

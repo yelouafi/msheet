@@ -89,6 +89,7 @@ export interface PivotTableOrchestratorHost {
   getLocale(): string | undefined;
   nextConditionalFormatRuleId(): string;
   notifyRuntimeChange(): void;
+  rebuildFormulaPlan(document: SpreadsheetDocumentState): void;
   numericBackend: NumericBackend;
 }
 
@@ -299,7 +300,7 @@ export class PivotTableOrchestrator {
           region: artifacts.region,
         });
         this.sourceSnapshots.set(pivotTable.id, artifacts.sourceSnapshot);
-        this.synchronizeConditionalFormatScopes(
+        this.synchronizePivotTableDependents(
           document,
           pivotTable.id,
           this.resultStates.get(pivotTable.id),
@@ -495,7 +496,7 @@ export class PivotTableOrchestrator {
         );
         this.resultStates.set(pivotTable.id, nextResultState);
         this.sourceSnapshots.set(pivotTable.id, artifacts.sourceSnapshot);
-        this.synchronizeConditionalFormatScopes(
+        this.synchronizePivotTableDependents(
           document,
           pivotTable.id,
           nextResultState,
@@ -615,7 +616,7 @@ export class PivotTableOrchestrator {
       document.pivotTables[pivotTable.id] = cloneSpreadsheetPivotTable(pivotTable);
       this.resultStates.set(pivotTable.id, resultState);
       this.sourceSnapshots.set(pivotTable.id, artifacts.sourceSnapshot);
-      this.synchronizeConditionalFormatScopes(
+      this.synchronizePivotTableDependents(
         document,
         pivotTable.id,
         resultState,
@@ -971,7 +972,7 @@ export class PivotTableOrchestrator {
     this.host.updateDocument((document) => {
       document.pivotTables[pivotTable.id] = cloneSpreadsheetPivotTable(nextPivotTable);
       this.resultStates.set(pivotTable.id, nextResultState);
-      this.synchronizeConditionalFormatScopes(
+      this.synchronizePivotTableDependents(
         document,
         pivotTable.id,
         nextResultState,
@@ -1111,7 +1112,7 @@ export class PivotTableOrchestrator {
           ...conditionalFormatRules,
         ]);
       }
-      this.synchronizeConditionalFormatScopes(
+      this.synchronizePivotTableDependents(
         document,
         nextPivotTable.id,
         nextResultState,
@@ -1148,7 +1149,7 @@ export class PivotTableOrchestrator {
       delete document.pivotTables[pivotTable.id];
       this.resultStates.delete(pivotTable.id);
       this.sourceSnapshots.delete(pivotTable.id);
-      this.synchronizeConditionalFormatScopes(document, pivotTable.id);
+      this.synchronizePivotTableDependents(document, pivotTable.id);
     }, { reapplyFilters: false });
     return true;
   }
@@ -1435,7 +1436,7 @@ export class PivotTableOrchestrator {
       );
     }
     for (const pivotTable of pivotTables) {
-      this.synchronizeConditionalFormatScopes(
+      this.synchronizePivotTableDependents(
         this.document,
         pivotTable.id,
         this.resultStates.get(pivotTable.id),
@@ -1443,7 +1444,7 @@ export class PivotTableOrchestrator {
     }
   }
 
-  private synchronizeConditionalFormatScopes(
+  private synchronizePivotTableDependents(
     document: SpreadsheetDocumentState,
     pivotTableId: PivotTableId,
     resultState?: PivotTableResultState,
@@ -1484,6 +1485,36 @@ export class PivotTableOrchestrator {
         ...movedRules,
       ]);
     }
+
+    let namedRangesChanged = false;
+    for (const [key, namedRange] of Object.entries(document.namedRanges)) {
+      if (namedRange.source?.pivotTableId !== pivotTableId) continue;
+      if (!pivotTable) {
+        delete document.namedRanges[key];
+        namedRangesChanged = true;
+        continue;
+      }
+      const region = resultState?.region;
+      if (!region) continue;
+      if (
+        namedRange.sheetId === region.sheetId
+        && namedRange.start.row === region.range.start.row
+        && namedRange.start.col === region.range.start.col
+        && namedRange.end.row === region.range.end.row
+        && namedRange.end.col === region.range.end.col
+      ) {
+        continue;
+      }
+      document.namedRanges[key] = {
+        ...namedRange,
+        sheetId: region.sheetId,
+        start: { ...region.range.start },
+        end: { ...region.range.end },
+        source: { ...namedRange.source },
+      };
+      namedRangesChanged = true;
+    }
+    if (namedRangesChanged) this.host.rebuildFormulaPlan(document);
   }
 
   private get document(): SpreadsheetDocumentState {
@@ -1575,7 +1606,7 @@ export class PivotTableOrchestrator {
       document.pivotTables[pivotTable.id] = cloneSpreadsheetPivotTable(nextPivotTable);
       this.resultStates.set(pivotTable.id, resultState);
       this.sourceSnapshots.set(pivotTable.id, artifacts.sourceSnapshot);
-      this.synchronizeConditionalFormatScopes(
+      this.synchronizePivotTableDependents(
         document,
         pivotTable.id,
         resultState,

@@ -18,6 +18,7 @@ import type {
   SpreadsheetSpecialCellOptions,
 } from "@msheet/workbook";
 import type { SessionKernel } from "./session-kernel";
+import { getPivotTableResultReferenceForBounds } from "./pivot-table-result-reference";
 
 export type SpreadsheetGoToSpecialKind =
   | "currentRegion"
@@ -157,10 +158,16 @@ export class GoToSessionFacet implements SpreadsheetGoToSessionApi {
       return false;
     }
 
+    const source = getPivotTableResultReferenceForBounds(
+      this.context.engine,
+      state.activeSheetId,
+      bounds,
+    );
     return this.context.engine.defineNamedRange(name, {
       sheetId: state.activeSheetId,
       start: bounds.topLeft,
       end: bounds.bottomRight,
+      ...(source ? { source } : {}),
     });
   }
 

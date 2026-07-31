@@ -619,6 +619,46 @@ describe("PivotTableSessionFacet", () => {
     });
   });
 
+  it("authors stable named-range and chart consumers from the full Pivot result", () => {
+    const created = session.pivotTables.createFromSelection();
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+    const resultState = engine.getPivotTableResultState(created.pivotTable.id);
+    const region = resultState?.region;
+    expect(region).toBeDefined();
+    if (!region) return;
+
+    session.selection.setRange(region.range.start, region.range.end);
+    expect(session.goTo.defineNamedRange("PivotReport")).toBe(true);
+    expect(engine.getNamedRange("PivotReport")).toMatchObject({
+      sheetId: created.pivotTable.sheetId,
+      start: region.range.start,
+      end: region.range.end,
+      source: {
+        kind: "pivotTableResult",
+        pivotTableId: created.pivotTable.id,
+      },
+    });
+
+    const chart = session.sheetObjects.createChartFromSelection();
+    expect(chart?.chart?.source).toEqual({
+      kind: "pivotTableResult",
+      pivotTableId: created.pivotTable.id,
+      orientation: "columns",
+    });
+    expect(session.sheetObjects.getChartEditorReadModel()).toMatchObject({
+      sourceKind: "pivotTableResult",
+      sourcePivotTableId: created.pivotTable.id,
+      sourceSheetId: created.pivotTable.sheetId,
+      pivotTableSourceOptions: [{
+        id: created.pivotTable.id,
+        name: created.pivotTable.name,
+        sheetId: created.pivotTable.sheetId,
+        sheetName: "Sheet2",
+      }],
+    });
+  });
+
   it("applies durable PivotTable presets and row/column banding options", () => {
     const created = session.pivotTables.createFromSelection();
     expect(created.ok).toBe(true);

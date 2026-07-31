@@ -552,10 +552,12 @@ export type UiMessageKey =
   | "chartEditor.source.range"
   | "chartEditor.source.table"
   | "chartEditor.source.namedRange"
+  | "chartEditor.source.pivotTable"
   | "chartEditor.table"
   | "chartEditor.tableColumns"
   | "chartEditor.includeTotals"
   | "chartEditor.namedRange"
+  | "chartEditor.pivotTable"
   | "chartEditor.invalidDataRange"
   | "chartEditor.sourceOrientation"
   | "chartEditor.orientation.columns"
@@ -1544,10 +1546,12 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "chartEditor.source.range": "Cell range",
     "chartEditor.source.table": "Table",
     "chartEditor.source.namedRange": "Named range",
+    "chartEditor.source.pivotTable": "PivotTable result",
     "chartEditor.table": "Table",
     "chartEditor.tableColumns": "Columns",
     "chartEditor.includeTotals": "Include totals row",
     "chartEditor.namedRange": "Named range",
+    "chartEditor.pivotTable": "PivotTable",
     "chartEditor.invalidDataRange": "Enter one valid range, like A1:B6.",
     "chartEditor.sourceOrientation": "Series in",
     "chartEditor.orientation.columns": "Plot columns as series",
@@ -2533,10 +2537,12 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "chartEditor.source.range": "Plage de cellules",
     "chartEditor.source.table": "Tableau",
     "chartEditor.source.namedRange": "Plage nommée",
+    "chartEditor.source.pivotTable": "Résultat du tableau croisé dynamique",
     "chartEditor.table": "Tableau",
     "chartEditor.tableColumns": "Colonnes",
     "chartEditor.includeTotals": "Inclure la ligne des totaux",
     "chartEditor.namedRange": "Plage nommée",
+    "chartEditor.pivotTable": "Tableau croisé dynamique",
     "chartEditor.invalidDataRange": "Saisissez une seule plage valide, ex. A1:B6.",
     "chartEditor.sourceOrientation": "Séries en",
     "chartEditor.orientation.columns": "Tracer les colonnes en séries",

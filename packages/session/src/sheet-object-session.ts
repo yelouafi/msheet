@@ -44,6 +44,7 @@ import {
 import type { SpreadsheetChartSourceHighlightRange } from "./reference-highlight-session";
 import type { SessionKernel } from "./session-kernel";
 import { ChartEditorCommandSession } from "./chart-editor-command-session";
+import { getPivotTableResultReferenceForBounds } from "./pivot-table-result-reference";
 import type {
   SpreadsheetChartAxisKey,
   SpreadsheetChartDisplayOptionsPatch,
@@ -143,6 +144,13 @@ export interface SpreadsheetChartEditorNamedRangeSourceOption {
   sheetName: string;
 }
 
+export interface SpreadsheetChartEditorPivotTableSourceOption {
+  id: string;
+  name: string;
+  sheetId: string;
+  sheetName: string;
+}
+
 export interface SpreadsheetChartEditorReadModel {
   activeSheetId: string;
   axes: ChartAxesSpec;
@@ -176,11 +184,13 @@ export interface SpreadsheetChartEditorReadModel {
   sourceRange: SelectionRange | null;
   sourceRangeText: string;
   sourceOrientation: ChartSourceOrientation | null;
+  sourcePivotTableId: string | null;
   sourceSheetId: string | null;
   sourceTableColumnIds: readonly string[];
   sourceTableId: string | null;
   style: ChartStyleSpec;
   tableSourceOptions: readonly SpreadsheetChartEditorTableSourceOption[];
+  pivotTableSourceOptions: readonly SpreadsheetChartEditorPivotTableSourceOption[];
   title: string;
 }
 
@@ -536,6 +546,22 @@ export class SheetObjectSessionFacet implements SpreadsheetSheetObjectSessionApi
         }];
       })
       .sort((left, right) => left.name.localeCompare(right.name));
+    const pivotTableSourceOptions = Object.values(
+      this.context.engine.getPivotTables(),
+    )
+      .flatMap((pivotTable): SpreadsheetChartEditorPivotTableSourceOption[] => {
+        const sheet = this.context.engine.getSheet(pivotTable.sheetId);
+        const region = this.context.engine
+          .getPivotTableResultState(pivotTable.id)?.region;
+        if (!sheet || !region) return [];
+        return [{
+          id: pivotTable.id,
+          name: pivotTable.name,
+          sheetId: sheet.id,
+          sheetName: sheet.name,
+        }];
+      })
+      .sort((left, right) => left.name.localeCompare(right.name));
     const tableSource = chartSpec.source?.kind === "table" ? chartSpec.source : null;
     const tableSourceOption = tableSource
       ? tableSourceOptions.find((option) => option.id === tableSource.tableId)
@@ -641,6 +667,9 @@ export class SheetObjectSessionFacet implements SpreadsheetSheetObjectSessionApi
       sourceRange,
       sourceRangeText: sourceRange ? this.formatChartSourceRange(sourceRange) : "",
       sourceOrientation: chartSpec.source?.orientation ?? null,
+      sourcePivotTableId: chartSpec.source?.kind === "pivotTableResult"
+        ? chartSpec.source.pivotTableId
+        : null,
       sourceSheetId: chartSpec.source ? sourceSheetId : null,
       sourceTableColumnIds: tableSource
         ? tableSource.columnIds ?? tableSourceOption?.columns.map((column) => column.id) ?? []
@@ -648,6 +677,7 @@ export class SheetObjectSessionFacet implements SpreadsheetSheetObjectSessionApi
       sourceTableId: tableSource?.tableId ?? null,
       style: chartSpec.style ?? {},
       tableSourceOptions,
+      pivotTableSourceOptions,
       title: chartSpec.title ?? object.name,
     };
   }
@@ -699,6 +729,9 @@ export class SheetObjectSessionFacet implements SpreadsheetSheetObjectSessionApi
         return this.context.engine.getTable(source.tableId)?.sheetId ?? fallbackSheetId;
       case "namedRange":
         return this.context.engine.getNamedRange(source.name)?.sheetId ?? fallbackSheetId;
+      case "pivotTableResult":
+        return this.context.engine.getPivotTable(source.pivotTableId)?.sheetId
+          ?? fallbackSheetId;
       default:
         return fallbackSheetId;
     }
@@ -785,6 +818,13 @@ export class SheetObjectSessionFacet implements SpreadsheetSheetObjectSessionApi
       offsetX: 16,
       offsetY: 12,
     };
+    const pivotTableResult = boundsAreSingleCell(bounds)
+      ? null
+      : getPivotTableResultReferenceForBounds(
+          this.context.engine,
+          state.activeSheetId,
+          bounds,
+        );
     const object = this.context.withDocumentHistoryResult(
       () => this.context.engine.createChartSheetObject(state.activeSheetId, {
         anchor: safeAnchor,
@@ -793,15 +833,20 @@ export class SheetObjectSessionFacet implements SpreadsheetSheetObjectSessionApi
         chart: boundsAreSingleCell(bounds)
           ? { type: "column" }
           : {
-              source: {
-                kind: "range",
-                sheetId: state.activeSheetId,
-                range: {
-                  start: { ...bounds.topLeft },
-                  end: { ...bounds.bottomRight },
-                },
-                orientation: getDefaultChartOrientation(bounds),
-              },
+              source: pivotTableResult
+                ? {
+                    ...pivotTableResult,
+                    orientation: getDefaultChartOrientation(bounds),
+                  }
+                : {
+                    kind: "range",
+                    sheetId: state.activeSheetId,
+                    range: {
+                      start: { ...bounds.topLeft },
+                      end: { ...bounds.bottomRight },
+                    },
+                    orientation: getDefaultChartOrientation(bounds),
+                  },
               type: "column",
             },
       }),

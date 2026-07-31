@@ -172,6 +172,7 @@ export type {
   SelectionState,
   SpreadsheetChartEditorCategoryReadModel,
   SpreadsheetChartEditorNamedRangeSourceOption,
+  SpreadsheetChartEditorPivotTableSourceOption,
   SpreadsheetChartEditorReadModel,
   SpreadsheetChartEditorSeriesReadModel,
   SpreadsheetChartEditorTableColumnOption,

@@ -148,6 +148,7 @@ export type {
   SpreadsheetChartSeriesRangeTarget,
   SpreadsheetChartEditorCategoryReadModel,
   SpreadsheetChartEditorNamedRangeSourceOption,
+  SpreadsheetChartEditorPivotTableSourceOption,
   SpreadsheetChartEditorReadModel,
   SpreadsheetChartEditorSeriesReadModel,
   SpreadsheetChartEditorTableColumnOption,

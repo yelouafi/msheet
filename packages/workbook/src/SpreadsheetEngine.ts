@@ -138,6 +138,7 @@ import {
   resolveChartRangeLabels,
   resolveChartRangeValues,
   resolveNamedRangeChartData,
+  resolvePivotTableResultChartData,
   resolveRangeChartData,
   resolveTableChartData,
   type ResolveRangeChartDataOptions,
@@ -696,6 +697,7 @@ export class SpreadsheetEngine {
       getLocale: () => this.locale,
       nextConditionalFormatRuleId: () => this.nextConditionalFormatRuleId(),
       notifyRuntimeChange: () => this.notify(),
+      rebuildFormulaPlan: (document) => this.rebuildFormulaPlan(document),
       numericBackend: this.numericBackend,
     });
     this.syncNextBorderWriteOrder();
@@ -1659,6 +1661,9 @@ export class SpreadsheetEngine {
       case "namedRange":
         data = this.resolveNamedRangeChartData(source, chart.dataOptions);
         break;
+      case "pivotTableResult":
+        data = this.resolvePivotTableResultChartData(source, chart.dataOptions);
+        break;
     }
     return data ? this.applyChartConfiguration(data, chart) : null;
   }
@@ -1858,6 +1863,8 @@ export class SpreadsheetEngine {
                   ? removedTableIds.has(source.tableId)
                   : source?.kind === "namedRange"
                     ? removedNamedRangeNames.has(normalizeNamedRangeKey(source.name))
+                    : source?.kind === "pivotTableResult"
+                      ? removedPivotTableIds.has(source.pivotTableId)
                     : false;
               nextObject.chart = {
                 ...nextObject.chart,
@@ -1945,16 +1952,28 @@ export class SpreadsheetEngine {
   defineNamedRange(name: string, input: NamedRangeInput): boolean {
     if (!isValidNamedRangeName(name)) return false;
 
-    const sheet = this.state.sheets[input.sheetId];
+    const pivotResultState = input.source
+      ? this.pivotOrchestrator.getResultState(input.source.pivotTableId)
+      : undefined;
+    if (input.source && !pivotResultState?.region) return false;
+    const target = pivotResultState?.region
+      ? {
+          sheetId: pivotResultState.region.sheetId,
+          start: pivotResultState.region.range.start,
+          end: pivotResultState.region.range.end,
+        }
+      : input;
+    const sheet = this.state.sheets[target.sheetId];
     if (!sheet) return false;
 
     const key = normalizeNamedRangeKey(name);
-    const start = this.resolveSheetCoord(sheet, input.start);
-    const end = this.resolveSheetCoord(sheet, input.end ?? input.start);
+    const start = this.resolveSheetCoord(sheet, target.start);
+    const end = this.resolveSheetCoord(sheet, target.end ?? target.start);
     const normalized = createNamedRange(name, {
-      sheetId: input.sheetId,
+      sheetId: target.sheetId,
       start,
       end,
+      ...(input.source ? { source: input.source } : {}),
     });
     const previous = this.state.namedRanges[key];
     if (
@@ -1965,6 +1984,8 @@ export class SpreadsheetEngine {
       && previous.start.col === normalized.start.col
       && previous.end.row === normalized.end.row
       && previous.end.col === normalized.end.col
+      && previous.source?.kind === normalized.source?.kind
+      && previous.source?.pivotTableId === normalized.source?.pivotTableId
     ) {
       return false;
     }
@@ -3767,6 +3788,7 @@ export class SpreadsheetEngine {
           ...namedRange,
           start: { ...namedRange.start },
           end: { ...namedRange.end },
+          ...(namedRange.source ? { source: { ...namedRange.source } } : {}),
         }
       : undefined;
   }
@@ -3778,6 +3800,7 @@ export class SpreadsheetEngine {
         ...namedRange,
         start: { ...namedRange.start },
         end: { ...namedRange.end },
+        ...(namedRange.source ? { source: { ...namedRange.source } } : {}),
       };
     }
     return result;
@@ -6557,6 +6580,21 @@ export class SpreadsheetEngine {
     if (!namedRange) return null;
     const options = this.createChartDataResolverOptions(namedRange.sheetId, dataOptions);
     return options ? resolveNamedRangeChartData(source, namedRange, options) : null;
+  }
+
+  private resolvePivotTableResultChartData(
+    source: Extract<ChartDataSource, { kind: "pivotTableResult" }>,
+    dataOptions: ChartDataOptions | undefined,
+  ): ResolvedChartData | null {
+    const state = this.pivotOrchestrator.getResultState(source.pivotTableId);
+    if (!state?.region) return null;
+    const options = this.createChartDataResolverOptions(
+      state.region.sheetId,
+      dataOptions,
+    );
+    return options
+      ? resolvePivotTableResultChartData(source, state.region.range, options)
+      : null;
   }
 
   private resolveChartSeriesRangeValues(

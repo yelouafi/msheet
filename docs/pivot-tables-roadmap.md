@@ -988,7 +988,7 @@ Exit criteria:
 
 ## Milestone 5: Spreadsheet and Exploration Integration
 
-Status: In progress
+Status: Complete
 
 Make PivotTables participate deeply in the rest of the spreadsheet.
 
@@ -1052,6 +1052,15 @@ Implemented in Slice 5G on 2026-07-31:
 - Added a session-owned duplicate command and suggested nearby destination, activated and selected the new report after creation, and made duplication one undoable document-history transaction.
 - Added a localized **Duplicate PivotTable…** action and destination dialog, plus workbook, session, DOM, and repeatable Bun.WebView coverage for shared-source identity, retained results, independent configuration, placement failure, and undo/redo.
 
+Implemented in Slice 5H on 2026-07-31:
+
+- Added a package-neutral durable Pivot result reference keyed by stable PivotTable identity, without persisting generated worksheet geometry in consumer descriptors.
+- Let named ranges attach that semantic source while remaining materialized as ordinary ranges for formulas and existing consumers; workbook refresh, reshape, move, restore, and deletion now rematerialize or remove the dependent name atomically.
+- Added an ordinary-chart `pivotTableResult` data source that resolves the latest generated report region at read time and reuses the existing rectangular chart-data pipeline, so charts follow report layout, filters, refreshes, moves, and persistence without source rewrites.
+- Made full-report selection infer Pivot-backed names and charts in session, and exposed PivotTable result choices through the localized chart editor without moving Pivot semantics into React.
+- Established the shared identity-based chart source contract needed by the future PivotChart layer while explicitly leaving Pivot field buttons and chart-owned field state for Milestone 6.
+- Added core cloning/normalization, workbook formula/chart/persistence, session authoring, DOM editor, and real-browser coverage for result consumers.
+
 Deliverables:
 
 - Implement `GETPIVOTDATA` over PivotTable identity and semantic coordinates.
@@ -1069,6 +1078,8 @@ Exit criteria:
 - `GETPIVOTDATA` remains stable across sort, filtering, expansion, refresh, and report-layout changes when the addressed semantic item still exists.
 - Drill-through rows match the source records contributing to the selected aggregate.
 - Refresh and formula recalculation form one deterministic workbook transaction.
+- Named ranges and ordinary charts retain PivotTable identity and follow the latest result region across refresh, reshape, move, and restore.
+- The chart source contract identifies Pivot output without embedding generated-region coordinates or renderer geometry.
 
 ## Milestone 6: Shared Sources and Interactive Controls
 

@@ -18,6 +18,10 @@ import type {
 type RangeChartDataSource = Extract<ChartDataSource, { kind: "range" }>;
 type TableChartDataSource = Extract<ChartDataSource, { kind: "table" }>;
 type NamedRangeChartDataSource = Extract<ChartDataSource, { kind: "namedRange" }>;
+type PivotTableResultChartDataSource = Extract<
+  ChartDataSource,
+  { kind: "pivotTableResult" }
+>;
 
 export interface ResolveRangeChartDataOptions {
   getCellData(row: number, col: number): CellData | undefined;
@@ -91,6 +95,21 @@ export function resolveNamedRangeChartData(
   options: ResolveRangeChartDataOptions,
 ): ResolvedChartData | null {
   const bounds = normalizeBounds(namedRange);
+  const rows = createCellRows(
+    bounds.topLeft.row,
+    bounds.bottomRight.row,
+    createIncludedColumns(bounds.topLeft.col, bounds.bottomRight.col, options),
+    options,
+  );
+  return resolveCellMatrixChartData(source, rows, options);
+}
+
+export function resolvePivotTableResultChartData(
+  source: PivotTableResultChartDataSource,
+  range: { start: CellCoord; end: CellCoord },
+  options: ResolveRangeChartDataOptions,
+): ResolvedChartData | null {
+  const bounds = normalizeBounds(range);
   const rows = createCellRows(
     bounds.topLeft.row,
     bounds.bottomRight.row,

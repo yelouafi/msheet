@@ -573,6 +573,16 @@ export function ChartEditorPanel() {
       });
       return;
     }
+    if (kind === "pivotTableResult") {
+      const pivotTable = activeViewModel.pivotTableSourceOptions[0];
+      if (!pivotTable) return;
+      updateSource({
+        kind: "pivotTableResult",
+        orientation: sourceOrientation,
+        pivotTableId: pivotTable.id,
+      });
+      return;
+    }
     const namedRange = activeViewModel.namedRangeSourceOptions[0];
     if (!namedRange) return;
     updateSource({
@@ -759,6 +769,12 @@ export function ChartEditorPanel() {
             >
               {t("chartEditor.source.namedRange")}
             </option>
+            <option
+              value="pivotTableResult"
+              disabled={activeViewModel.pivotTableSourceOptions.length === 0}
+            >
+              {t("chartEditor.source.pivotTable")}
+            </option>
           </select>
           {activeViewModel.sourceKind === "table" ? (
             <div className="flex flex-col gap-2 rounded-md border border-gray-200 bg-gray-50 p-2">
@@ -834,6 +850,28 @@ export function ChartEditorPanel() {
               >
                 {activeViewModel.namedRangeSourceOptions.map((option) => (
                   <option key={option.name} value={option.name}>
+                    {option.name} · {option.sheetName}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ) : activeViewModel.sourceKind === "pivotTableResult" ? (
+            <label className="flex flex-col gap-1">
+              <span className="text-[11px] font-medium text-gray-600">
+                {t("chartEditor.pivotTable")}
+              </span>
+              <select
+                className="h-8 rounded-md border border-gray-300 bg-white px-2 text-[12px] text-gray-900 outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-600/20"
+                data-testid="chart-editor-source-pivot-table-select"
+                value={activeViewModel.sourcePivotTableId ?? ""}
+                onChange={(event) => updateSource({
+                  kind: "pivotTableResult",
+                  orientation: sourceOrientation,
+                  pivotTableId: event.target.value,
+                })}
+              >
+                {activeViewModel.pivotTableSourceOptions.map((option) => (
+                  <option key={option.id} value={option.id}>
                     {option.name} · {option.sheetName}
                   </option>
                 ))}

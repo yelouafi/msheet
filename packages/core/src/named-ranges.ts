@@ -1,5 +1,10 @@
 import { sheetCellKey } from "./cell-address";
-import type { CellCoord, NamedRange, Worksheet } from "./types";
+import type {
+  CellCoord,
+  NamedRange,
+  PivotTableResultReference,
+  Worksheet,
+} from "./types";
 
 const IDENTIFIER_RE = /^[\p{L}_][\p{L}\p{N}_.]*$/u;
 const A1_CELL_REF_RE = /^\$?[A-Z]+\$?\d+$/i;
@@ -8,6 +13,7 @@ export interface NamedRangeInput {
   sheetId: string;
   start: CellCoord;
   end?: CellCoord;
+  source?: PivotTableResultReference;
 }
 
 export function normalizeNamedRangeKey(name: string): string {
@@ -51,6 +57,14 @@ export function createNamedRange(
     sheetId: input.sheetId,
     start: bounds.start,
     end: bounds.end,
+    ...(input.source
+      ? {
+          source: {
+            kind: "pivotTableResult",
+            pivotTableId: input.source.pivotTableId,
+          },
+        }
+      : {}),
   };
 }
 
@@ -63,6 +77,7 @@ export function cloneNamedRanges(
       ...namedRange,
       start: { ...namedRange.start },
       end: { ...namedRange.end },
+      ...(namedRange.source ? { source: { ...namedRange.source } } : {}),
     };
   }
   return result;

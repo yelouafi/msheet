@@ -117,6 +117,7 @@ Make charts spreadsheet-native instead of just range snapshots.
 Current status:
 
 - Implemented durable range, table, and named-range source descriptors.
+- Implemented a durable PivotTable-result source descriptor keyed by PivotTable identity; ordinary charts resolve the report's latest generated region without becoming PivotCharts.
 - Table sources use stable table and column ids, follow table renames, and expand with table rows.
 - Named-range sources resolve through the current named-range definition and structural edits.
 - Implemented explicit policies for hidden rows, hidden columns, filtered rows, and blank cells.
@@ -138,7 +139,8 @@ Preferred source model:
 type ChartDataSource =
   | { kind: "range"; sheetId: string; range: CellRange; orientation: "rows" | "columns" }
   | { kind: "table"; tableId: string; columnIds?: string[]; includeTotals?: boolean; orientation: "rows" | "columns" }
-  | { kind: "namedRange"; name: string; orientation: "rows" | "columns" };
+  | { kind: "namedRange"; name: string; orientation: "rows" | "columns" }
+  | { kind: "pivotTableResult"; pivotTableId: string; orientation: "rows" | "columns" };
 ```
 
 This model should stay semantic. The resolved values used for rendering can be a session/workbook read model, but the persisted source should keep pointing at workbook entities.
@@ -243,10 +245,10 @@ The PivotTable foundation and sequencing are tracked in the
 
 Required foundations:
 
-- Pivot/data model: source table or range, fields, aggregations, grouping, filters, sort, and refresh.
-- Pivot output model: generated worksheet region or virtual read model.
-- Pivot field list UI.
-- Shared chart data-source contract that can point at pivot output.
+- [x] Pivot/data model: source table or range, fields, aggregations, grouping, filters, sort, and refresh.
+- [x] Pivot output model: generated worksheet region or virtual read model.
+- [x] Pivot field list UI.
+- [x] Shared chart data-source contract that can point at pivot output.
 
 PivotChart deliverables:
 

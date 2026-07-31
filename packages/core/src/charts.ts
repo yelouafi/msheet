@@ -128,6 +128,15 @@ export function normalizeChartDataSource(
         orientation: normalizeChartSourceOrientation(source.orientation),
       };
     }
+    case "pivotTableResult": {
+      const pivotTableId = source.pivotTableId?.trim();
+      if (!pivotTableId) return undefined;
+      return {
+        kind: "pivotTableResult",
+        pivotTableId,
+        orientation: normalizeChartSourceOrientation(source.orientation),
+      };
+    }
   }
 }
 

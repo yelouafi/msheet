@@ -8045,6 +8045,169 @@ test("completes the PivotTable M2 acceptance scenario across reload", async () =
   }
 }, 45_000);
 
+test("keeps named ranges and charts bound to the latest PivotTable result", async () => {
+  await ensureWebviewTmpDir();
+
+  await using view = new Bun.WebView({
+    width: 1440,
+    height: 900,
+    dataStore: "ephemeral",
+  });
+
+  try {
+    await navigateEnglishSpreadsheet(view);
+    await waitForGridLayoutReady(view);
+    const rows = [
+      ["Region", "Sales"],
+      ["North", "10"],
+      ["South", "20"],
+    ];
+    for (let row = 0; row < rows.length; row += 1) {
+      for (let col = 0; col < rows[row]!.length; col += 1) {
+        await setCellInputFromStore(view, row, col, rows[row]![col]!);
+      }
+    }
+    await setSelection(view, 0, 0, 2, 1);
+    const regionJson = await view.evaluate(`(async () => {
+      const binding = await import('/src/store/spreadsheet-session-runtime-binding.ts');
+      const runtime = await import('/src/store/spreadsheet-runtime.ts');
+      const session = binding.getSpreadsheetSessionRuntimeBinding().session;
+      const created = session.pivotTables.createFromSelection();
+      if (!created.ok) throw new Error('Expected PivotTable creation to succeed');
+      const state = runtime.getSpreadsheetRuntime().engine
+        .getPivotTableResultState(created.pivotTable.id);
+      if (!state?.region) throw new Error('Expected PivotTable result region');
+      return JSON.stringify(state.region.range);
+    })()`);
+    const region = JSON.parse(String(regionJson)) as {
+      start: { row: number; col: number };
+      end: { row: number; col: number };
+    };
+    await waitForGridLayoutReady(view);
+    await setSelection(
+      view,
+      region.start.row,
+      region.start.col,
+      region.end.row,
+      region.end.col,
+    );
+
+    await view.click('input[aria-label="Name box"]');
+    await view.evaluate(`(() => {
+      const input = document.querySelector('input[aria-label="Name box"]');
+      if (!(input instanceof HTMLInputElement)) throw new Error('Missing name box');
+      input.value = '';
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    })()`);
+    await view.type("PivotReport");
+    await pressKey(view, "Enter");
+    await waitForExpression(
+      view,
+      `(async () => {
+        const runtime = await import('/src/store/spreadsheet-runtime.ts');
+        return JSON.stringify(runtime.getSpreadsheetRuntime().engine
+          .getNamedRange('PivotReport')?.source ?? null);
+      })()`,
+      JSON.stringify({ kind: "pivotTableResult", pivotTableId: "pivot-table-1" }),
+    );
+
+    await clickButtonByLabel(view, "Insert chart");
+    await waitForExpression(
+      view,
+      `(() => {
+        const kind = document.querySelector('[data-testid="chart-editor-source-kind-select"]');
+        const pivot = document.querySelector('[data-testid="chart-editor-source-pivot-table-select"]');
+        return JSON.stringify({
+          kind: kind instanceof HTMLSelectElement ? kind.value : '',
+          pivot: pivot instanceof HTMLSelectElement ? pivot.value : '',
+        });
+      })()`,
+      JSON.stringify({ kind: "pivotTableResult", pivot: "pivot-table-1" }),
+    );
+    await setSelectValueByTestId(view, "chart-editor-source-kind-select", "range");
+    await waitForExpression(
+      view,
+      `(async () => {
+        const runtime = await import('/src/store/spreadsheet-runtime.ts');
+        return runtime.getSpreadsheetRuntime().engine
+          .getSheetObject('sheet-object-1')?.chart?.source?.kind ?? '';
+      })()`,
+      "range",
+    );
+    await setSelectValueByTestId(
+      view,
+      "chart-editor-source-kind-select",
+      "pivotTableResult",
+    );
+    await waitForExpression(
+      view,
+      `(async () => {
+        const runtime = await import('/src/store/spreadsheet-runtime.ts');
+        return JSON.stringify(runtime.getSpreadsheetRuntime().engine
+          .getSheetObject('sheet-object-1')?.chart?.source ?? null);
+      })()`,
+      JSON.stringify({
+        kind: "pivotTableResult",
+        pivotTableId: "pivot-table-1",
+        orientation: "columns",
+      }),
+    );
+    await waitForExpression(
+      view,
+      `document.querySelector('[data-testid="chart-bar-sheet-object-1-0-2"]')?.getAttribute('data-value') ?? ''`,
+      "30",
+    );
+
+    await view.evaluate(`(async () => {
+      const runtime = await import('/src/store/spreadsheet-runtime.ts');
+      const engine = runtime.getSpreadsheetRuntime().engine;
+      const pivotTable = engine.getPivotTable('pivot-table-1');
+      if (!pivotTable) throw new Error('Missing PivotTable');
+      const updated = engine.updatePivotTableDefinition(pivotTable.id, {
+        ...pivotTable.definition,
+        grandTotalMode: 'off',
+      });
+      if (!updated.ok) throw new Error('Expected PivotTable reshape to succeed');
+    })()`);
+    await waitForExpression(
+      view,
+      `(async () => {
+        const runtime = await import('/src/store/spreadsheet-runtime.ts');
+        const engine = runtime.getSpreadsheetRuntime().engine;
+        const name = engine.getNamedRange('PivotReport');
+        const chart = engine.getSheetObject('sheet-object-1');
+        return JSON.stringify({
+          end: name?.end ?? null,
+          source: chart?.chart?.source ?? null,
+          grandTotalBar: !!document.querySelector(
+            '[data-testid="chart-bar-sheet-object-1-0-2"]',
+          ),
+        });
+      })()`,
+      JSON.stringify({
+        end: { row: 2, col: 1 },
+        source: {
+          kind: "pivotTableResult",
+          pivotTableId: "pivot-table-1",
+          orientation: "columns",
+        },
+        grandTotalBar: false,
+      }),
+    );
+    await captureFailure(view, "pivot-result-consumers");
+  } catch (error) {
+    const screenshotPath = await captureFailure(
+      view,
+      "webview-pivot-result-consumers-failure",
+    );
+    throw new Error(
+      `Bun WebView PivotTable result-consumer test failed. Screenshot: ${screenshotPath}\n${
+        error instanceof Error ? error.message : String(error)
+      }`,
+    );
+  }
+}, 25_000);
+
 test("generates GETPIVOTDATA when a formula points at a PivotTable value", async () => {
   await ensureWebviewTmpDir();
 

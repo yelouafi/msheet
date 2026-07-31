@@ -30,6 +30,7 @@ function createOrchestrator(): PivotTableOrchestrator {
     getLocale: () => "en-US",
     nextConditionalFormatRuleId: () => `cf-${++conditionalFormatCounter}`,
     notifyRuntimeChange: () => {},
+    rebuildFormulaPlan: () => {},
     numericBackend: numberBackend,
   };
   return new PivotTableOrchestrator(host);
