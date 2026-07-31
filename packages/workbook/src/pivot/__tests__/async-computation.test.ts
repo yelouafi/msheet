@@ -3,7 +3,11 @@ import {
   SpreadsheetError,
   isError,
 } from "@msheet/core/errors";
-import { numberBackend } from "@msheet/core/numeric";
+import {
+  isNumericValue,
+  numberBackend,
+  numericToApproxNumber,
+} from "@msheet/core/numeric";
 import { buildDateSerial } from "@msheet/core/temporal";
 import { describe, expect, it, vi } from "vitest";
 import {
@@ -17,6 +21,7 @@ import {
   type PivotComputationExecution,
   type PivotComputationExecutor,
   type PivotComputationOutput,
+  type PivotTableResultState,
 } from "../../index";
 
 interface DeferredExecution {
@@ -114,6 +119,15 @@ function createPivotFixture(executor: PivotComputationExecutor): {
     pivotTableId: created.pivotTable.id,
     sheetId,
   };
+}
+
+function grandTotal(state: PivotTableResultState | undefined): number | null {
+  const value = state?.result?.cells.find(
+    (cell) => cell.role === "grandTotal",
+  )?.value;
+  return value && isNumericValue(value)
+    ? numericToApproxNumber(value)
+    : null;
 }
 
 describe("asynchronous PivotTable computation", () => {
@@ -289,6 +303,94 @@ describe("asynchronous PivotTable computation", () => {
     await expect(explicitTask.result).resolves.toMatchObject({ ok: true });
     expect(fixture.engine.getPivotTable(pivotTable.id)?.resultRevision)
       .toBe(pivotTable.resultRevision + 1);
+  });
+
+  it("replans an in-flight automatic refresh after moving a PivotTable", async () => {
+    const deferred = createDeferredExecutor();
+    const fixture = createPivotFixture(deferred.executor);
+    const pivotTable = fixture.engine.getPivotTable(fixture.pivotTableId)!;
+    fixture.engine.setPivotSourceRefreshPolicy(
+      pivotTable.sourceId,
+      "onSourceChange",
+    );
+    await Promise.resolve();
+    await Promise.resolve();
+
+    fixture.engine.setCellInput(fixture.sheetId, 1, 1, "25");
+    await vi.waitFor(() => expect(deferred.executions).toHaveLength(1));
+    const supersededExecution = deferred.executions[0]!;
+
+    const moved = fixture.engine.movePivotTable(pivotTable.id, {
+      sheetId: fixture.sheetId,
+      anchor: { row: 16, col: 0 },
+    });
+    expect(moved).toMatchObject({
+      ok: true,
+      pivotTable: { anchor: { row: 16, col: 0 } },
+    });
+    expect(supersededExecution.canceled).toBe(true);
+    await vi.waitFor(() => expect(deferred.executions).toHaveLength(2));
+    const replannedExecution = deferred.executions[1]!;
+
+    supersededExecution.resolve(computePivotOutput(supersededExecution.input));
+    replannedExecution.resolve(computePivotOutput(replannedExecution.input));
+
+    await vi.waitFor(() => {
+      expect(fixture.engine.getPivotSource(pivotTable.sourceId)?.revision)
+        .toBe(2);
+    });
+    expect(fixture.engine.getPivotTable(pivotTable.id)).toMatchObject({
+      anchor: { row: 16, col: 0 },
+      resultRevision: pivotTable.resultRevision + 1,
+    });
+    const resultState = fixture.engine.getPivotTableResultState(pivotTable.id);
+    expect(resultState?.sourceRevision).toBe(2);
+    expect(resultState?.region?.anchor).toEqual({ row: 16, col: 0 });
+    expect(grandTotal(resultState)).toBe(55);
+  });
+
+  it("replans an in-flight automatic refresh after duplicating a PivotTable", async () => {
+    const deferred = createDeferredExecutor();
+    const fixture = createPivotFixture(deferred.executor);
+    const pivotTable = fixture.engine.getPivotTable(fixture.pivotTableId)!;
+    fixture.engine.setPivotSourceRefreshPolicy(
+      pivotTable.sourceId,
+      "onSourceChange",
+    );
+    await Promise.resolve();
+    await Promise.resolve();
+
+    fixture.engine.setCellInput(fixture.sheetId, 1, 1, "25");
+    await vi.waitFor(() => expect(deferred.executions).toHaveLength(1));
+    const supersededExecution = deferred.executions[0]!;
+
+    const duplicated = fixture.engine.duplicatePivotTable(pivotTable.id, {
+      sheetId: fixture.sheetId,
+      anchor: { row: 16, col: 0 },
+    });
+    if (!duplicated.ok) {
+      throw new Error("Expected PivotTable duplication to succeed.");
+    }
+    expect(supersededExecution.canceled).toBe(true);
+    await vi.waitFor(() => expect(deferred.executions).toHaveLength(3));
+
+    supersededExecution.resolve(computePivotOutput(supersededExecution.input));
+    for (const execution of deferred.executions.slice(1)) {
+      execution.resolve(computePivotOutput(execution.input));
+    }
+
+    await vi.waitFor(() => {
+      expect(fixture.engine.getPivotSource(pivotTable.sourceId)?.revision)
+        .toBe(2);
+    });
+    const originalState = fixture.engine.getPivotTableResultState(pivotTable.id);
+    const duplicateState = fixture.engine.getPivotTableResultState(
+      duplicated.pivotTable.id,
+    );
+    expect(originalState?.sourceRevision).toBe(2);
+    expect(duplicateState?.sourceRevision).toBe(2);
+    expect(grandTotal(originalState)).toBe(55);
+    expect(grandTotal(duplicateState)).toBe(55);
   });
 
   it("invalidates an automatic source through formula dependencies", async () => {

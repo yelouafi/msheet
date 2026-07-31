@@ -143,11 +143,17 @@ class PivotRefreshExecutionRejection {
   ) {}
 }
 
+interface ScheduledAutomaticPivotRefresh {
+  executor: PivotComputationExecutor;
+  sourceIds: ReadonlySet<PivotSourceId>;
+  task: PivotTableRefreshAllTask;
+}
+
 export class PivotTableOrchestrator {
   private counter = 0;
   private resultStates = new Map<PivotTableId, PivotTableResultState>();
   private sourceSnapshots = new Map<PivotTableId, PivotTableSourceSnapshot>();
-  private automaticRefreshTask: PivotTableRefreshAllTask | null = null;
+  private automaticRefresh: ScheduledAutomaticPivotRefresh | null = null;
 
   constructor(private readonly host: PivotTableOrchestratorHost) {}
 
@@ -414,31 +420,60 @@ export class PivotTableOrchestrator {
       });
     }
 
-    this.cancelAutomaticRefreshTask();
+    const superseded = this.cancelAutomaticRefreshTask();
+    return this.scheduleAutomaticRefreshTask(
+      new Set([
+        ...sourceIds,
+        ...(superseded?.sourceIds ?? []),
+      ]),
+      executor,
+    );
+  }
+
+  /**
+   * Starts the one detached automatic-refresh schedule owned by the
+   * orchestrator. Automatic invalidations replace it, explicit computations
+   * discard it, and topology changes capture and restart it after mutation.
+   */
+  private scheduleAutomaticRefreshTask(
+    sourceIds: ReadonlySet<PivotSourceId>,
+    executor: PivotComputationExecutor,
+  ): PivotTableRefreshAllTask {
     const task = this.beginDeferredRefreshSourcesComputation(
       sourceIds,
       true,
       executor,
     );
-    this.automaticRefreshTask = task;
+    const scheduled: ScheduledAutomaticPivotRefresh = {
+      executor,
+      sourceIds: new Set(sourceIds),
+      task,
+    };
+    this.automaticRefresh = scheduled;
     void task.result.then(() => {
-      if (this.automaticRefreshTask === task) {
-        this.automaticRefreshTask = null;
+      if (this.automaticRefresh === scheduled) {
+        this.automaticRefresh = null;
       }
     });
     return task;
   }
 
-  /**
-   * Cancels the detached automatic refresh before it is superseded by a new
-   * automatic invalidation or an explicit computation. Explicit computations
-   * therefore cannot race it to commit the same PivotTable dependency snapshot.
-   */
-  private cancelAutomaticRefreshTask(): void {
-    const task = this.automaticRefreshTask;
-    if (!task) return;
-    this.automaticRefreshTask = null;
-    task.cancel();
+  private cancelAutomaticRefreshTask(): ScheduledAutomaticPivotRefresh | null {
+    const scheduled = this.automaticRefresh;
+    if (!scheduled) return null;
+    this.automaticRefresh = null;
+    scheduled.task.cancel();
+    return scheduled;
+  }
+
+  private replanAutomaticRefreshTask(
+    scheduled: ScheduledAutomaticPivotRefresh | null,
+  ): void {
+    if (!scheduled) return;
+    void this.scheduleAutomaticRefreshTask(
+      scheduled.sourceIds,
+      scheduled.executor,
+    ).result;
   }
 
   private beginDeferredRefreshSourcesComputation(
@@ -1399,6 +1434,7 @@ export class PivotTableOrchestrator {
     };
     if (!retainedError) delete nextResultState.lastRefreshError;
 
+    const automaticRefresh = this.cancelAutomaticRefreshTask();
     this.host.updateDocument((document) => {
       document.pivotTables[pivotTable.id] = cloneSpreadsheetPivotTable(nextPivotTable);
       this.resultStates.set(pivotTable.id, nextResultState);
@@ -1408,6 +1444,7 @@ export class PivotTableOrchestrator {
         nextResultState,
       );
     }, { reapplyFilters: false });
+    this.replanAutomaticRefreshTask(automaticRefresh);
 
     return {
       ok: true,
@@ -1494,6 +1531,7 @@ export class PivotTableOrchestrator {
       () => this.host.nextConditionalFormatRuleId(),
     );
 
+    const automaticRefresh = this.cancelAutomaticRefreshTask();
     this.host.updateDocument((document) => {
       document.pivotTables[nextPivotTable.id] = cloneSpreadsheetPivotTable(
         nextPivotTable,
@@ -1518,6 +1556,7 @@ export class PivotTableOrchestrator {
         nextResultState,
       );
     }, { reapplyFilters: false });
+    this.replanAutomaticRefreshTask(automaticRefresh);
 
     return {
       ok: true,
