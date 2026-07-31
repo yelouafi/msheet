@@ -40,6 +40,15 @@ export {
   type PersistedPivotDefinitionV6,
 } from "./definition";
 export {
+  resolvePivotDataQuery,
+  type PivotDataQuery,
+  type PivotDataQueryError,
+  type PivotDataQueryErrorCode,
+  type PivotDataQueryItem,
+  type PivotDataQueryResult,
+  type ResolvePivotDataQueryOptions,
+} from "./data-query";
+export {
   comparePivotDateGroupingValues,
   getPivotDateGroupingMemberDisplayValue,
   getPivotDateGroupingFieldId,

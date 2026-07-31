@@ -39,6 +39,15 @@ export const FR_REFERENCE_FORMULA_FUNCTION_LOCALE_BUNDLE: FormulaFunctionLocaleB
         ref: "reference",
       },
     },
+    getpivotdata: {
+      displayName: "LIREDONNEESTABCROISDYNAMIQUE",
+      parameters: {
+        data_field: "champ_donnees",
+        pivot_table: "tableau_croise_dyn",
+        field: "champ",
+        item: "element",
+      },
+    },
     index: {
       parameters: {
         array: "matrice",

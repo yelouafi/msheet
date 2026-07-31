@@ -34,6 +34,14 @@ export const EN_REFERENCE_FORMULA_FUNCTION_LOCALE_BUNDLE: FormulaFunctionLocaleB
         ref: "reference",
       },
     },
+    getpivotdata: {
+      parameters: {
+        data_field: "data_field",
+        pivot_table: "pivot_table",
+        field: "field",
+        item: "item",
+      },
+    },
     index: {
       parameters: {
         array: "array",

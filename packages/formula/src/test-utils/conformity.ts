@@ -46,6 +46,7 @@ export interface AuditContextOptions {
     row: number;
     col: number;
   };
+  resolvePivotData?: EvalContext["resolvePivotData"];
 }
 
 export type AuditConformityTarget =
@@ -146,6 +147,7 @@ function makeContext(
     thousandsSeparator:
       options.thousandsSeparator ?? DEFAULT_AUDIT_CONTEXT.thousandsSeparator,
     now: options.now,
+    resolvePivotData: options.resolvePivotData,
     getCellValue(_sheet: string, row: number, col: number): CellValue {
       const key = `${row},${col}`;
       return key in cells ? toCellValue(cells[key]) : null;

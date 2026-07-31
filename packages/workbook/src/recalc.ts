@@ -9,6 +9,7 @@ import type {
 import { cellKey } from "@msheet/core/cell-address";
 import { SpreadsheetError, ErrorType } from "@msheet/core/errors";
 import type { ASTNode } from "@msheet/formula/ast";
+import type { FormulaPivotDataRequest } from "@msheet/formula/eval-context";
 import {
   canonicalizeFormulaInput,
   getFunctionDefinition,
@@ -61,6 +62,7 @@ export interface RecalculationOptions {
   dirtyRoots?: Iterable<string>;
   functionRegistry?: FormulaFunctionRegistry;
   virtualCellProvider?: FormulaVirtualCellProvider;
+  resolvePivotData?: (request: FormulaPivotDataRequest) => CellValue;
 }
 
 export interface FormulaVirtualCellProvider {
@@ -634,6 +636,7 @@ function recalculateOnce(
     thousandsSeparator: options.thousandsSeparator,
     now: evaluationNow,
     functionRegistry: options.functionRegistry,
+    resolvePivotData: options.resolvePivotData,
     resolveDefinedName(name: string) {
       return resolveNamedRangeFormulaResult(
         namedRanges[normalizeNamedRangeKey(name)],

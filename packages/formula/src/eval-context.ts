@@ -5,6 +5,21 @@ import type { StructuredReferenceNode } from "./ast";
 import type { FormulaFunctionRegistry } from "./function-registry";
 import type { FormulaResult } from "./reference-value";
 
+export interface FormulaPivotDataItem {
+  field: string;
+  item: CellValue;
+}
+
+export interface FormulaPivotDataRequest {
+  dataField: string;
+  pivotTable: {
+    sheet: string;
+    row: number;
+    col: number;
+  };
+  items: readonly FormulaPivotDataItem[];
+}
+
 export interface EvalContext {
   getCellValue(sheet: string, row: number, col: number): CellValue;
   getRangeValues(
@@ -15,6 +30,7 @@ export interface EvalContext {
     endCol: number,
   ): CellValue[][];
   getCellInput?(sheet: string, row: number, col: number): string | null;
+  resolvePivotData?(request: FormulaPivotDataRequest): CellValue;
   isRowFiltered?(sheet: string, row: number): boolean;
   isRowManuallyHidden?(sheet: string, row: number): boolean;
   currentSheet: string;

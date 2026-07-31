@@ -32,7 +32,7 @@ import {
   type RectBounds,
 } from "@msheet/core/bounds";
 import { cellKey, colToLetter } from "@msheet/core/cell-address";
-import { isError } from "@msheet/core/errors";
+import { ErrorType, SpreadsheetError, isError } from "@msheet/core/errors";
 import { DEFAULT_COLS, DEFAULT_ROWS, MIN_ROW_HEIGHT } from "@msheet/core/spreadsheet-defaults";
 import type { SpreadsheetDocumentState } from "./document-state";
 import {
@@ -85,6 +85,7 @@ import {
   renameTableRefsInFormula,
 } from "@msheet/formula-language";
 import type { FormulaFunctionPack } from "@msheet/formula/function-pack";
+import type { FormulaPivotDataRequest } from "@msheet/formula/eval-context";
 import {
   createBorderStyle,
   getOwnerCellForBorderEdge,
@@ -151,6 +152,8 @@ import {
   synchronousPivotComputationExecutor,
   type CreatePivotTableInput,
   type PivotComputationExecutor,
+  type PivotDataQuery,
+  type PivotDataQueryResult,
   type PivotDefinition,
   type PivotRangeSource,
   type PivotSource,
@@ -2642,6 +2645,22 @@ export class SpreadsheetEngine {
     query?: PivotTableResultWindowQuery,
   ): PivotTableResultWindow | undefined {
     return this.pivotOrchestrator.getResultWindow(pivotTableIdOrName, query);
+  }
+
+  getPivotTableData(
+    pivotTableIdOrName: string,
+    query: PivotDataQuery,
+  ): PivotDataQueryResult {
+    return this.pivotOrchestrator.getData(pivotTableIdOrName, query);
+  }
+
+  getPivotTableDataAtCell(
+    sheetId: string,
+    row: number,
+    col: number,
+    query: PivotDataQuery,
+  ): PivotDataQueryResult {
+    return this.pivotOrchestrator.getDataAtCell(sheetId, row, col, query);
   }
 
   getPivotGeneratedCell(
@@ -5956,7 +5975,36 @@ export class SpreadsheetEngine {
           this.getPivotGeneratedCellData(sheetId, row, col)
         ),
       },
+      resolvePivotData: (request) => this.resolveFormulaPivotData(request),
     });
+  }
+
+  private resolveFormulaPivotData(request: FormulaPivotDataRequest): CellValue {
+    const sheetId = this.state.sheets[request.pivotTable.sheet]
+      ? request.pivotTable.sheet
+      : Object.values(this.state.sheets).find(
+          (sheet) => sheet.name === request.pivotTable.sheet,
+        )?.id;
+    if (!sheetId) return new SpreadsheetError(ErrorType.REF);
+
+    const result = this.getPivotTableDataAtCell(
+      sheetId,
+      request.pivotTable.row,
+      request.pivotTable.col,
+      {
+        dataField: request.dataField,
+        items: request.items,
+      },
+    );
+    if (result.ok) return result.value;
+
+    const isFieldError = result.error.code === "unknownField"
+      || result.error.code === "ambiguousField"
+      || result.error.code === "duplicateField";
+    return new SpreadsheetError(
+      isFieldError ? ErrorType.VALUE : ErrorType.REF,
+      result.error.message,
+    );
   }
 
   getNumericBackend(): NumericBackend {

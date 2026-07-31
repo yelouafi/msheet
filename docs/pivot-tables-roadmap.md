@@ -988,9 +988,19 @@ Exit criteria:
 
 ## Milestone 5: Spreadsheet and Exploration Integration
 
-Status: Not started
+Status: In progress
 
 Make PivotTables participate deeply in the rest of the spreadsheet.
+
+Implemented in Slice 5A on 2026-07-31:
+
+- Added a workbook-owned semantic PivotTable data query over stable report, measure, field, and member identities, independent of generated-cell layout and viewport geometry.
+- Resolved value fields by their unique report caption, with an Excel-style source-field-name alias when it identifies exactly one measure, and matched typed or localized displayed member values against the current semantic result.
+- Queried detail intersections, hidden hierarchy aggregates, subtotals, and grand totals from semantic result cells plus presentation-independent group cells, so sort, compact/tabular layout, and expand/collapse changes do not invalidate an existing item coordinate.
+- Added a narrow host resolver to formula evaluation and registered `GETPIVOTDATA` in the reference function pack with 126 field/item pairs, formula-assist metadata, and French `LIREDONNEESTABCROISDYNAMIQUE` localization.
+- Returned post-aggregate `Show Values As` results, including multiple independent measures, while mapping invalid references and missing/filtered items to `#REF!` and invalid displayed fields to `#VALUE!`.
+- Kept PivotTable publication and formula recalculation in one workbook mutation, so successful synchronous and Worker-backed report commits expose only the complete next semantic result to dependent formulas.
+- Added formula-pack and workbook coverage for argument validation, host delegation, localized parsing, semantic totals, value calculations, sort, layout, collapse, filtering, refresh, error mapping, and localized date grouping.
 
 Deliverables:
 

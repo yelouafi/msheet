@@ -27,6 +27,12 @@ const EXPLICIT_REFERENCE_FORMULA_FUNCTION_SIGNATURES: Readonly<Record<string, Fo
   column: sig([opt("ref")]),
   columns: sig([req("array")]),
   formulatext: sig([req("ref")]),
+  getpivotdata: allowOmittedArguments(sig([
+    req("data_field"),
+    req("pivot_table"),
+    opt("field"),
+    opt("item"),
+  ], 2)),
   index: sig([req("array"), req("row_num"), opt("column_num")]),
   indirect: sig([req("ref_text"), opt("a1")]),
   lookup: sig([req("lookup_value"), req("lookup_array"), opt("return_array")]),

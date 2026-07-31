@@ -20,11 +20,14 @@ import {
   computePivotTabularLayout,
   createPivotGeneratedRegion,
   normalizePivotStyleOptions,
+  resolvePivotDataQuery,
   PivotComputationError,
   PivotComputationCanceledError,
   PivotSourceResolutionError,
   type CreatePivotTableInput,
   type ComputePivotResultInput,
+  type PivotDataQuery,
+  type PivotDataQueryResult,
   type PivotDefinition,
   type PivotComputationExecutor,
   type PivotComputationOutput,
@@ -731,6 +734,56 @@ export class PivotTableOrchestrator {
       this.resultStates.delete(pivotTable.id);
     }, { reapplyFilters: false });
     return true;
+  }
+
+  getData(
+    pivotTableIdOrName: string,
+    query: PivotDataQuery,
+  ): PivotDataQueryResult {
+    const pivotTable = this.resolve(pivotTableIdOrName);
+    if (!pivotTable) {
+      return {
+        ok: false,
+        error: {
+          code: "missingPivotTable",
+          message: `PivotTable "${pivotTableIdOrName}" does not exist.`,
+        },
+      };
+    }
+    const state = this.resultStates.get(pivotTable.id);
+    if (!state) {
+      return {
+        ok: false,
+        error: {
+          code: "missingResult",
+          message: `PivotTable "${pivotTable.name}" does not have a semantic result to query.`,
+          pivotTableId: pivotTable.id,
+        },
+      };
+    }
+    return resolvePivotDataQuery(state, query, {
+      locale: this.host.getLocale(),
+      numericBackend: this.host.numericBackend,
+    });
+  }
+
+  getDataAtCell(
+    sheetId: string,
+    row: number,
+    col: number,
+    query: PivotDataQuery,
+  ): PivotDataQueryResult {
+    const match = this.findGeneratedCell(sheetId, row, col);
+    if (!match) {
+      return {
+        ok: false,
+        error: {
+          code: "missingPivotTable",
+          message: "The reference is not inside a generated PivotTable region.",
+        },
+      };
+    }
+    return this.getData(match.pivotTableId, query);
   }
 
   findGeneratedCell(

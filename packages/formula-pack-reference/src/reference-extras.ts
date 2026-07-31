@@ -5,6 +5,7 @@ import type { FormulaFunctionDefinition } from "@msheet/formula/function-definit
 import { ErrorType, SpreadsheetError, isError } from "@msheet/core/errors";
 import { coerceScalarToNumeric } from "@msheet/formula/coercion";
 import {
+  getArrayLikeScalarValue,
   isArrayLikeValue,
   isReferenceValue,
   type FormulaReferenceValue,
@@ -64,6 +65,56 @@ function toArrayLike(
     width: 1,
     values: [[value as CellValue]],
   };
+}
+
+function evaluateScalar(
+  node: ASTNode,
+  ctx: LookupCtx,
+  evaluate: (n: ASTNode, c: EvalContext) => FormulaResult,
+): CellValue {
+  const result = evaluate(node, ctx);
+  return isArrayLikeValue(result)
+    ? getArrayLikeScalarValue(result)
+    : result;
+}
+
+function resolveReference(
+  node: ASTNode,
+  ctx: LookupCtx,
+  evaluate: (n: ASTNode, c: EvalContext) => FormulaResult,
+): FormulaReferenceValue | SpreadsheetError {
+  if (node.type === "cellRef") {
+    return {
+      kind: "reference",
+      sheet: node.ref.sheet ?? ctx.currentSheet,
+      startRow: node.ref.row,
+      startCol: node.ref.col,
+      height: 1,
+      width: 1,
+      values: [[null]],
+    };
+  }
+  if (node.type === "range") {
+    const startRow = Math.min(node.start.row, node.end.row);
+    const endRow = Math.max(node.start.row, node.end.row);
+    const startCol = Math.min(node.start.col, node.end.col);
+    const endCol = Math.max(node.start.col, node.end.col);
+    return {
+      kind: "reference",
+      sheet: node.start.sheet ?? node.end.sheet ?? ctx.currentSheet,
+      startRow,
+      startCol,
+      height: endRow - startRow + 1,
+      width: endCol - startCol + 1,
+      values: [[null]],
+    };
+  }
+
+  const result = evaluate(node, ctx);
+  if (isError(result)) return result;
+  return isReferenceValue(result)
+    ? result
+    : new SpreadsheetError(ErrorType.VALUE);
 }
 
 function compareLookup(
@@ -134,6 +185,61 @@ function findLookupIndex(
 }
 
 export const REFERENCE_EXTRAS_FUNCTIONS: FormulaFunctionDefinition[] = [
+  {
+    id: "getpivotdata",
+    canonicalName: "GETPIVOTDATA",
+    category: "reference",
+    impl: (args, ctx, evaluate) => {
+      if (
+        args.length < 2
+        || args.length > 254
+        || (args.length - 2) % 2 !== 0
+      ) {
+        return new SpreadsheetError(ErrorType.VALUE);
+      }
+
+      const dataField = evaluateScalar(args[0]!, ctx, evaluate);
+      if (isError(dataField)) return dataField;
+      if (typeof dataField !== "string" || dataField.trim().length === 0) {
+        return new SpreadsheetError(ErrorType.VALUE);
+      }
+
+      const pivotTable = resolveReference(args[1]!, ctx, evaluate);
+      if (isError(pivotTable)) return pivotTable;
+      if (
+        pivotTable.height < 1
+        || pivotTable.width < 1
+      ) {
+        return new SpreadsheetError(ErrorType.VALUE);
+      }
+
+      const items: Array<{ field: string; item: CellValue }> = [];
+      for (let index = 2; index < args.length; index += 2) {
+        const field = evaluateScalar(args[index]!, ctx, evaluate);
+        if (isError(field)) return field;
+        if (typeof field !== "string" || field.trim().length === 0) {
+          return new SpreadsheetError(ErrorType.VALUE);
+        }
+
+        const item = evaluateScalar(args[index + 1]!, ctx, evaluate);
+        if (isError(item)) return item;
+        items.push({ field: field.trim(), item });
+      }
+
+      if (!ctx.resolvePivotData) {
+        return new SpreadsheetError(ErrorType.REF);
+      }
+      return ctx.resolvePivotData({
+        dataField: dataField.trim(),
+        pivotTable: {
+          sheet: pivotTable.sheet,
+          row: pivotTable.startRow,
+          col: pivotTable.startCol,
+        },
+        items,
+      });
+    },
+  },
   {
     id: "lookup",
     canonicalName: "LOOKUP",

@@ -1,4 +1,5 @@
-import { describe, it } from "vitest";
+import { numberBackend } from "@msheet/core/numeric";
+import { describe, expect, it } from "vitest";
 import { ErrorType, err, matrix, runAuditCase, type AuditFormulaCase } from "../harness";
 
 type NamedAuditCase = [description: string, spec: AuditFormulaCase];
@@ -205,4 +206,61 @@ describe("conformity audit: batch 6 lookup and match (reference)", () => {
         ],
       ]);
     });
+
+  describe("GETPIVOTDATA - Microsoft Support", () => {
+    it("passes a PivotTable reference and field/item pairs to the host resolver", () => {
+      const requests: unknown[] = [];
+      runAuditCase({
+        formula: '=GETPIVOTDATA("Sum of Sales",A1,"Region","West")',
+        context: {
+          resolvePivotData(request) {
+            requests.push(request);
+            return numberBackend.fromNumber(30);
+          },
+        },
+        expected: 30,
+      });
+
+      expect(requests).toEqual([{
+        dataField: "Sum of Sales",
+        pivotTable: { sheet: "Sheet1", row: 0, col: 0 },
+        items: [{ field: "Region", item: "West" }],
+      }]);
+    });
+
+    runCases([
+      [
+        "returns #REF! when the formula host has no PivotTable resolver",
+        {
+          formula: '=GETPIVOTDATA("Sales",A1)',
+          expected: err(ErrorType.REF),
+        },
+      ],
+      [
+        "returns #VALUE! when the PivotTable argument is not a reference",
+        {
+          formula: '=GETPIVOTDATA("Sales","A1")',
+          expected: err(ErrorType.VALUE),
+        },
+      ],
+      [
+        "returns #VALUE! for an incomplete field/item pair",
+        {
+          formula: '=GETPIVOTDATA("Sales",A1,"Region")',
+          expected: err(ErrorType.VALUE),
+        },
+      ],
+      [
+        "supports the localized French function name and separators",
+        {
+          formula: '=LIREDONNEESTABCROISDYNAMIQUE("Ventes";A1;"Region";"Ouest")',
+          dialect: { locale: "fr-FR", functionLanguage: "fr" },
+          context: {
+            resolvePivotData: () => numberBackend.fromNumber(30),
+          },
+          expected: 30,
+        },
+      ],
+    ]);
+  });
 });

@@ -136,7 +136,6 @@ Several functions are effectively **not** harness-testable in the current headle
 - `RTD` — requires COM automation server.
 - `STOCKHISTORY` — requires Microsoft 365 live market-data service.
 - `INFO` — OS/host-specific.
-- `GETPIVOTDATA` — requires materialized PivotTable.
 - `CELL`, `SHEETS`, `ISFORMULA` — need workbook-model hooks beyond cell values.
 - Most of batch WEB: `WEBSERVICE`, `GOOGLEFINANCE`, `GOOGLETRANSLATE`, `DETECTLANGUAGE`, `IMAGE`, `IMPORTDATA`, `IMPORTFEED`, `IMPORTHTML`, `IMPORTRANGE`, `IMPORTXML`, `QUERY`, `SPARKLINE`, `AI`.
 - Pure-syntactic exceptions in WEB that **are** harness-feasible today: `ENCODEURL`, `ISURL`, and (with an XPath engine) `FILTERXML`.
