@@ -1962,6 +1962,58 @@ describe("PivotTableSessionFacet", () => {
     expect(cellValue(engine, destinationSheetId, 1, 2)).toBe(120);
   });
 
+  it("preserves automatic refresh when changing a range source", async () => {
+    const replacementRows = [
+      ["Sales", "Region", "Units"],
+      ["40", "East", "4"],
+      ["60", "West", "6"],
+      ["80", "East", "8"],
+    ];
+    replacementRows.forEach((row, rowIndex) => {
+      row.forEach((value, colIndex) => {
+        engine.setCellInput(sourceSheetId, rowIndex, colIndex + 4, value);
+      });
+    });
+
+    const created = session.pivotTables.createFromSelection();
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+    const destinationSheetId = created.pivotTable.sheetId;
+    let model = session.pivotTables.getFieldListReadModel()!;
+    expect(session.pivotTables.dispatchCommand(
+      model.refreshPolicy.setOnSourceChangeCommand,
+    )).toMatchObject({ ok: true, changed: true });
+
+    const resolvePivotSource = vi.spyOn(engine, "resolvePivotSource");
+    expect(session.pivotTables.dispatchCommand({
+      ...model.changeSourceCommand,
+      source: {
+        kind: "range",
+        sheetId: sourceSheetId,
+        range: "$E$1:$G$4",
+      },
+    })).toMatchObject({ ok: true, changed: true });
+
+    expect(resolvePivotSource).toHaveBeenCalledWith(expect.objectContaining({
+      id: created.source.id,
+      refreshPolicy: "onSourceChange",
+      fieldIds: [
+        `${created.source.id}:candidate:1`,
+        `${created.source.id}:candidate:2`,
+        `${created.source.id}:candidate:3`,
+      ],
+    }));
+    expect(engine.getPivotSource(created.source.id)?.refreshPolicy)
+      .toBe("onSourceChange");
+
+    engine.setCellInput(sourceSheetId, 1, 4, "50");
+    await vi.waitFor(() => {
+      expect(cellValue(engine, destinationSheetId, 1, 2)).toBe(130);
+    });
+    model = session.pivotTables.getFieldListReadModel()!;
+    expect(model.refreshPolicy.policy).toBe("onSourceChange");
+  });
+
   it("retains the prior report when a source change is invalid or incompatible", () => {
     const created = session.pivotTables.createFromSelection();
     expect(created.ok).toBe(true);

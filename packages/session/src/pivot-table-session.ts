@@ -5056,6 +5056,7 @@ function prepareChangedPivotRangeSource(
       id: currentSource.id,
       sheetId: input.sheetId,
       range: parsedRange,
+      refreshPolicy: currentSource.refreshPolicy,
       fieldIds: Array.from(
         { length: width },
         (_, index) => `${currentSource.id}:candidate:${index + 1}`,
@@ -5099,6 +5100,7 @@ function prepareChangedPivotRangeSource(
         id: currentSource.id,
         sheetId: input.sheetId,
         range: parsedRange,
+        refreshPolicy: currentSource.refreshPolicy,
         fieldIds,
       }),
     };
