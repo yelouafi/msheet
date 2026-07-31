@@ -99,7 +99,7 @@ describe("pivotComputationWorkerExecutor", () => {
     worker.complete();
     const result = await execution.result;
 
-    expect(result.rowTree[0]?.value).toBe("East");
+    expect(result.result.rowTree[0]?.value).toBe("East");
     expect(worker.terminated).toBe(true);
   });
 

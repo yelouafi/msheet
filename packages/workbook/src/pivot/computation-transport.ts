@@ -7,8 +7,9 @@ import { numberBackend } from "@msheet/core/numeric";
 import {
   createPivotComputationJob,
   PivotComputationCanceledError,
-  runPivotComputationJob,
+  runPivotComputationJobWithOutput,
   type PivotComputationJobMetrics,
+  type PivotComputationOutput,
 } from "./computation-job";
 import {
   PivotComputationError,
@@ -17,7 +18,7 @@ import {
   type PivotResult,
 } from "./types";
 
-const PIVOT_COMPUTATION_TRANSPORT_SCHEMA_VERSION = 1 as const;
+const PIVOT_COMPUTATION_TRANSPORT_SCHEMA_VERSION = 2 as const;
 const SPREADSHEET_ERROR_MARKER = "__msheetPivotSpreadsheetError";
 
 interface EncodedSpreadsheetError {
@@ -42,7 +43,7 @@ export type PivotComputationTransportResponse =
   | {
       ok: true;
       metrics: PivotComputationJobMetrics;
-      resultPayload: unknown;
+      outputPayload: unknown;
     }
   | {
       ok: false;
@@ -141,11 +142,11 @@ export function executePivotComputationTransportRequest(
       numericBackend: numberBackend,
     };
     const job = createPivotComputationJob(input);
-    const result = runPivotComputationJob(job);
+    const result = runPivotComputationJobWithOutput(job);
     return {
       ok: true,
       metrics: job.getSnapshot().metrics,
-      resultPayload: encodeTransportValue(result),
+      outputPayload: encodeTransportValue(result),
     };
   } catch (error) {
     return {
@@ -166,8 +167,16 @@ export function executePivotComputationTransportRequest(
 export function restorePivotComputationTransportResult(
   response: PivotComputationTransportResponse,
 ): PivotResult {
+  return restorePivotComputationTransportOutput(response).result;
+}
+
+export function restorePivotComputationTransportOutput(
+  response: PivotComputationTransportResponse,
+): PivotComputationOutput {
   if (response.ok) {
-    return decodeTransportValue(response.resultPayload) as PivotResult;
+    return decodeTransportValue(
+      response.outputPayload,
+    ) as PivotComputationOutput;
   }
   if (response.error.name === "PivotComputationError" && response.error.code) {
     throw new PivotComputationError(

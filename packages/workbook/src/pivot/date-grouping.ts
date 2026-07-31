@@ -37,6 +37,10 @@ export interface MaterializedPivotDateGroupings {
   records: readonly PivotRecord[];
 }
 
+type PivotGroupingSource = Pick<ResolvedPivotSource, "fields" | "records">;
+
+const pivotMonthLabelsByLocale = new Map<string, readonly string[]>();
+
 export function isSupportedPivotDateGroupingLevels(
   levels: readonly unknown[],
 ): levels is readonly PivotDateGroupingLevel[] {
@@ -54,7 +58,7 @@ export function getPivotDateGroupingFieldId(
 }
 
 export function materializePivotDateGroupings(
-  resolvedSource: ResolvedPivotSource,
+  resolvedSource: PivotGroupingSource,
   definition: PivotDefinition,
   numericBackend: NumericBackend,
   locale?: string,
@@ -117,6 +121,9 @@ export function materializePivotDateGroupings(
     });
   });
 
+  const monthLabels = rules.some((rule) => rule.levels.includes("month"))
+    ? getPivotMonthLabels(locale)
+    : null;
   const records = resolvedSource.records.map((record): PivotRecord => {
     const materialized: Record<PivotFieldId, CellValue> = {};
     for (const [fieldId, value] of Object.entries(record)) {
@@ -134,7 +141,7 @@ export function materializePivotDateGroupings(
                 level,
                 parts,
                 rule.levels,
-                locale,
+                monthLabels,
               )
             : null;
       }
@@ -271,7 +278,7 @@ function getPivotDateGroupingMemberValue(
   level: PivotDateGroupingLevel,
   parts: ReturnType<typeof getSerialDateParts>,
   levels: readonly PivotDateGroupingLevel[],
-  locale?: string,
+  monthLabels: readonly string[] | null,
 ): string {
   switch (level) {
     case "year":
@@ -279,10 +286,7 @@ function getPivotDateGroupingMemberValue(
     case "quarter":
       return `Q${Math.ceil(parts.month / 3)}`;
     case "month":
-      return new Intl.DateTimeFormat(locale, {
-        month: "long",
-        timeZone: "UTC",
-      }).format(new Date(Date.UTC(2020, parts.month - 1, 1)));
+      return monthLabels?.[parts.month - 1] ?? String(parts.month);
     case "day":
       return levels.length === 1
         ? `${parts.year}-${pad2(parts.month)}-${pad2(parts.day)}`
@@ -301,12 +305,7 @@ function getPivotDateGroupingSortRank(
     case "quarter":
       return Number(value.slice(1));
     case "month": {
-      const labels = Array.from({ length: 12 }, (_, index) => (
-        new Intl.DateTimeFormat(locale, {
-          month: "long",
-          timeZone: "UTC",
-        }).format(new Date(Date.UTC(2020, index, 1)))
-      ));
+      const labels = getPivotMonthLabels(locale);
       return labels.indexOf(value);
     }
     case "day":
@@ -314,6 +313,21 @@ function getPivotDateGroupingSortRank(
         ? Number(value)
         : Number(value.replace(/-/g, ""));
   }
+}
+
+function getPivotMonthLabels(locale?: string): readonly string[] {
+  const key = locale ?? "";
+  const cached = pivotMonthLabelsByLocale.get(key);
+  if (cached) return cached;
+  const formatter = new Intl.DateTimeFormat(locale, {
+    month: "long",
+    timeZone: "UTC",
+  });
+  const labels = Array.from({ length: 12 }, (_, index) => (
+    formatter.format(new Date(Date.UTC(2020, index, 1)))
+  ));
+  pivotMonthLabelsByLocale.set(key, labels);
+  return labels;
 }
 
 function cloneResolvedPivotField(

@@ -47,6 +47,10 @@ interface PivotNestedAxesFixture extends PivotScaleFixture {
   visibleColumnLeafCount: number;
 }
 
+interface PivotDateGroupingFixture extends PivotScaleFixture {
+  sourceRowCount: number;
+}
+
 interface PivotStructuralEditFixture extends PivotScaleFixture {
   sheetId: string;
   insertRow: number;
@@ -414,6 +418,64 @@ function createPivotNestedAxesFixture(): PivotNestedAxesFixture {
   };
 }
 
+function createPivotDateGroupingFixture(): PivotDateGroupingFixture {
+  const sourceRowCount = 11_520;
+  const sheet = createSheet();
+  setTextCell(sheet, 0, 0, "Date");
+  setTextCell(sheet, 0, 1, "Sales");
+  for (let row = 1; row <= sourceRowCount; row += 1) {
+    sheet.cells[cellKey(row, 0)] = {
+      input: String(44_000 + (row % 1_460)),
+      value: numberBackend.fromNumber(44_000 + (row % 1_460)),
+      format: { displayFormat: "yyyy-mm-dd" },
+    };
+    setNumberCell(sheet, row, 1, (row % 997) + 1);
+  }
+  const engine = createEngine(sheet, sourceRowCount + 128, 16);
+  const source = createPivotRangeSource({
+    id: SOURCE_ID,
+    sheetId: SHEET_ID,
+    range: {
+      start: { row: 0, col: 0 },
+      end: { row: sourceRowCount, col: 1 },
+    },
+  });
+  if (!engine.addPivotSource(source)) {
+    throw new Error("Failed to add date-grouping PivotTable benchmark source.");
+  }
+  const definition: PivotDefinition = {
+    rowFieldIds: [fieldId(0)],
+    columnFieldIds: [],
+    filters: [],
+    measures: [{
+      id: "sales-sum",
+      sourceFieldId: fieldId(1),
+      caption: "Sum of Sales",
+      summarizeBy: "sum",
+    }],
+    dateGroupings: [{
+      fieldId: fieldId(0),
+      levels: ["year", "quarter", "month"],
+    }],
+  };
+  const created = engine.createPivotTable({
+    sourceId: SOURCE_ID,
+    sheetId: SHEET_ID,
+    anchor: { row: sourceRowCount + 5, col: 0 },
+    definition,
+  });
+  if (!created.ok) {
+    throw new Error(
+      `Failed to create date-grouping benchmark: ${created.error.message}`,
+    );
+  }
+  return {
+    engine,
+    pivotTableId: created.pivotTable.id,
+    sourceRowCount,
+  };
+}
+
 function createPivotStructuralEditFixture(): PivotStructuralEditFixture {
   const fixture = createPivotScaleFixture({
     rowCount: 2_000,
@@ -586,6 +648,7 @@ const pivotScaleFixtures = {
     measureCount: 8,
   }),
   nestedAxes: createPivotNestedAxesFixture(),
+  dateGrouping: createPivotDateGroupingFixture(),
 };
 const pivotStructuralEditFixture = createPivotStructuralEditFixture();
 
@@ -655,6 +718,10 @@ describe("PivotTable refresh scale", () => {
     ].join(", "),
     pivotScaleFixtures.nestedAxes,
   );
+  benchmarkRefresh(
+    "11,520 rows with Year > Quarter > Month grouping",
+    pivotScaleFixtures.dateGrouping,
+  );
 });
 
 describe("PivotTable computation-job budget", () => {
@@ -681,6 +748,60 @@ describe("PivotTable computation-job budget", () => {
         );
       }
       sink += result.cells.length;
+    },
+    BENCH_OPTIONS,
+  );
+
+  const dateFixture = pivotScaleFixtures.dateGrouping;
+  const dateGroupingBudget =
+    PIVOT_COMPUTATION_PERFORMANCE_BUDGET.dateGroupingRefreshTotalDurationMs;
+  const dateGroupingDispatchBudget =
+    PIVOT_COMPUTATION_PERFORMANCE_BUDGET.dateGroupingHostDispatchDurationMs;
+  bench(
+    [
+      `${dateFixture.sourceRowCount.toLocaleString("en-US")} rows`,
+      "raw date-grouping source dispatch",
+      `host budget <= ${dateGroupingDispatchBudget} ms`,
+    ].join(", "),
+    () => {
+      const startedAt = performance.now();
+      const task = dateFixture.engine.refreshPivotTableAsync(
+        dateFixture.pivotTableId,
+      );
+      const durationMs = performance.now() - startedAt;
+      task.cancel();
+      if (durationMs > dateGroupingDispatchBudget) {
+        throw new Error(
+          `Date-grouping host dispatch budget exceeded ${dateGroupingDispatchBudget} ms.`,
+        );
+      }
+      sink += durationMs;
+    },
+    BENCH_OPTIONS,
+  );
+  bench(
+    [
+      `${dateFixture.sourceRowCount.toLocaleString("en-US")} rows`,
+      "date grouping from raw records",
+      `end-to-end refresh budget <= ${dateGroupingBudget} ms`,
+    ].join(", "),
+    () => {
+      const startedAt = performance.now();
+      const refreshed = dateFixture.engine.refreshPivotTable(
+        dateFixture.pivotTableId,
+      );
+      const durationMs = performance.now() - startedAt;
+      if (!refreshed.ok) {
+        throw new Error(
+          `Date-grouping refresh failed: ${refreshed.error.message}`,
+        );
+      }
+      if (durationMs > dateGroupingBudget) {
+        throw new Error(
+          `Date-grouping refresh budget exceeded ${dateGroupingBudget} ms.`,
+        );
+      }
+      sink += refreshed.resultState.result?.cells.length ?? 0;
     },
     BENCH_OPTIONS,
   );

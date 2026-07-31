@@ -2,19 +2,19 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { numericToApproxNumber, isNumericValue } from "@msheet/core/numeric";
 import { buildDateSerial } from "@msheet/core/temporal";
 import {
-  computePivotResult,
+  computePivotOutput,
   SpreadsheetEngine,
   type ComputePivotResultInput,
   type PivotComputationExecution,
   type PivotComputationExecutor,
-  type PivotResult,
+  type PivotComputationOutput,
 } from "@msheet/workbook";
 import { SpreadsheetSession } from "../SpreadsheetSession";
 
 interface DeferredPivotExecution {
   canceled: boolean;
   input: ComputePivotResultInput;
-  resolve(result: PivotResult): void;
+  resolve(result: PivotComputationOutput): void;
 }
 
 function createDeferredPivotExecutor(): {
@@ -26,8 +26,8 @@ function createDeferredPivotExecutor(): {
     executions,
     executor: {
       execute(input): PivotComputationExecution {
-        let resolve!: (result: PivotResult) => void;
-        const result = new Promise<PivotResult>((nextResolve) => {
+        let resolve!: (result: PivotComputationOutput) => void;
+        const result = new Promise<PivotComputationOutput>((nextResolve) => {
           resolve = nextResolve;
         });
         const execution: DeferredPivotExecution = {
@@ -1756,7 +1756,7 @@ describe("PivotTableSessionFacet", () => {
     expect(session.getState().undoStack).toHaveLength(historyLength);
 
     const execution = deferred.executions[0]!;
-    execution.resolve(computePivotResult(execution.input));
+    execution.resolve(computePivotOutput(execution.input));
     await expect(commandResult).resolves.toMatchObject({
       ok: true,
       changed: true,
@@ -1796,7 +1796,7 @@ describe("PivotTableSessionFacet", () => {
       session.pivotTables.cancelComputation(created.pivotTable.id),
     ).toBe(true);
     expect(execution.canceled).toBe(true);
-    execution.resolve(computePivotResult(execution.input));
+    execution.resolve(computePivotOutput(execution.input));
 
     await expect(commandResult).resolves.toMatchObject({
       ok: true,
@@ -1835,7 +1835,7 @@ describe("PivotTableSessionFacet", () => {
     expect(deferred.executions).toHaveLength(1);
 
     const firstExecution = deferred.executions[0]!;
-    firstExecution.resolve(computePivotResult(firstExecution.input));
+    firstExecution.resolve(computePivotOutput(firstExecution.input));
     await expect(firstResult).resolves.toMatchObject({
       ok: true,
       changed: true,
@@ -1849,7 +1849,7 @@ describe("PivotTableSessionFacet", () => {
       id: "pivot-source-1:measure:1",
       summarizeBy: "average",
     }]);
-    secondExecution.resolve(computePivotResult(secondExecution.input));
+    secondExecution.resolve(computePivotOutput(secondExecution.input));
     await expect(secondResult).resolves.toMatchObject({
       ok: true,
       changed: true,
@@ -1926,7 +1926,7 @@ describe("PivotTableSessionFacet", () => {
           ? { style: { styleId: "mediumGreen", bandedColumns: true } }
           : {}),
       });
-      execution.resolve(computePivotResult(execution.input));
+      execution.resolve(computePivotOutput(execution.input));
       await expect(results[index]).resolves.toMatchObject({
         ok: true,
         changed: true,
@@ -1994,7 +1994,7 @@ describe("PivotTableSessionFacet", () => {
       engine.getPivotTable(pivotTableId)?.definition.collapsedRowMemberIds,
     ).toEqual([]);
 
-    execution.resolve(computePivotResult(execution.input));
+    execution.resolve(computePivotOutput(execution.input));
     await expect(result).resolves.toMatchObject({
       ok: true,
       changed: true,

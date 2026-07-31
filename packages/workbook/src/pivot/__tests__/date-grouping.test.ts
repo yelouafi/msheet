@@ -99,9 +99,11 @@ function createDefinition(
 
 describe("PivotTable date grouping", () => {
   it("materializes a stable Years > Quarters > Months hierarchy", () => {
+    const source = createResolvedSource();
+    const definition = createDefinition(["year", "quarter", "month"]);
     const materialized = materializePivotDateGroupings(
-      createResolvedSource(),
-      createDefinition(["year", "quarter", "month"]),
+      source,
+      definition,
       numberBackend,
       "en-US",
     );
@@ -129,9 +131,9 @@ describe("PivotTable date grouping", () => {
     });
 
     const result = computePivotResult({
-      fields: materialized.fields,
-      records: materialized.records,
-      definition: materialized.definition,
+      fields: source.fields,
+      records: source.records,
+      definition,
       locale: "en-US",
     });
     expect(result.rowTree.map((year) => ({
@@ -180,16 +182,12 @@ describe("PivotTable date grouping", () => {
   });
 
   it("groups individual days as chronologically sorted ISO dates", () => {
-    const materialized = materializePivotDateGroupings(
-      createResolvedSource(),
-      createDefinition(["day"]),
-      numberBackend,
-      "en-US",
-    );
+    const source = createResolvedSource();
+    const definition = createDefinition(["day"]);
     const result = computePivotResult({
-      fields: materialized.fields,
-      records: materialized.records,
-      definition: materialized.definition,
+      fields: source.fields,
+      records: source.records,
+      definition,
     });
 
     expect(result.rowTree.map((day) => day.value)).toEqual([

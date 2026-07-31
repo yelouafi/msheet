@@ -90,9 +90,11 @@ function createDefinition(
 
 describe("PivotTable manual item grouping", () => {
   it("rolls selected source members into a durable derived axis member", () => {
+    const source = createResolvedSource();
+    const definition = createDefinition();
     const materialized = materializePivotManualGroupings(
-      createResolvedSource(),
-      createDefinition(),
+      source,
+      definition,
       numberBackend,
     );
     const groupedFieldId = getPivotManualGroupingFieldId(regionFieldId);
@@ -114,9 +116,9 @@ describe("PivotTable manual item grouping", () => {
       .toEqual(["Group1", "Group1", "South", "West"]);
 
     const result = computePivotResult({
-      fields: materialized.fields,
-      records: materialized.records,
-      definition: materialized.definition,
+      fields: source.fields,
+      records: source.records,
+      definition,
     });
     expect(result.rowTree.map((member) => member.value)).toEqual([
       "Group1",
@@ -141,38 +143,34 @@ describe("PivotTable manual item grouping", () => {
 
   it("preserves generated member identity when group captions are renamed", () => {
     const source = createResolvedSource();
-    const original = materializePivotManualGroupings(
-      source,
-      createDefinition(),
-      numberBackend,
-    );
     const originalResult = computePivotResult({
-      fields: original.fields,
-      records: original.records,
-      definition: original.definition,
+      fields: source.fields,
+      records: source.records,
+      definition: createDefinition(),
     });
     const originalGroupId = originalResult.rowTree[0]?.id;
 
+    const renamedDefinition = {
+      ...createDefinition(),
+      manualGroupings: [{
+        fieldId: regionFieldId,
+        fieldName: "Territories",
+        groups: [{
+          id: `${regionFieldId}:manual-group:1`,
+          name: "Atlantic",
+          items: ["East", "North"],
+        }],
+      }],
+    };
     const renamed = materializePivotManualGroupings(
       source,
-      {
-        ...createDefinition(),
-        manualGroupings: [{
-          fieldId: regionFieldId,
-          fieldName: "Territories",
-          groups: [{
-            id: `${regionFieldId}:manual-group:1`,
-            name: "Atlantic",
-            items: ["East", "North"],
-          }],
-        }],
-      },
+      renamedDefinition,
       numberBackend,
     );
     const renamedResult = computePivotResult({
-      fields: renamed.fields,
-      records: renamed.records,
-      definition: renamed.definition,
+      fields: source.fields,
+      records: source.records,
+      definition: renamedDefinition,
     });
 
     expect(renamed.fields[renamed.fields.length - 1]?.name)

@@ -1,12 +1,12 @@
 import {
   createPivotComputationTransportRequest,
   PivotComputationCanceledError,
-  restorePivotComputationTransportResult,
+  restorePivotComputationTransportOutput,
   type ComputePivotResultInput,
   type PivotComputationExecution,
   type PivotComputationExecutor,
+  type PivotComputationOutput,
   type PivotComputationTransportResponse,
-  type PivotResult,
 } from "@msheet/workbook";
 
 interface PivotComputationWorkerResponse {
@@ -40,7 +40,7 @@ export const pivotComputationWorkerExecutor: PivotComputationExecutor = {
       worker.terminate();
     };
 
-    const result = new Promise<PivotResult>((resolve, reject) => {
+    const result = new Promise<PivotComputationOutput>((resolve, reject) => {
       rejectResult = reject;
       worker.onmessage = (
         event: MessageEvent<PivotComputationWorkerResponse>,
@@ -49,7 +49,7 @@ export const pivotComputationWorkerExecutor: PivotComputationExecutor = {
         settled = true;
         cleanup();
         try {
-          resolve(restorePivotComputationTransportResult(event.data.response));
+          resolve(restorePivotComputationTransportOutput(event.data.response));
         } catch (error) {
           reject(error);
         }

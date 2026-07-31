@@ -1,4 +1,7 @@
-export { computePivotResult } from "./aggregate";
+export {
+  computePivotOutput,
+  computePivotResult,
+} from "./aggregate";
 export {
   createPivotComputationJob,
   evaluatePivotComputationBudget,
@@ -6,6 +9,7 @@ export {
   PIVOT_COMPUTATION_STAGE_IDS,
   PivotComputationCanceledError,
   runPivotComputationJob,
+  runPivotComputationJobWithOutput,
   synchronousPivotComputationExecutor,
   type CreatePivotComputationJobOptions,
   type PivotComputationBudgetEvaluation,
@@ -13,6 +17,7 @@ export {
   type PivotComputationExecutor,
   type PivotComputationJob,
   type PivotComputationJobMetrics,
+  type PivotComputationOutput,
   type PivotComputationJobSnapshot,
   type PivotComputationJobStatus,
   type PivotComputationStageId,
@@ -22,6 +27,7 @@ export {
   createPivotComputationTransportRequest,
   executePivotComputationTransportRequest,
   restorePivotComputationTransportResult,
+  restorePivotComputationTransportOutput,
   type PivotComputationTransportFailure,
   type PivotComputationTransportRequest,
   type PivotComputationTransportResponse,

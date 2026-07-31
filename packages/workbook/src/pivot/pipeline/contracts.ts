@@ -4,6 +4,7 @@ import type {
   NormalizedPivotDefinition,
   PivotResult,
 } from "../types";
+import type { PivotSourceMember } from "../report";
 
 declare const pivotBaseAggregationResultBrand: unique symbol;
 
@@ -22,6 +23,7 @@ export type PreparedPivotComputationInput =
   Omit<ComputePivotResultInput, "definition" | "numericBackend"> & {
     definition: NormalizedPivotDefinition;
     numericBackend: NumericBackend;
+    sourceMembers: readonly PivotSourceMember[];
   };
 
 export interface PivotValueCalculationInput {

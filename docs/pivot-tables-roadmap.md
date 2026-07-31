@@ -835,6 +835,15 @@ Implemented in Slice 4B.2 on 2026-07-30:
 - Preserved per-PivotTable command ordering, stale-result rejection, cancellation, atomic publication, and one undo entry per successful setting change.
 - Added focused session coverage proving cumulative queued rebasing across the presentation commands and atomic worker-backed hierarchy collapse.
 
+Implemented in Slice 4B.3 on 2026-07-31:
+
+- Moved date, numeric, and manual grouping materialization plus source-member indexing into the computation job's measured `prepare` stage, so browser hosts now send raw resolved records to the PivotTable Worker before derived records are built.
+- Extended the Worker output contract to return the effective grouped fields and normalized definition needed for host-side layout, keeping document ownership, placement, and atomic commit on the workbook host.
+- Cached localized month labels per locale, replacing one `Intl.DateTimeFormat` construction per grouped row with one formatter per locale.
+- Added a raw-input asynchronous boundary test proving derived date fields do not exist before executor start, and advanced the development-only computation transport schema to version 2.
+- Added separate budgets for the synchronous raw-source handoff and the complete 11,520-row Year > Quarter > Month refresh. The host dispatch averages about 7.4 ms against a 50 ms ceiling; source resolution through grouping preparation, aggregation, layout, placement, and commit averages about 78 ms against a 250 ms ceiling.
+- Revalidated the real browser date-grouping journey through the module Worker.
+
 Implemented in Slice 4C on 2026-07-30:
 
 - Made repeated instances of one source field in Values an explicit product workflow, with each instance retaining its own stable measure id, aggregation, caption, number format, position, generated cells, and semantic coordinates.

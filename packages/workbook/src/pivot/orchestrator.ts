@@ -4,8 +4,6 @@ import {
   type RectBounds,
 } from "@msheet/core/bounds";
 import type { NumericBackend } from "@msheet/core/numeric";
-import { isNumericValue } from "@msheet/core/numeric";
-import type { CellValue } from "@msheet/core/types";
 import type { SpreadsheetDocumentState } from "../document-state";
 import {
   clonePivotBlockingRegion,
@@ -18,12 +16,9 @@ import {
   createPivotTableResultWindow,
   cloneSpreadsheetPivotTable,
   cloneSpreadsheetPivotTables,
-  computePivotResult,
+  computePivotOutput,
   computePivotTabularLayout,
   createPivotGeneratedRegion,
-  materializePivotDateGroupings,
-  materializePivotManualGroupings,
-  materializePivotNumericGroupings,
   normalizePivotStyleOptions,
   PivotComputationError,
   PivotComputationCanceledError,
@@ -32,6 +27,7 @@ import {
   type ComputePivotResultInput,
   type PivotDefinition,
   type PivotComputationExecutor,
+  type PivotComputationOutput,
   type PivotGeneratedRegion,
   type PivotRefreshError,
   type PivotSource,
@@ -91,17 +87,15 @@ export interface PivotGeneratedCellMatch {
 interface ComputedPivotArtifacts {
   sourceFields: ResolvedPivotSource["fields"];
   sourceMembers: readonly PivotSourceMember[];
-  result: ReturnType<typeof computePivotResult>;
+  result: PivotComputationOutput["result"];
   layout: ReturnType<typeof computePivotTabularLayout>;
   region: PivotGeneratedRegion;
 }
 
 interface PreparedPivotArtifactComputation {
-  definition: PivotDefinition;
   destination: PivotTableDestination;
   input: ComputePivotResultInput;
   sourceFields: ResolvedPivotSource["fields"];
-  sourceMembers: readonly PivotSourceMember[];
 }
 
 export class PivotTableOrchestrator {
@@ -1271,7 +1265,7 @@ export class PivotTableOrchestrator {
     );
     return this.completeArtifactComputation(
       prepared,
-      computePivotResult(prepared.input),
+      computePivotOutput(prepared.input),
     );
   }
 
@@ -1280,37 +1274,44 @@ export class PivotTableOrchestrator {
     definition: PivotDefinition,
     destination: PivotTableDestination,
   ): PreparedPivotArtifactComputation {
-    const dateGrouped = materializePivotDateGroupings(
-      resolvedSource,
-      definition,
-      this.host.numericBackend,
-      this.host.getLocale(),
-    );
-    const grouped = materializePivotNumericGroupings(
-      dateGrouped,
-      dateGrouped.definition,
-      this.host.numericBackend,
-    );
-    const manuallyGrouped = materializePivotManualGroupings(
-      grouped,
-      grouped.definition,
-      this.host.numericBackend,
-    );
     return {
-      definition: manuallyGrouped.definition,
       destination: {
         sheetId: destination.sheetId,
         anchor: { ...destination.anchor },
       },
       input: {
-        fields: manuallyGrouped.fields,
-        records: manuallyGrouped.records,
-        definition: manuallyGrouped.definition,
+        fields: resolvedSource.fields,
+        records: resolvedSource.records,
+        definition,
         locale: this.host.getLocale(),
         numericBackend: this.host.numericBackend,
       },
-      sourceFields: manuallyGrouped.fields.map((field) => ({
+      sourceFields: resolvedSource.fields,
+    };
+  }
+
+  private completeArtifactComputation(
+    prepared: PreparedPivotArtifactComputation,
+    computed: PivotComputationOutput,
+  ): ComputedPivotArtifacts {
+    const sourceFields = computed.fields.map((field) => {
+      const sourceFieldId = field.dateGrouping?.sourceFieldId
+        ?? field.numericGrouping?.sourceFieldId
+        ?? field.manualGrouping?.sourceFieldId
+        ?? field.id;
+      const sourceField = prepared.sourceFields.find(
+        (candidate) => candidate.id === sourceFieldId,
+      );
+      if (!sourceField) {
+        throw new PivotComputationError(
+          "invalidDefinition",
+          `Computed pivot field "${field.id}" has no resolved source field.`,
+        );
+      }
+      return {
         ...field,
+        kind: field.kind ?? sourceField.kind,
+        sourceColumn: sourceField.sourceColumn,
         ...(field.dateGrouping
           ? { dateGrouping: { ...field.dateGrouping } }
           : {}),
@@ -1332,27 +1333,17 @@ export class PivotTableOrchestrator {
               },
             }
           : {}),
-      })),
-      sourceMembers: createPivotSourceMembers(
-        resolvedSource,
-        this.host.numericBackend,
-      ),
-    };
-  }
-
-  private completeArtifactComputation(
-    prepared: PreparedPivotArtifactComputation,
-    result: ReturnType<typeof computePivotResult>,
-  ): ComputedPivotArtifacts {
+      };
+    });
     const layout = computePivotTabularLayout({
-      fields: prepared.sourceFields,
-      definition: prepared.definition,
-      result,
+      fields: sourceFields,
+      definition: computed.definition,
+      result: computed.result,
     });
     return {
-      sourceFields: prepared.sourceFields,
-      sourceMembers: prepared.sourceMembers,
-      result,
+      sourceFields,
+      sourceMembers: computed.sourceMembers,
+      result: computed.result,
       layout,
       region: createPivotGeneratedRegion(
         prepared.destination.sheetId,
@@ -1396,46 +1387,4 @@ export class PivotTableOrchestrator {
       options,
     });
   }
-}
-
-function createPivotSourceMembers(
-  resolvedSource: ResolvedPivotSource,
-  numericBackend: NumericBackend,
-): PivotSourceMember[] {
-  const members: PivotSourceMember[] = [];
-  for (const field of resolvedSource.fields) {
-    const memberByKey = new Map<string, PivotSourceMember>();
-    for (const record of resolvedSource.records) {
-      const value = record[field.id] ?? null;
-      const key = createPivotSourceMemberKey(value, numericBackend);
-      const existing = memberByKey.get(key);
-      if (existing) {
-        existing.count += 1;
-        continue;
-      }
-      const member: PivotSourceMember = {
-        fieldId: field.id,
-        value,
-        count: 1,
-      };
-      memberByKey.set(key, member);
-      members.push(member);
-    }
-  }
-  return members;
-}
-
-function createPivotSourceMemberKey(
-  value: CellValue,
-  numericBackend: NumericBackend,
-): string {
-  if (value === null) return "blank";
-  if (isNumericValue(value)) {
-    return `number:${numericBackend.toCanonicalString(value)}`;
-  }
-  if (typeof value === "string") return `string:${value.length}:${value}`;
-  if (typeof value === "boolean") {
-    return `boolean:${value ? "true" : "false"}`;
-  }
-  return `error:${value.type}`;
 }

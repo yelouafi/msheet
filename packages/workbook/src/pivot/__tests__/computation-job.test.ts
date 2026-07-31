@@ -1,4 +1,5 @@
 import { numberBackend } from "@msheet/core/numeric";
+import { buildDateSerial } from "@msheet/core/temporal";
 import { describe, expect, it } from "vitest";
 import {
   computePivotResult,
@@ -7,6 +8,7 @@ import {
   PIVOT_COMPUTATION_PERFORMANCE_BUDGET,
   PivotComputationCanceledError,
   runPivotComputationJob,
+  runPivotComputationJobWithOutput,
   type ComputePivotResultInput,
 } from "../../index";
 
@@ -42,6 +44,56 @@ function createInput(): ComputePivotResultInput {
 }
 
 describe("PivotTable computation jobs", () => {
+  it("materializes grouping inside the measured prepare stage", () => {
+    const job = createPivotComputationJob({
+      fields: [
+        { id: "date", name: "Date", kind: "date" },
+        { id: "sales", name: "Sales", kind: "number" },
+      ],
+      records: [{
+        date: numberBackend.fromNumber(buildDateSerial(2025, 1, 5)),
+        sales: numberBackend.fromNumber(20),
+      }],
+      definition: {
+        rowFieldIds: ["date"],
+        columnFieldIds: [],
+        filters: [],
+        measures: [{
+          id: "sales-sum",
+          sourceFieldId: "sales",
+          caption: "Sum of Sales",
+          summarizeBy: "sum",
+        }],
+        dateGroupings: [{
+          fieldId: "date",
+          levels: ["year", "month"],
+        }],
+      },
+      locale: "en-US",
+      numericBackend: numberBackend,
+    });
+
+    expect(job.runNext()).toMatchObject({
+      status: "ready",
+      nextStageId: "baseAggregation",
+      metrics: {
+        stageTimings: [{ stageId: "prepare" }],
+      },
+    });
+    expect(job.getOutput()).toBeNull();
+
+    const output = runPivotComputationJobWithOutput(job);
+    expect(output.definition.rowFieldIds).toEqual([
+      "date:date-group:year",
+      "date:date-group:month",
+    ]);
+    expect(output.fields.slice(-2)).toMatchObject([
+      { dateGrouping: { level: "year" } },
+      { dateGrouping: { level: "month" } },
+    ]);
+    expect(output.sourceMembers).toHaveLength(2);
+  });
+
   it("runs base aggregation and value calculations as explicit stages", () => {
     const timestamps = [0, 2, 10, 22, 30, 38];
     const job = createPivotComputationJob(createInput(), {

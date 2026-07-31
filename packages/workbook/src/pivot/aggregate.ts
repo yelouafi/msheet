@@ -1,6 +1,8 @@
 import {
   createPivotComputationJob,
   runPivotComputationJob,
+  runPivotComputationJobWithOutput,
+  type PivotComputationOutput,
 } from "./computation-job";
 import type {
   ComputePivotResultInput,
@@ -18,4 +20,10 @@ export function computePivotResult(
   input: ComputePivotResultInput,
 ): PivotResult {
   return runPivotComputationJob(createPivotComputationJob(input));
+}
+
+export function computePivotOutput(
+  input: ComputePivotResultInput,
+): PivotComputationOutput {
+  return runPivotComputationJobWithOutput(createPivotComputationJob(input));
 }

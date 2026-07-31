@@ -88,9 +88,11 @@ function createDefinition(
 
 describe("PivotTable numeric grouping", () => {
   it("materializes ordered intervals with explicit underflow and overflow", () => {
+    const source = createResolvedSource();
+    const definition = createDefinition();
     const materialized = materializePivotNumericGroupings(
-      createResolvedSource(),
-      createDefinition(),
+      source,
+      definition,
       numberBackend,
     );
     const groupedFieldId = getPivotNumericGroupingFieldId(amountFieldId);
@@ -120,9 +122,9 @@ describe("PivotTable numeric grouping", () => {
       ]);
 
     const result = computePivotResult({
-      fields: materialized.fields,
-      records: materialized.records,
-      definition: materialized.definition,
+      fields: source.fields,
+      records: source.records,
+      definition,
     });
     expect(result.rowTree.map((group) => group.value)).toEqual([
       "<0",

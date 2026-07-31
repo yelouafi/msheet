@@ -4,9 +4,10 @@ import {
   isError,
 } from "@msheet/core/errors";
 import { numberBackend } from "@msheet/core/numeric";
+import { buildDateSerial } from "@msheet/core/temporal";
 import { describe, expect, it } from "vitest";
 import {
-  computePivotResult,
+  computePivotOutput,
   createPivotComputationTransportRequest,
   createPivotRangeSource,
   executePivotComputationTransportRequest,
@@ -15,14 +16,14 @@ import {
   type ComputePivotResultInput,
   type PivotComputationExecution,
   type PivotComputationExecutor,
-  type PivotResult,
+  type PivotComputationOutput,
 } from "../../index";
 
 interface DeferredExecution {
   canceled: boolean;
   input: ComputePivotResultInput;
   reject(error: unknown): void;
-  resolve(result: PivotResult): void;
+  resolve(result: PivotComputationOutput): void;
 }
 
 function createDeferredExecutor(): {
@@ -34,12 +35,14 @@ function createDeferredExecutor(): {
     executions,
     executor: {
       execute(input): PivotComputationExecution {
-        let resolve!: (result: PivotResult) => void;
+        let resolve!: (result: PivotComputationOutput) => void;
         let reject!: (error: unknown) => void;
-        const result = new Promise<PivotResult>((nextResolve, nextReject) => {
+        const result = new Promise<PivotComputationOutput>(
+          (nextResolve, nextReject) => {
           resolve = nextResolve;
           reject = nextReject;
-        });
+          },
+        );
         const execution: DeferredExecution = {
           canceled: false,
           input,
@@ -114,6 +117,90 @@ function createPivotFixture(executor: PivotComputationExecutor): {
 }
 
 describe("asynchronous PivotTable computation", () => {
+  it("starts the executor before date grouping materialization", async () => {
+    const deferred = createDeferredExecutor();
+    const engine = new SpreadsheetEngine({
+      persistence: null,
+      rows: 40,
+      cols: 12,
+      includeDefaultFormulaFunctionPacks: false,
+      pivotComputationExecutor: deferred.executor,
+    });
+    const sheetId = engine.getState().sheetOrder[0]!;
+    engine.setCellInput(sheetId, 0, 0, "Date");
+    engine.setCellInput(sheetId, 0, 1, "Sales");
+    [
+      [buildDateSerial(2025, 1, 5), 20],
+      [buildDateSerial(2025, 3, 15), 30],
+    ].forEach(([date, sales], index) => {
+      engine.setCellInput(sheetId, index + 1, 0, String(date));
+      engine.setCellInput(sheetId, index + 1, 1, String(sales));
+    });
+    engine.formatCells(sheetId, [
+      { row: 1, col: 0 },
+      { row: 2, col: 0 },
+    ], { displayFormat: "yyyy-mm-dd" });
+
+    const sourceId = "async-date-source";
+    engine.addPivotSource(createPivotRangeSource({
+      id: sourceId,
+      sheetId,
+      range: {
+        start: { row: 0, col: 0 },
+        end: { row: 2, col: 1 },
+      },
+    }));
+    const dateFieldId = `${sourceId}:field:1`;
+    const created = engine.createPivotTable({
+      sourceId,
+      sheetId,
+      anchor: { row: 8, col: 0 },
+      definition: {
+        rowFieldIds: [dateFieldId],
+        columnFieldIds: [],
+        filters: [],
+        measures: [{
+          id: "sales-sum",
+          sourceFieldId: `${sourceId}:field:2`,
+          caption: "Sum of Sales",
+          summarizeBy: "sum",
+        }],
+      },
+    });
+    if (!created.ok) throw new Error("Expected date PivotTable fixture.");
+
+    const task = engine.updatePivotTableDefinitionAsync(
+      created.pivotTable.id,
+      {
+        ...created.pivotTable.definition,
+        dateGroupings: [{
+          fieldId: dateFieldId,
+          levels: ["year", "month"],
+        }],
+      },
+    );
+
+    expect(deferred.executions).toHaveLength(1);
+    const execution = deferred.executions[0]!;
+    expect(execution.input.definition.rowFieldIds).toEqual([dateFieldId]);
+    expect(execution.input.fields.map((field) => field.id)).toEqual([
+      dateFieldId,
+      `${sourceId}:field:2`,
+    ]);
+    expect(Object.keys(execution.input.records[0] ?? {})).not.toContain(
+      `${dateFieldId}:date-group:year`,
+    );
+
+    const output = computePivotOutput(execution.input);
+    expect(output.definition.rowFieldIds).toEqual([
+      `${dateFieldId}:date-group:year`,
+      `${dateFieldId}:date-group:month`,
+    ]);
+    expect(output.sourceMembers).toHaveLength(4);
+    execution.resolve(output);
+    await expect(task.result).resolves.toMatchObject({ ok: true });
+  });
+
   it("commits a completed definition update atomically", async () => {
     const deferred = createDeferredExecutor();
     const fixture = createPivotFixture(deferred.executor);
@@ -133,7 +220,7 @@ describe("asynchronous PivotTable computation", () => {
     ).toBe("rowsAndColumns");
 
     const execution = deferred.executions[0]!;
-    execution.resolve(computePivotResult(execution.input));
+    execution.resolve(computePivotOutput(execution.input));
     const updated = await task.result;
 
     expect(updated.ok).toBe(true);
@@ -162,7 +249,7 @@ describe("asynchronous PivotTable computation", () => {
 
     fixture.engine.setCellInput(fixture.sheetId, 1, 1, "25");
     const execution = deferred.executions[0]!;
-    execution.resolve(computePivotResult(execution.input));
+    execution.resolve(computePivotOutput(execution.input));
     const result = await task.result;
 
     expect(result).toMatchObject({
@@ -188,7 +275,7 @@ describe("asynchronous PivotTable computation", () => {
     const execution = deferred.executions[0]!;
 
     task.cancel();
-    execution.resolve(computePivotResult(execution.input));
+    execution.resolve(computePivotOutput(execution.input));
     const result = await task.result;
 
     expect(execution.canceled).toBe(true);

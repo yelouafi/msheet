@@ -7,8 +7,11 @@ import { preparePivotComputationInput } from "./pipeline/prepare-input";
 import { applyPivotValueCalculations } from "./pipeline/value-calculations";
 import type {
   ComputePivotResultInput,
+  NormalizedPivotDefinition,
   PivotResult,
+  PivotSourceField,
 } from "./types";
+import type { PivotSourceMember } from "./report";
 
 export const PIVOT_COMPUTATION_PERFORMANCE_BUDGET = Object.freeze({
   /**
@@ -22,6 +25,18 @@ export const PIVOT_COMPUTATION_PERFORMANCE_BUDGET = Object.freeze({
    * This is a throughput budget, not permission to block the host for 650 ms.
    */
   nestedAxesTotalDurationMs: 650,
+  /**
+   * End-to-end ceiling for the deterministic 11,520-row date-grouping
+   * fixture, including source resolution, grouping preparation, aggregation,
+   * layout, placement checks, and commit.
+   */
+  dateGroupingRefreshTotalDurationMs: 250,
+  /**
+   * Main-thread ceiling for resolving the same source snapshot and handing
+   * raw records to an asynchronous executor. Grouping is not allowed inside
+   * this interval.
+   */
+  dateGroupingHostDispatchDurationMs: 50,
 });
 
 export const PIVOT_COMPUTATION_STAGE_IDS = [
@@ -68,6 +83,7 @@ export interface PivotComputationJobSnapshot {
 
 export interface PivotComputationJob {
   cancel(): void;
+  getOutput(): PivotComputationOutput | null;
   getResult(): PivotResult | null;
   getSnapshot(): PivotComputationJobSnapshot;
   runNext(): PivotComputationJobSnapshot;
@@ -75,7 +91,14 @@ export interface PivotComputationJob {
 
 export interface PivotComputationExecution {
   cancel(): void;
-  result: Promise<PivotResult>;
+  result: Promise<PivotComputationOutput>;
+}
+
+export interface PivotComputationOutput {
+  definition: NormalizedPivotDefinition;
+  fields: readonly PivotSourceField[];
+  result: PivotResult;
+  sourceMembers: readonly PivotSourceMember[];
 }
 
 /**
@@ -180,6 +203,17 @@ export function createPivotComputationJob(
       return state.result;
     },
 
+    getOutput(): PivotComputationOutput | null {
+      return state.result && state.preparedInput
+        ? {
+            definition: state.preparedInput.definition,
+            fields: state.preparedInput.fields,
+            result: state.result,
+            sourceMembers: state.preparedInput.sourceMembers,
+          }
+        : null;
+    },
+
     getSnapshot,
 
     runNext(): PivotComputationJobSnapshot {
@@ -251,6 +285,12 @@ export function createPivotComputationJob(
 export function runPivotComputationJob(
   job: PivotComputationJob,
 ): PivotResult {
+  return runPivotComputationJobWithOutput(job).result;
+}
+
+export function runPivotComputationJobWithOutput(
+  job: PivotComputationJob,
+): PivotComputationOutput {
   let snapshot = job.getSnapshot();
   while (snapshot.status === "ready" || snapshot.status === "running") {
     snapshot = job.runNext();
@@ -258,11 +298,11 @@ export function runPivotComputationJob(
   if (snapshot.status === "canceled") {
     throw new PivotComputationCanceledError();
   }
-  const result = job.getResult();
-  if (!result) {
-    throw new Error("Pivot computation completed without a result.");
+  const output = job.getOutput();
+  if (!output) {
+    throw new Error("Pivot computation completed without output.");
   }
-  return result;
+  return output;
 }
 
 /**
@@ -278,7 +318,9 @@ export const synchronousPivotComputationExecutor: PivotComputationExecutor = {
       },
       result: Promise.resolve().then(() => {
         if (canceled) throw new PivotComputationCanceledError();
-        return runPivotComputationJob(createPivotComputationJob(input));
+        return runPivotComputationJobWithOutput(
+          createPivotComputationJob(input),
+        );
       }),
     };
   },
