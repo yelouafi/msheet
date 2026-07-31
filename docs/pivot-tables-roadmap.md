@@ -1044,6 +1044,14 @@ Implemented in Slice 5F on 2026-07-31:
 - Added session-owned Refresh All and undoable refresh-policy command descriptors plus a localized field-list menu with **Refresh**, **Refresh All**, and **Refresh automatically when source changes** controls.
 - Added workbook, persistence, session, DOM, and repeatable Bun.WebView coverage for shared-source revisions, automatic and manual behavior, undo/redo, Refresh All, menu state, and real-browser result updates.
 
+Implemented in Slice 5G on 2026-07-31:
+
+- Added workbook-native PivotTable duplication that copies the currently published report without forcing a source refresh, assigns a fresh PivotTable identity and default name, and intentionally reuses the durable source.
+- Deep-cloned report configuration and Pivot-scoped conditional-format rules so layout, filters, grouping, measures, value calculations, styles, and formatting can diverge independently; rebased report-local filter/rule IDs while retaining source-derived field, measure, and grouped-member identities.
+- Preserved the source snapshot used by the published result for Show Details, started the copied report at result revision 1, and kept placement/dependency failures atomic with no partial report or consumed history entry.
+- Added a session-owned duplicate command and suggested nearby destination, activated and selected the new report after creation, and made duplication one undoable document-history transaction.
+- Added a localized **Duplicate PivotTable…** action and destination dialog, plus workbook, session, DOM, and repeatable Bun.WebView coverage for shared-source identity, retained results, independent configuration, placement failure, and undo/redo.
+
 Deliverables:
 
 - Implement `GETPIVOTDATA` over PivotTable identity and semantic coordinates.

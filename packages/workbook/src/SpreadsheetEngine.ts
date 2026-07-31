@@ -694,6 +694,7 @@ export class SpreadsheetEngine {
       resolveSource: (source) => this.resolvePivotSource(source),
       getFormulaGraph: () => this.formulaRecalcPlan.graph,
       getLocale: () => this.locale,
+      nextConditionalFormatRuleId: () => this.nextConditionalFormatRuleId(),
       notifyRuntimeChange: () => this.notify(),
       numericBackend: this.numericBackend,
     });
@@ -2780,6 +2781,13 @@ export class SpreadsheetEngine {
     destination: PivotTableDestination,
   ): PivotTableRefreshResult {
     return this.pivotOrchestrator.move(pivotTableIdOrName, destination);
+  }
+
+  duplicatePivotTable(
+    pivotTableIdOrName: string,
+    destination: PivotTableDestination,
+  ): PivotTableRefreshResult {
+    return this.pivotOrchestrator.duplicate(pivotTableIdOrName, destination);
   }
 
   renamePivotTable(pivotTableIdOrName: string, name: string): boolean {

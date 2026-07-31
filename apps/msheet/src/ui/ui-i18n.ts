@@ -130,6 +130,11 @@ export type UiMessageKey =
   | "pivotTable.moveDescription"
   | "pivotTable.movePivotTable"
   | "pivotTable.move"
+  | "pivotTable.duplicateDialogLabel"
+  | "pivotTable.duplicateTitle"
+  | "pivotTable.duplicateDescription"
+  | "pivotTable.duplicatePivotTable"
+  | "pivotTable.duplicate"
   | "pivotTable.changeSourceDialogLabel"
   | "pivotTable.changeSourceTitle"
   | "pivotTable.changeSourceDescription"
@@ -346,6 +351,7 @@ export type UiMessageKey =
   | "pivotTable.error.invalidManualGrouping"
   | "pivotTable.error.refreshFailed"
   | "pivotTable.error.moveFailed"
+  | "pivotTable.error.duplicateFailed"
   | "pivotTable.error.invalidChangeSource"
   | "pivotTable.error.changeSourceFailed"
   | "pivotTable.error.missingPivotTable"
@@ -1116,6 +1122,11 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "pivotTable.moveDescription": "Choose a new top-left location for \"{{name}}\".",
     "pivotTable.movePivotTable": "Move PivotTable…",
     "pivotTable.move": "Move",
+    "pivotTable.duplicateDialogLabel": "Duplicate PivotTable",
+    "pivotTable.duplicateTitle": "Duplicate PivotTable",
+    "pivotTable.duplicateDescription": "Choose a top-left location for a copy of \"{{name}}\".",
+    "pivotTable.duplicatePivotTable": "Duplicate PivotTable…",
+    "pivotTable.duplicate": "Duplicate",
     "pivotTable.changeSourceDialogLabel": "Change PivotTable Data Source",
     "pivotTable.changeSourceTitle": "Change PivotTable Data Source",
     "pivotTable.changeSourceDescription": "Choose the worksheet range used by \"{{name}}\".",
@@ -1332,6 +1343,7 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "pivotTable.error.invalidManualGrouping": "Enter a unique, non-empty name for the grouped field and every group.",
     "pivotTable.error.refreshFailed": "The PivotTable could not be refreshed. The previous report was kept.",
     "pivotTable.error.moveFailed": "The PivotTable cannot fit at that location. The previous report was kept.",
+    "pivotTable.error.duplicateFailed": "The PivotTable copy cannot fit at that location. No copy was created.",
     "pivotTable.error.invalidChangeSource": "Choose a worksheet range with valid, unique headers and at least one data row.",
     "pivotTable.error.changeSourceFailed": "The new source is not compatible with this PivotTable. The previous source and report were kept.",
     "pivotTable.error.missingPivotTable": "This PivotTable no longer exists.",
@@ -2099,6 +2111,11 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "pivotTable.moveDescription": "Choisissez un nouvel emplacement de départ pour « {{name}} ».",
     "pivotTable.movePivotTable": "Déplacer le tableau croisé dynamique…",
     "pivotTable.move": "Déplacer",
+    "pivotTable.duplicateDialogLabel": "Dupliquer le tableau croisé dynamique",
+    "pivotTable.duplicateTitle": "Dupliquer le tableau croisé dynamique",
+    "pivotTable.duplicateDescription": "Choisissez l'emplacement de départ d'une copie de « {{name}} ».",
+    "pivotTable.duplicatePivotTable": "Dupliquer le tableau croisé dynamique…",
+    "pivotTable.duplicate": "Dupliquer",
     "pivotTable.changeSourceDialogLabel": "Modifier la source de données du tableau croisé dynamique",
     "pivotTable.changeSourceTitle": "Modifier la source de données",
     "pivotTable.changeSourceDescription": "Choisissez la plage de feuille utilisée par « {{name}} ».",
@@ -2315,6 +2332,7 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "pivotTable.error.invalidManualGrouping": "Saisissez un nom unique et non vide pour le champ regroupé et chaque groupe.",
     "pivotTable.error.refreshFailed": "Le tableau croisé dynamique n'a pas pu être actualisé. Le rapport précédent a été conservé.",
     "pivotTable.error.moveFailed": "Le tableau croisé dynamique ne peut pas tenir à cet emplacement. Le rapport précédent a été conservé.",
+    "pivotTable.error.duplicateFailed": "La copie du tableau croisé dynamique ne peut pas tenir à cet emplacement. Aucune copie n'a été créée.",
     "pivotTable.error.invalidChangeSource": "Choisissez une plage avec des en-têtes valides et uniques, et au moins une ligne de données.",
     "pivotTable.error.changeSourceFailed": "La nouvelle source n'est pas compatible avec ce tableau croisé dynamique. La source et le rapport précédents ont été conservés.",
     "pivotTable.error.missingPivotTable": "Ce tableau croisé dynamique n'existe plus.",

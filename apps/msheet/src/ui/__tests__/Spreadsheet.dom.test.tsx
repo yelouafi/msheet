@@ -4061,6 +4061,108 @@ describe("Spreadsheet DOM interactions", () => {
     });
   });
 
+  it("duplicates a PivotTable through its action menu and keeps one shared source", async () => {
+    const user = userEvent.setup();
+    resetSpreadsheetStore({
+      persistence: null,
+      rows: 20,
+      cols: 10,
+      displayLanguage: "en",
+    });
+    mockGridLayout();
+    const { container } = render(<Spreadsheet />);
+    let destinationSheetId = "";
+    let sourceSheetId = "";
+
+    act(() => {
+      sourceSheetId = getActiveSheet().id;
+      [
+        ["Region", "Units", "Sales"],
+        ["East", "2", "20"],
+        ["West", "3", "30"],
+      ].forEach((row, rowIndex) => {
+        row.forEach((value, colIndex) => {
+          setCellInput(rowIndex, colIndex, value);
+        });
+      });
+      setSelection({ row: 0, col: 0 }, { row: 2, col: 2 });
+      const created = getSpreadsheetSessionRuntimeBinding()
+        .session.pivotTables.createFromSelection();
+      if (!created.ok) throw new Error("Expected PivotTable creation");
+      destinationSheetId = created.pivotTable.sheetId;
+      getSpreadsheetRuntime().engine.setCellInput(sourceSheetId, 1, 2, "25");
+    });
+
+    const fieldList = await within(container).findByRole("complementary", {
+      name: "PivotTable fields",
+    });
+    await user.click(
+      within(fieldList).getByRole("button", { name: "PivotTable actions" }),
+    );
+    await user.click(
+      within(document.body).getByRole("menuitem", {
+        name: "Duplicate PivotTable…",
+      }),
+    );
+    const duplicateDialog = within(document.body).getByRole("dialog", {
+      name: "Duplicate PivotTable",
+    });
+    expect(
+      (within(duplicateDialog).getByRole("textbox", {
+        name: "Location",
+      }) as HTMLInputElement).value,
+    ).toBe("A6");
+    await user.click(
+      within(duplicateDialog).getByTestId("duplicate-pivot-table-submit"),
+    );
+
+    await waitFor(() => {
+      expect(Object.values(
+        getSpreadsheetRuntime().engine.getPivotTables(),
+      )).toMatchObject([
+        { id: "pivot-table-1", name: "PivotTable1" },
+        {
+          id: "pivot-table-2",
+          name: "PivotTable2",
+          sourceId: "pivot-source-1",
+          sheetId: destinationSheetId,
+          anchor: { row: 5, col: 0 },
+        },
+      ]);
+      expect(Object.keys(getSpreadsheetRuntime().engine.getPivotSources()))
+        .toEqual(["pivot-source-1"]);
+      expect(
+        unwrapCellValue(
+          getCellData(destinationSheetId, 6, 2)?.value ?? null,
+        ),
+      ).toBe(20);
+      expect(
+        within(document.body).queryByTestId("duplicate-pivot-table-dialog"),
+      ).toBeNull();
+    });
+    expect(within(fieldList).getByText("PivotTable2")).toBeTruthy();
+
+    act(() => undo());
+    await waitFor(() => {
+      expect(getSpreadsheetRuntime().engine.getPivotTable("pivot-table-2"))
+        .toBeUndefined();
+      expect(getSpreadsheetRuntime().engine.getPivotSource("pivot-source-1"))
+        .toBeDefined();
+      expect(getCellData(destinationSheetId, 5, 0)).toBeUndefined();
+    });
+
+    act(() => redo());
+    await waitFor(() => {
+      expect(getSpreadsheetRuntime().engine.getPivotTable("pivot-table-2"))
+        .toMatchObject({ sourceId: "pivot-source-1" });
+      expect(
+        unwrapCellValue(
+          getCellData(destinationSheetId, 6, 2)?.value ?? null,
+        ),
+      ).toBe(25);
+    });
+  });
+
   it("uses virtual scroll state for pointer hit testing after wheel scrolling", async () => {
     resetSpreadsheetStore({ persistence: null, rows: 100, cols: 30 });
     mockGridLayout();

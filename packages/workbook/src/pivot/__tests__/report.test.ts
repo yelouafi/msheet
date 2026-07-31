@@ -226,6 +226,102 @@ describe("durable PivotTable lifecycle", () => {
     expect(grandTotal(refreshed.resultState)).toBe(35);
   });
 
+  it("duplicates a retained report with a shared source and independent report identity", () => {
+    const engine = createWorkbook();
+    const sheetId = firstSheetId(engine);
+    setSalesSource(engine, sheetId);
+    addSalesSource(engine, sheetId);
+    const created = engine.createPivotTable({
+      name: "Regional Sales",
+      sourceId,
+      ...destination(sheetId),
+      definition: {
+        ...salesDefinition(),
+        filters: [{
+          id: "regional-sales-filter",
+          kind: "axisItems",
+          fieldId: regionFieldId,
+          mode: "include",
+          items: ["North"],
+        }],
+        style: {
+          styleId: "mediumGreen",
+          showRowHeaders: true,
+          showColumnHeaders: true,
+          bandedRows: true,
+          bandedColumns: false,
+        },
+      },
+    });
+    if (!created.ok) throw new Error("Expected PivotTable creation to succeed");
+
+    expect(engine.duplicatePivotTable(created.pivotTable.id, {
+      sheetId,
+      anchor: { row: 6, col: 0 },
+    })).toMatchObject({
+      ok: false,
+      error: { code: "collision" },
+    });
+
+    engine.setCellInput(sheetId, 1, 1, "15");
+    const duplicated = engine.duplicatePivotTable(created.pivotTable.id, {
+      sheetId,
+      anchor: { row: 12, col: 0 },
+    });
+    if (!duplicated.ok) throw new Error("Expected PivotTable duplicate to succeed");
+
+    expect(duplicated.pivotTable).toMatchObject({
+      id: "pivot-table-2",
+      name: "PivotTable1",
+      sourceId,
+      sheetId,
+      anchor: { row: 12, col: 0 },
+      resultRevision: 1,
+    });
+    expect(duplicated.pivotTable.definition.measures)
+      .toEqual(created.pivotTable.definition.measures);
+    expect(duplicated.pivotTable.definition.filters).toMatchObject([{
+      id: "pivot-table-2:filter:1",
+      kind: "axisItems",
+      fieldId: regionFieldId,
+      items: ["North"],
+    }]);
+    expect(created.pivotTable.definition.filters[0]?.id)
+      .toBe("regional-sales-filter");
+    expect(duplicated.resultState).toMatchObject({
+      pivotTableId: duplicated.pivotTable.id,
+      sourceRevision: 1,
+      resultRevision: 1,
+      region: {
+        sheetId,
+        anchor: { row: 12, col: 0 },
+      },
+    });
+    expect(grandTotal(duplicated.resultState)).toBe(10);
+    expect(engine.getPivotSource(sourceId)?.revision).toBe(1);
+
+    const updatedDuplicate = engine.updatePivotTableDefinition(
+      duplicated.pivotTable.id,
+      {
+        ...duplicated.pivotTable.definition,
+        filters: [],
+      },
+    );
+    if (!updatedDuplicate.ok) {
+      throw new Error("Expected duplicated PivotTable update to succeed");
+    }
+    expect(grandTotal(updatedDuplicate.resultState)).toBe(35);
+    expect(engine.getPivotTable(created.pivotTable.id)?.definition.filters)
+      .toHaveLength(1);
+    expect(grandTotal(engine.getPivotTableResultState(created.pivotTable.id)))
+      .toBe(10);
+
+    expect(engine.removePivotTable(created.pivotTable.id)).toBe(true);
+    expect(engine.removePivotSource(sourceId)).toBe(false);
+    expect(engine.removePivotTable(duplicated.pivotTable.id)).toBe(true);
+    expect(engine.removePivotSource(sourceId)).toBe(true);
+  });
+
   it("refreshes all reports per shared source and automatically refreshes opted-in sources", () => {
     const engine = createWorkbook();
     const sheetId = firstSheetId(engine);

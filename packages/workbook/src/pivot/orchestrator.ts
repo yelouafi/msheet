@@ -9,6 +9,7 @@ import type {
   ConditionalFormatPivotScope,
   ConditionalFormatRule,
 } from "@msheet/core/types";
+import { cloneConditionalFormatRule } from "@msheet/conditional-formatting";
 import type { SpreadsheetDocumentState } from "../document-state";
 import {
   clonePivotBlockingRegion,
@@ -86,6 +87,7 @@ export interface PivotTableOrchestratorHost {
   resolveSource(source: PivotSource): ResolvedPivotSource;
   getFormulaGraph(): ReadonlyMap<string, ReadonlySet<string>>;
   getLocale(): string | undefined;
+  nextConditionalFormatRuleId(): string;
   notifyRuntimeChange(): void;
   numericBackend: NumericBackend;
 }
@@ -972,6 +974,146 @@ export class PivotTableOrchestrator {
       this.synchronizeConditionalFormatScopes(
         document,
         pivotTable.id,
+        nextResultState,
+      );
+    }, { reapplyFilters: false });
+
+    return {
+      ok: true,
+      pivotTable: cloneSpreadsheetPivotTable(nextPivotTable),
+      resultState: clonePivotTableResultState(nextResultState),
+    };
+  }
+
+  duplicate(
+    pivotTableIdOrName: string,
+    destination: PivotTableDestination,
+  ): PivotTableRefreshResult {
+    const pivotTable = this.resolve(pivotTableIdOrName);
+    if (!pivotTable) {
+      return {
+        ok: false,
+        error: {
+          code: "missingPivotTable",
+          message: `PivotTable "${pivotTableIdOrName}" does not exist.`,
+        },
+      };
+    }
+    const previousResultState = this.resultStates.get(pivotTable.id);
+    if (!previousResultState?.result || !previousResultState.layout) {
+      return {
+        ok: false,
+        error: {
+          code: "invalidDestination",
+          message: `PivotTable "${pivotTable.name}" has no valid result to duplicate.`,
+          pivotTableId: pivotTable.id,
+          sourceId: pivotTable.sourceId,
+        },
+        pivotTable: cloneSpreadsheetPivotTable(pivotTable),
+        ...(previousResultState
+          ? { previousResultState: clonePivotTableResultState(previousResultState) }
+          : {}),
+      };
+    }
+
+    const region = createPivotGeneratedRegion(
+      destination.sheetId,
+      destination.anchor,
+      previousResultState.layout,
+    );
+    const source = this.document.pivotSources[pivotTable.sourceId];
+    if (source) {
+      try {
+        const dependencyError = this.preflightDependencyCycle(
+          this.resolveSource(source),
+          [region],
+          {
+            pivotTableId: pivotTable.id,
+            sourceId: pivotTable.sourceId,
+          },
+        );
+        if (dependencyError) return { ok: false, error: dependencyError };
+      } catch (error) {
+        if (!(error instanceof PivotSourceResolutionError)) throw error;
+        // A retained report can still be duplicated while its source is unavailable.
+      }
+    }
+    const placementError = this.preflightPlacement(
+      undefined,
+      pivotTable.sourceId,
+      region,
+    );
+    if (placementError) return { ok: false, error: placementError };
+
+    const nextPivotTableId = this.nextId();
+    const nextPivotTable: SpreadsheetPivotTable = {
+      id: nextPivotTableId,
+      name: this.nextDefaultName(),
+      sourceId: pivotTable.sourceId,
+      sheetId: destination.sheetId,
+      anchor: { ...destination.anchor },
+      definition: clonePivotDefinitionForDuplicate(
+        pivotTable.definition,
+        nextPivotTableId,
+      ),
+      resultRevision: 1,
+    };
+    const retainedError = previousResultState.lastRefreshError
+      && !isPivotPlacementError(previousResultState.lastRefreshError)
+      && previousResultState.lastRefreshError.code !== "dependencyCycle"
+      ? {
+          ...previousResultState.lastRefreshError,
+          pivotTableId: nextPivotTable.id,
+        }
+      : undefined;
+    const nextResultState = clonePivotTableResultState({
+      ...previousResultState,
+      pivotTableId: nextPivotTable.id,
+      resultRevision: nextPivotTable.resultRevision,
+      region,
+      ...(retainedError ? { lastRefreshError: retainedError } : {}),
+    });
+    if (!retainedError) delete nextResultState.lastRefreshError;
+    const sourceSnapshot = this.sourceSnapshots.get(pivotTable.id);
+    const conditionalFormatRules = Object.values(this.document.sheets)
+      .flatMap((sheet) => sheet.conditionalFormats ?? [])
+      .filter((rule) => rule.scope?.pivotTableId === pivotTable.id)
+      .map((rule) => {
+        const duplicateRule = cloneConditionalFormatRule(rule);
+        duplicateRule.id = this.host.nextConditionalFormatRuleId();
+        duplicateRule.scope = {
+          kind: "pivotTableValues",
+          pivotTableId: nextPivotTable.id,
+          measureId: rule.scope!.measureId,
+        };
+        duplicateRule.ranges = createPivotConditionalFormatRanges(
+          nextResultState,
+          duplicateRule.scope.measureId,
+        );
+        return duplicateRule;
+      });
+
+    this.host.updateDocument((document) => {
+      document.pivotTables[nextPivotTable.id] = cloneSpreadsheetPivotTable(
+        nextPivotTable,
+      );
+      this.resultStates.set(nextPivotTable.id, nextResultState);
+      if (sourceSnapshot) {
+        this.sourceSnapshots.set(
+          nextPivotTable.id,
+          clonePivotTableSourceSnapshot(sourceSnapshot),
+        );
+      }
+      const targetSheet = document.sheets[nextPivotTable.sheetId];
+      if (targetSheet && conditionalFormatRules.length > 0) {
+        setConditionalFormatRules(targetSheet, [
+          ...(targetSheet.conditionalFormats ?? []),
+          ...conditionalFormatRules,
+        ]);
+      }
+      this.synchronizeConditionalFormatScopes(
+        document,
+        nextPivotTable.id,
         nextResultState,
       );
     }, { reapplyFilters: false });
@@ -1905,6 +2047,36 @@ function createPivotTableSourceSnapshot(
     )),
     sourceRows: [...source.sourceRows],
   };
+}
+
+function clonePivotTableSourceSnapshot(
+  source: PivotTableSourceSnapshot,
+): PivotTableSourceSnapshot {
+  return {
+    sheetId: source.sheetId,
+    fields: source.fields.map((field) => ({ ...field })),
+    records: source.records.map((record) => Object.fromEntries(
+      Object.entries(record).map(([fieldId, value]) => [
+        fieldId,
+        value === undefined ? undefined : clonePivotCellValue(value),
+      ]),
+    )),
+    sourceRows: [...source.sourceRows],
+  };
+}
+
+function clonePivotDefinitionForDuplicate(
+  definition: PivotDefinition,
+  pivotTableId: PivotTableId,
+): ReturnType<typeof clonePivotDefinition> {
+  const clone = clonePivotDefinition(definition);
+  return clonePivotDefinition({
+    ...clone,
+    filters: clone.filters.map((filter, index) => ({
+      ...filter,
+      id: `${pivotTableId}:filter:${index + 1}`,
+    })),
+  });
 }
 
 function createPivotConditionalFormatRanges(

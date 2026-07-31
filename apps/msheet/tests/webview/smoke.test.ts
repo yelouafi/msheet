@@ -2809,6 +2809,140 @@ test("selects semantic PivotTable values across report-layout changes", async ()
   }
 }, 30_000);
 
+test("duplicates a PivotTable as an independent report with a shared source", async () => {
+  await ensureWebviewTmpDir();
+
+  await using view = new Bun.WebView({
+    width: 1440,
+    height: 900,
+    dataStore: "ephemeral",
+  });
+
+  try {
+    await navigateEnglishSpreadsheet(view);
+    await waitForGridLayoutReady(view);
+    const rows = [
+      ["Region", "Units", "Sales"],
+      ["East", "2", "20"],
+      ["West", "3", "30"],
+    ];
+    for (let row = 0; row < rows.length; row += 1) {
+      for (let col = 0; col < rows[row]!.length; col += 1) {
+        await setCellInputFromStore(view, row, col, rows[row]![col]!);
+      }
+    }
+    await setSelection(view, 0, 0, 2, 2);
+    await clickButtonByLabel(view, "Insert PivotTable");
+    await waitForExpression(
+      view,
+      `String(!!document.querySelector('[role="dialog"][aria-label="Create PivotTable"]'))`,
+      "true",
+    );
+    await view.click('[data-testid="create-pivot-table-submit"]');
+    await waitForExpression(
+      view,
+      `String(!!document.querySelector('[data-testid="pivot-table-field-list"]'))`,
+      "true",
+    );
+
+    await clickButtonByLabel(view, "PivotTable actions");
+    await waitForExpression(
+      view,
+      `String(!!document.querySelector('[data-testid="pivot-table-duplicate"]'))`,
+      "true",
+    );
+    await view.click('[data-testid="pivot-table-duplicate"]');
+    await waitForExpression(
+      view,
+      `String(!!document.querySelector('[data-testid="duplicate-pivot-table-dialog"]'))`,
+      "true",
+    );
+    await waitForExpression(
+      view,
+      `document.querySelector('[data-testid="pivot-table-destination-anchor"]')?.value ?? ''`,
+      "A6",
+    );
+    await view.click('[data-testid="duplicate-pivot-table-submit"]');
+
+    const reportIdentityExpression = `(async () => {
+      const runtime = await import('/src/store/spreadsheet-runtime.ts');
+      const engine = runtime.getSpreadsheetRuntime().engine;
+      return JSON.stringify({
+        reports: Object.values(engine.getPivotTables()).map((pivotTable) => ({
+          id: pivotTable.id,
+          name: pivotTable.name,
+          sourceId: pivotTable.sourceId,
+          anchor: {
+            row: pivotTable.anchor.row,
+            col: pivotTable.anchor.col,
+          },
+          layout: pivotTable.definition.reportLayout,
+        })),
+        sourceCount: Object.keys(engine.getPivotSources()).length,
+      });
+    })()`;
+    await waitForExpression(
+      view,
+      reportIdentityExpression,
+      JSON.stringify({
+        reports: [
+          {
+            id: "pivot-table-1",
+            name: "PivotTable1",
+            sourceId: "pivot-source-1",
+            anchor: { row: 0, col: 0 },
+            layout: "tabular",
+          },
+          {
+            id: "pivot-table-2",
+            name: "PivotTable2",
+            sourceId: "pivot-source-1",
+            anchor: { row: 5, col: 0 },
+            layout: "tabular",
+          },
+        ],
+        sourceCount: 1,
+      }),
+    );
+
+    await setSelectValueByTestId(view, "pivot-report-layout-mode", "compact");
+    await waitForExpression(
+      view,
+      reportIdentityExpression,
+      JSON.stringify({
+        reports: [
+          {
+            id: "pivot-table-1",
+            name: "PivotTable1",
+            sourceId: "pivot-source-1",
+            anchor: { row: 0, col: 0 },
+            layout: "tabular",
+          },
+          {
+            id: "pivot-table-2",
+            name: "PivotTable2",
+            sourceId: "pivot-source-1",
+            anchor: { row: 5, col: 0 },
+            layout: "compact",
+          },
+        ],
+        sourceCount: 1,
+      }),
+    );
+    await captureFailure(view, "pivot-duplicate-shared-source");
+  } catch (error) {
+    const screenshotPath = await captureFailure(
+      view,
+      "webview-pivot-duplicate-failure",
+    );
+    throw new Error(
+      `Bun WebView PivotTable duplicate test failed. Screenshot: ${screenshotPath}\n${
+        error instanceof Error ? error.message : String(error)
+      }`,
+    );
+  }
+}, 30_000);
+
 test("switches PivotTable report layouts in a real browser", async () => {
   await ensureWebviewTmpDir();
 

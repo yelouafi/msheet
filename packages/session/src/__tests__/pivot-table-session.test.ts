@@ -1670,6 +1670,98 @@ describe("PivotTableSessionFacet", () => {
     expect(cellValue(engine, sourceSheetId, 6, 6)).toBe(20);
   });
 
+  it("duplicates a PivotTable beside the report with shared source and undo", () => {
+    const created = session.pivotTables.createFromSelection();
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+    const destinationSheetId = created.pivotTable.sheetId;
+    const model = session.pivotTables.getFieldListReadModel()!;
+
+    expect(model.duplicateCommand).toEqual({
+      kind: "duplicatePivotTable",
+      pivotTableId: created.pivotTable.id,
+      destination: {
+        kind: "existingSheet",
+        sheetId: destinationSheetId,
+        anchor: "A6",
+      },
+    });
+
+    engine.setCellInput(sourceSheetId, 1, 2, "25");
+    expect(session.pivotTables.dispatchCommand(model.duplicateCommand)).toEqual({
+      ok: true,
+      changed: true,
+      pivotTableId: "pivot-table-2",
+    });
+    expect(engine.getPivotTable("pivot-table-2")).toMatchObject({
+      name: "PivotTable2",
+      sourceId: created.source.id,
+      sheetId: destinationSheetId,
+      anchor: { row: 5, col: 0 },
+      resultRevision: 1,
+    });
+    expect(Object.keys(engine.getPivotSources())).toEqual([created.source.id]);
+    expect(cellValue(engine, destinationSheetId, 6, 2)).toBe(20);
+    expect(session.getState()).toMatchObject({
+      activeSheetId: destinationSheetId,
+      selection: {
+        activeCell: { row: 5, col: 0 },
+      },
+    });
+    expect(session.pivotTables.getFieldListReadModel()?.pivotTableId)
+      .toBe("pivot-table-2");
+    expect(session.getState().undoStack).toHaveLength(2);
+
+    session.undo();
+    expect(engine.getPivotTable("pivot-table-2")).toBeUndefined();
+    expect(engine.getPivotTable(created.pivotTable.id)).toBeDefined();
+    expect(engine.getPivotSource(created.source.id)).toBeDefined();
+    expect(engine.getCellData(destinationSheetId, 5, 0)).toBeUndefined();
+
+    session.redo();
+    expect(engine.getPivotTable("pivot-table-2")).toMatchObject({
+      sourceId: created.source.id,
+      anchor: { row: 5, col: 0 },
+    });
+    expect(cellValue(engine, destinationSheetId, 6, 2)).toBe(25);
+  });
+
+  it("keeps duplicate failures out of session history", () => {
+    const created = session.pivotTables.createFromSelection();
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+    const model = session.pivotTables.getFieldListReadModel()!;
+    const historyLength = session.getState().undoStack.length;
+
+    expect(session.pivotTables.dispatchCommand({
+      ...model.duplicateCommand,
+      destination: {
+        kind: "existingSheet",
+        sheetId: created.pivotTable.sheetId,
+        anchor: "A1",
+      },
+    })).toMatchObject({
+      ok: false,
+      code: "duplicateFailed",
+      error: { code: "collision" },
+    });
+    expect(session.pivotTables.dispatchCommand({
+      ...model.duplicateCommand,
+      destination: {
+        kind: "existingSheet",
+        sheetId: "missing-sheet",
+        anchor: "A1",
+      },
+    })).toEqual({
+      ok: false,
+      code: "invalidDestination",
+    });
+    expect(Object.keys(engine.getPivotTables())).toEqual([
+      created.pivotTable.id,
+    ]);
+    expect(session.getState().undoStack).toHaveLength(historyLength);
+  });
+
   it("retains the prior placement when moving fails and skips no-op history", () => {
     const created = session.pivotTables.createFromSelection();
     expect(created.ok).toBe(true);

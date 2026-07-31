@@ -39,6 +39,8 @@ export function getPivotTableCommandErrorMessage(
       return t("pivotTable.error.invalidDestination");
     case "moveFailed":
       return t("pivotTable.error.moveFailed");
+    case "duplicateFailed":
+      return t("pivotTable.error.duplicateFailed");
     case "invalidSource":
       return t("pivotTable.error.invalidChangeSource");
     case "changeSourceFailed":

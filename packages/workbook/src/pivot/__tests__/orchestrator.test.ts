@@ -8,6 +8,7 @@ import {
 import type { PivotTableResultState } from "../index";
 
 function createOrchestrator(): PivotTableOrchestrator {
+  let conditionalFormatCounter = 0;
   const document: SpreadsheetDocumentState = {
     sheets: {},
     sheetOrder: [],
@@ -27,6 +28,7 @@ function createOrchestrator(): PivotTableOrchestrator {
     },
     getFormulaGraph: () => new Map(),
     getLocale: () => "en-US",
+    nextConditionalFormatRuleId: () => `cf-${++conditionalFormatCounter}`,
     notifyRuntimeChange: () => {},
     numericBackend: numberBackend,
   };

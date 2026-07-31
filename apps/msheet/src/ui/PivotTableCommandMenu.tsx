@@ -5,6 +5,7 @@ import type {
   SpreadsheetPivotTableRefreshPolicyReadModel,
 } from "./spreadsheet-ui-session";
 import {
+  CopyIcon,
   DeleteIcon,
   MoveIcon,
   RefreshIcon,
@@ -31,6 +32,7 @@ interface PivotTableCommandMenuProps {
   onClose(): void;
   onChangeSource(): void;
   onCommand(command: SpreadsheetPivotTableCommand): void;
+  onDuplicate(): void;
   onMove(): void;
 }
 
@@ -44,6 +46,7 @@ export function PivotTableCommandMenu({
   onClose,
   onChangeSource,
   onCommand,
+  onDuplicate,
   onMove,
 }: PivotTableCommandMenuProps) {
   const { t } = useUiStrings();
@@ -65,7 +68,7 @@ export function PivotTableCommandMenu({
   );
   const top = Math.max(
     8,
-    Math.min(anchorRect.bottom + 4, window.innerHeight - 240),
+    Math.min(anchorRect.bottom + 4, window.innerHeight - 272),
   );
 
   return createPortal(
@@ -144,6 +147,19 @@ export function PivotTableCommandMenu({
         >
           <SourceIcon className="text-gray-500" />
           <span>{t("pivotTable.changeSource")}</span>
+        </button>
+        <button
+          type="button"
+          role="menuitem"
+          data-testid="pivot-table-duplicate"
+          className="flex h-8 w-full items-center gap-2 rounded-md px-2.5 text-left text-[12px] text-gray-700 hover:bg-gray-100"
+          onClick={() => {
+            onDuplicate();
+            onClose();
+          }}
+        >
+          <CopyIcon />
+          <span>{t("pivotTable.duplicatePivotTable")}</span>
         </button>
         <button
           type="button"

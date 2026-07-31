@@ -13,6 +13,7 @@ import type {
 } from "./spreadsheet-ui-session";
 import { ChangePivotTableSourceDialog } from "./ChangePivotTableSourceDialog";
 import { DragHandleIcon, MoreIcon } from "./icons";
+import { DuplicatePivotTableDialog } from "./DuplicatePivotTableDialog";
 import { MovePivotTableDialog } from "./MovePivotTableDialog";
 import {
   PIVOT_FIELD_AREAS,
@@ -65,6 +66,7 @@ export function PivotTableFieldListPanel() {
   } | null>(null);
   const [commandMenuAnchor, setCommandMenuAnchor] = useState<DOMRect | null>(null);
   const [changeSourceDialogOpen, setChangeSourceDialogOpen] = useState(false);
+  const [duplicateDialogOpen, setDuplicateDialogOpen] = useState(false);
   const [moveDialogOpen, setMoveDialogOpen] = useState(false);
   const [openValueFieldSettingsId, setOpenValueFieldSettingsId] =
     useState<string | null>(null);
@@ -470,6 +472,7 @@ export function PivotTableFieldListPanel() {
           onClose={() => setCommandMenuAnchor(null)}
           onChangeSource={() => setChangeSourceDialogOpen(true)}
           onCommand={dispatchPivotTableCommand}
+          onDuplicate={() => setDuplicateDialogOpen(true)}
           onMove={() => setMoveDialogOpen(true)}
         />
       ) : null}
@@ -488,6 +491,15 @@ export function PivotTableFieldListPanel() {
           name={viewModel.name}
           sheets={viewModel.destinationSheets}
           onClose={() => setMoveDialogOpen(false)}
+          onCommand={dispatchPivotTableCommand}
+        />
+      ) : null}
+      {duplicateDialogOpen ? (
+        <DuplicatePivotTableDialog
+          command={viewModel.duplicateCommand}
+          name={viewModel.name}
+          sheets={viewModel.destinationSheets}
+          onClose={() => setDuplicateDialogOpen(false)}
           onCommand={dispatchPivotTableCommand}
         />
       ) : null}

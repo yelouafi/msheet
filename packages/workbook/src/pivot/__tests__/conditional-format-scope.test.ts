@@ -135,6 +135,57 @@ describe("PivotTable conditional-format scope", () => {
     expect(engine.getSheet(destinationSheetId)!.conditionalFormats).toBeUndefined();
   });
 
+  it("duplicates scoped rules for the copied report with independent identity", () => {
+    const { engine, pivotSheetId, pivotTableId } = setup();
+    const firstMeasureCell = measureCells(
+      engine.getPivotTableResultState(pivotTableId)!,
+    )[0]!;
+    const scope = engine.getConditionalFormatPivotScopeAtCell(
+      pivotSheetId,
+      firstMeasureCell.row,
+      firstMeasureCell.col,
+    )!;
+    const ruleId = engine.addConditionalFormatRule(pivotSheetId, {
+      scope,
+      ranges: [],
+      condition: { type: "cellValue", operator: "greaterThan", value: 15 },
+      format: { bgColor: "#ffcccc" },
+    });
+    if (!ruleId) throw new Error("Expected scoped rule creation to succeed");
+
+    const duplicated = engine.duplicatePivotTable(pivotTableId, {
+      sheetId: pivotSheetId,
+      anchor: { row: 15, col: 1 },
+    });
+    if (!duplicated.ok) throw new Error("Expected PivotTable duplicate to succeed");
+    const rules = engine.getSheet(pivotSheetId)!.conditionalFormats!;
+    expect(rules).toHaveLength(2);
+    expect(rules[0]).toMatchObject({
+      id: ruleId,
+      scope: { kind: "pivotTableValues", pivotTableId, measureId },
+    });
+    expect(rules[1]).toMatchObject({
+      scope: {
+        kind: "pivotTableValues",
+        pivotTableId: duplicated.pivotTable.id,
+        measureId,
+      },
+      condition: rules[0]!.condition,
+      format: rules[0]!.format,
+    });
+    expect(rules[1]!.id).not.toBe(ruleId);
+    expect(expandRanges(rules[1]!.ranges)).toEqual(
+      measureCells(duplicated.resultState)
+        .map(({ row, col }) => `${row},${col}`)
+        .sort(),
+    );
+
+    expect(engine.removePivotTable(pivotTableId)).toBe(true);
+    expect(engine.getSheet(pivotSheetId)!.conditionalFormats).toMatchObject([{
+      scope: { pivotTableId: duplicated.pivotTable.id, measureId },
+    }]);
+  });
+
   it("clears the whole semantic rule when any materialized value cell is cleared", () => {
     const { engine, pivotSheetId, pivotTableId } = setup();
     const firstMeasureCell = measureCells(engine.getPivotTableResultState(pivotTableId)!)[0]!;
