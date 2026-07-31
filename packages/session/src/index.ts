@@ -83,6 +83,7 @@ export type {
   SpreadsheetPivotTableSubtotalCommandOption,
   SpreadsheetPivotTableSubtotalReadModel,
   SpreadsheetPivotTableShowItemsWithNoDataReadModel,
+  SpreadsheetPivotTableShowDetailsReadModel,
   SpreadsheetPivotTableCommand,
   SpreadsheetPivotTableCommandErrorCode,
   SpreadsheetPivotTableCommandResult,

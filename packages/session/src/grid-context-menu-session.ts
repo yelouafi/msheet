@@ -50,6 +50,9 @@ export class GridContextMenuSessionFacet implements SpreadsheetGridContextMenuSe
     const pivotGrouping = kind === "cell"
       ? this.context.pivotTables.getManualGroupingReadModel()
       : null;
+    const pivotShowDetails = kind === "cell"
+      ? this.context.pivotTables.getShowDetailsReadModel()
+      : null;
 
     return createGridContextMenuModel({
       canClearFilter: this.context.filters.canClearRangeFilters(),
@@ -66,6 +69,9 @@ export class GridContextMenuSessionFacet implements SpreadsheetGridContextMenuSe
       kind,
       ...(pivotGrouping?.groupCommand
         ? { pivotGroupCommand: pivotGrouping.groupCommand }
+        : {}),
+      ...(pivotShowDetails
+        ? { pivotShowDetailsCommand: pivotShowDetails.command }
         : {}),
       ...(pivotGrouping?.ungroupCommand
         ? { pivotUngroupCommand: pivotGrouping.ungroupCommand }
@@ -119,6 +125,12 @@ export class GridContextMenuSessionFacet implements SpreadsheetGridContextMenuSe
         void this.context.pivotTables.dispatchCommandAsync(command);
         this.context.dismissClipboardOverlay();
         return true;
+      case "showPivotTableDetails": {
+        const result = this.context.pivotTables.dispatchCommand(command);
+        if (!result.ok) return false;
+        this.context.dismissClipboardOverlay();
+        return true;
+      }
       case "deleteTableColumns":
         return this.executeClipboardDismissingCommand(() =>
           this.context.tables.deleteColumns()
@@ -211,5 +223,6 @@ function isGridContextMenuCommand(command: unknown): command is GridContextMenuC
     || command.kind === "pasteSpecial"
     || command.kind === "showHiddenColumns"
     || command.kind === "showHiddenRows"
+    || command.kind === "showPivotTableDetails"
     || command.kind === "ungroupPivotTableItems";
 }

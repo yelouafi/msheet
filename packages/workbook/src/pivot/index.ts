@@ -49,6 +49,16 @@ export {
   type ResolvePivotDataQueryOptions,
 } from "./data-query";
 export {
+  resolvePivotDrillThrough,
+  type PivotDrillThroughError,
+  type PivotDrillThroughErrorCode,
+  type PivotDrillThroughField,
+  type PivotDrillThroughRecord,
+  type PivotDrillThroughResult,
+  type PivotTableSourceSnapshot,
+  type ResolvePivotDrillThroughOptions,
+} from "./drill-through";
+export {
   comparePivotDateGroupingValues,
   getPivotDateGroupingMemberDisplayValue,
   getPivotDateGroupingFieldId,

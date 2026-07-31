@@ -897,6 +897,7 @@ export type UiMessageKey =
   | "contextMenu.insertCutCells"
   | "contextMenu.createFilter"
   | "contextMenu.groupPivotItems"
+  | "contextMenu.showPivotDetails"
   | "contextMenu.filterByCellValue"
   | "contextMenu.clearFilter"
   | "contextMenu.ungroupPivotItems"
@@ -1871,6 +1872,7 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "contextMenu.insertCutCells": "Insert cut cells",
     "contextMenu.createFilter": "Create filter",
     "contextMenu.groupPivotItems": "Group",
+    "contextMenu.showPivotDetails": "Show Details",
     "contextMenu.filterByCellValue": "Filter by cell value",
     "contextMenu.clearFilter": "Clear filter",
     "contextMenu.ungroupPivotItems": "Ungroup",
@@ -2842,6 +2844,7 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "contextMenu.insertCutCells": "Insérer les cellules coupées",
     "contextMenu.createFilter": "Créer un filtre",
     "contextMenu.groupPivotItems": "Grouper",
+    "contextMenu.showPivotDetails": "Afficher les détails",
     "contextMenu.filterByCellValue": "Filtrer par la valeur de la cellule",
     "contextMenu.clearFilter": "Effacer le filtre",
     "contextMenu.ungroupPivotItems": "Dissocier",

@@ -7,6 +7,7 @@ import type { NumericBackend } from "@msheet/core/numeric";
 import type { SpreadsheetDocumentState } from "../document-state";
 import {
   clonePivotBlockingRegion,
+  clonePivotCellValue,
   clonePivotDefinition,
   clonePivotGeneratedRegion,
   clonePivotSource,
@@ -21,6 +22,7 @@ import {
   createPivotGeneratedRegion,
   normalizePivotStyleOptions,
   resolvePivotDataQuery,
+  resolvePivotDrillThrough,
   PivotComputationError,
   PivotComputationCanceledError,
   PivotSourceResolutionError,
@@ -28,6 +30,7 @@ import {
   type ComputePivotResultInput,
   type PivotDataQuery,
   type PivotDataQueryResult,
+  type PivotDrillThroughResult,
   type PivotDefinition,
   type PivotComputationExecutor,
   type PivotComputationOutput,
@@ -43,6 +46,7 @@ import {
   type PivotTableRefreshResult,
   type PivotTableRefreshTask,
   type PivotTableResultState,
+  type PivotTableSourceSnapshot,
   type PivotTableResultWindow,
   type PivotTableResultWindowQuery,
   type PivotTabularLayoutCell,
@@ -89,6 +93,7 @@ export interface PivotGeneratedCellMatch {
 
 interface ComputedPivotArtifacts {
   sourceFields: ResolvedPivotSource["fields"];
+  sourceSnapshot: PivotTableSourceSnapshot;
   sourceMembers: readonly PivotSourceMember[];
   result: PivotComputationOutput["result"];
   layout: ReturnType<typeof computePivotTabularLayout>;
@@ -99,11 +104,13 @@ interface PreparedPivotArtifactComputation {
   destination: PivotTableDestination;
   input: ComputePivotResultInput;
   sourceFields: ResolvedPivotSource["fields"];
+  sourceSnapshot: PivotTableSourceSnapshot;
 }
 
 export class PivotTableOrchestrator {
   private counter = 0;
   private resultStates = new Map<PivotTableId, PivotTableResultState>();
+  private sourceSnapshots = new Map<PivotTableId, PivotTableSourceSnapshot>();
 
   constructor(private readonly host: PivotTableOrchestratorHost) {}
 
@@ -259,6 +266,7 @@ export class PivotTableOrchestrator {
           layout: artifacts.layout,
           region: artifacts.region,
         });
+        this.sourceSnapshots.set(pivotTable.id, artifacts.sourceSnapshot);
         refreshedPivotTables.push(cloneSpreadsheetPivotTable(nextPivotTable));
       }
     }, { reapplyFilters: false });
@@ -357,6 +365,7 @@ export class PivotTableOrchestrator {
     this.host.updateDocument((document) => {
       document.pivotTables[pivotTable.id] = cloneSpreadsheetPivotTable(pivotTable);
       this.resultStates.set(pivotTable.id, resultState);
+      this.sourceSnapshots.set(pivotTable.id, artifacts.sourceSnapshot);
     }, { reapplyFilters: false });
 
     return {
@@ -412,11 +421,18 @@ export class PivotTableOrchestrator {
         clonePivotTableResultState(resultState),
       ]),
     );
+    const retainedPivotTableIds = new Set(resultStates.keys());
+    for (const pivotTableId of this.sourceSnapshots.keys()) {
+      if (!retainedPivotTableIds.has(pivotTableId)) {
+        this.sourceSnapshots.delete(pivotTableId);
+      }
+    }
   }
 
   removeRuntimeResultStates(pivotTableIds: Iterable<PivotTableId>): void {
     for (const pivotTableId of pivotTableIds) {
       this.resultStates.delete(pivotTableId);
+      this.sourceSnapshots.delete(pivotTableId);
     }
   }
 
@@ -732,6 +748,7 @@ export class PivotTableOrchestrator {
     this.host.updateDocument((document) => {
       delete document.pivotTables[pivotTable.id];
       this.resultStates.delete(pivotTable.id);
+      this.sourceSnapshots.delete(pivotTable.id);
     }, { reapplyFilters: false });
     return true;
   }
@@ -784,6 +801,44 @@ export class PivotTableOrchestrator {
       };
     }
     return this.getData(match.pivotTableId, query);
+  }
+
+  getDetailsAtCell(
+    sheetId: string,
+    row: number,
+    col: number,
+  ): PivotDrillThroughResult {
+    const match = this.findGeneratedCell(sheetId, row, col);
+    if (!match) {
+      return {
+        ok: false,
+        error: {
+          code: "missingPivotTable",
+          message: "The selected cell is not inside a generated PivotTable region.",
+        },
+      };
+    }
+    const pivotTable = this.document.pivotTables[match.pivotTableId];
+    if (!pivotTable) {
+      return {
+        ok: false,
+        error: {
+          code: "missingPivotTable",
+          message: `PivotTable "${match.pivotTableId}" does not exist.`,
+          pivotTableId: match.pivotTableId,
+        },
+      };
+    }
+    return resolvePivotDrillThrough(
+      pivotTable,
+      this.resultStates.get(pivotTable.id),
+      this.sourceSnapshots.get(pivotTable.id),
+      match.cell,
+      {
+        locale: this.host.getLocale(),
+        numericBackend: this.host.numericBackend,
+      },
+    );
   }
 
   findGeneratedCell(
@@ -841,6 +896,7 @@ export class PivotTableOrchestrator {
 
   rebuildResultStates(): void {
     this.resultStates.clear();
+    this.sourceSnapshots.clear();
     const sheetOrder = new Map(
       this.document.sheetOrder.map((sheetId, index) => [sheetId, index]),
     );
@@ -945,6 +1001,10 @@ export class PivotTableOrchestrator {
         region: placementError ? null : candidate.artifacts.region,
         ...(placementError ? { lastRefreshError: placementError } : {}),
       });
+      this.sourceSnapshots.set(
+        pivotTable.id,
+        candidate.artifacts.sourceSnapshot,
+      );
     }
   }
 
@@ -1036,6 +1096,7 @@ export class PivotTableOrchestrator {
       }
       document.pivotTables[pivotTable.id] = cloneSpreadsheetPivotTable(nextPivotTable);
       this.resultStates.set(pivotTable.id, resultState);
+      this.sourceSnapshots.set(pivotTable.id, artifacts.sourceSnapshot);
     }, { reapplyFilters: false });
 
     return {
@@ -1378,6 +1439,7 @@ export class PivotTableOrchestrator {
         numericBackend: this.host.numericBackend,
       },
       sourceFields: resolvedSource.fields,
+      sourceSnapshot: createPivotTableSourceSnapshot(resolvedSource),
     };
   }
 
@@ -1441,6 +1503,7 @@ export class PivotTableOrchestrator {
     return {
       sourceFields,
       sourceMembers: computed.sourceMembers,
+      sourceSnapshot: prepared.sourceSnapshot,
       result: computed.result,
       layout,
       region: createPivotGeneratedRegion(
@@ -1485,6 +1548,22 @@ export class PivotTableOrchestrator {
       options,
     });
   }
+}
+
+function createPivotTableSourceSnapshot(
+  source: ResolvedPivotSource,
+): PivotTableSourceSnapshot {
+  return {
+    sheetId: source.sheetId,
+    fields: source.fields.map((field) => ({ ...field })),
+    records: source.records.map((record) => Object.fromEntries(
+      Object.entries(record).map(([fieldId, value]) => [
+        fieldId,
+        value === undefined ? undefined : clonePivotCellValue(value),
+      ]),
+    )),
+    sourceRows: [...source.sourceRows],
+  };
 }
 
 function haveSamePivotSourceDependencies(

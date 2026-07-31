@@ -154,6 +154,7 @@ import {
   type PivotComputationExecutor,
   type PivotDataQuery,
   type PivotDataQueryResult,
+  type PivotDrillThroughResult,
   type PivotDefinition,
   type PivotRangeSource,
   type PivotSource,
@@ -2661,6 +2662,14 @@ export class SpreadsheetEngine {
     query: PivotDataQuery,
   ): PivotDataQueryResult {
     return this.pivotOrchestrator.getDataAtCell(sheetId, row, col, query);
+  }
+
+  getPivotTableDetailsAtCell(
+    sheetId: string,
+    row: number,
+    col: number,
+  ): PivotDrillThroughResult {
+    return this.pivotOrchestrator.getDetailsAtCell(sheetId, row, col);
   }
 
   getPivotGeneratedCell(

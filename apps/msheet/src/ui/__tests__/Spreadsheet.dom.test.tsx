@@ -3099,6 +3099,66 @@ describe("Spreadsheet DOM interactions", () => {
     });
   });
 
+  it("shows PivotTable details from the cell menu on a new worksheet", async () => {
+    const user = userEvent.setup();
+    resetSpreadsheetStore({
+      persistence: null,
+      rows: 20,
+      cols: 10,
+      displayLanguage: "en",
+    });
+    mockGridLayout();
+    const { container } = render(<Spreadsheet />);
+    let pivotSheetId = "";
+
+    act(() => {
+      [
+        ["Region", "Sales"],
+        ["East", "10"],
+        ["West", "20"],
+      ].forEach((row, rowIndex) => {
+        row.forEach((value, colIndex) => setCellInput(rowIndex, colIndex, value));
+      });
+      setSelection({ row: 0, col: 0 }, { row: 2, col: 1 });
+      const created = getSpreadsheetSessionRuntimeBinding()
+        .session.pivotTables.createFromSelection();
+      if (!created.ok) throw new Error("Expected PivotTable creation");
+      pivotSheetId = created.pivotTable.sheetId;
+    });
+
+    rightClickCell(container, 3, 1);
+    const menu = within(document.body).getByRole("menu", {
+      name: "Cell actions",
+    });
+    const showDetails = within(menu).getByRole("menuitem", {
+      name: "Show Details",
+    });
+    expect(
+      within(menu)
+        .getByTestId("grid-context-menu-show-pivot-details")
+        .querySelector("svg[aria-hidden='true']"),
+    ).toBeTruthy();
+    await user.click(showDetails);
+
+    let detailsSheetId = "";
+    await waitFor(() => {
+      detailsSheetId = getActiveSheet().id;
+      expect(detailsSheetId).not.toBe(pivotSheetId);
+      expect(unwrapCellValue(getCellData(detailsSheetId, 0, 0)?.value ?? null))
+        .toBe("Region");
+      expect(unwrapCellValue(getCellData(detailsSheetId, 0, 1)?.value ?? null))
+        .toBe("Sales");
+      expect(unwrapCellValue(getCellData(detailsSheetId, 1, 0)?.value ?? null))
+        .toBe("East");
+      expect(unwrapCellValue(getCellData(detailsSheetId, 2, 1)?.value ?? null))
+        .toBe(20);
+    });
+
+    act(() => undo());
+    expect(getSpreadsheetRuntime().engine.getState().sheets[detailsSheetId])
+      .toBeUndefined();
+  });
+
   it("groups and ungroups selected PivotTable members from the cell menu", async () => {
     const user = userEvent.setup();
     resetSpreadsheetStore({

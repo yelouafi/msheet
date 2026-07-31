@@ -27,6 +27,13 @@ export type GridContextMenuCommand =
   | { kind: "hideColumns" }
   | { kind: "hideRows" }
   | {
+      kind: "showPivotTableDetails";
+      pivotTableId: string;
+      sheetId: string;
+      row: number;
+      col: number;
+    }
+  | {
       kind: "groupPivotTableItems";
       pivotTableId: string;
       fieldId: string;
@@ -111,6 +118,7 @@ export type GridContextMenuCommandItemKind =
   | "insertTableRowsAbove"
   | "insertTableRowsBelow"
   | "paste"
+  | "showPivotTableDetails"
   | "ungroupPivotTableItems"
   | "showHiddenColumns"
   | "showHiddenRows";
@@ -191,6 +199,10 @@ export interface GridContextMenuModelInput {
   pivotGroupCommand?: Extract<
     GridContextMenuCommand,
     { kind: "groupPivotTableItems" }
+  >;
+  pivotShowDetailsCommand?: Extract<
+    GridContextMenuCommand,
+    { kind: "showPivotTableDetails" }
   >;
   pivotUngroupCommand?: Extract<
     GridContextMenuCommand,
@@ -419,6 +431,10 @@ interface GridContextMenuSectionsInput {
     GridContextMenuCommand,
     { kind: "groupPivotTableItems" }
   >;
+  pivotShowDetailsCommand?: Extract<
+    GridContextMenuCommand,
+    { kind: "showPivotTableDetails" }
+  >;
   pivotUngroupCommand?: Extract<
     GridContextMenuCommand,
     { kind: "ungroupPivotTableItems" }
@@ -441,6 +457,7 @@ function createGridContextMenuSections({
   canStructuralEdit,
   commands,
   pivotGroupCommand,
+  pivotShowDetailsCommand,
   pivotUngroupCommand,
   visibility,
 }: GridContextMenuSectionsInput): readonly GridContextMenuSection[] {
@@ -469,10 +486,16 @@ function createGridContextMenuSections({
     },
   ];
 
-  if (pivotGroupCommand || pivotUngroupCommand) {
+  if (pivotShowDetailsCommand || pivotGroupCommand || pivotUngroupCommand) {
     sections.push({
       kind: "pivot",
       items: [
+        ...(pivotShowDetailsCommand
+          ? [createCommandItem(
+              "showPivotTableDetails",
+              pivotShowDetailsCommand,
+            )]
+          : []),
         ...(pivotGroupCommand
           ? [createCommandItem(
               "groupPivotTableItems",
@@ -587,6 +610,7 @@ export function createGridContextMenuModel({
   hiddenRows,
   kind,
   pivotGroupCommand,
+  pivotShowDetailsCommand,
   pivotUngroupCommand,
   rows,
   selection,
@@ -658,6 +682,7 @@ export function createGridContextMenuModel({
       canStructuralEdit,
       commands,
       pivotGroupCommand,
+      pivotShowDetailsCommand,
       pivotUngroupCommand,
       visibility,
     }),

@@ -16,6 +16,7 @@ import {
 import { getSelectionBounds } from "@msheet/core/selection";
 import type {
   CellCoord,
+  CellSource,
   CellValue,
   SelectionState,
 } from "@msheet/core/types";
@@ -50,6 +51,7 @@ import {
   type PivotDateGroupingLevel,
   type PivotDateGroupingRule,
   type PivotDefinition,
+  type PivotDrillThroughField,
   type PivotFilter,
   type PivotGrandTotalMode,
   type PivotGeneratedCellMatch,
@@ -83,7 +85,9 @@ import {
   type ResolvedPivotSource,
   type SpreadsheetSettings,
   type SpreadsheetPivotTable,
+  type CellWrite,
 } from "@msheet/workbook";
+import { cellValueToClipboardText } from "./clipboard";
 import type { SessionKernel } from "./session-kernel";
 import {
   clonePivotManualGroupingRule,
@@ -537,7 +541,22 @@ export interface SpreadsheetPivotTableManualGroupingReadModel {
   >;
 }
 
+export interface SpreadsheetPivotTableShowDetailsReadModel {
+  command: Extract<
+    SpreadsheetPivotTableCommand,
+    { kind: "showPivotTableDetails" }
+  >;
+  recordCount: number;
+}
+
 export type SpreadsheetPivotTableCommand =
+  | {
+      kind: "showPivotTableDetails";
+      pivotTableId: string;
+      sheetId: string;
+      row: number;
+      col: number;
+    }
   | {
       kind: "refreshPivotTable";
       pivotTableId: string;
@@ -622,6 +641,8 @@ export type SpreadsheetPivotTableCommand =
 export type SpreadsheetPivotTableCommandErrorCode =
   | "invalidCommand"
   | "missingPivotTable"
+  | "detailsUnavailable"
+  | "detailsFailed"
   | "invalidDestination"
   | "invalidSource"
   | "refreshFailed"
@@ -637,6 +658,8 @@ export type SpreadsheetPivotTableCommandResult =
       ok: true;
       changed: boolean;
       pivotTableId: string;
+      destinationSheetId?: string;
+      recordCount?: number;
     }
   | {
       ok: false;
@@ -914,6 +937,7 @@ export interface SpreadsheetPivotTableSessionApi {
   getManualGroupingReadModel():
     | SpreadsheetPivotTableManualGroupingReadModel
     | null;
+  getShowDetailsReadModel(): SpreadsheetPivotTableShowDetailsReadModel | null;
   setActiveGridFilterMenuTarget(
     target: SpreadsheetPivotTableGridFilterMenuTarget | null,
   ): boolean;
@@ -1261,6 +1285,56 @@ export class PivotTableSessionFacet implements SpreadsheetPivotTableSessionApi {
 
     const pivotTable = this.context.engine.getPivotTable(command.pivotTableId);
     if (!pivotTable) return { ok: false, code: "missingPivotTable" };
+
+    if (command.kind === "showPivotTableDetails") {
+      const details = this.context.engine.getPivotTableDetailsAtCell(
+        command.sheetId,
+        command.row,
+        command.col,
+      );
+      if (!details.ok || details.pivotTableId !== pivotTable.id) {
+        return { ok: false, code: "detailsUnavailable" };
+      }
+      const result = this.context.withDocumentHistoryResult(
+        (): SpreadsheetPivotTableCommandResult => {
+          this.context.engine.ensureGridSize(
+            details.records.length + 1,
+            details.fields.length,
+          );
+          const destinationSheetId = this.context.engine.addSheet();
+          const writes = createPivotDetailsCellWrites(
+            destinationSheetId,
+            details.fields,
+            details.records.map((record) => record.values),
+          );
+          this.context.engine.writeCells(writes);
+          return {
+            ok: true,
+            changed: true,
+            pivotTableId: pivotTable.id,
+            destinationSheetId,
+            recordCount: details.records.length,
+          };
+        },
+        (commandResult) => commandResult.ok && commandResult.changed,
+      );
+      if (!result.ok || !result.destinationSheetId) {
+        return result.ok ? { ok: false, code: "detailsFailed" } : result;
+      }
+      this.context.setSelectionFocus(FIRST_CELL, result.destinationSheetId);
+      this.context.setState({
+        activeSheetId: result.destinationSheetId,
+        selection: this.context.buildSelectionState(
+          FIRST_CELL,
+          FIRST_CELL,
+          result.destinationSheetId,
+        ),
+        selectedSheetObjectId: null,
+        ...this.context.resetEditingState(result.destinationSheetId),
+      });
+      this.context.dismissClipboardOverlay();
+      return result;
+    }
 
     const prepared = this.prepareDefinitionCommand(command, pivotTable);
     if (prepared) {
@@ -1684,6 +1758,29 @@ export class PivotTableSessionFacet implements SpreadsheetPivotTableSessionApi {
       this.context.engine,
       this.context.getState(),
     );
+  }
+
+  getShowDetailsReadModel(): SpreadsheetPivotTableShowDetailsReadModel | null {
+    const state = this.context.getState();
+    if (state.editingCell) return null;
+    const match = this.getActiveGeneratedCell();
+    if (!match) return null;
+    const details = this.context.engine.getPivotTableDetailsAtCell(
+      state.activeSheetId,
+      state.selection.activeCell.row,
+      state.selection.activeCell.col,
+    );
+    if (!details.ok || details.pivotTableId !== match.pivotTableId) return null;
+    return {
+      command: {
+        kind: "showPivotTableDetails",
+        pivotTableId: match.pivotTableId,
+        sheetId: state.activeSheetId,
+        row: state.selection.activeCell.row,
+        col: state.selection.activeCell.col,
+      },
+      recordCount: details.records.length,
+    };
   }
 
   setActiveGridFilterMenuTarget(
@@ -2171,6 +2268,57 @@ function completePivotTableCommand(
   };
 }
 
+function createPivotDetailsCellWrites(
+  sheetId: string,
+  fields: readonly PivotDrillThroughField[],
+  records: readonly (readonly CellValue[])[],
+): CellWrite[] {
+  const writes: CellWrite[] = fields.map((field, col): CellWrite => ({
+    kind: "literal-value",
+    sheetId,
+    row: 0,
+    col,
+    input: field.name,
+    value: field.name,
+    source: { kind: "text" },
+    format: { bold: true },
+  }));
+  records.forEach((record, rowIndex) => {
+    fields.forEach((field, col) => {
+      const value = record[col] ?? null;
+      const input = cellValueToClipboardText(value);
+      const source = createPivotDetailCellSource(field, value, input);
+      writes.push({
+        kind: "literal-value",
+        sheetId,
+        row: rowIndex + 1,
+        col,
+        input,
+        value,
+        ...(source ? { source } : {}),
+      });
+    });
+  });
+  return writes;
+}
+
+function createPivotDetailCellSource(
+  field: PivotDrillThroughField,
+  value: CellValue,
+  input: string,
+): Exclude<CellSource, { kind: "formula" }> | undefined {
+  if (value === null || typeof value === "object" && !isNumericValue(value)) {
+    return undefined;
+  }
+  if (typeof value === "string") return { kind: "text" };
+  if (typeof value === "boolean") return { kind: "boolean" };
+  if (field.kind === "date" || field.kind === "date-time" || field.kind === "time") {
+    return { kind: "temporal", temporalKind: field.kind };
+  }
+  const fractionDigits = input.match(/\.(\d+)/)?.[1]?.length ?? 0;
+  return { kind: "number", fractionDigits, isPercent: false };
+}
+
 function arePivotStylesEqual(
   left: PivotStyleOptions,
   right: PivotStyleOptions,
@@ -2199,7 +2347,16 @@ export function isSpreadsheetPivotTableCommand(
   return typeof candidate.pivotTableId === "string"
     && candidate.pivotTableId.length > 0
     && (
-      candidate.kind === "refreshPivotTable"
+      (
+        candidate.kind === "showPivotTableDetails"
+        && typeof candidate.sheetId === "string"
+        && candidate.sheetId.length > 0
+        && Number.isInteger(candidate.row)
+        && (candidate.row as number) >= 0
+        && Number.isInteger(candidate.col)
+        && (candidate.col as number) >= 0
+      )
+      || candidate.kind === "refreshPivotTable"
       || candidate.kind === "deletePivotTable"
       || (
         candidate.kind === "movePivotTable"

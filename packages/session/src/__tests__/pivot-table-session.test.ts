@@ -308,6 +308,67 @@ describe("PivotTableSessionFacet", () => {
     expect(session.pivotTables.getGridOverlayReadModel()).toBeNull();
   });
 
+  it("shows contributing PivotTable records on a new undoable worksheet", () => {
+    const created = session.pivotTables.dispatchCreateCommand({
+      kind: "createPivotTableFromSelection",
+      destination: { kind: "newSheet" },
+    });
+    if (!created.ok) throw new Error("Expected PivotTable creation to succeed.");
+
+    const pivotSheetId = created.pivotTable.sheetId;
+    session.selection.setRange({ row: 3, col: 2 }, { row: 3, col: 2 });
+    expect(session.pivotTables.getShowDetailsReadModel()).toEqual({
+      command: {
+        kind: "showPivotTableDetails",
+        pivotTableId: created.pivotTable.id,
+        sheetId: pivotSheetId,
+        row: 3,
+        col: 2,
+      },
+      recordCount: 2,
+    });
+
+    const shown = session.pivotTables.dispatchCommand(
+      session.pivotTables.getShowDetailsReadModel()!.command,
+    );
+    expect(shown).toMatchObject({
+      ok: true,
+      changed: true,
+      pivotTableId: created.pivotTable.id,
+      recordCount: 2,
+    });
+    if (!shown.ok || !shown.destinationSheetId) {
+      throw new Error("Expected a detail worksheet.");
+    }
+    const detailSheetId = shown.destinationSheetId;
+    expect(session.getState()).toMatchObject({
+      activeSheetId: detailSheetId,
+      selection: { activeCell: { row: 0, col: 0 } },
+    });
+    expect([
+      cellValue(engine, detailSheetId, 0, 0),
+      cellValue(engine, detailSheetId, 0, 1),
+      cellValue(engine, detailSheetId, 0, 2),
+    ]).toEqual(["Region", "Units", "Sales"]);
+    expect([
+      cellValue(engine, detailSheetId, 1, 0),
+      cellValue(engine, detailSheetId, 1, 1),
+      cellValue(engine, detailSheetId, 1, 2),
+    ]).toEqual(["East", 2, 20]);
+    expect([
+      cellValue(engine, detailSheetId, 2, 0),
+      cellValue(engine, detailSheetId, 2, 1),
+      cellValue(engine, detailSheetId, 2, 2),
+    ]).toEqual(["West", 3, 30]);
+    expect(engine.getCellData(detailSheetId, 0, 0)?.format)
+      .toEqual({ bold: true });
+
+    session.undo();
+    expect(engine.getState().sheets[detailSheetId]).toBeUndefined();
+    session.redo();
+    expect(cellValue(engine, detailSheetId, 2, 2)).toBe(30);
+  });
+
   it("changes grand-total visibility through durable undoable PivotTable commands", () => {
     const created = session.pivotTables.createFromSelection();
     expect(created.ok).toBe(true);

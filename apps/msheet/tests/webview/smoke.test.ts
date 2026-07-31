@@ -5310,6 +5310,105 @@ test("manually groups selected PivotTable items from the grid menu in a real bro
   }
 }, 30_000);
 
+test("shows PivotTable source details from the grid menu in a real browser", async () => {
+  await ensureWebviewTmpDir();
+
+  await using view = new Bun.WebView({
+    width: 1440,
+    height: 900,
+    dataStore: "ephemeral",
+  });
+
+  try {
+    await navigateEnglishSpreadsheet(view);
+    await waitForGridLayoutReady(view);
+
+    const rows = [
+      ["Region", "Sales"],
+      ["East", "10"],
+      ["West", "20"],
+    ];
+    for (let row = 0; row < rows.length; row += 1) {
+      for (let col = 0; col < rows[row]!.length; col += 1) {
+        await setCellInputFromStore(view, row, col, rows[row]![col]!);
+      }
+    }
+    await setSelection(view, 0, 0, 2, 1);
+    await clickButtonByLabel(view, "Insert PivotTable");
+    await waitForExpression(
+      view,
+      `String(!!document.querySelector('[role="dialog"][aria-label="Create PivotTable"]'))`,
+      "true",
+    );
+    await view.click('[data-testid="create-pivot-table-submit"]');
+    await waitForExpression(
+      view,
+      `String(!!document.querySelector('[data-testid="pivot-table-field-list"]'))`,
+      "true",
+    );
+
+    await setSelection(view, 3, 1, 3, 1);
+    await rightClickCell(view, 3, 1);
+    await waitForExpression(
+      view,
+      `String(!!document.querySelector(
+        '[data-testid="grid-context-menu-show-pivot-details"]',
+      ))`,
+      "true",
+    );
+    await view.click('[data-testid="grid-context-menu-show-pivot-details"]');
+
+    await waitForExpression(
+      view,
+      `(async () => {
+        const runtime = await import('/src/store/spreadsheet-runtime.ts');
+        const binding = await import(
+          '/src/store/spreadsheet-session-runtime-binding.ts'
+        );
+        const engine = runtime.getSpreadsheetRuntime().engine;
+        const activeSheetId = binding.getSpreadsheetSessionRuntimeBinding()
+          .session.getState().activeSheetId;
+        const pivotTable = Object.values(engine.getPivotTables())[0];
+        const plain = (value) => value && typeof value === 'object'
+          && 'value' in value
+          ? Number(value.value)
+          : value ?? null;
+        const cell = (row, col) => plain(
+          engine.getCellData(activeSheetId, row, col)?.value ?? null,
+        );
+        return JSON.stringify({
+          onNewSheet: activeSheetId !== pivotTable?.sheetId,
+          sheetCount: engine.getState().sheetOrder.length,
+          headers: [cell(0, 0), cell(0, 1)],
+          firstRecord: [cell(1, 0), cell(1, 1)],
+          secondRecord: [cell(2, 0), cell(2, 1)],
+          headerBold: engine.getCellData(activeSheetId, 0, 0)?.format?.bold
+            ?? false,
+        });
+      })()`,
+      JSON.stringify({
+        onNewSheet: true,
+        sheetCount: 3,
+        headers: ["Region", "Sales"],
+        firstRecord: ["East", 10],
+        secondRecord: ["West", 20],
+        headerBold: true,
+      }),
+    );
+    await captureFailure(view, "pivot-show-details");
+  } catch (error) {
+    const screenshotPath = await captureFailure(
+      view,
+      "webview-pivot-show-details-failure",
+    );
+    throw new Error(
+      `Bun WebView PivotTable Show Details test failed. Screenshot: ${screenshotPath}\n${
+        error instanceof Error ? error.message : String(error)
+      }`,
+    );
+  }
+}, 30_000);
+
 test("shows filtered-out PivotTable items as blank rows in a real browser", async () => {
   await ensureWebviewTmpDir();
 

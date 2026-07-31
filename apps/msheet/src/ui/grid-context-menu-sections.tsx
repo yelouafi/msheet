@@ -210,11 +210,23 @@ export function GridContextMenuPivotSection({
   dispatchCommand: GridContextMenuCommandDispatcher;
 }) {
   const { t } = useUiStrings();
+  const showDetailsItem = getCommandItem(section, "showPivotTableDetails");
   const groupItem = getCommandItem(section, "groupPivotTableItems");
   const ungroupItem = getCommandItem(section, "ungroupPivotTableItems");
 
   return (
     <>
+      {showDetailsItem ? (
+        <GridContextMenuCommandButton
+          icon={<RangeSelectIcon />}
+          item={showDetailsItem}
+          testId="grid-context-menu-show-pivot-details"
+          onClose={onClose}
+          dispatchCommand={dispatchCommand}
+        >
+          {t("contextMenu.showPivotDetails")}
+        </GridContextMenuCommandButton>
+      ) : null}
       {groupItem ? (
         <GridContextMenuCommandButton
           icon={<RangeSelectIcon />}

@@ -17,9 +17,6 @@ import { projectPivotResult } from "./result-projection";
 import {
   type PivotAggregation,
   type PivotFieldId,
-  type PivotFilter,
-  type PivotItemFilterMode,
-  type PivotLabelFilterOperator,
   type PivotMeasure,
   type PivotMemberId,
   type PivotMemberNode,
@@ -34,6 +31,14 @@ import {
   type PivotSourceField,
   type PivotValueFilter,
 } from "../types";
+import {
+  compilePivotRecordFilters,
+  createPivotItemKey,
+  createPivotLabelText,
+  matchesPivotLabelFilter,
+  recordMatchesPivotFilters,
+  type CompiledPivotFilter,
+} from "./record-filtering";
 
 interface MutablePivotMemberNode {
   id: PivotMemberId;
@@ -64,24 +69,6 @@ interface PivotMemberIdentityPart {
   fieldId: PivotFieldId;
   itemKey: string;
 }
-
-interface CompiledPivotItemFilter {
-  kind: "items";
-  fieldId: PivotFieldId;
-  mode: PivotItemFilterMode;
-  itemKeys: ReadonlySet<string>;
-}
-
-interface CompiledPivotLabelFilter {
-  kind: "label";
-  fieldId: PivotFieldId;
-  operator: PivotLabelFilterOperator;
-  value: string;
-}
-
-type CompiledPivotFilter =
-  | CompiledPivotItemFilter
-  | CompiledPivotLabelFilter;
 
 const EMPTY_MEMBER_PATH: readonly PivotMemberReference[] = [];
 
@@ -177,7 +164,7 @@ function computeNormalizedPivotResult(
       );
     }
     if (
-      !recordMatchesFilters(
+      !recordMatchesPivotFilters(
         record,
         recordFilters,
         numericBackend,
@@ -501,104 +488,6 @@ function computeNormalizedPivotResult(
   });
 }
 
-function compilePivotRecordFilters(
-  filters: readonly PivotFilter[],
-  numericBackend: NumericBackend,
-  locale?: string,
-): readonly CompiledPivotFilter[] {
-  return filters.flatMap((filter): readonly CompiledPivotFilter[] => {
-    if (filter.kind === "label") {
-      return [{
-        kind: "label",
-        fieldId: filter.fieldId,
-        operator: filter.operator,
-        value: normalizePivotLabelText(filter.value, locale),
-      }];
-    }
-    if (filter.kind === "value" || filter.kind === "rank") return [];
-    return [{
-      kind: "items",
-      fieldId: filter.fieldId,
-      mode: filter.mode,
-      itemKeys: new Set(filter.items.map((item) => (
-        createPivotItemKey(item, numericBackend)
-      ))),
-    }];
-  });
-}
-
-function recordMatchesFilters(
-  record: PivotRecord,
-  filters: readonly CompiledPivotFilter[],
-  numericBackend: NumericBackend,
-  fieldById: ReadonlyMap<PivotFieldId, PivotSourceField>,
-  locale?: string,
-): boolean {
-  return filters.every((filter) => {
-    const value = readRecordValue(record, filter.fieldId);
-    if (filter.kind === "label") {
-      return matchesPivotLabelFilter(
-        createPivotLabelText(
-          getPivotGroupedMemberDisplayValue(
-            fieldById.get(filter.fieldId),
-            value,
-          ),
-          numericBackend,
-        ),
-        filter.operator,
-        filter.value,
-        locale,
-      );
-    }
-    const itemKey = createPivotItemKey(
-      value,
-      numericBackend,
-    );
-    const matches = filter.itemKeys.has(itemKey);
-    return filter.mode === "include" ? matches : !matches;
-  });
-}
-
-function matchesPivotLabelFilter(
-  label: string,
-  operator: PivotLabelFilterOperator,
-  value: string,
-  locale?: string,
-): boolean {
-  const normalizedLabel = normalizePivotLabelText(label, locale);
-  switch (operator) {
-    case "equals":
-      return normalizedLabel === value;
-    case "notEquals":
-      return normalizedLabel !== value;
-    case "beginsWith":
-      return normalizedLabel.startsWith(value);
-    case "endsWith":
-      return normalizedLabel.endsWith(value);
-    case "contains":
-      return normalizedLabel.includes(value);
-    case "doesNotContain":
-      return !normalizedLabel.includes(value);
-  }
-}
-
-function normalizePivotLabelText(value: string, locale?: string): string {
-  return locale ? value.toLocaleLowerCase(locale) : value.toLocaleLowerCase();
-}
-
-function createPivotLabelText(
-  value: CellValue,
-  numericBackend: NumericBackend,
-): string {
-  if (value === null) return "";
-  if (isNumericValue(value)) {
-    return String(numericBackend.toApproxNumber(value));
-  }
-  if (typeof value === "boolean") return value ? "TRUE" : "FALSE";
-  if (typeof value === "string") return value;
-  return value.toString();
-}
-
 function createAxisTreeBuilder(): PivotAxisTreeBuilder {
   return {
     roots: [],
@@ -756,16 +645,6 @@ function pivotMemberMatchesOwnRecordFilters(
     );
     return filter.mode === "include" ? matches : !matches;
   });
-}
-
-function createPivotItemKey(value: CellValue, numericBackend: NumericBackend): string {
-  if (value === null) return "blank";
-  if (isNumericValue(value)) {
-    return `number:${numericBackend.toCanonicalString(value)}`;
-  }
-  if (typeof value === "string") return `string:${value.length}:${value}`;
-  if (typeof value === "boolean") return `boolean:${value ? "true" : "false"}`;
-  return `error:${value.type}`;
 }
 
 function createSiblingKey(fieldId: PivotFieldId, itemKey: string): string {

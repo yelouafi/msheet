@@ -1010,6 +1010,15 @@ Implemented in Slice 5B on 2026-07-31:
 - Preserved normal range semantics for reference drags: a click inserts the semantic scalar expression, while extending that active reference replaces it with the selected A1 range.
 - Added focused session and interaction coverage for detail values, grand totals, evaluation, localization, cross-sheet formulas, fallbacks, and pointer routing, plus a repeatable Bun.WebView journey that enters a formula and clicks a rendered PivotTable value on the canvas.
 
+Implemented in Slice 5C on 2026-07-31:
+
+- Added workbook-owned drill-through lineage for generated PivotTable value cells. Every successfully published result now retains a cloned runtime snapshot of the resolved local-source fields, records, and worksheet row identities that actually fed that result.
+- Resolved contributing records from semantic member coordinates after date, numeric, and manual grouping, while applying item and label filters directly and constraining totals to the final visible leaf set produced by value and rank filters.
+- Kept manual-refresh behavior deterministic: edits to live source cells do not change Show Details until the PivotTable is refreshed, and a lineage count mismatch fails closed instead of publishing an incorrect row set.
+- Added a session command and read model that writes the original source headers and typed values to a new ordinary worksheet in one document-history transaction, activates the sheet, and supports undo/redo.
+- Exposed **Show Details** only for non-empty generated value cells in the cell context menu, with English and French presentation strings and no PivotTable semantics derived by React.
+- Added workbook, session, DOM, and repeatable Bun.WebView coverage for detail and grand-total rows, value-filtered totals, source snapshot refresh behavior, menu availability, typed worksheet output, and history.
+
 Deliverables:
 
 - Implement `GETPIVOTDATA` over PivotTable identity and semantic coordinates.
