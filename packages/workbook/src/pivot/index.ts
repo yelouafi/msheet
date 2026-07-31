@@ -49,6 +49,7 @@ export {
   type ResolvePivotDataQueryOptions,
 } from "./data-query";
 export {
+  canResolvePivotDrillThrough,
   resolvePivotDrillThrough,
   type PivotDrillThroughError,
   type PivotDrillThroughErrorCode,

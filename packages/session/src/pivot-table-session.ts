@@ -578,7 +578,6 @@ export interface SpreadsheetPivotTableShowDetailsReadModel {
     SpreadsheetPivotTableCommand,
     { kind: "showPivotTableDetails" }
   >;
-  recordCount: number;
 }
 
 export interface SpreadsheetPivotTableSelectionReadModel {
@@ -1998,12 +1997,12 @@ export class PivotTableSessionFacet implements SpreadsheetPivotTableSessionApi {
     if (state.editingCell) return null;
     const match = this.getActiveGeneratedCell();
     if (!match) return null;
-    const details = this.context.engine.getPivotTableDetailsAtCell(
+    const canShowDetails = this.context.engine.canShowPivotTableDetailsAtCell(
       state.activeSheetId,
       state.selection.activeCell.row,
       state.selection.activeCell.col,
     );
-    if (!details.ok || details.pivotTableId !== match.pivotTableId) return null;
+    if (!canShowDetails) return null;
     return {
       command: {
         kind: "showPivotTableDetails",
@@ -2012,7 +2011,6 @@ export class PivotTableSessionFacet implements SpreadsheetPivotTableSessionApi {
         row: state.selection.activeCell.row,
         col: state.selection.activeCell.col,
       },
-      recordCount: details.records.length,
     };
   }
 

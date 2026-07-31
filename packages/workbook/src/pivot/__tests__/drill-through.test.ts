@@ -95,6 +95,11 @@ describe("PivotTable Show Details lineage", () => {
       detailCell.row,
       detailCell.col,
     );
+    expect(fixture.engine.canShowPivotTableDetailsAtCell(
+      fixture.sheetId,
+      detailCell.row,
+      detailCell.col,
+    )).toBe(true);
     expect(detail).toMatchObject({
       ok: true,
       fields: [
@@ -109,6 +114,11 @@ describe("PivotTable Show Details lineage", () => {
       .toEqual(["North", "Apples", 10]);
 
     const totalCell = cellPosition(fixture, (cell) => cell.role === "grandTotal");
+    expect(fixture.engine.canShowPivotTableDetailsAtCell(
+      fixture.sheetId,
+      totalCell.row,
+      totalCell.col,
+    )).toBe(true);
     const total = fixture.engine.getPivotTableDetailsAtCell(
       fixture.sheetId,
       totalCell.row,
@@ -206,6 +216,11 @@ describe("PivotTable Show Details lineage", () => {
       header.row,
       header.col,
     )).toMatchObject({ ok: false, error: { code: "notValueCell" } });
+    expect(fixture.engine.canShowPivotTableDetailsAtCell(
+      fixture.sheetId,
+      header.row,
+      header.col,
+    )).toBe(false);
   });
 
   it("returns original rows from table-backed local sources", () => {

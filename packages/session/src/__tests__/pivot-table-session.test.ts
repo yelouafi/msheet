@@ -489,7 +489,9 @@ describe("PivotTableSessionFacet", () => {
 
     const pivotSheetId = created.pivotTable.sheetId;
     session.selection.setRange({ row: 3, col: 2 }, { row: 3, col: 2 });
-    expect(session.pivotTables.getShowDetailsReadModel()).toEqual({
+    const materializeDetails = vi.spyOn(engine, "getPivotTableDetailsAtCell");
+    const readModel = session.pivotTables.getShowDetailsReadModel();
+    expect(readModel).toEqual({
       command: {
         kind: "showPivotTableDetails",
         pivotTableId: created.pivotTable.id,
@@ -497,12 +499,13 @@ describe("PivotTableSessionFacet", () => {
         row: 3,
         col: 2,
       },
-      recordCount: 2,
     });
+    expect(materializeDetails).not.toHaveBeenCalled();
 
     const shown = session.pivotTables.dispatchCommand(
-      session.pivotTables.getShowDetailsReadModel()!.command,
+      readModel!.command,
     );
+    expect(materializeDetails).toHaveBeenCalledTimes(1);
     expect(shown).toMatchObject({
       ok: true,
       changed: true,

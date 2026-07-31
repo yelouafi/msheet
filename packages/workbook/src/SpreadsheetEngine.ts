@@ -2852,6 +2852,14 @@ export class SpreadsheetEngine {
     return this.pivotOrchestrator.getDetailsAtCell(sheetId, row, col);
   }
 
+  canShowPivotTableDetailsAtCell(
+    sheetId: string,
+    row: number,
+    col: number,
+  ): boolean {
+    return this.pivotOrchestrator.canShowDetailsAtCell(sheetId, row, col);
+  }
+
   getPivotGeneratedCell(
     sheetId: string,
     row: number,

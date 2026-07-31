@@ -21,6 +21,7 @@ import {
   clonePivotSources,
   clonePivotTabularLayoutCell,
   clonePivotTableResultState,
+  canResolvePivotDrillThrough,
   createPivotTableResultWindow,
   cloneSpreadsheetPivotTable,
   cloneSpreadsheetPivotTables,
@@ -1796,6 +1797,21 @@ export class PivotTableOrchestrator {
         locale: this.host.getLocale(),
         numericBackend: this.host.numericBackend,
       },
+    );
+  }
+
+  canShowDetailsAtCell(
+    sheetId: string,
+    row: number,
+    col: number,
+  ): boolean {
+    const match = this.findGeneratedCell(sheetId, row, col);
+    if (!match || !this.document.pivotTables[match.pivotTableId]) return false;
+    return canResolvePivotDrillThrough(
+      this.resultStates.get(match.pivotTableId),
+      this.sourceSnapshots.get(match.pivotTableId),
+      match.cell,
+      this.host.numericBackend,
     );
   }
 

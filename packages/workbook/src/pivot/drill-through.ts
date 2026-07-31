@@ -68,6 +68,31 @@ export interface ResolvePivotDrillThroughOptions {
 }
 
 /**
+ * Checks whether a published PivotTable value can be drilled through without
+ * preparing the source records or materializing the detail extract.
+ */
+export function canResolvePivotDrillThrough(
+  state: PivotTableResultState | undefined,
+  sourceSnapshot: PivotTableSourceSnapshot | undefined,
+  layoutCell: PivotTabularLayoutCell,
+  numericBackend: NumericBackend,
+): boolean {
+  if (!state?.result || !sourceSnapshot || !layoutCell.coordinates) {
+    return false;
+  }
+  const resultCell = findSemanticResultCell(
+    state.result.cells,
+    state.result.groupCells,
+    layoutCell.coordinates,
+    numericBackend,
+  );
+  return resultCell !== undefined
+    && resultCell.sourceRecordCount > 0
+    && layoutCell.value !== null
+    && !isError(layoutCell.value);
+}
+
+/**
  * Resolves the source rows represented by one published PivotTable value.
  * The runtime source snapshot is deliberately used instead of live cells so a
  * manual-refresh PivotTable and its drill-through result cannot disagree.
@@ -277,9 +302,10 @@ function findSemanticResultCell(
   coordinates: PivotSemanticCoordinates,
   numericBackend: NumericBackend,
 ): PivotResultCell | undefined {
-  return [...cells, ...groupCells].find((cell) => (
+  const matchesCoordinates = (cell: PivotResultCell): boolean => (
     haveSameCoordinates(cell.coordinates, coordinates, numericBackend)
-  ));
+  );
+  return cells.find(matchesCoordinates) ?? groupCells.find(matchesCoordinates);
 }
 
 function haveSameCoordinates(
