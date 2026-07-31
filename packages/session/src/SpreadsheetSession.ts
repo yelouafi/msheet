@@ -104,6 +104,7 @@ export interface SessionState {
   formulaRefLength: number;
   undoStack: HistoryEntry[];
   redoStack: HistoryEntry[];
+  historyPublicationVersion: number;
   clipboard: SpreadsheetClipboard | null;
   clipboardMode: "copy" | "cut" | null;
   clipboardOverlayVisible: boolean;
@@ -185,6 +186,7 @@ export class SpreadsheetSession {
       formulaRefLength: 0,
       undoStack: [],
       redoStack: [],
+      historyPublicationVersion: 0,
       clipboard: null,
       clipboardMode: null,
       clipboardOverlayVisible: false,
@@ -491,6 +493,7 @@ export class SpreadsheetSession {
     return {
       undoStack: this.state.undoStack,
       redoStack: this.state.redoStack,
+      historyPublicationVersion: this.state.historyPublicationVersion,
     };
   }
 
@@ -742,6 +745,7 @@ function shallowEqualSessionState(a: SessionState, b: SessionState): boolean {
     a.formulaRefLength === b.formulaRefLength &&
     a.undoStack === b.undoStack &&
     a.redoStack === b.redoStack &&
+    a.historyPublicationVersion === b.historyPublicationVersion &&
     a.clipboard === b.clipboard &&
     a.clipboardMode === b.clipboardMode &&
     a.clipboardOverlayVisible === b.clipboardOverlayVisible &&

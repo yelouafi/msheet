@@ -1778,7 +1778,7 @@ describe("PivotTableSessionFacet", () => {
     ).toHaveLength(2);
   });
 
-  it("publishes concurrent PivotTable commands as separate undo entries", async () => {
+  it("publishes concurrent PivotTable commands separately at history capacity", async () => {
     const deferred = createDeferredPivotExecutor();
     ({ engine, session } = createHarness(30, 14, deferred.executor));
     sourceSheetId = session.getState().activeSheetId;
@@ -1796,7 +1796,15 @@ describe("PivotTableSessionFacet", () => {
     expect(second.ok).toBe(true);
     if (!second.ok) return;
 
-    const historyLength = session.getState().undoStack.length;
+    for (let index = 0; index < 50; index += 1) {
+      expect(session.pivotTables.dispatchCommand({
+        kind: "setPivotTableGrandTotalMode",
+        pivotTableId: created.pivotTable.id,
+        mode: index % 2 === 0 ? "off" : "rowsOnly",
+      })).toMatchObject({ ok: true, changed: true });
+    }
+    expect(session.getState().undoStack).toHaveLength(50);
+
     const firstResult = session.pivotTables.dispatchCommandAsync({
       kind: "setPivotTableGrandTotalMode",
       pivotTableId: created.pivotTable.id,
@@ -1823,7 +1831,7 @@ describe("PivotTableSessionFacet", () => {
       ok: true,
       changed: true,
     });
-    expect(session.getState().undoStack).toHaveLength(historyLength + 2);
+    expect(session.getState().undoStack).toHaveLength(50);
 
     session.undo();
     expect(
@@ -1836,7 +1844,7 @@ describe("PivotTableSessionFacet", () => {
     session.undo();
     expect(
       engine.getPivotTable(created.pivotTable.id)?.definition.grandTotalMode,
-    ).toBe("rowsAndColumns");
+    ).toBe("rowsOnly");
   });
 
   it("cancels an in-flight field computation without publishing or recording it", async () => {

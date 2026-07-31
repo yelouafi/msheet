@@ -10,6 +10,8 @@ export interface HistoryEntry {
 export interface HistoryState {
   undoStack: HistoryEntry[];
   redoStack: HistoryEntry[];
+  /** Monotonic count of newly published undo entries. */
+  historyPublicationVersion: number;
 }
 
 /**
@@ -48,11 +50,17 @@ export function withHistoryResult<T>(
 
   const after = getSnapshot();
 
+  const currentHistory = getHistory();
   const entry: HistoryEntry = { before, after };
-  const undoStack = [...getHistory().undoStack, entry];
+  const undoStack = [...currentHistory.undoStack, entry];
   if (undoStack.length > MAX_HISTORY_STACK) undoStack.shift();
 
-  setHistory({ undoStack, redoStack: [] });
+  setHistory({
+    undoStack,
+    redoStack: [],
+    historyPublicationVersion:
+      currentHistory.historyPublicationVersion + 1,
+  });
   return result;
 }
 
@@ -72,25 +80,30 @@ export async function withHistoryResultAsync<T>(
   shouldRecord: (result: T) => boolean = (result) => Boolean(result),
 ): Promise<T> {
   const before = getSnapshot();
-  const undoStackAtStart = getHistory().undoStack;
+  const historyPublicationVersionAtStart =
+    getHistory().historyPublicationVersion;
   const result = await action();
   if (!shouldRecord(result)) return result;
 
   const after = getSnapshot();
-  const currentUndoStack = getHistory().undoStack;
+  const currentHistory = getHistory();
+  const currentUndoStack = currentHistory.undoStack;
   const historyAdvancedWhileInFlight =
-    currentUndoStack.length > undoStackAtStart.length
-    && undoStackAtStart.every((entry, index) => (
-      currentUndoStack[index] === entry
-    ));
+    currentHistory.historyPublicationVersion
+      !== historyPublicationVersionAtStart;
   const rebasedBefore = historyAdvancedWhileInFlight
-    ? currentUndoStack[currentUndoStack.length - 1]!.after
+    ? currentUndoStack[currentUndoStack.length - 1]?.after ?? before
     : before;
   const entry: HistoryEntry = { before: rebasedBefore, after };
   const undoStack = [...currentUndoStack, entry];
   if (undoStack.length > MAX_HISTORY_STACK) undoStack.shift();
 
-  setHistory({ undoStack, redoStack: [] });
+  setHistory({
+    undoStack,
+    redoStack: [],
+    historyPublicationVersion:
+      currentHistory.historyPublicationVersion + 1,
+  });
   return result;
 }
 
