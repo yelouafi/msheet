@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { SpreadsheetDocumentState } from "../../document-state";
 import { createPivotRangeSource } from "../source";
+import { normalizePivotDefinition } from "../definition";
 import {
   getDirtyAutomaticPivotRefreshSourceIds,
   getRefreshOrderedPivotTables,
@@ -23,12 +24,12 @@ function pivotTable(
     sourceId,
     sheetId,
     anchor: { row, col },
-    definition: {
+    definition: normalizePivotDefinition({
       rowFieldIds: [],
       columnFieldIds: [],
       filters: [],
       measures: [],
-    },
+    }),
     resultRevision: 1,
   };
 }
@@ -119,6 +120,10 @@ describe("Pivot refresh planner", () => {
         sourceRevision: document.pivotSources[table.sourceId]!.revision,
         resultRevision: table.resultRevision,
         sourceFields: null,
+        result: null,
+        semanticIndex: null,
+        layout: null,
+        region: null,
       }]),
     );
     const unchanged = preparePivotRefreshSourcePlan({
