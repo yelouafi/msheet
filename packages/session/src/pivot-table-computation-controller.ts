@@ -3,6 +3,11 @@ import type {
   PivotTableRefreshTask,
 } from "@msheet/workbook";
 
+interface PivotTableComputationTask {
+  cancel(): void;
+  result: Promise<unknown>;
+}
+
 /**
  * Session-owned lifecycle for host-scheduled PivotTable computations.
  *
@@ -11,7 +16,7 @@ import type {
  * independently.
  */
 export class PivotTableComputationController {
-  private readonly activeTasks = new Map<string, PivotTableRefreshTask>();
+  private readonly activeTasks = new Map<string, PivotTableComputationTask>();
   private readonly tails = new Map<string, Promise<void>>();
 
   constructor(private readonly notify: () => void) {}
@@ -46,6 +51,29 @@ export class PivotTableComputationController {
     }
   }
 
+  async runAll<T>(
+    pivotTableIds: Iterable<string>,
+    createTask: () => { cancel(): void; result: Promise<T> },
+  ): Promise<T> {
+    const ids = [...new Set(pivotTableIds)];
+    const task = createTask();
+    for (const pivotTableId of ids) {
+      this.activeTasks.set(pivotTableId, task);
+    }
+    this.notify();
+    try {
+      return await task.result;
+    } finally {
+      let changed = false;
+      for (const pivotTableId of ids) {
+        if (this.activeTasks.get(pivotTableId) !== task) continue;
+        this.activeTasks.delete(pivotTableId);
+        changed = true;
+      }
+      if (changed) this.notify();
+    }
+  }
+
   enqueue<T>(
     pivotTableId: string,
     operation: () => Promise<T>,
@@ -65,6 +93,42 @@ export class PivotTableComputationController {
         this.tails.delete(pivotTableId);
         this.notify();
       }
+    });
+    return result;
+  }
+
+  enqueueAll<T>(
+    pivotTableIds: Iterable<string>,
+    operation: () => Promise<T>,
+  ): Promise<T> {
+    const ids = [...new Set(pivotTableIds)];
+    const previous = [...new Set(
+      ids.flatMap((pivotTableId) => {
+        const tail = this.tails.get(pivotTableId);
+        return tail ? [tail] : [];
+      }),
+    )];
+    const result = previous.length > 0
+      ? Promise.all(previous).then(operation)
+      : operation();
+    const tail = result.then(
+      () => undefined,
+      () => undefined,
+    );
+    for (const pivotTableId of ids) {
+      this.tails.set(pivotTableId, tail);
+    }
+    if (ids.some((pivotTableId) => !this.activeTasks.has(pivotTableId))) {
+      this.notify();
+    }
+    void tail.then(() => {
+      let changed = false;
+      for (const pivotTableId of ids) {
+        if (this.tails.get(pivotTableId) !== tail) continue;
+        this.tails.delete(pivotTableId);
+        changed = true;
+      }
+      if (changed) this.notify();
     });
     return result;
   }

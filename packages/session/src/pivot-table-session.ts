@@ -1273,6 +1273,13 @@ export class PivotTableSessionFacet implements SpreadsheetPivotTableSessionApi {
       return { ok: false, code: "invalidCommand" };
     }
 
+    if (command.kind === "refreshAllPivotTables") {
+      return this.computations.enqueueAll(
+        Object.keys(this.context.engine.getPivotTables()),
+        () => this.dispatchCommandAsyncNow(command),
+      );
+    }
+
     return this.computations.enqueue(
       command.pivotTableId,
       () => this.dispatchCommandAsyncNow(command),
@@ -1311,7 +1318,18 @@ export class PivotTableSessionFacet implements SpreadsheetPivotTableSessionApi {
     }
 
     if (command.kind === "refreshAllPivotTables") {
-      const refreshed = this.context.engine.refreshAllPivotTables();
+      const pivotTableIds = Object.keys(this.context.engine.getPivotTables());
+      const refreshed = await this.computations.runAll(
+        pivotTableIds,
+        () => this.context.engine.refreshAllPivotTablesAsync(),
+      );
+      if (!refreshed.ok && refreshed.error.code === "computationCanceled") {
+        return {
+          ok: true,
+          changed: false,
+          pivotTableId: pivotTable.id,
+        };
+      }
       return refreshed.ok
         ? {
             ok: true,

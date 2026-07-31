@@ -167,6 +167,7 @@ import {
   type PivotTableId,
   type PivotTableRefreshResult,
   type PivotTableRefreshAllResult,
+  type PivotTableRefreshAllTask,
   type PivotTableRefreshTask,
   type PivotTableResultState,
   type PivotTableResultWindow,
@@ -179,6 +180,7 @@ import { clonePivotCellValue } from "./pivot/value";
 import {
   PivotTableOrchestrator,
   type PivotGeneratedCellMatch,
+  type PivotSourceDirtiness,
 } from "./pivot/orchestrator";
 import { isPivotPlacementError } from "./pivot/placement";
 import type { NumericBackend } from "@msheet/core/numeric";
@@ -379,6 +381,13 @@ export type CellWriteResult =
 
 interface DocumentMutationOptions extends WriteCellsOptions {
   dirtyFormulaRoots?: Iterable<string>;
+  dirtyPivotSourceCells?: Iterable<string>;
+  dirtyPivotSourceRanges?: readonly {
+    sheetId: string;
+    range: CellRange;
+  }[];
+  dirtyPivotSourceTableIds?: Iterable<string>;
+  invalidateAllPivotSources?: boolean;
   refreshAutomaticPivotSources?: boolean;
 }
 
@@ -753,9 +762,7 @@ export class SpreadsheetEngine {
     if (filtersChanged) {
       this.doRecalc();
     }
-    if (options.refreshAutomaticPivotSources ?? true) {
-      this.pivotOrchestrator.refreshAutomaticSources();
-    }
+    const pivotSourceDirtiness = this.collectPivotSourceDirtiness(options);
     this.state = {
       ...this.state,
       sheets: { ...this.state.sheets },
@@ -769,6 +776,49 @@ export class SpreadsheetEngine {
     };
     this.notify();
     this.persistState();
+    if (
+      (options.refreshAutomaticPivotSources ?? true)
+      && pivotSourceDirtiness
+    ) {
+      void this.pivotOrchestrator.refreshAutomaticSourcesAsync(
+        pivotSourceDirtiness,
+        this.pivotComputationExecutor,
+      ).result;
+    }
+  }
+
+  private collectPivotSourceDirtiness(
+    options: DocumentMutationOptions,
+  ): PivotSourceDirtiness | null {
+    if (options.invalidateAllPivotSources) return { all: true };
+
+    const cellKeys = new Set(options.dirtyPivotSourceCells ?? []);
+    const pending = [...(options.dirtyFormulaRoots ?? [])];
+    if (pending.length > 0 && (options.recalc ?? true)) {
+      pending.push(...this.formulaRecalcPlan.volatileKeys);
+    }
+    const visitedFormulaKeys = new Set<string>();
+    for (let index = 0; index < pending.length; index += 1) {
+      const key = pending[index]!;
+      if (visitedFormulaKeys.has(key)) continue;
+      visitedFormulaKeys.add(key);
+      cellKeys.add(key);
+      for (const dependent of this.formulaRecalcPlan.dependents.get(key) ?? []) {
+        if (!visitedFormulaKeys.has(dependent)) pending.push(dependent);
+      }
+    }
+
+    const tableIds = new Set(options.dirtyPivotSourceTableIds ?? []);
+    const ranges = options.dirtyPivotSourceRanges?.map((dirtyRange) => ({
+      sheetId: dirtyRange.sheetId,
+      range: {
+        start: { ...dirtyRange.range.start },
+        end: { ...dirtyRange.range.end },
+      },
+    })) ?? [];
+    return cellKeys.size > 0 || tableIds.size > 0 || ranges.length > 0
+      ? { cellKeys, tableIds, ranges }
+      : null;
   }
 
   /**
@@ -952,7 +1002,11 @@ export class SpreadsheetEngine {
     if (rejection) return rejection;
 
     const dirtyFormulaRoots = new Set<string>();
-    const mutationOptions: DocumentMutationOptions = { ...options };
+    const dirtyPivotSourceCells = new Set<string>();
+    const mutationOptions: DocumentMutationOptions = {
+      ...options,
+      dirtyPivotSourceCells,
+    };
     if (options.formulaPlan !== "rebuild") {
       mutationOptions.dirtyFormulaRoots = dirtyFormulaRoots;
     }
@@ -967,6 +1021,7 @@ export class SpreadsheetEngine {
         if (!sheet) continue;
 
         const key = cellKey(write.row, write.col);
+        dirtyPivotSourceCells.add(`${write.sheetId}!${key}`);
         if (write.kind !== "format") {
           dirtyFormulaRoots.add(`${write.sheetId}!${key}`);
         }
@@ -1159,7 +1214,12 @@ export class SpreadsheetEngine {
         }
         sheet.cells[key].format = mergeCellFormats(sheet.cells[key].format, format);
       }
-    }, { recalc: false });
+    }, {
+      recalc: false,
+      dirtyPivotSourceCells: targets.map(
+        (target) => `${sheetId}!${cellKey(target.row, target.col)}`,
+      ),
+    });
     return { ok: true };
   }
 
@@ -1200,7 +1260,13 @@ export class SpreadsheetEngine {
         }
         sheet.cells[key].format = mergeCellFormats(sheet.cells[key].format, format);
       }
-    }, { recalc: false });
+    }, {
+      recalc: false,
+      dirtyPivotSourceCells: entries.map((patch) => {
+        const target = this.resolveSheetCoord(sheet, patch.coord);
+        return `${sheetId}!${cellKey(target.row, target.col)}`;
+      }),
+    });
     return { ok: true };
   }
 
@@ -1890,7 +1956,7 @@ export class SpreadsheetEngine {
           }),
       );
       this.rebuildFormulaPlan(document);
-    });
+    }, { invalidateAllPivotSources: true });
 
     return true;
   }
@@ -1944,7 +2010,7 @@ export class SpreadsheetEngine {
       }
 
       this.rebuildFormulaPlan(document);
-    });
+    }, { invalidateAllPivotSources: true });
 
     return true;
   }
@@ -1992,7 +2058,7 @@ export class SpreadsheetEngine {
 
     this.updateDocument((document) => {
       document.namedRanges[key] = normalized;
-    }, { formulaPlan: "rebuild" });
+    }, { formulaPlan: "rebuild", invalidateAllPivotSources: true });
 
     return true;
   }
@@ -2003,7 +2069,7 @@ export class SpreadsheetEngine {
 
     this.updateDocument((document) => {
       delete document.namedRanges[key];
-    }, { formulaPlan: "rebuild" });
+    }, { formulaPlan: "rebuild", invalidateAllPivotSources: true });
 
     return true;
   }
@@ -2048,7 +2114,11 @@ export class SpreadsheetEngine {
 
     this.updateDocument((document) => {
       document.tables[table.id] = table;
-    }, { formulaPlan: "rebuild", reapplyFilters: false });
+    }, {
+      formulaPlan: "rebuild",
+      reapplyFilters: false,
+      dirtyPivotSourceRanges: [{ sheetId: table.sheetId, range: table.range }],
+    });
 
     return this.cloneTable(table);
   }
@@ -2150,7 +2220,15 @@ export class SpreadsheetEngine {
       if (target.showTotals) {
         this.applyTableTotalRowCells(document, target);
       }
-    }, { formulaPlan: "rebuild", reapplyFilters: false });
+    }, {
+      formulaPlan: "rebuild",
+      reapplyFilters: false,
+      dirtyPivotSourceTableIds: [table.id],
+      dirtyPivotSourceRanges: [
+        { sheetId: table.sheetId, range: table.range },
+        { sheetId: table.sheetId, range },
+      ],
+    });
 
     return this.cloneTable(resizedTable);
   }
@@ -2221,7 +2299,15 @@ export class SpreadsheetEngine {
       if (target.showTotals) {
         this.applyTableTotalRowCells(document, target);
       }
-    }, { formulaPlan: "rebuild", reapplyFilters: false });
+    }, {
+      formulaPlan: "rebuild",
+      reapplyFilters: false,
+      dirtyPivotSourceTableIds: [table.id],
+      dirtyPivotSourceRanges: [
+        { sheetId: table.sheetId, range: table.range },
+        { sheetId: table.sheetId, range: nextTable.range },
+      ],
+    });
 
     return this.cloneTable(nextTable);
   }
@@ -2276,7 +2362,12 @@ export class SpreadsheetEngine {
       if (target.showTotals) {
         this.applyTableTotalRowCells(document, target);
       }
-    }, { recalc: !!table.showTotals, reapplyFilters: false });
+    }, {
+      recalc: !!table.showTotals,
+      reapplyFilters: false,
+      dirtyPivotSourceTableIds: [table.id],
+      dirtyPivotSourceRanges: [{ sheetId: table.sheetId, range: table.range }],
+    });
 
     return this.cloneTable(nextTable);
   }
@@ -2370,7 +2461,11 @@ export class SpreadsheetEngine {
       }
 
       this.rebuildFormulaPlan(document);
-    }, { formulaPlan: "preserve", reapplyFilters: false });
+    }, {
+      formulaPlan: "preserve",
+      reapplyFilters: false,
+      invalidateAllPivotSources: true,
+    });
 
     return true;
   }
@@ -2388,7 +2483,12 @@ export class SpreadsheetEngine {
           targetSheet.filteredRows = this.evaluateFilterRegionsForSheet(targetSheet, document.tables);
         }
       }
-    }, { formulaPlan: "rebuild", reapplyFilters: false });
+    }, {
+      formulaPlan: "rebuild",
+      reapplyFilters: false,
+      dirtyPivotSourceTableIds: [table.id],
+      dirtyPivotSourceRanges: [{ sheetId: table.sheetId, range: table.range }],
+    });
 
     return true;
   }
@@ -2531,7 +2631,7 @@ export class SpreadsheetEngine {
       if (!target || !targetSheet) return;
 
       this.applyTableRemoveDuplicatesRows(document, target, rowPlan.keepRows, normalizedBounds);
-    }, { formulaPlan: "rebuild" });
+    }, { formulaPlan: "rebuild", invalidateAllPivotSources: true });
 
     const updatedTable = this.getTable(table.id);
     return updatedTable
@@ -2683,8 +2783,18 @@ export class SpreadsheetEngine {
       refreshPolicy,
     );
     if (updated && refreshPolicy === "onSourceChange") {
-      this.pivotOrchestrator.refreshAutomaticSources();
-      return this.pivotOrchestrator.getSource(sourceId) ?? null;
+      const dirtiness: PivotSourceDirtiness = updated.kind === "range"
+        ? {
+            ranges: [{
+              sheetId: updated.sheetId,
+              range: updated.range,
+            }],
+          }
+        : { tableIds: new Set([updated.tableId]) };
+      void this.pivotOrchestrator.refreshAutomaticSourcesAsync(
+        dirtiness,
+        this.pivotComputationExecutor,
+      ).result;
     }
     return updated;
   }
@@ -2768,6 +2878,12 @@ export class SpreadsheetEngine {
 
   refreshAllPivotTables(): PivotTableRefreshAllResult {
     return this.pivotOrchestrator.refreshAll();
+  }
+
+  refreshAllPivotTablesAsync(): PivotTableRefreshAllTask {
+    return this.pivotOrchestrator.refreshAllAsync(
+      this.pivotComputationExecutor,
+    );
   }
 
   refreshPivotTableAsync(
@@ -3928,7 +4044,7 @@ export class SpreadsheetEngine {
         }
       }
       this.rebuildFormulaPlan(document);
-    }, { formulaPlan: "preserve" });
+    }, { formulaPlan: "preserve", invalidateAllPivotSources: true });
 
     return true;
   }
@@ -4022,7 +4138,7 @@ export class SpreadsheetEngine {
         }
       }
       this.rebuildFormulaPlan(document);
-    }, { formulaPlan: "preserve" });
+    }, { formulaPlan: "preserve", invalidateAllPivotSources: true });
 
     return true;
   }
@@ -6166,7 +6282,7 @@ export class SpreadsheetEngine {
     this.updateDocument((document) => {
       this.refreshDocumentFormulaRegistry(document);
       this.rebuildFormulaPlan(document);
-    }, { formulaPlan: "preserve" });
+    }, { formulaPlan: "preserve", invalidateAllPivotSources: true });
   }
 
   rememberCustomColor(color: string): void {
@@ -6236,7 +6352,7 @@ export class SpreadsheetEngine {
           );
         }
       }
-    }, { formulaPlan: "preserve" });
+    }, { formulaPlan: "preserve", invalidateAllPivotSources: true });
   }
 
   setDateOrderPreference(dateOrderPreference: DateOrderPreference): void {
@@ -6493,6 +6609,11 @@ export class SpreadsheetEngine {
       }
 
       this.rebuildFormulaPlan(document);
+    }, {
+      dirtyPivotSourceRanges: [{
+        sheetId,
+        range: boundsToCellRange(bounds),
+      }],
     });
   }
 

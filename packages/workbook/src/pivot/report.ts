@@ -116,6 +116,11 @@ export interface PivotTableRefreshTask {
   result: Promise<PivotTableRefreshResult>;
 }
 
+export interface PivotTableRefreshAllTask {
+  cancel(): void;
+  result: Promise<PivotTableRefreshAllResult>;
+}
+
 export interface PivotTableResultWindowQuery {
   ranges?: readonly CellRange[];
 }

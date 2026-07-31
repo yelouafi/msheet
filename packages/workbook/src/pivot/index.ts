@@ -117,6 +117,7 @@ export {
   type PivotTableDestination,
   type PivotTableRefreshResult,
   type PivotTableRefreshAllResult,
+  type PivotTableRefreshAllTask,
   type PivotTableRefreshTask,
   type PivotTableResultState,
   type PivotTableResultWindow,

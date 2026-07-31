@@ -6,7 +6,7 @@ import {
 import { ErrorType } from "@msheet/core/errors";
 import { buildDateSerial } from "@msheet/core/temporal";
 import type { CellValue } from "@msheet/core/types";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   createPivotRangeSource,
   createPivotTableSource,
@@ -322,7 +322,7 @@ describe("durable PivotTable lifecycle", () => {
     expect(engine.removePivotSource(sourceId)).toBe(true);
   });
 
-  it("refreshes all reports per shared source and automatically refreshes opted-in sources", () => {
+  it("refreshes all reports per shared source and automatically refreshes opted-in sources", async () => {
     const engine = createWorkbook();
     const sheetId = firstSheetId(engine);
     setSalesSource(engine, sheetId);
@@ -365,11 +365,17 @@ describe("durable PivotTable lifecycle", () => {
     engine.setCellInput(sheetId, 2, 1, "25");
     expect(grandTotal(engine.getPivotTableResultState(first.pivotTable.id))).toBe(35);
     expect(engine.setPivotSourceRefreshPolicy(sourceId, "onSourceChange"))
-      .toMatchObject({ refreshPolicy: "onSourceChange", revision: 3 });
+      .toMatchObject({ refreshPolicy: "onSourceChange", revision: 2 });
+    await vi.waitFor(() => {
+      expect(engine.getPivotSource(sourceId)?.revision).toBe(3);
+    });
     expect(grandTotal(engine.getPivotTableResultState(first.pivotTable.id))).toBe(40);
     expect(grandTotal(engine.getPivotTableResultState(second.pivotTable.id))).toBe(40);
 
     engine.setCellInput(sheetId, 1, 1, "17");
+    await vi.waitFor(() => {
+      expect(engine.getPivotSource(sourceId)?.revision).toBe(4);
+    });
     expect(engine.getPivotSource(sourceId)).toMatchObject({
       refreshPolicy: "onSourceChange",
       revision: 4,

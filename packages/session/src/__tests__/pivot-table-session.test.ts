@@ -2143,8 +2143,10 @@ describe("PivotTableSessionFacet", () => {
       .toBe("onSourceChange");
 
     engine.setCellInput(sourceSheetId, 1, 2, "25");
+    await vi.waitFor(() => {
+      expect(engine.getPivotSource(created.source.id)?.revision).toBe(2);
+    });
     expect(cellValue(engine, destinationSheetId, 1, 2)).toBe(25);
-    expect(engine.getPivotSource(created.source.id)?.revision).toBe(2);
 
     model = session.pivotTables.getFieldListReadModel()!;
     expect(model.refreshPolicy.policy).toBe("onSourceChange");
@@ -2166,6 +2168,37 @@ describe("PivotTableSessionFacet", () => {
     expect(cellValue(engine, destinationSheetId, 1, 2)).toBe(27);
     expect(engine.getPivotSource(created.source.id)?.revision).toBe(3);
     expect(session.getState().undoStack).toHaveLength(historyBeforeRefreshAll);
+  });
+
+  it("routes Refresh All through the async batch executor", async () => {
+    const deferred = createDeferredPivotExecutor();
+    ({ engine, session } = createHarness(20, 10, deferred.executor));
+    sourceSheetId = session.getState().activeSheetId;
+    setSalesSource(engine, sourceSheetId);
+    session.selection.setRange({ row: 0, col: 0 }, { row: 2, col: 2 });
+    const created = session.pivotTables.createFromSelection();
+    if (!created.ok) throw new Error("Expected PivotTable creation");
+    const beforeRevision = created.pivotTable.resultRevision;
+
+    engine.setCellInput(sourceSheetId, 1, 2, "25");
+    const command = session.pivotTables.getFieldListReadModel()!
+      .refreshAllCommand;
+    const pending = session.pivotTables.dispatchCommandAsync(command);
+
+    expect(deferred.executions).toHaveLength(0);
+    expect(engine.getPivotTable(created.pivotTable.id)?.resultRevision)
+      .toBe(beforeRevision);
+    await vi.waitFor(() => expect(deferred.executions).toHaveLength(1));
+    const execution = deferred.executions[0]!;
+    execution.resolve(computePivotOutput(execution.input));
+
+    await expect(pending).resolves.toEqual({
+      ok: true,
+      changed: true,
+      pivotTableId: created.pivotTable.id,
+    });
+    expect(engine.getPivotTable(created.pivotTable.id)?.resultRevision)
+      .toBe(beforeRevision + 1);
   });
 
   it("commits worker-backed field commands as one atomic history entry", async () => {

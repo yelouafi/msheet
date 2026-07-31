@@ -5,7 +5,7 @@ import {
 } from "@msheet/core/errors";
 import { numberBackend } from "@msheet/core/numeric";
 import { buildDateSerial } from "@msheet/core/temporal";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   computePivotOutput,
   createPivotComputationTransportRequest,
@@ -117,6 +117,121 @@ function createPivotFixture(executor: PivotComputationExecutor): {
 }
 
 describe("asynchronous PivotTable computation", () => {
+  it("refreshes a batch through the executor and publishes it atomically", async () => {
+    const deferred = createDeferredExecutor();
+    const fixture = createPivotFixture(deferred.executor);
+    const first = fixture.engine.getPivotTable(fixture.pivotTableId)!;
+    const second = fixture.engine.createPivotTable({
+      sourceId: first.sourceId,
+      sheetId: fixture.sheetId,
+      anchor: { row: 8, col: 5 },
+      definition: first.definition,
+    });
+    if (!second.ok) throw new Error("Expected second PivotTable fixture.");
+
+    fixture.engine.setCellInput(fixture.sheetId, 1, 1, "25");
+    const sourceRevision = fixture.engine.getPivotSource(first.sourceId)!.revision;
+    const firstResultRevision = first.resultRevision;
+    const secondResultRevision = second.pivotTable.resultRevision;
+    const task = fixture.engine.refreshAllPivotTablesAsync();
+
+    expect(deferred.executions).toHaveLength(0);
+    await vi.waitFor(() => expect(deferred.executions).toHaveLength(2));
+    expect(fixture.engine.getPivotSource(first.sourceId)?.revision)
+      .toBe(sourceRevision);
+
+    deferred.executions[0]!.resolve(
+      computePivotOutput(deferred.executions[0]!.input),
+    );
+    await Promise.resolve();
+    expect(fixture.engine.getPivotTable(first.id)?.resultRevision)
+      .toBe(firstResultRevision);
+    expect(fixture.engine.getPivotTable(second.pivotTable.id)?.resultRevision)
+      .toBe(secondResultRevision);
+
+    deferred.executions[1]!.resolve(
+      computePivotOutput(deferred.executions[1]!.input),
+    );
+    await expect(task.result).resolves.toMatchObject({
+      ok: true,
+      sources: [{ id: first.sourceId, revision: sourceRevision + 1 }],
+      pivotTables: [
+        { id: first.id, resultRevision: firstResultRevision + 1 },
+        {
+          id: second.pivotTable.id,
+          resultRevision: secondResultRevision + 1,
+        },
+      ],
+    });
+  });
+
+  it("skips unrelated automatic-source checks and defers affected refreshes", async () => {
+    const deferred = createDeferredExecutor();
+    const fixture = createPivotFixture(deferred.executor);
+    const pivotTable = fixture.engine.getPivotTable(fixture.pivotTableId)!;
+
+    fixture.engine.setPivotSourceRefreshPolicy(
+      pivotTable.sourceId,
+      "onSourceChange",
+    );
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(deferred.executions).toHaveLength(0);
+    const resolveSource = vi.spyOn(fixture.engine, "resolvePivotSource");
+
+    fixture.engine.setCellInput(fixture.sheetId, 20, 10, "unrelated");
+    expect(deferred.executions).toHaveLength(0);
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(deferred.executions).toHaveLength(0);
+    expect(resolveSource).not.toHaveBeenCalled();
+
+    const previousRevision = pivotTable.resultRevision;
+    fixture.engine.setCellInput(fixture.sheetId, 1, 1, "25");
+    expect(deferred.executions).toHaveLength(0);
+    expect(fixture.engine.getPivotTable(pivotTable.id)?.resultRevision)
+      .toBe(previousRevision);
+    await vi.waitFor(() => expect(deferred.executions).toHaveLength(1));
+    expect(resolveSource).toHaveBeenCalledTimes(1);
+    const execution = deferred.executions[0]!;
+    execution.resolve(computePivotOutput(execution.input));
+    await vi.waitFor(() => {
+      expect(fixture.engine.getPivotTable(pivotTable.id)?.resultRevision)
+        .toBe(previousRevision + 1);
+    });
+  });
+
+  it("invalidates an automatic source through formula dependencies", async () => {
+    const deferred = createDeferredExecutor();
+    const fixture = createPivotFixture(deferred.executor);
+    const pivotTable = fixture.engine.getPivotTable(fixture.pivotTableId)!;
+    fixture.engine.setCellInput(fixture.sheetId, 0, 3, "20");
+    fixture.engine.setCellInput(fixture.sheetId, 1, 1, "=D1");
+    expect(fixture.engine.refreshAllPivotTables()).toMatchObject({ ok: true });
+    fixture.engine.setPivotSourceRefreshPolicy(
+      pivotTable.sourceId,
+      "onSourceChange",
+    );
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(deferred.executions).toHaveLength(0);
+
+    fixture.engine.writeCells([{
+      kind: "input",
+      sheetId: fixture.sheetId,
+      row: 0,
+      col: 3,
+      input: "25",
+    }]);
+    await vi.waitFor(() => expect(deferred.executions).toHaveLength(1));
+    const execution = deferred.executions[0]!;
+    execution.resolve(computePivotOutput(execution.input));
+    await vi.waitFor(() => {
+      expect(fixture.engine.getPivotTable(pivotTable.id)?.resultRevision)
+        .toBe(pivotTable.resultRevision + 2);
+    });
+  });
+
   it("starts the executor before date grouping materialization", async () => {
     const deferred = createDeferredExecutor();
     const engine = new SpreadsheetEngine({
