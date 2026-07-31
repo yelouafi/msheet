@@ -165,6 +165,66 @@ describe("asynchronous PivotTable computation", () => {
     });
   });
 
+  it("attributes a batch worker rejection to its PivotTable", async () => {
+    const deferred = createDeferredExecutor();
+    const fixture = createPivotFixture(deferred.executor);
+    const first = fixture.engine.getPivotTable(fixture.pivotTableId)!;
+    const secondSourceId = "async-source-2";
+    fixture.engine.addPivotSource(createPivotRangeSource({
+      id: secondSourceId,
+      sheetId: fixture.sheetId,
+      range: {
+        start: { row: 0, col: 0 },
+        end: { row: 2, col: 1 },
+      },
+    }));
+    const second = fixture.engine.createPivotTable({
+      sourceId: secondSourceId,
+      sheetId: fixture.sheetId,
+      anchor: { row: 8, col: 5 },
+      definition: {
+        rowFieldIds: [`${secondSourceId}:field:1`],
+        columnFieldIds: [],
+        filters: [],
+        measures: [{
+          id: "sales-sum-2",
+          sourceFieldId: `${secondSourceId}:field:2`,
+          caption: "Sum of Sales",
+          summarizeBy: "sum",
+        }],
+      },
+    });
+    if (!second.ok) throw new Error("Expected second PivotTable fixture.");
+
+    const task = fixture.engine.refreshAllPivotTablesAsync();
+    await vi.waitFor(() => expect(deferred.executions).toHaveLength(2));
+    expect(deferred.executions[1]!.input.fields[0]?.id)
+      .toBe(`${secondSourceId}:field:1`);
+
+    deferred.executions[1]!.reject(new Error("Second worker failed."));
+
+    await expect(task.result).resolves.toMatchObject({
+      ok: false,
+      error: {
+        code: "computation",
+        message: "Second worker failed.",
+        pivotTableId: second.pivotTable.id,
+        sourceId: secondSourceId,
+      },
+    });
+    expect(deferred.executions[0]!.canceled).toBe(true);
+    expect(
+      fixture.engine.getPivotTableResultState(first.id)?.lastRefreshError,
+    ).toBeUndefined();
+    expect(
+      fixture.engine.getPivotTableResultState(second.pivotTable.id)
+        ?.lastRefreshError,
+    ).toMatchObject({
+      pivotTableId: second.pivotTable.id,
+      sourceId: secondSourceId,
+    });
+  });
+
   it("skips unrelated automatic-source checks and defers affected refreshes", async () => {
     const deferred = createDeferredExecutor();
     const fixture = createPivotFixture(deferred.executor);

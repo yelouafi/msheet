@@ -136,6 +136,13 @@ interface PreparedPivotRefreshBatch {
   resolvedSources: Map<PivotSourceId, ResolvedPivotSource>;
 }
 
+class PivotRefreshExecutionRejection {
+  constructor(
+    readonly cause: unknown,
+    readonly computation: PreparedPivotRefreshComputation,
+  ) {}
+}
+
 export class PivotTableOrchestrator {
   private counter = 0;
   private resultStates = new Map<PivotTableId, PivotTableResultState>();
@@ -512,18 +519,29 @@ export class PivotTableOrchestrator {
     }
 
     let canceled = false;
-    const result = Promise.all(executions.map((execution) => execution.result))
+    const result = Promise.all(executions.map((execution, index) => (
+      execution.result.catch((error): never => {
+        throw new PivotRefreshExecutionRejection(
+          error,
+          batch.computations[index]!,
+        );
+      })
+    )))
       .then((outputs): PivotTableRefreshAllResult => {
         if (canceled) return this.createCanceledRefreshAllResult();
         return this.completeRefreshSourcesComputation(batch, outputs);
       })
       .catch((error): PivotTableRefreshAllResult => {
-        if (canceled || error instanceof PivotComputationCanceledError) {
+        const rejection = error instanceof PivotRefreshExecutionRejection
+          ? error
+          : null;
+        const cause = rejection?.cause ?? error;
+        if (canceled || cause instanceof PivotComputationCanceledError) {
           return this.createCanceledRefreshAllResult();
         }
         for (const execution of executions) execution.cancel();
-        const computation = batch.computations[0];
-        const refreshError = this.createExecutionRefreshError(error, {
+        const computation = rejection?.computation ?? batch.computations[0];
+        const refreshError = this.createExecutionRefreshError(cause, {
           pivotTableId: computation?.pivotTable.id,
           sourceId: computation?.pivotTable.sourceId,
         });
