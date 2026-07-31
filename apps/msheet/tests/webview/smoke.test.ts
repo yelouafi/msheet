@@ -2891,6 +2891,44 @@ test("adds the same source field as independent PivotTable value measures", asyn
       ))`,
       "true",
     );
+    await waitForExpression(
+      view,
+      `document.activeElement?.getAttribute('data-testid') ?? ''`,
+      "pivot-table-measure-caption-input",
+    );
+    await view.evaluate(`(() => {
+      const save = document.querySelector(
+        '[data-testid="pivot-table-measure-caption-submit"]',
+      );
+      if (!(save instanceof HTMLButtonElement)) {
+        throw new Error('Missing Value Field Settings save button');
+      }
+      save.focus();
+    })()`);
+    await pressKey(view, "Tab");
+    await waitForExpression(
+      view,
+      `document.activeElement?.getAttribute('data-testid') ?? ''`,
+      "pivot-table-measure-caption-input",
+    );
+    await view.evaluate(`(() => {
+      const target = document.activeElement;
+      if (!(target instanceof HTMLElement)) {
+        throw new Error('Missing active Value Field Settings control');
+      }
+      target.dispatchEvent(new KeyboardEvent('keydown', {
+        key: 'Tab',
+        code: 'Tab',
+        shiftKey: true,
+        bubbles: true,
+        cancelable: true,
+      }));
+    })()`);
+    await waitForExpression(
+      view,
+      `document.activeElement?.getAttribute('data-testid') ?? ''`,
+      "pivot-table-measure-caption-submit",
+    );
     await setTextInputByTestId(
       view,
       "pivot-table-measure-caption-input",

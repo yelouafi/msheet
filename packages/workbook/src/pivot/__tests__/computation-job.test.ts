@@ -91,7 +91,12 @@ describe("PivotTable computation jobs", () => {
       { dateGrouping: { level: "year" } },
       { dateGrouping: { level: "month" } },
     ]);
-    expect(output.sourceMembers).toHaveLength(2);
+    expect(output.sourceMembers.map((member) => member.fieldId)).toEqual([
+      "date",
+      "sales",
+      "date:date-group:year",
+      "date:date-group:month",
+    ]);
   });
 
   it("runs base aggregation and value calculations as explicit stages", () => {

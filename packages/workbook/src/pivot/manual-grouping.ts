@@ -1,5 +1,6 @@
 import type { NumericBackend } from "@msheet/core/numeric";
 import type { CellValue } from "@msheet/core/types";
+import { replacePivotValueCalculationBaseFieldIds } from "./grouping-definition";
 import { clonePivotDefinition } from "./report";
 import type { ResolvedPivotSource } from "./source";
 import {
@@ -16,6 +17,7 @@ import {
 } from "./value";
 
 type PivotGroupingSource = Pick<ResolvedPivotSource, "fields" | "records">;
+const MANUAL_GROUP_MEMBER_PREFIX = "\u0000pivot-manual-group:";
 
 export interface MaterializedPivotManualGroupings {
   definition: NormalizedPivotDefinition;
@@ -27,6 +29,18 @@ export function getPivotManualGroupingFieldId(
   sourceFieldId: PivotFieldId,
 ): PivotFieldId {
   return `${sourceFieldId}:manual-group`;
+}
+
+export function getPivotManualGroupingMemberValue(groupId: string): string {
+  return `${MANUAL_GROUP_MEMBER_PREFIX}${groupId}`;
+}
+
+export function getPivotManualGroupingMemberId(
+  value: CellValue,
+): string | null {
+  return typeof value === "string" && value.startsWith(MANUAL_GROUP_MEMBER_PREFIX)
+    ? value.slice(MANUAL_GROUP_MEMBER_PREFIX.length)
+    : null;
 }
 
 export function materializePivotManualGroupings(
@@ -88,13 +102,13 @@ export function materializePivotManualGroupings(
     };
   });
 
-  const groupNameByItemKeyByFieldId = new Map(
+  const groupValueByItemKeyByFieldId = new Map(
     rules.map((rule) => [
       rule.fieldId,
       new Map(rule.groups.flatMap((group) => (
         group.items.map((item) => [
           createPivotCellValueKey(item, numericBackend),
-          group.name,
+          getPivotManualGroupingMemberValue(group.id),
         ] as const)
       ))),
     ]),
@@ -104,7 +118,7 @@ export function materializePivotManualGroupings(
     for (const rule of rules) {
       const value = record[rule.fieldId] ?? null;
       materialized[getPivotManualGroupingFieldId(rule.fieldId)] =
-        groupNameByItemKeyByFieldId
+        groupValueByItemKeyByFieldId
           .get(rule.fieldId)
           ?.get(createPivotCellValueKey(value, numericBackend))
         ?? clonePivotCellValue(value);
@@ -130,7 +144,25 @@ export function materializePivotManualGroupings(
   effectiveDefinition.filters = effectiveDefinition.filters.map((filter) => {
     if (filter.kind === "items") return filter;
     const replacementId = replacementIdByFieldId.get(filter.fieldId);
-    return replacementId ? { ...filter, fieldId: replacementId } : filter;
+    if (!replacementId) return filter;
+    if (filter.kind !== "axisItems") {
+      return { ...filter, fieldId: replacementId };
+    }
+    const groupedValueByItemKey = groupValueByItemKeyByFieldId.get(
+      filter.fieldId,
+    );
+    const itemByKey = new Map<string, CellValue>();
+    for (const item of filter.items) {
+      const value = groupedValueByItemKey?.get(
+        createPivotCellValueKey(item, numericBackend),
+      ) ?? clonePivotCellValue(item);
+      itemByKey.set(createPivotCellValueKey(value, numericBackend), value);
+    }
+    return {
+      ...filter,
+      fieldId: replacementId,
+      items: [...itemByKey.values()],
+    };
   });
   effectiveDefinition.sort = effectiveDefinition.sort.map((rule) => {
     const replacementId = replacementIdByFieldId.get(rule.fieldId);
@@ -144,6 +176,10 @@ export function materializePivotManualGroupings(
     effectiveDefinition.showItemsWithNoDataFieldIds.map(
       (fieldId) => replacementIdByFieldId.get(fieldId) ?? fieldId,
     );
+  replacePivotValueCalculationBaseFieldIds(
+    effectiveDefinition,
+    replacementIdByFieldId,
+  );
 
   return {
     definition: effectiveDefinition,
@@ -299,7 +335,14 @@ function cloneResolvedPivotField(
   return {
     ...field,
     ...(field.dateGrouping
-      ? { dateGrouping: { ...field.dateGrouping } }
+      ? {
+          dateGrouping: {
+            ...field.dateGrouping,
+            ...(field.dateGrouping.memberLabels
+              ? { memberLabels: [...field.dateGrouping.memberLabels] }
+              : {}),
+          },
+        }
       : {}),
     ...(field.numericGrouping
       ? {

@@ -4,6 +4,7 @@ import {
   type NumericValue,
 } from "@msheet/core/numeric";
 import type { CellValue } from "@msheet/core/types";
+import { replacePivotValueCalculationBaseFieldIds } from "./grouping-definition";
 import { clonePivotDefinition } from "./report";
 import type { ResolvedPivotSource } from "./source";
 import {
@@ -15,6 +16,10 @@ import {
   type PivotRecord,
   type PivotSourceField,
 } from "./types";
+import {
+  clonePivotCellValue,
+  createPivotCellValueKey,
+} from "./value";
 
 type PivotGroupingSource = Pick<ResolvedPivotSource, "fields" | "records">;
 
@@ -122,7 +127,23 @@ export function materializePivotNumericGroupings(
   effectiveDefinition.filters = effectiveDefinition.filters.map((filter) => {
     if (filter.kind === "items") return filter;
     const replacementId = replacementIdByFieldId.get(filter.fieldId);
-    return replacementId ? { ...filter, fieldId: replacementId } : filter;
+    if (!replacementId) return filter;
+    if (filter.kind !== "axisItems") {
+      return { ...filter, fieldId: replacementId };
+    }
+    const rule = rules.find((candidate) => candidate.fieldId === filter.fieldId)!;
+    const itemByKey = new Map<string, CellValue>();
+    for (const item of filter.items) {
+      const value = isNumericValue(item)
+        ? getPivotNumericGroupingMemberValue(item, rule, numericBackend)
+        : null;
+      itemByKey.set(createPivotCellValueKey(value, numericBackend), value);
+    }
+    return {
+      ...filter,
+      fieldId: replacementId,
+      items: [...itemByKey.values()].map(clonePivotCellValue),
+    };
   });
   effectiveDefinition.sort = effectiveDefinition.sort.map((rule) => {
     const replacementId = replacementIdByFieldId.get(rule.fieldId);
@@ -136,6 +157,10 @@ export function materializePivotNumericGroupings(
     effectiveDefinition.showItemsWithNoDataFieldIds.map(
       (fieldId) => replacementIdByFieldId.get(fieldId) ?? fieldId,
     );
+  replacePivotValueCalculationBaseFieldIds(
+    effectiveDefinition,
+    replacementIdByFieldId,
+  );
 
   return {
     definition: effectiveDefinition,
@@ -303,7 +328,14 @@ function cloneResolvedPivotField(
   return {
     ...field,
     ...(field.dateGrouping
-      ? { dateGrouping: { ...field.dateGrouping } }
+      ? {
+          dateGrouping: {
+            ...field.dateGrouping,
+            ...(field.dateGrouping.memberLabels
+              ? { memberLabels: [...field.dateGrouping.memberLabels] }
+              : {}),
+          },
+        }
       : {}),
     ...(field.numericGrouping
       ? {

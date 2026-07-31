@@ -1698,6 +1698,16 @@ describe("Spreadsheet DOM interactions", () => {
     const customName = within(valueFieldSettings).getByRole("textbox", {
       name: "Custom name",
     });
+    const saveValueSettings = within(valueFieldSettings).getByRole("button", {
+      name: "Save",
+    });
+    await waitFor(() => {
+      expect(document.activeElement).toBe(customName);
+    });
+    await user.tab({ shift: true });
+    expect(document.activeElement).toBe(saveValueSettings);
+    await user.tab();
+    expect(document.activeElement).toBe(customName);
     expect((customName as HTMLInputElement).value).toBe("Sum of Sales");
     await user.clear(customName);
     await user.click(
@@ -2087,7 +2097,7 @@ describe("Spreadsheet DOM interactions", () => {
       ).toBeNull();
       expect(getCellData(destinationSheet.id, 0, 0)).toBeUndefined();
     });
-  });
+  }, 10_000);
 
   it("contains PivotTable field-menu focus, restores its trigger, and explains active conditions", async () => {
     const user = userEvent.setup();

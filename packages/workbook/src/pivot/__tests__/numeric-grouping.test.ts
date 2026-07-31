@@ -180,6 +180,41 @@ describe("PivotTable numeric grouping", () => {
     }]);
   });
 
+  it("composes grouped axes with base-field value calculations", () => {
+    const source = createResolvedSource();
+    const definition: PivotDefinition = {
+      ...createDefinition(),
+      measures: [{
+        ...createDefinition().measures[0]!,
+        valueCalculation: {
+          kind: "runningTotal",
+          baseFieldId: amountFieldId,
+        },
+      }],
+    };
+    const groupedFieldId = getPivotNumericGroupingFieldId(amountFieldId);
+    const materialized = materializePivotNumericGroupings(
+      source,
+      definition,
+      numberBackend,
+    );
+
+    expect(materialized.definition.measures[0]?.valueCalculation).toEqual({
+      kind: "runningTotal",
+      baseFieldId: groupedFieldId,
+    });
+    const result = computePivotResult({
+      fields: source.fields,
+      records: source.records,
+      definition,
+    });
+    expect(result.cells.map((cell) => (
+      isNumericValue(cell.value)
+        ? numericToApproxNumber(cell.value)
+        : cell.value
+    ))).toEqual([1, 3, 5, 7, 8, 8]);
+  });
+
   it("rejects invalid intervals, nonnumeric fields, duplicates, and off-axis fields", () => {
     const source = createResolvedSource();
     const invalidRules = [

@@ -1,6 +1,4 @@
 import {
-  useCallback,
-  useEffect,
   useRef,
   useState,
 } from "react";
@@ -17,6 +15,7 @@ import {
 import { DisplayFormatPicker } from "./display-format-picker";
 import type { MaybePromise } from "./maybe-promise";
 import { useGridFocusReturn } from "./use-grid-focus-return";
+import { useModalFocus } from "./use-modal-focus";
 import { useUiStrings, type UiMessageKey } from "./ui-i18n";
 
 type SetMeasureSettingsCommand = Extract<
@@ -90,6 +89,7 @@ export function PivotTableValueFieldSettingsDialog({
 }: PivotTableValueFieldSettingsDialogProps) {
   const { t } = useUiStrings();
   const returnFocusToGrid = useGridFocusReturn();
+  const dialogRef = useRef<HTMLFormElement>(null);
   const captionInputRef = useRef<HTMLInputElement>(null);
   const [caption, setCaption] = useState(command.caption);
   const [valueCalculation, setValueCalculation] = useState(
@@ -112,24 +112,13 @@ export function PivotTableValueFieldSettingsDialog({
   const [errorCode, setErrorCode] =
     useState<SpreadsheetPivotTableFieldCommandErrorCode | null>(null);
 
-  const closeDialog = useCallback(() => {
-    onClose();
-    returnFocusToGrid();
-  }, [onClose, returnFocusToGrid]);
-
-  useEffect(() => {
-    captionInputRef.current?.select();
-  }, []);
-
-  useEffect(() => {
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
-      event.preventDefault();
-      closeDialog();
-    };
-    document.addEventListener("keydown", handleKeyDown);
-    return () => document.removeEventListener("keydown", handleKeyDown);
-  }, [closeDialog]);
+  const { closeAndRestoreFocus: closeDialog } = useModalFocus({
+    containerRef: dialogRef,
+    initialFocusRef: captionInputRef,
+    onClose,
+    onInitialFocus: () => captionInputRef.current?.select(),
+    onReturnFocus: returnFocusToGrid,
+  });
 
   const submit = async () => {
     const result = await onCommand({
@@ -158,6 +147,7 @@ export function PivotTableValueFieldSettingsDialog({
       }}
     >
       <form
+        ref={dialogRef}
         role="dialog"
         aria-modal="true"
         aria-label={t("pivotTable.valueFieldSettings")}

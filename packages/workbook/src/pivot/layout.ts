@@ -20,6 +20,7 @@ import type {
   PivotSourceField,
 } from "./types";
 import { normalizePivotDefinition } from "./definition";
+import { getPivotGroupedMemberDisplayValue } from "./grouped-member-display";
 import { clonePivotCellValue } from "./value";
 
 export type PivotTabularCellRole =
@@ -269,8 +270,10 @@ function computeNormalizedPivotTabularLayout(
         setLayoutCell(cells, width, {
           offset: { row: fieldIndex, col },
           value: isSubtotalLabel
-            ? createPivotSubtotalLabel(member.value)
-            : member.value,
+            ? createPivotSubtotalLabel(
+                getPivotMemberLayoutValue(member, fieldById),
+              )
+            : getPivotMemberLayoutValue(member, fieldById),
           role: isSubtotalLabel ? "subtotalLabel" : "columnMember",
           fieldId: member.fieldId,
           memberId: member.memberId,
@@ -311,8 +314,10 @@ function computeNormalizedPivotTabularLayout(
         setLayoutCell(cells, width, {
           offset: { row, col: 0 },
           value: isSubtotalLabel
-            ? createPivotSubtotalLabel(member.value)
-            : member.value,
+            ? createPivotSubtotalLabel(
+                getPivotMemberLayoutValue(member, fieldById),
+              )
+            : getPivotMemberLayoutValue(member, fieldById),
           role: isSubtotalLabel ? "subtotalLabel" : "rowMember",
           fieldId: member.fieldId,
           memberId: member.memberId,
@@ -337,8 +342,10 @@ function computeNormalizedPivotTabularLayout(
         setLayoutCell(cells, width, {
           offset: { row, col: bodyRow.path.length - 1 },
           value: isSubtotalLabel
-            ? createPivotSubtotalLabel(member.value)
-            : member.value,
+            ? createPivotSubtotalLabel(
+                getPivotMemberLayoutValue(member, fieldById),
+              )
+            : getPivotMemberLayoutValue(member, fieldById),
           role: isSubtotalLabel ? "subtotalLabel" : "rowMember",
           fieldId: member.fieldId,
           memberId: member.memberId,
@@ -369,8 +376,10 @@ function computeNormalizedPivotTabularLayout(
         setLayoutCell(cells, width, {
           offset: { row, col: fieldIndex },
           value: isSubtotalLabel
-            ? createPivotSubtotalLabel(member.value)
-            : member.value,
+            ? createPivotSubtotalLabel(
+                getPivotMemberLayoutValue(member, fieldById),
+              )
+            : getPivotMemberLayoutValue(member, fieldById),
           role: isSubtotalLabel ? "subtotalLabel" : "rowMember",
           fieldId: member.fieldId,
           memberId: member.memberId,
@@ -628,6 +637,16 @@ function takePivotMemberExpansionProperties(
     isCollapsed: expansion.isCollapsed,
     memberExpansionAxis: axis,
   };
+}
+
+function getPivotMemberLayoutValue(
+  member: PivotMemberReference,
+  fieldById: ReadonlyMap<PivotFieldId, PivotSourceField>,
+): CellValue {
+  return getPivotGroupedMemberDisplayValue(
+    fieldById.get(member.fieldId),
+    member.value,
+  );
 }
 
 function createPivotSubtotalLabel(value: CellValue): string {

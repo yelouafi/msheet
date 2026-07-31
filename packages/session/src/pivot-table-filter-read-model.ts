@@ -8,11 +8,12 @@ import type {
   PivotAxisItemFilter,
   PivotItemFilter,
   PivotSourceMember,
-  PivotSourceFieldKind,
+  PivotSourceField,
   ResolvedPivotSource,
   ResolvedPivotSourceField,
   SpreadsheetPivotTable,
 } from "@msheet/workbook";
+import { getPivotGroupedMemberDisplayValue } from "@msheet/workbook";
 import type { SpreadsheetPivotTableFieldCommand } from "./pivot-table-session";
 
 export interface SpreadsheetPivotTableFilterMemberReadModel {
@@ -133,22 +134,13 @@ export function createPivotTableAxisItemFilterReadModelFromMembers(
   numericBackend: NumericBackend,
   formatOptions?: PivotFilterMemberFormatOptions,
 ): SpreadsheetPivotTableAxisItemFilterReadModel {
-  const fieldKind = sourceFields.find((field) => field.id === fieldId)?.kind
-    ?? "mixed";
-  const members = sourceMembers
-    .filter((member) => member.fieldId === fieldId)
-    .map((member): PivotFilterMember => ({
-      key: createPivotFilterMemberKey(member.value, numericBackend),
-      value: member.value,
-      label: formatPivotFilterMemberLabel(
-        member.value,
-        numericBackend,
-        fieldKind,
-        formatOptions,
-      ),
-      count: member.count,
-      isBlank: member.value === null,
-    }));
+  const members = createPivotFilterMembersFromMembers(
+    fieldId,
+    sourceFields,
+    sourceMembers,
+    numericBackend,
+    formatOptions,
+  );
   return createAxisItemFilterReadModel(
     pivotTable,
     fieldId,
@@ -156,6 +148,30 @@ export function createPivotTableAxisItemFilterReadModelFromMembers(
     members,
     numericBackend,
   );
+}
+
+export function createPivotFilterMembersFromMembers(
+  fieldId: string,
+  sourceFields: readonly ResolvedPivotSourceField[],
+  sourceMembers: readonly PivotSourceMember[],
+  numericBackend: NumericBackend,
+  formatOptions?: PivotFilterMemberFormatOptions,
+): PivotFilterMember[] {
+  const field = sourceFields.find((candidate) => candidate.id === fieldId);
+  return sourceMembers
+    .filter((member) => member.fieldId === fieldId)
+    .map((member): PivotFilterMember => ({
+      key: createPivotFilterMemberKey(member.value, numericBackend),
+      value: member.value,
+      label: formatPivotFilterMemberLabel(
+        member.value,
+        numericBackend,
+        field,
+        formatOptions,
+      ),
+      count: member.count,
+      isBlank: member.value === null,
+    }));
 }
 
 function createAxisItemFilterReadModel(
@@ -200,8 +216,7 @@ export function createPivotFilterMembers(
   numericBackend: NumericBackend,
   formatOptions?: PivotFilterMemberFormatOptions,
 ): PivotFilterMember[] {
-  const fieldKind = resolved.fields.find((field) => field.id === fieldId)?.kind
-    ?? "mixed";
+  const field = resolved.fields.find((candidate) => candidate.id === fieldId);
   const members: PivotFilterMember[] = [];
   const memberByKey = new Map<string, PivotFilterMember>();
   for (const record of resolved.records) {
@@ -218,7 +233,7 @@ export function createPivotFilterMembers(
       label: formatPivotFilterMemberLabel(
         value,
         numericBackend,
-        fieldKind,
+        field,
         formatOptions,
       ),
       count: 1,
@@ -265,27 +280,33 @@ function createPivotFilterMemberKey(
 function formatPivotFilterMemberLabel(
   value: CellValue,
   numericBackend: NumericBackend,
-  fieldKind: PivotSourceFieldKind,
+  field: Pick<
+    PivotSourceField,
+    "dateGrouping" | "kind" | "manualGrouping"
+  > | undefined,
   formatOptions?: PivotFilterMemberFormatOptions,
 ): string {
-  if (value === null) return "";
-  if (isNumericValue(value)) {
-    const numericValue = numericBackend.toApproxNumber(value);
+  const displayValue = getPivotGroupedMemberDisplayValue(field, value);
+  if (displayValue === null) return "";
+  if (isNumericValue(displayValue)) {
+    const numericValue = numericBackend.toApproxNumber(displayValue);
     if (
-      fieldKind === "date"
-      || fieldKind === "date-time"
-      || fieldKind === "time"
+      field?.kind === "date"
+      || field?.kind === "date-time"
+      || field?.kind === "time"
     ) {
       return formatTemporalInput(
         numericValue,
-        fieldKind,
+        field.kind,
         formatOptions?.locale,
         formatOptions?.dateOrderPreference,
       );
     }
     return String(numericValue);
   }
-  if (typeof value === "boolean") return value ? "TRUE" : "FALSE";
-  if (typeof value === "string") return value;
-  return value.toString();
+  if (typeof displayValue === "boolean") {
+    return displayValue ? "TRUE" : "FALSE";
+  }
+  if (typeof displayValue === "string") return displayValue;
+  return displayValue.toString();
 }

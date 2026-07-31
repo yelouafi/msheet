@@ -4,6 +4,7 @@ import {
 } from "@msheet/core/numeric";
 import { getSerialDateParts } from "@msheet/core/temporal";
 import type { CellValue } from "@msheet/core/types";
+import { replacePivotValueCalculationBaseFieldIds } from "./grouping-definition";
 import { clonePivotDefinition } from "./report";
 import type { ResolvedPivotSource } from "./source";
 import {
@@ -16,6 +17,10 @@ import {
   type PivotRecord,
   type PivotSourceField,
 } from "./types";
+import {
+  clonePivotCellValue,
+  createPivotCellValueKey,
+} from "./value";
 
 export const SUPPORTED_PIVOT_DATE_GROUPING_LEVELS:
 readonly (readonly PivotDateGroupingLevel[])[] = [
@@ -40,6 +45,7 @@ export interface MaterializedPivotDateGroupings {
 type PivotGroupingSource = Pick<ResolvedPivotSource, "fields" | "records">;
 
 const pivotMonthLabelsByLocale = new Map<string, readonly string[]>();
+const DATE_MONTH_MEMBER_PREFIX = "\u0000pivot-date-month:";
 
 export function isSupportedPivotDateGroupingLevels(
   levels: readonly unknown[],
@@ -55,6 +61,10 @@ export function getPivotDateGroupingFieldId(
   level: PivotDateGroupingLevel,
 ): PivotFieldId {
   return `${sourceFieldId}:date-group:${level}`;
+}
+
+export function getPivotDateGroupingMonthMemberValue(month: number): string {
+  return `${DATE_MONTH_MEMBER_PREFIX}${pad2(month)}`;
 }
 
 export function materializePivotDateGroupings(
@@ -96,6 +106,9 @@ export function materializePivotDateGroupings(
     );
   }
 
+  const monthLabels = rules.some((rule) => rule.levels.includes("month"))
+    ? getPivotMonthLabels(locale)
+    : null;
   const existingFieldIds = new Set(resolvedSource.fields.map((field) => field.id));
   const groupedFields = rules.flatMap((rule) => {
     const sourceField = fieldById.get(rule.fieldId)!;
@@ -116,14 +129,14 @@ export function materializePivotDateGroupings(
         dateGrouping: {
           sourceFieldId: rule.fieldId,
           level,
+          ...(level === "month" && monthLabels
+            ? { memberLabels: [...monthLabels] }
+            : {}),
         },
       };
     });
   });
 
-  const monthLabels = rules.some((rule) => rule.levels.includes("month"))
-    ? getPivotMonthLabels(locale)
-    : null;
   const records = resolvedSource.records.map((record): PivotRecord => {
     const materialized: Record<PivotFieldId, CellValue> = {};
     for (const [fieldId, value] of Object.entries(record)) {
@@ -141,7 +154,6 @@ export function materializePivotDateGroupings(
                 level,
                 parts,
                 rule.levels,
-                monthLabels,
               )
             : null;
       }
@@ -161,9 +173,28 @@ export function materializePivotDateGroupings(
   effectiveDefinition.filters = effectiveDefinition.filters.map((filter) => {
     if (filter.kind === "items") return filter;
     const replacementIds = replacementIdsByFieldId.get(filter.fieldId);
-    return replacementIds
-      ? { ...filter, fieldId: replacementIds[replacementIds.length - 1]! }
-      : filter;
+    if (!replacementIds) return filter;
+    const replacementId = replacementIds[replacementIds.length - 1]!;
+    if (filter.kind !== "axisItems") {
+      return { ...filter, fieldId: replacementId };
+    }
+    const rule = rules.find((candidate) => candidate.fieldId === filter.fieldId)!;
+    const level = rule.levels[rule.levels.length - 1]!;
+    const itemByKey = new Map<string, CellValue>();
+    for (const item of filter.items) {
+      const parts = isNumericValue(item)
+        ? getSerialDateParts(numericBackend.toApproxNumber(item))
+        : null;
+      const value = parts
+        ? getPivotDateGroupingMemberValue(level, parts, rule.levels)
+        : null;
+      itemByKey.set(createPivotCellValueKey(value, numericBackend), value);
+    }
+    return {
+      ...filter,
+      fieldId: replacementId,
+      items: [...itemByKey.values()].map(clonePivotCellValue),
+    };
   });
   effectiveDefinition.sort = (effectiveDefinition.sort ?? []).map((rule) => {
     const replacementIds = replacementIdsByFieldId.get(rule.fieldId);
@@ -182,6 +213,15 @@ export function materializePivotDateGroupings(
   effectiveDefinition.showItemsWithNoDataFieldIds = [
     ...(effectiveDefinition.showItemsWithNoDataFieldIds ?? []),
   ].flatMap((fieldId) => replacementIdsByFieldId.get(fieldId) ?? [fieldId]);
+  replacePivotValueCalculationBaseFieldIds(
+    effectiveDefinition,
+    new Map(
+      [...replacementIdsByFieldId].map(([fieldId, replacementIds]) => [
+        fieldId,
+        replacementIds[replacementIds.length - 1]!,
+      ]),
+    ),
+  );
 
   return {
     definition: effectiveDefinition,
@@ -197,12 +237,27 @@ export function comparePivotDateGroupingValues(
   field: Pick<PivotSourceField, "dateGrouping">,
   left: CellValue,
   right: CellValue,
-  locale?: string,
+  _locale?: string,
 ): number {
   const level = field.dateGrouping?.level;
   if (!level || typeof left !== "string" || typeof right !== "string") return 0;
-  return getPivotDateGroupingSortRank(level, left, locale)
-    - getPivotDateGroupingSortRank(level, right, locale);
+  return getPivotDateGroupingSortRank(level, left)
+    - getPivotDateGroupingSortRank(level, right);
+}
+
+export function getPivotDateGroupingMemberDisplayValue(
+  field: Pick<PivotSourceField, "dateGrouping">,
+  value: CellValue,
+): CellValue {
+  if (
+    field.dateGrouping?.level !== "month"
+    || typeof value !== "string"
+    || !value.startsWith(DATE_MONTH_MEMBER_PREFIX)
+  ) {
+    return value;
+  }
+  const month = Number(value.slice(DATE_MONTH_MEMBER_PREFIX.length));
+  return field.dateGrouping.memberLabels?.[month - 1] ?? String(month);
 }
 
 function validatePivotDateGroupingRule(
@@ -278,7 +333,6 @@ function getPivotDateGroupingMemberValue(
   level: PivotDateGroupingLevel,
   parts: ReturnType<typeof getSerialDateParts>,
   levels: readonly PivotDateGroupingLevel[],
-  monthLabels: readonly string[] | null,
 ): string {
   switch (level) {
     case "year":
@@ -286,7 +340,7 @@ function getPivotDateGroupingMemberValue(
     case "quarter":
       return `Q${Math.ceil(parts.month / 3)}`;
     case "month":
-      return monthLabels?.[parts.month - 1] ?? String(parts.month);
+      return getPivotDateGroupingMonthMemberValue(parts.month);
     case "day":
       return levels.length === 1
         ? `${parts.year}-${pad2(parts.month)}-${pad2(parts.day)}`
@@ -297,17 +351,14 @@ function getPivotDateGroupingMemberValue(
 function getPivotDateGroupingSortRank(
   level: PivotDateGroupingLevel,
   value: string,
-  locale?: string,
 ): number {
   switch (level) {
     case "year":
       return Number(value);
     case "quarter":
       return Number(value.slice(1));
-    case "month": {
-      const labels = getPivotMonthLabels(locale);
-      return labels.indexOf(value);
-    }
+    case "month":
+      return Number(value.slice(DATE_MONTH_MEMBER_PREFIX.length));
     case "day":
       return /^\d+$/.test(value)
         ? Number(value)
@@ -336,7 +387,14 @@ function cloneResolvedPivotField(
   return {
     ...field,
     ...(field.dateGrouping
-      ? { dateGrouping: { ...field.dateGrouping } }
+      ? {
+          dateGrouping: {
+            ...field.dateGrouping,
+            ...(field.dateGrouping.memberLabels
+              ? { memberLabels: [...field.dateGrouping.memberLabels] }
+              : {}),
+          },
+        }
       : {}),
     ...(field.numericGrouping
       ? {

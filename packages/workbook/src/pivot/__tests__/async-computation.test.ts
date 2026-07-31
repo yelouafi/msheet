@@ -196,7 +196,15 @@ describe("asynchronous PivotTable computation", () => {
       `${dateFieldId}:date-group:year`,
       `${dateFieldId}:date-group:month`,
     ]);
-    expect(output.sourceMembers).toHaveLength(4);
+    expect(output.sourceMembers.map((member) => member.fieldId)).toEqual([
+      dateFieldId,
+      dateFieldId,
+      `${sourceId}:field:2`,
+      `${sourceId}:field:2`,
+      `${dateFieldId}:date-group:year`,
+      `${dateFieldId}:date-group:month`,
+      `${dateFieldId}:date-group:month`,
+    ]);
     execution.resolve(output);
     await expect(task.result).resolves.toMatchObject({ ok: true });
   });
@@ -230,6 +238,81 @@ describe("asynchronous PivotTable computation", () => {
     ).toBe("off");
     expect(fixture.engine.getPivotTable(fixture.pivotTableId)?.resultRevision)
       .toBe(before.resultRevision + 1);
+  });
+
+  it("commits independent PivotTable computations despite unrelated revisions", async () => {
+    const deferred = createDeferredExecutor();
+    const fixture = createPivotFixture(deferred.executor);
+    const first = fixture.engine.getPivotTable(fixture.pivotTableId)!;
+    const secondCreated = fixture.engine.createPivotTable({
+      sourceId: first.sourceId,
+      sheetId: fixture.sheetId,
+      anchor: { row: 8, col: 5 },
+      definition: first.definition,
+    });
+    if (!secondCreated.ok) {
+      throw new Error("Expected independent PivotTable fixture creation.");
+    }
+
+    const firstTask = fixture.engine.updatePivotTableDefinitionAsync(
+      first.id,
+      { ...first.definition, grandTotalMode: "off" },
+    );
+    const secondTask = fixture.engine.updatePivotTableDefinitionAsync(
+      secondCreated.pivotTable.id,
+      {
+        ...secondCreated.pivotTable.definition,
+        reportLayout: "tabular",
+      },
+    );
+    expect(deferred.executions).toHaveLength(2);
+
+    deferred.executions[0]!.resolve(
+      computePivotOutput(deferred.executions[0]!.input),
+    );
+    await expect(firstTask.result).resolves.toMatchObject({ ok: true });
+    deferred.executions[1]!.resolve(
+      computePivotOutput(deferred.executions[1]!.input),
+    );
+    await expect(secondTask.result).resolves.toMatchObject({ ok: true });
+
+    expect(fixture.engine.getPivotTable(first.id)?.definition.grandTotalMode)
+      .toBe("off");
+    expect(
+      fixture.engine.getPivotTable(secondCreated.pivotTable.id)
+        ?.definition.reportLayout,
+    ).toBe("tabular");
+  });
+
+  it("allows independent pivots sharing a source to refresh concurrently", async () => {
+    const deferred = createDeferredExecutor();
+    const fixture = createPivotFixture(deferred.executor);
+    const first = fixture.engine.getPivotTable(fixture.pivotTableId)!;
+    const secondCreated = fixture.engine.createPivotTable({
+      sourceId: first.sourceId,
+      sheetId: fixture.sheetId,
+      anchor: { row: 8, col: 5 },
+      definition: first.definition,
+    });
+    if (!secondCreated.ok) {
+      throw new Error("Expected independent PivotTable fixture creation.");
+    }
+
+    const firstTask = fixture.engine.refreshPivotTableAsync(first.id);
+    const secondTask = fixture.engine.refreshPivotTableAsync(
+      secondCreated.pivotTable.id,
+    );
+    expect(deferred.executions).toHaveLength(2);
+
+    deferred.executions[0]!.resolve(
+      computePivotOutput(deferred.executions[0]!.input),
+    );
+    await expect(firstTask.result).resolves.toMatchObject({ ok: true });
+    deferred.executions[1]!.resolve(
+      computePivotOutput(deferred.executions[1]!.input),
+    );
+    await expect(secondTask.result).resolves.toMatchObject({ ok: true });
+    expect(fixture.engine.getPivotSource(first.sourceId)?.revision).toBe(3);
   });
 
   it("rejects stale worker results without changing the retained report", async () => {

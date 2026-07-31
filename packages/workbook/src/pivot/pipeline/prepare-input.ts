@@ -24,11 +24,6 @@ export function preparePivotComputationInput(
   input: ComputePivotResultInput,
 ): PreparedPivotComputationInput {
   const numericBackend = input.numericBackend ?? numberBackend;
-  const sourceMembers = createPivotSourceMembers(
-    input.fields,
-    input.records,
-    numericBackend,
-  );
   let fields = input.fields as ResolvedPivotSource["fields"];
   let records = input.records;
   let definition = input.definition;
@@ -65,6 +60,11 @@ export function preparePivotComputationInput(
     definition = grouped.definition;
   }
 
+  const sourceMembers = createPivotSourceMembers(
+    fields,
+    records,
+    numericBackend,
+  );
   validatePivotDefinition(fields, definition, numericBackend);
   return {
     fields,

@@ -10,6 +10,7 @@ import { describe, expect, it } from "vitest";
 import {
   computePivotResult,
   computePivotTabularLayout,
+  getPivotDateGroupingMonthMemberValue,
   materializePivotDateGroupings,
   PivotComputationError,
   type PivotDefinition,
@@ -119,15 +120,19 @@ describe("PivotTable date grouping", () => {
       { name: "Months", dateGrouping: { level: "month" } },
     ]);
     expect(materialized.records).toHaveLength(4);
+    const january = getPivotDateGroupingMonthMemberValue(1);
+    const march = getPivotDateGroupingMonthMemberValue(3);
+    const april = getPivotDateGroupingMonthMemberValue(4);
+    const december = getPivotDateGroupingMonthMemberValue(12);
     expect(materialized.records[0]).toMatchObject({
       [`${dateFieldId}:date-group:year`]: "2025",
       [`${dateFieldId}:date-group:quarter`]: "Q1",
-      [`${dateFieldId}:date-group:month`]: "March",
+      [`${dateFieldId}:date-group:month`]: march,
     });
     expect(materialized.records[1]).toMatchObject({
       [`${dateFieldId}:date-group:year`]: "2024",
       [`${dateFieldId}:date-group:quarter`]: "Q4",
-      [`${dateFieldId}:date-group:month`]: "December",
+      [`${dateFieldId}:date-group:month`]: december,
     });
 
     const result = computePivotResult({
@@ -145,13 +150,13 @@ describe("PivotTable date grouping", () => {
     }))).toEqual([
       {
         value: "2024",
-        quarters: [{ value: "Q4", months: ["December"] }],
+        quarters: [{ value: "Q4", months: [december] }],
       },
       {
         value: "2025",
         quarters: [
-          { value: "Q1", months: ["January", "March"] },
-          { value: "Q2", months: ["April"] },
+          { value: "Q1", months: [january, march] },
+          { value: "Q2", months: [april] },
         ],
       },
     ]);
@@ -174,11 +179,101 @@ describe("PivotTable date grouping", () => {
     ]);
     const januaryValue = layout.cells.find((cell) => (
       cell.coordinates?.row.map((member) => member.value).join("/") ===
-      "2025/Q1/January"
+      `2025/Q1/${january}`
     ))?.value;
     expect(isNumericValue(januaryValue)
       ? numericToApproxNumber(januaryValue)
       : null).toBe(30);
+    expect(layout.cells.filter((cell) => cell.role === "rowMember")
+      .map((cell) => cell.value)).toEqual(expect.arrayContaining([
+        "January",
+        "March",
+        "April",
+        "December",
+      ]));
+  });
+
+  it("keeps month member identity stable while localizing display labels", () => {
+    const source = createResolvedSource();
+    const definition = createDefinition(["month"]);
+    const enMaterialized = materializePivotDateGroupings(
+      source,
+      definition,
+      numberBackend,
+      "en-US",
+    );
+    const frMaterialized = materializePivotDateGroupings(
+      source,
+      definition,
+      numberBackend,
+      "fr-FR",
+    );
+    const enResult = computePivotResult({
+      fields: source.fields,
+      records: source.records,
+      definition,
+      locale: "en-US",
+    });
+    const frResult = computePivotResult({
+      fields: source.fields,
+      records: source.records,
+      definition,
+      locale: "fr-FR",
+    });
+
+    expect(frResult.rowTree.map((member) => member.id))
+      .toEqual(enResult.rowTree.map((member) => member.id));
+    expect(frResult.rowTree.map((member) => member.value))
+      .toEqual(enResult.rowTree.map((member) => member.value));
+
+    const enLayout = computePivotTabularLayout({
+      fields: enMaterialized.fields,
+      definition: enMaterialized.definition,
+      result: enResult,
+    });
+    const frLayout = computePivotTabularLayout({
+      fields: frMaterialized.fields,
+      definition: frMaterialized.definition,
+      result: frResult,
+    });
+    expect(enLayout.cells.some((cell) => (
+      cell.role === "rowMember" && cell.value === "January"
+    ))).toBe(true);
+    expect(frLayout.cells.some((cell) => (
+      cell.role === "rowMember" && cell.value === "janvier"
+    ))).toBe(true);
+  });
+
+  it("remaps base-field value calculations to the deepest grouped level", () => {
+    const source = createResolvedSource();
+    const definition: PivotDefinition = {
+      ...createDefinition(["year", "quarter", "month"]),
+      measures: [{
+        ...createDefinition(["year"]).measures[0]!,
+        valueCalculation: {
+          kind: "runningTotal",
+          baseFieldId: dateFieldId,
+        },
+      }],
+    };
+    const materialized = materializePivotDateGroupings(
+      source,
+      definition,
+      numberBackend,
+      "en-US",
+    );
+
+    expect(materialized.definition.measures[0]?.valueCalculation)
+      .toEqual({
+        kind: "runningTotal",
+        baseFieldId: `${dateFieldId}:date-group:month`,
+      });
+    expect(() => computePivotResult({
+      fields: source.fields,
+      records: source.records,
+      definition,
+      locale: "en-US",
+    })).not.toThrow();
   });
 
   it("groups individual days as chronologically sorted ISO dates", () => {

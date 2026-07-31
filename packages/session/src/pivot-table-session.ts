@@ -23,6 +23,9 @@ import {
   arePivotCellValuesEqual,
   clonePivotCellValue,
   createPivotCellValueKey,
+  getPivotDateGroupingFieldId,
+  getPivotManualGroupingFieldId,
+  getPivotNumericGroupingFieldId,
   createPivotRangeSource,
   createPivotTableSource,
   DEFAULT_NEW_PIVOT_STYLE_OPTIONS,
@@ -63,10 +66,13 @@ import {
   type PivotReportLayout,
   type PivotValueCalculation,
   type PivotTableRefreshResult,
+  type PivotTableResultState,
   type PivotSortBy,
   type PivotSortDirection,
   type PivotSortRule,
   type PivotSource,
+  type PivotSourceMember,
+  type ResolvedPivotSourceField,
   type PivotSourceFieldKind,
   type PivotSubtotalMode,
   type PivotSubtotalRule,
@@ -95,7 +101,9 @@ import {
 import { getResolvedCurrencySymbol } from "./display-format-menu";
 import {
   createPivotFilterMembers,
+  createPivotFilterMembersFromMembers,
   createPivotTableAxisItemFilterReadModel,
+  createPivotTableAxisItemFilterReadModelFromMembers,
   createPivotTableFilterReadModel,
   getSelectedPivotFilterMemberKeys,
   type SpreadsheetPivotTableAxisItemFilterReadModel,
@@ -1188,7 +1196,7 @@ export class PivotTableSessionFacet implements SpreadsheetPivotTableSessionApi {
         pivotTable.id,
         () => this.context.engine.refreshPivotTableAsync(pivotTable.id),
       );
-      if (isDiscardedPivotComputation(refreshed)) {
+      if (isCanceledPivotComputation(refreshed)) {
         return {
           ok: true,
           changed: false,
@@ -1220,7 +1228,7 @@ export class PivotTableSessionFacet implements SpreadsheetPivotTableSessionApi {
               prepared.definition,
             ),
           );
-          if (isDiscardedPivotComputation(updated)) {
+          if (isCanceledPivotComputation(updated)) {
             return {
               ok: true,
               changed: false,
@@ -1609,7 +1617,7 @@ export class PivotTableSessionFacet implements SpreadsheetPivotTableSessionApi {
             prepared.definition,
           ),
         );
-        if (isDiscardedPivotComputation(updated)) {
+        if (isCanceledPivotComputation(updated)) {
           return {
             ok: true,
             changed: false,
@@ -1729,6 +1737,15 @@ export class PivotTableSessionFacet implements SpreadsheetPivotTableSessionApi {
     const pivotStyle = normalizePivotStyleOptions(definition.style);
     const numericBackend = this.context.engine.getNumericBackend();
     const spreadsheetSettings = this.context.engine.getSettings();
+    const resultState = this.context.engine.getPivotTableResultState(
+      pivotTable.id,
+    );
+    const effectiveSourceFields = resultState?.sourceFields ?? resolved.fields;
+    const effectiveSourceMembers = resultState?.sourceMembers ?? null;
+    const memberFormatOptions = {
+      dateOrderPreference: spreadsheetSettings.dateOrderPreference,
+      locale: this.context.engine.getLocale(),
+    };
     const fieldItem = (
       area: Exclude<SpreadsheetPivotTableFieldArea, "values">,
       fieldId: string,
@@ -1736,30 +1753,47 @@ export class PivotTableSessionFacet implements SpreadsheetPivotTableSessionApi {
       index: number,
       itemCount: number,
       filter?: PivotItemFilter,
-    ): SpreadsheetPivotTableFieldAreaItemReadModel =>
-      createFieldAreaItemReadModel({
-        area,
-        ...(area === "rows" || area === "columns"
-          ? {
-              axisItemFilter: createPivotTableAxisItemFilterReadModel(
-                pivotTable,
-                fieldId,
-                definition.filters.find(
-                  (candidate): candidate is PivotAxisItemFilter => (
-                    candidate.kind === "axisItems"
-                    && candidate.fieldId === fieldId
-                  ),
+    ): SpreadsheetPivotTableFieldAreaItemReadModel => {
+      const effectiveAxisFieldIds = getEffectivePivotAxisFieldIds(
+        definition,
+        fieldId,
+      );
+      const axisFieldId = effectiveAxisFieldIds.length === 1
+        ? effectiveAxisFieldIds[0]!
+        : fieldId;
+      const axisItemFilter = area === "rows" || area === "columns"
+        ? effectiveSourceMembers
+          ? createPivotTableAxisItemFilterReadModelFromMembers(
+              pivotTable,
+              axisFieldId,
+              definition.filters.find(
+                (candidate): candidate is PivotAxisItemFilter => (
+                  candidate.kind === "axisItems"
+                  && candidate.fieldId === axisFieldId
                 ),
-                resolved,
-                numericBackend,
-                {
-                  dateOrderPreference:
-                    this.context.engine.getSettings().dateOrderPreference,
-                  locale: this.context.engine.getLocale(),
-                },
               ),
-            }
-          : {}),
+              effectiveSourceFields,
+              effectiveSourceMembers,
+              numericBackend,
+              memberFormatOptions,
+            )
+          : createPivotTableAxisItemFilterReadModel(
+              pivotTable,
+              fieldId,
+              definition.filters.find(
+                (candidate): candidate is PivotAxisItemFilter => (
+                  candidate.kind === "axisItems"
+                  && candidate.fieldId === fieldId
+                ),
+              ),
+              resolved,
+              numericBackend,
+              memberFormatOptions,
+            )
+        : undefined;
+      return createFieldAreaItemReadModel({
+        area,
+        ...(axisItemFilter ? { axisFieldId, axisItemFilter } : {}),
         definition,
         resolved,
         fieldKind: fieldById.get(fieldId)?.kind,
@@ -1778,15 +1812,12 @@ export class PivotTableSessionFacet implements SpreadsheetPivotTableSessionApi {
                 filter,
                 resolved,
                 numericBackend,
-                {
-                  dateOrderPreference:
-                    this.context.engine.getSettings().dateOrderPreference,
-                  locale: this.context.engine.getLocale(),
-                },
+                memberFormatOptions,
               ),
             }
           : {}),
       });
+    };
 
     return {
       isComputing: this.computations.isComputing(pivotTable.id),
@@ -1946,7 +1977,8 @@ export class PivotTableSessionFacet implements SpreadsheetPivotTableSessionApi {
               measure.valueCalculation ?? DEFAULT_PIVOT_VALUE_CALCULATION,
               definition,
               resolved,
-              fieldById,
+              effectiveSourceFields,
+              effectiveSourceMembers,
               numericBackend,
               {
                 dateOrderPreference: spreadsheetSettings.dateOrderPreference,
@@ -2098,6 +2130,7 @@ export class PivotTableSessionFacet implements SpreadsheetPivotTableSessionApi {
       resolved,
       command,
       this.context.engine.getNumericBackend(),
+      this.context.engine.getPivotTableResultState(pivotTable.id),
     );
     if (!transformed.ok) {
       return { status: "complete", result: transformed };
@@ -2119,13 +2152,10 @@ export class PivotTableSessionFacet implements SpreadsheetPivotTableSessionApi {
   }
 }
 
-function isDiscardedPivotComputation(
+function isCanceledPivotComputation(
   result: PivotTableRefreshResult,
 ): boolean {
-  return !result.ok && (
-    result.error.code === "computationCanceled"
-    || result.error.code === "staleComputation"
-  );
+  return !result.ok && result.error.code === "computationCanceled";
 }
 
 function completePivotTableCommand(
@@ -2429,6 +2459,7 @@ interface PivotFieldAreaItemLocation {
 interface CreateFieldAreaItemReadModelInput {
   aggregation?: PivotAggregation;
   area: SpreadsheetPivotTableFieldArea;
+  axisFieldId?: string;
   axisItemFilter?: SpreadsheetPivotTableAxisItemFilterReadModel;
   definition: PivotDefinition;
   displayFormat?: string;
@@ -2451,10 +2482,35 @@ function applyPivotTableFieldCommand(
   resolved: ResolvedPivotSource,
   command: SpreadsheetPivotTableFieldCommand,
   numericBackend: NumericBackend,
+  resultState?: PivotTableResultState,
 ): PivotFieldCommandTransformation {
   const profiles = createFieldProfiles(resolved);
   const fieldById = new Map(profiles.map((field) => [field.id, field]));
   const definition = createMutablePivotDefinition(pivotTable.definition);
+  const authoredAxisFieldIds = [
+    ...definition.rowFieldIds,
+    ...definition.columnFieldIds,
+  ];
+  const effectiveAxisFieldIds = new Set(authoredAxisFieldIds.flatMap((fieldId) => (
+    getEffectivePivotAxisFieldIds(
+      definition,
+      fieldId,
+    )
+  )));
+  const commandAxisFieldIds = new Set([
+    ...authoredAxisFieldIds,
+    ...effectiveAxisFieldIds,
+  ]);
+  const createCommandMembers = (fieldId: string) => (
+    resultState?.sourceFields && resultState.sourceMembers
+      ? createPivotFilterMembersFromMembers(
+          fieldId,
+          resultState.sourceFields,
+          resultState.sourceMembers,
+          numericBackend,
+        )
+      : createPivotFilterMembers(resolved, fieldId, numericBackend)
+  );
 
   switch (command.kind) {
     case "addPivotTableField": {
@@ -2624,8 +2680,7 @@ function applyPivotTableFieldCommand(
       const valueCalculation = command.valueCalculation;
       if (
         isPivotBaseFieldValueCalculation(valueCalculation)
-        && !definition.rowFieldIds.includes(valueCalculation.baseFieldId)
-        && !definition.columnFieldIds.includes(valueCalculation.baseFieldId)
+        && !effectiveAxisFieldIds.has(valueCalculation.baseFieldId)
       ) {
         return { ok: false, code: "missingItem" };
       }
@@ -2738,17 +2793,10 @@ function applyPivotTableFieldCommand(
       return { ok: true, changed: true, definition };
     }
     case "setPivotTableFieldItemFilterSelection": {
-      if (
-        !definition.rowFieldIds.includes(command.fieldId)
-        && !definition.columnFieldIds.includes(command.fieldId)
-      ) {
+      if (!commandAxisFieldIds.has(command.fieldId)) {
         return { ok: false, code: "invalidFilterSelection" };
       }
-      const members = createPivotFilterMembers(
-        resolved,
-        command.fieldId,
-        numericBackend,
-      );
+      const members = createCommandMembers(command.fieldId);
       const memberByKey = new Map(
         members.map((member) => [member.key, member]),
       );
@@ -2814,10 +2862,7 @@ function applyPivotTableFieldCommand(
       return { ok: true, changed: true, definition };
     }
     case "setPivotTableFieldLabelFilter": {
-      if (
-        !definition.rowFieldIds.includes(command.fieldId)
-        && !definition.columnFieldIds.includes(command.fieldId)
-      ) {
+      if (!commandAxisFieldIds.has(command.fieldId)) {
         return { ok: false, code: "invalidLabelFilter" };
       }
       const value = command.value.trim();
@@ -2865,10 +2910,7 @@ function applyPivotTableFieldCommand(
       return { ok: true, changed: true, definition };
     }
     case "setPivotTableFieldValueFilter": {
-      if (
-        !definition.rowFieldIds.includes(command.fieldId)
-        && !definition.columnFieldIds.includes(command.fieldId)
-      ) {
+      if (!commandAxisFieldIds.has(command.fieldId)) {
         return { ok: false, code: "invalidValueFilter" };
       }
       if (
@@ -2958,10 +3000,7 @@ function applyPivotTableFieldCommand(
       return { ok: true, changed: true, definition };
     }
     case "setPivotTableFieldRankFilter": {
-      if (
-        !definition.rowFieldIds.includes(command.fieldId)
-        && !definition.columnFieldIds.includes(command.fieldId)
-      ) {
+      if (!commandAxisFieldIds.has(command.fieldId)) {
         return { ok: false, code: "invalidRankFilter" };
       }
       const countText = command.count.trim();
@@ -3028,10 +3067,7 @@ function applyPivotTableFieldCommand(
       return { ok: true, changed: true, definition };
     }
     case "setPivotTableFieldSubtotal": {
-      if (
-        !definition.rowFieldIds.includes(command.fieldId)
-        && !definition.columnFieldIds.includes(command.fieldId)
-      ) {
+      if (!commandAxisFieldIds.has(command.fieldId)) {
         return { ok: false, code: "invalidSubtotal" };
       }
       const subtotalIndex = definition.subtotals.findIndex(
@@ -3059,10 +3095,7 @@ function applyPivotTableFieldCommand(
       return { ok: true, changed: true, definition };
     }
     case "setPivotTableFieldShowItemsWithNoData": {
-      if (
-        !definition.rowFieldIds.includes(command.fieldId)
-        && !definition.columnFieldIds.includes(command.fieldId)
-      ) {
+      if (!commandAxisFieldIds.has(command.fieldId)) {
         return { ok: false, code: "invalidShowItemsWithNoData" };
       }
       const fieldIndex = definition.showItemsWithNoDataFieldIds.indexOf(
@@ -3109,6 +3142,7 @@ function applyPivotTableFieldCommand(
       ) {
         return { ok: true, changed: false, definition };
       }
+      clearPivotAxisFieldFeatures(definition, command.fieldId);
       if (command.levels.length === 0) {
         if (groupingIndex >= 0) definition.dateGroupings.splice(groupingIndex, 1);
       } else {
@@ -3125,7 +3159,6 @@ function applyPivotTableFieldCommand(
           (rule) => rule.fieldId !== command.fieldId,
         );
       }
-      clearPivotAxisFieldFeatures(definition, command.fieldId);
       if (definition.rowFieldIds.includes(command.fieldId)) {
         definition.collapsedRowMemberIds = [];
       }
@@ -3180,6 +3213,7 @@ function applyPivotTableFieldCommand(
       ) {
         return { ok: true, changed: false, definition };
       }
+      clearPivotAxisFieldFeatures(definition, command.fieldId);
       const nextRule: PivotNumericGroupingRule = {
         fieldId: command.fieldId,
         start: { ...start },
@@ -3194,7 +3228,6 @@ function applyPivotTableFieldCommand(
       definition.manualGroupings = definition.manualGroupings.filter(
         (rule) => rule.fieldId !== command.fieldId,
       );
-      clearPivotAxisFieldFeatures(definition, command.fieldId);
       if (definition.rowFieldIds.includes(command.fieldId)) {
         definition.collapsedRowMemberIds = [];
       }
@@ -3210,8 +3243,8 @@ function applyPivotTableFieldCommand(
       if (groupingIndex < 0) {
         return { ok: true, changed: false, definition };
       }
-      definition.numericGroupings.splice(groupingIndex, 1);
       clearPivotAxisFieldFeatures(definition, command.fieldId);
+      definition.numericGroupings.splice(groupingIndex, 1);
       if (definition.rowFieldIds.includes(command.fieldId)) {
         definition.collapsedRowMemberIds = [];
       }
@@ -3221,10 +3254,7 @@ function applyPivotTableFieldCommand(
       return { ok: true, changed: true, definition };
     }
     case "setPivotTableFieldSort": {
-      if (
-        !definition.rowFieldIds.includes(command.fieldId)
-        && !definition.columnFieldIds.includes(command.fieldId)
-      ) {
+      if (!commandAxisFieldIds.has(command.fieldId)) {
         return { ok: false, code: "invalidSort" };
       }
       if (command.by.kind === "value") {
@@ -3575,6 +3605,7 @@ function createAddFieldCommandOptions(
 function createFieldAreaItemReadModel({
   aggregation,
   area,
+  axisFieldId,
   axisItemFilter,
   definition,
   displayFormat,
@@ -3640,12 +3671,11 @@ function createFieldAreaItemReadModel({
         }
       : {}),
     ...((area === "rows" || area === "columns")
-      && !dateGroupingRule
-      && !numericGroupingRule
+      && (!dateGroupingRule || dateGroupingRule.levels.length === 1)
       ? createPivotTableAxisFieldReadModel(
           pivotTable,
           definition,
-          fieldId,
+          axisFieldId ?? fieldId,
           numericBackend,
           axisItemFilter,
         )
@@ -3785,40 +3815,66 @@ function createPivotTableValueCalculationReadModel(
   value: PivotValueCalculation,
   definition: PivotDefinition,
   resolved: ResolvedPivotSource,
-  fieldById: ReadonlyMap<string, PivotFieldProfile>,
+  effectiveSourceFields: readonly ResolvedPivotSourceField[],
+  effectiveSourceMembers: readonly PivotSourceMember[] | null,
   numericBackend: NumericBackend,
   formatOptions: {
     dateOrderPreference?: SpreadsheetSettings["dateOrderPreference"];
     locale?: string;
   },
 ): SpreadsheetPivotTableValueCalculationReadModel {
+  const effectiveValue = isPivotBaseFieldValueCalculation(value)
+    ? {
+        ...clonePivotValueCalculation(value),
+        baseFieldId: getEffectivePivotBaseFieldId(
+          definition,
+          value.baseFieldId,
+        ),
+      }
+    : clonePivotValueCalculation(value);
+  const effectiveFieldById = new Map(
+    effectiveSourceFields.map((field) => [field.id, field]),
+  );
   const baseFields = [
     ...definition.rowFieldIds,
     ...definition.columnFieldIds,
-  ].map((fieldId) => ({
+  ].flatMap((fieldId) => getEffectivePivotAxisFieldIds(
+    definition,
     fieldId,
-    label: fieldById.get(fieldId)?.name ?? fieldId,
-    items: createPivotFilterMembers(
-      resolved,
-      fieldId,
-      numericBackend,
-      formatOptions,
+  )).map((fieldId) => ({
+    fieldId,
+    label: effectiveFieldById.get(fieldId)?.name ?? fieldId,
+    items: (
+      effectiveSourceMembers
+        ? createPivotFilterMembersFromMembers(
+            fieldId,
+            effectiveSourceFields,
+            effectiveSourceMembers,
+            numericBackend,
+            formatOptions,
+          )
+        : createPivotFilterMembers(
+            resolved,
+            fieldId,
+            numericBackend,
+            formatOptions,
+          )
     ).map((member) => ({
       key: `item:${member.key}`,
       label: member.label,
       value: clonePivotCellValue(member.value),
     })),
   }));
-  const selectedBaseItemKey = !isPivotBaseItemValueCalculation(value)
+  const selectedBaseItemKey = !isPivotBaseItemValueCalculation(effectiveValue)
     ? "previous"
-    : value.baseItem.kind === "item"
+    : effectiveValue.baseItem.kind === "item"
       ? `item:${createPivotCellValueKey(
-          value.baseItem.value,
+          effectiveValue.baseItem.value,
           numericBackend,
         )}`
-      : value.baseItem.kind;
+      : effectiveValue.baseItem.kind;
   return {
-    value: clonePivotValueCalculation(value),
+    value: effectiveValue,
     selectedBaseItemKey,
     baseFields,
   };
@@ -3940,21 +3996,76 @@ function prunePivotAxisFeatures(definition: MutablePivotDefinition): void {
   ));
 }
 
+function getEffectivePivotAxisFieldIds(
+  definition: PivotDefinition,
+  fieldId: string,
+): readonly string[] {
+  const dateGrouping = definition.dateGroupings?.find(
+    (rule) => rule.fieldId === fieldId,
+  );
+  if (dateGrouping) {
+    return dateGrouping.levels.map((level) => (
+      getPivotDateGroupingFieldId(fieldId, level)
+    ));
+  }
+  if (definition.numericGroupings?.some((rule) => rule.fieldId === fieldId)) {
+    return [getPivotNumericGroupingFieldId(fieldId)];
+  }
+  if (definition.manualGroupings?.some((rule) => rule.fieldId === fieldId)) {
+    return [getPivotManualGroupingFieldId(fieldId)];
+  }
+  return [fieldId];
+}
+
+function getEffectivePivotBaseFieldId(
+  definition: PivotDefinition,
+  baseFieldId: string,
+): string {
+  const effectiveAxisFieldIds = [
+    ...definition.rowFieldIds,
+    ...definition.columnFieldIds,
+  ].flatMap((fieldId) => getEffectivePivotAxisFieldIds(definition, fieldId));
+  if (effectiveAxisFieldIds.includes(baseFieldId)) return baseFieldId;
+  const replacements = getEffectivePivotAxisFieldIds(
+    definition,
+    baseFieldId,
+  );
+  return replacements[replacements.length - 1] ?? baseFieldId;
+}
+
 function clearPivotAxisFieldFeatures(
   definition: MutablePivotDefinition,
   fieldId: string,
 ): void {
+  const relatedFieldIds = new Set([
+    fieldId,
+    ...getEffectivePivotAxisFieldIds(definition, fieldId),
+  ]);
   definition.filters = definition.filters.filter((filter) => (
-    filter.kind === "items" || filter.fieldId !== fieldId
+    filter.kind === "items" || !relatedFieldIds.has(filter.fieldId)
   ));
-  definition.sort = definition.sort.filter((rule) => rule.fieldId !== fieldId);
+  definition.sort = definition.sort.filter(
+    (rule) => !relatedFieldIds.has(rule.fieldId),
+  );
   definition.subtotals = definition.subtotals.filter(
-    (rule) => rule.fieldId !== fieldId,
+    (rule) => !relatedFieldIds.has(rule.fieldId),
   );
   definition.showItemsWithNoDataFieldIds =
     definition.showItemsWithNoDataFieldIds.filter(
-      (candidate) => candidate !== fieldId,
+      (candidate) => !relatedFieldIds.has(candidate),
     );
+  definition.measures = definition.measures.map((measure) => (
+    isPivotBaseFieldValueCalculation(measure.valueCalculation)
+    && relatedFieldIds.has(measure.valueCalculation.baseFieldId)
+      ? {
+          ...measure,
+          valueCalculation: {
+            ...clonePivotValueCalculation(measure.valueCalculation),
+            baseFieldId: fieldId,
+          },
+        }
+      : measure
+  ));
 }
 
 function createPivotNumericGroupingReadModel(

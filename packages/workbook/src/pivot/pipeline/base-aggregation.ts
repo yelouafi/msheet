@@ -6,6 +6,8 @@ import {
 } from "@msheet/core/numeric";
 import type { CellValue } from "@msheet/core/types";
 import { comparePivotDateGroupingValues } from "../date-grouping";
+import { getPivotGroupedMemberDisplayValue } from "../grouped-member-display";
+import { getPivotManualGroupingMemberId } from "../manual-grouping";
 import { comparePivotNumericGroupingValues } from "../numeric-grouping";
 import type {
   PivotBaseAggregationResult,
@@ -177,6 +179,7 @@ function computeNormalizedPivotResult(
         record,
         recordFilters,
         numericBackend,
+        fieldById,
         input.locale,
       )
     ) {
@@ -328,6 +331,7 @@ function computeNormalizedPivotResult(
         postAggregateFilterFieldIds,
         recordFilters,
         numericBackend,
+        fieldById,
         input.locale,
       );
     }
@@ -339,6 +343,7 @@ function computeNormalizedPivotResult(
         postAggregateFilterFieldIds,
         recordFilters,
         numericBackend,
+        fieldById,
         input.locale,
       );
     }
@@ -524,13 +529,20 @@ function recordMatchesFilters(
   record: PivotRecord,
   filters: readonly CompiledPivotFilter[],
   numericBackend: NumericBackend,
+  fieldById: ReadonlyMap<PivotFieldId, PivotSourceField>,
   locale?: string,
 ): boolean {
   return filters.every((filter) => {
     const value = readRecordValue(record, filter.fieldId);
     if (filter.kind === "label") {
       return matchesPivotLabelFilter(
-        createPivotLabelText(value, numericBackend),
+        createPivotLabelText(
+          getPivotGroupedMemberDisplayValue(
+            fieldById.get(filter.fieldId),
+            value,
+          ),
+          numericBackend,
+        ),
         filter.operator,
         filter.value,
         locale,
@@ -647,10 +659,8 @@ function createPivotMemberIdentityItemKey(
   numericBackend: NumericBackend,
 ): string {
   if (field?.manualGrouping && typeof value === "string") {
-    const group = field.manualGrouping.groups.find(
-      (candidate) => candidate.name === value,
-    );
-    if (group) return `manual-group:${group.id.length}:${group.id}`;
+    const groupId = getPivotManualGroupingMemberId(value);
+    if (groupId) return `manual-group:${groupId.length}:${groupId}`;
   }
   return createPivotItemKey(value, numericBackend);
 }
@@ -662,6 +672,7 @@ function mergePivotAxisItemsWithNoData(
   postAggregateFilterFieldIds: ReadonlySet<PivotFieldId>,
   recordFilters: readonly CompiledPivotFilter[],
   numericBackend: NumericBackend,
+  fieldById: ReadonlyMap<PivotFieldId, PivotSourceField>,
   locale?: string,
 ): void {
   const targetById = new Map(targetNodes.map((node) => [node.id, node]));
@@ -676,6 +687,7 @@ function mergePivotAxisItemsWithNoData(
           sourceNode,
           recordFilters,
           numericBackend,
+          fieldById,
           locale,
         )
       ) {
@@ -700,6 +712,7 @@ function mergePivotAxisItemsWithNoData(
       postAggregateFilterFieldIds,
       recordFilters,
       numericBackend,
+      fieldById,
       locale,
     );
   }
@@ -714,13 +727,20 @@ function pivotMemberMatchesOwnRecordFilters(
   member: Pick<MutablePivotMemberNode, "fieldId" | "value">,
   filters: readonly CompiledPivotFilter[],
   numericBackend: NumericBackend,
+  fieldById: ReadonlyMap<PivotFieldId, PivotSourceField>,
   locale?: string,
 ): boolean {
   return filters.every((filter) => {
     if (filter.fieldId !== member.fieldId) return true;
     if (filter.kind === "label") {
       return matchesPivotLabelFilter(
-        createPivotLabelText(member.value, numericBackend),
+        createPivotLabelText(
+          getPivotGroupedMemberDisplayValue(
+            fieldById.get(member.fieldId),
+            member.value,
+          ),
+          numericBackend,
+        ),
         filter.operator,
         filter.value,
         locale,

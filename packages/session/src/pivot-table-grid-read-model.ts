@@ -199,10 +199,21 @@ export function createPivotTableGridOverlayReadModel(
       field.name,
     ]),
   );
-  const durableAxisFieldIds = new Set([
+  const authoredAxisFieldIds = new Set([
     ...pivotTable.definition.rowFieldIds,
     ...pivotTable.definition.columnFieldIds,
   ]);
+  const effectiveAxisFieldIds = new Set(
+    (resultWindow.sourceFields ?? []).flatMap((field) => {
+      const sourceFieldId = field.dateGrouping?.sourceFieldId
+        ?? field.numericGrouping?.sourceFieldId
+        ?? field.manualGrouping?.sourceFieldId;
+      return authoredAxisFieldIds.has(field.id)
+        || (sourceFieldId !== undefined && authoredAxisFieldIds.has(sourceFieldId))
+        ? [field.id]
+        : [];
+    }),
+  );
 
   const cells: SpreadsheetPivotTableGridCellReadModel[] = [];
   const headers: SpreadsheetPivotTableGridHeaderReadModel[] = [];
@@ -245,7 +256,7 @@ export function createPivotTableGridOverlayReadModel(
       headers.push({
         ...(
           cell.fieldId
-          && durableAxisFieldIds.has(cell.fieldId)
+          && effectiveAxisFieldIds.has(cell.fieldId)
           && (
             cell.role === "rowFieldHeader"
             || cell.role === "columnFieldHeader"

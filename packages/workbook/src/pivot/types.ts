@@ -26,6 +26,7 @@ export interface PivotSourceField {
   dateGrouping?: {
     sourceFieldId: PivotFieldId;
     level: PivotDateGroupingLevel;
+    memberLabels?: readonly string[];
   };
   numericGrouping?: {
     sourceFieldId: PivotFieldId;

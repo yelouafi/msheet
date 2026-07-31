@@ -1031,6 +1031,8 @@ export class PivotTableOrchestrator {
     }
 
     const documentRevision = this.host.getDocumentRevision();
+    const pivotTableDependencySnapshot = cloneSpreadsheetPivotTable(pivotTable);
+    const sourceDependencySnapshot = clonePivotSource(source);
     let execution: ReturnType<PivotComputationExecutor["execute"]>;
     try {
       execution = executor.execute(prepared.input);
@@ -1054,7 +1056,14 @@ export class PivotTableOrchestrator {
             sourceId: pivotTable.sourceId,
           });
         }
-        if (this.host.getDocumentRevision() !== documentRevision) {
+        if (
+          this.host.getDocumentRevision() !== documentRevision
+          && !this.isComputationDependencySnapshotCurrent(
+            pivotTableDependencySnapshot,
+            sourceDependencySnapshot,
+            resolvedSource,
+          )
+        ) {
           return this.createUncommittedRefreshFailure(pivotTable, {
             code: "staleComputation",
             message: "PivotTable computation became stale before commit.",
@@ -1131,6 +1140,31 @@ export class PivotTableOrchestrator {
       cancel(): void {},
       result: Promise.resolve(result),
     };
+  }
+
+  private isComputationDependencySnapshotCurrent(
+    pivotTable: SpreadsheetPivotTable,
+    source: PivotSource,
+    resolvedSource: ResolvedPivotSource,
+  ): boolean {
+    const currentPivotTable = this.document.pivotTables[pivotTable.id];
+    const currentSource = this.document.pivotSources[source.id];
+    if (
+      !currentPivotTable
+      || !currentSource
+      || JSON.stringify(currentPivotTable) !== JSON.stringify(pivotTable)
+      || !haveSamePivotSourceDependencies(currentSource, source)
+    ) {
+      return false;
+    }
+    try {
+      return haveSameResolvedPivotSourceDependencies(
+        this.resolveSource(currentSource),
+        resolvedSource,
+      );
+    } catch {
+      return false;
+    }
   }
 
   private createUncommittedRefreshFailure(
@@ -1313,7 +1347,14 @@ export class PivotTableOrchestrator {
         kind: field.kind ?? sourceField.kind,
         sourceColumn: sourceField.sourceColumn,
         ...(field.dateGrouping
-          ? { dateGrouping: { ...field.dateGrouping } }
+          ? {
+              dateGrouping: {
+                ...field.dateGrouping,
+                ...(field.dateGrouping.memberLabels
+                  ? { memberLabels: [...field.dateGrouping.memberLabels] }
+                  : {}),
+              },
+            }
           : {}),
         ...(field.numericGrouping
           ? {
@@ -1387,4 +1428,29 @@ export class PivotTableOrchestrator {
       options,
     });
   }
+}
+
+function haveSamePivotSourceDependencies(
+  left: PivotSource,
+  right: PivotSource,
+): boolean {
+  const leftSnapshot = clonePivotSource(left);
+  const rightSnapshot = clonePivotSource(right);
+  leftSnapshot.revision = 0;
+  rightSnapshot.revision = 0;
+  return JSON.stringify(leftSnapshot) === JSON.stringify(rightSnapshot);
+}
+
+function haveSameResolvedPivotSourceDependencies(
+  left: ResolvedPivotSource,
+  right: ResolvedPivotSource,
+): boolean {
+  return haveSamePivotSourceDependencies(left.source, right.source)
+    && JSON.stringify({
+      ...left,
+      source: undefined,
+    }) === JSON.stringify({
+      ...right,
+      source: undefined,
+    });
 }

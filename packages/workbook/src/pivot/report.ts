@@ -233,7 +233,14 @@ export function clonePivotTableResultState(
     sourceFields: state.sourceFields?.map((field) => ({
       ...field,
       ...(field.dateGrouping
-        ? { dateGrouping: { ...field.dateGrouping } }
+        ? {
+            dateGrouping: {
+              ...field.dateGrouping,
+              ...(field.dateGrouping.memberLabels
+                ? { memberLabels: [...field.dateGrouping.memberLabels] }
+                : {}),
+            },
+          }
         : {}),
       ...(field.numericGrouping
         ? {
@@ -289,7 +296,14 @@ export function createPivotTableResultWindow(
     sourceFields: state.sourceFields?.map((field) => ({
       ...field,
       ...(field.dateGrouping
-        ? { dateGrouping: { ...field.dateGrouping } }
+        ? {
+            dateGrouping: {
+              ...field.dateGrouping,
+              ...(field.dateGrouping.memberLabels
+                ? { memberLabels: [...field.dateGrouping.memberLabels] }
+                : {}),
+            },
+          }
         : {}),
       ...(field.numericGrouping
         ? {

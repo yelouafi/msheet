@@ -10,6 +10,7 @@ import {
   clonePivotCellValue,
   createPivotCellValueKey,
   getPivotManualGroupingFieldId,
+  isPivotBaseFieldValueCalculation,
   type PivotDefinition,
   type PivotGeneratedCellMatch,
   type PivotManualGroupingRule,
@@ -377,6 +378,8 @@ function prepareUngroupCommand(
       groups: groups.map(clonePivotManualGroup),
     };
   }
+  const groupedFieldId = getPivotManualGroupingFieldId(currentRule.fieldId);
+  const removingGrouping = groups.length === 0;
   return {
     ok: true,
     changed: true,
@@ -385,6 +388,35 @@ function prepareUngroupCommand(
       manualGroupings,
       collapsedRowMemberIds: [],
       collapsedColumnMemberIds: [],
+      ...(removingGrouping
+        ? {
+            filters: pivotTable.definition.filters.filter((filter) => (
+              filter.kind === "items" || filter.fieldId !== groupedFieldId
+            )),
+            sort: pivotTable.definition.sort.filter(
+              (rule) => rule.fieldId !== groupedFieldId,
+            ),
+            subtotals: pivotTable.definition.subtotals.filter(
+              (rule) => rule.fieldId !== groupedFieldId,
+            ),
+            showItemsWithNoDataFieldIds:
+              pivotTable.definition.showItemsWithNoDataFieldIds.filter(
+                (fieldId) => fieldId !== groupedFieldId,
+              ),
+            measures: pivotTable.definition.measures.map((measure) => (
+              isPivotBaseFieldValueCalculation(measure.valueCalculation)
+              && measure.valueCalculation.baseFieldId === groupedFieldId
+                ? {
+                    ...measure,
+                    valueCalculation: {
+                      ...measure.valueCalculation,
+                      baseFieldId: currentRule.fieldId,
+                    },
+                  }
+                : measure
+            )),
+          }
+        : {}),
     },
   };
 }

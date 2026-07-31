@@ -8,6 +8,7 @@ import {
   computePivotResult,
   computePivotTabularLayout,
   getPivotManualGroupingFieldId,
+  getPivotManualGroupingMemberValue,
   materializePivotManualGroupings,
   type PivotDefinition,
   type ResolvedPivotSource,
@@ -98,6 +99,9 @@ describe("PivotTable manual item grouping", () => {
       numberBackend,
     );
     const groupedFieldId = getPivotManualGroupingFieldId(regionFieldId);
+    const groupValue = getPivotManualGroupingMemberValue(
+      `${regionFieldId}:manual-group:1`,
+    );
 
     expect(materialized.definition.rowFieldIds).toEqual([groupedFieldId]);
     expect(materialized.fields[materialized.fields.length - 1]).toMatchObject({
@@ -113,7 +117,7 @@ describe("PivotTable manual item grouping", () => {
       },
     });
     expect(materialized.records.map((record) => record[groupedFieldId]))
-      .toEqual(["Group1", "Group1", "South", "West"]);
+      .toEqual([groupValue, groupValue, "South", "West"]);
 
     const result = computePivotResult({
       fields: source.fields,
@@ -121,7 +125,7 @@ describe("PivotTable manual item grouping", () => {
       definition,
     });
     expect(result.rowTree.map((member) => member.value)).toEqual([
-      "Group1",
+      groupValue,
       "South",
       "West",
     ]);
@@ -139,6 +143,9 @@ describe("PivotTable manual item grouping", () => {
     expect(layout.cells.find((cell) => (
       cell.role === "rowFieldHeader"
     ))?.value).toBe("Region Groups");
+    expect(layout.cells.some((cell) => (
+      cell.role === "rowMember" && cell.value === "Group1"
+    ))).toBe(true);
   });
 
   it("preserves generated member identity when group captions are renamed", () => {
@@ -177,8 +184,18 @@ describe("PivotTable manual item grouping", () => {
       .toBe("Territories");
     expect(renamedResult.rowTree[0]).toMatchObject({
       id: originalGroupId,
-      value: "Atlantic",
+      value: getPivotManualGroupingMemberValue(
+        `${regionFieldId}:manual-group:1`,
+      ),
     });
+    const renamedLayout = computePivotTabularLayout({
+      fields: renamed.fields,
+      definition: renamed.definition,
+      result: renamedResult,
+    });
+    expect(renamedLayout.cells.some((cell) => (
+      cell.role === "rowMember" && cell.value === "Atlantic"
+    ))).toBe(true);
   });
 
   it("groups column axes and remaps derived-axis features", () => {
@@ -222,11 +239,55 @@ describe("PivotTable manual item grouping", () => {
       numberBackend,
     );
     const groupedFieldId = getPivotManualGroupingFieldId(regionFieldId);
+    const groupValue = getPivotManualGroupingMemberValue(
+      `${regionFieldId}:manual-group:1`,
+    );
 
     expect(materialized.records.map((record) => record[groupedFieldId]))
-      .toEqual(["Group1", "South", "West"]);
+      .toEqual([groupValue, "South", "West"]);
     expect(materialized.definition.manualGroupings[0]?.groups[0]?.items)
       .toEqual(["East", "North"]);
+  });
+
+  it("filters grouped axes with stable group keys instead of raw members", () => {
+    const source = createResolvedSource();
+    const groupValue = getPivotManualGroupingMemberValue(
+      `${regionFieldId}:manual-group:1`,
+    );
+    const definition: PivotDefinition = {
+      ...createDefinition(),
+      filters: [{
+        id: "region-items",
+        kind: "axisItems",
+        fieldId: regionFieldId,
+        mode: "include",
+        items: ["East"],
+      }],
+    };
+    const materialized = materializePivotManualGroupings(
+      source,
+      definition,
+      numberBackend,
+    );
+
+    expect(materialized.definition.filters).toEqual([{
+      id: "region-items",
+      kind: "axisItems",
+      fieldId: getPivotManualGroupingFieldId(regionFieldId),
+      mode: "include",
+      items: [groupValue],
+    }]);
+    const result = computePivotResult({
+      fields: source.fields,
+      records: source.records,
+      definition,
+    });
+    expect(result.rowTree.map((member) => member.value)).toEqual([groupValue]);
+    expect(result.cells.map((cell) => (
+      isNumericValue(cell.value)
+        ? numericToApproxNumber(cell.value)
+        : cell.value
+    ))).toEqual([3, 3]);
   });
 
   it("rejects undersized, overlapping, colliding, and automatic-grouped items", () => {

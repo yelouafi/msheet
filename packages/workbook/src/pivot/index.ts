@@ -41,17 +41,22 @@ export {
 } from "./definition";
 export {
   comparePivotDateGroupingValues,
+  getPivotDateGroupingMemberDisplayValue,
   getPivotDateGroupingFieldId,
+  getPivotDateGroupingMonthMemberValue,
   isSupportedPivotDateGroupingLevels,
   materializePivotDateGroupings,
   SUPPORTED_PIVOT_DATE_GROUPING_LEVELS,
   type MaterializedPivotDateGroupings,
 } from "./date-grouping";
 export {
+  getPivotManualGroupingMemberId,
+  getPivotManualGroupingMemberValue,
   getPivotManualGroupingFieldId,
   materializePivotManualGroupings,
   type MaterializedPivotManualGroupings,
 } from "./manual-grouping";
+export { getPivotGroupedMemberDisplayValue } from "./grouped-member-display";
 export {
   comparePivotNumericGroupingValues,
   getPivotNumericGroupingFieldId,

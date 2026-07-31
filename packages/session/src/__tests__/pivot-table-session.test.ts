@@ -3,6 +3,10 @@ import { numericToApproxNumber, isNumericValue } from "@msheet/core/numeric";
 import { buildDateSerial } from "@msheet/core/temporal";
 import {
   computePivotOutput,
+  getPivotDateGroupingFieldId,
+  getPivotManualGroupingFieldId,
+  getPivotManualGroupingMemberValue,
+  getPivotNumericGroupingFieldId,
   SpreadsheetEngine,
   type ComputePivotResultInput,
   type PivotComputationExecution,
@@ -1807,6 +1811,35 @@ describe("PivotTableSessionFacet", () => {
       engine.getPivotTable(created.pivotTable.id)?.definition.measures,
     ).toHaveLength(2);
     expect(session.getState().undoStack).toHaveLength(historyLength);
+  });
+
+  it("reports stale worker-backed commands instead of silently accepting them", async () => {
+    const deferred = createDeferredPivotExecutor();
+    ({ engine, session } = createHarness(20, 10, deferred.executor));
+    sourceSheetId = session.getState().activeSheetId;
+    setSalesSource(engine, sourceSheetId);
+    session.selection.setRange({ row: 0, col: 0 }, { row: 2, col: 2 });
+    const created = session.pivotTables.createFromSelection();
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+
+    const removeSales = session.pivotTables.getFieldListReadModel()!
+      .areas.values[1]?.removeCommand;
+    if (!removeSales) throw new Error("Expected removable Sales measure.");
+    const commandResult =
+      session.pivotTables.dispatchFieldCommandAsync(removeSales);
+    const execution = deferred.executions[0]!;
+    engine.setCellInput(sourceSheetId, 1, 2, "25");
+    execution.resolve(computePivotOutput(execution.input));
+
+    await expect(commandResult).resolves.toMatchObject({
+      ok: false,
+      code: "updateFailed",
+      error: { code: "staleComputation" },
+    });
+    expect(
+      engine.getPivotTable(created.pivotTable.id)?.definition.measures,
+    ).toHaveLength(2);
   });
 
   it("serializes rapid field commands and rebases each on the prior commit", async () => {
@@ -4019,7 +4052,35 @@ describe("PivotTableSessionFacet", () => {
       end: "30",
       step: "10",
     });
-    expect(amountRow.sortOptions).toBeUndefined();
+    expect(amountRow.sortOptions?.[0]?.command).toMatchObject({
+      kind: "clearPivotTableFieldSort",
+      fieldId: getPivotNumericGroupingFieldId(amountField.id),
+    });
+    const salesMeasure = model.areas.values.find(
+      (item) => item.label === "Sum of Sales",
+    )!;
+    expect(salesMeasure.valueCalculation?.baseFields.map(
+      (field) => ({ fieldId: field.fieldId, label: field.label }),
+    )).toEqual([{
+      fieldId: getPivotNumericGroupingFieldId(amountField.id),
+      label: "Amount Groups",
+    }]);
+    expect(session.pivotTables.dispatchFieldCommand({
+      ...salesMeasure.settingsCommand!,
+      valueCalculation: {
+        kind: "runningTotal",
+        baseFieldId: getPivotNumericGroupingFieldId(amountField.id),
+      },
+    })).toMatchObject({ ok: true, changed: true });
+    expect(
+      engine.getPivotTable(created.pivotTable.id)?.definition.measures
+        .find((measure) => measure.id === salesMeasure.id)
+        ?.valueCalculation,
+    ).toEqual({
+      kind: "runningTotal",
+      baseFieldId: getPivotNumericGroupingFieldId(amountField.id),
+    });
+    session.undo();
 
     expect(session.pivotTables.dispatchFieldCommand({
       ...amountRow.numericGrouping!.applyCommand,
@@ -4097,7 +4158,13 @@ describe("PivotTableSessionFacet", () => {
     expect(
       engine.getPivotTableResultState(created.pivotTable.id)
         ?.result?.rowTree.map((member) => member.value),
-    ).toEqual(["Group1", "South", "West"]);
+    ).toEqual([
+      getPivotManualGroupingMemberValue(
+        `${created.source.id}:field:1:manual-group:1`,
+      ),
+      "South",
+      "West",
+    ]);
     expect(cellValue(engine, created.pivotTable.sheetId, 1, 0)).toBe("Group1");
     expect(cellValue(engine, created.pivotTable.sheetId, 1, 1)).toBe(30);
 
@@ -4106,6 +4173,43 @@ describe("PivotTableSessionFacet", () => {
       ?.result?.rowTree[0]?.id;
     let fieldList = session.pivotTables.getFieldListReadModel()!;
     let regionRow = fieldList.areas.rows.find(
+      (item) => item.fieldId === `${created.source.id}:field:1`,
+    )!;
+    const groupedFieldId = getPivotManualGroupingFieldId(
+      `${created.source.id}:field:1`,
+    );
+    expect(regionRow.itemFilter?.members.map((member) => member.label))
+      .toEqual(["Group1", "South", "West"]);
+    expect(regionRow.itemFilter?.applyCommand).toMatchObject({
+      fieldId: groupedFieldId,
+    });
+    const groupMemberKey = regionRow.itemFilter!.members.find(
+      (member) => member.label === "Group1",
+    )!.key;
+    expect(session.pivotTables.dispatchFieldCommand({
+      ...regionRow.itemFilter!.applyCommand,
+      selectedMemberKeys: [groupMemberKey],
+    })).toMatchObject({ ok: true, changed: true });
+    expect(
+      engine.getPivotTable(created.pivotTable.id)?.definition.filters,
+    ).toEqual([{
+      id: expect.any(String),
+      kind: "axisItems",
+      fieldId: groupedFieldId,
+      mode: "include",
+      items: [
+        getPivotManualGroupingMemberValue(
+          `${created.source.id}:field:1:manual-group:1`,
+        ),
+      ],
+    }]);
+    expect(cellValue(engine, created.pivotTable.sheetId, 1, 0)).toBe("Group1");
+    expect(cellValue(engine, created.pivotTable.sheetId, 1, 1)).toBe(30);
+    expect(session.pivotTables.dispatchFieldCommand(
+      regionRow.itemFilter!.clearCommand,
+    )).toMatchObject({ ok: true, changed: true });
+    fieldList = session.pivotTables.getFieldListReadModel()!;
+    regionRow = fieldList.areas.rows.find(
       (item) => item.fieldId === `${created.source.id}:field:1`,
     )!;
     expect(regionRow.manualGrouping).toMatchObject({
@@ -4155,7 +4259,9 @@ describe("PivotTableSessionFacet", () => {
           ?.result?.rowTree[0],
       ).toMatchObject({
         id: originalGroupMemberId,
-        value: "Atlantic",
+        value: getPivotManualGroupingMemberValue(
+          `${created.source.id}:field:1:manual-group:1`,
+        ),
       });
       expect(cellValue(engine, created.pivotTable.sheetId, 0, 0))
         .toBe("Territories");
@@ -4293,6 +4399,22 @@ describe("PivotTableSessionFacet", () => {
     dateRow = model.areas.rows.find((item) => item.fieldId === dateField.id)!;
     expect(dateRow.dateGrouping?.presetId).toBe("yearsQuartersMonths");
     expect(dateRow.sortOptions).toBeUndefined();
+    expect(model.areas.values[0]?.valueCalculation?.baseFields.map(
+      (field) => ({ fieldId: field.fieldId, label: field.label }),
+    )).toEqual([
+      {
+        fieldId: getPivotDateGroupingFieldId(dateField.id, "year"),
+        label: "Years",
+      },
+      {
+        fieldId: getPivotDateGroupingFieldId(dateField.id, "quarter"),
+        label: "Quarters",
+      },
+      {
+        fieldId: getPivotDateGroupingFieldId(dateField.id, "month"),
+        label: "Months",
+      },
+    ]);
 
     session.undo();
     expect(engine.getPivotTable(created.pivotTable.id)?.definition.dateGroupings)
