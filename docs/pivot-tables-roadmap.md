@@ -1,6 +1,6 @@
 # PivotTables Roadmap
 
-Updated: 2026-07-29
+Updated: 2026-07-31
 
 Status: Proposed
 
@@ -793,7 +793,7 @@ Exit criteria:
 
 ## Milestone 4: Grouping and Value Calculations
 
-Status: In progress
+Status: Complete
 
 Add Excel's second calculation layer and commonly used grouping workflows.
 
