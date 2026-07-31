@@ -28,6 +28,7 @@ import {
   computePivotOutput,
   computePivotTabularLayout,
   createPivotGeneratedRegion,
+  createPivotSemanticLookupIndex,
   normalizePivotStyleOptions,
   resolvePivotDataQuery,
   resolvePivotDrillThrough,
@@ -110,6 +111,7 @@ interface ComputedPivotArtifacts {
   sourceSnapshot: PivotTableSourceSnapshot;
   sourceMembers: readonly PivotSourceMember[];
   result: PivotComputationOutput["result"];
+  semanticIndex: PivotTableResultState["semanticIndex"];
   layout: ReturnType<typeof computePivotTabularLayout>;
   region: PivotGeneratedRegion;
 }
@@ -325,6 +327,7 @@ export class PivotTableOrchestrator {
           sourceFields: artifacts.sourceFields,
           sourceMembers: artifacts.sourceMembers,
           result: artifacts.result,
+          semanticIndex: artifacts.semanticIndex,
           layout: artifacts.layout,
           region: artifacts.region,
         });
@@ -760,6 +763,7 @@ export class PivotTableOrchestrator {
           sourceFields: artifacts.sourceFields,
           sourceMembers: artifacts.sourceMembers,
           result: artifacts.result,
+          semanticIndex: artifacts.semanticIndex,
           layout: artifacts.layout,
           region: artifacts.region,
         };
@@ -1018,6 +1022,7 @@ export class PivotTableOrchestrator {
           sourceFields: artifacts.sourceFields,
           sourceMembers: artifacts.sourceMembers,
           result: artifacts.result,
+          semanticIndex: artifacts.semanticIndex,
           layout: artifacts.layout,
           region: artifacts.region,
         };
@@ -1139,6 +1144,7 @@ export class PivotTableOrchestrator {
       sourceFields: artifacts.sourceFields,
       sourceMembers: artifacts.sourceMembers,
       result: artifacts.result,
+      semanticIndex: artifacts.semanticIndex,
       layout: artifacts.layout,
       region: artifacts.region,
     };
@@ -1899,6 +1905,7 @@ export class PivotTableOrchestrator {
           sourceFields: null,
           sourceMembers: null,
           result: null,
+          semanticIndex: null,
           layout: null,
           region: null,
           lastRefreshError: {
@@ -1935,6 +1942,7 @@ export class PivotTableOrchestrator {
           sourceFields: null,
           sourceMembers: null,
           result: null,
+          semanticIndex: null,
           layout: null,
           region: null,
           lastRefreshError: this.createRefreshError(error, {
@@ -1971,6 +1979,7 @@ export class PivotTableOrchestrator {
         sourceFields: candidate.artifacts.sourceFields,
         sourceMembers: candidate.artifacts.sourceMembers,
         result: candidate.artifacts.result,
+        semanticIndex: candidate.artifacts.semanticIndex,
         layout: candidate.artifacts.layout,
         region: placementError ? null : candidate.artifacts.region,
         ...(placementError ? { lastRefreshError: placementError } : {}),
@@ -2137,6 +2146,7 @@ export class PivotTableOrchestrator {
       sourceFields: artifacts.sourceFields,
       sourceMembers: artifacts.sourceMembers,
       result: artifacts.result,
+      semanticIndex: artifacts.semanticIndex,
       layout: artifacts.layout,
       region: artifacts.region,
     };
@@ -2398,6 +2408,7 @@ export class PivotTableOrchestrator {
         sourceFields: previous?.sourceFields ?? null,
         sourceMembers: previous?.sourceMembers ?? null,
         result: previous?.result ?? null,
+        semanticIndex: previous?.semanticIndex ?? null,
         layout: previous?.layout ?? null,
         region: previous?.region ?? null,
         lastRefreshError: {
@@ -2565,6 +2576,15 @@ export class PivotTableOrchestrator {
       sourceMembers: computed.sourceMembers,
       sourceSnapshot: prepared.sourceSnapshot,
       result: computed.result,
+      semanticIndex: createPivotSemanticLookupIndex(
+        computed.result,
+        sourceFields,
+        {
+          locale: prepared.input.locale,
+          numericBackend: prepared.input.numericBackend
+            ?? this.host.numericBackend,
+        },
+      ),
       layout,
       region: createPivotGeneratedRegion(
         prepared.destination.sheetId,

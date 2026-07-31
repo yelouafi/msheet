@@ -33,6 +33,7 @@ import {
   clonePivotMeasure,
   normalizePivotDefinition,
 } from "./definition";
+import type { PivotSemanticLookupIndex } from "./semantic-index";
 
 export type PivotTableId = string;
 
@@ -106,6 +107,8 @@ export interface PivotTableResultState {
   sourceFields: readonly ResolvedPivotSourceField[] | null;
   sourceMembers?: readonly PivotSourceMember[] | null;
   result: PivotResult | null;
+  /** Immutable semantic lookups built once for this published result revision. */
+  semanticIndex: PivotSemanticLookupIndex | null;
   layout: PivotTabularLayout | null;
   region: PivotGeneratedRegion | null;
   lastRefreshError?: PivotRefreshError;
@@ -285,6 +288,7 @@ export function clonePivotTableResultState(
       value: clonePivotCellValue(member.value),
     })) ?? null,
     result: state.result ? clonePivotResult(state.result) : null,
+    semanticIndex: state.semanticIndex,
     layout: state.layout ? clonePivotTabularLayout(state.layout) : null,
     region: state.region ? clonePivotGeneratedRegion(state.region) : null,
     ...(state.lastRefreshError

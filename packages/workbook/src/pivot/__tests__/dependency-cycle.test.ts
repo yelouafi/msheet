@@ -61,6 +61,7 @@ function resultState(region: PivotGeneratedRegion): PivotTableResultState {
     resultRevision: 1,
     sourceFields: null,
     result: null,
+    semanticIndex: null,
     layout: null,
     region,
   };

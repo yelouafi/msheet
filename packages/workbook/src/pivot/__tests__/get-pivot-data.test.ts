@@ -8,8 +8,10 @@ import type { CellValue } from "@msheet/core/types";
 import { describe, expect, it } from "vitest";
 import {
   createPivotRangeSource,
+  resolvePivotDataQuery,
   SpreadsheetEngine,
   type PivotDefinition,
+  type PivotResultCell,
 } from "../../index";
 
 const sourceId = "get-pivot-data-sales";
@@ -100,6 +102,68 @@ function expectCellError(
 }
 
 describe("GETPIVOTDATA semantic PivotTable queries", () => {
+  it("publishes one immutable semantic index for each result revision", () => {
+    const { engine, pivotTableId } = createSalesPivot();
+    const firstState = engine.getPivotTableResultState(pivotTableId);
+    const repeatedState = engine.getPivotTableResultState(pivotTableId);
+    const firstIndex = firstState?.semanticIndex;
+
+    expect(firstIndex).toBeTruthy();
+    expect(repeatedState?.semanticIndex).toBe(firstIndex);
+    expect(Object.isFrozen(firstIndex)).toBe(true);
+    expect(Object.isFrozen(firstIndex?.axisFieldIds)).toBe(true);
+    expect(firstIndex?.semanticCellCount).toBe(
+      (firstState?.result?.cells.length ?? 0)
+        + (firstState?.result?.groupCells.length ?? 0),
+    );
+    expect(firstIndex?.axisFieldIds).toEqual([
+      regionFieldId,
+      productFieldId,
+      yearFieldId,
+    ]);
+
+    const refreshed = engine.refreshPivotTable(pivotTableId);
+    if (!refreshed.ok) throw new Error(refreshed.error.message);
+    expect(refreshed.resultState.resultRevision).toBe(
+      (firstState?.resultRevision ?? 0) + 1,
+    );
+    expect(refreshed.resultState.semanticIndex).not.toBe(firstIndex);
+  });
+
+  it("resolves through the published index without rescanning result cells", () => {
+    const { engine, pivotTableId } = createSalesPivot();
+    const state = engine.getPivotTableResultState(pivotTableId);
+    if (!state?.result || !state.semanticIndex) {
+      throw new Error("Expected an indexed PivotTable result.");
+    }
+    const unreadableCells = new Proxy<readonly PivotResultCell[]>([], {
+      get() {
+        throw new Error("GETPIVOTDATA rescanned the semantic result cells.");
+      },
+    });
+
+    const queried = resolvePivotDataQuery({
+      ...state,
+      result: {
+        ...state.result,
+        cells: unreadableCells,
+        groupCells: unreadableCells,
+      },
+    }, {
+      dataField: "Sum of Sales",
+      items: [
+        { field: "Region", item: "North" },
+        { field: "Product", item: "Apples" },
+        { field: "Year", item: numberBackend.fromNumber(2025) },
+      ],
+    }, {
+      locale: "en-US",
+      numericBackend: numberBackend,
+    });
+
+    expect(queried.ok && approximate(queried.value)).toBe(10);
+  });
+
   it("queries details, hidden hierarchy aggregates, totals, and M4 value calculations", () => {
     const { engine, pivotTableId } = createSalesPivot();
     const detailItems = [

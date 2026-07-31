@@ -106,6 +106,7 @@ function createResultState(
     resultRevision: 1,
     sourceFields: null,
     result: null,
+    semanticIndex: null,
     layout: null,
     region,
   };

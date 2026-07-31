@@ -48,6 +48,7 @@ function createResultState(): PivotTableResultState {
       sourceColumn: 0,
     }],
     result: null,
+    semanticIndex: null,
     layout: null,
     region: null,
     lastRefreshError: {

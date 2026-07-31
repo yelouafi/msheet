@@ -49,6 +49,12 @@ export {
   type ResolvePivotDataQueryOptions,
 } from "./data-query";
 export {
+  createPivotSemanticLookupIndex,
+  type CreatePivotSemanticLookupIndexOptions,
+  type PivotSemanticLookupIndex,
+  type PivotSemanticLookupItem,
+} from "./semantic-index";
+export {
   canResolvePivotDrillThrough,
   resolvePivotDrillThrough,
   type PivotDrillThroughError,
