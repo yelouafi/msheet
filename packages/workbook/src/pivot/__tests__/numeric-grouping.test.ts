@@ -215,6 +215,42 @@ describe("PivotTable numeric grouping", () => {
     ))).toEqual([1, 3, 5, 7, 8, 8]);
   });
 
+  it("translates explicit base items into numeric bucket members", () => {
+    const source = createResolvedSource();
+    const definition: PivotDefinition = {
+      ...createDefinition(),
+      measures: [{
+        ...createDefinition().measures[0]!,
+        valueCalculation: {
+          kind: "differenceFrom",
+          baseFieldId: amountFieldId,
+          baseItem: { kind: "item", value: numeric(0) },
+        },
+      }],
+    };
+    const materialized = materializePivotNumericGroupings(
+      source,
+      definition,
+      numberBackend,
+    );
+
+    expect(materialized.definition.measures[0]?.valueCalculation).toEqual({
+      kind: "differenceFrom",
+      baseFieldId: getPivotNumericGroupingFieldId(amountFieldId),
+      baseItem: { kind: "item", value: "0–<10" },
+    });
+    const result = computePivotResult({
+      fields: source.fields,
+      records: source.records,
+      definition,
+    });
+    expect(result.cells.slice(0, 5).map((cell) => (
+      isNumericValue(cell.value)
+        ? numericToApproxNumber(cell.value)
+        : cell.value
+    ))).toEqual([-1, 0, 0, 0, -1]);
+  });
+
   it("rejects invalid intervals, nonnumeric fields, duplicates, and off-axis fields", () => {
     const source = createResolvedSource();
     const invalidRules = [

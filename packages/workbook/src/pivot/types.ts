@@ -548,13 +548,23 @@ export interface ComputePivotResultInput {
 export interface PivotMemberReference {
   fieldId: PivotFieldId;
   memberId: PivotMemberId;
+  /** Stable identity of this member within its effective field. */
+  memberKey: string;
+  /** Semantic value used by filters and value calculations. */
   value: CellValue;
+  /** Presentation value safe for direct result consumers. */
+  displayValue: CellValue;
 }
 
 export interface PivotMemberNode {
   id: PivotMemberId;
   fieldId: PivotFieldId;
+  /** Stable identity of this member within its effective field. */
+  memberKey: string;
+  /** Semantic value used by filters and value calculations. */
   value: CellValue;
+  /** Presentation value safe for direct result consumers. */
+  displayValue: CellValue;
   recordCount: number;
   children: readonly PivotMemberNode[];
 }

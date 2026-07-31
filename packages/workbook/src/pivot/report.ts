@@ -411,6 +411,7 @@ function clonePivotMemberNode(node: PivotMemberNode): PivotMemberNode {
   return {
     ...node,
     value: clonePivotCellValue(node.value),
+    displayValue: clonePivotCellValue(node.displayValue),
     children: node.children.map(clonePivotMemberNode),
   };
 }
@@ -433,5 +434,6 @@ function clonePivotMemberReference(
   return {
     ...reference,
     value: clonePivotCellValue(reference.value),
+    displayValue: clonePivotCellValue(reference.displayValue),
   };
 }

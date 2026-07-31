@@ -1031,6 +1031,7 @@ export class PivotTableOrchestrator {
     }
 
     const documentRevision = this.host.getDocumentRevision();
+    const localeDependencySnapshot = this.host.getLocale();
     const pivotTableDependencySnapshot = cloneSpreadsheetPivotTable(pivotTable);
     const sourceDependencySnapshot = clonePivotSource(source);
     let execution: ReturnType<PivotComputationExecutor["execute"]>;
@@ -1057,11 +1058,14 @@ export class PivotTableOrchestrator {
           });
         }
         if (
-          this.host.getDocumentRevision() !== documentRevision
-          && !this.isComputationDependencySnapshotCurrent(
-            pivotTableDependencySnapshot,
-            sourceDependencySnapshot,
-            resolvedSource,
+          this.host.getLocale() !== localeDependencySnapshot
+          || (
+            this.host.getDocumentRevision() !== documentRevision
+            && !this.isComputationDependencySnapshotCurrent(
+              pivotTableDependencySnapshot,
+              sourceDependencySnapshot,
+              resolvedSource,
+            )
           )
         ) {
           return this.createUncommittedRefreshFailure(pivotTable, {

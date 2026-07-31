@@ -38,7 +38,9 @@ import {
 interface MutablePivotMemberNode {
   id: PivotMemberId;
   fieldId: PivotFieldId;
+  memberKey: string;
   value: CellValue;
+  displayValue: CellValue;
   recordCount: number;
   children: MutablePivotMemberNode[];
   childByItemKey: Map<string, MutablePivotMemberNode>;
@@ -631,7 +633,12 @@ function addRecordToAxisTree(
       node = {
         id: createMemberId(identityParts),
         fieldId,
+        memberKey: itemKey,
         value,
+        displayValue: getPivotGroupedMemberDisplayValue(
+          fieldById.get(fieldId),
+          value,
+        ),
         recordCount: 0,
         children: [],
         childByItemKey: new Map(),
@@ -641,11 +648,7 @@ function addRecordToAxisTree(
     }
 
     node.recordCount += 1;
-    path.push({
-      fieldId: node.fieldId,
-      memberId: node.id,
-      value: node.value,
-    });
+    path.push(createMutableMemberReference(node));
     siblings = node.children;
     siblingByItemKey = node.childByItemKey;
   }
@@ -696,7 +699,9 @@ function mergePivotAxisItemsWithNoData(
       targetNode = {
         id: sourceNode.id,
         fieldId: sourceNode.fieldId,
+        memberKey: sourceNode.memberKey,
         value: sourceNode.value,
+        displayValue: sourceNode.displayValue,
         recordCount: 0,
         children: [],
         childByItemKey: new Map(),
@@ -906,7 +911,21 @@ function cloneMemberReference(member: PivotMemberReference): PivotMemberReferenc
   return {
     fieldId: member.fieldId,
     memberId: member.memberId,
+    memberKey: member.memberKey,
     value: member.value,
+    displayValue: member.displayValue,
+  };
+}
+
+function createMutableMemberReference(
+  node: MutablePivotMemberNode,
+): PivotMemberReference {
+  return {
+    fieldId: node.fieldId,
+    memberId: node.id,
+    memberKey: node.memberKey,
+    value: node.value,
+    displayValue: node.displayValue,
   };
 }
 
@@ -916,7 +935,9 @@ function finalizeMemberTree(
   return nodes.map((node): PivotMemberNode => ({
     id: node.id,
     fieldId: node.fieldId,
+    memberKey: node.memberKey,
     value: node.value,
+    displayValue: node.displayValue,
     recordCount: node.recordCount,
     children: finalizeMemberTree(node.children),
   }));
@@ -939,11 +960,7 @@ function flattenMutableLeafPaths(
   return nodes.flatMap((node) => {
     const path = [
       ...parentPath,
-      {
-        fieldId: node.fieldId,
-        memberId: node.id,
-        value: node.value,
-      },
+      createMutableMemberReference(node),
     ];
     return node.children.length > 0
       ? flattenMutableLeafPaths(node.children, path)
@@ -959,11 +976,7 @@ function flattenMutableSubtotalPaths(
   return nodes.flatMap((node) => {
     const path = [
       ...parentPath,
-      {
-        fieldId: node.fieldId,
-        memberId: node.id,
-        value: node.value,
-      },
+      createMutableMemberReference(node),
     ];
     const childSubtotals = flattenMutableSubtotalPaths(
       node.children,
@@ -983,11 +996,7 @@ function flattenMutableGroupPaths(
   return nodes.flatMap((node) => {
     const path = [
       ...parentPath,
-      {
-        fieldId: node.fieldId,
-        memberId: node.id,
-        value: node.value,
-      },
+      createMutableMemberReference(node),
     ];
     return node.children.length > 0
       ? [
@@ -1082,11 +1091,7 @@ function filterPivotAxisTree(
   for (const node of nodes) {
     const nodePath = [
       ...parentPath,
-      {
-        fieldId: node.fieldId,
-        memberId: node.id,
-        value: node.value,
-      },
+      createMutableMemberReference(node),
     ];
     const hadChildren = node.children.length > 0;
     filterPivotAxisTree(
@@ -1143,11 +1148,7 @@ function filterPivotAxisTreeByRank(
   for (const node of nodes) {
     const nodePath = [
       ...parentPath,
-      {
-        fieldId: node.fieldId,
-        memberId: node.id,
-        value: node.value,
-      },
+      createMutableMemberReference(node),
     ];
     filterPivotAxisTreeByRank(
       node.children,
@@ -1185,11 +1186,7 @@ function filterPivotAxisTreeByRank(
   const ranked = candidates.flatMap((node, sourceIndex) => {
     const nodePath = [
       ...parentPath,
-      {
-        fieldId: node.fieldId,
-        memberId: node.id,
-        value: node.value,
-      },
+      createMutableMemberReference(node),
     ];
     const accumulator = accumulators.get(createAccumulatorKey(
       axis === "row" ? nodePath : EMPTY_MEMBER_PATH,
@@ -1573,11 +1570,7 @@ function sortPivotAxisTree(
       node.children,
       [
         ...parentPath,
-        {
-          fieldId: node.fieldId,
-          memberId: node.id,
-          value: node.value,
-        },
+        createMutableMemberReference(node),
       ],
       axis,
       sortRuleByFieldId,
@@ -1613,11 +1606,11 @@ function comparePivotMembers(
 
   const leftPath = [
     ...parentPath,
-    { fieldId: left.fieldId, memberId: left.id, value: left.value },
+    createMutableMemberReference(left),
   ];
   const rightPath = [
     ...parentPath,
-    { fieldId: right.fieldId, memberId: right.id, value: right.value },
+    createMutableMemberReference(right),
   ];
   const leftAccumulator = accumulators.get(createAccumulatorKey(
     axis === "row" ? leftPath : EMPTY_MEMBER_PATH,

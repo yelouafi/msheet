@@ -344,6 +344,28 @@ describe("asynchronous PivotTable computation", () => {
       .toEqual(previousResult);
   });
 
+  it("rejects a result computed under a stale workbook locale", async () => {
+    const deferred = createDeferredExecutor();
+    const fixture = createPivotFixture(deferred.executor);
+    fixture.engine.setSettings({ locale: "en-US" });
+    const before = fixture.engine.getPivotTable(fixture.pivotTableId)!;
+    const task = fixture.engine.updatePivotTableDefinitionAsync(
+      fixture.pivotTableId,
+      { ...before.definition, grandTotalMode: "off" },
+    );
+
+    const execution = deferred.executions[0]!;
+    expect(execution.input.locale).toBe("en-US");
+    fixture.engine.setSettings({ locale: "fr-FR" });
+    execution.resolve(computePivotOutput(execution.input));
+
+    await expect(task.result).resolves.toMatchObject({
+      ok: false,
+      error: { code: "staleComputation" },
+    });
+    expect(fixture.engine.getPivotTable(fixture.pivotTableId)).toEqual(before);
+  });
+
   it("cancels without publishing the computed partial result", async () => {
     const deferred = createDeferredExecutor();
     const fixture = createPivotFixture(deferred.executor);

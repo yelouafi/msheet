@@ -4,7 +4,7 @@ import {
   type NumericValue,
 } from "@msheet/core/numeric";
 import type { CellValue } from "@msheet/core/types";
-import { replacePivotValueCalculationBaseFieldIds } from "./grouping-definition";
+import { replacePivotValueCalculationBaseFields } from "./grouping-definition";
 import { clonePivotDefinition } from "./report";
 import type { ResolvedPivotSource } from "./source";
 import {
@@ -157,9 +157,19 @@ export function materializePivotNumericGroupings(
     effectiveDefinition.showItemsWithNoDataFieldIds.map(
       (fieldId) => replacementIdByFieldId.get(fieldId) ?? fieldId,
     );
-  replacePivotValueCalculationBaseFieldIds(
+  replacePivotValueCalculationBaseFields(
     effectiveDefinition,
-    replacementIdByFieldId,
+    new Map(rules.map((rule) => [
+      rule.fieldId,
+      {
+        fieldId: getPivotNumericGroupingFieldId(rule.fieldId),
+        getEffectiveMemberValue: (value: CellValue) => (
+          isNumericValue(value)
+            ? getPivotNumericGroupingMemberValue(value, rule, numericBackend)
+            : value === null ? null : undefined
+        ),
+      },
+    ])),
   );
 
   return {

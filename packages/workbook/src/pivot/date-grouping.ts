@@ -4,7 +4,7 @@ import {
 } from "@msheet/core/numeric";
 import { getSerialDateParts } from "@msheet/core/temporal";
 import type { CellValue } from "@msheet/core/types";
-import { replacePivotValueCalculationBaseFieldIds } from "./grouping-definition";
+import { replacePivotValueCalculationBaseFields } from "./grouping-definition";
 import { clonePivotDefinition } from "./report";
 import type { ResolvedPivotSource } from "./source";
 import {
@@ -213,12 +213,27 @@ export function materializePivotDateGroupings(
   effectiveDefinition.showItemsWithNoDataFieldIds = [
     ...(effectiveDefinition.showItemsWithNoDataFieldIds ?? []),
   ].flatMap((fieldId) => replacementIdsByFieldId.get(fieldId) ?? [fieldId]);
-  replacePivotValueCalculationBaseFieldIds(
+  replacePivotValueCalculationBaseFields(
     effectiveDefinition,
     new Map(
       [...replacementIdsByFieldId].map(([fieldId, replacementIds]) => [
         fieldId,
-        replacementIds[replacementIds.length - 1]!,
+        {
+          fieldId: replacementIds[replacementIds.length - 1]!,
+          getEffectiveMemberValue: (value: CellValue) => {
+            if (value === null) return null;
+            if (!isNumericValue(value)) return undefined;
+            const rule = rules.find((candidate) => (
+              candidate.fieldId === fieldId
+            ))!;
+            const level = rule.levels[rule.levels.length - 1]!;
+            return getPivotDateGroupingMemberValue(
+              level,
+              getSerialDateParts(numericBackend.toApproxNumber(value)),
+              rule.levels,
+            );
+          },
+        },
       ]),
     ),
   );

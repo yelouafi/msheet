@@ -10,6 +10,7 @@ import {
   clonePivotCellValue,
   createPivotCellValueKey,
   getPivotManualGroupingFieldId,
+  getPivotManualGroupingMemberId,
   isPivotBaseFieldValueCalculation,
   type PivotDefinition,
   type PivotGeneratedCellMatch,
@@ -388,6 +389,15 @@ function prepareUngroupCommand(
       manualGroupings,
       collapsedRowMemberIds: [],
       collapsedColumnMemberIds: [],
+      measures: pivotTable.definition.measures.map((measure) => (
+        reconcileManualGroupingValueCalculation(
+          measure,
+          currentRule.fieldId,
+          groupedFieldId,
+          groupIds,
+          removingGrouping,
+        )
+      )),
       ...(removingGrouping
         ? {
             filters: pivotTable.definition.filters.filter((filter) => (
@@ -403,22 +413,53 @@ function prepareUngroupCommand(
               pivotTable.definition.showItemsWithNoDataFieldIds.filter(
                 (fieldId) => fieldId !== groupedFieldId,
               ),
-            measures: pivotTable.definition.measures.map((measure) => (
-              isPivotBaseFieldValueCalculation(measure.valueCalculation)
-              && measure.valueCalculation.baseFieldId === groupedFieldId
-                ? {
-                    ...measure,
-                    valueCalculation: {
-                      ...measure.valueCalculation,
-                      baseFieldId: currentRule.fieldId,
-                    },
-                  }
-                : measure
-            )),
           }
         : {}),
     },
   };
+}
+
+function reconcileManualGroupingValueCalculation(
+  measure: PivotDefinition["measures"][number],
+  sourceFieldId: string,
+  groupedFieldId: string,
+  removedGroupIds: ReadonlySet<string>,
+  removingGrouping: boolean,
+): PivotDefinition["measures"][number] {
+  const valueCalculation = measure.valueCalculation;
+  if (
+    !isPivotBaseFieldValueCalculation(valueCalculation)
+    || valueCalculation.baseFieldId !== groupedFieldId
+  ) {
+    return measure;
+  }
+  if (
+    (valueCalculation.kind === "differenceFrom"
+      || valueCalculation.kind === "percentDifferenceFrom")
+    && valueCalculation.baseItem.kind === "item"
+  ) {
+    const groupId = getPivotManualGroupingMemberId(
+      valueCalculation.baseItem.value,
+    );
+    if (groupId && removedGroupIds.has(groupId)) {
+      return removePivotMeasureValueCalculation(measure);
+    }
+  }
+  if (!removingGrouping) return measure;
+  return {
+    ...measure,
+    valueCalculation: {
+      ...valueCalculation,
+      baseFieldId: sourceFieldId,
+    },
+  };
+}
+
+function removePivotMeasureValueCalculation(
+  measure: PivotDefinition["measures"][number],
+): PivotDefinition["measures"][number] {
+  const { valueCalculation: _valueCalculation, ...baseMeasure } = measure;
+  return baseMeasure;
 }
 
 function prepareConfigureCommand(

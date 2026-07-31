@@ -1,29 +1,58 @@
 import {
   isPivotBaseFieldValueCalculation,
+  isPivotBaseItemValueCalculation,
   type PivotDefinition,
   type PivotFieldId,
   type PivotValueCalculation,
 } from "./types";
+import type { CellValue } from "@msheet/core/types";
+import { clonePivotCellValue } from "./value";
 
-export function replacePivotValueCalculationBaseFieldIds(
+export interface PivotGroupingFieldReplacement {
+  fieldId: PivotFieldId;
+  getEffectiveMemberValue(value: CellValue): CellValue | undefined;
+}
+
+export function replacePivotValueCalculationBaseFields(
   definition: PivotDefinition,
-  replacementIdByFieldId: ReadonlyMap<PivotFieldId, PivotFieldId>,
+  replacementByFieldId: ReadonlyMap<
+    PivotFieldId,
+    PivotGroupingFieldReplacement
+  >,
 ): void {
   definition.measures = definition.measures.map((measure) => {
     const valueCalculation = measure.valueCalculation;
     if (!isPivotBaseFieldValueCalculation(valueCalculation)) return measure;
-    const baseFieldId = replacementIdByFieldId.get(
+    const replacement = replacementByFieldId.get(
       valueCalculation.baseFieldId,
     );
-    return baseFieldId
-      ? {
-          ...measure,
-          valueCalculation: {
-            ...cloneBaseFieldValueCalculation(valueCalculation),
-            baseFieldId,
-          },
-        }
-      : measure;
+    if (!replacement) return measure;
+
+    const nextValueCalculation = cloneBaseFieldValueCalculation(
+      valueCalculation,
+    );
+    if (!isPivotBaseFieldValueCalculation(nextValueCalculation)) return measure;
+    nextValueCalculation.baseFieldId = replacement.fieldId;
+    if (
+      isPivotBaseItemValueCalculation(nextValueCalculation)
+      && nextValueCalculation.baseItem.kind === "item"
+    ) {
+      const effectiveValue = replacement.getEffectiveMemberValue(
+        nextValueCalculation.baseItem.value,
+      );
+      if (effectiveValue === undefined) {
+        const { valueCalculation: _valueCalculation, ...baseMeasure } = measure;
+        return baseMeasure;
+      }
+      nextValueCalculation.baseItem = {
+        kind: "item",
+        value: clonePivotCellValue(effectiveValue),
+      };
+    }
+    return {
+      ...measure,
+      valueCalculation: nextValueCalculation,
+    };
   });
 }
 
@@ -35,7 +64,10 @@ function cloneBaseFieldValueCalculation(
     ? {
         ...value,
         baseItem: value.baseItem.kind === "item"
-          ? { kind: "item", value: value.baseItem.value }
+          ? {
+              kind: "item",
+              value: clonePivotCellValue(value.baseItem.value),
+            }
           : { ...value.baseItem },
       }
     : { ...value };

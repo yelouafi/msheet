@@ -1,6 +1,6 @@
 import type { NumericBackend } from "@msheet/core/numeric";
 import type { CellValue } from "@msheet/core/types";
-import { replacePivotValueCalculationBaseFieldIds } from "./grouping-definition";
+import { replacePivotValueCalculationBaseFields } from "./grouping-definition";
 import { clonePivotDefinition } from "./report";
 import type { ResolvedPivotSource } from "./source";
 import {
@@ -176,9 +176,20 @@ export function materializePivotManualGroupings(
     effectiveDefinition.showItemsWithNoDataFieldIds.map(
       (fieldId) => replacementIdByFieldId.get(fieldId) ?? fieldId,
     );
-  replacePivotValueCalculationBaseFieldIds(
+  replacePivotValueCalculationBaseFields(
     effectiveDefinition,
-    replacementIdByFieldId,
+    new Map(rules.map((rule) => [
+      rule.fieldId,
+      {
+        fieldId: getPivotManualGroupingFieldId(rule.fieldId),
+        getEffectiveMemberValue: (value: CellValue) => (
+          groupValueByItemKeyByFieldId
+            .get(rule.fieldId)
+            ?.get(createPivotCellValueKey(value, numericBackend))
+          ?? clonePivotCellValue(value)
+        ),
+      },
+    ])),
   );
 
   return {

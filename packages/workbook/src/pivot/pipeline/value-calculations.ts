@@ -580,7 +580,9 @@ function toMemberReference(node: PivotMemberNode): PivotMemberReference {
   return {
     fieldId: node.fieldId,
     memberId: node.id,
+    memberKey: node.memberKey,
     value: node.value,
+    displayValue: node.displayValue,
   };
 }
 

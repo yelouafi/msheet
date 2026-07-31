@@ -276,6 +276,45 @@ describe("PivotTable date grouping", () => {
     })).not.toThrow();
   });
 
+  it("translates explicit base items into date-group members", () => {
+    const source = createResolvedSource();
+    const definition: PivotDefinition = {
+      ...createDefinition(["month"]),
+      measures: [{
+        ...createDefinition(["month"]).measures[0]!,
+        valueCalculation: {
+          kind: "percentDifferenceFrom",
+          baseFieldId: dateFieldId,
+          baseItem: {
+            kind: "item",
+            value: numeric(buildDateSerial(2025, 1, 5)),
+          },
+        },
+      }],
+    };
+    const materialized = materializePivotDateGroupings(
+      source,
+      definition,
+      numberBackend,
+      "en-US",
+    );
+
+    expect(materialized.definition.measures[0]?.valueCalculation).toEqual({
+      kind: "percentDifferenceFrom",
+      baseFieldId: `${dateFieldId}:date-group:month`,
+      baseItem: {
+        kind: "item",
+        value: getPivotDateGroupingMonthMemberValue(1),
+      },
+    });
+    expect(computePivotResult({
+      fields: source.fields,
+      records: source.records,
+      definition,
+      locale: "en-US",
+    }).cells.some((cell) => cell.value !== null)).toBe(true);
+  });
+
   it("groups individual days as chronologically sorted ISO dates", () => {
     const source = createResolvedSource();
     const definition = createDefinition(["day"]);

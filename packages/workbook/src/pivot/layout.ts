@@ -20,7 +20,6 @@ import type {
   PivotSourceField,
 } from "./types";
 import { normalizePivotDefinition } from "./definition";
-import { getPivotGroupedMemberDisplayValue } from "./grouped-member-display";
 import { clonePivotCellValue } from "./value";
 
 export type PivotTabularCellRole =
@@ -531,7 +530,9 @@ function flattenAxisLayoutPaths(
       {
         fieldId: node.fieldId,
         memberId: node.id,
+        memberKey: node.memberKey,
         value: node.value,
+        displayValue: node.displayValue,
       },
     ];
     if (node.children.length === 0) {
@@ -569,7 +570,9 @@ function flattenGroupedRowLayoutPaths(
       {
         fieldId: node.fieldId,
         memberId: node.id,
+        memberKey: node.memberKey,
         value: node.value,
+        displayValue: node.displayValue,
       },
     ];
     if (node.children.length === 0) {
@@ -641,12 +644,9 @@ function takePivotMemberExpansionProperties(
 
 function getPivotMemberLayoutValue(
   member: PivotMemberReference,
-  fieldById: ReadonlyMap<PivotFieldId, PivotSourceField>,
+  _fieldById: ReadonlyMap<PivotFieldId, PivotSourceField>,
 ): CellValue {
-  return getPivotGroupedMemberDisplayValue(
-    fieldById.get(member.fieldId),
-    member.value,
-  );
+  return member.displayValue;
 }
 
 function createPivotSubtotalLabel(value: CellValue): string {
@@ -710,6 +710,7 @@ function cloneMemberPath(
   return path.map((member) => ({
     ...member,
     value: clonePivotCellValue(member.value),
+    displayValue: clonePivotCellValue(member.displayValue),
   }));
 }
 

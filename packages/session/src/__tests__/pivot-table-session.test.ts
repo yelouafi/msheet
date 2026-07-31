@@ -1778,6 +1778,67 @@ describe("PivotTableSessionFacet", () => {
     ).toHaveLength(2);
   });
 
+  it("publishes concurrent PivotTable commands as separate undo entries", async () => {
+    const deferred = createDeferredPivotExecutor();
+    ({ engine, session } = createHarness(30, 14, deferred.executor));
+    sourceSheetId = session.getState().activeSheetId;
+    setSalesSource(engine, sourceSheetId);
+    session.selection.setRange({ row: 0, col: 0 }, { row: 2, col: 2 });
+    const created = session.pivotTables.createFromSelection();
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+    const second = engine.createPivotTable({
+      sourceId: created.source.id,
+      sheetId: created.pivotTable.sheetId,
+      anchor: { row: created.pivotTable.anchor.row, col: 6 },
+      definition: created.pivotTable.definition,
+    });
+    expect(second.ok).toBe(true);
+    if (!second.ok) return;
+
+    const historyLength = session.getState().undoStack.length;
+    const firstResult = session.pivotTables.dispatchCommandAsync({
+      kind: "setPivotTableGrandTotalMode",
+      pivotTableId: created.pivotTable.id,
+      mode: "off",
+    });
+    const secondResult = session.pivotTables.dispatchCommandAsync({
+      kind: "setPivotTableGrandTotalMode",
+      pivotTableId: second.pivotTable.id,
+      mode: "off",
+    });
+    expect(deferred.executions).toHaveLength(2);
+
+    deferred.executions[0]!.resolve(
+      computePivotOutput(deferred.executions[0]!.input),
+    );
+    await expect(firstResult).resolves.toMatchObject({
+      ok: true,
+      changed: true,
+    });
+    deferred.executions[1]!.resolve(
+      computePivotOutput(deferred.executions[1]!.input),
+    );
+    await expect(secondResult).resolves.toMatchObject({
+      ok: true,
+      changed: true,
+    });
+    expect(session.getState().undoStack).toHaveLength(historyLength + 2);
+
+    session.undo();
+    expect(
+      engine.getPivotTable(created.pivotTable.id)?.definition.grandTotalMode,
+    ).toBe("off");
+    expect(
+      engine.getPivotTable(second.pivotTable.id)?.definition.grandTotalMode,
+    ).toBe("rowsAndColumns");
+
+    session.undo();
+    expect(
+      engine.getPivotTable(created.pivotTable.id)?.definition.grandTotalMode,
+    ).toBe("rowsAndColumns");
+  });
+
   it("cancels an in-flight field computation without publishing or recording it", async () => {
     const deferred = createDeferredPivotExecutor();
     ({ engine, session } = createHarness(20, 10, deferred.executor));
@@ -4102,12 +4163,124 @@ describe("PivotTableSessionFacet", () => {
     amountRow = model.areas.rows.find(
       (item) => item.fieldId === amountField.id,
     )!;
+    const groupedSalesMeasure = model.areas.values.find(
+      (item) => item.label === "Sum of Sales",
+    )!;
+    const zeroBucket = groupedSalesMeasure.valueCalculation!.baseFields[0]!
+      .items.find((item) => item.label === "0–<10")!;
+    expect(session.pivotTables.dispatchFieldCommand({
+      ...groupedSalesMeasure.settingsCommand!,
+      valueCalculation: {
+        kind: "differenceFrom",
+        baseFieldId: getPivotNumericGroupingFieldId(amountField.id),
+        baseItem: { kind: "item", value: zeroBucket.value },
+      },
+    })).toMatchObject({ ok: true, changed: true });
+    model = session.pivotTables.getFieldListReadModel()!;
+    amountRow = model.areas.rows.find(
+      (item) => item.fieldId === amountField.id,
+    )!;
     expect(session.pivotTables.dispatchFieldCommand(
       amountRow.numericGrouping!.clearCommand,
     )).toMatchObject({ ok: true, changed: true });
     expect(
       engine.getPivotTable(created.pivotTable.id)?.definition.numericGroupings,
     ).toEqual([]);
+    expect(
+      engine.getPivotTable(created.pivotTable.id)?.definition.measures
+        .find((measure) => measure.id === groupedSalesMeasure.id)
+        ?.valueCalculation,
+    ).toBeUndefined();
+  });
+
+  it("retains effective grouped-axis features when an unrelated axis is removed", () => {
+    setSalesSource(engine, sourceSheetId);
+    session.selection.setRange({ row: 0, col: 0 }, { row: 2, col: 2 });
+    const created = session.pivotTables.createFromSelection();
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+
+    let model = session.pivotTables.getFieldListReadModel()!;
+    const unitsField = model.fields.find((field) => field.name === "Units")!;
+    expect(session.pivotTables.dispatchFieldCommand(
+      unitsField.addCommands.find((option) => option.area === "rows")!.command,
+    )).toMatchObject({ ok: true, changed: true });
+    model = session.pivotTables.getFieldListReadModel()!;
+    let unitsRow = model.areas.rows.find(
+      (item) => item.fieldId === unitsField.id,
+    )!;
+    expect(session.pivotTables.dispatchFieldCommand({
+      ...unitsRow.numericGrouping!.applyCommand,
+      start: "0",
+      end: "5",
+      step: "1",
+    })).toMatchObject({ ok: true, changed: true });
+
+    const groupedFieldId = getPivotNumericGroupingFieldId(unitsField.id);
+    const commands = [
+      {
+        kind: "setPivotTableFieldSort",
+        pivotTableId: created.pivotTable.id,
+        fieldId: groupedFieldId,
+        direction: "descending",
+        by: { kind: "label" },
+      },
+      {
+        kind: "setPivotTableFieldSubtotal",
+        pivotTableId: created.pivotTable.id,
+        fieldId: groupedFieldId,
+        mode: "automatic",
+      },
+      {
+        kind: "setPivotTableFieldShowItemsWithNoData",
+        pivotTableId: created.pivotTable.id,
+        fieldId: groupedFieldId,
+        value: true,
+      },
+      {
+        kind: "setPivotTableFieldLabelFilter",
+        pivotTableId: created.pivotTable.id,
+        fieldId: groupedFieldId,
+        operator: "contains",
+        value: "2",
+      },
+    ] as const;
+    for (const command of commands) {
+      expect(session.pivotTables.dispatchFieldCommand(command))
+        .toMatchObject({ ok: true, changed: true });
+    }
+
+    model = session.pivotTables.getFieldListReadModel()!;
+    const salesMeasure = model.areas.values.find(
+      (item) => item.label === "Sum of Sales",
+    )!;
+    expect(session.pivotTables.dispatchFieldCommand({
+      ...salesMeasure.settingsCommand!,
+      valueCalculation: {
+        kind: "runningTotal",
+        baseFieldId: groupedFieldId,
+      },
+    })).toMatchObject({ ok: true, changed: true });
+
+    model = session.pivotTables.getFieldListReadModel()!;
+    const regionRow = model.areas.rows.find(
+      (item) => item.label === "Region",
+    )!;
+    expect(session.pivotTables.dispatchFieldCommand(regionRow.removeCommand))
+      .toMatchObject({ ok: true, changed: true });
+
+    const definition = engine.getPivotTable(created.pivotTable.id)!.definition;
+    expect(definition.numericGroupings).toHaveLength(1);
+    expect(definition.sort).toMatchObject([{ fieldId: groupedFieldId }]);
+    expect(definition.subtotals).toMatchObject([{ fieldId: groupedFieldId }]);
+    expect(definition.showItemsWithNoDataFieldIds).toContain(groupedFieldId);
+    expect(definition.filters).toMatchObject([{ fieldId: groupedFieldId }]);
+    expect(definition.measures.find((measure) => (
+      measure.id === salesMeasure.id
+    ))?.valueCalculation).toEqual({
+      kind: "runningTotal",
+      baseFieldId: groupedFieldId,
+    });
   });
 
   it("groups selected PivotTable members from the grid context menu", async () => {
@@ -4284,6 +4457,22 @@ describe("PivotTableSessionFacet", () => {
       groups: [{ name: "Atlantic" }],
     });
 
+    fieldList = session.pivotTables.getFieldListReadModel()!;
+    const groupedSales = fieldList.areas.values.find(
+      (item) => item.label === "Sum of Sales",
+    )!;
+    const atlantic = groupedSales.valueCalculation!.baseFields[0]!.items.find(
+      (item) => item.label === "Atlantic",
+    )!;
+    expect(session.pivotTables.dispatchFieldCommand({
+      ...groupedSales.settingsCommand!,
+      valueCalculation: {
+        kind: "differenceFrom",
+        baseFieldId: groupedFieldId,
+        baseItem: { kind: "item", value: atlantic.value },
+      },
+    })).toMatchObject({ ok: true, changed: true });
+
     session.selection.setActiveCell({ row: 1, col: 0 });
     const ungrouping = session.pivotTables.getManualGroupingReadModel();
     expect(ungrouping).toMatchObject({
@@ -4317,6 +4506,11 @@ describe("PivotTableSessionFacet", () => {
       engine.getPivotTableResultState(created.pivotTable.id)
         ?.result?.rowTree.map((member) => member.value),
     ).toEqual(["East", "North", "South", "West"]);
+    expect(
+      engine.getPivotTable(created.pivotTable.id)?.definition.measures
+        .find((measure) => measure.id === groupedSales.id)
+        ?.valueCalculation,
+    ).toBeUndefined();
 
     session.undo();
     expect(
@@ -4432,6 +4626,41 @@ describe("PivotTableSessionFacet", () => {
       fieldId: "pivot-source-1:field:2",
       levels: ["year"],
     })).toEqual({ ok: false, code: "invalidDateGrouping" });
+
+    model = session.pivotTables.getFieldListReadModel()!;
+    const salesMeasure = model.areas.values.find(
+      (item) => item.label === "Sum of Sales",
+    )!;
+    const monthBaseField = salesMeasure.valueCalculation!.baseFields.find(
+      (field) => field.fieldId === getPivotDateGroupingFieldId(
+        dateField.id,
+        "month",
+      ),
+    )!;
+    const january = monthBaseField.items.find(
+      (item) => item.label === "January",
+    )!;
+    expect(session.pivotTables.dispatchFieldCommand({
+      ...salesMeasure.settingsCommand!,
+      valueCalculation: {
+        kind: "differenceFrom",
+        baseFieldId: monthBaseField.fieldId,
+        baseItem: { kind: "item", value: january.value },
+      },
+    })).toMatchObject({ ok: true, changed: true });
+    expect(session.pivotTables.dispatchFieldCommand({
+      kind: "setPivotTableFieldDateGrouping",
+      pivotTableId: created.pivotTable.id,
+      fieldId: dateField.id,
+      levels: [],
+    })).toMatchObject({ ok: true, changed: true });
+    expect(
+      engine.getPivotTable(created.pivotTable.id)?.definition.measures
+        .find((measure) => measure.id === salesMeasure.id)
+        ?.valueCalculation,
+    ).toBeUndefined();
+    expect(session.pivotTables.dispatchFieldCommand(groupCommand))
+      .toMatchObject({ ok: true, changed: true });
 
     expect(session.pivotTables.dispatchFieldCommand({
       kind: "movePivotTableField",

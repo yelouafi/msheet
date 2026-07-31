@@ -59,9 +59,10 @@ export function withHistoryResult<T>(
 /**
  * Async counterpart of `withHistoryResult`.
  *
- * The before snapshot is captured before work is scheduled and the after
- * snapshot only after the command has committed. This keeps worker-backed
- * document commands as one atomic undo entry.
+ * The before snapshot is captured before work is scheduled and rebased onto
+ * any history entries published while the command was in flight. Independent
+ * worker-backed commands may compute concurrently, but their completed
+ * snapshots still form a non-overlapping undo timeline.
  */
 export async function withHistoryResultAsync<T>(
   getSnapshot: () => DocumentSnapshot,
@@ -71,12 +72,22 @@ export async function withHistoryResultAsync<T>(
   shouldRecord: (result: T) => boolean = (result) => Boolean(result),
 ): Promise<T> {
   const before = getSnapshot();
+  const undoStackAtStart = getHistory().undoStack;
   const result = await action();
   if (!shouldRecord(result)) return result;
 
   const after = getSnapshot();
-  const entry: HistoryEntry = { before, after };
-  const undoStack = [...getHistory().undoStack, entry];
+  const currentUndoStack = getHistory().undoStack;
+  const historyAdvancedWhileInFlight =
+    currentUndoStack.length > undoStackAtStart.length
+    && undoStackAtStart.every((entry, index) => (
+      currentUndoStack[index] === entry
+    ));
+  const rebasedBefore = historyAdvancedWhileInFlight
+    ? currentUndoStack[currentUndoStack.length - 1]!.after
+    : before;
+  const entry: HistoryEntry = { before: rebasedBefore, after };
+  const undoStack = [...currentUndoStack, entry];
   if (undoStack.length > MAX_HISTORY_STACK) undoStack.shift();
 
   setHistory({ undoStack, redoStack: [] });

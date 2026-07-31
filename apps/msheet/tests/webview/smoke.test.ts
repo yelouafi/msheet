@@ -5173,7 +5173,9 @@ test("manually groups selected PivotTable items from the grid menu in a real bro
         return JSON.stringify({
           workerUsed: (window.__pivotWorkerStarts ?? 0) > 0,
           grouping: pivotTable?.definition.manualGroupings ?? [],
-          groups: state?.result?.rowTree.map((member) => member.value) ?? [],
+          groups: state?.result?.rowTree.map(
+            (member) => member.displayValue,
+          ) ?? [],
           firstValue: state?.layout?.cells.find((cell) => (
             cell.role === 'value'
             && cell.offset.row === 1
@@ -5239,7 +5241,7 @@ test("manually groups selected PivotTable items from the grid menu in a real bro
           fieldHeader: state?.layout?.cells.find((cell) => (
             cell.role === 'rowFieldHeader'
           ))?.value ?? null,
-          member: state?.result?.rowTree[0]?.value ?? null,
+          member: state?.result?.rowTree[0]?.displayValue ?? null,
           identityStable: state?.result?.rowTree[0]?.id
             === window.__manualGroupingMemberId,
         });
@@ -5284,7 +5286,9 @@ test("manually groups selected PivotTable items from the grid menu in a real bro
           : null;
         return JSON.stringify({
           grouping: pivotTable?.definition.manualGroupings ?? [],
-          groups: state?.result?.rowTree.map((member) => member.value) ?? [],
+          groups: state?.result?.rowTree.map(
+            (member) => member.displayValue,
+          ) ?? [],
         });
       })()`,
       JSON.stringify({

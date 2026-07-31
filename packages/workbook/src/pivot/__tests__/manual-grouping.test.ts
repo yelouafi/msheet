@@ -129,6 +129,14 @@ describe("PivotTable manual item grouping", () => {
       "South",
       "West",
     ]);
+    expect(result.rowTree.map((member) => member.displayValue)).toEqual([
+      "Group1",
+      "South",
+      "West",
+    ]);
+    expect(result.rowTree[0]).toMatchObject({
+      memberKey: expect.stringContaining("manual-group:"),
+    });
     expect(result.cells.map((cell) => (
       isNumericValue(cell.value)
         ? numericToApproxNumber(cell.value)
@@ -187,6 +195,7 @@ describe("PivotTable manual item grouping", () => {
       value: getPivotManualGroupingMemberValue(
         `${regionFieldId}:manual-group:1`,
       ),
+      displayValue: "Atlantic",
     });
     const renamedLayout = computePivotTabularLayout({
       fields: renamed.fields,
@@ -196,6 +205,40 @@ describe("PivotTable manual item grouping", () => {
     expect(renamedLayout.cells.some((cell) => (
       cell.role === "rowMember" && cell.value === "Atlantic"
     ))).toBe(true);
+  });
+
+  it("translates explicit base items into stable manual-group members", () => {
+    const source = createResolvedSource();
+    const definition: PivotDefinition = {
+      ...createDefinition(),
+      measures: [{
+        ...createDefinition().measures[0]!,
+        valueCalculation: {
+          kind: "differenceFrom",
+          baseFieldId: regionFieldId,
+          baseItem: { kind: "item", value: "East" },
+        },
+      }],
+    };
+    const materialized = materializePivotManualGroupings(
+      source,
+      definition,
+      numberBackend,
+    );
+    const groupValue = getPivotManualGroupingMemberValue(
+      `${regionFieldId}:manual-group:1`,
+    );
+
+    expect(materialized.definition.measures[0]?.valueCalculation).toEqual({
+      kind: "differenceFrom",
+      baseFieldId: getPivotManualGroupingFieldId(regionFieldId),
+      baseItem: { kind: "item", value: groupValue },
+    });
+    expect(computePivotResult({
+      fields: source.fields,
+      records: source.records,
+      definition,
+    }).cells.some((cell) => cell.value !== null)).toBe(true);
   });
 
   it("groups column axes and remaps derived-axis features", () => {

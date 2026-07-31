@@ -3939,40 +3939,49 @@ function arePivotSortRulesEqual(
 }
 
 function prunePivotAxisFeatures(definition: MutablePivotDefinition): void {
-  const axisFieldIds = new Set([
+  const authoredAxisFieldIds = new Set([
     ...definition.rowFieldIds,
     ...definition.columnFieldIds,
+  ]);
+  const effectiveAxisFieldIds = new Set(
+    [...authoredAxisFieldIds].flatMap((fieldId) => (
+      getEffectivePivotAxisFieldIds(definition, fieldId)
+    )),
+  );
+  const validAxisFieldIds = new Set([
+    ...authoredAxisFieldIds,
+    ...effectiveAxisFieldIds,
   ]);
   const measureIds = new Set(
     definition.measures.map((measure) => measure.id),
   );
   definition.dateGroupings = definition.dateGroupings.filter((rule) => (
-    axisFieldIds.has(rule.fieldId)
+    authoredAxisFieldIds.has(rule.fieldId)
   ));
   definition.numericGroupings = definition.numericGroupings.filter((rule) => (
-    axisFieldIds.has(rule.fieldId)
+    authoredAxisFieldIds.has(rule.fieldId)
   ));
   definition.manualGroupings = definition.manualGroupings.filter((rule) => (
-    axisFieldIds.has(rule.fieldId)
+    authoredAxisFieldIds.has(rule.fieldId)
   ));
   definition.sort = definition.sort.filter((rule) => (
-    axisFieldIds.has(rule.fieldId)
+    validAxisFieldIds.has(rule.fieldId)
     && (
       rule.by.kind === "label"
       || measureIds.has(rule.by.measureId)
     )
   ));
   definition.subtotals = definition.subtotals.filter((rule) => (
-    axisFieldIds.has(rule.fieldId)
+    validAxisFieldIds.has(rule.fieldId)
   ));
   definition.showItemsWithNoDataFieldIds =
     definition.showItemsWithNoDataFieldIds.filter((fieldId) => (
-      axisFieldIds.has(fieldId)
+      validAxisFieldIds.has(fieldId)
     ));
   definition.measures = definition.measures.map((measure) => {
     if (
       !isPivotBaseFieldValueCalculation(measure.valueCalculation)
-      || axisFieldIds.has(measure.valueCalculation.baseFieldId)
+      || validAxisFieldIds.has(measure.valueCalculation.baseFieldId)
     ) {
       return measure;
     }
@@ -3982,7 +3991,7 @@ function prunePivotAxisFeatures(definition: MutablePivotDefinition): void {
   definition.filters = definition.filters.filter((filter) => (
     filter.kind === "items"
     || (
-      axisFieldIds.has(filter.fieldId)
+      validAxisFieldIds.has(filter.fieldId)
       && (
         filter.kind === "axisItems"
         ||
@@ -4057,15 +4066,26 @@ function clearPivotAxisFieldFeatures(
   definition.measures = definition.measures.map((measure) => (
     isPivotBaseFieldValueCalculation(measure.valueCalculation)
     && relatedFieldIds.has(measure.valueCalculation.baseFieldId)
-      ? {
-          ...measure,
-          valueCalculation: {
-            ...clonePivotValueCalculation(measure.valueCalculation),
-            baseFieldId: fieldId,
-          },
-        }
+      ? isPivotBaseItemValueCalculation(measure.valueCalculation)
+        && measure.valueCalculation.baseItem.kind === "item"
+        && measure.valueCalculation.baseFieldId !== fieldId
+        ? removePivotMeasureValueCalculation(measure)
+        : {
+            ...measure,
+            valueCalculation: {
+              ...clonePivotValueCalculation(measure.valueCalculation),
+              baseFieldId: fieldId,
+            },
+          }
       : measure
   ));
+}
+
+function removePivotMeasureValueCalculation(
+  measure: PivotMeasure,
+): PivotMeasure {
+  const { valueCalculation: _valueCalculation, ...baseMeasure } = measure;
+  return baseMeasure;
 }
 
 function createPivotNumericGroupingReadModel(
