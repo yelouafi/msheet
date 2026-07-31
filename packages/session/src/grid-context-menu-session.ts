@@ -53,6 +53,9 @@ export class GridContextMenuSessionFacet implements SpreadsheetGridContextMenuSe
     const pivotShowDetails = kind === "cell"
       ? this.context.pivotTables.getShowDetailsReadModel()
       : null;
+    const pivotSelection = kind === "cell"
+      ? this.context.pivotTables.getSelectionReadModel()
+      : null;
 
     return createGridContextMenuModel({
       canClearFilter: this.context.filters.canClearRangeFilters(),
@@ -72,6 +75,15 @@ export class GridContextMenuSessionFacet implements SpreadsheetGridContextMenuSe
         : {}),
       ...(pivotShowDetails
         ? { pivotShowDetailsCommand: pivotShowDetails.command }
+        : {}),
+      ...(pivotSelection
+        ? {
+            pivotSelectionCommands: [
+              pivotSelection.selectReportCommand,
+              pivotSelection.selectLabelsCommand,
+              pivotSelection.selectValuesCommand,
+            ],
+          }
         : {}),
       ...(pivotGrouping?.ungroupCommand
         ? { pivotUngroupCommand: pivotGrouping.ungroupCommand }
@@ -126,6 +138,12 @@ export class GridContextMenuSessionFacet implements SpreadsheetGridContextMenuSe
         this.context.dismissClipboardOverlay();
         return true;
       case "showPivotTableDetails": {
+        const result = this.context.pivotTables.dispatchCommand(command);
+        if (!result.ok) return false;
+        this.context.dismissClipboardOverlay();
+        return true;
+      }
+      case "selectPivotTableRegion": {
         const result = this.context.pivotTables.dispatchCommand(command);
         if (!result.ok) return false;
         this.context.dismissClipboardOverlay();
@@ -221,6 +239,7 @@ function isGridContextMenuCommand(command: unknown): command is GridContextMenuC
     || command.kind === "insertTableRowsBelow"
     || command.kind === "paste"
     || command.kind === "pasteSpecial"
+    || command.kind === "selectPivotTableRegion"
     || command.kind === "showHiddenColumns"
     || command.kind === "showHiddenRows"
     || command.kind === "showPivotTableDetails"

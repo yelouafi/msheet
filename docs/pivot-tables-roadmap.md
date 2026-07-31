@@ -1027,6 +1027,14 @@ Implemented in Slice 5D on 2026-07-31:
 - Added a session read model that exposes the applicable PivotTable name and measure caption for the active generated value cell, plus scoped conditional-format commands that keep Pivot semantics out of React.
 - Added an English/French rule-editor target choice between selected cells and all cells showing the active Pivot measure, a semantic rule-list label, and workbook, session, form, DOM, persistence, and repeatable Bun.WebView coverage.
 
+Implemented in Slice 5E on 2026-07-31:
+
+- Added session-owned PivotTable selection commands for the entire generated report, all generated label cells, and all visible value cells, exposed as stable command descriptors that carry PivotTable identity and semantic target rather than cell coordinates.
+- Derived exact selection ranges from the latest headless Pivot layout at dispatch time, coalescing adjacent cells while retaining genuine gaps in compact reports, collapsed hierarchies, and other sparse layouts.
+- Preserved the active cell when it belongs to the requested target, moved it to the first semantic range otherwise, and kept selection-only commands out of document history.
+- Added a localized **Select** submenu to the PivotTable cell context menu with **Entire PivotTable**, **Labels**, and **Values** commands; React renders the session descriptors mechanically.
+- Added session, context-menu DOM, report-layout recomputation, and repeatable Bun.WebView coverage, including a compact report whose value selection contains discontiguous ranges.
+
 Deliverables:
 
 - Implement `GETPIVOTDATA` over PivotTable identity and semantic coordinates.

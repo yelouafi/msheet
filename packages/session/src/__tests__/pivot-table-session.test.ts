@@ -348,6 +348,138 @@ describe("PivotTableSessionFacet", () => {
     expect(session.conditionalFormats.getPivotScopeReadModel(rule.scope!)).toEqual(option);
   });
 
+  it("selects PivotTable labels, values, or the entire generated report", () => {
+    const created = session.pivotTables.dispatchCreateCommand({
+      kind: "createPivotTableFromSelection",
+      destination: { kind: "newSheet" },
+    });
+    if (!created.ok) throw new Error("Expected PivotTable creation to succeed");
+
+    expect(session.pivotTables.getSelectionReadModel()).toEqual({
+      pivotTableId: created.pivotTable.id,
+      selectLabelsCommand: {
+        kind: "selectPivotTableRegion",
+        pivotTableId: created.pivotTable.id,
+        target: "labels",
+      },
+      selectReportCommand: {
+        kind: "selectPivotTableRegion",
+        pivotTableId: created.pivotTable.id,
+        target: "report",
+      },
+      selectValuesCommand: {
+        kind: "selectPivotTableRegion",
+        pivotTableId: created.pivotTable.id,
+        target: "values",
+      },
+    });
+
+    expect(session.pivotTables.dispatchCommand({
+      kind: "selectPivotTableRegion",
+      pivotTableId: created.pivotTable.id,
+      target: "values",
+    })).toMatchObject({ ok: true, changed: true });
+    expect(session.getState().selection).toEqual({
+      activeCell: { row: 1, col: 1 },
+      ranges: [{
+        start: { row: 1, col: 1 },
+        end: { row: 3, col: 2 },
+      }],
+    });
+
+    const pivotSection = session.gridContextMenu.getModel("cell").sections.find(
+      (section) => section.kind === "pivot",
+    );
+    expect(pivotSection?.items).toEqual(expect.arrayContaining([{
+      kind: "pivotSelection",
+      items: [
+        expect.objectContaining({ kind: "selectPivotTableReport" }),
+        expect.objectContaining({ kind: "selectPivotTableLabels" }),
+        expect.objectContaining({ kind: "selectPivotTableValues" }),
+      ],
+    }]));
+
+    expect(session.gridContextMenu.execute({
+      kind: "selectPivotTableRegion",
+      pivotTableId: created.pivotTable.id,
+      target: "labels",
+    })).toBe(true);
+    expect(session.getState().selection).toEqual({
+      activeCell: { row: 0, col: 0 },
+      ranges: [
+        { start: { row: 0, col: 0 }, end: { row: 0, col: 2 } },
+        { start: { row: 1, col: 0 }, end: { row: 3, col: 0 } },
+      ],
+    });
+
+    expect(session.gridContextMenu.execute({
+      kind: "selectPivotTableRegion",
+      pivotTableId: created.pivotTable.id,
+      target: "report",
+    })).toBe(true);
+    expect(session.getState().selection).toEqual({
+      activeCell: { row: 0, col: 0 },
+      ranges: [{
+        start: { row: 0, col: 0 },
+        end: { row: 3, col: 2 },
+      }],
+    });
+
+    session.selection.setActiveCell({ row: 10, col: 9 });
+    expect(session.pivotTables.getSelectionReadModel()).toBeNull();
+  });
+
+  it("recomputes a stored PivotTable selection command after report-layout changes", () => {
+    const local = createHarness(30, 10);
+    const localSheetId = local.session.getState().activeSheetId;
+    [
+      ["Region", "City", "Sales"],
+      ["East", "Boston", "20"],
+      ["East", "Cambridge", "10"],
+      ["West", "Miami", "30"],
+    ].forEach((row, rowIndex) => {
+      row.forEach((value, colIndex) => {
+        local.engine.setCellInput(localSheetId, rowIndex, colIndex, value);
+      });
+    });
+    local.session.selection.setRange({ row: 0, col: 0 }, { row: 3, col: 2 });
+    const created = local.session.pivotTables.dispatchCreateCommand({
+      kind: "createPivotTableFromSelection",
+      destination: { kind: "newSheet" },
+    });
+    if (!created.ok) throw new Error("Expected PivotTable creation to succeed");
+    const selectionModel = local.session.pivotTables.getSelectionReadModel()!;
+
+    expect(local.session.pivotTables.dispatchCommand(
+      selectionModel.selectValuesCommand,
+    )).toMatchObject({ ok: true });
+    expect(local.session.getState().selection.ranges).toEqual([{
+      start: { row: 1, col: 2 },
+      end: { row: 4, col: 2 },
+    }]);
+
+    expect(local.session.pivotTables.dispatchCommand({
+      kind: "setPivotTableReportLayout",
+      pivotTableId: created.pivotTable.id,
+      layout: "compact",
+    })).toMatchObject({ ok: true, changed: true });
+    expect(local.session.pivotTables.dispatchCommand(
+      selectionModel.selectValuesCommand,
+    )).toMatchObject({ ok: true });
+    expect(local.session.getState().selection.ranges).toEqual([
+      { start: { row: 2, col: 1 }, end: { row: 3, col: 1 } },
+      { start: { row: 5, col: 1 }, end: { row: 6, col: 1 } },
+    ]);
+
+    expect(local.session.pivotTables.dispatchCommand(
+      selectionModel.selectReportCommand,
+    )).toMatchObject({ ok: true });
+    expect(local.session.getState().selection.ranges).toEqual([{
+      start: { row: 0, col: 0 },
+      end: { row: 6, col: 1 },
+    }]);
+  });
+
   it("shows contributing PivotTable records on a new undoable worksheet", () => {
     const created = session.pivotTables.dispatchCreateCommand({
       kind: "createPivotTableFromSelection",
@@ -4514,13 +4646,13 @@ describe("PivotTableSessionFacet", () => {
       },
     });
     const contextMenu = session.gridContextMenu.getModel("cell");
-    expect(contextMenu.sections.find((section) => section.kind === "pivot"))
-      .toMatchObject({
-        items: [{
+    expect(contextMenu.sections.find((section) => section.kind === "pivot")?.items)
+      .toEqual(expect.arrayContaining([
+        expect.objectContaining({
           kind: "groupPivotTableItems",
           enabled: true,
-        }],
-      });
+        }),
+      ]));
     expect(contextMenu.dispatchCommand(grouping!.groupCommand!)).toBe(true);
 
     await vi.waitFor(() => {
@@ -4684,13 +4816,13 @@ describe("PivotTableSessionFacet", () => {
     expect(
       session.gridContextMenu.getModel("cell").sections.find(
         (section) => section.kind === "pivot",
-      ),
-    ).toMatchObject({
-      items: [{
+      )?.items,
+    ).toEqual(expect.arrayContaining([
+      expect.objectContaining({
         kind: "ungroupPivotTableItems",
         enabled: true,
-      }],
-    });
+      }),
+    ]));
     expect(
       session.gridContextMenu
         .getModel("cell")

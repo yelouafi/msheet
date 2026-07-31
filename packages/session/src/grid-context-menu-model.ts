@@ -27,6 +27,11 @@ export type GridContextMenuCommand =
   | { kind: "hideColumns" }
   | { kind: "hideRows" }
   | {
+      kind: "selectPivotTableRegion";
+      pivotTableId: string;
+      target: "report" | "labels" | "values";
+    }
+  | {
       kind: "showPivotTableDetails";
       pivotTableId: string;
       sheetId: string;
@@ -118,6 +123,9 @@ export type GridContextMenuCommandItemKind =
   | "insertTableRowsAbove"
   | "insertTableRowsBelow"
   | "paste"
+  | "selectPivotTableLabels"
+  | "selectPivotTableReport"
+  | "selectPivotTableValues"
   | "showPivotTableDetails"
   | "ungroupPivotTableItems"
   | "showHiddenColumns"
@@ -148,9 +156,15 @@ export interface GridContextMenuTableStructuralItem {
   rowItems: readonly GridContextMenuCommandItem[];
 }
 
+export interface GridContextMenuPivotSelectionItem {
+  kind: "pivotSelection";
+  items: readonly GridContextMenuCommandItem[];
+}
+
 export type GridContextMenuItem =
   | GridContextMenuCommandItem
   | GridContextMenuPasteSpecialItem
+  | GridContextMenuPivotSelectionItem
   | GridContextMenuTableStructuralItem;
 
 export type GridContextMenuSectionKind =
@@ -204,6 +218,10 @@ export interface GridContextMenuModelInput {
     GridContextMenuCommand,
     { kind: "showPivotTableDetails" }
   >;
+  pivotSelectionCommands?: readonly Extract<
+    GridContextMenuCommand,
+    { kind: "selectPivotTableRegion" }
+  >[];
   pivotUngroupCommand?: Extract<
     GridContextMenuCommand,
     { kind: "ungroupPivotTableItems" }
@@ -435,6 +453,10 @@ interface GridContextMenuSectionsInput {
     GridContextMenuCommand,
     { kind: "showPivotTableDetails" }
   >;
+  pivotSelectionCommands?: readonly Extract<
+    GridContextMenuCommand,
+    { kind: "selectPivotTableRegion" }
+  >[];
   pivotUngroupCommand?: Extract<
     GridContextMenuCommand,
     { kind: "ungroupPivotTableItems" }
@@ -458,6 +480,7 @@ function createGridContextMenuSections({
   commands,
   pivotGroupCommand,
   pivotShowDetailsCommand,
+  pivotSelectionCommands,
   pivotUngroupCommand,
   visibility,
 }: GridContextMenuSectionsInput): readonly GridContextMenuSection[] {
@@ -486,7 +509,12 @@ function createGridContextMenuSections({
     },
   ];
 
-  if (pivotShowDetailsCommand || pivotGroupCommand || pivotUngroupCommand) {
+  if (
+    pivotShowDetailsCommand
+    || pivotGroupCommand
+    || pivotUngroupCommand
+    || pivotSelectionCommands?.length
+  ) {
     sections.push({
       kind: "pivot",
       items: [
@@ -507,6 +535,19 @@ function createGridContextMenuSections({
               "ungroupPivotTableItems",
               pivotUngroupCommand,
             )]
+          : []),
+        ...(pivotSelectionCommands?.length
+          ? [{
+              kind: "pivotSelection" as const,
+              items: pivotSelectionCommands.map((command) => createCommandItem(
+                command.target === "report"
+                  ? "selectPivotTableReport"
+                  : command.target === "labels"
+                    ? "selectPivotTableLabels"
+                    : "selectPivotTableValues",
+                command,
+              )),
+            }]
           : []),
       ],
     });
@@ -611,6 +652,7 @@ export function createGridContextMenuModel({
   kind,
   pivotGroupCommand,
   pivotShowDetailsCommand,
+  pivotSelectionCommands,
   pivotUngroupCommand,
   rows,
   selection,
@@ -683,6 +725,7 @@ export function createGridContextMenuModel({
       commands,
       pivotGroupCommand,
       pivotShowDetailsCommand,
+      pivotSelectionCommands,
       pivotUngroupCommand,
       visibility,
     }),

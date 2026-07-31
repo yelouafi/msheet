@@ -3159,6 +3159,65 @@ describe("Spreadsheet DOM interactions", () => {
       .toBeUndefined();
   });
 
+  it("selects PivotTable labels, values, and the entire report from the cell menu", async () => {
+    const user = userEvent.setup();
+    resetSpreadsheetStore({
+      persistence: null,
+      rows: 20,
+      cols: 10,
+      displayLanguage: "en",
+    });
+    mockGridLayout();
+    const { container } = render(<Spreadsheet />);
+
+    act(() => {
+      [
+        ["Region", "Units", "Sales"],
+        ["East", "2", "20"],
+        ["West", "3", "30"],
+      ].forEach((row, rowIndex) => {
+        row.forEach((value, colIndex) => setCellInput(rowIndex, colIndex, value));
+      });
+      setSelection({ row: 0, col: 0 }, { row: 2, col: 2 });
+      const created = getSpreadsheetSessionRuntimeBinding()
+        .session.pivotTables.createFromSelection();
+      if (!created.ok) throw new Error("Expected PivotTable creation");
+    });
+
+    async function selectPivotTarget(row: number, col: number, target: string) {
+      rightClickCell(container, row, col);
+      const menu = within(document.body).getByRole("menu", { name: "Cell actions" });
+      const select = within(menu).getByRole("menuitem", { name: "Select" });
+      expect(select.getAttribute("aria-haspopup")).toBe("true");
+      await user.click(select);
+      const submenu = await within(document.body).findByRole("menu", {
+        name: "PivotTable selection",
+      });
+      await user.click(within(submenu).getByRole("menuitem", { name: target }));
+    }
+
+    await selectPivotTarget(1, 2, "Values");
+    expect(getSpreadsheetSessionRuntimeBinding().session.getState().selection).toEqual({
+      activeCell: { row: 1, col: 2 },
+      ranges: [{ start: { row: 1, col: 1 }, end: { row: 3, col: 2 } }],
+    });
+
+    await selectPivotTarget(1, 0, "Labels");
+    expect(getSpreadsheetSessionRuntimeBinding().session.getState().selection).toEqual({
+      activeCell: { row: 1, col: 0 },
+      ranges: [
+        { start: { row: 0, col: 0 }, end: { row: 0, col: 2 } },
+        { start: { row: 1, col: 0 }, end: { row: 3, col: 0 } },
+      ],
+    });
+
+    await selectPivotTarget(1, 0, "Entire PivotTable");
+    expect(getSpreadsheetSessionRuntimeBinding().session.getState().selection).toEqual({
+      activeCell: { row: 1, col: 0 },
+      ranges: [{ start: { row: 0, col: 0 }, end: { row: 3, col: 2 } }],
+    });
+  });
+
   it("groups and ungroups selected PivotTable members from the cell menu", async () => {
     const user = userEvent.setup();
     resetSpreadsheetStore({

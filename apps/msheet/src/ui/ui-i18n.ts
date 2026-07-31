@@ -902,6 +902,11 @@ export type UiMessageKey =
   | "contextMenu.createFilter"
   | "contextMenu.groupPivotItems"
   | "contextMenu.showPivotDetails"
+  | "contextMenu.selectPivotTable"
+  | "contextMenu.selectPivotTableOptions"
+  | "contextMenu.selectEntirePivotTable"
+  | "contextMenu.selectPivotTableLabels"
+  | "contextMenu.selectPivotTableValues"
   | "contextMenu.filterByCellValue"
   | "contextMenu.clearFilter"
   | "contextMenu.ungroupPivotItems"
@@ -1881,6 +1886,11 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "contextMenu.createFilter": "Create filter",
     "contextMenu.groupPivotItems": "Group",
     "contextMenu.showPivotDetails": "Show Details",
+    "contextMenu.selectPivotTable": "Select",
+    "contextMenu.selectPivotTableOptions": "PivotTable selection",
+    "contextMenu.selectEntirePivotTable": "Entire PivotTable",
+    "contextMenu.selectPivotTableLabels": "Labels",
+    "contextMenu.selectPivotTableValues": "Values",
     "contextMenu.filterByCellValue": "Filter by cell value",
     "contextMenu.clearFilter": "Clear filter",
     "contextMenu.ungroupPivotItems": "Ungroup",
@@ -2857,6 +2867,11 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "contextMenu.createFilter": "Créer un filtre",
     "contextMenu.groupPivotItems": "Grouper",
     "contextMenu.showPivotDetails": "Afficher les détails",
+    "contextMenu.selectPivotTable": "Sélectionner",
+    "contextMenu.selectPivotTableOptions": "Sélection du tableau croisé dynamique",
+    "contextMenu.selectEntirePivotTable": "Tableau croisé dynamique entier",
+    "contextMenu.selectPivotTableLabels": "Étiquettes",
+    "contextMenu.selectPivotTableValues": "Valeurs",
     "contextMenu.filterByCellValue": "Filtrer par la valeur de la cellule",
     "contextMenu.clearFilter": "Effacer le filtre",
     "contextMenu.ungroupPivotItems": "Dissocier",

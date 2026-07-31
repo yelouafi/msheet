@@ -13,7 +13,10 @@ import {
   type NumericBackend,
   type NumericValue,
 } from "@msheet/core/numeric";
-import { getSelectionBounds } from "@msheet/core/selection";
+import {
+  getSelectionBounds,
+  isCellInRange,
+} from "@msheet/core/selection";
 import type {
   CellCoord,
   CellSource,
@@ -125,6 +128,12 @@ import { findCurrentStructuredReferenceTable } from "./table-session";
 import {
   PivotTableComputationController,
 } from "./pivot-table-computation-controller";
+import {
+  getPivotTableSelectionRanges,
+  type SpreadsheetPivotTableSelectionTarget,
+} from "./pivot-table-selection";
+
+export type { SpreadsheetPivotTableSelectionTarget } from "./pivot-table-selection";
 
 export type SpreadsheetPivotTableInsertErrorCode =
   | "editing"
@@ -549,7 +558,28 @@ export interface SpreadsheetPivotTableShowDetailsReadModel {
   recordCount: number;
 }
 
+export interface SpreadsheetPivotTableSelectionReadModel {
+  pivotTableId: string;
+  selectLabelsCommand: Extract<
+    SpreadsheetPivotTableCommand,
+    { kind: "selectPivotTableRegion" }
+  >;
+  selectReportCommand: Extract<
+    SpreadsheetPivotTableCommand,
+    { kind: "selectPivotTableRegion" }
+  >;
+  selectValuesCommand: Extract<
+    SpreadsheetPivotTableCommand,
+    { kind: "selectPivotTableRegion" }
+  >;
+}
+
 export type SpreadsheetPivotTableCommand =
+  | {
+      kind: "selectPivotTableRegion";
+      pivotTableId: string;
+      target: SpreadsheetPivotTableSelectionTarget;
+    }
   | {
       kind: "showPivotTableDetails";
       pivotTableId: string;
@@ -643,6 +673,7 @@ export type SpreadsheetPivotTableCommandErrorCode =
   | "missingPivotTable"
   | "detailsUnavailable"
   | "detailsFailed"
+  | "selectionUnavailable"
   | "invalidDestination"
   | "invalidSource"
   | "refreshFailed"
@@ -938,6 +969,7 @@ export interface SpreadsheetPivotTableSessionApi {
     | SpreadsheetPivotTableManualGroupingReadModel
     | null;
   getShowDetailsReadModel(): SpreadsheetPivotTableShowDetailsReadModel | null;
+  getSelectionReadModel(): SpreadsheetPivotTableSelectionReadModel | null;
   setActiveGridFilterMenuTarget(
     target: SpreadsheetPivotTableGridFilterMenuTarget | null,
   ): boolean;
@@ -1285,6 +1317,46 @@ export class PivotTableSessionFacet implements SpreadsheetPivotTableSessionApi {
 
     const pivotTable = this.context.engine.getPivotTable(command.pivotTableId);
     if (!pivotTable) return { ok: false, code: "missingPivotTable" };
+
+    if (command.kind === "selectPivotTableRegion") {
+      const ranges = getPivotTableSelectionRanges(
+        this.context.engine.getPivotTableResultState(pivotTable.id),
+        command.target,
+      );
+      if (ranges.length === 0) {
+        return { ok: false, code: "selectionUnavailable" };
+      }
+      const state = this.context.getState();
+      const activeCell = ranges.some((range) => isCellInRange(
+        range,
+        state.selection.activeCell.row,
+        state.selection.activeCell.col,
+      ))
+        ? state.selection.activeCell
+        : ranges[0]!.start;
+      const selectionFocus = this.context.setSelectionFocus(
+        activeCell,
+        pivotTable.sheetId,
+      );
+      this.context.setState({
+        activeSheetId: pivotTable.sheetId,
+        selection: {
+          activeCell: selectionFocus,
+          ranges: ranges.map((range) => ({
+            start: { ...range.start },
+            end: { ...range.end },
+          })),
+        },
+        selectedSheetObjectId: null,
+        ...this.context.resetEditingState(pivotTable.sheetId),
+      });
+      this.context.dismissClipboardOverlay();
+      return {
+        ok: true,
+        changed: true,
+        pivotTableId: pivotTable.id,
+      };
+    }
 
     if (command.kind === "showPivotTableDetails") {
       const details = this.context.engine.getPivotTableDetailsAtCell(
@@ -1780,6 +1852,39 @@ export class PivotTableSessionFacet implements SpreadsheetPivotTableSessionApi {
         col: state.selection.activeCell.col,
       },
       recordCount: details.records.length,
+    };
+  }
+
+  getSelectionReadModel(): SpreadsheetPivotTableSelectionReadModel | null {
+    const state = this.context.getState();
+    if (state.editingCell) return null;
+    const match = this.getActiveGeneratedCell();
+    if (!match) return null;
+    const resultState = this.context.engine.getPivotTableResultState(match.pivotTableId);
+    if (
+      getPivotTableSelectionRanges(resultState, "report").length === 0
+      || getPivotTableSelectionRanges(resultState, "labels").length === 0
+      || getPivotTableSelectionRanges(resultState, "values").length === 0
+    ) {
+      return null;
+    }
+    return {
+      pivotTableId: match.pivotTableId,
+      selectLabelsCommand: {
+        kind: "selectPivotTableRegion",
+        pivotTableId: match.pivotTableId,
+        target: "labels",
+      },
+      selectReportCommand: {
+        kind: "selectPivotTableRegion",
+        pivotTableId: match.pivotTableId,
+        target: "report",
+      },
+      selectValuesCommand: {
+        kind: "selectPivotTableRegion",
+        pivotTableId: match.pivotTableId,
+        target: "values",
+      },
     };
   }
 
@@ -2348,6 +2453,14 @@ export function isSpreadsheetPivotTableCommand(
     && candidate.pivotTableId.length > 0
     && (
       (
+        candidate.kind === "selectPivotTableRegion"
+        && (
+          candidate.target === "report"
+          || candidate.target === "labels"
+          || candidate.target === "values"
+        )
+      )
+      || (
         candidate.kind === "showPivotTableDetails"
         && typeof candidate.sheetId === "string"
         && candidate.sheetId.length > 0

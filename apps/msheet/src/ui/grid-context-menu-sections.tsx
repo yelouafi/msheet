@@ -36,6 +36,7 @@ import type {
   GridContextMenuCommandItemKind,
   GridContextMenuCommandDispatcher,
   GridContextMenuSection,
+  GridContextMenuPivotSelectionItem,
   GridContextMenuTableStructuralItem,
 } from "./grid-context-menu-types";
 
@@ -61,6 +62,14 @@ function getTableStructuralItem(
 ): GridContextMenuTableStructuralItem | null {
   return section.items.find((item): item is GridContextMenuTableStructuralItem =>
     item.kind === "tableStructural"
+  ) ?? null;
+}
+
+function getPivotSelectionItem(
+  section: GridContextMenuSection,
+): GridContextMenuPivotSelectionItem | null {
+  return section.items.find((item): item is GridContextMenuPivotSelectionItem =>
+    item.kind === "pivotSelection"
   ) ?? null;
 }
 
@@ -210,12 +219,20 @@ export function GridContextMenuPivotSection({
   dispatchCommand: GridContextMenuCommandDispatcher;
 }) {
   const { t } = useUiStrings();
+  const selectionItem = getPivotSelectionItem(section);
   const showDetailsItem = getCommandItem(section, "showPivotTableDetails");
   const groupItem = getCommandItem(section, "groupPivotTableItems");
   const ungroupItem = getCommandItem(section, "ungroupPivotTableItems");
 
   return (
     <>
+      {selectionItem ? (
+        <GridContextMenuPivotSelectionSubmenu
+          item={selectionItem}
+          onClose={onClose}
+          dispatchCommand={dispatchCommand}
+        />
+      ) : null}
       {showDetailsItem ? (
         <GridContextMenuCommandButton
           icon={<RangeSelectIcon />}
@@ -250,6 +267,111 @@ export function GridContextMenuPivotSection({
         </GridContextMenuCommandButton>
       ) : null}
     </>
+  );
+}
+
+function GridContextMenuPivotSelectionSubmenu({
+  item,
+  onClose,
+  dispatchCommand,
+}: {
+  item: GridContextMenuPivotSelectionItem;
+  onClose: () => void;
+  dispatchCommand: GridContextMenuCommandDispatcher;
+}) {
+  const { t } = useUiStrings();
+  const triggerRef = useRef<HTMLDivElement>(null);
+  const submenuRef = useRef<HTMLDivElement>(null);
+  const [open, setOpen] = useState(false);
+  const position = useGridContextMenuSubmenuPosition({
+    fallbackWidth: GRID_CONTEXT_MENU_TABLE_SUBMENU_MIN_WIDTH,
+    open,
+    submenuRef,
+    triggerRef,
+  });
+
+  return (
+    <div
+      ref={triggerRef}
+      className="relative"
+      onMouseEnter={() => setOpen(true)}
+      onFocusCapture={() => setOpen(true)}
+      onBlurCapture={(event) => {
+        if (event.currentTarget.contains(event.relatedTarget as Node | null)) return;
+        setOpen(false);
+      }}
+    >
+      <button
+        type="button"
+        data-testid="grid-context-menu-select-pivot-trigger"
+        role="menuitem"
+        aria-haspopup="true"
+        aria-expanded={open}
+        className={`flex w-full items-center justify-between rounded px-2 py-1.5 text-left text-[13px] ${
+          open ? "bg-gray-100 text-gray-700" : "text-gray-700 hover:bg-gray-100"
+        }`}
+        onClick={() => setOpen(true)}
+        onKeyDown={(event) => {
+          if (event.key === "ArrowRight" || event.key === "Enter" || event.key === " ") {
+            event.preventDefault();
+            setOpen(true);
+          }
+          if (event.key === "ArrowLeft") {
+            event.preventDefault();
+            setOpen(false);
+          }
+        }}
+      >
+        <span className="flex min-w-0 flex-1 items-center gap-2">
+          <GridContextMenuIcon><RangeSelectIcon /></GridContextMenuIcon>
+          <span className="min-w-0 flex-1">{t("contextMenu.selectPivotTable")}</span>
+        </span>
+        <ChevronRightIcon className="text-gray-400" />
+      </button>
+      {open ? (
+        <div
+          ref={submenuRef}
+          data-testid="grid-context-menu-select-pivot"
+          role="menu"
+          aria-label={t("contextMenu.selectPivotTableOptions")}
+          className="absolute z-[71] rounded-md border border-gray-300 bg-white p-1 shadow-[0_10px_32px_rgba(15,23,42,0.18)]"
+          style={{
+            left: `${position.left}px`,
+            minWidth: `${GRID_CONTEXT_MENU_TABLE_SUBMENU_MIN_WIDTH}px`,
+            top: `${position.top}px`,
+          }}
+        >
+          {item.items.map((selectionCommand) => {
+            const config = selectionCommand.kind === "selectPivotTableReport"
+              ? {
+                  label: t("contextMenu.selectEntirePivotTable"),
+                  testId: "grid-context-menu-select-pivot-report",
+                }
+              : selectionCommand.kind === "selectPivotTableLabels"
+                ? {
+                    label: t("contextMenu.selectPivotTableLabels"),
+                    testId: "grid-context-menu-select-pivot-labels",
+                  }
+                : {
+                    label: t("contextMenu.selectPivotTableValues"),
+                    testId: "grid-context-menu-select-pivot-values",
+                  };
+            return (
+              <GridContextMenuCommandButton
+                key={selectionCommand.kind}
+                icon={<RangeSelectIcon />}
+                item={selectionCommand}
+                testId={config.testId}
+                onClose={onClose}
+                dispatchCommand={dispatchCommand}
+              >
+                {config.label}
+              </GridContextMenuCommandButton>
+            );
+          })}
+        </div>
+      ) : null}
+    </div>
   );
 }
 

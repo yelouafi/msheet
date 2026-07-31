@@ -2703,6 +2703,112 @@ test("keeps PivotTable value conditional formats attached to their semantic meas
   }
 }, 30_000);
 
+test("selects semantic PivotTable values across report-layout changes", async () => {
+  await ensureWebviewTmpDir();
+
+  await using view = new Bun.WebView({
+    width: 1440,
+    height: 900,
+    dataStore: "ephemeral",
+  });
+
+  try {
+    await navigateEnglishSpreadsheet(view);
+    await waitForGridLayoutReady(view);
+    const rows = [
+      ["Region", "City", "Sales"],
+      ["East", "Boston", "20"],
+      ["East", "Cambridge", "10"],
+      ["West", "Miami", "30"],
+    ];
+    for (let row = 0; row < rows.length; row += 1) {
+      for (let col = 0; col < rows[row]!.length; col += 1) {
+        await setCellInputFromStore(view, row, col, rows[row]![col]!);
+      }
+    }
+    await setSelection(view, 0, 0, 3, 2);
+    await clickButtonByLabel(view, "Insert PivotTable");
+    await waitForExpression(
+      view,
+      `String(!!document.querySelector('[role="dialog"][aria-label="Create PivotTable"]'))`,
+      "true",
+    );
+    await view.click('[data-testid="create-pivot-table-submit"]');
+    await waitForExpression(
+      view,
+      `String(!!document.querySelector('[data-testid="pivot-table-field-list"]'))`,
+      "true",
+    );
+
+    const selectionExpression = `(async () => {
+      const binding = await import('/src/store/spreadsheet-session-runtime-binding.ts');
+      return JSON.stringify(binding.getSpreadsheetSessionRuntimeBinding().session.getState().selection);
+    })()`;
+    await rightClickCell(view, 1, 2);
+    await waitForExpression(
+      view,
+      `String(!!document.querySelector('[data-testid="grid-context-menu-select-pivot-trigger"]'))`,
+      "true",
+    );
+    await view.click('[data-testid="grid-context-menu-select-pivot-trigger"]');
+    await waitForExpression(
+      view,
+      `String(!!document.querySelector('[data-testid="grid-context-menu-select-pivot"]'))`,
+      "true",
+    );
+    await view.click('[data-testid="grid-context-menu-select-pivot-values"]');
+    await waitForExpression(
+      view,
+      selectionExpression,
+      JSON.stringify({
+        activeCell: { row: 1, col: 2 },
+        ranges: [{ start: { row: 1, col: 2 }, end: { row: 4, col: 2 } }],
+      }),
+    );
+
+    await setSelectValueByTestId(view, "pivot-report-layout-mode", "compact");
+    await waitForExpression(
+      view,
+      `(async () => {
+        const runtime = await import('/src/store/spreadsheet-runtime.ts');
+        const engine = runtime.getSpreadsheetRuntime().engine;
+        return Object.values(engine.getPivotTables())[0]?.definition.reportLayout ?? null;
+      })()`,
+      "compact",
+    );
+    await rightClickCell(view, 2, 1);
+    await view.click('[data-testid="grid-context-menu-select-pivot-trigger"]');
+    await waitForExpression(
+      view,
+      `String(!!document.querySelector('[data-testid="grid-context-menu-select-pivot"]'))`,
+      "true",
+    );
+    await view.click('[data-testid="grid-context-menu-select-pivot-values"]');
+    await waitForExpression(
+      view,
+      selectionExpression,
+      JSON.stringify({
+        activeCell: { row: 2, col: 1 },
+        ranges: [
+          { start: { row: 2, col: 1 }, end: { row: 3, col: 1 } },
+          { start: { row: 5, col: 1 }, end: { row: 6, col: 1 } },
+        ],
+      }),
+    );
+    await captureFailure(view, "pivot-semantic-values-selection");
+  } catch (error) {
+    const screenshotPath = await captureFailure(
+      view,
+      "webview-pivot-semantic-selection-failure",
+    );
+    throw new Error(
+      `Bun WebView PivotTable semantic selection test failed. Screenshot: ${screenshotPath}\n${
+        error instanceof Error ? error.message : String(error)
+      }`,
+    );
+  }
+}, 30_000);
+
 test("switches PivotTable report layouts in a real browser", async () => {
   await ensureWebviewTmpDir();
 
