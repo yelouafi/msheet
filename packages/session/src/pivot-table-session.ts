@@ -1,25 +1,14 @@
 import {
-  isSingleCellBounds,
-  normalizeBounds,
-  type RectBounds,
-} from "@msheet/core/bounds";
-import {
-  colToLetter,
   coordToLabel,
-  labelToCoord,
 } from "@msheet/core/cell-address";
 import {
   isNumericValue,
   type NumericBackend,
   type NumericValue,
 } from "@msheet/core/numeric";
-import {
-  getSelectionBounds,
-  isCellInRange,
-} from "@msheet/core/selection";
+import { isCellInRange } from "@msheet/core/selection";
 import type {
   CellCoord,
-  CellSource,
   CellValue,
   SelectionState,
 } from "@msheet/core/types";
@@ -30,9 +19,6 @@ import {
   getPivotDateGroupingFieldId,
   getPivotManualGroupingFieldId,
   getPivotNumericGroupingFieldId,
-  createPivotRangeSource,
-  createPivotTableSource,
-  DEFAULT_NEW_PIVOT_STYLE_OPTIONS,
   DEFAULT_PIVOT_GRAND_TOTAL_MODE,
   DEFAULT_PIVOT_PERCENT_DISPLAY_FORMAT,
   DEFAULT_PIVOT_REPORT_LAYOUT,
@@ -40,12 +26,7 @@ import {
   DEFAULT_PIVOT_VALUE_CALCULATION,
   isPivotBaseFieldValueCalculation,
   isPivotBaseItemValueCalculation,
-  isPivotGrandTotalMode,
   isPivotPercentageValueCalculation,
-  isPivotReportLayout,
-  isPivotValueCalculation,
-  isPivotStyleId,
-  isPivotSubtotalMode,
   isSupportedPivotDateGroupingLevels,
   normalizePivotStyleOptions,
   PivotSourceResolutionError,
@@ -54,7 +35,6 @@ import {
   type PivotDateGroupingLevel,
   type PivotDateGroupingRule,
   type PivotDefinition,
-  type PivotDrillThroughField,
   type PivotFilter,
   type PivotGrandTotalMode,
   type PivotGeneratedCellMatch,
@@ -89,9 +69,7 @@ import {
   type ResolvedPivotSource,
   type SpreadsheetSettings,
   type SpreadsheetPivotTable,
-  type CellWrite,
 } from "@msheet/workbook";
-import { cellValueToClipboardText } from "./clipboard";
 import type { SessionKernel } from "./session-kernel";
 import {
   clonePivotManualGroupingRule,
@@ -102,10 +80,6 @@ import {
 import {
   createPivotTableAxisFieldReadModel,
 } from "./pivot-table-axis-field-read-model";
-import {
-  formatCellRange,
-  parseCellRangeText,
-} from "./conditional-format-ranges";
 import { getResolvedCurrencySymbol } from "./display-format-menu";
 import {
   createPivotFilterMembers,
@@ -125,7 +99,6 @@ import {
   type SpreadsheetPivotTableGridOverlayQuery,
   type SpreadsheetPivotTableGridOverlayReadModel,
 } from "./pivot-table-grid-read-model";
-import { findCurrentStructuredReferenceTable } from "./table-session";
 import {
   PivotTableComputationController,
 } from "./pivot-table-computation-controller";
@@ -133,6 +106,36 @@ import {
   getPivotTableSelectionRanges,
   type SpreadsheetPivotTableSelectionTarget,
 } from "./pivot-table-selection";
+import {
+  createPivotTableShowDetailsReadModel,
+  dispatchPivotTableShowDetailsCommand,
+} from "./pivot-table-drill-through-session";
+import {
+  isPivotLabelFilterOperator,
+  isPivotRankFilterDirection,
+  isPivotValueFilterOperator,
+  isSpreadsheetCreatePivotTableCommand,
+  isSpreadsheetPivotTableCommand,
+  isSpreadsheetPivotTableFieldCommand,
+} from "./pivot-table-command-validation";
+import {
+  createFieldProfiles,
+  createPivotTableDestinationSheetReadModels,
+  createPivotTableDuplicateDestination,
+  createPivotTableFromSelection,
+  createPivotTableInsertReadModel,
+  createPivotTableRangeSourceInput,
+  formatPivotSourceLabel,
+  prepareChangedPivotRangeSource,
+  resolvePivotTableDestination,
+  type PivotFieldProfile,
+} from "./pivot-table-source-lifecycle";
+
+export {
+  isSpreadsheetCreatePivotTableCommand,
+  isSpreadsheetPivotTableCommand,
+  isSpreadsheetPivotTableFieldCommand,
+} from "./pivot-table-command-validation";
 
 export type { SpreadsheetPivotTableSelectionTarget } from "./pivot-table-selection";
 
@@ -1012,19 +1015,6 @@ export interface SpreadsheetPivotTableSessionApi {
   ): boolean;
 }
 
-interface PreparedPivotSource {
-  source: PivotSource;
-  resolved: ResolvedPivotSource;
-  label: string;
-}
-
-type PreparePivotSourceResult =
-  | { ok: true; prepared: PreparedPivotSource }
-  | {
-      ok: false;
-      code: SpreadsheetPivotTableInsertErrorCode;
-    };
-
 type PreparedPivotTableFieldCommand =
   | {
       status: "complete";
@@ -1036,24 +1026,6 @@ type PreparedPivotTableFieldCommand =
       pivotTable: SpreadsheetPivotTable;
     };
 
-type ResolvedPivotTableDestination =
-  | {
-      kind: "newSheet";
-    }
-  | {
-      kind: "existingSheet";
-      sheetId: string;
-      anchor: CellCoord;
-    };
-
-interface PivotFieldProfile {
-  id: string;
-  kind: PivotSourceFieldKind;
-  name: string;
-  isNumeric: boolean;
-}
-
-const FIRST_CELL: CellCoord = { row: 0, col: 0 };
 const PIVOT_FIELD_AREAS: readonly SpreadsheetPivotTableFieldArea[] = [
   "filters",
   "columns",
@@ -1137,43 +1109,7 @@ export class PivotTableSessionFacet implements SpreadsheetPivotTableSessionApi {
   }
 
   getInsertReadModel(): SpreadsheetPivotTableInsertReadModel {
-    const prepared = this.prepareSource();
-    const destinationSheets = createPivotTableDestinationSheetReadModels(
-      this.context.engine.getState(),
-    );
-    const destination: SpreadsheetPivotTableDestinationInput = {
-      kind: "newSheet",
-    };
-    if (!prepared.ok) {
-      return {
-        canCreate: false,
-        destination,
-        destinationSheets,
-        source: null,
-        fields: [],
-        errorCode: prepared.code,
-      };
-    }
-
-    const profiles = createFieldProfiles(prepared.prepared.resolved);
-    const hasNumericField = profiles.some((field) => field.isNumeric);
-    return {
-      canCreate: true,
-      destination,
-      destinationSheets,
-      source: {
-        kind: prepared.prepared.source.kind,
-        label: prepared.prepared.label,
-      },
-      fields: profiles.map((field, index) => ({
-        ...field,
-        defaultAreas: field.isNumeric
-          ? ["values"]
-          : !hasNumericField && index === 0
-            ? ["rows", "values"]
-            : ["rows"],
-      })),
-    };
+    return createPivotTableInsertReadModel(this.context);
   }
 
   createFromSelection(
@@ -1181,81 +1117,7 @@ export class PivotTableSessionFacet implements SpreadsheetPivotTableSessionApi {
       kind: "newSheet",
     },
   ): SpreadsheetCreatePivotTableResult {
-    const prepared = this.prepareSource();
-    if (!prepared.ok) {
-      return { ok: false, code: prepared.code };
-    }
-    const resolvedDestination = resolvePivotTableDestination(
-      destination,
-      this.context.engine.getState(),
-    );
-    if (!resolvedDestination) {
-      return { ok: false, code: "invalidDestination" };
-    }
-
-    const definition = createInitialDefinition(prepared.prepared.resolved);
-    const result = this.context.withDocumentHistoryResult(
-      (): SpreadsheetCreatePivotTableResult => {
-        const createdDestinationSheet = resolvedDestination.kind === "newSheet";
-        const destinationSheetId = createdDestinationSheet
-          ? this.context.engine.addSheet()
-          : resolvedDestination.sheetId;
-        const anchor = resolvedDestination.kind === "newSheet"
-          ? FIRST_CELL
-          : resolvedDestination.anchor;
-        const source = this.context.engine.addPivotSource(prepared.prepared.source);
-        if (!source) {
-          if (createdDestinationSheet) {
-            this.context.engine.removeSheet(destinationSheetId);
-          }
-          return { ok: false, code: "creationFailed" };
-        }
-
-        const created = this.context.engine.createPivotTable({
-          sourceId: source.id,
-          sheetId: destinationSheetId,
-          anchor,
-          definition,
-        });
-        if (!created.ok) {
-          this.context.engine.removePivotSource(source.id);
-          if (createdDestinationSheet) {
-            this.context.engine.removeSheet(destinationSheetId);
-          }
-          return {
-            ok: false,
-            code: "creationFailed",
-            error: created.error,
-          };
-        }
-
-        return {
-          ok: true,
-          pivotTable: created.pivotTable,
-          source,
-        };
-      },
-      (created) => created.ok,
-    );
-
-    if (!result.ok) return result;
-
-    this.context.setSelectionFocus(
-      result.pivotTable.anchor,
-      result.pivotTable.sheetId,
-    );
-    this.context.setState({
-      activeSheetId: result.pivotTable.sheetId,
-      selection: this.context.buildSelectionState(
-        result.pivotTable.anchor,
-        result.pivotTable.anchor,
-        result.pivotTable.sheetId,
-      ),
-      selectedSheetObjectId: null,
-      ...this.context.resetEditingState(result.pivotTable.sheetId),
-    });
-    this.context.dismissClipboardOverlay();
-    return result;
+    return createPivotTableFromSelection(this.context, destination);
   }
 
   dispatchCreateCommand(command: unknown): SpreadsheetCreatePivotTableResult {
@@ -1429,53 +1291,11 @@ export class PivotTableSessionFacet implements SpreadsheetPivotTableSessionApi {
     }
 
     if (command.kind === "showPivotTableDetails") {
-      const details = this.context.engine.getPivotTableDetailsAtCell(
-        command.sheetId,
-        command.row,
-        command.col,
+      return dispatchPivotTableShowDetailsCommand(
+        this.context,
+        pivotTable.id,
+        command,
       );
-      if (!details.ok || details.pivotTableId !== pivotTable.id) {
-        return { ok: false, code: "detailsUnavailable" };
-      }
-      const result = this.context.withDocumentHistoryResult(
-        (): SpreadsheetPivotTableCommandResult => {
-          this.context.engine.ensureGridSize(
-            details.records.length + 1,
-            details.fields.length,
-          );
-          const destinationSheetId = this.context.engine.addSheet();
-          const writes = createPivotDetailsCellWrites(
-            destinationSheetId,
-            details.fields,
-            details.records.map((record) => record.values),
-          );
-          this.context.engine.writeCells(writes);
-          return {
-            ok: true,
-            changed: true,
-            pivotTableId: pivotTable.id,
-            destinationSheetId,
-            recordCount: details.records.length,
-          };
-        },
-        (commandResult) => commandResult.ok && commandResult.changed,
-      );
-      if (!result.ok || !result.destinationSheetId) {
-        return result.ok ? { ok: false, code: "detailsFailed" } : result;
-      }
-      this.context.setSelectionFocus(FIRST_CELL, result.destinationSheetId);
-      this.context.setState({
-        activeSheetId: result.destinationSheetId,
-        selection: this.context.buildSelectionState(
-          FIRST_CELL,
-          FIRST_CELL,
-          result.destinationSheetId,
-        ),
-        selectedSheetObjectId: null,
-        ...this.context.resetEditingState(result.destinationSheetId),
-      });
-      this.context.dismissClipboardOverlay();
-      return result;
     }
 
     const prepared = this.prepareDefinitionCommand(command, pivotTable);
@@ -1993,25 +1813,10 @@ export class PivotTableSessionFacet implements SpreadsheetPivotTableSessionApi {
   }
 
   getShowDetailsReadModel(): SpreadsheetPivotTableShowDetailsReadModel | null {
-    const state = this.context.getState();
-    if (state.editingCell) return null;
-    const match = this.getActiveGeneratedCell();
-    if (!match) return null;
-    const canShowDetails = this.context.engine.canShowPivotTableDetailsAtCell(
-      state.activeSheetId,
-      state.selection.activeCell.row,
-      state.selection.activeCell.col,
+    return createPivotTableShowDetailsReadModel(
+      this.context,
+      this.getActiveGeneratedCell(),
     );
-    if (!canShowDetails) return null;
-    return {
-      command: {
-        kind: "showPivotTableDetails",
-        pivotTableId: match.pivotTableId,
-        sheetId: state.activeSheetId,
-        row: state.selection.activeCell.row,
-        col: state.selection.activeCell.col,
-      },
-    };
   }
 
   getSelectionReadModel(): SpreadsheetPivotTableSelectionReadModel | null {
@@ -2413,77 +2218,6 @@ export class PivotTableSessionFacet implements SpreadsheetPivotTableSessionApi {
     );
   }
 
-  private prepareSource(): PreparePivotSourceResult {
-    const state = this.context.getState();
-    if (state.editingCell) return { ok: false, code: "editing" };
-    if (state.selection.ranges.length !== 1) {
-      return { ok: false, code: "invalidSelection" };
-    }
-
-    const sourceId = nextPivotSourceId(this.context.engine.getPivotSources());
-    const document = this.context.engine.getState();
-    const table = findCurrentStructuredReferenceTable(
-      document.tables,
-      state.activeSheetId,
-      state.selection.activeCell,
-    );
-
-    let source: PivotSource;
-    let label: string;
-    if (table) {
-      source = createPivotTableSource({ id: sourceId, tableId: table.id });
-      label = table.name;
-    } else {
-      const selectionBounds = normalizeBounds(getSelectionBounds(state.selection));
-      const bounds = isSingleCellBounds(selectionBounds)
-        ? this.context.engine.getCurrentRegion(
-            state.activeSheetId,
-            state.selection.activeCell,
-          )
-        : selectionBounds;
-      if (!bounds) return { ok: false, code: "emptySource" };
-      const hasHeaderValue = Array.from(
-        { length: bounds.bottomRight.col - bounds.topLeft.col + 1 },
-        (_, index) => bounds.topLeft.col + index,
-      ).some((col) => {
-        const cell = this.context.engine.getCellData(
-          state.activeSheetId,
-          bounds.topLeft.row,
-          col,
-        );
-        return !!cell && (cell.input.trim() !== "" || cell.value !== null);
-      });
-      if (!hasHeaderValue) return { ok: false, code: "emptySource" };
-
-      source = createPivotRangeSource({
-        id: sourceId,
-        sheetId: state.activeSheetId,
-        range: toCellRange(bounds),
-      });
-      label = formatPivotSourceLabel(source, document);
-    }
-
-    try {
-      const resolved = this.context.engine.resolvePivotSource(source);
-      if (resolved.records.length === 0) {
-        return { ok: false, code: "emptySource" };
-      }
-      return {
-        ok: true,
-        prepared: {
-          source,
-          resolved,
-          label,
-        },
-      };
-    } catch (error) {
-      if (error instanceof PivotSourceResolutionError) {
-        return { ok: false, code: "invalidSource" };
-      }
-      throw error;
-    }
-  }
-
   private prepareFieldCommand(
     command: SpreadsheetPivotTableFieldCommand,
   ): PreparedPivotTableFieldCommand {
@@ -2561,57 +2295,6 @@ function completePivotTableCommand(
   };
 }
 
-function createPivotDetailsCellWrites(
-  sheetId: string,
-  fields: readonly PivotDrillThroughField[],
-  records: readonly (readonly CellValue[])[],
-): CellWrite[] {
-  const writes: CellWrite[] = fields.map((field, col): CellWrite => ({
-    kind: "literal-value",
-    sheetId,
-    row: 0,
-    col,
-    input: field.name,
-    value: field.name,
-    source: { kind: "text" },
-    format: { bold: true },
-  }));
-  records.forEach((record, rowIndex) => {
-    fields.forEach((field, col) => {
-      const value = record[col] ?? null;
-      const input = cellValueToClipboardText(value);
-      const source = createPivotDetailCellSource(field, value, input);
-      writes.push({
-        kind: "literal-value",
-        sheetId,
-        row: rowIndex + 1,
-        col,
-        input,
-        value,
-        ...(source ? { source } : {}),
-      });
-    });
-  });
-  return writes;
-}
-
-function createPivotDetailCellSource(
-  field: PivotDrillThroughField,
-  value: CellValue,
-  input: string,
-): Exclude<CellSource, { kind: "formula" }> | undefined {
-  if (value === null || typeof value === "object" && !isNumericValue(value)) {
-    return undefined;
-  }
-  if (typeof value === "string") return { kind: "text" };
-  if (typeof value === "boolean") return { kind: "boolean" };
-  if (field.kind === "date" || field.kind === "date-time" || field.kind === "time") {
-    return { kind: "temporal", temporalKind: field.kind };
-  }
-  const fractionDigits = input.match(/\.(\d+)/)?.[1]?.length ?? 0;
-  return { kind: "number", fractionDigits, isPercent: false };
-}
-
 function arePivotStylesEqual(
   left: PivotStyleOptions,
   right: PivotStyleOptions,
@@ -2621,274 +2304,6 @@ function arePivotStylesEqual(
     && left.showColumnHeaders === right.showColumnHeaders
     && left.bandedRows === right.bandedRows
     && left.bandedColumns === right.bandedColumns;
-}
-
-export function isSpreadsheetCreatePivotTableCommand(
-  command: unknown,
-): command is SpreadsheetCreatePivotTableCommand {
-  if (!command || typeof command !== "object") return false;
-  const candidate = command as Record<string, unknown>;
-  return candidate.kind === "createPivotTableFromSelection"
-    && isPivotTableDestinationInput(candidate.destination, true);
-}
-
-export function isSpreadsheetPivotTableCommand(
-  command: unknown,
-): command is SpreadsheetPivotTableCommand {
-  if (!command || typeof command !== "object") return false;
-  const candidate = command as Record<string, unknown>;
-  return typeof candidate.pivotTableId === "string"
-    && candidate.pivotTableId.length > 0
-    && (
-      (
-        candidate.kind === "selectPivotTableRegion"
-        && (
-          candidate.target === "report"
-          || candidate.target === "labels"
-          || candidate.target === "values"
-        )
-      )
-      || (
-        candidate.kind === "showPivotTableDetails"
-        && typeof candidate.sheetId === "string"
-        && candidate.sheetId.length > 0
-        && Number.isInteger(candidate.row)
-        && (candidate.row as number) >= 0
-        && Number.isInteger(candidate.col)
-        && (candidate.col as number) >= 0
-      )
-      || candidate.kind === "refreshPivotTable"
-      || candidate.kind === "refreshAllPivotTables"
-      || (
-        candidate.kind === "setPivotSourceRefreshPolicy"
-        && (
-          candidate.policy === "manual"
-          || candidate.policy === "onSourceChange"
-        )
-      )
-      || candidate.kind === "deletePivotTable"
-      || (
-        candidate.kind === "movePivotTable"
-        && isPivotTableDestinationInput(candidate.destination, false)
-      )
-      || (
-        candidate.kind === "duplicatePivotTable"
-        && isPivotTableDestinationInput(candidate.destination, false)
-      )
-      || (
-        candidate.kind === "changePivotTableSource"
-        && isPivotTableRangeSourceInput(candidate.source)
-      )
-      || (
-        candidate.kind === "setPivotTableGrandTotalMode"
-        && isPivotGrandTotalMode(candidate.mode)
-      )
-      || (
-        candidate.kind === "setPivotTableReportLayout"
-        && isPivotReportLayout(candidate.layout)
-      )
-      || (
-        candidate.kind === "setPivotTableRepeatItemLabels"
-        && typeof candidate.repeat === "boolean"
-      )
-      || (
-        candidate.kind === "setPivotTableStyle"
-        && isPivotStyleId(candidate.styleId)
-      )
-      || (
-        candidate.kind === "setPivotTableStyleOption"
-        && isPivotTableStyleOptionId(candidate.option)
-        && typeof candidate.value === "boolean"
-      )
-      || (
-        (
-          candidate.kind === "setPivotTableRowMemberExpanded"
-          || candidate.kind === "setPivotTableColumnMemberExpanded"
-        )
-        && typeof candidate.memberId === "string"
-        && candidate.memberId.length > 0
-        && typeof candidate.expanded === "boolean"
-      )
-      || (
-        candidate.kind === "groupPivotTableItems"
-        && typeof candidate.fieldId === "string"
-        && candidate.fieldId.length > 0
-        && typeof candidate.groupId === "string"
-        && candidate.groupId.length > 0
-        && typeof candidate.name === "string"
-        && Array.isArray(candidate.items)
-        && candidate.items.every(isPivotCommandCellValue)
-      )
-      || (
-        candidate.kind === "ungroupPivotTableItems"
-        && typeof candidate.fieldId === "string"
-        && candidate.fieldId.length > 0
-        && Array.isArray(candidate.groupIds)
-        && candidate.groupIds.length > 0
-        && candidate.groupIds.every((groupId) => (
-          typeof groupId === "string" && groupId.length > 0
-        ))
-      )
-      || (
-        candidate.kind === "configurePivotTableManualGrouping"
-        && typeof candidate.fieldId === "string"
-        && candidate.fieldId.length > 0
-        && typeof candidate.fieldName === "string"
-        && Array.isArray(candidate.groups)
-        && candidate.groups.length > 0
-        && candidate.groups.every((group) => (
-          typeof group === "object"
-          && group !== null
-          && "id" in group
-          && typeof group.id === "string"
-          && group.id.length > 0
-          && "name" in group
-          && typeof group.name === "string"
-        ))
-      )
-    );
-}
-
-function isPivotCommandCellValue(value: unknown): value is CellValue {
-  if (
-    value === null
-    || typeof value === "string"
-    || typeof value === "boolean"
-    || isNumericValue(value)
-  ) {
-    return true;
-  }
-  return typeof value === "object"
-    && value !== null
-    && "type" in value
-    && typeof value.type === "string";
-}
-
-function isPivotTableStyleOptionId(
-  value: unknown,
-): value is SpreadsheetPivotTableStyleOptionId {
-  return value === "showRowHeaders"
-    || value === "showColumnHeaders"
-    || value === "bandedRows"
-    || value === "bandedColumns";
-}
-
-export function isSpreadsheetPivotTableFieldCommand(
-  command: unknown,
-): command is SpreadsheetPivotTableFieldCommand {
-  if (!command || typeof command !== "object") return false;
-  const candidate = command as Record<string, unknown>;
-  if (
-    typeof candidate.pivotTableId !== "string"
-    || candidate.pivotTableId.length === 0
-    || typeof candidate.kind !== "string"
-  ) {
-    return false;
-  }
-
-  switch (candidate.kind) {
-    case "addPivotTableField":
-      return typeof candidate.fieldId === "string"
-        && isPivotTableFieldArea(candidate.area)
-        && isOptionalPivotTableTargetIndex(candidate.toIndex);
-    case "movePivotTableField":
-      return typeof candidate.itemId === "string"
-        && isPivotTableFieldArea(candidate.fromArea)
-        && isPivotTableFieldArea(candidate.toArea)
-        && isOptionalPivotTableTargetIndex(candidate.toIndex);
-    case "removePivotTableField":
-      return typeof candidate.itemId === "string"
-        && isPivotTableFieldArea(candidate.area);
-    case "reorderPivotTableField":
-      return typeof candidate.itemId === "string"
-        && isPivotTableFieldArea(candidate.area)
-        && typeof candidate.toIndex === "number"
-        && Number.isInteger(candidate.toIndex)
-        && candidate.toIndex >= 0;
-    case "setPivotTableMeasureAggregation":
-      return typeof candidate.measureId === "string"
-        && isPivotAggregation(candidate.aggregation);
-    case "setPivotTableMeasureCaption":
-      return typeof candidate.measureId === "string"
-        && typeof candidate.caption === "string";
-    case "setPivotTableMeasureSettings":
-      return typeof candidate.measureId === "string"
-        && typeof candidate.caption === "string"
-        && isPivotValueCalculation(candidate.valueCalculation)
-        && (
-          candidate.displayFormat === undefined
-          || typeof candidate.displayFormat === "string"
-        );
-    case "setPivotTableFilterSelection":
-      return typeof candidate.filterId === "string"
-        && Array.isArray(candidate.selectedMemberKeys)
-        && candidate.selectedMemberKeys.every(
-          (key) => typeof key === "string",
-        );
-    case "clearPivotTableFilter":
-      return typeof candidate.filterId === "string";
-    case "setPivotTableFieldItemFilterSelection":
-      return typeof candidate.fieldId === "string"
-        && Array.isArray(candidate.selectedMemberKeys)
-        && candidate.selectedMemberKeys.every(
-          (key) => typeof key === "string",
-        );
-    case "clearPivotTableFieldItemFilter":
-      return typeof candidate.fieldId === "string";
-    case "setPivotTableFieldLabelFilter":
-      return typeof candidate.fieldId === "string"
-        && isPivotLabelFilterOperator(candidate.operator)
-        && typeof candidate.value === "string";
-    case "clearPivotTableFieldLabelFilter":
-      return typeof candidate.fieldId === "string";
-    case "setPivotTableFieldValueFilter":
-      return typeof candidate.fieldId === "string"
-        && typeof candidate.measureId === "string"
-        && isPivotValueFilterOperator(candidate.operator)
-        && typeof candidate.value === "string"
-        && (
-          candidate.secondValue === undefined
-          || typeof candidate.secondValue === "string"
-        );
-    case "clearPivotTableFieldValueFilter":
-      return typeof candidate.fieldId === "string";
-    case "setPivotTableFieldRankFilter":
-      return typeof candidate.fieldId === "string"
-        && typeof candidate.measureId === "string"
-        && isPivotRankFilterDirection(candidate.direction)
-        && typeof candidate.count === "string";
-    case "clearPivotTableFieldRankFilter":
-    case "clearPivotTableFieldFilters":
-      return typeof candidate.fieldId === "string";
-    case "setPivotTableFieldSubtotal":
-      return typeof candidate.fieldId === "string"
-        && isPivotSubtotalMode(candidate.mode);
-    case "setPivotTableFieldShowItemsWithNoData":
-      return typeof candidate.fieldId === "string"
-        && typeof candidate.value === "boolean";
-    case "setPivotTableFieldDateGrouping":
-      return typeof candidate.fieldId === "string"
-        && Array.isArray(candidate.levels)
-        && (
-          candidate.levels.length === 0
-          || isSupportedPivotDateGroupingLevels(candidate.levels)
-        );
-    case "setPivotTableFieldNumericGrouping":
-      return typeof candidate.fieldId === "string"
-        && typeof candidate.start === "string"
-        && typeof candidate.end === "string"
-        && typeof candidate.step === "string";
-    case "clearPivotTableFieldNumericGrouping":
-      return typeof candidate.fieldId === "string";
-    case "setPivotTableFieldSort":
-      return typeof candidate.fieldId === "string"
-        && isPivotSortDirection(candidate.direction)
-        && isPivotSortBy(candidate.by);
-    case "clearPivotTableFieldSort":
-      return typeof candidate.fieldId === "string";
-    default:
-      return false;
-  }
 }
 
 interface MutablePivotDefinition {
@@ -4795,121 +4210,6 @@ function normalizePivotMeasureCaptionKey(caption: string): string {
   return caption.trim().toLowerCase();
 }
 
-function isPivotTableFieldArea(
-  value: unknown,
-): value is SpreadsheetPivotTableFieldArea {
-  return typeof value === "string"
-    && PIVOT_FIELD_AREAS.includes(value as SpreadsheetPivotTableFieldArea);
-}
-
-function isPivotAggregation(value: unknown): value is PivotAggregation {
-  return typeof value === "string"
-    && PIVOT_AGGREGATIONS.includes(value as PivotAggregation);
-}
-
-function isPivotSortDirection(value: unknown): value is PivotSortDirection {
-  return value === "ascending" || value === "descending";
-}
-
-function isPivotSortBy(value: unknown): value is PivotSortBy {
-  if (!value || typeof value !== "object") return false;
-  const candidate = value as Record<string, unknown>;
-  return candidate.kind === "label"
-    || (
-      candidate.kind === "value"
-      && typeof candidate.measureId === "string"
-      && candidate.measureId.length > 0
-    );
-}
-
-function isPivotLabelFilterOperator(
-  value: unknown,
-): value is PivotLabelFilterOperator {
-  return value === "equals"
-    || value === "notEquals"
-    || value === "beginsWith"
-    || value === "endsWith"
-    || value === "contains"
-    || value === "doesNotContain";
-}
-
-function isPivotValueFilterOperator(
-  value: unknown,
-): value is PivotValueFilterOperator {
-  return value === "equals"
-    || value === "notEquals"
-    || value === "greaterThan"
-    || value === "greaterThanOrEqual"
-    || value === "lessThan"
-    || value === "lessThanOrEqual"
-    || value === "between"
-    || value === "notBetween";
-}
-
-function isPivotRankFilterDirection(
-  value: unknown,
-): value is PivotRankFilterDirection {
-  return value === "top" || value === "bottom";
-}
-
-function isOptionalPivotTableTargetIndex(value: unknown): boolean {
-  return value === undefined
-    || (
-      typeof value === "number"
-      && Number.isInteger(value)
-      && value >= 0
-    );
-}
-
-function createFieldProfiles(
-  resolved: ResolvedPivotSource,
-): PivotFieldProfile[] {
-  return resolved.fields.map((field) => ({
-    id: field.id,
-    kind: field.kind,
-    name: field.name,
-    isNumeric: field.kind === "number",
-  }));
-}
-
-function createInitialDefinition(
-  resolved: ResolvedPivotSource,
-): PivotDefinition {
-  const fields = createFieldProfiles(resolved);
-  const numericFields = fields.filter((field) => field.isNumeric);
-  const valueFields = numericFields.length > 0 ? numericFields : fields.slice(0, 1);
-
-  return {
-    rowFieldIds: fields
-      .filter((field) => !field.isNumeric)
-      .map((field) => field.id),
-    columnFieldIds: [],
-    collapsedColumnMemberIds: [],
-    collapsedRowMemberIds: [],
-    dateGroupings: [],
-    manualGroupings: [],
-    numericGroupings: [],
-    filters: [],
-    grandTotalMode: DEFAULT_PIVOT_GRAND_TOTAL_MODE,
-    reportLayout: DEFAULT_PIVOT_REPORT_LAYOUT,
-    repeatItemLabels: DEFAULT_PIVOT_REPEAT_ITEM_LABELS,
-    showItemsWithNoDataFieldIds: [],
-    sort: [],
-    style: { ...DEFAULT_NEW_PIVOT_STYLE_OPTIONS },
-    subtotals: [],
-    measures: valueFields.map((field, index) => {
-      const summarizeBy: PivotAggregation = field.isNumeric ? "sum" : "count";
-      const prefix = field.isNumeric ? "Sum" : "Count";
-      return {
-        id: `${resolved.source.id}:measure:${index + 1}`,
-        sourceFieldId: field.id,
-        caption: `${prefix} of ${field.name}`,
-        summarizeBy,
-      };
-    }),
-  };
-}
-
 function findPivotMemberNode(
   nodes: readonly PivotMemberNode[],
   memberId: string,
@@ -4920,267 +4220,4 @@ function findPivotMemberNode(
     if (child) return child;
   }
   return null;
-}
-
-function createPivotTableDuplicateDestination(
-  pivotTable: SpreadsheetPivotTable,
-  resultState: PivotTableResultState | undefined,
-  document: ReturnType<PivotTableSessionContext["engine"]["getState"]>,
-): SpreadsheetPivotTableExistingDestinationInput {
-  const range = resultState?.region?.range;
-  if (!range) {
-    return {
-      kind: "existingSheet",
-      sheetId: pivotTable.sheetId,
-      anchor: coordToLabel(pivotTable.anchor),
-    };
-  }
-
-  const height = range.end.row - range.start.row + 1;
-  const width = range.end.col - range.start.col + 1;
-  const candidates: CellCoord[] = [
-    { row: range.end.row + 2, col: range.start.col },
-    { row: range.start.row, col: range.end.col + 2 },
-  ];
-  const anchor = candidates.find((candidate) => (
-    candidate.row >= 0
-    && candidate.col >= 0
-    && candidate.row + height <= document.config.rows
-    && candidate.col + width <= document.config.cols
-  )) ?? pivotTable.anchor;
-  return {
-    kind: "existingSheet",
-    sheetId: pivotTable.sheetId,
-    anchor: coordToLabel(anchor),
-  };
-}
-
-function createPivotTableDestinationSheetReadModels(
-  document: ReturnType<PivotTableSessionContext["engine"]["getState"]>,
-): SpreadsheetPivotTableDestinationSheetReadModel[] {
-  return document.sheetOrder.flatMap((sheetId) => {
-    const sheet = document.sheets[sheetId];
-    return sheet ? [{ id: sheet.id, name: sheet.name }] : [];
-  });
-}
-
-function isPivotTableDestinationInput(
-  value: unknown,
-  allowNewSheet: boolean,
-): value is SpreadsheetPivotTableDestinationInput {
-  if (!value || typeof value !== "object") return false;
-  const candidate = value as Record<string, unknown>;
-  if (candidate.kind === "newSheet") return allowNewSheet;
-  return candidate.kind === "existingSheet"
-    && typeof candidate.sheetId === "string"
-    && typeof candidate.anchor === "string";
-}
-
-function isPivotTableRangeSourceInput(
-  value: unknown,
-): value is SpreadsheetPivotTableRangeSourceInput {
-  if (!value || typeof value !== "object") return false;
-  const candidate = value as Record<string, unknown>;
-  return candidate.kind === "range"
-    && typeof candidate.sheetId === "string"
-    && typeof candidate.range === "string";
-}
-
-function resolvePivotTableDestination(
-  destination: SpreadsheetPivotTableDestinationInput,
-  document: ReturnType<PivotTableSessionContext["engine"]["getState"]>,
-): ResolvedPivotTableDestination | null {
-  if (destination.kind === "newSheet") return destination;
-  if (!document.sheets[destination.sheetId]) return null;
-
-  const anchor = labelToCoord(destination.anchor.trim().replace(/\$/g, ""));
-  if (
-    !anchor
-    || anchor.row < 0
-    || anchor.col < 0
-    || anchor.row >= document.config.rows
-    || anchor.col >= document.config.cols
-  ) {
-    return null;
-  }
-  return {
-    kind: "existingSheet",
-    sheetId: destination.sheetId,
-    anchor,
-  };
-}
-
-type PrepareChangedPivotRangeSourceResult =
-  | {
-      ok: true;
-      changed: false;
-    }
-  | {
-      ok: true;
-      changed: true;
-      source: PivotSource;
-    }
-  | {
-      ok: false;
-    };
-
-function prepareChangedPivotRangeSource(
-  context: PivotTableSessionContext,
-  currentSource: PivotSource,
-  input: SpreadsheetPivotTableRangeSourceInput,
-): PrepareChangedPivotRangeSourceResult {
-  const document = context.engine.getState();
-  if (!document.sheets[input.sheetId]) return { ok: false };
-  const parsedRange = parseCellRangeText(input.range, document.config);
-  if (!parsedRange) return { ok: false };
-
-  const currentRangeInput = createPivotTableRangeSourceInput(
-    currentSource,
-    document,
-  );
-  if (!currentRangeInput) return { ok: false };
-  if (
-    currentRangeInput.sheetId === input.sheetId
-    && areCellRangesEqual(
-      parsedRange,
-      parseCellRangeText(currentRangeInput.range, document.config)!,
-    )
-  ) {
-    return { ok: true, changed: false };
-  }
-
-  try {
-    const currentResolved = context.engine.resolvePivotSource(currentSource);
-    const width = Math.abs(parsedRange.end.col - parsedRange.start.col) + 1;
-    const candidateSource = createPivotRangeSource({
-      id: currentSource.id,
-      sheetId: input.sheetId,
-      range: parsedRange,
-      refreshPolicy: currentSource.refreshPolicy,
-      fieldIds: Array.from(
-        { length: width },
-        (_, index) => `${currentSource.id}:candidate:${index + 1}`,
-      ),
-    });
-    const candidateResolved = context.engine.resolvePivotSource(candidateSource);
-    if (candidateResolved.records.length === 0) return { ok: false };
-
-    const currentFieldIdByName = new Map(
-      currentResolved.fields.map((field) => [field.name, field.id]),
-    );
-    const reservedFieldIds = new Set(
-      currentResolved.fields.map((field) => field.id),
-    );
-    const assignedFieldIds = new Set<string>();
-    let nextFieldIndex = 1;
-    const nextFieldId = (): string => {
-      while (
-        reservedFieldIds.has(`${currentSource.id}:field:${nextFieldIndex}`)
-        || assignedFieldIds.has(`${currentSource.id}:field:${nextFieldIndex}`)
-      ) {
-        nextFieldIndex += 1;
-      }
-      const fieldId = `${currentSource.id}:field:${nextFieldIndex}`;
-      nextFieldIndex += 1;
-      return fieldId;
-    };
-    const fieldIds = candidateResolved.fields.map((field) => {
-      const retainedFieldId = currentFieldIdByName.get(field.name);
-      const fieldId = retainedFieldId && !assignedFieldIds.has(retainedFieldId)
-        ? retainedFieldId
-        : nextFieldId();
-      assignedFieldIds.add(fieldId);
-      return fieldId;
-    });
-
-    return {
-      ok: true,
-      changed: true,
-      source: createPivotRangeSource({
-        id: currentSource.id,
-        sheetId: input.sheetId,
-        range: parsedRange,
-        refreshPolicy: currentSource.refreshPolicy,
-        fieldIds,
-      }),
-    };
-  } catch (error) {
-    if (error instanceof PivotSourceResolutionError) return { ok: false };
-    throw error;
-  }
-}
-
-function createPivotTableRangeSourceInput(
-  source: PivotSource,
-  document: ReturnType<PivotTableSessionContext["engine"]["getState"]>,
-): SpreadsheetPivotTableRangeSourceInput | null {
-  if (source.kind === "range") {
-    return {
-      kind: "range",
-      sheetId: source.sheetId,
-      range: formatCellRange(source.range),
-    };
-  }
-
-  const table = document.tables[source.tableId];
-  if (!table) return null;
-  return {
-    kind: "range",
-    sheetId: table.sheetId,
-    range: formatCellRange(table.range),
-  };
-}
-
-function areCellRangesEqual(
-  left: { start: CellCoord; end: CellCoord },
-  right: { start: CellCoord; end: CellCoord },
-): boolean {
-  const leftBounds = normalizeBounds(left);
-  const rightBounds = normalizeBounds(right);
-  return leftBounds.topLeft.row === rightBounds.topLeft.row
-    && leftBounds.topLeft.col === rightBounds.topLeft.col
-    && leftBounds.bottomRight.row === rightBounds.bottomRight.row
-    && leftBounds.bottomRight.col === rightBounds.bottomRight.col;
-}
-
-function nextPivotSourceId(
-  sources: Record<string, PivotSource>,
-): string {
-  let index = 1;
-  while (sources[`pivot-source-${index}`]) index += 1;
-  return `pivot-source-${index}`;
-}
-
-function toCellRange(bounds: RectBounds) {
-  return {
-    start: { ...bounds.topLeft },
-    end: { ...bounds.bottomRight },
-  };
-}
-
-function formatAbsoluteRangeLabel(bounds: RectBounds): string {
-  const normalized = normalizeBounds(bounds);
-  const start = formatAbsoluteCoordLabel(normalized.topLeft);
-  const end = formatAbsoluteCoordLabel(normalized.bottomRight);
-  return start === end ? `=${start}` : `=${start}:${end}`;
-}
-
-function formatAbsoluteCoordLabel(coord: CellCoord): string {
-  return `$${colToLetter(coord.col)}$${coord.row + 1}`;
-}
-
-function formatPivotSourceLabel(
-  source: PivotSource,
-  document: ReturnType<PivotTableSessionContext["engine"]["getState"]>,
-): string {
-  if (source.kind === "table") {
-    return document.tables[source.tableId]?.name ?? source.tableId;
-  }
-  const sheetName = document.sheets[source.sheetId]?.name ?? source.sheetId;
-  const serializedSheetName = /^[\p{L}_][\p{L}\p{N}_.]*$/u.test(sheetName)
-    ? sheetName
-    : `'${sheetName.split("'").join("''")}'`;
-  return `=${serializedSheetName}!${
-    formatAbsoluteRangeLabel(normalizeBounds(source.range)).slice(1)
-  }`;
 }

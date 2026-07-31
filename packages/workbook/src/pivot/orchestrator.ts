@@ -1,42 +1,24 @@
-import {
-  doBoundsIntersect,
-  normalizeBounds,
-  type RectBounds,
-} from "@msheet/core/bounds";
+import type { RectBounds } from "@msheet/core/bounds";
 import type { NumericBackend } from "@msheet/core/numeric";
 import type {
   CellRange,
   ConditionalFormatPivotScope,
-  ConditionalFormatRule,
 } from "@msheet/core/types";
-import { getSpreadsheetTableBounds } from "@msheet/core/tables";
-import { cloneConditionalFormatRule } from "@msheet/conditional-formatting";
 import type { SpreadsheetDocumentState } from "../document-state";
 import {
   clonePivotBlockingRegion,
-  clonePivotCellValue,
   clonePivotDefinition,
-  clonePivotGeneratedRegion,
   clonePivotSource,
   clonePivotSources,
-  clonePivotTabularLayoutCell,
   clonePivotTableResultState,
-  canResolvePivotDrillThrough,
   createPivotTableResultWindow,
   cloneSpreadsheetPivotTable,
   cloneSpreadsheetPivotTables,
-  computePivotOutput,
-  computePivotTabularLayout,
   createPivotGeneratedRegion,
-  createPivotSemanticLookupIndex,
-  normalizePivotStyleOptions,
   resolvePivotDataQuery,
-  resolvePivotDrillThrough,
-  PivotComputationError,
   PivotComputationCanceledError,
   PivotSourceResolutionError,
   type CreatePivotTableInput,
-  type ComputePivotResultInput,
   type PivotDataQuery,
   type PivotDataQueryResult,
   type PivotDrillThroughResult,
@@ -47,10 +29,8 @@ import {
   type PivotRefreshError,
   type PivotRefreshPolicy,
   type PivotSource,
-  type PivotSourceMember,
   type PivotSourceId,
   type PivotSourceUpdateResult,
-  type PivotStyleOptions,
   type PivotTableDestination,
   type PivotTableId,
   type PivotTableRefreshResult,
@@ -61,10 +41,22 @@ import {
   type PivotTableSourceSnapshot,
   type PivotTableResultWindow,
   type PivotTableResultWindowQuery,
-  type PivotTabularLayoutCell,
   type ResolvedPivotSource,
   type SpreadsheetPivotTable,
 } from "./index";
+import {
+  completePivotArtifactComputation,
+  computePivotArtifacts,
+  preparePivotArtifactComputation,
+  type ComputedPivotArtifacts,
+  type PreparedPivotArtifactComputation,
+} from "./artifact-builder";
+import {
+  createPivotConditionalFormatRanges,
+  createPivotConditionalFormatScope,
+  duplicatePivotConditionalFormatRules,
+  setConditionalFormatRules,
+} from "./conditional-format-scope";
 import {
   preflightPivotDependencyCycle,
   type PivotDependencyPreflightOptions,
@@ -74,6 +66,38 @@ import {
   preflightPivotPlacement,
   type PivotPlacementPreflightOptions,
 } from "./placement";
+import { preparePivotTableDuplicate } from "./duplicate";
+import {
+  canShowPivotDetailsAtCell,
+  getPivotDetailsAtCell,
+} from "./drill-through-lifecycle";
+import {
+  getAutomaticPivotRefreshSourceIds,
+  getDirtyAutomaticPivotRefreshSourceIds,
+  getRefreshOrderedPivotTables,
+  preparePivotRefreshSourcePlan,
+  type PivotSourceDirtiness,
+} from "./refresh-planner";
+import {
+  createPivotExecutionRefreshError,
+  createPivotRefreshError,
+  recordPivotRefreshErrors,
+} from "./refresh-errors";
+import {
+  clonePivotTableSourceSnapshot,
+  createPivotTableSourceSnapshot,
+  haveSamePivotSourceDependencies,
+  haveSameResolvedPivotSourceDependencies,
+} from "./source-snapshot";
+import { synchronizePivotTableResultConsumers } from "./result-consumer-synchronizer";
+import {
+  findPivotGeneratedCell,
+  hasPivotGeneratedRegionIntersection,
+  type PivotGeneratedCellMatch,
+} from "./result-region-query";
+
+export type { PivotSourceDirtiness } from "./refresh-planner";
+export type { PivotGeneratedCellMatch } from "./result-region-query";
 
 interface PivotDocumentMutationOptions {
   recalc?: boolean;
@@ -95,42 +119,6 @@ export interface PivotTableOrchestratorHost {
   notifyRuntimeChange(): void;
   rebuildFormulaPlan(document: SpreadsheetDocumentState): void;
   numericBackend: NumericBackend;
-}
-
-export interface PivotGeneratedCellMatch {
-  pivotTableId: PivotTableId;
-  cell: PivotTabularLayoutCell;
-  headerRowCount: number;
-  region: PivotGeneratedRegion;
-  rowHeaderColumnCount: number;
-  style: PivotStyleOptions;
-}
-
-interface ComputedPivotArtifacts {
-  sourceFields: ResolvedPivotSource["fields"];
-  sourceSnapshot: PivotTableSourceSnapshot;
-  sourceMembers: readonly PivotSourceMember[];
-  result: PivotComputationOutput["result"];
-  semanticIndex: PivotTableResultState["semanticIndex"];
-  layout: ReturnType<typeof computePivotTabularLayout>;
-  region: PivotGeneratedRegion;
-}
-
-interface PreparedPivotArtifactComputation {
-  destination: PivotTableDestination;
-  input: ComputePivotResultInput;
-  sourceFields: ResolvedPivotSource["fields"];
-  sourceSnapshot: PivotTableSourceSnapshot;
-}
-
-export interface PivotSourceDirtiness {
-  all?: boolean;
-  cellKeys?: ReadonlySet<string>;
-  ranges?: readonly {
-    sheetId: string;
-    range: CellRange;
-  }[];
-  tableIds?: ReadonlySet<string>;
 }
 
 interface PreparedPivotRefreshComputation {
@@ -395,48 +383,21 @@ export class PivotTableOrchestrator {
   }
 
   refreshAutomaticSources(): PivotTableRefreshAllResult {
-    const sourceIds = new Set<PivotSourceId>();
-    const pivotTables = this.getRefreshOrderedPivotTables();
-    for (const source of Object.values(this.document.pivotSources)) {
-      if (source.refreshPolicy !== "onSourceChange") continue;
-      const dependentPivotTables = pivotTables.filter(
-        (candidate) => candidate.sourceId === source.id,
-      );
-      if (dependentPivotTables.length === 0) continue;
-      try {
-        const currentSnapshot = createPivotTableSourceSnapshot(
-          this.resolveSource(source),
-        );
-        if (dependentPivotTables.some((pivotTable) => {
-          const previousSnapshot = this.sourceSnapshots.get(pivotTable.id);
-          const resultState = this.resultStates.get(pivotTable.id);
-          return !previousSnapshot
-            || resultState?.sourceRevision !== source.revision
-            || !haveSamePivotTableSourceSnapshot(
-              currentSnapshot,
-              previousSnapshot,
-            );
-        })) {
-          sourceIds.add(source.id);
-        }
-      } catch {
-        sourceIds.add(source.id);
-      }
-    }
-    return this.refreshSources(sourceIds);
+    return this.refreshSources(getAutomaticPivotRefreshSourceIds({
+      document: this.document,
+      resultStates: this.resultStates,
+      sourceSnapshots: this.sourceSnapshots,
+      resolveSource: (source) => this.resolveSource(source),
+    }));
   }
 
   refreshAutomaticSourcesAsync(
     dirtiness: PivotSourceDirtiness,
     executor: PivotComputationExecutor,
   ): PivotTableRefreshAllTask {
-    const sourceIds = new Set(
-      Object.values(this.document.pivotSources)
-        .filter((source) => (
-          source.refreshPolicy === "onSourceChange"
-          && this.sourceDependsOnDirtiness(source, dirtiness)
-        ))
-        .map((source) => source.id),
+    const sourceIds = getDirtyAutomaticPivotRefreshSourceIds(
+      this.document,
+      dirtiness,
     );
     if (sourceIds.size === 0) {
       return this.createCompletedRefreshAllTask({
@@ -575,61 +536,25 @@ export class PivotTableOrchestrator {
   ):
     | { batch: PreparedPivotRefreshBatch }
     | { result: PivotTableRefreshAllResult } {
-    const allPivotTables = this.getRefreshOrderedPivotTables();
-    const nextSources = new Map<PivotSourceId, PivotSource>();
-    const resolvedSources = new Map<PivotSourceId, ResolvedPivotSource>();
-
-    for (const sourceId of [...sourceIds].sort()) {
-      const source = this.document.pivotSources[sourceId];
-      if (!source) continue;
-      const dependentPivotTables = allPivotTables.filter(
-        (pivotTable) => pivotTable.sourceId === sourceId,
-      );
-      if (dependentPivotTables.length === 0) continue;
-      const nextSource = {
-        ...clonePivotSource(source),
-        revision: source.revision + 1,
-      };
-      let resolvedSource: ResolvedPivotSource;
-      try {
-        resolvedSource = this.resolveSource(nextSource);
-      } catch (error) {
-        const refreshError = this.createRefreshError(error, { sourceId });
-        this.recordRefreshErrors(
-          dependentPivotTables.map((pivotTable) => pivotTable.id),
-          refreshError,
-        );
-        return { result: { ok: false, error: refreshError } };
-      }
-
-      if (skipUnchangedSources) {
-        const currentSnapshot = createPivotTableSourceSnapshot(resolvedSource);
-        const changed = dependentPivotTables.some((pivotTable) => {
-          const previousSnapshot = this.sourceSnapshots.get(pivotTable.id);
-          const resultState = this.resultStates.get(pivotTable.id);
-          return !previousSnapshot
-            || resultState?.sourceRevision !== source.revision
-            || !haveSamePivotTableSourceSnapshot(
-              currentSnapshot,
-              previousSnapshot,
-            );
-        });
-        if (!changed) continue;
-      }
-
-      nextSources.set(sourceId, nextSource);
-      resolvedSources.set(sourceId, resolvedSource);
+    const planned = preparePivotRefreshSourcePlan({
+      document: this.document,
+      resultStates: this.resultStates,
+      sourceSnapshots: this.sourceSnapshots,
+      resolveSource: (source) => this.resolveSource(source),
+    }, sourceIds, skipUnchangedSources);
+    if (!planned.ok) {
+      const refreshError = this.createRefreshError(planned.cause, {
+        sourceId: planned.sourceId,
+      });
+      this.recordRefreshErrors(planned.pivotTableIds, refreshError);
+      return { result: { ok: false, error: refreshError } };
     }
-
-    const pivotTables = allPivotTables.filter(
-      (pivotTable) => nextSources.has(pivotTable.sourceId),
-    );
-    const sourceSnapshots = new Map(
-      [...resolvedSources].map(([sourceId, resolvedSource]) => [
-        sourceId,
-        createPivotTableSourceSnapshot(resolvedSource),
-      ]),
-    );
+    const {
+      nextSources,
+      pivotTables,
+      resolvedSources,
+      sourceSnapshots,
+    } = planned.plan;
     const computations = pivotTables.map((pivotTable) => {
       const resolvedSource = resolvedSources.get(pivotTable.sourceId)!;
       return {
@@ -651,7 +576,7 @@ export class PivotTableOrchestrator {
         documentRevision: this.host.getDocumentRevision(),
         locale: this.host.getLocale(),
         nextSources,
-        pivotTables: pivotTables.map(cloneSpreadsheetPivotTable),
+        pivotTables,
         computations,
         resolvedSources,
       },
@@ -827,62 +752,6 @@ export class PivotTableOrchestrator {
     return true;
   }
 
-  private sourceDependsOnDirtiness(
-    source: PivotSource,
-    dirtiness: PivotSourceDirtiness,
-  ): boolean {
-    if (dirtiness.all) return true;
-    if (source.kind === "table" && dirtiness.tableIds?.has(source.tableId)) {
-      return true;
-    }
-
-    const dependency = source.kind === "range"
-      ? {
-          sheetId: source.sheetId,
-          bounds: normalizeBounds(source.range),
-        }
-      : (() => {
-          const table = this.document.tables[source.tableId];
-          return table
-            ? {
-                sheetId: table.sheetId,
-                bounds: getSpreadsheetTableBounds(table),
-              }
-            : null;
-        })();
-    if (!dependency) return false;
-
-    for (const dirtyRange of dirtiness.ranges ?? []) {
-      if (
-        dirtyRange.sheetId === dependency.sheetId
-        && doBoundsIntersect(
-          dependency.bounds,
-          normalizeBounds(dirtyRange.range),
-        )
-      ) {
-        return true;
-      }
-    }
-    const prefix = `${dependency.sheetId}!`;
-    for (const key of dirtiness.cellKeys ?? []) {
-      if (!key.startsWith(prefix)) continue;
-      const [rowText, colText] = key.slice(prefix.length).split(",");
-      const row = Number(rowText);
-      const col = Number(colText);
-      if (
-        Number.isInteger(row)
-        && Number.isInteger(col)
-        && row >= dependency.bounds.topLeft.row
-        && row <= dependency.bounds.bottomRight.row
-        && col >= dependency.bounds.topLeft.col
-        && col <= dependency.bounds.bottomRight.col
-      ) {
-        return true;
-      }
-    }
-    return false;
-  }
-
   private createCanceledRefreshAllResult(): PivotTableRefreshAllResult {
     return {
       ok: false,
@@ -1051,16 +920,7 @@ export class PivotTableOrchestrator {
   }
 
   private getRefreshOrderedPivotTables(): SpreadsheetPivotTable[] {
-    const sheetOrder = new Map(
-      this.document.sheetOrder.map((sheetId, index) => [sheetId, index]),
-    );
-    return Object.values(this.document.pivotTables).sort((left, right) => (
-      (sheetOrder.get(left.sheetId) ?? Number.MAX_SAFE_INTEGER)
-        - (sheetOrder.get(right.sheetId) ?? Number.MAX_SAFE_INTEGER)
-      || left.anchor.row - right.anchor.row
-      || left.anchor.col - right.anchor.col
-      || left.id.localeCompare(right.id)
-    ));
+    return getRefreshOrderedPivotTables(this.document);
   }
 
   removeSource(sourceId: PivotSourceId): boolean {
@@ -1582,53 +1442,23 @@ export class PivotTableOrchestrator {
     );
     if (placementError) return { ok: false, error: placementError };
 
-    const nextPivotTableId = this.nextId();
-    const nextPivotTable: SpreadsheetPivotTable = {
-      id: nextPivotTableId,
-      name: this.nextDefaultName(),
-      sourceId: pivotTable.sourceId,
-      sheetId: destination.sheetId,
-      anchor: { ...destination.anchor },
-      definition: clonePivotDefinitionForDuplicate(
-        pivotTable.definition,
-        nextPivotTableId,
-      ),
-      resultRevision: 1,
-    };
-    const retainedError = previousResultState.lastRefreshError
-      && !isPivotPlacementError(previousResultState.lastRefreshError)
-      && previousResultState.lastRefreshError.code !== "dependencyCycle"
-      ? {
-          ...previousResultState.lastRefreshError,
-          pivotTableId: nextPivotTable.id,
-        }
-      : undefined;
-    const nextResultState = clonePivotTableResultState({
-      ...previousResultState,
-      pivotTableId: nextPivotTable.id,
-      resultRevision: nextPivotTable.resultRevision,
-      region,
-      ...(retainedError ? { lastRefreshError: retainedError } : {}),
-    });
-    if (!retainedError) delete nextResultState.lastRefreshError;
+    const duplicate = preparePivotTableDuplicate(
+      pivotTable,
+      previousResultState,
+      destination,
+      this.nextId(),
+      this.nextDefaultName(),
+    );
+    const nextPivotTable = duplicate.pivotTable;
+    const nextResultState = duplicate.resultState;
     const sourceSnapshot = this.sourceSnapshots.get(pivotTable.id);
-    const conditionalFormatRules = Object.values(this.document.sheets)
-      .flatMap((sheet) => sheet.conditionalFormats ?? [])
-      .filter((rule) => rule.scope?.pivotTableId === pivotTable.id)
-      .map((rule) => {
-        const duplicateRule = cloneConditionalFormatRule(rule);
-        duplicateRule.id = this.host.nextConditionalFormatRuleId();
-        duplicateRule.scope = {
-          kind: "pivotTableValues",
-          pivotTableId: nextPivotTable.id,
-          measureId: rule.scope!.measureId,
-        };
-        duplicateRule.ranges = createPivotConditionalFormatRanges(
-          nextResultState,
-          duplicateRule.scope.measureId,
-        );
-        return duplicateRule;
-      });
+    const conditionalFormatRules = duplicatePivotConditionalFormatRules(
+      this.document,
+      pivotTable.id,
+      nextPivotTable.id,
+      nextResultState,
+      () => this.host.nextConditionalFormatRuleId(),
+    );
 
     this.host.updateDocument((document) => {
       document.pivotTables[nextPivotTable.id] = cloneSpreadsheetPivotTable(
@@ -1746,13 +1576,8 @@ export class PivotTableOrchestrator {
     col: number,
   ): ConditionalFormatPivotScope | null {
     const match = this.findGeneratedCell(sheetId, row, col);
-    const measureId = match?.cell.coordinates?.measureId;
-    return match && measureId
-      ? {
-          kind: "pivotTableValues",
-          pivotTableId: match.pivotTableId,
-          measureId,
-        }
+    return match
+      ? createPivotConditionalFormatScope(match.pivotTableId, match.cell)
       : null;
   }
 
@@ -1773,37 +1598,7 @@ export class PivotTableOrchestrator {
     row: number,
     col: number,
   ): PivotDrillThroughResult {
-    const match = this.findGeneratedCell(sheetId, row, col);
-    if (!match) {
-      return {
-        ok: false,
-        error: {
-          code: "missingPivotTable",
-          message: "The selected cell is not inside a generated PivotTable region.",
-        },
-      };
-    }
-    const pivotTable = this.document.pivotTables[match.pivotTableId];
-    if (!pivotTable) {
-      return {
-        ok: false,
-        error: {
-          code: "missingPivotTable",
-          message: `PivotTable "${match.pivotTableId}" does not exist.`,
-          pivotTableId: match.pivotTableId,
-        },
-      };
-    }
-    return resolvePivotDrillThrough(
-      pivotTable,
-      this.resultStates.get(pivotTable.id),
-      this.sourceSnapshots.get(pivotTable.id),
-      match.cell,
-      {
-        locale: this.host.getLocale(),
-        numericBackend: this.host.numericBackend,
-      },
-    );
+    return getPivotDetailsAtCell(this.drillThroughContext, sheetId, row, col);
   }
 
   canShowDetailsAtCell(
@@ -1811,13 +1606,11 @@ export class PivotTableOrchestrator {
     row: number,
     col: number,
   ): boolean {
-    const match = this.findGeneratedCell(sheetId, row, col);
-    if (!match || !this.document.pivotTables[match.pivotTableId]) return false;
-    return canResolvePivotDrillThrough(
-      this.resultStates.get(match.pivotTableId),
-      this.sourceSnapshots.get(match.pivotTableId),
-      match.cell,
-      this.host.numericBackend,
+    return canShowPivotDetailsAtCell(
+      this.drillThroughContext,
+      sheetId,
+      row,
+      col,
     );
   }
 
@@ -1826,52 +1619,24 @@ export class PivotTableOrchestrator {
     row: number,
     col: number,
   ): PivotGeneratedCellMatch | null {
-    for (const [pivotTableId, resultState] of this.resultStates) {
-      const { layout, region } = resultState;
-      if (!layout || !region || region.sheetId !== sheetId) continue;
-      if (
-        row < region.range.start.row
-        || row > region.range.end.row
-        || col < region.range.start.col
-        || col > region.range.end.col
-      ) {
-        continue;
-      }
-
-      const rowOffset = row - region.anchor.row;
-      const colOffset = col - region.anchor.col;
-      const cell = layout.cells[rowOffset * layout.width + colOffset];
-      if (!cell) continue;
-      const pivotTable = this.document.pivotTables[pivotTableId];
-      if (!pivotTable) continue;
-      return {
-        pivotTableId,
-        cell: clonePivotTabularLayoutCell(cell),
-        headerRowCount: layout.headerRowCount,
-        region: clonePivotGeneratedRegion(region),
-        rowHeaderColumnCount: layout.rowHeaderColumnCount,
-        style: normalizePivotStyleOptions(pivotTable.definition.style),
-      };
-    }
-    return null;
+    return findPivotGeneratedCell(
+      this.document,
+      this.resultStates,
+      sheetId,
+      row,
+      col,
+    );
   }
 
   hasGeneratedRegionIntersection(
     sheetId: string,
     bounds: RectBounds,
   ): boolean {
-    const normalized = normalizeBounds(bounds);
-    for (const resultState of this.resultStates.values()) {
-      const region = resultState.region;
-      if (!region || region.sheetId !== sheetId) continue;
-      if (doBoundsIntersect(
-        normalized,
-        normalizeBounds(region.range),
-      )) {
-        return true;
-      }
-    }
-    return false;
+    return hasPivotGeneratedRegionIntersection(
+      this.resultStates,
+      sheetId,
+      bounds,
+    );
   }
 
   rebuildResultStates(): void {
@@ -2003,72 +1768,25 @@ export class PivotTableOrchestrator {
     pivotTableId: PivotTableId,
     resultState?: PivotTableResultState,
   ): void {
-    const pivotTable = document.pivotTables[pivotTableId];
-    const targetSheet = pivotTable
-      ? document.sheets[pivotTable.sheetId]
-      : undefined;
-    const movedRules: ConditionalFormatRule[] = [];
+    synchronizePivotTableResultConsumers(
+      document,
+      pivotTableId,
+      resultState,
+      (nextDocument) => this.host.rebuildFormulaPlan(nextDocument),
+    );
+  }
 
-    for (const sheet of Object.values(document.sheets)) {
-      const nextRules: ConditionalFormatRule[] = [];
-      for (const rule of sheet.conditionalFormats ?? []) {
-        if (rule.scope?.pivotTableId !== pivotTableId) {
-          nextRules.push(rule);
-          continue;
-        }
-        if (!targetSheet) continue;
-        const nextRule = {
-          ...rule,
-          ranges: createPivotConditionalFormatRanges(
-            resultState,
-            rule.scope.measureId,
-          ),
-        };
-        if (sheet.id === targetSheet.id) {
-          nextRules.push(nextRule);
-        } else {
-          movedRules.push(nextRule);
-        }
-      }
-      setConditionalFormatRules(sheet, nextRules);
-    }
-
-    if (targetSheet && movedRules.length > 0) {
-      setConditionalFormatRules(targetSheet, [
-        ...(targetSheet.conditionalFormats ?? []),
-        ...movedRules,
-      ]);
-    }
-
-    let namedRangesChanged = false;
-    for (const [key, namedRange] of Object.entries(document.namedRanges)) {
-      if (namedRange.source?.pivotTableId !== pivotTableId) continue;
-      if (!pivotTable) {
-        delete document.namedRanges[key];
-        namedRangesChanged = true;
-        continue;
-      }
-      const region = resultState?.region;
-      if (!region) continue;
-      if (
-        namedRange.sheetId === region.sheetId
-        && namedRange.start.row === region.range.start.row
-        && namedRange.start.col === region.range.start.col
-        && namedRange.end.row === region.range.end.row
-        && namedRange.end.col === region.range.end.col
-      ) {
-        continue;
-      }
-      document.namedRanges[key] = {
-        ...namedRange,
-        sheetId: region.sheetId,
-        start: { ...region.range.start },
-        end: { ...region.range.end },
-        source: { ...namedRange.source },
-      };
-      namedRangesChanged = true;
-    }
-    if (namedRangesChanged) this.host.rebuildFormulaPlan(document);
+  private get drillThroughContext() {
+    return {
+      document: this.document,
+      resultStates: this.resultStates,
+      sourceSnapshots: this.sourceSnapshots,
+      locale: this.host.getLocale(),
+      numericBackend: this.host.numericBackend,
+      findGeneratedCell: (sheetId: string, row: number, col: number) => (
+        this.findGeneratedCell(sheetId, row, col)
+      ),
+    };
   }
 
   private get document(): SpreadsheetDocumentState {
@@ -2394,35 +2112,14 @@ export class PivotTableOrchestrator {
     pivotTableIds: readonly PivotTableId[],
     error: PivotRefreshError,
   ): void {
-    let changed = false;
-    for (const pivotTableId of pivotTableIds) {
-      const pivotTable = this.document.pivotTables[pivotTableId];
-      if (!pivotTable) continue;
-      const previous = this.resultStates.get(pivotTableId);
-      this.resultStates.set(pivotTableId, {
-        pivotTableId,
-        sourceRevision: previous?.sourceRevision
-          ?? this.document.pivotSources[pivotTable.sourceId]?.revision
-          ?? 1,
-        resultRevision: previous?.resultRevision ?? pivotTable.resultRevision,
-        sourceFields: previous?.sourceFields ?? null,
-        sourceMembers: previous?.sourceMembers ?? null,
-        result: previous?.result ?? null,
-        semanticIndex: previous?.semanticIndex ?? null,
-        layout: previous?.layout ?? null,
-        region: previous?.region ?? null,
-        lastRefreshError: {
-          ...error,
-          ...(error.blockingRegion
-            ? { blockingRegion: clonePivotBlockingRegion(error.blockingRegion) }
-            : {}),
-          pivotTableId,
-          sourceId: error.sourceId ?? pivotTable.sourceId,
-        },
-      });
-      changed = true;
+    if (recordPivotRefreshErrors(
+      this.document,
+      this.resultStates,
+      pivotTableIds,
+      error,
+    )) {
+      this.host.notifyRuntimeChange();
     }
-    if (changed) this.host.notifyRuntimeChange();
   }
 
   private createRefreshError(
@@ -2432,27 +2129,7 @@ export class PivotTableOrchestrator {
       sourceId?: PivotSourceId;
     },
   ): PivotRefreshError {
-    if (error instanceof PivotSourceResolutionError) {
-      return {
-        code: "sourceResolution",
-        message: error.message,
-        ...(context.pivotTableId ? { pivotTableId: context.pivotTableId } : {}),
-        ...(context.sourceId || error.sourceId
-          ? { sourceId: context.sourceId ?? error.sourceId }
-          : {}),
-        detailCode: error.code,
-      };
-    }
-    if (error instanceof PivotComputationError) {
-      return {
-        code: "computation",
-        message: error.message,
-        ...(context.pivotTableId ? { pivotTableId: context.pivotTableId } : {}),
-        ...(context.sourceId ? { sourceId: context.sourceId } : {}),
-        detailCode: error.code,
-      };
-    }
-    throw error;
+    return createPivotRefreshError(error, context);
   }
 
   private createExecutionRefreshError(
@@ -2462,17 +2139,7 @@ export class PivotTableOrchestrator {
       sourceId?: PivotSourceId;
     },
   ): PivotRefreshError {
-    if (error instanceof PivotComputationError) {
-      return this.createRefreshError(error, context);
-    }
-    return {
-      code: "computation",
-      message: error instanceof Error
-        ? error.message
-        : "PivotTable host computation failed.",
-      ...(context.pivotTableId ? { pivotTableId: context.pivotTableId } : {}),
-      ...(context.sourceId ? { sourceId: context.sourceId } : {}),
-    };
+    return createPivotExecutionRefreshError(error, context);
   }
 
   private computeArtifacts(
@@ -2480,14 +2147,11 @@ export class PivotTableOrchestrator {
     definition: PivotDefinition,
     destination: PivotTableDestination,
   ): ComputedPivotArtifacts {
-    const prepared = this.prepareArtifactComputation(
+    return computePivotArtifacts(
       resolvedSource,
       definition,
       destination,
-    );
-    return this.completeArtifactComputation(
-      prepared,
-      computePivotOutput(prepared.input),
+      this.artifactBuilderOptions,
     );
   }
 
@@ -2497,100 +2161,30 @@ export class PivotTableOrchestrator {
     destination: PivotTableDestination,
     sourceSnapshot = createPivotTableSourceSnapshot(resolvedSource),
   ): PreparedPivotArtifactComputation {
-    return {
-      destination: {
-        sheetId: destination.sheetId,
-        anchor: { ...destination.anchor },
-      },
-      input: {
-        fields: resolvedSource.fields,
-        records: resolvedSource.records,
-        definition,
-        locale: this.host.getLocale(),
-        numericBackend: this.host.numericBackend,
-      },
-      sourceFields: resolvedSource.fields,
+    return preparePivotArtifactComputation(
+      resolvedSource,
+      definition,
+      destination,
+      this.artifactBuilderOptions,
       sourceSnapshot,
-    };
+    );
   }
 
   private completeArtifactComputation(
     prepared: PreparedPivotArtifactComputation,
     computed: PivotComputationOutput,
   ): ComputedPivotArtifacts {
-    const sourceFields = computed.fields.map((field) => {
-      const sourceFieldId = field.dateGrouping?.sourceFieldId
-        ?? field.numericGrouping?.sourceFieldId
-        ?? field.manualGrouping?.sourceFieldId
-        ?? field.id;
-      const sourceField = prepared.sourceFields.find(
-        (candidate) => candidate.id === sourceFieldId,
-      );
-      if (!sourceField) {
-        throw new PivotComputationError(
-          "invalidDefinition",
-          `Computed pivot field "${field.id}" has no resolved source field.`,
-        );
-      }
-      return {
-        ...field,
-        kind: field.kind ?? sourceField.kind,
-        sourceColumn: sourceField.sourceColumn,
-        ...(field.dateGrouping
-          ? {
-              dateGrouping: {
-                ...field.dateGrouping,
-                ...(field.dateGrouping.memberLabels
-                  ? { memberLabels: [...field.dateGrouping.memberLabels] }
-                  : {}),
-              },
-            }
-          : {}),
-        ...(field.numericGrouping
-          ? {
-              numericGrouping: {
-                sourceFieldId: field.numericGrouping.sourceFieldId,
-                start: { ...field.numericGrouping.start },
-                end: { ...field.numericGrouping.end },
-                step: { ...field.numericGrouping.step },
-              },
-            }
-          : {}),
-        ...(field.manualGrouping
-          ? {
-              manualGrouping: {
-                sourceFieldId: field.manualGrouping.sourceFieldId,
-                groups: field.manualGrouping.groups.map((group) => ({ ...group })),
-              },
-            }
-          : {}),
-      };
-    });
-    const layout = computePivotTabularLayout({
-      fields: sourceFields,
-      definition: computed.definition,
-      result: computed.result,
-    });
+    return completePivotArtifactComputation(
+      prepared,
+      computed,
+      this.host.numericBackend,
+    );
+  }
+
+  private get artifactBuilderOptions() {
     return {
-      sourceFields,
-      sourceMembers: computed.sourceMembers,
-      sourceSnapshot: prepared.sourceSnapshot,
-      result: computed.result,
-      semanticIndex: createPivotSemanticLookupIndex(
-        computed.result,
-        sourceFields,
-        {
-          locale: prepared.input.locale,
-          numericBackend: prepared.input.numericBackend
-            ?? this.host.numericBackend,
-        },
-      ),
-      layout,
-      region: createPivotGeneratedRegion(
-        prepared.destination.sheetId,
-        prepared.destination.anchor,
-        layout,
-      ),
+      locale: this.host.getLocale(),
+      numericBackend: this.host.numericBackend,
     };
   }
 
@@ -2628,138 +2222,4 @@ export class PivotTableOrchestrator {
       options,
     });
   }
-}
-
-function createPivotTableSourceSnapshot(
-  source: ResolvedPivotSource,
-): PivotTableSourceSnapshot {
-  return {
-    sheetId: source.sheetId,
-    fields: source.fields.map((field) => ({ ...field })),
-    records: source.records.map((record) => Object.fromEntries(
-      Object.entries(record).map(([fieldId, value]) => [
-        fieldId,
-        value === undefined ? undefined : clonePivotCellValue(value),
-      ]),
-    )),
-    sourceRows: [...source.sourceRows],
-  };
-}
-
-function clonePivotTableSourceSnapshot(
-  source: PivotTableSourceSnapshot,
-): PivotTableSourceSnapshot {
-  return {
-    sheetId: source.sheetId,
-    fields: source.fields.map((field) => ({ ...field })),
-    records: source.records.map((record) => Object.fromEntries(
-      Object.entries(record).map(([fieldId, value]) => [
-        fieldId,
-        value === undefined ? undefined : clonePivotCellValue(value),
-      ]),
-    )),
-    sourceRows: [...source.sourceRows],
-  };
-}
-
-function clonePivotDefinitionForDuplicate(
-  definition: PivotDefinition,
-  pivotTableId: PivotTableId,
-): ReturnType<typeof clonePivotDefinition> {
-  const clone = clonePivotDefinition(definition);
-  return clonePivotDefinition({
-    ...clone,
-    filters: clone.filters.map((filter, index) => ({
-      ...filter,
-      id: `${pivotTableId}:filter:${index + 1}`,
-    })),
-  });
-}
-
-function createPivotConditionalFormatRanges(
-  state: PivotTableResultState | undefined,
-  measureId: string,
-): CellRange[] {
-  if (!state?.layout || !state.region) return [];
-  const rowsByColumn = new Map<number, number[]>();
-  for (const cell of state.layout.cells) {
-    if (cell.coordinates?.measureId !== measureId) continue;
-    const row = state.region.anchor.row + cell.offset.row;
-    const col = state.region.anchor.col + cell.offset.col;
-    const rows = rowsByColumn.get(col) ?? [];
-    rows.push(row);
-    rowsByColumn.set(col, rows);
-  }
-
-  const ranges: CellRange[] = [];
-  for (const [col, unorderedRows] of [...rowsByColumn].sort((a, b) => a[0] - b[0])) {
-    const rows = [...new Set(unorderedRows)].sort((a, b) => a - b);
-    let start = rows[0];
-    let end = rows[0];
-    if (start === undefined || end === undefined) continue;
-    for (let index = 1; index < rows.length; index += 1) {
-      const row = rows[index]!;
-      if (row === end + 1) {
-        end = row;
-        continue;
-      }
-      ranges.push({
-        start: { row: start, col },
-        end: { row: end, col },
-      });
-      start = row;
-      end = row;
-    }
-    ranges.push({
-      start: { row: start, col },
-      end: { row: end, col },
-    });
-  }
-  return ranges;
-}
-
-function setConditionalFormatRules(
-  sheet: SpreadsheetDocumentState["sheets"][string],
-  rules: readonly ConditionalFormatRule[],
-): void {
-  if (rules.length === 0) {
-    delete sheet.conditionalFormats;
-    return;
-  }
-  sheet.conditionalFormats = rules.map((rule, priority) => ({
-    ...rule,
-    priority,
-  }));
-}
-
-function haveSamePivotSourceDependencies(
-  left: PivotSource,
-  right: PivotSource,
-): boolean {
-  const leftSnapshot = clonePivotSource(left);
-  const rightSnapshot = clonePivotSource(right);
-  leftSnapshot.revision = 0;
-  rightSnapshot.revision = 0;
-  return JSON.stringify(leftSnapshot) === JSON.stringify(rightSnapshot);
-}
-
-function haveSameResolvedPivotSourceDependencies(
-  left: ResolvedPivotSource,
-  right: ResolvedPivotSource,
-): boolean {
-  return haveSamePivotSourceDependencies(left.source, right.source)
-    && JSON.stringify({
-      ...left,
-      source: undefined,
-    }) === JSON.stringify({
-      ...right,
-      source: undefined,
-    });
-}
-
-function haveSamePivotTableSourceSnapshot(
-  left: PivotTableSourceSnapshot,
-  right: PivotTableSourceSnapshot,
-): boolean {
-  return JSON.stringify(left) === JSON.stringify(right);
 }
