@@ -1,9 +1,10 @@
 /**
- * Session-owned ordering for host-scheduled PivotTable commands.
+ * Session-wide ordering for host-scheduled Pivot commands.
  *
- * Commands for one PivotTable are serialized so every command derives from
- * the previous committed definition. Different PivotTables may still compute
- * independently. The workbook engine owns task lifecycle and cancellation.
+ * Commands that affect the same PivotTable are serialized across session
+ * facets so every command derives from the previous committed definition.
+ * Commands for disjoint PivotTables may still compute independently. The
+ * workbook engine owns task lifecycle and cancellation.
  */
 export class PivotTableCommandQueue {
   private readonly tails = new Map<string, Promise<void>>();

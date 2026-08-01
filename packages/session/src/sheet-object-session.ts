@@ -65,6 +65,7 @@ import type {
 import {
   createPivotFilterMembersFromMembers,
 } from "./pivot-table-filter-read-model";
+import type { PivotTableCommandQueue } from "./pivot-table-command-queue";
 export type {
   SpreadsheetChartAxisKey,
   SpreadsheetChartDisplayOptionsPatch,
@@ -101,6 +102,7 @@ export interface SheetObjectSessionContext
   extends SessionKernel<SheetObjectSessionState, SheetObjectSessionStatePatch> {
   buildSelectionState(anchor: CellCoord, extent: CellCoord, sheetId: string): SelectionState;
   notify(): void;
+  pivotCommandQueue: PivotTableCommandQueue;
   resetEditingState(sheetId: string): SheetObjectSessionStatePatch;
   withDocumentHistoryResultAsync<T>(
     action: () => Promise<T>,
@@ -285,10 +287,7 @@ interface PivotSlicerMutationRequest {
   affectedPivotTableIds: readonly string[];
   canceled: boolean;
   createTask(): PivotSlicerMutationTask;
-  isActive: boolean;
   objectId: string;
-  resolveStart(): void;
-  start: Promise<void>;
   task?: PivotSlicerMutationTask;
 }
 
@@ -757,11 +756,6 @@ export interface SpreadsheetSheetObjectSessionApi {
 
 export class SheetObjectSessionFacet implements SpreadsheetSheetObjectSessionApi {
   private readonly chartCommands: ChartEditorCommandSession;
-  private readonly activeSlicerMutationByPivotTableId = new Map<
-    string,
-    PivotSlicerMutationRequest
-  >();
-  private readonly queuedSlicerMutations: PivotSlicerMutationRequest[] = [];
   private readonly slicerMutationStateByObjectId = new Map<
     string,
     PivotSlicerMutationState
@@ -1061,7 +1055,7 @@ export class SheetObjectSessionFacet implements SpreadsheetSheetObjectSessionApi
     const mutationState = this.slicerMutationStateByObjectId.get(object.id);
     const isBusy = Boolean(mutationState?.request)
       || object.slicer.pivotTableIds.some((pivotTableId) => (
-        this.activeSlicerMutationByPivotTableId.has(pivotTableId)
+        this.context.pivotCommandQueue.isPending(pivotTableId)
       ));
     const lastError = mutationState?.lastError;
     const connectedIds = new Set(object.slicer.pivotTableIds);
@@ -2349,40 +2343,23 @@ export class SheetObjectSessionFacet implements SpreadsheetSheetObjectSessionApi
   ): Promise<SpreadsheetSheetObjectCommandResult> {
     const currentRequest = this.slicerMutationStateByObjectId.get(objectId)?.request;
     if (currentRequest) this.cancelPivotSlicerMutationRequest(currentRequest);
-    let scheduledRequest: PivotSlicerMutationRequest | null = null;
+    const request: PivotSlicerMutationRequest = {
+      affectedPivotTableIds: [...new Set(affectedPivotTableIds)].sort(
+        (left, right) => left.localeCompare(right),
+      ),
+      canceled: false,
+      createTask,
+      objectId,
+    };
+    this.slicerMutationStateByObjectId.set(objectId, { request });
+    this.context.notify();
     try {
       return await this.context.withDocumentHistoryResultAsync(
         async (): Promise<SpreadsheetSheetObjectCommandResult> => {
-          let resolveStart!: () => void;
-          const start = new Promise<void>((resolve) => {
-            resolveStart = resolve;
-          });
-          const request: PivotSlicerMutationRequest = {
-            affectedPivotTableIds: [...new Set(affectedPivotTableIds)].sort(
-              (left, right) => left.localeCompare(right),
-            ),
-            canceled: false,
-            createTask,
-            isActive: false,
-            objectId,
-            resolveStart,
-            start,
-          };
-          scheduledRequest = request;
-          this.slicerMutationStateByObjectId.set(objectId, { request });
-          this.queuedSlicerMutations.push(request);
-          this.startReadyPivotSlicerMutations();
-          this.context.notify();
-          let result: PivotSlicerMutationResult;
-          try {
-            result = await this.executePivotSlicerMutationRequest(request);
-          } catch (error) {
-            if (this.slicerMutationStateByObjectId.get(objectId)?.request === request) {
-              this.slicerMutationStateByObjectId.delete(objectId);
-            }
-            this.context.notify();
-            throw error;
-          }
+          const result = await this.context.pivotCommandQueue.enqueueAll(
+            request.affectedPivotTableIds,
+            () => this.executePivotSlicerMutationRequest(request),
+          );
           if (this.slicerMutationStateByObjectId.get(objectId)?.request === request) {
             if (
               !result.ok
@@ -2415,26 +2392,23 @@ export class SheetObjectSessionFacet implements SpreadsheetSheetObjectSessionApi
         },
         (result) => result.ok && result.changed,
       );
-    } finally {
-      if (scheduledRequest) {
-        this.releasePivotSlicerMutationRequest(scheduledRequest);
-        this.startReadyPivotSlicerMutations();
-        this.context.notify();
+    } catch (error) {
+      if (this.slicerMutationStateByObjectId.get(objectId)?.request === request) {
+        this.slicerMutationStateByObjectId.delete(objectId);
       }
+      this.context.notify();
+      throw error;
     }
   }
 
   private async executePivotSlicerMutationRequest(
     request: PivotSlicerMutationRequest,
   ): Promise<PivotSlicerMutationResult> {
-    await request.start;
     if (request.canceled) {
       return this.createCanceledPivotSlicerMutationResult(request);
     }
-    const task = request.task;
-    if (!task) {
-      return this.createCanceledPivotSlicerMutationResult(request);
-    }
+    const task = request.createTask();
+    request.task = task;
     return task.result;
   }
 
@@ -2444,57 +2418,6 @@ export class SheetObjectSessionFacet implements SpreadsheetSheetObjectSessionApi
     if (request.canceled) return;
     request.canceled = true;
     request.task?.cancel();
-    const queuedIndex = this.queuedSlicerMutations.indexOf(request);
-    if (queuedIndex >= 0) {
-      this.queuedSlicerMutations.splice(queuedIndex, 1);
-      request.resolveStart();
-    }
-    this.releasePivotSlicerMutationRequest(request);
-    this.startReadyPivotSlicerMutations();
-  }
-
-  private releasePivotSlicerMutationRequest(
-    request: PivotSlicerMutationRequest,
-  ): void {
-    if (!request.isActive) return;
-    request.isActive = false;
-    for (const pivotTableId of request.affectedPivotTableIds) {
-      if (this.activeSlicerMutationByPivotTableId.get(pivotTableId) === request) {
-        this.activeSlicerMutationByPivotTableId.delete(pivotTableId);
-      }
-    }
-  }
-
-  private startReadyPivotSlicerMutations(): void {
-    const blockedPivotTableIds = new Set<string>();
-    for (let index = 0; index < this.queuedSlicerMutations.length;) {
-      const request = this.queuedSlicerMutations[index]!;
-      if (request.canceled) {
-        this.queuedSlicerMutations.splice(index, 1);
-        request.resolveStart();
-        continue;
-      }
-      const conflictsWithActive = request.affectedPivotTableIds.some(
-        (pivotTableId) => this.activeSlicerMutationByPivotTableId.has(pivotTableId),
-      );
-      const conflictsWithEarlierRequest = request.affectedPivotTableIds.some(
-        (pivotTableId) => blockedPivotTableIds.has(pivotTableId),
-      );
-      if (conflictsWithActive || conflictsWithEarlierRequest) {
-        for (const pivotTableId of request.affectedPivotTableIds) {
-          blockedPivotTableIds.add(pivotTableId);
-        }
-        index += 1;
-        continue;
-      }
-      this.queuedSlicerMutations.splice(index, 1);
-      request.isActive = true;
-      for (const pivotTableId of request.affectedPivotTableIds) {
-        this.activeSlicerMutationByPivotTableId.set(pivotTableId, request);
-      }
-      request.task = request.createTask();
-      request.resolveStart();
-    }
   }
 
   private createCanceledPivotSlicerMutationResult(

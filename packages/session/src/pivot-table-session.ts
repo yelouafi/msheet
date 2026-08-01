@@ -99,7 +99,7 @@ import {
   type SpreadsheetPivotTableGridOverlayQuery,
   type SpreadsheetPivotTableGridOverlayReadModel,
 } from "./pivot-table-grid-read-model";
-import {
+import type {
   PivotTableCommandQueue,
 } from "./pivot-table-command-queue";
 import {
@@ -970,6 +970,7 @@ export interface PivotTableSessionContext
   extends SessionKernel<PivotTableSessionState, PivotTableSessionStatePatch> {
   buildSelectionState(anchor: CellCoord, extent: CellCoord, sheetId: string): SelectionState;
   notify(): void;
+  pivotCommandQueue: PivotTableCommandQueue;
   resetEditingState(sheetId: string): PivotTableSessionStatePatch;
   setSelectionFocus(coord: CellCoord, sheetId: string): CellCoord;
   withDocumentHistoryResultAsync<T>(
@@ -1100,13 +1101,7 @@ export class PivotTableSessionFacet implements SpreadsheetPivotTableSessionApi {
   private activeGridFilterMenuTarget:
     | SpreadsheetPivotTableGridFilterMenuTarget
     | null = null;
-  private readonly commandQueue: PivotTableCommandQueue;
-
-  constructor(private readonly context: PivotTableSessionContext) {
-    this.commandQueue = new PivotTableCommandQueue(
-      () => this.context.notify(),
-    );
-  }
+  constructor(private readonly context: PivotTableSessionContext) {}
 
   getInsertReadModel(): SpreadsheetPivotTableInsertReadModel {
     return createPivotTableInsertReadModel(this.context);
@@ -1135,13 +1130,13 @@ export class PivotTableSessionFacet implements SpreadsheetPivotTableSessionApi {
     }
 
     if (command.kind === "refreshAllPivotTables") {
-      return this.commandQueue.enqueueAll(
+      return this.context.pivotCommandQueue.enqueueAll(
         Object.keys(this.context.engine.getPivotTables()),
         () => this.dispatchCommandAsyncNow(command),
       );
     }
 
-    return this.commandQueue.enqueue(
+    return this.context.pivotCommandQueue.enqueue(
       command.pivotTableId,
       () => this.dispatchCommandAsyncNow(command),
     );
@@ -1715,7 +1710,7 @@ export class PivotTableSessionFacet implements SpreadsheetPivotTableSessionApi {
     if (!isSpreadsheetPivotTableFieldCommand(command)) {
       return { ok: false, code: "invalidCommand" };
     }
-    return this.commandQueue.enqueue(
+    return this.context.pivotCommandQueue.enqueue(
       command.pivotTableId,
       () => this.dispatchFieldCommandAsyncNow(command),
     );
@@ -1981,7 +1976,7 @@ export class PivotTableSessionFacet implements SpreadsheetPivotTableSessionApi {
     return {
       isComputing:
         this.context.engine.isPivotTableComputing(pivotTable.id)
-        || this.commandQueue.isPending(pivotTable.id),
+        || this.context.pivotCommandQueue.isPending(pivotTable.id),
       ...(resultState?.lastRefreshError
         ? { lastRefreshError: resultState.lastRefreshError }
         : {}),

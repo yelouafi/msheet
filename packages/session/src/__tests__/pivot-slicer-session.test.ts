@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   computePivotOutput,
   createPivotRangeSource,
@@ -361,6 +361,66 @@ describe("Pivot slicer session", () => {
       .toMatchObject({ isBusy: false });
     expect(session.sheetObjects.getPivotSlicerReadModel(productSlicer.objectId))
       .toMatchObject({ isBusy: false });
+  });
+
+  it("queues slicer mutations behind explicit PivotTable refreshes", async () => {
+    type TestExecution = {
+      input: ComputePivotResultInput;
+      resolve(result: PivotComputationOutput): void;
+    };
+    const executions: TestExecution[] = [];
+    const executor: PivotComputationExecutor = {
+      execute(input): PivotComputationExecution {
+        let resolve!: (result: PivotComputationOutput) => void;
+        const result = new Promise<PivotComputationOutput>((onResolve) => {
+          resolve = onResolve;
+        });
+        executions.push({ input, resolve });
+        return { cancel() {}, result };
+      },
+    };
+    const { engine, pivotTableId, regionFieldId, session } = createFixture(executor);
+    expect(session.sheetObjects.dispatchCommand({
+      fieldId: regionFieldId,
+      kind: "createPivotSlicer",
+      pivotTableId,
+    })).toBe(true);
+    const slicer = session.sheetObjects.getPivotSlicerReadModel();
+    if (!slicer) throw new Error("Expected slicer read model.");
+
+    const refresh = session.pivotTables.dispatchCommandAsync({
+      kind: "refreshPivotTable",
+      pivotTableId,
+    });
+    await vi.waitFor(() => expect(executions).toHaveLength(1));
+    expect(session.sheetObjects.getPivotSlicerReadModel()).toMatchObject({
+      isBusy: true,
+    });
+
+    const mutation = session.sheetObjects.dispatchCommandAsync({
+      ...slicer.applyCommand,
+      selectedMemberKeys: ["string:4:East"],
+    });
+    expect(executions).toHaveLength(1);
+
+    executions[0]!.resolve(computePivotOutput(executions[0]!.input));
+    await expect(refresh).resolves.toMatchObject({ ok: true, changed: true });
+    await vi.waitFor(() => expect(executions).toHaveLength(2));
+
+    executions[1]!.resolve(computePivotOutput(executions[1]!.input));
+    await expect(mutation).resolves.toEqual({ ok: true, changed: true });
+    expect(engine.getPivotTable(pivotTableId)?.definition.filters).toEqual([
+      expect.objectContaining({
+        kind: "slicerItems",
+        slicerId: slicer.objectId,
+        items: ["East"],
+      }),
+    ]);
+    expect(session.sheetObjects.getPivotSlicerReadModel()).toMatchObject({
+      isBusy: false,
+    });
+    expect(session.sheetObjects.getPivotSlicerReadModel()?.lastError)
+      .toBeUndefined();
   });
 
   it("does not publish a slicer filter after undo removes its object", async () => {

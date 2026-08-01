@@ -89,6 +89,7 @@ import {
   PivotTableSessionFacet,
   type SpreadsheetPivotTableSessionApi,
 } from "./pivot-table-session";
+import { PivotTableCommandQueue } from "./pivot-table-command-queue";
 
 export interface SessionState {
   activeSheetId: string;
@@ -227,6 +228,9 @@ export class SpreadsheetSession {
   private createSessionFacets(): SessionFacets {
     let editor: EditorSessionFacet;
     let toolbar: ToolbarSessionFacet;
+    const pivotCommandQueue = new PivotTableCommandQueue(
+      () => this.notify(),
+    );
     const conditionalFormats = new ConditionalFormatSessionFacet({
       engine: this.engine,
       getFormatSettings: () => toolbar.getSettings(),
@@ -300,6 +304,7 @@ export class SpreadsheetSession {
       dismissClipboardOverlay: () => this.dismissClipboardOverlay(),
       getState: () => this.state,
       notify: () => this.notify(),
+      pivotCommandQueue,
       resetEditingState: (sheetId) => this.resetEditingState(sheetId),
       setState: (partial) => this.set(partial),
       withDocumentHistory: (action) => this.withDocumentHistory(action),
@@ -396,6 +401,7 @@ export class SpreadsheetSession {
       dismissClipboardOverlay: () => this.dismissClipboardOverlay(),
       getState: () => this.state,
       notify: () => this.notify(),
+      pivotCommandQueue,
       resetEditingState: (sheetId) => this.resetEditingState(sheetId),
       setSelectionFocus: (coord, sheetId) =>
         selection.internal.setFocus(coord, sheetId),
