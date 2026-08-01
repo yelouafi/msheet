@@ -1,15 +1,21 @@
 import { describe, expect, it } from "vitest";
 import {
+  computePivotOutput,
   createPivotRangeSource,
   SpreadsheetEngine,
+  type ComputePivotResultInput,
+  type PivotComputationExecution,
+  type PivotComputationExecutor,
+  type PivotComputationOutput,
 } from "@msheet/workbook";
 import { SpreadsheetSession } from "../SpreadsheetSession";
 
-function createFixture() {
+function createFixture(pivotComputationExecutor?: PivotComputationExecutor) {
   const engine = new SpreadsheetEngine({
     cols: 12,
     persistence: null,
     rows: 30,
+    pivotComputationExecutor,
   });
   const session = new SpreadsheetSession(engine);
   const sheetId = session.getState().activeSheetId;
@@ -78,6 +84,7 @@ describe("Pivot slicer session", () => {
       kind: "createPivotSlicer",
       pivotTableId,
       fieldId: regionFieldId,
+      preferredCell: { row: 8, col: 2 },
     });
     expect(session.sheetObjects.dispatchCommand(createCommand)).toBe(true);
 
@@ -136,6 +143,70 @@ describe("Pivot slicer session", () => {
       isActive: true,
       selectedMemberKeys: ["string:4:West"],
     });
+  });
+
+  it("exposes pending and worker errors through async command results", async () => {
+    type TestExecution = {
+      input: ComputePivotResultInput;
+      reject(error: unknown): void;
+      resolve(result: PivotComputationOutput): void;
+    };
+    let execution: TestExecution | null = null;
+    const getExecution = (): TestExecution => {
+      if (!execution) throw new Error("Expected deferred execution.");
+      return execution;
+    };
+    const executor: PivotComputationExecutor = {
+      execute(input): PivotComputationExecution {
+        let resolve!: (result: PivotComputationOutput) => void;
+        let reject!: (error: unknown) => void;
+        const result = new Promise<PivotComputationOutput>((onResolve, onReject) => {
+          resolve = onResolve;
+          reject = onReject;
+        });
+        execution = { input, reject, resolve };
+        return { cancel() {}, result };
+      },
+    };
+    const { pivotTableId, regionFieldId, session } = createFixture(executor);
+    expect(session.sheetObjects.dispatchCommand({
+      fieldId: regionFieldId,
+      kind: "createPivotSlicer",
+      pivotTableId,
+    })).toBe(true);
+    const slicer = session.sheetObjects.getPivotSlicerReadModel();
+    if (!slicer) throw new Error("Expected slicer read model.");
+
+    const pending = session.sheetObjects.dispatchCommandAsync({
+      ...slicer.applyCommand,
+      selectedMemberKeys: ["string:4:East"],
+    });
+    expect(session.sheetObjects.getPivotSlicerReadModel()?.isBusy).toBe(true);
+    getExecution().reject(new Error("Worker unavailable."));
+    await expect(pending).resolves.toMatchObject({
+      ok: false,
+      code: "mutationFailed",
+      error: { code: "computation" },
+    });
+    expect(session.sheetObjects.getPivotSlicerReadModel()).toMatchObject({
+      isBusy: false,
+      isActive: false,
+      lastError: { code: "computation" },
+    });
+
+    const retry = session.sheetObjects.dispatchCommandAsync({
+      ...slicer.applyCommand,
+      selectedMemberKeys: ["string:4:East"],
+    });
+    const retryExecution = getExecution();
+    retryExecution.resolve(computePivotOutput(retryExecution.input));
+    await expect(retry).resolves.toEqual({ ok: true, changed: true });
+    expect(session.sheetObjects.getPivotSlicerReadModel()).toMatchObject({
+      isBusy: false,
+      isActive: true,
+    });
+    expect(session.sheetObjects.getPivotSlicerReadModel()?.lastError)
+      .toBeUndefined();
   });
 
   it("exposes compatible connection toggles and dispatches them with history", () => {

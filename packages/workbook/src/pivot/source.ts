@@ -244,6 +244,12 @@ function resolveRangePivotSource(
         sourceColumn,
         options,
       ),
+      ...resolvePivotSourceFieldDisplayFormat(
+        source.sheetId,
+        sourceRows,
+        sourceColumn,
+        options,
+      ),
       name: resolveRangeHeaderName(
         source,
         index,
@@ -313,6 +319,12 @@ function resolveTablePivotSource(
       bounds.topLeft.col + column.index,
       options,
     ),
+    ...resolvePivotSourceFieldDisplayFormat(
+      table.sheetId,
+      sourceRows,
+      bounds.topLeft.col + column.index,
+      options,
+    ),
     name: column.name.trim(),
     sourceColumn: bounds.topLeft.col + column.index,
   }));
@@ -371,6 +383,21 @@ function resolvePivotSourceFieldKind(
     if (nextKind !== kind) return "mixed";
   }
   return kind;
+}
+
+function resolvePivotSourceFieldDisplayFormat(
+  sheetId: string,
+  sourceRows: readonly number[],
+  sourceColumn: number,
+  options: ResolvePivotSourceOptions,
+): Pick<PivotSourceField, "displayFormat"> {
+  for (const row of sourceRows) {
+    const cell = options.getCellData(sheetId, row, sourceColumn);
+    if (cell?.value === null || cell?.value === undefined) continue;
+    const displayFormat = cell.format?.displayFormat?.trim();
+    if (displayFormat) return { displayFormat };
+  }
+  return {};
 }
 
 function getPivotSourceCellKind(

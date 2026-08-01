@@ -160,6 +160,8 @@ export type UiMessageKey =
   | "slicer.reportConnections"
   | "slicer.incompatible"
   | "slicer.unavailable"
+  | "slicer.updating"
+  | "slicer.updateFailed"
   | "timeline.insert"
   | "timeline.insertFor"
   | "timeline.chooseField"
@@ -580,6 +582,8 @@ export type UiMessageKey =
   | "chartEditor.chartType.scatter"
   | "chartEditor.dataRange"
   | "chartEditor.dataSource"
+  | "chartEditor.pivotDataManaged"
+  | "chartEditor.convertPivotChart"
   | "chartEditor.source.range"
   | "chartEditor.source.table"
   | "chartEditor.source.namedRange"
@@ -1185,6 +1189,8 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "slicer.reportConnections": "Report connections",
     "slicer.incompatible": "Unavailable",
     "slicer.unavailable": "Slicer data is unavailable.",
+    "slicer.updating": "Updating…",
+    "slicer.updateFailed": "Could not update the slicer: {{message}}",
     "timeline.insert": "Insert timeline",
     "timeline.insertFor": "Insert timeline for {{name}}",
     "timeline.chooseField": "Choose a date field",
@@ -1605,6 +1611,8 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "chartEditor.chartType.scatter": "Scatter",
     "chartEditor.dataRange": "Data range",
     "chartEditor.dataSource": "Data source",
+    "chartEditor.pivotDataManaged": "PivotChart data stays synchronized with its PivotTable. Edit fields and filters from the PivotTable.",
+    "chartEditor.convertPivotChart": "Convert to regular chart",
     "chartEditor.source.range": "Cell range",
     "chartEditor.source.table": "Table",
     "chartEditor.source.namedRange": "Named range",
@@ -2207,6 +2215,8 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "slicer.reportConnections": "Connexions de rapports",
     "slicer.incompatible": "Indisponible",
     "slicer.unavailable": "Les données du segment sont indisponibles.",
+    "slicer.updating": "Mise à jour…",
+    "slicer.updateFailed": "Impossible de mettre à jour le segment : {{message}}",
     "timeline.insert": "Insérer une chronologie",
     "timeline.insertFor": "Insérer une chronologie pour {{name}}",
     "timeline.chooseField": "Choisir un champ de date",
@@ -2627,6 +2637,8 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "chartEditor.chartType.scatter": "Nuage de points",
     "chartEditor.dataRange": "Plage de données",
     "chartEditor.dataSource": "Source de données",
+    "chartEditor.pivotDataManaged": "Les données du graphique croisé dynamique restent synchronisées avec son tableau croisé dynamique. Modifiez les champs et les filtres depuis le tableau croisé dynamique.",
+    "chartEditor.convertPivotChart": "Convertir en graphique standard",
     "chartEditor.source.range": "Plage de cellules",
     "chartEditor.source.table": "Tableau",
     "chartEditor.source.namedRange": "Plage nommée",

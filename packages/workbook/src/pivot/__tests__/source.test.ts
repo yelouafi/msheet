@@ -329,12 +329,14 @@ describe("pivot workbook source adapters", () => {
 
     expect(resolved.fields).toEqual([
       {
+        displayFormat: "yyyy-mm-dd",
         id: "calculated-dates:field:1",
         kind: "date",
         name: "Calculated Date",
         sourceColumn: 1,
       },
       {
+        displayFormat: "0.00",
         id: "calculated-dates:field:2",
         kind: "number",
         name: "Metric",

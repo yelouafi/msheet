@@ -169,6 +169,7 @@ export type {
   SpreadsheetPivotTimelineLevelOptionReadModel,
   SpreadsheetPivotTimelineReadModel,
   SpreadsheetSheetObjectCommand,
+  SpreadsheetSheetObjectCommandResult,
   SpreadsheetSheetObjectReadModel,
   SpreadsheetSheetObjectSessionApi,
 } from "./sheet-object-session";

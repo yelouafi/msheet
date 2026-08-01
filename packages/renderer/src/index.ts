@@ -322,10 +322,19 @@ export {
 } from "./pivot-table-overlay-view-model";
 
 export {
+  createGridSheetObjectAnchorFromSheetRect,
   type GridSheetObjectCommandModel,
   type GridSheetObjectOverlayViewModel,
   type GridSheetObjectViewModel,
 } from "./sheet-object-overlay-view-model";
+
+export {
+  withGridSuggestedSheetObjectPlacement,
+} from "./sheet-object-placement-view-model";
+
+export {
+  createGridRendererLayoutFromSession,
+} from "./grid-renderer-session";
 
 export {
   resolveGridSheetObjectDragPreviewRect,

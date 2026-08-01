@@ -299,11 +299,14 @@ export class SpreadsheetSession {
       engine: this.engine,
       dismissClipboardOverlay: () => this.dismissClipboardOverlay(),
       getState: () => this.state,
+      notify: () => this.notify(),
       resetEditingState: (sheetId) => this.resetEditingState(sheetId),
       setState: (partial) => this.set(partial),
       withDocumentHistory: (action) => this.withDocumentHistory(action),
       withDocumentHistoryResult: (action, shouldRecord) =>
         this.withDocumentHistoryResult(action, shouldRecord),
+      withDocumentHistoryResultAsync: (action, shouldRecord) =>
+        this.withDocumentHistoryResultAsync(action, shouldRecord),
     });
     const referenceHighlights = new ReferenceHighlightSessionFacet({
       getChartSourceHighlightRefs: (ranges) =>

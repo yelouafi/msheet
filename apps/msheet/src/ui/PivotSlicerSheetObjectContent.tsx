@@ -5,12 +5,14 @@ import { useUiStrings } from "./ui-i18n";
 
 interface PivotSlicerSheetObjectContentProps {
   dispatchCommand(command: unknown): boolean;
+  dispatchCommandAsync(command: unknown): Promise<unknown>;
   object: GridSheetObjectViewModel;
   onSelect(): void;
 }
 
 export function PivotSlicerSheetObjectContent({
   dispatchCommand,
+  dispatchCommandAsync,
   object,
   onSelect,
 }: PivotSlicerSheetObjectContentProps) {
@@ -41,6 +43,7 @@ export function PivotSlicerSheetObjectContent({
 
   return (
     <div
+      aria-busy={slicer.isBusy}
       className="pointer-events-auto relative flex min-h-0 flex-1 flex-col bg-slate-50"
       data-testid={`pivot-slicer-${object.id}`}
       onKeyDown={closeConnectionsOnEscape}
@@ -48,7 +51,9 @@ export function PivotSlicerSheetObjectContent({
     >
       <div className="flex h-9 shrink-0 items-center gap-1.5 border-b border-blue-100 bg-blue-50 px-2">
         <div className="min-w-0 flex-1 truncate text-[10px] font-medium text-blue-700">
-          {slicer.isActive
+          {slicer.isBusy
+            ? t("slicer.updating")
+            : slicer.isActive
             ? t("slicer.filteredSummary", {
                 selected: slicer.selectedMemberKeys.length,
                 total: slicer.members.length,
@@ -59,9 +64,9 @@ export function PivotSlicerSheetObjectContent({
           type="button"
           aria-label={t("slicer.clearFilter")}
           data-testid={`pivot-slicer-clear-${object.id}`}
-          disabled={!slicer.isActive}
+          disabled={!slicer.isActive || slicer.isBusy}
           className="pointer-events-auto flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-blue-800 hover:bg-blue-100 disabled:cursor-default disabled:opacity-35"
-          onClick={() => dispatchCommand(slicer.clearCommand)}
+          onClick={() => void dispatchCommandAsync(slicer.clearCommand)}
           title={t("slicer.clearFilter")}
         >
           <ClearFilterIcon />
@@ -96,11 +101,13 @@ export function PivotSlicerSheetObjectContent({
               type="button"
               role="menuitemcheckbox"
               aria-checked={option.isConnected}
-              disabled={!option.toggleCommand}
+              disabled={!option.toggleCommand || slicer.isBusy}
               data-testid={`pivot-slicer-connection-${object.id}-${option.pivotTableId}`}
               className="pointer-events-auto flex w-full items-center gap-2 px-2.5 py-1.5 text-left text-[11px] text-gray-700 hover:bg-gray-50 disabled:cursor-default disabled:opacity-60"
               onClick={() => {
-                if (option.toggleCommand) dispatchCommand(option.toggleCommand);
+                if (option.toggleCommand) {
+                  void dispatchCommandAsync(option.toggleCommand);
+                }
               }}
             >
               <span
@@ -126,9 +133,20 @@ export function PivotSlicerSheetObjectContent({
         </div>
       ) : null}
 
+      {slicer.lastError ? (
+        <div
+          role="alert"
+          className="border-b border-red-200 bg-red-50 px-2 py-1 text-[10px] text-red-700"
+          data-testid={`pivot-slicer-error-${object.id}`}
+        >
+          {t("slicer.updateFailed", { message: slicer.lastError.message })}
+        </div>
+      ) : null}
+
       {slicer.presentation === "timeline" && slicer.timeline ? (
         <PivotTimelinePeriods
           dispatchCommand={dispatchCommand}
+          dispatchCommandAsync={dispatchCommandAsync}
           objectId={object.id}
           slicer={slicer}
         />
@@ -156,14 +174,16 @@ export function PivotSlicerSheetObjectContent({
               aria-selected={member.isSelected}
               data-member-key={member.key}
               data-testid={`pivot-slicer-member-${object.id}-${member.key}`}
-              disabled={!member.toggleCommand}
+              disabled={!member.toggleCommand || slicer.isBusy}
               className={`pointer-events-auto flex min-h-7 w-full items-center gap-2 rounded-md border px-2 py-1 text-left text-[11px] transition-colors disabled:cursor-default ${
                 member.isSelected
                   ? "border-blue-600 bg-blue-600 font-medium text-white shadow-sm"
                   : "border-gray-200 bg-white text-gray-700 hover:border-blue-300 hover:bg-blue-50"
               }`}
               onClick={() => {
-                if (member.toggleCommand) dispatchCommand(member.toggleCommand);
+                if (member.toggleCommand) {
+                  void dispatchCommandAsync(member.toggleCommand);
+                }
               }}
             >
               <span className="min-w-0 flex-1 truncate">{member.label}</span>
@@ -182,10 +202,12 @@ export function PivotSlicerSheetObjectContent({
 
 function PivotTimelinePeriods({
   dispatchCommand,
+  dispatchCommandAsync,
   objectId,
   slicer,
 }: {
   dispatchCommand(command: unknown): boolean;
+  dispatchCommandAsync(command: unknown): Promise<unknown>;
   objectId: string;
   slicer: NonNullable<GridSheetObjectViewModel["slicerReadModel"]>;
 }) {
@@ -200,6 +222,7 @@ function PivotTimelinePeriods({
             aria-label={t("timeline.level")}
             data-testid={`pivot-timeline-level-${objectId}`}
             value={timeline.level}
+            disabled={slicer.isBusy}
             className="pointer-events-auto h-6 rounded border border-gray-200 bg-white px-1.5 text-[10px] text-gray-700 outline-none focus:border-blue-500"
             onChange={(event) => {
               const option = timeline.levelOptions.find(
@@ -240,6 +263,7 @@ function PivotTimelinePeriods({
               },
             )}
             aria-selected={bucket.isSelected}
+            disabled={slicer.isBusy}
             data-bucket-key={bucket.key}
             data-testid={`pivot-timeline-bucket-${objectId}-${bucket.key}`}
             className={`pointer-events-auto flex h-14 flex-col items-start justify-center rounded-md border px-2 text-left transition-colors ${
@@ -247,7 +271,7 @@ function PivotTimelinePeriods({
                 ? "border-blue-600 bg-blue-600 text-white shadow-sm"
                 : "border-gray-200 bg-white text-gray-700 hover:border-blue-300 hover:bg-blue-50"
             }`}
-            onClick={(event) => dispatchCommand(
+            onClick={(event) => void dispatchCommandAsync(
               event.shiftKey ? bucket.extendCommand : bucket.selectCommand,
             )}
           >

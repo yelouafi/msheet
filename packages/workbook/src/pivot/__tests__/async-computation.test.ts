@@ -131,6 +131,101 @@ function grandTotal(state: PivotTableResultState | undefined): number | null {
 }
 
 describe("asynchronous PivotTable computation", () => {
+  it("applies slicer mutations through the executor and publishes them atomically", async () => {
+    const deferred = createDeferredExecutor();
+    const fixture = createPivotFixture(deferred.executor);
+    const slicer = fixture.engine.createPivotSlicerSheetObject(fixture.sheetId, {
+      anchor: { cell: { row: 8, col: 5 } },
+      fieldId: "async-source:field:1",
+      pivotTableId: fixture.pivotTableId,
+    });
+    if (!slicer) throw new Error("Expected slicer creation.");
+
+    const task = fixture.engine.setPivotSlicerSelectionAsync(
+      slicer.id,
+      ["string:4:East"],
+    );
+    expect(deferred.executions).toHaveLength(1);
+    expect(fixture.engine.isPivotTableComputing(fixture.pivotTableId)).toBe(true);
+    const pendingObject = fixture.engine.getSheetObject(slicer.id);
+    if (!pendingObject || pendingObject.kind !== "slicer") {
+      throw new Error("Expected pending slicer.");
+    }
+    expect(pendingObject.slicer.selectedMemberKeys).toBeUndefined();
+    expect(grandTotal(fixture.engine.getPivotTableResultState(fixture.pivotTableId)))
+      .toBe(50);
+
+    deferred.executions[0]!.resolve(
+      computePivotOutput(deferred.executions[0]!.input),
+    );
+    await expect(task.result).resolves.toMatchObject({
+      ok: true,
+      changed: true,
+      object: { slicer: { selectedMemberKeys: ["string:4:East"] } },
+    });
+    expect(fixture.engine.isPivotTableComputing(fixture.pivotTableId)).toBe(false);
+    expect(grandTotal(fixture.engine.getPivotTableResultState(fixture.pivotTableId)))
+      .toBe(20);
+  });
+
+  it("keeps slicer state unchanged and exposes worker failures", async () => {
+    const deferred = createDeferredExecutor();
+    const fixture = createPivotFixture(deferred.executor);
+    const slicer = fixture.engine.createPivotSlicerSheetObject(fixture.sheetId, {
+      anchor: { cell: { row: 8, col: 5 } },
+      fieldId: "async-source:field:1",
+      pivotTableId: fixture.pivotTableId,
+    });
+    if (!slicer) throw new Error("Expected slicer creation.");
+
+    const task = fixture.engine.setPivotSlicerSelectionAsync(
+      slicer.id,
+      ["string:4:East"],
+    );
+    deferred.executions[0]!.reject(new Error("Slicer worker failed."));
+    await expect(task.result).resolves.toMatchObject({
+      ok: false,
+      code: "pivotRefreshFailed",
+      error: { code: "computation" },
+    });
+    const stored = fixture.engine.getSheetObject(slicer.id);
+    if (!stored || stored.kind !== "slicer") {
+      throw new Error("Expected stored slicer.");
+    }
+    expect(stored.slicer.selectedMemberKeys).toBeUndefined();
+    expect(fixture.engine.getPivotTableResultState(fixture.pivotTableId)?.lastRefreshError)
+      .toMatchObject({ code: "computation" });
+  });
+
+  it("cancels slicer batches without publishing partial state", async () => {
+    const deferred = createDeferredExecutor();
+    const fixture = createPivotFixture(deferred.executor);
+    const slicer = fixture.engine.createPivotSlicerSheetObject(fixture.sheetId, {
+      anchor: { cell: { row: 8, col: 5 } },
+      fieldId: "async-source:field:1",
+      pivotTableId: fixture.pivotTableId,
+    });
+    if (!slicer) throw new Error("Expected slicer creation.");
+
+    const task = fixture.engine.setPivotSlicerSelectionAsync(
+      slicer.id,
+      ["string:4:East"],
+    );
+    task.cancel();
+    expect(deferred.executions[0]?.canceled).toBe(true);
+    deferred.executions[0]!.resolve(
+      computePivotOutput(deferred.executions[0]!.input),
+    );
+    await expect(task.result).resolves.toMatchObject({
+      ok: false,
+      error: { code: "computationCanceled" },
+    });
+    const stored = fixture.engine.getSheetObject(slicer.id);
+    expect(stored?.kind).toBe("slicer");
+    expect(stored?.kind === "slicer" ? stored.slicer.selectedMemberKeys : null)
+      .toBeUndefined();
+  });
+
   it("refreshes a batch through the executor and publishes it atomically", async () => {
     const deferred = createDeferredExecutor();
     const fixture = createPivotFixture(deferred.executor);

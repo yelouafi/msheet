@@ -748,6 +748,27 @@ export function ChartEditorPanel() {
           </select>
         </label>
 
+        {activeViewModel.isPivotChart ? (
+          <div
+            className="flex flex-col gap-2 rounded-md border border-blue-200 bg-blue-50 px-3 py-2 text-[12px] text-blue-800"
+            data-testid="pivot-chart-managed-data"
+          >
+            <span>{t("chartEditor.pivotDataManaged")}</span>
+            <button
+              type="button"
+              className="self-start rounded border border-blue-300 bg-white px-2 py-1 text-[11px] font-medium text-blue-800 hover:bg-blue-100"
+              data-testid="pivot-chart-convert"
+              onClick={() => actions.dispatchCommand({
+                kind: "updateChartSpec",
+                objectId: activeViewModel.objectId,
+                spec: { pivotChart: false },
+              })}
+            >
+              {t("chartEditor.convertPivotChart")}
+            </button>
+          </div>
+        ) : (
+          <>
         <div className="flex flex-col gap-2">
           <span className="text-[12px] font-medium text-gray-700">
             {t("chartEditor.dataSource")}
@@ -1095,6 +1116,8 @@ export function ChartEditorPanel() {
             </div>
           </section>
         ) : null}
+          </>
+        )}
 
         {activeViewModel.categoryItems.length > 0 ? (
           <section className="flex flex-col gap-2" aria-label={t("chartEditor.sliceColors")}>

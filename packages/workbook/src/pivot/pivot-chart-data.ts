@@ -9,7 +9,11 @@ import type {
 } from "@msheet/core/types";
 import type { PivotTabularLayoutCell } from "./layout";
 import type { PivotTableResultState } from "./report";
-import type { PivotMemberReference } from "./types";
+import {
+  formatPivotMemberValue,
+  type PivotMemberDisplayOptions,
+} from "./member-display";
+import type { PivotMemberReference, PivotSourceField } from "./types";
 
 type PivotChartSource = Extract<
   ChartDataSource,
@@ -34,10 +38,14 @@ export function resolvePivotChartData(
   source: PivotChartSource,
   state: PivotTableResultState,
   numericBackend: NumericBackend,
+  displayOptions: PivotMemberDisplayOptions = {},
 ): ResolvedChartData | null {
   if (!state.layout || !state.region || !state.result) return null;
   const measureById = new Map(
     state.result.measures.map((measure) => [measure.id, measure] as const),
+  );
+  const fieldById = new Map(
+    (state.sourceFields ?? []).map((field) => [field.id, field] as const),
   );
   const hasRowFields = state.layout.cells.some((cell) => (
     cell.coordinates?.row.length
@@ -62,9 +70,19 @@ export function resolvePivotChartData(
       const categoryPath = hasRowFields ? row : column;
       const seriesPath = hasRowFields ? column : [];
       const measure = measureById.get(measureId);
-      const categoryLabel = formatPivotChartPath(categoryPath, numericBackend)
+      const categoryLabel = formatPivotChartPath(
+        categoryPath,
+        numericBackend,
+        fieldById,
+        displayOptions,
+      )
         || "Total";
-      const seriesPathLabel = formatPivotChartPath(seriesPath, numericBackend);
+      const seriesPathLabel = formatPivotChartPath(
+        seriesPath,
+        numericBackend,
+        fieldById,
+        displayOptions,
+      );
       const seriesLabel = seriesPathLabel
         ? state.result!.measures.length > 1
           ? `${seriesPathLabel} · ${measure?.caption ?? measureId}`
@@ -158,18 +176,16 @@ function createPivotChartPathKey(
 function formatPivotChartPath(
   path: readonly PivotMemberReference[],
   numericBackend: NumericBackend,
+  fieldById: ReadonlyMap<string, PivotSourceField>,
+  displayOptions: PivotMemberDisplayOptions,
 ): string {
   return path
-    .map((member) => {
-      const value = member.displayValue;
-      if (value === null) return "";
-      if (typeof value === "string") return value;
-      if (typeof value === "boolean") return value ? "TRUE" : "FALSE";
-      if (isNumericValue(value)) {
-        return String(numericBackend.toApproxNumber(value));
-      }
-      return value.toString();
-    })
+    .map((member) => formatPivotMemberValue(
+      member.displayValue,
+      numericBackend,
+      fieldById.get(member.fieldId),
+      displayOptions,
+    ))
     .filter(Boolean)
     .join(" / ");
 }

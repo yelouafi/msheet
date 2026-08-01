@@ -300,7 +300,10 @@ export interface GridRendererSession {
     | "getPivotChartReadModel"
     | "getPivotSlicerReadModel"
     | "getReadModel"
-  >;
+  > & Partial<Pick<
+    SpreadsheetSheetObjectSessionApi,
+    "dispatchCommandAsync"
+  >>;
   structural: GridRendererSessionStructural;
   tables: GridRendererSessionTables;
   getState: () => GridRendererSessionState;
@@ -824,6 +827,12 @@ function createGridRendererSheetObjectsOverlayFromSession(
       }),
       dispatchCommand: (command: unknown) =>
         sheetObjects.dispatchCommand(command),
+      dispatchCommandAsync: (command: unknown) =>
+        sheetObjects.dispatchCommandAsync?.(command)
+        ?? Promise.resolve({
+          ok: true as const,
+          changed: sheetObjects.dispatchCommand(command),
+        }),
     },
     chartViewModelByObjectId,
     objects: readModel.objects,

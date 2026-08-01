@@ -46,6 +46,7 @@ describe("grid sheet overlay view model", () => {
       fieldId: "field-region",
       fieldName: "Region",
       isActive: false,
+      isBusy: false,
       members: [],
       name: "Region",
       objectId: "slicer-1",

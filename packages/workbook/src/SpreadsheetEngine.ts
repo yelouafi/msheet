@@ -163,6 +163,7 @@ import {
   type PivotDefinition,
   type PivotFilter,
   type PivotRangeSource,
+  type PivotRefreshError,
   type PivotRefreshPolicy,
   type PivotSlicerItemFilter,
   type PivotSource,
@@ -649,6 +650,23 @@ export interface CreatePivotSlicerSheetObjectOptions {
   pivotTableId: string;
   presentation?: "list" | "timeline";
   timelineLevel?: PivotTimelineLevel;
+}
+
+export type PivotSlicerMutationResult =
+  | {
+      ok: true;
+      changed: boolean;
+      object: SheetObject;
+    }
+  | {
+      ok: false;
+      code: "invalidSlicerMutation" | "pivotRefreshFailed";
+      error?: PivotRefreshError;
+    };
+
+export interface PivotSlicerMutationTask {
+  cancel(): void;
+  result: Promise<PivotSlicerMutationResult>;
 }
 
 /**
@@ -1886,6 +1904,117 @@ export class SpreadsheetEngine {
     return updated ? cloneSheetObject(updated) : null;
   }
 
+  setPivotSlicerSelectionAsync(
+    objectId: string,
+    selectedMemberKeys: readonly string[] | null,
+  ): PivotSlicerMutationTask {
+    const object = this.state.sheetObjects[objectId];
+    if (!object || object.kind !== "slicer") {
+      return this.createCompletedPivotSlicerMutationTask({
+        ok: false,
+        code: "invalidSlicerMutation",
+      });
+    }
+    const pivotTables = object.slicer.pivotTableIds.map(
+      (pivotTableId) => this.state.pivotTables[pivotTableId],
+    );
+    if (
+      pivotTables.length === 0
+      || pivotTables.some((pivotTable) => (
+        !pivotTable || pivotTable.sourceId !== object.slicer.sourceId
+      ))
+    ) {
+      return this.createCompletedPivotSlicerMutationTask({
+        ok: false,
+        code: "invalidSlicerMutation",
+      });
+    }
+    const primaryPivotTable = pivotTables[0]!;
+    const sourceMembers = this.getPivotSlicerFieldMembers(
+      primaryPivotTable.id,
+      object.slicer.fieldId,
+    );
+    if (!sourceMembers) {
+      return this.createCompletedPivotSlicerMutationTask({
+        ok: false,
+        code: "invalidSlicerMutation",
+      });
+    }
+    const memberByKey = new Map(
+      sourceMembers.members.map((member) => [member.key, member] as const),
+    );
+    const requestedKeys = selectedMemberKeys === null
+      ? sourceMembers.members.map((member) => member.key)
+      : [...new Set(selectedMemberKeys)];
+    if (
+      requestedKeys.length === 0
+      || requestedKeys.some((key) => !memberByKey.has(key))
+    ) {
+      return this.createCompletedPivotSlicerMutationTask({
+        ok: false,
+        code: "invalidSlicerMutation",
+      });
+    }
+    const requestedKeySet = new Set(requestedKeys);
+    const canonicalKeys = sourceMembers.members
+      .filter((member) => requestedKeySet.has(member.key))
+      .map((member) => member.key);
+    const normalizedKeys = canonicalKeys.length === sourceMembers.members.length
+      ? undefined
+      : canonicalKeys;
+    if (stringArraysEqual(object.slicer.selectedMemberKeys, normalizedKeys)) {
+      return this.createCompletedPivotSlicerMutationTask({
+        ok: true,
+        changed: false,
+        object: cloneSheetObject(object),
+      });
+    }
+
+    const definitions = new Map(
+      pivotTables.map((pivotTable) => [
+        pivotTable!.id,
+        this.withPivotSlicerFilter(
+          pivotTable!.definition,
+          object,
+          normalizedKeys,
+          sourceMembers.members,
+        ),
+      ] as const),
+    );
+    let updated: SheetObject | null = null;
+    const refresh = this.pivotOrchestrator.updateDefinitionsAtomicallyAsync(
+      definitions,
+      this.pivotComputationExecutor,
+      (document) => {
+        const current = document.sheetObjects[objectId];
+        if (!current || current.kind !== "slicer") return;
+        const slicer: PivotSlicerSheetObjectSpec = {
+          ...current.slicer,
+          pivotTableIds: [...current.slicer.pivotTableIds],
+          ...(normalizedKeys ? { selectedMemberKeys: [...normalizedKeys] } : {}),
+        };
+        if (!normalizedKeys) delete slicer.selectedMemberKeys;
+        updated = { ...current, slicer };
+        document.sheetObjects[objectId] = cloneSheetObject(updated);
+      },
+    );
+    return {
+      cancel: () => refresh.cancel(),
+      result: refresh.result.then((result): PivotSlicerMutationResult => {
+        if (!result.ok) {
+          return {
+            ok: false,
+            code: "pivotRefreshFailed",
+            error: result.error,
+          };
+        }
+        return updated
+          ? { ok: true, changed: true, object: cloneSheetObject(updated) }
+          : { ok: false, code: "invalidSlicerMutation" };
+      }),
+    };
+  }
+
   setPivotSlicerConnections(
     objectId: string,
     pivotTableIds: readonly string[],
@@ -1976,6 +2105,142 @@ export class SpreadsheetEngine {
     return updated.ok ? this.getSheetObject(objectId) ?? null : null;
   }
 
+  setPivotSlicerConnectionsAsync(
+    objectId: string,
+    pivotTableIds: readonly string[],
+  ): PivotSlicerMutationTask {
+    const object = this.state.sheetObjects[objectId];
+    if (!object || object.kind !== "slicer") {
+      return this.createCompletedPivotSlicerMutationTask({
+        ok: false,
+        code: "invalidSlicerMutation",
+      });
+    }
+    const canonicalPivotTableIds = [...new Set(pivotTableIds)].sort(
+      (left, right) => left.localeCompare(right),
+    );
+    if (canonicalPivotTableIds.length === 0) {
+      return this.createCompletedPivotSlicerMutationTask({
+        ok: false,
+        code: "invalidSlicerMutation",
+      });
+    }
+    const nextPivotTables = canonicalPivotTableIds.map(
+      (pivotTableId) => this.state.pivotTables[pivotTableId],
+    );
+    if (nextPivotTables.some((pivotTable) => (
+      !pivotTable
+      || pivotTable.sourceId !== object.slicer.sourceId
+      || !isPivotSlicerConnectionCompatible(
+        this.getPivotSlicerFieldMembers(pivotTable.id, object.slicer.fieldId),
+        object.slicer.presentation,
+      )
+    ))) {
+      return this.createCompletedPivotSlicerMutationTask({
+        ok: false,
+        code: "invalidSlicerMutation",
+      });
+    }
+    if (stringArraysEqual(
+      [...object.slicer.pivotTableIds].sort((left, right) => left.localeCompare(right)),
+      canonicalPivotTableIds,
+    )) {
+      return this.createCompletedPivotSlicerMutationTask({
+        ok: true,
+        changed: false,
+        object: cloneSheetObject(object),
+      });
+    }
+
+    const updateObject = (document: SpreadsheetDocumentState): void => {
+      const current = document.sheetObjects[objectId];
+      if (!current || current.kind !== "slicer") return;
+      current.slicer = {
+        ...current.slicer,
+        pivotTableIds: canonicalPivotTableIds,
+        ...(current.slicer.selectedMemberKeys
+          ? { selectedMemberKeys: [...current.slicer.selectedMemberKeys] }
+          : {}),
+      };
+    };
+    if (!object.slicer.selectedMemberKeys) {
+      this.updateDocument(updateObject, { recalc: false, reapplyFilters: false });
+      const updated = this.getSheetObject(objectId);
+      return this.createCompletedPivotSlicerMutationTask(updated
+        ? { ok: true, changed: true, object: updated }
+        : { ok: false, code: "invalidSlicerMutation" });
+    }
+
+    const nextConnectionIds = new Set(canonicalPivotTableIds);
+    const affectedPivotTableIds = new Set([
+      ...object.slicer.pivotTableIds,
+      ...canonicalPivotTableIds,
+    ]);
+    const definitions = new Map<string, PivotDefinition>();
+    for (const pivotTableId of [...affectedPivotTableIds].sort()) {
+      const pivotTable = this.state.pivotTables[pivotTableId];
+      if (!pivotTable) continue;
+      if (!nextConnectionIds.has(pivotTableId)) {
+        definitions.set(pivotTableId, {
+          ...pivotTable.definition,
+          filters: pivotTable.definition.filters.filter((filter) => (
+            filter.kind !== "slicerItems" || filter.slicerId !== object.id
+          )),
+        });
+        continue;
+      }
+      const sourceMembers = this.getPivotSlicerFieldMembers(
+        pivotTableId,
+        object.slicer.fieldId,
+      );
+      if (!sourceMembers) {
+        return this.createCompletedPivotSlicerMutationTask({
+          ok: false,
+          code: "invalidSlicerMutation",
+        });
+      }
+      definitions.set(
+        pivotTableId,
+        this.withPivotSlicerFilter(
+          pivotTable.definition,
+          object,
+          object.slicer.selectedMemberKeys,
+          sourceMembers.members,
+        ),
+      );
+    }
+    const refresh = this.pivotOrchestrator.updateDefinitionsAtomicallyAsync(
+      definitions,
+      this.pivotComputationExecutor,
+      updateObject,
+    );
+    return {
+      cancel: () => refresh.cancel(),
+      result: refresh.result.then((result): PivotSlicerMutationResult => {
+        if (!result.ok) {
+          return {
+            ok: false,
+            code: "pivotRefreshFailed",
+            error: result.error,
+          };
+        }
+        const updated = this.getSheetObject(objectId);
+        return updated
+          ? { ok: true, changed: true, object: updated }
+          : { ok: false, code: "invalidSlicerMutation" };
+      }),
+    };
+  }
+
+  private createCompletedPivotSlicerMutationTask(
+    result: PivotSlicerMutationResult,
+  ): PivotSlicerMutationTask {
+    return {
+      cancel(): void {},
+      result: Promise.resolve(result),
+    };
+  }
+
   createChartSheetObject(
     sheetId: string,
     options: CreateChartSheetObjectOptions,
@@ -2024,7 +2289,12 @@ export class SpreadsheetEngine {
     if (
       !pivotTable
       || !resultState
-      || !resolvePivotChartData(source, resultState, this.numericBackend)
+      || !resolvePivotChartData(
+        source,
+        resultState,
+        this.numericBackend,
+        this.getPivotMemberDisplayOptions(),
+      )
     ) {
       return null;
     }
@@ -2042,6 +2312,19 @@ export class SpreadsheetEngine {
   }
 
   updateChartSpec(objectId: string, spec: ChartSheetObjectSpec): SheetObject | null {
+    const current = this.state.sheetObjects[objectId];
+    if (!current || current.kind !== "chart") return null;
+    const chart = normalizeChartSpec({
+      ...(current.chart ?? {}),
+      ...spec,
+    });
+    if (
+      (current.chart?.pivotChart && !chart.pivotChart && spec.pivotChart !== false)
+      || (chart.pivotChart && !this.isValidPivotChartConfiguration(current, chart))
+    ) {
+      return null;
+    }
+
     let updated: SheetObject | null = null;
     this.updateDocument((document) => {
       const object = document.sheetObjects[objectId];
@@ -2049,10 +2332,7 @@ export class SpreadsheetEngine {
 
       updated = {
         ...object,
-        chart: normalizeChartSpec({
-          ...(object.chart ?? {}),
-          ...spec,
-        }),
+        chart,
       };
       document.sheetObjects[objectId] = cloneSheetObject(updated);
     }, { recalc: false, reapplyFilters: false });
@@ -2091,7 +2371,12 @@ export class SpreadsheetEngine {
                 source.pivotTableId,
               );
               return state
-                ? resolvePivotChartData(source, state, this.numericBackend)
+                ? resolvePivotChartData(
+                    source,
+                    state,
+                    this.numericBackend,
+                    this.getPivotMemberDisplayOptions(),
+                  )
                 : null;
             })()
           : this.resolvePivotTableResultChartData(source, chart.dataOptions);
@@ -7240,7 +7525,32 @@ export class SpreadsheetEngine {
       ...series,
       sourceIndex,
     }));
-    const series = chart.series
+    const series = chart.pivotChart
+      ? sourceSeries.map((source, sourceIndex) => {
+          const spec = chart.series?.find((candidate) => (
+            candidate.sourceIndex === sourceIndex
+            && !candidate.valuesSource
+            && !candidate.xValuesSource
+            && !candidate.bubbleSizeSource
+            && !candidate.nameSource
+          ));
+          const legacyStyle = chart.seriesStyles?.[sourceIndex];
+          const color = spec?.color
+            ?? spec?.style?.color
+            ?? spec?.style?.fill?.color
+            ?? spec?.style?.line?.color
+            ?? legacyStyle?.color
+            ?? legacyStyle?.fill?.color
+            ?? legacyStyle?.line?.color;
+          return {
+            ...source,
+            ...(spec?.axisGroup ? { axisGroup: spec.axisGroup } : {}),
+            ...(spec?.chartType ? { chartType: spec.chartType } : {}),
+            ...(color ? { color } : {}),
+            ...(spec?.name ? { name: spec.name } : {}),
+          };
+        })
+      : chart.series
       ? chart.series.flatMap((spec, seriesIndex) => {
           let source: ResolvedChartSeries | undefined;
           if (spec.sourceIndex !== undefined) {
@@ -7297,7 +7607,11 @@ export class SpreadsheetEngine {
         });
 
     let categoryLabels = data.categoryLabels ?? [];
-    if (chart.categorySource && this.state.sheets[chart.categorySource.sheetId]) {
+    if (
+      !chart.pivotChart
+      && chart.categorySource
+      && this.state.sheets[chart.categorySource.sheetId]
+    ) {
       const resolvedLabels = resolveChartRangeLabels(chart.categorySource, {
         getCellData: (row, col) => this.getCellData(chart.categorySource!.sheetId, row, col),
       });
@@ -7332,6 +7646,61 @@ export class SpreadsheetEngine {
         : undefined,
       series,
     };
+  }
+
+  private getPivotMemberDisplayOptions(): {
+    dateOrderPreference: DateOrderPreference;
+    decimalSeparator: string;
+    locale: string | undefined;
+    thousandsSeparator: string;
+  } {
+    return {
+      dateOrderPreference: this.dateOrderPreference,
+      decimalSeparator: this.decimalSeparator,
+      locale: this.locale,
+      thousandsSeparator: this.thousandsSeparator,
+    };
+  }
+
+  private isValidPivotChartConfiguration(
+    current: SheetObject,
+    chart: ChartSheetObjectSpec,
+  ): boolean {
+    if (current.kind !== "chart") return false;
+    const source = chart.source;
+    if (!source || source.kind !== "pivotTableResult" || chart.categorySource) {
+      return false;
+    }
+    const currentSource = current.chart?.source;
+    if (
+      current.chart?.pivotChart
+      && (
+        currentSource?.kind !== "pivotTableResult"
+        || currentSource.pivotTableId !== source.pivotTableId
+        || currentSource.orientation !== source.orientation
+      )
+    ) {
+      return false;
+    }
+    if (!chart.series) return true;
+    const state = this.pivotOrchestrator.getResultState(source.pivotTableId);
+    const data = state
+      ? resolvePivotChartData(
+          source,
+          state,
+          this.numericBackend,
+          this.getPivotMemberDisplayOptions(),
+        )
+      : null;
+    return !!data
+      && chart.series.length === data.series.length
+      && chart.series.every((series, index) => (
+        series.sourceIndex === index
+        && !series.valuesSource
+        && !series.xValuesSource
+        && !series.bubbleSizeSource
+        && !series.nameSource
+      ));
   }
 
   private compareCellsForSort(

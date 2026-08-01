@@ -22,6 +22,8 @@ export type {
   SpreadsheetTableSortResult,
   CreateSpreadsheetTableOptions,
   CreatePivotSlicerSheetObjectOptions,
+  PivotSlicerMutationResult,
+  PivotSlicerMutationTask,
   CellWrite,
   CellWriteResult,
   ColumnWidthWrite,
@@ -59,7 +61,11 @@ export type {
 } from "./regions";
 export type { SpreadsheetDocumentState } from "./document-state";
 export type { DocumentSnapshot } from "./document-snapshot";
-export type { PivotGeneratedCellMatch } from "./pivot/orchestrator";
+export type {
+  PivotGeneratedCellMatch,
+  PivotTableDefinitionBatchResult,
+  PivotTableDefinitionBatchTask,
+} from "./pivot/orchestrator";
 export {
   resolveCurrencySymbol,
   resolveDefaultCurrencySymbol,
@@ -91,6 +97,7 @@ export {
   getPivotDateGroupingMemberDisplayValue,
   getPivotDateGroupingMonthMemberValue,
   getPivotGroupedMemberDisplayValue,
+  formatPivotMemberValue,
   getPivotManualGroupingFieldId,
   getPivotManualGroupingMemberId,
   getPivotManualGroupingMemberValue,

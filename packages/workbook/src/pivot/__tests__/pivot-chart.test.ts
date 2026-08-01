@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
   createPivotRangeSource,
+  formatPivotMemberValue,
   SpreadsheetEngine,
   type PersistedState,
 } from "../../index";
+import { numberBackend } from "@msheet/core/numeric";
 
 function createFixture() {
   let persisted: PersistedState | null = null;
@@ -51,6 +53,7 @@ function createFixture() {
   if (!created.ok) throw new Error("Expected PivotTable creation.");
   return {
     engine,
+    getPersisted: () => persisted,
     persistence,
     pivotTableId: created.pivotTable.id,
     reportSheetId,
@@ -151,5 +154,143 @@ describe("PivotChart workbook lifecycle", () => {
     expect(engine.removeSheet(reportSheetId)).toBe(true);
     expect(engine.getPivotTable(pivotTableId)).toBeUndefined();
     expect(engine.getSheetObject(pivotChart.id)).toBeUndefined();
+  });
+
+  it("rejects semantic PivotChart overrides until explicitly converted", () => {
+    const { engine, pivotTableId, reportSheetId, sourceSheetId } = createFixture();
+    const pivotChart = engine.createPivotChartSheetObject(reportSheetId, {
+      anchor: { cell: { row: 2, col: 6 } },
+      pivotTableId,
+    });
+    if (!pivotChart) throw new Error("Expected PivotChart creation.");
+
+    expect(engine.updateChartSpec(pivotChart.id, {
+      categorySource: {
+        range: { start: { row: 1, col: 0 }, end: { row: 2, col: 0 } },
+        sheetId: sourceSheetId,
+      },
+    })).toBeNull();
+    expect(engine.updateChartSpec(pivotChart.id, {
+      series: [{ sourceIndex: 1 }, { sourceIndex: 0 }],
+    })).toBeNull();
+    expect(engine.updateChartSource(pivotChart.id, {
+      kind: "range",
+      orientation: "columns",
+      range: { start: { row: 0, col: 0 }, end: { row: 3, col: 2 } },
+      sheetId: sourceSheetId,
+    })).toBeNull();
+
+    expect(engine.updateChartSpec(pivotChart.id, { pivotChart: false }))
+      .not.toBeNull();
+    expect(engine.updateChartSource(pivotChart.id, {
+      kind: "range",
+      orientation: "columns",
+      range: { start: { row: 0, col: 0 }, end: { row: 3, col: 2 } },
+      sheetId: sourceSheetId,
+    })).not.toBeNull();
+  });
+
+  it("ignores invalid persisted category and series range overrides", () => {
+    const {
+      engine,
+      getPersisted,
+      persistence,
+      pivotTableId,
+      reportSheetId,
+      sourceSheetId,
+    } = createFixture();
+    const pivotChart = engine.createPivotChartSheetObject(reportSheetId, {
+      anchor: { cell: { row: 2, col: 6 } },
+      pivotTableId,
+    });
+    if (!pivotChart) throw new Error("Expected PivotChart creation.");
+    const persisted = getPersisted();
+    const stored = persisted?.sheetObjects?.[pivotChart.id];
+    if (!stored || stored.kind !== "chart") throw new Error("Expected persisted chart.");
+    stored.chart = {
+      ...stored.chart,
+      categorySource: {
+        range: { start: { row: 1, col: 1 }, end: { row: 3, col: 1 } },
+        sheetId: sourceSheetId,
+      },
+      series: [
+        {
+          sourceIndex: 1,
+          valuesSource: {
+            range: { start: { row: 1, col: 2 }, end: { row: 3, col: 2 } },
+            sheetId: sourceSheetId,
+          },
+        },
+        { sourceIndex: 0 },
+      ],
+    };
+
+    const restored = new SpreadsheetEngine({ cols: 14, persistence, rows: 30 });
+    expect(restored.getResolvedChartData(pivotChart.id)).toMatchObject({
+      categories: ["East", "West"],
+      series: [
+        { name: "Apples", values: [10, 5] },
+        { name: "Pears", values: [20, null] },
+      ],
+    });
+  });
+
+  it("formats semantic category members as dates, currency, percentages, and booleans", () => {
+    const engine = new SpreadsheetEngine({ cols: 12, locale: "en-US", rows: 20 });
+    const sourceSheetId = engine.getState().sheetOrder[0]!;
+    const reportSheetId = engine.addSheet();
+    ["Date", "Amount", "Rate", "Active", "Sales"].forEach((value, col) => {
+      engine.setCellInput(sourceSheetId, 0, col, value);
+    });
+    ["2026-01-01", "1234.5", "0.25", "TRUE", "10"].forEach((value, col) => {
+      engine.setCellInput(sourceSheetId, 1, col, value);
+    });
+    engine.formatCells(sourceSheetId, [{ row: 1, col: 1 }], {
+      displayFormat: "\"$\"#,##0.00",
+    });
+    engine.formatCells(sourceSheetId, [{ row: 1, col: 0 }], {
+      displayFormat: "yyyy-mm-dd",
+    });
+    engine.formatCells(sourceSheetId, [{ row: 1, col: 2 }], {
+      displayFormat: "0.00%",
+    });
+    const sourceId = "formatted-pivot-chart-source";
+    engine.addPivotSource(createPivotRangeSource({
+      id: sourceId,
+      range: { start: { row: 0, col: 0 }, end: { row: 1, col: 4 } },
+      sheetId: sourceSheetId,
+    }));
+    const created = engine.createPivotTable({
+      anchor: { row: 2, col: 0 },
+      definition: {
+        columnFieldIds: [],
+        filters: [],
+        measures: [{
+          caption: "Sales",
+          id: "sales",
+          sourceFieldId: `${sourceId}:field:5`,
+          summarizeBy: "sum",
+        }],
+        rowFieldIds: [1, 2, 3, 4].map((index) => `${sourceId}:field:${index}`),
+      },
+      sheetId: reportSheetId,
+      sourceId,
+    });
+    if (!created.ok) throw new Error("Expected PivotTable creation.");
+    const chart = engine.createPivotChartSheetObject(reportSheetId, {
+      anchor: { cell: { row: 2, col: 7 } },
+      pivotTableId: created.pivotTable.id,
+    });
+    if (!chart) throw new Error("Expected PivotChart creation.");
+
+    expect(engine.getResolvedChartData(chart.id)?.categories).toEqual([
+      "2026-01-01 / $1,234.50 / 25.00% / TRUE",
+    ]);
+    expect(formatPivotMemberValue(
+      numberBackend.fromNumber(1234.5),
+      numberBackend,
+      { id: "amount", kind: "number", name: "Amount", displayFormat: "#,##0.00" },
+      { decimalSeparator: ",", locale: "fr-FR", thousandsSeparator: "." },
+    )).toBe("1.234,50");
   });
 });

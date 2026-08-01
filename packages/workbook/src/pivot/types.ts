@@ -23,6 +23,8 @@ export interface PivotSourceField {
   id: PivotFieldId;
   name: string;
   kind?: PivotSourceFieldKind;
+  /** Source-cell display format used when rendering semantic member labels. */
+  displayFormat?: string;
   dateGrouping?: {
     sourceFieldId: PivotFieldId;
     level: PivotDateGroupingLevel;

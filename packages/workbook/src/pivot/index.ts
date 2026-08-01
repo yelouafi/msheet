@@ -84,6 +84,10 @@ export {
 } from "./manual-grouping";
 export { getPivotGroupedMemberDisplayValue } from "./grouped-member-display";
 export {
+  formatPivotMemberValue,
+  type PivotMemberDisplayOptions,
+} from "./member-display";
+export {
   comparePivotNumericGroupingValues,
   getPivotNumericGroupingFieldId,
   materializePivotNumericGroupings,

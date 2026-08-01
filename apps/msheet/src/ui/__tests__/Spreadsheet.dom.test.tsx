@@ -1296,6 +1296,13 @@ describe("Spreadsheet DOM interactions", () => {
     expect(
       within(container).getByRole("complementary", { name: "PivotChart" }),
     ).toBeTruthy();
+    expect(within(container).getByTestId("pivot-chart-managed-data")).toBeTruthy();
+    expect(within(container).getByRole("button", { name: "Convert to regular chart" }))
+      .toBeTruthy();
+    expect(within(container).queryByTestId("chart-editor-source-kind-select"))
+      .toBeNull();
+    expect(within(container).queryByTestId("chart-editor-series-add"))
+      .toBeNull();
     expect(getSpreadsheetRuntime().engine.getSheetObject("sheet-object-1")?.chart)
       .toMatchObject({
         pivotChart: true,
@@ -1424,6 +1431,15 @@ describe("Spreadsheet DOM interactions", () => {
       within(slicer).getByRole("option", { name: "West, 1 item" })
         .getAttribute("aria-selected"),
     ).toBe("true");
+    expect(
+      within(container).getByTestId("sheet-object-sheet-object-1")
+        .getAttribute("role"),
+    ).toBe("group");
+    fireEvent.keyDown(
+      within(slicer).getByRole("option", { name: "East, 2 items" }),
+      { key: "Delete" },
+    );
+    expect(runtime.engine.getSheetObject("sheet-object-1")).toBeDefined();
 
     fireEvent.click(
       within(slicer).getByRole("button", { name: "Report connections" }),

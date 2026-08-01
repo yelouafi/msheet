@@ -1,0 +1,69 @@
+import { isNumericValue, type NumericBackend } from "@msheet/core/numeric";
+import {
+  formatTemporalInput,
+  type DateOrderPreference,
+} from "@msheet/core/temporal";
+import type { CellValue } from "@msheet/core/types";
+import { formatCellScalarValue } from "@msheet/formula/display-format";
+import { getPivotGroupedMemberDisplayValue } from "./grouped-member-display";
+import type { PivotSourceField } from "./types";
+
+export interface PivotMemberDisplayOptions {
+  dateOrderPreference?: DateOrderPreference;
+  decimalSeparator?: string;
+  locale?: string;
+  thousandsSeparator?: string;
+}
+
+/** Formats a pivot member with the same semantic metadata as its source field. */
+export function formatPivotMemberValue(
+  value: CellValue,
+  numericBackend: NumericBackend,
+  field: PivotSourceField | undefined,
+  options: PivotMemberDisplayOptions = {},
+): string {
+  const displayValue = getPivotGroupedMemberDisplayValue(field, value);
+  if (displayValue === null) return "";
+  if (typeof displayValue === "string") return displayValue;
+  if (typeof displayValue === "boolean") {
+    return formatCellScalarValue(
+      displayValue,
+      field?.displayFormat ? { displayFormat: field.displayFormat } : undefined,
+      options.locale,
+      options.decimalSeparator,
+      options.thousandsSeparator,
+    );
+  }
+  if (isNumericValue(displayValue)) {
+    const approximate = numericBackend.toApproxNumber(displayValue);
+    if (field?.displayFormat) {
+      return formatCellScalarValue(
+        displayValue,
+        { displayFormat: field.displayFormat },
+        options.locale,
+        options.decimalSeparator,
+        options.thousandsSeparator,
+      );
+    }
+    if (
+      field?.kind === "date"
+      || field?.kind === "date-time"
+      || field?.kind === "time"
+    ) {
+      return formatTemporalInput(
+        approximate,
+        field.kind,
+        options.locale,
+        options.dateOrderPreference,
+      );
+    }
+    return formatCellScalarValue(
+      displayValue,
+      undefined,
+      options.locale,
+      options.decimalSeparator,
+      options.thousandsSeparator,
+    );
+  }
+  return displayValue.toString();
+}

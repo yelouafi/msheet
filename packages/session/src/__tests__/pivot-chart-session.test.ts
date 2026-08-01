@@ -124,4 +124,39 @@ describe("PivotChart session", () => {
       selection: { activeCell: { row: 2, col: 0 } },
     });
   });
+
+  it("rejects semantic chart-editor mutations while allowing presentation edits", () => {
+    const { engine, pivotTableId, reportSheetId, session } = createFixture();
+    expect(session.sheetObjects.dispatchCommand(
+      session.sheetObjects.getPivotChartInsertReadModel()?.command,
+    )).toBe(true);
+    const object = engine.getSheetObjects(reportSheetId).find(
+      (candidate) => candidate.kind === "chart" && candidate.chart?.pivotChart,
+    );
+    if (!object || object.kind !== "chart") {
+      throw new Error("Expected PivotChart creation.");
+    }
+
+    expect(session.sheetObjects.updateChartSource(object.id, undefined)).toBeNull();
+    expect(session.sheetObjects.setChartCategorySource(object.id, {
+      range: { start: { row: 0, col: 0 }, end: { row: 1, col: 0 } },
+      sheetId: reportSheetId,
+    })).toBeNull();
+    expect(session.sheetObjects.moveChartSeries(object.id, 0, 1)).toBeNull();
+    expect(session.sheetObjects.setChartSeriesRange(
+      object.id,
+      0,
+      "values",
+      {
+        range: { start: { row: 0, col: 0 }, end: { row: 1, col: 0 } },
+        sheetId: reportSheetId,
+      },
+    )).toBeNull();
+    expect(session.sheetObjects.setChartTitle(object.id, "Updated PivotChart"))
+      .toMatchObject({ chart: { title: "Updated PivotChart" } });
+    expect(engine.getSheetObject(object.id)?.chart?.source).toMatchObject({
+      kind: "pivotTableResult",
+      pivotTableId,
+    });
+  });
 });

@@ -114,6 +114,11 @@ export type PivotTableDefinitionBatchResult =
       error: PivotRefreshError;
     };
 
+export interface PivotTableDefinitionBatchTask {
+  cancel(): void;
+  result: Promise<PivotTableDefinitionBatchResult>;
+}
+
 interface PivotDocumentMutationOptions {
   recalc?: boolean;
   reapplyFilters?: boolean;
@@ -163,10 +168,25 @@ interface PreparedPivotDefinitionUpdate {
   sourceCache: PivotSourceCacheState;
 }
 
+interface PreparedAsyncPivotDefinitionUpdate {
+  definition: PivotDefinition;
+  pivotTable: SpreadsheetPivotTable;
+  prepared: PreparedPivotArtifactComputation;
+  source: PivotSource;
+  sourceCache: PivotSourceCacheState;
+}
+
 class PivotRefreshExecutionRejection {
   constructor(
     readonly cause: unknown,
     readonly computation: PreparedPivotRefreshComputation,
+  ) {}
+}
+
+class PivotDefinitionBatchExecutionRejection {
+  constructor(
+    readonly cause: unknown,
+    readonly candidate: PreparedAsyncPivotDefinitionUpdate,
   ) {}
 }
 
@@ -1496,6 +1516,197 @@ export class PivotTableOrchestrator {
       }
     }
 
+    return this.commitDefinitionUpdatesAtomically(prepared, commitMutation);
+  }
+
+  updateDefinitionsAtomicallyAsync(
+    definitions: ReadonlyMap<PivotTableId, PivotDefinition>,
+    executor: PivotComputationExecutor,
+    commitMutation?: (document: SpreadsheetDocumentState) => void,
+  ): PivotTableDefinitionBatchTask {
+    if (definitions.size === 0) {
+      return this.createCompletedDefinitionBatchTask({
+        ok: true,
+        pivotTables: [],
+      });
+    }
+    this.cancelAutomaticRefreshTask();
+
+    const sourceCaches = new Map<PivotSourceId, PivotSourceCacheState>();
+    const prepared: PreparedAsyncPivotDefinitionUpdate[] = [];
+    for (const [pivotTableId, definition] of [...definitions].sort(
+      ([left], [right]) => left.localeCompare(right),
+    )) {
+      const pivotTable = this.document.pivotTables[pivotTableId];
+      if (!pivotTable) {
+        return this.createCompletedDefinitionBatchTask({
+          ok: false,
+          error: {
+            code: "missingPivotTable",
+            message: `PivotTable "${pivotTableId}" does not exist.`,
+            pivotTableId,
+          },
+        });
+      }
+      const source = this.document.pivotSources[pivotTable.sourceId];
+      if (!source) {
+        const error: PivotRefreshError = {
+          code: "missingSource",
+          message: `Pivot source "${pivotTable.sourceId}" does not exist.`,
+          pivotTableId,
+          sourceId: pivotTable.sourceId,
+        };
+        this.recordRefreshErrors([pivotTableId], error);
+        return this.createCompletedDefinitionBatchTask({ ok: false, error });
+      }
+      try {
+        const sourceCache = sourceCaches.get(source.id)
+          ?? this.resolveSourceCache(source);
+        sourceCaches.set(source.id, sourceCache);
+        const nextDefinition = clonePivotDefinition(definition);
+        prepared.push({
+          definition: nextDefinition,
+          pivotTable: cloneSpreadsheetPivotTable(pivotTable),
+          prepared: this.prepareArtifactComputation(
+            sourceCache.resolvedSource,
+            nextDefinition,
+            {
+              sheetId: pivotTable.sheetId,
+              anchor: pivotTable.anchor,
+            },
+            sourceCache.sourceSnapshot,
+          ),
+          source: clonePivotSource(source),
+          sourceCache,
+        });
+      } catch (cause) {
+        const error = this.createRefreshError(cause, {
+          pivotTableId,
+          sourceId: pivotTable.sourceId,
+        });
+        this.recordRefreshErrors([pivotTableId], error);
+        return this.createCompletedDefinitionBatchTask({ ok: false, error });
+      }
+    }
+
+    const executions: ReturnType<PivotComputationExecutor["execute"]>[] = [];
+    try {
+      for (const candidate of prepared) {
+        executions.push(executor.execute(candidate.prepared.input));
+      }
+    } catch (cause) {
+      for (const execution of executions) execution.cancel();
+      const candidate = prepared[executions.length]!;
+      const error = this.createExecutionRefreshError(cause, {
+        pivotTableId: candidate.pivotTable.id,
+        sourceId: candidate.pivotTable.sourceId,
+      });
+      this.recordRefreshErrors([candidate.pivotTable.id], error);
+      return this.createCompletedDefinitionBatchTask({ ok: false, error });
+    }
+
+    const documentRevision = this.host.getDocumentRevision();
+    const localeDependencySnapshot = this.host.getLocale();
+    let canceled = false;
+    const result = Promise.all(executions.map((execution, index) => (
+      execution.result.catch((cause) => {
+        throw new PivotDefinitionBatchExecutionRejection(
+          cause,
+          prepared[index]!,
+        );
+      })
+    )))
+      .then((computedResults): PivotTableDefinitionBatchResult => {
+        const first = prepared[0]!;
+        if (canceled) {
+          return {
+            ok: false,
+            error: {
+              code: "computationCanceled",
+              message: "PivotTable computation was canceled.",
+              pivotTableId: first.pivotTable.id,
+              sourceId: first.pivotTable.sourceId,
+            },
+          };
+        }
+        if (
+          this.host.getLocale() !== localeDependencySnapshot
+          || (
+            this.host.getDocumentRevision() !== documentRevision
+            && prepared.some((candidate) => !this.isComputationDependencySnapshotCurrent(
+              candidate.pivotTable,
+              candidate.source,
+            ))
+          )
+        ) {
+          return {
+            ok: false,
+            error: {
+              code: "staleComputation",
+              message: "PivotTable computation became stale before commit.",
+              pivotTableId: first.pivotTable.id,
+              sourceId: first.pivotTable.sourceId,
+            },
+          };
+        }
+        const completed = prepared.map((candidate, index): PreparedPivotDefinitionUpdate => ({
+          artifacts: this.completeArtifactComputation(
+            candidate.prepared,
+            computedResults[index]!,
+          ),
+          definition: candidate.definition,
+          pivotTable: candidate.pivotTable,
+          sourceCache: candidate.sourceCache,
+        }));
+        return this.commitDefinitionUpdatesAtomically(completed, commitMutation);
+      })
+      .catch((cause): PivotTableDefinitionBatchResult => {
+        for (const execution of executions) execution.cancel();
+        const candidate = cause instanceof PivotDefinitionBatchExecutionRejection
+          ? cause.candidate
+          : prepared[0]!;
+        const executionCause = cause instanceof PivotDefinitionBatchExecutionRejection
+          ? cause.cause
+          : cause;
+        if (canceled || executionCause instanceof PivotComputationCanceledError) {
+          return {
+            ok: false,
+            error: {
+              code: "computationCanceled",
+              message: "PivotTable computation was canceled.",
+              pivotTableId: candidate.pivotTable.id,
+              sourceId: candidate.pivotTable.sourceId,
+            },
+          };
+        }
+        const error = this.createExecutionRefreshError(executionCause, {
+          pivotTableId: candidate.pivotTable.id,
+          sourceId: candidate.pivotTable.sourceId,
+        });
+        this.recordRefreshErrors(
+          prepared.map((item) => item.pivotTable.id),
+          error,
+        );
+        return { ok: false, error };
+      });
+    const task: PivotTableDefinitionBatchTask = {
+      cancel(): void {
+        canceled = true;
+        for (const execution of executions) execution.cancel();
+      },
+      result,
+    };
+    this.host.registerComputationTask(
+      prepared.map((candidate) => candidate.pivotTable.id),
+      task,
+    );
+    return task;
+  }
+
+  private commitDefinitionUpdatesAtomically(
+    prepared: readonly PreparedPivotDefinitionUpdate[],
+    commitMutation?: (document: SpreadsheetDocumentState) => void,
+  ): PivotTableDefinitionBatchResult {
     const proposedRegions = prepared.map((candidate) => ({
       pivotTableId: candidate.pivotTable.id,
       region: candidate.artifacts.region,
@@ -1590,6 +1801,15 @@ export class PivotTableOrchestrator {
     return {
       ok: true,
       pivotTables: nextPivotTables.map(cloneSpreadsheetPivotTable),
+    };
+  }
+
+  private createCompletedDefinitionBatchTask(
+    result: PivotTableDefinitionBatchResult,
+  ): PivotTableDefinitionBatchTask {
+    return {
+      cancel(): void {},
+      result: Promise.resolve(result),
     };
   }
 

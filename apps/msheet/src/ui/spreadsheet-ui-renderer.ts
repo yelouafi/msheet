@@ -1,5 +1,6 @@
 export {
   createGridRuntime,
+  createGridRendererLayoutFromSession,
   getGridOverflowTextClipRectForReader,
   type GridRuntime,
   type GridRuntimeGlobalEventTargetName,
@@ -41,5 +42,6 @@ export {
   type GridSheetObjectOverlayViewModel,
   type GridSheetObjectResizeHandle,
   type GridSheetObjectViewModel,
+  withGridSuggestedSheetObjectPlacement,
   type GridTableTotalRowOverlayViewModel,
 } from "@msheet/renderer";

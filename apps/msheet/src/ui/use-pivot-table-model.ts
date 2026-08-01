@@ -20,6 +20,10 @@ import {
   getSpreadsheetSessionRuntimeBinding,
   subscribeSpreadsheetSessionRuntimeInvalidation,
 } from "../store/spreadsheet-session-runtime-binding";
+import {
+  createGridRendererLayoutFromSession,
+  withGridSuggestedSheetObjectPlacement,
+} from "./spreadsheet-ui-renderer";
 import { useFocusedExternalModel } from "./use-focused-external-model";
 
 export interface PivotTableInsertActions {
@@ -64,6 +68,19 @@ export interface PivotTimelineInsertModel {
 
 function getSession() {
   return getSpreadsheetSessionRuntimeBinding().session;
+}
+
+function dispatchPivotObjectInsertCommand(
+  command: SpreadsheetSheetObjectCommand,
+): boolean {
+  const session = getSession();
+  return session.sheetObjects.dispatchCommand(
+    withGridSuggestedSheetObjectPlacement(
+      command,
+      createGridRendererLayoutFromSession(session),
+      session.sheetObjects.getReadModel().objects,
+    ),
+  );
 }
 
 export function usePivotTableInsertModel(): PivotTableInsertModel {
@@ -113,7 +130,7 @@ export function usePivotSlicerInsertModel(): PivotSlicerInsertModel {
   );
   const dispatchCommand = useCallback(
     (command: SpreadsheetSheetObjectCommand) =>
-      getSession().sheetObjects.dispatchCommand(command),
+      dispatchPivotObjectInsertCommand(command),
     [],
   );
 
@@ -127,7 +144,7 @@ export function usePivotChartInsertModel(): PivotChartInsertModel {
   );
   const dispatchCommand = useCallback(
     (command: SpreadsheetSheetObjectCommand) =>
-      getSession().sheetObjects.dispatchCommand(command),
+      dispatchPivotObjectInsertCommand(command),
     [],
   );
 
@@ -141,7 +158,7 @@ export function usePivotTimelineInsertModel(): PivotTimelineInsertModel {
   );
   const dispatchCommand = useCallback(
     (command: SpreadsheetSheetObjectCommand) =>
-      getSession().sheetObjects.dispatchCommand(command),
+      dispatchPivotObjectInsertCommand(command),
     [],
   );
 

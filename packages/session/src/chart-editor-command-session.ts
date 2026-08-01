@@ -64,6 +64,7 @@ export class ChartEditorCommandSession {
     objectId: string,
     source: ChartDataSource | undefined,
   ): SheetObject | null {
+    if (this.isPivotChart(objectId)) return null;
     const object = this.context.withDocumentHistoryResult(
       () => this.context.engine.updateChartSpec(objectId, {
         categorySource: undefined,
@@ -216,6 +217,7 @@ export class ChartEditorCommandSession {
     valuesSource: ChartRangeReference,
     options: { color?: string; name?: string } = {},
   ): SheetObject | null {
+    if (this.isPivotChart(objectId)) return null;
     if (!isValidChartSeriesRange(valuesSource, this.context)) return null;
     const object = this.context.engine.getSheetObject(objectId);
     if (!object || object.kind !== "chart") return null;
@@ -246,6 +248,7 @@ export class ChartEditorCommandSession {
     seriesIndex: number,
     targetIndex: number,
   ): SheetObject | null {
+    if (this.isPivotChart(objectId)) return null;
     if (
       !Number.isInteger(seriesIndex)
       || !Number.isInteger(targetIndex)
@@ -274,6 +277,7 @@ export class ChartEditorCommandSession {
     objectId: string,
     seriesIndex: number,
   ): SheetObject | null {
+    if (this.isPivotChart(objectId)) return null;
     if (!Number.isInteger(seriesIndex) || seriesIndex < 0) return null;
     const object = this.context.engine.getSheetObject(objectId);
     if (!object || object.kind !== "chart") return null;
@@ -297,6 +301,7 @@ export class ChartEditorCommandSession {
     objectId: string,
     source: ChartRangeReference | undefined,
   ): SheetObject | null {
+    if (this.isPivotChart(objectId)) return null;
     const object = this.context.engine.getSheetObject(objectId);
     if (!object || object.kind !== "chart") return null;
     if (source && !isValidChartSeriesRange(source, this.context)) return null;
@@ -315,6 +320,7 @@ export class ChartEditorCommandSession {
     seriesIndex: number,
     input: SpreadsheetChartSeriesNameInput,
   ): SheetObject | null {
+    if (input.kind === "cell" && this.isPivotChart(objectId)) return null;
     if (
       input.kind === "cell"
       && !isValidChartCellReference(input.source, this.context)
@@ -343,6 +349,7 @@ export class ChartEditorCommandSession {
     target: SpreadsheetChartSeriesRangeTarget,
     source: ChartRangeReference | undefined,
   ): SheetObject | null {
+    if (this.isPivotChart(objectId)) return null;
     if (target === "values" && !source) return null;
     if (source && !isValidChartSeriesRange(source, this.context)) return null;
     return this.updateChartSeriesSpec(objectId, seriesIndex, (series) => {
@@ -466,6 +473,7 @@ export class ChartEditorCommandSession {
     series: readonly ChartSeriesSpec[],
     categoryRange: SelectionRange | undefined,
   ): SheetObject | null {
+    if (this.isPivotChart(objectId)) return null;
     const object = this.context.engine.getSheetObject(objectId);
     if (!object || object.kind !== "chart" || series.length === 0) return null;
     const chartData = this.context.engine.getResolvedChartData(objectId);
@@ -541,6 +549,7 @@ export class ChartEditorCommandSession {
     objectId: string,
     orientation: ChartSourceOrientation,
   ): SheetObject | null {
+    if (this.isPivotChart(objectId)) return null;
     const object = this.context.engine.getSheetObject(objectId);
     if (!object || object.kind !== "chart" || !object.chart?.source) return null;
     return this.updateChartSource(objectId, {
@@ -553,6 +562,7 @@ export class ChartEditorCommandSession {
     objectId: string,
     range: SelectionRange,
   ): SheetObject | null {
+    if (this.isPivotChart(objectId)) return null;
     const object = this.context.engine.getSheetObject(objectId);
     if (!object || object.kind !== "chart") return null;
     const source = object.chart?.source?.kind === "range"
@@ -599,7 +609,19 @@ export class ChartEditorCommandSession {
     materializeEffectiveColors = true,
   ): ChartSeriesSpec[] {
     return chartData.series.map((item, index): ChartSeriesSpec => {
-      const existing = object.chart?.series?.[index];
+      const existing = object.chart?.pivotChart
+        ? object.chart.series?.find((series) => series.sourceIndex === index)
+        : object.chart?.series?.[index];
+      const editableExisting = object.chart?.pivotChart && existing
+        ? {
+            ...(existing.axisGroup ? { axisGroup: existing.axisGroup } : {}),
+            ...(existing.chartType ? { chartType: existing.chartType } : {}),
+            ...(existing.color ? { color: existing.color } : {}),
+            ...(existing.name ? { name: existing.name } : {}),
+            ...(existing.style ? { style: existing.style } : {}),
+            sourceIndex: index,
+          }
+        : existing;
       const legacy = normalizeChartSeriesStyle(
         object.chart?.seriesStyles?.[index],
       );
@@ -610,14 +632,14 @@ export class ChartEditorCommandSession {
             marker: legacy.marker,
           })
         : undefined;
-      const sourceIndex = existing?.sourceIndex ?? item.sourceIndex;
+      const sourceIndex = editableExisting?.sourceIndex ?? item.sourceIndex;
       return {
         ...(materializeEffectiveColors
           ? { color: getChartSeriesColor(object.chart, item, index) }
           : {}),
         ...(legacy?.color ? { color: legacy.color } : {}),
         ...(legacyStyle ? { style: legacyStyle } : {}),
-        ...existing,
+        ...editableExisting,
         ...(sourceIndex !== null && sourceIndex !== undefined
           ? { sourceIndex }
           : {}),
@@ -644,6 +666,11 @@ export class ChartEditorCommandSession {
       default:
         return fallbackSheetId;
     }
+  }
+
+  private isPivotChart(objectId: string): boolean {
+    const object = this.context.engine.getSheetObject(objectId);
+    return object?.kind === "chart" && object.chart?.pivotChart === true;
   }
 }
 

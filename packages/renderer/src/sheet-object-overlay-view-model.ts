@@ -6,6 +6,7 @@ import type { ChartRenderViewModel } from "@msheet/charts";
 import type {
   SpreadsheetPivotChartReadModel,
   SpreadsheetPivotSlicerReadModel,
+  SpreadsheetSheetObjectCommandResult,
 } from "@msheet/session";
 import {
   getCellLayoutRect,
@@ -29,11 +30,20 @@ export interface GridSheetObjectCommandModel {
     sheetRect: LayoutRect,
   ) => unknown;
   dispatchCommand: (command: unknown) => boolean;
+  dispatchCommandAsync: (
+    command: unknown,
+  ) => Promise<SpreadsheetSheetObjectCommandResult>;
 }
 
 export type GridSheetObjectCommandSource =
-  Omit<GridSheetObjectCommandModel, "createUpdateAnchorFromSheetRectCommand">
-  & Partial<Pick<GridSheetObjectCommandModel, "createUpdateAnchorFromSheetRectCommand">>;
+  Omit<
+    GridSheetObjectCommandModel,
+    "createUpdateAnchorFromSheetRectCommand" | "dispatchCommandAsync"
+  >
+  & Partial<Pick<
+    GridSheetObjectCommandModel,
+    "createUpdateAnchorFromSheetRectCommand" | "dispatchCommandAsync"
+  >>;
 
 export interface GridSheetObjectViewModel extends GridOverlayViewModelBase<"sheet-object"> {
   anchor: SheetObjectAnchor;
@@ -130,10 +140,15 @@ function createGridSheetObjectCommandModel(
 
   return {
     ...commands,
+    dispatchCommandAsync: commands.dispatchCommandAsync
+      ?? (async (command) => ({
+        ok: true,
+        changed: commands.dispatchCommand(command),
+      })),
     createUpdateAnchorFromSheetRectCommand: commands.createUpdateAnchorFromSheetRectCommand
       ?? ((objectId, sheetRect) => commands.createUpdateAnchorCommand(
         objectId,
-        createSheetObjectAnchorFromSheetRect(layout, sheetRect),
+        createGridSheetObjectAnchorFromSheetRect(layout, sheetRect),
       )),
   };
 }
@@ -190,7 +205,7 @@ function createGridSheetObjectViewModel({
   };
 }
 
-function createSheetObjectAnchorFromSheetRect(
+export function createGridSheetObjectAnchorFromSheetRect(
   layout: GridLayoutMetrics | undefined,
   sheetRect: LayoutRect,
 ): SheetObjectAnchor {

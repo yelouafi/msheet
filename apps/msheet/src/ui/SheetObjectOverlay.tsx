@@ -160,6 +160,7 @@ function SheetObject({
   };
 
   const handleKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (event.target !== event.currentTarget) return;
     if (!object.selected) return;
     if (event.key === "Backspace" || event.key === "Delete") {
       event.preventDefault();
@@ -173,7 +174,7 @@ function SheetObject({
 
   return (
     <div
-      role="button"
+      role="group"
       tabIndex={0}
       aria-label={object.name}
       data-testid={`sheet-object-${object.id}`}
@@ -231,6 +232,7 @@ function SheetObject({
         {object.object.kind === "slicer" ? (
           <PivotSlicerSheetObjectContent
             dispatchCommand={dispatch}
+            dispatchCommandAsync={model.commands.dispatchCommandAsync}
             object={object}
             onSelect={select}
           />
