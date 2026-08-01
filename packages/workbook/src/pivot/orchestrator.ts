@@ -1523,6 +1523,7 @@ export class PivotTableOrchestrator {
     definitions: ReadonlyMap<PivotTableId, PivotDefinition>,
     executor: PivotComputationExecutor,
     commitMutation?: (document: SpreadsheetDocumentState) => void,
+    commitPrecondition?: (document: SpreadsheetDocumentState) => boolean,
   ): PivotTableDefinitionBatchTask {
     if (definitions.size === 0) {
       return this.createCompletedDefinitionBatchTask({
@@ -1658,7 +1659,11 @@ export class PivotTableOrchestrator {
           pivotTable: candidate.pivotTable,
           sourceCache: candidate.sourceCache,
         }));
-        return this.commitDefinitionUpdatesAtomically(completed, commitMutation);
+        return this.commitDefinitionUpdatesAtomically(
+          completed,
+          commitMutation,
+          commitPrecondition,
+        );
       })
       .catch((cause): PivotTableDefinitionBatchResult => {
         for (const execution of executions) execution.cancel();
@@ -1706,7 +1711,20 @@ export class PivotTableOrchestrator {
   private commitDefinitionUpdatesAtomically(
     prepared: readonly PreparedPivotDefinitionUpdate[],
     commitMutation?: (document: SpreadsheetDocumentState) => void,
+    commitPrecondition?: (document: SpreadsheetDocumentState) => boolean,
   ): PivotTableDefinitionBatchResult {
+    if (commitPrecondition && !commitPrecondition(this.document)) {
+      const first = prepared[0]!;
+      return {
+        ok: false,
+        error: {
+          code: "staleComputation",
+          message: "PivotTable mutation target changed before commit.",
+          pivotTableId: first.pivotTable.id,
+          sourceId: first.pivotTable.sourceId,
+        },
+      };
+    }
     const proposedRegions = prepared.map((candidate) => ({
       pivotTableId: candidate.pivotTable.id,
       region: candidate.artifacts.region,

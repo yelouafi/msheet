@@ -7731,10 +7731,10 @@ test("completes the PivotTable M2 acceptance scenario across reload", async () =
         document.querySelectorAll('[data-testid^="pivot-table-filter-member-"] label'),
       ).map((label) => label.textContent?.trim() ?? ''))`,
       JSON.stringify([
-        "2026/01/01",
-        "2026/01/02",
-        "2026/01/03",
-        "2026/01/04",
+        "2026-01-01",
+        "2026-01-02",
+        "2026-01-03",
+        "2026-01-04",
       ]),
     );
     await view.click(

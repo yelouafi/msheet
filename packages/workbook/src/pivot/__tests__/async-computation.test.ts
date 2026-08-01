@@ -226,6 +226,78 @@ describe("asynchronous PivotTable computation", () => {
       .toBeUndefined();
   });
 
+  it("aborts a slicer batch when its initiating object is removed", async () => {
+    const deferred = createDeferredExecutor();
+    const fixture = createPivotFixture(deferred.executor);
+    const slicer = fixture.engine.createPivotSlicerSheetObject(fixture.sheetId, {
+      anchor: { cell: { row: 8, col: 5 } },
+      fieldId: "async-source:field:1",
+      pivotTableId: fixture.pivotTableId,
+    });
+    if (!slicer) throw new Error("Expected slicer creation.");
+
+    const task = fixture.engine.setPivotSlicerSelectionAsync(
+      slicer.id,
+      ["string:4:East"],
+    );
+    expect(fixture.engine.removeSheetObject(slicer.id)).toBe(true);
+    deferred.executions[0]!.resolve(
+      computePivotOutput(deferred.executions[0]!.input),
+    );
+
+    await expect(task.result).resolves.toMatchObject({
+      ok: false,
+      code: "pivotRefreshFailed",
+      error: { code: "staleComputation" },
+    });
+    expect(fixture.engine.getSheetObject(slicer.id)).toBeUndefined();
+    expect(fixture.engine.getPivotTable(fixture.pivotTableId)?.definition.filters)
+      .toEqual([]);
+  });
+
+  it("aborts a slicer batch when its connections change before commit", async () => {
+    const deferred = createDeferredExecutor();
+    const fixture = createPivotFixture(deferred.executor);
+    const firstPivotTable = fixture.engine.getPivotTable(fixture.pivotTableId)!;
+    const second = fixture.engine.createPivotTable({
+      sourceId: firstPivotTable.sourceId,
+      sheetId: fixture.sheetId,
+      anchor: { row: 15, col: 0 },
+      definition: firstPivotTable.definition,
+    });
+    if (!second.ok) throw new Error("Expected second PivotTable creation.");
+    const slicer = fixture.engine.createPivotSlicerSheetObject(fixture.sheetId, {
+      anchor: { cell: { row: 8, col: 5 } },
+      fieldId: "async-source:field:1",
+      pivotTableId: fixture.pivotTableId,
+    });
+    if (!slicer) throw new Error("Expected slicer creation.");
+
+    const task = fixture.engine.setPivotSlicerSelectionAsync(
+      slicer.id,
+      ["string:4:East"],
+    );
+    expect(fixture.engine.setPivotSlicerConnections(
+      slicer.id,
+      [second.pivotTable.id],
+    )).toMatchObject({
+      slicer: { pivotTableIds: [second.pivotTable.id] },
+    });
+    deferred.executions[0]!.resolve(
+      computePivotOutput(deferred.executions[0]!.input),
+    );
+
+    await expect(task.result).resolves.toMatchObject({
+      ok: false,
+      code: "pivotRefreshFailed",
+      error: { code: "staleComputation" },
+    });
+    expect(fixture.engine.getPivotTable(fixture.pivotTableId)?.definition.filters)
+      .toEqual([]);
+    expect(fixture.engine.getPivotTable(second.pivotTable.id)?.definition.filters)
+      .toEqual([]);
+  });
+
   it("refreshes a batch through the executor and publishes it atomically", async () => {
     const deferred = createDeferredExecutor();
     const fixture = createPivotFixture(deferred.executor);

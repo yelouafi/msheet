@@ -1969,6 +1969,10 @@ export class SpreadsheetEngine {
         object: cloneSheetObject(object),
       });
     }
+    const mutationTarget = cloneSheetObject(object) as Extract<
+      SheetObject,
+      { kind: "slicer" }
+    >;
 
     const definitions = new Map(
       pivotTables.map((pivotTable) => [
@@ -1997,6 +2001,10 @@ export class SpreadsheetEngine {
         updated = { ...current, slicer };
         document.sheetObjects[objectId] = cloneSheetObject(updated);
       },
+      (document) => isCurrentPivotSlicerMutationTarget(
+        document.sheetObjects[objectId],
+        mutationTarget,
+      ),
     );
     return {
       cancel: () => refresh.cancel(),
@@ -2151,6 +2159,10 @@ export class SpreadsheetEngine {
         object: cloneSheetObject(object),
       });
     }
+    const mutationTarget = cloneSheetObject(object) as Extract<
+      SheetObject,
+      { kind: "slicer" }
+    >;
 
     const updateObject = (document: SpreadsheetDocumentState): void => {
       const current = document.sheetObjects[objectId];
@@ -2213,6 +2225,10 @@ export class SpreadsheetEngine {
       definitions,
       this.pivotComputationExecutor,
       updateObject,
+      (document) => isCurrentPivotSlicerMutationTarget(
+        document.sheetObjects[objectId],
+        mutationTarget,
+      ),
     );
     return {
       cancel: () => refresh.cancel(),
@@ -8282,6 +8298,25 @@ function stringArraysEqual(
   if (!left || !right) return left === right;
   return left.length === right.length
     && left.every((key, index) => key === right[index]);
+}
+
+function isCurrentPivotSlicerMutationTarget(
+  current: SheetObject | undefined,
+  expected: Extract<SheetObject, { kind: "slicer" }>,
+): current is Extract<SheetObject, { kind: "slicer" }> {
+  return Boolean(
+    current
+    && current.kind === "slicer"
+    && current.id === expected.id
+    && current.sheetId === expected.sheetId
+    && current.slicer.sourceId === expected.slicer.sourceId
+    && current.slicer.fieldId === expected.slicer.fieldId
+    && current.slicer.presentation === expected.slicer.presentation
+    && stringArraysEqual(
+      [...current.slicer.pivotTableIds].sort((left, right) => left.localeCompare(right)),
+      [...expected.slicer.pivotTableIds].sort((left, right) => left.localeCompare(right)),
+    )
+  );
 }
 
 function isPivotTimelineLevel(value: unknown): value is PivotTimelineLevel {

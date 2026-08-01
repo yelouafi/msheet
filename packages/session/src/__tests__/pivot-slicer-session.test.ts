@@ -286,6 +286,126 @@ describe("Pivot slicer session", () => {
     });
   });
 
+  it("serializes slicer mutations that share a PivotTable", async () => {
+    type TestExecution = {
+      input: ComputePivotResultInput;
+      resolve(result: PivotComputationOutput): void;
+    };
+    const executions: TestExecution[] = [];
+    const executor: PivotComputationExecutor = {
+      execute(input): PivotComputationExecution {
+        let resolve!: (result: PivotComputationOutput) => void;
+        const result = new Promise<PivotComputationOutput>((onResolve) => {
+          resolve = onResolve;
+        });
+        executions.push({ input, resolve });
+        return { cancel() {}, result };
+      },
+    };
+    const {
+      engine,
+      pivotTableId,
+      regionFieldId,
+      session,
+      sourceId,
+    } = createFixture(executor);
+    expect(session.sheetObjects.dispatchCommand({
+      fieldId: regionFieldId,
+      kind: "createPivotSlicer",
+      pivotTableId,
+    })).toBe(true);
+    const regionSlicer = session.sheetObjects.getPivotSlicerReadModel();
+    if (!regionSlicer) throw new Error("Expected Region slicer.");
+    expect(session.sheetObjects.dispatchCommand({
+      fieldId: `${sourceId}:field:2`,
+      kind: "createPivotSlicer",
+      pivotTableId,
+    })).toBe(true);
+    const productSlicer = session.sheetObjects.getPivotSlicerReadModel();
+    if (!productSlicer) throw new Error("Expected Product slicer.");
+
+    const first = session.sheetObjects.dispatchCommandAsync({
+      ...regionSlicer.applyCommand,
+      selectedMemberKeys: ["string:4:East"],
+    });
+    expect(executions).toHaveLength(1);
+    expect(session.sheetObjects.getPivotSlicerReadModel(productSlicer.objectId))
+      .toMatchObject({ isBusy: true });
+
+    const second = session.sheetObjects.dispatchCommandAsync({
+      ...productSlicer.applyCommand,
+      selectedMemberKeys: ["string:6:Apples"],
+    });
+    expect(executions).toHaveLength(1);
+
+    executions[0]!.resolve(computePivotOutput(executions[0]!.input));
+    await expect(first).resolves.toEqual({ ok: true, changed: true });
+    await Promise.resolve();
+    expect(executions).toHaveLength(2);
+    executions[1]!.resolve(computePivotOutput(executions[1]!.input));
+    await expect(second).resolves.toEqual({ ok: true, changed: true });
+
+    expect(engine.getPivotTable(pivotTableId)?.definition.filters).toEqual([
+      expect.objectContaining({
+        kind: "slicerItems",
+        slicerId: regionSlicer.objectId,
+        items: ["East"],
+      }),
+      expect.objectContaining({
+        kind: "slicerItems",
+        slicerId: productSlicer.objectId,
+        items: ["Apples"],
+      }),
+    ]);
+    expect(session.sheetObjects.getPivotSlicerReadModel(regionSlicer.objectId))
+      .toMatchObject({ isBusy: false });
+    expect(session.sheetObjects.getPivotSlicerReadModel(productSlicer.objectId))
+      .toMatchObject({ isBusy: false });
+  });
+
+  it("does not publish a slicer filter after undo removes its object", async () => {
+    type TestExecution = {
+      input: ComputePivotResultInput;
+      resolve(result: PivotComputationOutput): void;
+    };
+    let execution: TestExecution | null = null;
+    const executor: PivotComputationExecutor = {
+      execute(input): PivotComputationExecution {
+        let resolve!: (result: PivotComputationOutput) => void;
+        const result = new Promise<PivotComputationOutput>((onResolve) => {
+          resolve = onResolve;
+        });
+        execution = { input, resolve };
+        return { cancel() {}, result };
+      },
+    };
+    const { engine, pivotTableId, regionFieldId, session } = createFixture(executor);
+    expect(session.sheetObjects.dispatchCommand({
+      fieldId: regionFieldId,
+      kind: "createPivotSlicer",
+      pivotTableId,
+    })).toBe(true);
+    const slicer = session.sheetObjects.getPivotSlicerReadModel();
+    if (!slicer) throw new Error("Expected slicer read model.");
+
+    const pending = session.sheetObjects.dispatchCommandAsync({
+      ...slicer.applyCommand,
+      selectedMemberKeys: ["string:4:East"],
+    });
+    session.undo();
+    const currentExecution = execution as TestExecution | null;
+    if (!currentExecution) throw new Error("Expected deferred execution.");
+    currentExecution.resolve(computePivotOutput(currentExecution.input));
+
+    await expect(pending).resolves.toMatchObject({
+      ok: false,
+      code: "mutationFailed",
+      error: { code: "staleComputation" },
+    });
+    expect(engine.getSheetObject(slicer.objectId)).toBeUndefined();
+    expect(engine.getPivotTable(pivotTableId)?.definition.filters).toEqual([]);
+  });
+
   it("does not attribute unrelated PivotTable refresh status to a slicer", async () => {
     type TestExecution = {
       reject(error: unknown): void;
