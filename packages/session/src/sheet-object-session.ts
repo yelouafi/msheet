@@ -276,6 +276,11 @@ export type SpreadsheetSheetObjectCommandResult =
       error?: PivotRefreshError;
     };
 
+interface PivotSlicerMutationState {
+  lastError?: PivotRefreshError;
+  task?: PivotSlicerMutationTask;
+}
+
 export interface SpreadsheetChartEditorSeriesReadModel {
   allowedAxisGroups: readonly ChartAxisGroup[];
   axisGroup: ChartAxisGroup;
@@ -741,7 +746,10 @@ export interface SpreadsheetSheetObjectSessionApi {
 
 export class SheetObjectSessionFacet implements SpreadsheetSheetObjectSessionApi {
   private readonly chartCommands: ChartEditorCommandSession;
-  private readonly slicerMutationTasks = new Map<string, PivotSlicerMutationTask>();
+  private readonly slicerMutationStateByObjectId = new Map<
+    string,
+    PivotSlicerMutationState
+  >();
 
   constructor(private readonly context: SheetObjectSessionContext) {
     this.chartCommands = new ChartEditorCommandSession(context);
@@ -999,7 +1007,9 @@ export class SheetObjectSessionFacet implements SpreadsheetSheetObjectSessionApi
       this.context.engine.getNumericBackend(),
       {
         dateOrderPreference: settings.dateOrderPreference,
+        decimalSeparator: settings.decimalSeparator,
         locale: this.context.engine.getLocale(),
+        thousandsSeparator: settings.thousandsSeparator,
       },
     );
     const selectedMemberKeys = object.slicer.selectedMemberKeys
@@ -1032,14 +1042,9 @@ export class SheetObjectSessionFacet implements SpreadsheetSheetObjectSessionApi
           : [];
       },
     );
-    const isBusy = object.slicer.pivotTableIds.some((pivotTableId) => (
-      this.context.engine.isPivotTableComputing(pivotTableId)
-    ));
-    const lastError = object.slicer.pivotTableIds
-      .map((pivotTableId) => (
-        this.context.engine.getPivotTableResultState(pivotTableId)?.lastRefreshError
-      ))
-      .find((error) => error !== undefined);
+    const mutationState = this.slicerMutationStateByObjectId.get(object.id);
+    const isBusy = Boolean(mutationState?.task);
+    const lastError = mutationState?.lastError;
     const connectedIds = new Set(object.slicer.pivotTableIds);
     const connectionOptions = Object.values(
       this.context.engine.getPivotTables(),
@@ -2093,6 +2098,8 @@ export class SheetObjectSessionFacet implements SpreadsheetSheetObjectSessionApi
       (result) => result,
     );
     if (!removed) return false;
+    this.slicerMutationStateByObjectId.get(objectId)?.task?.cancel();
+    this.slicerMutationStateByObjectId.delete(objectId);
     if (this.context.getState().selectedSheetObjectId === objectId) {
       this.context.setState({ selectedSheetObjectId: null });
     }
@@ -2309,20 +2316,35 @@ export class SheetObjectSessionFacet implements SpreadsheetSheetObjectSessionApi
     objectId: string,
     createTask: () => PivotSlicerMutationTask,
   ): Promise<SpreadsheetSheetObjectCommandResult> {
-    this.slicerMutationTasks.get(objectId)?.cancel();
+    this.slicerMutationStateByObjectId.get(objectId)?.task?.cancel();
     return this.context.withDocumentHistoryResultAsync(
       async (): Promise<SpreadsheetSheetObjectCommandResult> => {
         const task = createTask();
-        this.slicerMutationTasks.set(objectId, task);
+        this.slicerMutationStateByObjectId.set(objectId, { task });
         this.context.notify();
         let result: PivotSlicerMutationResult;
         try {
           result = await task.result;
-        } finally {
-          if (this.slicerMutationTasks.get(objectId) === task) {
-            this.slicerMutationTasks.delete(objectId);
+        } catch (error) {
+          if (this.slicerMutationStateByObjectId.get(objectId)?.task === task) {
+            this.slicerMutationStateByObjectId.delete(objectId);
             this.context.notify();
           }
+          throw error;
+        }
+        if (this.slicerMutationStateByObjectId.get(objectId)?.task === task) {
+          if (
+            !result.ok
+            && result.error
+            && result.error.code !== "computationCanceled"
+          ) {
+            this.slicerMutationStateByObjectId.set(objectId, {
+              lastError: result.error,
+            });
+          } else {
+            this.slicerMutationStateByObjectId.delete(objectId);
+          }
+          this.context.notify();
         }
         if (!result.ok) {
           if (result.error?.code === "computationCanceled") {

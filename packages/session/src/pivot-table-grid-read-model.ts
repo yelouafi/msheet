@@ -151,6 +151,7 @@ export function createPivotTableGridFilterMenuReadModel(
       (candidate) => candidate.id === target.fieldId,
     );
     if (!field) return null;
+    const settings = engine.getSettings();
     return {
       fieldLabel: field.name,
       filter: createPivotTableFilterReadModel(
@@ -159,8 +160,10 @@ export function createPivotTableGridFilterMenuReadModel(
         resolved,
         engine.getNumericBackend(),
         {
-          dateOrderPreference: engine.getSettings().dateOrderPreference,
+          dateOrderPreference: settings.dateOrderPreference,
+          decimalSeparator: settings.decimalSeparator,
           locale: engine.getLocale(),
+          thousandsSeparator: settings.thousandsSeparator,
         },
       ),
       target: { ...target },

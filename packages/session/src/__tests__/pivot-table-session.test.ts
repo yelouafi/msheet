@@ -4762,7 +4762,7 @@ describe("PivotTableSessionFacet", () => {
     model = session.pivotTables.getFieldListReadModel()!;
     expect(
       model.areas.filters[0]!.filter!.members.map((member) => member.label),
-    ).toEqual(["2026/01/01", "2026/01/02"]);
+    ).toEqual(["2026-01-01", "2026-01-02"]);
   });
 
   it("groups numeric axes into durable intervals with validation and undo", () => {

@@ -1901,7 +1901,9 @@ export class PivotTableSessionFacet implements SpreadsheetPivotTableSessionApi {
     const effectiveSourceMembers = resultState?.sourceMembers ?? null;
     const memberFormatOptions = {
       dateOrderPreference: spreadsheetSettings.dateOrderPreference,
+      decimalSeparator: spreadsheetSettings.decimalSeparator,
       locale: this.context.engine.getLocale(),
+      thousandsSeparator: spreadsheetSettings.thousandsSeparator,
     };
     const fieldItem = (
       area: Exclude<SpreadsheetPivotTableFieldArea, "values">,

@@ -190,6 +190,39 @@ describe("PivotChart workbook lifecycle", () => {
     })).not.toBeNull();
   });
 
+  it("keeps stale PivotChart presentation overrides editable after a field reshape", () => {
+    const { engine, pivotTableId, reportSheetId } = createFixture();
+    const pivotChart = engine.createPivotChartSheetObject(reportSheetId, {
+      anchor: { cell: { row: 2, col: 6 } },
+      pivotTableId,
+    });
+    if (!pivotChart) throw new Error("Expected PivotChart creation.");
+
+    expect(engine.updateChartSpec(pivotChart.id, {
+      series: [
+        { color: "#4285f4", sourceIndex: 0 },
+        { color: "#ea4335", sourceIndex: 1 },
+      ],
+    })).not.toBeNull();
+    const pivotTable = engine.getPivotTable(pivotTableId)!;
+    expect(engine.updatePivotTableDefinition(pivotTableId, {
+      ...pivotTable.definition,
+      columnFieldIds: [],
+    }).ok).toBe(true);
+    expect(engine.getResolvedChartData(pivotChart.id)?.series).toHaveLength(1);
+
+    expect(engine.updateChartSpec(pivotChart.id, { title: "Reshaped sales" }))
+      .toMatchObject({
+        chart: {
+          series: [
+            { color: "#4285f4", sourceIndex: 0 },
+            { color: "#ea4335", sourceIndex: 1 },
+          ],
+          title: "Reshaped sales",
+        },
+      });
+  });
+
   it("ignores invalid persisted category and series range overrides", () => {
     const {
       engine,

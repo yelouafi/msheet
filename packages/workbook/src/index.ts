@@ -212,6 +212,7 @@ export {
   type PivotValueFilterOperator,
   type PivotMeasure,
   type PivotMeasureId,
+  type PivotMemberDisplayOptions,
   type PivotMemberId,
   type PivotMemberNode,
   type PivotMemberReference,

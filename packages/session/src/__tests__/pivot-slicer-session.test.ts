@@ -145,6 +145,33 @@ describe("Pivot slicer session", () => {
     });
   });
 
+  it("formats slicer members with their source display format", () => {
+    const {
+      engine,
+      pivotTableId,
+      session,
+      sheetId,
+      sourceId,
+    } = createFixture();
+    engine.setCellInput(sheetId, 1, 2, "1234.5");
+    engine.formatCells(sheetId, [
+      { row: 1, col: 2 },
+      { row: 2, col: 2 },
+      { row: 3, col: 2 },
+    ], { displayFormat: "\"$\"#,##0.00" });
+    expect(engine.refreshPivotTable(pivotTableId).ok).toBe(true);
+    expect(session.sheetObjects.dispatchCommand({
+      fieldId: `${sourceId}:field:3`,
+      kind: "createPivotSlicer",
+      pivotTableId,
+    })).toBe(true);
+
+    expect(session.sheetObjects.getPivotSlicerReadModel()?.members)
+      .toEqual(expect.arrayContaining([
+        expect.objectContaining({ label: "$1,234.50" }),
+      ]));
+  });
+
   it("exposes pending and worker errors through async command results", async () => {
     type TestExecution = {
       input: ComputePivotResultInput;
@@ -204,6 +231,95 @@ describe("Pivot slicer session", () => {
     expect(session.sheetObjects.getPivotSlicerReadModel()).toMatchObject({
       isBusy: false,
       isActive: true,
+    });
+    expect(session.sheetObjects.getPivotSlicerReadModel()?.lastError)
+      .toBeUndefined();
+  });
+
+  it("retains stale computation errors on the initiating slicer", async () => {
+    type TestExecution = {
+      input: ComputePivotResultInput;
+      resolve(result: PivotComputationOutput): void;
+    };
+    let execution: TestExecution | null = null;
+    const getExecution = (): TestExecution => {
+      if (!execution) throw new Error("Expected deferred execution.");
+      return execution;
+    };
+    const executor: PivotComputationExecutor = {
+      execute(input): PivotComputationExecution {
+        let resolve!: (result: PivotComputationOutput) => void;
+        const result = new Promise<PivotComputationOutput>((onResolve) => {
+          resolve = onResolve;
+        });
+        execution = { input, resolve };
+        return { cancel() {}, result };
+      },
+    };
+    const { pivotTableId, regionFieldId, session, engine } = createFixture(executor);
+    expect(session.sheetObjects.dispatchCommand({
+      fieldId: regionFieldId,
+      kind: "createPivotSlicer",
+      pivotTableId,
+    })).toBe(true);
+    const slicer = session.sheetObjects.getPivotSlicerReadModel();
+    if (!slicer) throw new Error("Expected slicer read model.");
+
+    const pending = session.sheetObjects.dispatchCommandAsync({
+      ...slicer.applyCommand,
+      selectedMemberKeys: ["string:4:East"],
+    });
+    engine.setSettings({ locale: "fr-FR" });
+    const currentExecution = getExecution();
+    currentExecution.resolve(computePivotOutput(currentExecution.input));
+
+    await expect(pending).resolves.toMatchObject({
+      ok: false,
+      code: "mutationFailed",
+      error: { code: "staleComputation" },
+    });
+    expect(engine.getPivotTableResultState(pivotTableId)?.lastRefreshError)
+      .toBeUndefined();
+    expect(session.sheetObjects.getPivotSlicerReadModel()).toMatchObject({
+      isBusy: false,
+      lastError: { code: "staleComputation" },
+    });
+  });
+
+  it("does not attribute unrelated PivotTable refresh status to a slicer", async () => {
+    type TestExecution = {
+      reject(error: unknown): void;
+    };
+    let execution: TestExecution | null = null;
+    const getExecution = (): TestExecution => {
+      if (!execution) throw new Error("Expected deferred execution.");
+      return execution;
+    };
+    const executor: PivotComputationExecutor = {
+      execute(): PivotComputationExecution {
+        let reject!: (error: unknown) => void;
+        const result = new Promise<PivotComputationOutput>((_resolve, onReject) => {
+          reject = onReject;
+        });
+        execution = { reject };
+        return { cancel() {}, result };
+      },
+    };
+    const { pivotTableId, regionFieldId, session, engine } = createFixture(executor);
+    expect(session.sheetObjects.dispatchCommand({
+      fieldId: regionFieldId,
+      kind: "createPivotSlicer",
+      pivotTableId,
+    })).toBe(true);
+
+    const refresh = engine.refreshPivotTableAsync(pivotTableId);
+    expect(session.sheetObjects.getPivotSlicerReadModel()).toMatchObject({
+      isBusy: false,
+    });
+    getExecution().reject(new Error("Unrelated refresh failed."));
+    await expect(refresh.result).resolves.toMatchObject({
+      ok: false,
+      error: { code: "computation" },
     });
     expect(session.sheetObjects.getPivotSlicerReadModel()?.lastError)
       .toBeUndefined();

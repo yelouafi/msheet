@@ -61,7 +61,7 @@ export function withGridSuggestedSheetObjectPlacement(
     top: cellRect.top + (command.anchor?.offsetY ?? 0),
     width: command.anchor?.width ?? size.width,
   };
-  const sheetRect = cascadeBelowCollisions(proposed, occupied);
+  const sheetRect = placeWithinLayout(proposed, occupied, layout);
   return {
     ...command,
     anchor: createGridSheetObjectAnchorFromSheetRect(layout, sheetRect),
@@ -88,6 +88,94 @@ function cascadeBelowCollisions(
       + PLACEMENT_GAP;
   }
   return result;
+}
+
+function placeWithinLayout(
+  proposed: LayoutRect,
+  occupied: readonly LayoutRect[],
+  layout: Pick<GridLayoutMetrics, "height" | "width">,
+): LayoutRect {
+  const bounded = fitRectWithinLayout(proposed, layout);
+  const cascaded = cascadeBelowCollisions(bounded, occupied);
+  if (isRectWithinLayout(cascaded, layout)) return cascaded;
+
+  const maxLeft = Math.max(0, layout.width - bounded.width);
+  const maxTop = Math.max(0, layout.height - bounded.height);
+  const leftCandidates = uniqueBoundedOffsets([
+    bounded.left,
+    0,
+    maxLeft,
+    ...occupied.flatMap((rect) => [
+      rect.left + rect.width + PLACEMENT_GAP,
+      rect.left - bounded.width - PLACEMENT_GAP,
+    ]),
+  ], maxLeft);
+  const topCandidates = uniqueBoundedOffsets([
+    bounded.top,
+    0,
+    maxTop,
+    ...occupied.flatMap((rect) => [
+      rect.top + rect.height + PLACEMENT_GAP,
+      rect.top - bounded.height - PLACEMENT_GAP,
+    ]),
+  ], maxTop);
+  const candidates = leftCandidates.flatMap((left) => (
+    topCandidates.map((top): LayoutRect => ({
+      ...bounded,
+      left,
+      top,
+    }))
+  ));
+  const available = candidates
+    .filter((candidate) => occupied.every((rect) => (
+      !rectanglesIntersect(candidate, rect)
+    )))
+    .sort((left, right) => (
+      placementDistance(left, bounded) - placementDistance(right, bounded)
+      || left.top - right.top
+      || left.left - right.left
+    ));
+  return available[0] ?? fitRectWithinLayout(cascaded, layout);
+}
+
+function fitRectWithinLayout(
+  rect: LayoutRect,
+  layout: Pick<GridLayoutMetrics, "height" | "width">,
+): LayoutRect {
+  const width = Math.min(Math.max(0, rect.width), layout.width);
+  const height = Math.min(Math.max(0, rect.height), layout.height);
+  return {
+    height,
+    left: clampOffset(rect.left, Math.max(0, layout.width - width)),
+    top: clampOffset(rect.top, Math.max(0, layout.height - height)),
+    width,
+  };
+}
+
+function isRectWithinLayout(
+  rect: LayoutRect,
+  layout: Pick<GridLayoutMetrics, "height" | "width">,
+): boolean {
+  return rect.left >= 0
+    && rect.top >= 0
+    && rect.left + rect.width <= layout.width
+    && rect.top + rect.height <= layout.height;
+}
+
+function uniqueBoundedOffsets(
+  offsets: readonly number[],
+  max: number,
+): number[] {
+  return [...new Set(offsets.map((offset) => clampOffset(offset, max)))];
+}
+
+function clampOffset(offset: number, max: number): number {
+  if (!Number.isFinite(offset)) return 0;
+  return Math.max(0, Math.min(max, offset));
+}
+
+function placementDistance(left: LayoutRect, right: LayoutRect): number {
+  return Math.abs(left.left - right.left) + Math.abs(left.top - right.top);
 }
 
 function rectanglesIntersect(left: LayoutRect, right: LayoutRect): boolean {

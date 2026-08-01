@@ -2,18 +2,17 @@ import {
   isNumericValue,
   type NumericBackend,
 } from "@msheet/core/numeric";
-import { formatTemporalInput } from "@msheet/core/temporal";
 import type { CellValue } from "@msheet/core/types";
 import type {
   PivotAxisItemFilter,
   PivotItemFilter,
+  PivotMemberDisplayOptions,
   PivotSourceMember,
-  PivotSourceField,
   ResolvedPivotSource,
   ResolvedPivotSourceField,
   SpreadsheetPivotTable,
 } from "@msheet/workbook";
-import { getPivotGroupedMemberDisplayValue } from "@msheet/workbook";
+import { formatPivotMemberValue } from "@msheet/workbook";
 import type { SpreadsheetPivotTableFieldCommand } from "./pivot-table-session";
 
 export interface SpreadsheetPivotTableFilterMemberReadModel {
@@ -56,10 +55,7 @@ export interface PivotFilterMember
   value: CellValue;
 }
 
-export interface PivotFilterMemberFormatOptions {
-  dateOrderPreference?: Parameters<typeof formatTemporalInput>[3];
-  locale?: string;
-}
+export type PivotFilterMemberFormatOptions = PivotMemberDisplayOptions;
 
 export function createPivotTableFilterReadModel(
   pivotTable: SpreadsheetPivotTable,
@@ -163,7 +159,7 @@ export function createPivotFilterMembersFromMembers(
     .map((member): PivotFilterMember => ({
       key: createPivotFilterMemberKey(member.value, numericBackend),
       value: member.value,
-      label: formatPivotFilterMemberLabel(
+      label: formatPivotMemberValue(
         member.value,
         numericBackend,
         field,
@@ -230,7 +226,7 @@ export function createPivotFilterMembers(
     const member: PivotFilterMember = {
       key,
       value,
-      label: formatPivotFilterMemberLabel(
+      label: formatPivotMemberValue(
         value,
         numericBackend,
         field,
@@ -275,38 +271,4 @@ function createPivotFilterMemberKey(
     return `boolean:${value ? "true" : "false"}`;
   }
   return `error:${value.type}`;
-}
-
-function formatPivotFilterMemberLabel(
-  value: CellValue,
-  numericBackend: NumericBackend,
-  field: Pick<
-    PivotSourceField,
-    "dateGrouping" | "kind" | "manualGrouping"
-  > | undefined,
-  formatOptions?: PivotFilterMemberFormatOptions,
-): string {
-  const displayValue = getPivotGroupedMemberDisplayValue(field, value);
-  if (displayValue === null) return "";
-  if (isNumericValue(displayValue)) {
-    const numericValue = numericBackend.toApproxNumber(displayValue);
-    if (
-      field?.kind === "date"
-      || field?.kind === "date-time"
-      || field?.kind === "time"
-    ) {
-      return formatTemporalInput(
-        numericValue,
-        field.kind,
-        formatOptions?.locale,
-        formatOptions?.dateOrderPreference,
-      );
-    }
-    return String(numericValue);
-  }
-  if (typeof displayValue === "boolean") {
-    return displayValue ? "TRUE" : "FALSE";
-  }
-  if (typeof displayValue === "string") return displayValue;
-  return displayValue.toString();
 }

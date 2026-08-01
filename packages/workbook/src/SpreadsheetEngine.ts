@@ -7683,24 +7683,15 @@ export class SpreadsheetEngine {
       return false;
     }
     if (!chart.series) return true;
-    const state = this.pivotOrchestrator.getResultState(source.pivotTableId);
-    const data = state
-      ? resolvePivotChartData(
-          source,
-          state,
-          this.numericBackend,
-          this.getPivotMemberDisplayOptions(),
-        )
-      : null;
-    return !!data
-      && chart.series.length === data.series.length
-      && chart.series.every((series, index) => (
-        series.sourceIndex === index
-        && !series.valuesSource
-        && !series.xValuesSource
-        && !series.bubbleSizeSource
-        && !series.nameSource
-      ));
+    const series = chart.series;
+    return series.every((item, index) => (
+      item.sourceIndex !== undefined
+      && (index === 0 || item.sourceIndex > series[index - 1]!.sourceIndex!)
+      && !item.valuesSource
+      && !item.xValuesSource
+      && !item.bubbleSizeSource
+      && !item.nameSource
+    ));
   }
 
   private compareCellsForSort(
