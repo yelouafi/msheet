@@ -2937,6 +2937,7 @@ function applyPivotTableFieldCommand(
       const nextFilters = definition.filters.filter((filter) => (
         filter.fieldId !== command.fieldId
         || filter.kind === "items"
+        || filter.kind === "slicerItems"
       ));
       if (nextFilters.length === definition.filters.length) {
         return { ok: true, changed: false, definition };
@@ -3202,7 +3203,9 @@ function createMutablePivotDefinition(
       ? { collapsedColumnMemberIds: [...definition.collapsedColumnMemberIds] }
       : {}),
     filters: definition.filters.map((filter) => (
-      filter.kind === "items" || filter.kind === "axisItems"
+      filter.kind === "items"
+      || filter.kind === "axisItems"
+      || filter.kind === "slicerItems"
         ? { ...filter, items: [...filter.items] }
         : filter.kind === "value"
           ? {
@@ -3868,6 +3871,7 @@ function prunePivotAxisFeatures(definition: MutablePivotDefinition): void {
   });
   definition.filters = definition.filters.filter((filter) => (
     filter.kind === "items"
+    || filter.kind === "slicerItems"
     || (
       validAxisFieldIds.has(filter.fieldId)
       && (
@@ -3929,7 +3933,9 @@ function clearPivotAxisFieldFeatures(
     ...getEffectivePivotAxisFieldIds(definition, fieldId),
   ]);
   definition.filters = definition.filters.filter((filter) => (
-    filter.kind === "items" || !relatedFieldIds.has(filter.fieldId)
+    filter.kind === "items"
+    || filter.kind === "slicerItems"
+    || !relatedFieldIds.has(filter.fieldId)
   ));
   definition.sort = definition.sort.filter(
     (rule) => !relatedFieldIds.has(rule.fieldId),

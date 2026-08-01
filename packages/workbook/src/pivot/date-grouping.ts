@@ -171,7 +171,7 @@ export function materializePivotDateGroupings(
     replacementIdsByFieldId,
   );
   effectiveDefinition.filters = effectiveDefinition.filters.map((filter) => {
-    if (filter.kind === "items") return filter;
+    if (filter.kind === "items" || filter.kind === "slicerItems") return filter;
     const replacementIds = replacementIdsByFieldId.get(filter.fieldId);
     if (!replacementIds) return filter;
     const replacementId = replacementIds[replacementIds.length - 1]!;

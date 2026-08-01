@@ -67,6 +67,18 @@ export function cloneSheetObject(object: SheetObject): SheetObject {
         anchor: cloneSheetObjectAnchor(object.anchor),
         ...(object.chart ? { chart: cloneChartSpec(object.chart) } : {}),
       };
+    case "slicer":
+      return {
+        ...object,
+        anchor: cloneSheetObjectAnchor(object.anchor),
+        slicer: {
+          ...object.slicer,
+          pivotTableIds: [...object.slicer.pivotTableIds],
+          ...(object.slicer.selectedMemberKeys
+            ? { selectedMemberKeys: [...object.slicer.selectedMemberKeys] }
+            : {}),
+        },
+      };
   }
 }
 

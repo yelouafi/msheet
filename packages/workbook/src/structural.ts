@@ -496,7 +496,13 @@ function transformSheetObject(
 ): SheetObject | null {
   const nextObject = cloneSheetObject(object);
   if (object.sheetId === edit.targetSheetId) {
-    const cell = transformCoord(object.anchor.cell, edit);
+    let cell = transformCoord(object.anchor.cell, edit);
+    if (!cell && object.kind === "slicer") {
+      const remaining = Math.max(1, edit.limit - edit.count);
+      cell = edit.axis === "row"
+        ? { row: Math.min(edit.start, remaining - 1), col: object.anchor.cell.col }
+        : { row: object.anchor.cell.row, col: Math.min(edit.start, remaining - 1) };
+    }
     if (!cell) return null;
     nextObject.anchor = {
       ...nextObject.anchor,

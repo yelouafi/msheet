@@ -33,6 +33,7 @@ import {
 import { normalizeBounds } from "@msheet/core/bounds";
 import { getSelectionBounds } from "@msheet/core/selection";
 import type { FormulaRef } from "@msheet/formula-language";
+import type { PivotSourceFieldKind } from "@msheet/workbook";
 import type { SheetObjectAnchorInput } from "@msheet/core/sheet-objects";
 import { DISPLAY_FORMAT_PLAIN_TEXT } from "@msheet/formula/display-format";
 import { formatCellValue } from "./cell-display";
@@ -51,6 +52,9 @@ import type {
   SpreadsheetChartSeriesNameInput,
   SpreadsheetChartSeriesRangeTarget,
 } from "./chart-editor-command-types";
+import {
+  createPivotFilterMembersFromMembers,
+} from "./pivot-table-filter-read-model";
 export type {
   SpreadsheetChartAxisKey,
   SpreadsheetChartDisplayOptionsPatch,
@@ -92,6 +96,55 @@ export interface SpreadsheetSheetObjectReadModel {
   chartDataByObjectId: Record<string, ResolvedChartData | null>;
   objects: readonly SheetObject[];
   selectedObjectId: string | null;
+}
+
+export interface SpreadsheetPivotSlicerInsertFieldReadModel {
+  command: Extract<
+    SpreadsheetSheetObjectCommand,
+    { kind: "createPivotSlicer" }
+  >;
+  id: string;
+  kind: PivotSourceFieldKind;
+  name: string;
+}
+
+export interface SpreadsheetPivotSlicerInsertReadModel {
+  fields: readonly SpreadsheetPivotSlicerInsertFieldReadModel[];
+  pivotTableId: string;
+  pivotTableName: string;
+}
+
+export interface SpreadsheetPivotSlicerMemberReadModel {
+  count: number;
+  isBlank: boolean;
+  isSelected: boolean;
+  key: string;
+  label: string;
+}
+
+export interface SpreadsheetPivotSlicerConnectionReadModel {
+  pivotTableId: string;
+  pivotTableName: string;
+}
+
+export interface SpreadsheetPivotSlicerReadModel {
+  applyCommand: Extract<
+    SpreadsheetSheetObjectCommand,
+    { kind: "setPivotSlicerSelection" }
+  >;
+  clearCommand: Extract<
+    SpreadsheetSheetObjectCommand,
+    { kind: "clearPivotSlicerSelection" }
+  >;
+  connections: readonly SpreadsheetPivotSlicerConnectionReadModel[];
+  fieldId: string;
+  fieldName: string;
+  isActive: boolean;
+  members: readonly SpreadsheetPivotSlicerMemberReadModel[];
+  name: string;
+  objectId: string;
+  selectedMemberKeys: readonly string[];
+  sourceId: string;
 }
 
 export interface SpreadsheetChartEditorSeriesReadModel {
@@ -195,6 +248,21 @@ export interface SpreadsheetChartEditorReadModel {
 }
 
 export type SpreadsheetSheetObjectCommand =
+  | {
+      anchor?: SheetObjectAnchorInput;
+      fieldId: string;
+      kind: "createPivotSlicer";
+      pivotTableId: string;
+    }
+  | {
+      kind: "setPivotSlicerSelection";
+      objectId: string;
+      selectedMemberKeys: readonly string[];
+    }
+  | {
+      kind: "clearPivotSlicerSelection";
+      objectId: string;
+    }
   | {
       anchor?: SheetObjectAnchorInput;
       kind: "createChartSheetObject";
@@ -372,8 +440,14 @@ export type SpreadsheetSheetObjectCommand =
     };
 
 export interface SpreadsheetSheetObjectSessionApi {
+  clearPivotSlicerSelection(objectId: string): SheetObject | null;
   createChartFromSelection(anchor?: SheetObjectAnchorInput): SheetObject | null;
   createChartObject(anchor?: SheetObjectAnchorInput): SheetObject | null;
+  createPivotSlicer(
+    pivotTableId: string,
+    fieldId: string,
+    anchor?: SheetObjectAnchorInput,
+  ): SheetObject | null;
   deleteObject(objectId: string): boolean;
   dispatchCommand(command: unknown): boolean;
   duplicateObject(objectId: string): SheetObject | null;
@@ -384,6 +458,8 @@ export interface SpreadsheetSheetObjectSessionApi {
   ): FormulaRef[];
   getChartEditorReadModel(): SpreadsheetChartEditorReadModel | null;
   getChartValueDisplayFormat(objectId: string): string | null;
+  getPivotSlicerInsertReadModel(): SpreadsheetPivotSlicerInsertReadModel | null;
+  getPivotSlicerReadModel(): SpreadsheetPivotSlicerReadModel | null;
   getReadModel(): SpreadsheetSheetObjectReadModel;
   parseChartSourceRangeText(text: string): SelectionRange | null;
   setChartType(objectId: string, chartType: ChartType): SheetObject | null;
@@ -463,6 +539,10 @@ export interface SpreadsheetSheetObjectSessionApi {
   moveObject(objectId: string, deltaX: number, deltaY: number): SheetObject | null;
   resizeObject(objectId: string, width: number, height: number): SheetObject | null;
   selectObject(objectId: string | null): boolean;
+  setPivotSlicerSelection(
+    objectId: string,
+    selectedMemberKeys: readonly string[],
+  ): SheetObject | null;
   updateChartSource(objectId: string, source: ChartDataSource | undefined): SheetObject | null;
   updateChartSpec(objectId: string, spec: ChartSheetObjectSpec): SheetObject | null;
   updateObjectAnchor(
@@ -496,6 +576,122 @@ export class SheetObjectSessionFacet implements SpreadsheetSheetObjectSessionApi
       chartDataByObjectId,
       objects,
       selectedObjectId: state.selectedSheetObjectId,
+    };
+  }
+
+  getPivotSlicerInsertReadModel(): SpreadsheetPivotSlicerInsertReadModel | null {
+    const state = this.context.getState();
+    const generatedCell = this.context.engine.getPivotGeneratedCell(
+      state.activeSheetId,
+      state.selection.activeCell.row,
+      state.selection.activeCell.col,
+    );
+    if (!generatedCell) return null;
+    const pivotTable = this.context.engine.getPivotTable(
+      generatedCell.pivotTableId,
+    );
+    const resultState = this.context.engine.getPivotTableResultState(
+      generatedCell.pivotTableId,
+    );
+    if (!pivotTable || !resultState?.sourceFields) return null;
+
+    return {
+      fields: resultState.sourceFields
+        .filter((field) => (
+          !field.dateGrouping
+          && !field.numericGrouping
+          && !field.manualGrouping
+        ))
+        .map((field) => ({
+          command: {
+            kind: "createPivotSlicer" as const,
+            pivotTableId: pivotTable.id,
+            fieldId: field.id,
+          },
+          id: field.id,
+          kind: field.kind,
+          name: field.name,
+        })),
+      pivotTableId: pivotTable.id,
+      pivotTableName: pivotTable.name,
+    };
+  }
+
+  getPivotSlicerReadModel(): SpreadsheetPivotSlicerReadModel | null {
+    const state = this.context.getState();
+    if (!state.selectedSheetObjectId) return null;
+    const object = this.context.engine.getSheetObject(
+      state.selectedSheetObjectId,
+    );
+    if (
+      !object
+      || object.kind !== "slicer"
+      || object.sheetId !== state.activeSheetId
+    ) {
+      return null;
+    }
+    const primaryPivotTableId = object.slicer.pivotTableIds[0];
+    if (!primaryPivotTableId) return null;
+    const resultState = this.context.engine.getPivotTableResultState(
+      primaryPivotTableId,
+    );
+    if (!resultState?.sourceFields || !resultState.sourceMembers) return null;
+    const field = resultState.sourceFields.find(
+      (candidate) => candidate.id === object.slicer.fieldId,
+    );
+    if (!field) return null;
+    const settings = this.context.engine.getSettings();
+    const members = createPivotFilterMembersFromMembers(
+      object.slicer.fieldId,
+      resultState.sourceFields,
+      resultState.sourceMembers,
+      this.context.engine.getNumericBackend(),
+      {
+        dateOrderPreference: settings.dateOrderPreference,
+        locale: this.context.engine.getLocale(),
+      },
+    );
+    const selectedMemberKeys = object.slicer.selectedMemberKeys
+      ? [...object.slicer.selectedMemberKeys]
+      : members.map((member) => member.key);
+    const selectedKeySet = new Set(selectedMemberKeys);
+    const connections = object.slicer.pivotTableIds.flatMap(
+      (pivotTableId): SpreadsheetPivotSlicerConnectionReadModel[] => {
+        const pivotTable = this.context.engine.getPivotTable(pivotTableId);
+        return pivotTable
+          ? [{
+              pivotTableId: pivotTable.id,
+              pivotTableName: pivotTable.name,
+            }]
+          : [];
+      },
+    );
+
+    return {
+      applyCommand: {
+        kind: "setPivotSlicerSelection",
+        objectId: object.id,
+        selectedMemberKeys,
+      },
+      clearCommand: {
+        kind: "clearPivotSlicerSelection",
+        objectId: object.id,
+      },
+      connections,
+      fieldId: object.slicer.fieldId,
+      fieldName: field.name,
+      isActive: Boolean(object.slicer.selectedMemberKeys),
+      members: members.map((member) => ({
+        count: member.count,
+        isBlank: member.isBlank,
+        isSelected: selectedKeySet.has(member.key),
+        key: member.key,
+        label: member.label,
+      })),
+      name: object.name,
+      objectId: object.id,
+      selectedMemberKeys,
+      sourceId: object.slicer.sourceId,
     };
   }
 
@@ -796,6 +992,108 @@ export class SheetObjectSessionFacet implements SpreadsheetSheetObjectSessionApi
       ...this.context.resetEditingState(object.sheetId),
       selectedSheetObjectId: object.id,
     });
+    return object;
+  }
+
+  createPivotSlicer(
+    pivotTableId: string,
+    fieldId: string,
+    anchor?: SheetObjectAnchorInput,
+  ): SheetObject | null {
+    const state = this.context.getState();
+    const pivotTable = this.context.engine.getPivotTable(pivotTableId);
+    const resultState = this.context.engine.getPivotTableResultState(
+      pivotTableId,
+    );
+    if (!pivotTable || !resultState?.region) return null;
+    const gridCols = this.context.engine.getState().config.cols;
+    const safeAnchor = anchor ?? {
+      cell: {
+        row: resultState.region.anchor.row,
+        col: Math.min(
+          Math.max(0, gridCols - 1),
+          resultState.region.range.end.col + 1,
+        ),
+      },
+      height: 280,
+      offsetX: 16,
+      offsetY: 0,
+      width: 220,
+    };
+    const object = this.context.withDocumentHistoryResult(
+      () => this.context.engine.createPivotSlicerSheetObject(
+        state.activeSheetId,
+        {
+          anchor: safeAnchor,
+          fieldId,
+          pivotTableId,
+        },
+      ),
+      (result) => result !== null,
+    );
+    if (!object) return null;
+    this.context.setState({
+      ...this.context.resetEditingState(object.sheetId),
+      selectedSheetObjectId: object.id,
+    });
+    return object;
+  }
+
+  setPivotSlicerSelection(
+    objectId: string,
+    selectedMemberKeys: readonly string[],
+  ): SheetObject | null {
+    const before = this.context.engine.getSheetObject(objectId);
+    if (!before || before.kind !== "slicer") return null;
+    let changed = false;
+    const object = this.context.withDocumentHistoryResult(
+      () => {
+        const result = this.context.engine.setPivotSlicerSelection(
+          objectId,
+          selectedMemberKeys,
+        );
+        changed = Boolean(
+          result
+          && result.kind === "slicer"
+          && !stringArraysEqual(
+            before.slicer.selectedMemberKeys,
+            result.slicer.selectedMemberKeys,
+          ),
+        );
+        return result;
+      },
+      () => changed,
+    );
+    if (object) {
+      this.context.setState({
+        activeSheetId: object.sheetId,
+        selectedSheetObjectId: object.id,
+      });
+    }
+    return object;
+  }
+
+  clearPivotSlicerSelection(objectId: string): SheetObject | null {
+    const before = this.context.engine.getSheetObject(objectId);
+    if (!before || before.kind !== "slicer") return null;
+    let changed = false;
+    const object = this.context.withDocumentHistoryResult(
+      () => {
+        const result = this.context.engine.setPivotSlicerSelection(
+          objectId,
+          null,
+        );
+        changed = Boolean(before.slicer.selectedMemberKeys && result);
+        return result;
+      },
+      () => changed,
+    );
+    if (object) {
+      this.context.setState({
+        activeSheetId: object.sheetId,
+        selectedSheetObjectId: object.id,
+      });
+    }
     return object;
   }
 
@@ -1143,6 +1441,19 @@ export class SheetObjectSessionFacet implements SpreadsheetSheetObjectSessionApi
     if (!isSheetObjectCommand(command)) return false;
 
     switch (command.kind) {
+      case "createPivotSlicer":
+        return this.createPivotSlicer(
+          command.pivotTableId,
+          command.fieldId,
+          command.anchor,
+        ) !== null;
+      case "setPivotSlicerSelection":
+        return this.setPivotSlicerSelection(
+          command.objectId,
+          command.selectedMemberKeys,
+        ) !== null;
+      case "clearPivotSlicerSelection":
+        return this.clearPivotSlicerSelection(command.objectId) !== null;
       case "createChartSheetObject":
         return this.createChartObject(command.anchor) !== null;
       case "createChartFromSelection":
@@ -1245,7 +1556,10 @@ function isSheetObjectCommand(command: unknown): command is SpreadsheetSheetObje
   if (!command || typeof command !== "object" || !("kind" in command)) return false;
   const kind = command.kind;
   return (
-    kind === "createChartSheetObject"
+    kind === "createPivotSlicer"
+    || kind === "setPivotSlicerSelection"
+    || kind === "clearPivotSlicerSelection"
+    || kind === "createChartSheetObject"
     || kind === "createChartFromSelection"
     || kind === "updateChartSpec"
     || kind === "updateChartSource"
@@ -1287,6 +1601,15 @@ function normalizeSelectionRange(range: Pick<SelectionRange, "start" | "end">): 
     start: { ...bounds.topLeft },
     end: { ...bounds.bottomRight },
   };
+}
+
+function stringArraysEqual(
+  left: readonly string[] | undefined,
+  right: readonly string[] | undefined,
+): boolean {
+  if (!left || !right) return left === right;
+  return left.length === right.length
+    && left.every((value, index) => value === right[index]);
 }
 
 function boundsAreSingleCell(bounds: { topLeft: CellCoord; bottomRight: CellCoord }): boolean {

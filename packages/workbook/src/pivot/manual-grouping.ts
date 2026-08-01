@@ -142,7 +142,7 @@ export function materializePivotManualGroupings(
     replacementIdByFieldId,
   );
   effectiveDefinition.filters = effectiveDefinition.filters.map((filter) => {
-    if (filter.kind === "items") return filter;
+    if (filter.kind === "items" || filter.kind === "slicerItems") return filter;
     const replacementId = replacementIdByFieldId.get(filter.fieldId);
     if (!replacementId) return filter;
     if (filter.kind !== "axisItems") {

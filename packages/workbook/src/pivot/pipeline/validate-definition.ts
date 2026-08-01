@@ -298,6 +298,7 @@ export function validatePivotDefinition(
 
   const filterIds = new Set<string>();
   const axisItemFilterFieldIds = new Set<string>();
+  const slicerIds = new Set<string>();
   const labelFilterFieldIds = new Set<string>();
   const valueFilterFieldIds = new Set<string>();
   const rankFilterFieldIds = new Set<string>();
@@ -322,7 +323,22 @@ export function validatePivotDefinition(
         `Pivot filter field "${filter.fieldId}" does not exist in the source schema.`,
       );
     }
-    if (filter.kind === "items") {
+    if (filter.kind === "items" || filter.kind === "slicerItems") {
+      if (filter.kind === "slicerItems") {
+        if (filter.slicerId.trim().length === 0) {
+          throw new PivotComputationError(
+            "invalidDefinition",
+            `Pivot slicer filter "${filter.id}" must identify its slicer.`,
+          );
+        }
+        if (slicerIds.has(filter.slicerId)) {
+          throw new PivotComputationError(
+            "duplicateFilter",
+            `Pivot slicer "${filter.slicerId}" is used more than once.`,
+          );
+        }
+        slicerIds.add(filter.slicerId);
+      }
       if (filter.mode === "include" || filter.mode === "exclude") continue;
       throw new PivotComputationError(
         "unsupportedFilter",

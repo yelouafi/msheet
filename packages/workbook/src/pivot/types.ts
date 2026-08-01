@@ -401,6 +401,21 @@ export interface PivotAxisItemFilter {
   items: readonly CellValue[];
 }
 
+/**
+ * A source-field member filter owned by a floating slicer sheet object.
+ *
+ * Unlike report and axis filters, its placement and selection are managed by
+ * the slicer lifecycle rather than by the PivotTable field list.
+ */
+export interface PivotSlicerItemFilter {
+  id: PivotFilterId;
+  kind: "slicerItems";
+  slicerId: string;
+  fieldId: PivotFieldId;
+  mode: PivotItemFilterMode;
+  items: readonly CellValue[];
+}
+
 export type PivotLabelFilterOperator =
   | "equals"
   | "notEquals"
@@ -451,6 +466,7 @@ export interface PivotRankFilter {
 export type PivotFilter =
   | PivotItemFilter
   | PivotAxisItemFilter
+  | PivotSlicerItemFilter
   | PivotLabelFilter
   | PivotValueFilter
   | PivotRankFilter;

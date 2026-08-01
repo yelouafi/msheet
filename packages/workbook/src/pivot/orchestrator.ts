@@ -1336,6 +1336,7 @@ export class PivotTableOrchestrator {
   updateDefinition(
     pivotTableIdOrName: string,
     definition: PivotDefinition,
+    commitMutation?: (document: SpreadsheetDocumentState) => void,
   ): PivotTableRefreshResult {
     const pivotTable = this.resolve(pivotTableIdOrName);
     if (!pivotTable) {
@@ -1399,6 +1400,7 @@ export class PivotTableOrchestrator {
         nextDefinition,
         artifacts,
         sourceCache,
+        commitMutation,
       );
     } catch (error) {
       return this.failRefresh(
@@ -1677,6 +1679,21 @@ export class PivotTableOrchestrator {
 
     this.updatePivotTableTopology((document) => {
       delete document.pivotTables[pivotTable.id];
+      for (const [objectId, object] of Object.entries(document.sheetObjects)) {
+        if (object.kind !== "slicer") continue;
+        const pivotTableIds = object.slicer.pivotTableIds.filter(
+          (candidate) => candidate !== pivotTable.id,
+        );
+        if (pivotTableIds.length === object.slicer.pivotTableIds.length) continue;
+        if (pivotTableIds.length === 0) {
+          delete document.sheetObjects[objectId];
+          continue;
+        }
+        object.slicer = {
+          ...object.slicer,
+          pivotTableIds,
+        };
+      }
       this.resultStates.delete(pivotTable.id);
       this.sourceSnapshots.delete(pivotTable.id);
       this.synchronizePivotTableDependents(document, pivotTable.id);
@@ -2060,6 +2077,7 @@ export class PivotTableOrchestrator {
     definition: PivotDefinition,
     artifacts: ComputedPivotArtifacts,
     sourceCache: PivotSourceCacheState,
+    commitMutation?: (document: SpreadsheetDocumentState) => void,
   ): PivotTableRefreshResult {
     const source = this.document.pivotSources[pivotTable.sourceId];
     const sourceRevision = source?.revision ?? sourceCache.sourceRevision;
@@ -2090,6 +2108,7 @@ export class PivotTableOrchestrator {
         pivotTable.id,
         resultState,
       );
+      commitMutation?.(document);
     }, { reapplyFilters: false });
 
     return {

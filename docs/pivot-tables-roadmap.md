@@ -1098,6 +1098,15 @@ Implemented in Slice 6A on 2026-08-01:
 - Locked grouping as report-owned for this milestone. Future slicers may connect through an ungrouped source field across all reports; a grouped-field connection must require the same canonical grouping signature on every target report.
 - Added workbook, refresh-planner, asynchronous computation, and session regression coverage for single-resolution cache reuse, manual-refresh isolation, source-wide explicit refresh, atomic failure, concurrent refresh publication, and stale report-command rejection.
 
+Implemented in Slice 6B on 2026-08-01:
+
+- Added a package-neutral durable slicer sheet object with a floating anchor, stable source/field identity, explicit PivotTable connections, and canonical selected-member keys; an omitted selection represents the unfiltered all-members state.
+- Added a dedicated workbook-owned `slicerItems` filter so slicers can filter an ungrouped source field that is not placed on a report axis without appearing as a report-filter field in the PivotTable field list.
+- Made slicer selection, clearing, object deletion, PivotTable deletion, host-sheet deletion, definition changes, persistence restore, duplication, and structural anchor edits preserve or clean up slicer/filter ownership consistently.
+- Kept Slice 6B intentionally single-report at the mutation boundary while using a plural durable connection descriptor; Slice 6C will add compatibility validation and atomic multi-Pivot connection management for reports sharing one source.
+- Added session-owned slicer insert and selected-object read models with member counts, selection state, connection labels, and serializable create/apply/clear command descriptors; selection changes participate in ordinary document undo/redo without React callbacks.
+- Added core cloning, workbook filtering/lifecycle/persistence, and session command/read-model coverage. React/renderer presentation remains a later slice.
+
 Deliverables:
 
 - Allow compatible PivotTables to share a PivotSource/PivotCache.

@@ -198,6 +198,7 @@ export {
   type PivotGrandTotalMode,
   type PivotItemFilter,
   type PivotItemFilterMode,
+  type PivotSlicerItemFilter,
   type PivotLabelFilter,
   type PivotLabelFilterOperator,
   type PivotRankFilter,

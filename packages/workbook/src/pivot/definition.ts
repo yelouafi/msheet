@@ -30,7 +30,11 @@ export interface PersistedPivotDefinitionV6
 export type PersistedPivotDefinition = PersistedPivotDefinitionV6;
 
 function clonePivotFilter(filter: PivotFilter): PivotFilter {
-  if (filter.kind === "items" || filter.kind === "axisItems") {
+  if (
+    filter.kind === "items"
+    || filter.kind === "axisItems"
+    || filter.kind === "slicerItems"
+  ) {
     return {
       ...filter,
       items: filter.items.map(clonePivotCellValue),

@@ -386,7 +386,32 @@ export interface ChartSheetObject {
   chart?: ChartSheetObjectSpec;
 }
 
-export type SheetObject = ChartSheetObject;
+/**
+ * Durable, package-neutral configuration for a Pivot slicer.
+ *
+ * Member keys are canonical workbook identities. An omitted selection means
+ * every member is selected, so no slicer filter is active.
+ */
+export interface PivotSlicerSheetObjectSpec {
+  sourceId: string;
+  fieldId: string;
+  pivotTableIds: readonly string[];
+  selectedMemberKeys?: readonly string[];
+}
+
+export interface PivotSlicerSheetObject {
+  id: string;
+  kind: "slicer";
+  name: string;
+  sheetId: string;
+  anchor: SheetObjectAnchor;
+  zIndex: number;
+  /** Keeps generic sheet-object consumers source-compatible with chart reads. */
+  chart?: never;
+  slicer: PivotSlicerSheetObjectSpec;
+}
+
+export type SheetObject = ChartSheetObject | PivotSlicerSheetObject;
 
 export type WorksheetFilterValue = string | number | boolean;
 export type WorksheetColorTarget = "bgColor" | "textColor";

@@ -335,7 +335,9 @@ function prepareGroupCommand(
       collapsedRowMemberIds: [],
       collapsedColumnMemberIds: [],
       filters: definition.filters.filter((filter) => (
-        filter.kind === "items" || filter.fieldId !== command.fieldId
+        filter.kind === "items"
+        || filter.kind === "slicerItems"
+        || filter.fieldId !== command.fieldId
       )),
       sort: definition.sort.filter((rule) => (
         rule.fieldId !== command.fieldId
@@ -401,7 +403,9 @@ function prepareUngroupCommand(
       ...(removingGrouping
         ? {
             filters: pivotTable.definition.filters.filter((filter) => (
-              filter.kind === "items" || filter.fieldId !== groupedFieldId
+              filter.kind === "items"
+              || filter.kind === "slicerItems"
+              || filter.fieldId !== groupedFieldId
             )),
             sort: pivotTable.definition.sort.filter(
               (rule) => rule.fieldId !== groupedFieldId,
