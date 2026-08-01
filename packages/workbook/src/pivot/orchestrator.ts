@@ -484,6 +484,18 @@ export class PivotTableOrchestrator {
     );
   }
 
+  private updatePivotTableTopology(
+    mutation: (document: SpreadsheetDocumentState) => void,
+    options?: PivotDocumentMutationOptions,
+  ): void {
+    const automaticRefresh = this.cancelAutomaticRefreshTask();
+    try {
+      this.host.updateDocument(mutation, options);
+    } finally {
+      this.replanAutomaticRefreshTask(automaticRefresh);
+    }
+  }
+
   private getPivotTableIdsForSourceIds(
     sourceIds: ReadonlySet<PivotSourceId>,
   ): PivotTableId[] {
@@ -1089,7 +1101,7 @@ export class PivotTableOrchestrator {
       layout: artifacts.layout,
       region: artifacts.region,
     };
-    this.host.updateDocument((document) => {
+    this.updatePivotTableTopology((document) => {
       document.pivotTables[pivotTable.id] = cloneSpreadsheetPivotTable(pivotTable);
       this.resultStates.set(pivotTable.id, resultState);
       this.sourceSnapshots.set(pivotTable.id, artifacts.sourceSnapshot);
@@ -1454,8 +1466,7 @@ export class PivotTableOrchestrator {
     };
     if (!retainedError) delete nextResultState.lastRefreshError;
 
-    const automaticRefresh = this.cancelAutomaticRefreshTask();
-    this.host.updateDocument((document) => {
+    this.updatePivotTableTopology((document) => {
       document.pivotTables[pivotTable.id] = cloneSpreadsheetPivotTable(nextPivotTable);
       this.resultStates.set(pivotTable.id, nextResultState);
       this.synchronizePivotTableDependents(
@@ -1464,7 +1475,6 @@ export class PivotTableOrchestrator {
         nextResultState,
       );
     }, { reapplyFilters: false });
-    this.replanAutomaticRefreshTask(automaticRefresh);
 
     return {
       ok: true,
@@ -1551,8 +1561,7 @@ export class PivotTableOrchestrator {
       () => this.host.nextConditionalFormatRuleId(),
     );
 
-    const automaticRefresh = this.cancelAutomaticRefreshTask();
-    this.host.updateDocument((document) => {
+    this.updatePivotTableTopology((document) => {
       document.pivotTables[nextPivotTable.id] = cloneSpreadsheetPivotTable(
         nextPivotTable,
       );
@@ -1576,7 +1585,6 @@ export class PivotTableOrchestrator {
         nextResultState,
       );
     }, { reapplyFilters: false });
-    this.replanAutomaticRefreshTask(automaticRefresh);
 
     return {
       ok: true,
@@ -1593,7 +1601,7 @@ export class PivotTableOrchestrator {
     if (nextName === pivotTable.name) return false;
     if (this.validateName(nextName, pivotTable.id)) return false;
 
-    this.host.updateDocument((document) => {
+    this.updatePivotTableTopology((document) => {
       const target = document.pivotTables[pivotTable.id];
       if (target) target.name = nextName;
     }, { recalc: false, reapplyFilters: false });
@@ -1604,7 +1612,7 @@ export class PivotTableOrchestrator {
     const pivotTable = this.resolve(pivotTableIdOrName);
     if (!pivotTable) return false;
 
-    this.host.updateDocument((document) => {
+    this.updatePivotTableTopology((document) => {
       delete document.pivotTables[pivotTable.id];
       this.resultStates.delete(pivotTable.id);
       this.sourceSnapshots.delete(pivotTable.id);
