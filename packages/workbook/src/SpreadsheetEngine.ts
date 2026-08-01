@@ -357,6 +357,11 @@ export interface SpreadsheetTableSortResult {
 
 export type Listener = () => void;
 
+interface PivotComputationTaskHandle {
+  cancel(): void;
+  result: Promise<unknown>;
+}
+
 export interface WriteCellsOptions {
   recalc?: boolean;
   formulaPlan?: "preserve" | "rebuild";
@@ -651,6 +656,10 @@ export class SpreadsheetEngine {
   private sheetObjectCounter = 0;
   private runtimeRevision = 0;
   private readonly pivotComputationExecutor: PivotComputationExecutor;
+  private readonly pivotComputationTasks = new Map<
+    PivotTableId,
+    Set<PivotComputationTaskHandle>
+  >();
 
   /**
    * Creates a new engine with optional persistence and grid sizing settings.
@@ -706,6 +715,9 @@ export class SpreadsheetEngine {
       getLocale: () => this.locale,
       nextConditionalFormatRuleId: () => this.nextConditionalFormatRuleId(),
       notifyRuntimeChange: () => this.notify(),
+      registerComputationTask: (pivotTableIds, task) => {
+        this.registerPivotComputationTask(pivotTableIds, task);
+      },
       rebuildFormulaPlan: (document) => this.rebuildFormulaPlan(document),
       numericBackend: this.numericBackend,
     });
@@ -780,10 +792,10 @@ export class SpreadsheetEngine {
       (options.refreshAutomaticPivotSources ?? true)
       && pivotSourceDirtiness
     ) {
-      void this.pivotOrchestrator.refreshAutomaticSourcesAsync(
+      this.pivotOrchestrator.scheduleAutomaticSourcesRefresh(
         pivotSourceDirtiness,
         this.pivotComputationExecutor,
-      ).result;
+      );
     }
   }
 
@@ -2791,10 +2803,10 @@ export class SpreadsheetEngine {
             }],
           }
         : { tableIds: new Set([updated.tableId]) };
-      void this.pivotOrchestrator.refreshAutomaticSourcesAsync(
+      this.pivotOrchestrator.scheduleAutomaticSourcesRefresh(
         dirtiness,
         this.pivotComputationExecutor,
-      ).result;
+      );
     }
     return updated;
   }
@@ -2819,6 +2831,22 @@ export class SpreadsheetEngine {
     pivotTableIdOrName: string,
   ): PivotTableResultState | undefined {
     return this.pivotOrchestrator.getResultState(pivotTableIdOrName);
+  }
+
+  isPivotTableComputing(pivotTableIdOrName: string): boolean {
+    const pivotTable = this.pivotOrchestrator.get(pivotTableIdOrName);
+    return pivotTable
+      ? (this.pivotComputationTasks.get(pivotTable.id)?.size ?? 0) > 0
+      : false;
+  }
+
+  cancelPivotTableComputation(pivotTableIdOrName: string): boolean {
+    const pivotTable = this.pivotOrchestrator.get(pivotTableIdOrName);
+    if (!pivotTable) return false;
+    const tasks = this.pivotComputationTasks.get(pivotTable.id);
+    if (!tasks || tasks.size === 0) return false;
+    for (const task of [...tasks]) task.cancel();
+    return true;
   }
 
   getPivotTableResultWindow(
@@ -2919,6 +2947,32 @@ export class SpreadsheetEngine {
       definition,
       this.pivotComputationExecutor,
     );
+  }
+
+  private registerPivotComputationTask(
+    pivotTableIds: readonly PivotTableId[],
+    task: PivotComputationTaskHandle,
+  ): void {
+    const ids = [...new Set(pivotTableIds)];
+    if (ids.length === 0) return;
+    for (const pivotTableId of ids) {
+      const tasks = this.pivotComputationTasks.get(pivotTableId) ?? new Set();
+      tasks.add(task);
+      this.pivotComputationTasks.set(pivotTableId, tasks);
+    }
+    this.notify();
+
+    const unregister = (): void => {
+      let changed = false;
+      for (const pivotTableId of ids) {
+        const tasks = this.pivotComputationTasks.get(pivotTableId);
+        if (!tasks?.delete(task)) continue;
+        changed = true;
+        if (tasks.size === 0) this.pivotComputationTasks.delete(pivotTableId);
+      }
+      if (changed) this.notify();
+    };
+    void task.result.then(unregister, unregister);
   }
 
   movePivotTable(

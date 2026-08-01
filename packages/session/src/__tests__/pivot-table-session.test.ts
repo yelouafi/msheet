@@ -2299,6 +2299,46 @@ describe("PivotTableSessionFacet", () => {
     ).toHaveLength(1);
   });
 
+  it("observes and cancels engine-owned automatic refresh computation", async () => {
+    const deferred = createDeferredPivotExecutor();
+    ({ engine, session } = createHarness(20, 10, deferred.executor));
+    sourceSheetId = session.getState().activeSheetId;
+    setSalesSource(engine, sourceSheetId);
+    session.selection.setRange({ row: 0, col: 0 }, { row: 2, col: 2 });
+    const created = session.pivotTables.createFromSelection();
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+
+    engine.setPivotSourceRefreshPolicy(
+      created.source.id,
+      "onSourceChange",
+    );
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(deferred.executions).toHaveLength(0);
+
+    engine.setCellInput(sourceSheetId, 1, 2, "25");
+
+    expect(engine.isPivotTableComputing(created.pivotTable.id)).toBe(true);
+    expect(session.pivotTables.getFieldListReadModel()?.isComputing).toBe(true);
+    await vi.waitFor(() => expect(deferred.executions).toHaveLength(1));
+    const automaticExecution = deferred.executions[0]!;
+
+    expect(
+      session.pivotTables.cancelComputation(created.pivotTable.id),
+    ).toBe(true);
+    expect(automaticExecution.canceled).toBe(true);
+    automaticExecution.resolve(computePivotOutput(automaticExecution.input));
+
+    await vi.waitFor(() => {
+      expect(engine.isPivotTableComputing(created.pivotTable.id)).toBe(false);
+      expect(session.pivotTables.getFieldListReadModel()?.isComputing)
+        .toBe(false);
+    });
+    expect(engine.getPivotTable(created.pivotTable.id)?.resultRevision)
+      .toBe(created.pivotTable.resultRevision);
+  });
+
   it("commits worker-backed field commands as one atomic history entry", async () => {
     const deferred = createDeferredPivotExecutor();
     ({ engine, session } = createHarness(20, 10, deferred.executor));

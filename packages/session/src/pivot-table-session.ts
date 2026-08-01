@@ -100,8 +100,8 @@ import {
   type SpreadsheetPivotTableGridOverlayReadModel,
 } from "./pivot-table-grid-read-model";
 import {
-  PivotTableComputationController,
-} from "./pivot-table-computation-controller";
+  PivotTableCommandQueue,
+} from "./pivot-table-command-queue";
 import {
   getPivotTableSelectionRanges,
   type SpreadsheetPivotTableSelectionTarget,
@@ -1100,10 +1100,10 @@ export class PivotTableSessionFacet implements SpreadsheetPivotTableSessionApi {
   private activeGridFilterMenuTarget:
     | SpreadsheetPivotTableGridFilterMenuTarget
     | null = null;
-  private readonly computations: PivotTableComputationController;
+  private readonly commandQueue: PivotTableCommandQueue;
 
   constructor(private readonly context: PivotTableSessionContext) {
-    this.computations = new PivotTableComputationController(
+    this.commandQueue = new PivotTableCommandQueue(
       () => this.context.notify(),
     );
   }
@@ -1135,13 +1135,13 @@ export class PivotTableSessionFacet implements SpreadsheetPivotTableSessionApi {
     }
 
     if (command.kind === "refreshAllPivotTables") {
-      return this.computations.enqueueAll(
+      return this.commandQueue.enqueueAll(
         Object.keys(this.context.engine.getPivotTables()),
         () => this.dispatchCommandAsyncNow(command),
       );
     }
 
-    return this.computations.enqueue(
+    return this.commandQueue.enqueue(
       command.pivotTableId,
       () => this.dispatchCommandAsyncNow(command),
     );
@@ -1154,10 +1154,8 @@ export class PivotTableSessionFacet implements SpreadsheetPivotTableSessionApi {
     if (!pivotTable) return { ok: false, code: "missingPivotTable" };
 
     if (command.kind === "refreshPivotTable") {
-      const refreshed = await this.computations.run(
-        pivotTable.id,
-        () => this.context.engine.refreshPivotTableAsync(pivotTable.id),
-      );
+      const refreshed = await this.context.engine
+        .refreshPivotTableAsync(pivotTable.id).result;
       if (isCanceledPivotComputation(refreshed)) {
         return {
           ok: true,
@@ -1179,11 +1177,8 @@ export class PivotTableSessionFacet implements SpreadsheetPivotTableSessionApi {
     }
 
     if (command.kind === "refreshAllPivotTables") {
-      const pivotTableIds = Object.keys(this.context.engine.getPivotTables());
-      const refreshed = await this.computations.runAll(
-        pivotTableIds,
-        () => this.context.engine.refreshAllPivotTablesAsync(),
-      );
+      const refreshed = await this.context.engine
+        .refreshAllPivotTablesAsync().result;
       if (!refreshed.ok && refreshed.error.code === "computationCanceled") {
         return {
           ok: true,
@@ -1209,13 +1204,11 @@ export class PivotTableSessionFacet implements SpreadsheetPivotTableSessionApi {
       if (prepared.status === "complete") return prepared.result;
       return this.context.withDocumentHistoryResultAsync(
         async (): Promise<SpreadsheetPivotTableCommandResult> => {
-          const updated = await this.computations.run(
-            pivotTable.id,
-            () => this.context.engine.updatePivotTableDefinitionAsync(
+          const updated = await this.context.engine
+            .updatePivotTableDefinitionAsync(
               pivotTable.id,
               prepared.definition,
-            ),
-          );
+            ).result;
           if (isCanceledPivotComputation(updated)) {
             return {
               ok: true,
@@ -1722,7 +1715,7 @@ export class PivotTableSessionFacet implements SpreadsheetPivotTableSessionApi {
     if (!isSpreadsheetPivotTableFieldCommand(command)) {
       return { ok: false, code: "invalidCommand" };
     }
-    return this.computations.enqueue(
+    return this.commandQueue.enqueue(
       command.pivotTableId,
       () => this.dispatchFieldCommandAsyncNow(command),
     );
@@ -1736,13 +1729,11 @@ export class PivotTableSessionFacet implements SpreadsheetPivotTableSessionApi {
 
     return this.context.withDocumentHistoryResultAsync(
       async (): Promise<SpreadsheetPivotTableFieldCommandResult> => {
-        const updated = await this.computations.run(
-          prepared.pivotTable.id,
-          () => this.context.engine.updatePivotTableDefinitionAsync(
+        const updated = await this.context.engine
+          .updatePivotTableDefinitionAsync(
             prepared.pivotTable.id,
             prepared.definition,
-          ),
-        );
+          ).result;
         if (isCanceledPivotComputation(updated)) {
           return {
             ok: true,
@@ -1769,7 +1760,7 @@ export class PivotTableSessionFacet implements SpreadsheetPivotTableSessionApi {
   }
 
   cancelComputation(pivotTableId: string): boolean {
-    return this.computations.cancel(pivotTableId);
+    return this.context.engine.cancelPivotTableComputation(pivotTableId);
   }
 
   clearActiveGridFilterMenuTarget(): void {
@@ -1986,7 +1977,9 @@ export class PivotTableSessionFacet implements SpreadsheetPivotTableSessionApi {
     };
 
     return {
-      isComputing: this.computations.isComputing(pivotTable.id),
+      isComputing:
+        this.context.engine.isPivotTableComputing(pivotTable.id)
+        || this.commandQueue.isPending(pivotTable.id),
       ...(resultState?.lastRefreshError
         ? { lastRefreshError: resultState.lastRefreshError }
         : {}),

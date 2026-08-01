@@ -117,6 +117,10 @@ export interface PivotTableOrchestratorHost {
   getLocale(): string | undefined;
   nextConditionalFormatRuleId(): string;
   notifyRuntimeChange(): void;
+  registerComputationTask(
+    pivotTableIds: readonly PivotTableId[],
+    task: { cancel(): void; result: Promise<unknown> },
+  ): void;
   rebuildFormulaPlan(document: SpreadsheetDocumentState): void;
   numericBackend: NumericBackend;
 }
@@ -388,11 +392,16 @@ export class PivotTableOrchestrator {
       this.recordRefreshErrors([missingSourcePivot.id], error);
       return this.createCompletedRefreshAllTask({ ok: false, error });
     }
-    return this.beginDeferredRefreshSourcesComputation(
+    const task = this.beginDeferredRefreshSourcesComputation(
       new Set(pivotTables.map((pivotTable) => pivotTable.sourceId)),
       false,
       executor,
     );
+    this.host.registerComputationTask(
+      pivotTables.map((pivotTable) => pivotTable.id),
+      task,
+    );
+    return task;
   }
 
   refreshAutomaticSources(): PivotTableRefreshAllResult {
@@ -404,24 +413,18 @@ export class PivotTableOrchestrator {
     }));
   }
 
-  refreshAutomaticSourcesAsync(
+  scheduleAutomaticSourcesRefresh(
     dirtiness: PivotSourceDirtiness,
     executor: PivotComputationExecutor,
-  ): PivotTableRefreshAllTask {
+  ): void {
     const sourceIds = getDirtyAutomaticPivotRefreshSourceIds(
       this.document,
       dirtiness,
     );
-    if (sourceIds.size === 0) {
-      return this.createCompletedRefreshAllTask({
-        ok: true,
-        sources: [],
-        pivotTables: [],
-      });
-    }
+    if (sourceIds.size === 0) return;
 
     const superseded = this.cancelAutomaticRefreshTask();
-    return this.scheduleAutomaticRefreshTask(
+    this.scheduleAutomaticRefreshTask(
       new Set([
         ...sourceIds,
         ...(superseded?.sourceIds ?? []),
@@ -431,9 +434,10 @@ export class PivotTableOrchestrator {
   }
 
   /**
-   * Starts the one detached automatic-refresh schedule owned by the
-   * orchestrator. Automatic invalidations replace it, explicit computations
-   * discard it, and topology changes capture and restart it after mutation.
+   * Starts the one automatic-refresh schedule owned by the orchestrator and
+   * registers its lifecycle with the workbook engine. Automatic invalidations
+   * replace it, explicit computations discard it, and topology changes capture
+   * and restart it after mutation.
    */
   private scheduleAutomaticRefreshTask(
     sourceIds: ReadonlySet<PivotSourceId>,
@@ -450,6 +454,10 @@ export class PivotTableOrchestrator {
       task,
     };
     this.automaticRefresh = scheduled;
+    this.host.registerComputationTask(
+      this.getPivotTableIdsForSourceIds(sourceIds),
+      task,
+    );
     void task.result.then(() => {
       if (this.automaticRefresh === scheduled) {
         this.automaticRefresh = null;
@@ -470,10 +478,18 @@ export class PivotTableOrchestrator {
     scheduled: ScheduledAutomaticPivotRefresh | null,
   ): void {
     if (!scheduled) return;
-    void this.scheduleAutomaticRefreshTask(
+    this.scheduleAutomaticRefreshTask(
       scheduled.sourceIds,
       scheduled.executor,
-    ).result;
+    );
+  }
+
+  private getPivotTableIdsForSourceIds(
+    sourceIds: ReadonlySet<PivotSourceId>,
+  ): PivotTableId[] {
+    return this.getRefreshOrderedPivotTables()
+      .filter((pivotTable) => sourceIds.has(pivotTable.sourceId))
+      .map((pivotTable) => pivotTable.id);
   }
 
   private beginDeferredRefreshSourcesComputation(
@@ -1239,12 +1255,14 @@ export class PivotTableOrchestrator {
       });
     }
     this.cancelAutomaticRefreshTask();
-    return this.beginExistingPivotComputation(
+    const task = this.beginExistingPivotComputation(
       pivotTable,
       pivotTable.definition,
       true,
       executor,
     );
+    this.host.registerComputationTask([pivotTable.id], task);
+    return task;
   }
 
   updateDefinition(
@@ -1339,12 +1357,14 @@ export class PivotTableOrchestrator {
       });
     }
     this.cancelAutomaticRefreshTask();
-    return this.beginExistingPivotComputation(
+    const task = this.beginExistingPivotComputation(
       pivotTable,
       clonePivotDefinition(definition),
       false,
       executor,
     );
+    this.host.registerComputationTask([pivotTable.id], task);
+    return task;
   }
 
   move(
