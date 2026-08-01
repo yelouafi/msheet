@@ -1103,9 +1103,17 @@ Implemented in Slice 6B on 2026-08-01:
 - Added a package-neutral durable slicer sheet object with a floating anchor, stable source/field identity, explicit PivotTable connections, and canonical selected-member keys; an omitted selection represents the unfiltered all-members state.
 - Added a dedicated workbook-owned `slicerItems` filter so slicers can filter an ungrouped source field that is not placed on a report axis without appearing as a report-filter field in the PivotTable field list.
 - Made slicer selection, clearing, object deletion, PivotTable deletion, host-sheet deletion, definition changes, persistence restore, duplication, and structural anchor edits preserve or clean up slicer/filter ownership consistently.
-- Kept Slice 6B intentionally single-report at the mutation boundary while using a plural durable connection descriptor; Slice 6C will add compatibility validation and atomic multi-Pivot connection management for reports sharing one source.
+- Kept Slice 6B intentionally single-report at the mutation boundary while reserving a plural durable connection descriptor for the compatibility validation and atomic multi-Pivot connection management delivered in Slice 6C.
 - Added session-owned slicer insert and selected-object read models with member counts, selection state, connection labels, and serializable create/apply/clear command descriptors; selection changes participate in ordinary document undo/redo without React callbacks.
 - Added core cloning, workbook filtering/lifecycle/persistence, and session command/read-model coverage. React/renderer presentation remains a later slice.
+
+Implemented in Slice 6C on 2026-08-01:
+
+- Added workbook-native atomic PivotTable definition batches that reuse one source cache per source, compute every target report, preflight dependency and placement changes as a group, and publish all definitions, result revisions, dependent consumers, and the initiating slicer mutation in one document transaction.
+- Enabled one durable slicer to connect to any non-empty set of compatible PivotTables that share its `PivotSourceId` and expose the same ungrouped source field; different-source and missing-field reports are rejected without changing the slicer or any report.
+- Made slicer selection, clearing, active connection additions/removals, and multi-connected slicer deletion update every affected PivotTable atomically. A failed computation or placement preflight retains every previous report revision, filter, and selected-member key.
+- Added session-owned connection options with compatibility and connection state plus serializable toggle descriptors carrying the complete target PivotTable-id set. Connection changes use ordinary document history and keep React out of compatibility and filter semantics.
+- Added workbook coverage for multi-report filtering, connect/disconnect behavior, incompatible reports, persistence, deletion, and batch failure rollback, plus session coverage for connection descriptors and undo/redo. Visible renderer/React presentation remains Slice 6D.
 
 Deliverables:
 

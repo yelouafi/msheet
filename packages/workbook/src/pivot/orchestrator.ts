@@ -104,6 +104,16 @@ import {
 export type { PivotSourceDirtiness } from "./refresh-planner";
 export type { PivotGeneratedCellMatch } from "./result-region-query";
 
+export type PivotTableDefinitionBatchResult =
+  | {
+      ok: true;
+      pivotTables: readonly SpreadsheetPivotTable[];
+    }
+  | {
+      ok: false;
+      error: PivotRefreshError;
+    };
+
 interface PivotDocumentMutationOptions {
   recalc?: boolean;
   reapplyFilters?: boolean;
@@ -144,6 +154,13 @@ interface PreparedPivotRefreshBatch {
   pivotTables: SpreadsheetPivotTable[];
   computations: PreparedPivotRefreshComputation[];
   resolvedSources: Map<PivotSourceId, ResolvedPivotSource>;
+}
+
+interface PreparedPivotDefinitionUpdate {
+  artifacts: ComputedPivotArtifacts;
+  definition: PivotDefinition;
+  pivotTable: SpreadsheetPivotTable;
+  sourceCache: PivotSourceCacheState;
 }
 
 class PivotRefreshExecutionRejection {
@@ -1411,6 +1428,169 @@ export class PivotTableOrchestrator {
         }),
       );
     }
+  }
+
+  updateDefinitionsAtomically(
+    definitions: ReadonlyMap<PivotTableId, PivotDefinition>,
+    commitMutation?: (document: SpreadsheetDocumentState) => void,
+  ): PivotTableDefinitionBatchResult {
+    if (definitions.size === 0) {
+      return { ok: true, pivotTables: [] };
+    }
+    this.cancelAutomaticRefreshTask();
+
+    const sourceCaches = new Map<PivotSourceId, PivotSourceCacheState>();
+    const prepared: PreparedPivotDefinitionUpdate[] = [];
+    for (const [pivotTableId, definition] of [...definitions].sort(
+      ([left], [right]) => left.localeCompare(right),
+    )) {
+      const pivotTable = this.document.pivotTables[pivotTableId];
+      if (!pivotTable) {
+        return {
+          ok: false,
+          error: {
+            code: "missingPivotTable",
+            message: `PivotTable "${pivotTableId}" does not exist.`,
+            pivotTableId,
+          },
+        };
+      }
+      const source = this.document.pivotSources[pivotTable.sourceId];
+      if (!source) {
+        const error: PivotRefreshError = {
+          code: "missingSource",
+          message: `Pivot source "${pivotTable.sourceId}" does not exist.`,
+          pivotTableId,
+          sourceId: pivotTable.sourceId,
+        };
+        this.recordRefreshErrors([pivotTableId], error);
+        return { ok: false, error };
+      }
+
+      try {
+        const sourceCache = sourceCaches.get(source.id)
+          ?? this.resolveSourceCache(source);
+        sourceCaches.set(source.id, sourceCache);
+        const nextDefinition = clonePivotDefinition(definition);
+        prepared.push({
+          artifacts: this.computeArtifacts(
+            sourceCache.resolvedSource,
+            nextDefinition,
+            {
+              sheetId: pivotTable.sheetId,
+              anchor: pivotTable.anchor,
+            },
+            sourceCache.sourceSnapshot,
+          ),
+          definition: nextDefinition,
+          pivotTable: cloneSpreadsheetPivotTable(pivotTable),
+          sourceCache,
+        });
+      } catch (cause) {
+        const error = this.createRefreshError(cause, {
+          pivotTableId,
+          sourceId: pivotTable.sourceId,
+        });
+        this.recordRefreshErrors([pivotTableId], error);
+        return { ok: false, error };
+      }
+    }
+
+    const proposedRegions = prepared.map((candidate) => ({
+      pivotTableId: candidate.pivotTable.id,
+      region: candidate.artifacts.region,
+    }));
+    const updatedPivotTableIds = new Set(
+      prepared.map((candidate) => candidate.pivotTable.id),
+    );
+    const acceptedRegions: typeof proposedRegions = [];
+    for (const candidate of prepared) {
+      const dependencyError = this.preflightDependencyCycle(
+        candidate.sourceCache.resolvedSource,
+        [
+          ...proposedRegions.map((proposed) => proposed.region),
+          this.resultStates.get(candidate.pivotTable.id)?.region ?? null,
+        ],
+        {
+          pivotTableId: candidate.pivotTable.id,
+          sourceId: candidate.pivotTable.sourceId,
+        },
+      );
+      const placementError = dependencyError ?? this.preflightPlacement(
+        candidate.pivotTable.id,
+        candidate.pivotTable.sourceId,
+        candidate.artifacts.region,
+        {
+          excludePivotTableIds: updatedPivotTableIds,
+          proposedRegions: acceptedRegions,
+        },
+      );
+      if (placementError) {
+        this.recordRefreshErrors([candidate.pivotTable.id], placementError);
+        return { ok: false, error: placementError };
+      }
+      acceptedRegions.push({
+        pivotTableId: candidate.pivotTable.id,
+        region: candidate.artifacts.region,
+      });
+    }
+
+    const nextPivotTables: SpreadsheetPivotTable[] = [];
+    const nextResultStates = new Map<PivotTableId, PivotTableResultState>();
+    for (const candidate of prepared) {
+      const source = this.document.pivotSources[candidate.pivotTable.sourceId];
+      const nextPivotTable: SpreadsheetPivotTable = {
+        ...candidate.pivotTable,
+        definition: clonePivotDefinition(candidate.definition),
+        resultRevision: candidate.pivotTable.resultRevision + 1,
+      };
+      nextPivotTables.push(nextPivotTable);
+      nextResultStates.set(candidate.pivotTable.id, {
+        pivotTableId: candidate.pivotTable.id,
+        sourceRevision: source?.revision ?? candidate.sourceCache.sourceRevision,
+        resultRevision: nextPivotTable.resultRevision,
+        sourceFields: candidate.artifacts.sourceFields,
+        sourceMembers: candidate.artifacts.sourceMembers,
+        result: candidate.artifacts.result,
+        semanticIndex: candidate.artifacts.semanticIndex,
+        layout: candidate.artifacts.layout,
+        region: candidate.artifacts.region,
+      });
+    }
+
+    this.host.updateDocument((document) => {
+      for (const candidate of prepared) {
+        const nextPivotTable = nextPivotTables.find(
+          (pivotTable) => pivotTable.id === candidate.pivotTable.id,
+        )!;
+        const resultState = nextResultStates.get(candidate.pivotTable.id)!;
+        document.pivotTables[nextPivotTable.id] = cloneSpreadsheetPivotTable(
+          nextPivotTable,
+        );
+        this.sourceCaches.set(
+          candidate.pivotTable.sourceId,
+          candidate.sourceCache,
+        );
+        this.resultStates.set(candidate.pivotTable.id, resultState);
+        this.sourceSnapshots.set(
+          candidate.pivotTable.id,
+          candidate.artifacts.sourceSnapshot,
+        );
+      }
+      for (const pivotTable of nextPivotTables) {
+        this.synchronizePivotTableDependents(
+          document,
+          pivotTable.id,
+          nextResultStates.get(pivotTable.id)!,
+        );
+      }
+      commitMutation?.(document);
+    }, { reapplyFilters: false });
+
+    return {
+      ok: true,
+      pivotTables: nextPivotTables.map(cloneSpreadsheetPivotTable),
+    };
   }
 
   updateDefinitionAsync(

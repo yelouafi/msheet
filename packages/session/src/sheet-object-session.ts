@@ -127,6 +127,16 @@ export interface SpreadsheetPivotSlicerConnectionReadModel {
   pivotTableName: string;
 }
 
+export interface SpreadsheetPivotSlicerConnectionOptionReadModel
+  extends SpreadsheetPivotSlicerConnectionReadModel {
+  isCompatible: boolean;
+  isConnected: boolean;
+  toggleCommand?: Extract<
+    SpreadsheetSheetObjectCommand,
+    { kind: "setPivotSlicerConnections" }
+  >;
+}
+
 export interface SpreadsheetPivotSlicerReadModel {
   applyCommand: Extract<
     SpreadsheetSheetObjectCommand,
@@ -136,6 +146,7 @@ export interface SpreadsheetPivotSlicerReadModel {
     SpreadsheetSheetObjectCommand,
     { kind: "clearPivotSlicerSelection" }
   >;
+  connectionOptions: readonly SpreadsheetPivotSlicerConnectionOptionReadModel[];
   connections: readonly SpreadsheetPivotSlicerConnectionReadModel[];
   fieldId: string;
   fieldName: string;
@@ -262,6 +273,11 @@ export type SpreadsheetSheetObjectCommand =
   | {
       kind: "clearPivotSlicerSelection";
       objectId: string;
+    }
+  | {
+      kind: "setPivotSlicerConnections";
+      objectId: string;
+      pivotTableIds: readonly string[];
     }
   | {
       anchor?: SheetObjectAnchorInput;
@@ -543,6 +559,10 @@ export interface SpreadsheetSheetObjectSessionApi {
     objectId: string,
     selectedMemberKeys: readonly string[],
   ): SheetObject | null;
+  setPivotSlicerConnections(
+    objectId: string,
+    pivotTableIds: readonly string[],
+  ): SheetObject | null;
   updateChartSource(objectId: string, source: ChartDataSource | undefined): SheetObject | null;
   updateChartSpec(objectId: string, spec: ChartSheetObjectSpec): SheetObject | null;
   updateObjectAnchor(
@@ -666,6 +686,49 @@ export class SheetObjectSessionFacet implements SpreadsheetSheetObjectSessionApi
           : [];
       },
     );
+    const connectedIds = new Set(object.slicer.pivotTableIds);
+    const connectionOptions = Object.values(
+      this.context.engine.getPivotTables(),
+    )
+      .map((pivotTable): SpreadsheetPivotSlicerConnectionOptionReadModel => {
+        const candidateState = this.context.engine.getPivotTableResultState(
+          pivotTable.id,
+        );
+        const isCompatible = pivotTable.sourceId === object.slicer.sourceId
+          && Boolean(candidateState?.sourceFields?.some((candidate) => (
+            candidate.id === object.slicer.fieldId
+            && !candidate.dateGrouping
+            && !candidate.numericGrouping
+            && !candidate.manualGrouping
+          )));
+        const isConnected = connectedIds.has(pivotTable.id);
+        const canToggle = isCompatible
+          && (!isConnected || object.slicer.pivotTableIds.length > 1);
+        const pivotTableIds = isConnected
+          ? object.slicer.pivotTableIds.filter((id) => id !== pivotTable.id)
+          : [...object.slicer.pivotTableIds, pivotTable.id];
+        return {
+          isCompatible,
+          isConnected,
+          pivotTableId: pivotTable.id,
+          pivotTableName: pivotTable.name,
+          ...(canToggle
+            ? {
+                toggleCommand: {
+                  kind: "setPivotSlicerConnections" as const,
+                  objectId: object.id,
+                  pivotTableIds: [...pivotTableIds].sort((left, right) => (
+                    left.localeCompare(right)
+                  )),
+                },
+              }
+            : {}),
+        };
+      })
+      .sort((left, right) => (
+        left.pivotTableName.localeCompare(right.pivotTableName)
+        || left.pivotTableId.localeCompare(right.pivotTableId)
+      ));
 
     return {
       applyCommand: {
@@ -677,6 +740,7 @@ export class SheetObjectSessionFacet implements SpreadsheetSheetObjectSessionApi
         kind: "clearPivotSlicerSelection",
         objectId: object.id,
       },
+      connectionOptions,
       connections,
       fieldId: object.slicer.fieldId,
       fieldName: field.name,
@@ -1097,6 +1161,40 @@ export class SheetObjectSessionFacet implements SpreadsheetSheetObjectSessionApi
     return object;
   }
 
+  setPivotSlicerConnections(
+    objectId: string,
+    pivotTableIds: readonly string[],
+  ): SheetObject | null {
+    const before = this.context.engine.getSheetObject(objectId);
+    if (!before || before.kind !== "slicer") return null;
+    let changed = false;
+    const object = this.context.withDocumentHistoryResult(
+      () => {
+        const result = this.context.engine.setPivotSlicerConnections(
+          objectId,
+          pivotTableIds,
+        );
+        changed = Boolean(
+          result
+          && result.kind === "slicer"
+          && !setsHaveSameStrings(
+            before.slicer.pivotTableIds,
+            result.slicer.pivotTableIds,
+          ),
+        );
+        return result;
+      },
+      () => changed,
+    );
+    if (object) {
+      this.context.setState({
+        activeSheetId: object.sheetId,
+        selectedSheetObjectId: object.id,
+      });
+    }
+    return object;
+  }
+
   createChartFromSelection(anchor?: SheetObjectAnchorInput): SheetObject | null {
     const state = this.context.getState();
     if (state.selection.ranges.length !== 1) return null;
@@ -1454,6 +1552,11 @@ export class SheetObjectSessionFacet implements SpreadsheetSheetObjectSessionApi
         ) !== null;
       case "clearPivotSlicerSelection":
         return this.clearPivotSlicerSelection(command.objectId) !== null;
+      case "setPivotSlicerConnections":
+        return this.setPivotSlicerConnections(
+          command.objectId,
+          command.pivotTableIds,
+        ) !== null;
       case "createChartSheetObject":
         return this.createChartObject(command.anchor) !== null;
       case "createChartFromSelection":
@@ -1559,6 +1662,7 @@ function isSheetObjectCommand(command: unknown): command is SpreadsheetSheetObje
     kind === "createPivotSlicer"
     || kind === "setPivotSlicerSelection"
     || kind === "clearPivotSlicerSelection"
+    || kind === "setPivotSlicerConnections"
     || kind === "createChartSheetObject"
     || kind === "createChartFromSelection"
     || kind === "updateChartSpec"
@@ -1610,6 +1714,14 @@ function stringArraysEqual(
   if (!left || !right) return left === right;
   return left.length === right.length
     && left.every((value, index) => value === right[index]);
+}
+
+function setsHaveSameStrings(
+  left: readonly string[],
+  right: readonly string[],
+): boolean {
+  return left.length === right.length
+    && left.every((value) => right.includes(value));
 }
 
 function boundsAreSingleCell(bounds: { topLeft: CellCoord; bottomRight: CellCoord }): boolean {

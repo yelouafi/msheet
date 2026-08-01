@@ -1723,13 +1723,21 @@ export class SpreadsheetEngine {
   ): SheetObject | null {
     const object = this.state.sheetObjects[objectId];
     if (!object || object.kind !== "slicer") return null;
-    const pivotTableId = object.slicer.pivotTableIds[0];
-    if (!pivotTableId || object.slicer.pivotTableIds.length !== 1) return null;
-    const pivotTable = this.state.pivotTables[pivotTableId];
-    if (!pivotTable || pivotTable.sourceId !== object.slicer.sourceId) return null;
+    const pivotTables = object.slicer.pivotTableIds.map(
+      (pivotTableId) => this.state.pivotTables[pivotTableId],
+    );
+    if (
+      pivotTables.length === 0
+      || pivotTables.some((pivotTable) => (
+        !pivotTable || pivotTable.sourceId !== object.slicer.sourceId
+      ))
+    ) {
+      return null;
+    }
+    const primaryPivotTable = pivotTables[0]!;
 
     const sourceMembers = this.getPivotSlicerFieldMembers(
-      pivotTable.id,
+      primaryPivotTable.id,
       object.slicer.fieldId,
     );
     if (!sourceMembers) return null;
@@ -1754,7 +1762,7 @@ export class SpreadsheetEngine {
       ? undefined
       : canonicalKeys;
     if (
-      pivotSlicerSelectionsEqual(
+      stringArraysEqual(
         object.slicer.selectedMemberKeys,
         normalizedKeys,
       )
@@ -1762,16 +1770,20 @@ export class SpreadsheetEngine {
       return cloneSheetObject(object);
     }
 
-    const nextDefinition = this.withPivotSlicerFilter(
-      pivotTable.definition,
-      object,
-      normalizedKeys,
-      sourceMembers.members,
+    const definitions = new Map(
+      pivotTables.map((pivotTable) => [
+        pivotTable!.id,
+        this.withPivotSlicerFilter(
+          pivotTable!.definition,
+          object,
+          normalizedKeys,
+          sourceMembers.members,
+        ),
+      ] as const),
     );
     let updated: SheetObject | null = null;
-    const refresh = this.pivotOrchestrator.updateDefinition(
-      pivotTable.id,
-      nextDefinition,
+    const refresh = this.pivotOrchestrator.updateDefinitionsAtomically(
+      definitions,
       (document) => {
         const current = document.sheetObjects[objectId];
         if (!current || current.kind !== "slicer") return;
@@ -1791,6 +1803,93 @@ export class SpreadsheetEngine {
     if (!refresh.ok) return null;
 
     return updated ? cloneSheetObject(updated) : null;
+  }
+
+  setPivotSlicerConnections(
+    objectId: string,
+    pivotTableIds: readonly string[],
+  ): SheetObject | null {
+    const object = this.state.sheetObjects[objectId];
+    if (!object || object.kind !== "slicer") return null;
+    const canonicalPivotTableIds = [...new Set(pivotTableIds)].sort((left, right) => (
+      left.localeCompare(right)
+    ));
+    if (canonicalPivotTableIds.length === 0) return null;
+
+    const nextPivotTables = canonicalPivotTableIds.map(
+      (pivotTableId) => this.state.pivotTables[pivotTableId],
+    );
+    if (nextPivotTables.some((pivotTable) => (
+      !pivotTable
+      || pivotTable.sourceId !== object.slicer.sourceId
+      || !this.getPivotSlicerFieldMembers(
+        pivotTable.id,
+        object.slicer.fieldId,
+      )
+    ))) {
+      return null;
+    }
+    if (stringArraysEqual(
+      [...object.slicer.pivotTableIds].sort((left, right) => left.localeCompare(right)),
+      canonicalPivotTableIds,
+    )) {
+      return cloneSheetObject(object);
+    }
+
+    const updateObject = (document: SpreadsheetDocumentState): void => {
+      const current = document.sheetObjects[objectId];
+      if (!current || current.kind !== "slicer") return;
+      current.slicer = {
+        ...current.slicer,
+        pivotTableIds: canonicalPivotTableIds,
+        ...(current.slicer.selectedMemberKeys
+          ? { selectedMemberKeys: [...current.slicer.selectedMemberKeys] }
+          : {}),
+      };
+    };
+    if (!object.slicer.selectedMemberKeys) {
+      this.updateDocument(updateObject, { recalc: false, reapplyFilters: false });
+      return this.getSheetObject(objectId) ?? null;
+    }
+
+    const nextConnectionIds = new Set(canonicalPivotTableIds);
+    const affectedPivotTableIds = new Set([
+      ...object.slicer.pivotTableIds,
+      ...canonicalPivotTableIds,
+    ]);
+    const definitions = new Map<string, PivotDefinition>();
+    for (const pivotTableId of [...affectedPivotTableIds].sort()) {
+      const pivotTable = this.state.pivotTables[pivotTableId];
+      if (!pivotTable) continue;
+      if (!nextConnectionIds.has(pivotTableId)) {
+        definitions.set(pivotTableId, {
+          ...pivotTable.definition,
+          filters: pivotTable.definition.filters.filter((filter) => (
+            filter.kind !== "slicerItems" || filter.slicerId !== object.id
+          )),
+        });
+        continue;
+      }
+      const sourceMembers = this.getPivotSlicerFieldMembers(
+        pivotTableId,
+        object.slicer.fieldId,
+      );
+      if (!sourceMembers) return null;
+      definitions.set(
+        pivotTableId,
+        this.withPivotSlicerFilter(
+          pivotTable.definition,
+          object,
+          object.slicer.selectedMemberKeys,
+          sourceMembers.members,
+        ),
+      );
+    }
+    const updated = this.pivotOrchestrator.updateDefinitionsAtomically(
+      definitions,
+      updateObject,
+    );
+    return updated.ok ? this.getSheetObject(objectId) ?? null : null;
   }
 
   createChartSheetObject(
@@ -1952,19 +2051,20 @@ export class SpreadsheetEngine {
     if (!object) return false;
 
     if (object.kind === "slicer" && object.slicer.selectedMemberKeys) {
-      if (object.slicer.pivotTableIds.length !== 1) return false;
+      const definitions = new Map<string, PivotDefinition>();
       for (const pivotTableId of object.slicer.pivotTableIds) {
         const pivotTable = this.state.pivotTables[pivotTableId];
         if (!pivotTable) continue;
-        const nextDefinition: PivotDefinition = {
+        definitions.set(pivotTable.id, {
           ...pivotTable.definition,
           filters: pivotTable.definition.filters.filter((filter) => (
             filter.kind !== "slicerItems" || filter.slicerId !== object.id
           )),
-        };
-        return this.pivotOrchestrator.updateDefinition(
-          pivotTable.id,
-          nextDefinition,
+        });
+      }
+      if (definitions.size > 0) {
+        return this.pivotOrchestrator.updateDefinitionsAtomically(
+          definitions,
           (document) => {
             delete document.sheetObjects[objectId];
           },
@@ -7681,7 +7781,7 @@ export class SpreadsheetEngine {
   }
 }
 
-function pivotSlicerSelectionsEqual(
+function stringArraysEqual(
   left: readonly string[] | undefined,
   right: readonly string[] | undefined,
 ): boolean {

@@ -154,6 +154,7 @@ export type {
   SpreadsheetChartEditorTableColumnOption,
   SpreadsheetChartEditorTableSourceOption,
   SpreadsheetPivotSlicerConnectionReadModel,
+  SpreadsheetPivotSlicerConnectionOptionReadModel,
   SpreadsheetPivotSlicerInsertFieldReadModel,
   SpreadsheetPivotSlicerInsertReadModel,
   SpreadsheetPivotSlicerMemberReadModel,

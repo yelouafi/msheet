@@ -53,6 +53,8 @@ function createFixture() {
     pivotTableId: created.pivotTable.id,
     regionFieldId: `${sourceId}:field:1`,
     session,
+    sheetId,
+    sourceId,
   };
 }
 
@@ -124,5 +126,129 @@ describe("Pivot slicer session", () => {
       isActive: true,
       selectedMemberKeys: ["string:4:West"],
     });
+  });
+
+  it("exposes compatible connection toggles and dispatches them with history", () => {
+    const {
+      engine,
+      pivotTableId,
+      regionFieldId,
+      session,
+      sheetId,
+      sourceId,
+    } = createFixture();
+    const second = engine.createPivotTable({
+      sourceId,
+      sheetId,
+      anchor: { row: 16, col: 0 },
+      definition: {
+        rowFieldIds: [`${sourceId}:field:2`],
+        columnFieldIds: [],
+        filters: [],
+        measures: [{
+          id: "second-sales-sum",
+          sourceFieldId: `${sourceId}:field:3`,
+          caption: "Sum of Sales",
+          summarizeBy: "sum",
+        }],
+      },
+    });
+    if (!second.ok) throw new Error("Expected second PivotTable creation.");
+    const otherSourceId = "session-incompatible-slicer-source";
+    engine.addPivotSource(createPivotRangeSource({
+      id: otherSourceId,
+      sheetId,
+      range: {
+        start: { row: 0, col: 0 },
+        end: { row: 3, col: 2 },
+      },
+    }));
+    const incompatible = engine.createPivotTable({
+      sourceId: otherSourceId,
+      sheetId,
+      anchor: { row: 22, col: 0 },
+      definition: {
+        rowFieldIds: [`${otherSourceId}:field:2`],
+        columnFieldIds: [],
+        filters: [],
+        measures: [{
+          id: "incompatible-sales-sum",
+          sourceFieldId: `${otherSourceId}:field:3`,
+          caption: "Sum of Sales",
+          summarizeBy: "sum",
+        }],
+      },
+    });
+    if (!incompatible.ok) throw new Error("Expected incompatible PivotTable creation.");
+    expect(session.sheetObjects.dispatchCommand({
+      kind: "createPivotSlicer",
+      pivotTableId,
+      fieldId: regionFieldId,
+    })).toBe(true);
+
+    let readModel = session.sheetObjects.getPivotSlicerReadModel();
+    expect(readModel?.connectionOptions).toEqual([
+      {
+        isCompatible: true,
+        isConnected: true,
+        pivotTableId,
+        pivotTableName: "PivotTable1",
+      },
+      {
+        isCompatible: true,
+        isConnected: false,
+        pivotTableId: second.pivotTable.id,
+        pivotTableName: "PivotTable2",
+        toggleCommand: {
+          kind: "setPivotSlicerConnections",
+          objectId: readModel?.objectId,
+          pivotTableIds: [pivotTableId, second.pivotTable.id],
+        },
+      },
+      {
+        isCompatible: false,
+        isConnected: false,
+        pivotTableId: incompatible.pivotTable.id,
+        pivotTableName: "PivotTable3",
+      },
+    ]);
+    const connectSecond = readModel?.connectionOptions.find(
+      (option) => option.pivotTableId === second.pivotTable.id,
+    )?.toggleCommand;
+    expect(session.sheetObjects.dispatchCommand(connectSecond)).toBe(true);
+
+    readModel = session.sheetObjects.getPivotSlicerReadModel();
+    expect(readModel?.connections).toEqual([
+      { pivotTableId, pivotTableName: "PivotTable1" },
+      { pivotTableId: second.pivotTable.id, pivotTableName: "PivotTable2" },
+    ]);
+    expect(session.sheetObjects.dispatchCommand({
+      ...readModel!.applyCommand,
+      selectedMemberKeys: ["string:4:West"],
+    })).toBe(true);
+    expect(engine.getPivotTable(pivotTableId)?.definition.filters)
+      .toEqual([expect.objectContaining({ kind: "slicerItems", items: ["West"] })]);
+    expect(engine.getPivotTable(second.pivotTable.id)?.definition.filters)
+      .toEqual([expect.objectContaining({ kind: "slicerItems", items: ["West"] })]);
+
+    readModel = session.sheetObjects.getPivotSlicerReadModel();
+    const disconnectFirst = readModel?.connectionOptions.find(
+      (option) => option.pivotTableId === pivotTableId,
+    )?.toggleCommand;
+    expect(session.sheetObjects.dispatchCommand(disconnectFirst)).toBe(true);
+    expect(engine.getPivotTable(pivotTableId)?.definition.filters).toEqual([]);
+    expect(session.sheetObjects.getPivotSlicerReadModel()?.connections).toEqual([
+      { pivotTableId: second.pivotTable.id, pivotTableName: "PivotTable2" },
+    ]);
+
+    session.undo();
+    expect(session.sheetObjects.getPivotSlicerReadModel()?.connections).toHaveLength(2);
+    expect(engine.getPivotTable(pivotTableId)?.definition.filters)
+      .toEqual([expect.objectContaining({ kind: "slicerItems", items: ["West"] })]);
+
+    session.redo();
+    expect(session.sheetObjects.getPivotSlicerReadModel()?.connections).toEqual([
+      { pivotTableId: second.pivotTable.id, pivotTableName: "PivotTable2" },
+    ]);
   });
 });
