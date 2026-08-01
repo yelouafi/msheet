@@ -1,6 +1,6 @@
 # PivotTables Roadmap
 
-Updated: 2026-07-31
+Updated: 2026-08-01
 
 Status: Proposed
 
@@ -1083,9 +1083,20 @@ Exit criteria:
 
 ## Milestone 6: Shared Sources and Interactive Controls
 
-Status: Not started
+Status: In progress
 
 Add reusable source/cache state and sheet-level controls.
+
+Implemented in Slice 6A on 2026-08-01:
+
+- Added a workbook-owned runtime Pivot cache keyed by stable `PivotSourceId`, with one cloned resolved schema, record set, source-row mapping, and lineage snapshot for each published source revision.
+- Kept the durable PivotSource responsible for source identity, binding, revision, and refresh policy while retaining field layout, filters, measures, date/numeric/manual grouping, sort, expansion, presentation, and style on each independent PivotTable definition.
+- Made report creation and definition changes reuse the published source cache, so edits to live manual-refresh source cells do not leak into a report through an unrelated field, filter, grouping, or layout command.
+- Changed explicit synchronous and Worker-backed Refresh on one PivotTable into a refresh of its shared source: the source resolves once, every connected PivotTable computes and preflights, and the source revision plus all report results publish in one workbook transaction.
+- Preserved every connected report and the prior cache when any shared-source computation, dependency, or placement preflight fails; concurrent refreshes of the same source cannot publish mixed revisions.
+- Changed automatic-refresh dirtiness comparison from duplicated per-report snapshots to the source-keyed cache snapshot while retaining per-report published lineage for Show Details.
+- Locked grouping as report-owned for this milestone. Future slicers may connect through an ungrouped source field across all reports; a grouped-field connection must require the same canonical grouping signature on every target report.
+- Added workbook, refresh-planner, asynchronous computation, and session regression coverage for single-resolution cache reuse, manual-refresh isolation, source-wide explicit refresh, atomic failure, concurrent refresh publication, and stale report-command rejection.
 
 Deliverables:
 

@@ -33,7 +33,6 @@ export interface PivotRefreshSourcePlan {
   nextSources: Map<PivotSourceId, PivotSource>;
   pivotTables: SpreadsheetPivotTable[];
   resolvedSources: Map<PivotSourceId, ResolvedPivotSource>;
-  sourceSnapshots: Map<PivotSourceId, PivotTableSourceSnapshot>;
 }
 
 export type PivotRefreshSourcePlanResult =
@@ -48,7 +47,7 @@ export type PivotRefreshSourcePlanResult =
 interface PivotRefreshPlannerContext {
   document: SpreadsheetDocumentState;
   resultStates: ReadonlyMap<string, PivotTableResultState>;
-  sourceSnapshots: ReadonlyMap<string, PivotTableSourceSnapshot>;
+  sourceCacheSnapshots: ReadonlyMap<PivotSourceId, PivotTableSourceSnapshot>;
   resolveSource(source: PivotSource): ResolvedPivotSource;
 }
 
@@ -82,16 +81,18 @@ export function getAutomaticPivotRefreshSourceIds(
       const currentSnapshot = createPivotTableSourceSnapshot(
         context.resolveSource(source),
       );
-      if (dependentPivotTables.some((pivotTable) => {
-        const previousSnapshot = context.sourceSnapshots.get(pivotTable.id);
-        const resultState = context.resultStates.get(pivotTable.id);
-        return !previousSnapshot
-          || resultState?.sourceRevision !== source.revision
-          || !haveSamePivotTableSourceSnapshot(
-            currentSnapshot,
-            previousSnapshot,
-          );
-      })) {
+      const previousSnapshot = context.sourceCacheSnapshots.get(source.id);
+      if (
+        !previousSnapshot
+        || dependentPivotTables.some((pivotTable) => {
+          const resultState = context.resultStates.get(pivotTable.id);
+          return resultState?.sourceRevision !== source.revision;
+        })
+        || !haveSamePivotTableSourceSnapshot(
+          currentSnapshot,
+          previousSnapshot,
+        )
+      ) {
         sourceIds.add(source.id);
       }
     } catch {
@@ -149,16 +150,16 @@ export function preparePivotRefreshSourcePlan(
 
     if (skipUnchangedSources) {
       const currentSnapshot = createPivotTableSourceSnapshot(resolvedSource);
-      const changed = dependentPivotTables.some((pivotTable) => {
-        const previousSnapshot = context.sourceSnapshots.get(pivotTable.id);
-        const resultState = context.resultStates.get(pivotTable.id);
-        return !previousSnapshot
-          || resultState?.sourceRevision !== source.revision
-          || !haveSamePivotTableSourceSnapshot(
-            currentSnapshot,
-            previousSnapshot,
-          );
-      });
+      const previousSnapshot = context.sourceCacheSnapshots.get(sourceId);
+      const changed = !previousSnapshot
+        || dependentPivotTables.some((pivotTable) => {
+          const resultState = context.resultStates.get(pivotTable.id);
+          return resultState?.sourceRevision !== source.revision;
+        })
+        || !haveSamePivotTableSourceSnapshot(
+          currentSnapshot,
+          previousSnapshot,
+        );
       if (!changed) continue;
     }
 
@@ -169,19 +170,12 @@ export function preparePivotRefreshSourcePlan(
   const pivotTables = allPivotTables
     .filter((pivotTable) => nextSources.has(pivotTable.sourceId))
     .map(cloneSpreadsheetPivotTable);
-  const sourceSnapshots = new Map(
-    [...resolvedSources].map(([sourceId, resolvedSource]) => [
-      sourceId,
-      createPivotTableSourceSnapshot(resolvedSource),
-    ]),
-  );
   return {
     ok: true,
     plan: {
       nextSources,
       pivotTables,
       resolvedSources,
-      sourceSnapshots,
     },
   };
 }

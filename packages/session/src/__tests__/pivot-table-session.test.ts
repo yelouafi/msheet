@@ -2593,7 +2593,8 @@ describe("PivotTableSessionFacet", () => {
     const commandResult =
       session.pivotTables.dispatchFieldCommandAsync(removeSales);
     const execution = deferred.executions[0]!;
-    engine.setCellInput(sourceSheetId, 1, 2, "25");
+    expect(engine.renamePivotTable(created.pivotTable.id, "Externally Renamed"))
+      .toBe(true);
     execution.resolve(computePivotOutput(execution.input));
 
     await expect(commandResult).resolves.toMatchObject({
@@ -2604,6 +2605,8 @@ describe("PivotTableSessionFacet", () => {
     expect(
       engine.getPivotTable(created.pivotTable.id)?.definition.measures,
     ).toHaveLength(2);
+    expect(engine.getPivotTable(created.pivotTable.id)?.name)
+      .toBe("Externally Renamed");
   });
 
   it("serializes rapid field commands and rebases each on the prior commit", async () => {
@@ -2805,6 +2808,35 @@ describe("PivotTableSessionFacet", () => {
     expect(
       engine.getPivotTable(pivotTableId)?.definition.collapsedRowMemberIds,
     ).toEqual([]);
+  });
+
+  it("refreshes every duplicated report through one shared-source command", () => {
+    const created = session.pivotTables.createFromSelection();
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+    const destinationSheetId = created.pivotTable.sheetId;
+    const firstModel = session.pivotTables.getFieldListReadModel()!;
+    expect(session.pivotTables.dispatchCommand(firstModel.duplicateCommand))
+      .toMatchObject({ ok: true, changed: true, pivotTableId: "pivot-table-2" });
+
+    engine.setCellInput(sourceSheetId, 1, 2, "25");
+    expect(cellValue(engine, destinationSheetId, 1, 2)).toBe(20);
+    expect(cellValue(engine, destinationSheetId, 6, 2)).toBe(20);
+    const historyLength = session.getState().undoStack.length;
+    const duplicateModel = session.pivotTables.getFieldListReadModel()!;
+
+    expect(session.pivotTables.dispatchCommand(duplicateModel.refreshCommand))
+      .toEqual({
+        ok: true,
+        changed: true,
+        pivotTableId: "pivot-table-2",
+      });
+    expect(cellValue(engine, destinationSheetId, 1, 2)).toBe(25);
+    expect(cellValue(engine, destinationSheetId, 6, 2)).toBe(25);
+    expect(engine.getPivotTable(created.pivotTable.id)?.resultRevision).toBe(2);
+    expect(engine.getPivotTable("pivot-table-2")?.resultRevision).toBe(2);
+    expect(engine.getPivotSource(created.source.id)?.revision).toBe(2);
+    expect(session.getState().undoStack).toHaveLength(historyLength);
   });
 
   it("retains the previous report when a contextual refresh fails", () => {

@@ -49,12 +49,14 @@ export function computePivotArtifacts(
   definition: PivotDefinition,
   destination: PivotTableDestination,
   options: PivotArtifactBuilderOptions,
+  sourceSnapshot = createPivotTableSourceSnapshot(resolvedSource),
 ): ComputedPivotArtifacts {
   const prepared = preparePivotArtifactComputation(
     resolvedSource,
     definition,
     destination,
     options,
+    sourceSnapshot,
   );
   return completePivotArtifactComputation(
     prepared,

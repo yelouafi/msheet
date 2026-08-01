@@ -717,7 +717,7 @@ describe("asynchronous PivotTable computation", () => {
     ).toBe("tabular");
   });
 
-  it("allows independent pivots sharing a source to refresh concurrently", async () => {
+  it("publishes only one of two concurrent refreshes for the same shared source", async () => {
     const deferred = createDeferredExecutor();
     const fixture = createPivotFixture(deferred.executor);
     const first = fixture.engine.getPivotTable(fixture.pivotTableId)!;
@@ -735,26 +735,38 @@ describe("asynchronous PivotTable computation", () => {
     const secondTask = fixture.engine.refreshPivotTableAsync(
       secondCreated.pivotTable.id,
     );
-    expect(deferred.executions).toHaveLength(2);
+    expect(deferred.executions).toHaveLength(4);
 
     deferred.executions[0]!.resolve(
       computePivotOutput(deferred.executions[0]!.input),
     );
-    await expect(firstTask.result).resolves.toMatchObject({ ok: true });
     deferred.executions[1]!.resolve(
       computePivotOutput(deferred.executions[1]!.input),
     );
-    await expect(secondTask.result).resolves.toMatchObject({ ok: true });
-    expect(fixture.engine.getPivotSource(first.sourceId)?.revision).toBe(3);
+    await expect(firstTask.result).resolves.toMatchObject({ ok: true });
+
+    deferred.executions[2]!.resolve(
+      computePivotOutput(deferred.executions[2]!.input),
+    );
+    deferred.executions[3]!.resolve(
+      computePivotOutput(deferred.executions[3]!.input),
+    );
+    await expect(secondTask.result).resolves.toMatchObject({
+      ok: false,
+      error: { code: "staleComputation" },
+    });
+    expect(fixture.engine.getPivotSource(first.sourceId)?.revision).toBe(2);
+    expect(fixture.engine.getPivotTable(first.id)?.resultRevision).toBe(2);
+    expect(fixture.engine.getPivotTable(secondCreated.pivotTable.id)?.resultRevision)
+      .toBe(2);
   });
 
-  it("rejects stale worker results without changing the retained report", async () => {
+  it("keeps definition computations on the published cache while live cells change", async () => {
     const deferred = createDeferredExecutor();
     const fixture = createPivotFixture(deferred.executor);
     const before = fixture.engine.getPivotTable(fixture.pivotTableId)!;
-    const previousResult = fixture.engine.getPivotTableResultState(
-      fixture.pivotTableId,
-    );
+    const sourceRevision = fixture.engine
+      .getPivotTableResultState(fixture.pivotTableId)?.sourceRevision;
     const task = fixture.engine.updatePivotTableDefinitionAsync(
       fixture.pivotTableId,
       {
@@ -769,12 +781,15 @@ describe("asynchronous PivotTable computation", () => {
     const result = await task.result;
 
     expect(result).toMatchObject({
-      ok: false,
-      error: { code: "staleComputation" },
+      ok: true,
+      pivotTable: {
+        resultRevision: before.resultRevision + 1,
+        definition: { grandTotalMode: "off" },
+      },
+      resultState: { sourceRevision },
     });
-    expect(fixture.engine.getPivotTable(fixture.pivotTableId)).toEqual(before);
-    expect(fixture.engine.getPivotTableResultState(fixture.pivotTableId))
-      .toEqual(previousResult);
+    expect(grandTotal(fixture.engine.getPivotTableResultState(fixture.pivotTableId)))
+      .toBe(50);
   });
 
   it("rejects a result computed under a stale workbook locale", async () => {

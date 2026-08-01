@@ -109,10 +109,8 @@ describe("Pivot refresh planner", () => {
   it("skips unchanged snapshots and plans changed sources atomically", () => {
     const document = documentState();
     const current = resolvedSource(document);
-    const sourceSnapshots = new Map([
-      ["first", createPivotTableSourceSnapshot(current)],
-      ["second", createPivotTableSourceSnapshot(current)],
-      ["last", createPivotTableSourceSnapshot(current)],
+    const sourceCacheSnapshots = new Map([
+      ["source-1", createPivotTableSourceSnapshot(current)],
     ]);
     const resultStates = new Map<string, PivotTableResultState>(
       Object.values(document.pivotTables).map((table) => [table.id, {
@@ -129,7 +127,7 @@ describe("Pivot refresh planner", () => {
     const unchanged = preparePivotRefreshSourcePlan({
       document,
       resultStates,
-      sourceSnapshots,
+      sourceCacheSnapshots,
       resolveSource: (source) => ({ ...current, source }),
     }, new Set(["source-1"]), true);
     expect(unchanged.ok && unchanged.plan.nextSources.size).toBe(0);
@@ -137,7 +135,7 @@ describe("Pivot refresh planner", () => {
     const changed = preparePivotRefreshSourcePlan({
       document,
       resultStates,
-      sourceSnapshots,
+      sourceCacheSnapshots,
       resolveSource: (source) => ({
         ...resolvedSource(document, "South"),
         source,

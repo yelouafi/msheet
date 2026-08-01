@@ -310,11 +310,22 @@ describe("durable PivotTable lifecycle", () => {
     if (!updatedDuplicate.ok) {
       throw new Error("Expected duplicated PivotTable update to succeed");
     }
-    expect(grandTotal(updatedDuplicate.resultState)).toBe(35);
+    expect(grandTotal(updatedDuplicate.resultState)).toBe(30);
     expect(engine.getPivotTable(created.pivotTable.id)?.definition.filters)
       .toHaveLength(1);
     expect(grandTotal(engine.getPivotTableResultState(created.pivotTable.id)))
       .toBe(10);
+
+    const refreshed = engine.refreshPivotTable(duplicated.pivotTable.id);
+    expect(refreshed).toMatchObject({
+      ok: true,
+      pivotTable: { id: duplicated.pivotTable.id, resultRevision: 3 },
+      resultState: { sourceRevision: 2 },
+    });
+    expect(grandTotal(engine.getPivotTableResultState(created.pivotTable.id)))
+      .toBe(15);
+    expect(grandTotal(engine.getPivotTableResultState(duplicated.pivotTable.id)))
+      .toBe(35);
 
     expect(engine.removePivotTable(created.pivotTable.id)).toBe(true);
     expect(engine.removePivotSource(sourceId)).toBe(false);
@@ -399,7 +410,52 @@ describe("durable PivotTable lifecycle", () => {
     expect(grandTotal(engine.getPivotTableResultState(first.pivotTable.id))).toBe(42);
   });
 
-  it("keeps every previous report when a refresh-all batch cannot be placed", () => {
+  it("resolves one runtime cache per shared source revision", () => {
+    const engine = createWorkbook();
+    const sheetId = firstSheetId(engine);
+    setSalesSource(engine, sheetId);
+    addSalesSource(engine, sheetId);
+    const resolveSource = vi.spyOn(engine, "resolvePivotSource");
+
+    const first = engine.createPivotTable({
+      name: "Cached Sum",
+      sourceId,
+      ...destination(sheetId),
+      definition: salesDefinition(),
+    });
+    if (!first.ok) throw new Error("Expected first PivotTable creation to succeed");
+    expect(resolveSource).toHaveBeenCalledTimes(1);
+
+    engine.setCellInput(sheetId, 1, 1, "15");
+    const second = engine.createPivotTable({
+      name: "Cached Count",
+      sourceId,
+      ...destination(sheetId, 10),
+      definition: salesDefinition(),
+    });
+    if (!second.ok) throw new Error("Expected second PivotTable creation to succeed");
+    expect(resolveSource).toHaveBeenCalledTimes(1);
+    expect(grandTotal(second.resultState)).toBe(30);
+
+    const updated = engine.updatePivotTableDefinition(
+      second.pivotTable.id,
+      salesDefinition("count"),
+    );
+    if (!updated.ok) throw new Error("Expected cached definition update to succeed");
+    expect(resolveSource).toHaveBeenCalledTimes(1);
+    expect(grandTotal(updated.resultState)).toBe(2);
+
+    expect(engine.refreshPivotTable(first.pivotTable.id)).toMatchObject({
+      ok: true,
+      pivotTable: { id: first.pivotTable.id, resultRevision: 2 },
+    });
+    expect(resolveSource).toHaveBeenCalledTimes(2);
+    expect(grandTotal(engine.getPivotTableResultState(first.pivotTable.id))).toBe(35);
+    expect(grandTotal(engine.getPivotTableResultState(second.pivotTable.id))).toBe(2);
+    expect(engine.getPivotTable(second.pivotTable.id)?.resultRevision).toBe(3);
+  });
+
+  it("keeps every shared-source report when one explicit refresh cannot be placed", () => {
     const engine = createWorkbook();
     const sheetId = firstSheetId(engine);
     setSalesSource(engine, sheetId);
@@ -432,7 +488,7 @@ describe("durable PivotTable lifecycle", () => {
     engine.setCellInput(sheetId, 3, 0, "East");
     engine.setCellInput(sheetId, 3, 1, "50");
 
-    expect(engine.refreshAllPivotTables()).toMatchObject({
+    expect(engine.refreshPivotTable(second.pivotTable.id)).toMatchObject({
       ok: false,
       error: {
         code: "collision",
@@ -1225,7 +1281,7 @@ describe("durable PivotTable lifecycle", () => {
     expect(grandTotal(engine.getPivotTableResultState(countPivot.pivotTable.id))).toBe(3);
   });
 
-  it("keeps source revision on the shared source and exposes stale dependent results", () => {
+  it("keeps definition changes report-owned and refreshes a shared source atomically", () => {
     const engine = createWorkbook();
     const sheetId = firstSheetId(engine);
     setSalesSource(engine, sheetId);
@@ -1270,9 +1326,11 @@ describe("durable PivotTable lifecycle", () => {
       resultRevision: 3,
     });
     expect(engine.getPivotTableResultState(second.pivotTable.id)).toMatchObject({
-      sourceRevision: 1,
-      resultRevision: 1,
+      sourceRevision: 2,
+      resultRevision: 2,
     });
+    expect(grandTotal(engine.getPivotTableResultState(first.pivotTable.id))).toBe(2);
+    expect(grandTotal(engine.getPivotTableResultState(second.pivotTable.id))).toBe(35);
   });
 
   it("rejects formula-to-PivotTable dependency cycles without advancing revisions", () => {

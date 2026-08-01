@@ -52,6 +52,11 @@ import {
   type PreparedPivotArtifactComputation,
 } from "./artifact-builder";
 import {
+  createPivotSourceCacheState,
+  isPivotSourceCacheCurrent,
+  type PivotSourceCacheState,
+} from "./cache";
+import {
   createPivotConditionalFormatRanges,
   createPivotConditionalFormatScope,
   duplicatePivotConditionalFormatRules,
@@ -135,6 +140,7 @@ interface PreparedPivotRefreshBatch {
   documentRevision: number;
   locale: string | undefined;
   nextSources: Map<PivotSourceId, PivotSource>;
+  sourceCaches: Map<PivotSourceId, PivotSourceCacheState>;
   pivotTables: SpreadsheetPivotTable[];
   computations: PreparedPivotRefreshComputation[];
   resolvedSources: Map<PivotSourceId, ResolvedPivotSource>;
@@ -156,6 +162,8 @@ interface ScheduledAutomaticPivotRefresh {
 export class PivotTableOrchestrator {
   private counter = 0;
   private resultStates = new Map<PivotTableId, PivotTableResultState>();
+  private sourceCaches = new Map<PivotSourceId, PivotSourceCacheState>();
+  /** Published per-report lineage retained for Show Details. */
   private sourceSnapshots = new Map<PivotTableId, PivotTableSourceSnapshot>();
   private automaticRefresh: ScheduledAutomaticPivotRefresh | null = null;
 
@@ -250,6 +258,8 @@ export class PivotTableOrchestrator {
       );
       return { ok: false, error: refreshError };
     }
+    const nextCache = createPivotSourceCacheState(resolvedSource);
+    resolvedSource = nextCache.resolvedSource;
 
     const nextArtifacts = new Map<PivotTableId, ComputedPivotArtifacts>();
     const affectedPivotTableIds = new Set(
@@ -268,6 +278,7 @@ export class PivotTableOrchestrator {
             sheetId: pivotTable.sheetId,
             anchor: pivotTable.anchor,
           },
+          nextCache.sourceSnapshot,
         );
         const dependencyError = this.preflightDependencyCycle(
           resolvedSource,
@@ -316,6 +327,7 @@ export class PivotTableOrchestrator {
     const refreshedPivotTables: SpreadsheetPivotTable[] = [];
     this.host.updateDocument((document) => {
       document.pivotSources[source.id] = clonePivotSource(nextSource);
+      this.sourceCaches.set(source.id, nextCache);
       for (const pivotTable of affectedPivotTables) {
         const nextPivotTable: SpreadsheetPivotTable = {
           ...pivotTable,
@@ -408,7 +420,7 @@ export class PivotTableOrchestrator {
     return this.refreshSources(getAutomaticPivotRefreshSourceIds({
       document: this.document,
       resultStates: this.resultStates,
-      sourceSnapshots: this.sourceSnapshots,
+      sourceCacheSnapshots: this.getSourceCacheSnapshots(),
       resolveSource: (source) => this.resolveSource(source),
     }));
   }
@@ -632,7 +644,7 @@ export class PivotTableOrchestrator {
     const planned = preparePivotRefreshSourcePlan({
       document: this.document,
       resultStates: this.resultStates,
-      sourceSnapshots: this.sourceSnapshots,
+      sourceCacheSnapshots: this.getSourceCacheSnapshots(),
       resolveSource: (source) => this.resolveSource(source),
     }, sourceIds, skipUnchangedSources);
     if (!planned.ok) {
@@ -646,10 +658,16 @@ export class PivotTableOrchestrator {
       nextSources,
       pivotTables,
       resolvedSources,
-      sourceSnapshots,
     } = planned.plan;
+    const sourceCaches = new Map(
+      [...resolvedSources].map(([sourceId, resolvedSource]) => [
+        sourceId,
+        createPivotSourceCacheState(resolvedSource),
+      ]),
+    );
     const computations = pivotTables.map((pivotTable) => {
-      const resolvedSource = resolvedSources.get(pivotTable.sourceId)!;
+      const cache = sourceCaches.get(pivotTable.sourceId)!;
+      const resolvedSource = cache.resolvedSource;
       return {
         pivotTable: cloneSpreadsheetPivotTable(pivotTable),
         resolvedSource,
@@ -660,7 +678,7 @@ export class PivotTableOrchestrator {
             sheetId: pivotTable.sheetId,
             anchor: pivotTable.anchor,
           },
-          sourceSnapshots.get(pivotTable.sourceId),
+          cache.sourceSnapshot,
         ),
       };
     });
@@ -669,9 +687,15 @@ export class PivotTableOrchestrator {
         documentRevision: this.host.getDocumentRevision(),
         locale: this.host.getLocale(),
         nextSources,
+        sourceCaches,
         pivotTables,
         computations,
-        resolvedSources,
+        resolvedSources: new Map(
+          [...sourceCaches].map(([sourceId, cache]) => [
+            sourceId,
+            cache.resolvedSource,
+          ]),
+        ),
       },
     };
   }
@@ -764,6 +788,8 @@ export class PivotTableOrchestrator {
     this.host.updateDocument((document) => {
       for (const source of batch.nextSources.values()) {
         document.pivotSources[source.id] = clonePivotSource(source);
+        const cache = batch.sourceCaches.get(source.id);
+        if (cache) this.sourceCaches.set(source.id, cache);
       }
       for (const pivotTable of batch.pivotTables) {
         const artifacts = nextArtifacts.get(pivotTable.id);
@@ -855,6 +881,52 @@ export class PivotTableOrchestrator {
     };
   }
 
+  private createPivotRefreshResultFromBatch(
+    requestedPivotTable: SpreadsheetPivotTable,
+    result: PivotTableRefreshAllResult,
+  ): PivotTableRefreshResult {
+    if (result.ok) {
+      const pivotTable = result.pivotTables.find(
+        (candidate) => candidate.id === requestedPivotTable.id,
+      );
+      const resultState = this.resultStates.get(requestedPivotTable.id);
+      if (pivotTable && resultState) {
+        return {
+          ok: true,
+          pivotTable: cloneSpreadsheetPivotTable(pivotTable),
+          resultState: clonePivotTableResultState(resultState),
+        };
+      }
+      return this.createUncommittedRefreshFailure(requestedPivotTable, {
+        code: "staleComputation",
+        message: "The shared PivotSource refresh completed without the requested PivotTable.",
+        pivotTableId: requestedPivotTable.id,
+        sourceId: requestedPivotTable.sourceId,
+      });
+    }
+
+    const currentPivotTable = this.resolve(requestedPivotTable.id)
+      ?? requestedPivotTable;
+    const previousResultState = this.resultStates.get(requestedPivotTable.id);
+    return {
+      ok: false,
+      error: {
+        ...result.error,
+        ...(result.error.blockingRegion
+          ? {
+              blockingRegion: clonePivotBlockingRegion(
+                result.error.blockingRegion,
+              ),
+            }
+          : {}),
+      },
+      pivotTable: cloneSpreadsheetPivotTable(currentPivotTable),
+      ...(previousResultState
+        ? { previousResultState: clonePivotTableResultState(previousResultState) }
+        : {}),
+    };
+  }
+
   private createCompletedRefreshAllTask(
     result: PivotTableRefreshAllResult,
   ): PivotTableRefreshAllTask {
@@ -874,6 +946,7 @@ export class PivotTableOrchestrator {
       (pivotTable) => sourceIds.has(pivotTable.sourceId),
     );
     const nextSources = new Map<PivotSourceId, PivotSource>();
+    const nextCaches = new Map<PivotSourceId, PivotSourceCacheState>();
     const resolvedSources = new Map<PivotSourceId, ResolvedPivotSource>();
     for (const sourceId of [...sourceIds].sort()) {
       const source = this.document.pivotSources[sourceId];
@@ -883,7 +956,11 @@ export class PivotTableOrchestrator {
         revision: source.revision + 1,
       };
       try {
-        resolvedSources.set(sourceId, this.resolveSource(nextSource));
+        const cache = createPivotSourceCacheState(
+          this.resolveSource(nextSource),
+        );
+        nextCaches.set(sourceId, cache);
+        resolvedSources.set(sourceId, cache.resolvedSource);
         nextSources.set(sourceId, nextSource);
       } catch (error) {
         const refreshError = this.createRefreshError(error, { sourceId });
@@ -909,6 +986,7 @@ export class PivotTableOrchestrator {
             sheetId: pivotTable.sheetId,
             anchor: pivotTable.anchor,
           },
+          nextCaches.get(pivotTable.sourceId)?.sourceSnapshot,
         ));
       } catch (error) {
         const refreshError = this.createRefreshError(error, {
@@ -967,6 +1045,8 @@ export class PivotTableOrchestrator {
     this.host.updateDocument((document) => {
       for (const source of nextSources.values()) {
         document.pivotSources[source.id] = clonePivotSource(source);
+        const cache = nextCaches.get(source.id);
+        if (cache) this.sourceCaches.set(source.id, cache);
       }
       for (const pivotTable of pivotTables) {
         const artifacts = nextArtifacts.get(pivotTable.id);
@@ -1028,6 +1108,7 @@ export class PivotTableOrchestrator {
 
     this.host.updateDocument((document) => {
       delete document.pivotSources[sourceId];
+      this.sourceCaches.delete(sourceId);
     }, { recalc: false, reapplyFilters: false });
     return true;
   }
@@ -1051,12 +1132,14 @@ export class PivotTableOrchestrator {
 
     const definition = clonePivotDefinition(input.definition);
     let artifacts: ComputedPivotArtifacts;
+    let sourceCache: PivotSourceCacheState;
     try {
-      const resolvedSource = this.resolveSource(source);
+      sourceCache = this.resolveSourceCache(source);
+      const resolvedSource = sourceCache.resolvedSource;
       artifacts = this.computeArtifacts(resolvedSource, definition, {
         sheetId: input.sheetId,
         anchor: input.anchor,
-      });
+      }, sourceCache.sourceSnapshot);
       const dependencyError = this.preflightDependencyCycle(
         resolvedSource,
         [artifacts.region],
@@ -1103,6 +1186,7 @@ export class PivotTableOrchestrator {
     };
     this.updatePivotTableTopology((document) => {
       document.pivotTables[pivotTable.id] = cloneSpreadsheetPivotTable(pivotTable);
+      this.sourceCaches.set(source.id, sourceCache);
       this.resultStates.set(pivotTable.id, resultState);
       this.sourceSnapshots.set(pivotTable.id, artifacts.sourceSnapshot);
       this.synchronizePivotTableDependents(
@@ -1201,55 +1285,10 @@ export class PivotTableOrchestrator {
         sourceId: pivotTable.sourceId,
       });
     }
-
-    try {
-      const resolvedSource = this.resolveSource(source);
-      const artifacts = this.computeArtifacts(
-        resolvedSource,
-        pivotTable.definition,
-        {
-          sheetId: pivotTable.sheetId,
-          anchor: pivotTable.anchor,
-        },
-      );
-      const dependencyError = this.preflightDependencyCycle(
-        resolvedSource,
-        [
-          artifacts.region,
-          this.resultStates.get(pivotTable.id)?.region ?? null,
-        ],
-        {
-          pivotTableId: pivotTable.id,
-          sourceId: pivotTable.sourceId,
-        },
-      );
-      if (dependencyError) {
-        return this.failRefresh(pivotTable, dependencyError);
-      }
-      const placementError = this.preflightPlacement(
-        pivotTable.id,
-        pivotTable.sourceId,
-        artifacts.region,
-        { excludePivotTableIds: new Set([pivotTable.id]) },
-      );
-      if (placementError) {
-        return this.failRefresh(pivotTable, placementError);
-      }
-      return this.commitResult(
-        pivotTable,
-        pivotTable.definition,
-        artifacts,
-        true,
-      );
-    } catch (error) {
-      return this.failRefresh(
-        pivotTable,
-        this.createRefreshError(error, {
-          pivotTableId: pivotTable.id,
-          sourceId: pivotTable.sourceId,
-        }),
-      );
-    }
+    return this.createPivotRefreshResultFromBatch(
+      pivotTable,
+      this.refreshSources(new Set([source.id])),
+    );
   }
 
   refreshAsync(
@@ -1267,13 +1306,30 @@ export class PivotTableOrchestrator {
       });
     }
     this.cancelAutomaticRefreshTask();
-    const task = this.beginExistingPivotComputation(
-      pivotTable,
-      pivotTable.definition,
-      true,
+    const source = this.document.pivotSources[pivotTable.sourceId];
+    if (!source) {
+      return this.createCompletedRefreshTask(this.failRefresh(pivotTable, {
+        code: "missingSource",
+        message: `Pivot source "${pivotTable.sourceId}" does not exist.`,
+        pivotTableId: pivotTable.id,
+        sourceId: pivotTable.sourceId,
+      }));
+    }
+    const batchTask = this.beginRefreshSourcesComputation(
+      new Set([source.id]),
+      false,
       executor,
     );
-    this.host.registerComputationTask([pivotTable.id], task);
+    const task: PivotTableRefreshTask = {
+      cancel: () => batchTask.cancel(),
+      result: batchTask.result.then((result) => (
+        this.createPivotRefreshResultFromBatch(pivotTable, result)
+      )),
+    };
+    this.host.registerComputationTask(
+      this.getPivotTableIdsForSourceIds(new Set([source.id])),
+      task,
+    );
     return task;
   }
 
@@ -1304,7 +1360,8 @@ export class PivotTableOrchestrator {
 
     const nextDefinition = clonePivotDefinition(definition);
     try {
-      const resolvedSource = this.resolveSource(source);
+      const sourceCache = this.resolveSourceCache(source);
+      const resolvedSource = sourceCache.resolvedSource;
       const artifacts = this.computeArtifacts(
         resolvedSource,
         nextDefinition,
@@ -1312,6 +1369,7 @@ export class PivotTableOrchestrator {
           sheetId: pivotTable.sheetId,
           anchor: pivotTable.anchor,
         },
+        sourceCache.sourceSnapshot,
       );
       const dependencyError = this.preflightDependencyCycle(
         resolvedSource,
@@ -1340,7 +1398,7 @@ export class PivotTableOrchestrator {
         pivotTable,
         nextDefinition,
         artifacts,
-        false,
+        sourceCache,
       );
     } catch (error) {
       return this.failRefresh(
@@ -1372,7 +1430,6 @@ export class PivotTableOrchestrator {
     const task = this.beginExistingPivotComputation(
       pivotTable,
       clonePivotDefinition(definition),
-      false,
       executor,
     );
     this.host.registerComputationTask([pivotTable.id], task);
@@ -1409,9 +1466,11 @@ export class PivotTableOrchestrator {
       previousResultState.layout,
     );
     const source = this.document.pivotSources[pivotTable.sourceId];
+    let sourceCache: PivotSourceCacheState | undefined;
     if (source) {
       try {
-        const resolvedSource = this.resolveSource(source);
+        sourceCache = this.resolveSourceCache(source);
+        const resolvedSource = sourceCache.resolvedSource;
         const dependencyError = this.preflightDependencyCycle(
           resolvedSource,
           [region],
@@ -1468,6 +1527,7 @@ export class PivotTableOrchestrator {
 
     this.updatePivotTableTopology((document) => {
       document.pivotTables[pivotTable.id] = cloneSpreadsheetPivotTable(nextPivotTable);
+      if (sourceCache) this.sourceCaches.set(pivotTable.sourceId, sourceCache);
       this.resultStates.set(pivotTable.id, nextResultState);
       this.synchronizePivotTableDependents(
         document,
@@ -1520,10 +1580,12 @@ export class PivotTableOrchestrator {
       previousResultState.layout,
     );
     const source = this.document.pivotSources[pivotTable.sourceId];
+    let sourceCache: PivotSourceCacheState | undefined;
     if (source) {
       try {
+        sourceCache = this.resolveSourceCache(source);
         const dependencyError = this.preflightDependencyCycle(
-          this.resolveSource(source),
+          sourceCache.resolvedSource,
           [region],
           {
             pivotTableId: pivotTable.id,
@@ -1565,6 +1627,7 @@ export class PivotTableOrchestrator {
       document.pivotTables[nextPivotTable.id] = cloneSpreadsheetPivotTable(
         nextPivotTable,
       );
+      if (sourceCache) this.sourceCaches.set(pivotTable.sourceId, sourceCache);
       this.resultStates.set(nextPivotTable.id, nextResultState);
       if (sourceSnapshot) {
         this.sourceSnapshots.set(
@@ -1742,6 +1805,7 @@ export class PivotTableOrchestrator {
 
   rebuildResultStates(): void {
     this.resultStates.clear();
+    this.sourceCaches.clear();
     this.sourceSnapshots.clear();
     const sheetOrder = new Map(
       this.document.sheetOrder.map((sheetId, index) => [sheetId, index]),
@@ -1754,6 +1818,22 @@ export class PivotTableOrchestrator {
         || left.anchor.col - right.anchor.col
         || left.id.localeCompare(right.id)
       ));
+    const sourceCaches = new Map<PivotSourceId, PivotSourceCacheState>();
+    const sourceErrors = new Map<PivotSourceId, unknown>();
+    for (const sourceId of new Set(
+      pivotTables.map((pivotTable) => pivotTable.sourceId),
+    )) {
+      const source = this.document.pivotSources[sourceId];
+      if (!source) continue;
+      try {
+        sourceCaches.set(
+          sourceId,
+          createPivotSourceCacheState(this.resolveSource(source)),
+        );
+      } catch (error) {
+        sourceErrors.set(sourceId, error);
+      }
+    }
     const candidates = new Map<PivotTableId, {
       pivotTable: SpreadsheetPivotTable;
       source: PivotSource;
@@ -1785,7 +1865,17 @@ export class PivotTableOrchestrator {
       }
 
       try {
-        const resolvedSource = this.resolveSource(source);
+        const sourceError = sourceErrors.get(source.id);
+        if (sourceError) throw sourceError;
+        const sourceCache = sourceCaches.get(source.id);
+        if (!sourceCache) {
+          throw new PivotSourceResolutionError(
+            "invalidSource",
+            `Pivot source "${source.id}" does not have a runtime cache.`,
+            source.id,
+          );
+        }
+        const resolvedSource = sourceCache.resolvedSource;
         const artifacts = this.computeArtifacts(
           resolvedSource,
           pivotTable.definition,
@@ -1793,6 +1883,7 @@ export class PivotTableOrchestrator {
             sheetId: pivotTable.sheetId,
             anchor: pivotTable.anchor,
           },
+          sourceCache.sourceSnapshot,
         );
         candidates.set(pivotTable.id, {
           pivotTable,
@@ -1818,6 +1909,8 @@ export class PivotTableOrchestrator {
         });
       }
     }
+
+    this.sourceCaches = sourceCaches;
 
     const candidateRegions = Array.from(candidates.values())
       .map((candidate) => candidate.artifacts.region);
@@ -1894,6 +1987,25 @@ export class PivotTableOrchestrator {
     return this.host.getDocument();
   }
 
+  private resolveSourceCache(source: PivotSource): PivotSourceCacheState {
+    const current = this.sourceCaches.get(source.id);
+    return current && isPivotSourceCacheCurrent(current, source)
+      ? current
+      : createPivotSourceCacheState(this.resolveSource(source));
+  }
+
+  private getSourceCacheSnapshots(): ReadonlyMap<
+    PivotSourceId,
+    PivotTableSourceSnapshot
+  > {
+    return new Map(
+      [...this.sourceCaches].map(([sourceId, cache]) => [
+        sourceId,
+        cache.sourceSnapshot,
+      ]),
+    );
+  }
+
   private nextId(): string {
     return `pivot-table-${++this.counter}`;
   }
@@ -1947,12 +2059,10 @@ export class PivotTableOrchestrator {
     pivotTable: SpreadsheetPivotTable,
     definition: PivotDefinition,
     artifacts: ComputedPivotArtifacts,
-    advanceSourceRevision: boolean,
+    sourceCache: PivotSourceCacheState,
   ): PivotTableRefreshResult {
     const source = this.document.pivotSources[pivotTable.sourceId];
-    const nextSourceRevision = source
-      ? source.revision + (advanceSourceRevision ? 1 : 0)
-      : 1;
+    const sourceRevision = source?.revision ?? sourceCache.sourceRevision;
     const nextPivotTable: SpreadsheetPivotTable = {
       ...pivotTable,
       definition: clonePivotDefinition(definition),
@@ -1960,7 +2070,7 @@ export class PivotTableOrchestrator {
     };
     const resultState: PivotTableResultState = {
       pivotTableId: pivotTable.id,
-      sourceRevision: nextSourceRevision,
+      sourceRevision,
       resultRevision: nextPivotTable.resultRevision,
       sourceFields: artifacts.sourceFields,
       sourceMembers: artifacts.sourceMembers,
@@ -1971,13 +2081,8 @@ export class PivotTableOrchestrator {
     };
 
     this.host.updateDocument((document) => {
-      if (source && advanceSourceRevision) {
-        document.pivotSources[source.id] = {
-          ...clonePivotSource(source),
-          revision: nextSourceRevision,
-        };
-      }
       document.pivotTables[pivotTable.id] = cloneSpreadsheetPivotTable(nextPivotTable);
+      this.sourceCaches.set(pivotTable.sourceId, sourceCache);
       this.resultStates.set(pivotTable.id, resultState);
       this.sourceSnapshots.set(pivotTable.id, artifacts.sourceSnapshot);
       this.synchronizePivotTableDependents(
@@ -1997,7 +2102,6 @@ export class PivotTableOrchestrator {
   private beginExistingPivotComputation(
     pivotTable: SpreadsheetPivotTable,
     definition: PivotDefinition,
-    advanceSourceRevision: boolean,
     executor: PivotComputationExecutor,
   ): PivotTableRefreshTask {
     const source = this.document.pivotSources[pivotTable.sourceId];
@@ -2010,10 +2114,12 @@ export class PivotTableOrchestrator {
       }));
     }
 
+    let sourceCache: PivotSourceCacheState;
     let resolvedSource: ResolvedPivotSource;
     let prepared: PreparedPivotArtifactComputation;
     try {
-      resolvedSource = this.resolveSource(source);
+      sourceCache = this.resolveSourceCache(source);
+      resolvedSource = sourceCache.resolvedSource;
       prepared = this.prepareArtifactComputation(
         resolvedSource,
         definition,
@@ -2021,6 +2127,7 @@ export class PivotTableOrchestrator {
           sheetId: pivotTable.sheetId,
           anchor: pivotTable.anchor,
         },
+        sourceCache.sourceSnapshot,
       );
     } catch (error) {
       return this.createCompletedRefreshTask(this.failRefresh(
@@ -2066,7 +2173,6 @@ export class PivotTableOrchestrator {
             && !this.isComputationDependencySnapshotCurrent(
               pivotTableDependencySnapshot,
               sourceDependencySnapshot,
-              resolvedSource,
             )
           )
         ) {
@@ -2109,7 +2215,7 @@ export class PivotTableOrchestrator {
           pivotTable,
           definition,
           artifacts,
-          advanceSourceRevision,
+          sourceCache,
         );
       })
       .catch((error): PivotTableRefreshResult => {
@@ -2151,7 +2257,6 @@ export class PivotTableOrchestrator {
   private isComputationDependencySnapshotCurrent(
     pivotTable: SpreadsheetPivotTable,
     source: PivotSource,
-    resolvedSource: ResolvedPivotSource,
   ): boolean {
     const currentPivotTable = this.document.pivotTables[pivotTable.id];
     const currentSource = this.document.pivotSources[source.id];
@@ -2163,14 +2268,7 @@ export class PivotTableOrchestrator {
     ) {
       return false;
     }
-    try {
-      return haveSameResolvedPivotSourceDependencies(
-        this.resolveSource(currentSource),
-        resolvedSource,
-      );
-    } catch {
-      return false;
-    }
+    return true;
   }
 
   private createUncommittedRefreshFailure(
@@ -2247,12 +2345,14 @@ export class PivotTableOrchestrator {
     resolvedSource: ResolvedPivotSource,
     definition: PivotDefinition,
     destination: PivotTableDestination,
+    sourceSnapshot?: PivotTableSourceSnapshot,
   ): ComputedPivotArtifacts {
     return computePivotArtifacts(
       resolvedSource,
       definition,
       destination,
       this.artifactBuilderOptions,
+      sourceSnapshot,
     );
   }
 
