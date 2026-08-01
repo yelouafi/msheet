@@ -445,6 +445,7 @@ describe("grid renderer session", () => {
         chartViewModelByObjectId: {},
         objects: [],
         selectedObjectId: null,
+        slicerReadModelByObjectId: {},
       },
       tableTotalRow: {
         createCommandModel: expect.any(Function),
@@ -525,6 +526,7 @@ describe("grid renderer session", () => {
         dispatchCommand: () => true,
         formatChartValue: (value, displayFormat) => `${displayFormat}:${value}`,
         getChartValueDisplayFormat: () => "#,##0.00",
+        getPivotSlicerReadModel: () => null,
         getReadModel: () => ({
           activeSheetId: "sheet-1",
           chartDataByObjectId: {

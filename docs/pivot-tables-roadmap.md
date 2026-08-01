@@ -1115,6 +1115,13 @@ Implemented in Slice 6C on 2026-08-01:
 - Added session-owned connection options with compatibility and connection state plus serializable toggle descriptors carrying the complete target PivotTable-id set. Connection changes use ordinary document history and keep React out of compatibility and filter semantics.
 - Added workbook coverage for multi-report filtering, connect/disconnect behavior, incompatible reports, persistence, deletion, and batch failure rollback, plus session coverage for connection descriptors and undo/redo. Visible renderer/React presentation remains Slice 6D.
 
+Implemented in Slice 6D on 2026-08-01:
+
+- Added renderer-owned placement for slicer sheet objects through the existing pane-aware floating-object overlay, preserving scroll, frozen-pane, z-order, selection, move, resize, duplicate, and delete behavior without app-side geometry.
+- Exposed slicer semantics for every visible object through session read models, including per-member toggle descriptors, clear commands, connection compatibility, and connection toggle descriptors; React renders and dispatches these models without owning filter rules.
+- Added an Insert slicer field menu to the PivotTable field-list panel, a localized floating slicer card with member counts and multi-selection state, clear-filter feedback, and an accessible report-connections menu.
+- Added session, renderer, DOM, and Bun.WebView coverage for off-selection read models, renderer placement, visible insertion, multi-report connection changes, filtering, clearing, hit targets, and real-browser presentation.
+
 Deliverables:
 
 - Allow compatible PivotTables to share a PivotSource/PivotCache.

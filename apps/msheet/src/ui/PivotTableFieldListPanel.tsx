@@ -12,7 +12,7 @@ import type {
   SpreadsheetPivotTableFieldCommandErrorCode,
 } from "./spreadsheet-ui-session";
 import { ChangePivotTableSourceDialog } from "./ChangePivotTableSourceDialog";
-import { DragHandleIcon, MoreIcon } from "./icons";
+import { DragHandleIcon, FilterIcon, MoreIcon } from "./icons";
 import { DuplicatePivotTableDialog } from "./DuplicatePivotTableDialog";
 import { MovePivotTableDialog } from "./MovePivotTableDialog";
 import {
@@ -42,12 +42,16 @@ import { getPivotTableCommandErrorMessage } from "./pivot-table-error-message";
 import {
   PivotTableValueFieldSettingsDialog,
 } from "./PivotTableValueFieldSettingsDialog";
-import { usePivotTableFieldListModel } from "./use-pivot-table-model";
+import {
+  usePivotSlicerInsertModel,
+  usePivotTableFieldListModel,
+} from "./use-pivot-table-model";
 import { useUiStrings } from "./ui-i18n";
 
 export function PivotTableFieldListPanel() {
   const { t } = useUiStrings();
   const { actions, viewModel } = usePivotTableFieldListModel();
+  const slicerInsert = usePivotSlicerInsertModel();
   const [errorCode, setErrorCode] =
     useState<
       | SpreadsheetPivotTableCommandErrorCode
@@ -65,6 +69,7 @@ export function PivotTableFieldListPanel() {
     userSelect: string;
   } | null>(null);
   const [commandMenuAnchor, setCommandMenuAnchor] = useState<DOMRect | null>(null);
+  const [slicerMenuOpen, setSlicerMenuOpen] = useState(false);
   const [changeSourceDialogOpen, setChangeSourceDialogOpen] = useState(false);
   const [duplicateDialogOpen, setDuplicateDialogOpen] = useState(false);
   const [moveDialogOpen, setMoveDialogOpen] = useState(false);
@@ -295,22 +300,68 @@ export function PivotTableFieldListPanel() {
             {viewModel.sourceLabel}
           </p>
         </div>
-        <button
-          type="button"
-          aria-label={t("pivotTable.commands")}
-          aria-haspopup="menu"
-          aria-expanded={commandMenuAnchor !== null}
-          data-testid="pivot-table-command-trigger"
-          className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-gray-500 hover:bg-gray-100 hover:text-gray-800"
-          onClick={(event) => {
-            const anchorRect = event.currentTarget.getBoundingClientRect();
-            setCommandMenuAnchor((current) => (
-              current ? null : anchorRect
-            ));
-          }}
-        >
-          <MoreIcon />
-        </button>
+        <div className="relative flex shrink-0 items-center gap-1">
+          <button
+            type="button"
+            aria-label={t("slicer.insert")}
+            aria-haspopup="menu"
+            aria-expanded={slicerMenuOpen}
+            data-testid="pivot-slicer-insert-trigger"
+            disabled={!slicerInsert.viewModel?.fields.length}
+            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-gray-500 hover:bg-gray-100 hover:text-gray-800 disabled:opacity-35"
+            onClick={() => setSlicerMenuOpen((open) => !open)}
+            title={t("slicer.insert")}
+          >
+            <FilterIcon />
+          </button>
+          <button
+            type="button"
+            aria-label={t("pivotTable.commands")}
+            aria-haspopup="menu"
+            aria-expanded={commandMenuAnchor !== null}
+            data-testid="pivot-table-command-trigger"
+            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-gray-500 hover:bg-gray-100 hover:text-gray-800"
+            onClick={(event) => {
+              const anchorRect = event.currentTarget.getBoundingClientRect();
+              setCommandMenuAnchor((current) => (
+                current ? null : anchorRect
+              ));
+            }}
+          >
+            <MoreIcon />
+          </button>
+          {slicerMenuOpen && slicerInsert.viewModel ? (
+            <div
+              role="menu"
+              aria-label={t("slicer.insertFor", {
+                name: slicerInsert.viewModel.pivotTableName,
+              })}
+              data-testid="pivot-slicer-insert-menu"
+              className="absolute right-0 top-8 z-[80] w-[210px] overflow-hidden rounded-md border border-gray-200 bg-white py-1 shadow-xl"
+            >
+              <div className="border-b border-gray-100 px-2.5 py-1.5 text-[10px] font-semibold uppercase tracking-wide text-gray-500">
+                {t("slicer.chooseField")}
+              </div>
+              {slicerInsert.viewModel.fields.map((field) => (
+                <button
+                  key={field.id}
+                  type="button"
+                  role="menuitem"
+                  data-testid={`pivot-slicer-insert-${field.id}`}
+                  className="flex w-full items-center gap-2 px-2.5 py-2 text-left text-[11px] text-gray-700 hover:bg-blue-50 hover:text-blue-900"
+                  onClick={() => {
+                    if (slicerInsert.dispatchCommand(field.command)) {
+                      setSlicerMenuOpen(false);
+                    }
+                  }}
+                >
+                  <FilterIcon />
+                  <span className="min-w-0 flex-1 truncate">{field.name}</span>
+                </button>
+              ))}
+            </div>
+          ) : null}
+        </div>
       </div>
 
       <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden p-3">

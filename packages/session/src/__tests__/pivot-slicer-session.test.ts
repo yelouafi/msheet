@@ -96,6 +96,16 @@ describe("Pivot slicer session", () => {
       ],
     });
     if (!slicer) throw new Error("Expected a selected slicer read model.");
+    expect(slicer.members[0]?.toggleCommand).toEqual({
+      kind: "setPivotSlicerSelection",
+      objectId: slicer.objectId,
+      selectedMemberKeys: ["string:4:West"],
+    });
+    session.sheetObjects.selectObject(null);
+    expect(session.sheetObjects.getPivotSlicerReadModel()).toBeNull();
+    expect(session.sheetObjects.getPivotSlicerReadModel(slicer.objectId))
+      .toMatchObject({ objectId: slicer.objectId, fieldName: "Region" });
+    session.sheetObjects.selectObject(slicer.objectId);
 
     expect(session.sheetObjects.dispatchCommand({
       ...slicer.applyCommand,

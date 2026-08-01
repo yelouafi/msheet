@@ -11,6 +11,8 @@ import type {
   SpreadsheetPivotTableFieldCommandResult,
   SpreadsheetPivotTableFieldListReadModel,
   SpreadsheetPivotTableInsertReadModel,
+  SpreadsheetPivotSlicerInsertReadModel,
+  SpreadsheetSheetObjectCommand,
 } from "./spreadsheet-ui-session";
 import {
   getSpreadsheetSessionRuntimeBinding,
@@ -41,6 +43,11 @@ export interface PivotTableFieldListActions {
 export interface PivotTableFieldListModel {
   actions: PivotTableFieldListActions;
   viewModel: SpreadsheetPivotTableFieldListReadModel | null;
+}
+
+export interface PivotSlicerInsertModel {
+  dispatchCommand(command: SpreadsheetSheetObjectCommand): boolean;
+  viewModel: SpreadsheetPivotSlicerInsertReadModel | null;
 }
 
 function getSession() {
@@ -85,4 +92,18 @@ export function usePivotTableFieldListModel(): PivotTableFieldListModel {
   }), [dispatchCommand, dispatchFieldCommand]);
 
   return { actions, viewModel };
+}
+
+export function usePivotSlicerInsertModel(): PivotSlicerInsertModel {
+  const viewModel = useFocusedExternalModel(
+    subscribeSpreadsheetSessionRuntimeInvalidation,
+    () => getSession().sheetObjects.getPivotSlicerInsertReadModel(),
+  );
+  const dispatchCommand = useCallback(
+    (command: SpreadsheetSheetObjectCommand) =>
+      getSession().sheetObjects.dispatchCommand(command),
+    [],
+  );
+
+  return { dispatchCommand, viewModel };
 }

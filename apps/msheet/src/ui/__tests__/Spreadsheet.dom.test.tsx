@@ -1241,6 +1241,116 @@ describe("Spreadsheet DOM interactions", () => {
     ).toBe("pivot-table-1");
   });
 
+  it("inserts and operates a visible Pivot slicer with report connections", async () => {
+    const user = userEvent.setup();
+    resetSpreadsheetStore({
+      persistence: null,
+      rows: 30,
+      cols: 12,
+      displayLanguage: "en",
+    });
+    mockGridLayout();
+    const { container } = render(<Spreadsheet />);
+
+    act(() => {
+      [
+        ["Region", "Product", "Sales"],
+        ["East", "Apples", "10"],
+        ["East", "Pears", "20"],
+        ["West", "Apples", "5"],
+      ].forEach((row, rowIndex) => {
+        row.forEach((value, colIndex) => {
+          setCellInput(rowIndex, colIndex, value);
+        });
+      });
+      setSelection({ row: 0, col: 0 }, { row: 3, col: 2 });
+    });
+
+    await user.click(
+      within(container).getByRole("button", { name: "Insert PivotTable" }),
+    );
+    await user.click(
+      within(document.body).getByTestId("create-pivot-table-submit"),
+    );
+    await waitFor(() => {
+      expect(within(container).getByTestId("pivot-table-field-list")).toBeTruthy();
+    });
+
+    const runtime = getSpreadsheetRuntime();
+    const first = runtime.engine.getPivotTable("pivot-table-1");
+    if (!first) throw new Error("Expected the first PivotTable.");
+    const second = runtime.engine.createPivotTable({
+      anchor: { row: 10, col: 0 },
+      definition: first.definition,
+      sheetId: first.sheetId,
+      sourceId: first.sourceId,
+    });
+    expect(second.ok).toBe(true);
+
+    await user.click(
+      within(container).getByRole("button", { name: "Insert slicer" }),
+    );
+    const insertMenu = within(container).getByRole("menu", {
+      name: "Insert slicer for PivotTable1",
+    });
+    await user.click(
+      within(insertMenu).getByRole("menuitem", { name: "Region" }),
+    );
+
+    const slicer = await within(container).findByTestId(
+      "pivot-slicer-sheet-object-1",
+    );
+    expect(
+      within(slicer).getByRole("option", { name: "East, 2 items" })
+        .getAttribute("aria-selected"),
+    ).toBe("true");
+    expect(
+      within(slicer).getByRole("option", { name: "West, 1 item" })
+        .getAttribute("aria-selected"),
+    ).toBe("true");
+
+    fireEvent.click(
+      within(slicer).getByRole("button", { name: "Report connections" }),
+    );
+    const connections = within(slicer).getByRole("menu", {
+      name: "Report connections",
+    });
+    expect(
+      within(connections)
+        .getByRole("menuitemcheckbox", { name: "PivotTable1" })
+        .getAttribute("aria-checked"),
+    ).toBe("true");
+    fireEvent.click(
+      within(connections).getByRole("menuitemcheckbox", { name: "PivotTable2" }),
+    );
+    await waitFor(() => {
+      expect(
+        runtime.session.sheetObjects.getPivotSlicerReadModel()?.connections,
+      ).toHaveLength(2);
+    });
+
+    fireEvent.click(
+      within(slicer).getByRole("option", { name: "East, 2 items" }),
+    );
+    await waitFor(() => {
+      expect(runtime.engine.getPivotTable("pivot-table-1")?.definition.filters)
+        .toEqual([expect.objectContaining({ kind: "slicerItems", items: ["West"] })]);
+      expect(runtime.engine.getPivotTable("pivot-table-2")?.definition.filters)
+        .toEqual([expect.objectContaining({ kind: "slicerItems", items: ["West"] })]);
+    });
+    expect(within(slicer).getByText("1 of 2 selected")).toBeTruthy();
+
+    fireEvent.click(
+      within(slicer).getByRole("button", { name: "Clear slicer filter" }),
+    );
+    await waitFor(() => {
+      expect(runtime.engine.getPivotTable("pivot-table-1")?.definition.filters)
+        .toEqual([]);
+      expect(runtime.engine.getPivotTable("pivot-table-2")?.definition.filters)
+        .toEqual([]);
+    });
+  });
+
   it("creates a PivotTable and contains secondary filter-dialog keyboard focus", async () => {
     const user = userEvent.setup();
     resetSpreadsheetStore({

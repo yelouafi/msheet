@@ -19,6 +19,7 @@ import {
   resolveGridSheetObjectResizeRect,
 } from "./spreadsheet-ui-renderer";
 import { ChartSheetObjectContent } from "./ChartSheetObjectContent";
+import { PivotSlicerSheetObjectContent } from "./PivotSlicerSheetObjectContent";
 
 interface SheetObjectOverlayProps {
   model: GridSheetObjectOverlayViewModel;
@@ -227,7 +228,15 @@ function SheetObject({
             </div>
           ) : null}
         </div>
-        <ChartSheetObjectContent object={object} />
+        {object.object.kind === "slicer" ? (
+          <PivotSlicerSheetObjectContent
+            dispatchCommand={dispatch}
+            object={object}
+            onSelect={select}
+          />
+        ) : (
+          <ChartSheetObjectContent object={object} />
+        )}
       </div>
       {object.selected ? (
         <>

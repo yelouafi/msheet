@@ -5,6 +5,7 @@ import { buildGridLayoutMetrics } from "@msheet/grid-layout";
 import {
   createGridSheetOverlayViewModel,
 } from "../grid-sheet-overlay-view-model";
+import { createGridSheetObjectOverlayViewModel } from "../sheet-object-overlay-view-model";
 import { buildGridRenderTransaction } from "../transaction";
 
 const chrome = {
@@ -13,6 +14,96 @@ const chrome = {
 };
 
 describe("grid sheet overlay view model", () => {
+  it("places slicers with their session-owned semantic read model", () => {
+    const layout = buildGridLayoutMetrics({
+      cols: 6,
+      defaultColumnWidth: 100,
+      defaultRowHeight: 30,
+      rows: 8,
+    });
+    const renderTransaction = buildGridRenderTransaction({
+      chrome,
+      layout,
+      viewport: {
+        height: 500,
+        scrollLeft: 100,
+        scrollTop: 0,
+        width: 420,
+      },
+    });
+    const slicerReadModel = {
+      applyCommand: {
+        kind: "setPivotSlicerSelection" as const,
+        objectId: "slicer-1",
+        selectedMemberKeys: ["East", "West"],
+      },
+      clearCommand: {
+        kind: "clearPivotSlicerSelection" as const,
+        objectId: "slicer-1",
+      },
+      connectionOptions: [],
+      connections: [],
+      fieldId: "field-region",
+      fieldName: "Region",
+      isActive: false,
+      members: [],
+      name: "Region",
+      objectId: "slicer-1",
+      selectedMemberKeys: ["East", "West"],
+      sourceId: "source-1",
+    };
+    const model = createGridSheetObjectOverlayViewModel({
+      layout,
+      renderTransaction,
+      source: {
+        objects: [{
+          anchor: {
+            cell: { row: 2, col: 2 },
+            offsetX: 10,
+            offsetY: 5,
+            width: 220,
+            height: 280,
+          },
+          id: "slicer-1",
+          kind: "slicer",
+          name: "Region",
+          sheetId: "sheet-1",
+          slicer: {
+            fieldId: "field-region",
+            pivotTableIds: ["pivot-1"],
+            sourceId: "source-1",
+          },
+          zIndex: 2,
+        }],
+        selectedObjectId: "slicer-1",
+        slicerReadModelByObjectId: {
+          "slicer-1": slicerReadModel,
+        },
+      },
+    });
+
+    expect(model.objects[0]).toMatchObject({
+      id: "slicer-1",
+      rect: {
+        height: 280,
+        left: 110,
+        top: 65,
+        width: 220,
+      },
+      selected: true,
+      sheetRect: {
+        height: 280,
+        left: 210,
+        top: 65,
+        width: 220,
+      },
+      slicerReadModel: {
+        fieldName: "Region",
+        objectId: "slicer-1",
+      },
+    });
+  });
+
   it("composes filter header buttons and table total picker into one sheet overlay model", () => {
     const layout = buildGridLayoutMetrics({
       cols: 6,

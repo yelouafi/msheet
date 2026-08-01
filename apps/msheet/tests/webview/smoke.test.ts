@@ -8290,3 +8290,130 @@ test("generates GETPIVOTDATA when a formula points at a PivotTable value", async
     );
   }
 }, 25_000);
+
+test("renders and operates a floating Pivot slicer", async () => {
+  await ensureWebviewTmpDir();
+
+  await using view = new Bun.WebView({
+    width: 1440,
+    height: 900,
+    dataStore: "ephemeral",
+  });
+
+  try {
+    await navigateEnglishSpreadsheet(view);
+    await waitForGridLayoutReady(view);
+    const rows = [
+      ["Region", "Product", "Sales"],
+      ["East", "Apples", "10"],
+      ["East", "Pears", "20"],
+      ["West", "Apples", "5"],
+    ];
+    for (let row = 0; row < rows.length; row += 1) {
+      for (let col = 0; col < rows[row]!.length; col += 1) {
+        await setCellInputFromStore(view, row, col, rows[row]![col]!);
+      }
+    }
+    await setSelection(view, 0, 0, 3, 2);
+
+    await clickButtonByLabel(view, "Insert PivotTable");
+    await waitForExpression(
+      view,
+      `String(!!document.querySelector('[role="dialog"][aria-label="Create PivotTable"]'))`,
+      "true",
+    );
+    await view.click('[data-testid="create-pivot-table-submit"]');
+    await waitForExpression(
+      view,
+      `String(!!document.querySelector('[data-testid="pivot-table-field-list"]'))`,
+      "true",
+    );
+
+    await view.click('[data-testid="pivot-slicer-insert-trigger"]');
+    await waitForExpression(
+      view,
+      `String(!!document.querySelector('[data-testid="pivot-slicer-insert-menu"]'))`,
+      "true",
+    );
+    await view.click('[data-testid="pivot-slicer-insert-pivot-source-1:field:1"]');
+    await waitForExpression(
+      view,
+      `JSON.stringify((() => {
+        const slicer = document.querySelector('[data-testid="pivot-slicer-sheet-object-1"]');
+        const grid = document.querySelector('[data-testid="grid-root"]');
+        if (!(slicer instanceof HTMLElement) || !(grid instanceof HTMLElement)) {
+          return { visible: false };
+        }
+        const rect = slicer.getBoundingClientRect();
+        const gridRect = grid.getBoundingClientRect();
+        return {
+          members: slicer.querySelectorAll('[role="option"]').length,
+          pointerEvents: getComputedStyle(slicer).pointerEvents,
+          visible: rect.right > gridRect.left && rect.left < gridRect.right,
+          width: Math.round(rect.width),
+        };
+      })())`,
+      JSON.stringify({
+        members: 2,
+        pointerEvents: "auto",
+        visible: true,
+        width: 218,
+      }),
+    );
+
+    await view.click('[data-member-key="string:4:East"]');
+    await waitForExpression(
+      view,
+      `(async () => {
+        const runtime = await import('/src/store/spreadsheet-runtime.ts');
+        const pivot = runtime.getSpreadsheetRuntime().engine.getPivotTable('pivot-table-1');
+        const filter = pivot?.definition.filters.find((entry) => entry.kind === 'slicerItems');
+        return JSON.stringify({
+          items: filter?.kind === 'slicerItems' ? filter.items : [],
+          summary: document.querySelector('[data-testid="pivot-slicer-sheet-object-1"]')
+            ?.textContent?.includes('1 of 2 selected') ?? false,
+        });
+      })()`,
+      JSON.stringify({ items: ["West"], summary: true }),
+    );
+
+    await view.click('[data-testid="pivot-slicer-connections-sheet-object-1"]');
+    await waitForExpression(
+      view,
+      `JSON.stringify({
+        checked: document.querySelector(
+          '[data-testid="pivot-slicer-connection-sheet-object-1-pivot-table-1"]',
+        )?.getAttribute('aria-checked') ?? '',
+        menu: !!document.querySelector(
+          '[data-testid="pivot-slicer-connection-menu-sheet-object-1"]',
+        ),
+      })`,
+      JSON.stringify({ checked: "true", menu: true }),
+    );
+
+    await view.click('[data-testid="pivot-slicer-clear-sheet-object-1"]');
+    await waitForExpression(
+      view,
+      `(async () => {
+        const runtime = await import('/src/store/spreadsheet-runtime.ts');
+        const pivot = runtime.getSpreadsheetRuntime().engine.getPivotTable('pivot-table-1');
+        return JSON.stringify({
+          filters: pivot?.definition.filters ?? [],
+          summary: document.querySelector('[data-testid="pivot-slicer-sheet-object-1"]')
+            ?.textContent?.includes('All items') ?? false,
+        });
+      })()`,
+      JSON.stringify({ filters: [], summary: true }),
+    );
+  } catch (error) {
+    const screenshotPath = await captureFailure(
+      view,
+      "webview-pivot-slicer-failure",
+    );
+    throw new Error(
+      `Bun WebView Pivot slicer test failed. Screenshot: ${screenshotPath}\n${
+        error instanceof Error ? error.message : String(error)
+      }`,
+    );
+  }
+}, 25_000);

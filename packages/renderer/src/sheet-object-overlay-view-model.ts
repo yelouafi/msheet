@@ -3,6 +3,7 @@ import type {
   SheetObjectAnchor,
 } from "@msheet/core/types";
 import type { ChartRenderViewModel } from "@msheet/charts";
+import type { SpreadsheetPivotSlicerReadModel } from "@msheet/session";
 import {
   getCellLayoutRect,
   type GridLayoutMetrics,
@@ -39,6 +40,7 @@ export interface GridSheetObjectViewModel extends GridOverlayViewModelBase<"shee
   rect: LayoutRect;
   selected: boolean;
   sheetRect: LayoutRect;
+  slicerReadModel?: SpreadsheetPivotSlicerReadModel | null;
   zIndex: number;
 }
 
@@ -54,6 +56,10 @@ export interface GridSheetObjectOverlaySource {
   commands?: GridSheetObjectCommandSource;
   objects: readonly SheetObject[];
   selectedObjectId: string | null;
+  slicerReadModelByObjectId?: Record<
+    string,
+    SpreadsheetPivotSlicerReadModel | null | undefined
+  >;
 }
 
 export interface CreateGridSheetObjectOverlayViewModelInput {
@@ -82,6 +88,7 @@ export function createGridSheetObjectOverlayViewModel({
         object,
         renderTransaction,
         selected: source.selectedObjectId === object.id,
+        slicerReadModel: source.slicerReadModelByObjectId?.[object.id] ?? null,
       }))
       .filter((object): object is GridSheetObjectViewModel => object !== null)
       .sort((a, b) => a.zIndex - b.zIndex || a.id.localeCompare(b.id)),
@@ -127,12 +134,14 @@ function createGridSheetObjectViewModel({
   chartViewModel,
   renderTransaction,
   selected,
+  slicerReadModel,
 }: {
   chartViewModel: ChartRenderViewModel | null;
   layout: GridLayoutMetrics;
   object: SheetObject;
   renderTransaction: GridRenderTransaction;
   selected: boolean;
+  slicerReadModel: SpreadsheetPivotSlicerReadModel | null;
 }): GridSheetObjectViewModel | null {
   const cellRect = getCellLayoutRect(layout, object.anchor.cell);
   if (!cellRect) return null;
@@ -163,6 +172,7 @@ function createGridSheetObjectViewModel({
     rect,
     selected,
     sheetRect,
+    slicerReadModel,
     zIndex: object.zIndex,
   };
 }

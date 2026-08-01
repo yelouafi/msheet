@@ -270,6 +270,8 @@ export type {
   SpreadsheetPivotTableItemLabelsReadModel,
   SpreadsheetPivotTableValueFilterMeasureReadModel,
   SpreadsheetPivotTableValueFilterReadModel,
+  SpreadsheetPivotSlicerInsertReadModel,
+  SpreadsheetPivotSlicerReadModel,
   SpreadsheetChartSourceHighlightRange,
   SpreadsheetChartAxisKey,
   SpreadsheetChartDisplayOptionsPatch,

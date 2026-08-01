@@ -297,6 +297,7 @@ export interface GridRendererSession {
     | "dispatchCommand"
     | "formatChartValue"
     | "getChartValueDisplayFormat"
+    | "getPivotSlicerReadModel"
     | "getReadModel"
   >;
   structural: GridRendererSessionStructural;
@@ -757,6 +758,7 @@ function createGridRendererSheetObjectsOverlayFromSession(
       objects: [],
       chartViewModelByObjectId: {},
       selectedObjectId: null,
+      slicerReadModelByObjectId: {},
     };
   }
   const readModel = sheetObjects.getReadModel();
@@ -780,6 +782,13 @@ function createGridRendererSheetObjectsOverlayFromSession(
             : {}),
         }),
       ]];
+    }),
+  );
+  const slicerReadModelByObjectId = Object.fromEntries(
+    readModel.objects.flatMap((object) => {
+      if (object.kind !== "slicer") return [];
+      const slicerReadModel = sheetObjects.getPivotSlicerReadModel(object.id);
+      return slicerReadModel ? [[object.id, slicerReadModel]] : [];
     }),
   );
   return {
@@ -810,6 +819,7 @@ function createGridRendererSheetObjectsOverlayFromSession(
     chartViewModelByObjectId,
     objects: readModel.objects,
     selectedObjectId: readModel.selectedObjectId,
+    slicerReadModelByObjectId,
   };
 }
 

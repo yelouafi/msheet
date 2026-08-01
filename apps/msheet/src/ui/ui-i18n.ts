@@ -148,6 +148,18 @@ export type UiMessageKey =
   | "pivotTable.gridFieldMenuButton"
   | "pivotTable.gridFieldMenuTitle"
   | "pivotTable.availableFields"
+  | "slicer.insert"
+  | "slicer.insertFor"
+  | "slicer.chooseField"
+  | "slicer.items"
+  | "slicer.memberLabelOne"
+  | "slicer.memberLabelMany"
+  | "slicer.allItems"
+  | "slicer.filteredSummary"
+  | "slicer.clearFilter"
+  | "slicer.reportConnections"
+  | "slicer.incompatible"
+  | "slicer.unavailable"
   | "pivotTable.grandTotals"
   | "pivotTable.grandTotals.rowsAndColumns"
   | "pivotTable.grandTotals.rowsOnly"
@@ -1142,6 +1154,18 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "pivotTable.gridFieldMenuButton": "Open PivotTable menu for {{label}}",
     "pivotTable.gridFieldMenuTitle": "Pivot field menu for {{label}}",
     "pivotTable.availableFields": "Available fields",
+    "slicer.insert": "Insert slicer",
+    "slicer.insertFor": "Insert slicer for {{name}}",
+    "slicer.chooseField": "Choose a field",
+    "slicer.items": "{{label}} slicer items",
+    "slicer.memberLabelOne": "{{label}}, 1 item",
+    "slicer.memberLabelMany": "{{label}}, {{count}} items",
+    "slicer.allItems": "All items",
+    "slicer.filteredSummary": "{{selected}} of {{total}} selected",
+    "slicer.clearFilter": "Clear slicer filter",
+    "slicer.reportConnections": "Report connections",
+    "slicer.incompatible": "Unavailable",
+    "slicer.unavailable": "Slicer data is unavailable.",
     "pivotTable.grandTotals": "Grand totals",
     "pivotTable.grandTotals.rowsAndColumns": "On for Rows and Columns",
     "pivotTable.grandTotals.rowsOnly": "On for Rows Only",
@@ -2133,6 +2157,18 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "pivotTable.gridFieldMenuButton": "Ouvrir le menu du tableau croisé dynamique pour {{label}}",
     "pivotTable.gridFieldMenuTitle": "Menu du champ croisé dynamique pour {{label}}",
     "pivotTable.availableFields": "Champs disponibles",
+    "slicer.insert": "Insérer un segment",
+    "slicer.insertFor": "Insérer un segment pour {{name}}",
+    "slicer.chooseField": "Choisir un champ",
+    "slicer.items": "Éléments du segment {{label}}",
+    "slicer.memberLabelOne": "{{label}}, 1 élément",
+    "slicer.memberLabelMany": "{{label}}, {{count}} éléments",
+    "slicer.allItems": "Tous les éléments",
+    "slicer.filteredSummary": "{{selected}} sur {{total}} sélectionné(s)",
+    "slicer.clearFilter": "Effacer le filtre du segment",
+    "slicer.reportConnections": "Connexions de rapports",
+    "slicer.incompatible": "Indisponible",
+    "slicer.unavailable": "Les données du segment sont indisponibles.",
     "pivotTable.grandTotals": "Totaux généraux",
     "pivotTable.grandTotals.rowsAndColumns": "Activés pour les lignes et les colonnes",
     "pivotTable.grandTotals.rowsOnly": "Activés pour les lignes uniquement",

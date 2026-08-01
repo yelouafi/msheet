@@ -120,6 +120,10 @@ export interface SpreadsheetPivotSlicerMemberReadModel {
   isSelected: boolean;
   key: string;
   label: string;
+  toggleCommand?: Extract<
+    SpreadsheetSheetObjectCommand,
+    { kind: "setPivotSlicerSelection" }
+  >;
 }
 
 export interface SpreadsheetPivotSlicerConnectionReadModel {
@@ -475,7 +479,7 @@ export interface SpreadsheetSheetObjectSessionApi {
   getChartEditorReadModel(): SpreadsheetChartEditorReadModel | null;
   getChartValueDisplayFormat(objectId: string): string | null;
   getPivotSlicerInsertReadModel(): SpreadsheetPivotSlicerInsertReadModel | null;
-  getPivotSlicerReadModel(): SpreadsheetPivotSlicerReadModel | null;
+  getPivotSlicerReadModel(objectId?: string): SpreadsheetPivotSlicerReadModel | null;
   getReadModel(): SpreadsheetSheetObjectReadModel;
   parseChartSourceRangeText(text: string): SelectionRange | null;
   setChartType(objectId: string, chartType: ChartType): SheetObject | null;
@@ -637,11 +641,12 @@ export class SheetObjectSessionFacet implements SpreadsheetSheetObjectSessionApi
     };
   }
 
-  getPivotSlicerReadModel(): SpreadsheetPivotSlicerReadModel | null {
+  getPivotSlicerReadModel(objectId?: string): SpreadsheetPivotSlicerReadModel | null {
     const state = this.context.getState();
-    if (!state.selectedSheetObjectId) return null;
+    const targetObjectId = objectId ?? state.selectedSheetObjectId;
+    if (!targetObjectId) return null;
     const object = this.context.engine.getSheetObject(
-      state.selectedSheetObjectId,
+      targetObjectId,
     );
     if (
       !object
@@ -745,13 +750,30 @@ export class SheetObjectSessionFacet implements SpreadsheetSheetObjectSessionApi
       fieldId: object.slicer.fieldId,
       fieldName: field.name,
       isActive: Boolean(object.slicer.selectedMemberKeys),
-      members: members.map((member) => ({
-        count: member.count,
-        isBlank: member.isBlank,
-        isSelected: selectedKeySet.has(member.key),
-        key: member.key,
-        label: member.label,
-      })),
+      members: members.map((member) => {
+        const isSelected = selectedKeySet.has(member.key);
+        const nextSelectedMemberKeys = members
+          .filter((candidate) => (
+            candidate.key === member.key ? !isSelected : selectedKeySet.has(candidate.key)
+          ))
+          .map((candidate) => candidate.key);
+        return {
+          count: member.count,
+          isBlank: member.isBlank,
+          isSelected,
+          key: member.key,
+          label: member.label,
+          ...(nextSelectedMemberKeys.length > 0
+            ? {
+                toggleCommand: {
+                  kind: "setPivotSlicerSelection" as const,
+                  objectId: object.id,
+                  selectedMemberKeys: nextSelectedMemberKeys,
+                },
+              }
+            : {}),
+        };
+      }),
       name: object.name,
       objectId: object.id,
       selectedMemberKeys,
