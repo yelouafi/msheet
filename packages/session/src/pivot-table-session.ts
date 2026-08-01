@@ -1129,17 +1129,37 @@ export class PivotTableSessionFacet implements SpreadsheetPivotTableSessionApi {
       return { ok: false, code: "invalidCommand" };
     }
 
-    if (command.kind === "refreshAllPivotTables") {
-      return this.context.pivotCommandQueue.enqueueAll(
-        Object.keys(this.context.engine.getPivotTables()),
-        () => this.dispatchCommandAsyncNow(command),
-      );
-    }
-
-    return this.context.pivotCommandQueue.enqueue(
-      command.pivotTableId,
+    return this.context.pivotCommandQueue.enqueueAll(
+      this.resolveAffectedPivotTableIds(command),
       () => this.dispatchCommandAsyncNow(command),
     );
+  }
+
+  private resolveAffectedPivotTableIds(
+    command: SpreadsheetPivotTableCommand,
+  ): readonly string[] {
+    const pivotTables = Object.values(this.context.engine.getPivotTables());
+    if (command.kind === "refreshAllPivotTables") {
+      return pivotTables.map((pivotTable) => pivotTable.id);
+    }
+
+    const requestedPivotTable = this.context.engine.getPivotTable(
+      command.pivotTableId,
+    );
+    if (
+      command.kind !== "refreshPivotTable"
+      && command.kind !== "changePivotTableSource"
+      && command.kind !== "setPivotSourceRefreshPolicy"
+    ) {
+      return [requestedPivotTable?.id ?? command.pivotTableId];
+    }
+
+    if (!requestedPivotTable) return [command.pivotTableId];
+    return pivotTables
+      .filter((pivotTable) => (
+        pivotTable.sourceId === requestedPivotTable.sourceId
+      ))
+      .map((pivotTable) => pivotTable.id);
   }
 
   private async dispatchCommandAsyncNow(
