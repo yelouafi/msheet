@@ -1083,7 +1083,7 @@ Exit criteria:
 
 ## Milestone 6: Shared Sources and Interactive Controls
 
-Status: In progress
+Status: Complete
 
 Add reusable source/cache state and sheet-level controls.
 
@@ -1129,6 +1129,15 @@ Implemented in Slice 6E on 2026-08-01:
 - Added session-owned chronological period buckets, localized labels, exact source-member counts, single-period commands, and contiguous range commands. Timeline selection resolves buckets back to canonical source members before dispatching the shared slicer filter command.
 - Reused renderer-owned floating-object placement and added a localized Insert timeline field menu plus a horizontal, accessible period control with interval selection, Shift-click range extension, filter feedback, clear, and report connections.
 - Added core cloning, workbook lifecycle/persistence, session range/history, DOM integration, and Bun.WebView coverage for date-only insertion, placement, interval changes, filtering, contiguous ranges, and clearing.
+
+Implemented in Slice 6F on 2026-08-01:
+
+- Added a durable PivotChart marker to the existing identity-based `pivotTableResult` chart source, so ordinary charts can still consume a Pivot result while PivotCharts retain their distinct lifecycle and field-control behavior.
+- Added a Pivot-specific semantic chart projection that derives categories and series from Pivot row, column, and measure identities while excluding report grand totals and subtotals. PivotCharts therefore follow field reshapes without treating generated report coordinates as their durable schema.
+- Made PivotChart refresh synchronization source-driven: charts resolve the currently published Pivot result on demand, so source-wide refresh publishes every connected PivotTable and all of its PivotChart consumers atomically without a second chart cache or revision.
+- Added session-owned insertion and read models plus serializable commands for creating PivotCharts and activating their backing PivotTables. Axis, legend, filter, and value field buttons are derived live from the current Pivot definition rather than persisted as duplicate chart state.
+- Reused renderer-owned floating-object placement and the existing chart runtime, then added a localized PivotChart editor title, insertion control, and accessible field-button toolbar that returns users to the backing PivotTable field list.
+- Made PivotTable and sheet deletion clean up owned PivotCharts while preserving ordinary charts' existing detached-source behavior, and added core, workbook, session, renderer, DOM, and Bun.WebView coverage for persistence, refresh, reshape, totals-free projection, history, placement, field synchronization, and lifecycle.
 
 Deliverables:
 

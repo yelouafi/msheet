@@ -3,7 +3,10 @@ import type {
   SheetObjectAnchor,
 } from "@msheet/core/types";
 import type { ChartRenderViewModel } from "@msheet/charts";
-import type { SpreadsheetPivotSlicerReadModel } from "@msheet/session";
+import type {
+  SpreadsheetPivotChartReadModel,
+  SpreadsheetPivotSlicerReadModel,
+} from "@msheet/session";
 import {
   getCellLayoutRect,
   type GridLayoutMetrics,
@@ -37,6 +40,7 @@ export interface GridSheetObjectViewModel extends GridOverlayViewModelBase<"shee
   chartViewModel?: ChartRenderViewModel | null;
   name: string;
   object: SheetObject;
+  pivotChartReadModel?: SpreadsheetPivotChartReadModel | null;
   rect: LayoutRect;
   selected: boolean;
   sheetRect: LayoutRect;
@@ -55,6 +59,10 @@ export interface GridSheetObjectOverlaySource {
   chartViewModelByObjectId?: Record<string, ChartRenderViewModel | null | undefined>;
   commands?: GridSheetObjectCommandSource;
   objects: readonly SheetObject[];
+  pivotChartReadModelByObjectId?: Record<
+    string,
+    SpreadsheetPivotChartReadModel | null | undefined
+  >;
   selectedObjectId: string | null;
   slicerReadModelByObjectId?: Record<
     string,
@@ -86,6 +94,8 @@ export function createGridSheetObjectOverlayViewModel({
         layout,
         chartViewModel: source.chartViewModelByObjectId?.[object.id] ?? null,
         object,
+        pivotChartReadModel:
+          source.pivotChartReadModelByObjectId?.[object.id] ?? null,
         renderTransaction,
         selected: source.selectedObjectId === object.id,
         slicerReadModel: source.slicerReadModelByObjectId?.[object.id] ?? null,
@@ -131,6 +141,7 @@ function createGridSheetObjectCommandModel(
 function createGridSheetObjectViewModel({
   layout,
   object,
+  pivotChartReadModel,
   chartViewModel,
   renderTransaction,
   selected,
@@ -139,6 +150,7 @@ function createGridSheetObjectViewModel({
   chartViewModel: ChartRenderViewModel | null;
   layout: GridLayoutMetrics;
   object: SheetObject;
+  pivotChartReadModel: SpreadsheetPivotChartReadModel | null;
   renderTransaction: GridRenderTransaction;
   selected: boolean;
   slicerReadModel: SpreadsheetPivotSlicerReadModel | null;
@@ -169,6 +181,7 @@ function createGridSheetObjectViewModel({
     kind: "sheet-object",
     name: object.name,
     object,
+    pivotChartReadModel,
     rect,
     selected,
     sheetRect,

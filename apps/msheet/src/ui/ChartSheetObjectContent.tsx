@@ -29,15 +29,83 @@ import {
   toCssColorWithOpacity,
   toPercent,
 } from "./chart-presentation-primitives";
+import { useUiStrings } from "./ui-i18n";
 
-export function ChartSheetObjectContent({ object }: { object: GridSheetObjectViewModel }) {
+export function ChartSheetObjectContent({
+  dispatchCommand,
+  object,
+}: {
+  dispatchCommand(command: unknown): boolean;
+  object: GridSheetObjectViewModel;
+}) {
   const chart = object.chartViewModel;
   if (!chart || chart.status !== "ready") {
     return <PlaceholderChartContent />;
   }
+  const content = <ChartRenderContent chart={chart} objectId={object.id} />;
+  return object.pivotChartReadModel ? (
+    <div
+      className="flex min-h-0 flex-1 flex-col bg-white"
+      data-testid={`pivot-chart-${object.id}`}
+    >
+      <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+        {content}
+      </div>
+      <PivotChartFieldButtons
+        dispatchCommand={dispatchCommand}
+        model={object.pivotChartReadModel}
+        objectId={object.id}
+      />
+    </div>
+  ) : content;
+}
 
+function PivotChartFieldButtons({
+  dispatchCommand,
+  model,
+  objectId,
+}: {
+  dispatchCommand(command: unknown): boolean;
+  model: NonNullable<GridSheetObjectViewModel["pivotChartReadModel"]>;
+  objectId: string;
+}) {
+  const { t } = useUiStrings();
   return (
-    <ChartRenderContent chart={chart} objectId={object.id} />
+    <div
+      aria-label={t("pivotChart.editorTitle")}
+      className="flex h-8 shrink-0 items-center gap-1 overflow-x-auto border-t border-blue-100 bg-blue-50 px-1.5"
+      data-testid={`pivot-chart-fields-${objectId}`}
+      role="toolbar"
+    >
+      {model.fields.map((field) => (
+        <button
+          key={field.id}
+          type="button"
+          aria-label={t("pivotChart.openField", {
+            label: field.label,
+            name: model.pivotTableName,
+          })}
+          data-field-area={field.area}
+          data-testid={`pivot-chart-field-${objectId}-${field.id}`}
+          className={`pointer-events-auto flex h-6 shrink-0 items-center gap-1 rounded border px-1.5 text-[9px] font-medium ${
+            field.isFiltered
+              ? "border-blue-500 bg-blue-600 text-white"
+              : "border-blue-200 bg-white text-blue-800 hover:bg-blue-100"
+          }`}
+          onPointerDown={(event) => event.stopPropagation()}
+          onClick={(event) => {
+            event.stopPropagation();
+            dispatchCommand(field.command);
+          }}
+          title={`${t(`pivotChart.field.${field.area}`)}: ${field.label}`}
+        >
+          <span className="text-blue-400">
+            {t(`pivotChart.field.${field.area}`)}
+          </span>
+          <span className="max-w-[110px] truncate">{field.label}</span>
+        </button>
+      ))}
+    </div>
   );
 }
 

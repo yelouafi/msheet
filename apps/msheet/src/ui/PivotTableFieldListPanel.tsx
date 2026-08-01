@@ -12,7 +12,13 @@ import type {
   SpreadsheetPivotTableFieldCommandErrorCode,
 } from "./spreadsheet-ui-session";
 import { ChangePivotTableSourceDialog } from "./ChangePivotTableSourceDialog";
-import { DragHandleIcon, FilterIcon, MoreIcon, TimelineIcon } from "./icons";
+import {
+  ChartIcon,
+  DragHandleIcon,
+  FilterIcon,
+  MoreIcon,
+  TimelineIcon,
+} from "./icons";
 import { DuplicatePivotTableDialog } from "./DuplicatePivotTableDialog";
 import { MovePivotTableDialog } from "./MovePivotTableDialog";
 import {
@@ -43,6 +49,7 @@ import {
   PivotTableValueFieldSettingsDialog,
 } from "./PivotTableValueFieldSettingsDialog";
 import {
+  usePivotChartInsertModel,
   usePivotSlicerInsertModel,
   usePivotTimelineInsertModel,
   usePivotTableFieldListModel,
@@ -52,6 +59,7 @@ import { useUiStrings } from "./ui-i18n";
 export function PivotTableFieldListPanel() {
   const { t } = useUiStrings();
   const { actions, viewModel } = usePivotTableFieldListModel();
+  const pivotChartInsert = usePivotChartInsertModel();
   const slicerInsert = usePivotSlicerInsertModel();
   const timelineInsert = usePivotTimelineInsertModel();
   const [errorCode, setErrorCode] =
@@ -304,6 +312,25 @@ export function PivotTableFieldListPanel() {
           </p>
         </div>
         <div className="relative flex shrink-0 items-center gap-1">
+          <button
+            type="button"
+            aria-label={t("pivotChart.insert")}
+            data-testid="pivot-chart-insert-trigger"
+            disabled={!pivotChartInsert.viewModel}
+            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-gray-500 hover:bg-gray-100 hover:text-gray-800 disabled:opacity-35"
+            onClick={() => {
+              setSlicerMenuOpen(false);
+              setTimelineMenuOpen(false);
+              if (pivotChartInsert.viewModel) {
+                pivotChartInsert.dispatchCommand(
+                  pivotChartInsert.viewModel.command,
+                );
+              }
+            }}
+            title={t("pivotChart.insert")}
+          >
+            <ChartIcon />
+          </button>
           <button
             type="button"
             aria-label={t("slicer.insert")}

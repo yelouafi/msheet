@@ -297,6 +297,7 @@ export interface GridRendererSession {
     | "dispatchCommand"
     | "formatChartValue"
     | "getChartValueDisplayFormat"
+    | "getPivotChartReadModel"
     | "getPivotSlicerReadModel"
     | "getReadModel"
   >;
@@ -757,6 +758,7 @@ function createGridRendererSheetObjectsOverlayFromSession(
     return {
       objects: [],
       chartViewModelByObjectId: {},
+      pivotChartReadModelByObjectId: {},
       selectedObjectId: null,
       slicerReadModelByObjectId: {},
     };
@@ -791,6 +793,13 @@ function createGridRendererSheetObjectsOverlayFromSession(
       return slicerReadModel ? [[object.id, slicerReadModel]] : [];
     }),
   );
+  const pivotChartReadModelByObjectId = Object.fromEntries(
+    readModel.objects.flatMap((object) => {
+      if (object.kind !== "chart") return [];
+      const pivotChartReadModel = sheetObjects.getPivotChartReadModel(object.id);
+      return pivotChartReadModel ? [[object.id, pivotChartReadModel]] : [];
+    }),
+  );
   return {
     commands: {
       createDeleteCommand: (objectId: string) => ({
@@ -818,6 +827,7 @@ function createGridRendererSheetObjectsOverlayFromSession(
     },
     chartViewModelByObjectId,
     objects: readModel.objects,
+    pivotChartReadModelByObjectId,
     selectedObjectId: readModel.selectedObjectId,
     slicerReadModelByObjectId,
   };

@@ -90,11 +90,13 @@ export interface SheetObjectSessionStatePatch {
   formulaRefLength?: number;
   formulaRefSheetId?: string | null;
   formulaSignatureOptionIndex?: number;
+  selection?: SelectionState;
   selectedSheetObjectId?: string | null;
 }
 
 export interface SheetObjectSessionContext
   extends SessionKernel<SheetObjectSessionState, SheetObjectSessionStatePatch> {
+  buildSelectionState(anchor: CellCoord, extent: CellCoord, sheetId: string): SelectionState;
   resetEditingState(sheetId: string): SheetObjectSessionStatePatch;
 }
 
@@ -135,6 +137,40 @@ export interface SpreadsheetPivotTimelineInsertReadModel {
   fields: readonly SpreadsheetPivotTimelineInsertFieldReadModel[];
   pivotTableId: string;
   pivotTableName: string;
+}
+
+export interface SpreadsheetPivotChartInsertReadModel {
+  command: Extract<
+    SpreadsheetSheetObjectCommand,
+    { kind: "createPivotChart" }
+  >;
+  pivotTableId: string;
+  pivotTableName: string;
+}
+
+export type SpreadsheetPivotChartFieldArea =
+  | "filters"
+  | "axis"
+  | "legend"
+  | "values";
+
+export interface SpreadsheetPivotChartFieldButtonReadModel {
+  area: SpreadsheetPivotChartFieldArea;
+  command: Extract<
+    SpreadsheetSheetObjectCommand,
+    { kind: "activatePivotTable" }
+  >;
+  id: string;
+  isFiltered: boolean;
+  label: string;
+}
+
+export interface SpreadsheetPivotChartReadModel {
+  fields: readonly SpreadsheetPivotChartFieldButtonReadModel[];
+  objectId: string;
+  pivotTableId: string;
+  pivotTableName: string;
+  sourceId: string;
 }
 
 export interface SpreadsheetPivotSlicerMemberReadModel {
@@ -293,6 +329,7 @@ export interface SpreadsheetChartEditorReadModel {
   dataMapping: ResolvedChartDataMapping | null;
   dataOptions: ChartDataOptions;
   legend: ChartLegendSpec;
+  isPivotChart: boolean;
   namedRangeSourceOptions: readonly SpreadsheetChartEditorNamedRangeSourceOption[];
   objectId: string;
   series: readonly SpreadsheetChartEditorSeriesReadModel[];
@@ -320,6 +357,15 @@ export interface SpreadsheetChartEditorReadModel {
 }
 
 export type SpreadsheetSheetObjectCommand =
+  | {
+      anchor?: SheetObjectAnchorInput;
+      kind: "createPivotChart";
+      pivotTableId: string;
+    }
+  | {
+      kind: "activatePivotTable";
+      pivotTableId: string;
+    }
   | {
       anchor?: SheetObjectAnchorInput;
       fieldId: string;
@@ -534,8 +580,13 @@ export type SpreadsheetSheetObjectCommand =
     };
 
 export interface SpreadsheetSheetObjectSessionApi {
+  activatePivotTable(pivotTableId: string): boolean;
   clearPivotSlicerSelection(objectId: string): SheetObject | null;
   createChartFromSelection(anchor?: SheetObjectAnchorInput): SheetObject | null;
+  createPivotChart(
+    pivotTableId: string,
+    anchor?: SheetObjectAnchorInput,
+  ): SheetObject | null;
   createChartObject(anchor?: SheetObjectAnchorInput): SheetObject | null;
   createPivotSlicer(
     pivotTableId: string,
@@ -559,6 +610,8 @@ export interface SpreadsheetSheetObjectSessionApi {
   getChartValueDisplayFormat(objectId: string): string | null;
   getPivotSlicerInsertReadModel(): SpreadsheetPivotSlicerInsertReadModel | null;
   getPivotSlicerReadModel(objectId?: string): SpreadsheetPivotSlicerReadModel | null;
+  getPivotChartInsertReadModel(): SpreadsheetPivotChartInsertReadModel | null;
+  getPivotChartReadModel(objectId?: string): SpreadsheetPivotChartReadModel | null;
   getPivotTimelineInsertReadModel(): SpreadsheetPivotTimelineInsertReadModel | null;
   getReadModel(): SpreadsheetSheetObjectReadModel;
   parseChartSourceRangeText(text: string): SelectionRange | null;
@@ -689,6 +742,36 @@ export class SheetObjectSessionFacet implements SpreadsheetSheetObjectSessionApi
     };
   }
 
+  getPivotChartInsertReadModel(): SpreadsheetPivotChartInsertReadModel | null {
+    const state = this.context.getState();
+    const generatedCell = this.context.engine.getPivotGeneratedCell(
+      state.activeSheetId,
+      state.selection.activeCell.row,
+      state.selection.activeCell.col,
+    );
+    if (!generatedCell) return null;
+    const pivotTable = this.context.engine.getPivotTable(
+      generatedCell.pivotTableId,
+    );
+    const resultState = this.context.engine.getPivotTableResultState(
+      generatedCell.pivotTableId,
+    );
+    if (
+      !pivotTable
+      || !resultState?.layout?.cells.some((cell) => Boolean(cell.coordinates))
+    ) {
+      return null;
+    }
+    return {
+      command: {
+        kind: "createPivotChart",
+        pivotTableId: pivotTable.id,
+      },
+      pivotTableId: pivotTable.id,
+      pivotTableName: pivotTable.name,
+    };
+  }
+
   getPivotSlicerInsertReadModel(): SpreadsheetPivotSlicerInsertReadModel | null {
     const state = this.context.getState();
     const generatedCell = this.context.engine.getPivotGeneratedCell(
@@ -765,6 +848,83 @@ export class SheetObjectSessionFacet implements SpreadsheetSheetObjectSessionApi
       ),
       pivotTableId: pivotTable.id,
       pivotTableName: pivotTable.name,
+    };
+  }
+
+  getPivotChartReadModel(objectId?: string): SpreadsheetPivotChartReadModel | null {
+    const state = this.context.getState();
+    const targetObjectId = objectId ?? state.selectedSheetObjectId;
+    if (!targetObjectId) return null;
+    const object = this.context.engine.getSheetObject(targetObjectId);
+    if (
+      !object
+      || object.kind !== "chart"
+      || object.sheetId !== state.activeSheetId
+      || !object.chart?.pivotChart
+      || object.chart.source?.kind !== "pivotTableResult"
+    ) {
+      return null;
+    }
+    const pivotTable = this.context.engine.getPivotTable(
+      object.chart.source.pivotTableId,
+    );
+    const resultState = this.context.engine.getPivotTableResultState(
+      object.chart.source.pivotTableId,
+    );
+    if (!pivotTable || !resultState?.sourceFields) return null;
+    const fieldById = new Map(
+      resultState.sourceFields.map((field) => [field.id, field] as const),
+    );
+    const filteredFieldIds = new Set(
+      pivotTable.definition.filters.map((filter) => filter.fieldId),
+    );
+    const command = {
+      kind: "activatePivotTable" as const,
+      pivotTableId: pivotTable.id,
+    };
+    const fieldButton = (
+      area: SpreadsheetPivotChartFieldArea,
+      fieldId: string,
+      id: string,
+    ): SpreadsheetPivotChartFieldButtonReadModel => ({
+      area,
+      command,
+      id,
+      isFiltered: filteredFieldIds.has(fieldId),
+      label: fieldById.get(fieldId)?.name ?? fieldId,
+    });
+    const reportFilterFieldIds = pivotTable.definition.filters.flatMap(
+      (filter) => filter.kind === "items" ? [filter.fieldId] : [],
+    );
+    return {
+      fields: [
+        ...reportFilterFieldIds.map((fieldId, index) => fieldButton(
+          "filters",
+          fieldId,
+          `filter:${index}:${fieldId}`,
+        )),
+        ...pivotTable.definition.rowFieldIds.map((fieldId, index) => fieldButton(
+          "axis",
+          fieldId,
+          `axis:${index}:${fieldId}`,
+        )),
+        ...pivotTable.definition.columnFieldIds.map((fieldId, index) => fieldButton(
+          "legend",
+          fieldId,
+          `legend:${index}:${fieldId}`,
+        )),
+        ...pivotTable.definition.measures.map((measure, index) => ({
+          area: "values" as const,
+          command,
+          id: `values:${index}:${measure.id}`,
+          isFiltered: false,
+          label: measure.caption,
+        })),
+      ],
+      objectId: object.id,
+      pivotTableId: pivotTable.id,
+      pivotTableName: pivotTable.name,
+      sourceId: pivotTable.sourceId,
     };
   }
 
@@ -1021,6 +1181,7 @@ export class SheetObjectSessionFacet implements SpreadsheetSheetObjectSessionApi
       dataLabelOptions: chartSpec.dataLabelOptions ?? {},
       dataMapping: chartData?.mapping ?? null,
       dataOptions: chartSpec.dataOptions ?? {},
+      isPivotChart: chartSpec.pivotChart ?? false,
       legend: chartSpec.legend ?? {},
       namedRangeSourceOptions,
       objectId: object.id,
@@ -1223,6 +1384,47 @@ export class SheetObjectSessionFacet implements SpreadsheetSheetObjectSessionApi
     );
     if (!object) return null;
 
+    this.context.setState({
+      ...this.context.resetEditingState(object.sheetId),
+      selectedSheetObjectId: object.id,
+    });
+    return object;
+  }
+
+  createPivotChart(
+    pivotTableId: string,
+    anchor?: SheetObjectAnchorInput,
+  ): SheetObject | null {
+    const state = this.context.getState();
+    const resultState = this.context.engine.getPivotTableResultState(
+      pivotTableId,
+    );
+    if (!resultState?.region) return null;
+    const gridCols = this.context.engine.getState().config.cols;
+    const safeAnchor = anchor ?? {
+      cell: {
+        row: resultState.region.anchor.row,
+        col: Math.min(
+          Math.max(0, gridCols - 1),
+          resultState.region.range.end.col + 1,
+        ),
+      },
+      height: 340,
+      offsetX: 16,
+      offsetY: 0,
+      width: 520,
+    };
+    const object = this.context.withDocumentHistoryResult(
+      () => this.context.engine.createPivotChartSheetObject(
+        state.activeSheetId,
+        {
+          anchor: safeAnchor,
+          pivotTableId,
+        },
+      ),
+      (result) => result !== null,
+    );
+    if (!object) return null;
     this.context.setState({
       ...this.context.resetEditingState(object.sheetId),
       selectedSheetObjectId: object.id,
@@ -1551,6 +1753,24 @@ export class SheetObjectSessionFacet implements SpreadsheetSheetObjectSessionApi
     return object;
   }
 
+  activatePivotTable(pivotTableId: string): boolean {
+    const pivotTable = this.context.engine.getPivotTable(pivotTableId);
+    const region = this.context.engine.getPivotTableResultState(
+      pivotTableId,
+    )?.region;
+    if (!pivotTable || !region) return false;
+    this.context.setState({
+      ...this.context.resetEditingState(pivotTable.sheetId),
+      selectedSheetObjectId: null,
+      selection: this.context.buildSelectionState(
+        region.anchor,
+        region.anchor,
+        pivotTable.sheetId,
+      ),
+    });
+    return true;
+  }
+
   selectObject(objectId: string | null): boolean {
     if (objectId === null) {
       if (this.context.getState().selectedSheetObjectId === null) return false;
@@ -1833,6 +2053,13 @@ export class SheetObjectSessionFacet implements SpreadsheetSheetObjectSessionApi
     if (!isSheetObjectCommand(command)) return false;
 
     switch (command.kind) {
+      case "createPivotChart":
+        return this.createPivotChart(
+          command.pivotTableId,
+          command.anchor,
+        ) !== null;
+      case "activatePivotTable":
+        return this.activatePivotTable(command.pivotTableId);
       case "createPivotSlicer":
         return this.createPivotSlicer(
           command.pivotTableId,
@@ -1970,7 +2197,9 @@ function isSheetObjectCommand(command: unknown): command is SpreadsheetSheetObje
   if (!command || typeof command !== "object" || !("kind" in command)) return false;
   const kind = command.kind;
   return (
-    kind === "createPivotSlicer"
+    kind === "createPivotChart"
+    || kind === "activatePivotTable"
+    || kind === "createPivotSlicer"
     || kind === "createPivotTimeline"
     || kind === "setPivotSlicerSelection"
     || kind === "clearPivotSlicerSelection"

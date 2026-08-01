@@ -362,6 +362,12 @@ export interface ChartSheetObjectSpec {
   dataLabels?: boolean;
   dataOptions?: ChartDataOptions;
   legend?: ChartLegendSpec;
+  /**
+   * Marks a chart as a PivotChart. Field state remains owned by the referenced
+   * PivotTable in `source`; this marker only selects PivotChart presentation
+   * and lifecycle semantics.
+   */
+  pivotChart?: boolean;
   series?: ChartSeriesSpec[];
   seriesStyles?: ChartSeriesStyle[];
   showCategoryAxis?: boolean;

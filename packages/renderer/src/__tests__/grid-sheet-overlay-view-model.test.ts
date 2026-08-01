@@ -49,6 +49,7 @@ describe("grid sheet overlay view model", () => {
       members: [],
       name: "Region",
       objectId: "slicer-1",
+      presentation: "list" as const,
       selectedMemberKeys: ["East", "West"],
       sourceId: "source-1",
     };

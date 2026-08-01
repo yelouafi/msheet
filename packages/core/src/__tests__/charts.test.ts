@@ -6,6 +6,29 @@ import {
 } from "../charts";
 
 describe("chart domain normalization", () => {
+  it("retains the PivotChart marker only for a PivotTable result source", () => {
+    expect(normalizeChartSpec({
+      pivotChart: true,
+      source: {
+        kind: "pivotTableResult",
+        orientation: "columns",
+        pivotTableId: "pivot-table-1",
+      },
+    })).toMatchObject({
+      pivotChart: true,
+      source: { kind: "pivotTableResult", pivotTableId: "pivot-table-1" },
+    });
+    expect(normalizeChartSpec({
+      pivotChart: true,
+      source: {
+        kind: "range",
+        orientation: "columns",
+        range: { start: { row: 0, col: 0 }, end: { row: 1, col: 1 } },
+        sheetId: "sheet-1",
+      },
+    }).pivotChart).toBeUndefined();
+  });
+
   it("normalizes durable table, named-range, and PivotTable-result sources", () => {
     expect(normalizeChartDataSource({
       kind: "table",

@@ -8599,3 +8599,160 @@ test("renders and operates a floating Pivot timeline", async () => {
     );
   }
 }, 25_000);
+
+test("renders a synchronized PivotChart without report totals", async () => {
+  await ensureWebviewTmpDir();
+
+  await using view = new Bun.WebView({
+    width: 1440,
+    height: 900,
+    dataStore: "ephemeral",
+  });
+
+  try {
+    await navigateEnglishSpreadsheet(view);
+    await waitForGridLayoutReady(view);
+    const rows = [
+      ["Region", "Product", "Sales"],
+      ["East", "Apples", "10"],
+      ["East", "Pears", "20"],
+      ["West", "Apples", "5"],
+    ];
+    for (let row = 0; row < rows.length; row += 1) {
+      for (let col = 0; col < rows[row]!.length; col += 1) {
+        await setCellInputFromStore(view, row, col, rows[row]![col]!);
+      }
+    }
+    await setSelection(view, 0, 0, 3, 2);
+
+    await clickButtonByLabel(view, "Insert PivotTable");
+    await waitForExpression(
+      view,
+      `String(!!document.querySelector('[role="dialog"][aria-label="Create PivotTable"]'))`,
+      "true",
+    );
+    await view.click('[data-testid="create-pivot-table-submit"]');
+    await waitForExpression(
+      view,
+      `String(!!document.querySelector('[data-testid="pivot-table-field-list"]'))`,
+      "true",
+    );
+    await view.evaluate(`(async () => {
+      const runtime = await import('/src/store/spreadsheet-runtime.ts');
+      const engine = runtime.getSpreadsheetRuntime().engine;
+      const pivot = engine.getPivotTable('pivot-table-1');
+      if (!pivot) throw new Error('Missing PivotTable');
+      const result = engine.updatePivotTableDefinition(pivot.id, {
+        ...pivot.definition,
+        rowFieldIds: ['pivot-source-1:field:1'],
+        columnFieldIds: [],
+      });
+      if (!result.ok) throw new Error('Unable to configure PivotTable');
+    })()`);
+
+    await view.click('[data-testid="pivot-chart-insert-trigger"]');
+    await waitForExpression(
+      view,
+      `(async () => {
+        const runtime = await import('/src/store/spreadsheet-runtime.ts');
+        const engine = runtime.getSpreadsheetRuntime().engine;
+        const object = engine.getSheetObject('sheet-object-1');
+        const data = engine.getResolvedChartData('sheet-object-1');
+        const overlay = document.querySelector('[data-testid="sheet-object-sheet-object-1"]');
+        const grid = document.querySelector('[data-testid="grid-root"]');
+        if (!(overlay instanceof HTMLElement) || !(grid instanceof HTMLElement)) {
+          return JSON.stringify({ visible: false });
+        }
+        const rect = overlay.getBoundingClientRect();
+        const gridRect = grid.getBoundingClientRect();
+        return JSON.stringify({
+          bars: document.querySelectorAll('[data-testid^="chart-bar-sheet-object-1-"]').length,
+          categories: data?.categories ?? [],
+          fields: document.querySelectorAll('[data-testid="pivot-chart-fields-sheet-object-1"] button').length,
+          marker: object?.chart?.pivotChart === true,
+          pointerEvents: getComputedStyle(overlay).pointerEvents,
+          series: data?.series.map((entry) => ({ name: entry.name, values: entry.values })) ?? [],
+          title: document.querySelector('[data-testid="chart-editor-panel"]')
+            ?.getAttribute('aria-label') ?? '',
+          visible: rect.right > gridRect.left && rect.left < gridRect.right,
+        });
+      })()`,
+      JSON.stringify({
+        bars: 2,
+        categories: ["East", "West"],
+        fields: 2,
+        marker: true,
+        pointerEvents: "auto",
+        series: [{ name: "Sum of Sales", values: [30, 5] }],
+        title: "PivotChart",
+        visible: true,
+      }),
+    );
+
+    await view.evaluate(`(async () => {
+      const runtime = await import('/src/store/spreadsheet-runtime.ts');
+      const engine = runtime.getSpreadsheetRuntime().engine;
+      const pivot = engine.getPivotTable('pivot-table-1');
+      if (!pivot) throw new Error('Missing PivotTable');
+      const result = engine.updatePivotTableDefinition(pivot.id, {
+        ...pivot.definition,
+        columnFieldIds: ['pivot-source-1:field:2'],
+      });
+      if (!result.ok) throw new Error('Unable to reshape PivotTable');
+    })()`);
+    await waitForExpression(
+      view,
+      `(async () => {
+        const runtime = await import('/src/store/spreadsheet-runtime.ts');
+        const engine = runtime.getSpreadsheetRuntime().engine;
+        const data = engine.getResolvedChartData('sheet-object-1');
+        return JSON.stringify({
+          categories: data?.categories ?? [],
+          legend: document.querySelector(
+            '[data-testid="pivot-chart-fields-sheet-object-1"] [data-field-area="legend"]',
+          )?.textContent?.includes('Product') ?? false,
+          series: data?.series.map((entry) => ({ name: entry.name, values: entry.values })) ?? [],
+        });
+      })()`,
+      JSON.stringify({
+        categories: ["East", "West"],
+        legend: true,
+        series: [
+          { name: "Apples", values: [10, 5] },
+          { name: "Pears", values: [20, null] },
+        ],
+      }),
+    );
+
+    await view.click(
+      '[data-testid="pivot-chart-fields-sheet-object-1"] [data-field-area="axis"]',
+    );
+    await waitForExpression(
+      view,
+      `(async () => {
+        const binding = await import('/src/store/spreadsheet-session-runtime-binding.ts');
+        const state = binding.getSpreadsheetSessionRuntimeBinding().session.getState();
+        return JSON.stringify({
+          chartEditor: !!document.querySelector('[data-testid="chart-editor-panel"]'),
+          fieldList: !!document.querySelector('[data-testid="pivot-table-field-list"]'),
+          selectedObjectId: state.selectedSheetObjectId,
+        });
+      })()`,
+      JSON.stringify({
+        chartEditor: false,
+        fieldList: true,
+        selectedObjectId: null,
+      }),
+    );
+  } catch (error) {
+    const screenshotPath = await captureFailure(
+      view,
+      "webview-pivot-chart-failure",
+    );
+    throw new Error(
+      `Bun WebView PivotChart test failed. Screenshot: ${screenshotPath}\n${
+        error instanceof Error ? error.message : String(error)
+      }`,
+    );
+  }
+}, 25_000);

@@ -1860,6 +1860,15 @@ export class PivotTableOrchestrator {
     this.updatePivotTableTopology((document) => {
       delete document.pivotTables[pivotTable.id];
       for (const [objectId, object] of Object.entries(document.sheetObjects)) {
+        if (
+          object.kind === "chart"
+          && object.chart?.pivotChart
+          && object.chart.source?.kind === "pivotTableResult"
+          && object.chart.source.pivotTableId === pivotTable.id
+        ) {
+          delete document.sheetObjects[objectId];
+          continue;
+        }
         if (object.kind !== "slicer") continue;
         const pivotTableIds = object.slicer.pivotTableIds.filter(
           (candidate) => candidate !== pivotTable.id,

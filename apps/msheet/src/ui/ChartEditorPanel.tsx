@@ -688,17 +688,20 @@ export function ChartEditorPanel() {
     (series) => series.chartTypeOverride === "scatter",
   );
   const hasNumericPrimaryXAxis = activeViewModel.chartType === "scatter";
+  const editorTitle = activeViewModel.isPivotChart
+    ? t("pivotChart.editorTitle")
+    : t("chartEditor.title");
 
   return (
     <aside
       role="complementary"
-      aria-label={t("chartEditor.title")}
+      aria-label={editorTitle}
       data-testid="chart-editor-panel"
       className="flex w-[300px] shrink-0 flex-col border-l border-gray-300 bg-white"
     >
       <div className="flex h-[45px] shrink-0 items-center justify-between border-b border-gray-200 px-4">
         <h2 className="text-[15px] font-semibold text-gray-900">
-          {t("chartEditor.title")}
+          {editorTitle}
         </h2>
         <button
           type="button"

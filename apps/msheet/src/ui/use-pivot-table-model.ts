@@ -11,6 +11,7 @@ import type {
   SpreadsheetPivotTableFieldCommandResult,
   SpreadsheetPivotTableFieldListReadModel,
   SpreadsheetPivotTableInsertReadModel,
+  SpreadsheetPivotChartInsertReadModel,
   SpreadsheetPivotSlicerInsertReadModel,
   SpreadsheetPivotTimelineInsertReadModel,
   SpreadsheetSheetObjectCommand,
@@ -49,6 +50,11 @@ export interface PivotTableFieldListModel {
 export interface PivotSlicerInsertModel {
   dispatchCommand(command: SpreadsheetSheetObjectCommand): boolean;
   viewModel: SpreadsheetPivotSlicerInsertReadModel | null;
+}
+
+export interface PivotChartInsertModel {
+  dispatchCommand(command: SpreadsheetSheetObjectCommand): boolean;
+  viewModel: SpreadsheetPivotChartInsertReadModel | null;
 }
 
 export interface PivotTimelineInsertModel {
@@ -104,6 +110,20 @@ export function usePivotSlicerInsertModel(): PivotSlicerInsertModel {
   const viewModel = useFocusedExternalModel(
     subscribeSpreadsheetSessionRuntimeInvalidation,
     () => getSession().sheetObjects.getPivotSlicerInsertReadModel(),
+  );
+  const dispatchCommand = useCallback(
+    (command: SpreadsheetSheetObjectCommand) =>
+      getSession().sheetObjects.dispatchCommand(command),
+    [],
+  );
+
+  return { dispatchCommand, viewModel };
+}
+
+export function usePivotChartInsertModel(): PivotChartInsertModel {
+  const viewModel = useFocusedExternalModel(
+    subscribeSpreadsheetSessionRuntimeInvalidation,
+    () => getSession().sheetObjects.getPivotChartInsertReadModel(),
   );
   const dispatchCommand = useCallback(
     (command: SpreadsheetSheetObjectCommand) =>

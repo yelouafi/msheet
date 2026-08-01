@@ -235,7 +235,10 @@ function SheetObject({
             onSelect={select}
           />
         ) : (
-          <ChartSheetObjectContent object={object} />
+          <ChartSheetObjectContent
+            dispatchCommand={dispatch}
+            object={object}
+          />
         )}
       </div>
       {object.selected ? (

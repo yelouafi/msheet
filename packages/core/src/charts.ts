@@ -544,6 +544,9 @@ export function normalizeChartSpec(
     dataLabels: spec?.dataLabels ?? false,
     ...(dataOptions ? { dataOptions } : {}),
     ...(legend ? { legend } : {}),
+    ...(spec?.pivotChart && source?.kind === "pivotTableResult"
+      ? { pivotChart: true }
+      : {}),
     series,
     seriesStyles,
     showCategoryAxis: spec?.showCategoryAxis ?? true,

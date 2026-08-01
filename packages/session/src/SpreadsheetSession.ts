@@ -294,6 +294,8 @@ export class SpreadsheetSession {
         this.withDocumentHistoryResult(action, shouldRecord),
     });
     const sheetObjects = new SheetObjectSessionFacet({
+      buildSelectionState: (anchor, extent, sheetId) =>
+        selection.internal.buildState(anchor, extent, sheetId),
       engine: this.engine,
       dismissClipboardOverlay: () => this.dismissClipboardOverlay(),
       getState: () => this.state,

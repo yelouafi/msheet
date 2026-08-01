@@ -1241,6 +1241,122 @@ describe("Spreadsheet DOM interactions", () => {
     ).toBe("pivot-table-1");
   });
 
+  it("inserts a synchronized PivotChart with live field buttons", async () => {
+    const user = userEvent.setup();
+    resetSpreadsheetStore({
+      persistence: null,
+      rows: 30,
+      cols: 14,
+      displayLanguage: "en",
+    });
+    mockGridLayout();
+    const { container } = render(<Spreadsheet />);
+
+    act(() => {
+      [
+        ["Region", "Product", "Sales"],
+        ["East", "Apples", "10"],
+        ["East", "Pears", "20"],
+        ["West", "Apples", "5"],
+      ].forEach((row, rowIndex) => {
+        row.forEach((value, colIndex) => {
+          setCellInput(rowIndex, colIndex, value);
+        });
+      });
+      setSelection({ row: 0, col: 0 }, { row: 3, col: 2 });
+    });
+
+    await user.click(
+      within(container).getByRole("button", { name: "Insert PivotTable" }),
+    );
+    await user.click(
+      within(document.body).getByTestId("create-pivot-table-submit"),
+    );
+    await waitFor(() => {
+      expect(within(container).getByTestId("pivot-table-field-list")).toBeTruthy();
+    });
+    act(() => {
+      const runtime = getSpreadsheetRuntime();
+      const pivotTable = runtime.engine.getPivotTable("pivot-table-1");
+      if (!pivotTable) throw new Error("Expected PivotTable.");
+      const updated = runtime.engine.updatePivotTableDefinition(pivotTable.id, {
+        ...pivotTable.definition,
+        rowFieldIds: ["pivot-source-1:field:1"],
+        columnFieldIds: [],
+      });
+      if (!updated.ok) throw new Error("Expected PivotTable field update.");
+    });
+    await user.click(
+      within(container).getByRole("button", { name: "Insert PivotChart" }),
+    );
+
+    const pivotChart = await within(container).findByTestId(
+      "pivot-chart-sheet-object-1",
+    );
+    expect(
+      within(container).getByRole("complementary", { name: "PivotChart" }),
+    ).toBeTruthy();
+    expect(getSpreadsheetRuntime().engine.getSheetObject("sheet-object-1")?.chart)
+      .toMatchObject({
+        pivotChart: true,
+        source: { kind: "pivotTableResult", pivotTableId: "pivot-table-1" },
+      });
+    expect(getSpreadsheetRuntime().engine.getResolvedChartData("sheet-object-1"))
+      .toMatchObject({
+        categories: ["East", "West"],
+        series: [{ name: "Sum of Sales", values: [30, 5] }],
+      });
+    expect(
+      within(pivotChart).getByRole("button", {
+        name: "Open Region in PivotTable1",
+      }),
+    ).toBeTruthy();
+    expect(
+      within(pivotChart).getByRole("button", {
+        name: "Open Sum of Sales in PivotTable1",
+      }),
+    ).toBeTruthy();
+
+    act(() => {
+      const runtime = getSpreadsheetRuntime();
+      const pivotTable = runtime.engine.getPivotTable("pivot-table-1");
+      if (!pivotTable) throw new Error("Expected PivotTable.");
+      const updated = runtime.engine.updatePivotTableDefinition(pivotTable.id, {
+        ...pivotTable.definition,
+        columnFieldIds: ["pivot-source-1:field:2"],
+      });
+      if (!updated.ok) throw new Error("Expected PivotTable field update.");
+    });
+    await waitFor(() => {
+      expect(
+        within(pivotChart).getByRole("button", {
+          name: "Open Product in PivotTable1",
+        }),
+      ).toBeTruthy();
+      expect(getSpreadsheetRuntime().engine.getResolvedChartData("sheet-object-1"))
+        .toMatchObject({
+          categories: ["East", "West"],
+          series: [
+            { name: "Apples", values: [10, 5] },
+            { name: "Pears", values: [20, null] },
+          ],
+        });
+    });
+
+    fireEvent.click(
+      within(pivotChart).getByRole("button", {
+        name: "Open Region in PivotTable1",
+      }),
+    );
+    await waitFor(() => {
+      expect(getSpreadsheetRuntime().session.getState()).toMatchObject({
+        selectedSheetObjectId: null,
+        selection: { activeCell: { row: 0, col: 0 } },
+      });
+      expect(within(container).getByTestId("pivot-table-field-list")).toBeTruthy();
+    });
+  });
+
   it("inserts and operates a visible Pivot slicer with report connections", async () => {
     const user = userEvent.setup();
     resetSpreadsheetStore({

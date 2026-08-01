@@ -10,6 +10,7 @@ import type {
   ChartDataOptions,
   ChartRangeReference,
   ChartSheetObjectSpec,
+  ChartType,
   ConditionalFormatRule,
   ConditionalFormatPivotScope,
   NamedRange,
@@ -185,6 +186,9 @@ import {
   clonePivotCellValue,
   createPivotCellValueKey,
 } from "./pivot/value";
+import {
+  resolvePivotChartData,
+} from "./pivot/pivot-chart-data";
 import {
   PivotTableOrchestrator,
   type PivotGeneratedCellMatch,
@@ -628,6 +632,14 @@ export interface CreateChartSheetObjectOptions {
   chart?: ChartSheetObjectSpec;
   name?: string;
   title?: string;
+}
+
+export interface CreatePivotChartSheetObjectOptions {
+  anchor: SheetObjectAnchorInput;
+  name?: string;
+  pivotTableId: string;
+  title?: string;
+  type?: ChartType;
 }
 
 export interface CreatePivotSlicerSheetObjectOptions {
@@ -1996,6 +2008,39 @@ export class SpreadsheetEngine {
     return cloneSheetObject(object);
   }
 
+  createPivotChartSheetObject(
+    sheetId: string,
+    options: CreatePivotChartSheetObjectOptions,
+  ): SheetObject | null {
+    const pivotTable = this.state.pivotTables[options.pivotTableId];
+    const resultState = this.pivotOrchestrator.getResultState(
+      options.pivotTableId,
+    );
+    const source = {
+      kind: "pivotTableResult" as const,
+      orientation: "columns" as const,
+      pivotTableId: options.pivotTableId,
+    };
+    if (
+      !pivotTable
+      || !resultState
+      || !resolvePivotChartData(source, resultState, this.numericBackend)
+    ) {
+      return null;
+    }
+    return this.createChartSheetObject(sheetId, {
+      anchor: options.anchor,
+      chart: {
+        pivotChart: true,
+        source,
+        title: options.title?.trim() || pivotTable.name,
+        type: options.type ?? "column",
+      },
+      name: options.name?.trim()
+        || `PivotChart ${this.sheetObjectCounter + 1}`,
+    });
+  }
+
   updateChartSpec(objectId: string, spec: ChartSheetObjectSpec): SheetObject | null {
     let updated: SheetObject | null = null;
     this.updateDocument((document) => {
@@ -2040,7 +2085,16 @@ export class SpreadsheetEngine {
         data = this.resolveNamedRangeChartData(source, chart.dataOptions);
         break;
       case "pivotTableResult":
-        data = this.resolvePivotTableResultChartData(source, chart.dataOptions);
+        data = chart.pivotChart
+          ? (() => {
+              const state = this.pivotOrchestrator.getResultState(
+                source.pivotTableId,
+              );
+              return state
+                ? resolvePivotChartData(source, state, this.numericBackend)
+                : null;
+            })()
+          : this.resolvePivotTableResultChartData(source, chart.dataOptions);
         break;
     }
     return data ? this.applyChartConfiguration(data, chart) : null;
@@ -2251,6 +2305,12 @@ export class SpreadsheetEngine {
       document.sheetObjects = Object.fromEntries(
         Object.entries(document.sheetObjects)
           .filter(([, object]) => object.sheetId !== sheetId)
+          .filter(([, object]) => !(
+            object.kind === "chart"
+            && object.chart?.pivotChart
+            && object.chart.source?.kind === "pivotTableResult"
+            && removedPivotTableIds.has(object.chart.source.pivotTableId)
+          ))
           .map(([objectId, object]) => {
             const nextObject = cloneSheetObject(object);
             if (

@@ -444,6 +444,7 @@ describe("grid renderer session", () => {
       sheetObjects: {
         chartViewModelByObjectId: {},
         objects: [],
+        pivotChartReadModelByObjectId: {},
         selectedObjectId: null,
         slicerReadModelByObjectId: {},
       },
@@ -526,6 +527,22 @@ describe("grid renderer session", () => {
         dispatchCommand: () => true,
         formatChartValue: (value, displayFormat) => `${displayFormat}:${value}`,
         getChartValueDisplayFormat: () => "#,##0.00",
+        getPivotChartReadModel: () => ({
+          fields: [{
+            area: "axis",
+            command: {
+              kind: "activatePivotTable",
+              pivotTableId: "pivot-table-1",
+            },
+            id: "axis:region",
+            isFiltered: false,
+            label: "Region",
+          }],
+          objectId,
+          pivotTableId: "pivot-table-1",
+          pivotTableName: "PivotTable1",
+          sourceId: "pivot-source-1",
+        }),
         getPivotSlicerReadModel: () => null,
         getReadModel: () => ({
           activeSheetId: "sheet-1",
@@ -606,6 +623,11 @@ describe("grid renderer session", () => {
             expect.objectContaining({ label: expect.stringContaining("$0:") }),
           ]),
         },
+      });
+    expect(overlays.sheetObjects?.pivotChartReadModelByObjectId?.[objectId])
+      .toMatchObject({
+        fields: [{ area: "axis", label: "Region" }],
+        pivotTableId: "pivot-table-1",
       });
   });
 

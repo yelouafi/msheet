@@ -172,6 +172,13 @@ export type UiMessageKey =
   | "timeline.bucketLabelOne"
   | "timeline.bucketLabelMany"
   | "timeline.rangeHint"
+  | "pivotChart.insert"
+  | "pivotChart.editorTitle"
+  | "pivotChart.field.filters"
+  | "pivotChart.field.axis"
+  | "pivotChart.field.legend"
+  | "pivotChart.field.values"
+  | "pivotChart.openField"
   | "pivotTable.grandTotals"
   | "pivotTable.grandTotals.rowsAndColumns"
   | "pivotTable.grandTotals.rowsOnly"
@@ -1190,6 +1197,13 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "timeline.bucketLabelOne": "{{label}}, 1 item",
     "timeline.bucketLabelMany": "{{label}}, {{count}} items",
     "timeline.rangeHint": "Shift-click to select a range",
+    "pivotChart.insert": "Insert PivotChart",
+    "pivotChart.editorTitle": "PivotChart",
+    "pivotChart.field.filters": "Filters",
+    "pivotChart.field.axis": "Axis",
+    "pivotChart.field.legend": "Legend",
+    "pivotChart.field.values": "Values",
+    "pivotChart.openField": "Open {{label}} in {{name}}",
     "pivotTable.grandTotals": "Grand totals",
     "pivotTable.grandTotals.rowsAndColumns": "On for Rows and Columns",
     "pivotTable.grandTotals.rowsOnly": "On for Rows Only",
@@ -2205,6 +2219,13 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "timeline.bucketLabelOne": "{{label}}, 1 élément",
     "timeline.bucketLabelMany": "{{label}}, {{count}} éléments",
     "timeline.rangeHint": "Maj-clic pour sélectionner une plage",
+    "pivotChart.insert": "Insérer un graphique croisé dynamique",
+    "pivotChart.editorTitle": "Graphique croisé dynamique",
+    "pivotChart.field.filters": "Filtres",
+    "pivotChart.field.axis": "Axe",
+    "pivotChart.field.legend": "Légende",
+    "pivotChart.field.values": "Valeurs",
+    "pivotChart.openField": "Ouvrir {{label}} dans {{name}}",
     "pivotTable.grandTotals": "Totaux généraux",
     "pivotTable.grandTotals.rowsAndColumns": "Activés pour les lignes et les colonnes",
     "pivotTable.grandTotals.rowsOnly": "Activés pour les lignes uniquement",
