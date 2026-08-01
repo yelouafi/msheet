@@ -160,6 +160,18 @@ export type UiMessageKey =
   | "slicer.reportConnections"
   | "slicer.incompatible"
   | "slicer.unavailable"
+  | "timeline.insert"
+  | "timeline.insertFor"
+  | "timeline.chooseField"
+  | "timeline.level"
+  | "timeline.level.year"
+  | "timeline.level.quarter"
+  | "timeline.level.month"
+  | "timeline.level.day"
+  | "timeline.buckets"
+  | "timeline.bucketLabelOne"
+  | "timeline.bucketLabelMany"
+  | "timeline.rangeHint"
   | "pivotTable.grandTotals"
   | "pivotTable.grandTotals.rowsAndColumns"
   | "pivotTable.grandTotals.rowsOnly"
@@ -1166,6 +1178,18 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "slicer.reportConnections": "Report connections",
     "slicer.incompatible": "Unavailable",
     "slicer.unavailable": "Slicer data is unavailable.",
+    "timeline.insert": "Insert timeline",
+    "timeline.insertFor": "Insert timeline for {{name}}",
+    "timeline.chooseField": "Choose a date field",
+    "timeline.level": "Timeline interval",
+    "timeline.level.year": "Years",
+    "timeline.level.quarter": "Quarters",
+    "timeline.level.month": "Months",
+    "timeline.level.day": "Days",
+    "timeline.buckets": "{{label}} timeline periods",
+    "timeline.bucketLabelOne": "{{label}}, 1 item",
+    "timeline.bucketLabelMany": "{{label}}, {{count}} items",
+    "timeline.rangeHint": "Shift-click to select a range",
     "pivotTable.grandTotals": "Grand totals",
     "pivotTable.grandTotals.rowsAndColumns": "On for Rows and Columns",
     "pivotTable.grandTotals.rowsOnly": "On for Rows Only",
@@ -2169,6 +2193,18 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "slicer.reportConnections": "Connexions de rapports",
     "slicer.incompatible": "Indisponible",
     "slicer.unavailable": "Les données du segment sont indisponibles.",
+    "timeline.insert": "Insérer une chronologie",
+    "timeline.insertFor": "Insérer une chronologie pour {{name}}",
+    "timeline.chooseField": "Choisir un champ de date",
+    "timeline.level": "Intervalle de chronologie",
+    "timeline.level.year": "Années",
+    "timeline.level.quarter": "Trimestres",
+    "timeline.level.month": "Mois",
+    "timeline.level.day": "Jours",
+    "timeline.buckets": "Périodes de la chronologie {{label}}",
+    "timeline.bucketLabelOne": "{{label}}, 1 élément",
+    "timeline.bucketLabelMany": "{{label}}, {{count}} éléments",
+    "timeline.rangeHint": "Maj-clic pour sélectionner une plage",
     "pivotTable.grandTotals": "Totaux généraux",
     "pivotTable.grandTotals.rowsAndColumns": "Activés pour les lignes et les colonnes",
     "pivotTable.grandTotals.rowsOnly": "Activés pour les lignes uniquement",

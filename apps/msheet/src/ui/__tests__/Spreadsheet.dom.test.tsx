@@ -1351,6 +1351,114 @@ describe("Spreadsheet DOM interactions", () => {
     });
   });
 
+  it("inserts a Pivot timeline and filters a contiguous date interval", async () => {
+    const user = userEvent.setup();
+    resetSpreadsheetStore({
+      persistence: null,
+      rows: 30,
+      cols: 12,
+      displayLanguage: "en",
+    });
+    mockGridLayout();
+    const { container } = render(<Spreadsheet />);
+
+    act(() => {
+      [
+        ["Date", "Product", "Sales"],
+        [String(buildDateSerial(2024, 1, 5)), "Apples", "10"],
+        [String(buildDateSerial(2024, 2, 10)), "Pears", "20"],
+        [String(buildDateSerial(2024, 4, 2)), "Apples", "30"],
+        [String(buildDateSerial(2025, 1, 10)), "Pears", "40"],
+      ].forEach((row, rowIndex) => {
+        row.forEach((value, colIndex) => {
+          setCellInput(rowIndex, colIndex, value);
+        });
+      });
+      getSpreadsheetRuntime().engine.formatCells(
+        getActiveSheet().id,
+        [1, 2, 3, 4].map((row) => ({ row, col: 0 })),
+        { displayFormat: "yyyy-mm-dd" },
+      );
+      setSelection({ row: 0, col: 0 }, { row: 4, col: 2 });
+    });
+
+    await user.click(
+      within(container).getByRole("button", { name: "Insert PivotTable" }),
+    );
+    await user.click(
+      within(document.body).getByTestId("create-pivot-table-submit"),
+    );
+    await waitFor(() => {
+      expect(within(container).getByTestId("pivot-table-field-list")).toBeTruthy();
+    });
+
+    await user.click(
+      within(container).getByRole("button", { name: "Insert timeline" }),
+    );
+    const insertMenu = within(container).getByRole("menu", {
+      name: "Insert timeline for PivotTable1",
+    });
+    expect(within(insertMenu).queryByRole("menuitem", { name: "Product" }))
+      .toBeNull();
+    await user.click(within(insertMenu).getByRole("menuitem", { name: "Date" }));
+
+    const timeline = await within(container).findByTestId(
+      "pivot-slicer-sheet-object-1",
+    );
+    const level = within(timeline).getByRole("combobox", {
+      name: "Timeline interval",
+    }) as HTMLSelectElement;
+    expect(level.value).toBe("month");
+    expect(within(timeline).getAllByRole("option")).toHaveLength(8);
+
+    fireEvent.click(
+      within(timeline).getByTestId(
+        "pivot-timeline-bucket-sheet-object-1-month:2024-04",
+      ),
+    );
+    await waitFor(() => {
+      const readModel = getSpreadsheetRuntime()
+        .session.sheetObjects.getPivotSlicerReadModel();
+      expect(readModel?.timeline?.selectedStartBucketKey).toBe("month:2024-04");
+      expect(readModel?.selectedMemberKeys).toHaveLength(1);
+      expect(
+        getSpreadsheetRuntime().engine.getPivotTable("pivot-table-1")
+          ?.definition.filters,
+      ).toEqual([expect.objectContaining({ kind: "slicerItems" })]);
+    });
+
+    fireEvent.click(
+      within(timeline).getByTestId(
+        "pivot-timeline-bucket-sheet-object-1-month:2025-01",
+      ),
+      { shiftKey: true },
+    );
+    await waitFor(() => {
+      expect(
+        getSpreadsheetRuntime().session.sheetObjects
+          .getPivotSlicerReadModel()?.selectedMemberKeys,
+      ).toHaveLength(2);
+    });
+
+    fireEvent.change(level, { target: { value: "year" } });
+    await waitFor(() => {
+      expect(
+        getSpreadsheetRuntime().session.sheetObjects
+          .getPivotSlicerReadModel()?.timeline?.level,
+      ).toBe("year");
+    });
+
+    fireEvent.click(
+      within(timeline).getByRole("button", { name: "Clear slicer filter" }),
+    );
+    await waitFor(() => {
+      expect(
+        getSpreadsheetRuntime().engine.getPivotTable("pivot-table-1")
+          ?.definition.filters,
+      ).toEqual([]);
+    });
+  });
+
   it("creates a PivotTable and contains secondary filter-dialog keyboard focus", async () => {
     const user = userEvent.setup();
     resetSpreadsheetStore({

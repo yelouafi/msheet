@@ -1,4 +1,5 @@
 import { test } from "bun:test";
+import { buildDateSerial } from "@msheet/core/temporal";
 import {
   captureFailure,
   COL_HEADER_HEIGHT,
@@ -8412,6 +8413,187 @@ test("renders and operates a floating Pivot slicer", async () => {
     );
     throw new Error(
       `Bun WebView Pivot slicer test failed. Screenshot: ${screenshotPath}\n${
+        error instanceof Error ? error.message : String(error)
+      }`,
+    );
+  }
+}, 25_000);
+
+test("renders and operates a floating Pivot timeline", async () => {
+  await ensureWebviewTmpDir();
+
+  await using view = new Bun.WebView({
+    width: 1440,
+    height: 900,
+    dataStore: "ephemeral",
+  });
+
+  try {
+    await navigateEnglishSpreadsheet(view);
+    await waitForGridLayoutReady(view);
+    const rows = [
+      ["Date", "Product", "Sales"],
+      [String(buildDateSerial(2024, 1, 5)), "Apples", "10"],
+      [String(buildDateSerial(2024, 2, 10)), "Pears", "20"],
+      [String(buildDateSerial(2024, 4, 2)), "Apples", "30"],
+      [String(buildDateSerial(2025, 1, 10)), "Pears", "40"],
+    ];
+    for (let row = 0; row < rows.length; row += 1) {
+      for (let col = 0; col < rows[row]!.length; col += 1) {
+        await setCellInputFromStore(view, row, col, rows[row]![col]!);
+      }
+    }
+    await view.evaluate(`(async () => {
+      const runtime = await import('/src/store/spreadsheet-runtime.ts');
+      const binding = await import('/src/store/spreadsheet-session-runtime-binding.ts');
+      const engine = runtime.getSpreadsheetRuntime().engine;
+      const sheetId = binding.getSpreadsheetSessionRuntimeBinding()
+        .session.getState().activeSheetId;
+      engine.formatCells(
+        sheetId,
+        [1, 2, 3, 4].map((row) => ({ row, col: 0 })),
+        { displayFormat: 'yyyy-mm-dd' },
+      );
+    })()`);
+    await setSelection(view, 0, 0, 4, 2);
+
+    await clickButtonByLabel(view, "Insert PivotTable");
+    await waitForExpression(
+      view,
+      `String(!!document.querySelector('[role="dialog"][aria-label="Create PivotTable"]'))`,
+      "true",
+    );
+    await view.click('[data-testid="create-pivot-table-submit"]');
+    await waitForExpression(
+      view,
+      `String(!!document.querySelector('[data-testid="pivot-table-field-list"]'))`,
+      "true",
+    );
+
+    await view.click('[data-testid="pivot-timeline-insert-trigger"]');
+    await waitForExpression(
+      view,
+      `String(!!document.querySelector('[data-testid="pivot-timeline-insert-menu"]'))`,
+      "true",
+    );
+    await view.click('[data-testid="pivot-timeline-insert-pivot-source-1:field:1"]');
+    await waitForExpression(
+      view,
+      `JSON.stringify((() => {
+        const timeline = document.querySelector(
+          '[data-testid="pivot-slicer-sheet-object-1"]',
+        );
+        const grid = document.querySelector('[data-testid="grid-root"]');
+        if (!(timeline instanceof HTMLElement) || !(grid instanceof HTMLElement)) {
+          return { visible: false };
+        }
+        const rect = timeline.getBoundingClientRect();
+        const gridRect = grid.getBoundingClientRect();
+        return {
+          buckets: timeline.querySelectorAll('[data-bucket-key]').length,
+          level: timeline.querySelector('select')?.value ?? '',
+          pointerEvents: getComputedStyle(timeline).pointerEvents,
+          visible: rect.right > gridRect.left && rect.left < gridRect.right,
+          wide: rect.width >= 400,
+        };
+      })())`,
+      JSON.stringify({
+        buckets: 4,
+        level: "month",
+        pointerEvents: "auto",
+        visible: true,
+        wide: true,
+      }),
+    );
+
+    await view.click('[data-bucket-key="month:2024-04"]');
+    await waitForExpression(
+      view,
+      `(async () => {
+        const binding = await import('/src/store/spreadsheet-session-runtime-binding.ts');
+        const session = binding.getSpreadsheetSessionRuntimeBinding().session;
+        const model = session.sheetObjects.getPivotSlicerReadModel('sheet-object-1');
+        return JSON.stringify({
+          end: model?.timeline?.selectedEndBucketKey ?? null,
+          selected: model?.selectedMemberKeys.length ?? 0,
+          start: model?.timeline?.selectedStartBucketKey ?? null,
+          summary: document.querySelector('[data-testid="pivot-slicer-sheet-object-1"]')
+            ?.textContent?.includes('1 of 4 selected') ?? false,
+        });
+      })()`,
+      JSON.stringify({
+        end: "month:2024-04",
+        selected: 1,
+        start: "month:2024-04",
+        summary: true,
+      }),
+    );
+
+    await view.evaluate(`(() => {
+      const bucket = document.querySelector('[data-bucket-key="month:2025-01"]');
+      if (!(bucket instanceof HTMLButtonElement)) throw new Error('Missing range bucket');
+      bucket.dispatchEvent(new MouseEvent('click', {
+        bubbles: true,
+        cancelable: true,
+        shiftKey: true,
+      }));
+    })()`);
+    await waitForExpression(
+      view,
+      `(async () => {
+        const binding = await import('/src/store/spreadsheet-session-runtime-binding.ts');
+        const model = binding.getSpreadsheetSessionRuntimeBinding()
+          .session.sheetObjects.getPivotSlicerReadModel('sheet-object-1');
+        return JSON.stringify({
+          end: model?.timeline?.selectedEndBucketKey ?? null,
+          selected: model?.selectedMemberKeys.length ?? 0,
+          start: model?.timeline?.selectedStartBucketKey ?? null,
+        });
+      })()`,
+      JSON.stringify({
+        end: "month:2025-01",
+        selected: 2,
+        start: "month:2024-04",
+      }),
+    );
+
+    await setSelectValueByTestId(
+      view,
+      "pivot-timeline-level-sheet-object-1",
+      "year",
+    );
+    await waitForExpression(
+      view,
+      `JSON.stringify({
+        buckets: document.querySelectorAll('[data-bucket-key]').length,
+        level: document.querySelector(
+          '[data-testid="pivot-timeline-level-sheet-object-1"]',
+        )?.value ?? '',
+      })`,
+      JSON.stringify({ buckets: 2, level: "year" }),
+    );
+
+    await view.click('[data-testid="pivot-slicer-clear-sheet-object-1"]');
+    await waitForExpression(
+      view,
+      `(async () => {
+        const runtime = await import('/src/store/spreadsheet-runtime.ts');
+        const pivot = runtime.getSpreadsheetRuntime().engine.getPivotTable('pivot-table-1');
+        return JSON.stringify({
+          filters: pivot?.definition.filters ?? [],
+          summary: document.querySelector('[data-testid="pivot-slicer-sheet-object-1"]')
+            ?.textContent?.includes('All items') ?? false,
+        });
+      })()`,
+      JSON.stringify({ filters: [], summary: true }),
+    );
+  } catch (error) {
+    const screenshotPath = await captureFailure(
+      view,
+      "webview-pivot-timeline-failure",
+    );
+    throw new Error(
+      `Bun WebView Pivot timeline test failed. Screenshot: ${screenshotPath}\n${
         error instanceof Error ? error.message : String(error)
       }`,
     );

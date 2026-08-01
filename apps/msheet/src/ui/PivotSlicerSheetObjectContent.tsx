@@ -126,44 +126,136 @@ export function PivotSlicerSheetObjectContent({
         </div>
       ) : null}
 
+      {slicer.presentation === "timeline" && slicer.timeline ? (
+        <PivotTimelinePeriods
+          dispatchCommand={dispatchCommand}
+          objectId={object.id}
+          slicer={slicer}
+        />
+      ) : (
+        <div
+          role="listbox"
+          aria-label={t("slicer.items", { label: slicer.fieldName })}
+          aria-multiselectable="true"
+          className="grid min-h-0 flex-1 auto-rows-min grid-cols-1 gap-1 overflow-y-auto p-2"
+        >
+          {slicer.members.map((member) => (
+            <button
+              key={member.key}
+              type="button"
+              role="option"
+              aria-label={t(
+                member.count === 1
+                  ? "slicer.memberLabelOne"
+                  : "slicer.memberLabelMany",
+                {
+                  count: member.count,
+                  label: member.label,
+                },
+              )}
+              aria-selected={member.isSelected}
+              data-member-key={member.key}
+              data-testid={`pivot-slicer-member-${object.id}-${member.key}`}
+              disabled={!member.toggleCommand}
+              className={`pointer-events-auto flex min-h-7 w-full items-center gap-2 rounded-md border px-2 py-1 text-left text-[11px] transition-colors disabled:cursor-default ${
+                member.isSelected
+                  ? "border-blue-600 bg-blue-600 font-medium text-white shadow-sm"
+                  : "border-gray-200 bg-white text-gray-700 hover:border-blue-300 hover:bg-blue-50"
+              }`}
+              onClick={() => {
+                if (member.toggleCommand) dispatchCommand(member.toggleCommand);
+              }}
+            >
+              <span className="min-w-0 flex-1 truncate">{member.label}</span>
+              <span
+                className={member.isSelected ? "text-blue-100" : "text-gray-400"}
+              >
+                {member.count}
+              </span>
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function PivotTimelinePeriods({
+  dispatchCommand,
+  objectId,
+  slicer,
+}: {
+  dispatchCommand(command: unknown): boolean;
+  objectId: string;
+  slicer: NonNullable<GridSheetObjectViewModel["slicerReadModel"]>;
+}) {
+  const { t } = useUiStrings();
+  const timeline = slicer.timeline!;
+  return (
+    <div className="flex min-h-0 flex-1 flex-col bg-white">
+      <div className="flex h-9 shrink-0 items-center gap-2 border-b border-gray-100 px-2">
+        <label className="flex items-center gap-1.5 text-[10px] font-medium text-gray-600">
+          <span>{t("timeline.level")}</span>
+          <select
+            aria-label={t("timeline.level")}
+            data-testid={`pivot-timeline-level-${objectId}`}
+            value={timeline.level}
+            className="pointer-events-auto h-6 rounded border border-gray-200 bg-white px-1.5 text-[10px] text-gray-700 outline-none focus:border-blue-500"
+            onChange={(event) => {
+              const option = timeline.levelOptions.find(
+                (candidate) => candidate.level === event.currentTarget.value,
+              );
+              if (option) dispatchCommand(option.command);
+            }}
+          >
+            {timeline.levelOptions.map((option) => (
+              <option key={option.level} value={option.level}>
+                {t(`timeline.level.${option.level}`)}
+              </option>
+            ))}
+          </select>
+        </label>
+        <span className="ml-auto truncate text-[9px] text-gray-400">
+          {t("timeline.rangeHint")}
+        </span>
+      </div>
       <div
         role="listbox"
-        aria-label={t("slicer.items", { label: slicer.fieldName })}
+        aria-label={t("timeline.buckets", { label: slicer.fieldName })}
         aria-multiselectable="true"
-        className="grid min-h-0 flex-1 auto-rows-min grid-cols-1 gap-1 overflow-y-auto p-2"
+        className="grid min-h-0 flex-1 auto-cols-[92px] grid-flow-col gap-1.5 overflow-x-auto p-2"
       >
-        {slicer.members.map((member) => (
+        {timeline.buckets.map((bucket) => (
           <button
-            key={member.key}
+            key={bucket.key}
             type="button"
             role="option"
             aria-label={t(
-              member.count === 1
-                ? "slicer.memberLabelOne"
-                : "slicer.memberLabelMany",
+              bucket.count === 1
+                ? "timeline.bucketLabelOne"
+                : "timeline.bucketLabelMany",
               {
-                count: member.count,
-                label: member.label,
+                count: bucket.count,
+                label: bucket.label,
               },
             )}
-            aria-selected={member.isSelected}
-            data-member-key={member.key}
-            data-testid={`pivot-slicer-member-${object.id}-${member.key}`}
-            disabled={!member.toggleCommand}
-            className={`pointer-events-auto flex min-h-7 w-full items-center gap-2 rounded-md border px-2 py-1 text-left text-[11px] transition-colors disabled:cursor-default ${
-              member.isSelected
-                ? "border-blue-600 bg-blue-600 font-medium text-white shadow-sm"
+            aria-selected={bucket.isSelected}
+            data-bucket-key={bucket.key}
+            data-testid={`pivot-timeline-bucket-${objectId}-${bucket.key}`}
+            className={`pointer-events-auto flex h-14 flex-col items-start justify-center rounded-md border px-2 text-left transition-colors ${
+              bucket.isSelected
+                ? "border-blue-600 bg-blue-600 text-white shadow-sm"
                 : "border-gray-200 bg-white text-gray-700 hover:border-blue-300 hover:bg-blue-50"
             }`}
-            onClick={() => {
-              if (member.toggleCommand) dispatchCommand(member.toggleCommand);
-            }}
+            onClick={(event) => dispatchCommand(
+              event.shiftKey ? bucket.extendCommand : bucket.selectCommand,
+            )}
           >
-            <span className="min-w-0 flex-1 truncate">{member.label}</span>
-            <span
-              className={member.isSelected ? "text-blue-100" : "text-gray-400"}
-            >
-              {member.count}
+            <span className="w-full truncate text-[11px] font-semibold">
+              {bucket.label}
+            </span>
+            <span className={bucket.isSelected ? "text-[9px] text-blue-100" : "text-[9px] text-gray-400"}>
+              {bucket.count}
             </span>
           </button>
         ))}

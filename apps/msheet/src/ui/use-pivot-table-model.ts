@@ -12,6 +12,7 @@ import type {
   SpreadsheetPivotTableFieldListReadModel,
   SpreadsheetPivotTableInsertReadModel,
   SpreadsheetPivotSlicerInsertReadModel,
+  SpreadsheetPivotTimelineInsertReadModel,
   SpreadsheetSheetObjectCommand,
 } from "./spreadsheet-ui-session";
 import {
@@ -48,6 +49,11 @@ export interface PivotTableFieldListModel {
 export interface PivotSlicerInsertModel {
   dispatchCommand(command: SpreadsheetSheetObjectCommand): boolean;
   viewModel: SpreadsheetPivotSlicerInsertReadModel | null;
+}
+
+export interface PivotTimelineInsertModel {
+  dispatchCommand(command: SpreadsheetSheetObjectCommand): boolean;
+  viewModel: SpreadsheetPivotTimelineInsertReadModel | null;
 }
 
 function getSession() {
@@ -98,6 +104,20 @@ export function usePivotSlicerInsertModel(): PivotSlicerInsertModel {
   const viewModel = useFocusedExternalModel(
     subscribeSpreadsheetSessionRuntimeInvalidation,
     () => getSession().sheetObjects.getPivotSlicerInsertReadModel(),
+  );
+  const dispatchCommand = useCallback(
+    (command: SpreadsheetSheetObjectCommand) =>
+      getSession().sheetObjects.dispatchCommand(command),
+    [],
+  );
+
+  return { dispatchCommand, viewModel };
+}
+
+export function usePivotTimelineInsertModel(): PivotTimelineInsertModel {
+  const viewModel = useFocusedExternalModel(
+    subscribeSpreadsheetSessionRuntimeInvalidation,
+    () => getSession().sheetObjects.getPivotTimelineInsertReadModel(),
   );
   const dispatchCommand = useCallback(
     (command: SpreadsheetSheetObjectCommand) =>

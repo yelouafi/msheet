@@ -9,6 +9,7 @@ import {
   IconArrowUp,
   IconArrowsMove,
   IconChartBar,
+  IconCalendarEvent,
   IconChevronDown,
   IconChevronRight,
   IconCheck,
@@ -163,6 +164,10 @@ export function ShowIcon() {
 
 export function FilterIcon() {
   return <TablerToolbarIcon icon={IconFilter} />;
+}
+
+export function TimelineIcon() {
+  return <TablerToolbarIcon icon={IconCalendarEvent} />;
 }
 
 export function TableCreateIcon() {

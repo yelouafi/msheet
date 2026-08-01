@@ -1122,6 +1122,14 @@ Implemented in Slice 6D on 2026-08-01:
 - Added an Insert slicer field menu to the PivotTable field-list panel, a localized floating slicer card with member counts and multi-selection state, clear-filter feedback, and an accessible report-connections menu.
 - Added session, renderer, DOM, and Bun.WebView coverage for off-selection read models, renderer placement, visible insertion, multi-report connection changes, filtering, clearing, hit targets, and real-browser presentation.
 
+Implemented in Slice 6E on 2026-08-01:
+
+- Added timelines as a durable date-specific presentation of the existing slicer sheet object, preserving source/field identity, report connections, persistence, object lifecycle, atomic multi-report filtering, and ordinary document undo/redo.
+- Restricted timeline insertion and connections to compatible ungrouped date/date-time fields, with a default month interval and durable year, quarter, month, and day interval selection.
+- Added session-owned chronological period buckets, localized labels, exact source-member counts, single-period commands, and contiguous range commands. Timeline selection resolves buckets back to canonical source members before dispatching the shared slicer filter command.
+- Reused renderer-owned floating-object placement and added a localized Insert timeline field menu plus a horizontal, accessible period control with interval selection, Shift-click range extension, filter feedback, clear, and report connections.
+- Added core cloning, workbook lifecycle/persistence, session range/history, DOM integration, and Bun.WebView coverage for date-only insertion, placement, interval changes, filtering, contiguous ranges, and clearing.
+
 Deliverables:
 
 - Allow compatible PivotTables to share a PivotSource/PivotCache.

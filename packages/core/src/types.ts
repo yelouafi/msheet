@@ -396,8 +396,12 @@ export interface PivotSlicerSheetObjectSpec {
   sourceId: string;
   fieldId: string;
   pivotTableIds: readonly string[];
+  presentation?: "list" | "timeline";
   selectedMemberKeys?: readonly string[];
+  timelineLevel?: PivotTimelineLevel;
 }
+
+export type PivotTimelineLevel = "year" | "quarter" | "month" | "day";
 
 export interface PivotSlicerSheetObject {
   id: string;

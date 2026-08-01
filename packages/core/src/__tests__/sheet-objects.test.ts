@@ -35,6 +35,8 @@ describe("sheet objects", () => {
       slicer: {
         sourceId: "source-1",
         fieldId: "region",
+        presentation: "timeline" as const,
+        timelineLevel: "quarter" as const,
         pivotTableIds: ["pivot-table-1"],
         selectedMemberKeys: ["string:4:East"],
       },

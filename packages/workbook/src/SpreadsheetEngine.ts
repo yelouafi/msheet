@@ -14,6 +14,7 @@ import type {
   ConditionalFormatPivotScope,
   NamedRange,
   PivotSlicerSheetObjectSpec,
+  PivotTimelineLevel,
   ResolvedChartData,
   ResolvedChartSeries,
   SelectionRange,
@@ -164,6 +165,7 @@ import {
   type PivotRefreshPolicy,
   type PivotSlicerItemFilter,
   type PivotSource,
+  type PivotSourceFieldKind,
   type PivotSourceId,
   type PivotSourceUpdateResult,
   type PivotTableDestination,
@@ -633,6 +635,8 @@ export interface CreatePivotSlicerSheetObjectOptions {
   fieldId: string;
   name?: string;
   pivotTableId: string;
+  presentation?: "list" | "timeline";
+  timelineLevel?: PivotTimelineLevel;
 }
 
 /**
@@ -1690,6 +1694,12 @@ export class SpreadsheetEngine {
       options.fieldId,
     );
     if (!sourceMembers) return null;
+    if (
+      options.presentation === "timeline"
+      && !isPivotTimelineFieldKind(sourceMembers.fieldKind)
+    ) {
+      return null;
+    }
 
     const anchor = normalizeSheetObjectAnchor(options.anchor);
     if (!anchor) return null;
@@ -1706,6 +1716,14 @@ export class SpreadsheetEngine {
         sourceId: pivotTable.sourceId,
         fieldId: options.fieldId,
         pivotTableIds: [pivotTable.id],
+        ...(options.presentation === "timeline"
+          ? {
+              presentation: "timeline" as const,
+              timelineLevel: isPivotTimelineLevel(options.timelineLevel)
+                ? options.timelineLevel
+                : "month",
+            }
+          : {}),
       },
     };
 
@@ -1715,6 +1733,57 @@ export class SpreadsheetEngine {
     }, { recalc: false, reapplyFilters: false });
 
     return cloneSheetObject(object);
+  }
+
+  createPivotTimelineSheetObject(
+    sheetId: string,
+    options: Omit<CreatePivotSlicerSheetObjectOptions, "presentation">,
+  ): SheetObject | null {
+    return this.createPivotSlicerSheetObject(sheetId, {
+      ...options,
+      presentation: "timeline",
+    });
+  }
+
+  setPivotTimelineLevel(
+    objectId: string,
+    level: PivotTimelineLevel,
+  ): SheetObject | null {
+    if (!isPivotTimelineLevel(level)) return null;
+    const object = this.state.sheetObjects[objectId];
+    if (
+      !object
+      || object.kind !== "slicer"
+      || object.slicer.presentation !== "timeline"
+    ) {
+      return null;
+    }
+    if (object.slicer.timelineLevel === level) return cloneSheetObject(object);
+
+    let updated: SheetObject | null = null;
+    this.updateDocument((document) => {
+      const current = document.sheetObjects[objectId];
+      if (
+        !current
+        || current.kind !== "slicer"
+        || current.slicer.presentation !== "timeline"
+      ) {
+        return;
+      }
+      updated = {
+        ...current,
+        slicer: {
+          ...current.slicer,
+          pivotTableIds: [...current.slicer.pivotTableIds],
+          timelineLevel: level,
+          ...(current.slicer.selectedMemberKeys
+            ? { selectedMemberKeys: [...current.slicer.selectedMemberKeys] }
+            : {}),
+        },
+      };
+      document.sheetObjects[objectId] = cloneSheetObject(updated);
+    }, { recalc: false, reapplyFilters: false });
+    return updated ? cloneSheetObject(updated) : null;
   }
 
   setPivotSlicerSelection(
@@ -1822,9 +1891,12 @@ export class SpreadsheetEngine {
     if (nextPivotTables.some((pivotTable) => (
       !pivotTable
       || pivotTable.sourceId !== object.slicer.sourceId
-      || !this.getPivotSlicerFieldMembers(
-        pivotTable.id,
-        object.slicer.fieldId,
+      || !isPivotSlicerConnectionCompatible(
+        this.getPivotSlicerFieldMembers(
+          pivotTable.id,
+          object.slicer.fieldId,
+        ),
+        object.slicer.presentation,
       )
     ))) {
       return null;
@@ -7678,6 +7750,7 @@ export class SpreadsheetEngine {
     pivotTableId: string,
     fieldId: string,
   ): {
+    fieldKind: PivotSourceFieldKind;
     fieldName: string;
     members: Array<{ count: number; key: string; value: CellValue }>;
   } | null {
@@ -7691,6 +7764,7 @@ export class SpreadsheetEngine {
     if (!field || !state?.sourceMembers) return null;
 
     return {
+      fieldKind: field.kind ?? "blank",
       fieldName: field.name,
       members: state.sourceMembers
         .filter((member) => member.fieldId === fieldId)
@@ -7788,4 +7862,28 @@ function stringArraysEqual(
   if (!left || !right) return left === right;
   return left.length === right.length
     && left.every((key, index) => key === right[index]);
+}
+
+function isPivotTimelineLevel(value: unknown): value is PivotTimelineLevel {
+  return value === "year"
+    || value === "quarter"
+    || value === "month"
+    || value === "day";
+}
+
+function isPivotTimelineFieldKind(kind: PivotSourceFieldKind): boolean {
+  return kind === "date" || kind === "date-time";
+}
+
+function isPivotSlicerConnectionCompatible(
+  sourceMembers: { fieldKind: PivotSourceFieldKind } | null,
+  presentation: PivotSlicerSheetObjectSpec["presentation"],
+): boolean {
+  return Boolean(
+    sourceMembers
+    && (
+      presentation !== "timeline"
+      || isPivotTimelineFieldKind(sourceMembers.fieldKind)
+    ),
+  );
 }

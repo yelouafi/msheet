@@ -20,7 +20,10 @@ import type {
   SelectionState,
   SheetObject,
   SheetObjectAnchor,
+  PivotTimelineLevel,
 } from "@msheet/core/types";
+import { isNumericValue, type NumericBackend } from "@msheet/core/numeric";
+import { getSerialDateParts } from "@msheet/core/temporal";
 import { normalizeChartSpec } from "@msheet/core/charts";
 import {
   DEFAULT_CHART_SERIES_COLORS,
@@ -33,7 +36,11 @@ import {
 import { normalizeBounds } from "@msheet/core/bounds";
 import { getSelectionBounds } from "@msheet/core/selection";
 import type { FormulaRef } from "@msheet/formula-language";
-import type { PivotSourceFieldKind } from "@msheet/workbook";
+import {
+  createPivotCellValueKey,
+  type PivotSourceFieldKind,
+  type PivotSourceMember,
+} from "@msheet/workbook";
 import type { SheetObjectAnchorInput } from "@msheet/core/sheet-objects";
 import { DISPLAY_FORMAT_PLAIN_TEXT } from "@msheet/formula/display-format";
 import { formatCellValue } from "./cell-display";
@@ -114,6 +121,22 @@ export interface SpreadsheetPivotSlicerInsertReadModel {
   pivotTableName: string;
 }
 
+export interface SpreadsheetPivotTimelineInsertFieldReadModel {
+  command: Extract<
+    SpreadsheetSheetObjectCommand,
+    { kind: "createPivotTimeline" }
+  >;
+  id: string;
+  kind: "date" | "date-time";
+  name: string;
+}
+
+export interface SpreadsheetPivotTimelineInsertReadModel {
+  fields: readonly SpreadsheetPivotTimelineInsertFieldReadModel[];
+  pivotTableId: string;
+  pivotTableName: string;
+}
+
 export interface SpreadsheetPivotSlicerMemberReadModel {
   count: number;
   isBlank: boolean;
@@ -141,6 +164,38 @@ export interface SpreadsheetPivotSlicerConnectionOptionReadModel
   >;
 }
 
+export interface SpreadsheetPivotTimelineBucketReadModel {
+  count: number;
+  extendCommand: Extract<
+    SpreadsheetSheetObjectCommand,
+    { kind: "setPivotTimelineRange" }
+  >;
+  isSelected: boolean;
+  key: string;
+  label: string;
+  selectCommand: Extract<
+    SpreadsheetSheetObjectCommand,
+    { kind: "setPivotTimelineRange" }
+  >;
+}
+
+export interface SpreadsheetPivotTimelineLevelOptionReadModel {
+  command: Extract<
+    SpreadsheetSheetObjectCommand,
+    { kind: "setPivotTimelineLevel" }
+  >;
+  isActive: boolean;
+  level: PivotTimelineLevel;
+}
+
+export interface SpreadsheetPivotTimelineReadModel {
+  buckets: readonly SpreadsheetPivotTimelineBucketReadModel[];
+  level: PivotTimelineLevel;
+  levelOptions: readonly SpreadsheetPivotTimelineLevelOptionReadModel[];
+  selectedEndBucketKey: string | null;
+  selectedStartBucketKey: string | null;
+}
+
 export interface SpreadsheetPivotSlicerReadModel {
   applyCommand: Extract<
     SpreadsheetSheetObjectCommand,
@@ -158,8 +213,10 @@ export interface SpreadsheetPivotSlicerReadModel {
   members: readonly SpreadsheetPivotSlicerMemberReadModel[];
   name: string;
   objectId: string;
+  presentation: "list" | "timeline";
   selectedMemberKeys: readonly string[];
   sourceId: string;
+  timeline?: SpreadsheetPivotTimelineReadModel;
 }
 
 export interface SpreadsheetChartEditorSeriesReadModel {
@@ -270,6 +327,12 @@ export type SpreadsheetSheetObjectCommand =
       pivotTableId: string;
     }
   | {
+      anchor?: SheetObjectAnchorInput;
+      fieldId: string;
+      kind: "createPivotTimeline";
+      pivotTableId: string;
+    }
+  | {
       kind: "setPivotSlicerSelection";
       objectId: string;
       selectedMemberKeys: readonly string[];
@@ -282,6 +345,17 @@ export type SpreadsheetSheetObjectCommand =
       kind: "setPivotSlicerConnections";
       objectId: string;
       pivotTableIds: readonly string[];
+    }
+  | {
+      kind: "setPivotTimelineLevel";
+      level: PivotTimelineLevel;
+      objectId: string;
+    }
+  | {
+      endBucketKey: string;
+      kind: "setPivotTimelineRange";
+      objectId: string;
+      startBucketKey: string;
     }
   | {
       anchor?: SheetObjectAnchorInput;
@@ -468,6 +542,11 @@ export interface SpreadsheetSheetObjectSessionApi {
     fieldId: string,
     anchor?: SheetObjectAnchorInput,
   ): SheetObject | null;
+  createPivotTimeline(
+    pivotTableId: string,
+    fieldId: string,
+    anchor?: SheetObjectAnchorInput,
+  ): SheetObject | null;
   deleteObject(objectId: string): boolean;
   dispatchCommand(command: unknown): boolean;
   duplicateObject(objectId: string): SheetObject | null;
@@ -480,6 +559,7 @@ export interface SpreadsheetSheetObjectSessionApi {
   getChartValueDisplayFormat(objectId: string): string | null;
   getPivotSlicerInsertReadModel(): SpreadsheetPivotSlicerInsertReadModel | null;
   getPivotSlicerReadModel(objectId?: string): SpreadsheetPivotSlicerReadModel | null;
+  getPivotTimelineInsertReadModel(): SpreadsheetPivotTimelineInsertReadModel | null;
   getReadModel(): SpreadsheetSheetObjectReadModel;
   parseChartSourceRangeText(text: string): SelectionRange | null;
   setChartType(objectId: string, chartType: ChartType): SheetObject | null;
@@ -567,6 +647,12 @@ export interface SpreadsheetSheetObjectSessionApi {
     objectId: string,
     pivotTableIds: readonly string[],
   ): SheetObject | null;
+  setPivotTimelineLevel(objectId: string, level: PivotTimelineLevel): SheetObject | null;
+  setPivotTimelineRange(
+    objectId: string,
+    startBucketKey: string,
+    endBucketKey: string,
+  ): SheetObject | null;
   updateChartSource(objectId: string, source: ChartDataSource | undefined): SheetObject | null;
   updateChartSpec(objectId: string, spec: ChartSheetObjectSpec): SheetObject | null;
   updateObjectAnchor(
@@ -641,6 +727,47 @@ export class SheetObjectSessionFacet implements SpreadsheetSheetObjectSessionApi
     };
   }
 
+  getPivotTimelineInsertReadModel(): SpreadsheetPivotTimelineInsertReadModel | null {
+    const state = this.context.getState();
+    const generatedCell = this.context.engine.getPivotGeneratedCell(
+      state.activeSheetId,
+      state.selection.activeCell.row,
+      state.selection.activeCell.col,
+    );
+    if (!generatedCell) return null;
+    const pivotTable = this.context.engine.getPivotTable(
+      generatedCell.pivotTableId,
+    );
+    const resultState = this.context.engine.getPivotTableResultState(
+      generatedCell.pivotTableId,
+    );
+    if (!pivotTable || !resultState?.sourceFields) return null;
+
+    return {
+      fields: resultState.sourceFields.flatMap(
+        (field): SpreadsheetPivotTimelineInsertFieldReadModel[] => (
+          (field.kind === "date" || field.kind === "date-time")
+          && !field.dateGrouping
+          && !field.numericGrouping
+          && !field.manualGrouping
+            ? [{
+                command: {
+                  kind: "createPivotTimeline" as const,
+                  pivotTableId: pivotTable.id,
+                  fieldId: field.id,
+                },
+                id: field.id,
+                kind: field.kind,
+                name: field.name,
+              }]
+            : []
+        ),
+      ),
+      pivotTableId: pivotTable.id,
+      pivotTableName: pivotTable.name,
+    };
+  }
+
   getPivotSlicerReadModel(objectId?: string): SpreadsheetPivotSlicerReadModel | null {
     const state = this.context.getState();
     const targetObjectId = objectId ?? state.selectedSheetObjectId;
@@ -680,6 +807,21 @@ export class SheetObjectSessionFacet implements SpreadsheetSheetObjectSessionApi
       ? [...object.slicer.selectedMemberKeys]
       : members.map((member) => member.key);
     const selectedKeySet = new Set(selectedMemberKeys);
+    const presentation = object.slicer.presentation === "timeline"
+      ? "timeline" as const
+      : "list" as const;
+    const timeline = presentation === "timeline"
+      ? createPivotTimelineReadModel({
+          level: object.slicer.timelineLevel ?? "month",
+          locale: this.context.engine.getLocale(),
+          numericBackend: this.context.engine.getNumericBackend(),
+          objectId: object.id,
+          selectedMemberKeys,
+          sourceMembers: resultState.sourceMembers,
+          fieldId: object.slicer.fieldId,
+        })
+      : null;
+    if (presentation === "timeline" && !timeline) return null;
     const connections = object.slicer.pivotTableIds.flatMap(
       (pivotTableId): SpreadsheetPivotSlicerConnectionReadModel[] => {
         const pivotTable = this.context.engine.getPivotTable(pivotTableId);
@@ -705,6 +847,11 @@ export class SheetObjectSessionFacet implements SpreadsheetSheetObjectSessionApi
             && !candidate.dateGrouping
             && !candidate.numericGrouping
             && !candidate.manualGrouping
+            && (
+              presentation !== "timeline"
+              || candidate.kind === "date"
+              || candidate.kind === "date-time"
+            )
           )));
         const isConnected = connectedIds.has(pivotTable.id);
         const canToggle = isCompatible
@@ -776,8 +923,10 @@ export class SheetObjectSessionFacet implements SpreadsheetSheetObjectSessionApi
       }),
       name: object.name,
       objectId: object.id,
+      presentation,
       selectedMemberKeys,
       sourceId: object.slicer.sourceId,
+      ...(timeline ? { timeline } : {}),
     };
   }
 
@@ -1081,6 +1230,50 @@ export class SheetObjectSessionFacet implements SpreadsheetSheetObjectSessionApi
     return object;
   }
 
+  createPivotTimeline(
+    pivotTableId: string,
+    fieldId: string,
+    anchor?: SheetObjectAnchorInput,
+  ): SheetObject | null {
+    const state = this.context.getState();
+    const pivotTable = this.context.engine.getPivotTable(pivotTableId);
+    const resultState = this.context.engine.getPivotTableResultState(
+      pivotTableId,
+    );
+    if (!pivotTable || !resultState?.region) return null;
+    const gridCols = this.context.engine.getState().config.cols;
+    const safeAnchor = anchor ?? {
+      cell: {
+        row: resultState.region.anchor.row,
+        col: Math.min(
+          Math.max(0, gridCols - 1),
+          resultState.region.range.end.col + 1,
+        ),
+      },
+      height: 190,
+      offsetX: 16,
+      offsetY: 0,
+      width: 420,
+    };
+    const object = this.context.withDocumentHistoryResult(
+      () => this.context.engine.createPivotTimelineSheetObject(
+        state.activeSheetId,
+        {
+          anchor: safeAnchor,
+          fieldId,
+          pivotTableId,
+        },
+      ),
+      (result) => result !== null,
+    );
+    if (!object) return null;
+    this.context.setState({
+      ...this.context.resetEditingState(object.sheetId),
+      selectedSheetObjectId: object.id,
+    });
+    return object;
+  }
+
   createPivotSlicer(
     pivotTableId: string,
     fieldId: string,
@@ -1181,6 +1374,85 @@ export class SheetObjectSessionFacet implements SpreadsheetSheetObjectSessionApi
       });
     }
     return object;
+  }
+
+  setPivotTimelineLevel(
+    objectId: string,
+    level: PivotTimelineLevel,
+  ): SheetObject | null {
+    const before = this.context.engine.getSheetObject(objectId);
+    if (
+      !before
+      || before.kind !== "slicer"
+      || before.slicer.presentation !== "timeline"
+    ) {
+      return null;
+    }
+    const object = this.context.withDocumentHistoryResult(
+      () => this.context.engine.setPivotTimelineLevel(objectId, level),
+      (result) => Boolean(
+        result
+        && result.kind === "slicer"
+        && before.slicer.timelineLevel !== result.slicer.timelineLevel
+      ),
+    );
+    if (object) {
+      this.context.setState({
+        activeSheetId: object.sheetId,
+        selectedSheetObjectId: object.id,
+      });
+    }
+    return object;
+  }
+
+  setPivotTimelineRange(
+    objectId: string,
+    startBucketKey: string,
+    endBucketKey: string,
+  ): SheetObject | null {
+    const readModel = this.getPivotSlicerReadModel(objectId);
+    const timeline = readModel?.timeline;
+    if (!readModel || readModel.presentation !== "timeline" || !timeline) {
+      return null;
+    }
+    const startIndex = timeline.buckets.findIndex(
+      (bucket) => bucket.key === startBucketKey,
+    );
+    const endIndex = timeline.buckets.findIndex(
+      (bucket) => bucket.key === endBucketKey,
+    );
+    if (startIndex < 0 || endIndex < 0) return null;
+    const first = Math.min(startIndex, endIndex);
+    const last = Math.max(startIndex, endIndex);
+    const selectedBucketKeys = new Set(
+      timeline.buckets.slice(first, last + 1).map((bucket) => bucket.key),
+    );
+    const numericBackend = this.context.engine.getNumericBackend();
+    const locale = this.context.engine.getLocale();
+    const memberKeys = new Set(
+      this.context.engine.getPivotTableResultState(
+        readModel.connections[0]?.pivotTableId ?? "",
+      )?.sourceMembers
+        ?.flatMap((member): string[] => {
+          if (
+            member.fieldId !== readModel.fieldId
+            || !isNumericValue(member.value)
+          ) {
+            return [];
+          }
+          const bucket = getPivotTimelineBucket(
+            timeline.level,
+            getSerialDateParts(numericBackend.toApproxNumber(member.value)),
+            locale,
+          );
+          return selectedBucketKeys.has(bucket.key)
+            ? [createPivotCellValueKey(member.value, numericBackend)]
+            : [];
+        }) ?? [],
+    );
+    return memberKeys.size > 0
+      ? this.setPivotSlicerSelection(objectId, [...memberKeys])
+      : null;
   }
 
   setPivotSlicerConnections(
@@ -1567,6 +1839,12 @@ export class SheetObjectSessionFacet implements SpreadsheetSheetObjectSessionApi
           command.fieldId,
           command.anchor,
         ) !== null;
+      case "createPivotTimeline":
+        return this.createPivotTimeline(
+          command.pivotTableId,
+          command.fieldId,
+          command.anchor,
+        ) !== null;
       case "setPivotSlicerSelection":
         return this.setPivotSlicerSelection(
           command.objectId,
@@ -1578,6 +1856,17 @@ export class SheetObjectSessionFacet implements SpreadsheetSheetObjectSessionApi
         return this.setPivotSlicerConnections(
           command.objectId,
           command.pivotTableIds,
+        ) !== null;
+      case "setPivotTimelineLevel":
+        return this.setPivotTimelineLevel(
+          command.objectId,
+          command.level,
+        ) !== null;
+      case "setPivotTimelineRange":
+        return this.setPivotTimelineRange(
+          command.objectId,
+          command.startBucketKey,
+          command.endBucketKey,
         ) !== null;
       case "createChartSheetObject":
         return this.createChartObject(command.anchor) !== null;
@@ -1682,9 +1971,12 @@ function isSheetObjectCommand(command: unknown): command is SpreadsheetSheetObje
   const kind = command.kind;
   return (
     kind === "createPivotSlicer"
+    || kind === "createPivotTimeline"
     || kind === "setPivotSlicerSelection"
     || kind === "clearPivotSlicerSelection"
     || kind === "setPivotSlicerConnections"
+    || kind === "setPivotTimelineLevel"
+    || kind === "setPivotTimelineRange"
     || kind === "createChartSheetObject"
     || kind === "createChartFromSelection"
     || kind === "updateChartSpec"
@@ -1727,6 +2019,156 @@ function normalizeSelectionRange(range: Pick<SelectionRange, "start" | "end">): 
     start: { ...bounds.topLeft },
     end: { ...bounds.bottomRight },
   };
+}
+
+const PIVOT_TIMELINE_LEVELS: readonly PivotTimelineLevel[] = [
+  "year",
+  "quarter",
+  "month",
+  "day",
+];
+
+function createPivotTimelineReadModel({
+  fieldId,
+  level,
+  locale,
+  numericBackend,
+  objectId,
+  selectedMemberKeys,
+  sourceMembers,
+}: {
+  fieldId: string;
+  level: PivotTimelineLevel;
+  locale?: string;
+  numericBackend: NumericBackend;
+  objectId: string;
+  selectedMemberKeys: readonly string[];
+  sourceMembers: readonly PivotSourceMember[];
+}): SpreadsheetPivotTimelineReadModel | null {
+  const bucketByKey = new Map<string, {
+    count: number;
+    key: string;
+    label: string;
+    memberKeys: string[];
+    sortValue: number;
+  }>();
+  for (const member of sourceMembers) {
+    if (member.fieldId !== fieldId || !isNumericValue(member.value)) continue;
+    const serial = numericBackend.toApproxNumber(member.value);
+    const parts = getSerialDateParts(serial);
+    const bucket = getPivotTimelineBucket(level, parts, locale);
+    const existing = bucketByKey.get(bucket.key);
+    const memberKey = createPivotCellValueKey(member.value, numericBackend);
+    if (existing) {
+      existing.count += member.count;
+      existing.memberKeys.push(memberKey);
+    } else {
+      bucketByKey.set(bucket.key, {
+        ...bucket,
+        count: member.count,
+        memberKeys: [memberKey],
+      });
+    }
+  }
+  const buckets = [...bucketByKey.values()].sort((left, right) => (
+    left.sortValue - right.sortValue || left.key.localeCompare(right.key)
+  ));
+  if (buckets.length === 0) return null;
+
+  const selectedKeySet = new Set(selectedMemberKeys);
+  const selectedBucketIndexes = buckets.flatMap((bucket, index) => (
+    bucket.memberKeys.some((key) => selectedKeySet.has(key)) ? [index] : []
+  ));
+  const firstSelectedIndex = selectedBucketIndexes[0] ?? null;
+  const lastSelectedIndex = selectedBucketIndexes.length > 0
+    ? selectedBucketIndexes[selectedBucketIndexes.length - 1]!
+    : null;
+  const selectedStartBucketKey = firstSelectedIndex === null
+    ? null
+    : buckets[firstSelectedIndex]!.key;
+  const selectedEndBucketKey = lastSelectedIndex === null
+    ? null
+    : buckets[lastSelectedIndex]!.key;
+
+  return {
+    buckets: buckets.map((bucket) => ({
+      count: bucket.count,
+      extendCommand: {
+        endBucketKey: bucket.key,
+        kind: "setPivotTimelineRange" as const,
+        objectId,
+        startBucketKey: selectedStartBucketKey ?? bucket.key,
+      },
+      isSelected: bucket.memberKeys.some((key) => selectedKeySet.has(key)),
+      key: bucket.key,
+      label: bucket.label,
+      selectCommand: {
+        endBucketKey: bucket.key,
+        kind: "setPivotTimelineRange" as const,
+        objectId,
+        startBucketKey: bucket.key,
+      },
+    })),
+    level,
+    levelOptions: PIVOT_TIMELINE_LEVELS.map((candidate) => ({
+      command: {
+        kind: "setPivotTimelineLevel" as const,
+        level: candidate,
+        objectId,
+      },
+      isActive: candidate === level,
+      level: candidate,
+    })),
+    selectedEndBucketKey,
+    selectedStartBucketKey,
+  };
+}
+
+function getPivotTimelineBucket(
+  level: PivotTimelineLevel,
+  parts: ReturnType<typeof getSerialDateParts>,
+  locale?: string,
+): { key: string; label: string; sortValue: number } {
+  const month = String(parts.month).padStart(2, "0");
+  const day = String(parts.day).padStart(2, "0");
+  const date = new Date(Date.UTC(parts.year, parts.month - 1, parts.day));
+  switch (level) {
+    case "year":
+      return {
+        key: `year:${parts.year}`,
+        label: String(parts.year),
+        sortValue: Date.UTC(parts.year, 0, 1),
+      };
+    case "quarter": {
+      const quarter = Math.floor((parts.month - 1) / 3) + 1;
+      return {
+        key: `quarter:${parts.year}:Q${quarter}`,
+        label: `Q${quarter} ${parts.year}`,
+        sortValue: Date.UTC(parts.year, (quarter - 1) * 3, 1),
+      };
+    }
+    case "month":
+      return {
+        key: `month:${parts.year}-${month}`,
+        label: new Intl.DateTimeFormat(locale, {
+          month: "short",
+          timeZone: "UTC",
+          year: "numeric",
+        }).format(date),
+        sortValue: Date.UTC(parts.year, parts.month - 1, 1),
+      };
+    case "day":
+      return {
+        key: `day:${parts.year}-${month}-${day}`,
+        label: new Intl.DateTimeFormat(locale, {
+          day: "numeric",
+          month: "short",
+          timeZone: "UTC",
+          year: "numeric",
+        }).format(date),
+        sortValue: Date.UTC(parts.year, parts.month - 1, parts.day),
+      };
+  }
 }
 
 function stringArraysEqual(
