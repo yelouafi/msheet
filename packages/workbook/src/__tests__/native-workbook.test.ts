@@ -58,6 +58,7 @@ function createRichWorkbook(): SpreadsheetEngine {
     paperSize: { kind: "preset", id: "a4" },
     printGridlines: true,
     scaling: { kind: "fit-width" },
+    printArea: [{ start: { row: 0, col: 0 }, end: { row: 8, col: 3 } }],
   });
   engine.createChartSheetObject(dataSheetId, {
     anchor: { cell: { row: 6, col: 1 }, width: 420, height: 240 },
@@ -127,6 +128,7 @@ describe("native workbook format", () => {
       orientation: "landscape",
       printGridlines: true,
       scaling: { kind: "fit-width" },
+      printArea: [{ start: { row: 0, col: 0 }, end: { row: 8, col: 3 } }],
     });
     expect(restored.getSettings()).toMatchObject({
       currencySymbol: "€",

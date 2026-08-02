@@ -14716,4 +14716,28 @@ describe("Spreadsheet DOM interactions", () => {
     fireEvent.keyDown(document, { key: "p", ctrlKey: true });
     expect(within(container).getByRole("dialog", { name: "Print preview" })).toBeTruthy();
   });
+
+  it("shares print-area commands between the File menu and session", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+    act(() => {
+      getSpreadsheetRuntime().session.selection.setRange(
+        { row: 1, col: 1 },
+        { row: 3, col: 2 },
+      );
+    });
+
+    await user.click(within(container).getByRole("menuitem", { name: "File" }));
+    const setPrintArea = within(container).getByRole("menuitem", { name: "Set print area" });
+    expect(setPrintArea.getAttribute("data-command-id")).toBe("set-print-area-from-selection");
+    await user.click(setPrintArea);
+    const { engine, session } = getSpreadsheetRuntime();
+    expect(engine.getWorksheetPrintSettings(session.getState().activeSheetId)?.printArea).toEqual([
+      { start: { row: 1, col: 1 }, end: { row: 3, col: 2 } },
+    ]);
+
+    await user.click(within(container).getByRole("menuitem", { name: "File" }));
+    await user.click(within(container).getByRole("menuitem", { name: "Clear print area" }));
+    expect(engine.getWorksheetPrintSettings(session.getState().activeSheetId)?.printArea).toBeUndefined();
+  });
 });

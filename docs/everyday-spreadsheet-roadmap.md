@@ -54,7 +54,7 @@ the main product focus again.
 Advanced analytics can resume as the primary roadmap when all of the following
 are true:
 
-- [ ] Status summaries are discoverable, configurable, responsive, and
+- [x] Status summaries are discoverable, configurable, responsive, and
   locale-aware.
 - [ ] Users can print a selection, active sheet, or workbook through a real
   preview with practical page setup controls.
@@ -294,8 +294,10 @@ Status: In Progress
 - [x] File > Print and `Ctrl+P`/`Cmd+P` open a localized preview with page
   count, page boundaries, page-setup controls, and a browser print/PDF handoff.
 - [x] DOM and Bun.WebView coverage verify the preview and browser-print effect.
-- [ ] Slice 1B remains for print areas, breaks, repeating titles, and
-  headers/footers.
+- [x] Slice 1B now includes durable multi-range print areas that follow
+  structural edits, survive native-file round trips, and are shared by File
+  menu commands and the print preview.
+- [ ] Slice 1B remains for manual breaks, repeating titles, and headers/footers.
 - [ ] Slice 1C remains for complete formatted content and floating objects.
 
 Ship a useful print workflow before adding advanced desktop page-layout depth.

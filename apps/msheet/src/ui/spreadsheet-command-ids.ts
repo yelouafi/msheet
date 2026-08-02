@@ -1,10 +1,12 @@
 import type {
   GridContextMenuCommand,
+  SpreadsheetPrintCommand,
   SpreadsheetToolbarCommand,
 } from "./spreadsheet-ui-session";
 
 export type SpreadsheetSemanticCommand =
   | GridContextMenuCommand
+  | SpreadsheetPrintCommand
   | SpreadsheetToolbarCommand;
 
 function toKebabCase(value: string): string {

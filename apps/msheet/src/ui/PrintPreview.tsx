@@ -265,6 +265,38 @@ export function PrintPreview({ onClose }: { onClose: () => void }) {
               </select>
             </label>
             <p className="rounded-md bg-blue-50 px-2 py-1.5 text-[11px] text-blue-800">{t("print.activeSheetSettings")}</p>
+            <section className="grid gap-2 rounded-md border border-gray-200 p-2.5" aria-label={t("print.area")}>
+              <div>
+                <h3 className="text-[12px] font-semibold text-gray-700">{t("print.area")}</h3>
+                <p className="mt-0.5 break-words font-mono text-[11px] text-gray-600" data-testid="print-area-reference">
+                  {readModel.activeSheetPrintArea.rangeText || t("print.area.automatic")}
+                </p>
+              </div>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  className="min-w-0 flex-1 rounded-md border border-gray-300 px-2 py-1.5 text-[11px] font-medium text-gray-700 enabled:hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50"
+                  disabled={!readModel.activeSheetPrintArea.setFromSelection.enabled}
+                  onClick={() => actions.dispatchPrintAreaCommand(
+                    readModel.activeSheetPrintArea.setFromSelection.command,
+                  )}
+                  data-testid="print-area-set"
+                >
+                  {t("print.area.set")}
+                </button>
+                <button
+                  type="button"
+                  className="min-w-0 flex-1 rounded-md border border-gray-300 px-2 py-1.5 text-[11px] font-medium text-gray-700 enabled:hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50"
+                  disabled={!readModel.activeSheetPrintArea.clear.enabled}
+                  onClick={() => actions.dispatchPrintAreaCommand(
+                    readModel.activeSheetPrintArea.clear.command,
+                  )}
+                  data-testid="print-area-clear"
+                >
+                  {t("print.area.clear")}
+                </button>
+              </div>
+            </section>
             <label className="grid gap-1 text-[12px] font-semibold text-gray-700">
               {t("print.orientation")}
               <select value={activeSettings.orientation} onChange={(event) => updateSettings({ orientation: event.target.value as WorksheetPrintSettings["orientation"] })} className="h-9 rounded-md border border-gray-300 px-2 text-[13px] font-normal" data-testid="print-orientation">

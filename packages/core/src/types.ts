@@ -805,6 +805,8 @@ export interface WorksheetPrintSettings {
   scaling: PrintScaling;
   printGridlines: boolean;
   printHeadings: boolean;
+  /** Durable worksheet regions used by active-sheet and workbook printing. */
+  printArea?: SelectionRange[];
 }
 
 export interface Worksheet {

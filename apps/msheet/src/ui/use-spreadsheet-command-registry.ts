@@ -11,14 +11,22 @@ import {
   useSpreadsheetToolbarCommandRegistry,
   type SpreadsheetToolbarCommandRegistry,
 } from "./use-spreadsheet-toolbar-command-registry";
-import type { SpreadsheetToolbarCommand } from "./spreadsheet-ui-session";
+import type {
+  SpreadsheetPrintAreaReadModel,
+  SpreadsheetPrintCommand,
+  SpreadsheetToolbarCommand,
+} from "./spreadsheet-ui-session";
 import type {
   GridContextMenuCommandItem,
   GridContextMenuCommandItemKind,
   GridContextMenuModel,
 } from "./grid-context-menu-types";
-import { getSpreadsheetSessionRuntimeBinding } from "../store/spreadsheet-session-runtime-binding";
+import {
+  getSpreadsheetSessionRuntimeBinding,
+  subscribeSpreadsheetSessionRuntimeInvalidation,
+} from "../store/spreadsheet-session-runtime-binding";
 import { useGridFocusReturn } from "./use-grid-focus-return";
+import { useFocusedExternalModel } from "./use-focused-external-model";
 
 export type SpreadsheetCommandCategory =
   | "data"
@@ -100,6 +108,10 @@ function matchesModifier(actual: boolean, expected: boolean | undefined): boolea
   return actual === (expected ?? false);
 }
 
+function getSpreadsheetPrintAreaReadModel(): SpreadsheetPrintAreaReadModel {
+  return getSpreadsheetSessionRuntimeBinding().session.printing.getPrintAreaReadModel();
+}
+
 export function matchesSpreadsheetCommandShortcut(
   command: SpreadsheetCommandRegistryItem,
   event: KeyboardEvent,
@@ -142,6 +154,10 @@ export function useSpreadsheetCommandRegistry({
   const returnFocusToGrid = useGridFocusReturn();
   const toolbar = useSpreadsheetToolbarCommandRegistry();
   const gridContextMenu = getSpreadsheetSessionRuntimeBinding().session.gridContextMenu.getModel("cell");
+  const printArea = useFocusedExternalModel(
+    subscribeSpreadsheetSessionRuntimeInvalidation,
+    getSpreadsheetPrintAreaReadModel,
+  );
   const historyClipboard = toolbar.historyClipboard;
   const formatting = toolbar.formatting;
   const toolbarActions = toolbar.actions;
@@ -204,6 +220,11 @@ export function useSpreadsheetCommandRegistry({
     } as const;
     const runToolbarCommand = (descriptor: SpreadsheetToolbarCommand) => {
       toolbar.dispatchCommand(descriptor);
+    };
+    const runPrintCommand = (descriptor: SpreadsheetPrintCommand) => {
+      if (getSpreadsheetSessionRuntimeBinding().session.printing.dispatch(descriptor)) {
+        returnFocusToGrid();
+      }
     };
     const styleCommand = (
       id: "bold" | "italic" | "strikethrough" | "underline",
@@ -314,11 +335,33 @@ export function useSpreadsheetCommandRegistry({
       {
         category: "file",
         categoryLabel: categoryLabels.file,
+        descriptor: printArea.setFromSelection.command,
+        enabled: printArea.setFromSelection.enabled && !toolbarActions.viewModel.isEditing,
+        id: getSpreadsheetSemanticCommandId(printArea.setFromSelection.command),
+        keywords: "set define selected cells page setup",
+        label: t("print.area.set"),
+        menuGroup: 4,
+        run: () => runPrintCommand(printArea.setFromSelection.command),
+      },
+      {
+        category: "file",
+        categoryLabel: categoryLabels.file,
+        descriptor: printArea.clear.command,
+        enabled: printArea.clear.enabled && !toolbarActions.viewModel.isEditing,
+        id: getSpreadsheetSemanticCommandId(printArea.clear.command),
+        keywords: "clear remove page setup",
+        label: t("print.area.clear"),
+        menuGroup: 4,
+        run: () => runPrintCommand(printArea.clear.command),
+      },
+      {
+        category: "file",
+        categoryLabel: categoryLabels.file,
         enabled: !toolbarActions.viewModel.isEditing,
         globalShortcuts: [{ key: "p", primary: true }],
         id: "print",
         label: t("print.command"),
-        menuGroup: 4,
+        menuGroup: 5,
         run: onPrint,
         shortcut: "Ctrl+P",
       },
@@ -328,7 +371,7 @@ export function useSpreadsheetCommandRegistry({
         enabled: true,
         id: "settings",
         label: t("toolbar.settings"),
-        menuGroup: 5,
+        menuGroup: 6,
         run: onOpenSettings,
       },
       {
@@ -671,6 +714,7 @@ export function useSpreadsheetCommandRegistry({
     onReplace,
     onToggleConditionalFormatPanel,
     onZoomChange,
+    printArea,
     returnFocusToGrid,
     t,
     toolbar,

@@ -8,6 +8,18 @@ function createReadModel(
   return {
     scope: "active-sheet",
     scopeOptions: [],
+    activeSheetPrintArea: {
+      ranges: [],
+      rangeText: "",
+      setFromSelection: {
+        enabled: true,
+        command: { kind: "setPrintAreaFromSelection" },
+      },
+      clear: {
+        enabled: false,
+        command: { kind: "clearPrintArea" },
+      },
+    },
     sheets: [{
       sheetId: "sheet-1",
       sheetName: "Sheet1",

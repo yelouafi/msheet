@@ -4608,7 +4608,10 @@ export class SpreadsheetEngine {
     const sheet = this.state.sheets[sheetId];
     if (!sheet) return false;
     const current = normalizeWorksheetPrintSettings(sheet.printSettings);
-    const next = normalizeWorksheetPrintSettings({ ...current, ...settings });
+    const next = normalizeWorksheetPrintSettings(
+      { ...current, ...settings },
+      this.state.config,
+    );
     if (JSON.stringify(current) === JSON.stringify(next)) return false;
 
     this.updateDocument((document) => {
@@ -6911,13 +6914,20 @@ export class SpreadsheetEngine {
         this.currencySymbol = normalizeCurrencySetting(persisted.currencySymbol);
       }
       this.customColors = normalizeDocumentCustomColors(persisted.customColors);
+      const persistedPrintLimits = {
+        rows: normalizeGridDimension(persisted.config?.rows, DEFAULT_ROWS),
+        cols: normalizeGridDimension(persisted.config?.cols, DEFAULT_COLS),
+      };
       for (const sheet of Object.values(persisted.sheets)) {
         sheet.borderEdges ??= {};
         sheet.merges ??= {};
         sheet.hiddenColumns ??= {};
         sheet.hiddenRows ??= {};
         sheet.filteredRows ??= {};
-        sheet.printSettings = normalizeWorksheetPrintSettings(sheet.printSettings);
+        sheet.printSettings = normalizeWorksheetPrintSettings(
+          sheet.printSettings,
+          persistedPrintLimits,
+        );
         normalizeSheetCellFormats(sheet as Worksheet);
         this.normalizeSheetConditionalFormats(sheet as Worksheet, {
           functionRegistry: this.formulaFunctionRegistry,

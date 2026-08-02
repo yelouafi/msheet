@@ -25,6 +25,19 @@ describe("worksheet print settings", () => {
     });
   });
 
+  it("normalizes, bounds, and de-duplicates print-area ranges", () => {
+    expect(normalizeWorksheetPrintSettings({
+      printArea: [
+        { start: { row: 8, col: 6 }, end: { row: 2, col: 1 } },
+        { start: { row: 2, col: 1 }, end: { row: 8, col: 6 } },
+        { start: { row: -4, col: 2 }, end: { row: 99, col: 40 } },
+      ],
+    }, { rows: 10, cols: 8 }).printArea).toEqual([
+      { start: { row: 2, col: 1 }, end: { row: 8, col: 6 } },
+      { start: { row: 0, col: 2 }, end: { row: 9, col: 7 } },
+    ]);
+  });
+
   it("persists settings per sheet and restores missing legacy settings with defaults", () => {
     const saved = { current: null as PersistedState | null };
     const persistence = {
@@ -44,6 +57,7 @@ describe("worksheet print settings", () => {
       margins: { kind: "preset", id: "narrow" },
       scaling: { kind: "fit-width" },
       printGridlines: true,
+      printArea: [{ start: { row: 1, col: 1 }, end: { row: 8, col: 5 } }],
     })).toBe(true);
     expect(saved.current?.sheets[secondSheetId]?.printSettings).toEqual({
       orientation: "landscape",
@@ -52,6 +66,7 @@ describe("worksheet print settings", () => {
       scaling: { kind: "fit-width" },
       printGridlines: true,
       printHeadings: false,
+      printArea: [{ start: { row: 1, col: 1 }, end: { row: 8, col: 5 } }],
     });
 
     const restored = new SpreadsheetEngine({ persistence });
@@ -66,5 +81,20 @@ describe("worksheet print settings", () => {
     expect(restoredLegacy.getWorksheetPrintSettings(sheetId)).toEqual(
       DEFAULT_WORKSHEET_PRINT_SETTINGS,
     );
+  });
+
+  it("tracks print areas through row and column structural edits", () => {
+    const engine = new SpreadsheetEngine({ persistence: null, rows: 20, cols: 10 });
+    const sheetId = engine.getState().sheetOrder[0]!;
+    engine.setWorksheetPrintSettings(sheetId, {
+      printArea: [{ start: { row: 2, col: 1 }, end: { row: 5, col: 3 } }],
+    });
+
+    expect(engine.insertRows(sheetId, 4, 2)).toBe(true);
+    expect(engine.getWorksheetPrintSettings(sheetId)?.printArea).toEqual([
+      { start: { row: 2, col: 1 }, end: { row: 7, col: 3 } },
+    ]);
+    expect(engine.deleteColumns(sheetId, 1, 3)).toBe(true);
+    expect(engine.getWorksheetPrintSettings(sheetId)?.printArea).toBeUndefined();
   });
 });

@@ -210,6 +210,7 @@ export type {
   SpreadsheetReplaceSessionOptions,
   SpreadsheetStatusBarReadModel,
   SpreadsheetPrintCommand,
+  SpreadsheetPrintAreaReadModel,
   SpreadsheetPrintReadModel,
   SpreadsheetPrintScope,
   SpreadsheetPrintSessionApi,

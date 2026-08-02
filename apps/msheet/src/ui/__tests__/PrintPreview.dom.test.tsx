@@ -60,4 +60,30 @@ describe("print preview", () => {
     fireEvent.click(within(container).getByTestId("print-browser-button"));
     expect(print).toHaveBeenCalledOnce();
   });
+
+  it("sets and clears the active-sheet print area from the current selection", async () => {
+    act(() => {
+      getSpreadsheetRuntime().session.selection.setRange(
+        { row: 1, col: 0 },
+        { row: 1, col: 1 },
+      );
+    });
+    const user = userEvent.setup();
+    const { container } = render(<PrintPreview onClose={() => {}} />);
+
+    await user.click(within(container).getByTestId("print-area-set"));
+    expect(within(container).getByTestId("print-area-reference").textContent).toBe("A2:B2");
+    expect(within(container).queryByText("Revenue")).toBeNull();
+    expect(getSpreadsheetRuntime().engine.getWorksheetPrintSettings(
+      getSpreadsheetRuntime().session.getState().activeSheetId,
+    )?.printArea).toEqual([
+      { start: { row: 1, col: 0 }, end: { row: 1, col: 1 } },
+    ]);
+
+    await user.click(within(container).getByTestId("print-area-clear"));
+    expect(within(container).getByTestId("print-area-reference").textContent).toBe(
+      "Automatic (used cells)",
+    );
+    expect(within(container).getByText("Revenue")).toBeTruthy();
+  });
 });

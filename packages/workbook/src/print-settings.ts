@@ -2,6 +2,7 @@ import type {
   PrintMargins,
   PrintPaperSize,
   PrintScaling,
+  SelectionRange,
   WorksheetPrintSettings,
 } from "@msheet/core/types";
 
@@ -62,9 +63,57 @@ function normalizeScaling(scaling: PrintScaling | undefined): PrintScaling {
   };
 }
 
+function normalizePrintAreaCoord(
+  value: number,
+  limit: number | undefined,
+): number | null {
+  if (!Number.isFinite(value)) return null;
+  const normalized = Math.max(0, Math.floor(value));
+  return limit === undefined
+    ? normalized
+    : Math.min(normalized, Math.max(0, limit - 1));
+}
+
+function normalizePrintArea(
+  printArea: SelectionRange[] | undefined,
+  limits: { rows?: number; cols?: number },
+): SelectionRange[] | undefined {
+  if (!Array.isArray(printArea)) return undefined;
+
+  const normalized: SelectionRange[] = [];
+  const seen = new Set<string>();
+  for (const range of printArea) {
+    const startRow = normalizePrintAreaCoord(range?.start?.row, limits.rows);
+    const startCol = normalizePrintAreaCoord(range?.start?.col, limits.cols);
+    const endRow = normalizePrintAreaCoord(range?.end?.row, limits.rows);
+    const endCol = normalizePrintAreaCoord(range?.end?.col, limits.cols);
+    if (startRow === null || startCol === null || endRow === null || endCol === null) {
+      continue;
+    }
+    const next = {
+      start: {
+        row: Math.min(startRow, endRow),
+        col: Math.min(startCol, endCol),
+      },
+      end: {
+        row: Math.max(startRow, endRow),
+        col: Math.max(startCol, endCol),
+      },
+    };
+    const key = `${next.start.row},${next.start.col}:${next.end.row},${next.end.col}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    normalized.push(next);
+  }
+
+  return normalized.length > 0 ? normalized : undefined;
+}
+
 export function normalizeWorksheetPrintSettings(
   settings: Partial<WorksheetPrintSettings> | undefined,
+  limits: { rows?: number; cols?: number } = {},
 ): WorksheetPrintSettings {
+  const printArea = normalizePrintArea(settings?.printArea, limits);
   return {
     orientation: settings?.orientation === "landscape" ? "landscape" : "portrait",
     paperSize: normalizePaperSize(settings?.paperSize),
@@ -72,6 +121,7 @@ export function normalizeWorksheetPrintSettings(
     scaling: normalizeScaling(settings?.scaling),
     printGridlines: settings?.printGridlines === true,
     printHeadings: settings?.printHeadings === true,
+    ...(printArea ? { printArea } : {}),
   };
 }
 

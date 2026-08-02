@@ -172,6 +172,10 @@ export type UiMessageKey =
   | "print.gridlines"
   | "print.headings"
   | "print.activeSheetSettings"
+  | "print.area"
+  | "print.area.automatic"
+  | "print.area.set"
+  | "print.area.clear"
   | "formulaBar.expand"
   | "formulaBar.collapse"
   | "formulaBar.accept"
@@ -1346,6 +1350,10 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "print.gridlines": "Print gridlines",
     "print.headings": "Print row and column headings",
     "print.activeSheetSettings": "Page setup applies to the active sheet.",
+    "print.area": "Print area",
+    "print.area.automatic": "Automatic (used cells)",
+    "print.area.set": "Set print area",
+    "print.area.clear": "Clear print area",
     "formulaBar.expand": "Expand formula bar",
     "formulaBar.collapse": "Collapse formula bar",
     "formulaBar.accept": "Accept edit",
@@ -2517,6 +2525,10 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "print.gridlines": "Imprimer le quadrillage",
     "print.headings": "Imprimer les en-têtes de lignes et de colonnes",
     "print.activeSheetSettings": "La mise en page s’applique à la feuille active.",
+    "print.area": "Zone d’impression",
+    "print.area.automatic": "Automatique (cellules utilisées)",
+    "print.area.set": "Définir la zone d’impression",
+    "print.area.clear": "Effacer la zone d’impression",
     "formulaBar.expand": "Développer la barre de formule",
     "formulaBar.collapse": "Réduire la barre de formule",
     "formulaBar.accept": "Valider la modification",

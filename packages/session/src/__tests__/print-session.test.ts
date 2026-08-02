@@ -64,6 +64,41 @@ describe("print session", () => {
     });
   });
 
+  it("sets, applies, clears, and restores a durable print area", () => {
+    session.selection.setRange({ row: 1, col: 1 }, { row: 4, col: 3 });
+    expect(session.printing.dispatch({ kind: "setPrintAreaFromSelection" })).toBe(true);
+    expect(session.printing.getReadModel().activeSheetPrintArea).toMatchObject({
+      rangeText: "B2:D5",
+      clear: { enabled: true },
+    });
+    expect(session.printing.getReadModel().sheets[0]?.regions).toEqual([{
+      topLeft: { row: 1, col: 1 },
+      bottomRight: { row: 4, col: 3 },
+    }]);
+    expect(session.printing.getReadModel().sheets[0]?.cells).toEqual([
+      expect.objectContaining({ row: 3, col: 2, text: "25" }),
+    ]);
+
+    session.selection.setRange({ row: 0, col: 0 }, { row: 0, col: 0 });
+    session.printing.setScope("selection");
+    expect(session.printing.getReadModel().sheets[0]?.regions).toEqual([{
+      topLeft: { row: 0, col: 0 },
+      bottomRight: { row: 0, col: 0 },
+    }]);
+
+    session.printing.setScope("active-sheet");
+    expect(session.printing.dispatch({ kind: "clearPrintArea" })).toBe(true);
+    expect(session.printing.getReadModel().activeSheetPrintArea.rangeText).toBe("");
+    expect(session.printing.getReadModel().sheets[0]?.regions).toEqual([{
+      topLeft: { row: 0, col: 0 },
+      bottomRight: { row: 3, col: 2 },
+    }]);
+    session.undo();
+    expect(engine.getWorksheetPrintSettings(sheetId)?.printArea).toEqual([
+      { start: { row: 1, col: 1 }, end: { row: 4, col: 3 } },
+    ]);
+  });
+
   it("omits hidden and filtered content from the print read model", () => {
     engine.hideRows(sheetId, 3, 3);
     expect(session.printing.getReadModel().sheets[0]?.cells).toEqual([

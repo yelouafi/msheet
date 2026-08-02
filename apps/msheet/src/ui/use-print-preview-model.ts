@@ -6,6 +6,7 @@ import {
 } from "../store/spreadsheet-session-runtime-binding";
 import { useFocusedExternalModel } from "./use-focused-external-model";
 import type {
+  SpreadsheetPrintCommand,
   SpreadsheetPrintScope,
   WorksheetPrintSettings,
 } from "./spreadsheet-ui-session";
@@ -39,9 +40,16 @@ export function usePrintPreviewModel() {
       settings,
     })
   ), []);
+  const dispatchPrintAreaCommand = useCallback((command: Extract<
+    SpreadsheetPrintCommand,
+    { kind: "setPrintAreaFromSelection" | "clearPrintArea" }
+  >) => (
+    getSpreadsheetSessionRuntimeBinding().session.printing.dispatch(command)
+  ), []);
   const actions = useMemo(() => ({
     setScope,
     updateActiveSheetSettings,
-  }), [setScope, updateActiveSheetSettings]);
+    dispatchPrintAreaCommand,
+  }), [dispatchPrintAreaCommand, setScope, updateActiveSheetSettings]);
   return { ...model, actions };
 }

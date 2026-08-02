@@ -683,6 +683,10 @@ test("previews prepared spreadsheet pages and invokes browser printing", async (
     await setCellInputFromStore(view, 0, 0, "Quarter");
     await setCellInputFromStore(view, 1, 0, "Q1");
     await setCellInputFromStore(view, 1, 1, "1250");
+    await setCellInputFromStore(view, 10, 10, "Outside print area");
+    await setSelection(view, 0, 0, 1, 1);
+    await clickButtonByText(view, "File");
+    await view.click('[data-command-id="set-print-area-from-selection"]');
     await view.evaluate(`(() => {
       window.print = () => {
         document.documentElement.dataset.printInvoked = 'true';
@@ -703,6 +707,22 @@ test("previews prepared spreadsheet pages and invokes browser printing", async (
       view,
       `String(document.querySelectorAll('[data-testid="print-preview-page"]').length)`,
       "1",
+    );
+    await waitForExpression(
+      view,
+      `document.querySelector('[data-testid="print-area-reference"]')?.textContent?.trim() ?? ''`,
+      "A1:B2",
+    );
+    await waitForExpression(
+      view,
+      `String(document.querySelector('[data-testid="print-preview"]')?.textContent?.includes('Outside print area') ?? false)`,
+      "false",
+    );
+    await view.click('[data-testid="print-area-clear"]');
+    await waitForExpression(
+      view,
+      `String(document.querySelector('[data-testid="print-preview"]')?.textContent?.includes('Outside print area') ?? false)`,
+      "true",
     );
     await view.evaluate(`(() => {
       const select = document.querySelector('[data-testid="print-orientation"]');

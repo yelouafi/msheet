@@ -50,6 +50,10 @@ import {
   cloneSheetObject,
 } from "@msheet/core/sheet-objects";
 import { parseInput } from "./recalc";
+import {
+  cloneWorksheetPrintSettings,
+  normalizeWorksheetPrintSettings,
+} from "./print-settings";
 
 export type StructuralEditAxis = "row" | "column";
 export type StructuralEditKind = "insert" | "delete";
@@ -993,7 +997,27 @@ function cloneSheet(sheet: Worksheet): Worksheet {
     filteredRows: { ...(sheet.filteredRows ?? {}) },
     filters: cloneWorksheetFilter(sheet.filters),
     conditionalFormats: cloneConditionalFormatRules(sheet.conditionalFormats),
+    printSettings: cloneWorksheetPrintSettings(sheet.printSettings),
   };
+}
+
+function transformWorksheetPrintSettings(
+  settings: Worksheet["printSettings"],
+  edit: StructuralEdit,
+): Worksheet["printSettings"] {
+  const normalized = cloneWorksheetPrintSettings(settings);
+  if (!normalized.printArea) return normalized;
+
+  const printArea = normalized.printArea.flatMap((range) => {
+    const bounds = transformBounds(normalizeBounds(range), edit);
+    return bounds
+      ? [{ start: { ...bounds.topLeft }, end: { ...bounds.bottomRight } }]
+      : [];
+  });
+  return normalizeWorksheetPrintSettings({
+    ...normalized,
+    printArea: printArea.length > 0 ? printArea : undefined,
+  });
 }
 
 function transformWorksheetFilter(
@@ -1084,6 +1108,7 @@ export function applyStructuralEditToSheet(
       edit,
       functionRegistry,
     ),
+    printSettings: transformWorksheetPrintSettings(sheet.printSettings, edit),
   };
 }
 

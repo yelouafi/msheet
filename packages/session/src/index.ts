@@ -5,6 +5,7 @@ export {
 } from "./SpreadsheetSession";
 export type {
   SpreadsheetPrintCellReadModel,
+  SpreadsheetPrintAreaReadModel,
   SpreadsheetPrintCommand,
   SpreadsheetPrintReadModel,
   SpreadsheetPrintScope,
