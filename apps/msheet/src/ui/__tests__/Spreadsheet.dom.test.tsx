@@ -1086,6 +1086,17 @@ function dragPivotField(
   });
 }
 
+async function openPivotFieldActions(
+  user: ReturnType<typeof userEvent.setup>,
+  scope: HTMLElement,
+  itemId: string,
+) {
+  await user.click(within(scope).getByTestId(`pivot-actions-${itemId}`));
+  return within(document.body).getByTestId(
+    `pivot-field-actions-menu-${itemId}`,
+  );
+}
+
 function rightClickCell(container: HTMLElement, row: number, col: number) {
   const surface = getGridCanvas(container);
   const clientX = ROW_HEADER_WIDTH + (col * DEFAULT_COL_WIDTH) + 10;
@@ -2201,8 +2212,13 @@ describe("Spreadsheet DOM interactions", () => {
         .toBeLessThan(valuesArea.textContent!.indexOf("Sum of Units"));
     });
 
+    let fieldActionsMenu = await openPivotFieldActions(
+      user,
+      fieldList,
+      "pivot-source-1:measure:2",
+    );
     await user.click(
-      within(fieldList).getByRole("button", {
+      within(fieldActionsMenu).getByRole("menuitem", {
         name: "Value Field Settings for Sum of Sales",
       }),
     );
@@ -2266,8 +2282,13 @@ describe("Spreadsheet DOM interactions", () => {
         ?.displayFormat,
     ).toBe("$#,##0.00");
 
+    fieldActionsMenu = await openPivotFieldActions(
+      user,
+      fieldList,
+      "pivot-source-1:measure:2",
+    );
     await user.click(
-      within(fieldList).getByRole("button", {
+      within(fieldActionsMenu).getByRole("menuitem", {
         name: "Value Field Settings for Net Sales",
       }),
     );
@@ -2346,9 +2367,9 @@ describe("Spreadsheet DOM interactions", () => {
       name: "Filters",
     })
       .closest("section")!;
-    const filterButton = within(filtersArea).getByRole("button", {
-      name: "Filter Region",
-    });
+    const regionActionsButton = within(filtersArea).getByTestId(
+      "pivot-actions-pivot-table-1:filter:1",
+    );
     const gridFilterButton = within(container).getByTestId(
       "pivot-table-filter-anchor-pivot-table-1:filter:1",
     );
@@ -2379,7 +2400,7 @@ describe("Spreadsheet DOM interactions", () => {
       expect(
         within(document.body).queryByTestId("pivot-table-filter-menu"),
       ).toBeNull();
-      expect(filterButton.className.split(/\s+/)).toContain("text-blue-700");
+      expect(regionActionsButton.dataset.filterActive).toBe("true");
       expect(gridFilterButton.dataset.filterActive).toBe("true");
       expect(
         getSpreadsheetRuntime()
@@ -2424,7 +2445,16 @@ describe("Spreadsheet DOM interactions", () => {
         .session.pivotTables.getActiveGridFilterMenuTarget(),
     ).toBeNull();
 
-    await user.click(filterButton);
+    fieldActionsMenu = await openPivotFieldActions(
+      user,
+      filtersArea,
+      "pivot-table-1:filter:1",
+    );
+    await user.click(
+      within(fieldActionsMenu).getByRole("menuitem", {
+        name: "Filter Region",
+      }),
+    );
     filterDialog = within(document.body).getByRole("dialog", {
       name: "Filter Region",
     });
@@ -2438,29 +2468,46 @@ describe("Spreadsheet DOM interactions", () => {
       within(filterDialog).getByRole("button", { name: "Clear filter" }),
     );
     await waitFor(() => {
-      expect(filterButton.className.split(/\s+/)).not.toContain("text-blue-700");
+      expect(regionActionsButton.dataset.filterActive).toBe("false");
     });
 
+    fieldActionsMenu = await openPivotFieldActions(
+      user,
+      filtersArea,
+      "pivot-table-1:filter:1",
+    );
     await user.click(
-      within(filtersArea).getByRole("button", { name: "Remove Region" }),
+      within(fieldActionsMenu).getByRole("menuitem", {
+        name: "Remove Region",
+      }),
     );
     await waitFor(() => {
       expect(within(filtersArea).queryByText("Region")).toBeNull();
     });
 
+    fieldActionsMenu = await openPivotFieldActions(
+      user,
+      fieldList,
+      "pivot-source-1:measure:1",
+    );
     await user.click(
-      within(fieldList).getByRole("button", {
+      within(fieldActionsMenu).getByRole("menuitem", {
         name: "Remove Sum of Units",
       }),
     );
     await waitFor(() => {
       expect(within(fieldList).queryByText("Sum of Units")).toBeNull();
-      expect(
-        (within(fieldList).getByRole("button", {
+    });
+    fieldActionsMenu = await openPivotFieldActions(
+      user,
+      fieldList,
+      "pivot-source-1:measure:2",
+    );
+    expect(
+        (within(fieldActionsMenu).getByRole("menuitem", {
           name: "Remove Net Sales",
         }) as HTMLButtonElement).disabled,
-      ).toBe(true);
-    });
+    ).toBe(true);
 
     const remainingMeasureHandle = within(fieldList).getByTestId(
       "pivot-drag-item-pivot-source-1:measure:2",
@@ -2498,8 +2545,13 @@ describe("Spreadsheet DOM interactions", () => {
       pointerId: 43,
       pointerType: "mouse",
     });
+    fieldActionsMenu = await openPivotFieldActions(
+      user,
+      fieldList,
+      "pivot-source-1:measure:2",
+    );
     expect(
-      (within(fieldList).getByRole("button", {
+      (within(fieldActionsMenu).getByRole("menuitem", {
         name: "Remove Net Sales",
       }) as HTMLButtonElement).disabled,
     ).toBe(true);
@@ -2873,8 +2925,13 @@ describe("Spreadsheet DOM interactions", () => {
       ).toBe(20);
     });
 
+    const fieldActionsMenu = await openPivotFieldActions(
+      user,
+      fieldList,
+      "pivot-source-1:measure:3",
+    );
     await user.click(
-      within(fieldList).getByRole("button", {
+      within(fieldActionsMenu).getByRole("menuitem", {
         name: "Value Field Settings for Sum of Sales2",
       }),
     );

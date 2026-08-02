@@ -21,16 +21,43 @@ import {
 } from "./harness";
 
 async function clickButtonByLabel(view: Bun.WebView, label: string): Promise<void> {
-  await view.evaluate(`(() => {
-    const label = ${JSON.stringify(label)};
-    const button = Array.from(document.querySelectorAll("button"))
-      .find((entry) => entry.getAttribute("aria-label") === label);
-    if (!(button instanceof HTMLButtonElement)) {
-      throw new Error(\`Missing button \${label}\`);
-    }
+  for (let attempt = 0; attempt < 100; attempt += 1) {
+    const result = String(await view.evaluate(`(() => {
+      const label = ${JSON.stringify(label)};
+      const button = Array.from(document.querySelectorAll("button"))
+        .find((entry) => entry.getAttribute("aria-label") === label);
+      if (button instanceof HTMLButtonElement) {
+        button.click();
+        return 'clicked';
+      }
 
-    button.click();
-  })()`);
+      const fieldLabel = label.startsWith('Value Field Settings for ')
+        ? label.slice('Value Field Settings for '.length)
+        : label.startsWith('Remove ')
+          ? label.slice('Remove '.length)
+          : null;
+      const fieldItem = fieldLabel
+        ? Array.from(document.querySelectorAll('[data-pivot-drop-item]'))
+          .find((entry) => (
+            entry.querySelector('[data-pivot-field-label]')?.textContent?.trim()
+              === fieldLabel
+          ))
+        : null;
+      const trigger = fieldItem?.querySelector(
+        '[data-testid^="pivot-actions-"]',
+      );
+      if (trigger instanceof HTMLButtonElement
+        && trigger.getAttribute('aria-expanded') !== 'true') {
+        trigger.click();
+      }
+      return trigger instanceof HTMLButtonElement
+        ? 'waiting-for-field-action'
+        : 'missing';
+    })()`));
+    if (result === "clicked") return;
+    await Bun.sleep(50);
+  }
+  throw new Error(`Missing button ${label}`);
 }
 
 async function clickButtonByText(view: Bun.WebView, text: string): Promise<void> {
@@ -6035,16 +6062,10 @@ test("formats a PivotTable measure through Value Field Settings in a real browse
       "true",
     );
 
-    await view.evaluate(`(() => {
-      const button = Array.from(document.querySelectorAll("button")).find(
-        (candidate) => candidate.getAttribute("aria-label")
-          === "Value Field Settings for Sum of Sales",
-      );
-      if (!(button instanceof HTMLButtonElement)) {
-        throw new Error("Missing Sales value-field settings button");
-      }
-      button.click();
-    })()`);
+    await clickButtonByLabel(
+      view,
+      "Value Field Settings for Sum of Sales",
+    );
     await waitForExpression(
       view,
       `String(!!document.querySelector('[data-testid="pivot-table-value-field-settings-dialog"]'))`,
@@ -6606,7 +6627,9 @@ test("creates a PivotTable and exposes its field list in a real browser", async 
       view,
       `(() => {
         const targets = Array.from(
-          document.querySelectorAll('[data-pivot-field-action]'),
+          document.querySelectorAll(
+            '[data-testid^="pivot-actions-"], [data-testid^="pivot-configure-"]',
+          ),
         );
         return String(
           targets.length > 0
@@ -7132,27 +7155,31 @@ test("creates a PivotTable and exposes its field list in a real browser", async 
       JSON.stringify({ rows: [], columns: ["Region"] }),
     );
 
-    await view.evaluate(`(() => {
-      const button = document.querySelector(
-        '[data-testid="pivot-caption-pivot-source-1:measure:2"]',
-      );
-      if (!(button instanceof HTMLButtonElement)) {
-        throw new Error('Missing value-field settings button');
-      }
-      button.focus();
-    })()`);
+    await view.click(
+      '[data-testid="pivot-actions-pivot-source-1:measure:2"]',
+    );
     await waitForExpression(
       view,
       `(() => {
-        const button = document.querySelector(
+        const trigger = document.querySelector(
+          '[data-testid="pivot-actions-pivot-source-1:measure:2"]',
+        );
+        const settings = document.querySelector(
           '[data-testid="pivot-caption-pivot-source-1:measure:2"]',
         );
-        return button ? getComputedStyle(button).opacity : '';
+        return JSON.stringify({
+          expanded: trigger?.getAttribute('aria-expanded') ?? '',
+          focused: document.activeElement === settings,
+          menu: !!document.querySelector(
+            '[data-testid="pivot-field-actions-menu-pivot-source-1:measure:2"]',
+          ),
+        });
       })()`,
-      "1",
+      JSON.stringify({ expanded: "true", focused: true, menu: true }),
     );
-    await view.click(
-      '[data-testid="pivot-caption-pivot-source-1:measure:2"]',
+    await clickButtonByLabel(
+      view,
+      "Value Field Settings for Sum of Sales",
     );
     await waitForExpression(
       view,
@@ -7278,8 +7305,10 @@ test("creates a PivotTable and exposes its field list in a real browser", async 
     await waitForExpression(
       view,
       `(() => {
-        const button = document.querySelector('[data-testid^="pivot-filter-"]');
-        return String(button?.classList.contains('text-blue-700') ?? false);
+        const button = document.querySelector(
+          '[data-testid="pivot-actions-pivot-table-1:filter:1"]',
+        );
+        return button?.getAttribute('data-filter-active') ?? '';
       })()`,
       "true",
     );

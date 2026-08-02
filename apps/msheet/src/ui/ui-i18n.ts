@@ -251,6 +251,7 @@ export type UiMessageKey =
   | "pivotTable.addField"
   | "pivotTable.dragField"
   | "pivotTable.configureField"
+  | "pivotTable.fieldActions"
   | "pivotTable.dropInArea"
   | "pivotTable.dropNotAllowed"
   | "pivotTable.moveTo"
@@ -1303,6 +1304,7 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "pivotTable.addField": "Add {{label}} to the PivotTable",
     "pivotTable.dragField": "Drag {{label}}",
     "pivotTable.configureField": "Configure {{label}}",
+    "pivotTable.fieldActions": "Actions for {{label}}",
     "pivotTable.dropInArea": "Drop in {{area}}",
     "pivotTable.dropNotAllowed": "Cannot place here",
     "pivotTable.moveTo": "Move to…",
@@ -2352,6 +2354,7 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "pivotTable.addField": "Ajouter {{label}} au tableau croisé dynamique",
     "pivotTable.dragField": "Faire glisser {{label}}",
     "pivotTable.configureField": "Configurer {{label}}",
+    "pivotTable.fieldActions": "Actions pour {{label}}",
     "pivotTable.dropInArea": "Déposer dans {{area}}",
     "pivotTable.dropNotAllowed": "Placement impossible ici",
     "pivotTable.moveTo": "Déplacer vers…",

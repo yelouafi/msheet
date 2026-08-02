@@ -1,8 +1,12 @@
 import {
+  useEffect,
+  useRef,
   useState,
+  type KeyboardEvent as ReactKeyboardEvent,
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
 } from "react";
+import { createPortal } from "react-dom";
 import type {
   SpreadsheetPivotTableFieldArea,
   SpreadsheetPivotTableFieldAreaItemReadModel,
@@ -13,6 +17,7 @@ import {
   DragHandleIcon,
   FilterIcon,
   GearIcon,
+  MoreIcon,
 } from "./icons";
 import { useUiStrings } from "./ui-i18n";
 
@@ -114,6 +119,274 @@ function createPlacedFieldDragSource(
   };
 }
 
+interface FieldActionsMenuPosition {
+  left: number;
+  top: number;
+}
+
+function PivotFieldActionsMenu({
+  item,
+  onCommand,
+  onOpenFilter,
+  onOpenLabelFilter,
+  onOpenValueFieldSettings,
+}: {
+  item: SpreadsheetPivotTableFieldAreaItemReadModel;
+  onCommand(command: SpreadsheetPivotTableFieldCommand): void;
+  onOpenFilter(
+    item: SpreadsheetPivotTableFieldAreaItemReadModel,
+    anchor: HTMLElement,
+  ): void;
+  onOpenLabelFilter(
+    item: SpreadsheetPivotTableFieldAreaItemReadModel,
+  ): void;
+  onOpenValueFieldSettings(
+    item: SpreadsheetPivotTableFieldAreaItemReadModel,
+  ): void;
+}) {
+  const { t } = useUiStrings();
+  const [menuPosition, setMenuPosition] =
+    useState<FieldActionsMenuPosition | null>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (!menuPosition) return undefined;
+    const focusFrame = requestAnimationFrame(() => {
+      menuRef.current
+        ?.querySelector<HTMLButtonElement>('[role="menuitem"]:not(:disabled)')
+        ?.focus();
+    });
+    const dismiss = () => setMenuPosition(null);
+    const handleKeyDown = (event: globalThis.KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      dismiss();
+      requestAnimationFrame(() => triggerRef.current?.focus());
+    };
+    const handleFocusIn = (event: FocusEvent) => {
+      const target = event.target;
+      if (!(target instanceof Node)) return;
+      if (menuRef.current?.contains(target) || triggerRef.current === target) {
+        return;
+      }
+      dismiss();
+    };
+    document.addEventListener("pointerdown", dismiss);
+    document.addEventListener("keydown", handleKeyDown);
+    document.addEventListener("focusin", handleFocusIn);
+    window.addEventListener("resize", dismiss);
+    window.addEventListener("scroll", dismiss, true);
+    return () => {
+      cancelAnimationFrame(focusFrame);
+      document.removeEventListener("pointerdown", dismiss);
+      document.removeEventListener("keydown", handleKeyDown);
+      document.removeEventListener("focusin", handleFocusIn);
+      window.removeEventListener("resize", dismiss);
+      window.removeEventListener("scroll", dismiss, true);
+    };
+  }, [menuPosition]);
+
+  const closeAndRun = (run: () => void) => {
+    setMenuPosition(null);
+    run();
+  };
+  const handleMenuKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) {
+      return;
+    }
+    const menuItems = Array.from(
+      event.currentTarget.querySelectorAll<HTMLButtonElement>(
+        '[role="menuitem"]:not(:disabled)',
+      ),
+    );
+    if (menuItems.length === 0) return;
+    event.preventDefault();
+    const currentIndex = menuItems.indexOf(
+      document.activeElement as HTMLButtonElement,
+    );
+    const nextIndex = event.key === "Home"
+      ? 0
+      : event.key === "End"
+        ? menuItems.length - 1
+        : event.key === "ArrowUp"
+          ? (currentIndex - 1 + menuItems.length) % menuItems.length
+          : (currentIndex + 1) % menuItems.length;
+    menuItems[nextIndex]?.focus();
+  };
+  const menuItemClass =
+    "flex h-8 w-full items-center gap-2 rounded px-2.5 text-left text-[11px] text-gray-700 hover:bg-gray-100 disabled:cursor-default disabled:text-gray-300 disabled:hover:bg-transparent";
+  const hasActiveFilter = item.labelFilter?.isActive === true
+    || item.filter?.isActive === true;
+
+  return (
+    <>
+      <button
+        ref={triggerRef}
+        type="button"
+        data-testid={`pivot-actions-${item.id}`}
+        data-filter-active={hasActiveFilter}
+        aria-label={t("pivotTable.fieldActions", { label: item.label })}
+        title={t("pivotTable.fieldActions", { label: item.label })}
+        aria-haspopup="menu"
+        aria-expanded={menuPosition !== null}
+        className={`flex h-7 w-6 shrink-0 items-center justify-center rounded hover:bg-gray-100 hover:text-gray-800 ${
+          menuPosition
+            ? "bg-gray-100 text-gray-800"
+            : hasActiveFilter ? "text-blue-700" : "text-gray-500"
+        }`}
+        onPointerDown={(event) => {
+          if (menuPosition) event.stopPropagation();
+        }}
+        onClick={(event) => {
+          if (menuPosition) {
+            setMenuPosition(null);
+            return;
+          }
+          const rect = event.currentTarget.getBoundingClientRect();
+          const optionalActionCount = Number(Boolean(item.labelFilter))
+            + Number(Boolean(item.filter))
+            + Number(Boolean(item.settingsCommand));
+          const menuHeight = ((optionalActionCount + 3) * 32) + 8;
+          const belowTop = rect.bottom + 4;
+          setMenuPosition({
+            left: Math.max(8, Math.min(rect.right - 190, window.innerWidth - 198)),
+            top: belowTop + menuHeight <= window.innerHeight - 8
+              ? belowTop
+              : Math.max(8, rect.top - menuHeight - 4),
+          });
+        }}
+      >
+        <MoreIcon />
+      </button>
+
+      {menuPosition ? createPortal(
+        <div
+          ref={menuRef}
+          role="menu"
+          aria-label={t("pivotTable.fieldActions", { label: item.label })}
+          data-testid={`pivot-field-actions-menu-${item.id}`}
+          className="fixed z-[110] w-[190px] rounded-md border border-gray-200 bg-white p-1 shadow-xl"
+          style={{ left: menuPosition.left, top: menuPosition.top }}
+          onPointerDown={(event) => event.stopPropagation()}
+          onKeyDown={handleMenuKeyDown}
+        >
+          {item.labelFilter ? (
+            <button
+              type="button"
+              role="menuitem"
+              data-testid={`pivot-label-filter-${item.id}`}
+              data-filter-active={item.labelFilter.isActive}
+              aria-label={t("pivotTable.labelFilterField", {
+                label: item.label,
+              })}
+              className={menuItemClass}
+              onClick={() => closeAndRun(() => onOpenLabelFilter(item))}
+            >
+              <span className={item.labelFilter.isActive
+                ? "text-blue-700"
+                : "text-gray-400"}
+              >
+                <FilterIcon />
+              </span>
+              <span>{t("pivotTable.labelFilterField", { label: item.label })}</span>
+            </button>
+          ) : null}
+          {item.filter ? (
+            <button
+              type="button"
+              role="menuitem"
+              data-testid={`pivot-filter-${item.id}`}
+              data-filter-active={item.filter.isActive}
+              aria-label={t("pivotTable.filterField", { label: item.label })}
+              className={menuItemClass}
+              onClick={(event) => {
+                onOpenFilter(item, event.currentTarget);
+                setMenuPosition(null);
+              }}
+            >
+              <span className={item.filter.isActive
+                ? "text-blue-700"
+                : "text-gray-400"}
+              >
+                <FilterIcon />
+              </span>
+              <span>{t("pivotTable.filterField", { label: item.label })}</span>
+            </button>
+          ) : null}
+          {item.settingsCommand ? (
+            <button
+              type="button"
+              role="menuitem"
+              data-testid={`pivot-caption-${item.id}`}
+              aria-label={t("pivotTable.valueFieldSettingsFor", {
+                label: item.label,
+              })}
+              className={menuItemClass}
+              onClick={() => closeAndRun(() => onOpenValueFieldSettings(item))}
+            >
+              <span className="text-gray-400"><GearIcon /></span>
+              <span>{t("pivotTable.valueFieldSettingsFor", {
+                label: item.label,
+              })}</span>
+            </button>
+          ) : null}
+          <div className="my-1 border-t border-gray-100" role="separator" />
+          <button
+            type="button"
+            role="menuitem"
+            disabled={!item.moveUpCommand}
+            aria-label={t("pivotTable.moveFieldUp", { label: item.label })}
+            className={menuItemClass}
+            onClick={() => {
+              if (item.moveUpCommand) {
+                closeAndRun(() => onCommand(item.moveUpCommand!));
+              }
+            }}
+          >
+            <span className="w-4 text-center text-gray-400" aria-hidden>↑</span>
+            <span>{t("pivotTable.moveUp")}</span>
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            disabled={!item.moveDownCommand}
+            aria-label={t("pivotTable.moveFieldDown", { label: item.label })}
+            className={menuItemClass}
+            onClick={() => {
+              if (item.moveDownCommand) {
+                closeAndRun(() => onCommand(item.moveDownCommand!));
+              }
+            }}
+          >
+            <span className="w-4 text-center text-gray-400" aria-hidden>↓</span>
+            <span>{t("pivotTable.moveDown")}</span>
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            disabled={!item.removeCommand}
+            aria-label={t("pivotTable.removeField", { label: item.label })}
+            className={`${menuItemClass} text-red-700 hover:bg-red-50 disabled:text-gray-300`}
+            title={item.removeCommand
+              ? undefined
+              : t("pivotTable.error.minimumMeasure")}
+            onClick={() => {
+              if (item.removeCommand) {
+                closeAndRun(() => onCommand(item.removeCommand!));
+              }
+            }}
+          >
+            <span className="w-4 text-center" aria-hidden>×</span>
+            <span>{t("pivotTable.remove")}</span>
+          </button>
+        </div>,
+        document.body,
+      ) : null}
+    </>
+  );
+}
+
 function FieldAreaItem({
   area,
   index,
@@ -187,97 +460,13 @@ function FieldAreaItem({
         >
           {item.label}
         </span>
-        <div className="pointer-events-none absolute right-7 top-0.5 z-10 flex rounded bg-white opacity-0 shadow-sm transition-opacity group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100">
-          {item.labelFilter ? (
-            <button
-              type="button"
-              data-testid={`pivot-label-filter-${item.id}`}
-              data-filter-active={item.labelFilter.isActive}
-              data-pivot-field-action=""
-              aria-label={t("pivotTable.labelFilterField", {
-                label: item.label,
-              })}
-              title={t("pivotTable.labelFilterField", { label: item.label })}
-              className={`flex h-6 w-6 shrink-0 items-center justify-center rounded hover:bg-blue-50 hover:text-blue-700 ${
-                item.labelFilter.isActive ? "text-blue-700" : "text-gray-500"
-              }`}
-              onClick={() => onOpenLabelFilter(item)}
-            >
-              <FilterIcon />
-            </button>
-          ) : null}
-          {item.filter ? (
-            <button
-              type="button"
-              data-testid={`pivot-filter-${item.id}`}
-              data-pivot-field-action=""
-              aria-label={t("pivotTable.filterField", { label: item.label })}
-              title={t("pivotTable.filterField", { label: item.label })}
-              className={`flex h-6 w-6 shrink-0 items-center justify-center rounded hover:bg-blue-50 hover:text-blue-700 ${
-                item.filter.isActive ? "text-blue-700" : "text-gray-500"
-              }`}
-              onClick={(event) => onOpenFilter(item, event.currentTarget)}
-            >
-              <FilterIcon />
-            </button>
-          ) : null}
-          {item.settingsCommand ? (
-            <button
-              type="button"
-              data-testid={`pivot-caption-${item.id}`}
-              data-pivot-field-action=""
-              aria-label={t("pivotTable.valueFieldSettingsFor", {
-                label: item.label,
-              })}
-              title={t("pivotTable.valueFieldSettings")}
-              className="flex h-6 w-6 items-center justify-center rounded text-gray-500 hover:bg-gray-100 hover:text-gray-800"
-              onClick={() => onOpenValueFieldSettings(item)}
-            >
-              <GearIcon />
-            </button>
-          ) : null}
-          <button
-            type="button"
-            data-pivot-field-action=""
-            disabled={!item.moveUpCommand}
-            aria-label={t("pivotTable.moveFieldUp", { label: item.label })}
-            title={t("pivotTable.moveUp")}
-            className="h-6 w-6 shrink-0 rounded text-[10px] text-gray-500 hover:bg-gray-100 disabled:cursor-default disabled:opacity-25"
-            onClick={() => {
-              if (item.moveUpCommand) onCommand(item.moveUpCommand);
-            }}
-          >
-            ↑
-          </button>
-          <button
-            type="button"
-            data-pivot-field-action=""
-            disabled={!item.moveDownCommand}
-            aria-label={t("pivotTable.moveFieldDown", { label: item.label })}
-            title={t("pivotTable.moveDown")}
-            className="h-6 w-6 shrink-0 rounded text-[10px] text-gray-500 hover:bg-gray-100 disabled:cursor-default disabled:opacity-25"
-            onClick={() => {
-              if (item.moveDownCommand) onCommand(item.moveDownCommand);
-            }}
-          >
-            ↓
-          </button>
-          <button
-            type="button"
-            disabled={!item.removeCommand}
-            data-pivot-field-action=""
-            aria-label={t("pivotTable.removeField", { label: item.label })}
-            title={item.removeCommand
-              ? t("pivotTable.remove")
-              : t("pivotTable.error.minimumMeasure")}
-            className="h-6 w-6 shrink-0 rounded text-[12px] leading-none text-gray-500 hover:bg-red-50 hover:text-red-700 disabled:cursor-default disabled:opacity-25"
-            onClick={() => {
-              if (item.removeCommand) onCommand(item.removeCommand);
-            }}
-          >
-            ×
-          </button>
-        </div>
+        <PivotFieldActionsMenu
+          item={item}
+          onCommand={onCommand}
+          onOpenFilter={onOpenFilter}
+          onOpenLabelFilter={onOpenLabelFilter}
+          onOpenValueFieldSettings={onOpenValueFieldSettings}
+        />
         <button
           type="button"
           data-testid={`pivot-configure-${item.id}`}
