@@ -12,6 +12,10 @@ import { PivotTableFieldListPanel } from "./PivotTableFieldListPanel";
 import { useCallback, useEffect, useState } from "react";
 import { useGridFocusReturn } from "./use-grid-focus-return";
 import { useSheetObjectActions } from "./use-sheet-object-actions";
+import { InspectorRail } from "./InspectorRail";
+import { StatusBar } from "./StatusBar";
+import { usePivotTableFieldListModel } from "./use-pivot-table-model";
+import { useChartEditorModel } from "./use-chart-editor-model";
 
 type FindDialogMode = "find" | "replace";
 
@@ -29,6 +33,15 @@ export function Spreadsheet() {
   const [goToDialogOpen, setGoToDialogOpen] = useState(false);
   const returnFocusToGrid = useGridFocusReturn();
   const sheetObjectActions = useSheetObjectActions();
+  const pivotTableFieldListModel = usePivotTableFieldListModel();
+  const chartEditorModel = useChartEditorModel();
+  const inspectorKind = conditionalFormatPanelOpen
+    ? "conditionalFormat"
+    : chartEditorModel.viewModel
+      ? "chart"
+      : pivotTableFieldListModel.viewModel
+        ? "pivotTable"
+        : null;
 
   const closeConditionalFormatPanel = useCallback(() => {
     setConditionalFormatPanelOpen(false);
@@ -115,13 +128,16 @@ export function Spreadsheet() {
       <FormulaBar />
       <div className="flex min-h-0 flex-1">
         <Grid />
-        <PivotTableFieldListPanel />
-        {conditionalFormatPanelOpen ? (
-          <ConditionalFormatPanel onClose={closeConditionalFormatPanel} />
-        ) : null}
-        <ChartEditorPanel />
+        <InspectorRail kind={inspectorKind ?? "pivotTable"}>
+          <PivotTableFieldListPanel model={pivotTableFieldListModel} />
+          <ChartEditorPanel model={chartEditorModel} />
+          {conditionalFormatPanelOpen ? (
+            <ConditionalFormatPanel onClose={closeConditionalFormatPanel} />
+          ) : null}
+        </InspectorRail>
       </div>
       <SheetTabs />
+      <StatusBar />
       {goToDialogOpen ? (
         <GoToDialog onClose={() => setGoToDialogOpen(false)} />
       ) : null}

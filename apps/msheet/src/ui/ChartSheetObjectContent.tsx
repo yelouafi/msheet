@@ -110,13 +110,22 @@ function PivotChartFieldButtons({
 }
 
 function PlaceholderChartContent() {
+  const { t } = useUiStrings();
   return (
-    <div className="flex min-h-0 flex-1 items-center justify-center bg-gradient-to-br from-slate-50 to-white">
-      <div className="flex h-[58%] w-[72%] items-end gap-3 border-b border-l border-gray-300 px-4 pb-3">
-        <div className="h-[42%] flex-1 rounded-t bg-blue-400" />
-        <div className="h-[70%] flex-1 rounded-t bg-emerald-400" />
-        <div className="h-[52%] flex-1 rounded-t bg-amber-400" />
-        <div className="h-[88%] flex-1 rounded-t bg-rose-400" />
+    <div
+      className="flex min-h-0 flex-1 items-center justify-center bg-gradient-to-br from-slate-50 to-white p-4"
+      data-testid="chart-empty-state"
+    >
+      <div className="max-w-[240px] rounded-xl border border-dashed border-blue-300 bg-white/90 px-5 py-4 text-center shadow-sm">
+        <div className="mx-auto mb-2 flex h-9 w-9 items-center justify-center rounded-full bg-blue-50 text-blue-600" aria-hidden>
+          +
+        </div>
+        <p className="text-[12px] font-semibold text-gray-800">
+          {t("chartEditor.pickSourceRange")}
+        </p>
+        <p className="mt-1 text-[10px] leading-4 text-gray-500">
+          {t("chartEditor.pickSourceHint")}
+        </p>
       </div>
     </div>
   );

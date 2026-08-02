@@ -17,6 +17,7 @@ import { useUiStrings } from "./ui-i18n";
 import type { ToolbarFormattingModel } from "./use-toolbar-formatting-model";
 
 interface ToolbarTextStyleSectionProps {
+  compact?: boolean;
   conditionalFormatPanelOpen: boolean;
   disabled: boolean;
   formatting: ToolbarFormattingModel;
@@ -24,6 +25,7 @@ interface ToolbarTextStyleSectionProps {
 }
 
 export function ToolbarTextStyleSection({
+  compact = false,
   conditionalFormatPanelOpen,
   disabled,
   formatting,
@@ -78,14 +80,16 @@ export function ToolbarTextStyleSection({
       >
         <UnderlineIcon />
       </ToolButton>
-      <ToolButton
-        title={t("toolbar.strikethrough")}
-        active={strikethrough?.active}
-        disabled={!strikethrough?.enabled}
-        onClick={() => strikethrough ? formattingModel.dispatchCommand(strikethrough.command) : undefined}
-      >
-        <StrikethroughIcon />
-      </ToolButton>
+      {!compact ? (
+        <ToolButton
+          title={t("toolbar.strikethrough")}
+          active={strikethrough?.active}
+          disabled={!strikethrough?.enabled}
+          onClick={() => strikethrough ? formattingModel.dispatchCommand(strikethrough.command) : undefined}
+        >
+          <StrikethroughIcon />
+        </ToolButton>
+      ) : null}
       <ColorPickerButton
         title={t("toolbar.textColor")}
         menuLabel={t("toolbar.textColorOptions")}
@@ -118,14 +122,16 @@ export function ToolbarTextStyleSection({
         onChange={(color) => formattingModel.dispatchCommand({ kind: "setBackgroundColor", color })}
         onRememberCustomColor={rememberCustomColor}
       />
-      <ToolButton
-        title={t("toolbar.conditionalFormatting")}
-        onClick={onToggleConditionalFormatPanel}
-        active={conditionalFormatPanelOpen}
-        disabled={disabled}
-      >
-        <ConditionalFormatIcon />
-      </ToolButton>
+      {!compact ? (
+        <ToolButton
+          title={t("toolbar.conditionalFormatting")}
+          onClick={onToggleConditionalFormatPanel}
+          active={conditionalFormatPanelOpen}
+          disabled={disabled}
+        >
+          <ConditionalFormatIcon />
+        </ToolButton>
+      ) : null}
       <BorderPicker
         active={border.hasSelectionBorders}
         color={border.nextBorderColor}

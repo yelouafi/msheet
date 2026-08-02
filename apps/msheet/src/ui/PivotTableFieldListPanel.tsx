@@ -17,6 +17,7 @@ import {
   DragHandleIcon,
   FilterIcon,
   MoreIcon,
+  SearchIcon,
   TimelineIcon,
 } from "./icons";
 import { DuplicatePivotTableDialog } from "./DuplicatePivotTableDialog";
@@ -52,13 +53,13 @@ import {
   usePivotChartInsertModel,
   usePivotSlicerInsertModel,
   usePivotTimelineInsertModel,
-  usePivotTableFieldListModel,
 } from "./use-pivot-table-model";
+import type { PivotTableFieldListModel } from "./use-pivot-table-model";
 import { useUiStrings } from "./ui-i18n";
 
-export function PivotTableFieldListPanel() {
+export function PivotTableFieldListPanel({ model }: { model: PivotTableFieldListModel }) {
   const { t } = useUiStrings();
-  const { actions, viewModel } = usePivotTableFieldListModel();
+  const { actions, viewModel } = model;
   const pivotChartInsert = usePivotChartInsertModel();
   const slicerInsert = usePivotSlicerInsertModel();
   const timelineInsert = usePivotTimelineInsertModel();
@@ -96,6 +97,7 @@ export function PivotTableFieldListPanel() {
     itemId: string;
     anchorRect: DOMRect;
   } | null>(null);
+  const [fieldSearch, setFieldSearch] = useState("");
 
   useEffect(() => {
     const restoreBodyInteraction = () => {
@@ -195,6 +197,25 @@ export function PivotTableFieldListPanel() {
     setErrorCode(result.ok ? null : result.code);
     return result;
   };
+  const toggleField = async (fieldId: string) => {
+    const field = viewModel.fields.find((candidate) => candidate.id === fieldId);
+    if (!field) return;
+    const activeItems = PIVOT_FIELD_AREAS.flatMap((area) => viewModel.areas[area])
+      .filter((item) => item.fieldId === fieldId && item.removeCommand);
+    if (activeItems.length > 0) {
+      for (const item of activeItems) {
+        if (!item.removeCommand) continue;
+        const result = await dispatchCommand(item.removeCommand);
+        if (!result.ok) break;
+      }
+      return;
+    }
+
+    const preferredArea = field.isNumeric ? "values" : "rows";
+    const option = field.addCommands.find((candidate) => candidate.area === preferredArea)
+      ?? field.addCommands[0];
+    if (option) await dispatchCommand(option.command);
+  };
   fieldDropHandlerRef.current = (completed) => {
     const target = completed.target;
     if (!target?.valid) return;
@@ -293,6 +314,12 @@ export function PivotTableFieldListPanel() {
     : null;
   const displayedErrorCode = errorCode
     ?? (viewModel.lastRefreshError ? "refreshFailed" : null);
+  const normalizedFieldSearch = fieldSearch.trim().toLocaleLowerCase();
+  const visibleFields = normalizedFieldSearch
+    ? viewModel.fields.filter((field) => (
+        field.name.toLocaleLowerCase().includes(normalizedFieldSearch)
+      ))
+    : viewModel.fields;
 
   return (
     <aside
@@ -300,7 +327,7 @@ export function PivotTableFieldListPanel() {
       aria-label={t("pivotTable.fieldListTitle")}
       aria-busy={viewModel.isComputing}
       data-testid="pivot-table-field-list"
-      className="relative flex w-[360px] shrink-0 flex-col border-l border-gray-300 bg-white"
+      className="absolute inset-0 z-10 flex h-full w-full min-w-0 flex-col border-l border-gray-300 bg-white"
     >
       <div className="flex items-start gap-2 border-b border-gray-200 px-3 py-2.5">
         <div className="min-w-0 flex-1">
@@ -309,6 +336,9 @@ export function PivotTableFieldListPanel() {
           </h2>
           <p className="mt-0.5 truncate text-[11px] text-gray-500">
             {viewModel.sourceLabel}
+          </p>
+          <p className="mt-0.5 min-h-4 text-[10px] font-medium text-blue-700" aria-live="polite">
+            {viewModel.isComputing ? t("pivotTable.refreshing") : ""}
           </p>
         </div>
         <div className="relative flex shrink-0 items-center gap-1">
@@ -459,8 +489,22 @@ export function PivotTableFieldListPanel() {
             <h3 className="mb-1 shrink-0 text-[10px] font-semibold uppercase tracking-wide text-gray-500">
               {t("pivotTable.availableFields")}
             </h3>
+            <label className="relative mb-1.5 block shrink-0">
+              <span className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 text-gray-400">
+                <SearchIcon />
+              </span>
+              <input
+                type="search"
+                value={fieldSearch}
+                data-testid="pivot-field-search"
+                aria-label={t("pivotTable.searchFields")}
+                placeholder={t("pivotTable.searchFields")}
+                className="h-7 w-full rounded-md border border-gray-200 bg-white pl-7 pr-2 text-[11px] text-gray-800 outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-400/15"
+                onChange={(event) => setFieldSearch(event.target.value)}
+              />
+            </label>
             <div className="min-h-0 flex-1 overflow-y-auto rounded-md border border-gray-200 bg-white">
-              {viewModel.fields.map((field) => (
+              {visibleFields.map((field) => (
                 <div
                   key={field.id}
                   data-testid={`pivot-available-field-${field.id}`}
@@ -471,6 +515,15 @@ export function PivotTableFieldListPanel() {
                       : ""
                   }`}
                 >
+                  <input
+                    type="checkbox"
+                    checked={field.areas.length > 0}
+                    aria-label={t("pivotTable.toggleField", { label: field.name })}
+                    className="h-3.5 w-3.5 shrink-0 accent-green-700"
+                    onChange={() => {
+                      void toggleField(field.id);
+                    }}
+                  />
                   <button
                     type="button"
                     tabIndex={-1}
@@ -534,6 +587,11 @@ export function PivotTableFieldListPanel() {
                   </select>
                 </div>
               ))}
+              {visibleFields.length === 0 ? (
+                <p className="px-3 py-4 text-center text-[11px] text-gray-500">
+                  {t("pivotTable.noMatchingFields")}
+                </p>
+              ) : null}
             </div>
           </section>
 
@@ -568,19 +626,30 @@ export function PivotTableFieldListPanel() {
             ))}
           </div>
         </div>
-        <PivotTableReportLayoutControl
-          itemLabels={viewModel.itemLabels}
-          reportLayout={viewModel.reportLayout}
-          onCommand={dispatchPivotTableCommand}
-        />
-        <PivotTableGrandTotalsControl
-          grandTotals={viewModel.grandTotals}
-          onCommand={dispatchPivotTableCommand}
-        />
-        <PivotTableStyleControl
-          style={viewModel.style}
-          onCommand={dispatchPivotTableCommand}
-        />
+        <details className="shrink-0 rounded-md border border-gray-200 bg-gray-50/70">
+          <summary
+            className="flex h-8 cursor-pointer list-none items-center justify-between px-2.5 text-[11px] font-semibold text-gray-700 hover:bg-gray-100"
+            data-testid="pivot-layout-style-toggle"
+          >
+            {t("pivotTable.advancedOptions")}
+            <span aria-hidden className="text-gray-400">⌄</span>
+          </summary>
+          <div className="space-y-3 border-t border-gray-200 p-2.5">
+            <PivotTableReportLayoutControl
+              itemLabels={viewModel.itemLabels}
+              reportLayout={viewModel.reportLayout}
+              onCommand={dispatchPivotTableCommand}
+            />
+            <PivotTableGrandTotalsControl
+              grandTotals={viewModel.grandTotals}
+              onCommand={dispatchPivotTableCommand}
+            />
+            <PivotTableStyleControl
+              style={viewModel.style}
+              onCommand={dispatchPivotTableCommand}
+            />
+          </div>
+        </details>
       </div>
       {openFilter && openFilterItem?.filter ? (
         <PivotTableFilterMenu

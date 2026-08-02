@@ -148,6 +148,11 @@ export type UiMessageKey =
   | "pivotTable.gridFieldMenuButton"
   | "pivotTable.gridFieldMenuTitle"
   | "pivotTable.availableFields"
+  | "pivotTable.searchFields"
+  | "pivotTable.toggleField"
+  | "pivotTable.noMatchingFields"
+  | "pivotTable.advancedOptions"
+  | "pivotTable.refreshing"
   | "slicer.insert"
   | "slicer.insertFor"
   | "slicer.chooseField"
@@ -414,6 +419,7 @@ export type UiMessageKey =
   | "toolbar.find"
   | "toolbar.insertChart"
   | "toolbar.insertPivotTable"
+  | "toolbar.moreTools"
   | "toolbar.currencyFormat"
   | "toolbar.percentFormat"
   | "toolbar.decreaseDecimalPlaces"
@@ -460,6 +466,7 @@ export type UiMessageKey =
   | "toolbar.underline"
   | "toolbar.strikethrough"
   | "toolbar.alignLeft"
+  | "toolbar.alignment"
   | "toolbar.alignCenter"
   | "toolbar.alignRight"
   | "toolbar.alignTop"
@@ -624,6 +631,7 @@ export type UiMessageKey =
   | "chartEditor.invalidCategoryRange"
   | "chartEditor.useAutomaticCategories"
   | "chartEditor.pickSourceRange"
+  | "chartEditor.pickSourceHint"
   | "chartEditor.pickCategoryRange"
   | "chartEditor.pickSeriesValues"
   | "chartEditor.pickSeriesXValues"
@@ -863,6 +871,7 @@ export type UiMessageKey =
   | "conditionalFormat.ruleScopeSelection"
   | "conditionalFormat.ruleScopeWorksheet"
   | "conditionalFormat.newRule"
+  | "conditionalFormat.createFirstRule"
   | "conditionalFormat.editRule"
   | "conditionalFormat.noRules"
   | "conditionalFormat.noRulesForSelection"
@@ -928,6 +937,19 @@ export type UiMessageKey =
   | "conditionalFormat.clearAllRulesConfirm"
   | "sheet.add"
   | "sheet.deleteConfirm"
+  | "sheet.allSheets"
+  | "sheet.tabs"
+  | "sheet.actions"
+  | "sheet.rename"
+  | "sheet.delete"
+  | "sheet.deleteTitle"
+  | "sheet.deleteDescription"
+  | "sheet.cancel"
+  | "status.ready"
+  | "status.edit"
+  | "status.count"
+  | "status.average"
+  | "status.sum"
   | "autocomplete.function"
   | "autocomplete.name"
   | "autocomplete.table"
@@ -1177,6 +1199,11 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "pivotTable.gridFieldMenuButton": "Open PivotTable menu for {{label}}",
     "pivotTable.gridFieldMenuTitle": "Pivot field menu for {{label}}",
     "pivotTable.availableFields": "Available fields",
+    "pivotTable.searchFields": "Search fields",
+    "pivotTable.toggleField": "Show or hide {{label}}",
+    "pivotTable.noMatchingFields": "No matching fields",
+    "pivotTable.advancedOptions": "Layout and style",
+    "pivotTable.refreshing": "Refreshing PivotTable…",
     "slicer.insert": "Insert slicer",
     "slicer.insertFor": "Insert slicer for {{name}}",
     "slicer.chooseField": "Choose a field",
@@ -1443,6 +1470,7 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "toolbar.find": "Find",
     "toolbar.insertChart": "Insert chart",
     "toolbar.insertPivotTable": "Insert PivotTable",
+    "toolbar.moreTools": "More tools",
     "toolbar.currencyFormat": "Currency format",
     "toolbar.percentFormat": "Percent format",
     "toolbar.decreaseDecimalPlaces": "Decrease decimal places",
@@ -1489,6 +1517,7 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "toolbar.underline": "Underline (Ctrl+U)",
     "toolbar.strikethrough": "Strikethrough",
     "toolbar.alignLeft": "Align Left",
+    "toolbar.alignment": "Alignment",
     "toolbar.alignCenter": "Align Center",
     "toolbar.alignRight": "Align Right",
     "toolbar.alignTop": "Align Top",
@@ -1653,6 +1682,7 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "chartEditor.invalidCategoryRange": "Select cells in one row or column.",
     "chartEditor.useAutomaticCategories": "Reset to automatic",
     "chartEditor.pickSourceRange": "Select data range from the sheet",
+    "chartEditor.pickSourceHint": "Drag across the cells you want to chart, then release to apply.",
     "chartEditor.pickCategoryRange": "Select X-axis labels from the sheet",
     "chartEditor.pickSeriesValues": "Select {{series}} values from the sheet",
     "chartEditor.pickSeriesXValues": "Select {{series}} X values from the sheet",
@@ -1892,6 +1922,7 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "conditionalFormat.ruleScopeSelection": "Current selection",
     "conditionalFormat.ruleScopeWorksheet": "This worksheet",
     "conditionalFormat.newRule": "New rule",
+    "conditionalFormat.createFirstRule": "Create first rule",
     "conditionalFormat.editRule": "Edit rule",
     "conditionalFormat.noRules": "No conditional format rules",
     "conditionalFormat.noRulesForSelection": "No conditional format rules for the current selection",
@@ -1957,6 +1988,19 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "conditionalFormat.clearAllRulesConfirm": "Clear all conditional format rules on this sheet?",
     "sheet.add": "Add sheet",
     "sheet.deleteConfirm": "Delete \"{{name}}\"?",
+    "sheet.allSheets": "All sheets",
+    "sheet.tabs": "Worksheets",
+    "sheet.actions": "Sheet actions",
+    "sheet.rename": "Rename sheet",
+    "sheet.delete": "Delete sheet",
+    "sheet.deleteTitle": "Delete worksheet?",
+    "sheet.deleteDescription": "\"{{name}}\" and its data will be permanently removed.",
+    "sheet.cancel": "Cancel",
+    "status.ready": "Ready",
+    "status.edit": "Edit",
+    "status.count": "Count",
+    "status.average": "Average",
+    "status.sum": "Sum",
     "autocomplete.function": "Function",
     "autocomplete.name": "Name",
     "autocomplete.table": "Table",
@@ -2203,6 +2247,11 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "pivotTable.gridFieldMenuButton": "Ouvrir le menu du tableau croisé dynamique pour {{label}}",
     "pivotTable.gridFieldMenuTitle": "Menu du champ croisé dynamique pour {{label}}",
     "pivotTable.availableFields": "Champs disponibles",
+    "pivotTable.searchFields": "Rechercher des champs",
+    "pivotTable.toggleField": "Afficher ou masquer {{label}}",
+    "pivotTable.noMatchingFields": "Aucun champ correspondant",
+    "pivotTable.advancedOptions": "Disposition et style",
+    "pivotTable.refreshing": "Actualisation du tableau croisé dynamique…",
     "slicer.insert": "Insérer un segment",
     "slicer.insertFor": "Insérer un segment pour {{name}}",
     "slicer.chooseField": "Choisir un champ",
@@ -2469,6 +2518,7 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "toolbar.find": "Rechercher",
     "toolbar.insertChart": "Insérer un graphique",
     "toolbar.insertPivotTable": "Insérer un tableau croisé dynamique",
+    "toolbar.moreTools": "Plus d’outils",
     "toolbar.currencyFormat": "Format monétaire",
     "toolbar.percentFormat": "Format pourcentage",
     "toolbar.decreaseDecimalPlaces": "Réduire les décimales",
@@ -2515,6 +2565,7 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "toolbar.underline": "Souligner (Ctrl+U)",
     "toolbar.strikethrough": "Barré",
     "toolbar.alignLeft": "Aligner à gauche",
+    "toolbar.alignment": "Alignement",
     "toolbar.alignCenter": "Aligner au centre",
     "toolbar.alignRight": "Aligner à droite",
     "toolbar.alignTop": "Aligner en haut",
@@ -2679,6 +2730,7 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "chartEditor.invalidCategoryRange": "Sélectionnez des cellules dans une seule ligne ou colonne.",
     "chartEditor.useAutomaticCategories": "Rétablir automatique",
     "chartEditor.pickSourceRange": "Sélectionner la plage de données dans la feuille",
+    "chartEditor.pickSourceHint": "Faites glisser sur les cellules à représenter, puis relâchez pour appliquer.",
     "chartEditor.pickCategoryRange": "Sélectionner les étiquettes de l’axe X dans la feuille",
     "chartEditor.pickSeriesValues": "Sélectionner les valeurs de {{series}} dans la feuille",
     "chartEditor.pickSeriesXValues": "Sélectionner les valeurs X de {{series}} dans la feuille",
@@ -2918,6 +2970,7 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "conditionalFormat.ruleScopeSelection": "Sélection actuelle",
     "conditionalFormat.ruleScopeWorksheet": "Cette feuille",
     "conditionalFormat.newRule": "Nouvelle règle",
+    "conditionalFormat.createFirstRule": "Créer la première règle",
     "conditionalFormat.editRule": "Modifier la règle",
     "conditionalFormat.noRules": "Aucune règle de mise en forme conditionnelle",
     "conditionalFormat.noRulesForSelection": "Aucune règle de mise en forme conditionnelle pour la sélection actuelle",
@@ -2983,6 +3036,19 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "conditionalFormat.clearAllRulesConfirm": "Effacer toutes les règles de mise en forme conditionnelle de cette feuille ?",
     "sheet.add": "Ajouter une feuille",
     "sheet.deleteConfirm": "Supprimer \"{{name}}\" ?",
+    "sheet.allSheets": "Toutes les feuilles",
+    "sheet.tabs": "Feuilles de calcul",
+    "sheet.actions": "Actions de la feuille",
+    "sheet.rename": "Renommer la feuille",
+    "sheet.delete": "Supprimer la feuille",
+    "sheet.deleteTitle": "Supprimer la feuille ?",
+    "sheet.deleteDescription": "« {{name}} » et ses données seront définitivement supprimés.",
+    "sheet.cancel": "Annuler",
+    "status.ready": "Prêt",
+    "status.edit": "Modifier",
+    "status.count": "Nombre",
+    "status.average": "Moyenne",
+    "status.sum": "Somme",
     "autocomplete.function": "Fonction",
     "autocomplete.name": "Nom",
     "autocomplete.table": "Tableau",

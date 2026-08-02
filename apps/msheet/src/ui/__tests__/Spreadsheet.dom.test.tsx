@@ -1177,6 +1177,47 @@ describe("Spreadsheet DOM interactions", () => {
     expect(within(container).queryByTestId("corner-header-hitbox")).toBeNull();
   });
 
+  it("shows spreadsheet-style selection summaries in the status bar", async () => {
+    const { container } = render(<Spreadsheet />);
+
+    act(() => {
+      setCellInput(0, 0, "10");
+      setCellInput(1, 0, "20");
+      setCellInput(2, 0, "North");
+      setSelection({ row: 0, col: 0 }, { row: 2, col: 0 });
+    });
+
+    const statusBar = within(container).getByTestId("status-bar");
+    await waitFor(() => {
+      expect(statusBar.textContent).toContain("Count: 3");
+      expect(statusBar.textContent).toContain("Average: 15");
+      expect(statusBar.textContent).toContain("Sum: 30");
+    });
+  });
+
+  it("uses an accessible sheet menu and confirms destructive deletion", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+
+    await user.click(within(container).getByTestId("add-sheet-button"));
+    const tabs = within(container).getAllByRole("tab");
+    expect(tabs).toHaveLength(2);
+    expect(tabs[1]?.getAttribute("aria-selected")).toBe("true");
+
+    fireEvent.contextMenu(tabs[1], { clientX: 160, clientY: 300 });
+    const menu = within(document.body).getByRole("menu", { name: "Sheet actions" });
+    await user.click(within(menu).getByRole("menuitem", { name: "Delete sheet" }));
+
+    const dialog = within(document.body).getByRole("dialog", { name: "Delete worksheet?" });
+    expect(dialog.textContent).toContain("Sheet2");
+    expect(within(container).getAllByRole("tab")).toHaveLength(2);
+
+    await user.click(within(dialog).getByRole("button", { name: "Delete sheet" }));
+    await waitFor(() => {
+      expect(within(container).getAllByRole("tab")).toHaveLength(1);
+    });
+  });
+
   it("creates durable named-range and chart consumers from a PivotTable result", async () => {
     const user = userEvent.setup();
     resetSpreadsheetStore({

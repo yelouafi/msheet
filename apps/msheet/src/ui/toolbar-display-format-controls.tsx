@@ -21,6 +21,7 @@ import {
 } from "./toolbar-primitives";
 
 export function DisplayFormatControls({
+  compact = false,
   currencySymbol,
   locale,
   functionLanguage,
@@ -33,6 +34,7 @@ export function DisplayFormatControls({
   shortcuts,
   onDispatchCommand,
 }: {
+  compact?: boolean;
   currencySymbol: string;
   locale?: string;
   functionLanguage?: SpreadsheetSettings["functionLanguage"];
@@ -75,24 +77,28 @@ export function DisplayFormatControls({
       >
         %
       </FormatShortcutButton>
-      <FormatShortcutButton
-        title={t("toolbar.decreaseDecimalPlaces")}
-        disabled={!decreaseDecimalShortcut?.enabled}
-        onClick={() => decreaseDecimalShortcut
-          ? onDispatchCommand(decreaseDecimalShortcut.command)
-          : undefined}
-      >
-        <DecimalStepIcon direction="down" />
-      </FormatShortcutButton>
-      <FormatShortcutButton
-        title={t("toolbar.increaseDecimalPlaces")}
-        disabled={!increaseDecimalShortcut?.enabled}
-        onClick={() => increaseDecimalShortcut
-          ? onDispatchCommand(increaseDecimalShortcut.command)
-          : undefined}
-      >
-        <DecimalStepIcon direction="up" />
-      </FormatShortcutButton>
+      {!compact ? (
+        <>
+          <FormatShortcutButton
+            title={t("toolbar.decreaseDecimalPlaces")}
+            disabled={!decreaseDecimalShortcut?.enabled}
+            onClick={() => decreaseDecimalShortcut
+              ? onDispatchCommand(decreaseDecimalShortcut.command)
+              : undefined}
+          >
+            <DecimalStepIcon direction="down" />
+          </FormatShortcutButton>
+          <FormatShortcutButton
+            title={t("toolbar.increaseDecimalPlaces")}
+            disabled={!increaseDecimalShortcut?.enabled}
+            onClick={() => increaseDecimalShortcut
+              ? onDispatchCommand(increaseDecimalShortcut.command)
+              : undefined}
+          >
+            <DecimalStepIcon direction="up" />
+          </FormatShortcutButton>
+        </>
+      ) : null}
       <button
         type="button"
         data-testid="display-format-button"

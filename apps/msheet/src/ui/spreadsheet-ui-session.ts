@@ -197,6 +197,7 @@ export type {
   SpreadsheetReplaceAllResult,
   SpreadsheetReplaceResult,
   SpreadsheetReplaceSessionOptions,
+  SpreadsheetStatusBarReadModel,
   SpreadsheetGoToCommand,
   SpreadsheetGoToDialogViewModel,
   SpreadsheetGoToErrorCode,

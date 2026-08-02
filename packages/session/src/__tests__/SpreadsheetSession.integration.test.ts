@@ -75,6 +75,63 @@ function effectiveCell(
   );
 }
 
+describe("SpreadsheetSession status bar", () => {
+  it("summarizes non-empty and numeric cells in the selection", () => {
+    const { engine, session } = createHarness();
+    const sheetId = activeSheetId(session);
+
+    engine.setCellInput(sheetId, 0, 0, "10");
+    engine.setCellInput(sheetId, 1, 0, "20");
+    engine.setCellInput(sheetId, 2, 0, "North");
+    session.selection.setRange({ row: 0, col: 0 }, { row: 2, col: 0 });
+
+    expect(session.statusBar.getReadModel()).toEqual({
+      mode: "ready",
+      selection: {
+        average: 15,
+        count: 3,
+        numericCount: 2,
+        sum: 30,
+      },
+    });
+
+    session.editor.startEditing("10");
+    expect(session.statusBar.getReadModel().mode).toBe("edit");
+  });
+
+  it("does not scan beyond the used range", () => {
+    const { engine, session } = createHarness();
+    const sheetId = activeSheetId(session);
+
+    engine.setCellInput(sheetId, 1, 1, "7");
+    session.selection.setRange({ row: 0, col: 0 }, { row: 19, col: 9 });
+
+    expect(session.statusBar.getReadModel().selection).toEqual({
+      average: 7,
+      count: 1,
+      numericCount: 1,
+      sum: 7,
+    });
+  });
+
+  it("summarizes large sparse selections without a dense coordinate scan", () => {
+    const engine = new SpreadsheetEngine({ persistence: null, rows: 20_000, cols: 2 });
+    const session = new SpreadsheetSession(engine);
+    const sheetId = activeSheetId(session);
+
+    engine.setCellInput(sheetId, 0, 0, "5");
+    engine.setCellInput(sheetId, 19_999, 1, "7");
+    session.selection.setRange({ row: 0, col: 0 }, { row: 19_999, col: 1 });
+
+    expect(session.statusBar.getReadModel().selection).toEqual({
+      average: 6,
+      count: 2,
+      numericCount: 2,
+      sum: 12,
+    });
+  });
+});
+
 describe("SpreadsheetSession editing lifecycle", () => {
   let engine: SpreadsheetEngine;
   let session: SpreadsheetSession;

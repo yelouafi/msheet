@@ -7,10 +7,12 @@ import type {
 } from "./use-toolbar-formatting-model";
 
 interface ToolbarNumberFontSectionProps {
+  compact?: boolean;
   formatting: ToolbarFormattingModel;
 }
 
 export function ToolbarNumberFontSection({
+  compact = false,
   formatting,
 }: ToolbarNumberFontSectionProps) {
   const formattingModel = {
@@ -20,6 +22,7 @@ export function ToolbarNumberFontSection({
   return (
     <>
       <DisplayFormatControls
+        compact={compact}
         currencySymbol={formattingModel.resolvedCurrencySymbol}
         locale={formattingModel.locale}
         functionLanguage={formattingModel.functionLanguage}

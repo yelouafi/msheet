@@ -125,7 +125,7 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
     <aside
       role="complementary"
       aria-label={t("conditionalFormat.title")}
-      className="flex w-[340px] shrink-0 flex-col border-l border-gray-300 bg-white"
+      className="absolute inset-0 z-30 flex h-full w-full min-w-0 flex-col border-l border-gray-300 bg-white"
     >
       <div className="flex h-[45px] items-center justify-between border-b border-gray-200 px-4">
         <h2 className="text-[15px] font-semibold text-gray-900">

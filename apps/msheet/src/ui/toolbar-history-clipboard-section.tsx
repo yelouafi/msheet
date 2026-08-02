@@ -18,10 +18,12 @@ import type { ToolbarHistoryClipboardModel } from "./use-toolbar-history-clipboa
 import { useGridFocusReturn } from "./use-grid-focus-return";
 
 interface ToolbarHistoryClipboardSectionProps {
+  compact?: boolean;
   model: ToolbarHistoryClipboardModel;
 }
 
 export function ToolbarHistoryClipboardSection({
+  compact = false,
   model,
 }: ToolbarHistoryClipboardSectionProps) {
   const { t } = useUiStrings();
@@ -79,12 +81,16 @@ export function ToolbarHistoryClipboardSection({
       </ToolButton>
       <Separator />
 
-      <ToolButton title={t("toolbar.copy")} onClick={copy} disabled={isEditing}>
-        <CopyIcon />
-      </ToolButton>
-      <ToolButton title={t("toolbar.cut")} onClick={cut} disabled={isEditing}>
-        <CutIcon />
-      </ToolButton>
+      {!compact ? (
+        <>
+          <ToolButton title={t("toolbar.copy")} onClick={copy} disabled={isEditing}>
+            <CopyIcon />
+          </ToolButton>
+          <ToolButton title={t("toolbar.cut")} onClick={cut} disabled={isEditing}>
+            <CutIcon />
+          </ToolButton>
+        </>
+      ) : null}
       <PasteSpecialPicker
         disabled={isEditing}
         canPasteSpecial={hasClipboard}

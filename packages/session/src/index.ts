@@ -233,6 +233,11 @@ export type {
   SpreadsheetSheetTabViewModel,
 } from "./sheet-session";
 export type {
+  SpreadsheetStatusBarReadModel,
+  SpreadsheetStatusBarSelectionReadModel,
+  SpreadsheetStatusBarSessionApi,
+} from "./status-bar-session";
+export type {
   SpreadsheetCustomColorCommand,
   SpreadsheetToolbarActionsViewModel,
   SpreadsheetToolbarBorderCommand,

@@ -6163,6 +6163,7 @@ test("applies PivotTable style presets and banding in a real browser", async () 
       "true",
     );
 
+    await view.click('[data-testid="pivot-layout-style-toggle"]');
     await view.click('[data-testid="pivot-style-preset-mediumGreen"]');
     await view.click('[data-testid="pivot-style-option-bandedColumns"]');
     await waitForExpression(

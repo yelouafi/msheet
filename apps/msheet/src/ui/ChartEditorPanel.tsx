@@ -44,7 +44,7 @@ import {
   AddIcon,
   DeleteIcon,
 } from "./icons";
-import { useChartEditorModel } from "./use-chart-editor-model";
+import type { ChartEditorModel } from "./use-chart-editor-model";
 import { useGridFocusReturn } from "./use-grid-focus-return";
 import { useUiStrings } from "./ui-i18n";
 
@@ -79,9 +79,9 @@ function getOrientationButtonClass(active: boolean): string {
   } first:rounded-l-md last:rounded-r-md disabled:cursor-not-allowed disabled:bg-gray-100 disabled:text-gray-400`;
 }
 
-export function ChartEditorPanel() {
+export function ChartEditorPanel({ model }: { model: ChartEditorModel }) {
   const { t } = useUiStrings();
-  const { actions, selection, viewModel } = useChartEditorModel();
+  const { actions, selection, viewModel } = model;
   const returnFocusToGrid = useGridFocusReturn();
   const [lastViewModel, setLastViewModel] =
     useState<SpreadsheetChartEditorReadModel | null>(null);
@@ -697,7 +697,7 @@ export function ChartEditorPanel() {
       role="complementary"
       aria-label={editorTitle}
       data-testid="chart-editor-panel"
-      className="flex w-[300px] shrink-0 flex-col border-l border-gray-300 bg-white"
+      className="absolute inset-0 z-20 flex h-full w-full min-w-0 flex-col border-l border-gray-300 bg-white"
     >
       <div className="flex h-[45px] shrink-0 items-center justify-between border-b border-gray-200 px-4">
         <h2 className="text-[15px] font-semibold text-gray-900">

@@ -83,9 +83,19 @@ export function ConditionalFormatRulesList({
       </select>
       {visibleRules.length === 0 ? (
         <div className="rounded-md border border-dashed border-gray-300 px-3 py-5 text-center text-[13px] text-gray-500">
-          {allRules.length === 0
-            ? t("conditionalFormat.noRules")
-            : t("conditionalFormat.noRulesForSelection")}
+          <p>
+            {allRules.length === 0
+              ? t("conditionalFormat.noRules")
+              : t("conditionalFormat.noRulesForSelection")}
+          </p>
+          <button
+            type="button"
+            aria-label={t("conditionalFormat.createFirstRule")}
+            className="mt-3 rounded-md bg-blue-600 px-3 py-1.5 text-[12px] font-medium text-white hover:bg-blue-700"
+            onClick={onNewRule}
+          >
+            {t("conditionalFormat.newRule")}
+          </button>
         </div>
       ) : (
         <ol className="space-y-1.5">

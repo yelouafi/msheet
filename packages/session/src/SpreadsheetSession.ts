@@ -90,6 +90,10 @@ import {
   type SpreadsheetPivotTableSessionApi,
 } from "./pivot-table-session";
 import { PivotTableCommandQueue } from "./pivot-table-command-queue";
+import {
+  StatusBarSessionFacet,
+  type SpreadsheetStatusBarSessionApi,
+} from "./status-bar-session";
 
 export interface SessionState {
   activeSheetId: string;
@@ -137,6 +141,7 @@ interface SessionFacets {
   selection: SelectionSessionFacet;
   sheetObjects: SpreadsheetSheetObjectSessionApi;
   sheets: SpreadsheetSheetsSessionApi;
+  statusBar: SpreadsheetStatusBarSessionApi;
   structural: SpreadsheetStructuralSessionApi;
   tables: SpreadsheetTableSessionApi;
   toolbar: SpreadsheetToolbarSessionApi;
@@ -164,6 +169,7 @@ export class SpreadsheetSession {
   private readonly selectionFacet: SelectionSessionFacet;
   readonly sheetObjects: SpreadsheetSheetObjectSessionApi;
   readonly sheets: SpreadsheetSheetsSessionApi;
+  readonly statusBar: SpreadsheetStatusBarSessionApi;
   readonly structural: SpreadsheetStructuralSessionApi;
   readonly tables: SpreadsheetTableSessionApi;
   readonly toolbar: SpreadsheetToolbarSessionApi;
@@ -217,6 +223,7 @@ export class SpreadsheetSession {
     this.selection = facets.selection;
     this.sheetObjects = facets.sheetObjects;
     this.sheets = facets.sheets;
+    this.statusBar = facets.statusBar;
     this.structural = facets.structural;
     this.tables = facets.tables;
     this.toolbar = facets.toolbar;
@@ -371,6 +378,10 @@ export class SpreadsheetSession {
       setSelectionFocus: (coord, sheetId) => selection.internal.setFocus(coord, sheetId),
       setState: (partial) => this.set(partial),
     });
+    const statusBar = new StatusBarSessionFacet({
+      engine: this.engine,
+      getState: () => this.state,
+    });
     const delimitedText = new DelimitedTextSessionFacet({
       engine: this.engine,
       buildSelectionState: (anchor, extent, sheetId) =>
@@ -464,6 +475,7 @@ export class SpreadsheetSession {
       selection,
       sheetObjects,
       sheets,
+      statusBar,
       structural,
       tables,
       toolbar,
