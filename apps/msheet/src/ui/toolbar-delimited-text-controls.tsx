@@ -18,6 +18,13 @@ import {
 import { useDismissibleMenu } from "./toolbar-primitives";
 import { useDelimitedTextActions } from "./use-delimited-text-model";
 import { useUiStrings } from "./ui-i18n";
+import { publishUiFeedback } from "../ui-feedback";
+import {
+  getMenuItemClass,
+  handleMenuKeyboardNavigation,
+  MENU_SURFACE_CLASS,
+  MenuSeparator,
+} from "./menu-primitives";
 
 interface DelimitedTextToolbarControlsProps {
   disabled: boolean;
@@ -104,6 +111,7 @@ export function DelimitedTextToolbarControls({
     importFile(file)
       .then(() => {
         setImportError(null);
+        publishUiFeedback({ code: "imported", detail: file.name });
       })
       .catch((error: unknown) => {
         setImportError(
@@ -111,6 +119,7 @@ export function DelimitedTextToolbarControls({
             ? t("toolbar.importDelimitedTextInvalid")
             : t("toolbar.importDelimitedTextError"),
         );
+        publishUiFeedback({ code: "importFailed" });
       });
   };
 
@@ -134,6 +143,7 @@ export function DelimitedTextToolbarControls({
     );
     setImportError(null);
     setOpen(false);
+    publishUiFeedback({ code: "exported", detail: result.sheetName });
   };
 
   return (
@@ -175,15 +185,16 @@ export function DelimitedTextToolbarControls({
           id={menuId}
           role="menu"
           aria-label={t("toolbar.delimitedTextOptions")}
-          className="absolute left-0 top-full z-40 mt-1 w-[190px] rounded-md border border-gray-300 bg-white p-1 text-[12px] text-gray-800 shadow-lg"
+          className={`absolute left-0 top-full z-40 mt-1 w-[210px] ${MENU_SURFACE_CLASS}`}
           data-testid="delimited-text-menu"
+          onKeyDown={handleMenuKeyboardNavigation}
         >
           <button
             type="button"
             role="menuitem"
             aria-label={t("toolbar.importDelimitedText")}
             data-testid="delimited-text-import"
-            className="flex h-8 w-full items-center gap-2 rounded px-2 text-left text-gray-700 hover:bg-gray-100"
+            className={getMenuItemClass()}
             onClick={openFilePicker}
           >
             <span className="flex h-5 w-5 shrink-0 items-center justify-center text-gray-500">
@@ -191,13 +202,13 @@ export function DelimitedTextToolbarControls({
             </span>
             <span className="min-w-0 flex-1">{t("toolbar.importDelimitedText")}</span>
           </button>
-          <div className="my-1 h-px bg-gray-200" role="separator" />
+          <MenuSeparator />
           <button
             type="button"
             role="menuitem"
             aria-label={t("toolbar.exportCsv")}
             data-testid="delimited-text-export-csv"
-            className="flex h-8 w-full items-center gap-2 rounded px-2 text-left text-gray-700 hover:bg-gray-100"
+            className={getMenuItemClass()}
             onClick={() => exportFile("csv")}
           >
             <span className="flex h-5 w-5 shrink-0 items-center justify-center text-gray-500">
@@ -210,7 +221,7 @@ export function DelimitedTextToolbarControls({
             role="menuitem"
             aria-label={t("toolbar.exportTsv")}
             data-testid="delimited-text-export-tsv"
-            className="flex h-8 w-full items-center gap-2 rounded px-2 text-left text-gray-700 hover:bg-gray-100"
+            className={getMenuItemClass()}
             onClick={() => exportFile("tsv")}
           >
             <span className="flex h-5 w-5 shrink-0 items-center justify-center text-gray-500">

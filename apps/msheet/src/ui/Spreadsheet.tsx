@@ -18,6 +18,8 @@ import { usePivotTableFieldListModel } from "./use-pivot-table-model";
 import { useChartEditorModel } from "./use-chart-editor-model";
 import { CommandFinder } from "./CommandFinder";
 import { clampSpreadsheetZoom } from "./spreadsheet-zoom";
+import { WorkbookHeader } from "./WorkbookHeader";
+import { ToastViewport } from "./ToastViewport";
 
 type FindDialogMode = "find" | "replace";
 
@@ -34,6 +36,7 @@ export function Spreadsheet() {
   const [findDialogMode, setFindDialogMode] = useState<FindDialogMode>("find");
   const [goToDialogOpen, setGoToDialogOpen] = useState(false);
   const [commandFinderOpen, setCommandFinderOpen] = useState(false);
+  const [inspectorCollapsed, setInspectorCollapsed] = useState(false);
   const [zoom, setZoom] = useState(100);
   const returnFocusToGrid = useGridFocusReturn();
   const sheetObjectActions = useSheetObjectActions();
@@ -136,6 +139,7 @@ export function Spreadsheet() {
 
   return (
     <div className="flex flex-col h-screen bg-white">
+      <WorkbookHeader />
       <Toolbar
         conditionalFormatPanelOpen={conditionalFormatPanelOpen}
         onCreateTable={() => setCreateTableDialogOpen(true)}
@@ -151,11 +155,24 @@ export function Spreadsheet() {
       <FormulaBar />
       <div className="flex min-h-0 flex-1">
         <Grid zoom={zoom / 100} />
-        <InspectorRail kind={inspectorKind ?? "pivotTable"}>
-          <PivotTableFieldListPanel model={pivotTableFieldListModel} />
-          <ChartEditorPanel model={chartEditorModel} />
+        <InspectorRail
+          collapsed={inspectorCollapsed}
+          kind={inspectorKind}
+          onCollapsedChange={setInspectorCollapsed}
+        >
+          <PivotTableFieldListPanel
+            model={pivotTableFieldListModel}
+            onCollapse={() => setInspectorCollapsed(true)}
+          />
+          <ChartEditorPanel
+            model={chartEditorModel}
+            onCollapse={() => setInspectorCollapsed(true)}
+          />
           {conditionalFormatPanelOpen ? (
-            <ConditionalFormatPanel onClose={closeConditionalFormatPanel} />
+            <ConditionalFormatPanel
+              onClose={closeConditionalFormatPanel}
+              onCollapse={() => setInspectorCollapsed(true)}
+            />
           ) : null}
         </InspectorRail>
       </div>
@@ -200,6 +217,7 @@ export function Spreadsheet() {
           onClose={() => setCreatePivotTableDialogOpen(false)}
         />
       ) : null}
+      <ToastViewport />
     </div>
   );
 }

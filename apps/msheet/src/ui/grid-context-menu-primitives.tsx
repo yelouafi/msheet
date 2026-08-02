@@ -1,4 +1,8 @@
 import type { ReactNode } from "react";
+import {
+  getMenuItemClass,
+  MenuSeparator,
+} from "./menu-primitives";
 
 function MenuIcon({
   children,
@@ -37,11 +41,7 @@ export function GridContextMenuButton({
       data-testid={testId}
       role="menuitem"
       disabled={disabled}
-      className={`flex w-full items-center gap-2 whitespace-nowrap rounded px-2 py-1.5 text-left text-[13px] ${
-        disabled
-          ? "cursor-not-allowed text-gray-400"
-          : "text-gray-700 hover:bg-gray-100"
-      }`}
+      className={`${getMenuItemClass({ disabled })} whitespace-nowrap text-[13px]`}
       onClick={onClick}
     >
       <MenuIcon disabled={disabled}>{icon}</MenuIcon>
@@ -61,5 +61,5 @@ export function GridContextMenuIcon({
 }
 
 export function GridContextMenuSeparator() {
-  return <div className="my-1 h-px bg-gray-200" />;
+  return <MenuSeparator />;
 }

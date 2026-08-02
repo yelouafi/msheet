@@ -2,6 +2,14 @@ import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from
 import { createPortal } from "react-dom";
 import { useUiStrings } from "./ui-i18n";
 import { useSheetTabsModel } from "./use-sheet-tabs-model";
+import {
+  getMenuItemClass,
+  handleMenuKeyboardNavigation,
+  MENU_SURFACE_CLASS,
+  MenuShortcut,
+  MenuSeparator,
+} from "./menu-primitives";
+import { publishUiFeedback } from "../ui-feedback";
 
 interface SheetMenuState {
   left: number;
@@ -19,9 +27,35 @@ export function SheetTabs() {
   const [allSheetsOpen, setAllSheetsOpen] = useState(false);
   const [sheetMenu, setSheetMenu] = useState<SheetMenuState | null>(null);
   const [deleteSheetId, setDeleteSheetId] = useState<string | null>(null);
+  const [canScrollLeft, setCanScrollLeft] = useState(false);
+  const [canScrollRight, setCanScrollRight] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
+  const tabListRef = useRef<HTMLDivElement>(null);
   const tabRefs = useRef(new Map<string, HTMLButtonElement>());
   const activeDeleteSheet = sheetTabs.find((sheet) => sheet.id === deleteSheetId) ?? null;
+
+  useEffect(() => {
+    const tabList = tabListRef.current;
+    if (!tabList) return undefined;
+    const update = () => {
+      setCanScrollLeft(tabList.scrollLeft > 1);
+      setCanScrollRight(tabList.scrollLeft + tabList.clientWidth < tabList.scrollWidth - 1);
+    };
+    update();
+    tabList.addEventListener("scroll", update, { passive: true });
+    window.addEventListener("resize", update);
+    const frame = requestAnimationFrame(update);
+    return () => {
+      cancelAnimationFrame(frame);
+      tabList.removeEventListener("scroll", update);
+      window.removeEventListener("resize", update);
+    };
+  }, [sheetTabs.length]);
+
+  useEffect(() => {
+    const activeTab = tabRefs.current.get(activeSheetId);
+    activeTab?.scrollIntoView?.({ behavior: "smooth", block: "nearest", inline: "nearest" });
+  }, [activeSheetId]);
 
   useEffect(() => {
     if (!allSheetsOpen && !sheetMenu) return undefined;
@@ -51,7 +85,9 @@ export function SheetTabs() {
   };
   const finishRename = () => {
     if (editingId && editName.trim()) {
-      dispatchCommand({ kind: "renameSheet", sheetId: editingId, name: editName.trim() });
+      if (dispatchCommand({ kind: "renameSheet", sheetId: editingId, name: editName.trim() })) {
+        publishUiFeedback({ code: "sheetRenamed", detail: editName.trim() });
+      }
     }
     setEditingId(null);
   };
@@ -118,8 +154,9 @@ export function SheetTabs() {
             <div
               role="menu"
               aria-label={t("sheet.allSheets")}
-              className="absolute bottom-full left-0 z-[100] mb-1 max-h-[260px] min-w-[190px] overflow-y-auto rounded-lg border border-gray-200 bg-white p-1 shadow-xl"
+              className={`absolute bottom-full left-0 z-[100] mb-1 max-h-[260px] min-w-[210px] overflow-y-auto ${MENU_SURFACE_CLASS}`}
               onPointerDown={(event) => event.stopPropagation()}
+              onKeyDown={handleMenuKeyboardNavigation}
             >
               {sheetTabs.map((sheet) => (
                 <button
@@ -127,7 +164,7 @@ export function SheetTabs() {
                   type="button"
                   role="menuitemradio"
                   aria-checked={sheet.id === activeSheetId}
-                  className="flex h-8 w-full items-center gap-2 rounded-md px-2.5 text-left text-[12px] text-gray-700 hover:bg-gray-100"
+                  className={getMenuItemClass()}
                   onClick={() => {
                     dispatchCommand({ kind: "setActiveSheet", sheetId: sheet.id });
                     setAllSheetsOpen(false);
@@ -140,10 +177,22 @@ export function SheetTabs() {
             </div>
           ) : null}
         </div>
+        <button
+          type="button"
+          className="mb-0.5 flex h-7 w-6 shrink-0 items-center justify-center rounded text-gray-500 hover:bg-gray-200 disabled:text-gray-300 disabled:hover:bg-transparent"
+          aria-label={t("sheet.scrollLeft")}
+          title={t("sheet.scrollLeft")}
+          disabled={!canScrollLeft}
+          onClick={() => tabListRef.current?.scrollBy({ behavior: "smooth", left: -220 })}
+        >
+          ‹
+        </button>
         <div
+          ref={tabListRef}
           className="flex min-w-0 flex-1 items-end gap-1 overflow-x-auto px-0.5"
           role="tablist"
           aria-label={t("sheet.tabs")}
+          aria-describedby="sheet-tabs-keyboard-hint"
         >
           {sheetTabs.map(({ id, name }, index) => (
             <div key={id} className="shrink-0">
@@ -181,7 +230,7 @@ export function SheetTabs() {
                   onContextMenu={(event) => handleContextMenu(event, id)}
                   onDoubleClick={() => beginRename(id, name)}
                   onKeyDown={(event) => handleTabKeyDown(event, index, id, name)}
-                  title={name}
+                  title={`${name} · ${t("sheet.keyboardHint")}`}
                 >
                   {name}
                 </button>
@@ -189,11 +238,26 @@ export function SheetTabs() {
             </div>
           ))}
         </div>
+        <span id="sheet-tabs-keyboard-hint" className="sr-only">
+          {t("sheet.keyboardHint")}
+        </span>
+        <button
+          type="button"
+          className="mb-0.5 flex h-7 w-6 shrink-0 items-center justify-center rounded text-gray-500 hover:bg-gray-200 disabled:text-gray-300 disabled:hover:bg-transparent"
+          aria-label={t("sheet.scrollRight")}
+          title={t("sheet.scrollRight")}
+          disabled={!canScrollRight}
+          onClick={() => tabListRef.current?.scrollBy({ behavior: "smooth", left: 220 })}
+        >
+          ›
+        </button>
         <button
           type="button"
           data-testid="add-sheet-button"
           className="mb-0.5 ml-1 flex h-7 w-8 shrink-0 items-center justify-center rounded text-[16px] text-gray-500 hover:bg-gray-200 hover:text-gray-800"
-          onClick={() => dispatchCommand({ kind: "addSheet" })}
+          onClick={() => {
+            if (dispatchCommand({ kind: "addSheet" })) publishUiFeedback({ code: "sheetAdded" });
+          }}
           title={t("sheet.add")}
           aria-label={t("sheet.add")}
         >
@@ -206,26 +270,32 @@ export function SheetTabs() {
           role="menu"
           aria-label={t("sheet.actions")}
           data-testid="sheet-tab-menu"
-          className="fixed z-[110] w-[180px] rounded-lg border border-gray-200 bg-white p-1 shadow-xl"
+          className={`fixed z-[110] w-[210px] ${MENU_SURFACE_CLASS}`}
           style={{ left: sheetMenu.left, top: sheetMenu.top }}
           onPointerDown={(event) => event.stopPropagation()}
+          onKeyDown={handleMenuKeyboardNavigation}
         >
           <button
             type="button"
             role="menuitem"
-            className="flex h-8 w-full items-center rounded-md px-3 text-left text-[12px] text-gray-700 hover:bg-gray-100"
+            className={getMenuItemClass()}
             onClick={() => {
               const sheet = sheetTabs.find((candidate) => candidate.id === sheetMenu.sheetId);
               if (sheet) beginRename(sheet.id, sheet.name);
             }}
           >
-            {t("sheet.rename")}
+            <span>{t("sheet.rename")}</span>
+            <MenuShortcut>F2</MenuShortcut>
           </button>
+          <MenuSeparator />
           <button
             type="button"
             role="menuitem"
             disabled={sheetTabs.length <= 1}
-            className="flex h-8 w-full items-center rounded-md px-3 text-left text-[12px] text-red-700 hover:bg-red-50 disabled:cursor-not-allowed disabled:text-gray-300 disabled:hover:bg-transparent"
+            className={getMenuItemClass({
+              destructive: true,
+              disabled: sheetTabs.length <= 1,
+            })}
             onClick={() => {
               setDeleteSheetId(sheetMenu.sheetId);
               setSheetMenu(null);
@@ -261,7 +331,9 @@ export function SheetTabs() {
                 type="button"
                 className="rounded-lg bg-red-600 px-4 py-2 text-[13px] font-medium text-white hover:bg-red-700"
                 onClick={() => {
-                  dispatchCommand({ kind: "removeSheet", sheetId: activeDeleteSheet.id });
+                  if (dispatchCommand({ kind: "removeSheet", sheetId: activeDeleteSheet.id })) {
+                    publishUiFeedback({ code: "sheetDeleted", detail: activeDeleteSheet.name });
+                  }
                   setDeleteSheetId(null);
                 }}
               >

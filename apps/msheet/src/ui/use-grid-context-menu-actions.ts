@@ -11,6 +11,7 @@ import type {
   GridContextMenuCommand,
   GridContextMenuModel,
 } from "./grid-context-menu-types";
+import { publishUiFeedback } from "../ui-feedback";
 
 function getSession() {
   return getSpreadsheetSessionRuntimeBinding().session;
@@ -51,6 +52,7 @@ function dispatchGridContextMenuCommand(
     case "cut":
       if (handled) {
         writeTextToBrowserClipboard(getGridContextMenuClipboardText());
+        publishUiFeedback({ code: command.kind === "copy" ? "copied" : "cut" });
       }
       return;
     case "paste":
@@ -63,6 +65,7 @@ function dispatchGridContextMenuCommand(
           pasteText: pasteGridContextMenuText,
         });
       }
+      publishUiFeedback({ code: "pasted" });
       return;
     default:
       return;

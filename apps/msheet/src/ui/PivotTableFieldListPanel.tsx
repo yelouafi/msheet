@@ -56,8 +56,16 @@ import {
 } from "./use-pivot-table-model";
 import type { PivotTableFieldListModel } from "./use-pivot-table-model";
 import { useUiStrings } from "./ui-i18n";
+import { InspectorPanelHeader } from "./inspector-primitives";
+import { publishUiFeedback } from "../ui-feedback";
 
-export function PivotTableFieldListPanel({ model }: { model: PivotTableFieldListModel }) {
+export function PivotTableFieldListPanel({
+  model,
+  onCollapse,
+}: {
+  model: PivotTableFieldListModel;
+  onCollapse: () => void;
+}) {
   const { t } = useUiStrings();
   const { actions, viewModel } = model;
   const pivotChartInsert = usePivotChartInsertModel();
@@ -98,6 +106,7 @@ export function PivotTableFieldListPanel({ model }: { model: PivotTableFieldList
     anchorRect: DOMRect;
   } | null>(null);
   const [fieldSearch, setFieldSearch] = useState("");
+  const announcedErrorRef = useRef<string | null>(null);
 
   useEffect(() => {
     const restoreBodyInteraction = () => {
@@ -180,6 +189,15 @@ export function PivotTableFieldListPanel({ model }: { model: PivotTableFieldList
       restoreBodyInteraction();
     };
   }, []);
+
+  const displayedErrorCode = errorCode
+    ?? (viewModel?.lastRefreshError ? "refreshFailed" : null);
+
+  useEffect(() => {
+    if (!displayedErrorCode || announcedErrorRef.current === displayedErrorCode) return;
+    announcedErrorRef.current = displayedErrorCode;
+    publishUiFeedback({ code: "calculationFailed" });
+  }, [displayedErrorCode]);
 
   if (!viewModel) return null;
 
@@ -312,8 +330,6 @@ export function PivotTableFieldListPanel({ model }: { model: PivotTableFieldList
         ...viewModel.areas.columns,
       ].find((item) => item.fieldId === openManualGroupingFieldId)
     : null;
-  const displayedErrorCode = errorCode
-    ?? (viewModel.lastRefreshError ? "refreshFailed" : null);
   const normalizedFieldSearch = fieldSearch.trim().toLocaleLowerCase();
   const visibleFields = normalizedFieldSearch
     ? viewModel.fields.filter((field) => (
@@ -329,19 +345,13 @@ export function PivotTableFieldListPanel({ model }: { model: PivotTableFieldList
       data-testid="pivot-table-field-list"
       className="absolute inset-0 z-10 flex h-full w-full min-w-0 flex-col border-l border-gray-300 bg-white"
     >
-      <div className="flex items-start gap-2 border-b border-gray-200 px-3 py-2.5">
-        <div className="min-w-0 flex-1">
-          <h2 className="truncate text-[15px] font-semibold text-gray-900">
-            {viewModel.name}
-          </h2>
-          <p className="mt-0.5 truncate text-[11px] text-gray-500">
-            {viewModel.sourceLabel}
-          </p>
-          <p className="mt-0.5 min-h-4 text-[10px] font-medium text-blue-700" aria-live="polite">
-            {viewModel.isComputing ? t("pivotTable.refreshing") : ""}
-          </p>
-        </div>
-        <div className="relative flex shrink-0 items-center gap-1">
+      <InspectorPanelHeader
+        title={viewModel.name}
+        subtitle={viewModel.sourceLabel}
+        status={<span aria-live="polite">{viewModel.isComputing ? t("pivotTable.refreshing") : ""}</span>}
+        onCollapse={onCollapse}
+        actions={(
+          <>
           <button
             type="button"
             aria-label={t("pivotChart.insert")}
@@ -471,8 +481,9 @@ export function PivotTableFieldListPanel({ model }: { model: PivotTableFieldList
           >
             <MoreIcon />
           </button>
-        </div>
-      </div>
+          </>
+        )}
+      />
 
       <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden p-3">
         {displayedErrorCode ? (

@@ -11,6 +11,7 @@ import { useToolbarFormattingModel } from "./use-toolbar-formatting-model";
 import { useToolbarHistoryClipboardModel } from "./use-toolbar-history-clipboard-model";
 import { useUiStrings } from "./ui-i18n";
 import { stepSpreadsheetZoom } from "./spreadsheet-zoom";
+import { publishUiFeedback } from "../ui-feedback";
 
 interface CommandFinderProps {
   conditionalFormatPanelOpen: boolean;
@@ -98,20 +99,25 @@ export function CommandFinder({
       const result = runHistory(history.copyCommand);
       if (result.clipboardText !== undefined) {
         writeTextToBrowserClipboard(result.clipboardText);
+        publishUiFeedback({ code: "copied" });
       }
     };
     const cut = () => {
       const result = runHistory(history.cutCommand);
       if (result.clipboardText !== undefined) {
         writeTextToBrowserClipboard(result.clipboardText);
+        publishUiFeedback({ code: "cut" });
       }
     };
     const paste = () => {
       const result = history.dispatchCommand(history.pasteCommand);
       if (!result.handled) {
         readTextFromBrowserClipboard((text) => {
-          history.dispatchCommand(history.createPasteTextCommand(text));
+          const pasted = history.dispatchCommand(history.createPasteTextCommand(text));
+          if (pasted.handled) publishUiFeedback({ code: "pasted" });
         });
+      } else {
+        publishUiFeedback({ code: "pasted" });
       }
       returnFocusToGrid();
     };

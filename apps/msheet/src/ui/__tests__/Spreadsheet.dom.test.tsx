@@ -1279,6 +1279,85 @@ describe("Spreadsheet DOM interactions", () => {
     expect(formulaBarContainer.style.height).toBe("28px");
   });
 
+  it("shows workbook identity and persists an edited document name", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+
+    expect(within(container).getByTestId("workbook-name").textContent)
+      .toBe("Untitled spreadsheet");
+    expect(within(container).getByTestId("workbook-save-state").textContent)
+      .toContain("Saved locally");
+
+    await user.click(within(container).getByTestId("workbook-name"));
+    const input = within(container).getByTestId("workbook-name-input") as HTMLInputElement;
+    await user.clear(input);
+    await user.type(input, "Q3 Planning{Enter}");
+
+    expect(within(container).getByTestId("workbook-name").textContent).toBe("Q3 Planning");
+    expect(localStorage.getItem("msheet-workbook-name")).toBe("Q3 Planning");
+  });
+
+  it("uses shared inspector collapse and expand behavior", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+
+    await user.click(within(container).getByRole("button", { name: "Conditional formatting" }));
+    expect(within(container).getByRole("complementary", { name: "Conditional formatting" }))
+      .toBeTruthy();
+    await user.click(within(container).getByRole("button", { name: "Collapse inspector" }));
+
+    const rail = within(container).getByTestId("inspector-rail");
+    expect(rail.className).toContain("w-9");
+    expect(within(rail).getByRole("button", { name: "Expand inspector" })).toBeTruthy();
+
+    await user.click(within(rail).getByRole("button", { name: "Expand inspector" }));
+    expect(within(container).getByRole("complementary", { name: "Conditional formatting" }))
+      .toBeTruthy();
+  });
+
+  it("splits chart editing into Setup and Customize tabs", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+    act(() => {
+      setCellInput(0, 0, "Month");
+      setCellInput(0, 1, "Revenue");
+      setCellInput(1, 0, "Jan");
+      setCellInput(1, 1, "10");
+      setSelection({ row: 0, col: 0 }, { row: 1, col: 1 });
+    });
+
+    await user.click(within(container).getByRole("button", { name: "Insert chart" }));
+    const panel = await within(container).findByTestId("chart-editor-panel");
+    const setup = within(panel).getByRole("tab", { name: "Setup" });
+    const customize = within(panel).getByRole("tab", { name: "Customize" });
+    expect(setup.getAttribute("aria-selected")).toBe("true");
+    expect(within(panel).getByTestId("chart-editor-title-input")).toBeTruthy();
+
+    await user.click(customize);
+    expect(customize.getAttribute("aria-selected")).toBe("true");
+    expect(within(panel).getByTestId("chart-editor-title-toggle")).toBeTruthy();
+  });
+
+  it("announces sheet actions and exposes tab navigation affordances", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+    const tabList = within(container).getByRole("tablist", { name: "Worksheets" });
+    expect(tabList.getAttribute("aria-describedby")).toBe("sheet-tabs-keyboard-hint");
+    expect(within(container).getByRole("button", { name: "Scroll sheet tabs left" })).toBeTruthy();
+    expect(within(container).getByRole("button", { name: "Scroll sheet tabs right" })).toBeTruthy();
+
+    await user.click(within(container).getByTestId("add-sheet-button"));
+    expect(await within(document.body).findByText("Worksheet added")).toBeTruthy();
+
+    const tabs = within(container).getAllByRole("tab");
+    const activeTab = tabs[tabs.length - 1]!;
+    fireEvent.contextMenu(activeTab, { clientX: 120, clientY: 300 });
+    const menu = within(document.body).getByRole("menu", { name: "Sheet actions" });
+    expect(within(menu).getByText("F2")).toBeTruthy();
+    expect(within(menu).getByRole("menuitem", { name: /Delete sheet/ }).className)
+      .toContain("text-red-700");
+  });
+
   it("uses an accessible sheet menu and confirms destructive deletion", async () => {
     const user = userEvent.setup();
     const { container } = render(<Spreadsheet />);

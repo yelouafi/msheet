@@ -72,11 +72,36 @@ async function clickButtonByText(view: Bun.WebView, text: string): Promise<void>
   })()`);
 }
 
+async function revealChartEditorControl(view: Bun.WebView, testId: string): Promise<void> {
+  const changed = String(await view.evaluate(`(() => {
+    const control = document.querySelector(${JSON.stringify(`[data-testid="${testId}"]`)});
+    const panel = control?.closest('[data-chart-editor-tab-panel]');
+    const tabId = panel?.getAttribute('data-chart-editor-tab-panel');
+    const tab = tabId
+      ? document.querySelector('[data-inspector-tab="' + tabId + '"]')
+      : null;
+    if (tab instanceof HTMLButtonElement && tab.getAttribute('aria-selected') !== 'true') {
+      tab.click();
+      return 'changed';
+    }
+    return 'ready';
+  })()`));
+  if (changed === "changed") await Bun.sleep(50);
+}
+
+async function clickByTestId(view: Bun.WebView, testId: string): Promise<void> {
+  await revealChartEditorControl(view, testId);
+  await view.evaluate(`document.querySelector(${JSON.stringify(`[data-testid="${testId}"]`)})?.scrollIntoView({ block: "center" })`);
+  await Bun.sleep(50);
+  await view.click(`[data-testid="${testId}"]`);
+}
+
 async function setTextInputByTestId(
   view: Bun.WebView,
   testId: string,
   value: string,
 ): Promise<void> {
+  await revealChartEditorControl(view, testId);
   await view.evaluate(`(() => {
     const testId = ${JSON.stringify(testId)};
     const value = ${JSON.stringify(value)};
@@ -97,6 +122,7 @@ async function setRangeInputByTestId(
   testId: string,
   value: string,
 ): Promise<void> {
+  await revealChartEditorControl(view, testId);
   await view.evaluate(`(() => {
     const testId = ${JSON.stringify(testId)};
     const value = ${JSON.stringify(value)};
@@ -117,6 +143,7 @@ async function setSelectValueByTestId(
   testId: string,
   value: string,
 ): Promise<void> {
+  await revealChartEditorControl(view, testId);
   await view.evaluate(`(() => {
     const testId = ${JSON.stringify(testId)};
     const value = ${JSON.stringify(value)};
@@ -246,6 +273,7 @@ async function clickCheckboxByTestId(
   view: Bun.WebView,
   testId: string,
 ): Promise<void> {
+  await revealChartEditorControl(view, testId);
   await view.evaluate(`(() => {
     const testId = ${JSON.stringify(testId)};
     const input = document.querySelector(\`[data-testid="\${testId}"]\`);
@@ -636,6 +664,100 @@ test("polishes global spreadsheet navigation in a real browser", async () => {
     const screenshotPath = await captureFailure(view, "webview-global-polish-failure");
     throw new Error(
       `Global polish WebView test failed. Screenshot: ${screenshotPath}\n${error instanceof Error ? error.message : String(error)}`,
+    );
+  }
+}, 20_000);
+
+test("polishes workbook chrome, inspectors, chart hierarchy, and feedback", async () => {
+  await ensureWebviewTmpDir();
+
+  await using view = new Bun.WebView({
+    width: 1440,
+    height: 900,
+    dataStore: "ephemeral",
+  });
+
+  try {
+    await navigateEnglishSpreadsheet(view);
+    await waitForGridLayoutReady(view);
+    await waitForExpression(
+      view,
+      `document.querySelector('[data-testid="workbook-save-state"]')?.textContent?.includes('Saved locally') ?? false`,
+      "true",
+    );
+
+    await view.click('[data-testid="workbook-name"]');
+    await setTextInputByTestId(view, "workbook-name-input", "Q3 Planning");
+    await pressKey(view, "Enter");
+    await waitForExpression(
+      view,
+      `document.querySelector('[data-testid="workbook-name"]')?.textContent?.trim() ?? ''`,
+      "Q3 Planning",
+    );
+
+    await clickButtonByLabel(view, "Conditional formatting");
+    await clickButtonByLabel(view, "Collapse inspector");
+    await waitForExpression(
+      view,
+      `String(!!document.querySelector('button[aria-label="Expand inspector"]'))`,
+      "true",
+    );
+    await clickButtonByLabel(view, "Expand inspector");
+    await clickButtonByLabel(view, "Close inspector");
+
+    await setCellInputFromStore(view, 0, 0, "Month");
+    await setCellInputFromStore(view, 0, 1, "Revenue");
+    await setCellInputFromStore(view, 1, 0, "Jan");
+    await setCellInputFromStore(view, 1, 1, "10");
+    await setSelection(view, 0, 0, 1, 1);
+    await clickButtonByLabel(view, "Insert chart");
+    await waitForExpression(
+      view,
+      `document.querySelector('[data-inspector-tab="setup"]')?.getAttribute('aria-selected') ?? ''`,
+      "true",
+    );
+    await view.click('[data-inspector-tab="customize"]');
+    await waitForExpression(
+      view,
+      `document.querySelector('[data-inspector-tab="customize"]')?.getAttribute('aria-selected') ?? ''`,
+      "true",
+    );
+    await waitForExpression(
+      view,
+      `String((document.querySelector('[data-testid="chart-editor-title-toggle"]')?.getBoundingClientRect().height ?? 0) > 0)`,
+      "true",
+    );
+
+    await view.click('[data-testid="add-sheet-button"]');
+    await waitForExpression(
+      view,
+      `document.querySelector('[data-testid="toast-viewport"]')?.textContent?.includes('Worksheet added') ?? false`,
+      "true",
+    );
+    for (let index = 0; index < 24; index += 1) {
+      await view.click('[data-testid="add-sheet-button"]');
+    }
+    await waitForExpression(
+      view,
+      `(() => {
+        const button = document.querySelector('button[aria-label="Scroll sheet tabs left"]');
+        return String(button instanceof HTMLButtonElement && !button.disabled);
+      })()`,
+      "true",
+    );
+    await clickButtonByLabel(view, "Scroll sheet tabs left");
+    await waitForExpression(
+      view,
+      `(() => {
+        const button = document.querySelector('button[aria-label="Scroll sheet tabs right"]');
+        return String(button instanceof HTMLButtonElement && !button.disabled);
+      })()`,
+      "true",
+    );
+  } catch (error) {
+    const screenshotPath = await captureFailure(view, "webview-shell-polish-failure");
+    throw new Error(
+      `Shell polish WebView test failed. Screenshot: ${screenshotPath}\n${error instanceof Error ? error.message : String(error)}`,
     );
   }
 }, 20_000);
@@ -1114,7 +1236,7 @@ test("inserts and manages chart sheet objects in a real browser", async () => {
       "2",
     );
     // Scatter charts support independent primary/secondary numeric axes and straight lines.
-    await view.click('[data-testid="chart-editor-series-toggle-1"]');
+    await clickByTestId(view, "chart-editor-series-toggle-1");
     await waitForExpression(
       view,
       `(() => {
@@ -1235,7 +1357,7 @@ test("inserts and manages chart sheet objects in a real browser", async () => {
     await setCellInputFromStore(view, 1, 4, "12");
     await setCellInputFromStore(view, 2, 4, "18");
     // Rename a series in place: applies immediately on Enter.
-    await view.click('[data-testid="chart-editor-series-toggle-1"]');
+    await clickByTestId(view, "chart-editor-series-toggle-1");
     await setTextInputByTestId(view, "chart-editor-series-name-1", "Expenses");
     await pressKey(view, "Enter");
     await waitForExpression(
@@ -1423,7 +1545,7 @@ test("inserts and manages chart sheet objects in a real browser", async () => {
     );
 
     // Reorder applies immediately.
-    await view.click('[data-testid="chart-editor-series-up-1"]');
+    await clickByTestId(view, "chart-editor-series-up-1");
     await waitForExpression(
       view,
       `(() => {
@@ -1439,7 +1561,7 @@ test("inserts and manages chart sheet objects in a real browser", async () => {
     );
 
     // Pick X-axis labels from the grid; the range applies on pointer release.
-    await view.click('[data-testid="chart-editor-category-pick"]');
+    await clickByTestId(view, "chart-editor-category-pick");
     await waitForExpression(
       view,
       `document.querySelector('[data-testid="chart-editor-category-range-input"]')?.getAttribute('data-picking') ?? ''`,
@@ -1475,7 +1597,7 @@ test("inserts and manages chart sheet objects in a real browser", async () => {
     );
 
     // Add a series: values picking arms automatically and applies on release.
-    await view.click('[data-testid="chart-editor-series-add"]');
+    await clickByTestId(view, "chart-editor-series-add");
     await waitForExpression(
       view,
       `String(!!document.querySelector('[data-testid="chart-editor-series-row-new"]'))`,
@@ -1498,7 +1620,7 @@ test("inserts and manages chart sheet objects in a real browser", async () => {
     );
 
     // Link the new series name to a cell.
-    await view.click('[data-testid="chart-editor-series-name-pick-2"]');
+    await clickByTestId(view, "chart-editor-series-name-pick-2");
     await setSelection(view, 0, 4, 0, 4);
     await releasePointer(view);
     await waitForExpression(
@@ -1616,7 +1738,7 @@ test("inserts and manages chart sheet objects in a real browser", async () => {
     );
 
     // Arm source picking, preview a grid selection, then cancel with Escape.
-    await view.click('[data-testid="chart-editor-source-pick"]');
+    await clickByTestId(view, "chart-editor-source-pick");
     await waitForExpression(
       view,
       `document.querySelector('[data-testid="chart-editor-source-range-input"]')?.getAttribute('data-picking') ?? ''`,
@@ -1662,7 +1784,7 @@ test("inserts and manages chart sheet objects in a real browser", async () => {
     );
 
     // Pick again and apply by releasing the pointer.
-    await view.click('[data-testid="chart-editor-source-pick"]');
+    await clickByTestId(view, "chart-editor-source-pick");
     await waitForExpression(
       view,
       `document.querySelector('[data-testid="chart-editor-source-range-input"]')?.getAttribute('data-picking') ?? ''`,
@@ -1834,7 +1956,7 @@ test("inserts and manages chart sheet objects in a real browser", async () => {
     );
 
     // Per-series fill, line, and marker styling stays durable across chart types.
-    await view.click('[data-testid="chart-editor-series-toggle-0"]');
+    await clickByTestId(view, "chart-editor-series-toggle-0");
     await clickButtonByLabel(
       view,
       "January actual revenue with a deliberately long name fill color",

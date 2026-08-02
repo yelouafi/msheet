@@ -119,6 +119,27 @@ export type UiMessageKey =
   | "formulaBar.collapse"
   | "formulaBar.accept"
   | "formulaBar.cancel"
+  | "inspector.collapse"
+  | "inspector.expand"
+  | "inspector.close"
+  | "workbook.name"
+  | "workbook.untitled"
+  | "workbook.rename"
+  | "workbook.saving"
+  | "workbook.savedLocally"
+  | "workbook.saveError"
+  | "feedback.calculationFailed"
+  | "feedback.copied"
+  | "feedback.cut"
+  | "feedback.exported"
+  | "feedback.imported"
+  | "feedback.importFailed"
+  | "feedback.pasted"
+  | "feedback.saveFailed"
+  | "feedback.sheetAdded"
+  | "feedback.sheetDeleted"
+  | "feedback.sheetRenamed"
+  | "feedback.dismiss"
   | "createTable.dialogLabel"
   | "createTable.title"
   | "createTable.rangeQuestion"
@@ -602,6 +623,8 @@ export type UiMessageKey =
   | "toolbar.tableTotalFunction.var"
   | "toolbar.settings"
   | "chartEditor.title"
+  | "chartEditor.setup"
+  | "chartEditor.customize"
   | "chartEditor.close"
   | "chartEditor.chartTitle"
   | "chartEditor.chartType"
@@ -970,6 +993,9 @@ export type UiMessageKey =
   | "sheet.deleteTitle"
   | "sheet.deleteDescription"
   | "sheet.cancel"
+  | "sheet.scrollLeft"
+  | "sheet.scrollRight"
+  | "sheet.keyboardHint"
   | "status.ready"
   | "status.edit"
   | "status.count"
@@ -1200,6 +1226,27 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "formulaBar.collapse": "Collapse formula bar",
     "formulaBar.accept": "Accept edit",
     "formulaBar.cancel": "Cancel edit",
+    "inspector.collapse": "Collapse inspector",
+    "inspector.expand": "Expand inspector",
+    "inspector.close": "Close inspector",
+    "workbook.name": "Workbook name",
+    "workbook.untitled": "Untitled spreadsheet",
+    "workbook.rename": "Rename {{name}}",
+    "workbook.saving": "Saving…",
+    "workbook.savedLocally": "Saved locally",
+    "workbook.saveError": "Save failed",
+    "feedback.calculationFailed": "Calculation failed. Review the active panel for details.",
+    "feedback.copied": "Selection copied",
+    "feedback.cut": "Selection cut",
+    "feedback.exported": "Exported {{detail}}",
+    "feedback.imported": "Imported {{detail}}",
+    "feedback.importFailed": "Import failed",
+    "feedback.pasted": "Selection pasted",
+    "feedback.saveFailed": "Changes could not be saved locally",
+    "feedback.sheetAdded": "Worksheet added",
+    "feedback.sheetDeleted": "Deleted {{detail}}",
+    "feedback.sheetRenamed": "Renamed worksheet to {{detail}}",
+    "feedback.dismiss": "Dismiss notification",
     "createTable.dialogLabel": "Create Table",
     "createTable.title": "Create Table",
     "createTable.rangeQuestion": "Where is the data for your table?",
@@ -1683,6 +1730,8 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "toolbar.tableTotalFunction.var": "Var",
     "toolbar.settings": "Settings",
     "chartEditor.title": "Chart",
+    "chartEditor.setup": "Setup",
+    "chartEditor.customize": "Customize",
     "chartEditor.close": "Close",
     "chartEditor.chartTitle": "Chart title",
     "chartEditor.chartType": "Chart type",
@@ -2051,6 +2100,9 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "sheet.deleteTitle": "Delete worksheet?",
     "sheet.deleteDescription": "\"{{name}}\" and its data will be permanently removed.",
     "sheet.cancel": "Cancel",
+    "sheet.scrollLeft": "Scroll sheet tabs left",
+    "sheet.scrollRight": "Scroll sheet tabs right",
+    "sheet.keyboardHint": "Use Left and Right Arrow to switch sheets, F2 to rename, and Shift+F10 for sheet actions",
     "status.ready": "Ready",
     "status.edit": "Edit",
     "status.count": "Count",
@@ -2278,6 +2330,27 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "formulaBar.collapse": "Réduire la barre de formule",
     "formulaBar.accept": "Valider la modification",
     "formulaBar.cancel": "Annuler la modification",
+    "inspector.collapse": "Réduire l’inspecteur",
+    "inspector.expand": "Développer l’inspecteur",
+    "inspector.close": "Fermer l’inspecteur",
+    "workbook.name": "Nom du classeur",
+    "workbook.untitled": "Feuille de calcul sans titre",
+    "workbook.rename": "Renommer {{name}}",
+    "workbook.saving": "Enregistrement…",
+    "workbook.savedLocally": "Enregistré localement",
+    "workbook.saveError": "Échec de l’enregistrement",
+    "feedback.calculationFailed": "Échec du calcul. Consultez le panneau actif pour plus de détails.",
+    "feedback.copied": "Sélection copiée",
+    "feedback.cut": "Sélection coupée",
+    "feedback.exported": "{{detail}} exporté",
+    "feedback.imported": "{{detail}} importé",
+    "feedback.importFailed": "Échec de l’importation",
+    "feedback.pasted": "Sélection collée",
+    "feedback.saveFailed": "Les modifications n’ont pas pu être enregistrées localement",
+    "feedback.sheetAdded": "Feuille ajoutée",
+    "feedback.sheetDeleted": "{{detail}} supprimée",
+    "feedback.sheetRenamed": "Feuille renommée en {{detail}}",
+    "feedback.dismiss": "Fermer la notification",
     "createTable.dialogLabel": "Créer un tableau",
     "createTable.title": "Créer un tableau",
     "createTable.rangeQuestion": "Où se trouvent les données de votre tableau ?",
@@ -2761,6 +2834,8 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "toolbar.tableTotalFunction.var": "Variance",
     "toolbar.settings": "Paramètres",
     "chartEditor.title": "Graphique",
+    "chartEditor.setup": "Configuration",
+    "chartEditor.customize": "Personnaliser",
     "chartEditor.close": "Fermer",
     "chartEditor.chartTitle": "Titre du graphique",
     "chartEditor.chartType": "Type de graphique",
@@ -3129,6 +3204,9 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "sheet.deleteTitle": "Supprimer la feuille ?",
     "sheet.deleteDescription": "« {{name}} » et ses données seront définitivement supprimés.",
     "sheet.cancel": "Annuler",
+    "sheet.scrollLeft": "Faire défiler les onglets vers la gauche",
+    "sheet.scrollRight": "Faire défiler les onglets vers la droite",
+    "sheet.keyboardHint": "Utilisez les flèches gauche et droite pour changer de feuille, F2 pour renommer et Maj+F10 pour les actions",
     "status.ready": "Prêt",
     "status.edit": "Modifier",
     "status.count": "Nombre",

@@ -12,6 +12,12 @@ import {
   SourceIcon,
 } from "./icons";
 import { useUiStrings } from "./ui-i18n";
+import {
+  getMenuItemClass,
+  handleMenuKeyboardNavigation,
+  MENU_SURFACE_CLASS,
+  MenuSeparator,
+} from "./menu-primitives";
 
 interface PivotTableCommandMenuProps {
   anchorRect: DOMRect;
@@ -81,14 +87,15 @@ export function PivotTableCommandMenu({
         aria-label={t("pivotTable.commands")}
         data-testid="pivot-table-command-menu"
         style={{ left, top, width: menuWidth }}
-        className="fixed z-50 overflow-hidden rounded-lg border border-gray-200 bg-white p-1 shadow-xl"
+        className={`fixed z-50 overflow-hidden ${MENU_SURFACE_CLASS}`}
         onPointerDown={(event) => event.stopPropagation()}
+        onKeyDown={handleMenuKeyboardNavigation}
       >
         <button
           type="button"
           role="menuitem"
           data-testid="pivot-table-refresh"
-          className="flex h-8 w-full items-center gap-2 rounded-md px-2.5 text-left text-[12px] text-gray-700 hover:bg-gray-100"
+          className={getMenuItemClass()}
           onClick={() => {
             onCommand(refreshCommand);
             onClose();
@@ -101,7 +108,7 @@ export function PivotTableCommandMenu({
           type="button"
           role="menuitem"
           data-testid="pivot-table-refresh-all"
-          className="flex h-8 w-full items-center gap-2 rounded-md px-2.5 text-left text-[12px] text-gray-700 hover:bg-gray-100"
+          className={getMenuItemClass()}
           onClick={() => {
             onCommand(refreshAllCommand);
             onClose();
@@ -110,13 +117,13 @@ export function PivotTableCommandMenu({
           <RefreshIcon className="text-gray-500" />
           <span>{t("pivotTable.refreshAll")}</span>
         </button>
-        <div className="my-1 border-t border-gray-100" />
+        <MenuSeparator />
         <button
           type="button"
           role="menuitemcheckbox"
           aria-checked={refreshPolicy.policy === "onSourceChange"}
           data-testid="pivot-table-auto-refresh"
-          className="flex min-h-8 w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-[12px] text-gray-700 hover:bg-gray-100"
+          className={getMenuItemClass()}
           onClick={() => {
             onCommand(
               refreshPolicy.policy === "onSourceChange"
@@ -134,12 +141,12 @@ export function PivotTableCommandMenu({
           </span>
           <span>{t("pivotTable.refreshAutomatically")}</span>
         </button>
-        <div className="my-1 border-t border-gray-100" />
+        <MenuSeparator />
         <button
           type="button"
           role="menuitem"
           data-testid="pivot-table-change-source"
-          className="flex h-8 w-full items-center gap-2 rounded-md px-2.5 text-left text-[12px] text-gray-700 hover:bg-gray-100"
+          className={getMenuItemClass()}
           onClick={() => {
             onChangeSource();
             onClose();
@@ -152,7 +159,7 @@ export function PivotTableCommandMenu({
           type="button"
           role="menuitem"
           data-testid="pivot-table-duplicate"
-          className="flex h-8 w-full items-center gap-2 rounded-md px-2.5 text-left text-[12px] text-gray-700 hover:bg-gray-100"
+          className={getMenuItemClass()}
           onClick={() => {
             onDuplicate();
             onClose();
@@ -165,7 +172,7 @@ export function PivotTableCommandMenu({
           type="button"
           role="menuitem"
           data-testid="pivot-table-move"
-          className="flex h-8 w-full items-center gap-2 rounded-md px-2.5 text-left text-[12px] text-gray-700 hover:bg-gray-100"
+          className={getMenuItemClass()}
           onClick={() => {
             onMove();
             onClose();
@@ -178,7 +185,7 @@ export function PivotTableCommandMenu({
           type="button"
           role="menuitem"
           data-testid="pivot-table-delete"
-          className="flex h-8 w-full items-center gap-2 rounded-md px-2.5 text-left text-[12px] text-red-700 hover:bg-red-50"
+          className={getMenuItemClass({ destructive: true })}
           onClick={() => {
             if (window.confirm(t("pivotTable.deleteConfirm", { name }))) {
               onCommand(deleteCommand);

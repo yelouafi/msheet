@@ -28,6 +28,10 @@ import {
   getGridContextMenuAriaLabelKey,
 } from "./grid-context-menu-labels";
 import type { GridContextMenuAnchorPoint } from "./spreadsheet-ui-renderer";
+import {
+  handleMenuKeyboardNavigation,
+  MENU_SURFACE_CLASS,
+} from "./menu-primitives";
 
 interface GridContextMenuProps extends GridContextMenuActions {
   kind: GridContextMenuKind;
@@ -138,7 +142,8 @@ export function GridContextMenu({
       aria-label={ariaLabel}
       onPointerDown={(event) => event.stopPropagation()}
       onMouseDown={(event) => event.stopPropagation()}
-      className="fixed z-[70] rounded-md border border-gray-300 bg-white p-1 shadow-[0_10px_32px_rgba(15,23,42,0.18)]"
+      onKeyDown={handleMenuKeyboardNavigation}
+      className={`fixed z-[70] ${MENU_SURFACE_CLASS}`}
       style={{
         left: `${rootPosition.left}px`,
         minWidth: `${GRID_CONTEXT_MENU_MIN_WIDTH}px`,

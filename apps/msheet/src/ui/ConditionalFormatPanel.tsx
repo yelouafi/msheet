@@ -10,12 +10,17 @@ import { useConditionalFormatRuleOptions } from "./use-conditional-format-rule-o
 import { useConditionalFormatRulesPanel } from "./use-conditional-format-rules-panel";
 import { useConditionalFormatSessionModel } from "./use-conditional-format-session-model";
 import { useConditionalFormatSelectionModel } from "./use-conditional-format-selection-model";
+import { InspectorPanelHeader } from "./inspector-primitives";
 
 interface ConditionalFormatPanelProps {
   onClose: () => void;
+  onCollapse?: () => void;
 }
 
-export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps) {
+export function ConditionalFormatPanel({
+  onClose,
+  onCollapse = () => undefined,
+}: ConditionalFormatPanelProps) {
   const { t } = useUiStrings();
   const panelModel = useConditionalFormatPanelModel();
   const conditionalFormatSession = useConditionalFormatSessionModel();
@@ -127,21 +132,14 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
       aria-label={t("conditionalFormat.title")}
       className="absolute inset-0 z-30 flex h-full w-full min-w-0 flex-col border-l border-gray-300 bg-white"
     >
-      <div className="flex h-[45px] items-center justify-between border-b border-gray-200 px-4">
-        <h2 className="text-[15px] font-semibold text-gray-900">
-          {t("conditionalFormat.title")}
-        </h2>
-        <button
-          type="button"
-          className="rounded-md px-2 py-1 text-[13px] text-gray-500 hover:bg-gray-100"
-          onClick={onClose}
-          aria-label={t("conditionalFormat.close")}
-        >
-          {t("conditionalFormat.close")}
-        </button>
-      </div>
-      <div className="flex flex-1 flex-col overflow-y-auto">
-        <ConditionalFormatRulesList
+      <InspectorPanelHeader
+        title={t("conditionalFormat.title")}
+        onCollapse={onCollapse}
+        onClose={onClose}
+      />
+      <div className="flex flex-1 flex-col overflow-y-auto bg-gray-50/60 p-3">
+        <div className="overflow-hidden rounded-lg border border-gray-200 bg-white">
+          <ConditionalFormatRulesList
           allRules={allRules}
           visibleRules={visibleRules}
           selectedRuleId={ruleForm.formMode === "edit" ? ruleForm.editingRuleId : null}
@@ -173,10 +171,11 @@ export function ConditionalFormatPanel({ onClose }: ConditionalFormatPanelProps)
           onMoveRule={moveConditionalFormatRule}
           onDuplicateRule={duplicateConditionalFormatRule}
           onDeleteRule={deleteConditionalFormatRule}
-        />
+          />
+        </div>
         {ruleForm.formMode ? (
           <form
-            className="mt-auto border-t border-gray-200 px-4 py-4"
+            className="mt-3 rounded-lg border border-gray-200 bg-white p-3"
             onSubmit={(event) => {
               event.preventDefault();
               ruleEditor.submitRule();

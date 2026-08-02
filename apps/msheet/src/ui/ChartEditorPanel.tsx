@@ -5,7 +5,6 @@ import {
 } from "react";
 import type {
   KeyboardEvent as ReactKeyboardEvent,
-  MouseEvent,
 } from "react";
 import type {
   ChartAxisGroup,
@@ -47,6 +46,10 @@ import {
 import type { ChartEditorModel } from "./use-chart-editor-model";
 import { useGridFocusReturn } from "./use-grid-focus-return";
 import { useUiStrings } from "./ui-i18n";
+import {
+  InspectorPanelHeader,
+  InspectorTabs,
+} from "./inspector-primitives";
 
 const ORIENTATION_OPTIONS: readonly ChartSourceOrientation[] = ["columns", "rows"];
 const CHART_PALETTE_PRESETS = [
@@ -79,7 +82,13 @@ function getOrientationButtonClass(active: boolean): string {
   } first:rounded-l-md last:rounded-r-md disabled:cursor-not-allowed disabled:bg-gray-100 disabled:text-gray-400`;
 }
 
-export function ChartEditorPanel({ model }: { model: ChartEditorModel }) {
+export function ChartEditorPanel({
+  model,
+  onCollapse,
+}: {
+  model: ChartEditorModel;
+  onCollapse: () => void;
+}) {
   const { t } = useUiStrings();
   const { actions, selection, viewModel } = model;
   const returnFocusToGrid = useGridFocusReturn();
@@ -90,6 +99,7 @@ export function ChartEditorPanel({ model }: { model: ChartEditorModel }) {
   const [nameDraft, setNameDraft] = useState<{ seriesIndex: number; text: string } | null>(null);
   const [pending, setPending] = useState<PendingSeries | null>(null);
   const [expandedSeries, setExpandedSeries] = useState<number | "new" | null>(null);
+  const [activeEditorTab, setActiveEditorTab] = useState<"customize" | "setup">("setup");
   const selectionBaselineRef = useRef<string | null>(null);
   const pickDirtyRef = useRef(false);
   const commitPickedRef = useRef<(() => void) | null>(null);
@@ -453,10 +463,10 @@ export function ChartEditorPanel({ model }: { model: ChartEditorModel }) {
     event.preventDefault();
     commitTitle();
   };
-  const closePanel = (event: MouseEvent<HTMLButtonElement>) => {
+  const closePanel = () => {
     actions.clearSourceHighlight();
     actions.close();
-    returnFocusToGrid(event.currentTarget);
+    returnFocusToGrid();
   };
 
   const moveSeries = (index: number, direction: -1 | 1) => {
@@ -699,20 +709,25 @@ export function ChartEditorPanel({ model }: { model: ChartEditorModel }) {
       data-testid="chart-editor-panel"
       className="absolute inset-0 z-20 flex h-full w-full min-w-0 flex-col border-l border-gray-300 bg-white"
     >
-      <div className="flex h-[45px] shrink-0 items-center justify-between border-b border-gray-200 px-4">
-        <h2 className="text-[15px] font-semibold text-gray-900">
-          {editorTitle}
-        </h2>
-        <button
-          type="button"
-          className="rounded-md px-2 py-1 text-[13px] text-gray-500 hover:bg-gray-100"
-          onClick={closePanel}
-          aria-label={t("chartEditor.close")}
+      <InspectorPanelHeader
+        title={editorTitle}
+        subtitle={activeViewModel.isPivotChart ? t("chartEditor.pivotDataManaged") : undefined}
+        onCollapse={onCollapse}
+        onClose={closePanel}
+      />
+      <InspectorTabs
+        active={activeEditorTab}
+        onChange={(id) => setActiveEditorTab(id as "customize" | "setup")}
+        tabs={[
+          { id: "setup", label: t("chartEditor.setup") },
+          { id: "customize", label: t("chartEditor.customize") },
+        ]}
+      />
+      <div className="flex flex-1 flex-col gap-4 overflow-y-auto bg-gray-50/60 px-3 py-3">
+        <div
+          data-chart-editor-tab-panel="setup"
+          className={activeEditorTab === "setup" ? "flex flex-col gap-4" : "hidden"}
         >
-          {t("chartEditor.close")}
-        </button>
-      </div>
-      <div className="flex flex-1 flex-col gap-5 overflow-y-auto px-4 py-4">
         <label className="flex flex-col gap-1.5">
           <span className="text-[12px] font-medium text-gray-700">
             {t("chartEditor.chartTitle")}
@@ -1118,7 +1133,11 @@ export function ChartEditorPanel({ model }: { model: ChartEditorModel }) {
         ) : null}
           </>
         )}
-
+        </div>
+        <div
+          data-chart-editor-tab-panel="customize"
+          className={activeEditorTab === "customize" ? "flex flex-col gap-4" : "hidden"}
+        >
         {activeViewModel.categoryItems.length > 0 ? (
           <section className="flex flex-col gap-2" aria-label={t("chartEditor.sliceColors")}>
             <div className="text-[12px] font-medium text-gray-700">
@@ -1576,6 +1595,7 @@ export function ChartEditorPanel({ model }: { model: ChartEditorModel }) {
             </select>
           </label>
         </ChartEditorDetails>
+        </div>
       </div>
     </aside>
   );

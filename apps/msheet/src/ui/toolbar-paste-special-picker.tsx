@@ -11,6 +11,11 @@ import {
 } from "./icons";
 import { useUiStrings } from "./ui-i18n";
 import { useDismissibleMenu } from "./toolbar-primitives";
+import {
+  getMenuItemClass,
+  handleMenuKeyboardNavigation,
+  MENU_SURFACE_CLASS,
+} from "./menu-primitives";
 
 const PASTE_SPECIAL_OPTIONS: Array<{
   value: SpreadsheetPasteSpecialMode;
@@ -107,7 +112,8 @@ export function PasteSpecialPicker({
           id={menuId}
           role="menu"
           aria-label={t("toolbar.pasteSpecialOptions")}
-          className="absolute left-0 top-full z-40 mt-1 w-[164px] rounded-md border border-gray-300 bg-white p-1 shadow-lg"
+          className={`absolute left-0 top-full z-40 mt-1 w-[190px] ${MENU_SURFACE_CLASS}`}
+          onKeyDown={handleMenuKeyboardNavigation}
         >
           {PASTE_SPECIAL_OPTIONS.map((option) => (
             <button
@@ -115,7 +121,7 @@ export function PasteSpecialPicker({
               type="button"
               role="menuitem"
               aria-label={getPasteSpecialLabel(option.value)}
-              className="flex w-full items-center rounded px-2 py-1.5 text-left text-[12px] text-gray-700 hover:bg-gray-100"
+              className={getMenuItemClass()}
               onClick={() => {
                 onPasteSpecial(option.value);
                 setOpen(false);

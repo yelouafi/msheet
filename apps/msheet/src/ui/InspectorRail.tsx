@@ -1,4 +1,5 @@
 import { useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
+import { useUiStrings } from "./ui-i18n";
 
 const DEFAULT_WIDTH = 360;
 const MIN_WIDTH = 300;
@@ -11,24 +12,37 @@ function clampWidth(width: number): number {
 
 function getInitialWidth(): number {
   if (typeof window === "undefined") return DEFAULT_WIDTH;
-  const stored = Number.parseInt(window.localStorage.getItem(STORAGE_KEY) ?? "", 10);
-  return Number.isFinite(stored) ? clampWidth(stored) : DEFAULT_WIDTH;
+  try {
+    const stored = Number.parseInt(window.localStorage.getItem(STORAGE_KEY) ?? "", 10);
+    return Number.isFinite(stored) ? clampWidth(stored) : DEFAULT_WIDTH;
+  } catch {
+    return DEFAULT_WIDTH;
+  }
 }
 
 export function InspectorRail({
   children,
+  collapsed,
   kind,
+  onCollapsedChange,
 }: {
   children: ReactNode;
-  kind: "chart" | "conditionalFormat" | "pivotTable";
+  collapsed: boolean;
+  kind: "chart" | "conditionalFormat" | "pivotTable" | null;
+  onCollapsedChange: (collapsed: boolean) => void;
 }) {
+  const { t } = useUiStrings();
   const [width, setWidth] = useState(getInitialWidth);
   const widthRef = useRef(width);
   const dragRef = useRef<{ pointerId: number; startWidth: number; startX: number } | null>(null);
   widthRef.current = width;
 
   const persistWidth = (nextWidth: number) => {
-    window.localStorage.setItem(STORAGE_KEY, String(clampWidth(nextWidth)));
+    try {
+      window.localStorage.setItem(STORAGE_KEY, String(clampWidth(nextWidth)));
+    } catch {
+      // Inspector resizing remains available for the current session.
+    }
   };
   const resizeBy = (delta: number) => {
     setWidth((current) => {
@@ -69,10 +83,31 @@ export function InspectorRail({
     }
   };
 
+  if (collapsed) {
+    if (!kind) return null;
+    return (
+      <div
+        className="flex h-full w-9 shrink-0 items-start justify-center border-l border-gray-300 bg-gray-50 pt-2"
+        data-inspector-kind={kind}
+        data-testid="inspector-rail"
+      >
+        <button
+          type="button"
+          className="flex h-7 w-7 items-center justify-center rounded-md text-[15px] text-gray-600 hover:bg-gray-200 hover:text-gray-900"
+          aria-label={t("inspector.expand")}
+          title={t("inspector.expand")}
+          onClick={() => onCollapsedChange(false)}
+        >
+          ‹
+        </button>
+      </div>
+    );
+  }
+
   return (
     <div
       className="relative hidden h-full shrink-0 has-[aside]:flex"
-      data-inspector-kind={kind}
+      data-inspector-kind={kind ?? undefined}
       data-testid="inspector-rail"
       style={{ width }}
     >

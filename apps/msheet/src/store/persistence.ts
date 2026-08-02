@@ -1,4 +1,8 @@
 import type { PersistedState } from "@msheet/workbook";
+import {
+  publishUiFeedback,
+  setWorkbookSaveState,
+} from "../ui-feedback";
 
 const STORAGE_KEY = "msheet-data";
 const SAVE_DEBOUNCE_MS = 500;
@@ -6,8 +10,10 @@ const SAVE_DEBOUNCE_MS = 500;
 function saveState(state: PersistedState): void {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    setWorkbookSaveState("saved");
   } catch {
-    // localStorage might be full or unavailable
+    setWorkbookSaveState("error");
+    publishUiFeedback({ code: "saveFailed" });
   }
 }
 
@@ -42,5 +48,6 @@ let saveTimer: ReturnType<typeof setTimeout> | null = null;
 
 export function debouncedSave(state: PersistedState): void {
   if (saveTimer) clearTimeout(saveTimer);
+  setWorkbookSaveState("saving");
   saveTimer = setTimeout(() => saveState(state), SAVE_DEBOUNCE_MS);
 }

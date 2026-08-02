@@ -16,6 +16,7 @@ import {
 import { useUiStrings } from "./ui-i18n";
 import type { ToolbarHistoryClipboardModel } from "./use-toolbar-history-clipboard-model";
 import { useGridFocusReturn } from "./use-grid-focus-return";
+import { publishUiFeedback } from "../ui-feedback";
 
 interface ToolbarHistoryClipboardSectionProps {
   compact?: boolean;
@@ -45,22 +46,26 @@ export function ToolbarHistoryClipboardSection({
     const result = dispatchAndReturnFocus(commands.copyCommand);
     if (result.clipboardText !== undefined) {
       writeTextToBrowserClipboard(result.clipboardText);
+      publishUiFeedback({ code: "copied" });
     }
   };
   const cut = () => {
     const result = dispatchAndReturnFocus(commands.cutCommand);
     if (result.clipboardText !== undefined) {
       writeTextToBrowserClipboard(result.clipboardText);
+      publishUiFeedback({ code: "cut" });
     }
   };
   const paste = () => {
     const result = commands.dispatchCommand(commands.pasteCommand);
     if (result.handled) {
+      publishUiFeedback({ code: "pasted" });
       returnFocusToGrid();
       return;
     }
     readTextFromBrowserClipboard((text) => {
-      commands.dispatchCommand(commands.createPasteTextCommand(text));
+      const pasted = commands.dispatchCommand(commands.createPasteTextCommand(text));
+      if (pasted.handled) publishUiFeedback({ code: "pasted" });
     });
     returnFocusToGrid();
   };
@@ -95,7 +100,10 @@ export function ToolbarHistoryClipboardSection({
         disabled={isEditing}
         canPasteSpecial={hasClipboard}
         onPaste={paste}
-        onPasteSpecial={(mode) => dispatchAndReturnFocus(commands.createPasteSpecialCommand(mode))}
+        onPasteSpecial={(mode) => {
+          const result = dispatchAndReturnFocus(commands.createPasteSpecialCommand(mode));
+          if (result.handled) publishUiFeedback({ code: "pasted" });
+        }}
       />
       <Separator />
     </>
