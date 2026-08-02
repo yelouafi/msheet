@@ -1,4 +1,3 @@
-import { useState } from "react";
 import {
   ChartIcon,
   GearIcon,
@@ -15,35 +14,37 @@ import {
   Separator,
   ToolButton,
 } from "./toolbar-primitives";
-import { SettingsModal } from "./toolbar-settings-modal";
 import { useUiStrings } from "./ui-i18n";
+import type { DelimitedTextFileCommands } from "./use-delimited-text-file-commands";
 import type {
   ToolbarActionsModel,
   ToolbarClearModel,
   ToolbarFilterModel,
   ToolbarFreezePaneModel,
   ToolbarMergeModel,
-  ToolbarSettingsModel,
   ToolbarTableModel,
 } from "./use-toolbar-actions-model";
 
 interface ToolbarActionsSectionProps {
+  delimitedText: DelimitedTextFileCommands;
   model: ToolbarActionsModel;
   onCreateTable: () => void;
   onFind: () => void;
   onInsertChart: () => void;
   onInsertPivotTable: () => void;
+  onOpenSettings: () => void;
 }
 
 export function ToolbarActionsSection({
+  delimitedText,
   model,
   onCreateTable,
   onFind,
   onInsertChart,
   onInsertPivotTable,
+  onOpenSettings,
 }: ToolbarActionsSectionProps) {
   const { t } = useUiStrings();
-  const [settingsOpen, setSettingsOpen] = useState(false);
   const {
     actions,
     viewModel,
@@ -66,10 +67,6 @@ export function ToolbarActionsSection({
   const merge: ToolbarMergeModel = {
     ...viewModel.merge,
     ...actions.merge,
-  };
-  const settings: ToolbarSettingsModel = {
-    ...viewModel.settings,
-    ...actions.settings,
   };
   const table: ToolbarTableModel = {
     ...viewModel.table,
@@ -96,7 +93,7 @@ export function ToolbarActionsSection({
         clear={clear}
       />
       <Separator />
-      <DelimitedTextToolbarControls disabled={isEditing} />
+      <DelimitedTextToolbarControls commands={delimitedText} disabled={isEditing} />
       <Separator />
       <ToolButton title={t("toolbar.insertChart")} onClick={onInsertChart} disabled={isEditing}>
         <ChartIcon />
@@ -111,21 +108,9 @@ export function ToolbarActionsSection({
       <ToolButton title={t("toolbar.find")} onClick={onFind} disabled={isEditing}>
         <SearchIcon />
       </ToolButton>
-      <ToolButton title={t("toolbar.settings")} onClick={() => setSettingsOpen(true)}>
+      <ToolButton title={t("toolbar.settings")} onClick={onOpenSettings}>
         <GearIcon />
       </ToolButton>
-      {settingsOpen ? (
-        <SettingsModal
-          initialSettings={settings.settings}
-          initialDisplayLanguage={settings.displayLanguage}
-          onCancel={() => setSettingsOpen(false)}
-          onSave={(nextSettings, nextDisplayLanguage) => {
-            settings.dispatchCommand(settings.createSetSettingsCommand(nextSettings));
-            settings.setDisplayLanguage(nextDisplayLanguage);
-            setSettingsOpen(false);
-          }}
-        />
-      ) : null}
     </>
   );
 }

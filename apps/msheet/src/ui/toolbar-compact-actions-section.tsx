@@ -2,7 +2,6 @@ import { useRef, useState } from "react";
 import { MoreIcon } from "./icons";
 import { FilterToolbarButton } from "./toolbar-filter-button";
 import { ToolbarTablePicker } from "./toolbar-table-picker";
-import { SettingsModal } from "./toolbar-settings-modal";
 import { ToolButton, useDismissibleMenu } from "./toolbar-primitives";
 import { useUiStrings, type UiMessageKey } from "./ui-i18n";
 import type {
@@ -11,7 +10,6 @@ import type {
   ToolbarFilterModel,
   ToolbarFreezePaneModel,
   ToolbarMergeModel,
-  ToolbarSettingsModel,
   ToolbarTableModel,
 } from "./use-toolbar-actions-model";
 import type { ToolbarFormattingModel } from "./use-toolbar-formatting-model";
@@ -35,6 +33,7 @@ interface ToolbarCompactActionsSectionProps {
   onFind: () => void;
   onInsertChart: () => void;
   onInsertPivotTable: () => void;
+  onOpenSettings: () => void;
   onToggleConditionalFormatPanel: () => void;
 }
 
@@ -46,11 +45,11 @@ export function ToolbarCompactActionsSection({
   onFind,
   onInsertChart,
   onInsertPivotTable,
+  onOpenSettings,
   onToggleConditionalFormatPanel,
 }: ToolbarCompactActionsSectionProps) {
   const { t } = useUiStrings();
   const [open, setOpen] = useState(false);
-  const [settingsOpen, setSettingsOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   useDismissibleMenu(open, rootRef, setOpen);
 
@@ -59,7 +58,6 @@ export function ToolbarCompactActionsSection({
   const filter: ToolbarFilterModel = { ...viewModel.filter, ...actions.filter };
   const freeze: ToolbarFreezePaneModel = { ...viewModel.freeze, ...actions.freeze };
   const merge: ToolbarMergeModel = { ...viewModel.merge, ...actions.merge };
-  const settings: ToolbarSettingsModel = { ...viewModel.settings, ...actions.settings };
   const table: ToolbarTableModel = { ...viewModel.table, ...actions.table };
   const formattingModel = {
     ...formatting.viewModel.formatting,
@@ -258,25 +256,13 @@ export function ToolbarCompactActionsSection({
             </button>
             <button type="button" role="menuitem" className={menuItemClass} onClick={() => {
               setOpen(false);
-              setSettingsOpen(true);
+              onOpenSettings();
             }}>
               {t("toolbar.settings")}
             </button>
           </div>
         ) : null}
       </div>
-      {settingsOpen ? (
-        <SettingsModal
-          initialSettings={settings.settings}
-          initialDisplayLanguage={settings.displayLanguage}
-          onCancel={() => setSettingsOpen(false)}
-          onSave={(nextSettings, nextDisplayLanguage) => {
-            settings.dispatchCommand(settings.createSetSettingsCommand(nextSettings));
-            settings.setDisplayLanguage(nextDisplayLanguage);
-            setSettingsOpen(false);
-          }}
-        />
-      ) : null}
     </>
   );
 }

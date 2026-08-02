@@ -668,6 +668,76 @@ test("polishes global spreadsheet navigation in a real browser", async () => {
   }
 }, 20_000);
 
+test("dispatches the shared command registry from application menus and finder", async () => {
+  await ensureWebviewTmpDir();
+
+  await using view = new Bun.WebView({
+    width: 1440,
+    height: 900,
+    dataStore: "ephemeral",
+  });
+
+  try {
+    await navigateEnglishSpreadsheet(view);
+    await waitForGridLayoutReady(view);
+    await waitForExpression(
+      view,
+      `String(document.querySelectorAll('[data-testid="app-menu-bar"] > div > [role="menuitem"]').length)`,
+      "6",
+    );
+
+    await view.click('[role="menuitem"][aria-controls="app-menu-insert"]');
+    await waitForExpression(
+      view,
+      `(() => {
+        const menu = document.querySelector('[data-menu-category="insert"]');
+        const command = menu?.querySelector('[data-command-id="create-table"]');
+        const rect = menu?.getBoundingClientRect();
+        return String(
+          command instanceof HTMLButtonElement
+          && rect
+          && rect.left >= 0
+          && rect.right <= innerWidth
+          && rect.top >= 0
+          && rect.bottom <= innerHeight
+        );
+      })()`,
+      "true",
+    );
+    await view.click('[data-menu-category="insert"] [data-command-id="create-table"]');
+    await waitForExpression(
+      view,
+      `document.querySelector('[role="dialog"]')?.getAttribute('aria-label') ?? ''`,
+      "Create Table",
+    );
+    await pressKey(view, "Escape");
+
+    await clickButtonByLabel(view, "Search commands (Alt+/)");
+    await waitForExpression(
+      view,
+      `document.activeElement?.getAttribute('data-testid') ?? ''`,
+      "command-finder-input",
+    );
+    await view.type("create table");
+    await waitForExpression(
+      view,
+      `document.querySelector('[role="option"][data-command-id="create-table"]')?.textContent?.includes('Create Table') ?? false`,
+      "true",
+    );
+    await view.click('[role="option"][data-command-id="create-table"]');
+    await waitForExpression(
+      view,
+      `document.querySelector('[role="dialog"]')?.getAttribute('aria-label') ?? ''`,
+      "Create Table",
+    );
+  } catch (error) {
+    const screenshotPath = await captureFailure(view, "webview-application-menu-failure");
+    throw new Error(
+      `Application menu WebView test failed. Screenshot: ${screenshotPath}\n${error instanceof Error ? error.message : String(error)}`,
+    );
+  }
+}, 20_000);
+
 test("keeps a configurable status summary visible on a narrow viewport", async () => {
   await ensureWebviewTmpDir();
 

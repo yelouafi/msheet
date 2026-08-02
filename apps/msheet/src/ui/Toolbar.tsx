@@ -11,25 +11,22 @@ import { useEffect, useState, type KeyboardEvent as ReactKeyboardEvent } from "r
 import { SearchIcon } from "./icons";
 import { ToolButton } from "./toolbar-primitives";
 import { useUiStrings } from "./ui-i18n";
+import type { DelimitedTextFileCommands } from "./use-delimited-text-file-commands";
+import {
+  getSpreadsheetCommand,
+  type SpreadsheetCommandRegistryItem,
+} from "./use-spreadsheet-command-registry";
 
 interface ToolbarProps {
+  commands: readonly SpreadsheetCommandRegistryItem[];
   conditionalFormatPanelOpen: boolean;
-  onCreateTable: () => void;
-  onFind: () => void;
-  onInsertChart: () => void;
-  onInsertPivotTable: () => void;
-  onOpenCommandFinder: () => void;
-  onToggleConditionalFormatPanel: () => void;
+  delimitedText: DelimitedTextFileCommands;
 }
 
 export function Toolbar({
+  commands,
   conditionalFormatPanelOpen,
-  onCreateTable,
-  onFind,
-  onInsertChart,
-  onInsertPivotTable,
-  onOpenCommandFinder,
-  onToggleConditionalFormatPanel,
+  delimitedText,
 }: ToolbarProps) {
   const { t } = useUiStrings();
   const historyClipboard = useToolbarHistoryClipboardModel();
@@ -37,6 +34,7 @@ export function Toolbar({
   const actions = useToolbarActionsModel();
   const formatting = useToolbarFormattingModel();
   const [compact, setCompact] = useState(false);
+  const runCommand = (id: string) => getSpreadsheetCommand(commands, id)?.run();
 
   useEffect(() => {
     if (typeof window.matchMedia !== "function") return undefined;
@@ -86,7 +84,7 @@ export function Toolbar({
             conditionalFormatPanelOpen={conditionalFormatPanelOpen}
             disabled={isEditing}
             formatting={formatting}
-            onToggleConditionalFormatPanel={onToggleConditionalFormatPanel}
+            onToggleConditionalFormatPanel={() => runCommand("conditional-formatting")}
           />
         </div>
         {!compact ? (
@@ -100,26 +98,29 @@ export function Toolbar({
               model={actions}
               formatting={formatting}
               conditionalFormatPanelOpen={conditionalFormatPanelOpen}
-              onCreateTable={onCreateTable}
-              onFind={onFind}
-              onInsertChart={onInsertChart}
-              onInsertPivotTable={onInsertPivotTable}
-              onToggleConditionalFormatPanel={onToggleConditionalFormatPanel}
+              onCreateTable={() => runCommand("create-table")}
+              onFind={() => runCommand("find")}
+              onInsertChart={() => runCommand("insert-chart")}
+              onInsertPivotTable={() => runCommand("insert-pivot-table")}
+              onOpenSettings={() => runCommand("settings")}
+              onToggleConditionalFormatPanel={() => runCommand("conditional-formatting")}
             />
           ) : (
             <ToolbarActionsSection
               model={actions}
-              onCreateTable={onCreateTable}
-              onFind={onFind}
-              onInsertChart={onInsertChart}
-              onInsertPivotTable={onInsertPivotTable}
+              delimitedText={delimitedText}
+              onCreateTable={() => runCommand("create-table")}
+              onFind={() => runCommand("find")}
+              onInsertChart={() => runCommand("insert-chart")}
+              onInsertPivotTable={() => runCommand("insert-pivot-table")}
+              onOpenSettings={() => runCommand("settings")}
             />
           )}
         </div>
         <ToolButton
           className="ml-auto"
           title={`${t("commandFinder.open")} (Alt+/)`}
-          onClick={onOpenCommandFinder}
+          onClick={() => runCommand("command-finder")}
         >
           <SearchIcon />
         </ToolButton>

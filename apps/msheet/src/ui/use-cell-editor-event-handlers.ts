@@ -1,4 +1,4 @@
-import { useCallback, type KeyboardEvent as ReactKeyboardEvent } from "react";
+import { useCallback, useEffect, useRef, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import type { EditorKeyboardActions } from "./spreadsheet-editor-actions";
 
 interface UseCellEditorEventHandlersOptions {
@@ -21,6 +21,14 @@ export function useCellEditorEventHandlers({
   onBlur: () => void;
   onKeyDown: (event: ReactKeyboardEvent<HTMLTextAreaElement>) => void;
 } {
+  const blurCommitTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => () => {
+    if (blurCommitTimerRef.current !== null) {
+      clearTimeout(blurCommitTimerRef.current);
+    }
+  }, []);
+
   const onKeyDown = useCallback((event: ReactKeyboardEvent<HTMLTextAreaElement>) => {
     if (keyboardActions.handleFormulaAssistKey(event.key)) {
       onHandledEditorKey();
@@ -58,7 +66,11 @@ export function useCellEditorEventHandlers({
 
   const onBlur = useCallback(() => {
     onEditorBlur();
-    setTimeout(() => {
+    if (blurCommitTimerRef.current !== null) {
+      clearTimeout(blurCommitTimerRef.current);
+    }
+    blurCommitTimerRef.current = setTimeout(() => {
+      blurCommitTimerRef.current = null;
       if (!keyboardActions.shouldCommitCellEditorBlur()) return;
       commitEdit();
     }, 150);

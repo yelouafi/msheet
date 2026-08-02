@@ -115,6 +115,13 @@ export type UiMessageKey =
   | "commandFinder.category.insert"
   | "commandFinder.category.view"
   | "commandFinder.category.tools"
+  | "menu.menubar"
+  | "menu.file"
+  | "menu.edit"
+  | "menu.view"
+  | "menu.insert"
+  | "menu.format"
+  | "menu.data"
   | "formulaBar.expand"
   | "formulaBar.collapse"
   | "formulaBar.accept"
@@ -1228,6 +1235,13 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "commandFinder.category.insert": "Insert",
     "commandFinder.category.view": "View",
     "commandFinder.category.tools": "Tools",
+    "menu.menubar": "Application menus",
+    "menu.file": "File",
+    "menu.edit": "Edit",
+    "menu.view": "View",
+    "menu.insert": "Insert",
+    "menu.format": "Format",
+    "menu.data": "Data",
     "formulaBar.expand": "Expand formula bar",
     "formulaBar.collapse": "Collapse formula bar",
     "formulaBar.accept": "Accept edit",
@@ -2338,6 +2352,13 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "commandFinder.category.insert": "Insertion",
     "commandFinder.category.view": "Affichage",
     "commandFinder.category.tools": "Outils",
+    "menu.menubar": "Menus de l’application",
+    "menu.file": "Fichier",
+    "menu.edit": "Édition",
+    "menu.view": "Affichage",
+    "menu.insert": "Insertion",
+    "menu.format": "Format",
+    "menu.data": "Données",
     "formulaBar.expand": "Développer la barre de formule",
     "formulaBar.collapse": "Réduire la barre de formule",
     "formulaBar.accept": "Valider la modification",

@@ -1301,6 +1301,52 @@ describe("Spreadsheet DOM interactions", () => {
       .toBe(document.activeElement);
   });
 
+  it("exposes desktop application menus with keyboard navigation", async () => {
+    const { container } = render(<Spreadsheet />);
+    const menubar = within(container).getByRole("menubar", { name: "Application menus" });
+    const triggers = ["File", "Edit", "View", "Insert", "Format", "Data"].map((name) => (
+      within(menubar).getByRole("menuitem", { name })
+    ));
+    expect(triggers).toHaveLength(6);
+
+    triggers[0]?.focus();
+    fireEvent.keyDown(triggers[0]!, { key: "ArrowRight" });
+    expect(triggers[1]).toBe(document.activeElement);
+    fireEvent.keyDown(triggers[1]!, { key: "ArrowDown" });
+
+    const editMenu = within(menubar).getByRole("menu", { name: "Edit" });
+    expect(within(editMenu).getByRole("menuitem", { name: /Undo/ }))
+      .toBe(document.activeElement);
+    fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+    await waitFor(() => {
+      expect(within(menubar).queryByRole("menu", { name: "Edit" })).toBeNull();
+      expect(triggers[1]).toBe(document.activeElement);
+    });
+  });
+
+  it("shares command identities and execution between menus and the command finder", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+    const menubar = within(container).getByRole("menubar", { name: "Application menus" });
+
+    await user.click(within(menubar).getByRole("menuitem", { name: "View" }));
+    const viewMenu = within(menubar).getByRole("menu", { name: "View" });
+    const menuZoomIn = within(viewMenu).getByRole("menuitem", { name: "Zoom in" });
+    expect(menuZoomIn.getAttribute("data-command-id")).toBe("zoom-in");
+    await user.click(menuZoomIn);
+    expect(within(container).getByRole("button", { name: "Reset zoom to 100%" }).textContent)
+      .toBe("110%");
+
+    fireEvent.keyDown(document, { key: "/", altKey: true });
+    const finder = within(document.body).getByRole("dialog", { name: "Command finder" });
+    await user.type(within(finder).getByTestId("command-finder-input"), "zoom in");
+    const finderZoomIn = within(finder).getByRole("option", { name: /Zoom in/ });
+    expect(finderZoomIn.getAttribute("data-command-id")).toBe("zoom-in");
+    await user.click(finderZoomIn);
+    expect(within(container).getByRole("button", { name: "Reset zoom to 100%" }).textContent)
+      .toBe("120%");
+  });
+
   it("opens the command finder with Alt+/ and runs a searched command", async () => {
     const user = userEvent.setup();
     const { container } = render(<Spreadsheet />);
@@ -6559,7 +6605,7 @@ describe("Spreadsheet DOM interactions", () => {
     await waitFor(() => {
       expect(grid).toBe(document.activeElement);
     });
-    await user.click(within(panel).getByRole("button", { name: "Close" }));
+    await user.click(within(panel).getByRole("button", { name: "Close inspector" }));
     await waitFor(() => {
       expect(within(document.body).queryByRole("complementary", { name: "Conditional formatting" })).toBeNull();
       expect(grid).toBe(document.activeElement);

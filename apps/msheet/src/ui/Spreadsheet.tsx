@@ -20,6 +20,13 @@ import { CommandFinder } from "./CommandFinder";
 import { clampSpreadsheetZoom } from "./spreadsheet-zoom";
 import { WorkbookHeader } from "./WorkbookHeader";
 import { ToastViewport } from "./ToastViewport";
+import { AppMenuBar } from "./AppMenuBar";
+import { SettingsModal } from "./toolbar-settings-modal";
+import { useDelimitedTextFileCommands } from "./use-delimited-text-file-commands";
+import {
+  matchesSpreadsheetCommandShortcut,
+  useSpreadsheetCommandRegistry,
+} from "./use-spreadsheet-command-registry";
 
 type FindDialogMode = "find" | "replace";
 
@@ -36,12 +43,14 @@ export function Spreadsheet() {
   const [findDialogMode, setFindDialogMode] = useState<FindDialogMode>("find");
   const [goToDialogOpen, setGoToDialogOpen] = useState(false);
   const [commandFinderOpen, setCommandFinderOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [inspectorCollapsed, setInspectorCollapsed] = useState(false);
   const [zoom, setZoom] = useState(100);
   const returnFocusToGrid = useGridFocusReturn();
   const sheetObjectActions = useSheetObjectActions();
   const pivotTableFieldListModel = usePivotTableFieldListModel();
   const chartEditorModel = useChartEditorModel();
+  const delimitedText = useDelimitedTextFileCommands();
   const inspectorKind = conditionalFormatPanelOpen
     ? "conditionalFormat"
     : chartEditorModel.viewModel
@@ -60,23 +69,56 @@ export function Spreadsheet() {
     returnFocusToGrid();
   }, [returnFocusToGrid]);
 
+  const openCreateTable = useCallback(() => setCreateTableDialogOpen(true), []);
+  const openFind = useCallback(() => {
+    setFindDialogMode("find");
+    setFindDialogOpen(true);
+  }, []);
+  const openReplace = useCallback(() => {
+    setFindDialogMode("replace");
+    setFindDialogOpen(true);
+  }, []);
+  const openGoTo = useCallback(() => setGoToDialogOpen(true), []);
+  const openPivotTable = useCallback(() => setCreatePivotTableDialogOpen(true), []);
+  const openCommandFinder = useCallback(() => setCommandFinderOpen(true), []);
+  const openSettings = useCallback(() => setSettingsOpen(true), []);
+  const changeZoom = useCallback((nextZoom: number) => {
+    setZoom(clampSpreadsheetZoom(nextZoom));
+  }, []);
+  const commandRegistry = useSpreadsheetCommandRegistry({
+    conditionalFormatPanelOpen,
+    delimitedText,
+    onCreateTable: openCreateTable,
+    onFind: openFind,
+    onGoTo: openGoTo,
+    onInsertChart: sheetObjectActions.insertChart,
+    onInsertPivotTable: openPivotTable,
+    onOpenCommandFinder: openCommandFinder,
+    onOpenSettings: openSettings,
+    onReplace: openReplace,
+    onToggleConditionalFormatPanel: toggleConditionalFormatPanel,
+    onZoomChange: changeZoom,
+    zoom,
+  });
+  const { commands } = commandRegistry;
+
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
-      const key = event.key.toLowerCase();
-      const isCommandFinderShortcut = event.key === "/"
-        && event.altKey
-        && !event.ctrlKey
-        && !event.metaKey
-        && !event.shiftKey;
+      const command = commands.find((candidate) => (
+        matchesSpreadsheetCommandShortcut(candidate, event)
+      ));
+      if (!command?.enabled) return;
+      const isCommandFinderShortcut = command.id === "command-finder";
 
       if (
         isCommandFinderShortcut
         && !createTableDialogOpen
         && !createPivotTableDialogOpen
         && !goToDialogOpen
+        && !settingsOpen
       ) {
         event.preventDefault();
-        setCommandFinderOpen(true);
+        command.run();
         return;
       }
 
@@ -84,45 +126,15 @@ export function Spreadsheet() {
         commandFinderOpen
         || createTableDialogOpen
         || createPivotTableDialogOpen
+        || findDialogOpen
         || goToDialogOpen
+        || settingsOpen
         || isEditableShortcutTarget(event.target)
       ) {
         return;
       }
-
-      const isCreateTableShortcut =
-        key === "t" && (event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey;
-      const isFindShortcut =
-        key === "f" && (event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey;
-      const isReplaceShortcut =
-        key === "h" && (event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey;
-      const isGoToShortcut =
-        (event.key === "F5" && !event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey)
-        || (key === "g" && (event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey);
-      if (isCreateTableShortcut) {
-        event.preventDefault();
-        setCreateTableDialogOpen(true);
-        return;
-      }
-
-      if (isFindShortcut) {
-        event.preventDefault();
-        setFindDialogMode("find");
-        setFindDialogOpen(true);
-        return;
-      }
-
-      if (isReplaceShortcut) {
-        event.preventDefault();
-        setFindDialogMode("replace");
-        setFindDialogOpen(true);
-        return;
-      }
-
-      if (!isGoToShortcut) return;
-
       event.preventDefault();
-      setGoToDialogOpen(true);
+      command.run();
     };
 
     document.addEventListener("keydown", handleKeyDown);
@@ -130,27 +142,31 @@ export function Spreadsheet() {
       document.removeEventListener("keydown", handleKeyDown);
     };
   }, [
+    commands,
     commandFinderOpen,
     createPivotTableDialogOpen,
     createTableDialogOpen,
     findDialogOpen,
     goToDialogOpen,
+    settingsOpen,
   ]);
 
   return (
     <div className="flex flex-col h-screen bg-white">
       <WorkbookHeader />
+      <AppMenuBar commands={commands} />
+      <input
+        ref={delimitedText.fileInputRef}
+        type="file"
+        accept=".csv,.tsv,text/csv,text/tab-separated-values"
+        className="hidden"
+        onChange={delimitedText.handleFileInputChange}
+        data-testid="delimited-text-file-input"
+      />
       <Toolbar
+        commands={commands}
         conditionalFormatPanelOpen={conditionalFormatPanelOpen}
-        onCreateTable={() => setCreateTableDialogOpen(true)}
-        onFind={() => {
-          setFindDialogMode("find");
-          setFindDialogOpen(true);
-        }}
-        onInsertChart={sheetObjectActions.insertChart}
-        onInsertPivotTable={() => setCreatePivotTableDialogOpen(true)}
-        onOpenCommandFinder={() => setCommandFinderOpen(true)}
-        onToggleConditionalFormatPanel={toggleConditionalFormatPanel}
+        delimitedText={delimitedText}
       />
       <FormulaBar />
       <div className="flex min-h-0 flex-1">
@@ -179,28 +195,13 @@ export function Spreadsheet() {
       <SheetTabs />
       <StatusBar
         zoom={zoom}
-        onZoomChange={(nextZoom) => setZoom(clampSpreadsheetZoom(nextZoom))}
+        onZoomChange={changeZoom}
       />
       {commandFinderOpen ? (
         <CommandFinder
+          commands={commands}
           open
-          conditionalFormatPanelOpen={conditionalFormatPanelOpen}
-          zoom={zoom}
           onClose={() => setCommandFinderOpen(false)}
-          onCreateTable={() => setCreateTableDialogOpen(true)}
-          onFind={() => {
-            setFindDialogMode("find");
-            setFindDialogOpen(true);
-          }}
-          onReplace={() => {
-            setFindDialogMode("replace");
-            setFindDialogOpen(true);
-          }}
-          onGoTo={() => setGoToDialogOpen(true)}
-          onInsertChart={sheetObjectActions.insertChart}
-          onInsertPivotTable={() => setCreatePivotTableDialogOpen(true)}
-          onToggleConditionalFormatPanel={toggleConditionalFormatPanel}
-          onZoomChange={(nextZoom) => setZoom(clampSpreadsheetZoom(nextZoom))}
         />
       ) : null}
       {goToDialogOpen ? (
@@ -215,6 +216,20 @@ export function Spreadsheet() {
       {createPivotTableDialogOpen ? (
         <CreatePivotTableDialog
           onClose={() => setCreatePivotTableDialogOpen(false)}
+        />
+      ) : null}
+      {settingsOpen ? (
+        <SettingsModal
+          initialSettings={commandRegistry.settings.settings}
+          initialDisplayLanguage={commandRegistry.settings.displayLanguage}
+          onCancel={() => setSettingsOpen(false)}
+          onSave={(nextSettings, nextDisplayLanguage) => {
+            commandRegistry.settings.dispatchCommand(
+              commandRegistry.settings.createSetSettingsCommand(nextSettings),
+            );
+            commandRegistry.settings.setDisplayLanguage(nextDisplayLanguage);
+            setSettingsOpen(false);
+          }}
         />
       ) : null}
       <ToastViewport />

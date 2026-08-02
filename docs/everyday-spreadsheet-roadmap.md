@@ -219,9 +219,11 @@ Status: In progress
 - [x] The app provides a responsive primary-calculation picker, configurable
   visible summaries, app-local preference persistence, and spreadsheet-locale
   number formatting with DOM and real-browser coverage.
-- [ ] Add the desktop menu shell and converge menus, toolbar controls,
-  shortcuts, context menus, and the command finder on shared semantic command
-  descriptors.
+- [x] A desktop File/Edit/View/Insert/Format/Data shell, the command finder,
+  global shell shortcuts, toolbar host commands, and CSV/TSV effects consume
+  one bound command registry backed by session command descriptors.
+- [ ] Finish registry convergence for specialized toolbar submenus and grid
+  context-menu structural commands.
 
 Make existing capability discoverable and finish the quick-calculation surface
 before introducing larger document features.
