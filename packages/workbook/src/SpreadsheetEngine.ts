@@ -28,6 +28,7 @@ import type {
   SpreadsheetTableTotalFunction,
   Worksheet,
   WorksheetColorTarget,
+  WorksheetPrintSettings,
 } from "@msheet/core/types";
 import {
   areBoundsEqual,
@@ -241,6 +242,11 @@ import {
   type SpreadsheetSpecialCellOptions,
   type SpreadsheetSpecialCellKind,
 } from "./regions";
+import {
+  cloneWorksheetPrintSettings,
+  DEFAULT_WORKSHEET_PRINT_SETTINGS,
+  normalizeWorksheetPrintSettings,
+} from "./print-settings";
 
 export interface PersistenceAdapter {
   load(): PersistedState | null;
@@ -4566,6 +4572,27 @@ export class SpreadsheetEngine {
     return this.state.sheets[sheetId];
   }
 
+  getWorksheetPrintSettings(sheetId: string): WorksheetPrintSettings | null {
+    const sheet = this.state.sheets[sheetId];
+    return sheet ? cloneWorksheetPrintSettings(sheet.printSettings) : null;
+  }
+
+  setWorksheetPrintSettings(
+    sheetId: string,
+    settings: Partial<WorksheetPrintSettings>,
+  ): boolean {
+    const sheet = this.state.sheets[sheetId];
+    if (!sheet) return false;
+    const current = normalizeWorksheetPrintSettings(sheet.printSettings);
+    const next = normalizeWorksheetPrintSettings({ ...current, ...settings });
+    if (JSON.stringify(current) === JSON.stringify(next)) return false;
+
+    this.updateDocument((document) => {
+      document.sheets[sheetId]!.printSettings = next;
+    }, { recalc: false, reapplyFilters: false });
+    return true;
+  }
+
   getResolvedCoord(sheetId: string, coord: CellCoord): CellCoord {
     const sheet = this.state.sheets[sheetId];
     return this.resolveSheetCoord(sheet, coord);
@@ -6823,6 +6850,7 @@ export class SpreadsheetEngine {
       filteredRows: {},
       frozenRows: 0,
       frozenColumns: 0,
+      printSettings: cloneWorksheetPrintSettings(DEFAULT_WORKSHEET_PRINT_SETTINGS),
     };
   }
 
@@ -6865,6 +6893,7 @@ export class SpreadsheetEngine {
         sheet.hiddenColumns ??= {};
         sheet.hiddenRows ??= {};
         sheet.filteredRows ??= {};
+        sheet.printSettings = normalizeWorksheetPrintSettings(sheet.printSettings);
         normalizeSheetCellFormats(sheet as Worksheet);
         this.normalizeSheetConditionalFormats(sheet as Worksheet, {
           functionRegistry: this.formulaFunctionRegistry,

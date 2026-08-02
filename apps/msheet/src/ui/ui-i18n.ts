@@ -122,6 +122,48 @@ export type UiMessageKey =
   | "menu.insert"
   | "menu.format"
   | "menu.data"
+  | "print.command"
+  | "print.title"
+  | "print.dialogLabel"
+  | "print.close"
+  | "print.print"
+  | "print.pages"
+  | "print.pageOf"
+  | "print.scope"
+  | "print.scope.selection"
+  | "print.scope.activeSheet"
+  | "print.scope.workbook"
+  | "print.orientation"
+  | "print.orientation.portrait"
+  | "print.orientation.landscape"
+  | "print.paperSize"
+  | "print.paper.letter"
+  | "print.paper.legal"
+  | "print.paper.tabloid"
+  | "print.paper.a3"
+  | "print.paper.a4"
+  | "print.paper.a5"
+  | "print.paper.custom"
+  | "print.widthMm"
+  | "print.heightMm"
+  | "print.margins"
+  | "print.margins.normal"
+  | "print.margins.narrow"
+  | "print.margins.wide"
+  | "print.margins.custom"
+  | "print.margin.top"
+  | "print.margin.right"
+  | "print.margin.bottom"
+  | "print.margin.left"
+  | "print.scaling"
+  | "print.scaling.actual"
+  | "print.scaling.percentage"
+  | "print.scaling.fitWidth"
+  | "print.scaling.fitHeight"
+  | "print.scaling.fitPage"
+  | "print.gridlines"
+  | "print.headings"
+  | "print.activeSheetSettings"
   | "formulaBar.expand"
   | "formulaBar.collapse"
   | "formulaBar.accept"
@@ -1242,6 +1284,48 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "menu.insert": "Insert",
     "menu.format": "Format",
     "menu.data": "Data",
+    "print.command": "Print",
+    "print.title": "Print settings",
+    "print.dialogLabel": "Print preview",
+    "print.close": "Close print preview",
+    "print.print": "Print",
+    "print.pages": "{{count}} page(s)",
+    "print.pageOf": "Page {{page}} of {{count}}",
+    "print.scope": "Print",
+    "print.scope.selection": "Selected cells",
+    "print.scope.activeSheet": "Active sheet",
+    "print.scope.workbook": "Entire workbook",
+    "print.orientation": "Orientation",
+    "print.orientation.portrait": "Portrait",
+    "print.orientation.landscape": "Landscape",
+    "print.paperSize": "Paper size",
+    "print.paper.letter": "Letter",
+    "print.paper.legal": "Legal",
+    "print.paper.tabloid": "Tabloid",
+    "print.paper.a3": "A3",
+    "print.paper.a4": "A4",
+    "print.paper.a5": "A5",
+    "print.paper.custom": "Custom",
+    "print.widthMm": "Width (mm)",
+    "print.heightMm": "Height (mm)",
+    "print.margins": "Margins",
+    "print.margins.normal": "Normal",
+    "print.margins.narrow": "Narrow",
+    "print.margins.wide": "Wide",
+    "print.margins.custom": "Custom",
+    "print.margin.top": "Top",
+    "print.margin.right": "Right",
+    "print.margin.bottom": "Bottom",
+    "print.margin.left": "Left",
+    "print.scaling": "Scale",
+    "print.scaling.actual": "Actual size",
+    "print.scaling.percentage": "Custom percentage",
+    "print.scaling.fitWidth": "Fit to width",
+    "print.scaling.fitHeight": "Fit to height",
+    "print.scaling.fitPage": "Fit to page",
+    "print.gridlines": "Print gridlines",
+    "print.headings": "Print row and column headings",
+    "print.activeSheetSettings": "Page setup applies to the active sheet.",
     "formulaBar.expand": "Expand formula bar",
     "formulaBar.collapse": "Collapse formula bar",
     "formulaBar.accept": "Accept edit",
@@ -2359,6 +2443,48 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "menu.insert": "Insertion",
     "menu.format": "Format",
     "menu.data": "Données",
+    "print.command": "Imprimer",
+    "print.title": "Paramètres d’impression",
+    "print.dialogLabel": "Aperçu avant impression",
+    "print.close": "Fermer l’aperçu avant impression",
+    "print.print": "Imprimer",
+    "print.pages": "{{count}} page(s)",
+    "print.pageOf": "Page {{page}} sur {{count}}",
+    "print.scope": "Imprimer",
+    "print.scope.selection": "Cellules sélectionnées",
+    "print.scope.activeSheet": "Feuille active",
+    "print.scope.workbook": "Classeur entier",
+    "print.orientation": "Orientation",
+    "print.orientation.portrait": "Portrait",
+    "print.orientation.landscape": "Paysage",
+    "print.paperSize": "Format de papier",
+    "print.paper.letter": "Lettre",
+    "print.paper.legal": "Légal",
+    "print.paper.tabloid": "Tabloïd",
+    "print.paper.a3": "A3",
+    "print.paper.a4": "A4",
+    "print.paper.a5": "A5",
+    "print.paper.custom": "Personnalisé",
+    "print.widthMm": "Largeur (mm)",
+    "print.heightMm": "Hauteur (mm)",
+    "print.margins": "Marges",
+    "print.margins.normal": "Normales",
+    "print.margins.narrow": "Étroites",
+    "print.margins.wide": "Larges",
+    "print.margins.custom": "Personnalisées",
+    "print.margin.top": "Haut",
+    "print.margin.right": "Droite",
+    "print.margin.bottom": "Bas",
+    "print.margin.left": "Gauche",
+    "print.scaling": "Échelle",
+    "print.scaling.actual": "Taille réelle",
+    "print.scaling.percentage": "Pourcentage personnalisé",
+    "print.scaling.fitWidth": "Ajuster à la largeur",
+    "print.scaling.fitHeight": "Ajuster à la hauteur",
+    "print.scaling.fitPage": "Ajuster à la page",
+    "print.gridlines": "Imprimer le quadrillage",
+    "print.headings": "Imprimer les en-têtes de lignes et de colonnes",
+    "print.activeSheetSettings": "La mise en page s’applique à la feuille active.",
     "formulaBar.expand": "Développer la barre de formule",
     "formulaBar.collapse": "Réduire la barre de formule",
     "formulaBar.accept": "Valider la modification",

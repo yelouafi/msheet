@@ -60,6 +60,7 @@ interface UseSpreadsheetCommandRegistryOptions {
   onInsertChart: () => void;
   onInsertPivotTable: () => void;
   onOpenCommandFinder: () => void;
+  onPrint: () => void;
   onOpenSettings: () => void;
   onReplace: () => void;
   onToggleConditionalFormatPanel: () => void;
@@ -127,6 +128,7 @@ export function useSpreadsheetCommandRegistry({
   onInsertChart,
   onInsertPivotTable,
   onOpenCommandFinder,
+  onPrint,
   onOpenSettings,
   onReplace,
   onToggleConditionalFormatPanel,
@@ -273,10 +275,21 @@ export function useSpreadsheetCommandRegistry({
       {
         category: "file",
         categoryLabel: categoryLabels.file,
+        enabled: !toolbarActions.viewModel.isEditing,
+        globalShortcuts: [{ key: "p", primary: true }],
+        id: "print",
+        label: t("print.command"),
+        menuGroup: 2,
+        run: onPrint,
+        shortcut: "Ctrl+P",
+      },
+      {
+        category: "file",
+        categoryLabel: categoryLabels.file,
         enabled: true,
         id: "settings",
         label: t("toolbar.settings"),
-        menuGroup: 2,
+        menuGroup: 3,
         run: onOpenSettings,
       },
       {
@@ -613,6 +626,7 @@ export function useSpreadsheetCommandRegistry({
     onInsertChart,
     onInsertPivotTable,
     onOpenCommandFinder,
+    onPrint,
     onOpenSettings,
     onReplace,
     onToggleConditionalFormatPanel,

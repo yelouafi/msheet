@@ -1,0 +1,367 @@
+import { useCallback, useEffect } from "react";
+import type { SpreadsheetPrintPreviewPageViewModel } from "@msheet/renderer";
+import { useUiStrings, type UiMessageKey } from "./ui-i18n";
+import { usePrintPreviewModel } from "./use-print-preview-model";
+import type {
+  PrintMargins,
+  PrintPaperSize,
+  PrintScaling,
+  SpreadsheetPrintScope,
+  WorksheetPrintSettings,
+} from "./spreadsheet-ui-session";
+
+const PAPER_OPTIONS: readonly { value: string; label: UiMessageKey }[] = [
+  { value: "a4", label: "print.paper.a4" },
+  { value: "letter", label: "print.paper.letter" },
+  { value: "legal", label: "print.paper.legal" },
+  { value: "tabloid", label: "print.paper.tabloid" },
+  { value: "a3", label: "print.paper.a3" },
+  { value: "a5", label: "print.paper.a5" },
+  { value: "custom", label: "print.paper.custom" },
+];
+
+const MARGIN_OPTIONS: readonly { value: string; label: UiMessageKey }[] = [
+  { value: "normal", label: "print.margins.normal" },
+  { value: "narrow", label: "print.margins.narrow" },
+  { value: "wide", label: "print.margins.wide" },
+  { value: "custom", label: "print.margins.custom" },
+];
+
+const SCALING_OPTIONS: readonly { value: PrintScaling["kind"]; label: UiMessageKey }[] = [
+  { value: "actual", label: "print.scaling.actual" },
+  { value: "percentage", label: "print.scaling.percentage" },
+  { value: "fit-width", label: "print.scaling.fitWidth" },
+  { value: "fit-height", label: "print.scaling.fitHeight" },
+  { value: "fit-page", label: "print.scaling.fitPage" },
+];
+
+const SCOPE_LABELS: Record<SpreadsheetPrintScope, UiMessageKey> = {
+  selection: "print.scope.selection",
+  "active-sheet": "print.scope.activeSheet",
+  workbook: "print.scope.workbook",
+};
+
+function NumberField({
+  label,
+  value,
+  onChange,
+}: {
+  label: string;
+  value: number;
+  onChange: (value: number) => void;
+}) {
+  return (
+    <label className="grid gap-1 text-[11px] font-medium text-gray-600">
+      {label}
+      <input
+        type="number"
+        min={0}
+        step={1}
+        value={value}
+        className="h-8 rounded-md border border-gray-300 px-2 text-[12px] text-gray-800 outline-none focus:border-green-600"
+        onChange={(event) => onChange(Number(event.target.value))}
+      />
+    </label>
+  );
+}
+
+function PrintPage({ page }: { page: SpreadsheetPrintPreviewPageViewModel }) {
+  const headingTop = page.columns.length > 0
+    ? page.contentTopMm
+    : 0;
+  const headingHeight = page.rows[0]
+    ? page.rows[0].topMm - page.contentTopMm
+    : 0;
+  const headingLeft = page.contentLeftMm;
+  const headingWidth = page.columns[0]
+    ? page.columns[0].leftMm - page.contentLeftMm
+    : 0;
+  const lastColumn = page.columns[page.columns.length - 1];
+  const lastRow = page.rows[page.rows.length - 1];
+  const gridRight = lastColumn
+    ? lastColumn.leftMm + lastColumn.widthMm
+    : page.contentLeftMm;
+  const gridBottom = lastRow
+    ? lastRow.topMm + lastRow.heightMm
+    : page.contentTopMm;
+
+  return (
+    <article
+      className="msheet-print-page relative shrink-0 overflow-hidden bg-white shadow-[0_8px_30px_rgba(15,23,42,0.18)] print:shadow-none"
+      style={{ width: `${page.paperWidthMm}mm`, height: `${page.paperHeightMm}mm` }}
+      data-testid="print-preview-page"
+      data-page-number={page.pageNumber}
+    >
+      {page.printHeadings ? (
+        <>
+          <div
+            className="absolute border border-gray-300 bg-gray-100"
+            style={{
+              left: `${headingLeft}mm`,
+              top: `${headingTop}mm`,
+              width: `${headingWidth}mm`,
+              height: `${headingHeight}mm`,
+            }}
+          />
+          {page.columns.map((column) => (
+            <div
+              key={`heading-col-${column.index}`}
+              className="absolute flex items-center justify-center border border-gray-300 bg-gray-100 text-[8pt] text-gray-600"
+              style={{
+                left: `${column.leftMm}mm`,
+                top: `${headingTop}mm`,
+                width: `${column.widthMm}mm`,
+                height: `${headingHeight}mm`,
+              }}
+            >
+              {column.label}
+            </div>
+          ))}
+          {page.rows.map((row) => (
+            <div
+              key={`heading-row-${row.index}`}
+              className="absolute flex items-center justify-center border border-gray-300 bg-gray-100 text-[8pt] text-gray-600"
+              style={{
+                left: `${headingLeft}mm`,
+                top: `${row.topMm}mm`,
+                width: `${headingWidth}mm`,
+                height: `${row.heightMm}mm`,
+              }}
+            >
+              {row.label}
+            </div>
+          ))}
+        </>
+      ) : null}
+      {page.printGridlines ? (
+        <div aria-hidden>
+          {page.columns.map((column) => (
+            <div
+              key={`grid-col-${column.index}`}
+              className="absolute border-l border-gray-300"
+              style={{
+                left: `${column.leftMm}mm`,
+                top: `${page.rows[0]?.topMm ?? page.contentTopMm}mm`,
+                height: `${Math.max(0, gridBottom - (page.rows[0]?.topMm ?? page.contentTopMm))}mm`,
+              }}
+            />
+          ))}
+          <div
+            className="absolute border-l border-gray-300"
+            style={{ left: `${gridRight}mm`, top: `${page.rows[0]?.topMm ?? page.contentTopMm}mm`, height: `${Math.max(0, gridBottom - (page.rows[0]?.topMm ?? page.contentTopMm))}mm` }}
+          />
+          {page.rows.map((row) => (
+            <div
+              key={`grid-row-${row.index}`}
+              className="absolute border-t border-gray-300"
+              style={{
+                left: `${page.columns[0]?.leftMm ?? page.contentLeftMm}mm`,
+                top: `${row.topMm}mm`,
+                width: `${Math.max(0, gridRight - (page.columns[0]?.leftMm ?? page.contentLeftMm))}mm`,
+              }}
+            />
+          ))}
+          <div
+            className="absolute border-t border-gray-300"
+            style={{ left: `${page.columns[0]?.leftMm ?? page.contentLeftMm}mm`, top: `${gridBottom}mm`, width: `${Math.max(0, gridRight - (page.columns[0]?.leftMm ?? page.contentLeftMm))}mm` }}
+          />
+        </div>
+      ) : null}
+      {page.cells.map((cell) => (
+        <div
+          key={cell.key}
+          className="absolute flex overflow-hidden whitespace-pre-wrap px-[1mm] leading-tight"
+          style={{
+            left: `${cell.leftMm}mm`,
+            top: `${cell.topMm}mm`,
+            width: `${cell.widthMm}mm`,
+            height: `${cell.heightMm}mm`,
+            backgroundColor: cell.backgroundColor,
+            color: cell.textColor,
+            fontFamily: cell.fontFamily,
+            fontSize: `${cell.fontSizePt}pt`,
+            fontWeight: cell.fontWeight,
+            fontStyle: cell.fontStyle,
+            textDecoration: cell.textDecoration,
+            justifyContent: cell.textAlign === "center" ? "center" : cell.textAlign === "right" ? "flex-end" : "flex-start",
+            alignItems: cell.verticalAlign === "top" ? "flex-start" : cell.verticalAlign === "bottom" ? "flex-end" : "center",
+            textAlign: cell.textAlign,
+          }}
+        >
+          {cell.text}
+        </div>
+      ))}
+    </article>
+  );
+}
+
+export function PrintPreview({ onClose }: { onClose: () => void }) {
+  const { t } = useUiStrings();
+  const { actions, activeSettings, readModel, viewModel } = usePrintPreviewModel();
+  const updateSettings = actions.updateActiveSheetSettings;
+  const close = useCallback(() => onClose(), [onClose]);
+
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") close();
+    };
+    document.addEventListener("keydown", handleKeyDown);
+    return () => document.removeEventListener("keydown", handleKeyDown);
+  }, [close]);
+
+  if (!activeSettings) return null;
+
+  const paperValue = activeSettings.paperSize.kind === "preset"
+    ? activeSettings.paperSize.id
+    : "custom";
+  const marginValue = activeSettings.margins.kind === "preset"
+    ? activeSettings.margins.id
+    : "custom";
+  const customPaperSize = activeSettings.paperSize.kind === "custom"
+    ? activeSettings.paperSize
+    : null;
+  const customMargins = activeSettings.margins.kind === "custom"
+    ? activeSettings.margins
+    : null;
+
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label={t("print.dialogLabel")}
+      className="msheet-print-preview fixed inset-0 z-[200] flex flex-col bg-gray-100"
+      data-testid="print-preview"
+    >
+      <style media="print">{viewModel.pages.map((page, index) => (
+        `@page msheet-print-page-${index} { size: ${page.paperWidthMm}mm ${page.paperHeightMm}mm; margin: 0; }`
+        + `.msheet-print-page[data-page-number="${page.pageNumber}"] { page: msheet-print-page-${index}; }`
+      )).join("\n")}</style>
+      <header className="msheet-print-controls flex h-14 shrink-0 items-center justify-between border-b border-gray-300 bg-white px-5 shadow-sm">
+        <div>
+          <h2 className="text-[17px] font-semibold text-gray-900">{t("print.title")}</h2>
+          <p className="text-[12px] text-gray-500">{t("print.pages", { count: viewModel.pageCount })}</p>
+        </div>
+        <div className="flex items-center gap-2">
+          <button type="button" className="rounded-lg border border-gray-300 px-3 py-2 text-[13px] text-gray-700 hover:bg-gray-50" onClick={close} aria-label={t("print.close")}>
+            {t("settings.cancel")}
+          </button>
+          <button type="button" className="rounded-lg bg-green-700 px-4 py-2 text-[13px] font-semibold text-white hover:bg-green-800" onClick={() => window.print()} data-testid="print-browser-button">
+            {t("print.print")}
+          </button>
+        </div>
+      </header>
+      <div className="flex min-h-0 flex-1">
+        <aside className="msheet-print-controls w-[300px] shrink-0 overflow-y-auto border-r border-gray-300 bg-white p-4">
+          <div className="space-y-4">
+            <label className="grid gap-1 text-[12px] font-semibold text-gray-700">
+              {t("print.scope")}
+              <select
+                value={readModel.scope}
+                onChange={(event) => actions.setScope(event.target.value as SpreadsheetPrintScope)}
+                className="h-9 rounded-md border border-gray-300 px-2 text-[13px] font-normal"
+                data-testid="print-scope"
+              >
+                {readModel.scopeOptions.map((option) => <option key={option.id} value={option.id} disabled={!option.enabled}>{t(SCOPE_LABELS[option.id])}</option>)}
+              </select>
+            </label>
+            <p className="rounded-md bg-blue-50 px-2 py-1.5 text-[11px] text-blue-800">{t("print.activeSheetSettings")}</p>
+            <label className="grid gap-1 text-[12px] font-semibold text-gray-700">
+              {t("print.orientation")}
+              <select value={activeSettings.orientation} onChange={(event) => updateSettings({ orientation: event.target.value as WorksheetPrintSettings["orientation"] })} className="h-9 rounded-md border border-gray-300 px-2 text-[13px] font-normal" data-testid="print-orientation">
+                <option value="portrait">{t("print.orientation.portrait")}</option>
+                <option value="landscape">{t("print.orientation.landscape")}</option>
+              </select>
+            </label>
+            <label className="grid gap-1 text-[12px] font-semibold text-gray-700">
+              {t("print.paperSize")}
+              <select
+                value={paperValue}
+                onChange={(event) => {
+                  const value = event.target.value;
+                  const paperSize: PrintPaperSize = value === "custom"
+                    ? { kind: "custom", widthMm: 210, heightMm: 297 }
+                    : { kind: "preset", id: value as Extract<PrintPaperSize, { kind: "preset" }>["id"] };
+                  updateSettings({ paperSize });
+                }}
+                className="h-9 rounded-md border border-gray-300 px-2 text-[13px] font-normal"
+                data-testid="print-paper-size"
+              >
+                {PAPER_OPTIONS.map((option) => <option key={option.value} value={option.value}>{t(option.label)}</option>)}
+              </select>
+            </label>
+            {customPaperSize ? (
+              <div className="grid grid-cols-2 gap-2">
+                <NumberField label={t("print.widthMm")} value={customPaperSize.widthMm} onChange={(widthMm) => updateSettings({ paperSize: { kind: "custom", widthMm, heightMm: customPaperSize.heightMm } })} />
+                <NumberField label={t("print.heightMm")} value={customPaperSize.heightMm} onChange={(heightMm) => updateSettings({ paperSize: { kind: "custom", widthMm: customPaperSize.widthMm, heightMm } })} />
+              </div>
+            ) : null}
+            <label className="grid gap-1 text-[12px] font-semibold text-gray-700">
+              {t("print.margins")}
+              <select
+                value={marginValue}
+                onChange={(event) => {
+                  const value = event.target.value;
+                  const margins: PrintMargins = value === "custom"
+                    ? { kind: "custom", topMm: 19.05, rightMm: 17.78, bottomMm: 19.05, leftMm: 17.78 }
+                    : { kind: "preset", id: value as Extract<PrintMargins, { kind: "preset" }>["id"] };
+                  updateSettings({ margins });
+                }}
+                className="h-9 rounded-md border border-gray-300 px-2 text-[13px] font-normal"
+                data-testid="print-margins"
+              >
+                {MARGIN_OPTIONS.map((option) => <option key={option.value} value={option.value}>{t(option.label)}</option>)}
+              </select>
+            </label>
+            {customMargins ? (
+              <div className="grid grid-cols-2 gap-2">
+                {(["top", "right", "bottom", "left"] as const).map((side) => (
+                  <NumberField
+                    key={side}
+                    label={t(`print.margin.${side}` as UiMessageKey)}
+                    value={customMargins[`${side}Mm`]}
+                    onChange={(value) => updateSettings({ margins: { ...customMargins, [`${side}Mm`]: value } })}
+                  />
+                ))}
+              </div>
+            ) : null}
+            <label className="grid gap-1 text-[12px] font-semibold text-gray-700">
+              {t("print.scaling")}
+              <select
+                value={activeSettings.scaling.kind}
+                onChange={(event) => {
+                  const kind = event.target.value as PrintScaling["kind"];
+                  updateSettings({ scaling: kind === "percentage" ? { kind, percentage: 100 } : { kind } });
+                }}
+                className="h-9 rounded-md border border-gray-300 px-2 text-[13px] font-normal"
+                data-testid="print-scaling"
+              >
+                {SCALING_OPTIONS.map((option) => <option key={option.value} value={option.value}>{t(option.label)}</option>)}
+              </select>
+            </label>
+            {activeSettings.scaling.kind === "percentage" ? (
+              <NumberField label="%" value={activeSettings.scaling.percentage} onChange={(percentage) => updateSettings({ scaling: { kind: "percentage", percentage } })} />
+            ) : null}
+            <label className="flex items-center gap-2 text-[12px] text-gray-700">
+              <input type="checkbox" checked={activeSettings.printGridlines} onChange={(event) => updateSettings({ printGridlines: event.target.checked })} data-testid="print-gridlines" />
+              {t("print.gridlines")}
+            </label>
+            <label className="flex items-center gap-2 text-[12px] text-gray-700">
+              <input type="checkbox" checked={activeSettings.printHeadings} onChange={(event) => updateSettings({ printHeadings: event.target.checked })} data-testid="print-headings" />
+              {t("print.headings")}
+            </label>
+          </div>
+        </aside>
+        <main className="msheet-print-pages flex min-w-0 flex-1 flex-col items-center gap-8 overflow-auto p-8 print:block print:overflow-visible print:p-0">
+          {viewModel.pages.map((page) => (
+            <div key={page.key} className="flex flex-col items-center gap-2 print:block">
+              <div className="msheet-print-controls text-[12px] font-medium text-gray-600">
+                {page.sheetName} · {t("print.pageOf", { page: page.pageNumber, count: page.pageCount })}
+              </div>
+              <PrintPage page={page} />
+            </div>
+          ))}
+        </main>
+      </div>
+    </div>
+  );
+}

@@ -22,6 +22,17 @@ import type { GridRootHostModel } from "./grid-root-host";
 import type { GridSheetOverlayViewModel } from "./grid-sheet-overlay-view-model";
 import type { GridViewportCanvasModel } from "./grid-viewport-canvas";
 
+export {
+  createSpreadsheetPrintPreviewViewModel,
+} from "./print-preview-view-model";
+export type {
+  SpreadsheetPrintPreviewCellViewModel,
+  SpreadsheetPrintPreviewColumnViewModel,
+  SpreadsheetPrintPreviewPageViewModel,
+  SpreadsheetPrintPreviewRowViewModel,
+  SpreadsheetPrintPreviewViewModel,
+} from "./print-preview-view-model";
+
 export interface GridRuntimeRendererModel<
   TFilterTarget extends GridFilterHeaderTarget = GridFilterHeaderTarget,
   TSort = unknown,

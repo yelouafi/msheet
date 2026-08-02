@@ -1,5 +1,17 @@
 export { SpreadsheetEngine } from "./SpreadsheetEngine";
 export {
+  cloneWorksheetPrintSettings,
+  DEFAULT_WORKSHEET_PRINT_SETTINGS,
+  normalizeWorksheetPrintSettings,
+} from "./print-settings";
+export type {
+  PrintMargins,
+  PrintOrientation,
+  PrintPaperSize,
+  PrintScaling,
+  WorksheetPrintSettings,
+} from "./print-settings";
+export {
   DelimitedTextParseError,
   parseDelimitedText,
   serializeDelimitedText,

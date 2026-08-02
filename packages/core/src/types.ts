@@ -765,6 +765,48 @@ export interface MergeRegion {
   end: CellCoord;
 }
 
+export type PrintOrientation = "portrait" | "landscape";
+
+export type PrintPaperSize =
+  | {
+      kind: "preset";
+      id: "letter" | "legal" | "tabloid" | "a3" | "a4" | "a5";
+    }
+  | {
+      kind: "custom";
+      widthMm: number;
+      heightMm: number;
+    };
+
+export type PrintMargins =
+  | {
+      kind: "preset";
+      id: "normal" | "narrow" | "wide";
+    }
+  | {
+      kind: "custom";
+      topMm: number;
+      rightMm: number;
+      bottomMm: number;
+      leftMm: number;
+    };
+
+export type PrintScaling =
+  | { kind: "actual" }
+  | { kind: "percentage"; percentage: number }
+  | { kind: "fit-width" }
+  | { kind: "fit-height" }
+  | { kind: "fit-page" };
+
+export interface WorksheetPrintSettings {
+  orientation: PrintOrientation;
+  paperSize: PrintPaperSize;
+  margins: PrintMargins;
+  scaling: PrintScaling;
+  printGridlines: boolean;
+  printHeadings: boolean;
+}
+
 export interface Worksheet {
   id: string;
   name: string;
@@ -784,6 +826,7 @@ export interface Worksheet {
   frozenColumns?: number;
   filters?: WorksheetFilter;
   conditionalFormats?: ConditionalFormatRule[];
+  printSettings?: WorksheetPrintSettings;
 }
 
 export interface SelectionRange {

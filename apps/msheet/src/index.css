@@ -44,3 +44,49 @@ body {
     background-position: 0 10px;
   }
 }
+
+@media print {
+  @page {
+    margin: 0;
+  }
+
+  html,
+  body,
+  #root {
+    height: auto;
+    overflow: visible;
+    background: white;
+  }
+
+  .msheet-print-preview {
+    position: static !important;
+    display: block !important;
+    background: white !important;
+  }
+
+  .msheet-app-shell > :not(.msheet-print-preview) {
+    display: none !important;
+  }
+
+  .msheet-app-shell {
+    display: block !important;
+    height: auto !important;
+  }
+
+  .msheet-print-controls {
+    display: none !important;
+  }
+
+  .msheet-print-pages {
+    display: block !important;
+  }
+
+  .msheet-print-page {
+    break-after: page;
+    box-shadow: none !important;
+  }
+
+  .msheet-print-page:last-child {
+    break-after: auto;
+  }
+}

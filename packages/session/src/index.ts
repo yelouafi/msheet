@@ -3,6 +3,22 @@ export {
   type SessionListener,
   type SessionState,
 } from "./SpreadsheetSession";
+export type {
+  SpreadsheetPrintCellReadModel,
+  SpreadsheetPrintCommand,
+  SpreadsheetPrintReadModel,
+  SpreadsheetPrintScope,
+  SpreadsheetPrintScopeOptionReadModel,
+  SpreadsheetPrintSessionApi,
+  SpreadsheetPrintSheetReadModel,
+} from "./print-session";
+export type {
+  PrintMargins,
+  PrintOrientation,
+  PrintPaperSize,
+  PrintScaling,
+  WorksheetPrintSettings,
+} from "@msheet/workbook";
 export {
   DelimitedTextParseError,
   parseDelimitedText,

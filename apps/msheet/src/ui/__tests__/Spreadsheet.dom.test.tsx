@@ -14600,4 +14600,17 @@ describe("Spreadsheet DOM interactions", () => {
       });
     }
   });
+
+  it("opens the shared print preview from File > Print and Ctrl+P", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+
+    await user.click(within(container).getByRole("menuitem", { name: "File" }));
+    await user.click(within(container).getByRole("menuitem", { name: /^Print/ }));
+    expect(within(container).getByRole("dialog", { name: "Print preview" })).toBeTruthy();
+
+    await user.click(within(container).getByRole("button", { name: "Close print preview" }));
+    fireEvent.keyDown(document, { key: "p", ctrlKey: true });
+    expect(within(container).getByRole("dialog", { name: "Print preview" })).toBeTruthy();
+  });
 });

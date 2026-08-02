@@ -668,6 +668,69 @@ test("polishes global spreadsheet navigation in a real browser", async () => {
   }
 }, 20_000);
 
+test("previews prepared spreadsheet pages and invokes browser printing", async () => {
+  await ensureWebviewTmpDir();
+
+  await using view = new Bun.WebView({
+    width: 1440,
+    height: 900,
+    dataStore: "ephemeral",
+  });
+
+  try {
+    await navigateEnglishSpreadsheet(view);
+    await waitForGridLayoutReady(view);
+    await setCellInputFromStore(view, 0, 0, "Quarter");
+    await setCellInputFromStore(view, 1, 0, "Q1");
+    await setCellInputFromStore(view, 1, 1, "1250");
+    await view.evaluate(`(() => {
+      window.print = () => {
+        document.documentElement.dataset.printInvoked = 'true';
+      };
+      document.dispatchEvent(new KeyboardEvent('keydown', {
+        key: 'p',
+        ctrlKey: true,
+        bubbles: true,
+        cancelable: true,
+      }));
+    })()`);
+    await waitForExpression(
+      view,
+      `String(!!document.querySelector('[data-testid="print-preview"]'))`,
+      "true",
+    );
+    await waitForExpression(
+      view,
+      `String(document.querySelectorAll('[data-testid="print-preview-page"]').length)`,
+      "1",
+    );
+    await view.evaluate(`(() => {
+      const select = document.querySelector('[data-testid="print-orientation"]');
+      if (!(select instanceof HTMLSelectElement)) throw new Error('Missing print orientation');
+      select.value = 'landscape';
+      select.dispatchEvent(new Event('change', { bubbles: true }));
+    })()`);
+    await waitForExpression(
+      view,
+      `document.querySelector('[data-testid="print-preview-page"]')?.getAttribute('style')?.includes('297mm') ? 'true' : 'false'`,
+      "true",
+    );
+    await view.click('[data-testid="print-gridlines"]');
+    await view.click('[data-testid="print-headings"]');
+    await view.click('[data-testid="print-browser-button"]');
+    await waitForExpression(
+      view,
+      `document.documentElement.dataset.printInvoked ?? ''`,
+      "true",
+    );
+  } catch (error) {
+    const screenshotPath = await captureFailure(view, "webview-print-preview-failure");
+    throw new Error(
+      `Print preview WebView test failed. Screenshot: ${screenshotPath}\n${error instanceof Error ? error.message : String(error)}`,
+    );
+  }
+}, 20_000);
+
 test("dispatches the shared command registry from application menus and finder", async () => {
   await ensureWebviewTmpDir();
 

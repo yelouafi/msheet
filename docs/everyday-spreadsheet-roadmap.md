@@ -282,7 +282,21 @@ particular user and viewport.
 
 ## Milestone 1: Printing and Page Setup
 
-Status: Proposed
+Status: In Progress
+
+### Progress
+
+- [x] Slice 1A adds normalized, durable per-sheet orientation, paper, margin,
+  scaling, gridline, and heading settings with snapshot, persistence, and undo
+  coverage.
+- [x] Selection, active-sheet, and workbook print scopes are transient session
+  state and feed a renderer-owned deterministic paginator.
+- [x] File > Print and `Ctrl+P`/`Cmd+P` open a localized preview with page
+  count, page boundaries, page-setup controls, and a browser print/PDF handoff.
+- [x] DOM and Bun.WebView coverage verify the preview and browser-print effect.
+- [ ] Slice 1B remains for print areas, breaks, repeating titles, and
+  headers/footers.
+- [ ] Slice 1C remains for complete formatted content and floating objects.
 
 Ship a useful print workflow before adding advanced desktop page-layout depth.
 

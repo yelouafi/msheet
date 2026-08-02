@@ -94,6 +94,11 @@ import {
   StatusBarSessionFacet,
   type SpreadsheetStatusBarSessionApi,
 } from "./status-bar-session";
+import {
+  PrintSessionFacet,
+  type SpreadsheetPrintScope,
+  type SpreadsheetPrintSessionApi,
+} from "./print-session";
 
 export interface SessionState {
   activeSheetId: string;
@@ -122,6 +127,7 @@ export interface SessionState {
   formulaSignatureOptionIndex: number;
   recentGoToTargets: string[];
   selectedSheetObjectId: string | null;
+  printScope: SpreadsheetPrintScope;
 }
 
 export type SessionListener = () => void;
@@ -137,6 +143,7 @@ interface SessionFacets {
   grid: SpreadsheetGridReadSessionApi;
   gridContextMenu: SpreadsheetGridContextMenuSessionApi;
   pivotTables: SpreadsheetPivotTableSessionApi;
+  printing: SpreadsheetPrintSessionApi;
   referenceHighlights: SpreadsheetReferenceHighlightSessionApi;
   selection: SelectionSessionFacet;
   sheetObjects: SpreadsheetSheetObjectSessionApi;
@@ -164,6 +171,7 @@ export class SpreadsheetSession {
   readonly grid: SpreadsheetGridReadSessionApi;
   readonly gridContextMenu: SpreadsheetGridContextMenuSessionApi;
   readonly pivotTables: SpreadsheetPivotTableSessionApi;
+  readonly printing: SpreadsheetPrintSessionApi;
   readonly referenceHighlights: SpreadsheetReferenceHighlightSessionApi;
   readonly selection: SpreadsheetSelectionSessionApi;
   private readonly selectionFacet: SelectionSessionFacet;
@@ -206,6 +214,7 @@ export class SpreadsheetSession {
       formulaSignatureOptionIndex: -1,
       recentGoToTargets: [],
       selectedSheetObjectId: null,
+      printScope: "active-sheet",
     };
     const facets = this.createSessionFacets();
     this.conditionalFormats = facets.conditionalFormats;
@@ -218,6 +227,7 @@ export class SpreadsheetSession {
     this.grid = facets.grid;
     this.gridContextMenu = facets.gridContextMenu;
     this.pivotTables = facets.pivotTables;
+    this.printing = facets.printing;
     this.referenceHighlights = facets.referenceHighlights;
     this.selectionFacet = facets.selection;
     this.selection = facets.selection;
@@ -382,6 +392,13 @@ export class SpreadsheetSession {
       engine: this.engine,
       getState: () => this.state,
     });
+    const printing = new PrintSessionFacet({
+      engine: this.engine,
+      getState: () => this.state,
+      setState: (partial) => this.set(partial),
+      withDocumentHistoryResult: (action, shouldRecord) =>
+        this.withDocumentHistoryResult(action, shouldRecord),
+    });
     const delimitedText = new DelimitedTextSessionFacet({
       engine: this.engine,
       buildSelectionState: (anchor, extent, sheetId) =>
@@ -471,6 +488,7 @@ export class SpreadsheetSession {
       grid,
       gridContextMenu,
       pivotTables,
+      printing,
       referenceHighlights,
       selection,
       sheetObjects,
@@ -780,6 +798,7 @@ function shallowEqualSessionState(a: SessionState, b: SessionState): boolean {
     a.formulaAutocompleteIndex === b.formulaAutocompleteIndex &&
     a.formulaSignatureOptionIndex === b.formulaSignatureOptionIndex &&
     a.recentGoToTargets === b.recentGoToTargets &&
-    a.selectedSheetObjectId === b.selectedSheetObjectId
+    a.selectedSheetObjectId === b.selectedSheetObjectId &&
+    a.printScope === b.printScope
   );
 }

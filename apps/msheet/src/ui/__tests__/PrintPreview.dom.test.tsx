@@ -1,0 +1,63 @@
+// @vitest-environment jsdom
+
+import { act, cleanup, fireEvent, render, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { resetSpreadsheetStore } from "../../store/spreadsheet-store";
+import { getSpreadsheetRuntime } from "../../store/spreadsheet-runtime";
+import { PrintPreview } from "../PrintPreview";
+
+describe("print preview", () => {
+  beforeEach(() => {
+    resetSpreadsheetStore({ persistence: null, rows: 50, cols: 20, displayLanguage: "en" });
+    const { engine, session } = getSpreadsheetRuntime();
+    const sheetId = session.getState().activeSheetId;
+    engine.setCellInput(sheetId, 0, 0, "Revenue");
+    engine.setCellInput(sheetId, 1, 0, "100");
+    engine.setCellInput(sheetId, 1, 1, "200");
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.restoreAllMocks();
+  });
+
+  it("renders renderer-owned pages and updates durable page setup", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<PrintPreview onClose={() => {}} />);
+
+    expect(within(container).getByRole("dialog", { name: "Print preview" })).toBeTruthy();
+    expect(within(container).getAllByTestId("print-preview-page")).toHaveLength(1);
+    expect(within(container).getByText("Revenue")).toBeTruthy();
+
+    await user.selectOptions(within(container).getByTestId("print-orientation"), "landscape");
+    await user.click(within(container).getByTestId("print-gridlines"));
+    await user.click(within(container).getByTestId("print-headings"));
+
+    const { engine, session } = getSpreadsheetRuntime();
+    expect(engine.getWorksheetPrintSettings(session.getState().activeSheetId)).toMatchObject({
+      orientation: "landscape",
+      printGridlines: true,
+      printHeadings: true,
+    });
+  });
+
+  it("switches print scope and hands prepared pages to browser printing", async () => {
+    const print = vi.spyOn(window, "print").mockImplementation(() => {});
+    const user = userEvent.setup();
+    const { container } = render(<PrintPreview onClose={() => {}} />);
+
+    act(() => {
+      getSpreadsheetRuntime().session.selection.setRange(
+        { row: 1, col: 0 },
+        { row: 1, col: 1 },
+      );
+    });
+    await user.selectOptions(within(container).getByTestId("print-scope"), "selection");
+    expect(getSpreadsheetRuntime().session.getState().printScope).toBe("selection");
+    expect(within(container).queryByText("Revenue")).toBeNull();
+
+    fireEvent.click(within(container).getByTestId("print-browser-button"));
+    expect(print).toHaveBeenCalledOnce();
+  });
+});

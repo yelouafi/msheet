@@ -27,6 +27,7 @@ import {
   matchesSpreadsheetCommandShortcut,
   useSpreadsheetCommandRegistry,
 } from "./use-spreadsheet-command-registry";
+import { PrintPreview } from "./PrintPreview";
 
 type FindDialogMode = "find" | "replace";
 
@@ -44,6 +45,7 @@ export function Spreadsheet() {
   const [goToDialogOpen, setGoToDialogOpen] = useState(false);
   const [commandFinderOpen, setCommandFinderOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [printPreviewOpen, setPrintPreviewOpen] = useState(false);
   const [inspectorCollapsed, setInspectorCollapsed] = useState(false);
   const [zoom, setZoom] = useState(100);
   const returnFocusToGrid = useGridFocusReturn();
@@ -82,6 +84,7 @@ export function Spreadsheet() {
   const openPivotTable = useCallback(() => setCreatePivotTableDialogOpen(true), []);
   const openCommandFinder = useCallback(() => setCommandFinderOpen(true), []);
   const openSettings = useCallback(() => setSettingsOpen(true), []);
+  const openPrintPreview = useCallback(() => setPrintPreviewOpen(true), []);
   const changeZoom = useCallback((nextZoom: number) => {
     setZoom(clampSpreadsheetZoom(nextZoom));
   }, []);
@@ -94,6 +97,7 @@ export function Spreadsheet() {
     onInsertChart: sheetObjectActions.insertChart,
     onInsertPivotTable: openPivotTable,
     onOpenCommandFinder: openCommandFinder,
+    onPrint: openPrintPreview,
     onOpenSettings: openSettings,
     onReplace: openReplace,
     onToggleConditionalFormatPanel: toggleConditionalFormatPanel,
@@ -115,6 +119,7 @@ export function Spreadsheet() {
         && !createTableDialogOpen
         && !createPivotTableDialogOpen
         && !goToDialogOpen
+        && !printPreviewOpen
         && !settingsOpen
       ) {
         event.preventDefault();
@@ -128,6 +133,7 @@ export function Spreadsheet() {
         || createPivotTableDialogOpen
         || findDialogOpen
         || goToDialogOpen
+        || printPreviewOpen
         || settingsOpen
         || isEditableShortcutTarget(event.target)
       ) {
@@ -148,11 +154,12 @@ export function Spreadsheet() {
     createTableDialogOpen,
     findDialogOpen,
     goToDialogOpen,
+    printPreviewOpen,
     settingsOpen,
   ]);
 
   return (
-    <div className="flex flex-col h-screen bg-white">
+    <div className="msheet-app-shell flex flex-col h-screen bg-white">
       <WorkbookHeader />
       <AppMenuBar commands={commands} />
       <input
@@ -231,6 +238,9 @@ export function Spreadsheet() {
             setSettingsOpen(false);
           }}
         />
+      ) : null}
+      {printPreviewOpen ? (
+        <PrintPreview onClose={() => setPrintPreviewOpen(false)} />
       ) : null}
       <ToastViewport />
     </div>
