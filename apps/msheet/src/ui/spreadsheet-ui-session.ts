@@ -137,6 +137,8 @@ export type {
   SpreadsheetToolbarBorderViewModel,
   SpreadsheetToolbarClearCommand,
   SpreadsheetToolbarClearViewModel,
+  SpreadsheetToolbarCommand,
+  SpreadsheetToolbarCommandResult,
   SpreadsheetToolbarFilterCommand,
   SpreadsheetToolbarFilterViewModel,
   SpreadsheetToolbarFreezePaneCommand,

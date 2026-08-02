@@ -1302,6 +1302,7 @@ describe("Spreadsheet DOM interactions", () => {
   });
 
   it("exposes desktop application menus with keyboard navigation", async () => {
+    const user = userEvent.setup();
     const { container } = render(<Spreadsheet />);
     const menubar = within(container).getByRole("menubar", { name: "Application menus" });
     const triggers = ["File", "Edit", "View", "Insert", "Format", "Data"].map((name) => (
@@ -1322,6 +1323,13 @@ describe("Spreadsheet DOM interactions", () => {
       expect(within(menubar).queryByRole("menu", { name: "Edit" })).toBeNull();
       expect(triggers[1]).toBe(document.activeElement);
     });
+
+    await user.click(triggers[3]!);
+    const insertMenu = within(menubar).getByRole("menu", { name: "Insert" });
+    expect(
+      within(insertMenu).getByRole("menuitem", { name: "Insert rows above" })
+        .getAttribute("data-command-id"),
+    ).toBe("insert-rows-above");
   });
 
   it("shares command identities and execution between menus and the command finder", async () => {
@@ -1345,6 +1353,33 @@ describe("Spreadsheet DOM interactions", () => {
     await user.click(finderZoomIn);
     expect(within(container).getByRole("button", { name: "Reset zoom to 100%" }).textContent)
       .toBe("120%");
+  });
+
+  it("shares specialized toolbar command identities with the command finder", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+
+    act(() => {
+      setCellInput(0, 0, "Formatted");
+      formatSelectedCells({ bold: true, bgColor: "#ff00ff" });
+    });
+
+    await user.click(within(container).getByTestId("toolbar-clear-options"));
+    const toolbarCommand = within(container).getByRole("menuitem", { name: "Clear formatting" });
+    expect(toolbarCommand.getAttribute("data-command-id")).toBe("clear-formatting");
+    await user.keyboard("{Escape}");
+
+    fireEvent.keyDown(document, { key: "/", altKey: true });
+    const finder = within(document.body).getByRole("dialog", { name: "Command finder" });
+    await user.type(within(finder).getByTestId("command-finder-input"), "clear formatting");
+    const finderCommand = within(finder).getByRole("option", { name: /Clear formatting/ });
+    expect(finderCommand.getAttribute("data-command-id")).toBe("clear-formatting");
+    await user.click(finderCommand);
+
+    await waitFor(() => {
+      expect(getActiveSheet().cells["0,0"]?.input).toBe("Formatted");
+      expect(getActiveSheet().cells["0,0"]?.format).toBeUndefined();
+    });
   });
 
   it("opens the command finder with Alt+/ and runs a searched command", async () => {
@@ -5229,6 +5264,10 @@ describe("Spreadsheet DOM interactions", () => {
     expect(within(menu).getByRole("menuitem", { name: "Clear all" })).toBeTruthy();
     expect(within(menu).getByRole("menuitem", { name: "Insert rows above" })).toBeTruthy();
     expect(within(menu).getByRole("menuitem", { name: "Insert columns left" })).toBeTruthy();
+    expect(
+      within(menu).getByRole("menuitem", { name: "Insert rows above" })
+        .getAttribute("data-command-id"),
+    ).toBe("insert-rows-above");
     expect(within(menu).getByTestId("grid-context-menu-copy").querySelector("svg[aria-hidden='true']")).toBeTruthy();
     expect(within(menu).getByTestId("grid-context-menu-clear-content").querySelector("svg[aria-hidden='true']")).toBeTruthy();
     expect(within(menu).getByTestId("grid-context-menu-clear-formatting").querySelector("svg[aria-hidden='true']")).toBeTruthy();
@@ -8761,7 +8800,9 @@ describe("Spreadsheet DOM interactions", () => {
     });
 
     await user.click(within(container).getByRole("button", { name: "Merge options" }));
-    await user.click(within(container).getByRole("menuitem", { name: "Merge horizontally" }));
+    const mergeHorizontally = within(container).getByRole("menuitem", { name: "Merge horizontally" });
+    expect(mergeHorizontally.getAttribute("data-command-id")).toBe("merge-horizontal");
+    await user.click(mergeHorizontally);
 
     await waitFor(() => {
       expect(getActiveSheet().merges).toEqual({

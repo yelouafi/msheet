@@ -730,6 +730,36 @@ test("dispatches the shared command registry from application menus and finder",
       `document.querySelector('[role="dialog"]')?.getAttribute('aria-label') ?? ''`,
       "Create Table",
     );
+    await pressKey(view, "Escape");
+
+    await view.click('[role="menuitem"][aria-controls="app-menu-insert"]');
+    await waitForExpression(
+      view,
+      `String(document.querySelector('[data-menu-category="insert"] [data-command-id="insert-rows-above"]') instanceof HTMLButtonElement)`,
+      "true",
+    );
+    await pressKey(view, "Escape");
+
+    await rightClickCell(view, 0, 0);
+    await waitForExpression(
+      view,
+      `String(document.querySelector('[data-testid="grid-context-menu"] [data-command-id="insert-rows-above"]') instanceof HTMLButtonElement)`,
+      "true",
+    );
+    await pressKey(view, "Escape");
+
+    await clickButtonByLabel(view, "Search commands (Alt+/)");
+    await waitForExpression(
+      view,
+      `document.activeElement?.getAttribute('data-testid') ?? ''`,
+      "command-finder-input",
+    );
+    await view.type("insert rows above");
+    await waitForExpression(
+      view,
+      `String(document.querySelector('[role="option"][data-command-id="insert-rows-above"]') instanceof HTMLButtonElement)`,
+      "true",
+    );
   } catch (error) {
     const screenshotPath = await captureFailure(view, "webview-application-menu-failure");
     throw new Error(

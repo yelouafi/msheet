@@ -13,6 +13,7 @@ import type {
   ToolbarTableModel,
 } from "./use-toolbar-actions-model";
 import type { ToolbarFormattingModel } from "./use-toolbar-formatting-model";
+import { getSpreadsheetSemanticCommandId } from "./spreadsheet-command-ids";
 
 const FREEZE_LABEL_KEYS: Record<ToolbarFreezePaneModel["options"][number]["id"], UiMessageKey> = {
   "freeze-first-column": "toolbar.freezeFirstColumn",
@@ -111,6 +112,7 @@ export function ToolbarCompactActionsSection({
           >
             <button
               type="button"
+              data-command-id={getSpreadsheetSemanticCommandId(merge.primary.command)}
               role="menuitem"
               className={menuItemClass}
               disabled={!merge.primary.enabled}
@@ -135,6 +137,7 @@ export function ToolbarCompactActionsSection({
             </button>
             <button
               type="button"
+              data-command-id={getSpreadsheetSemanticCommandId(filter.primary.command)}
               role="menuitem"
               className={menuItemClass}
               disabled={!filter.primary.enabled}
@@ -145,6 +148,9 @@ export function ToolbarCompactActionsSection({
             <div className="my-1 border-t border-gray-100" />
             <button
               type="button"
+              data-command-id={strikethrough
+                ? getSpreadsheetSemanticCommandId(strikethrough.command)
+                : undefined}
               role="menuitemcheckbox"
               aria-checked={strikethrough?.active ?? false}
               className={menuItemClass}
@@ -174,6 +180,7 @@ export function ToolbarCompactActionsSection({
                   <button
                     key={labelKey}
                     type="button"
+                    data-command-id={getSpreadsheetSemanticCommandId(option.command)}
                     role="menuitemradio"
                     aria-checked={option.active}
                     className={menuItemClass}
@@ -194,6 +201,7 @@ export function ToolbarCompactActionsSection({
                   <button
                     key={option.wrapStyle}
                     type="button"
+                    data-command-id={getSpreadsheetSemanticCommandId(option.command)}
                     role="menuitemradio"
                     aria-checked={option.active}
                     className={menuItemClass}
@@ -215,6 +223,7 @@ export function ToolbarCompactActionsSection({
                   <button
                     key={option.id}
                     type="button"
+                    data-command-id={getSpreadsheetSemanticCommandId(option.command)}
                     role="menuitem"
                     className={menuItemClass}
                     disabled={!option.enabled}
@@ -234,6 +243,7 @@ export function ToolbarCompactActionsSection({
                   <button
                     key={option.id}
                     type="button"
+                    data-command-id={getSpreadsheetSemanticCommandId(option.command)}
                     role="menuitem"
                     className={menuItemClass}
                     disabled={!option.enabled}
@@ -245,16 +255,16 @@ export function ToolbarCompactActionsSection({
               </div>
             </details>
             <div className="my-1 border-t border-gray-100" />
-            <button type="button" role="menuitem" className={menuItemClass} disabled={viewModel.isEditing} onClick={() => run(onInsertChart)}>
+            <button type="button" role="menuitem" data-command-id="insert-chart" className={menuItemClass} disabled={viewModel.isEditing} onClick={() => run(onInsertChart)}>
               {t("toolbar.insertChart")}
             </button>
-            <button type="button" role="menuitem" className={menuItemClass} disabled={viewModel.isEditing} onClick={() => run(onInsertPivotTable)}>
+            <button type="button" role="menuitem" data-command-id="insert-pivot-table" className={menuItemClass} disabled={viewModel.isEditing} onClick={() => run(onInsertPivotTable)}>
               {t("toolbar.insertPivotTable")}
             </button>
-            <button type="button" role="menuitem" className={menuItemClass} disabled={viewModel.isEditing} onClick={() => run(onFind)}>
+            <button type="button" role="menuitem" data-command-id="find" className={menuItemClass} disabled={viewModel.isEditing} onClick={() => run(onFind)}>
               {t("toolbar.find")}
             </button>
-            <button type="button" role="menuitem" className={menuItemClass} onClick={() => {
+            <button type="button" role="menuitem" data-command-id="settings" className={menuItemClass} onClick={() => {
               setOpen(false);
               onOpenSettings();
             }}>

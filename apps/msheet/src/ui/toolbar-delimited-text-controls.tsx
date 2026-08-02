@@ -11,7 +11,10 @@ import {
 } from "./icons";
 import { useDismissibleMenu } from "./toolbar-primitives";
 import { useUiStrings } from "./ui-i18n";
-import type { DelimitedTextFileCommands } from "./use-delimited-text-file-commands";
+import {
+  getSpreadsheetCommand,
+  type SpreadsheetCommandRegistryItem,
+} from "./use-spreadsheet-command-registry";
 import {
   getMenuItemClass,
   handleMenuKeyboardNavigation,
@@ -20,13 +23,15 @@ import {
 } from "./menu-primitives";
 
 interface DelimitedTextToolbarControlsProps {
-  commands: DelimitedTextFileCommands;
+  commands: readonly SpreadsheetCommandRegistryItem[];
   disabled: boolean;
+  importError: string | null;
 }
 
 export function DelimitedTextToolbarControls({
   commands,
   disabled,
+  importError,
 }: DelimitedTextToolbarControlsProps) {
   const { t } = useUiStrings();
   const rootRef = useRef<HTMLDivElement | null>(null);
@@ -41,15 +46,10 @@ export function DelimitedTextToolbarControls({
     }
   }, [disabled]);
 
-  const openFilePicker = () => {
-    if (disabled) return;
-    commands.openFilePicker();
-    setOpen(false);
-  };
-
-  const exportFile = (kind: "csv" | "tsv") => {
-    if (disabled) return;
-    commands.exportFile(kind);
+  const runCommand = (id: string) => {
+    const command = getSpreadsheetCommand(commands, id);
+    if (disabled || !command?.enabled) return;
+    command.run();
     setOpen(false);
   };
 
@@ -92,9 +92,10 @@ export function DelimitedTextToolbarControls({
             type="button"
             role="menuitem"
             aria-label={t("toolbar.importDelimitedText")}
+            data-command-id="file-import-delimited"
             data-testid="delimited-text-import"
             className={getMenuItemClass()}
-            onClick={openFilePicker}
+            onClick={() => runCommand("file-import-delimited")}
           >
             <span className="flex h-5 w-5 shrink-0 items-center justify-center text-gray-500">
               <DelimitedTextImportIcon />
@@ -106,9 +107,10 @@ export function DelimitedTextToolbarControls({
             type="button"
             role="menuitem"
             aria-label={t("toolbar.exportCsv")}
+            data-command-id="file-export-csv"
             data-testid="delimited-text-export-csv"
             className={getMenuItemClass()}
-            onClick={() => exportFile("csv")}
+            onClick={() => runCommand("file-export-csv")}
           >
             <span className="flex h-5 w-5 shrink-0 items-center justify-center text-gray-500">
               <DelimitedTextExportIcon />
@@ -119,9 +121,10 @@ export function DelimitedTextToolbarControls({
             type="button"
             role="menuitem"
             aria-label={t("toolbar.exportTsv")}
+            data-command-id="file-export-tsv"
             data-testid="delimited-text-export-tsv"
             className={getMenuItemClass()}
-            onClick={() => exportFile("tsv")}
+            onClick={() => runCommand("file-export-tsv")}
           >
             <span className="flex h-5 w-5 shrink-0 items-center justify-center text-gray-500">
               <DelimitedTextExportIcon />
@@ -130,14 +133,14 @@ export function DelimitedTextToolbarControls({
           </button>
         </div>
       ) : null}
-      {commands.importError ? (
+      {importError ? (
         <span
           role="alert"
           className="ml-1 max-w-[150px] truncate text-[11px] text-red-600"
           data-testid="delimited-text-import-error"
-          title={commands.importError}
+          title={importError}
         >
-          {commands.importError}
+          {importError}
         </span>
       ) : null}
     </div>

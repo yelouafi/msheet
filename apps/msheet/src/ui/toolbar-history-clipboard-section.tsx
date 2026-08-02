@@ -4,83 +4,49 @@ import {
   RedoIcon,
   UndoIcon,
 } from "./icons";
-import {
-  readTextFromBrowserClipboard,
-  writeTextToBrowserClipboard,
-} from "./clipboard-commands";
 import { PasteSpecialPicker } from "./toolbar-paste-special-picker";
 import {
   Separator,
   ToolButton,
 } from "./toolbar-primitives";
 import { useUiStrings } from "./ui-i18n";
-import type { ToolbarHistoryClipboardModel } from "./use-toolbar-history-clipboard-model";
-import { useGridFocusReturn } from "./use-grid-focus-return";
-import { publishUiFeedback } from "../ui-feedback";
+import type { ToolbarHistoryClipboardViewModel } from "./use-toolbar-history-clipboard-model";
+import {
+  getSpreadsheetCommand,
+  type SpreadsheetCommandRegistryItem,
+} from "./use-spreadsheet-command-registry";
 
 interface ToolbarHistoryClipboardSectionProps {
+  commands: readonly SpreadsheetCommandRegistryItem[];
   compact?: boolean;
-  model: ToolbarHistoryClipboardModel;
+  viewModel: ToolbarHistoryClipboardViewModel;
 }
 
 export function ToolbarHistoryClipboardSection({
+  commands,
   compact = false,
-  model,
+  viewModel,
 }: ToolbarHistoryClipboardSectionProps) {
   const { t } = useUiStrings();
-  const returnFocusToGrid = useGridFocusReturn();
-  const {
-    commands,
-    viewModel,
-  } = model;
   const {
     hasClipboard,
     isEditing,
   } = viewModel;
-  const dispatchAndReturnFocus = (command: Parameters<typeof commands.dispatchCommand>[0]) => {
-    const result = commands.dispatchCommand(command);
-    if (result.handled) returnFocusToGrid();
-    return result;
-  };
-  const copy = () => {
-    const result = dispatchAndReturnFocus(commands.copyCommand);
-    if (result.clipboardText !== undefined) {
-      writeTextToBrowserClipboard(result.clipboardText);
-      publishUiFeedback({ code: "copied" });
-    }
-  };
-  const cut = () => {
-    const result = dispatchAndReturnFocus(commands.cutCommand);
-    if (result.clipboardText !== undefined) {
-      writeTextToBrowserClipboard(result.clipboardText);
-      publishUiFeedback({ code: "cut" });
-    }
-  };
-  const paste = () => {
-    const result = commands.dispatchCommand(commands.pasteCommand);
-    if (result.handled) {
-      publishUiFeedback({ code: "pasted" });
-      returnFocusToGrid();
-      return;
-    }
-    readTextFromBrowserClipboard((text) => {
-      const pasted = commands.dispatchCommand(commands.createPasteTextCommand(text));
-      if (pasted.handled) publishUiFeedback({ code: "pasted" });
-    });
-    returnFocusToGrid();
-  };
+  const run = (id: string) => getSpreadsheetCommand(commands, id)?.run();
 
   return (
     <>
       <ToolButton
         title={`${t("toolbar.undo")} (Ctrl+Z)`}
-        onClick={() => dispatchAndReturnFocus(commands.undoCommand)}
+        commandId="undo"
+        onClick={() => run("undo")}
       >
         <UndoIcon />
       </ToolButton>
       <ToolButton
         title={`${t("toolbar.redo")} (Ctrl+Shift+Z)`}
-        onClick={() => dispatchAndReturnFocus(commands.redoCommand)}
+        commandId="redo"
+        onClick={() => run("redo")}
       >
         <RedoIcon />
       </ToolButton>
@@ -88,10 +54,10 @@ export function ToolbarHistoryClipboardSection({
 
       {!compact ? (
         <>
-          <ToolButton title={t("toolbar.copy")} onClick={copy} disabled={isEditing}>
+          <ToolButton title={t("toolbar.copy")} commandId="copy" onClick={() => run("copy")} disabled={isEditing}>
             <CopyIcon />
           </ToolButton>
-          <ToolButton title={t("toolbar.cut")} onClick={cut} disabled={isEditing}>
+          <ToolButton title={t("toolbar.cut")} commandId="cut" onClick={() => run("cut")} disabled={isEditing}>
             <CutIcon />
           </ToolButton>
         </>
@@ -99,11 +65,8 @@ export function ToolbarHistoryClipboardSection({
       <PasteSpecialPicker
         disabled={isEditing}
         canPasteSpecial={hasClipboard}
-        onPaste={paste}
-        onPasteSpecial={(mode) => {
-          const result = dispatchAndReturnFocus(commands.createPasteSpecialCommand(mode));
-          if (result.handled) publishUiFeedback({ code: "pasted" });
-        }}
+        onPaste={() => run("paste")}
+        onPasteSpecial={(mode) => run(`paste-special-${mode}`)}
       />
       <Separator />
     </>

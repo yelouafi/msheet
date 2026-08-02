@@ -164,9 +164,9 @@ export function Spreadsheet() {
         data-testid="delimited-text-file-input"
       />
       <Toolbar
-        commands={commands}
         conditionalFormatPanelOpen={conditionalFormatPanelOpen}
-        delimitedText={delimitedText}
+        delimitedTextImportError={delimitedText.importError}
+        registry={commandRegistry}
       />
       <FormulaBar />
       <div className="flex min-h-0 flex-1">

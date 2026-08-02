@@ -39,6 +39,7 @@ import type {
   GridContextMenuPivotSelectionItem,
   GridContextMenuTableStructuralItem,
 } from "./grid-context-menu-types";
+import { getSpreadsheetSemanticCommandId } from "./spreadsheet-command-ids";
 
 function runContextMenuCommand(
   dispatchCommand: GridContextMenuCommandDispatcher,
@@ -90,6 +91,7 @@ function GridContextMenuCommandButton({
 }) {
   return (
     <GridContextMenuButton
+      commandId={getSpreadsheetSemanticCommandId(item.command)}
       disabled={!item.enabled}
       icon={icon}
       testId={testId}

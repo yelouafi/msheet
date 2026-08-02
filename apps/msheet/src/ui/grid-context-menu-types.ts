@@ -36,6 +36,6 @@ export type GridContextMenuCommandDispatcher = (command: GridContextMenuCommand)
 export type GridContextMenuRuntimePayload =
   GridContextMenuViewModel<GridContextMenuKind, GridContextMenuModel>;
 
-export interface GridContextMenuActions {
+export interface GridContextMenuCommandRegistry {
   dispatchCommand: GridContextMenuCommandDispatcher;
 }

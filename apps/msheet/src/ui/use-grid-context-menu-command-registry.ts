@@ -7,7 +7,7 @@ import {
   writeTextToBrowserClipboard,
 } from "./clipboard-commands";
 import type {
-  GridContextMenuActions,
+  GridContextMenuCommandRegistry,
   GridContextMenuCommand,
   GridContextMenuModel,
 } from "./grid-context-menu-types";
@@ -72,9 +72,9 @@ function dispatchGridContextMenuCommand(
   }
 }
 
-export function useGridContextMenuActions(
+export function useGridContextMenuCommandRegistry(
   model: GridContextMenuModel | null,
-): GridContextMenuActions {
+): GridContextMenuCommandRegistry {
   return useMemo(
     () => ({
       dispatchCommand: (command) => dispatchGridContextMenuCommand(

@@ -75,6 +75,7 @@ export function PasteSpecialPicker({
     <div ref={rootRef} className="relative flex rounded-md border border-gray-300 bg-white">
       <button
         type="button"
+        data-command-id="paste"
         className={`px-2 py-1 h-[26px] min-w-[32px] flex items-center justify-center ${
           disabled
             ? "text-gray-400 cursor-not-allowed"
@@ -119,6 +120,7 @@ export function PasteSpecialPicker({
             <button
               key={option.value}
               type="button"
+              data-command-id={`paste-special-${option.value}`}
               role="menuitem"
               aria-label={getPasteSpecialLabel(option.value)}
               className={getMenuItemClass()}

@@ -43,6 +43,7 @@ export function ToolbarTablePicker({
     >
       <button
         type="button"
+        data-command-id="create-table"
         className={`flex h-[26px] min-w-[32px] items-center justify-center px-2 py-1 text-[13px] ${
           disabled
             ? "cursor-not-allowed text-gray-400"

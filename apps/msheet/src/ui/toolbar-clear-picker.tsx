@@ -13,6 +13,7 @@ import {
 import { useUiStrings, type UiMessageKey } from "./ui-i18n";
 import { useDismissibleMenu } from "./toolbar-primitives";
 import type { ToolbarClearModel } from "./use-toolbar-actions-model";
+import { getSpreadsheetSemanticCommandId } from "./spreadsheet-command-ids";
 
 const CLEAR_OPTION_LABEL_KEYS: Record<ToolbarClearModel["options"][number]["id"], UiMessageKey> = {
   all: "toolbar.clearAll",
@@ -63,6 +64,7 @@ export function ClearPicker({
     <div ref={rootRef} className="relative flex rounded-md border border-gray-300 bg-white">
       <button
         type="button"
+        data-command-id={getSpreadsheetSemanticCommandId(clear.primary.command)}
         data-testid={CLEAR_OPTION_PRIMARY_TEST_IDS[clear.primary.id]}
         className={`flex h-[26px] min-w-[32px] items-center justify-center px-2 py-1 ${
           clear.primary.enabled
@@ -110,6 +112,7 @@ export function ClearPicker({
               <button
                 key={option.id}
                 type="button"
+                data-command-id={getSpreadsheetSemanticCommandId(option.command)}
                 data-testid={CLEAR_OPTION_TEST_IDS[option.id]}
                 role="menuitem"
                 aria-label={label}

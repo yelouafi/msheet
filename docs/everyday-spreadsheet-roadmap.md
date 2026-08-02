@@ -209,7 +209,7 @@ flowchart TD
 
 ## Milestone 0: Command Shell and Status Bar
 
-Status: In progress
+Status: Complete
 
 ### Progress
 
@@ -222,8 +222,9 @@ Status: In progress
 - [x] A desktop File/Edit/View/Insert/Format/Data shell, the command finder,
   global shell shortcuts, toolbar host commands, and CSV/TSV effects consume
   one bound command registry backed by session command descriptors.
-- [ ] Finish registry convergence for specialized toolbar submenus and grid
-  context-menu structural commands.
+- [x] Specialized toolbar submenus dispatch through the root registry, while
+  grid context-menu structural descriptors share canonical command identities
+  with the desktop menus and command finder.
 
 Make existing capability discoverable and finish the quick-calculation surface
 before introducing larger document features.

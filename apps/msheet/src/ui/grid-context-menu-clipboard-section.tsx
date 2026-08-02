@@ -32,6 +32,7 @@ import {
 } from "./grid-context-menu-layout";
 import { useGridContextMenuSubmenuPosition } from "./use-grid-context-menu-submenu-position";
 import { useUiStrings } from "./ui-i18n";
+import { getSpreadsheetSemanticCommandId } from "./spreadsheet-command-ids";
 
 function runContextMenuCommand(
   dispatchCommand: GridContextMenuCommandDispatcher,
@@ -119,6 +120,7 @@ export function GridContextMenuClipboardSection({
     <>
       {cutItem ? (
         <GridContextMenuButton
+          commandId={getSpreadsheetSemanticCommandId(cutItem.command)}
           disabled={!cutItem.enabled}
           icon={<CutIcon />}
           testId="grid-context-menu-cut"
@@ -132,6 +134,7 @@ export function GridContextMenuClipboardSection({
       ) : null}
       {copyItem ? (
         <GridContextMenuButton
+          commandId={getSpreadsheetSemanticCommandId(copyItem.command)}
           disabled={!copyItem.enabled}
           icon={<CopyIcon />}
           testId="grid-context-menu-copy"
@@ -145,6 +148,7 @@ export function GridContextMenuClipboardSection({
       ) : null}
       {pasteItem ? (
         <GridContextMenuButton
+          commandId={getSpreadsheetSemanticCommandId(pasteItem.command)}
           disabled={!pasteItem.enabled}
           icon={<PasteIcon />}
           testId="grid-context-menu-paste"
@@ -158,6 +162,7 @@ export function GridContextMenuClipboardSection({
       ) : null}
       {insertClipboardItem ? (
         <GridContextMenuButton
+          commandId={getSpreadsheetSemanticCommandId(insertClipboardItem.command)}
           disabled={!insertClipboardItem.enabled}
           icon={<PasteIcon />}
           testId="grid-context-menu-insert-clipboard-cells"
@@ -237,6 +242,7 @@ export function GridContextMenuClipboardSection({
             {pasteSpecialItem.items.map((item) => (
               <GridContextMenuButton
                 key={item.mode}
+                commandId={getSpreadsheetSemanticCommandId(item.command)}
                 disabled={!item.enabled}
                 icon={getPasteSpecialIcon(item.mode)}
                 testId={`grid-context-menu-paste-special-${item.mode}`}

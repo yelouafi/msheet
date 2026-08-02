@@ -3,36 +3,32 @@ import { ToolbarAlignmentSection } from "./toolbar-alignment-section";
 import { ToolbarHistoryClipboardSection } from "./toolbar-history-clipboard-section";
 import { ToolbarNumberFontSection } from "./toolbar-number-font-section";
 import { ToolbarTextStyleSection } from "./toolbar-text-style-section";
-import { useToolbarActionsModel } from "./use-toolbar-actions-model";
-import { useToolbarFormattingModel } from "./use-toolbar-formatting-model";
-import { useToolbarHistoryClipboardModel } from "./use-toolbar-history-clipboard-model";
 import { ToolbarCompactActionsSection } from "./toolbar-compact-actions-section";
 import { useEffect, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { SearchIcon } from "./icons";
 import { ToolButton } from "./toolbar-primitives";
 import { useUiStrings } from "./ui-i18n";
-import type { DelimitedTextFileCommands } from "./use-delimited-text-file-commands";
 import {
   getSpreadsheetCommand,
-  type SpreadsheetCommandRegistryItem,
+  type SpreadsheetCommandRegistry,
 } from "./use-spreadsheet-command-registry";
 
 interface ToolbarProps {
-  commands: readonly SpreadsheetCommandRegistryItem[];
   conditionalFormatPanelOpen: boolean;
-  delimitedText: DelimitedTextFileCommands;
+  delimitedTextImportError: string | null;
+  registry: SpreadsheetCommandRegistry;
 }
 
 export function Toolbar({
-  commands,
   conditionalFormatPanelOpen,
-  delimitedText,
+  delimitedTextImportError,
+  registry,
 }: ToolbarProps) {
   const { t } = useUiStrings();
-  const historyClipboard = useToolbarHistoryClipboardModel();
-  const { isEditing } = historyClipboard.viewModel;
-  const actions = useToolbarActionsModel();
-  const formatting = useToolbarFormattingModel();
+  const { commands, toolbar } = registry;
+  const { isEditing } = toolbar.historyClipboard;
+  const actions = toolbar.actions;
+  const formatting = toolbar.formatting;
   const [compact, setCompact] = useState(false);
   const runCommand = (id: string) => getSpreadsheetCommand(commands, id)?.run();
 
@@ -73,7 +69,11 @@ export function Toolbar({
         onKeyDown={handleToolbarKeyDown}
       >
         <div className="flex items-center" role="group" aria-label={t("toolbar.group.historyClipboard")}>
-          <ToolbarHistoryClipboardSection compact={compact} model={historyClipboard} />
+          <ToolbarHistoryClipboardSection
+            commands={commands}
+            compact={compact}
+            viewModel={toolbar.historyClipboard}
+          />
         </div>
         <div className="flex items-center" role="group" aria-label={t("toolbar.group.numberFont")}>
           <ToolbarNumberFontSection compact={compact} formatting={formatting} />
@@ -108,7 +108,8 @@ export function Toolbar({
           ) : (
             <ToolbarActionsSection
               model={actions}
-              delimitedText={delimitedText}
+              commands={commands}
+              delimitedTextImportError={delimitedTextImportError}
               onCreateTable={() => runCommand("create-table")}
               onFind={() => runCommand("find")}
               onInsertChart={() => runCommand("insert-chart")}

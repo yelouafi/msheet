@@ -1,0 +1,61 @@
+import type {
+  GridContextMenuCommand,
+  SpreadsheetToolbarCommand,
+} from "./spreadsheet-ui-session";
+
+export type SpreadsheetSemanticCommand =
+  | GridContextMenuCommand
+  | SpreadsheetToolbarCommand;
+
+function toKebabCase(value: string): string {
+  return value.replace(/([a-z0-9])([A-Z])/g, "$1-$2").toLowerCase();
+}
+
+/**
+ * Stable identity for semantic commands shared by menus, toolbar controls,
+ * shortcuts, the command finder, and context menus.
+ */
+export function getSpreadsheetSemanticCommandId(
+  command: SpreadsheetSemanticCommand,
+): string {
+  switch (command.kind) {
+    case "clearRangeFilters":
+    case "clearFilter":
+      return "clear-filter";
+    case "createRangeFilterFromSelection":
+    case "createFilter":
+      return "create-filter";
+    case "mergeSelection":
+      return `merge-${command.mode}`;
+    case "splitSelection":
+      return "split-cells";
+    case "pasteSpecial":
+      return `paste-special-${command.mode}`;
+    case "freezePanesAtActiveCell":
+      return "view-freeze-panes";
+    case "freezeTopRow":
+      return "view-freeze-top-row";
+    case "freezeFirstColumn":
+      return "view-freeze-first-column";
+    case "unfreezePanes":
+      return "view-unfreeze";
+    case "setHorizontalAlign":
+      return `align-${command.align}`;
+    case "setVerticalAlign":
+      return `align-${command.verticalAlign}`;
+    case "setWrapStyle":
+      return `wrap-${command.wrapStyle}`;
+    case "toggleTextStyle":
+      return `format-${command.style}`;
+    case "applyBorderPreset":
+      return `border-${command.preset}`;
+    case "stepDisplayFormatDecimalPlaces":
+      return command.delta > 0 ? "increase-decimal-places" : "decrease-decimal-places";
+    case "setTableStyleOption":
+      return `table-style-${toKebabCase(command.option)}`;
+    case "selectPivotTableRegion":
+      return `select-pivot-${command.target}`;
+    default:
+      return toKebabCase(command.kind);
+  }
+}

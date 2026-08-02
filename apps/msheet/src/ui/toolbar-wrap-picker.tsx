@@ -15,6 +15,7 @@ import type {
 } from "./spreadsheet-ui-session";
 import { useDismissibleMenu } from "./toolbar-primitives";
 import { useUiStrings } from "./ui-i18n";
+import { getSpreadsheetSemanticCommandId } from "./spreadsheet-command-ids";
 
 interface WrapPickerProps {
   options: readonly SpreadsheetToolbarWrapStyleOption[];
@@ -65,6 +66,7 @@ export function WrapPicker({
               <button
                 key={option.wrapStyle}
                 type="button"
+                data-command-id={getSpreadsheetSemanticCommandId(option.command)}
                 role="menuitemradio"
                 aria-checked={option.active}
                 disabled={!option.enabled}

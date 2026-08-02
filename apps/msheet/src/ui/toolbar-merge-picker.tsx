@@ -8,6 +8,7 @@ import { ChevronDownIcon } from "./icons";
 import { useUiStrings, type UiMessageKey } from "./ui-i18n";
 import { useDismissibleMenu } from "./toolbar-primitives";
 import type { ToolbarMergeModel } from "./use-toolbar-actions-model";
+import { getSpreadsheetSemanticCommandId } from "./spreadsheet-command-ids";
 
 function MergeSplitIcon() {
   return (
@@ -77,6 +78,7 @@ export function MergePicker({
     <div ref={rootRef} className="relative flex rounded-md border border-gray-300 bg-white">
       <button
         type="button"
+        data-command-id={getSpreadsheetSemanticCommandId(merge.primary.command)}
         className={`px-2 py-1 text-[13px] min-w-[28px] h-[26px] flex items-center justify-center ${
           !merge.primary.enabled
             ? "text-gray-400 cursor-not-allowed"
@@ -126,6 +128,7 @@ export function MergePicker({
               <button
                 key={option.mode}
                 type="button"
+                data-command-id={getSpreadsheetSemanticCommandId(option.command)}
                 role="menuitem"
                 aria-label={label}
                 className={`flex w-full items-center rounded px-2 py-1.5 text-left text-[12px] ${

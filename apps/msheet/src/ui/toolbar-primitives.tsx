@@ -21,6 +21,7 @@ export function ToolButton({
   active,
   disabled,
   className,
+  commandId,
 }: {
   children: ReactNode;
   onClick: () => void;
@@ -28,10 +29,12 @@ export function ToolButton({
   active?: boolean;
   disabled?: boolean;
   className?: string;
+  commandId?: string;
 }) {
   return (
     <button
       type="button"
+      data-command-id={commandId}
       className={`flex h-[26px] min-w-[28px] items-center justify-center rounded px-2 py-1 text-[13px] ${
         disabled
           ? "text-gray-400 cursor-not-allowed"

@@ -15,7 +15,7 @@ import {
   ToolButton,
 } from "./toolbar-primitives";
 import { useUiStrings } from "./ui-i18n";
-import type { DelimitedTextFileCommands } from "./use-delimited-text-file-commands";
+import type { SpreadsheetCommandRegistryItem } from "./use-spreadsheet-command-registry";
 import type {
   ToolbarActionsModel,
   ToolbarClearModel,
@@ -26,7 +26,8 @@ import type {
 } from "./use-toolbar-actions-model";
 
 interface ToolbarActionsSectionProps {
-  delimitedText: DelimitedTextFileCommands;
+  commands: readonly SpreadsheetCommandRegistryItem[];
+  delimitedTextImportError: string | null;
   model: ToolbarActionsModel;
   onCreateTable: () => void;
   onFind: () => void;
@@ -36,7 +37,8 @@ interface ToolbarActionsSectionProps {
 }
 
 export function ToolbarActionsSection({
-  delimitedText,
+  commands,
+  delimitedTextImportError,
   model,
   onCreateTable,
   onFind,
@@ -93,22 +95,27 @@ export function ToolbarActionsSection({
         clear={clear}
       />
       <Separator />
-      <DelimitedTextToolbarControls commands={delimitedText} disabled={isEditing} />
+      <DelimitedTextToolbarControls
+        commands={commands}
+        disabled={isEditing}
+        importError={delimitedTextImportError}
+      />
       <Separator />
-      <ToolButton title={t("toolbar.insertChart")} onClick={onInsertChart} disabled={isEditing}>
+      <ToolButton title={t("toolbar.insertChart")} commandId="insert-chart" onClick={onInsertChart} disabled={isEditing}>
         <ChartIcon />
       </ToolButton>
       <ToolButton
         title={t("toolbar.insertPivotTable")}
+        commandId="insert-pivot-table"
         onClick={onInsertPivotTable}
         disabled={isEditing}
       >
         <PivotTableIcon />
       </ToolButton>
-      <ToolButton title={t("toolbar.find")} onClick={onFind} disabled={isEditing}>
+      <ToolButton title={t("toolbar.find")} commandId="find" onClick={onFind} disabled={isEditing}>
         <SearchIcon />
       </ToolButton>
-      <ToolButton title={t("toolbar.settings")} onClick={onOpenSettings}>
+      <ToolButton title={t("toolbar.settings")} commandId="settings" onClick={onOpenSettings}>
         <GearIcon />
       </ToolButton>
     </>

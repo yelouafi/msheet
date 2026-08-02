@@ -6,6 +6,7 @@ import {
 } from "./toolbar-primitives";
 import { useUiStrings, type UiMessageKey } from "./ui-i18n";
 import type { ToolbarFreezePaneModel } from "./use-toolbar-actions-model";
+import { getSpreadsheetSemanticCommandId } from "./spreadsheet-command-ids";
 
 interface FreezePanePickerProps {
   freeze: ToolbarFreezePaneModel;
@@ -60,6 +61,7 @@ export function FreezePanePicker({
               <button
                 key={option.id}
                 type="button"
+                data-command-id={getSpreadsheetSemanticCommandId(option.command)}
                 role="menuitemradio"
                 aria-checked={option.active}
                 disabled={!option.enabled}

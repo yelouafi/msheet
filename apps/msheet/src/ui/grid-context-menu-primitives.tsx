@@ -25,12 +25,14 @@ function MenuIcon({
 export function GridContextMenuButton({
   children,
   icon,
+  commandId,
   testId,
   disabled = false,
   onClick,
 }: {
   children: ReactNode;
   icon: ReactNode;
+  commandId?: string;
   testId: string;
   disabled?: boolean;
   onClick: () => void;
@@ -38,6 +40,7 @@ export function GridContextMenuButton({
   return (
     <button
       type="button"
+      data-command-id={commandId}
       data-testid={testId}
       role="menuitem"
       disabled={disabled}

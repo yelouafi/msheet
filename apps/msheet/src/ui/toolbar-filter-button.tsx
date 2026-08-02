@@ -4,6 +4,7 @@ import {
 } from "./icons";
 import { useUiStrings, type UiMessageKey } from "./ui-i18n";
 import type { ToolbarFilterModel } from "./use-toolbar-actions-model";
+import { getSpreadsheetSemanticCommandId } from "./spreadsheet-command-ids";
 
 interface FilterToolbarButtonProps {
   filter: ToolbarFilterModel;
@@ -23,6 +24,7 @@ export function FilterToolbarButton({ filter }: FilterToolbarButtonProps) {
   return (
     <button
       type="button"
+      data-command-id={getSpreadsheetSemanticCommandId(filter.primary.command)}
       data-testid="toolbar-filter-toggle"
       className={`flex h-[28px] min-w-[30px] items-center justify-center rounded-md px-2 text-[13px] transition-colors ${
         filter.primary.enabled

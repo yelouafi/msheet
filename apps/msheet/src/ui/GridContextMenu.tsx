@@ -3,7 +3,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import type {
-  GridContextMenuActions,
+  GridContextMenuCommandRegistry,
   GridContextMenuKind,
   GridContextMenuSection,
 } from "./grid-context-menu-types";
@@ -33,7 +33,7 @@ import {
   MENU_SURFACE_CLASS,
 } from "./menu-primitives";
 
-interface GridContextMenuProps extends GridContextMenuActions {
+interface GridContextMenuProps extends GridContextMenuCommandRegistry {
   kind: GridContextMenuKind;
   anchorPoint: GridContextMenuAnchorPoint;
   clipboardMode: "copy" | "cut" | null;

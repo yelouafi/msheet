@@ -15,6 +15,7 @@ import {
 } from "./toolbar-primitives";
 import { useUiStrings } from "./ui-i18n";
 import type { ToolbarFormattingModel } from "./use-toolbar-formatting-model";
+import { getSpreadsheetSemanticCommandId } from "./spreadsheet-command-ids";
 
 interface ToolbarTextStyleSectionProps {
   compact?: boolean;
@@ -58,6 +59,7 @@ export function ToolbarTextStyleSection({
     <>
       <ToolButton
         title={t("toolbar.bold")}
+        commandId={bold ? getSpreadsheetSemanticCommandId(bold.command) : undefined}
         active={bold?.active}
         disabled={!bold?.enabled}
         onClick={() => bold ? formattingModel.dispatchCommand(bold.command) : undefined}
@@ -66,6 +68,7 @@ export function ToolbarTextStyleSection({
       </ToolButton>
       <ToolButton
         title={t("toolbar.italic")}
+        commandId={italic ? getSpreadsheetSemanticCommandId(italic.command) : undefined}
         active={italic?.active}
         disabled={!italic?.enabled}
         onClick={() => italic ? formattingModel.dispatchCommand(italic.command) : undefined}
@@ -74,6 +77,7 @@ export function ToolbarTextStyleSection({
       </ToolButton>
       <ToolButton
         title={t("toolbar.underline")}
+        commandId={underline ? getSpreadsheetSemanticCommandId(underline.command) : undefined}
         active={underline?.active}
         disabled={!underline?.enabled}
         onClick={() => underline ? formattingModel.dispatchCommand(underline.command) : undefined}
@@ -83,6 +87,7 @@ export function ToolbarTextStyleSection({
       {!compact ? (
         <ToolButton
           title={t("toolbar.strikethrough")}
+          commandId={strikethrough ? getSpreadsheetSemanticCommandId(strikethrough.command) : undefined}
           active={strikethrough?.active}
           disabled={!strikethrough?.enabled}
           onClick={() => strikethrough ? formattingModel.dispatchCommand(strikethrough.command) : undefined}
@@ -125,6 +130,7 @@ export function ToolbarTextStyleSection({
       {!compact ? (
         <ToolButton
           title={t("toolbar.conditionalFormatting")}
+          commandId="conditional-formatting"
           onClick={onToggleConditionalFormatPanel}
           active={conditionalFormatPanelOpen}
           disabled={disabled}

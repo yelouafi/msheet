@@ -2,7 +2,7 @@ import { GridContextMenu } from "./GridContextMenu";
 import type {
   GridContextMenuRuntimePayload,
 } from "./grid-context-menu-types";
-import { useGridContextMenuActions } from "./use-grid-context-menu-actions";
+import { useGridContextMenuCommandRegistry } from "./use-grid-context-menu-command-registry";
 
 interface GridContextMenuLayerProps {
   contextMenu: GridContextMenuRuntimePayload | null;
@@ -13,7 +13,7 @@ export function GridContextMenuLayer({
   contextMenu,
   onClose,
 }: GridContextMenuLayerProps) {
-  const contextMenuActions = useGridContextMenuActions(
+  const commandRegistry = useGridContextMenuCommandRegistry(
     contextMenu?.model ?? null,
   );
 
@@ -31,7 +31,7 @@ export function GridContextMenuLayer({
       anchorPoint={anchorPoint}
       onClose={onClose}
       {...model}
-      {...contextMenuActions}
+      {...commandRegistry}
     />
   );
 }

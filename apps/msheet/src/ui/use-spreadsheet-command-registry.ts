@@ -1,16 +1,23 @@
 import { useMemo } from "react";
-import {
-  readTextFromBrowserClipboard,
-  writeTextToBrowserClipboard,
-} from "./clipboard-commands";
-import { useGridFocusReturn } from "./use-grid-focus-return";
-import { useToolbarActionsModel, type ToolbarSettingsModel } from "./use-toolbar-actions-model";
-import { useToolbarFormattingModel } from "./use-toolbar-formatting-model";
-import { useToolbarHistoryClipboardModel } from "./use-toolbar-history-clipboard-model";
 import { useUiStrings, type UiMessageKey } from "./ui-i18n";
 import { stepSpreadsheetZoom } from "./spreadsheet-zoom";
 import type { DelimitedTextFileCommands } from "./use-delimited-text-file-commands";
-import { publishUiFeedback } from "../ui-feedback";
+import {
+  getSpreadsheetSemanticCommandId,
+  type SpreadsheetSemanticCommand,
+} from "./spreadsheet-command-ids";
+import {
+  useSpreadsheetToolbarCommandRegistry,
+  type SpreadsheetToolbarCommandRegistry,
+} from "./use-spreadsheet-toolbar-command-registry";
+import type { SpreadsheetToolbarCommand } from "./spreadsheet-ui-session";
+import type {
+  GridContextMenuCommandItem,
+  GridContextMenuCommandItemKind,
+  GridContextMenuModel,
+} from "./grid-context-menu-types";
+import { getSpreadsheetSessionRuntimeBinding } from "../store/spreadsheet-session-runtime-binding";
+import { useGridFocusReturn } from "./use-grid-focus-return";
 
 export type SpreadsheetCommandCategory =
   | "data"
@@ -32,6 +39,7 @@ export interface SpreadsheetCommandRegistryItem {
   category: SpreadsheetCommandCategory;
   categoryLabel: string;
   checked?: boolean;
+  descriptor?: SpreadsheetSemanticCommand;
   enabled: boolean;
   globalShortcuts?: readonly SpreadsheetCommandShortcut[];
   id: string;
@@ -61,7 +69,8 @@ interface UseSpreadsheetCommandRegistryOptions {
 
 export interface SpreadsheetCommandRegistry {
   commands: readonly SpreadsheetCommandRegistryItem[];
-  settings: ToolbarSettingsModel;
+  settings: SpreadsheetToolbarCommandRegistry["settings"];
+  toolbar: SpreadsheetToolbarCommandRegistry;
 }
 
 const FREEZE_LABEL_KEYS = {
@@ -70,6 +79,19 @@ const FREEZE_LABEL_KEYS = {
   "freeze-top-row": "toolbar.freezeTopRow",
   unfreeze: "toolbar.unfreezePanes",
 } as const satisfies Record<string, UiMessageKey>;
+
+function findGridContextMenuCommand(
+  model: GridContextMenuModel,
+  kind: GridContextMenuCommandItemKind,
+): GridContextMenuCommandItem | null {
+  for (const section of model.sections) {
+    const item = section.items.find((candidate): candidate is GridContextMenuCommandItem => (
+      candidate.kind === kind && "command" in candidate
+    ));
+    if (item) return item;
+  }
+  return null;
+}
 
 function matchesModifier(actual: boolean, expected: boolean | undefined): boolean {
   return actual === (expected ?? false);
@@ -113,16 +135,14 @@ export function useSpreadsheetCommandRegistry({
 }: UseSpreadsheetCommandRegistryOptions): SpreadsheetCommandRegistry {
   const { t } = useUiStrings();
   const returnFocusToGrid = useGridFocusReturn();
-  const historyClipboard = useToolbarHistoryClipboardModel();
-  const formatting = useToolbarFormattingModel();
-  const toolbarActions = useToolbarActionsModel();
-  const settings: ToolbarSettingsModel = {
-    ...toolbarActions.viewModel.settings,
-    ...toolbarActions.actions.settings,
-  };
+  const toolbar = useSpreadsheetToolbarCommandRegistry();
+  const gridContextMenu = getSpreadsheetSessionRuntimeBinding().session.gridContextMenu.getModel("cell");
+  const historyClipboard = toolbar.historyClipboard;
+  const formatting = toolbar.formatting;
+  const toolbarActions = toolbar.actions;
+  const settings = toolbar.settings;
 
   const commands = useMemo<SpreadsheetCommandRegistryItem[]>(() => {
-    const history = historyClipboard.commands;
     const formattingModel = {
       ...formatting.viewModel.formatting,
       ...formatting.actions.formatting,
@@ -158,36 +178,27 @@ export function useSpreadsheetCommandRegistry({
       tools: t("commandFinder.category.tools"),
       view: t("menu.view"),
     };
-    const runHistory = (command: Parameters<typeof history.dispatchCommand>[0]) => {
-      const result = history.dispatchCommand(command);
-      if (result.handled) returnFocusToGrid();
-      return result;
+    const gridStructuralCommands = {
+      deleteColumns: findGridContextMenuCommand(gridContextMenu, "deleteColumns"),
+      deleteRows: findGridContextMenuCommand(gridContextMenu, "deleteRows"),
+      insertColumnsLeft: findGridContextMenuCommand(gridContextMenu, "insertColumnsLeft"),
+      insertColumnsRight: findGridContextMenuCommand(gridContextMenu, "insertColumnsRight"),
+      insertRowsAbove: findGridContextMenuCommand(gridContextMenu, "insertRowsAbove"),
+      insertRowsBelow: findGridContextMenuCommand(gridContextMenu, "insertRowsBelow"),
     };
-    const copy = () => {
-      const result = runHistory(history.copyCommand);
-      if (result.clipboardText !== undefined) {
-        writeTextToBrowserClipboard(result.clipboardText);
-        publishUiFeedback({ code: "copied" });
-      }
+    const runGridContextCommand = (item: GridContextMenuCommandItem | null) => {
+      if (!item?.enabled) return;
+      if (gridContextMenu.dispatchCommand(item.command)) returnFocusToGrid();
     };
-    const cut = () => {
-      const result = runHistory(history.cutCommand);
-      if (result.clipboardText !== undefined) {
-        writeTextToBrowserClipboard(result.clipboardText);
-        publishUiFeedback({ code: "cut" });
-      }
-    };
-    const paste = () => {
-      const result = history.dispatchCommand(history.pasteCommand);
-      if (!result.handled) {
-        readTextFromBrowserClipboard((text) => {
-          const pasted = history.dispatchCommand(history.createPasteTextCommand(text));
-          if (pasted.handled) publishUiFeedback({ code: "pasted" });
-        });
-      } else {
-        publishUiFeedback({ code: "pasted" });
-      }
-      returnFocusToGrid();
+    const historyCommands = {
+      copy: { kind: "copy" },
+      cut: { kind: "cut" },
+      paste: { kind: "paste" },
+      redo: { kind: "redo" },
+      undo: { kind: "undo" },
+    } as const;
+    const runToolbarCommand = (descriptor: SpreadsheetToolbarCommand) => {
+      toolbar.dispatchCommand(descriptor);
     };
     const styleCommand = (
       id: "bold" | "italic" | "strikethrough" | "underline",
@@ -195,15 +206,17 @@ export function useSpreadsheetCommandRegistry({
       shortcut?: string,
     ): SpreadsheetCommandRegistryItem => {
       const option = textStyles.get(id);
+      const descriptor = option?.command;
       return {
         category: "format",
         categoryLabel: categoryLabels.format,
         checked: option?.active ?? false,
         enabled: option?.enabled ?? false,
-        id: `format-${id}`,
+        ...(descriptor ? { descriptor } : {}),
+        id: descriptor ? getSpreadsheetSemanticCommandId(descriptor) : `format-${id}`,
         label: label.replace(/\s+\([^)]*\)$/, ""),
         menuGroup: 0,
-        run: () => option ? formattingModel.dispatchCommand(option.command) : undefined,
+        run: () => descriptor ? toolbar.dispatchCommand(descriptor) : undefined,
         shortcut,
       };
     };
@@ -212,15 +225,17 @@ export function useSpreadsheetCommandRegistry({
       label: string,
     ): SpreadsheetCommandRegistryItem => {
       const option = horizontalAligns.get(id);
+      const descriptor = option?.command;
       return {
         category: "format",
         categoryLabel: categoryLabels.format,
         checked: option?.active ?? false,
         enabled: option?.enabled ?? false,
-        id: `align-${id}`,
+        ...(descriptor ? { descriptor } : {}),
+        id: descriptor ? getSpreadsheetSemanticCommandId(descriptor) : `align-${id}`,
         label,
         menuGroup: 1,
-        run: () => option ? formattingModel.dispatchCommand(option.command) : undefined,
+        run: () => descriptor ? toolbar.dispatchCommand(descriptor) : undefined,
       };
     };
 
@@ -267,53 +282,79 @@ export function useSpreadsheetCommandRegistry({
       {
         category: "edit",
         categoryLabel: categoryLabels.edit,
+        descriptor: historyCommands.undo,
         enabled: true,
-        id: "undo",
+        id: getSpreadsheetSemanticCommandId(historyCommands.undo),
         label: t("toolbar.undo"),
         menuGroup: 0,
-        run: () => runHistory(history.undoCommand),
+        run: () => runToolbarCommand(historyCommands.undo),
         shortcut: "Ctrl+Z",
       },
       {
         category: "edit",
         categoryLabel: categoryLabels.edit,
+        descriptor: historyCommands.redo,
         enabled: true,
-        id: "redo",
+        id: getSpreadsheetSemanticCommandId(historyCommands.redo),
         label: t("toolbar.redo"),
         menuGroup: 0,
-        run: () => runHistory(history.redoCommand),
+        run: () => runToolbarCommand(historyCommands.redo),
         shortcut: "Ctrl+Shift+Z",
       },
       {
         category: "edit",
         categoryLabel: categoryLabels.edit,
-        enabled: !historyClipboard.viewModel.isEditing,
-        id: "cut",
+        descriptor: historyCommands.cut,
+        enabled: !historyClipboard.isEditing,
+        id: getSpreadsheetSemanticCommandId(historyCommands.cut),
         label: t("toolbar.cut"),
         menuGroup: 1,
-        run: cut,
+        run: () => runToolbarCommand(historyCommands.cut),
         shortcut: "Ctrl+X",
       },
       {
         category: "edit",
         categoryLabel: categoryLabels.edit,
-        enabled: !historyClipboard.viewModel.isEditing,
-        id: "copy",
+        descriptor: historyCommands.copy,
+        enabled: !historyClipboard.isEditing,
+        id: getSpreadsheetSemanticCommandId(historyCommands.copy),
         label: t("toolbar.copy"),
         menuGroup: 1,
-        run: copy,
+        run: () => runToolbarCommand(historyCommands.copy),
         shortcut: "Ctrl+C",
       },
       {
         category: "edit",
         categoryLabel: categoryLabels.edit,
-        enabled: !historyClipboard.viewModel.isEditing,
-        id: "paste",
+        descriptor: historyCommands.paste,
+        enabled: !historyClipboard.isEditing,
+        id: getSpreadsheetSemanticCommandId(historyCommands.paste),
         label: t("toolbar.paste"),
         menuGroup: 1,
-        run: paste,
+        run: () => runToolbarCommand(historyCommands.paste),
         shortcut: "Ctrl+V",
       },
+      ...(["values", "formats", "formula", "column-width"] as const).map((mode) => {
+        const descriptor = { kind: "pasteSpecial" as const, mode };
+        const label = mode === "values"
+          ? t("toolbar.pasteSpecial.values")
+          : mode === "formats"
+            ? t("toolbar.pasteSpecial.formats")
+            : mode === "formula"
+              ? t("toolbar.pasteSpecial.formulas")
+              : t("toolbar.pasteSpecial.columnWidths");
+        return {
+          category: "edit" as const,
+          categoryLabel: categoryLabels.edit,
+          descriptor,
+          enabled: historyClipboard.hasClipboard && !historyClipboard.isEditing,
+          id: getSpreadsheetSemanticCommandId(descriptor),
+          label,
+          menuGroup: 1,
+          menuVisible: false,
+          run: () => runToolbarCommand(descriptor),
+        };
+      }),
       {
         category: "edit",
         categoryLabel: categoryLabels.edit,
@@ -379,11 +420,12 @@ export function useSpreadsheetCommandRegistry({
       ...freeze.options.map((option) => ({
         category: "view" as const,
         categoryLabel: categoryLabels.view,
+        descriptor: option.command,
         enabled: option.enabled,
-        id: `view-${option.id}`,
+        id: getSpreadsheetSemanticCommandId(option.command),
         label: t(FREEZE_LABEL_KEYS[option.id]),
         menuGroup: 1,
-        run: () => freeze.dispatchCommand(option.command),
+        run: () => runToolbarCommand(option.command),
       })),
       {
         category: "insert",
@@ -414,6 +456,34 @@ export function useSpreadsheetCommandRegistry({
         menuGroup: 0,
         run: onInsertPivotTable,
       },
+      ...([
+        [gridStructuralCommands.insertRowsAbove, t("contextMenu.insertRowsAbove")],
+        [gridStructuralCommands.insertRowsBelow, t("contextMenu.insertRowsBelow")],
+        [gridStructuralCommands.insertColumnsLeft, t("contextMenu.insertColumnsLeft")],
+        [gridStructuralCommands.insertColumnsRight, t("contextMenu.insertColumnsRight")],
+      ] as const).flatMap(([item, label]) => item ? [{
+        category: "insert" as const,
+        categoryLabel: categoryLabels.insert,
+        descriptor: item.command,
+        enabled: item.enabled && !toolbarActions.viewModel.isEditing,
+        id: getSpreadsheetSemanticCommandId(item.command),
+        label,
+        menuGroup: 1,
+        run: () => runGridContextCommand(item),
+      }] : []),
+      ...([
+        [gridStructuralCommands.deleteRows, t("contextMenu.deleteRows")],
+        [gridStructuralCommands.deleteColumns, t("contextMenu.deleteColumns")],
+      ] as const).flatMap(([item, label]) => item ? [{
+        category: "edit" as const,
+        categoryLabel: categoryLabels.edit,
+        descriptor: item.command,
+        enabled: item.enabled && !toolbarActions.viewModel.isEditing,
+        id: getSpreadsheetSemanticCommandId(item.command),
+        label,
+        menuGroup: 3,
+        run: () => runGridContextCommand(item),
+      }] : []),
       styleCommand("bold", t("toolbar.bold"), "Ctrl+B"),
       styleCommand("italic", t("toolbar.italic"), "Ctrl+I"),
       styleCommand("underline", t("toolbar.underline"), "Ctrl+U"),
@@ -421,29 +491,80 @@ export function useSpreadsheetCommandRegistry({
       alignCommand("left", t("toolbar.alignLeft")),
       alignCommand("center", t("toolbar.alignCenter")),
       alignCommand("right", t("toolbar.alignRight")),
+      ...formattingModel.verticalAligns.map((option) => ({
+        category: "format" as const,
+        categoryLabel: categoryLabels.format,
+        checked: option.active,
+        descriptor: option.command,
+        enabled: option.enabled,
+        id: getSpreadsheetSemanticCommandId(option.command),
+        label: option.verticalAlign === "top"
+          ? t("toolbar.alignTop")
+          : option.verticalAlign === "middle"
+            ? t("toolbar.alignMiddle")
+            : t("toolbar.alignBottom"),
+        menuGroup: 1,
+        menuVisible: false,
+        run: () => runToolbarCommand(option.command),
+      })),
+      ...formattingModel.wrapStyles.map((option) => ({
+        category: "format" as const,
+        categoryLabel: categoryLabels.format,
+        checked: option.active,
+        descriptor: option.command,
+        enabled: option.enabled,
+        id: getSpreadsheetSemanticCommandId(option.command),
+        label: option.wrapStyle === "wrap"
+          ? t("toolbar.textWrapping.wrap")
+          : option.wrapStyle === "clip"
+            ? t("toolbar.textWrapping.clip")
+            : t("toolbar.textWrapping.overflow"),
+        menuGroup: 1,
+        menuVisible: false,
+        run: () => runToolbarCommand(option.command),
+      })),
       {
         category: "format",
         categoryLabel: categoryLabels.format,
+        descriptor: merge.primary.command,
         enabled: merge.primary.enabled,
-        id: "merge",
+        id: getSpreadsheetSemanticCommandId(merge.primary.command),
         label: merge.primary.state === "splitSelection"
           ? t("toolbar.merge.splitSelection")
           : t("toolbar.merge.selectedCells"),
         menuGroup: 2,
-        run: () => merge.dispatchCommand(merge.primary.command),
+        run: () => runToolbarCommand(merge.primary.command),
       },
-      {
-        category: "format",
+      ...merge.options
+        .filter((option) => option.mode !== "all")
+        .map((option) => ({
+          category: "format" as const,
+          categoryLabel: categoryLabels.format,
+          descriptor: option.command,
+          enabled: option.enabled,
+          id: getSpreadsheetSemanticCommandId(option.command),
+          label: option.mode === "horizontal"
+            ? t("toolbar.merge.horizontal")
+            : t("toolbar.merge.vertical"),
+          menuGroup: 2,
+          menuVisible: false,
+          run: () => runToolbarCommand(option.command),
+        })),
+      ...clear.options.map((option) => ({
+        category: "format" as const,
         categoryLabel: categoryLabels.format,
-        enabled: clear.options.find((option) => option.id === "formatting")?.enabled ?? false,
-        id: "clear-formatting",
-        label: t("toolbar.clearFormatting"),
+        descriptor: option.command,
+        enabled: option.enabled,
+        id: getSpreadsheetSemanticCommandId(option.command),
+        label: option.id === "content"
+          ? t("toolbar.clearContent")
+          : option.id === "formatting"
+            ? t("toolbar.clearFormatting")
+            : t("toolbar.clearAll"),
         menuGroup: 2,
-        run: () => {
-          const option = clear.options.find((candidate) => candidate.id === "formatting");
-          if (option) clear.dispatchCommand(option.command);
-        },
-      },
+        ...(option.id === "formatting" ? {} : { menuVisible: false }),
+        run: () => runToolbarCommand(option.command),
+      })),
       {
         category: "format",
         categoryLabel: categoryLabels.format,
@@ -460,11 +581,12 @@ export function useSpreadsheetCommandRegistry({
         category: "data",
         categoryLabel: categoryLabels.data,
         checked: filter.primary.active,
+        descriptor: filter.primary.command,
         enabled: filter.primary.enabled,
-        id: "filter",
+        id: getSpreadsheetSemanticCommandId(filter.primary.command),
         label: filter.primary.active ? t("contextMenu.clearFilter") : t("contextMenu.createFilter"),
         menuGroup: 0,
-        run: () => filter.dispatchCommand(filter.primary.command),
+        run: () => runToolbarCommand(filter.primary.command),
       },
       {
         category: "tools",
@@ -483,6 +605,7 @@ export function useSpreadsheetCommandRegistry({
     conditionalFormatPanelOpen,
     delimitedText,
     formatting,
+    gridContextMenu,
     historyClipboard,
     onCreateTable,
     onFind,
@@ -496,9 +619,10 @@ export function useSpreadsheetCommandRegistry({
     onZoomChange,
     returnFocusToGrid,
     t,
+    toolbar,
     toolbarActions,
     zoom,
   ]);
 
-  return { commands, settings };
+  return { commands, settings, toolbar };
 }
