@@ -668,6 +668,67 @@ test("polishes global spreadsheet navigation in a real browser", async () => {
   }
 }, 20_000);
 
+test("keeps a configurable status summary visible on a narrow viewport", async () => {
+  await ensureWebviewTmpDir();
+
+  await using view = new Bun.WebView({
+    width: 480,
+    height: 720,
+    dataStore: "ephemeral",
+  });
+
+  try {
+    await navigateEnglishSpreadsheet(view);
+    await waitForGridLayoutReady(view);
+    await setCellInputFromStore(view, 0, 0, "10");
+    await setCellInputFromStore(view, 1, 0, "20");
+    await setSelection(view, 0, 0, 1, 0);
+
+    await waitForExpression(
+      view,
+      `document.querySelector('[data-testid="status-primary-summary"]')?.textContent?.trim() ?? ''`,
+      "Sum: 30",
+    );
+    await waitForExpression(
+      view,
+      `(() => {
+        const primary = document.querySelector('[data-testid="status-primary-summary"]');
+        const secondary = document.querySelector('[data-status-summary="countNonBlank"]');
+        return String(
+          primary instanceof HTMLElement
+          && primary.getBoundingClientRect().width > 0
+          && secondary instanceof HTMLElement
+          && secondary.getBoundingClientRect().width === 0
+        );
+      })()`,
+      "true",
+    );
+
+    await view.click('[data-testid="status-primary-summary"]');
+    await waitForExpression(
+      view,
+      `String(document.querySelectorAll('[data-testid="status-calculation-picker"] [role="menuitemradio"]').length)`,
+      "6",
+    );
+    await view.click('[role="menuitemradio"][aria-label="Maximum: 20"]');
+    await waitForExpression(
+      view,
+      `document.querySelector('[data-testid="status-primary-summary"]')?.textContent?.trim() ?? ''`,
+      "Maximum: 20",
+    );
+    await waitForExpression(
+      view,
+      `JSON.parse(localStorage.getItem('msheet-status-bar-preferences') ?? '{}').primarySummary ?? ''`,
+      "maximum",
+    );
+  } catch (error) {
+    const screenshotPath = await captureFailure(view, "webview-status-summary-failure");
+    throw new Error(
+      `Status summary WebView test failed. Screenshot: ${screenshotPath}\n${error instanceof Error ? error.message : String(error)}`,
+    );
+  }
+}, 20_000);
+
 test("polishes workbook chrome, inspectors, chart hierarchy, and feedback", async () => {
   await ensureWebviewTmpDir();
 

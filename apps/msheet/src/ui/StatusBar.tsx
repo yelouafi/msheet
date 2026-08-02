@@ -1,13 +1,28 @@
+import { useEffect, useRef, useState } from "react";
 import { useStatusBarModel } from "./use-status-bar-model";
 import { useUiStrings } from "./ui-i18n";
+import {
+  getMenuItemClass,
+  handleMenuKeyboardNavigation,
+  MENU_SURFACE_CLASS,
+  MenuSeparator,
+} from "./menu-primitives";
 import {
   MAX_SPREADSHEET_ZOOM,
   MIN_SPREADSHEET_ZOOM,
   stepSpreadsheetZoom,
 } from "./spreadsheet-zoom";
+import {
+  loadStatusBarPreferences,
+  saveStatusBarPreferences,
+  STATUS_BAR_SUMMARY_KEYS,
+  type StatusBarPreferences,
+  type StatusBarSummaryKey,
+} from "./status-bar-preferences";
 
-function formatStatusNumber(value: number): string {
-  return new Intl.NumberFormat(undefined, {
+function formatStatusNumber(value: number | null, locale: string): string {
+  if (value === null) return "—";
+  return new Intl.NumberFormat(locale, {
     maximumFractionDigits: 10,
   }).format(value);
 }
@@ -21,6 +36,82 @@ export function StatusBar({ onZoomChange, zoom }: StatusBarProps) {
   const { t } = useUiStrings();
   const model = useStatusBarModel();
   const selection = model.selection;
+  const [preferences, setPreferences] = useState(loadStatusBarPreferences);
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const pickerRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!pickerOpen) return undefined;
+    const dismiss = () => setPickerOpen(false);
+    const handleKeyDown = (event: globalThis.KeyboardEvent) => {
+      if (event.key === "Escape") dismiss();
+    };
+    document.addEventListener("pointerdown", dismiss);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", dismiss);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [pickerOpen]);
+
+  const updatePreferences = (
+    update: (current: StatusBarPreferences) => StatusBarPreferences,
+  ) => {
+    setPreferences((current) => {
+      const next = update(current);
+      saveStatusBarPreferences(next);
+      return next;
+    });
+  };
+
+  const setPrimarySummary = (primarySummary: StatusBarSummaryKey) => {
+    updatePreferences((current) => ({
+      primarySummary,
+      visibleSummaries: current.visibleSummaries.includes(primarySummary)
+        ? current.visibleSummaries
+        : [...current.visibleSummaries, primarySummary],
+    }));
+    setPickerOpen(false);
+  };
+
+  const toggleSummaryVisibility = (key: StatusBarSummaryKey) => {
+    updatePreferences((current) => {
+      if (!current.visibleSummaries.includes(key)) {
+        return {
+          ...current,
+          visibleSummaries: STATUS_BAR_SUMMARY_KEYS.filter((candidate) => (
+            candidate === key || current.visibleSummaries.includes(candidate)
+          )),
+        };
+      }
+      if (current.visibleSummaries.length === 1) return current;
+      const visibleSummaries = current.visibleSummaries.filter((candidate) => candidate !== key);
+      return {
+        primarySummary: current.primarySummary === key
+          ? visibleSummaries[0] ?? current.primarySummary
+          : current.primarySummary,
+        visibleSummaries,
+      };
+    });
+  };
+
+  const summaries = selection ? [
+    { key: "countNonBlank" as const, label: t("status.countNonBlank"), value: selection.countNonBlank },
+    { key: "countNumbers" as const, label: t("status.countNumbers"), value: selection.countNumbers },
+    { key: "sum" as const, label: t("status.sum"), value: selection.sum },
+    { key: "average" as const, label: t("status.average"), value: selection.average },
+    { key: "minimum" as const, label: t("status.minimum"), value: selection.minimum },
+    { key: "maximum" as const, label: t("status.maximum"), value: selection.maximum },
+  ] : [];
+  const preferredPrimary = summaries.find(({ key }) => key === preferences.primarySummary);
+  const primarySummary = preferredPrimary && preferredPrimary.value !== null
+    ? preferredPrimary
+    : summaries.find(({ key }) => key === "countNonBlank");
+  const visibleSummaries = summaries.filter(({ key, value }) => (
+    key !== primarySummary?.key
+    && value !== null
+    && preferences.visibleSummaries.includes(key)
+  ));
 
   return (
     <div
@@ -31,14 +122,94 @@ export function StatusBar({ onZoomChange, zoom }: StatusBarProps) {
         {model.mode === "edit" ? t("status.edit") : t("status.ready")}
       </span>
       <div className="ml-auto flex min-w-0 items-center gap-3">
-        {selection ? (
-          <div className="hidden items-center gap-4 tabular-nums sm:flex">
-            <span>{t("status.count")}: {selection.count}</span>
-            {selection.numericCount > 0 && selection.average !== null && selection.sum !== null ? (
-              <>
-                <span className="hidden md:inline">{t("status.average")}: {formatStatusNumber(selection.average)}</span>
-                <span>{t("status.sum")}: {formatStatusNumber(selection.sum)}</span>
-              </>
+        {primarySummary ? (
+          <div className="relative flex min-w-0 items-center gap-3 tabular-nums">
+            {visibleSummaries.length > 0 ? (
+              <div className="hidden min-w-0 items-center gap-4 sm:flex">
+                {visibleSummaries.map((summary) => (
+                  <span
+                    key={summary.key}
+                    className={summary.key === "average" ? "hidden md:inline" : "whitespace-nowrap"}
+                    data-status-summary={summary.key}
+                  >
+                    {summary.label}: {formatStatusNumber(summary.value, model.locale)}
+                  </span>
+                ))}
+              </div>
+            ) : null}
+            <button
+              type="button"
+              className="max-w-[150px] shrink-0 truncate rounded px-1.5 py-0.5 font-medium text-gray-700 hover:bg-gray-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-green-600/30"
+              data-status-summary={primarySummary.key}
+              data-testid="status-primary-summary"
+              aria-label={`${t("status.calculationPicker")}: ${primarySummary.label}`}
+              aria-haspopup="menu"
+              aria-expanded={pickerOpen}
+              onPointerDown={(event) => event.stopPropagation()}
+              onClick={(event) => {
+                event.stopPropagation();
+                setPickerOpen((open) => !open);
+                requestAnimationFrame(() => pickerRef.current?.querySelector<HTMLButtonElement>("button")?.focus());
+              }}
+            >
+              {primarySummary.label}: {formatStatusNumber(primarySummary.value, model.locale)}
+            </button>
+            {pickerOpen ? (
+              <div
+                ref={pickerRef}
+                role="menu"
+                aria-label={t("status.calculationPicker")}
+                className={`absolute bottom-full right-0 z-[110] mb-1 w-[250px] ${MENU_SURFACE_CLASS}`}
+                data-testid="status-calculation-picker"
+                onPointerDown={(event) => event.stopPropagation()}
+                onKeyDown={handleMenuKeyboardNavigation}
+              >
+                <div className="px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wide text-gray-400">
+                  {t("status.primaryCalculation")}
+                </div>
+                {summaries.map((summary) => (
+                  <button
+                    key={`primary-${summary.key}`}
+                    type="button"
+                    role="menuitemradio"
+                    aria-checked={preferences.primarySummary === summary.key}
+                    aria-label={`${summary.label}: ${formatStatusNumber(summary.value, model.locale)}`}
+                    className={getMenuItemClass()}
+                    onClick={() => setPrimarySummary(summary.key)}
+                  >
+                    <span className="w-3 text-green-700" aria-hidden>
+                      {preferences.primarySummary === summary.key ? "●" : ""}
+                    </span>
+                    <span>{summary.label}</span>
+                    <span className="ml-auto tabular-nums text-gray-500">
+                      {summary.value === null ? "—" : formatStatusNumber(summary.value, model.locale)}
+                    </span>
+                  </button>
+                ))}
+                <MenuSeparator />
+                <div className="px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wide text-gray-400">
+                  {t("status.shownSummaries")}
+                </div>
+                {summaries.map((summary) => {
+                  const checked = preferences.visibleSummaries.includes(summary.key);
+                  return (
+                    <button
+                      key={`visible-${summary.key}`}
+                      type="button"
+                      role="menuitemcheckbox"
+                      aria-checked={checked}
+                      className={getMenuItemClass({
+                        disabled: checked && preferences.visibleSummaries.length === 1,
+                      })}
+                      disabled={checked && preferences.visibleSummaries.length === 1}
+                      onClick={() => toggleSummaryVisibility(summary.key)}
+                    >
+                      <span className="w-3 text-green-700" aria-hidden>{checked ? "✓" : ""}</span>
+                      <span>{summary.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
             ) : null}
           </div>
         ) : null}

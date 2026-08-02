@@ -89,8 +89,10 @@ describe("SpreadsheetSession status bar", () => {
       mode: "ready",
       selection: {
         average: 15,
-        count: 3,
-        numericCount: 2,
+        countNonBlank: 3,
+        countNumbers: 2,
+        maximum: 20,
+        minimum: 10,
         sum: 30,
       },
     });
@@ -108,8 +110,10 @@ describe("SpreadsheetSession status bar", () => {
 
     expect(session.statusBar.getReadModel().selection).toEqual({
       average: 7,
-      count: 1,
-      numericCount: 1,
+      countNonBlank: 1,
+      countNumbers: 1,
+      maximum: 7,
+      minimum: 7,
       sum: 7,
     });
   });
@@ -125,9 +129,66 @@ describe("SpreadsheetSession status bar", () => {
 
     expect(session.statusBar.getReadModel().selection).toEqual({
       average: 6,
-      count: 2,
-      numericCount: 2,
+      countNonBlank: 2,
+      countNumbers: 2,
+      maximum: 7,
+      minimum: 5,
       sum: 12,
+    });
+  });
+
+  it("pins mixed, blank, formula-result, and error semantics", () => {
+    const { engine, session } = createHarness();
+    const sheetId = activeSheetId(session);
+
+    engine.setCellInput(sheetId, 0, 0, "North");
+    engine.setCellInput(sheetId, 1, 0, "=1+2");
+    engine.setCellInput(sheetId, 2, 0, "=1/0");
+    engine.setCellInput(sheetId, 4, 0, "5");
+    session.selection.setRange({ row: 0, col: 0 }, { row: 4, col: 0 });
+
+    expect(session.statusBar.getReadModel().selection).toEqual({
+      average: 4,
+      countNonBlank: 4,
+      countNumbers: 2,
+      maximum: 5,
+      minimum: 3,
+      sum: 8,
+    });
+
+    session.selection.setRange({ row: 0, col: 0 }, { row: 0, col: 0 });
+    expect(session.statusBar.getReadModel().selection).toEqual({
+      average: null,
+      countNonBlank: 1,
+      countNumbers: 0,
+      maximum: null,
+      minimum: null,
+      sum: null,
+    });
+
+    session.selection.setRange({ row: 3, col: 0 }, { row: 3, col: 0 });
+    expect(session.statusBar.getReadModel().selection).toBeNull();
+  });
+
+  it("counts overlapping and disjoint multi-ranges only once per cell", () => {
+    const { engine, session } = createHarness();
+    const sheetId = activeSheetId(session);
+
+    engine.setCellInput(sheetId, 0, 0, "2");
+    engine.setCellInput(sheetId, 1, 0, "4");
+    engine.setCellInput(sheetId, 2, 0, "8");
+    engine.setCellInput(sheetId, 0, 2, "East");
+    session.selection.setRange({ row: 0, col: 0 }, { row: 1, col: 0 });
+    session.selection.addRange({ row: 1, col: 0 }, { row: 2, col: 0 });
+    session.selection.addRange({ row: 0, col: 2 });
+
+    expect(session.statusBar.getReadModel().selection).toEqual({
+      average: 14 / 3,
+      countNonBlank: 4,
+      countNumbers: 3,
+      maximum: 8,
+      minimum: 2,
+      sum: 14,
     });
   });
 });

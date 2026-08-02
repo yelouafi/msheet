@@ -1189,6 +1189,7 @@ describe("Spreadsheet DOM interactions", () => {
   });
 
   it("shows spreadsheet-style selection summaries in the status bar", async () => {
+    const user = userEvent.setup();
     const { container } = render(<Spreadsheet />);
 
     act(() => {
@@ -1200,9 +1201,66 @@ describe("Spreadsheet DOM interactions", () => {
 
     const statusBar = within(container).getByTestId("status-bar");
     await waitFor(() => {
-      expect(statusBar.textContent).toContain("Count: 3");
+      expect(statusBar.textContent).toContain("Count Nonblank: 3");
       expect(statusBar.textContent).toContain("Average: 15");
       expect(statusBar.textContent).toContain("Sum: 30");
+    });
+
+    await user.click(within(statusBar).getByTestId("status-primary-summary"));
+    const picker = within(statusBar).getByRole("menu", { name: "Choose primary calculation" });
+    expect(within(picker).getAllByRole("menuitemradio")).toHaveLength(6);
+    expect(within(picker).getAllByRole("menuitemcheckbox")).toHaveLength(6);
+    expect(within(picker).getByRole("menuitemradio", { name: "Minimum: 10" })).toBeTruthy();
+    expect(within(picker).getByRole("menuitemradio", { name: "Maximum: 20" })).toBeTruthy();
+  });
+
+  it("configures and persists the primary and visible status summaries", async () => {
+    const user = userEvent.setup();
+    const firstRender = render(<Spreadsheet />);
+
+    act(() => {
+      setCellInput(0, 0, "10");
+      setCellInput(1, 0, "20");
+      setSelection({ row: 0, col: 0 }, { row: 1, col: 0 });
+    });
+
+    const statusBar = within(firstRender.container).getByTestId("status-bar");
+    const primary = within(statusBar).getByTestId("status-primary-summary");
+    await waitFor(() => expect(primary.textContent).toBe("Sum: 30"));
+    await user.click(primary);
+    await user.click(within(statusBar).getByRole("menuitemradio", { name: "Maximum: 20" }));
+    expect(primary.textContent).toBe("Maximum: 20");
+
+    await user.click(primary);
+    await user.click(within(statusBar).getByRole("menuitemcheckbox", { name: "Average" }));
+    expect(within(statusBar).queryByText("Average: 15")).toBeNull();
+    expect(JSON.parse(localStorage.getItem("msheet-status-bar-preferences") ?? "null"))
+      .toEqual({
+        primarySummary: "maximum",
+        visibleSummaries: ["countNonBlank", "sum", "maximum"],
+      });
+
+    firstRender.unmount();
+    const secondRender = render(<Spreadsheet />);
+    await waitFor(() => {
+      expect(within(secondRender.container).getByTestId("status-primary-summary").textContent)
+        .toBe("Maximum: 20");
+    });
+  });
+
+  it("formats status summaries with the spreadsheet locale", async () => {
+    resetSpreadsheetStore({ persistence: null, rows: 20, cols: 10, locale: "fr-FR" });
+    const { container } = render(<Spreadsheet />);
+
+    act(() => {
+      setCellInput(0, 0, "1234,5");
+      setCellInput(1, 0, "1000");
+      setSelection({ row: 0, col: 0 }, { row: 1, col: 0 });
+    });
+
+    await waitFor(() => {
+      expect(within(container).getByTestId("status-primary-summary").textContent)
+        .toBe(`Sum: ${new Intl.NumberFormat("fr-FR").format(2234.5)}`);
     });
   });
 

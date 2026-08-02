@@ -998,9 +998,15 @@ export type UiMessageKey =
   | "sheet.keyboardHint"
   | "status.ready"
   | "status.edit"
-  | "status.count"
+  | "status.countNonBlank"
+  | "status.countNumbers"
   | "status.average"
   | "status.sum"
+  | "status.minimum"
+  | "status.maximum"
+  | "status.calculationPicker"
+  | "status.primaryCalculation"
+  | "status.shownSummaries"
   | "status.zoomControls"
   | "status.zoomIn"
   | "status.zoomOut"
@@ -2105,9 +2111,15 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "sheet.keyboardHint": "Use Left and Right Arrow to switch sheets, F2 to rename, and Shift+F10 for sheet actions",
     "status.ready": "Ready",
     "status.edit": "Edit",
-    "status.count": "Count",
+    "status.countNonBlank": "Count Nonblank",
+    "status.countNumbers": "Count Numbers",
     "status.average": "Average",
     "status.sum": "Sum",
+    "status.minimum": "Minimum",
+    "status.maximum": "Maximum",
+    "status.calculationPicker": "Choose primary calculation",
+    "status.primaryCalculation": "Primary calculation",
+    "status.shownSummaries": "Shown summaries",
     "status.zoomControls": "Zoom controls",
     "status.zoomIn": "Zoom in",
     "status.zoomOut": "Zoom out",
@@ -3209,9 +3221,15 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "sheet.keyboardHint": "Utilisez les flèches gauche et droite pour changer de feuille, F2 pour renommer et Maj+F10 pour les actions",
     "status.ready": "Prêt",
     "status.edit": "Modifier",
-    "status.count": "Nombre",
+    "status.countNonBlank": "Cellules non vides",
+    "status.countNumbers": "Nombres",
     "status.average": "Moyenne",
     "status.sum": "Somme",
+    "status.minimum": "Minimum",
+    "status.maximum": "Maximum",
+    "status.calculationPicker": "Choisir le calcul principal",
+    "status.primaryCalculation": "Calcul principal",
+    "status.shownSummaries": "Calculs affichés",
     "status.zoomControls": "Contrôles de zoom",
     "status.zoomIn": "Zoom avant",
     "status.zoomOut": "Zoom arrière",

@@ -9,8 +9,10 @@ const MAX_DENSE_STATUS_SCAN_CELLS = 10_000;
 
 export interface SpreadsheetStatusBarSelectionReadModel {
   average: number | null;
-  count: number;
-  numericCount: number;
+  countNonBlank: number;
+  countNumbers: number;
+  maximum: number | null;
+  minimum: number | null;
   sum: number | null;
 }
 
@@ -56,17 +58,22 @@ export class StatusBarSessionFacet implements SpreadsheetStatusBarSessionApi {
         + ((range.endRow - range.startRow + 1) * (range.endCol - range.startCol + 1)),
       0,
     );
-    let count = 0;
-    let numericCount = 0;
+    let countNonBlank = 0;
+    let countNumbers = 0;
+    let maximum: number | null = null;
+    let minimum: number | null = null;
     let sum = 0;
     const includeValue = (rawValue: CellValue) => {
       if (rawValue === null) return;
       const value = materializeFormulaResult(rawValue);
       if (value === null) return;
-      count += 1;
+      countNonBlank += 1;
       if (!isNumericValue(value)) return;
-      numericCount += 1;
-      sum += numericToApproxNumber(value);
+      const number = numericToApproxNumber(value);
+      countNumbers += 1;
+      sum += number;
+      minimum = minimum === null ? number : Math.min(minimum, number);
+      maximum = maximum === null ? number : Math.max(maximum, number);
     };
 
     if (selectedCellCount <= MAX_DENSE_STATUS_SCAN_CELLS) {
@@ -96,14 +103,16 @@ export class StatusBarSessionFacet implements SpreadsheetStatusBarSessionApi {
       }
     }
 
-    if (count === 0) return { mode, selection: null };
+    if (countNonBlank === 0) return { mode, selection: null };
     return {
       mode,
       selection: {
-        average: numericCount > 0 ? sum / numericCount : null,
-        count,
-        numericCount,
-        sum: numericCount > 0 ? sum : null,
+        average: countNumbers > 0 ? sum / countNumbers : null,
+        countNonBlank,
+        countNumbers,
+        maximum,
+        minimum,
+        sum: countNumbers > 0 ? sum : null,
       },
     };
   }

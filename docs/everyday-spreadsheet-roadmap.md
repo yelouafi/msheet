@@ -1,0 +1,772 @@
+# Everyday Spreadsheet Roadmap
+
+Updated: 2026-08-02
+
+Status: Proposed
+
+## North Star
+
+`msheet` should feel complete for ordinary spreadsheet work before advanced
+PivotTable and chart parity becomes the primary investment again.
+
+A user should be able to create or open a workbook, enter and organize data,
+understand a selection at a glance, constrain data entry, arrange sheets,
+print or export a faithful result, save a portable copy, and reopen it without
+encountering a missing foundational workflow.
+
+The goal is not to clone every Excel or Google Sheets feature. The goal is to
+make the common path coherent and dependable:
+
+```text
+create/open
+  -> enter and organize
+  -> inspect and validate
+  -> save and exchange
+  -> print or export
+  -> reopen without losing meaning
+```
+
+## Scope
+
+This roadmap covers the everyday spreadsheet layer that sits below advanced
+analysis features:
+
+- Application menus and command discoverability.
+- Status-bar selection summaries.
+- Printing, page setup, print preview, and PDF output.
+- Portable workbook open/save and file-format interoperability.
+- Data validation, dropdowns, and checkboxes.
+- Sheet organization and worksheet view controls.
+- Common editing, fill, paste, and data-cleanup workflows.
+- Hyperlinks, notes/comments, protection, and formula auditing.
+
+Charts and PivotTables remain governed by their own roadmaps:
+
+- [Charts Roadmap](./charts-roadmap.md)
+- [PivotTables Roadmap](./pivot-tables-roadmap.md)
+
+This roadmap does not replace those plans. It establishes the foundation gate
+that should be completed before advanced chart and PivotTable parity becomes
+the main product focus again.
+
+## Foundation Gate
+
+Advanced analytics can resume as the primary roadmap when all of the following
+are true:
+
+- [ ] Status summaries are discoverable, configurable, responsive, and
+  locale-aware.
+- [ ] Users can print a selection, active sheet, or workbook through a real
+  preview with practical page setup controls.
+- [ ] Users can download and reopen a portable native workbook without relying
+  on one browser's local storage.
+- [ ] XLSX import/export has a documented compatibility baseline and preserves
+  the common workbook features that `msheet` supports.
+- [ ] Data validation supports useful dropdown and checkbox workflows.
+- [ ] Sheets can be duplicated, reordered, moved, hidden, and unhidden.
+- [ ] Rows and columns can be grouped and collapsed, and common worksheet view
+  settings are available.
+- [ ] The common workflows above have keyboard access, undo/redo where
+  applicable, persistence coverage, and real-browser smoke coverage.
+
+The gate does not require macros, real-time collaboration, external data
+connections, complete XLSX fidelity, or every desktop print option.
+
+## Existing Baseline
+
+As of 2026-08-02, `msheet` already has a strong base:
+
+- Canvas grid rendering, selection, formula editing, and formula assistance.
+- Undo/redo, browser clipboard integration, basic Paste Special, and autofill.
+- Row and column insertion, deletion, resizing, hiding, and showing.
+- Find, Replace, Go To, and a partial Go To Special workflow.
+- Number formats, custom formats, fonts, fills, borders, alignment, wrapping,
+  merging, and conditional formatting.
+- Worksheet filters, value/color sorting, tables, table totals, custom table
+  sorting, and duplicate removal for tables.
+- Frozen panes and zoom.
+- Sheet add, rename, delete, and navigation.
+- CSV/TSV import and active-sheet export.
+- Browser-local autosave.
+- A session-owned status bar with Count, Average, Sum, Ready/Edit state, and
+  zoom controls.
+- Advanced chart, PivotTable, slicer, timeline, and PivotChart foundations.
+
+The main issue is therefore not a weak grid engine. It is an incomplete
+everyday product shell around an increasingly capable engine.
+
+## Roadmap Rules
+
+1. Complete vertical slices. Do not ship a toolbar button whose workbook,
+   session, persistence, undo/redo, and structural-edit semantics are still
+   undefined.
+2. Keep the durable model separate from browser effects. File pickers,
+   downloads, `window.print`, clipboard access, and DOM focus remain app-side.
+3. Do not implement printing as a screenshot of the current viewport. Print
+   output must be paginated from workbook content and print settings.
+4. Do not make React derive spreadsheet meaning or page geometry. Session owns
+   semantic read models and commands; renderer owns geometry and placement.
+5. Preserve workbook meaning across copy/paste, fill, sort, row/column edits,
+   sheet operations, persistence, and file round trips.
+6. Keep `locale`, `functionLanguage`, and `displayLanguage` separate.
+7. Prefer shared command descriptors so menus, toolbar controls, context menus,
+   shortcuts, and the command finder dispatch the same semantic commands.
+8. A milestone is complete only when its exit criteria and layer-appropriate
+   tests pass.
+9. Update this document when a milestone changes state or a product decision
+   changes its scope.
+
+## Architecture Targets
+
+### `packages/workbook`
+
+Own durable spreadsheet meaning:
+
+- Per-sheet print settings, print areas, manual page breaks, and repeating
+  title rows/columns.
+- Portable document serialization and persistence adapters.
+- XLSX/ODS import-export semantics or a dedicated headless adapter consumed by
+  workbook.
+- Data-validation rules and range bindings.
+- Hyperlinks, notes, protection metadata, sheet visibility, sheet order, tab
+  color, row/column groups, and worksheet view settings that belong in the
+  document.
+- Structural transformations and command-level mutation APIs for the features
+  above.
+
+Workbook must remain DOM-free, React-free, and browser-free.
+
+### `packages/session`
+
+Own semantic UI-facing behavior:
+
+- Status-bar read models and selection calculations.
+- Print scope and print-dialog read models.
+- File command availability without performing browser file effects.
+- Data-validation authoring read models and commands.
+- Sheet organization, grouping, protection, link, note, and auditing commands.
+- Undo/redo integration and command descriptors.
+- Shared command registry inputs for menus, command finder, toolbar, context
+  menus, and shortcuts.
+
+### `packages/interaction`
+
+Own normalized input intent:
+
+- Menu/shortcut command intents where normalization is useful.
+- Validation-dropdown keyboard intent.
+- Group expand/collapse intent.
+- Page-break drag intent after renderer hit testing.
+- Hyperlink activation versus cell-selection intent.
+
+It must not receive DOM nodes or React events.
+
+### `packages/renderer`
+
+Own presentation geometry:
+
+- Paginated print/page-layout view models.
+- Automatic and manual page-break placement.
+- Printable cell, table, PivotTable, chart, and sheet-object placement.
+- Row/column group controls and hit-test targets.
+- Validation dropdown anchors, note indicators, hyperlink styling state, and
+  protected-range presentation geometry.
+- Viewport-aware placement for any DOM overlay.
+
+### `apps/msheet`
+
+Own browser presentation and host effects:
+
+- File/Edit/View/Insert/Format/Data menu presentation.
+- Browser file pickers, downloads, native print dialog invocation, and PDF
+  delivery.
+- DOM focus, keyboard menu mechanics, pointer capture, transient form drafts,
+  and localized labels.
+- User-level status-bar preferences and other presentation preferences that do
+  not belong in workbook persistence.
+- Mechanical rendering of session read models and renderer view models.
+
+### `packages/core`
+
+Own only package-neutral value types and pure helpers that genuinely need to be
+shared below workbook composition. Do not move feature orchestration into
+`core`.
+
+## Concept Map
+
+```mermaid
+flowchart TD
+  A["Workbook document"] --> B["Session read models and commands"]
+  B --> C["Renderer frame and overlay view models"]
+  C --> D["React application shell"]
+  D --> E["Browser file, print, focus, and clipboard effects"]
+  E --> F["Portable file or printed output"]
+  F --> A
+  G["Menus, toolbar, shortcuts, command finder"] --> B
+  H["Pointer and keyboard intents"] --> B
+  H --> C
+```
+
+## Milestone 0: Command Shell and Status Bar
+
+Status: In progress
+
+### Progress
+
+- [x] The session read model exposes count-nonblank, count-numbers, sum,
+  average, minimum, and maximum with bounded large-selection work and pinned
+  blank, mixed, formula-result, error, overlapping, and multi-range semantics.
+- [x] The app provides a responsive primary-calculation picker, configurable
+  visible summaries, app-local preference persistence, and spreadsheet-locale
+  number formatting with DOM and real-browser coverage.
+- [ ] Add the desktop menu shell and converge menus, toolbar controls,
+  shortcuts, context menus, and the command finder on shared semantic command
+  descriptors.
+
+Make existing capability discoverable and finish the quick-calculation surface
+before introducing larger document features.
+
+### Deliverables
+
+- Add a desktop menu shell with at least File, Edit, View, Insert, Format, and
+  Data entry points.
+- Use the same semantic command descriptors for menus, toolbar controls,
+  context menus, shortcuts, and the command finder.
+- Preserve the compact icon toolbar as a fast path rather than the only path.
+- Add `minimum` and `maximum` to the status-bar session read model.
+- Expose unambiguous summary fields:
+  - Count of nonblank values.
+  - Count of numeric values.
+  - Sum.
+  - Average.
+  - Minimum.
+  - Maximum.
+- Let users choose which summaries are shown.
+- Persist summary visibility as an app/user preference, not workbook state.
+- In narrow layouts, always show one primary summary instead of hiding all
+  aggregates.
+- Let the primary summary open a calculation picker similar to Google Sheets.
+- Format summaries using the workbook's spreadsheet locale and number-format
+  semantics where practical.
+- Preserve bounded work for very large and multi-range selections.
+- Consider click-to-copy for a displayed summary after the baseline behavior is
+  complete.
+
+### Model direction
+
+```ts
+interface SpreadsheetStatusBarSelectionReadModel {
+  countNonBlank: number;
+  countNumbers: number;
+  sum: number | null;
+  average: number | null;
+  minimum: number | null;
+  maximum: number | null;
+}
+```
+
+The session should expose facts. The app decides which facts are visible for a
+particular user and viewport.
+
+### Exit criteria
+
+- A numeric multi-cell selection exposes all six calculations.
+- Text-only, mixed, blank, overlapping, formula-result, error, and multi-range
+  selections have pinned semantics.
+- At least one summary remains discoverable on a narrow viewport.
+- Menu and command-finder entries dispatch the same underlying commands.
+- Session, app DOM, and real-browser tests cover the behavior.
+
+## Milestone 1: Printing and Page Setup
+
+Status: Proposed
+
+Ship a useful print workflow before adding advanced desktop page-layout depth.
+
+### Slice 1A: Print model and basic preview
+
+- Add durable per-sheet print settings.
+- Add transient print scope for:
+  - Selected cells.
+  - Active sheet.
+  - Entire workbook.
+- Add `Ctrl+P`/`Cmd+P` and File > Print.
+- Build a print preview that shows page count and page boundaries.
+- Support portrait and landscape orientation.
+- Support common paper sizes plus a normalized custom size contract.
+- Support normal, narrow, wide, and custom margins.
+- Support actual size, percentage scaling, fit to width, fit to height, and fit
+  to page.
+- Support printing gridlines and row/column headings.
+- Hand the prepared output to browser printing and PDF save/download effects.
+
+### Slice 1B: Spreadsheet page semantics
+
+- Add a durable print area.
+- Add automatic and manual page breaks.
+- Allow manual page breaks to be inserted, moved, cleared, and previewed.
+- Add repeating title rows and columns.
+- Reuse frozen rows/columns as a convenient default for repeat-on-page without
+  making the two settings inseparable.
+- Add headers and footers with page number, page count, workbook name, sheet
+  name, date, time, and custom text fields.
+- Add page order and center-on-page options if needed after v1 usage.
+
+### Slice 1C: Complete workbook content
+
+- Print formatted cells, merged ranges, borders, hidden/filtered state, tables,
+  conditional formats, PivotTable generated regions, and supported sheet
+  objects consistently.
+- Define explicit clipping and overflow behavior.
+- Define how charts, slicers, timelines, and other floating objects cross page
+  boundaries.
+- Never silently omit unsupported content; preview should identify a known
+  limitation.
+
+### Model direction
+
+```ts
+interface WorksheetPrintSettings {
+  orientation: "portrait" | "landscape";
+  paperSize: PrintPaperSize;
+  margins: PrintMargins;
+  scaling: PrintScaling;
+  printGridlines: boolean;
+  printHeadings: boolean;
+  printArea?: SelectionRange[];
+  repeatRows?: AxisRange;
+  repeatColumns?: AxisRange;
+  manualRowBreaks?: number[];
+  manualColumnBreaks?: number[];
+  headerFooter?: WorksheetHeaderFooter;
+}
+```
+
+Print scope is a session/app concern and should not be persisted as worksheet
+page setup.
+
+### Exit criteria
+
+- Preview and final output agree on page count, scale, margins, and content.
+- Selection, sheet, and workbook scopes are tested.
+- Page settings survive save/reload and native-file round trips.
+- Pagination has deterministic headless tests.
+- Browser printing has a repo-local WebView smoke test.
+- Print preview remains usable with frozen panes, hidden rows/columns, tables,
+  PivotTables, and at least one chart object.
+
+## Milestone 2: Portable Workbook Lifecycle and Interoperability
+
+Status: Proposed
+
+Make local storage a recovery convenience rather than the only durable home of
+a workbook.
+
+### Slice 2A: Native workbook files
+
+- Define a versioned native `msheet` document envelope.
+- Support New, Open, Download/Save a Copy, and safe replacement of the current
+  document.
+- Preserve workbook content, settings, print setup, named ranges, tables,
+  filters, conditional formats, charts, PivotTables, and supported metadata.
+- Add migrations for old native format versions.
+- Validate before replacing the active workbook; failed imports must not
+  destroy the current document.
+- Keep browser-local autosave as recovery state with clear document identity.
+- Separate file name/host metadata from spreadsheet semantics where
+  appropriate.
+
+### Slice 2B: XLSX baseline
+
+- Import and export common cells, formulas, formats, merged cells, dimensions,
+  hidden rows/columns, frozen panes, sheets, named ranges, filters, tables,
+  print settings, validation, hyperlinks, notes, and charts to the extent
+  supported by `msheet`.
+- Publish a compatibility matrix with `preserved`, `approximated`, `flattened`,
+  and `unsupported` outcomes.
+- Report import/export warnings instead of silently dropping workbook meaning.
+- Preserve unknown or unsupported content when feasible without letting it
+  contaminate the runtime model.
+
+### Slice 2C: Additional exchange formats
+
+- Keep CSV/TSV as single-sheet data exchange.
+- Add PDF through the print pipeline.
+- Consider ODS after the XLSX mapping and native format are stable.
+- Treat HTML export and image export as optional presentation features, not
+  workbook persistence.
+
+### Exit criteria
+
+- A native file can be downloaded, opened in a clean browser state, edited,
+  downloaded again, and reopened without semantic loss.
+- Malformed or future-version files fail safely with actionable errors.
+- XLSX round-trip fixtures cover every item in the published baseline.
+- Unsupported features produce visible warnings.
+- `displayLanguage` remains outside workbook persistence.
+
+## Milestone 3: Data Validation, Dropdowns, and Checkboxes
+
+Status: Proposed
+
+Add reliable structured data entry rather than treating dropdowns as a purely
+visual cell decoration.
+
+### Domain deliverables
+
+- Add durable validation-rule identities and range bindings.
+- Support rules for:
+  - List of literal values.
+  - List from a range or named range.
+  - Checkbox/boolean values with configurable checked and unchecked values.
+  - Whole number and decimal comparisons.
+  - Date and time comparisons.
+  - Text length.
+  - Custom formula.
+- Support allow-invalid, reject-input, and warning behavior.
+- Support optional input help and invalid-input messages.
+- Define blank-value behavior explicitly.
+- Add rule copy, move, clear, and range-edit commands.
+
+### Session and UI deliverables
+
+- Add a data-validation panel/read model.
+- Render list validation as an in-cell dropdown with keyboard navigation.
+- Render checkboxes mechanically from validation semantics.
+- Expose invalid cells and validation help without replacing the cell editor.
+- Add paste behavior that can preserve, replace, or omit validation according
+  to Paste Special semantics.
+- Enable the Data Validation target in Go To Special.
+
+### Structural and interop requirements
+
+- Validation references must follow row/column insertion, deletion, move,
+  copy, fill, sort, sheet rename, and named-range changes.
+- Rules must persist in native files and map through the XLSX baseline.
+- Filter and table operations must preserve validation meaning.
+
+### Model direction
+
+```ts
+interface DataValidationRule {
+  id: DataValidationRuleId;
+  ranges: SelectionRange[];
+  condition: DataValidationCondition;
+  invalidBehavior: "allow" | "warn" | "reject";
+  allowBlank: boolean;
+  inputMessage?: ValidationMessage;
+  errorMessage?: ValidationMessage;
+  presentation?: ValidationPresentation;
+}
+```
+
+### Exit criteria
+
+- Literal dropdown, range dropdown, checkbox, numeric, date, and custom-formula
+  rules work through direct editing and paste.
+- Invalid-entry behavior is consistent between grid and formula-bar editing.
+- Rule references survive structural edits and round trips.
+- Workbook, session, renderer, app DOM, and WebView tests cover the feature.
+
+## Milestone 4: Sheet Organization and Worksheet Views
+
+Status: Proposed
+
+Make multi-sheet workbooks and large worksheets manageable.
+
+### Sheet organization
+
+- Duplicate a sheet with its cells, formatting, tables, rules, objects, print
+  settings, and supported sheet metadata.
+- Reorder sheets by command and drag intent.
+- Move or copy a sheet to a chosen position.
+- Hide and unhide sheets.
+- Add tab colors.
+- Add multi-sheet selection only if a concrete workflow justifies its added
+  command and interaction complexity.
+- Define formula, named-range, chart, PivotTable, and object behavior for copy,
+  move, rename, and delete.
+
+### Worksheet organization
+
+- Group and ungroup rows or columns.
+- Support nested group levels.
+- Expand and collapse groups from renderer-owned controls.
+- Preserve groups through structural edits, sort/filter decisions, native
+  persistence, printing, and XLSX round trips.
+
+### View controls
+
+- Show or hide worksheet gridlines.
+- Show or hide the formula bar and headings as app/view preferences where they
+  are not document semantics.
+- Add Show Formulas.
+- Add split panes after frozen panes and scroll synchronization are stable.
+- Add Normal, Page Layout, and Page Break Preview modes through the print
+  pagination model.
+
+### Exit criteria
+
+- Sheet duplication and reordering preserve references and workbook objects.
+- Hidden sheets remain formula-addressable and can always be recovered through
+  an accessible unhide flow.
+- Nested groups work with hidden rows/columns and frozen panes.
+- View settings have explicit workbook-versus-user persistence rules.
+- Renderer and WebView tests cover group controls and page views.
+
+## Milestone 5: Everyday Editing and Data Cleanup
+
+Status: Proposed
+
+Fill the remaining high-frequency editing gaps after the document model,
+printing, validation, and organization foundations exist.
+
+### Formula and fill helpers
+
+- Add AutoSum with Sum, Average, Count, Min, and Max suggestions.
+- Infer a safe adjacent range and keep the proposed formula editable before
+  commit.
+- Add Fill Down, Fill Up, Fill Left, Fill Right, and Fill Series commands.
+- Add numeric, date, weekday, month, and text-number series options.
+- Add a post-fill options affordance only after the underlying commands are
+  stable.
+
+### Cell structure and clipboard
+
+- Insert blank cells with shift down or right.
+- Delete cells with shift up or left.
+- Expand Paste Special with transpose, skip blanks, comments/notes,
+  validation, and arithmetic operations where supported.
+- Add format painter as a session command plus app pointer mode.
+- Keep clipboard payload semantics independent of the browser clipboard's
+  plain-text fallback.
+
+### Data cleanup
+
+- Add Text to Columns with delimiter, quote, preview, destination, and
+  overwrite validation.
+- Generalize Remove Duplicates beyond tables.
+- Add Trim Whitespace if it can preserve formula/value distinctions.
+- Add a named-range manager with create, edit, delete, scope, and reference
+  inspection.
+
+### Exit criteria
+
+- Every mutation is undoable as one semantic operation.
+- Formula references and dependent workbook objects transform correctly.
+- Large selections have bounded, tested behavior.
+- Keyboard, toolbar/menu, command-finder, and context-menu entry points share
+  commands rather than duplicate logic.
+
+## Milestone 6: Links, Notes, Protection, and Auditing
+
+Status: Proposed
+
+Add safe workbook communication and inspection features without prematurely
+committing to a full cloud-collaboration model.
+
+### Hyperlinks
+
+- Support URL, email, sheet, cell-range, and named-range links.
+- Keep link target and display text distinct.
+- Make activation an explicit user gesture; editing and selecting the cell must
+  remain possible.
+- Define safe URL handling in the app host.
+
+### Notes and comments
+
+- Add single-author cell notes as durable workbook metadata first.
+- Add note indicators, hover/read models, editing commands, copy/paste, print,
+  and XLSX mapping.
+- Keep threaded comments, mentions, assignments, reactions, and live presence
+  as a later collaborative-service track.
+- Enable Comments in Go To Special when the durable note/comment model exists.
+
+### Protection
+
+- Add locked/unlocked cell metadata and protected sheet/range policies.
+- Support warning-only and enforced editing restrictions.
+- Let session command availability explain why an operation is blocked.
+- Define allowed operations for selection, formatting, sorting, filtering,
+  structural edits, objects, and PivotTables.
+- Treat protection as edit-safety, not encryption or a security boundary.
+- Add password-based compatibility only if it can be implemented without
+  pretending to provide file security.
+
+### Formula auditing
+
+- Add direct precedents and dependents from the dependency graph.
+- Add trace overlays as renderer view models.
+- Add formula-error navigation and useful Go To Special targets.
+- Enable objects, conditional formats, precedents, dependents, and other Go To
+  Special entries only when their semantic queries are complete.
+
+### Exit criteria
+
+- Links, notes, and protection survive copy/paste, structural edits, native
+  persistence, printing, and XLSX round trips.
+- Blocked commands are deterministic and explainable.
+- Formula trace overlays never require React to inspect the dependency graph.
+- Threaded collaboration remains cleanly separable from local notes.
+
+## Milestone 7: Interoperability and Product Hardening
+
+Status: Proposed
+
+Turn the implemented feature set into a dependable product baseline.
+
+### Deliverables
+
+- Maintain a living Excel/Google Sheets compatibility matrix for the features
+  in this roadmap.
+- Add golden native-file and XLSX round-trip fixtures.
+- Add print-layout regression fixtures for common paper sizes and scales.
+- Add accessibility coverage for menus, dialogs, dropdowns, group controls,
+  print preview, and status summaries.
+- Add narrow-window and keyboard-only acceptance scenarios.
+- Add large-workbook performance budgets for status summaries, validation,
+  pagination, grouping, import/export, and print preview.
+- Add migration tests whenever durable document types change.
+- Add user-visible recovery and compatibility warnings.
+- Review every implemented feature for localization boundaries and English/
+  French presentation coverage.
+
+### Exit criteria
+
+- The Foundation Gate is complete.
+- `npm run check` passes for every boundary-touching slice.
+- Focused package tests and app tests are green.
+- The common WebView acceptance suite covers create/open/edit/validate/print/
+  save/reopen as one coherent workflow.
+- Known compatibility gaps are documented rather than discovered through data
+  loss.
+
+## Suggested Build Sequence
+
+1. Milestone 0: Command Shell and Status Bar
+2. Milestone 1, Slice 1A: Basic Printing and Preview
+3. Milestone 2, Slice 2A: Native Workbook Files
+4. Milestone 1, Slices 1B-1C: Page Semantics and Complete Content
+5. Milestone 2, Slice 2B: XLSX Baseline
+6. Milestone 3: Data Validation, Dropdowns, and Checkboxes
+7. Milestone 4: Sheet Organization and Worksheet Views
+8. Milestone 5: Everyday Editing and Data Cleanup
+9. Milestone 6: Links, Notes, Protection, and Auditing
+10. Milestone 7: Interoperability and Product Hardening
+
+Printing and native files may progress in parallel after their shared durable
+settings model is agreed, but each slice should remain independently shippable.
+
+## Dependency Map
+
+```mermaid
+flowchart LR
+  M0["M0 Commands and status"] --> M1["M1 Printing"]
+  M0 --> M2["M2 Portable files"]
+  M1 --> M4["M4 Page views"]
+  M2 --> M3["M3 Validation"]
+  M2 --> M4
+  M3 --> M5["M5 Editing and cleanup"]
+  M3 --> M6["M6 Links, notes, protection, audit"]
+  M4 --> M5
+  M1 --> M7["M7 Hardening"]
+  M2 --> M7
+  M3 --> M7
+  M4 --> M7
+  M5 --> M7
+  M6 --> M7
+  M7 --> G["Foundation Gate complete"]
+```
+
+## Definition of Done for a Feature Slice
+
+Every slice that changes spreadsheet meaning should answer all applicable
+questions before it is marked complete:
+
+- **Durability:** Is the model persisted, versioned, migrated, and cloned?
+- **Commands:** Is the mutation owned by workbook/session and undoable as one
+  semantic operation?
+- **Read models:** Can React render the feature without deriving spreadsheet
+  meaning?
+- **Geometry:** If placement or hit testing is involved, is it renderer-owned?
+- **Structural edits:** What happens on insert/delete/move/sort/fill/copy?
+- **References:** What happens on sheet/table/range/name changes?
+- **Interop:** What survives native, XLSX, CSV/TSV, and print output?
+- **Localization:** Which parts use locale, function language, or display
+  language?
+- **Accessibility:** Is the complete flow keyboard and screen-reader usable?
+- **Responsiveness:** Is the feature discoverable on narrow and wide layouts?
+- **Errors:** Are failure and unsupported states structured and user-visible?
+- **Performance:** Is large-selection or large-workbook behavior bounded?
+- **Validation:** Are package tests, app tests, boundary checks, and WebView
+  smoke checks present at the correct layers?
+
+## Validation Matrix
+
+- Workbook persistence, print settings, validation rules, protection,
+  structural transforms, and file adapters: `packages/workbook` tests.
+- Session summaries, commands, availability, dialogs/read models, and history:
+  `packages/session/src/__tests__/`.
+- Keyboard/pointer intent normalization: `packages/interaction` tests.
+- Pagination, page breaks, overlay placement, group controls, and hit testing:
+  `packages/renderer/src/__tests__/`.
+- React menus, dialogs, focus, browser file effects, and status preferences:
+  `apps/msheet/src/ui/__tests__/`.
+- Real-browser print preview, dropdown, grouping, file round-trip, and
+  responsive behavior: repo-local Bun.WebView tests.
+- Boundary-touching slices: focused tests plus `npm run check` and relevant
+  package builds.
+
+## Explicitly Deferred
+
+These features are valuable but are not required for the Foundation Gate:
+
+- Real-time multi-user editing and presence.
+- Threaded comments, mentions, assignments, and notifications.
+- Cloud storage, sharing permissions, and server-backed version history.
+- Macros, VBA, Apps Script, Office Scripts, and add-in ecosystems.
+- External data connections, Power Query, and linked cloud data types.
+- Workbook encryption and file-level access control.
+- Every printer-driver-specific desktop option.
+- Perfect round-trip preservation of every unsupported XLSX feature.
+- Solver, scenarios, goal seek, and advanced what-if analysis.
+- Forms, advanced controls, and automation-oriented widgets.
+
+Deferral means these features should not distort the architecture of the common
+workflows. It does not mean the durable models should make them impossible.
+
+## Open Product Decisions
+
+- Should the menu shell follow an Excel-like ribbon grouping, a Google
+  Sheets-like menu row, or a compact hybrid?
+- What is the native file extension and MIME type?
+- Is the workbook name stored inside the native envelope, treated only as host
+  file metadata, or both with an explicit precedence rule?
+- Should local autosave retain one recovery snapshot or a bounded recovery
+  history?
+- Which print settings belong to each sheet versus the current print job?
+- Should PDF generation rely on browser print output first or a deterministic
+  export renderer from the start?
+- Which sheet objects must be printable for Printing v1?
+- How should hidden and filtered rows affect status summaries and print output?
+- Should status-bar visibility preferences follow the browser profile or the
+  current device only?
+- Should validation checkboxes use booleans by default or configurable cell
+  values from the first release?
+- Which protection behaviors are required without an identity/permissions
+  service?
+- How much unsupported XLSX content can be preserved opaquely through a
+  round-trip?
+
+## Reference Links
+
+- [Excel status bar options - Microsoft Support](https://support.microsoft.com/en-US/Excel/excel-status-bar-options)
+- [See the sum and average - Google Docs Editors Help](https://support.google.com/docs/answer/66032?hl=en-GB)
+- [Quick start: Print a worksheet - Microsoft Support](https://support.microsoft.com/en-us/excel/quick-start-print-a-worksheet)
+- [Page Setup - Microsoft Support](https://support.microsoft.com/en-us/excel/page-setup)
+- [Print from Google Sheets - Google Docs Editors Help](https://support.google.com/docs/answer/7663148?hl=en)
+- [Apply data validation to cells - Microsoft Support](https://support.microsoft.com/en-US/Excel/get-started/apply-data-validation-to-cells)
+- [Insert smart chips in Google Sheets - Google Docs Editors Help](https://support.google.com/docs/answer/12319513?hl=en)
+- [Protect a worksheet - Microsoft Support](https://support.microsoft.com/en-us/excel/protect-a-worksheet)
+- [Protect, hide and edit sheets - Google Docs Editors Help](https://support.google.com/docs/answer/1218656?hl=en-GB)
+- [Freeze, group, hide or merge rows and columns - Google Docs Editors Help](https://support.google.com/docs/answer/9060449?hl=en-GB)
