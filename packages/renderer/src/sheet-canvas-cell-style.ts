@@ -84,10 +84,14 @@ export function getCanvasCellTextDecorationLine(
   return "none";
 }
 
-export function getCanvasCellFont(cell: CellData | undefined, forceBold: boolean = false): string {
+export function getCanvasCellFont(
+  cell: CellData | undefined,
+  forceBold: boolean = false,
+  scale: number = 1,
+): string {
   const style = getCanvasCellFontStyle(cell);
   const weight = forceBold ? 700 : getCanvasCellFontWeight(cell);
-  return `${style === "italic" ? "italic " : ""}${weight} ${getCanvasCellTextSize(cell)}px ${
+  return `${style === "italic" ? "italic " : ""}${weight} ${getCanvasCellTextSize(cell) * scale}px ${
     getCanvasCellFontFamily(cell)
   }`;
 }

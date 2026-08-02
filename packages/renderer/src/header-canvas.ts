@@ -15,7 +15,13 @@ const HEADER_SELECTED_BG_COLOR = "#dbeafe";
 const HEADER_SELECTED_TEXT_COLOR = "#1d4ed8";
 const HEADER_FONT_FAMILY =
   'ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
-const HEADER_FONT = `500 12px ${HEADER_FONT_FAMILY}`;
+const HEADER_FONT_SIZE = 12;
+const DEFAULT_COLUMN_HEADER_HEIGHT = 24;
+
+function getHeaderFont(chrome: RenderSurfaceChrome): string {
+  const scale = chrome.columnHeaderHeight / DEFAULT_COLUMN_HEADER_HEIGHT;
+  return `500 ${HEADER_FONT_SIZE * scale}px ${HEADER_FONT_FAMILY}`;
+}
 
 export const HEADER_THIN_STROKE_WIDTH = 1;
 
@@ -252,7 +258,7 @@ export function paintColumnHeaderCanvasContext({
   }
 
   ctx.fillStyle = HEADER_TEXT_COLOR;
-  ctx.font = HEADER_FONT;
+  ctx.font = getHeaderFont(chrome);
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
 
@@ -343,7 +349,7 @@ export function paintRowHeaderCanvasContext({
   }
 
   ctx.fillStyle = HEADER_TEXT_COLOR;
-  ctx.font = HEADER_FONT;
+  ctx.font = getHeaderFont(chrome);
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
 

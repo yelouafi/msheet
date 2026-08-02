@@ -230,6 +230,34 @@ describe("sheet canvas cell model", () => {
     expect(createCanvasCellModel(source)).toMatchObject({ indentLevel: 2 });
   });
 
+  it("scales canvas cell typography without changing cell formatting", () => {
+    const cell = {
+      input: "Zoomed",
+      value: "Zoomed",
+      format: {
+        fontSize: 16,
+      },
+    };
+    const source = createCanvasCellModelSource({
+      bounds: baseSource.bounds,
+      cell,
+      displayText: "Zoomed",
+      isActive: false,
+      isEditing: false,
+      isSelected: false,
+      rect: baseSource.rect,
+      scale: 1.5,
+      textAlign: "left",
+      textClipRect: baseSource.textClipRect,
+      textColorOverride: null,
+    });
+
+    expect(source.fontSize).toBe(24);
+    expect(source.font).toContain("24px");
+    expect(source.lineHeight).toBe(37.5);
+    expect(cell.format.fontSize).toBe(16);
+  });
+
   it("reads the visible window and filters invalid layout rects", () => {
     const requestedBounds: CanvasCellModelSource["bounds"][] = [];
     const cells = buildCanvasCellModelsForWindow({

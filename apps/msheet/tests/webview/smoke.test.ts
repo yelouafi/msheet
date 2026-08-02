@@ -563,6 +563,83 @@ test("loads the spreadsheet and handles basic real-browser interactions", async 
   }
 }, 20_000);
 
+test("polishes global spreadsheet navigation in a real browser", async () => {
+  await ensureWebviewTmpDir();
+
+  await using view = new Bun.WebView({
+    width: 1440,
+    height: 900,
+    dataStore: "ephemeral",
+  });
+
+  try {
+    await navigateEnglishSpreadsheet(view);
+    await waitForGridLayoutReady(view);
+
+    await clickButtonByLabel(view, "Search commands (Alt+/)");
+    await waitForExpression(
+      view,
+      `document.activeElement?.getAttribute('data-testid') ?? ''`,
+      "command-finder-input",
+    );
+    await view.type("zoom in");
+    await waitForExpression(
+      view,
+      `document.querySelector('[role="option"]')?.textContent?.includes('Zoom in') ?? false`,
+      "true",
+    );
+    await pressKey(view, "Enter");
+    await waitForExpression(
+      view,
+      `Array.from(document.querySelectorAll('button')).find((button) => button.getAttribute('aria-label') === 'Reset zoom to 100%')?.textContent?.trim() ?? ''`,
+      "110%",
+    );
+    await waitForExpression(
+      view,
+      `(() => {
+        const layer = document.querySelector('[data-testid="grid-interaction-layer"]');
+        return layer instanceof HTMLElement
+          ? layer.style.top
+          : '';
+      })()`,
+      "26.4px",
+    );
+
+    await clickButtonByLabel(view, "Expand formula bar");
+    await waitForExpression(
+      view,
+      `String(document.querySelector('[data-testid="formula-bar"]')?.getBoundingClientRect().height ?? 0)`,
+      "96",
+    );
+
+    await clickButtonByLabel(view, "Find");
+    await waitForExpression(
+      view,
+      `document.querySelector('[role="dialog"]')?.getAttribute('aria-modal') ?? ''`,
+      "false",
+    );
+    await clickCell(view, 1, 1);
+    await waitForExpression(
+      view,
+      `(() => {
+        const input = document.querySelector('[data-testid="active-cell-label"]');
+        return input instanceof HTMLInputElement ? input.value : '';
+      })()`,
+      "B2",
+    );
+    await waitForExpression(
+      view,
+      `String(document.querySelector('[role="dialog"]')?.getAttribute('aria-modal') === 'false')`,
+      "true",
+    );
+  } catch (error) {
+    const screenshotPath = await captureFailure(view, "webview-global-polish-failure");
+    throw new Error(
+      `Global polish WebView test failed. Screenshot: ${screenshotPath}\n${error instanceof Error ? error.message : String(error)}`,
+    );
+  }
+}, 20_000);
+
 test("autofills a formula through pointer drag events in a real browser", async () => {
   await ensureWebviewTmpDir();
 

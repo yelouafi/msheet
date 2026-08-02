@@ -192,7 +192,8 @@ export function createGridCellEditorOverlayViewModel({
   if (!rect) return null;
   const cellWidth = anchorRect.width;
   const cellHeight = anchorRect.height;
-  const lineHeight = getCanvasCellLineHeight(source.cell);
+  const scale = Math.max(0.5, renderTransaction.cornerHeaderRect.height / 24);
+  const lineHeight = getCanvasCellLineHeight(source.cell) * scale;
   const verticalAlign = getCanvasCellVerticalAlign(source.cell);
 
   return {
@@ -205,6 +206,7 @@ export function createGridCellEditorOverlayViewModel({
       cell: source.cell,
       cellHeight,
       contentHeight: lineHeight,
+      scale,
       verticalAlign,
     }),
     formulaAssist: source.formulaAssist ?? createEmptyGridCellEditorFormulaAssist(),
@@ -293,26 +295,33 @@ export function createGridCellEditorTextStyle({
   cell,
   cellHeight,
   contentHeight,
+  scale = 1,
   verticalAlign,
 }: {
   cell: CellData | undefined;
   cellHeight: number;
   contentHeight: number;
+  scale?: number;
   verticalAlign: GridCellEditorVerticalAlign;
 }): GridCellEditorTextStyle {
-  const textInsets = getGridCellEditorTextInsets();
+  const textInsets = getGridCellEditorTextInsets(
+    GRID_CELL_EDITOR_BORDER_WIDTH * scale,
+    scale,
+  );
   const verticalInsets = getGridCellEditorVerticalInsets(
     cellHeight,
     contentHeight,
     verticalAlign,
+    GRID_CELL_EDITOR_BORDER_WIDTH * scale,
+    scale,
   );
 
   return {
     fontFamily: getCanvasCellFontFamily(cell),
-    fontSize: `${getCanvasCellTextSize(cell)}px`,
+    fontSize: `${getCanvasCellTextSize(cell) * scale}px`,
     fontStyle: getCanvasCellFontStyle(cell),
     fontWeight: `${getCanvasCellFontWeight(cell)}`,
-    lineHeight: `${getCanvasCellLineHeight(cell)}px`,
+    lineHeight: `${getCanvasCellLineHeight(cell) * scale}px`,
     paddingBottom: `${verticalInsets.bottom}px`,
     paddingLeft: `${textInsets.x}px`,
     paddingRight: `${textInsets.x}px`,
@@ -325,10 +334,11 @@ export function createGridCellEditorTextStyle({
 
 export function getGridCellEditorTextInsets(
   borderWidth: number = GRID_CELL_EDITOR_BORDER_WIDTH,
+  scale: number = 1,
 ): GridCellEditorTextInsets {
   return {
-    x: Math.max(0, GRID_CELL_EDITOR_PADDING_X - borderWidth),
-    y: Math.max(0, GRID_CELL_EDITOR_PADDING_Y - borderWidth),
+    x: Math.max(0, (GRID_CELL_EDITOR_PADDING_X * scale) - borderWidth),
+    y: Math.max(0, (GRID_CELL_EDITOR_PADDING_Y * scale) - borderWidth),
   };
 }
 
@@ -337,11 +347,13 @@ export function getGridCellEditorVerticalInsets(
   contentHeight: number,
   verticalAlign: GridCellEditorVerticalAlign,
   borderWidth: number = GRID_CELL_EDITOR_BORDER_WIDTH,
+  scale: number = 1,
 ): GridCellEditorVerticalInsets {
   const outerInsets = getGridCellVerticalInsets(
     cellHeight,
     contentHeight,
     verticalAlign,
+    scale,
   );
   return {
     top: Math.max(0, outerInsets.top - borderWidth),
@@ -353,17 +365,19 @@ export function getGridCellVerticalInsets(
   cellHeight: number,
   contentHeight: number,
   verticalAlign: GridCellEditorVerticalAlign,
+  scale: number = 1,
 ): GridCellEditorVerticalInsets {
-  let top = GRID_CELL_EDITOR_PADDING_Y;
+  const paddingY = GRID_CELL_EDITOR_PADDING_Y * scale;
+  let top = paddingY;
   if (verticalAlign === "middle") {
     top = Math.max(
-      GRID_CELL_EDITOR_PADDING_Y,
+      paddingY,
       (cellHeight - contentHeight) / 2,
     );
   } else if (verticalAlign === "bottom") {
     top = Math.max(
-      GRID_CELL_EDITOR_PADDING_Y,
-      cellHeight - contentHeight - GRID_CELL_EDITOR_PADDING_Y,
+      paddingY,
+      cellHeight - contentHeight - paddingY,
     );
   }
 

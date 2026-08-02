@@ -19,6 +19,7 @@ import type { GridFilterHeaderTarget } from "./filter-header-overlay-view-model"
 import type { CanvasCellSourceReadModel } from "./sheet-canvas-cell-model";
 import type { GridWindowModel } from "./grid-window-model";
 import type { RenderSurfaceChrome } from "./transaction";
+import { DEFAULT_GRID_RENDER_SURFACE_CHROME } from "./transaction";
 
 export interface GridRuntimeGridSize {
   cols: number;
@@ -53,6 +54,7 @@ export interface GridRuntimeSessionFrameInput {
   overscan?: LayoutOverscan;
   paintCacheKey?: unknown;
   rows?: number;
+  zoom?: number;
 }
 
 export interface GridRuntimeSessionFrameWindowState {
@@ -102,10 +104,12 @@ export function resolveGridRuntimeSessionLayout<
   cache,
   layout,
   session,
+  zoom = 1,
 }: {
   cache: GridRuntimeSessionFrameLayoutCache | null;
   layout?: GridLayoutMetrics;
   session: GridRendererSessionWithCells<TReadModel, TReadContext>;
+  zoom?: number;
 }): {
   cache: GridRuntimeSessionFrameLayoutCache | null;
   layout: GridLayoutMetrics;
@@ -117,7 +121,8 @@ export function resolveGridRuntimeSessionLayout<
     };
   }
 
-  const key = createGridRendererLayoutKeyFromSession(session);
+  const resolvedZoom = normalizeGridZoom(zoom);
+  const key = createGridRendererLayoutKeyFromSession(session, resolvedZoom);
   if (cache?.key === key) {
     return {
       cache,
@@ -125,7 +130,7 @@ export function resolveGridRuntimeSessionLayout<
     };
   }
 
-  const nextLayout = createGridRendererLayoutFromSession(session);
+  const nextLayout = createGridRendererLayoutFromSession(session, resolvedZoom);
   return {
     cache: {
       key,
@@ -164,9 +169,14 @@ export function createGridRuntimeSessionRendererInput<
   TContextMenuKind,
   TContextMenuModel
 > {
+  const zoom = normalizeGridZoom(frameInput.zoom);
+  const chrome = frameInput.chrome ?? {
+    columnHeaderHeight: DEFAULT_GRID_RENDER_SURFACE_CHROME.columnHeaderHeight * zoom,
+    rowHeaderWidth: DEFAULT_GRID_RENDER_SURFACE_CHROME.rowHeaderWidth * zoom,
+  };
   const windowState = syncWindowState(
     createGridRendererWindowStateInputFromSession(binding.session, {
-      chrome: frameInput.chrome,
+      chrome,
       cols: gridSize.cols,
       layout,
       onViewportChange,
@@ -186,7 +196,13 @@ export function createGridRuntimeSessionRendererInput<
     >(binding.session, {
       gridWindow: windowState.model,
       layout,
+      zoom,
     }),
     paintCacheKey: frameInput.paintCacheKey,
   };
+}
+
+function normalizeGridZoom(value: number | undefined): number {
+  if (!Number.isFinite(value)) return 1;
+  return Math.min(2, Math.max(0.5, value ?? 1));
 }

@@ -102,6 +102,23 @@ export type UiMessageKey =
   | "find.replacedCount"
   | "find.resultCount"
   | "find.results"
+  | "commandFinder.title"
+  | "commandFinder.open"
+  | "commandFinder.placeholder"
+  | "commandFinder.noResults"
+  | "commandFinder.hintNavigate"
+  | "commandFinder.hintOpen"
+  | "commandFinder.closeConditionalFormatting"
+  | "commandFinder.category.edit"
+  | "commandFinder.category.format"
+  | "commandFinder.category.data"
+  | "commandFinder.category.insert"
+  | "commandFinder.category.view"
+  | "commandFinder.category.tools"
+  | "formulaBar.expand"
+  | "formulaBar.collapse"
+  | "formulaBar.accept"
+  | "formulaBar.cancel"
   | "createTable.dialogLabel"
   | "createTable.title"
   | "createTable.rangeQuestion"
@@ -422,6 +439,12 @@ export type UiMessageKey =
   | "toolbar.insertChart"
   | "toolbar.insertPivotTable"
   | "toolbar.moreTools"
+  | "toolbar.main"
+  | "toolbar.group.historyClipboard"
+  | "toolbar.group.numberFont"
+  | "toolbar.group.textStyle"
+  | "toolbar.group.alignment"
+  | "toolbar.group.dataInsert"
   | "toolbar.currencyFormat"
   | "toolbar.percentFormat"
   | "toolbar.decreaseDecimalPlaces"
@@ -952,6 +975,11 @@ export type UiMessageKey =
   | "status.count"
   | "status.average"
   | "status.sum"
+  | "status.zoomControls"
+  | "status.zoomIn"
+  | "status.zoomOut"
+  | "status.zoomSlider"
+  | "status.resetZoom"
   | "autocomplete.function"
   | "autocomplete.name"
   | "autocomplete.table"
@@ -1155,6 +1183,23 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "find.replacedCount": "{{count}} replacement(s) made",
     "find.resultCount": "{{count}} cell(s) found",
     "find.results": "Results",
+    "commandFinder.title": "Command finder",
+    "commandFinder.open": "Search commands",
+    "commandFinder.placeholder": "Search menus and commands",
+    "commandFinder.noResults": "No matching commands",
+    "commandFinder.hintNavigate": "↑↓ Navigate",
+    "commandFinder.hintOpen": "Enter to run",
+    "commandFinder.closeConditionalFormatting": "Close conditional formatting",
+    "commandFinder.category.edit": "Edit",
+    "commandFinder.category.format": "Format",
+    "commandFinder.category.data": "Data",
+    "commandFinder.category.insert": "Insert",
+    "commandFinder.category.view": "View",
+    "commandFinder.category.tools": "Tools",
+    "formulaBar.expand": "Expand formula bar",
+    "formulaBar.collapse": "Collapse formula bar",
+    "formulaBar.accept": "Accept edit",
+    "formulaBar.cancel": "Cancel edit",
     "createTable.dialogLabel": "Create Table",
     "createTable.title": "Create Table",
     "createTable.rangeQuestion": "Where is the data for your table?",
@@ -1475,6 +1520,12 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "toolbar.insertChart": "Insert chart",
     "toolbar.insertPivotTable": "Insert PivotTable",
     "toolbar.moreTools": "More tools",
+    "toolbar.main": "Spreadsheet toolbar",
+    "toolbar.group.historyClipboard": "History and clipboard",
+    "toolbar.group.numberFont": "Number and font",
+    "toolbar.group.textStyle": "Text and cell style",
+    "toolbar.group.alignment": "Alignment",
+    "toolbar.group.dataInsert": "Data and insert",
     "toolbar.currencyFormat": "Currency format",
     "toolbar.percentFormat": "Percent format",
     "toolbar.decreaseDecimalPlaces": "Decrease decimal places",
@@ -2005,6 +2056,11 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "status.count": "Count",
     "status.average": "Average",
     "status.sum": "Sum",
+    "status.zoomControls": "Zoom controls",
+    "status.zoomIn": "Zoom in",
+    "status.zoomOut": "Zoom out",
+    "status.zoomSlider": "Sheet zoom",
+    "status.resetZoom": "Reset zoom to 100%",
     "autocomplete.function": "Function",
     "autocomplete.name": "Name",
     "autocomplete.table": "Table",
@@ -2205,6 +2261,23 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "find.replacedCount": "{{count}} remplacement(s) effectué(s)",
     "find.resultCount": "{{count}} cellule(s) trouvée(s)",
     "find.results": "Résultats",
+    "commandFinder.title": "Recherche de commandes",
+    "commandFinder.open": "Rechercher des commandes",
+    "commandFinder.placeholder": "Rechercher dans les menus et commandes",
+    "commandFinder.noResults": "Aucune commande correspondante",
+    "commandFinder.hintNavigate": "↑↓ Naviguer",
+    "commandFinder.hintOpen": "Entrée pour exécuter",
+    "commandFinder.closeConditionalFormatting": "Fermer la mise en forme conditionnelle",
+    "commandFinder.category.edit": "Édition",
+    "commandFinder.category.format": "Format",
+    "commandFinder.category.data": "Données",
+    "commandFinder.category.insert": "Insertion",
+    "commandFinder.category.view": "Affichage",
+    "commandFinder.category.tools": "Outils",
+    "formulaBar.expand": "Développer la barre de formule",
+    "formulaBar.collapse": "Réduire la barre de formule",
+    "formulaBar.accept": "Valider la modification",
+    "formulaBar.cancel": "Annuler la modification",
     "createTable.dialogLabel": "Créer un tableau",
     "createTable.title": "Créer un tableau",
     "createTable.rangeQuestion": "Où se trouvent les données de votre tableau ?",
@@ -2525,6 +2598,12 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "toolbar.insertChart": "Insérer un graphique",
     "toolbar.insertPivotTable": "Insérer un tableau croisé dynamique",
     "toolbar.moreTools": "Plus d’outils",
+    "toolbar.main": "Barre d’outils de la feuille de calcul",
+    "toolbar.group.historyClipboard": "Historique et presse-papiers",
+    "toolbar.group.numberFont": "Nombre et police",
+    "toolbar.group.textStyle": "Style du texte et des cellules",
+    "toolbar.group.alignment": "Alignement",
+    "toolbar.group.dataInsert": "Données et insertion",
     "toolbar.currencyFormat": "Format monétaire",
     "toolbar.percentFormat": "Format pourcentage",
     "toolbar.decreaseDecimalPlaces": "Réduire les décimales",
@@ -3055,6 +3134,11 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "status.count": "Nombre",
     "status.average": "Moyenne",
     "status.sum": "Somme",
+    "status.zoomControls": "Contrôles de zoom",
+    "status.zoomIn": "Zoom avant",
+    "status.zoomOut": "Zoom arrière",
+    "status.zoomSlider": "Zoom de la feuille",
+    "status.resetZoom": "Réinitialiser le zoom à 100 %",
     "autocomplete.function": "Fonction",
     "autocomplete.name": "Nom",
     "autocomplete.table": "Tableau",

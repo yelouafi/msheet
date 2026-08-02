@@ -30,6 +30,7 @@ export function createGridRendererCellSource<
 >(
   layout: GridLayoutMetrics,
   cells: GridRendererSessionCellsSource<TReadModel, TReadContext>,
+  scale: number = 1,
 ): GridRendererCellSource<TReadModel, TReadContext> {
   const resolveModelDisplay = (model: TReadModel) =>
     model.isEditing
@@ -38,6 +39,7 @@ export function createGridRendererCellSource<
 
   return {
     reader: cells.reader,
+    scale,
     resolveDisplayText: (model) => resolveModelDisplay(model).text,
     resolveTextAlign: (model) => cells.resolveCellTextAlign(model.cell),
     resolveTextClipRect: ({ model, rect, resolveCellReadModel }) =>

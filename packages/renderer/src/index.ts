@@ -154,6 +154,7 @@ interface GridRuntimeSessionBinding<
 
 interface GridRuntimeSessionFrameInput {
   paintCacheKey?: unknown;
+  zoom?: number;
 }
 
 export interface GridRuntime<

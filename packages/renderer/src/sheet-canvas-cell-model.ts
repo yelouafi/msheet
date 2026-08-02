@@ -84,6 +84,7 @@ export interface CreateCanvasCellModelSourceInput {
   isSelected: boolean;
   pivotTableStyle?: SpreadsheetPivotTableCellStyleReadModel;
   rect: CanvasCell["rect"];
+  scale?: number;
   textAlign: CanvasCell["textAlign"];
   textClipRect: CanvasCellTextClipRect;
   textColorOverride: string | null;
@@ -130,6 +131,7 @@ export interface CreateCanvasCellSourceProviderInput<
 > {
   layout: GridLayoutMetrics;
   reader: CanvasCellSourceReader<TReadModel, TReadContext>;
+  scale?: number;
   resolveDisplayText: (model: TReadModel) => string;
   resolveTextAlign: (model: TReadModel) => CanvasCell["textAlign"];
   resolveTextClipRect: (
@@ -147,6 +149,7 @@ export function createCanvasCellModelSource({
   isSelected,
   pivotTableStyle,
   rect,
+  scale = 1,
   textAlign,
   textClipRect,
   textColorOverride,
@@ -158,15 +161,15 @@ export function createCanvasCellModelSource({
     dataBar: cell?.format?.dataBar,
     displayText,
     explicitBackgroundColor: cell?.format?.bgColor ?? null,
-    font: getCanvasCellFont(cell),
-    fontSize: getCanvasCellTextSize(cell),
-    forcedBoldFont: getCanvasCellFont(cell, true),
-    hiddenFont: getCanvasCellFont(undefined),
+    font: getCanvasCellFont(cell, false, scale),
+    fontSize: getCanvasCellTextSize(cell) * scale,
+    forcedBoldFont: getCanvasCellFont(cell, true, scale),
+    hiddenFont: getCanvasCellFont(undefined, false, scale),
     indentLevel: getCanvasCellIndentLevel(cell),
     isActive,
     isEditing,
     isSelected,
-    lineHeight: getCanvasCellLineHeight(cell),
+    lineHeight: getCanvasCellLineHeight(cell) * scale,
     ...(pivotTableStyle ? { pivotTableStyle } : {}),
     rect,
     strikethrough: textDecorations.strikethrough,
@@ -184,6 +187,7 @@ export function createCanvasCellSourceProvider<
   TReadContext,
 >({
   reader,
+  scale = 1,
   resolveDisplayText,
   resolveTextAlign,
   resolveTextClipRect,
@@ -204,6 +208,7 @@ export function createCanvasCellSourceProvider<
         isSelected: model.isSelected,
         pivotTableStyle: model.pivotTableStyle,
         rect,
+        scale,
         textAlign: resolveTextAlign(model),
         textClipRect: resolveTextClipRect({
           context,

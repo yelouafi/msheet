@@ -46,6 +46,7 @@ export interface GridRendererCellSource<
   TReadContext,
 > {
   reader: CanvasCellSourceReader<TReadModel, TReadContext>;
+  scale?: number;
   resolveDisplayText: (model: TReadModel) => string;
   resolveTextAlign: (model: TReadModel) => CanvasCell["textAlign"];
   resolveTextClipRect: (

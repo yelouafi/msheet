@@ -2,12 +2,16 @@ import { GridInteractionLayer } from "./GridInteractionLayer";
 import { GridViewportCanvas } from "./GridViewportCanvas";
 import { useGridController } from "./use-grid-controller";
 
-export function Grid() {
+interface GridProps {
+  zoom?: number;
+}
+
+export function Grid({ zoom = 1 }: GridProps) {
   const {
     interactionLayerProps,
     rootProps,
     viewportCanvasProps,
-  } = useGridController();
+  } = useGridController(zoom);
 
   return (
     <div {...rootProps}>

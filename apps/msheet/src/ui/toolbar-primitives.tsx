@@ -32,7 +32,7 @@ export function ToolButton({
   return (
     <button
       type="button"
-      className={`px-2 py-1 text-[13px] rounded min-w-[28px] h-[26px] flex items-center justify-center ${
+      className={`flex h-[26px] min-w-[28px] items-center justify-center rounded px-2 py-1 text-[13px] ${
         disabled
           ? "text-gray-400 cursor-not-allowed"
           : "hover:bg-gray-200 active:bg-gray-300"

@@ -13,6 +13,7 @@ import type { KeyboardTarget } from "@msheet/interaction";
 import {
   applyFormulaAutocomplete,
   applyFormulaSignatureOption,
+  commitEdit,
   editorKeyboardActions,
   getFormulaArgumentSeparator,
   getFormulaAssistModel,
@@ -57,6 +58,8 @@ export interface FormulaBarViewModel {
 export interface FormulaBarActions {
   applyFormulaAutocomplete: (index?: number) => boolean;
   applyFormulaSignatureOption: (value: string) => boolean;
+  cancelEdit: () => void;
+  commitEdit: () => void;
   commitNameBoxValue: (value: string) => SpreadsheetNameBoxCommitResult;
   keyboard: EditorKeyboardActions;
   setEditorSelection: (
@@ -148,6 +151,10 @@ function startEditingAtSelection(start: number, end: number = start): void {
   setEditorSelection(start, end);
 }
 
+function cancelEdit(): void {
+  getBinding().session.editor.cancelEdit();
+}
+
 export function useFormulaBarModel(): FormulaBarModel {
   const viewModel = useFocusedExternalModel(
     subscribeFormulaBarViewModel,
@@ -156,6 +163,8 @@ export function useFormulaBarModel(): FormulaBarModel {
   const actions = useMemo<FormulaBarActions>(() => ({
     applyFormulaAutocomplete,
     applyFormulaSignatureOption,
+    cancelEdit,
+    commitEdit,
     commitNameBoxValue,
     keyboard: editorKeyboardActions,
     setEditorSelection,

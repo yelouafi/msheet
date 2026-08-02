@@ -109,6 +109,41 @@ describe("grid runtime session frame", () => {
       layout: explicitLayout,
     });
   });
+
+  it("scales session layout metrics and invalidates the cache when zoom changes", () => {
+    const session = createSession({
+      cols: 2,
+      rows: 2,
+      sheet: {
+        columnWidths: { 1: 150 },
+        rowHeights: { 1: 40 },
+      },
+    });
+    const zoomed = resolveGridRuntimeSessionLayout({
+      cache: null,
+      session,
+      zoom: 1.5,
+    });
+
+    expect(zoomed.layout.columnBoundaries).toEqual([
+      0,
+      DEFAULT_COL_WIDTH * 1.5,
+      (DEFAULT_COL_WIDTH + 150) * 1.5,
+    ]);
+    expect(zoomed.layout.rowBoundaries).toEqual([
+      0,
+      DEFAULT_ROW_HEIGHT * 1.5,
+      (DEFAULT_ROW_HEIGHT + 40) * 1.5,
+    ]);
+
+    const reset = resolveGridRuntimeSessionLayout({
+      cache: zoomed.cache,
+      session,
+      zoom: 1,
+    });
+    expect(reset.layout).not.toBe(zoomed.layout);
+    expect(reset.layout.columnBoundaries[1]).toBe(DEFAULT_COL_WIDTH);
+  });
 });
 
 function createSession({

@@ -497,6 +497,7 @@ export interface GridRuntimeSessionFrameInput {
   overscan?: LayoutOverscan;
   paintCacheKey?: unknown;
   rows?: number;
+  zoom?: number;
 }
 
 export interface GridRuntimeWindowState {
@@ -1854,16 +1855,23 @@ export function createGridRuntime<
     getActions: () => ({
       commitResize: (intent) => {
         const targetIndexes = [...intent.targetIndexes];
+        const chromeHeight = rendererModel?.frameModel.renderTransaction
+          .cornerHeaderRect?.height ?? 24;
+        const zoom = Math.max(
+          0.5,
+          chromeHeight / 24,
+        );
+        const semanticSize = intent.size / zoom;
         if (intent.axis === "column") {
           for (const col of targetIndexes) {
-            rendererSession?.structural.setColumnWidth(col, intent.size);
+            rendererSession?.structural.setColumnWidth(col, semanticSize);
           }
         } else {
           for (const row of targetIndexes) {
             clearRuntimeAutoExpandedRow(row);
           }
           for (const row of targetIndexes) {
-            rendererSession?.structural.setRowHeight(row, intent.size);
+            rendererSession?.structural.setRowHeight(row, semanticSize);
           }
         }
 
@@ -2172,6 +2180,7 @@ export function createGridRuntime<
           cache: runtimeSessionLayoutCache,
           layout: input.layout,
           session: binding.session,
+          zoom: input.zoom,
         });
         runtimeSessionLayoutCache = layoutResult.cache;
         const createNextModel = () =>
@@ -2643,7 +2652,7 @@ export function createGridRuntime<
         axis,
         cols: runtimeGridSize.cols,
         index: targetIndex,
-        layout: rendererModel.frameModel.layout,
+        layout: createGridRendererLayoutFromSession(rendererSession),
         measurementHost,
         rows: runtimeGridSize.rows,
         session: rendererSession,

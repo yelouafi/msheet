@@ -74,6 +74,10 @@ export function FindDialog({ onClose, initialMode = "find" }: FindDialogProps) {
   }, []);
 
   useEffect(() => {
+    setMode(initialMode);
+  }, [initialMode]);
+
+  useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return;
       event.preventDefault();
@@ -221,21 +225,17 @@ export function FindDialog({ onClose, initialMode = "find" }: FindDialogProps) {
     requestAnimationFrame(() => inputRef.current?.select());
   };
 
-  const dialogHeightClass = optionsExpanded || matches ? "h-[456px]" : "h-[300px]";
-
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/25 p-4"
-      onMouseDown={(event) => {
-        if (event.target === event.currentTarget) closeDialog();
-      }}
+      className="pointer-events-none fixed inset-0 z-50 flex items-start justify-end p-3 pt-[74px] sm:p-4 sm:pt-[78px]"
+      data-testid="find-panel-layer"
     >
       <form
         id={dialogId}
         role="dialog"
-        aria-modal="true"
+        aria-modal="false"
         aria-label={mode === "find" ? t("find.dialogLabel") : t("find.replaceDialogLabel")}
-        className={`flex ${dialogHeightClass} w-full max-w-[400px] flex-col rounded-2xl border border-gray-200 bg-white p-4 shadow-[0_24px_64px_rgba(15,23,42,0.24)]`}
+        className="pointer-events-auto flex max-h-[calc(100vh-96px)] w-full max-w-[400px] flex-col overflow-y-auto rounded-xl border border-gray-200 bg-white p-3 shadow-[0_18px_48px_rgba(15,23,42,0.22)]"
         onSubmit={(event) => {
           event.preventDefault();
           if (mode === "replace") {
@@ -245,26 +245,37 @@ export function FindDialog({ onClose, initialMode = "find" }: FindDialogProps) {
           }
         }}
       >
-        <div className="inline-flex rounded-lg bg-gray-100 p-0.5 text-[13px]">
-          {(["find", "replace"] as const).map((nextMode) => (
-            <button
-              key={nextMode}
-              type="button"
-              className={`rounded-md px-3 py-1.5 ${
-                mode === nextMode
-                  ? "bg-white font-medium text-gray-900 shadow-sm"
-                  : "text-gray-600 hover:text-gray-900"
-              }`}
-              aria-pressed={mode === nextMode}
-              onClick={() => {
-                setMode(nextMode);
-                clearFeedback({ keepCurrentMatch: true });
-                requestAnimationFrame(() => inputRef.current?.focus());
-              }}
-            >
-              {nextMode === "find" ? t("find.tabFind") : t("find.tabReplace")}
-            </button>
-          ))}
+        <div className="flex items-center gap-2">
+          <div className="inline-flex flex-1 rounded-lg bg-gray-100 p-0.5 text-[13px]">
+            {(["find", "replace"] as const).map((nextMode) => (
+              <button
+                key={nextMode}
+                type="button"
+                className={`flex-1 rounded-md px-3 py-1.5 ${
+                  mode === nextMode
+                    ? "bg-white font-medium text-gray-900 shadow-sm"
+                    : "text-gray-600 hover:text-gray-900"
+                }`}
+                aria-pressed={mode === nextMode}
+                onClick={() => {
+                  setMode(nextMode);
+                  clearFeedback({ keepCurrentMatch: true });
+                  requestAnimationFrame(() => inputRef.current?.focus());
+                }}
+              >
+                {nextMode === "find" ? t("find.tabFind") : t("find.tabReplace")}
+              </button>
+            ))}
+          </div>
+          <button
+            type="button"
+            className="flex h-7 w-7 items-center justify-center rounded-md text-[18px] text-gray-500 hover:bg-gray-100 hover:text-gray-900"
+            aria-label={t("find.close")}
+            title={t("find.close")}
+            onClick={closeDialog}
+          >
+            ×
+          </button>
         </div>
 
         <label htmlFor={inputId} className="mt-3 block">
@@ -439,7 +450,7 @@ export function FindDialog({ onClose, initialMode = "find" }: FindDialogProps) {
           </div>
         ) : null}
 
-        <div className="mt-auto flex flex-col gap-2 pt-4">
+        <div className="mt-auto flex flex-col gap-2 pt-3">
           <button
             type="button"
             className="self-start rounded-lg bg-gray-100 px-3 py-1.5 text-[13px] text-gray-800 hover:bg-gray-200"
@@ -453,13 +464,6 @@ export function FindDialog({ onClose, initialMode = "find" }: FindDialogProps) {
             {optionsExpanded ? t("find.hideOptions") : t("find.showOptions")}
           </button>
           <div className="flex justify-end gap-2">
-            <button
-              type="button"
-              className="rounded-lg bg-gray-100 px-4 py-2 text-[13px] text-gray-800 hover:bg-gray-200"
-              onClick={closeDialog}
-            >
-              {t("find.close")}
-            </button>
             {mode === "find" ? (
               <button
                 type="button"

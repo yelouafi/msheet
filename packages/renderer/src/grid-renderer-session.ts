@@ -401,7 +401,9 @@ export type CreateGridRendererInputFromSessionOptions<
   | "sheetOverlays"
   | "tables"
   | "tableResizePreview"
->;
+> & {
+  zoom?: number;
+};
 
 export interface GridRendererSessionFilterHeaderMenuInput<
   TFilterTarget extends GridFilterHeaderTarget = GridFilterHeaderTarget,
@@ -437,6 +439,7 @@ export function createGridRendererLayoutMetrics(
   rows: number,
   cols: number,
   sheet: GridRendererSessionLayoutSheet,
+  zoom: number = 1,
 ): GridLayoutMetrics {
   const effectiveHiddenRows = {
     ...(sheet?.hiddenRows ?? {}),
@@ -446,27 +449,29 @@ export function createGridRendererLayoutMetrics(
   return buildGridLayoutMetrics({
     rows,
     cols,
-    columnWidths: sheet?.columnWidths,
-    rowHeights: sheet?.rowHeights,
+    columnWidths: scaleGridDimensionRecord(sheet?.columnWidths, zoom),
+    rowHeights: scaleGridDimensionRecord(sheet?.rowHeights, zoom),
     hiddenColumns: sheet?.hiddenColumns,
     hiddenRows: effectiveHiddenRows,
-    defaultColumnWidth: DEFAULT_COL_WIDTH,
-    defaultRowHeight: DEFAULT_ROW_HEIGHT,
+    defaultColumnWidth: DEFAULT_COL_WIDTH * zoom,
+    defaultRowHeight: DEFAULT_ROW_HEIGHT * zoom,
   });
 }
 
 export function createGridRendererLayoutFromSession(
   session: GridRendererSession,
+  zoom: number = 1,
 ): GridLayoutMetrics {
   const { cols, rows } = getGridRendererGridSizeFromSession(session);
   const { activeSheetId } = session.getState();
   const activeSheet = session.grid.getDocumentState().sheets[activeSheetId];
 
-  return createGridRendererLayoutMetrics(rows, cols, activeSheet);
+  return createGridRendererLayoutMetrics(rows, cols, activeSheet, zoom);
 }
 
 export function createGridRendererLayoutKeyFromSession(
   session: GridRendererSession,
+  zoom: number = 1,
 ): string {
   const { cols, rows } = getGridRendererGridSizeFromSession(session);
   const { activeSheetId } = session.getState();
@@ -481,7 +486,18 @@ export function createGridRendererLayoutKeyFromSession(
     hiddenColumns: activeSheet?.hiddenColumns ?? {},
     hiddenRows: activeSheet?.hiddenRows ?? {},
     rowHeights: activeSheet?.rowHeights ?? {},
+    zoom,
   });
+}
+
+function scaleGridDimensionRecord(
+  values: Record<number, number> | undefined,
+  zoom: number,
+): Record<number, number> | undefined {
+  if (!values || zoom === 1) return values;
+  return Object.fromEntries(
+    Object.entries(values).map(([index, value]) => [index, value * zoom]),
+  ) as Record<number, number>;
 }
 
 export function createGridRendererWindowStateInputFromSession(
@@ -545,6 +561,7 @@ export function createGridRendererInputFromSession<
       cellSource: createGridRendererCellSource(
         input.layout,
         createGridRendererCellsSourceFromSession(session),
+        input.zoom,
       ),
     },
     clipboard: createGridRendererClipboardFromSession(session),

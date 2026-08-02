@@ -16,6 +16,8 @@ import { InspectorRail } from "./InspectorRail";
 import { StatusBar } from "./StatusBar";
 import { usePivotTableFieldListModel } from "./use-pivot-table-model";
 import { useChartEditorModel } from "./use-chart-editor-model";
+import { CommandFinder } from "./CommandFinder";
+import { clampSpreadsheetZoom } from "./spreadsheet-zoom";
 
 type FindDialogMode = "find" | "replace";
 
@@ -31,6 +33,8 @@ export function Spreadsheet() {
   const [findDialogOpen, setFindDialogOpen] = useState(false);
   const [findDialogMode, setFindDialogMode] = useState<FindDialogMode>("find");
   const [goToDialogOpen, setGoToDialogOpen] = useState(false);
+  const [commandFinderOpen, setCommandFinderOpen] = useState(false);
+  const [zoom, setZoom] = useState(100);
   const returnFocusToGrid = useGridFocusReturn();
   const sheetObjectActions = useSheetObjectActions();
   const pivotTableFieldListModel = usePivotTableFieldListModel();
@@ -55,17 +59,34 @@ export function Spreadsheet() {
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
+      const key = event.key.toLowerCase();
+      const isCommandFinderShortcut = event.key === "/"
+        && event.altKey
+        && !event.ctrlKey
+        && !event.metaKey
+        && !event.shiftKey;
+
       if (
-        createTableDialogOpen
+        isCommandFinderShortcut
+        && !createTableDialogOpen
+        && !createPivotTableDialogOpen
+        && !goToDialogOpen
+      ) {
+        event.preventDefault();
+        setCommandFinderOpen(true);
+        return;
+      }
+
+      if (
+        commandFinderOpen
+        || createTableDialogOpen
         || createPivotTableDialogOpen
-        || findDialogOpen
         || goToDialogOpen
         || isEditableShortcutTarget(event.target)
       ) {
         return;
       }
 
-      const key = event.key.toLowerCase();
       const isCreateTableShortcut =
         key === "t" && (event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey;
       const isFindShortcut =
@@ -106,6 +127,7 @@ export function Spreadsheet() {
       document.removeEventListener("keydown", handleKeyDown);
     };
   }, [
+    commandFinderOpen,
     createPivotTableDialogOpen,
     createTableDialogOpen,
     findDialogOpen,
@@ -123,11 +145,12 @@ export function Spreadsheet() {
         }}
         onInsertChart={sheetObjectActions.insertChart}
         onInsertPivotTable={() => setCreatePivotTableDialogOpen(true)}
+        onOpenCommandFinder={() => setCommandFinderOpen(true)}
         onToggleConditionalFormatPanel={toggleConditionalFormatPanel}
       />
       <FormulaBar />
       <div className="flex min-h-0 flex-1">
-        <Grid />
+        <Grid zoom={zoom / 100} />
         <InspectorRail kind={inspectorKind ?? "pivotTable"}>
           <PivotTableFieldListPanel model={pivotTableFieldListModel} />
           <ChartEditorPanel model={chartEditorModel} />
@@ -137,7 +160,32 @@ export function Spreadsheet() {
         </InspectorRail>
       </div>
       <SheetTabs />
-      <StatusBar />
+      <StatusBar
+        zoom={zoom}
+        onZoomChange={(nextZoom) => setZoom(clampSpreadsheetZoom(nextZoom))}
+      />
+      {commandFinderOpen ? (
+        <CommandFinder
+          open
+          conditionalFormatPanelOpen={conditionalFormatPanelOpen}
+          zoom={zoom}
+          onClose={() => setCommandFinderOpen(false)}
+          onCreateTable={() => setCreateTableDialogOpen(true)}
+          onFind={() => {
+            setFindDialogMode("find");
+            setFindDialogOpen(true);
+          }}
+          onReplace={() => {
+            setFindDialogMode("replace");
+            setFindDialogOpen(true);
+          }}
+          onGoTo={() => setGoToDialogOpen(true)}
+          onInsertChart={sheetObjectActions.insertChart}
+          onInsertPivotTable={() => setCreatePivotTableDialogOpen(true)}
+          onToggleConditionalFormatPanel={toggleConditionalFormatPanel}
+          onZoomChange={(nextZoom) => setZoom(clampSpreadsheetZoom(nextZoom))}
+        />
+      ) : null}
       {goToDialogOpen ? (
         <GoToDialog onClose={() => setGoToDialogOpen(false)} />
       ) : null}

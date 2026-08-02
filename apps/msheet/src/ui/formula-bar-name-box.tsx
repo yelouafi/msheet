@@ -51,7 +51,7 @@ export function FormulaBarNameBox({
       data-testid="active-cell-label"
       aria-label="Name box"
       aria-invalid={isNameBoxInvalid ? "true" : undefined}
-      className={`h-full w-[96px] border-r bg-gray-50 px-2 text-center text-[13px] font-medium outline-none transition-colors ${
+      className={`h-7 w-[96px] self-start border-r bg-gray-50 px-2 text-center text-[13px] font-medium outline-none transition-colors ${
         isNameBoxInvalid ? "border-red-400 text-red-700" : "border-gray-300 focus:bg-white"
       } ${isEditing ? "cursor-default text-gray-400" : "text-gray-700"}`}
       disabled={isEditing}

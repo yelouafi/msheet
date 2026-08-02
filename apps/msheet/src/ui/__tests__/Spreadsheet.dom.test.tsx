@@ -1206,6 +1206,79 @@ describe("Spreadsheet DOM interactions", () => {
     });
   });
 
+  it("zooms the renderer from status-bar controls", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+    const statusBar = within(container).getByTestId("status-bar");
+
+    expect(within(statusBar).getByRole("button", { name: "Reset zoom to 100%" }).textContent)
+      .toBe("100%");
+    await user.click(within(statusBar).getByRole("button", { name: "Zoom in" }));
+
+    await waitFor(() => {
+      expect(within(statusBar).getByRole("button", { name: "Reset zoom to 100%" }).textContent)
+        .toBe("110%");
+      expect(Number.parseFloat(within(container).getByTestId("grid-interaction-layer").style.top))
+        .toBeCloseTo(26.4);
+      expect(Number.parseFloat(within(container).getByTestId("grid-interaction-layer").style.left))
+        .toBeCloseTo(55);
+    });
+
+    await user.click(within(statusBar).getByRole("button", { name: "Reset zoom to 100%" }));
+    await waitFor(() => {
+      expect(within(container).getByTestId("grid-interaction-layer").style.top).toBe("24px");
+    });
+  });
+
+  it("exposes toolbar groups and keyboard arrow navigation", async () => {
+    const { container } = render(<Spreadsheet />);
+    const toolbar = within(container).getByRole("toolbar", { name: "Spreadsheet toolbar" });
+    expect(within(toolbar).getByRole("group", { name: "History and clipboard" })).toBeTruthy();
+    expect(within(toolbar).getByRole("group", { name: "Number and font" })).toBeTruthy();
+
+    const undoButton = within(toolbar).getByRole("button", { name: "Undo (Ctrl+Z)" });
+    undoButton.focus();
+    fireEvent.keyDown(undoButton, { key: "ArrowRight" });
+    expect(within(toolbar).getByRole("button", { name: "Redo (Ctrl+Shift+Z)" }))
+      .toBe(document.activeElement);
+  });
+
+  it("opens the command finder with Alt+/ and runs a searched command", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+
+    fireEvent.keyDown(document, { key: "/", altKey: true });
+    const dialog = within(document.body).getByRole("dialog", { name: "Command finder" });
+    const input = within(dialog).getByTestId("command-finder-input");
+    expect(input).toBe(document.activeElement);
+
+    await user.type(input, "zoom in");
+    await user.click(within(dialog).getByRole("option", { name: /Zoom in/ }));
+
+    await waitFor(() => {
+      expect(within(document.body).queryByRole("dialog", { name: "Command finder" })).toBeNull();
+      expect(within(container).getByRole("button", { name: "Reset zoom to 100%" }).textContent)
+        .toBe("110%");
+    });
+  });
+
+  it("expands the formula bar and exposes explicit edit controls", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+    const formulaBarContainer = within(container).getByTestId("formula-bar");
+
+    expect(formulaBarContainer.style.height).toBe("28px");
+    await user.click(within(container).getByRole("button", { name: "Expand formula bar" }));
+    expect(formulaBarContainer.style.height).toBe("96px");
+
+    await user.click(within(container).getByLabelText("Formula bar"));
+    expect(within(container).getByRole("button", { name: "Accept edit" })).toBeTruthy();
+    expect(within(container).getByRole("button", { name: "Cancel edit" })).toBeTruthy();
+
+    await user.click(within(container).getByRole("button", { name: "Collapse formula bar" }));
+    expect(formulaBarContainer.style.height).toBe("28px");
+  });
+
   it("uses an accessible sheet menu and confirms destructive deletion", async () => {
     const user = userEvent.setup();
     const { container } = render(<Spreadsheet />);
@@ -6462,7 +6535,7 @@ describe("Spreadsheet DOM interactions", () => {
     });
   });
 
-  it("keeps Find and Replace dialog layout stable and matches settings label styling", async () => {
+  it("keeps the modeless Find and Replace panel compact and matches settings label styling", async () => {
     const user = userEvent.setup();
     render(<Spreadsheet />);
 
@@ -6470,7 +6543,10 @@ describe("Spreadsheet DOM interactions", () => {
 
     const dialog = within(document.body).getByRole("dialog", { name: "Find" });
     const findWhatLabel = within(dialog).getByText("Find what");
-    expect(dialog.className).toContain("h-[300px]");
+    expect(dialog.getAttribute("aria-modal")).toBe("false");
+    expect(within(document.body).getByTestId("find-panel-layer").className)
+      .toContain("pointer-events-none");
+    expect(dialog.className).toContain("max-h-[calc(100vh-96px)]");
     expect(findWhatLabel.className).toContain("text-[13px]");
     expect(findWhatLabel.className).toContain("font-medium");
     expect(findWhatLabel.className).toContain("text-gray-700");
@@ -6479,7 +6555,7 @@ describe("Spreadsheet DOM interactions", () => {
 
     await user.click(within(dialog).getByRole("button", { name: "Replace" }));
 
-    expect(dialog.className).toContain("h-[300px]");
+    expect(dialog.className).not.toContain("h-[300px]");
     const replaceWithLabel = within(dialog).getByText("Replace with");
     expect(replaceWithLabel.className).toContain("text-[13px]");
     expect(replaceWithLabel.className).toContain("font-medium");
@@ -6489,7 +6565,7 @@ describe("Spreadsheet DOM interactions", () => {
 
     await user.click(within(dialog).getByRole("button", { name: "Options >>" }));
 
-    expect(dialog.className).toContain("h-[456px]");
+    expect(dialog.className).not.toContain("h-[456px]");
     const optionsLabel = within(dialog).getByText("Options", { selector: "div" });
     expect(optionsLabel.className).toContain("text-[13px]");
     expect(optionsLabel.className).toContain("font-medium");
@@ -6499,7 +6575,7 @@ describe("Spreadsheet DOM interactions", () => {
 
     await user.click(within(dialog).getByRole("button", { name: "Find" }));
 
-    expect(dialog.className).toContain("h-[456px]");
+    expect(dialog.className).not.toContain("h-[456px]");
   });
 
   it("creates a table from the compact Create Table dialog", async () => {

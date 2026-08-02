@@ -18,7 +18,7 @@ import type {
   WorksheetFilterTarget,
 } from "./spreadsheet-ui-session";
 
-export function useGridController() {
+export function useGridController(zoom: number = 1) {
   const runtimeId = useSpreadsheetStore((state) => state.runtimeId);
   const gridRendererRuntime = useMemo(
     () => getGridRendererRuntimeBinding(),
@@ -51,13 +51,15 @@ export function useGridController() {
         GridContextMenuKind,
         GridContextMenuModel
       >({
-        paintCacheKey: fontVersion,
+        paintCacheKey: `${fontVersion}:${zoom}`,
+        zoom,
       });
     },
     [
       fontVersion,
       gridRendererRuntime,
       gridRuntime,
+      zoom,
     ],
   );
   const rendererRuntimeModel = useGridRuntimeRendererModel(
