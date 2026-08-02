@@ -2306,6 +2306,17 @@ describe("Spreadsheet DOM interactions", () => {
       ).toBe("#,##0.000");
     });
 
+    expect(
+      within(fieldList).queryByRole("combobox", {
+        name: "Summarize Net Sales by",
+      }),
+    ).toBeNull();
+    const configureNetSales = within(fieldList).getByTestId(
+      "pivot-configure-pivot-source-1:measure:2",
+    );
+    expect(configureNetSales.getAttribute("aria-expanded")).toBe("false");
+    await user.click(configureNetSales);
+    expect(configureNetSales.getAttribute("aria-expanded")).toBe("true");
     await user.selectOptions(
       within(fieldList).getByRole("combobox", {
         name: "Summarize Net Sales by",
@@ -3792,6 +3803,14 @@ describe("Spreadsheet DOM interactions", () => {
       ).toBe(30);
     });
 
+    const fieldList = await within(container).findByRole("complementary", {
+      name: "PivotTable fields",
+    });
+    await user.click(
+      within(fieldList).getByTestId(
+        "pivot-configure-pivot-source-1:field:1",
+      ),
+    );
     await user.click(
       within(document.body).getByRole("button", {
         name: "Manual group settings for Region",
@@ -4018,6 +4037,11 @@ describe("Spreadsheet DOM interactions", () => {
     const fieldList = await within(container).findByRole("complementary", {
       name: "PivotTable fields",
     });
+    await user.click(
+      within(fieldList).getByTestId(
+        "pivot-configure-pivot-source-1:field:1",
+      ),
+    );
     const subtotalMode = within(fieldList).getByRole("combobox", {
       name: "Subtotals for Region",
     }) as HTMLSelectElement;
@@ -4103,6 +4127,11 @@ describe("Spreadsheet DOM interactions", () => {
     await user.selectOptions(
       within(fieldList).getByTestId("pivot-add-pivot-source-1:field:1"),
       "rows",
+    );
+    await user.click(
+      within(fieldList).getByTestId(
+        "pivot-configure-pivot-source-1:field:1",
+      ),
     );
     const groupingButton = await within(fieldList).findByRole("button", {
       name: "Group numbers for Amount",
@@ -4233,6 +4262,11 @@ describe("Spreadsheet DOM interactions", () => {
     const fieldList = await within(container).findByRole("complementary", {
       name: "PivotTable fields",
     });
+    await user.click(
+      within(fieldList).getByTestId(
+        "pivot-configure-pivot-source-1:field:1",
+      ),
+    );
     const grouping = within(fieldList).getByRole("combobox", {
       name: "Group dates for Date",
     }) as HTMLSelectElement;
@@ -4321,6 +4355,11 @@ describe("Spreadsheet DOM interactions", () => {
     const fieldList = await within(container).findByRole("complementary", {
       name: "PivotTable fields",
     });
+    await user.click(
+      within(fieldList).getByTestId(
+        "pivot-configure-pivot-source-1:field:1",
+      ),
+    );
     const showItems = within(fieldList).getByRole("checkbox", {
       name: "Show items with no data for Region",
     }) as HTMLInputElement;

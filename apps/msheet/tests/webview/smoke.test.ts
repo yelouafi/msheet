@@ -5135,6 +5135,9 @@ test("shows automatic PivotTable field subtotals in a real browser", async () =>
       "true",
     );
 
+    await view.click(
+      '[data-testid="pivot-configure-pivot-source-1:field:1"]',
+    );
     await setSelectValueByTestId(
       view,
       "pivot-subtotal-pivot-source-1:field:1",
@@ -5244,6 +5247,9 @@ test("groups PivotTable dates from the field panel in a real browser", async () 
       view,
       `String(!!document.querySelector('[data-testid="pivot-table-field-list"]'))`,
       "true",
+    );
+    await view.click(
+      '[data-testid="pivot-configure-pivot-source-1:field:1"]',
     );
     await waitForExpression(
       view,
@@ -5363,6 +5369,9 @@ test("groups PivotTable numbers through the worker in a real browser", async () 
       view,
       "pivot-add-pivot-source-1:field:1",
       "rows",
+    );
+    await view.click(
+      '[data-testid="pivot-configure-pivot-source-1:field:1"]',
     );
     await waitForExpression(
       view,
@@ -5628,6 +5637,9 @@ test("manually groups selected PivotTable items from the grid menu in a real bro
         ? engine.getPivotTableResultState(pivotTable.id)?.result?.rowTree[0]?.id
         : null;
     })()`);
+    await view.click(
+      '[data-testid="pivot-configure-pivot-source-1:field:1"]',
+    );
     await clickButtonByLabel(view, "Manual group settings for Region");
     await waitForExpression(
       view,
@@ -5899,6 +5911,9 @@ test("shows filtered-out PivotTable items as blank rows in a real browser", asyn
       });
       if (!filtered.ok) throw new Error('Could not filter Channel to Online');
     })()`);
+    await view.click(
+      '[data-testid="pivot-configure-pivot-source-1:field:1"]',
+    );
     await waitForExpression(
       view,
       `String(!!document.querySelector(
@@ -7165,6 +7180,9 @@ test("creates a PivotTable and exposes its field list in a real browser", async 
       JSON.stringify({ label: "Net Sales", dialog: false }),
     );
 
+    await view.click(
+      '[data-testid="pivot-configure-pivot-source-1:measure:2"]',
+    );
     await setSelectValueByTestId(
       view,
       "pivot-aggregation-pivot-source-1:measure:2",
@@ -7679,6 +7697,9 @@ test("completes the PivotTable M2 acceptance scenario across reload", async () =
           ?.areas.values.map((item) => item.label) ?? []);
       })()`,
       JSON.stringify(["Sum of Sales", "Sum of Units"]),
+    );
+    await view.click(
+      '[data-testid="pivot-configure-pivot-source-1:measure:2"]',
     );
     await setSelectValueByTestId(
       view,

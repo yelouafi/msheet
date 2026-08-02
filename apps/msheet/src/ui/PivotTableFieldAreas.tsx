@@ -1,5 +1,7 @@
-import type {
-  PointerEvent as ReactPointerEvent,
+import {
+  useState,
+  type PointerEvent as ReactPointerEvent,
+  type ReactNode,
 } from "react";
 import type {
   SpreadsheetPivotTableFieldArea,
@@ -7,6 +9,7 @@ import type {
   SpreadsheetPivotTableFieldCommand,
 } from "./spreadsheet-ui-session";
 import {
+  ChevronDownIcon,
   DragHandleIcon,
   FilterIcon,
   GearIcon,
@@ -151,22 +154,23 @@ function FieldAreaItem({
   ): void;
 }) {
   const { t } = useUiStrings();
+  const [expanded, setExpanded] = useState(false);
   return (
     <div
       data-testid={`pivot-area-item-${item.id}`}
       data-pivot-drop-item=""
-      className={`group space-y-0.5 rounded-md border border-gray-200 bg-white p-1 text-[11px] leading-tight text-gray-800 shadow-sm transition-opacity ${
+      className={`group rounded-md border border-gray-200 bg-white text-[11px] leading-tight text-gray-800 transition-opacity ${
         isDragging ? "opacity-40" : ""
       }`}
     >
-      <div className="relative flex min-w-0 items-start gap-0.5">
+      <div className="relative flex h-8 min-w-0 items-center gap-0.5 px-0.5">
         <button
           type="button"
           tabIndex={-1}
           data-testid={`pivot-drag-item-${item.id}`}
           aria-label={t("pivotTable.dragField", { label: item.label })}
           title={t("pivotTable.dragField", { label: item.label })}
-          className="flex h-6 w-6 shrink-0 touch-none cursor-grab items-center justify-center rounded text-gray-400 hover:bg-gray-100 hover:text-gray-700 active:cursor-grabbing"
+          className="flex h-7 w-6 shrink-0 touch-none cursor-grab items-center justify-center rounded text-gray-400 hover:bg-gray-100 hover:text-gray-700 active:cursor-grabbing"
           onPointerDown={(event) => {
             onDragStart(
               createPlacedFieldDragSource(area, index, item),
@@ -178,12 +182,12 @@ function FieldAreaItem({
         </button>
         <span
           data-pivot-field-label=""
-          className="min-w-0 flex-1 whitespace-normal break-words px-0.5 py-0.5 font-medium leading-[1.15]"
+          className="min-w-0 flex-1 truncate px-0.5 font-medium"
           title={item.label}
         >
           {item.label}
         </span>
-        <div className="pointer-events-none absolute right-0 top-0 z-10 flex rounded bg-white opacity-0 shadow-sm transition-opacity group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100">
+        <div className="pointer-events-none absolute right-7 top-0.5 z-10 flex rounded bg-white opacity-0 shadow-sm transition-opacity group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100">
           {item.labelFilter ? (
             <button
               type="button"
@@ -274,8 +278,28 @@ function FieldAreaItem({
             ×
           </button>
         </div>
+        <button
+          type="button"
+          data-testid={`pivot-configure-${item.id}`}
+          aria-expanded={expanded}
+          aria-label={t("pivotTable.configureField", { label: item.label })}
+          title={t("pivotTable.configureField", { label: item.label })}
+          className={`flex h-7 w-6 shrink-0 items-center justify-center rounded text-gray-500 hover:bg-gray-100 hover:text-gray-800 ${
+            expanded ? "bg-gray-100 text-gray-800" : ""
+          }`}
+          onClick={() => setExpanded((open) => !open)}
+        >
+          <span className={`transition-transform ${expanded ? "rotate-180" : ""}`}>
+            <ChevronDownIcon />
+          </span>
+        </button>
       </div>
 
+      {expanded ? (
+        <div
+          className="space-y-1 border-t border-gray-100 bg-gray-50/70 p-1.5"
+          data-testid={`pivot-field-options-${item.id}`}
+        >
       {item.aggregationCommands ? (
         <select
           data-testid={`pivot-aggregation-${item.id}`}
@@ -454,6 +478,8 @@ function FieldAreaItem({
           </option>
         ))}
       </select>
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -500,9 +526,22 @@ export function PivotTableFieldArea({
     ? dragState.target
     : null;
   const showDropIndicator = dropTarget?.valid === true;
+  const areaIcon: ReactNode = area === "filters"
+    ? <FilterIcon />
+    : area === "columns"
+      ? "▥"
+      : area === "rows"
+        ? "☷"
+        : "∑";
   return (
     <section className="flex min-h-0 flex-col">
-      <h3 className="mb-1 shrink-0 text-[11px] font-semibold text-gray-600">
+      <h3 className="mb-1 flex shrink-0 items-center gap-1.5 text-[11px] font-semibold text-gray-700">
+        <span
+          aria-hidden
+          className="flex h-4 w-4 items-center justify-center text-[13px] text-gray-500"
+        >
+          {areaIcon}
+        </span>
         {t(`pivotTable.area.${area}`)}
       </h3>
       <div
@@ -511,7 +550,7 @@ export function PivotTableFieldArea({
         data-pivot-drop-state={dropTarget
           ? dropTarget.valid ? "valid" : "invalid"
           : undefined}
-        className={`relative min-h-0 flex-1 overflow-y-auto rounded-md border border-dashed bg-gray-50/70 p-1 transition-colors ${
+        className={`relative min-h-0 flex-1 overflow-y-auto rounded-md border bg-white p-1 transition-colors ${
           dropTarget
             ? dropTarget.valid
               ? "border-green-600 bg-green-50/70 ring-1 ring-green-600/20"
@@ -525,7 +564,7 @@ export function PivotTableFieldArea({
           </span>
         ) : null}
         {items.length > 0 ? (
-          <div className="space-y-1">
+          <div className="space-y-0.5">
             {items.map((item, index) => (
               <div key={item.id} className="space-y-1">
                 {showDropIndicator && dropTarget.index === index ? (

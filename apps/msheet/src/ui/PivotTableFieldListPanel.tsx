@@ -484,7 +484,7 @@ export function PivotTableFieldListPanel({ model }: { model: PivotTableFieldList
           </p>
         ) : null}
 
-        <div className="grid min-h-0 flex-1 grid-rows-[minmax(132px,0.7fr)_minmax(0,2fr)] gap-3">
+        <div className="grid min-h-0 flex-1 grid-rows-[minmax(150px,1fr)_minmax(240px,1.25fr)] gap-3">
           <section className="flex min-h-0 flex-col">
             <h3 className="mb-1 shrink-0 text-[10px] font-semibold uppercase tracking-wide text-gray-500">
               {t("pivotTable.availableFields")}
