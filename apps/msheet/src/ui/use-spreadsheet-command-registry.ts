@@ -2,6 +2,7 @@ import { useMemo } from "react";
 import { useUiStrings, type UiMessageKey } from "./ui-i18n";
 import { stepSpreadsheetZoom } from "./spreadsheet-zoom";
 import type { DelimitedTextFileCommands } from "./use-delimited-text-file-commands";
+import type { NativeWorkbookFileCommands } from "./use-native-workbook-file-commands";
 import {
   getSpreadsheetSemanticCommandId,
   type SpreadsheetSemanticCommand,
@@ -54,6 +55,7 @@ export interface SpreadsheetCommandRegistryItem {
 interface UseSpreadsheetCommandRegistryOptions {
   conditionalFormatPanelOpen: boolean;
   delimitedText: DelimitedTextFileCommands;
+  nativeWorkbook: NativeWorkbookFileCommands;
   onCreateTable: () => void;
   onFind: () => void;
   onGoTo: () => void;
@@ -122,6 +124,7 @@ export function getSpreadsheetCommand(
 export function useSpreadsheetCommandRegistry({
   conditionalFormatPanelOpen,
   delimitedText,
+  nativeWorkbook,
   onCreateTable,
   onFind,
   onGoTo,
@@ -246,10 +249,46 @@ export function useSpreadsheetCommandRegistry({
         category: "file",
         categoryLabel: categoryLabels.file,
         enabled: !toolbarActions.viewModel.isEditing,
+        globalShortcuts: [{ key: "n", primary: true }],
+        id: "file-new-workbook",
+        keywords: "new blank document",
+        label: t("file.newWorkbook"),
+        menuGroup: 0,
+        run: nativeWorkbook.createNewWorkbook,
+        shortcut: "Ctrl+N",
+      },
+      {
+        category: "file",
+        categoryLabel: categoryLabels.file,
+        enabled: !toolbarActions.viewModel.isEditing,
+        globalShortcuts: [{ key: "o", primary: true }],
+        id: "file-open-workbook",
+        keywords: "open load file",
+        label: t("file.openWorkbook"),
+        menuGroup: 0,
+        run: nativeWorkbook.openFilePicker,
+        shortcut: "Ctrl+O",
+      },
+      {
+        category: "file",
+        categoryLabel: categoryLabels.file,
+        enabled: !toolbarActions.viewModel.isEditing,
+        globalShortcuts: [{ key: "s", primary: true, shift: true }],
+        id: "file-save-copy",
+        keywords: "download save native msheet",
+        label: t("file.saveCopy"),
+        menuGroup: 1,
+        run: nativeWorkbook.saveCopy,
+        shortcut: "Ctrl+Shift+S",
+      },
+      {
+        category: "file",
+        categoryLabel: categoryLabels.file,
+        enabled: !toolbarActions.viewModel.isEditing,
         id: "file-import-delimited",
         keywords: "open csv tsv",
         label: t("toolbar.importDelimitedText"),
-        menuGroup: 0,
+        menuGroup: 2,
         run: delimitedText.openFilePicker,
       },
       {
@@ -259,7 +298,7 @@ export function useSpreadsheetCommandRegistry({
         id: "file-export-csv",
         keywords: "download save",
         label: t("toolbar.exportCsv"),
-        menuGroup: 1,
+        menuGroup: 3,
         run: () => delimitedText.exportFile("csv"),
       },
       {
@@ -269,7 +308,7 @@ export function useSpreadsheetCommandRegistry({
         id: "file-export-tsv",
         keywords: "download save",
         label: t("toolbar.exportTsv"),
-        menuGroup: 1,
+        menuGroup: 3,
         run: () => delimitedText.exportFile("tsv"),
       },
       {
@@ -279,7 +318,7 @@ export function useSpreadsheetCommandRegistry({
         globalShortcuts: [{ key: "p", primary: true }],
         id: "print",
         label: t("print.command"),
-        menuGroup: 2,
+        menuGroup: 4,
         run: onPrint,
         shortcut: "Ctrl+P",
       },
@@ -289,7 +328,7 @@ export function useSpreadsheetCommandRegistry({
         enabled: true,
         id: "settings",
         label: t("toolbar.settings"),
-        menuGroup: 3,
+        menuGroup: 5,
         run: onOpenSettings,
       },
       {
@@ -620,6 +659,7 @@ export function useSpreadsheetCommandRegistry({
     formatting,
     gridContextMenu,
     historyClipboard,
+    nativeWorkbook,
     onCreateTable,
     onFind,
     onGoTo,

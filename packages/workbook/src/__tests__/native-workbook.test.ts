@@ -1,0 +1,189 @@
+import { describe, expect, it } from "vitest";
+import {
+  createPivotRangeSource,
+  NativeWorkbookFormatError,
+  NATIVE_WORKBOOK_FORMAT,
+  NATIVE_WORKBOOK_VERSION,
+  parseNativeWorkbook,
+  serializeNativeWorkbook,
+  SpreadsheetEngine,
+  type PersistedState,
+} from "../index";
+
+function createRichWorkbook(): SpreadsheetEngine {
+  const engine = new SpreadsheetEngine({
+    cols: 16,
+    currencySymbol: "€",
+    dateOrderPreference: "dmy",
+    decimalSeparator: ",",
+    functionLanguage: "en",
+    locale: "fr-FR",
+    persistence: null,
+    rows: 40,
+    thousandsSeparator: " ",
+  });
+  const dataSheetId = engine.getState().sheetOrder[0]!;
+  const reportSheetId = engine.addSheet();
+  [
+    ["Region", "Product", "Sales"],
+    ["East", "Apples", "10"],
+    ["East", "Pears", "20"],
+    ["West", "Apples", "5"],
+  ].forEach((values, row) => {
+    values.forEach((value, col) => engine.setCellInput(dataSheetId, row, col, value));
+  });
+  engine.setCellInput(dataSheetId, 0, 4, "=C2+C3+C4");
+  engine.defineNamedRange("SalesData", {
+    sheetId: dataSheetId,
+    start: { row: 0, col: 0 },
+    end: { row: 3, col: 2 },
+  });
+  const table = engine.createTableFromRange(dataSheetId, {
+    topLeft: { row: 0, col: 0 },
+    bottomRight: { row: 3, col: 2 },
+  }, { name: "Orders" });
+  if (!table) throw new Error("Expected table creation.");
+  engine.setFilterTargetColumnCriterion(
+    { kind: "table", sheetId: dataSheetId, tableId: table.id },
+    0,
+    { type: "equals", value: "East" },
+  );
+  engine.addConditionalFormatRule(dataSheetId, {
+    ranges: [{ start: { row: 1, col: 2 }, end: { row: 3, col: 2 } }],
+    condition: { type: "cellValue", operator: "greaterThan", value: 9 },
+    format: { bgColor: "#dcfce7" },
+  });
+  engine.setWorksheetPrintSettings(dataSheetId, {
+    orientation: "landscape",
+    paperSize: { kind: "preset", id: "a4" },
+    printGridlines: true,
+    scaling: { kind: "fit-width" },
+  });
+  engine.createChartSheetObject(dataSheetId, {
+    anchor: { cell: { row: 6, col: 1 }, width: 420, height: 240 },
+    chart: {
+      source: {
+        kind: "range",
+        orientation: "columns",
+        sheetId: dataSheetId,
+        range: { start: { row: 0, col: 0 }, end: { row: 3, col: 2 } },
+      },
+      type: "column",
+    },
+    title: "Sales by region",
+  });
+
+  const sourceId = "native-pivot-source";
+  engine.addPivotSource(createPivotRangeSource({
+    id: sourceId,
+    range: { start: { row: 0, col: 0 }, end: { row: 3, col: 2 } },
+    sheetId: dataSheetId,
+  }));
+  const pivot = engine.createPivotTable({
+    anchor: { row: 2, col: 0 },
+    definition: {
+      columnFieldIds: [`${sourceId}:field:2`],
+      filters: [],
+      measures: [{
+        caption: "Sum of Sales",
+        id: "sales-sum",
+        sourceFieldId: `${sourceId}:field:3`,
+        summarizeBy: "sum",
+      }],
+      rowFieldIds: [`${sourceId}:field:1`],
+    },
+    sheetId: reportSheetId,
+    sourceId,
+  });
+  if (!pivot.ok) throw new Error("Expected PivotTable creation.");
+  engine.rememberCustomColor("#123456");
+  return engine;
+}
+
+describe("native workbook format", () => {
+  it("round-trips the complete persistence document through a versioned envelope", () => {
+    const engine = createRichWorkbook();
+    const text = serializeNativeWorkbook(engine.createPersistedState());
+    const parsed = parseNativeWorkbook(text);
+    const restored = new SpreadsheetEngine({
+      persistence: {
+        load: () => parsed.state,
+        save: () => {},
+      },
+    });
+
+    expect(parsed.envelope).toMatchObject({
+      format: NATIVE_WORKBOOK_FORMAT,
+      version: NATIVE_WORKBOOK_VERSION,
+    });
+    expect(parsed.migratedFromVersion).toBeNull();
+    expect(Object.keys(parsed.state.namedRanges ?? {})).toContain("SALESDATA");
+    expect(Object.values(parsed.state.tables ?? {})).toHaveLength(1);
+    expect(Object.values(parsed.state.pivotSources ?? {})).toHaveLength(1);
+    expect(Object.values(parsed.state.pivotTables ?? {})).toHaveLength(1);
+    expect(Object.values(parsed.state.sheetObjects ?? {})).toHaveLength(1);
+    expect(parsed.state.sheets[parsed.state.sheetOrder[0]!]!.conditionalFormats).toHaveLength(1);
+    expect(parsed.state.sheets[parsed.state.sheetOrder[0]!]!.printSettings).toMatchObject({
+      orientation: "landscape",
+      printGridlines: true,
+      scaling: { kind: "fit-width" },
+    });
+    expect(restored.getSettings()).toMatchObject({
+      currencySymbol: "€",
+      locale: "fr-FR",
+    });
+    expect(restored.getCustomColors()).toEqual(["#123456"]);
+    expect(serializeNativeWorkbook(restored.createPersistedState())).toBe(text);
+  });
+
+  it("returns a detached persistence snapshot", () => {
+    const engine = new SpreadsheetEngine({ persistence: null });
+    const sheetId = engine.getState().sheetOrder[0]!;
+    engine.setCellInput(sheetId, 0, 0, "Original");
+
+    const state = engine.createPersistedState();
+    state.sheets[sheetId]!.cells["0,0"]!.input = "Changed outside";
+    state.sheetOrder.push("not-a-sheet");
+
+    expect(engine.getCellData(sheetId, 0, 0)?.input).toBe("Original");
+    expect(engine.getState().sheetOrder).toEqual([sheetId]);
+  });
+
+  it("migrates the legacy version-zero envelope", () => {
+    const engine = new SpreadsheetEngine({ persistence: null });
+    const state = engine.createPersistedState();
+    const parsed = parseNativeWorkbook(JSON.stringify({
+      format: NATIVE_WORKBOOK_FORMAT,
+      version: 0,
+      workbook: state,
+    }));
+
+    expect(parsed.migratedFromVersion).toBe(0);
+    expect(parsed.envelope.version).toBe(NATIVE_WORKBOOK_VERSION);
+    expect(parsed.state).toEqual(state);
+  });
+
+  it.each([
+    ["invalid-json", "{"],
+    ["invalid-envelope", JSON.stringify({ version: 1, document: {} })],
+    ["unsupported-version", JSON.stringify({ format: "msheet", version: 99, document: {} })],
+    ["invalid-document", JSON.stringify({ format: "msheet", version: 1, document: {} })],
+  ] as const)("rejects %s files with a typed error", (code, text) => {
+    expect(() => parseNativeWorkbook(text)).toThrowError(NativeWorkbookFormatError);
+    try {
+      parseNativeWorkbook(text);
+    } catch (error) {
+      expect(error).toMatchObject({ code });
+    }
+  });
+
+  it("rejects mismatched sheet metadata before returning a document", () => {
+    const engine = new SpreadsheetEngine({ persistence: null });
+    const state = engine.createPersistedState() as PersistedState;
+    state.sheetOrder.push("missing-sheet");
+
+    expect(() => serializeNativeWorkbook(state)).toThrowError(
+      /sheets and sheetOrder must contain the same sheet ids/i,
+    );
+  });
+});

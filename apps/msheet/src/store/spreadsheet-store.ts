@@ -1,9 +1,12 @@
 import { create } from "zustand";
 import {
   getSpreadsheetRuntime,
+  createNewSpreadsheetRuntimeDocument,
   initializeSpreadsheetRuntime,
+  replaceSpreadsheetRuntimeDocument,
   resetSpreadsheetRuntime,
 } from "./spreadsheet-runtime";
+import type { PersistedState } from "./spreadsheet-runtime";
 import type {
   SpreadsheetStore,
   SpreadsheetStoreRuntimeOptions,
@@ -14,6 +17,7 @@ import {
   resetDisplayLanguage,
   subscribeDisplayLanguage,
 } from "./display-language-model";
+import { reloadWorkbookIdentity } from "../workbook-identity";
 
 let syncStoreState: ((partial: Partial<SpreadsheetStore>) => void) | null = null;
 let detachStoreDisplayLanguageListener = () => {};
@@ -40,6 +44,7 @@ function syncStoreFromRuntime(): void {
 }
 
 export function resetSpreadsheetStore(options: SpreadsheetStoreRuntimeOptions = {}): void {
+  reloadWorkbookIdentity();
   resetDisplayLanguage(options.displayLanguage);
   resetSpreadsheetRuntime({
     persistence: options.persistence ?? null,
@@ -58,6 +63,7 @@ export function resetSpreadsheetStore(options: SpreadsheetStoreRuntimeOptions = 
 }
 
 export async function initializeSpreadsheetStore(options: SpreadsheetStoreRuntimeOptions = {}): Promise<void> {
+  reloadWorkbookIdentity();
   resetDisplayLanguage(options.displayLanguage);
   const formulaHydration = initializeSpreadsheetRuntime({
     persistence: options.persistence,
@@ -73,6 +79,16 @@ export async function initializeSpreadsheetStore(options: SpreadsheetStoreRuntim
   });
   syncStoreFromRuntime();
   await formulaHydration;
+}
+
+export function replaceSpreadsheetStoreDocument(state: PersistedState): void {
+  replaceSpreadsheetRuntimeDocument(state);
+  syncStoreFromRuntime();
+}
+
+export function createNewSpreadsheetStoreDocument(): void {
+  createNewSpreadsheetRuntimeDocument();
+  syncStoreFromRuntime();
 }
 
 // ---------------------------------------------------------------------------

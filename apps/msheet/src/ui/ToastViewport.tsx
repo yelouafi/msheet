@@ -14,16 +14,21 @@ const FEEDBACK_KEYS: Record<UiFeedbackCode, UiMessageKey> = {
   exported: "feedback.exported",
   imported: "feedback.imported",
   importFailed: "feedback.importFailed",
+  nativeOpened: "feedback.nativeOpened",
+  nativeOpenFailed: "feedback.nativeOpenFailed",
+  nativeSaved: "feedback.nativeSaved",
   pasted: "feedback.pasted",
   saveFailed: "feedback.saveFailed",
   sheetAdded: "feedback.sheetAdded",
   sheetDeleted: "feedback.sheetDeleted",
   sheetRenamed: "feedback.sheetRenamed",
+  workbookCreated: "feedback.workbookCreated",
 };
 
 function isErrorFeedback(code: UiFeedbackCode): boolean {
   return code === "calculationFailed"
     || code === "importFailed"
+    || code === "nativeOpenFailed"
     || code === "saveFailed";
 }
 

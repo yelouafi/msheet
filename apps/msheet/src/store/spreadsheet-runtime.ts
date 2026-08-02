@@ -6,9 +6,10 @@ import {
   type EngineOptions,
   type PivotComputationExecutor,
   type PersistenceAdapter,
+  type PersistedState,
   type SpreadsheetSettings,
 } from "@msheet/workbook";
-import { loadState, debouncedSave } from "./persistence";
+import { loadState, debouncedSave, replaceRecoveryState } from "./persistence";
 import {
   pivotComputationWorkerExecutor,
 } from "../workers/pivot-computation-worker-executor";
@@ -21,6 +22,7 @@ export type {
 } from "@msheet/interaction";
 export type {
   PersistenceAdapter,
+  PersistedState,
   SpreadsheetSettings,
 } from "@msheet/workbook";
 
@@ -159,6 +161,28 @@ function notifySpreadsheetRuntimeReplacement(): void {
   for (const listener of runtimeReplacementListeners) listener();
 }
 
+function installSpreadsheetRuntime(runtime: SpreadsheetRuntime): void {
+  spreadsheetRuntime = runtime;
+  engine = runtime.engine;
+  session = runtime.session;
+  interaction = runtime.interaction;
+  notifySpreadsheetRuntimeReplacement();
+}
+
+function createAutosavedPersistence(
+  initialState: PersistedState | null,
+): PersistenceAdapter {
+  let pendingInitialState = initialState;
+  return {
+    load: () => {
+      const state = pendingInitialState;
+      pendingInitialState = null;
+      return state;
+    },
+    save: debouncedSave,
+  };
+}
+
 export function subscribeCurrentSpreadsheetRuntimeInvalidation(
   listener: SpreadsheetRuntimeInvalidationListener,
 ): () => void {
@@ -206,11 +230,25 @@ export function resetSpreadsheetRuntime(options: Partial<SpreadsheetRuntimeOptio
     currencySymbol: options.currencySymbol,
     formulaFunctionPacks: options.formulaFunctionPacks,
   });
-  spreadsheetRuntime = runtime;
-  engine = runtime.engine;
-  session = runtime.session;
-  interaction = runtime.interaction;
-  notifySpreadsheetRuntimeReplacement();
+  installSpreadsheetRuntime(runtime);
+}
+
+export function replaceSpreadsheetRuntimeDocument(state: PersistedState): void {
+  const runtime = createSpreadsheetRuntime({
+    persistence: createAutosavedPersistence(state),
+    formulaFunctionPacks,
+  });
+  installSpreadsheetRuntime(runtime);
+  replaceRecoveryState(runtime.engine.createPersistedState());
+}
+
+export function createNewSpreadsheetRuntimeDocument(): void {
+  const runtime = createSpreadsheetRuntime({
+    persistence: createAutosavedPersistence(null),
+    formulaFunctionPacks,
+  });
+  installSpreadsheetRuntime(runtime);
+  replaceRecoveryState(runtime.engine.createPersistedState());
 }
 
 export async function initializeSpreadsheetRuntime(

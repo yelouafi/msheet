@@ -731,6 +731,205 @@ test("previews prepared spreadsheet pages and invokes browser printing", async (
   }
 }, 20_000);
 
+test("downloads, edits, and safely reopens portable native workbooks", async () => {
+  await ensureWebviewTmpDir();
+
+  await using view = new Bun.WebView({
+    width: 1440,
+    height: 900,
+    dataStore: "ephemeral",
+  });
+
+  try {
+    await navigateEnglishSpreadsheet(view);
+    await waitForGridLayoutReady(view);
+    await setCellInputFromStore(view, 0, 0, "Portable original");
+    await setCellInputFromStore(view, 0, 1, "=1+2");
+    await view.evaluate(`(() => {
+      globalThis.__nativeDownloads = [];
+      URL.createObjectURL = (blob) => {
+        const index = globalThis.__nativeDownloads.length;
+        globalThis.__nativeDownloads.push({ blob, download: '', href: 'blob:native-' + index });
+        return 'blob:native-' + index;
+      };
+      URL.revokeObjectURL = () => {};
+      HTMLAnchorElement.prototype.click = function () {
+        const entry = globalThis.__nativeDownloads.at(-1);
+        if (entry) {
+          entry.download = this.download;
+          entry.href = this.href;
+        }
+      };
+      document.dispatchEvent(new KeyboardEvent('keydown', {
+        key: 's',
+        ctrlKey: true,
+        shiftKey: true,
+        bubbles: true,
+        cancelable: true,
+      }));
+    })()`);
+    await waitForExpression(
+      view,
+      `String(globalThis.__nativeDownloads?.length ?? 0)`,
+      "1",
+    );
+    await waitForExpression(
+      view,
+      `(async () => {
+        const entry = globalThis.__nativeDownloads?.[0];
+        if (!entry) return '';
+        const envelope = JSON.parse(await entry.blob.text());
+        const sheetId = envelope.document.sheetOrder[0];
+        return JSON.stringify({
+          download: entry.download,
+          format: envelope.format,
+          formula: envelope.document.sheets[sheetId].cells['0,1'].input,
+          value: envelope.document.sheets[sheetId].cells['0,0'].input,
+          version: envelope.version,
+        });
+      })()`,
+      JSON.stringify({
+        download: "Untitled spreadsheet.msheet",
+        format: "msheet",
+        formula: "=1+2",
+        value: "Portable original",
+        version: 1,
+      }),
+    );
+
+    await view.evaluate(`document.dispatchEvent(new KeyboardEvent('keydown', {
+      key: 'n', ctrlKey: true, bubbles: true, cancelable: true,
+    }))`);
+    await waitForExpression(
+      view,
+      `(async () => {
+        const runtime = await import('/src/store/spreadsheet-runtime.ts');
+        const engine = runtime.getSpreadsheetRuntime().engine;
+        const sheetId = engine.getState().sheetOrder[0];
+        return JSON.stringify({
+          input: engine.getCellData(sheetId, 0, 0)?.input ?? null,
+          name: document.querySelector('[data-testid="workbook-name"]')?.textContent ?? '',
+        });
+      })()`,
+      JSON.stringify({ input: null, name: "Untitled spreadsheet" }),
+    );
+
+    await view.evaluate(`(async () => {
+      const display = await import('/src/store/display-language-model.ts');
+      display.setDisplayLanguage('fr');
+      const input = document.querySelector('[data-testid="native-workbook-file-input"]');
+      const entry = globalThis.__nativeDownloads?.[0];
+      if (!(input instanceof HTMLInputElement) || !entry) throw new Error('Missing native input');
+      const file = new File([await entry.blob.text()], 'Quarterly.msheet', {
+        type: 'application/vnd.msheet+json',
+      });
+      Object.defineProperty(input, 'files', { configurable: true, value: [file] });
+      input.dispatchEvent(new Event('change', { bubbles: true }));
+    })()`);
+    await waitForExpression(
+      view,
+      `(async () => {
+        const runtime = await import('/src/store/spreadsheet-runtime.ts');
+        const display = await import('/src/store/display-language-model.ts');
+        const engine = runtime.getSpreadsheetRuntime().engine;
+        const sheetId = engine.getState().sheetOrder[0];
+        return JSON.stringify({
+          displayLanguage: display.getDisplayLanguage(),
+          input: engine.getCellData(sheetId, 0, 0)?.input ?? null,
+          name: document.querySelector('[data-testid="workbook-name"]')?.textContent ?? '',
+        });
+      })()`,
+      JSON.stringify({
+        displayLanguage: "fr",
+        input: "Portable original",
+        name: "Quarterly",
+      }),
+    );
+
+    await setCellInputFromStore(view, 0, 0, "Portable edited");
+    await view.evaluate(`document.dispatchEvent(new KeyboardEvent('keydown', {
+      key: 's', ctrlKey: true, shiftKey: true, bubbles: true, cancelable: true,
+    }))`);
+    await waitForExpression(
+      view,
+      `String(globalThis.__nativeDownloads?.length ?? 0)`,
+      "2",
+    );
+    await view.evaluate(`document.dispatchEvent(new KeyboardEvent('keydown', {
+      key: 'n', ctrlKey: true, bubbles: true, cancelable: true,
+    }))`);
+    await view.evaluate(`(async () => {
+      const input = document.querySelector('[data-testid="native-workbook-file-input"]');
+      const entry = globalThis.__nativeDownloads?.[1];
+      if (!(input instanceof HTMLInputElement) || !entry) throw new Error('Missing second download');
+      const file = new File([await entry.blob.text()], 'Roundtrip.msheet', {
+        type: 'application/vnd.msheet+json',
+      });
+      Object.defineProperty(input, 'files', { configurable: true, value: [file] });
+      input.dispatchEvent(new Event('change', { bubbles: true }));
+    })()`);
+    await waitForExpression(
+      view,
+      `(async () => {
+        const runtime = await import('/src/store/spreadsheet-runtime.ts');
+        const engine = runtime.getSpreadsheetRuntime().engine;
+        const sheetId = engine.getState().sheetOrder[0];
+        return JSON.stringify({
+          download: globalThis.__nativeDownloads?.[1]?.download ?? '',
+          input: engine.getCellData(sheetId, 0, 0)?.input ?? null,
+          name: document.querySelector('[data-testid="workbook-name"]')?.textContent ?? '',
+        });
+      })()`,
+      JSON.stringify({
+        download: "Quarterly.msheet",
+        input: "Portable edited",
+        name: "Roundtrip",
+      }),
+    );
+
+    await view.evaluate(`(async () => {
+      const runtime = await import('/src/store/spreadsheet-runtime.ts');
+      globalThis.__runtimeBeforeMalformed = runtime.getSpreadsheetRuntime().id;
+      const input = document.querySelector('[data-testid="native-workbook-file-input"]');
+      if (!(input instanceof HTMLInputElement)) throw new Error('Missing native input');
+      const file = new File(['{'], 'broken.msheet', { type: 'application/vnd.msheet+json' });
+      Object.defineProperty(input, 'files', { configurable: true, value: [file] });
+      input.dispatchEvent(new Event('change', { bubbles: true }));
+    })()`);
+    await waitForExpression(
+      view,
+      `(async () => {
+        const runtime = await import('/src/store/spreadsheet-runtime.ts');
+        const display = await import('/src/store/display-language-model.ts');
+        const engine = runtime.getSpreadsheetRuntime().engine;
+        const sheetId = engine.getState().sheetOrder[0];
+        const recovery = JSON.parse(localStorage.getItem('msheet-data') ?? 'null');
+        return JSON.stringify({
+          displayLanguage: display.getDisplayLanguage(),
+          input: engine.getCellData(sheetId, 0, 0)?.input ?? null,
+          recoveryInput: recovery?.sheets?.[recovery.sheetOrder?.[0]]?.cells?.['0,0']?.input ?? null,
+          runtimeUnchanged: runtime.getSpreadsheetRuntime().id === globalThis.__runtimeBeforeMalformed,
+          hasError: !!document.querySelector('[role="alert"]'),
+        });
+      })()`,
+      JSON.stringify({
+        displayLanguage: "fr",
+        input: "Portable edited",
+        recoveryInput: "Portable edited",
+        runtimeUnchanged: true,
+        hasError: true,
+      }),
+    );
+  } catch (error) {
+    const screenshotPath = await captureFailure(view, "webview-native-workbook-failure");
+    throw new Error(
+      `Native workbook WebView test failed. Screenshot: ${screenshotPath}\n${
+        error instanceof Error ? error.message : String(error)
+      }`,
+    );
+  }
+}, 25_000);
+
 test("dispatches the shared command registry from application menus and finder", async () => {
   await ensureWebviewTmpDir();
 

@@ -7,8 +7,9 @@ import { Profiler, useState } from "react";
 import { Spreadsheet } from "../Spreadsheet";
 import { ConditionalFormatPanel } from "../ConditionalFormatPanel";
 import { PivotTableGridFieldMenu } from "../PivotTableGridFieldMenu";
-import type {
-  SpreadsheetPivotTableAxisFieldReadModel,
+import {
+  parseNativeWorkbook,
+  type SpreadsheetPivotTableAxisFieldReadModel,
 } from "../spreadsheet-ui-session";
 import { startEditing as startEditingFromUi } from "../spreadsheet-editor-actions";
 import { initializeSpreadsheetStore, resetSpreadsheetStore } from "../../store/spreadsheet-store";
@@ -61,6 +62,7 @@ import { getCellBorderStyle } from "@msheet/core/borders";
 import { cellKey } from "@msheet/core/cell-address";
 import { buildDateSerial, buildDateSerialFromDate } from "@msheet/core/temporal";
 import { unwrapCellValue } from "../../test-utils/cell-values";
+import { setDisplayLanguage } from "../../store/display-language-model";
 import {
   CELL_EDITOR_BORDER_WIDTH,
   CELL_FONT_FAMILY,
@@ -14599,6 +14601,107 @@ describe("Spreadsheet DOM interactions", () => {
         value: originalRevokeObjectUrl,
       });
     }
+  });
+
+  it("downloads, creates, and reopens native workbooks without persisting display language", async () => {
+    const objectUrls = new Map<string, Blob>();
+    const originalCreateObjectUrl = URL.createObjectURL;
+    const originalRevokeObjectUrl = URL.revokeObjectURL;
+    Object.defineProperty(URL, "createObjectURL", {
+      configurable: true,
+      value: vi.fn((blob: Blob) => {
+        const url = `blob:native-${objectUrls.size}`;
+        objectUrls.set(url, blob);
+        return url;
+      }),
+    });
+    Object.defineProperty(URL, "revokeObjectURL", {
+      configurable: true,
+      value: vi.fn(),
+    });
+    const clickedDownloads: Array<{ download: string; href: string }> = [];
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function click(
+      this: HTMLAnchorElement,
+    ) {
+      clickedDownloads.push({ download: this.download, href: this.href });
+    });
+
+    try {
+      const user = userEvent.setup();
+      const { container } = render(<Spreadsheet />);
+      const input = within(container).getByTestId("native-workbook-file-input") as HTMLInputElement;
+
+      act(() => {
+        setCellInput(0, 0, "Native value");
+        setCellInput(0, 1, "=1+2");
+      });
+      await user.click(within(container).getByRole("menuitem", { name: "File" }));
+      await user.click(within(container).getByRole("menuitem", { name: /^Save a Copy/ }));
+
+      expect(clickedDownloads).toEqual([
+        { download: "Untitled spreadsheet.msheet", href: "blob:native-0" },
+      ]);
+      const exportedText = await objectUrls.get("blob:native-0")!.text();
+      const exported = parseNativeWorkbook(exportedText);
+      const exportedSheetId = exported.state.sheetOrder[0]!;
+      expect(exported.state.sheets[exportedSheetId]!.cells["0,0"]?.input).toBe("Native value");
+
+      await user.click(within(container).getByRole("menuitem", { name: "File" }));
+      await user.click(within(container).getByRole("menuitem", { name: /^New workbook/ }));
+      expect(getCellData(getSpreadsheetStoreDebugSnapshot().activeSheetId, 0, 0)).toBeUndefined();
+      expect(within(container).getByTestId("workbook-name").textContent).toBe("Untitled spreadsheet");
+
+      act(() => setDisplayLanguage("fr"));
+      fireEvent.change(input, {
+        target: {
+          files: [new File([exportedText], "Quarterly plan.msheet", {
+            type: "application/vnd.msheet+json",
+          })],
+        },
+      });
+
+      await waitFor(() => {
+        const snapshot = getSpreadsheetStoreDebugSnapshot();
+        expect(getCellData(snapshot.activeSheetId, 0, 0)?.input).toBe("Native value");
+        expect(snapshot.displayLanguage).toBe("fr");
+        expect(within(container).getByTestId("workbook-name").textContent).toBe("Quarterly plan");
+      });
+      expect(localStorage.getItem("msheet-workbook-file-name")).toBe("Quarterly plan.msheet");
+      const recovery = JSON.parse(localStorage.getItem("msheet-data") ?? "null") as PersistedState;
+      expect(recovery.sheets[recovery.sheetOrder[0]!]!.cells["0,0"]?.input).toBe("Native value");
+      expect(JSON.stringify(recovery)).not.toContain("displayLanguage");
+    } finally {
+      Object.defineProperty(URL, "createObjectURL", {
+        configurable: true,
+        value: originalCreateObjectUrl,
+      });
+      Object.defineProperty(URL, "revokeObjectURL", {
+        configurable: true,
+        value: originalRevokeObjectUrl,
+      });
+    }
+  });
+
+  it("keeps the current workbook and identity when a native file is malformed", async () => {
+    const { container } = render(<Spreadsheet />);
+    const input = within(container).getByTestId("native-workbook-file-input") as HTMLInputElement;
+    act(() => setCellInput(0, 0, "Keep me"));
+    const runtimeId = getSpreadsheetRuntime().id;
+
+    fireEvent.change(input, {
+      target: {
+        files: [new File(["{"], "broken.msheet", { type: "application/vnd.msheet+json" })],
+      },
+    });
+
+    await waitFor(() => {
+      expect(within(container).getByText(
+        "Could not open workbook: The file is not valid JSON.",
+      )).toBeTruthy();
+    });
+    expect(getSpreadsheetRuntime().id).toBe(runtimeId);
+    expect(getCellData(getSpreadsheetStoreDebugSnapshot().activeSheetId, 0, 0)?.input).toBe("Keep me");
+    expect(localStorage.getItem("msheet-workbook-file-name")).toBeNull();
   });
 
   it("opens the shared print preview from File > Print and Ctrl+P", async () => {

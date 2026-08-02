@@ -1,8 +1,8 @@
 # Everyday Spreadsheet Roadmap
 
-Updated: 2026-08-02
+Updated: 2026-08-03
 
-Status: Proposed
+Status: In Progress
 
 ## North Star
 
@@ -58,7 +58,7 @@ are true:
   locale-aware.
 - [ ] Users can print a selection, active sheet, or workbook through a real
   preview with practical page setup controls.
-- [ ] Users can download and reopen a portable native workbook without relying
+- [x] Users can download and reopen a portable native workbook without relying
   on one browser's local storage.
 - [ ] XLSX import/export has a documented compatibility baseline and preserves
   the common workbook features that `msheet` supports.
@@ -374,7 +374,21 @@ page setup.
 
 ## Milestone 2: Portable Workbook Lifecycle and Interoperability
 
-Status: Proposed
+Status: In Progress
+
+### Progress
+
+- [x] Slice 2A defines a versioned `.msheet` JSON envelope, a typed validation
+  surface, and a version-zero migration around the workbook's complete durable
+  persistence snapshot.
+- [x] File > New, Open, and Save a Copy plus `Ctrl`/`Cmd` shortcuts use an
+  atomic runtime replacement path, localized failures, app-owned file identity,
+  and browser-local autosave recovery without persisting `displayLanguage`.
+- [x] Workbook, session, app DOM, and Bun.WebView tests cover rich semantic
+  round trips, download/edit/reopen, clean-document replacement, recovery
+  identity, and malformed or future-version rejection.
+- [ ] Slice 2B remains for the documented XLSX compatibility baseline.
+- [ ] Slice 2C remains for PDF delivery through print and any later ODS work.
 
 Make local storage a recovery convenience rather than the only durable home of
 a workbook.

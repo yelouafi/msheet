@@ -99,6 +99,10 @@ import {
   type SpreadsheetPrintScope,
   type SpreadsheetPrintSessionApi,
 } from "./print-session";
+import {
+  NativeWorkbookSessionFacet,
+  type SpreadsheetNativeWorkbookSessionApi,
+} from "./native-workbook-session";
 
 export interface SessionState {
   activeSheetId: string;
@@ -142,6 +146,7 @@ interface SessionFacets {
   goTo: SpreadsheetGoToSessionApi;
   grid: SpreadsheetGridReadSessionApi;
   gridContextMenu: SpreadsheetGridContextMenuSessionApi;
+  nativeWorkbook: SpreadsheetNativeWorkbookSessionApi;
   pivotTables: SpreadsheetPivotTableSessionApi;
   printing: SpreadsheetPrintSessionApi;
   referenceHighlights: SpreadsheetReferenceHighlightSessionApi;
@@ -170,6 +175,7 @@ export class SpreadsheetSession {
   readonly goTo: SpreadsheetGoToSessionApi;
   readonly grid: SpreadsheetGridReadSessionApi;
   readonly gridContextMenu: SpreadsheetGridContextMenuSessionApi;
+  readonly nativeWorkbook: SpreadsheetNativeWorkbookSessionApi;
   readonly pivotTables: SpreadsheetPivotTableSessionApi;
   readonly printing: SpreadsheetPrintSessionApi;
   readonly referenceHighlights: SpreadsheetReferenceHighlightSessionApi;
@@ -226,6 +232,7 @@ export class SpreadsheetSession {
     this.goTo = facets.goTo;
     this.grid = facets.grid;
     this.gridContextMenu = facets.gridContextMenu;
+    this.nativeWorkbook = facets.nativeWorkbook;
     this.pivotTables = facets.pivotTables;
     this.printing = facets.printing;
     this.referenceHighlights = facets.referenceHighlights;
@@ -399,6 +406,7 @@ export class SpreadsheetSession {
       withDocumentHistoryResult: (action, shouldRecord) =>
         this.withDocumentHistoryResult(action, shouldRecord),
     });
+    const nativeWorkbook = new NativeWorkbookSessionFacet(this.engine);
     const delimitedText = new DelimitedTextSessionFacet({
       engine: this.engine,
       buildSelectionState: (anchor, extent, sheetId) =>
@@ -487,6 +495,7 @@ export class SpreadsheetSession {
       goTo,
       grid,
       gridContextMenu,
+      nativeWorkbook,
       pivotTables,
       printing,
       referenceHighlights,

@@ -806,6 +806,30 @@ export class SpreadsheetEngine {
   }
 
   /**
+   * Returns a detached, persistence-ready representation of the whole workbook.
+   */
+  createPersistedState(): PersistedState {
+    const snapshot = cloneDocument(this.state);
+    return {
+      sheets: snapshot.sheets,
+      sheetOrder: snapshot.sheetOrder,
+      config: { ...snapshot.config },
+      namedRanges: snapshot.namedRanges,
+      tables: snapshot.tables,
+      pivotSources: snapshot.pivotSources ?? {},
+      pivotTables: createPersistedSpreadsheetPivotTables(snapshot.pivotTables),
+      sheetObjects: snapshot.sheetObjects ?? {},
+      locale: this.locale,
+      functionLanguage: this.functionLanguage,
+      dateOrderPreference: this.dateOrderPreference,
+      decimalSeparator: this.decimalSeparator,
+      thousandsSeparator: this.thousandsSeparator,
+      currencySymbol: this.currencySymbol,
+      customColors: [...this.customColors],
+    };
+  }
+
+  /**
    * Applies a document mutation, optionally recalculates formulas, and notifies listeners.
    */
   private updateDocument(
@@ -6986,32 +7010,7 @@ export class SpreadsheetEngine {
 
   private persistState(): void {
     if (!this.persistence) return;
-    const {
-      sheets,
-      sheetOrder,
-      namedRanges,
-      tables,
-      pivotSources,
-      pivotTables,
-      sheetObjects,
-    } = this.state;
-    this.persistence.save({
-      sheets,
-      sheetOrder,
-      config: { ...this.state.config },
-      namedRanges,
-      tables,
-      pivotSources,
-      pivotTables: createPersistedSpreadsheetPivotTables(pivotTables),
-      sheetObjects,
-      locale: this.locale,
-      functionLanguage: this.functionLanguage,
-      dateOrderPreference: this.dateOrderPreference,
-      decimalSeparator: this.decimalSeparator,
-      thousandsSeparator: this.thousandsSeparator,
-      currencySymbol: this.currencySymbol,
-      customColors: this.customColors,
-    });
+    this.persistence.save(this.createPersistedState());
   }
 
   private doRecalc(dirtyRoots?: Iterable<string>): void {

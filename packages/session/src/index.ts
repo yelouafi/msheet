@@ -13,6 +13,24 @@ export type {
   SpreadsheetPrintSheetReadModel,
 } from "./print-session";
 export type {
+  SpreadsheetNativeWorkbookExport,
+  SpreadsheetNativeWorkbookSessionApi,
+} from "./native-workbook-session";
+export {
+  NativeWorkbookFormatError,
+  NATIVE_WORKBOOK_EXTENSION,
+  NATIVE_WORKBOOK_FORMAT,
+  NATIVE_WORKBOOK_MIME_TYPE,
+  NATIVE_WORKBOOK_VERSION,
+  parseNativeWorkbook,
+} from "@msheet/workbook";
+export type {
+  NativeWorkbookEnvelopeV1,
+  NativeWorkbookFormatErrorCode,
+  ParsedNativeWorkbook,
+  PersistedState,
+} from "@msheet/workbook";
+export type {
   PrintMargins,
   PrintOrientation,
   PrintPaperSize,

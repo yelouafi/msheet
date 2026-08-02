@@ -23,6 +23,7 @@ import { ToastViewport } from "./ToastViewport";
 import { AppMenuBar } from "./AppMenuBar";
 import { SettingsModal } from "./toolbar-settings-modal";
 import { useDelimitedTextFileCommands } from "./use-delimited-text-file-commands";
+import { useNativeWorkbookFileCommands } from "./use-native-workbook-file-commands";
 import {
   matchesSpreadsheetCommandShortcut,
   useSpreadsheetCommandRegistry,
@@ -53,6 +54,7 @@ export function Spreadsheet() {
   const pivotTableFieldListModel = usePivotTableFieldListModel();
   const chartEditorModel = useChartEditorModel();
   const delimitedText = useDelimitedTextFileCommands();
+  const nativeWorkbook = useNativeWorkbookFileCommands();
   const inspectorKind = conditionalFormatPanelOpen
     ? "conditionalFormat"
     : chartEditorModel.viewModel
@@ -91,6 +93,7 @@ export function Spreadsheet() {
   const commandRegistry = useSpreadsheetCommandRegistry({
     conditionalFormatPanelOpen,
     delimitedText,
+    nativeWorkbook,
     onCreateTable: openCreateTable,
     onFind: openFind,
     onGoTo: openGoTo,
@@ -162,6 +165,14 @@ export function Spreadsheet() {
     <div className="msheet-app-shell flex flex-col h-screen bg-white">
       <WorkbookHeader />
       <AppMenuBar commands={commands} />
+      <input
+        ref={nativeWorkbook.fileInputRef}
+        type="file"
+        accept=".msheet,application/vnd.msheet+json,application/json"
+        className="hidden"
+        onChange={nativeWorkbook.handleFileInputChange}
+        data-testid="native-workbook-file-input"
+      />
       <input
         ref={delimitedText.fileInputRef}
         type="file"

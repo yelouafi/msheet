@@ -42,6 +42,10 @@ export {
   parseDelimitedText,
   stepDisplayFormatDecimalPlaces,
   DelimitedTextParseError,
+  NativeWorkbookFormatError,
+  NATIVE_WORKBOOK_EXTENSION,
+  NATIVE_WORKBOOK_MIME_TYPE,
+  parseNativeWorkbook,
 } from "@msheet/session";
 
 export type {
@@ -95,6 +99,11 @@ export type {
   DelimitedTextParseErrorCode,
   DelimitedTextParseOptions,
   DelimitedTextSerializeOptions,
+  NativeWorkbookFormatErrorCode,
+  ParsedNativeWorkbook,
+  PersistedState,
+  SpreadsheetNativeWorkbookExport,
+  SpreadsheetNativeWorkbookSessionApi,
   SpreadsheetConditionalFormatPanelFormatSettings,
   SpreadsheetConditionalFormatPanelViewModel,
   SpreadsheetConditionalFormatPivotScopeReadModel,

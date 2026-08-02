@@ -122,6 +122,14 @@ export type UiMessageKey =
   | "menu.insert"
   | "menu.format"
   | "menu.data"
+  | "file.newWorkbook"
+  | "file.openWorkbook"
+  | "file.saveCopy"
+  | "file.openError.invalidJson"
+  | "file.openError.invalidEnvelope"
+  | "file.openError.invalidDocument"
+  | "file.openError.unsupportedVersion"
+  | "file.openError.generic"
   | "print.command"
   | "print.title"
   | "print.dialogLabel"
@@ -183,11 +191,15 @@ export type UiMessageKey =
   | "feedback.exported"
   | "feedback.imported"
   | "feedback.importFailed"
+  | "feedback.nativeOpened"
+  | "feedback.nativeOpenFailed"
+  | "feedback.nativeSaved"
   | "feedback.pasted"
   | "feedback.saveFailed"
   | "feedback.sheetAdded"
   | "feedback.sheetDeleted"
   | "feedback.sheetRenamed"
+  | "feedback.workbookCreated"
   | "feedback.dismiss"
   | "createTable.dialogLabel"
   | "createTable.title"
@@ -1284,6 +1296,14 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "menu.insert": "Insert",
     "menu.format": "Format",
     "menu.data": "Data",
+    "file.newWorkbook": "New workbook",
+    "file.openWorkbook": "Open workbook",
+    "file.saveCopy": "Save a Copy",
+    "file.openError.invalidJson": "The file is not valid JSON.",
+    "file.openError.invalidEnvelope": "The file is not an msheet workbook.",
+    "file.openError.invalidDocument": "The workbook data is incomplete or invalid.",
+    "file.openError.unsupportedVersion": "This workbook was created by a newer, unsupported version of msheet.",
+    "file.openError.generic": "The file could not be read.",
     "print.command": "Print",
     "print.title": "Print settings",
     "print.dialogLabel": "Print preview",
@@ -1345,11 +1365,15 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "feedback.exported": "Exported {{detail}}",
     "feedback.imported": "Imported {{detail}}",
     "feedback.importFailed": "Import failed",
+    "feedback.nativeOpened": "Opened {{detail}}",
+    "feedback.nativeOpenFailed": "Could not open workbook: {{detail}}",
+    "feedback.nativeSaved": "Saved a copy as {{detail}}",
     "feedback.pasted": "Selection pasted",
     "feedback.saveFailed": "Changes could not be saved locally",
     "feedback.sheetAdded": "Worksheet added",
     "feedback.sheetDeleted": "Deleted {{detail}}",
     "feedback.sheetRenamed": "Renamed worksheet to {{detail}}",
+    "feedback.workbookCreated": "New workbook created",
     "feedback.dismiss": "Dismiss notification",
     "createTable.dialogLabel": "Create Table",
     "createTable.title": "Create Table",
@@ -2443,6 +2467,14 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "menu.insert": "Insertion",
     "menu.format": "Format",
     "menu.data": "Données",
+    "file.newWorkbook": "Nouveau classeur",
+    "file.openWorkbook": "Ouvrir un classeur",
+    "file.saveCopy": "Enregistrer une copie",
+    "file.openError.invalidJson": "Le fichier ne contient pas de JSON valide.",
+    "file.openError.invalidEnvelope": "Le fichier n’est pas un classeur msheet.",
+    "file.openError.invalidDocument": "Les données du classeur sont incomplètes ou non valides.",
+    "file.openError.unsupportedVersion": "Ce classeur a été créé par une version plus récente et non prise en charge de msheet.",
+    "file.openError.generic": "Impossible de lire le fichier.",
     "print.command": "Imprimer",
     "print.title": "Paramètres d’impression",
     "print.dialogLabel": "Aperçu avant impression",
@@ -2504,11 +2536,15 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "feedback.exported": "{{detail}} exporté",
     "feedback.imported": "{{detail}} importé",
     "feedback.importFailed": "Échec de l’importation",
+    "feedback.nativeOpened": "{{detail}} ouvert",
+    "feedback.nativeOpenFailed": "Impossible d’ouvrir le classeur : {{detail}}",
+    "feedback.nativeSaved": "Copie enregistrée sous {{detail}}",
     "feedback.pasted": "Sélection collée",
     "feedback.saveFailed": "Les modifications n’ont pas pu être enregistrées localement",
     "feedback.sheetAdded": "Feuille ajoutée",
     "feedback.sheetDeleted": "{{detail}} supprimée",
     "feedback.sheetRenamed": "Feuille renommée en {{detail}}",
+    "feedback.workbookCreated": "Nouveau classeur créé",
     "feedback.dismiss": "Fermer la notification",
     "createTable.dialogLabel": "Créer un tableau",
     "createTable.title": "Créer un tableau",

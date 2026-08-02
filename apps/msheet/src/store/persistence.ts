@@ -31,6 +31,7 @@ export function loadState(): PersistedState | null {
       tables: data.tables ?? {},
       pivotSources: data.pivotSources ?? {},
       pivotTables: data.pivotTables ?? {},
+      sheetObjects: data.sheetObjects ?? {},
       locale: data.locale,
       functionLanguage: data.functionLanguage,
       dateOrderPreference: data.dateOrderPreference,
@@ -45,6 +46,14 @@ export function loadState(): PersistedState | null {
 }
 
 let saveTimer: ReturnType<typeof setTimeout> | null = null;
+
+export function replaceRecoveryState(state: PersistedState): void {
+  if (saveTimer) {
+    clearTimeout(saveTimer);
+    saveTimer = null;
+  }
+  saveState(state);
+}
 
 export function debouncedSave(state: PersistedState): void {
   if (saveTimer) clearTimeout(saveTimer);

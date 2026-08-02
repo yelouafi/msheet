@@ -5,11 +5,15 @@ export type UiFeedbackCode =
   | "exported"
   | "imported"
   | "importFailed"
+  | "nativeOpened"
+  | "nativeOpenFailed"
+  | "nativeSaved"
   | "pasted"
   | "saveFailed"
   | "sheetAdded"
   | "sheetDeleted"
-  | "sheetRenamed";
+  | "sheetRenamed"
+  | "workbookCreated";
 
 export type WorkbookSaveState = "error" | "saved" | "saving";
 

@@ -4,21 +4,16 @@ import {
   subscribeWorkbookSaveState,
 } from "../ui-feedback";
 import { useUiStrings } from "./ui-i18n";
-
-const WORKBOOK_NAME_STORAGE_KEY = "msheet-workbook-name";
-
-function getInitialWorkbookName(fallback: string): string {
-  if (typeof window === "undefined") return fallback;
-  try {
-    return window.localStorage.getItem(WORKBOOK_NAME_STORAGE_KEY)?.trim() || fallback;
-  } catch {
-    return fallback;
-  }
-}
+import {
+  useSetWorkbookDisplayName,
+  useWorkbookIdentity,
+} from "./use-workbook-identity";
 
 export function WorkbookHeader() {
   const { t } = useUiStrings();
-  const [name, setName] = useState(() => getInitialWorkbookName(t("workbook.untitled")));
+  const identity = useWorkbookIdentity();
+  const setWorkbookDisplayName = useSetWorkbookDisplayName();
+  const name = identity.name ?? t("workbook.untitled");
   const [draft, setDraft] = useState(name);
   const [editing, setEditing] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -34,16 +29,15 @@ export function WorkbookHeader() {
     inputRef.current?.select();
   }, [editing]);
 
+  useEffect(() => {
+    if (!editing) setDraft(name);
+  }, [editing, name]);
+
   const commitName = () => {
     const nextName = draft.trim() || t("workbook.untitled");
-    setName(nextName);
+    setWorkbookDisplayName(nextName);
     setDraft(nextName);
     setEditing(false);
-    try {
-      window.localStorage.setItem(WORKBOOK_NAME_STORAGE_KEY, nextName);
-    } catch {
-      // Naming remains available for the current session when storage is unavailable.
-    }
   };
 
   const saveLabel = saveState === "saving"
