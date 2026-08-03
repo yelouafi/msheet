@@ -365,8 +365,9 @@ Ship a useful print workflow before adding advanced desktop page-layout depth.
 - Add automatic and manual page breaks.
 - Allow manual page breaks to be inserted, moved, cleared, and previewed.
 - Add repeating title rows and columns.
-- Reuse frozen rows/columns as a convenient default for repeat-on-page without
-  making the two settings inseparable.
+- Keep frozen rows/columns independent from print-title repetition. Users set
+  repeating title rows or columns explicitly from the current selection;
+  freezing panes must not change print settings implicitly.
 - Add headers and footers with page number, page count, workbook name, sheet
   name, date, time, and custom text fields.
 - Add page order and center-on-page options if needed after v1 usage.
