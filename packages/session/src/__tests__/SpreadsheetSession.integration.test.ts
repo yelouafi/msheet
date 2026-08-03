@@ -137,6 +137,48 @@ describe("SpreadsheetSession status bar", () => {
     });
   });
 
+  it("stops large-selection aggregation at the sparse scan budget", () => {
+    const engine = new SpreadsheetEngine({ persistence: null, rows: 20_000, cols: 2 });
+    const session = new SpreadsheetSession(engine);
+    const sheetId = activeSheetId(session);
+    const sheet = engine.getState().sheets[sheetId]!;
+
+    for (let row = 0; row <= 10_000; row += 1) {
+      sheet.cells[cellKey(row, 1)] = {
+        input: "1",
+        value: { kind: "number", value: 1 },
+      };
+    }
+    session.selection.setRange({ row: 0, col: 0 }, { row: 19_999, col: 1 });
+
+    expect(session.statusBar.getReadModel()).toEqual({
+      limitReached: true,
+      mode: "ready",
+      selection: null,
+    });
+  });
+
+  it("exposes an unambiguous workbook number format for numeric summaries", () => {
+    const { engine, session } = createHarness();
+    const sheetId = activeSheetId(session);
+
+    engine.setCellInput(sheetId, 0, 0, "0.125");
+    engine.setCellInput(sheetId, 1, 0, "0.375");
+    session.selection.setRange({ row: 0, col: 0 }, { row: 1, col: 0 });
+    session.toolbar.formatSelectedCells({ displayFormat: "0.00%" });
+
+    expect(session.statusBar.getReadModel().selection).toMatchObject({
+      average: 0.25,
+      displayFormat: "0.00%",
+      sum: 0.5,
+    });
+
+    session.selection.setRange({ row: 1, col: 0 }, { row: 1, col: 0 });
+    session.toolbar.formatSelectedCells({ displayFormat: "0.000" });
+    session.selection.setRange({ row: 0, col: 0 }, { row: 1, col: 0 });
+    expect(session.statusBar.getReadModel().selection).not.toHaveProperty("displayFormat");
+  });
+
   it("pins mixed, blank, formula-result, and error semantics", () => {
     const { engine, session } = createHarness();
     const sheetId = activeSheetId(session);

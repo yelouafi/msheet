@@ -1107,6 +1107,7 @@ export type UiMessageKey =
   | "sheet.keyboardHint"
   | "status.ready"
   | "status.edit"
+  | "status.selectionTooLarge"
   | "status.countNonBlank"
   | "status.countNumbers"
   | "status.average"
@@ -2329,6 +2330,7 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "sheet.keyboardHint": "Use Left and Right Arrow to switch sheets, F2 to rename, and Shift+F10 for sheet actions",
     "status.ready": "Ready",
     "status.edit": "Edit",
+    "status.selectionTooLarge": "Selection too large to summarize",
     "status.countNonBlank": "Count Nonblank",
     "status.countNumbers": "Count Numbers",
     "status.average": "Average",
@@ -3548,6 +3550,7 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "sheet.keyboardHint": "Utilisez les flèches gauche et droite pour changer de feuille, F2 pour renommer et Maj+F10 pour les actions",
     "status.ready": "Prêt",
     "status.edit": "Modifier",
+    "status.selectionTooLarge": "Sélection trop grande pour être résumée",
     "status.countNonBlank": "Cellules non vides",
     "status.countNumbers": "Nombres",
     "status.average": "Moyenne",

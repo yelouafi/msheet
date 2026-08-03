@@ -16,6 +16,7 @@ export {
   createCellDisplayResolver,
   formatDisplayFormatPreview,
   formatCellDisplay,
+  formatCellValue,
   formatTemporalInput,
   getCellDisplayTextAlign,
   getCellDisplayTextColor,

@@ -31,7 +31,7 @@ function describeProcessFailure(): string {
   return output ? `\n\nVite output:\n${output}` : "";
 }
 
-async function getAvailablePort(): Promise<number> {
+export async function getAvailablePort(): Promise<number> {
   return await new Promise<number>((resolvePort, reject) => {
     const server = createServer();
     server.once("error", reject);

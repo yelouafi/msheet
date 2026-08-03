@@ -294,6 +294,9 @@ Status: Complete
 - [x] File > Print and `Ctrl+P`/`Cmd+P` open a localized preview with page
   count, page boundaries, page-setup controls, and a browser print/PDF handoff.
 - [x] DOM and Bun.WebView coverage verify the preview and browser-print effect.
+- [x] A real Chrome print-to-PDF regression compares preview and final-output
+  page count, physical paper size, rasterized margins, two-axis scale, manual
+  page clipping, and print-area exclusion.
 - [x] Slice 1B now includes durable multi-range print areas that follow
   structural edits, survive native-file round trips, and are shared by File
   menu commands and the print preview.
@@ -310,9 +313,10 @@ Status: Complete
   page count, workbook name, sheet name, date, time, and bounded custom text;
   renderer-owned page bands resolve them after whole-job pagination, and
   native-file, undo, DOM, and real-browser coverage verifies the workflow.
-- [x] The baseline Slice 1B page-semantics workflow is complete. Frozen-pane
-  defaults plus page-order and center-on-page options remain optional follow-up
-  conveniences after v1 usage.
+- [x] The baseline Slice 1B page-semantics workflow is complete. Focused DOM
+  and real-browser coverage verifies that print preview remains usable with
+  frozen panes and that freezing does not silently become repeating titles;
+  page-order and center-on-page options remain optional follow-up conveniences.
 - [x] The first Slice 1C formatted-grid increment prints merged ranges across
   page fragments, explicit workbook border edges, and resolved conditional
   cell-format styles from renderer-owned geometry, with session, renderer, DOM,

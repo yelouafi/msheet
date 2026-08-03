@@ -1,6 +1,8 @@
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
+import { formatCellValue } from "./spreadsheet-ui-session";
 import { useStatusBarModel } from "./use-status-bar-model";
 import { useUiStrings } from "./ui-i18n";
+import { useDismissibleLayer } from "./use-dismissible-layer";
 import {
   getMenuItemClass,
   handleMenuKeyboardNavigation,
@@ -20,9 +22,27 @@ import {
   type StatusBarSummaryKey,
 } from "./status-bar-preferences";
 
-function formatStatusNumber(value: number | null, locale: string): string {
+function formatStatusNumber(
+  value: number | null,
+  model: ReturnType<typeof useStatusBarModel>,
+  useSourceDisplayFormat: boolean,
+): string {
   if (value === null) return "—";
-  return new Intl.NumberFormat(locale, {
+  if (useSourceDisplayFormat && model.selection?.displayFormat) {
+    return formatCellValue(
+      {
+        input: String(value),
+        value: { kind: "number", value },
+        format: { displayFormat: model.selection.displayFormat },
+      },
+      model.locale,
+      model.dateOrderPreference,
+      model.decimalSeparator,
+      model.thousandsSeparator,
+      model.functionLanguage,
+    );
+  }
+  return new Intl.NumberFormat(model.locale, {
     maximumFractionDigits: 10,
   }).format(value);
 }
@@ -39,20 +59,14 @@ export function StatusBar({ onZoomChange, zoom }: StatusBarProps) {
   const [preferences, setPreferences] = useState(loadStatusBarPreferences);
   const [pickerOpen, setPickerOpen] = useState(false);
   const pickerRef = useRef<HTMLDivElement>(null);
+  const pickerTriggerRef = useRef<HTMLButtonElement>(null);
 
-  useEffect(() => {
-    if (!pickerOpen) return undefined;
-    const dismiss = () => setPickerOpen(false);
-    const handleKeyDown = (event: globalThis.KeyboardEvent) => {
-      if (event.key === "Escape") dismiss();
-    };
-    document.addEventListener("pointerdown", dismiss);
-    document.addEventListener("keydown", handleKeyDown);
-    return () => {
-      document.removeEventListener("pointerdown", dismiss);
-      document.removeEventListener("keydown", handleKeyDown);
-    };
-  }, [pickerOpen]);
+  useDismissibleLayer({
+    open: pickerOpen,
+    rootRef: pickerRef,
+    setOpen: setPickerOpen,
+    restoreFocusRef: pickerTriggerRef,
+  });
 
   const updatePreferences = (
     update: (current: StatusBarPreferences) => StatusBarPreferences,
@@ -96,12 +110,12 @@ export function StatusBar({ onZoomChange, zoom }: StatusBarProps) {
   };
 
   const summaries = selection ? [
-    { key: "countNonBlank" as const, label: t("status.countNonBlank"), value: selection.countNonBlank },
-    { key: "countNumbers" as const, label: t("status.countNumbers"), value: selection.countNumbers },
-    { key: "sum" as const, label: t("status.sum"), value: selection.sum },
-    { key: "average" as const, label: t("status.average"), value: selection.average },
-    { key: "minimum" as const, label: t("status.minimum"), value: selection.minimum },
-    { key: "maximum" as const, label: t("status.maximum"), value: selection.maximum },
+    { key: "countNonBlank" as const, label: t("status.countNonBlank"), value: selection.countNonBlank, useSourceDisplayFormat: false },
+    { key: "countNumbers" as const, label: t("status.countNumbers"), value: selection.countNumbers, useSourceDisplayFormat: false },
+    { key: "sum" as const, label: t("status.sum"), value: selection.sum, useSourceDisplayFormat: true },
+    { key: "average" as const, label: t("status.average"), value: selection.average, useSourceDisplayFormat: true },
+    { key: "minimum" as const, label: t("status.minimum"), value: selection.minimum, useSourceDisplayFormat: true },
+    { key: "maximum" as const, label: t("status.maximum"), value: selection.maximum, useSourceDisplayFormat: true },
   ] : [];
   const preferredPrimary = summaries.find(({ key }) => key === preferences.primarySummary);
   const primarySummary = preferredPrimary && preferredPrimary.value !== null
@@ -119,7 +133,9 @@ export function StatusBar({ onZoomChange, zoom }: StatusBarProps) {
       data-testid="status-bar"
     >
       <span className="shrink-0 font-medium text-gray-500" role="status" aria-live="polite">
-        {model.mode === "edit" ? t("status.edit") : t("status.ready")}
+        {model.limitReached
+          ? t("status.selectionTooLarge")
+          : model.mode === "edit" ? t("status.edit") : t("status.ready")}
       </span>
       <div className="ml-auto flex min-w-0 items-center gap-3">
         {primarySummary ? (
@@ -132,12 +148,17 @@ export function StatusBar({ onZoomChange, zoom }: StatusBarProps) {
                     className={summary.key === "average" ? "hidden md:inline" : "whitespace-nowrap"}
                     data-status-summary={summary.key}
                   >
-                    {summary.label}: {formatStatusNumber(summary.value, model.locale)}
+                    {summary.label}: {formatStatusNumber(
+                      summary.value,
+                      model,
+                      summary.useSourceDisplayFormat,
+                    )}
                   </span>
                 ))}
               </div>
             ) : null}
             <button
+              ref={pickerTriggerRef}
               type="button"
               className="max-w-[150px] shrink-0 truncate rounded px-1.5 py-0.5 font-medium text-gray-700 hover:bg-gray-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-green-600/30"
               data-status-summary={primarySummary.key}
@@ -152,7 +173,11 @@ export function StatusBar({ onZoomChange, zoom }: StatusBarProps) {
                 requestAnimationFrame(() => pickerRef.current?.querySelector<HTMLButtonElement>("button")?.focus());
               }}
             >
-              {primarySummary.label}: {formatStatusNumber(primarySummary.value, model.locale)}
+              {primarySummary.label}: {formatStatusNumber(
+                primarySummary.value,
+                model,
+                primarySummary.useSourceDisplayFormat,
+              )}
             </button>
             {pickerOpen ? (
               <div
@@ -173,7 +198,11 @@ export function StatusBar({ onZoomChange, zoom }: StatusBarProps) {
                     type="button"
                     role="menuitemradio"
                     aria-checked={preferences.primarySummary === summary.key}
-                    aria-label={`${summary.label}: ${formatStatusNumber(summary.value, model.locale)}`}
+                    aria-label={`${summary.label}: ${formatStatusNumber(
+                      summary.value,
+                      model,
+                      summary.useSourceDisplayFormat,
+                    )}`}
                     className={getMenuItemClass()}
                     onClick={() => setPrimarySummary(summary.key)}
                   >
@@ -182,7 +211,11 @@ export function StatusBar({ onZoomChange, zoom }: StatusBarProps) {
                     </span>
                     <span>{summary.label}</span>
                     <span className="ml-auto tabular-nums text-gray-500">
-                      {summary.value === null ? "—" : formatStatusNumber(summary.value, model.locale)}
+                      {summary.value === null ? "—" : formatStatusNumber(
+                        summary.value,
+                        model,
+                        summary.useSourceDisplayFormat,
+                      )}
                     </span>
                   </button>
                 ))}

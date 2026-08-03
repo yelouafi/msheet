@@ -867,6 +867,102 @@ test("previews prepared spreadsheet pages and invokes browser printing", async (
   }
 }, 30_000);
 
+test("keeps print preview accessible and usable with frozen panes", async () => {
+  await ensureWebviewTmpDir();
+
+  await using view = new Bun.WebView({
+    width: 1280,
+    height: 800,
+    dataStore: "ephemeral",
+  });
+
+  try {
+    await navigateEnglishSpreadsheet(view);
+    await waitForGridLayoutReady(view);
+    await view.evaluate(`(async () => {
+      const commands = await import('/src/test-utils/spreadsheet-test-commands.ts');
+      commands.setCellInput(0, 0, 'Frozen header');
+      commands.setCellInput(1, 1, 'Printable body');
+      commands.setSelection({ row: 1, col: 1 }, { row: 1, col: 1 });
+      if (!commands.dispatchToolbarFreezePaneCommand({ kind: 'freezePanesAtActiveCell' })) {
+        throw new Error('Expected panes to freeze');
+      }
+      document.dispatchEvent(new KeyboardEvent('keydown', {
+        key: 'p',
+        ctrlKey: true,
+        bubbles: true,
+        cancelable: true,
+      }));
+    })()`);
+    await waitForExpression(
+      view,
+      `String(!!document.querySelector('[data-testid="print-preview"]'))`,
+      "true",
+    );
+    await waitForExpression(
+      view,
+      `document.activeElement?.getAttribute('aria-label') ?? ''`,
+      "Close print preview",
+    );
+    await waitForExpression(
+      view,
+      `(() => {
+        const preview = document.querySelector('[data-testid="print-preview"]');
+        if (!(preview instanceof HTMLElement)) return 'missing';
+        const headerCount = Array.from(preview.querySelectorAll('[data-testid="print-cell-text"] span'))
+          .filter((entry) => entry.textContent?.trim() === 'Frozen header').length;
+        const bodyCount = Array.from(preview.querySelectorAll('[data-testid="print-cell-text"] span'))
+          .filter((entry) => entry.textContent?.trim() === 'Printable body').length;
+        const rows = preview.querySelector('[data-testid="repeat-title-rows-reference"]')
+          ?.textContent?.trim();
+        const columns = preview.querySelector('[data-testid="repeat-title-columns-reference"]')
+          ?.textContent?.trim();
+        return JSON.stringify({ headerCount, bodyCount, rows, columns });
+      })()`,
+      JSON.stringify({ headerCount: 1, bodyCount: 1, rows: "None", columns: "None" }),
+    );
+    await view.evaluate(`(() => {
+      const dialog = document.querySelector('[data-testid="print-preview"]');
+      if (!(dialog instanceof HTMLElement)) throw new Error('Missing print preview');
+      const focusable = Array.from(dialog.querySelectorAll([
+        'button:not([disabled])',
+        'input:not([disabled])',
+        'select:not([disabled])',
+        'textarea:not([disabled])',
+      ].join(',')));
+      const last = focusable[focusable.length - 1];
+      if (!(last instanceof HTMLElement)) throw new Error('Missing last print control');
+      last.focus();
+      last.dispatchEvent(new KeyboardEvent('keydown', {
+        key: 'Tab',
+        bubbles: true,
+        cancelable: true,
+      }));
+    })()`);
+    await waitForExpression(
+      view,
+      `document.activeElement?.getAttribute('aria-label') ?? ''`,
+      "Close print preview",
+    );
+    await pressKey(view, "Escape");
+    await waitForExpression(
+      view,
+      `String(!document.querySelector('[data-testid="print-preview"]'))`,
+      "true",
+    );
+    await waitForExpression(
+      view,
+      `document.activeElement?.getAttribute('data-testid') ?? ''`,
+      "grid-root",
+    );
+  } catch (error) {
+    const screenshotPath = await captureFailure(view, "webview-print-frozen-focus-failure");
+    throw new Error(
+      `Frozen-pane print/focus WebView test failed. Screenshot: ${screenshotPath}\n${error instanceof Error ? error.message : String(error)}`,
+    );
+  }
+}, 20_000);
+
 test("prints table styles and explicit overflow, clip, and wrap text lanes", async () => {
   await ensureWebviewTmpDir();
 

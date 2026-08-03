@@ -6,17 +6,23 @@ import { materializeFormulaResult } from "@msheet/formula/reference-value";
 import type { SpreadsheetEngine } from "@msheet/workbook";
 
 const MAX_DENSE_STATUS_SCAN_CELLS = 10_000;
+const MAX_SPARSE_STATUS_SCAN_CELLS = 10_000;
+const MAX_STATUS_SELECTION_RANGES = 128;
 
 export interface SpreadsheetStatusBarSelectionReadModel {
   average: number | null;
   countNonBlank: number;
   countNumbers: number;
+  /** Shared workbook display format for numeric source cells, when unambiguous. */
+  displayFormat?: string;
   maximum: number | null;
   minimum: number | null;
   sum: number | null;
 }
 
 export interface SpreadsheetStatusBarReadModel {
+  /** True when producing exact summaries would exceed the bounded scan budget. */
+  limitReached?: boolean;
   mode: "edit" | "ready";
   selection: SpreadsheetStatusBarSelectionReadModel | null;
 }
@@ -39,16 +45,20 @@ export class StatusBarSessionFacet implements SpreadsheetStatusBarSessionApi {
 
   getReadModel(): SpreadsheetStatusBarReadModel {
     const state = this.context.getState();
-    const usedRange = this.context.engine.getUsedRange(state.activeSheetId);
+    const document = this.context.engine.getState();
+    const sheet = document.sheets[state.activeSheetId];
     const mode = state.editingCell ? "edit" : "ready";
-    if (!usedRange) return { mode, selection: null };
+    if (!sheet) return { mode, selection: null };
+    if (state.selection.ranges.length > MAX_STATUS_SELECTION_RANGES) {
+      return { limitReached: true, mode, selection: null };
+    }
 
     const boundedRanges = state.selection.ranges.flatMap((range) => {
       const bounds = normalizeBounds(range);
-      const startRow = Math.max(bounds.topLeft.row, usedRange.topLeft.row);
-      const endRow = Math.min(bounds.bottomRight.row, usedRange.bottomRight.row);
-      const startCol = Math.max(bounds.topLeft.col, usedRange.topLeft.col);
-      const endCol = Math.min(bounds.bottomRight.col, usedRange.bottomRight.col);
+      const startRow = Math.max(bounds.topLeft.row, 0);
+      const endRow = Math.min(bounds.bottomRight.row, document.config.rows - 1);
+      const startCol = Math.max(bounds.topLeft.col, 0);
+      const endCol = Math.min(bounds.bottomRight.col, document.config.cols - 1);
       return startRow > endRow || startCol > endCol
         ? []
         : [{ endCol, endRow, startCol, startRow }];
@@ -63,7 +73,10 @@ export class StatusBarSessionFacet implements SpreadsheetStatusBarSessionApi {
     let maximum: number | null = null;
     let minimum: number | null = null;
     let sum = 0;
-    const includeValue = (rawValue: CellValue) => {
+    let commonDisplayFormat: string | undefined;
+    let hasNumericDisplayFormat = false;
+    let hasMixedNumericDisplayFormats = false;
+    const includeValue = (rawValue: CellValue, displayFormat: string | undefined) => {
       if (rawValue === null) return;
       const value = materializeFormulaResult(rawValue);
       if (value === null) return;
@@ -74,6 +87,12 @@ export class StatusBarSessionFacet implements SpreadsheetStatusBarSessionApi {
       sum += number;
       minimum = minimum === null ? number : Math.min(minimum, number);
       maximum = maximum === null ? number : Math.max(maximum, number);
+      if (countNumbers === 1) {
+        commonDisplayFormat = displayFormat;
+        hasNumericDisplayFormat = displayFormat !== undefined;
+      } else if (displayFormat !== commonDisplayFormat) {
+        hasMixedNumericDisplayFormats = true;
+      }
     };
 
     if (selectedCellCount <= MAX_DENSE_STATUS_SCAN_CELLS) {
@@ -85,13 +104,18 @@ export class StatusBarSessionFacet implements SpreadsheetStatusBarSessionApi {
             if (visited.has(key)) continue;
             visited.add(key);
             const cell = this.context.engine.getCellData(state.activeSheetId, row, col);
-            if (cell) includeValue(cell.value);
+            if (cell) includeValue(cell.value, cell.format?.displayFormat);
           }
         }
       }
     } else {
-      const sheet = this.context.engine.getState().sheets[state.activeSheetId];
-      for (const [key, cell] of Object.entries(sheet?.cells ?? {})) {
+      let inspectedCellCount = 0;
+      for (const key in sheet.cells) {
+        inspectedCellCount += 1;
+        if (inspectedCellCount > MAX_SPARSE_STATUS_SCAN_CELLS) {
+          return { limitReached: true, mode, selection: null };
+        }
+        const cell = sheet.cells[key]!;
         const coord = parseKey(key);
         const selected = boundedRanges.some((range) => (
           coord.row >= range.startRow
@@ -99,7 +123,7 @@ export class StatusBarSessionFacet implements SpreadsheetStatusBarSessionApi {
           && coord.col >= range.startCol
           && coord.col <= range.endCol
         ));
-        if (selected) includeValue(cell.value);
+        if (selected) includeValue(cell.value, cell.format?.displayFormat);
       }
     }
 
@@ -110,6 +134,9 @@ export class StatusBarSessionFacet implements SpreadsheetStatusBarSessionApi {
         average: countNumbers > 0 ? sum / countNumbers : null,
         countNonBlank,
         countNumbers,
+        ...(hasNumericDisplayFormat && !hasMixedNumericDisplayFormats
+          ? { displayFormat: commonDisplayFormat }
+          : {}),
         maximum,
         minimum,
         sum: countNumbers > 0 ? sum : null,

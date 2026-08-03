@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { SpreadsheetPrintPreviewPageViewModel } from "@msheet/renderer";
+import { containTabFocus, getFocusableMenuElements } from "./menu-keyboard";
 import { useUiStrings, type UiMessageKey } from "./ui-i18n";
 import { usePrintPreviewModel } from "./use-print-preview-model";
 import { ChartRenderContent } from "./ChartSheetObjectContent";
@@ -269,6 +270,12 @@ function PrintPage({ page }: { page: SpreadsheetPrintPreviewPageViewModel }) {
       style={{ width: `${page.paperWidthMm}mm`, height: `${page.paperHeightMm}mm` }}
       data-testid="print-preview-page"
       data-page-number={page.pageNumber}
+      data-paper-width-mm={page.paperWidthMm}
+      data-paper-height-mm={page.paperHeightMm}
+      data-content-left-mm={page.contentLeftMm}
+      data-content-top-mm={page.contentTopMm}
+      data-content-width-mm={page.contentWidthMm}
+      data-content-height-mm={page.contentHeightMm}
       data-manual-row-break-before={page.manualRowBreakBefore || undefined}
       data-manual-column-break-before={page.manualColumnBreakBefore || undefined}
     >
@@ -560,15 +567,43 @@ export function PrintPreview({ onClose }: { onClose: () => void }) {
   const { t } = useUiStrings();
   const { actions, activeSettings, readModel, viewModel } = usePrintPreviewModel();
   const updateSettings = actions.updateActiveSheetSettings;
-  const close = useCallback(() => onClose(), [onClose]);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const closeButtonRef = useRef<HTMLButtonElement>(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+  const close = useCallback(() => onCloseRef.current(), []);
+  const previewAvailable = activeSettings !== undefined;
 
   useEffect(() => {
+    if (!previewAvailable) return undefined;
+    const previousFocus = document.activeElement instanceof HTMLElement
+      ? document.activeElement
+      : null;
+    const initialFocusFrame = requestAnimationFrame(() => closeButtonRef.current?.focus());
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") close();
+      if (event.key === "Escape") {
+        event.preventDefault();
+        close();
+        return;
+      }
+      if (event.key === "Tab" && dialogRef.current) {
+        containTabFocus(event, getFocusableMenuElements(dialogRef.current));
+      }
     };
     document.addEventListener("keydown", handleKeyDown);
-    return () => document.removeEventListener("keydown", handleKeyDown);
-  }, [close]);
+    return () => {
+      cancelAnimationFrame(initialFocusFrame);
+      document.removeEventListener("keydown", handleKeyDown);
+      requestAnimationFrame(() => {
+        if (previousFocus?.isConnected && previousFocus !== document.body) {
+          previousFocus.focus();
+          return;
+        }
+        const grid = document.querySelector('[data-testid="grid-root"]');
+        if (grid instanceof HTMLElement) grid.focus();
+      });
+    };
+  }, [close, previewAvailable]);
 
   if (!activeSettings) return null;
 
@@ -587,6 +622,7 @@ export function PrintPreview({ onClose }: { onClose: () => void }) {
 
   return (
     <div
+      ref={dialogRef}
       role="dialog"
       aria-modal="true"
       aria-label={t("print.dialogLabel")}
@@ -603,7 +639,7 @@ export function PrintPreview({ onClose }: { onClose: () => void }) {
           <p className="text-[12px] text-gray-500">{t("print.pages", { count: viewModel.pageCount })}</p>
         </div>
         <div className="flex items-center gap-2">
-          <button type="button" className="rounded-lg border border-gray-300 px-3 py-2 text-[13px] text-gray-700 hover:bg-gray-50" onClick={close} aria-label={t("print.close")}>
+          <button ref={closeButtonRef} type="button" className="rounded-lg border border-gray-300 px-3 py-2 text-[13px] text-gray-700 hover:bg-gray-50" onClick={close} aria-label={t("print.close")}>
             {t("settings.cancel")}
           </button>
           <button type="button" className="rounded-lg bg-green-700 px-4 py-2 text-[13px] font-semibold text-white hover:bg-green-800" onClick={() => window.print()} data-testid="print-browser-button">

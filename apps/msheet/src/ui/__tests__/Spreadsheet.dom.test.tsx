@@ -32,6 +32,7 @@ import {
   dispatchSheetTabCommand,
   dispatchToolbarBorderCommand,
   dispatchToolbarFormattingCommand,
+  dispatchToolbarFreezePaneCommand,
   dispatchToolbarMergeCommand,
   dispatchToolbarTableCommand,
   getActiveSheet,
@@ -1208,12 +1209,18 @@ describe("Spreadsheet DOM interactions", () => {
       expect(statusBar.textContent).toContain("Sum: 30");
     });
 
-    await user.click(within(statusBar).getByTestId("status-primary-summary"));
+    const trigger = within(statusBar).getByTestId("status-primary-summary");
+    await user.click(trigger);
     const picker = within(statusBar).getByRole("menu", { name: "Choose primary calculation" });
     expect(within(picker).getAllByRole("menuitemradio")).toHaveLength(6);
     expect(within(picker).getAllByRole("menuitemcheckbox")).toHaveLength(6);
     expect(within(picker).getByRole("menuitemradio", { name: "Minimum: 10" })).toBeTruthy();
     expect(within(picker).getByRole("menuitemradio", { name: "Maximum: 20" })).toBeTruthy();
+
+    await user.keyboard("{Escape}");
+    expect(within(statusBar).queryByRole("menu", { name: "Choose primary calculation" }))
+      .toBeNull();
+    expect(document.activeElement).toBe(trigger);
   });
 
   it("configures and persists the primary and visible status summaries", async () => {
@@ -1263,6 +1270,25 @@ describe("Spreadsheet DOM interactions", () => {
     await waitFor(() => {
       expect(within(container).getByTestId("status-primary-summary").textContent)
         .toBe(`Sum: ${new Intl.NumberFormat("fr-FR").format(2234.5)}`);
+    });
+  });
+
+  it("formats status aggregates with a shared workbook number format", async () => {
+    const { container } = render(<Spreadsheet />);
+
+    act(() => {
+      setCellInput(0, 0, "0.125");
+      setCellInput(1, 0, "0.375");
+      setSelection({ row: 0, col: 0 }, { row: 1, col: 0 });
+      formatSelectedCells({ displayFormat: "0.00%" });
+    });
+
+    const statusBar = within(container).getByTestId("status-bar");
+    await waitFor(() => {
+      expect(within(statusBar).getByTestId("status-primary-summary").textContent)
+        .toBe("Sum: 50.00%");
+      expect(statusBar.textContent).toContain("Average: 25.00%");
+      expect(statusBar.textContent).toContain("Count Nonblank: 2");
     });
   });
 
@@ -14704,17 +14730,72 @@ describe("Spreadsheet DOM interactions", () => {
     expect(localStorage.getItem("msheet-workbook-file-name")).toBeNull();
   });
 
-  it("opens the shared print preview from File > Print and Ctrl+P", async () => {
+  it("contains print-preview focus and restores the grid for File > Print and Ctrl+P", async () => {
     const user = userEvent.setup();
     const { container } = render(<Spreadsheet />);
 
     await user.click(within(container).getByRole("menuitem", { name: "File" }));
     await user.click(within(container).getByRole("menuitem", { name: /^Print/ }));
-    expect(within(container).getByRole("dialog", { name: "Print preview" })).toBeTruthy();
+    const dialog = within(container).getByRole("dialog", { name: "Print preview" });
+    const closeButton = within(dialog).getByRole("button", { name: "Close print preview" });
+    await waitFor(() => expect(document.activeElement).toBe(closeButton));
 
-    await user.click(within(container).getByRole("button", { name: "Close print preview" }));
+    const focusable = Array.from(dialog.querySelectorAll<HTMLElement>([
+      "button:not([disabled])",
+      "input:not([disabled])",
+      "select:not([disabled])",
+      "textarea:not([disabled])",
+    ].join(",")));
+    const lastControl = focusable[focusable.length - 1]!;
+    lastControl.focus();
+    await user.tab();
+    expect(document.activeElement).toBe(closeButton);
+    await user.tab({ shift: true });
+    expect(document.activeElement).toBe(lastControl);
+
+    await user.keyboard("{Escape}");
+    await waitFor(() => {
+      expect(within(container).queryByRole("dialog", { name: "Print preview" })).toBeNull();
+      expect(document.activeElement).toBe(within(container).getByTestId("grid-root"));
+    });
+
     fireEvent.keyDown(document, { key: "p", ctrlKey: true });
-    expect(within(container).getByRole("dialog", { name: "Print preview" })).toBeTruthy();
+    const reopened = within(container).getByRole("dialog", { name: "Print preview" });
+    await waitFor(() => {
+      expect(document.activeElement).toBe(
+        within(reopened).getByRole("button", { name: "Close print preview" }),
+      );
+    });
+  });
+
+  it("keeps print preview usable without treating frozen panes as repeating titles", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+
+    act(() => {
+      setCellInput(0, 0, "Frozen header");
+      setCellInput(1, 1, "Printable body");
+      setSelection({ row: 1, col: 1 }, { row: 1, col: 1 });
+      dispatchToolbarFreezePaneCommand({ kind: "freezePanesAtActiveCell" });
+    });
+
+    const { engine, session } = getSpreadsheetRuntime();
+    expect(engine.getState().sheets[session.getState().activeSheetId]).toMatchObject({
+      frozenRows: 1,
+      frozenColumns: 1,
+    });
+
+    fireEvent.keyDown(document, { key: "p", ctrlKey: true });
+    const dialog = within(container).getByRole("dialog", { name: "Print preview" });
+    expect(within(dialog).getAllByText("Frozen header")).toHaveLength(1);
+    expect(within(dialog).getAllByText("Printable body")).toHaveLength(1);
+    expect(within(dialog).getByTestId("repeat-title-rows-reference").textContent).toBe("None");
+    expect(within(dialog).getByTestId("repeat-title-columns-reference").textContent).toBe("None");
+
+    await user.keyboard("{Escape}");
+    await waitFor(() => {
+      expect(within(container).queryByRole("dialog", { name: "Print preview" })).toBeNull();
+    });
   });
 
   it("shares print-area commands between the File menu and session", async () => {
