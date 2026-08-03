@@ -391,26 +391,89 @@ function PrintPage({ page }: { page: SpreadsheetPrintPreviewPageViewModel }) {
       {page.cells.map((cell) => (
         <div
           key={cell.key}
-          className="absolute flex overflow-hidden whitespace-pre-wrap px-[1mm] leading-tight"
+          className="absolute overflow-visible"
           style={{
             left: `${cell.leftMm}mm`,
             top: `${cell.topMm}mm`,
             width: `${cell.widthMm}mm`,
             height: `${cell.heightMm}mm`,
             backgroundColor: cell.backgroundColor,
-            color: cell.textColor,
-            fontFamily: cell.fontFamily,
-            fontSize: `${cell.fontSizePt}pt`,
-            fontWeight: cell.fontWeight,
-            fontStyle: cell.fontStyle,
-            textDecoration: cell.textDecoration,
-            justifyContent: cell.textAlign === "center" ? "center" : cell.textAlign === "right" ? "flex-end" : "flex-start",
-            alignItems: cell.verticalAlign === "top" ? "flex-start" : cell.verticalAlign === "bottom" ? "flex-end" : "center",
-            textAlign: cell.textAlign,
           }}
+          data-testid="print-cell"
+          data-merged={cell.isMerged || undefined}
+          data-merge-clipped={cell.mergeClipped || undefined}
+          data-structured-style={cell.structuredStyleKind}
+          data-wrap-style={cell.wrapStyle}
         >
-          {cell.text}
+          <div
+            className="absolute overflow-hidden"
+            style={{
+              left: `${cell.textClipLeftMm - cell.leftMm}mm`,
+              top: 0,
+              width: `${cell.textClipWidthMm}mm`,
+              height: `${cell.heightMm}mm`,
+              zIndex: 1,
+            }}
+            data-testid="print-cell-text-clip"
+          >
+            <div
+              className="absolute flex px-[1mm] leading-tight"
+              style={{
+                left: `${cell.leftMm - cell.textClipLeftMm}mm`,
+                top: 0,
+                width: `${cell.widthMm}mm`,
+                height: `${cell.heightMm}mm`,
+                color: cell.textColor,
+                fontFamily: cell.fontFamily,
+                fontSize: `${cell.fontSizePt}pt`,
+                fontWeight: cell.fontWeight,
+                fontStyle: cell.fontStyle,
+                textDecoration: cell.textDecoration,
+                justifyContent: cell.textAlign === "center" ? "center" : cell.textAlign === "right" ? "flex-end" : "flex-start",
+                alignItems: cell.verticalAlign === "top" ? "flex-start" : cell.verticalAlign === "bottom" ? "flex-end" : "center",
+                textAlign: cell.textAlign,
+              }}
+              data-testid="print-cell-text"
+            >
+              <span
+                style={{
+                  flexShrink: cell.wrapStyle === "wrap" ? 1 : 0,
+                  overflowWrap: cell.wrapStyle === "wrap" ? "break-word" : "normal",
+                  whiteSpace: cell.wrapStyle === "wrap" ? "pre-wrap" : "pre",
+                  width: cell.wrapStyle === "wrap" ? "100%" : undefined,
+                }}
+              >
+                {cell.text}
+              </span>
+            </div>
+          </div>
         </div>
+      ))}
+      {page.borders.map((border) => (
+        <div
+          key={border.key}
+          aria-hidden
+          className="pointer-events-none absolute z-[2]"
+          style={border.axis === "horizontal"
+            ? {
+                left: `${border.leftMm}mm`,
+                top: `${border.topMm}mm`,
+                width: `${border.widthMm}mm`,
+                borderTopColor: border.color,
+                borderTopStyle: border.lineStyle,
+                borderTopWidth: `${border.thicknessPx}px`,
+              }
+            : {
+                left: `${border.leftMm}mm`,
+                top: `${border.topMm}mm`,
+                height: `${border.heightMm}mm`,
+                borderLeftColor: border.color,
+                borderLeftStyle: border.lineStyle,
+                borderLeftWidth: `${border.thicknessPx}px`,
+              }}
+          data-testid="print-border"
+          data-border-axis={border.axis}
+        />
       ))}
     </article>
   );

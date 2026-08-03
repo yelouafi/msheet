@@ -1,10 +1,14 @@
 import { colToLetter } from "@msheet/core/cell-address";
+import { normalizeBounds } from "@msheet/core/bounds";
+import { parseBorderEdgeKey } from "@msheet/core/borders";
 import {
   DEFAULT_COL_WIDTH,
   DEFAULT_ROW_HEIGHT,
 } from "@msheet/core/spreadsheet-defaults";
 import type {
+  BorderLineStyle,
   CellFormat,
+  CellWrapStyle,
   WorksheetHeaderFooterField,
   WorksheetHeaderFooterSections,
   WorksheetPrintSettings,
@@ -14,6 +18,10 @@ import type {
   SpreadsheetPrintReadModel,
   SpreadsheetPrintSheetReadModel,
 } from "@msheet/session";
+import { getVisibleBorderEdgesForGrid } from "./border-overlay";
+import { getCanvasPivotTableCellStyle } from "./sheet-canvas-pivot-table-style";
+import { getCanvasTableCellStyle } from "./sheet-canvas-table-style";
+import type { CanvasTableCellStyle } from "./sheet-canvas-types";
 
 const MM_PER_CSS_PIXEL = 25.4 / 96;
 const ROW_HEADING_WIDTH_PX = 42;
@@ -66,6 +74,8 @@ export interface SpreadsheetPrintPreviewHeaderFooterItemViewModel {
 
 export interface SpreadsheetPrintPreviewCellViewModel {
   key: string;
+  row: number;
+  col: number;
   text: string;
   leftMm: number;
   topMm: number;
@@ -80,6 +90,24 @@ export interface SpreadsheetPrintPreviewCellViewModel {
   textDecoration: string;
   textAlign: "left" | "center" | "right";
   verticalAlign: "top" | "middle" | "bottom";
+  wrapStyle: CellWrapStyle;
+  textClipLeftMm: number;
+  textClipWidthMm: number;
+  isMerged: boolean;
+  mergeClipped: boolean;
+  structuredStyleKind?: "table" | "pivot-table";
+}
+
+export interface SpreadsheetPrintPreviewBorderViewModel {
+  key: string;
+  axis: "horizontal" | "vertical";
+  color: string;
+  lineStyle: BorderLineStyle;
+  thicknessPx: number;
+  leftMm: number;
+  topMm: number;
+  widthMm: number;
+  heightMm: number;
 }
 
 export interface SpreadsheetPrintPreviewColumnViewModel {
@@ -114,6 +142,7 @@ export interface SpreadsheetPrintPreviewPageViewModel {
   manualRowBreakBefore: boolean;
   manualColumnBreakBefore: boolean;
   headerFooterItems: SpreadsheetPrintPreviewHeaderFooterItemViewModel[];
+  borders: SpreadsheetPrintPreviewBorderViewModel[];
   columns: SpreadsheetPrintPreviewColumnViewModel[];
   rows: SpreadsheetPrintPreviewRowViewModel[];
   cells: SpreadsheetPrintPreviewCellViewModel[];
@@ -346,20 +375,41 @@ function createCellViewModel(
   widthMm: number,
   heightMm: number,
   scale: number,
+  options: {
+    key?: string;
+    text?: string;
+    isMerged?: boolean;
+    mergeClipped?: boolean;
+    structuredStyle?: {
+      kind: "table" | "pivot-table";
+      style: CanvasTableCellStyle;
+    };
+  } = {},
 ): SpreadsheetPrintPreviewCellViewModel {
   const format: CellFormat = cell.format ?? {};
+  const isMerged = options.isMerged === true;
+  const structuredStyle = options.structuredStyle?.style;
+  const hidden = structuredStyle?.hidden === true;
   return {
-    key: `${cell.row},${cell.col}`,
-    text: cell.text,
+    key: options.key ?? `${cell.row},${cell.col}`,
+    row: cell.row,
+    col: cell.col,
+    text: hidden ? "" : options.text ?? cell.text,
     leftMm,
     topMm,
     widthMm,
     heightMm,
-    backgroundColor: format.bgColor ?? "transparent",
-    textColor: format.textColor ?? "#111827",
+    backgroundColor: hidden
+      ? "transparent"
+      : format.bgColor
+        ?? structuredStyle?.backgroundColor
+        ?? (isMerged ? "#ffffff" : "transparent"),
+    textColor: hidden
+      ? "#111827"
+      : format.textColor ?? structuredStyle?.textColor ?? "#111827",
     ...(format.fontFamily ? { fontFamily: format.fontFamily } : {}),
     fontSizePt: (format.fontSize ?? 13) * 0.75 * scale,
-    fontWeight: format.bold ? "bold" : "normal",
+    fontWeight: format.bold || structuredStyle?.bold ? "bold" : "normal",
     fontStyle: format.italic ? "italic" : "normal",
     textDecoration: [
       format.underline ? "underline" : "",
@@ -367,7 +417,337 @@ function createCellViewModel(
     ].filter(Boolean).join(" ") || "none",
     textAlign: format.align ?? cell.textAlign,
     verticalAlign: format.verticalAlign ?? "middle",
+    wrapStyle: format.wrapStyle ?? (isMerged ? "clip" : "overflow"),
+    textClipLeftMm: leftMm,
+    textClipWidthMm: widthMm,
+    isMerged,
+    mergeClipped: options.mergeClipped === true,
+    ...(options.structuredStyle
+      ? { structuredStyleKind: options.structuredStyle.kind }
+      : {}),
   };
+}
+
+function getStructuredCellStyle(
+  sheet: SpreadsheetPrintSheetReadModel,
+  cell: SpreadsheetPrintCellReadModel,
+): {
+  kind: "table" | "pivot-table";
+  style: CanvasTableCellStyle;
+} | undefined {
+  const pivotStyle = getCanvasPivotTableCellStyle(cell.pivotTableStyle);
+  if (pivotStyle) return { kind: "pivot-table", style: pivotStyle };
+  const tableStyle = getCanvasTableCellStyle(sheet.tables, {
+    row: cell.row,
+    col: cell.col,
+  });
+  return tableStyle ? { kind: "table", style: tableStyle } : undefined;
+}
+
+function countVisibleAxisItems(
+  start: number,
+  end: number,
+  hidden: Record<number, boolean>,
+): number {
+  let count = 0;
+  for (let index = start; index <= end; index += 1) {
+    if (!hidden[index]) count += 1;
+  }
+  return count;
+}
+
+function createMergedCellViewModels(
+  sheet: SpreadsheetPrintSheetReadModel,
+  pageRows: readonly PrintAxisItem[],
+  pageColumns: readonly PrintAxisItem[],
+  rowPositions: ReadonlyMap<number, { top: number; height: number }>,
+  columnPositions: ReadonlyMap<number, { left: number; width: number }>,
+  hiddenRows: Record<number, boolean>,
+  scale: number,
+): SpreadsheetPrintPreviewCellViewModel[] {
+  const cellsByKey = new Map(sheet.cells.map((cell) => [`${cell.row},${cell.col}`, cell]));
+  return Object.entries(sheet.merges).flatMap(([key, merge]) => {
+    const bounds = normalizeBounds(merge);
+    const fragmentRows = pageRows.filter((row) => (
+      row.index >= bounds.topLeft.row && row.index <= bounds.bottomRight.row
+    ));
+    const fragmentColumns = pageColumns.filter((column) => (
+      column.index >= bounds.topLeft.col && column.index <= bounds.bottomRight.col
+    ));
+    if (fragmentRows.length === 0 || fragmentColumns.length === 0) return [];
+
+    const rowRects = fragmentRows.flatMap((row) => {
+      const rect = rowPositions.get(row.index);
+      return rect ? [rect] : [];
+    });
+    const columnRects = fragmentColumns.flatMap((column) => {
+      const rect = columnPositions.get(column.index);
+      return rect ? [rect] : [];
+    });
+    if (rowRects.length === 0 || columnRects.length === 0) return [];
+    const left = Math.min(...columnRects.map((rect) => rect.left));
+    const right = Math.max(...columnRects.map((rect) => rect.left + rect.width));
+    const top = Math.min(...rowRects.map((rect) => rect.top));
+    const bottom = Math.max(...rowRects.map((rect) => rect.top + rect.height));
+    const anchor = cellsByKey.get(`${bounds.topLeft.row},${bounds.topLeft.col}`) ?? {
+      row: bounds.topLeft.row,
+      col: bounds.topLeft.col,
+      text: "",
+      textAlign: "left" as const,
+    };
+    const anchorVisible = rowPositions.has(bounds.topLeft.row)
+      && columnPositions.has(bounds.topLeft.col);
+    const totalVisibleRows = countVisibleAxisItems(
+      bounds.topLeft.row,
+      bounds.bottomRight.row,
+      hiddenRows,
+    );
+    const totalVisibleColumns = countVisibleAxisItems(
+      bounds.topLeft.col,
+      bounds.bottomRight.col,
+      sheet.hiddenColumns,
+    );
+    return [createCellViewModel(
+      anchor,
+      left,
+      top,
+      right - left,
+      bottom - top,
+      scale,
+      {
+        key: `${key}:merge`,
+        text: anchorVisible ? anchor.text : "",
+        isMerged: true,
+        mergeClipped: fragmentRows.length < totalVisibleRows
+          || fragmentColumns.length < totalVisibleColumns,
+        structuredStyle: getStructuredCellStyle(sheet, anchor),
+      },
+    )];
+  });
+}
+
+function getHorizontalBorderTop(
+  line: number,
+  rows: ReadonlyMap<number, { top: number; height: number }>,
+): number | undefined {
+  const next = rows.get(line);
+  if (next) return next.top;
+  const previous = rows.get(line - 1);
+  return previous ? previous.top + previous.height : undefined;
+}
+
+function getVerticalBorderLeft(
+  line: number,
+  columns: ReadonlyMap<number, { left: number; width: number }>,
+): number | undefined {
+  const next = columns.get(line);
+  if (next) return next.left;
+  const previous = columns.get(line - 1);
+  return previous ? previous.left + previous.width : undefined;
+}
+
+function createBorderViewModels(
+  sheet: SpreadsheetPrintSheetReadModel,
+  rowPositions: ReadonlyMap<number, { top: number; height: number }>,
+  columnPositions: ReadonlyMap<number, { left: number; width: number }>,
+  hiddenRows: Record<number, boolean>,
+  scale: number,
+): SpreadsheetPrintPreviewBorderViewModel[] {
+  const visibleEdges = getVisibleBorderEdgesForGrid({
+    borderEdges: sheet.borderEdges,
+    hiddenColumns: sheet.hiddenColumns,
+    hiddenRows,
+    merges: sheet.merges,
+  }, sheet.rowLimit, sheet.columnLimit);
+  return Object.entries(visibleEdges).flatMap(([
+    key,
+    edgeState,
+  ]): SpreadsheetPrintPreviewBorderViewModel[] => {
+    const edge = parseBorderEdgeKey(key);
+    if (!edge) return [];
+    const thicknessPx = Math.max(
+      edgeState.style.lineStyle === "double" ? 3 : 1,
+      edgeState.style.width * scale,
+    );
+    if (edge.axis === "horizontal") {
+      const column = columnPositions.get(edge.offset);
+      const top = getHorizontalBorderTop(edge.line, rowPositions);
+      return column && top !== undefined
+        ? [{
+            key,
+            axis: edge.axis,
+            color: edgeState.style.color,
+            lineStyle: edgeState.style.lineStyle,
+            thicknessPx,
+            leftMm: column.left,
+            topMm: top,
+            widthMm: column.width,
+            heightMm: 0,
+          }]
+        : [];
+    }
+    const row = rowPositions.get(edge.offset);
+    const left = getVerticalBorderLeft(edge.line, columnPositions);
+    return row && left !== undefined
+      ? [{
+          key,
+          axis: edge.axis,
+          color: edgeState.style.color,
+          lineStyle: edgeState.style.lineStyle,
+          thicknessPx,
+          leftMm: left,
+          topMm: row.top,
+          widthMm: 0,
+          heightMm: row.height,
+        }]
+      : [];
+  });
+}
+
+function isCoordInMerge(
+  sheet: SpreadsheetPrintSheetReadModel,
+  row: number,
+  col: number,
+): boolean {
+  return Object.values(sheet.merges).some((merge) => {
+    const bounds = normalizeBounds(merge);
+    return row >= bounds.topLeft.row
+      && row <= bounds.bottomRight.row
+      && col >= bounds.topLeft.col
+      && col <= bounds.bottomRight.col;
+  });
+}
+
+function createPageCellViewModels(
+  sheet: SpreadsheetPrintSheetReadModel,
+  pageRows: readonly PrintAxisItem[],
+  pageColumns: readonly PrintAxisItem[],
+  rowPositions: ReadonlyMap<number, { top: number; height: number }>,
+  columnPositions: ReadonlyMap<number, { left: number; width: number }>,
+  hiddenRows: Record<number, boolean>,
+  scale: number,
+): SpreadsheetPrintPreviewCellViewModel[] {
+  const cells: SpreadsheetPrintPreviewCellViewModel[] = [];
+  const representedCoords = new Set<string>();
+
+  for (const cell of sheet.cells) {
+    if (isCoordInMerge(sheet, cell.row, cell.col)) continue;
+    const column = columnPositions.get(cell.col);
+    const row = rowPositions.get(cell.row);
+    if (!column || !row) continue;
+    cells.push(createCellViewModel(
+      cell,
+      column.left,
+      row.top,
+      column.width,
+      row.height,
+      scale,
+      { structuredStyle: getStructuredCellStyle(sheet, cell) },
+    ));
+    representedCoords.add(`${cell.row},${cell.col}`);
+  }
+
+  for (const row of pageRows) {
+    const rowRect = rowPositions.get(row.index);
+    if (!rowRect) continue;
+    for (const column of pageColumns) {
+      const key = `${row.index},${column.index}`;
+      if (representedCoords.has(key) || isCoordInMerge(sheet, row.index, column.index)) {
+        continue;
+      }
+      const tableStyle = getCanvasTableCellStyle(sheet.tables, {
+        row: row.index,
+        col: column.index,
+      });
+      if (!tableStyle || (tableStyle.backgroundColor === null && !tableStyle.hidden)) {
+        continue;
+      }
+      const columnRect = columnPositions.get(column.index);
+      if (!columnRect) continue;
+      cells.push(createCellViewModel(
+        {
+          row: row.index,
+          col: column.index,
+          text: "",
+          textAlign: "left",
+        },
+        columnRect.left,
+        rowRect.top,
+        columnRect.width,
+        rowRect.height,
+        scale,
+        { structuredStyle: { kind: "table", style: tableStyle } },
+      ));
+      representedCoords.add(key);
+    }
+  }
+
+  cells.push(...createMergedCellViewModels(
+    sheet,
+    pageRows,
+    pageColumns,
+    rowPositions,
+    columnPositions,
+    hiddenRows,
+    scale,
+  ));
+  return cells;
+}
+
+function resolvePrintCellTextClipGeometry(
+  sheet: SpreadsheetPrintSheetReadModel,
+  cells: readonly SpreadsheetPrintPreviewCellViewModel[],
+  pageColumns: readonly PrintAxisItem[],
+  columnPositions: ReadonlyMap<number, { left: number; width: number }>,
+): SpreadsheetPrintPreviewCellViewModel[] {
+  const cellsByCoord = new Map(
+    cells.filter((cell) => !cell.isMerged).map((cell) => [
+      `${cell.row},${cell.col}`,
+      cell,
+    ]),
+  );
+  const pageColumnPosition = new Map(
+    pageColumns.map((column, index) => [column.index, index]),
+  );
+  const isBlocked = (row: number, col: number): boolean => {
+    if (isCoordInMerge(sheet, row, col)) return true;
+    const neighbor = cellsByCoord.get(`${row},${col}`);
+    if (!neighbor) return false;
+    return neighbor.backgroundColor !== "transparent" || neighbor.text !== "";
+  };
+
+  return cells.map((cell) => {
+    if (cell.wrapStyle !== "overflow" || cell.isMerged || cell.text === "") {
+      return cell;
+    }
+    const currentPosition = pageColumnPosition.get(cell.col);
+    if (currentPosition === undefined) return cell;
+    let left = cell.leftMm;
+    let right = cell.leftMm + cell.widthMm;
+
+    if (cell.textAlign !== "right") {
+      for (let index = currentPosition + 1; index < pageColumns.length; index += 1) {
+        const column = pageColumns[index]!;
+        if (isBlocked(cell.row, column.index)) break;
+        const rect = columnPositions.get(column.index);
+        if (rect) right = rect.left + rect.width;
+      }
+    }
+    if (cell.textAlign !== "left") {
+      for (let index = currentPosition - 1; index >= 0; index -= 1) {
+        const column = pageColumns[index]!;
+        if (isBlocked(cell.row, column.index)) break;
+        const rect = columnPositions.get(column.index);
+        if (rect) left = rect.left;
+      }
+    }
+
+    return {
+      ...cell,
+      textClipLeftMm: left,
+      textClipWidthMm: Math.max(cell.widthMm, right - left),
+    };
+  });
 }
 
 function createSheetPages(sheet: SpreadsheetPrintSheetReadModel) {
@@ -498,13 +878,27 @@ function createSheetPages(sheet: SpreadsheetPrintSheetReadModel) {
           top += height;
           return model;
         });
-        const cells = sheet.cells.flatMap((cell) => {
-          const column = columnPositions.get(cell.col);
-          const row = rowPositions.get(cell.row);
-          return column && row
-            ? [createCellViewModel(cell, column.left, row.top, column.width, row.height, scale)]
-            : [];
-        });
+        const cells = resolvePrintCellTextClipGeometry(
+          sheet,
+          createPageCellViewModels(
+            sheet,
+            pageRows,
+            pageColumns,
+            rowPositions,
+            columnPositions,
+            hiddenRows,
+            scale,
+          ),
+          pageColumns,
+          columnPositions,
+        );
+        const borders = createBorderViewModels(
+          sheet,
+          rowPositions,
+          columnPositions,
+          hiddenRows,
+          scale,
+        );
 
         pages.push({
           key: `${sheet.sheetId}:${regionIndex}:${rowPageIndex}:${columnPageIndex}`,
@@ -522,6 +916,7 @@ function createSheetPages(sheet: SpreadsheetPrintSheetReadModel) {
           manualRowBreakBefore: rowPage.manualBreakBefore,
           manualColumnBreakBefore: columnPage.manualBreakBefore,
           headerFooterFields,
+          borders,
           columns: columnViewModels,
           rows: rowViewModels,
           cells,

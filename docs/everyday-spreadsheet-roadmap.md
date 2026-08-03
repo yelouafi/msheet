@@ -313,7 +313,18 @@ Status: In Progress
 - [x] The baseline Slice 1B page-semantics workflow is complete. Frozen-pane
   defaults plus page-order and center-on-page options remain optional follow-up
   conveniences after v1 usage.
-- [ ] Slice 1C remains for complete formatted content and floating objects.
+- [x] The first Slice 1C formatted-grid increment prints merged ranges across
+  page fragments, explicit workbook border edges, and resolved conditional
+  cell-format styles from renderer-owned geometry, with session, renderer, DOM,
+  and real-browser coverage.
+- [x] The second Slice 1C increment prints table header, banding, emphasized
+  column, and total-row presentation; materializes generated PivotTable cells
+  with their semantic palette; and defines renderer-owned text behavior:
+  overflow crosses only blank transparent cells on the same page, clip stays in
+  the source cell, and wrap stays within the source cell and row height.
+- [ ] Slice 1C remains for rich conditional-format decorations such as data
+  bars and icon sets, floating sheet objects, and visible warnings for
+  unsupported printable content.
 
 Ship a useful print workflow before adding advanced desktop page-layout depth.
 

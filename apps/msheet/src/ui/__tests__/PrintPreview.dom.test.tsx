@@ -185,4 +185,109 @@ describe("print preview", () => {
     expect(within(container).queryByTestId("print-header-left")).toBeNull();
     expect(within(container).queryByTestId("print-footer-center")).toBeNull();
   });
+
+  it("renders merged cells, explicit borders, and resolved conditional formatting", () => {
+    const { session } = getSpreadsheetRuntime();
+    act(() => {
+      session.selection.setRange({ row: 0, col: 0 }, { row: 0, col: 1 });
+      session.toolbar.mergeSelection();
+      session.toolbar.applyBorderPreset("outer");
+      session.selection.setRange({ row: 1, col: 1 }, { row: 1, col: 1 });
+      session.conditionalFormats.addGreaterThanRule(150, {
+        bgColor: "#fef3c7",
+        textColor: "#92400e",
+        bold: true,
+      });
+    });
+
+    const { container } = render(<PrintPreview onClose={() => {}} />);
+    const preview = within(container);
+    const mergedCell = preview.getByText("Revenue");
+    const conditionallyFormattedCell = preview.getByText("200");
+    const mergedCellModel = mergedCell.closest('[data-testid="print-cell"]');
+    const conditionallyFormattedCellModel = conditionallyFormattedCell.closest(
+      '[data-testid="print-cell"]',
+    );
+    const conditionallyFormattedText = within(
+      conditionallyFormattedCellModel as HTMLElement,
+    ).getByTestId("print-cell-text");
+
+    expect(mergedCellModel?.getAttribute("data-merged")).toBe("true");
+    expect(preview.getAllByTestId("print-border").length).toBeGreaterThan(0);
+    expect(conditionallyFormattedCellModel?.getAttribute("style")).toContain(
+      "background-color: rgb(254, 243, 199)",
+    );
+    expect(conditionallyFormattedText.getAttribute("style")).toContain(
+      "color: rgb(146, 64, 14)",
+    );
+    expect(conditionallyFormattedText.getAttribute("style")).toContain("font-weight: bold");
+  });
+
+  it("renders table presentation and explicit overflow, clip, and wrap lanes", () => {
+    const { engine, session } = getSpreadsheetRuntime();
+    const sheetId = session.getState().activeSheetId;
+    act(() => {
+      engine.setCellInput(sheetId, 0, 1, "Amount");
+      session.selection.setRange({ row: 0, col: 0 }, { row: 1, col: 1 });
+      session.tables.createFromSelection({ name: "PrintTable" });
+      engine.setCellInput(sheetId, 3, 0, "A long value that overflows");
+      engine.setCellInput(sheetId, 3, 3, "Blocker");
+      engine.setCellInput(sheetId, 4, 0, "A long clipped value");
+      engine.setCellInput(sheetId, 5, 0, "A long wrapped value");
+      session.selection.setRange({ row: 4, col: 0 }, { row: 4, col: 0 });
+      session.toolbar.formatSelectedCells({ wrapStyle: "clip" });
+      session.selection.setRange({ row: 5, col: 0 }, { row: 5, col: 0 });
+      session.toolbar.formatSelectedCells({ wrapStyle: "wrap" });
+    });
+
+    const { container } = render(<PrintPreview onClose={() => {}} />);
+    const preview = within(container);
+    const tableHeader = preview.getByText("Revenue").closest('[data-testid="print-cell"]');
+    const overflowCell = preview.getByText("A long value that overflows")
+      .closest('[data-testid="print-cell"]')!;
+    const overflowClip = within(overflowCell as HTMLElement).getByTestId("print-cell-text-clip");
+    const clippedCell = preview.getByText("A long clipped value")
+      .closest('[data-testid="print-cell"]')!;
+    const wrappedCell = preview.getByText("A long wrapped value")
+      .closest('[data-testid="print-cell"]')!;
+
+    expect(tableHeader?.getAttribute("data-structured-style")).toBe("table");
+    expect(tableHeader?.getAttribute("style")).toContain("background-color: rgb(31, 95, 122)");
+    expect(Number.parseFloat(overflowClip.style.width)).toBeGreaterThan(
+      Number.parseFloat((overflowCell as HTMLElement).style.width),
+    );
+    expect(clippedCell.getAttribute("data-wrap-style")).toBe("clip");
+    expect(wrappedCell.getAttribute("data-wrap-style")).toBe("wrap");
+  });
+
+  it("prints generated PivotTable cells with their semantic palette", () => {
+    const { engine, session } = getSpreadsheetRuntime();
+    const sheetId = session.getState().activeSheetId;
+    const sourceRows = [
+      ["Region", "Units", "Sales"],
+      ["East", "2", "20"],
+      ["West", "3", "30"],
+    ];
+    act(() => {
+      sourceRows.forEach((row, rowIndex) => {
+        row.forEach((value, colIndex) => {
+          engine.setCellInput(sheetId, rowIndex, colIndex, value);
+        });
+      });
+      session.selection.setRange({ row: 0, col: 0 }, { row: 2, col: 2 });
+      const created = session.pivotTables.dispatchCreateCommand({
+        kind: "createPivotTableFromSelection",
+        destination: { kind: "newSheet" },
+      });
+      if (!created.ok) throw new Error("Expected PivotTable creation to succeed");
+    });
+
+    const { container } = render(<PrintPreview onClose={() => {}} />);
+    const pivotHeader = within(container).getByText("Sum of Units")
+      .closest('[data-testid="print-cell"]');
+
+    expect(within(container).getByText("East")).toBeTruthy();
+    expect(pivotHeader?.getAttribute("data-structured-style")).toBe("pivot-table");
+    expect(pivotHeader?.getAttribute("style")).toContain("background-color: rgb(217, 234, 211)");
+  });
 });

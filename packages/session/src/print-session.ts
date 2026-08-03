@@ -1,9 +1,19 @@
-import { normalizeBounds, type RectBounds } from "@msheet/core/bounds";
+import {
+  normalizeBounds,
+  unionBounds,
+  type RectBounds,
+} from "@msheet/core/bounds";
+import { cloneBorderEdges } from "@msheet/core/borders";
 import { colToLetter, parseKey } from "@msheet/core/cell-address";
+import { cloneSpreadsheetTables } from "@msheet/core/tables";
 import type {
+  BorderEdge,
+  CellData,
   CellFormat,
+  MergeRegion,
   SelectionRange,
   SelectionState,
+  SpreadsheetTable,
   WorksheetHeaderFooter,
   WorksheetHeaderFooterField,
   WorksheetHeaderFooterSections,
@@ -16,6 +26,11 @@ import {
   getCellDisplayTextAlign,
 } from "./cell-display";
 import { formatCellRange } from "./conditional-format-ranges";
+import type { CellReadContext } from "./grid-read-session";
+import {
+  createPivotTableCellStyleReadModel,
+  type SpreadsheetPivotTableCellStyleReadModel,
+} from "./pivot-table-grid-read-model";
 
 export type SpreadsheetPrintScope = "selection" | "active-sheet" | "workbook";
 
@@ -30,6 +45,12 @@ export interface SpreadsheetPrintCellReadModel {
   text: string;
   textAlign: "left" | "center" | "right";
   format?: CellFormat;
+  pivotTableStyle?: SpreadsheetPivotTableCellStyleReadModel;
+}
+
+export interface SpreadsheetPrintMergeReadModel {
+  start: { row: number; col: number };
+  end: { row: number; col: number };
 }
 
 export interface SpreadsheetPrintSheetReadModel {
@@ -42,6 +63,11 @@ export interface SpreadsheetPrintSheetReadModel {
   hiddenColumns: Record<number, boolean>;
   hiddenRows: Record<number, boolean>;
   filteredRows: Record<number, boolean>;
+  rowLimit: number;
+  columnLimit: number;
+  borderEdges: Record<string, BorderEdge>;
+  merges: Record<string, SpreadsheetPrintMergeReadModel>;
+  tables: SpreadsheetTable[];
   cells: SpreadsheetPrintCellReadModel[];
 }
 
@@ -246,6 +272,13 @@ export interface PrintSessionContext {
   readonly engine: SpreadsheetEngine;
   getState(): PrintSessionState;
   setState(partial: Partial<PrintSessionState>): void;
+  createCellReadContext(): CellReadContext;
+  getEffectiveCellData(
+    sheetId: string,
+    row: number,
+    col: number,
+    context: CellReadContext,
+  ): CellData | undefined;
   withDocumentHistoryResult<T>(
     action: () => T,
     shouldRecord?: (result: T) => boolean,
@@ -271,6 +304,50 @@ function coordInPrintRegionOrTitles(
   return rowIncluded && columnIncluded;
 }
 
+function mergeIntersectsPrintRegionOrTitles(
+  merge: MergeRegion,
+  bounds: RectBounds,
+  settings: WorksheetPrintSettings,
+): boolean {
+  const normalized = normalizeBounds(merge);
+  const rowsIntersectRegion = normalized.topLeft.row <= bounds.bottomRight.row
+    && normalized.bottomRight.row >= bounds.topLeft.row;
+  const columnsIntersectRegion = normalized.topLeft.col <= bounds.bottomRight.col
+    && normalized.bottomRight.col >= bounds.topLeft.col;
+  const rowsIntersectTitles = settings.repeatRows !== undefined
+    && normalized.topLeft.row <= settings.repeatRows.end
+    && normalized.bottomRight.row >= settings.repeatRows.start;
+  const columnsIntersectTitles = settings.repeatColumns !== undefined
+    && normalized.topLeft.col <= settings.repeatColumns.end
+    && normalized.bottomRight.col >= settings.repeatColumns.start;
+  return (rowsIntersectRegion || rowsIntersectTitles)
+    && (columnsIntersectRegion || columnsIntersectTitles);
+}
+
+function mergeHasVisibleAxes(
+  merge: MergeRegion,
+  hiddenRows: Record<number, boolean> | undefined,
+  filteredRows: Record<number, boolean> | undefined,
+  hiddenColumns: Record<number, boolean> | undefined,
+): boolean {
+  const bounds = normalizeBounds(merge);
+  let hasVisibleRow = false;
+  let hasVisibleColumn = false;
+  for (let row = bounds.topLeft.row; row <= bounds.bottomRight.row; row += 1) {
+    if (!hiddenRows?.[row] && !filteredRows?.[row]) {
+      hasVisibleRow = true;
+      break;
+    }
+  }
+  for (let col = bounds.topLeft.col; col <= bounds.bottomRight.col; col += 1) {
+    if (!hiddenColumns?.[col]) {
+      hasVisibleColumn = true;
+      break;
+    }
+  }
+  return hasVisibleRow && hasVisibleColumn;
+}
+
 function getSheetRegions(
   context: PrintSessionContext,
   sheetId: string,
@@ -283,8 +360,22 @@ function getSheetRegions(
   if (settings.printArea && settings.printArea.length > 0) {
     return settings.printArea.map((range) => normalizeBounds(range));
   }
+  const candidates: RectBounds[] = [];
   const usedRange = context.engine.getUsedRange(sheetId);
-  return [usedRange ?? {
+  if (usedRange) candidates.push(usedRange);
+  for (const table of Object.values(context.engine.getState().tables)) {
+    if (table.sheetId === sheetId) candidates.push(normalizeBounds(table.range));
+  }
+  for (const pivotTable of Object.values(context.engine.getPivotTables())) {
+    if (pivotTable.sheetId !== sheetId) continue;
+    const resultRegion = context.engine.getPivotTableResultState(pivotTable.id)?.region;
+    if (resultRegion) candidates.push(normalizeBounds(resultRegion.range));
+  }
+  const automaticBounds = candidates.reduce<RectBounds | null>(
+    (bounds, candidate) => bounds ? unionBounds(bounds, candidate) : candidate,
+    null,
+  );
+  return [automaticBounds ?? {
     topLeft: { row: 0, col: 0 },
     bottomRight: { row: 0, col: 0 },
   }];
@@ -521,26 +612,108 @@ export class PrintSessionFacet implements SpreadsheetPrintSessionApi {
       if (!sheet || !settings) return [];
       const regions = getSheetRegions(this.context, sheetId, state.printScope, settings);
       const cells: SpreadsheetPrintCellReadModel[] = [];
+      const includedCellKeys = new Set<string>();
+      const cellReadContext = this.context.createCellReadContext();
       for (const [key, cell] of Object.entries(sheet.cells)) {
         const { row, col } = parseKey(key);
-        if (!regions.some((bounds) => coordInPrintRegionOrTitles(
+        const merge = sheet.merges[key];
+        const includedDirectly = regions.some((bounds) => coordInPrintRegionOrTitles(
           row,
           col,
           bounds,
           settings,
-        ))) continue;
-        if (sheet.hiddenColumns?.[col] || sheet.hiddenRows?.[row] || sheet.filteredRows?.[row]) {
+        ));
+        const includedAsMergeAnchor = merge !== undefined
+          && regions.some((bounds) => mergeIntersectsPrintRegionOrTitles(
+            merge,
+            bounds,
+            settings,
+          ));
+        if (!includedDirectly && !includedAsMergeAnchor) continue;
+        if (merge) {
+          if (!mergeHasVisibleAxes(
+            merge,
+            sheet.hiddenRows,
+            sheet.filteredRows,
+            sheet.hiddenColumns,
+          )) continue;
+        } else if (
+          sheet.hiddenColumns?.[col]
+          || sheet.hiddenRows?.[row]
+          || sheet.filteredRows?.[row]
+        ) {
           continue;
         }
-        const text = resolveDisplay(cell).text;
+        const effectiveCell = this.context.getEffectiveCellData(
+          sheetId,
+          row,
+          col,
+          cellReadContext,
+        ) ?? cell;
+        const text = resolveDisplay(effectiveCell).text;
+        const pivotTableStyle = createPivotTableCellStyleReadModel(
+          this.context.engine,
+          sheetId,
+          row,
+          col,
+        );
         cells.push({
           row,
           col,
           text,
-          textAlign: getCellDisplayTextAlign(cell),
-          ...(cell.format ? { format: { ...cell.format } } : {}),
+          textAlign: getCellDisplayTextAlign(effectiveCell),
+          ...(effectiveCell.format ? { format: { ...effectiveCell.format } } : {}),
+          ...(pivotTableStyle ? { pivotTableStyle } : {}),
         });
+        includedCellKeys.add(key);
       }
+      for (const pivotTable of Object.values(document.pivotTables)) {
+        if (pivotTable.sheetId !== sheetId) continue;
+        const resultWindow = this.context.engine.getPivotTableResultWindow(pivotTable.id);
+        if (!resultWindow?.region || !resultWindow.layoutWindow) continue;
+        for (const generatedCell of resultWindow.layoutWindow.cells) {
+          const row = resultWindow.region.anchor.row + generatedCell.offset.row;
+          const col = resultWindow.region.anchor.col + generatedCell.offset.col;
+          const key = `${row},${col}`;
+          if (includedCellKeys.has(key)) continue;
+          if (!regions.some((bounds) => coordInPrintRegionOrTitles(
+            row,
+            col,
+            bounds,
+            settings,
+          ))) continue;
+          if (
+            sheet.hiddenColumns?.[col]
+            || sheet.hiddenRows?.[row]
+            || sheet.filteredRows?.[row]
+          ) continue;
+          const effectiveCell = this.context.getEffectiveCellData(
+            sheetId,
+            row,
+            col,
+            cellReadContext,
+          );
+          if (!effectiveCell) continue;
+          const pivotTableStyle = createPivotTableCellStyleReadModel(
+            this.context.engine,
+            sheetId,
+            row,
+            col,
+          );
+          cells.push({
+            row,
+            col,
+            text: resolveDisplay(effectiveCell).text,
+            textAlign: getCellDisplayTextAlign(effectiveCell),
+            ...(effectiveCell.format ? { format: { ...effectiveCell.format } } : {}),
+            ...(pivotTableStyle ? { pivotTableStyle } : {}),
+          });
+          includedCellKeys.add(key);
+        }
+      }
+      const tables = Object.values(cloneSpreadsheetTables(Object.fromEntries(
+        Object.entries(document.tables).filter(([, table]) => table.sheetId === sheetId),
+      )));
       return [{
         sheetId,
         sheetName: sheet.name,
@@ -551,6 +724,14 @@ export class PrintSessionFacet implements SpreadsheetPrintSessionApi {
         hiddenColumns: { ...(sheet.hiddenColumns ?? {}) },
         hiddenRows: { ...(sheet.hiddenRows ?? {}) },
         filteredRows: { ...(sheet.filteredRows ?? {}) },
+        rowLimit: document.config.rows,
+        columnLimit: document.config.cols,
+        borderEdges: cloneBorderEdges(sheet.borderEdges),
+        merges: Object.fromEntries(Object.entries(sheet.merges).map(([key, merge]) => [
+          key,
+          { start: { ...merge.start }, end: { ...merge.end } },
+        ])),
+        tables,
         cells,
       }];
     });

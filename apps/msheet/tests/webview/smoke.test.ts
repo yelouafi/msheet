@@ -681,10 +681,23 @@ test("previews prepared spreadsheet pages and invokes browser printing", async (
     await navigateEnglishSpreadsheet(view);
     await waitForGridLayoutReady(view);
     await setCellInputFromStore(view, 0, 0, "Quarter");
+    await setCellInputFromStore(view, 0, 1, "Summary");
     await setCellInputFromStore(view, 1, 0, "Q1");
     await setCellInputFromStore(view, 1, 1, "1250");
     await setCellInputFromStore(view, 10, 10, "Outside print area");
-    await setSelection(view, 0, 0, 1, 1);
+    await view.evaluate(`(async () => {
+      const commands = await import('/src/test-utils/spreadsheet-test-commands.ts');
+      commands.setSelection({ row: 0, col: 1 }, { row: 0, col: 2 });
+      commands.dispatchToolbarMergeCommand({ kind: 'mergeSelection', mode: 'all' });
+      commands.dispatchToolbarBorderCommand({ kind: 'applyBorderPreset', preset: 'outer' });
+      commands.setSelection({ row: 1, col: 1 }, { row: 1, col: 1 });
+      commands.addGreaterThanConditionalFormatRule(1000, {
+        bgColor: '#fef3c7',
+        textColor: '#92400e',
+        bold: true,
+      });
+    })()`);
+    await setSelection(view, 0, 0, 1, 2);
     await clickButtonByText(view, "File");
     await view.click('[data-command-id="set-print-area-from-selection"]');
     await setSelection(view, 0, 0, 0, 0);
@@ -734,7 +747,7 @@ test("previews prepared spreadsheet pages and invokes browser printing", async (
     await waitForExpression(
       view,
       `document.querySelector('[data-testid="print-area-reference"]')?.textContent?.trim() ?? ''`,
-      "A1:B2",
+      "A1:C2",
     );
     await waitForExpression(
       view,
@@ -760,6 +773,30 @@ test("previews prepared spreadsheet pages and invokes browser printing", async (
       view,
       `String(Array.from(document.querySelectorAll('[data-testid="print-preview-page"]')).filter((page) => page.textContent?.includes('Quarter')).length)`,
       "4",
+    );
+    await waitForExpression(
+      view,
+      `String(document.querySelectorAll('[data-merged="true"]').length)`,
+      "2",
+    );
+    await waitForExpression(
+      view,
+      `document.querySelector('[data-merged="true"]')?.textContent?.trim() ?? ''`,
+      "Summary",
+    );
+    await waitForExpression(
+      view,
+      `String(document.querySelectorAll('[data-testid="print-border"]').length > 0)`,
+      "true",
+    );
+    await waitForExpression(
+      view,
+      `(() => {
+        const cell = Array.from(document.querySelectorAll('[data-testid="print-preview-page"] div'))
+          .find((entry) => entry.textContent?.trim() === '1250');
+        return cell instanceof HTMLElement ? getComputedStyle(cell).backgroundColor : '';
+      })()`,
+      "rgb(254, 243, 199)",
     );
     await view.evaluate(`document.querySelector('[data-testid="header-left-field-kind"]')
       ?.scrollIntoView({ block: 'center' })`);
@@ -829,6 +866,161 @@ test("previews prepared spreadsheet pages and invokes browser printing", async (
     );
   }
 }, 30_000);
+
+test("prints table styles and explicit overflow, clip, and wrap text lanes", async () => {
+  await ensureWebviewTmpDir();
+
+  await using view = new Bun.WebView({
+    width: 1440,
+    height: 900,
+    dataStore: "ephemeral",
+  });
+
+  try {
+    await navigateEnglishSpreadsheet(view);
+    await waitForGridLayoutReady(view);
+    await view.evaluate(`(async () => {
+      const commands = await import('/src/test-utils/spreadsheet-test-commands.ts');
+      const runtime = await import('/src/store/spreadsheet-runtime.ts');
+      const { engine, session } = runtime.getSpreadsheetRuntime();
+      const sheetId = session.getState().activeSheetId;
+      [
+        ['Region', 'Amount'],
+        ['North', '1250'],
+      ].forEach((row, rowIndex) => row.forEach((value, colIndex) => {
+        commands.setCellInput(rowIndex, colIndex, value);
+      }));
+      commands.setSelection({ row: 0, col: 0 }, { row: 1, col: 1 });
+      if (!session.tables.createFromSelection({ name: 'PrintTable' })) {
+        throw new Error('Expected print table creation to succeed');
+      }
+      engine.setCellInput(sheetId, 3, 0, 'A long value that overflows');
+      engine.setCellInput(sheetId, 3, 3, 'Blocker');
+      engine.setCellInput(sheetId, 4, 0, 'A long clipped value');
+      engine.setCellInput(sheetId, 5, 0, 'A long wrapped value');
+      session.selection.setRange({ row: 4, col: 0 }, { row: 4, col: 0 });
+      session.toolbar.formatSelectedCells({ wrapStyle: 'clip' });
+      session.selection.setRange({ row: 5, col: 0 }, { row: 5, col: 0 });
+      session.toolbar.formatSelectedCells({ wrapStyle: 'wrap' });
+      document.dispatchEvent(new KeyboardEvent('keydown', {
+        key: 'p', ctrlKey: true, bubbles: true, cancelable: true,
+      }));
+    })()`);
+    await waitForExpression(
+      view,
+      `String(!!document.querySelector('[data-testid="print-preview"]'))`,
+      "true",
+    );
+    await waitForExpression(
+      view,
+      `(() => {
+        const cell = Array.from(document.querySelectorAll('[data-testid="print-cell"]'))
+          .find((entry) => entry.textContent?.trim() === 'Region');
+        return cell instanceof HTMLElement
+          ? cell.getAttribute('data-structured-style') + ':' + getComputedStyle(cell).backgroundColor
+          : '';
+      })()`,
+      "table:rgb(31, 95, 122)",
+    );
+    await waitForExpression(
+      view,
+      `(() => {
+        const cell = Array.from(document.querySelectorAll('[data-testid="print-cell"]'))
+          .find((entry) => entry.textContent?.trim() === 'A long value that overflows');
+        const clip = cell?.querySelector('[data-testid="print-cell-text-clip"]');
+        return String(cell instanceof HTMLElement && clip instanceof HTMLElement
+          && Number.parseFloat(clip.style.width) > Number.parseFloat(cell.style.width));
+      })()`,
+      "true",
+    );
+    await waitForExpression(
+      view,
+      `Array.from(document.querySelectorAll('[data-testid="print-cell"]'))
+        .filter((entry) => entry.textContent?.trim() === 'A long clipped value')[0]
+        ?.getAttribute('data-wrap-style') ?? ''`,
+      "clip",
+    );
+    await waitForExpression(
+      view,
+      `Array.from(document.querySelectorAll('[data-testid="print-cell"]'))
+        .filter((entry) => entry.textContent?.trim() === 'A long wrapped value')[0]
+        ?.getAttribute('data-wrap-style') ?? ''`,
+      "wrap",
+    );
+  } catch (error) {
+    const screenshotPath = await captureFailure(view, "webview-print-table-text-layout-failure");
+    throw new Error(
+      `Table print WebView test failed. Screenshot: ${screenshotPath}\n${error instanceof Error ? error.message : String(error)}`,
+    );
+  }
+}, 20_000);
+
+test("prints generated PivotTable results with their semantic palette", async () => {
+  await ensureWebviewTmpDir();
+
+  await using view = new Bun.WebView({
+    width: 1440,
+    height: 900,
+    dataStore: "ephemeral",
+  });
+
+  try {
+    await navigateEnglishSpreadsheet(view);
+    await waitForGridLayoutReady(view);
+    await view.evaluate(`(async () => {
+      const commands = await import('/src/test-utils/spreadsheet-test-commands.ts');
+      const runtime = await import('/src/store/spreadsheet-runtime.ts');
+      const { session } = runtime.getSpreadsheetRuntime();
+      [
+        ['Region', 'Units', 'Sales'],
+        ['East', '2', '20'],
+        ['West', '3', '30'],
+      ].forEach((row, rowIndex) => row.forEach((value, colIndex) => {
+        commands.setCellInput(rowIndex, colIndex, value);
+      }));
+      commands.setSelection({ row: 0, col: 0 }, { row: 2, col: 2 });
+      const created = session.pivotTables.dispatchCreateCommand({
+        kind: 'createPivotTableFromSelection',
+        destination: { kind: 'newSheet' },
+      });
+      if (!created.ok) throw new Error('Expected PivotTable creation to succeed');
+      document.dispatchEvent(new KeyboardEvent('keydown', {
+        key: 'p', ctrlKey: true, bubbles: true, cancelable: true,
+      }));
+    })()`);
+    await waitForExpression(
+      view,
+      `String(!!document.querySelector('[data-testid="print-preview"]'))`,
+      "true",
+    );
+    await waitForExpression(
+      view,
+      `String(document.querySelectorAll('[data-structured-style="pivot-table"]').length > 0)`,
+      "true",
+    );
+    await waitForExpression(
+      view,
+      `(() => {
+        const cell = Array.from(document.querySelectorAll('[data-testid="print-cell"]'))
+          .find((entry) => entry.textContent?.trim() === 'Sum of Units');
+        return cell instanceof HTMLElement
+          ? getComputedStyle(cell).backgroundColor
+          : '';
+      })()`,
+      "rgb(217, 234, 211)",
+    );
+    await waitForExpression(
+      view,
+      `String(document.querySelector('[data-testid="print-preview"]')?.textContent?.includes('East') ?? false)`,
+      "true",
+    );
+  } catch (error) {
+    const screenshotPath = await captureFailure(view, "webview-print-pivot-table-failure");
+    throw new Error(
+      `PivotTable print WebView test failed. Screenshot: ${screenshotPath}\n${error instanceof Error ? error.message : String(error)}`,
+    );
+  }
+}, 20_000);
 
 test("downloads, edits, and safely reopens portable native workbooks", async () => {
   await ensureWebviewTmpDir();

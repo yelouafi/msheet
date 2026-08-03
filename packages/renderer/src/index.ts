@@ -26,6 +26,7 @@ export {
   createSpreadsheetPrintPreviewViewModel,
 } from "./print-preview-view-model";
 export type {
+  SpreadsheetPrintPreviewBorderViewModel,
   SpreadsheetPrintPreviewCellViewModel,
   SpreadsheetPrintPreviewColumnViewModel,
   SpreadsheetPrintPreviewContext,

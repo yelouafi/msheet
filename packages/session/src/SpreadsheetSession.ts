@@ -401,6 +401,13 @@ export class SpreadsheetSession {
     });
     const printing = new PrintSessionFacet({
       engine: this.engine,
+      createCellReadContext: () => grid.createCellReadContext(),
+      getEffectiveCellData: (sheetId, row, col, context) =>
+        grid.getEffectiveCellData(row, col, {
+          sheetId,
+          resolveMergeAnchor: false,
+          context,
+        }),
       getState: () => this.state,
       setState: (partial) => this.set(partial),
       withDocumentHistoryResult: (action, shouldRecord) =>

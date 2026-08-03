@@ -218,6 +218,7 @@ export type {
   SpreadsheetPrintHeaderFooterFieldReadModel,
   SpreadsheetPrintHeaderFooterLocation,
   SpreadsheetPrintHeaderFooterReadModel,
+  SpreadsheetPrintMergeReadModel,
   SpreadsheetPrintRepeatTitleAxisReadModel,
   SpreadsheetPrintRepeatTitlesReadModel,
   SpreadsheetPrintReadModel,

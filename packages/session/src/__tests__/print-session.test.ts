@@ -252,4 +252,102 @@ describe("print session", () => {
       expect.objectContaining({ row: 0, col: 0, text: "Heading" }),
     ]);
   });
+
+  it("exposes merges, border edges, and resolved conditional cell formats", () => {
+    session.selection.setRange({ row: 3, col: 2 }, { row: 3, col: 2 });
+    expect(session.conditionalFormats.addGreaterThanRule(20, {
+      bgColor: "#fef3c7",
+      textColor: "#92400e",
+      bold: true,
+    })).toBe(true);
+
+    session.selection.setRange({ row: 0, col: 0 }, { row: 1, col: 1 });
+    expect(session.toolbar.mergeSelection()).toBe(true);
+    session.toolbar.applyBorderPreset("outer");
+
+    const sheet = session.printing.getReadModel().sheets[0]!;
+    expect(sheet.merges).toEqual({
+      "0,0": {
+        start: { row: 0, col: 0 },
+        end: { row: 1, col: 1 },
+      },
+    });
+    expect(Object.keys(sheet.borderEdges).length).toBeGreaterThan(0);
+    expect(sheet.cells).toContainEqual(expect.objectContaining({
+      row: 3,
+      col: 2,
+      text: "25",
+      format: expect.objectContaining({
+        bgColor: "#fef3c7",
+        textColor: "#92400e",
+        bold: true,
+      }),
+    }));
+  });
+
+  it("includes durable table definitions in the automatic printable range", () => {
+    engine.setCellInput(sheetId, 0, 1, "Amount");
+    engine.setCellInput(sheetId, 5, 0, "Tail");
+    session.selection.setRange({ row: 0, col: 0 }, { row: 5, col: 1 });
+    const table = session.tables.createFromSelection({ name: "PrintTable" });
+    expect(table).not.toBeNull();
+
+    const sheet = session.printing.getReadModel().sheets[0]!;
+    expect(sheet.regions).toEqual([{
+      topLeft: { row: 0, col: 0 },
+      bottomRight: { row: 5, col: 2 },
+    }]);
+    expect(sheet.tables).toEqual([
+      expect.objectContaining({
+        id: table!.id,
+        name: "PrintTable",
+        range: {
+          start: { row: 0, col: 0 },
+          end: { row: 5, col: 1 },
+        },
+      }),
+    ]);
+  });
+
+  it("materializes generated PivotTable cells and semantic styles for printing", () => {
+    const sourceRows = [
+      ["Region", "Units", "Sales"],
+      ["East", "2", "20"],
+      ["West", "3", "30"],
+    ];
+    sourceRows.forEach((row, rowIndex) => {
+      row.forEach((value, colIndex) => {
+        engine.setCellInput(sheetId, rowIndex, colIndex, value);
+      });
+    });
+    session.selection.setRange({ row: 0, col: 0 }, { row: 2, col: 2 });
+    const created = session.pivotTables.dispatchCreateCommand({
+      kind: "createPivotTableFromSelection",
+      destination: { kind: "newSheet" },
+    });
+    if (!created.ok) throw new Error("Expected PivotTable creation to succeed");
+
+    const resultRegion = engine.getPivotTableResultState(created.pivotTable.id)!.region!;
+    const sheet = session.printing.getReadModel().sheets[0]!;
+    expect(sheet.sheetId).toBe(created.pivotTable.sheetId);
+    expect(sheet.regions).toEqual([{
+      topLeft: { ...resultRegion.range.start },
+      bottomRight: { ...resultRegion.range.end },
+    }]);
+    expect(sheet.cells).toContainEqual(expect.objectContaining({
+      row: 0,
+      col: 1,
+      text: "Sum of Units",
+      pivotTableStyle: expect.objectContaining({
+        role: "measureHeader",
+        styleId: "lightGreen",
+      }),
+    }));
+    expect(sheet.cells).toContainEqual(expect.objectContaining({
+      row: 1,
+      col: 0,
+      text: "East",
+      pivotTableStyle: expect.objectContaining({ role: "rowMember" }),
+    }));
+  });
 });

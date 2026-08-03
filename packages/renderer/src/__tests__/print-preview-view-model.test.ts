@@ -93,6 +93,11 @@ function createReadModel(
       hiddenColumns: {},
       hiddenRows: {},
       filteredRows: {},
+      rowLimit: 100,
+      columnLimit: 26,
+      borderEdges: {},
+      merges: {},
+      tables: [],
       cells: [
         { row: 0, col: 0, text: "Revenue", textAlign: "left", format: { bold: true, bgColor: "#d1fae5" } },
         { row: 1, col: 1, text: "100", textAlign: "right" },
@@ -227,6 +232,220 @@ describe("print preview view model", () => {
         columnBreak: true,
       },
     ]);
+  });
+
+  it("fragments merged cells across manual page breaks without repeating anchor text", () => {
+    const readModel = createReadModel({
+      ...baseSettings,
+      scaling: { kind: "fit-page" },
+      manualRowBreaks: [4],
+      manualColumnBreaks: [2],
+    });
+    readModel.sheets[0]!.merges = {
+      "0,0": {
+        start: { row: 0, col: 0 },
+        end: { row: 4, col: 2 },
+      },
+    };
+    readModel.sheets[0]!.cells = [readModel.sheets[0]!.cells[0]!];
+
+    const model = createSpreadsheetPrintPreviewViewModel(readModel);
+
+    expect(model.pageCount).toBe(4);
+    expect(model.pages.map((page) => page.cells.filter((cell) => cell.isMerged).map((cell) => ({
+      text: cell.text,
+      clipped: cell.mergeClipped,
+    })))).toEqual([
+      [{ text: "Revenue", clipped: true }],
+      [{ text: "", clipped: true }],
+      [{ text: "", clipped: true }],
+      [{ text: "", clipped: true }],
+    ]);
+    expect(model.pages[0]!.cells[0]).toMatchObject({
+      backgroundColor: "#d1fae5",
+      isMerged: true,
+    });
+  });
+
+  it("projects explicit workbook border edges into page geometry", () => {
+    const readModel = createReadModel(baseSettings);
+    readModel.sheets[0]!.borderEdges = {
+      "h:0:0": {
+        end: {
+          style: { color: "#dc2626", width: 2, lineStyle: "dashed" },
+          order: 1,
+        },
+      },
+      "v:1:0": {
+        start: {
+          style: { color: "#2563eb", width: 2, lineStyle: "double" },
+          order: 2,
+        },
+      },
+    };
+
+    const page = createSpreadsheetPrintPreviewViewModel(readModel).pages[0]!;
+
+    expect(page.borders).toContainEqual(expect.objectContaining({
+      key: "h:0:0",
+      axis: "horizontal",
+      color: "#dc2626",
+      lineStyle: "dashed",
+      thicknessPx: 2,
+    }));
+    expect(page.borders).toContainEqual(expect.objectContaining({
+      key: "v:1:0",
+      axis: "vertical",
+      color: "#2563eb",
+      lineStyle: "double",
+      thicknessPx: 3,
+    }));
+  });
+
+  it("applies table styling to stored and blank table cells", () => {
+    const readModel = createReadModel({
+      ...baseSettings,
+      scaling: { kind: "fit-page" },
+    });
+    readModel.sheets[0]!.tables = [{
+      id: "table-1",
+      name: "SalesTable",
+      sheetId: "sheet-1",
+      range: {
+        start: { row: 0, col: 0 },
+        end: { row: 3, col: 2 },
+      },
+      hasHeaders: true,
+      columns: [
+        { id: "column-1", name: "Product", index: 0 },
+        { id: "column-2", name: "Qty", index: 1 },
+        { id: "column-3", name: "Price", index: 2 },
+      ],
+      style: {
+        showHeaderRow: true,
+        showFilterButtons: true,
+        bandedRows: true,
+        bandedColumns: false,
+        firstColumn: false,
+        lastColumn: false,
+      },
+    }];
+
+    const page = createSpreadsheetPrintPreviewViewModel(readModel).pages[0]!;
+
+    const tableHeader = page.cells.find((cell) => cell.row === 0 && cell.col === 0)!;
+    expect(tableHeader).toEqual(expect.objectContaining({
+      row: 0,
+      col: 0,
+      text: "Revenue",
+      backgroundColor: "#d1fae5",
+      textColor: "#fff",
+      fontWeight: "bold",
+      structuredStyleKind: "table",
+    }));
+    expect(tableHeader.textClipWidthMm).toBeCloseTo(tableHeader.widthMm);
+    expect(page.cells).toContainEqual(expect.objectContaining({
+      row: 0,
+      col: 2,
+      text: "",
+      backgroundColor: "#1f5f7a",
+      structuredStyleKind: "table",
+    }));
+    expect(page.cells).toContainEqual(expect.objectContaining({
+      row: 1,
+      col: 1,
+      text: "100",
+      backgroundColor: "#eef7fb",
+      structuredStyleKind: "table",
+    }));
+  });
+
+  it("applies PivotTable palettes to generated print cells", () => {
+    const readModel = createReadModel({
+      ...baseSettings,
+      scaling: { kind: "fit-page" },
+    });
+    const header = readModel.sheets[0]!.cells[0]!;
+    delete header.format;
+    header.pivotTableStyle = {
+      styleId: "mediumGreen",
+      role: "measureHeader",
+      bodyRowIndex: -1,
+      dataColumnIndex: 0,
+      showColumnHeaders: true,
+      showRowHeaders: true,
+      bandedRows: true,
+      bandedColumns: false,
+    };
+
+    expect(createSpreadsheetPrintPreviewViewModel(readModel).pages[0]!.cells)
+      .toContainEqual(expect.objectContaining({
+        row: 0,
+        col: 0,
+        backgroundColor: "#548235",
+        textColor: "#ffffff",
+        fontWeight: "bold",
+        structuredStyleKind: "pivot-table",
+      }));
+  });
+
+  it("defines overflow lanes while keeping clip and wrap text inside the source cell", () => {
+    const readModel = createReadModel({
+      ...baseSettings,
+      scaling: { kind: "fit-page" },
+    });
+    readModel.sheets[0]!.columnWidths = { 0: 80, 1: 80, 2: 80, 3: 80 };
+    readModel.sheets[0]!.cells = [
+      { row: 0, col: 0, text: "Long overflow value", textAlign: "left" },
+      { row: 0, col: 3, text: "Blocker", textAlign: "left" },
+      {
+        row: 1,
+        col: 0,
+        text: "Long clipped value",
+        textAlign: "left",
+        format: { wrapStyle: "clip" },
+      },
+      {
+        row: 2,
+        col: 0,
+        text: "Long wrapped value",
+        textAlign: "left",
+        format: { wrapStyle: "wrap" },
+      },
+    ];
+
+    const cells = createSpreadsheetPrintPreviewViewModel(readModel).pages[0]!.cells;
+    const overflow = cells.find((cell) => cell.row === 0 && cell.col === 0)!;
+    const clipped = cells.find((cell) => cell.row === 1 && cell.col === 0)!;
+    const wrapped = cells.find((cell) => cell.row === 2 && cell.col === 0)!;
+
+    expect(overflow.wrapStyle).toBe("overflow");
+    expect(overflow.textClipWidthMm).toBeCloseTo(overflow.widthMm * 3);
+    expect(clipped).toMatchObject({
+      wrapStyle: "clip",
+      textClipLeftMm: clipped.leftMm,
+      textClipWidthMm: clipped.widthMm,
+    });
+    expect(wrapped).toMatchObject({
+      wrapStyle: "wrap",
+      textClipLeftMm: wrapped.leftMm,
+      textClipWidthMm: wrapped.widthMm,
+    });
+  });
+
+  it("clips overflow at a printed page boundary", () => {
+    const readModel = createReadModel({
+      ...baseSettings,
+      scaling: { kind: "fit-page" },
+      manualColumnBreaks: [2],
+    });
+    readModel.sheets[0]!.cells = [
+      { row: 0, col: 0, text: "Long overflow value", textAlign: "left" },
+    ];
+
+    const firstPageCell = createSpreadsheetPrintPreviewViewModel(readModel)
+      .pages[0]!.cells[0]!;
+    expect(firstPageCell.textClipWidthMm).toBeCloseTo(firstPageCell.widthMm * 2);
   });
 
   it("resolves header and footer fields for every page", () => {

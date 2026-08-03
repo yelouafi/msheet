@@ -121,17 +121,25 @@ export function createBorderOverlayCommands({
 }
 
 export function getVisibleBorderEdges(
+  state: BorderOverlayState,
+  layout: GridLayoutMetrics,
+): Record<string, ResolvedVisibleBorderEdge> {
+  const rowCount = Math.max(0, layout.rowBoundaries.length - 1);
+  const colCount = Math.max(0, layout.columnBoundaries.length - 1);
+  return getVisibleBorderEdgesForGrid(state, rowCount, colCount);
+}
+
+export function getVisibleBorderEdgesForGrid(
   {
     borderEdges,
     hiddenColumns,
     hiddenRows,
     merges,
   }: BorderOverlayState,
-  layout: GridLayoutMetrics,
+  rowCount: number,
+  colCount: number,
 ): Record<string, ResolvedVisibleBorderEdge> {
   const result: Record<string, ResolvedVisibleBorderEdge> = {};
-  const rowCount = Math.max(0, layout.rowBoundaries.length - 1);
-  const colCount = Math.max(0, layout.columnBoundaries.length - 1);
 
   for (const [key, edgeState] of Object.entries(borderEdges)) {
     const edge = parseBorderEdgeKey(key);
