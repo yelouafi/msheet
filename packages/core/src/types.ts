@@ -798,6 +798,12 @@ export type PrintScaling =
   | { kind: "fit-height" }
   | { kind: "fit-page" };
 
+/** Inclusive, zero-based worksheet axis range repeated on every printed page. */
+export interface WorksheetPrintTitleRange {
+  start: number;
+  end: number;
+}
+
 export interface WorksheetPrintSettings {
   orientation: PrintOrientation;
   paperSize: PrintPaperSize;
@@ -811,6 +817,10 @@ export interface WorksheetPrintSettings {
   manualRowBreaks?: number[];
   /** Zero-based columns that start a new printed page. Column zero is never valid. */
   manualColumnBreaks?: number[];
+  /** Inclusive worksheet rows repeated at the top of every printed page. */
+  repeatRows?: WorksheetPrintTitleRange;
+  /** Inclusive worksheet columns repeated at the left of every printed page. */
+  repeatColumns?: WorksheetPrintTitleRange;
 }
 
 export interface Worksheet {

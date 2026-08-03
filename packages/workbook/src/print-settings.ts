@@ -4,6 +4,7 @@ import type {
   PrintScaling,
   SelectionRange,
   WorksheetPrintSettings,
+  WorksheetPrintTitleRange,
 } from "@msheet/core/types";
 
 const MIN_PAPER_MM = 25;
@@ -125,6 +126,20 @@ function normalizeManualPageBreaks(
   return sorted.length > 0 ? sorted : undefined;
 }
 
+function normalizePrintTitleRange(
+  range: WorksheetPrintTitleRange | undefined,
+  limit: number | undefined,
+): WorksheetPrintTitleRange | undefined {
+  if (!range) return undefined;
+  const start = normalizePrintAreaCoord(range.start, limit);
+  const end = normalizePrintAreaCoord(range.end, limit);
+  if (start === null || end === null) return undefined;
+  return {
+    start: Math.min(start, end),
+    end: Math.max(start, end),
+  };
+}
+
 export function normalizeWorksheetPrintSettings(
   settings: Partial<WorksheetPrintSettings> | undefined,
   limits: { rows?: number; cols?: number } = {},
@@ -138,6 +153,8 @@ export function normalizeWorksheetPrintSettings(
     settings?.manualColumnBreaks,
     limits.cols,
   );
+  const repeatRows = normalizePrintTitleRange(settings?.repeatRows, limits.rows);
+  const repeatColumns = normalizePrintTitleRange(settings?.repeatColumns, limits.cols);
   return {
     orientation: settings?.orientation === "landscape" ? "landscape" : "portrait",
     paperSize: normalizePaperSize(settings?.paperSize),
@@ -148,6 +165,8 @@ export function normalizeWorksheetPrintSettings(
     ...(printArea ? { printArea } : {}),
     ...(manualRowBreaks ? { manualRowBreaks } : {}),
     ...(manualColumnBreaks ? { manualColumnBreaks } : {}),
+    ...(repeatRows ? { repeatRows } : {}),
+    ...(repeatColumns ? { repeatColumns } : {}),
   };
 }
 
@@ -163,4 +182,5 @@ export type {
   PrintPaperSize,
   PrintScaling,
   WorksheetPrintSettings,
+  WorksheetPrintTitleRange,
 } from "@msheet/core/types";

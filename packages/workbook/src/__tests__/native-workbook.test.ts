@@ -61,6 +61,8 @@ function createRichWorkbook(): SpreadsheetEngine {
     printArea: [{ start: { row: 0, col: 0 }, end: { row: 8, col: 3 } }],
     manualRowBreaks: [4, 8],
     manualColumnBreaks: [2],
+    repeatRows: { start: 0, end: 1 },
+    repeatColumns: { start: 0, end: 0 },
   });
   engine.createChartSheetObject(dataSheetId, {
     anchor: { cell: { row: 6, col: 1 }, width: 420, height: 240 },
@@ -133,6 +135,8 @@ describe("native workbook format", () => {
       printArea: [{ start: { row: 0, col: 0 }, end: { row: 8, col: 3 } }],
       manualRowBreaks: [4, 8],
       manualColumnBreaks: [2],
+      repeatRows: { start: 0, end: 1 },
+      repeatColumns: { start: 0, end: 0 },
     });
     expect(restored.getSettings()).toMatchObject({
       currencySymbol: "€",

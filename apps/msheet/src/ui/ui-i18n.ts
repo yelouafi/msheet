@@ -189,6 +189,15 @@ export type UiMessageKey =
   | "print.breaks.remove"
   | "print.breaks.rowIndicator"
   | "print.breaks.columnIndicator"
+  | "print.titles"
+  | "print.titles.none"
+  | "print.titles.rows"
+  | "print.titles.columns"
+  | "print.titles.setRows"
+  | "print.titles.setColumns"
+  | "print.titles.clearRows"
+  | "print.titles.clearColumns"
+  | "print.titles.clear"
   | "formulaBar.expand"
   | "formulaBar.collapse"
   | "formulaBar.accept"
@@ -1380,6 +1389,15 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "print.breaks.remove": "Remove",
     "print.breaks.rowIndicator": "Manual row break",
     "print.breaks.columnIndicator": "Manual column break",
+    "print.titles": "Repeating titles",
+    "print.titles.none": "None",
+    "print.titles.rows": "Rows",
+    "print.titles.columns": "Columns",
+    "print.titles.setRows": "Use selected rows",
+    "print.titles.setColumns": "Use selected columns",
+    "print.titles.clearRows": "Clear rows",
+    "print.titles.clearColumns": "Clear columns",
+    "print.titles.clear": "Clear repeating titles",
     "formulaBar.expand": "Expand formula bar",
     "formulaBar.collapse": "Collapse formula bar",
     "formulaBar.accept": "Accept edit",
@@ -2568,6 +2586,15 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "print.breaks.remove": "Supprimer",
     "print.breaks.rowIndicator": "Saut de ligne manuel",
     "print.breaks.columnIndicator": "Saut de colonne manuel",
+    "print.titles": "Titres répétés",
+    "print.titles.none": "Aucun",
+    "print.titles.rows": "Lignes",
+    "print.titles.columns": "Colonnes",
+    "print.titles.setRows": "Utiliser les lignes sélectionnées",
+    "print.titles.setColumns": "Utiliser les colonnes sélectionnées",
+    "print.titles.clearRows": "Effacer les lignes",
+    "print.titles.clearColumns": "Effacer les colonnes",
+    "print.titles.clear": "Effacer les titres répétés",
     "formulaBar.expand": "Développer la barre de formule",
     "formulaBar.collapse": "Réduire la barre de formule",
     "formulaBar.accept": "Valider la modification",

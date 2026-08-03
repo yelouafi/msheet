@@ -25,6 +25,7 @@ export type {
   PrintPaperSize,
   PrintScaling,
   WorksheetPrintSettings,
+  WorksheetPrintTitleRange,
 } from "./print-settings";
 export {
   DelimitedTextParseError,

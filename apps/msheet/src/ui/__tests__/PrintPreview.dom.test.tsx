@@ -122,4 +122,33 @@ describe("print preview", () => {
       .toBeUndefined();
     expect(within(container).getAllByTestId("print-preview-page")).toHaveLength(1);
   });
+
+  it("sets and clears repeating title rows and columns from the current selection", async () => {
+    act(() => {
+      getSpreadsheetRuntime().session.selection.setRange(
+        { row: 0, col: 0 },
+        { row: 1, col: 1 },
+      );
+    });
+    const user = userEvent.setup();
+    const { container } = render(<PrintPreview onClose={() => {}} />);
+
+    await user.click(within(container).getByTestId("repeat-title-rows-set"));
+    await user.click(within(container).getByTestId("repeat-title-columns-set"));
+    expect(within(container).getByTestId("repeat-title-rows-reference").textContent).toBe("1:2");
+    expect(within(container).getByTestId("repeat-title-columns-reference").textContent).toBe("A:B");
+    const { engine, session } = getSpreadsheetRuntime();
+    expect(engine.getWorksheetPrintSettings(session.getState().activeSheetId)).toMatchObject({
+      repeatRows: { start: 0, end: 1 },
+      repeatColumns: { start: 0, end: 1 },
+    });
+
+    await user.click(within(container).getByTestId("repeat-titles-clear"));
+    expect(engine.getWorksheetPrintSettings(session.getState().activeSheetId)?.repeatRows)
+      .toBeUndefined();
+    expect(engine.getWorksheetPrintSettings(session.getState().activeSheetId)?.repeatColumns)
+      .toBeUndefined();
+    expect(within(container).getByTestId("repeat-title-rows-reference").textContent).toBe("None");
+    expect(within(container).getByTestId("repeat-title-columns-reference").textContent).toBe("None");
+  });
 });

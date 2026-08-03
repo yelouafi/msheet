@@ -5,6 +5,7 @@ import type {
   SelectionRange,
   SelectionState,
   WorksheetPrintSettings,
+  WorksheetPrintTitleRange,
 } from "@msheet/core/types";
 import type { SpreadsheetEngine } from "@msheet/workbook";
 import {
@@ -46,6 +47,7 @@ export interface SpreadsheetPrintReadModel {
   scopeOptions: SpreadsheetPrintScopeOptionReadModel[];
   activeSheetPrintArea: SpreadsheetPrintAreaReadModel;
   activeSheetPageBreaks: SpreadsheetPrintPageBreakReadModel;
+  activeSheetRepeatTitles: SpreadsheetPrintRepeatTitlesReadModel;
   sheets: SpreadsheetPrintSheetReadModel[];
 }
 
@@ -94,6 +96,32 @@ export interface SpreadsheetPrintPageBreakReadModel {
   };
 }
 
+export interface SpreadsheetPrintRepeatTitleAxisReadModel {
+  range?: WorksheetPrintTitleRange;
+  rangeText: string;
+  setFromSelection: {
+    enabled: boolean;
+    command:
+      | { kind: "setRepeatTitleRowsFromSelection" }
+      | { kind: "setRepeatTitleColumnsFromSelection" };
+  };
+  clear: {
+    enabled: boolean;
+    command:
+      | { kind: "clearRepeatTitleRows" }
+      | { kind: "clearRepeatTitleColumns" };
+  };
+}
+
+export interface SpreadsheetPrintRepeatTitlesReadModel {
+  rows: SpreadsheetPrintRepeatTitleAxisReadModel;
+  columns: SpreadsheetPrintRepeatTitleAxisReadModel;
+  clearAll: {
+    enabled: boolean;
+    command: { kind: "clearRepeatTitles" };
+  };
+}
+
 export type SpreadsheetPrintCommand =
   | { kind: "setPrintScope"; scope: SpreadsheetPrintScope }
   | { kind: "setActiveSheetPrintSettings"; settings: Partial<WorksheetPrintSettings> }
@@ -115,12 +143,18 @@ export type SpreadsheetPrintCommand =
       axis: SpreadsheetPrintPageBreakAxis;
       index: number;
     }
-  | { kind: "clearManualPageBreaks" };
+  | { kind: "clearManualPageBreaks" }
+  | { kind: "setRepeatTitleRowsFromSelection" }
+  | { kind: "setRepeatTitleColumnsFromSelection" }
+  | { kind: "clearRepeatTitleRows" }
+  | { kind: "clearRepeatTitleColumns" }
+  | { kind: "clearRepeatTitles" };
 
 export interface SpreadsheetPrintSessionApi {
   getReadModel(): SpreadsheetPrintReadModel;
   getPrintAreaReadModel(): SpreadsheetPrintAreaReadModel;
   getPageBreakReadModel(): SpreadsheetPrintPageBreakReadModel;
+  getRepeatTitlesReadModel(): SpreadsheetPrintRepeatTitlesReadModel;
   setScope(scope: SpreadsheetPrintScope): void;
   updateActiveSheetSettings(settings: Partial<WorksheetPrintSettings>): boolean;
   setPrintAreaFromSelection(): boolean;
@@ -133,6 +167,11 @@ export interface SpreadsheetPrintSessionApi {
   ): boolean;
   removeManualPageBreak(axis: SpreadsheetPrintPageBreakAxis, index: number): boolean;
   clearManualPageBreaks(): boolean;
+  setRepeatTitleRowsFromSelection(): boolean;
+  setRepeatTitleColumnsFromSelection(): boolean;
+  clearRepeatTitleRows(): boolean;
+  clearRepeatTitleColumns(): boolean;
+  clearRepeatTitles(): boolean;
   execute(command: SpreadsheetPrintCommand): boolean;
   dispatch(command: unknown): boolean;
 }
@@ -153,11 +192,23 @@ export interface PrintSessionContext {
   ): T;
 }
 
-function coordInBounds(row: number, col: number, bounds: RectBounds): boolean {
-  return row >= bounds.topLeft.row
-    && row <= bounds.bottomRight.row
-    && col >= bounds.topLeft.col
-    && col <= bounds.bottomRight.col;
+function indexInRange(index: number, range: WorksheetPrintTitleRange | undefined): boolean {
+  return range !== undefined && index >= range.start && index <= range.end;
+}
+
+function coordInPrintRegionOrTitles(
+  row: number,
+  col: number,
+  bounds: RectBounds,
+  settings: WorksheetPrintSettings,
+): boolean {
+  const rowIncluded = (
+    row >= bounds.topLeft.row && row <= bounds.bottomRight.row
+  ) || indexInRange(row, settings.repeatRows);
+  const columnIncluded = (
+    col >= bounds.topLeft.col && col <= bounds.bottomRight.col
+  ) || indexInRange(col, settings.repeatColumns);
+  return rowIncluded && columnIncluded;
 }
 
 function getSheetRegions(
@@ -195,6 +246,24 @@ function getManualPageBreakSettings(
   return axis === "row"
     ? { manualRowBreaks: breaks }
     : { manualColumnBreaks: breaks };
+}
+
+function getSelectionAxisRange(
+  selection: SelectionState,
+  axis: SpreadsheetPrintPageBreakAxis,
+): WorksheetPrintTitleRange | undefined {
+  if (selection.ranges.length === 0) return undefined;
+  const bounds = selection.ranges.map(normalizeBounds);
+  const starts = bounds.map((range) => axis === "row"
+    ? range.topLeft.row
+    : range.topLeft.col);
+  const ends = bounds.map((range) => axis === "row"
+    ? range.bottomRight.row
+    : range.bottomRight.col);
+  return {
+    start: Math.min(...starts),
+    end: Math.max(...ends),
+  };
 }
 
 export class PrintSessionFacet implements SpreadsheetPrintSessionApi {
@@ -263,6 +332,52 @@ export class PrintSessionFacet implements SpreadsheetPrintSessionApi {
     };
   }
 
+  getRepeatTitlesReadModel(): SpreadsheetPrintRepeatTitlesReadModel {
+    const state = this.context.getState();
+    const settings = this.context.engine.getWorksheetPrintSettings(state.activeSheetId);
+    const repeatRows = settings?.repeatRows;
+    const repeatColumns = settings?.repeatColumns;
+    const canSet = state.selection.ranges.length > 0;
+    return {
+      rows: {
+        ...(repeatRows ? { range: { ...repeatRows } } : {}),
+        rangeText: repeatRows
+          ? repeatRows.start === repeatRows.end
+            ? String(repeatRows.start + 1)
+            : `${repeatRows.start + 1}:${repeatRows.end + 1}`
+          : "",
+        setFromSelection: {
+          enabled: canSet,
+          command: { kind: "setRepeatTitleRowsFromSelection" },
+        },
+        clear: {
+          enabled: repeatRows !== undefined,
+          command: { kind: "clearRepeatTitleRows" },
+        },
+      },
+      columns: {
+        ...(repeatColumns ? { range: { ...repeatColumns } } : {}),
+        rangeText: repeatColumns
+          ? repeatColumns.start === repeatColumns.end
+            ? colToLetter(repeatColumns.start)
+            : `${colToLetter(repeatColumns.start)}:${colToLetter(repeatColumns.end)}`
+          : "",
+        setFromSelection: {
+          enabled: canSet,
+          command: { kind: "setRepeatTitleColumnsFromSelection" },
+        },
+        clear: {
+          enabled: repeatColumns !== undefined,
+          command: { kind: "clearRepeatTitleColumns" },
+        },
+      },
+      clearAll: {
+        enabled: repeatRows !== undefined || repeatColumns !== undefined,
+        command: { kind: "clearRepeatTitles" },
+      },
+    };
+  }
+
   getReadModel(): SpreadsheetPrintReadModel {
     const state = this.context.getState();
     const document = this.context.engine.getState();
@@ -286,7 +401,12 @@ export class PrintSessionFacet implements SpreadsheetPrintSessionApi {
       const cells: SpreadsheetPrintCellReadModel[] = [];
       for (const [key, cell] of Object.entries(sheet.cells)) {
         const { row, col } = parseKey(key);
-        if (!regions.some((bounds) => coordInBounds(row, col, bounds))) continue;
+        if (!regions.some((bounds) => coordInPrintRegionOrTitles(
+          row,
+          col,
+          bounds,
+          settings,
+        ))) continue;
         if (sheet.hiddenColumns?.[col] || sheet.hiddenRows?.[row] || sheet.filteredRows?.[row]) {
           continue;
         }
@@ -322,6 +442,7 @@ export class PrintSessionFacet implements SpreadsheetPrintSessionApi {
       ],
       activeSheetPrintArea: this.getPrintAreaReadModel(),
       activeSheetPageBreaks: this.getPageBreakReadModel(),
+      activeSheetRepeatTitles: this.getRepeatTitlesReadModel(),
       sheets,
     };
   }
@@ -421,6 +542,42 @@ export class PrintSessionFacet implements SpreadsheetPrintSessionApi {
     });
   }
 
+  setRepeatTitleRowsFromSelection(): boolean {
+    const range = getSelectionAxisRange(this.context.getState().selection, "row");
+    return range ? this.updateActiveSheetSettings({ repeatRows: range }) : false;
+  }
+
+  setRepeatTitleColumnsFromSelection(): boolean {
+    const range = getSelectionAxisRange(this.context.getState().selection, "column");
+    return range ? this.updateActiveSheetSettings({ repeatColumns: range }) : false;
+  }
+
+  clearRepeatTitleRows(): boolean {
+    const { activeSheetId } = this.context.getState();
+    const settings = this.context.engine.getWorksheetPrintSettings(activeSheetId);
+    return settings?.repeatRows
+      ? this.updateActiveSheetSettings({ repeatRows: undefined })
+      : false;
+  }
+
+  clearRepeatTitleColumns(): boolean {
+    const { activeSheetId } = this.context.getState();
+    const settings = this.context.engine.getWorksheetPrintSettings(activeSheetId);
+    return settings?.repeatColumns
+      ? this.updateActiveSheetSettings({ repeatColumns: undefined })
+      : false;
+  }
+
+  clearRepeatTitles(): boolean {
+    const { activeSheetId } = this.context.getState();
+    const settings = this.context.engine.getWorksheetPrintSettings(activeSheetId);
+    if (!settings?.repeatRows && !settings?.repeatColumns) return false;
+    return this.updateActiveSheetSettings({
+      repeatRows: undefined,
+      repeatColumns: undefined,
+    });
+  }
+
   execute(command: SpreadsheetPrintCommand): boolean {
     if (command.kind === "setPrintScope") {
       this.setScope(command.scope);
@@ -442,6 +599,16 @@ export class PrintSessionFacet implements SpreadsheetPrintSessionApi {
         return this.removeManualPageBreak(command.axis, command.index);
       case "clearManualPageBreaks":
         return this.clearManualPageBreaks();
+      case "setRepeatTitleRowsFromSelection":
+        return this.setRepeatTitleRowsFromSelection();
+      case "setRepeatTitleColumnsFromSelection":
+        return this.setRepeatTitleColumnsFromSelection();
+      case "clearRepeatTitleRows":
+        return this.clearRepeatTitleRows();
+      case "clearRepeatTitleColumns":
+        return this.clearRepeatTitleColumns();
+      case "clearRepeatTitles":
+        return this.clearRepeatTitles();
     }
   }
 
@@ -463,6 +630,13 @@ function isSpreadsheetPrintCommand(command: unknown): command is SpreadsheetPrin
     return true;
   }
   if (command.kind === "clearManualPageBreaks") return true;
+  if (
+    command.kind === "setRepeatTitleRowsFromSelection"
+    || command.kind === "setRepeatTitleColumnsFromSelection"
+    || command.kind === "clearRepeatTitleRows"
+    || command.kind === "clearRepeatTitleColumns"
+    || command.kind === "clearRepeatTitles"
+  ) return true;
   if (
     command.kind === "addManualPageBreak"
     || command.kind === "removeManualPageBreak"

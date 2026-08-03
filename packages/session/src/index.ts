@@ -9,6 +9,8 @@ export type {
   SpreadsheetPrintPageBreakAxis,
   SpreadsheetPrintPageBreakItemReadModel,
   SpreadsheetPrintPageBreakReadModel,
+  SpreadsheetPrintRepeatTitleAxisReadModel,
+  SpreadsheetPrintRepeatTitlesReadModel,
   SpreadsheetPrintCommand,
   SpreadsheetPrintReadModel,
   SpreadsheetPrintScope,
@@ -40,6 +42,7 @@ export type {
   PrintPaperSize,
   PrintScaling,
   WorksheetPrintSettings,
+  WorksheetPrintTitleRange,
 } from "@msheet/workbook";
 export {
   DelimitedTextParseError,

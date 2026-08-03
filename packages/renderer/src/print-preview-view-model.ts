@@ -140,17 +140,33 @@ function getAxisItems(
   sizes: Record<number, number>,
   hidden: Record<number, boolean>,
   fallback: number,
+  fallbackWhenEmpty = true,
 ): PrintAxisItem[] {
   const items: PrintAxisItem[] = [];
   for (let index = start; index <= end; index += 1) {
     if (hidden[index]) continue;
     items.push({ index, size: sizes[index] ?? fallback });
   }
-  return items.length > 0 ? items : [{ index: start, size: fallback }];
+  return items.length > 0 || !fallbackWhenEmpty
+    ? items
+    : [{ index: start, size: fallback }];
 }
 
 function sumAxis(items: readonly PrintAxisItem[]): number {
   return items.reduce((sum, item) => sum + item.size, 0);
+}
+
+function getLeadingRepeatIndex(
+  repeatedItems: readonly PrintAxisItem[],
+  contentItems: readonly PrintAxisItem[],
+): number | undefined {
+  const firstContent = contentItems[0];
+  if (!firstContent) return undefined;
+  let leadingIndex: number | undefined;
+  for (const item of repeatedItems) {
+    if (item.index < firstContent.index) leadingIndex = item.index;
+  }
+  return leadingIndex;
 }
 
 function resolveScale(
@@ -186,16 +202,23 @@ function partitionAxis(
   items: readonly PrintAxisItem[],
   capacity: number,
   manualBreaks: readonly number[],
+  leadingIndex?: number,
 ): PrintAxisPartition[] {
+  if (items.length === 0) return [{ items: [], manualBreakBefore: false }];
   const partitions: PrintAxisPartition[] = [];
   let current: PrintAxisItem[] = [];
   let manualBreakBefore = false;
   let used = 0;
+  let previousIndex = leadingIndex;
   for (const item of items) {
-    const previous = current[current.length - 1];
+    const previous = previousIndex;
     const hasManualBreak = previous !== undefined && manualBreaks.some((index) => (
-      index > previous.index && index <= item.index
+      index > previous && index <= item.index
     ));
+    if (current.length === 0 && partitions.length === 0 && hasManualBreak) {
+      partitions.push({ items: [], manualBreakBefore: false });
+      manualBreakBefore = true;
+    }
     if (current.length > 0 && (hasManualBreak || used + item.size > capacity)) {
       partitions.push({ items: current, manualBreakBefore });
       current = [];
@@ -204,6 +227,7 @@ function partitionAxis(
     }
     current.push(item);
     used += item.size;
+    previousIndex = item.index;
   }
   if (current.length > 0) partitions.push({ items: current, manualBreakBefore });
   return partitions;
@@ -250,56 +274,80 @@ function createSheetPages(sheet: SpreadsheetPrintSheetReadModel) {
   const pages: Omit<SpreadsheetPrintPreviewPageViewModel, "pageNumber" | "pageCount">[] = [];
 
   sheet.regions.forEach((region, regionIndex) => {
+    const repeatColumns = sheet.settings.repeatColumns
+      ? getAxisItems(
+          sheet.settings.repeatColumns.start,
+          sheet.settings.repeatColumns.end,
+          sheet.columnWidths,
+          sheet.hiddenColumns,
+          DEFAULT_COL_WIDTH,
+          false,
+        )
+      : [];
+    const repeatColumnIndices = new Set(repeatColumns.map((column) => column.index));
     const columns = getAxisItems(
       region.topLeft.col,
       region.bottomRight.col,
       sheet.columnWidths,
       sheet.hiddenColumns,
       DEFAULT_COL_WIDTH,
-    );
+    ).filter((column) => !repeatColumnIndices.has(column.index));
     const hiddenRows = { ...sheet.hiddenRows };
     for (const [row, hidden] of Object.entries(sheet.filteredRows)) {
       if (hidden) hiddenRows[Number(row)] = true;
     }
+    const repeatRows = sheet.settings.repeatRows
+      ? getAxisItems(
+          sheet.settings.repeatRows.start,
+          sheet.settings.repeatRows.end,
+          sheet.rowHeights,
+          hiddenRows,
+          DEFAULT_ROW_HEIGHT,
+          false,
+        )
+      : [];
+    const repeatRowIndices = new Set(repeatRows.map((row) => row.index));
     const rows = getAxisItems(
       region.topLeft.row,
       region.bottomRight.row,
       sheet.rowHeights,
       hiddenRows,
       DEFAULT_ROW_HEIGHT,
-    );
+    ).filter((row) => !repeatRowIndices.has(row.index));
     const headingWidth = sheet.settings.printHeadings ? ROW_HEADING_WIDTH_PX : 0;
     const headingHeight = sheet.settings.printHeadings ? COLUMN_HEADING_HEIGHT_PX : 0;
     const scale = resolveScale(
       sheet.settings,
       availableWidthPx,
       availableHeightPx,
-      sumAxis(columns) + headingWidth,
-      sumAxis(rows) + headingHeight,
+      sumAxis(repeatColumns) + sumAxis(columns) + headingWidth,
+      sumAxis(repeatRows) + sumAxis(rows) + headingHeight,
     );
     const columnCapacity = Math.max(
       DEFAULT_COL_WIDTH,
-      availableWidthPx / scale - headingWidth,
+      availableWidthPx / scale - headingWidth - sumAxis(repeatColumns),
     );
     const rowCapacity = Math.max(
       DEFAULT_ROW_HEIGHT,
-      availableHeightPx / scale - headingHeight,
+      availableHeightPx / scale - headingHeight - sumAxis(repeatRows),
     );
     const columnPages = partitionAxis(
       columns,
       columnCapacity,
       sheet.settings.manualColumnBreaks ?? [],
+      getLeadingRepeatIndex(repeatColumns, columns),
     );
     const rowPages = partitionAxis(
       rows,
       rowCapacity,
       sheet.settings.manualRowBreaks ?? [],
+      getLeadingRepeatIndex(repeatRows, rows),
     );
 
-    for (const rowPage of rowPages) {
-      for (const columnPage of columnPages) {
-        const pageRows = rowPage.items;
-        const pageColumns = columnPage.items;
+    for (const [rowPageIndex, rowPage] of rowPages.entries()) {
+      for (const [columnPageIndex, columnPage] of columnPages.entries()) {
+        const pageRows = [...repeatRows, ...rowPage.items];
+        const pageColumns = [...repeatColumns, ...columnPage.items];
         const headingWidthMm = headingWidth * scale * MM_PER_CSS_PIXEL;
         const headingHeightMm = headingHeight * scale * MM_PER_CSS_PIXEL;
         const columnPositions = new Map<number, { left: number; width: number }>();
@@ -339,7 +387,7 @@ function createSheetPages(sheet: SpreadsheetPrintSheetReadModel) {
         });
 
         pages.push({
-          key: `${sheet.sheetId}:${regionIndex}:${pageRows[0]?.index ?? 0}:${pageColumns[0]?.index ?? 0}`,
+          key: `${sheet.sheetId}:${regionIndex}:${rowPageIndex}:${columnPageIndex}`,
           sheetId: sheet.sheetId,
           sheetName: sheet.sheetName,
           paperWidthMm: paper.width,

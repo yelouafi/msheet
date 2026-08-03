@@ -63,6 +63,16 @@ export function getSpreadsheetSemanticCommandId(
       return `remove-${command.axis}-page-break`;
     case "clearManualPageBreaks":
       return "clear-page-breaks";
+    case "setRepeatTitleRowsFromSelection":
+      return "set-repeat-title-rows";
+    case "setRepeatTitleColumnsFromSelection":
+      return "set-repeat-title-columns";
+    case "clearRepeatTitleRows":
+      return "clear-repeat-title-rows";
+    case "clearRepeatTitleColumns":
+      return "clear-repeat-title-columns";
+    case "clearRepeatTitles":
+      return "clear-repeat-titles";
     case "selectPivotTableRegion":
       return `select-pivot-${command.target}`;
     default:

@@ -301,7 +301,12 @@ Status: In Progress
   cleared through shared commands; they follow structural edits, drive
   renderer pagination, and have localized preview indicators plus native-file,
   DOM, and real-browser coverage.
-- [ ] Slice 1B remains for repeating titles and headers/footers.
+- [x] Durable repeating title rows and columns can be derived from the current
+  selection and cleared through shared commands; they follow structural edits,
+  repeat without duplicate page content in renderer pagination, include title
+  cells outside the print area, and have native-file, DOM, and real-browser
+  coverage.
+- [ ] Slice 1B remains for headers/footers.
 - [ ] Slice 1C remains for complete formatted content and floating objects.
 
 Ship a useful print workflow before adding advanced desktop page-layout depth.

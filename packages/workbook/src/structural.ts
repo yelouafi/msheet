@@ -1021,7 +1021,21 @@ function transformWorksheetPrintSettings(
       "column",
       edit,
     ),
+    repeatRows: transformPrintTitleRange(normalized.repeatRows, "row", edit),
+    repeatColumns: transformPrintTitleRange(normalized.repeatColumns, "column", edit),
   });
+}
+
+function transformPrintTitleRange(
+  range: NonNullable<Worksheet["printSettings"]>["repeatRows"],
+  axis: StructuralEditAxis,
+  edit: StructuralEdit,
+): NonNullable<Worksheet["printSettings"]>["repeatRows"] {
+  if (!range || edit.axis !== axis) return range ? { ...range } : undefined;
+  const projected = projectRangeIndices(range.start, range.end, edit);
+  return projected
+    ? { start: projected.start, end: projected.end }
+    : undefined;
 }
 
 function transformManualPageBreaks(

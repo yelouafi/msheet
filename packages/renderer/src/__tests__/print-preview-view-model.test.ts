@@ -38,6 +38,25 @@ function createReadModel(
         command: { kind: "clearManualPageBreaks" },
       },
     },
+    activeSheetRepeatTitles: {
+      rows: {
+        rangeText: "",
+        setFromSelection: {
+          enabled: true,
+          command: { kind: "setRepeatTitleRowsFromSelection" },
+        },
+        clear: { enabled: false, command: { kind: "clearRepeatTitleRows" } },
+      },
+      columns: {
+        rangeText: "",
+        setFromSelection: {
+          enabled: true,
+          command: { kind: "setRepeatTitleColumnsFromSelection" },
+        },
+        clear: { enabled: false, command: { kind: "clearRepeatTitleColumns" } },
+      },
+      clearAll: { enabled: false, command: { kind: "clearRepeatTitles" } },
+    },
     sheets: [{
       sheetId: "sheet-1",
       sheetName: "Sheet1",
@@ -131,6 +150,57 @@ describe("print preview view model", () => {
     expect(model.pageCount).toBe(2);
     expect(model.pages[1]?.manualRowBreakBefore).toBe(true);
     expect(model.pages[1]?.rows[0]?.index).toBe(5);
+  });
+
+  it("repeats title rows and columns on every page without duplicating content", () => {
+    const model = createSpreadsheetPrintPreviewViewModel(createReadModel({
+      ...baseSettings,
+      scaling: { kind: "fit-page" },
+      manualRowBreaks: [4],
+      manualColumnBreaks: [2],
+      repeatRows: { start: 0, end: 1 },
+      repeatColumns: { start: 0, end: 0 },
+    }));
+    expect(model.pageCount).toBe(4);
+    expect(model.pages.map((page) => ({
+      rows: page.rows.map((row) => row.index),
+      columns: page.columns.map((column) => column.index),
+      revenueCount: page.cells.filter((cell) => cell.text === "Revenue").length,
+    }))).toEqual([
+      { rows: [0, 1, 2, 3], columns: [0, 1], revenueCount: 1 },
+      { rows: [0, 1, 2, 3], columns: [0, 2, 3], revenueCount: 1 },
+      { rows: [0, 1, 4, 5, 6, 7, 8, 9], columns: [0, 1], revenueCount: 1 },
+      { rows: [0, 1, 4, 5, 6, 7, 8, 9], columns: [0, 2, 3], revenueCount: 1 },
+    ]);
+    expect(new Set(model.pages.map((page) => page.key)).size).toBe(4);
+  });
+
+  it("preserves a manual break immediately after a repeating title band", () => {
+    const model = createSpreadsheetPrintPreviewViewModel(createReadModel({
+      ...baseSettings,
+      scaling: { kind: "fit-page" },
+      manualRowBreaks: [1],
+      manualColumnBreaks: [1],
+      repeatRows: { start: 0, end: 0 },
+      repeatColumns: { start: 0, end: 0 },
+    }));
+    expect(model.pageCount).toBe(4);
+    expect(model.pages.map((page) => ({
+      rows: page.rows.map((row) => row.index),
+      columns: page.columns.map((column) => column.index),
+      rowBreak: page.manualRowBreakBefore,
+      columnBreak: page.manualColumnBreakBefore,
+    }))).toEqual([
+      { rows: [0], columns: [0], rowBreak: false, columnBreak: false },
+      { rows: [0], columns: [0, 1, 2, 3], rowBreak: false, columnBreak: true },
+      { rows: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9], columns: [0], rowBreak: true, columnBreak: false },
+      {
+        rows: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9],
+        columns: [0, 1, 2, 3],
+        rowBreak: true,
+        columnBreak: true,
+      },
+    ]);
   });
 
   it("keeps extreme custom margins inside the physical page", () => {

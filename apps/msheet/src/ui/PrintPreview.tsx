@@ -448,6 +448,84 @@ export function PrintPreview({ onClose }: { onClose: () => void }) {
                 {t("print.breaks.clear")}
               </button>
             </section>
+            <section className="grid gap-2 rounded-md border border-gray-200 p-2.5" aria-label={t("print.titles")}>
+              <h3 className="text-[12px] font-semibold text-gray-700">{t("print.titles")}</h3>
+              <div className="grid gap-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-medium text-gray-600">{t("print.titles.rows")}</span>
+                  <code className="text-[11px] text-gray-700" data-testid="repeat-title-rows-reference">
+                    {readModel.activeSheetRepeatTitles.rows.rangeText || t("print.titles.none")}
+                  </code>
+                </div>
+                <div className="grid grid-cols-2 gap-1.5">
+                  <button
+                    type="button"
+                    className="rounded-md border border-gray-300 px-2 py-1.5 text-[10px] font-medium text-gray-700 enabled:hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50"
+                    disabled={!readModel.activeSheetRepeatTitles.rows.setFromSelection.enabled}
+                    onClick={() => actions.dispatchPrintCommand(
+                      readModel.activeSheetRepeatTitles.rows.setFromSelection.command,
+                    )}
+                    data-testid="repeat-title-rows-set"
+                  >
+                    {t("print.titles.setRows")}
+                  </button>
+                  <button
+                    type="button"
+                    className="rounded-md border border-gray-300 px-2 py-1.5 text-[10px] font-medium text-gray-700 enabled:hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50"
+                    disabled={!readModel.activeSheetRepeatTitles.rows.clear.enabled}
+                    onClick={() => actions.dispatchPrintCommand(
+                      readModel.activeSheetRepeatTitles.rows.clear.command,
+                    )}
+                    data-testid="repeat-title-rows-clear"
+                  >
+                    {t("print.titles.clearRows")}
+                  </button>
+                </div>
+              </div>
+              <div className="grid gap-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-medium text-gray-600">{t("print.titles.columns")}</span>
+                  <code className="text-[11px] text-gray-700" data-testid="repeat-title-columns-reference">
+                    {readModel.activeSheetRepeatTitles.columns.rangeText || t("print.titles.none")}
+                  </code>
+                </div>
+                <div className="grid grid-cols-2 gap-1.5">
+                  <button
+                    type="button"
+                    className="rounded-md border border-gray-300 px-2 py-1.5 text-[10px] font-medium text-gray-700 enabled:hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50"
+                    disabled={!readModel.activeSheetRepeatTitles.columns.setFromSelection.enabled}
+                    onClick={() => actions.dispatchPrintCommand(
+                      readModel.activeSheetRepeatTitles.columns.setFromSelection.command,
+                    )}
+                    data-testid="repeat-title-columns-set"
+                  >
+                    {t("print.titles.setColumns")}
+                  </button>
+                  <button
+                    type="button"
+                    className="rounded-md border border-gray-300 px-2 py-1.5 text-[10px] font-medium text-gray-700 enabled:hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50"
+                    disabled={!readModel.activeSheetRepeatTitles.columns.clear.enabled}
+                    onClick={() => actions.dispatchPrintCommand(
+                      readModel.activeSheetRepeatTitles.columns.clear.command,
+                    )}
+                    data-testid="repeat-title-columns-clear"
+                  >
+                    {t("print.titles.clearColumns")}
+                  </button>
+                </div>
+              </div>
+              <button
+                type="button"
+                className="rounded-md border border-gray-300 px-2 py-1.5 text-[10px] font-medium text-gray-700 enabled:hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50"
+                disabled={!readModel.activeSheetRepeatTitles.clearAll.enabled}
+                onClick={() => actions.dispatchPrintCommand(
+                  readModel.activeSheetRepeatTitles.clearAll.command,
+                )}
+                data-testid="repeat-titles-clear"
+              >
+                {t("print.titles.clear")}
+              </button>
+            </section>
             <label className="grid gap-1 text-[12px] font-semibold text-gray-700">
               {t("print.orientation")}
               <select value={activeSettings.orientation} onChange={(event) => updateSettings({ orientation: event.target.value as WorksheetPrintSettings["orientation"] })} className="h-9 rounded-md border border-gray-300 px-2 text-[13px] font-normal" data-testid="print-orientation">

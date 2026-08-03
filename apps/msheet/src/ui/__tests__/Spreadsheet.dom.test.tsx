@@ -14781,4 +14781,45 @@ describe("Spreadsheet DOM interactions", () => {
     expect(engine.getWorksheetPrintSettings(session.getState().activeSheetId)?.manualColumnBreaks)
       .toBeUndefined();
   });
+
+  it("shares repeating-title commands between the File menu and session", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+    act(() => {
+      getSpreadsheetRuntime().session.selection.setRange(
+        { row: 0, col: 0 },
+        { row: 1, col: 2 },
+      );
+    });
+
+    await user.click(within(container).getByRole("menuitem", { name: "File" }));
+    const setRows = within(container).getByRole("menuitem", {
+      name: "Use selected rows",
+    });
+    expect(setRows.getAttribute("data-command-id")).toBe("set-repeat-title-rows");
+    await user.click(setRows);
+
+    await user.click(within(container).getByRole("menuitem", { name: "File" }));
+    const setColumns = within(container).getByRole("menuitem", {
+      name: "Use selected columns",
+    });
+    expect(setColumns.getAttribute("data-command-id")).toBe("set-repeat-title-columns");
+    await user.click(setColumns);
+    const { engine, session } = getSpreadsheetRuntime();
+    expect(engine.getWorksheetPrintSettings(session.getState().activeSheetId)).toMatchObject({
+      repeatRows: { start: 0, end: 1 },
+      repeatColumns: { start: 0, end: 2 },
+    });
+
+    await user.click(within(container).getByRole("menuitem", { name: "File" }));
+    const clearTitles = within(container).getByRole("menuitem", {
+      name: "Clear repeating titles",
+    });
+    expect(clearTitles.getAttribute("data-command-id")).toBe("clear-repeat-titles");
+    await user.click(clearTitles);
+    expect(engine.getWorksheetPrintSettings(session.getState().activeSheetId)?.repeatRows)
+      .toBeUndefined();
+    expect(engine.getWorksheetPrintSettings(session.getState().activeSheetId)?.repeatColumns)
+      .toBeUndefined();
+  });
 });

@@ -15,6 +15,7 @@ import type {
   SpreadsheetPrintAreaReadModel,
   SpreadsheetPrintCommand,
   SpreadsheetPrintPageBreakReadModel,
+  SpreadsheetPrintRepeatTitlesReadModel,
   SpreadsheetToolbarCommand,
 } from "./spreadsheet-ui-session";
 import type {
@@ -117,6 +118,10 @@ function getSpreadsheetPageBreakReadModel(): SpreadsheetPrintPageBreakReadModel 
   return getSpreadsheetSessionRuntimeBinding().session.printing.getPageBreakReadModel();
 }
 
+function getSpreadsheetRepeatTitlesReadModel(): SpreadsheetPrintRepeatTitlesReadModel {
+  return getSpreadsheetSessionRuntimeBinding().session.printing.getRepeatTitlesReadModel();
+}
+
 export function matchesSpreadsheetCommandShortcut(
   command: SpreadsheetCommandRegistryItem,
   event: KeyboardEvent,
@@ -166,6 +171,10 @@ export function useSpreadsheetCommandRegistry({
   const pageBreaks = useFocusedExternalModel(
     subscribeSpreadsheetSessionRuntimeInvalidation,
     getSpreadsheetPageBreakReadModel,
+  );
+  const repeatTitles = useFocusedExternalModel(
+    subscribeSpreadsheetSessionRuntimeInvalidation,
+    getSpreadsheetRepeatTitlesReadModel,
   );
   const historyClipboard = toolbar.historyClipboard;
   const formatting = toolbar.formatting;
@@ -401,11 +410,46 @@ export function useSpreadsheetCommandRegistry({
       {
         category: "file",
         categoryLabel: categoryLabels.file,
+        descriptor: repeatTitles.rows.setFromSelection.command,
+        enabled: repeatTitles.rows.setFromSelection.enabled
+          && !toolbarActions.viewModel.isEditing,
+        id: getSpreadsheetSemanticCommandId(repeatTitles.rows.setFromSelection.command),
+        keywords: "repeat selected title rows print every page",
+        label: t("print.titles.setRows"),
+        menuGroup: 6,
+        run: () => runPrintCommand(repeatTitles.rows.setFromSelection.command),
+      },
+      {
+        category: "file",
+        categoryLabel: categoryLabels.file,
+        descriptor: repeatTitles.columns.setFromSelection.command,
+        enabled: repeatTitles.columns.setFromSelection.enabled
+          && !toolbarActions.viewModel.isEditing,
+        id: getSpreadsheetSemanticCommandId(repeatTitles.columns.setFromSelection.command),
+        keywords: "repeat selected title columns print every page",
+        label: t("print.titles.setColumns"),
+        menuGroup: 6,
+        run: () => runPrintCommand(repeatTitles.columns.setFromSelection.command),
+      },
+      {
+        category: "file",
+        categoryLabel: categoryLabels.file,
+        descriptor: repeatTitles.clearAll.command,
+        enabled: repeatTitles.clearAll.enabled && !toolbarActions.viewModel.isEditing,
+        id: getSpreadsheetSemanticCommandId(repeatTitles.clearAll.command),
+        keywords: "clear remove repeating print titles",
+        label: t("print.titles.clear"),
+        menuGroup: 6,
+        run: () => runPrintCommand(repeatTitles.clearAll.command),
+      },
+      {
+        category: "file",
+        categoryLabel: categoryLabels.file,
         enabled: !toolbarActions.viewModel.isEditing,
         globalShortcuts: [{ key: "p", primary: true }],
         id: "print",
         label: t("print.command"),
-        menuGroup: 6,
+        menuGroup: 7,
         run: onPrint,
         shortcut: "Ctrl+P",
       },
@@ -415,7 +459,7 @@ export function useSpreadsheetCommandRegistry({
         enabled: true,
         id: "settings",
         label: t("toolbar.settings"),
-        menuGroup: 7,
+        menuGroup: 8,
         run: onOpenSettings,
       },
       {
@@ -760,6 +804,7 @@ export function useSpreadsheetCommandRegistry({
     onZoomChange,
     pageBreaks,
     printArea,
+    repeatTitles,
     returnFocusToGrid,
     t,
     toolbar,

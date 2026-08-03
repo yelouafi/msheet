@@ -687,6 +687,11 @@ test("previews prepared spreadsheet pages and invokes browser printing", async (
     await setSelection(view, 0, 0, 1, 1);
     await clickButtonByText(view, "File");
     await view.click('[data-command-id="set-print-area-from-selection"]');
+    await setSelection(view, 0, 0, 0, 0);
+    await clickButtonByText(view, "File");
+    await view.click('[data-command-id="set-repeat-title-rows"]');
+    await clickButtonByText(view, "File");
+    await view.click('[data-command-id="set-repeat-title-columns"]');
     await setSelection(view, 1, 1, 1, 1);
     await clickButtonByText(view, "File");
     await view.click('[data-command-id="add-row-page-break"]');
@@ -708,6 +713,19 @@ test("previews prepared spreadsheet pages and invokes browser printing", async (
       `String(!!document.querySelector('[data-testid="print-preview"]'))`,
       "true",
     );
+    await view.evaluate(`(() => {
+      window.print = () => {
+        document.documentElement.dataset.printInvoked = 'true';
+      };
+      const button = document.querySelector('[data-testid="print-browser-button"]');
+      if (!(button instanceof HTMLButtonElement)) throw new Error('Missing browser print button');
+      button.click();
+    })()`);
+    await waitForExpression(
+      view,
+      `document.documentElement.dataset.printInvoked ?? ''`,
+      "true",
+    );
     await waitForExpression(
       view,
       `String(document.querySelectorAll('[data-testid="print-preview-page"]').length)`,
@@ -727,6 +745,27 @@ test("previews prepared spreadsheet pages and invokes browser printing", async (
       view,
       `String(document.querySelectorAll('[data-testid="manual-page-break-indicator"]').length)`,
       "4",
+    );
+    await waitForExpression(
+      view,
+      `document.querySelector('[data-testid="repeat-title-rows-reference"]')?.textContent?.trim() ?? ''`,
+      "1",
+    );
+    await waitForExpression(
+      view,
+      `document.querySelector('[data-testid="repeat-title-columns-reference"]')?.textContent?.trim() ?? ''`,
+      "A",
+    );
+    await waitForExpression(
+      view,
+      `String(Array.from(document.querySelectorAll('[data-testid="print-preview-page"]')).filter((page) => page.textContent?.includes('Quarter')).length)`,
+      "4",
+    );
+    await view.click('[data-testid="repeat-titles-clear"]');
+    await waitForExpression(
+      view,
+      `String(Array.from(document.querySelectorAll('[data-testid="print-preview-page"]')).filter((page) => page.textContent?.includes('Quarter')).length)`,
+      "1",
     );
     await view.click('[data-testid="print-area-clear"]');
     await waitForExpression(
@@ -751,21 +790,17 @@ test("previews prepared spreadsheet pages and invokes browser printing", async (
       `document.querySelector('[data-testid="print-preview-page"]')?.getAttribute('style')?.includes('297mm') ? 'true' : 'false'`,
       "true",
     );
+    await view.evaluate(`document.querySelector('[data-testid="print-gridlines"]')
+      ?.scrollIntoView({ block: 'center' })`);
     await view.click('[data-testid="print-gridlines"]');
     await view.click('[data-testid="print-headings"]');
-    await view.click('[data-testid="print-browser-button"]');
-    await waitForExpression(
-      view,
-      `document.documentElement.dataset.printInvoked ?? ''`,
-      "true",
-    );
   } catch (error) {
     const screenshotPath = await captureFailure(view, "webview-print-preview-failure");
     throw new Error(
       `Print preview WebView test failed. Screenshot: ${screenshotPath}\n${error instanceof Error ? error.message : String(error)}`,
     );
   }
-}, 20_000);
+}, 30_000);
 
 test("downloads, edits, and safely reopens portable native workbooks", async () => {
   await ensureWebviewTmpDir();

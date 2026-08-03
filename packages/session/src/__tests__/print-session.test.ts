@@ -161,6 +161,40 @@ describe("print session", () => {
     expect(session.printing.addManualPageBreak("column", 12)).toBe(false);
   });
 
+  it("sets, applies, clears, and restores repeating title rows and columns", () => {
+    session.selection.setRange({ row: 0, col: 0 }, { row: 1, col: 1 });
+    expect(session.printing.dispatch({ kind: "setRepeatTitleRowsFromSelection" })).toBe(true);
+    expect(session.printing.dispatch({ kind: "setRepeatTitleColumnsFromSelection" })).toBe(true);
+    expect(session.printing.getRepeatTitlesReadModel()).toMatchObject({
+      rows: { range: { start: 0, end: 1 }, rangeText: "1:2", clear: { enabled: true } },
+      columns: { range: { start: 0, end: 1 }, rangeText: "A:B", clear: { enabled: true } },
+      clearAll: { enabled: true },
+    });
+
+    engine.setWorksheetPrintSettings(sheetId, {
+      printArea: [{ start: { row: 3, col: 2 }, end: { row: 3, col: 2 } }],
+    });
+    expect(session.printing.getReadModel().sheets[0]?.cells).toEqual([
+      expect.objectContaining({ row: 0, col: 0, text: "Heading" }),
+      expect.objectContaining({ row: 3, col: 2, text: "25" }),
+    ]);
+
+    expect(session.printing.dispatch({ kind: "clearRepeatTitles" })).toBe(true);
+    expect(session.printing.getRepeatTitlesReadModel()).toMatchObject({
+      rows: { rangeText: "", clear: { enabled: false } },
+      columns: { rangeText: "", clear: { enabled: false } },
+      clearAll: { enabled: false },
+    });
+    expect(session.printing.getReadModel().sheets[0]?.cells).toEqual([
+      expect.objectContaining({ row: 3, col: 2, text: "25" }),
+    ]);
+    session.undo();
+    expect(engine.getWorksheetPrintSettings(sheetId)).toMatchObject({
+      repeatRows: { start: 0, end: 1 },
+      repeatColumns: { start: 0, end: 1 },
+    });
+  });
+
   it("omits hidden and filtered content from the print read model", () => {
     engine.hideRows(sheetId, 3, 3);
     expect(session.printing.getReadModel().sheets[0]?.cells).toEqual([
