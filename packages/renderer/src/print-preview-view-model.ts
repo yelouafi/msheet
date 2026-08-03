@@ -34,6 +34,11 @@ interface PrintAxisItem {
   size: number;
 }
 
+interface PrintAxisPartition {
+  items: PrintAxisItem[];
+  manualBreakBefore: boolean;
+}
+
 export interface SpreadsheetPrintPreviewCellViewModel {
   key: string;
   text: string;
@@ -81,6 +86,8 @@ export interface SpreadsheetPrintPreviewPageViewModel {
   scale: number;
   printGridlines: boolean;
   printHeadings: boolean;
+  manualRowBreakBefore: boolean;
+  manualColumnBreakBefore: boolean;
   columns: SpreadsheetPrintPreviewColumnViewModel[];
   rows: SpreadsheetPrintPreviewRowViewModel[];
   cells: SpreadsheetPrintPreviewCellViewModel[];
@@ -175,21 +182,31 @@ function resolveScale(
   return Math.min(4, Math.max(0.1, scale));
 }
 
-function partitionAxis(items: readonly PrintAxisItem[], capacity: number): PrintAxisItem[][] {
-  const partitions: PrintAxisItem[][] = [];
+function partitionAxis(
+  items: readonly PrintAxisItem[],
+  capacity: number,
+  manualBreaks: readonly number[],
+): PrintAxisPartition[] {
+  const partitions: PrintAxisPartition[] = [];
   let current: PrintAxisItem[] = [];
+  let manualBreakBefore = false;
   let used = 0;
   for (const item of items) {
-    if (current.length > 0 && used + item.size > capacity) {
-      partitions.push(current);
+    const previous = current[current.length - 1];
+    const hasManualBreak = previous !== undefined && manualBreaks.some((index) => (
+      index > previous.index && index <= item.index
+    ));
+    if (current.length > 0 && (hasManualBreak || used + item.size > capacity)) {
+      partitions.push({ items: current, manualBreakBefore });
       current = [];
+      manualBreakBefore = hasManualBreak;
       used = 0;
     }
     current.push(item);
     used += item.size;
   }
-  if (current.length > 0) partitions.push(current);
-  return partitions.length > 0 ? partitions : [[]];
+  if (current.length > 0) partitions.push({ items: current, manualBreakBefore });
+  return partitions;
 }
 
 function createCellViewModel(
@@ -268,11 +285,21 @@ function createSheetPages(sheet: SpreadsheetPrintSheetReadModel) {
       DEFAULT_ROW_HEIGHT,
       availableHeightPx / scale - headingHeight,
     );
-    const columnPages = partitionAxis(columns, columnCapacity);
-    const rowPages = partitionAxis(rows, rowCapacity);
+    const columnPages = partitionAxis(
+      columns,
+      columnCapacity,
+      sheet.settings.manualColumnBreaks ?? [],
+    );
+    const rowPages = partitionAxis(
+      rows,
+      rowCapacity,
+      sheet.settings.manualRowBreaks ?? [],
+    );
 
-    for (const pageRows of rowPages) {
-      for (const pageColumns of columnPages) {
+    for (const rowPage of rowPages) {
+      for (const columnPage of columnPages) {
+        const pageRows = rowPage.items;
+        const pageColumns = columnPage.items;
         const headingWidthMm = headingWidth * scale * MM_PER_CSS_PIXEL;
         const headingHeightMm = headingHeight * scale * MM_PER_CSS_PIXEL;
         const columnPositions = new Map<number, { left: number; width: number }>();
@@ -324,6 +351,8 @@ function createSheetPages(sheet: SpreadsheetPrintSheetReadModel) {
           scale,
           printGridlines: sheet.settings.printGridlines,
           printHeadings: sheet.settings.printHeadings,
+          manualRowBreakBefore: rowPage.manualBreakBefore,
+          manualColumnBreakBefore: columnPage.manualBreakBefore,
           columns: columnViewModels,
           rows: rowViewModels,
           cells,

@@ -109,11 +109,35 @@ function normalizePrintArea(
   return normalized.length > 0 ? normalized : undefined;
 }
 
+function normalizeManualPageBreaks(
+  breaks: number[] | undefined,
+  limit: number | undefined,
+): number[] | undefined {
+  if (!Array.isArray(breaks)) return undefined;
+  const normalized = new Set<number>();
+  for (const value of breaks) {
+    if (!Number.isFinite(value)) continue;
+    const index = Math.floor(value);
+    if (index <= 0 || (limit !== undefined && index >= limit)) continue;
+    normalized.add(index);
+  }
+  const sorted = [...normalized].sort((left, right) => left - right);
+  return sorted.length > 0 ? sorted : undefined;
+}
+
 export function normalizeWorksheetPrintSettings(
   settings: Partial<WorksheetPrintSettings> | undefined,
   limits: { rows?: number; cols?: number } = {},
 ): WorksheetPrintSettings {
   const printArea = normalizePrintArea(settings?.printArea, limits);
+  const manualRowBreaks = normalizeManualPageBreaks(
+    settings?.manualRowBreaks,
+    limits.rows,
+  );
+  const manualColumnBreaks = normalizeManualPageBreaks(
+    settings?.manualColumnBreaks,
+    limits.cols,
+  );
   return {
     orientation: settings?.orientation === "landscape" ? "landscape" : "portrait",
     paperSize: normalizePaperSize(settings?.paperSize),
@@ -122,6 +146,8 @@ export function normalizeWorksheetPrintSettings(
     printGridlines: settings?.printGridlines === true,
     printHeadings: settings?.printHeadings === true,
     ...(printArea ? { printArea } : {}),
+    ...(manualRowBreaks ? { manualRowBreaks } : {}),
+    ...(manualColumnBreaks ? { manualColumnBreaks } : {}),
   };
 }
 

@@ -55,6 +55,14 @@ export function getSpreadsheetSemanticCommandId(
       return command.delta > 0 ? "increase-decimal-places" : "decrease-decimal-places";
     case "setTableStyleOption":
       return `table-style-${toKebabCase(command.option)}`;
+    case "addManualPageBreak":
+      return `add-${command.axis}-page-break`;
+    case "moveManualPageBreak":
+      return `move-${command.axis}-page-break`;
+    case "removeManualPageBreak":
+      return `remove-${command.axis}-page-break`;
+    case "clearManualPageBreaks":
+      return "clear-page-breaks";
     case "selectPivotTableRegion":
       return `select-pivot-${command.target}`;
     default:

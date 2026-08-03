@@ -176,6 +176,19 @@ export type UiMessageKey =
   | "print.area.automatic"
   | "print.area.set"
   | "print.area.clear"
+  | "print.breaks"
+  | "print.breaks.automatic"
+  | "print.breaks.insertRow"
+  | "print.breaks.insertColumn"
+  | "print.breaks.clear"
+  | "print.breaks.beforeRow"
+  | "print.breaks.beforeColumn"
+  | "print.breaks.moveRowPosition"
+  | "print.breaks.moveColumnPosition"
+  | "print.breaks.move"
+  | "print.breaks.remove"
+  | "print.breaks.rowIndicator"
+  | "print.breaks.columnIndicator"
   | "formulaBar.expand"
   | "formulaBar.collapse"
   | "formulaBar.accept"
@@ -1354,6 +1367,19 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "print.area.automatic": "Automatic (used cells)",
     "print.area.set": "Set print area",
     "print.area.clear": "Clear print area",
+    "print.breaks": "Page breaks",
+    "print.breaks.automatic": "Automatic breaks only",
+    "print.breaks.insertRow": "Insert row break",
+    "print.breaks.insertColumn": "Insert column break",
+    "print.breaks.clear": "Clear page breaks",
+    "print.breaks.beforeRow": "Before row {{value}}",
+    "print.breaks.beforeColumn": "Before column {{value}}",
+    "print.breaks.moveRowPosition": "Move row break before row",
+    "print.breaks.moveColumnPosition": "Move column break before column number",
+    "print.breaks.move": "Move",
+    "print.breaks.remove": "Remove",
+    "print.breaks.rowIndicator": "Manual row break",
+    "print.breaks.columnIndicator": "Manual column break",
     "formulaBar.expand": "Expand formula bar",
     "formulaBar.collapse": "Collapse formula bar",
     "formulaBar.accept": "Accept edit",
@@ -2529,6 +2555,19 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "print.area.automatic": "Automatique (cellules utilisées)",
     "print.area.set": "Définir la zone d’impression",
     "print.area.clear": "Effacer la zone d’impression",
+    "print.breaks": "Sauts de page",
+    "print.breaks.automatic": "Sauts automatiques uniquement",
+    "print.breaks.insertRow": "Insérer un saut de ligne",
+    "print.breaks.insertColumn": "Insérer un saut de colonne",
+    "print.breaks.clear": "Effacer les sauts de page",
+    "print.breaks.beforeRow": "Avant la ligne {{value}}",
+    "print.breaks.beforeColumn": "Avant la colonne {{value}}",
+    "print.breaks.moveRowPosition": "Déplacer le saut avant la ligne",
+    "print.breaks.moveColumnPosition": "Déplacer le saut avant le numéro de colonne",
+    "print.breaks.move": "Déplacer",
+    "print.breaks.remove": "Supprimer",
+    "print.breaks.rowIndicator": "Saut de ligne manuel",
+    "print.breaks.columnIndicator": "Saut de colonne manuel",
     "formulaBar.expand": "Développer la barre de formule",
     "formulaBar.collapse": "Réduire la barre de formule",
     "formulaBar.accept": "Valider la modification",

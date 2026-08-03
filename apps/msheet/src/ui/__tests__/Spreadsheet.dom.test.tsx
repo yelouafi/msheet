@@ -14740,4 +14740,45 @@ describe("Spreadsheet DOM interactions", () => {
     await user.click(within(container).getByRole("menuitem", { name: "Clear print area" }));
     expect(engine.getWorksheetPrintSettings(session.getState().activeSheetId)?.printArea).toBeUndefined();
   });
+
+  it("shares manual page-break commands between the File menu and session", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+    act(() => {
+      getSpreadsheetRuntime().session.selection.setRange(
+        { row: 2, col: 2 },
+        { row: 2, col: 2 },
+      );
+    });
+
+    await user.click(within(container).getByRole("menuitem", { name: "File" }));
+    const insertRowBreak = within(container).getByRole("menuitem", {
+      name: "Insert row break",
+    });
+    expect(insertRowBreak.getAttribute("data-command-id")).toBe("add-row-page-break");
+    await user.click(insertRowBreak);
+
+    await user.click(within(container).getByRole("menuitem", { name: "File" }));
+    const insertColumnBreak = within(container).getByRole("menuitem", {
+      name: "Insert column break",
+    });
+    expect(insertColumnBreak.getAttribute("data-command-id")).toBe("add-column-page-break");
+    await user.click(insertColumnBreak);
+    const { engine, session } = getSpreadsheetRuntime();
+    expect(engine.getWorksheetPrintSettings(session.getState().activeSheetId)).toMatchObject({
+      manualRowBreaks: [2],
+      manualColumnBreaks: [2],
+    });
+
+    await user.click(within(container).getByRole("menuitem", { name: "File" }));
+    const clearPageBreaks = within(container).getByRole("menuitem", {
+      name: "Clear page breaks",
+    });
+    expect(clearPageBreaks.getAttribute("data-command-id")).toBe("clear-page-breaks");
+    await user.click(clearPageBreaks);
+    expect(engine.getWorksheetPrintSettings(session.getState().activeSheetId)?.manualRowBreaks)
+      .toBeUndefined();
+    expect(engine.getWorksheetPrintSettings(session.getState().activeSheetId)?.manualColumnBreaks)
+      .toBeUndefined();
+  });
 });

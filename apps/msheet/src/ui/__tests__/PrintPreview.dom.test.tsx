@@ -86,4 +86,40 @@ describe("print preview", () => {
     );
     expect(within(container).getByText("Revenue")).toBeTruthy();
   });
+
+  it("inserts, moves, previews, and clears manual page breaks", async () => {
+    act(() => {
+      getSpreadsheetRuntime().session.selection.setRange(
+        { row: 1, col: 1 },
+        { row: 1, col: 1 },
+      );
+    });
+    const user = userEvent.setup();
+    const { container } = render(<PrintPreview onClose={() => {}} />);
+
+    await user.click(within(container).getByTestId("manual-row-break-insert"));
+    await user.click(within(container).getByTestId("manual-column-break-insert"));
+    const { engine, session } = getSpreadsheetRuntime();
+    expect(engine.getWorksheetPrintSettings(session.getState().activeSheetId)).toMatchObject({
+      manualRowBreaks: [1],
+      manualColumnBreaks: [1],
+    });
+    expect(within(container).getAllByTestId("print-preview-page")).toHaveLength(4);
+    expect(within(container).getAllByTestId("manual-page-break-indicator")).toHaveLength(4);
+
+    const rowPosition = within(container).getByTestId("manual-row-break-position-1");
+    await user.clear(rowPosition);
+    await user.type(rowPosition, "3");
+    await user.click(within(container).getByTestId("manual-row-break-move-1"));
+    expect(engine.getWorksheetPrintSettings(session.getState().activeSheetId)?.manualRowBreaks)
+      .toEqual([2]);
+    expect(within(container).getByText("Before row 3")).toBeTruthy();
+
+    await user.click(within(container).getByTestId("manual-page-breaks-clear"));
+    expect(engine.getWorksheetPrintSettings(session.getState().activeSheetId)?.manualRowBreaks)
+      .toBeUndefined();
+    expect(engine.getWorksheetPrintSettings(session.getState().activeSheetId)?.manualColumnBreaks)
+      .toBeUndefined();
+    expect(within(container).getAllByTestId("print-preview-page")).toHaveLength(1);
+  });
 });

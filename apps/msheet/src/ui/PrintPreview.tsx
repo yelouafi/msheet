@@ -1,4 +1,4 @@
-import { useCallback, useEffect } from "react";
+import { useCallback, useEffect, useState } from "react";
 import type { SpreadsheetPrintPreviewPageViewModel } from "@msheet/renderer";
 import { useUiStrings, type UiMessageKey } from "./ui-i18n";
 import { usePrintPreviewModel } from "./use-print-preview-model";
@@ -6,6 +6,8 @@ import type {
   PrintMargins,
   PrintPaperSize,
   PrintScaling,
+  SpreadsheetPrintCommand,
+  SpreadsheetPrintPageBreakItemReadModel,
   SpreadsheetPrintScope,
   WorksheetPrintSettings,
 } from "./spreadsheet-ui-session";
@@ -65,6 +67,72 @@ function NumberField({
   );
 }
 
+function ManualPageBreakControl({
+  dispatch,
+  item,
+  limit,
+}: {
+  dispatch: (command: SpreadsheetPrintCommand) => boolean;
+  item: SpreadsheetPrintPageBreakItemReadModel;
+  limit: number;
+}) {
+  const { t } = useUiStrings();
+  const [draft, setDraft] = useState(String(item.index + 1));
+  const targetIndex = Number(draft) - 1;
+  const canMove = Number.isInteger(targetIndex)
+    && targetIndex > 0
+    && targetIndex < limit
+    && targetIndex !== item.index;
+  const axisName = item.axis === "row" ? "row" : "column";
+
+  return (
+    <div
+      className="grid grid-cols-[64px_auto_auto] items-center gap-1.5"
+      data-testid={`manual-${axisName}-break-${item.index}`}
+    >
+      <span className="col-span-3 min-w-0 text-[11px] text-gray-700">
+        {item.axis === "row"
+          ? t("print.breaks.beforeRow", { value: item.label })
+          : t("print.breaks.beforeColumn", { value: item.label })}
+      </span>
+      <input
+        type="number"
+        min={2}
+        max={limit}
+        value={draft}
+        aria-label={item.axis === "row"
+          ? t("print.breaks.moveRowPosition")
+          : t("print.breaks.moveColumnPosition")}
+        className="h-7 min-w-0 rounded border border-gray-300 px-1.5 text-[11px] outline-none focus:border-green-600"
+        onChange={(event) => setDraft(event.target.value)}
+        data-testid={`manual-${axisName}-break-position-${item.index}`}
+      />
+      <button
+        type="button"
+        className="rounded border border-gray-300 px-1.5 py-1 text-[10px] font-medium text-gray-700 enabled:hover:bg-gray-50 disabled:opacity-40"
+        disabled={!canMove}
+        onClick={() => dispatch({
+          kind: "moveManualPageBreak",
+          axis: item.axis,
+          fromIndex: item.index,
+          toIndex: targetIndex,
+        })}
+        data-testid={`manual-${axisName}-break-move-${item.index}`}
+      >
+        {t("print.breaks.move")}
+      </button>
+      <button
+        type="button"
+        className="rounded border border-gray-300 px-1.5 py-1 text-[10px] font-medium text-gray-700 hover:bg-gray-50"
+        onClick={() => dispatch(item.removeCommand)}
+        data-testid={`manual-${axisName}-break-remove-${item.index}`}
+      >
+        {t("print.breaks.remove")}
+      </button>
+    </div>
+  );
+}
+
 function PrintPage({ page }: { page: SpreadsheetPrintPreviewPageViewModel }) {
   const headingTop = page.columns.length > 0
     ? page.contentTopMm
@@ -91,7 +159,31 @@ function PrintPage({ page }: { page: SpreadsheetPrintPreviewPageViewModel }) {
       style={{ width: `${page.paperWidthMm}mm`, height: `${page.paperHeightMm}mm` }}
       data-testid="print-preview-page"
       data-page-number={page.pageNumber}
+      data-manual-row-break-before={page.manualRowBreakBefore || undefined}
+      data-manual-column-break-before={page.manualColumnBreakBefore || undefined}
     >
+      {page.manualRowBreakBefore ? (
+        <div
+          aria-hidden
+          className="msheet-print-controls absolute z-10 border-t-2 border-dashed border-sky-600"
+          style={{
+            left: `${page.contentLeftMm}mm`,
+            top: `${page.contentTopMm}mm`,
+            width: `${page.contentWidthMm}mm`,
+          }}
+        />
+      ) : null}
+      {page.manualColumnBreakBefore ? (
+        <div
+          aria-hidden
+          className="msheet-print-controls absolute z-10 border-l-2 border-dashed border-sky-600"
+          style={{
+            left: `${page.contentLeftMm}mm`,
+            top: `${page.contentTopMm}mm`,
+            height: `${page.contentHeightMm}mm`,
+          }}
+        />
+      ) : null}
       {page.printHeadings ? (
         <>
           <div
@@ -277,7 +369,7 @@ export function PrintPreview({ onClose }: { onClose: () => void }) {
                   type="button"
                   className="min-w-0 flex-1 rounded-md border border-gray-300 px-2 py-1.5 text-[11px] font-medium text-gray-700 enabled:hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50"
                   disabled={!readModel.activeSheetPrintArea.setFromSelection.enabled}
-                  onClick={() => actions.dispatchPrintAreaCommand(
+                  onClick={() => actions.dispatchPrintCommand(
                     readModel.activeSheetPrintArea.setFromSelection.command,
                   )}
                   data-testid="print-area-set"
@@ -288,7 +380,7 @@ export function PrintPreview({ onClose }: { onClose: () => void }) {
                   type="button"
                   className="min-w-0 flex-1 rounded-md border border-gray-300 px-2 py-1.5 text-[11px] font-medium text-gray-700 enabled:hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50"
                   disabled={!readModel.activeSheetPrintArea.clear.enabled}
-                  onClick={() => actions.dispatchPrintAreaCommand(
+                  onClick={() => actions.dispatchPrintCommand(
                     readModel.activeSheetPrintArea.clear.command,
                   )}
                   data-testid="print-area-clear"
@@ -296,6 +388,65 @@ export function PrintPreview({ onClose }: { onClose: () => void }) {
                   {t("print.area.clear")}
                 </button>
               </div>
+            </section>
+            <section className="grid gap-2 rounded-md border border-gray-200 p-2.5" aria-label={t("print.breaks")}>
+              <div>
+                <h3 className="text-[12px] font-semibold text-gray-700">{t("print.breaks")}</h3>
+                {readModel.activeSheetPageBreaks.rowBreaks.length === 0
+                  && readModel.activeSheetPageBreaks.columnBreaks.length === 0 ? (
+                    <p className="mt-0.5 text-[11px] text-gray-600">{t("print.breaks.automatic")}</p>
+                  ) : null}
+              </div>
+              <div className="grid grid-cols-2 gap-1.5">
+                <button
+                  type="button"
+                  className="rounded-md border border-gray-300 px-2 py-1.5 text-[10px] font-medium text-gray-700 enabled:hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50"
+                  disabled={!readModel.activeSheetPageBreaks.insertRowAtActiveCell.enabled}
+                  onClick={() => actions.dispatchPrintCommand(
+                    readModel.activeSheetPageBreaks.insertRowAtActiveCell.command,
+                  )}
+                  data-testid="manual-row-break-insert"
+                >
+                  {t("print.breaks.insertRow")}
+                </button>
+                <button
+                  type="button"
+                  className="rounded-md border border-gray-300 px-2 py-1.5 text-[10px] font-medium text-gray-700 enabled:hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50"
+                  disabled={!readModel.activeSheetPageBreaks.insertColumnAtActiveCell.enabled}
+                  onClick={() => actions.dispatchPrintCommand(
+                    readModel.activeSheetPageBreaks.insertColumnAtActiveCell.command,
+                  )}
+                  data-testid="manual-column-break-insert"
+                >
+                  {t("print.breaks.insertColumn")}
+                </button>
+              </div>
+              <div className="grid gap-1.5">
+                {[
+                  ...readModel.activeSheetPageBreaks.rowBreaks,
+                  ...readModel.activeSheetPageBreaks.columnBreaks,
+                ].map((item) => (
+                  <ManualPageBreakControl
+                    key={`${item.axis}:${item.index}`}
+                    dispatch={actions.dispatchPrintCommand}
+                    item={item}
+                    limit={item.axis === "row"
+                      ? readModel.activeSheetPageBreaks.rowLimit
+                      : readModel.activeSheetPageBreaks.columnLimit}
+                  />
+                ))}
+              </div>
+              <button
+                type="button"
+                className="rounded-md border border-gray-300 px-2 py-1.5 text-[10px] font-medium text-gray-700 enabled:hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50"
+                disabled={!readModel.activeSheetPageBreaks.clearAll.enabled}
+                onClick={() => actions.dispatchPrintCommand(
+                  readModel.activeSheetPageBreaks.clearAll.command,
+                )}
+                data-testid="manual-page-breaks-clear"
+              >
+                {t("print.breaks.clear")}
+              </button>
             </section>
             <label className="grid gap-1 text-[12px] font-semibold text-gray-700">
               {t("print.orientation")}
@@ -388,6 +539,16 @@ export function PrintPreview({ onClose }: { onClose: () => void }) {
             <div key={page.key} className="flex flex-col items-center gap-2 print:block">
               <div className="msheet-print-controls text-[12px] font-medium text-gray-600">
                 {page.sheetName} · {t("print.pageOf", { page: page.pageNumber, count: page.pageCount })}
+                {page.manualRowBreakBefore ? (
+                  <span className="ml-2 text-sky-700" data-testid="manual-page-break-indicator">
+                    · {t("print.breaks.rowIndicator")}
+                  </span>
+                ) : null}
+                {page.manualColumnBreakBefore ? (
+                  <span className="ml-2 text-sky-700" data-testid="manual-page-break-indicator">
+                    · {t("print.breaks.columnIndicator")}
+                  </span>
+                ) : null}
               </div>
               <PrintPage page={page} />
             </div>

@@ -687,6 +687,11 @@ test("previews prepared spreadsheet pages and invokes browser printing", async (
     await setSelection(view, 0, 0, 1, 1);
     await clickButtonByText(view, "File");
     await view.click('[data-command-id="set-print-area-from-selection"]');
+    await setSelection(view, 1, 1, 1, 1);
+    await clickButtonByText(view, "File");
+    await view.click('[data-command-id="add-row-page-break"]');
+    await clickButtonByText(view, "File");
+    await view.click('[data-command-id="add-column-page-break"]');
     await view.evaluate(`(() => {
       window.print = () => {
         document.documentElement.dataset.printInvoked = 'true';
@@ -706,7 +711,7 @@ test("previews prepared spreadsheet pages and invokes browser printing", async (
     await waitForExpression(
       view,
       `String(document.querySelectorAll('[data-testid="print-preview-page"]').length)`,
-      "1",
+      "4",
     );
     await waitForExpression(
       view,
@@ -718,11 +723,22 @@ test("previews prepared spreadsheet pages and invokes browser printing", async (
       `String(document.querySelector('[data-testid="print-preview"]')?.textContent?.includes('Outside print area') ?? false)`,
       "false",
     );
+    await waitForExpression(
+      view,
+      `String(document.querySelectorAll('[data-testid="manual-page-break-indicator"]').length)`,
+      "4",
+    );
     await view.click('[data-testid="print-area-clear"]');
     await waitForExpression(
       view,
       `String(document.querySelector('[data-testid="print-preview"]')?.textContent?.includes('Outside print area') ?? false)`,
       "true",
+    );
+    await view.click('[data-testid="manual-page-breaks-clear"]');
+    await waitForExpression(
+      view,
+      `String(document.querySelectorAll('[data-testid="manual-page-break-indicator"]').length)`,
+      "0",
     );
     await view.evaluate(`(() => {
       const select = document.querySelector('[data-testid="print-orientation"]');

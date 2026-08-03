@@ -807,6 +807,10 @@ export interface WorksheetPrintSettings {
   printHeadings: boolean;
   /** Durable worksheet regions used by active-sheet and workbook printing. */
   printArea?: SelectionRange[];
+  /** Zero-based rows that start a new printed page. Row zero is never valid. */
+  manualRowBreaks?: number[];
+  /** Zero-based columns that start a new printed page. Column zero is never valid. */
+  manualColumnBreaks?: number[];
 }
 
 export interface Worksheet {

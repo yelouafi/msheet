@@ -297,7 +297,11 @@ Status: In Progress
 - [x] Slice 1B now includes durable multi-range print areas that follow
   structural edits, survive native-file round trips, and are shared by File
   menu commands and the print preview.
-- [ ] Slice 1B remains for manual breaks, repeating titles, and headers/footers.
+- [x] Durable row and column page breaks can be inserted, moved, removed, and
+  cleared through shared commands; they follow structural edits, drive
+  renderer pagination, and have localized preview indicators plus native-file,
+  DOM, and real-browser coverage.
+- [ ] Slice 1B remains for repeating titles and headers/footers.
 - [ ] Slice 1C remains for complete formatted content and floating objects.
 
 Ship a useful print workflow before adding advanced desktop page-layout depth.

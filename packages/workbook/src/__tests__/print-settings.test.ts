@@ -38,6 +38,15 @@ describe("worksheet print settings", () => {
     ]);
   });
 
+  it("normalizes, bounds, sorts, and de-duplicates manual page breaks", () => {
+    const settings = normalizeWorksheetPrintSettings({
+      manualRowBreaks: [8, 2, 8, 0, -4, 99, Number.NaN],
+      manualColumnBreaks: [6, 1, 3, 3, 40],
+    }, { rows: 10, cols: 8 });
+    expect(settings.manualRowBreaks).toEqual([2, 8]);
+    expect(settings.manualColumnBreaks).toEqual([1, 3, 6]);
+  });
+
   it("persists settings per sheet and restores missing legacy settings with defaults", () => {
     const saved = { current: null as PersistedState | null };
     const persistence = {
@@ -58,6 +67,8 @@ describe("worksheet print settings", () => {
       scaling: { kind: "fit-width" },
       printGridlines: true,
       printArea: [{ start: { row: 1, col: 1 }, end: { row: 8, col: 5 } }],
+      manualRowBreaks: [4, 8],
+      manualColumnBreaks: [3],
     })).toBe(true);
     expect(saved.current?.sheets[secondSheetId]?.printSettings).toEqual({
       orientation: "landscape",
@@ -67,6 +78,8 @@ describe("worksheet print settings", () => {
       printGridlines: true,
       printHeadings: false,
       printArea: [{ start: { row: 1, col: 1 }, end: { row: 8, col: 5 } }],
+      manualRowBreaks: [4, 8],
+      manualColumnBreaks: [3],
     });
 
     const restored = new SpreadsheetEngine({ persistence });
@@ -83,18 +96,24 @@ describe("worksheet print settings", () => {
     );
   });
 
-  it("tracks print areas through row and column structural edits", () => {
+  it("tracks print areas and manual breaks through structural edits", () => {
     const engine = new SpreadsheetEngine({ persistence: null, rows: 20, cols: 10 });
     const sheetId = engine.getState().sheetOrder[0]!;
     engine.setWorksheetPrintSettings(sheetId, {
       printArea: [{ start: { row: 2, col: 1 }, end: { row: 5, col: 3 } }],
+      manualRowBreaks: [2, 5],
+      manualColumnBreaks: [1, 3],
     });
 
     expect(engine.insertRows(sheetId, 4, 2)).toBe(true);
     expect(engine.getWorksheetPrintSettings(sheetId)?.printArea).toEqual([
       { start: { row: 2, col: 1 }, end: { row: 7, col: 3 } },
     ]);
+    expect(engine.getWorksheetPrintSettings(sheetId)?.manualRowBreaks).toEqual([2, 7]);
     expect(engine.deleteColumns(sheetId, 1, 3)).toBe(true);
     expect(engine.getWorksheetPrintSettings(sheetId)?.printArea).toBeUndefined();
+    expect(engine.getWorksheetPrintSettings(sheetId)?.manualColumnBreaks).toEqual([1]);
+    expect(engine.deleteRows(sheetId, 2)).toBe(true);
+    expect(engine.getWorksheetPrintSettings(sheetId)?.manualRowBreaks).toEqual([2, 6]);
   });
 });

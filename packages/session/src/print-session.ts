@@ -1,5 +1,5 @@
 import { normalizeBounds, type RectBounds } from "@msheet/core/bounds";
-import { parseKey } from "@msheet/core/cell-address";
+import { colToLetter, parseKey } from "@msheet/core/cell-address";
 import type {
   CellFormat,
   SelectionRange,
@@ -45,6 +45,7 @@ export interface SpreadsheetPrintReadModel {
   scope: SpreadsheetPrintScope;
   scopeOptions: SpreadsheetPrintScopeOptionReadModel[];
   activeSheetPrintArea: SpreadsheetPrintAreaReadModel;
+  activeSheetPageBreaks: SpreadsheetPrintPageBreakReadModel;
   sheets: SpreadsheetPrintSheetReadModel[];
 }
 
@@ -61,19 +62,77 @@ export interface SpreadsheetPrintAreaReadModel {
   };
 }
 
+export type SpreadsheetPrintPageBreakAxis = "row" | "column";
+
+export interface SpreadsheetPrintPageBreakItemReadModel {
+  axis: SpreadsheetPrintPageBreakAxis;
+  index: number;
+  label: string;
+  removeCommand: {
+    kind: "removeManualPageBreak";
+    axis: SpreadsheetPrintPageBreakAxis;
+    index: number;
+  };
+}
+
+export interface SpreadsheetPrintPageBreakReadModel {
+  rowLimit: number;
+  columnLimit: number;
+  rowBreaks: SpreadsheetPrintPageBreakItemReadModel[];
+  columnBreaks: SpreadsheetPrintPageBreakItemReadModel[];
+  insertRowAtActiveCell: {
+    enabled: boolean;
+    command: { kind: "addManualPageBreak"; axis: "row"; index: number };
+  };
+  insertColumnAtActiveCell: {
+    enabled: boolean;
+    command: { kind: "addManualPageBreak"; axis: "column"; index: number };
+  };
+  clearAll: {
+    enabled: boolean;
+    command: { kind: "clearManualPageBreaks" };
+  };
+}
+
 export type SpreadsheetPrintCommand =
   | { kind: "setPrintScope"; scope: SpreadsheetPrintScope }
   | { kind: "setActiveSheetPrintSettings"; settings: Partial<WorksheetPrintSettings> }
   | { kind: "setPrintAreaFromSelection" }
-  | { kind: "clearPrintArea" };
+  | { kind: "clearPrintArea" }
+  | {
+      kind: "addManualPageBreak";
+      axis: SpreadsheetPrintPageBreakAxis;
+      index: number;
+    }
+  | {
+      kind: "moveManualPageBreak";
+      axis: SpreadsheetPrintPageBreakAxis;
+      fromIndex: number;
+      toIndex: number;
+    }
+  | {
+      kind: "removeManualPageBreak";
+      axis: SpreadsheetPrintPageBreakAxis;
+      index: number;
+    }
+  | { kind: "clearManualPageBreaks" };
 
 export interface SpreadsheetPrintSessionApi {
   getReadModel(): SpreadsheetPrintReadModel;
   getPrintAreaReadModel(): SpreadsheetPrintAreaReadModel;
+  getPageBreakReadModel(): SpreadsheetPrintPageBreakReadModel;
   setScope(scope: SpreadsheetPrintScope): void;
   updateActiveSheetSettings(settings: Partial<WorksheetPrintSettings>): boolean;
   setPrintAreaFromSelection(): boolean;
   clearPrintArea(): boolean;
+  addManualPageBreak(axis: SpreadsheetPrintPageBreakAxis, index: number): boolean;
+  moveManualPageBreak(
+    axis: SpreadsheetPrintPageBreakAxis,
+    fromIndex: number,
+    toIndex: number,
+  ): boolean;
+  removeManualPageBreak(axis: SpreadsheetPrintPageBreakAxis, index: number): boolean;
+  clearManualPageBreaks(): boolean;
   execute(command: SpreadsheetPrintCommand): boolean;
   dispatch(command: unknown): boolean;
 }
@@ -120,6 +179,24 @@ function getSheetRegions(
   }];
 }
 
+function getManualPageBreaks(
+  settings: WorksheetPrintSettings,
+  axis: SpreadsheetPrintPageBreakAxis,
+): number[] {
+  return axis === "row"
+    ? [...(settings.manualRowBreaks ?? [])]
+    : [...(settings.manualColumnBreaks ?? [])];
+}
+
+function getManualPageBreakSettings(
+  axis: SpreadsheetPrintPageBreakAxis,
+  breaks: number[] | undefined,
+): Partial<WorksheetPrintSettings> {
+  return axis === "row"
+    ? { manualRowBreaks: breaks }
+    : { manualColumnBreaks: breaks };
+}
+
 export class PrintSessionFacet implements SpreadsheetPrintSessionApi {
   constructor(private readonly context: PrintSessionContext) {}
 
@@ -140,6 +217,48 @@ export class PrintSessionFacet implements SpreadsheetPrintSessionApi {
       clear: {
         enabled: printArea.length > 0,
         command: { kind: "clearPrintArea" },
+      },
+    };
+  }
+
+  getPageBreakReadModel(): SpreadsheetPrintPageBreakReadModel {
+    const state = this.context.getState();
+    const settings = this.context.engine.getWorksheetPrintSettings(state.activeSheetId);
+    const rowBreaks = settings?.manualRowBreaks ?? [];
+    const columnBreaks = settings?.manualColumnBreaks ?? [];
+    const { activeCell } = state.selection;
+    const rows = this.context.engine.getState().config.rows;
+    const cols = this.context.engine.getState().config.cols;
+    return {
+      rowLimit: rows,
+      columnLimit: cols,
+      rowBreaks: rowBreaks.map((index) => ({
+        axis: "row",
+        index,
+        label: String(index + 1),
+        removeCommand: { kind: "removeManualPageBreak", axis: "row", index },
+      })),
+      columnBreaks: columnBreaks.map((index) => ({
+        axis: "column",
+        index,
+        label: colToLetter(index),
+        removeCommand: { kind: "removeManualPageBreak", axis: "column", index },
+      })),
+      insertRowAtActiveCell: {
+        enabled: activeCell.row > 0
+          && activeCell.row < rows
+          && !rowBreaks.includes(activeCell.row),
+        command: { kind: "addManualPageBreak", axis: "row", index: activeCell.row },
+      },
+      insertColumnAtActiveCell: {
+        enabled: activeCell.col > 0
+          && activeCell.col < cols
+          && !columnBreaks.includes(activeCell.col),
+        command: { kind: "addManualPageBreak", axis: "column", index: activeCell.col },
+      },
+      clearAll: {
+        enabled: rowBreaks.length > 0 || columnBreaks.length > 0,
+        command: { kind: "clearManualPageBreaks" },
       },
     };
   }
@@ -202,6 +321,7 @@ export class PrintSessionFacet implements SpreadsheetPrintSessionApi {
         { id: "workbook", enabled: document.sheetOrder.length > 0 },
       ],
       activeSheetPrintArea: this.getPrintAreaReadModel(),
+      activeSheetPageBreaks: this.getPageBreakReadModel(),
       sheets,
     };
   }
@@ -234,6 +354,73 @@ export class PrintSessionFacet implements SpreadsheetPrintSessionApi {
     return this.updateActiveSheetSettings({ printArea: undefined });
   }
 
+  addManualPageBreak(axis: SpreadsheetPrintPageBreakAxis, index: number): boolean {
+    const { activeSheetId } = this.context.getState();
+    const settings = this.context.engine.getWorksheetPrintSettings(activeSheetId);
+    const limit = axis === "row"
+      ? this.context.engine.getState().config.rows
+      : this.context.engine.getState().config.cols;
+    if (!settings || !Number.isInteger(index) || index <= 0 || index >= limit) return false;
+    const current = getManualPageBreaks(settings, axis);
+    if (current.includes(index)) return false;
+    return this.updateActiveSheetSettings(getManualPageBreakSettings(
+      axis,
+      [...current, index].sort((left, right) => left - right),
+    ));
+  }
+
+  moveManualPageBreak(
+    axis: SpreadsheetPrintPageBreakAxis,
+    fromIndex: number,
+    toIndex: number,
+  ): boolean {
+    const { activeSheetId } = this.context.getState();
+    const settings = this.context.engine.getWorksheetPrintSettings(activeSheetId);
+    const limit = axis === "row"
+      ? this.context.engine.getState().config.rows
+      : this.context.engine.getState().config.cols;
+    if (
+      !settings
+      || !Number.isInteger(fromIndex)
+      || !Number.isInteger(toIndex)
+      || toIndex <= 0
+      || toIndex >= limit
+      || fromIndex === toIndex
+    ) return false;
+    const current = getManualPageBreaks(settings, axis);
+    if (!current.includes(fromIndex) || current.includes(toIndex)) return false;
+    return this.updateActiveSheetSettings(getManualPageBreakSettings(
+      axis,
+      current.map((index) => index === fromIndex ? toIndex : index)
+        .sort((left, right) => left - right),
+    ));
+  }
+
+  removeManualPageBreak(axis: SpreadsheetPrintPageBreakAxis, index: number): boolean {
+    const { activeSheetId } = this.context.getState();
+    const settings = this.context.engine.getWorksheetPrintSettings(activeSheetId);
+    if (!settings) return false;
+    const current = getManualPageBreaks(settings, axis);
+    if (!current.includes(index)) return false;
+    const next = current.filter((candidate) => candidate !== index);
+    return this.updateActiveSheetSettings(getManualPageBreakSettings(
+      axis,
+      next.length > 0 ? next : undefined,
+    ));
+  }
+
+  clearManualPageBreaks(): boolean {
+    const { activeSheetId } = this.context.getState();
+    const settings = this.context.engine.getWorksheetPrintSettings(activeSheetId);
+    if (!settings?.manualRowBreaks?.length && !settings?.manualColumnBreaks?.length) {
+      return false;
+    }
+    return this.updateActiveSheetSettings({
+      manualRowBreaks: undefined,
+      manualColumnBreaks: undefined,
+    });
+  }
+
   execute(command: SpreadsheetPrintCommand): boolean {
     if (command.kind === "setPrintScope") {
       this.setScope(command.scope);
@@ -242,9 +429,20 @@ export class PrintSessionFacet implements SpreadsheetPrintSessionApi {
     if (command.kind === "setActiveSheetPrintSettings") {
       return this.updateActiveSheetSettings(command.settings);
     }
-    return command.kind === "setPrintAreaFromSelection"
-      ? this.setPrintAreaFromSelection()
-      : this.clearPrintArea();
+    switch (command.kind) {
+      case "setPrintAreaFromSelection":
+        return this.setPrintAreaFromSelection();
+      case "clearPrintArea":
+        return this.clearPrintArea();
+      case "addManualPageBreak":
+        return this.addManualPageBreak(command.axis, command.index);
+      case "moveManualPageBreak":
+        return this.moveManualPageBreak(command.axis, command.fromIndex, command.toIndex);
+      case "removeManualPageBreak":
+        return this.removeManualPageBreak(command.axis, command.index);
+      case "clearManualPageBreaks":
+        return this.clearManualPageBreaks();
+    }
   }
 
   dispatch(command: unknown): boolean {
@@ -263,6 +461,24 @@ function isSpreadsheetPrintCommand(command: unknown): command is SpreadsheetPrin
   }
   if (command.kind === "setPrintAreaFromSelection" || command.kind === "clearPrintArea") {
     return true;
+  }
+  if (command.kind === "clearManualPageBreaks") return true;
+  if (
+    command.kind === "addManualPageBreak"
+    || command.kind === "removeManualPageBreak"
+  ) {
+    return "axis" in command
+      && (command.axis === "row" || command.axis === "column")
+      && "index" in command
+      && Number.isInteger(command.index);
+  }
+  if (command.kind === "moveManualPageBreak") {
+    return "axis" in command
+      && (command.axis === "row" || command.axis === "column")
+      && "fromIndex" in command
+      && Number.isInteger(command.fromIndex)
+      && "toIndex" in command
+      && Number.isInteger(command.toIndex);
   }
   return command.kind === "setActiveSheetPrintSettings"
     && "settings" in command

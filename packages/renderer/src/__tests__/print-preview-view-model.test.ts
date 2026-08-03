@@ -20,6 +20,24 @@ function createReadModel(
         command: { kind: "clearPrintArea" },
       },
     },
+    activeSheetPageBreaks: {
+      rowLimit: 100,
+      columnLimit: 26,
+      rowBreaks: [],
+      columnBreaks: [],
+      insertRowAtActiveCell: {
+        enabled: false,
+        command: { kind: "addManualPageBreak", axis: "row", index: 0 },
+      },
+      insertColumnAtActiveCell: {
+        enabled: false,
+        command: { kind: "addManualPageBreak", axis: "column", index: 0 },
+      },
+      clearAll: {
+        enabled: false,
+        command: { kind: "clearManualPageBreaks" },
+      },
+    },
     sheets: [{
       sheetId: "sheet-1",
       sheetName: "Sheet1",
@@ -79,6 +97,40 @@ describe("print preview view model", () => {
     expect(model.pages[0]?.paperWidthMm).toBe(297);
     expect(model.pages[0]?.paperHeightMm).toBe(210);
     expect(model.pages[0]!.scale).toBeLessThan(1);
+  });
+
+  it("honors manual row and column breaks and identifies their page boundaries", () => {
+    const model = createSpreadsheetPrintPreviewViewModel(createReadModel({
+      ...baseSettings,
+      scaling: { kind: "fit-page" },
+      manualRowBreaks: [4],
+      manualColumnBreaks: [1],
+    }));
+    expect(model.pageCount).toBe(4);
+    expect(model.pages.map((page) => ({
+      rows: page.rows.map((row) => row.index),
+      columns: page.columns.map((column) => column.index),
+      rowBreak: page.manualRowBreakBefore,
+      columnBreak: page.manualColumnBreakBefore,
+    }))).toEqual([
+      { rows: [0, 1, 2, 3], columns: [0], rowBreak: false, columnBreak: false },
+      { rows: [0, 1, 2, 3], columns: [1, 2, 3], rowBreak: false, columnBreak: true },
+      { rows: [4, 5, 6, 7, 8, 9], columns: [0], rowBreak: true, columnBreak: false },
+      { rows: [4, 5, 6, 7, 8, 9], columns: [1, 2, 3], rowBreak: true, columnBreak: true },
+    ]);
+  });
+
+  it("carries a manual break across a hidden boundary item", () => {
+    const readModel = createReadModel({
+      ...baseSettings,
+      scaling: { kind: "fit-page" },
+      manualRowBreaks: [4],
+    });
+    readModel.sheets[0]!.hiddenRows = { 4: true };
+    const model = createSpreadsheetPrintPreviewViewModel(readModel);
+    expect(model.pageCount).toBe(2);
+    expect(model.pages[1]?.manualRowBreakBefore).toBe(true);
+    expect(model.pages[1]?.rows[0]?.index).toBe(5);
   });
 
   it("keeps extreme custom margins inside the physical page", () => {

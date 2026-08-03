@@ -14,6 +14,7 @@ import {
 import type {
   SpreadsheetPrintAreaReadModel,
   SpreadsheetPrintCommand,
+  SpreadsheetPrintPageBreakReadModel,
   SpreadsheetToolbarCommand,
 } from "./spreadsheet-ui-session";
 import type {
@@ -112,6 +113,10 @@ function getSpreadsheetPrintAreaReadModel(): SpreadsheetPrintAreaReadModel {
   return getSpreadsheetSessionRuntimeBinding().session.printing.getPrintAreaReadModel();
 }
 
+function getSpreadsheetPageBreakReadModel(): SpreadsheetPrintPageBreakReadModel {
+  return getSpreadsheetSessionRuntimeBinding().session.printing.getPageBreakReadModel();
+}
+
 export function matchesSpreadsheetCommandShortcut(
   command: SpreadsheetCommandRegistryItem,
   event: KeyboardEvent,
@@ -157,6 +162,10 @@ export function useSpreadsheetCommandRegistry({
   const printArea = useFocusedExternalModel(
     subscribeSpreadsheetSessionRuntimeInvalidation,
     getSpreadsheetPrintAreaReadModel,
+  );
+  const pageBreaks = useFocusedExternalModel(
+    subscribeSpreadsheetSessionRuntimeInvalidation,
+    getSpreadsheetPageBreakReadModel,
   );
   const historyClipboard = toolbar.historyClipboard;
   const formatting = toolbar.formatting;
@@ -357,11 +366,46 @@ export function useSpreadsheetCommandRegistry({
       {
         category: "file",
         categoryLabel: categoryLabels.file,
+        descriptor: pageBreaks.insertRowAtActiveCell.command,
+        enabled: pageBreaks.insertRowAtActiveCell.enabled
+          && !toolbarActions.viewModel.isEditing,
+        id: getSpreadsheetSemanticCommandId(pageBreaks.insertRowAtActiveCell.command),
+        keywords: "insert manual row page break print",
+        label: t("print.breaks.insertRow"),
+        menuGroup: 5,
+        run: () => runPrintCommand(pageBreaks.insertRowAtActiveCell.command),
+      },
+      {
+        category: "file",
+        categoryLabel: categoryLabels.file,
+        descriptor: pageBreaks.insertColumnAtActiveCell.command,
+        enabled: pageBreaks.insertColumnAtActiveCell.enabled
+          && !toolbarActions.viewModel.isEditing,
+        id: getSpreadsheetSemanticCommandId(pageBreaks.insertColumnAtActiveCell.command),
+        keywords: "insert manual column page break print",
+        label: t("print.breaks.insertColumn"),
+        menuGroup: 5,
+        run: () => runPrintCommand(pageBreaks.insertColumnAtActiveCell.command),
+      },
+      {
+        category: "file",
+        categoryLabel: categoryLabels.file,
+        descriptor: pageBreaks.clearAll.command,
+        enabled: pageBreaks.clearAll.enabled && !toolbarActions.viewModel.isEditing,
+        id: getSpreadsheetSemanticCommandId(pageBreaks.clearAll.command),
+        keywords: "clear remove manual page breaks print",
+        label: t("print.breaks.clear"),
+        menuGroup: 5,
+        run: () => runPrintCommand(pageBreaks.clearAll.command),
+      },
+      {
+        category: "file",
+        categoryLabel: categoryLabels.file,
         enabled: !toolbarActions.viewModel.isEditing,
         globalShortcuts: [{ key: "p", primary: true }],
         id: "print",
         label: t("print.command"),
-        menuGroup: 5,
+        menuGroup: 6,
         run: onPrint,
         shortcut: "Ctrl+P",
       },
@@ -371,7 +415,7 @@ export function useSpreadsheetCommandRegistry({
         enabled: true,
         id: "settings",
         label: t("toolbar.settings"),
-        menuGroup: 6,
+        menuGroup: 7,
         run: onOpenSettings,
       },
       {
@@ -714,6 +758,7 @@ export function useSpreadsheetCommandRegistry({
     onReplace,
     onToggleConditionalFormatPanel,
     onZoomChange,
+    pageBreaks,
     printArea,
     returnFocusToGrid,
     t,

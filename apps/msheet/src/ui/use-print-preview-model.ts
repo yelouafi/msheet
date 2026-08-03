@@ -40,16 +40,13 @@ export function usePrintPreviewModel() {
       settings,
     })
   ), []);
-  const dispatchPrintAreaCommand = useCallback((command: Extract<
-    SpreadsheetPrintCommand,
-    { kind: "setPrintAreaFromSelection" | "clearPrintArea" }
-  >) => (
+  const dispatchPrintCommand = useCallback((command: SpreadsheetPrintCommand) => (
     getSpreadsheetSessionRuntimeBinding().session.printing.dispatch(command)
   ), []);
   const actions = useMemo(() => ({
     setScope,
     updateActiveSheetSettings,
-    dispatchPrintAreaCommand,
-  }), [dispatchPrintAreaCommand, setScope, updateActiveSheetSettings]);
+    dispatchPrintCommand,
+  }), [dispatchPrintCommand, setScope, updateActiveSheetSettings]);
   return { ...model, actions };
 }

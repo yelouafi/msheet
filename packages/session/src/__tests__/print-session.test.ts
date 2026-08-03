@@ -99,6 +99,68 @@ describe("print session", () => {
     ]);
   });
 
+  it("inserts, moves, removes, clears, and restores manual page breaks", () => {
+    session.selection.setRange({ row: 4, col: 3 }, { row: 4, col: 3 });
+    expect(session.printing.getPageBreakReadModel()).toMatchObject({
+      insertRowAtActiveCell: {
+        enabled: true,
+        command: { kind: "addManualPageBreak", axis: "row", index: 4 },
+      },
+      insertColumnAtActiveCell: {
+        enabled: true,
+        command: { kind: "addManualPageBreak", axis: "column", index: 3 },
+      },
+      clearAll: { enabled: false },
+    });
+
+    expect(session.printing.dispatch({
+      kind: "addManualPageBreak",
+      axis: "row",
+      index: 4,
+    })).toBe(true);
+    expect(session.printing.dispatch({
+      kind: "addManualPageBreak",
+      axis: "column",
+      index: 3,
+    })).toBe(true);
+    expect(engine.getWorksheetPrintSettings(sheetId)).toMatchObject({
+      manualRowBreaks: [4],
+      manualColumnBreaks: [3],
+    });
+    expect(session.printing.getPageBreakReadModel()).toMatchObject({
+      rowBreaks: [{ label: "5", index: 4 }],
+      columnBreaks: [{ label: "D", index: 3 }],
+      clearAll: { enabled: true },
+    });
+
+    expect(session.printing.dispatch({
+      kind: "moveManualPageBreak",
+      axis: "row",
+      fromIndex: 4,
+      toIndex: 6,
+    })).toBe(true);
+    expect(session.printing.dispatch({
+      kind: "removeManualPageBreak",
+      axis: "column",
+      index: 3,
+    })).toBe(true);
+    expect(session.printing.dispatch({
+      kind: "addManualPageBreak",
+      axis: "column",
+      index: 3,
+    })).toBe(true);
+    expect(session.printing.dispatch({ kind: "clearManualPageBreaks" })).toBe(true);
+    expect(engine.getWorksheetPrintSettings(sheetId)?.manualRowBreaks).toBeUndefined();
+    expect(engine.getWorksheetPrintSettings(sheetId)?.manualColumnBreaks).toBeUndefined();
+    session.undo();
+    expect(engine.getWorksheetPrintSettings(sheetId)).toMatchObject({
+      manualRowBreaks: [6],
+      manualColumnBreaks: [3],
+    });
+    expect(session.printing.addManualPageBreak("row", 0)).toBe(false);
+    expect(session.printing.addManualPageBreak("column", 12)).toBe(false);
+  });
+
   it("omits hidden and filtered content from the print read model", () => {
     engine.hideRows(sheetId, 3, 3);
     expect(session.printing.getReadModel().sheets[0]?.cells).toEqual([

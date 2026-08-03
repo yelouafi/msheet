@@ -1006,9 +1006,7 @@ function transformWorksheetPrintSettings(
   edit: StructuralEdit,
 ): Worksheet["printSettings"] {
   const normalized = cloneWorksheetPrintSettings(settings);
-  if (!normalized.printArea) return normalized;
-
-  const printArea = normalized.printArea.flatMap((range) => {
+  const printArea = normalized.printArea?.flatMap((range) => {
     const bounds = transformBounds(normalizeBounds(range), edit);
     return bounds
       ? [{ start: { ...bounds.topLeft }, end: { ...bounds.bottomRight } }]
@@ -1016,8 +1014,40 @@ function transformWorksheetPrintSettings(
   });
   return normalizeWorksheetPrintSettings({
     ...normalized,
-    printArea: printArea.length > 0 ? printArea : undefined,
+    printArea: printArea && printArea.length > 0 ? printArea : undefined,
+    manualRowBreaks: transformManualPageBreaks(normalized.manualRowBreaks, "row", edit),
+    manualColumnBreaks: transformManualPageBreaks(
+      normalized.manualColumnBreaks,
+      "column",
+      edit,
+    ),
   });
+}
+
+function transformManualPageBreaks(
+  breaks: number[] | undefined,
+  axis: StructuralEditAxis,
+  edit: StructuralEdit,
+): number[] | undefined {
+  if (!breaks || edit.axis !== axis) return breaks ? [...breaks] : undefined;
+
+  const deletionEnd = edit.start + edit.count - 1;
+  const transformed = breaks.flatMap((index): number[] => {
+    if (edit.kind === "insert") {
+      if (index < edit.start) return [index];
+      const nextIndex = index + edit.count;
+      return nextIndex < edit.limit ? [nextIndex] : [];
+    }
+    if (index < edit.start) return [index];
+    if (index <= deletionEnd) {
+      return edit.start > 0 && edit.start < edit.limit ? [edit.start] : [];
+    }
+    return [index - edit.count];
+  });
+  const unique = [...new Set(transformed.filter((index) => (
+    index > 0 && index < edit.limit
+  )))].sort((left, right) => left - right);
+  return unique.length > 0 ? unique : undefined;
 }
 
 function transformWorksheetFilter(

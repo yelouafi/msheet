@@ -6,6 +6,9 @@ export {
 export type {
   SpreadsheetPrintCellReadModel,
   SpreadsheetPrintAreaReadModel,
+  SpreadsheetPrintPageBreakAxis,
+  SpreadsheetPrintPageBreakItemReadModel,
+  SpreadsheetPrintPageBreakReadModel,
   SpreadsheetPrintCommand,
   SpreadsheetPrintReadModel,
   SpreadsheetPrintScope,
