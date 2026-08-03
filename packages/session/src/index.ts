@@ -21,6 +21,7 @@ export type {
   SpreadsheetPrintScope,
   SpreadsheetPrintScopeOptionReadModel,
   SpreadsheetPrintSessionApi,
+  SpreadsheetPrintSheetObjectReadModel,
   SpreadsheetPrintSheetReadModel,
 } from "./print-session";
 export type {

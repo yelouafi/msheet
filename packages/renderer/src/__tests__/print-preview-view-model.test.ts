@@ -98,6 +98,7 @@ function createReadModel(
       borderEdges: {},
       merges: {},
       tables: [],
+      sheetObjects: [],
       cells: [
         { row: 0, col: 0, text: "Revenue", textAlign: "left", format: { bold: true, bgColor: "#d1fae5" } },
         { row: 1, col: 1, text: "100", textAlign: "right" },
@@ -376,6 +377,138 @@ describe("print preview view model", () => {
     expect(negative.dataBar!.offsetLeftMm + negative.dataBar!.widthMm).toBeCloseTo(
       negative.dataBar!.axis!.offsetLeftMm,
     );
+  });
+
+  it("places chart view models and unsupported-object warnings on their anchor page", () => {
+    const readModel = createReadModel(baseSettings);
+    readModel.sheets[0]!.sheetObjects = [
+      {
+        object: {
+          id: "chart-1",
+          kind: "chart",
+          name: "Monthly Sales",
+          sheetId: "sheet-1",
+          anchor: {
+            cell: { row: 2, col: 0 },
+            offsetX: 8,
+            offsetY: 6,
+            width: 320,
+            height: 200,
+          },
+          zIndex: 1,
+          chart: {
+            type: "column",
+            title: "Monthly Sales",
+            source: {
+              kind: "range",
+              sheetId: "sheet-1",
+              range: {
+                start: { row: 0, col: 0 },
+                end: { row: 2, col: 1 },
+              },
+              orientation: "columns",
+            },
+          },
+        },
+        chartData: {
+          categories: ["Jan", "Feb"],
+          source: {
+            kind: "range",
+            sheetId: "sheet-1",
+            range: {
+              start: { row: 0, col: 0 },
+              end: { row: 2, col: 1 },
+            },
+            orientation: "columns",
+          },
+          series: [{ name: "Sales", values: [10, 20] }],
+        },
+      },
+      {
+        object: {
+          id: "timeline-1",
+          kind: "slicer",
+          name: "Order Date",
+          sheetId: "sheet-1",
+          anchor: {
+            cell: { row: 4, col: 1 },
+            offsetX: 0,
+            offsetY: 0,
+            width: 180,
+            height: 120,
+          },
+          zIndex: 2,
+          slicer: {
+            sourceId: "source-1",
+            fieldId: "date-field",
+            pivotTableIds: ["pivot-1"],
+            presentation: "timeline",
+          },
+        },
+      },
+    ];
+
+    const model = createSpreadsheetPrintPreviewViewModel(readModel);
+    const chart = model.pages[0]!.sheetObjects.find((object) => object.id === "chart-1")!;
+    const timeline = model.pages[0]!.sheetObjects.find(
+      (object) => object.id === "timeline-1",
+    )!;
+
+    expect(chart).toEqual(expect.objectContaining({
+      kind: "chart",
+      clipped: false,
+      chartViewModel: expect.objectContaining({
+        kind: "column",
+        status: "ready",
+        title: "Monthly Sales",
+      }),
+    }));
+    expect(chart.leftMm).toBeGreaterThan(model.pages[0]!.contentLeftMm);
+    expect(timeline).toEqual(expect.objectContaining({
+      kind: "unsupported",
+      unsupportedKind: "timeline",
+      clipped: false,
+    }));
+    expect(model.warnings).toEqual([
+      expect.objectContaining({
+        kind: "unsupported-sheet-object",
+        objectId: "timeline-1",
+        objectKind: "timeline",
+      }),
+    ]);
+  });
+
+  it("clips floating objects at printable page bounds and reports the limitation", () => {
+    const readModel = createReadModel(baseSettings);
+    readModel.sheets[0]!.sheetObjects = [{
+      object: {
+        id: "wide-chart",
+        kind: "chart",
+        name: "Wide chart",
+        sheetId: "sheet-1",
+        anchor: {
+          cell: { row: 0, col: 0 },
+          offsetX: 0,
+          offsetY: 0,
+          width: 1000,
+          height: 200,
+        },
+        zIndex: 1,
+        chart: { type: "column" },
+      },
+      chartData: null,
+    }];
+
+    const model = createSpreadsheetPrintPreviewViewModel(readModel);
+    const chart = model.pages[0]!.sheetObjects[0]!;
+
+    expect(chart.clipped).toBe(true);
+    expect(chart.widthMm).toBeLessThan(chart.sourceWidthMm);
+    expect(model.warnings).toContainEqual(expect.objectContaining({
+      kind: "clipped-sheet-object",
+      objectId: "wide-chart",
+      objectKind: "chart",
+    }));
   });
 
   it("applies table styling to stored and blank table cells", () => {

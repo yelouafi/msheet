@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import type { SpreadsheetPrintPreviewPageViewModel } from "@msheet/renderer";
 import { useUiStrings, type UiMessageKey } from "./ui-i18n";
 import { usePrintPreviewModel } from "./use-print-preview-model";
+import { ChartRenderContent } from "./ChartSheetObjectContent";
 import type {
   PrintMargins,
   PrintPaperSize,
@@ -242,6 +243,7 @@ function HeaderFooterFieldControl({
 }
 
 function PrintPage({ page }: { page: SpreadsheetPrintPreviewPageViewModel }) {
+  const { t } = useUiStrings();
   const headingTop = page.columns.length > 0
     ? page.contentTopMm
     : 0;
@@ -478,6 +480,52 @@ function PrintPage({ page }: { page: SpreadsheetPrintPreviewPageViewModel }) {
           </div>
         </div>
       ))}
+      {page.sheetObjects.map((object) => (
+        <div
+          key={object.id}
+          className="absolute overflow-hidden border border-gray-300 bg-white"
+          style={{
+            left: `${object.leftMm}mm`,
+            top: `${object.topMm}mm`,
+            width: `${object.widthMm}mm`,
+            height: `${object.heightMm}mm`,
+            zIndex: Math.max(3, object.zIndex + 3),
+          }}
+          data-testid="print-sheet-object"
+          data-object-id={object.id}
+          data-object-kind={object.kind === "chart" ? "chart" : object.unsupportedKind}
+          data-clipped={object.clipped || undefined}
+        >
+          <div
+            className="absolute flex bg-white"
+            style={{
+              left: `${-object.sourceOffsetLeftMm}mm`,
+              top: `${-object.sourceOffsetTopMm}mm`,
+              width: `${object.sourceWidthMm}mm`,
+              height: `${object.sourceHeightMm}mm`,
+            }}
+          >
+            {object.kind === "chart" && object.chartViewModel ? (
+              <ChartRenderContent chart={object.chartViewModel} objectId={object.id} />
+            ) : (
+              <div
+                className="flex h-full w-full flex-col items-center justify-center border-2 border-dashed border-amber-500 bg-amber-50 p-3 text-center text-amber-950"
+                data-testid="print-unsupported-object"
+              >
+                <strong className="text-[11pt]">{object.name}</strong>
+                <span className="mt-1 text-[8pt]">
+                  {t("print.warning.unsupportedObject", {
+                    name: object.name,
+                    kind: t(object.unsupportedKind === "timeline"
+                      ? "print.object.timeline"
+                      : "print.object.slicer"),
+                  })}
+                </span>
+              </div>
+            )}
+          </div>
+        </div>
+      ))}
       {page.borders.map((border) => (
         <div
           key={border.key}
@@ -578,6 +626,37 @@ export function PrintPreview({ onClose }: { onClose: () => void }) {
               </select>
             </label>
             <p className="rounded-md bg-blue-50 px-2 py-1.5 text-[11px] text-blue-800">{t("print.activeSheetSettings")}</p>
+            {viewModel.warnings.length > 0 ? (
+              <section
+                className="grid gap-1.5 rounded-md border border-amber-300 bg-amber-50 p-2.5"
+                aria-label={t("print.warnings")}
+                data-testid="print-warnings"
+              >
+                <h3 className="text-[12px] font-semibold text-amber-950">
+                  {t("print.warnings")}
+                </h3>
+                {viewModel.warnings.map((warning) => (
+                  <p
+                    key={warning.key}
+                    className="text-[10px] leading-4 text-amber-900"
+                    data-testid="print-warning"
+                    data-warning-kind={warning.kind}
+                  >
+                    {warning.kind === "unsupported-sheet-object"
+                      ? t("print.warning.unsupportedObject", {
+                          name: warning.objectName,
+                          kind: t(warning.objectKind === "timeline"
+                            ? "print.object.timeline"
+                            : "print.object.slicer"),
+                        })
+                      : t("print.warning.clippedObject", {
+                          name: warning.objectName,
+                          sheet: warning.sheetName,
+                        })}
+                  </p>
+                ))}
+              </section>
+            ) : null}
             <section className="grid gap-2 rounded-md border border-gray-200 p-2.5" aria-label={t("print.area")}>
               <div>
                 <h3 className="text-[12px] font-semibold text-gray-700">{t("print.area")}</h3>

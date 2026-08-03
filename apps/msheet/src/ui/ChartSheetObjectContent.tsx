@@ -231,7 +231,7 @@ function ColumnChartContent({
   );
 }
 
-function ChartRenderContent({
+export function ChartRenderContent({
   chart,
   objectId,
 }: {

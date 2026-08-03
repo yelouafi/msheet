@@ -11,8 +11,10 @@ import type {
   CellData,
   CellFormat,
   MergeRegion,
+  ResolvedChartData,
   SelectionRange,
   SelectionState,
+  SheetObject,
   SpreadsheetTable,
   WorksheetHeaderFooter,
   WorksheetHeaderFooterField,
@@ -53,6 +55,11 @@ export interface SpreadsheetPrintMergeReadModel {
   end: { row: number; col: number };
 }
 
+export interface SpreadsheetPrintSheetObjectReadModel {
+  object: SheetObject;
+  chartData?: ResolvedChartData | null;
+}
+
 export interface SpreadsheetPrintSheetReadModel {
   sheetId: string;
   sheetName: string;
@@ -68,6 +75,7 @@ export interface SpreadsheetPrintSheetReadModel {
   borderEdges: Record<string, BorderEdge>;
   merges: Record<string, SpreadsheetPrintMergeReadModel>;
   tables: SpreadsheetTable[];
+  sheetObjects: SpreadsheetPrintSheetObjectReadModel[];
   cells: SpreadsheetPrintCellReadModel[];
 }
 
@@ -370,6 +378,12 @@ function getSheetRegions(
     if (pivotTable.sheetId !== sheetId) continue;
     const resultRegion = context.engine.getPivotTableResultState(pivotTable.id)?.region;
     if (resultRegion) candidates.push(normalizeBounds(resultRegion.range));
+  }
+  for (const object of context.engine.getSheetObjects(sheetId)) {
+    candidates.push({
+      topLeft: { ...object.anchor.cell },
+      bottomRight: { ...object.anchor.cell },
+    });
   }
   const automaticBounds = candidates.reduce<RectBounds | null>(
     (bounds, candidate) => bounds ? unionBounds(bounds, candidate) : candidate,
@@ -714,6 +728,19 @@ export class PrintSessionFacet implements SpreadsheetPrintSessionApi {
       const tables = Object.values(cloneSpreadsheetTables(Object.fromEntries(
         Object.entries(document.tables).filter(([, table]) => table.sheetId === sheetId),
       )));
+      const sheetObjects = this.context.engine.getSheetObjects(sheetId)
+        .filter((object) => regions.some((bounds) => coordInPrintRegionOrTitles(
+          object.anchor.cell.row,
+          object.anchor.cell.col,
+          bounds,
+          settings,
+        )))
+        .map((object): SpreadsheetPrintSheetObjectReadModel => ({
+          object,
+          ...(object.kind === "chart"
+            ? { chartData: this.context.engine.getResolvedChartData(object.id) }
+            : {}),
+        }));
       return [{
         sheetId,
         sheetName: sheet.name,
@@ -732,6 +759,7 @@ export class PrintSessionFacet implements SpreadsheetPrintSessionApi {
           { start: { ...merge.start }, end: { ...merge.end } },
         ])),
         tables,
+        sheetObjects,
         cells,
       }];
     });

@@ -56,7 +56,7 @@ are true:
 
 - [x] Status summaries are discoverable, configurable, responsive, and
   locale-aware.
-- [ ] Users can print a selection, active sheet, or workbook through a real
+- [x] Users can print a selection, active sheet, or workbook through a real
   preview with practical page setup controls.
 - [x] Users can download and reopen a portable native workbook without relying
   on one browser's local storage.
@@ -282,7 +282,7 @@ particular user and viewport.
 
 ## Milestone 1: Printing and Page Setup
 
-Status: In Progress
+Status: Complete
 
 ### Progress
 
@@ -327,9 +327,14 @@ Status: In Progress
   show-value behavior. Renderer-owned geometry mirrors the grid presentation,
   data bars block neighboring text overflow, and DOM plus real-browser coverage
   verifies the result.
-- [ ] Slice 1C remains for icon-set conditional formats (not yet supported by
-  the workbook engine), floating sheet objects, and visible warnings for
-  unsupported printable content.
+- [x] The fourth Slice 1C increment prints ordinary charts and PivotCharts from
+  their durable cell anchors using renderer-owned page geometry. Objects remain
+  on the page that owns their anchor and clip at printable page boundaries with
+  a visible warning; slicers and timelines render named warning placeholders
+  instead of disappearing silently.
+- [x] Slice 1C is complete for workbook content currently supported by the
+  engine. Icon-set printing remains coupled to future icon-set conditional-
+  format support rather than blocking the print milestone.
 
 Ship a useful print workflow before adding advanced desktop page-layout depth.
 

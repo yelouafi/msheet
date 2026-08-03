@@ -33,7 +33,11 @@ export type {
   SpreadsheetPrintPreviewHeaderFooterItemViewModel,
   SpreadsheetPrintPreviewPageViewModel,
   SpreadsheetPrintPreviewRowViewModel,
+  SpreadsheetPrintPreviewSheetObjectViewModel,
+  SpreadsheetPrintPreviewUnsupportedObjectKind,
   SpreadsheetPrintPreviewViewModel,
+  SpreadsheetPrintPreviewWarningKind,
+  SpreadsheetPrintPreviewWarningViewModel,
 } from "./print-preview-view-model";
 
 export interface GridRuntimeRendererModel<

@@ -1027,6 +1027,114 @@ test("prints conditional-format data bars with direction, axes, and hidden value
   }
 }, 20_000);
 
+test("prints anchored charts and warns visibly for unsupported slicers", async () => {
+  await ensureWebviewTmpDir();
+
+  await using view = new Bun.WebView({
+    width: 1440,
+    height: 900,
+    dataStore: "ephemeral",
+  });
+
+  try {
+    await navigateEnglishSpreadsheet(view);
+    await waitForGridLayoutReady(view);
+    await view.evaluate(`(async () => {
+      const commands = await import('/src/test-utils/spreadsheet-test-commands.ts');
+      const runtime = await import('/src/store/spreadsheet-runtime.ts');
+      const { engine, session } = runtime.getSpreadsheetRuntime();
+      const sheetId = session.getState().activeSheetId;
+      [
+        ['Month', 'Sales'],
+        ['Jan', '100'],
+        ['Feb', '200'],
+      ].forEach((row, rowIndex) => row.forEach((value, colIndex) => {
+        commands.setCellInput(rowIndex, colIndex, value);
+      }));
+      commands.setSelection({ row: 0, col: 0 }, { row: 2, col: 1 });
+      const chart = session.sheetObjects.createChartFromSelection({
+        cell: { row: 4, col: 0 }, width: 300, height: 180,
+      });
+      if (!chart) throw new Error('Expected print chart creation to succeed');
+
+      const sourceId = 'webview-print-slicer-source';
+      engine.addPivotSource({
+        id: sourceId,
+        kind: 'range',
+        revision: 1,
+        refreshPolicy: 'manual',
+        sheetId,
+        range: { start: { row: 0, col: 0 }, end: { row: 2, col: 1 } },
+        fieldIds: [sourceId + ':field:1', sourceId + ':field:2'],
+      });
+      const pivot = engine.createPivotTable({
+        sourceId,
+        sheetId,
+        anchor: { row: 12, col: 0 },
+        definition: {
+          rowFieldIds: [sourceId + ':field:1'],
+          columnFieldIds: [],
+          filters: [],
+          measures: [{
+            id: 'sales-sum',
+            sourceFieldId: sourceId + ':field:2',
+            caption: 'Sum of Sales',
+            summarizeBy: 'sum',
+          }],
+        },
+      });
+      if (!pivot.ok) throw new Error('Expected print PivotTable creation to succeed');
+      const slicer = engine.createPivotSlicerSheetObject(sheetId, {
+        anchor: { cell: { row: 8, col: 3 }, width: 180, height: 120 },
+        fieldId: sourceId + ':field:1',
+        pivotTableId: pivot.pivotTable.id,
+      });
+      if (!slicer) throw new Error('Expected print slicer creation to succeed');
+
+      document.dispatchEvent(new KeyboardEvent('keydown', {
+        key: 'p', ctrlKey: true, bubbles: true, cancelable: true,
+      }));
+    })()`);
+    await waitForExpression(
+      view,
+      `String(!!document.querySelector('[data-testid="print-preview"]'))`,
+      "true",
+    );
+    await waitForExpression(
+      view,
+      `String(!!document.querySelector('[data-testid="print-sheet-object"][data-object-kind="chart"] [data-chart-kind="column"]'))`,
+      "true",
+    );
+    await waitForExpression(
+      view,
+      `String(document.querySelectorAll('[data-testid="print-sheet-object"] [data-testid^="chart-bar-"]').length > 0)`,
+      "true",
+    );
+    await waitForExpression(
+      view,
+      `String(document.querySelectorAll('[data-testid="print-unsupported-object"]').length)`,
+      "1",
+    );
+    await waitForExpression(
+      view,
+      `String(Array.from(document.querySelectorAll('[data-testid="print-warning"]'))
+        .some((warning) => warning.getAttribute('data-warning-kind') === 'unsupported-sheet-object'))`,
+      "true",
+    );
+    await waitForExpression(
+      view,
+      `String(document.querySelector('[data-testid="print-warnings"]')?.textContent?.includes('cannot be printed yet') ?? false)`,
+      "true",
+    );
+    await captureFailure(view, "floating-object-print-preview");
+  } catch (error) {
+    const screenshotPath = await captureFailure(view, "webview-print-floating-object-failure");
+    throw new Error(
+      `Floating-object print WebView test failed. Screenshot: ${screenshotPath}\n${error instanceof Error ? error.message : String(error)}`,
+    );
+  }
+}, 20_000);
+
 test("prints generated PivotTable results with their semantic palette", async () => {
   await ensureWebviewTmpDir();
 

@@ -402,4 +402,52 @@ describe("print session", () => {
       pivotTableStyle: expect.objectContaining({ role: "rowMember" }),
     }));
   });
+
+  it("includes anchored charts and resolved chart data in automatic print content", () => {
+    [
+      ["Month", "Sales"],
+      ["Jan", "10"],
+      ["Feb", "20"],
+    ].forEach((row, rowIndex) => row.forEach((value, colIndex) => {
+      engine.setCellInput(sheetId, rowIndex, colIndex, value);
+    }));
+    const chart = engine.createChartSheetObject(sheetId, {
+      anchor: {
+        cell: { row: 8, col: 5 },
+        width: 320,
+        height: 200,
+      },
+      chart: {
+        type: "column",
+        title: "Monthly Sales",
+        source: {
+          kind: "range",
+          sheetId,
+          range: {
+            start: { row: 0, col: 0 },
+            end: { row: 2, col: 1 },
+          },
+          orientation: "columns",
+        },
+      },
+    });
+    if (!chart) throw new Error("Expected chart creation to succeed");
+
+    const sheet = session.printing.getReadModel().sheets[0]!;
+    expect(sheet.regions).toEqual([{
+      topLeft: { row: 0, col: 0 },
+      bottomRight: { row: 8, col: 5 },
+    }]);
+    expect(sheet.sheetObjects).toContainEqual(expect.objectContaining({
+      object: expect.objectContaining({
+        id: chart.id,
+        name: "Chart 1",
+        anchor: expect.objectContaining({ cell: { row: 8, col: 5 } }),
+      }),
+      chartData: expect.objectContaining({
+        categories: ["Jan", "Feb"],
+        series: [expect.objectContaining({ name: "Sales", values: [10, 20] })],
+      }),
+    }));
+  });
 });

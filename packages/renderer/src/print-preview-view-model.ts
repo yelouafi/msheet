@@ -1,4 +1,8 @@
 import { colToLetter } from "@msheet/core/cell-address";
+import {
+  createChartRenderViewModel,
+  type ChartRenderViewModel,
+} from "@msheet/charts";
 import { normalizeBounds } from "@msheet/core/bounds";
 import { parseBorderEdgeKey } from "@msheet/core/borders";
 import {
@@ -125,6 +129,40 @@ export interface SpreadsheetPrintPreviewBorderViewModel {
   heightMm: number;
 }
 
+export type SpreadsheetPrintPreviewWarningKind =
+  | "clipped-sheet-object"
+  | "unsupported-sheet-object";
+
+export type SpreadsheetPrintPreviewUnsupportedObjectKind = "slicer" | "timeline";
+
+export interface SpreadsheetPrintPreviewWarningViewModel {
+  key: string;
+  kind: SpreadsheetPrintPreviewWarningKind;
+  objectId: string;
+  objectName: string;
+  objectKind: "chart" | SpreadsheetPrintPreviewUnsupportedObjectKind;
+  sheetId: string;
+  sheetName: string;
+}
+
+export interface SpreadsheetPrintPreviewSheetObjectViewModel {
+  id: string;
+  name: string;
+  kind: "chart" | "unsupported";
+  chartViewModel?: ChartRenderViewModel;
+  unsupportedKind?: SpreadsheetPrintPreviewUnsupportedObjectKind;
+  leftMm: number;
+  topMm: number;
+  widthMm: number;
+  heightMm: number;
+  sourceOffsetLeftMm: number;
+  sourceOffsetTopMm: number;
+  sourceWidthMm: number;
+  sourceHeightMm: number;
+  clipped: boolean;
+  zIndex: number;
+}
+
 export interface SpreadsheetPrintPreviewColumnViewModel {
   index: number;
   label: string;
@@ -161,6 +199,8 @@ export interface SpreadsheetPrintPreviewPageViewModel {
   columns: SpreadsheetPrintPreviewColumnViewModel[];
   rows: SpreadsheetPrintPreviewRowViewModel[];
   cells: SpreadsheetPrintPreviewCellViewModel[];
+  sheetObjects: SpreadsheetPrintPreviewSheetObjectViewModel[];
+  warnings: SpreadsheetPrintPreviewWarningViewModel[];
 }
 
 interface PrintHeaderFooterItemDraft extends Omit<
@@ -180,6 +220,7 @@ interface PrintPreviewPageDraft extends Omit<
 export interface SpreadsheetPrintPreviewViewModel {
   pageCount: number;
   pages: SpreadsheetPrintPreviewPageViewModel[];
+  warnings: SpreadsheetPrintPreviewWarningViewModel[];
 }
 
 function resolvePaper(settings: WorksheetPrintSettings): { width: number; height: number } {
@@ -818,6 +859,123 @@ function resolvePrintCellTextClipGeometry(
   });
 }
 
+function partitionOwnsIndex(
+  partition: PrintAxisPartition,
+  partitionIndex: number,
+  repeatItems: readonly PrintAxisItem[],
+  index: number,
+): boolean {
+  return partition.items.some((item) => item.index === index)
+    || (partitionIndex === 0 && repeatItems.some((item) => item.index === index));
+}
+
+function createPageSheetObjectViewModels(
+  sheet: SpreadsheetPrintSheetReadModel,
+  rowPage: PrintAxisPartition,
+  rowPageIndex: number,
+  columnPage: PrintAxisPartition,
+  columnPageIndex: number,
+  repeatRows: readonly PrintAxisItem[],
+  repeatColumns: readonly PrintAxisItem[],
+  rowPositions: ReadonlyMap<number, { top: number; height: number }>,
+  columnPositions: ReadonlyMap<number, { left: number; width: number }>,
+  scale: number,
+  contentRect: { left: number; top: number; width: number; height: number },
+): {
+  objects: SpreadsheetPrintPreviewSheetObjectViewModel[];
+  warnings: SpreadsheetPrintPreviewWarningViewModel[];
+} {
+  const objects: SpreadsheetPrintPreviewSheetObjectViewModel[] = [];
+  const warnings: SpreadsheetPrintPreviewWarningViewModel[] = [];
+  const contentRight = contentRect.left + contentRect.width;
+  const contentBottom = contentRect.top + contentRect.height;
+
+  for (const item of sheet.sheetObjects) {
+    const object = item.object;
+    if (!partitionOwnsIndex(
+      rowPage,
+      rowPageIndex,
+      repeatRows,
+      object.anchor.cell.row,
+    ) || !partitionOwnsIndex(
+      columnPage,
+      columnPageIndex,
+      repeatColumns,
+      object.anchor.cell.col,
+    )) continue;
+
+    const row = rowPositions.get(object.anchor.cell.row);
+    const column = columnPositions.get(object.anchor.cell.col);
+    if (!row || !column) continue;
+    const sourceLeftMm = column.left + (object.anchor.offsetX * scale * MM_PER_CSS_PIXEL);
+    const sourceTopMm = row.top + (object.anchor.offsetY * scale * MM_PER_CSS_PIXEL);
+    const sourceWidthMm = object.anchor.width * scale * MM_PER_CSS_PIXEL;
+    const sourceHeightMm = object.anchor.height * scale * MM_PER_CSS_PIXEL;
+    const leftMm = Math.max(contentRect.left, sourceLeftMm);
+    const topMm = Math.max(contentRect.top, sourceTopMm);
+    const rightMm = Math.min(contentRight, sourceLeftMm + sourceWidthMm);
+    const bottomMm = Math.min(contentBottom, sourceTopMm + sourceHeightMm);
+    if (rightMm <= leftMm || bottomMm <= topMm) continue;
+
+    const clipped = leftMm > sourceLeftMm
+      || topMm > sourceTopMm
+      || rightMm < sourceLeftMm + sourceWidthMm
+      || bottomMm < sourceTopMm + sourceHeightMm;
+    const unsupportedKind = object.kind === "slicer"
+      ? object.slicer.presentation === "timeline" ? "timeline" : "slicer"
+      : undefined;
+    const objectKind = unsupportedKind ?? "chart";
+    objects.push({
+      id: object.id,
+      name: object.name,
+      kind: object.kind === "chart" ? "chart" : "unsupported",
+      ...(object.kind === "chart"
+        ? {
+            chartViewModel: createChartRenderViewModel({
+              chart: object.chart,
+              data: item.chartData ?? null,
+              fallbackTitle: object.name,
+            }),
+          }
+        : { unsupportedKind }),
+      leftMm,
+      topMm,
+      widthMm: rightMm - leftMm,
+      heightMm: bottomMm - topMm,
+      sourceOffsetLeftMm: leftMm - sourceLeftMm,
+      sourceOffsetTopMm: topMm - sourceTopMm,
+      sourceWidthMm,
+      sourceHeightMm,
+      clipped,
+      zIndex: object.zIndex,
+    });
+    if (unsupportedKind) {
+      warnings.push({
+        key: `${sheet.sheetId}:${object.id}:unsupported`,
+        kind: "unsupported-sheet-object",
+        objectId: object.id,
+        objectName: object.name,
+        objectKind: unsupportedKind,
+        sheetId: sheet.sheetId,
+        sheetName: sheet.sheetName,
+      });
+    }
+    if (clipped) {
+      warnings.push({
+        key: `${sheet.sheetId}:${object.id}:clipped`,
+        kind: "clipped-sheet-object",
+        objectId: object.id,
+        objectName: object.name,
+        objectKind,
+        sheetId: sheet.sheetId,
+        sheetName: sheet.sheetName,
+      });
+    }
+  }
+
+  return { objects, warnings };
+}
+
 function createSheetPages(sheet: SpreadsheetPrintSheetReadModel) {
   const paper = resolvePaper(sheet.settings);
   const requestedMargins = resolveMargins(sheet.settings, paper);
@@ -967,6 +1125,24 @@ function createSheetPages(sheet: SpreadsheetPrintSheetReadModel) {
           hiddenRows,
           scale,
         );
+        const sheetObjects = createPageSheetObjectViewModels(
+          sheet,
+          rowPage,
+          rowPageIndex,
+          columnPage,
+          columnPageIndex,
+          repeatRows,
+          repeatColumns,
+          rowPositions,
+          columnPositions,
+          scale,
+          {
+            left: margins.left,
+            top: margins.top,
+            width: availableWidthMm,
+            height: availableHeightMm,
+          },
+        );
 
         pages.push({
           key: `${sheet.sheetId}:${regionIndex}:${rowPageIndex}:${columnPageIndex}`,
@@ -988,6 +1164,8 @@ function createSheetPages(sheet: SpreadsheetPrintSheetReadModel) {
           columns: columnViewModels,
           rows: rowViewModels,
           cells,
+          sheetObjects: sheetObjects.objects,
+          warnings: sheetObjects.warnings,
         });
       }
     }
@@ -1006,9 +1184,7 @@ export function createSpreadsheetPrintPreviewViewModel(
     locale: context.locale ?? "en-US",
     ...(context.timeZone ? { timeZone: context.timeZone } : {}),
   };
-  return {
-    pageCount: pages.length,
-    pages: pages.map((draft, index) => {
+  const finalizedPages = pages.map((draft, index) => {
       const { headerFooterFields, ...page } = draft;
       const pageNumber = index + 1;
       const pageCount = pages.length;
@@ -1031,6 +1207,10 @@ export function createSpreadsheetPrintPreviewViewModel(
           heightMm: item.heightMm,
         })),
       };
-    }),
+    });
+  return {
+    pageCount: finalizedPages.length,
+    pages: finalizedPages,
+    warnings: finalizedPages.flatMap((page) => page.warnings),
   };
 }

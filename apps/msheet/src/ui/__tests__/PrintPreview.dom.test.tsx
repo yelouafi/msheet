@@ -3,6 +3,7 @@
 import { act, cleanup, fireEvent, render, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createPivotRangeSource } from "@msheet/workbook";
 import { resetSpreadsheetStore } from "../../store/spreadsheet-store";
 import { getSpreadsheetRuntime } from "../../store/spreadsheet-runtime";
 import { PrintPreview } from "../PrintPreview";
@@ -324,5 +325,76 @@ describe("print preview", () => {
     expect(within(container).getByText("East")).toBeTruthy();
     expect(pivotHeader?.getAttribute("data-structured-style")).toBe("pivot-table");
     expect(pivotHeader?.getAttribute("style")).toContain("background-color: rgb(217, 234, 211)");
+  });
+
+  it("prints charts and surfaces warning placeholders for unsupported slicers", () => {
+    const { engine, session } = getSpreadsheetRuntime();
+    const sheetId = session.getState().activeSheetId;
+    let chartId = "";
+    act(() => {
+      [
+        ["Month", "Sales"],
+        ["Jan", "100"],
+        ["Feb", "200"],
+      ].forEach((row, rowIndex) => row.forEach((value, colIndex) => {
+        engine.setCellInput(sheetId, rowIndex, colIndex, value);
+      }));
+      session.selection.setRange({ row: 0, col: 0 }, { row: 2, col: 1 });
+      const chart = session.sheetObjects.createChartFromSelection({
+        cell: { row: 4, col: 0 },
+        width: 300,
+        height: 180,
+      });
+      if (!chart) throw new Error("Expected chart creation to succeed");
+      chartId = chart.id;
+
+      const sourceId = "print-slicer-source";
+      engine.addPivotSource(createPivotRangeSource({
+        id: sourceId,
+        sheetId,
+        range: {
+          start: { row: 0, col: 0 },
+          end: { row: 2, col: 1 },
+        },
+      }));
+      const pivot = engine.createPivotTable({
+        sourceId,
+        sheetId,
+        anchor: { row: 12, col: 0 },
+        definition: {
+          rowFieldIds: [`${sourceId}:field:1`],
+          columnFieldIds: [],
+          filters: [],
+          measures: [{
+            id: "sales-sum",
+            sourceFieldId: `${sourceId}:field:2`,
+            caption: "Sum of Sales",
+            summarizeBy: "sum",
+          }],
+        },
+      });
+      if (!pivot.ok) throw new Error("Expected PivotTable creation to succeed");
+      const slicer = engine.createPivotSlicerSheetObject(sheetId, {
+        anchor: { cell: { row: 8, col: 3 }, width: 180, height: 120 },
+        fieldId: `${sourceId}:field:1`,
+        pivotTableId: pivot.pivotTable.id,
+      });
+      if (!slicer) throw new Error("Expected slicer creation to succeed");
+    });
+
+    const { container } = render(<PrintPreview onClose={() => {}} />);
+    const preview = within(container);
+    const chartObject = container.querySelector(
+      `[data-testid="print-sheet-object"][data-object-id="${chartId}"]`,
+    );
+
+    expect(chartObject?.getAttribute("data-object-kind")).toBe("chart");
+    expect(preview.getByTestId(`chart-render-${chartId}`).getAttribute("data-chart-kind"))
+      .toBe("column");
+    expect(preview.getAllByTestId("print-unsupported-object")).toHaveLength(1);
+    expect(preview.getByTestId("print-warnings")).toBeTruthy();
+    expect(preview.getAllByTestId("print-warning").some((warning) => (
+      warning.getAttribute("data-warning-kind") === "unsupported-sheet-object"
+    ))).toBe(true);
   });
 });

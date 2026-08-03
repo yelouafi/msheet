@@ -215,6 +215,11 @@ export type UiMessageKey =
   | "print.headerFooter.time"
   | "print.headerFooter.clear"
   | "print.headerFooter.clearAll"
+  | "print.warnings"
+  | "print.warning.unsupportedObject"
+  | "print.warning.clippedObject"
+  | "print.object.slicer"
+  | "print.object.timeline"
   | "formulaBar.expand"
   | "formulaBar.collapse"
   | "formulaBar.accept"
@@ -1432,6 +1437,11 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "print.headerFooter.time": "Time",
     "print.headerFooter.clear": "Clear headers and footers",
     "print.headerFooter.clearAll": "Clear all",
+    "print.warnings": "Print warnings",
+    "print.warning.unsupportedObject": "{{name}} cannot be printed yet ({{kind}}). A warning placeholder appears in the preview.",
+    "print.warning.clippedObject": "{{name}} crosses the printable boundary on {{sheet}} and is clipped.",
+    "print.object.slicer": "slicer",
+    "print.object.timeline": "timeline",
     "formulaBar.expand": "Expand formula bar",
     "formulaBar.collapse": "Collapse formula bar",
     "formulaBar.accept": "Accept edit",
@@ -2646,6 +2656,11 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "print.headerFooter.time": "Heure",
     "print.headerFooter.clear": "Effacer les en-têtes et pieds de page",
     "print.headerFooter.clearAll": "Tout effacer",
+    "print.warnings": "Avertissements d’impression",
+    "print.warning.unsupportedObject": "{{name}} ne peut pas encore être imprimé ({{kind}}). Un avertissement apparaît dans l’aperçu.",
+    "print.warning.clippedObject": "{{name}} dépasse la limite imprimable sur {{sheet}} et est tronqué.",
+    "print.object.slicer": "segment",
+    "print.object.timeline": "chronologie",
     "formulaBar.expand": "Développer la barre de formule",
     "formulaBar.collapse": "Réduire la barre de formule",
     "formulaBar.accept": "Valider la modification",
