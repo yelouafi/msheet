@@ -1497,7 +1497,7 @@ test("downloads, edits, and safely reopens portable native workbooks", async () 
   }
 }, 25_000);
 
-test("downloads and safely reopens the core XLSX baseline", async () => {
+test("downloads and safely reopens the XLSX workbook-semantics baseline", async () => {
   await ensureWebviewTmpDir();
 
   await using view = new Bun.WebView({
@@ -1509,8 +1509,35 @@ test("downloads and safely reopens the core XLSX baseline", async () => {
   try {
     await navigateEnglishSpreadsheet(view);
     await waitForGridLayoutReady(view);
-    await setCellInputFromStore(view, 0, 0, "Browser XLSX");
-    await setCellInputFromStore(view, 0, 1, "=1+2");
+    await setCellInputFromStore(view, 0, 0, "Label");
+    await setCellInputFromStore(view, 0, 1, "Value");
+    await setCellInputFromStore(view, 1, 0, "Browser XLSX");
+    await setCellInputFromStore(view, 1, 1, "=1+2");
+    await view.evaluate(`(async () => {
+      const runtime = await import('/src/store/spreadsheet-runtime.ts');
+      const engine = runtime.getSpreadsheetRuntime().engine;
+      const sheetId = engine.getState().sheetOrder[0];
+      engine.defineNamedRange('BrowserData', {
+        sheetId,
+        start: { row: 0, col: 0 },
+        end: { row: 1, col: 1 },
+      });
+      engine.createTableFromRange(sheetId, {
+        topLeft: { row: 0, col: 0 },
+        bottomRight: { row: 1, col: 1 },
+      }, { name: 'BrowserTable' });
+      engine.addConditionalFormatRule(sheetId, {
+        ranges: [{ start: { row: 1, col: 1 }, end: { row: 1, col: 1 } }],
+        condition: { type: 'cellValue', operator: 'greaterThan', value: 2 },
+        format: { bgColor: '#dcfce7' },
+      });
+      engine.setWorksheetPrintSettings(sheetId, {
+        orientation: 'landscape',
+        scaling: { kind: 'fit-width' },
+        printGridlines: true,
+        printArea: [{ start: { row: 0, col: 0 }, end: { row: 1, col: 1 } }],
+      });
+    })()`);
     await view.evaluate(`(() => {
       globalThis.__xlsxDownloads = [];
       URL.createObjectURL = (blob) => {
@@ -1578,16 +1605,25 @@ test("downloads and safely reopens the core XLSX baseline", async () => {
         const runtime = await import('/src/store/spreadsheet-runtime.ts');
         const engine = runtime.getSpreadsheetRuntime().engine;
         const sheetId = engine.getState().sheetOrder[0];
+        const state = engine.getState();
         return JSON.stringify({
-          formula: engine.getCellData(sheetId, 0, 1)?.input ?? null,
-          input: engine.getCellData(sheetId, 0, 0)?.input ?? null,
+          conditionalFormats: state.sheets[sheetId]?.conditionalFormats?.length ?? 0,
+          formula: engine.getCellData(sheetId, 1, 1)?.input ?? null,
+          input: engine.getCellData(sheetId, 1, 0)?.input ?? null,
           name: document.querySelector('[data-testid="workbook-name"]')?.textContent ?? '',
+          namedRange: state.namedRanges?.BROWSERDATA?.name ?? null,
+          orientation: state.sheets[sheetId]?.printSettings?.orientation ?? null,
+          table: Object.values(state.tables ?? {})[0]?.name ?? null,
         });
       })()`,
       JSON.stringify({
+        conditionalFormats: 1,
         formula: "=1+2",
         input: "Browser XLSX",
         name: "Browser roundtrip",
+        namedRange: "BrowserData",
+        orientation: "landscape",
+        table: "BrowserTable",
       }),
       10_000,
     );
@@ -1610,7 +1646,7 @@ test("downloads and safely reopens the core XLSX baseline", async () => {
         const engine = runtime.getSpreadsheetRuntime().engine;
         const sheetId = engine.getState().sheetOrder[0];
         return JSON.stringify({
-          input: engine.getCellData(sheetId, 0, 0)?.input ?? null,
+          input: engine.getCellData(sheetId, 1, 0)?.input ?? null,
           runtimeUnchanged: runtime.getSpreadsheetRuntime().id === globalThis.__runtimeBeforeBrokenXlsx,
           hasError: !!document.querySelector('[role="alert"]'),
         });

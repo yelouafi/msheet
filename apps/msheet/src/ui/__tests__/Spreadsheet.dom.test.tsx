@@ -14731,7 +14731,7 @@ describe("Spreadsheet DOM interactions", () => {
     expect(localStorage.getItem("msheet-workbook-file-name")).toBeNull();
   });
 
-  it("downloads and safely reopens the core XLSX compatibility baseline", async () => {
+  it("downloads and safely reopens the XLSX workbook-semantics baseline", async () => {
     const objectUrls = new Map<string, Blob>();
     const originalCreateObjectUrl = URL.createObjectURL;
     const originalRevokeObjectUrl = URL.revokeObjectURL;
@@ -14776,7 +14776,7 @@ describe("Spreadsheet DOM interactions", () => {
       ]));
       await waitFor(() => {
         expect(within(container).getByText(
-          "Downloaded Untitled spreadsheet.xlsx (1 compatibility warning(s))",
+          "Downloaded Untitled spreadsheet.xlsx",
         )).toBeTruthy();
       });
 
@@ -14787,6 +14787,10 @@ describe("Spreadsheet DOM interactions", () => {
       const parsed = await parseXlsxWorkbook(await exportedBlob.arrayBuffer());
       const exportedSheetId = parsed.state.sheetOrder[0]!;
       expect(parsed.state.sheets[exportedSheetId]!.cells["0,0"]?.input).toBe("XLSX value");
+      expect(parsed.state.namedRanges?.EXPORTEDNAME).toMatchObject({
+        name: "ExportedName",
+        sheetId: exportedSheetId,
+      });
 
       await user.click(within(container).getByRole("menuitem", { name: "File" }));
       await user.click(within(container).getByRole("menuitem", { name: /^New workbook/ }));

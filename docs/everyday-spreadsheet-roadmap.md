@@ -435,8 +435,13 @@ Status: In Progress
   dimensions, hidden axes, and frozen panes. A published compatibility matrix,
   structured warnings, atomic replacement, lazy browser loading, and workbook,
   session, DOM, and Bun.WebView coverage define the initial baseline.
-- [ ] Slice 2B.2 remains for named ranges, tables/filters, print settings, and
-  supported conditional-format and chart semantics in the XLSX mapping.
+- [x] Slice 2B.2a maps workbook-scoped named ranges, table structure/style and
+  standard totals, worksheet/table filter regions, practical print settings,
+  and the conditional-format families shared by msheet and Excel. Unsupported
+  subsets remain explicit structured warnings, with workbook and real-browser
+  round-trip coverage.
+- [ ] Slice 2B.2b remains for supported chart semantics through a dedicated
+  OOXML drawing/chart adapter; the current ExcelJS codec has no chart API.
 - [x] Slice 2C PDF delivery is complete through the print pipeline; ODS remains
   explicitly deferred until the XLSX mapping is stable.
 
