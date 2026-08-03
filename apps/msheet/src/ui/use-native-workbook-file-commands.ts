@@ -10,7 +10,13 @@ import {
   NATIVE_WORKBOOK_EXTENSION,
   NATIVE_WORKBOOK_MIME_TYPE,
   parseNativeWorkbook,
+  parseXlsxWorkbook,
+  XlsxWorkbookFormatError,
+  XLSX_WORKBOOK_EXTENSION,
+  XLSX_WORKBOOK_MIME_TYPE,
   type NativeWorkbookFormatErrorCode,
+  type XlsxCompatibilityWarning,
+  type XlsxWorkbookFormatErrorCode,
 } from "./spreadsheet-ui-session";
 import { getSpreadsheetSessionRuntimeBinding } from "../store/spreadsheet-session-runtime-binding";
 import {
@@ -29,6 +35,7 @@ export interface NativeWorkbookFileCommands {
   createNewWorkbook: () => void;
   fileInputRef: RefObject<HTMLInputElement | null>;
   handleFileInputChange: (event: ChangeEvent<HTMLInputElement>) => void;
+  exportXlsx: () => void;
   openFilePicker: () => void;
   saveCopy: () => void;
 }
@@ -40,6 +47,12 @@ const OPEN_ERROR_KEYS = {
   "unsupported-version": "file.openError.unsupportedVersion",
 } as const satisfies Record<NativeWorkbookFormatErrorCode, UiMessageKey>;
 
+const XLSX_OPEN_ERROR_KEYS = {
+  "empty-workbook": "file.xlsx.openError.emptyWorkbook",
+  "file-too-large": "file.xlsx.openError.fileTooLarge",
+  "invalid-file": "file.xlsx.openError.invalidFile",
+} as const satisfies Record<XlsxWorkbookFormatErrorCode, UiMessageKey>;
+
 function sanitizeDownloadFileName(name: string): string {
   const sanitized = name
     .replace(/[<>:"/\\|?*\u0000-\u001f]/g, "_")
@@ -48,12 +61,15 @@ function sanitizeDownloadFileName(name: string): string {
   return sanitized || "Untitled spreadsheet";
 }
 
-function getDownloadFileName(): string {
+function getDownloadBaseName(): string {
   const identity = getWorkbookIdentity();
-  const baseName = identity.name
-    ?? identity.fileName?.replace(/\.msheet$/i, "")
+  return identity.name
+    ?? identity.fileName?.replace(/\.(msheet|xlsx)$/i, "")
     ?? "Untitled spreadsheet";
-  return `${sanitizeDownloadFileName(baseName)}${NATIVE_WORKBOOK_EXTENSION}`;
+}
+
+function getDownloadFileName(extension: string): string {
+  return `${sanitizeDownloadFileName(getDownloadBaseName())}${extension}`;
 }
 
 function downloadNativeWorkbook(fileName: string, text: string): void {
@@ -68,6 +84,35 @@ function downloadNativeWorkbook(fileName: string, text: string): void {
   URL.revokeObjectURL(url);
 }
 
+function downloadXlsxWorkbook(fileName: string, bytes: Uint8Array): void {
+  const blobBytes = bytes.slice().buffer;
+  const url = URL.createObjectURL(new Blob([blobBytes], { type: XLSX_WORKBOOK_MIME_TYPE }));
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = fileName;
+  link.style.display = "none";
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(url);
+}
+
+function isXlsxFile(file: File): boolean {
+  return file.name.toLowerCase().endsWith(XLSX_WORKBOOK_EXTENSION)
+    || file.type === XLSX_WORKBOOK_MIME_TYPE;
+}
+
+function getWarningDetail(
+  fileName: string,
+  warnings: readonly XlsxCompatibilityWarning[],
+  t: ReturnType<typeof useUiStrings>["t"],
+): string {
+  return t("file.xlsx.compatibilityWarningDetail", {
+    count: warnings.length,
+    name: fileName,
+  });
+}
+
 export function useNativeWorkbookFileCommands(): NativeWorkbookFileCommands {
   const { t } = useUiStrings();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -79,16 +124,34 @@ export function useNativeWorkbookFileCommands(): NativeWorkbookFileCommands {
     if (!file) return;
 
     const requestId = ++openRequestIdRef.current;
-    file.text()
-      .then((text) => parseNativeWorkbook(text))
-      .then(({ state }) => {
+    const xlsx = isXlsxFile(file);
+    const parsed = xlsx
+      ? file.arrayBuffer().then((bytes) => parseXlsxWorkbook(bytes))
+      : file.text().then((text) => parseNativeWorkbook(text));
+    parsed
+      .then((result) => {
         if (requestId !== openRequestIdRef.current) return;
-        replaceSpreadsheetStoreDocument(state);
+        replaceSpreadsheetStoreDocument(result.state);
         setOpenedWorkbookIdentity(file.name);
-        publishUiFeedback({ code: "nativeOpened", detail: file.name });
+        const warnings = "warnings" in result ? result.warnings : [];
+        publishUiFeedback(xlsx
+          ? warnings.length > 0
+            ? {
+                code: "xlsxOpenedWithWarnings",
+                detail: getWarningDetail(file.name, warnings, t),
+              }
+            : { code: "xlsxOpened", detail: file.name }
+          : { code: "nativeOpened", detail: file.name });
       })
       .catch((error: unknown) => {
         if (requestId !== openRequestIdRef.current) return;
+        if (xlsx) {
+          const detail = error instanceof XlsxWorkbookFormatError
+            ? t(XLSX_OPEN_ERROR_KEYS[error.code])
+            : t("file.xlsx.openError.generic");
+          publishUiFeedback({ code: "xlsxOpenFailed", detail });
+          return;
+        }
         const detail = error instanceof NativeWorkbookFormatError
           ? t(OPEN_ERROR_KEYS[error.code])
           : t("file.openError.generic");
@@ -109,16 +172,34 @@ export function useNativeWorkbookFileCommands(): NativeWorkbookFileCommands {
 
   const saveCopy = useCallback(() => {
     const exported = getSpreadsheetSessionRuntimeBinding().session.nativeWorkbook.createExport();
-    const fileName = getDownloadFileName();
+    const fileName = getDownloadFileName(NATIVE_WORKBOOK_EXTENSION);
     downloadNativeWorkbook(fileName, exported.text);
     publishUiFeedback({ code: "nativeSaved", detail: fileName });
   }, []);
 
+  const exportXlsx = useCallback(() => {
+    getSpreadsheetSessionRuntimeBinding().session.xlsxWorkbook.createExport()
+      .then((exported) => {
+        const fileName = getDownloadFileName(exported.extension);
+        downloadXlsxWorkbook(fileName, exported.bytes);
+        publishUiFeedback(exported.warnings.length > 0
+          ? {
+              code: "xlsxSavedWithWarnings",
+              detail: getWarningDetail(fileName, exported.warnings, t),
+            }
+          : { code: "xlsxSaved", detail: fileName });
+      })
+      .catch(() => {
+        publishUiFeedback({ code: "xlsxExportFailed" });
+      });
+  }, [t]);
+
   return useMemo(() => ({
     createNewWorkbook,
+    exportXlsx,
     fileInputRef,
     handleFileInputChange,
     openFilePicker,
     saveCopy,
-  }), [createNewWorkbook, handleFileInputChange, openFilePicker, saveCopy]);
+  }), [createNewWorkbook, exportXlsx, handleFileInputChange, openFilePicker, saveCopy]);
 }

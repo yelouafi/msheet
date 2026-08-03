@@ -1497,6 +1497,140 @@ test("downloads, edits, and safely reopens portable native workbooks", async () 
   }
 }, 25_000);
 
+test("downloads and safely reopens the core XLSX baseline", async () => {
+  await ensureWebviewTmpDir();
+
+  await using view = new Bun.WebView({
+    width: 1440,
+    height: 900,
+    dataStore: "ephemeral",
+  });
+
+  try {
+    await navigateEnglishSpreadsheet(view);
+    await waitForGridLayoutReady(view);
+    await setCellInputFromStore(view, 0, 0, "Browser XLSX");
+    await setCellInputFromStore(view, 0, 1, "=1+2");
+    await view.evaluate(`(() => {
+      globalThis.__xlsxDownloads = [];
+      URL.createObjectURL = (blob) => {
+        const index = globalThis.__xlsxDownloads.length;
+        globalThis.__xlsxDownloads.push({ blob, download: '', href: 'blob:xlsx-' + index });
+        return 'blob:xlsx-' + index;
+      };
+      URL.revokeObjectURL = () => {};
+      HTMLAnchorElement.prototype.click = function () {
+        const entry = globalThis.__xlsxDownloads.at(-1);
+        if (entry) {
+          entry.download = this.download;
+          entry.href = this.href;
+        }
+      };
+      document.querySelector('[role="menuitem"][aria-controls="app-menu-file"]')?.click();
+    })()`);
+    await waitForExpression(
+      view,
+      `String(document.querySelector('[data-menu-category="file"] [data-command-id="file-download-xlsx"]') instanceof HTMLButtonElement)`,
+      "true",
+    );
+    await view.click('[data-menu-category="file"] [data-command-id="file-download-xlsx"]');
+    await waitForExpression(
+      view,
+      `String(globalThis.__xlsxDownloads?.length ?? 0)`,
+      "1",
+      10_000,
+    );
+    await waitForExpression(
+      view,
+      `(async () => {
+        const entry = globalThis.__xlsxDownloads?.[0];
+        if (!entry) return '';
+        const bytes = new Uint8Array(await entry.blob.arrayBuffer());
+        return JSON.stringify({
+          download: entry.download,
+          mimeType: entry.blob.type,
+          zip: String.fromCharCode(bytes[0] ?? 0, bytes[1] ?? 0),
+        });
+      })()`,
+      JSON.stringify({
+        download: "Untitled spreadsheet.xlsx",
+        mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        zip: "PK",
+      }),
+    );
+
+    await view.evaluate(`document.dispatchEvent(new KeyboardEvent('keydown', {
+      key: 'n', ctrlKey: true, bubbles: true, cancelable: true,
+    }))`);
+    await view.evaluate(`(async () => {
+      const input = document.querySelector('[data-testid="native-workbook-file-input"]');
+      const entry = globalThis.__xlsxDownloads?.[0];
+      if (!(input instanceof HTMLInputElement) || !entry) throw new Error('Missing XLSX input');
+      const file = new File([entry.blob], 'Browser roundtrip.xlsx', {
+        type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      });
+      Object.defineProperty(input, 'files', { configurable: true, value: [file] });
+      input.dispatchEvent(new Event('change', { bubbles: true }));
+    })()`);
+    await waitForExpression(
+      view,
+      `(async () => {
+        const runtime = await import('/src/store/spreadsheet-runtime.ts');
+        const engine = runtime.getSpreadsheetRuntime().engine;
+        const sheetId = engine.getState().sheetOrder[0];
+        return JSON.stringify({
+          formula: engine.getCellData(sheetId, 0, 1)?.input ?? null,
+          input: engine.getCellData(sheetId, 0, 0)?.input ?? null,
+          name: document.querySelector('[data-testid="workbook-name"]')?.textContent ?? '',
+        });
+      })()`,
+      JSON.stringify({
+        formula: "=1+2",
+        input: "Browser XLSX",
+        name: "Browser roundtrip",
+      }),
+      10_000,
+    );
+
+    await view.evaluate(`(async () => {
+      const runtime = await import('/src/store/spreadsheet-runtime.ts');
+      globalThis.__runtimeBeforeBrokenXlsx = runtime.getSpreadsheetRuntime().id;
+      const input = document.querySelector('[data-testid="native-workbook-file-input"]');
+      if (!(input instanceof HTMLInputElement)) throw new Error('Missing XLSX input');
+      const file = new File(['broken'], 'broken.xlsx', {
+        type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      });
+      Object.defineProperty(input, 'files', { configurable: true, value: [file] });
+      input.dispatchEvent(new Event('change', { bubbles: true }));
+    })()`);
+    await waitForExpression(
+      view,
+      `(async () => {
+        const runtime = await import('/src/store/spreadsheet-runtime.ts');
+        const engine = runtime.getSpreadsheetRuntime().engine;
+        const sheetId = engine.getState().sheetOrder[0];
+        return JSON.stringify({
+          input: engine.getCellData(sheetId, 0, 0)?.input ?? null,
+          runtimeUnchanged: runtime.getSpreadsheetRuntime().id === globalThis.__runtimeBeforeBrokenXlsx,
+          hasError: !!document.querySelector('[role="alert"]'),
+        });
+      })()`,
+      JSON.stringify({
+        input: "Browser XLSX",
+        runtimeUnchanged: true,
+        hasError: true,
+      }),
+    );
+  } catch (error) {
+    const screenshotPath = await captureFailure(view, "webview-xlsx-workbook-failure");
+    throw new Error(
+      `XLSX workbook WebView test failed. Screenshot: ${screenshotPath}\n${
+        error instanceof Error ? error.message : String(error)
+      }`,
+    );
+  }
+}, 30_000);
+
 test("dispatches the shared command registry from application menus and finder", async () => {
   await ensureWebviewTmpDir();
 

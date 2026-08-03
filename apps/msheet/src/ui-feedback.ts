@@ -13,7 +13,13 @@ export type UiFeedbackCode =
   | "sheetAdded"
   | "sheetDeleted"
   | "sheetRenamed"
-  | "workbookCreated";
+  | "workbookCreated"
+  | "xlsxExportFailed"
+  | "xlsxOpened"
+  | "xlsxOpenedWithWarnings"
+  | "xlsxOpenFailed"
+  | "xlsxSaved"
+  | "xlsxSavedWithWarnings";
 
 export type WorkbookSaveState = "error" | "saved" | "saving";
 

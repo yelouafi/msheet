@@ -168,7 +168,7 @@ export function Spreadsheet() {
       <input
         ref={nativeWorkbook.fileInputRef}
         type="file"
-        accept=".msheet,application/vnd.msheet+json,application/json"
+        accept=".msheet,.xlsx,application/vnd.msheet+json,application/json,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
         className="hidden"
         onChange={nativeWorkbook.handleFileInputChange}
         data-testid="native-workbook-file-input"

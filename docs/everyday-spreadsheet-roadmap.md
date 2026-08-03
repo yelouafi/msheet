@@ -430,8 +430,15 @@ Status: In Progress
 - [x] Workbook, session, app DOM, and Bun.WebView tests cover rich semantic
   round trips, download/edit/reopen, clean-document replacement, recovery
   identity, and malformed or future-version rejection.
-- [ ] Slice 2B remains for the documented XLSX compatibility baseline.
-- [ ] Slice 2C remains for PDF delivery through print and any later ODS work.
+- [x] Slice 2B.1 establishes safe `.xlsx` import/export for sheet order and
+  names, common cell values and formulas, core formatting, merged cells,
+  dimensions, hidden axes, and frozen panes. A published compatibility matrix,
+  structured warnings, atomic replacement, lazy browser loading, and workbook,
+  session, DOM, and Bun.WebView coverage define the initial baseline.
+- [ ] Slice 2B.2 remains for named ranges, tables/filters, print settings, and
+  supported conditional-format and chart semantics in the XLSX mapping.
+- [x] Slice 2C PDF delivery is complete through the print pipeline; ODS remains
+  explicitly deferred until the XLSX mapping is stable.
 
 Make local storage a recovery convenience rather than the only durable home of
 a workbook.
@@ -451,6 +458,8 @@ a workbook.
   appropriate.
 
 ### Slice 2B: XLSX baseline
+
+Compatibility status: [XLSX Compatibility Baseline](./xlsx-compatibility.md)
 
 - Import and export common cells, formulas, formats, merged cells, dimensions,
   hidden rows/columns, frozen panes, sheets, named ranges, filters, tables,

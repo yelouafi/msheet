@@ -15,6 +15,20 @@ export type {
   ParsedNativeWorkbook,
 } from "./native-workbook";
 export {
+  parseXlsxWorkbook,
+  serializeXlsxWorkbook,
+  XlsxWorkbookFormatError,
+  XLSX_WORKBOOK_EXTENSION,
+  XLSX_WORKBOOK_MIME_TYPE,
+} from "./xlsx-workbook";
+export type {
+  ParsedXlsxWorkbook,
+  SerializedXlsxWorkbook,
+  XlsxCompatibilityWarning,
+  XlsxCompatibilityWarningCode,
+  XlsxWorkbookFormatErrorCode,
+} from "./xlsx-workbook";
+export {
   cloneWorksheetPrintSettings,
   DEFAULT_WORKSHEET_PRINT_SETTINGS,
   normalizeWorksheetPrintSettings,

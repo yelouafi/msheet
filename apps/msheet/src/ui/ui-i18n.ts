@@ -125,11 +125,17 @@ export type UiMessageKey =
   | "file.newWorkbook"
   | "file.openWorkbook"
   | "file.saveCopy"
+  | "file.downloadXlsx"
   | "file.openError.invalidJson"
   | "file.openError.invalidEnvelope"
   | "file.openError.invalidDocument"
   | "file.openError.unsupportedVersion"
   | "file.openError.generic"
+  | "file.xlsx.compatibilityWarningDetail"
+  | "file.xlsx.openError.emptyWorkbook"
+  | "file.xlsx.openError.fileTooLarge"
+  | "file.xlsx.openError.invalidFile"
+  | "file.xlsx.openError.generic"
   | "print.command"
   | "print.title"
   | "print.dialogLabel"
@@ -248,6 +254,12 @@ export type UiMessageKey =
   | "feedback.sheetDeleted"
   | "feedback.sheetRenamed"
   | "feedback.workbookCreated"
+  | "feedback.xlsxExportFailed"
+  | "feedback.xlsxOpened"
+  | "feedback.xlsxOpenedWithWarnings"
+  | "feedback.xlsxOpenFailed"
+  | "feedback.xlsxSaved"
+  | "feedback.xlsxSavedWithWarnings"
   | "feedback.dismiss"
   | "createTable.dialogLabel"
   | "createTable.title"
@@ -1348,11 +1360,17 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "file.newWorkbook": "New workbook",
     "file.openWorkbook": "Open workbook",
     "file.saveCopy": "Save a Copy",
+    "file.downloadXlsx": "Download as XLSX",
     "file.openError.invalidJson": "The file is not valid JSON.",
     "file.openError.invalidEnvelope": "The file is not an msheet workbook.",
     "file.openError.invalidDocument": "The workbook data is incomplete or invalid.",
     "file.openError.unsupportedVersion": "This workbook was created by a newer, unsupported version of msheet.",
     "file.openError.generic": "The file could not be read.",
+    "file.xlsx.compatibilityWarningDetail": "{{name}} ({{count}} compatibility warning(s))",
+    "file.xlsx.openError.emptyWorkbook": "The XLSX file does not contain a worksheet.",
+    "file.xlsx.openError.fileTooLarge": "The XLSX file exceeds the supported safety limits.",
+    "file.xlsx.openError.invalidFile": "The file is not a valid XLSX workbook.",
+    "file.xlsx.openError.generic": "The XLSX workbook could not be read.",
     "print.command": "Print",
     "print.title": "Print settings",
     "print.dialogLabel": "Print preview",
@@ -1471,6 +1489,12 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "feedback.sheetDeleted": "Deleted {{detail}}",
     "feedback.sheetRenamed": "Renamed worksheet to {{detail}}",
     "feedback.workbookCreated": "New workbook created",
+    "feedback.xlsxExportFailed": "The XLSX copy could not be created",
+    "feedback.xlsxOpened": "Opened {{detail}}",
+    "feedback.xlsxOpenedWithWarnings": "Opened {{detail}}",
+    "feedback.xlsxOpenFailed": "Could not open XLSX workbook: {{detail}}",
+    "feedback.xlsxSaved": "Downloaded {{detail}}",
+    "feedback.xlsxSavedWithWarnings": "Downloaded {{detail}}",
     "feedback.dismiss": "Dismiss notification",
     "createTable.dialogLabel": "Create Table",
     "createTable.title": "Create Table",
@@ -2568,11 +2592,17 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "file.newWorkbook": "Nouveau classeur",
     "file.openWorkbook": "Ouvrir un classeur",
     "file.saveCopy": "Enregistrer une copie",
+    "file.downloadXlsx": "Télécharger au format XLSX",
     "file.openError.invalidJson": "Le fichier ne contient pas de JSON valide.",
     "file.openError.invalidEnvelope": "Le fichier n’est pas un classeur msheet.",
     "file.openError.invalidDocument": "Les données du classeur sont incomplètes ou non valides.",
     "file.openError.unsupportedVersion": "Ce classeur a été créé par une version plus récente et non prise en charge de msheet.",
     "file.openError.generic": "Impossible de lire le fichier.",
+    "file.xlsx.compatibilityWarningDetail": "{{name}} ({{count}} avertissement(s) de compatibilité)",
+    "file.xlsx.openError.emptyWorkbook": "Le fichier XLSX ne contient aucune feuille.",
+    "file.xlsx.openError.fileTooLarge": "Le fichier XLSX dépasse les limites de sécurité prises en charge.",
+    "file.xlsx.openError.invalidFile": "Le fichier n’est pas un classeur XLSX valide.",
+    "file.xlsx.openError.generic": "Impossible de lire le classeur XLSX.",
     "print.command": "Imprimer",
     "print.title": "Paramètres d’impression",
     "print.dialogLabel": "Aperçu avant impression",
@@ -2691,6 +2721,12 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "feedback.sheetDeleted": "{{detail}} supprimée",
     "feedback.sheetRenamed": "Feuille renommée en {{detail}}",
     "feedback.workbookCreated": "Nouveau classeur créé",
+    "feedback.xlsxExportFailed": "Impossible de créer la copie XLSX",
+    "feedback.xlsxOpened": "{{detail}} ouvert",
+    "feedback.xlsxOpenedWithWarnings": "{{detail}} ouvert",
+    "feedback.xlsxOpenFailed": "Impossible d’ouvrir le classeur XLSX : {{detail}}",
+    "feedback.xlsxSaved": "{{detail}} téléchargé",
+    "feedback.xlsxSavedWithWarnings": "{{detail}} téléchargé",
     "feedback.dismiss": "Fermer la notification",
     "createTable.dialogLabel": "Créer un tableau",
     "createTable.title": "Créer un tableau",

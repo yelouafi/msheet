@@ -47,6 +47,10 @@ export {
   NATIVE_WORKBOOK_EXTENSION,
   NATIVE_WORKBOOK_MIME_TYPE,
   parseNativeWorkbook,
+  parseXlsxWorkbook,
+  XlsxWorkbookFormatError,
+  XLSX_WORKBOOK_EXTENSION,
+  XLSX_WORKBOOK_MIME_TYPE,
 } from "@msheet/session";
 
 export type {
@@ -102,9 +106,15 @@ export type {
   DelimitedTextSerializeOptions,
   NativeWorkbookFormatErrorCode,
   ParsedNativeWorkbook,
+  ParsedXlsxWorkbook,
   PersistedState,
   SpreadsheetNativeWorkbookExport,
   SpreadsheetNativeWorkbookSessionApi,
+  SpreadsheetXlsxWorkbookExport,
+  SpreadsheetXlsxWorkbookSessionApi,
+  XlsxCompatibilityWarning,
+  XlsxCompatibilityWarningCode,
+  XlsxWorkbookFormatErrorCode,
   SpreadsheetConditionalFormatPanelFormatSettings,
   SpreadsheetConditionalFormatPanelViewModel,
   SpreadsheetConditionalFormatPivotScopeReadModel,

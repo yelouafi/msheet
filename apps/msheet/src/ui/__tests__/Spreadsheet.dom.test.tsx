@@ -9,6 +9,7 @@ import { ConditionalFormatPanel } from "../ConditionalFormatPanel";
 import { PivotTableGridFieldMenu } from "../PivotTableGridFieldMenu";
 import {
   parseNativeWorkbook,
+  parseXlsxWorkbook,
   type SpreadsheetPivotTableAxisFieldReadModel,
 } from "../spreadsheet-ui-session";
 import { startEditing as startEditingFromUi } from "../spreadsheet-editor-actions";
@@ -14728,6 +14729,116 @@ describe("Spreadsheet DOM interactions", () => {
     expect(getSpreadsheetRuntime().id).toBe(runtimeId);
     expect(getCellData(getSpreadsheetStoreDebugSnapshot().activeSheetId, 0, 0)?.input).toBe("Keep me");
     expect(localStorage.getItem("msheet-workbook-file-name")).toBeNull();
+  });
+
+  it("downloads and safely reopens the core XLSX compatibility baseline", async () => {
+    const objectUrls = new Map<string, Blob>();
+    const originalCreateObjectUrl = URL.createObjectURL;
+    const originalRevokeObjectUrl = URL.revokeObjectURL;
+    Object.defineProperty(URL, "createObjectURL", {
+      configurable: true,
+      value: vi.fn((blob: Blob) => {
+        const url = `blob:xlsx-${objectUrls.size}`;
+        objectUrls.set(url, blob);
+        return url;
+      }),
+    });
+    Object.defineProperty(URL, "revokeObjectURL", {
+      configurable: true,
+      value: vi.fn(),
+    });
+    const clickedDownloads: Array<{ download: string; href: string }> = [];
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function click(
+      this: HTMLAnchorElement,
+    ) {
+      clickedDownloads.push({ download: this.download, href: this.href });
+    });
+
+    try {
+      const user = userEvent.setup();
+      const { container } = render(<Spreadsheet />);
+      const input = within(container).getByTestId("native-workbook-file-input") as HTMLInputElement;
+      act(() => {
+        setCellInput(0, 0, "XLSX value");
+        setCellInput(0, 1, "=1+2");
+        const { engine, session } = getSpreadsheetRuntime();
+        engine.defineNamedRange("ExportedName", {
+          sheetId: session.getState().activeSheetId,
+          start: { row: 0, col: 0 },
+          end: { row: 0, col: 1 },
+        });
+      });
+
+      await user.click(within(container).getByRole("menuitem", { name: "File" }));
+      await user.click(within(container).getByRole("menuitem", { name: "Download as XLSX" }));
+      await waitFor(() => expect(clickedDownloads).toEqual([
+        { download: "Untitled spreadsheet.xlsx", href: "blob:xlsx-0" },
+      ]));
+      await waitFor(() => {
+        expect(within(container).getByText(
+          "Downloaded Untitled spreadsheet.xlsx (1 compatibility warning(s))",
+        )).toBeTruthy();
+      });
+
+      const exportedBlob = objectUrls.get("blob:xlsx-0")!;
+      expect(exportedBlob.type).toBe(
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      );
+      const parsed = await parseXlsxWorkbook(await exportedBlob.arrayBuffer());
+      const exportedSheetId = parsed.state.sheetOrder[0]!;
+      expect(parsed.state.sheets[exportedSheetId]!.cells["0,0"]?.input).toBe("XLSX value");
+
+      await user.click(within(container).getByRole("menuitem", { name: "File" }));
+      await user.click(within(container).getByRole("menuitem", { name: /^New workbook/ }));
+      fireEvent.change(input, {
+        target: {
+          files: [new File([exportedBlob], "Quarterly plan.xlsx", {
+            type: exportedBlob.type,
+          })],
+        },
+      });
+
+      await waitFor(() => {
+        const snapshot = getSpreadsheetStoreDebugSnapshot();
+        expect(getCellData(snapshot.activeSheetId, 0, 0)?.input).toBe("XLSX value");
+        expect(getCellData(snapshot.activeSheetId, 0, 1)?.input).toBe("=1+2");
+        expect(within(container).getByTestId("workbook-name").textContent).toBe("Quarterly plan");
+      });
+      expect(localStorage.getItem("msheet-workbook-file-name")).toBe("Quarterly plan.xlsx");
+    } finally {
+      Object.defineProperty(URL, "createObjectURL", {
+        configurable: true,
+        value: originalCreateObjectUrl,
+      });
+      Object.defineProperty(URL, "revokeObjectURL", {
+        configurable: true,
+        value: originalRevokeObjectUrl,
+      });
+    }
+  });
+
+  it("keeps the current workbook when an XLSX file is malformed", async () => {
+    const { container } = render(<Spreadsheet />);
+    const input = within(container).getByTestId("native-workbook-file-input") as HTMLInputElement;
+    act(() => setCellInput(0, 0, "Keep XLSX state"));
+    const runtimeId = getSpreadsheetRuntime().id;
+
+    fireEvent.change(input, {
+      target: {
+        files: [new File(["not a workbook"], "broken.xlsx", {
+          type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        })],
+      },
+    });
+
+    await waitFor(() => {
+      expect(within(container).getByText(
+        "Could not open XLSX workbook: The file is not a valid XLSX workbook.",
+      )).toBeTruthy();
+    });
+    expect(getSpreadsheetRuntime().id).toBe(runtimeId);
+    expect(getCellData(getSpreadsheetStoreDebugSnapshot().activeSheetId, 0, 0)?.input)
+      .toBe("Keep XLSX state");
   });
 
   it("contains print-preview focus and restores the grid for File > Print and Ctrl+P", async () => {

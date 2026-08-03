@@ -16,7 +16,9 @@
     "@msheet/conditional-formatting": "1.0.0",
     "@msheet/core": "1.0.0",
     "@msheet/formula": "1.0.0",
-    "@msheet/formula-language": "1.0.0"
+    "@msheet/formula-language": "1.0.0",
+    "exceljs": "^4.4.0",
+    "jszip": "^3.10.1"
   },
   "devDependencies": {
     "@msheet/formula-packs-full-preset": "1.0.0",

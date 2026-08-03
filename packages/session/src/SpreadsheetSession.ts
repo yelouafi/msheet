@@ -103,6 +103,10 @@ import {
   NativeWorkbookSessionFacet,
   type SpreadsheetNativeWorkbookSessionApi,
 } from "./native-workbook-session";
+import {
+  XlsxWorkbookSessionFacet,
+  type SpreadsheetXlsxWorkbookSessionApi,
+} from "./xlsx-workbook-session";
 
 export interface SessionState {
   activeSheetId: string;
@@ -157,6 +161,7 @@ interface SessionFacets {
   structural: SpreadsheetStructuralSessionApi;
   tables: SpreadsheetTableSessionApi;
   toolbar: SpreadsheetToolbarSessionApi;
+  xlsxWorkbook: SpreadsheetXlsxWorkbookSessionApi;
 }
 
 /**
@@ -187,6 +192,7 @@ export class SpreadsheetSession {
   readonly structural: SpreadsheetStructuralSessionApi;
   readonly tables: SpreadsheetTableSessionApi;
   readonly toolbar: SpreadsheetToolbarSessionApi;
+  readonly xlsxWorkbook: SpreadsheetXlsxWorkbookSessionApi;
 
   /**
    * Creates a session bound to a spreadsheet engine instance.
@@ -244,6 +250,7 @@ export class SpreadsheetSession {
     this.structural = facets.structural;
     this.tables = facets.tables;
     this.toolbar = facets.toolbar;
+    this.xlsxWorkbook = facets.xlsxWorkbook;
 
     this.engine.subscribe(() => this.syncWithEngine());
     this.syncWithEngine();
@@ -414,6 +421,7 @@ export class SpreadsheetSession {
         this.withDocumentHistoryResult(action, shouldRecord),
     });
     const nativeWorkbook = new NativeWorkbookSessionFacet(this.engine);
+    const xlsxWorkbook = new XlsxWorkbookSessionFacet(this.engine);
     const delimitedText = new DelimitedTextSessionFacet({
       engine: this.engine,
       buildSelectionState: (anchor, extent, sheetId) =>
@@ -513,6 +521,7 @@ export class SpreadsheetSession {
       structural,
       tables,
       toolbar,
+      xlsxWorkbook,
     };
   }
 

@@ -23,13 +23,25 @@ const FEEDBACK_KEYS: Record<UiFeedbackCode, UiMessageKey> = {
   sheetDeleted: "feedback.sheetDeleted",
   sheetRenamed: "feedback.sheetRenamed",
   workbookCreated: "feedback.workbookCreated",
+  xlsxExportFailed: "feedback.xlsxExportFailed",
+  xlsxOpened: "feedback.xlsxOpened",
+  xlsxOpenedWithWarnings: "feedback.xlsxOpenedWithWarnings",
+  xlsxOpenFailed: "feedback.xlsxOpenFailed",
+  xlsxSaved: "feedback.xlsxSaved",
+  xlsxSavedWithWarnings: "feedback.xlsxSavedWithWarnings",
 };
 
 function isErrorFeedback(code: UiFeedbackCode): boolean {
   return code === "calculationFailed"
     || code === "importFailed"
     || code === "nativeOpenFailed"
-    || code === "saveFailed";
+    || code === "saveFailed"
+    || code === "xlsxExportFailed"
+    || code === "xlsxOpenFailed";
+}
+
+function isWarningFeedback(code: UiFeedbackCode): boolean {
+  return code === "xlsxOpenedWithWarnings" || code === "xlsxSavedWithWarnings";
 }
 
 export function ToastViewport() {
@@ -64,7 +76,7 @@ export function ToastViewport() {
     const timer = window.setTimeout(() => {
       setToasts((current) => current.filter((toast) => toast.id !== latest.id));
       timersRef.current.delete(latest.id);
-    }, isErrorFeedback(latest.code) ? 5200 : 2800);
+    }, isErrorFeedback(latest.code) || isWarningFeedback(latest.code) ? 5200 : 2800);
     timersRef.current.set(latest.id, timer);
     return undefined;
   }, [latest]);
@@ -83,6 +95,7 @@ export function ToastViewport() {
     >
       {toasts.map((toast) => {
         const error = isErrorFeedback(toast.code);
+        const warning = isWarningFeedback(toast.code);
         return (
           <div
             key={toast.id}
@@ -90,10 +103,12 @@ export function ToastViewport() {
             className={`pointer-events-auto flex min-h-10 w-fit max-w-full items-center gap-2 rounded-lg border px-3 py-2 text-[12px] shadow-[0_12px_32px_rgba(15,23,42,0.18)] ${
               error
                 ? "border-red-200 bg-red-50 text-red-800"
-                : "border-gray-200 bg-gray-900 text-white"
+                : warning
+                  ? "border-amber-300 bg-amber-50 text-amber-900"
+                  : "border-gray-200 bg-gray-900 text-white"
             }`}
           >
-            <span aria-hidden>{error ? "!" : "✓"}</span>
+            <span aria-hidden>{error || warning ? "!" : "✓"}</span>
             <span>{t(FEEDBACK_KEYS[toast.code], { detail: toast.detail ?? "" })}</span>
             <button
               type="button"

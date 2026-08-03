@@ -39,7 +39,7 @@ function publish(next: WorkbookIdentity): void {
 
 function getNameFromFileName(fileName: string): string {
   return (fileName.split(/[\\/]/).pop() ?? fileName)
-    .replace(/\.msheet$/i, "")
+    .replace(/\.(msheet|xlsx)$/i, "")
     .trim();
 }
 
