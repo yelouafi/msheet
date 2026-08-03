@@ -195,6 +195,57 @@ describe("print session", () => {
     });
   });
 
+  it("sets, clears, and restores header and footer fields", () => {
+    expect(session.printing.getHeaderFooterReadModel()).toMatchObject({
+      header: { left: { clear: { enabled: false } } },
+      footer: { center: { clear: { enabled: false } } },
+      clearAll: { enabled: false },
+    });
+    expect(session.printing.dispatch({
+      kind: "setHeaderFooterField",
+      location: "header",
+      alignment: "left",
+      field: { kind: "text", text: "Quarterly report" },
+    })).toBe(true);
+    expect(session.printing.dispatch({
+      kind: "setHeaderFooterField",
+      location: "footer",
+      alignment: "center",
+      field: { kind: "page-number" },
+    })).toBe(true);
+    expect(session.printing.getHeaderFooterReadModel()).toMatchObject({
+      header: {
+        left: {
+          field: { kind: "text", text: "Quarterly report" },
+          clear: { enabled: true },
+        },
+      },
+      footer: {
+        center: { field: { kind: "page-number" }, clear: { enabled: true } },
+      },
+      clearAll: { enabled: true },
+    });
+    expect(engine.getWorksheetPrintSettings(sheetId)?.headerFooter).toEqual({
+      header: { left: { kind: "text", text: "Quarterly report" } },
+      footer: { center: { kind: "page-number" } },
+    });
+
+    expect(session.printing.dispatch({
+      kind: "clearHeaderFooterField",
+      location: "header",
+      alignment: "left",
+    })).toBe(true);
+    expect(engine.getWorksheetPrintSettings(sheetId)?.headerFooter).toEqual({
+      footer: { center: { kind: "page-number" } },
+    });
+    expect(session.printing.dispatch({ kind: "clearHeaderFooter" })).toBe(true);
+    expect(engine.getWorksheetPrintSettings(sheetId)?.headerFooter).toBeUndefined();
+    session.undo();
+    expect(engine.getWorksheetPrintSettings(sheetId)?.headerFooter).toEqual({
+      footer: { center: { kind: "page-number" } },
+    });
+  });
+
   it("omits hidden and filtered content from the print read model", () => {
     engine.hideRows(sheetId, 3, 3);
     expect(session.printing.getReadModel().sheets[0]?.cells).toEqual([

@@ -761,19 +761,47 @@ test("previews prepared spreadsheet pages and invokes browser printing", async (
       `String(Array.from(document.querySelectorAll('[data-testid="print-preview-page"]')).filter((page) => page.textContent?.includes('Quarter')).length)`,
       "4",
     );
-    await view.click('[data-testid="repeat-titles-clear"]');
+    await view.evaluate(`document.querySelector('[data-testid="header-left-field-kind"]')
+      ?.scrollIntoView({ block: 'center' })`);
+    await setSelectValueByTestId(view, "header-left-field-kind", "text");
+    await waitForExpression(
+      view,
+      `String(!!document.querySelector('[data-testid="header-left-custom-text"]'))`,
+      "true",
+    );
+    await setTextInputByTestId(view, "header-left-custom-text", "Quarterly report");
+    await Bun.sleep(50);
+    await view.evaluate(`document.querySelector('[data-testid="header-left-custom-text"]')?.blur()`);
+    await setSelectValueByTestId(view, "footer-center-field-kind", "page-number");
+    await waitForExpression(
+      view,
+      `String(document.querySelectorAll('[data-testid="print-header-left"]').length)`,
+      "4",
+    );
+    await waitForExpression(
+      view,
+      `Array.from(document.querySelectorAll('[data-testid="print-footer-center"]')).map((item) => item.textContent?.trim()).join(',')`,
+      "1,2,3,4",
+    );
+    await clickByTestId(view, "header-footer-clear");
+    await waitForExpression(
+      view,
+      `String(document.querySelectorAll('[data-testid^="print-header-"], [data-testid^="print-footer-"]').length)`,
+      "0",
+    );
+    await clickByTestId(view, "repeat-titles-clear");
     await waitForExpression(
       view,
       `String(Array.from(document.querySelectorAll('[data-testid="print-preview-page"]')).filter((page) => page.textContent?.includes('Quarter')).length)`,
       "1",
     );
-    await view.click('[data-testid="print-area-clear"]');
+    await clickByTestId(view, "print-area-clear");
     await waitForExpression(
       view,
       `String(document.querySelector('[data-testid="print-preview"]')?.textContent?.includes('Outside print area') ?? false)`,
       "true",
     );
-    await view.click('[data-testid="manual-page-breaks-clear"]');
+    await clickByTestId(view, "manual-page-breaks-clear");
     await waitForExpression(
       view,
       `String(document.querySelectorAll('[data-testid="manual-page-break-indicator"]').length)`,

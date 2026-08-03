@@ -6,6 +6,7 @@ function createReadModel(
   settings: SpreadsheetPrintReadModel["sheets"][number]["settings"],
 ): SpreadsheetPrintReadModel {
   return {
+    locale: "en-US",
     scope: "active-sheet",
     scopeOptions: [],
     activeSheetPrintArea: {
@@ -56,6 +57,31 @@ function createReadModel(
         clear: { enabled: false, command: { kind: "clearRepeatTitleColumns" } },
       },
       clearAll: { enabled: false, command: { kind: "clearRepeatTitles" } },
+    },
+    activeSheetHeaderFooter: {
+      header: Object.fromEntries((["left", "center", "right"] as const).map((alignment) => [
+        alignment,
+        {
+          location: "header",
+          alignment,
+          clear: {
+            enabled: false,
+            command: { kind: "clearHeaderFooterField", location: "header", alignment },
+          },
+        },
+      ])) as SpreadsheetPrintReadModel["activeSheetHeaderFooter"]["header"],
+      footer: Object.fromEntries((["left", "center", "right"] as const).map((alignment) => [
+        alignment,
+        {
+          location: "footer",
+          alignment,
+          clear: {
+            enabled: false,
+            command: { kind: "clearHeaderFooterField", location: "footer", alignment },
+          },
+        },
+      ])) as SpreadsheetPrintReadModel["activeSheetHeaderFooter"]["footer"],
+      clearAll: { enabled: false, command: { kind: "clearHeaderFooter" } },
     },
     sheets: [{
       sheetId: "sheet-1",
@@ -201,6 +227,82 @@ describe("print preview view model", () => {
         columnBreak: true,
       },
     ]);
+  });
+
+  it("resolves header and footer fields for every page", () => {
+    const now = new Date("2026-08-03T12:34:00.000Z");
+    const model = createSpreadsheetPrintPreviewViewModel(createReadModel({
+      ...baseSettings,
+      scaling: { kind: "fit-page" },
+      manualRowBreaks: [4],
+      manualColumnBreaks: [2],
+      headerFooter: {
+        header: {
+          left: { kind: "text", text: "Quarterly report" },
+          center: { kind: "workbook-name" },
+          right: { kind: "sheet-name" },
+        },
+        footer: {
+          left: { kind: "date" },
+          center: { kind: "page-number" },
+          right: { kind: "page-count" },
+        },
+      },
+    }), {
+      workbookName: "Budget 2026",
+      now,
+      locale: "en-US",
+      timeZone: "UTC",
+    });
+    expect(model.pageCount).toBe(4);
+    const expectedDate = new Intl.DateTimeFormat("en-US", {
+      dateStyle: "short",
+      timeZone: "UTC",
+    }).format(now);
+    expect(model.pages.map((page) => Object.fromEntries(
+      page.headerFooterItems.map((item) => [`${item.location}:${item.alignment}`, item.text]),
+    ))).toEqual([
+      {
+        "header:left": "Quarterly report",
+        "header:center": "Budget 2026",
+        "header:right": "Sheet1",
+        "footer:left": expectedDate,
+        "footer:center": "1",
+        "footer:right": "4",
+      },
+      expect.objectContaining({ "footer:center": "2", "footer:right": "4" }),
+      expect.objectContaining({ "footer:center": "3", "footer:right": "4" }),
+      expect.objectContaining({ "footer:center": "4", "footer:right": "4" }),
+    ]);
+  });
+
+  it("resolves time fields and reserves header/footer space with zero custom margins", () => {
+    const now = new Date("2026-08-03T12:34:00.000Z");
+    const model = createSpreadsheetPrintPreviewViewModel(createReadModel({
+      ...baseSettings,
+      scaling: { kind: "fit-page" },
+      margins: {
+        kind: "custom",
+        topMm: 0,
+        rightMm: 0,
+        bottomMm: 0,
+        leftMm: 0,
+      },
+      headerFooter: {
+        header: { center: { kind: "time" } },
+        footer: { center: { kind: "page-number" } },
+      },
+    }), { now, locale: "en-US", timeZone: "UTC" });
+    const page = model.pages[0]!;
+    expect(page.contentTopMm).toBe(14);
+    expect(page.contentTopMm + page.contentHeightMm).toBe(283);
+    expect(page.headerFooterItems).toContainEqual(expect.objectContaining({
+      location: "header",
+      text: new Intl.DateTimeFormat("en-US", {
+        timeStyle: "short",
+        timeZone: "UTC",
+      }).format(now),
+    }));
   });
 
   it("keeps extreme custom margins inside the physical page", () => {

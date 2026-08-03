@@ -7,9 +7,11 @@ import type {
   PrintPaperSize,
   PrintScaling,
   SpreadsheetPrintCommand,
+  SpreadsheetPrintHeaderFooterFieldReadModel,
   SpreadsheetPrintPageBreakItemReadModel,
   SpreadsheetPrintScope,
   WorksheetPrintSettings,
+  WorksheetHeaderFooterField,
 } from "./spreadsheet-ui-session";
 
 const PAPER_OPTIONS: readonly { value: string; label: UiMessageKey }[] = [
@@ -42,6 +44,29 @@ const SCOPE_LABELS: Record<SpreadsheetPrintScope, UiMessageKey> = {
   "active-sheet": "print.scope.activeSheet",
   workbook: "print.scope.workbook",
 };
+
+const HEADER_FOOTER_FIELD_OPTIONS: readonly {
+  value: "none" | WorksheetHeaderFooterField["kind"];
+  label: UiMessageKey;
+}[] = [
+  { value: "none", label: "print.headerFooter.none" },
+  { value: "text", label: "print.headerFooter.customText" },
+  { value: "page-number", label: "print.headerFooter.pageNumber" },
+  { value: "page-count", label: "print.headerFooter.pageCount" },
+  { value: "workbook-name", label: "print.headerFooter.workbookName" },
+  { value: "sheet-name", label: "print.headerFooter.sheetName" },
+  { value: "date", label: "print.headerFooter.date" },
+  { value: "time", label: "print.headerFooter.time" },
+];
+
+const HEADER_FOOTER_ALIGNMENT_LABELS = {
+  left: "print.headerFooter.left",
+  center: "print.headerFooter.center",
+  right: "print.headerFooter.right",
+} as const satisfies Record<
+  SpreadsheetPrintHeaderFooterFieldReadModel["alignment"],
+  UiMessageKey
+>;
 
 function NumberField({
   label,
@@ -129,6 +154,89 @@ function ManualPageBreakControl({
       >
         {t("print.breaks.remove")}
       </button>
+    </div>
+  );
+}
+
+function createHeaderFooterField(
+  kind: Exclude<WorksheetHeaderFooterField["kind"], "text">,
+): WorksheetHeaderFooterField {
+  return { kind };
+}
+
+function HeaderFooterFieldControl({
+  dispatch,
+  item,
+}: {
+  dispatch: (command: SpreadsheetPrintCommand) => boolean;
+  item: SpreadsheetPrintHeaderFooterFieldReadModel;
+}) {
+  const { t } = useUiStrings();
+  const currentText = item.field?.kind === "text" ? item.field.text : "";
+  const [draft, setDraft] = useState(currentText);
+
+  useEffect(() => setDraft(currentText), [currentText]);
+
+  const commitText = () => {
+    if (item.field?.kind === "text" && draft === item.field.text) return;
+    dispatch({
+      kind: "setHeaderFooterField",
+      location: item.location,
+      alignment: item.alignment,
+      field: { kind: "text", text: draft },
+    });
+  };
+
+  return (
+    <div className="grid grid-cols-[52px_minmax(0,1fr)] items-center gap-1.5">
+      <span className="text-[10px] font-medium text-gray-600">
+        {t(HEADER_FOOTER_ALIGNMENT_LABELS[item.alignment])}
+      </span>
+      <label className="min-w-0">
+        <span className="sr-only">{t(HEADER_FOOTER_ALIGNMENT_LABELS[item.alignment])}</span>
+        <select
+          value={item.field?.kind ?? "none"}
+          className="h-8 w-full min-w-0 rounded-md border border-gray-300 px-1.5 text-[11px] font-normal text-gray-800"
+          onChange={(event) => {
+            const kind = event.target.value as "none" | WorksheetHeaderFooterField["kind"];
+            if (kind === "none") {
+              if (item.clear.enabled) dispatch(item.clear.command);
+              return;
+            }
+            dispatch({
+              kind: "setHeaderFooterField",
+              location: item.location,
+              alignment: item.alignment,
+              field: kind === "text"
+                ? { kind: "text", text: draft }
+                : createHeaderFooterField(kind),
+            });
+          }}
+          data-testid={`${item.location}-${item.alignment}-field-kind`}
+        >
+          {HEADER_FOOTER_FIELD_OPTIONS.map((option) => (
+            <option key={option.value} value={option.value}>{t(option.label)}</option>
+          ))}
+        </select>
+      </label>
+      {item.field?.kind === "text" ? (
+        <input
+          type="text"
+          maxLength={500}
+          value={draft}
+          aria-label={t("print.headerFooter.customTextLabel", {
+            location: item.location,
+            alignment: item.alignment,
+          })}
+          className="col-start-2 h-8 min-w-0 rounded-md border border-gray-300 px-2 text-[11px] text-gray-800 outline-none focus:border-green-600"
+          onChange={(event) => setDraft(event.target.value)}
+          onBlur={commitText}
+          onKeyDown={(event) => {
+            if (event.key === "Enter") event.currentTarget.blur();
+          }}
+          data-testid={`${item.location}-${item.alignment}-custom-text`}
+        />
+      ) : null}
     </div>
   );
 }
@@ -259,6 +367,27 @@ function PrintPage({ page }: { page: SpreadsheetPrintPreviewPageViewModel }) {
           />
         </div>
       ) : null}
+      {page.headerFooterItems.map((item) => (
+        <div
+          key={item.key}
+          className="absolute flex items-center overflow-hidden whitespace-nowrap text-[8pt] text-gray-700"
+          style={{
+            left: `${item.leftMm}mm`,
+            top: `${item.topMm}mm`,
+            width: `${item.widthMm}mm`,
+            height: `${item.heightMm}mm`,
+            justifyContent: item.alignment === "center"
+              ? "center"
+              : item.alignment === "right"
+                ? "flex-end"
+                : "flex-start",
+            textAlign: item.alignment,
+          }}
+          data-testid={`print-${item.location}-${item.alignment}`}
+        >
+          {item.text}
+        </div>
+      ))}
       {page.cells.map((cell) => (
         <div
           key={cell.key}
@@ -525,6 +654,46 @@ export function PrintPreview({ onClose }: { onClose: () => void }) {
               >
                 {t("print.titles.clear")}
               </button>
+            </section>
+            <section className="grid gap-2 rounded-md border border-gray-200 p-2.5" aria-label={t("print.headerFooter")}>
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-[12px] font-semibold text-gray-700">{t("print.headerFooter")}</h3>
+                <button
+                  type="button"
+                  className="whitespace-nowrap text-[10px] font-medium text-gray-600 enabled:hover:text-gray-900 disabled:opacity-40"
+                  disabled={!readModel.activeSheetHeaderFooter.clearAll.enabled}
+                  onClick={() => actions.dispatchPrintCommand(
+                    readModel.activeSheetHeaderFooter.clearAll.command,
+                  )}
+                  data-testid="header-footer-clear"
+                >
+                  {t("print.headerFooter.clearAll")}
+                </button>
+              </div>
+              <div className="grid gap-1.5">
+                <h4 className="text-[11px] font-semibold text-gray-600">{t("print.headerFooter.header")}</h4>
+                <div className="grid gap-1.5">
+                  {(["left", "center", "right"] as const).map((alignment) => (
+                    <HeaderFooterFieldControl
+                      key={`header:${alignment}`}
+                      dispatch={actions.dispatchPrintCommand}
+                      item={readModel.activeSheetHeaderFooter.header[alignment]}
+                    />
+                  ))}
+                </div>
+              </div>
+              <div className="grid gap-1.5">
+                <h4 className="text-[11px] font-semibold text-gray-600">{t("print.headerFooter.footer")}</h4>
+                <div className="grid gap-1.5">
+                  {(["left", "center", "right"] as const).map((alignment) => (
+                    <HeaderFooterFieldControl
+                      key={`footer:${alignment}`}
+                      dispatch={actions.dispatchPrintCommand}
+                      item={readModel.activeSheetHeaderFooter.footer[alignment]}
+                    />
+                  ))}
+                </div>
+              </div>
             </section>
             <label className="grid gap-1 text-[12px] font-semibold text-gray-700">
               {t("print.orientation")}

@@ -56,6 +56,35 @@ describe("worksheet print settings", () => {
     expect(settings.repeatColumns).toEqual({ start: 0, end: 7 });
   });
 
+  it("normalizes sparse header and footer fields and bounds custom text", () => {
+    const settings = normalizeWorksheetPrintSettings({
+      headerFooter: {
+        header: {
+          left: { kind: "workbook-name" },
+          center: { kind: "text", text: "x".repeat(600) },
+        },
+        footer: {
+          center: { kind: "page-number" },
+          right: { kind: "page-count" },
+        },
+      },
+    });
+    expect(settings.headerFooter).toMatchObject({
+      header: {
+        left: { kind: "workbook-name" },
+        center: { kind: "text" },
+      },
+      footer: {
+        center: { kind: "page-number" },
+        right: { kind: "page-count" },
+      },
+    });
+    expect(settings.headerFooter?.header?.center).toEqual({
+      kind: "text",
+      text: "x".repeat(500),
+    });
+  });
+
   it("persists settings per sheet and restores missing legacy settings with defaults", () => {
     const saved = { current: null as PersistedState | null };
     const persistence = {
@@ -80,6 +109,10 @@ describe("worksheet print settings", () => {
       manualColumnBreaks: [3],
       repeatRows: { start: 0, end: 1 },
       repeatColumns: { start: 0, end: 0 },
+      headerFooter: {
+        header: { left: { kind: "workbook-name" } },
+        footer: { center: { kind: "page-number" } },
+      },
     })).toBe(true);
     expect(saved.current?.sheets[secondSheetId]?.printSettings).toEqual({
       orientation: "landscape",
@@ -93,6 +126,10 @@ describe("worksheet print settings", () => {
       manualColumnBreaks: [3],
       repeatRows: { start: 0, end: 1 },
       repeatColumns: { start: 0, end: 0 },
+      headerFooter: {
+        header: { left: { kind: "workbook-name" } },
+        footer: { center: { kind: "page-number" } },
+      },
     });
 
     const restored = new SpreadsheetEngine({ persistence });

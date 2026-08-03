@@ -306,7 +306,13 @@ Status: In Progress
   repeat without duplicate page content in renderer pagination, include title
   cells outside the print area, and have native-file, DOM, and real-browser
   coverage.
-- [ ] Slice 1B remains for headers/footers.
+- [x] Durable left, center, and right header/footer fields support page number,
+  page count, workbook name, sheet name, date, time, and bounded custom text;
+  renderer-owned page bands resolve them after whole-job pagination, and
+  native-file, undo, DOM, and real-browser coverage verifies the workflow.
+- [x] The baseline Slice 1B page-semantics workflow is complete. Frozen-pane
+  defaults plus page-order and center-on-page options remain optional follow-up
+  conveniences after v1 usage.
 - [ ] Slice 1C remains for complete formatted content and floating objects.
 
 Ship a useful print workflow before adding advanced desktop page-layout depth.

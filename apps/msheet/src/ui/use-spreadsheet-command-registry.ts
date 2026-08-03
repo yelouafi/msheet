@@ -14,6 +14,7 @@ import {
 import type {
   SpreadsheetPrintAreaReadModel,
   SpreadsheetPrintCommand,
+  SpreadsheetPrintHeaderFooterReadModel,
   SpreadsheetPrintPageBreakReadModel,
   SpreadsheetPrintRepeatTitlesReadModel,
   SpreadsheetToolbarCommand,
@@ -122,6 +123,10 @@ function getSpreadsheetRepeatTitlesReadModel(): SpreadsheetPrintRepeatTitlesRead
   return getSpreadsheetSessionRuntimeBinding().session.printing.getRepeatTitlesReadModel();
 }
 
+function getSpreadsheetHeaderFooterReadModel(): SpreadsheetPrintHeaderFooterReadModel {
+  return getSpreadsheetSessionRuntimeBinding().session.printing.getHeaderFooterReadModel();
+}
+
 export function matchesSpreadsheetCommandShortcut(
   command: SpreadsheetCommandRegistryItem,
   event: KeyboardEvent,
@@ -175,6 +180,10 @@ export function useSpreadsheetCommandRegistry({
   const repeatTitles = useFocusedExternalModel(
     subscribeSpreadsheetSessionRuntimeInvalidation,
     getSpreadsheetRepeatTitlesReadModel,
+  );
+  const headerFooter = useFocusedExternalModel(
+    subscribeSpreadsheetSessionRuntimeInvalidation,
+    getSpreadsheetHeaderFooterReadModel,
   );
   const historyClipboard = toolbar.historyClipboard;
   const formatting = toolbar.formatting;
@@ -445,11 +454,22 @@ export function useSpreadsheetCommandRegistry({
       {
         category: "file",
         categoryLabel: categoryLabels.file,
+        descriptor: headerFooter.clearAll.command,
+        enabled: headerFooter.clearAll.enabled && !toolbarActions.viewModel.isEditing,
+        id: getSpreadsheetSemanticCommandId(headerFooter.clearAll.command),
+        keywords: "clear remove print headers footers page fields",
+        label: t("print.headerFooter.clear"),
+        menuGroup: 7,
+        run: () => runPrintCommand(headerFooter.clearAll.command),
+      },
+      {
+        category: "file",
+        categoryLabel: categoryLabels.file,
         enabled: !toolbarActions.viewModel.isEditing,
         globalShortcuts: [{ key: "p", primary: true }],
         id: "print",
         label: t("print.command"),
-        menuGroup: 7,
+        menuGroup: 8,
         run: onPrint,
         shortcut: "Ctrl+P",
       },
@@ -459,7 +479,7 @@ export function useSpreadsheetCommandRegistry({
         enabled: true,
         id: "settings",
         label: t("toolbar.settings"),
-        menuGroup: 8,
+        menuGroup: 9,
         run: onOpenSettings,
       },
       {
@@ -789,6 +809,7 @@ export function useSpreadsheetCommandRegistry({
     delimitedText,
     formatting,
     gridContextMenu,
+    headerFooter,
     historyClipboard,
     nativeWorkbook,
     onCreateTable,

@@ -151,4 +151,38 @@ describe("print preview", () => {
     expect(within(container).getByTestId("repeat-title-rows-reference").textContent).toBe("None");
     expect(within(container).getByTestId("repeat-title-columns-reference").textContent).toBe("None");
   });
+
+  it("edits, previews, and clears header and footer fields", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<PrintPreview onClose={() => {}} />);
+
+    await user.selectOptions(
+      within(container).getByTestId("header-left-field-kind"),
+      "text",
+    );
+    const customText = within(container).getByTestId("header-left-custom-text");
+    await user.type(customText, "Quarterly report");
+    await user.tab();
+    await user.selectOptions(
+      within(container).getByTestId("footer-center-field-kind"),
+      "page-number",
+    );
+
+    expect(within(container).getByTestId("print-header-left").textContent).toBe(
+      "Quarterly report",
+    );
+    expect(within(container).getByTestId("print-footer-center").textContent).toBe("1");
+    const { engine, session } = getSpreadsheetRuntime();
+    expect(engine.getWorksheetPrintSettings(session.getState().activeSheetId)?.headerFooter)
+      .toEqual({
+        header: { left: { kind: "text", text: "Quarterly report" } },
+        footer: { center: { kind: "page-number" } },
+      });
+
+    await user.click(within(container).getByTestId("header-footer-clear"));
+    expect(engine.getWorksheetPrintSettings(session.getState().activeSheetId)?.headerFooter)
+      .toBeUndefined();
+    expect(within(container).queryByTestId("print-header-left")).toBeNull();
+    expect(within(container).queryByTestId("print-footer-center")).toBeNull();
+  });
 });

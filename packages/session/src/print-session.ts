@@ -4,6 +4,9 @@ import type {
   CellFormat,
   SelectionRange,
   SelectionState,
+  WorksheetHeaderFooter,
+  WorksheetHeaderFooterField,
+  WorksheetHeaderFooterSections,
   WorksheetPrintSettings,
   WorksheetPrintTitleRange,
 } from "@msheet/core/types";
@@ -43,11 +46,13 @@ export interface SpreadsheetPrintSheetReadModel {
 }
 
 export interface SpreadsheetPrintReadModel {
+  locale: string;
   scope: SpreadsheetPrintScope;
   scopeOptions: SpreadsheetPrintScopeOptionReadModel[];
   activeSheetPrintArea: SpreadsheetPrintAreaReadModel;
   activeSheetPageBreaks: SpreadsheetPrintPageBreakReadModel;
   activeSheetRepeatTitles: SpreadsheetPrintRepeatTitlesReadModel;
+  activeSheetHeaderFooter: SpreadsheetPrintHeaderFooterReadModel;
   sheets: SpreadsheetPrintSheetReadModel[];
 }
 
@@ -122,6 +127,38 @@ export interface SpreadsheetPrintRepeatTitlesReadModel {
   };
 }
 
+export type SpreadsheetPrintHeaderFooterLocation = "header" | "footer";
+export type SpreadsheetPrintHeaderFooterAlignment = "left" | "center" | "right";
+
+export interface SpreadsheetPrintHeaderFooterFieldReadModel {
+  location: SpreadsheetPrintHeaderFooterLocation;
+  alignment: SpreadsheetPrintHeaderFooterAlignment;
+  field?: WorksheetHeaderFooterField;
+  clear: {
+    enabled: boolean;
+    command: {
+      kind: "clearHeaderFooterField";
+      location: SpreadsheetPrintHeaderFooterLocation;
+      alignment: SpreadsheetPrintHeaderFooterAlignment;
+    };
+  };
+}
+
+export interface SpreadsheetPrintHeaderFooterReadModel {
+  header: Record<
+    SpreadsheetPrintHeaderFooterAlignment,
+    SpreadsheetPrintHeaderFooterFieldReadModel
+  >;
+  footer: Record<
+    SpreadsheetPrintHeaderFooterAlignment,
+    SpreadsheetPrintHeaderFooterFieldReadModel
+  >;
+  clearAll: {
+    enabled: boolean;
+    command: { kind: "clearHeaderFooter" };
+  };
+}
+
 export type SpreadsheetPrintCommand =
   | { kind: "setPrintScope"; scope: SpreadsheetPrintScope }
   | { kind: "setActiveSheetPrintSettings"; settings: Partial<WorksheetPrintSettings> }
@@ -148,13 +185,26 @@ export type SpreadsheetPrintCommand =
   | { kind: "setRepeatTitleColumnsFromSelection" }
   | { kind: "clearRepeatTitleRows" }
   | { kind: "clearRepeatTitleColumns" }
-  | { kind: "clearRepeatTitles" };
+  | { kind: "clearRepeatTitles" }
+  | {
+      kind: "setHeaderFooterField";
+      location: SpreadsheetPrintHeaderFooterLocation;
+      alignment: SpreadsheetPrintHeaderFooterAlignment;
+      field: WorksheetHeaderFooterField;
+    }
+  | {
+      kind: "clearHeaderFooterField";
+      location: SpreadsheetPrintHeaderFooterLocation;
+      alignment: SpreadsheetPrintHeaderFooterAlignment;
+    }
+  | { kind: "clearHeaderFooter" };
 
 export interface SpreadsheetPrintSessionApi {
   getReadModel(): SpreadsheetPrintReadModel;
   getPrintAreaReadModel(): SpreadsheetPrintAreaReadModel;
   getPageBreakReadModel(): SpreadsheetPrintPageBreakReadModel;
   getRepeatTitlesReadModel(): SpreadsheetPrintRepeatTitlesReadModel;
+  getHeaderFooterReadModel(): SpreadsheetPrintHeaderFooterReadModel;
   setScope(scope: SpreadsheetPrintScope): void;
   updateActiveSheetSettings(settings: Partial<WorksheetPrintSettings>): boolean;
   setPrintAreaFromSelection(): boolean;
@@ -172,6 +222,16 @@ export interface SpreadsheetPrintSessionApi {
   clearRepeatTitleRows(): boolean;
   clearRepeatTitleColumns(): boolean;
   clearRepeatTitles(): boolean;
+  setHeaderFooterField(
+    location: SpreadsheetPrintHeaderFooterLocation,
+    alignment: SpreadsheetPrintHeaderFooterAlignment,
+    field: WorksheetHeaderFooterField,
+  ): boolean;
+  clearHeaderFooterField(
+    location: SpreadsheetPrintHeaderFooterLocation,
+    alignment: SpreadsheetPrintHeaderFooterAlignment,
+  ): boolean;
+  clearHeaderFooter(): boolean;
   execute(command: SpreadsheetPrintCommand): boolean;
   dispatch(command: unknown): boolean;
 }
@@ -264,6 +324,54 @@ function getSelectionAxisRange(
     start: Math.min(...starts),
     end: Math.max(...ends),
   };
+}
+
+const HEADER_FOOTER_ALIGNMENTS: readonly SpreadsheetPrintHeaderFooterAlignment[] = [
+  "left",
+  "center",
+  "right",
+];
+
+function cloneHeaderFooterField(
+  field: WorksheetHeaderFooterField | undefined,
+): WorksheetHeaderFooterField | undefined {
+  return field?.kind === "text" ? { kind: "text", text: field.text } : field ? { ...field } : undefined;
+}
+
+function createHeaderFooterLocationReadModel(
+  location: SpreadsheetPrintHeaderFooterLocation,
+  sections: WorksheetHeaderFooterSections | undefined,
+): Record<SpreadsheetPrintHeaderFooterAlignment, SpreadsheetPrintHeaderFooterFieldReadModel> {
+  return Object.fromEntries(HEADER_FOOTER_ALIGNMENTS.map((alignment) => {
+    const field = cloneHeaderFooterField(sections?.[alignment]);
+    return [alignment, {
+      location,
+      alignment,
+      ...(field ? { field } : {}),
+      clear: {
+        enabled: field !== undefined,
+        command: { kind: "clearHeaderFooterField", location, alignment },
+      },
+    }];
+  })) as Record<
+    SpreadsheetPrintHeaderFooterAlignment,
+    SpreadsheetPrintHeaderFooterFieldReadModel
+  >;
+}
+
+function withHeaderFooterField(
+  current: WorksheetHeaderFooter | undefined,
+  location: SpreadsheetPrintHeaderFooterLocation,
+  alignment: SpreadsheetPrintHeaderFooterAlignment,
+  field: WorksheetHeaderFooterField | undefined,
+): WorksheetHeaderFooter | undefined {
+  const sections = { ...(current?.[location] ?? {}) };
+  if (field) sections[alignment] = cloneHeaderFooterField(field);
+  else delete sections[alignment];
+  const next = { ...(current ?? {}) };
+  if (Object.keys(sections).length > 0) next[location] = sections;
+  else delete next[location];
+  return next.header || next.footer ? next : undefined;
 }
 
 export class PrintSessionFacet implements SpreadsheetPrintSessionApi {
@@ -378,6 +486,20 @@ export class PrintSessionFacet implements SpreadsheetPrintSessionApi {
     };
   }
 
+  getHeaderFooterReadModel(): SpreadsheetPrintHeaderFooterReadModel {
+    const state = this.context.getState();
+    const settings = this.context.engine.getWorksheetPrintSettings(state.activeSheetId);
+    const headerFooter = settings?.headerFooter;
+    return {
+      header: createHeaderFooterLocationReadModel("header", headerFooter?.header),
+      footer: createHeaderFooterLocationReadModel("footer", headerFooter?.footer),
+      clearAll: {
+        enabled: headerFooter !== undefined,
+        command: { kind: "clearHeaderFooter" },
+      },
+    };
+  }
+
   getReadModel(): SpreadsheetPrintReadModel {
     const state = this.context.getState();
     const document = this.context.engine.getState();
@@ -434,6 +556,7 @@ export class PrintSessionFacet implements SpreadsheetPrintSessionApi {
     });
 
     return {
+      locale: display.locale,
       scope: state.printScope,
       scopeOptions: [
         { id: "selection", enabled: state.selection.ranges.length > 0 },
@@ -443,6 +566,7 @@ export class PrintSessionFacet implements SpreadsheetPrintSessionApi {
       activeSheetPrintArea: this.getPrintAreaReadModel(),
       activeSheetPageBreaks: this.getPageBreakReadModel(),
       activeSheetRepeatTitles: this.getRepeatTitlesReadModel(),
+      activeSheetHeaderFooter: this.getHeaderFooterReadModel(),
       sheets,
     };
   }
@@ -578,6 +702,49 @@ export class PrintSessionFacet implements SpreadsheetPrintSessionApi {
     });
   }
 
+  setHeaderFooterField(
+    location: SpreadsheetPrintHeaderFooterLocation,
+    alignment: SpreadsheetPrintHeaderFooterAlignment,
+    field: WorksheetHeaderFooterField,
+  ): boolean {
+    const { activeSheetId } = this.context.getState();
+    const settings = this.context.engine.getWorksheetPrintSettings(activeSheetId);
+    if (!settings) return false;
+    return this.updateActiveSheetSettings({
+      headerFooter: withHeaderFooterField(
+        settings.headerFooter,
+        location,
+        alignment,
+        field,
+      ),
+    });
+  }
+
+  clearHeaderFooterField(
+    location: SpreadsheetPrintHeaderFooterLocation,
+    alignment: SpreadsheetPrintHeaderFooterAlignment,
+  ): boolean {
+    const { activeSheetId } = this.context.getState();
+    const settings = this.context.engine.getWorksheetPrintSettings(activeSheetId);
+    if (!settings?.headerFooter?.[location]?.[alignment]) return false;
+    return this.updateActiveSheetSettings({
+      headerFooter: withHeaderFooterField(
+        settings.headerFooter,
+        location,
+        alignment,
+        undefined,
+      ),
+    });
+  }
+
+  clearHeaderFooter(): boolean {
+    const { activeSheetId } = this.context.getState();
+    const settings = this.context.engine.getWorksheetPrintSettings(activeSheetId);
+    return settings?.headerFooter
+      ? this.updateActiveSheetSettings({ headerFooter: undefined })
+      : false;
+  }
+
   execute(command: SpreadsheetPrintCommand): boolean {
     if (command.kind === "setPrintScope") {
       this.setScope(command.scope);
@@ -609,6 +776,16 @@ export class PrintSessionFacet implements SpreadsheetPrintSessionApi {
         return this.clearRepeatTitleColumns();
       case "clearRepeatTitles":
         return this.clearRepeatTitles();
+      case "setHeaderFooterField":
+        return this.setHeaderFooterField(
+          command.location,
+          command.alignment,
+          command.field,
+        );
+      case "clearHeaderFooterField":
+        return this.clearHeaderFooterField(command.location, command.alignment);
+      case "clearHeaderFooter":
+        return this.clearHeaderFooter();
     }
   }
 
@@ -637,6 +814,20 @@ function isSpreadsheetPrintCommand(command: unknown): command is SpreadsheetPrin
     || command.kind === "clearRepeatTitleColumns"
     || command.kind === "clearRepeatTitles"
   ) return true;
+  if (command.kind === "clearHeaderFooter") return true;
+  if (
+    command.kind === "clearHeaderFooterField"
+    || command.kind === "setHeaderFooterField"
+  ) {
+    if (
+      !("location" in command)
+      || (command.location !== "header" && command.location !== "footer")
+      || !("alignment" in command)
+      || !HEADER_FOOTER_ALIGNMENTS.includes(command.alignment as SpreadsheetPrintHeaderFooterAlignment)
+    ) return false;
+    return command.kind === "clearHeaderFooterField"
+      || ("field" in command && isWorksheetHeaderFooterField(command.field));
+  }
   if (
     command.kind === "addManualPageBreak"
     || command.kind === "removeManualPageBreak"
@@ -658,4 +849,15 @@ function isSpreadsheetPrintCommand(command: unknown): command is SpreadsheetPrin
     && "settings" in command
     && typeof command.settings === "object"
     && command.settings !== null;
+}
+
+function isWorksheetHeaderFooterField(value: unknown): value is WorksheetHeaderFooterField {
+  if (!value || typeof value !== "object" || !("kind" in value)) return false;
+  if (value.kind === "text") return "text" in value && typeof value.text === "string";
+  return value.kind === "page-number"
+    || value.kind === "page-count"
+    || value.kind === "workbook-name"
+    || value.kind === "sheet-name"
+    || value.kind === "date"
+    || value.kind === "time";
 }

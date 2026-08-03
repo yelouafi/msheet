@@ -804,6 +804,26 @@ export interface WorksheetPrintTitleRange {
   end: number;
 }
 
+export type WorksheetHeaderFooterField =
+  | { kind: "text"; text: string }
+  | { kind: "page-number" }
+  | { kind: "page-count" }
+  | { kind: "workbook-name" }
+  | { kind: "sheet-name" }
+  | { kind: "date" }
+  | { kind: "time" };
+
+export interface WorksheetHeaderFooterSections {
+  left?: WorksheetHeaderFooterField;
+  center?: WorksheetHeaderFooterField;
+  right?: WorksheetHeaderFooterField;
+}
+
+export interface WorksheetHeaderFooter {
+  header?: WorksheetHeaderFooterSections;
+  footer?: WorksheetHeaderFooterSections;
+}
+
 export interface WorksheetPrintSettings {
   orientation: PrintOrientation;
   paperSize: PrintPaperSize;
@@ -821,6 +841,8 @@ export interface WorksheetPrintSettings {
   repeatRows?: WorksheetPrintTitleRange;
   /** Inclusive worksheet columns repeated at the left of every printed page. */
   repeatColumns?: WorksheetPrintTitleRange;
+  /** Optional left, center, and right fields rendered in page header/footer bands. */
+  headerFooter?: WorksheetHeaderFooter;
 }
 
 export interface Worksheet {

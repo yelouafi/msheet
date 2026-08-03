@@ -73,6 +73,12 @@ export function getSpreadsheetSemanticCommandId(
       return "clear-repeat-title-columns";
     case "clearRepeatTitles":
       return "clear-repeat-titles";
+    case "setHeaderFooterField":
+      return `set-${command.location}-${command.alignment}-field`;
+    case "clearHeaderFooterField":
+      return `clear-${command.location}-${command.alignment}-field`;
+    case "clearHeaderFooter":
+      return "clear-headers-footers";
     case "selectPivotTableRegion":
       return `select-pivot-${command.target}`;
     default:

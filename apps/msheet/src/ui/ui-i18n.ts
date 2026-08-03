@@ -198,6 +198,23 @@ export type UiMessageKey =
   | "print.titles.clearRows"
   | "print.titles.clearColumns"
   | "print.titles.clear"
+  | "print.headerFooter"
+  | "print.headerFooter.header"
+  | "print.headerFooter.footer"
+  | "print.headerFooter.left"
+  | "print.headerFooter.center"
+  | "print.headerFooter.right"
+  | "print.headerFooter.none"
+  | "print.headerFooter.customText"
+  | "print.headerFooter.customTextLabel"
+  | "print.headerFooter.pageNumber"
+  | "print.headerFooter.pageCount"
+  | "print.headerFooter.workbookName"
+  | "print.headerFooter.sheetName"
+  | "print.headerFooter.date"
+  | "print.headerFooter.time"
+  | "print.headerFooter.clear"
+  | "print.headerFooter.clearAll"
   | "formulaBar.expand"
   | "formulaBar.collapse"
   | "formulaBar.accept"
@@ -1398,6 +1415,23 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "print.titles.clearRows": "Clear rows",
     "print.titles.clearColumns": "Clear columns",
     "print.titles.clear": "Clear repeating titles",
+    "print.headerFooter": "Headers and footers",
+    "print.headerFooter.header": "Header",
+    "print.headerFooter.footer": "Footer",
+    "print.headerFooter.left": "Left",
+    "print.headerFooter.center": "Center",
+    "print.headerFooter.right": "Right",
+    "print.headerFooter.none": "None",
+    "print.headerFooter.customText": "Custom text",
+    "print.headerFooter.customTextLabel": "Custom {{location}} {{alignment}} text",
+    "print.headerFooter.pageNumber": "Page number",
+    "print.headerFooter.pageCount": "Page count",
+    "print.headerFooter.workbookName": "Workbook name",
+    "print.headerFooter.sheetName": "Sheet name",
+    "print.headerFooter.date": "Date",
+    "print.headerFooter.time": "Time",
+    "print.headerFooter.clear": "Clear headers and footers",
+    "print.headerFooter.clearAll": "Clear all",
     "formulaBar.expand": "Expand formula bar",
     "formulaBar.collapse": "Collapse formula bar",
     "formulaBar.accept": "Accept edit",
@@ -2595,6 +2629,23 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "print.titles.clearRows": "Effacer les lignes",
     "print.titles.clearColumns": "Effacer les colonnes",
     "print.titles.clear": "Effacer les titres répétés",
+    "print.headerFooter": "En-têtes et pieds de page",
+    "print.headerFooter.header": "En-tête",
+    "print.headerFooter.footer": "Pied de page",
+    "print.headerFooter.left": "Gauche",
+    "print.headerFooter.center": "Centre",
+    "print.headerFooter.right": "Droite",
+    "print.headerFooter.none": "Aucun",
+    "print.headerFooter.customText": "Texte personnalisé",
+    "print.headerFooter.customTextLabel": "Texte personnalisé {{location}} {{alignment}}",
+    "print.headerFooter.pageNumber": "Numéro de page",
+    "print.headerFooter.pageCount": "Nombre de pages",
+    "print.headerFooter.workbookName": "Nom du classeur",
+    "print.headerFooter.sheetName": "Nom de la feuille",
+    "print.headerFooter.date": "Date",
+    "print.headerFooter.time": "Heure",
+    "print.headerFooter.clear": "Effacer les en-têtes et pieds de page",
+    "print.headerFooter.clearAll": "Tout effacer",
     "formulaBar.expand": "Développer la barre de formule",
     "formulaBar.collapse": "Réduire la barre de formule",
     "formulaBar.accept": "Valider la modification",

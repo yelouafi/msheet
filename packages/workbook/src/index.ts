@@ -24,6 +24,9 @@ export type {
   PrintOrientation,
   PrintPaperSize,
   PrintScaling,
+  WorksheetHeaderFooter,
+  WorksheetHeaderFooterField,
+  WorksheetHeaderFooterSections,
   WorksheetPrintSettings,
   WorksheetPrintTitleRange,
 } from "./print-settings";

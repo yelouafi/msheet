@@ -3,7 +3,12 @@ import {
   DEFAULT_COL_WIDTH,
   DEFAULT_ROW_HEIGHT,
 } from "@msheet/core/spreadsheet-defaults";
-import type { CellFormat, WorksheetPrintSettings } from "@msheet/core/types";
+import type {
+  CellFormat,
+  WorksheetHeaderFooterField,
+  WorksheetHeaderFooterSections,
+  WorksheetPrintSettings,
+} from "@msheet/core/types";
 import type {
   SpreadsheetPrintCellReadModel,
   SpreadsheetPrintReadModel,
@@ -13,6 +18,8 @@ import type {
 const MM_PER_CSS_PIXEL = 25.4 / 96;
 const ROW_HEADING_WIDTH_PX = 42;
 const COLUMN_HEADING_HEIGHT_PX = 24;
+const HEADER_FOOTER_BAND_HEIGHT_MM = 6;
+const HEADER_FOOTER_MIN_MARGIN_MM = 14;
 
 const PAPER_SIZES_MM = {
   letter: { width: 215.9, height: 279.4 },
@@ -37,6 +44,24 @@ interface PrintAxisItem {
 interface PrintAxisPartition {
   items: PrintAxisItem[];
   manualBreakBefore: boolean;
+}
+
+export interface SpreadsheetPrintPreviewContext {
+  workbookName?: string;
+  now?: Date;
+  locale?: string;
+  timeZone?: string;
+}
+
+export interface SpreadsheetPrintPreviewHeaderFooterItemViewModel {
+  key: string;
+  location: "header" | "footer";
+  alignment: "left" | "center" | "right";
+  text: string;
+  leftMm: number;
+  topMm: number;
+  widthMm: number;
+  heightMm: number;
 }
 
 export interface SpreadsheetPrintPreviewCellViewModel {
@@ -88,9 +113,24 @@ export interface SpreadsheetPrintPreviewPageViewModel {
   printHeadings: boolean;
   manualRowBreakBefore: boolean;
   manualColumnBreakBefore: boolean;
+  headerFooterItems: SpreadsheetPrintPreviewHeaderFooterItemViewModel[];
   columns: SpreadsheetPrintPreviewColumnViewModel[];
   rows: SpreadsheetPrintPreviewRowViewModel[];
   cells: SpreadsheetPrintPreviewCellViewModel[];
+}
+
+interface PrintHeaderFooterItemDraft extends Omit<
+  SpreadsheetPrintPreviewHeaderFooterItemViewModel,
+  "key" | "text"
+> {
+  field: WorksheetHeaderFooterField;
+}
+
+interface PrintPreviewPageDraft extends Omit<
+  SpreadsheetPrintPreviewPageViewModel,
+  "pageNumber" | "pageCount" | "headerFooterItems"
+> {
+  headerFooterFields: PrintHeaderFooterItemDraft[];
 }
 
 export interface SpreadsheetPrintPreviewViewModel {
@@ -132,6 +172,72 @@ function resolveMargins(settings: WorksheetPrintSettings, paper: { width: number
     bottom: requested.bottom * verticalScale,
     left: requested.left * horizontalScale,
   };
+}
+
+function hasHeaderFooterFields(sections: WorksheetHeaderFooterSections | undefined): boolean {
+  return Boolean(sections?.left || sections?.center || sections?.right);
+}
+
+function createHeaderFooterFieldDrafts(
+  settings: WorksheetPrintSettings,
+  paper: { width: number; height: number },
+  margins: { top: number; right: number; bottom: number; left: number },
+): PrintHeaderFooterItemDraft[] {
+  const fields: PrintHeaderFooterItemDraft[] = [];
+  const contentWidth = Math.max(1, paper.width - margins.left - margins.right);
+  const slotWidth = contentWidth / 3;
+  const locations = ["header", "footer"] as const;
+  const alignments = ["left", "center", "right"] as const;
+  for (const location of locations) {
+    const sections = settings.headerFooter?.[location];
+    for (const [index, alignment] of alignments.entries()) {
+      const field = sections?.[alignment];
+      if (!field) continue;
+      fields.push({
+        location,
+        alignment,
+        field,
+        leftMm: margins.left + slotWidth * index,
+        topMm: location === "header"
+          ? Math.max(2, (margins.top - HEADER_FOOTER_BAND_HEIGHT_MM) / 2)
+          : paper.height - margins.bottom
+            + Math.max(0, (margins.bottom - HEADER_FOOTER_BAND_HEIGHT_MM) / 2),
+        widthMm: slotWidth,
+        heightMm: HEADER_FOOTER_BAND_HEIGHT_MM,
+      });
+    }
+  }
+  return fields;
+}
+
+function resolveHeaderFooterFieldText(
+  field: WorksheetHeaderFooterField,
+  page: { pageNumber: number; pageCount: number; sheetName: string },
+  context: Required<Pick<SpreadsheetPrintPreviewContext, "workbookName" | "now" | "locale">>
+    & Pick<SpreadsheetPrintPreviewContext, "timeZone">,
+): string {
+  switch (field.kind) {
+    case "text":
+      return field.text;
+    case "page-number":
+      return String(page.pageNumber);
+    case "page-count":
+      return String(page.pageCount);
+    case "workbook-name":
+      return context.workbookName;
+    case "sheet-name":
+      return page.sheetName;
+    case "date":
+      return new Intl.DateTimeFormat(context.locale, {
+        dateStyle: "short",
+        ...(context.timeZone ? { timeZone: context.timeZone } : {}),
+      }).format(context.now);
+    case "time":
+      return new Intl.DateTimeFormat(context.locale, {
+        timeStyle: "short",
+        ...(context.timeZone ? { timeZone: context.timeZone } : {}),
+      }).format(context.now);
+  }
 }
 
 function getAxisItems(
@@ -266,12 +372,26 @@ function createCellViewModel(
 
 function createSheetPages(sheet: SpreadsheetPrintSheetReadModel) {
   const paper = resolvePaper(sheet.settings);
-  const margins = resolveMargins(sheet.settings, paper);
+  const requestedMargins = resolveMargins(sheet.settings, paper);
+  const margins = {
+    ...requestedMargins,
+    top: hasHeaderFooterFields(sheet.settings.headerFooter?.header)
+      ? Math.max(HEADER_FOOTER_MIN_MARGIN_MM, requestedMargins.top)
+      : requestedMargins.top,
+    bottom: hasHeaderFooterFields(sheet.settings.headerFooter?.footer)
+      ? Math.max(HEADER_FOOTER_MIN_MARGIN_MM, requestedMargins.bottom)
+      : requestedMargins.bottom,
+  };
   const availableWidthMm = Math.max(10, paper.width - margins.left - margins.right);
   const availableHeightMm = Math.max(10, paper.height - margins.top - margins.bottom);
   const availableWidthPx = availableWidthMm / MM_PER_CSS_PIXEL;
   const availableHeightPx = availableHeightMm / MM_PER_CSS_PIXEL;
-  const pages: Omit<SpreadsheetPrintPreviewPageViewModel, "pageNumber" | "pageCount">[] = [];
+  const pages: PrintPreviewPageDraft[] = [];
+  const headerFooterFields = createHeaderFooterFieldDrafts(
+    sheet.settings,
+    paper,
+    margins,
+  );
 
   sheet.regions.forEach((region, regionIndex) => {
     const repeatColumns = sheet.settings.repeatColumns
@@ -401,6 +521,7 @@ function createSheetPages(sheet: SpreadsheetPrintSheetReadModel) {
           printHeadings: sheet.settings.printHeadings,
           manualRowBreakBefore: rowPage.manualBreakBefore,
           manualColumnBreakBefore: columnPage.manualBreakBefore,
+          headerFooterFields,
           columns: columnViewModels,
           rows: rowViewModels,
           cells,
@@ -413,14 +534,40 @@ function createSheetPages(sheet: SpreadsheetPrintSheetReadModel) {
 
 export function createSpreadsheetPrintPreviewViewModel(
   readModel: SpreadsheetPrintReadModel,
+  context: SpreadsheetPrintPreviewContext = {},
 ): SpreadsheetPrintPreviewViewModel {
   const pages = readModel.sheets.flatMap(createSheetPages);
+  const resolvedContext = {
+    workbookName: context.workbookName ?? "",
+    now: context.now ?? new Date(),
+    locale: context.locale ?? "en-US",
+    ...(context.timeZone ? { timeZone: context.timeZone } : {}),
+  };
   return {
     pageCount: pages.length,
-    pages: pages.map((page, index) => ({
-      ...page,
-      pageNumber: index + 1,
-      pageCount: pages.length,
-    })),
+    pages: pages.map((draft, index) => {
+      const { headerFooterFields, ...page } = draft;
+      const pageNumber = index + 1;
+      const pageCount = pages.length;
+      return {
+        ...page,
+        pageNumber,
+        pageCount,
+        headerFooterItems: headerFooterFields.map((item) => ({
+          key: `${item.location}:${item.alignment}`,
+          location: item.location,
+          alignment: item.alignment,
+          text: resolveHeaderFooterFieldText(
+            item.field,
+            { pageNumber, pageCount, sheetName: page.sheetName },
+            resolvedContext,
+          ),
+          leftMm: item.leftMm,
+          topMm: item.topMm,
+          widthMm: item.widthMm,
+          heightMm: item.heightMm,
+        })),
+      };
+    }),
   };
 }

@@ -3,6 +3,9 @@ import type {
   PrintPaperSize,
   PrintScaling,
   SelectionRange,
+  WorksheetHeaderFooter,
+  WorksheetHeaderFooterField,
+  WorksheetHeaderFooterSections,
   WorksheetPrintSettings,
   WorksheetPrintTitleRange,
 } from "@msheet/core/types";
@@ -10,6 +13,7 @@ import type {
 const MIN_PAPER_MM = 25;
 const MAX_PAPER_MM = 2_000;
 const MAX_MARGIN_MM = 250;
+const MAX_HEADER_FOOTER_TEXT_LENGTH = 500;
 
 export const DEFAULT_WORKSHEET_PRINT_SETTINGS: WorksheetPrintSettings = Object.freeze({
   orientation: "portrait",
@@ -140,6 +144,60 @@ function normalizePrintTitleRange(
   };
 }
 
+function normalizeHeaderFooterField(
+  field: WorksheetHeaderFooterField | undefined,
+): WorksheetHeaderFooterField | undefined {
+  if (!field || typeof field !== "object") return undefined;
+  switch (field.kind) {
+    case "text":
+      return {
+        kind: "text",
+        text: typeof field.text === "string"
+          ? field.text.slice(0, MAX_HEADER_FOOTER_TEXT_LENGTH)
+          : "",
+      };
+    case "page-number":
+    case "page-count":
+    case "workbook-name":
+    case "sheet-name":
+    case "date":
+    case "time":
+      return { kind: field.kind };
+    default:
+      return undefined;
+  }
+}
+
+function normalizeHeaderFooterSections(
+  sections: WorksheetHeaderFooterSections | undefined,
+): WorksheetHeaderFooterSections | undefined {
+  if (!sections || typeof sections !== "object") return undefined;
+  const left = normalizeHeaderFooterField(sections.left);
+  const center = normalizeHeaderFooterField(sections.center);
+  const right = normalizeHeaderFooterField(sections.right);
+  return left || center || right
+    ? {
+        ...(left ? { left } : {}),
+        ...(center ? { center } : {}),
+        ...(right ? { right } : {}),
+      }
+    : undefined;
+}
+
+function normalizeHeaderFooter(
+  headerFooter: WorksheetHeaderFooter | undefined,
+): WorksheetHeaderFooter | undefined {
+  if (!headerFooter || typeof headerFooter !== "object") return undefined;
+  const header = normalizeHeaderFooterSections(headerFooter.header);
+  const footer = normalizeHeaderFooterSections(headerFooter.footer);
+  return header || footer
+    ? {
+        ...(header ? { header } : {}),
+        ...(footer ? { footer } : {}),
+      }
+    : undefined;
+}
+
 export function normalizeWorksheetPrintSettings(
   settings: Partial<WorksheetPrintSettings> | undefined,
   limits: { rows?: number; cols?: number } = {},
@@ -155,6 +213,7 @@ export function normalizeWorksheetPrintSettings(
   );
   const repeatRows = normalizePrintTitleRange(settings?.repeatRows, limits.rows);
   const repeatColumns = normalizePrintTitleRange(settings?.repeatColumns, limits.cols);
+  const headerFooter = normalizeHeaderFooter(settings?.headerFooter);
   return {
     orientation: settings?.orientation === "landscape" ? "landscape" : "portrait",
     paperSize: normalizePaperSize(settings?.paperSize),
@@ -167,6 +226,7 @@ export function normalizeWorksheetPrintSettings(
     ...(manualColumnBreaks ? { manualColumnBreaks } : {}),
     ...(repeatRows ? { repeatRows } : {}),
     ...(repeatColumns ? { repeatColumns } : {}),
+    ...(headerFooter ? { headerFooter } : {}),
   };
 }
 
@@ -181,6 +241,9 @@ export type {
   PrintOrientation,
   PrintPaperSize,
   PrintScaling,
+  WorksheetHeaderFooter,
+  WorksheetHeaderFooterField,
+  WorksheetHeaderFooterSections,
   WorksheetPrintSettings,
   WorksheetPrintTitleRange,
 } from "@msheet/core/types";

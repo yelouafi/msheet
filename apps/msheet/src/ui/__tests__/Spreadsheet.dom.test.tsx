@@ -14822,4 +14822,27 @@ describe("Spreadsheet DOM interactions", () => {
     expect(engine.getWorksheetPrintSettings(session.getState().activeSheetId)?.repeatColumns)
       .toBeUndefined();
   });
+
+  it("shares the clear header/footer command between the File menu and session", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+    act(() => {
+      getSpreadsheetRuntime().session.printing.dispatch({
+        kind: "setHeaderFooterField",
+        location: "footer",
+        alignment: "center",
+        field: { kind: "page-number" },
+      });
+    });
+
+    await user.click(within(container).getByRole("menuitem", { name: "File" }));
+    const clear = within(container).getByRole("menuitem", {
+      name: "Clear headers and footers",
+    });
+    expect(clear.getAttribute("data-command-id")).toBe("clear-headers-footers");
+    await user.click(clear);
+    const { engine, session } = getSpreadsheetRuntime();
+    expect(engine.getWorksheetPrintSettings(session.getState().activeSheetId)?.headerFooter)
+      .toBeUndefined();
+  });
 });

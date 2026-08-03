@@ -1,10 +1,12 @@
 import { createSpreadsheetPrintPreviewViewModel } from "@msheet/renderer";
-import { useCallback, useMemo } from "react";
+import { useCallback, useMemo, useState } from "react";
 import {
   getSpreadsheetSessionRuntimeBinding,
   subscribeSpreadsheetSessionRuntimeInvalidation,
 } from "../store/spreadsheet-session-runtime-binding";
 import { useFocusedExternalModel } from "./use-focused-external-model";
+import { useUiStrings } from "./ui-i18n";
+import { useWorkbookIdentity } from "./use-workbook-identity";
 import type {
   SpreadsheetPrintCommand,
   SpreadsheetPrintScope,
@@ -19,11 +21,13 @@ function getPrintPreviewModel() {
     activeSettings: readModel.sheets.find((sheet) => sheet.sheetId === activeSheetId)?.settings
       ?? readModel.sheets[0]?.settings,
     readModel,
-    viewModel: createSpreadsheetPrintPreviewViewModel(readModel),
   };
 }
 
 export function usePrintPreviewModel() {
+  const { t } = useUiStrings();
+  const identity = useWorkbookIdentity();
+  const [openedAt] = useState(() => new Date());
   const model = useFocusedExternalModel(
     subscribeSpreadsheetSessionRuntimeInvalidation,
     getPrintPreviewModel,
@@ -48,5 +52,13 @@ export function usePrintPreviewModel() {
     updateActiveSheetSettings,
     dispatchPrintCommand,
   }), [dispatchPrintCommand, setScope, updateActiveSheetSettings]);
-  return { ...model, actions };
+  const viewModel = useMemo(() => createSpreadsheetPrintPreviewViewModel(
+    model.readModel,
+    {
+      workbookName: identity.name ?? t("workbook.untitled"),
+      now: openedAt,
+      locale: model.readModel.locale,
+    },
+  ), [identity.name, model.readModel, openedAt, t]);
+  return { ...model, viewModel, actions };
 }
