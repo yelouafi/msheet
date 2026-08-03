@@ -322,8 +322,13 @@ Status: In Progress
   with their semantic palette; and defines renderer-owned text behavior:
   overflow crosses only blank transparent cells on the same page, clip stays in
   the source cell, and wrap stays within the source cell and row height.
-- [ ] Slice 1C remains for rich conditional-format decorations such as data
-  bars and icon sets, floating sheet objects, and visible warnings for
+- [x] The third Slice 1C increment prints evaluated color-scale fills plus
+  positive and negative data bars with custom colors, mixed-sign axes, and
+  show-value behavior. Renderer-owned geometry mirrors the grid presentation,
+  data bars block neighboring text overflow, and DOM plus real-browser coverage
+  verifies the result.
+- [ ] Slice 1C remains for icon-set conditional formats (not yet supported by
+  the workbook engine), floating sheet objects, and visible warnings for
   unsupported printable content.
 
 Ship a useful print workflow before adding advanced desktop page-layout depth.

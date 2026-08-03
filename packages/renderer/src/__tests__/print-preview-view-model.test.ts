@@ -302,6 +302,82 @@ describe("print preview view model", () => {
     }));
   });
 
+  it("derives printable data-bar geometry, hides configured values, and blocks overflow", () => {
+    const readModel = createReadModel({
+      ...baseSettings,
+      scaling: { kind: "fit-page" },
+    });
+    readModel.sheets[0]!.regions = [{
+      topLeft: { row: 0, col: 0 },
+      bottomRight: { row: 1, col: 2 },
+    }];
+    readModel.sheets[0]!.cells = [
+      {
+        row: 0,
+        col: 0,
+        text: "A long value that would normally overflow",
+        textAlign: "left",
+      },
+      {
+        row: 0,
+        col: 1,
+        text: "50",
+        textAlign: "right",
+        format: {
+          dataBar: {
+            color: "#2563eb",
+            ratio: 0.5,
+            axisRatio: 0.25,
+            axisColor: "#111827",
+            direction: "positive",
+            showValue: false,
+          },
+        },
+      },
+      {
+        row: 1,
+        col: 1,
+        text: "-25",
+        textAlign: "right",
+        format: {
+          dataBar: {
+            color: "#dc2626",
+            ratio: 1,
+            axisRatio: 0.25,
+            axisColor: "#111827",
+            direction: "negative",
+            showValue: true,
+          },
+        },
+      },
+    ];
+
+    const page = createSpreadsheetPrintPreviewViewModel(readModel).pages[0]!;
+    const overflow = page.cells.find((cell) => cell.row === 0 && cell.col === 0)!;
+    const positive = page.cells.find((cell) => cell.row === 0 && cell.col === 1)!;
+    const negative = page.cells.find((cell) => cell.row === 1 && cell.col === 1)!;
+
+    expect(overflow.textClipWidthMm).toBeCloseTo(overflow.widthMm);
+    expect(positive.text).toBe("");
+    expect(positive.dataBar).toEqual(expect.objectContaining({
+      direction: "positive",
+      color: "#2563eb",
+      axis: expect.objectContaining({ color: "#111827" }),
+    }));
+    expect(positive.dataBar!.offsetLeftMm).toBeCloseTo(
+      positive.dataBar!.axis!.offsetLeftMm,
+    );
+    expect(positive.dataBar!.widthMm).toBeGreaterThan(0);
+    expect(negative.text).toBe("-25");
+    expect(negative.dataBar).toEqual(expect.objectContaining({
+      direction: "negative",
+      color: "#dc2626",
+    }));
+    expect(negative.dataBar!.offsetLeftMm + negative.dataBar!.widthMm).toBeCloseTo(
+      negative.dataBar!.axis!.offsetLeftMm,
+    );
+  });
+
   it("applies table styling to stored and blank table cells", () => {
     const readModel = createReadModel({
       ...baseSettings,

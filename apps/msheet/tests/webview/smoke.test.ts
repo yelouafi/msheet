@@ -955,6 +955,78 @@ test("prints table styles and explicit overflow, clip, and wrap text lanes", asy
   }
 }, 20_000);
 
+test("prints conditional-format data bars with direction, axes, and hidden values", async () => {
+  await ensureWebviewTmpDir();
+
+  await using view = new Bun.WebView({
+    width: 1440,
+    height: 900,
+    dataStore: "ephemeral",
+  });
+
+  try {
+    await navigateEnglishSpreadsheet(view);
+    await waitForGridLayoutReady(view);
+    await view.evaluate(`(async () => {
+      const commands = await import('/src/test-utils/spreadsheet-test-commands.ts');
+      commands.setCellInput(0, 0, '-100');
+      commands.setCellInput(0, 1, '200');
+      commands.setSelection({ row: 0, col: 0 }, { row: 0, col: 1 });
+      if (!commands.addConditionalFormatRule({
+        type: 'dataBar',
+        color: '#2563eb',
+        negativeColor: '#dc2626',
+        axisColor: '#111827',
+        showValue: false,
+      }, {})) {
+        throw new Error('Expected print data-bar rule creation to succeed');
+      }
+      document.dispatchEvent(new KeyboardEvent('keydown', {
+        key: 'p', ctrlKey: true, bubbles: true, cancelable: true,
+      }));
+    })()`);
+    await waitForExpression(
+      view,
+      `String(!!document.querySelector('[data-testid="print-preview"]'))`,
+      "true",
+    );
+    await waitForExpression(
+      view,
+      `String(document.querySelectorAll('[data-testid="print-data-bar"]').length)`,
+      "2",
+    );
+    await waitForExpression(
+      view,
+      `String(document.querySelectorAll('[data-testid="print-data-bar-axis"]').length)`,
+      "2",
+    );
+    await waitForExpression(
+      view,
+      `Array.from(document.querySelectorAll('[data-testid="print-data-bar"]'))
+        .map((bar) => bar.getAttribute('data-direction')).sort().join(',')`,
+      "negative,positive",
+    );
+    await waitForExpression(
+      view,
+      `Array.from(document.querySelectorAll('[data-testid="print-data-bar"]'))
+        .map((bar) => getComputedStyle(bar).backgroundColor).sort().join(',')`,
+      "rgb(220, 38, 38),rgb(37, 99, 235)",
+    );
+    await waitForExpression(
+      view,
+      `String(!document.querySelector('[data-testid="print-preview"]')?.textContent?.includes('-100')
+        && !document.querySelector('[data-testid="print-preview"]')?.textContent?.includes('200'))`,
+      "true",
+    );
+    await captureFailure(view, "conditional-format-print-preview");
+  } catch (error) {
+    const screenshotPath = await captureFailure(view, "webview-print-data-bar-failure");
+    throw new Error(
+      `Conditional-format print WebView test failed. Screenshot: ${screenshotPath}\n${error instanceof Error ? error.message : String(error)}`,
+    );
+  }
+}, 20_000);
+
 test("prints generated PivotTable results with their semantic palette", async () => {
   await ensureWebviewTmpDir();
 

@@ -405,6 +405,35 @@ function PrintPage({ page }: { page: SpreadsheetPrintPreviewPageViewModel }) {
           data-structured-style={cell.structuredStyleKind}
           data-wrap-style={cell.wrapStyle}
         >
+          {cell.dataBar && cell.dataBar.widthMm > 0 ? (
+            <div
+              aria-hidden
+              className="pointer-events-none absolute"
+              style={{
+                left: `${cell.dataBar.offsetLeftMm}mm`,
+                top: `${cell.dataBar.offsetTopMm}mm`,
+                width: `${cell.dataBar.widthMm}mm`,
+                height: `${cell.dataBar.heightMm}mm`,
+                backgroundColor: cell.dataBar.color,
+              }}
+              data-testid="print-data-bar"
+              data-direction={cell.dataBar.direction}
+            />
+          ) : null}
+          {cell.dataBar?.axis ? (
+            <div
+              aria-hidden
+              className="pointer-events-none absolute"
+              style={{
+                left: `${cell.dataBar.axis.offsetLeftMm}mm`,
+                top: `${cell.dataBar.offsetTopMm}mm`,
+                width: `${cell.dataBar.axis.widthMm}mm`,
+                height: `${cell.dataBar.heightMm}mm`,
+                backgroundColor: cell.dataBar.axis.color,
+              }}
+              data-testid="print-data-bar-axis"
+            />
+          ) : null}
           <div
             className="absolute overflow-hidden"
             style={{

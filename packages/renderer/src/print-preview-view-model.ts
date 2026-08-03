@@ -95,7 +95,22 @@ export interface SpreadsheetPrintPreviewCellViewModel {
   textClipWidthMm: number;
   isMerged: boolean;
   mergeClipped: boolean;
+  dataBar?: SpreadsheetPrintPreviewDataBarViewModel;
   structuredStyleKind?: "table" | "pivot-table";
+}
+
+export interface SpreadsheetPrintPreviewDataBarViewModel {
+  direction: "positive" | "negative";
+  color: string;
+  offsetLeftMm: number;
+  offsetTopMm: number;
+  widthMm: number;
+  heightMm: number;
+  axis?: {
+    color: string;
+    offsetLeftMm: number;
+    widthMm: number;
+  };
 }
 
 export interface SpreadsheetPrintPreviewBorderViewModel {
@@ -390,11 +405,16 @@ function createCellViewModel(
   const isMerged = options.isMerged === true;
   const structuredStyle = options.structuredStyle?.style;
   const hidden = structuredStyle?.hidden === true;
+  const dataBar = hidden
+    ? undefined
+    : createDataBarViewModel(format, widthMm, heightMm, scale);
   return {
     key: options.key ?? `${cell.row},${cell.col}`,
     row: cell.row,
     col: cell.col,
-    text: hidden ? "" : options.text ?? cell.text,
+    text: hidden || format.dataBar?.showValue === false
+      ? ""
+      : options.text ?? cell.text,
     leftMm,
     topMm,
     widthMm,
@@ -422,8 +442,54 @@ function createCellViewModel(
     textClipWidthMm: widthMm,
     isMerged,
     mergeClipped: options.mergeClipped === true,
+    ...(dataBar ? { dataBar } : {}),
     ...(options.structuredStyle
       ? { structuredStyleKind: options.structuredStyle.kind }
+      : {}),
+  };
+}
+
+function createDataBarViewModel(
+  format: CellFormat,
+  widthMm: number,
+  heightMm: number,
+  scale: number,
+): SpreadsheetPrintPreviewDataBarViewModel | undefined {
+  const dataBar = format.dataBar;
+  if (!dataBar) return undefined;
+
+  const horizontalInsetMm = 2 * scale * MM_PER_CSS_PIXEL;
+  const verticalInsetMm = 3 * scale * MM_PER_CSS_PIXEL;
+  const availableWidthMm = Math.max(0, widthMm - (horizontalInsetMm * 2));
+  const availableHeightMm = Math.max(0, heightMm - (verticalInsetMm * 2));
+  if (availableWidthMm <= 0 || availableHeightMm <= 0) return undefined;
+
+  const axisOffsetLeftMm = horizontalInsetMm + (availableWidthMm * dataBar.axisRatio);
+  const sideWidthMm = dataBar.direction === "negative"
+    ? availableWidthMm * dataBar.axisRatio
+    : availableWidthMm * (1 - dataBar.axisRatio);
+  const barWidthMm = dataBar.ratio > 0
+    ? Math.max(scale * MM_PER_CSS_PIXEL, sideWidthMm * dataBar.ratio)
+    : 0;
+  const offsetLeftMm = dataBar.direction === "negative"
+    ? axisOffsetLeftMm - barWidthMm
+    : axisOffsetLeftMm;
+
+  return {
+    direction: dataBar.direction,
+    color: dataBar.color,
+    offsetLeftMm,
+    offsetTopMm: verticalInsetMm,
+    widthMm: barWidthMm,
+    heightMm: availableHeightMm,
+    ...(dataBar.axisRatio > 0 && dataBar.axisRatio < 1
+      ? {
+          axis: {
+            color: dataBar.axisColor,
+            offsetLeftMm: axisOffsetLeftMm,
+            widthMm: scale * MM_PER_CSS_PIXEL,
+          },
+        }
       : {}),
   };
 }
@@ -713,7 +779,9 @@ function resolvePrintCellTextClipGeometry(
     if (isCoordInMerge(sheet, row, col)) return true;
     const neighbor = cellsByCoord.get(`${row},${col}`);
     if (!neighbor) return false;
-    return neighbor.backgroundColor !== "transparent" || neighbor.text !== "";
+    return neighbor.backgroundColor !== "transparent"
+      || neighbor.text !== ""
+      || neighbor.dataBar !== undefined;
   };
 
   return cells.map((cell) => {

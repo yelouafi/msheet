@@ -285,6 +285,58 @@ describe("print session", () => {
     }));
   });
 
+  it("exposes resolved color-scale fills and data-bar facts for printing", () => {
+    engine.setCellInput(sheetId, 4, 2, "-10");
+    engine.setCellInput(sheetId, 5, 0, "50");
+    session.selection.setRange({ row: 3, col: 2 }, { row: 4, col: 2 });
+    expect(session.conditionalFormats.addRule({
+      type: "dataBar",
+      color: "#2563eb",
+      negativeColor: "#dc2626",
+      axisColor: "#111827",
+      showValue: false,
+    }, {})).toBe(true);
+    session.selection.setRange({ row: 5, col: 0 }, { row: 5, col: 0 });
+    expect(session.conditionalFormats.addRule({
+      type: "colorScale",
+      minColor: "#fee2e2",
+      maxColor: "#dcfce7",
+    }, {})).toBe(true);
+
+    const cells = session.printing.getReadModel().sheets[0]!.cells;
+    expect(cells).toContainEqual(expect.objectContaining({
+      row: 5,
+      col: 0,
+      format: expect.objectContaining({ bgColor: "#dcfce7" }),
+    }));
+    expect(cells).toContainEqual(expect.objectContaining({
+      row: 3,
+      col: 2,
+      text: "25",
+      format: expect.objectContaining({
+        dataBar: {
+          color: "#2563eb",
+          ratio: 1,
+          axisRatio: 2 / 7,
+          axisColor: "#111827",
+          direction: "positive",
+          showValue: false,
+        },
+      }),
+    }));
+    expect(cells).toContainEqual(expect.objectContaining({
+      row: 4,
+      col: 2,
+      text: "-10",
+      format: expect.objectContaining({
+        dataBar: expect.objectContaining({
+          color: "#dc2626",
+          direction: "negative",
+        }),
+      }),
+    }));
+  });
+
   it("includes durable table definitions in the automatic printable range", () => {
     engine.setCellInput(sheetId, 0, 1, "Amount");
     engine.setCellInput(sheetId, 5, 0, "Tail");

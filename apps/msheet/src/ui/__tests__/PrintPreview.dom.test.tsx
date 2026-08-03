@@ -223,6 +223,41 @@ describe("print preview", () => {
     expect(conditionallyFormattedText.getAttribute("style")).toContain("font-weight: bold");
   });
 
+  it("renders renderer-owned positive and negative data bars with axes", () => {
+    const { engine, session } = getSpreadsheetRuntime();
+    const sheetId = session.getState().activeSheetId;
+    act(() => {
+      engine.setCellInput(sheetId, 1, 0, "-100");
+      engine.setCellInput(sheetId, 1, 1, "200");
+      session.selection.setRange({ row: 1, col: 0 }, { row: 1, col: 1 });
+      session.conditionalFormats.addRule({
+        type: "dataBar",
+        color: "#2563eb",
+        negativeColor: "#dc2626",
+        axisColor: "#111827",
+        showValue: false,
+      }, {});
+    });
+
+    const { container } = render(<PrintPreview onClose={() => {}} />);
+    const preview = within(container);
+    const bars = preview.getAllByTestId("print-data-bar");
+    const axes = preview.getAllByTestId("print-data-bar-axis");
+
+    expect(bars).toHaveLength(2);
+    expect(axes).toHaveLength(2);
+    expect(bars.map((bar) => bar.getAttribute("data-direction")).sort()).toEqual([
+      "negative",
+      "positive",
+    ]);
+    expect(bars.find((bar) => bar.getAttribute("data-direction") === "positive")?.style
+      .backgroundColor).toBe("rgb(37, 99, 235)");
+    expect(bars.find((bar) => bar.getAttribute("data-direction") === "negative")?.style
+      .backgroundColor).toBe("rgb(220, 38, 38)");
+    expect(preview.queryByText("-100")).toBeNull();
+    expect(preview.queryByText("200")).toBeNull();
+  });
+
   it("renders table presentation and explicit overflow, clip, and wrap lanes", () => {
     const { engine, session } = getSpreadsheetRuntime();
     const sheetId = session.getState().activeSheetId;
