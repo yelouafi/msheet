@@ -100,7 +100,7 @@ describe("SpreadsheetInteractionController keyboard routing", () => {
     expect(session.getState().clipboardOverlayVisible).toBe(false);
   });
 
-  it("does not handle Delete when validation rejects clearing the selection", () => {
+  it("consumes Delete when validation rejects clearing the selection", () => {
     const sheetId = session.getState().activeSheetId;
     engine.addListDataValidationRule(sheetId, {
       ranges: [{ start: { row: 0, col: 0 }, end: { row: 0, col: 0 } }],
@@ -108,9 +108,12 @@ describe("SpreadsheetInteractionController keyboard routing", () => {
       allowBlank: false,
     });
     engine.setCellInput(sheetId, 0, 0, "North");
+    session.clipboard.copy();
+    expect(session.getState().clipboardOverlayVisible).toBe(true);
 
-    expect(controller.handleGridKey({ key: "Delete" })).toBe(false);
+    expect(controller.handleGridKey({ key: "Delete" })).toBe(true);
     expect(engine.getCellData(sheetId, 0, 0)?.input).toBe("North");
+    expect(session.getState().clipboardOverlayVisible).toBe(false);
     expect(session.getState().dataValidationFeedback).toMatchObject({
       kind: "error",
       coord: { row: 0, col: 0 },
