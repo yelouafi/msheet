@@ -466,6 +466,9 @@ a workbook.
 
 Compatibility status: [XLSX Compatibility Baseline](./xlsx-compatibility.md)
 
+The first-party OOXML package and codec work that will eventually replace the
+current library-backed adapter is tracked in the [OOXML I/O Roadmap](./ooxml-roadmap.md).
+
 - Import and export common cells, formulas, formats, merged cells, dimensions,
   hidden rows/columns, frozen panes, sheets, named ranges, filters, tables,
   print settings, validation, hyperlinks, notes, and charts to the extent
