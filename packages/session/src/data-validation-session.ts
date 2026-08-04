@@ -68,7 +68,7 @@ export interface SpreadsheetDataValidationSelectionReadModel {
 }
 
 export interface SpreadsheetDataValidationFeedbackReadModel {
-  kind: "warning";
+  kind: "warning" | "error";
   message: string;
   sheetId: string;
   coord: CellCoord;

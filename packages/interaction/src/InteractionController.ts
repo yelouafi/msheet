@@ -225,8 +225,7 @@ export class SpreadsheetInteractionController {
         return true;
       case "Delete":
       case "Backspace":
-        this.session.toolbar.clearSelection();
-        return true;
+        return this.session.toolbar.clearSelection().ok;
       default:
         if (key.length === 1 && !meta && !ctrl && !alt) {
           this.session.editor.startEditing(key);

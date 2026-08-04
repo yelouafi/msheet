@@ -524,6 +524,14 @@ export class SpreadsheetSession {
       pasteSpecial: (mode) => clipboard.pasteSpecial(mode),
       pasteText: (text) => clipboard.pasteText(text),
       redo: () => this.redo(),
+      setDataValidationFeedback: (feedback) => this.set({
+        dataValidationFeedback: feedback
+          ? {
+              ...feedback,
+              coord: { ...feedback.coord },
+            }
+          : null,
+      }),
       setSelectionFocus: (coord) => selection.internal.setFocus(coord),
       setState: (partial) => this.set(partial),
       undo: () => this.undo(),

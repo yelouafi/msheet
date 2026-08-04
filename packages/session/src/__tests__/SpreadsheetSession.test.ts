@@ -1303,6 +1303,64 @@ describe("SpreadsheetSession package", () => {
     expect(session.toolbar.dispatchClearCommand({ kind: "clearAll" })).toBe(false);
   });
 
+  it("propagates validation results through clear commands atomically", () => {
+    const sheetId = activeSheetId(session);
+    engine.addListDataValidationRule(sheetId, {
+      ranges: [{ start: { row: 0, col: 0 }, end: { row: 0, col: 0 } }],
+      values: ["North"],
+      allowBlank: false,
+    });
+    engine.setCellInput(sheetId, 0, 0, "North");
+    session.toolbar.formatSelectedCells({ bold: true });
+    const undoDepth = session.getState().undoStack.length;
+
+    const clearAll = session.toolbar.clearSelectedAll();
+    expect(clearAll).toMatchObject({
+      ok: false,
+      error: {
+        code: "dataValidation",
+        coord: { row: 0, col: 0 },
+      },
+    });
+    expect(engine.getCellData(sheetId, 0, 0)).toMatchObject({
+      input: "North",
+      format: { bold: true },
+    });
+    expect(session.getState().undoStack).toHaveLength(undoDepth);
+    expect(session.getState().dataValidationFeedback).toMatchObject({
+      kind: "error",
+      message: expect.any(String),
+      coord: { row: 0, col: 0 },
+    });
+
+    const dispatched = session.toolbar.dispatchClearCommand({ kind: "clearContent" });
+    expect(dispatched).toMatchObject({
+      handled: false,
+      writeResult: { ok: false },
+    });
+    expect(engine.getCellData(sheetId, 0, 0)?.input).toBe("North");
+
+    session.selection.setActiveCell({ row: 0, col: 1 });
+    engine.addListDataValidationRule(sheetId, {
+      ranges: [{ start: { row: 0, col: 1 }, end: { row: 0, col: 1 } }],
+      values: ["North"],
+      allowBlank: false,
+      invalidBehavior: "warn",
+    });
+    engine.setCellInput(sheetId, 0, 1, "North");
+
+    const clearWarning = session.toolbar.clearSelection();
+    expect(clearWarning).toMatchObject({
+      ok: true,
+      warnings: [{ code: "dataValidationWarning", coord: { row: 0, col: 1 } }],
+    });
+    expect(engine.getCellData(sheetId, 0, 1)?.input).toBe("");
+    expect(session.getState().dataValidationFeedback).toMatchObject({
+      kind: "warning",
+      coord: { row: 0, col: 1 },
+    });
+  });
+
   it("derives and dispatches toolbar range-filter command descriptors", () => {
     const sheetId = activeSheetId(session);
     engine.setCellInput(sheetId, 0, 0, "Name");

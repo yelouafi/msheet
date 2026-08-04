@@ -69,7 +69,8 @@ export function createToolbarActionsViewModel(): SpreadsheetToolbarActionsViewMo
 export function dispatchToolbarClearCommand(
   command: SpreadsheetToolbarClearCommand,
 ): boolean {
-  return session.toolbar.dispatchClearCommand(command);
+  const result = session.toolbar.dispatchClearCommand(command);
+  return typeof result === "boolean" ? result : result.handled;
 }
 
 export function dispatchToolbarFilterCommand(

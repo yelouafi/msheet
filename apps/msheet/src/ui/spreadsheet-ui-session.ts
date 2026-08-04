@@ -163,6 +163,7 @@ export type {
   SpreadsheetToolbarBorderCommand,
   SpreadsheetToolbarBorderViewModel,
   SpreadsheetToolbarClearCommand,
+  SpreadsheetToolbarClearCommandResult,
   SpreadsheetToolbarClearViewModel,
   SpreadsheetToolbarCommand,
   SpreadsheetToolbarCommandResult,

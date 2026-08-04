@@ -96,13 +96,9 @@ export class GridContextMenuSessionFacet implements SpreadsheetGridContextMenuSe
   execute(command: GridContextMenuCommand): boolean {
     switch (command.kind) {
       case "clearAll":
-        this.context.toolbar.clearSelectedAll();
-        this.context.dismissClipboardOverlay();
-        return true;
+        return this.executeClearCommand(() => this.context.toolbar.clearSelectedAll());
       case "clearContent":
-        this.context.toolbar.clearSelection();
-        this.context.dismissClipboardOverlay();
-        return true;
+        return this.executeClearCommand(() => this.context.toolbar.clearSelection());
       case "clearFilter":
         return this.executeClipboardDismissingCommand(() =>
           this.context.filters.clearRangeFilters()
@@ -203,6 +199,14 @@ export class GridContextMenuSessionFacet implements SpreadsheetGridContextMenuSe
       this.context.dismissClipboardOverlay();
     }
     return handled;
+  }
+
+  private executeClearCommand(action: () => { ok: boolean }): boolean {
+    const result = action();
+    if (result.ok) {
+      this.context.dismissClipboardOverlay();
+    }
+    return result.ok;
   }
 }
 

@@ -46,8 +46,7 @@ function runContextMenuCommand(
   command: GridContextMenuCommand,
   onClose: () => void,
 ) {
-  dispatchCommand(command);
-  onClose();
+  if (dispatchCommand(command)) onClose();
 }
 
 function getCommandItem(

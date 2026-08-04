@@ -46,6 +46,7 @@ import {
 } from "./conditional-format-ranges";
 import { getMergeBounds } from "@msheet/core/merges";
 import { normalizeSpreadsheetTableStyleOptions } from "@msheet/core/tables";
+import type { SpreadsheetDataValidationFeedbackReadModel } from "./data-validation-session";
 
 export type SpreadsheetToolbarSettings = Pick<
   SpreadsheetSettings,
@@ -96,6 +97,11 @@ export interface SpreadsheetToolbarHistoryClipboardCommandResult {
   handled: boolean;
   clipboardText?: string;
   writeResult?: CellWriteResult;
+}
+
+export interface SpreadsheetToolbarClearCommandResult {
+  handled: boolean;
+  writeResult: CellWriteResult;
 }
 
 function createPasteCommandResult(
@@ -435,7 +441,8 @@ export type SpreadsheetToolbarCommand =
 
 export type SpreadsheetToolbarCommandResult =
   | boolean
-  | SpreadsheetToolbarHistoryClipboardCommandResult;
+  | SpreadsheetToolbarHistoryClipboardCommandResult
+  | SpreadsheetToolbarClearCommandResult;
 
 const ALL_BORDER_SIDES: BorderSide[] = ["top", "right", "bottom", "left"];
 const CLEAR_CELL_FORMAT: Partial<CellFormat> = {
@@ -488,6 +495,7 @@ export interface ToolbarSessionContext
   pasteSpecial(mode: SpreadsheetPasteSpecialMode): CellWriteResult;
   pasteText(text: string): CellWriteResult;
   redo(): void;
+  setDataValidationFeedback(feedback: SpreadsheetDataValidationFeedbackReadModel | null): void;
   setSelectionFocus(coord: CellCoord): void;
   undo(): void;
 }
@@ -507,11 +515,11 @@ export interface SpreadsheetToolbarSessionApi {
   applyBorderPreset(preset: BorderPreset): void;
   executeBorderCommand(command: SpreadsheetToolbarBorderCommand): boolean;
   dispatchBorderCommand(command: unknown): boolean;
-  clearSelection(): void;
-  clearSelectedAll(): void;
+  clearSelection(): CellWriteResult;
+  clearSelectedAll(): CellWriteResult;
   clearSelectedFormatting(): void;
-  executeClearCommand(command: SpreadsheetToolbarClearCommand): boolean;
-  dispatchClearCommand(command: unknown): boolean;
+  executeClearCommand(command: SpreadsheetToolbarClearCommand): SpreadsheetToolbarCommandResult;
+  dispatchClearCommand(command: unknown): SpreadsheetToolbarCommandResult;
   executeCustomColorCommand(command: SpreadsheetCustomColorCommand): boolean;
   dispatchCustomColorCommand(command: unknown): boolean;
   executeFilterCommand(command: SpreadsheetToolbarFilterCommand): boolean;
@@ -1304,22 +1312,39 @@ export class ToolbarSessionFacet implements SpreadsheetToolbarSessionApi {
     return handled;
   }
 
-  clearSelection(): void {
+  clearSelection(): CellWriteResult {
     const state = this.context.getState();
-    if (state.editingCell) return;
-    this.context.withDocumentHistory(() => {
-      this.context.engine.clearCells(state.activeSheetId, iterateSelection(state.selection));
-    });
+    if (state.editingCell) return { ok: true };
+    const result = this.context.withDocumentHistoryResult(
+      () => this.context.engine.clearCells(
+        state.activeSheetId,
+        iterateSelection(state.selection),
+      ),
+      (writeResult) => writeResult.ok,
+    );
+    this.publishDataValidationFeedback(result);
+    return result;
   }
 
-  clearSelectedAll(): void {
+  clearSelectedAll(): CellWriteResult {
     const state = this.context.getState();
-    if (state.editingCell) return;
+    if (state.editingCell) return { ok: true };
 
-    this.context.withDocumentHistory(() => {
-      this.context.engine.clearCells(state.activeSheetId, iterateSelection(state.selection));
-      this.clearSelectedFormattingWithoutHistory(state.activeSheetId);
-    });
+    const result = this.context.withDocumentHistoryResult(
+      () => {
+        const writeResult = this.context.engine.clearCells(
+          state.activeSheetId,
+          iterateSelection(state.selection),
+        );
+        if (writeResult.ok) {
+          this.clearSelectedFormattingWithoutHistory(state.activeSheetId);
+        }
+        return writeResult;
+      },
+      (writeResult) => writeResult.ok,
+    );
+    this.publishDataValidationFeedback(result);
+    return result;
   }
 
   clearSelectedFormatting(): void {
@@ -1404,30 +1429,62 @@ export class ToolbarSessionFacet implements SpreadsheetToolbarSessionApi {
     }
   }
 
-  executeClearCommand(command: SpreadsheetToolbarClearCommand): boolean {
+  executeClearCommand(command: SpreadsheetToolbarClearCommand): SpreadsheetToolbarCommandResult {
     if (this.context.getState().editingCell) return false;
 
     switch (command.kind) {
       case "clearAll":
-        this.clearSelectedAll();
-        return true;
+        return this.createClearCommandResult(this.clearSelectedAll());
       case "clearContent":
-        this.clearSelection();
-        return true;
+        return this.createClearCommandResult(this.clearSelection());
       case "clearFormatting":
         this.clearSelectedFormatting();
         return true;
     }
   }
 
-  dispatchClearCommand(command: unknown): boolean {
+  dispatchClearCommand(command: unknown): SpreadsheetToolbarCommandResult {
     if (!isSpreadsheetToolbarClearCommand(command)) return false;
 
-    const handled = this.executeClearCommand(command);
+    const result = this.executeClearCommand(command);
+    const handled = typeof result === "boolean" ? result : result.handled;
     if (handled) {
       this.context.dismissClipboardOverlay();
     }
-    return handled;
+    return result;
+  }
+
+  private createClearCommandResult(
+    writeResult: CellWriteResult,
+  ): SpreadsheetToolbarCommandResult {
+    return writeResult.ok && (writeResult.warnings?.length ?? 0) === 0
+      ? true
+      : {
+          handled: writeResult.ok,
+          writeResult,
+        };
+  }
+
+  private publishDataValidationFeedback(result: CellWriteResult): void {
+    if (!result.ok) {
+      this.context.setDataValidationFeedback({
+        kind: "error",
+        message: result.error.message,
+        sheetId: result.error.sheetId,
+        coord: { row: result.error.coord.row, col: result.error.coord.col },
+      });
+      return;
+    }
+
+    const warning = result.warning ?? result.warnings?.[0];
+    this.context.setDataValidationFeedback(warning
+      ? {
+          kind: "warning",
+          message: warning.message,
+          sheetId: warning.sheetId,
+          coord: { row: warning.coord.row, col: warning.coord.col },
+        }
+      : null);
   }
 
   executeCustomColorCommand(command: SpreadsheetCustomColorCommand): boolean {

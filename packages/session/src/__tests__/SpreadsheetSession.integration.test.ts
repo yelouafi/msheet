@@ -2234,6 +2234,25 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
     expect(engine.getState().sheets[sheetId].hiddenRows?.[2]).toBe(true);
   });
 
+  it("does not handle a context-menu clear rejected by validation", () => {
+    const sheetId = activeSheetId(session);
+    engine.addListDataValidationRule(sheetId, {
+      ranges: [{ start: { row: 0, col: 0 }, end: { row: 0, col: 0 } }],
+      values: ["North"],
+      allowBlank: false,
+    });
+    engine.setCellInput(sheetId, 0, 0, "North");
+
+    expect(session.gridContextMenu.getModel("cell").dispatchCommand({
+      kind: "clearContent",
+    })).toBe(false);
+    expect(engine.getCellData(sheetId, 0, 0)?.input).toBe("North");
+    expect(session.getState().dataValidationFeedback).toMatchObject({
+      kind: "error",
+      coord: { row: 0, col: 0 },
+    });
+  });
+
   it("restores manual row visibility through undo and redo", () => {
     const sheetId = activeSheetId(session);
     session.selection.setRange({ row: 2, col: 0 }, { row: 2, col: 9 });

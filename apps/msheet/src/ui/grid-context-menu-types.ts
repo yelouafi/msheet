@@ -31,7 +31,7 @@ export type {
   GridContextMenuTableStructuralItem,
 };
 
-export type GridContextMenuCommandDispatcher = (command: GridContextMenuCommand) => void;
+export type GridContextMenuCommandDispatcher = (command: GridContextMenuCommand) => boolean;
 
 export type GridContextMenuRuntimePayload =
   GridContextMenuViewModel<GridContextMenuKind, GridContextMenuModel>;

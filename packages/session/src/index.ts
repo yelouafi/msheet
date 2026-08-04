@@ -316,6 +316,7 @@ export type {
   SpreadsheetToolbarBorderCommand,
   SpreadsheetToolbarBorderViewModel,
   SpreadsheetToolbarClearCommand,
+  SpreadsheetToolbarClearCommandResult,
   SpreadsheetToolbarClearCommandKind,
   SpreadsheetToolbarClearOption,
   SpreadsheetToolbarClearOptionId,

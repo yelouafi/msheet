@@ -7,6 +7,7 @@ import type {
   SpreadsheetSettings,
   SpreadsheetToolbarClearCommand,
   SpreadsheetToolbarClearViewModel,
+  SpreadsheetToolbarCommandResult,
   SpreadsheetToolbarFilterCommand,
   SpreadsheetToolbarFilterViewModel,
   SpreadsheetToolbarFreezePaneCommand,
@@ -148,6 +149,10 @@ function dispatchWithGridFocus(
   return result;
 }
 
+function getCommandHandled(result: SpreadsheetToolbarCommandResult): boolean {
+  return typeof result === "boolean" ? result : result.handled;
+}
+
 function createSetSettingsCommand(
   settings: Partial<SpreadsheetSettings>,
 ): SpreadsheetToolbarSettingsCommand {
@@ -171,7 +176,7 @@ export function useToolbarActionsModel(): ToolbarActionsModel {
   const actions = useMemo<ToolbarActions>(() => ({
     clear: {
       dispatchCommand: (command) => dispatchWithGridFocus(
-        () => getSession().toolbar.dispatchClearCommand(command),
+        () => getCommandHandled(getSession().toolbar.dispatchClearCommand(command)),
         returnFocusToGrid,
       ),
     },

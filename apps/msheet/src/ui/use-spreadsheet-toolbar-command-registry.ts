@@ -80,7 +80,7 @@ export function useSpreadsheetToolbarCommandRegistry(): SpreadsheetToolbarComman
     const writeResult = getWriteResult(result);
 
     if ((command.kind === "copy" || command.kind === "cut") && typeof result !== "boolean") {
-      if (result.clipboardText !== undefined) {
+      if ("clipboardText" in result && result.clipboardText !== undefined) {
         writeTextToBrowserClipboard(result.clipboardText);
         publishUiFeedback({ code: command.kind === "copy" ? "copied" : "cut" });
       }

@@ -34,30 +34,31 @@ function getGridContextMenuClipboardState(): {
   };
 }
 
-function publishPasteResult(result: CellWriteResult): void {
+function publishPasteResult(result: CellWriteResult): boolean {
   if (!result.ok) {
     publishUiFeedback({ code: "pasteFailed", detail: result.error.message });
-    return;
+    return false;
   }
   publishUiFeedback({ code: "pasted" });
+  return true;
 }
 
-function pasteGridContextMenuInternalClipboard(): void {
-  publishPasteResult(getSession().clipboard.paste());
+function pasteGridContextMenuInternalClipboard(): boolean {
+  return publishPasteResult(getSession().clipboard.paste());
 }
 
-function pasteGridContextMenuText(text: string): void {
-  publishPasteResult(getSession().clipboard.pasteText(text));
+function pasteGridContextMenuText(text: string): boolean {
+  return publishPasteResult(getSession().clipboard.pasteText(text));
 }
 
 function dispatchGridContextMenuCommand(
   command: GridContextMenuCommand,
   dispatchCommand: GridContextMenuModel["dispatchCommand"],
-): void {
+): boolean {
   if (command.kind === "paste") {
     const state = getGridContextMenuClipboardState();
     if (state.clipboard && state.clipboardMode) {
-      pasteGridContextMenuInternalClipboard();
+      return pasteGridContextMenuInternalClipboard();
     } else {
       executePasteCommand({
         clipboard: state.clipboard,
@@ -65,16 +66,16 @@ function dispatchGridContextMenuCommand(
         paste: pasteGridContextMenuInternalClipboard,
         pasteText: pasteGridContextMenuText,
       });
+      return true;
     }
-    return;
   }
 
   if (command.kind === "pasteSpecial") {
     const state = getGridContextMenuClipboardState();
     if (state.clipboard && state.clipboardMode) {
-      publishPasteResult(getSession().clipboard.pasteSpecial(command.mode));
+      return publishPasteResult(getSession().clipboard.pasteSpecial(command.mode));
     }
-    return;
+    return false;
   }
 
   const handled = dispatchCommand(command);
@@ -86,9 +87,9 @@ function dispatchGridContextMenuCommand(
         writeTextToBrowserClipboard(getGridContextMenuClipboardText());
         publishUiFeedback({ code: command.kind === "copy" ? "copied" : "cut" });
       }
-      return;
+      return handled;
     default:
-      return;
+      return handled;
   }
 }
 
