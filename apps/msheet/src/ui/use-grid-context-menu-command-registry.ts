@@ -12,6 +12,7 @@ import type {
   GridContextMenuModel,
 } from "./grid-context-menu-types";
 import { publishUiFeedback } from "../ui-feedback";
+import type { CellWriteResult } from "./spreadsheet-ui-session";
 
 function getSession() {
   return getSpreadsheetSessionRuntimeBinding().session;
@@ -33,18 +34,49 @@ function getGridContextMenuClipboardState(): {
   };
 }
 
+function publishPasteResult(result: CellWriteResult): void {
+  if (!result.ok) {
+    publishUiFeedback({ code: "pasteFailed", detail: result.error.message });
+    return;
+  }
+  publishUiFeedback({ code: "pasted" });
+}
+
 function pasteGridContextMenuInternalClipboard(): void {
-  getSession().clipboard.paste();
+  publishPasteResult(getSession().clipboard.paste());
 }
 
 function pasteGridContextMenuText(text: string): void {
-  getSession().clipboard.pasteText(text);
+  publishPasteResult(getSession().clipboard.pasteText(text));
 }
 
 function dispatchGridContextMenuCommand(
   command: GridContextMenuCommand,
   dispatchCommand: GridContextMenuModel["dispatchCommand"],
 ): void {
+  if (command.kind === "paste") {
+    const state = getGridContextMenuClipboardState();
+    if (state.clipboard && state.clipboardMode) {
+      pasteGridContextMenuInternalClipboard();
+    } else {
+      executePasteCommand({
+        clipboard: state.clipboard,
+        clipboardMode: state.clipboardMode,
+        paste: pasteGridContextMenuInternalClipboard,
+        pasteText: pasteGridContextMenuText,
+      });
+    }
+    return;
+  }
+
+  if (command.kind === "pasteSpecial") {
+    const state = getGridContextMenuClipboardState();
+    if (state.clipboard && state.clipboardMode) {
+      publishPasteResult(getSession().clipboard.pasteSpecial(command.mode));
+    }
+    return;
+  }
+
   const handled = dispatchCommand(command);
 
   switch (command.kind) {
@@ -54,18 +86,6 @@ function dispatchGridContextMenuCommand(
         writeTextToBrowserClipboard(getGridContextMenuClipboardText());
         publishUiFeedback({ code: command.kind === "copy" ? "copied" : "cut" });
       }
-      return;
-    case "paste":
-      if (!handled) {
-        const state = getGridContextMenuClipboardState();
-        executePasteCommand({
-          clipboard: state.clipboard,
-          clipboardMode: state.clipboardMode,
-          paste: pasteGridContextMenuInternalClipboard,
-          pasteText: pasteGridContextMenuText,
-        });
-      }
-      publishUiFeedback({ code: "pasted" });
       return;
     default:
       return;

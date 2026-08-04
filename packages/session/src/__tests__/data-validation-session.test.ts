@@ -1,0 +1,196 @@
+import { describe, expect, it } from "vitest";
+import { SpreadsheetEngine } from "@msheet/workbook";
+import { SpreadsheetSession } from "../SpreadsheetSession";
+
+describe("data validation session", () => {
+  it("applies a list rule, exposes dropdown options, and supports undo", () => {
+    const engine = new SpreadsheetEngine({ persistence: null, rows: 10, cols: 6 });
+    const session = new SpreadsheetSession(engine);
+    const sheetId = session.getState().activeSheetId;
+    session.selection.setRange({ row: 1, col: 1 }, { row: 3, col: 1 });
+
+    const applied = session.dataValidation.dispatchCommand({
+      kind: "applyListRule",
+      values: ["Open", "Closed"],
+      allowBlank: false,
+      inputMessage: { title: "Status", message: "Choose Open or Closed." },
+    });
+    expect(applied).toMatchObject({ ok: true, ruleId: "dv-1" });
+    expect(session.dataValidation.getSelectionViewModel().activeRule).toMatchObject({
+      condition: { kind: "list", values: ["Open", "Closed"] },
+      ranges: [{ start: { row: 1, col: 1 }, end: { row: 3, col: 1 } }],
+    });
+
+    const dropdown = session.dataValidation.getDropdownReadModel(sheetId, { row: 2, col: 1 });
+    expect(dropdown?.options).toMatchObject([
+      { label: "Open", selected: false },
+      { label: "Closed", selected: false },
+    ]);
+    expect(dropdown?.options[1]?.command).toEqual({
+      kind: "selectListValue",
+      sheetId,
+      coord: { row: 2, col: 1 },
+      value: "Closed",
+    });
+    expect(dropdown?.inputMessage).toEqual({
+      title: "Status",
+      message: "Choose Open or Closed.",
+    });
+
+    expect(session.dataValidation.dispatchCommand(dropdown!.options[1]!.command)).toEqual({
+      ok: true,
+      changed: true,
+    });
+    expect(engine.getCellData(sheetId, 2, 1)?.input).toBe("Closed");
+
+    session.undo();
+    expect(engine.getCellData(sheetId, 2, 1)).toBeUndefined();
+    session.undo();
+    expect(engine.getDataValidationRules(sheetId)).toEqual([]);
+  });
+
+  it("keeps rejected editor input open with a semantic error", () => {
+    const engine = new SpreadsheetEngine({ persistence: null, rows: 10, cols: 6 });
+    const session = new SpreadsheetSession(engine);
+    const sheetId = session.getState().activeSheetId;
+    engine.addListDataValidationRule(sheetId, {
+      ranges: [{ start: { row: 0, col: 0 }, end: { row: 0, col: 0 } }],
+      values: ["Yes", "No"],
+      errorMessage: { message: "Choose Yes or No." },
+    });
+    expect(engine.getDataValidationResult(sheetId, { row: 0, col: 0 }, "Maybe")).toMatchObject({
+      valid: false,
+      behavior: "reject",
+    });
+
+    session.editor.startEditing("Maybe");
+    expect(session.getState().editValue).toBe("Maybe");
+    expect(engine.setCellInput(sheetId, 0, 0, "Maybe")).toMatchObject({
+      ok: false,
+      error: { code: "dataValidation" },
+    });
+    expect(session.editor.commitEditAndMove(1, 0)).toBe(false);
+    expect(session.getState()).toMatchObject({
+      editingCell: { row: 0, col: 0 },
+      editValidationError: "Choose Yes or No.",
+    });
+
+    session.editor.setEditValue("Yes");
+    expect(session.editor.commitEdit()).toBe(true);
+    expect(session.getState()).toMatchObject({
+      editingCell: null,
+      editValidationError: null,
+    });
+    expect(engine.getCellData(sheetId, 0, 0)?.input).toBe("Yes");
+  });
+
+  it("presents warn-mode feedback without blocking the edit", () => {
+    const engine = new SpreadsheetEngine({ persistence: null, rows: 10, cols: 6 });
+    const session = new SpreadsheetSession(engine);
+    const sheetId = session.getState().activeSheetId;
+    engine.addListDataValidationRule(sheetId, {
+      ranges: [{ start: { row: 1, col: 1 }, end: { row: 1, col: 1 } }],
+      values: ["North"],
+      invalidBehavior: "warn",
+      errorMessage: { message: "Use North when possible." },
+    });
+
+    session.selection.setActiveCell({ row: 1, col: 1 });
+    session.editor.startEditing("West");
+    expect(session.editor.commitEdit()).toBe(true);
+    expect(engine.getCellData(sheetId, 1, 1)?.input).toBe("West");
+    expect(session.dataValidation.getFeedbackReadModel()).toEqual({
+      kind: "warning",
+      message: "Use North when possible.",
+      sheetId,
+      coord: { row: 1, col: 1 },
+    });
+
+    expect(session.dataValidation.selectListValue(
+      sheetId,
+      { row: 1, col: 1 },
+      "North",
+    )).toEqual({ ok: true, changed: true });
+    expect(session.dataValidation.getFeedbackReadModel()).toBeNull();
+  });
+
+  it("keeps a rejected edit open when a double-click starts another edit", () => {
+    const engine = new SpreadsheetEngine({ persistence: null, rows: 10, cols: 6 });
+    const session = new SpreadsheetSession(engine);
+    const sheetId = session.getState().activeSheetId;
+    engine.addListDataValidationRule(sheetId, {
+      ranges: [{ start: { row: 0, col: 0 }, end: { row: 0, col: 0 } }],
+      values: ["Yes"],
+      errorMessage: { message: "Choose Yes." },
+    });
+
+    session.selection.setActiveCell({ row: 0, col: 0 });
+    session.editor.startEditing("Maybe");
+    expect(session.editor.doubleClickCell({ row: 1, col: 1 })).toBe(false);
+    expect(session.getState()).toMatchObject({
+      editingCell: { row: 0, col: 0 },
+      editValue: "Maybe",
+      editValidationError: "Choose Yes.",
+    });
+  });
+
+  it("propagates rejected writes through replace and paste", () => {
+    const engine = new SpreadsheetEngine({ persistence: null, rows: 10, cols: 6 });
+    const session = new SpreadsheetSession(engine);
+    const sheetId = session.getState().activeSheetId;
+    engine.setCellInput(sheetId, 0, 0, "old");
+    engine.addListDataValidationRule(sheetId, {
+      ranges: [{ start: { row: 0, col: 0 }, end: { row: 0, col: 0 } }],
+      values: ["old"],
+    });
+    engine.addListDataValidationRule(sheetId, {
+      ranges: [{ start: { row: 0, col: 1 }, end: { row: 0, col: 1 } }],
+      values: ["allowed"],
+    });
+
+    const replaced = session.find.replaceAll({ query: "old", replacement: "new" });
+    expect(replaced).toMatchObject({
+      ok: false,
+      code: "dataValidation",
+      error: { code: "dataValidation", coord: { row: 0, col: 0 } },
+    });
+    expect(engine.getCellData(sheetId, 0, 0)?.input).toBe("old");
+
+    session.selection.setActiveCell({ row: 0, col: 0 });
+    session.clipboard.copy();
+    session.selection.setActiveCell({ row: 0, col: 1 });
+    const pasted = session.clipboard.paste();
+    expect(pasted).toMatchObject({
+      ok: false,
+      error: { code: "dataValidation", coord: { row: 0, col: 1 } },
+    });
+    expect(engine.getCellData(sheetId, 0, 1)).toBeUndefined();
+
+    session.selection.setActiveCell({ row: 0, col: 0 });
+    session.clipboard.copy();
+    session.selection.setActiveCell({ row: 0, col: 1 });
+    expect(session.toolbar.dispatch({ kind: "paste" })).toMatchObject({
+      handled: false,
+      writeResult: { ok: false, error: { code: "dataValidation" } },
+    });
+
+    engine.addListDataValidationRule(sheetId, {
+      ranges: [{ start: { row: 1, col: 1 }, end: { row: 1, col: 1 } }],
+      values: ["allowed"],
+      invalidBehavior: "warn",
+      errorMessage: { message: "Paste uses a non-standard value." },
+    });
+    session.selection.setActiveCell({ row: 1, col: 1 });
+    expect(session.toolbar.dispatch({ kind: "paste" })).toMatchObject({
+      handled: true,
+      writeResult: {
+        ok: true,
+        warnings: [{ code: "dataValidationWarning" }],
+      },
+    });
+    expect(session.dataValidation.getFeedbackReadModel()).toMatchObject({
+      kind: "warning",
+      message: "Paste uses a non-standard value.",
+    });
+  });
+});

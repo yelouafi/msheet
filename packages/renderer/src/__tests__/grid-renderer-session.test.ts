@@ -426,6 +426,7 @@ describe("grid renderer session", () => {
       } as never,
     })).toEqual({
       cellEditor: null,
+      dataValidationDropdown: null,
       filterHeader: {
         activeMenuSource: null,
         commands: expect.any(Object),
@@ -978,12 +979,12 @@ function createSession({
       cut: () => undefined,
       getMimeType: () => "application/x-msheet-test",
       getPayload: () => null,
-      paste: () => undefined,
-      pastePayload: () => undefined,
-      pasteText: () => undefined,
+      paste: () => ({ ok: true }),
+      pastePayload: () => ({ ok: true }),
+      pasteText: () => ({ ok: true }),
     },
     editor: {
-      doubleClickCell: () => undefined,
+      doubleClickCell: () => true,
       getFormulaArgumentSeparator: () => argumentSeparator,
       getFormulaAssistState: () => formulaAssistState,
       getFormulaAutocompleteResult: () => formulaAutocompleteResult,

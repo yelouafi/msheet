@@ -8,6 +8,7 @@ import type {
 } from "@msheet/core/types";
 import type {
   CellWrite,
+  CellWriteResult,
   DelimitedTextDelimiter,
   SpreadsheetDocumentState,
   SpreadsheetEngine,
@@ -27,6 +28,8 @@ export interface SpreadsheetDelimitedTextImportResult {
   truncated: boolean;
   writtenCellCount: number;
   rowCount: number;
+  /** Present when the destination write was rejected; callers must not treat the import as committed. */
+  writeResult?: CellWriteResult;
 }
 
 export interface SpreadsheetDelimitedTextExportOptions {
@@ -118,8 +121,20 @@ export class DelimitedTextSessionFacet implements SpreadsheetDelimitedTextSessio
       }
     }
 
-    if (writes.length > 0) {
-      this.context.engine.writeCells(writes);
+    const writeResult: CellWriteResult = writes.length > 0
+      ? this.context.engine.writeCells(writes)
+      : { ok: true };
+    if (!writeResult.ok) {
+      this.context.engine.removeSheet(sheetId);
+      return {
+        columnCount,
+        rowCount,
+        sheetId,
+        sheetName,
+        truncated,
+        writtenCellCount: 0,
+        writeResult,
+      };
     }
 
     this.context.setSelectionFocus(FIRST_CELL, sheetId);

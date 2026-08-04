@@ -68,6 +68,7 @@ interface UseSpreadsheetCommandRegistryOptions {
   delimitedText: DelimitedTextFileCommands;
   nativeWorkbook: NativeWorkbookFileCommands;
   onCreateTable: () => void;
+  onOpenDataValidation: () => void;
   onFind: () => void;
   onGoTo: () => void;
   onInsertChart: () => void;
@@ -153,6 +154,7 @@ export function useSpreadsheetCommandRegistry({
   delimitedText,
   nativeWorkbook,
   onCreateTable,
+  onOpenDataValidation,
   onFind,
   onGoTo,
   onInsertChart,
@@ -793,6 +795,15 @@ export function useSpreadsheetCommandRegistry({
       {
         category: "data",
         categoryLabel: categoryLabels.data,
+        enabled: !toolbarActions.viewModel.isEditing,
+        id: "data-validation",
+        label: t("dataValidation.title"),
+        menuGroup: 1,
+        run: onOpenDataValidation,
+      },
+      {
+        category: "data",
+        categoryLabel: categoryLabels.data,
         checked: filter.primary.active,
         descriptor: filter.primary.command,
         enabled: filter.primary.enabled,
@@ -823,6 +834,7 @@ export function useSpreadsheetCommandRegistry({
     historyClipboard,
     nativeWorkbook,
     onCreateTable,
+    onOpenDataValidation,
     onFind,
     onGoTo,
     onInsertChart,

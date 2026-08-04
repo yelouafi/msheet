@@ -28,6 +28,7 @@ import {
 
 export interface CellEditorViewModel {
   displayLanguage: DisplayLanguageSetting;
+  editValidationError: string | null;
   editorSelectionEnd: number;
   editorSelectionStart: number;
   editValue: string;
@@ -37,7 +38,7 @@ export interface CellEditorViewModel {
 export interface CellEditorActions {
   applyFormulaAutocomplete: (index?: number) => boolean;
   applyFormulaSignatureOption: (value: string) => boolean;
-  commitEdit: () => void;
+  commitEdit: () => boolean;
   keyboard: EditorKeyboardActions;
   setEditorSelection: (
     start: number,
@@ -64,6 +65,7 @@ function createCellEditorViewModel(): CellEditorViewModel {
 
   return {
     displayLanguage: getDisplayLanguage(),
+    editValidationError: state.editValidationError,
     editorSelectionEnd: state.editorSelectionEnd,
     editorSelectionStart: state.editorSelectionStart,
     editValue: state.editValue,

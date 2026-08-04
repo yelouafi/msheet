@@ -22,6 +22,7 @@ export {
   isGridPointDataLabelInsidePosition,
   type GridCellEditorOverlayViewModel,
   type GridCellEditorTextStyle,
+  type GridDataValidationDropdownOverlayViewModel,
   type GridChartDataLabelPlacementViewModel,
   type GridChartDataLabelPosition,
   getGridCellEditorVerticalInsets,

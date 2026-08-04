@@ -18,6 +18,7 @@ const FEEDBACK_KEYS: Record<UiFeedbackCode, UiMessageKey> = {
   nativeOpenFailed: "feedback.nativeOpenFailed",
   nativeSaved: "feedback.nativeSaved",
   pasted: "feedback.pasted",
+  pasteFailed: "feedback.pasteFailed",
   saveFailed: "feedback.saveFailed",
   sheetAdded: "feedback.sheetAdded",
   sheetDeleted: "feedback.sheetDeleted",
@@ -35,6 +36,7 @@ function isErrorFeedback(code: UiFeedbackCode): boolean {
   return code === "calculationFailed"
     || code === "importFailed"
     || code === "nativeOpenFailed"
+    || code === "pasteFailed"
     || code === "saveFailed"
     || code === "xlsxExportFailed"
     || code === "xlsxOpenFailed";

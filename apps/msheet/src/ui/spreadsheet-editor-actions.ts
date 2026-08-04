@@ -14,6 +14,7 @@ import {
 export interface EditorKeyboardActions {
   handleEditorKey: (input: KeyInput, surface: EditorSurface) => boolean;
   handleFormulaAssistKey: (key: string) => boolean;
+  isEditingCell: () => boolean;
   shouldCommitCellEditorBlur: () => boolean;
 }
 
@@ -62,11 +63,14 @@ export function setEditorSelection(
   });
 }
 
-export function commitEdit(): void {
-  dispatchEditorCommand({ kind: "commitEdit" });
+export function commitEdit(): boolean {
+  const { session } = getBinding();
+  const committed = session.editor.commitEdit();
+  if (committed) session.clipboard.dismissOverlay();
+  return committed;
 }
 
-export function doubleClickCell(coord: CellCoord): void {
+export function doubleClickCell(coord: CellCoord): boolean {
   const { interaction } = getBinding();
   const result = dispatchEditorCommand({
     kind: "doubleClickCell",
@@ -75,6 +79,7 @@ export function doubleClickCell(coord: CellCoord): void {
   if (result.handled) {
     interaction.focusEditor();
   }
+  return result.handled;
 }
 
 export function handleEditorKey(input: KeyInput, surface: EditorSurface): boolean {
@@ -88,6 +93,10 @@ export function shouldCommitCellEditorBlur(): boolean {
   const { session } = getBinding();
   const state = session.getState();
   return !!state.editingCell && !session.editor.isFormulaMode();
+}
+
+export function isEditingCell(): boolean {
+  return Boolean(getBinding().session.getState().editingCell);
 }
 
 export function getFormulaAssistModel() {
@@ -155,5 +164,6 @@ export function updateEditValue(
 export const editorKeyboardActions: EditorKeyboardActions = {
   handleEditorKey,
   handleFormulaAssistKey,
+  isEditingCell,
   shouldCommitCellEditorBlur,
 };

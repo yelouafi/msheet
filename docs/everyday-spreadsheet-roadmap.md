@@ -1,6 +1,6 @@
 # Everyday Spreadsheet Roadmap
 
-Updated: 2026-08-03
+Updated: 2026-08-04
 
 Status: In Progress
 
@@ -498,10 +498,31 @@ current library-backed adapter is tracked in the [OOXML I/O Roadmap](./ooxml-roa
 
 ## Milestone 3: Data Validation, Dropdowns, and Checkboxes
 
-Status: Proposed
+Status: In Progress
 
 Add reliable structured data entry rather than treating dropdowns as a purely
 visual cell decoration.
+
+### Progress
+
+- [x] Slice 3A adds durable literal-list rules with allow-blank, allow/warn/
+  reject behavior, custom invalid-entry messages, native persistence, undo,
+  structural row/column tracking, direct-edit and batch-write enforcement,
+  session commands/read models, a keyboard-accessible renderer-owned dropdown,
+  and Data menu configuration. Workbook, session, renderer, DOM, and WebView
+  coverage are in place.
+- [ ] Range and named-range list sources remain for the next validation slice.
+- [ ] Checkbox, numeric/date/text-length, custom-formula, Paste Special, Go To
+  Special, and XLSX validation mapping remain deferred.
+
+### Slice 3A: Literal-list validation vertical slice
+
+Keep this slice intentionally narrow: a selected range can be constrained to a
+durable literal list, configured from the Data menu, and used through a
+renderer-owned in-cell dropdown. Invalid direct edits and batch writes are
+rejected atomically when configured to reject; warning and allow modes preserve
+the entered value. Range and named-range sources, checkboxes, and XLSX mapping
+are separate slices.
 
 ### Domain deliverables
 

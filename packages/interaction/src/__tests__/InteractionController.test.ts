@@ -123,6 +123,37 @@ describe("SpreadsheetInteractionController keyboard routing", () => {
     expect(controller.getState().keyboardTarget).toBe("grid");
   });
 
+  it("keeps rejected edits active across Enter, Tab, and pointer navigation", () => {
+    const sheetId = session.getState().activeSheetId;
+    engine.addListDataValidationRule(sheetId, {
+      ranges: [{ start: { row: 0, col: 0 }, end: { row: 0, col: 0 } }],
+      values: ["Yes"],
+      errorMessage: { message: "Choose Yes." },
+    });
+    session.editor.startEditing("Maybe");
+
+    expect(controller.handleEditorKey({ key: "Enter" }, "cell")).toBe(true);
+    expect(session.getState()).toMatchObject({
+      editingCell: { row: 0, col: 0 },
+      selection: { activeCell: { row: 0, col: 0 } },
+      editValidationError: "Choose Yes.",
+    });
+    expect(controller.getState().keyboardTarget).toBe("editor");
+
+    session.editor.setEditValue("Maybe");
+    expect(controller.handleEditorKey({ key: "Tab" }, "cell")).toBe(true);
+    expect(session.getState().selection.activeCell).toEqual({ row: 0, col: 0 });
+    expect(controller.getState().keyboardTarget).toBe("editor");
+
+    controller.pointerDownOnCell({ row: 1, col: 1 });
+    expect(session.getState().selection.activeCell).toEqual({ row: 0, col: 0 });
+    expect(session.getState().editingCell).toEqual({ row: 0, col: 0 });
+    expect(controller.getState()).toEqual({
+      keyboardTarget: "editor",
+      pointerMode: "idle",
+    });
+  });
+
   it("inserts soft line breaks from editor surfaces without committing", () => {
     session.editor.startEditing("42");
 

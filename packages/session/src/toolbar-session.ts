@@ -26,7 +26,7 @@ import type {
   SpreadsheetTable,
 } from "@msheet/core/types";
 import type { MergeSelectionMode } from "@msheet/core/merges";
-import type { SpreadsheetSettings } from "@msheet/workbook";
+import type { CellWriteResult, SpreadsheetSettings } from "@msheet/workbook";
 import type {
   SpreadsheetClipboard,
   SpreadsheetPasteSpecialMode,
@@ -95,6 +95,18 @@ export type SpreadsheetToolbarHistoryClipboardCommand =
 export interface SpreadsheetToolbarHistoryClipboardCommandResult {
   handled: boolean;
   clipboardText?: string;
+  writeResult?: CellWriteResult;
+}
+
+function createPasteCommandResult(
+  writeResult: CellWriteResult,
+): SpreadsheetToolbarHistoryClipboardCommandResult {
+  return {
+    handled: writeResult.ok,
+    ...(!writeResult.ok || (writeResult.warnings?.length ?? 0) > 0
+      ? { writeResult }
+      : {}),
+  };
 }
 
 export interface SpreadsheetToolbarFilterViewModel {
@@ -472,9 +484,9 @@ export interface ToolbarSessionContext
   executeFilterCommand(command: SpreadsheetToolbarFilterCommand): boolean;
   executeTableCommand(command: SpreadsheetToolbarTableCommand): boolean;
   getActiveTable(): SpreadsheetTable | null;
-  paste(): void;
-  pasteSpecial(mode: SpreadsheetPasteSpecialMode): void;
-  pasteText(text: string): void;
+  paste(): CellWriteResult;
+  pasteSpecial(mode: SpreadsheetPasteSpecialMode): CellWriteResult;
+  pasteText(text: string): CellWriteResult;
   redo(): void;
   setSelectionFocus(coord: CellCoord): void;
   undo(): void;
@@ -1607,18 +1619,24 @@ export class ToolbarSessionFacet implements SpreadsheetToolbarSessionApi {
         if (state.editingCell || !state.clipboard || !state.clipboardMode) {
           return { handled: false };
         }
-        this.context.paste();
-        return { handled: true };
+        {
+          const writeResult = this.context.paste();
+          return createPasteCommandResult(writeResult);
+        }
       case "pasteText":
         if (state.editingCell) return { handled: false };
-        this.context.pasteText(command.text);
-        return { handled: true };
+        {
+          const writeResult = this.context.pasteText(command.text);
+          return createPasteCommandResult(writeResult);
+        }
       case "pasteSpecial":
         if (state.editingCell || !state.clipboard || !state.clipboardMode) {
           return { handled: false };
         }
-        this.context.pasteSpecial(command.mode);
-        return { handled: true };
+        {
+          const writeResult = this.context.pasteSpecial(command.mode);
+          return createPasteCommandResult(writeResult);
+        }
       case "redo":
         this.context.redo();
         return { handled: true };

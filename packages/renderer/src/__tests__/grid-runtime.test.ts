@@ -1738,7 +1738,7 @@ describe("grid runtime", () => {
       }),
     });
     const closeContextMenu = vi.fn();
-    const doubleClickCell = vi.fn();
+    const doubleClickCell = vi.fn(() => true);
     const focusEditor = vi.fn();
     const focusGrid = vi.fn();
     const openContextMenu = vi.fn();
@@ -1907,7 +1907,7 @@ describe("grid runtime", () => {
     >();
     const closeContextMenu = vi.fn();
     const focusGrid = vi.fn();
-    const pointerDownOnCell = vi.fn();
+    const pointerDownOnCell = vi.fn(() => true);
     const pointerMoveToCell = vi.fn();
     const pointerUp = vi.fn();
     const captureTarget = createTestPointerCaptureTarget();
@@ -2001,7 +2001,7 @@ describe("grid runtime", () => {
     });
     const canvasElement = createTestCanvasSurface();
     const focusGrid = vi.fn();
-    const pointerDownOnCell = vi.fn();
+    const pointerDownOnCell = vi.fn(() => true);
     const session = createTestRendererSession({
       editorSelectionEnd: 5,
       editorSelectionStart: 2,
@@ -3006,7 +3006,7 @@ function createTestRendererSession({
   copy = () => undefined,
   copySelectionAsTSV = () => "",
   cut = () => undefined,
-  doubleClickCell = () => undefined,
+  doubleClickCell = () => true,
   editorSelectionEnd = 0,
   editorSelectionStart = 0,
   editingCell = null,
@@ -3017,9 +3017,9 @@ function createTestRendererSession({
   getClipboardPayload = () => null,
   gridSize = { cols: 4, rows: 4 },
   isFormulaMode = () => false,
-  paste = () => undefined,
-  pasteClipboardPayload = () => undefined,
-  pasteText = () => undefined,
+  paste = () => ({ ok: true }),
+  pasteClipboardPayload = () => ({ ok: true }),
+  pasteText = () => ({ ok: true }),
   prepareBodyContextMenuSelection = () => true,
   prepareColumnHeaderContextMenuSelection = () => true,
   prepareRowHeaderContextMenuSelection = () => true,
@@ -3260,7 +3260,7 @@ function createTestRendererInteraction({
   focusEditor = () => undefined,
   focusGrid = () => undefined,
   handleGridKey = () => false,
-  pointerDownOnCell = () => undefined,
+  pointerDownOnCell = () => true,
   pointerMoveToCell = () => undefined,
   pointerUp = () => undefined,
 }: Partial<GridRendererInteractionSession> = {}): GridRendererInteractionSession {

@@ -1,5 +1,6 @@
 import { memo, useRef } from "react";
 import { CellEditor } from "./CellEditor";
+import { DataValidationDropdownOverlay } from "./DataValidationDropdownOverlay";
 import { FilterHeaderOverlay } from "./FilterHeaderOverlay";
 import { GridContextMenuLayer } from "./GridContextMenuLayer";
 import { GridResizeOverlay } from "./GridResizeOverlay";
@@ -61,6 +62,10 @@ export const GridInteractionLayer = memo(function GridInteractionLayer({
       <SheetObjectOverlay model={sheetOverlayModel.sheetObjects} />
       <GridResizeOverlay model={sheetOverlayModel.resizePreview} />
       <CellEditor model={sheetOverlayModel.cellEditor} />
+      <DataValidationDropdownOverlay
+        model={sheetOverlayModel.dataValidationDropdown}
+        overlayHostRef={overlayHostRef}
+      />
       <GridContextMenuLayer
         contextMenu={contextMenu}
         onClose={onCloseContextMenu}

@@ -29,6 +29,8 @@ import {
   useSpreadsheetCommandRegistry,
 } from "./use-spreadsheet-command-registry";
 import { PrintPreview } from "./PrintPreview";
+import { DataValidationDialog } from "./DataValidationDialog";
+import { DataValidationFeedback } from "./DataValidationFeedback";
 
 type FindDialogMode = "find" | "replace";
 
@@ -41,6 +43,7 @@ export function Spreadsheet() {
   const [conditionalFormatPanelOpen, setConditionalFormatPanelOpen] = useState(false);
   const [createPivotTableDialogOpen, setCreatePivotTableDialogOpen] = useState(false);
   const [createTableDialogOpen, setCreateTableDialogOpen] = useState(false);
+  const [dataValidationDialogOpen, setDataValidationDialogOpen] = useState(false);
   const [findDialogOpen, setFindDialogOpen] = useState(false);
   const [findDialogMode, setFindDialogMode] = useState<FindDialogMode>("find");
   const [goToDialogOpen, setGoToDialogOpen] = useState(false);
@@ -74,6 +77,7 @@ export function Spreadsheet() {
   }, [returnFocusToGrid]);
 
   const openCreateTable = useCallback(() => setCreateTableDialogOpen(true), []);
+  const openDataValidation = useCallback(() => setDataValidationDialogOpen(true), []);
   const openFind = useCallback(() => {
     setFindDialogMode("find");
     setFindDialogOpen(true);
@@ -95,6 +99,7 @@ export function Spreadsheet() {
     delimitedText,
     nativeWorkbook,
     onCreateTable: openCreateTable,
+    onOpenDataValidation: openDataValidation,
     onFind: openFind,
     onGoTo: openGoTo,
     onInsertChart: sheetObjectActions.insertChart,
@@ -124,6 +129,7 @@ export function Spreadsheet() {
         && !goToDialogOpen
         && !printPreviewOpen
         && !settingsOpen
+        && !dataValidationDialogOpen
       ) {
         event.preventDefault();
         command.run();
@@ -138,6 +144,7 @@ export function Spreadsheet() {
         || goToDialogOpen
         || printPreviewOpen
         || settingsOpen
+        || dataValidationDialogOpen
         || isEditableShortcutTarget(event.target)
       ) {
         return;
@@ -155,6 +162,7 @@ export function Spreadsheet() {
     commandFinderOpen,
     createPivotTableDialogOpen,
     createTableDialogOpen,
+    dataValidationDialogOpen,
     findDialogOpen,
     goToDialogOpen,
     printPreviewOpen,
@@ -231,6 +239,9 @@ export function Spreadsheet() {
       {createTableDialogOpen ? (
         <CreateTableDialog onClose={() => setCreateTableDialogOpen(false)} />
       ) : null}
+      {dataValidationDialogOpen ? (
+        <DataValidationDialog onClose={() => setDataValidationDialogOpen(false)} />
+      ) : null}
       {createPivotTableDialogOpen ? (
         <CreatePivotTableDialog
           onClose={() => setCreatePivotTableDialogOpen(false)}
@@ -253,6 +264,7 @@ export function Spreadsheet() {
       {printPreviewOpen ? (
         <PrintPreview onClose={() => setPrintPreviewOpen(false)} />
       ) : null}
+      <DataValidationFeedback />
       <ToastViewport />
     </div>
   );

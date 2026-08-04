@@ -1205,7 +1205,8 @@ export function createGridRuntime<
           doubleClickCell: (coord) => {
             if (!rendererSession) return;
 
-            rendererSession.editor.doubleClickCell(coord);
+            const started = rendererSession.editor.doubleClickCell(coord);
+            if (!started) return;
             syncRuntimeEditorFocus(focusEditor);
             refreshRendererModel?.({ notifySheetOverlay: false });
           },
@@ -1269,12 +1270,13 @@ export function createGridRuntime<
                   }
                 : null;
 
-            rendererInteraction?.pointerDownOnCell(coord, shift, additive);
+            const accepted = rendererInteraction?.pointerDownOnCell(coord, shift, additive) ?? false;
             refreshRendererModel?.({ notifySheetOverlay: false });
 
             return {
               editorSelectionRange,
               shouldRestoreEditorFocus,
+              shouldFocusGrid: accepted,
             };
           },
           pointerMoveToCell: (coord) => {

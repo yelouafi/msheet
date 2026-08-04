@@ -42,6 +42,17 @@ function getHandled(result: SpreadsheetToolbarCommandResult): boolean {
   return typeof result === "boolean" ? result : result.handled;
 }
 
+function getWriteResult(result: SpreadsheetToolbarCommandResult) {
+  return typeof result === "boolean" ? undefined : result.writeResult;
+}
+
+function publishPasteResult(result: SpreadsheetToolbarCommandResult): void {
+  const writeResult = getWriteResult(result);
+  if (writeResult && !writeResult.ok) {
+    publishUiFeedback({ code: "pasteFailed", detail: writeResult.error.message });
+  }
+}
+
 function shouldReturnFocus(command: SpreadsheetToolbarCommand): boolean {
   switch (command.kind) {
     case "rememberCustomColor":
@@ -66,6 +77,7 @@ export function useSpreadsheetToolbarCommandRegistry(): SpreadsheetToolbarComman
   ): SpreadsheetToolbarCommandResult => {
     const result = getSession().toolbar.dispatch(command);
     const handled = getHandled(result);
+    const writeResult = getWriteResult(result);
 
     if ((command.kind === "copy" || command.kind === "cut") && typeof result !== "boolean") {
       if (result.clipboardText !== undefined) {
@@ -74,13 +86,18 @@ export function useSpreadsheetToolbarCommandRegistry(): SpreadsheetToolbarComman
       }
     }
 
-    if (command.kind === "paste" && !handled) {
+    if (command.kind === "paste" && !handled && !writeResult) {
       readTextFromBrowserClipboard((text) => {
         const pasted = getSession().toolbar.dispatch({ kind: "pasteText", text });
+        publishPasteResult(pasted);
         if (getHandled(pasted)) publishUiFeedback({ code: "pasted" });
       });
       returnFocusToGrid();
       return result;
+    }
+
+    if (command.kind === "paste" || command.kind === "pasteSpecial" || command.kind === "pasteText") {
+      publishPasteResult(result);
     }
 
     if (

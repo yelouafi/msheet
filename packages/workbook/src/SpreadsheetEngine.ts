@@ -13,6 +13,9 @@ import type {
   ChartType,
   ConditionalFormatRule,
   ConditionalFormatPivotScope,
+  DataValidationMessage,
+  DataValidationRule,
+  DataValidationInvalidBehavior,
   NamedRange,
   PivotSlicerSheetObjectSpec,
   PivotTimelineLevel,
@@ -247,6 +250,15 @@ import {
   DEFAULT_WORKSHEET_PRINT_SETTINGS,
   normalizeWorksheetPrintSettings,
 } from "./print-settings";
+import {
+  getDataValidationRuleForCoord,
+  normalizeDataValidationRule,
+  normalizeDataValidationRules,
+  validateDataValidationInput,
+  subtractDataValidationRuleRanges,
+  type DataValidationCheckResult,
+  type DataValidationRuleInput,
+} from "./data-validation";
 
 export interface PersistenceAdapter {
   load(): PersistedState | null;
@@ -348,6 +360,15 @@ export interface ColumnWidthWrite {
   width: number | null;
 }
 
+export interface DataValidationListRuleInput {
+  ranges: readonly SelectionRange[];
+  values: readonly string[];
+  invalidBehavior?: DataValidationInvalidBehavior;
+  allowBlank?: boolean;
+  inputMessage?: DataValidationMessage;
+  errorMessage?: DataValidationMessage;
+}
+
 export type { NamedRangeInput } from "@msheet/core/named-ranges";
 export type { SpreadsheetTableInput } from "@msheet/core/tables";
 
@@ -396,11 +417,33 @@ export interface PivotProtectedCellError {
   range: CellRange;
 }
 
+export interface DataValidationError {
+  code: "dataValidation";
+  message: string;
+  sheetId: string;
+  coord: CellCoord;
+  ruleId: string;
+  behavior: DataValidationInvalidBehavior;
+}
+
+export interface DataValidationWarning {
+  code: "dataValidationWarning";
+  message: string;
+  sheetId: string;
+  coord: CellCoord;
+  ruleId: string;
+  behavior: "warn";
+}
+
 export type CellWriteResult =
-  | { ok: true }
+  | {
+      ok: true;
+      warning?: DataValidationWarning;
+      warnings?: DataValidationWarning[];
+    }
   | {
       ok: false;
-      error: PivotProtectedCellError;
+      error: PivotProtectedCellError | DataValidationError;
     };
 
 interface DocumentMutationOptions extends WriteCellsOptions {
@@ -706,6 +749,7 @@ export class SpreadsheetEngine {
   private formulaRecalcPlan: FormulaRecalcPlan = createEmptyFormulaRecalcPlan();
   private nextBorderWriteOrder = 1;
   private conditionalFormatCounter = 0;
+  private dataValidationCounter = 0;
   private sheetObjectCounter = 0;
   private runtimeRevision = 0;
   private readonly pivotComputationExecutor: PivotComputationExecutor;
@@ -776,6 +820,7 @@ export class SpreadsheetEngine {
     });
     this.syncNextBorderWriteOrder();
     this.syncConditionalFormatCounter();
+    this.syncDataValidationCounter();
     this.syncTableCounter();
     this.pivotOrchestrator.syncCounter();
     this.syncSheetObjectCounter();
@@ -955,6 +1000,91 @@ export class SpreadsheetEngine {
     return true;
   }
 
+  getDataValidationRules(sheetId: string): DataValidationRule[] {
+    const rules = this.state.sheets[sheetId]?.dataValidationRules;
+    return normalizeDataValidationRules(rules) ?? [];
+  }
+
+  getDataValidationRule(
+    sheetId: string,
+    coord: CellCoord,
+  ): DataValidationRule | null {
+    const rule = getDataValidationRuleForCoord(
+      this.state.sheets[sheetId]?.dataValidationRules,
+      coord,
+    );
+    return rule ? normalizeDataValidationRule(rule, rule.id) : null;
+  }
+
+  getDataValidationResult(
+    sheetId: string,
+    coord: CellCoord,
+    input: string,
+  ): DataValidationCheckResult {
+    const target = this.resolveSheetCoord(this.state.sheets[sheetId], coord);
+    return validateDataValidationInput(
+      getDataValidationRuleForCoord(
+        this.state.sheets[sheetId]?.dataValidationRules,
+        target,
+      ),
+      input,
+    );
+  }
+
+  addListDataValidationRule(
+    sheetId: string,
+    input: DataValidationListRuleInput,
+  ): string | null {
+    if (!this.state.sheets[sheetId]) return null;
+    const rule = normalizeDataValidationRule({
+      ranges: input.ranges,
+      condition: { kind: "list", values: input.values },
+      invalidBehavior: input.invalidBehavior,
+      allowBlank: input.allowBlank,
+      inputMessage: input.inputMessage,
+      errorMessage: input.errorMessage,
+    } satisfies DataValidationRuleInput, this.nextDataValidationId());
+    if (!rule) return null;
+
+    this.updateDocument((document) => {
+      const sheet = document.sheets[sheetId];
+      if (!sheet) return;
+      const existing = sheet.dataValidationRules ?? [];
+      sheet.dataValidationRules = [
+        ...existing.flatMap((candidate) => {
+          const remaining = subtractDataValidationRuleRanges(candidate, rule.ranges);
+          return remaining ? [remaining] : [];
+        }),
+        rule,
+      ];
+    }, { recalc: false, reapplyFilters: false });
+    return rule.id;
+  }
+
+  clearDataValidationRules(
+    sheetId: string,
+    ranges: readonly SelectionRange[],
+  ): boolean {
+    const sheet = this.state.sheets[sheetId];
+    if (!sheet?.dataValidationRules || ranges.length === 0) return false;
+    const next = sheet.dataValidationRules.flatMap((rule) => {
+      const remaining = subtractDataValidationRuleRanges(rule, ranges);
+      return remaining ? [remaining] : [];
+    });
+    const changed = next.length !== sheet.dataValidationRules.length
+      || next.some((rule, index) => (
+        JSON.stringify(rule) !== JSON.stringify(sheet.dataValidationRules?.[index])
+      ));
+    if (!changed) return false;
+
+    this.updateDocument((document) => {
+      const target = document.sheets[sheetId];
+      if (!target) return;
+      target.dataValidationRules = next.length > 0 ? next : undefined;
+    }, { recalc: false, reapplyFilters: false });
+    return true;
+  }
+
   /**
    * Sets the raw input string for a cell, parsing formulas and clearing empty values.
    */
@@ -967,7 +1097,17 @@ export class SpreadsheetEngine {
       col: target.col,
     }]);
     if (rejection) return rejection;
+    const validation = this.getDataValidationResult(sheetId, target, input);
+    if (!validation.valid && validation.behavior === "reject") {
+      return {
+        ok: false,
+        error: this.createDataValidationError(sheetId, target, validation),
+      };
+    }
 
+    const warning = !validation.valid && validation.behavior === "warn"
+      ? this.createDataValidationWarning(sheetId, target, validation)
+      : undefined;
     const dirtyFormulaRoots: string[] = [];
     this.updateDocument((document) => {
       const sheet = document.sheets[sheetId];
@@ -1022,7 +1162,7 @@ export class SpreadsheetEngine {
         this.rebuildFormulaPlan(document);
       }
     }, { dirtyFormulaRoots });
-    return { ok: true };
+    return warning ? { ok: true, warning } : { ok: true };
   }
 
   /**
@@ -1089,6 +1229,26 @@ export class SpreadsheetEngine {
     if (entries.length === 0) return { ok: true };
     const rejection = this.rejectProtectedPivotCellWrites(entries);
     if (rejection) return rejection;
+    const warnings: DataValidationWarning[] = [];
+    for (const write of entries) {
+      const input = write.kind === "input" || write.kind === "literal-value"
+        ? write.input
+        : write.kind === "value-input"
+          ? write.displayText
+          : null;
+      if (input === null) continue;
+      const target = this.resolveSheetCoord(this.state.sheets[write.sheetId], write);
+      const validation = this.getDataValidationResult(write.sheetId, target, input);
+      if (!validation.valid && validation.behavior === "reject") {
+        return {
+          ok: false,
+          error: this.createDataValidationError(write.sheetId, target, validation),
+        };
+      }
+      if (!validation.valid && validation.behavior === "warn") {
+        warnings.push(this.createDataValidationWarning(write.sheetId, target, validation));
+      }
+    }
 
     const dirtyFormulaRoots = new Set<string>();
     const dirtyPivotSourceCells = new Set<string>();
@@ -1225,7 +1385,7 @@ export class SpreadsheetEngine {
         this.rebuildFormulaPlan(document);
       }
     }, mutationOptions);
-    return { ok: true };
+    return warnings.length > 0 ? { ok: true, warnings } : { ok: true };
   }
 
   /**
@@ -4729,6 +4889,46 @@ export class SpreadsheetEngine {
     return this.pivotOrchestrator.hasGeneratedRegionIntersection(sheetId, bounds);
   }
 
+  private createDataValidationError(
+    sheetId: string,
+    coord: CellCoord,
+    result: DataValidationCheckResult,
+  ): DataValidationError {
+    const rule = result.rule;
+    const values = rule?.condition.kind === "list"
+      ? rule.condition.values.join(", ")
+      : "";
+    return {
+      code: "dataValidation",
+      message: result.message?.message
+        ?? `Choose one of: ${values}`,
+      sheetId,
+      coord: { ...coord },
+      ruleId: rule?.id ?? "",
+      behavior: result.behavior ?? "reject",
+    };
+  }
+
+  private createDataValidationWarning(
+    sheetId: string,
+    coord: CellCoord,
+    result: DataValidationCheckResult,
+  ): DataValidationWarning {
+    const rule = result.rule;
+    const values = rule?.condition.kind === "list"
+      ? rule.condition.values.join(", ")
+      : "";
+    return {
+      code: "dataValidationWarning",
+      message: result.message?.message
+        ?? `This value is not in the allowed list: ${values}`,
+      sheetId,
+      coord: { ...coord },
+      ruleId: rule?.id ?? "",
+      behavior: "warn",
+    };
+  }
+
   private rejectProtectedPivotCellWrites(
     targets: Iterable<Pick<CellWriteBase, "sheetId" | "row" | "col">>,
   ): CellWriteResult | null {
@@ -6932,6 +7132,9 @@ export class SpreadsheetEngine {
         this.normalizeSheetConditionalFormats(sheet as Worksheet, {
           functionRegistry: this.formulaFunctionRegistry,
         });
+        sheet.dataValidationRules = normalizeDataValidationRules(
+          sheet.dataValidationRules,
+        );
         for (const cell of Object.values(sheet.cells)) {
           const persistedCell = cell as CellData;
           if (persistedCell.source && persistedCell.source.kind !== "formula") {
@@ -8184,6 +8387,23 @@ export class SpreadsheetEngine {
       }
     }
     this.conditionalFormatCounter = Math.max(this.conditionalFormatCounter, maxId);
+  }
+
+  private nextDataValidationId(): string {
+    this.dataValidationCounter += 1;
+    return `dv-${this.dataValidationCounter}`;
+  }
+
+  private syncDataValidationCounter(): void {
+    let maxId = 0;
+    for (const sheet of Object.values(this.state.sheets)) {
+      for (const rule of sheet.dataValidationRules ?? []) {
+        const match = rule.id.match(/^dv-(\d+)$/);
+        if (!match) continue;
+        maxId = Math.max(maxId, Number.parseInt(match[1]!, 10));
+      }
+    }
+    this.dataValidationCounter = Math.max(this.dataValidationCounter, maxId);
   }
 
   private syncTableCounter(): void {

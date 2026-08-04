@@ -36,6 +36,7 @@ import type {
 import type { TableResizePreview } from "./table-resize-overlay";
 import type { GridTableTotalRowOverlayCommandModelFactory } from "./table-total-row-overlay-view-model";
 import type { GridSheetObjectOverlaySource } from "./sheet-object-overlay-view-model";
+import type { GridDataValidationDropdownOverlaySource } from "./data-validation-dropdown-overlay-view-model";
 import type {
   FreezePaneMetrics,
   GridRenderTransaction,
@@ -98,6 +99,7 @@ export interface GridRendererInputSheetOverlays<
   TFilterMenu = unknown,
 > {
   cellEditor?: GridCellEditorOverlaySource | null;
+  dataValidationDropdown?: GridDataValidationDropdownOverlaySource | null;
   filterHeader: GridRendererInputFilterHeaderOverlay<
     TFilterTarget,
     TSort,
@@ -238,6 +240,7 @@ export function createGridRendererInput<
     renderTransaction: gridWindow.renderTransaction,
     sheetOverlays: sheetOverlays ?? {
       cellEditor: null,
+      dataValidationDropdown: null,
       filterHeader: {
         activeMenuSource: null,
         headers: [],

@@ -845,6 +845,28 @@ export interface WorksheetPrintSettings {
   headerFooter?: WorksheetHeaderFooter;
 }
 
+export type DataValidationInvalidBehavior = "allow" | "warn" | "reject";
+
+export interface DataValidationMessage {
+  title?: string;
+  message?: string;
+}
+
+export type DataValidationCondition = {
+  kind: "list";
+  values: string[];
+};
+
+export interface DataValidationRule {
+  id: string;
+  ranges: SelectionRange[];
+  condition: DataValidationCondition;
+  invalidBehavior: DataValidationInvalidBehavior;
+  allowBlank: boolean;
+  inputMessage?: DataValidationMessage;
+  errorMessage?: DataValidationMessage;
+}
+
 export interface Worksheet {
   id: string;
   name: string;
@@ -864,6 +886,7 @@ export interface Worksheet {
   frozenColumns?: number;
   filters?: WorksheetFilter;
   conditionalFormats?: ConditionalFormatRule[];
+  dataValidationRules?: DataValidationRule[];
   printSettings?: WorksheetPrintSettings;
 }
 

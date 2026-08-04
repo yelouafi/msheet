@@ -9,7 +9,11 @@ import {
   getSpreadsheetTableVisibleBounds,
   normalizeSpreadsheetTableNameKey,
 } from "@msheet/core/tables";
-import type { SpreadsheetDocumentState, SpreadsheetEngine } from "@msheet/workbook";
+import type {
+  DataValidationWarning,
+  SpreadsheetDocumentState,
+  SpreadsheetEngine,
+} from "@msheet/workbook";
 import { resolveFormulaDialect } from "@msheet/formula/dialect";
 import type { StructuredReferenceNode } from "@msheet/formula/ast";
 import type {
@@ -37,6 +41,7 @@ import {
 import { cellValueToClipboardText } from "./clipboard";
 import { findCurrentStructuredReferenceTable } from "./table-session";
 import { buildPivotTableFormulaReferenceLabel } from "./pivot-table-formula-reference";
+import type { SpreadsheetDataValidationFeedbackReadModel } from "./data-validation-session";
 
 function cellsForBounds(bounds: RectBounds): CellCoord[] {
   const cells: CellCoord[] = [];
@@ -248,6 +253,8 @@ export interface FormulaRefTextSegment {
 export interface EditorSessionState {
   activeSheetId: string;
   editCursorPos: number;
+  editValidationError: string | null;
+  dataValidationFeedback: SpreadsheetDataValidationFeedbackReadModel | null;
   editingSheetId: string | null;
   editValue: string;
   editingCell: CellCoord | null;
@@ -275,16 +282,20 @@ export interface EditorSessionContext {
   setState(partial: EditorSessionStatePatch): void;
   tabWithinActiveTable(backwards: boolean): boolean;
   withDocumentHistory(action: () => void): void;
+  withDocumentHistoryResult<T>(
+    action: () => T,
+    shouldRecord?: (result: T) => boolean,
+  ): T;
 }
 
 export interface SpreadsheetEditorSessionApi {
   applyFormulaAutocomplete(index?: number): boolean;
   applyFormulaSignatureOption(value: string): boolean;
   cancelEdit(): void;
-  commitEdit(): void;
-  commitEditAndMove(dRow: number, dCol: number): void;
+  commitEdit(): boolean;
+  commitEditAndMove(dRow: number, dCol: number): boolean;
   dismissFormulaAutocomplete(): void;
-  doubleClickCell(coord: CellCoord): void;
+  doubleClickCell(coord: CellCoord): boolean;
   dispatch(command: unknown): SpreadsheetEditorCommandResult;
   execute(command: SpreadsheetEditorCommand): SpreadsheetEditorCommandResult;
   finishFormulaRef(): void;
@@ -342,6 +353,7 @@ export class EditorSessionFacet implements SpreadsheetEditorSessionApi {
     );
     this.context.setState({
       editValue: applied.value,
+      editValidationError: null,
       editorSelectionStart: applied.cursor,
       editorSelectionEnd: applied.cursor,
       editCursorPos: applied.cursor,
@@ -373,6 +385,7 @@ export class EditorSessionFacet implements SpreadsheetEditorSessionApi {
     );
     this.context.setState({
       editValue: applied.value,
+      editValidationError: null,
       editorSelectionStart: applied.cursor,
       editorSelectionEnd: applied.cursor,
       editCursorPos: applied.cursor,
@@ -388,50 +401,64 @@ export class EditorSessionFacet implements SpreadsheetEditorSessionApi {
     this.context.setState(this.resetEditingState(targetSheetId));
   }
 
-  commitEdit(): void {
+  commitEdit(): boolean {
     const { editingCell, editValue, editingSheetId, activeSheetId } = this.context.getState();
-    if (!editingCell) return;
+    if (!editingCell) return false;
 
     if (this.context.getState().formulaRefAnchor) {
       this.finishFormulaRef();
     }
 
     const targetSheetId = editingSheetId ?? activeSheetId;
-    this.context.withDocumentHistory(() => {
-      this.context.engine.setCellInput(
+    const result = this.context.withDocumentHistoryResult(
+      () => this.context.engine.setCellInput(
         targetSheetId,
         editingCell.row,
         editingCell.col,
         editValue,
-      );
-    });
+      ),
+      (next) => next.ok,
+    );
+    if (!result.ok) {
+      this.context.setState({
+        dataValidationFeedback: null,
+        editValidationError: result.error.message,
+      });
+      return false;
+    }
 
     this.context.setSelectionFocus(editingCell, targetSheetId);
+    const warning = result.warning;
     this.context.setState({
       ...this.resetEditingState(targetSheetId),
       selection: this.context.buildSelectionState(editingCell, editingCell, targetSheetId),
+      ...(warning ? { dataValidationFeedback: this.createValidationFeedback(warning) } : {}),
     });
+    return true;
   }
 
-  commitEditAndMove(dRow: number, dCol: number): void {
-    if (!this.context.getState().editingCell) return;
-    this.commitEdit();
+  commitEditAndMove(dRow: number, dCol: number): boolean {
+    if (!this.context.getState().editingCell) return false;
+    if (!this.commitEdit()) return false;
     if (dRow === 0 && dCol !== 0 && this.context.tabWithinActiveTable(dCol < 0)) {
-      return;
+      return true;
     }
     this.context.moveActiveCellBy(dRow, dCol);
+    return true;
   }
 
   dismissFormulaAutocomplete(): void {
     this.context.setState(this.resetFormulaAutocompleteState());
   }
 
-  doubleClickCell(coord: CellCoord): void {
+  doubleClickCell(coord: CellCoord): boolean {
+    if (this.context.getState().editingCell && !this.commitEdit()) return false;
     const nextActiveCell = this.context.setSelectionFocus(coord);
     this.context.setState({
       selection: this.context.buildSelectionState(nextActiveCell, nextActiveCell),
     });
     this.startEditing();
+    return true;
   }
 
   execute(command: SpreadsheetEditorCommand): SpreadsheetEditorCommandResult {
@@ -458,7 +485,7 @@ export class EditorSessionFacet implements SpreadsheetEditorSessionApi {
         this.context.dismissClipboardOverlay();
         return { handled: true };
       case "doubleClickCell":
-        this.doubleClickCell(command.coord);
+        if (!this.doubleClickCell(command.coord)) return { handled: false };
         this.context.dismissClipboardOverlay();
         return { handled: true };
       case "handleFormulaAssistKey": {
@@ -802,6 +829,7 @@ export class EditorSessionFacet implements SpreadsheetEditorSessionApi {
 
     this.context.setState({
       editValue: edit.value,
+      editValidationError: null,
       editCursorPos: edit.cursor,
       ...this.toRuntimeFormulaRefState(edit.referenceState),
       editorSelectionStart: edit.cursor,
@@ -834,6 +862,7 @@ export class EditorSessionFacet implements SpreadsheetEditorSessionApi {
 
     this.context.setState({
       editValue: nextValue,
+      editValidationError: null,
       editorSelectionStart: nextPos,
       editorSelectionEnd: nextPos,
       editCursorPos: nextPos,
@@ -889,6 +918,7 @@ export class EditorSessionFacet implements SpreadsheetEditorSessionApi {
 
     this.context.setState({
       editValue: edit.value,
+      editValidationError: null,
       editCursorPos: edit.cursor,
       ...this.toRuntimeFormulaRefState(edit.referenceState),
       editorSelectionStart: edit.cursor,
@@ -926,6 +956,7 @@ export class EditorSessionFacet implements SpreadsheetEditorSessionApi {
     const nextStart = Math.min(latestState.editorSelectionStart, nextEnd);
     this.context.setState({
       editValue: value,
+      editValidationError: null,
       editorSelectionStart: nextStart,
       editorSelectionEnd: nextEnd,
       editCursorPos: nextEnd,
@@ -974,6 +1005,8 @@ export class EditorSessionFacet implements SpreadsheetEditorSessionApi {
       editingCell: activeCell,
       editingSheetId: state.activeSheetId,
       editValue: value,
+      editValidationError: null,
+      dataValidationFeedback: null,
       editCursorPos: value.length,
       ...this.resetFormulaRefState(),
       ...this.resetFormulaAssistState(),
@@ -1003,6 +1036,7 @@ export class EditorSessionFacet implements SpreadsheetEditorSessionApi {
 
     this.context.setState({
       editValue: edit.value,
+      editValidationError: null,
       editCursorPos: edit.cursor,
       ...this.toRuntimeFormulaRefState(edit.referenceState),
       editorSelectionStart: edit.cursor,
@@ -1118,6 +1152,8 @@ export class EditorSessionFacet implements SpreadsheetEditorSessionApi {
     | "editingCell"
     | "editingSheetId"
     | "editValue"
+    | "editValidationError"
+    | "dataValidationFeedback"
     | "editCursorPos"
     | "formulaRefAnchor"
     | "formulaRefCurrent"
@@ -1134,11 +1170,22 @@ export class EditorSessionFacet implements SpreadsheetEditorSessionApi {
       editingCell: null,
       editingSheetId: null,
       editValue: "",
+      editValidationError: null,
+      dataValidationFeedback: null,
       editCursorPos: 0,
       ...this.resetFormulaRefState(),
       ...this.resetFormulaAssistState(),
       editorSelectionStart: 0,
       editorSelectionEnd: 0,
+    };
+  }
+
+  private createValidationFeedback(warning: DataValidationWarning) {
+    return {
+      kind: "warning" as const,
+      message: warning.message,
+      sheetId: warning.sheetId,
+      coord: { ...warning.coord },
     };
   }
 

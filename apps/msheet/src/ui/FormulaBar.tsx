@@ -158,8 +158,7 @@ export function FormulaBar() {
             title={t("formulaBar.accept")}
             onMouseDown={(event) => event.preventDefault()}
             onClick={() => {
-              actions.commitEdit();
-              returnFocusToGrid();
+              if (actions.commitEdit()) returnFocusToGrid();
             }}
           >
             ✓

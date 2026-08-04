@@ -72,6 +72,9 @@ export type {
   CellWrite,
   CellWriteResult,
   ColumnWidthWrite,
+  DataValidationError,
+  DataValidationListRuleInput,
+  DataValidationWarning,
   PivotProtectedCellError,
   WriteCellsOptions,
 } from "./SpreadsheetEngine";
@@ -106,6 +109,22 @@ export type {
 } from "./regions";
 export type { SpreadsheetDocumentState } from "./document-state";
 export type { DocumentSnapshot } from "./document-snapshot";
+export {
+  cloneDataValidationRule,
+  cloneDataValidationRules,
+  dataValidationRulesIntersectRanges,
+  subtractDataValidationRuleRanges,
+  getDataValidationRuleForCoord,
+  isCoordInDataValidationRule,
+  normalizeDataValidationRule,
+  normalizeDataValidationRules,
+  transformDataValidationRanges,
+  validateDataValidationInput,
+} from "./data-validation";
+export type {
+  DataValidationCheckResult,
+  DataValidationRuleInput,
+} from "./data-validation";
 export type {
   PivotGeneratedCellMatch,
   PivotTableDefinitionBatchResult,

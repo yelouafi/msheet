@@ -182,14 +182,12 @@ export class GridContextMenuSessionFacet implements SpreadsheetGridContextMenuSe
       case "paste": {
         const state = this.context.getState();
         if (!state.clipboard || !state.clipboardMode) return false;
-        this.context.clipboard.paste();
-        return true;
+        return this.context.clipboard.paste().ok;
       }
       case "pasteSpecial": {
         const state = this.context.getState();
         if (!state.clipboard || !state.clipboardMode) return false;
-        this.context.clipboard.pasteSpecial(command.mode);
-        return true;
+        return this.context.clipboard.pasteSpecial(command.mode).ok;
       }
     }
   }

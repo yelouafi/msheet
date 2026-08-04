@@ -9,6 +9,7 @@ export type UiFeedbackCode =
   | "nativeOpenFailed"
   | "nativeSaved"
   | "pasted"
+  | "pasteFailed"
   | "saveFailed"
   | "sheetAdded"
   | "sheetDeleted"

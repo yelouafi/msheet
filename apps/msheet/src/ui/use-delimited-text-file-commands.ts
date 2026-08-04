@@ -71,7 +71,10 @@ export function useDelimitedTextFileCommands(): DelimitedTextFileCommands {
     const kind = getDelimitedTextKind(file);
     const text = await file.text();
     const rows = parseDelimitedText(text, { delimiter: getDelimiterForKind(kind) });
-    actions.importRows(getImportedSheetName(file.name), rows);
+    const result = actions.importRows(getImportedSheetName(file.name), rows);
+    if (result.writeResult && !result.writeResult.ok) {
+      throw new Error(result.writeResult.error.message);
+    }
   }, [actions]);
 
   const handleFileInputChange = useCallback((event: ChangeEvent<HTMLInputElement>) => {

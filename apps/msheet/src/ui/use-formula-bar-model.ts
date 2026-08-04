@@ -59,7 +59,7 @@ export interface FormulaBarActions {
   applyFormulaAutocomplete: (index?: number) => boolean;
   applyFormulaSignatureOption: (value: string) => boolean;
   cancelEdit: () => void;
-  commitEdit: () => void;
+  commitEdit: () => boolean;
   commitNameBoxValue: (value: string) => SpreadsheetNameBoxCommitResult;
   keyboard: EditorKeyboardActions;
   setEditorSelection: (

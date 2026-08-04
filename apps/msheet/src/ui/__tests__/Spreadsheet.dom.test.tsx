@@ -1361,6 +1361,38 @@ describe("Spreadsheet DOM interactions", () => {
     ).toBe("insert-rows-above");
   });
 
+  it("opens and applies a literal-list data validation rule from the Data menu", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+
+    act(() => {
+      setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
+    });
+
+    await user.click(within(container).getByRole("menuitem", { name: "Data" }));
+    const dataMenu = within(container).getByRole("menu", { name: "Data" });
+    const validationCommand = within(dataMenu).getByRole("menuitem", {
+      name: "Data validation",
+    });
+    expect(validationCommand.getAttribute("data-command-id")).toBe("data-validation");
+    await user.click(validationCommand);
+
+    const dialog = within(container).getByRole("dialog", { name: "Data validation" });
+    await user.type(within(dialog).getByTestId("data-validation-values-input"), "North\nSouth");
+    await user.type(within(dialog).getByTestId("data-validation-error-message"), "Pick a region");
+    await user.click(within(dialog).getByRole("button", { name: "Apply" }));
+
+    const { engine, session } = getSpreadsheetRuntime();
+    expect(engine.getDataValidationRules(session.getState().activeSheetId)).toMatchObject([
+      {
+        condition: { kind: "list", values: ["North", "South"] },
+        errorMessage: { message: "Pick a region" },
+        invalidBehavior: "reject",
+      },
+    ]);
+    expect(within(container).queryByRole("dialog", { name: "Data validation" })).toBeNull();
+  });
+
   it("shares command identities and execution between menus and the command finder", async () => {
     const user = userEvent.setup();
     const { container } = render(<Spreadsheet />);

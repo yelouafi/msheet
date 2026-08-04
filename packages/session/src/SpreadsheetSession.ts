@@ -107,6 +107,11 @@ import {
   XlsxWorkbookSessionFacet,
   type SpreadsheetXlsxWorkbookSessionApi,
 } from "./xlsx-workbook-session";
+import {
+  DataValidationSessionFacet,
+  type SpreadsheetDataValidationSessionApi,
+  type SpreadsheetDataValidationFeedbackReadModel,
+} from "./data-validation-session";
 
 export interface SessionState {
   activeSheetId: string;
@@ -114,6 +119,8 @@ export interface SessionState {
   editingCell: CellCoord | null;
   editingSheetId: string | null;
   editValue: string;
+  editValidationError: string | null;
+  dataValidationFeedback: SpreadsheetDataValidationFeedbackReadModel | null;
   editCursorPos: number;
   formulaRefAnchor: CellCoord | null;
   formulaRefCurrent: CellCoord | null;
@@ -143,6 +150,7 @@ export type SessionListener = () => void;
 interface SessionFacets {
   conditionalFormats: SpreadsheetConditionalFormatSessionApi;
   clipboard: SpreadsheetClipboardSessionApi;
+  dataValidation: SpreadsheetDataValidationSessionApi;
   delimitedText: SpreadsheetDelimitedTextSessionApi;
   editor: SpreadsheetEditorSessionApi;
   filters: SpreadsheetFilterSessionApi;
@@ -173,6 +181,7 @@ export class SpreadsheetSession {
   private listeners = new Set<SessionListener>();
   readonly conditionalFormats: SpreadsheetConditionalFormatSessionApi;
   readonly clipboard: SpreadsheetClipboardSessionApi;
+  readonly dataValidation: SpreadsheetDataValidationSessionApi;
   readonly delimitedText: SpreadsheetDelimitedTextSessionApi;
   readonly editor: SpreadsheetEditorSessionApi;
   readonly filters: SpreadsheetFilterSessionApi;
@@ -205,6 +214,8 @@ export class SpreadsheetSession {
       editingCell: null,
       editingSheetId: null,
       editValue: "",
+      editValidationError: null,
+      dataValidationFeedback: null,
       editCursorPos: 0,
       formulaRefAnchor: null,
       formulaRefCurrent: null,
@@ -231,6 +242,7 @@ export class SpreadsheetSession {
     const facets = this.createSessionFacets();
     this.conditionalFormats = facets.conditionalFormats;
     this.clipboard = facets.clipboard;
+    this.dataValidation = facets.dataValidation;
     this.delimitedText = facets.delimitedText;
     this.editor = facets.editor;
     this.filters = facets.filters;
@@ -270,6 +282,22 @@ export class SpreadsheetSession {
       dismissClipboardOverlay: () => this.dismissClipboardOverlay(),
       withDocumentHistory: (action) => this.withDocumentHistory(action),
     });
+    const dataValidation = new DataValidationSessionFacet({
+      engine: this.engine,
+      getState: () => this.state,
+      withDocumentHistoryResult: (action, shouldRecord) =>
+        this.withDocumentHistoryResult(action, shouldRecord),
+      setDataValidationFeedback: (warning) => this.set({
+        dataValidationFeedback: warning
+          ? {
+              kind: "warning",
+              message: warning.message,
+              sheetId: warning.sheetId,
+              coord: { ...warning.coord },
+            }
+          : null,
+      }),
+    });
     let selection: SelectionSessionFacet;
     let tables: TableSessionFacet;
     const clipboard = new ClipboardSessionFacet({
@@ -279,6 +307,18 @@ export class SpreadsheetSession {
       setSelectionFocus: (coord) => selection.internal.setFocus(coord),
       setState: (partial) => this.set(partial),
       withDocumentHistory: (action) => this.withDocumentHistory(action),
+      withDocumentHistoryResult: (action, shouldRecord) =>
+        this.withDocumentHistoryResult(action, shouldRecord),
+      setDataValidationFeedback: (warning) => this.set({
+        dataValidationFeedback: warning
+          ? {
+              kind: "warning",
+              message: warning.message,
+              sheetId: warning.sheetId,
+              coord: { ...warning.coord },
+            }
+          : null,
+      }),
     });
     editor = new EditorSessionFacet({
       buildSelectionState: (anchor, extent, sheetId) =>
@@ -291,6 +331,8 @@ export class SpreadsheetSession {
       setState: (partial) => this.set(partial),
       tabWithinActiveTable: (backwards) => tables.internal.tabWithinActiveTable(backwards),
       withDocumentHistory: (action) => this.withDocumentHistory(action),
+      withDocumentHistoryResult: (action, shouldRecord) =>
+        this.withDocumentHistoryResult(action, shouldRecord),
     });
     const filters = new FilterSessionFacet({
       engine: this.engine,
@@ -503,6 +545,7 @@ export class SpreadsheetSession {
     return {
       conditionalFormats,
       clipboard,
+      dataValidation,
       delimitedText,
       editor,
       filters,
@@ -634,6 +677,7 @@ export class SpreadsheetSession {
         editingCell: null,
         editingSheetId: null,
         editValue: "",
+        editValidationError: null,
         editCursorPos: 0,
         formulaRefAnchor: null,
         formulaRefCurrent: null,
@@ -763,6 +807,8 @@ export class SpreadsheetSession {
       editingCell: null,
       editingSheetId: null,
       editValue: "",
+      editValidationError: null,
+      dataValidationFeedback: null,
       editCursorPos: 0,
       ...this.resetFormulaRefState(),
       editorSelectionStart: 0,
@@ -803,6 +849,8 @@ function shallowEqualSessionState(a: SessionState, b: SessionState): boolean {
     a.editingCell === b.editingCell &&
     a.editingSheetId === b.editingSheetId &&
     a.editValue === b.editValue &&
+    a.editValidationError === b.editValidationError &&
+    a.dataValidationFeedback === b.dataValidationFeedback &&
     a.editCursorPos === b.editCursorPos &&
     a.formulaRefAnchor === b.formulaRefAnchor &&
     a.formulaRefCurrent === b.formulaRefCurrent &&

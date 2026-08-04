@@ -35,6 +35,7 @@ export function CellEditor({ model }: CellEditorProps) {
   } = useCellEditorModel();
   const {
     displayLanguage,
+    editValidationError,
     editorSelectionEnd,
     editorSelectionStart,
     editValue,
@@ -203,6 +204,20 @@ export function CellEditor({ model }: CellEditorProps) {
         }}
         onKeyDown={cellEditorEvents.onKeyDown}
       />
+      {editValidationError ? (
+        <div
+          className="pointer-events-none absolute z-20 max-w-[280px] rounded border border-red-200 bg-red-50 px-2 py-1 text-[11px] leading-4 text-red-800 shadow-sm"
+          data-testid="cell-editor-validation-error"
+          role="alert"
+          style={{
+            left: `${rect.left}px`,
+            position: "absolute",
+            top: `${rect.top + editorHeight + 2}px`,
+          }}
+        >
+          {editValidationError}
+        </div>
+      ) : null}
       <FormulaAutocompleteMenu
         anchorRef={inputRef}
         result={formulaAssist?.autocomplete.result ?? null}

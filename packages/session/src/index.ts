@@ -4,6 +4,15 @@ export {
   type SessionState,
 } from "./SpreadsheetSession";
 export type {
+  SpreadsheetDataValidationCommand,
+  SpreadsheetDataValidationCommandResult,
+  SpreadsheetDataValidationDropdownReadModel,
+  SpreadsheetDataValidationFeedbackReadModel,
+  SpreadsheetDataValidationOptionReadModel,
+  SpreadsheetDataValidationSelectionReadModel,
+  SpreadsheetDataValidationSessionApi,
+} from "./data-validation-session";
+export type {
   SpreadsheetPrintCellReadModel,
   SpreadsheetPrintAreaReadModel,
   SpreadsheetPrintPageBreakAxis,
@@ -50,6 +59,7 @@ export type {
   ParsedNativeWorkbook,
   ParsedXlsxWorkbook,
   PersistedState,
+  CellWriteResult,
   XlsxCompatibilityWarning,
   XlsxCompatibilityWarningCode,
   XlsxWorkbookFormatErrorCode,
@@ -111,6 +121,7 @@ export type {
 export type {
   SpreadsheetFindDialogCommand,
   SpreadsheetFindDialogCommandResult,
+  SpreadsheetFindMutationErrorCode,
   SpreadsheetFindSessionApi,
   SpreadsheetFindSessionOptions,
   SpreadsheetReplaceAllResult,

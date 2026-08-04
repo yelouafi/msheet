@@ -227,6 +227,7 @@ export function createGridRendererRuntimeModel<
     interactionFrameModel: frameModels.interactionFrameModel,
     sheetOverlayModel: createGridSheetOverlayViewModel({
       cellEditor: input.sheetOverlays.cellEditor ?? null,
+      dataValidationDropdown: input.sheetOverlays.dataValidationDropdown ?? null,
       filterHeader: input.sheetOverlays.filterHeader,
       layout: input.layout,
       pivotTable: input.sheetOverlays.pivotTable,

@@ -1767,6 +1767,112 @@ test("dispatches the shared command registry from application menus and finder",
   }
 }, 20_000);
 
+test("applies and uses a literal-list data validation rule in a real browser", async () => {
+  await ensureWebviewTmpDir();
+
+  await using view = new Bun.WebView({
+    width: 1440,
+    height: 900,
+    dataStore: "ephemeral",
+  });
+
+  try {
+    await navigateEnglishSpreadsheet(view);
+    await waitForGridLayoutReady(view);
+    await setSelection(view, 0, 0, 0, 0);
+
+    await view.click('[role="menuitem"][aria-controls="app-menu-data"]');
+    await waitForExpression(
+      view,
+      `String(document.querySelector('[data-menu-category="data"] [data-command-id="data-validation"]') instanceof HTMLButtonElement)`,
+      "true",
+    );
+    await view.click('[data-menu-category="data"] [data-command-id="data-validation"]');
+    await waitForExpression(
+      view,
+      `document.querySelector('[role="dialog"]')?.getAttribute('aria-label') ?? ''`,
+      "Data validation",
+    );
+
+    await view.evaluate(`(() => {
+      const textarea = document.querySelector('[data-testid="data-validation-values-input"]');
+      if (!(textarea instanceof HTMLTextAreaElement)) {
+        throw new Error('Missing validation values input');
+      }
+      const descriptor = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value');
+      descriptor?.set?.call(textarea, 'North\\nSouth');
+      textarea.dispatchEvent(new Event('input', { bubbles: true }));
+    })()`);
+    await setSelectValueByTestId(view, "data-validation-invalid-behavior", "warn");
+    await setTextInputByTestId(view, "data-validation-input-message", "Choose North or South");
+    await setTextInputByTestId(view, "data-validation-error-message", "Pick a region");
+    await clickButtonByText(view, "Apply");
+
+    await waitForExpression(
+      view,
+      `String(!document.querySelector('[role="dialog"][aria-label="Data validation"]'))`,
+      "true",
+    );
+    await waitForExpression(
+      view,
+      `(async () => {
+        const runtime = await import('/src/store/spreadsheet-runtime.ts');
+        const { engine, session } = runtime.getSpreadsheetRuntime();
+        const rule = engine.getDataValidationRule(session.getState().activeSheetId, { row: 0, col: 0 });
+        return JSON.stringify({
+          error: rule?.errorMessage?.message ?? '',
+          values: rule?.condition.kind === 'list' ? rule.condition.values : [],
+        });
+      })()`,
+      JSON.stringify({ error: "Pick a region", values: ["North", "South"] }),
+    );
+
+    await waitForExpression(
+      view,
+      `String(document.querySelector('[data-testid="data-validation-dropdown-button"]') instanceof HTMLButtonElement)`,
+      "true",
+    );
+    await waitForExpression(
+      view,
+      `String(document.querySelector('[data-testid="data-validation-input-help"]')?.textContent?.trim() ?? '')`,
+      "Choose North or South",
+    );
+
+    await view.evaluate(`(async () => {
+      const { session } = await import('/src/store/spreadsheet-runtime.ts');
+      session.editor.startEditing('West');
+      return String(session.editor.commitEdit());
+    })()`);
+    await waitForExpression(
+      view,
+      `String(document.querySelector('[data-testid="data-validation-feedback-message"]')?.textContent?.trim() ?? '')`,
+      "Pick a region",
+    );
+
+    await view.click('[data-testid="data-validation-dropdown-button"]');
+    await waitForExpression(
+      view,
+      `String(document.querySelectorAll('[data-testid^="data-validation-option-"]').length)`,
+      "2",
+    );
+    await view.click('[data-testid="data-validation-option-1"]');
+    await waitForExpression(
+      view,
+      `(async () => {
+        const runtime = await import('/src/store/spreadsheet-runtime.ts');
+        const { engine, session } = runtime.getSpreadsheetRuntime();
+        return engine.getCellData(session.getState().activeSheetId, 0, 0)?.input ?? '';
+      })()`,
+      "South",
+    );
+  } catch (error) {
+    const screenshotPath = await captureFailure(view, "webview-data-validation-failure");
+    throw new Error(
+      `Data validation WebView test failed. Screenshot: ${screenshotPath}\n${error instanceof Error ? error.message : String(error)}`,
+    );
+  }
+}, 20_000);
+
 test("keeps a configurable status summary visible on a narrow viewport", async () => {
   await ensureWebviewTmpDir();
 

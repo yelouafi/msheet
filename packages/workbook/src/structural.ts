@@ -54,6 +54,7 @@ import {
   cloneWorksheetPrintSettings,
   normalizeWorksheetPrintSettings,
 } from "./print-settings";
+import { transformDataValidationRanges } from "./data-validation";
 
 export type StructuralEditAxis = "row" | "column";
 export type StructuralEditKind = "insert" | "delete";
@@ -997,6 +998,10 @@ function cloneSheet(sheet: Worksheet): Worksheet {
     filteredRows: { ...(sheet.filteredRows ?? {}) },
     filters: cloneWorksheetFilter(sheet.filters),
     conditionalFormats: cloneConditionalFormatRules(sheet.conditionalFormats),
+    dataValidationRules: transformDataValidationRanges(
+      sheet.dataValidationRules,
+      (bounds) => bounds,
+    ),
     printSettings: cloneWorksheetPrintSettings(sheet.printSettings),
   };
 }
@@ -1151,6 +1156,12 @@ export function applyStructuralEditToSheet(
       sheet.conditionalFormats,
       edit,
       functionRegistry,
+    ),
+    dataValidationRules: transformDataValidationRanges(
+      sheet.dataValidationRules,
+      (bounds) => edit.targetSheetId === sheet.id
+        ? transformBounds(bounds, edit)
+        : bounds,
     ),
     printSettings: transformWorksheetPrintSettings(sheet.printSettings, edit),
   };

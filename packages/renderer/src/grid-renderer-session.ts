@@ -26,6 +26,7 @@ import type {
   SessionState,
   SpreadsheetClipboardPayload,
   SpreadsheetClipboardSessionApi,
+  SpreadsheetDataValidationSessionApi,
   SpreadsheetEditorSessionApi,
   SpreadsheetFilterHeaderMenuSource,
   SpreadsheetFilterSessionApi,
@@ -65,6 +66,7 @@ import {
 import {
   createGridRendererCellSource,
 } from "./grid-renderer-cell-source";
+import type { GridDataValidationDropdownOverlaySource } from "./data-validation-dropdown-overlay-view-model";
 import type { SelectionOverlaySpillAnchor } from "./selection-overlay";
 import type {
   CanvasCellSourceReader,
@@ -157,7 +159,7 @@ export interface GridRendererInteractionSession {
     coord: CellCoord,
     shift?: boolean,
     additive?: boolean,
-  ) => void;
+  ) => boolean;
   pointerMoveToCell: (coord: CellCoord) => void;
   pointerUp: () => void;
 }
@@ -287,6 +289,7 @@ export type GridRendererSessionEditor = Pick<
 
 export interface GridRendererSession {
   clipboard: GridRendererSessionClipboardApi;
+  dataValidation?: Pick<SpreadsheetDataValidationSessionApi, "getDropdownReadModel">;
   editor: GridRendererSessionEditor;
   filters: GridRendererSessionFilters;
   grid: GridRendererSessionGridReadApi;
@@ -725,6 +728,7 @@ export function createGridRendererSheetOverlaysFromSession<
 
   return {
     cellEditor: createGridRendererCellEditorOverlayFromSession(session),
+    dataValidationDropdown: createGridRendererDataValidationDropdownFromSession(session),
     filterHeader: {
       activeMenuSource:
         activeFilterHeaderMenuSource as
@@ -768,6 +772,19 @@ export function createGridRendererSheetOverlaysFromSession<
       }),
     },
   };
+}
+
+export function createGridRendererDataValidationDropdownFromSession(
+  session: GridRendererSession,
+): GridDataValidationDropdownOverlaySource | null {
+  if (!session.dataValidation) return null;
+  const { activeSheetId, editingCell, selection } = session.getState();
+  if (editingCell) return null;
+  const readModel = session.dataValidation.getDropdownReadModel(
+    activeSheetId,
+    selection.activeCell,
+  );
+  return readModel ? { readModel } : null;
 }
 
 function createGridRendererSheetObjectsOverlayFromSession(

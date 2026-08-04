@@ -31,13 +31,17 @@ export function useFormulaBarKeyboardHandlers({
       alt: event.altKey,
     }, "formulaBar")) {
       onHandledEditorKey();
+      const commitRejected = keyboardActions.isEditingCell();
       if (
-        event.key === "Escape"
-        || (
-          event.key === "Enter"
-          && !event.altKey
-          && !event.ctrlKey
-          && !event.metaKey
+        !commitRejected
+        && (
+          event.key === "Escape"
+          || (
+            event.key === "Enter"
+            && !event.altKey
+            && !event.ctrlKey
+            && !event.metaKey
+          )
         )
       ) {
         onReturnFocusToGrid(event.currentTarget);

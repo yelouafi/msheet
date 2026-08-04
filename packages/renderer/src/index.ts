@@ -306,6 +306,10 @@ export {
 } from "./cell-editor-overlay-view-model";
 
 export {
+  type GridDataValidationDropdownOverlayViewModel,
+} from "./data-validation-dropdown-overlay-view-model";
+
+export {
   createGridHorizontalBarDataLabelPlacement,
   createGridPointDataLabelPlacement,
   createGridVerticalBarDataLabelPlacement,

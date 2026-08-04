@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, type KeyboardEvent as ReactKeyboardEven
 import type { EditorKeyboardActions } from "./spreadsheet-editor-actions";
 
 interface UseCellEditorEventHandlersOptions {
-  commitEdit: () => void;
+  commitEdit: () => boolean;
   keyboardActions: EditorKeyboardActions;
   onEditorBlur: () => void;
   onHandledEditorKey: () => void;
@@ -44,14 +44,18 @@ export function useCellEditorEventHandlers({
       alt: event.altKey,
     }, "cell")) {
       onHandledEditorKey();
+      const commitRejected = keyboardActions.isEditingCell();
       if (
-        event.key === "Escape"
-        || event.key === "Tab"
-        || (
+        !commitRejected
+        && (
+          event.key === "Escape"
+          || event.key === "Tab"
+          || (
           event.key === "Enter"
           && !event.altKey
           && !event.ctrlKey
           && !event.metaKey
+          )
         )
       ) {
         onReturnFocusToGrid(event.currentTarget);

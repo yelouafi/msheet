@@ -67,7 +67,7 @@ export interface SelectionSessionStatePatch {
 
 export interface SelectionSessionContext
   extends SessionKernel<SelectionSessionState, SelectionSessionStatePatch> {
-  commitEdit(): void;
+  commitEdit(): boolean;
   isAtRefInsertPoint(): boolean;
   isFormulaMode(): boolean;
   moveFormulaRef(dRow: number, dCol: number, extend: boolean): void;
@@ -395,9 +395,11 @@ export class SelectionSessionFacet implements SpreadsheetSelectionSessionApi {
       }
     }
 
-    this.context.withDocumentHistory(() => {
-      this.context.engine.writeCells(cellWrites, { formulaPlan: "rebuild" });
-    });
+    const writeResult = this.context.withDocumentHistoryResult(
+      () => this.context.engine.writeCells(cellWrites, { formulaPlan: "rebuild" }),
+      (result) => result.ok,
+    );
+    if (!writeResult.ok) return;
 
     this.context.setState({
       selectedSheetObjectId: null,
@@ -740,7 +742,7 @@ export class SelectionSessionFacet implements SpreadsheetSelectionSessionApi {
     if (this.context.isFormulaMode()) return false;
 
     if (this.context.getState().editingCell) {
-      this.context.commitEdit();
+      if (!this.context.commitEdit()) return false;
     }
 
     if (additive) {
@@ -798,7 +800,7 @@ export class SelectionSessionFacet implements SpreadsheetSelectionSessionApi {
     if (this.context.isFormulaMode()) return false;
 
     if (this.context.getState().editingCell) {
-      this.context.commitEdit();
+      if (!this.context.commitEdit()) return false;
     }
     return true;
   }

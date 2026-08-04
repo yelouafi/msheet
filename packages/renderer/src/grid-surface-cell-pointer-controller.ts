@@ -40,6 +40,7 @@ export interface GridSurfaceCellPointerWindowEvent {
 export interface GridSurfaceCellPointerDragStart<TEditorSelectionRange> {
   editorSelectionRange: TEditorSelectionRange | null;
   shouldRestoreEditorFocus: boolean;
+  shouldFocusGrid?: boolean;
 }
 
 export interface GridSurfaceCellPointerActions<TEditorTarget, TEditorSelectionRange> {
@@ -170,7 +171,7 @@ export function createGridSurfaceCellPointerController<
       if (dragStart.shouldRestoreEditorFocus) {
         event.stopPropagation();
         actions.restoreEditorFocus(editorRestoreTarget, dragStart.editorSelectionRange);
-      } else {
+      } else if (dragStart.shouldFocusGrid !== false) {
         actions.focusGrid();
       }
 

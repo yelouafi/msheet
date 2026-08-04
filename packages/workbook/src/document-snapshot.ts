@@ -13,6 +13,7 @@ import { cloneNamedRanges } from "@msheet/core/named-ranges";
 import { cloneSpreadsheetTables } from "@msheet/core/tables";
 import { cloneSheetObjects } from "@msheet/core/sheet-objects";
 import { cloneWorksheetPrintSettings } from "./print-settings";
+import { cloneDataValidationRules } from "./data-validation";
 import {
   clonePivotSources,
   cloneSpreadsheetPivotTables,
@@ -51,6 +52,7 @@ function cloneSheets(sheets: Record<string, Worksheet>): Record<string, Workshee
       frozenColumns: sheet.frozenColumns ?? 0,
       filters: cloneWorksheetFilter(sheet.filters),
       conditionalFormats: cloneConditionalFormatRules(sheet.conditionalFormats),
+      dataValidationRules: cloneDataValidationRules(sheet.dataValidationRules),
       printSettings: cloneWorksheetPrintSettings(sheet.printSettings),
     };
     for (const [key, cell] of Object.entries(result[id].cells)) {

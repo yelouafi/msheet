@@ -6,9 +6,9 @@ import {
   useState,
 } from "react";
 import type {
-  SpreadsheetFindErrorCode,
   SpreadsheetFindLookIn,
   SpreadsheetFindMatch,
+  SpreadsheetFindMutationErrorCode,
   SpreadsheetFindSearchBy,
   SpreadsheetFindSessionOptions,
   SpreadsheetFindWithin,
@@ -25,12 +25,16 @@ interface FindDialogProps {
 
 type FindDialogMode = "find" | "replace";
 
-function errorCodeToMessageKey(code: SpreadsheetFindErrorCode): UiMessageKey {
+function errorCodeToMessageKey(code: SpreadsheetFindMutationErrorCode): UiMessageKey {
   switch (code) {
     case "empty":
       return "find.empty";
     case "noMatch":
       return "find.noMatch";
+    case "dataValidation":
+      return "find.dataValidation";
+    case "protectedPivotTableRegion":
+      return "find.writeRejected";
   }
 }
 
@@ -58,7 +62,7 @@ export function FindDialog({ onClose, initialMode = "find" }: FindDialogProps) {
   const [lookIn, setLookIn] = useState<SpreadsheetFindLookIn>("formulas");
   const [matchCase, setMatchCase] = useState(false);
   const [matchEntireCell, setMatchEntireCell] = useState(false);
-  const [errorCode, setErrorCode] = useState<SpreadsheetFindErrorCode | null>(null);
+  const [errorCode, setErrorCode] = useState<SpreadsheetFindMutationErrorCode | null>(null);
   const [matches, setMatches] = useState<SpreadsheetFindMatch[] | null>(null);
   const [currentMatch, setCurrentMatch] = useState<SpreadsheetFindMatch | null>(null);
   const [replacementCount, setReplacementCount] = useState<number | null>(null);

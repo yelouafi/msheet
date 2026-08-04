@@ -99,6 +99,8 @@ export type UiMessageKey =
   | "find.replaceAll"
   | "find.empty"
   | "find.noMatch"
+  | "find.dataValidation"
+  | "find.writeRejected"
   | "find.replacedCount"
   | "find.resultCount"
   | "find.results"
@@ -249,6 +251,7 @@ export type UiMessageKey =
   | "feedback.nativeOpenFailed"
   | "feedback.nativeSaved"
   | "feedback.pasted"
+  | "feedback.pasteFailed"
   | "feedback.saveFailed"
   | "feedback.sheetAdded"
   | "feedback.sheetDeleted"
@@ -271,6 +274,25 @@ export type UiMessageKey =
   | "createTable.empty"
   | "createTable.invalidReference"
   | "createTable.invalidTableRange"
+  | "dataValidation.dialogLabel"
+  | "dataValidation.title"
+  | "dataValidation.appliesTo"
+  | "dataValidation.listValues"
+  | "dataValidation.listPlaceholder"
+  | "dataValidation.invalidBehavior"
+  | "dataValidation.behavior.reject"
+  | "dataValidation.behavior.warn"
+  | "dataValidation.behavior.allow"
+  | "dataValidation.allowBlank"
+  | "dataValidation.inputMessage"
+  | "dataValidation.errorMessage"
+  | "dataValidation.invalidList"
+  | "dataValidation.applyFailed"
+  | "dataValidation.clear"
+  | "dataValidation.cancel"
+  | "dataValidation.apply"
+  | "dataValidation.openDropdown"
+  | "dataValidation.dropdownLabel"
   | "pivotTable.dialogLabel"
   | "pivotTable.title"
   | "pivotTable.description"
@@ -1334,6 +1356,8 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "find.replaceAll": "Replace All",
     "find.empty": "Enter text to find.",
     "find.noMatch": "No cells found.",
+    "find.dataValidation": "Replacement rejected by data validation.",
+    "find.writeRejected": "Replacement could not be written.",
     "find.replacedCount": "{{count}} replacement(s) made",
     "find.resultCount": "{{count}} cell(s) found",
     "find.results": "Results",
@@ -1484,6 +1508,7 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "feedback.nativeOpenFailed": "Could not open workbook: {{detail}}",
     "feedback.nativeSaved": "Saved a copy as {{detail}}",
     "feedback.pasted": "Selection pasted",
+    "feedback.pasteFailed": "Paste rejected: {{detail}}",
     "feedback.saveFailed": "Changes could not be saved locally",
     "feedback.sheetAdded": "Worksheet added",
     "feedback.sheetDeleted": "Deleted {{detail}}",
@@ -1506,6 +1531,25 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "createTable.empty": "Enter a table range.",
     "createTable.invalidReference": "Enter a valid range for this workbook.",
     "createTable.invalidTableRange": "That range cannot be used for a table.",
+    "dataValidation.dialogLabel": "Data validation",
+    "dataValidation.title": "Data validation",
+    "dataValidation.appliesTo": "Applies to {{range}}",
+    "dataValidation.listValues": "Allowed values (one per line)",
+    "dataValidation.listPlaceholder": "North\nSouth\nWest",
+    "dataValidation.invalidBehavior": "When the value is invalid",
+    "dataValidation.behavior.reject": "Reject input",
+    "dataValidation.behavior.warn": "Warn but allow",
+    "dataValidation.behavior.allow": "Allow input",
+    "dataValidation.allowBlank": "Allow blank values",
+    "dataValidation.inputMessage": "Input help (optional)",
+    "dataValidation.errorMessage": "Invalid-entry message (optional)",
+    "dataValidation.invalidList": "Add at least one allowed value.",
+    "dataValidation.applyFailed": "The validation rule could not be applied.",
+    "dataValidation.clear": "Clear validation",
+    "dataValidation.cancel": "Cancel",
+    "dataValidation.apply": "Apply",
+    "dataValidation.openDropdown": "Open validation dropdown",
+    "dataValidation.dropdownLabel": "Allowed values",
     "pivotTable.dialogLabel": "Create PivotTable",
     "pivotTable.title": "Create PivotTable",
     "pivotTable.description": "Summarize the selected table or range at a workbook destination.",
@@ -2566,6 +2610,8 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "find.replaceAll": "Remplacer tout",
     "find.empty": "Saisissez le texte à rechercher.",
     "find.noMatch": "Aucune cellule trouvée.",
+    "find.dataValidation": "Remplacement refusé par la validation des données.",
+    "find.writeRejected": "Le remplacement n'a pas pu être écrit.",
     "find.replacedCount": "{{count}} remplacement(s) effectué(s)",
     "find.resultCount": "{{count}} cellule(s) trouvée(s)",
     "find.results": "Résultats",
@@ -2716,6 +2762,7 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "feedback.nativeOpenFailed": "Impossible d’ouvrir le classeur : {{detail}}",
     "feedback.nativeSaved": "Copie enregistrée sous {{detail}}",
     "feedback.pasted": "Sélection collée",
+    "feedback.pasteFailed": "Collage refusé : {{detail}}",
     "feedback.saveFailed": "Les modifications n’ont pas pu être enregistrées localement",
     "feedback.sheetAdded": "Feuille ajoutée",
     "feedback.sheetDeleted": "{{detail}} supprimée",
@@ -2738,6 +2785,25 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "createTable.empty": "Saisissez une plage de tableau.",
     "createTable.invalidReference": "Saisissez une plage valide pour ce classeur.",
     "createTable.invalidTableRange": "Cette plage ne peut pas être utilisée pour un tableau.",
+    "dataValidation.dialogLabel": "Validation des données",
+    "dataValidation.title": "Validation des données",
+    "dataValidation.appliesTo": "S’applique à {{range}}",
+    "dataValidation.listValues": "Valeurs autorisées (une par ligne)",
+    "dataValidation.listPlaceholder": "Nord\nSud\nOuest",
+    "dataValidation.invalidBehavior": "Lorsque la valeur est invalide",
+    "dataValidation.behavior.reject": "Refuser la saisie",
+    "dataValidation.behavior.warn": "Avertir mais autoriser",
+    "dataValidation.behavior.allow": "Autoriser la saisie",
+    "dataValidation.allowBlank": "Autoriser les valeurs vides",
+    "dataValidation.inputMessage": "Aide à la saisie (facultatif)",
+    "dataValidation.errorMessage": "Message de valeur invalide (facultatif)",
+    "dataValidation.invalidList": "Ajoutez au moins une valeur autorisée.",
+    "dataValidation.applyFailed": "La règle de validation n’a pas pu être appliquée.",
+    "dataValidation.clear": "Effacer la validation",
+    "dataValidation.cancel": "Annuler",
+    "dataValidation.apply": "Appliquer",
+    "dataValidation.openDropdown": "Ouvrir la liste de validation",
+    "dataValidation.dropdownLabel": "Valeurs autorisées",
     "pivotTable.dialogLabel": "Créer un tableau croisé dynamique",
     "pivotTable.title": "Créer un tableau croisé dynamique",
     "pivotTable.description": "Synthétisez le tableau ou la plage sélectionnée à un emplacement du classeur.",

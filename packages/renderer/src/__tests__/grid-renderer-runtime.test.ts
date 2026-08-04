@@ -102,6 +102,25 @@ describe("grid renderer runtime", () => {
         formulaRefs: [],
       },
       sheetOverlays: {
+        dataValidationDropdown: {
+          readModel: {
+            activeCell: { row: 0, col: 0 },
+            currentValue: "",
+            options: [{
+              command: {
+                kind: "selectListValue",
+                sheetId: "sheet-1",
+                coord: { row: 0, col: 0 },
+                value: "North",
+              },
+              label: "North",
+              selected: false,
+              value: "North",
+            }],
+            ruleId: "dv-1",
+            sheetId: "sheet-1",
+          },
+        },
         filterHeader: {
           activeMenuSource: {
             col: 1,
@@ -208,6 +227,12 @@ describe("grid renderer runtime", () => {
     expect(runtime.sheetOverlayModel.filterHeader.activeMenuAnchor?.button).toBe(
       runtime.sheetOverlayModel.filterHeader.buttons[0],
     );
+    expect(runtime.sheetOverlayModel.dataValidationDropdown).toMatchObject({
+      activeCell: { row: 0, col: 0 },
+      options: [{ label: "North", value: "North" }],
+      ruleId: "dv-1",
+      sheetId: "sheet-1",
+    });
     expect(runtime.surfaceResolverModel.getCellFromPoint(
       10 + chrome.rowHeaderWidth + 12,
       20 + chrome.columnHeaderHeight + 10,

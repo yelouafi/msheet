@@ -9,6 +9,7 @@ import type {
   CellCoord,
   SelectionState,
 } from "@msheet/core/types";
+import type { CellWriteResult, DataValidationWarning } from "@msheet/workbook";
 import {
   copy as copySelectionToClipboard,
   copySelectionAsTSV as copySelectionAsTSVText,
@@ -79,6 +80,11 @@ export interface ClipboardSessionContext
     SessionKernel<ClipboardSessionState, ClipboardSessionStatePatch>,
     "engine" | "getState" | "setState" | "withDocumentHistory"
   > {
+  withDocumentHistoryResult<T>(
+    action: () => T,
+    shouldRecord?: (result: T) => boolean,
+  ): T;
+  setDataValidationFeedback(warning: DataValidationWarning | null): void;
   buildSelectionState(anchor: CellCoord, extent: CellCoord): SelectionState;
   setSelectionFocus(coord: CellCoord): CellCoord;
 }
@@ -91,11 +97,11 @@ export interface SpreadsheetClipboardSessionApi {
   copySelectionAsTSV(): string;
   getPayload(): SpreadsheetClipboardPayload | null;
   dismissOverlay(): void;
-  pasteText(text: string): void;
-  pastePayload(payload: SpreadsheetClipboardPayload): void;
-  paste(): void;
+  pasteText(text: string): CellWriteResult;
+  pastePayload(payload: SpreadsheetClipboardPayload): CellWriteResult;
+  paste(): CellWriteResult;
   insertCells(shift?: SpreadsheetClipboardInsertShift): boolean;
-  pasteSpecial(mode: SpreadsheetPasteSpecialMode): void;
+  pasteSpecial(mode: SpreadsheetPasteSpecialMode): CellWriteResult;
   execute(command: SpreadsheetClipboardCommand): boolean;
 }
 
@@ -136,19 +142,25 @@ export class ClipboardSessionFacet implements SpreadsheetClipboardSessionApi {
     this.context.setState({ clipboardOverlayVisible: false });
   }
 
-  pasteText(text: string): void {
-    pasteClipboardText(this.getActionContext(), text);
+  pasteText(text: string): CellWriteResult {
+    const result = pasteClipboardText(this.getActionContext(), text);
+    this.setDataValidationFeedback(result);
     this.dismissOverlay();
+    return result;
   }
 
-  pastePayload(payload: SpreadsheetClipboardPayload): void {
-    pasteClipboardPayload(this.getActionContext(), payload);
+  pastePayload(payload: SpreadsheetClipboardPayload): CellWriteResult {
+    const result = pasteClipboardPayload(this.getActionContext(), payload);
+    this.setDataValidationFeedback(result);
     this.dismissOverlay();
+    return result;
   }
 
-  paste(): void {
-    pasteInternalClipboard(this.getActionContext());
+  paste(): CellWriteResult {
+    const result = pasteInternalClipboard(this.getActionContext());
+    this.setDataValidationFeedback(result);
     this.dismissOverlay();
+    return result;
   }
 
   insertCells(shift: SpreadsheetClipboardInsertShift = "down"): boolean {
@@ -157,9 +169,11 @@ export class ClipboardSessionFacet implements SpreadsheetClipboardSessionApi {
     return inserted;
   }
 
-  pasteSpecial(mode: SpreadsheetPasteSpecialMode): void {
-    pasteClipboardSpecial(this.getActionContext(), mode);
+  pasteSpecial(mode: SpreadsheetPasteSpecialMode): CellWriteResult {
+    const result = pasteClipboardSpecial(this.getActionContext(), mode);
+    this.setDataValidationFeedback(result);
     this.dismissOverlay();
+    return result;
   }
 
   execute(command: SpreadsheetClipboardCommand): boolean {
@@ -202,10 +216,21 @@ export class ClipboardSessionFacet implements SpreadsheetClipboardSessionApi {
       clipboardMode: state.clipboardMode,
       clipboardOverlayVisible: state.clipboardOverlayVisible,
       withDocumentHistory: (action) => this.context.withDocumentHistory(action),
+      withDocumentHistoryResult: (action, shouldRecord) =>
+        this.context.withDocumentHistoryResult(action, shouldRecord),
       setSelectionFocus: (coord) => this.context.setSelectionFocus(coord),
       setState: (partial) => this.context.setState(partial),
       buildSelectionState: (anchor, extent) =>
         this.context.buildSelectionState(anchor, extent),
     };
+  }
+
+  private setDataValidationFeedback(result: CellWriteResult): void {
+    if (!result.ok) {
+      this.context.setDataValidationFeedback(null);
+      return;
+    }
+    const warning = result.warning ?? result.warnings?.[0] ?? null;
+    this.context.setDataValidationFeedback(warning);
   }
 }

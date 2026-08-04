@@ -2,6 +2,7 @@ import { cellKey } from "@msheet/core/cell-address";
 import type { CellCoord, SelectionState } from "@msheet/core/types";
 import type {
   CellWrite,
+  CellWriteResult,
   SpreadsheetFindErrorCode,
   SpreadsheetFindMatch,
   SpreadsheetFindNextResult,
@@ -18,6 +19,11 @@ export type SpreadsheetReplaceSessionOptions =
   Omit<SpreadsheetFindSessionOptions, "lookIn"> & {
     replacement: string;
   };
+export type SpreadsheetFindMutationErrorCode =
+  | SpreadsheetFindErrorCode
+  | "dataValidation"
+  | "protectedPivotTableRegion";
+type SpreadsheetFindMutationError = Extract<CellWriteResult, { ok: false }>["error"];
 export type SpreadsheetReplaceResult =
   | {
       ok: true;
@@ -26,7 +32,8 @@ export type SpreadsheetReplaceResult =
     }
   | {
       ok: false;
-      code: SpreadsheetFindErrorCode;
+      code: SpreadsheetFindMutationErrorCode;
+      error?: SpreadsheetFindMutationError;
     };
 export type SpreadsheetReplaceAllResult =
   | {
@@ -35,7 +42,8 @@ export type SpreadsheetReplaceAllResult =
     }
   | {
       ok: false;
-      code: SpreadsheetFindErrorCode;
+      code: SpreadsheetFindMutationErrorCode;
+      error?: SpreadsheetFindMutationError;
     };
 export type SpreadsheetFindDialogCommand =
   | {
@@ -184,19 +192,21 @@ export class FindSessionFacet implements SpreadsheetFindSessionApi {
       replacementCount += replacementResult.count;
     }
 
-    const appliedCount = this.context.withDocumentHistoryResult(
+    const writeResult = this.context.withDocumentHistoryResult(
       () => {
-        if (writes.length > 0) {
-          this.context.engine.writeCells(writes);
-        }
-        return replacementCount;
+        return writes.length > 0
+          ? this.context.engine.writeCells(writes)
+          : { ok: true } as const;
       },
-      (count) => count > 0,
+      (result) => result.ok,
     );
+    if (!writeResult.ok) {
+      return { ok: false, code: writeResult.error.code, error: writeResult.error };
+    }
 
     return {
       ok: true,
-      replacementCount: appliedCount,
+      replacementCount,
     };
   }
 
@@ -321,21 +331,27 @@ export class FindSessionFacet implements SpreadsheetFindSessionApi {
     }
 
     const write = this.createReplaceCellWrite(match, replacementResult.text);
-    const replacementCount = this.context.withDocumentHistoryResult(
+    const writeResult = this.context.withDocumentHistoryResult(
       () => {
-        if (!write) return 0;
-        this.context.engine.writeCells([write]);
-        return replacementResult.count;
+        if (!write) return { ok: true } as const;
+        return this.context.engine.writeCells([write]);
       },
-      (count) => count > 0,
+      (result) => result.ok,
     );
+    if (!writeResult.ok) {
+      return {
+        ok: false,
+        code: writeResult.error.code,
+        error: writeResult.error,
+      };
+    }
 
     this.selectMatch(match);
 
     return {
       ok: true,
       match,
-      replacementCount,
+      replacementCount: replacementResult.count,
     };
   }
 

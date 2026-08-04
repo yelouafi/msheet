@@ -32,6 +32,10 @@ import {
   createGridPivotTableOverlayViewModel,
   type GridPivotTableOverlayViewModel,
 } from "./pivot-table-overlay-view-model";
+import {
+  createGridDataValidationDropdownOverlayViewModel,
+  type GridDataValidationDropdownOverlayViewModel,
+} from "./data-validation-dropdown-overlay-view-model";
 
 export interface GridSheetOverlayViewModel<
   TFilterTarget extends GridFilterHeaderTarget,
@@ -39,6 +43,7 @@ export interface GridSheetOverlayViewModel<
   TFilterMenu = unknown,
 > {
   cellEditor: GridCellEditorOverlayViewModel | null;
+  dataValidationDropdown: GridDataValidationDropdownOverlayViewModel | null;
   filterHeader: GridFilterHeaderOverlayViewModel<
     TFilterTarget,
     TSort,
@@ -63,6 +68,11 @@ export interface CreateGridSheetOverlayViewModelInput<
     TSort,
     TFilterMenu
   >["cellEditor"];
+  dataValidationDropdown?: GridRendererInputSheetOverlays<
+    TFilterTarget,
+    TSort,
+    TFilterMenu
+  >["dataValidationDropdown"];
   filterHeader: GridRendererInputFilterHeaderOverlay<
     TFilterTarget,
     TSort,
@@ -90,6 +100,7 @@ export function createGridSheetOverlayViewModel<
   TFilterMenu = unknown,
 >({
   cellEditor = null,
+  dataValidationDropdown = null,
   filterHeader,
   sheetObjects,
   layout,
@@ -107,6 +118,11 @@ export function createGridSheetOverlayViewModel<
       layout,
       renderTransaction,
       source: cellEditor,
+    }),
+    dataValidationDropdown: createGridDataValidationDropdownOverlayViewModel({
+      layout,
+      renderTransaction,
+      source: dataValidationDropdown,
     }),
     filterHeader: createGridFilterHeaderOverlayViewModel({
       activeMenuSource: filterHeader.activeMenuSource ?? null,
