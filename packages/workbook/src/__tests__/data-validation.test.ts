@@ -40,6 +40,59 @@ describe("data validation", () => {
     expect(engine.getCellData(sheetId, 0, 0)?.input).toBe("North");
   });
 
+  it("enforces allowBlank for delete, clear-input, and clearCells writes", () => {
+    const engine = createEngine();
+    const sheetId = engine.getState().sheetOrder[0]!;
+    const ruleId = engine.addListDataValidationRule(sheetId, {
+      ranges: [{ start: { row: 0, col: 0 }, end: { row: 2, col: 0 } }],
+      values: ["North"],
+      allowBlank: false,
+    });
+
+    engine.writeCells([
+      { kind: "input", sheetId, row: 0, col: 0, input: "North" },
+      { kind: "input", sheetId, row: 1, col: 0, input: "North" },
+      { kind: "input", sheetId, row: 2, col: 0, input: "North" },
+    ]);
+
+    const deleteRejected = engine.writeCells([{
+      kind: "delete",
+      sheetId,
+      row: 0,
+      col: 0,
+    }]);
+    expect(deleteRejected).toMatchObject({
+      ok: false,
+      error: {
+        code: "dataValidation",
+        ruleId,
+        behavior: "reject",
+      },
+    });
+    if (deleteRejected.ok) throw new Error("Expected delete to be rejected");
+    expect(deleteRejected.error.coord).toEqual({ row: 0, col: 0 });
+    expect(engine.getCellData(sheetId, 0, 0)?.input).toBe("North");
+
+    const clearInputRejected = engine.writeCells([{
+      kind: "clear-input",
+      sheetId,
+      row: 1,
+      col: 0,
+    }]);
+    expect(clearInputRejected).toMatchObject({
+      ok: false,
+      error: { code: "dataValidation", coord: { row: 1, col: 0 } },
+    });
+    expect(engine.getCellData(sheetId, 1, 0)?.input).toBe("North");
+
+    const clearRejected = engine.clearCells(sheetId, [{ row: 2, col: 0 }]);
+    expect(clearRejected).toMatchObject({
+      ok: false,
+      error: { code: "dataValidation", coord: { row: 2, col: 0 } },
+    });
+    expect(engine.getCellData(sheetId, 2, 0)?.input).toBe("North");
+  });
+
   it("supports blank, warning, and case-insensitive list semantics", () => {
     const engine = createEngine();
     const sheetId = engine.getState().sheetOrder[0]!;
@@ -67,6 +120,20 @@ describe("data validation", () => {
         coord: { row: 0, col: 1 },
       },
     });
+
+    const batchWarning = engine.writeCells([{
+      kind: "input",
+      sheetId,
+      row: 0,
+      col: 1,
+      input: "South",
+    }]);
+    expect(batchWarning).toMatchObject({
+      ok: true,
+      warnings: [{ code: "dataValidationWarning" }],
+    });
+    if (!batchWarning.ok) throw new Error("Expected warn-mode write to succeed");
+    expect(batchWarning.warnings?.[0]?.coord).toEqual({ row: 0, col: 1 });
   });
 
   it("subtracts edited validation subranges instead of deleting the surrounding rule", () => {

@@ -1231,13 +1231,12 @@ export class SpreadsheetEngine {
     if (rejection) return rejection;
     const warnings: DataValidationWarning[] = [];
     for (const write of entries) {
-      const input = write.kind === "input" || write.kind === "literal-value"
-        ? write.input
-        : write.kind === "value-input"
-          ? write.displayText
-          : null;
+      const input = this.getCellWriteValidationInput(write);
       if (input === null) continue;
-      const target = this.resolveSheetCoord(this.state.sheets[write.sheetId], write);
+      const target = this.resolveSheetCoord(this.state.sheets[write.sheetId], {
+        row: write.row,
+        col: write.col,
+      });
       const validation = this.getDataValidationResult(write.sheetId, target, input);
       if (!validation.valid && validation.behavior === "reject") {
         return {
@@ -1399,6 +1398,20 @@ export class SpreadsheetEngine {
     );
     if (rejection) return rejection;
 
+    const warnings: DataValidationWarning[] = [];
+    for (const target of targets) {
+      const validation = this.getDataValidationResult(sheetId, target, "");
+      if (!validation.valid && validation.behavior === "reject") {
+        return {
+          ok: false,
+          error: this.createDataValidationError(sheetId, target, validation),
+        };
+      }
+      if (!validation.valid && validation.behavior === "warn") {
+        warnings.push(this.createDataValidationWarning(sheetId, target, validation));
+      }
+    }
+
     const dirtyFormulaRoots: string[] = [];
     this.updateDocument((document) => {
       const sheet = document.sheets[sheetId];
@@ -1430,7 +1443,7 @@ export class SpreadsheetEngine {
       }
       this.syncTableCalculatedColumnsForCellEdits(document, calculatedColumnEdits);
     }, { dirtyFormulaRoots });
-    return { ok: true };
+    return warnings.length > 0 ? { ok: true, warnings } : { ok: true };
   }
 
   /**
@@ -4889,6 +4902,21 @@ export class SpreadsheetEngine {
     return this.pivotOrchestrator.hasGeneratedRegionIntersection(sheetId, bounds);
   }
 
+  private getCellWriteValidationInput(write: CellWrite): string | null {
+    switch (write.kind) {
+      case "input":
+      case "literal-value":
+        return write.input;
+      case "value-input":
+        return write.displayText;
+      case "clear-input":
+      case "delete":
+        return "";
+      case "format":
+        return null;
+    }
+  }
+
   private createDataValidationError(
     sheetId: string,
     coord: CellCoord,
@@ -4903,7 +4931,7 @@ export class SpreadsheetEngine {
       message: result.message?.message
         ?? `Choose one of: ${values}`,
       sheetId,
-      coord: { ...coord },
+      coord: { row: coord.row, col: coord.col },
       ruleId: rule?.id ?? "",
       behavior: result.behavior ?? "reject",
     };
@@ -4923,7 +4951,7 @@ export class SpreadsheetEngine {
       message: result.message?.message
         ?? `This value is not in the allowed list: ${values}`,
       sheetId,
-      coord: { ...coord },
+      coord: { row: coord.row, col: coord.col },
       ruleId: rule?.id ?? "",
       behavior: "warn",
     };
