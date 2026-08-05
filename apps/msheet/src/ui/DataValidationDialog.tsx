@@ -374,12 +374,6 @@ export function DataValidationDialog({ onClose }: DataValidationDialogProps) {
             </select>
           </label>
 
-          {sourceKind === "checkbox" ? (
-            <p className="rounded-lg bg-green-50 px-3 py-2 text-[12px] leading-5 text-green-900">
-              {t("dataValidation.checkboxDescription")}
-            </p>
-          ) : null}
-
           {sourceKind === "literal" ? (
             <label htmlFor={valuesId} className="block">
               <span className="mb-1 block text-[13px] font-medium text-gray-900">{t("dataValidation.listValues")}</span>

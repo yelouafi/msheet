@@ -282,7 +282,6 @@ export type UiMessageKey =
   | "dataValidation.source.range"
   | "dataValidation.source.namedRange"
   | "dataValidation.source.checkbox"
-  | "dataValidation.checkboxDescription"
   | "dataValidation.checkboxLabel"
   | "dataValidation.checkboxChecked"
   | "dataValidation.checkboxUnchecked"
@@ -1568,7 +1567,6 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "dataValidation.source.range": "Range",
     "dataValidation.source.namedRange": "Named range",
     "dataValidation.source.checkbox": "Checkbox",
-    "dataValidation.checkboxDescription": "This rule stores semantic TRUE/FALSE values and displays them as a checkbox. Blank cells stay blank and appear unchecked.",
     "dataValidation.checkboxLabel": "Checkbox",
     "dataValidation.checkboxChecked": "Checked",
     "dataValidation.checkboxUnchecked": "Unchecked",
@@ -2851,7 +2849,6 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "dataValidation.source.range": "Plage",
     "dataValidation.source.namedRange": "Plage nommée",
     "dataValidation.source.checkbox": "Case à cocher",
-    "dataValidation.checkboxDescription": "Cette règle conserve les valeurs booléennes VRAI/FAUX et les affiche sous forme de case à cocher. Les cellules vides restent vides et apparaissent décochées.",
     "dataValidation.checkboxLabel": "Case à cocher",
     "dataValidation.checkboxChecked": "Cochée",
     "dataValidation.checkboxUnchecked": "Décochée",
