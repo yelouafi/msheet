@@ -8,6 +8,7 @@ import type {
   DataValidationNumericMode,
   SelectionRange,
 } from "@msheet/core/types";
+import { resolveNumericSeparators } from "@msheet/core/numeric";
 import type {
   DataValidationError,
   DataValidationBooleanRuleInput,
@@ -114,17 +115,11 @@ function formatNumericValidationOperand(
   locale: string,
   decimalSeparator: string,
 ): string {
-  const formatter = new Intl.NumberFormat(locale, {
-    maximumSignificantDigits: 17,
-    useGrouping: false,
-  });
-  const formatted = formatter.format(value);
-  if (!decimalSeparator) return formatted;
-  const localeDecimal = formatter.formatToParts(1.1)
-    .find((part) => part.type === "decimal")?.value;
-  return localeDecimal && localeDecimal !== decimalSeparator
-    ? formatted.replace(localeDecimal, decimalSeparator)
-    : formatted;
+  const resolvedDecimalSeparator = resolveNumericSeparators({
+    locale,
+    decimalSeparator,
+  }).decimalSeparator;
+  return String(value).replace(".", resolvedDecimalSeparator);
 }
 
 export interface SpreadsheetDataValidationFeedbackReadModel {

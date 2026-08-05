@@ -393,4 +393,39 @@ describe("data validation session", () => {
     expect(engine.getDataValidationRule(sheetId, { row: 0, col: 0 })?.condition)
       .toMatchObject({ kind: "number", mode: "decimal" });
   });
+
+  it("keeps locale-formatted numeric operands ASCII-safe when reopening and reapplying", () => {
+    const engine = new SpreadsheetEngine({
+      persistence: null,
+      rows: 10,
+      cols: 6,
+      locale: "ar-EG",
+    });
+    const session = new SpreadsheetSession(engine);
+    const sheetId = session.getState().activeSheetId;
+    engine.addNumericDataValidationRule(sheetId, {
+      ranges: [{ start: { row: 0, col: 0 }, end: { row: 0, col: 0 } }],
+      mode: "decimal",
+      operator: "between",
+      operand: 1.5,
+      operand2: 2.5,
+    });
+
+    const readModel = session.dataValidation.getSelectionViewModel();
+    expect(readModel.numericOperandText).toBe("1٫5");
+    expect(readModel.numericOperand2Text).toBe("2٫5");
+    expect(readModel.numericOperandText).not.toMatch(/[٠-٩]/);
+    expect(session.dataValidation.dispatchCommand({
+      kind: "applyNumericRule",
+      mode: "decimal",
+      operator: "between",
+      operand: readModel.numericOperandText!,
+      operand2: readModel.numericOperand2Text!,
+    })).toMatchObject({ ok: true });
+    expect(engine.getDataValidationRule(sheetId, { row: 0, col: 0 })?.condition).toMatchObject({
+      kind: "number",
+      operand: 1.5,
+      operand2: 2.5,
+    });
+  });
 });

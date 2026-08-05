@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   SpreadsheetEngine,
   parseNativeWorkbook,
@@ -659,5 +659,59 @@ describe("data validation", () => {
       { kind: "input", sheetId, row: 0, col: 0, input: "=B1*2" },
     ])).toMatchObject({ ok: false, error: { code: "dataValidation" } });
     expect(engine.getCellData(sheetId, 0, 1)?.input).toBe("2");
+  });
+
+  it("projects table expansion and calculated columns into formula batch validation", () => {
+    const engine = createEngine();
+    const sheetId = engine.getState().sheetOrder[0]!;
+    engine.writeCells([
+      { kind: "input", sheetId, row: 0, col: 0, input: "Product" },
+      { kind: "input", sheetId, row: 0, col: 1, input: "Qty" },
+      { kind: "input", sheetId, row: 0, col: 2, input: "Price" },
+      { kind: "input", sheetId, row: 0, col: 3, input: "Amount" },
+      { kind: "input", sheetId, row: 1, col: 0, input: "Tea" },
+      { kind: "input", sheetId, row: 1, col: 1, input: "2" },
+      { kind: "input", sheetId, row: 1, col: 2, input: "5" },
+      { kind: "input", sheetId, row: 2, col: 0, input: "Coffee" },
+      { kind: "input", sheetId, row: 2, col: 1, input: "3" },
+      { kind: "input", sheetId, row: 2, col: 2, input: "7" },
+    ]);
+    const table = engine.createTableFromRange(sheetId, {
+      topLeft: { row: 0, col: 0 },
+      bottomRight: { row: 2, col: 3 },
+    }, { name: "SalesData" });
+    expect(table).not.toBeNull();
+    expect(engine.setCellInput(sheetId, 1, 3, "=[@Qty]*[@Price]")).toEqual({ ok: true });
+    expect(engine.addNumericDataValidationRule(sheetId, {
+      ranges: [{ start: { row: 3, col: 3 }, end: { row: 3, col: 3 } }],
+      mode: "decimal",
+      operator: "equal",
+      operand: 24,
+    })).toBe("dv-1");
+
+    expect(engine.writeCells([
+      { kind: "input", sheetId, row: 3, col: 0, input: "Cake" },
+      { kind: "input", sheetId, row: 3, col: 1, input: "4" },
+      { kind: "input", sheetId, row: 3, col: 2, input: "6" },
+      { kind: "input", sheetId, row: 3, col: 3, input: "=[@Qty]*[@Price]" },
+    ])).toEqual({ ok: true });
+    expect(engine.getTable("SalesData")?.range.end).toEqual({ row: 3, col: 3 });
+    expect(engine.getCellData(sheetId, 3, 3)?.value).toMatchObject({ kind: "number", value: 24 });
+  });
+
+  it("does not preparse batch writes when no numeric validation targets are present", () => {
+    const engine = createEngine();
+    const sheetId = engine.getState().sheetOrder[0]!;
+    const parseSpy = vi.spyOn(
+      engine as unknown as { parseCellInput(input: string): unknown },
+      "parseCellInput",
+    );
+
+    expect(engine.writeCells([
+      { kind: "input", sheetId, row: 0, col: 0, input: "1" },
+      { kind: "input", sheetId, row: 0, col: 1, input: "2" },
+      { kind: "input", sheetId, row: 0, col: 2, input: "3" },
+    ])).toEqual({ ok: true });
+    expect(parseSpy).toHaveBeenCalledTimes(3);
   });
 });

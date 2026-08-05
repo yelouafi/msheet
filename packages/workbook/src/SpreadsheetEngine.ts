@@ -1513,38 +1513,75 @@ export class SpreadsheetEngine {
     entries: readonly CellWrite[],
   ): Map<string, CellData> | null {
     const numericTargetKeys = new Set<string>();
-    const candidates = new Map<string, CellData>();
     for (const write of entries) {
       if (write.kind === "format") continue;
-      const key = cellKey(write.row, write.col);
-      const candidateKey = `${write.sheetId}!${key}`;
       const target = this.resolveSheetCoord(this.state.sheets[write.sheetId], write);
       if (getDataValidationRuleForCoord(
         this.state.sheets[write.sheetId]?.dataValidationRules,
         target,
       )?.condition.kind === "number") {
-        numericTargetKeys.add(candidateKey);
+        numericTargetKeys.add(`${write.sheetId}!${cellKey(write.row, write.col)}`);
       }
-      candidates.set(candidateKey, this.createDataValidationWriteCandidate(write));
     }
     if (numericTargetKeys.size === 0) return null;
+
+    const candidates = new Map<string, CellData>();
+    for (const write of entries) {
+      if (write.kind === "format") continue;
+      candidates.set(
+        `${write.sheetId}!${cellKey(write.row, write.col)}`,
+        this.createDataValidationWriteCandidate(write),
+      );
+    }
 
     const needsFormulaPreview = [...numericTargetKeys]
       .some((key) => candidates.get(key)?.source?.kind === "formula");
     if (!needsFormulaPreview) return candidates;
 
-    const preview = cloneDocument(this.state);
+    const previewSnapshot = cloneDocument(this.state);
+    const preview: SpreadsheetDocumentState = {
+      ...previewSnapshot,
+      pivotSources: previewSnapshot.pivotSources ?? {},
+      pivotTables: previewSnapshot.pivotTables ?? {},
+      sheetObjects: previewSnapshot.sheetObjects ?? {},
+    };
+    const headerSyncTargets: Array<{ sheetId: string; coord: CellCoord }> = [];
+    const autoExpansionTargets: TableAutoExpansionCellEdit[] = [];
     for (const write of entries) {
       if (write.kind === "format") continue;
       const key = cellKey(write.row, write.col);
       const sheet = preview.sheets[write.sheetId];
       if (!sheet) continue;
-      if (write.kind === "clear-input" || write.kind === "delete") {
-        delete sheet.cells[key];
-      } else {
-        sheet.cells[key] = candidates.get(`${write.sheetId}!${key}`)!;
+      switch (write.kind) {
+        case "clear-input": {
+          const format = cloneCellFormat(sheet.cells[key]?.format);
+          if (format) {
+            sheet.cells[key] = { input: "", value: null, format };
+          } else {
+            delete sheet.cells[key];
+          }
+          headerSyncTargets.push({ sheetId: write.sheetId, coord: write });
+          break;
+        }
+        case "delete":
+          delete sheet.cells[key];
+          headerSyncTargets.push({ sheetId: write.sheetId, coord: write });
+          break;
+        case "input":
+        case "literal-value":
+        case "value-input":
+          sheet.cells[key] = candidates.get(`${write.sheetId}!${key}`)!;
+          headerSyncTargets.push({ sheetId: write.sheetId, coord: write });
+          autoExpansionTargets.push({ sheetId: write.sheetId, coord: write });
+          break;
       }
     }
+    this.syncTableCellWriteMutations(
+      preview,
+      headerSyncTargets,
+      autoExpansionTargets,
+      false,
+    );
     recalculate(preview.sheets, preview.sheetOrder, this.numericBackend, {
       locale: this.locale,
       functionLanguage: this.functionLanguage,
@@ -1577,8 +1614,12 @@ export class SpreadsheetEngine {
         });
       case "literal-value": {
         const format = cloneCellFormat(write.format);
+        const input = write.source?.kind === "text"
+          && isFormulaInput(write.input)
+          ? `'${write.input}`
+          : write.input;
         return {
-          input: write.input,
+          input,
           value: clonePivotCellValue(write.value),
           ...(write.source ? { source: { ...write.source } } : {}),
           ...(format ? { format } : {}),
@@ -1644,7 +1685,6 @@ export class SpreadsheetEngine {
 
     this.updateDocument((document) => {
       const headerSyncTargets: Array<{ sheetId: string; coord: CellCoord }> = [];
-      const calculatedColumnEdits: TableCalculatedColumnCellEdit[] = [];
       const autoExpansionTargets: TableAutoExpansionCellEdit[] = [];
 
       for (const write of entries) {
@@ -1741,31 +1781,11 @@ export class SpreadsheetEngine {
         }
       }
 
-      const autoExpandedTableIds = this.syncTableAutoExpansionForCellEdits(
+      this.syncTableCellWriteMutations(
         document,
+        headerSyncTargets,
         autoExpansionTargets,
       );
-      const seen = new Set<string>();
-      for (const target of headerSyncTargets) {
-        const key = `${target.sheetId}!${cellKey(target.coord.row, target.coord.col)}`;
-        if (seen.has(key)) continue;
-        seen.add(key);
-        this.syncTableHeaderForCellEdit(document, target.sheetId, target.coord);
-        calculatedColumnEdits.push({
-          sheetId: target.sheetId,
-          coord: target.coord,
-          kind: isFormulaInput(
-            document.sheets[target.sheetId]?.cells[cellKey(target.coord.row, target.coord.col)]?.input ?? "",
-          )
-            ? "formula"
-            : "nonFormula",
-        });
-      }
-      this.syncTableCalculatedColumnsForCellEdits(document, calculatedColumnEdits);
-      this.applyTableAutoExpansionFollowers(document, autoExpandedTableIds);
-      if (autoExpandedTableIds.size > 0) {
-        this.rebuildFormulaPlan(document);
-      }
     }, mutationOptions);
     return warnings.length > 0 ? { ok: true, warnings } : { ok: true };
   }
@@ -6814,9 +6834,58 @@ export class SpreadsheetEngine {
     }
   }
 
+  private syncTableCellWriteMutations(
+    document: SpreadsheetDocumentState,
+    headerSyncTargets: readonly { sheetId: string; coord: CellCoord }[],
+    autoExpansionTargets: readonly TableAutoExpansionCellEdit[],
+    syncFormulaPlan = true,
+  ): void {
+    const autoExpandedTableIds = this.syncTableAutoExpansionForCellEdits(
+      document,
+      autoExpansionTargets,
+      syncFormulaPlan,
+    );
+    const calculatedColumnEdits: TableCalculatedColumnCellEdit[] = [];
+    const seen = new Set<string>();
+    for (const target of headerSyncTargets) {
+      const key = `${target.sheetId}!${cellKey(target.coord.row, target.coord.col)}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      this.syncTableHeaderForCellEdit(
+        document,
+        target.sheetId,
+        target.coord,
+        syncFormulaPlan,
+      );
+      calculatedColumnEdits.push({
+        sheetId: target.sheetId,
+        coord: target.coord,
+        kind: isFormulaInput(
+          document.sheets[target.sheetId]?.cells[cellKey(target.coord.row, target.coord.col)]?.input ?? "",
+        )
+          ? "formula"
+          : "nonFormula",
+      });
+    }
+    this.syncTableCalculatedColumnsForCellEdits(
+      document,
+      calculatedColumnEdits,
+      syncFormulaPlan,
+    );
+    this.applyTableAutoExpansionFollowers(
+      document,
+      autoExpandedTableIds,
+      syncFormulaPlan,
+    );
+    if (syncFormulaPlan && autoExpandedTableIds.size > 0) {
+      this.rebuildFormulaPlan(document);
+    }
+  }
+
   private syncTableAutoExpansionForCellEdits(
     document: SpreadsheetDocumentState,
     edits: readonly TableAutoExpansionCellEdit[],
+    syncFormulaPlan = true,
   ): Set<string> {
     const expandedTableIds = new Set<string>();
     if (edits.length === 0) return expandedTableIds;
@@ -6871,7 +6940,12 @@ export class SpreadsheetEngine {
       const bounds = this.getTableAutoExpansionBounds(plan);
       if (!bounds) continue;
 
-      if (this.applyTableAutoExpansionBounds(document, plan.table, bounds)) {
+      if (this.applyTableAutoExpansionBounds(
+        document,
+        plan.table,
+        bounds,
+        syncFormulaPlan,
+      )) {
         expandedTableIds.add(plan.table.id);
       }
     }
@@ -6963,6 +7037,7 @@ export class SpreadsheetEngine {
     document: SpreadsheetDocumentState,
     table: SpreadsheetTable,
     bounds: RectBounds,
+    syncFormulaPlan = true,
   ): boolean {
     const sheet = document.sheets[table.sheetId];
     if (!sheet) return false;
@@ -7022,21 +7097,22 @@ export class SpreadsheetEngine {
       delete target.filter;
     }
 
-    this.ensureTableHeaderCells(document, target);
+    this.ensureTableHeaderCells(document, target, syncFormulaPlan);
     return true;
   }
 
   private applyTableAutoExpansionFollowers(
     document: SpreadsheetDocumentState,
     tableIds: ReadonlySet<string>,
+    syncFormulaPlan = true,
   ): void {
     for (const tableId of tableIds) {
       const table = document.tables[tableId];
       if (!table) continue;
 
-      this.applyTableCalculatedColumnCells(document, table);
+      this.applyTableCalculatedColumnCells(document, table, undefined, syncFormulaPlan);
       if (table.showTotals) {
-        this.applyTableTotalRowCells(document, table);
+        this.applyTableTotalRowCells(document, table, syncFormulaPlan);
       }
     }
   }
@@ -7045,6 +7121,7 @@ export class SpreadsheetEngine {
     document: SpreadsheetDocumentState,
     sheetId: string,
     coord: CellCoord,
+    syncFormulaPlan = true,
   ): boolean {
     const table = this.findHeaderTableForCoord(document.tables, sheetId, coord);
     const sheet = document.sheets[sheetId];
@@ -7056,9 +7133,11 @@ export class SpreadsheetEngine {
     table.columns = columns;
     this.rewriteTableColumnReferences(document, table, renames);
     if (table.showTotals) {
-      this.applyTableTotalRowCells(document, table);
+      this.applyTableTotalRowCells(document, table, syncFormulaPlan);
     }
-    this.rebuildFormulaPlan(document);
+    if (syncFormulaPlan) {
+      this.rebuildFormulaPlan(document);
+    }
     return true;
   }
 
@@ -7105,6 +7184,7 @@ export class SpreadsheetEngine {
     document: SpreadsheetDocumentState,
     table: SpreadsheetTable,
     columnIndex?: number,
+    syncFormulaPlan = true,
   ): void {
     const sheet = document.sheets[table.sheetId];
     if (!sheet) return;
@@ -7131,7 +7211,9 @@ export class SpreadsheetEngine {
           format,
           formulaMode: "canonical",
         });
-        this.syncFormulaPlanCell(document, table.sheetId, key);
+        if (syncFormulaPlan) {
+          this.syncFormulaPlanCell(document, table.sheetId, key);
+        }
       }
     }
   }
@@ -7193,6 +7275,7 @@ export class SpreadsheetEngine {
   private syncTableCalculatedColumnsForCellEdits(
     document: SpreadsheetDocumentState,
     edits: readonly TableCalculatedColumnCellEdit[],
+    syncFormulaPlan = true,
   ): boolean {
     if (edits.length === 0) return false;
 
@@ -7266,7 +7349,12 @@ export class SpreadsheetEngine {
           nextColumn.calculatedFormulaOverrides = nextOverrides;
         }
         group.table.columns[group.columnIndex] = nextColumn;
-        this.applyTableCalculatedColumnCells(document, group.table, group.columnIndex);
+        this.applyTableCalculatedColumnCells(
+          document,
+          group.table,
+          group.columnIndex,
+          syncFormulaPlan,
+        );
         changed = true;
         continue;
       }
@@ -7443,6 +7531,7 @@ export class SpreadsheetEngine {
   private ensureTableHeaderCells(
     document: SpreadsheetDocumentState,
     table: SpreadsheetTable,
+    syncFormulaPlan = true,
   ): void {
     if (!table.hasHeaders) return;
 
@@ -7462,13 +7551,16 @@ export class SpreadsheetEngine {
 
       const format = cloneCellFormat(sheet.cells[key]?.format);
       sheet.cells[key] = this.parseCellInput(column.name, { format });
-      this.syncFormulaPlanCell(document, table.sheetId, key);
+      if (syncFormulaPlan) {
+        this.syncFormulaPlanCell(document, table.sheetId, key);
+      }
     }
   }
 
   private applyTableTotalRowCells(
     document: SpreadsheetDocumentState,
     table: SpreadsheetTable,
+    syncFormulaPlan = true,
   ): void {
     const sheet = document.sheets[table.sheetId];
     const totalRow = getSpreadsheetTableTotalRowIndex(table);
@@ -7489,7 +7581,9 @@ export class SpreadsheetEngine {
       } else {
         delete sheet.cells[key];
       }
-      this.syncFormulaPlanCell(document, table.sheetId, key);
+      if (syncFormulaPlan) {
+        this.syncFormulaPlanCell(document, table.sheetId, key);
+      }
     }
   }
 
