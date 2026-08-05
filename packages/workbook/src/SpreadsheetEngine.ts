@@ -632,45 +632,54 @@ function renameNamedRangeInConditionalFormatCondition(
   condition: ConditionalFormatRule["condition"],
   oldName: string,
   nextName: string,
-): void {
-  switch (condition.type) {
+): ConditionalFormatRule["condition"] {
+  const renamed = { ...condition } as ConditionalFormatRule["condition"];
+  switch (renamed.type) {
     case "cellValue":
-      condition.value = renameNamedRangeFormulaOperand(condition.value, oldName, nextName);
-      if ("value2" in condition) {
-        condition.value2 = renameNamedRangeFormulaOperand(condition.value2, oldName, nextName);
+      renamed.value = renameNamedRangeFormulaOperand(renamed.value, oldName, nextName);
+      if ("value2" in renamed) {
+        renamed.value2 = renameNamedRangeFormulaOperand(renamed.value2, oldName, nextName);
       }
-      return;
+      return renamed;
     case "text":
-      condition.value = renameNamedRangeFormulaOperand(condition.value, oldName, nextName);
-      return;
+      renamed.value = renameNamedRangeFormulaOperand(renamed.value, oldName, nextName);
+      return renamed;
     case "colorScale":
-      for (const stop of [condition.min, condition.mid, condition.max]) {
+      for (const key of ["min", "mid", "max"] as const) {
+        const stop = renamed[key];
         if (stop?.type === "formula") {
-          stop.value = renameNamedRangeFormulaOperand(stop.value, oldName, nextName);
+          renamed[key] = {
+            ...stop,
+            value: renameNamedRangeFormulaOperand(stop.value, oldName, nextName),
+          };
         }
       }
-      return;
+      return renamed;
     case "dataBar":
-      for (const stop of [condition.min, condition.max]) {
+      for (const key of ["min", "max"] as const) {
+        const stop = renamed[key];
         if (stop?.type === "formula") {
-          stop.value = renameNamedRangeFormulaOperand(stop.value, oldName, nextName);
+          renamed[key] = {
+            ...stop,
+            value: renameNamedRangeFormulaOperand(stop.value, oldName, nextName),
+          };
         }
       }
-      return;
+      return renamed;
     case "formula":
-      condition.formula = renameNamedRangeRefsInFormula(condition.formula, oldName, nextName);
-      return;
+      renamed.formula = renameNamedRangeRefsInFormula(renamed.formula, oldName, nextName);
+      return renamed;
     case "date":
-      if ("value" in condition) {
-        condition.value = renameNamedRangeFormulaOperand(condition.value, oldName, nextName);
+      if ("value" in renamed) {
+        renamed.value = renameNamedRangeFormulaOperand(renamed.value, oldName, nextName);
       }
-      return;
+      return renamed;
     case "blank":
     case "error":
     case "duplicateValues":
     case "rankedValues":
     case "averageValues":
-      return;
+      return renamed;
   }
 }
 
@@ -3185,12 +3194,15 @@ export class SpreadsheetEngine {
           }
         }
 
-        for (const rule of sheet.conditionalFormats ?? []) {
-          renameNamedRangeInConditionalFormatCondition(
-            rule.condition,
-            current.name,
-            renamed.name,
-          );
+        if (sheet.conditionalFormats) {
+          sheet.conditionalFormats = sheet.conditionalFormats.map((rule) => ({
+            ...rule,
+            condition: renameNamedRangeInConditionalFormatCondition(
+              rule.condition,
+              current.name,
+              renamed.name,
+            ),
+          }));
         }
       }
 

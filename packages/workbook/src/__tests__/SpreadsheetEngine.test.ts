@@ -13,6 +13,7 @@ import {
 import { coerceToNumeric } from "@msheet/formula/coercion";
 import type { FormulaFunctionDefinition } from "@msheet/formula/function-definition";
 import type { FormulaFunctionPack } from "@msheet/formula/function-pack";
+import { getEffectiveCellFormat } from "@msheet/conditional-formatting";
 import {
   materializeFormulaResult,
   type FormulaResult,
@@ -3166,6 +3167,13 @@ describe("SpreadsheetEngine workbook package", () => {
       condition: { type: "formula", formula: "=Limit>0" },
       format: { bgColor: "#dcfce7" },
     })).toBeTruthy();
+    const sheet = engine.getSheet(sheetId)!;
+    expect(getEffectiveCellFormat(
+      sheet,
+      { row: 1, col: 0 },
+      undefined,
+      { namedRanges: engine.getState().namedRanges },
+    )).toMatchObject({ bgColor: "#dcfce7" });
 
     expect(engine.renameNamedRange("Limit", "RenamedLimit")).toBe(true);
     expect(engine.getTable(table!.id)?.columns[1]).toMatchObject({
@@ -3176,6 +3184,12 @@ describe("SpreadsheetEngine workbook package", () => {
       type: "formula",
       formula: "=RenamedLimit>0",
     });
+    expect(getEffectiveCellFormat(
+      sheet,
+      { row: 1, col: 0 },
+      undefined,
+      { namedRanges: engine.getState().namedRanges },
+    )).toMatchObject({ bgColor: "#dcfce7" });
 
     engine.setCellInput(sheetId, 2, 0, "Two");
     expect(engine.getCellData(sheetId, 2, 1)?.input).toBe("=RenamedLimit");
