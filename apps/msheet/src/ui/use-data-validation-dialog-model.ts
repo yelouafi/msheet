@@ -16,6 +16,7 @@ export interface DataValidationDialogViewModel extends SpreadsheetDataValidation
 export interface DataValidationDialogActions {
   dispatchCommand: (command: SpreadsheetDataValidationCommand) => SpreadsheetDataValidationCommandResult;
   parseRangeText: (sheetId: string, text: string) => SelectionRange | null;
+  restoreSelection: (sheetId: string, ranges: readonly SelectionRange[]) => void;
 }
 
 function getViewModel(): DataValidationDialogViewModel {
@@ -37,6 +38,18 @@ export function useDataValidationDialogModel(): {
     parseRangeText: (sheetId, text) => (
       getSpreadsheetSessionRuntimeBinding().session.dataValidation.parseRangeText(sheetId, text)
     ),
+    restoreSelection: (sheetId, ranges) => {
+      const session = getSpreadsheetSessionRuntimeBinding().session;
+      if (session.getState().activeSheetId !== sheetId) {
+        session.sheets.setActiveSheet(sheetId);
+      }
+      const [firstRange, ...additionalRanges] = ranges;
+      if (!firstRange) return;
+      session.selection.setRange(firstRange.start, firstRange.end);
+      for (const range of additionalRanges) {
+        session.selection.addRange(range.start, range.end);
+      }
+    },
   }), []);
   return { actions, viewModel };
 }

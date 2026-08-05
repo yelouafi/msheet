@@ -283,6 +283,10 @@ export type UiMessageKey =
   | "dataValidation.source.namedRange"
   | "dataValidation.sourceSheet"
   | "dataValidation.sourceRange"
+  | "dataValidation.pickSourceRange"
+  | "dataValidation.donePicking"
+  | "dataValidation.pickingHint"
+  | "dataValidation.cancelPicking"
   | "dataValidation.sourceNamedRange"
   | "dataValidation.sourceChooseNamedRange"
   | "dataValidation.listValues"
@@ -1556,6 +1560,10 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "dataValidation.source.namedRange": "Named range",
     "dataValidation.sourceSheet": "Source sheet",
     "dataValidation.sourceRange": "Source range",
+    "dataValidation.pickSourceRange": "Select source range from the sheet",
+    "dataValidation.donePicking": "Done",
+    "dataValidation.pickingHint": "Select cells in the sheet — release to apply, Esc to cancel.",
+    "dataValidation.cancelPicking": "Cancel",
     "dataValidation.sourceNamedRange": "Named range",
     "dataValidation.sourceChooseNamedRange": "Choose a named range",
     "dataValidation.listValues": "Allowed values (one per line)",
@@ -2826,6 +2834,10 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "dataValidation.source.namedRange": "Plage nommée",
     "dataValidation.sourceSheet": "Feuille source",
     "dataValidation.sourceRange": "Plage source",
+    "dataValidation.pickSourceRange": "Sélectionner la plage source dans la feuille",
+    "dataValidation.donePicking": "Terminé",
+    "dataValidation.pickingHint": "Sélectionnez des cellules dans la feuille — relâchez pour appliquer, Échap pour annuler.",
+    "dataValidation.cancelPicking": "Annuler",
     "dataValidation.sourceNamedRange": "Plage nommée",
     "dataValidation.sourceChooseNamedRange": "Choisissez une plage nommée",
     "dataValidation.listValues": "Valeurs autorisées (une par ligne)",

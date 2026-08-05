@@ -1406,8 +1406,21 @@ describe("Spreadsheet DOM interactions", () => {
     await user.click(within(container).getByRole("menuitem", { name: "Data validation" }));
     let dialog = within(container).getByRole("dialog", { name: "Data validation" });
     await user.selectOptions(within(dialog).getByTestId("data-validation-source-kind"), "range");
-    await user.clear(within(dialog).getByTestId("data-validation-source-range"));
-    await user.type(within(dialog).getByTestId("data-validation-source-range"), "E1:E2");
+    await user.click(within(dialog).getByTestId("data-validation-source-range-pick"));
+    expect(within(container).getByTestId("data-validation-source-range").getAttribute("data-picking"))
+      .toBe("true");
+    act(() => {
+      setSelection({ row: 0, col: 4 }, { row: 1, col: 4 });
+    });
+    fireEvent.mouseUp(document.body);
+    await waitFor(() => {
+      expect((within(container).getByTestId("data-validation-source-range") as HTMLInputElement).value)
+        .toBe("E1:E2");
+      expect(within(container).getByTestId("data-validation-source-range").getAttribute("data-picking"))
+        .toBe("false");
+      expect(getSpreadsheetStoreDebugSnapshot().selection.activeCell)
+        .toEqual({ row: 0, col: 0 });
+    });
     await user.click(within(dialog).getByRole("button", { name: "Apply" }));
 
     const { engine, session } = getSpreadsheetRuntime();

@@ -4,6 +4,8 @@ import { useDataValidationDialogModel } from "./use-data-validation-dialog-model
 import { useUiStrings } from "./ui-i18n";
 import { formatCellRange } from "./spreadsheet-ui-session";
 import { getDataValidationSourceErrorMessage } from "./data-validation-source-error";
+import { CheckIcon, RangeSelectIcon } from "./icons";
+import type { SelectionRange } from "./spreadsheet-ui-session";
 
 interface DataValidationDialogProps {
   onClose: () => void;
@@ -14,6 +16,17 @@ function splitValues(text: string): string[] {
     .split(/\r?\n/)
     .map((value) => value.trim())
     .filter((value) => value.length > 0);
+}
+
+function cloneRanges(ranges: readonly SelectionRange[]): SelectionRange[] {
+  return ranges.map((range) => ({
+    start: { ...range.start },
+    end: { ...range.end },
+  }));
+}
+
+function selectionKey(sheetId: string, ranges: readonly SelectionRange[]): string {
+  return JSON.stringify({ sheetId, ranges });
 }
 
 type SourceKind = "literal" | "range" | "namedRange";
@@ -28,6 +41,15 @@ export function DataValidationDialog({ onClose }: DataValidationDialogProps) {
   const errorMessageId = useId();
   const inputMessageId = useId();
   const valuesRef = useRef<HTMLTextAreaElement>(null);
+  const targetSelectionRef = useRef({
+    sheetId: viewModel.activeSheetId,
+    ranges: cloneRanges(viewModel.selectionRanges),
+    label: viewModel.selectionRangeText,
+  });
+  const rangePickingRef = useRef(false);
+  const rangePickBaselineRef = useRef<string | null>(null);
+  const rangePickDirtyRef = useRef(false);
+  const rangeBeforePickRef = useRef<{ sheetId: string; text: string } | null>(null);
   const initialSource = viewModel.activeRule?.condition.kind === "list"
     ? viewModel.activeRule.condition.source
     : { kind: "literal" as const, values: [] };
@@ -49,11 +71,67 @@ export function DataValidationDialog({ onClose }: DataValidationDialogProps) {
   const [inputMessage, setInputMessage] = useState(() => viewModel.activeRule?.inputMessage?.message ?? "");
   const [errorMessage, setErrorMessage] = useState(() => viewModel.activeRule?.errorMessage?.message ?? "");
   const [error, setError] = useState<string | null>(null);
+  const [rangePicking, setRangePicking] = useState(false);
+
+  const restoreTargetSelection = useCallback(() => {
+    actions.restoreSelection(
+      targetSelectionRef.current.sheetId,
+      targetSelectionRef.current.ranges,
+    );
+  }, [actions]);
+
+  const stopRangePicking = useCallback(() => {
+    rangePickingRef.current = false;
+    rangePickBaselineRef.current = null;
+    rangePickDirtyRef.current = false;
+    setRangePicking(false);
+  }, []);
+
+  const cancelRangePicking = useCallback(() => {
+    const previous = rangeBeforePickRef.current;
+    if (previous) {
+      setRangeSheetId(previous.sheetId);
+      setRangeText(previous.text);
+    }
+    rangeBeforePickRef.current = null;
+    stopRangePicking();
+    restoreTargetSelection();
+  }, [restoreTargetSelection, stopRangePicking]);
+
+  const commitRangePicking = useCallback(() => {
+    if (!rangePickingRef.current) return;
+
+    const currentKey = selectionKey(viewModel.activeSheetId, viewModel.selectionRanges);
+    if (rangePickDirtyRef.current || currentKey !== rangePickBaselineRef.current) {
+      const range = viewModel.selectionRanges.length === 1
+        ? viewModel.selectionRanges[0]
+        : undefined;
+      if (range) {
+        setRangeSheetId(viewModel.activeSheetId);
+        setRangeText(formatCellRange(range));
+        setError(null);
+      }
+    }
+    rangeBeforePickRef.current = null;
+    stopRangePicking();
+    restoreTargetSelection();
+  }, [restoreTargetSelection, stopRangePicking, viewModel.activeSheetId, viewModel.selectionRanges]);
+
+  const startRangePicking = useCallback(() => {
+    rangeBeforePickRef.current = { sheetId: rangeSheetId, text: rangeText };
+    rangePickBaselineRef.current = selectionKey(viewModel.activeSheetId, viewModel.selectionRanges);
+    rangePickDirtyRef.current = false;
+    rangePickingRef.current = true;
+    setError(null);
+    setRangePicking(true);
+  }, [rangeSheetId, rangeText, viewModel.activeSheetId, viewModel.selectionRanges]);
 
   const closeDialog = useCallback(() => {
+    rangePickingRef.current = false;
+    restoreTargetSelection();
     onClose();
     returnFocusToGrid();
-  }, [onClose, returnFocusToGrid]);
+  }, [onClose, restoreTargetSelection, returnFocusToGrid]);
 
   useEffect(() => {
     valuesRef.current?.focus();
@@ -63,11 +141,39 @@ export function DataValidationDialog({ onClose }: DataValidationDialogProps) {
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return;
       event.preventDefault();
-      closeDialog();
+      if (rangePickingRef.current) {
+        cancelRangePicking();
+      } else {
+        closeDialog();
+      }
     };
     document.addEventListener("keydown", handleKeyDown);
     return () => document.removeEventListener("keydown", handleKeyDown);
-  }, [closeDialog]);
+  }, [cancelRangePicking, closeDialog]);
+
+  useEffect(() => {
+    if (!rangePicking) return;
+    const currentKey = selectionKey(viewModel.activeSheetId, viewModel.selectionRanges);
+    if (currentKey === rangePickBaselineRef.current) return;
+    if (viewModel.selectionRanges.length !== 1) return;
+
+    rangePickBaselineRef.current = currentKey;
+    rangePickDirtyRef.current = true;
+    setRangeSheetId(viewModel.activeSheetId);
+    setRangeText(formatCellRange(viewModel.selectionRanges[0]!));
+    setError(null);
+  }, [rangePicking, viewModel.activeSheetId, viewModel.selectionRanges]);
+
+  useEffect(() => {
+    if (!rangePicking) return undefined;
+    const handlePointerUp = () => commitRangePicking();
+    document.addEventListener("pointerup", handlePointerUp);
+    document.addEventListener("mouseup", handlePointerUp);
+    return () => {
+      document.removeEventListener("pointerup", handlePointerUp);
+      document.removeEventListener("mouseup", handlePointerUp);
+    };
+  }, [commitRangePicking, rangePicking]);
 
   const submit = () => {
     let source:
@@ -93,6 +199,7 @@ export function DataValidationDialog({ onClose }: DataValidationDialogProps) {
     }
     const result = actions.dispatchCommand({
       kind: "applyListRule",
+      ranges: cloneRanges(targetSelectionRef.current.ranges),
       source,
       invalidBehavior,
       allowBlank,
@@ -112,15 +219,79 @@ export function DataValidationDialog({ onClose }: DataValidationDialogProps) {
   };
 
   const clear = () => {
+    restoreTargetSelection();
     actions.dispatchCommand({ kind: "clearSelectedRules" });
     closeDialog();
   };
 
+  const sourceRangeField = (
+    <label className="block">
+      <span className="mb-1 block text-[13px] font-medium text-gray-900">{t("dataValidation.sourceRange")}</span>
+      <span className={`flex h-9 items-center rounded-lg border bg-white pl-3 pr-1.5 focus-within:ring-2 focus-within:ring-green-700/25 ${
+        error ? "border-red-400 focus-within:border-red-500" : rangePicking ? "border-blue-500 focus-within:border-blue-600" : "border-gray-300 focus-within:border-green-700"
+      }`}>
+        <input
+          data-testid="data-validation-source-range"
+          className="min-w-0 flex-1 bg-transparent text-[13px] text-gray-900 outline-none"
+          value={rangeText}
+          readOnly={rangePicking}
+          onChange={(event) => {
+            setRangeText(event.target.value);
+            setError(null);
+          }}
+          placeholder="A1:A3"
+          aria-invalid={error ? "true" : undefined}
+          data-picking={rangePicking ? "true" : "false"}
+        />
+        <button
+          type="button"
+          data-testid="data-validation-source-range-pick"
+          aria-label={rangePicking ? t("dataValidation.donePicking") : t("dataValidation.pickSourceRange")}
+          aria-pressed={rangePicking}
+          title={rangePicking ? t("dataValidation.donePicking") : t("dataValidation.pickSourceRange")}
+          className={`ml-2 flex h-7 w-7 shrink-0 items-center justify-center rounded-md border ${
+            rangePicking
+              ? "border-blue-600 bg-blue-600 text-white hover:bg-blue-700"
+              : "border-gray-300 bg-white text-gray-600 hover:bg-gray-50"
+          }`}
+          onClick={() => {
+            if (rangePicking) {
+              commitRangePicking();
+            } else {
+              startRangePicking();
+            }
+          }}
+        >
+          {rangePicking ? <CheckIcon /> : <RangeSelectIcon />}
+        </button>
+      </span>
+    </label>
+  );
+
+  const sourceSheetField = (
+    <label className="block">
+      <span className="mb-1 block text-[13px] font-medium text-gray-900">{t("dataValidation.sourceSheet")}</span>
+      <select
+        data-testid="data-validation-source-sheet"
+        className="h-9 w-full rounded-lg border border-gray-300 bg-white px-2 text-[13px] text-gray-900 outline-none focus:border-green-700 focus:ring-2 focus:ring-green-700/25"
+        value={rangeSheetId}
+        onChange={(event) => setRangeSheetId(event.target.value)}
+      >
+        {viewModel.sourceSheets.map((sheet) => <option key={sheet.id} value={sheet.id}>{sheet.name}</option>)}
+        {!viewModel.sourceSheets.some((sheet) => sheet.id === rangeSheetId) && rangeSheetId ? (
+          <option value={rangeSheetId}>{rangeSheetId}</option>
+        ) : null}
+      </select>
+    </label>
+  );
+
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/25 p-4"
+      className={rangePicking
+        ? "pointer-events-none fixed inset-0 z-50"
+        : "fixed inset-0 z-50 flex items-center justify-center bg-black/25 p-4"}
       onMouseDown={(event) => {
-        if (event.target === event.currentTarget) closeDialog();
+        if (!rangePicking && event.target === event.currentTarget) closeDialog();
       }}
     >
       <form
@@ -128,18 +299,40 @@ export function DataValidationDialog({ onClose }: DataValidationDialogProps) {
         role="dialog"
         aria-modal="true"
         aria-label={t("dataValidation.dialogLabel")}
-        className="w-full max-w-[430px] rounded-2xl border border-gray-200 bg-white p-5 shadow-[0_24px_64px_rgba(15,23,42,0.24)]"
+        className={rangePicking
+          ? "pointer-events-auto fixed left-4 top-4 w-[min(430px,calc(100vw-32px))] rounded-xl border border-blue-200 bg-white p-3 shadow-[0_12px_32px_rgba(15,23,42,0.18)]"
+          : "w-full max-w-[430px] rounded-2xl border border-gray-200 bg-white p-5 shadow-[0_24px_64px_rgba(15,23,42,0.24)]"}
         onSubmit={(event) => {
           event.preventDefault();
-          submit();
+          if (!rangePicking) submit();
         }}
       >
-        <h2 className="text-[18px] font-semibold text-gray-900">{t("dataValidation.title")}</h2>
-        <p className="mt-1 text-[12px] text-gray-600">
-          {t("dataValidation.appliesTo", { range: viewModel.selectionRangeText })}
-        </p>
+        {rangePicking ? (
+          <>
+            <h2 className="text-[15px] font-semibold text-gray-900">{t("dataValidation.pickSourceRange")}</h2>
+            <p className="mt-1 text-[12px] leading-5 text-gray-600">{t("dataValidation.pickingHint")}</p>
+            <div className="mt-3 space-y-2">
+              {sourceSheetField}
+              {sourceRangeField}
+            </div>
+            <div className="mt-3 flex justify-end">
+              <button
+                type="button"
+                className="rounded-lg bg-gray-100 px-4 py-2 text-[13px] text-gray-800 hover:bg-gray-200"
+                onClick={cancelRangePicking}
+              >
+                {t("dataValidation.cancelPicking")}
+              </button>
+            </div>
+          </>
+        ) : (
+          <>
+            <h2 className="text-[18px] font-semibold text-gray-900">{t("dataValidation.title")}</h2>
+            <p className="mt-1 text-[12px] text-gray-600">
+              {t("dataValidation.appliesTo", { range: targetSelectionRef.current.label })}
+            </p>
 
-        <div className="mt-4 space-y-3">
+            <div className="mt-4 space-y-3">
           <label className="block">
             <span className="mb-1 block text-[13px] font-medium text-gray-900">{t("dataValidation.source")}</span>
             <select
@@ -178,33 +371,8 @@ export function DataValidationDialog({ onClose }: DataValidationDialogProps) {
 
           {sourceKind === "range" ? (
             <div className="space-y-2">
-              <label className="block">
-                <span className="mb-1 block text-[13px] font-medium text-gray-900">{t("dataValidation.sourceSheet")}</span>
-                <select
-                  data-testid="data-validation-source-sheet"
-                  className="h-9 w-full rounded-lg border border-gray-300 bg-white px-2 text-[13px] text-gray-900 outline-none focus:border-green-700 focus:ring-2 focus:ring-green-700/25"
-                  value={rangeSheetId}
-                  onChange={(event) => setRangeSheetId(event.target.value)}
-                >
-                  {viewModel.sourceSheets.map((sheet) => <option key={sheet.id} value={sheet.id}>{sheet.name}</option>)}
-                  {!viewModel.sourceSheets.some((sheet) => sheet.id === rangeSheetId) && rangeSheetId ? (
-                    <option value={rangeSheetId}>{rangeSheetId}</option>
-                  ) : null}
-                </select>
-              </label>
-              <label className="block">
-                <span className="mb-1 block text-[13px] font-medium text-gray-900">{t("dataValidation.sourceRange")}</span>
-                <input
-                  data-testid="data-validation-source-range"
-                  className="h-9 w-full rounded-lg border border-gray-300 bg-white px-3 text-[13px] text-gray-900 outline-none focus:border-green-700 focus:ring-2 focus:ring-green-700/25"
-                  value={rangeText}
-                  onChange={(event) => {
-                    setRangeText(event.target.value);
-                    setError(null);
-                  }}
-                  placeholder="A1:A3"
-                />
-              </label>
+              {sourceSheetField}
+              {sourceRangeField}
             </div>
           ) : null}
 
@@ -278,9 +446,9 @@ export function DataValidationDialog({ onClose }: DataValidationDialogProps) {
               onChange={(event) => setErrorMessage(event.target.value)}
             />
           </label>
-        </div>
+            </div>
 
-        <div className="mt-5 flex justify-between gap-2">
+            <div className="mt-5 flex justify-between gap-2">
           <button
             type="button"
             className="rounded-lg px-3 py-2 text-[13px] text-red-700 hover:bg-red-50"
@@ -303,7 +471,9 @@ export function DataValidationDialog({ onClose }: DataValidationDialogProps) {
               {t("dataValidation.apply")}
             </button>
           </div>
-        </div>
+            </div>
+          </>
+        )}
       </form>
     </div>
   );
