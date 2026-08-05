@@ -42,6 +42,7 @@ export function CellEditor({ model }: CellEditorProps) {
   const {
     displayLanguage,
     editValidationError,
+    editValidationMessageCode,
     editValidationSourceError,
     editorSelectionEnd,
     editorSelectionStart,
@@ -224,7 +225,7 @@ export function CellEditor({ model }: CellEditorProps) {
         >
           {editValidationSourceError
             ? getDataValidationSourceErrorMessage(editValidationSourceError, t)
-            : getDataValidationMessage(editValidationError, t)}
+            : getDataValidationMessage(editValidationError, t, editValidationMessageCode)}
         </div>
       ) : null}
       <FormulaAutocompleteMenu

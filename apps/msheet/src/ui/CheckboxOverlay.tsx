@@ -1,6 +1,6 @@
 import { memo } from "react";
 import type { GridCheckboxOverlayViewModel } from "./spreadsheet-ui-renderer";
-import { useDataValidationDropdownActions } from "./use-data-validation-dropdown-model";
+import { useCheckboxOverlayToggle } from "./use-checkbox-overlay-actions";
 import { useUiStrings } from "./ui-i18n";
 
 interface CheckboxOverlayProps {
@@ -9,7 +9,7 @@ interface CheckboxOverlayProps {
 
 export const CheckboxOverlay = memo(function CheckboxOverlay({ models }: CheckboxOverlayProps) {
   const { t } = useUiStrings();
-  const dispatchCommand = useDataValidationDropdownActions();
+  const toggleCheckbox = useCheckboxOverlayToggle();
 
   return (
     <>
@@ -39,7 +39,7 @@ export const CheckboxOverlay = memo(function CheckboxOverlay({ models }: Checkbo
             onMouseDown={(event) => event.stopPropagation()}
             onClick={(event) => {
               event.stopPropagation();
-              dispatchCommand(readModel.toggleCommand);
+              toggleCheckbox(readModel.coord);
             }}
           />
         );

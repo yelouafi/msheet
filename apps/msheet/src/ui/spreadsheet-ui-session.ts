@@ -134,6 +134,7 @@ export type {
   SpreadsheetDelimitedTextSessionApi,
   ConditionalFormatTextOperator,
   ConditionalFormatTextOperand,
+  DataValidationMessageCode,
   DataValidationSourceError,
   DataValidationSourceErrorCode,
   SpreadsheetCustomColorCommand,

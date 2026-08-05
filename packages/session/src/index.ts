@@ -23,6 +23,7 @@ export type {
   DataValidationListSource,
 } from "@msheet/core/types";
 export type {
+  DataValidationMessageCode,
   DataValidationSourceError,
   DataValidationSourceErrorCode,
 } from "@msheet/workbook";

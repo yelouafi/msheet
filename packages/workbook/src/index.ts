@@ -75,6 +75,7 @@ export type {
   DataValidationError,
   DataValidationListRuleInput,
   DataValidationBooleanRuleInput,
+  DataValidationMessageCode,
   DataValidationWarning,
   PivotProtectedCellError,
   WriteCellsOptions,

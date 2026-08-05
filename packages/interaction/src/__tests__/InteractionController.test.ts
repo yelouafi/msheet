@@ -139,6 +139,19 @@ describe("SpreadsheetInteractionController keyboard routing", () => {
     expect(engine.getCellData(sheetId, 0, 0)).toBeUndefined();
   });
 
+  it("selects an inactive checkbox cell before toggling it", () => {
+    const sheetId = session.getState().activeSheetId;
+    session.dataValidation.applyCheckboxRule({
+      ranges: [{ start: { row: 0, col: 0 }, end: { row: 1, col: 0 } }],
+      allowBlank: true,
+    });
+    session.selection.setActiveCell({ row: 0, col: 0 });
+
+    expect(controller.pointerDownOnCell({ row: 1, col: 0 })).toBe(true);
+    expect(session.getState().selection.activeCell).toEqual({ row: 1, col: 0 });
+    expect(engine.getCellData(sheetId, 1, 0)?.value).toBe(true);
+  });
+
   it("commits from the cell editor and moves selection", () => {
     session.editor.startEditing("42");
 

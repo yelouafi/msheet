@@ -9,7 +9,11 @@ import type {
   CellCoord,
   SelectionState,
 } from "@msheet/core/types";
-import type { DataValidationSourceError, SpreadsheetEngine } from "@msheet/workbook";
+import type {
+  DataValidationMessageCode,
+  DataValidationSourceError,
+  SpreadsheetEngine,
+} from "@msheet/workbook";
 import {
   type HistoryEntry,
   type HistoryState,
@@ -120,6 +124,7 @@ export interface SessionState {
   editingSheetId: string | null;
   editValue: string;
   editValidationError: string | null;
+  editValidationMessageCode: DataValidationMessageCode | null;
   editValidationSourceError: DataValidationSourceError | null;
   dataValidationFeedback: SpreadsheetDataValidationFeedbackReadModel | null;
   editCursorPos: number;
@@ -216,6 +221,7 @@ export class SpreadsheetSession {
       editingSheetId: null,
       editValue: "",
       editValidationError: null,
+      editValidationMessageCode: null,
       editValidationSourceError: null,
       dataValidationFeedback: null,
       editCursorPos: 0,
@@ -296,6 +302,7 @@ export class SpreadsheetSession {
               message: warning.message,
               sheetId: warning.sheetId,
               coord: { ...warning.coord },
+              ...(warning.messageCode ? { messageCode: warning.messageCode } : {}),
               ...(warning.sourceError ? { sourceError: warning.sourceError } : {}),
             }
           : null,
@@ -319,6 +326,7 @@ export class SpreadsheetSession {
               message: warning.message,
               sheetId: warning.sheetId,
               coord: { ...warning.coord },
+              ...(warning.messageCode ? { messageCode: warning.messageCode } : {}),
               ...(warning.sourceError ? { sourceError: warning.sourceError } : {}),
             }
           : null,
@@ -690,6 +698,7 @@ export class SpreadsheetSession {
         editingSheetId: null,
         editValue: "",
         editValidationError: null,
+        editValidationMessageCode: null,
         editValidationSourceError: null,
         editCursorPos: 0,
         formulaRefAnchor: null,
@@ -821,6 +830,7 @@ export class SpreadsheetSession {
       editingSheetId: null,
       editValue: "",
       editValidationError: null,
+      editValidationMessageCode: null,
       editValidationSourceError: null,
       dataValidationFeedback: null,
       editCursorPos: 0,
@@ -864,6 +874,7 @@ function shallowEqualSessionState(a: SessionState, b: SessionState): boolean {
     a.editingSheetId === b.editingSheetId &&
     a.editValue === b.editValue &&
     a.editValidationError === b.editValidationError &&
+    a.editValidationMessageCode === b.editValidationMessageCode &&
     a.editValidationSourceError === b.editValidationSourceError &&
     a.dataValidationFeedback === b.dataValidationFeedback &&
     a.editCursorPos === b.editCursorPos &&

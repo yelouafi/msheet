@@ -1452,12 +1452,50 @@ describe("Spreadsheet DOM interactions", () => {
     });
 
     act(() => {
+      session.dataValidation.applyCheckboxRule({
+        ranges: [{ start: { row: 2, col: 0 }, end: { row: 2, col: 0 } }],
+        allowBlank: true,
+      });
+      session.selection.setActiveCell({ row: 0, col: 0 });
+    });
+    const inactiveCheckbox = within(container).getByTestId("data-validation-checkbox-2-0");
+    fireEvent.click(inactiveCheckbox);
+    await waitFor(() => {
+      expect(session.getState().selection.activeCell).toEqual({ row: 2, col: 0 });
+      expect(getCellData(sheetId, 2, 0)?.input).toBe("TRUE");
+    });
+
+    act(() => {
       session.editor.startEditing("maybe");
       expect(session.editor.commitEdit()).toBe(false);
     });
     await waitFor(() => {
       expect(within(container).getByTestId("cell-editor-validation-error").textContent)
         .toContain("Saisissez TRUE ou FALSE.");
+    });
+    act(() => setDisplayLanguage("en"));
+  });
+
+  it("keeps an authored boolean validation message verbatim across localization", async () => {
+    const { container } = render(<Spreadsheet />);
+    const { engine, session } = getSpreadsheetRuntime();
+    const sheetId = session.getState().activeSheetId;
+
+    act(() => {
+      engine.addBooleanDataValidationRule(sheetId, {
+        ranges: [{ start: { row: 0, col: 0 }, end: { row: 0, col: 0 } }],
+        errorMessage: { message: "Enter TRUE or FALSE." },
+      });
+      setDisplayLanguage("fr");
+      session.editor.startEditing("maybe");
+      expect(session.editor.commitEdit()).toBe(false);
+    });
+
+    await waitFor(() => {
+      expect(within(container).getByTestId("cell-editor-validation-error").textContent)
+        .toContain("Enter TRUE or FALSE.");
+      expect(within(container).getByTestId("cell-editor-validation-error").textContent)
+        .not.toContain("Saisissez TRUE ou FALSE.");
     });
     act(() => setDisplayLanguage("en"));
   });

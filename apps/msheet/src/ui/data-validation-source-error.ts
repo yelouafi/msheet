@@ -1,4 +1,5 @@
 import type {
+  DataValidationMessageCode,
   DataValidationSourceError,
   DataValidationSourceErrorCode,
 } from "./spreadsheet-ui-session";
@@ -6,9 +7,13 @@ import type { UiMessageKey } from "./ui-i18n";
 
 type Translate = (key: UiMessageKey) => string;
 
-export function getDataValidationMessage(message: string, t: Translate): string {
-  if (message === "Enter TRUE or FALSE.") return t("dataValidation.booleanError");
-  if (message === "This value is not TRUE or FALSE.") return t("dataValidation.booleanWarning");
+export function getDataValidationMessage(
+  message: string,
+  t: Translate,
+  messageCode?: DataValidationMessageCode | null,
+): string {
+  if (messageCode === "booleanError") return t("dataValidation.booleanError");
+  if (messageCode === "booleanWarning") return t("dataValidation.booleanWarning");
   return message;
 }
 

@@ -442,8 +442,11 @@ export interface DataValidationError {
   ruleId: string;
   behavior: DataValidationInvalidBehavior;
   conditionKind?: "list" | "boolean";
+  messageCode?: DataValidationMessageCode;
   sourceError?: DataValidationSourceError;
 }
+
+export type DataValidationMessageCode = "booleanError" | "booleanWarning";
 
 export interface DataValidationWarning {
   code: "dataValidationWarning";
@@ -453,6 +456,7 @@ export interface DataValidationWarning {
   ruleId: string;
   behavior: "warn";
   conditionKind?: "list" | "boolean";
+  messageCode?: DataValidationMessageCode;
   sourceError?: DataValidationSourceError;
 }
 
@@ -5199,6 +5203,8 @@ export class SpreadsheetEngine {
     const values = rule?.condition.kind === "list"
       ? (result.sourceError ? "" : this.resolveDataValidationSource(rule.condition.source).values.join(", "))
       : "";
+    const usesDefaultBooleanMessage = rule?.condition.kind === "boolean"
+      && result.message?.message === undefined;
     return {
       code: "dataValidation",
       message: result.sourceError?.message
@@ -5211,6 +5217,7 @@ export class SpreadsheetEngine {
       ruleId: rule?.id ?? "",
       behavior: result.behavior ?? "reject",
       ...(rule?.condition.kind ? { conditionKind: rule.condition.kind } : {}),
+      ...(usesDefaultBooleanMessage ? { messageCode: "booleanError" as const } : {}),
       ...(result.sourceError ? { sourceError: result.sourceError } : {}),
     };
   }
@@ -5224,6 +5231,8 @@ export class SpreadsheetEngine {
     const values = rule?.condition.kind === "list"
       ? (result.sourceError ? "" : this.resolveDataValidationSource(rule.condition.source).values.join(", "))
       : "";
+    const usesDefaultBooleanMessage = rule?.condition.kind === "boolean"
+      && result.message?.message === undefined;
     return {
       code: "dataValidationWarning",
       message: result.sourceError?.message
@@ -5236,6 +5245,7 @@ export class SpreadsheetEngine {
       ruleId: rule?.id ?? "",
       behavior: "warn",
       ...(rule?.condition.kind ? { conditionKind: rule.condition.kind } : {}),
+      ...(usesDefaultBooleanMessage ? { messageCode: "booleanWarning" as const } : {}),
       ...(result.sourceError ? { sourceError: result.sourceError } : {}),
     };
   }

@@ -10,6 +10,7 @@ import type {
   DataValidationError,
   DataValidationBooleanRuleInput,
   DataValidationListRuleInput,
+  DataValidationMessageCode,
   DataValidationSourceError,
   DataValidationWarning,
   SpreadsheetEngine,
@@ -96,6 +97,7 @@ export interface SpreadsheetDataValidationFeedbackReadModel {
   message: string;
   sheetId: string;
   coord: CellCoord;
+  messageCode?: DataValidationMessageCode;
   sourceError?: DataValidationSourceError;
 }
 
@@ -125,7 +127,8 @@ export function createSpreadsheetCheckboxReadModel(
 
   const cell = engine.getCellData(sheetId, coord.row, coord.col);
   const isBlank = !cell || (cell.input === "" && cell.value === null);
-  const value = typeof cell?.value === "boolean" ? cell.value : null;
+  const isFormula = cell?.source?.kind === "formula" || cell?.input.trimStart().startsWith("=");
+  const value = !isFormula && typeof cell?.value === "boolean" ? cell.value : null;
   const state: SpreadsheetCheckboxState = isBlank
     ? "blank"
     : value === true

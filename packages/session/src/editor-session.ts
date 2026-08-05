@@ -10,6 +10,7 @@ import {
   normalizeSpreadsheetTableNameKey,
 } from "@msheet/core/tables";
 import type {
+  DataValidationMessageCode,
   DataValidationSourceError,
   DataValidationWarning,
   SpreadsheetDocumentState,
@@ -255,6 +256,7 @@ export interface EditorSessionState {
   activeSheetId: string;
   editCursorPos: number;
   editValidationError: string | null;
+  editValidationMessageCode: DataValidationMessageCode | null;
   editValidationSourceError: DataValidationSourceError | null;
   dataValidationFeedback: SpreadsheetDataValidationFeedbackReadModel | null;
   editingSheetId: string | null;
@@ -427,6 +429,9 @@ export class EditorSessionFacet implements SpreadsheetEditorSessionApi {
       this.context.setState({
         dataValidationFeedback: null,
         editValidationError: result.error.message,
+        editValidationMessageCode: result.error.code === "dataValidation"
+          ? result.error.messageCode ?? null
+          : null,
         editValidationSourceError: result.error.code === "dataValidation"
           ? result.error.sourceError ?? null
           : null,
@@ -1166,6 +1171,7 @@ export class EditorSessionFacet implements SpreadsheetEditorSessionApi {
     | "editingSheetId"
     | "editValue"
     | "editValidationError"
+    | "editValidationMessageCode"
     | "editValidationSourceError"
     | "dataValidationFeedback"
     | "editCursorPos"
@@ -1185,6 +1191,7 @@ export class EditorSessionFacet implements SpreadsheetEditorSessionApi {
       editingSheetId: null,
       editValue: "",
       editValidationError: null,
+      editValidationMessageCode: null,
       editValidationSourceError: null,
       dataValidationFeedback: null,
       editCursorPos: 0,
@@ -1201,6 +1208,7 @@ export class EditorSessionFacet implements SpreadsheetEditorSessionApi {
       message: warning.message,
       sheetId: warning.sheetId,
       coord: { ...warning.coord },
+      ...(warning.messageCode ? { messageCode: warning.messageCode } : {}),
       ...(warning.sourceError ? { sourceError: warning.sourceError } : {}),
     };
   }

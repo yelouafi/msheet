@@ -2,7 +2,10 @@ import {
   useMemo,
 } from "react";
 import type { DisplayLanguageSetting } from "./display-language";
-import type { DataValidationSourceError } from "./spreadsheet-ui-session";
+import type {
+  DataValidationMessageCode,
+  DataValidationSourceError,
+} from "./spreadsheet-ui-session";
 import type { KeyboardTarget } from "@msheet/interaction";
 import {
   applyFormulaAutocomplete,
@@ -30,6 +33,7 @@ import {
 export interface CellEditorViewModel {
   displayLanguage: DisplayLanguageSetting;
   editValidationError: string | null;
+  editValidationMessageCode: DataValidationMessageCode | null;
   editValidationSourceError: DataValidationSourceError | null;
   editorSelectionEnd: number;
   editorSelectionStart: number;
@@ -68,6 +72,7 @@ function createCellEditorViewModel(): CellEditorViewModel {
   return {
     displayLanguage: getDisplayLanguage(),
     editValidationError: state.editValidationError,
+    editValidationMessageCode: state.editValidationMessageCode,
     editValidationSourceError: state.editValidationSourceError,
     editorSelectionEnd: state.editorSelectionEnd,
     editorSelectionStart: state.editorSelectionStart,

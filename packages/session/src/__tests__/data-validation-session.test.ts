@@ -118,6 +118,7 @@ describe("data validation session", () => {
     const engine = new SpreadsheetEngine({ persistence: null, rows: 10, cols: 6 });
     const session = new SpreadsheetSession(engine);
     const sheetId = session.getState().activeSheetId;
+    engine.setCellInput(sheetId, 3, 1, "=TRUE");
     session.selection.setRange({ row: 1, col: 1 }, { row: 3, col: 1 });
 
     expect(session.dataValidation.dispatchCommand({
@@ -144,6 +145,12 @@ describe("data validation session", () => {
     engine.setCellInput(sheetId, 2, 1, "invalid");
     expect(session.dataValidation.getCheckboxReadModel(sheetId, { row: 2, col: 1 })?.state).toBe("invalid");
     expect(session.dataValidation.toggleCheckbox(sheetId, { row: 2, col: 1 })).toEqual({ ok: false, code: "notCheckbox" });
+    expect(session.dataValidation.getCheckboxReadModel(sheetId, { row: 3, col: 1 })).toMatchObject({
+      input: "=TRUE",
+      state: "invalid",
+      value: null,
+    });
+    expect(session.dataValidation.toggleCheckbox(sheetId, { row: 3, col: 1 })).toEqual({ ok: false, code: "notCheckbox" });
   });
 
   it("keeps checkbox editor, paste, and clear validation atomic", () => {
@@ -166,6 +173,7 @@ describe("data validation session", () => {
     expect(session.getState()).toMatchObject({
       editingCell: { row: 0, col: 0 },
       editValidationError: "Enter TRUE or FALSE.",
+      editValidationMessageCode: "booleanError",
     });
 
     session.editor.cancelEdit();
@@ -184,6 +192,9 @@ describe("data validation session", () => {
       invalidBehavior: "warn",
     });
     expect(session.toolbar.clearSelection()).toMatchObject({ ok: true, warnings: [{ code: "dataValidationWarning" }] });
+    expect(session.dataValidation.getFeedbackReadModel()).toMatchObject({
+      messageCode: "booleanWarning",
+    });
     expect(engine.getCellData(sheetId, 0, 0)?.input).toBe("");
   });
 

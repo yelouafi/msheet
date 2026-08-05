@@ -1472,6 +1472,9 @@ export class ToolbarSessionFacet implements SpreadsheetToolbarSessionApi {
         message: result.error.message,
         sheetId: result.error.sheetId,
         coord: { row: result.error.coord.row, col: result.error.coord.col },
+        ...(result.error.code === "dataValidation" && result.error.messageCode
+          ? { messageCode: result.error.messageCode }
+          : {}),
         ...(result.error.code === "dataValidation" && result.error.sourceError
           ? { sourceError: result.error.sourceError }
           : {}),
@@ -1486,6 +1489,7 @@ export class ToolbarSessionFacet implements SpreadsheetToolbarSessionApi {
           message: warning.message,
           sheetId: warning.sheetId,
           coord: { row: warning.coord.row, col: warning.coord.col },
+          ...(warning.messageCode ? { messageCode: warning.messageCode } : {}),
           ...(warning.sourceError ? { sourceError: warning.sourceError } : {}),
         }
       : null);

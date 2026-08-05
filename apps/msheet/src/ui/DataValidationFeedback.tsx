@@ -35,7 +35,7 @@ export const DataValidationFeedback = memo(function DataValidationFeedback() {
       <span data-testid="data-validation-feedback-message">
         {feedback.sourceError
           ? getDataValidationSourceErrorMessage(feedback.sourceError, t)
-          : getDataValidationMessage(feedback.message, t)}
+          : getDataValidationMessage(feedback.message, t, feedback.messageCode)}
       </span>
       <button
         type="button"
