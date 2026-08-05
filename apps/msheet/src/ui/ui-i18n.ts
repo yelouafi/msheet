@@ -277,6 +277,14 @@ export type UiMessageKey =
   | "dataValidation.dialogLabel"
   | "dataValidation.title"
   | "dataValidation.appliesTo"
+  | "dataValidation.source"
+  | "dataValidation.source.values"
+  | "dataValidation.source.range"
+  | "dataValidation.source.namedRange"
+  | "dataValidation.sourceSheet"
+  | "dataValidation.sourceRange"
+  | "dataValidation.sourceNamedRange"
+  | "dataValidation.sourceChooseNamedRange"
   | "dataValidation.listValues"
   | "dataValidation.listPlaceholder"
   | "dataValidation.invalidBehavior"
@@ -287,6 +295,8 @@ export type UiMessageKey =
   | "dataValidation.inputMessage"
   | "dataValidation.errorMessage"
   | "dataValidation.invalidList"
+  | "dataValidation.invalidRange"
+  | "dataValidation.invalidNamedRange"
   | "dataValidation.applyFailed"
   | "dataValidation.clear"
   | "dataValidation.cancel"
@@ -1534,6 +1544,14 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "dataValidation.dialogLabel": "Data validation",
     "dataValidation.title": "Data validation",
     "dataValidation.appliesTo": "Applies to {{range}}",
+    "dataValidation.source": "Source",
+    "dataValidation.source.values": "Values",
+    "dataValidation.source.range": "Range",
+    "dataValidation.source.namedRange": "Named range",
+    "dataValidation.sourceSheet": "Source sheet",
+    "dataValidation.sourceRange": "Source range",
+    "dataValidation.sourceNamedRange": "Named range",
+    "dataValidation.sourceChooseNamedRange": "Choose a named range",
     "dataValidation.listValues": "Allowed values (one per line)",
     "dataValidation.listPlaceholder": "North\nSouth\nWest",
     "dataValidation.invalidBehavior": "When the value is invalid",
@@ -1544,6 +1562,8 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "dataValidation.inputMessage": "Input help (optional)",
     "dataValidation.errorMessage": "Invalid-entry message (optional)",
     "dataValidation.invalidList": "Add at least one allowed value.",
+    "dataValidation.invalidRange": "Enter a valid range for this workbook.",
+    "dataValidation.invalidNamedRange": "Choose an existing named range.",
     "dataValidation.applyFailed": "The validation rule could not be applied.",
     "dataValidation.clear": "Clear validation",
     "dataValidation.cancel": "Cancel",
@@ -2788,6 +2808,14 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "dataValidation.dialogLabel": "Validation des données",
     "dataValidation.title": "Validation des données",
     "dataValidation.appliesTo": "S’applique à {{range}}",
+    "dataValidation.source": "Source",
+    "dataValidation.source.values": "Valeurs",
+    "dataValidation.source.range": "Plage",
+    "dataValidation.source.namedRange": "Plage nommée",
+    "dataValidation.sourceSheet": "Feuille source",
+    "dataValidation.sourceRange": "Plage source",
+    "dataValidation.sourceNamedRange": "Plage nommée",
+    "dataValidation.sourceChooseNamedRange": "Choisissez une plage nommée",
     "dataValidation.listValues": "Valeurs autorisées (une par ligne)",
     "dataValidation.listPlaceholder": "Nord\nSud\nOuest",
     "dataValidation.invalidBehavior": "Lorsque la valeur est invalide",
@@ -2798,6 +2826,8 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "dataValidation.inputMessage": "Aide à la saisie (facultatif)",
     "dataValidation.errorMessage": "Message de valeur invalide (facultatif)",
     "dataValidation.invalidList": "Ajoutez au moins une valeur autorisée.",
+    "dataValidation.invalidRange": "Saisissez une plage valide pour ce classeur.",
+    "dataValidation.invalidNamedRange": "Choisissez une plage nommée existante.",
     "dataValidation.applyFailed": "La règle de validation n’a pas pu être appliquée.",
     "dataValidation.clear": "Effacer la validation",
     "dataValidation.cancel": "Annuler",

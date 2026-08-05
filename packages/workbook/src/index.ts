@@ -118,12 +118,18 @@ export {
   isCoordInDataValidationRule,
   normalizeDataValidationRule,
   normalizeDataValidationRules,
+  resolveDataValidationSource,
   transformDataValidationRanges,
+  transformDataValidationSourceRanges,
   validateDataValidationInput,
 } from "./data-validation";
 export type {
   DataValidationCheckResult,
   DataValidationRuleInput,
+  DataValidationSourceError,
+  DataValidationSourceErrorCode,
+  DataValidationSourceResolution,
+  DataValidationSourceResolver,
 } from "./data-validation";
 export type {
   PivotGeneratedCellMatch,

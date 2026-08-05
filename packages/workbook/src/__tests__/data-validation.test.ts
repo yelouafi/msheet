@@ -208,4 +208,116 @@ describe("data validation", () => {
       },
     ]);
   });
+
+  it("resolves a range source live with formatted, ordered, blank-free unique values", () => {
+    const engine = createEngine();
+    const sheetId = engine.getState().sheetOrder[0]!;
+    engine.setCellInput(sheetId, 0, 3, "North");
+    engine.setCellInput(sheetId, 1, 3, "north");
+    engine.setCellInput(sheetId, 2, 3, "");
+    engine.setCellInput(sheetId, 3, 3, "0.25");
+    engine.setCellInput(sheetId, 0, 4, "FormulaOption");
+    engine.setCellInput(sheetId, 4, 3, "=E1");
+    engine.formatCells(sheetId, [{ row: 3, col: 3 }], { displayFormat: "0%" });
+
+    const ruleId = engine.addListDataValidationRule(sheetId, {
+      ranges: [{ start: { row: 0, col: 0 }, end: { row: 0, col: 0 } }],
+      source: {
+        kind: "range",
+        sheetId,
+        range: { start: { row: 0, col: 3 }, end: { row: 4, col: 3 } },
+      },
+    });
+    expect(ruleId).toBe("dv-1");
+    expect(engine.resolveDataValidationSource(
+      engine.getDataValidationRule(sheetId, { row: 0, col: 0 })!.condition.source,
+    )).toEqual({ values: ["North", "25%", "FormulaOption"] });
+
+    engine.setCellInput(sheetId, 0, 3, "South");
+    expect(engine.resolveDataValidationSource(
+      engine.getDataValidationRule(sheetId, { row: 0, col: 0 })!.condition.source,
+    )).toEqual({ values: ["South", "north", "25%", "FormulaOption"] });
+    expect(engine.setCellInput(sheetId, 0, 0, "South")).toEqual({ ok: true });
+    expect(engine.setCellInput(sheetId, 0, 0, "West")).toMatchObject({
+      ok: false,
+      error: { code: "dataValidation" },
+    });
+  });
+
+  it("keeps empty and broken source rules durable with actionable errors", () => {
+    const engine = createEngine();
+    const sheetId = engine.getState().sheetOrder[0]!;
+    expect(engine.addListDataValidationRule(sheetId, {
+      ranges: [{ start: { row: 0, col: 0 }, end: { row: 0, col: 0 } }],
+      source: {
+        kind: "range",
+        sheetId,
+        range: { start: { row: 10, col: 3 }, end: { row: 12, col: 3 } },
+      },
+    })).toBe("dv-1");
+    expect(engine.getDataValidationResult(sheetId, { row: 0, col: 0 }, "Anything")).toMatchObject({
+      valid: false,
+      sourceError: { code: "empty" },
+    });
+    expect(engine.getDataValidationRule(sheetId, { row: 0, col: 0 })).not.toBeNull();
+
+    expect(engine.addListDataValidationRule(sheetId, {
+      ranges: [{ start: { row: 1, col: 0 }, end: { row: 1, col: 0 } }],
+      source: { kind: "namedRange", name: "MissingOptions" },
+    })).toBe("dv-2");
+    expect(engine.getDataValidationResult(sheetId, { row: 1, col: 0 }, "Anything")).toMatchObject({
+      valid: false,
+      sourceError: { code: "missingNamedRange" },
+    });
+    expect(engine.createPersistedState().sheets[sheetId]?.dataValidationRules).toHaveLength(2);
+  });
+
+  it("tracks range sources structurally and named-range sources through resize and rename", () => {
+    const engine = createEngine();
+    const sheetId = engine.getState().sheetOrder[0]!;
+    engine.setCellInput(sheetId, 0, 3, "One");
+    engine.setCellInput(sheetId, 1, 3, "Two");
+    engine.addListDataValidationRule(sheetId, {
+      ranges: [{ start: { row: 5, col: 0 }, end: { row: 5, col: 0 } }],
+      source: {
+        kind: "range",
+        sheetId,
+        range: { start: { row: 0, col: 3 }, end: { row: 1, col: 3 } },
+      },
+    });
+    expect(engine.insertRows(sheetId, 0, 1)).toBe(true);
+    expect(engine.getDataValidationRule(sheetId, { row: 6, col: 0 })?.condition.source).toEqual({
+      kind: "range",
+      sheetId,
+      range: { start: { row: 1, col: 3 }, end: { row: 2, col: 3 } },
+    });
+
+    expect(engine.defineNamedRange("Choices", {
+      sheetId,
+      start: { row: 1, col: 3 },
+      end: { row: 2, col: 3 },
+    })).toBe(true);
+    engine.addListDataValidationRule(sheetId, {
+      ranges: [{ start: { row: 7, col: 0 }, end: { row: 7, col: 0 } }],
+      source: { kind: "namedRange", name: "Choices" },
+    });
+    expect(engine.renameNamedRange("Choices", "RenamedChoices")).toBe(true);
+    expect(engine.getDataValidationRule(sheetId, { row: 7, col: 0 })?.condition.source).toEqual({
+      kind: "namedRange",
+      name: "RenamedChoices",
+    });
+    expect(engine.defineNamedRange("RenamedChoices", {
+      sheetId,
+      start: { row: 1, col: 3 },
+      end: { row: 3, col: 3 },
+    })).toBe(true);
+    expect(engine.resolveDataValidationSource(
+      engine.getDataValidationRule(sheetId, { row: 7, col: 0 })!.condition.source,
+    )).toEqual({ values: ["One", "Two"] });
+    const restored = parseNativeWorkbook(serializeNativeWorkbook(engine.createPersistedState())).state;
+    expect(restored.sheets[sheetId]?.dataValidationRules).toMatchObject([
+      { condition: { source: { kind: "range", sheetId } } },
+      { condition: { source: { kind: "namedRange", name: "RenamedChoices" } } },
+    ]);
+  });
 });

@@ -132,12 +132,28 @@ export const DataValidationDropdownOverlay = memo(function DataValidationDropdow
           {model.inputMessage.message ? <div>{model.inputMessage.message}</div> : null}
         </div>
       ) : null}
+      {model.sourceError ? (
+        <div
+          role="alert"
+          className="pointer-events-none absolute rounded border border-amber-200 bg-amber-50 px-2 py-1 text-[11px] leading-4 text-amber-900 shadow-sm"
+          data-testid="data-validation-source-error"
+          style={{
+            left: `${model.buttonRect.left}px`,
+            maxWidth: "260px",
+            position: "absolute",
+            top: `${model.buttonRect.top + model.buttonRect.height + 3}px`,
+          }}
+        >
+          {model.sourceError.message}
+        </div>
+      ) : null}
       <button
         ref={triggerRef}
         type="button"
         aria-label={t("dataValidation.openDropdown")}
         aria-haspopup="menu"
         aria-expanded={open}
+        disabled={Boolean(model.sourceError)}
         className="pointer-events-auto absolute flex items-center justify-center rounded-[2px] border border-slate-400 bg-white text-slate-700 shadow-sm transition hover:border-slate-500 hover:text-slate-900 focus:outline-none focus:ring-2 focus:ring-green-700/40"
         data-testid="data-validation-dropdown-button"
         style={{

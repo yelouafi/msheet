@@ -193,4 +193,52 @@ describe("data validation session", () => {
       message: "Paste uses a non-standard value.",
     });
   });
+
+  it("parses source ranges in session and exposes live range and named-range dropdowns", () => {
+    const engine = new SpreadsheetEngine({ persistence: null, rows: 12, cols: 8 });
+    const session = new SpreadsheetSession(engine);
+    const sheetId = session.getState().activeSheetId;
+    engine.setCellInput(sheetId, 0, 4, "Open");
+    engine.setCellInput(sheetId, 1, 4, "Closed");
+
+    expect(session.dataValidation.parseRangeText(sheetId, "E1:E2")).toEqual({
+      start: { row: 0, col: 4 },
+      end: { row: 1, col: 4 },
+    });
+    session.selection.setActiveCell({ row: 3, col: 0 });
+    expect(session.dataValidation.dispatchCommand({
+      kind: "applyListRule",
+      source: {
+        kind: "range",
+        sheetId,
+        range: { start: { row: 0, col: 4 }, end: { row: 1, col: 4 } },
+      },
+    })).toMatchObject({ ok: true });
+    expect(session.dataValidation.getDropdownReadModel(sheetId, { row: 3, col: 0 })?.options)
+      .toMatchObject([{ value: "Open" }, { value: "Closed" }]);
+    session.undo();
+    expect(engine.getDataValidationRule(sheetId, { row: 3, col: 0 })).toBeNull();
+    session.redo();
+    expect(engine.getDataValidationRule(sheetId, { row: 3, col: 0 })?.condition.source).toMatchObject({
+      kind: "range",
+      sheetId,
+    });
+
+    engine.defineNamedRange("Statuses", {
+      sheetId,
+      start: { row: 0, col: 4 },
+      end: { row: 1, col: 4 },
+    });
+    session.selection.setActiveCell({ row: 4, col: 0 });
+    expect(session.dataValidation.dispatchCommand({
+      kind: "applyListRule",
+      source: { kind: "namedRange", name: "Statuses" },
+    })).toMatchObject({ ok: true });
+    expect(session.dataValidation.getDropdownReadModel(sheetId, { row: 4, col: 0 })?.options)
+      .toMatchObject([{ value: "Open" }, { value: "Closed" }]);
+
+    engine.setCellInput(sheetId, 0, 4, "In progress");
+    expect(session.dataValidation.getDropdownReadModel(sheetId, { row: 4, col: 0 })?.options[0]?.value)
+      .toBe("In progress");
+  });
 });

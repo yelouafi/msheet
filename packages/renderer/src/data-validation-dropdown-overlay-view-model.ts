@@ -23,6 +23,7 @@ export interface GridDataValidationDropdownOverlayViewModel
   buttonRect: LayoutRect;
   inputMessage: SpreadsheetDataValidationDropdownReadModel["inputMessage"];
   options: readonly SpreadsheetDataValidationOptionReadModel[];
+  sourceError: SpreadsheetDataValidationDropdownReadModel["sourceError"];
   ruleId: string;
   sheetId: string;
 }
@@ -63,6 +64,7 @@ export function createGridDataValidationDropdownOverlayViewModel({
     inputMessage: source.readModel.inputMessage,
     kind: "data-validation-dropdown",
     options: source.readModel.options,
+    sourceError: source.readModel.sourceError,
     ruleId: source.readModel.ruleId,
     sheetId: source.readModel.sheetId,
   };

@@ -1,17 +1,23 @@
 import { doBoundsIntersect, normalizeBounds, type RectBounds } from "@msheet/core/bounds";
 import type {
   CellCoord,
+  CellData,
   DataValidationMessage,
+  DataValidationListSource,
   DataValidationRule,
+  NamedRange,
   SelectionRange,
 } from "@msheet/core/types";
+import { formatCellDisplayValue } from "@msheet/formula/display-format";
 
 export interface DataValidationRuleInput {
   id?: string;
   ranges: readonly SelectionRange[];
   condition: {
     kind: "list";
-    values: readonly string[];
+    source?: DataValidationListSource;
+    /** Legacy literal-list input accepted for native workbook compatibility. */
+    values?: readonly string[];
   };
   invalidBehavior?: DataValidationRule["invalidBehavior"];
   allowBlank?: boolean;
@@ -24,6 +30,35 @@ export interface DataValidationCheckResult {
   rule: DataValidationRule | null;
   behavior?: DataValidationRule["invalidBehavior"];
   message?: DataValidationMessage;
+  sourceError?: DataValidationSourceError;
+}
+
+export type DataValidationSourceErrorCode =
+  | "missingSheet"
+  | "missingNamedRange"
+  | "invalidRange"
+  | "empty"
+  | "unresolved";
+
+export interface DataValidationSourceError {
+  code: DataValidationSourceErrorCode;
+  message: string;
+}
+
+export interface DataValidationSourceResolution {
+  values: string[];
+  error?: DataValidationSourceError;
+}
+
+export interface DataValidationSourceResolver {
+  hasSheet(sheetId: string): boolean;
+  getCellData(sheetId: string, row: number, col: number): CellData | undefined;
+  getNamedRange(name: string): NamedRange | undefined;
+  locale?: string;
+  dateOrderPreference?: "browser" | "mdy" | "dmy" | "ymd";
+  decimalSeparator?: string;
+  thousandsSeparator?: string;
+  functionLanguage?: string;
 }
 
 function subtractBounds(
@@ -80,12 +115,23 @@ function cloneRange(range: SelectionRange): SelectionRange {
 }
 
 export function cloneDataValidationRule(rule: DataValidationRule): DataValidationRule {
+  const source = rule.condition.source;
+  const clonedSource: DataValidationListSource = source.kind === "literal"
+    ? { kind: "literal", values: [...source.values] }
+    : source.kind === "range"
+      ? {
+          kind: "range",
+          sheetId: source.sheetId,
+          range: cloneRange(source.range),
+        }
+      : { kind: "namedRange", name: source.name };
   return {
     id: rule.id,
     ranges: rule.ranges.map(cloneRange),
     condition: {
       kind: "list",
-      values: [...rule.condition.values],
+      source: clonedSource,
+      ...(source.kind === "literal" ? { values: [...source.values] } : {}),
     },
     invalidBehavior: rule.invalidBehavior,
     allowBlank: rule.allowBlank,
@@ -131,18 +177,47 @@ function normalizeValues(values: readonly string[]): string[] {
   return normalized;
 }
 
+function cloneSource(source: DataValidationListSource): DataValidationListSource {
+  return source.kind === "literal"
+    ? { kind: "literal", values: [...source.values] }
+    : source.kind === "range"
+      ? { kind: "range", sheetId: source.sheetId.trim(), range: cloneRange(source.range) }
+      : { kind: "namedRange", name: source.name.trim() };
+}
+
+function normalizeSource(
+  condition: DataValidationRuleInput["condition"],
+): DataValidationListSource | null {
+  if (condition.source) {
+    const source = cloneSource(condition.source);
+    if (source.kind === "literal") {
+      source.values = normalizeValues(source.values);
+    }
+    return source;
+  }
+  if (condition.values) {
+    return { kind: "literal", values: normalizeValues(condition.values) };
+  }
+  return null;
+}
+
 export function normalizeDataValidationRule(
   input: DataValidationRuleInput,
   fallbackId = "dv-1",
 ): DataValidationRule | null {
   const ranges = normalizeRanges(input.ranges);
-  const values = normalizeValues(input.condition.values);
-  if (ranges.length === 0 || values.length === 0) return null;
+  const source = normalizeSource(input.condition);
+  if (ranges.length === 0 || !source) return null;
+  if (source.kind === "literal" && source.values.length === 0) return null;
 
   return {
     id: input.id?.trim() || fallbackId,
     ranges,
-    condition: { kind: "list", values },
+    condition: {
+      kind: "list",
+      source,
+      ...(source.kind === "literal" ? { values: [...source.values] } : {}),
+    },
     invalidBehavior: input.invalidBehavior ?? "reject",
     allowBlank: input.allowBlank ?? true,
     ...(input.inputMessage ? { inputMessage: cloneMessage(input.inputMessage) } : {}),
@@ -223,26 +298,178 @@ function normalizeValidationInput(value: string): string {
   return value.trim().toLocaleLowerCase();
 }
 
+function isValidSourceCoord(coord: CellCoord): boolean {
+  return isValidCoord(coord);
+}
+
+function normalizeSourceValues(values: readonly string[]): string[] {
+  return normalizeValues(values);
+}
+
+function resolveRangeValues(
+  sheetId: string,
+  range: SelectionRange,
+  resolver: DataValidationSourceResolver,
+): DataValidationSourceResolution {
+  if (!resolver.hasSheet(sheetId)) {
+    return {
+      values: [],
+      error: {
+        code: "missingSheet",
+        message: "The validation source sheet no longer exists. Choose another range.",
+      },
+    };
+  }
+  if (!isValidSourceCoord(range.start) || !isValidSourceCoord(range.end)) {
+    return {
+      values: [],
+      error: {
+        code: "invalidRange",
+        message: "The validation source range is invalid. Choose a valid range.",
+      },
+    };
+  }
+
+  const startRow = Math.min(range.start.row, range.end.row);
+  const endRow = Math.max(range.start.row, range.end.row);
+  const startCol = Math.min(range.start.col, range.end.col);
+  const endCol = Math.max(range.start.col, range.end.col);
+  const rawValues: string[] = [];
+  for (let row = startRow; row <= endRow; row += 1) {
+    for (let col = startCol; col <= endCol; col += 1) {
+      const cell = resolver.getCellData(sheetId, row, col);
+      const value = formatCellDisplayValue(
+        cell,
+        resolver.locale,
+        resolver.dateOrderPreference,
+        resolver.decimalSeparator,
+        resolver.thousandsSeparator,
+        resolver.functionLanguage,
+      );
+      rawValues.push(value);
+    }
+  }
+  const values = normalizeSourceValues(rawValues);
+  return values.length > 0
+    ? { values }
+    : {
+        values: [],
+        error: {
+          code: "empty",
+          message: "The validation source is empty. Add a nonblank source cell.",
+        },
+      };
+}
+
+export function resolveDataValidationSource(
+  source: DataValidationListSource,
+  resolver: DataValidationSourceResolver,
+): DataValidationSourceResolution {
+  switch (source.kind) {
+    case "literal": {
+      const values = normalizeSourceValues(source.values);
+      return values.length > 0
+        ? { values }
+        : {
+            values: [],
+            error: {
+              code: "empty",
+              message: "The validation list is empty. Add a nonblank value.",
+            },
+          };
+    }
+    case "range":
+      return resolveRangeValues(source.sheetId, source.range, resolver);
+    case "namedRange": {
+      const namedRange = resolver.getNamedRange(source.name);
+      if (!namedRange) {
+        return {
+          values: [],
+          error: {
+            code: "missingNamedRange",
+            message: `The named range “${source.name || "(blank)"}” no longer exists. Choose another named range.`,
+          },
+        };
+      }
+      return resolveRangeValues(
+        namedRange.sheetId,
+        { start: namedRange.start, end: namedRange.end },
+        resolver,
+      );
+    }
+  }
+}
+
 export function validateDataValidationInput(
   rule: DataValidationRule | null,
   input: string,
+  resolution?: DataValidationSourceResolution,
 ): DataValidationCheckResult {
   if (!rule) return { valid: true, rule: null };
 
+  const source = rule.condition.source;
+  const resolved = resolution ?? (
+    source.kind === "literal"
+      ? resolveDataValidationSource(source, {
+          hasSheet: () => true,
+          getCellData: () => undefined,
+          getNamedRange: () => undefined,
+        })
+      : {
+          values: [],
+          error: {
+            code: "unresolved" as const,
+            message: "The validation source could not be resolved.",
+          },
+        }
+  );
   const normalizedInput = normalizeValidationInput(input);
   const valid = normalizedInput === ""
     ? rule.allowBlank
-    : rule.condition.values.some((value) => (
+    : !resolved.error && resolved.values.some((value) => (
         normalizeValidationInput(value) === normalizedInput
       ));
-  if (valid) return { valid: true, rule: cloneDataValidationRule(rule) };
+  if (valid) {
+    return {
+      valid: true,
+      rule: cloneDataValidationRule(rule),
+      ...(resolved.error ? { sourceError: resolved.error } : {}),
+    };
+  }
 
   return {
     valid: false,
     rule: cloneDataValidationRule(rule),
     behavior: rule.invalidBehavior,
     ...(rule.errorMessage ? { message: cloneMessage(rule.errorMessage) } : {}),
+    ...(resolved.error ? { sourceError: resolved.error } : {}),
   };
+}
+
+export function transformDataValidationSourceRanges(
+  rules: readonly DataValidationRule[] | undefined,
+  transform: (source: Extract<DataValidationListSource, { kind: "range" }>) => RectBounds | null,
+): DataValidationRule[] | undefined {
+  if (!rules || rules.length === 0) return undefined;
+  return rules.map((rule) => {
+    const source = rule.condition.source;
+    if (source.kind !== "range") return cloneDataValidationRule(rule);
+    const next = transform(source);
+    return {
+      ...cloneDataValidationRule(rule),
+      condition: {
+        kind: "list",
+        source: {
+          kind: "range",
+          sheetId: source.sheetId,
+          // Keep a durable absolute reference when an edit removes the entire source.
+          range: next
+            ? { start: { ...next.topLeft }, end: { ...next.bottomRight } }
+            : cloneRange(source.range),
+        },
+      },
+    };
+  });
 }
 
 export function transformDataValidationRanges(

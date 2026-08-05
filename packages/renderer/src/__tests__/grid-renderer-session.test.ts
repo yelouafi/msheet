@@ -12,6 +12,7 @@ import {
 import type {
   CellCoord,
   CellData,
+  DataValidationListSource,
   SelectionState,
   SpreadsheetTable,
   Worksheet,
@@ -23,6 +24,7 @@ import {
   createGridRendererCellsSourceFromSession,
   createGridRendererClipboardFromSession,
   createGridRendererContextMenuModelFromSession,
+  createGridRendererDataValidationDropdownFromSession,
   createGridRendererFillFromSession,
   createGridRendererFreezeFromSession,
   createGridRendererInputFromSession,
@@ -58,6 +60,50 @@ const selection: SelectionState = {
 };
 
 describe("grid renderer session", () => {
+  it("passes resolved range and named-range dropdown read models through unchanged", () => {
+    const sources: DataValidationListSource[] = [
+      {
+        kind: "range",
+        sheetId: "sheet-1",
+        range: { start: { row: 0, col: 4 }, end: { row: 1, col: 4 } },
+      },
+      { kind: "namedRange", name: "Statuses" },
+    ];
+    for (const source of sources) {
+      const readModel = {
+        activeCell: { row: 0, col: 0 },
+        currentValue: "",
+        options: [{
+          command: {
+            kind: "selectListValue" as const,
+            sheetId: "sheet-1",
+            coord: { row: 0, col: 0 },
+            value: "Open",
+          },
+          label: "Open",
+          selected: false,
+          value: "Open",
+        }],
+        ruleId: "dv-1",
+        sheetId: "sheet-1",
+        source,
+      };
+      const session = {
+        dataValidation: {
+          getDropdownReadModel: () => readModel,
+        },
+        getState: () => ({
+          activeSheetId: "sheet-1",
+          editingCell: null,
+          selection,
+        }),
+      } as unknown as GridRendererSession;
+
+      expect(createGridRendererDataValidationDropdownFromSession(session)?.readModel)
+        .toEqual(readModel);
+    }
+  });
+
   it("derives a context menu model from the provided session and kind", () => {
     const session = {
       gridContextMenu: {

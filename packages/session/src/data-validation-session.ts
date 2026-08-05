@@ -3,22 +3,27 @@ import type {
   DataValidationMessage,
   DataValidationRule,
   DataValidationInvalidBehavior,
+  DataValidationListSource,
   SelectionRange,
 } from "@msheet/core/types";
 import type {
   DataValidationError,
   DataValidationListRuleInput,
+  DataValidationSourceError,
   DataValidationWarning,
   SpreadsheetEngine,
 } from "@msheet/workbook";
 import { dataValidationRulesIntersectRanges } from "@msheet/workbook";
-import { formatCellRange } from "./conditional-format-ranges";
+import { formatCellRange, parseCellRangeText } from "./conditional-format-ranges";
+import { formatCellValue } from "./cell-display";
 
 export type SpreadsheetDataValidationCommand =
   | {
       kind: "applyListRule";
       ranges?: SelectionRange[];
-      values: string[];
+      source?: DataValidationListSource;
+      /** Legacy literal-list command shape. */
+      values?: string[];
       invalidBehavior?: DataValidationInvalidBehavior;
       allowBlank?: boolean;
       inputMessage?: DataValidationMessage;
@@ -54,6 +59,8 @@ export interface SpreadsheetDataValidationDropdownReadModel {
   currentValue: string;
   inputMessage?: DataValidationMessage;
   options: SpreadsheetDataValidationOptionReadModel[];
+  source?: DataValidationListSource;
+  sourceError?: DataValidationSourceError;
   ruleId: string;
   sheetId: string;
 }
@@ -65,6 +72,9 @@ export interface SpreadsheetDataValidationSelectionReadModel {
   rules: DataValidationRule[];
   selectionRangeText: string;
   selectionRanges: SelectionRange[];
+  sourceSheets: Array<{ id: string; name: string }>;
+  namedRangeNames: string[];
+  sourceError?: DataValidationSourceError;
 }
 
 export interface SpreadsheetDataValidationFeedbackReadModel {
@@ -102,6 +112,7 @@ export interface SpreadsheetDataValidationSessionApi {
     coord?: CellCoord,
   ): SpreadsheetDataValidationDropdownReadModel | null;
   getFeedbackReadModel(): SpreadsheetDataValidationFeedbackReadModel | null;
+  parseRangeText(sheetId: string, text: string): SelectionRange | null;
   applyListRule(input: Omit<DataValidationListRuleInput, "ranges"> & {
     ranges?: SelectionRange[];
   }): SpreadsheetDataValidationCommandResult;
@@ -133,18 +144,36 @@ export class DataValidationSessionFacet implements SpreadsheetDataValidationSess
     }));
     const rules = this.context.engine.getDataValidationRules(state.activeSheetId)
       .filter((rule) => dataValidationRulesIntersectRanges([rule], selectionRanges));
+    const activeRule = this.context.engine.getDataValidationRule(
+      state.activeSheetId,
+      state.selection.activeCell,
+    );
+    const sourceError = activeRule
+      ? this.context.engine.resolveDataValidationSource(activeRule.condition.source).error
+      : undefined;
+    const document = this.context.engine.getState();
 
     return {
       activeCell: { ...state.selection.activeCell },
       activeSheetId: state.activeSheetId,
-      activeRule: this.context.engine.getDataValidationRule(
-        state.activeSheetId,
-        state.selection.activeCell,
-      ),
+      activeRule,
       rules,
       selectionRangeText: this.formatRanges(selectionRanges, separator),
       selectionRanges,
+      sourceSheets: document.sheetOrder.flatMap((id) => {
+        const sheet = document.sheets[id];
+        return sheet ? [{ id, name: sheet.name }] : [];
+      }),
+      namedRangeNames: Object.values(document.namedRanges)
+        .map((namedRange) => namedRange.name)
+        .sort((left, right) => left.localeCompare(right)),
+      ...(sourceError ? { sourceError } : {}),
     };
+  }
+
+  parseRangeText(sheetId: string, text: string): SelectionRange | null {
+    if (!this.context.engine.getSheet(sheetId)) return null;
+    return parseCellRangeText(text, this.context.engine.getState().config);
   }
 
   getDropdownReadModel(
@@ -153,11 +182,20 @@ export class DataValidationSessionFacet implements SpreadsheetDataValidationSess
   ): SpreadsheetDataValidationDropdownReadModel | null {
     const rule = this.context.engine.getDataValidationRule(sheetId, coord);
     if (!rule || rule.condition.kind !== "list") return null;
-    const currentValue = this.context.engine.getCellData(sheetId, coord.row, coord.col)?.input ?? "";
+    const settings = this.context.engine.getSettings();
+    const currentValue = formatCellValue(
+      this.context.engine.getCellData(sheetId, coord.row, coord.col),
+      settings.locale,
+      settings.dateOrderPreference,
+      settings.decimalSeparator,
+      settings.thousandsSeparator,
+      settings.functionLanguage,
+    );
+    const resolution = this.context.engine.resolveDataValidationSource(rule.condition.source);
     return {
       activeCell: { ...coord },
       currentValue,
-      options: rule.condition.values.map((value) => ({
+      options: resolution.values.map((value) => ({
         label: value,
         selected: value.trim().toLocaleLowerCase() === currentValue.trim().toLocaleLowerCase(),
         value,
@@ -170,6 +208,8 @@ export class DataValidationSessionFacet implements SpreadsheetDataValidationSess
       })),
       ruleId: rule.id,
       sheetId,
+      source: rule.condition.source,
+      ...(resolution.error ? { sourceError: resolution.error } : {}),
       ...(rule.inputMessage ? { inputMessage: rule.inputMessage } : {}),
     };
   }

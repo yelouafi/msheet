@@ -54,7 +54,10 @@ import {
   cloneWorksheetPrintSettings,
   normalizeWorksheetPrintSettings,
 } from "./print-settings";
-import { transformDataValidationRanges } from "./data-validation";
+import {
+  transformDataValidationRanges,
+  transformDataValidationSourceRanges,
+} from "./data-validation";
 
 export type StructuralEditAxis = "row" | "column";
 export type StructuralEditKind = "insert" | "delete";
@@ -1157,11 +1160,16 @@ export function applyStructuralEditToSheet(
       edit,
       functionRegistry,
     ),
-    dataValidationRules: transformDataValidationRanges(
-      sheet.dataValidationRules,
-      (bounds) => edit.targetSheetId === sheet.id
-        ? transformBounds(bounds, edit)
-        : bounds,
+    dataValidationRules: transformDataValidationSourceRanges(
+      transformDataValidationRanges(
+        sheet.dataValidationRules,
+        (bounds) => edit.targetSheetId === sheet.id
+          ? transformBounds(bounds, edit)
+          : bounds,
+      ),
+      (source) => source.sheetId === edit.targetSheetId
+        ? transformBounds(normalizeBounds(source.range), edit)
+        : normalizeBounds(source.range),
     ),
     printSettings: transformWorksheetPrintSettings(sheet.printSettings, edit),
   };

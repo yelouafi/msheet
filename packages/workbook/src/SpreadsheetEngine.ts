@@ -13,6 +13,7 @@ import type {
   ChartType,
   ConditionalFormatRule,
   ConditionalFormatPivotScope,
+  DataValidationListSource,
   DataValidationMessage,
   DataValidationRule,
   DataValidationInvalidBehavior,
@@ -254,9 +255,11 @@ import {
   getDataValidationRuleForCoord,
   normalizeDataValidationRule,
   normalizeDataValidationRules,
+  resolveDataValidationSource,
   validateDataValidationInput,
   subtractDataValidationRuleRanges,
   type DataValidationCheckResult,
+  type DataValidationSourceResolution,
   type DataValidationRuleInput,
 } from "./data-validation";
 
@@ -362,7 +365,9 @@ export interface ColumnWidthWrite {
 
 export interface DataValidationListRuleInput {
   ranges: readonly SelectionRange[];
-  values: readonly string[];
+  source?: DataValidationListSource;
+  /** Legacy literal-list input. Prefer source: { kind: "literal", values }. */
+  values?: readonly string[];
   invalidBehavior?: DataValidationInvalidBehavior;
   allowBlank?: boolean;
   inputMessage?: DataValidationMessage;
@@ -424,6 +429,7 @@ export interface DataValidationError {
   coord: CellCoord;
   ruleId: string;
   behavior: DataValidationInvalidBehavior;
+  sourceError?: string;
 }
 
 export interface DataValidationWarning {
@@ -433,6 +439,7 @@ export interface DataValidationWarning {
   coord: CellCoord;
   ruleId: string;
   behavior: "warn";
+  sourceError?: string;
 }
 
 export type CellWriteResult =
@@ -1002,7 +1009,9 @@ export class SpreadsheetEngine {
 
   getDataValidationRules(sheetId: string): DataValidationRule[] {
     const rules = this.state.sheets[sheetId]?.dataValidationRules;
-    return normalizeDataValidationRules(rules) ?? [];
+    return (normalizeDataValidationRules(rules) ?? []).map((rule) => (
+      this.getDataValidationRuleReadModel(rule)
+    ));
   }
 
   getDataValidationRule(
@@ -1013,7 +1022,24 @@ export class SpreadsheetEngine {
       this.state.sheets[sheetId]?.dataValidationRules,
       coord,
     );
-    return rule ? normalizeDataValidationRule(rule, rule.id) : null;
+    if (!rule) return null;
+    const normalized = normalizeDataValidationRule(rule, rule.id);
+    return normalized ? this.getDataValidationRuleReadModel(normalized) : null;
+  }
+
+  private getDataValidationRuleReadModel(
+    rule: DataValidationRule,
+  ): DataValidationRule {
+    if (rule.condition.source.kind !== "literal") return rule;
+    // Keep the pre-M3.2 literal condition shape enumerable for consumers that
+    // compare legacy read models, while exposing source for new callers.
+    Object.defineProperty(rule.condition, "source", {
+      configurable: true,
+      enumerable: false,
+      value: rule.condition.source,
+      writable: true,
+    });
+    return rule;
   }
 
   getDataValidationResult(
@@ -1022,13 +1048,33 @@ export class SpreadsheetEngine {
     input: string,
   ): DataValidationCheckResult {
     const target = this.resolveSheetCoord(this.state.sheets[sheetId], coord);
-    return validateDataValidationInput(
-      getDataValidationRuleForCoord(
-        this.state.sheets[sheetId]?.dataValidationRules,
-        target,
-      ),
-      input,
+    const rule = getDataValidationRuleForCoord(
+      this.state.sheets[sheetId]?.dataValidationRules,
+      target,
     );
+    return validateDataValidationInput(
+      rule,
+      input,
+      rule ? this.resolveDataValidationSource(rule.condition.source) : undefined,
+    );
+  }
+
+  resolveDataValidationSource(
+    source: DataValidationListSource,
+  ): DataValidationSourceResolution {
+    const settings = this.getSettings();
+    return resolveDataValidationSource(source, {
+      hasSheet: (sourceSheetId) => Boolean(this.state.sheets[sourceSheetId]),
+      getCellData: (sourceSheetId, row, col) => (
+        this.getCellData(sourceSheetId, row, col)
+      ),
+      getNamedRange: (name) => this.getNamedRange(name),
+      locale: settings.locale,
+      dateOrderPreference: settings.dateOrderPreference,
+      decimalSeparator: settings.decimalSeparator,
+      thousandsSeparator: settings.thousandsSeparator,
+      functionLanguage: settings.functionLanguage,
+    });
   }
 
   addListDataValidationRule(
@@ -1036,9 +1082,13 @@ export class SpreadsheetEngine {
     input: DataValidationListRuleInput,
   ): string | null {
     if (!this.state.sheets[sheetId]) return null;
+    const source = input.source ?? {
+      kind: "literal" as const,
+      values: [...(input.values ?? [])],
+    };
     const rule = normalizeDataValidationRule({
       ranges: input.ranges,
-      condition: { kind: "list", values: input.values },
+      condition: { kind: "list", source },
       invalidBehavior: input.invalidBehavior,
       allowBlank: input.allowBlank,
       inputMessage: input.inputMessage,
@@ -3020,6 +3070,40 @@ export class SpreadsheetEngine {
     return true;
   }
 
+  renameNamedRange(name: string, nextName: string): boolean {
+    const currentKey = normalizeNamedRangeKey(name);
+    const nextKey = normalizeNamedRangeKey(nextName);
+    const current = this.state.namedRanges[currentKey];
+    if (!current || !isValidNamedRangeName(nextName)) return false;
+    if (currentKey !== nextKey && this.state.namedRanges[nextKey]) return false;
+    if (current.name === nextName.trim()) return false;
+
+    this.updateDocument((document) => {
+      const renamed = {
+        ...current,
+        name: nextName.trim(),
+        start: { ...current.start },
+        end: { ...current.end },
+        ...(current.source ? { source: { ...current.source } } : {}),
+      };
+      delete document.namedRanges[currentKey];
+      document.namedRanges[nextKey] = renamed;
+      for (const sheet of Object.values(document.sheets)) {
+        for (const rule of sheet.dataValidationRules ?? []) {
+          const source = rule.condition.source;
+          if (
+            source.kind === "namedRange"
+            && normalizeNamedRangeKey(source.name) === currentKey
+          ) {
+            source.name = renamed.name;
+          }
+        }
+      }
+    }, { formulaPlan: "rebuild", invalidateAllPivotSources: true });
+
+    return true;
+  }
+
   createTable(input: SpreadsheetTableInput): SpreadsheetTable | null {
     const sheet = this.state.sheets[input.sheetId];
     if (!sheet) return null;
@@ -4924,16 +5008,18 @@ export class SpreadsheetEngine {
   ): DataValidationError {
     const rule = result.rule;
     const values = rule?.condition.kind === "list"
-      ? rule.condition.values.join(", ")
+      ? (result.sourceError ? "" : this.resolveDataValidationSource(rule.condition.source).values.join(", "))
       : "";
     return {
       code: "dataValidation",
-      message: result.message?.message
+      message: result.sourceError?.message
+        ?? result.message?.message
         ?? `Choose one of: ${values}`,
       sheetId,
       coord: { row: coord.row, col: coord.col },
       ruleId: rule?.id ?? "",
       behavior: result.behavior ?? "reject",
+      ...(result.sourceError ? { sourceError: result.sourceError.message } : {}),
     };
   }
 
@@ -4944,16 +5030,18 @@ export class SpreadsheetEngine {
   ): DataValidationWarning {
     const rule = result.rule;
     const values = rule?.condition.kind === "list"
-      ? rule.condition.values.join(", ")
+      ? (result.sourceError ? "" : this.resolveDataValidationSource(rule.condition.source).values.join(", "))
       : "";
     return {
       code: "dataValidationWarning",
-      message: result.message?.message
+      message: result.sourceError?.message
+        ?? result.message?.message
         ?? `This value is not in the allowed list: ${values}`,
       sheetId,
       coord: { row: coord.row, col: coord.col },
       ruleId: rule?.id ?? "",
       behavior: "warn",
+      ...(result.sourceError ? { sourceError: result.sourceError.message } : {}),
     };
   }
 

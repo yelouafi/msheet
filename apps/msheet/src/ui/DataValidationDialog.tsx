@@ -2,6 +2,7 @@ import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { useGridFocusReturn } from "./use-grid-focus-return";
 import { useDataValidationDialogModel } from "./use-data-validation-dialog-model";
 import { useUiStrings } from "./ui-i18n";
+import { formatCellRange } from "./spreadsheet-ui-session";
 
 interface DataValidationDialogProps {
   onClose: () => void;
@@ -14,6 +15,8 @@ function splitValues(text: string): string[] {
     .filter((value) => value.length > 0);
 }
 
+type SourceKind = "literal" | "range" | "namedRange";
+
 export function DataValidationDialog({ onClose }: DataValidationDialogProps) {
   const { t } = useUiStrings();
   const { actions, viewModel } = useDataValidationDialogModel();
@@ -24,9 +27,22 @@ export function DataValidationDialog({ onClose }: DataValidationDialogProps) {
   const errorMessageId = useId();
   const inputMessageId = useId();
   const valuesRef = useRef<HTMLTextAreaElement>(null);
-  const [values, setValues] = useState(() => viewModel.activeRule?.condition.kind === "list"
-    ? viewModel.activeRule.condition.values.join("\n")
+  const initialSource = viewModel.activeRule?.condition.kind === "list"
+    ? viewModel.activeRule.condition.source
+    : { kind: "literal" as const, values: [] };
+  const [sourceKind, setSourceKind] = useState<SourceKind>(initialSource.kind);
+  const [values, setValues] = useState(() => initialSource.kind === "literal"
+    ? initialSource.values.join("\n")
     : "");
+  const [rangeSheetId, setRangeSheetId] = useState(() => initialSource.kind === "range"
+    ? initialSource.sheetId
+    : viewModel.activeSheetId);
+  const [rangeText, setRangeText] = useState(() => initialSource.kind === "range"
+    ? formatCellRange(initialSource.range)
+    : "A1:A3");
+  const [namedRangeName, setNamedRangeName] = useState(() => initialSource.kind === "namedRange"
+    ? initialSource.name
+    : viewModel.namedRangeNames[0] ?? "");
   const [invalidBehavior, setInvalidBehavior] = useState(() => viewModel.activeRule?.invalidBehavior ?? "reject");
   const [allowBlank, setAllowBlank] = useState(() => viewModel.activeRule?.allowBlank ?? true);
   const [inputMessage, setInputMessage] = useState(() => viewModel.activeRule?.inputMessage?.message ?? "");
@@ -53,17 +69,41 @@ export function DataValidationDialog({ onClose }: DataValidationDialogProps) {
   }, [closeDialog]);
 
   const submit = () => {
-    const list = splitValues(values);
+    let source:
+      | { kind: "literal"; values: string[] }
+      | { kind: "range"; sheetId: string; range: { start: { row: number; col: number }; end: { row: number; col: number } } }
+      | { kind: "namedRange"; name: string };
+    if (sourceKind === "literal") {
+      source = { kind: "literal", values: splitValues(values) };
+    } else if (sourceKind === "range") {
+      const range = actions.parseRangeText(rangeSheetId, rangeText);
+      if (!range) {
+        setError(t("dataValidation.invalidRange"));
+        return;
+      }
+      source = { kind: "range", sheetId: rangeSheetId, range };
+    } else {
+      const name = namedRangeName.trim();
+      if (!name || !viewModel.namedRangeNames.some((candidate) => candidate.toLocaleLowerCase() === name.toLocaleLowerCase())) {
+        setError(t("dataValidation.invalidNamedRange"));
+        return;
+      }
+      source = { kind: "namedRange", name };
+    }
     const result = actions.dispatchCommand({
       kind: "applyListRule",
-      values: list,
+      source,
       invalidBehavior,
       allowBlank,
       ...(inputMessage.trim() ? { inputMessage: { message: inputMessage.trim() } } : {}),
       ...(errorMessage.trim() ? { errorMessage: { message: errorMessage.trim() } } : {}),
     });
     if (!result.ok) {
-      setError(result.code === "invalidRule" ? t("dataValidation.invalidList") : t("dataValidation.applyFailed"));
+      setError(
+        result.code === "invalidRule"
+          ? sourceKind === "literal" ? t("dataValidation.invalidList") : t("dataValidation.applyFailed")
+          : t("dataValidation.applyFailed"),
+      );
       valuesRef.current?.focus();
       return;
     }
@@ -99,22 +139,90 @@ export function DataValidationDialog({ onClose }: DataValidationDialogProps) {
         </p>
 
         <div className="mt-4 space-y-3">
-          <label htmlFor={valuesId} className="block">
-            <span className="mb-1 block text-[13px] font-medium text-gray-900">{t("dataValidation.listValues")}</span>
-            <textarea
-              id={valuesId}
-              ref={valuesRef}
-              data-testid="data-validation-values-input"
-              className="min-h-24 w-full resize-y rounded-lg border border-gray-300 bg-white px-3 py-2 text-[13px] text-gray-900 outline-none focus:border-green-700 focus:ring-2 focus:ring-green-700/25"
-              value={values}
-              aria-invalid={error ? "true" : undefined}
+          <label className="block">
+            <span className="mb-1 block text-[13px] font-medium text-gray-900">{t("dataValidation.source")}</span>
+            <select
+              data-testid="data-validation-source-kind"
+              className="h-9 w-full rounded-lg border border-gray-300 bg-white px-2 text-[13px] text-gray-900 outline-none focus:border-green-700 focus:ring-2 focus:ring-green-700/25"
+              value={sourceKind}
               onChange={(event) => {
-                setValues(event.target.value);
+                setSourceKind(event.target.value as SourceKind);
                 setError(null);
               }}
-              placeholder={t("dataValidation.listPlaceholder")}
-            />
+            >
+              <option value="literal">{t("dataValidation.source.values")}</option>
+              <option value="range">{t("dataValidation.source.range")}</option>
+              <option value="namedRange">{t("dataValidation.source.namedRange")}</option>
+            </select>
           </label>
+
+          {sourceKind === "literal" ? (
+            <label htmlFor={valuesId} className="block">
+              <span className="mb-1 block text-[13px] font-medium text-gray-900">{t("dataValidation.listValues")}</span>
+              <textarea
+                id={valuesId}
+                ref={valuesRef}
+                data-testid="data-validation-values-input"
+                className="min-h-24 w-full resize-y rounded-lg border border-gray-300 bg-white px-3 py-2 text-[13px] text-gray-900 outline-none focus:border-green-700 focus:ring-2 focus:ring-green-700/25"
+                value={values}
+                aria-invalid={error ? "true" : undefined}
+                onChange={(event) => {
+                  setValues(event.target.value);
+                  setError(null);
+                }}
+                placeholder={t("dataValidation.listPlaceholder")}
+              />
+            </label>
+          ) : null}
+
+          {sourceKind === "range" ? (
+            <div className="space-y-2">
+              <label className="block">
+                <span className="mb-1 block text-[13px] font-medium text-gray-900">{t("dataValidation.sourceSheet")}</span>
+                <select
+                  data-testid="data-validation-source-sheet"
+                  className="h-9 w-full rounded-lg border border-gray-300 bg-white px-2 text-[13px] text-gray-900 outline-none focus:border-green-700 focus:ring-2 focus:ring-green-700/25"
+                  value={rangeSheetId}
+                  onChange={(event) => setRangeSheetId(event.target.value)}
+                >
+                  {viewModel.sourceSheets.map((sheet) => <option key={sheet.id} value={sheet.id}>{sheet.name}</option>)}
+                  {!viewModel.sourceSheets.some((sheet) => sheet.id === rangeSheetId) && rangeSheetId ? (
+                    <option value={rangeSheetId}>{rangeSheetId}</option>
+                  ) : null}
+                </select>
+              </label>
+              <label className="block">
+                <span className="mb-1 block text-[13px] font-medium text-gray-900">{t("dataValidation.sourceRange")}</span>
+                <input
+                  data-testid="data-validation-source-range"
+                  className="h-9 w-full rounded-lg border border-gray-300 bg-white px-3 text-[13px] text-gray-900 outline-none focus:border-green-700 focus:ring-2 focus:ring-green-700/25"
+                  value={rangeText}
+                  onChange={(event) => {
+                    setRangeText(event.target.value);
+                    setError(null);
+                  }}
+                  placeholder="A1:A3"
+                />
+              </label>
+            </div>
+          ) : null}
+
+          {sourceKind === "namedRange" ? (
+            <label className="block">
+              <span className="mb-1 block text-[13px] font-medium text-gray-900">{t("dataValidation.sourceNamedRange")}</span>
+              <select
+                data-testid="data-validation-source-named-range"
+                className="h-9 w-full rounded-lg border border-gray-300 bg-white px-2 text-[13px] text-gray-900 outline-none focus:border-green-700 focus:ring-2 focus:ring-green-700/25"
+                value={namedRangeName}
+                onChange={(event) => setNamedRangeName(event.target.value)}
+              >
+                <option value="">{t("dataValidation.sourceChooseNamedRange")}</option>
+                {viewModel.namedRangeNames.map((name) => <option key={name} value={name}>{name}</option>)}
+              </select>
+            </label>
+          ) : null}
+
+          {viewModel.sourceError ? <p className="text-[12px] text-amber-700" role="alert">{viewModel.sourceError.message}</p> : null}
 
           {error ? <p className="text-[12px] text-red-600" role="alert">{error}</p> : null}
 
@@ -195,4 +303,3 @@ export function DataValidationDialog({ onClose }: DataValidationDialogProps) {
     </div>
   );
 }
-

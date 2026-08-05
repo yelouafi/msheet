@@ -852,9 +852,16 @@ export interface DataValidationMessage {
   message?: string;
 }
 
+export type DataValidationListSource =
+  | { kind: "literal"; values: string[] }
+  | { kind: "range"; sheetId: string; range: SelectionRange }
+  | { kind: "namedRange"; name: string };
+
 export type DataValidationCondition = {
   kind: "list";
-  values: string[];
+  source: DataValidationListSource;
+  /** @deprecated Use source.values for literal list rules. */
+  values?: string[];
 };
 
 export interface DataValidationRule {

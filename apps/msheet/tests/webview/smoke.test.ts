@@ -1873,6 +1873,102 @@ test("applies and uses a literal-list data validation rule in a real browser", a
   }
 }, 20_000);
 
+test("keeps range and named-range validation dropdowns live in a real browser", async () => {
+  await ensureWebviewTmpDir();
+
+  await using view = new Bun.WebView({
+    width: 1440,
+    height: 900,
+    dataStore: "ephemeral",
+  });
+
+  try {
+    await navigateEnglishSpreadsheet(view);
+    await waitForGridLayoutReady(view);
+    await setCellInputFromStore(view, 0, 4, "Open");
+    await setCellInputFromStore(view, 1, 4, "Closed");
+    await view.evaluate(`(async () => {
+      const { engine, session } = await import('/src/store/spreadsheet-runtime.ts').then((module) => module.getSpreadsheetRuntime());
+      const sheetId = session.getState().activeSheetId;
+      engine.addListDataValidationRule(sheetId, {
+        ranges: [{ start: { row: 0, col: 0 }, end: { row: 0, col: 0 } }],
+        source: {
+          kind: 'range',
+          sheetId,
+          range: { start: { row: 0, col: 4 }, end: { row: 1, col: 4 } },
+        },
+      });
+    })()`);
+    await setSelection(view, 0, 0, 0, 0);
+    await waitForExpression(
+      view,
+      `String(document.querySelector('[data-testid="data-validation-dropdown-button"]') instanceof HTMLButtonElement)`,
+      "true",
+    );
+    await view.click('[data-testid="data-validation-dropdown-button"]');
+    await waitForExpression(
+      view,
+      `String(Array.from(document.querySelectorAll('[data-testid^="data-validation-option-"]')).map((entry) => entry.textContent?.trim()).join('|'))`,
+      "Open|Closed",
+    );
+    await view.evaluate(`document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))`);
+    await setCellInputFromStore(view, 0, 4, "In progress");
+    await view.click('[data-testid="data-validation-dropdown-button"]');
+    await waitForExpression(
+      view,
+      `String(Array.from(document.querySelectorAll('[data-testid^="data-validation-option-"]')).map((entry) => entry.textContent?.trim()).join('|'))`,
+      "In progress|Closed",
+    );
+    await view.evaluate(`document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))`);
+
+    await view.evaluate(`(async () => {
+      const { engine, session } = await import('/src/store/spreadsheet-runtime.ts').then((module) => module.getSpreadsheetRuntime());
+      const sheetId = session.getState().activeSheetId;
+      engine.defineNamedRange('BrowserStatuses', {
+        sheetId,
+        start: { row: 0, col: 4 },
+        end: { row: 1, col: 4 },
+      });
+      engine.addListDataValidationRule(sheetId, {
+        ranges: [{ start: { row: 1, col: 0 }, end: { row: 1, col: 0 } }],
+        source: { kind: 'namedRange', name: 'BrowserStatuses' },
+      });
+    })()`);
+    await setSelection(view, 1, 0, 1, 0);
+    await waitForExpression(
+      view,
+      `document.querySelector('[data-testid="active-cell-label"]')?.value ?? ''`,
+      "A2",
+    );
+    await view.click('[data-testid="data-validation-dropdown-button"]');
+    const namedDiagnostic = await view.evaluate(`(async () => {
+      const { engine, session } = await import('/src/store/spreadsheet-runtime.ts').then((module) => module.getSpreadsheetRuntime());
+      const sheetId = session.getState().activeSheetId;
+      const rule = engine.getDataValidationRule(sheetId, { row: 1, col: 0 });
+      const dropdown = session.dataValidation.getDropdownReadModel(sheetId, { row: 1, col: 0 });
+      return JSON.stringify({
+        active: session.getState().selection.activeCell,
+        rule: rule?.condition.source ?? null,
+        namedRange: engine.getNamedRange('BrowserStatuses') ?? null,
+        dropdown: dropdown ? { options: dropdown.options.map((option) => option.value), sourceError: dropdown.sourceError ?? null } : null,
+      });
+    })()`);
+    if (!namedDiagnostic.includes('"options":["In progress","Closed"]')) {
+      throw new Error(`Named source diagnostic: ${namedDiagnostic}`);
+    }
+    await waitForExpression(
+      view,
+      `String(Array.from(document.querySelectorAll('[data-testid^="data-validation-option-"]')).map((entry) => entry.textContent?.trim()).join('|'))`,
+      "In progress|Closed",
+    );
+  } catch (error) {
+    const screenshotPath = await captureFailure(view, "webview-data-validation-source-failure");
+    throw new Error(
+      `Data validation source WebView test failed. Screenshot: ${screenshotPath}\n${error instanceof Error ? error.message : String(error)}`,
+    );
+  }
+}, 20_000);
+
 test("keeps a configurable status summary visible on a narrow viewport", async () => {
   await ensureWebviewTmpDir();
 

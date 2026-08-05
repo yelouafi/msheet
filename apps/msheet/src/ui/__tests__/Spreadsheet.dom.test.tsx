@@ -1393,6 +1393,44 @@ describe("Spreadsheet DOM interactions", () => {
     expect(within(container).queryByRole("dialog", { name: "Data validation" })).toBeNull();
   });
 
+  it("configures range and named-range validation sources from the dialog", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+
+    act(() => {
+      setCellInput(0, 4, "Open");
+      setCellInput(1, 4, "Closed");
+      setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
+    });
+    await user.click(within(container).getByRole("menuitem", { name: "Data" }));
+    await user.click(within(container).getByRole("menuitem", { name: "Data validation" }));
+    let dialog = within(container).getByRole("dialog", { name: "Data validation" });
+    await user.selectOptions(within(dialog).getByTestId("data-validation-source-kind"), "range");
+    await user.clear(within(dialog).getByTestId("data-validation-source-range"));
+    await user.type(within(dialog).getByTestId("data-validation-source-range"), "E1:E2");
+    await user.click(within(dialog).getByRole("button", { name: "Apply" }));
+
+    const { engine, session } = getSpreadsheetRuntime();
+    expect(engine.getDataValidationRule(session.getState().activeSheetId, { row: 0, col: 0 })?.condition.source)
+      .toMatchObject({ kind: "range", range: { start: { row: 0, col: 4 }, end: { row: 1, col: 4 } } });
+
+    act(() => {
+      setSelection({ row: 0, col: 4 }, { row: 1, col: 4 });
+    });
+    expect(defineNamedRange("Statuses")).toBe(true);
+    act(() => {
+      setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
+    });
+    await user.click(within(container).getByRole("menuitem", { name: "Data" }));
+    await user.click(within(container).getByRole("menuitem", { name: "Data validation" }));
+    dialog = within(container).getByRole("dialog", { name: "Data validation" });
+    await user.selectOptions(within(dialog).getByTestId("data-validation-source-kind"), "namedRange");
+    await user.selectOptions(within(dialog).getByTestId("data-validation-source-named-range"), "Statuses");
+    await user.click(within(dialog).getByRole("button", { name: "Apply" }));
+    expect(engine.getDataValidationRule(session.getState().activeSheetId, { row: 0, col: 0 })?.condition.source)
+      .toEqual({ kind: "namedRange", name: "Statuses" });
+  });
+
   it("shares command identities and execution between menus and the command finder", async () => {
     const user = userEvent.setup();
     const { container } = render(<Spreadsheet />);

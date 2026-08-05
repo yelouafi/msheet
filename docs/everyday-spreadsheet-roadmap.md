@@ -511,8 +511,15 @@ visual cell decoration.
   session commands/read models, a keyboard-accessible renderer-owned dropdown,
   and Data menu configuration. Workbook, session, renderer, DOM, and WebView
   coverage are in place.
-- [ ] Range and named-range list sources remain for the next validation slice.
-- [ ] Checkbox, numeric/date/text-length, custom-formula, Paste Special, Go To
+- [x] Slice 3B (M3.2) adds live list sources from durable cell ranges and
+  existing named ranges. Source order is row-major; blank values are skipped;
+  duplicates are removed case-insensitively while preserving the first value.
+  Formula results use their formatted scalar display. Broken and empty sources
+  remain durable and expose actionable errors, and source references remain
+  absolute for copy/fill. Workbook, session, renderer, DOM, native round-trip,
+  structural-edit, and WebView coverage are in place.
+- [ ] Slice 3C (M3.3) adds the checkbox vertical slice. Numeric/date/text-length,
+  custom-formula, Paste Special, Go To
   Special, and XLSX validation mapping remain deferred.
 
 ### Slice 3A: Literal-list validation vertical slice

@@ -1,4 +1,8 @@
 export {
+  formatCellRange,
+  parseCellRangeText,
+} from "./conditional-format-ranges";
+export {
   SpreadsheetSession,
   type SessionListener,
   type SessionState,
@@ -12,6 +16,13 @@ export type {
   SpreadsheetDataValidationSelectionReadModel,
   SpreadsheetDataValidationSessionApi,
 } from "./data-validation-session";
+export type {
+  DataValidationListSource,
+} from "@msheet/core/types";
+export type {
+  DataValidationSourceError,
+  DataValidationSourceErrorCode,
+} from "@msheet/workbook";
 export type {
   SpreadsheetPrintCellReadModel,
   SpreadsheetPrintAreaReadModel,
