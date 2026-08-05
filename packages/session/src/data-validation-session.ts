@@ -1,15 +1,18 @@
 import type {
   CellCoord,
+  DataValidationComparisonOperator,
   DataValidationMessage,
   DataValidationRule,
   DataValidationInvalidBehavior,
   DataValidationListSource,
+  DataValidationNumericMode,
   SelectionRange,
 } from "@msheet/core/types";
 import type {
   DataValidationError,
   DataValidationBooleanRuleInput,
   DataValidationListRuleInput,
+  DataValidationNumericRuleInput,
   DataValidationMessageCode,
   DataValidationSourceError,
   DataValidationWarning,
@@ -37,6 +40,18 @@ export type SpreadsheetDataValidationCommand =
   | {
       kind: "applyCheckboxRule";
       ranges?: SelectionRange[];
+      invalidBehavior?: DataValidationInvalidBehavior;
+      allowBlank?: boolean;
+      inputMessage?: DataValidationMessage;
+      errorMessage?: DataValidationMessage;
+    }
+  | {
+      kind: "applyNumericRule";
+      ranges?: SelectionRange[];
+      mode: DataValidationNumericMode;
+      operator: DataValidationComparisonOperator;
+      operand: number | string;
+      operand2?: number | string;
       invalidBehavior?: DataValidationInvalidBehavior;
       allowBlank?: boolean;
       inputMessage?: DataValidationMessage;
@@ -89,7 +104,27 @@ export interface SpreadsheetDataValidationSelectionReadModel {
   selectionRanges: SelectionRange[];
   sourceSheets: Array<{ id: string; name: string }>;
   namedRangeNames: string[];
+  numericOperandText?: string;
+  numericOperand2Text?: string;
   sourceError?: DataValidationSourceError;
+}
+
+function formatNumericValidationOperand(
+  value: number,
+  locale: string,
+  decimalSeparator: string,
+): string {
+  const formatter = new Intl.NumberFormat(locale, {
+    maximumSignificantDigits: 17,
+    useGrouping: false,
+  });
+  const formatted = formatter.format(value);
+  if (!decimalSeparator) return formatted;
+  const localeDecimal = formatter.formatToParts(1.1)
+    .find((part) => part.type === "decimal")?.value;
+  return localeDecimal && localeDecimal !== decimalSeparator
+    ? formatted.replace(localeDecimal, decimalSeparator)
+    : formatted;
 }
 
 export interface SpreadsheetDataValidationFeedbackReadModel {
@@ -187,6 +222,9 @@ export interface SpreadsheetDataValidationSessionApi {
   applyCheckboxRule(input: Omit<DataValidationBooleanRuleInput, "ranges"> & {
     ranges?: SelectionRange[];
   }): SpreadsheetDataValidationCommandResult;
+  applyNumericRule(input: Omit<DataValidationNumericRuleInput, "ranges"> & {
+    ranges?: SelectionRange[];
+  }): SpreadsheetDataValidationCommandResult;
   clearSelectedRules(): SpreadsheetDataValidationCommandResult;
   selectListValue(
     sheetId: string,
@@ -224,6 +262,10 @@ export class DataValidationSessionFacet implements SpreadsheetDataValidationSess
       ? this.context.engine.resolveDataValidationSource(activeRule.condition.source).error
       : undefined;
     const document = this.context.engine.getState();
+    const settings = this.context.engine.getSettings();
+    const numericCondition = activeRule?.condition.kind === "number"
+      ? activeRule.condition
+      : null;
 
     return {
       activeCell: { ...state.selection.activeCell },
@@ -239,6 +281,24 @@ export class DataValidationSessionFacet implements SpreadsheetDataValidationSess
       namedRangeNames: Object.values(document.namedRanges)
         .map((namedRange) => namedRange.name)
         .sort((left, right) => left.localeCompare(right)),
+      ...(numericCondition
+        ? {
+            numericOperandText: formatNumericValidationOperand(
+              numericCondition.operand,
+              settings.locale,
+              settings.decimalSeparator,
+            ),
+            ...(numericCondition.operand2 !== undefined
+              ? {
+                  numericOperand2Text: formatNumericValidationOperand(
+                    numericCondition.operand2,
+                    settings.locale,
+                    settings.decimalSeparator,
+                  ),
+                }
+              : {}),
+          }
+        : {}),
       ...(sourceError ? { sourceError } : {}),
     };
   }
@@ -337,6 +397,23 @@ export class DataValidationSessionFacet implements SpreadsheetDataValidationSess
       : { ok: false, code: "invalidRule" };
   }
 
+  applyNumericRule(
+    input: Omit<DataValidationNumericRuleInput, "ranges"> & { ranges?: SelectionRange[] },
+  ): SpreadsheetDataValidationCommandResult {
+    const state = this.context.getState();
+    const ranges = input.ranges ?? state.selection.ranges;
+    const result = this.context.withDocumentHistoryResult(
+      () => this.context.engine.addNumericDataValidationRule(state.activeSheetId, {
+        ...input,
+        ranges,
+      }),
+      (ruleId) => ruleId !== null,
+    );
+    return result
+      ? { ok: true, changed: true, ruleId: result }
+      : { ok: false, code: "invalidRule" };
+  }
+
   clearSelectedRules(): SpreadsheetDataValidationCommandResult {
     const state = this.context.getState();
     const changed = this.context.withDocumentHistoryResult(
@@ -404,6 +481,8 @@ export class DataValidationSessionFacet implements SpreadsheetDataValidationSess
         return this.applyListRule(command);
       case "applyCheckboxRule":
         return this.applyCheckboxRule(command);
+      case "applyNumericRule":
+        return this.applyNumericRule(command);
       case "clearSelectedRules":
         return this.clearSelectedRules();
       case "selectListValue":

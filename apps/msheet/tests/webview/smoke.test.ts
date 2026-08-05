@@ -1962,6 +1962,127 @@ test("applies and toggles a checkbox data validation rule in a real browser", as
   }
 }, 20_000);
 
+test("enforces locale-aware numeric validation in editor and formula bar in a real browser", async () => {
+  await ensureWebviewTmpDir();
+
+  await using view = new Bun.WebView({
+    width: 1440,
+    height: 900,
+    dataStore: "ephemeral",
+  });
+
+  try {
+    await navigateEnglishSpreadsheet(view);
+    await waitForGridLayoutReady(view);
+    await view.evaluate(`(async () => {
+      const commands = await import('/src/test-utils/spreadsheet-test-commands.ts');
+      commands.setSettings({
+        locale: 'fr-FR',
+        decimalSeparator: ',',
+        thousandsSeparator: ' ',
+      });
+      commands.setSelection({ row: 0, col: 0 }, { row: 2, col: 0 });
+    })()`);
+
+    await view.click('[role="menuitem"][aria-controls="app-menu-data"]');
+    await view.click('[data-menu-category="data"] [data-command-id="data-validation"]');
+    await waitForExpression(
+      view,
+      `document.querySelector('[role="dialog"]')?.getAttribute('aria-label') ?? ''`,
+      "Data validation",
+    );
+    await setSelectValueByTestId(view, "data-validation-source-kind", "decimal");
+    await setSelectValueByTestId(view, "data-validation-numeric-operator", "between");
+    await setTextInputByTestId(view, "data-validation-numeric-operand", "1,5");
+    await setTextInputByTestId(view, "data-validation-numeric-operand-2", "2,5");
+    await clickButtonByText(view, "Apply");
+
+    await waitForExpression(
+      view,
+      `(async () => {
+        const { engine, session } = await import('/src/store/spreadsheet-runtime.ts').then((module) => module.getSpreadsheetRuntime());
+        const rule = engine.getDataValidationRule(session.getState().activeSheetId, { row: 0, col: 0 });
+        const raw = localStorage.getItem('msheet-data');
+        const persisted = raw ? JSON.parse(raw) : null;
+        const persistedRule = persisted?.sheets?.[session.getState().activeSheetId]?.dataValidationRules?.[0];
+        return JSON.stringify({ condition: rule?.condition ?? null, persisted: persistedRule?.condition ?? null });
+      })()`,
+      JSON.stringify({
+        condition: { kind: "number", mode: "decimal", operator: "between", operand: 1.5, operand2: 2.5 },
+        persisted: { kind: "number", mode: "decimal", operator: "between", operand: 1.5, operand2: 2.5 },
+      }),
+    );
+
+    await view.click('textarea[aria-label="Formula bar"]');
+    await view.type("3,5");
+    await pressKey(view, "Enter");
+    await waitForExpression(
+      view,
+      `document.querySelector('[data-testid="cell-editor-validation-error"]')?.textContent?.trim() ?? ''`,
+      "Enter a number that meets the validation rule.",
+    );
+    await view.evaluate(`(() => {
+      const input = document.querySelector('textarea[aria-label="Formula bar"]');
+      if (!(input instanceof HTMLTextAreaElement)) throw new Error('Missing formula bar');
+      const descriptor = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value');
+      descriptor?.set?.call(input, '2');
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    })()`);
+    await pressKey(view, "Enter");
+    await waitForExpression(
+      view,
+      `(async () => {
+        const { engine, session } = await import('/src/store/spreadsheet-runtime.ts').then((module) => module.getSpreadsheetRuntime());
+        return engine.getCellData(session.getState().activeSheetId, 0, 0)?.input ?? '';
+      })()`,
+      "2",
+    );
+
+    await setSelection(view, 1, 0, 1, 0);
+    await view.click('textarea[aria-label="Formula bar"]');
+    await view.type("=1+1");
+    await pressKey(view, "Enter");
+    await waitForExpression(
+      view,
+      `(async () => {
+        const { engine, session } = await import('/src/store/spreadsheet-runtime.ts').then((module) => module.getSpreadsheetRuntime());
+        return engine.getCellData(session.getState().activeSheetId, 1, 0)?.input ?? '';
+      })()`,
+      "=1+1",
+    );
+
+    await setSelection(view, 2, 0, 2, 0);
+    await view.click('textarea[aria-label="Formula bar"]');
+    await view.type("=1/2");
+    await pressKey(view, "Enter");
+    await waitForExpression(
+      view,
+      `String(document.querySelector('[data-testid="cell-editor-validation-error"]') instanceof HTMLElement)`,
+      "true",
+    );
+    await view.evaluate(`(async () => {
+      const display = await import('/src/store/display-language-model.ts');
+      display.setDisplayLanguage('fr');
+    })()`);
+    await waitForExpression(
+      view,
+      `document.querySelector('[data-testid="cell-editor-validation-error"]')?.textContent?.trim() ?? ''`,
+      "Saisissez un nombre qui respecte la règle de validation.",
+    );
+    await pressKey(view, "Escape");
+    await waitForExpression(
+      view,
+      `document.activeElement?.getAttribute('data-testid') ?? ''`,
+      "grid-root",
+    );
+  } catch (error) {
+    const screenshotPath = await captureFailure(view, "webview-numeric-validation-failure");
+    throw new Error(
+      `Numeric data validation WebView test failed. Screenshot: ${screenshotPath}\n${error instanceof Error ? error.message : String(error)}`,
+    );
+  }
+}, 20_000);
+
 test("picks a data-validation source range from the grid in a real browser", async () => {
   await ensureWebviewTmpDir();
 

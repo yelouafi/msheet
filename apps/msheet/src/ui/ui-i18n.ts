@@ -282,6 +282,8 @@ export type UiMessageKey =
   | "dataValidation.source.range"
   | "dataValidation.source.namedRange"
   | "dataValidation.source.checkbox"
+  | "dataValidation.source.wholeNumber"
+  | "dataValidation.source.decimal"
   | "dataValidation.checkboxLabel"
   | "dataValidation.checkboxChecked"
   | "dataValidation.checkboxUnchecked"
@@ -289,6 +291,23 @@ export type UiMessageKey =
   | "dataValidation.checkboxInvalid"
   | "dataValidation.booleanError"
   | "dataValidation.booleanWarning"
+  | "dataValidation.wholeNumberError"
+  | "dataValidation.wholeNumberWarning"
+  | "dataValidation.decimalError"
+  | "dataValidation.decimalWarning"
+  | "dataValidation.comparison"
+  | "dataValidation.operator.equal"
+  | "dataValidation.operator.notEqual"
+  | "dataValidation.operator.greaterThan"
+  | "dataValidation.operator.lessThan"
+  | "dataValidation.operator.greaterThanOrEqual"
+  | "dataValidation.operator.lessThanOrEqual"
+  | "dataValidation.operator.between"
+  | "dataValidation.operator.notBetween"
+  | "dataValidation.numberValue"
+  | "dataValidation.numberMinimum"
+  | "dataValidation.numberMaximum"
+  | "dataValidation.invalidNumber"
   | "dataValidation.sourceSheet"
   | "dataValidation.sourceRange"
   | "dataValidation.pickSourceRange"
@@ -1567,6 +1586,8 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "dataValidation.source.range": "Range",
     "dataValidation.source.namedRange": "Named range",
     "dataValidation.source.checkbox": "Checkbox",
+    "dataValidation.source.wholeNumber": "Whole number",
+    "dataValidation.source.decimal": "Decimal",
     "dataValidation.checkboxLabel": "Checkbox",
     "dataValidation.checkboxChecked": "Checked",
     "dataValidation.checkboxUnchecked": "Unchecked",
@@ -1574,6 +1595,23 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "dataValidation.checkboxInvalid": "Invalid checkbox value",
     "dataValidation.booleanError": "Enter TRUE or FALSE.",
     "dataValidation.booleanWarning": "This value is not TRUE or FALSE.",
+    "dataValidation.wholeNumberError": "Enter a whole number that meets the validation rule.",
+    "dataValidation.wholeNumberWarning": "This value is not a whole number allowed by the validation rule.",
+    "dataValidation.decimalError": "Enter a number that meets the validation rule.",
+    "dataValidation.decimalWarning": "This value is not allowed by the numeric validation rule.",
+    "dataValidation.comparison": "Comparison",
+    "dataValidation.operator.equal": "Equal to",
+    "dataValidation.operator.notEqual": "Not equal to",
+    "dataValidation.operator.greaterThan": "Greater than",
+    "dataValidation.operator.lessThan": "Less than",
+    "dataValidation.operator.greaterThanOrEqual": "Greater than or equal to",
+    "dataValidation.operator.lessThanOrEqual": "Less than or equal to",
+    "dataValidation.operator.between": "Between",
+    "dataValidation.operator.notBetween": "Not between",
+    "dataValidation.numberValue": "Value",
+    "dataValidation.numberMinimum": "Minimum",
+    "dataValidation.numberMaximum": "Maximum",
+    "dataValidation.invalidNumber": "Enter a valid number using the workbook's number format.",
     "dataValidation.sourceSheet": "Source sheet",
     "dataValidation.sourceRange": "Source range",
     "dataValidation.pickSourceRange": "Select source range from the sheet",
@@ -2849,6 +2887,8 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "dataValidation.source.range": "Plage",
     "dataValidation.source.namedRange": "Plage nommée",
     "dataValidation.source.checkbox": "Case à cocher",
+    "dataValidation.source.wholeNumber": "Nombre entier",
+    "dataValidation.source.decimal": "Nombre décimal",
     "dataValidation.checkboxLabel": "Case à cocher",
     "dataValidation.checkboxChecked": "Cochée",
     "dataValidation.checkboxUnchecked": "Décochée",
@@ -2856,6 +2896,23 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "dataValidation.checkboxInvalid": "Valeur de case à cocher incorrecte",
     "dataValidation.booleanError": "Saisissez TRUE ou FALSE.",
     "dataValidation.booleanWarning": "Cette valeur n’est pas TRUE ou FALSE.",
+    "dataValidation.wholeNumberError": "Saisissez un nombre entier qui respecte la règle de validation.",
+    "dataValidation.wholeNumberWarning": "Cette valeur n’est pas un nombre entier autorisé par la règle de validation.",
+    "dataValidation.decimalError": "Saisissez un nombre qui respecte la règle de validation.",
+    "dataValidation.decimalWarning": "Cette valeur n’est pas autorisée par la règle de validation numérique.",
+    "dataValidation.comparison": "Comparaison",
+    "dataValidation.operator.equal": "Égal à",
+    "dataValidation.operator.notEqual": "Différent de",
+    "dataValidation.operator.greaterThan": "Supérieur à",
+    "dataValidation.operator.lessThan": "Inférieur à",
+    "dataValidation.operator.greaterThanOrEqual": "Supérieur ou égal à",
+    "dataValidation.operator.lessThanOrEqual": "Inférieur ou égal à",
+    "dataValidation.operator.between": "Entre",
+    "dataValidation.operator.notBetween": "Pas entre",
+    "dataValidation.numberValue": "Valeur",
+    "dataValidation.numberMinimum": "Minimum",
+    "dataValidation.numberMaximum": "Maximum",
+    "dataValidation.invalidNumber": "Saisissez un nombre valide avec le format numérique du classeur.",
     "dataValidation.sourceSheet": "Feuille source",
     "dataValidation.sourceRange": "Plage source",
     "dataValidation.pickSourceRange": "Sélectionner la plage source dans la feuille",

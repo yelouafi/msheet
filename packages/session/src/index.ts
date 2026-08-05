@@ -20,7 +20,9 @@ export type {
 } from "./data-validation-session";
 export { createSpreadsheetCheckboxReadModel } from "./data-validation-session";
 export type {
+  DataValidationComparisonOperator,
   DataValidationListSource,
+  DataValidationNumericMode,
 } from "@msheet/core/types";
 export type {
   DataValidationMessageCode,

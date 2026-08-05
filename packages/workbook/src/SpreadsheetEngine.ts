@@ -14,6 +14,8 @@ import type {
   ConditionalFormatRule,
   ConditionalFormatPivotScope,
   DataValidationListSource,
+  DataValidationComparisonOperator,
+  DataValidationNumericMode,
   DataValidationPresentation,
   DataValidationMessage,
   DataValidationRule,
@@ -204,7 +206,12 @@ import {
 } from "./pivot/orchestrator";
 import { isPivotPlacementError } from "./pivot/placement";
 import type { NumericBackend } from "@msheet/core/numeric";
-import { isNumericValue, numberBackend, numericToApproxNumber } from "@msheet/core/numeric";
+import {
+  isNumericValue,
+  numberBackend,
+  numericToApproxNumber,
+  parseNumericInputWithSeparators,
+} from "@msheet/core/numeric";
 import type { DateOrderPreference } from "@msheet/core/temporal";
 import type { SpreadsheetSettings } from "./settings";
 import { normalizeCurrencySetting, normalizeLocaleSetting, normalizeSeparatorSetting } from "./settings";
@@ -386,6 +393,18 @@ export interface DataValidationBooleanRuleInput {
   errorMessage?: DataValidationMessage;
 }
 
+export interface DataValidationNumericRuleInput {
+  ranges: readonly SelectionRange[];
+  mode: DataValidationNumericMode;
+  operator: DataValidationComparisonOperator;
+  operand: number | string;
+  operand2?: number | string;
+  invalidBehavior?: DataValidationInvalidBehavior;
+  allowBlank?: boolean;
+  inputMessage?: DataValidationMessage;
+  errorMessage?: DataValidationMessage;
+}
+
 export type { NamedRangeInput } from "@msheet/core/named-ranges";
 export type { SpreadsheetTableInput } from "@msheet/core/tables";
 
@@ -441,12 +460,18 @@ export interface DataValidationError {
   coord: CellCoord;
   ruleId: string;
   behavior: DataValidationInvalidBehavior;
-  conditionKind?: "list" | "boolean";
+  conditionKind?: "list" | "boolean" | "number";
   messageCode?: DataValidationMessageCode;
   sourceError?: DataValidationSourceError;
 }
 
-export type DataValidationMessageCode = "booleanError" | "booleanWarning";
+export type DataValidationMessageCode =
+  | "booleanError"
+  | "booleanWarning"
+  | "wholeNumberError"
+  | "wholeNumberWarning"
+  | "decimalError"
+  | "decimalWarning";
 
 export interface DataValidationWarning {
   code: "dataValidationWarning";
@@ -455,7 +480,7 @@ export interface DataValidationWarning {
   coord: CellCoord;
   ruleId: string;
   behavior: "warn";
-  conditionKind?: "list" | "boolean";
+  conditionKind?: "list" | "boolean" | "number";
   messageCode?: DataValidationMessageCode;
   sourceError?: DataValidationSourceError;
 }
@@ -1136,18 +1161,29 @@ export class SpreadsheetEngine {
     sheetId: string,
     coord: CellCoord,
     input: string,
+    candidate?: CellData,
   ): DataValidationCheckResult {
     const target = this.resolveSheetCoord(this.state.sheets[sheetId], coord);
     const rule = getDataValidationRuleForCoord(
       this.state.sheets[sheetId]?.dataValidationRules,
       target,
     );
+    const settings = this.getSettings();
+    const numericCandidate = rule?.condition.kind === "number"
+      ? candidate ?? this.createDataValidationInputCandidate(sheetId, target, input)
+      : undefined;
     return validateDataValidationInput(
       rule,
       input,
       rule?.condition.kind === "list"
         ? this.resolveDataValidationSource(rule.condition.source)
         : undefined,
+      {
+        candidate: numericCandidate,
+        locale: settings.locale,
+        decimalSeparator: settings.decimalSeparator,
+        thousandsSeparator: settings.thousandsSeparator,
+      },
     );
   }
 
@@ -1232,6 +1268,62 @@ export class SpreadsheetEngine {
       ];
     }, { recalc: false, reapplyFilters: false });
     return rule.id;
+  }
+
+  addNumericDataValidationRule(
+    sheetId: string,
+    input: DataValidationNumericRuleInput,
+  ): string | null {
+    if (!this.state.sheets[sheetId]) return null;
+    const operand = this.parseDataValidationNumericOperand(input.operand);
+    const needsSecondOperand = input.operator === "between" || input.operator === "notBetween";
+    const operand2 = needsSecondOperand
+      ? this.parseDataValidationNumericOperand(input.operand2)
+      : null;
+    if (operand === null || (needsSecondOperand && operand2 === null)) return null;
+
+    const rule = normalizeDataValidationRule({
+      ranges: input.ranges,
+      condition: {
+        kind: "number",
+        mode: input.mode,
+        operator: input.operator,
+        operand,
+        ...(needsSecondOperand ? { operand2: operand2! } : {}),
+      },
+      invalidBehavior: input.invalidBehavior,
+      allowBlank: input.allowBlank,
+      inputMessage: input.inputMessage,
+      errorMessage: input.errorMessage,
+    }, this.nextDataValidationId());
+    if (!rule) return null;
+
+    this.updateDocument((document) => {
+      const sheet = document.sheets[sheetId];
+      if (!sheet) return;
+      const existing = sheet.dataValidationRules ?? [];
+      sheet.dataValidationRules = [
+        ...existing.flatMap((candidate) => {
+          const remaining = subtractDataValidationRuleRanges(candidate, rule.ranges);
+          return remaining ? [remaining] : [];
+        }),
+        rule,
+      ];
+    }, { recalc: false, reapplyFilters: false });
+    return rule.id;
+  }
+
+  parseDataValidationNumericOperand(input: number | string | undefined): number | null {
+    if (typeof input === "number") return Number.isFinite(input) ? input : null;
+    if (typeof input !== "string") return null;
+    const parsed = parseNumericInputWithSeparators(input, {
+      locale: this.locale,
+      decimalSeparator: this.decimalSeparator,
+      thousandsSeparator: this.thousandsSeparator,
+    });
+    if (parsed === null) return null;
+    const value = numericToApproxNumber(parsed);
+    return Number.isFinite(value) ? value : null;
   }
 
   clearDataValidationRules(
@@ -1364,6 +1456,32 @@ export class SpreadsheetEngine {
     return cell;
   }
 
+  private createDataValidationInputCandidate(
+    sheetId: string,
+    coord: CellCoord,
+    input: string,
+  ): CellData {
+    const candidate = this.parseCellInput(input);
+    if (candidate.source?.kind !== "formula") return candidate;
+
+    const preview = cloneDocument(this.state);
+    const sheet = preview.sheets[sheetId];
+    if (!sheet) return candidate;
+    const key = cellKey(coord.row, coord.col);
+    sheet.cells[key] = candidate;
+    recalculate(preview.sheets, preview.sheetOrder, this.numericBackend, {
+      locale: this.locale,
+      functionLanguage: this.functionLanguage,
+      dateOrderPreference: this.dateOrderPreference,
+      decimalSeparator: this.decimalSeparator,
+      thousandsSeparator: this.thousandsSeparator,
+      namedRanges: preview.namedRanges,
+      tables: preview.tables,
+      functionRegistry: this.formulaFunctionRegistry,
+    });
+    return sheet.cells[key] ?? candidate;
+  }
+
   private resolveValuePasteInput(
     displayText: string,
     fallback: CellValueInputFallback | undefined,
@@ -1391,6 +1509,92 @@ export class SpreadsheetEngine {
     return displayText;
   }
 
+  private createDataValidationWriteCandidates(
+    entries: readonly CellWrite[],
+  ): Map<string, CellData> | null {
+    const numericTargetKeys = new Set<string>();
+    const candidates = new Map<string, CellData>();
+    for (const write of entries) {
+      if (write.kind === "format") continue;
+      const key = cellKey(write.row, write.col);
+      const candidateKey = `${write.sheetId}!${key}`;
+      const target = this.resolveSheetCoord(this.state.sheets[write.sheetId], write);
+      if (getDataValidationRuleForCoord(
+        this.state.sheets[write.sheetId]?.dataValidationRules,
+        target,
+      )?.condition.kind === "number") {
+        numericTargetKeys.add(candidateKey);
+      }
+      candidates.set(candidateKey, this.createDataValidationWriteCandidate(write));
+    }
+    if (numericTargetKeys.size === 0) return null;
+
+    const needsFormulaPreview = [...numericTargetKeys]
+      .some((key) => candidates.get(key)?.source?.kind === "formula");
+    if (!needsFormulaPreview) return candidates;
+
+    const preview = cloneDocument(this.state);
+    for (const write of entries) {
+      if (write.kind === "format") continue;
+      const key = cellKey(write.row, write.col);
+      const sheet = preview.sheets[write.sheetId];
+      if (!sheet) continue;
+      if (write.kind === "clear-input" || write.kind === "delete") {
+        delete sheet.cells[key];
+      } else {
+        sheet.cells[key] = candidates.get(`${write.sheetId}!${key}`)!;
+      }
+    }
+    recalculate(preview.sheets, preview.sheetOrder, this.numericBackend, {
+      locale: this.locale,
+      functionLanguage: this.functionLanguage,
+      dateOrderPreference: this.dateOrderPreference,
+      decimalSeparator: this.decimalSeparator,
+      thousandsSeparator: this.thousandsSeparator,
+      namedRanges: preview.namedRanges,
+      tables: preview.tables,
+      functionRegistry: this.formulaFunctionRegistry,
+    });
+    for (const write of entries) {
+      if (write.kind === "format") continue;
+      const key = cellKey(write.row, write.col);
+      candidates.set(`${write.sheetId}!${key}`, preview.sheets[write.sheetId]?.cells[key] ?? {
+        input: "",
+        value: null,
+      });
+    }
+    return candidates;
+  }
+
+  private createDataValidationWriteCandidate(
+    write: Exclude<CellWrite, { kind: "format" }>,
+  ): CellData {
+    switch (write.kind) {
+      case "input":
+        return this.parseCellInput(write.input, {
+          format: write.format,
+          formulaMode: write.formulaMode,
+        });
+      case "literal-value": {
+        const format = cloneCellFormat(write.format);
+        return {
+          input: write.input,
+          value: clonePivotCellValue(write.value),
+          ...(write.source ? { source: { ...write.source } } : {}),
+          ...(format ? { format } : {}),
+        };
+      }
+      case "value-input":
+        return this.parseCellInput(
+          this.resolveValuePasteInput(write.displayText, write.fallback),
+          { format: write.format },
+        );
+      case "clear-input":
+      case "delete":
+        return { input: "", value: null };
+    }
+  }
+
   /**
    * Applies a batch of cell-level writes and recalculates once for the batch.
    */
@@ -1403,6 +1607,7 @@ export class SpreadsheetEngine {
     const rejection = this.rejectProtectedPivotCellWrites(entries);
     if (rejection) return rejection;
     const warnings: DataValidationWarning[] = [];
+    const validationCandidates = this.createDataValidationWriteCandidates(entries);
     for (const write of entries) {
       const input = this.getCellWriteValidationInput(write);
       if (input === null) continue;
@@ -1410,7 +1615,12 @@ export class SpreadsheetEngine {
         row: write.row,
         col: write.col,
       });
-      const validation = this.getDataValidationResult(write.sheetId, target, input);
+      const validation = this.getDataValidationResult(
+        write.sheetId,
+        target,
+        input,
+        validationCandidates?.get(`${write.sheetId}!${cellKey(write.row, write.col)}`),
+      );
       if (!validation.valid && validation.behavior === "reject") {
         return {
           ok: false,
@@ -5205,19 +5415,32 @@ export class SpreadsheetEngine {
       : "";
     const usesDefaultBooleanMessage = rule?.condition.kind === "boolean"
       && result.message?.message === undefined;
+    const usesDefaultNumericMessage = rule?.condition.kind === "number"
+      && result.message?.message === undefined;
     return {
       code: "dataValidation",
       message: result.sourceError?.message
         ?? result.message?.message
         ?? (rule?.condition.kind === "boolean"
           ? "Enter TRUE or FALSE."
-          : `Choose one of: ${values}`),
+          : rule?.condition.kind === "number"
+            ? (rule.condition.mode === "wholeNumber"
+              ? "Enter a whole number that meets the validation rule."
+              : "Enter a number that meets the validation rule.")
+            : `Choose one of: ${values}`),
       sheetId,
       coord: { row: coord.row, col: coord.col },
       ruleId: rule?.id ?? "",
       behavior: result.behavior ?? "reject",
       ...(rule?.condition.kind ? { conditionKind: rule.condition.kind } : {}),
       ...(usesDefaultBooleanMessage ? { messageCode: "booleanError" as const } : {}),
+      ...(usesDefaultNumericMessage
+        ? {
+            messageCode: rule?.condition.kind === "number" && rule.condition.mode === "wholeNumber"
+              ? "wholeNumberError" as const
+              : "decimalError" as const,
+          }
+        : {}),
       ...(result.sourceError ? { sourceError: result.sourceError } : {}),
     };
   }
@@ -5233,19 +5456,32 @@ export class SpreadsheetEngine {
       : "";
     const usesDefaultBooleanMessage = rule?.condition.kind === "boolean"
       && result.message?.message === undefined;
+    const usesDefaultNumericMessage = rule?.condition.kind === "number"
+      && result.message?.message === undefined;
     return {
       code: "dataValidationWarning",
       message: result.sourceError?.message
         ?? result.message?.message
         ?? (rule?.condition.kind === "boolean"
           ? "This value is not TRUE or FALSE."
-          : `This value is not in the allowed list: ${values}`),
+          : rule?.condition.kind === "number"
+            ? (rule.condition.mode === "wholeNumber"
+              ? "This value is not a whole number allowed by the validation rule."
+              : "This value is not allowed by the numeric validation rule.")
+            : `This value is not in the allowed list: ${values}`),
       sheetId,
       coord: { row: coord.row, col: coord.col },
       ruleId: rule?.id ?? "",
       behavior: "warn",
       ...(rule?.condition.kind ? { conditionKind: rule.condition.kind } : {}),
       ...(usesDefaultBooleanMessage ? { messageCode: "booleanWarning" as const } : {}),
+      ...(usesDefaultNumericMessage
+        ? {
+            messageCode: rule?.condition.kind === "number" && rule.condition.mode === "wholeNumber"
+              ? "wholeNumberWarning" as const
+              : "decimalWarning" as const,
+          }
+        : {}),
       ...(result.sourceError ? { sourceError: result.sourceError } : {}),
     };
   }

@@ -1500,6 +1500,102 @@ describe("Spreadsheet DOM interactions", () => {
     act(() => setDisplayLanguage("en"));
   });
 
+  it("configures locale-aware decimal validation and enforces editor, formula-bar, and paste writes", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+
+    act(() => {
+      setSettings({
+        locale: "fr-FR",
+        decimalSeparator: ",",
+        thousandsSeparator: " ",
+      });
+      setSelection({ row: 0, col: 0 }, { row: 3, col: 0 });
+    });
+    await user.click(within(container).getByRole("menuitem", { name: "Data" }));
+    await user.click(within(container).getByRole("menuitem", { name: "Data validation" }));
+    const dialog = within(container).getByRole("dialog", { name: "Data validation" });
+    await user.selectOptions(within(dialog).getByTestId("data-validation-source-kind"), "decimal");
+    await user.selectOptions(within(dialog).getByTestId("data-validation-numeric-operator"), "between");
+    const operand = within(dialog).getByTestId("data-validation-numeric-operand") as HTMLInputElement;
+    const operand2 = within(dialog).getByTestId("data-validation-numeric-operand-2") as HTMLInputElement;
+    await user.clear(operand);
+    await user.type(operand, "1,5");
+    await user.clear(operand2);
+    await user.type(operand2, "2,5");
+    await user.click(within(dialog).getByRole("button", { name: "Apply" }));
+
+    const { engine, session } = getSpreadsheetRuntime();
+    const sheetId = session.getState().activeSheetId;
+    expect(engine.getDataValidationRule(sheetId, { row: 0, col: 0 })?.condition).toEqual({
+      kind: "number",
+      mode: "decimal",
+      operator: "between",
+      operand: 1.5,
+      operand2: 2.5,
+    });
+
+    await user.click(within(container).getByRole("menuitem", { name: "Data" }));
+    await user.click(within(container).getByRole("menuitem", { name: "Data validation" }));
+    const reopened = within(container).getByRole("dialog", { name: "Data validation" });
+    expect((within(reopened).getByTestId("data-validation-numeric-operand") as HTMLInputElement).value)
+      .toBe("1,5");
+    expect((within(reopened).getByTestId("data-validation-numeric-operand-2") as HTMLInputElement).value)
+      .toBe("2,5");
+    await user.click(within(reopened).getByRole("button", { name: "Cancel" }));
+
+    const grid = getGrid(container);
+    grid.focus();
+    await user.keyboard("3,5{Enter}");
+    await waitFor(() => {
+      expect(within(grid).getByLabelText("Cell editor")).toBeTruthy();
+      expect(within(container).getByTestId("cell-editor-validation-error").textContent)
+        .toContain("Enter a number that meets the validation rule.");
+    });
+    let editor = within(grid).getByLabelText("Cell editor") as HTMLTextAreaElement;
+    await user.clear(editor);
+    await user.type(editor, "2");
+    await user.keyboard("{Enter}");
+    expect(getCellData(sheetId, 0, 0)?.input).toBe("2");
+
+    act(() => setActiveCell({ row: 1, col: 0 }));
+    const formulaBar = getFormulaBarInput(container);
+    await user.click(formulaBar);
+    await user.type(formulaBar, "=1+1");
+    await user.keyboard("{Enter}");
+    expect(getCellData(sheetId, 1, 0)?.input).toBe("=1+1");
+
+    act(() => setActiveCell({ row: 2, col: 0 }));
+    await user.click(formulaBar);
+    await user.type(formulaBar, "=1/2");
+    await user.keyboard("{Enter}");
+    await waitFor(() => {
+      expect(getSpreadsheetStoreDebugSnapshot().editingCell).toEqual({ row: 2, col: 0 });
+      expect(within(container).getByTestId("cell-editor-validation-error").textContent)
+        .toContain("Enter a number that meets the validation rule.");
+    });
+    act(() => {
+      session.editor.cancelEdit();
+      setCellInput(0, 1, "3");
+      setSelection({ row: 0, col: 1 }, { row: 0, col: 1 });
+      copyClipboard();
+      setActiveCell({ row: 3, col: 0 });
+    });
+    await user.click(within(container).getByTitle("Paste"));
+    expect(getCellData(sheetId, 3, 0)).toBeUndefined();
+
+    act(() => {
+      setDisplayLanguage("fr");
+      session.editor.startEditing("3,5");
+      expect(session.editor.commitEdit()).toBe(false);
+    });
+    await waitFor(() => {
+      expect(within(container).getByTestId("cell-editor-validation-error").textContent)
+        .toContain("Saisissez un nombre qui respecte la règle de validation.");
+    });
+    act(() => setDisplayLanguage("en"));
+  });
+
   it("configures range and named-range validation sources from the dialog", async () => {
     const user = userEvent.setup();
     const { container } = render(<Spreadsheet />);

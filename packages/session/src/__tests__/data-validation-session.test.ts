@@ -328,4 +328,69 @@ describe("data validation session", () => {
     expect(session.dataValidation.getDropdownReadModel(sheetId, { row: 4, col: 0 })?.options[0]?.value)
       .toBe("In progress");
   });
+
+  it("authors localized numeric rules with undo and enforces editor and paste writes", () => {
+    const engine = new SpreadsheetEngine({
+      persistence: null,
+      rows: 10,
+      cols: 6,
+      locale: "fr-FR",
+      decimalSeparator: ",",
+      thousandsSeparator: " ",
+    });
+    const session = new SpreadsheetSession(engine);
+    const sheetId = session.getState().activeSheetId;
+    session.selection.setRange({ row: 0, col: 0 }, { row: 2, col: 0 });
+
+    expect(session.dataValidation.dispatchCommand({
+      kind: "applyNumericRule",
+      mode: "decimal",
+      operator: "between",
+      operand: "1,5",
+      operand2: "2,5",
+      invalidBehavior: "reject",
+      allowBlank: false,
+    })).toMatchObject({ ok: true, ruleId: "dv-1" });
+    expect(session.dataValidation.getSelectionViewModel()).toMatchObject({
+      numericOperandText: "1,5",
+      numericOperand2Text: "2,5",
+      activeRule: {
+        condition: {
+          kind: "number",
+          mode: "decimal",
+          operator: "between",
+          operand: 1.5,
+          operand2: 2.5,
+        },
+      },
+    });
+
+    session.editor.startEditing("3,5");
+    expect(session.editor.commitEdit()).toBe(false);
+    expect(session.getState()).toMatchObject({
+      editingCell: { row: 0, col: 0 },
+      editValidationMessageCode: "decimalError",
+    });
+    session.editor.setEditValue("=1+1");
+    expect(session.editor.commitEdit()).toBe(true);
+    expect(engine.getCellData(sheetId, 0, 0)?.input).toBe("=1+1");
+
+    session.selection.setActiveCell({ row: 1, col: 0 });
+    expect(session.clipboard.pasteText("2,25")).toMatchObject({ ok: true });
+    session.selection.setActiveCell({ row: 2, col: 0 });
+    expect(session.clipboard.pasteText("text")).toMatchObject({
+      ok: false,
+      error: { code: "dataValidation", messageCode: "decimalError" },
+    });
+
+    session.undo();
+    expect(engine.getCellData(sheetId, 1, 0)).toBeUndefined();
+    session.undo();
+    expect(engine.getCellData(sheetId, 0, 0)).toBeUndefined();
+    session.undo();
+    expect(engine.getDataValidationRules(sheetId)).toEqual([]);
+    session.redo();
+    expect(engine.getDataValidationRule(sheetId, { row: 0, col: 0 })?.condition)
+      .toMatchObject({ kind: "number", mode: "decimal" });
+  });
 });

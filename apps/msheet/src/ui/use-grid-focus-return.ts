@@ -26,6 +26,10 @@ export function useGridFocusReturn() {
     const source = restoreFrom
       ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null);
     focusGrid();
-    requestAnimationFrame(() => focusGridElement(source));
+    // Let the editor key event finish before scheduling the DOM focus handoff.
+    // In particular, cancelling an edit unmounts the focused textarea during
+    // the same update; focusing the grid before that unmount can leave focus on
+    // <body> once React removes the textarea.
+    queueMicrotask(() => requestAnimationFrame(() => focusGridElement(source)));
   }, []);
 }

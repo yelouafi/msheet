@@ -102,6 +102,8 @@ export type {
   ConditionalFormatFormulaOperand,
   ConditionalFormatNumberOperand,
   ConditionalFormatRule,
+  DataValidationComparisonOperator,
+  DataValidationNumericMode,
   DelimitedTextDelimiter,
   DelimitedTextParseErrorCode,
   DelimitedTextParseOptions,

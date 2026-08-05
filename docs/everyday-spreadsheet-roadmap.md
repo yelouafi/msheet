@@ -520,9 +520,25 @@ visual cell decoration.
   structural-edit, and WebView coverage are in place.
 - [x] Slice 3C (M3.3) adds the boolean-backed checkbox vertical slice with
   native persistence, structural tracking, localized dialog/errors, semantic
-  click/Space toggles, and session undo/redo. Numeric/date/text-length,
+  click/Space toggles, and session undo/redo. Date/time, text-length,
   custom-formula, Paste Special, Go To
   Special, and XLSX validation mapping remain deferred.
+- [x] Slice 3D (M3.4) adds whole-number and decimal validation through one
+  comparison model with equal, not-equal, greater/less-than, inclusive
+  greater/less-than, between, and not-between operators. Numeric operands and
+  ordinary cell input use the workbook locale and separator settings. Empty
+  input follows `allowBlank`; text, booleans, temporal input, and errors are
+  invalid numeric content. A formula entered into a validated cell is checked
+  against its calculated scalar result: numeric results are compared, empty
+  results follow `allowBlank`, and text/boolean/error results are invalid.
+  Validation runs when the formula-backed cell is written; later recalculation
+  caused by a precedent change does not reject that precedent write. Allow,
+  warn, and reject behavior is shared by the editor, formula bar, paste, clear,
+  and batch-write paths. Native persistence, structural tracking, session
+  undo/redo, localized dialog/errors, and workbook/session/DOM/WebView coverage
+  are in place. Date/time, text length, formula operands, custom-formula
+  validation, Paste Special validation transfer, Go To Special, and XLSX
+  validation mapping remain deferred.
 
 ### Slice 3A: Literal-list validation vertical slice
 

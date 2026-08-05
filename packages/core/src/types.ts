@@ -847,6 +847,18 @@ export interface WorksheetPrintSettings {
 
 export type DataValidationInvalidBehavior = "allow" | "warn" | "reject";
 
+export type DataValidationNumericMode = "wholeNumber" | "decimal";
+
+export type DataValidationComparisonOperator =
+  | "equal"
+  | "notEqual"
+  | "greaterThan"
+  | "lessThan"
+  | "greaterThanOrEqual"
+  | "lessThanOrEqual"
+  | "between"
+  | "notBetween";
+
 export interface DataValidationMessage {
   title?: string;
   message?: string;
@@ -872,7 +884,14 @@ export type DataValidationCondition =
       /** @deprecated Use source.values for literal list rules. */
       values?: string[];
     }
-  | { kind: "boolean" };
+  | { kind: "boolean" }
+  | {
+      kind: "number";
+      mode: DataValidationNumericMode;
+      operator: DataValidationComparisonOperator;
+      operand: number;
+      operand2?: number;
+    };
 
 export type DataValidationPresentation = {
   kind: "checkbox";

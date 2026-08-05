@@ -5,7 +5,10 @@ import { useUiStrings } from "./ui-i18n";
 import { formatCellRange } from "./spreadsheet-ui-session";
 import { getDataValidationSourceErrorMessage } from "./data-validation-source-error";
 import { CheckIcon, RangeSelectIcon } from "./icons";
-import type { SelectionRange } from "./spreadsheet-ui-session";
+import type {
+  DataValidationComparisonOperator,
+  SelectionRange,
+} from "./spreadsheet-ui-session";
 
 interface DataValidationDialogProps {
   onClose: () => void;
@@ -29,7 +32,7 @@ function selectionKey(sheetId: string, ranges: readonly SelectionRange[]): strin
   return JSON.stringify({ sheetId, ranges });
 }
 
-type SourceKind = "literal" | "range" | "namedRange" | "checkbox";
+type SourceKind = "literal" | "range" | "namedRange" | "checkbox" | "wholeNumber" | "decimal";
 
 export function DataValidationDialog({ onClose }: DataValidationDialogProps) {
   const { t } = useUiStrings();
@@ -41,6 +44,7 @@ export function DataValidationDialog({ onClose }: DataValidationDialogProps) {
   const errorMessageId = useId();
   const inputMessageId = useId();
   const valuesRef = useRef<HTMLTextAreaElement>(null);
+  const operandRef = useRef<HTMLInputElement>(null);
   const targetSelectionRef = useRef({
     sheetId: viewModel.activeSheetId,
     ranges: cloneRanges(viewModel.selectionRanges),
@@ -52,9 +56,11 @@ export function DataValidationDialog({ onClose }: DataValidationDialogProps) {
   const rangeBeforePickRef = useRef<{ sheetId: string; text: string } | null>(null);
   const initialSourceKind: SourceKind = viewModel.activeRule?.condition.kind === "boolean"
     ? "checkbox"
-    : viewModel.activeRule?.condition.kind === "list"
-      ? viewModel.activeRule.condition.source.kind
-      : "literal";
+    : viewModel.activeRule?.condition.kind === "number"
+      ? viewModel.activeRule.condition.mode
+      : viewModel.activeRule?.condition.kind === "list"
+        ? viewModel.activeRule.condition.source.kind
+        : "literal";
   const initialSource = viewModel.activeRule?.condition.kind === "list"
     ? viewModel.activeRule.condition.source
     : { kind: "literal" as const, values: [] };
@@ -71,12 +77,21 @@ export function DataValidationDialog({ onClose }: DataValidationDialogProps) {
   const [namedRangeName, setNamedRangeName] = useState(() => initialSource.kind === "namedRange"
     ? initialSource.name
     : viewModel.namedRangeNames[0] ?? "");
+  const [numericOperator, setNumericOperator] = useState<DataValidationComparisonOperator>(() => (
+    viewModel.activeRule?.condition.kind === "number"
+      ? viewModel.activeRule.condition.operator
+      : "between"
+  ));
+  const [operand, setOperand] = useState(() => viewModel.numericOperandText ?? "0");
+  const [operand2, setOperand2] = useState(() => viewModel.numericOperand2Text ?? "100");
   const [invalidBehavior, setInvalidBehavior] = useState(() => viewModel.activeRule?.invalidBehavior ?? "reject");
   const [allowBlank, setAllowBlank] = useState(() => viewModel.activeRule?.allowBlank ?? true);
   const [inputMessage, setInputMessage] = useState(() => viewModel.activeRule?.inputMessage?.message ?? "");
   const [errorMessage, setErrorMessage] = useState(() => viewModel.activeRule?.errorMessage?.message ?? "");
   const [error, setError] = useState<string | null>(null);
   const [rangePicking, setRangePicking] = useState(false);
+  const isNumericSource = sourceKind === "wholeNumber" || sourceKind === "decimal";
+  const usesSecondOperand = numericOperator === "between" || numericOperator === "notBetween";
 
   const restoreTargetSelection = useCallback(() => {
     actions.restoreSelection(
@@ -139,7 +154,7 @@ export function DataValidationDialog({ onClose }: DataValidationDialogProps) {
   }, [onClose, restoreTargetSelection, returnFocusToGrid]);
 
   useEffect(() => {
-    valuesRef.current?.focus();
+    (isNumericSource ? operandRef.current : valuesRef.current)?.focus();
   }, []);
 
   useEffect(() => {
@@ -181,6 +196,28 @@ export function DataValidationDialog({ onClose }: DataValidationDialogProps) {
   }, [commitRangePicking, rangePicking]);
 
   const submit = () => {
+    if (isNumericSource) {
+      const result = actions.dispatchCommand({
+        kind: "applyNumericRule",
+        ranges: cloneRanges(targetSelectionRef.current.ranges),
+        mode: sourceKind === "wholeNumber" ? "wholeNumber" : "decimal",
+        operator: numericOperator,
+        operand,
+        ...(usesSecondOperand ? { operand2 } : {}),
+        invalidBehavior,
+        allowBlank,
+        ...(inputMessage.trim() ? { inputMessage: { message: inputMessage.trim() } } : {}),
+        ...(errorMessage.trim() ? { errorMessage: { message: errorMessage.trim() } } : {}),
+      });
+      if (!result.ok) {
+        setError(t("dataValidation.invalidNumber"));
+        operandRef.current?.focus();
+        return;
+      }
+      closeDialog();
+      return;
+    }
+
     if (sourceKind === "checkbox") {
       const result = actions.dispatchCommand({
         kind: "applyCheckboxRule",
@@ -371,6 +408,8 @@ export function DataValidationDialog({ onClose }: DataValidationDialogProps) {
               <option value="range">{t("dataValidation.source.range")}</option>
               <option value="namedRange">{t("dataValidation.source.namedRange")}</option>
               <option value="checkbox">{t("dataValidation.source.checkbox")}</option>
+              <option value="wholeNumber">{t("dataValidation.source.wholeNumber")}</option>
+              <option value="decimal">{t("dataValidation.source.decimal")}</option>
             </select>
           </label>
 
@@ -413,6 +452,65 @@ export function DataValidationDialog({ onClose }: DataValidationDialogProps) {
                 {viewModel.namedRangeNames.map((name) => <option key={name} value={name}>{name}</option>)}
               </select>
             </label>
+          ) : null}
+
+          {isNumericSource ? (
+            <div className="grid grid-cols-2 gap-2">
+              <label className="col-span-2 block">
+                <span className="mb-1 block text-[13px] font-medium text-gray-900">{t("dataValidation.comparison")}</span>
+                <select
+                  data-testid="data-validation-numeric-operator"
+                  className="h-9 w-full rounded-lg border border-gray-300 bg-white px-2 text-[13px] text-gray-900 outline-none focus:border-green-700 focus:ring-2 focus:ring-green-700/25"
+                  value={numericOperator}
+                  onChange={(event) => {
+                    setNumericOperator(event.target.value as DataValidationComparisonOperator);
+                    setError(null);
+                  }}
+                >
+                  <option value="equal">{t("dataValidation.operator.equal")}</option>
+                  <option value="notEqual">{t("dataValidation.operator.notEqual")}</option>
+                  <option value="greaterThan">{t("dataValidation.operator.greaterThan")}</option>
+                  <option value="lessThan">{t("dataValidation.operator.lessThan")}</option>
+                  <option value="greaterThanOrEqual">{t("dataValidation.operator.greaterThanOrEqual")}</option>
+                  <option value="lessThanOrEqual">{t("dataValidation.operator.lessThanOrEqual")}</option>
+                  <option value="between">{t("dataValidation.operator.between")}</option>
+                  <option value="notBetween">{t("dataValidation.operator.notBetween")}</option>
+                </select>
+              </label>
+              <label className={usesSecondOperand ? "block" : "col-span-2 block"}>
+                <span className="mb-1 block text-[13px] font-medium text-gray-900">
+                  {usesSecondOperand ? t("dataValidation.numberMinimum") : t("dataValidation.numberValue")}
+                </span>
+                <input
+                  ref={operandRef}
+                  data-testid="data-validation-numeric-operand"
+                  inputMode="decimal"
+                  className="h-9 w-full rounded-lg border border-gray-300 bg-white px-3 text-[13px] text-gray-900 outline-none focus:border-green-700 focus:ring-2 focus:ring-green-700/25"
+                  value={operand}
+                  aria-invalid={error ? "true" : undefined}
+                  onChange={(event) => {
+                    setOperand(event.target.value);
+                    setError(null);
+                  }}
+                />
+              </label>
+              {usesSecondOperand ? (
+                <label className="block">
+                  <span className="mb-1 block text-[13px] font-medium text-gray-900">{t("dataValidation.numberMaximum")}</span>
+                  <input
+                    data-testid="data-validation-numeric-operand-2"
+                    inputMode="decimal"
+                    className="h-9 w-full rounded-lg border border-gray-300 bg-white px-3 text-[13px] text-gray-900 outline-none focus:border-green-700 focus:ring-2 focus:ring-green-700/25"
+                    value={operand2}
+                    aria-invalid={error ? "true" : undefined}
+                    onChange={(event) => {
+                      setOperand2(event.target.value);
+                      setError(null);
+                    }}
+                  />
+                </label>
+              ) : null}
+            </div>
           ) : null}
 
           {viewModel.sourceError ? (

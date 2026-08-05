@@ -14,6 +14,10 @@ export function getDataValidationMessage(
 ): string {
   if (messageCode === "booleanError") return t("dataValidation.booleanError");
   if (messageCode === "booleanWarning") return t("dataValidation.booleanWarning");
+  if (messageCode === "wholeNumberError") return t("dataValidation.wholeNumberError");
+  if (messageCode === "wholeNumberWarning") return t("dataValidation.wholeNumberWarning");
+  if (messageCode === "decimalError") return t("dataValidation.decimalError");
+  if (messageCode === "decimalWarning") return t("dataValidation.decimalWarning");
   return message;
 }
 

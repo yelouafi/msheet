@@ -464,4 +464,200 @@ describe("data validation", () => {
     });
     expect(engine.getCellData(sheetId, 0, 0)).toMatchObject({ input: "", value: null });
   });
+
+  it("shares all comparison operators across whole-number and decimal rules", () => {
+    const cases = [
+      { operator: "equal" as const, operand: 5, valid: 5, invalid: 4 },
+      { operator: "notEqual" as const, operand: 5, valid: 4, invalid: 5 },
+      { operator: "greaterThan" as const, operand: 5, valid: 6, invalid: 5 },
+      { operator: "lessThan" as const, operand: 5, valid: 4, invalid: 5 },
+      { operator: "greaterThanOrEqual" as const, operand: 5, valid: 5, invalid: 4 },
+      { operator: "lessThanOrEqual" as const, operand: 5, valid: 5, invalid: 6 },
+      { operator: "between" as const, operand: 2, operand2: 5, valid: 4, invalid: 6 },
+      { operator: "notBetween" as const, operand: 2, operand2: 5, valid: 6, invalid: 4 },
+    ];
+
+    for (const [index, comparison] of cases.entries()) {
+      const engine = createEngine();
+      const sheetId = engine.getState().sheetOrder[0]!;
+      expect(engine.addNumericDataValidationRule(sheetId, {
+        ranges: [{ start: { row: index, col: 0 }, end: { row: index, col: 0 } }],
+        mode: index % 2 === 0 ? "wholeNumber" : "decimal",
+        ...comparison,
+      })).toBe("dv-1");
+      expect(engine.getDataValidationResult(sheetId, { row: index, col: 0 }, String(comparison.valid)))
+        .toMatchObject({ valid: true });
+      expect(engine.getDataValidationResult(sheetId, { row: index, col: 0 }, String(comparison.invalid)))
+        .toMatchObject({ valid: false, behavior: "reject" });
+    }
+  });
+
+  it("uses ordinary locale-aware numeric parsing with explicit blank and invalid semantics", () => {
+    const engine = new SpreadsheetEngine({
+      persistence: null,
+      rows: 20,
+      cols: 8,
+      locale: "de-DE",
+      decimalSeparator: ",",
+      thousandsSeparator: ".",
+    });
+    const sheetId = engine.getState().sheetOrder[0]!;
+    expect(engine.addNumericDataValidationRule(sheetId, {
+      ranges: [{ start: { row: 0, col: 0 }, end: { row: 4, col: 0 } }],
+      mode: "decimal",
+      operator: "between",
+      operand: "1.000,5",
+      operand2: "2.000,5",
+      allowBlank: false,
+    })).toBe("dv-1");
+
+    expect(engine.setCellInput(sheetId, 0, 0, "1.234,5")).toEqual({ ok: true });
+    expect(engine.getCellData(sheetId, 0, 0)).toMatchObject({ input: "1234,5" });
+    expect(engine.setCellInput(sheetId, 1, 0, "")).toMatchObject({
+      ok: false,
+      error: { code: "dataValidation", messageCode: "decimalError" },
+    });
+    expect(engine.setCellInput(sheetId, 2, 0, "not a number")).toMatchObject({
+      ok: false,
+      error: { code: "dataValidation" },
+    });
+    expect(engine.setCellInput(sheetId, 3, 0, "01/01/2026")).toMatchObject({
+      ok: false,
+      error: { code: "dataValidation" },
+    });
+    expect(engine.setCellInput(sheetId, 4, 0, "TRUE")).toMatchObject({
+      ok: false,
+      error: { code: "dataValidation" },
+    });
+
+    engine.addNumericDataValidationRule(sheetId, {
+      ranges: [{ start: { row: 5, col: 0 }, end: { row: 5, col: 0 } }],
+      mode: "wholeNumber",
+      operator: "greaterThanOrEqual",
+      operand: "1",
+    });
+    expect(engine.setCellInput(sheetId, 5, 0, "2")).toEqual({ ok: true });
+    expect(engine.setCellInput(sheetId, 5, 0, "2,5")).toMatchObject({
+      ok: false,
+      error: { messageCode: "wholeNumberError" },
+    });
+  });
+
+  it("validates formula-backed cells by calculated scalar result and round-trips numeric rules", () => {
+    const engine = createEngine();
+    const sheetId = engine.getState().sheetOrder[0]!;
+    engine.addNumericDataValidationRule(sheetId, {
+      ranges: [{ start: { row: 0, col: 0 }, end: { row: 4, col: 0 } }],
+      mode: "decimal",
+      operator: "greaterThan",
+      operand: 1,
+    });
+
+    expect(engine.setCellInput(sheetId, 0, 0, "=1+1")).toEqual({ ok: true });
+    expect(engine.getCellData(sheetId, 0, 0)).toMatchObject({
+      input: "=1+1",
+      value: { kind: "number", value: 2 },
+    });
+    expect(engine.setCellInput(sheetId, 1, 0, "=1/2")).toMatchObject({
+      ok: false,
+      error: { code: "dataValidation" },
+    });
+    expect(engine.setCellInput(sheetId, 2, 0, '=\"text\"')).toMatchObject({
+      ok: false,
+      error: { code: "dataValidation" },
+    });
+    expect(engine.setCellInput(sheetId, 3, 0, '=\"\"')).toEqual({ ok: true });
+    expect(engine.setCellInput(sheetId, 4, 0, "=1/0")).toMatchObject({
+      ok: false,
+      error: { code: "dataValidation" },
+    });
+    engine.addNumericDataValidationRule(sheetId, {
+      ranges: [{ start: { row: 3, col: 0 }, end: { row: 3, col: 0 } }],
+      mode: "decimal",
+      operator: "greaterThan",
+      operand: 1,
+      allowBlank: false,
+    });
+    expect(engine.setCellInput(sheetId, 3, 0, '=\"\"')).toMatchObject({
+      ok: false,
+      error: { code: "dataValidation" },
+    });
+
+    const restored = parseNativeWorkbook(serializeNativeWorkbook(engine.createPersistedState())).state;
+    expect(restored.sheets[sheetId]?.dataValidationRules).toMatchObject([
+      {
+        condition: {
+          kind: "number",
+          mode: "decimal",
+          operator: "greaterThan",
+          operand: 1,
+        },
+        allowBlank: true,
+      },
+      {
+        condition: {
+          kind: "number",
+          mode: "decimal",
+          operator: "greaterThan",
+          operand: 1,
+        },
+        allowBlank: false,
+      },
+    ]);
+  });
+
+  it("enforces allow, warn, and reject numeric rules atomically in batch writes", () => {
+    const engine = createEngine();
+    const sheetId = engine.getState().sheetOrder[0]!;
+    for (const [row, invalidBehavior] of (["allow", "warn", "reject"] as const).entries()) {
+      engine.addNumericDataValidationRule(sheetId, {
+        ranges: [{ start: { row, col: 0 }, end: { row, col: 0 } }],
+        mode: "wholeNumber",
+        operator: "greaterThan",
+        operand: 0,
+        invalidBehavior,
+      });
+    }
+
+    expect(engine.writeCells([
+      { kind: "input", sheetId, row: 0, col: 0, input: "-1" },
+      { kind: "input", sheetId, row: 1, col: 0, input: "-1" },
+    ])).toMatchObject({
+      ok: true,
+      warnings: [{ code: "dataValidationWarning", messageCode: "wholeNumberWarning" }],
+    });
+    expect(engine.getCellData(sheetId, 0, 0)?.input).toBe("-1");
+    expect(engine.getCellData(sheetId, 1, 0)?.input).toBe("-1");
+
+    expect(engine.writeCells([
+      { kind: "input", sheetId, row: 0, col: 0, input: "2" },
+      { kind: "input", sheetId, row: 2, col: 0, input: "-1" },
+    ])).toMatchObject({ ok: false, error: { code: "dataValidation" } });
+    expect(engine.getCellData(sheetId, 0, 0)?.input).toBe("-1");
+    expect(engine.getCellData(sheetId, 2, 0)).toBeUndefined();
+  });
+
+  it("evaluates formula-backed numeric validation against the complete batch preview", () => {
+    const engine = createEngine();
+    const sheetId = engine.getState().sheetOrder[0]!;
+    engine.addNumericDataValidationRule(sheetId, {
+      ranges: [{ start: { row: 0, col: 0 }, end: { row: 0, col: 0 } }],
+      mode: "decimal",
+      operator: "equal",
+      operand: 4,
+    });
+
+    expect(engine.writeCells([
+      { kind: "input", sheetId, row: 0, col: 1, input: "2" },
+      { kind: "input", sheetId, row: 0, col: 0, input: "=B1*2" },
+    ])).toEqual({ ok: true });
+    expect(engine.getCellData(sheetId, 0, 0)?.input).toBe("=B1*2");
+    expect(engine.getCellData(sheetId, 0, 1)?.input).toBe("2");
+
+    expect(engine.writeCells([
+      { kind: "input", sheetId, row: 0, col: 1, input: "3" },
+      { kind: "input", sheetId, row: 0, col: 0, input: "=B1*2" },
+    ])).toMatchObject({ ok: false, error: { code: "dataValidation" } });
+    expect(engine.getCellData(sheetId, 0, 1)?.input).toBe("2");
+  });
 });
