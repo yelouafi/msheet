@@ -1160,16 +1160,11 @@ export function applyStructuralEditToSheet(
       edit,
       functionRegistry,
     ),
-    dataValidationRules: transformDataValidationSourceRanges(
-      transformDataValidationRanges(
-        sheet.dataValidationRules,
-        (bounds) => edit.targetSheetId === sheet.id
-          ? transformBounds(bounds, edit)
-          : bounds,
-      ),
-      (source) => source.sheetId === edit.targetSheetId
-        ? transformBounds(normalizeBounds(source.range), edit)
-        : normalizeBounds(source.range),
+    dataValidationRules: transformDataValidationRanges(
+      sheet.dataValidationRules,
+      (bounds) => edit.targetSheetId === sheet.id
+        ? transformBounds(bounds, edit)
+        : bounds,
     ),
     printSettings: transformWorksheetPrintSettings(sheet.printSettings, edit),
   };
@@ -1207,6 +1202,17 @@ export function applyStructuralEditToWorkbook(
           options.functionRegistry,
         )
       : cloneSheet(sheet);
+  }
+
+  // Source ranges are workbook references, so an edit on one sheet must
+  // update rules owned by every sheet that points at that source sheet.
+  for (const sheet of Object.values(nextSheets)) {
+    sheet.dataValidationRules = transformDataValidationSourceRanges(
+      sheet.dataValidationRules,
+      (source) => source.sheetId === edit.targetSheetId
+        ? transformBounds(normalizeBounds(source.range), edit)
+        : normalizeBounds(source.range),
+    );
   }
 
   const nextNamedRanges: Record<string, NamedRange> = {};

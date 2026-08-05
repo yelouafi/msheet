@@ -1431,6 +1431,39 @@ describe("Spreadsheet DOM interactions", () => {
       .toEqual({ kind: "namedRange", name: "Statuses" });
   });
 
+  it("localizes a broken validation source in the dialog", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+    const { engine, session } = getSpreadsheetRuntime();
+    const sheetId = session.getState().activeSheetId;
+
+    act(() => {
+      setCellInput(0, 4, "Open");
+      setCellInput(1, 4, "Closed");
+      engine.addListDataValidationRule(sheetId, {
+        ranges: [{ start: { row: 5, col: 0 }, end: { row: 5, col: 0 } }],
+        source: {
+          kind: "range",
+          sheetId,
+          range: { start: { row: 0, col: 4 }, end: { row: 1, col: 4 } },
+        },
+      });
+      engine.deleteRows(sheetId, 0, 2);
+      setSelection({ row: 3, col: 0 }, { row: 3, col: 0 });
+    });
+
+    await user.click(within(container).getByRole("menuitem", { name: "Data" }));
+    await user.click(within(container).getByRole("menuitem", { name: "Data validation" }));
+    const dialog = within(container).getByRole("dialog", { name: "Data validation" });
+    expect(dialog.textContent).toContain("The validation source range was deleted.");
+
+    act(() => setDisplayLanguage("fr"));
+    await waitFor(() => {
+      expect(dialog.textContent).toContain("La plage source de validation a été supprimée.");
+      expect(dialog.textContent).not.toContain("The validation source range was deleted.");
+    });
+  });
+
   it("shares command identities and execution between menus and the command finder", async () => {
     const user = userEvent.setup();
     const { container } = render(<Spreadsheet />);

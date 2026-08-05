@@ -297,6 +297,12 @@ export type UiMessageKey =
   | "dataValidation.invalidList"
   | "dataValidation.invalidRange"
   | "dataValidation.invalidNamedRange"
+  | "dataValidation.sourceError.missingSheet"
+  | "dataValidation.sourceError.missingNamedRange"
+  | "dataValidation.sourceError.invalidRange"
+  | "dataValidation.sourceError.deletedRange"
+  | "dataValidation.sourceError.empty"
+  | "dataValidation.sourceError.unresolved"
   | "dataValidation.applyFailed"
   | "dataValidation.clear"
   | "dataValidation.cancel"
@@ -1564,6 +1570,12 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "dataValidation.invalidList": "Add at least one allowed value.",
     "dataValidation.invalidRange": "Enter a valid range for this workbook.",
     "dataValidation.invalidNamedRange": "Choose an existing named range.",
+    "dataValidation.sourceError.missingSheet": "The validation source sheet no longer exists. Choose another range.",
+    "dataValidation.sourceError.missingNamedRange": "The named range no longer exists. Choose another named range.",
+    "dataValidation.sourceError.invalidRange": "The validation source range is invalid. Choose a valid range.",
+    "dataValidation.sourceError.deletedRange": "The validation source range was deleted. Choose another range.",
+    "dataValidation.sourceError.empty": "The validation source is empty. Add a nonblank source cell.",
+    "dataValidation.sourceError.unresolved": "The validation source could not be resolved. Choose another source.",
     "dataValidation.applyFailed": "The validation rule could not be applied.",
     "dataValidation.clear": "Clear validation",
     "dataValidation.cancel": "Cancel",
@@ -2828,6 +2840,12 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "dataValidation.invalidList": "Ajoutez au moins une valeur autorisée.",
     "dataValidation.invalidRange": "Saisissez une plage valide pour ce classeur.",
     "dataValidation.invalidNamedRange": "Choisissez une plage nommée existante.",
+    "dataValidation.sourceError.missingSheet": "La feuille source de validation n’existe plus. Choisissez une autre plage.",
+    "dataValidation.sourceError.missingNamedRange": "La plage nommée n’existe plus. Choisissez une autre plage nommée.",
+    "dataValidation.sourceError.invalidRange": "La plage source de validation est incorrecte. Choisissez une plage valide.",
+    "dataValidation.sourceError.deletedRange": "La plage source de validation a été supprimée. Choisissez une autre plage.",
+    "dataValidation.sourceError.empty": "La source de validation est vide. Ajoutez une cellule non vide.",
+    "dataValidation.sourceError.unresolved": "La source de validation n’a pas pu être résolue. Choisissez une autre source.",
     "dataValidation.applyFailed": "La règle de validation n’a pas pu être appliquée.",
     "dataValidation.clear": "Effacer la validation",
     "dataValidation.cancel": "Annuler",

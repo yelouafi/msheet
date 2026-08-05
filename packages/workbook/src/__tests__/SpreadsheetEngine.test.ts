@@ -3103,6 +3103,43 @@ describe("SpreadsheetEngine workbook package", () => {
     expect(unwrapCellValue(cell?.value ?? null)).toBe(100);
   });
 
+  it("renames named-range formulas, validation sources, and chart sources together", () => {
+    const engine = createWorkbook();
+    const sourceSheetId = firstSheetId(engine);
+    const formulaSheetId = engine.addSheet();
+    engine.setCellInput(sourceSheetId, 0, 0, "10");
+    engine.setCellInput(sourceSheetId, 1, 0, "20");
+    expect(engine.defineNamedRange("Choices", {
+      sheetId: sourceSheetId,
+      start: { row: 0, col: 0 },
+      end: { row: 1, col: 0 },
+    })).toBe(true);
+    engine.setCellInput(formulaSheetId, 0, 0, "=SUM(Choices)");
+    const chart = engine.createChartSheetObject(formulaSheetId, {
+      anchor: { cell: { row: 2, col: 0 } },
+      chart: {
+        source: {
+          kind: "namedRange",
+          name: "Choices",
+          orientation: "columns",
+        },
+      },
+    });
+
+    expect(unwrapCellValue(engine.getCellData(formulaSheetId, 0, 0)?.value ?? null)).toBe(30);
+    expect(engine.renameNamedRange("Choices", "RenamedChoices")).toBe(true);
+    expect(engine.getCellData(formulaSheetId, 0, 0)?.input).toBe("=SUM(RenamedChoices)");
+    expect(unwrapCellValue(engine.getCellData(formulaSheetId, 0, 0)?.value ?? null)).toBe(30);
+    expect(engine.getSheetObject(chart!.id)?.chart?.source).toMatchObject({
+      kind: "namedRange",
+      name: "RenamedChoices",
+    });
+    expect(engine.getResolvedChartData(chart!.id)?.source).toMatchObject({
+      kind: "namedRange",
+      name: "RenamedChoices",
+    });
+  });
+
   it("writes frozen literal values without reparsing formula-like text", () => {
     const engine = createWorkbook();
     const sheetId = firstSheetId(engine);

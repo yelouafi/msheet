@@ -2,6 +2,7 @@ import { doBoundsIntersect, normalizeBounds, type RectBounds } from "@msheet/cor
 import type {
   CellCoord,
   CellData,
+  DataValidationBrokenRangeSourceCode,
   DataValidationMessage,
   DataValidationListSource,
   DataValidationRule,
@@ -37,6 +38,7 @@ export type DataValidationSourceErrorCode =
   | "missingSheet"
   | "missingNamedRange"
   | "invalidRange"
+  | DataValidationBrokenRangeSourceCode
   | "empty"
   | "unresolved";
 
@@ -123,6 +125,7 @@ export function cloneDataValidationRule(rule: DataValidationRule): DataValidatio
           kind: "range",
           sheetId: source.sheetId,
           range: cloneRange(source.range),
+          ...(source.broken ? { broken: { ...source.broken } } : {}),
         }
       : { kind: "namedRange", name: source.name };
   return {
@@ -181,7 +184,12 @@ function cloneSource(source: DataValidationListSource): DataValidationListSource
   return source.kind === "literal"
     ? { kind: "literal", values: [...source.values] }
     : source.kind === "range"
-      ? { kind: "range", sheetId: source.sheetId.trim(), range: cloneRange(source.range) }
+      ? {
+          kind: "range",
+          sheetId: source.sheetId.trim(),
+          range: cloneRange(source.range),
+          ...(source.broken ? { broken: { ...source.broken } } : {}),
+        }
       : { kind: "namedRange", name: source.name.trim() };
 }
 
@@ -310,7 +318,17 @@ function resolveRangeValues(
   sheetId: string,
   range: SelectionRange,
   resolver: DataValidationSourceResolver,
+  brokenCode?: DataValidationBrokenRangeSourceCode,
 ): DataValidationSourceResolution {
+  if (brokenCode === "deletedRange") {
+    return {
+      values: [],
+      error: {
+        code: "deletedRange",
+        message: "The validation source range was deleted. Choose another range.",
+      },
+    };
+  }
   if (!resolver.hasSheet(sheetId)) {
     return {
       values: [],
@@ -379,7 +397,7 @@ export function resolveDataValidationSource(
           };
     }
     case "range":
-      return resolveRangeValues(source.sheetId, source.range, resolver);
+      return resolveRangeValues(source.sheetId, source.range, resolver, source.broken?.code);
     case "namedRange": {
       const namedRange = resolver.getNamedRange(source.name);
       if (!namedRange) {
@@ -454,6 +472,7 @@ export function transformDataValidationSourceRanges(
   return rules.map((rule) => {
     const source = rule.condition.source;
     if (source.kind !== "range") return cloneDataValidationRule(rule);
+    if (source.broken) return cloneDataValidationRule(rule);
     const next = transform(source);
     return {
       ...cloneDataValidationRule(rule),
@@ -462,10 +481,10 @@ export function transformDataValidationSourceRanges(
         source: {
           kind: "range",
           sheetId: source.sheetId,
-          // Keep a durable absolute reference when an edit removes the entire source.
           range: next
             ? { start: { ...next.topLeft }, end: { ...next.bottomRight } }
             : cloneRange(source.range),
+          ...(next ? {} : { broken: { code: "deletedRange" as const } }),
         },
       },
     };

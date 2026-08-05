@@ -13,6 +13,7 @@ import type { GridDataValidationDropdownOverlayViewModel } from "./spreadsheet-u
 import { getDropdownOverlayMenuPosition } from "./overlay-menu-position";
 import { useDataValidationDropdownActions } from "./use-data-validation-dropdown-model";
 import { useUiStrings } from "./ui-i18n";
+import { getDataValidationSourceErrorMessage } from "./data-validation-source-error";
 
 const MENU_OWNER_ID = "data-validation-dropdown";
 const MENU_MIN_WIDTH = 160;
@@ -144,7 +145,7 @@ export const DataValidationDropdownOverlay = memo(function DataValidationDropdow
             top: `${model.buttonRect.top + model.buttonRect.height + 3}px`,
           }}
         >
-          {model.sourceError.message}
+          {getDataValidationSourceErrorMessage(model.sourceError, t)}
         </div>
       ) : null}
       <button

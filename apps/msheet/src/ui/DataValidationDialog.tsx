@@ -3,6 +3,7 @@ import { useGridFocusReturn } from "./use-grid-focus-return";
 import { useDataValidationDialogModel } from "./use-data-validation-dialog-model";
 import { useUiStrings } from "./ui-i18n";
 import { formatCellRange } from "./spreadsheet-ui-session";
+import { getDataValidationSourceErrorMessage } from "./data-validation-source-error";
 
 interface DataValidationDialogProps {
   onClose: () => void;
@@ -222,7 +223,11 @@ export function DataValidationDialog({ onClose }: DataValidationDialogProps) {
             </label>
           ) : null}
 
-          {viewModel.sourceError ? <p className="text-[12px] text-amber-700" role="alert">{viewModel.sourceError.message}</p> : null}
+          {viewModel.sourceError ? (
+            <p className="text-[12px] text-amber-700" role="alert">
+              {getDataValidationSourceErrorMessage(viewModel.sourceError, t)}
+            </p>
+          ) : null}
 
           {error ? <p className="text-[12px] text-red-600" role="alert">{error}</p> : null}
 

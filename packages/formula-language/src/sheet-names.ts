@@ -79,3 +79,59 @@ export function renameSheetRefsInFormula(
   result += body.slice(cursor);
   return `${input.slice(0, formula.prefixIndex + 1)}${result}`;
 }
+
+/**
+ * Rewrites workbook named-range references while leaving strings, function
+ * names, and sheet-qualified references untouched.
+ */
+export function renameNamedRangeRefsInFormula(
+  input: string,
+  oldName: string,
+  newName: string,
+  dialectOptions: FormulaDialectOptions = {},
+): string {
+  const formula = getFormulaInputParts(input);
+  if (!formula) return input;
+
+  const body = formula.expression;
+  let tokens;
+  try {
+    try {
+      tokens = tokenize(body, dialectOptions);
+    } catch {
+      tokens = tokenize(body);
+    }
+  } catch {
+    return input;
+  }
+
+  const oldKey = oldName.trim().toUpperCase();
+  let changed = false;
+  let cursor = 0;
+  let result = "";
+
+  for (let i = 0; i < tokens.length - 1; i += 1) {
+    const token = tokens[i];
+    const next = tokens[i + 1];
+    if (
+      token.type !== TokenType.Identifier
+      || token.value.toUpperCase() !== oldKey
+      || next.type === TokenType.LParen
+      || next.type === TokenType.Exclamation
+      || next.type === TokenType.StructuredReference
+      || body[token.position] === "'"
+    ) {
+      continue;
+    }
+
+    result += body.slice(cursor, token.position);
+    result += newName;
+    cursor = token.position + token.value.length;
+    changed = true;
+  }
+
+  if (!changed) return input;
+
+  result += body.slice(cursor);
+  return `${input.slice(0, formula.prefixIndex + 1)}${result}`;
+}

@@ -89,6 +89,7 @@ import {
   invalidateTableColumnRefsInFormula,
   isFormulaInput,
   refreshCommittedCellInput,
+  renameNamedRangeRefsInFormula,
   renameTableColumnRefsInFormula,
   renameSheetRefsInFormula,
   renameTableRefsInFormula,
@@ -3097,6 +3098,42 @@ export class SpreadsheetEngine {
           ) {
             source.name = renamed.name;
           }
+        }
+
+        for (const cell of Object.values(sheet.cells)) {
+          const nextInput = renameNamedRangeRefsInFormula(
+            cell.input,
+            current.name,
+            renamed.name,
+          );
+          if (nextInput !== cell.input) {
+            cell.input = nextInput;
+            parseInput(
+              cell,
+              this.numericBackend,
+              this.locale,
+              this.dateOrderPreference,
+              this.decimalSeparator,
+              this.thousandsSeparator,
+              this.functionLanguage,
+              "canonical",
+              this.formulaFunctionRegistry,
+            );
+          }
+        }
+      }
+
+      for (const object of Object.values(document.sheetObjects)) {
+        if (object.kind !== "chart" || !object.chart?.source) continue;
+        const source = object.chart.source;
+        if (
+          source.kind === "namedRange"
+          && normalizeNamedRangeKey(source.name) === currentKey
+        ) {
+          object.chart = {
+            ...object.chart,
+            source: { ...source, name: renamed.name },
+          };
         }
       }
     }, { formulaPlan: "rebuild", invalidateAllPivotSources: true });

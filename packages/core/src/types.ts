@@ -852,9 +852,17 @@ export interface DataValidationMessage {
   message?: string;
 }
 
+export type DataValidationBrokenRangeSourceCode = "deletedRange";
+
 export type DataValidationListSource =
   | { kind: "literal"; values: string[] }
-  | { kind: "range"; sheetId: string; range: SelectionRange }
+  | {
+      kind: "range";
+      sheetId: string;
+      range: SelectionRange;
+      /** Set when a structural edit removed every source cell. */
+      broken?: { code: DataValidationBrokenRangeSourceCode };
+    }
   | { kind: "namedRange"; name: string };
 
 export type DataValidationCondition = {

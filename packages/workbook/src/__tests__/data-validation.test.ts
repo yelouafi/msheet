@@ -320,4 +320,75 @@ describe("data validation", () => {
       { condition: { source: { kind: "namedRange", name: "RenamedChoices" } } },
     ]);
   });
+
+  it("tracks a range source on another sheet through structural edits", () => {
+    const engine = createEngine();
+    const targetSheetId = engine.getState().sheetOrder[0]!;
+    const sourceSheetId = engine.addSheet();
+    engine.setCellInput(sourceSheetId, 0, 0, "One");
+    engine.setCellInput(sourceSheetId, 1, 0, "Two");
+    engine.addListDataValidationRule(targetSheetId, {
+      ranges: [{ start: { row: 0, col: 0 }, end: { row: 0, col: 0 } }],
+      source: {
+        kind: "range",
+        sheetId: sourceSheetId,
+        range: { start: { row: 0, col: 0 }, end: { row: 1, col: 0 } },
+      },
+    });
+
+    expect(engine.insertRows(sourceSheetId, 0, 1)).toBe(true);
+    const rule = engine.getDataValidationRule(targetSheetId, { row: 0, col: 0 });
+    expect(rule?.condition.source).toEqual({
+      kind: "range",
+      sheetId: sourceSheetId,
+      range: { start: { row: 1, col: 0 }, end: { row: 2, col: 0 } },
+    });
+    expect(engine.resolveDataValidationSource(rule!.condition.source)).toEqual({
+      values: ["One", "Two"],
+    });
+  });
+
+  it("keeps a completely deleted source broken instead of rebinding it", () => {
+    const engine = createEngine();
+    const targetSheetId = engine.getState().sheetOrder[0]!;
+    const sourceSheetId = engine.addSheet();
+    engine.setCellInput(sourceSheetId, 0, 0, "One");
+    engine.setCellInput(sourceSheetId, 1, 0, "Two");
+    engine.addListDataValidationRule(targetSheetId, {
+      ranges: [{ start: { row: 0, col: 0 }, end: { row: 0, col: 0 } }],
+      source: {
+        kind: "range",
+        sheetId: sourceSheetId,
+        range: { start: { row: 0, col: 0 }, end: { row: 1, col: 0 } },
+      },
+    });
+
+    expect(engine.deleteRows(sourceSheetId, 0, 2)).toBe(true);
+    const rule = engine.getDataValidationRule(targetSheetId, { row: 0, col: 0 });
+    expect(rule?.condition.source).toEqual({
+      kind: "range",
+      sheetId: sourceSheetId,
+      range: { start: { row: 0, col: 0 }, end: { row: 1, col: 0 } },
+      broken: { code: "deletedRange" },
+    });
+    expect(engine.resolveDataValidationSource(rule!.condition.source)).toMatchObject({
+      values: [],
+      error: { code: "deletedRange" },
+    });
+    expect(engine.setCellInput(targetSheetId, 0, 0, "One")).toMatchObject({
+      ok: false,
+      error: {
+        code: "dataValidation",
+        sourceError: "The validation source range was deleted. Choose another range.",
+      },
+    });
+
+    const restored = parseNativeWorkbook(serializeNativeWorkbook(engine.createPersistedState())).state;
+    expect(restored.sheets[targetSheetId]?.dataValidationRules?.[0]?.condition.source).toEqual({
+      kind: "range",
+      sheetId: sourceSheetId,
+      range: { start: { row: 0, col: 0 }, end: { row: 1, col: 0 } },
+      broken: { code: "deletedRange" },
+    });
+  });
 });
