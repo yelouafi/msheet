@@ -1464,6 +1464,52 @@ describe("Spreadsheet DOM interactions", () => {
     });
   });
 
+  it("localizes broken validation-source feedback for rejected edits and clears", async () => {
+    const { container } = render(<Spreadsheet />);
+    const { engine, session } = getSpreadsheetRuntime();
+    const targetSheetId = session.getState().activeSheetId;
+    const sourceSheetId = engine.addSheet();
+
+    act(() => {
+      engine.setCellInput(targetSheetId, 0, 0, "Open");
+      engine.setCellInput(sourceSheetId, 0, 0, "Open");
+      engine.setCellInput(sourceSheetId, 1, 0, "Closed");
+      engine.addListDataValidationRule(targetSheetId, {
+        ranges: [{ start: { row: 0, col: 0 }, end: { row: 0, col: 0 } }],
+        allowBlank: false,
+        source: {
+          kind: "range",
+          sheetId: sourceSheetId,
+          range: { start: { row: 0, col: 0 }, end: { row: 1, col: 0 } },
+        },
+      });
+      engine.deleteRows(sourceSheetId, 0, 2);
+      session.selection.setActiveCell({ row: 0, col: 0 });
+      session.editor.startEditing("Open");
+    });
+
+    act(() => {
+      expect(session.editor.commitEdit()).toBe(false);
+    });
+    expect(within(container).getByTestId("cell-editor-validation-error").textContent)
+      .toContain("The validation source range was deleted.");
+
+    act(() => setDisplayLanguage("fr"));
+    await waitFor(() => {
+      expect(within(container).getByTestId("cell-editor-validation-error").textContent)
+        .toContain("La plage source de validation a été supprimée.");
+    });
+
+    act(() => {
+      session.editor.cancelEdit();
+      expect(session.toolbar.clearSelection().ok).toBe(false);
+    });
+    await waitFor(() => {
+      expect(within(container).getByTestId("data-validation-feedback-message").textContent)
+        .toContain("La plage source de validation a été supprimée.");
+    });
+  });
+
   it("shares command identities and execution between menus and the command finder", async () => {
     const user = userEvent.setup();
     const { container } = render(<Spreadsheet />);

@@ -260,6 +260,7 @@ import {
   validateDataValidationInput,
   subtractDataValidationRuleRanges,
   type DataValidationCheckResult,
+  type DataValidationSourceError,
   type DataValidationSourceResolution,
   type DataValidationRuleInput,
 } from "./data-validation";
@@ -430,7 +431,7 @@ export interface DataValidationError {
   coord: CellCoord;
   ruleId: string;
   behavior: DataValidationInvalidBehavior;
-  sourceError?: string;
+  sourceError?: DataValidationSourceError;
 }
 
 export interface DataValidationWarning {
@@ -440,7 +441,7 @@ export interface DataValidationWarning {
   coord: CellCoord;
   ruleId: string;
   behavior: "warn";
-  sourceError?: string;
+  sourceError?: DataValidationSourceError;
 }
 
 export type CellWriteResult =
@@ -609,6 +610,68 @@ function withCalculatedFormulaOverrides(
 ): Partial<Pick<SpreadsheetTableColumn, "calculatedFormulaOverrides">> {
   const cloned = cloneCalculatedFormulaOverrides(overrides);
   return cloned ? { calculatedFormulaOverrides: cloned } : {};
+}
+
+function renameNamedRangeFormulaOperand<T>(
+  operand: T,
+  oldName: string,
+  nextName: string,
+): T {
+  if (typeof operand !== "object" || operand === null) return operand;
+  const candidate = operand as { kind?: unknown; formula?: unknown };
+  if (candidate.kind !== "formula" || typeof candidate.formula !== "string") {
+    return operand;
+  }
+  return {
+    ...candidate,
+    formula: renameNamedRangeRefsInFormula(candidate.formula, oldName, nextName),
+  } as T;
+}
+
+function renameNamedRangeInConditionalFormatCondition(
+  condition: ConditionalFormatRule["condition"],
+  oldName: string,
+  nextName: string,
+): void {
+  switch (condition.type) {
+    case "cellValue":
+      condition.value = renameNamedRangeFormulaOperand(condition.value, oldName, nextName);
+      if ("value2" in condition) {
+        condition.value2 = renameNamedRangeFormulaOperand(condition.value2, oldName, nextName);
+      }
+      return;
+    case "text":
+      condition.value = renameNamedRangeFormulaOperand(condition.value, oldName, nextName);
+      return;
+    case "colorScale":
+      for (const stop of [condition.min, condition.mid, condition.max]) {
+        if (stop?.type === "formula") {
+          stop.value = renameNamedRangeFormulaOperand(stop.value, oldName, nextName);
+        }
+      }
+      return;
+    case "dataBar":
+      for (const stop of [condition.min, condition.max]) {
+        if (stop?.type === "formula") {
+          stop.value = renameNamedRangeFormulaOperand(stop.value, oldName, nextName);
+        }
+      }
+      return;
+    case "formula":
+      condition.formula = renameNamedRangeRefsInFormula(condition.formula, oldName, nextName);
+      return;
+    case "date":
+      if ("value" in condition) {
+        condition.value = renameNamedRangeFormulaOperand(condition.value, oldName, nextName);
+      }
+      return;
+    case "blank":
+    case "error":
+    case "duplicateValues":
+    case "rankedValues":
+    case "averageValues":
+      return;
+  }
 }
 
 function intersectBounds(a: RectBounds, b: RectBounds): RectBounds | null {
@@ -3121,6 +3184,36 @@ export class SpreadsheetEngine {
             );
           }
         }
+
+        for (const rule of sheet.conditionalFormats ?? []) {
+          renameNamedRangeInConditionalFormatCondition(
+            rule.condition,
+            current.name,
+            renamed.name,
+          );
+        }
+      }
+
+      for (const table of Object.values(document.tables)) {
+        for (const column of table.columns) {
+          if (column.calculatedFormula) {
+            column.calculatedFormula = renameNamedRangeRefsInFormula(
+              column.calculatedFormula,
+              current.name,
+              renamed.name,
+            );
+          }
+          if (column.total?.customFormula) {
+            column.total = {
+              ...column.total,
+              customFormula: renameNamedRangeRefsInFormula(
+                column.total.customFormula,
+                current.name,
+                renamed.name,
+              ),
+            };
+          }
+        }
       }
 
       for (const object of Object.values(document.sheetObjects)) {
@@ -5056,7 +5149,7 @@ export class SpreadsheetEngine {
       coord: { row: coord.row, col: coord.col },
       ruleId: rule?.id ?? "",
       behavior: result.behavior ?? "reject",
-      ...(result.sourceError ? { sourceError: result.sourceError.message } : {}),
+      ...(result.sourceError ? { sourceError: result.sourceError } : {}),
     };
   }
 
@@ -5078,7 +5171,7 @@ export class SpreadsheetEngine {
       coord: { row: coord.row, col: coord.col },
       ruleId: rule?.id ?? "",
       behavior: "warn",
-      ...(result.sourceError ? { sourceError: result.sourceError.message } : {}),
+      ...(result.sourceError ? { sourceError: result.sourceError } : {}),
     };
   }
 

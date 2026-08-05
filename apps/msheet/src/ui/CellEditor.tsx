@@ -23,6 +23,8 @@ import {
 } from "./cell-editor-model";
 import { CellEditorSurface } from "./cell-editor-surface";
 import { useGridFocusReturn } from "./use-grid-focus-return";
+import { getDataValidationSourceErrorMessage } from "./data-validation-source-error";
+import { useUiStrings } from "./ui-i18n";
 
 interface CellEditorProps {
   model: GridCellEditorOverlayViewModel | null;
@@ -33,9 +35,11 @@ export function CellEditor({ model }: CellEditorProps) {
     actions,
     viewModel,
   } = useCellEditorModel();
+  const { t } = useUiStrings();
   const {
     displayLanguage,
     editValidationError,
+    editValidationSourceError,
     editorSelectionEnd,
     editorSelectionStart,
     editValue,
@@ -215,7 +219,9 @@ export function CellEditor({ model }: CellEditorProps) {
             top: `${rect.top + editorHeight + 2}px`,
           }}
         >
-          {editValidationError}
+          {editValidationSourceError
+            ? getDataValidationSourceErrorMessage(editValidationSourceError, t)
+            : editValidationError}
         </div>
       ) : null}
       <FormulaAutocompleteMenu

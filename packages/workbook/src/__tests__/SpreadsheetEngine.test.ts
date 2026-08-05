@@ -3140,6 +3140,48 @@ describe("SpreadsheetEngine workbook package", () => {
     });
   });
 
+  it("renames named-range references in table metadata and conditional formats", () => {
+    const engine = createWorkbook();
+    const sheetId = firstSheetId(engine);
+    engine.setCellInput(sheetId, 0, 2, "5");
+    expect(engine.defineNamedRange("Limit", {
+      sheetId,
+      start: { row: 0, col: 2 },
+      end: { row: 0, col: 2 },
+    })).toBe(true);
+
+    engine.setCellInput(sheetId, 0, 0, "Input");
+    engine.setCellInput(sheetId, 0, 1, "Derived");
+    engine.setCellInput(sheetId, 1, 0, "One");
+    const table = engine.createTableFromRange(sheetId, {
+      topLeft: { row: 0, col: 0 },
+      bottomRight: { row: 1, col: 1 },
+    }, { name: "LimitTable" });
+    expect(table).not.toBeNull();
+    engine.setCellInput(sheetId, 1, 1, "=Limit");
+    const tableState = engine.getState().tables[table!.id]!;
+    tableState.columns[1]!.total = { function: "sum", customFormula: "=Limit" };
+    expect(engine.addConditionalFormatRule(sheetId, {
+      ranges: [{ start: { row: 1, col: 0 }, end: { row: 1, col: 0 } }],
+      condition: { type: "formula", formula: "=Limit>0" },
+      format: { bgColor: "#dcfce7" },
+    })).toBeTruthy();
+
+    expect(engine.renameNamedRange("Limit", "RenamedLimit")).toBe(true);
+    expect(engine.getTable(table!.id)?.columns[1]).toMatchObject({
+      calculatedFormula: "=RenamedLimit",
+      total: { customFormula: "=RenamedLimit" },
+    });
+    expect(engine.getState().sheets[sheetId].conditionalFormats?.[0]?.condition).toEqual({
+      type: "formula",
+      formula: "=RenamedLimit>0",
+    });
+
+    engine.setCellInput(sheetId, 2, 0, "Two");
+    expect(engine.getCellData(sheetId, 2, 1)?.input).toBe("=RenamedLimit");
+    expect(unwrapCellValue(engine.getCellData(sheetId, 2, 1)?.value ?? null)).toBe(5);
+  });
+
   it("writes frozen literal values without reparsing formula-like text", () => {
     const engine = createWorkbook();
     const sheetId = firstSheetId(engine);

@@ -10,6 +10,7 @@ import {
   normalizeSpreadsheetTableNameKey,
 } from "@msheet/core/tables";
 import type {
+  DataValidationSourceError,
   DataValidationWarning,
   SpreadsheetDocumentState,
   SpreadsheetEngine,
@@ -254,6 +255,7 @@ export interface EditorSessionState {
   activeSheetId: string;
   editCursorPos: number;
   editValidationError: string | null;
+  editValidationSourceError: DataValidationSourceError | null;
   dataValidationFeedback: SpreadsheetDataValidationFeedbackReadModel | null;
   editingSheetId: string | null;
   editValue: string;
@@ -354,6 +356,7 @@ export class EditorSessionFacet implements SpreadsheetEditorSessionApi {
     this.context.setState({
       editValue: applied.value,
       editValidationError: null,
+      editValidationSourceError: null,
       editorSelectionStart: applied.cursor,
       editorSelectionEnd: applied.cursor,
       editCursorPos: applied.cursor,
@@ -386,6 +389,7 @@ export class EditorSessionFacet implements SpreadsheetEditorSessionApi {
     this.context.setState({
       editValue: applied.value,
       editValidationError: null,
+      editValidationSourceError: null,
       editorSelectionStart: applied.cursor,
       editorSelectionEnd: applied.cursor,
       editCursorPos: applied.cursor,
@@ -423,6 +427,9 @@ export class EditorSessionFacet implements SpreadsheetEditorSessionApi {
       this.context.setState({
         dataValidationFeedback: null,
         editValidationError: result.error.message,
+        editValidationSourceError: result.error.code === "dataValidation"
+          ? result.error.sourceError ?? null
+          : null,
       });
       return false;
     }
@@ -830,6 +837,7 @@ export class EditorSessionFacet implements SpreadsheetEditorSessionApi {
     this.context.setState({
       editValue: edit.value,
       editValidationError: null,
+      editValidationSourceError: null,
       editCursorPos: edit.cursor,
       ...this.toRuntimeFormulaRefState(edit.referenceState),
       editorSelectionStart: edit.cursor,
@@ -863,6 +871,7 @@ export class EditorSessionFacet implements SpreadsheetEditorSessionApi {
     this.context.setState({
       editValue: nextValue,
       editValidationError: null,
+      editValidationSourceError: null,
       editorSelectionStart: nextPos,
       editorSelectionEnd: nextPos,
       editCursorPos: nextPos,
@@ -919,6 +928,7 @@ export class EditorSessionFacet implements SpreadsheetEditorSessionApi {
     this.context.setState({
       editValue: edit.value,
       editValidationError: null,
+      editValidationSourceError: null,
       editCursorPos: edit.cursor,
       ...this.toRuntimeFormulaRefState(edit.referenceState),
       editorSelectionStart: edit.cursor,
@@ -957,6 +967,7 @@ export class EditorSessionFacet implements SpreadsheetEditorSessionApi {
     this.context.setState({
       editValue: value,
       editValidationError: null,
+      editValidationSourceError: null,
       editorSelectionStart: nextStart,
       editorSelectionEnd: nextEnd,
       editCursorPos: nextEnd,
@@ -1006,6 +1017,7 @@ export class EditorSessionFacet implements SpreadsheetEditorSessionApi {
       editingSheetId: state.activeSheetId,
       editValue: value,
       editValidationError: null,
+      editValidationSourceError: null,
       dataValidationFeedback: null,
       editCursorPos: value.length,
       ...this.resetFormulaRefState(),
@@ -1037,6 +1049,7 @@ export class EditorSessionFacet implements SpreadsheetEditorSessionApi {
     this.context.setState({
       editValue: edit.value,
       editValidationError: null,
+      editValidationSourceError: null,
       editCursorPos: edit.cursor,
       ...this.toRuntimeFormulaRefState(edit.referenceState),
       editorSelectionStart: edit.cursor,
@@ -1153,6 +1166,7 @@ export class EditorSessionFacet implements SpreadsheetEditorSessionApi {
     | "editingSheetId"
     | "editValue"
     | "editValidationError"
+    | "editValidationSourceError"
     | "dataValidationFeedback"
     | "editCursorPos"
     | "formulaRefAnchor"
@@ -1171,6 +1185,7 @@ export class EditorSessionFacet implements SpreadsheetEditorSessionApi {
       editingSheetId: null,
       editValue: "",
       editValidationError: null,
+      editValidationSourceError: null,
       dataValidationFeedback: null,
       editCursorPos: 0,
       ...this.resetFormulaRefState(),
@@ -1186,6 +1201,7 @@ export class EditorSessionFacet implements SpreadsheetEditorSessionApi {
       message: warning.message,
       sheetId: warning.sheetId,
       coord: { ...warning.coord },
+      ...(warning.sourceError ? { sourceError: warning.sourceError } : {}),
     };
   }
 

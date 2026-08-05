@@ -9,7 +9,7 @@ import type {
   CellCoord,
   SelectionState,
 } from "@msheet/core/types";
-import type { SpreadsheetEngine } from "@msheet/workbook";
+import type { DataValidationSourceError, SpreadsheetEngine } from "@msheet/workbook";
 import {
   type HistoryEntry,
   type HistoryState,
@@ -120,6 +120,7 @@ export interface SessionState {
   editingSheetId: string | null;
   editValue: string;
   editValidationError: string | null;
+  editValidationSourceError: DataValidationSourceError | null;
   dataValidationFeedback: SpreadsheetDataValidationFeedbackReadModel | null;
   editCursorPos: number;
   formulaRefAnchor: CellCoord | null;
@@ -215,6 +216,7 @@ export class SpreadsheetSession {
       editingSheetId: null,
       editValue: "",
       editValidationError: null,
+      editValidationSourceError: null,
       dataValidationFeedback: null,
       editCursorPos: 0,
       formulaRefAnchor: null,
@@ -294,6 +296,7 @@ export class SpreadsheetSession {
               message: warning.message,
               sheetId: warning.sheetId,
               coord: { ...warning.coord },
+              ...(warning.sourceError ? { sourceError: warning.sourceError } : {}),
             }
           : null,
       }),
@@ -316,6 +319,7 @@ export class SpreadsheetSession {
               message: warning.message,
               sheetId: warning.sheetId,
               coord: { ...warning.coord },
+              ...(warning.sourceError ? { sourceError: warning.sourceError } : {}),
             }
           : null,
       }),
@@ -686,6 +690,7 @@ export class SpreadsheetSession {
         editingSheetId: null,
         editValue: "",
         editValidationError: null,
+        editValidationSourceError: null,
         editCursorPos: 0,
         formulaRefAnchor: null,
         formulaRefCurrent: null,
@@ -816,6 +821,7 @@ export class SpreadsheetSession {
       editingSheetId: null,
       editValue: "",
       editValidationError: null,
+      editValidationSourceError: null,
       dataValidationFeedback: null,
       editCursorPos: 0,
       ...this.resetFormulaRefState(),
@@ -858,6 +864,7 @@ function shallowEqualSessionState(a: SessionState, b: SessionState): boolean {
     a.editingSheetId === b.editingSheetId &&
     a.editValue === b.editValue &&
     a.editValidationError === b.editValidationError &&
+    a.editValidationSourceError === b.editValidationSourceError &&
     a.dataValidationFeedback === b.dataValidationFeedback &&
     a.editCursorPos === b.editCursorPos &&
     a.formulaRefAnchor === b.formulaRefAnchor &&

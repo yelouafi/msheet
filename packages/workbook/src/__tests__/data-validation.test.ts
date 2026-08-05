@@ -379,7 +379,7 @@ describe("data validation", () => {
       ok: false,
       error: {
         code: "dataValidation",
-        sourceError: "The validation source range was deleted. Choose another range.",
+        sourceError: { code: "deletedRange" },
       },
     });
 

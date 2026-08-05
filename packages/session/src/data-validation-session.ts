@@ -82,6 +82,7 @@ export interface SpreadsheetDataValidationFeedbackReadModel {
   message: string;
   sheetId: string;
   coord: CellCoord;
+  sourceError?: DataValidationSourceError;
 }
 
 export interface DataValidationSessionState {
