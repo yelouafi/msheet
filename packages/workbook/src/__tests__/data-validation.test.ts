@@ -714,4 +714,28 @@ describe("data validation", () => {
     ])).toEqual({ ok: true });
     expect(parseSpy).toHaveBeenCalledTimes(3);
   });
+
+  it("preparses only numeric targets when a mixed batch does not need formula previewing", () => {
+    const engine = createEngine();
+    const sheetId = engine.getState().sheetOrder[0]!;
+    engine.addNumericDataValidationRule(sheetId, {
+      ranges: [{ start: { row: 0, col: 0 }, end: { row: 0, col: 0 } }],
+      mode: "wholeNumber",
+      operator: "equal",
+      operand: 1,
+    });
+    const parseSpy = vi.spyOn(
+      engine as unknown as { parseCellInput(input: string): unknown },
+      "parseCellInput",
+    );
+
+    expect(engine.writeCells(Array.from({ length: 10 }, (_, row) => ({
+      kind: "input" as const,
+      sheetId,
+      row,
+      col: 0,
+      input: String(row + 1),
+    })))).toEqual({ ok: true });
+    expect(parseSpy).toHaveBeenCalledTimes(11);
+  });
 });

@@ -1528,15 +1528,21 @@ export class SpreadsheetEngine {
     const candidates = new Map<string, CellData>();
     for (const write of entries) {
       if (write.kind === "format") continue;
-      candidates.set(
-        `${write.sheetId}!${cellKey(write.row, write.col)}`,
-        this.createDataValidationWriteCandidate(write),
-      );
+      const candidateKey = `${write.sheetId}!${cellKey(write.row, write.col)}`;
+      if (!numericTargetKeys.has(candidateKey)) continue;
+      candidates.set(candidateKey, this.createDataValidationWriteCandidate(write));
     }
 
     const needsFormulaPreview = [...numericTargetKeys]
       .some((key) => candidates.get(key)?.source?.kind === "formula");
     if (!needsFormulaPreview) return candidates;
+
+    for (const write of entries) {
+      if (write.kind === "format") continue;
+      const candidateKey = `${write.sheetId}!${cellKey(write.row, write.col)}`;
+      if (numericTargetKeys.has(candidateKey)) continue;
+      candidates.set(candidateKey, this.createDataValidationWriteCandidate(write));
+    }
 
     const previewSnapshot = cloneDocument(this.state);
     const preview: SpreadsheetDocumentState = {
