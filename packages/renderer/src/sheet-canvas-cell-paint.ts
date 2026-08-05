@@ -205,6 +205,39 @@ export function drawCellText(
   ctx.restore();
 }
 
+export function drawCellCheckbox(
+  ctx: GridCanvasContext2D,
+  cell: CanvasCell,
+  scrollLeft: number,
+  scrollTop: number,
+) {
+  const checkbox = cell.checkbox;
+  if (!checkbox || checkbox.state === "invalid") return;
+
+  const size = Math.max(12, Math.min(16, cell.rect.height - 6));
+  const left = cell.rect.left - scrollLeft + ((cell.rect.width - size) / 2);
+  const top = cell.rect.top - scrollTop + ((cell.rect.height - size) / 2);
+  ctx.save();
+  ctx.beginPath();
+  ctx.fillStyle = checkbox.state === "checked" ? "#15803d" : "#fff";
+  ctx.fillRect(left, top, size, size);
+  ctx.strokeStyle = checkbox.state === "checked" ? "#15803d" : "#64748b";
+  ctx.lineWidth = 1;
+  ctx.rect(left, top, size, size);
+  ctx.stroke();
+
+  if (checkbox.state === "checked") {
+    ctx.beginPath();
+    ctx.moveTo(left + (size * 0.22), top + (size * 0.52));
+    ctx.lineTo(left + (size * 0.44), top + (size * 0.74));
+    ctx.lineTo(left + (size * 0.8), top + (size * 0.28));
+    ctx.strokeStyle = "#fff";
+    ctx.lineWidth = Math.max(1.5, size / 8);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
 function getTextLineLeft(
   textAlign: CanvasCell["textAlign"],
   textX: number,

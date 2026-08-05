@@ -36,6 +36,10 @@ import {
   createGridDataValidationDropdownOverlayViewModel,
   type GridDataValidationDropdownOverlayViewModel,
 } from "./data-validation-dropdown-overlay-view-model";
+import {
+  createGridCheckboxOverlayViewModels,
+  type GridCheckboxOverlayViewModel,
+} from "./checkbox-overlay-view-model";
 
 export interface GridSheetOverlayViewModel<
   TFilterTarget extends GridFilterHeaderTarget,
@@ -43,6 +47,7 @@ export interface GridSheetOverlayViewModel<
   TFilterMenu = unknown,
 > {
   cellEditor: GridCellEditorOverlayViewModel | null;
+  checkboxes: readonly GridCheckboxOverlayViewModel[];
   dataValidationDropdown: GridDataValidationDropdownOverlayViewModel | null;
   filterHeader: GridFilterHeaderOverlayViewModel<
     TFilterTarget,
@@ -68,6 +73,11 @@ export interface CreateGridSheetOverlayViewModelInput<
     TSort,
     TFilterMenu
   >["cellEditor"];
+  checkboxes?: GridRendererInputSheetOverlays<
+    TFilterTarget,
+    TSort,
+    TFilterMenu
+  >["checkboxes"];
   dataValidationDropdown?: GridRendererInputSheetOverlays<
     TFilterTarget,
     TSort,
@@ -100,6 +110,7 @@ export function createGridSheetOverlayViewModel<
   TFilterMenu = unknown,
 >({
   cellEditor = null,
+  checkboxes = [],
   dataValidationDropdown = null,
   filterHeader,
   sheetObjects,
@@ -118,6 +129,11 @@ export function createGridSheetOverlayViewModel<
       layout,
       renderTransaction,
       source: cellEditor,
+    }),
+    checkboxes: createGridCheckboxOverlayViewModels({
+      layout,
+      renderTransaction,
+      sources: checkboxes ?? [],
     }),
     dataValidationDropdown: createGridDataValidationDropdownOverlayViewModel({
       layout,

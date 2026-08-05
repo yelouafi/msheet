@@ -196,6 +196,15 @@ export class SpreadsheetInteractionController {
       return true;
     }
 
+    if (key === " ") {
+      const checkbox = this.session.dataValidation.getCheckboxReadModel(
+        state.activeSheetId,
+        state.selection.activeCell,
+      );
+      if (!checkbox || checkbox.state === "invalid") return false;
+      return this.toggleCheckbox(state.selection.activeCell);
+    }
+
     switch (key) {
       case "ArrowUp":
         this.session.selection.navigate("up", shift);
@@ -339,11 +348,33 @@ export class SpreadsheetInteractionController {
       this.session.selection.setActiveCell(coord);
     }
 
+    if (!shift && !additive && this.toggleCheckbox(coord)) {
+      this.set({
+        keyboardTarget: "grid",
+        pointerMode: "idle",
+      });
+      return true;
+    }
+
     this.set({
       keyboardTarget: "grid",
       pointerMode: "selecting",
     });
     return true;
+  }
+
+  /** Handles a renderer-normalized checkbox toggle on a semantic cell target. */
+  toggleCheckbox(coord: CellCoord): boolean {
+    const checkbox = this.session.dataValidation.getCheckboxReadModel(
+      this.session.getState().activeSheetId,
+      coord,
+    );
+    if (!checkbox || checkbox.state === "invalid") return false;
+    const result = this.session.dataValidation.toggleCheckbox(
+      checkbox.sheetId,
+      checkbox.coord,
+    );
+    return result.ok;
   }
 
   /**

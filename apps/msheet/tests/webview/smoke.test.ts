@@ -1873,6 +1873,95 @@ test("applies and uses a literal-list data validation rule in a real browser", a
   }
 }, 20_000);
 
+test("applies and toggles a checkbox data validation rule in a real browser", async () => {
+  await ensureWebviewTmpDir();
+
+  await using view = new Bun.WebView({
+    width: 1440,
+    height: 900,
+    dataStore: "ephemeral",
+  });
+
+  try {
+    await navigateEnglishSpreadsheet(view);
+    await waitForGridLayoutReady(view);
+    await setSelection(view, 0, 0, 0, 0);
+
+    await view.click('[role="menuitem"][aria-controls="app-menu-data"]');
+    await view.click('[data-menu-category="data"] [data-command-id="data-validation"]');
+    await waitForExpression(
+      view,
+      `document.querySelector('[role="dialog"]')?.getAttribute('aria-label') ?? ''`,
+      "Data validation",
+    );
+    await setSelectValueByTestId(view, "data-validation-source-kind", "checkbox");
+    await clickButtonByText(view, "Apply");
+
+    await waitForExpression(
+      view,
+      `(async () => {
+        const { engine, session } = await import('/src/store/spreadsheet-runtime.ts').then((module) => module.getSpreadsheetRuntime());
+        const rule = engine.getDataValidationRule(session.getState().activeSheetId, { row: 0, col: 0 });
+        return JSON.stringify({
+          condition: rule?.condition.kind ?? null,
+          presentation: rule?.presentation?.kind ?? null,
+        });
+      })()`,
+      JSON.stringify({ condition: "boolean", presentation: "checkbox" }),
+    );
+    await waitForExpression(
+      view,
+      `document.querySelector('[data-testid="data-validation-checkbox-0-0"]')?.getAttribute('aria-label') ?? ''`,
+      "Checkbox: Unchecked (blank value)",
+    );
+
+    await view.click('[data-testid="data-validation-checkbox-0-0"]');
+    await waitForExpression(
+      view,
+      `(async () => {
+        const { engine, session } = await import('/src/store/spreadsheet-runtime.ts').then((module) => module.getSpreadsheetRuntime());
+        return JSON.stringify({
+          input: engine.getCellData(session.getState().activeSheetId, 0, 0)?.input ?? '',
+          checked: document.querySelector('[data-testid="data-validation-checkbox-0-0"]')?.getAttribute('aria-checked') ?? '',
+        });
+      })()`,
+      JSON.stringify({ input: "TRUE", checked: "true" }),
+    );
+
+    await view.evaluate(`document.querySelector('[data-testid="grid-root"]')?.focus()`);
+    await pressKey(view, " ");
+    await waitForExpression(
+      view,
+      `(async () => {
+        const { engine, session } = await import('/src/store/spreadsheet-runtime.ts').then((module) => module.getSpreadsheetRuntime());
+        return JSON.stringify({
+          input: engine.getCellData(session.getState().activeSheetId, 0, 0)?.input ?? '',
+          checked: document.querySelector('[data-testid="data-validation-checkbox-0-0"]')?.getAttribute('aria-checked') ?? '',
+        });
+      })()`,
+      JSON.stringify({ input: "FALSE", checked: "false" }),
+    );
+
+    await view.evaluate(`(async () => {
+      const { undo } = await import('/src/test-utils/spreadsheet-test-commands.ts');
+      undo();
+    })()`);
+    await waitForExpression(
+      view,
+      `(async () => {
+        const { engine, session } = await import('/src/store/spreadsheet-runtime.ts').then((module) => module.getSpreadsheetRuntime());
+        return engine.getCellData(session.getState().activeSheetId, 0, 0)?.input ?? '';
+      })()`,
+      "TRUE",
+    );
+  } catch (error) {
+    const screenshotPath = await captureFailure(view, "webview-checkbox-validation-failure");
+    throw new Error(
+      `Checkbox data validation WebView test failed. Screenshot: ${screenshotPath}\n${error instanceof Error ? error.message : String(error)}`,
+    );
+  }
+}, 20_000);
+
 test("picks a data-validation source range from the grid in a real browser", async () => {
   await ensureWebviewTmpDir();
 

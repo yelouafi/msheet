@@ -310,6 +310,10 @@ export {
 } from "./data-validation-dropdown-overlay-view-model";
 
 export {
+  type GridCheckboxOverlayViewModel,
+} from "./checkbox-overlay-view-model";
+
+export {
   createGridHorizontalBarDataLabelPlacement,
   createGridPointDataLabelPlacement,
   createGridVerticalBarDataLabelPlacement,

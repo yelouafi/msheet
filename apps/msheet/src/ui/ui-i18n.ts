@@ -281,6 +281,15 @@ export type UiMessageKey =
   | "dataValidation.source.values"
   | "dataValidation.source.range"
   | "dataValidation.source.namedRange"
+  | "dataValidation.source.checkbox"
+  | "dataValidation.checkboxDescription"
+  | "dataValidation.checkboxLabel"
+  | "dataValidation.checkboxChecked"
+  | "dataValidation.checkboxUnchecked"
+  | "dataValidation.checkboxBlank"
+  | "dataValidation.checkboxInvalid"
+  | "dataValidation.booleanError"
+  | "dataValidation.booleanWarning"
   | "dataValidation.sourceSheet"
   | "dataValidation.sourceRange"
   | "dataValidation.pickSourceRange"
@@ -1558,6 +1567,15 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "dataValidation.source.values": "Values",
     "dataValidation.source.range": "Range",
     "dataValidation.source.namedRange": "Named range",
+    "dataValidation.source.checkbox": "Checkbox",
+    "dataValidation.checkboxDescription": "This rule stores semantic TRUE/FALSE values and displays them as a checkbox. Blank cells stay blank and appear unchecked.",
+    "dataValidation.checkboxLabel": "Checkbox",
+    "dataValidation.checkboxChecked": "Checked",
+    "dataValidation.checkboxUnchecked": "Unchecked",
+    "dataValidation.checkboxBlank": "Unchecked (blank value)",
+    "dataValidation.checkboxInvalid": "Invalid checkbox value",
+    "dataValidation.booleanError": "Enter TRUE or FALSE.",
+    "dataValidation.booleanWarning": "This value is not TRUE or FALSE.",
     "dataValidation.sourceSheet": "Source sheet",
     "dataValidation.sourceRange": "Source range",
     "dataValidation.pickSourceRange": "Select source range from the sheet",
@@ -2832,6 +2850,15 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "dataValidation.source.values": "Valeurs",
     "dataValidation.source.range": "Plage",
     "dataValidation.source.namedRange": "Plage nommée",
+    "dataValidation.source.checkbox": "Case à cocher",
+    "dataValidation.checkboxDescription": "Cette règle conserve les valeurs booléennes VRAI/FAUX et les affiche sous forme de case à cocher. Les cellules vides restent vides et apparaissent décochées.",
+    "dataValidation.checkboxLabel": "Case à cocher",
+    "dataValidation.checkboxChecked": "Cochée",
+    "dataValidation.checkboxUnchecked": "Décochée",
+    "dataValidation.checkboxBlank": "Décochée (valeur vide)",
+    "dataValidation.checkboxInvalid": "Valeur de case à cocher incorrecte",
+    "dataValidation.booleanError": "Saisissez TRUE ou FALSE.",
+    "dataValidation.booleanWarning": "Cette valeur n’est pas TRUE ou FALSE.",
     "dataValidation.sourceSheet": "Feuille source",
     "dataValidation.sourceRange": "Plage source",
     "dataValidation.pickSourceRange": "Sélectionner la plage source dans la feuille",

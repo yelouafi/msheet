@@ -120,6 +120,25 @@ describe("SpreadsheetInteractionController keyboard routing", () => {
     });
   });
 
+  it("toggles checkbox values with Space and pointer intents as separate history entries", () => {
+    const sheetId = session.getState().activeSheetId;
+    session.dataValidation.applyCheckboxRule({
+      ranges: [{ start: { row: 0, col: 0 }, end: { row: 0, col: 0 } }],
+      allowBlank: true,
+    });
+
+    expect(controller.handleGridKey({ key: " " })).toBe(true);
+    expect(engine.getCellData(sheetId, 0, 0)?.value).toBe(true);
+    expect(controller.pointerDownOnCell({ row: 0, col: 0 })).toBe(true);
+    expect(engine.getCellData(sheetId, 0, 0)?.value).toBe(false);
+    expect(controller.getState().pointerMode).toBe("idle");
+
+    session.undo();
+    expect(engine.getCellData(sheetId, 0, 0)?.value).toBe(true);
+    session.undo();
+    expect(engine.getCellData(sheetId, 0, 0)).toBeUndefined();
+  });
+
   it("commits from the cell editor and moves selection", () => {
     session.editor.startEditing("42");
 

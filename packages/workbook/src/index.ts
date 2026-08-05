@@ -74,6 +74,7 @@ export type {
   ColumnWidthWrite,
   DataValidationError,
   DataValidationListRuleInput,
+  DataValidationBooleanRuleInput,
   DataValidationWarning,
   PivotProtectedCellError,
   WriteCellsOptions,

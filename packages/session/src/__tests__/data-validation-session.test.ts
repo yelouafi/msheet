@@ -114,6 +114,79 @@ describe("data validation session", () => {
     expect(session.dataValidation.getFeedbackReadModel()).toBeNull();
   });
 
+  it("applies, reads, toggles, and histories checkbox values", () => {
+    const engine = new SpreadsheetEngine({ persistence: null, rows: 10, cols: 6 });
+    const session = new SpreadsheetSession(engine);
+    const sheetId = session.getState().activeSheetId;
+    session.selection.setRange({ row: 1, col: 1 }, { row: 3, col: 1 });
+
+    expect(session.dataValidation.dispatchCommand({
+      kind: "applyCheckboxRule",
+      allowBlank: true,
+      invalidBehavior: "allow",
+    })).toMatchObject({ ok: true, ruleId: "dv-1" });
+    expect(session.dataValidation.getCheckboxReadModel(sheetId, { row: 1, col: 1 })).toMatchObject({
+      state: "blank",
+      value: null,
+      toggleCommand: { kind: "toggleCheckbox", sheetId, coord: { row: 1, col: 1 } },
+    });
+
+    expect(session.dataValidation.toggleCheckbox(sheetId, { row: 1, col: 1 })).toEqual({ ok: true, changed: true });
+    expect(engine.getCellData(sheetId, 1, 1)?.value).toBe(true);
+    expect(session.dataValidation.getCheckboxReadModel(sheetId, { row: 1, col: 1 })?.state).toBe("checked");
+    session.undo();
+    expect(session.dataValidation.getCheckboxReadModel(sheetId, { row: 1, col: 1 })?.state).toBe("blank");
+    session.redo();
+    expect(session.dataValidation.getCheckboxReadModel(sheetId, { row: 1, col: 1 })?.state).toBe("checked");
+    expect(session.dataValidation.toggleCheckbox(sheetId, { row: 1, col: 1 })).toEqual({ ok: true, changed: true });
+    expect(session.dataValidation.getCheckboxReadModel(sheetId, { row: 1, col: 1 })?.state).toBe("unchecked");
+
+    engine.setCellInput(sheetId, 2, 1, "invalid");
+    expect(session.dataValidation.getCheckboxReadModel(sheetId, { row: 2, col: 1 })?.state).toBe("invalid");
+    expect(session.dataValidation.toggleCheckbox(sheetId, { row: 2, col: 1 })).toEqual({ ok: false, code: "notCheckbox" });
+  });
+
+  it("keeps checkbox editor, paste, and clear validation atomic", () => {
+    const engine = new SpreadsheetEngine({ persistence: null, rows: 10, cols: 6 });
+    const session = new SpreadsheetSession(engine);
+    const sheetId = session.getState().activeSheetId;
+    engine.addBooleanDataValidationRule(sheetId, {
+      ranges: [{ start: { row: 0, col: 0 }, end: { row: 1, col: 0 } }],
+      allowBlank: false,
+      invalidBehavior: "reject",
+    });
+
+    session.selection.setActiveCell({ row: 0, col: 0 });
+    expect(session.editor.startEditing("TRUE")).toBeUndefined();
+    expect(session.editor.commitEdit()).toBe(true);
+    expect(engine.getCellData(sheetId, 0, 0)?.value).toBe(true);
+
+    session.editor.startEditing("maybe");
+    expect(session.editor.commitEdit()).toBe(false);
+    expect(session.getState()).toMatchObject({
+      editingCell: { row: 0, col: 0 },
+      editValidationError: "Enter TRUE or FALSE.",
+    });
+
+    session.editor.cancelEdit();
+    session.selection.setActiveCell({ row: 1, col: 0 });
+    expect(session.clipboard.pasteText("maybe")).toMatchObject({ ok: false, error: { code: "dataValidation" } });
+    expect(engine.getCellData(sheetId, 1, 0)).toBeUndefined();
+
+    session.selection.setActiveCell({ row: 0, col: 0 });
+    expect(session.toolbar.clearSelection()).toMatchObject({ ok: false, error: { code: "dataValidation" } });
+    expect(engine.getCellData(sheetId, 0, 0)?.value).toBe(true);
+
+    engine.clearDataValidationRules(sheetId, [{ start: { row: 0, col: 0 }, end: { row: 1, col: 0 } }]);
+    engine.addBooleanDataValidationRule(sheetId, {
+      ranges: [{ start: { row: 0, col: 0 }, end: { row: 1, col: 0 } }],
+      allowBlank: false,
+      invalidBehavior: "warn",
+    });
+    expect(session.toolbar.clearSelection()).toMatchObject({ ok: true, warnings: [{ code: "dataValidationWarning" }] });
+    expect(engine.getCellData(sheetId, 0, 0)?.input).toBe("");
+  });
+
   it("keeps a rejected edit open when a double-click starts another edit", () => {
     const engine = new SpreadsheetEngine({ persistence: null, rows: 10, cols: 6 });
     const session = new SpreadsheetSession(engine);
@@ -219,7 +292,10 @@ describe("data validation session", () => {
     session.undo();
     expect(engine.getDataValidationRule(sheetId, { row: 3, col: 0 })).toBeNull();
     session.redo();
-    expect(engine.getDataValidationRule(sheetId, { row: 3, col: 0 })?.condition.source).toMatchObject({
+    const sourceRule = engine.getDataValidationRule(sheetId, { row: 3, col: 0 });
+    expect(sourceRule?.condition.kind).toBe("list");
+    if (!sourceRule || sourceRule.condition.kind !== "list") throw new Error("Expected a list validation rule");
+    expect(sourceRule.condition.source).toMatchObject({
       kind: "range",
       sheetId,
     });

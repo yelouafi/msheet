@@ -23,7 +23,10 @@ import {
 } from "./cell-editor-model";
 import { CellEditorSurface } from "./cell-editor-surface";
 import { useGridFocusReturn } from "./use-grid-focus-return";
-import { getDataValidationSourceErrorMessage } from "./data-validation-source-error";
+import {
+  getDataValidationMessage,
+  getDataValidationSourceErrorMessage,
+} from "./data-validation-source-error";
 import { useUiStrings } from "./ui-i18n";
 
 interface CellEditorProps {
@@ -221,7 +224,7 @@ export function CellEditor({ model }: CellEditorProps) {
         >
           {editValidationSourceError
             ? getDataValidationSourceErrorMessage(editValidationSourceError, t)
-            : editValidationError}
+            : getDataValidationMessage(editValidationError, t)}
         </div>
       ) : null}
       <FormulaAutocompleteMenu

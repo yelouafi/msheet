@@ -23,6 +23,7 @@ import type {
   SpreadsheetEngine,
   SpreadsheetSettings,
 } from "@msheet/workbook";
+import { createSpreadsheetCheckboxReadModel, type SpreadsheetCheckboxReadModel } from "./data-validation-session";
 import { getStableCellData } from "./cell-data";
 import type { SpreadsheetReferenceHighlight } from "./reference-highlight-session";
 import {
@@ -84,6 +85,7 @@ export interface CellReadModel {
   isActive: boolean;
   isSelected: boolean;
   isEditing: boolean;
+  checkbox?: SpreadsheetCheckboxReadModel;
   pivotTableStyle?: SpreadsheetPivotTableCellStyleReadModel;
 }
 
@@ -294,6 +296,7 @@ export class GridReadSessionFacet implements SpreadsheetGridReadSessionApi {
       anchor.row,
       anchor.col,
     );
+    const checkbox = createSpreadsheetCheckboxReadModel(this.context.engine, sheetId, anchor);
 
     return {
       coord: { row, col },
@@ -306,6 +309,7 @@ export class GridReadSessionFacet implements SpreadsheetGridReadSessionApi {
       isActive,
       isSelected,
       isEditing,
+      ...(checkbox ? { checkbox } : {}),
       ...(pivotTableStyle ? { pivotTableStyle } : {}),
     };
   }

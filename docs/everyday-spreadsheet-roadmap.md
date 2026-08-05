@@ -518,7 +518,9 @@ visual cell decoration.
   remain durable and expose actionable errors, and source references remain
   absolute for copy/fill. Workbook, session, renderer, DOM, native round-trip,
   structural-edit, and WebView coverage are in place.
-- [ ] Slice 3C (M3.3) adds the checkbox vertical slice. Numeric/date/text-length,
+- [x] Slice 3C (M3.3) adds the boolean-backed checkbox vertical slice with
+  native persistence, structural tracking, localized dialog/errors, semantic
+  click/Space toggles, and session undo/redo. Numeric/date/text-length,
   custom-formula, Paste Special, Go To
   Special, and XLSX validation mapping remain deferred.
 

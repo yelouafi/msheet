@@ -5,6 +5,7 @@ import type {
 } from "@msheet/core/types";
 import type {
   SpreadsheetPivotTableCellStyleReadModel,
+  SpreadsheetCheckboxReadModel,
 } from "@msheet/session";
 import {
   getBoundsLayoutRect,
@@ -33,6 +34,7 @@ import { getCanvasPivotTableCellStyle } from "./sheet-canvas-pivot-table-style";
 
 export interface CanvasCellModelSource {
   bounds: RectBounds;
+  checkbox?: SpreadsheetCheckboxReadModel;
   dataBar?: CanvasCell["dataBar"];
   displayText: string;
   explicitBackgroundColor: string | null;
@@ -77,6 +79,7 @@ export interface BuildCanvasCellModelsForWindowInput<TReadModel extends { bounds
 
 export interface CreateCanvasCellModelSourceInput {
   bounds: RectBounds;
+  checkbox?: SpreadsheetCheckboxReadModel;
   cell: CellData | undefined;
   displayText: string;
   isActive: boolean;
@@ -92,6 +95,7 @@ export interface CreateCanvasCellModelSourceInput {
 
 export interface CanvasCellSourceReadModel {
   bounds: RectBounds;
+  checkbox?: SpreadsheetCheckboxReadModel;
   cell: CellData | undefined;
   isActive: boolean;
   isEditing: boolean;
@@ -142,6 +146,7 @@ export interface CreateCanvasCellSourceProviderInput<
 
 export function createCanvasCellModelSource({
   bounds,
+  checkbox,
   cell,
   displayText,
   isActive,
@@ -158,6 +163,7 @@ export function createCanvasCellModelSource({
 
   return {
     bounds,
+    ...(checkbox ? { checkbox } : {}),
     dataBar: cell?.format?.dataBar,
     displayText,
     explicitBackgroundColor: cell?.format?.bgColor ?? null,
@@ -207,6 +213,7 @@ export function createCanvasCellSourceProvider<
         isEditing: model.isEditing,
         isSelected: model.isSelected,
         pivotTableStyle: model.pivotTableStyle,
+        checkbox: model.checkbox,
         rect,
         scale,
         textAlign: resolveTextAlign(model),
@@ -288,6 +295,7 @@ export function createCanvasCellModel(
       ? "over-grid"
       : "under-grid",
     bounds: source.bounds,
+    ...(source.checkbox ? { checkbox: source.checkbox } : {}),
     ...(source.dataBar && !hiddenByTable ? { dataBar: source.dataBar } : {}),
     displayValue: hiddenByTable || source.isEditing || source.dataBar?.showValue === false
       ? ""

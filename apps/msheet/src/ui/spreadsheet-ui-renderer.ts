@@ -23,6 +23,7 @@ export {
   type GridCellEditorOverlayViewModel,
   type GridCellEditorTextStyle,
   type GridDataValidationDropdownOverlayViewModel,
+  type GridCheckboxOverlayViewModel,
   type GridChartDataLabelPlacementViewModel,
   type GridChartDataLabelPosition,
   getGridCellEditorVerticalInsets,

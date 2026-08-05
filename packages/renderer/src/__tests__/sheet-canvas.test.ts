@@ -153,6 +153,76 @@ describe("sheet canvas renderer", () => {
       operation.type === "fillRect" && operation.fillStyle === TABLE_ACTIVE_BORDER
     )).toBe(true);
   });
+
+  it("paints checked checkbox cells without painting their boolean text", () => {
+    const { canvas, ctx } = createCanvasHarness();
+    const checkboxCell: CanvasCell = {
+      backgroundColor: null,
+      backgroundPaintLayer: "under-grid",
+      bounds: {
+        topLeft: { col: 0, row: 0 },
+        bottomRight: { col: 0, row: 0 },
+      },
+      checkbox: {
+        coord: { row: 0, col: 0 },
+        input: "TRUE",
+        ruleId: "dv-1",
+        sheetId: "sheet-1",
+        state: "checked",
+        toggleCommand: {
+          kind: "toggleCheckbox",
+          sheetId: "sheet-1",
+          coord: { row: 0, col: 0 },
+        },
+        value: true,
+      },
+      displayValue: "",
+      font: "400 12px sans-serif",
+      fontSize: 12,
+      lineHeight: 20,
+      rect: { height: 20, left: 0, top: 0, width: 100 },
+      strikethrough: false,
+      textAlign: "center",
+      textClipRect: { left: 0, width: 100 },
+      textColor: "#000",
+      underline: false,
+      verticalAlign: "middle",
+      wrapStyle: "overflow",
+    };
+
+    paintSheetCanvas({
+      caches: createSheetCanvasPaintCaches(),
+      canvas,
+      cells: [checkboxCell],
+      layout,
+      tables: [],
+      viewport: { height: 40, scrollLeft: 0, scrollTop: 0, width: 200 },
+    });
+
+    expect(ctx.operations.some((operation) =>
+      operation.type === "fillRect" && operation.fillStyle === "#15803d"
+    )).toBe(true);
+    expect(ctx.operations.some((operation) =>
+      operation.type === "fillText" && operation.text === "TRUE"
+    )).toBe(false);
+
+    ctx.operations.length = 0;
+    paintSheetCanvas({
+      caches: createSheetCanvasPaintCaches(),
+      canvas,
+      cells: [{
+        ...checkboxCell,
+        checkbox: { ...checkboxCell.checkbox!, input: "maybe", state: "invalid", value: null },
+        displayValue: "maybe",
+      }],
+      layout,
+      tables: [],
+      viewport: { height: 40, scrollLeft: 0, scrollTop: 0, width: 200 },
+    });
+    expect(ctx.operations.some((operation) =>
+      operation.type === "fillText" && operation.text === "maybe"
+    )).toBe(true);
+  });
 });
 
 function createCanvasHarness(): { canvas: GridCanvasSurface; ctx: FakeCanvasContext } {

@@ -4,7 +4,9 @@ import type {
   CellData,
   DataValidationBrokenRangeSourceCode,
   DataValidationMessage,
+  DataValidationCondition,
   DataValidationListSource,
+  DataValidationPresentation,
   DataValidationRule,
   NamedRange,
   SelectionRange,
@@ -14,12 +16,10 @@ import { formatCellDisplayValue } from "@msheet/formula/display-format";
 export interface DataValidationRuleInput {
   id?: string;
   ranges: readonly SelectionRange[];
-  condition: {
-    kind: "list";
-    source?: DataValidationListSource;
-    /** Legacy literal-list input accepted for native workbook compatibility. */
-    values?: readonly string[];
-  };
+  condition:
+    | ({ kind: "list"; source?: DataValidationListSource; /** Legacy literal-list input accepted for native workbook compatibility. */ values?: readonly string[] })
+    | { kind: "boolean" };
+  presentation?: DataValidationPresentation;
   invalidBehavior?: DataValidationRule["invalidBehavior"];
   allowBlank?: boolean;
   inputMessage?: DataValidationMessage;
@@ -117,25 +117,31 @@ function cloneRange(range: SelectionRange): SelectionRange {
 }
 
 export function cloneDataValidationRule(rule: DataValidationRule): DataValidationRule {
-  const source = rule.condition.source;
-  const clonedSource: DataValidationListSource = source.kind === "literal"
-    ? { kind: "literal", values: [...source.values] }
-    : source.kind === "range"
-      ? {
-          kind: "range",
-          sheetId: source.sheetId,
-          range: cloneRange(source.range),
-          ...(source.broken ? { broken: { ...source.broken } } : {}),
-        }
-      : { kind: "namedRange", name: source.name };
+  const condition: DataValidationCondition = rule.condition.kind === "boolean"
+    ? { kind: "boolean" }
+    : (() => {
+        const source = rule.condition.source;
+        const clonedSource: DataValidationListSource = source.kind === "literal"
+          ? { kind: "literal", values: [...source.values] }
+          : source.kind === "range"
+            ? {
+                kind: "range",
+                sheetId: source.sheetId,
+                range: cloneRange(source.range),
+                ...(source.broken ? { broken: { ...source.broken } } : {}),
+              }
+            : { kind: "namedRange", name: source.name };
+        return {
+          kind: "list",
+          source: clonedSource,
+          ...(source.kind === "literal" ? { values: [...source.values] } : {}),
+        };
+      })();
   return {
     id: rule.id,
     ranges: rule.ranges.map(cloneRange),
-    condition: {
-      kind: "list",
-      source: clonedSource,
-      ...(source.kind === "literal" ? { values: [...source.values] } : {}),
-    },
+    condition,
+    ...(rule.presentation ? { presentation: { ...rule.presentation } } : {}),
     invalidBehavior: rule.invalidBehavior,
     allowBlank: rule.allowBlank,
     ...(rule.inputMessage ? { inputMessage: cloneMessage(rule.inputMessage) } : {}),
@@ -196,6 +202,7 @@ function cloneSource(source: DataValidationListSource): DataValidationListSource
 function normalizeSource(
   condition: DataValidationRuleInput["condition"],
 ): DataValidationListSource | null {
+  if (condition.kind !== "list") return null;
   if (condition.source) {
     const source = cloneSource(condition.source);
     if (source.kind === "literal") {
@@ -214,9 +221,22 @@ export function normalizeDataValidationRule(
   fallbackId = "dv-1",
 ): DataValidationRule | null {
   const ranges = normalizeRanges(input.ranges);
+  if (ranges.length === 0) return null;
+  if (input.condition.kind === "boolean") {
+    return {
+      id: input.id?.trim() || fallbackId,
+      ranges,
+      condition: { kind: "boolean" },
+      ...(input.presentation ? { presentation: { ...input.presentation } } : {}),
+      invalidBehavior: input.invalidBehavior ?? "reject",
+      allowBlank: input.allowBlank ?? true,
+      ...(input.inputMessage ? { inputMessage: cloneMessage(input.inputMessage) } : {}),
+      ...(input.errorMessage ? { errorMessage: cloneMessage(input.errorMessage) } : {}),
+    };
+  }
+
   const source = normalizeSource(input.condition);
-  if (ranges.length === 0 || !source) return null;
-  if (source.kind === "literal" && source.values.length === 0) return null;
+  if (!source || (source.kind === "literal" && source.values.length === 0)) return null;
 
   return {
     id: input.id?.trim() || fallbackId,
@@ -226,6 +246,7 @@ export function normalizeDataValidationRule(
       source,
       ...(source.kind === "literal" ? { values: [...source.values] } : {}),
     },
+    ...(input.presentation ? { presentation: { ...input.presentation } } : {}),
     invalidBehavior: input.invalidBehavior ?? "reject",
     allowBlank: input.allowBlank ?? true,
     ...(input.inputMessage ? { inputMessage: cloneMessage(input.inputMessage) } : {}),
@@ -425,6 +446,20 @@ export function validateDataValidationInput(
 ): DataValidationCheckResult {
   if (!rule) return { valid: true, rule: null };
 
+  if (rule.condition.kind === "boolean") {
+    const normalizedInput = normalizeValidationInput(input);
+    const valid = normalizedInput === ""
+      ? rule.allowBlank
+      : normalizedInput === "true" || normalizedInput === "false";
+    if (valid) return { valid: true, rule: cloneDataValidationRule(rule) };
+    return {
+      valid: false,
+      rule: cloneDataValidationRule(rule),
+      behavior: rule.invalidBehavior,
+      ...(rule.errorMessage ? { message: cloneMessage(rule.errorMessage) } : {}),
+    };
+  }
+
   const source = rule.condition.source;
   const resolved = resolution ?? (
     source.kind === "literal"
@@ -470,6 +505,7 @@ export function transformDataValidationSourceRanges(
 ): DataValidationRule[] | undefined {
   if (!rules || rules.length === 0) return undefined;
   return rules.map((rule) => {
+    if (rule.condition.kind !== "list") return cloneDataValidationRule(rule);
     const source = rule.condition.source;
     if (source.kind !== "range") return cloneDataValidationRule(rule);
     if (source.broken) return cloneDataValidationRule(rule);

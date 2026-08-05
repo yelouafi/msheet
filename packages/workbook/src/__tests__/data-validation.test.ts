@@ -9,6 +9,11 @@ function createEngine(): SpreadsheetEngine {
   return new SpreadsheetEngine({ persistence: null, rows: 20, cols: 8 });
 }
 
+function getListCondition(rule: ReturnType<SpreadsheetEngine["getDataValidationRule"]> | undefined) {
+  if (!rule || rule.condition.kind !== "list") throw new Error("Expected a list validation rule");
+  return rule.condition;
+}
+
 describe("data validation", () => {
   it("enforces a literal list through direct and batch writes", () => {
     const engine = createEngine();
@@ -166,8 +171,8 @@ describe("data validation", () => {
       { start: { row: 2, col: 0 }, end: { row: 2, col: 0 } },
     ])).toBe(true);
     expect(engine.getDataValidationRule(sheetId, { row: 2, col: 0 })).toBeNull();
-    expect(engine.getDataValidationRule(sheetId, { row: 0, col: 0 })?.condition.values).toEqual(["Old"]);
-    expect(engine.getDataValidationRule(sheetId, { row: 4, col: 0 })?.condition.values).toEqual(["Old"]);
+    expect(getListCondition(engine.getDataValidationRule(sheetId, { row: 0, col: 0 })).values).toEqual(["Old"]);
+    expect(getListCondition(engine.getDataValidationRule(sheetId, { row: 4, col: 0 })).values).toEqual(["Old"]);
   });
 
   it("commits a partial clear of a single rule", () => {
@@ -230,12 +235,12 @@ describe("data validation", () => {
     });
     expect(ruleId).toBe("dv-1");
     expect(engine.resolveDataValidationSource(
-      engine.getDataValidationRule(sheetId, { row: 0, col: 0 })!.condition.source,
+      getListCondition(engine.getDataValidationRule(sheetId, { row: 0, col: 0 })).source,
     )).toEqual({ values: ["North", "25%", "FormulaOption"] });
 
     engine.setCellInput(sheetId, 0, 3, "South");
     expect(engine.resolveDataValidationSource(
-      engine.getDataValidationRule(sheetId, { row: 0, col: 0 })!.condition.source,
+      getListCondition(engine.getDataValidationRule(sheetId, { row: 0, col: 0 })).source,
     )).toEqual({ values: ["South", "north", "25%", "FormulaOption"] });
     expect(engine.setCellInput(sheetId, 0, 0, "South")).toEqual({ ok: true });
     expect(engine.setCellInput(sheetId, 0, 0, "West")).toMatchObject({
@@ -286,7 +291,7 @@ describe("data validation", () => {
       },
     });
     expect(engine.insertRows(sheetId, 0, 1)).toBe(true);
-    expect(engine.getDataValidationRule(sheetId, { row: 6, col: 0 })?.condition.source).toEqual({
+    expect(getListCondition(engine.getDataValidationRule(sheetId, { row: 6, col: 0 })).source).toEqual({
       kind: "range",
       sheetId,
       range: { start: { row: 1, col: 3 }, end: { row: 2, col: 3 } },
@@ -302,7 +307,7 @@ describe("data validation", () => {
       source: { kind: "namedRange", name: "Choices" },
     });
     expect(engine.renameNamedRange("Choices", "RenamedChoices")).toBe(true);
-    expect(engine.getDataValidationRule(sheetId, { row: 7, col: 0 })?.condition.source).toEqual({
+    expect(getListCondition(engine.getDataValidationRule(sheetId, { row: 7, col: 0 })).source).toEqual({
       kind: "namedRange",
       name: "RenamedChoices",
     });
@@ -312,7 +317,7 @@ describe("data validation", () => {
       end: { row: 3, col: 3 },
     })).toBe(true);
     expect(engine.resolveDataValidationSource(
-      engine.getDataValidationRule(sheetId, { row: 7, col: 0 })!.condition.source,
+      getListCondition(engine.getDataValidationRule(sheetId, { row: 7, col: 0 })).source,
     )).toEqual({ values: ["One", "Two"] });
     const restored = parseNativeWorkbook(serializeNativeWorkbook(engine.createPersistedState())).state;
     expect(restored.sheets[sheetId]?.dataValidationRules).toMatchObject([
@@ -338,12 +343,12 @@ describe("data validation", () => {
 
     expect(engine.insertRows(sourceSheetId, 0, 1)).toBe(true);
     const rule = engine.getDataValidationRule(targetSheetId, { row: 0, col: 0 });
-    expect(rule?.condition.source).toEqual({
+    expect(getListCondition(rule).source).toEqual({
       kind: "range",
       sheetId: sourceSheetId,
       range: { start: { row: 1, col: 0 }, end: { row: 2, col: 0 } },
     });
-    expect(engine.resolveDataValidationSource(rule!.condition.source)).toEqual({
+    expect(engine.resolveDataValidationSource(getListCondition(rule).source)).toEqual({
       values: ["One", "Two"],
     });
   });
@@ -365,13 +370,13 @@ describe("data validation", () => {
 
     expect(engine.deleteRows(sourceSheetId, 0, 2)).toBe(true);
     const rule = engine.getDataValidationRule(targetSheetId, { row: 0, col: 0 });
-    expect(rule?.condition.source).toEqual({
+    expect(getListCondition(rule).source).toEqual({
       kind: "range",
       sheetId: sourceSheetId,
       range: { start: { row: 0, col: 0 }, end: { row: 1, col: 0 } },
       broken: { code: "deletedRange" },
     });
-    expect(engine.resolveDataValidationSource(rule!.condition.source)).toMatchObject({
+    expect(engine.resolveDataValidationSource(getListCondition(rule).source)).toMatchObject({
       values: [],
       error: { code: "deletedRange" },
     });
@@ -384,11 +389,79 @@ describe("data validation", () => {
     });
 
     const restored = parseNativeWorkbook(serializeNativeWorkbook(engine.createPersistedState())).state;
-    expect(restored.sheets[targetSheetId]?.dataValidationRules?.[0]?.condition.source).toEqual({
-      kind: "range",
-      sheetId: sourceSheetId,
-      range: { start: { row: 0, col: 0 }, end: { row: 1, col: 0 } },
-      broken: { code: "deletedRange" },
+    expect(getListCondition(restored.sheets[targetSheetId]?.dataValidationRules?.[0])).toMatchObject({
+      source: {
+        kind: "range",
+        sheetId: sourceSheetId,
+        range: { start: { row: 0, col: 0 }, end: { row: 1, col: 0 } },
+        broken: { code: "deletedRange" },
+      },
     });
+  });
+
+  it("supports boolean checkbox rules with blank and invalid-content semantics", () => {
+    const engine = createEngine();
+    const sheetId = engine.getState().sheetOrder[0]!;
+    engine.setCellInput(sheetId, 0, 1, "maybe");
+    engine.setCellInput(sheetId, 1, 1, "TRUE");
+    engine.setCellInput(sheetId, 2, 1, "FALSE");
+
+    const ruleId = engine.addBooleanDataValidationRule(sheetId, {
+      ranges: [{ start: { row: 0, col: 1 }, end: { row: 3, col: 1 } }],
+      presentation: { kind: "checkbox" },
+      allowBlank: true,
+    });
+    expect(ruleId).toBe("dv-1");
+    expect(engine.getDataValidationRule(sheetId, { row: 1, col: 1 })).toMatchObject({
+      condition: { kind: "boolean" },
+      presentation: { kind: "checkbox" },
+      allowBlank: true,
+    });
+
+    expect(engine.getDataValidationResult(sheetId, { row: 0, col: 1 }, "maybe"))
+      .toMatchObject({ valid: false, behavior: "reject" });
+    expect(engine.getDataValidationResult(sheetId, { row: 3, col: 1 }, ""))
+      .toMatchObject({ valid: true });
+    expect(engine.setCellInput(sheetId, 0, 1, "FALSE")).toEqual({ ok: true });
+    expect(engine.getCellData(sheetId, 0, 1)?.input).toBe("FALSE");
+    expect(engine.setCellInput(sheetId, 3, 1, "TRUE")).toEqual({ ok: true });
+    expect(engine.clearCells(sheetId, [{ row: 3, col: 1 }])).toEqual({ ok: true });
+    expect(engine.getCellData(sheetId, 3, 1)).toMatchObject({ input: "", value: null });
+
+    const batchRejected = engine.writeCells([
+      { kind: "input", sheetId, row: 1, col: 1, input: "TRUE" },
+      { kind: "input", sheetId, row: 2, col: 1, input: "not-a-boolean" },
+    ]);
+    expect(batchRejected).toMatchObject({ ok: false, error: { code: "dataValidation" } });
+    expect(engine.getCellData(sheetId, 1, 1)?.input).toBe("TRUE");
+
+    expect(engine.insertRows(sheetId, 0, 1)).toBe(true);
+    expect(engine.getDataValidationRule(sheetId, { row: 1, col: 1 })?.ranges).toEqual([
+      { start: { row: 1, col: 1 }, end: { row: 4, col: 1 } },
+    ]);
+    const restored = parseNativeWorkbook(serializeNativeWorkbook(engine.createPersistedState())).state;
+    expect(restored.sheets[sheetId]?.dataValidationRules).toMatchObject([{
+      id: ruleId,
+      condition: { kind: "boolean" },
+      presentation: { kind: "checkbox" },
+      ranges: [{ start: { row: 1, col: 1 }, end: { row: 4, col: 1 } }],
+    }]);
+  });
+
+  it("keeps checkbox clear and warning behavior atomic", () => {
+    const engine = createEngine();
+    const sheetId = engine.getState().sheetOrder[0]!;
+    engine.addBooleanDataValidationRule(sheetId, {
+      ranges: [{ start: { row: 0, col: 0 }, end: { row: 1, col: 0 } }],
+      allowBlank: false,
+      invalidBehavior: "warn",
+      errorMessage: { message: "Use a checkbox value." },
+    });
+    engine.setCellInput(sheetId, 0, 0, "TRUE");
+    expect(engine.clearCells(sheetId, [{ row: 0, col: 0 }])).toMatchObject({
+      ok: true,
+      warnings: [{ code: "dataValidationWarning", message: "Use a checkbox value." }],
+    });
+    expect(engine.getCellData(sheetId, 0, 0)).toMatchObject({ input: "", value: null });
   });
 });

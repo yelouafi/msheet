@@ -7,6 +7,7 @@ import {
 import {
   drawCellBackground,
   drawCellDataBar,
+  drawCellCheckbox,
   drawCellGrid,
   drawCellText,
   type SheetCanvasCellPaintCaches,
@@ -112,6 +113,10 @@ export function paintSheetCanvasContext(
       scrollLeft,
       scrollTop,
     );
+  }
+
+  for (const cell of cells) {
+    drawCellCheckbox(ctx, cell, scrollLeft, scrollTop);
   }
 
   drawCanvasTableBorders(ctx, layout, tables, scrollLeft, scrollTop);

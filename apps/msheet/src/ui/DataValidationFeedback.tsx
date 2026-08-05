@@ -1,7 +1,10 @@
 import { memo, useEffect } from "react";
 import { useDataValidationFeedbackModel } from "./use-data-validation-feedback-model";
 import { useUiStrings } from "./ui-i18n";
-import { getDataValidationSourceErrorMessage } from "./data-validation-source-error";
+import {
+  getDataValidationMessage,
+  getDataValidationSourceErrorMessage,
+} from "./data-validation-source-error";
 
 export const DataValidationFeedback = memo(function DataValidationFeedback() {
   const { t } = useUiStrings();
@@ -32,7 +35,7 @@ export const DataValidationFeedback = memo(function DataValidationFeedback() {
       <span data-testid="data-validation-feedback-message">
         {feedback.sourceError
           ? getDataValidationSourceErrorMessage(feedback.sourceError, t)
-          : feedback.message}
+          : getDataValidationMessage(feedback.message, t)}
       </span>
       <button
         type="button"

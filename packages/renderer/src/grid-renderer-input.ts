@@ -37,6 +37,7 @@ import type { TableResizePreview } from "./table-resize-overlay";
 import type { GridTableTotalRowOverlayCommandModelFactory } from "./table-total-row-overlay-view-model";
 import type { GridSheetObjectOverlaySource } from "./sheet-object-overlay-view-model";
 import type { GridDataValidationDropdownOverlaySource } from "./data-validation-dropdown-overlay-view-model";
+import type { GridCheckboxOverlaySource } from "./checkbox-overlay-view-model";
 import type {
   FreezePaneMetrics,
   GridRenderTransaction,
@@ -99,6 +100,7 @@ export interface GridRendererInputSheetOverlays<
   TFilterMenu = unknown,
 > {
   cellEditor?: GridCellEditorOverlaySource | null;
+  checkboxes?: readonly GridCheckboxOverlaySource[];
   dataValidationDropdown?: GridDataValidationDropdownOverlaySource | null;
   filterHeader: GridRendererInputFilterHeaderOverlay<
     TFilterTarget,

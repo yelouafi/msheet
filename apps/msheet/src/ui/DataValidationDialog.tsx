@@ -29,7 +29,7 @@ function selectionKey(sheetId: string, ranges: readonly SelectionRange[]): strin
   return JSON.stringify({ sheetId, ranges });
 }
 
-type SourceKind = "literal" | "range" | "namedRange";
+type SourceKind = "literal" | "range" | "namedRange" | "checkbox";
 
 export function DataValidationDialog({ onClose }: DataValidationDialogProps) {
   const { t } = useUiStrings();
@@ -50,10 +50,15 @@ export function DataValidationDialog({ onClose }: DataValidationDialogProps) {
   const rangePickBaselineRef = useRef<string | null>(null);
   const rangePickDirtyRef = useRef(false);
   const rangeBeforePickRef = useRef<{ sheetId: string; text: string } | null>(null);
+  const initialSourceKind: SourceKind = viewModel.activeRule?.condition.kind === "boolean"
+    ? "checkbox"
+    : viewModel.activeRule?.condition.kind === "list"
+      ? viewModel.activeRule.condition.source.kind
+      : "literal";
   const initialSource = viewModel.activeRule?.condition.kind === "list"
     ? viewModel.activeRule.condition.source
     : { kind: "literal" as const, values: [] };
-  const [sourceKind, setSourceKind] = useState<SourceKind>(initialSource.kind);
+  const [sourceKind, setSourceKind] = useState<SourceKind>(initialSourceKind);
   const [values, setValues] = useState(() => initialSource.kind === "literal"
     ? initialSource.values.join("\n")
     : "");
@@ -176,6 +181,24 @@ export function DataValidationDialog({ onClose }: DataValidationDialogProps) {
   }, [commitRangePicking, rangePicking]);
 
   const submit = () => {
+    if (sourceKind === "checkbox") {
+      const result = actions.dispatchCommand({
+        kind: "applyCheckboxRule",
+        ranges: cloneRanges(targetSelectionRef.current.ranges),
+        invalidBehavior,
+        allowBlank,
+        ...(inputMessage.trim() ? { inputMessage: { message: inputMessage.trim() } } : {}),
+        ...(errorMessage.trim() ? { errorMessage: { message: errorMessage.trim() } } : {}),
+      });
+      if (!result.ok) {
+        setError(t("dataValidation.applyFailed"));
+        valuesRef.current?.focus();
+        return;
+      }
+      closeDialog();
+      return;
+    }
+
     let source:
       | { kind: "literal"; values: string[] }
       | { kind: "range"; sheetId: string; range: { start: { row: number; col: number }; end: { row: number; col: number } } }
@@ -347,8 +370,15 @@ export function DataValidationDialog({ onClose }: DataValidationDialogProps) {
               <option value="literal">{t("dataValidation.source.values")}</option>
               <option value="range">{t("dataValidation.source.range")}</option>
               <option value="namedRange">{t("dataValidation.source.namedRange")}</option>
+              <option value="checkbox">{t("dataValidation.source.checkbox")}</option>
             </select>
           </label>
+
+          {sourceKind === "checkbox" ? (
+            <p className="rounded-lg bg-green-50 px-3 py-2 text-[12px] leading-5 text-green-900">
+              {t("dataValidation.checkboxDescription")}
+            </p>
+          ) : null}
 
           {sourceKind === "literal" ? (
             <label htmlFor={valuesId} className="block">

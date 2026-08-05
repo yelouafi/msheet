@@ -14,6 +14,7 @@ import type {
   ConditionalFormatRule,
   ConditionalFormatPivotScope,
   DataValidationListSource,
+  DataValidationPresentation,
   DataValidationMessage,
   DataValidationRule,
   DataValidationInvalidBehavior,
@@ -376,6 +377,15 @@ export interface DataValidationListRuleInput {
   errorMessage?: DataValidationMessage;
 }
 
+export interface DataValidationBooleanRuleInput {
+  ranges: readonly SelectionRange[];
+  presentation?: DataValidationPresentation;
+  invalidBehavior?: DataValidationInvalidBehavior;
+  allowBlank?: boolean;
+  inputMessage?: DataValidationMessage;
+  errorMessage?: DataValidationMessage;
+}
+
 export type { NamedRangeInput } from "@msheet/core/named-ranges";
 export type { SpreadsheetTableInput } from "@msheet/core/tables";
 
@@ -431,6 +441,7 @@ export interface DataValidationError {
   coord: CellCoord;
   ruleId: string;
   behavior: DataValidationInvalidBehavior;
+  conditionKind?: "list" | "boolean";
   sourceError?: DataValidationSourceError;
 }
 
@@ -441,6 +452,7 @@ export interface DataValidationWarning {
   coord: CellCoord;
   ruleId: string;
   behavior: "warn";
+  conditionKind?: "list" | "boolean";
   sourceError?: DataValidationSourceError;
 }
 
@@ -1103,6 +1115,7 @@ export class SpreadsheetEngine {
   private getDataValidationRuleReadModel(
     rule: DataValidationRule,
   ): DataValidationRule {
+    if (rule.condition.kind !== "list") return rule;
     if (rule.condition.source.kind !== "literal") return rule;
     // Keep the pre-M3.2 literal condition shape enumerable for consumers that
     // compare legacy read models, while exposing source for new callers.
@@ -1128,7 +1141,9 @@ export class SpreadsheetEngine {
     return validateDataValidationInput(
       rule,
       input,
-      rule ? this.resolveDataValidationSource(rule.condition.source) : undefined,
+      rule?.condition.kind === "list"
+        ? this.resolveDataValidationSource(rule.condition.source)
+        : undefined,
     );
   }
 
@@ -1167,6 +1182,37 @@ export class SpreadsheetEngine {
       inputMessage: input.inputMessage,
       errorMessage: input.errorMessage,
     } satisfies DataValidationRuleInput, this.nextDataValidationId());
+    if (!rule) return null;
+
+    this.updateDocument((document) => {
+      const sheet = document.sheets[sheetId];
+      if (!sheet) return;
+      const existing = sheet.dataValidationRules ?? [];
+      sheet.dataValidationRules = [
+        ...existing.flatMap((candidate) => {
+          const remaining = subtractDataValidationRuleRanges(candidate, rule.ranges);
+          return remaining ? [remaining] : [];
+        }),
+        rule,
+      ];
+    }, { recalc: false, reapplyFilters: false });
+    return rule.id;
+  }
+
+  addBooleanDataValidationRule(
+    sheetId: string,
+    input: DataValidationBooleanRuleInput,
+  ): string | null {
+    if (!this.state.sheets[sheetId]) return null;
+    const rule = normalizeDataValidationRule({
+      ranges: input.ranges,
+      condition: { kind: "boolean" },
+      presentation: input.presentation ?? { kind: "checkbox" },
+      invalidBehavior: input.invalidBehavior,
+      allowBlank: input.allowBlank,
+      inputMessage: input.inputMessage,
+      errorMessage: input.errorMessage,
+    }, this.nextDataValidationId());
     if (!rule) return null;
 
     this.updateDocument((document) => {
@@ -3163,6 +3209,7 @@ export class SpreadsheetEngine {
       document.namedRanges[nextKey] = renamed;
       for (const sheet of Object.values(document.sheets)) {
         for (const rule of sheet.dataValidationRules ?? []) {
+          if (rule.condition.kind !== "list") continue;
           const source = rule.condition.source;
           if (
             source.kind === "namedRange"
@@ -5156,11 +5203,14 @@ export class SpreadsheetEngine {
       code: "dataValidation",
       message: result.sourceError?.message
         ?? result.message?.message
-        ?? `Choose one of: ${values}`,
+        ?? (rule?.condition.kind === "boolean"
+          ? "Enter TRUE or FALSE."
+          : `Choose one of: ${values}`),
       sheetId,
       coord: { row: coord.row, col: coord.col },
       ruleId: rule?.id ?? "",
       behavior: result.behavior ?? "reject",
+      ...(rule?.condition.kind ? { conditionKind: rule.condition.kind } : {}),
       ...(result.sourceError ? { sourceError: result.sourceError } : {}),
     };
   }
@@ -5178,11 +5228,14 @@ export class SpreadsheetEngine {
       code: "dataValidationWarning",
       message: result.sourceError?.message
         ?? result.message?.message
-        ?? `This value is not in the allowed list: ${values}`,
+        ?? (rule?.condition.kind === "boolean"
+          ? "This value is not TRUE or FALSE."
+          : `This value is not in the allowed list: ${values}`),
       sheetId,
       coord: { row: coord.row, col: coord.col },
       ruleId: rule?.id ?? "",
       behavior: "warn",
+      ...(rule?.condition.kind ? { conditionKind: rule.condition.kind } : {}),
       ...(result.sourceError ? { sourceError: result.sourceError } : {}),
     };
   }

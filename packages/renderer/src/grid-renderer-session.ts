@@ -67,6 +67,8 @@ import {
   createGridRendererCellSource,
 } from "./grid-renderer-cell-source";
 import type { GridDataValidationDropdownOverlaySource } from "./data-validation-dropdown-overlay-view-model";
+import type { GridCheckboxOverlaySource } from "./checkbox-overlay-view-model";
+import { getCellLayoutRect } from "@msheet/grid-layout";
 import type { SelectionOverlaySpillAnchor } from "./selection-overlay";
 import type {
   CanvasCellSourceReader,
@@ -576,7 +578,7 @@ export function createGridRendererInputFromSession<
       TFilterTarget,
       TSort,
       TFilterMenu
-    >(session, input.gridWindow),
+    >(session, input.gridWindow, input.layout),
     tables: createGridRendererTablesFromSession(session),
   });
 }
@@ -716,6 +718,7 @@ export function createGridRendererSheetOverlaysFromSession<
     TSort,
     TFilterMenu
   >["gridWindow"],
+  layout?: GridLayoutMetrics,
 ): GridRendererInputSheetOverlays<TFilterTarget, TSort, TFilterMenu> {
   const { renderTransaction, visibleWindow } = gridWindow;
   const activeFilterHeaderMenuSource = session.filters.getActiveHeaderMenuSource();
@@ -726,8 +729,10 @@ export function createGridRendererSheetOverlaysFromSession<
     visibleWindow.colEnd,
   );
 
+  const checkboxes = createGridRendererCheckboxesFromSession(session, gridWindow, layout);
   return {
     cellEditor: createGridRendererCellEditorOverlayFromSession(session),
+    ...(checkboxes.length > 0 ? { checkboxes } : {}),
     dataValidationDropdown: createGridRendererDataValidationDropdownFromSession(session),
     filterHeader: {
       activeMenuSource:
@@ -772,6 +777,41 @@ export function createGridRendererSheetOverlaysFromSession<
       }),
     },
   };
+}
+
+function createGridRendererCheckboxesFromSession(
+  session: GridRendererSession,
+  gridWindow: CreateGridRendererInput<
+    CanvasCellSourceReadModel,
+    unknown
+  >["gridWindow"],
+  layout?: GridLayoutMetrics,
+): GridCheckboxOverlaySource[] {
+  if (!layout) return [];
+  const sources: GridCheckboxOverlaySource[] = [];
+  const seen = new Set<string>();
+  for (const pane of gridWindow.renderTransaction.cellPanes) {
+    const models = session.grid.getCellReadModels({
+      topLeft: { row: pane.window.rowStart, col: pane.window.colStart },
+      bottomRight: { row: pane.window.rowEnd, col: pane.window.colEnd },
+    });
+    for (const model of models) {
+      const checkbox = model.checkbox;
+      if (!checkbox || checkbox.state === "invalid" || model.isEditing) continue;
+      const key = `${checkbox.sheetId}:${checkbox.coord.row}:${checkbox.coord.col}:${pane.frozenColumns ? "x" : ""}${pane.frozenRows ? "y" : ""}`;
+      if (seen.has(key)) continue;
+      const cellRect = getCellLayoutRect(layout, checkbox.coord);
+      if (!cellRect) continue;
+      seen.add(key);
+      sources.push({
+        cellRect,
+        readModel: checkbox,
+        stickyX: pane.frozenColumns,
+        stickyY: pane.frozenRows,
+      });
+    }
+  }
+  return sources;
 }
 
 export function createGridRendererDataValidationDropdownFromSession(

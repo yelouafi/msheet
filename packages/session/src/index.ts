@@ -13,9 +13,12 @@ export type {
   SpreadsheetDataValidationDropdownReadModel,
   SpreadsheetDataValidationFeedbackReadModel,
   SpreadsheetDataValidationOptionReadModel,
+  SpreadsheetCheckboxReadModel,
+  SpreadsheetCheckboxState,
   SpreadsheetDataValidationSelectionReadModel,
   SpreadsheetDataValidationSessionApi,
 } from "./data-validation-session";
+export { createSpreadsheetCheckboxReadModel } from "./data-validation-session";
 export type {
   DataValidationListSource,
 } from "@msheet/core/types";

@@ -865,17 +865,24 @@ export type DataValidationListSource =
     }
   | { kind: "namedRange"; name: string };
 
-export type DataValidationCondition = {
-  kind: "list";
-  source: DataValidationListSource;
-  /** @deprecated Use source.values for literal list rules. */
-  values?: string[];
+export type DataValidationCondition =
+  | {
+      kind: "list";
+      source: DataValidationListSource;
+      /** @deprecated Use source.values for literal list rules. */
+      values?: string[];
+    }
+  | { kind: "boolean" };
+
+export type DataValidationPresentation = {
+  kind: "checkbox";
 };
 
 export interface DataValidationRule {
   id: string;
   ranges: SelectionRange[];
   condition: DataValidationCondition;
+  presentation?: DataValidationPresentation;
   invalidBehavior: DataValidationInvalidBehavior;
   allowBlank: boolean;
   inputMessage?: DataValidationMessage;

@@ -33,7 +33,7 @@ export function createGridRendererCellSource<
   scale: number = 1,
 ): GridRendererCellSource<TReadModel, TReadContext> {
   const resolveModelDisplay = (model: TReadModel) =>
-    model.isEditing
+    model.isEditing || (model.checkbox && model.checkbox.state !== "invalid")
       ? EMPTY_GRID_RENDERER_CELL_DISPLAY
       : cells.resolveCellDisplay(model.cell);
 
@@ -57,7 +57,8 @@ export function createGridRendererCellSource<
         resolveCellDataBar: (readModel) => readModel.cell?.format?.dataBar,
         resolveCellDisplayText: (readModel) => resolveModelDisplay(readModel).text,
         resolveCellIsBlank: (readModel) =>
-          isGridRendererCellBlankForDisplay(readModel.cell),
+          Boolean(readModel.checkbox && readModel.checkbox.state !== "invalid")
+          || isGridRendererCellBlankForDisplay(readModel.cell),
         resolveCellIsMerged: (readModel) => isGridRendererCellMerged(readModel),
         resolveCellReadModel,
         textAlign: cells.resolveCellTextAlign(model.cell),

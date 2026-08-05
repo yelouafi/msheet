@@ -417,6 +417,63 @@ describe("grid sheet overlay view model", () => {
       width: 100,
     });
   });
+
+  it("places checkbox hit targets in the scrolled sheet overlay host", () => {
+    const layout = buildGridLayoutMetrics({
+      cols: 10,
+      defaultColumnWidth: 100,
+      defaultRowHeight: 30,
+      rows: 20,
+    });
+    const renderTransaction = buildGridRenderTransaction({
+      chrome,
+      layout,
+      viewport: {
+        height: 350,
+        scrollLeft: 100,
+        scrollTop: 150,
+        width: 420,
+      },
+    });
+
+    const model = createGridSheetOverlayViewModel({
+      checkboxes: [{
+        readModel: {
+          coord: { row: 7, col: 3 },
+          input: "",
+          ruleId: "dv-1",
+          sheetId: "sheet-1",
+          state: "blank",
+          toggleCommand: {
+            kind: "toggleCheckbox",
+            sheetId: "sheet-1",
+            coord: { row: 7, col: 3 },
+          },
+          value: null,
+        },
+        stickyX: false,
+        stickyY: false,
+      }],
+      filterHeader: {
+        headers: [],
+      },
+      layout,
+      renderTransaction,
+      tableTotalRow: {},
+      tableModel: {
+        activeCell: { row: 7, col: 3 },
+        activeSheetId: "sheet-1",
+        editingCell: null,
+        tables: [],
+      },
+    });
+
+    expect(model.checkboxes[0]).toMatchObject({
+      id: "checkbox:sheet-1:7:3:",
+      buttonRect: { height: 18, left: 241, top: 66, width: 18 },
+      readModel: { state: "blank" },
+    });
+  });
 });
 
 function createTable(): SpreadsheetTable {

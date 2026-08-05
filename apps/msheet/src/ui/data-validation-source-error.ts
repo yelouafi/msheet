@@ -6,6 +6,12 @@ import type { UiMessageKey } from "./ui-i18n";
 
 type Translate = (key: UiMessageKey) => string;
 
+export function getDataValidationMessage(message: string, t: Translate): string {
+  if (message === "Enter TRUE or FALSE.") return t("dataValidation.booleanError");
+  if (message === "This value is not TRUE or FALSE.") return t("dataValidation.booleanWarning");
+  return message;
+}
+
 export function getDataValidationSourceErrorMessage(
   error: DataValidationSourceError,
   t: Translate,

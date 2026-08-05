@@ -57,6 +57,7 @@ import {
   getFormulaAssistState,
 } from "../../test-utils/spreadsheet-test-commands";
 import { DEFAULT_COL_WIDTH, DEFAULT_ROW_HEIGHT, MIN_ROW_HEIGHT } from "@msheet/core/spreadsheet-defaults";
+import type { DataValidationRule } from "@msheet/core";
 import type { PersistenceAdapter, PersistedState } from "@msheet/workbook";
 import { getEffectiveCellFormat } from "@msheet/conditional-formatting";
 import { DISPLAY_FORMAT_PERCENT_VALUE, type BorderPreset, type CellFormat } from "@msheet/session";
@@ -83,6 +84,11 @@ const ROW_HEADER_WIDTH = 50;
 
 function defineNamedRange(name: string): boolean {
   return commitNameBoxValue(name).ok;
+}
+
+function getListCondition(rule: DataValidationRule | null) {
+  if (!rule || rule.condition.kind !== "list") throw new Error("Expected a list validation rule");
+  return rule.condition;
 }
 
 function formatSelectedCells(format: Partial<CellFormat>): void {
@@ -395,7 +401,10 @@ function mockGridLayout() {
         translateY = next.translateY;
       }),
       beginPath: vi.fn(),
+      moveTo: vi.fn(),
+      lineTo: vi.fn(),
       rect: vi.fn(),
+      stroke: vi.fn(),
       clip: vi.fn(),
       setTransform: vi.fn(() => {
         translateX = 0;
@@ -1393,6 +1402,66 @@ describe("Spreadsheet DOM interactions", () => {
     expect(within(container).queryByRole("dialog", { name: "Data validation" })).toBeNull();
   });
 
+  it("configures a checkbox validation rule and toggles it with click, Space, and undo", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+
+    act(() => {
+      setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
+    });
+
+    await user.click(within(container).getByRole("menuitem", { name: "Data" }));
+    await user.click(within(container).getByRole("menuitem", { name: "Data validation" }));
+    const dialog = within(container).getByRole("dialog", { name: "Data validation" });
+    await user.selectOptions(within(dialog).getByTestId("data-validation-source-kind"), "checkbox");
+    await user.click(within(dialog).getByRole("button", { name: "Apply" }));
+
+    const { engine, session } = getSpreadsheetRuntime();
+    const sheetId = session.getState().activeSheetId;
+    expect(engine.getDataValidationRule(sheetId, { row: 0, col: 0 })).toMatchObject({
+      condition: { kind: "boolean" },
+      presentation: { kind: "checkbox" },
+    });
+
+    let checkbox = within(container).getByRole("checkbox", { name: "Checkbox: Unchecked (blank value)" });
+    expect(checkbox.getAttribute("aria-checked")).toBe("false");
+    fireEvent.click(checkbox);
+    await waitFor(() => {
+      expect(getCellData(sheetId, 0, 0)?.input).toBe("TRUE");
+      expect(within(container).getByRole("checkbox", { name: "Checkbox: Checked" })
+        .getAttribute("aria-checked")).toBe("true");
+    });
+
+    act(() => undo());
+    await waitFor(() => expect(getCellData(sheetId, 0, 0)?.input ?? "").toBe(""));
+    act(() => redo());
+    await waitFor(() => expect(getCellData(sheetId, 0, 0)?.input).toBe("TRUE"));
+
+    checkbox = within(container).getByRole("checkbox", { name: "Checkbox: Checked" });
+    fireEvent.click(checkbox);
+    checkbox.focus();
+    await user.keyboard(" ");
+    await waitFor(() => expect(getCellData(sheetId, 0, 0)?.input).toBe("TRUE"));
+    act(() => undo());
+    await waitFor(() => expect(getCellData(sheetId, 0, 0)?.input).toBe("FALSE"));
+
+    act(() => setDisplayLanguage("fr"));
+    await waitFor(() => {
+      expect(within(container).getByRole("checkbox", { name: "Case à cocher: Décochée" }))
+        .toBeTruthy();
+    });
+
+    act(() => {
+      session.editor.startEditing("maybe");
+      expect(session.editor.commitEdit()).toBe(false);
+    });
+    await waitFor(() => {
+      expect(within(container).getByTestId("cell-editor-validation-error").textContent)
+        .toContain("Saisissez TRUE ou FALSE.");
+    });
+    act(() => setDisplayLanguage("en"));
+  });
+
   it("configures range and named-range validation sources from the dialog", async () => {
     const user = userEvent.setup();
     const { container } = render(<Spreadsheet />);
@@ -1424,7 +1493,7 @@ describe("Spreadsheet DOM interactions", () => {
     await user.click(within(dialog).getByRole("button", { name: "Apply" }));
 
     const { engine, session } = getSpreadsheetRuntime();
-    expect(engine.getDataValidationRule(session.getState().activeSheetId, { row: 0, col: 0 })?.condition.source)
+    expect(getListCondition(engine.getDataValidationRule(session.getState().activeSheetId, { row: 0, col: 0 })).source)
       .toMatchObject({ kind: "range", range: { start: { row: 0, col: 4 }, end: { row: 1, col: 4 } } });
 
     act(() => {
@@ -1440,7 +1509,7 @@ describe("Spreadsheet DOM interactions", () => {
     await user.selectOptions(within(dialog).getByTestId("data-validation-source-kind"), "namedRange");
     await user.selectOptions(within(dialog).getByTestId("data-validation-source-named-range"), "Statuses");
     await user.click(within(dialog).getByRole("button", { name: "Apply" }));
-    expect(engine.getDataValidationRule(session.getState().activeSheetId, { row: 0, col: 0 })?.condition.source)
+    expect(getListCondition(engine.getDataValidationRule(session.getState().activeSheetId, { row: 0, col: 0 })).source)
       .toEqual({ kind: "namedRange", name: "Statuses" });
   });
 

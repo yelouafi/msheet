@@ -8,6 +8,7 @@ import type {
 } from "@msheet/core/types";
 import type {
   DataValidationError,
+  DataValidationBooleanRuleInput,
   DataValidationListRuleInput,
   DataValidationSourceError,
   DataValidationWarning,
@@ -33,6 +34,19 @@ export type SpreadsheetDataValidationCommand =
       kind: "clearSelectedRules";
     }
   | {
+      kind: "applyCheckboxRule";
+      ranges?: SelectionRange[];
+      invalidBehavior?: DataValidationInvalidBehavior;
+      allowBlank?: boolean;
+      inputMessage?: DataValidationMessage;
+      errorMessage?: DataValidationMessage;
+    }
+  | {
+      kind: "toggleCheckbox";
+      sheetId: string;
+      coord: CellCoord;
+    }
+  | {
       kind: "selectListValue";
       sheetId: string;
       coord: CellCoord;
@@ -43,7 +57,7 @@ export type SpreadsheetDataValidationCommandResult =
   | { ok: true; changed: boolean; ruleId?: string }
   | {
       ok: false;
-      code: "invalidRule" | "writeFailed";
+      code: "invalidRule" | "writeFailed" | "notCheckbox";
       error?: DataValidationError;
     };
 
@@ -85,6 +99,55 @@ export interface SpreadsheetDataValidationFeedbackReadModel {
   sourceError?: DataValidationSourceError;
 }
 
+export type SpreadsheetCheckboxState = "checked" | "unchecked" | "blank" | "invalid";
+
+export interface SpreadsheetCheckboxReadModel {
+  coord: CellCoord;
+  input: string;
+  ruleId: string;
+  sheetId: string;
+  state: SpreadsheetCheckboxState;
+  value: boolean | null;
+  toggleCommand: Extract<SpreadsheetDataValidationCommand, { kind: "toggleCheckbox" }>;
+}
+
+export function createSpreadsheetCheckboxReadModel(
+  engine: SpreadsheetEngine,
+  sheetId: string,
+  coord: CellCoord,
+): SpreadsheetCheckboxReadModel | null {
+  const rule = engine.getDataValidationRule(sheetId, coord);
+  if (
+    !rule
+    || rule.condition.kind !== "boolean"
+    || (rule.presentation && rule.presentation.kind !== "checkbox")
+  ) return null;
+
+  const cell = engine.getCellData(sheetId, coord.row, coord.col);
+  const isBlank = !cell || (cell.input === "" && cell.value === null);
+  const value = typeof cell?.value === "boolean" ? cell.value : null;
+  const state: SpreadsheetCheckboxState = isBlank
+    ? "blank"
+    : value === true
+      ? "checked"
+      : value === false
+        ? "unchecked"
+        : "invalid";
+  return {
+    coord: { ...coord },
+    input: cell?.input ?? "",
+    ruleId: rule.id,
+    sheetId,
+    state,
+    value,
+    toggleCommand: {
+      kind: "toggleCheckbox",
+      sheetId,
+      coord: { ...coord },
+    },
+  };
+}
+
 export interface DataValidationSessionState {
   activeSheetId: string;
   dataValidationFeedback: SpreadsheetDataValidationFeedbackReadModel | null;
@@ -112,9 +175,13 @@ export interface SpreadsheetDataValidationSessionApi {
     sheetId?: string,
     coord?: CellCoord,
   ): SpreadsheetDataValidationDropdownReadModel | null;
+  getCheckboxReadModel(sheetId?: string, coord?: CellCoord): SpreadsheetCheckboxReadModel | null;
   getFeedbackReadModel(): SpreadsheetDataValidationFeedbackReadModel | null;
   parseRangeText(sheetId: string, text: string): SelectionRange | null;
   applyListRule(input: Omit<DataValidationListRuleInput, "ranges"> & {
+    ranges?: SelectionRange[];
+  }): SpreadsheetDataValidationCommandResult;
+  applyCheckboxRule(input: Omit<DataValidationBooleanRuleInput, "ranges"> & {
     ranges?: SelectionRange[];
   }): SpreadsheetDataValidationCommandResult;
   clearSelectedRules(): SpreadsheetDataValidationCommandResult;
@@ -123,6 +190,7 @@ export interface SpreadsheetDataValidationSessionApi {
     coord: CellCoord,
     value: string,
   ): SpreadsheetDataValidationCommandResult;
+  toggleCheckbox(sheetId: string, coord: CellCoord): SpreadsheetDataValidationCommandResult;
   dispatchCommand(command: SpreadsheetDataValidationCommand): SpreadsheetDataValidationCommandResult;
 }
 
@@ -149,7 +217,7 @@ export class DataValidationSessionFacet implements SpreadsheetDataValidationSess
       state.activeSheetId,
       state.selection.activeCell,
     );
-    const sourceError = activeRule
+    const sourceError = activeRule?.condition.kind === "list"
       ? this.context.engine.resolveDataValidationSource(activeRule.condition.source).error
       : undefined;
     const document = this.context.engine.getState();
@@ -215,6 +283,13 @@ export class DataValidationSessionFacet implements SpreadsheetDataValidationSess
     };
   }
 
+  getCheckboxReadModel(
+    sheetId = this.context.getState().activeSheetId,
+    coord = this.context.getState().selection.activeCell,
+  ): SpreadsheetCheckboxReadModel | null {
+    return createSpreadsheetCheckboxReadModel(this.context.engine, sheetId, coord);
+  }
+
   getFeedbackReadModel(): SpreadsheetDataValidationFeedbackReadModel | null {
     const feedback = this.context.getState().dataValidationFeedback;
     return feedback
@@ -232,6 +307,23 @@ export class DataValidationSessionFacet implements SpreadsheetDataValidationSess
     const ranges = input.ranges ?? state.selection.ranges;
     const result = this.context.withDocumentHistoryResult(
       () => this.context.engine.addListDataValidationRule(state.activeSheetId, {
+        ...input,
+        ranges,
+      }),
+      (ruleId) => ruleId !== null,
+    );
+    return result
+      ? { ok: true, changed: true, ruleId: result }
+      : { ok: false, code: "invalidRule" };
+  }
+
+  applyCheckboxRule(
+    input: Omit<DataValidationBooleanRuleInput, "ranges"> & { ranges?: SelectionRange[] },
+  ): SpreadsheetDataValidationCommandResult {
+    const state = this.context.getState();
+    const ranges = input.ranges ?? state.selection.ranges;
+    const result = this.context.withDocumentHistoryResult(
+      () => this.context.engine.addBooleanDataValidationRule(state.activeSheetId, {
         ...input,
         ranges,
       }),
@@ -274,14 +366,47 @@ export class DataValidationSessionFacet implements SpreadsheetDataValidationSess
     return { ok: true, changed: true };
   }
 
+  toggleCheckbox(
+    sheetId: string,
+    coord: CellCoord,
+  ): SpreadsheetDataValidationCommandResult {
+    const readModel = this.getCheckboxReadModel(sheetId, coord);
+    if (!readModel || readModel.state === "invalid") {
+      return { ok: false, code: "notCheckbox" };
+    }
+    const nextValue = readModel.state !== "checked";
+    const result = this.context.withDocumentHistoryResult(
+      () => this.context.engine.setCellInput(
+        sheetId,
+        coord.row,
+        coord.col,
+        nextValue ? "TRUE" : "FALSE",
+      ),
+      (next) => next.ok,
+    );
+    if (!result.ok) {
+      return {
+        ok: false,
+        code: "writeFailed",
+        ...(result.error.code === "dataValidation" ? { error: result.error } : {}),
+      };
+    }
+    this.context.setDataValidationFeedback(null);
+    return { ok: true, changed: true };
+  }
+
   dispatchCommand(command: SpreadsheetDataValidationCommand): SpreadsheetDataValidationCommandResult {
     switch (command.kind) {
       case "applyListRule":
         return this.applyListRule(command);
+      case "applyCheckboxRule":
+        return this.applyCheckboxRule(command);
       case "clearSelectedRules":
         return this.clearSelectedRules();
       case "selectListValue":
         return this.selectListValue(command.sheetId, command.coord, command.value);
+      case "toggleCheckbox":
+        return this.toggleCheckbox(command.sheetId, command.coord);
     }
   }
 }
