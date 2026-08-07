@@ -220,14 +220,24 @@ export class PivotTableOrchestrator {
     return this.host.resolveSource(source);
   }
 
-  addSource(source: PivotSource): PivotSource | null {
+  addSource(
+    source: PivotSource,
+    resolvedSource?: ResolvedPivotSource,
+  ): PivotSource | null {
     if (this.document.pivotSources[source.id]) return null;
 
     const nextSource = clonePivotSource(source);
-    this.resolveSource(nextSource);
+    const preparedCache = resolvedSource
+      ? createPivotSourceCacheState(resolvedSource)
+      : null;
+    const sourceCache = preparedCache
+      && isPivotSourceCacheCurrent(preparedCache, nextSource)
+      ? preparedCache
+      : createPivotSourceCacheState(this.resolveSource(nextSource));
     this.host.updateDocument((document) => {
       document.pivotSources[nextSource.id] = clonePivotSource(nextSource);
     }, { recalc: false, reapplyFilters: false });
+    this.sourceCaches.set(nextSource.id, sourceCache);
 
     return clonePivotSource(nextSource);
   }
@@ -239,6 +249,16 @@ export class PivotTableOrchestrator {
 
   getSources(): Record<PivotSourceId, PivotSource> {
     return clonePivotSources(this.document.pivotSources);
+  }
+
+  getCachedResolvedSource(
+    sourceId: PivotSourceId,
+  ): ResolvedPivotSource | undefined {
+    const source = this.document.pivotSources[sourceId];
+    const cache = this.sourceCaches.get(sourceId);
+    return source && cache && isPivotSourceCacheCurrent(cache, source)
+      ? cache.resolvedSource
+      : undefined;
   }
 
   setSourceRefreshPolicy(

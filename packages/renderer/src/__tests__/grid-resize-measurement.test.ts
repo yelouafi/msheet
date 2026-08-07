@@ -110,6 +110,81 @@ describe("auto-expanded row height measurement", () => {
     expect(getCellReadModel).not.toHaveBeenCalled();
     expect(setRowHeight).not.toHaveBeenCalled();
   });
+
+  it("ignores ordinary single-line cells before resolving read models", () => {
+    const setRowHeight = vi.fn();
+    const getCellReadModel = vi.fn();
+    const cells = Object.fromEntries(
+      Array.from({ length: 10_000 }, (_, row) => [
+        `${row},3`,
+        {
+          input: `A long but single-line value in row ${row}`,
+          value: `A long but single-line value in row ${row}`,
+        },
+      ]),
+    );
+    const session = createSession({
+      cells,
+      getCellReadModel,
+      setRowHeight,
+    });
+
+    expect(recomputeAutoExpandedRowHeightsFromSession({
+      autoExpandedRowBaseHeights: new Map(),
+      cols: 26,
+      layout,
+      measurementHost: {
+        measureCellText: () => ({ height: 44, width: 100 }),
+      },
+      rows: 10_000,
+      session,
+    })).toBe(false);
+
+    expect(getCellReadModel).not.toHaveBeenCalled();
+    expect(setRowHeight).not.toHaveBeenCalled();
+  });
+
+  it("measures single-line cells whose font exceeds the default row height", () => {
+    const setRowHeight = vi.fn();
+    const getCellReadModel = vi.fn((row: number, col: number) => ({
+      anchor: { row, col },
+      bounds: {
+        topLeft: { row, col },
+        bottomRight: { row, col },
+      },
+      cell: {
+        input: "large text",
+        value: "large text",
+        format: { fontSize: 24 },
+      },
+      isCovered: false,
+    }));
+    const session = createSession({
+      cells: {
+        "0,0": {
+          input: "large text",
+          value: "large text",
+          format: { fontSize: 24 },
+        },
+      },
+      getCellReadModel,
+      setRowHeight,
+    });
+
+    expect(recomputeAutoExpandedRowHeightsFromSession({
+      autoExpandedRowBaseHeights: new Map(),
+      cols: 26,
+      layout,
+      measurementHost: {
+        measureCellText: () => ({ height: 41, width: 100 }),
+      },
+      rows: 1_000,
+      session,
+    })).toBe(true);
+
+    expect(getCellReadModel).toHaveBeenCalledTimes(1);
+    expect(setRowHeight).toHaveBeenCalledWith(0, 41);
+  });
 });
 
 function createSession({

@@ -1907,7 +1907,9 @@ export class PivotTableSessionFacet implements SpreadsheetPivotTableSessionApi {
 
     let resolved: ResolvedPivotSource;
     try {
-      resolved = this.context.engine.resolvePivotSource(source);
+      resolved =
+        this.context.engine.getCachedResolvedPivotSource(source.id)
+        ?? this.context.engine.resolvePivotSource(source);
     } catch (error) {
       if (error instanceof PivotSourceResolutionError) return null;
       throw error;
@@ -2261,9 +2263,14 @@ export class PivotTableSessionFacet implements SpreadsheetPivotTableSessionApi {
       };
     }
 
-    let resolved: ResolvedPivotSource;
+    const resultState = this.context.engine.getPivotTableResultState(
+      pivotTable.id,
+    );
+    let resolved: Pick<ResolvedPivotSource, "fields" | "records">;
     try {
-      resolved = this.context.engine.resolvePivotSource(source);
+      resolved =
+        this.context.engine.getCachedResolvedPivotSource(source.id)
+        ?? this.context.engine.resolvePivotSource(source);
     } catch (error) {
       if (error instanceof PivotSourceResolutionError) {
         return {
@@ -2279,7 +2286,7 @@ export class PivotTableSessionFacet implements SpreadsheetPivotTableSessionApi {
       resolved,
       command,
       this.context.engine.getNumericBackend(),
-      this.context.engine.getPivotTableResultState(pivotTable.id),
+      resultState,
     );
     if (!transformed.ok) {
       return { status: "complete", result: transformed };
@@ -2389,7 +2396,7 @@ interface CreateFieldAreaItemReadModelInput {
 
 function applyPivotTableFieldCommand(
   pivotTable: SpreadsheetPivotTable,
-  resolved: ResolvedPivotSource,
+  resolved: Pick<ResolvedPivotSource, "fields" | "records">,
   command: SpreadsheetPivotTableFieldCommand,
   numericBackend: NumericBackend,
   resultState?: PivotTableResultState,
@@ -2638,11 +2645,7 @@ function applyPivotTableFieldCommand(
       if (filter.kind !== "items") {
         return { ok: false, code: "missingItem" };
       }
-      const members = createPivotFilterMembers(
-        resolved,
-        filter.fieldId,
-        numericBackend,
-      );
+      const members = createCommandMembers(filter.fieldId);
       const memberByKey = new Map(
         members.map((member) => [member.key, member]),
       );

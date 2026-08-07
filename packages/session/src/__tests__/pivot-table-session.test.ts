@@ -393,6 +393,17 @@ describe("PivotTableSessionFacet", () => {
     }]);
   });
 
+  it("builds the field list from the workbook's resolved source cache", () => {
+    const created = createAutomaticPivot(session);
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+    const resolveSource = vi.spyOn(engine, "resolvePivotSource");
+
+    expect(session.pivotTables.getFieldListReadModel()).not.toBeNull();
+
+    expect(resolveSource).not.toHaveBeenCalled();
+  });
+
   it("shows contributing PivotTable records on a new undoable worksheet", () => {
     const created = session.pivotTables.dispatchCreateCommand({
       kind: "createPivotTableFromSelection",
@@ -2169,6 +2180,34 @@ describe("PivotTableSessionFacet", () => {
     });
     expect(engine.getPivotTable(created.pivotTable.id)?.resultRevision)
       .toBe(beforeRevision + 1);
+  });
+
+  it("prepares field commands from the resolved source cache", async () => {
+    const deferred = createDeferredPivotExecutor();
+    ({ engine, session } = createHarness(20, 10, deferred.executor));
+    sourceSheetId = session.getState().activeSheetId;
+    setSalesSource(engine, sourceSheetId);
+    session.selection.setRange({ row: 0, col: 0 }, { row: 2, col: 2 });
+    const created = createAutomaticPivot(session);
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+
+    const removeSales = session.pivotTables.getFieldListReadModel()!
+      .areas.values[1]?.removeCommand;
+    if (!removeSales) throw new Error("Expected removable Sales measure.");
+    const resolveSource = vi.spyOn(engine, "resolvePivotSource");
+
+    const commandResult =
+      session.pivotTables.dispatchFieldCommandAsync(removeSales);
+
+    expect(resolveSource).not.toHaveBeenCalled();
+    expect(deferred.executions).toHaveLength(1);
+    const execution = deferred.executions[0]!;
+    execution.resolve(computePivotOutput(execution.input));
+    await expect(commandResult).resolves.toMatchObject({
+      ok: true,
+      changed: true,
+    });
   });
 
   it("prioritizes a field command over an in-flight automatic refresh", async () => {

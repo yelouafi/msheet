@@ -207,7 +207,7 @@ function createAxisItemFilterReadModel(
 }
 
 export function createPivotFilterMembers(
-  resolved: ResolvedPivotSource,
+  resolved: Pick<ResolvedPivotSource, "fields" | "records">,
   fieldId: string,
   numericBackend: NumericBackend,
   formatOptions?: PivotFilterMemberFormatOptions,

@@ -343,6 +343,81 @@ describe("grid runtime", () => {
     unsubscribe();
   });
 
+  it("recomputes automatic row heights only when the document changes", async () => {
+    const scheduledFrames: (() => void)[] = [];
+    const measureCellText = vi.fn(() => ({ height: 44, width: 100 }));
+    const runtime = createGridRuntime<
+      TestRootElement,
+      TestCanvasSurface,
+      { kind: "overlay" }
+    >({
+      getResizeMeasurementHost: () => ({ measureCellText }),
+      getViewportFallbackSize: () => ({ height: 160, width: 260 }),
+      scheduleRepaint: (callback) => {
+        let cancelled = false;
+        scheduledFrames.push(() => {
+          if (!cancelled) callback();
+        });
+        return () => {
+          cancelled = true;
+        };
+      },
+    });
+    const invalidationRef: { current: (() => void) | null } = {
+      current: null,
+    };
+    const invalidation: GridRendererInvalidationSource = {
+      subscribeRendererInvalidation: (listener) => {
+        invalidationRef.current = listener;
+        return () => {
+          invalidationRef.current = null;
+        };
+      },
+    };
+    const sheet = createTestSheet("sheet-1", "Sheet1");
+    sheet.cells["0,0"] = {
+      input: "wrapped value",
+      value: "wrapped value",
+      format: { wrapStyle: "wrap" },
+    };
+    const session = createTestRendererSession({
+      cells: {
+        "0:0": sheet.cells["0,0"],
+      },
+      sheets: { "sheet-1": sheet },
+    });
+    let documentRevision = 1;
+    session.grid.getDocumentRevision = () => documentRevision;
+    const flushScheduledFrames = () => {
+      while (scheduledFrames.length > 0) {
+        scheduledFrames.shift()?.();
+      }
+    };
+
+    runtime.mount({
+      canvasElement: createTestCanvasSurface(),
+      rootElement: createTestRootElement({ height: 160, width: 260 }),
+    });
+    bindTestRendererSession(runtime, session, { invalidation });
+    runtime.updateSessionFrame();
+    flushScheduledFrames();
+
+    expect(measureCellText).toHaveBeenCalledTimes(1);
+
+    invalidationRef.current?.();
+    await flushRuntimeMicrotasks();
+    flushScheduledFrames();
+
+    expect(measureCellText).toHaveBeenCalledTimes(1);
+
+    documentRevision += 1;
+    invalidationRef.current?.();
+    await flushRuntimeMicrotasks();
+    flushScheduledFrames();
+
+    expect(measureCellText).toHaveBeenCalledTimes(2);
+  });
+
   it("coalesces arrow-key session refreshes to the interaction frame", () => {
     const scheduledRefreshes = new Set<() => void>();
     const runtime = createGridRuntime<

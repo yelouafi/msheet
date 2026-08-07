@@ -18,7 +18,7 @@ import {
   type PivotResult,
 } from "./types";
 
-const PIVOT_COMPUTATION_TRANSPORT_SCHEMA_VERSION = 2 as const;
+const PIVOT_COMPUTATION_TRANSPORT_SCHEMA_VERSION = 3 as const;
 const SPREADSHEET_ERROR_MARKER = "__msheetPivotSpreadsheetError";
 
 interface EncodedSpreadsheetError {
@@ -30,6 +30,7 @@ interface EncodedSpreadsheetError {
 export interface PivotComputationTransportRequest {
   schemaVersion: typeof PIVOT_COMPUTATION_TRANSPORT_SCHEMA_VERSION;
   numericBackendId: "number";
+  spreadsheetErrorsEncoded: boolean;
   payload: unknown;
 }
 
@@ -43,6 +44,7 @@ export type PivotComputationTransportResponse =
   | {
       ok: true;
       metrics: PivotComputationJobMetrics;
+      spreadsheetErrorsEncoded: boolean;
       outputPayload: unknown;
     }
   | {
@@ -101,6 +103,22 @@ function decodeTransportValue(value: unknown): unknown {
   return value;
 }
 
+function containsSpreadsheetError(value: unknown): boolean {
+  const pending = [value];
+  while (pending.length > 0) {
+    const current = pending.pop();
+    if (isError(current)) return true;
+    if (Array.isArray(current)) {
+      for (const item of current) pending.push(item);
+      continue;
+    }
+    if (current && typeof current === "object") {
+      for (const item of Object.values(current)) pending.push(item);
+    }
+  }
+  return false;
+}
+
 export function createPivotComputationTransportRequest(
   input: ComputePivotResultInput,
 ): PivotComputationTransportRequest {
@@ -110,10 +128,12 @@ export function createPivotComputationTransportRequest(
     );
   }
   const { numericBackend: _numericBackend, ...payload } = input;
+  const spreadsheetErrorsEncoded = containsSpreadsheetError(payload);
   return {
     schemaVersion: PIVOT_COMPUTATION_TRANSPORT_SCHEMA_VERSION,
     numericBackendId: "number",
-    payload: encodeTransportValue(payload),
+    spreadsheetErrorsEncoded,
+    payload: spreadsheetErrorsEncoded ? encodeTransportValue(payload) : payload,
   };
 }
 
@@ -135,18 +155,21 @@ export function executePivotComputationTransportRequest(
 
   try {
     const input = {
-      ...(decodeTransportValue(request.payload) as Omit<
-        ComputePivotResultInput,
-        "numericBackend"
-      >),
+      ...((request.spreadsheetErrorsEncoded
+        ? decodeTransportValue(request.payload)
+        : request.payload) as Omit<ComputePivotResultInput, "numericBackend">),
       numericBackend: numberBackend,
     };
     const job = createPivotComputationJob(input);
     const result = runPivotComputationJobWithOutput(job);
+    const spreadsheetErrorsEncoded = containsSpreadsheetError(result);
     return {
       ok: true,
       metrics: job.getSnapshot().metrics,
-      outputPayload: encodeTransportValue(result),
+      spreadsheetErrorsEncoded,
+      outputPayload: spreadsheetErrorsEncoded
+        ? encodeTransportValue(result)
+        : result,
     };
   } catch (error) {
     return {
@@ -174,9 +197,9 @@ export function restorePivotComputationTransportOutput(
   response: PivotComputationTransportResponse,
 ): PivotComputationOutput {
   if (response.ok) {
-    return decodeTransportValue(
-      response.outputPayload,
-    ) as PivotComputationOutput;
+    return (response.spreadsheetErrorsEncoded
+      ? decodeTransportValue(response.outputPayload)
+      : response.outputPayload) as PivotComputationOutput;
   }
   if (response.error.name === "PivotComputationError" && response.error.code) {
     throw new PivotComputationError(

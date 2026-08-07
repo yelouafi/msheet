@@ -13,6 +13,7 @@ import {
 import {
   getDisplayLines,
   getFontVerticalMetrics,
+  getTextWidth,
   type FontVerticalMetrics,
 } from "./sheet-canvas-text";
 
@@ -22,6 +23,7 @@ const GRID_STROKE_WIDTH = 1;
 export interface SheetCanvasCellPaintCaches {
   fontMetrics: Map<string, FontVerticalMetrics>;
   textLayout: Map<string, string[]>;
+  textWidths: Map<string, number>;
 }
 
 export function drawCellBackground(
@@ -121,6 +123,7 @@ export function drawCellText(
   ctx: GridCanvasContext2D,
   cache: Map<string, string[]>,
   fontMetricsCache: Map<string, FontVerticalMetrics>,
+  textWidthCache: Map<string, number>,
   cell: CanvasCell,
   scrollLeft: number,
   scrollTop: number,
@@ -166,7 +169,12 @@ export function drawCellText(
     const line = lines[index] ?? "";
     const lineTop = startY + (index * cell.lineHeight);
     const baselineY = lineTop + ((cell.lineHeight - textHeight) / 2) + ascent;
-    const lineWidth = ctx.measureText(line).width;
+    const lineWidth = getTextWidth(
+      ctx,
+      textWidthCache,
+      cell.font,
+      line,
+    );
     const textAlign = getPaintTextAlign(cell, lineWidth, maxTextWidth);
     const textX = getTextLineAnchorX(
       textAlign,

@@ -211,6 +211,7 @@ export function recomputeAutoExpandedRowHeightsFromSession<
   const candidateColumnsByRow = new Map<number, Set<number>>();
   for (const [key, cell] of Object.entries(sheet.cells)) {
     if (cell.input === "" && cell.value === null) continue;
+    if (!cellMayAffectAutoExpandedRowHeight(cell)) continue;
     const { col, row } = parseKey(key);
     if (row < 0 || row >= rows || col < 0 || col >= cols) continue;
     const columns = candidateColumnsByRow.get(row) ?? new Set<number>();
@@ -308,6 +309,23 @@ export function recomputeAutoExpandedRowHeightsFromSession<
   }
 
   return changed;
+}
+
+function cellMayAffectAutoExpandedRowHeight(cell: CellData): boolean {
+  if (getCanvasCellWrapStyle(cell) === "wrap") return true;
+  if (
+    getCanvasCellLineHeight(cell) + (SHEET_CELL_PADDING_Y * 2)
+    > DEFAULT_ROW_HEIGHT
+  ) {
+    return true;
+  }
+
+  return containsLineBreak(cell.input) || containsLineBreak(cell.value);
+}
+
+function containsLineBreak(value: unknown): boolean {
+  return typeof value === "string"
+    && (value.includes("\n") || value.includes("\r"));
 }
 
 function getRenderedCellWidth<

@@ -424,7 +424,7 @@ describe("durable PivotTable lifecycle", () => {
       definition: salesDefinition(),
     });
     if (!first.ok) throw new Error("Expected first PivotTable creation to succeed");
-    expect(resolveSource).toHaveBeenCalledTimes(1);
+    expect(resolveSource).not.toHaveBeenCalled();
 
     engine.setCellInput(sheetId, 1, 1, "15");
     const second = engine.createPivotTable({
@@ -434,7 +434,7 @@ describe("durable PivotTable lifecycle", () => {
       definition: salesDefinition(),
     });
     if (!second.ok) throw new Error("Expected second PivotTable creation to succeed");
-    expect(resolveSource).toHaveBeenCalledTimes(1);
+    expect(resolveSource).not.toHaveBeenCalled();
     expect(grandTotal(second.resultState)).toBe(30);
 
     const updated = engine.updatePivotTableDefinition(
@@ -442,14 +442,14 @@ describe("durable PivotTable lifecycle", () => {
       salesDefinition("count"),
     );
     if (!updated.ok) throw new Error("Expected cached definition update to succeed");
-    expect(resolveSource).toHaveBeenCalledTimes(1);
+    expect(resolveSource).not.toHaveBeenCalled();
     expect(grandTotal(updated.resultState)).toBe(2);
 
     expect(engine.refreshPivotTable(first.pivotTable.id)).toMatchObject({
       ok: true,
       pivotTable: { id: first.pivotTable.id, resultRevision: 2 },
     });
-    expect(resolveSource).toHaveBeenCalledTimes(2);
+    expect(resolveSource).toHaveBeenCalledTimes(1);
     expect(grandTotal(engine.getPivotTableResultState(first.pivotTable.id))).toBe(35);
     expect(grandTotal(engine.getPivotTableResultState(second.pivotTable.id))).toBe(2);
     expect(engine.getPivotTable(second.pivotTable.id)?.resultRevision).toBe(3);

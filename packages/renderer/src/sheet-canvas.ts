@@ -41,6 +41,7 @@ export function createSheetCanvasPaintCaches(): SheetCanvasPaintCaches {
   return {
     fontMetrics: new Map(),
     textLayout: new Map(),
+    textWidths: new Map(),
   };
 }
 
@@ -109,6 +110,7 @@ export function paintSheetCanvasContext(
       ctx,
       caches.textLayout,
       caches.fontMetrics,
+      caches.textWidths,
       cell,
       scrollLeft,
       scrollTop,

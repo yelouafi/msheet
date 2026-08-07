@@ -132,7 +132,10 @@ export function createPivotTableFromSelection(
       const anchor = resolvedDestination.kind === "newSheet"
         ? FIRST_CELL
         : resolvedDestination.anchor;
-      const source = context.engine.addPivotSource(prepared.prepared.source);
+      const source = context.engine.addPivotSource(
+        prepared.prepared.source,
+        prepared.prepared.resolved,
+      );
       if (!source) {
         if (createdDestinationSheet) context.engine.removeSheet(destinationSheetId);
         return { ok: false, code: "creationFailed" };
@@ -175,7 +178,7 @@ export function createPivotTableFromSelection(
 }
 
 export function createFieldProfiles(
-  resolved: ResolvedPivotSource,
+  resolved: Pick<ResolvedPivotSource, "fields">,
 ): PivotFieldProfile[] {
   return resolved.fields.map((field) => ({
     id: field.id,

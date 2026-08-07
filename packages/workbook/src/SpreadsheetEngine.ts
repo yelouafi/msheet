@@ -4332,8 +4332,11 @@ export class SpreadsheetEngine {
     });
   }
 
-  addPivotSource(source: PivotSource): PivotSource | null {
-    return this.pivotOrchestrator.addSource(source);
+  addPivotSource(
+    source: PivotSource,
+    resolvedSource?: ResolvedPivotSource,
+  ): PivotSource | null {
+    return this.pivotOrchestrator.addSource(source, resolvedSource);
   }
 
   getPivotSource(sourceId: PivotSourceId): PivotSource | undefined {
@@ -4342,6 +4345,12 @@ export class SpreadsheetEngine {
 
   getPivotSources(): Record<PivotSourceId, PivotSource> {
     return this.pivotOrchestrator.getSources();
+  }
+
+  getCachedResolvedPivotSource(
+    sourceId: PivotSourceId,
+  ): ResolvedPivotSource | undefined {
+    return this.pivotOrchestrator.getCachedResolvedSource(sourceId);
   }
 
   updatePivotSource(source: PivotSource): PivotSourceUpdateResult {

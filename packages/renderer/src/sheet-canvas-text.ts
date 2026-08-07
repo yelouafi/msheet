@@ -6,6 +6,24 @@ export interface FontVerticalMetrics {
   descent: number;
 }
 
+const MAX_TEXT_WIDTH_CACHE_SIZE = 4_000;
+
+export function getTextWidth(
+  ctx: GridCanvasContext2D,
+  cache: Map<string, number>,
+  font: string,
+  text: string,
+): number {
+  const key = `${font}:${text}`;
+  const cached = cache.get(key);
+  if (cached !== undefined) return cached;
+
+  const width = ctx.measureText(text).width;
+  if (cache.size >= MAX_TEXT_WIDTH_CACHE_SIZE) cache.clear();
+  cache.set(key, width);
+  return width;
+}
+
 function wrapCanvasLine(
   ctx: GridCanvasContext2D,
   line: string,

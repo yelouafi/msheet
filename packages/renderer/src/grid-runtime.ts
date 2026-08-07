@@ -982,7 +982,9 @@ export function createGridRuntime<
     | GridRuntimeRepaintCancel
     | null = null;
   let autoExpandedRowHeightsRecomputeDirty = false;
+  let autoExpandedRowHeightsRecomputeRunning = false;
   let autoExpandedRowHeightsRecomputeWasEditing = false;
+  let lastAutoExpandedRowHeightsRevisionKey: string | null = null;
   let headerResizeDragCursorTargets:
     GridRuntimeResizeCursorTargetSnapshot[] = [];
   let resizePreview: GridResizePreview | null = null;
@@ -1994,6 +1996,7 @@ export function createGridRuntime<
       contextMenuState = null;
       headerResizeDragCursorTargets = [];
       autoExpandedRowBaseHeights.clear();
+      lastAutoExpandedRowHeightsRevisionKey = null;
       autoExpandedRowHeightsRecomputeWasEditing = false;
       keyboardClipboardController = null;
       lastSessionActiveCellIntoView = null;
@@ -2108,6 +2111,7 @@ export function createGridRuntime<
       lastSessionActiveCellIntoView = null;
       runtimeSessionLayoutCache = null;
       autoExpandedRowBaseHeights.clear();
+      lastAutoExpandedRowHeightsRevisionKey = null;
       autoExpandedRowHeightsRecomputeWasEditing = false;
       syncInteractionSystem(null);
       runtimeGridSize = getGridSizeFromLayout(input.input.layout);
@@ -2165,6 +2169,7 @@ export function createGridRuntime<
         lastSessionActiveCellIntoView = null;
         runtimeSessionLayoutCache = null;
         autoExpandedRowBaseHeights.clear();
+        lastAutoExpandedRowHeightsRevisionKey = null;
         autoExpandedRowHeightsRecomputeWasEditing = false;
       }
 
@@ -2180,6 +2185,7 @@ export function createGridRuntime<
       input: GridRuntimeSessionFrameInput = {},
     ) => {
       assertNotDisposed(status);
+      lastAutoExpandedRowHeightsRevisionKey = null;
       const updateRendererModel = ({
         notifySheetOverlay = true,
       }: GridRuntimeRendererModelRefreshOptions = {}) => {
@@ -2265,7 +2271,8 @@ export function createGridRuntime<
           && autoExpandedRowHeightsRecomputeDirty
         ) {
           cancelScheduledAutoExpandedRowHeightsRecompute();
-          recomputeRuntimeAutoExpandedRowHeights();
+          lastAutoExpandedRowHeightsRevisionKey = null;
+          scheduleAutoExpandedRowHeightsRecompute();
         } else {
           scheduleAutoExpandedRowHeightsRecompute();
         }
@@ -2451,10 +2458,19 @@ export function createGridRuntime<
       autoExpandedRowHeightsRecomputeDirty = true;
       return;
     }
-    if (scheduledAutoExpandedRowHeightsCancel) {
+    if (autoExpandedRowHeightsRecomputeRunning) {
       autoExpandedRowHeightsRecomputeDirty = true;
       return;
     }
+    const revisionKey = getRuntimeAutoExpandedRowHeightsRevisionKey();
+    if (
+      !autoExpandedRowHeightsRecomputeDirty
+      && revisionKey !== null
+      && revisionKey === lastAutoExpandedRowHeightsRevisionKey
+    ) {
+      return;
+    }
+    if (scheduledAutoExpandedRowHeightsCancel) return;
 
     const run = () => {
       scheduledAutoExpandedRowHeightsCancel = null;
@@ -2463,7 +2479,14 @@ export function createGridRuntime<
         return;
       }
       autoExpandedRowHeightsRecomputeDirty = false;
-      recomputeRuntimeAutoExpandedRowHeights();
+      autoExpandedRowHeightsRecomputeRunning = true;
+      try {
+        recomputeRuntimeAutoExpandedRowHeights();
+      } finally {
+        autoExpandedRowHeightsRecomputeRunning = false;
+        lastAutoExpandedRowHeightsRevisionKey =
+          getRuntimeAutoExpandedRowHeightsRevisionKey();
+      }
       if (!autoExpandedRowHeightsRecomputeDirty) return;
 
       autoExpandedRowHeightsRecomputeDirty = false;
@@ -2471,7 +2494,14 @@ export function createGridRuntime<
     };
 
     if (scheduleRepaint) {
-      scheduledAutoExpandedRowHeightsCancel = scheduleRepaint(run);
+      let completedSynchronously = false;
+      const cancel = scheduleRepaint(() => {
+        completedSynchronously = true;
+        run();
+      });
+      scheduledAutoExpandedRowHeightsCancel = completedSynchronously
+        ? null
+        : cancel;
       return;
     }
 
@@ -2482,6 +2512,17 @@ export function createGridRuntime<
     scheduleMicrotask(() => {
       if (!cancelled) run();
     });
+  }
+
+  function getRuntimeAutoExpandedRowHeightsRevisionKey(): string | null {
+    if (!rendererSession) return null;
+
+    return [
+      rendererSession.getState().activeSheetId,
+      rendererSession.grid.getDocumentRevision(),
+      runtimeGridSize.rows,
+      runtimeGridSize.cols,
+    ].join(":");
   }
 
   function isRuntimeAutoExpandedRowHeightsRecomputeBlocked(): boolean {

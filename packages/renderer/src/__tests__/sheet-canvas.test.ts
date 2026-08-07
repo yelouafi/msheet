@@ -40,9 +40,11 @@ describe("sheet canvas renderer", () => {
     expect(first).toEqual({
       fontMetrics: new Map(),
       textLayout: new Map(),
+      textWidths: new Map(),
     });
     expect(first.fontMetrics).not.toBe(second.fontMetrics);
     expect(first.textLayout).not.toBe(second.textLayout);
+    expect(first.textWidths).not.toBe(second.textWidths);
   });
 
   it("sizes the canvas and paints cells, data bars, text, and table borders", () => {
@@ -223,6 +225,46 @@ describe("sheet canvas renderer", () => {
       operation.type === "fillText" && operation.text === "maybe"
     )).toBe(true);
   });
+
+  it("reuses measured text widths across paints", () => {
+    const { canvas, ctx } = createCanvasHarness();
+    const caches = createSheetCanvasPaintCaches();
+    const cell: CanvasCell = {
+      backgroundColor: null,
+      backgroundPaintLayer: "under-grid",
+      bounds: {
+        topLeft: { col: 0, row: 0 },
+        bottomRight: { col: 0, row: 0 },
+      },
+      displayValue: "Repeated text",
+      font: "400 12px sans-serif",
+      fontSize: 12,
+      lineHeight: 20,
+      rect: { height: 20, left: 0, top: 0, width: 100 },
+      strikethrough: false,
+      textAlign: "left",
+      textClipRect: { left: 0, width: 100 },
+      textColor: "#000",
+      underline: false,
+      verticalAlign: "middle",
+      wrapStyle: "overflow",
+    };
+    const paint = () => paintSheetCanvas({
+      caches,
+      canvas,
+      cells: [cell],
+      layout,
+      tables: [],
+      viewport: { height: 40, scrollLeft: 0, scrollTop: 0, width: 200 },
+    });
+
+    paint();
+    const firstMeasureCount = ctx.measureTextCount;
+    paint();
+
+    expect(firstMeasureCount).toBeGreaterThan(0);
+    expect(ctx.measureTextCount).toBe(firstMeasureCount);
+  });
 });
 
 function createCanvasHarness(): { canvas: GridCanvasSurface; ctx: FakeCanvasContext } {
@@ -241,6 +283,7 @@ class FakeCanvasContext implements GridCanvasContext2D {
   fillStyle: unknown = "#000";
   font = "";
   lineWidth = 1;
+  measureTextCount = 0;
   operations: CanvasOperation[] = [];
   strokeStyle: unknown = "#000";
   textAlign: GridCanvasTextAlign = "left";
@@ -265,6 +308,7 @@ class FakeCanvasContext implements GridCanvasContext2D {
   lineTo(): void {}
 
   measureText(text: string): GridCanvasTextMetrics {
+    this.measureTextCount += 1;
     return {
       actualBoundingBoxAscent: 10,
       actualBoundingBoxDescent: 2,
