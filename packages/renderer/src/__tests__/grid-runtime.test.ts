@@ -3219,6 +3219,7 @@ function createTestRendererSession({
         sheets,
         tables,
       }),
+      getDocumentRevision: () => 0,
       getCellReadModel: (row, col) => ({
         bounds: createBounds(row, col, row, col),
         cell: cells[`${row}:${col}`],

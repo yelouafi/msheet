@@ -207,21 +207,8 @@ describe("grid renderer session", () => {
         session.grid.getDocumentState().sheets["sheet-1"]?.merges,
       ),
     });
-    expect(renderKey.tables).toEqual([{
-      id: activeTable.id,
-      name: activeTable.name,
-      range: activeTable.range,
-      hasHeaders: activeTable.hasHeaders,
-    }]);
-    expect(renderKey.cells).toEqual(
-      session.grid.getDocumentState().sheets["sheet-1"]?.cells,
-    );
-    expect(renderKey.conditionalFormats).toEqual(
-      session.grid.getDocumentState().sheets["sheet-1"]?.conditionalFormats,
-    );
-    expect(renderKey.merges).toEqual(
-      session.grid.getDocumentState().sheets["sheet-1"]?.merges,
-    );
+    expect(renderKey.documentRevision).toBe(0);
+    expect(renderKey.activeSheetId).toBe("sheet-1");
     expect(createGridRendererRenderKeyFromSession(session)).toBe(cells.renderKey);
   });
 
@@ -1080,6 +1067,7 @@ function createSession({
         sheets,
         tables,
       }),
+      getDocumentRevision: () => 0,
       getCellReadModel: (row, col, options) => {
         const sheet = sheets[options?.sheetId ?? activeSheetId];
         const cell = cells[`${row}:${col}`] ?? sheet?.cells[`${row}:${col}`];

@@ -178,6 +178,7 @@ function createSession({
         },
         tables: {},
       }),
+      getDocumentRevision: () => 0,
       getGridSize: () => ({ cols, rows }),
     },
   } as unknown as GridRendererSessionWithCells<CanvasCellSourceReadModel, unknown>;

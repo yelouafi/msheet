@@ -268,6 +268,7 @@ export type GridRendererSessionGridReadApi<
   | "getCellDisplayTextAlign"
   | "getCellDisplayTextColor"
   | "getDisplaySettings"
+  | "getDocumentRevision"
   | "getGridSize"
   | "getStoredCellData"
 > & GridRendererSessionCellReadProvider<TReadModel, TReadContext> & {
@@ -609,33 +610,13 @@ export function createGridRendererRenderKeyFromSession(
   session: GridRendererSession,
 ): string {
   const { activeSheetId, editingCell, editingSheetId, selection } = session.getState();
-  const { pivotTables = {}, sheets, tables } = session.grid.getDocumentState();
-  const activeSheet = sheets[activeSheetId];
 
   return JSON.stringify({
     activeSheetId,
-    cells: activeSheet?.cells ?? {},
-    conditionalFormats: activeSheet?.conditionalFormats ?? [],
+    documentRevision: session.grid.getDocumentRevision(),
     editingCell,
     editingSheetId,
-    merges: activeSheet?.merges ?? {},
     selection,
-    pivotTableStyles: Object.values(pivotTables)
-      .filter((pivotTable) => pivotTable.sheetId === activeSheetId)
-      .map((pivotTable) => ({
-        anchor: pivotTable.anchor,
-        id: pivotTable.id,
-        resultRevision: pivotTable.resultRevision,
-        style: pivotTable.definition.style,
-      })),
-    tables: Object.values(tables)
-      .filter((table) => table.sheetId === activeSheetId)
-      .map((table) => ({
-        id: table.id,
-        name: table.name,
-        range: table.range,
-        hasHeaders: table.hasHeaders,
-      })),
   });
 }
 

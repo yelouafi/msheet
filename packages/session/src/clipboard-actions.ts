@@ -1430,20 +1430,26 @@ export function pasteText(context: ClipboardActionContext, text: string): CellWr
   for (let r = 0; r < rows.length; r++) {
     for (let c = 0; c < rows[r].length; c++) {
       const input = rows[r][c];
-      cellWrites.push(input === ""
-        ? {
+      const row = activeCell.row + r;
+      const col = activeCell.col + c;
+      if (input === "") {
+        if (context.engine.getCellData(context.activeSheetId, row, col)) {
+          cellWrites.push({
             kind: "delete",
             sheetId: context.activeSheetId,
-            row: activeCell.row + r,
-            col: activeCell.col + c,
-          }
-        : {
-            kind: "input",
-            sheetId: context.activeSheetId,
-            row: activeCell.row + r,
-            col: activeCell.col + c,
-            input,
+            row,
+            col,
           });
+        }
+        continue;
+      }
+      cellWrites.push({
+        kind: "input",
+        sheetId: context.activeSheetId,
+        row,
+        col,
+        input,
+      });
     }
   }
 

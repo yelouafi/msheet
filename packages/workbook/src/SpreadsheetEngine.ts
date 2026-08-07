@@ -276,6 +276,12 @@ import {
 export interface PersistenceAdapter {
   load(): PersistedState | null;
   save(state: PersistedState): void;
+  /**
+   * Optionally defers creation of a detached persistence snapshot until the
+   * adapter is ready to save it. Adapters that debounce writes can use this to
+   * avoid cloning the whole workbook for superseded saves.
+   */
+  scheduleSave?(createState: () => PersistedState): void;
 }
 
 export interface PersistedState {
@@ -962,6 +968,13 @@ export class SpreadsheetEngine {
    */
   getState(): SpreadsheetDocumentState {
     return this.state;
+  }
+
+  /**
+   * Returns the monotonic workbook runtime revision used by read-model caches.
+   */
+  getRuntimeRevision(): number {
+    return this.runtimeRevision;
   }
 
   /**
@@ -1654,42 +1667,51 @@ export class SpreadsheetEngine {
     const rejection = this.rejectProtectedPivotCellWrites(entries);
     if (rejection) return rejection;
     const warnings: DataValidationWarning[] = [];
-    const validationCandidates = this.createDataValidationWriteCandidates(entries);
-    for (const write of entries) {
-      const input = this.getCellWriteValidationInput(write);
-      if (input === null) continue;
-      const target = this.resolveSheetCoord(this.state.sheets[write.sheetId], {
-        row: write.row,
-        col: write.col,
-      });
-      const validation = this.getDataValidationResult(
-        write.sheetId,
-        target,
-        input,
-        validationCandidates?.get(`${write.sheetId}!${cellKey(write.row, write.col)}`),
-      );
-      if (!validation.valid && validation.behavior === "reject") {
-        return {
-          ok: false,
-          error: this.createDataValidationError(write.sheetId, target, validation),
-        };
-      }
-      if (!validation.valid && validation.behavior === "warn") {
-        warnings.push(this.createDataValidationWarning(write.sheetId, target, validation));
+    const hasRelevantDataValidation = entries.some((write) => (
+      (this.state.sheets[write.sheetId]?.dataValidationRules?.length ?? 0) > 0
+    ));
+    if (hasRelevantDataValidation) {
+      const validationCandidates = this.createDataValidationWriteCandidates(entries);
+      for (const write of entries) {
+        const input = this.getCellWriteValidationInput(write);
+        if (input === null) continue;
+        const target = this.resolveSheetCoord(this.state.sheets[write.sheetId], {
+          row: write.row,
+          col: write.col,
+        });
+        const validation = this.getDataValidationResult(
+          write.sheetId,
+          target,
+          input,
+          validationCandidates?.get(`${write.sheetId}!${cellKey(write.row, write.col)}`),
+        );
+        if (!validation.valid && validation.behavior === "reject") {
+          return {
+            ok: false,
+            error: this.createDataValidationError(write.sheetId, target, validation),
+          };
+        }
+        if (!validation.valid && validation.behavior === "warn") {
+          warnings.push(this.createDataValidationWarning(write.sheetId, target, validation));
+        }
       }
     }
 
-    const dirtyFormulaRoots = new Set<string>();
-    const dirtyPivotSourceCells = new Set<string>();
+    const rebuildFormulaPlan = options.formulaPlan === "rebuild";
+    const dirtyFormulaRoots = rebuildFormulaPlan ? null : new Set<string>();
+    const dirtyPivotSourceCells = Object.keys(this.state.pivotSources).length > 0
+      ? new Set<string>()
+      : null;
     const mutationOptions: DocumentMutationOptions = {
       ...options,
-      dirtyPivotSourceCells,
+      ...(dirtyPivotSourceCells ? { dirtyPivotSourceCells } : {}),
     };
-    if (options.formulaPlan !== "rebuild") {
+    if (dirtyFormulaRoots) {
       mutationOptions.dirtyFormulaRoots = dirtyFormulaRoots;
     }
 
     this.updateDocument((document) => {
+      const hasTables = Object.keys(document.tables).length > 0;
       const headerSyncTargets: Array<{ sheetId: string; coord: CellCoord }> = [];
       const autoExpansionTargets: TableAutoExpansionCellEdit[] = [];
 
@@ -1698,8 +1720,8 @@ export class SpreadsheetEngine {
         if (!sheet) continue;
 
         const key = cellKey(write.row, write.col);
-        dirtyPivotSourceCells.add(`${write.sheetId}!${key}`);
-        if (write.kind !== "format") {
+        dirtyPivotSourceCells?.add(`${write.sheetId}!${key}`);
+        if (dirtyFormulaRoots && write.kind !== "format") {
           dirtyFormulaRoots.add(`${write.sheetId}!${key}`);
         }
 
@@ -1709,9 +1731,13 @@ export class SpreadsheetEngine {
               format: write.format,
               formulaMode: write.formulaMode,
             });
-            this.syncFormulaPlanCell(document, write.sheetId, key);
-            headerSyncTargets.push({ sheetId: write.sheetId, coord: write });
-            autoExpansionTargets.push({ sheetId: write.sheetId, coord: write });
+            if (!rebuildFormulaPlan) {
+              this.syncFormulaPlanCell(document, write.sheetId, key);
+            }
+            if (hasTables) {
+              headerSyncTargets.push({ sheetId: write.sheetId, coord: write });
+              autoExpansionTargets.push({ sheetId: write.sheetId, coord: write });
+            }
             break;
           case "literal-value": {
             const format = cloneCellFormat(write.format);
@@ -1725,9 +1751,13 @@ export class SpreadsheetEngine {
               ...(write.source ? { source: { ...write.source } } : {}),
               ...(format ? { format } : {}),
             };
-            this.syncFormulaPlanCell(document, write.sheetId, key);
-            headerSyncTargets.push({ sheetId: write.sheetId, coord: write });
-            autoExpansionTargets.push({ sheetId: write.sheetId, coord: write });
+            if (!rebuildFormulaPlan) {
+              this.syncFormulaPlanCell(document, write.sheetId, key);
+            }
+            if (hasTables) {
+              headerSyncTargets.push({ sheetId: write.sheetId, coord: write });
+              autoExpansionTargets.push({ sheetId: write.sheetId, coord: write });
+            }
             break;
           }
           case "value-input":
@@ -1735,9 +1765,13 @@ export class SpreadsheetEngine {
               this.resolveValuePasteInput(write.displayText, write.fallback),
               { format: write.format },
             );
-            this.syncFormulaPlanCell(document, write.sheetId, key);
-            headerSyncTargets.push({ sheetId: write.sheetId, coord: write });
-            autoExpansionTargets.push({ sheetId: write.sheetId, coord: write });
+            if (!rebuildFormulaPlan) {
+              this.syncFormulaPlanCell(document, write.sheetId, key);
+            }
+            if (hasTables) {
+              headerSyncTargets.push({ sheetId: write.sheetId, coord: write });
+              autoExpansionTargets.push({ sheetId: write.sheetId, coord: write });
+            }
             break;
           case "clear-input": {
             const existing = sheet.cells[key];
@@ -1753,15 +1787,25 @@ export class SpreadsheetEngine {
             } else {
               delete sheet.cells[key];
             }
-            this.syncFormulaPlanCell(document, write.sheetId, key);
-            headerSyncTargets.push({ sheetId: write.sheetId, coord: write });
+            if (!rebuildFormulaPlan) {
+              this.syncFormulaPlanCell(document, write.sheetId, key);
+            }
+            if (hasTables) {
+              headerSyncTargets.push({ sheetId: write.sheetId, coord: write });
+            }
             break;
           }
-          case "delete":
+          case "delete": {
+            if (!sheet.cells[key]) break;
             delete sheet.cells[key];
-            this.syncFormulaPlanCell(document, write.sheetId, key);
-            headerSyncTargets.push({ sheetId: write.sheetId, coord: write });
+            if (!rebuildFormulaPlan) {
+              this.syncFormulaPlanCell(document, write.sheetId, key);
+            }
+            if (hasTables) {
+              headerSyncTargets.push({ sheetId: write.sheetId, coord: write });
+            }
             break;
+          }
           case "format": {
             const format = cloneCellFormat(write.format);
             const existing = sheet.cells[key];
@@ -1787,11 +1831,14 @@ export class SpreadsheetEngine {
         }
       }
 
-      this.syncTableCellWriteMutations(
-        document,
-        headerSyncTargets,
-        autoExpansionTargets,
-      );
+      if (hasTables) {
+        this.syncTableCellWriteMutations(
+          document,
+          headerSyncTargets,
+          autoExpansionTargets,
+          !rebuildFormulaPlan,
+        );
+      }
     }, mutationOptions);
     return warnings.length > 0 ? { ok: true, warnings } : { ok: true };
   }
@@ -5515,6 +5562,7 @@ export class SpreadsheetEngine {
   private rejectProtectedPivotCellWrites(
     targets: Iterable<Pick<CellWriteBase, "sheetId" | "row" | "col">>,
   ): CellWriteResult | null {
+    if (Object.keys(this.state.pivotTables).length === 0) return null;
     for (const target of targets) {
       const match = this.getPivotGeneratedCell(
         target.sheetId,
@@ -7880,6 +7928,10 @@ export class SpreadsheetEngine {
 
   private persistState(): void {
     if (!this.persistence) return;
+    if (this.persistence.scheduleSave) {
+      this.persistence.scheduleSave(() => this.createPersistedState());
+      return;
+    }
     this.persistence.save(this.createPersistedState());
   }
 

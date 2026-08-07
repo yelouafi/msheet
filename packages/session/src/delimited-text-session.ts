@@ -122,7 +122,7 @@ export class DelimitedTextSessionFacet implements SpreadsheetDelimitedTextSessio
     }
 
     const writeResult: CellWriteResult = writes.length > 0
-      ? this.context.engine.writeCells(writes)
+      ? this.context.engine.writeCells(writes, { formulaPlan: "rebuild" })
       : { ok: true };
     if (!writeResult.ok) {
       this.context.engine.removeSheet(sheetId);

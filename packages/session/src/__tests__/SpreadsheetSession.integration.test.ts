@@ -4313,6 +4313,20 @@ describe("SpreadsheetSession sheet and clipboard commands", () => {
     });
   });
 
+  it("skips blank paste writes while still clearing occupied destination cells", () => {
+    const sheetId = activeSheetId(session);
+    engine.setCellInput(sheetId, 3, 4, "clear me");
+    engine.formatCells(sheetId, [{ row: 4, col: 3 }], { bold: true });
+
+    session.selection.setActiveCell({ row: 3, col: 3 });
+    expect(session.clipboard.pasteText("kept\t\n\tkept too")).toEqual({ ok: true });
+
+    expect(engine.getCellData(sheetId, 3, 3)?.input).toBe("kept");
+    expect(engine.getCellData(sheetId, 3, 4)).toBeUndefined();
+    expect(engine.getCellData(sheetId, 4, 3)).toBeUndefined();
+    expect(engine.getCellData(sheetId, 4, 4)?.input).toBe("kept too");
+  });
+
   it("expands the workbook grid to fit pasted text and keeps it in paste history", () => {
     const smallEngine = new SpreadsheetEngine({ persistence: null, rows: 2, cols: 2 });
     const smallSession = new SpreadsheetSession(smallEngine);

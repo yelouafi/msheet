@@ -17,6 +17,11 @@ function saveState(state: PersistedState): void {
   }
 }
 
+function reportSaveFailure(): void {
+  setWorkbookSaveState("error");
+  publishUiFeedback({ code: "saveFailed" });
+}
+
 export function loadState(): PersistedState | null {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
@@ -46,17 +51,36 @@ export function loadState(): PersistedState | null {
 }
 
 let saveTimer: ReturnType<typeof setTimeout> | null = null;
+let pendingStateFactory: (() => PersistedState) | null = null;
 
 export function replaceRecoveryState(state: PersistedState): void {
   if (saveTimer) {
     clearTimeout(saveTimer);
     saveTimer = null;
   }
+  pendingStateFactory = null;
   saveState(state);
 }
 
 export function debouncedSave(state: PersistedState): void {
+  scheduleDebouncedSave(() => state);
+}
+
+export function scheduleDebouncedSave(
+  createState: () => PersistedState,
+): void {
   if (saveTimer) clearTimeout(saveTimer);
+  pendingStateFactory = createState;
   setWorkbookSaveState("saving");
-  saveTimer = setTimeout(() => saveState(state), SAVE_DEBOUNCE_MS);
+  saveTimer = setTimeout(() => {
+    saveTimer = null;
+    const factory = pendingStateFactory;
+    pendingStateFactory = null;
+    if (!factory) return;
+    try {
+      saveState(factory());
+    } catch {
+      reportSaveFailure();
+    }
+  }, SAVE_DEBOUNCE_MS);
 }

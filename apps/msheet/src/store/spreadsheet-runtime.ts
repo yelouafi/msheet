@@ -9,7 +9,12 @@ import {
   type PersistedState,
   type SpreadsheetSettings,
 } from "@msheet/workbook";
-import { loadState, debouncedSave, replaceRecoveryState } from "./persistence";
+import {
+  loadState,
+  debouncedSave,
+  replaceRecoveryState,
+  scheduleDebouncedSave,
+} from "./persistence";
 import {
   pivotComputationWorkerExecutor,
 } from "../workers/pivot-computation-worker-executor";
@@ -54,6 +59,7 @@ export interface SpreadsheetRuntime {
 const localStorageAdapter: PersistenceAdapter = {
   load: loadState,
   save: debouncedSave,
+  scheduleSave: scheduleDebouncedSave,
 };
 
 let formulaFunctionPacks: NonNullable<EngineOptions["formulaFunctionPacks"]> = [];
@@ -180,6 +186,7 @@ function createAutosavedPersistence(
       return state;
     },
     save: debouncedSave,
+    scheduleSave: scheduleDebouncedSave,
   };
 }
 

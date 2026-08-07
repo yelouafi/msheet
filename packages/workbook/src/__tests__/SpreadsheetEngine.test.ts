@@ -1536,6 +1536,31 @@ describe("SpreadsheetEngine workbook package", () => {
     expect(restoredEngine.getState().sheets[restoredSheetId].conditionalFormats).toHaveLength(1);
   });
 
+  it("lets debounced persistence adapters defer whole-workbook snapshots", () => {
+    let scheduledSnapshot: (() => PersistedState) | null = null;
+    let savedState: PersistedState | null = null;
+    const persistence: PersistenceAdapter = {
+      load: () => null,
+      save: (state) => {
+        savedState = state;
+      },
+      scheduleSave: (createState) => {
+        scheduledSnapshot = createState;
+      },
+    };
+    const engine = createWorkbook({ persistence });
+    const sheetId = firstSheetId(engine);
+
+    engine.setCellInput(sheetId, 0, 0, "latest");
+
+    expect(savedState).toBeNull();
+    expect(scheduledSnapshot).not.toBeNull();
+    const snapshot = scheduledSnapshot!();
+    expect(snapshot.sheets[sheetId]?.cells["0,0"]?.input).toBe("latest");
+    persistence.save(snapshot);
+    expect(savedState).toEqual(snapshot);
+  });
+
   it("expands grid size without shrinking and includes config in snapshots", () => {
     const engine = createWorkbook();
 

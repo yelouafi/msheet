@@ -117,6 +117,7 @@ export interface SpreadsheetGridReadSessionApi {
   ): CellReadModel[];
   getDisplaySettings(): SpreadsheetGridReadDisplaySettings;
   getDocumentState(): SpreadsheetDocumentState;
+  getDocumentRevision(): number;
   getEffectiveCellData(
     row: number,
     col: number,
@@ -143,6 +144,10 @@ export class GridReadSessionFacet implements SpreadsheetGridReadSessionApi {
 
   getDocumentState(): SpreadsheetDocumentState {
     return this.context.engine.getState();
+  }
+
+  getDocumentRevision(): number {
+    return this.context.engine.getRuntimeRevision();
   }
 
   getGridSize(): { cols: number; rows: number } {

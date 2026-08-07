@@ -9,6 +9,7 @@ const TIME_RE = /^(\d{1,2}):(\d{2})(?::(\d{2}))?(?:\s*(AM|PM))?$/i;
 // Month-name date patterns: e.g. "22-MAY-2011", "22-Aug-2011", "5-JUL", "JUL-5-2011"
 // Accepts day-MonthName-year or day-MonthName (omitted year) or MonthName-day-year
 const MONTH_NAME_DATE_RE = /^(\d{1,2})[- ]([A-Za-z]{3,9})[- ](\d{2,4})$|^(\d{1,2})[- ]([A-Za-z]{3,9})$|^([A-Za-z]{3,9})[- ](\d{1,2})[- ](\d{2,4})$/;
+const DATE_TIME_SPLIT_RE = /^(.*?)[ T]+(.*)$/;
 
 const MONTH_NAME_MAP: Record<string, number> = {
   jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6,
@@ -194,6 +195,25 @@ function parseTimeParts(
   return { hours24: hoursValue, minutes, seconds };
 }
 
+function isPotentialDateInput(text: string): boolean {
+  return ISO_DATE_RE.test(text) ||
+    LOCALE_DATE_RE.test(text) ||
+    MONTH_NAME_DATE_RE.test(text);
+}
+
+function isPotentialTemporalInput(text: string): boolean {
+  // All accepted formats are short and tightly structured. Rejecting ordinary
+  // prose here avoids running locale/date parsing for every text cell in a
+  // large paste or import.
+  if (text === "" || text.length > 64) return false;
+  if (isPotentialDateInput(text) || TIME_RE.test(text)) return true;
+
+  const splitMatch = text.match(DATE_TIME_SPLIT_RE);
+  return splitMatch !== null &&
+    isPotentialDateInput(splitMatch[1]) &&
+    TIME_RE.test(splitMatch[2]);
+}
+
 function datePartsToSerial(year: number, month: number, day: number): number {
   const timestamp = Date.UTC(year, month - 1, day);
   return (timestamp - SPREADSHEET_EPOCH_UTC_MS) / MILLISECONDS_PER_DAY;
@@ -295,13 +315,14 @@ export function parseTemporalInput(
   dateOrderPreference: DateOrderPreference = "browser",
   now?: Date,
 ): ParsedTemporalInput | null {
-  const localeInfo = resolveTemporalLocale(locale);
   const trimmed = text.trim();
-  if (trimmed === "") return null;
+  if (!isPotentialTemporalInput(trimmed)) return null;
+
+  const localeInfo = resolveTemporalLocale(locale);
 
   const nowYear = now?.getFullYear();
 
-  const splitMatch = trimmed.match(/^(.*?)[ T]+(.*)$/);
+  const splitMatch = trimmed.match(DATE_TIME_SPLIT_RE);
   if (splitMatch) {
     const [, dateText, timeText] = splitMatch;
     const dateParts = parseDateParts(dateText, localeInfo, dateOrderPreference, nowYear);

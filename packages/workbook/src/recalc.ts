@@ -486,12 +486,26 @@ export function parseInput(
     return;
   }
 
-  // Try to parse as number
-  const numericInput = parseNumericInputDetailsWithSeparators(input, {
-    locale,
-    decimalSeparator,
-    thousandsSeparator,
-  });
+  const firstChar = input[0] ?? "";
+  const couldBeNumeric = (
+    (firstChar >= "0" && firstChar <= "9")
+    || firstChar === "+"
+    || firstChar === "-"
+    || firstChar === "."
+    || firstChar === ","
+    || (decimalSeparator !== "" && firstChar === decimalSeparator)
+  );
+
+  // Numeric parsing uses whole-string regular expressions. Most spreadsheet
+  // text cannot be numeric based on its first character, so avoid sending long
+  // prose through that path.
+  const numericInput = couldBeNumeric
+    ? parseNumericInputDetailsWithSeparators(input, {
+        locale,
+        decimalSeparator,
+        thousandsSeparator,
+      })
+    : null;
   if (numericInput !== null && input !== "") {
     cell.value = numericInput.value;
     cell.source = {
@@ -515,7 +529,12 @@ export function parseInput(
     return;
   }
 
-  const temporal = parseTemporalInput(input, locale, dateOrderPreference);
+  // All supported date/time syntaxes are short and contain a digit, including
+  // month-name dates. This keeps long text cells away from temporal regexes.
+  const couldBeTemporal = input.length <= 64 && /\d/.test(input);
+  const temporal = couldBeTemporal
+    ? parseTemporalInput(input, locale, dateOrderPreference)
+    : null;
   if (temporal !== null) {
     cell.value = numeric.fromNumber(temporal.serialNumber);
     cell.source = {
