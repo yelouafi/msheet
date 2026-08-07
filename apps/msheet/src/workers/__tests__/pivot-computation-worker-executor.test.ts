@@ -3,16 +3,17 @@ import {
   executePivotComputationTransportRequest,
   PivotComputationCanceledError,
   type ComputePivotResultInput,
+  type PivotComputationTransportDatasetCache,
   type PivotComputationTransportRequest,
   type PivotComputationTransportResponse,
 } from "@msheet/workbook";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   createPivotComputationWorkerExecutor,
-  pivotComputationWorkerExecutor,
 } from "../pivot-computation-worker-executor";
 
 interface PostedWorkerMessage {
+  evictDatasetIds?: readonly string[];
   id: number;
   request: PivotComputationTransportRequest;
 }
@@ -28,6 +29,7 @@ class FakeWorker {
   onerror: ((event: ErrorEvent) => void) | null = null;
   onmessage: ((event: MessageEvent<ReturnedWorkerMessage>) => void) | null =
     null;
+  readonly datasetCache: PivotComputationTransportDatasetCache = new Map();
   postedMessage: PostedWorkerMessage | null = null;
   terminated = false;
 
@@ -45,11 +47,15 @@ class FakeWorker {
 
   complete(): void {
     if (!this.postedMessage) throw new Error("Expected a posted worker request.");
+    for (const datasetId of this.postedMessage.evictDatasetIds ?? []) {
+      this.datasetCache.delete(datasetId);
+    }
     this.onmessage?.({
       data: {
         id: this.postedMessage.id,
         response: executePivotComputationTransportRequest(
           this.postedMessage.request,
+          this.datasetCache,
         ),
       },
     } as MessageEvent<ReturnedWorkerMessage>);
@@ -61,10 +67,16 @@ const input: ComputePivotResultInput = {
     { id: "region", name: "Region" },
     { id: "sales", name: "Sales" },
   ],
-  records: [{
-    region: "East",
-    sales: numberBackend.fromNumber(20),
-  }],
+  records: [
+    {
+      region: "East",
+      sales: numberBackend.fromNumber(20),
+    },
+    {
+      region: "West",
+      sales: numberBackend.fromNumber(10),
+    },
+  ],
   definition: {
     rowFieldIds: ["region"],
     columnFieldIds: [],
@@ -87,7 +99,8 @@ describe("pivotComputationWorkerExecutor", () => {
 
   it("returns control before a worker result and restores the response", async () => {
     vi.stubGlobal("Worker", FakeWorker);
-    const execution = pivotComputationWorkerExecutor.execute(input);
+    const executor = createPivotComputationWorkerExecutor();
+    const execution = executor.execute(input);
     const worker = FakeWorker.instances[0]!;
     let settled = false;
     void execution.result.finally(() => {
@@ -103,12 +116,107 @@ describe("pivotComputationWorkerExecutor", () => {
     const result = await execution.result;
 
     expect(result.result.rowTree[0]?.value).toBe("East");
-    expect(worker.terminated).toBe(true);
+    expect(worker.terminated).toBe(false);
+  });
+
+  it("reuses the worker-resident dataset for the same immutable source", async () => {
+    vi.stubGlobal("Worker", FakeWorker);
+    const executor = createPivotComputationWorkerExecutor(1);
+
+    const first = executor.execute(input);
+    const worker = FakeWorker.instances[0]!;
+    expect(worker.postedMessage?.request.datasetIncluded).toBe(true);
+    worker.complete();
+    await first.result;
+
+    const second = executor.execute({
+      ...input,
+      definition: {
+        ...input.definition,
+        rowFieldIds: [],
+      },
+    });
+    expect(FakeWorker.instances).toHaveLength(1);
+    expect(worker.postedMessage?.request.datasetIncluded).toBe(false);
+    expect(worker.postedMessage?.request.datasetOutputCached).toBe(true);
+    expect(worker.postedMessage?.request.payload).not.toHaveProperty("fields");
+    expect(worker.postedMessage?.request.payload).not.toHaveProperty("records");
+
+    worker.complete();
+    const result = await second.result;
+    expect(result.result.rowTree).toHaveLength(0);
+    expect(worker.terminated).toBe(false);
+  });
+
+  it("does not replace cached source output with materialized grouping fields", async () => {
+    vi.stubGlobal("Worker", FakeWorker);
+    const executor = createPivotComputationWorkerExecutor(1);
+    const worker = (): FakeWorker => FakeWorker.instances[0]!;
+
+    const ungrouped = executor.execute(input);
+    worker().complete();
+    const ungroupedOutput = await ungrouped.result;
+
+    const grouped = executor.execute({
+      ...input,
+      definition: {
+        ...input.definition,
+        manualGroupings: [{
+          fieldId: "region",
+          fieldName: "Region groups",
+          groups: [{
+            id: "region:manual-group:1",
+            name: "East group",
+            items: ["East", "West"],
+          }],
+        }],
+      },
+    });
+    expect(worker().postedMessage?.request.datasetOutputCached).toBeUndefined();
+    worker().complete();
+    const groupedOutput = await grouped.result;
+    expect(groupedOutput.fields).toHaveLength(3);
+
+    const ungroupedAgain = executor.execute(input);
+    expect(worker().postedMessage?.request.datasetOutputCached).toBe(true);
+    worker().complete();
+    const ungroupedAgainOutput = await ungroupedAgain.result;
+    expect(ungroupedAgainOutput.fields).toEqual(ungroupedOutput.fields);
+    expect(ungroupedAgainOutput.fields).toHaveLength(2);
+  });
+
+  it("sends a changed source and evicts the least recently used dataset", async () => {
+    vi.stubGlobal("Worker", FakeWorker);
+    const executor = createPivotComputationWorkerExecutor(1);
+    const inputs = [1, 2, 3].map((sales) => ({
+      ...input,
+      records: [{
+        region: "East",
+        sales: numberBackend.fromNumber(sales),
+      }],
+    }));
+
+    for (const sourceInput of inputs) {
+      const execution = executor.execute(sourceInput);
+      FakeWorker.instances[0]!.complete();
+      await execution.result;
+    }
+
+    const worker = FakeWorker.instances[0]!;
+    expect(worker.postedMessage?.request.datasetIncluded).toBe(true);
+    expect(worker.postedMessage?.evictDatasetIds).toHaveLength(1);
+    expect(worker.datasetCache.size).toBe(2);
+
+    const firstAgain = executor.execute(inputs[0]!);
+    expect(worker.postedMessage?.request.datasetIncluded).toBe(true);
+    worker.complete();
+    await firstAgain.result;
   });
 
   it("terminates the worker and rejects a canceled execution", async () => {
     vi.stubGlobal("Worker", FakeWorker);
-    const execution = pivotComputationWorkerExecutor.execute(input);
+    const executor = createPivotComputationWorkerExecutor();
+    const execution = executor.execute(input);
     const worker = FakeWorker.instances[0]!;
 
     execution.cancel();
@@ -133,11 +241,11 @@ describe("pivotComputationWorkerExecutor", () => {
     FakeWorker.instances[0]!.complete();
     await executions[0]!.result;
 
-    expect(FakeWorker.instances).toHaveLength(3);
-    expect(FakeWorker.instances[2]!.postedMessage).not.toBeNull();
+    expect(FakeWorker.instances).toHaveLength(2);
+    expect(FakeWorker.instances[0]!.postedMessage).not.toBeNull();
 
     FakeWorker.instances[1]!.complete();
-    FakeWorker.instances[2]!.complete();
+    FakeWorker.instances[0]!.complete();
     await Promise.all(executions.map((execution) => execution.result));
   });
 

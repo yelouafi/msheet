@@ -17,11 +17,16 @@ import type {
 import type { PreparedPivotComputationInput } from "./contracts";
 import { validatePivotDefinition } from "./validate-definition";
 
+export interface PreparePivotComputationInputOptions {
+  sourceMembers?: readonly PivotSourceMember[];
+}
+
 /**
  * Validates public authoring input and creates the canonical pipeline input.
  */
 export function preparePivotComputationInput(
   input: ComputePivotResultInput,
+  options: PreparePivotComputationInputOptions = {},
 ): PreparedPivotComputationInput {
   const numericBackend = input.numericBackend ?? numberBackend;
   let fields = input.fields as ResolvedPivotSource["fields"];
@@ -60,11 +65,14 @@ export function preparePivotComputationInput(
     definition = grouped.definition;
   }
 
-  const sourceMembers = createPivotSourceMembers(
-    fields,
-    records,
-    numericBackend,
+  const hasMaterializedGroupings = (
+    (input.definition.dateGroupings?.length ?? 0) > 0
+    || (input.definition.numericGroupings?.length ?? 0) > 0
+    || (input.definition.manualGroupings?.length ?? 0) > 0
   );
+  const sourceMembers = !hasMaterializedGroupings && options.sourceMembers
+    ? options.sourceMembers
+    : createPivotSourceMembers(fields, records, numericBackend);
   validatePivotDefinition(fields, definition, numericBackend);
   return {
     fields,

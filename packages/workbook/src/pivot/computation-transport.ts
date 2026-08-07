@@ -17,8 +17,9 @@ import {
   type PivotComputationErrorCode,
   type PivotResult,
 } from "./types";
+import type { PivotSourceMember } from "./report";
 
-const PIVOT_COMPUTATION_TRANSPORT_SCHEMA_VERSION = 3 as const;
+const PIVOT_COMPUTATION_TRANSPORT_SCHEMA_VERSION = 4 as const;
 const SPREADSHEET_ERROR_MARKER = "__msheetPivotSpreadsheetError";
 
 interface EncodedSpreadsheetError {
@@ -31,7 +32,32 @@ export interface PivotComputationTransportRequest {
   schemaVersion: typeof PIVOT_COMPUTATION_TRANSPORT_SCHEMA_VERSION;
   numericBackendId: "number";
   spreadsheetErrorsEncoded: boolean;
+  datasetId?: string;
+  datasetIncluded?: boolean;
+  datasetOutputCached?: boolean;
   payload: unknown;
+}
+
+export interface PivotComputationTransportDatasetState {
+  fields: ComputePivotResultInput["fields"];
+  records: ComputePivotResultInput["records"];
+  sourceMembers?: readonly PivotSourceMember[];
+}
+
+export type PivotComputationTransportDatasetCache = Map<
+  string,
+  PivotComputationTransportDatasetState
+>;
+
+export interface PivotComputationTransportDatasetOutput {
+  fields: PivotComputationOutput["fields"];
+  sourceMembers: PivotComputationOutput["sourceMembers"];
+}
+
+export interface CreatePivotComputationTransportRequestOptions {
+  datasetId?: string;
+  includeDataset?: boolean;
+  reuseDatasetOutput?: boolean;
 }
 
 export interface PivotComputationTransportFailure {
@@ -43,6 +69,7 @@ export interface PivotComputationTransportFailure {
 export type PivotComputationTransportResponse =
   | {
       ok: true;
+      datasetOutputOmitted?: boolean;
       metrics: PivotComputationJobMetrics;
       spreadsheetErrorsEncoded: boolean;
       outputPayload: unknown;
@@ -121,24 +148,50 @@ function containsSpreadsheetError(value: unknown): boolean {
 
 export function createPivotComputationTransportRequest(
   input: ComputePivotResultInput,
+  options: CreatePivotComputationTransportRequestOptions = {},
 ): PivotComputationTransportRequest {
   if (input.numericBackend && input.numericBackend.id !== numberBackend.id) {
     throw new Error(
       `Pivot computation transport does not support numeric backend "${input.numericBackend.id}".`,
     );
   }
-  const { numericBackend: _numericBackend, ...payload } = input;
+  if (options.includeDataset === false && !options.datasetId) {
+    throw new Error(
+      "A PivotTable transport dataset id is required to reuse a dataset.",
+    );
+  }
+  if (options.reuseDatasetOutput && options.includeDataset !== false) {
+    throw new Error(
+      "A PivotTable dataset output can only be reused with a cached dataset.",
+    );
+  }
+  const { numericBackend: _numericBackend, ...fullPayload } = input;
+  const {
+    fields: _fields,
+    records: _records,
+    ...payloadWithoutDataset
+  } = fullPayload;
+  const datasetIncluded = options.datasetId
+    ? options.includeDataset !== false
+    : undefined;
+  const payload = datasetIncluded === false
+    ? payloadWithoutDataset
+    : fullPayload;
   const spreadsheetErrorsEncoded = containsSpreadsheetError(payload);
   return {
     schemaVersion: PIVOT_COMPUTATION_TRANSPORT_SCHEMA_VERSION,
     numericBackendId: "number",
     spreadsheetErrorsEncoded,
+    ...(options.datasetId ? { datasetId: options.datasetId } : {}),
+    ...(datasetIncluded !== undefined ? { datasetIncluded } : {}),
+    ...(options.reuseDatasetOutput ? { datasetOutputCached: true } : {}),
     payload: spreadsheetErrorsEncoded ? encodeTransportValue(payload) : payload,
   };
 }
 
 export function executePivotComputationTransportRequest(
   request: PivotComputationTransportRequest,
+  datasetCache?: PivotComputationTransportDatasetCache,
 ): PivotComputationTransportResponse {
   if (
     request.schemaVersion !== PIVOT_COMPUTATION_TRANSPORT_SCHEMA_VERSION
@@ -154,22 +207,76 @@ export function executePivotComputationTransportRequest(
   }
 
   try {
+    const decodedPayload = (request.spreadsheetErrorsEncoded
+      ? decodeTransportValue(request.payload)
+      : request.payload) as Partial<
+        Omit<ComputePivotResultInput, "numericBackend">
+      >;
+    let datasetState: PivotComputationTransportDatasetState | undefined;
+    if (request.datasetId) {
+      if (request.datasetIncluded === false) {
+        datasetState = datasetCache?.get(request.datasetId);
+        if (!datasetState) {
+          throw new Error(
+            `PivotTable transport dataset "${request.datasetId}" is not cached.`,
+          );
+        }
+      } else {
+        if (
+          !Array.isArray(decodedPayload.fields)
+          || !Array.isArray(decodedPayload.records)
+        ) {
+          throw new Error("PivotTable transport dataset payload is incomplete.");
+        }
+        datasetState = {
+          fields: decodedPayload.fields,
+          records: decodedPayload.records,
+        };
+        datasetCache?.set(request.datasetId, datasetState);
+      }
+    }
     const input = {
-      ...((request.spreadsheetErrorsEncoded
-        ? decodeTransportValue(request.payload)
-        : request.payload) as Omit<ComputePivotResultInput, "numericBackend">),
+      ...decodedPayload,
+      ...(datasetState
+        ? {
+            fields: datasetState.fields,
+            records: datasetState.records,
+          }
+        : {}),
       numericBackend: numberBackend,
-    };
-    const job = createPivotComputationJob(input);
+    } as ComputePivotResultInput;
+    const job = createPivotComputationJob(
+      input,
+      datasetState?.sourceMembers
+        ? { sourceMembers: datasetState.sourceMembers }
+        : {},
+    );
     const result = runPivotComputationJobWithOutput(job);
-    const spreadsheetErrorsEncoded = containsSpreadsheetError(result);
+    const hasMaterializedGroupings = hasPivotMaterializedGroupings(input);
+    const canOmitDatasetOutput = Boolean(
+      request.datasetOutputCached
+      && request.datasetIncluded === false
+      && datasetState?.sourceMembers
+      && !hasMaterializedGroupings,
+    );
+    if (datasetState && !hasMaterializedGroupings) {
+      datasetState.sourceMembers = result.sourceMembers;
+    }
+    const outputPayload = canOmitDatasetOutput
+      ? {
+          definition: result.definition,
+          result: result.result,
+        }
+      : result;
+    const spreadsheetErrorsEncoded = containsSpreadsheetError(outputPayload);
     return {
       ok: true,
+      ...(canOmitDatasetOutput ? { datasetOutputOmitted: true } : {}),
       metrics: job.getSnapshot().metrics,
       spreadsheetErrorsEncoded,
       outputPayload: spreadsheetErrorsEncoded
-        ? encodeTransportValue(result)
-        : result,
+        ? encodeTransportValue(outputPayload)
+        : outputPayload,
     };
   } catch (error) {
     return {
@@ -187,6 +294,12 @@ export function executePivotComputationTransportRequest(
   }
 }
 
+function hasPivotMaterializedGroupings(input: ComputePivotResultInput): boolean {
+  return (input.definition.dateGroupings?.length ?? 0) > 0
+    || (input.definition.numericGroupings?.length ?? 0) > 0
+    || (input.definition.manualGroupings?.length ?? 0) > 0;
+}
+
 export function restorePivotComputationTransportResult(
   response: PivotComputationTransportResponse,
 ): PivotResult {
@@ -195,11 +308,25 @@ export function restorePivotComputationTransportResult(
 
 export function restorePivotComputationTransportOutput(
   response: PivotComputationTransportResponse,
+  datasetOutput?: PivotComputationTransportDatasetOutput,
 ): PivotComputationOutput {
   if (response.ok) {
-    return (response.spreadsheetErrorsEncoded
+    const output = (response.spreadsheetErrorsEncoded
       ? decodeTransportValue(response.outputPayload)
-      : response.outputPayload) as PivotComputationOutput;
+      : response.outputPayload) as Partial<PivotComputationOutput>;
+    if (response.datasetOutputOmitted) {
+      if (!datasetOutput) {
+        throw new Error(
+          "PivotTable computation response requires cached dataset output.",
+        );
+      }
+      return {
+        ...output,
+        fields: datasetOutput.fields,
+        sourceMembers: datasetOutput.sourceMembers,
+      } as PivotComputationOutput;
+    }
+    return output as PivotComputationOutput;
   }
   if (response.error.name === "PivotComputationError" && response.error.code) {
     throw new PivotComputationError(

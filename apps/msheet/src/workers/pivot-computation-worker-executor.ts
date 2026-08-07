@@ -6,6 +6,7 @@ import {
   type PivotComputationExecution,
   type PivotComputationExecutor,
   type PivotComputationOutput,
+  type PivotComputationTransportDatasetOutput,
   type PivotComputationTransportResponse,
 } from "@msheet/workbook";
 
@@ -14,18 +15,39 @@ interface PivotComputationWorkerResponse {
   response: PivotComputationTransportResponse;
 }
 
+interface PivotComputationWorkerRequest {
+  evictDatasetIds?: readonly string[];
+  id: number;
+  request: ReturnType<typeof createPivotComputationTransportRequest>;
+}
+
 interface QueuedPivotComputation {
+  datasetId: string;
   input: ComputePivotResultInput;
   reject: (error: unknown) => void;
   resolve: (output: PivotComputationOutput) => void;
   settled: boolean;
   started: boolean;
-  worker: Worker | null;
+  workerSlot: PivotComputationWorkerSlot | null;
+}
+
+interface PivotComputationWorkerSlot {
+  busy: boolean;
+  computation: QueuedPivotComputation | null;
+  datasets: Map<string, PivotComputationWorkerDatasetState>;
+  requestId: number | null;
+  worker: Worker;
+}
+
+interface PivotComputationWorkerDatasetState {
+  output?: PivotComputationTransportDatasetOutput;
 }
 
 let nextWorkerRequestId = 1;
+let nextWorkerDatasetId = 1;
 
 const DEFAULT_MAX_CONCURRENT_PIVOT_WORKERS = 4;
+const MAX_CACHED_PIVOT_DATASETS_PER_WORKER = 2;
 
 function createWorker(): Worker {
   return new Worker(
@@ -39,9 +61,13 @@ function createWorker(): Worker {
 
 class QueuedPivotComputationWorkerExecutor
 implements PivotComputationExecutor {
-  private activeWorkerCount = 0;
+  private readonly datasetIdsByRecords = new WeakMap<
+    object,
+    WeakMap<object, string>
+  >();
   private readonly queue: QueuedPivotComputation[] = [];
   private queueStartScheduled = false;
+  private readonly workerSlots: PivotComputationWorkerSlot[] = [];
 
   constructor(private readonly maxConcurrency: number) {}
 
@@ -49,12 +75,13 @@ implements PivotComputationExecutor {
     let computation!: QueuedPivotComputation;
     const result = new Promise<PivotComputationOutput>((resolve, reject) => {
       computation = {
+        datasetId: this.getDatasetId(input),
         input,
         reject,
         resolve,
         settled: false,
         started: false,
-        worker: null,
+        workerSlot: null,
       };
     });
     this.queue.push(computation);
@@ -70,6 +97,7 @@ implements PivotComputationExecutor {
         this.finishComputation(
           computation,
           () => computation.reject(new PivotComputationCanceledError()),
+          false,
         );
       },
       result,
@@ -77,13 +105,12 @@ implements PivotComputationExecutor {
   }
 
   private startQueuedComputations(): void {
-    while (
-      this.activeWorkerCount < this.maxConcurrency
-      && this.queue.length > 0
-    ) {
+    while (this.queue.length > 0) {
+      const workerSlot = this.acquireWorkerSlot();
+      if (!workerSlot) return;
       const computation = this.queue.shift()!;
       if (computation.settled) continue;
-      this.startComputation(computation);
+      this.startComputation(computation, workerSlot);
     }
   }
 
@@ -96,51 +123,50 @@ implements PivotComputationExecutor {
     });
   }
 
-  private startComputation(computation: QueuedPivotComputation): void {
+  private startComputation(
+    computation: QueuedPivotComputation,
+    workerSlot: PivotComputationWorkerSlot,
+  ): void {
     computation.started = true;
-    this.activeWorkerCount += 1;
+    computation.workerSlot = workerSlot;
+    workerSlot.busy = true;
+    workerSlot.computation = computation;
 
     try {
       const id = nextWorkerRequestId;
       nextWorkerRequestId += 1;
-      const worker = createWorker();
-      computation.worker = worker;
-      worker.onmessage = (
-        event: MessageEvent<PivotComputationWorkerResponse>,
-      ) => {
-        if (event.data.id !== id || computation.settled) return;
-        try {
-          const output = restorePivotComputationTransportOutput(
-            event.data.response,
-          );
-          this.finishComputation(
-            computation,
-            () => computation.resolve(output),
-          );
-        } catch (error) {
-          this.finishComputation(
-            computation,
-            () => computation.reject(error),
-          );
-        }
-      };
-      worker.onerror = (event) => {
-        if (computation.settled) return;
-        this.finishComputation(
-          computation,
-          () => computation.reject(new Error(
-            event.message || "PivotTable computation worker failed.",
-          )),
-        );
-      };
-      worker.postMessage({
+      workerSlot.requestId = id;
+      const datasetState = workerSlot.datasets.get(computation.datasetId);
+      const datasetIncluded = !datasetState;
+      const evictDatasetIds = datasetIncluded
+        ? this.getDatasetIdsToEvict(workerSlot)
+        : [];
+      const request = createPivotComputationTransportRequest(
+        computation.input,
+        {
+          datasetId: computation.datasetId,
+          includeDataset: datasetIncluded,
+          reuseDatasetOutput: Boolean(
+            datasetState?.output
+            && !hasPivotMaterializedGroupings(computation.input),
+          ),
+        },
+      );
+      for (const datasetId of evictDatasetIds) {
+        workerSlot.datasets.delete(datasetId);
+      }
+      workerSlot.datasets.delete(computation.datasetId);
+      workerSlot.datasets.set(computation.datasetId, datasetState ?? {});
+      workerSlot.worker.postMessage({
+        ...(evictDatasetIds.length > 0 ? { evictDatasetIds } : {}),
         id,
-        request: createPivotComputationTransportRequest(computation.input),
-      });
+        request,
+      } satisfies PivotComputationWorkerRequest);
     } catch (error) {
       this.finishComputation(
         computation,
         () => computation.reject(error),
+        false,
       );
     }
   }
@@ -148,26 +174,135 @@ implements PivotComputationExecutor {
   private finishComputation(
     computation: QueuedPivotComputation,
     settleResult: () => void,
+    keepWorker: boolean,
   ): void {
     if (computation.settled) return;
     computation.settled = true;
-    this.cleanupWorker(computation);
-    if (computation.started) {
-      computation.started = false;
-      this.activeWorkerCount -= 1;
+    const workerSlot = computation.workerSlot;
+    computation.workerSlot = null;
+    computation.started = false;
+    if (workerSlot) {
+      workerSlot.busy = false;
+      workerSlot.computation = null;
+      workerSlot.requestId = null;
+      if (!keepWorker) this.disposeWorkerSlot(workerSlot);
     }
     this.scheduleQueuedComputations();
     settleResult();
   }
 
-  private cleanupWorker(computation: QueuedPivotComputation): void {
-    const worker = computation.worker;
-    if (!worker) return;
-    computation.worker = null;
-    worker.onmessage = null;
-    worker.onerror = null;
-    worker.terminate();
+  private acquireWorkerSlot(): PivotComputationWorkerSlot | null {
+    const idle = this.workerSlots.find((candidate) => !candidate.busy);
+    if (idle) return idle;
+    if (this.workerSlots.length >= this.maxConcurrency) return null;
+
+    const worker = createWorker();
+    const workerSlot: PivotComputationWorkerSlot = {
+      busy: false,
+      computation: null,
+      datasets: new Map(),
+      requestId: null,
+      worker,
+    };
+    worker.onmessage = (event: MessageEvent<PivotComputationWorkerResponse>) => {
+      const computation = workerSlot.computation;
+      if (
+        !computation
+        || computation.settled
+        || event.data.id !== workerSlot.requestId
+      ) {
+        return;
+      }
+      try {
+        const datasetState = workerSlot.datasets.get(computation.datasetId);
+        const output = restorePivotComputationTransportOutput(
+          event.data.response,
+          datasetState?.output,
+        );
+        if (!hasPivotMaterializedGroupings(computation.input)) {
+          workerSlot.datasets.set(computation.datasetId, {
+            output: {
+              fields: output.fields,
+              sourceMembers: output.sourceMembers,
+            },
+          });
+        }
+        this.finishComputation(
+          computation,
+          () => computation.resolve(output),
+          true,
+        );
+      } catch (error) {
+        this.finishComputation(
+          computation,
+          () => computation.reject(error),
+          true,
+        );
+      }
+    };
+    worker.onerror = (event) => {
+      const computation = workerSlot.computation;
+      if (!computation || computation.settled) {
+        this.disposeWorkerSlot(workerSlot);
+        return;
+      }
+      this.finishComputation(
+        computation,
+        () => computation.reject(new Error(
+          event.message || "PivotTable computation worker failed.",
+        )),
+        false,
+      );
+    };
+    this.workerSlots.push(workerSlot);
+    return workerSlot;
   }
+
+  private disposeWorkerSlot(workerSlot: PivotComputationWorkerSlot): void {
+    const index = this.workerSlots.indexOf(workerSlot);
+    if (index >= 0) this.workerSlots.splice(index, 1);
+    workerSlot.worker.onmessage = null;
+    workerSlot.worker.onerror = null;
+    workerSlot.worker.terminate();
+  }
+
+  private getDatasetId(input: ComputePivotResultInput): string {
+    const records = input.records as object;
+    const fields = input.fields as object;
+    let idsByFields = this.datasetIdsByRecords.get(records);
+    if (!idsByFields) {
+      idsByFields = new WeakMap();
+      this.datasetIdsByRecords.set(records, idsByFields);
+    }
+    const existing = idsByFields.get(fields);
+    if (existing) return existing;
+    const datasetId = `pivot-dataset-${nextWorkerDatasetId}`;
+    nextWorkerDatasetId += 1;
+    idsByFields.set(fields, datasetId);
+    return datasetId;
+  }
+
+  private getDatasetIdsToEvict(
+    workerSlot: PivotComputationWorkerSlot,
+  ): string[] {
+    const evicted: string[] = [];
+    const datasetIds = [...workerSlot.datasets.keys()];
+    while (
+      datasetIds.length - evicted.length
+      >= MAX_CACHED_PIVOT_DATASETS_PER_WORKER
+    ) {
+      const datasetId = datasetIds[evicted.length];
+      if (!datasetId) break;
+      evicted.push(datasetId);
+    }
+    return evicted;
+  }
+}
+
+function hasPivotMaterializedGroupings(input: ComputePivotResultInput): boolean {
+  return (input.definition.dateGroupings?.length ?? 0) > 0
+    || (input.definition.numericGroupings?.length ?? 0) > 0
+    || (input.definition.manualGroupings?.length ?? 0) > 0;
 }
 
 export function createPivotComputationWorkerExecutor(

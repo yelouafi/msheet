@@ -111,6 +111,7 @@ export interface PivotComputationExecutor {
 
 export interface CreatePivotComputationJobOptions {
   now?: () => number;
+  sourceMembers?: readonly PivotSourceMember[];
 }
 
 export class PivotComputationCanceledError extends Error {
@@ -236,7 +237,12 @@ export function createPivotComputationJob(
       const startedAt = now();
       try {
         if (stageId === "prepare") {
-          state.preparedInput = preparePivotComputationInput(input);
+          state.preparedInput = preparePivotComputationInput(
+            input,
+            options.sourceMembers
+              ? { sourceMembers: options.sourceMembers }
+              : {},
+          );
         } else if (stageId === "baseAggregation") {
           if (!state.preparedInput) {
             throw new Error(
