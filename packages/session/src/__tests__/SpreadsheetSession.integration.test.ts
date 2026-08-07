@@ -3481,12 +3481,32 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
     session.editor.startEditing("hello");
     session.editor.commitEdit();
     expect(cellValue(engine, session, 0, 0)).toBe("hello");
+    expect(session.getState().undoStack.slice(-1)[0]?.kind).toBe("cell");
 
     session.toolbar.executeHistoryClipboardCommand({ kind: "undo" });
     expect(cellValue(engine, session, 0, 0)).toBeNull();
 
     session.toolbar.executeHistoryClipboardCommand({ kind: "redo" });
     expect(cellValue(engine, session, 0, 0)).toBe("hello");
+  });
+
+  it("restores formula dependents through lightweight cell history", () => {
+    const sheetId = activeSheetId(session);
+    engine.setCellInput(sheetId, 0, 0, "2");
+    engine.setCellInput(sheetId, 0, 1, "=A1*3");
+
+    session.editor.startEditing("5");
+    session.editor.commitEdit();
+    expect(cellValue(engine, session, 0, 1)).toBe(15);
+    expect(session.getState().undoStack.slice(-1)[0]?.kind).toBe("cell");
+
+    session.undo();
+    expect(cellValue(engine, session, 0, 0)).toBe(2);
+    expect(cellValue(engine, session, 0, 1)).toBe(6);
+
+    session.redo();
+    expect(cellValue(engine, session, 0, 0)).toBe(5);
+    expect(cellValue(engine, session, 0, 1)).toBe(15);
   });
 
   it("selects and edits the merge anchor when a covered cell is activated", () => {

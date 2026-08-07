@@ -1,4 +1,5 @@
 import { cellKey } from "@msheet/core/cell-address";
+import type { RectBounds } from "@msheet/core/bounds";
 import type { CellCoord, CellData, CellValue, Worksheet } from "@msheet/core/types";
 import { ErrorType, SpreadsheetError } from "@msheet/core/errors";
 import { findIntersectingMerges } from "@msheet/core/merges";
@@ -108,11 +109,16 @@ export function projectFormulaResult(
   result: FormulaResult,
   options: {
     isCellBlocked?: (row: number, col: number) => boolean;
+    onSpillProjection?: (projection: {
+      bounds: RectBounds | null;
+      projected: boolean;
+    }) => void;
   } = {},
 ): CellValue {
   const anchorKey = cellKey(anchor.row, anchor.col);
 
   if (!isArrayLikeValue(result)) {
+    options.onSpillProjection?.({ bounds: null, projected: false });
     sheet.cells[anchorKey] = {
       ...anchorCell,
       value: result,
@@ -124,6 +130,7 @@ export function projectFormulaResult(
   const anchorValue = values[0]?.[0] ?? null;
 
   if (width === 1 && height === 1) {
+    options.onSpillProjection?.({ bounds: null, projected: false });
     sheet.cells[anchorKey] = {
       ...anchorCell,
       value: anchorValue,
@@ -140,6 +147,7 @@ export function projectFormulaResult(
   };
 
   if (findIntersectingMerges(sheet, spillBounds).length > 0) {
+    options.onSpillProjection?.({ bounds: spillBounds, projected: false });
     const error = new SpreadsheetError(ErrorType.SPILL);
     sheet.cells[anchorKey] = {
       ...anchorCell,
@@ -156,6 +164,7 @@ export function projectFormulaResult(
 
       const existing = sheet.cells[cellKey(row, col)];
       if (options.isCellBlocked?.(row, col) || isBlockingCell(existing)) {
+        options.onSpillProjection?.({ bounds: spillBounds, projected: false });
         const error = new SpreadsheetError(ErrorType.SPILL);
         sheet.cells[anchorKey] = {
           ...anchorCell,
@@ -190,6 +199,8 @@ export function projectFormulaResult(
       );
     }
   }
+
+  options.onSpillProjection?.({ bounds: spillBounds, projected: true });
 
   return anchorValue;
 }

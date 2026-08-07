@@ -115,6 +115,23 @@ describe("SpreadsheetEngine workbook package", () => {
     expect(cellValue(engine, sheetId, 0, 2)).toBe(25);
   });
 
+  it("preserves unrelated formula cells during dirty-root recalculation", () => {
+    const engine = createWorkbook();
+    const sheetId = firstSheetId(engine);
+
+    engine.setCellInput(sheetId, 0, 0, "10");
+    engine.setCellInput(sheetId, 0, 1, "=A1*2");
+    engine.setCellInput(sheetId, 0, 3, "40");
+    engine.setCellInput(sheetId, 0, 4, "=D1+1");
+    const unrelatedFormulaCell = engine.getCellData(sheetId, 0, 4);
+
+    engine.setCellInput(sheetId, 0, 0, "12");
+
+    expect(cellValue(engine, sheetId, 0, 1)).toBe(24);
+    expect(engine.getCellData(sheetId, 0, 4)).toBe(unrelatedFormulaCell);
+    expect(cellValue(engine, sheetId, 0, 4)).toBe(41);
+  });
+
   it("composes custom function packs into a workbook instance", () => {
     const engine = createWorkbook({
       includeDefaultFormulaFunctionPacks: false,

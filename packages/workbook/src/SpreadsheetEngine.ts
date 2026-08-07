@@ -58,6 +58,7 @@ import {
 import {
   type DocumentSnapshot,
   cloneDocument,
+  cloneDocumentCell,
 } from "./document-snapshot";
 import {
   cloneFilterCriterion,
@@ -996,6 +997,53 @@ export class SpreadsheetEngine {
    */
   createDocumentSnapshot(): DocumentSnapshot {
     return cloneDocument(this.state);
+  }
+
+  /**
+   * Returns a detached cell snapshot for lightweight session history.
+   */
+  createCellSnapshot(sheetId: string, row: number, col: number): CellData | undefined {
+    const cell = this.state.sheets[sheetId]?.cells[cellKey(row, col)];
+    return cell ? cloneDocumentCell(cell) : undefined;
+  }
+
+  /**
+   * Cell deltas are safe when the target sheet has no table metadata whose
+   * auto-expansion or calculated-column state could be changed by the edit.
+   */
+  canUseCellSnapshotHistory(sheetId: string): boolean {
+    return Boolean(this.state.sheets[sheetId])
+      && !Object.values(this.state.tables).some((table) => table.sheetId === sheetId);
+  }
+
+  /**
+   * Restores one detached cell snapshot and recalculates only its dependents.
+   * Intended for session undo/redo; validation and PivotTable write protection
+   * were already enforced by the original command.
+   */
+  restoreCellSnapshot(
+    sheetId: string,
+    row: number,
+    col: number,
+    snapshot: CellData | undefined,
+  ): boolean {
+    if (!this.state.sheets[sheetId]) return false;
+    const key = cellKey(row, col);
+    const qualifiedKey = `${sheetId}!${key}`;
+    this.updateDocument((document) => {
+      const sheet = document.sheets[sheetId];
+      if (!sheet) return;
+      if (snapshot) {
+        sheet.cells[key] = cloneDocumentCell(snapshot);
+      } else {
+        delete sheet.cells[key];
+      }
+      this.syncFormulaPlanCell(document, sheetId, key);
+    }, {
+      dirtyFormulaRoots: [qualifiedKey],
+      dirtyPivotSourceCells: [qualifiedKey],
+    });
+    return true;
   }
 
   /**

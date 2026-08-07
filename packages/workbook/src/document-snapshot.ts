@@ -1,6 +1,7 @@
 import type { SpreadsheetDocumentState } from "./document-state";
 import type {
   NamedRange,
+  CellData,
   SheetObject,
   SpreadsheetTable,
   Worksheet,
@@ -56,22 +57,7 @@ function cloneSheets(sheets: Record<string, Worksheet>): Record<string, Workshee
       printSettings: cloneWorksheetPrintSettings(sheet.printSettings),
     };
     for (const [key, cell] of Object.entries(result[id].cells)) {
-      result[id].cells[key] = {
-        ...cell,
-        format: cloneCellFormat(cell.format),
-        spill: cell.spill?.kind === "child"
-          ? {
-              kind: "child",
-              anchor: { ...cell.spill.anchor },
-            }
-          : cell.spill?.kind === "anchor"
-            ? {
-                kind: "anchor",
-                width: cell.spill.width,
-                height: cell.spill.height,
-              }
-            : undefined,
-      };
+      result[id].cells[key] = cloneDocumentCell(cell);
     }
     for (const [key, region] of Object.entries(result[id].merges)) {
       result[id].merges[key] = {
@@ -81,6 +67,26 @@ function cloneSheets(sheets: Record<string, Worksheet>): Record<string, Workshee
     }
   }
   return result;
+}
+
+export function cloneDocumentCell(cell: CellData): CellData {
+  return {
+    ...cell,
+    format: cloneCellFormat(cell.format),
+    source: cell.source ? { ...cell.source } : undefined,
+    spill: cell.spill?.kind === "child"
+      ? {
+          kind: "child",
+          anchor: { ...cell.spill.anchor },
+        }
+      : cell.spill?.kind === "anchor"
+        ? {
+            kind: "anchor",
+            width: cell.spill.width,
+            height: cell.spill.height,
+          }
+        : undefined,
+  };
 }
 
 export function cloneDocument(

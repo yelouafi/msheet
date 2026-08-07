@@ -290,6 +290,13 @@ export interface EditorSessionContext {
     action: () => T,
     shouldRecord?: (result: T) => boolean,
   ): T;
+  withCellInputHistoryResult<T>(
+    sheetId: string,
+    row: number,
+    col: number,
+    action: () => T,
+    shouldRecord?: (result: T) => boolean,
+  ): T;
 }
 
 export interface SpreadsheetEditorSessionApi {
@@ -416,7 +423,10 @@ export class EditorSessionFacet implements SpreadsheetEditorSessionApi {
     }
 
     const targetSheetId = editingSheetId ?? activeSheetId;
-    const result = this.context.withDocumentHistoryResult(
+    const result = this.context.withCellInputHistoryResult(
+      targetSheetId,
+      editingCell.row,
+      editingCell.col,
       () => this.context.engine.setCellInput(
         targetSheetId,
         editingCell.row,

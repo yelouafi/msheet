@@ -1,17 +1,45 @@
 import type { DocumentSnapshot } from "@msheet/workbook";
+import type { CellData } from "@msheet/core/types";
 
 const MAX_HISTORY_STACK = 50;
 
-export interface HistoryEntry {
+export interface SnapshotHistoryEntry {
+  kind: "snapshot";
   before: DocumentSnapshot;
   after: DocumentSnapshot;
 }
+
+export interface CellHistoryEntry {
+  kind: "cell";
+  sheetId: string;
+  row: number;
+  col: number;
+  before: CellData | undefined;
+  after: CellData | undefined;
+}
+
+export type HistoryEntry = SnapshotHistoryEntry | CellHistoryEntry;
 
 export interface HistoryState {
   undoStack: HistoryEntry[];
   redoStack: HistoryEntry[];
   /** Monotonic count of history-head movements. */
   historyHeadVersion: number;
+}
+
+export function recordHistoryEntry(
+  getHistory: () => HistoryState,
+  setHistory: (state: Partial<HistoryState>) => void,
+  entry: HistoryEntry,
+): void {
+  const currentHistory = getHistory();
+  const undoStack = [...currentHistory.undoStack, entry];
+  if (undoStack.length > MAX_HISTORY_STACK) undoStack.shift();
+  setHistory({
+    undoStack,
+    redoStack: [],
+    historyHeadVersion: currentHistory.historyHeadVersion + 1,
+  });
 }
 
 /**
@@ -50,15 +78,30 @@ export function withHistoryResult<T>(
 
   const after = getSnapshot();
 
-  const currentHistory = getHistory();
-  const entry: HistoryEntry = { before, after };
-  const undoStack = [...currentHistory.undoStack, entry];
-  if (undoStack.length > MAX_HISTORY_STACK) undoStack.shift();
+  recordHistoryEntry(getHistory, setHistory, { kind: "snapshot", before, after });
+  return result;
+}
 
-  setHistory({
-    undoStack,
-    redoStack: [],
-    historyHeadVersion: currentHistory.historyHeadVersion + 1,
+/**
+ * Records a single-cell edit without cloning the entire workbook.
+ */
+export function withCellHistoryResult<T>(
+  location: { sheetId: string; row: number; col: number },
+  getCellSnapshot: () => CellData | undefined,
+  getHistory: () => HistoryState,
+  setHistory: (state: Partial<HistoryState>) => void,
+  action: () => T,
+  shouldRecord: (result: T) => boolean = (result) => Boolean(result),
+): T {
+  const before = getCellSnapshot();
+  const result = action();
+  if (!shouldRecord(result)) return result;
+  const after = getCellSnapshot();
+  recordHistoryEntry(getHistory, setHistory, {
+    kind: "cell",
+    ...location,
+    before,
+    after,
   });
   return result;
 }
@@ -78,6 +121,7 @@ export async function withHistoryResultAsync<T>(
   setHistory: (state: Partial<HistoryState>) => void,
   action: () => Promise<T>,
   shouldRecord: (result: T) => boolean = (result) => Boolean(result),
+  getMovedHeadSnapshot?: () => DocumentSnapshot | undefined,
 ): Promise<T> {
   const before = getSnapshot();
   const historyHeadVersionAtStart = getHistory().historyHeadVersion;
@@ -89,12 +133,18 @@ export async function withHistoryResultAsync<T>(
   const currentUndoStack = currentHistory.undoStack;
   const historyHeadMovedWhileInFlight =
     currentHistory.historyHeadVersion !== historyHeadVersionAtStart;
+  const latestUndoEntry = currentUndoStack[currentUndoStack.length - 1];
+  const latestRedoEntry = currentHistory.redoStack[currentHistory.redoStack.length - 1];
+  const movedHeadSnapshot = getMovedHeadSnapshot?.()
+    ?? (latestUndoEntry?.kind === "snapshot"
+      ? latestUndoEntry.after
+      : latestRedoEntry?.kind === "snapshot"
+        ? latestRedoEntry.before
+        : undefined);
   const rebasedBefore = historyHeadMovedWhileInFlight
-    ? currentUndoStack[currentUndoStack.length - 1]?.after
-      ?? currentHistory.redoStack[currentHistory.redoStack.length - 1]?.before
-      ?? before
+    ? movedHeadSnapshot ?? before
     : before;
-  const entry: HistoryEntry = { before: rebasedBefore, after };
+  const entry: SnapshotHistoryEntry = { kind: "snapshot", before: rebasedBefore, after };
   const undoStack = [...currentUndoStack, entry];
   if (undoStack.length > MAX_HISTORY_STACK) undoStack.shift();
 
@@ -109,7 +159,7 @@ export async function withHistoryResultAsync<T>(
 export function undo(
   getHistory: () => HistoryState,
   setHistory: (state: Partial<HistoryState>) => void,
-  setDocument: (document: DocumentSnapshot) => void,
+  applyEntry: (entry: HistoryEntry, direction: "undo" | "redo") => void,
 ): void {
   const { undoStack, redoStack, historyHeadVersion } = getHistory();
   if (undoStack.length === 0) return;
@@ -118,7 +168,7 @@ export function undo(
   const newUndo = undoStack.slice(0, -1);
   const newRedo = [...redoStack, entry];
 
-  setDocument(entry.before);
+  applyEntry(entry, "undo");
   setHistory({
     undoStack: newUndo,
     redoStack: newRedo,
@@ -129,7 +179,7 @@ export function undo(
 export function redo(
   getHistory: () => HistoryState,
   setHistory: (state: Partial<HistoryState>) => void,
-  setDocument: (document: DocumentSnapshot) => void,
+  applyEntry: (entry: HistoryEntry, direction: "undo" | "redo") => void,
 ): void {
   const { undoStack, redoStack, historyHeadVersion } = getHistory();
   if (redoStack.length === 0) return;
@@ -138,7 +188,7 @@ export function redo(
   const newRedo = redoStack.slice(0, -1);
   const newUndo = [...undoStack, entry];
 
-  setDocument(entry.after);
+  applyEntry(entry, "redo");
   setHistory({
     undoStack: newUndo,
     redoStack: newRedo,

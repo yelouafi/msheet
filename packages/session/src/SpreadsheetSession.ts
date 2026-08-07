@@ -12,12 +12,14 @@ import type {
 import type {
   DataValidationMessageCode,
   DataValidationSourceError,
+  DocumentSnapshot,
   SpreadsheetEngine,
 } from "@msheet/workbook";
 import {
   type HistoryEntry,
   type HistoryState,
   withHistory,
+  withCellHistoryResult,
   withHistoryResult,
   withHistoryResultAsync,
   undo as undoHistory,
@@ -185,6 +187,8 @@ interface SessionFacets {
 export class SpreadsheetSession {
   private state: SessionState;
   private listeners = new Set<SessionListener>();
+  private asyncDocumentHistoryDepth = 0;
+  private asyncHistoryHeadSnapshot: DocumentSnapshot | undefined;
   readonly conditionalFormats: SpreadsheetConditionalFormatSessionApi;
   readonly clipboard: SpreadsheetClipboardSessionApi;
   readonly dataValidation: SpreadsheetDataValidationSessionApi;
@@ -345,6 +349,14 @@ export class SpreadsheetSession {
       withDocumentHistory: (action) => this.withDocumentHistory(action),
       withDocumentHistoryResult: (action, shouldRecord) =>
         this.withDocumentHistoryResult(action, shouldRecord),
+      withCellInputHistoryResult: (sheetId, row, col, action, shouldRecord) =>
+        this.withCellInputHistoryResult(
+          sheetId,
+          row,
+          col,
+          action,
+          shouldRecord,
+        ),
     });
     const filters = new FilterSessionFacet({
       engine: this.engine,
@@ -637,14 +649,40 @@ export class SpreadsheetSession {
       (history) => this.setHistoryState(history),
       action,
     );
+    this.captureAsyncHistoryHeadSnapshot();
   }
 
   private withDocumentHistoryResult<T>(
     action: () => T,
     shouldRecord?: (result: T) => boolean,
   ): T {
-    return withHistoryResult(
+    const result = withHistoryResult(
       () => this.engine.createDocumentSnapshot(),
+      () => this.getHistoryState(),
+      (history) => this.setHistoryState(history),
+      action,
+      shouldRecord,
+    );
+    this.captureAsyncHistoryHeadSnapshot();
+    return result;
+  }
+
+  private withCellInputHistoryResult<T>(
+    sheetId: string,
+    row: number,
+    col: number,
+    action: () => T,
+    shouldRecord?: (result: T) => boolean,
+  ): T {
+    if (
+      this.asyncDocumentHistoryDepth > 0
+      || !this.engine.canUseCellSnapshotHistory(sheetId)
+    ) {
+      return this.withDocumentHistoryResult(action, shouldRecord);
+    }
+    return withCellHistoryResult(
+      { sheetId, row, col },
+      () => this.engine.createCellSnapshot(sheetId, row, col),
       () => this.getHistoryState(),
       (history) => this.setHistoryState(history),
       action,
@@ -652,17 +690,37 @@ export class SpreadsheetSession {
     );
   }
 
-  private withDocumentHistoryResultAsync<T>(
+  private async withDocumentHistoryResultAsync<T>(
     action: () => Promise<T>,
     shouldRecord?: (result: T) => boolean,
   ): Promise<T> {
-    return withHistoryResultAsync(
-      () => this.engine.createDocumentSnapshot(),
-      () => this.getHistoryState(),
-      (history) => this.setHistoryState(history),
-      action,
-      shouldRecord,
-    );
+    if (this.asyncDocumentHistoryDepth === 0) {
+      this.asyncHistoryHeadSnapshot = undefined;
+    }
+    this.asyncDocumentHistoryDepth += 1;
+    try {
+      const result = await withHistoryResultAsync(
+        () => this.engine.createDocumentSnapshot(),
+        () => this.getHistoryState(),
+        (history) => this.setHistoryState(history),
+        action,
+        shouldRecord,
+        () => this.asyncHistoryHeadSnapshot,
+      );
+      this.captureAsyncHistoryHeadSnapshot();
+      return result;
+    } finally {
+      this.asyncDocumentHistoryDepth -= 1;
+      if (this.asyncDocumentHistoryDepth === 0) {
+        this.asyncHistoryHeadSnapshot = undefined;
+      }
+    }
+  }
+
+  private captureAsyncHistoryHeadSnapshot(): void {
+    if (this.asyncDocumentHistoryDepth > 0) {
+      this.asyncHistoryHeadSnapshot = this.engine.createDocumentSnapshot();
+    }
   }
 
   private syncWithEngine(): void {
@@ -848,8 +906,9 @@ export class SpreadsheetSession {
     undoHistory(
       () => this.getHistoryState(),
       (history) => this.setHistoryState(history),
-      (document) => this.engine.replaceDocument(document),
+      (entry, direction) => this.applyHistoryEntry(entry, direction),
     );
+    this.captureAsyncHistoryHeadSnapshot();
     this.dismissClipboardOverlay();
   }
 
@@ -860,9 +919,23 @@ export class SpreadsheetSession {
     redoHistory(
       () => this.getHistoryState(),
       (history) => this.setHistoryState(history),
-      (document) => this.engine.replaceDocument(document),
+      (entry, direction) => this.applyHistoryEntry(entry, direction),
     );
+    this.captureAsyncHistoryHeadSnapshot();
     this.dismissClipboardOverlay();
+  }
+
+  private applyHistoryEntry(entry: HistoryEntry, direction: "undo" | "redo"): void {
+    if (entry.kind === "snapshot") {
+      this.engine.replaceDocument(direction === "undo" ? entry.before : entry.after);
+      return;
+    }
+    this.engine.restoreCellSnapshot(
+      entry.sheetId,
+      entry.row,
+      entry.col,
+      direction === "undo" ? entry.before : entry.after,
+    );
   }
 }
 

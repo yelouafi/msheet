@@ -2449,6 +2449,53 @@ describe("PivotTableSessionFacet", () => {
     expect(engine.getSheetObject(chart.id)).toBeUndefined();
   });
 
+  it("rebases in-flight PivotTable history after undoing a lightweight cell edit", async () => {
+    const deferred = createDeferredPivotExecutor();
+    ({ engine, session } = createHarness(20, 10, deferred.executor));
+    sourceSheetId = session.getState().activeSheetId;
+    setSalesSource(engine, sourceSheetId);
+    session.selection.setRange({ row: 0, col: 0 }, { row: 2, col: 2 });
+    const created = createAutomaticPivot(session);
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+
+    session.sheets.setActiveSheet(sourceSheetId);
+    session.selection.setActiveCell({ row: 10, col: 9 });
+    session.editor.startEditing("temporary");
+    session.editor.commitEdit();
+    expect(session.getState().undoStack.slice(-1)[0]?.kind).toBe("cell");
+
+    const commandResult = session.pivotTables.dispatchCommandAsync({
+      kind: "setPivotTableGrandTotalMode",
+      pivotTableId: created.pivotTable.id,
+      mode: "off",
+    });
+    expect(deferred.executions).toHaveLength(1);
+
+    session.undo();
+    expect(cellValue(engine, sourceSheetId, 10, 9)).toBeNull();
+
+    deferred.executions[0]!.resolve(
+      computePivotOutput(deferred.executions[0]!.input),
+    );
+    await expect(commandResult).resolves.toMatchObject({
+      ok: true,
+      changed: true,
+    });
+
+    session.undo();
+    expect(
+      engine.getPivotTable(created.pivotTable.id)?.definition.grandTotalMode,
+    ).toBe("rowsAndColumns");
+    expect(cellValue(engine, sourceSheetId, 10, 9)).toBeNull();
+
+    session.redo();
+    expect(
+      engine.getPivotTable(created.pivotTable.id)?.definition.grandTotalMode,
+    ).toBe("off");
+    expect(cellValue(engine, sourceSheetId, 10, 9)).toBeNull();
+  });
+
   it("rebases in-flight PivotTable history after redoing an unrelated chart", async () => {
     const deferred = createDeferredPivotExecutor();
     ({ engine, session } = createHarness(20, 10, deferred.executor));

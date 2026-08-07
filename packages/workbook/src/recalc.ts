@@ -6,6 +6,7 @@ import type {
   SpreadsheetTable,
   Worksheet,
 } from "@msheet/core/types";
+import type { RectBounds } from "@msheet/core/bounds";
 import { cellKey } from "@msheet/core/cell-address";
 import { SpreadsheetError, ErrorType } from "@msheet/core/errors";
 import type { ASTNode } from "@msheet/formula/ast";
@@ -74,6 +75,14 @@ export interface FormulaRecalcPlan {
   graph: Map<string, Set<string>>;
   dependents: Map<string, Set<string>>;
   parseErrors: Record<string, Record<string, string>>;
+  /** Formula-plan entries changed since the previous recalculation. */
+  pendingDirtyKeys: Set<string>;
+  /** Formula anchors keyed by every cell that can block their current spill footprint. */
+  spillDependents: Map<string, Set<string>>;
+  /** Desired spill footprint cells, including blocked projections, keyed by formula anchor. */
+  spillFootprints: Map<string, Set<string>>;
+  /** Materialized spill children keyed by formula anchor. */
+  spillChildren: Map<string, Set<string>>;
   volatileKeys: Set<string>;
 }
 
@@ -88,8 +97,100 @@ export function createEmptyFormulaRecalcPlan(): FormulaRecalcPlan {
     graph: new Map(),
     dependents: new Map(),
     parseErrors: {},
+    pendingDirtyKeys: new Set(),
+    spillDependents: new Map(),
+    spillFootprints: new Map(),
+    spillChildren: new Map(),
     volatileKeys: new Set(),
   };
+}
+
+function setsEqual(left: ReadonlySet<string> | undefined, right: ReadonlySet<string>): boolean {
+  if (!left || left.size !== right.size) return !left && right.size === 0;
+  for (const value of left) {
+    if (!right.has(value)) return false;
+  }
+  return true;
+}
+
+function removeSpillDependentEdge(
+  plan: FormulaRecalcPlan,
+  dependencyKey: string,
+  anchorKey: string,
+): void {
+  const anchors = plan.spillDependents.get(dependencyKey);
+  if (!anchors) return;
+  anchors.delete(anchorKey);
+  if (anchors.size === 0) plan.spillDependents.delete(dependencyKey);
+}
+
+function createSpillFootprintKeys(anchorKey: string, bounds: RectBounds | null): Set<string> {
+  const keys = new Set<string>();
+  if (!bounds) return keys;
+  const separatorIndex = anchorKey.indexOf("!");
+  if (separatorIndex < 0) return keys;
+  const sheetId = anchorKey.slice(0, separatorIndex);
+  const anchorCoord = anchorKey.slice(separatorIndex + 1);
+  for (let row = bounds.topLeft.row; row <= bounds.bottomRight.row; row += 1) {
+    for (let col = bounds.topLeft.col; col <= bounds.bottomRight.col; col += 1) {
+      const coord = cellKey(row, col);
+      if (coord !== anchorCoord) keys.add(`${sheetId}!${coord}`);
+    }
+  }
+  return keys;
+}
+
+function setTrackedSpillProjection(
+  plan: FormulaRecalcPlan,
+  anchorKey: string,
+  projection: { bounds: RectBounds | null; projected: boolean },
+): boolean {
+  const previousFootprint = plan.spillFootprints.get(anchorKey);
+  for (const dependencyKey of previousFootprint ?? []) {
+    removeSpillDependentEdge(plan, dependencyKey, anchorKey);
+  }
+
+  const footprint = createSpillFootprintKeys(anchorKey, projection.bounds);
+  if (footprint.size > 0) {
+    plan.spillFootprints.set(anchorKey, footprint);
+    for (const dependencyKey of footprint) {
+      const anchors = plan.spillDependents.get(dependencyKey) ?? new Set<string>();
+      anchors.add(anchorKey);
+      plan.spillDependents.set(dependencyKey, anchors);
+    }
+  } else {
+    plan.spillFootprints.delete(anchorKey);
+  }
+
+  const previousChildren = plan.spillChildren.get(anchorKey);
+  const children = projection.projected ? new Set(footprint) : new Set<string>();
+  if (children.size > 0) {
+    plan.spillChildren.set(anchorKey, children);
+  } else {
+    plan.spillChildren.delete(anchorKey);
+  }
+  return !setsEqual(previousChildren, children);
+}
+
+function seedTrackedSpillProjection(
+  plan: FormulaRecalcPlan,
+  sheetId: string,
+  coord: string,
+  cell: CellData,
+): void {
+  if (cell.spill?.kind !== "anchor") return;
+  const anchor = parseCellCoord(coord);
+  if (!anchor) return;
+  setTrackedSpillProjection(plan, `${sheetId}!${coord}`, {
+    bounds: {
+      topLeft: anchor,
+      bottomRight: {
+        row: anchor.row + cell.spill.height - 1,
+        col: anchor.col + cell.spill.width - 1,
+      },
+    },
+    projected: true,
+  });
 }
 
 function buildSheetNameMaps(
@@ -330,6 +431,7 @@ export function rebuildFormulaRecalcPlan(
 
     const currentSheetName = sheetIdToName[sheetId] ?? sheetId;
     for (const [coord, cell] of Object.entries(sheet.cells)) {
+      seedTrackedSpillProjection(plan, sheetId, coord, cell);
       const parsed = parseFormulaCell(cell, functionRegistry);
       if (parsed === null) continue;
 
@@ -339,6 +441,7 @@ export function rebuildFormulaRecalcPlan(
       }
 
       setFormulaPlanValue(plan.formulas, sheetId, coord, parsed.ast);
+      plan.pendingDirtyKeys.add(`${sheetId}!${coord}`);
       updateGraphEntry(
         plan,
         `${sheetId}!${coord}`,
@@ -366,6 +469,7 @@ export function syncFormulaRecalcPlanCell(
   coord: string,
   functionRegistry?: FormulaFunctionRegistry,
 ): void {
+  plan.pendingDirtyKeys.add(`${sheetId}!${coord}`);
   deleteFormulaPlanValue(plan.formulas, sheetId, coord);
   deleteFormulaPlanValue(plan.parseErrors, sheetId, coord);
   removeGraphEntry(plan, `${sheetId}!${coord}`);
@@ -574,9 +678,96 @@ export function parseInput(
   applyAutoDisplayFormat(cell);
 }
 
+interface DirtyFormulaSelection {
+  cleanupKeys: Set<string>;
+  evaluationKeys: Set<string>;
+}
+
+function hasFormulaParseError(plan: FormulaRecalcPlan, qualifiedKey: string): boolean {
+  const [sheetId, coord] = qualifiedKey.split("!");
+  return plan.parseErrors[sheetId]?.[coord] !== undefined;
+}
+
+function collectDirtyFormulaSelection(
+  plan: FormulaRecalcPlan,
+  dirtyRoots: Iterable<string>,
+): DirtyFormulaSelection {
+  const cleanupKeys = new Set<string>();
+  const evaluationKeys = new Set<string>();
+  const pending = [...dirtyRoots, ...plan.pendingDirtyKeys, ...plan.volatileKeys];
+  const visited = new Set<string>();
+
+  for (let index = 0; index < pending.length; index += 1) {
+    const key = pending[index]!;
+    if (visited.has(key)) continue;
+    visited.add(key);
+
+    if (plan.graph.has(key) || hasFormulaParseError(plan, key)) {
+      evaluationKeys.add(key);
+      cleanupKeys.add(key);
+    } else if (plan.spillFootprints.has(key) || plan.spillChildren.has(key)) {
+      cleanupKeys.add(key);
+    }
+
+    for (const dependent of plan.dependents.get(key) ?? []) {
+      if (!visited.has(dependent)) pending.push(dependent);
+    }
+    for (const dependent of plan.spillDependents.get(key) ?? []) {
+      if (!visited.has(dependent)) pending.push(dependent);
+    }
+  }
+
+  return { cleanupKeys, evaluationKeys };
+}
+
+function clearTrackedFormulaSpill(
+  plan: FormulaRecalcPlan,
+  sheets: Record<string, Worksheet>,
+  anchorKey: string,
+): void {
+  const [anchorSheetId, anchorCoordKey] = anchorKey.split("!");
+  const anchorCoord = parseCellCoord(anchorCoordKey);
+  if (!anchorCoord) return;
+
+  for (const childKey of plan.spillChildren.get(anchorKey) ?? []) {
+    const [childSheetId, childCoordKey] = childKey.split("!");
+    if (childSheetId !== anchorSheetId) continue;
+    const child = sheets[childSheetId]?.cells[childCoordKey];
+    if (
+      child?.spill?.kind !== "child"
+      || child.spill.anchor.row !== anchorCoord.row
+      || child.spill.anchor.col !== anchorCoord.col
+    ) {
+      continue;
+    }
+    if (child.format) {
+      sheets[childSheetId]!.cells[childCoordKey] = {
+        input: "",
+        value: null,
+        format: child.format,
+      };
+    } else {
+      delete sheets[childSheetId]!.cells[childCoordKey];
+    }
+  }
+
+  const anchor = sheets[anchorSheetId]?.cells[anchorCoordKey];
+  if (anchor?.spill?.kind === "anchor") {
+    const nextAnchor = { ...anchor };
+    delete nextAnchor.spill;
+    sheets[anchorSheetId]!.cells[anchorCoordKey] = nextAnchor;
+  }
+}
+
+function resetTrackedSpillProjections(plan: FormulaRecalcPlan): void {
+  plan.spillDependents.clear();
+  plan.spillFootprints.clear();
+  plan.spillChildren.clear();
+}
+
 /**
- * Recalculate all formula cells across all sheets.
- * Uses topological sort to evaluate in dependency order.
+ * Recalculate the selected formula cells in dependency order. A null selection
+ * preserves the full-recalculation behavior used for structural mutations.
  */
 function recalculateOnce(
   sheets: Record<string, Worksheet>,
@@ -584,16 +775,40 @@ function recalculateOnce(
   numeric: NumericBackend = numberBackend,
   options: Omit<RecalculationOptions, "formulaPlan" | "dirtyRoots">,
   formulaPlan: FormulaRecalcPlan,
-): void {
+  selection: DirtyFormulaSelection | null,
+): boolean {
   const { formulas, graph, parseErrors } = formulaPlan;
   const { sheetIdToName, sheetNameToId } = buildSheetNameMaps(sheets, sheetOrder);
   const namedRanges = options.namedRanges ?? {};
   const tables = options.tables ?? {};
-  const evaluationGraph = graph;
-  const parseErrorKeys = collectParseErrorKeys(parseErrors, null);
+  const evaluationGraph = selection === null
+    ? graph
+    : new Map(
+        [...graph]
+          .filter(([key]) => selection.evaluationKeys.has(key)),
+      );
+  const parseErrorKeys = collectParseErrorKeys(
+    parseErrors,
+    selection?.evaluationKeys ?? null,
+  );
+  let spillTopologyChanged = false;
 
-  for (const sheet of Object.values(sheets)) {
-    clearSheetSpills(sheet);
+  if (selection === null) {
+    for (const sheet of Object.values(sheets)) {
+      clearSheetSpills(sheet);
+    }
+    resetTrackedSpillProjections(formulaPlan);
+  } else {
+    for (const key of selection.cleanupKeys) {
+      clearTrackedFormulaSpill(formulaPlan, sheets, key);
+      if (!graph.has(key)) {
+        spillTopologyChanged = setTrackedSpillProjection(
+          formulaPlan,
+          key,
+          { bounds: null, projected: false },
+        ) || spillTopologyChanged;
+      }
+    }
   }
 
   for (const key of evaluationGraph.keys()) {
@@ -617,6 +832,11 @@ function recalculateOnce(
       ...cell,
       value: new SpreadsheetError(ErrorType.NAME, message),
     };
+    spillTopologyChanged = setTrackedSpillProjection(
+      formulaPlan,
+      key,
+      { bounds: null, projected: false },
+    ) || spillTopologyChanged;
   }
 
   // Topological sort
@@ -630,6 +850,11 @@ function recalculateOnce(
       const cell = sheet.cells[coord];
       if (cell) {
         sheet.cells[coord] = { ...cell, value: new SpreadsheetError(ErrorType.CYCLE) };
+        spillTopologyChanged = setTrackedSpillProjection(
+          formulaPlan,
+          key,
+          { bounds: null, projected: false },
+        ) || spillTopologyChanged;
       }
     }
   }
@@ -734,11 +959,24 @@ function recalculateOnce(
         isCellBlocked: (row, col) => (
           options.virtualCellProvider?.getCellData(sheetId, row, col) !== undefined
         ),
+        onSpillProjection: (projection) => {
+          spillTopologyChanged = setTrackedSpillProjection(
+            formulaPlan,
+            key,
+            projection,
+          ) || spillTopologyChanged;
+        },
       });
     } catch {
       sheet.cells[coord] = { ...cell, value: new SpreadsheetError(ErrorType.VALUE) };
+      spillTopologyChanged = setTrackedSpillProjection(
+        formulaPlan,
+        key,
+        { bounds: null, projected: false },
+      ) || spillTopologyChanged;
     }
   }
+  return spillTopologyChanged;
 }
 
 export function recalculate(
@@ -757,13 +995,43 @@ export function recalculate(
       options.functionRegistry,
       tables,
     );
+
+  if (options.dirtyRoots !== undefined) {
+    const selection = collectDirtyFormulaSelection(formulaPlan, options.dirtyRoots);
+    if (selection.evaluationKeys.size === 0 && selection.cleanupKeys.size === 0) {
+      formulaPlan.pendingDirtyKeys.clear();
+      return formulaPlan;
+    }
+    const spillTopologyChanged = recalculateOnce(
+      sheets,
+      sheetOrder,
+      numeric,
+      options,
+      formulaPlan,
+      selection,
+    );
+    formulaPlan.pendingDirtyKeys.clear();
+    if (!spillTopologyChanged) return formulaPlan;
+
+    // Spill aliases participate in dependency extraction. Rebuild only when a
+    // targeted evaluation changed which cells are materialized as children.
+    formulaPlan = rebuildFormulaRecalcPlan(
+      sheets,
+      sheetOrder,
+      namedRanges,
+      options.functionRegistry,
+      tables,
+    );
+  }
+
   let previousAliasSignature = getSpillAliasSignature(sheets, sheetOrder);
 
   for (let pass = 0; pass < 3; pass++) {
-    recalculateOnce(sheets, sheetOrder, numeric, options, formulaPlan);
+    recalculateOnce(sheets, sheetOrder, numeric, options, formulaPlan, null);
 
     const nextAliasSignature = getSpillAliasSignature(sheets, sheetOrder);
     if (nextAliasSignature === previousAliasSignature) {
+      formulaPlan.pendingDirtyKeys.clear();
       return formulaPlan;
     }
 
@@ -777,5 +1045,6 @@ export function recalculate(
     );
   }
 
+  formulaPlan.pendingDirtyKeys.clear();
   return formulaPlan;
 }
