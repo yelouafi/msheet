@@ -2398,6 +2398,10 @@ describe("Spreadsheet DOM interactions", () => {
     });
     expect(within(dialog).getByTestId("pivot-table-source").textContent)
       .toBe("=Sheet1!$A$1:$C$3");
+    expect(within(dialog).queryByText("Initial field layout")).toBeNull();
+    expect(within(dialog).queryByText("Region")).toBeNull();
+    expect(within(dialog).queryByText("Units")).toBeNull();
+    expect(within(dialog).queryByText("Sales")).toBeNull();
     expect(within(dialog).queryByText("Rows")).toBeNull();
     expect(within(dialog).queryByText("Values")).toBeNull();
 

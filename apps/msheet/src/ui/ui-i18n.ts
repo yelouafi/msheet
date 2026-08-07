@@ -345,7 +345,6 @@ export type UiMessageKey =
   | "pivotTable.description"
   | "pivotTable.source"
   | "pivotTable.sourceUnavailable"
-  | "pivotTable.fields"
   | "pivotTable.destination"
   | "pivotTable.newWorksheet"
   | "pivotTable.existingWorksheet"
@@ -1649,7 +1648,6 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "pivotTable.description": "Summarize the selected table or range at a workbook destination.",
     "pivotTable.source": "Source",
     "pivotTable.sourceUnavailable": "No valid source selected",
-    "pivotTable.fields": "Initial field layout",
     "pivotTable.destination": "Destination",
     "pivotTable.newWorksheet": "New worksheet",
     "pivotTable.existingWorksheet": "Existing worksheet",
@@ -2950,7 +2948,6 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "pivotTable.description": "Synthétisez le tableau ou la plage sélectionnée à un emplacement du classeur.",
     "pivotTable.source": "Source",
     "pivotTable.sourceUnavailable": "Aucune source valide sélectionnée",
-    "pivotTable.fields": "Disposition initiale des champs",
     "pivotTable.destination": "Destination",
     "pivotTable.newWorksheet": "Nouvelle feuille",
     "pivotTable.existingWorksheet": "Feuille existante",

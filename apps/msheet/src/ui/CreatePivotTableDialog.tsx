@@ -136,40 +136,6 @@ export function CreatePivotTableDialog({
             </div>
           </section>
 
-          <section>
-            <h3 className="text-[12px] font-semibold uppercase tracking-wide text-gray-500">
-              {t("pivotTable.fields")}
-            </h3>
-            <div className="mt-1.5 max-h-[180px] overflow-y-auto rounded-lg border border-gray-200">
-              {viewModel.fields.length > 0 ? (
-                viewModel.fields.map((field) => (
-                  <div
-                    key={field.id}
-                    className="flex items-center justify-between gap-3 border-b border-gray-100 px-3 py-2 last:border-b-0"
-                  >
-                    <span className="min-w-0 truncate text-[13px] text-gray-800">
-                      {field.name}
-                    </span>
-                    <span className="flex shrink-0 gap-1">
-                      {field.defaultAreas.map((area) => (
-                        <span
-                          key={area}
-                          className="rounded-full bg-green-50 px-2 py-0.5 text-[10px] font-medium text-green-800"
-                        >
-                          {t(`pivotTable.area.${area}`)}
-                        </span>
-                      ))}
-                    </span>
-                  </div>
-                ))
-              ) : (
-                <p className="px-3 py-3 text-[12px] text-gray-500">
-                  {t("pivotTable.noFields")}
-                </p>
-              )}
-            </div>
-          </section>
-
           <PivotTableDestinationFields
             allowNewSheet
             anchor={destinationAnchor}

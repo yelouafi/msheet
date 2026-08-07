@@ -4124,6 +4124,13 @@ test("creates a PivotTable with every field area empty", async () => {
       `String(!!document.querySelector('[role="dialog"][aria-label="Create PivotTable"]'))`,
       "true",
     );
+    await waitForExpression(
+      view,
+      `String(Array.from(document.querySelectorAll(
+        '[role="dialog"][aria-label="Create PivotTable"] h3',
+      )).some((heading) => heading.textContent?.trim() === 'Initial field layout'))`,
+      "false",
+    );
     await view.click('[data-testid="create-pivot-table-submit"]');
     await waitForExpression(
       view,
