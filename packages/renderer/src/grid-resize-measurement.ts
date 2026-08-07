@@ -2,6 +2,7 @@ import {
   DEFAULT_COL_WIDTH,
   DEFAULT_ROW_HEIGHT,
 } from "@msheet/core/spreadsheet-defaults";
+import { parseKey } from "@msheet/core/cell-address";
 import type {
   CellCoord,
   CellData,
@@ -203,8 +204,31 @@ export function recomputeAutoExpandedRowHeightsFromSession<
   session,
 }: RecomputeAutoExpandedRowHeightsFromSessionOptions<TReadModel, TReadContext>): boolean {
   const { activeSheetId } = session.getState();
-  const rowHeights = session.grid.getDocumentState().sheets[activeSheetId]?.rowHeights;
+  const sheet = session.grid.getDocumentState().sheets[activeSheetId];
+  const rowHeights = sheet?.rowHeights;
   if (!rowHeights) return false;
+
+  const candidateColumnsByRow = new Map<number, Set<number>>();
+  for (const [key, cell] of Object.entries(sheet.cells)) {
+    if (cell.input === "" && cell.value === null) continue;
+    const { col, row } = parseKey(key);
+    if (row < 0 || row >= rows || col < 0 || col >= cols) continue;
+    const columns = candidateColumnsByRow.get(row) ?? new Set<number>();
+    columns.add(col);
+    candidateColumnsByRow.set(row, columns);
+  }
+
+  const autoExpandedRowPrefix = `${activeSheetId}:`;
+  for (const key of autoExpandedRowBaseHeights.keys()) {
+    if (!key.startsWith(autoExpandedRowPrefix)) continue;
+    const row = Number(key.slice(autoExpandedRowPrefix.length));
+    if (!Number.isInteger(row) || row < 0 || row >= rows) continue;
+    if (!candidateColumnsByRow.has(row)) {
+      candidateColumnsByRow.set(row, new Set());
+    }
+  }
+
+  if (candidateColumnsByRow.size === 0) return false;
 
   const cellSource = createGridRendererCellSource(
     layout,
@@ -213,7 +237,7 @@ export function recomputeAutoExpandedRowHeightsFromSession<
   const readContext = cellSource.reader.createReadContext();
   let changed = false;
 
-  for (let row = 0; row < rows; row++) {
+  for (const [row, candidateColumns] of candidateColumnsByRow) {
     const key = createAutoExpandedRowKey(activeSheetId, row);
     const baseHeight =
       autoExpandedRowBaseHeights.get(key)
@@ -222,7 +246,7 @@ export function recomputeAutoExpandedRowHeightsFromSession<
 
     let nextHeight = baseHeight;
 
-    for (let col = 0; col < cols; col++) {
+    for (const col of candidateColumns) {
       const model = cellSource.reader.getCellReadModel(row, col, {
         context: readContext,
       });

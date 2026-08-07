@@ -2426,7 +2426,7 @@ export function createGridRuntime<
     const measurementHost = getRuntimeResizeMeasurementHost();
     if (!measurementHost) return false;
 
-    const layout = createGridRendererLayoutFromSession(rendererSession);
+    const layout = rendererModel.frameModel.layout;
     const changed = recomputeAutoExpandedRowHeightsFromSession({
       autoExpandedRowBaseHeights,
       cols: runtimeGridSize.cols,
