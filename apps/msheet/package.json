@@ -10,6 +10,7 @@
     "preview": "vite preview",
     "test": "vitest run",
     "bench:display-format": "vitest bench src/engine/__benchmarks__/display-format.bench.ts",
+    "bench:bulk-edit": "bun test ./tests/webview/bulk-edit-performance.test.ts",
     "bench:formula": "vitest bench src/engine/__benchmarks__/formula-recalc.bench.ts",
     "bench:formula:large": "vitest bench src/engine/__benchmarks__/formula-recalc-large.bench.ts",
     "bench:formula:hotspots": "vitest bench src/engine/__benchmarks__/function-hotspots.bench.ts",

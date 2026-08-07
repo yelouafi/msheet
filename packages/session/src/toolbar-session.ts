@@ -22,6 +22,7 @@ import type {
   CellData,
   CellFormat,
   CellWrapStyle,
+  SelectionRange,
   SelectionState,
   SpreadsheetTable,
 } from "@msheet/core/types";
@@ -498,6 +499,12 @@ export interface ToolbarSessionContext
   setDataValidationFeedback(feedback: SpreadsheetDataValidationFeedbackReadModel | null): void;
   setSelectionFocus(coord: CellCoord): void;
   undo(): void;
+  withCellRangeHistoryResult<T>(
+    sheetId: string,
+    range: SelectionRange,
+    action: () => T,
+    shouldRecord?: (result: T) => boolean,
+  ): T;
 }
 
 export interface SpreadsheetToolbarSessionApi {
@@ -1315,13 +1322,22 @@ export class ToolbarSessionFacet implements SpreadsheetToolbarSessionApi {
   clearSelection(): CellWriteResult {
     const state = this.context.getState();
     if (state.editingCell) return { ok: true };
-    const result = this.context.withDocumentHistoryResult(
-      () => this.context.engine.clearCells(
-        state.activeSheetId,
-        iterateSelection(state.selection),
-      ),
-      (writeResult) => writeResult.ok,
+    const selectedRange = state.selection.ranges.length === 1
+      ? state.selection.ranges[0]
+      : null;
+    const clear = () => this.context.engine.clearCells(
+      state.activeSheetId,
+      iterateSelection(state.selection),
     );
+    const shouldRecord = (writeResult: CellWriteResult) => writeResult.ok;
+    const result = selectedRange
+      ? this.context.withCellRangeHistoryResult(
+        state.activeSheetId,
+        selectedRange,
+        clear,
+        shouldRecord,
+      )
+      : this.context.withDocumentHistoryResult(clear, shouldRecord);
     this.publishDataValidationFeedback(result);
     return result;
   }

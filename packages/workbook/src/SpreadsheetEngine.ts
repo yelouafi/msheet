@@ -40,6 +40,7 @@ import type {
 import {
   areBoundsEqual,
   boundsToRegion,
+  doBoundsIntersect,
   normalizeBounds,
   type RectBounds,
 } from "@msheet/core/bounds";
@@ -56,6 +57,7 @@ import {
   syncFormulaRecalcPlanCell,
 } from "./recalc";
 import {
+  type CellRangeSnapshot,
   type DocumentSnapshot,
   cloneDocument,
   cloneDocumentCell,
@@ -514,6 +516,9 @@ interface DocumentMutationOptions extends WriteCellsOptions {
   invalidateAllPivotSources?: boolean;
   refreshAutomaticPivotSources?: boolean;
 }
+
+const MIN_BULK_CELL_WRITE_COUNT = 64;
+const MAX_BATCH_PARSE_CACHE_SIZE = 16_384;
 
 interface RowStructuralTableOverride {
   tableId: string;
@@ -1008,12 +1013,66 @@ export class SpreadsheetEngine {
   }
 
   /**
+   * Returns a sparse snapshot of one cell range for lightweight bulk history.
+   */
+  createCellRangeSnapshot(
+    sheetId: string,
+    range: SelectionRange,
+  ): CellRangeSnapshot {
+    const sheet = this.state.sheets[sheetId];
+    const requestedBounds = normalizeBounds(range);
+    let bounds = requestedBounds;
+    for (const merge of Object.values(sheet?.merges ?? {})) {
+      const mergeBounds = normalizeBounds(merge);
+      if (!doBoundsIntersect(requestedBounds, mergeBounds)) continue;
+      bounds = {
+        topLeft: {
+          row: Math.min(bounds.topLeft.row, mergeBounds.topLeft.row),
+          col: Math.min(bounds.topLeft.col, mergeBounds.topLeft.col),
+        },
+        bottomRight: {
+          row: Math.max(bounds.bottomRight.row, mergeBounds.bottomRight.row),
+          col: Math.max(bounds.bottomRight.col, mergeBounds.bottomRight.col),
+        },
+      };
+    }
+    const cells: Record<string, CellData> = {};
+    for (const [key, cell] of Object.entries(sheet?.cells ?? {})) {
+      const coord = parseCellCoordKey(key);
+      if (!coord || !boundsContainCoord(bounds, coord)) continue;
+      cells[key] = cloneDocumentCell(cell);
+    }
+    return {
+      cells,
+      config: { ...this.state.config },
+      range: boundsToRegion(bounds),
+      sheetGridSizes: Object.fromEntries(
+        Object.entries(this.state.sheets).map(([id, sheet]) => [
+          id,
+          {
+            ...(sheet.gridCols !== undefined ? { gridCols: sheet.gridCols } : {}),
+            ...(sheet.gridRows !== undefined ? { gridRows: sheet.gridRows } : {}),
+          },
+        ]),
+      ),
+      sheetId,
+    };
+  }
+
+  /**
    * Cell deltas are safe when the target sheet has no table metadata whose
    * auto-expansion or calculated-column state could be changed by the edit.
    */
   canUseCellSnapshotHistory(sheetId: string): boolean {
     return Boolean(this.state.sheets[sheetId])
       && !Object.values(this.state.tables).some((table) => table.sheetId === sheetId);
+  }
+
+  /**
+   * Range deltas are safe when cell writes cannot reshape table metadata.
+   */
+  canUseCellRangeSnapshotHistory(sheetId: string): boolean {
+    return this.canUseCellSnapshotHistory(sheetId);
   }
 
   /**
@@ -1042,6 +1101,50 @@ export class SpreadsheetEngine {
     }, {
       dirtyFormulaRoots: [qualifiedKey],
       dirtyPivotSourceCells: [qualifiedKey],
+    });
+    return true;
+  }
+
+  /**
+   * Restores a sparse cell-range snapshot and rebuilds formula dependencies
+   * once for the range transaction.
+   */
+  restoreCellRangeSnapshot(snapshot: CellRangeSnapshot): boolean {
+    if (!this.state.sheets[snapshot.sheetId]) return false;
+    const bounds = normalizeBounds(snapshot.range);
+    this.updateDocument((document) => {
+      const sheet = document.sheets[snapshot.sheetId];
+      if (!sheet) return;
+      for (const key of Object.keys(sheet.cells)) {
+        const coord = parseCellCoordKey(key);
+        if (coord && boundsContainCoord(bounds, coord)) {
+          delete sheet.cells[key];
+        }
+      }
+      for (const [key, cell] of Object.entries(snapshot.cells)) {
+        sheet.cells[key] = cloneDocumentCell(cell);
+      }
+      document.config = { ...snapshot.config };
+      for (const [id, gridSize] of Object.entries(snapshot.sheetGridSizes)) {
+        const target = document.sheets[id];
+        if (!target) continue;
+        if (gridSize.gridRows === undefined) {
+          delete target.gridRows;
+        } else {
+          target.gridRows = gridSize.gridRows;
+        }
+        if (gridSize.gridCols === undefined) {
+          delete target.gridCols;
+        } else {
+          target.gridCols = gridSize.gridCols;
+        }
+      }
+    }, {
+      dirtyPivotSourceRanges: [{
+        sheetId: snapshot.sheetId,
+        range: snapshot.range,
+      }],
+      formulaPlan: "rebuild",
     });
     return true;
   }
@@ -1825,9 +1928,40 @@ export class SpreadsheetEngine {
     if (dirtyFormulaRoots) {
       mutationOptions.dirtyFormulaRoots = dirtyFormulaRoots;
     }
+    const parsedInputCaches = entries.length >= MIN_BULK_CELL_WRITE_COUNT
+      ? {
+          canonical: new Map<string, CellData>(),
+          user: new Map<string, CellData>(),
+        }
+      : null;
+    const parseBatchCellInput = (
+      input: string,
+      parseOptions: ParseCellInputOptions = {},
+    ): CellData => {
+      if (!parsedInputCaches || parseOptions.format !== undefined) {
+        return this.parseCellInput(input, parseOptions);
+      }
+      const cache = parseOptions.formulaMode === "canonical"
+        ? parsedInputCaches.canonical
+        : parsedInputCaches.user;
+      const cached = cache.get(input);
+      if (cached) return cloneDocumentCell(cached);
+
+      const parsed = this.parseCellInput(input, parseOptions);
+      if (cache.size < MAX_BATCH_PARSE_CACHE_SIZE) {
+        cache.set(input, parsed);
+      }
+      return parsed;
+    };
 
     this.updateDocument((document) => {
       const hasTables = Object.keys(document.tables).length > 0;
+      const tableBoundsBySheet = new Map<string, RectBounds[]>();
+      for (const table of Object.values(document.tables)) {
+        const bounds = tableBoundsBySheet.get(table.sheetId) ?? [];
+        bounds.push(normalizeBounds(table.range));
+        tableBoundsBySheet.set(table.sheetId, bounds);
+      }
       const headerSyncTargets: Array<{ sheetId: string; coord: CellCoord }> = [];
       const autoExpansionTargets: TableAutoExpansionCellEdit[] = [];
 
@@ -1843,7 +1977,7 @@ export class SpreadsheetEngine {
 
         switch (write.kind) {
           case "input":
-            sheet.cells[key] = this.parseCellInput(write.input, {
+            sheet.cells[key] = parseBatchCellInput(write.input, {
               format: write.format,
               formulaMode: write.formulaMode,
             });
@@ -1877,7 +2011,7 @@ export class SpreadsheetEngine {
             break;
           }
           case "value-input":
-            sheet.cells[key] = this.parseCellInput(
+            sheet.cells[key] = parseBatchCellInput(
               this.resolveValuePasteInput(write.displayText, write.fallback),
               { format: write.format },
             );
@@ -1894,11 +2028,18 @@ export class SpreadsheetEngine {
             if (!existing) break;
 
             const format = cloneCellFormat(existing.format);
-            if (format) {
+            const retainsValidationCell = Boolean(getDataValidationRuleForCoord(
+              sheet.dataValidationRules,
+              write,
+            ));
+            const retainsTableCell = tableBoundsBySheet.get(write.sheetId)?.some(
+              (bounds) => boundsContainCoord(bounds, write),
+            ) ?? false;
+            if (format || retainsValidationCell || retainsTableCell) {
               sheet.cells[key] = {
                 input: "",
                 value: null,
-                format,
+                ...(format ? { format } : {}),
               };
             } else {
               delete sheet.cells[key];
@@ -1964,58 +2105,22 @@ export class SpreadsheetEngine {
    */
   clearCells(sheetId: string, coords: Iterable<CellCoord>): CellWriteResult {
     const sheet = this.state.sheets[sheetId];
-    const targets = [...coords].map((coord) => this.resolveSheetCoord(sheet, coord));
-    const rejection = this.rejectProtectedPivotCellWrites(
-      targets.map((coord) => ({ sheetId, row: coord.row, col: coord.col })),
-    );
-    if (rejection) return rejection;
-
-    const warnings: DataValidationWarning[] = [];
-    for (const target of targets) {
-      const validation = this.getDataValidationResult(sheetId, target, "");
-      if (!validation.valid && validation.behavior === "reject") {
-        return {
-          ok: false,
-          error: this.createDataValidationError(sheetId, target, validation),
-        };
-      }
-      if (!validation.valid && validation.behavior === "warn") {
-        warnings.push(this.createDataValidationWarning(sheetId, target, validation));
-      }
+    const uniqueTargets = new Map<string, CellCoord>();
+    for (const coord of coords) {
+      const target = this.resolveSheetCoord(sheet, coord);
+      uniqueTargets.set(cellKey(target.row, target.col), target);
     }
-
-    const dirtyFormulaRoots: string[] = [];
-    this.updateDocument((document) => {
-      const sheet = document.sheets[sheetId];
-      if (!sheet) return;
-
-      const cleared = new Set<string>();
-      const calculatedColumnEdits: TableCalculatedColumnCellEdit[] = [];
-      for (const coord of targets) {
-        const target = this.resolveSheetCoord(sheet, coord);
-        const key = cellKey(target.row, target.col);
-        if (cleared.has(key)) continue;
-        cleared.add(key);
-        dirtyFormulaRoots.push(`${sheetId}!${key}`);
-        const cell = sheet.cells[key];
-        if (!cell) continue;
-        sheet.cells[key] = {
-          ...cell,
-          input: "",
-          value: null,
-          source: undefined,
-        };
-        this.syncFormulaPlanCell(document, sheetId, key);
-        this.syncTableHeaderForCellEdit(document, sheetId, target);
-        calculatedColumnEdits.push({
-          sheetId,
-          coord: target,
-          kind: "nonFormula",
-        });
-      }
-      this.syncTableCalculatedColumnsForCellEdits(document, calculatedColumnEdits);
-    }, { dirtyFormulaRoots });
-    return warnings.length > 0 ? { ok: true, warnings } : { ok: true };
+    const writes = [...uniqueTargets.values()].map((target) => ({
+      kind: "clear-input" as const,
+      sheetId,
+      row: target.row,
+      col: target.col,
+    }));
+    return this.writeCells(writes, {
+      formulaPlan: writes.length >= MIN_BULK_CELL_WRITE_COUNT
+        ? "rebuild"
+        : "preserve",
+    });
   }
 
   /**

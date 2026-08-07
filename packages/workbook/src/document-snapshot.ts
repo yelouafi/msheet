@@ -2,6 +2,7 @@ import type { SpreadsheetDocumentState } from "./document-state";
 import type {
   NamedRange,
   CellData,
+  SelectionRange,
   SheetObject,
   SpreadsheetTable,
   Worksheet,
@@ -33,6 +34,17 @@ export interface DocumentSnapshot {
   pivotTables?: Record<PivotTableId, SpreadsheetPivotTable>;
   sheetObjects?: Record<string, SheetObject>;
   config: { rows: number; cols: number };
+}
+
+export interface CellRangeSnapshot {
+  cells: Record<string, CellData>;
+  config: { rows: number; cols: number };
+  range: SelectionRange;
+  sheetGridSizes: Record<string, {
+    gridCols?: number;
+    gridRows?: number;
+  }>;
+  sheetId: string;
 }
 
 /** Deep clone the cells of all sheets (for snapshotting) */

@@ -20,6 +20,7 @@ import type {
   CellCoord,
   CellData,
   CellSource,
+  SelectionRange,
   SelectionState,
   Worksheet,
 } from "@msheet/core/types";
@@ -143,6 +144,12 @@ export interface ClipboardActionContext {
   clipboardOverlayVisible: boolean;
   withDocumentHistory: (action: () => void) => void;
   withDocumentHistoryResult: <T>(
+    action: () => T,
+    shouldRecord?: (result: T) => boolean,
+  ) => T;
+  withCellRangeHistoryResult: <T>(
+    sheetId: string,
+    range: SelectionRange,
     action: () => T,
     shouldRecord?: (result: T) => boolean,
   ) => T;
@@ -1455,7 +1462,9 @@ export function pasteText(context: ClipboardActionContext, text: string): CellWr
     }
   }
 
-  const writeResult = context.withDocumentHistoryResult(
+  const writeResult = context.withCellRangeHistoryResult(
+    context.activeSheetId,
+    { start: targetBounds.topLeft, end: targetBounds.bottomRight },
     () => {
       const result = context.engine.writeCells(cellWrites, { formulaPlan: "rebuild" });
       if (result.ok) {

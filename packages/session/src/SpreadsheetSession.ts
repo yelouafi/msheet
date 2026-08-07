@@ -7,6 +7,7 @@ import { createSelection } from "@msheet/core/selection";
 import type {
   BorderLineStyle,
   CellCoord,
+  SelectionRange,
   SelectionState,
 } from "@msheet/core/types";
 import type {
@@ -20,6 +21,7 @@ import {
   type HistoryState,
   withHistory,
   withCellHistoryResult,
+  withCellRangeHistoryResult,
   withHistoryResult,
   withHistoryResultAsync,
   undo as undoHistory,
@@ -323,6 +325,8 @@ export class SpreadsheetSession {
       withDocumentHistory: (action) => this.withDocumentHistory(action),
       withDocumentHistoryResult: (action, shouldRecord) =>
         this.withDocumentHistoryResult(action, shouldRecord),
+      withCellRangeHistoryResult: (sheetId, range, action, shouldRecord) =>
+        this.withCellRangeHistoryResult(sheetId, range, action, shouldRecord),
       setDataValidationFeedback: (warning) => this.set({
         dataValidationFeedback: warning
           ? {
@@ -439,6 +443,8 @@ export class SpreadsheetSession {
       withDocumentHistory: (action) => this.withDocumentHistory(action),
       withDocumentHistoryResult: (action, shouldRecord) =>
         this.withDocumentHistoryResult(action, shouldRecord),
+      withCellRangeHistoryResult: (sheetId, range, action, shouldRecord) =>
+        this.withCellRangeHistoryResult(sheetId, range, action, shouldRecord),
     });
     const goTo = new GoToSessionFacet({
       engine: this.engine,
@@ -562,6 +568,8 @@ export class SpreadsheetSession {
       withDocumentHistory: (action) => this.withDocumentHistory(action),
       withDocumentHistoryResult: (action, shouldRecord) =>
         this.withDocumentHistoryResult(action, shouldRecord),
+      withCellRangeHistoryResult: (sheetId, range, action, shouldRecord) =>
+        this.withCellRangeHistoryResult(sheetId, range, action, shouldRecord),
     });
     const gridContextMenu = new GridContextMenuSessionFacet({
       engine: this.engine,
@@ -683,6 +691,27 @@ export class SpreadsheetSession {
     return withCellHistoryResult(
       { sheetId, row, col },
       () => this.engine.createCellSnapshot(sheetId, row, col),
+      () => this.getHistoryState(),
+      (history) => this.setHistoryState(history),
+      action,
+      shouldRecord,
+    );
+  }
+
+  private withCellRangeHistoryResult<T>(
+    sheetId: string,
+    range: SelectionRange,
+    action: () => T,
+    shouldRecord?: (result: T) => boolean,
+  ): T {
+    if (
+      this.asyncDocumentHistoryDepth > 0
+      || !this.engine.canUseCellRangeSnapshotHistory(sheetId)
+    ) {
+      return this.withDocumentHistoryResult(action, shouldRecord);
+    }
+    return withCellRangeHistoryResult(
+      () => this.engine.createCellRangeSnapshot(sheetId, range),
       () => this.getHistoryState(),
       (history) => this.setHistoryState(history),
       action,
@@ -928,6 +957,18 @@ export class SpreadsheetSession {
   private applyHistoryEntry(entry: HistoryEntry, direction: "undo" | "redo"): void {
     if (entry.kind === "snapshot") {
       this.engine.replaceDocument(direction === "undo" ? entry.before : entry.after);
+      return;
+    }
+    if (entry.kind === "cellRange") {
+      if (direction === "undo") {
+        entry.after ??= this.engine.createCellRangeSnapshot(
+          entry.before.sheetId,
+          entry.before.range,
+        );
+        this.engine.restoreCellRangeSnapshot(entry.before);
+      } else if (entry.after) {
+        this.engine.restoreCellRangeSnapshot(entry.after);
+      }
       return;
     }
     this.engine.restoreCellSnapshot(

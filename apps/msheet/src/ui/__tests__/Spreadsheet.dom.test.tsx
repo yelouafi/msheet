@@ -5736,8 +5736,7 @@ describe("Spreadsheet DOM interactions", () => {
 
     await waitFor(() => {
       const sheet = getActiveSheet();
-      expect(sheet.cells["0,1"]?.input).toBe("");
-      expect(sheet.cells["0,1"]?.value).toBeNull();
+      expect(sheet.cells["0,1"]).toBeUndefined();
     });
 
     expect(within(document.body).queryByTestId("grid-context-menu")).toBeNull();

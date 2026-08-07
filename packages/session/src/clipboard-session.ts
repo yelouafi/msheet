@@ -7,6 +7,7 @@ import type {
 import { SPREADSHEET_CLIPBOARD_MIME } from "./clipboard";
 import type {
   CellCoord,
+  SelectionRange,
   SelectionState,
 } from "@msheet/core/types";
 import type { CellWriteResult, DataValidationWarning } from "@msheet/workbook";
@@ -81,6 +82,12 @@ export interface ClipboardSessionContext
     "engine" | "getState" | "setState" | "withDocumentHistory"
   > {
   withDocumentHistoryResult<T>(
+    action: () => T,
+    shouldRecord?: (result: T) => boolean,
+  ): T;
+  withCellRangeHistoryResult<T>(
+    sheetId: string,
+    range: SelectionRange,
     action: () => T,
     shouldRecord?: (result: T) => boolean,
   ): T;
@@ -218,6 +225,13 @@ export class ClipboardSessionFacet implements SpreadsheetClipboardSessionApi {
       withDocumentHistory: (action) => this.context.withDocumentHistory(action),
       withDocumentHistoryResult: (action, shouldRecord) =>
         this.context.withDocumentHistoryResult(action, shouldRecord),
+      withCellRangeHistoryResult: (sheetId, range, action, shouldRecord) =>
+        this.context.withCellRangeHistoryResult(
+          sheetId,
+          range,
+          action,
+          shouldRecord,
+        ),
       setSelectionFocus: (coord) => this.context.setSelectionFocus(coord),
       setState: (partial) => this.context.setState(partial),
       buildSelectionState: (anchor, extent) =>

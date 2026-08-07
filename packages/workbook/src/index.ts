@@ -111,7 +111,10 @@ export type {
   WorkbookGridConfig,
 } from "./regions";
 export type { SpreadsheetDocumentState } from "./document-state";
-export type { DocumentSnapshot } from "./document-snapshot";
+export type {
+  CellRangeSnapshot,
+  DocumentSnapshot,
+} from "./document-snapshot";
 export {
   cloneDataValidationRule,
   cloneDataValidationRules,

@@ -74,6 +74,12 @@ export interface SelectionSessionContext
   moveFormulaRef(dRow: number, dCol: number, extend: boolean): void;
   startEditing(): void;
   tabWithinActiveTable(shift?: boolean): boolean;
+  withCellRangeHistoryResult<T>(
+    sheetId: string,
+    range: SelectionRange,
+    action: () => T,
+    shouldRecord?: (result: T) => boolean,
+  ): T;
 }
 
 export interface SpreadsheetSelectionSessionApi {
@@ -397,7 +403,9 @@ export class SelectionSessionFacet implements SpreadsheetSelectionSessionApi {
       }
     }
 
-    const writeResult = this.context.withDocumentHistoryResult(
+    const writeResult = this.context.withCellRangeHistoryResult(
+      state.activeSheetId,
+      { start: plan.extension.topLeft, end: plan.extension.bottomRight },
       () => this.context.engine.writeCells(cellWrites, { formulaPlan: "rebuild" }),
       (result) => result.ok,
     );

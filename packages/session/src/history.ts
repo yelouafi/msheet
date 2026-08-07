@@ -1,4 +1,4 @@
-import type { DocumentSnapshot } from "@msheet/workbook";
+import type { CellRangeSnapshot, DocumentSnapshot } from "@msheet/workbook";
 import type { CellData } from "@msheet/core/types";
 
 const MAX_HISTORY_STACK = 50;
@@ -18,7 +18,13 @@ export interface CellHistoryEntry {
   after: CellData | undefined;
 }
 
-export type HistoryEntry = SnapshotHistoryEntry | CellHistoryEntry;
+export interface CellRangeHistoryEntry {
+  kind: "cellRange";
+  before: CellRangeSnapshot;
+  after?: CellRangeSnapshot;
+}
+
+export type HistoryEntry = SnapshotHistoryEntry | CellHistoryEntry | CellRangeHistoryEntry;
 
 export interface HistoryState {
   undoStack: HistoryEntry[];
@@ -103,6 +109,24 @@ export function withCellHistoryResult<T>(
     before,
     after,
   });
+  return result;
+}
+
+/**
+ * Records a sparse cell-range edit. The after snapshot is captured lazily on
+ * undo, when the edited range is still at the history head.
+ */
+export function withCellRangeHistoryResult<T>(
+  getSnapshot: () => CellRangeSnapshot,
+  getHistory: () => HistoryState,
+  setHistory: (state: Partial<HistoryState>) => void,
+  action: () => T,
+  shouldRecord: (result: T) => boolean = (result) => Boolean(result),
+): T {
+  const before = getSnapshot();
+  const result = action();
+  if (!shouldRecord(result)) return result;
+  recordHistoryEntry(getHistory, setHistory, { kind: "cellRange", before });
   return result;
 }
 

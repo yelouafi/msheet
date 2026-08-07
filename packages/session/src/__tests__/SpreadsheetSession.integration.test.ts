@@ -2880,6 +2880,15 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
 
     expect(cellValue(engine, session, 0, 0)).toBeNull();
     expect(cellValue(engine, session, 0, 1)).toBeNull();
+    expect(session.getState().undoStack.slice(-1)[0]?.kind).toBe("cellRange");
+
+    session.undo();
+    expect(cellValue(engine, session, 0, 0)).toBe(10);
+    expect(cellValue(engine, session, 0, 1)).toBe(20);
+
+    session.redo();
+    expect(cellValue(engine, session, 0, 0)).toBeNull();
+    expect(cellValue(engine, session, 0, 1)).toBeNull();
   });
 
   it("double-click editing targets the clicked cell", () => {
@@ -4408,6 +4417,12 @@ describe("SpreadsheetSession sheet and clipboard commands", () => {
       start: { row: 1, col: 1 },
       end: { row: 2, col: 3 },
     });
+    const pasteHistoryEntry = smallSession.getState().undoStack.slice(-1)[0];
+    expect(pasteHistoryEntry?.kind).toBe("cellRange");
+    if (pasteHistoryEntry?.kind !== "cellRange") {
+      throw new Error("Expected sparse range history for plain text paste.");
+    }
+    expect(pasteHistoryEntry.after).toBeUndefined();
     expect(smallSession.grid.getGridSize()).toEqual({ rows: 3, cols: 4 });
     smallSession.sheets.setActiveSheet(siblingSheetId);
     expect(smallSession.grid.getGridSize()).toEqual({ rows: 2, cols: 2 });
@@ -4419,12 +4434,26 @@ describe("SpreadsheetSession sheet and clipboard commands", () => {
     expect(smallEngine.getSheetGridSize(sheetId)).toEqual({ rows: 2, cols: 2 });
     expect(smallEngine.getSheetGridSize(siblingSheetId)).toEqual({ rows: 2, cols: 2 });
     expect(smallEngine.getCellData(sheetId, 2, 3)).toBeUndefined();
+    expect(pasteHistoryEntry.after?.cells["2,3"]?.input).toBe("D3");
 
     smallSession.redo();
     expect(smallEngine.getState().config).toEqual({ rows: 3, cols: 4 });
     expect(smallEngine.getSheetGridSize(sheetId)).toEqual({ rows: 3, cols: 4 });
     expect(smallEngine.getSheetGridSize(siblingSheetId)).toEqual({ rows: 2, cols: 2 });
     expect(smallEngine.getCellData(sheetId, 2, 3)?.input).toBe("D3");
+  });
+
+  it("falls back to full paste history when the sheet contains a table", () => {
+    const sheetId = activeSheetId(session);
+    engine.setCellInput(sheetId, 0, 0, "Name");
+    engine.setCellInput(sheetId, 1, 0, "Tea");
+    session.selection.setRange({ row: 0, col: 0 }, { row: 1, col: 0 });
+    expect(session.tables.createFromSelection({ name: "Products" })).not.toBeNull();
+
+    session.selection.setActiveCell({ row: 4, col: 4 });
+    expect(session.clipboard.pasteText("outside table")).toEqual({ ok: true });
+
+    expect(session.getState().undoStack.slice(-1)[0]?.kind).toBe("snapshot");
   });
 
   it("expands the workbook grid to fit internal clipboard pastes", () => {
