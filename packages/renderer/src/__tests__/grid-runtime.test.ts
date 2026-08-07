@@ -968,6 +968,93 @@ describe("grid runtime", () => {
     });
   });
 
+  it("follows the selection focus while shift navigation keeps the active cell anchored", () => {
+    const runtime = createGridRuntime<
+      TestRootElement,
+      TestCanvasSurface,
+      { kind: "overlay" }
+    >();
+    const rootElement = createTestRootElement({
+      height: 100,
+      width: 260,
+    });
+    const selectionState: SelectionState = {
+      activeCell: { row: 0, col: 0 },
+      ranges: [{
+        start: { row: 0, col: 0 },
+        end: { row: 0, col: 0 },
+      }],
+    };
+    let focusCell = { row: 0, col: 0 };
+    let invalidate = () => undefined;
+    const layout = buildGridLayoutMetrics({
+      cols: 4,
+      defaultColumnWidth: 100,
+      defaultRowHeight: 24,
+      rows: 20,
+    });
+    const session = createTestRendererSession({
+      getFocusCell: () => focusCell,
+      gridSize: { cols: 4, rows: 20 },
+      selectionState,
+    });
+    const interaction = createTestRendererInteraction({
+      handleGridKey: (input) => {
+        if (input.key !== "ArrowDown" || !input.shift) return false;
+        focusCell = { row: 10, col: 0 };
+        selectionState.ranges = [{
+          start: { row: 0, col: 0 },
+          end: focusCell,
+        }];
+        invalidate();
+        return true;
+      },
+    });
+    const invalidation: GridRendererInvalidationSource = {
+      subscribeRendererInvalidation: (listener) => {
+        invalidate = listener;
+        return () => undefined;
+      },
+    };
+
+    runtime.mount({
+      canvasElement: createTestCanvasSurface(),
+      rootElement,
+    });
+    bindTestRendererSession(runtime, session, {
+      interaction,
+      invalidation,
+    });
+    runtime.updateSessionFrame({
+      chrome,
+      cols: 4,
+      layout,
+      rows: 20,
+    });
+
+    rootElement.dispatch("keydown", {
+      key: "ArrowDown",
+      kind: "keyboard",
+      preventDefault: vi.fn(),
+      shiftKey: true,
+    } satisfies TestKeyboardEvent);
+
+    expect(selectionState.activeCell).toEqual({ row: 0, col: 0 });
+    const shiftScrollTop =
+      runtime.getRendererModel()?.gridWindow.renderTransaction.viewport.scrollTop
+      ?? 0;
+    expect(shiftScrollTop).toBeGreaterThan(0);
+
+    const unrelatedRefreshModel = runtime.updateSessionFrame({
+      chrome,
+      cols: 4,
+      layout,
+      rows: 20,
+    });
+    expect(unrelatedRefreshModel.gridWindow.renderTransaction.viewport.scrollTop)
+      .toBe(shiftScrollTop);
+  });
+
   it("does not scroll the active cell into view from a zero-sized measurement", () => {
     const runtime = createGridRuntime<
       TestRootElement,
@@ -3298,6 +3385,7 @@ function createTestRendererSession({
   extendColumnHeaderSelection = () => true,
   extendRowHeaderSelection = () => true,
   getAutofillPlan = () => null,
+  getFocusCell = () => selectionState.activeCell,
   getClipboardMimeType = () => "application/x-msheet-test",
   getClipboardPayload = () => null,
   gridSize = { cols: 4, rows: 4 },
@@ -3357,6 +3445,10 @@ function createTestRendererSession({
     CanvasCellSourceReadModel,
     null
   >["selection"]["getAutofillPlan"];
+  getFocusCell?: GridRendererSessionWithCells<
+    CanvasCellSourceReadModel,
+    null
+  >["selection"]["getFocusCell"];
   getClipboardMimeType?: GridRendererSessionWithCells<
     CanvasCellSourceReadModel,
     null
@@ -3517,6 +3609,7 @@ function createTestRendererSession({
       extendColumnHeaderSelection,
       extendRowHeaderSelection,
       getAutofillPlan,
+      getFocusCell,
       prepareBodyContextMenuSelection,
       prepareColumnHeaderContextMenuSelection,
       prepareRowHeaderContextMenuSelection,

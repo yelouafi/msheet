@@ -610,6 +610,85 @@ test("loads the spreadsheet and handles basic real-browser interactions", async 
   }
 }, 20_000);
 
+test("keeps the shift-arrow selection focus in view", async () => {
+  await ensureWebviewTmpDir();
+
+  await using view = new Bun.WebView({
+    width: 800,
+    height: 420,
+    dataStore: "ephemeral",
+  });
+
+  try {
+    await navigateEnglishSpreadsheet(view);
+    await waitForGridLayoutReady(view);
+    await waitForGridKeyboardClipboardReady(view);
+
+    await view.evaluate(`(() => {
+      const grid = document.querySelector('[data-testid="grid-root"]');
+      if (!(grid instanceof HTMLElement)) {
+        throw new Error('Missing grid root');
+      }
+      grid.focus();
+      for (let index = 0; index < 30; index += 1) {
+        const init = {
+          key: 'ArrowDown',
+          code: 'ArrowDown',
+          shiftKey: true,
+          repeat: index > 0,
+          bubbles: true,
+          cancelable: true,
+        };
+        grid.dispatchEvent(new KeyboardEvent('keydown', init));
+        grid.dispatchEvent(new KeyboardEvent('keyup', init));
+      }
+    })()`);
+    await waitForExpression(
+      view,
+      `(async () => {
+        const binding = await import('/src/store/spreadsheet-session-runtime-binding.ts');
+        const session = binding.getSpreadsheetSessionRuntimeBinding().session;
+        const state = session.getState();
+        return JSON.stringify({
+          active: state.selection.activeCell,
+          end: state.selection.ranges.at(-1)?.end ?? null,
+          focus: session.selection.getFocusCell(),
+        });
+      })()`,
+      JSON.stringify({
+        active: { row: 0, col: 0 },
+        end: { row: 30, col: 0 },
+        focus: { row: 30, col: 0 },
+      }),
+    );
+    await view.evaluate(`new Promise((resolve) => {
+      requestAnimationFrame(() => requestAnimationFrame(resolve));
+    })`);
+
+    await clickCell(view, 0, 0);
+    await waitForExpression(
+      view,
+      `(async () => {
+        const binding = await import('/src/store/spreadsheet-session-runtime-binding.ts');
+        const row = binding.getSpreadsheetSessionRuntimeBinding()
+          .session.getState().selection.activeCell.row;
+        return String(row > 0);
+      })()`,
+      "true",
+    );
+  } catch (error) {
+    const screenshotPath = await captureFailure(
+      view,
+      "webview-shift-arrow-scroll-failure",
+    );
+    throw new Error(
+      `Shift-arrow scroll WebView test failed. Screenshot: ${screenshotPath}\n${
+        error instanceof Error ? error.message : String(error)
+      }`,
+    );
+  }
+}, 20_000);
+
 test("polishes global spreadsheet navigation in a real browser", async () => {
   await ensureWebviewTmpDir();
 

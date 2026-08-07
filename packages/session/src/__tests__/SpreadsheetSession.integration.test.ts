@@ -483,6 +483,7 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
     expect(s.selection.activeCell).toEqual({ row: 0, col: 0 });
     expect(s.selection.ranges[0].start).toEqual({ row: 0, col: 0 });
     expect(s.selection.ranges[0].end).toEqual({ row: 1, col: 1 });
+    expect(session.selection.getFocusCell()).toEqual({ row: 1, col: 1 });
   });
 
   it("adds a disjoint range and keeps extending only the most recent range", () => {
@@ -1992,6 +1993,7 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
         topLeft: { row: 1, col: 1 },
         bottomRight: { row: 2, col: 2 },
       },
+      focusCell: { row: 1, col: 1 },
       hasSingleRange: true,
       label: "B2:C3",
       nameBoxLabel: "Block",

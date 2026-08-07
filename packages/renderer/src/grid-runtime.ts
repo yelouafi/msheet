@@ -514,7 +514,7 @@ interface GridRuntimeWindowControllerKey {
   layout: GridLayoutMetrics;
 }
 
-interface GridRuntimeSessionActiveCellIntoViewSnapshot {
+interface GridRuntimeSessionScrollTargetIntoViewSnapshot {
   activeSheetId: string;
   col: number;
   layout: GridLayoutMetrics;
@@ -908,13 +908,16 @@ export function createGridRuntime<
   let rendererSession: GridRuntimeRendererSessionWithCells | null = null;
   let runtimeSessionBinding: GridRuntimeBoundSession | null = null;
   let lastSessionActiveCellIntoView:
-    GridRuntimeSessionActiveCellIntoViewSnapshot | null = null;
+    GridRuntimeSessionScrollTargetIntoViewSnapshot | null = null;
+  let lastSessionSelectionFocusIntoView:
+    GridRuntimeSessionScrollTargetIntoViewSnapshot | null = null;
   let runtimeSessionLayoutCache: GridRuntimeSessionFrameLayoutCache | null =
     null;
   let runtimeSessionInvalidationSource: GridRendererInvalidationSource | null = null;
   let detachRuntimeSessionInvalidation: (() => void) | null = null;
   let cancelScheduledRuntimeSessionRefresh: GridRuntimeRepaintCancel | null = null;
   let deferRuntimeSessionRefreshToInteractionFrame = false;
+  let scrollSelectionFocusIntoViewOnNextRefresh = false;
   let runtimeSheetOverlayModel: GridRuntimeSheetOverlayModel | null = null;
   let runtimeGridSize: GridRuntimeGridSize = {
     cols: 0,
@@ -1682,7 +1685,7 @@ export function createGridRuntime<
 
     return command.type === "apply-scroll";
   };
-  const syncRuntimeSessionActiveCellIntoView = ({
+  const syncRuntimeSessionScrollTargetIntoView = ({
     notifyViewportChange = true,
   }: {
     notifyViewportChange?: boolean;
@@ -1692,16 +1695,24 @@ export function createGridRuntime<
     }
 
     const sessionState = rendererSession.getState();
-    const { activeCell } = sessionState.selection;
+    const shouldFollowSelectionFocus =
+      scrollSelectionFocusIntoViewOnNextRefresh;
+    const scrollTargetCell = shouldFollowSelectionFocus
+      ? rendererSession.selection.getFocusCell()
+      : sessionState.selection.activeCell;
+    const lastScrollTargetIntoView = shouldFollowSelectionFocus
+      ? lastSessionSelectionFocusIntoView
+      : lastSessionActiveCellIntoView;
     const layout = rendererModel.frameModel.layout;
     if (
-      lastSessionActiveCellIntoView
-      && lastSessionActiveCellIntoView.activeSheetId
+      lastScrollTargetIntoView
+      && lastScrollTargetIntoView.activeSheetId
         === sessionState.activeSheetId
-      && lastSessionActiveCellIntoView.col === activeCell.col
-      && lastSessionActiveCellIntoView.row === activeCell.row
-      && lastSessionActiveCellIntoView.layout === layout
+      && lastScrollTargetIntoView.col === scrollTargetCell.col
+      && lastScrollTargetIntoView.row === scrollTargetCell.row
+      && lastScrollTargetIntoView.layout === layout
     ) {
+      scrollSelectionFocusIntoViewOnNextRefresh = false;
       return false;
     }
 
@@ -1713,7 +1724,7 @@ export function createGridRuntime<
       return false;
     }
 
-    const targetRect = getCellLayoutRect(layout, activeCell);
+    const targetRect = getCellLayoutRect(layout, scrollTargetCell);
     const viewportSize = measureViewportSize();
     if (
       !targetRect
@@ -1725,19 +1736,25 @@ export function createGridRuntime<
 
     const sync = () =>
       syncActiveCellIntoView({
-        activeCell,
+        activeCell: scrollTargetCell,
         scrollController: activeScrollController,
         virtualScrollController: activeVirtualScrollController,
       });
     const applied = notifyViewportChange
       ? sync()
       : runWithRuntimeViewportChangeListenerSuppressed(sync);
-    lastSessionActiveCellIntoView = {
+    const nextScrollTargetIntoView = {
       activeSheetId: sessionState.activeSheetId,
-      col: activeCell.col,
+      col: scrollTargetCell.col,
       layout,
-      row: activeCell.row,
+      row: scrollTargetCell.row,
     };
+    if (shouldFollowSelectionFocus) {
+      lastSessionSelectionFocusIntoView = nextScrollTargetIntoView;
+    } else {
+      lastSessionActiveCellIntoView = nextScrollTargetIntoView;
+    }
+    scrollSelectionFocusIntoViewOnNextRefresh = false;
 
     return applied;
   };
@@ -1824,16 +1841,28 @@ export function createGridRuntime<
         if (!input) return;
 
         closeContextMenu();
-        deferRuntimeSessionRefreshToInteractionFrame =
+        const isArrowKey =
           input.key === "ArrowDown"
           || input.key === "ArrowLeft"
           || input.key === "ArrowRight"
           || input.key === "ArrowUp";
+        deferRuntimeSessionRefreshToInteractionFrame =
+          isArrowKey;
+        const previousScrollSelectionFocusIntoView =
+          scrollSelectionFocusIntoViewOnNextRefresh;
+        scrollSelectionFocusIntoViewOnNextRefresh =
+          isArrowKey && Boolean(input.shift);
+        let handled = false;
         try {
-          if (rendererInteraction?.handleGridKey(input)) {
+          handled = rendererInteraction?.handleGridKey(input) ?? false;
+          if (handled) {
             preventRuntimeEventDefault(event);
           }
         } finally {
+          if (!handled) {
+            scrollSelectionFocusIntoViewOnNextRefresh =
+              previousScrollSelectionFocusIntoView;
+          }
           deferRuntimeSessionRefreshToInteractionFrame = false;
         }
       },
@@ -2018,6 +2047,8 @@ export function createGridRuntime<
       autoExpandedRowHeightsRecomputeWasEditing = false;
       keyboardClipboardController = null;
       lastSessionActiveCellIntoView = null;
+      lastSessionSelectionFocusIntoView = null;
+      scrollSelectionFocusIntoViewOnNextRefresh = false;
       lastRootFocusEditingCell = null;
       refreshRendererModel = null;
       rendererModel = null;
@@ -2127,6 +2158,8 @@ export function createGridRuntime<
       rendererSession = null;
       runtimeSessionBinding = null;
       lastSessionActiveCellIntoView = null;
+      lastSessionSelectionFocusIntoView = null;
+      scrollSelectionFocusIntoViewOnNextRefresh = false;
       runtimeSessionLayoutCache = null;
       autoExpandedRowBaseHeights.clear();
       lastAutoExpandedRowHeightsRevisionKey = null;
@@ -2185,6 +2218,8 @@ export function createGridRuntime<
 
       if (sessionChanged) {
         lastSessionActiveCellIntoView = null;
+        lastSessionSelectionFocusIntoView = null;
+        scrollSelectionFocusIntoViewOnNextRefresh = false;
         runtimeSessionLayoutCache = null;
         autoExpandedRowBaseHeights.clear();
         lastAutoExpandedRowHeightsRevisionKey = null;
@@ -2226,10 +2261,10 @@ export function createGridRuntime<
           zoom: input.zoom,
         });
         runtimeSessionLayoutCache = layoutResult.cache;
-        const syncedActiveCellBeforeModel = Boolean(
+        const syncedScrollTargetBeforeModel = Boolean(
           rendererModel
           && rendererModel.frameModel.layout === layoutResult.layout
-          && syncRuntimeSessionActiveCellIntoView({
+          && syncRuntimeSessionScrollTargetIntoView({
             notifyViewportChange: false,
           }),
         );
@@ -2265,8 +2300,8 @@ export function createGridRuntime<
         syncRuntimeSheetOverlayModel();
         syncRuntimeSessionHostState();
         if (
-          !syncedActiveCellBeforeModel
-          && syncRuntimeSessionActiveCellIntoView({
+          !syncedScrollTargetBeforeModel
+          && syncRuntimeSessionScrollTargetIntoView({
             notifyViewportChange: false,
           })
         ) {

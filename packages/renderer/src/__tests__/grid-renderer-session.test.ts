@@ -1214,6 +1214,7 @@ function createSession({
       extendColumnHeaderSelection: () => true,
       extendRowHeaderSelection: () => true,
       getAutofillPlan: () => null,
+      getFocusCell: () => selection.activeCell,
       prepareBodyContextMenuSelection: () => true,
       prepareColumnHeaderContextMenuSelection: () => true,
       prepareRowHeaderContextMenuSelection: () => true,

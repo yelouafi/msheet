@@ -214,6 +214,7 @@ export type GridRendererSessionSelection = Pick<
   | "extendColumnHeaderSelection"
   | "extendRowHeaderSelection"
   | "getAutofillPlan"
+  | "getFocusCell"
   | "prepareBodyContextMenuSelection"
   | "prepareColumnHeaderContextMenuSelection"
   | "prepareRowHeaderContextMenuSelection"

@@ -44,6 +44,7 @@ export interface SpreadsheetSelectionReadModel {
   activeCellData: CellData | undefined;
   activeCellLabel: string;
   bounds: RectBounds;
+  focusCell: CellCoord;
   hasSingleRange: boolean;
   label: string;
   nameBoxLabel: string;
@@ -87,6 +88,7 @@ export interface SpreadsheetSelectionSessionApi {
   getActiveCellLabel(): string;
   getAutofillPlan(target: CellCoord): AutofillPlan | null;
   getBounds(): RectBounds;
+  getFocusCell(): CellCoord;
   getLabel(): string;
   getModel(): SpreadsheetSelectionReadModel;
   getNameBoxLabel(): string;
@@ -153,7 +155,7 @@ export class SelectionSessionFacet implements SpreadsheetSelectionSessionApi {
     this.internal = {
       buildRange: (anchor, extent, sheetId) => this.buildRange(anchor, extent, sheetId),
       buildState: (anchor, extent, sheetId) => this.buildState(anchor, extent, sheetId),
-      getFocus: () => this.getFocus(),
+      getFocus: () => this.getFocusCell(),
       getNavigatedCoord: (coord, direction) => this.getNavigatedCoord(coord, direction),
       moveActiveCellBy: (dRow, dCol) => this.moveActiveCellBy(dRow, dCol),
       setFocus: (coord, sheetId) => this.setFocus(coord, sheetId),
@@ -473,7 +475,7 @@ export class SelectionSessionFacet implements SpreadsheetSelectionSessionApi {
     return normalizeBounds(getSelectionBounds(this.context.getState().selection));
   }
 
-  private getFocus(): CellCoord {
+  getFocusCell(): CellCoord {
     return { ...this.focus };
   }
 
@@ -572,6 +574,7 @@ export class SelectionSessionFacet implements SpreadsheetSelectionSessionApi {
       activeCellData: this.getActiveCellData(),
       activeCellLabel: this.getActiveCellLabel(),
       bounds: this.getBounds(),
+      focusCell: this.getFocusCell(),
       hasSingleRange: this.hasSingleRange(),
       label: this.getLabel(),
       nameBoxLabel: this.getNameBoxLabel(),
@@ -627,7 +630,7 @@ export class SelectionSessionFacet implements SpreadsheetSelectionSessionApi {
     if (state.editingCell) return;
 
     if (shift) {
-      this.extend(this.getNavigatedCoord(this.getFocus(), direction));
+      this.extend(this.getNavigatedCoord(this.getFocusCell(), direction));
     } else {
       this.setActiveCell(this.getNavigatedCoord(state.selection.activeCell, direction));
     }
