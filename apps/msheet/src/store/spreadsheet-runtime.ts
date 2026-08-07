@@ -18,6 +18,7 @@ import {
 import {
   pivotComputationWorkerExecutor,
 } from "../workers/pivot-computation-worker-executor";
+import { unstable_batchedUpdates } from "react-dom";
 
 export type {
   EditorSurface,
@@ -52,6 +53,9 @@ export interface SpreadsheetRuntime {
   session: SpreadsheetSession;
   interaction: SpreadsheetInteractionController;
   subscribeInvalidation: (
+    listener: SpreadsheetRuntimeInvalidationListener,
+  ) => () => void;
+  subscribeRendererInvalidation: (
     listener: SpreadsheetRuntimeInvalidationListener,
   ) => () => void;
 }
@@ -144,6 +148,12 @@ export function createSpreadsheetRuntime(options: SpreadsheetRuntimeOptions): Sp
         interaction,
         listener,
       ),
+    subscribeRendererInvalidation: (listener) =>
+      subscribeSpreadsheetRendererInvalidation(
+        engine,
+        session,
+        listener,
+      ),
   };
 }
 
@@ -158,9 +168,30 @@ export let interaction = initialRuntime.interaction;
 
 let spreadsheetRuntime = initialRuntime;
 const runtimeReplacementListeners = new Set<SpreadsheetRuntimeInvalidationListener>();
+const currentRuntimeInvalidationListeners = new Set<SpreadsheetRuntimeInvalidationListener>();
+let detachCurrentRuntimeInvalidationHub: (() => void) | null = null;
+let currentRuntimeInvalidationTimer: ReturnType<typeof globalThis.setTimeout> | null = null;
+let currentRuntimeSessionState = spreadsheetRuntime.session.getState();
+let currentRuntimeKeyboardNavigationDepth = 0;
+let currentSelectionNavigationRun: {
+  count: number;
+  direction: string;
+  timestamp: number;
+} | null = null;
 
 export function getSpreadsheetRuntime(): SpreadsheetRuntime {
   return spreadsheetRuntime;
+}
+
+export function runWithCurrentSpreadsheetKeyboardNavigation<T>(
+  action: () => T,
+): T {
+  currentRuntimeKeyboardNavigationDepth += 1;
+  try {
+    return action();
+  } finally {
+    currentRuntimeKeyboardNavigationDepth -= 1;
+  }
 }
 
 function notifySpreadsheetRuntimeReplacement(): void {
@@ -193,18 +224,145 @@ function createAutosavedPersistence(
 export function subscribeCurrentSpreadsheetRuntimeInvalidation(
   listener: SpreadsheetRuntimeInvalidationListener,
 ): () => void {
-  let detachCurrentRuntime = spreadsheetRuntime.subscribeInvalidation(listener);
-  const handleRuntimeReplacement = () => {
-    detachCurrentRuntime();
-    detachCurrentRuntime = spreadsheetRuntime.subscribeInvalidation(listener);
-    listener();
-  };
-
-  runtimeReplacementListeners.add(handleRuntimeReplacement);
+  currentRuntimeInvalidationListeners.add(listener);
+  ensureCurrentRuntimeInvalidationHub();
   return () => {
-    detachCurrentRuntime();
-    runtimeReplacementListeners.delete(handleRuntimeReplacement);
+    currentRuntimeInvalidationListeners.delete(listener);
+    if (currentRuntimeInvalidationListeners.size === 0) {
+      detachCurrentRuntimeInvalidationHub?.();
+      detachCurrentRuntimeInvalidationHub = null;
+      if (currentRuntimeInvalidationTimer !== null) {
+        globalThis.clearTimeout(currentRuntimeInvalidationTimer);
+        currentRuntimeInvalidationTimer = null;
+      }
+      runtimeReplacementListeners.delete(handleCurrentRuntimeReplacement);
+    }
   };
+}
+
+function ensureCurrentRuntimeInvalidationHub(): void {
+  if (detachCurrentRuntimeInvalidationHub) return;
+  detachCurrentRuntimeInvalidationHub = subscribeCurrentRuntimeInvalidationHub(
+    spreadsheetRuntime,
+  );
+  runtimeReplacementListeners.add(handleCurrentRuntimeReplacement);
+}
+
+function handleCurrentRuntimeReplacement(): void {
+  detachCurrentRuntimeInvalidationHub?.();
+  detachCurrentRuntimeInvalidationHub = subscribeCurrentRuntimeInvalidationHub(
+    spreadsheetRuntime,
+  );
+  notifyCurrentRuntimeInvalidationListenersImmediately();
+}
+
+function subscribeCurrentRuntimeInvalidationHub(
+  runtime: SpreadsheetRuntime,
+): () => void {
+  currentSelectionNavigationRun = null;
+  currentRuntimeSessionState = runtime.session.getState();
+  const unsubscribers = [
+    runtime.engine.subscribe(() => {
+      currentSelectionNavigationRun = null;
+      notifyCurrentRuntimeInvalidationListenersImmediately();
+    }),
+    runtime.session.subscribe(() => {
+      const nextState = runtime.session.getState();
+      const selectionOnly = isSelectionOnlySessionStateChange(
+        currentRuntimeSessionState,
+        nextState,
+      );
+      let coalesceNavigation = false;
+      if (selectionOnly && currentRuntimeKeyboardNavigationDepth > 0) {
+        currentSelectionNavigationRun = null;
+        coalesceNavigation = true;
+      } else if (selectionOnly) {
+        coalesceNavigation = shouldCoalesceSelectionNavigation(
+          currentRuntimeSessionState,
+          nextState,
+        );
+      }
+      currentRuntimeSessionState = nextState;
+      if (coalesceNavigation) {
+        scheduleCurrentRuntimeInvalidationListeners();
+      } else {
+        if (!selectionOnly) currentSelectionNavigationRun = null;
+        notifyCurrentRuntimeInvalidationListenersImmediately();
+      }
+    }),
+    runtime.interaction.subscribe(() => {
+      currentSelectionNavigationRun = null;
+      notifyCurrentRuntimeInvalidationListenersImmediately();
+    }),
+  ];
+  return () => {
+    for (const unsubscribe of unsubscribers) unsubscribe();
+  };
+}
+
+function isSelectionOnlySessionStateChange(
+  previous: ReturnType<SpreadsheetSession["getState"]>,
+  next: ReturnType<SpreadsheetSession["getState"]>,
+): boolean {
+  if (previous === next || Object.is(previous.selection, next.selection)) {
+    return false;
+  }
+  for (const key of Object.keys(next) as Array<keyof typeof next>) {
+    if (key !== "selection" && !Object.is(previous[key], next[key])) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function shouldCoalesceSelectionNavigation(
+  previous: ReturnType<SpreadsheetSession["getState"]>,
+  next: ReturnType<SpreadsheetSession["getState"]>,
+): boolean {
+  const rowDelta = next.selection.activeCell.row - previous.selection.activeCell.row;
+  const colDelta = next.selection.activeCell.col - previous.selection.activeCell.col;
+  if (Math.abs(rowDelta) + Math.abs(colDelta) !== 1) {
+    currentSelectionNavigationRun = null;
+    return false;
+  }
+
+  const direction = `${rowDelta}:${colDelta}`;
+  const timestamp = Date.now();
+  const previousRun = currentSelectionNavigationRun;
+  const continuesRun = previousRun?.direction === direction
+    && timestamp - previousRun.timestamp <= 150;
+  currentSelectionNavigationRun = {
+    count: continuesRun ? previousRun.count + 1 : 1,
+    direction,
+    timestamp,
+  };
+  return currentSelectionNavigationRun.count >= 3;
+}
+
+function scheduleCurrentRuntimeInvalidationListeners(): void {
+  if (currentRuntimeInvalidationTimer !== null) {
+    globalThis.clearTimeout(currentRuntimeInvalidationTimer);
+  }
+  currentRuntimeInvalidationTimer = globalThis.setTimeout(() => {
+    currentRuntimeInvalidationTimer = null;
+    notifyCurrentRuntimeInvalidationListeners();
+  }, 50);
+}
+
+function notifyCurrentRuntimeInvalidationListeners(): void {
+  unstable_batchedUpdates(() => {
+    for (const listener of Array.from(currentRuntimeInvalidationListeners)) {
+      listener();
+    }
+  });
+}
+
+function notifyCurrentRuntimeInvalidationListenersImmediately(): void {
+  if (currentRuntimeInvalidationTimer !== null) {
+    globalThis.clearTimeout(currentRuntimeInvalidationTimer);
+    currentRuntimeInvalidationTimer = null;
+  }
+  notifyCurrentRuntimeInvalidationListeners();
 }
 
 function subscribeSpreadsheetRuntimeInvalidation(
@@ -217,6 +375,21 @@ function subscribeSpreadsheetRuntimeInvalidation(
     runtimeEngine.subscribe(listener),
     runtimeSession.subscribe(listener),
     runtimeInteraction.subscribe(listener),
+  ];
+
+  return () => {
+    for (const unsubscribe of unsubscribers) unsubscribe();
+  };
+}
+
+function subscribeSpreadsheetRendererInvalidation(
+  runtimeEngine: SpreadsheetEngine,
+  runtimeSession: SpreadsheetSession,
+  listener: SpreadsheetRuntimeInvalidationListener,
+): () => void {
+  const unsubscribers = [
+    runtimeEngine.subscribe(listener),
+    runtimeSession.subscribe(listener),
   ];
 
   return () => {

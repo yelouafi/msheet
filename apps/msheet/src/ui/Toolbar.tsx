@@ -12,6 +12,7 @@ import {
   getSpreadsheetCommand,
   type SpreadsheetCommandRegistry,
 } from "./use-spreadsheet-command-registry";
+import { useToolbarFormattingModel } from "./use-toolbar-formatting-model";
 
 interface ToolbarProps {
   conditionalFormatPanelOpen: boolean;
@@ -28,7 +29,7 @@ export function Toolbar({
   const { commands, toolbar } = registry;
   const { isEditing } = toolbar.historyClipboard;
   const actions = toolbar.actions;
-  const formatting = toolbar.formatting;
+  const formatting = useToolbarFormattingModel();
   const [compact, setCompact] = useState(false);
   const runCommand = (id: string) => getSpreadsheetCommand(commands, id)?.run();
 

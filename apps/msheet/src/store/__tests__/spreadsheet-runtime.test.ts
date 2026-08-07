@@ -1,0 +1,94 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  getSpreadsheetRuntime,
+  resetSpreadsheetRuntime,
+  runWithCurrentSpreadsheetKeyboardNavigation,
+  subscribeCurrentSpreadsheetRuntimeInvalidation,
+} from "../spreadsheet-runtime";
+
+describe("spreadsheet runtime invalidation scopes", () => {
+  beforeEach(() => {
+    resetSpreadsheetRuntime({
+      persistence: null,
+      rows: 20,
+      cols: 10,
+      formulaFunctionPacks: [],
+    });
+  });
+
+  it("keeps interaction-only changes out of renderer invalidation", () => {
+    const runtime = getSpreadsheetRuntime();
+    const broadListener = vi.fn();
+    const rendererListener = vi.fn();
+    const unsubscribeBroad = runtime.subscribeInvalidation(broadListener);
+    const unsubscribeRenderer = runtime.subscribeRendererInvalidation(rendererListener);
+
+    runtime.interaction.focusEditor();
+
+    expect(broadListener).toHaveBeenCalledTimes(1);
+    expect(rendererListener).not.toHaveBeenCalled();
+
+    runtime.session.selection.setActiveCell({ row: 1, col: 1 });
+    expect(rendererListener).toHaveBeenCalledTimes(1);
+
+    rendererListener.mockClear();
+    runtime.engine.setCellInput(
+      runtime.session.getState().activeSheetId,
+      0,
+      0,
+      "changed",
+    );
+    expect(rendererListener).toHaveBeenCalledTimes(1);
+
+    unsubscribeBroad();
+    unsubscribeRenderer();
+  });
+
+  it("coalesces broad app invalidation during rapid session changes", () => {
+    vi.useFakeTimers();
+    const listener = vi.fn();
+    const unsubscribe = subscribeCurrentSpreadsheetRuntimeInvalidation(listener);
+    const runtime = getSpreadsheetRuntime();
+
+    runtime.session.selection.setActiveCell({ row: 1, col: 0 });
+    runtime.session.selection.setActiveCell({ row: 2, col: 0 });
+    runtime.session.selection.setActiveCell({ row: 3, col: 0 });
+    expect(listener).toHaveBeenCalledTimes(2);
+    runtime.session.selection.setActiveCell({ row: 4, col: 0 });
+    vi.advanceTimersByTime(49);
+    expect(listener).toHaveBeenCalledTimes(2);
+    vi.advanceTimersByTime(50);
+    expect(listener).toHaveBeenCalledTimes(3);
+
+    unsubscribe();
+    vi.useRealTimers();
+  });
+
+  it("publishes non-selection session changes immediately", () => {
+    vi.useFakeTimers();
+    const listener = vi.fn();
+    const unsubscribe = subscribeCurrentSpreadsheetRuntimeInvalidation(listener);
+
+    getSpreadsheetRuntime().session.printing.setScope("selection");
+
+    expect(listener).toHaveBeenCalledTimes(1);
+    unsubscribe();
+    vi.useRealTimers();
+  });
+
+  it("coalesces keyboard navigation from the first selection change", () => {
+    vi.useFakeTimers();
+    const listener = vi.fn();
+    const unsubscribe = subscribeCurrentSpreadsheetRuntimeInvalidation(listener);
+
+    runWithCurrentSpreadsheetKeyboardNavigation(() => {
+      getSpreadsheetRuntime().session.selection.navigate("down");
+    });
+
+    expect(listener).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(50);
+    expect(listener).toHaveBeenCalledTimes(1);
+    unsubscribe();
+    vi.useRealTimers();
+  });
+});

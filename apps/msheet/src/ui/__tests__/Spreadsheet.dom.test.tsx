@@ -512,17 +512,17 @@ function getGridCanvas(container: HTMLElement) {
 }
 
 function getColumnHeaderCanvas(container: HTMLElement) {
-  const canvas = within(container).getByTestId("grid-viewport-canvas") as HTMLCanvasElement;
+  const canvas = within(container).getByTestId("grid-viewport-overlay-canvas") as HTMLCanvasElement;
   return createCanvasOperationView(canvas, "column");
 }
 
 function getRowHeaderCanvas(container: HTMLElement) {
-  const canvas = within(container).getByTestId("grid-viewport-canvas") as HTMLCanvasElement;
+  const canvas = within(container).getByTestId("grid-viewport-overlay-canvas") as HTMLCanvasElement;
   return createCanvasOperationView(canvas, "row");
 }
 
 function getCornerHeaderCanvas(container: HTMLElement) {
-  const canvas = within(container).getByTestId("grid-viewport-canvas") as HTMLCanvasElement;
+  const canvas = within(container).getByTestId("grid-viewport-overlay-canvas") as HTMLCanvasElement;
   return createCanvasOperationView(canvas, "corner");
 }
 
@@ -889,6 +889,12 @@ function getBorderCanvasFillRects(container: HTMLElement) {
     return legacyCanvases.flatMap((canvas) => getCurrentCanvasFillRectOperations(canvas));
   }
 
+  const viewportOverlayCanvas = within(container)
+    .queryByTestId("grid-viewport-overlay-canvas");
+  if (viewportOverlayCanvas instanceof HTMLCanvasElement) {
+    return getCurrentCanvasFillRectOperations(viewportOverlayCanvas);
+  }
+
   return getCurrentCanvasFillRectOperations(getGridCanvas(container));
 }
 
@@ -902,6 +908,28 @@ function findBorderCanvasFillRect(
 }
 
 function getSelectionCanvasFillRects(container: HTMLElement) {
+  const dynamicOverlays = Array.from(
+    container.querySelectorAll<HTMLElement>(
+      '[data-grid-dynamic-overlay-kind="fill"], [data-grid-dynamic-overlay-kind="line"]',
+    ),
+  );
+  const dynamicFillRects = dynamicOverlays.map((overlay) => ({
+      fillStyle: overlay.dataset.gridDynamicOverlayColor ?? "",
+      height: Number(overlay.dataset.gridDynamicOverlayHeight),
+      type: "fillRect" as const,
+      width: Number(overlay.dataset.gridDynamicOverlayWidth),
+      x: Number(overlay.dataset.gridDynamicOverlayLeft),
+      y: Number(overlay.dataset.gridDynamicOverlayTop),
+  }));
+  const viewportOverlayCanvas = within(container)
+    .queryByTestId("grid-viewport-overlay-canvas");
+  if (viewportOverlayCanvas instanceof HTMLCanvasElement) {
+    return [
+      ...dynamicFillRects,
+      ...getCurrentCanvasFillRectOperations(viewportOverlayCanvas),
+    ];
+  }
+
   const legacyCanvases = within(container)
     .queryAllByTestId("selection-overlay-canvas")
     .filter((element): element is HTMLCanvasElement => element instanceof HTMLCanvasElement);
@@ -929,7 +957,11 @@ function getOverlayCanvasFillRects(container: HTMLElement, testId: string) {
     return legacyCanvases.flatMap((canvas) => getCurrentCanvasFillRectOperations(canvas));
   }
 
-  const operations = getCurrentCanvasFillRectOperations(getGridCanvas(container));
+  const viewportOverlayCanvas = within(container)
+    .queryByTestId("grid-viewport-overlay-canvas");
+  const operations = viewportOverlayCanvas instanceof HTMLCanvasElement
+    ? getCurrentCanvasFillRectOperations(viewportOverlayCanvas)
+    : getCurrentCanvasFillRectOperations(getGridCanvas(container));
   if (testId === "freeze-pane-divider-canvas") {
     return operations.filter((operation) => operation.fillStyle === "rgba(148, 163, 184, 0.7)");
   }
@@ -953,6 +985,12 @@ function getOverlayCanvasTextOperations(container: HTMLElement, testId: string) 
     .filter((element): element is HTMLCanvasElement => element instanceof HTMLCanvasElement);
   if (legacyCanvases.length > 0) {
     return legacyCanvases.flatMap((canvas) => getCurrentCanvasTextOperations(canvas));
+  }
+
+  const viewportOverlayCanvas = within(container)
+    .queryByTestId("grid-viewport-overlay-canvas");
+  if (viewportOverlayCanvas instanceof HTMLCanvasElement) {
+    return getCurrentCanvasTextOperations(viewportOverlayCanvas);
   }
 
   return getCurrentCanvasTextOperations(getGridCanvas(container));
@@ -8176,7 +8214,7 @@ describe("Spreadsheet DOM interactions", () => {
     });
 
     await waitFor(() => {
-      expect(getCurrentCanvasFillRectOperations(canvas).some((operation) =>
+      expect(getSelectionCanvasFillRects(container).some((operation) =>
         operation.fillStyle === NORMAL_RANGE_SELECTION_FILL
       )).toBe(true);
     });
@@ -8197,7 +8235,7 @@ describe("Spreadsheet DOM interactions", () => {
       );
       expect(selectedTableCellFill).toBeTruthy();
       expect(selectedTableCellFill?.fillStyle).not.toBe(NORMAL_RANGE_SELECTION_FILL);
-      expect(fillRects.some((operation) =>
+      expect(getSelectionCanvasFillRects(container).some((operation) =>
         operation.fillStyle === NORMAL_RANGE_SELECTION_FILL
       )).toBe(false);
     });
@@ -9338,7 +9376,7 @@ describe("Spreadsheet DOM interactions", () => {
     expect(getSelectionCanvasFillRects(container).some((operation) => operation.fillStyle === "#1a73e8")).toBe(false);
   });
 
-  it("autofills from the fill handle without starting a neighboring selection", () => {
+  it("autofills from the fill handle without starting a neighboring selection", async () => {
     const { container } = render(<Spreadsheet />);
     const startX = ROW_HEADER_WIDTH + DEFAULT_COL_WIDTH - 1;
     const startY = COL_HEADER_HEIGHT + DEFAULT_ROW_HEIGHT - 1;
@@ -9367,9 +9405,11 @@ describe("Spreadsheet DOM interactions", () => {
       pointerId: 2,
       pointerType: "mouse",
     });
-    expect(getSelectionCanvasFillRects(container).some((operation) =>
-      operation.fillStyle === "rgba(26, 115, 232, 0.06)"
-    )).toBe(true);
+    await waitFor(() => {
+      expect(getSelectionCanvasFillRects(container).some((operation) =>
+        operation.fillStyle === "rgba(26, 115, 232, 0.06)"
+      )).toBe(true);
+    });
     fireEvent.pointerUp(document, {
       clientX: targetX,
       clientY: targetY,
@@ -9849,10 +9889,10 @@ describe("Spreadsheet DOM interactions", () => {
     expect(getCellBorderStyle(sheet.borderEdges, 1, 1, "top")).toMatchObject({ color: "#ff0000", width: 1, lineStyle: "dashed" });
 
     const redSegments = getBorderCanvasFillRects(container).filter((operation) =>
-      operation.fillStyle === "#ff0000" && operation.y === 24 && operation.height === 1
+      operation.fillStyle === "#ff0000" && operation.y === 48 && operation.height === 1
     );
     expect(redSegments.length).toBeGreaterThan(1);
-    expect(redSegments[0]).toMatchObject({ x: 99.5, y: 24, width: 4, height: 1 });
+    expect(redSegments[0]).toMatchObject({ x: 149.5, y: 48, width: 4, height: 1 });
   });
 
   it("keeps existing inner border styles when outside borders are restyled from the toolbar", async () => {
@@ -9897,10 +9937,10 @@ describe("Spreadsheet DOM interactions", () => {
 
     expect(container.querySelector('[data-row="1"][data-col="1"]')).toBeNull();
     expect(redRects).toEqual(expect.arrayContaining([
-      expect.objectContaining({ x: 98.5, y: 22.5, width: 103, height: 3 }),
-      expect.objectContaining({ x: 198.5, y: 22.5, width: 3, height: 27 }),
-      expect.objectContaining({ x: 98.5, y: 46.5, width: 103, height: 3 }),
-      expect.objectContaining({ x: 98.5, y: 22.5, width: 3, height: 27 }),
+      expect.objectContaining({ x: 148.5, y: 46.5, width: 103, height: 3 }),
+      expect.objectContaining({ x: 248.5, y: 46.5, width: 3, height: 27 }),
+      expect.objectContaining({ x: 148.5, y: 70.5, width: 103, height: 3 }),
+      expect.objectContaining({ x: 148.5, y: 46.5, width: 3, height: 27 }),
     ]));
   });
 
@@ -9949,8 +9989,8 @@ describe("Spreadsheet DOM interactions", () => {
       fillStyle: "#111827",
       height: 25,
       width: 1,
-      x: 300,
-      y: 24,
+      x: 350,
+      y: 48,
     })).toBeTruthy();
 
     act(() => {
@@ -9980,8 +10020,8 @@ describe("Spreadsheet DOM interactions", () => {
         fillStyle: "#111827",
         height: 25,
         width: 1,
-        x: 200,
-        y: 24,
+        x: 250,
+        y: 48,
       })).toBeTruthy();
     });
   });
@@ -9998,8 +10038,8 @@ describe("Spreadsheet DOM interactions", () => {
       fillStyle: "#111827",
       height: 1,
       width: 101,
-      x: 100,
-      y: 72,
+      x: 150,
+      y: 96,
     })).toBeTruthy();
 
     act(() => {
@@ -10029,8 +10069,8 @@ describe("Spreadsheet DOM interactions", () => {
         fillStyle: "#111827",
         height: 1,
         width: 101,
-        x: 100,
-        y: 48,
+        x: 150,
+        y: 72,
       })).toBeTruthy();
     });
   });
@@ -10043,12 +10083,12 @@ describe("Spreadsheet DOM interactions", () => {
     expect(container.querySelector('[data-row="0"][data-col="0"]')).toBeNull();
     expect(within(container).queryByTestId("selection-hit-region")).toBeNull();
     expect(getSelectionCanvasFillRects(container)).toEqual(expect.arrayContaining([
-      expect.objectContaining({ fillStyle: "#2563eb", x: -0, y: -1, width: 101, height: 2 }),
-      expect.objectContaining({ fillStyle: "#2563eb", x: -1, y: -0, width: 2, height: 25 }),
+      expect.objectContaining({ fillStyle: "#2563eb", x: 50, y: 47, width: 101, height: 2 }),
+      expect.objectContaining({ fillStyle: "#2563eb", x: 50, y: 24, width: 1, height: 25 }),
     ]));
   });
 
-  it("keeps spill children active while showing the spill footprint outline", () => {
+  it("keeps spill children active while showing the spill footprint outline", async () => {
     const { container } = render(<Spreadsheet />);
     const grid = getGrid(container);
 
@@ -10065,7 +10105,9 @@ describe("Spreadsheet DOM interactions", () => {
 
     clickCell(container, 15, 3);
 
-    expect((within(container).getByTestId("active-cell-label") as HTMLInputElement).value).toBe("D16");
+    await waitFor(() => {
+      expect((within(container).getByTestId("active-cell-label") as HTMLInputElement).value).toBe("D16");
+    });
     expect(getFormulaBarInput(container).value).toBe("3");
     expect(getSpreadsheetStoreDebugSnapshot().selection.activeCell).toEqual({ row: 15, col: 3 });
     expect(
@@ -10087,15 +10129,17 @@ describe("Spreadsheet DOM interactions", () => {
     grid.focus();
     fireEvent.keyDown(grid, { key: "ArrowDown" });
 
-    expect((within(container).getByTestId("active-cell-label") as HTMLInputElement).value).toBe("D17");
+    await waitFor(() => {
+      expect((within(container).getByTestId("active-cell-label") as HTMLInputElement).value).toBe("D17");
+    });
     expect(getSpreadsheetStoreDebugSnapshot().selection.activeCell).toEqual({ row: 16, col: 3 });
     expect(within(container).queryByTestId("selection-hit-region")).toBeNull();
     expect(findSelectionCanvasFillRect(container, {
       fillStyle: "#10b981",
       height: 1,
       width: 101,
-      x: 300,
-      y: 312,
+      x: 350,
+      y: 336,
     })).toBeTruthy();
   });
 
@@ -10154,14 +10198,14 @@ describe("Spreadsheet DOM interactions", () => {
     expect(findFormulaReferenceCanvasFillRect(container, {
       height: 2,
       width: 6,
-      x: -0,
-      y: -1,
+      x: 50,
+      y: 23,
     })).toBeTruthy();
     expect(findFormulaReferenceCanvasFillRect(container, {
       height: 6,
       width: 2,
-      x: -1,
-      y: -0,
+      x: 49,
+      y: 24,
     })).toBeTruthy();
   });
 
@@ -10187,14 +10231,14 @@ describe("Spreadsheet DOM interactions", () => {
     expect(findFormulaReferenceCanvasFillRect(container, {
       height: 2,
       width: 6,
-      x: -0,
-      y: -1,
+      x: 50,
+      y: 23,
     })).toBeTruthy();
     expect(findFormulaReferenceCanvasFillRect(container, {
       height: 6,
       width: 2,
-      x: -1,
-      y: -0,
+      x: 49,
+      y: 24,
     })).toBeTruthy();
   });
 
@@ -10226,14 +10270,14 @@ describe("Spreadsheet DOM interactions", () => {
     expect(findFormulaReferenceCanvasFillRect(container, {
       height: 2,
       width: 6,
-      x: 100,
-      y: 23,
+      x: 150,
+      y: 47,
     })).toBeTruthy();
     expect(findFormulaReferenceCanvasFillRect(container, {
       height: 6,
       width: 2,
-      x: 99,
-      y: 24,
+      x: 149,
+      y: 48,
     })).toBeTruthy();
   });
 
@@ -10316,59 +10360,28 @@ describe("Spreadsheet DOM interactions", () => {
     });
   });
 
-  it("highlights the selected row and column headers on canvas", () => {
+  it("highlights the selected row and column headers", () => {
     const { container } = render(<Spreadsheet />);
 
     act(() => {
       setSelection({ row: 1, col: 1 }, { row: 2, col: 3 });
     });
 
-    const columnCanvas = getColumnHeaderCanvas(container);
-    const rowCanvas = getRowHeaderCanvas(container);
+    const headers = Array.from(container.querySelectorAll<HTMLElement>(
+      '[data-grid-dynamic-overlay-kind="header"]',
+    ));
+    const hasHeader = (text: string, left: number, top: number) =>
+      headers.some((header) =>
+        header.textContent === text
+        && Number(header.dataset.gridDynamicOverlayLeft) === left
+        && Number(header.dataset.gridDynamicOverlayTop) === top
+        && header.dataset.gridDynamicOverlayColor === "#dbeafe"
+      );
 
-    expect(
-      getCurrentCanvasFillRectOperations(columnCanvas).some((operation) =>
-        operation.fillStyle === "#dbeafe" &&
-        operation.x === 100 &&
-        operation.y === 0 &&
-        operation.width === 100 &&
-        operation.height === COL_HEADER_HEIGHT
-      ),
-    ).toBe(true);
-    expect(
-      getCurrentCanvasFillRectOperations(columnCanvas).some((operation) =>
-        operation.fillStyle === "#dbeafe" &&
-        operation.x === 300 &&
-        operation.y === 0 &&
-        operation.width === 100 &&
-        operation.height === COL_HEADER_HEIGHT
-      ),
-    ).toBe(true);
-    expect(findLastCanvasTextOperation(columnCanvas, "A")?.fillStyle).toBe("#4b5563");
-    expect(findLastCanvasTextOperation(columnCanvas, "B")?.fillStyle).toBe("#1d4ed8");
-    expect(findLastCanvasTextOperation(columnCanvas, "D")?.fillStyle).toBe("#1d4ed8");
-
-    expect(
-      getCurrentCanvasFillRectOperations(rowCanvas).some((operation) =>
-        operation.fillStyle === "#dbeafe" &&
-        operation.x === 0 &&
-        operation.y === 24 &&
-        operation.width === ROW_HEADER_WIDTH &&
-        operation.height === DEFAULT_ROW_HEIGHT
-      ),
-    ).toBe(true);
-    expect(
-      getCurrentCanvasFillRectOperations(rowCanvas).some((operation) =>
-        operation.fillStyle === "#dbeafe" &&
-        operation.x === 0 &&
-        operation.y === 48 &&
-        operation.width === ROW_HEADER_WIDTH &&
-        operation.height === DEFAULT_ROW_HEIGHT
-      ),
-    ).toBe(true);
-    expect(findLastCanvasTextOperation(rowCanvas, "1")?.fillStyle).toBe("#4b5563");
-    expect(findLastCanvasTextOperation(rowCanvas, "2")?.fillStyle).toBe("#1d4ed8");
-    expect(findLastCanvasTextOperation(rowCanvas, "3")?.fillStyle).toBe("#1d4ed8");
+    expect(hasHeader("B", 150, 0)).toBe(true);
+    expect(hasHeader("D", 350, 0)).toBe(true);
+    expect(hasHeader("2", 0, 48)).toBe(true);
+    expect(hasHeader("3", 0, 72)).toBe(true);
   });
 
   it("copies and pastes through the toolbar clipboard commands", async () => {
@@ -10980,7 +10993,7 @@ describe("Spreadsheet DOM interactions", () => {
     });
   });
 
-  it("shows the leading digits when a right-aligned numeric overflow is blocked on the left", async () => {
+  it("keeps document overflow layout independent of the active selection", async () => {
     const { container } = render(<Spreadsheet />);
     const canvas = getGridCanvas(container);
 
@@ -10992,8 +11005,8 @@ describe("Spreadsheet DOM interactions", () => {
     await waitFor(() => {
       const op = findLastCanvasTextOperation(canvas, "95.3846153846154");
       expect(op).toBeDefined();
-      expect(op?.textAlign).toBe("left");
-      expect(op?.x).toBe(DEFAULT_COL_WIDTH + CELL_PADDING_X);
+      expect(op?.textAlign).toBe("right");
+      expect(op?.x).toBe((2 * DEFAULT_COL_WIDTH) - CELL_PADDING_X);
     });
   });
 
@@ -14567,7 +14580,7 @@ describe("Spreadsheet DOM interactions", () => {
     });
   });
 
-  it("renders selection shading beneath baseline grid strokes", async () => {
+  it("renders selection shading separately from baseline grid strokes", async () => {
     const { container } = render(<Spreadsheet />);
     const canvas = getGridCanvas(container);
 
@@ -14576,11 +14589,12 @@ describe("Spreadsheet DOM interactions", () => {
     });
 
     await waitFor(() => {
-      const selectionFillIndex = findLastCanvasFillRectIndex(canvas, "#e8f0fe");
       const gridStrokeIndex = findLastCanvasFillRectIndex(canvas, "#e5e7eb");
 
-      expect(selectionFillIndex).toBeGreaterThanOrEqual(0);
-      expect(gridStrokeIndex).toBeGreaterThan(selectionFillIndex);
+      expect(getSelectionCanvasFillRects(container).some((operation) =>
+        operation.fillStyle === "#e8f0fe"
+      )).toBe(true);
+      expect(gridStrokeIndex).toBeGreaterThanOrEqual(0);
     });
   });
 

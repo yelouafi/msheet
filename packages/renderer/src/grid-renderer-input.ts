@@ -47,6 +47,8 @@ export interface GridRendererCellSource<
   TReadModel extends CanvasCellSourceReadModel,
   TReadContext,
 > {
+  cacheScope: object;
+  renderKey: string;
   reader: CanvasCellSourceReader<TReadModel, TReadContext>;
   scale?: number;
   resolveDisplayText: (model: TReadModel) => string;

@@ -109,6 +109,7 @@ interface GridRuntimeViewportSizeSnapshot {
 }
 
 export interface GridRuntimeOptions {
+  createCanvasSurface?: () => unknown;
   getGlobalEventTarget?: GridRuntimeGlobalEventTargetProvider;
   getPixelRatio?: () => number;
   getViewportFallbackSize?: () => GridRuntimeViewportSizeSnapshot;
@@ -182,6 +183,7 @@ export interface GridRuntime<
   TOverlayHostElement = unknown,
 > {
   attachCanvasElement: (element: TCanvasElement | null) => void;
+  attachOverlayCanvasElement: (element: TCanvasElement | null) => void;
   attachRootElement: (element: TRootElement | null) => void;
   closeContextMenu: () => boolean;
   dispose: () => void;
@@ -244,6 +246,8 @@ export function createGridRuntime<
 
   return {
     attachCanvasElement: (element) => runtime.attachCanvasElement(element as any),
+    attachOverlayCanvasElement: (element) =>
+      runtime.attachOverlayCanvasElement(element as any),
     attachRootElement: runtime.attachRootElement,
     closeContextMenu: runtime.closeContextMenu,
     dispose: runtime.dispose,
@@ -298,6 +302,7 @@ export {
 
 export {
   type GridViewportCanvasModel,
+  type GridViewportDynamicOverlayItem,
 } from "./grid-viewport-canvas";
 
 export {

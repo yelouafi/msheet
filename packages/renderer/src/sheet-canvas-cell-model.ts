@@ -65,8 +65,10 @@ export interface BuildCanvasCellModelsInput {
 }
 
 export interface CanvasCellSourceProvider<TReadModel extends { bounds: RectBounds }> {
+  cacheScope?: object;
   createSource: (model: TReadModel, rect: LayoutRect) => CanvasCellModelSource | null;
   getReadModels: (bounds: RectBounds) => readonly TReadModel[];
+  renderKey?: unknown;
 }
 
 export interface BuildCanvasCellModelsForWindowInput<TReadModel extends { bounds: RectBounds }>
@@ -133,8 +135,10 @@ export interface CreateCanvasCellSourceProviderInput<
   TReadModel extends CanvasCellSourceReadModel,
   TReadContext,
 > {
+  cacheScope?: object;
   layout: GridLayoutMetrics;
   reader: CanvasCellSourceReader<TReadModel, TReadContext>;
+  renderKey?: unknown;
   scale?: number;
   resolveDisplayText: (model: TReadModel) => string;
   resolveTextAlign: (model: TReadModel) => CanvasCell["textAlign"];
@@ -192,7 +196,9 @@ export function createCanvasCellSourceProvider<
   TReadModel extends CanvasCellSourceReadModel,
   TReadContext,
 >({
+  cacheScope,
   reader,
+  renderKey,
   scale = 1,
   resolveDisplayText,
   resolveTextAlign,
@@ -204,6 +210,7 @@ export function createCanvasCellSourceProvider<
     reader.getCellReadModel(row, col, { context });
 
   return {
+    ...(cacheScope ? { cacheScope } : {}),
     createSource: (model, rect) => {
       const displayText = resolveDisplayText(model);
       return createCanvasCellModelSource({
@@ -230,6 +237,7 @@ export function createCanvasCellSourceProvider<
       });
     },
     getReadModels: (bounds) => reader.getCellReadModels(bounds, { context }),
+    ...(renderKey !== undefined ? { renderKey } : {}),
   };
 }
 
@@ -284,18 +292,20 @@ export function createCanvasCellModel(
   const structuredStyle = pivotTableStyle ?? tableStyle;
   const hiddenByTable = !!structuredStyle?.hidden;
   const explicitBackgroundColor = hiddenByTable ? null : source.explicitBackgroundColor;
-  const selectionBackgroundColor = structuredStyle && !hiddenByTable
+  const selectionBackgroundBlocked = Boolean(
+    (structuredStyle && !hiddenByTable) || explicitBackgroundColor,
+  );
+  const selectionBackgroundColor = selectionBackgroundBlocked
     ? null
     : getCanvasSelectionBackground(source.isActive, source.isSelected);
   const backgroundColor =
     explicitBackgroundColor
     ?? (hiddenByTable ? null : structuredStyle?.backgroundColor)
-    ?? selectionBackgroundColor
     ?? null;
 
   return {
     backgroundColor,
-    backgroundPaintLayer: source.isActive || !!explicitBackgroundColor
+    backgroundPaintLayer: explicitBackgroundColor
       ? "over-grid"
       : "under-grid",
     bounds: source.bounds,
@@ -315,6 +325,10 @@ export function createCanvasCellModel(
       : {}),
     lineHeight: source.lineHeight,
     rect: source.rect,
+    ...(selectionBackgroundColor && !source.isActive
+      ? { selectionBackgroundColor }
+      : {}),
+    ...(selectionBackgroundBlocked ? { selectionBackgroundBlocked: true } : {}),
     strikethrough: source.strikethrough,
     textAlign: source.textAlign,
     textClipRect: source.textClipRect,

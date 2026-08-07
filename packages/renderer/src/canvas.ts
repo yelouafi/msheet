@@ -18,6 +18,7 @@ export interface GridCanvasTextMetrics {
 export interface GridCanvasContext2D {
   fillStyle: unknown;
   font: string;
+  globalCompositeOperation?: string;
   lineWidth: number;
   strokeStyle: unknown;
   textAlign: GridCanvasTextAlign;
@@ -25,6 +26,13 @@ export interface GridCanvasContext2D {
   beginPath(): void;
   clearRect(x: number, y: number, width: number, height: number): void;
   clip(): void;
+  drawImage?(
+    image: unknown,
+    dx: number,
+    dy: number,
+    dWidth?: number,
+    dHeight?: number,
+  ): void;
   fillRect(x: number, y: number, width: number, height: number): void;
   fillText(text: string, x: number, y: number): void;
   lineTo(x: number, y: number): void;

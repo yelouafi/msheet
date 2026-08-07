@@ -18,6 +18,7 @@ import {
   type ToolbarSettingsModel,
 } from "./use-toolbar-actions-model";
 import {
+  getToolbarCommandFormattingViewModelKey,
   useToolbarFormattingModel,
   type ToolbarFormattingModel,
 } from "./use-toolbar-formatting-model";
@@ -69,7 +70,9 @@ function shouldReturnFocus(command: SpreadsheetToolbarCommand): boolean {
 export function useSpreadsheetToolbarCommandRegistry(): SpreadsheetToolbarCommandRegistry {
   const returnFocusToGrid = useGridFocusReturn();
   const sourceActions = useToolbarActionsModel();
-  const sourceFormatting = useToolbarFormattingModel();
+  const sourceFormatting = useToolbarFormattingModel(
+    getToolbarCommandFormattingViewModelKey,
+  );
   const sourceHistoryClipboard = useToolbarHistoryClipboardModel();
 
   const dispatchCommand = useCallback((

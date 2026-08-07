@@ -135,6 +135,12 @@ function createChartEditorSelectionSnapshot(): ChartEditorSelectionSnapshot {
   };
 }
 
+function getChartEditorSelectionSnapshotKey(
+  snapshot: ChartEditorSelectionSnapshot,
+): string {
+  return createChartEditorReadModel() ? JSON.stringify(snapshot) : "inactive";
+}
+
 function createChartSourceHighlightSource(
   ranges: SpreadsheetChartSourceHighlightRange[],
   lineStyle: SpreadsheetReferenceHighlightLineStyle,
@@ -163,6 +169,7 @@ export function useChartEditorModel(): ChartEditorModel {
   const selection = useFocusedExternalModel(
     subscribeSpreadsheetSessionRuntimeInvalidation,
     createChartEditorSelectionSnapshot,
+    getChartEditorSelectionSnapshotKey,
   );
   const dispatchCommand = useCallback(
     (command: SpreadsheetSheetObjectCommand) => getSession().sheetObjects.dispatchCommand(command),

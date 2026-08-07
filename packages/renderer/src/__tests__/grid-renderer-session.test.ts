@@ -244,6 +244,65 @@ describe("grid renderer session", () => {
     expect(cellReadCount).toBe(cellReadsAfterBatch);
   });
 
+  it("reuses the document cell source across selection-only frames", () => {
+    const session = createSession();
+    let state = session.getState();
+    let documentRevision = 1;
+    let cellReadCount = 0;
+    session.getState = () => state;
+    session.grid.getDocumentRevision = () => documentRevision;
+    session.grid.getCellReadModel = (row, col) => {
+      cellReadCount += 1;
+      return {
+        bounds: {
+          topLeft: { row, col },
+          bottomRight: { row, col },
+        },
+        cell: undefined,
+        isActive:
+          state.selection.activeCell.row === row
+          && state.selection.activeCell.col === col,
+        isEditing: false,
+        isSelected:
+          state.selection.ranges.some((range) => (
+            range.start.row === row
+            && range.start.col === col
+            && range.end.row === row
+            && range.end.col === col
+          )),
+      };
+    };
+    session.grid.getCellReadModels = (bounds) => [
+      session.grid.getCellReadModel(bounds.topLeft.row, bounds.topLeft.col),
+    ];
+
+    const firstSource = createGridRendererCellsSourceFromSession(session);
+    const context = firstSource.reader.createReadContext();
+    const first = firstSource.reader.getCellReadModel(4, 2, { context });
+    expect(first).toMatchObject({ isActive: true, isSelected: true });
+
+    state = {
+      ...state,
+      selection: {
+        activeCell: { row: 4, col: 3 },
+        ranges: [{
+          start: { row: 4, col: 3 },
+          end: { row: 4, col: 3 },
+        }],
+      },
+    };
+    const selectionSource = createGridRendererCellsSourceFromSession(session);
+    const selected = selectionSource.reader.getCellReadModel(4, 2, { context });
+
+    expect(selectionSource).toBe(firstSource);
+    expect(selected).toBe(first);
+    expect(cellReadCount).toBe(1);
+
+    documentRevision += 1;
+    const changedDocumentSource = createGridRendererCellsSourceFromSession(session);
+    expect(changedDocumentSource).not.toBe(firstSource);
+  });
+
   it("derives clipboard and formula-reference highlights from session data", () => {
     const activeReferenceHighlights = [createReferenceHighlight("B2")];
     const clipboard = {

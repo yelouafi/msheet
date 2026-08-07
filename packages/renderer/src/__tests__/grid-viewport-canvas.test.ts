@@ -30,6 +30,7 @@ import { createSheetCanvasPaintCaches } from "../sheet-canvas";
 type CanvasOperation =
   | { type: "clearRect"; height: number; width: number; x: number; y: number }
   | { type: "clip" }
+  | { type: "drawImage"; height: number | undefined; width: number | undefined; x: number; y: number }
   | { type: "fillRect"; fillStyle: unknown; height: number; width: number; x: number; y: number }
   | { type: "fillText"; fillStyle: unknown; text: string; x: number; y: number }
   | { type: "rect"; height: number; width: number; x: number; y: number }
@@ -69,6 +70,8 @@ describe("grid viewport canvas renderer", () => {
         pointerEvents: "auto",
         position: "absolute",
         top: "0",
+        transform: "translateZ(0)",
+        willChange: "transform",
         width: "260px",
       },
       testId: "grid-viewport-canvas",
@@ -92,9 +95,25 @@ describe("grid viewport canvas renderer", () => {
           pointerEvents: "auto",
           position: "absolute",
           top: "0",
+          transform: "translateZ(0)",
+          willChange: "transform",
           width: "260px",
         },
         testId: "grid-viewport-canvas",
+      },
+      overlayCanvas: {
+        className: "absolute left-0 top-0 pointer-events-none",
+        style: {
+          height: "160px",
+          left: "0",
+          pointerEvents: "none",
+          position: "absolute",
+          top: "0",
+          transform: "translateZ(0)",
+          willChange: "transform",
+          width: "260px",
+        },
+        testId: "grid-viewport-overlay-canvas",
       },
       root: {
         ariaHidden: true,
@@ -134,6 +153,7 @@ describe("grid viewport canvas renderer", () => {
       paintCacheKey: "font-version-1",
       scrollbarModel: undefined,
     })).toEqual({
+      dynamicOverlayItems: [],
       host: {
         canvas: {
           className: "absolute left-0 top-0 pointer-events-auto",
@@ -143,9 +163,25 @@ describe("grid viewport canvas renderer", () => {
             pointerEvents: "auto",
             position: "absolute",
             top: "0",
+            transform: "translateZ(0)",
+            willChange: "transform",
             width: "260px",
           },
           testId: "grid-viewport-canvas",
+        },
+        overlayCanvas: {
+          className: "absolute left-0 top-0 pointer-events-none",
+          style: {
+            height: "160px",
+            left: "0",
+            pointerEvents: "none",
+            position: "absolute",
+            top: "0",
+            transform: "translateZ(0)",
+            willChange: "transform",
+            width: "260px",
+          },
+          testId: "grid-viewport-overlay-canvas",
         },
         root: {
           ariaHidden: true,
@@ -292,6 +328,73 @@ describe("grid viewport canvas renderer", () => {
     expect(canvas.width).toBe(260);
     expect(canvas.height).toBe(160);
     expect(ctx.operations).toContainEqual({ type: "setTransform", a: 1, d: 1 });
+  });
+
+  it("reuses the cached foreground for selection-only frame changes", () => {
+    const visible = createCanvasHarness();
+    const cacheSurfaces = Array.from({ length: 4 }, () => createCanvasHarness());
+    let nextCacheSurface = 0;
+    const layout = createLayout();
+    const transaction = buildGridRenderTransaction({
+      chrome,
+      layout,
+      viewport: {
+        height: 160,
+        scrollLeft: 0,
+        scrollTop: 0,
+        width: 260,
+      },
+    });
+    const firstFrame = createFrameModel({
+      layout,
+      overlayCommandGroups: [],
+      transaction,
+    });
+    const surface = createGridViewportCanvasSurfaceController({
+      canvas: visible.canvas,
+      createCacheCanvas: () => cacheSurfaces[nextCacheSurface++]!.canvas,
+    });
+
+    surface.paint({
+      model: createGridViewportCanvasModel({
+        foregroundCacheKey: "document-1",
+        frameModel: firstFrame,
+      }),
+      paintCacheKey: "font-1",
+    });
+    surface.paint({
+      model: createGridViewportCanvasModel({
+        foregroundCacheKey: "document-1",
+        frameModel: {
+          ...firstFrame,
+          headerSelection: {
+            ranges: [{
+              start: { row: 1, col: 1 },
+              end: { row: 1, col: 1 },
+            }],
+          },
+        },
+      }),
+      paintCacheKey: "font-1",
+    });
+
+    expect(cacheSurfaces[0]!.ctx.operations.filter((operation) =>
+      operation.type === "clearRect"
+    )).toHaveLength(1);
+    expect(visible.ctx.operations.filter((operation) =>
+      operation.type === "drawImage"
+    )).toHaveLength(2);
+
+    surface.paint({
+      model: createGridViewportCanvasModel({
+        foregroundCacheKey: "document-2",
+        frameModel: firstFrame,
+      }),
+      paintCacheKey: "font-1",
+    });
+    expect(cacheSurfaces.slice(0, 2).flatMap(({ ctx }) =>
+      ctx.operations.filter((operation) => operation.type === "clearRect")
+    )).toHaveLength(2);
   });
 
   it("owns canvas sizing and paints body, overlays, headers, and corner in transaction order", () => {
@@ -486,6 +589,16 @@ class FakeCanvasContext implements GridCanvasContext2D {
 
   clip(): void {
     this.operations.push({ type: "clip" });
+  }
+
+  drawImage(
+    _image: unknown,
+    x: number,
+    y: number,
+    width?: number,
+    height?: number,
+  ): void {
+    this.operations.push({ type: "drawImage", height, width, x, y });
   }
 
   fillRect(x: number, y: number, width: number, height: number): void {

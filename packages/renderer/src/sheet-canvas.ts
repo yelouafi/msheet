@@ -82,6 +82,34 @@ export function paintSheetCanvasContext(
   caches: SheetCanvasPaintCaches,
   pixelRatio: number = 1,
 ) {
+  paintSheetCanvasBackgroundContext(
+    ctx,
+    layout,
+    cells,
+    viewport,
+    pixelRatio,
+  );
+  paintSheetCanvasForegroundContext(
+    ctx,
+    cells,
+    viewport,
+    caches,
+  );
+  paintSheetCanvasTableBordersContext(
+    ctx,
+    layout,
+    tables,
+    viewport,
+  );
+}
+
+export function paintSheetCanvasBackgroundContext(
+  ctx: GridCanvasContext2D,
+  layout: GridLayoutMetrics,
+  cells: readonly CanvasCell[],
+  viewport: SheetCanvasPaintViewport,
+  pixelRatio: number = 1,
+) {
   ctx.fillStyle = "#fff";
   ctx.fillRect(0, 0, viewport.width, viewport.height);
 
@@ -100,6 +128,49 @@ export function paintSheetCanvasContext(
     if (cell.backgroundPaintLayer !== "over-grid") continue;
     drawCellBackground(ctx, cell, scrollLeft, scrollTop);
   }
+}
+
+export function paintSheetCanvasCellBackgroundsContext(
+  ctx: GridCanvasContext2D,
+  layout: GridLayoutMetrics,
+  cells: readonly CanvasCell[],
+  viewport: SheetCanvasPaintViewport,
+  pixelRatio: number = 1,
+) {
+  const { scrollLeft, scrollTop } = viewport;
+
+  ctx.fillStyle = "#fff";
+  for (const cell of cells) {
+    ctx.fillRect(
+      cell.rect.left - scrollLeft,
+      cell.rect.top - scrollTop,
+      cell.rect.width,
+      cell.rect.height,
+    );
+  }
+
+  for (const cell of cells) {
+    if (cell.backgroundPaintLayer !== "under-grid") continue;
+    drawCellBackground(ctx, cell, scrollLeft, scrollTop);
+  }
+
+  for (const cell of cells) {
+    drawCellGrid(ctx, layout, cell, scrollLeft, scrollTop, pixelRatio);
+  }
+
+  for (const cell of cells) {
+    if (cell.backgroundPaintLayer !== "over-grid") continue;
+    drawCellBackground(ctx, cell, scrollLeft, scrollTop);
+  }
+}
+
+export function paintSheetCanvasForegroundContext(
+  ctx: GridCanvasContext2D,
+  cells: readonly CanvasCell[],
+  viewport: SheetCanvasPaintViewport,
+  caches: SheetCanvasPaintCaches,
+) {
+  const { scrollLeft, scrollTop } = viewport;
 
   for (const cell of cells) {
     drawCellDataBar(ctx, cell, scrollLeft, scrollTop);
@@ -120,6 +191,36 @@ export function paintSheetCanvasContext(
   for (const cell of cells) {
     drawCellCheckbox(ctx, cell, scrollLeft, scrollTop);
   }
+}
 
+export function paintSheetCanvasSelectionContext(
+  ctx: GridCanvasContext2D,
+  cells: readonly CanvasCell[],
+  viewport: SheetCanvasPaintViewport,
+) {
+  const selectedCells = cells.filter((cell) => cell.selectionBackgroundColor);
+  if (selectedCells.length === 0) return;
+
+  ctx.save();
+  ctx.globalCompositeOperation = "multiply";
+  for (const cell of selectedCells) {
+    ctx.fillStyle = cell.selectionBackgroundColor!;
+    ctx.fillRect(
+      cell.rect.left - viewport.scrollLeft,
+      cell.rect.top - viewport.scrollTop,
+      cell.rect.width,
+      cell.rect.height,
+    );
+  }
+  ctx.restore();
+}
+
+export function paintSheetCanvasTableBordersContext(
+  ctx: GridCanvasContext2D,
+  layout: GridLayoutMetrics,
+  tables: readonly CanvasTableRegion[],
+  viewport: SheetCanvasPaintViewport,
+) {
+  const { scrollLeft, scrollTop } = viewport;
   drawCanvasTableBorders(ctx, layout, tables, scrollLeft, scrollTop);
 }

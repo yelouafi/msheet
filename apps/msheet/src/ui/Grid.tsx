@@ -1,12 +1,13 @@
 import { GridInteractionLayer } from "./GridInteractionLayer";
 import { GridViewportCanvas } from "./GridViewportCanvas";
 import { useGridController } from "./use-grid-controller";
+import { memo } from "react";
 
 interface GridProps {
   zoom?: number;
 }
 
-export function Grid({ zoom = 1 }: GridProps) {
+export const Grid = memo(function Grid({ zoom = 1 }: GridProps) {
   const {
     interactionLayerProps,
     rootProps,
@@ -19,4 +20,4 @@ export function Grid({ zoom = 1 }: GridProps) {
       <GridInteractionLayer {...interactionLayerProps} />
     </div>
   );
-}
+});

@@ -89,6 +89,17 @@ export const DEFAULT_GRID_RENDER_WINDOW_OVERSCAN: LayoutOverscan = {
   y: 96,
 };
 
+const MAX_GRID_RENDERER_CELL_READ_CACHE_SIZE = 20_000;
+const MAX_GRID_RENDERER_CELL_READ_BATCH_CACHE_SIZE = 64;
+
+const gridRendererCellsSourceCache = new WeakMap<
+  GridRendererSession,
+  {
+    renderKey: string;
+    source: GridRendererSessionCellsSource<any, any>;
+  }
+>();
+
 export type GridRendererSessionClipboard = Pick<
   NonNullable<SessionState["clipboard"]>,
   "bounds" | "sourceSheetId"
@@ -600,22 +611,60 @@ export function createGridRendererCellsSourceFromSession<
 >(
   session: GridRendererSessionWithCells<TReadModel, TReadContext>,
 ): GridRendererSessionCellsSource<TReadModel, TReadContext> {
+  const renderKey = createGridRendererRenderKeyFromSession(session);
+  const cachedSource = gridRendererCellsSourceCache.get(session);
+  if (cachedSource?.renderKey === renderKey) {
+    return cachedSource.source as GridRendererSessionCellsSource<
+      TReadModel,
+      TReadContext
+    >;
+  }
+
   const context = session.grid.createCellReadContext();
   const readModelsByBounds = new Map<string, readonly TReadModel[]>();
   const readModelsByCell = new Map<string, TReadModel>();
+  let readModelSessionState = getGridRendererCellSessionCacheKey(session);
 
-  return {
+  const syncSessionReadCache = () => {
+    const nextState = getGridRendererCellSessionCacheKey(session);
+    if (
+      nextState.activeSheetId === readModelSessionState.activeSheetId
+      && nextState.editingCell === readModelSessionState.editingCell
+      && nextState.editingSheetId === readModelSessionState.editingSheetId
+    ) {
+      return;
+    }
+    readModelSessionState = nextState;
+    readModelsByBounds.clear();
+    readModelsByCell.clear();
+  };
+
+  const trimReadCache = (incomingCellCount: number = 1) => {
+    if (
+      readModelsByCell.size + incomingCellCount
+      < MAX_GRID_RENDERER_CELL_READ_CACHE_SIZE
+    ) {
+      return;
+    }
+    readModelsByBounds.clear();
+    readModelsByCell.clear();
+  };
+
+  const source: GridRendererSessionCellsSource<TReadModel, TReadContext> = {
     reader: {
       createReadContext: () => context,
       getCellReadModel: (row, col, options) => {
+        syncSessionReadCache();
         const key = `${row}:${col}`;
         const cached = readModelsByCell.get(key);
         if (cached) return cached;
         const model = session.grid.getCellReadModel(row, col, options);
+        trimReadCache();
         readModelsByCell.set(key, model);
         return model;
       },
       getCellReadModels: (bounds, options) => {
+        syncSessionReadCache();
         const key = [
           bounds.topLeft.row,
           bounds.topLeft.col,
@@ -626,6 +675,14 @@ export function createGridRendererCellsSourceFromSession<
         if (cached) return cached;
 
         const models = session.grid.getCellReadModels(bounds, options);
+        trimReadCache(models.length);
+        if (
+          readModelsByBounds.size
+          >= MAX_GRID_RENDERER_CELL_READ_BATCH_CACHE_SIZE
+        ) {
+          const oldestKey = readModelsByBounds.keys().next().value;
+          if (oldestKey !== undefined) readModelsByBounds.delete(oldestKey);
+        }
         readModelsByBounds.set(key, models);
         for (const model of models) {
           readModelsByCell.set(
@@ -640,21 +697,40 @@ export function createGridRendererCellsSourceFromSession<
     resolveCellTextAlign: (cell) => session.grid.getCellDisplayTextAlign(cell),
     resolveCellTextColor: (cell, display) =>
       session.grid.getCellDisplayTextColor(cell, display),
-    renderKey: createGridRendererRenderKeyFromSession(session),
+    renderKey,
+  };
+
+  gridRendererCellsSourceCache.set(session, {
+    renderKey,
+    source,
+  });
+  return source;
+}
+
+function getGridRendererCellSessionCacheKey(
+  session: GridRendererSession,
+): Pick<
+  GridRendererSessionState,
+  "activeSheetId" | "editingCell" | "editingSheetId"
+> {
+  const { activeSheetId, editingCell, editingSheetId } = session.getState();
+  return {
+    activeSheetId,
+    editingCell,
+    editingSheetId,
   };
 }
 
 export function createGridRendererRenderKeyFromSession(
   session: GridRendererSession,
 ): string {
-  const { activeSheetId, editingCell, editingSheetId, selection } = session.getState();
+  const { activeSheetId, editingCell, editingSheetId } = session.getState();
 
   return JSON.stringify({
     activeSheetId,
     documentRevision: session.grid.getDocumentRevision(),
     editingCell,
     editingSheetId,
-    selection,
   });
 }
 

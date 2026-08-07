@@ -26,6 +26,7 @@ export function useGridController(zoom: number = 1) {
   );
   const {
     attachCanvasElement,
+    attachOverlayCanvasElement,
     attachRootElement,
     runtime: gridRuntime,
   } = useGridRuntime(runtimeId);
@@ -91,6 +92,7 @@ export function useGridController(zoom: number = 1) {
     rootProps,
     viewportCanvasProps: {
       attachCanvasElement,
+      attachOverlayCanvasElement,
       model: rendererRuntimeModel.viewportCanvasModel,
     },
   };

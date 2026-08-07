@@ -242,6 +242,7 @@ export function createGridRendererRuntimeModel<
       interactionFrameModel: frameModels.interactionFrameModel,
     }),
     viewportCanvasModel: createGridViewportCanvasModel({
+      foregroundCacheKey: input.cells.cellSource.renderKey,
       frameModel: frameModels.frameModel,
       paintCacheKey,
       scrollbarModel,

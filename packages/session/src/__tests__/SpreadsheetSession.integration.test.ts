@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   createPivotRangeSource,
   SpreadsheetEngine,
@@ -3555,6 +3555,49 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
     expect(session.toolbar.hasBorderInSelection()).toBe(false);
     session.toolbar.applyBorderPreset("outer");
     expect(session.toolbar.hasBorderInSelection()).toBe(true);
+  });
+
+  it("reuses document cell reads when only the selection changes", () => {
+    const sheetId = activeSheetId(session);
+    const bounds = {
+      topLeft: { row: 0, col: 0 },
+      bottomRight: { row: 1, col: 2 },
+    };
+    engine.setCellInput(sheetId, 0, 0, "A");
+    engine.setCellInput(sheetId, 0, 1, "B");
+
+    const getCellData = vi.spyOn(engine, "getCellData");
+    const getMergeInfo = vi.spyOn(engine, "getMergeInfo");
+    const getPivotGeneratedCell = vi.spyOn(engine, "getPivotGeneratedCell");
+    const initial = session.grid.getCellReadModels(bounds);
+    expect(initial.find((model) => model.coord.row === 0 && model.coord.col === 0))
+      .toMatchObject({ isActive: true, isSelected: true });
+
+    session.selection.setActiveCell({ row: 0, col: 1 });
+    getCellData.mockClear();
+    getMergeInfo.mockClear();
+    getPivotGeneratedCell.mockClear();
+
+    const navigated = session.grid.getCellReadModels(bounds);
+    expect(navigated.find((model) => model.coord.row === 0 && model.coord.col === 0))
+      .toMatchObject({ isActive: false, isSelected: false });
+    expect(navigated.find((model) => model.coord.row === 0 && model.coord.col === 1))
+      .toMatchObject({ isActive: true, isSelected: true });
+    expect(getCellData).not.toHaveBeenCalled();
+    expect(getMergeInfo).not.toHaveBeenCalled();
+    expect(getPivotGeneratedCell).not.toHaveBeenCalled();
+
+    engine.setCellInput(sheetId, 0, 2, "C");
+    getCellData.mockClear();
+    getMergeInfo.mockClear();
+    getPivotGeneratedCell.mockClear();
+
+    const changed = session.grid.getCellReadModels(bounds);
+    expect(changed.find((model) => model.coord.row === 0 && model.coord.col === 2)?.cell?.input)
+      .toBe("C");
+    expect(getCellData).toHaveBeenCalled();
+    expect(getMergeInfo).toHaveBeenCalled();
+    expect(getPivotGeneratedCell).toHaveBeenCalled();
   });
 
   it("navigates across merged bounds instead of entering covered cells", () => {

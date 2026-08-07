@@ -38,6 +38,8 @@ export function createGridRendererCellSource<
       : cells.resolveCellDisplay(model.cell);
 
   return {
+    cacheScope: cells,
+    renderKey: cells.renderKey,
     reader: cells.reader,
     scale,
     resolveDisplayText: (model) => resolveModelDisplay(model).text,
@@ -50,8 +52,6 @@ export function createGridRendererCellSource<
         resolveCellBackgroundColor: (readModel) =>
           getGridRendererCellBackgroundColor(
             readModel.cell,
-            readModel.isActive,
-            readModel.isSelected,
             readModel.pivotTableStyle,
           ),
         resolveCellDataBar: (readModel) => readModel.cell?.format?.dataBar,
@@ -71,16 +71,12 @@ export function createGridRendererCellSource<
 
 function getGridRendererCellBackgroundColor(
   cell: CellData | undefined,
-  isActive: boolean,
-  isSelected: boolean,
   pivotTableStyle: CanvasCellSourceReadModel["pivotTableStyle"],
 ): string | null {
   if (cell?.format?.bgColor) return cell.format.bgColor;
   const pivotBackground =
     getCanvasPivotTableCellStyle(pivotTableStyle)?.backgroundColor;
   if (pivotBackground) return pivotBackground;
-  if (isActive) return "#fff";
-  if (isSelected) return "#e8f0fe";
   return null;
 }
 

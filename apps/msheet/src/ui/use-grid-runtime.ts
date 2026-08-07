@@ -42,6 +42,7 @@ export function useGridRuntime(runtimeId: number) {
         HTMLCanvasElement,
         HTMLElement
       >({
+        createCanvasSurface: createGridCanvasSurface,
         getGlobalEventTarget,
         getPixelRatio: getCanvasPixelRatio,
         getViewportFallbackSize,
@@ -58,6 +59,7 @@ export function useGridRuntime(runtimeId: number) {
   } | null>(null);
   const rootElementRef = useRef<HTMLDivElement | null>(null);
   const canvasElementRef = useRef<HTMLCanvasElement | null>(null);
+  const overlayCanvasElementRef = useRef<HTMLCanvasElement | null>(null);
   const attachRootElement = useCallback(
     (root: HTMLDivElement | null) => {
       rootElementRef.current = root;
@@ -69,6 +71,13 @@ export function useGridRuntime(runtimeId: number) {
     (canvas: HTMLCanvasElement | null) => {
       canvasElementRef.current = canvas;
       runtime.attachCanvasElement(canvas);
+    },
+    [runtime],
+  );
+  const attachOverlayCanvasElement = useCallback(
+    (canvas: HTMLCanvasElement | null) => {
+      overlayCanvasElementRef.current = canvas;
+      runtime.attachOverlayCanvasElement(canvas);
     },
     [runtime],
   );
@@ -84,6 +93,7 @@ export function useGridRuntime(runtimeId: number) {
       canvasElement: canvasElementRef.current,
       rootElement: rootElementRef.current,
     });
+    runtime.attachOverlayCanvasElement(overlayCanvasElementRef.current);
 
     return () => {
       const timer = globalThis.setTimeout(() => {
@@ -101,6 +111,7 @@ export function useGridRuntime(runtimeId: number) {
 
   return {
     attachCanvasElement,
+    attachOverlayCanvasElement,
     attachRootElement,
     runtime,
   };
@@ -175,6 +186,10 @@ export function useGridRuntimeRendererModel<
 
 function getCanvasPixelRatio(): number {
   return globalThis.window?.devicePixelRatio || 1;
+}
+
+function createGridCanvasSurface(): HTMLCanvasElement {
+  return document.createElement("canvas");
 }
 
 function getViewportFallbackSize() {

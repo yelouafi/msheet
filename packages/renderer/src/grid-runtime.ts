@@ -595,6 +595,7 @@ interface GridRuntimeResizeCursorTargetSnapshot {
 }
 
 export interface GridRuntimeOptions {
+  createCanvasSurface?: () => GridCanvasSurface;
   getGlobalEventTarget?: GridRuntimeGlobalEventTargetProvider;
   getPixelRatio?: GridViewportCanvasPixelRatioProvider;
   getResizeMeasurementHost?: GridRuntimeResizeMeasurementHostProvider;
@@ -619,6 +620,7 @@ export interface GridRuntime<
   TClipboardEvent = unknown,
 > {
   attachCanvasElement: (element: TCanvasElement | null) => void;
+  attachOverlayCanvasElement: (element: TCanvasElement | null) => void;
   attachKeyboardClipboardController: (
     controller: GridRuntimeKeyboardClipboardController<
       TKeyboardEvent,
@@ -837,6 +839,7 @@ export function createGridRuntime<
   TKeyboardEvent = unknown,
   TClipboardEvent = unknown,
 >({
+  createCanvasSurface,
   getGlobalEventTarget,
   getPixelRatio,
   getResizeMeasurementHost,
@@ -876,6 +879,7 @@ export function createGridRuntime<
   const runWithRuntimeViewportChangeListenerSuppressed =
     runtimeViewportController.runWithChangeListenerSuppressed;
   let canvasSurfaceController: GridViewportCanvasSurfaceController | null = null;
+  let overlayCanvasElement: TCanvasElement | null = null;
   let detachCanvasSurfaceListeners: (() => void) | null = null;
   let detachRootInteractionListeners: (() => void) | null = null;
   let detachRootKeyboardClipboardListeners: (() => void) | null = null;
@@ -1033,14 +1037,26 @@ export function createGridRuntime<
     detachCanvasSurfaceListeners = null;
     clearCanvasSurfaceCursor();
     runtimeHostState.attachCanvasElement(element);
+    syncCanvasSurfaceController();
+    bindCanvasSurfaceListeners();
+    requestRepaint();
+  };
+  const attachOverlayCanvasElement = (element: TCanvasElement | null) => {
+    if (status === "disposed") return;
+    overlayCanvasElement = element;
+    syncCanvasSurfaceController();
+    requestRepaint();
+  };
+  const syncCanvasSurfaceController = () => {
+    const element = runtimeHostState.getCanvasElement();
     canvasSurfaceController = element
       ? createGridViewportCanvasSurfaceController({
           canvas: element,
+          createCacheCanvas: createCanvasSurface,
           getPixelRatio,
+          ...(overlayCanvasElement ? { overlayCanvas: overlayCanvasElement } : {}),
         })
       : null;
-    bindCanvasSurfaceListeners();
-    requestRepaint();
   };
   const attachOverlayHostElement = (element: TOverlayHostElement | null) => {
     if (status === "disposed") return;
@@ -1960,6 +1976,7 @@ export function createGridRuntime<
 
   return {
     attachCanvasElement,
+    attachOverlayCanvasElement,
     attachKeyboardClipboardController,
     attachOverlayHostElement,
     attachRootInteractionController,
@@ -1993,6 +2010,7 @@ export function createGridRuntime<
       clearCanvasSurfaceCursor();
       runtimeHostState.clear();
       canvasSurfaceController = null;
+      overlayCanvasElement = null;
       contextMenuState = null;
       headerResizeDragCursorTargets = [];
       autoExpandedRowBaseHeights.clear();

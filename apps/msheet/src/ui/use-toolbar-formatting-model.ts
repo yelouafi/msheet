@@ -47,6 +47,33 @@ function createToolbarFormattingViewModel(): SpreadsheetToolbarFormattingViewMod
   return getSession().toolbar.getFormattingModel();
 }
 
+function getToolbarFormattingViewModelKey(
+  model: SpreadsheetToolbarFormattingViewModel,
+): string {
+  const {
+    activeCellLabel: _activeCellLabel,
+    ...formatting
+  } = model.formatting;
+  return JSON.stringify({
+    border: model.border,
+    formatting,
+  });
+}
+
+export function getToolbarCommandFormattingViewModelKey(
+  model: SpreadsheetToolbarFormattingViewModel,
+): string {
+  const {
+    activeCellData: _activeCellData,
+    activeCellLabel: _activeCellLabel,
+    ...formatting
+  } = model.formatting;
+  return JSON.stringify({
+    border: model.border,
+    formatting,
+  });
+}
+
 function createRememberCustomColorCommand(color: string): SpreadsheetCustomColorCommand {
   return {
     kind: "rememberCustomColor",
@@ -54,11 +81,14 @@ function createRememberCustomColorCommand(color: string): SpreadsheetCustomColor
   };
 }
 
-export function useToolbarFormattingModel(): ToolbarFormattingModel {
+export function useToolbarFormattingModel(
+  getViewModelKey = getToolbarFormattingViewModelKey,
+): ToolbarFormattingModel {
   const returnFocusToGrid = useGridFocusReturn();
   const viewModel = useFocusedExternalModel(
     subscribeSpreadsheetSessionRuntimeInvalidation,
     createToolbarFormattingViewModel,
+    getViewModelKey,
   );
   const focusedFormatting = useMemo<ToolbarFormattingActions>(() => ({
     createRememberCustomColorCommand,

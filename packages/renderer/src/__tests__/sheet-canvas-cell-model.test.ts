@@ -133,6 +133,21 @@ describe("sheet canvas cell model", () => {
     });
   });
 
+  it("keeps selection fill separate from document cell backgrounds", () => {
+    expect(createCanvasCellModel({
+      ...baseSource,
+      isSelected: true,
+    })).toMatchObject({
+      backgroundColor: null,
+      selectionBackgroundColor: "#e8f0fe",
+    });
+    expect(createCanvasCellModel({
+      ...baseSource,
+      isActive: true,
+      isSelected: true,
+    })).not.toHaveProperty("selectionBackgroundColor");
+  });
+
   it("handles editing and hidden data bar values", () => {
     expect(createCanvasCellModel({
       ...baseSource,

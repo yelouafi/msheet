@@ -89,6 +89,20 @@ export interface CellReadModel {
   pivotTableStyle?: SpreadsheetPivotTableCellStyleReadModel;
 }
 
+type DocumentCellReadModel = Omit<
+  CellReadModel,
+  "isActive" | "isEditing" | "isSelected"
+>;
+
+interface DocumentCellReadCache {
+  batches: Map<string, readonly DocumentCellReadModel[]>;
+  cells: Map<string, DocumentCellReadModel>;
+  revision: number;
+}
+
+const MAX_DOCUMENT_CELL_READ_CACHE_SIZE = 50_000;
+const MAX_DOCUMENT_CELL_READ_BATCH_CACHE_SIZE = 128;
+
 export interface GridReadSessionContext {
   readonly engine: SpreadsheetEngine;
   getActiveReferenceHighlights(): SpreadsheetReferenceHighlight[];
@@ -140,6 +154,10 @@ export interface SpreadsheetGridReadSessionApi {
 }
 
 export class GridReadSessionFacet implements SpreadsheetGridReadSessionApi {
+  private documentCellReadCache: DocumentCellReadCache | null = null;
+  private sessionCellReadCache = new WeakMap<DocumentCellReadModel, CellReadModel>();
+  private sessionCellReadCacheState: GridReadSessionState | null = null;
+
   constructor(private readonly context: GridReadSessionContext) {}
 
   getDocumentState(): SpreadsheetDocumentState {
@@ -267,6 +285,28 @@ export class GridReadSessionFacet implements SpreadsheetGridReadSessionApi {
   ): CellReadModel {
     const state = this.context.getState();
     const sheetId = options.sheetId ?? state.activeSheetId;
+    const documentModel = this.getDocumentCellReadModel(
+      row,
+      col,
+      sheetId,
+      options,
+    );
+
+    return this.getSessionCellReadModel(documentModel, state, sheetId);
+  }
+
+  private getDocumentCellReadModel(
+    row: number,
+    col: number,
+    sheetId: string,
+    options: CellReadOptions,
+  ): DocumentCellReadModel {
+    const cache = this.getDocumentCellReadCache();
+    const resolveMergeAnchor = options.resolveMergeAnchor !== false;
+    const cacheKey = `${sheetId}:${resolveMergeAnchor ? "anchor" : "cell"}:${row}:${col}`;
+    const cached = cache.cells.get(cacheKey);
+    if (cached) return cached;
+
     const mergeInfo = this.context.engine.getMergeInfo(sheetId, { row, col });
     const bounds = mergeInfo
       ? normalizeBounds(mergeInfo.region)
@@ -277,25 +317,12 @@ export class GridReadSessionFacet implements SpreadsheetGridReadSessionApi {
     const rowSpan = bounds.bottomRight.row - bounds.topLeft.row + 1;
     const colSpan = bounds.bottomRight.col - bounds.topLeft.col + 1;
     const mergeAnchor = mergeInfo?.anchor ?? { row, col };
-    const anchor = options.resolveMergeAnchor === false
-      ? { row, col }
-      : mergeAnchor;
+    const anchor = resolveMergeAnchor ? mergeAnchor : { row, col };
     const cell = this.getEffectiveCellData(anchor.row, anchor.col, {
       ...options,
       sheetId,
       resolveMergeAnchor: false,
     });
-    const isActive =
-      sheetId === state.activeSheetId &&
-      state.selection.activeCell.row === anchor.row &&
-      state.selection.activeCell.col === anchor.col;
-    const isEditing =
-      state.editingSheetId === sheetId &&
-      state.editingCell?.row === anchor.row &&
-      state.editingCell?.col === anchor.col;
-    const isSelected =
-      sheetId === state.activeSheetId &&
-      isBoundsInSelection(bounds, state.selection);
     const pivotTableStyle = createPivotTableCellStyleReadModel(
       this.context.engine,
       sheetId,
@@ -304,7 +331,7 @@ export class GridReadSessionFacet implements SpreadsheetGridReadSessionApi {
     );
     const checkbox = createSpreadsheetCheckboxReadModel(this.context.engine, sheetId, anchor);
 
-    return {
+    const model: DocumentCellReadModel = {
       coord: { row, col },
       anchor,
       bounds,
@@ -312,12 +339,17 @@ export class GridReadSessionFacet implements SpreadsheetGridReadSessionApi {
       isAnchor: mergeInfo?.isAnchor ?? true,
       isCovered: mergeInfo ? !mergeInfo.isAnchor : false,
       isMerged: rowSpan > 1 || colSpan > 1,
-      isActive,
-      isSelected,
-      isEditing,
       ...(checkbox ? { checkbox } : {}),
       ...(pivotTableStyle ? { pivotTableStyle } : {}),
     };
+
+    if (cache.cells.size >= MAX_DOCUMENT_CELL_READ_CACHE_SIZE) {
+      cache.cells.clear();
+      cache.batches.clear();
+      this.resetSessionCellReadCache();
+    }
+    cache.cells.set(cacheKey, model);
+    return model;
   }
 
   getCellReadModels(
@@ -330,21 +362,92 @@ export class GridReadSessionFacet implements SpreadsheetGridReadSessionApi {
     if (!sheet) return [];
 
     const renderBounds = expandBoundsToMergedRegions(sheet, normalizeBounds(bounds));
-    const cells: CellReadModel[] = [];
+    const documentCache = this.getDocumentCellReadCache();
+    const batchKey = [
+      sheetId,
+      renderBounds.topLeft.row,
+      renderBounds.topLeft.col,
+      renderBounds.bottomRight.row,
+      renderBounds.bottomRight.col,
+    ].join(":");
+    let documentModels = documentCache.batches.get(batchKey);
 
-    for (let row = renderBounds.topLeft.row; row <= renderBounds.bottomRight.row; row += 1) {
-      for (let col = renderBounds.topLeft.col; col <= renderBounds.bottomRight.col; col += 1) {
-        const model = this.getCellReadModel(row, col, {
-          ...options,
-          sheetId,
-          resolveMergeAnchor: true,
-        });
-        if (model.isCovered) continue;
-        cells.push(model);
+    if (!documentModels) {
+      const nextDocumentModels: DocumentCellReadModel[] = [];
+      for (let row = renderBounds.topLeft.row; row <= renderBounds.bottomRight.row; row += 1) {
+        for (let col = renderBounds.topLeft.col; col <= renderBounds.bottomRight.col; col += 1) {
+          const model = this.getDocumentCellReadModel(row, col, sheetId, {
+            ...options,
+            sheetId,
+            resolveMergeAnchor: true,
+          });
+          if (model.isCovered) continue;
+          nextDocumentModels.push(model);
+        }
       }
+      documentModels = nextDocumentModels;
+      if (documentCache.batches.size >= MAX_DOCUMENT_CELL_READ_BATCH_CACHE_SIZE) {
+        const oldestKey = documentCache.batches.keys().next().value;
+        if (oldestKey !== undefined) documentCache.batches.delete(oldestKey);
+      }
+      documentCache.batches.set(batchKey, documentModels);
     }
 
-    return cells;
+    return documentModels.map((model) =>
+      this.getSessionCellReadModel(model, state, sheetId)
+    );
+  }
+
+  private getDocumentCellReadCache(): DocumentCellReadCache {
+    const revision = this.context.engine.getRuntimeRevision();
+    if (this.documentCellReadCache?.revision === revision) {
+      return this.documentCellReadCache;
+    }
+
+    this.documentCellReadCache = {
+      batches: new Map(),
+      cells: new Map(),
+      revision,
+    };
+    this.resetSessionCellReadCache();
+    return this.documentCellReadCache;
+  }
+
+  private getSessionCellReadModel(
+    model: DocumentCellReadModel,
+    state: GridReadSessionState,
+    sheetId: string,
+  ): CellReadModel {
+    if (this.sessionCellReadCacheState !== state) {
+      this.sessionCellReadCacheState = state;
+      this.sessionCellReadCache = new WeakMap();
+    }
+
+    const cached = this.sessionCellReadCache.get(model);
+    if (cached) return cached;
+
+    const { anchor, bounds } = model;
+    const sessionModel: CellReadModel = {
+      ...model,
+      isActive:
+        sheetId === state.activeSheetId
+        && state.selection.activeCell.row === anchor.row
+        && state.selection.activeCell.col === anchor.col,
+      isEditing:
+        state.editingSheetId === sheetId
+        && state.editingCell?.row === anchor.row
+        && state.editingCell?.col === anchor.col,
+      isSelected:
+        sheetId === state.activeSheetId
+        && isBoundsInSelection(bounds, state.selection),
+    };
+    this.sessionCellReadCache.set(model, sessionModel);
+    return sessionModel;
+  }
+
+  private resetSessionCellReadCache(): void {
+    this.sessionCellReadCacheState = null;
+    this.sessionCellReadCache = new WeakMap();
   }
 
   getCellMergeBounds(

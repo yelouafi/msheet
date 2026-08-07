@@ -41,6 +41,7 @@ const emptyCellSourceProvider: CanvasCellSourceProvider<{ bounds: RectBounds }> 
   getReadModels: () => [],
 };
 const emptyRendererCellSource: GridRendererCellSource<CanvasCellSourceReadModel, null> = {
+  renderKey: "empty",
   reader: {
     createReadContext: () => null,
     getCellReadModel: (row, col) => ({

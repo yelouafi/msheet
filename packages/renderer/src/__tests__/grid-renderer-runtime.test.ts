@@ -28,6 +28,7 @@ const selection: SelectionState = {
   }],
 };
 const emptyRendererCellSource: GridRendererCellSource<CanvasCellSourceReadModel, null> = {
+  renderKey: "empty",
   reader: {
     createReadContext: () => null,
     getCellReadModel: (row, col) => ({
