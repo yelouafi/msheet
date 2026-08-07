@@ -97,6 +97,37 @@ describe("pivotComputationWorkerExecutor", () => {
     vi.unstubAllGlobals();
   });
 
+  it("prewarms one idle worker with a tiny handshake computation", () => {
+    vi.stubGlobal("Worker", FakeWorker);
+    const executor = createPivotComputationWorkerExecutor();
+
+    executor.prewarm();
+    executor.prewarm();
+
+    expect(FakeWorker.instances).toHaveLength(1);
+    expect(FakeWorker.instances[0]?.postedMessage?.id).toBe(0);
+    expect(FakeWorker.instances[0]?.postedMessage?.request.payload)
+      .toMatchObject({ records: [{ warmup: "ready" }] });
+    expect(FakeWorker.instances[0]?.terminated).toBe(false);
+    FakeWorker.instances[0]?.complete();
+    expect(FakeWorker.instances[0]?.datasetCache.size).toBe(0);
+  });
+
+  it("uses the prewarmed worker without consuming another pool slot", async () => {
+    vi.stubGlobal("Worker", FakeWorker);
+    const executor = createPivotComputationWorkerExecutor(1);
+    executor.prewarm();
+
+    const execution = executor.execute(input);
+    const worker = FakeWorker.instances[0]!;
+
+    expect(FakeWorker.instances).toHaveLength(1);
+    expect(worker.postedMessage?.id).not.toBe(0);
+    worker.complete();
+    const output = await execution.result;
+    expect(output.result.rowTree[0]?.value).toBe("East");
+  });
+
   it("returns control before a worker result and restores the response", async () => {
     vi.stubGlobal("Worker", FakeWorker);
     const executor = createPivotComputationWorkerExecutor();

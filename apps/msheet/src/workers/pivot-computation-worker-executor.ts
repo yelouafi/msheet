@@ -43,11 +43,27 @@ interface PivotComputationWorkerDatasetState {
   output?: PivotComputationTransportDatasetOutput;
 }
 
+export interface PivotComputationWorkerExecutor
+extends PivotComputationExecutor {
+  prewarm(): void;
+}
+
 let nextWorkerRequestId = 1;
 let nextWorkerDatasetId = 1;
 
 const DEFAULT_MAX_CONCURRENT_PIVOT_WORKERS = 4;
 const MAX_CACHED_PIVOT_DATASETS_PER_WORKER = 2;
+const PIVOT_WORKER_PREWARM_REQUEST_ID = 0;
+const PIVOT_WORKER_PREWARM_REQUEST = createPivotComputationTransportRequest({
+  fields: [{ id: "warmup", name: "Warmup" }],
+  records: [{ warmup: "ready" }],
+  definition: {
+    rowFieldIds: ["warmup"],
+    columnFieldIds: [],
+    filters: [],
+    measures: [],
+  },
+});
 
 function createWorker(): Worker {
   return new Worker(
@@ -67,9 +83,26 @@ implements PivotComputationExecutor {
   >();
   private readonly queue: QueuedPivotComputation[] = [];
   private queueStartScheduled = false;
+  private prewarmRequested = false;
   private readonly workerSlots: PivotComputationWorkerSlot[] = [];
 
   constructor(private readonly maxConcurrency: number) {}
+
+  prewarm(): void {
+    if (this.prewarmRequested) return;
+    const workerSlot = this.acquireWorkerSlot();
+    if (!workerSlot) return;
+    this.prewarmRequested = true;
+    try {
+      workerSlot.worker.postMessage({
+        id: PIVOT_WORKER_PREWARM_REQUEST_ID,
+        request: PIVOT_WORKER_PREWARM_REQUEST,
+      } satisfies PivotComputationWorkerRequest);
+    } catch {
+      this.prewarmRequested = false;
+      this.disposeWorkerSlot(workerSlot);
+    }
+  }
 
   execute(input: ComputePivotResultInput): PivotComputationExecution {
     let computation!: QueuedPivotComputation;
@@ -307,7 +340,7 @@ function hasPivotMaterializedGroupings(input: ComputePivotResultInput): boolean 
 
 export function createPivotComputationWorkerExecutor(
   maxConcurrency = DEFAULT_MAX_CONCURRENT_PIVOT_WORKERS,
-): PivotComputationExecutor {
+): PivotComputationWorkerExecutor {
   if (!Number.isInteger(maxConcurrency) || maxConcurrency < 1) {
     throw new RangeError("Pivot worker concurrency must be a positive integer.");
   }

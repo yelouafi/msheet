@@ -73,9 +73,11 @@ let formulaHydrationPromise: Promise<void> | null = null;
 let nextRuntimeId = 1;
 
 function getPivotComputationExecutor(): PivotComputationExecutor {
-  return typeof Worker === "function"
-    ? pivotComputationWorkerExecutor
-    : synchronousPivotComputationExecutor;
+  if (typeof Worker !== "function") {
+    return synchronousPivotComputationExecutor;
+  }
+  pivotComputationWorkerExecutor.prewarm();
+  return pivotComputationWorkerExecutor;
 }
 
 function setSpreadsheetRuntimeFormulaFunctionPacks(
