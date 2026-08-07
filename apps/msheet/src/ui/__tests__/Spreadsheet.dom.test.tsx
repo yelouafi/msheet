@@ -60,7 +60,11 @@ import { DEFAULT_COL_WIDTH, DEFAULT_ROW_HEIGHT, MIN_ROW_HEIGHT } from "@msheet/c
 import type { DataValidationRule } from "@msheet/core";
 import type { PersistenceAdapter, PersistedState } from "@msheet/workbook";
 import { getEffectiveCellFormat } from "@msheet/conditional-formatting";
-import { DISPLAY_FORMAT_PERCENT_VALUE, type BorderPreset, type CellFormat } from "@msheet/session";
+import {
+  DISPLAY_FORMAT_PERCENT_VALUE,
+  type BorderPreset,
+  type CellFormat,
+} from "@msheet/session";
 import { getCellBorderStyle } from "@msheet/core/borders";
 import { cellKey } from "@msheet/core/cell-address";
 import { buildDateSerial, buildDateSerialFromDate } from "@msheet/core/temporal";
@@ -81,6 +85,28 @@ const GRID_TEST_EDGE_FUZZ = 4;
 const HEADER_TEST_STROKE_FUZZ = 1;
 const COL_HEADER_HEIGHT = 24;
 const ROW_HEADER_WIDTH = 50;
+
+function createAutomaticPivot() {
+  return getSpreadsheetSessionRuntimeBinding()
+    .session.pivotTables.createFromSelection(undefined, {
+      initialFieldPlacement: "automatic",
+    });
+}
+
+function populateActivePivotWithAutomaticFields(): void {
+  const pivotTables = getSpreadsheetSessionRuntimeBinding().session.pivotTables;
+  const model = pivotTables.getFieldListReadModel();
+  if (!model) throw new Error("Expected an active PivotTable field list");
+  for (const field of model.fields) {
+    const area = field.isNumeric ? "values" : "rows";
+    const command = field.addCommands.find(
+      (option) => option.area === area,
+    )?.command;
+    if (!command || !pivotTables.dispatchFieldCommand(command).ok) {
+      throw new Error(`Expected ${field.name} to be added to ${area}`);
+    }
+  }
+}
 
 function defineNamedRange(name: string): boolean {
   return commitNameBoxValue(name).ok;
@@ -1947,6 +1973,7 @@ describe("Spreadsheet DOM interactions", () => {
       expect(getSpreadsheetRuntime().engine.getPivotTableResultState("pivot-table-1")?.region)
         .toBeDefined();
     });
+    act(() => populateActivePivotWithAutomaticFields());
 
     const region = getSpreadsheetRuntime().engine
       .getPivotTableResultState("pivot-table-1")!.region!;
@@ -2012,6 +2039,7 @@ describe("Spreadsheet DOM interactions", () => {
     await waitFor(() => {
       expect(within(container).getByTestId("pivot-table-field-list")).toBeTruthy();
     });
+    act(() => populateActivePivotWithAutomaticFields());
     act(() => {
       const runtime = getSpreadsheetRuntime();
       const pivotTable = runtime.engine.getPivotTable("pivot-table-1");
@@ -2370,8 +2398,8 @@ describe("Spreadsheet DOM interactions", () => {
     });
     expect(within(dialog).getByTestId("pivot-table-source").textContent)
       .toBe("=Sheet1!$A$1:$C$3");
-    expect(within(dialog).getAllByText("Rows")).toHaveLength(1);
-    expect(within(dialog).getAllByText("Values")).toHaveLength(2);
+    expect(within(dialog).queryByText("Rows")).toBeNull();
+    expect(within(dialog).queryByText("Values")).toBeNull();
 
     await user.click(
       within(dialog).getByTestId("create-pivot-table-submit"),
@@ -2383,6 +2411,7 @@ describe("Spreadsheet DOM interactions", () => {
         within(container).getByTestId("pivot-table-field-list"),
       ).toBeTruthy();
     });
+    act(() => populateActivePivotWithAutomaticFields());
 
     const destinationSheet = getActiveSheet();
     expect(
@@ -3189,57 +3218,10 @@ describe("Spreadsheet DOM interactions", () => {
       "pivot-source-1:measure:2",
     );
     expect(
-        (within(fieldActionsMenu).getByRole("menuitem", {
-          name: "Remove Net Sales",
-        }) as HTMLButtonElement).disabled,
-    ).toBe(true);
-
-    const remainingMeasureHandle = within(fieldList).getByTestId(
-      "pivot-drag-item-pivot-source-1:measure:2",
-    );
-    const rowsDropArea = within(fieldList).getByTestId("pivot-area-rows");
-    fireEvent.pointerDown(remainingMeasureHandle, {
-      clientX: 100,
-      clientY: 10,
-      button: 0,
-      buttons: 1,
-      isPrimary: true,
-      pointerId: 43,
-      pointerType: "mouse",
-    });
-    fireEvent.pointerMove(rowsDropArea, {
-      clientX: 100,
-      clientY: 10,
-      button: 0,
-      buttons: 1,
-      isPrimary: true,
-      pointerId: 43,
-      pointerType: "mouse",
-    });
-    expect(rowsDropArea.dataset.pivotDropState).toBe("invalid");
-    expect(
-      within(document.body).getByTestId("pivot-field-drag-preview")
-        .textContent,
-    ).toContain("Cannot place here");
-    fireEvent.pointerUp(rowsDropArea, {
-      clientX: 100,
-      clientY: 10,
-      button: 0,
-      buttons: 0,
-      isPrimary: true,
-      pointerId: 43,
-      pointerType: "mouse",
-    });
-    fieldActionsMenu = await openPivotFieldActions(
-      user,
-      fieldList,
-      "pivot-source-1:measure:2",
-    );
-    expect(
       (within(fieldActionsMenu).getByRole("menuitem", {
         name: "Remove Net Sales",
       }) as HTMLButtonElement).disabled,
-    ).toBe(true);
+    ).toBe(false);
 
     await user.click(
       within(fieldList).getByRole("button", { name: "PivotTable actions" }),
@@ -3568,8 +3550,7 @@ describe("Spreadsheet DOM interactions", () => {
         });
       });
       setSelection({ row: 0, col: 0 }, { row: 2, col: 2 });
-      const created = getSpreadsheetSessionRuntimeBinding()
-        .session.pivotTables.createFromSelection();
+      const created = createAutomaticPivot();
       if (!created.ok) throw new Error("Expected PivotTable creation");
       pivotTableId = created.pivotTable.id;
       destinationSheetId = created.pivotTable.sheetId;
@@ -3844,8 +3825,7 @@ describe("Spreadsheet DOM interactions", () => {
         });
       });
       setSelection({ row: 0, col: 0 }, { row: 2, col: 2 });
-      const created = getSpreadsheetSessionRuntimeBinding()
-        .session.pivotTables.createFromSelection();
+      const created = createAutomaticPivot();
       if (!created.ok) throw new Error("Expected PivotTable creation");
       pivotTableId = created.pivotTable.id;
       destinationSheetId = created.pivotTable.sheetId;
@@ -3911,8 +3891,7 @@ describe("Spreadsheet DOM interactions", () => {
         });
       });
       setSelection({ row: 0, col: 0 }, { row: 2, col: 2 });
-      const created = getSpreadsheetSessionRuntimeBinding()
-        .session.pivotTables.createFromSelection();
+      const created = createAutomaticPivot();
       if (!created.ok) throw new Error("Expected PivotTable creation");
       pivotTableId = created.pivotTable.id;
     });
@@ -3995,8 +3974,7 @@ describe("Spreadsheet DOM interactions", () => {
           });
         });
         setSelection({ row: 0, col: 0 }, { row: 2, col: 2 });
-        const binding = getSpreadsheetSessionRuntimeBinding();
-        const created = binding.session.pivotTables.createFromSelection();
+        const created = createAutomaticPivot();
         if (!created.ok) throw new Error("Expected PivotTable creation");
         pivotTableId = created.pivotTable.id;
         const pivotTable = getSpreadsheetRuntime()
@@ -4071,8 +4049,7 @@ describe("Spreadsheet DOM interactions", () => {
         });
       });
       setSelection({ row: 0, col: 0 }, { row: 2, col: 2 });
-      const created = getSpreadsheetSessionRuntimeBinding()
-        .session.pivotTables.createFromSelection();
+      const created = createAutomaticPivot();
       if (!created.ok) throw new Error("Expected PivotTable creation");
       pivotTableId = created.pivotTable.id;
       destinationSheetId = created.pivotTable.sheetId;
@@ -4184,8 +4161,7 @@ describe("Spreadsheet DOM interactions", () => {
         });
       });
       setSelection({ row: 0, col: 0 }, { row: 3, col: 2 });
-      const created = getSpreadsheetSessionRuntimeBinding()
-        .session.pivotTables.createFromSelection();
+      const created = createAutomaticPivot();
       if (!created.ok) throw new Error("Expected PivotTable creation");
       pivotTableId = created.pivotTable.id;
       destinationSheetId = created.pivotTable.sheetId;
@@ -4286,8 +4262,7 @@ describe("Spreadsheet DOM interactions", () => {
         });
       });
       setSelection({ row: 0, col: 0 }, { row: 3, col: 2 });
-      const created = getSpreadsheetSessionRuntimeBinding()
-        .session.pivotTables.createFromSelection();
+      const created = createAutomaticPivot();
       if (!created.ok) throw new Error("Expected PivotTable creation");
       pivotTableId = created.pivotTable.id;
       destinationSheetId = created.pivotTable.sheetId;
@@ -4387,8 +4362,7 @@ describe("Spreadsheet DOM interactions", () => {
         row.forEach((value, colIndex) => setCellInput(rowIndex, colIndex, value));
       });
       setSelection({ row: 0, col: 0 }, { row: 2, col: 1 });
-      const created = getSpreadsheetSessionRuntimeBinding()
-        .session.pivotTables.createFromSelection();
+      const created = createAutomaticPivot();
       if (!created.ok) throw new Error("Expected PivotTable creation");
       pivotSheetId = created.pivotTable.sheetId;
     });
@@ -4446,8 +4420,7 @@ describe("Spreadsheet DOM interactions", () => {
         row.forEach((value, colIndex) => setCellInput(rowIndex, colIndex, value));
       });
       setSelection({ row: 0, col: 0 }, { row: 2, col: 2 });
-      const created = getSpreadsheetSessionRuntimeBinding()
-        .session.pivotTables.createFromSelection();
+      const created = createAutomaticPivot();
       if (!created.ok) throw new Error("Expected PivotTable creation");
     });
 
@@ -4511,8 +4484,7 @@ describe("Spreadsheet DOM interactions", () => {
         });
       });
       setSelection({ row: 0, col: 0 }, { row: 4, col: 1 });
-      const created = getSpreadsheetSessionRuntimeBinding()
-        .session.pivotTables.createFromSelection();
+      const created = createAutomaticPivot();
       if (!created.ok) throw new Error("Expected PivotTable creation");
       pivotTableId = created.pivotTable.id;
       destinationSheetId = created.pivotTable.sheetId;
@@ -4650,7 +4622,7 @@ describe("Spreadsheet DOM interactions", () => {
       setSelection({ row: 0, col: 0 }, { row: 4, col: 3 });
       const pivotTables = getSpreadsheetSessionRuntimeBinding()
         .session.pivotTables;
-      const created = pivotTables.createFromSelection();
+      const created = createAutomaticPivot();
       if (!created.ok) throw new Error("Expected PivotTable creation");
       pivotTableId = created.pivotTable.id;
       destinationSheetId = created.pivotTable.sheetId;
@@ -4769,8 +4741,7 @@ describe("Spreadsheet DOM interactions", () => {
         });
       });
       setSelection({ row: 0, col: 0 }, { row: 2, col: 2 });
-      const created = getSpreadsheetSessionRuntimeBinding()
-        .session.pivotTables.createFromSelection();
+      const created = createAutomaticPivot();
       if (!created.ok) throw new Error("Expected PivotTable creation");
       pivotTableId = created.pivotTable.id;
       destinationSheetId = created.pivotTable.sheetId;
@@ -4857,8 +4828,7 @@ describe("Spreadsheet DOM interactions", () => {
         });
       });
       setSelection({ row: 0, col: 0 }, { row: 8, col: 1 });
-      const created = getSpreadsheetSessionRuntimeBinding()
-        .session.pivotTables.createFromSelection();
+      const created = createAutomaticPivot();
       if (!created.ok) throw new Error("Expected PivotTable creation");
       pivotTableId = created.pivotTable.id;
     });
@@ -4995,8 +4965,7 @@ describe("Spreadsheet DOM interactions", () => {
         { displayFormat: "yyyy-mm-dd" },
       );
       setSelection({ row: 0, col: 0 }, { row: 4, col: 1 });
-      const created = getSpreadsheetSessionRuntimeBinding()
-        .session.pivotTables.createFromSelection();
+      const created = createAutomaticPivot();
       if (!created.ok) throw new Error("Expected PivotTable creation");
       pivotTableId = created.pivotTable.id;
     });
@@ -5072,8 +5041,7 @@ describe("Spreadsheet DOM interactions", () => {
         });
       });
       setSelection({ row: 0, col: 0 }, { row: 3, col: 2 });
-      const session = getSpreadsheetSessionRuntimeBinding().session;
-      const created = session.pivotTables.createFromSelection();
+      const created = createAutomaticPivot();
       if (!created.ok) throw new Error("Expected PivotTable creation");
       pivotTableId = created.pivotTable.id;
       destinationSheetId = created.pivotTable.sheetId;
@@ -5211,14 +5179,45 @@ describe("Spreadsheet DOM interactions", () => {
         within(container).getByTestId("pivot-table-field-list"),
       ).toBeTruthy();
       expect(
+        getSpreadsheetSessionRuntimeBinding()
+          .session.pivotTables.getFieldListReadModel()?.areas,
+      ).toMatchObject({
+        filters: [],
+        columns: [],
+        rows: [],
+        values: [],
+      });
+      expect(
         unwrapCellValue(getCellData(sourceSheet.id, 0, 4)?.value ?? null),
-      ).toBe("Region");
+      ).toBeNull();
     });
     expect(within(container).getAllByTestId("sheet-tab")).toHaveLength(2);
     expect(
       (within(container).getByTestId("active-cell-label") as HTMLInputElement)
         .value,
     ).toBe("E1");
+
+    act(() => {
+      const pivotTables = getSpreadsheetSessionRuntimeBinding()
+        .session.pivotTables;
+      for (const [fieldName, area] of [
+        ["Region", "rows"],
+        ["Units", "values"],
+        ["Sales", "values"],
+      ] as const) {
+        const command = pivotTables.getFieldListReadModel()?.fields
+          .find((field) => field.name === fieldName)
+          ?.addCommands.find((option) => option.area === area)?.command;
+        if (!command || !pivotTables.dispatchFieldCommand(command).ok) {
+          throw new Error(`Expected ${fieldName} to be added to ${area}`);
+        }
+      }
+    });
+    await waitFor(() => {
+      expect(
+        unwrapCellValue(getCellData(sourceSheet.id, 0, 4)?.value ?? null),
+      ).toBe("Region");
+    });
 
     const fieldList = within(container).getByRole("complementary", {
       name: "PivotTable fields",
@@ -5322,8 +5321,7 @@ describe("Spreadsheet DOM interactions", () => {
         });
       });
       setSelection({ row: 0, col: 0 }, { row: 2, col: 2 });
-      const created = getSpreadsheetSessionRuntimeBinding()
-        .session.pivotTables.createFromSelection();
+      const created = createAutomaticPivot();
       if (!created.ok) throw new Error("Expected PivotTable creation");
       destinationSheetId = created.pivotTable.sheetId;
       getSpreadsheetRuntime().engine.setCellInput(sourceSheetId, 1, 2, "25");
@@ -11136,6 +11134,7 @@ describe("Spreadsheet DOM interactions", () => {
         .session.pivotTables.dispatchCreateCommand({
           kind: "createPivotTableFromSelection",
           destination: { kind: "newSheet" },
+          initialFieldPlacement: "automatic",
         });
       if (!created.ok) throw new Error("Expected PivotTable creation to succeed");
       pivotTableId = created.pivotTable.id;

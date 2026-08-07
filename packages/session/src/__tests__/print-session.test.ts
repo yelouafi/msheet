@@ -376,6 +376,7 @@ describe("print session", () => {
     const created = session.pivotTables.dispatchCreateCommand({
       kind: "createPivotTableFromSelection",
       destination: { kind: "newSheet" },
+      initialFieldPlacement: "automatic",
     });
     if (!created.ok) throw new Error("Expected PivotTable creation to succeed");
 

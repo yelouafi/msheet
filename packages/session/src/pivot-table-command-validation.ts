@@ -47,7 +47,12 @@ export function isSpreadsheetCreatePivotTableCommand(
   if (!command || typeof command !== "object") return false;
   const candidate = command as Record<string, unknown>;
   return candidate.kind === "createPivotTableFromSelection"
-    && isPivotTableDestinationInput(candidate.destination, true);
+    && isPivotTableDestinationInput(candidate.destination, true)
+    && (
+      candidate.initialFieldPlacement === undefined
+      || candidate.initialFieldPlacement === "empty"
+      || candidate.initialFieldPlacement === "automatic"
+    );
 }
 
 export function isSpreadsheetPivotTableCommand(

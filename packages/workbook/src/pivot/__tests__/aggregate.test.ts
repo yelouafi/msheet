@@ -2054,16 +2054,17 @@ describe("pivot aggregation kernel", () => {
       code: "unknownField",
     }));
 
-    expect(() => computePivotResult({
+    expect(computePivotResult({
       fields,
       records: [],
       definition: {
         ...definition,
         measures: [],
       },
-    })).toThrowError(expect.objectContaining({
-      code: "missingMeasure",
-    }));
+    })).toMatchObject({
+      cells: [],
+      measures: [],
+    });
 
     expect(() => computePivotResult({
       fields,

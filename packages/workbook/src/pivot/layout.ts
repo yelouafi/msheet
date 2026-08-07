@@ -154,7 +154,9 @@ function computeNormalizedPivotTabularLayout(
           subtotalFieldIds,
           collapsedRowMemberIds,
         )
-    : [{ path: [], isGroupHeader: false, isSubtotal: false }];
+    : input.definition.measures.length > 0
+      ? [{ path: [], isGroupHeader: false, isSubtotal: false }]
+      : [];
   const columnPaths = input.definition.columnFieldIds.length > 0
     ? flattenAxisLayoutPaths(
         input.result.columnTree,

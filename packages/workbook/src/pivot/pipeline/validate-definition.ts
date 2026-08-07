@@ -219,13 +219,6 @@ export function validatePivotDefinition(
     axisFieldIds.add(fieldId);
   }
 
-  if (definition.measures.length === 0) {
-    throw new PivotComputationError(
-      "missingMeasure",
-      "A pivot definition must contain at least one measure.",
-    );
-  }
-
   const measureIds = new Set<string>();
   const measureCaptions = new Set<string>();
   for (const measure of definition.measures) {

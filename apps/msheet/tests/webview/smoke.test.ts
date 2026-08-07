@@ -72,6 +72,25 @@ async function clickButtonByText(view: Bun.WebView, text: string): Promise<void>
   })()`);
 }
 
+async function populateActivePivotWithAutomaticFields(
+  view: Bun.WebView,
+): Promise<void> {
+  await view.evaluate(`(async () => {
+    const runtime = await import('/src/store/spreadsheet-runtime.ts');
+    const pivotTables = runtime.getSpreadsheetRuntime().session.pivotTables;
+    const model = pivotTables.getFieldListReadModel();
+    if (!model) throw new Error('Expected an active PivotTable field list');
+    for (const field of model.fields) {
+      const area = field.isNumeric ? 'values' : 'rows';
+      const command = field.addCommands.find((option) => option.area === area)?.command;
+      const result = command ? pivotTables.dispatchFieldCommand(command) : null;
+      if (!result?.ok) {
+        throw new Error(\`Expected \${field.name} to be added to \${area}\`);
+      }
+    }
+  })()`);
+}
+
 async function revealChartEditorControl(view: Bun.WebView, testId: string): Promise<void> {
   const changed = String(await view.evaluate(`(() => {
     const control = document.querySelector(${JSON.stringify(`[data-testid="${testId}"]`)});
@@ -1258,6 +1277,7 @@ test("prints generated PivotTable results with their semantic palette", async ()
       const created = session.pivotTables.dispatchCreateCommand({
         kind: 'createPivotTableFromSelection',
         destination: { kind: 'newSheet' },
+        initialFieldPlacement: 'automatic',
       });
       if (!created.ok) throw new Error('Expected PivotTable creation to succeed');
       document.dispatchEvent(new KeyboardEvent('keydown', {
@@ -4074,6 +4094,86 @@ test("inserts and manages chart sheet objects in a real browser", async () => {
   }
 }, 35_000);
 
+test("creates a PivotTable with every field area empty", async () => {
+  await ensureWebviewTmpDir();
+
+  await using view = new Bun.WebView({
+    width: 1440,
+    height: 900,
+    dataStore: "ephemeral",
+  });
+
+  try {
+    await navigateEnglishSpreadsheet(view);
+    await waitForGridLayoutReady(view);
+
+    const rows = [
+      ["Region", "Units", "Sales"],
+      ["East", "2", "20"],
+      ["West", "3", "30"],
+    ];
+    for (let row = 0; row < rows.length; row += 1) {
+      for (let col = 0; col < rows[row]!.length; col += 1) {
+        await setCellInputFromStore(view, row, col, rows[row]![col]!);
+      }
+    }
+    await setSelection(view, 0, 0, 2, 2);
+    await clickButtonByLabel(view, "Insert PivotTable");
+    await waitForExpression(
+      view,
+      `String(!!document.querySelector('[role="dialog"][aria-label="Create PivotTable"]'))`,
+      "true",
+    );
+    await view.click('[data-testid="create-pivot-table-submit"]');
+    await waitForExpression(
+      view,
+      `String(!!document.querySelector('[data-testid="pivot-table-field-list"]'))`,
+      "true",
+    );
+    await waitForExpression(
+      view,
+      `(async () => {
+        const runtime = await import('/src/store/spreadsheet-runtime.ts');
+        const { engine, session } = runtime.getSpreadsheetRuntime();
+        const pivotTable = Object.values(engine.getPivotTables())[0];
+        const model = session.pivotTables.getFieldListReadModel();
+        const region = pivotTable
+          ? engine.getPivotTableResultState(pivotTable.id)?.region
+          : null;
+        return JSON.stringify({
+          areas: model
+            ? Object.fromEntries(Object.entries(model.areas).map(
+                ([area, items]) => [area, items.length],
+              ))
+            : null,
+          fieldAreaItemCount: document.querySelectorAll(
+            '[data-pivot-drop-item]',
+          ).length,
+          range: region?.range ?? null,
+        });
+      })()`,
+      JSON.stringify({
+        areas: { filters: 0, columns: 0, rows: 0, values: 0 },
+        fieldAreaItemCount: 0,
+        range: {
+          start: { row: 0, col: 0 },
+          end: { row: 0, col: 0 },
+        },
+      }),
+    );
+  } catch (error) {
+    const screenshotPath = await captureFailure(
+      view,
+      "webview-empty-pivot-table-failure",
+    );
+    throw new Error(
+      `Bun WebView empty PivotTable test failed. Screenshot: ${screenshotPath}\n${
+        error instanceof Error ? error.message : String(error)
+      }`,
+    );
+  }
+}, 35_000);
+
 test("expands and collapses PivotTable row members in a real browser", async () => {
   await ensureWebviewTmpDir();
 
@@ -4106,6 +4206,7 @@ test("expands and collapses PivotTable row members in a real browser", async () 
       "true",
     );
     await view.click('[data-testid="create-pivot-table-submit"]');
+    await populateActivePivotWithAutomaticFields(view);
     await waitForExpression(
       view,
       `String(!!document.querySelector('[aria-label="Collapse East"]'))`,
@@ -4263,6 +4364,7 @@ test("expands and collapses PivotTable column members in a real browser", async 
       "true",
     );
     await view.click('[data-testid="create-pivot-table-submit"]');
+    await populateActivePivotWithAutomaticFields(view);
     await waitForExpression(
       view,
       `String(!!document.querySelector('[data-testid="pivot-table-field-list"]'))`,
@@ -4450,6 +4552,7 @@ test("keeps PivotTable value conditional formats attached to their semantic meas
       "true",
     );
     await view.click('[data-testid="create-pivot-table-submit"]');
+    await populateActivePivotWithAutomaticFields(view);
     await waitForExpression(
       view,
       `String(!!document.querySelector('[data-testid="pivot-table-field-list"]'))`,
@@ -4616,6 +4719,7 @@ test("selects semantic PivotTable values across report-layout changes", async ()
       "true",
     );
     await view.click('[data-testid="create-pivot-table-submit"]');
+    await populateActivePivotWithAutomaticFields(view);
     await waitForExpression(
       view,
       `String(!!document.querySelector('[data-testid="pivot-table-field-list"]'))`,
@@ -4721,6 +4825,7 @@ test("duplicates a PivotTable as an independent report with a shared source", as
       "true",
     );
     await view.click('[data-testid="create-pivot-table-submit"]');
+    await populateActivePivotWithAutomaticFields(view);
     await waitForExpression(
       view,
       `String(!!document.querySelector('[data-testid="pivot-table-field-list"]'))`,
@@ -4857,6 +4962,7 @@ test("switches PivotTable report layouts in a real browser", async () => {
       "true",
     );
     await view.click('[data-testid="create-pivot-table-submit"]');
+    await populateActivePivotWithAutomaticFields(view);
     await waitForExpression(
       view,
       `String(!!document.querySelector('[data-testid="pivot-table-field-list"]'))`,
@@ -5099,6 +5205,7 @@ test("adds the same source field as independent PivotTable value measures", asyn
       "true",
     );
     await view.click('[data-testid="create-pivot-table-submit"]');
+    await populateActivePivotWithAutomaticFields(view);
     await waitForExpression(
       view,
       `String(!!document.querySelector('[data-testid="pivot-table-field-list"]'))`,
@@ -5365,6 +5472,7 @@ test("shows PivotTable values as percent of row and column totals", async () => 
       "true",
     );
     await view.click('[data-testid="create-pivot-table-submit"]');
+    await populateActivePivotWithAutomaticFields(view);
     await waitForExpression(
       view,
       `String(!!document.querySelector(
@@ -5720,6 +5828,7 @@ test("shows PivotTable values as percent of parent row and column totals", async
       "true",
     );
     await view.click('[data-testid="create-pivot-table-submit"]');
+    await populateActivePivotWithAutomaticFields(view);
     await waitForExpression(
       view,
       `String(!!document.querySelector(
@@ -6080,6 +6189,7 @@ test("calculates PivotTable base-field modes in a worker and exposes shared cont
       "true",
     );
     await view.click('[data-testid="create-pivot-table-submit"]');
+    await populateActivePivotWithAutomaticFields(view);
     await waitForExpression(
       view,
       `String(!!document.querySelector(
@@ -7010,6 +7120,7 @@ test("shows automatic PivotTable field subtotals in a real browser", async () =>
       "true",
     );
     await view.click('[data-testid="create-pivot-table-submit"]');
+    await populateActivePivotWithAutomaticFields(view);
     await waitForExpression(
       view,
       `String(!!document.querySelector('[data-testid="pivot-table-field-list"]'))`,
@@ -7124,6 +7235,7 @@ test("groups PivotTable dates from the field panel in a real browser", async () 
       "true",
     );
     await view.click('[data-testid="create-pivot-table-submit"]');
+    await populateActivePivotWithAutomaticFields(view);
     await waitForExpression(
       view,
       `String(!!document.querySelector('[data-testid="pivot-table-field-list"]'))`,
@@ -7241,6 +7353,7 @@ test("groups PivotTable numbers through the worker in a real browser", async () 
       "true",
     );
     await view.click('[data-testid="create-pivot-table-submit"]');
+    await populateActivePivotWithAutomaticFields(view);
     await waitForExpression(
       view,
       `String(!!document.querySelector('[data-testid="pivot-table-field-list"]'))`,
@@ -7453,6 +7566,7 @@ test("manually groups selected PivotTable items from the grid menu in a real bro
       "true",
     );
     await view.click('[data-testid="create-pivot-table-submit"]');
+    await populateActivePivotWithAutomaticFields(view);
     await waitForExpression(
       view,
       `String(!!document.querySelector('[data-testid="pivot-table-field-list"]'))`,
@@ -7654,6 +7768,7 @@ test("shows PivotTable source details from the grid menu in a real browser", asy
       "true",
     );
     await view.click('[data-testid="create-pivot-table-submit"]');
+    await populateActivePivotWithAutomaticFields(view);
     await waitForExpression(
       view,
       `String(!!document.querySelector('[data-testid="pivot-table-field-list"]'))`,
@@ -7754,6 +7869,7 @@ test("shows filtered-out PivotTable items as blank rows in a real browser", asyn
       "true",
     );
     await view.click('[data-testid="create-pivot-table-submit"]');
+    await populateActivePivotWithAutomaticFields(view);
     await waitForExpression(
       view,
       `String(!!document.querySelector('[data-testid="pivot-table-field-list"]'))`,
@@ -7910,6 +8026,7 @@ test("formats a PivotTable measure through Value Field Settings in a real browse
       "true",
     );
     await view.click('[data-testid="create-pivot-table-submit"]');
+    await populateActivePivotWithAutomaticFields(view);
     await waitForExpression(
       view,
       `String(!!document.querySelector('[data-testid="pivot-table-field-list"]'))`,
@@ -8047,6 +8164,7 @@ test("applies PivotTable style presets and banding in a real browser", async () 
       "true",
     );
     await view.click('[data-testid="create-pivot-table-submit"]');
+    await populateActivePivotWithAutomaticFields(view);
     await waitForExpression(
       view,
       `String(!!document.querySelector('[data-testid="pivot-table-style"]'))`,
@@ -8167,6 +8285,7 @@ test("copies displayed PivotTable results as ordinary values in a real browser",
       "true",
     );
     await view.click('[data-testid="create-pivot-table-submit"]');
+    await populateActivePivotWithAutomaticFields(view);
     await waitForExpression(
       view,
       `String(!!document.querySelector('[data-testid="pivot-table-field-list"]'))`,
@@ -8332,6 +8451,7 @@ test("keeps PivotTable field-menu keyboard focus contained and restores its trig
       "true",
     );
     await view.click('[data-testid="create-pivot-table-submit"]');
+    await populateActivePivotWithAutomaticFields(view);
     await waitForExpression(
       view,
       `String(!!document.querySelector('[data-testid="pivot-table-field-header-anchor-0-0"]'))`,
@@ -8467,6 +8587,7 @@ test("creates a PivotTable and exposes its field list in a real browser", async 
     );
 
     await view.click('[data-testid="create-pivot-table-submit"]');
+    await populateActivePivotWithAutomaticFields(view);
     await waitForExpression(
       view,
       `String(document.querySelectorAll('[data-testid="sheet-tab"]').length)`,
@@ -9490,6 +9611,7 @@ test("completes the PivotTable M2 acceptance scenario across reload", async () =
 
     await clickButtonByLabel(view, "Insert PivotTable");
     await view.click('[data-testid="create-pivot-table-submit"]');
+    await populateActivePivotWithAutomaticFields(view);
     await waitForExpression(
       view,
       `String(!!document.querySelector('[data-testid="pivot-table-field-list"]'))`,
@@ -10229,6 +10351,7 @@ test("renders and operates a floating Pivot slicer", async () => {
       "true",
     );
     await view.click('[data-testid="create-pivot-table-submit"]');
+    await populateActivePivotWithAutomaticFields(view);
     await waitForExpression(
       view,
       `String(!!document.querySelector('[data-testid="pivot-table-field-list"]'))`,
@@ -10369,6 +10492,7 @@ test("renders and operates a floating Pivot timeline", async () => {
       "true",
     );
     await view.click('[data-testid="create-pivot-table-submit"]');
+    await populateActivePivotWithAutomaticFields(view);
     await waitForExpression(
       view,
       `String(!!document.querySelector('[data-testid="pivot-table-field-list"]'))`,
@@ -10537,6 +10661,7 @@ test("renders a synchronized PivotChart without report totals", async () => {
       "true",
     );
     await view.click('[data-testid="create-pivot-table-submit"]');
+    await populateActivePivotWithAutomaticFields(view);
     await waitForExpression(
       view,
       `String(!!document.querySelector('[data-testid="pivot-table-field-list"]'))`,

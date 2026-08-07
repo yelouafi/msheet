@@ -66,6 +66,12 @@ function createHarness(
   return { engine, session };
 }
 
+function createAutomaticPivot(session: SpreadsheetSession) {
+  return session.pivotTables.createFromSelection(undefined, {
+    initialFieldPlacement: "automatic",
+  });
+}
+
 function setSalesSource(
   engine: SpreadsheetEngine,
   sheetId: string,
@@ -104,7 +110,7 @@ describe("PivotTableSessionFacet", () => {
     session.selection.setRange({ row: 0, col: 0 }, { row: 2, col: 2 });
   });
 
-  it("creates a range-backed PivotTable on a new sheet with session-owned heuristics", () => {
+  it("creates an empty range-backed PivotTable without assigning fields", () => {
     expect(session.pivotTables.getInsertReadModel()).toEqual({
       canCreate: true,
       destination: { kind: "newSheet" },
@@ -121,21 +127,21 @@ describe("PivotTableSessionFacet", () => {
           kind: "text",
           name: "Region",
           isNumeric: false,
-          defaultAreas: ["rows"],
+          defaultAreas: [],
         },
         {
           id: "pivot-source-1:field:2",
           kind: "number",
           name: "Units",
           isNumeric: true,
-          defaultAreas: ["values"],
+          defaultAreas: [],
         },
         {
           id: "pivot-source-1:field:3",
           kind: "number",
           name: "Sales",
           isNumeric: true,
-          defaultAreas: ["values"],
+          defaultAreas: [],
         },
       ],
     });
@@ -155,14 +161,13 @@ describe("PivotTableSessionFacet", () => {
         activeCell: { row: 0, col: 0 },
       },
     });
-    expect(cellValue(engine, destinationSheetId, 0, 0)).toBe("Region");
-    expect(cellValue(engine, destinationSheetId, 0, 1)).toBe("Sum of Units");
-    expect(cellValue(engine, destinationSheetId, 0, 2)).toBe("Sum of Sales");
-    expect(cellValue(engine, destinationSheetId, 1, 0)).toBe("East");
-    expect(cellValue(engine, destinationSheetId, 1, 1)).toBe(2);
-    expect(cellValue(engine, destinationSheetId, 1, 2)).toBe(20);
-    expect(cellValue(engine, destinationSheetId, 3, 1)).toBe(5);
-    expect(cellValue(engine, destinationSheetId, 3, 2)).toBe(50);
+    expect(result.pivotTable.definition).toMatchObject({
+      rowFieldIds: [],
+      columnFieldIds: [],
+      filters: [],
+      measures: [],
+    });
+    expect(cellValue(engine, destinationSheetId, 0, 0)).toBeNull();
 
     expect(session.pivotTables.getActivePivotTableId()).toBe(result.pivotTable.id);
     expect(session.pivotTables.getFieldListReadModel()).toMatchObject({
@@ -186,122 +191,27 @@ describe("PivotTableSessionFacet", () => {
       areas: {
         filters: [],
         columns: [],
-        rows: [
-          {
-            fieldId: "pivot-source-1:field:1",
-            label: "Region",
-            kind: "field",
-          },
-        ],
-        values: [
-          {
-            fieldId: "pivot-source-1:field:2",
-            label: "Sum of Units",
-            kind: "measure",
-            aggregation: "sum",
-          },
-          {
-            fieldId: "pivot-source-1:field:3",
-            label: "Sum of Sales",
-            kind: "measure",
-            aggregation: "sum",
-          },
-        ],
+        rows: [],
+        values: [],
       },
       selectedCell: {
-        role: "rowFieldHeader",
-        fieldId: "pivot-source-1:field:1",
+        role: "blank",
       },
     });
     expect(session.pivotTables.getGridOverlayReadModel()).toMatchObject({
       bounds: {
         topLeft: { row: 0, col: 0 },
-        bottomRight: { row: 3, col: 2 },
+        bottomRight: { row: 0, col: 0 },
       },
-      cells: expect.arrayContaining([
-        {
-          coord: { row: 0, col: 0 },
-          fieldId: "pivot-source-1:field:1",
-          id: `${result.pivotTable.id}:cell:0:0`,
-          role: "rowFieldHeader",
-        },
-        {
-          coord: { row: 1, col: 2 },
-          id: `${result.pivotTable.id}:cell:1:2`,
-          measureId: "pivot-source-1:measure:2",
-          role: "value",
-        },
-      ]),
+      cells: [{
+        coord: { row: 0, col: 0 },
+        id: `${result.pivotTable.id}:cell:0:0`,
+        role: "blank",
+      }],
       filters: [],
-      headers: [
-        {
-          axisField: {
-            isFiltered: false,
-            labelFilter: {
-              isActive: false,
-              operator: "contains",
-              value: "",
-            },
-            rankFilter: {
-              count: 10,
-              direction: "top",
-              isActive: false,
-              measureId: "pivot-source-1:measure:1",
-            },
-            sortOptionId: "none",
-            valueFilter: {
-              isActive: false,
-              measureId: "pivot-source-1:measure:1",
-              operator: "greaterThan",
-              secondValue: "",
-              value: "",
-            },
-          },
-          coord: { row: 0, col: 0 },
-          fieldId: "pivot-source-1:field:1",
-          label: "Region",
-          role: "rowFieldHeader",
-        },
-        {
-          coord: { row: 0, col: 1 },
-          label: "Sum of Units",
-          measureId: "pivot-source-1:measure:1",
-          role: "measureHeader",
-        },
-        {
-          coord: { row: 0, col: 2 },
-          label: "Sum of Sales",
-          measureId: "pivot-source-1:measure:2",
-          role: "measureHeader",
-        },
-      ],
+      headers: [],
       pivotTableId: result.pivotTable.id,
       sheetId: destinationSheetId,
-    });
-
-    const getFullResultState = vi.spyOn(engine, "getPivotTableResultState");
-    expect(session.pivotTables.getGridOverlayReadModel({
-      windows: [{
-        topLeft: { row: 0, col: 1 },
-        bottomRight: { row: 0, col: 2 },
-      }],
-    })).toMatchObject({
-      cells: [
-        { coord: { row: 0, col: 1 }, role: "measureHeader" },
-        { coord: { row: 0, col: 2 }, role: "measureHeader" },
-      ],
-      headers: [
-        { coord: { row: 0, col: 1 }, label: "Sum of Units" },
-        { coord: { row: 0, col: 2 }, label: "Sum of Sales" },
-      ],
-    });
-    expect(getFullResultState).not.toHaveBeenCalled();
-    getFullResultState.mockRestore();
-
-    session.selection.setActiveCell({ row: 1, col: 2 });
-    expect(session.pivotTables.getFieldListReadModel()?.selectedCell).toEqual({
-      role: "value",
-      measureId: "pivot-source-1:measure:2",
     });
 
     session.selection.setActiveCell({ row: 10, col: 9 });
@@ -312,6 +222,7 @@ describe("PivotTableSessionFacet", () => {
     const created = session.pivotTables.dispatchCreateCommand({
       kind: "createPivotTableFromSelection",
       destination: { kind: "newSheet" },
+      initialFieldPlacement: "automatic",
     });
     if (!created.ok) throw new Error("Expected PivotTable creation to succeed");
     const resultState = engine.getPivotTableResultState(created.pivotTable.id)!;
@@ -352,6 +263,7 @@ describe("PivotTableSessionFacet", () => {
     const created = session.pivotTables.dispatchCreateCommand({
       kind: "createPivotTableFromSelection",
       destination: { kind: "newSheet" },
+      initialFieldPlacement: "automatic",
     });
     if (!created.ok) throw new Error("Expected PivotTable creation to succeed");
 
@@ -446,6 +358,7 @@ describe("PivotTableSessionFacet", () => {
     const created = local.session.pivotTables.dispatchCreateCommand({
       kind: "createPivotTableFromSelection",
       destination: { kind: "newSheet" },
+      initialFieldPlacement: "automatic",
     });
     if (!created.ok) throw new Error("Expected PivotTable creation to succeed");
     const selectionModel = local.session.pivotTables.getSelectionReadModel()!;
@@ -484,6 +397,7 @@ describe("PivotTableSessionFacet", () => {
     const created = session.pivotTables.dispatchCreateCommand({
       kind: "createPivotTableFromSelection",
       destination: { kind: "newSheet" },
+      initialFieldPlacement: "automatic",
     });
     if (!created.ok) throw new Error("Expected PivotTable creation to succeed.");
 
@@ -545,7 +459,7 @@ describe("PivotTableSessionFacet", () => {
   });
 
   it("changes grand-total visibility through durable undoable PivotTable commands", () => {
-    const created = session.pivotTables.createFromSelection();
+    const created = createAutomaticPivot(session);
     expect(created.ok).toBe(true);
     if (!created.ok) return;
 
@@ -623,7 +537,7 @@ describe("PivotTableSessionFacet", () => {
   });
 
   it("authors stable named-range and chart consumers from the full Pivot result", () => {
-    const created = session.pivotTables.createFromSelection();
+    const created = createAutomaticPivot(session);
     expect(created.ok).toBe(true);
     if (!created.ok) return;
     const resultState = engine.getPivotTableResultState(created.pivotTable.id);
@@ -663,7 +577,7 @@ describe("PivotTableSessionFacet", () => {
   });
 
   it("applies durable PivotTable presets and row/column banding options", () => {
-    const created = session.pivotTables.createFromSelection();
+    const created = createAutomaticPivot(session);
     expect(created.ok).toBe(true);
     if (!created.ok) return;
 
@@ -758,7 +672,7 @@ describe("PivotTableSessionFacet", () => {
   });
 
   it("copies generated PivotTable results as displayed frozen values", () => {
-    const created = session.pivotTables.createFromSelection();
+    const created = createAutomaticPivot(session);
     expect(created.ok).toBe(true);
     if (!created.ok) return;
 
@@ -866,7 +780,7 @@ describe("PivotTableSessionFacet", () => {
         engine.setCellInput(sourceSheetId, rowIndex, colIndex, value);
       });
     });
-    const created = session.pivotTables.createFromSelection();
+    const created = createAutomaticPivot(session);
     expect(created.ok).toBe(true);
     if (!created.ok) return;
 
@@ -952,7 +866,7 @@ describe("PivotTableSessionFacet", () => {
       });
     });
     session.selection.setRange({ row: 0, col: 0 }, { row: 3, col: 2 });
-    const created = session.pivotTables.createFromSelection();
+    const created = createAutomaticPivot(session);
     expect(created.ok).toBe(true);
     if (!created.ok) return;
 
@@ -1036,7 +950,7 @@ describe("PivotTableSessionFacet", () => {
       });
     });
     session.selection.setRange({ row: 0, col: 0 }, { row: 3, col: 2 });
-    const created = session.pivotTables.createFromSelection();
+    const created = createAutomaticPivot(session);
     expect(created.ok).toBe(true);
     if (!created.ok) return;
 
@@ -1161,7 +1075,7 @@ describe("PivotTableSessionFacet", () => {
       });
     });
     session.selection.setRange({ row: 0, col: 0 }, { row: 4, col: 3 });
-    const created = session.pivotTables.createFromSelection();
+    const created = createAutomaticPivot(session);
     expect(created.ok).toBe(true);
     if (!created.ok) return;
 
@@ -1304,7 +1218,7 @@ describe("PivotTableSessionFacet", () => {
         engine.setCellInput(sourceSheetId, rowIndex, colIndex, value);
       });
     });
-    const created = session.pivotTables.createFromSelection();
+    const created = createAutomaticPivot(session);
     expect(created.ok).toBe(true);
     if (!created.ok) return;
 
@@ -1392,7 +1306,7 @@ describe("PivotTableSessionFacet", () => {
       });
     });
     session.selection.setRange({ row: 0, col: 0 }, { row: 3, col: 2 });
-    const created = session.pivotTables.createFromSelection();
+    const created = createAutomaticPivot(session);
     expect(created.ok).toBe(true);
     if (!created.ok) return;
 
@@ -1497,7 +1411,7 @@ describe("PivotTableSessionFacet", () => {
       ],
     });
 
-    const result = session.pivotTables.createFromSelection();
+    const result = createAutomaticPivot(session);
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     expect(result.source).toEqual({
@@ -1529,7 +1443,7 @@ describe("PivotTableSessionFacet", () => {
   });
 
   it("records creation as one undoable document change", () => {
-    const result = session.pivotTables.createFromSelection();
+    const result = createAutomaticPivot(session);
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     const destinationSheetId = result.pivotTable.sheetId;
@@ -1552,6 +1466,7 @@ describe("PivotTableSessionFacet", () => {
   it("creates on an existing sheet and preserves that sheet across undo and redo", () => {
     const result = session.pivotTables.dispatchCreateCommand({
       kind: "createPivotTableFromSelection",
+      initialFieldPlacement: "automatic",
       destination: {
         kind: "existingSheet",
         sheetId: sourceSheetId,
@@ -1648,7 +1563,7 @@ describe("PivotTableSessionFacet", () => {
   });
 
   it("moves a PivotTable with retained results and one undoable command", () => {
-    const created = session.pivotTables.createFromSelection();
+    const created = createAutomaticPivot(session);
     expect(created.ok).toBe(true);
     if (!created.ok) return;
     const originalSheetId = created.pivotTable.sheetId;
@@ -1714,7 +1629,7 @@ describe("PivotTableSessionFacet", () => {
   });
 
   it("duplicates a PivotTable beside the report with shared source and undo", () => {
-    const created = session.pivotTables.createFromSelection();
+    const created = createAutomaticPivot(session);
     expect(created.ok).toBe(true);
     if (!created.ok) return;
     const destinationSheetId = created.pivotTable.sheetId;
@@ -1770,7 +1685,7 @@ describe("PivotTableSessionFacet", () => {
   });
 
   it("keeps duplicate failures out of session history", () => {
-    const created = session.pivotTables.createFromSelection();
+    const created = createAutomaticPivot(session);
     expect(created.ok).toBe(true);
     if (!created.ok) return;
     const model = session.pivotTables.getFieldListReadModel()!;
@@ -1806,7 +1721,7 @@ describe("PivotTableSessionFacet", () => {
   });
 
   it("retains the prior placement when moving fails and skips no-op history", () => {
-    const created = session.pivotTables.createFromSelection();
+    const created = createAutomaticPivot(session);
     expect(created.ok).toBe(true);
     if (!created.ok) return;
     const originalSheetId = created.pivotTable.sheetId;
@@ -1872,7 +1787,7 @@ describe("PivotTableSessionFacet", () => {
       });
     });
 
-    const created = session.pivotTables.createFromSelection();
+    const created = createAutomaticPivot(session);
     expect(created.ok).toBe(true);
     if (!created.ok) return;
     const destinationSheetId = created.pivotTable.sheetId;
@@ -1975,7 +1890,7 @@ describe("PivotTableSessionFacet", () => {
       });
     });
 
-    const created = session.pivotTables.createFromSelection();
+    const created = createAutomaticPivot(session);
     expect(created.ok).toBe(true);
     if (!created.ok) return;
     const destinationSheetId = created.pivotTable.sheetId;
@@ -2015,7 +1930,7 @@ describe("PivotTableSessionFacet", () => {
   });
 
   it("retains the prior report when a source change is invalid or incompatible", () => {
-    const created = session.pivotTables.createFromSelection();
+    const created = createAutomaticPivot(session);
     expect(created.ok).toBe(true);
     if (!created.ok) return;
     const destinationSheetId = created.pivotTable.sheetId;
@@ -2088,7 +2003,7 @@ describe("PivotTableSessionFacet", () => {
   });
 
   it("refreshes retained results and deletes PivotTables through contextual commands", () => {
-    const created = session.pivotTables.createFromSelection();
+    const created = createAutomaticPivot(session);
     expect(created.ok).toBe(true);
     if (!created.ok) return;
     const destinationSheetId = created.pivotTable.sheetId;
@@ -2157,7 +2072,7 @@ describe("PivotTableSessionFacet", () => {
   });
 
   it("owns refresh-all and shared-source automatic refresh policy commands", async () => {
-    const created = session.pivotTables.createFromSelection();
+    const created = createAutomaticPivot(session);
     if (!created.ok) throw new Error("Expected PivotTable creation");
     const destinationSheetId = created.pivotTable.sheetId;
     let model = session.pivotTables.getFieldListReadModel()!;
@@ -2231,7 +2146,7 @@ describe("PivotTableSessionFacet", () => {
     sourceSheetId = session.getState().activeSheetId;
     setSalesSource(engine, sourceSheetId);
     session.selection.setRange({ row: 0, col: 0 }, { row: 2, col: 2 });
-    const created = session.pivotTables.createFromSelection();
+    const created = createAutomaticPivot(session);
     if (!created.ok) throw new Error("Expected PivotTable creation");
     const beforeRevision = created.pivotTable.resultRevision;
 
@@ -2262,7 +2177,7 @@ describe("PivotTableSessionFacet", () => {
     sourceSheetId = session.getState().activeSheetId;
     setSalesSource(engine, sourceSheetId);
     session.selection.setRange({ row: 0, col: 0 }, { row: 2, col: 2 });
-    const created = session.pivotTables.createFromSelection();
+    const created = createAutomaticPivot(session);
     expect(created.ok).toBe(true);
     if (!created.ok) return;
     engine.setPivotSourceRefreshPolicy(
@@ -2305,7 +2220,7 @@ describe("PivotTableSessionFacet", () => {
     sourceSheetId = session.getState().activeSheetId;
     setSalesSource(engine, sourceSheetId);
     session.selection.setRange({ row: 0, col: 0 }, { row: 2, col: 2 });
-    const created = session.pivotTables.createFromSelection();
+    const created = createAutomaticPivot(session);
     expect(created.ok).toBe(true);
     if (!created.ok) return;
 
@@ -2345,7 +2260,7 @@ describe("PivotTableSessionFacet", () => {
     sourceSheetId = session.getState().activeSheetId;
     setSalesSource(engine, sourceSheetId);
     session.selection.setRange({ row: 0, col: 0 }, { row: 2, col: 2 });
-    const created = session.pivotTables.createFromSelection();
+    const created = createAutomaticPivot(session);
     expect(created.ok).toBe(true);
     if (!created.ok) return;
 
@@ -2388,7 +2303,7 @@ describe("PivotTableSessionFacet", () => {
     sourceSheetId = session.getState().activeSheetId;
     setSalesSource(engine, sourceSheetId);
     session.selection.setRange({ row: 0, col: 0 }, { row: 2, col: 2 });
-    const created = session.pivotTables.createFromSelection();
+    const created = createAutomaticPivot(session);
     expect(created.ok).toBe(true);
     if (!created.ok) return;
     const second = engine.createPivotTable({
@@ -2457,7 +2372,7 @@ describe("PivotTableSessionFacet", () => {
     sourceSheetId = session.getState().activeSheetId;
     setSalesSource(engine, sourceSheetId);
     session.selection.setRange({ row: 0, col: 0 }, { row: 2, col: 2 });
-    const created = session.pivotTables.createFromSelection();
+    const created = createAutomaticPivot(session);
     expect(created.ok).toBe(true);
     if (!created.ok) return;
 
@@ -2501,7 +2416,7 @@ describe("PivotTableSessionFacet", () => {
     sourceSheetId = session.getState().activeSheetId;
     setSalesSource(engine, sourceSheetId);
     session.selection.setRange({ row: 0, col: 0 }, { row: 2, col: 2 });
-    const created = session.pivotTables.createFromSelection();
+    const created = createAutomaticPivot(session);
     expect(created.ok).toBe(true);
     if (!created.ok) return;
 
@@ -2548,7 +2463,7 @@ describe("PivotTableSessionFacet", () => {
     sourceSheetId = session.getState().activeSheetId;
     setSalesSource(engine, sourceSheetId);
     session.selection.setRange({ row: 0, col: 0 }, { row: 2, col: 2 });
-    const created = session.pivotTables.createFromSelection();
+    const created = createAutomaticPivot(session);
     expect(created.ok).toBe(true);
     if (!created.ok) return;
 
@@ -2583,7 +2498,7 @@ describe("PivotTableSessionFacet", () => {
     sourceSheetId = session.getState().activeSheetId;
     setSalesSource(engine, sourceSheetId);
     session.selection.setRange({ row: 0, col: 0 }, { row: 2, col: 2 });
-    const created = session.pivotTables.createFromSelection();
+    const created = createAutomaticPivot(session);
     expect(created.ok).toBe(true);
     if (!created.ok) return;
 
@@ -2615,7 +2530,7 @@ describe("PivotTableSessionFacet", () => {
     sourceSheetId = session.getState().activeSheetId;
     setSalesSource(engine, sourceSheetId);
     session.selection.setRange({ row: 0, col: 0 }, { row: 2, col: 2 });
-    const created = session.pivotTables.createFromSelection();
+    const created = createAutomaticPivot(session);
     expect(created.ok).toBe(true);
     if (!created.ok) return;
 
@@ -2670,7 +2585,7 @@ describe("PivotTableSessionFacet", () => {
     sourceSheetId = session.getState().activeSheetId;
     setSalesSource(engine, sourceSheetId);
     session.selection.setRange({ row: 0, col: 0 }, { row: 2, col: 2 });
-    const created = session.pivotTables.createFromSelection();
+    const created = createAutomaticPivot(session);
     expect(created.ok).toBe(true);
     if (!created.ok) return;
 
@@ -2771,7 +2686,7 @@ describe("PivotTableSessionFacet", () => {
       });
     });
     session.selection.setRange({ row: 0, col: 0 }, { row: 3, col: 2 });
-    const created = session.pivotTables.createFromSelection();
+    const created = createAutomaticPivot(session);
     expect(created.ok).toBe(true);
     if (!created.ok) return;
 
@@ -2811,7 +2726,7 @@ describe("PivotTableSessionFacet", () => {
   });
 
   it("refreshes every duplicated report through one shared-source command", () => {
-    const created = session.pivotTables.createFromSelection();
+    const created = createAutomaticPivot(session);
     expect(created.ok).toBe(true);
     if (!created.ok) return;
     const destinationSheetId = created.pivotTable.sheetId;
@@ -2841,7 +2756,7 @@ describe("PivotTableSessionFacet", () => {
 
   it("retains the previous report when a contextual refresh fails", () => {
     engine.setCellInput(sourceSheetId, 2, 0, "East");
-    const created = session.pivotTables.createFromSelection();
+    const created = createAutomaticPivot(session);
     expect(created.ok).toBe(true);
     if (!created.ok) return;
     const destinationSheetId = created.pivotTable.sheetId;
@@ -2867,7 +2782,7 @@ describe("PivotTableSessionFacet", () => {
   });
 
   it("moves, reorders, removes, and aggregates fields through undoable session commands", () => {
-    const created = session.pivotTables.createFromSelection();
+    const created = createAutomaticPivot(session);
     expect(created.ok).toBe(true);
     if (!created.ok) return;
 
@@ -2987,7 +2902,7 @@ describe("PivotTableSessionFacet", () => {
     model = session.pivotTables.getFieldListReadModel()!;
     expect(model.areas.rows.map((item) => item.label)).toEqual(["Units"]);
     expect(model.areas.values).toHaveLength(1);
-    expect(model.areas.values[0]!.removeCommand).toBeUndefined();
+    expect(model.areas.values[0]!.removeCommand).toBeDefined();
     expect(
       session.pivotTables.dispatchFieldCommand({
         kind: "removePivotTableField",
@@ -2995,11 +2910,12 @@ describe("PivotTableSessionFacet", () => {
         itemId: model.areas.values[0]!.id,
         area: "values",
       }),
-    ).toEqual({ ok: false, code: "minimumMeasure" });
+    ).toMatchObject({ ok: true, changed: true });
+    expect(session.pivotTables.getFieldListReadModel()?.areas.values).toEqual([]);
   });
 
   it("sorts axis fields by labels or selected measures through undoable commands", () => {
-    const created = session.pivotTables.createFromSelection();
+    const created = createAutomaticPivot(session);
     expect(created.ok).toBe(true);
     if (!created.ok) return;
     const destinationSheetId = created.pivotTable.sheetId;
@@ -3114,7 +3030,7 @@ describe("PivotTableSessionFacet", () => {
   });
 
   it("filters row and column members from the axis dropdown without creating a report filter", () => {
-    const created = session.pivotTables.createFromSelection();
+    const created = createAutomaticPivot(session);
     expect(created.ok).toBe(true);
     if (!created.ok) return;
     const destinationSheetId = created.pivotTable.sheetId;
@@ -3217,7 +3133,7 @@ describe("PivotTableSessionFacet", () => {
     engine.setCellInput(sourceSheetId, 3, 2, "100");
     session.selection.setRange({ row: 0, col: 0 }, { row: 3, col: 2 });
 
-    const created = session.pivotTables.createFromSelection();
+    const created = createAutomaticPivot(session);
     expect(created.ok).toBe(true);
     if (!created.ok) return;
     const destinationSheetId = created.pivotTable.sheetId;
@@ -3321,7 +3237,7 @@ describe("PivotTableSessionFacet", () => {
   });
 
   it("retains label filters across axes and prunes them when leaving the axes", () => {
-    const created = session.pivotTables.createFromSelection();
+    const created = createAutomaticPivot(session);
     expect(created.ok).toBe(true);
     if (!created.ok) return;
 
@@ -3371,7 +3287,7 @@ describe("PivotTableSessionFacet", () => {
     engine.setCellInput(sourceSheetId, 3, 2, "100");
     session.selection.setRange({ row: 0, col: 0 }, { row: 3, col: 2 });
 
-    const created = session.pivotTables.createFromSelection();
+    const created = createAutomaticPivot(session);
     expect(created.ok).toBe(true);
     if (!created.ok) return;
     const destinationSheetId = created.pivotTable.sheetId;
@@ -3489,7 +3405,7 @@ describe("PivotTableSessionFacet", () => {
   });
 
   it("retains value filters across axes and prunes them with their measure", () => {
-    const created = session.pivotTables.createFromSelection();
+    const created = createAutomaticPivot(session);
     expect(created.ok).toBe(true);
     if (!created.ok) return;
 
@@ -3537,7 +3453,7 @@ describe("PivotTableSessionFacet", () => {
     engine.setCellInput(sourceSheetId, 3, 2, "100");
     session.selection.setRange({ row: 0, col: 0 }, { row: 3, col: 2 });
 
-    const created = session.pivotTables.createFromSelection();
+    const created = createAutomaticPivot(session);
     expect(created.ok).toBe(true);
     if (!created.ok) return;
     const destinationSheetId = created.pivotTable.sheetId;
@@ -3638,7 +3554,7 @@ describe("PivotTableSessionFacet", () => {
   });
 
   it("retains rank filters across axes and prunes them with their measure", () => {
-    const created = session.pivotTables.createFromSelection();
+    const created = createAutomaticPivot(session);
     expect(created.ok).toBe(true);
     if (!created.ok) return;
 
@@ -3691,7 +3607,7 @@ describe("PivotTableSessionFacet", () => {
   });
 
   it("removes sort rules whose axis field or selected measure is removed", () => {
-    const created = session.pivotTables.createFromSelection();
+    const created = createAutomaticPivot(session);
     expect(created.ok).toBe(true);
     if (!created.ok) return;
 
@@ -3731,7 +3647,7 @@ describe("PivotTableSessionFacet", () => {
   });
 
   it("places added and moved fields at exact drop indexes in one history step", () => {
-    const created = session.pivotTables.createFromSelection();
+    const created = createAutomaticPivot(session);
     expect(created.ok).toBe(true);
     if (!created.ok) return;
 
@@ -3805,7 +3721,7 @@ describe("PivotTableSessionFacet", () => {
   });
 
   it("keeps repeated value-field instances independently addressable", () => {
-    const created = session.pivotTables.createFromSelection();
+    const created = createAutomaticPivot(session);
     expect(created.ok).toBe(true);
     if (!created.ok) return;
     const destinationSheetId = created.pivotTable.sheetId;
@@ -3934,7 +3850,7 @@ describe("PivotTableSessionFacet", () => {
   });
 
   it("keeps generated captions unique as repeated measures change aggregation", () => {
-    const created = session.pivotTables.createFromSelection();
+    const created = createAutomaticPivot(session);
     expect(created.ok).toBe(true);
     if (!created.ok) return;
 
@@ -3992,7 +3908,7 @@ describe("PivotTableSessionFacet", () => {
   });
 
   it("renames measures and preserves custom captions across aggregation changes", () => {
-    const created = session.pivotTables.createFromSelection();
+    const created = createAutomaticPivot(session);
     expect(created.ok).toBe(true);
     if (!created.ok) return;
     const destinationSheetId = created.pivotTable.sheetId;
@@ -4110,7 +4026,7 @@ describe("PivotTableSessionFacet", () => {
   });
 
   it("updates a measure caption and number format atomically", () => {
-    const created = session.pivotTables.createFromSelection();
+    const created = createAutomaticPivot(session);
     expect(created.ok).toBe(true);
     if (!created.ok) return;
 
@@ -4201,7 +4117,7 @@ describe("PivotTableSessionFacet", () => {
   });
 
   it("applies percentage calculations to a repeated value measure", () => {
-    const created = session.pivotTables.createFromSelection();
+    const created = createAutomaticPivot(session);
     expect(created.ok).toBe(true);
     if (!created.ok) return;
     const destinationSheetId = created.pivotTable.sheetId;
@@ -4393,7 +4309,7 @@ describe("PivotTableSessionFacet", () => {
   });
 
   it("exposes and applies base-field value calculation settings", () => {
-    const created = session.pivotTables.createFromSelection();
+    const created = createAutomaticPivot(session);
     expect(created.ok).toBe(true);
     if (!created.ok) return;
 
@@ -4707,35 +4623,35 @@ describe("PivotTableSessionFacet", () => {
         kind: "date",
         name: "Date",
         isNumeric: false,
-        defaultAreas: ["rows"],
+        defaultAreas: [],
       },
       {
         kind: "text",
         name: "Product",
         isNumeric: false,
-        defaultAreas: ["rows"],
+        defaultAreas: [],
       },
       {
         kind: "text",
         name: "Region",
         isNumeric: false,
-        defaultAreas: ["rows"],
+        defaultAreas: [],
       },
       {
         kind: "number",
         name: "Units",
         isNumeric: true,
-        defaultAreas: ["values"],
+        defaultAreas: [],
       },
       {
         kind: "number",
         name: "Sales",
         isNumeric: true,
-        defaultAreas: ["values"],
+        defaultAreas: [],
       },
     ]);
 
-    const created = session.pivotTables.createFromSelection();
+    const created = createAutomaticPivot(session);
     expect(created.ok).toBe(true);
     if (!created.ok) return;
     expect(created.pivotTable.definition.measures.map(
@@ -4783,7 +4699,7 @@ describe("PivotTableSessionFacet", () => {
     });
     session.selection.setRange({ row: 0, col: 0 }, { row: 8, col: 1 });
 
-    const created = session.pivotTables.createFromSelection();
+    const created = createAutomaticPivot(session);
     expect(created.ok).toBe(true);
     if (!created.ok) return;
 
@@ -4931,7 +4847,7 @@ describe("PivotTableSessionFacet", () => {
   it("retains effective grouped-axis features when an unrelated axis is removed", () => {
     setSalesSource(engine, sourceSheetId);
     session.selection.setRange({ row: 0, col: 0 }, { row: 2, col: 2 });
-    const created = session.pivotTables.createFromSelection();
+    const created = createAutomaticPivot(session);
     expect(created.ok).toBe(true);
     if (!created.ok) return;
 
@@ -5032,7 +4948,7 @@ describe("PivotTableSessionFacet", () => {
     });
     session.selection.setRange({ row: 0, col: 0 }, { row: 4, col: 1 });
 
-    const created = session.pivotTables.createFromSelection();
+    const created = createAutomaticPivot(session);
     expect(created.ok).toBe(true);
     if (!created.ok) return;
 
@@ -5282,7 +5198,7 @@ describe("PivotTableSessionFacet", () => {
     });
     session.selection.setRange({ row: 0, col: 0 }, { row: 4, col: 1 });
 
-    const created = session.pivotTables.createFromSelection();
+    const created = createAutomaticPivot(session);
     expect(created.ok).toBe(true);
     if (!created.ok) return;
 
@@ -5409,7 +5325,7 @@ describe("PivotTableSessionFacet", () => {
   });
 
   it("returns only semantic cells inside requested grid windows", () => {
-    const created = session.pivotTables.createFromSelection();
+    const created = createAutomaticPivot(session);
     expect(created.ok).toBe(true);
     if (!created.ok) return;
 
@@ -5438,7 +5354,7 @@ describe("PivotTableSessionFacet", () => {
   });
 
   it("labels grid filters from the cached result schema", () => {
-    const created = session.pivotTables.createFromSelection();
+    const created = createAutomaticPivot(session);
     expect(created.ok).toBe(true);
     if (!created.ok) return;
 
@@ -5473,7 +5389,7 @@ describe("PivotTableSessionFacet", () => {
     engine.setCellInput(sourceSheetId, 3, 2, "40");
     session.selection.setRange({ row: 0, col: 0 }, { row: 3, col: 2 });
 
-    const created = session.pivotTables.createFromSelection();
+    const created = createAutomaticPivot(session);
     expect(created.ok).toBe(true);
     if (!created.ok) return;
 
@@ -5624,7 +5540,7 @@ describe("PivotTableSessionFacet", () => {
       }),
     ).toEqual({ ok: false, code: "missingPivotTable" });
 
-    const created = session.pivotTables.createFromSelection();
+    const created = createAutomaticPivot(session);
     expect(created.ok).toBe(true);
     if (!created.ok) return;
     expect(
@@ -5643,7 +5559,7 @@ describe("PivotTableSessionFacet", () => {
     setSalesSource(engine, sourceSheetId);
     session.selection.setRange({ row: 0, col: 0 }, { row: 2, col: 2 });
 
-    const result = session.pivotTables.createFromSelection();
+    const result = createAutomaticPivot(session);
 
     expect(result).toMatchObject({
       ok: false,
@@ -5657,6 +5573,14 @@ describe("PivotTableSessionFacet", () => {
   });
 
   it("reports invalid and empty authoring selections without mutating the workbook", () => {
+    expect(session.pivotTables.dispatchCreateCommand({
+      kind: "createPivotTableFromSelection",
+      destination: { kind: "newSheet" },
+      initialFieldPlacement: "invalid",
+    })).toEqual({
+      ok: false,
+      code: "invalidSelection",
+    });
     session.selection.addRange({ row: 4, col: 4 });
     expect(session.pivotTables.getInsertReadModel()).toEqual({
       canCreate: false,
@@ -5670,7 +5594,7 @@ describe("PivotTableSessionFacet", () => {
     });
 
     const { engine: emptyEngine, session: emptySession } = createHarness();
-    expect(emptySession.pivotTables.createFromSelection()).toEqual({
+    expect(createAutomaticPivot(emptySession)).toEqual({
       ok: false,
       code: "emptySource",
     });
@@ -5679,7 +5603,7 @@ describe("PivotTableSessionFacet", () => {
   });
 
   it("returns cloned generated-cell semantics from the workbook boundary", () => {
-    const result = session.pivotTables.createFromSelection();
+    const result = createAutomaticPivot(session);
     expect(result.ok).toBe(true);
     if (!result.ok) return;
 

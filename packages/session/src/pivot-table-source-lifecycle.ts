@@ -18,7 +18,6 @@ import {
   DEFAULT_PIVOT_REPORT_LAYOUT,
   DEFAULT_PIVOT_REPEAT_ITEM_LABELS,
   PivotSourceResolutionError,
-  type PivotAggregation,
   type PivotDefinition,
   type PivotSource,
   type PivotSourceFieldKind,
@@ -39,6 +38,7 @@ import type {
   SpreadsheetPivotTableExistingDestinationInput,
   SpreadsheetPivotTableInsertErrorCode,
   SpreadsheetPivotTableInsertReadModel,
+  SpreadsheetPivotTableInitialFieldPlacement,
   SpreadsheetPivotTableRangeSourceInput,
 } from "./pivot-table-session";
 
@@ -91,7 +91,6 @@ export function createPivotTableInsertReadModel(
   }
 
   const profiles = createFieldProfiles(prepared.prepared.resolved);
-  const hasNumericField = profiles.some((field) => field.isNumeric);
   return {
     canCreate: true,
     destination,
@@ -100,13 +99,9 @@ export function createPivotTableInsertReadModel(
       kind: prepared.prepared.source.kind,
       label: prepared.prepared.label,
     },
-    fields: profiles.map((field, index) => ({
+    fields: profiles.map((field) => ({
       ...field,
-      defaultAreas: field.isNumeric
-        ? ["values"]
-        : !hasNumericField && index === 0
-          ? ["rows", "values"]
-          : ["rows"],
+      defaultAreas: [],
     })),
   };
 }
@@ -114,6 +109,7 @@ export function createPivotTableInsertReadModel(
 export function createPivotTableFromSelection(
   context: PivotTableSessionContext,
   destination: SpreadsheetPivotTableDestinationInput,
+  initialFieldPlacement: SpreadsheetPivotTableInitialFieldPlacement = "empty",
 ): SpreadsheetCreatePivotTableResult {
   const prepared = preparePivotSource(context);
   if (!prepared.ok) return { ok: false, code: prepared.code };
@@ -123,7 +119,10 @@ export function createPivotTableFromSelection(
   );
   if (!resolvedDestination) return { ok: false, code: "invalidDestination" };
 
-  const definition = createInitialDefinition(prepared.prepared.resolved);
+  const definition = createInitialDefinition(
+    prepared.prepared.resolved,
+    initialFieldPlacement,
+  );
   const result = context.withDocumentHistoryResult(
     (): SpreadsheetCreatePivotTableResult => {
       const createdDestinationSheet = resolvedDestination.kind === "newSheet";
@@ -464,14 +463,18 @@ function preparePivotSource(
 
 function createInitialDefinition(
   resolved: ResolvedPivotSource,
+  initialFieldPlacement: SpreadsheetPivotTableInitialFieldPlacement,
 ): PivotDefinition {
   const fields = createFieldProfiles(resolved);
+  const automatic = initialFieldPlacement === "automatic";
   const numericFields = fields.filter((field) => field.isNumeric);
-  const valueFields = numericFields.length > 0 ? numericFields : fields.slice(0, 1);
+  const valueFields = automatic
+    ? numericFields.length > 0 ? numericFields : fields.slice(0, 1)
+    : [];
   return {
-    rowFieldIds: fields
-      .filter((field) => !field.isNumeric)
-      .map((field) => field.id),
+    rowFieldIds: automatic
+      ? fields.filter((field) => !field.isNumeric).map((field) => field.id)
+      : [],
     columnFieldIds: [],
     collapsedColumnMemberIds: [],
     collapsedRowMemberIds: [],
@@ -487,7 +490,7 @@ function createInitialDefinition(
     style: { ...DEFAULT_NEW_PIVOT_STYLE_OPTIONS },
     subtotals: [],
     measures: valueFields.map((field, index) => {
-      const summarizeBy: PivotAggregation = field.isNumeric ? "sum" : "count";
+      const summarizeBy = field.isNumeric ? "sum" : "count";
       const prefix = field.isNumeric ? "Sum" : "Count";
       return {
         id: `${resolved.source.id}:measure:${index + 1}`,

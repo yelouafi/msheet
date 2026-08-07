@@ -176,7 +176,10 @@ export interface SpreadsheetPivotTableInsertReadModel {
 export interface SpreadsheetCreatePivotTableCommand {
   kind: "createPivotTableFromSelection";
   destination: SpreadsheetPivotTableDestinationInput;
+  initialFieldPlacement?: SpreadsheetPivotTableInitialFieldPlacement;
 }
+
+export type SpreadsheetPivotTableInitialFieldPlacement = "empty" | "automatic";
 
 export interface SpreadsheetPivotTableDestinationSheetReadModel {
   id: string;
@@ -982,6 +985,9 @@ export interface PivotTableSessionContext
 export interface SpreadsheetPivotTableSessionApi {
   createFromSelection(
     destination?: SpreadsheetPivotTableDestinationInput,
+    options?: {
+      initialFieldPlacement?: SpreadsheetPivotTableInitialFieldPlacement;
+    },
   ): SpreadsheetCreatePivotTableResult;
   dispatchCommand(command: unknown): SpreadsheetPivotTableCommandResult;
   dispatchCommandAsync(
@@ -1111,15 +1117,24 @@ export class PivotTableSessionFacet implements SpreadsheetPivotTableSessionApi {
     destination: SpreadsheetPivotTableDestinationInput = {
       kind: "newSheet",
     },
+    options: {
+      initialFieldPlacement?: SpreadsheetPivotTableInitialFieldPlacement;
+    } = {},
   ): SpreadsheetCreatePivotTableResult {
-    return createPivotTableFromSelection(this.context, destination);
+    return createPivotTableFromSelection(
+      this.context,
+      destination,
+      options.initialFieldPlacement ?? "empty",
+    );
   }
 
   dispatchCreateCommand(command: unknown): SpreadsheetCreatePivotTableResult {
     if (!isSpreadsheetCreatePivotTableCommand(command)) {
       return { ok: false, code: "invalidSelection" };
     }
-    return this.createFromSelection(command.destination);
+    return this.createFromSelection(command.destination, {
+      initialFieldPlacement: command.initialFieldPlacement,
+    });
   }
 
   async dispatchCommandAsync(
@@ -2452,10 +2467,6 @@ function applyPivotTableFieldCommand(
         );
         return { ok: true, changed: true, definition };
       }
-      if (command.fromArea === "values" && definition.measures.length === 1) {
-        return { ok: false, code: "minimumMeasure" };
-      }
-
       removeFieldAreaItem(definition, command.fromArea, location.index);
       if (!canAddFieldToArea(definition, field.id, command.toArea)) {
         return { ok: false, code: "duplicatePlacement" };
@@ -2477,9 +2488,6 @@ function applyPivotTableFieldCommand(
         command.itemId,
       );
       if (!location) return { ok: false, code: "missingItem" };
-      if (command.area === "values" && definition.measures.length === 1) {
-        return { ok: false, code: "minimumMeasure" };
-      }
       removeFieldAreaItem(definition, command.area, location.index);
       prunePivotAxisFeatures(definition);
       return { ok: true, changed: true, definition };
@@ -3520,7 +3528,6 @@ function createFieldAreaItemReadModel({
   pivotTable,
   resolved,
 }: CreateFieldAreaItemReadModelInput): SpreadsheetPivotTableFieldAreaItemReadModel {
-  const canLeaveArea = area !== "values" || definition.measures.length > 1;
   const dateGroupingRule = definition.dateGroupings?.find(
     (rule) => rule.fieldId === fieldId,
   );
@@ -3532,23 +3539,21 @@ function createFieldAreaItemReadModel({
   );
   const definitionWithoutItem = createMutablePivotDefinition(definition);
   removeFieldAreaItem(definitionWithoutItem, area, index);
-  const moveCommands = canLeaveArea
-    ? PIVOT_FIELD_AREAS
-        .filter((targetArea) => (
-          targetArea !== area
-          && canAddFieldToArea(definitionWithoutItem, fieldId, targetArea)
-        ))
-        .map((targetArea) => ({
-          area: targetArea,
-          command: {
-            kind: "movePivotTableField" as const,
-            pivotTableId: pivotTable.id,
-            itemId: id,
-            fromArea: area,
-            toArea: targetArea,
-          },
-        }))
-    : [];
+  const moveCommands = PIVOT_FIELD_AREAS
+    .filter((targetArea) => (
+      targetArea !== area
+      && canAddFieldToArea(definitionWithoutItem, fieldId, targetArea)
+    ))
+    .map((targetArea) => ({
+      area: targetArea,
+      command: {
+        kind: "movePivotTableField" as const,
+        pivotTableId: pivotTable.id,
+        itemId: id,
+        fromArea: area,
+        toArea: targetArea,
+      },
+    }));
 
   return {
     id,
@@ -3645,16 +3650,12 @@ function createFieldAreaItemReadModel({
         }
       : {}),
     moveCommands,
-    ...(canLeaveArea
-      ? {
-          removeCommand: {
-            kind: "removePivotTableField",
-            pivotTableId: pivotTable.id,
-            itemId: id,
-            area,
-          } as const,
-        }
-      : {}),
+    removeCommand: {
+      kind: "removePivotTableField",
+      pivotTableId: pivotTable.id,
+      itemId: id,
+      area,
+    },
     ...(index > 0
       ? {
           moveUpCommand: {
