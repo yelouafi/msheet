@@ -98,18 +98,22 @@ describe("border overlay commands", () => {
   });
 
   it("parses store snapshot keys and merges filtered rows with hidden rows", () => {
-    expect(parseBorderOverlayState({
+    const keys = {
       borderEdgesKey: JSON.stringify({}),
       filteredRowsKey: JSON.stringify({ 3: true }),
       hiddenColumnsKey: JSON.stringify({ 2: true }),
       hiddenRowsKey: JSON.stringify({ 1: true }),
       mergesKey: JSON.stringify({}),
-    })).toEqual({
+    };
+    const state = parseBorderOverlayState(keys);
+
+    expect(state).toEqual({
       borderEdges: {},
       hiddenColumns: { 2: true },
       hiddenRows: { 1: true, 3: true },
       merges: {},
     });
+    expect(parseBorderOverlayState(keys)).toBe(state);
   });
 });
 

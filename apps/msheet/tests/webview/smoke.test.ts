@@ -1,4 +1,4 @@
-import { test } from "bun:test";
+import { expect, test } from "bun:test";
 import { buildDateSerial } from "@msheet/core/temporal";
 import {
   captureFailure,
@@ -624,7 +624,7 @@ test("keeps the shift-arrow selection focus in view", async () => {
     await waitForGridLayoutReady(view);
     await waitForGridKeyboardClipboardReady(view);
 
-    await view.evaluate(`(() => {
+    await view.evaluate(`(async () => {
       const grid = document.querySelector('[data-testid="grid-root"]');
       if (!(grid instanceof HTMLElement)) {
         throw new Error('Missing grid root');
@@ -641,6 +641,7 @@ test("keeps the shift-arrow selection focus in view", async () => {
         };
         grid.dispatchEvent(new KeyboardEvent('keydown', init));
         grid.dispatchEvent(new KeyboardEvent('keyup', init));
+        await new Promise(requestAnimationFrame);
       }
     })()`);
     await waitForExpression(
@@ -683,6 +684,75 @@ test("keeps the shift-arrow selection focus in view", async () => {
     );
     throw new Error(
       `Shift-arrow scroll WebView test failed. Screenshot: ${screenshotPath}\n${
+        error instanceof Error ? error.message : String(error)
+      }`,
+    );
+  }
+}, 20_000);
+
+test("publishes held-arrow navigation throughout the key-repeat run", async () => {
+  await ensureWebviewTmpDir();
+
+  await using view = new Bun.WebView({
+    width: 800,
+    height: 420,
+    dataStore: "ephemeral",
+  });
+
+  try {
+    await navigateEnglishSpreadsheet(view);
+    await waitForGridLayoutReady(view);
+    await waitForGridKeyboardClipboardReady(view);
+
+    const result = JSON.parse(await view.evaluate(`(async () => {
+      const grid = document.querySelector('[data-testid="grid-root"]');
+      const label = document.querySelector('[data-testid="active-cell-label"]');
+      if (!(grid instanceof HTMLElement) || !(label instanceof HTMLInputElement)) {
+        throw new Error('Missing grid or active-cell label');
+      }
+
+      grid.focus();
+      const observedLabels = new Set([label.value]);
+      let monitoring = true;
+      const monitor = () => {
+        observedLabels.add(label.value);
+        if (monitoring) requestAnimationFrame(monitor);
+      };
+      requestAnimationFrame(monitor);
+
+      for (let index = 0; index < 12; index += 1) {
+        const init = {
+          key: 'ArrowDown',
+          code: 'ArrowDown',
+          repeat: index > 0,
+          bubbles: true,
+          cancelable: true,
+        };
+        grid.dispatchEvent(new KeyboardEvent('keydown', init));
+        grid.dispatchEvent(new KeyboardEvent('keyup', init));
+        await new Promise((resolve) => setTimeout(resolve, 30));
+      }
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      monitoring = false;
+      observedLabels.add(label.value);
+      return JSON.stringify({
+        distinctLabels: observedLabels.size,
+        finalLabel: label.value,
+      });
+    })()`));
+
+    expect(result).toEqual({
+      distinctLabels: expect.any(Number),
+      finalLabel: "A13",
+    });
+    expect(result.distinctLabels).toBeGreaterThanOrEqual(6);
+  } catch (error) {
+    const screenshotPath = await captureFailure(
+      view,
+      "webview-held-arrow-navigation-failure",
+    );
+    throw new Error(
+      `Held-arrow navigation WebView test failed. Screenshot: ${screenshotPath}\n${
         error instanceof Error ? error.message : String(error)
       }`,
     );

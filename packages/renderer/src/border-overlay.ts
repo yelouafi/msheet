@@ -59,14 +59,20 @@ export interface BorderOverlayCommandInput {
   state: BorderOverlayState;
 }
 
-export function parseBorderOverlayState({
-  borderEdgesKey,
-  filteredRowsKey,
-  hiddenColumnsKey,
-  hiddenRowsKey,
-  mergesKey,
-}: BorderOverlayKeys): BorderOverlayState {
-  return {
+const borderOverlayStateCache = new WeakMap<BorderOverlayKeys, BorderOverlayState>();
+
+export function parseBorderOverlayState(keys: BorderOverlayKeys): BorderOverlayState {
+  const cached = borderOverlayStateCache.get(keys);
+  if (cached) return cached;
+  const {
+    borderEdgesKey,
+    filteredRowsKey,
+    hiddenColumnsKey,
+    hiddenRowsKey,
+    mergesKey,
+  } = keys;
+
+  const state = {
     borderEdges: JSON.parse(borderEdgesKey) as Record<string, BorderEdge>,
     hiddenColumns: JSON.parse(hiddenColumnsKey) as Record<number, boolean>,
     hiddenRows: {
@@ -75,6 +81,8 @@ export function parseBorderOverlayState({
     },
     merges: JSON.parse(mergesKey) as Record<string, MergeRegion>,
   };
+  borderOverlayStateCache.set(keys, state);
+  return state;
 }
 
 export function createBorderOverlayCommands({

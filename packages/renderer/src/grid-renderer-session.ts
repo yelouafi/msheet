@@ -100,6 +100,16 @@ const gridRendererCellsSourceCache = new WeakMap<
   }
 >();
 
+const gridRendererDocumentSectionsCache = new WeakMap<
+  GridRendererSession,
+  {
+    activeSheetId: string;
+    borderOverlayKeys: BorderOverlayKeys;
+    documentRevision: number;
+    tables: GridRendererInputTables["tables"];
+  }
+>();
+
 export type GridRendererSessionClipboard = Pick<
   NonNullable<SessionState["clipboard"]>,
   "bounds" | "sourceSheetId"
@@ -738,16 +748,7 @@ export function createGridRendererRenderKeyFromSession(
 export function createGridRendererBorderOverlayKeysFromSession(
   session: GridRendererSession,
 ): BorderOverlayKeys {
-  const { activeSheetId } = session.getState();
-  const activeSheet = session.grid.getDocumentState().sheets[activeSheetId];
-
-  return {
-    borderEdgesKey: JSON.stringify(activeSheet?.borderEdges ?? {}),
-    filteredRowsKey: JSON.stringify(activeSheet?.filteredRows ?? {}),
-    hiddenColumnsKey: JSON.stringify(activeSheet?.hiddenColumns ?? {}),
-    hiddenRowsKey: JSON.stringify(activeSheet?.hiddenRows ?? {}),
-    mergesKey: JSON.stringify(activeSheet?.merges ?? {}),
-  };
+  return getGridRendererDocumentSections(session).borderOverlayKeys;
 }
 
 export function createGridRendererClipboardFromSession(
@@ -1140,14 +1141,50 @@ export function createGridRendererTablesFromSession(
   session: GridRendererSession,
 ): GridRendererInputTables {
   const { activeSheetId, editingCell, selection } = session.getState();
-  const { tables } = session.grid.getDocumentState();
 
   return {
     activeCell: selection.activeCell,
     activeSheetId,
     editingCell,
-    tables: Object.values(tables).filter((table) => table.sheetId === activeSheetId),
+    tables: getGridRendererDocumentSections(session).tables,
   };
+}
+
+function getGridRendererDocumentSections(
+  session: GridRendererSession,
+): {
+  borderOverlayKeys: BorderOverlayKeys;
+  tables: GridRendererInputTables["tables"];
+} {
+  const { activeSheetId } = session.getState();
+  const documentRevision = session.grid.getDocumentRevision();
+  const cached = gridRendererDocumentSectionsCache.get(session);
+  if (
+    cached
+    && cached.activeSheetId === activeSheetId
+    && cached.documentRevision === documentRevision
+  ) {
+    return cached;
+  }
+
+  const document = session.grid.getDocumentState();
+  const activeSheet = document.sheets[activeSheetId];
+  const next = {
+    activeSheetId,
+    borderOverlayKeys: {
+      borderEdgesKey: JSON.stringify(activeSheet?.borderEdges ?? {}),
+      filteredRowsKey: JSON.stringify(activeSheet?.filteredRows ?? {}),
+      hiddenColumnsKey: JSON.stringify(activeSheet?.hiddenColumns ?? {}),
+      hiddenRowsKey: JSON.stringify(activeSheet?.hiddenRows ?? {}),
+      mergesKey: JSON.stringify(activeSheet?.merges ?? {}),
+    },
+    documentRevision,
+    tables: Object.values(document.tables).filter(
+      (table) => table.sheetId === activeSheetId,
+    ),
+  };
+  gridRendererDocumentSectionsCache.set(session, next);
+  return next;
 }
 
 function getSelectionSpillAnchor(

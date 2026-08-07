@@ -969,11 +969,17 @@ describe("grid runtime", () => {
   });
 
   it("follows the selection focus while shift navigation keeps the active cell anchored", () => {
+    const scheduledRefreshes = new Set<() => void>();
     const runtime = createGridRuntime<
       TestRootElement,
       TestCanvasSurface,
       { kind: "overlay" }
-    >();
+    >({
+      scheduleInteractionRefresh: (callback) => {
+        scheduledRefreshes.add(callback);
+        return () => scheduledRefreshes.delete(callback);
+      },
+    });
     const rootElement = createTestRootElement({
       height: 100,
       width: 260,
@@ -1001,7 +1007,7 @@ describe("grid runtime", () => {
     const interaction = createTestRendererInteraction({
       handleGridKey: (input) => {
         if (input.key !== "ArrowDown" || !input.shift) return false;
-        focusCell = { row: 10, col: 0 };
+        focusCell = { row: Math.min(19, focusCell.row + 5), col: 0 };
         selectionState.ranges = [{
           start: { row: 0, col: 0 },
           end: focusCell,
@@ -1040,10 +1046,28 @@ describe("grid runtime", () => {
     } satisfies TestKeyboardEvent);
 
     expect(selectionState.activeCell).toEqual({ row: 0, col: 0 });
-    const shiftScrollTop =
+    expect(scheduledRefreshes.size).toBe(1);
+    const [firstRefresh] = scheduledRefreshes;
+    scheduledRefreshes.clear();
+    firstRefresh?.();
+    const firstShiftScrollTop =
       runtime.getRendererModel()?.gridWindow.renderTransaction.viewport.scrollTop
       ?? 0;
-    expect(shiftScrollTop).toBeGreaterThan(0);
+    expect(firstShiftScrollTop).toBeGreaterThan(0);
+
+    rootElement.dispatch("keydown", {
+      key: "ArrowDown",
+      kind: "keyboard",
+      preventDefault: vi.fn(),
+      shiftKey: true,
+    } satisfies TestKeyboardEvent);
+    const [secondRefresh] = scheduledRefreshes;
+    scheduledRefreshes.clear();
+    secondRefresh?.();
+    const secondShiftScrollTop =
+      runtime.getRendererModel()?.gridWindow.renderTransaction.viewport.scrollTop
+      ?? 0;
+    expect(secondShiftScrollTop).toBeGreaterThan(firstShiftScrollTop);
 
     const unrelatedRefreshModel = runtime.updateSessionFrame({
       chrome,
@@ -1052,7 +1076,7 @@ describe("grid runtime", () => {
       rows: 20,
     });
     expect(unrelatedRefreshModel.gridWindow.renderTransaction.viewport.scrollTop)
-      .toBe(shiftScrollTop);
+      .toBe(secondShiftScrollTop);
   });
 
   it("does not scroll the active cell into view from a zero-sized measurement", () => {

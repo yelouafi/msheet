@@ -170,7 +170,7 @@ let spreadsheetRuntime = initialRuntime;
 const runtimeReplacementListeners = new Set<SpreadsheetRuntimeInvalidationListener>();
 const currentRuntimeInvalidationListeners = new Set<SpreadsheetRuntimeInvalidationListener>();
 let detachCurrentRuntimeInvalidationHub: (() => void) | null = null;
-let currentRuntimeInvalidationTimer: ReturnType<typeof globalThis.setTimeout> | null = null;
+let cancelScheduledCurrentRuntimeInvalidation: (() => void) | null = null;
 let currentRuntimeSessionState = spreadsheetRuntime.session.getState();
 let currentRuntimeKeyboardNavigationDepth = 0;
 let currentSelectionNavigationRun: {
@@ -231,10 +231,8 @@ export function subscribeCurrentSpreadsheetRuntimeInvalidation(
     if (currentRuntimeInvalidationListeners.size === 0) {
       detachCurrentRuntimeInvalidationHub?.();
       detachCurrentRuntimeInvalidationHub = null;
-      if (currentRuntimeInvalidationTimer !== null) {
-        globalThis.clearTimeout(currentRuntimeInvalidationTimer);
-        currentRuntimeInvalidationTimer = null;
-      }
+      cancelScheduledCurrentRuntimeInvalidation?.();
+      cancelScheduledCurrentRuntimeInvalidation = null;
       runtimeReplacementListeners.delete(handleCurrentRuntimeReplacement);
     }
   };
@@ -340,13 +338,26 @@ function shouldCoalesceSelectionNavigation(
 }
 
 function scheduleCurrentRuntimeInvalidationListeners(): void {
-  if (currentRuntimeInvalidationTimer !== null) {
-    globalThis.clearTimeout(currentRuntimeInvalidationTimer);
-  }
-  currentRuntimeInvalidationTimer = globalThis.setTimeout(() => {
-    currentRuntimeInvalidationTimer = null;
+  if (cancelScheduledCurrentRuntimeInvalidation) return;
+
+  let completedSynchronously = false;
+  const publish = () => {
+    completedSynchronously = true;
+    cancelScheduledCurrentRuntimeInvalidation = null;
     notifyCurrentRuntimeInvalidationListeners();
-  }, 50);
+  };
+  if (typeof globalThis.requestAnimationFrame === "function") {
+    const frameId = globalThis.requestAnimationFrame(publish);
+    cancelScheduledCurrentRuntimeInvalidation = completedSynchronously
+      ? null
+      : () => globalThis.cancelAnimationFrame?.(frameId);
+    return;
+  }
+
+  const timer = globalThis.setTimeout(publish, 16);
+  cancelScheduledCurrentRuntimeInvalidation = completedSynchronously
+    ? null
+    : () => globalThis.clearTimeout(timer);
 }
 
 function notifyCurrentRuntimeInvalidationListeners(): void {
@@ -358,10 +369,8 @@ function notifyCurrentRuntimeInvalidationListeners(): void {
 }
 
 function notifyCurrentRuntimeInvalidationListenersImmediately(): void {
-  if (currentRuntimeInvalidationTimer !== null) {
-    globalThis.clearTimeout(currentRuntimeInvalidationTimer);
-    currentRuntimeInvalidationTimer = null;
-  }
+  cancelScheduledCurrentRuntimeInvalidation?.();
+  cancelScheduledCurrentRuntimeInvalidation = null;
   notifyCurrentRuntimeInvalidationListeners();
 }
 

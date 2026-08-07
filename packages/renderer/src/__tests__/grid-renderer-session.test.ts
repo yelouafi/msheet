@@ -212,6 +212,28 @@ describe("grid renderer session", () => {
     expect(createGridRendererRenderKeyFromSession(session)).toBe(cells.renderKey);
   });
 
+  it("reuses document-derived renderer sections across selection-only frames", () => {
+    const session = createSession();
+    const initialState = session.getState();
+    const firstBorderKeys = createGridRendererBorderOverlayKeysFromSession(session);
+    const firstTables = createGridRendererTablesFromSession(session).tables;
+
+    session.getState = () => ({
+      ...initialState,
+      selection: {
+        activeCell: { row: 5, col: 2 },
+        ranges: [{
+          start: { row: 5, col: 2 },
+          end: { row: 5, col: 2 },
+        }],
+      },
+    });
+
+    expect(createGridRendererBorderOverlayKeysFromSession(session))
+      .toBe(firstBorderKeys);
+    expect(createGridRendererTablesFromSession(session).tables).toBe(firstTables);
+  });
+
   it("reuses cell read models within one renderer frame", () => {
     const session = createSession();
     const getCellReadModel = session.grid.getCellReadModel.bind(session.grid);

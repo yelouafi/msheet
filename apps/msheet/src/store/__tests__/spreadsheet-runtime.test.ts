@@ -44,7 +44,7 @@ describe("spreadsheet runtime invalidation scopes", () => {
     unsubscribeRenderer();
   });
 
-  it("coalesces broad app invalidation during rapid session changes", () => {
+  it("frame-throttles broad app invalidation during rapid session changes", () => {
     vi.useFakeTimers();
     const listener = vi.fn();
     const unsubscribe = subscribeCurrentSpreadsheetRuntimeInvalidation(listener);
@@ -55,9 +55,9 @@ describe("spreadsheet runtime invalidation scopes", () => {
     runtime.session.selection.setActiveCell({ row: 3, col: 0 });
     expect(listener).toHaveBeenCalledTimes(2);
     runtime.session.selection.setActiveCell({ row: 4, col: 0 });
-    vi.advanceTimersByTime(49);
+    vi.advanceTimersByTime(15);
     expect(listener).toHaveBeenCalledTimes(2);
-    vi.advanceTimersByTime(50);
+    vi.advanceTimersByTime(1);
     expect(listener).toHaveBeenCalledTimes(3);
 
     unsubscribe();
@@ -76,7 +76,7 @@ describe("spreadsheet runtime invalidation scopes", () => {
     vi.useRealTimers();
   });
 
-  it("coalesces keyboard navigation from the first selection change", () => {
+  it("frame-throttles keyboard navigation from the first selection change", () => {
     vi.useFakeTimers();
     const listener = vi.fn();
     const unsubscribe = subscribeCurrentSpreadsheetRuntimeInvalidation(listener);
@@ -86,7 +86,7 @@ describe("spreadsheet runtime invalidation scopes", () => {
     });
 
     expect(listener).not.toHaveBeenCalled();
-    vi.advanceTimersByTime(50);
+    vi.advanceTimersByTime(16);
     expect(listener).toHaveBeenCalledTimes(1);
     unsubscribe();
     vi.useRealTimers();
