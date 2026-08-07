@@ -1062,6 +1062,11 @@ function applyClipboardPaste(
             width: columnWidths[c] ?? null,
           })),
       );
+      const { rows } = context.engine.getState().config;
+      context.engine.ensureGridSize(
+        rows,
+        targetBounds.bottomRight.col + 1,
+      );
       return { ok: true };
     }
 
@@ -1069,6 +1074,11 @@ function applyClipboardPaste(
       formulaPlan: mode === "formats" ? "preserve" : "rebuild",
     });
     if (!result.ok) return result;
+
+    context.engine.ensureGridSize(
+      targetBounds.bottomRight.row + 1,
+      targetBounds.bottomRight.col + 1,
+    );
 
     if (sourceBorderClearPatches.length > 0) {
       context.engine.patchBorderEdges(
@@ -1438,7 +1448,16 @@ export function pasteText(context: ClipboardActionContext, text: string): CellWr
   }
 
   const writeResult = context.withDocumentHistoryResult(
-    () => context.engine.writeCells(cellWrites, { formulaPlan: "rebuild" }),
+    () => {
+      const result = context.engine.writeCells(cellWrites, { formulaPlan: "rebuild" });
+      if (result.ok) {
+        context.engine.ensureGridSize(
+          targetBounds.bottomRight.row + 1,
+          targetBounds.bottomRight.col + 1,
+        );
+      }
+      return result;
+    },
     (result) => result.ok,
   );
   if (!writeResult.ok) return writeResult;

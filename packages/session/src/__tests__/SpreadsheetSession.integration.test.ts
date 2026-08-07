@@ -4313,6 +4313,47 @@ describe("SpreadsheetSession sheet and clipboard commands", () => {
     });
   });
 
+  it("expands the workbook grid to fit pasted text and keeps it in paste history", () => {
+    const smallEngine = new SpreadsheetEngine({ persistence: null, rows: 2, cols: 2 });
+    const smallSession = new SpreadsheetSession(smallEngine);
+    const sheetId = activeSheetId(smallSession);
+
+    smallSession.selection.setActiveCell({ row: 1, col: 1 });
+    expect(smallSession.clipboard.pasteText("B2\tC2\tD2\nB3\tC3\tD3")).toEqual({ ok: true });
+
+    expect(smallEngine.getState().config).toEqual({ rows: 3, cols: 4 });
+    expect(smallEngine.getCellData(sheetId, 2, 3)?.input).toBe("D3");
+    expect(smallSession.getState().selection.ranges[0]).toEqual({
+      start: { row: 1, col: 1 },
+      end: { row: 2, col: 3 },
+    });
+
+    smallSession.undo();
+    expect(smallEngine.getState().config).toEqual({ rows: 2, cols: 2 });
+    expect(smallEngine.getCellData(sheetId, 2, 3)).toBeUndefined();
+
+    smallSession.redo();
+    expect(smallEngine.getState().config).toEqual({ rows: 3, cols: 4 });
+    expect(smallEngine.getCellData(sheetId, 2, 3)?.input).toBe("D3");
+  });
+
+  it("expands the workbook grid to fit internal clipboard pastes", () => {
+    const smallEngine = new SpreadsheetEngine({ persistence: null, rows: 2, cols: 2 });
+    const smallSession = new SpreadsheetSession(smallEngine);
+    const sheetId = activeSheetId(smallSession);
+
+    smallEngine.setCellInput(sheetId, 0, 0, "A1");
+    smallEngine.setCellInput(sheetId, 0, 1, "B1");
+    smallSession.selection.setRange({ row: 0, col: 0 }, { row: 0, col: 1 });
+    smallSession.clipboard.copy();
+    smallSession.selection.setActiveCell({ row: 1, col: 1 });
+    expect(smallSession.clipboard.paste()).toEqual({ ok: true });
+
+    expect(smallEngine.getState().config).toEqual({ rows: 2, cols: 3 });
+    expect(smallEngine.getCellData(sheetId, 1, 1)?.input).toBe("A1");
+    expect(smallEngine.getCellData(sheetId, 1, 2)?.input).toBe("B1");
+  });
+
   it("exports plain-text clipboard values with locale separators", () => {
     const localizedEngine = new SpreadsheetEngine({
       persistence: null,
