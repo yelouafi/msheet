@@ -266,19 +266,24 @@ describe("grid runtime", () => {
       invalidationRef.current = listener;
       return detachInvalidation;
     });
+    const gridSize = { cols: 4, rows: 4 };
+    const selectColumnHeader = vi.fn(() => true);
     const session = createTestRendererSession({
+      gridSize,
+      selectColumnHeader,
       sheets,
     });
     const invalidation: GridRendererInvalidationSource = {
       subscribeRendererInvalidation,
     };
+    const rootElement = createTestRootElement({
+      height: 160,
+      width: 260,
+    });
 
     runtime.mount({
       canvasElement: createTestCanvasSurface(),
-      rootElement: createTestRootElement({
-        height: 160,
-        width: 260,
-      }),
+      rootElement,
     });
 
     bindTestRendererSession(runtime, session, {
@@ -299,6 +304,7 @@ describe("grid runtime", () => {
       ...sheets["sheet-1"],
       columnWidths: { 0: 150 },
     };
+    gridSize.rows = 20;
     const triggerInvalidation = invalidationRef.current;
     if (!triggerInvalidation) {
       throw new Error("expected runtime to subscribe to session invalidation");
@@ -309,7 +315,26 @@ describe("grid runtime", () => {
     const refreshedModel = runtime.getRendererModel();
     expect(refreshedModel).not.toBe(initialModel);
     expect(refreshedModel?.frameModel.layout.width).toBe(450);
+    expect(refreshedModel?.frameModel.layout.height).toBe(480);
     expect(snapshots).toEqual([refreshedModel]);
+
+    const preventDefault = vi.fn();
+    rootElement.dispatch("wheel", {
+      deltaMode: 0,
+      deltaX: 0,
+      deltaY: 1_000,
+      preventDefault,
+      shiftKey: false,
+    });
+    expect(preventDefault).toHaveBeenCalled();
+    expect(runtime.getRendererModel()?.gridWindow.renderTransaction.viewport.scrollTop)
+      .toBeGreaterThan(0);
+
+    rootElement.dispatch("mousedown", createTestHeaderMouseEvent({
+      clientX: chrome.rowHeaderWidth + 50,
+      clientY: 8,
+    }));
+    expect(selectColumnHeader).toHaveBeenCalledWith(0, 20, false, false);
 
     runtime.update({
       input: createRendererInput(),

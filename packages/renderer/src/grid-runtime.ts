@@ -1590,6 +1590,9 @@ export function createGridRuntime<
     > | null => {
     if (!rendererSession) return null;
     if (runtimeRootInteractionSystem) {
+      syncRuntimeRootControllers({
+        interactionSystem: runtimeRootInteractionSystem,
+      });
       return null;
     }
 
@@ -2157,16 +2160,6 @@ export function createGridRuntime<
       input: GridRuntimeSessionFrameInput = {},
     ) => {
       assertNotDisposed(status);
-      const boundSession = getRuntimeSessionBinding<
-        CanvasCellSourceReadModel,
-        unknown,
-        TContextMenuKind,
-        TContextMenuModel
-      >();
-      runtimeGridSize = resolveGridRuntimeSessionGridSize({
-        ...input,
-        session: boundSession.session,
-      });
       const updateRendererModel = ({
         notifySheetOverlay = true,
       }: GridRuntimeRendererModelRefreshOptions = {}) => {
@@ -2176,6 +2169,10 @@ export function createGridRuntime<
           TContextMenuKind,
           TContextMenuModel
         >();
+        runtimeGridSize = resolveGridRuntimeSessionGridSize({
+          ...input,
+          session: binding.session,
+        });
         const wasEditingForAutoHeight =
           autoExpandedRowHeightsRecomputeWasEditing;
         const layoutResult = resolveGridRuntimeSessionLayout({
