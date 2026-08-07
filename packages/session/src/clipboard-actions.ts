@@ -32,12 +32,16 @@ import {
   rewriteFormulaReferencesForMove,
   translateFormulaReferences,
 } from "@msheet/formula-language";
-import type { CellWrite, CellWriteResult, SpreadsheetEngine } from "@msheet/workbook";
+import type {
+  CellWrite,
+  CellWriteResult,
+  PreparedCellInputBatchTask,
+  SpreadsheetEngine,
+} from "@msheet/workbook";
 import {
   cellValueToClipboardText,
   cloneClipboard,
   cloneClipboardPayload,
-  parseTSV,
   stringifyTSV,
   type SpreadsheetClipboard,
   type SpreadsheetClipboardCell,
@@ -50,6 +54,12 @@ import {
   getClipboardConditionalFormatRules,
   getRelativeClipboardRanges,
 } from "./conditional-format-clipboard";
+import {
+  PREPARED_TEXT_PASTE_CELL_KIND,
+  prepareTextPaste,
+  type PreparedTextPaste,
+  type TextPasteCommitScheduler,
+} from "./text-paste";
 
 type FormulaValuePasteFallback = NonNullable<Extract<CellWrite, { kind: "value-input" }>["fallback"]>;
 type MaterializedCellSource = Exclude<CellSource, { kind: "formula" }>;
@@ -1420,53 +1430,53 @@ export function getClipboardPayload(
   return cloneClipboardPayload({ clipboard, clipboardMode });
 }
 
-export function pasteText(context: ClipboardActionContext, text: string): CellWriteResult {
-  const rows = parseTSV(text);
-  if (rows.length === 0) return { ok: true };
-  if (rows.length === 1 && rows[0].length === 1 && rows[0][0] === "") return { ok: true };
+interface PreparedTextPastePlan {
+  activeCell: CellCoord;
+  targetBounds: RectBounds;
+}
+
+function getPreparedTextPastePlan(
+  context: ClipboardActionContext,
+  prepared: PreparedTextPaste,
+): PreparedTextPastePlan | null {
+  const rowCount = prepared.rowLengths.length;
+  if (rowCount === 0) return null;
+  if (
+    rowCount === 1
+    && prepared.rowLengths[0] === 1
+    && prepared.kinds[0] === PREPARED_TEXT_PASTE_CELL_KIND.blank
+  ) {
+    return null;
+  }
 
   const { activeCell } = context.selection;
   const targetBounds = normalizeBounds({
     start: activeCell,
     end: {
-      row: activeCell.row + rows.length - 1,
-      col: activeCell.col + Math.max(...rows.map((row) => row.length), 1) - 1,
+      row: activeCell.row + rowCount - 1,
+      col: activeCell.col + Math.max(prepared.columnCount, 1) - 1,
     },
   });
-  if (context.engine.hasMergeInRange(context.activeSheetId, targetBounds)) return { ok: true };
+  if (context.engine.hasMergeInRange(context.activeSheetId, targetBounds)) return null;
+  return { activeCell, targetBounds };
+}
 
-  const cellWrites: CellWrite[] = [];
-  for (let r = 0; r < rows.length; r++) {
-    for (let c = 0; c < rows[r].length; c++) {
-      const input = rows[r][c];
-      const row = activeCell.row + r;
-      const col = activeCell.col + c;
-      if (input === "") {
-        if (context.engine.getCellData(context.activeSheetId, row, col)) {
-          cellWrites.push({
-            kind: "delete",
-            sheetId: context.activeSheetId,
-            row,
-            col,
-          });
-        }
-        continue;
-      }
-      cellWrites.push({
-        kind: "input",
-        sheetId: context.activeSheetId,
-        row,
-        col,
-        input,
-      });
-    }
-  }
-
+function commitPreparedTextPaste(
+  context: ClipboardActionContext,
+  prepared: PreparedTextPaste,
+  plan: PreparedTextPastePlan,
+  task?: PreparedCellInputBatchTask,
+): CellWriteResult {
+  const { activeCell, targetBounds } = plan;
   const writeResult = context.withCellRangeHistoryResult(
     context.activeSheetId,
     { start: targetBounds.topLeft, end: targetBounds.bottomRight },
     () => {
-      const result = context.engine.writeCells(cellWrites, { formulaPlan: "rebuild" });
+      const result = task?.commit() ?? context.engine.writePreparedCellInputBatch(
+          context.activeSheetId,
+          activeCell,
+          prepared,
+        );
       if (result.ok) {
         context.engine.ensureSheetGridSize(
           context.activeSheetId,
@@ -1486,6 +1496,39 @@ export function pasteText(context: ClipboardActionContext, text: string): CellWr
     clipboardOverlayVisible: false,
   });
   return writeResult;
+}
+
+export function pastePreparedText(
+  context: ClipboardActionContext,
+  prepared: PreparedTextPaste,
+): CellWriteResult {
+  const plan = getPreparedTextPastePlan(context, prepared);
+  return plan ? commitPreparedTextPaste(context, prepared, plan) : { ok: true };
+}
+
+export async function pastePreparedTextAsync(
+  context: ClipboardActionContext,
+  prepared: PreparedTextPaste,
+  scheduler: TextPasteCommitScheduler,
+): Promise<CellWriteResult> {
+  const plan = getPreparedTextPastePlan(context, prepared);
+  if (!plan) return { ok: true };
+  const task = context.engine.createPreparedCellInputBatchTask(
+    context.activeSheetId,
+    plan.activeCell,
+    prepared,
+  );
+  while (!task.prepareNext(scheduler.chunkSize)) {
+    await scheduler.yieldToHost();
+  }
+  return commitPreparedTextPaste(context, prepared, plan, task);
+}
+
+export function pasteText(context: ClipboardActionContext, text: string): CellWriteResult {
+  return pastePreparedText(context, prepareTextPaste({
+    settings: context.engine.getSettings(),
+    text,
+  }));
 }
 
 export function pasteClipboardPayload(

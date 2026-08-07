@@ -19,11 +19,16 @@ import {
   insertClipboardCells,
   paste as pasteInternalClipboard,
   pasteClipboardPayload,
+  pastePreparedTextAsync,
   pasteSpecial as pasteClipboardSpecial,
   pasteText as pasteClipboardText,
   type ClipboardActionContext,
 } from "./clipboard-actions";
 import type { SessionKernel } from "./session-kernel";
+import type {
+  TextPasteCommitScheduler,
+  TextPastePreparationExecutor,
+} from "./text-paste";
 
 export interface SpreadsheetClipboardOverlayModel {
   hasClipboard: boolean;
@@ -91,6 +96,8 @@ export interface ClipboardSessionContext
     action: () => T,
     shouldRecord?: (result: T) => boolean,
   ): T;
+  textPastePreparationExecutor: TextPastePreparationExecutor;
+  textPasteCommitScheduler: TextPasteCommitScheduler;
   setDataValidationFeedback(warning: DataValidationWarning | null): void;
   buildSelectionState(anchor: CellCoord, extent: CellCoord): SelectionState;
   setSelectionFocus(coord: CellCoord): CellCoord;
@@ -105,6 +112,7 @@ export interface SpreadsheetClipboardSessionApi {
   getPayload(): SpreadsheetClipboardPayload | null;
   dismissOverlay(): void;
   pasteText(text: string): CellWriteResult;
+  pasteTextAsync(text: string): Promise<CellWriteResult>;
   pastePayload(payload: SpreadsheetClipboardPayload): CellWriteResult;
   paste(): CellWriteResult;
   insertCells(shift?: SpreadsheetClipboardInsertShift): boolean;
@@ -151,6 +159,21 @@ export class ClipboardSessionFacet implements SpreadsheetClipboardSessionApi {
 
   pasteText(text: string): CellWriteResult {
     const result = pasteClipboardText(this.getActionContext(), text);
+    this.setDataValidationFeedback(result);
+    this.dismissOverlay();
+    return result;
+  }
+
+  async pasteTextAsync(text: string): Promise<CellWriteResult> {
+    const prepared = await this.context.textPastePreparationExecutor.prepare({
+      settings: this.context.engine.getSettings(),
+      text,
+    });
+    const result = await pastePreparedTextAsync(
+      this.getActionContext(),
+      prepared,
+      this.context.textPasteCommitScheduler,
+    );
     this.setDataValidationFeedback(result);
     this.dismissOverlay();
     return result;

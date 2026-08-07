@@ -1,5 +1,26 @@
 import { describe, expect, it, vi } from "vitest";
 import { SpreadsheetEngine } from "../SpreadsheetEngine";
+import {
+  PREPARED_CELL_INPUT_KIND,
+  type PreparedCellInputBatch,
+} from "../prepared-cell-input";
+
+function createPreparedBatch(
+  inputs: string[],
+  kinds: number[],
+): PreparedCellInputBatch {
+  return {
+    columnCount: inputs.length,
+    formats: {},
+    fractionDigits: new Uint16Array(inputs.length),
+    inputs,
+    kinds: Uint8Array.from(kinds),
+    numericValues: new Float64Array(inputs.length),
+    rowLengths: Uint32Array.from([inputs.length]),
+    sourceFlags: new Uint8Array(inputs.length),
+    temporalKinds: new Uint8Array(inputs.length),
+  };
+}
 
 describe("batch cell-write parsing", () => {
   it("parses repeated unformatted inputs once per large transaction", () => {
@@ -107,5 +128,89 @@ describe("batch cell-write parsing", () => {
       value: null,
       format: { bold: true },
     });
+  });
+
+  it("stages a prepared batch without publishing partial workbook state", () => {
+    const engine = new SpreadsheetEngine({ persistence: null, rows: 1, cols: 1 });
+    const sheetId = engine.getState().sheetOrder[0]!;
+    const batch = createPreparedBatch(
+      ["Alpha", "0.25", "TRUE", "=B1*4"],
+      [
+        PREPARED_CELL_INPUT_KIND.text,
+        PREPARED_CELL_INPUT_KIND.number,
+        PREPARED_CELL_INPUT_KIND.boolean,
+        PREPARED_CELL_INPUT_KIND.formula,
+      ],
+    );
+    batch.numericValues[1] = 0.25;
+    batch.fractionDigits[1] = 2;
+    batch.sourceFlags[2] = 1;
+    const task = engine.createPreparedCellInputBatchTask(
+      sheetId,
+      { row: 0, col: 0 },
+      batch,
+    );
+
+    expect(task.prepareNext(2)).toBe(false);
+    expect(engine.getState().sheets[sheetId]!.cells).toEqual({});
+    expect(task.prepareNext(2)).toBe(true);
+    expect(engine.getState().sheets[sheetId]!.cells).toEqual({});
+
+    expect(task.commit()).toEqual({ ok: true });
+    expect(engine.getCellData(sheetId, 0, 0)?.value).toBe("Alpha");
+    expect(engine.getCellData(sheetId, 0, 1)?.value)
+      .toEqual({ kind: "number", value: 0.25 });
+    expect(engine.getCellData(sheetId, 0, 2)?.value).toBe(true);
+    expect(engine.getCellData(sheetId, 0, 3)?.value)
+      .toEqual({ kind: "number", value: 1 });
+    expect(engine.getSheetGridSize(sheetId)).toEqual({ rows: 1, cols: 4 });
+  });
+
+  it("skips formula rebuilding for a formula-free prepared batch", () => {
+    const engine = new SpreadsheetEngine({ persistence: null });
+    const sheetId = engine.getState().sheetOrder[0]!;
+    const rebuildSpy = vi.spyOn(
+      engine as unknown as { rebuildFormulaPlan(document: unknown): void },
+      "rebuildFormulaPlan",
+    );
+    const batch = createPreparedBatch(
+      ["North", "South"],
+      [PREPARED_CELL_INPUT_KIND.text, PREPARED_CELL_INPUT_KIND.text],
+    );
+
+    expect(engine.writePreparedCellInputBatch(
+      sheetId,
+      { row: 0, col: 0 },
+      batch,
+    )).toEqual({ ok: true });
+
+    expect(rebuildSpy).not.toHaveBeenCalled();
+    expect(engine.getCellData(sheetId, 0, 1)?.input).toBe("South");
+  });
+
+  it("preserves cells outside the staged range and recalculates their formulas", () => {
+    const engine = new SpreadsheetEngine({ persistence: null });
+    const sheetId = engine.getState().sheetOrder[0]!;
+    engine.setCellInput(sheetId, 1, 0, "=B1*2");
+    const batch = createPreparedBatch(
+      ["0.25"],
+      [PREPARED_CELL_INPUT_KIND.number],
+    );
+    batch.numericValues[0] = 0.25;
+    batch.fractionDigits[0] = 2;
+    const task = engine.createPreparedCellInputBatchTask(
+      sheetId,
+      { row: 0, col: 1 },
+      batch,
+    );
+
+    expect(task.prepareNext(1)).toBe(true);
+    expect(task.commit()).toEqual({ ok: true });
+
+    expect(engine.getCellData(sheetId, 0, 1)?.value)
+      .toEqual({ kind: "number", value: 0.25 });
+    expect(engine.getCellData(sheetId, 1, 0)?.input).toBe("=B1*2");
+    expect(engine.getCellData(sheetId, 1, 0)?.value)
+      .toEqual({ kind: "number", value: 0.5 });
   });
 });

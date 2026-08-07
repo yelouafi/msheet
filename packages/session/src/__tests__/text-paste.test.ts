@@ -1,0 +1,81 @@
+import { describe, expect, it } from "vitest";
+import { SpreadsheetEngine } from "@msheet/workbook";
+import { SpreadsheetSession } from "../SpreadsheetSession";
+import {
+  PREPARED_TEXT_PASTE_CELL_KIND,
+  prepareTextPaste,
+  type PreparedTextPaste,
+  type TextPastePreparationExecutor,
+  type TextPasteSettings,
+} from "../text-paste";
+
+const SETTINGS = {
+  dateOrderPreference: "mdy" as const,
+  decimalSeparator: ".",
+  functionLanguage: "en" as const,
+  locale: "en-US",
+  thousandsSeparator: ",",
+} satisfies TextPasteSettings;
+
+describe("worker-prepared text paste", () => {
+  it("classifies quoted text, numbers, booleans, formulas, and dates", () => {
+    const prepared = prepareTextPaste({
+      settings: SETTINGS,
+      text: "hello\t25%\tTRUE\t=SUM(A1:C1)\n\"line\ncontent\"\t1/2/2024",
+    });
+
+    expect([...prepared.rowLengths]).toEqual([4, 2]);
+    expect(prepared.columnCount).toBe(4);
+    expect([...prepared.kinds]).toEqual([
+      PREPARED_TEXT_PASTE_CELL_KIND.text,
+      PREPARED_TEXT_PASTE_CELL_KIND.number,
+      PREPARED_TEXT_PASTE_CELL_KIND.boolean,
+      PREPARED_TEXT_PASTE_CELL_KIND.formula,
+      PREPARED_TEXT_PASTE_CELL_KIND.text,
+      PREPARED_TEXT_PASTE_CELL_KIND.temporal,
+    ]);
+    expect(prepared.inputs[4]).toBe("line\ncontent");
+    expect(prepared.numericValues[1]).toBe(0.25);
+    expect(prepared.sourceFlags[1]).toBe(1);
+    expect(prepared.sourceFlags[2]).toBe(1);
+    expect(prepared.temporalKinds[5]).toBe(1);
+  });
+
+  it("keeps staged async paste atomic and records one undoable range", async () => {
+    const engine = new SpreadsheetEngine({ persistence: null });
+    const sheetId = engine.getState().sheetOrder[0]!;
+    let resolvePreparation!: (prepared: PreparedTextPaste) => void;
+    const executor: TextPastePreparationExecutor = {
+      prepare: () => new Promise((resolve) => {
+        resolvePreparation = resolve;
+      }),
+    };
+    let yieldCount = 0;
+    const session = new SpreadsheetSession(engine, {
+      textPasteCommitScheduler: {
+        chunkSize: 1,
+        yieldToHost: () => {
+          yieldCount += 1;
+          expect(engine.getState().sheets[sheetId]!.cells).toEqual({});
+          return Promise.resolve();
+        },
+      },
+      textPastePreparationExecutor: executor,
+    });
+
+    const pendingPaste = session.clipboard.pasteTextAsync("A\tB\tC");
+    expect(engine.getState().sheets[sheetId]!.cells).toEqual({});
+    resolvePreparation(prepareTextPaste({ settings: SETTINGS, text: "A\tB\tC" }));
+
+    expect(await pendingPaste).toEqual({ ok: true });
+    expect(yieldCount).toBe(2);
+    expect(engine.getCellData(sheetId, 0, 0)?.input).toBe("A");
+    expect(engine.getCellData(sheetId, 0, 2)?.input).toBe("C");
+    expect(session.getState().undoStack.slice(-1)[0]?.kind).toBe("cellRange");
+
+    session.undo();
+    expect(engine.getState().sheets[sheetId]!.cells).toEqual({});
+    session.redo();
+    expect(engine.getCellData(sheetId, 0, 2)?.input).toBe("C");
+  });
+});

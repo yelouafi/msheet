@@ -18,6 +18,9 @@ import {
 import {
   pivotComputationWorkerExecutor,
 } from "../workers/pivot-computation-worker-executor";
+import {
+  textPasteWorkerExecutor,
+} from "../workers/text-paste-worker-executor";
 import { unstable_batchedUpdates } from "react-dom";
 
 export type {
@@ -72,12 +75,25 @@ let fullPresetFormulaFunctionPacksPromise: Promise<NonNullable<EngineOptions["fo
 let formulaHydrationPromise: Promise<void> | null = null;
 let nextRuntimeId = 1;
 
+const textPasteCommitScheduler = {
+  chunkSize: 5_000,
+  yieldToHost: () => new Promise<void>((resolve) => {
+    globalThis.setTimeout(resolve, 0);
+  }),
+};
+
 function getPivotComputationExecutor(): PivotComputationExecutor {
   if (typeof Worker !== "function") {
     return synchronousPivotComputationExecutor;
   }
   pivotComputationWorkerExecutor.prewarm();
   return pivotComputationWorkerExecutor;
+}
+
+function getTextPastePreparationExecutor() {
+  if (typeof Worker !== "function") return undefined;
+  textPasteWorkerExecutor.prewarm();
+  return textPasteWorkerExecutor;
 }
 
 function setSpreadsheetRuntimeFormulaFunctionPacks(
@@ -136,7 +152,11 @@ export function createSpreadsheetRuntime(options: SpreadsheetRuntimeOptions): Sp
     pivotComputationExecutor: getPivotComputationExecutor(),
   });
   formulaReady = resolvedFormulaFunctionPacks.length > 0;
-  const session = new SpreadsheetSession(engine);
+  const textPastePreparationExecutor = getTextPastePreparationExecutor();
+  const session = new SpreadsheetSession(engine, {
+    textPasteCommitScheduler,
+    ...(textPastePreparationExecutor ? { textPastePreparationExecutor } : {}),
+  });
   const interaction = new SpreadsheetInteractionController(session);
   return {
     id,

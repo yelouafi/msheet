@@ -48,7 +48,13 @@ function pasteGridContextMenuInternalClipboard(): boolean {
 }
 
 function pasteGridContextMenuText(text: string): boolean {
-  return publishPasteResult(getSession().clipboard.pasteText(text));
+  void getSession().clipboard.pasteTextAsync(text)
+    .then(publishPasteResult)
+    .catch((error: unknown) => publishUiFeedback({
+      code: "pasteFailed",
+      detail: error instanceof Error ? error.message : String(error),
+    }));
+  return true;
 }
 
 function dispatchGridContextMenuCommand(

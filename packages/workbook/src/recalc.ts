@@ -1,6 +1,7 @@
 import type {
   CellCoord,
   CellData,
+  CellFormat,
   CellValue,
   NamedRange,
   SpreadsheetTable,
@@ -23,7 +24,7 @@ import {
 import { tokenize } from "@msheet/formula/tokenizer";
 import { evaluate, EvalContext } from "./formula/evaluator";
 import { extractDependencies, topologicalSort } from "./formula/dependency-graph";
-import { mergeCellFormats } from "@msheet/core/cell-format";
+import { cloneCellFormat, mergeCellFormats } from "@msheet/core/cell-format";
 import { buildInferredPercentDisplayFormat } from "@msheet/formula/display-format";
 import type { NumericBackend } from "@msheet/core/numeric";
 import {
@@ -544,6 +545,46 @@ function applyAutoDisplayFormat(
       displayFormatSource: undefined,
     });
   }
+}
+
+export interface CellInputDataOptions {
+  dateOrderPreference?: DateOrderPreference;
+  decimalSeparator?: string;
+  format?: CellFormat;
+  formulaMode?: "user" | "canonical";
+  functionLanguage?: string;
+  functionRegistry?: FormulaFunctionRegistry;
+  locale?: string;
+  numericBackend?: NumericBackend;
+  thousandsSeparator?: string;
+}
+
+/**
+ * Creates detached cell data using the workbook input semantics without
+ * mutating a document. This is safe to run in a preparation worker.
+ */
+export function createCellDataFromInput(
+  input: string,
+  options: CellInputDataOptions = {},
+): CellData {
+  const cell: CellData = {
+    input,
+    value: null,
+  };
+  const format = cloneCellFormat(options.format);
+  if (format) cell.format = format;
+  parseInput(
+    cell,
+    options.numericBackend ?? numberBackend,
+    options.locale,
+    options.dateOrderPreference,
+    options.decimalSeparator,
+    options.thousandsSeparator,
+    options.functionLanguage,
+    options.formulaMode,
+    options.functionRegistry,
+  );
+  return cell;
 }
 
 /**

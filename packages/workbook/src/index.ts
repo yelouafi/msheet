@@ -1,5 +1,13 @@
 export { SpreadsheetEngine } from "./SpreadsheetEngine";
 export {
+  createCellDataFromInput,
+  type CellInputDataOptions,
+} from "./recalc";
+export {
+  PREPARED_CELL_INPUT_KIND,
+  type PreparedCellInputBatch,
+} from "./prepared-cell-input";
+export {
   createNativeWorkbookEnvelope,
   NativeWorkbookFormatError,
   NATIVE_WORKBOOK_EXTENSION,
@@ -79,6 +87,7 @@ export type {
   DataValidationMessageCode,
   DataValidationWarning,
   PivotProtectedCellError,
+  PreparedCellInputBatchTask,
   WriteCellsOptions,
 } from "./SpreadsheetEngine";
 export type {

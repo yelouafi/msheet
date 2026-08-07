@@ -1,5 +1,6 @@
 import { useCallback, useMemo } from "react";
 import type {
+  CellWriteResult,
   SpreadsheetToolbarCommand,
   SpreadsheetToolbarCommandResult,
 } from "./spreadsheet-ui-session";
@@ -54,6 +55,14 @@ function publishPasteResult(result: SpreadsheetToolbarCommandResult): void {
   }
 }
 
+function publishAsyncTextPasteResult(result: CellWriteResult): void {
+  if (!result.ok) {
+    publishUiFeedback({ code: "pasteFailed", detail: result.error.message });
+    return;
+  }
+  publishUiFeedback({ code: "pasted" });
+}
+
 function shouldReturnFocus(command: SpreadsheetToolbarCommand): boolean {
   switch (command.kind) {
     case "rememberCustomColor":
@@ -91,9 +100,12 @@ export function useSpreadsheetToolbarCommandRegistry(): SpreadsheetToolbarComman
 
     if (command.kind === "paste" && !handled && !writeResult) {
       readTextFromBrowserClipboard((text) => {
-        const pasted = getSession().toolbar.dispatch({ kind: "pasteText", text });
-        publishPasteResult(pasted);
-        if (getHandled(pasted)) publishUiFeedback({ code: "pasted" });
+        void getSession().clipboard.pasteTextAsync(text)
+          .then(publishAsyncTextPasteResult)
+          .catch((error: unknown) => publishUiFeedback({
+            code: "pasteFailed",
+            detail: error instanceof Error ? error.message : String(error),
+          }));
       });
       returnFocusToGrid();
       return result;

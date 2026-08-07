@@ -50,6 +50,7 @@ import { DEFAULT_COLS, DEFAULT_ROWS, MIN_ROW_HEIGHT } from "@msheet/core/spreads
 import type { SpreadsheetDocumentState } from "./document-state";
 import {
   createEmptyFormulaRecalcPlan,
+  createCellDataFromInput,
   type FormulaRecalcPlan,
   parseInput,
   recalculate,
@@ -62,6 +63,10 @@ import {
   cloneDocument,
   cloneDocumentCell,
 } from "./document-snapshot";
+import {
+  PREPARED_CELL_INPUT_KIND,
+  type PreparedCellInputBatch,
+} from "./prepared-cell-input";
 import {
   cloneFilterCriterion,
   cloneWorksheetFilter,
@@ -505,6 +510,13 @@ export type CellWriteResult =
       error: PivotProtectedCellError | DataValidationError;
     };
 
+export interface PreparedCellInputBatchTask {
+  /** Builds at most `maxCells` detached cells and reports whether staging is complete. */
+  prepareNext(maxCells: number): boolean;
+  /** Atomically commits the staged batch, completing any remaining staging first. */
+  commit(): CellWriteResult;
+}
+
 interface DocumentMutationOptions extends WriteCellsOptions {
   dirtyFormulaRoots?: Iterable<string>;
   dirtyPivotSourceCells?: Iterable<string>;
@@ -618,6 +630,58 @@ function boundsContainCoord(bounds: RectBounds, coord: CellCoord): boolean {
     && coord.col >= bounds.topLeft.col
     && coord.col <= bounds.bottomRight.col
   );
+}
+
+function createPreparedLiteralCellData(
+  batch: PreparedCellInputBatch,
+  index: number,
+): CellData {
+  const input = batch.inputs[index] ?? "";
+  const kind = batch.kinds[index];
+  const format = cloneCellFormat(batch.formats[index]);
+  const formatPatch = format ? { format } : {};
+  if (kind === PREPARED_CELL_INPUT_KIND.number) {
+    return {
+      input,
+      value: { kind: "number", value: batch.numericValues[index] ?? 0 },
+      source: {
+        kind: "number",
+        fractionDigits: batch.fractionDigits[index] ?? 0,
+        isPercent: batch.sourceFlags[index] === 1,
+      },
+      ...formatPatch,
+    };
+  }
+  if (kind === PREPARED_CELL_INPUT_KIND.boolean) {
+    return {
+      input,
+      value: batch.sourceFlags[index] === 1,
+      source: { kind: "boolean" },
+      ...formatPatch,
+    };
+  }
+  if (kind === PREPARED_CELL_INPUT_KIND.temporal) {
+    const temporalKindCode = batch.temporalKinds[index];
+    return {
+      input,
+      value: { kind: "number", value: batch.numericValues[index] ?? 0 },
+      source: {
+        kind: "temporal",
+        temporalKind: temporalKindCode === 1
+          ? "date"
+          : temporalKindCode === 2
+            ? "time"
+            : "date-time",
+      },
+      ...formatPatch,
+    };
+  }
+  return {
+    input,
+    value: input,
+    source: { kind: "text" },
+    ...formatPatch,
+  };
 }
 
 function formatStructuredReferenceColumn(columnName: string): string | null {
@@ -1333,23 +1397,38 @@ export class SpreadsheetEngine {
     if (nextRows <= current.rows && nextCols <= current.cols) return false;
 
     this.updateDocument((document) => {
-      const previousRows = document.config.rows;
-      const previousCols = document.config.cols;
-      for (const candidate of Object.values(document.sheets)) {
-        candidate.gridRows = normalizeGridDimension(candidate.gridRows, previousRows);
-        candidate.gridCols = normalizeGridDimension(candidate.gridCols, previousCols);
-      }
-
-      const target = document.sheets[sheetId];
-      if (!target) return;
-      target.gridRows = Math.max(target.gridRows ?? previousRows, nextRows);
-      target.gridCols = Math.max(target.gridCols ?? previousCols, nextCols);
-      document.config = {
-        rows: Math.max(previousRows, target.gridRows),
-        cols: Math.max(previousCols, target.gridCols),
-      };
+      this.expandSheetGridSizeInDocument(document, sheetId, nextRows, nextCols);
     }, { recalc: false, reapplyFilters: false });
 
+    return true;
+  }
+
+  private expandSheetGridSizeInDocument(
+    document: SpreadsheetDocumentState,
+    sheetId: string,
+    rows: number,
+    cols: number,
+  ): boolean {
+    const target = document.sheets[sheetId];
+    if (!target) return false;
+    const previousRows = document.config.rows;
+    const previousCols = document.config.cols;
+    const currentRows = normalizeGridDimension(target.gridRows, previousRows);
+    const currentCols = normalizeGridDimension(target.gridCols, previousCols);
+    const nextRows = normalizeGridDimension(rows, currentRows);
+    const nextCols = normalizeGridDimension(cols, currentCols);
+    if (nextRows <= currentRows && nextCols <= currentCols) return false;
+
+    for (const candidate of Object.values(document.sheets)) {
+      candidate.gridRows = normalizeGridDimension(candidate.gridRows, previousRows);
+      candidate.gridCols = normalizeGridDimension(candidate.gridCols, previousCols);
+    }
+    target.gridRows = Math.max(target.gridRows ?? previousRows, nextRows);
+    target.gridCols = Math.max(target.gridCols ?? previousCols, nextCols);
+    document.config = {
+      rows: Math.max(previousRows, target.gridRows),
+      cols: Math.max(previousCols, target.gridCols),
+    };
     return true;
   }
 
@@ -1666,26 +1745,17 @@ export class SpreadsheetEngine {
    * Builds parsed cell data using this workbook instance's runtime settings.
    */
   private parseCellInput(input: string, options: ParseCellInputOptions = {}): CellData {
-    const cell: CellData = {
-      input,
-      value: null,
-    };
-    const format = cloneCellFormat(options.format);
-    if (format) {
-      cell.format = format;
-    }
-    parseInput(
-      cell,
-      this.numericBackend,
-      this.locale,
-      this.dateOrderPreference,
-      this.decimalSeparator,
-      this.thousandsSeparator,
-      this.functionLanguage,
-      options.formulaMode,
-      this.formulaFunctionRegistry,
-    );
-    return cell;
+    return createCellDataFromInput(input, {
+      numericBackend: this.numericBackend,
+      locale: this.locale,
+      dateOrderPreference: this.dateOrderPreference,
+      decimalSeparator: this.decimalSeparator,
+      thousandsSeparator: this.thousandsSeparator,
+      functionLanguage: this.functionLanguage,
+      formulaMode: options.formulaMode,
+      functionRegistry: this.formulaFunctionRegistry,
+      format: options.format,
+    });
   }
 
   private createDataValidationInputCandidate(
@@ -2098,6 +2168,255 @@ export class SpreadsheetEngine {
       }
     }, mutationOptions);
     return warnings.length > 0 ? { ok: true, warnings } : { ok: true };
+  }
+
+  /**
+   * Creates a detached staging task so a host can cooperatively prepare a
+   * large batch while keeping the eventual workbook commit atomic.
+   */
+  createPreparedCellInputBatchTask(
+    sheetId: string,
+    start: CellCoord,
+    batch: PreparedCellInputBatch,
+  ): PreparedCellInputBatchTask {
+    const originalCells = this.state.sheets[sheetId]?.cells;
+    const canReplaceWholeCellMap = Object.keys(originalCells ?? {}).length === 0;
+    const stagedCells: Record<string, CellData> = {};
+    const deletedKeys: string[] = [];
+    let rowOffset = 0;
+    let colOffset = 0;
+    let index = 0;
+    const canStage = this.canUsePreparedCellInputFastPath(sheetId, start, batch);
+    let complete = batch.rowLengths.length === 0 || !canStage;
+    let committed = false;
+
+    const prepareNext = (maxCells: number): boolean => {
+      if (complete) return true;
+      const limit = Number.isFinite(maxCells)
+        ? Math.max(1, Math.floor(maxCells))
+        : Number.MAX_SAFE_INTEGER;
+      let preparedCount = 0;
+      while (rowOffset < batch.rowLengths.length && preparedCount < limit) {
+        const rowLength = batch.rowLengths[rowOffset] ?? 0;
+        if (colOffset >= rowLength) {
+          rowOffset += 1;
+          colOffset = 0;
+          continue;
+        }
+        const kind = batch.kinds[index];
+        const key = cellKey(start.row + rowOffset, start.col + colOffset);
+        const cell = (
+          kind === PREPARED_CELL_INPUT_KIND.blank
+            ? null
+            : kind === PREPARED_CELL_INPUT_KIND.formula
+              ? this.parseCellInput(batch.inputs[index] ?? "")
+              : createPreparedLiteralCellData(batch, index)
+        );
+        if (cell) {
+          stagedCells[key] = cell;
+        } else {
+          deletedKeys.push(key);
+        }
+        index += 1;
+        colOffset += 1;
+        preparedCount += 1;
+      }
+      while (
+        rowOffset < batch.rowLengths.length
+        && colOffset >= (batch.rowLengths[rowOffset] ?? 0)
+      ) {
+        rowOffset += 1;
+        colOffset = 0;
+      }
+      complete = rowOffset >= batch.rowLengths.length;
+      return complete;
+    };
+
+    return {
+      prepareNext,
+      commit: (): CellWriteResult => {
+        if (committed) return { ok: true };
+        committed = true;
+        if (
+          !canStage
+          || !this.canUsePreparedCellInputFastPath(sheetId, start, batch)
+        ) {
+          return this.writePreparedCellInputBatch(sheetId, start, batch);
+        }
+        while (!prepareNext(Number.POSITIVE_INFINITY)) {
+          // Infinite preparation completes in one iteration.
+        }
+        const rowCount = batch.rowLengths.length;
+        const bounds = normalizeBounds({
+          start,
+          end: {
+            row: start.row + rowCount - 1,
+            col: start.col + Math.max(batch.columnCount, 1) - 1,
+          },
+        });
+        this.updateDocument((document) => {
+          const targetSheet = document.sheets[sheetId];
+          if (!targetSheet) return;
+          if (
+            canReplaceWholeCellMap
+            && targetSheet.cells === originalCells
+            && Object.keys(targetSheet.cells).length === 0
+          ) {
+            targetSheet.cells = stagedCells;
+          } else {
+            for (const key in stagedCells) {
+              targetSheet.cells[key] = stagedCells[key]!;
+            }
+            for (const key of deletedKeys) {
+              delete targetSheet.cells[key];
+            }
+          }
+          this.expandSheetGridSizeInDocument(
+            document,
+            sheetId,
+            bounds.bottomRight.row + 1,
+            bounds.bottomRight.col + 1,
+          );
+        }, this.getPreparedCellInputMutationOptions(sheetId, bounds, batch));
+        return { ok: true };
+      },
+    };
+  }
+
+  /**
+   * Commits a compact worker-prepared rectangular input batch. Plain sheets
+   * take a direct single-transaction path; semantic features that require
+   * per-cell validation or table coordination fall back to `writeCells`.
+   */
+  writePreparedCellInputBatch(
+    sheetId: string,
+    start: CellCoord,
+    batch: PreparedCellInputBatch,
+  ): CellWriteResult {
+    const rowCount = batch.rowLengths.length;
+    if (rowCount === 0) return { ok: true };
+    const sheet = this.state.sheets[sheetId];
+    if (!sheet) return { ok: true };
+    const bounds = normalizeBounds({
+      start,
+      end: {
+        row: start.row + rowCount - 1,
+        col: start.col + Math.max(batch.columnCount, 1) - 1,
+      },
+    });
+    const needsSemanticFallback = !this.canUsePreparedCellInputFastPath(
+      sheetId,
+      start,
+      batch,
+    );
+
+    if (needsSemanticFallback) {
+      const writes: CellWrite[] = [];
+      let index = 0;
+      for (let rowOffset = 0; rowOffset < rowCount; rowOffset++) {
+        const rowLength = batch.rowLengths[rowOffset] ?? 0;
+        for (let colOffset = 0; colOffset < rowLength; colOffset++, index++) {
+          const row = start.row + rowOffset;
+          const col = start.col + colOffset;
+          const kind = batch.kinds[index];
+          if (kind === PREPARED_CELL_INPUT_KIND.blank) {
+            if (this.getCellData(sheetId, row, col)) {
+              writes.push({ kind: "delete", sheetId, row, col });
+            }
+            continue;
+          }
+          if (kind === PREPARED_CELL_INPUT_KIND.formula) {
+            writes.push({
+              kind: "input",
+              sheetId,
+              row,
+              col,
+              input: batch.inputs[index] ?? "",
+            });
+            continue;
+          }
+          const cell = createPreparedLiteralCellData(batch, index);
+          const source = cell.source?.kind === "formula" ? undefined : cell.source;
+          writes.push({
+            kind: "literal-value",
+            sheetId,
+            row,
+            col,
+            input: cell.input,
+            value: cell.value,
+            ...(source ? { source } : {}),
+            ...(cell.format ? { format: cell.format } : {}),
+          });
+        }
+      }
+      return this.writeCells(writes, { formulaPlan: "rebuild" });
+    }
+
+    this.updateDocument((document) => {
+      const targetSheet = document.sheets[sheetId];
+      if (!targetSheet) return;
+      let index = 0;
+      for (let rowOffset = 0; rowOffset < rowCount; rowOffset++) {
+        const rowLength = batch.rowLengths[rowOffset] ?? 0;
+        for (let colOffset = 0; colOffset < rowLength; colOffset++, index++) {
+          const key = cellKey(start.row + rowOffset, start.col + colOffset);
+          const kind = batch.kinds[index];
+          if (kind === PREPARED_CELL_INPUT_KIND.blank) {
+            delete targetSheet.cells[key];
+          } else if (kind === PREPARED_CELL_INPUT_KIND.formula) {
+            targetSheet.cells[key] = this.parseCellInput(batch.inputs[index] ?? "");
+          } else {
+            targetSheet.cells[key] = createPreparedLiteralCellData(batch, index);
+          }
+        }
+      }
+      this.expandSheetGridSizeInDocument(
+        document,
+        sheetId,
+        bounds.bottomRight.row + 1,
+        bounds.bottomRight.col + 1,
+      );
+    }, this.getPreparedCellInputMutationOptions(sheetId, bounds, batch));
+    return { ok: true };
+  }
+
+  private getPreparedCellInputMutationOptions(
+    sheetId: string,
+    bounds: RectBounds,
+    batch: PreparedCellInputBatch,
+  ): DocumentMutationOptions {
+    const hasTrackedFormulas = Object.values(this.formulaRecalcPlan.formulas)
+      .some((formulas) => Object.keys(formulas).length > 0)
+      || Object.values(this.formulaRecalcPlan.parseErrors)
+        .some((errors) => Object.keys(errors).length > 0);
+    const containsFormulaInput = batch.kinds.includes(
+      PREPARED_CELL_INPUT_KIND.formula,
+    );
+    const needsFormulaWork = hasTrackedFormulas || containsFormulaInput;
+    return {
+      dirtyPivotSourceRanges: [{ sheetId, range: boundsToRegion(bounds) }],
+      formulaPlan: needsFormulaWork ? "rebuild" : "preserve",
+      recalc: needsFormulaWork,
+    };
+  }
+
+  private canUsePreparedCellInputFastPath(
+    sheetId: string,
+    start: CellCoord,
+    batch: PreparedCellInputBatch,
+  ): boolean {
+    const sheet = this.state.sheets[sheetId];
+    if (!sheet || batch.rowLengths.length === 0) return false;
+    const bounds = normalizeBounds({
+      start,
+      end: {
+        row: start.row + batch.rowLengths.length - 1,
+        col: start.col + Math.max(batch.columnCount, 1) - 1,
+      },
+    });
+    return (sheet.dataValidationRules?.length ?? 0) === 0
+      && !Object.values(this.state.tables).some((table) => table.sheetId === sheetId)
+      && !this.hasPivotGeneratedRegionIntersection(sheetId, bounds);
   }
 
   /**

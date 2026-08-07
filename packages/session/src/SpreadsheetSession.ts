@@ -28,6 +28,12 @@ import {
   redo as redoHistory,
 } from "./history";
 import {
+  synchronousTextPasteCommitScheduler,
+  synchronousTextPastePreparationExecutor,
+  type TextPasteCommitScheduler,
+  type TextPastePreparationExecutor,
+} from "./text-paste";
+import {
   DEFAULT_BORDER_COLOR,
   DEFAULT_BORDER_LINE_STYLE,
   DEFAULT_BORDER_WIDTH,
@@ -182,6 +188,11 @@ interface SessionFacets {
   xlsxWorkbook: SpreadsheetXlsxWorkbookSessionApi;
 }
 
+export interface SpreadsheetSessionOptions {
+  textPasteCommitScheduler?: TextPasteCommitScheduler;
+  textPastePreparationExecutor?: TextPastePreparationExecutor;
+}
+
 /**
  * Headless interaction session layered on top of the document engine.
  * Tracks selection, editing state, clipboard state, and history.
@@ -191,6 +202,8 @@ export class SpreadsheetSession {
   private listeners = new Set<SessionListener>();
   private asyncDocumentHistoryDepth = 0;
   private asyncHistoryHeadSnapshot: DocumentSnapshot | undefined;
+  private readonly textPasteCommitScheduler: TextPasteCommitScheduler;
+  private readonly textPastePreparationExecutor: TextPastePreparationExecutor;
   readonly conditionalFormats: SpreadsheetConditionalFormatSessionApi;
   readonly clipboard: SpreadsheetClipboardSessionApi;
   readonly dataValidation: SpreadsheetDataValidationSessionApi;
@@ -218,7 +231,14 @@ export class SpreadsheetSession {
   /**
    * Creates a session bound to a spreadsheet engine instance.
    */
-  constructor(private readonly engine: SpreadsheetEngine) {
+  constructor(
+    private readonly engine: SpreadsheetEngine,
+    options: SpreadsheetSessionOptions = {},
+  ) {
+    this.textPasteCommitScheduler = options.textPasteCommitScheduler
+      ?? synchronousTextPasteCommitScheduler;
+    this.textPastePreparationExecutor = options.textPastePreparationExecutor
+      ?? synchronousTextPastePreparationExecutor;
     const initialSheetId = this.engine.getState().sheetOrder[0];
     this.state = {
       activeSheetId: initialSheetId,
@@ -327,6 +347,8 @@ export class SpreadsheetSession {
         this.withDocumentHistoryResult(action, shouldRecord),
       withCellRangeHistoryResult: (sheetId, range, action, shouldRecord) =>
         this.withCellRangeHistoryResult(sheetId, range, action, shouldRecord),
+      textPastePreparationExecutor: this.textPastePreparationExecutor,
+      textPasteCommitScheduler: this.textPasteCommitScheduler,
       setDataValidationFeedback: (warning) => this.set({
         dataValidationFeedback: warning
           ? {

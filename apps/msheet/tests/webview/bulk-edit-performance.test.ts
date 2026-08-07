@@ -7,7 +7,9 @@ import {
 
 interface BulkEditPerformanceResult {
   clearMs: number;
+  maxPasteMainThreadGapMs: number;
   pasteMs: number;
+  pasteResponsivenessSamples: number;
   redoClearMs: number;
   storedCellsAfterClear: number;
   storedCellsAfterPaste: number;
@@ -19,6 +21,7 @@ const VLRP_FIELD_COUNT = 13;
 const PASTE_BUDGET_MS = 1_000;
 const CLEAR_BUDGET_MS = 500;
 const UNDO_BUDGET_MS = 500;
+const MAIN_THREAD_GAP_BUDGET_MS = 200;
 
 test("benchmarks VLRP-scale paste, clear, undo, and redo", async () => {
   await ensureWebviewTmpDir();
@@ -55,7 +58,23 @@ test("benchmarks VLRP-scale paste, clear, undo, and redo", async () => {
         run();
         return performance.now() - startedAt;
       };
-      const pasteMs = measure(() => session.clipboard.pasteText(clipboardText));
+      let lastPasteSample = performance.now();
+      let maxPasteMainThreadGapMs = 0;
+      let pasteResponsivenessSamples = 0;
+      const pasteSampler = setInterval(() => {
+        const now = performance.now();
+        maxPasteMainThreadGapMs = Math.max(
+          maxPasteMainThreadGapMs,
+          now - lastPasteSample,
+        );
+        lastPasteSample = now;
+        pasteResponsivenessSamples += 1;
+      }, 8);
+      const pasteStartedAt = performance.now();
+      await session.clipboard.pasteTextAsync(clipboardText);
+      const pasteMs = performance.now() - pasteStartedAt;
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      clearInterval(pasteSampler);
       const sheetId = session.getState().activeSheetId;
       const storedCellsAfterPaste = Object.keys(
         engine.getState().sheets[sheetId].cells,
@@ -68,7 +87,9 @@ test("benchmarks VLRP-scale paste, clear, undo, and redo", async () => {
       const redoClearMs = measure(() => session.redo());
       return JSON.stringify({
         clearMs,
+        maxPasteMainThreadGapMs,
         pasteMs,
+        pasteResponsivenessSamples,
         redoClearMs,
         storedCellsAfterClear,
         storedCellsAfterPaste,
@@ -83,6 +104,8 @@ test("benchmarks VLRP-scale paste, clear, undo, and redo", async () => {
     expect(result.storedCellsAfterPaste).toBeGreaterThan(90_000);
     expect(result.storedCellsAfterClear).toBe(0);
     expect(result.pasteMs).toBeLessThan(PASTE_BUDGET_MS);
+    expect(result.pasteResponsivenessSamples).toBeGreaterThan(2);
+    expect(result.maxPasteMainThreadGapMs).toBeLessThan(MAIN_THREAD_GAP_BUDGET_MS);
     expect(result.clearMs).toBeLessThan(CLEAR_BUDGET_MS);
     expect(result.undoClearMs).toBeLessThan(UNDO_BUDGET_MS);
     expect(result.redoClearMs).toBeLessThan(CLEAR_BUDGET_MS);

@@ -3,9 +3,22 @@ export {
   parseCellRangeText,
 } from "./conditional-format-ranges";
 export {
+  prepareTextPaste,
+  synchronousTextPasteCommitScheduler,
+  synchronousTextPastePreparationExecutor,
+} from "./text-paste";
+export type {
+  PreparedTextPaste,
+  TextPasteCommitScheduler,
+  TextPastePreparationExecutor,
+  TextPastePreparationInput,
+  TextPasteSettings,
+} from "./text-paste";
+export {
   SpreadsheetSession,
   type SessionListener,
   type SessionState,
+  type SpreadsheetSessionOptions,
 } from "./SpreadsheetSession";
 export type {
   SpreadsheetDataValidationCommand,

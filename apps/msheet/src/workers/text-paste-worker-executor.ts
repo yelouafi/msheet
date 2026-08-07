@@ -1,0 +1,100 @@
+import {
+  prepareTextPaste,
+  type PreparedTextPaste,
+  type TextPastePreparationExecutor,
+  type TextPastePreparationInput,
+} from "@msheet/session";
+import type {
+  TextPasteWorkerRequest,
+  TextPasteWorkerResponse,
+} from "./text-paste.worker";
+
+interface PendingTextPastePreparation {
+  reject(error: unknown): void;
+  resolve(prepared: PreparedTextPaste): void;
+}
+
+type TextPasteWorkerFactory = () => Worker;
+
+const MIN_WORKER_TEXT_LENGTH = 100_000;
+let nextTextPasteRequestId = 1;
+
+function createWorker(): Worker {
+  return new Worker(
+    new URL("./text-paste.worker.ts", import.meta.url),
+    {
+      name: "msheet-text-paste",
+      type: "module",
+    },
+  );
+}
+
+export class TextPasteWorkerExecutor implements TextPastePreparationExecutor {
+  private readonly pending = new Map<number, PendingTextPastePreparation>();
+  private worker: Worker | null = null;
+
+  constructor(
+    private readonly workerFactory: TextPasteWorkerFactory = createWorker,
+    private readonly workerTextLength = MIN_WORKER_TEXT_LENGTH,
+  ) {}
+
+  prewarm(): void {
+    this.getWorker();
+  }
+
+  prepare(input: TextPastePreparationInput): Promise<PreparedTextPaste> {
+    if (input.text.length < this.workerTextLength) {
+      return Promise.resolve(prepareTextPaste(input));
+    }
+
+    const worker = this.getWorker();
+    const id = nextTextPasteRequestId;
+    nextTextPasteRequestId += 1;
+    return new Promise<PreparedTextPaste>((resolve, reject) => {
+      this.pending.set(id, { reject, resolve });
+      try {
+        worker.postMessage({ id, input } satisfies TextPasteWorkerRequest);
+      } catch (error) {
+        this.pending.delete(id);
+        reject(error);
+      }
+    });
+  }
+
+  dispose(): void {
+    const worker = this.worker;
+    this.worker = null;
+    if (worker) {
+      worker.onmessage = null;
+      worker.onerror = null;
+      worker.terminate();
+    }
+    const error = new Error("Text paste worker was disposed.");
+    for (const pending of this.pending.values()) pending.reject(error);
+    this.pending.clear();
+  }
+
+  private getWorker(): Worker {
+    if (this.worker) return this.worker;
+    const worker = this.workerFactory();
+    worker.onmessage = (event: MessageEvent<TextPasteWorkerResponse>) => {
+      const pending = this.pending.get(event.data.id);
+      if (!pending) return;
+      this.pending.delete(event.data.id);
+      pending.resolve(event.data.prepared);
+    };
+    worker.onerror = (event) => {
+      const error = new Error(event.message || "Text paste worker failed.");
+      this.worker = null;
+      worker.onmessage = null;
+      worker.onerror = null;
+      worker.terminate();
+      for (const pending of this.pending.values()) pending.reject(error);
+      this.pending.clear();
+    };
+    this.worker = worker;
+    return worker;
+  }
+}
+
+export const textPasteWorkerExecutor = new TextPasteWorkerExecutor();
