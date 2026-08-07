@@ -96,6 +96,19 @@ function validatePersistedState(value: unknown): asserts value is PersistedState
     assertRecord(sheetValue.cells, `Worksheet ${sheetId} cells`);
     assertRecord(sheetValue.columnWidths, `Worksheet ${sheetId} columnWidths`);
     assertRecord(sheetValue.rowHeights, `Worksheet ${sheetId} rowHeights`);
+    for (const key of ["gridRows", "gridCols"] as const) {
+      const size = sheetValue[key];
+      if (size !== undefined && (
+        typeof size !== "number"
+        || !Number.isFinite(size)
+        || size < 1
+      )) {
+        throw new NativeWorkbookFormatError(
+          "invalid-document",
+          `Worksheet ${sheetId} ${key} must be a positive number.`,
+        );
+      }
+    }
     if (sheetValue.borderEdges !== undefined) {
       assertRecord(sheetValue.borderEdges, `Worksheet ${sheetId} borderEdges`);
     }

@@ -4331,23 +4331,34 @@ describe("SpreadsheetSession sheet and clipboard commands", () => {
     const smallEngine = new SpreadsheetEngine({ persistence: null, rows: 2, cols: 2 });
     const smallSession = new SpreadsheetSession(smallEngine);
     const sheetId = activeSheetId(smallSession);
+    const siblingSheetId = smallEngine.addSheet();
 
     smallSession.selection.setActiveCell({ row: 1, col: 1 });
     expect(smallSession.clipboard.pasteText("B2\tC2\tD2\nB3\tC3\tD3")).toEqual({ ok: true });
 
     expect(smallEngine.getState().config).toEqual({ rows: 3, cols: 4 });
-    expect(smallEngine.getCellData(sheetId, 2, 3)?.input).toBe("D3");
+    expect(smallEngine.getSheetGridSize(sheetId)).toEqual({ rows: 3, cols: 4 });
+    expect(smallEngine.getSheetGridSize(siblingSheetId)).toEqual({ rows: 2, cols: 2 });
     expect(smallSession.getState().selection.ranges[0]).toEqual({
       start: { row: 1, col: 1 },
       end: { row: 2, col: 3 },
     });
+    expect(smallSession.grid.getGridSize()).toEqual({ rows: 3, cols: 4 });
+    smallSession.sheets.setActiveSheet(siblingSheetId);
+    expect(smallSession.grid.getGridSize()).toEqual({ rows: 2, cols: 2 });
+    smallSession.sheets.setActiveSheet(sheetId);
+    expect(smallEngine.getCellData(sheetId, 2, 3)?.input).toBe("D3");
 
     smallSession.undo();
     expect(smallEngine.getState().config).toEqual({ rows: 2, cols: 2 });
+    expect(smallEngine.getSheetGridSize(sheetId)).toEqual({ rows: 2, cols: 2 });
+    expect(smallEngine.getSheetGridSize(siblingSheetId)).toEqual({ rows: 2, cols: 2 });
     expect(smallEngine.getCellData(sheetId, 2, 3)).toBeUndefined();
 
     smallSession.redo();
     expect(smallEngine.getState().config).toEqual({ rows: 3, cols: 4 });
+    expect(smallEngine.getSheetGridSize(sheetId)).toEqual({ rows: 3, cols: 4 });
+    expect(smallEngine.getSheetGridSize(siblingSheetId)).toEqual({ rows: 2, cols: 2 });
     expect(smallEngine.getCellData(sheetId, 2, 3)?.input).toBe("D3");
   });
 

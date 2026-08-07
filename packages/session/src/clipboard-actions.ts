@@ -1062,8 +1062,9 @@ function applyClipboardPaste(
             width: columnWidths[c] ?? null,
           })),
       );
-      const { rows } = context.engine.getState().config;
-      context.engine.ensureGridSize(
+      const { rows } = context.engine.getSheetGridSize(context.activeSheetId);
+      context.engine.ensureSheetGridSize(
+        context.activeSheetId,
         rows,
         targetBounds.bottomRight.col + 1,
       );
@@ -1075,7 +1076,8 @@ function applyClipboardPaste(
     });
     if (!result.ok) return result;
 
-    context.engine.ensureGridSize(
+    context.engine.ensureSheetGridSize(
+      context.activeSheetId,
       targetBounds.bottomRight.row + 1,
       targetBounds.bottomRight.col + 1,
     );
@@ -1457,7 +1459,8 @@ export function pasteText(context: ClipboardActionContext, text: string): CellWr
     () => {
       const result = context.engine.writeCells(cellWrites, { formulaPlan: "rebuild" });
       if (result.ok) {
-        context.engine.ensureGridSize(
+        context.engine.ensureSheetGridSize(
+          context.activeSheetId,
           targetBounds.bottomRight.row + 1,
           targetBounds.bottomRight.col + 1,
         );

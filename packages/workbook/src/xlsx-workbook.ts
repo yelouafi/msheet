@@ -1917,6 +1917,8 @@ function importWorksheet(
   const sheet: Worksheet = {
     id: sheetId,
     name: worksheet.name,
+    gridRows: Math.max(DEFAULT_ROWS, worksheet.rowCount),
+    gridCols: Math.max(DEFAULT_COLS, worksheet.columnCount),
     cells: {},
     borderEdges: {},
     merges: {},

@@ -151,8 +151,9 @@ export class GridReadSessionFacet implements SpreadsheetGridReadSessionApi {
   }
 
   getGridSize(): { cols: number; rows: number } {
-    const { cols, rows } = this.context.engine.getState().config;
-    return { cols, rows };
+    return this.context.engine.getSheetGridSize(
+      this.context.getState().activeSheetId,
+    );
   }
 
   getDisplaySettings(): SpreadsheetGridReadDisplaySettings {

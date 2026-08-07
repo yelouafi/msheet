@@ -59,11 +59,12 @@ export function dispatchPivotTableShowDetailsCommand(
   }
   const result = context.withDocumentHistoryResult(
     (): SpreadsheetPivotTableCommandResult => {
-      context.engine.ensureGridSize(
+      const destinationSheetId = context.engine.addSheet();
+      context.engine.ensureSheetGridSize(
+        destinationSheetId,
         details.records.length + 1,
         details.fields.length,
       );
-      const destinationSheetId = context.engine.addSheet();
       context.engine.writeCells(createPivotDetailsCellWrites(
         destinationSheetId,
         details.fields,

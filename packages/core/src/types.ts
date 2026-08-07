@@ -911,6 +911,9 @@ export interface DataValidationRule {
 export interface Worksheet {
   id: string;
   name: string;
+  /** Visible grid dimensions for this worksheet. Legacy documents fall back to workbook config. */
+  gridRows?: number;
+  gridCols?: number;
   cells: Record<string, CellData>;
   borderEdges: Record<string, BorderEdge>;
   merges: Record<string, MergeRegion>;

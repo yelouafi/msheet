@@ -879,6 +879,8 @@ export class SpreadsheetEngine {
   private dataValidationCounter = 0;
   private sheetObjectCounter = 0;
   private runtimeRevision = 0;
+  private defaultGridRows = DEFAULT_ROWS;
+  private defaultGridCols = DEFAULT_COLS;
   private readonly pivotComputationExecutor: PivotComputationExecutor;
   private readonly pivotComputationTasks = new Map<
     PivotTableId,
@@ -912,6 +914,8 @@ export class SpreadsheetEngine {
     this.hasConfiguredDecimalSeparator = options.decimalSeparator !== undefined;
     this.hasConfiguredThousandsSeparator = options.thousandsSeparator !== undefined;
     this.hasConfiguredCurrencySymbol = options.currencySymbol !== undefined;
+    this.defaultGridRows = normalizeGridDimension(options.rows, DEFAULT_ROWS);
+    this.defaultGridCols = normalizeGridDimension(options.cols, DEFAULT_COLS);
     const initial = this.initState();
     const rows = normalizeGridDimension(
       initial.config?.rows ?? options.rows,
@@ -923,6 +927,16 @@ export class SpreadsheetEngine {
     );
     this.state = {
       ...initial,
+      sheets: Object.fromEntries(
+        Object.entries(initial.sheets).map(([sheetId, sheet]) => [
+          sheetId,
+          {
+            ...sheet,
+            gridRows: normalizeGridDimension(sheet.gridRows, rows),
+            gridCols: normalizeGridDimension(sheet.gridCols, cols),
+          },
+        ]),
+      ),
       config: { rows, cols },
     };
     this.pivotOrchestrator = new PivotTableOrchestrator({
@@ -1125,9 +1139,63 @@ export class SpreadsheetEngine {
     }
 
     this.updateDocument((document) => {
+      for (const sheet of Object.values(document.sheets)) {
+        sheet.gridRows = Math.max(
+          normalizeGridDimension(sheet.gridRows, document.config.rows),
+          nextRows,
+        );
+        sheet.gridCols = Math.max(
+          normalizeGridDimension(sheet.gridCols, document.config.cols),
+          nextCols,
+        );
+      }
       document.config = {
         rows: Math.max(document.config.rows, nextRows),
         cols: Math.max(document.config.cols, nextCols),
+      };
+    }, { recalc: false, reapplyFilters: false });
+
+    return true;
+  }
+
+  /**
+   * Returns the visible grid dimensions for one worksheet.
+   */
+  getSheetGridSize(sheetId: string): { rows: number; cols: number } {
+    const sheet = this.state.sheets[sheetId];
+    return {
+      rows: normalizeGridDimension(sheet?.gridRows, this.state.config.rows),
+      cols: normalizeGridDimension(sheet?.gridCols, this.state.config.cols),
+    };
+  }
+
+  /**
+   * Expands one worksheet while keeping other worksheet ranges unchanged.
+   */
+  ensureSheetGridSize(sheetId: string, rows: number, cols: number): boolean {
+    const sheet = this.state.sheets[sheetId];
+    if (!sheet) return false;
+
+    const current = this.getSheetGridSize(sheetId);
+    const nextRows = normalizeGridDimension(rows, current.rows);
+    const nextCols = normalizeGridDimension(cols, current.cols);
+    if (nextRows <= current.rows && nextCols <= current.cols) return false;
+
+    this.updateDocument((document) => {
+      const previousRows = document.config.rows;
+      const previousCols = document.config.cols;
+      for (const candidate of Object.values(document.sheets)) {
+        candidate.gridRows = normalizeGridDimension(candidate.gridRows, previousRows);
+        candidate.gridCols = normalizeGridDimension(candidate.gridCols, previousCols);
+      }
+
+      const target = document.sheets[sheetId];
+      if (!target) return;
+      target.gridRows = Math.max(target.gridRows ?? previousRows, nextRows);
+      target.gridCols = Math.max(target.gridCols ?? previousCols, nextCols);
+      document.config = {
+        rows: Math.max(previousRows, target.gridRows),
+        cols: Math.max(previousCols, target.gridCols),
       };
     }, { recalc: false, reapplyFilters: false });
 
@@ -7772,6 +7840,8 @@ export class SpreadsheetEngine {
     return {
       id,
       name,
+      gridRows: this.defaultGridRows,
+      gridCols: this.defaultGridCols,
       cells: {},
       borderEdges: {},
       merges: {},

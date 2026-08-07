@@ -1579,6 +1579,29 @@ describe("SpreadsheetEngine workbook package", () => {
     expect(engine.getState().config).toEqual({ rows: 25, cols: 12 });
   });
 
+  it("expands one worksheet grid without changing sibling worksheet ranges", () => {
+    const engine = createWorkbook();
+    const targetSheetId = firstSheetId(engine);
+    const siblingSheetId = engine.addSheet();
+
+    expect(engine.getSheetGridSize(targetSheetId)).toEqual({ rows: 20, cols: 10 });
+    expect(engine.getSheetGridSize(siblingSheetId)).toEqual({ rows: 20, cols: 10 });
+
+    expect(engine.ensureSheetGridSize(targetSheetId, 200, 15)).toBe(true);
+    expect(engine.getState().config).toEqual({ rows: 200, cols: 15 });
+    expect(engine.getSheetGridSize(targetSheetId)).toEqual({ rows: 200, cols: 15 });
+    expect(engine.getSheetGridSize(siblingSheetId)).toEqual({ rows: 20, cols: 10 });
+
+    const restored = new SpreadsheetEngine({
+      persistence: {
+        load: () => engine.createPersistedState(),
+        save: () => undefined,
+      },
+    });
+    expect(restored.getSheetGridSize(targetSheetId)).toEqual({ rows: 200, cols: 15 });
+    expect(restored.getSheetGridSize(siblingSheetId)).toEqual({ rows: 20, cols: 10 });
+  });
+
   it("persists and snapshots freeze panes on worksheets", () => {
     const harness = createPersistedWorkbookHarness();
     const engine = createWorkbook({ persistence: harness.persistence });

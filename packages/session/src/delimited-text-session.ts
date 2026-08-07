@@ -85,11 +85,10 @@ export class DelimitedTextSessionFacet implements SpreadsheetDelimitedTextSessio
       (max, row) => Math.max(max, row.length),
       0,
     );
-    this.context.engine.ensureGridSize(requiredRows, requiredCols);
-
-    const { rows: maxRows, cols: maxCols } = this.context.engine.getState().config;
     const sheetName = this.resolveUniqueSheetName(options.sheetName);
     const sheetId = this.context.engine.addSheet();
+    this.context.engine.ensureSheetGridSize(sheetId, requiredRows, requiredCols);
+    const { rows: maxRows, cols: maxCols } = this.context.engine.getSheetGridSize(sheetId);
     const sheet = this.context.engine.getSheet(sheetId);
     if (sheet && sheet.name !== sheetName) {
       this.context.engine.renameSheet(sheetId, sheetName);
