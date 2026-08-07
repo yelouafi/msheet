@@ -204,11 +204,12 @@ export function createCanvasCellSourceProvider<
     reader.getCellReadModel(row, col, { context });
 
   return {
-    createSource: (model, rect) =>
-      createCanvasCellModelSource({
+    createSource: (model, rect) => {
+      const displayText = resolveDisplayText(model);
+      return createCanvasCellModelSource({
         bounds: model.bounds,
         cell: model.cell,
-        displayText: resolveDisplayText(model),
+        displayText,
         isActive: model.isActive,
         isEditing: model.isEditing,
         isSelected: model.isSelected,
@@ -217,14 +218,17 @@ export function createCanvasCellSourceProvider<
         rect,
         scale,
         textAlign: resolveTextAlign(model),
-        textClipRect: resolveTextClipRect({
-          context,
-          model,
-          rect,
-          resolveCellReadModel,
-        }),
+        textClipRect: displayText === ""
+          ? { left: rect.left, width: rect.width }
+          : resolveTextClipRect({
+            context,
+            model,
+            rect,
+            resolveCellReadModel,
+          }),
         textColorOverride: resolveTextColorOverride(model),
-      }),
+      });
+    },
     getReadModels: (bounds) => reader.getCellReadModels(bounds, { context }),
   };
 }

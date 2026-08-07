@@ -45,6 +45,7 @@ export function useGridRuntime(runtimeId: number) {
         getGlobalEventTarget,
         getPixelRatio: getCanvasPixelRatio,
         getViewportFallbackSize,
+        scheduleInteractionRefresh: scheduleAnimationFrame,
         scheduleScrollbarOverlayHide: scheduleGridRuntimeTimeout,
         scheduleRepaint: scheduleCanvasRepaint,
         shouldHandleRootInteractionEvent,
@@ -249,6 +250,24 @@ function scheduleCanvasRepaint(callback: () => void): () => void {
 
   return () => {
     cancelled = true;
+  };
+}
+
+function scheduleAnimationFrame(callback: () => void): () => void {
+  if (typeof globalThis.requestAnimationFrame !== "function") {
+    return scheduleCanvasRepaint(callback);
+  }
+
+  let cancelled = false;
+  const frameId = globalThis.requestAnimationFrame(() => {
+    if (!cancelled) {
+      callback();
+    }
+  });
+
+  return () => {
+    cancelled = true;
+    globalThis.cancelAnimationFrame?.(frameId);
   };
 }
 

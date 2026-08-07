@@ -599,6 +599,7 @@ export interface GridRuntimeOptions {
   getPixelRatio?: GridViewportCanvasPixelRatioProvider;
   getResizeMeasurementHost?: GridRuntimeResizeMeasurementHostProvider;
   getViewportFallbackSize?: GridRuntimeViewportFallbackSizeProvider;
+  scheduleInteractionRefresh?: GridRuntimeRepaintScheduler;
   scheduleScrollbarOverlayHide?: GridRuntimeTimeoutScheduler;
   scheduleRepaint?: GridRuntimeRepaintScheduler;
   scrollbarOverlayVisibleMs?: number;
@@ -840,6 +841,7 @@ export function createGridRuntime<
   getPixelRatio,
   getResizeMeasurementHost,
   getViewportFallbackSize: getViewportFallbackSizeOption,
+  scheduleInteractionRefresh,
   scheduleScrollbarOverlayHide,
   scheduleRepaint,
   scrollbarOverlayVisibleMs = DEFAULT_SCROLLBAR_OVERLAY_VISIBLE_MS,
@@ -907,6 +909,8 @@ export function createGridRuntime<
     null;
   let runtimeSessionInvalidationSource: GridRendererInvalidationSource | null = null;
   let detachRuntimeSessionInvalidation: (() => void) | null = null;
+  let cancelScheduledRuntimeSessionRefresh: GridRuntimeRepaintCancel | null = null;
+  let deferRuntimeSessionRefreshToInteractionFrame = false;
   let runtimeSheetOverlayModel: GridRuntimeSheetOverlayModel | null = null;
   let runtimeGridSize: GridRuntimeGridSize = {
     cols: 0,
@@ -1795,8 +1799,17 @@ export function createGridRuntime<
         if (!input) return;
 
         closeContextMenu();
-        if (rendererInteraction?.handleGridKey(input)) {
-          preventRuntimeEventDefault(event);
+        deferRuntimeSessionRefreshToInteractionFrame =
+          input.key === "ArrowDown"
+          || input.key === "ArrowLeft"
+          || input.key === "ArrowRight"
+          || input.key === "ArrowUp";
+        try {
+          if (rendererInteraction?.handleGridKey(input)) {
+            preventRuntimeEventDefault(event);
+          }
+        } finally {
+          deferRuntimeSessionRefreshToInteractionFrame = false;
         }
       },
       onPaste: (event) => {
@@ -2182,6 +2195,13 @@ export function createGridRuntime<
           zoom: input.zoom,
         });
         runtimeSessionLayoutCache = layoutResult.cache;
+        const syncedActiveCellBeforeModel = Boolean(
+          rendererModel
+          && rendererModel.frameModel.layout === layoutResult.layout
+          && syncRuntimeSessionActiveCellIntoView({
+            notifyViewportChange: false,
+          }),
+        );
         const createNextModel = () =>
           createGridRendererRuntimeModel<
             CanvasCellSourceReadModel,
@@ -2213,9 +2233,12 @@ export function createGridRuntime<
         rendererModel = nextModel;
         syncRuntimeSheetOverlayModel();
         syncRuntimeSessionHostState();
-        if (syncRuntimeSessionActiveCellIntoView({
-          notifyViewportChange: false,
-        })) {
+        if (
+          !syncedActiveCellBeforeModel
+          && syncRuntimeSessionActiveCellIntoView({
+            notifyViewportChange: false,
+          })
+        ) {
           nextModel = createNextModel();
           rendererModel = nextModel;
           syncRuntimeSheetOverlayModel();
@@ -2328,14 +2351,35 @@ export function createGridRuntime<
     runtimeSessionInvalidationSource = source;
     detachRuntimeSessionInvalidation =
       source?.subscribeRendererInvalidation(
-        refreshRuntimeRendererModelFromSession,
+        requestRuntimeRendererModelRefreshFromSession,
       ) ?? null;
   }
 
   function detachRuntimeSessionInvalidationSubscription(): void {
+    cancelScheduledRuntimeSessionRefresh?.();
+    cancelScheduledRuntimeSessionRefresh = null;
     detachRuntimeSessionInvalidation?.();
     detachRuntimeSessionInvalidation = null;
     runtimeSessionInvalidationSource = null;
+  }
+
+  function requestRuntimeRendererModelRefreshFromSession(): void {
+    if (status === "disposed") return;
+    if (
+      !deferRuntimeSessionRefreshToInteractionFrame
+      || !scheduleInteractionRefresh
+    ) {
+      cancelScheduledRuntimeSessionRefresh?.();
+      cancelScheduledRuntimeSessionRefresh = null;
+      refreshRuntimeRendererModelFromSession();
+      return;
+    }
+    if (cancelScheduledRuntimeSessionRefresh) return;
+
+    cancelScheduledRuntimeSessionRefresh = scheduleInteractionRefresh(() => {
+      cancelScheduledRuntimeSessionRefresh = null;
+      refreshRuntimeRendererModelFromSession();
+    });
   }
 
   function refreshRuntimeRendererModelFromSession(): void {

@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { SpreadsheetTable } from "@msheet/core/types";
 import type { CanvasCellModelSource } from "../sheet-canvas-cell-model";
 import {
@@ -6,6 +6,8 @@ import {
   buildCanvasCellModelsForWindow,
   createCanvasCellModel,
   createCanvasCellModelSource,
+  createCanvasCellSourceProvider,
+  type CanvasCellSourceReadModel,
 } from "../sheet-canvas-cell-model";
 import {
   TABLE_BANDED_ROW_FILL,
@@ -228,6 +230,43 @@ describe("sheet canvas cell model", () => {
       wrapStyle: "wrap",
     });
     expect(createCanvasCellModel(source)).toMatchObject({ indentLevel: 2 });
+  });
+
+  it("skips overflow neighbor reads when a cell has no display text", () => {
+    const model: CanvasCellSourceReadModel = {
+      bounds: baseSource.bounds,
+      cell: undefined,
+      isActive: false,
+      isEditing: false,
+      isSelected: false,
+    };
+    const resolveTextClipRect = vi.fn(() => ({
+      left: -100,
+      width: 300,
+    }));
+    const provider = createCanvasCellSourceProvider({
+      layout: {
+        columnBoundaries: [0, 100],
+        height: 24,
+        rowBoundaries: [0, 24],
+        width: 100,
+      },
+      reader: {
+        createReadContext: () => null,
+        getCellReadModel: () => model,
+        getCellReadModels: () => [model],
+      },
+      resolveDisplayText: () => "",
+      resolveTextAlign: () => "left",
+      resolveTextClipRect,
+      resolveTextColorOverride: () => null,
+    });
+
+    expect(provider.createSource(model, baseSource.rect)?.textClipRect).toEqual({
+      left: baseSource.rect.left,
+      width: baseSource.rect.width,
+    });
+    expect(resolveTextClipRect).not.toHaveBeenCalled();
   });
 
   it("scales canvas cell typography without changing cell formatting", () => {

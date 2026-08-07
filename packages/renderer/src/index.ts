@@ -112,6 +112,7 @@ export interface GridRuntimeOptions {
   getGlobalEventTarget?: GridRuntimeGlobalEventTargetProvider;
   getPixelRatio?: () => number;
   getViewportFallbackSize?: () => GridRuntimeViewportSizeSnapshot;
+  scheduleInteractionRefresh?: GridRuntimeRepaintScheduler;
   scheduleScrollbarOverlayHide?: GridRuntimeTimeoutScheduler;
   scheduleRepaint?: GridRuntimeRepaintScheduler;
   scrollbarOverlayVisibleMs?: number;

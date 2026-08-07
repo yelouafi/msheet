@@ -343,6 +343,105 @@ describe("grid runtime", () => {
     unsubscribe();
   });
 
+  it("coalesces arrow-key session refreshes to the interaction frame", () => {
+    const scheduledRefreshes = new Set<() => void>();
+    const runtime = createGridRuntime<
+      TestRootElement,
+      TestCanvasSurface,
+      { kind: "overlay" },
+      TestPointerEvent,
+      TestMouseEvent,
+      TestWindowPointerEvent,
+      TestRootMouseEvent,
+      TestWindowMouseEvent,
+      TestKeyboardEvent,
+      TestClipboardEvent
+    >({
+      getViewportFallbackSize: () => ({
+        height: 160,
+        width: 260,
+      }),
+      scheduleInteractionRefresh: (callback) => {
+        scheduledRefreshes.add(callback);
+        return () => {
+          scheduledRefreshes.delete(callback);
+        };
+      },
+    });
+    const sheets = {
+      "sheet-1": createTestSheet("sheet-1", "Sheet1"),
+    };
+    const invalidationRef: { current: (() => void) | null } = {
+      current: null,
+    };
+    const invalidation: GridRendererInvalidationSource = {
+      subscribeRendererInvalidation: (listener) => {
+        invalidationRef.current = listener;
+        return () => {
+          invalidationRef.current = null;
+        };
+      },
+    };
+    let handledKeyCount = 0;
+    const interaction = createTestRendererInteraction({
+      handleGridKey: () => {
+        handledKeyCount += 1;
+        sheets["sheet-1"] = {
+          ...sheets["sheet-1"],
+          columnWidths: { 0: 100 + handledKeyCount * 10 },
+        };
+        invalidationRef.current?.();
+        return true;
+      },
+    });
+    const rootElement = createTestRootElement({
+      height: 160,
+      width: 260,
+    });
+
+    runtime.mount({
+      canvasElement: createTestCanvasSurface(),
+      rootElement,
+    });
+    bindTestRendererSession(runtime, createTestRendererSession({ sheets }), {
+      interaction,
+      invalidation,
+    });
+    const initialModel = runtime.updateSessionFrame({
+      paintCacheKey: "font-v1",
+    });
+
+    rootElement.dispatch("keydown", {
+      key: "ArrowDown",
+      kind: "keyboard",
+    } satisfies TestKeyboardEvent);
+    rootElement.dispatch("keydown", {
+      key: "ArrowDown",
+      kind: "keyboard",
+    } satisfies TestKeyboardEvent);
+
+    expect(scheduledRefreshes.size).toBe(1);
+    expect(runtime.getRendererModel()).toBe(initialModel);
+
+    const [scheduledRefresh] = scheduledRefreshes;
+    scheduledRefreshes.clear();
+    scheduledRefresh?.();
+
+    expect(runtime.getRendererModel()).not.toBe(initialModel);
+    expect(runtime.getRendererModel()?.frameModel.layout.width).toBe(420);
+    expect(scheduledRefreshes.size).toBe(0);
+
+    const beforeNonArrowRefresh = runtime.getRendererModel();
+    rootElement.dispatch("keydown", {
+      key: "b",
+      kind: "keyboard",
+    } satisfies TestKeyboardEvent);
+
+    expect(runtime.getRendererModel()).not.toBe(beforeNonArrowRefresh);
+    expect(runtime.getRendererModel()?.frameModel.layout.width).toBe(430);
+    expect(scheduledRefreshes.size).toBe(0);
+  });
+
   it("detaches old session invalidation when rebinding or disposing", () => {
     const runtime = createGridRuntime<
       TestRootElement,

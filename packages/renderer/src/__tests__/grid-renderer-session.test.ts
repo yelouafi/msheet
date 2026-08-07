@@ -212,6 +212,38 @@ describe("grid renderer session", () => {
     expect(createGridRendererRenderKeyFromSession(session)).toBe(cells.renderKey);
   });
 
+  it("reuses cell read models within one renderer frame", () => {
+    const session = createSession();
+    const getCellReadModel = session.grid.getCellReadModel.bind(session.grid);
+    const getCellReadModels = session.grid.getCellReadModels.bind(session.grid);
+    let cellReadCount = 0;
+    let batchReadCount = 0;
+    session.grid.getCellReadModel = (row, col, options) => {
+      cellReadCount += 1;
+      return getCellReadModel(row, col, options);
+    };
+    session.grid.getCellReadModels = (bounds, options) => {
+      batchReadCount += 1;
+      return getCellReadModels(bounds, options);
+    };
+    const cells = createGridRendererCellsSourceFromSession(session);
+    const context = cells.reader.createReadContext();
+    const bounds = {
+      topLeft: { row: 0, col: 0 },
+      bottomRight: { row: 1, col: 1 },
+    };
+
+    const first = cells.reader.getCellReadModels(bounds, { context });
+    const cellReadsAfterBatch = cellReadCount;
+    const second = cells.reader.getCellReadModels(bounds, { context });
+    const cachedCell = cells.reader.getCellReadModel(0, 0, { context });
+
+    expect(second).toBe(first);
+    expect(cachedCell).toBe(first[0]);
+    expect(batchReadCount).toBe(1);
+    expect(cellReadCount).toBe(cellReadsAfterBatch);
+  });
+
   it("derives clipboard and formula-reference highlights from session data", () => {
     const activeReferenceHighlights = [createReferenceHighlight("B2")];
     const clipboard = {

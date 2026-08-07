@@ -560,13 +560,16 @@ export function createGridRendererInputFromSession<
   TSort,
   TFilterMenu
 > {
+  const cellsSource = createGridRendererCellsSourceFromSession(session);
+  const cellReadContext = cellsSource.reader.createReadContext();
+
   return createGridRendererInput({
     ...input,
     borderOverlayKeys: createGridRendererBorderOverlayKeysFromSession(session),
     cells: {
       cellSource: createGridRendererCellSource(
         input.layout,
-        createGridRendererCellsSourceFromSession(session),
+        cellsSource,
         input.zoom,
       ),
     },
@@ -579,7 +582,14 @@ export function createGridRendererInputFromSession<
       TFilterTarget,
       TSort,
       TFilterMenu
-    >(session, input.gridWindow, input.layout),
+    >(
+      session,
+      input.gridWindow,
+      input.layout,
+      (bounds) => cellsSource.reader.getCellReadModels(bounds, {
+        context: cellReadContext,
+      }),
+    ),
     tables: createGridRendererTablesFromSession(session),
   });
 }
@@ -590,13 +600,41 @@ export function createGridRendererCellsSourceFromSession<
 >(
   session: GridRendererSessionWithCells<TReadModel, TReadContext>,
 ): GridRendererSessionCellsSource<TReadModel, TReadContext> {
+  const context = session.grid.createCellReadContext();
+  const readModelsByBounds = new Map<string, readonly TReadModel[]>();
+  const readModelsByCell = new Map<string, TReadModel>();
+
   return {
     reader: {
-      createReadContext: () => session.grid.createCellReadContext(),
-      getCellReadModel: (row, col, options) =>
-        session.grid.getCellReadModel(row, col, options),
-      getCellReadModels: (bounds, options) =>
-        session.grid.getCellReadModels(bounds, options),
+      createReadContext: () => context,
+      getCellReadModel: (row, col, options) => {
+        const key = `${row}:${col}`;
+        const cached = readModelsByCell.get(key);
+        if (cached) return cached;
+        const model = session.grid.getCellReadModel(row, col, options);
+        readModelsByCell.set(key, model);
+        return model;
+      },
+      getCellReadModels: (bounds, options) => {
+        const key = [
+          bounds.topLeft.row,
+          bounds.topLeft.col,
+          bounds.bottomRight.row,
+          bounds.bottomRight.col,
+        ].join(":");
+        const cached = readModelsByBounds.get(key);
+        if (cached) return cached;
+
+        const models = session.grid.getCellReadModels(bounds, options);
+        readModelsByBounds.set(key, models);
+        for (const model of models) {
+          readModelsByCell.set(
+            `${model.bounds.topLeft.row}:${model.bounds.topLeft.col}`,
+            model,
+          );
+        }
+        return models;
+      },
     },
     resolveCellDisplay: session.grid.createCellDisplayResolver(),
     resolveCellTextAlign: (cell) => session.grid.getCellDisplayTextAlign(cell),
@@ -700,6 +738,9 @@ export function createGridRendererSheetOverlaysFromSession<
     TFilterMenu
   >["gridWindow"],
   layout?: GridLayoutMetrics,
+  readCellModels?: (
+    bounds: RectBounds,
+  ) => readonly CanvasCellSourceReadModel[],
 ): GridRendererInputSheetOverlays<TFilterTarget, TSort, TFilterMenu> {
   const { renderTransaction, visibleWindow } = gridWindow;
   const activeFilterHeaderMenuSource = session.filters.getActiveHeaderMenuSource();
@@ -710,7 +751,12 @@ export function createGridRendererSheetOverlaysFromSession<
     visibleWindow.colEnd,
   );
 
-  const checkboxes = createGridRendererCheckboxesFromSession(session, gridWindow, layout);
+  const checkboxes = createGridRendererCheckboxesFromSession(
+    session,
+    gridWindow,
+    layout,
+    readCellModels,
+  );
   return {
     cellEditor: createGridRendererCellEditorOverlayFromSession(session),
     ...(checkboxes.length > 0 ? { checkboxes } : {}),
@@ -767,12 +813,16 @@ function createGridRendererCheckboxesFromSession(
     unknown
   >["gridWindow"],
   layout?: GridLayoutMetrics,
+  readCellModels: (
+    bounds: RectBounds,
+  ) => readonly CanvasCellSourceReadModel[] = (bounds) =>
+    session.grid.getCellReadModels(bounds),
 ): GridCheckboxOverlaySource[] {
   if (!layout) return [];
   const sources: GridCheckboxOverlaySource[] = [];
   const seen = new Set<string>();
   for (const pane of gridWindow.renderTransaction.cellPanes) {
-    const models = session.grid.getCellReadModels({
+    const models = readCellModels({
       topLeft: { row: pane.window.rowStart, col: pane.window.colStart },
       bottomRight: { row: pane.window.rowEnd, col: pane.window.colEnd },
     });
