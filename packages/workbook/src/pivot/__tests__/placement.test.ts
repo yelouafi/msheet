@@ -113,6 +113,47 @@ function createResultState(
 }
 
 describe("PivotTable placement preflight", () => {
+  it("allows results to grow beyond the grid when their anchor is inside it", () => {
+    const document = createDocument();
+    document.sheets[sheetId]!.cells = {};
+    document.sheets[sheetId]!.merges = {};
+    document.tables = {};
+    const source = document.pivotSources[sourceId]!;
+    if (source.kind !== "range") throw new Error("Expected a range source");
+    source.range = {
+      start: { row: 0, col: 0 },
+      end: { row: 1, col: 1 },
+    };
+    const region: PivotGeneratedRegion = {
+      sheetId,
+      anchor: { row: 99, col: 19 },
+      range: {
+        start: { row: 99, col: 19 },
+        end: { row: 102, col: 21 },
+      },
+      width: 3,
+      height: 4,
+    };
+
+    expect(preflightPivotPlacement({
+      document,
+      resultStates: new Map(),
+      pivotTableId: undefined,
+      sourceId,
+      region,
+    })).toBeNull();
+
+    region.anchor = { row: 100, col: 19 };
+    region.range.start = { ...region.anchor };
+    expect(preflightPivotPlacement({
+      document,
+      resultStates: new Map(),
+      pivotTableId: undefined,
+      sourceId,
+      region,
+    })).toMatchObject({ code: "destinationOutOfBounds" });
+  });
+
   it("reports overlapping blockers in deterministic precedence order", () => {
     const region = targetRegion();
     const document = createDocument();

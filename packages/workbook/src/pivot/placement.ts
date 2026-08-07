@@ -77,13 +77,15 @@ export function preflightPivotPlacement(
   }
 
   const bounds = normalizeBounds(region.range);
+  const sheetRows = sheet.gridRows ?? document.config.rows;
+  const sheetCols = sheet.gridCols ?? document.config.cols;
   if (
-    bounds.bottomRight.row >= document.config.rows
-    || bounds.bottomRight.col >= document.config.cols
+    region.anchor.row >= sheetRows
+    || region.anchor.col >= sheetCols
   ) {
     return {
       code: "destinationOutOfBounds",
-      message: "The PivotTable result does not fit within the workbook grid.",
+      message: "The PivotTable anchor is outside the destination sheet grid.",
       ...context,
       blockingRegion: createPivotBlockingRegion(
         "cell",

@@ -4260,6 +4260,103 @@ test("creates a PivotTable with every field area empty", async () => {
   }
 }, 35_000);
 
+test("expands the destination worksheet when a PivotTable grows past its edge", async () => {
+  await ensureWebviewTmpDir();
+
+  await using view = new Bun.WebView({
+    width: 1440,
+    height: 700,
+    dataStore: "ephemeral",
+  });
+
+  try {
+    await navigateEnglishSpreadsheet(view);
+    await waitForGridLayoutReady(view);
+
+    const rows = [
+      ["Region", "Units", "Sales"],
+      ["East", "2", "20"],
+      ["West", "3", "30"],
+    ];
+    for (let row = 0; row < rows.length; row += 1) {
+      for (let col = 0; col < rows[row]!.length; col += 1) {
+        await setCellInputFromStore(view, row, col, rows[row]![col]!);
+      }
+    }
+    await setSelection(view, 0, 0, 2, 2);
+    await view.evaluate(`(async () => {
+      const runtime = await import('/src/store/spreadsheet-runtime.ts');
+      runtime.getSpreadsheetRuntime().engine.addSheet('Sibling');
+    })()`);
+
+    await clickButtonByLabel(view, "Insert PivotTable");
+    await waitForExpression(
+      view,
+      `String(!!document.querySelector('[role="dialog"][aria-label="Create PivotTable"]'))`,
+      "true",
+    );
+    await view.evaluate(`(() => {
+      const options = document.querySelectorAll('input[name="pivot-destination"]');
+      const existingSheet = options[1];
+      if (!(existingSheet instanceof HTMLInputElement)) {
+        throw new Error('Missing existing-worksheet destination option');
+      }
+      existingSheet.click();
+    })()`);
+    await setTextInputByTestId(view, "pivot-table-destination-anchor", "Z100");
+    await view.click('[data-testid="create-pivot-table-submit"]');
+    await populateActivePivotWithAutomaticFields(view);
+
+    await waitForExpression(
+      view,
+      `(async () => {
+        const runtime = await import('/src/store/spreadsheet-runtime.ts');
+        const { engine, session } = runtime.getSpreadsheetRuntime();
+        const [targetSheetId, siblingSheetId] = engine.getState().sheetOrder;
+        const pivotTable = Object.values(engine.getPivotTables())[0];
+        const region = pivotTable
+          ? engine.getPivotTableResultState(pivotTable.id)?.region
+          : null;
+        const targetSize = targetSheetId
+          ? engine.getSheetGridSize(targetSheetId)
+          : null;
+        const siblingSize = siblingSheetId
+          ? engine.getSheetGridSize(siblingSheetId)
+          : null;
+        const rendererSize = session.grid.getGridSize();
+        return JSON.stringify({
+          grewRows: !!region && !!targetSize
+            && targetSize.rows === region.range.end.row + 1
+            && targetSize.rows > 100,
+          grewCols: !!region && !!targetSize
+            && targetSize.cols === region.range.end.col + 1
+            && targetSize.cols > 26,
+          rendererMatches: !!targetSize
+            && rendererSize.rows === targetSize.rows
+            && rendererSize.cols === targetSize.cols,
+          siblingSize,
+        });
+      })()`,
+      JSON.stringify({
+        grewRows: true,
+        grewCols: true,
+        rendererMatches: true,
+        siblingSize: { rows: 100, cols: 26 },
+      }),
+    );
+  } catch (error) {
+    const screenshotPath = await captureFailure(
+      view,
+      "webview-pivot-sheet-expansion-failure",
+    );
+    throw new Error(
+      `PivotTable sheet expansion WebView test failed. Screenshot: ${screenshotPath}\n${
+        error instanceof Error ? error.message : String(error)
+      }`,
+    );
+  }
+}, 20_000);
+
 test("expands and collapses PivotTable row members in a real browser", async () => {
   await ensureWebviewTmpDir();
 

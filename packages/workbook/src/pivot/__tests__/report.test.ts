@@ -226,6 +226,50 @@ describe("durable PivotTable lifecycle", () => {
     expect(grandTotal(refreshed.resultState)).toBe(35);
   });
 
+  it("expands only the destination sheet to fit published PivotTable results", () => {
+    const engine = createWorkbook();
+    const sheetId = firstSheetId(engine);
+    const siblingSheetId = engine.addSheet();
+    setSalesSource(engine, sheetId);
+    addSalesSource(engine, sheetId);
+
+    const created = engine.createPivotTable({
+      sourceId,
+      sheetId,
+      anchor: { row: 29, col: 9 },
+      definition: salesDefinition(),
+    });
+    if (!created.ok) throw new Error("Expected PivotTable creation to succeed");
+
+    expect(created.resultState.region?.range.end).toEqual({ row: 32, col: 10 });
+    expect(engine.getState().config).toEqual({ rows: 33, cols: 11 });
+    expect(engine.getSheetGridSize(sheetId)).toEqual({ rows: 33, cols: 11 });
+    expect(engine.getSheetGridSize(siblingSheetId)).toEqual({ rows: 30, cols: 10 });
+
+    const expandedDefinition: PivotDefinition = {
+      ...salesDefinition(),
+      measures: [
+        ...salesDefinition().measures,
+        {
+          id: "sales-count",
+          sourceFieldId: salesFieldId,
+          caption: "Count of Sales",
+          summarizeBy: "count",
+        },
+      ],
+    };
+    const expanded = engine.updatePivotTableDefinition(
+      created.pivotTable.id,
+      expandedDefinition,
+    );
+    if (!expanded.ok) throw new Error("Expected PivotTable resize to succeed");
+
+    expect(expanded.resultState.region?.range.end).toEqual({ row: 32, col: 11 });
+    expect(engine.getState().config).toEqual({ rows: 33, cols: 12 });
+    expect(engine.getSheetGridSize(sheetId)).toEqual({ rows: 33, cols: 12 });
+    expect(engine.getSheetGridSize(siblingSheetId)).toEqual({ rows: 30, cols: 10 });
+  });
+
   it("duplicates a retained report with a shared source and independent report identity", () => {
     const engine = createWorkbook();
     const sheetId = firstSheetId(engine);
@@ -1104,7 +1148,7 @@ describe("durable PivotTable lifecycle", () => {
     }
     {
       const { engine, sheetId } = setup();
-      expect(createAt(engine, sheetId, 29, 9)).toMatchObject({
+      expect(createAt(engine, sheetId, 30, 9)).toMatchObject({
         ok: false,
         error: { code: "destinationOutOfBounds" },
       });

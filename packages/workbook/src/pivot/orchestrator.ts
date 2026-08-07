@@ -2426,12 +2426,42 @@ export class PivotTableOrchestrator {
     pivotTableId: PivotTableId,
     resultState?: PivotTableResultState,
   ): void {
+    this.ensurePivotTableResultFitsSheet(document, resultState?.region);
     synchronizePivotTableResultConsumers(
       document,
       pivotTableId,
       resultState,
       (nextDocument) => this.host.rebuildFormulaPlan(nextDocument),
     );
+  }
+
+  private ensurePivotTableResultFitsSheet(
+    document: SpreadsheetDocumentState,
+    region: PivotGeneratedRegion | null | undefined,
+  ): void {
+    if (!region) return;
+
+    const targetSheet = document.sheets[region.sheetId];
+    if (!targetSheet) return;
+
+    const previousRows = document.config.rows;
+    const previousCols = document.config.cols;
+    const currentRows = targetSheet.gridRows ?? previousRows;
+    const currentCols = targetSheet.gridCols ?? previousCols;
+    const requiredRows = region.range.end.row + 1;
+    const requiredCols = region.range.end.col + 1;
+    if (requiredRows <= currentRows && requiredCols <= currentCols) return;
+
+    for (const sheet of Object.values(document.sheets)) {
+      sheet.gridRows ??= previousRows;
+      sheet.gridCols ??= previousCols;
+    }
+    targetSheet.gridRows = Math.max(currentRows, requiredRows);
+    targetSheet.gridCols = Math.max(currentCols, requiredCols);
+    document.config = {
+      rows: Math.max(previousRows, targetSheet.gridRows),
+      cols: Math.max(previousCols, targetSheet.gridCols),
+    };
   }
 
   private get drillThroughContext() {

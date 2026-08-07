@@ -5592,7 +5592,7 @@ describe("PivotTableSessionFacet", () => {
     ).toEqual({ ok: false, code: "missingItem" });
   });
 
-  it("cleans up the source and destination sheet when placement fails", () => {
+  it("expands a small destination sheet to fit an automatic PivotTable", () => {
     ({ engine, session } = createHarness(3, 3));
     sourceSheetId = session.getState().activeSheetId;
     setSalesSource(engine, sourceSheetId);
@@ -5600,15 +5600,16 @@ describe("PivotTableSessionFacet", () => {
 
     const result = createAutomaticPivot(session);
 
-    expect(result).toMatchObject({
-      ok: false,
-      code: "creationFailed",
-      error: { code: "destinationOutOfBounds" },
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    const destinationSheetId = result.pivotTable.sheetId;
+    expect(engine.getPivotTableResultState(result.pivotTable.id)?.region?.range).toEqual({
+      start: { row: 0, col: 0 },
+      end: { row: 3, col: 2 },
     });
-    expect(engine.getPivotSources()).toEqual({});
-    expect(engine.getPivotTables()).toEqual({});
-    expect(engine.getState().sheetOrder).toEqual([sourceSheetId]);
-    expect(session.getState().undoStack).toHaveLength(0);
+    expect(engine.getSheetGridSize(sourceSheetId)).toEqual({ rows: 3, cols: 3 });
+    expect(engine.getSheetGridSize(destinationSheetId)).toEqual({ rows: 4, cols: 3 });
+    expect(session.getState().undoStack).toHaveLength(1);
   });
 
   it("reports invalid and empty authoring selections without mutating the workbook", () => {
