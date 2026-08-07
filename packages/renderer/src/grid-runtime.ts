@@ -1262,35 +1262,42 @@ export function createGridRuntime<
       >({
         getActions: () => ({
           ...input,
-          beginPointerDrag: (coord, shift, additive) => {
-            const sessionState = rendererSession?.getState();
-            const shouldRestoreEditorFocus =
-              rendererSession?.editor.isFormulaMode() ?? false;
-            const editorSelectionRange =
-              shouldRestoreEditorFocus && sessionState
-                ? {
-                    end: sessionState.editorSelectionEnd,
-                    start: sessionState.editorSelectionStart,
-                  }
-                : null;
+          beginPointerDrag: (coord, shift, additive) =>
+            withRuntimeSessionRefreshDeferredToInteractionFrame(() => {
+              const sessionState = rendererSession?.getState();
+              const shouldRestoreEditorFocus =
+                rendererSession?.editor.isFormulaMode() ?? false;
+              const editorSelectionRange =
+                shouldRestoreEditorFocus && sessionState
+                  ? {
+                      end: sessionState.editorSelectionEnd,
+                      start: sessionState.editorSelectionStart,
+                    }
+                  : null;
 
-            const accepted = rendererInteraction?.pointerDownOnCell(coord, shift, additive) ?? false;
-            refreshRendererModel?.({ notifySheetOverlay: false });
+              const accepted = rendererInteraction?.pointerDownOnCell(
+                coord,
+                shift,
+                additive,
+              ) ?? false;
+              requestRuntimeRendererModelRefreshFromSession();
 
-            return {
-              editorSelectionRange,
-              shouldRestoreEditorFocus,
-              shouldFocusGrid: accepted,
-            };
-          },
-          pointerMoveToCell: (coord) => {
-            rendererInteraction?.pointerMoveToCell(coord);
-            refreshRendererModel?.({ notifySheetOverlay: false });
-          },
-          pointerUp: () => {
-            rendererInteraction?.pointerUp();
-            refreshRendererModel?.({ notifySheetOverlay: false });
-          },
+              return {
+                editorSelectionRange,
+                shouldRestoreEditorFocus,
+                shouldFocusGrid: accepted,
+              };
+            }),
+          pointerMoveToCell: (coord) =>
+            withRuntimeSessionRefreshDeferredToInteractionFrame(() => {
+              rendererInteraction?.pointerMoveToCell(coord);
+              requestRuntimeRendererModelRefreshFromSession();
+            }),
+          pointerUp: () =>
+            withRuntimeSessionRefreshDeferredToInteractionFrame(() => {
+              rendererInteraction?.pointerUp();
+              requestRuntimeRendererModelRefreshFromSession();
+            }),
         }),
         getCellFromPoint: () => getCellFromPoint,
       });
@@ -2376,10 +2383,27 @@ export function createGridRuntime<
     }
     if (cancelScheduledRuntimeSessionRefresh) return;
 
-    cancelScheduledRuntimeSessionRefresh = scheduleInteractionRefresh(() => {
+    let completedSynchronously = false;
+    const cancel = scheduleInteractionRefresh(() => {
+      completedSynchronously = true;
       cancelScheduledRuntimeSessionRefresh = null;
       refreshRuntimeRendererModelFromSession();
     });
+    cancelScheduledRuntimeSessionRefresh = completedSynchronously
+      ? null
+      : cancel;
+  }
+
+  function withRuntimeSessionRefreshDeferredToInteractionFrame<T>(
+    callback: () => T,
+  ): T {
+    const previous = deferRuntimeSessionRefreshToInteractionFrame;
+    deferRuntimeSessionRefreshToInteractionFrame = true;
+    try {
+      return callback();
+    } finally {
+      deferRuntimeSessionRefreshToInteractionFrame = previous;
+    }
   }
 
   function refreshRuntimeRendererModelFromSession(): void {

@@ -2104,6 +2104,91 @@ describe("grid runtime", () => {
     expect(captureTarget.releasePointerCapture).toHaveBeenCalledWith(9);
   });
 
+  it("coalesces cell pointer invalidations to the interaction frame", () => {
+    const scheduledRefreshes = new Set<() => void>();
+    const runtime = createGridRuntime<
+      TestRootElement,
+      TestCanvasSurface,
+      { kind: "overlay" },
+      ReturnType<typeof createTestCellPointerEvent>,
+      TestMouseEvent,
+      TestWindowPointerEvent
+    >({
+      getViewportFallbackSize: () => ({
+        height: 160,
+        width: 260,
+      }),
+      scheduleInteractionRefresh: (callback) => {
+        scheduledRefreshes.add(callback);
+        return () => {
+          scheduledRefreshes.delete(callback);
+        };
+      },
+    });
+    const invalidationRef: { current: (() => void) | null } = {
+      current: null,
+    };
+    const invalidation: GridRendererInvalidationSource = {
+      subscribeRendererInvalidation: (listener) => {
+        invalidationRef.current = listener;
+        return () => {
+          invalidationRef.current = null;
+        };
+      },
+    };
+    const pointerDownOnCell = vi.fn(() => {
+      invalidationRef.current?.();
+      invalidationRef.current?.();
+      return true;
+    });
+    const rootElement = createTestRootElement({
+      height: 160,
+      width: 260,
+    });
+
+    runtime.mount({
+      canvasElement: createTestCanvasSurface(),
+      rootElement,
+    });
+    bindTestRendererSession(runtime, createTestRendererSession(), {
+      interaction: createTestRendererInteraction({ pointerDownOnCell }),
+      invalidation,
+    });
+    const initialModel = runtime.updateSessionFrame({
+      chrome,
+      cols: 4,
+      layout: buildGridLayoutMetrics({
+        cols: 4,
+        defaultColumnWidth: 100,
+        defaultRowHeight: 24,
+        rows: 4,
+      }),
+      rows: 4,
+    });
+    const pointer = runtime.createCellPointerInteractionHandlers({
+      closeContextMenu: vi.fn(),
+      focusGrid: vi.fn(),
+      getEditorRestoreTarget: () => null,
+      restoreEditorFocus: vi.fn(),
+    });
+
+    expect(pointer.onPointerDown(createTestCellPointerEvent({
+      clientX: chrome.rowHeaderWidth + 1,
+      clientY: chrome.columnHeaderHeight + 1,
+    }))).toBe(true);
+
+    expect(pointerDownOnCell).toHaveBeenCalledTimes(1);
+    expect(scheduledRefreshes.size).toBe(1);
+    expect(runtime.getRendererModel()).toBe(initialModel);
+
+    const [scheduledRefresh] = scheduledRefreshes;
+    scheduledRefreshes.clear();
+    scheduledRefresh?.();
+
+    expect(runtime.getRendererModel()).not.toBe(initialModel);
+    expect(scheduledRefreshes.size).toBe(0);
+  });
+
   it("restores editor focus from renderer-owned formula reference drags", async () => {
     const editorTarget = {
       focus: vi.fn(),
