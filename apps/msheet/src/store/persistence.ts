@@ -203,19 +203,31 @@ export class PersistenceCoordinator {
       ),
     });
     if (job.revision !== this.revision) return false;
-    await this.backend.save(serialized);
-    if (
-      serialized.length <= LEGACY_RECOVERY_MAX_CHARACTERS
-      && this.legacyStorage?.setItem
-    ) {
-      try {
-        this.legacyStorage.setItem(STORAGE_KEY, serialized);
-      } catch {
-        // IndexedDB is authoritative. Failure to refresh the optional small
-        // localStorage recovery copy must not turn a durable save into an error.
-      }
+    try {
+      await this.backend.save(serialized);
+    } catch (error) {
+      if (!this.saveRecoveryCopy(serialized)) throw error;
+      return job.revision === this.revision;
     }
+    this.saveRecoveryCopy(serialized);
     return job.revision === this.revision;
+  }
+
+  private saveRecoveryCopy(serialized: string): boolean {
+    if (
+      serialized.length > LEGACY_RECOVERY_MAX_CHARACTERS
+      || !this.legacyStorage?.setItem
+    ) {
+      return false;
+    }
+    try {
+      this.legacyStorage.setItem(STORAGE_KEY, serialized);
+      return true;
+    } catch {
+      // IndexedDB remains authoritative after a successful primary write. If
+      // it failed, the caller will surface the error because no fallback saved.
+      return false;
+    }
   }
 
   private resolveIdleWaitersIfIdle(): void {

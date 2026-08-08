@@ -91,4 +91,47 @@ describe("worker-prepared text paste", () => {
     session.redo();
     expect(engine.getCellData(sheetId, 0, 2)?.input).toBe("C");
   });
+
+  it("keeps the destination captured when asynchronous preparation starts", async () => {
+    const engine = new SpreadsheetEngine({ persistence: null });
+    const sheetId = engine.getState().sheetOrder[0]!;
+    let resolvePreparation!: (prepared: PreparedTextPaste) => void;
+    const session = new SpreadsheetSession(engine, {
+      textPastePreparationExecutor: {
+        prepare: () => new Promise((resolve) => {
+          resolvePreparation = resolve;
+        }),
+      },
+    });
+
+    const pendingPaste = session.clipboard.pasteTextAsync("A\tB");
+    session.selection.setActiveCell({ row: 5, col: 5 });
+    resolvePreparation(prepareTextPaste({ settings: SETTINGS, text: "A\tB" }));
+
+    await expect(pendingPaste).resolves.toEqual({ ok: true });
+    expect(engine.getCellData(sheetId, 0, 0)?.input).toBe("A");
+    expect(engine.getCellData(sheetId, 0, 1)?.input).toBe("B");
+    expect(engine.getCellData(sheetId, 5, 5)).toBeUndefined();
+  });
+
+  it("cancels an asynchronous paste after the active sheet changes", async () => {
+    const engine = new SpreadsheetEngine({ persistence: null });
+    const originalSheetId = engine.getState().sheetOrder[0]!;
+    let resolvePreparation!: (prepared: PreparedTextPaste) => void;
+    const session = new SpreadsheetSession(engine, {
+      textPastePreparationExecutor: {
+        prepare: () => new Promise((resolve) => {
+          resolvePreparation = resolve;
+        }),
+      },
+    });
+
+    const pendingPaste = session.clipboard.pasteTextAsync("A");
+    const nextSheetId = session.sheets.addSheet();
+    resolvePreparation(prepareTextPaste({ settings: SETTINGS, text: "A" }));
+
+    await expect(pendingPaste).resolves.toEqual({ ok: true });
+    expect(engine.getCellData(originalSheetId, 0, 0)).toBeUndefined();
+    expect(engine.getCellData(nextSheetId, 0, 0)).toBeUndefined();
+  });
 });

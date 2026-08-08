@@ -1510,7 +1510,9 @@ export async function pastePreparedTextAsync(
   context: ClipboardActionContext,
   prepared: PreparedTextPaste,
   scheduler: TextPasteCommitScheduler,
+  shouldCommit: () => boolean,
 ): Promise<CellWriteResult> {
+  if (!shouldCommit()) return { ok: true };
   const plan = getPreparedTextPastePlan(context, prepared);
   if (!plan) return { ok: true };
   const task = context.engine.createPreparedCellInputBatchTask(
@@ -1520,7 +1522,9 @@ export async function pastePreparedTextAsync(
   );
   while (!task.prepareNext(scheduler.chunkSize)) {
     await scheduler.yieldToHost();
+    if (!shouldCommit()) return { ok: true };
   }
+  if (!shouldCommit()) return { ok: true };
   return commitPreparedTextPaste(context, prepared, plan, task);
 }
 

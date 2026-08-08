@@ -119,4 +119,31 @@ describe("spreadsheet runtime invalidation scopes", () => {
       vi.unstubAllGlobals();
     }
   });
+
+  it("falls back to synchronous executors when workers are blocked", async () => {
+    vi.stubGlobal("Worker", class BlockedWorker {
+      constructor() {
+        throw new Error("blocked by browser policy");
+      }
+    });
+    try {
+      expect(() => resetSpreadsheetRuntime({
+        persistence: null,
+        rows: 20,
+        cols: 10,
+        formulaFunctionPacks: [],
+      })).not.toThrow();
+
+      const runtime = getSpreadsheetRuntime();
+      await expect(runtime.session.clipboard.pasteTextAsync("fallback"))
+        .resolves.toEqual({ ok: true });
+      expect(runtime.engine.getCellData(
+        runtime.session.getState().activeSheetId,
+        0,
+        0,
+      )?.input).toBe("fallback");
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
 });

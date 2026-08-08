@@ -248,8 +248,8 @@ export async function scrollGridViewport(
 export async function navigateEnglishSpreadsheet(view: Bun.WebView): Promise<void> {
   await view.navigate(origin);
   await waitForExpression(view, "document.title", "msheet");
+  await clearSpreadsheetStorage(view);
   await view.evaluate(`(() => {
-      localStorage.removeItem('msheet-data');
       localStorage.setItem('msheet-ui-settings', JSON.stringify({ displayLanguage: 'en' }));
     })()`);
   await view.navigate(origin);
@@ -263,9 +263,17 @@ export async function navigateEnglishSpreadsheet(view: Bun.WebView): Promise<voi
 }
 
 export async function clearSpreadsheetStorage(view: Bun.WebView): Promise<void> {
-  await view.evaluate(`(() => {
+  await view.evaluate(`(async () => {
       localStorage.removeItem('msheet-data');
       localStorage.removeItem('msheet-ui-settings');
+      if (typeof indexedDB === 'undefined') return;
+      await new Promise((resolve, reject) => {
+        const request = indexedDB.deleteDatabase('msheet-persistence');
+        request.onerror = () => reject(
+          request.error ?? new Error('Unable to clear spreadsheet IndexedDB storage.'),
+        );
+        request.onsuccess = () => resolve();
+      });
     })()`);
 }
 

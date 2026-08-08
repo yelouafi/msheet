@@ -165,14 +165,19 @@ export class ClipboardSessionFacet implements SpreadsheetClipboardSessionApi {
   }
 
   async pasteTextAsync(text: string): Promise<CellWriteResult> {
+    const actionContext = this.getActionContext();
     const prepared = await this.context.textPastePreparationExecutor.prepare({
       settings: this.context.engine.getSettings(),
       text,
     });
     const result = await pastePreparedTextAsync(
-      this.getActionContext(),
+      actionContext,
       prepared,
       this.context.textPasteCommitScheduler,
+      () => (
+        this.context.getState().activeSheetId === actionContext.activeSheetId
+        && this.context.engine.getSheet(actionContext.activeSheetId) !== undefined
+      ),
     );
     this.setDataValidationFeedback(result);
     this.dismissOverlay();

@@ -178,4 +178,34 @@ describe("PersistenceCoordinator", () => {
     expect(onSaveFailure).toHaveBeenCalledTimes(1);
     expect(onSaveStateChange).toHaveBeenLastCalledWith("error");
   });
+
+  it("falls back to a small localStorage recovery copy after a backend failure", async () => {
+    const onSaveFailure = vi.fn();
+    const onSaveStateChange = vi.fn();
+    const setItem = vi.fn();
+    const coordinator = new PersistenceCoordinator({
+      backend: {
+        load: vi.fn(async () => null),
+        save: vi.fn(async () => {
+          throw new Error("IndexedDB is blocked");
+        }),
+      },
+      legacyStorage: {
+        getItem: vi.fn(() => null),
+        setItem,
+      },
+      onSaveFailure,
+      onSaveStateChange,
+    });
+
+    coordinator.replace(createState("fallback"));
+    await coordinator.waitForIdle();
+
+    expect(setItem).toHaveBeenCalledTimes(1);
+    expect(setItem).toHaveBeenCalledWith("msheet-data", expect.any(String));
+    expect(JSON.parse(setItem.mock.calls[0]?.[1] as string).sheets.sheet1.name)
+      .toBe("fallback");
+    expect(onSaveFailure).not.toHaveBeenCalled();
+    expect(onSaveStateChange).toHaveBeenLastCalledWith("saved");
+  });
 });

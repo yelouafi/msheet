@@ -3,6 +3,7 @@ import {
   DEFAULT_COL_WIDTH,
   DEFAULT_ROW_HEIGHT,
   captureFailure,
+  clearSpreadsheetStorage,
   clickCellThroughHitTarget,
   ensureWebviewTmpDir,
   evaluateString,
@@ -1114,6 +1115,7 @@ test("resolves collapsed hidden-column borders from the visible owner in a real 
       "false",
     );
 
+    await clearSpreadsheetStorage(view);
     await view.evaluate(`(() => {
       localStorage.setItem('msheet-ui-settings', JSON.stringify({ displayLanguage: 'en' }));
       localStorage.setItem('msheet-data', JSON.stringify({

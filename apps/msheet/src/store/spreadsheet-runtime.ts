@@ -92,14 +92,22 @@ function getPivotComputationExecutor(): PivotComputationExecutor {
   if (typeof Worker !== "function") {
     return synchronousPivotComputationExecutor;
   }
-  pivotComputationWorkerExecutor.prewarm();
-  return pivotComputationWorkerExecutor;
+  try {
+    pivotComputationWorkerExecutor.prewarm();
+    return pivotComputationWorkerExecutor;
+  } catch {
+    return synchronousPivotComputationExecutor;
+  }
 }
 
 function getTextPastePreparationExecutor() {
   if (typeof Worker !== "function") return undefined;
-  textPasteWorkerExecutor.prewarm();
-  return textPasteWorkerExecutor;
+  try {
+    textPasteWorkerExecutor.prewarm();
+    return textPasteWorkerExecutor;
+  } catch {
+    return undefined;
+  }
 }
 
 function setSpreadsheetRuntimeFormulaFunctionPacks(

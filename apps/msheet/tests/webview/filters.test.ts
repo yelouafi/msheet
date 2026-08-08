@@ -3,6 +3,7 @@ import {
   DEFAULT_COL_WIDTH,
   DEFAULT_ROW_HEIGHT,
   captureFailure,
+  clearSpreadsheetStorage,
   clickCell,
   ensureWebviewTmpDir,
   origin,
@@ -28,6 +29,7 @@ test("shows filter header buttons for explicit filter ranges and applies a colum
   try {
     await view.navigate(origin);
     await waitForExpression(view, "document.title", "msheet");
+    await clearSpreadsheetStorage(view);
 
     await view.evaluate(`(() => {
       localStorage.setItem('msheet-ui-settings', JSON.stringify({ displayLanguage: 'en' }));
@@ -232,6 +234,7 @@ test("supports keyboard navigation inside the filter header menu in a real brows
   try {
     await view.navigate(origin);
     await waitForExpression(view, "document.title", "msheet");
+    await clearSpreadsheetStorage(view);
 
     await view.evaluate(`(() => {
       localStorage.setItem('msheet-ui-settings', JSON.stringify({ displayLanguage: 'en' }));
@@ -348,6 +351,7 @@ test("keeps wheel scrolling inside the filter value checklist", async () => {
   try {
     await view.navigate(origin);
     await waitForExpression(view, "document.title", "msheet");
+    await clearSpreadsheetStorage(view);
 
     await view.evaluate(`(() => {
       localStorage.setItem('msheet-ui-settings', JSON.stringify({ displayLanguage: 'en' }));
@@ -427,6 +431,7 @@ test("keeps wheel scrolling inside the filter value checklist", async () => {
       })()`,
       "true",
     );
+    await view.click('[data-testid="filter-header-menu-option-0"]');
     await view.scroll(0, 160);
 
     await waitForExpression(
@@ -496,6 +501,7 @@ test("keeps filter header buttons aligned while virtual scrolling", async () => 
   try {
     await view.navigate(origin);
     await waitForExpression(view, "document.title", "msheet");
+    await clearSpreadsheetStorage(view);
 
     await view.evaluate(`(() => {
       localStorage.setItem('msheet-ui-settings', JSON.stringify({ displayLanguage: 'en' }));
@@ -601,6 +607,7 @@ test("creates and clears a filter from the toolbar toggle using the current regi
   try {
     await view.navigate(origin);
     await waitForExpression(view, "document.title", "msheet");
+    await clearSpreadsheetStorage(view);
 
     await view.evaluate(`(() => {
       localStorage.setItem('msheet-ui-settings', JSON.stringify({ displayLanguage: 'en' }));
@@ -701,6 +708,7 @@ test("shows color filter options and sorts or filters by fill color in a real br
   try {
     await view.navigate(origin);
     await waitForExpression(view, "document.title", "msheet");
+    await clearSpreadsheetStorage(view);
 
     await view.evaluate(`(() => {
       localStorage.setItem('msheet-ui-settings', JSON.stringify({ displayLanguage: 'en' }));
@@ -899,6 +907,7 @@ test("adapts filter condition operators to a numeric column in a real browser", 
   try {
     await view.navigate(origin);
     await waitForExpression(view, "document.title", "msheet");
+    await clearSpreadsheetStorage(view);
 
     await view.evaluate(`(() => {
       localStorage.setItem('msheet-ui-settings', JSON.stringify({ displayLanguage: 'en' }));
@@ -1020,6 +1029,7 @@ test("adapts filter condition operators to a date column in a real browser", asy
   try {
     await view.navigate(origin);
     await waitForExpression(view, "document.title", "msheet");
+    await clearSpreadsheetStorage(view);
 
     await view.evaluate(`(() => {
       localStorage.setItem('msheet-ui-settings', JSON.stringify({ displayLanguage: 'en' }));

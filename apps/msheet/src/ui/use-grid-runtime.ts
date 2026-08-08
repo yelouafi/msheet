@@ -42,6 +42,8 @@ export function useGridRuntime(runtimeId: number) {
         HTMLCanvasElement,
         HTMLElement
       >({
+        // Cache cell foregrounds offscreen, then composite every visible layer
+        // into one canvas so headers and pane clips share the same scroll frame.
         createCanvasSurface: createGridCanvasSurface,
         getGlobalEventTarget,
         getPixelRatio: getCanvasPixelRatio,
@@ -59,7 +61,6 @@ export function useGridRuntime(runtimeId: number) {
   } | null>(null);
   const rootElementRef = useRef<HTMLDivElement | null>(null);
   const canvasElementRef = useRef<HTMLCanvasElement | null>(null);
-  const overlayCanvasElementRef = useRef<HTMLCanvasElement | null>(null);
   const attachRootElement = useCallback(
     (root: HTMLDivElement | null) => {
       rootElementRef.current = root;
@@ -74,14 +75,6 @@ export function useGridRuntime(runtimeId: number) {
     },
     [runtime],
   );
-  const attachOverlayCanvasElement = useCallback(
-    (canvas: HTMLCanvasElement | null) => {
-      overlayCanvasElementRef.current = canvas;
-      runtime.attachOverlayCanvasElement(canvas);
-    },
-    [runtime],
-  );
-
   useLayoutEffect(() => {
     const scheduledDispose = scheduledDisposeRef.current;
     if (scheduledDispose?.runtime === runtime) {
@@ -93,7 +86,6 @@ export function useGridRuntime(runtimeId: number) {
       canvasElement: canvasElementRef.current,
       rootElement: rootElementRef.current,
     });
-    runtime.attachOverlayCanvasElement(overlayCanvasElementRef.current);
 
     return () => {
       const timer = globalThis.setTimeout(() => {
@@ -111,7 +103,6 @@ export function useGridRuntime(runtimeId: number) {
 
   return {
     attachCanvasElement,
-    attachOverlayCanvasElement,
     attachRootElement,
     runtime,
   };

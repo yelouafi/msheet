@@ -232,7 +232,10 @@ type CanvasOperation =
 
 const canvasContexts = new WeakMap<HTMLCanvasElement, CanvasRenderingContext2D>();
 const canvasOperations = new WeakMap<HTMLCanvasElement, CanvasOperation[]>();
-const canvasOperationRegions = new WeakMap<HTMLCanvasElement, "corner" | "grid" | "column" | "row">();
+const canvasOperationRegions = new WeakMap<
+  HTMLCanvasElement,
+  "column" | "corner" | "grid" | "row" | "surface"
+>();
 const canvasOperationViewTargets = new WeakMap<HTMLCanvasElement, HTMLCanvasElement>();
 
 interface MockFontFaceSetController {
@@ -512,23 +515,32 @@ function getGridCanvas(container: HTMLElement) {
 }
 
 function getColumnHeaderCanvas(container: HTMLElement) {
-  const canvas = within(container).getByTestId("grid-viewport-overlay-canvas") as HTMLCanvasElement;
+  const overlayCanvas = within(container).queryByTestId("grid-viewport-overlay-canvas");
+  const canvas = overlayCanvas instanceof HTMLCanvasElement
+    ? overlayCanvas
+    : getGridCanvas(container);
   return createCanvasOperationView(canvas, "column");
 }
 
 function getRowHeaderCanvas(container: HTMLElement) {
-  const canvas = within(container).getByTestId("grid-viewport-overlay-canvas") as HTMLCanvasElement;
+  const overlayCanvas = within(container).queryByTestId("grid-viewport-overlay-canvas");
+  const canvas = overlayCanvas instanceof HTMLCanvasElement
+    ? overlayCanvas
+    : getGridCanvas(container);
   return createCanvasOperationView(canvas, "row");
 }
 
 function getCornerHeaderCanvas(container: HTMLElement) {
-  const canvas = within(container).getByTestId("grid-viewport-overlay-canvas") as HTMLCanvasElement;
+  const overlayCanvas = within(container).queryByTestId("grid-viewport-overlay-canvas");
+  const canvas = overlayCanvas instanceof HTMLCanvasElement
+    ? overlayCanvas
+    : getGridCanvas(container);
   return createCanvasOperationView(canvas, "corner");
 }
 
 function createCanvasOperationView(
   canvas: HTMLCanvasElement,
-  region: "corner" | "column" | "row",
+  region: "corner" | "column" | "row" | "surface",
 ): HTMLCanvasElement {
   const view = new Proxy(canvas, {}) as HTMLCanvasElement;
   canvasOperationViewTargets.set(view, canvas);
@@ -775,6 +787,7 @@ function normalizeCanvasOperations(
 ): CanvasOperation[] {
   const region = canvasOperationRegions.get(canvas);
   if (!region) return operations;
+  if (region === "surface") return operations;
 
   return operations.flatMap((operation) => {
     if (operation.type === "clearRect") return [];
@@ -895,7 +908,9 @@ function getBorderCanvasFillRects(container: HTMLElement) {
     return getCurrentCanvasFillRectOperations(viewportOverlayCanvas);
   }
 
-  return getCurrentCanvasFillRectOperations(getGridCanvas(container));
+  return getCurrentCanvasFillRectOperations(
+    createCanvasOperationView(getGridCanvas(container), "surface"),
+  );
 }
 
 function findBorderCanvasFillRect(
@@ -937,7 +952,9 @@ function getSelectionCanvasFillRects(container: HTMLElement) {
     return legacyCanvases.flatMap((canvas) => getCurrentCanvasFillRectOperations(canvas));
   }
 
-  return getCurrentCanvasFillRectOperations(getGridCanvas(container));
+  return getCurrentCanvasFillRectOperations(
+    createCanvasOperationView(getGridCanvas(container), "surface"),
+  );
 }
 
 function findSelectionCanvasFillRect(
@@ -961,7 +978,9 @@ function getOverlayCanvasFillRects(container: HTMLElement, testId: string) {
     .queryByTestId("grid-viewport-overlay-canvas");
   const operations = viewportOverlayCanvas instanceof HTMLCanvasElement
     ? getCurrentCanvasFillRectOperations(viewportOverlayCanvas)
-    : getCurrentCanvasFillRectOperations(getGridCanvas(container));
+    : getCurrentCanvasFillRectOperations(
+        createCanvasOperationView(getGridCanvas(container), "surface"),
+      );
   if (testId === "freeze-pane-divider-canvas") {
     return operations.filter((operation) => operation.fillStyle === "rgba(148, 163, 184, 0.7)");
   }
@@ -993,7 +1012,9 @@ function getOverlayCanvasTextOperations(container: HTMLElement, testId: string) 
     return getCurrentCanvasTextOperations(viewportOverlayCanvas);
   }
 
-  return getCurrentCanvasTextOperations(getGridCanvas(container));
+  return getCurrentCanvasTextOperations(
+    createCanvasOperationView(getGridCanvas(container), "surface"),
+  );
 }
 
 function expectClipboardCanvas(container: HTMLElement) {
@@ -10118,7 +10139,7 @@ describe("Spreadsheet DOM interactions", () => {
     expect(within(container).queryByTestId("selection-hit-region")).toBeNull();
     expect(getSelectionCanvasFillRects(container)).toEqual(expect.arrayContaining([
       expect.objectContaining({ fillStyle: "#2563eb", x: 50, y: 47, width: 101, height: 2 }),
-      expect.objectContaining({ fillStyle: "#2563eb", x: 50, y: 24, width: 1, height: 25 }),
+      expect.objectContaining({ fillStyle: "#2563eb", x: 49, y: 24, width: 2, height: 25 }),
     ]));
   });
 
@@ -10401,21 +10422,16 @@ describe("Spreadsheet DOM interactions", () => {
       setSelection({ row: 1, col: 1 }, { row: 2, col: 3 });
     });
 
-    const headers = Array.from(container.querySelectorAll<HTMLElement>(
-      '[data-grid-dynamic-overlay-kind="header"]',
-    ));
-    const hasHeader = (text: string, left: number, top: number) =>
-      headers.some((header) =>
-        header.textContent === text
-        && Number(header.dataset.gridDynamicOverlayLeft) === left
-        && Number(header.dataset.gridDynamicOverlayTop) === top
-        && header.dataset.gridDynamicOverlayColor === "#dbeafe"
-      );
-
-    expect(hasHeader("B", 150, 0)).toBe(true);
-    expect(hasHeader("D", 350, 0)).toBe(true);
-    expect(hasHeader("2", 0, 48)).toBe(true);
-    expect(hasHeader("3", 0, 72)).toBe(true);
+    expect(getCurrentCanvasFillRectOperations(getColumnHeaderCanvas(container)))
+      .toEqual(expect.arrayContaining([
+        expect.objectContaining({ fillStyle: "#dbeafe", x: 100, y: 0, width: 100, height: 24 }),
+        expect.objectContaining({ fillStyle: "#dbeafe", x: 300, y: 0, width: 100, height: 24 }),
+      ]));
+    expect(getCurrentCanvasFillRectOperations(getRowHeaderCanvas(container)))
+      .toEqual(expect.arrayContaining([
+        expect.objectContaining({ fillStyle: "#dbeafe", x: 0, y: 24, width: 50, height: 24 }),
+        expect.objectContaining({ fillStyle: "#dbeafe", x: 0, y: 48, width: 50, height: 24 }),
+      ]));
   });
 
   it("copies and pastes through the toolbar clipboard commands", async () => {
