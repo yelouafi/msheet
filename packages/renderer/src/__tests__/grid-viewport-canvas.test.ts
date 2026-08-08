@@ -397,6 +397,87 @@ describe("grid viewport canvas renderer", () => {
     )).toHaveLength(2);
   });
 
+  it("fully repaints instead of resampling gridlines across fractional device pixels", () => {
+    const visible = createCanvasHarness();
+    const overlay = createCanvasHarness();
+    const layout = createLayout();
+    const createModel = (scrollTop: number) => {
+      const transaction = buildGridRenderTransaction({
+        chrome,
+        layout,
+        viewport: {
+          height: 160,
+          scrollLeft: 0,
+          scrollTop,
+          width: 260,
+        },
+      });
+      return createGridViewportCanvasModel({
+        foregroundCacheKey: "document-1",
+        frameModel: createFrameModel({
+          layout,
+          overlayCommandGroups: [],
+          transaction,
+        }),
+      });
+    };
+    const surface = createGridViewportCanvasSurfaceController({
+      canvas: visible.canvas,
+      getPixelRatio: () => 2,
+      overlayCanvas: overlay.canvas,
+    });
+
+    surface.paint({ model: createModel(0), paintCacheKey: "font-1" });
+    visible.ctx.operations.length = 0;
+    surface.paint({ model: createModel(17.3), paintCacheKey: "font-1" });
+
+    expect(visible.ctx.operations.some((operation) =>
+      operation.type === "drawImage"
+    )).toBe(false);
+    expect(visible.ctx.operations.some((operation) =>
+      operation.type === "clearRect"
+    )).toBe(true);
+  });
+
+  it("keeps incremental canvas scrolling for device-pixel-aligned deltas", () => {
+    const visible = createCanvasHarness();
+    const overlay = createCanvasHarness();
+    const layout = createLayout();
+    const createModel = (scrollTop: number) => {
+      const transaction = buildGridRenderTransaction({
+        chrome,
+        layout,
+        viewport: {
+          height: 160,
+          scrollLeft: 0,
+          scrollTop,
+          width: 260,
+        },
+      });
+      return createGridViewportCanvasModel({
+        foregroundCacheKey: "document-1",
+        frameModel: createFrameModel({
+          layout,
+          overlayCommandGroups: [],
+          transaction,
+        }),
+      });
+    };
+    const surface = createGridViewportCanvasSurfaceController({
+      canvas: visible.canvas,
+      getPixelRatio: () => 2,
+      overlayCanvas: overlay.canvas,
+    });
+
+    surface.paint({ model: createModel(0), paintCacheKey: "font-1" });
+    visible.ctx.operations.length = 0;
+    surface.paint({ model: createModel(17.5), paintCacheKey: "font-1" });
+
+    expect(visible.ctx.operations.some((operation) =>
+      operation.type === "drawImage"
+    )).toBe(true);
+  });
+
   it("owns canvas sizing and paints body, overlays, headers, and corner in transaction order", () => {
     const { canvas, ctx } = createCanvasHarness();
     const layout = createLayout();

@@ -6289,6 +6289,41 @@ describe("Spreadsheet DOM interactions", () => {
     });
   });
 
+  it("keeps the filter menu open for checklist scrolling and closes for grid scrolling", async () => {
+    const user = userEvent.setup();
+    resetSpreadsheetStore({ persistence: null, rows: 20, cols: 10, displayLanguage: "en" });
+    mockGridLayout();
+
+    const { container } = render(<Spreadsheet />);
+
+    act(() => {
+      setCellInput(0, 0, "Status");
+      setCellInput(1, 0, "Open");
+      setCellInput(2, 0, "Closed");
+      setCellInput(3, 0, "Pending");
+      setSelection({ row: 0, col: 0 }, { row: 3, col: 0 });
+    });
+
+    rightClickCell(container, 1, 0);
+    const contextMenu = within(document.body).getByRole("menu", { name: "Cell actions" });
+    await user.click(within(contextMenu).getByRole("menuitem", { name: "Create filter" }));
+    const trigger = await within(container).findByTestId("filter-header-button-0");
+    await user.click(trigger);
+
+    const filterDialog = within(document.body).getByRole("dialog", { name: "Filter Status" });
+    const selectAll = within(filterDialog).getByTestId("filter-header-menu-select-all-checkbox");
+    const checklistScroller = selectAll.closest("label")?.parentElement;
+    expect(checklistScroller).toBeInstanceOf(HTMLElement);
+
+    fireEvent.scroll(checklistScroller!);
+    expect(within(document.body).getByRole("dialog", { name: "Filter Status" })).toBe(filterDialog);
+
+    fireEvent.scroll(within(container).getByTestId("grid-root"));
+    await waitFor(() => {
+      expect(within(document.body).queryByRole("dialog", { name: "Filter Status" })).toBeNull();
+    });
+  });
+
   it("auto-applies compound text filters from the header button menu", async () => {
     const user = userEvent.setup();
     resetSpreadsheetStore({ persistence: null, rows: 20, cols: 10, displayLanguage: "en" });

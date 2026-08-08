@@ -582,8 +582,15 @@ function isGridViewportForegroundCacheScrollCompatible(
     return (
       Math.abs(deltaX) < nextPane.viewportRect.width
       && Math.abs(deltaY) < nextPane.viewportRect.height
+      && isDevicePixelAligned(deltaX, pixelRatio)
+      && isDevicePixelAligned(deltaY, pixelRatio)
     );
   });
+}
+
+function isDevicePixelAligned(value: number, pixelRatio: number): boolean {
+  const devicePixels = value * pixelRatio;
+  return Math.abs(devicePixels - Math.round(devicePixels)) < 1e-6;
 }
 
 function areGridViewportsEqual(

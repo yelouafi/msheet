@@ -100,7 +100,7 @@ export function FilterValueChecklist({
 
       <div className="rounded-lg border border-gray-200 bg-white">
         <div
-          className="overflow-y-auto px-2 py-1.5"
+          className="overscroll-contain overflow-y-auto px-2 py-1.5"
           style={{ maxHeight: `${maxListHeight}px` }}
         >
           <label className="mb-1 flex cursor-pointer items-center gap-2 rounded-md px-1.5 py-0.5 text-[12px] text-gray-800 hover:bg-gray-50">

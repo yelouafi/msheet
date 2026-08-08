@@ -336,6 +336,154 @@ test("supports keyboard navigation inside the filter header menu in a real brows
   }
 }, 20_000);
 
+test("keeps wheel scrolling inside the filter value checklist", async () => {
+  await ensureWebviewTmpDir();
+
+  await using view = new Bun.WebView({
+    width: 800,
+    height: 760,
+    dataStore: "ephemeral",
+  });
+
+  try {
+    await view.navigate(origin);
+    await waitForExpression(view, "document.title", "msheet");
+
+    await view.evaluate(`(() => {
+      localStorage.setItem('msheet-ui-settings', JSON.stringify({ displayLanguage: 'en' }));
+      const cells = {
+        '0,1': { input: 'Status', value: 'Status' },
+      };
+      for (let row = 1; row <= 80; row += 1) {
+        const value = 'Value ' + String(row).padStart(2, '0');
+        cells[row + ',1'] = { input: value, value };
+      }
+      localStorage.setItem('msheet-data', JSON.stringify({
+        sheets: {
+          sheet_1: {
+            id: 'sheet_1',
+            name: 'Sheet1',
+            cells,
+            filters: {
+              range: {
+                start: { row: 0, col: 1 },
+                end: { row: 80, col: 1 },
+              },
+              criteria: {},
+            },
+            filteredRows: {},
+            borderEdges: {},
+            merges: {},
+            columnWidths: {},
+            rowHeights: {},
+          },
+        },
+        sheetOrder: ['sheet_1'],
+        activeSheetId: 'sheet_1',
+      }));
+    })()`);
+
+    await view.navigate(origin);
+    await waitForExpression(view, "document.title", "msheet");
+    await waitForExpression(
+      view,
+      `String(!!document.querySelector('[data-testid="filter-header-button-1"]'))`,
+      "true",
+    );
+    await view.click('[data-testid="filter-header-button-1"]');
+    await waitForExpression(
+      view,
+      `String(!!document.querySelector('[data-testid="filter-header-menu-option-40"]'))`,
+      "true",
+    );
+
+    await view.evaluate(`(() => {
+      const menu = document.querySelector('[data-testid="filter-header-menu"]');
+      const selectAll = document.querySelector('[data-testid="filter-header-menu-select-all-checkbox"]');
+      const list = selectAll?.closest('label')?.parentElement;
+      const button = document.querySelector('[data-testid="filter-header-button-1"]');
+      if (
+        !(menu instanceof HTMLElement)
+        || !(list instanceof HTMLElement)
+        || !(button instanceof HTMLButtonElement)
+      ) {
+        throw new Error('Missing filter wheel probe elements');
+      }
+
+      const listRect = list.getBoundingClientRect();
+      const menuRect = menu.getBoundingClientRect();
+      menu.style.left = (menuRect.left + ((window.innerWidth / 2) - (listRect.left + (listRect.width / 2)))) + 'px';
+      menu.style.top = (menuRect.top + ((window.innerHeight / 2) - (listRect.top + (listRect.height / 2)))) + 'px';
+      window.__filterWheelProbe = {
+        buttonTop: button.getBoundingClientRect().top,
+      };
+    })()`);
+
+    await waitForExpression(
+      view,
+      `(() => {
+        const target = document.elementFromPoint(window.innerWidth / 2, window.innerHeight / 2);
+        return String(!!target?.closest('[data-testid="filter-header-menu"]'));
+      })()`,
+      "true",
+    );
+    await view.scroll(0, 160);
+
+    await waitForExpression(
+      view,
+      `(() => {
+        const probe = window.__filterWheelProbe;
+        const selectAll = document.querySelector('[data-testid="filter-header-menu-select-all-checkbox"]');
+        const list = selectAll?.closest('label')?.parentElement;
+        const button = document.querySelector('[data-testid="filter-header-button-1"]');
+        return JSON.stringify({
+          checklistScrolled: list instanceof HTMLElement && list.scrollTop > 0,
+          sheetStayedStill: (
+            probe
+            && button instanceof HTMLButtonElement
+            && Math.abs(button.getBoundingClientRect().top - probe.buttonTop) <= 1
+          ),
+        });
+      })()`,
+      JSON.stringify({
+        checklistScrolled: true,
+        sheetStayedStill: true,
+      }),
+    );
+
+    await view.evaluate(`(() => {
+      const selectAll = document.querySelector('[data-testid="filter-header-menu-select-all-checkbox"]');
+      const list = selectAll?.closest('label')?.parentElement;
+      const button = document.querySelector('[data-testid="filter-header-button-1"]');
+      if (!(list instanceof HTMLElement) || !(button instanceof HTMLButtonElement)) {
+        throw new Error('Missing filter wheel boundary probe elements');
+      }
+      list.scrollTop = list.scrollHeight;
+      window.__filterWheelProbe.buttonTop = button.getBoundingClientRect().top;
+    })()`);
+    await view.scroll(0, 160);
+
+    await waitForExpression(
+      view,
+      `(() => {
+        const probe = window.__filterWheelProbe;
+        const button = document.querySelector('[data-testid="filter-header-button-1"]');
+        return String(
+          probe
+          && button instanceof HTMLButtonElement
+          && Math.abs(button.getBoundingClientRect().top - probe.buttonTop) <= 1
+        );
+      })()`,
+      "true",
+    );
+  } catch (error) {
+    const screenshotPath = await captureFailure(view, "webview-filter-checklist-wheel-failure");
+    throw new Error(
+      `Bun WebView filter checklist wheel test failed. Screenshot: ${screenshotPath}\n${error instanceof Error ? error.message : String(error)}`,
+    );
+  }
+}, 20_000);
+
 test("keeps filter header buttons aligned while virtual scrolling", async () => {
   await ensureWebviewTmpDir();
 

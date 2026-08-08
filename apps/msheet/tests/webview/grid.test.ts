@@ -6,6 +6,7 @@ import {
   clickCellThroughHitTarget,
   ensureWebviewTmpDir,
   evaluateString,
+  navigateEnglishSpreadsheet,
   origin,
   scrollGridViewport,
   waitForActiveCellLabel,
@@ -141,6 +142,52 @@ function selectionCanvasHasLeftEdgePaintExpression(): string {
     }
 
     return 'false';
+  })()`;
+}
+
+function emptyGridHasCrispHorizontalLinesExpression(
+  minimumLineCount: number,
+): string {
+  return `(() => {
+    const canvas = document.querySelector('[data-testid="grid-viewport-canvas"]');
+    if (!(canvas instanceof HTMLCanvasElement) || canvas.width <= 0 || canvas.height <= 0) {
+      return 'false';
+    }
+
+    const rect = canvas.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return 'false';
+
+    const scaleX = canvas.width / rect.width;
+    const scaleY = canvas.height / rect.height;
+    const context = canvas.getContext('2d', { willReadFrequently: true });
+    if (!context) return 'false';
+
+    const data = context.getImageData(0, 0, canvas.width, canvas.height).data;
+    const x = Math.min(
+      canvas.width - 1,
+      Math.max(0, Math.round((${ROW_HEADER_WIDTH} + (${DEFAULT_COL_WIDTH} * 1.5)) * scaleX)),
+    );
+    const startY = Math.min(
+      canvas.height - 1,
+      Math.max(0, Math.ceil((${COL_HEADER_HEIGHT} + 2) * scaleY)),
+    );
+    const endY = Math.max(startY, canvas.height - Math.ceil(30 * scaleY));
+    let lineCount = 0;
+    let wasLine = false;
+
+    for (let y = startY; y < endY; y += 1) {
+      const index = ((y * canvas.width) + x) * 4;
+      const isLine = (
+        data[index + 3] !== 0
+        && data[index] < 245
+        && data[index + 1] < 245
+        && data[index + 2] < 245
+      );
+      if (isLine && !wasLine) lineCount += 1;
+      wasLine = isLine;
+    }
+
+    return String(lineCount >= ${minimumLineCount});
   })()`;
 }
 
@@ -1110,6 +1157,55 @@ test("resolves collapsed hidden-column borders from the visible owner in a real 
     const screenshotPath = await captureFailure(view, "webview-hidden-column-border-ownership-failure");
     throw new Error(
       `Bun WebView hidden-column border ownership test failed. Screenshot: ${screenshotPath}\n${error instanceof Error ? error.message : String(error)}`,
+    );
+  }
+}, 20_000);
+
+test("keeps empty-grid row borders crisp after repeated fractional scrolling", async () => {
+  await ensureWebviewTmpDir();
+
+  await using view = new Bun.WebView({
+    width: 1104,
+    height: 761,
+    dataStore: "ephemeral",
+  });
+
+  try {
+    await navigateEnglishSpreadsheet(view);
+    await view.evaluate(`(async () => {
+      const { getSpreadsheetRuntime } = await import('/src/store/spreadsheet-runtime.ts');
+      const runtime = getSpreadsheetRuntime();
+      const sheetId = runtime.session.getState().activeSheetId;
+      runtime.engine.ensureSheetGridSize(sheetId, 220, 12);
+
+      const grid = document.querySelector('[data-testid="grid-root"]');
+      if (!(grid instanceof HTMLElement)) {
+        throw new Error('Missing grid root');
+      }
+
+      const waitForPaint = () => new Promise((resolve) => requestAnimationFrame(resolve));
+      await waitForPaint();
+      for (let index = 0; index < 105; index += 1) {
+        grid.dispatchEvent(new WheelEvent('wheel', {
+          bubbles: true,
+          cancelable: true,
+          deltaMode: 0,
+          deltaY: 17.3,
+        }));
+        await waitForPaint();
+      }
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    })()`);
+
+    await waitForExpression(
+      view,
+      emptyGridHasCrispHorizontalLinesExpression(15),
+      "true",
+    );
+  } catch (error) {
+    const screenshotPath = await captureFailure(view, "webview-empty-grid-fractional-scroll-failure");
+    throw new Error(
+      `Bun WebView fractional-scroll gridline test failed. Screenshot: ${screenshotPath}\n${error instanceof Error ? error.message : String(error)}`,
     );
   }
 }, 20_000);

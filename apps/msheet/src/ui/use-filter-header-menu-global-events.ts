@@ -10,9 +10,11 @@ export function useFilterHeaderMenuGlobalEvents({
 }: UseFilterHeaderMenuGlobalEventsArgs) {
   useEffect(() => {
     const handlePointerDown = (event: PointerEvent) => {
-      if ((event.target as HTMLElement | null)?.closest(`[data-menu-owned-by="${FILTER_HEADER_MENU_OWNER_ID}"]`)) {
-        return;
-      }
+      if (isFilterHeaderMenuOwnedTarget(event.target)) return;
+      onClose();
+    };
+    const handleScroll = (event: Event) => {
+      if (isFilterHeaderMenuOwnedTarget(event.target)) return;
       onClose();
     };
     const handleWindowChange = () => onClose();
@@ -20,13 +22,20 @@ export function useFilterHeaderMenuGlobalEvents({
     document.addEventListener("pointerdown", handlePointerDown);
     window.addEventListener("blur", handleWindowChange);
     window.addEventListener("resize", handleWindowChange);
-    window.addEventListener("scroll", handleWindowChange, true);
+    window.addEventListener("scroll", handleScroll, true);
 
     return () => {
       document.removeEventListener("pointerdown", handlePointerDown);
       window.removeEventListener("blur", handleWindowChange);
       window.removeEventListener("resize", handleWindowChange);
-      window.removeEventListener("scroll", handleWindowChange, true);
+      window.removeEventListener("scroll", handleScroll, true);
     };
   }, [onClose]);
+}
+
+function isFilterHeaderMenuOwnedTarget(target: EventTarget | null): boolean {
+  return target instanceof Element
+    && Boolean(target.closest(
+      `[data-menu-owned-by="${FILTER_HEADER_MENU_OWNER_ID}"]`,
+    ));
 }

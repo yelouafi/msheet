@@ -57,7 +57,7 @@ export function FilterHeaderMenuShell({
         <div className="truncate text-[16px] font-medium text-gray-800">{columnLabel}</div>
       </div>
 
-      <div className="max-h-[min(72vh,620px)] overflow-y-auto px-3.5 py-3">
+      <div className="max-h-[min(72vh,620px)] overscroll-contain overflow-y-auto px-3.5 py-3">
         {children}
       </div>
     </div>,
