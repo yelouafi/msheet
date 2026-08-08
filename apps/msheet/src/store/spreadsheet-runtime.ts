@@ -69,11 +69,23 @@ let fullPresetFormulaFunctionPacksPromise: Promise<NonNullable<EngineOptions["fo
 let formulaHydrationPromise: Promise<void> | null = null;
 let nextRuntimeId = 1;
 
+const TEXT_PASTE_COMMIT_CHUNK_SIZE = 15_000;
+
+function yieldAfterBrowserPaint(): Promise<void> {
+  return new Promise((resolve) => {
+    if (typeof globalThis.requestAnimationFrame !== "function") {
+      globalThis.setTimeout(resolve, 0);
+      return;
+    }
+    globalThis.requestAnimationFrame(() => {
+      globalThis.setTimeout(resolve, 0);
+    });
+  });
+}
+
 const textPasteCommitScheduler = {
-  chunkSize: 5_000,
-  yieldToHost: () => new Promise<void>((resolve) => {
-    globalThis.setTimeout(resolve, 0);
-  }),
+  chunkSize: TEXT_PASTE_COMMIT_CHUNK_SIZE,
+  yieldToHost: yieldAfterBrowserPaint,
 };
 
 function getPivotComputationExecutor(): PivotComputationExecutor {

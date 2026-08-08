@@ -91,4 +91,32 @@ describe("spreadsheet runtime invalidation scopes", () => {
     unsubscribe();
     vi.useRealTimers();
   });
+
+  it("lets the browser paint between large text-paste staging chunks", async () => {
+    const frameCallbacks: FrameRequestCallback[] = [];
+    vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => {
+      frameCallbacks.push(callback);
+      return frameCallbacks.length;
+    });
+    try {
+      const runtime = getSpreadsheetRuntime();
+      const sheetId = runtime.session.getState().activeSheetId;
+      const pendingPaste = runtime.session.clipboard.pasteTextAsync(
+        Array.from({ length: 15_001 }, () => "Repeated value").join("\n"),
+      );
+
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(frameCallbacks).toHaveLength(1);
+      expect(runtime.engine.getState().sheets[sheetId]!.cells).toEqual({});
+
+      frameCallbacks[0]!(performance.now());
+      await pendingPaste;
+
+      expect(Object.keys(runtime.engine.getState().sheets[sheetId]!.cells))
+        .toHaveLength(15_001);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
 });
