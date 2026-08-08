@@ -1,8 +1,8 @@
 import { useCallback, useMemo } from "react";
 import type {
-  CellWriteResult,
   SpreadsheetToolbarCommand,
   SpreadsheetToolbarCommandResult,
+  SpreadsheetTextPasteResult,
 } from "./spreadsheet-ui-session";
 import {
   getSpreadsheetSessionRuntimeBinding,
@@ -55,11 +55,12 @@ function publishPasteResult(result: SpreadsheetToolbarCommandResult): void {
   }
 }
 
-function publishAsyncTextPasteResult(result: CellWriteResult): void {
+function publishAsyncTextPasteResult(result: SpreadsheetTextPasteResult): void {
   if (!result.ok) {
     publishUiFeedback({ code: "pasteFailed", detail: result.error.message });
     return;
   }
+  if (result.cancelled) return;
   publishUiFeedback({ code: "pasted" });
 }
 

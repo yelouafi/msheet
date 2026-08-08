@@ -153,7 +153,6 @@ describe("grid viewport canvas renderer", () => {
       paintCacheKey: "font-version-1",
       scrollbarModel: undefined,
     })).toEqual({
-      dynamicOverlayItems: [],
       host: {
         canvas: {
           className: "absolute left-0 top-0 pointer-events-auto",

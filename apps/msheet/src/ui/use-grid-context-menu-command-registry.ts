@@ -12,7 +12,7 @@ import type {
   GridContextMenuModel,
 } from "./grid-context-menu-types";
 import { publishUiFeedback } from "../ui-feedback";
-import type { CellWriteResult } from "./spreadsheet-ui-session";
+import type { SpreadsheetTextPasteResult } from "./spreadsheet-ui-session";
 
 function getSession() {
   return getSpreadsheetSessionRuntimeBinding().session;
@@ -34,11 +34,12 @@ function getGridContextMenuClipboardState(): {
   };
 }
 
-function publishPasteResult(result: CellWriteResult): boolean {
+function publishPasteResult(result: SpreadsheetTextPasteResult): boolean {
   if (!result.ok) {
     publishUiFeedback({ code: "pasteFailed", detail: result.error.message });
     return false;
   }
+  if (result.cancelled) return false;
   publishUiFeedback({ code: "pasted" });
   return true;
 }

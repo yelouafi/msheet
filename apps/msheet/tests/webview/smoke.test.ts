@@ -6411,14 +6411,12 @@ test("calculates PivotTable base-field modes in a worker and exposes shared cont
     await navigateEnglishSpreadsheet(view);
     await waitForGridLayoutReady(view);
     await view.evaluate(`(() => {
-      const NativeWorker = window.Worker;
-      window.__pivotWorkerStarts = 0;
-      window.Worker = new Proxy(NativeWorker, {
-        construct(Target, args) {
-          window.__pivotWorkerStarts += 1;
-          return Reflect.construct(Target, args);
-        },
-      });
+      const nativePostMessage = Worker.prototype.postMessage;
+      window.__pivotWorkerRequests = 0;
+      Worker.prototype.postMessage = function (...args) {
+        window.__pivotWorkerRequests += 1;
+        return nativePostMessage.apply(this, args);
+      };
     })()`);
 
     const rows = [
@@ -6549,7 +6547,7 @@ test("calculates PivotTable base-field modes in a worker and exposes shared cont
           .session.pivotTables.getFieldListReadModel();
         return JSON.stringify({
           busy: model?.isComputing ?? null,
-          workerUsed: (window.__pivotWorkerStarts ?? 0) > 0,
+          workerUsed: (window.__pivotWorkerRequests ?? 0) > 0,
           measure: pivotTable?.definition.measures[1] ?? null,
           values,
         });
@@ -6691,7 +6689,7 @@ test("calculates PivotTable base-field modes in a worker and exposes shared cont
           .session.pivotTables.getFieldListReadModel();
         return JSON.stringify({
           busy: model?.isComputing ?? null,
-          workerUsed: (window.__pivotWorkerStarts ?? 0) > 0,
+          workerUsed: (window.__pivotWorkerRequests ?? 0) > 0,
           measure: pivotTable?.definition.measures[1] ?? null,
           values,
         });
@@ -6844,7 +6842,7 @@ test("calculates PivotTable base-field modes in a worker and exposes shared cont
           .session.pivotTables.getFieldListReadModel();
         return JSON.stringify({
           busy: model?.isComputing ?? null,
-          workerUsed: (window.__pivotWorkerStarts ?? 0) > 0,
+          workerUsed: (window.__pivotWorkerRequests ?? 0) > 0,
           measure: pivotTable?.definition.measures[1] ?? null,
           values,
         });
@@ -6980,7 +6978,7 @@ test("calculates PivotTable base-field modes in a worker and exposes shared cont
           .session.pivotTables.getFieldListReadModel();
         return JSON.stringify({
           busy: model?.isComputing ?? null,
-          workerUsed: (window.__pivotWorkerStarts ?? 0) > 0,
+          workerUsed: (window.__pivotWorkerRequests ?? 0) > 0,
           measure: pivotTable?.definition.measures[1] ?? null,
           values,
         });
@@ -7135,7 +7133,7 @@ test("calculates PivotTable base-field modes in a worker and exposes shared cont
           .session.pivotTables.getFieldListReadModel();
         return JSON.stringify({
           busy: model?.isComputing ?? null,
-          workerUsed: (window.__pivotWorkerStarts ?? 0) > 0,
+          workerUsed: (window.__pivotWorkerRequests ?? 0) > 0,
           measure: pivotTable?.definition.measures[1] ?? null,
           values,
         });
@@ -7265,7 +7263,7 @@ test("calculates PivotTable base-field modes in a worker and exposes shared cont
           .session.pivotTables.getFieldListReadModel();
         return JSON.stringify({
           busy: model?.isComputing ?? null,
-          workerUsed: (window.__pivotWorkerStarts ?? 0) > 0,
+          workerUsed: (window.__pivotWorkerRequests ?? 0) > 0,
           measure: pivotTable?.definition.measures[1] ?? null,
           values,
         });
@@ -7572,14 +7570,12 @@ test("groups PivotTable numbers through the worker in a real browser", async () 
     await navigateEnglishSpreadsheet(view);
     await waitForGridLayoutReady(view);
     await view.evaluate(`(() => {
-      const NativeWorker = window.Worker;
-      window.__pivotWorkerStarts = 0;
-      window.Worker = new Proxy(NativeWorker, {
-        construct(Target, args) {
-          window.__pivotWorkerStarts += 1;
-          return Reflect.construct(Target, args);
-        },
-      });
+      const nativePostMessage = Worker.prototype.postMessage;
+      window.__pivotWorkerRequests = 0;
+      Worker.prototype.postMessage = function (...args) {
+        window.__pivotWorkerRequests += 1;
+        return nativePostMessage.apply(this, args);
+      };
     })()`);
 
     const rows = [
@@ -7694,7 +7690,7 @@ test("groups PivotTable numbers through the worker in a real browser", async () 
         );
         return JSON.stringify({
           busy: model?.isComputing ?? null,
-          workerUsed: (window.__pivotWorkerStarts ?? 0) > 0,
+          workerUsed: (window.__pivotWorkerRequests ?? 0) > 0,
           grouping: pivotTable?.definition.numericGroupings ?? [],
           sourceField: state?.sourceFields?.at(-1) ?? null,
           headers: state?.layout?.cells
@@ -7789,14 +7785,12 @@ test("manually groups selected PivotTable items from the grid menu in a real bro
     await navigateEnglishSpreadsheet(view);
     await waitForGridLayoutReady(view);
     await view.evaluate(`(() => {
-      const NativeWorker = window.Worker;
-      window.__pivotWorkerStarts = 0;
-      window.Worker = new Proxy(NativeWorker, {
-        construct(Target, args) {
-          window.__pivotWorkerStarts += 1;
-          return Reflect.construct(Target, args);
-        },
-      });
+      const nativePostMessage = Worker.prototype.postMessage;
+      window.__pivotWorkerRequests = 0;
+      Worker.prototype.postMessage = function (...args) {
+        window.__pivotWorkerRequests += 1;
+        return nativePostMessage.apply(this, args);
+      };
     })()`);
 
     const rows = [
@@ -7849,7 +7843,7 @@ test("manually groups selected PivotTable items from the grid menu in a real bro
           ? engine.getPivotTableResultState(pivotTable.id)
           : null;
         return JSON.stringify({
-          workerUsed: (window.__pivotWorkerStarts ?? 0) > 0,
+          workerUsed: (window.__pivotWorkerRequests ?? 0) > 0,
           grouping: pivotTable?.definition.manualGroupings ?? [],
           groups: state?.result?.rowTree.map(
             (member) => member.displayValue,
@@ -10349,14 +10343,18 @@ test("keeps named ranges and charts bound to the latest PivotTable result", asyn
       }
     }
     await setSelection(view, 0, 0, 2, 1);
-    const regionJson = await view.evaluate(`(async () => {
+    await view.evaluate(`(async () => {
       const binding = await import('/src/store/spreadsheet-session-runtime-binding.ts');
-      const runtime = await import('/src/store/spreadsheet-runtime.ts');
       const session = binding.getSpreadsheetSessionRuntimeBinding().session;
       const created = session.pivotTables.createFromSelection();
       if (!created.ok) throw new Error('Expected PivotTable creation to succeed');
+      session.sheets.setActiveSheet(created.pivotTable.sheetId);
+    })()`);
+    await populateActivePivotWithAutomaticFields(view);
+    const regionJson = await view.evaluate(`(async () => {
+      const runtime = await import('/src/store/spreadsheet-runtime.ts');
       const state = runtime.getSpreadsheetRuntime().engine
-        .getPivotTableResultState(created.pivotTable.id);
+        .getPivotTableResultState('pivot-table-1');
       if (!state?.region) throw new Error('Expected PivotTable result region');
       return JSON.stringify(state.region.range);
     })()`);
@@ -10512,15 +10510,18 @@ test("generates GETPIVOTDATA when a formula points at a PivotTable value", async
       }
     }
     await setSelection(view, 0, 0, 2, 1);
-    const targetJson = await view.evaluate(`(async () => {
+    await view.evaluate(`(async () => {
       const binding = await import('/src/store/spreadsheet-session-runtime-binding.ts');
       const session = binding.getSpreadsheetSessionRuntimeBinding().session;
       const created = session.pivotTables.createFromSelection();
       if (!created.ok) throw new Error('Expected PivotTable creation to succeed');
       session.sheets.setActiveSheet(created.pivotTable.sheetId);
+    })()`);
+    await populateActivePivotWithAutomaticFields(view);
+    const targetJson = await view.evaluate(`(async () => {
       const runtime = await import('/src/store/spreadsheet-runtime.ts');
       const engine = runtime.getSpreadsheetRuntime().engine;
-      const state = engine.getPivotTableResultState(created.pivotTable.id);
+      const state = engine.getPivotTableResultState('pivot-table-1');
       const cell = state?.layout?.cells.find((candidate) => (
         candidate.role === 'value'
         && candidate.coordinates?.row.some(

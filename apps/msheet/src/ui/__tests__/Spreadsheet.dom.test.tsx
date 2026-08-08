@@ -13616,6 +13616,9 @@ describe("Spreadsheet DOM interactions", () => {
     // Picking from the grid applies on pointer release.
     await user.click(within(panel).getByTestId("chart-editor-source-pick"));
     act(() => {
+      getSpreadsheetRuntime().session.sheetObjects.selectObject(null);
+    });
+    act(() => {
       setSelection({ row: 0, col: 0 }, { row: 1, col: 2 });
     });
     await waitFor(() => {

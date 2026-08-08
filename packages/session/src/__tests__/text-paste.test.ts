@@ -130,7 +130,7 @@ describe("worker-prepared text paste", () => {
     const nextSheetId = session.sheets.addSheet();
     resolvePreparation(prepareTextPaste({ settings: SETTINGS, text: "A" }));
 
-    await expect(pendingPaste).resolves.toEqual({ ok: true });
+    await expect(pendingPaste).resolves.toEqual({ cancelled: true, ok: true });
     expect(engine.getCellData(originalSheetId, 0, 0)).toBeUndefined();
     expect(engine.getCellData(nextSheetId, 0, 0)).toBeUndefined();
   });

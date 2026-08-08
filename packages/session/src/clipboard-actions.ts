@@ -61,6 +61,10 @@ import {
   type TextPasteCommitScheduler,
 } from "./text-paste";
 
+export type SpreadsheetTextPasteResult =
+  | Extract<CellWriteResult, { ok: false }>
+  | (Extract<CellWriteResult, { ok: true }> & { cancelled?: true });
+
 type FormulaValuePasteFallback = NonNullable<Extract<CellWrite, { kind: "value-input" }>["fallback"]>;
 type MaterializedCellSource = Exclude<CellSource, { kind: "formula" }>;
 
@@ -1511,8 +1515,8 @@ export async function pastePreparedTextAsync(
   prepared: PreparedTextPaste,
   scheduler: TextPasteCommitScheduler,
   shouldCommit: () => boolean,
-): Promise<CellWriteResult> {
-  if (!shouldCommit()) return { ok: true };
+): Promise<SpreadsheetTextPasteResult> {
+  if (!shouldCommit()) return { cancelled: true, ok: true };
   const plan = getPreparedTextPastePlan(context, prepared);
   if (!plan) return { ok: true };
   const task = context.engine.createPreparedCellInputBatchTask(
@@ -1522,9 +1526,9 @@ export async function pastePreparedTextAsync(
   );
   while (!task.prepareNext(scheduler.chunkSize)) {
     await scheduler.yieldToHost();
-    if (!shouldCommit()) return { ok: true };
+    if (!shouldCommit()) return { cancelled: true, ok: true };
   }
-  if (!shouldCommit()) return { ok: true };
+  if (!shouldCommit()) return { cancelled: true, ok: true };
   return commitPreparedTextPaste(context, prepared, plan, task);
 }
 

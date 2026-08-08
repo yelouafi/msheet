@@ -43,7 +43,10 @@ import {
   AddIcon,
   DeleteIcon,
 } from "./icons";
-import type { ChartEditorModel } from "./use-chart-editor-model";
+import {
+  useChartEditorSelectionSnapshot,
+  type ChartEditorModel,
+} from "./use-chart-editor-model";
 import { useGridFocusReturn } from "./use-grid-focus-return";
 import { useUiStrings } from "./ui-i18n";
 import {
@@ -90,12 +93,15 @@ export function ChartEditorPanel({
   onCollapse: () => void;
 }) {
   const { t } = useUiStrings();
-  const { actions, selection, viewModel } = model;
+  const { actions, viewModel } = model;
   const returnFocusToGrid = useGridFocusReturn();
   const [lastViewModel, setLastViewModel] =
     useState<SpreadsheetChartEditorReadModel | null>(null);
   const [titleDraft, setTitleDraft] = useState("");
   const [rangeEdit, setRangeEdit] = useState<RangeEdit | null>(null);
+  const selection = useChartEditorSelectionSnapshot(
+    Boolean(viewModel || rangeEdit?.picking),
+  );
   const [nameDraft, setNameDraft] = useState<{ seriesIndex: number; text: string } | null>(null);
   const [pending, setPending] = useState<PendingSeries | null>(null);
   const [expandedSeries, setExpandedSeries] = useState<number | "new" | null>(null);

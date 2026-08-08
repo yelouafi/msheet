@@ -114,6 +114,7 @@ export type {
   PersistedState,
   SpreadsheetNativeWorkbookExport,
   SpreadsheetNativeWorkbookSessionApi,
+  SpreadsheetTextPasteResult,
   SpreadsheetXlsxWorkbookExport,
   SpreadsheetXlsxWorkbookSessionApi,
   XlsxCompatibilityWarning,

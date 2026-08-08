@@ -110,7 +110,6 @@ export interface ChartEditorActions {
 
 export interface ChartEditorModel {
   actions: ChartEditorActions;
-  selection: ChartEditorSelectionSnapshot;
   viewModel: SpreadsheetChartEditorReadModel | null;
 }
 
@@ -137,8 +136,24 @@ function createChartEditorSelectionSnapshot(): ChartEditorSelectionSnapshot {
 
 function getChartEditorSelectionSnapshotKey(
   snapshot: ChartEditorSelectionSnapshot,
+  active: boolean,
 ): string {
-  return createChartEditorReadModel() ? JSON.stringify(snapshot) : "inactive";
+  return active ? JSON.stringify(snapshot) : "inactive";
+}
+
+export function useChartEditorSelectionSnapshot(
+  active: boolean,
+): ChartEditorSelectionSnapshot {
+  const getSnapshotKey = useCallback(
+    (snapshot: ChartEditorSelectionSnapshot) =>
+      getChartEditorSelectionSnapshotKey(snapshot, active),
+    [active],
+  );
+  return useFocusedExternalModel(
+    subscribeSpreadsheetSessionRuntimeInvalidation,
+    createChartEditorSelectionSnapshot,
+    getSnapshotKey,
+  );
 }
 
 function createChartSourceHighlightSource(
@@ -165,11 +180,6 @@ export function useChartEditorModel(): ChartEditorModel {
   const viewModel = useFocusedExternalModel(
     subscribeSpreadsheetSessionRuntimeInvalidation,
     createChartEditorReadModel,
-  );
-  const selection = useFocusedExternalModel(
-    subscribeSpreadsheetSessionRuntimeInvalidation,
-    createChartEditorSelectionSnapshot,
-    getChartEditorSelectionSnapshotKey,
   );
   const dispatchCommand = useCallback(
     (command: SpreadsheetSheetObjectCommand) => getSession().sheetObjects.dispatchCommand(command),
@@ -510,7 +520,6 @@ export function useChartEditorModel(): ChartEditorModel {
 
   return {
     actions,
-    selection,
     viewModel,
   };
 }

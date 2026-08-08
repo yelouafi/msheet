@@ -110,7 +110,9 @@ describe("PersistenceCoordinator", () => {
     const coordinator = new PersistenceCoordinator({ backend, legacyStorage });
 
     await expect(coordinator.load()).resolves.toEqual(primary);
-    expect(legacyStorage.getItem).not.toHaveBeenCalled();
+    expect(legacyStorage.getItem)
+      .toHaveBeenCalledWith("msheet-data-recovery-authoritative");
+    expect(legacyStorage.getItem).not.toHaveBeenCalledWith("msheet-data");
     expect(backend.save).not.toHaveBeenCalled();
   });
 
@@ -126,6 +128,8 @@ describe("PersistenceCoordinator", () => {
 
     await expect(coordinator.load()).resolves.toEqual(legacy);
     expect(backend.save).toHaveBeenCalledWith(legacyRaw);
+    expect(legacyStorage.getItem)
+      .toHaveBeenCalledWith("msheet-data-recovery-authoritative");
     expect(legacyStorage.getItem).toHaveBeenCalledWith("msheet-data");
   });
 
@@ -201,11 +205,67 @@ describe("PersistenceCoordinator", () => {
     coordinator.replace(createState("fallback"));
     await coordinator.waitForIdle();
 
-    expect(setItem).toHaveBeenCalledTimes(1);
+    expect(setItem).toHaveBeenCalledTimes(2);
     expect(setItem).toHaveBeenCalledWith("msheet-data", expect.any(String));
+    expect(setItem).toHaveBeenCalledWith(
+      "msheet-data-recovery-authoritative",
+      "1",
+    );
     expect(JSON.parse(setItem.mock.calls[0]?.[1] as string).sheets.sheet1.name)
       .toBe("fallback");
     expect(onSaveFailure).not.toHaveBeenCalled();
     expect(onSaveStateChange).toHaveBeenLastCalledWith("saved");
+  });
+
+  it("reloads an authoritative recovery copy instead of stale IndexedDB data", async () => {
+    const values = new Map<string, string>();
+    const backend: BrowserPersistenceBackend = {
+      load: vi.fn(async () => JSON.stringify(createState("old-primary"))),
+      save: vi.fn(async () => {
+        throw new Error("IndexedDB is temporarily unavailable");
+      }),
+    };
+    const legacyStorage = {
+      getItem: vi.fn((key: string) => values.get(key) ?? null),
+      setItem: vi.fn((key: string, value: string) => {
+        values.set(key, value);
+      }),
+    };
+    const coordinator = new PersistenceCoordinator({ backend, legacyStorage });
+
+    coordinator.replace(createState("new-fallback"));
+    await coordinator.waitForIdle();
+
+    await expect(coordinator.load()).resolves.toEqual(createState("new-fallback"));
+    expect(values.get("msheet-data-recovery-authoritative")).toBe("1");
+  });
+
+  it("returns IndexedDB to authority after it accepts a newer save", async () => {
+    const values = new Map<string, string>();
+    let primaryRaw = JSON.stringify(createState("old-primary"));
+    let failPrimarySave = true;
+    const backend: BrowserPersistenceBackend = {
+      load: vi.fn(async () => primaryRaw),
+      save: vi.fn(async (serialized) => {
+        if (failPrimarySave) throw new Error("IndexedDB is temporarily unavailable");
+        primaryRaw = serialized;
+      }),
+    };
+    const legacyStorage = {
+      getItem: vi.fn((key: string) => values.get(key) ?? null),
+      setItem: vi.fn((key: string, value: string) => {
+        values.set(key, value);
+      }),
+    };
+    const coordinator = new PersistenceCoordinator({ backend, legacyStorage });
+
+    coordinator.replace(createState("fallback"));
+    await coordinator.waitForIdle();
+    failPrimarySave = false;
+    coordinator.replace(createState("refreshed-primary"));
+    await coordinator.waitForIdle();
+
+    expect(values.get("msheet-data-recovery-authoritative")).toBe("0");
+    await expect(coordinator.load()).resolves.toEqual(createState("refreshed-primary"));
   });
 });

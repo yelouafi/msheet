@@ -130,6 +130,7 @@ export type {
   SpreadsheetClipboardOverlayModel,
   SpreadsheetClipboardSessionApi,
 } from "./clipboard-session";
+export type { SpreadsheetTextPasteResult } from "./clipboard-actions";
 export type {
   SpreadsheetDelimitedTextExportOptions,
   SpreadsheetDelimitedTextExportResult,

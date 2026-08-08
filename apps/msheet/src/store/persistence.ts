@@ -16,6 +16,9 @@ import {
 } from "../browser-persistence/serialization";
 
 const STORAGE_KEY = "msheet-data";
+const RECOVERY_AUTHORITY_KEY = "msheet-data-recovery-authoritative";
+const RECOVERY_AUTHORITATIVE_VALUE = "1";
+const RECOVERY_NON_AUTHORITATIVE_VALUE = "0";
 const SAVE_DEBOUNCE_MS = 500;
 const LEGACY_RECOVERY_MAX_CHARACTERS = 4_000_000;
 
@@ -99,27 +102,36 @@ export class PersistenceCoordinator {
       // unavailable or its current record cannot be read.
     }
     const primaryState = parsePersistedState(primaryRaw);
+
+    if (this.isRecoveryCopyAuthoritative()) {
+      const recovery = this.loadRecoveryCopy();
+      if (recovery) {
+        try {
+          await this.backend.save(recovery.raw);
+          this.setRecoveryCopyAuthority(false);
+        } catch {
+          // Keep the recovery copy authoritative until IndexedDB accepts it.
+        }
+        return recovery.state;
+      }
+      this.setRecoveryCopyAuthority(false);
+    }
+
     if (primaryState) return primaryState;
 
-    let legacyRaw: string | null = null;
-    try {
-      legacyRaw = this.legacyStorage?.getItem(STORAGE_KEY) ?? null;
-    } catch {
-      return null;
-    }
-    const legacyState = parsePersistedState(legacyRaw);
-    if (!legacyState || !legacyRaw) return null;
+    const legacy = this.loadRecoveryCopy();
+    if (!legacy) return null;
 
     // Keep the old localStorage value as a recovery copy. Complete the small
     // one-time migration before startup continues so an immediate reload
     // cannot race the IndexedDB transaction.
     try {
-      await this.backend.save(legacyRaw);
+      await this.backend.save(legacy.raw);
     } catch {
       // The valid legacy snapshot can still start the workbook even when the
       // preferred backend is temporarily unavailable.
     }
-    return legacyState;
+    return legacy.state;
   }
 
   schedule(createState: () => PersistedState): void {
@@ -206,28 +218,65 @@ export class PersistenceCoordinator {
     try {
       await this.backend.save(serialized);
     } catch (error) {
-      if (!this.saveRecoveryCopy(serialized)) throw error;
+      if (!this.saveRecoveryCopy(serialized, true)) throw error;
       return job.revision === this.revision;
     }
-    this.saveRecoveryCopy(serialized);
+    this.saveRecoveryCopy(serialized, false);
     return job.revision === this.revision;
   }
 
-  private saveRecoveryCopy(serialized: string): boolean {
+  private isRecoveryCopyAuthoritative(): boolean {
+    try {
+      return this.legacyStorage?.getItem(RECOVERY_AUTHORITY_KEY)
+        === RECOVERY_AUTHORITATIVE_VALUE;
+    } catch {
+      return false;
+    }
+  }
+
+  private loadRecoveryCopy(): { raw: string; state: PersistedState } | null {
+    let raw: string | null = null;
+    try {
+      raw = this.legacyStorage?.getItem(STORAGE_KEY) ?? null;
+    } catch {
+      return null;
+    }
+    const state = parsePersistedState(raw);
+    return state && raw ? { raw, state } : null;
+  }
+
+  private setRecoveryCopyAuthority(authoritative: boolean): boolean {
+    if (!this.legacyStorage?.setItem) return false;
+    try {
+      this.legacyStorage.setItem(
+        RECOVERY_AUTHORITY_KEY,
+        authoritative
+          ? RECOVERY_AUTHORITATIVE_VALUE
+          : RECOVERY_NON_AUTHORITATIVE_VALUE,
+      );
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  private saveRecoveryCopy(serialized: string, authoritative: boolean): boolean {
     if (
       serialized.length > LEGACY_RECOVERY_MAX_CHARACTERS
       || !this.legacyStorage?.setItem
     ) {
+      if (!authoritative) this.setRecoveryCopyAuthority(false);
       return false;
     }
     try {
       this.legacyStorage.setItem(STORAGE_KEY, serialized);
-      return true;
     } catch {
+      if (!authoritative) this.setRecoveryCopyAuthority(false);
       // IndexedDB remains authoritative after a successful primary write. If
       // it failed, the caller will surface the error because no fallback saved.
       return false;
     }
+    return this.setRecoveryCopyAuthority(authoritative);
   }
 
   private resolveIdleWaitersIfIdle(): void {

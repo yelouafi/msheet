@@ -302,7 +302,6 @@ export {
 
 export {
   type GridViewportCanvasModel,
-  type GridViewportDynamicOverlayItem,
 } from "./grid-viewport-canvas";
 
 export {

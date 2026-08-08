@@ -23,6 +23,7 @@ import {
   pasteSpecial as pasteClipboardSpecial,
   pasteText as pasteClipboardText,
   type ClipboardActionContext,
+  type SpreadsheetTextPasteResult,
 } from "./clipboard-actions";
 import type { SessionKernel } from "./session-kernel";
 import type {
@@ -112,7 +113,7 @@ export interface SpreadsheetClipboardSessionApi {
   getPayload(): SpreadsheetClipboardPayload | null;
   dismissOverlay(): void;
   pasteText(text: string): CellWriteResult;
-  pasteTextAsync(text: string): Promise<CellWriteResult>;
+  pasteTextAsync(text: string): Promise<SpreadsheetTextPasteResult>;
   pastePayload(payload: SpreadsheetClipboardPayload): CellWriteResult;
   paste(): CellWriteResult;
   insertCells(shift?: SpreadsheetClipboardInsertShift): boolean;
@@ -164,7 +165,7 @@ export class ClipboardSessionFacet implements SpreadsheetClipboardSessionApi {
     return result;
   }
 
-  async pasteTextAsync(text: string): Promise<CellWriteResult> {
+  async pasteTextAsync(text: string): Promise<SpreadsheetTextPasteResult> {
     const actionContext = this.getActionContext();
     const prepared = await this.context.textPastePreparationExecutor.prepare({
       settings: this.context.engine.getSettings(),

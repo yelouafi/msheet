@@ -12,7 +12,6 @@ export {
   type GridInteractionLayerHostModel,
   type GridRootElementHostModel,
   type GridViewportCanvasModel,
-  type GridViewportDynamicOverlayItem,
 } from "@msheet/renderer";
 
 export {

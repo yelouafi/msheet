@@ -98,25 +98,12 @@ export interface GridViewportCanvasHostRootStyle {
 }
 
 export interface GridViewportCanvasModel {
-  dynamicOverlayItems: readonly GridViewportDynamicOverlayItem[];
   foregroundCacheKey?: unknown;
   frameModel: GridFrameModel;
   host: GridViewportCanvasHostModel;
   paintCacheKey?: unknown;
   scrollbarModel?: GridRootScrollbarModel;
   viewport: GridFrameModel["renderTransaction"]["viewport"];
-}
-
-export interface GridViewportDynamicOverlayItem {
-  axis?: "horizontal" | "vertical";
-  backgroundColor: string;
-  composite?: "multiply";
-  font?: string;
-  kind: "fill" | "header" | "line";
-  lineStyle?: "solid" | "dashed" | "dotted";
-  rect: LayoutRect;
-  text?: string;
-  textColor?: string;
 }
 
 export interface GridViewportCanvasModelInput {
@@ -233,7 +220,6 @@ export function createGridViewportCanvasModel({
   const viewport = frameModel.renderTransaction.viewport;
 
   return {
-    dynamicOverlayItems: createGridViewportDynamicOverlayItems(frameModel),
     ...(foregroundCacheKey !== undefined ? { foregroundCacheKey } : {}),
     frameModel,
     host: createGridViewportCanvasHostModel({ viewport }),
@@ -1185,185 +1171,6 @@ function areGridViewportStaticOverlaysEqual(
       previousModel.scrollbarModel,
       model.scrollbarModel,
     );
-}
-
-function createGridViewportDynamicOverlayItems(
-  frameModel: GridFrameModel,
-): GridViewportDynamicOverlayItem[] {
-  return [
-    ...createGridViewportSelectionFillItems(frameModel.cellPanes),
-    ...createGridViewportSelectionCommandItems(frameModel),
-    ...createGridViewportHeaderSelectionItems(frameModel),
-  ];
-}
-
-function createGridViewportSelectionFillItems(
-  cellPanes: readonly GridViewportCellPanePaintModel[],
-): GridViewportDynamicOverlayItem[] {
-  return cellPanes.flatMap(({ cells, pane }) =>
-    cells.flatMap((cell) => {
-      if (!cell.selectionBackgroundColor) return [];
-      const rect = intersectLayoutRects(
-        {
-          height: cell.rect.height,
-          left: pane.viewportRect.left + cell.rect.left - pane.sheetViewport.left,
-          top: pane.viewportRect.top + cell.rect.top - pane.sheetViewport.top,
-          width: cell.rect.width,
-        },
-        pane.viewportRect,
-      );
-      return rect ? [{
-        backgroundColor: cell.selectionBackgroundColor,
-        composite: "multiply" as const,
-        kind: "fill" as const,
-        rect,
-      }] : [];
-    })
-  );
-}
-
-function createGridViewportSelectionCommandItems(
-  frameModel: GridFrameModel,
-): GridViewportDynamicOverlayItem[] {
-  const commands = frameModel.overlayCommandGroups[
-    SELECTION_OVERLAY_COMMAND_GROUP_INDEX
-  ] ?? [];
-  const panes = frameModel.renderTransaction.cellPanes.map((pane) =>
-    getOverlayPane(pane, frameModel.renderTransaction)
-  );
-  return panes.flatMap((pane) =>
-    toPaneCommands(commands, pane).flatMap((command) => {
-      if (command.kind === "strokeRect" || command.kind === "text") return [];
-      const rect = intersectLayoutRects(
-        {
-          ...command.rect,
-          left: command.rect.left + pane.viewportRect.left,
-          top: command.rect.top + pane.viewportRect.top,
-        },
-        pane.viewportRect,
-      );
-      if (!rect) return [];
-      return [{
-        ...(command.kind === "line"
-          ? {
-              axis: command.axis,
-              kind: "line" as const,
-              lineStyle: command.lineStyle as "solid" | "dashed" | "dotted",
-            }
-          : { kind: "fill" as const }),
-        backgroundColor: command.color,
-        rect,
-      }];
-    })
-  );
-}
-
-function createGridViewportHeaderSelectionItems(
-  frameModel: GridFrameModel,
-): GridViewportDynamicOverlayItem[] {
-  const { headerSelection, layout, renderTransaction } = frameModel;
-  const chrome = getTransactionChrome(renderTransaction);
-  const selectedRows = getGridViewportSelectedIndexSpans(headerSelection, "row");
-  const selectedColumns = getGridViewportSelectedIndexSpans(headerSelection, "col");
-  const fontScale = chrome.columnHeaderHeight / 24;
-  const font = `500 ${12 * fontScale}px ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`;
-  const items: GridViewportDynamicOverlayItem[] = [];
-
-  for (const pane of renderTransaction.columnHeaderPanes) {
-    for (let col = pane.window.start; col <= pane.window.end; col += 1) {
-      if (!isGridViewportIndexSelected(col, selectedColumns)) continue;
-      const left = pane.viewportRect.left
-        + (layout.columnBoundaries[col] ?? 0)
-        - pane.sheetOffset;
-      const right = pane.viewportRect.left
-        + (layout.columnBoundaries[col + 1] ?? 0)
-        - pane.sheetOffset;
-      const rect = intersectLayoutRects({
-        height: chrome.columnHeaderHeight,
-        left,
-        top: pane.viewportRect.top,
-        width: right - left,
-      }, pane.viewportRect);
-      if (!rect) continue;
-      items.push({
-        backgroundColor: "#dbeafe",
-        font,
-        kind: "header",
-        rect,
-        text: getGridViewportColumnLabel(col),
-        textColor: "#1d4ed8",
-      });
-    }
-  }
-  for (const pane of renderTransaction.rowHeaderPanes) {
-    for (let row = pane.window.start; row <= pane.window.end; row += 1) {
-      if (!isGridViewportIndexSelected(row, selectedRows)) continue;
-      const top = pane.viewportRect.top
-        + (layout.rowBoundaries[row] ?? 0)
-        - pane.sheetOffset;
-      const bottom = pane.viewportRect.top
-        + (layout.rowBoundaries[row + 1] ?? 0)
-        - pane.sheetOffset;
-      const rect = intersectLayoutRects({
-        height: bottom - top,
-        left: pane.viewportRect.left,
-        top,
-        width: chrome.rowHeaderWidth,
-      }, pane.viewportRect);
-      if (!rect) continue;
-      items.push({
-        backgroundColor: "#dbeafe",
-        font,
-        kind: "header",
-        rect,
-        text: String(row + 1),
-        textColor: "#1d4ed8",
-      });
-    }
-  }
-  return items;
-}
-
-function getGridViewportSelectedIndexSpans(
-  selection: HeaderSelectionState,
-  axis: "row" | "col",
-): Array<{ end: number; start: number }> {
-  return selection.ranges.map((range) => ({
-    end: Math.max(range.start[axis], range.end[axis]),
-    start: Math.min(range.start[axis], range.end[axis]),
-  }));
-}
-
-function isGridViewportIndexSelected(
-  index: number,
-  spans: readonly { end: number; start: number }[],
-): boolean {
-  return spans.some((span) => index >= span.start && index <= span.end);
-}
-
-function getGridViewportColumnLabel(col: number): string {
-  let value = col + 1;
-  let label = "";
-  while (value > 0) {
-    const remainder = (value - 1) % 26;
-    label = String.fromCharCode(65 + remainder) + label;
-    value = Math.floor((value - 1) / 26);
-  }
-  return label;
-}
-
-function intersectLayoutRects(left: LayoutRect, right: LayoutRect): LayoutRect | null {
-  const nextLeft = Math.max(left.left, right.left);
-  const nextTop = Math.max(left.top, right.top);
-  const nextRight = Math.min(left.left + left.width, right.left + right.width);
-  const nextBottom = Math.min(left.top + left.height, right.top + right.height);
-  if (nextRight <= nextLeft || nextBottom <= nextTop) return null;
-  return {
-    height: nextBottom - nextTop,
-    left: nextLeft,
-    top: nextTop,
-    width: nextRight - nextLeft,
-  };
 }
 
 function areCanvasTableRegionsEqual(
