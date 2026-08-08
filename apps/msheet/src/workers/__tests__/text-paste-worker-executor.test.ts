@@ -48,6 +48,12 @@ class FakeWorker {
   }
 }
 
+class PostMessageFailingWorker extends FakeWorker {
+  override postMessage(): void {
+    throw new Error("postMessage blocked by browser policy");
+  }
+}
+
 describe("TextPasteWorkerExecutor", () => {
   it("keeps small clipboard payloads on the synchronous path", async () => {
     let workerCreated = false;
@@ -80,6 +86,48 @@ describe("TextPasteWorkerExecutor", () => {
       getPreparedCellInput(prepared, index)
     ))).toEqual(["North", "25%"]);
     expect(worker.terminated).toBe(false);
+  });
+
+  it("falls back synchronously when posting to the worker fails", async () => {
+    const worker = new PostMessageFailingWorker();
+    const executor = new TextPasteWorkerExecutor(
+      () => worker as unknown as Worker,
+      1,
+    );
+
+    const prepared = await executor.prepare(INPUT);
+
+    expect(Array.from({ length: prepared.kinds.length }, (_, index) => (
+      getPreparedCellInput(prepared, index)
+    ))).toEqual(["North", "25%"]);
+    expect(worker.terminated).toBe(true);
+  });
+
+  it("falls back synchronously after an asynchronous worker load error", async () => {
+    const worker = new FakeWorker();
+    let workerCreations = 0;
+    const executor = new TextPasteWorkerExecutor(
+      () => {
+        workerCreations += 1;
+        return worker as unknown as Worker;
+      },
+      1,
+    );
+    executor.prewarm();
+    const pending = executor.prepare(INPUT);
+
+    worker.onerror?.({ message: "module load blocked" } as ErrorEvent);
+    const prepared = await pending;
+    const subsequentPrepared = await executor.prepare(INPUT);
+
+    expect(Array.from({ length: prepared.kinds.length }, (_, index) => (
+      getPreparedCellInput(prepared, index)
+    ))).toEqual(["North", "25%"]);
+    expect(Array.from({ length: subsequentPrepared.kinds.length }, (_, index) => (
+      getPreparedCellInput(subsequentPrepared, index)
+    ))).toEqual(["North", "25%"]);
+    expect(workerCreations).toBe(1);
+    expect(worker.terminated).toBe(true);
   });
 
   it("rejects pending work when disposed", async () => {

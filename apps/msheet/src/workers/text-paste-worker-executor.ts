@@ -10,6 +10,7 @@ import type {
 } from "./text-paste.worker";
 
 interface PendingTextPastePreparation {
+  input: TextPastePreparationInput;
   reject(error: unknown): void;
   resolve(prepared: PreparedTextPaste): void;
 }
@@ -31,6 +32,7 @@ function createWorker(): Worker {
 
 export class TextPasteWorkerExecutor implements TextPastePreparationExecutor {
   private readonly pending = new Map<number, PendingTextPastePreparation>();
+  private workerUnavailable = false;
   private worker: Worker | null = null;
 
   constructor(
@@ -39,6 +41,7 @@ export class TextPasteWorkerExecutor implements TextPastePreparationExecutor {
   ) {}
 
   prewarm(): void {
+    if (this.workerUnavailable) return;
     this.getWorker();
   }
 
@@ -46,17 +49,25 @@ export class TextPasteWorkerExecutor implements TextPastePreparationExecutor {
     if (input.text.length < this.workerTextLength) {
       return Promise.resolve(prepareTextPaste(input));
     }
+    if (this.workerUnavailable) {
+      return Promise.resolve(prepareTextPaste(input));
+    }
 
-    const worker = this.getWorker();
+    let worker: Worker;
+    try {
+      worker = this.getWorker();
+    } catch {
+      this.workerUnavailable = true;
+      return Promise.resolve(prepareTextPaste(input));
+    }
     const id = nextTextPasteRequestId;
     nextTextPasteRequestId += 1;
     return new Promise<PreparedTextPaste>((resolve, reject) => {
-      this.pending.set(id, { reject, resolve });
+      this.pending.set(id, { input, reject, resolve });
       try {
         worker.postMessage({ id, input } satisfies TextPasteWorkerRequest);
-      } catch (error) {
-        this.pending.delete(id);
-        reject(error);
+      } catch {
+        this.handleWorkerFailure(worker);
       }
     });
   }
@@ -83,17 +94,30 @@ export class TextPasteWorkerExecutor implements TextPastePreparationExecutor {
       this.pending.delete(event.data.id);
       pending.resolve(event.data.prepared);
     };
-    worker.onerror = (event) => {
-      const error = new Error(event.message || "Text paste worker failed.");
-      this.worker = null;
-      worker.onmessage = null;
-      worker.onerror = null;
-      worker.terminate();
-      for (const pending of this.pending.values()) pending.reject(error);
-      this.pending.clear();
+    worker.onerror = () => {
+      this.handleWorkerFailure(worker);
     };
     this.worker = worker;
     return worker;
+  }
+
+  private handleWorkerFailure(worker: Worker): void {
+    this.workerUnavailable = true;
+    if (this.worker === worker) {
+      this.worker = null;
+    }
+    worker.onmessage = null;
+    worker.onerror = null;
+    worker.terminate();
+    const pendingPreparations = [...this.pending.values()];
+    this.pending.clear();
+    for (const pending of pendingPreparations) {
+      try {
+        pending.resolve(prepareTextPaste(pending.input));
+      } catch (error) {
+        pending.reject(error);
+      }
+    }
   }
 }
 

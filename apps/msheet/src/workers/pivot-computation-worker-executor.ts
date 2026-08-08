@@ -2,6 +2,7 @@ import {
   createPivotComputationTransportRequest,
   PivotComputationCanceledError,
   restorePivotComputationTransportOutput,
+  synchronousPivotComputationExecutor,
   type ComputePivotResultInput,
   type PivotComputationExecution,
   type PivotComputationExecutor,
@@ -23,6 +24,7 @@ interface PivotComputationWorkerRequest {
 
 interface QueuedPivotComputation {
   datasetId: string;
+  fallbackExecution: PivotComputationExecution | null;
   input: ComputePivotResultInput;
   reject: (error: unknown) => void;
   resolve: (output: PivotComputationOutput) => void;
@@ -84,12 +86,13 @@ implements PivotComputationExecutor {
   private readonly queue: QueuedPivotComputation[] = [];
   private queueStartScheduled = false;
   private prewarmRequested = false;
+  private workerUnavailable = false;
   private readonly workerSlots: PivotComputationWorkerSlot[] = [];
 
   constructor(private readonly maxConcurrency: number) {}
 
   prewarm(): void {
-    if (this.prewarmRequested) return;
+    if (this.prewarmRequested || this.workerUnavailable) return;
     const workerSlot = this.acquireWorkerSlot();
     if (!workerSlot) return;
     this.prewarmRequested = true;
@@ -99,7 +102,7 @@ implements PivotComputationExecutor {
         request: PIVOT_WORKER_PREWARM_REQUEST,
       } satisfies PivotComputationWorkerRequest);
     } catch {
-      this.prewarmRequested = false;
+      this.markWorkerUnavailable(workerSlot);
       this.disposeWorkerSlot(workerSlot);
     }
   }
@@ -109,6 +112,7 @@ implements PivotComputationExecutor {
     const result = new Promise<PivotComputationOutput>((resolve, reject) => {
       computation = {
         datasetId: this.getDatasetId(input),
+        fallbackExecution: null,
         input,
         reject,
         resolve,
@@ -123,6 +127,7 @@ implements PivotComputationExecutor {
     return {
       cancel: (): void => {
         if (computation.settled) return;
+        computation.fallbackExecution?.cancel();
         if (!computation.started) {
           const queueIndex = this.queue.indexOf(computation);
           if (queueIndex >= 0) this.queue.splice(queueIndex, 1);
@@ -139,7 +144,20 @@ implements PivotComputationExecutor {
 
   private startQueuedComputations(): void {
     while (this.queue.length > 0) {
-      const workerSlot = this.acquireWorkerSlot();
+      if (this.workerUnavailable) {
+        const computation = this.queue.shift()!;
+        if (computation.settled) continue;
+        computation.started = true;
+        this.startSynchronousFallback(computation, null);
+        continue;
+      }
+      let workerSlot: PivotComputationWorkerSlot | null;
+      try {
+        workerSlot = this.acquireWorkerSlot();
+      } catch {
+        this.markWorkerUnavailable(null);
+        continue;
+      }
       if (!workerSlot) return;
       const computation = this.queue.shift()!;
       if (computation.settled) continue;
@@ -195,13 +213,45 @@ implements PivotComputationExecutor {
         id,
         request,
       } satisfies PivotComputationWorkerRequest);
-    } catch (error) {
-      this.finishComputation(
-        computation,
-        () => computation.reject(error),
-        false,
-      );
+    } catch {
+      this.markWorkerUnavailable(workerSlot);
+      this.startSynchronousFallback(computation, workerSlot);
     }
+  }
+
+  private startSynchronousFallback(
+    computation: QueuedPivotComputation,
+    workerSlot: PivotComputationWorkerSlot | null,
+  ): void {
+    if (computation.settled) return;
+    if (workerSlot) {
+      computation.workerSlot = null;
+      workerSlot.busy = false;
+      workerSlot.computation = null;
+      workerSlot.requestId = null;
+      this.disposeWorkerSlot(workerSlot);
+    }
+    const fallbackExecution = synchronousPivotComputationExecutor.execute(
+      computation.input,
+    );
+    computation.fallbackExecution = fallbackExecution;
+    this.scheduleQueuedComputations();
+    void fallbackExecution.result.then(
+      (output) => {
+        this.finishComputation(
+          computation,
+          () => computation.resolve(output),
+          false,
+        );
+      },
+      (error: unknown) => {
+        this.finishComputation(
+          computation,
+          () => computation.reject(error),
+          false,
+        );
+      },
+    );
   }
 
   private finishComputation(
@@ -213,12 +263,15 @@ implements PivotComputationExecutor {
     computation.settled = true;
     const workerSlot = computation.workerSlot;
     computation.workerSlot = null;
+    computation.fallbackExecution = null;
     computation.started = false;
     if (workerSlot) {
       workerSlot.busy = false;
       workerSlot.computation = null;
       workerSlot.requestId = null;
-      if (!keepWorker) this.disposeWorkerSlot(workerSlot);
+      if (!keepWorker || this.workerUnavailable) {
+        this.disposeWorkerSlot(workerSlot);
+      }
     }
     this.scheduleQueuedComputations();
     settleResult();
@@ -273,22 +326,30 @@ implements PivotComputationExecutor {
         );
       }
     };
-    worker.onerror = (event) => {
+    worker.onerror = () => {
       const computation = workerSlot.computation;
+      this.markWorkerUnavailable(workerSlot);
       if (!computation || computation.settled) {
         this.disposeWorkerSlot(workerSlot);
+        this.scheduleQueuedComputations();
         return;
       }
-      this.finishComputation(
-        computation,
-        () => computation.reject(new Error(
-          event.message || "PivotTable computation worker failed.",
-        )),
-        false,
-      );
+      this.startSynchronousFallback(computation, workerSlot);
     };
     this.workerSlots.push(workerSlot);
     return workerSlot;
+  }
+
+  private markWorkerUnavailable(
+    failedWorkerSlot: PivotComputationWorkerSlot | null,
+  ): void {
+    this.prewarmRequested = false;
+    this.workerUnavailable = true;
+    for (const workerSlot of [...this.workerSlots]) {
+      if (workerSlot !== failedWorkerSlot && !workerSlot.busy) {
+        this.disposeWorkerSlot(workerSlot);
+      }
+    }
   }
 
   private disposeWorkerSlot(workerSlot: PivotComputationWorkerSlot): void {

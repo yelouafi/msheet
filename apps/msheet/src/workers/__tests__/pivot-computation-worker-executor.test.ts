@@ -62,6 +62,12 @@ class FakeWorker {
   }
 }
 
+class PostMessageFailingWorker extends FakeWorker {
+  override postMessage(): void {
+    throw new Error("postMessage blocked by browser policy");
+  }
+}
+
 const input: ComputePivotResultInput = {
   fields: [
     { id: "region", name: "Region" },
@@ -126,6 +132,36 @@ describe("pivotComputationWorkerExecutor", () => {
     worker.complete();
     const output = await execution.result;
     expect(output.result.rowTree[0]?.value).toBe("East");
+  });
+
+  it("falls back synchronously when posting the prewarm request fails", async () => {
+    vi.stubGlobal("Worker", PostMessageFailingWorker);
+    const executor = createPivotComputationWorkerExecutor();
+
+    executor.prewarm();
+    const execution = executor.execute(input);
+    const output = await execution.result;
+
+    expect(output.result.rowTree[0]?.value).toBe("East");
+    expect(FakeWorker.instances).toHaveLength(1);
+    expect(FakeWorker.instances[0]?.terminated).toBe(true);
+  });
+
+  it("falls back synchronously after an asynchronous worker load error", async () => {
+    vi.stubGlobal("Worker", FakeWorker);
+    const executor = createPivotComputationWorkerExecutor();
+    executor.prewarm();
+    const worker = FakeWorker.instances[0]!;
+    const execution = executor.execute(input);
+
+    worker.onerror?.({ message: "module load blocked" } as ErrorEvent);
+    const output = await execution.result;
+    const subsequentOutput = await executor.execute(input).result;
+
+    expect(output.result.rowTree[0]?.value).toBe("East");
+    expect(subsequentOutput.result.rowTree[0]?.value).toBe("East");
+    expect(FakeWorker.instances).toHaveLength(1);
+    expect(worker.terminated).toBe(true);
   });
 
   it("returns control before a worker result and restores the response", async () => {
