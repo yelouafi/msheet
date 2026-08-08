@@ -10,7 +10,7 @@ import {
   type SpreadsheetSettings,
 } from "@msheet/workbook";
 import {
-  loadState,
+  loadBrowserState,
   debouncedSave,
   replaceRecoveryState,
   scheduleDebouncedSave,
@@ -62,12 +62,6 @@ export interface SpreadsheetRuntime {
     listener: SpreadsheetRuntimeInvalidationListener,
   ) => () => void;
 }
-
-const localStorageAdapter: PersistenceAdapter = {
-  load: loadState,
-  save: debouncedSave,
-  scheduleSave: scheduleDebouncedSave,
-};
 
 let formulaFunctionPacks: NonNullable<EngineOptions["formulaFunctionPacks"]> = [];
 let formulaReady = formulaFunctionPacks.length > 0;
@@ -125,12 +119,6 @@ export function hydrateSpreadsheetRuntimeFormulaFunctionPacks(): Promise<void> {
 
 export function isSpreadsheetRuntimeFormulaReady(): boolean {
   return formulaReady;
-}
-
-function resolveInitializationPersistence(
-  options: Partial<SpreadsheetRuntimeOptions>,
-): PersistenceAdapter | null {
-  return options.persistence === undefined ? localStorageAdapter : options.persistence;
 }
 
 export function createSpreadsheetRuntime(options: SpreadsheetRuntimeOptions): SpreadsheetRuntime {
@@ -466,8 +454,11 @@ export async function initializeSpreadsheetRuntime(
   options: Partial<SpreadsheetRuntimeOptions> = {},
 ): Promise<void> {
   const packs = options.formulaFunctionPacks ?? (formulaReady ? formulaFunctionPacks : []);
+  const persistence = options.persistence === undefined
+    ? createAutosavedPersistence(await loadBrowserState())
+    : options.persistence;
   resetSpreadsheetRuntime({
-    persistence: resolveInitializationPersistence(options),
+    persistence,
     rows: options.rows,
     cols: options.cols,
     locale: options.locale,

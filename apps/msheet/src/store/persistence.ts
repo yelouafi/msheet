@@ -2,85 +2,304 @@ import type { PersistedState } from "@msheet/workbook";
 import {
   publishUiFeedback,
   setWorkbookSaveState,
+  type WorkbookSaveState,
 } from "../ui-feedback";
+import {
+  IndexedDbPersistenceBackend,
+  LocalStoragePersistenceBackend,
+  type BrowserPersistenceBackend,
+} from "../browser-persistence/backend";
+import {
+  PersistedStateSerializationCancelledError,
+  serializePersistedState,
+  type PersistedStateSerializationOptions,
+} from "../browser-persistence/serialization";
 
 const STORAGE_KEY = "msheet-data";
 const SAVE_DEBOUNCE_MS = 500;
+const LEGACY_RECOVERY_MAX_CHARACTERS = 4_000_000;
 
-function saveState(state: PersistedState): void {
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-    setWorkbookSaveState("saved");
-  } catch {
-    setWorkbookSaveState("error");
-    publishUiFeedback({ code: "saveFailed" });
-  }
+interface PendingSave {
+  createState: () => PersistedState;
+  due: boolean;
+  revision: number;
 }
 
-function reportSaveFailure(): void {
-  setWorkbookSaveState("error");
-  publishUiFeedback({ code: "saveFailed" });
+export interface PersistenceCoordinatorOptions {
+  backend: BrowserPersistenceBackend;
+  debounceMs?: number;
+  legacyStorage?: Pick<Storage, "getItem"> & Partial<Pick<Storage, "setItem">>;
+  onSaveFailure?: () => void;
+  onSaveStateChange?: (state: WorkbookSaveState) => void;
+  serialization?: PersistedStateSerializationOptions;
 }
 
-export function loadState(): PersistedState | null {
+function normalizePersistedState(data: PersistedState & { activeSheetId?: string }): PersistedState | null {
+  if (!data.sheets || !data.sheetOrder) return null;
+  return {
+    sheets: data.sheets,
+    sheetOrder: data.sheetOrder,
+    config: data.config,
+    namedRanges: data.namedRanges ?? {},
+    tables: data.tables ?? {},
+    pivotSources: data.pivotSources ?? {},
+    pivotTables: data.pivotTables ?? {},
+    sheetObjects: data.sheetObjects ?? {},
+    locale: data.locale,
+    functionLanguage: data.functionLanguage,
+    dateOrderPreference: data.dateOrderPreference,
+    decimalSeparator: data.decimalSeparator,
+    thousandsSeparator: data.thousandsSeparator,
+    currencySymbol: data.currencySymbol,
+    customColors: data.customColors,
+  };
+}
+
+function parsePersistedState(raw: string | null): PersistedState | null {
+  if (!raw) return null;
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return null;
-    const data = JSON.parse(raw) as PersistedState & { activeSheetId?: string };
-    if (!data.sheets || !data.sheetOrder) return null;
-    return {
-      sheets: data.sheets,
-      sheetOrder: data.sheetOrder,
-      config: data.config,
-      namedRanges: data.namedRanges ?? {},
-      tables: data.tables ?? {},
-      pivotSources: data.pivotSources ?? {},
-      pivotTables: data.pivotTables ?? {},
-      sheetObjects: data.sheetObjects ?? {},
-      locale: data.locale,
-      functionLanguage: data.functionLanguage,
-      dateOrderPreference: data.dateOrderPreference,
-      decimalSeparator: data.decimalSeparator,
-      thousandsSeparator: data.thousandsSeparator,
-      currencySymbol: data.currencySymbol,
-      customColors: data.customColors,
-    };
+    return normalizePersistedState(
+      JSON.parse(raw) as PersistedState & { activeSheetId?: string },
+    );
   } catch {
     return null;
   }
 }
 
-let saveTimer: ReturnType<typeof setTimeout> | null = null;
-let pendingStateFactory: (() => PersistedState) | null = null;
+export class PersistenceCoordinator {
+  private readonly backend: BrowserPersistenceBackend;
+  private readonly debounceMs: number;
+  private readonly legacyStorage: (
+    Pick<Storage, "getItem"> & Partial<Pick<Storage, "setItem">>
+  ) | undefined;
+  private readonly onSaveFailure: () => void;
+  private readonly onSaveStateChange: (state: WorkbookSaveState) => void;
+  private readonly serialization: PersistedStateSerializationOptions;
+  private inFlight: Promise<void> | null = null;
+  private pending: PendingSave | null = null;
+  private revision = 0;
+  private saveTimer: ReturnType<typeof setTimeout> | null = null;
+  private readonly idleResolvers = new Set<() => void>();
+
+  constructor(options: PersistenceCoordinatorOptions) {
+    this.backend = options.backend;
+    this.debounceMs = options.debounceMs ?? SAVE_DEBOUNCE_MS;
+    this.legacyStorage = options.legacyStorage;
+    this.onSaveFailure = options.onSaveFailure ?? (() => {});
+    this.onSaveStateChange = options.onSaveStateChange ?? (() => {});
+    this.serialization = options.serialization ?? {};
+  }
+
+  async load(): Promise<PersistedState | null> {
+    let primaryRaw: string | null = null;
+    try {
+      primaryRaw = await this.backend.load();
+    } catch {
+      // The legacy snapshot below remains a recovery path when IndexedDB is
+      // unavailable or its current record cannot be read.
+    }
+    const primaryState = parsePersistedState(primaryRaw);
+    if (primaryState) return primaryState;
+
+    let legacyRaw: string | null = null;
+    try {
+      legacyRaw = this.legacyStorage?.getItem(STORAGE_KEY) ?? null;
+    } catch {
+      return null;
+    }
+    const legacyState = parsePersistedState(legacyRaw);
+    if (!legacyState || !legacyRaw) return null;
+
+    // Keep the old localStorage value as a recovery copy. Complete the small
+    // one-time migration before startup continues so an immediate reload
+    // cannot race the IndexedDB transaction.
+    try {
+      await this.backend.save(legacyRaw);
+    } catch {
+      // The valid legacy snapshot can still start the workbook even when the
+      // preferred backend is temporarily unavailable.
+    }
+    return legacyState;
+  }
+
+  schedule(createState: () => PersistedState): void {
+    this.revision += 1;
+    this.pending = {
+      createState,
+      due: false,
+      revision: this.revision,
+    };
+    if (this.saveTimer) globalThis.clearTimeout(this.saveTimer);
+    this.onSaveStateChange("saving");
+    this.saveTimer = globalThis.setTimeout(() => {
+      this.saveTimer = null;
+      if (this.pending) this.pending.due = true;
+      this.pump();
+    }, this.debounceMs);
+  }
+
+  replace(state: PersistedState): void {
+    this.revision += 1;
+    if (this.saveTimer) {
+      globalThis.clearTimeout(this.saveTimer);
+      this.saveTimer = null;
+    }
+    this.pending = {
+      createState: () => state,
+      due: true,
+      revision: this.revision,
+    };
+    this.onSaveStateChange("saving");
+    this.pump();
+  }
+
+  waitForIdle(): Promise<void> {
+    if (!this.inFlight && !this.pending && !this.saveTimer) {
+      return Promise.resolve();
+    }
+    return new Promise((resolve) => this.idleResolvers.add(resolve));
+  }
+
+  dispose(): void {
+    this.revision += 1;
+    if (this.saveTimer) globalThis.clearTimeout(this.saveTimer);
+    this.saveTimer = null;
+    this.pending = null;
+    this.resolveIdleWaitersIfIdle();
+  }
+
+  private pump(): void {
+    if (this.inFlight || !this.pending?.due) return;
+    const job = this.pending;
+    this.pending = null;
+    this.inFlight = this.save(job)
+      .then((saved) => {
+        if (saved && job.revision === this.revision && !this.pending) {
+          this.onSaveStateChange("saved");
+        }
+      })
+      .catch((error: unknown) => {
+        const cancelled = error instanceof PersistedStateSerializationCancelledError;
+        if (!cancelled && job.revision === this.revision) {
+          this.onSaveStateChange("error");
+          this.onSaveFailure();
+        }
+      })
+      .finally(() => {
+        this.inFlight = null;
+        this.pump();
+        this.resolveIdleWaitersIfIdle();
+      });
+  }
+
+  private async save(job: PendingSave): Promise<boolean> {
+    const state = job.createState();
+    if (job.revision !== this.revision) return false;
+    const serialized = await serializePersistedState(state, {
+      ...this.serialization,
+      shouldContinue: () => (
+        job.revision === this.revision
+        && (this.serialization.shouldContinue?.() ?? true)
+      ),
+    });
+    if (job.revision !== this.revision) return false;
+    await this.backend.save(serialized);
+    if (
+      serialized.length <= LEGACY_RECOVERY_MAX_CHARACTERS
+      && this.legacyStorage?.setItem
+    ) {
+      try {
+        this.legacyStorage.setItem(STORAGE_KEY, serialized);
+      } catch {
+        // IndexedDB is authoritative. Failure to refresh the optional small
+        // localStorage recovery copy must not turn a durable save into an error.
+      }
+    }
+    return job.revision === this.revision;
+  }
+
+  private resolveIdleWaitersIfIdle(): void {
+    if (this.inFlight || this.pending || this.saveTimer) return;
+    for (const resolve of this.idleResolvers) resolve();
+    this.idleResolvers.clear();
+  }
+}
+
+function reportSaveFailure(): void {
+  publishUiFeedback({ code: "saveFailed" });
+}
+
+function getStorage(): Storage | null {
+  try {
+    return typeof localStorage === "undefined" ? null : localStorage;
+  } catch {
+    return null;
+  }
+}
+
+function createDefaultCoordinator(): PersistenceCoordinator {
+  const storage = getStorage();
+  if (typeof indexedDB !== "undefined") {
+    return new PersistenceCoordinator({
+      backend: new IndexedDbPersistenceBackend(indexedDB),
+      legacyStorage: storage ?? undefined,
+      onSaveFailure: reportSaveFailure,
+      onSaveStateChange: setWorkbookSaveState,
+    });
+  }
+
+  const unavailableStorage: BrowserPersistenceBackend = {
+    load: async () => null,
+    save: async () => {
+      throw new Error("Browser persistence is unavailable.");
+    },
+  };
+  return new PersistenceCoordinator({
+    backend: storage
+      ? new LocalStoragePersistenceBackend(storage, STORAGE_KEY)
+      : unavailableStorage,
+    onSaveFailure: reportSaveFailure,
+    onSaveStateChange: setWorkbookSaveState,
+  });
+}
+
+let defaultCoordinator: PersistenceCoordinator | null = null;
+
+function getDefaultCoordinator(): PersistenceCoordinator {
+  defaultCoordinator ??= createDefaultCoordinator();
+  return defaultCoordinator;
+}
+
+/** Reads the legacy synchronous recovery snapshot. */
+export function loadState(): PersistedState | null {
+  try {
+    return parsePersistedState(getStorage()?.getItem(STORAGE_KEY) ?? null);
+  } catch {
+    return null;
+  }
+}
+
+export function loadBrowserState(): Promise<PersistedState | null> {
+  return getDefaultCoordinator().load();
+}
 
 export function replaceRecoveryState(state: PersistedState): void {
-  if (saveTimer) {
-    clearTimeout(saveTimer);
-    saveTimer = null;
-  }
-  pendingStateFactory = null;
-  saveState(state);
+  getDefaultCoordinator().replace(state);
 }
 
 export function debouncedSave(state: PersistedState): void {
   scheduleDebouncedSave(() => state);
 }
 
-export function scheduleDebouncedSave(
-  createState: () => PersistedState,
-): void {
-  if (saveTimer) clearTimeout(saveTimer);
-  pendingStateFactory = createState;
-  setWorkbookSaveState("saving");
-  saveTimer = setTimeout(() => {
-    saveTimer = null;
-    const factory = pendingStateFactory;
-    pendingStateFactory = null;
-    if (!factory) return;
-    try {
-      saveState(factory());
-    } catch {
-      reportSaveFailure();
-    }
-  }, SAVE_DEBOUNCE_MS);
+export function scheduleDebouncedSave(createState: () => PersistedState): void {
+  getDefaultCoordinator().schedule(createState);
+}
+
+export function waitForPersistenceIdle(): Promise<void> {
+  return getDefaultCoordinator().waitForIdle();
+}
+
+export function resetPersistenceCoordinatorForTests(): void {
+  defaultCoordinator?.dispose();
+  defaultCoordinator = null;
 }

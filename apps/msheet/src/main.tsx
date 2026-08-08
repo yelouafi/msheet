@@ -23,12 +23,12 @@ function showStartupError(error: unknown) {
   );
 }
 
-const runtimeReadyPromise = initializeSpreadsheetStore();
-
-root.render(
-  <StrictMode>
-    <App />
-  </StrictMode>,
-);
-
-void runtimeReadyPromise.catch(showStartupError);
+void initializeSpreadsheetStore()
+  .then(() => {
+    root.render(
+      <StrictMode>
+        <App />
+      </StrictMode>,
+    );
+  })
+  .catch(showStartupError);

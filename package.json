@@ -26,6 +26,7 @@
     "bench:formula:sweeps": "npm --workspace @msheet/app run bench:formula:sweeps",
     "bench:pivot": "npm --workspace @msheet/workbook run bench:pivot",
     "bench:pivot:worker": "npm --workspace @msheet/app run bench:pivot:worker",
+    "bench:persistence": "npm --workspace @msheet/app run bench:persistence",
     "test:webview": "npm --workspace @msheet/app run test:webview"
   }
 }

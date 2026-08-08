@@ -65,7 +65,7 @@ export function resetSpreadsheetStore(options: SpreadsheetStoreRuntimeOptions = 
 export async function initializeSpreadsheetStore(options: SpreadsheetStoreRuntimeOptions = {}): Promise<void> {
   reloadWorkbookIdentity();
   resetDisplayLanguage(options.displayLanguage);
-  const formulaHydration = initializeSpreadsheetRuntime({
+  await initializeSpreadsheetRuntime({
     persistence: options.persistence,
     rows: options.rows,
     cols: options.cols,
@@ -78,7 +78,6 @@ export async function initializeSpreadsheetStore(options: SpreadsheetStoreRuntim
     formulaFunctionPacks: options.formulaFunctionPacks,
   });
   syncStoreFromRuntime();
-  await formulaHydration;
 }
 
 export function replaceSpreadsheetStoreDocument(state: PersistedState): void {

@@ -16,6 +16,7 @@
     "bench:formula:hotspots": "vitest bench src/engine/__benchmarks__/function-hotspots.bench.ts",
     "bench:formula:sweeps": "vitest bench src/engine/__benchmarks__/function-hotspots-sweep.bench.ts",
     "bench:pivot:worker": "bun test ./tests/webview/pivot-performance.test.ts",
+    "bench:persistence": "bun test ./tests/webview/persistence-performance.test.ts",
     "test:webview": "for test_file in tests/webview/*.test.ts; do bun test \"$test_file\" || exit 1; done"
   },
   "dependencies": {

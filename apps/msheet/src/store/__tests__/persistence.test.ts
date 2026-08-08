@@ -1,6 +1,59 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PersistedState } from "@msheet/workbook";
-import { scheduleDebouncedSave } from "../persistence";
+import type { BrowserPersistenceBackend } from "../../browser-persistence/backend";
+import {
+  PersistenceCoordinator,
+  resetPersistenceCoordinatorForTests,
+  scheduleDebouncedSave,
+  waitForPersistenceIdle,
+} from "../persistence";
+import { serializePersistedState } from "../../browser-persistence/serialization";
+
+function createState(label: string): PersistedState {
+  return {
+    sheets: {
+      sheet1: {
+        id: "sheet1",
+        name: label,
+        cells: {
+          "0:0": { input: label, value: label },
+          "1:0": {
+            input: "42",
+            value: { kind: "number", value: 42 },
+            format: { bgColor: "#ff0000" },
+          },
+        },
+        borderEdges: {},
+        merges: {},
+        columnWidths: {},
+        rowHeights: {},
+      },
+    },
+    sheetOrder: ["sheet1"],
+    config: { rows: 100, cols: 26 },
+    namedRanges: {},
+    tables: {},
+    pivotSources: {},
+    pivotTables: {},
+    sheetObjects: {},
+    customColors: ["#ff0000"],
+  };
+}
+
+describe("persisted-state serialization", () => {
+  it("round-trips the persistence model while yielding between cell chunks", async () => {
+    const yieldToHost = vi.fn(async () => {});
+    const state = createState("large");
+
+    const serialized = await serializePersistedState(state, {
+      entriesPerChunk: 1,
+      yieldToHost,
+    });
+
+    expect(JSON.parse(serialized)).toEqual(JSON.parse(JSON.stringify(state)));
+    expect(yieldToHost).toHaveBeenCalled();
+  });
+});
 
 describe("spreadsheet persistence scheduling", () => {
   const setItem = vi.fn();
@@ -16,20 +69,15 @@ describe("spreadsheet persistence scheduling", () => {
   });
 
   afterEach(() => {
+    resetPersistenceCoordinatorForTests();
     vi.clearAllTimers();
     vi.useRealTimers();
     vi.unstubAllGlobals();
   });
 
-  it("coalesces saves before creating the persisted snapshot", () => {
-    const firstState = vi.fn((): PersistedState => ({
-      sheets: {},
-      sheetOrder: ["first"],
-    }));
-    const latestState = vi.fn((): PersistedState => ({
-      sheets: {},
-      sheetOrder: ["latest"],
-    }));
+  it("coalesces saves before creating the persisted snapshot", async () => {
+    const firstState = vi.fn(() => createState("first"));
+    const latestState = vi.fn(() => createState("latest"));
 
     scheduleDebouncedSave(firstState);
     scheduleDebouncedSave(latestState);
@@ -38,13 +86,96 @@ describe("spreadsheet persistence scheduling", () => {
     expect(latestState).not.toHaveBeenCalled();
     expect(setItem).not.toHaveBeenCalled();
 
-    vi.advanceTimersByTime(500);
+    await vi.advanceTimersByTimeAsync(500);
+    await waitForPersistenceIdle();
 
     expect(firstState).not.toHaveBeenCalled();
     expect(latestState).toHaveBeenCalledTimes(1);
-    expect(setItem).toHaveBeenCalledWith(
-      "msheet-data",
-      JSON.stringify({ sheets: {}, sheetOrder: ["latest"] }),
-    );
+    expect(setItem).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(setItem.mock.calls[0]?.[1] as string).sheets.sheet1.name)
+      .toBe("latest");
+  });
+});
+
+describe("PersistenceCoordinator", () => {
+  it("prefers the IndexedDB record over a legacy localStorage recovery copy", async () => {
+    const primary = createState("primary");
+    const backend: BrowserPersistenceBackend = {
+      load: vi.fn(async () => JSON.stringify(primary)),
+      save: vi.fn(async () => {}),
+    };
+    const legacyStorage = {
+      getItem: vi.fn(() => JSON.stringify(createState("legacy"))),
+    };
+    const coordinator = new PersistenceCoordinator({ backend, legacyStorage });
+
+    await expect(coordinator.load()).resolves.toEqual(primary);
+    expect(legacyStorage.getItem).not.toHaveBeenCalled();
+    expect(backend.save).not.toHaveBeenCalled();
+  });
+
+  it("loads and non-destructively migrates the legacy recovery copy", async () => {
+    const legacy = createState("legacy");
+    const legacyRaw = JSON.stringify(legacy);
+    const backend: BrowserPersistenceBackend = {
+      load: vi.fn(async () => null),
+      save: vi.fn(async () => {}),
+    };
+    const legacyStorage = { getItem: vi.fn(() => legacyRaw) };
+    const coordinator = new PersistenceCoordinator({ backend, legacyStorage });
+
+    await expect(coordinator.load()).resolves.toEqual(legacy);
+    expect(backend.save).toHaveBeenCalledWith(legacyRaw);
+    expect(legacyStorage.getItem).toHaveBeenCalledWith("msheet-data");
+  });
+
+  it("serializes writes in revision order and only marks the latest one saved", async () => {
+    let releaseFirstSave = () => {};
+    const firstSave = new Promise<void>((resolve) => {
+      releaseFirstSave = resolve;
+    });
+    const writes: string[] = [];
+    const backend: BrowserPersistenceBackend = {
+      load: vi.fn(async () => null),
+      save: vi.fn(async (serialized) => {
+        writes.push(JSON.parse(serialized).sheets.sheet1.name as string);
+        if (writes.length === 1) await firstSave;
+      }),
+    };
+    const saveStates: string[] = [];
+    const coordinator = new PersistenceCoordinator({
+      backend,
+      onSaveStateChange: (state) => saveStates.push(state),
+    });
+
+    coordinator.replace(createState("first"));
+    await vi.waitFor(() => expect(writes).toEqual(["first"]));
+    coordinator.replace(createState("latest"));
+    releaseFirstSave();
+    await coordinator.waitForIdle();
+
+    expect(writes).toEqual(["first", "latest"]);
+    expect(saveStates).toEqual(["saving", "saving", "saved"]);
+  });
+
+  it("reports a durable write failure", async () => {
+    const onSaveFailure = vi.fn();
+    const onSaveStateChange = vi.fn();
+    const coordinator = new PersistenceCoordinator({
+      backend: {
+        load: vi.fn(async () => null),
+        save: vi.fn(async () => {
+          throw new Error("quota");
+        }),
+      },
+      onSaveFailure,
+      onSaveStateChange,
+    });
+
+    coordinator.replace(createState("failed"));
+    await coordinator.waitForIdle();
+
+    expect(onSaveFailure).toHaveBeenCalledTimes(1);
+    expect(onSaveStateChange).toHaveBeenLastCalledWith("error");
   });
 });
