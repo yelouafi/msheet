@@ -26,6 +26,7 @@ workerScope.onmessage = (event) => {
     prepared,
   }, [
     prepared.fractionDigits.buffer as ArrayBuffer,
+    prepared.inputIndexes.buffer as ArrayBuffer,
     prepared.kinds.buffer as ArrayBuffer,
     prepared.numericValues.buffer as ArrayBuffer,
     prepared.rowLengths.buffer as ArrayBuffer,

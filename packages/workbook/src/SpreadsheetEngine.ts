@@ -64,6 +64,7 @@ import {
   cloneDocumentCell,
 } from "./document-snapshot";
 import {
+  getPreparedCellInput,
   PREPARED_CELL_INPUT_KIND,
   type PreparedCellInputBatch,
 } from "./prepared-cell-input";
@@ -636,7 +637,7 @@ function createPreparedLiteralCellData(
   batch: PreparedCellInputBatch,
   index: number,
 ): CellData {
-  const input = batch.inputs[index] ?? "";
+  const input = getPreparedCellInput(batch, index);
   const kind = batch.kinds[index];
   const format = cloneCellFormat(batch.formats[index]);
   const formatPatch = format ? { format } : {};
@@ -2209,7 +2210,7 @@ export class SpreadsheetEngine {
           kind === PREPARED_CELL_INPUT_KIND.blank
             ? null
             : kind === PREPARED_CELL_INPUT_KIND.formula
-              ? this.parseCellInput(batch.inputs[index] ?? "")
+              ? this.parseCellInput(getPreparedCellInput(batch, index))
               : createPreparedLiteralCellData(batch, index)
         );
         if (cell) {
@@ -2331,7 +2332,7 @@ export class SpreadsheetEngine {
               sheetId,
               row,
               col,
-              input: batch.inputs[index] ?? "",
+              input: getPreparedCellInput(batch, index),
             });
             continue;
           }
@@ -2364,7 +2365,9 @@ export class SpreadsheetEngine {
           if (kind === PREPARED_CELL_INPUT_KIND.blank) {
             delete targetSheet.cells[key];
           } else if (kind === PREPARED_CELL_INPUT_KIND.formula) {
-            targetSheet.cells[key] = this.parseCellInput(batch.inputs[index] ?? "");
+            targetSheet.cells[key] = this.parseCellInput(
+              getPreparedCellInput(batch, index),
+            );
           } else {
             targetSheet.cells[key] = createPreparedLiteralCellData(batch, index);
           }

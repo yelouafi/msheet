@@ -54,7 +54,9 @@ export function prepareTextPaste(
   const rows = parseTSV(input.text);
   const rowLengths = Uint32Array.from(rows.map((row) => row.length));
   const cellCount = rowLengths.reduce((total, length) => total + length, 0);
-  const inputs = new Array<string>(cellCount);
+  const inputDictionary = [""];
+  const inputIndexes = new Uint32Array(cellCount);
+  const inputIndexByValue = new Map<string, number>([["", 0]]);
   const kinds = new Uint8Array(cellCount);
   const numericValues = new Float64Array(cellCount);
   const fractionDigits = new Uint16Array(cellCount);
@@ -65,10 +67,18 @@ export function prepareTextPaste(
   let columnCount = 0;
   let index = 0;
 
+  const internInput = (value: string): number => {
+    const existingIndex = inputIndexByValue.get(value);
+    if (existingIndex !== undefined) return existingIndex;
+    const dictionaryIndex = inputDictionary.length;
+    inputDictionary.push(value);
+    inputIndexByValue.set(value, dictionaryIndex);
+    return dictionaryIndex;
+  };
+
   for (const row of rows) {
     columnCount = Math.max(columnCount, row.length);
     for (const cellInput of row) {
-      inputs[index] = cellInput;
       if (cellInput === "") {
         kinds[index] = PREPARED_TEXT_PASTE_CELL_KIND.blank;
         index += 1;
@@ -76,6 +86,7 @@ export function prepareTextPaste(
       }
       if (isFormulaInput(cellInput)) {
         kinds[index] = PREPARED_TEXT_PASTE_CELL_KIND.formula;
+        inputIndexes[index] = internInput(cellInput);
         index += 1;
         continue;
       }
@@ -87,7 +98,7 @@ export function prepareTextPaste(
           parsedInputs.set(cellInput, cell);
         }
       }
-      inputs[index] = cell.input;
+      let preparedInput = cell.input;
       if (cell.format) formats[index] = cell.format;
       switch (cell.source?.kind) {
         case "number":
@@ -107,13 +118,14 @@ export function prepareTextPaste(
           break;
         case "formula":
           kinds[index] = PREPARED_TEXT_PASTE_CELL_KIND.formula;
-          inputs[index] = cellInput;
+          preparedInput = cellInput;
           break;
         case "text":
         default:
           kinds[index] = PREPARED_TEXT_PASTE_CELL_KIND.text;
           break;
       }
+      inputIndexes[index] = internInput(preparedInput);
       index += 1;
     }
   }
@@ -122,7 +134,8 @@ export function prepareTextPaste(
     columnCount,
     formats,
     fractionDigits,
-    inputs,
+    inputDictionary,
+    inputIndexes,
     kinds,
     numericValues,
     rowLengths,

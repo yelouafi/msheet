@@ -3,6 +3,7 @@ import {
   prepareTextPaste,
   type TextPastePreparationInput,
 } from "@msheet/session";
+import { getPreparedCellInput } from "@msheet/workbook";
 import {
   TextPasteWorkerExecutor,
 } from "../text-paste-worker-executor";
@@ -58,7 +59,9 @@ describe("TextPasteWorkerExecutor", () => {
     const prepared = await executor.prepare(INPUT);
 
     expect(workerCreated).toBe(false);
-    expect(prepared.inputs).toEqual(["North", "25%"]);
+    expect(Array.from({ length: prepared.kinds.length }, (_, index) => (
+      getPreparedCellInput(prepared, index)
+    ))).toEqual(["North", "25%"]);
   });
 
   it("resolves large preparation through a reusable worker", async () => {
@@ -73,7 +76,9 @@ describe("TextPasteWorkerExecutor", () => {
     worker.complete();
 
     const prepared = await pending;
-    expect(prepared.inputs).toEqual(["North", "25%"]);
+    expect(Array.from({ length: prepared.kinds.length }, (_, index) => (
+      getPreparedCellInput(prepared, index)
+    ))).toEqual(["North", "25%"]);
     expect(worker.terminated).toBe(false);
   });
 

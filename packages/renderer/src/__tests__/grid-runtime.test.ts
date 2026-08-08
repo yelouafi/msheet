@@ -47,6 +47,7 @@ const selection: SelectionState = {
   }],
 };
 const emptyRendererCellSource: GridRendererCellSource<CanvasCellSourceReadModel, null> = {
+  cacheScope: {},
   renderKey: "empty",
   reader: {
     createReadContext: () => null,
@@ -992,7 +993,7 @@ describe("grid runtime", () => {
       }],
     };
     let focusCell = { row: 0, col: 0 };
-    let invalidate = () => undefined;
+    let invalidate: () => void = () => undefined;
     const layout = buildGridLayoutMetrics({
       cols: 4,
       defaultColumnWidth: 100,

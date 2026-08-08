@@ -9,11 +9,22 @@ function createPreparedBatch(
   inputs: string[],
   kinds: number[],
 ): PreparedCellInputBatch {
+  const inputDictionary = [""];
+  const inputIndexByValue = new Map<string, number>([["", 0]]);
+  const inputIndexes = Uint32Array.from(inputs.map((input) => {
+    const existingIndex = inputIndexByValue.get(input);
+    if (existingIndex !== undefined) return existingIndex;
+    const index = inputDictionary.length;
+    inputDictionary.push(input);
+    inputIndexByValue.set(input, index);
+    return index;
+  }));
   return {
     columnCount: inputs.length,
     formats: {},
     fractionDigits: new Uint16Array(inputs.length),
-    inputs,
+    inputDictionary,
+    inputIndexes,
     kinds: Uint8Array.from(kinds),
     numericValues: new Float64Array(inputs.length),
     rowLengths: Uint32Array.from([inputs.length]),

@@ -10,10 +10,17 @@ interface BulkEditPerformanceResult {
   maxPasteMainThreadGapMs: number;
   pasteMs: number;
   pasteResponsivenessSamples: number;
+  preparedInputCount: number;
+  preparedInputDictionarySize: number;
   redoClearMs: number;
   storedCellsAfterClear: number;
   storedCellsAfterPaste: number;
   undoClearMs: number;
+  pasteStages: Record<string, {
+    calls: number;
+    maxMs: number;
+    totalMs: number;
+  }>;
 }
 
 const VLRP_ROW_COUNT = 9_989;
@@ -36,6 +43,73 @@ test("benchmarks VLRP-scale paste, clear, undo, and redo", async () => {
     const serialized = await view.evaluate(`(async () => {
       const runtime = await import('/src/store/spreadsheet-runtime.ts');
       const { engine, session } = runtime.getSpreadsheetRuntime();
+      const pasteStages = {};
+      const recordStage = (name, duration) => {
+        const current = pasteStages[name] ?? { calls: 0, maxMs: 0, totalMs: 0 };
+        current.calls += 1;
+        current.maxMs = Math.max(current.maxMs, duration);
+        current.totalMs += duration;
+        pasteStages[name] = current;
+      };
+      let preparedInputCount = 0;
+      let preparedInputDictionarySize = 0;
+      const wrapMethod = (target, key, name = key) => {
+        const original = target[key];
+        target[key] = function (...args) {
+          const startedAt = performance.now();
+          try {
+            return original.apply(this, args);
+          } finally {
+            recordStage(name, performance.now() - startedAt);
+          }
+        };
+      };
+      wrapMethod(engine, 'createCellRangeSnapshot', 'historySnapshot');
+      wrapMethod(engine, 'ensureSheetGridSize', 'ensureGridSize');
+      wrapMethod(
+        session,
+        'withCellRangeHistoryResult',
+        'session.withCellRangeHistoryResult',
+      );
+      for (const key of [
+        'createCellDisplayResolver',
+        'createCellReadContext',
+        'getActiveReferenceHighlights',
+        'getCellReadModels',
+        'getDocumentRevision',
+        'getDocumentState',
+        'getGridSize',
+      ]) {
+        wrapMethod(session.grid, key, 'grid.' + key);
+      }
+      const originalCreateTask = engine.createPreparedCellInputBatchTask;
+      engine.createPreparedCellInputBatchTask = function (...args) {
+        const batch = args[2];
+        preparedInputCount = batch.inputIndexes.length;
+        preparedInputDictionarySize = batch.inputDictionary.length;
+        const createTaskStartedAt = performance.now();
+        const task = originalCreateTask.apply(this, args);
+        recordStage('createTask', performance.now() - createTaskStartedAt);
+        const originalPrepareNext = task.prepareNext;
+        task.prepareNext = function (...prepareArgs) {
+          const startedAt = performance.now();
+          try {
+            return originalPrepareNext.apply(this, prepareArgs);
+          } finally {
+            recordStage('prepareChunk', performance.now() - startedAt);
+          }
+        };
+        const originalCommit = task.commit;
+        task.commit = function () {
+          const startedAt = performance.now();
+          try {
+            return originalCommit.apply(this);
+          } finally {
+            recordStage('atomicCommit', performance.now() - startedAt);
+          }
+        };
+        return task;
+      };
       const description = (row) => (
         'Legal act description ' + (row % 2500) + ' '
         + 'regulatory provision and publication metadata '.repeat(18)
@@ -79,6 +153,7 @@ test("benchmarks VLRP-scale paste, clear, undo, and redo", async () => {
       const storedCellsAfterPaste = Object.keys(
         engine.getState().sheets[sheetId].cells,
       ).length;
+      const pasteStageSnapshot = JSON.parse(JSON.stringify(pasteStages));
       const clearMs = measure(() => session.toolbar.clearSelection());
       const storedCellsAfterClear = Object.keys(
         engine.getState().sheets[sheetId].cells,
@@ -90,6 +165,9 @@ test("benchmarks VLRP-scale paste, clear, undo, and redo", async () => {
         maxPasteMainThreadGapMs,
         pasteMs,
         pasteResponsivenessSamples,
+        pasteStages: pasteStageSnapshot,
+        preparedInputCount,
+        preparedInputDictionarySize,
         redoClearMs,
         storedCellsAfterClear,
         storedCellsAfterPaste,
@@ -103,6 +181,9 @@ test("benchmarks VLRP-scale paste, clear, undo, and redo", async () => {
     console.log("VLRP-scale bulk edit benchmark", result);
     expect(result.storedCellsAfterPaste).toBeGreaterThan(90_000);
     expect(result.storedCellsAfterClear).toBe(0);
+    expect(result.preparedInputDictionarySize).toBeLessThan(
+      result.preparedInputCount / 4,
+    );
     expect(result.pasteMs).toBeLessThan(PASTE_BUDGET_MS);
     expect(result.pasteResponsivenessSamples).toBeGreaterThan(2);
     expect(result.maxPasteMainThreadGapMs).toBeLessThan(MAIN_THREAD_GAP_BUDGET_MS);

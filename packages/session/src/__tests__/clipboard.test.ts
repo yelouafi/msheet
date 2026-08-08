@@ -18,6 +18,15 @@ describe("session clipboard helpers", () => {
     expect(parseTSV(stringifyTSV(rows))).toEqual(rows);
   });
 
+  it("parses empty, escaped, multiline, and unquoted quote fields", () => {
+    expect(parseTSV(
+      "\"\"\t\"a\"\"b\"\r\nplain\"quote\"\t\"line\nvalue\"\n",
+    )).toEqual([
+      ["", "a\"b"],
+      ["plain\"quote\"", "line\nvalue"],
+    ]);
+  });
+
   it("clones rich clipboard payload data", () => {
     const clipboard: SpreadsheetClipboard = {
       cells: {

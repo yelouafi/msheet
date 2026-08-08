@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { SpreadsheetEngine } from "@msheet/workbook";
+import { getPreparedCellInput, SpreadsheetEngine } from "@msheet/workbook";
 import { SpreadsheetSession } from "../SpreadsheetSession";
 import {
   PREPARED_TEXT_PASTE_CELL_KIND,
@@ -34,11 +34,24 @@ describe("worker-prepared text paste", () => {
       PREPARED_TEXT_PASTE_CELL_KIND.text,
       PREPARED_TEXT_PASTE_CELL_KIND.temporal,
     ]);
-    expect(prepared.inputs[4]).toBe("line\ncontent");
+    expect(getPreparedCellInput(prepared, 4)).toBe("line\ncontent");
     expect(prepared.numericValues[1]).toBe(0.25);
     expect(prepared.sourceFlags[1]).toBe(1);
     expect(prepared.sourceFlags[2]).toBe(1);
     expect(prepared.temporalKinds[5]).toBe(1);
+  });
+
+  it("dictionary-encodes repeated inputs for cheap worker delivery", () => {
+    const prepared = prepareTextPaste({
+      settings: SETTINGS,
+      text: "North\tNorth\t25%\nNorth\t25%\t",
+    });
+
+    expect(prepared.inputDictionary).toEqual(["", "North", "25%"]);
+    expect([...prepared.inputIndexes]).toEqual([1, 1, 2, 1, 2, 0]);
+    expect(Array.from({ length: prepared.kinds.length }, (_, index) => (
+      getPreparedCellInput(prepared, index)
+    ))).toEqual(["North", "North", "25%", "North", "25%", ""]);
   });
 
   it("keeps staged async paste atomic and records one undoable range", async () => {

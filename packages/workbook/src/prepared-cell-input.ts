@@ -14,10 +14,18 @@ export interface PreparedCellInputBatch {
   columnCount: number;
   formats: Record<number, CellFormat>;
   fractionDigits: Uint16Array;
-  inputs: string[];
+  inputDictionary: string[];
+  inputIndexes: Uint32Array;
   kinds: Uint8Array;
   numericValues: Float64Array;
   rowLengths: Uint32Array;
   sourceFlags: Uint8Array;
   temporalKinds: Uint8Array;
+}
+
+export function getPreparedCellInput(
+  batch: PreparedCellInputBatch,
+  index: number,
+): string {
+  return batch.inputDictionary[batch.inputIndexes[index] ?? 0] ?? "";
 }

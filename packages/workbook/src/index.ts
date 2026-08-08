@@ -4,6 +4,7 @@ export {
   type CellInputDataOptions,
 } from "./recalc";
 export {
+  getPreparedCellInput,
   PREPARED_CELL_INPUT_KIND,
   type PreparedCellInputBatch,
 } from "./prepared-cell-input";

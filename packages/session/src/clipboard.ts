@@ -125,8 +125,28 @@ export function parseTSV(text: string): string[][] {
   if (text === "") return [];
 
   const rows: string[][] = [[]];
-  let current = "";
+  let fieldParts: string[] | null = null;
+  let fieldIsEmpty = true;
   let inQuotes = false;
+  let segmentStart = 0;
+
+  const appendSegment = (end: number): void => {
+    if (end <= segmentStart) return;
+    (fieldParts ??= []).push(text.slice(segmentStart, end));
+    fieldIsEmpty = false;
+  };
+
+  const finishField = (end: number): void => {
+    const tail = text.slice(segmentStart, end);
+    if (fieldParts) {
+      if (tail !== "") fieldParts.push(tail);
+      rows[rows.length - 1]!.push(fieldParts.join(""));
+    } else {
+      rows[rows.length - 1]!.push(tail);
+    }
+    fieldParts = null;
+    fieldIsEmpty = true;
+  };
 
   for (let i = 0; i < text.length; i++) {
     const ch = text[i];
@@ -134,42 +154,46 @@ export function parseTSV(text: string): string[][] {
     if (inQuotes) {
       if (ch === "\"") {
         if (i + 1 < text.length && text[i + 1] === "\"") {
-          current += "\"";
+          appendSegment(i);
+          (fieldParts ??= []).push("\"");
+          fieldIsEmpty = false;
           i++;
+          segmentStart = i + 1;
         } else {
+          appendSegment(i);
           inQuotes = false;
+          segmentStart = i + 1;
         }
-      } else {
-        current += ch;
       }
       continue;
     }
 
-    if (ch === "\"" && current === "") {
+    if (ch === "\"" && fieldIsEmpty) {
       inQuotes = true;
+      segmentStart = i + 1;
       continue;
     }
 
     if (ch === "\t") {
-      rows[rows.length - 1].push(current);
-      current = "";
+      finishField(i);
+      segmentStart = i + 1;
       continue;
     }
 
     if (ch === "\r" || ch === "\n") {
-      rows[rows.length - 1].push(current);
-      current = "";
+      finishField(i);
       if (ch === "\r" && i + 1 < text.length && text[i + 1] === "\n") {
         i++;
       }
       rows.push([]);
+      segmentStart = i + 1;
       continue;
     }
 
-    current += ch;
+    fieldIsEmpty = false;
   }
 
-  rows[rows.length - 1].push(current);
+  finishField(text.length);
 
   const lastRow = rows[rows.length - 1];
   if (lastRow.length === 1 && lastRow[0] === "" && /(?:\r?\n)$/.test(text)) {
