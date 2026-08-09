@@ -512,6 +512,110 @@ describe("data validation", () => {
     }
   });
 
+  it("validates text length with every comparison operator and calculated values", () => {
+    const cases = [
+      { operator: "equal" as const, operand: 3, valid: "abc", invalid: "abcd" },
+      { operator: "notEqual" as const, operand: 3, valid: "abcd", invalid: "abc" },
+      { operator: "greaterThan" as const, operand: 3, valid: "abcd", invalid: "abc" },
+      { operator: "lessThan" as const, operand: 3, valid: "ab", invalid: "abc" },
+      { operator: "greaterThanOrEqual" as const, operand: 3, valid: "abc", invalid: "ab" },
+      { operator: "lessThanOrEqual" as const, operand: 3, valid: "abc", invalid: "abcd" },
+      { operator: "between" as const, operand: 2, operand2: 4, valid: "abc", invalid: "a" },
+      { operator: "notBetween" as const, operand: 2, operand2: 4, valid: "a", invalid: "abc" },
+    ];
+
+    for (const [row, comparison] of cases.entries()) {
+      const engine = createEngine();
+      const sheetId = engine.getState().sheetOrder[0]!;
+      expect(engine.addNumericDataValidationRule(sheetId, {
+        ranges: [{ start: { row, col: 0 }, end: { row, col: 0 } }],
+        mode: "textLength",
+        ...comparison,
+      })).toBe("dv-1");
+      expect(engine.setCellInput(sheetId, row, 0, comparison.valid)).toEqual({ ok: true });
+      expect(engine.setCellInput(sheetId, row, 0, comparison.invalid)).toMatchObject({
+        ok: false,
+        error: { code: "dataValidation", messageCode: "textLengthError" },
+      });
+    }
+
+    const engine = createEngine();
+    const sheetId = engine.getState().sheetOrder[0]!;
+    engine.setCellInput(sheetId, 0, 1, "2");
+    engine.setCellInput(sheetId, 0, 2, "4");
+    expect(engine.addNumericDataValidationRule(sheetId, {
+      ranges: [{ start: { row: 0, col: 0 }, end: { row: 0, col: 0 } }],
+      mode: "textLength",
+      operator: "between",
+      operand: "=B1",
+      operand2: "=C1",
+      allowBlank: false,
+    })).toBe("dv-1");
+    expect(engine.setCellInput(sheetId, 0, 0, '=\"abc\"')).toEqual({ ok: true });
+    expect(engine.setCellInput(sheetId, 0, 0, '=\"abcd\"')).toEqual({ ok: true });
+    expect(engine.setCellInput(sheetId, 0, 0, '=\"a\"')).toMatchObject({
+      ok: false,
+      error: { code: "dataValidation", messageCode: "textLengthError" },
+    });
+    expect(engine.setCellInput(sheetId, 0, 0, '=\"abcde\"')).toMatchObject({
+      ok: false,
+      error: { code: "dataValidation", messageCode: "textLengthError" },
+    });
+    const restored = parseNativeWorkbook(serializeNativeWorkbook(engine.createPersistedState())).state;
+    expect(restored.sheets[sheetId]?.dataValidationRules?.[0]?.condition).toMatchObject({
+      kind: "number",
+      mode: "textLength",
+      operator: "between",
+      operand: { kind: "formula", formula: "=B1" },
+      operand2: { kind: "formula", formula: "=C1" },
+      formulaAnchor: { row: 0, col: 0 },
+    });
+
+    expect(engine.addNumericDataValidationRule(sheetId, {
+      ranges: [{ start: { row: 1, col: 0 }, end: { row: 1, col: 0 } }],
+      mode: "textLength",
+      operator: "equal",
+      operand: "1,5",
+    })).toBeNull();
+    expect(engine.addNumericDataValidationRule(sheetId, {
+      ranges: [{ start: { row: 2, col: 0 }, end: { row: 2, col: 0 } }],
+      mode: "textLength",
+      operator: "equal",
+      operand: "-1",
+    })).toBeNull();
+  });
+
+  it("supports allow, warn, reject, native persistence, and formula bounds for text length", () => {
+    const engine = createEngine();
+    const sheetId = engine.getState().sheetOrder[0]!;
+    for (const [row, invalidBehavior] of (["allow", "warn", "reject"] as const).entries()) {
+      engine.addNumericDataValidationRule(sheetId, {
+        ranges: [{ start: { row, col: 0 }, end: { row, col: 0 } }],
+        mode: "textLength",
+        operator: "equal",
+        operand: 2,
+        invalidBehavior,
+      });
+    }
+
+    expect(engine.setCellInput(sheetId, 0, 0, "bad")).toEqual({ ok: true });
+    expect(engine.setCellInput(sheetId, 1, 0, "bad")).toMatchObject({
+      ok: true,
+      warning: { code: "dataValidationWarning", messageCode: "textLengthWarning" },
+    });
+    expect(engine.setCellInput(sheetId, 2, 0, "bad")).toMatchObject({
+      ok: false,
+      error: { code: "dataValidation", messageCode: "textLengthError" },
+    });
+
+    const restored = parseNativeWorkbook(serializeNativeWorkbook(engine.createPersistedState())).state;
+    expect(restored.sheets[sheetId]?.dataValidationRules).toMatchObject([
+      { condition: { kind: "number", mode: "textLength", operator: "equal", operand: { kind: "literal", value: 2 } } },
+      { condition: { kind: "number", mode: "textLength", operator: "equal", operand: { kind: "literal", value: 2 } } },
+      { condition: { kind: "number", mode: "textLength", operator: "equal", operand: { kind: "literal", value: 2 } } },
+    ]);
+  });
+
   it("uses ordinary locale-aware numeric parsing with explicit blank and invalid semantics", () => {
     const engine = new SpreadsheetEngine({
       persistence: null,

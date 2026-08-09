@@ -286,6 +286,7 @@ export type UiMessageKey =
   | "dataValidation.source.decimal"
   | "dataValidation.source.date"
   | "dataValidation.source.time"
+  | "dataValidation.source.textLength"
   | "dataValidation.checkboxLabel"
   | "dataValidation.checkboxChecked"
   | "dataValidation.checkboxUnchecked"
@@ -301,6 +302,8 @@ export type UiMessageKey =
   | "dataValidation.dateWarning"
   | "dataValidation.timeError"
   | "dataValidation.timeWarning"
+  | "dataValidation.textLengthError"
+  | "dataValidation.textLengthWarning"
   | "dataValidation.comparison"
   | "dataValidation.operator.equal"
   | "dataValidation.operator.notEqual"
@@ -322,6 +325,10 @@ export type UiMessageKey =
   | "dataValidation.timeMinimum"
   | "dataValidation.timeMaximum"
   | "dataValidation.invalidTime"
+  | "dataValidation.textLengthValue"
+  | "dataValidation.textLengthMinimum"
+  | "dataValidation.textLengthMaximum"
+  | "dataValidation.invalidTextLength"
   | "dataValidation.sourceSheet"
   | "dataValidation.sourceRange"
   | "dataValidation.pickSourceRange"
@@ -1604,6 +1611,7 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "dataValidation.source.decimal": "Decimal",
     "dataValidation.source.date": "Date",
     "dataValidation.source.time": "Time",
+    "dataValidation.source.textLength": "Text length",
     "dataValidation.checkboxLabel": "Checkbox",
     "dataValidation.checkboxChecked": "Checked",
     "dataValidation.checkboxUnchecked": "Unchecked",
@@ -1619,6 +1627,8 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "dataValidation.dateWarning": "This value is not a date allowed by the validation rule.",
     "dataValidation.timeError": "Enter a time that meets the validation rule.",
     "dataValidation.timeWarning": "This value is not a time allowed by the validation rule.",
+    "dataValidation.textLengthError": "Enter text with a valid length.",
+    "dataValidation.textLengthWarning": "This text does not meet the length validation rule.",
     "dataValidation.comparison": "Comparison",
     "dataValidation.operator.equal": "Equal to",
     "dataValidation.operator.notEqual": "Not equal to",
@@ -1640,6 +1650,10 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "dataValidation.timeMinimum": "Start time",
     "dataValidation.timeMaximum": "End time",
     "dataValidation.invalidTime": "Enter a valid time, or a formula.",
+    "dataValidation.textLengthValue": "Length",
+    "dataValidation.textLengthMinimum": "Minimum length",
+    "dataValidation.textLengthMaximum": "Maximum length",
+    "dataValidation.invalidTextLength": "Enter a non-negative integer length, or a formula.",
     "dataValidation.sourceSheet": "Source sheet",
     "dataValidation.sourceRange": "Source range",
     "dataValidation.pickSourceRange": "Select source range from the sheet",
@@ -2919,6 +2933,7 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "dataValidation.source.decimal": "Nombre décimal",
     "dataValidation.source.date": "Date",
     "dataValidation.source.time": "Heure",
+    "dataValidation.source.textLength": "Longueur du texte",
     "dataValidation.checkboxLabel": "Case à cocher",
     "dataValidation.checkboxChecked": "Cochée",
     "dataValidation.checkboxUnchecked": "Décochée",
@@ -2934,6 +2949,8 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "dataValidation.dateWarning": "Cette valeur n’est pas une date autorisée par la règle de validation.",
     "dataValidation.timeError": "Saisissez une heure qui respecte la règle de validation.",
     "dataValidation.timeWarning": "Cette valeur n’est pas une heure autorisée par la règle de validation.",
+    "dataValidation.textLengthError": "Saisissez un texte dont la longueur respecte la règle de validation.",
+    "dataValidation.textLengthWarning": "Ce texte ne respecte pas la règle de validation de longueur.",
     "dataValidation.comparison": "Comparaison",
     "dataValidation.operator.equal": "Égal à",
     "dataValidation.operator.notEqual": "Différent de",
@@ -2955,6 +2972,10 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "dataValidation.timeMinimum": "Heure de début",
     "dataValidation.timeMaximum": "Heure de fin",
     "dataValidation.invalidTime": "Saisissez une heure valide, ou une formule.",
+    "dataValidation.textLengthValue": "Longueur",
+    "dataValidation.textLengthMinimum": "Longueur minimale",
+    "dataValidation.textLengthMaximum": "Longueur maximale",
+    "dataValidation.invalidTextLength": "Saisissez une longueur entière positive ou nulle, ou une formule.",
     "dataValidation.sourceSheet": "Feuille source",
     "dataValidation.sourceRange": "Plage source",
     "dataValidation.pickSourceRange": "Sélectionner la plage source dans la feuille",

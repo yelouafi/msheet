@@ -22,6 +22,8 @@ export function getDataValidationMessage(
   if (messageCode === "dateWarning") return t("dataValidation.dateWarning");
   if (messageCode === "timeError") return t("dataValidation.timeError");
   if (messageCode === "timeWarning") return t("dataValidation.timeWarning");
+  if (messageCode === "textLengthError") return t("dataValidation.textLengthError");
+  if (messageCode === "textLengthWarning") return t("dataValidation.textLengthWarning");
   return message;
 }
 

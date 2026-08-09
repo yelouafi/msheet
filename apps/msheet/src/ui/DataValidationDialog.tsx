@@ -46,6 +46,8 @@ function getDefaultComparisonOperands(kind: DataValidationNumericMode): [string,
       return ["1900-01-01", "9999-12-31"];
     case "time":
       return ["00:00:00", "23:59:59"];
+    case "textLength":
+      return ["0", "255"];
     case "wholeNumber":
     case "decimal":
       return ["0", "100"];
@@ -115,23 +117,30 @@ export function DataValidationDialog({ onClose }: DataValidationDialogProps) {
   const isNumericSource = sourceKind === "wholeNumber"
     || sourceKind === "decimal"
     || sourceKind === "date"
-    || sourceKind === "time";
+    || sourceKind === "time"
+    || sourceKind === "textLength";
   const usesSecondOperand = numericOperator === "between" || numericOperator === "notBetween";
   const comparisonValueLabel = sourceKind === "date"
     ? t("dataValidation.dateValue")
     : sourceKind === "time"
       ? t("dataValidation.timeValue")
-      : t("dataValidation.numberValue");
+      : sourceKind === "textLength"
+        ? t("dataValidation.textLengthValue")
+        : t("dataValidation.numberValue");
   const comparisonMinimumLabel = sourceKind === "date"
     ? t("dataValidation.dateMinimum")
     : sourceKind === "time"
       ? t("dataValidation.timeMinimum")
-      : t("dataValidation.numberMinimum");
+      : sourceKind === "textLength"
+        ? t("dataValidation.textLengthMinimum")
+        : t("dataValidation.numberMinimum");
   const comparisonMaximumLabel = sourceKind === "date"
     ? t("dataValidation.dateMaximum")
     : sourceKind === "time"
       ? t("dataValidation.timeMaximum")
-      : t("dataValidation.numberMaximum");
+      : sourceKind === "textLength"
+        ? t("dataValidation.textLengthMaximum")
+        : t("dataValidation.numberMaximum");
 
   const restoreTargetSelection = useCallback(() => {
     actions.restoreSelection(
@@ -255,7 +264,9 @@ export function DataValidationDialog({ onClose }: DataValidationDialogProps) {
             ? "dataValidation.invalidDate"
             : sourceKind === "time"
               ? "dataValidation.invalidTime"
-              : "dataValidation.invalidNumber",
+              : sourceKind === "textLength"
+                ? "dataValidation.invalidTextLength"
+                : "dataValidation.invalidNumber",
         ));
         operandRef.current?.focus();
         return;
@@ -452,6 +463,7 @@ export function DataValidationDialog({ onClose }: DataValidationDialogProps) {
                   || nextSourceKind === "decimal"
                   || nextSourceKind === "date"
                   || nextSourceKind === "time"
+                  || nextSourceKind === "textLength"
                 ) {
                   const switchesWithinOrdinaryNumbers = (
                     sourceKind === "wholeNumber" || sourceKind === "decimal"
@@ -476,6 +488,7 @@ export function DataValidationDialog({ onClose }: DataValidationDialogProps) {
               <option value="decimal">{t("dataValidation.source.decimal")}</option>
               <option value="date">{t("dataValidation.source.date")}</option>
               <option value="time">{t("dataValidation.source.time")}</option>
+              <option value="textLength">{t("dataValidation.source.textLength")}</option>
             </select>
           </label>
 

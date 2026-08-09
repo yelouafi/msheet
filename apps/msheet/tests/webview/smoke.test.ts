@@ -2237,8 +2237,20 @@ test("enforces locale-aware numeric validation in editor and formula bar in a re
         return JSON.stringify({ condition: rule?.condition ?? null, persisted: persistedRule?.condition ?? null });
       })()`,
       JSON.stringify({
-        condition: { kind: "number", mode: "decimal", operator: "between", operand: 1.5, operand2: 2.5 },
-        persisted: { kind: "number", mode: "decimal", operator: "between", operand: 1.5, operand2: 2.5 },
+        condition: {
+          kind: "number",
+          mode: "decimal",
+          operator: "between",
+          operand: { kind: "literal", value: 1.5 },
+          operand2: { kind: "literal", value: 2.5 },
+        },
+        persisted: {
+          kind: "number",
+          mode: "decimal",
+          operator: "between",
+          operand: { kind: "literal", value: 1.5 },
+          operand2: { kind: "literal", value: 2.5 },
+        },
       }),
     );
 

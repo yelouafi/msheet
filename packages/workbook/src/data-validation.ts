@@ -1,4 +1,5 @@
 import { doBoundsIntersect, normalizeBounds, type RectBounds } from "@msheet/core/bounds";
+import { isError } from "@msheet/core/errors";
 import type {
   CellCoord,
   CellData,
@@ -225,6 +226,9 @@ export function isValidDataValidationLiteralOperandValue(
   mode: DataValidationNumericMode,
 ): boolean {
   if (!Number.isFinite(value)) return false;
+  if (mode === "textLength") {
+    return Number.isSafeInteger(value) && value >= 0;
+  }
   if (mode === "date") {
     return Number.isInteger(value)
       && value >= 0
@@ -402,7 +406,11 @@ export function normalizeDataValidationRule(
       : normalizeOperand(input.condition.operand2, mode);
     const isBetween = operator === "between" || operator === "notBetween";
     if (
-      (mode !== "wholeNumber" && mode !== "decimal" && mode !== "date" && mode !== "time")
+      (mode !== "wholeNumber"
+        && mode !== "decimal"
+        && mode !== "date"
+        && mode !== "time"
+        && mode !== "textLength")
       || !isDataValidationComparisonOperator(operator)
       || !operand
       || (isBetween && !operand2)
@@ -673,7 +681,9 @@ export function validateDataValidationInput(
   }
 
   if (rule.condition.kind === "number") {
-    const numericInput = resolveNumericValidationInput(input, rule.condition.mode, context);
+    const numericInput = rule.condition.mode === "textLength"
+      ? resolveTextLengthValidationInput(input, context)
+      : resolveNumericValidationInput(input, rule.condition.mode, context);
     const valid = numericInput.kind === "blank"
       ? rule.allowBlank
       : numericInput.kind === "number"
@@ -777,6 +787,32 @@ function resolveNumericValidationInput(
     : { kind: "invalid" };
 }
 
+function resolveTextLengthValidationInput(
+  input: string,
+  context: DataValidationInputContext,
+): ResolvedNumericValidationInput {
+  if (input.trim() === "") return { kind: "blank" };
+
+  const candidate = context.candidate;
+  if (!candidate) return { kind: "number", value: input.length };
+  if (candidate.input.trim() === "") return { kind: "blank" };
+  if (candidate.value === null || isError(candidate.value)) return { kind: "invalid" };
+
+  if (typeof candidate.value === "string") {
+    return { kind: "number", value: candidate.value.length };
+  }
+  if (typeof candidate.value === "boolean") {
+    return { kind: "number", value: candidate.value ? 4 : 5 };
+  }
+  if (isNumericValue(candidate.value)) {
+    const value = numericToApproxNumber(candidate.value);
+    return Number.isFinite(value)
+      ? { kind: "number", value: String(value).length }
+      : { kind: "invalid" };
+  }
+  return { kind: "invalid" };
+}
+
 function compareDataValidationNumber(
   value: number,
   condition: Extract<DataValidationCondition, { kind: "number" }>,
@@ -789,6 +825,12 @@ function compareDataValidationNumber(
   if (operand === null || (
     (condition.operator === "between" || condition.operator === "notBetween")
     && operand2 === null
+  ) || (
+    condition.mode === "textLength"
+    && (
+      !isValidDataValidationLiteralOperandValue(operand, condition.mode)
+      || (operand2 !== null && !isValidDataValidationLiteralOperandValue(operand2, condition.mode))
+    )
   )) return false;
 
   switch (condition.operator) {

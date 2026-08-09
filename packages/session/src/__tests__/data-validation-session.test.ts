@@ -395,6 +395,75 @@ describe("data validation session", () => {
       .toMatchObject({ kind: "number", mode: "decimal" });
   });
 
+  it("authors text-length rules with formula values, clipboard validation, and undo", () => {
+    const engine = new SpreadsheetEngine({ persistence: null, rows: 10, cols: 6 });
+    const session = new SpreadsheetSession(engine);
+    const sheetId = session.getState().activeSheetId;
+    session.selection.setRange({ row: 0, col: 0 }, { row: 0, col: 1 });
+
+    expect(session.dataValidation.dispatchCommand({
+      kind: "applyNumericRule",
+      mode: "textLength",
+      operator: "between",
+      operand: "2",
+      operand2: "4",
+      allowBlank: false,
+    })).toMatchObject({ ok: true, ruleId: "dv-1" });
+    expect(engine.getDataValidationRule(sheetId, { row: 0, col: 1 })).not.toBeNull();
+    expect(session.dataValidation.getSelectionViewModel()).toMatchObject({
+      numericOperandText: "2",
+      numericOperand2Text: "4",
+      activeRule: {
+        condition: {
+          kind: "number",
+          mode: "textLength",
+          operator: "between",
+          operand: { kind: "literal", value: 2 },
+          operand2: { kind: "literal", value: 4 },
+        },
+      },
+    });
+
+    session.editor.startEditing('="abc"');
+    expect(session.editor.commitEdit()).toBe(true);
+    session.editor.startEditing('="a"');
+    expect(session.editor.commitEdit()).toBe(false);
+    expect(session.getState()).toMatchObject({
+      editValidationMessageCode: "textLengthError",
+      editingCell: { row: 0, col: 0 },
+    });
+    session.editor.cancelEdit();
+    expect(engine.getDataValidationRule(sheetId, { row: 0, col: 1 })).not.toBeNull();
+
+    session.selection.setActiveCell({ row: 0, col: 1 });
+    expect(engine.getDataValidationResult(sheetId, { row: 0, col: 1 }, "abcde")).toMatchObject({
+      valid: false,
+      behavior: "reject",
+    });
+    expect(session.clipboard.pasteText("abc")).toMatchObject({ ok: true });
+    expect(engine.getDataValidationRule(sheetId, { row: 0, col: 1 })).not.toBeNull();
+    expect(session.clipboard.pasteText("abcde")).toMatchObject({
+      ok: false,
+      error: { code: "dataValidation", messageCode: "textLengthError" },
+    });
+
+    session.selection.setActiveCell({ row: 0, col: 0 });
+    session.clipboard.copy();
+    session.selection.setActiveCell({ row: 2, col: 0 });
+    expect(session.clipboard.pasteSpecial("validation")).toMatchObject({ ok: true });
+    expect(engine.getDataValidationRule(sheetId, { row: 2, col: 0 })?.condition)
+      .toMatchObject({ kind: "number", mode: "textLength", operand: { kind: "literal", value: 2 } });
+
+    session.undo();
+    expect(engine.getDataValidationRule(sheetId, { row: 2, col: 0 })).toBeNull();
+    session.undo();
+    expect(engine.getCellData(sheetId, 0, 1)).toBeUndefined();
+    session.undo();
+    expect(engine.getCellData(sheetId, 0, 0)).toBeUndefined();
+    session.undo();
+    expect(engine.getDataValidationRules(sheetId)).toEqual([]);
+  });
+
   it("authors locale-aware date and time rules and reopens their literal operands", () => {
     const engine = new SpreadsheetEngine({
       persistence: null,

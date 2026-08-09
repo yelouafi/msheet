@@ -502,7 +502,9 @@ export type DataValidationMessageCode =
   | "dateError"
   | "dateWarning"
   | "timeError"
-  | "timeWarning";
+  | "timeWarning"
+  | "textLengthError"
+  | "textLengthWarning";
 
 export interface DataValidationWarning {
   code: "dataValidationWarning";
@@ -542,6 +544,11 @@ function getDefaultNumericDataValidationFeedback(
           message: "Enter a time that meets the validation rule.",
           messageCode: "timeError",
         };
+      case "textLength":
+        return {
+          message: "Enter text with a valid length.",
+          messageCode: "textLengthError",
+        };
     }
   }
 
@@ -565,6 +572,11 @@ function getDefaultNumericDataValidationFeedback(
       return {
         message: "This value is not a time allowed by the validation rule.",
         messageCode: "timeWarning",
+      };
+    case "textLength":
+      return {
+        message: "This text does not meet the length validation rule.",
+        messageCode: "textLengthWarning",
       };
   }
 }
@@ -1761,6 +1773,14 @@ export class SpreadsheetEngine {
     }
     if (typeof input !== "string") return null;
     if (isFormulaInput(input)) return this.parseDataValidationFormulaOperand(input);
+    if (mode === "textLength") {
+      const trimmed = input.trim();
+      if (!/^[+-]?\d+$/.test(trimmed)) return null;
+      const value = Number(trimmed);
+      return isValidDataValidationLiteralOperandValue(value, mode)
+        ? { kind: "literal", value }
+        : null;
+    }
     if (mode === "date" || mode === "time") {
       const temporal = parseTemporalInput(input, this.locale, this.dateOrderPreference);
       if (

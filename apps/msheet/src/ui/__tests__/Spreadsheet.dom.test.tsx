@@ -1710,6 +1710,65 @@ describe("Spreadsheet DOM interactions", () => {
       .toBe("=B1*2");
   });
 
+  it("configures text-length validation in English and French and validates calculated text", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+    act(() => setSelection({ row: 0, col: 0 }, { row: 0, col: 0 }));
+
+    await user.click(within(container).getByRole("menuitem", { name: "Data" }));
+    await user.click(within(container).getByRole("menuitem", { name: "Data validation" }));
+    let dialog = within(container).getByRole("dialog", { name: "Data validation" });
+    await user.selectOptions(within(dialog).getByTestId("data-validation-source-kind"), "textLength");
+    expect(within(dialog).getByText("Minimum length")).toBeTruthy();
+    const operand = within(dialog).getByTestId("data-validation-numeric-operand") as HTMLInputElement;
+    const operand2 = within(dialog).getByTestId("data-validation-numeric-operand-2") as HTMLInputElement;
+    await user.clear(operand);
+    await user.type(operand, "2");
+    await user.clear(operand2);
+    await user.type(operand2, "4");
+    await user.click(within(dialog).getByRole("button", { name: "Apply" }));
+
+    const { engine, session } = getSpreadsheetRuntime();
+    const sheetId = session.getState().activeSheetId;
+    expect(engine.getDataValidationRule(sheetId, { row: 0, col: 0 })?.condition).toMatchObject({
+      kind: "number",
+      mode: "textLength",
+      operator: "between",
+      operand: { kind: "literal", value: 2 },
+      operand2: { kind: "literal", value: 4 },
+    });
+
+    act(() => {
+      session.editor.startEditing('="abc"');
+      expect(session.editor.commitEdit()).toBe(true);
+    });
+    expect(getCellData(sheetId, 0, 0)?.input).toBe('="abc"');
+    act(() => {
+      session.editor.startEditing('="a"');
+      expect(session.editor.commitEdit()).toBe(false);
+    });
+    await waitFor(() => {
+      expect(within(container).getByTestId("cell-editor-validation-error").textContent)
+        .toContain("Enter text with a valid length.");
+    });
+
+    act(() => setDisplayLanguage("fr"));
+    await waitFor(() => {
+      expect(within(container).getByTestId("cell-editor-validation-error").textContent)
+        .toContain("Saisissez un texte dont la longueur respecte la règle de validation.");
+    });
+
+    act(() => session.editor.cancelEdit());
+    await user.click(within(container).getByRole("menuitem", { name: "Données" }));
+    await user.click(within(container).getByRole("menuitem", { name: "Validation des données" }));
+    dialog = within(container).getByRole("dialog", { name: "Validation des données" });
+    expect(within(dialog).getByText("Longueur minimale")).toBeTruthy();
+    expect((within(dialog).getByTestId("data-validation-numeric-operand") as HTMLInputElement).value)
+      .toBe("2");
+    await user.click(within(dialog).getByRole("button", { name: "Annuler" }));
+    act(() => setDisplayLanguage("en"));
+  });
+
   it("configures and reopens date and time validation operands", async () => {
     const user = userEvent.setup();
     const { container } = render(<Spreadsheet />);
