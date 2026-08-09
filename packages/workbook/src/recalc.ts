@@ -605,7 +605,7 @@ export function parseInput(
   cell.input = normalizeFormulaInput(cell.input);
   const input = cell.input.trim();
 
-  if (input === "") {
+  if (cell.input === "") {
     cell.value = null;
     cell.source = undefined;
     applyAutoDisplayFormat(cell);
@@ -714,7 +714,7 @@ export function parseInput(
   }
 
   // Otherwise it's a string
-  cell.value = input;
+  cell.value = cell.input;
   cell.source = { kind: "text" };
   applyAutoDisplayFormat(cell);
 }

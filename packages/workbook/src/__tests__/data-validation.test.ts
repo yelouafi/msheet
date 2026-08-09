@@ -601,6 +601,26 @@ describe("data validation", () => {
       operand: 3,
     });
     expect(semanticsEngine.setCellInput(semanticsSheetId, 1, 0, "=0.1+0.2")).toEqual({ ok: true });
+
+    semanticsEngine.addNumericDataValidationRule(semanticsSheetId, {
+      ranges: [{ start: { row: 2, col: 0 }, end: { row: 3, col: 0 } }],
+      mode: "textLength",
+      operator: "equal",
+      operand: 3,
+      allowBlank: false,
+    });
+    expect(semanticsEngine.setCellInput(semanticsSheetId, 2, 0, " a ")).toEqual({ ok: true });
+    expect(semanticsEngine.getCellData(semanticsSheetId, 2, 0)).toMatchObject({
+      input: " a ",
+      value: " a ",
+      source: { kind: "text" },
+    });
+    expect(semanticsEngine.setCellInput(semanticsSheetId, 3, 0, "   ")).toEqual({ ok: true });
+    expect(semanticsEngine.getCellData(semanticsSheetId, 3, 0)).toMatchObject({
+      input: "   ",
+      value: "   ",
+      source: { kind: "text" },
+    });
   });
 
   it("supports allow, warn, reject, native persistence, and formula bounds for text length", () => {

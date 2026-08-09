@@ -793,11 +793,11 @@ function resolveTextLengthValidationInput(
   input: string,
   context: DataValidationInputContext,
 ): ResolvedNumericValidationInput {
-  if (input.trim() === "") return { kind: "blank" };
+  if (input === "") return { kind: "blank" };
 
   const candidate = context.candidate;
   if (!candidate) return { kind: "number", value: Array.from(input).length };
-  if (candidate.input.trim() === "") return { kind: "blank" };
+  if (candidate.input === "") return { kind: "blank" };
   const text = getDataValidationTextValue(candidate.value);
   return text === null
     ? { kind: "invalid" }

@@ -1927,7 +1927,7 @@ export class SpreadsheetEngine {
       const target = this.resolveSheetCoord(sheet, { row, col });
       const key = cellKey(target.row, target.col);
       dirtyFormulaRoots.push(`${sheetId}!${key}`);
-      if (input.trim() === "") {
+      if (input === "") {
         delete sheet.cells[key];
         this.syncFormulaPlanCell(document, sheetId, key);
         this.syncTableHeaderForCellEdit(document, sheetId, target);
