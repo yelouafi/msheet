@@ -520,8 +520,8 @@ visual cell decoration.
   structural-edit, and WebView coverage are in place.
 - [x] Slice 3C (M3.3) adds the boolean-backed checkbox vertical slice with
   native persistence, structural tracking, localized dialog/errors, semantic
-  click/Space toggles, and session undo/redo. Text-length, custom-formula, Paste Special, Go To
-  Special, and XLSX validation mapping remain deferred.
+  click/Space toggles, and session undo/redo. At this milestone, custom-formula,
+  Paste Special, Go To Special, and XLSX validation mapping remained deferred.
 - [x] Slice 3D (M3.4) adds whole-number and decimal validation through one
   comparison model with equal, not-equal, greater/less-than, inclusive
   greater/less-than, between, and not-between operators. Numeric operands and
@@ -535,9 +535,9 @@ visual cell decoration.
   warn, and reject behavior is shared by the editor, formula bar, paste, clear,
   and batch-write paths. Native persistence, structural tracking, session
   undo/redo, localized dialog/errors, and workbook/session/DOM/WebView coverage
-  are in place. Text length, custom-formula
-  validation, Paste Special validation transfer, Go To Special, and XLSX
-  validation mapping remain deferred.
+  are in place. At this milestone, custom-formula validation, Paste Special
+  validation transfer, Go To Special, and XLSX validation mapping remained
+  deferred.
 - [x] Slice 3E (M3.5) makes validation part of the session-owned rich
   clipboard. Normal copy/paste replaces validation across the destination
   footprint before validating the pasted cell batch; cut/paste moves clipped
@@ -546,9 +546,8 @@ visual cell decoration.
   mode changes rules without changing cell content. Failed pasted writes roll
   the projected rule replacement back atomically, and undo/redo restores cells
   and rules together. Session, DOM, and WebView coverage are in place. Fill-handle
-  propagation, external clipboard interchange, text length, custom-formula
-  validation, Go To Special, and XLSX validation mapping remain
-  deferred.
+  propagation, external clipboard interchange, custom-formula validation, Go To
+  Special, and XLSX validation mapping remained deferred at this milestone.
 
 - [x] Slice 3F (M3.6) adds text-length validation through the shared comparison
   model. Bounds are locale-neutral non-negative integers and may be constants or
