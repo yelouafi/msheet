@@ -7,6 +7,7 @@ import {
   stringifyTSV,
   type SpreadsheetClipboard,
 } from "../clipboard";
+import type { DataValidationRule } from "@msheet/core/types";
 
 describe("session clipboard helpers", () => {
   it("round-trips quoted TSV fields", () => {
@@ -28,6 +29,13 @@ describe("session clipboard helpers", () => {
   });
 
   it("clones rich clipboard payload data", () => {
+    const validationRule: DataValidationRule = {
+      id: "dv-1",
+      ranges: [{ start: { row: 0, col: 0 }, end: { row: 0, col: 0 } }],
+      condition: { kind: "list", source: { kind: "literal", values: ["A", "B"] } },
+      invalidBehavior: "reject",
+      allowBlank: true,
+    };
     const clipboard: SpreadsheetClipboard = {
       cells: {
         "0,0": {
@@ -36,6 +44,7 @@ describe("session clipboard helpers", () => {
           valueText: "A",
         },
       },
+      dataValidationRules: [validationRule],
       bounds: {
         topLeft: { row: 0, col: 0 },
         bottomRight: { row: 0, col: 0 },
@@ -45,8 +54,18 @@ describe("session clipboard helpers", () => {
 
     const cloned = cloneClipboard(clipboard);
     cloned.cells["0,0"]!.format!.bold = false;
+    const clonedSource = cloned.dataValidationRules?.[0]?.condition;
+    if (clonedSource?.kind === "list" && clonedSource.source.kind === "literal") {
+      clonedSource.source.values[0] = "Changed";
+    }
 
     expect(clipboard.cells["0,0"]?.format?.bold).toBe(true);
+    expect(
+      validationRule.condition.kind === "list"
+      && validationRule.condition.source.kind === "literal"
+        ? validationRule.condition.source.values
+        : [],
+    ).toEqual(["A", "B"]);
   });
 
   it("serializes scalar values for plain-text clipboard data", () => {

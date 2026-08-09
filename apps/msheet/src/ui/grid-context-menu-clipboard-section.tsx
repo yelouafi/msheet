@@ -11,6 +11,7 @@ import {
   PasteFormulasIcon,
   PasteIcon,
   PasteSpecialIcon,
+  PasteValidationIcon,
   PasteValuesIcon,
 } from "./icons";
 import type {
@@ -67,6 +68,8 @@ function getPasteSpecialIcon(mode: SpreadsheetPasteSpecialMode) {
       return <PasteFormatsIcon />;
     case "formula":
       return <PasteFormulasIcon />;
+    case "validation":
+      return <PasteValidationIcon />;
     case "column-width":
       return <PasteColumnWidthsIcon />;
   }
@@ -111,6 +114,8 @@ export function GridContextMenuClipboardSection({
         return t("toolbar.pasteSpecial.formats");
       case "formula":
         return t("toolbar.pasteSpecial.formulas");
+      case "validation":
+        return t("toolbar.pasteSpecial.validation");
       case "column-width":
         return t("toolbar.pasteSpecial.columnWidths");
     }

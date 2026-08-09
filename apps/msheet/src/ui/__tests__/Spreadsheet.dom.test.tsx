@@ -1585,7 +1585,7 @@ describe("Spreadsheet DOM interactions", () => {
     act(() => setDisplayLanguage("en"));
   });
 
-  it("configures locale-aware decimal validation and enforces editor, formula-bar, and paste writes", async () => {
+  it("configures locale-aware decimal validation and enforces editor, formula-bar, and values-only paste writes", async () => {
     const user = userEvent.setup();
     const { container } = render(<Spreadsheet />);
 
@@ -1666,7 +1666,8 @@ describe("Spreadsheet DOM interactions", () => {
       copyClipboard();
       setActiveCell({ row: 3, col: 0 });
     });
-    await user.click(within(container).getByTitle("Paste"));
+    await user.click(within(container).getByTitle("Paste special"));
+    await user.click(within(container).getByRole("menuitem", { name: "Values" }));
     expect(getCellData(sheetId, 3, 0)).toBeUndefined();
 
     act(() => {
@@ -5956,6 +5957,7 @@ describe("Spreadsheet DOM interactions", () => {
     expect(within(pasteSpecialMenu).getByRole("menuitem", { name: "Values" })).toBeTruthy();
     expect(within(pasteSpecialMenu).getByRole("menuitem", { name: "Formats" })).toBeTruthy();
     expect(within(pasteSpecialMenu).getByRole("menuitem", { name: "Formulas" })).toBeTruthy();
+    expect(within(pasteSpecialMenu).getByRole("menuitem", { name: "Validation" })).toBeTruthy();
     expect(within(pasteSpecialMenu).queryByRole("menuitem", { name: "Column widths" })).toBeNull();
   });
 
@@ -6038,6 +6040,7 @@ describe("Spreadsheet DOM interactions", () => {
     expect(within(pasteSpecialMenu).getByRole("menuitem", { name: "Values" })).toBeTruthy();
     expect(within(pasteSpecialMenu).getByRole("menuitem", { name: "Formats" })).toBeTruthy();
     expect(within(pasteSpecialMenu).getByRole("menuitem", { name: "Formulas" })).toBeTruthy();
+    expect(within(pasteSpecialMenu).getByRole("menuitem", { name: "Validation" })).toBeTruthy();
     expect(within(pasteSpecialMenu).getByRole("menuitem", { name: "Column widths" })).toBeTruthy();
   });
 
@@ -10494,6 +10497,39 @@ describe("Spreadsheet DOM interactions", () => {
 
     await waitFor(() => {
       expect(getActiveSheet().cells["2,2"]?.input).toBe("20");
+    });
+  });
+
+  it("runs paste special validation from the toolbar menu without replacing content", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+    const { engine, session } = getSpreadsheetRuntime();
+    const sheetId = session.getState().activeSheetId;
+
+    act(() => {
+      setCellInput(0, 0, "Allowed");
+      engine.addListDataValidationRule(sheetId, {
+        ranges: [{ start: { row: 0, col: 0 }, end: { row: 0, col: 0 } }],
+        source: { kind: "literal", values: ["Allowed"] },
+        invalidBehavior: "reject",
+        allowBlank: false,
+      });
+      setCellInput(2, 2, "Keep");
+    });
+
+    clickCell(container, 0, 0);
+    await user.click(within(container).getByTitle("Copy"));
+    clickCell(container, 2, 2);
+    await user.click(within(container).getByTitle("Paste special"));
+    await user.click(within(container).getByRole("menuitem", { name: "Validation" }));
+
+    await waitFor(() => {
+      expect(getCellData(sheetId, 2, 2)?.input).toBe("Keep");
+      expect(engine.getDataValidationRule(sheetId, { row: 2, col: 2 })?.condition)
+        .toMatchObject({
+          kind: "list",
+          source: { kind: "literal", values: ["Allowed"] },
+        });
     });
   });
 

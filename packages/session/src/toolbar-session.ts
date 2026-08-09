@@ -1965,6 +1965,7 @@ function isSpreadsheetPasteSpecialMode(value: unknown): value is SpreadsheetPast
   return value === "values"
     || value === "formats"
     || value === "formula"
+    || value === "validation"
     || value === "column-width";
 }
 

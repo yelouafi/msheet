@@ -6,18 +6,21 @@ import type {
   CellSource,
   CellValue,
   ConditionalFormatRule,
+  DataValidationRule,
   SelectionRange,
 } from "@msheet/core/types";
 import { cloneCellFormat } from "@msheet/core/cell-format";
 import { cloneBorderEdges } from "@msheet/core/borders";
 import { isNumericValue, numericToCanonicalString } from "@msheet/core/numeric";
 import { cloneConditionalFormatRules } from "@msheet/conditional-formatting";
+import { cloneDataValidationRules } from "@msheet/workbook";
 
 export const SPREADSHEET_CLIPBOARD_MIME = "application/x-msheet";
 export type SpreadsheetPasteSpecialMode =
   | "values"
   | "formats"
   | "formula"
+  | "validation"
   | "column-width";
 
 export type SpreadsheetClipboardInsertShift = "down" | "right";
@@ -38,6 +41,7 @@ export interface SpreadsheetClipboard {
   cells: Record<string, SpreadsheetClipboardCell | null>;
   borderEdges?: Record<string, BorderEdge>;
   conditionalFormats?: ConditionalFormatRule[];
+  dataValidationRules?: DataValidationRule[];
   columnWidths?: Record<number, number | null>;
   ranges?: SelectionRange[];
   bounds: { topLeft: CellCoord; bottomRight: CellCoord };
@@ -88,6 +92,7 @@ export function cloneClipboard(
     cells,
     borderEdges: cloneBorderEdges(clipboard.borderEdges),
     conditionalFormats: cloneConditionalFormatRules(clipboard.conditionalFormats),
+    dataValidationRules: cloneDataValidationRules(clipboard.dataValidationRules),
     columnWidths: clipboard.columnWidths ? { ...clipboard.columnWidths } : undefined,
     ranges: clipboard.ranges?.map((range) => ({
       start: { ...range.start },

@@ -55,6 +55,10 @@ import {
   getRelativeClipboardRanges,
 } from "./conditional-format-clipboard";
 import {
+  getClipboardDataValidationRules,
+  pasteDataValidationRules,
+} from "./data-validation-clipboard";
+import {
   PREPARED_TEXT_PASTE_CELL_KIND,
   prepareTextPaste,
   type PreparedTextPaste,
@@ -852,14 +856,18 @@ function applyClipboardPaste(
         ))
       : [];
 
-  if (mode !== "column-width" && context.engine.hasMergeInRange(context.activeSheetId, targetBounds)) {
+  if (
+    mode !== "column-width"
+    && mode !== "validation"
+    && context.engine.hasMergeInRange(context.activeSheetId, targetBounds)
+  ) {
     return { ok: true };
   }
 
   const cellWrites: CellWrite[] = [];
   const targetSheet = context.engine.getSheet(context.activeSheetId);
   const sourceSheet = context.engine.getSheet(clipboard.sourceSheetId);
-  if (mode !== "column-width") {
+  if (mode !== "column-width" && mode !== "validation") {
     if (!targetSheet) return { ok: true };
 
     const locale = context.engine.getLocale();
@@ -1092,10 +1100,27 @@ function applyClipboardPaste(
       return { ok: true };
     }
 
+    const shouldPasteDataValidation = mode === "all" || mode === "validation";
+    const rollbackSnapshot = shouldPasteDataValidation
+      ? context.engine.createDocumentSnapshot()
+      : null;
+    if (shouldPasteDataValidation) {
+      pasteDataValidationRules(
+        context.engine,
+        clipboard,
+        clipboardMode,
+        context.activeSheetId,
+        targetAnchors,
+      );
+    }
+
     const result = context.engine.writeCells(cellWrites, {
       formulaPlan: mode === "formats" ? "preserve" : "rebuild",
     });
-    if (!result.ok) return result;
+    if (!result.ok) {
+      if (rollbackSnapshot) context.engine.replaceDocument(rollbackSnapshot);
+      return result;
+    }
 
     context.engine.ensureSheetGridSize(
       context.activeSheetId,
@@ -1291,6 +1316,7 @@ export function copy(context: ClipboardActionContext): void {
     selection,
     context.engine.getFormulaFunctionRegistry(),
   );
+  const dataValidationRules = getClipboardDataValidationRules(sheet, selection);
   const ranges = getRelativeClipboardRanges(selection);
   for (const coord of iterateSelection(selection)) {
     const key = cellKey(coord.row, coord.col);
@@ -1363,6 +1389,7 @@ export function copy(context: ClipboardActionContext): void {
       cells,
       borderEdges,
       conditionalFormats,
+      dataValidationRules,
       columnWidths,
       ranges,
       bounds,

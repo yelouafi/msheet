@@ -23,6 +23,7 @@ const PASTE_SPECIAL_OPTIONS: Array<{
   { value: "values" },
   { value: "formats" },
   { value: "formula" },
+  { value: "validation" },
   { value: "column-width" },
 ];
 
@@ -51,6 +52,8 @@ export function PasteSpecialPicker({
         return t("toolbar.pasteSpecial.formats");
       case "formula":
         return t("toolbar.pasteSpecial.formulas");
+      case "validation":
+        return t("toolbar.pasteSpecial.validation");
       case "column-width":
         return t("toolbar.pasteSpecial.columnWidths");
     }

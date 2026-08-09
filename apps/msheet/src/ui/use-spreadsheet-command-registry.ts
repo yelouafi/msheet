@@ -549,7 +549,7 @@ export function useSpreadsheetCommandRegistry({
         run: () => runToolbarCommand(historyCommands.paste),
         shortcut: "Ctrl+V",
       },
-      ...(["values", "formats", "formula", "column-width"] as const).map((mode) => {
+      ...(["values", "formats", "formula", "validation", "column-width"] as const).map((mode) => {
         const descriptor = { kind: "pasteSpecial" as const, mode };
         const label = mode === "values"
           ? t("toolbar.pasteSpecial.values")
@@ -557,7 +557,9 @@ export function useSpreadsheetCommandRegistry({
             ? t("toolbar.pasteSpecial.formats")
             : mode === "formula"
               ? t("toolbar.pasteSpecial.formulas")
-              : t("toolbar.pasteSpecial.columnWidths");
+              : mode === "validation"
+                ? t("toolbar.pasteSpecial.validation")
+                : t("toolbar.pasteSpecial.columnWidths");
         return {
           category: "edit" as const,
           categoryLabel: categoryLabels.edit,

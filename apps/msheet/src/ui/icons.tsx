@@ -15,6 +15,7 @@ import {
   IconCheck,
   IconClearAll,
   IconClipboard,
+  IconClipboardCheck,
   IconClipboardText,
   IconClipboardTypography,
   IconClearFormatting,
@@ -144,6 +145,10 @@ export function PasteFormatsIcon() {
 
 export function PasteFormulasIcon() {
   return <TablerToolbarIcon icon={IconFunction} />;
+}
+
+export function PasteValidationIcon() {
+  return <TablerToolbarIcon icon={IconClipboardCheck} />;
 }
 
 export function PasteColumnWidthsIcon() {

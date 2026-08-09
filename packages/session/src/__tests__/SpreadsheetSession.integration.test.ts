@@ -2083,6 +2083,7 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
               { kind: "pasteSpecialMode", mode: "values", enabled: false },
               { kind: "pasteSpecialMode", mode: "formats", enabled: false },
               { kind: "pasteSpecialMode", mode: "formula", enabled: false },
+              { kind: "pasteSpecialMode", mode: "validation", enabled: false },
             ],
           },
         ],
@@ -2139,6 +2140,7 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
               { kind: "pasteSpecialMode", mode: "values", enabled: false },
               { kind: "pasteSpecialMode", mode: "formats", enabled: false },
               { kind: "pasteSpecialMode", mode: "formula", enabled: false },
+              { kind: "pasteSpecialMode", mode: "validation", enabled: false },
               { kind: "pasteSpecialMode", mode: "column-width", enabled: false },
             ],
           },
@@ -2198,6 +2200,7 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
               },
               { kind: "pasteSpecialMode", mode: "formats", enabled: true },
               { kind: "pasteSpecialMode", mode: "formula", enabled: true },
+              { kind: "pasteSpecialMode", mode: "validation", enabled: true },
               { kind: "pasteSpecialMode", mode: "column-width", enabled: true },
             ],
           },
@@ -4199,6 +4202,12 @@ describe("SpreadsheetSession sheet and clipboard commands", () => {
   it("cuts and pastes across sheets", () => {
     const sheet1Id = activeSheetId(session);
     engine.setCellInput(sheet1Id, 0, 0, "42");
+    engine.addListDataValidationRule(sheet1Id, {
+      ranges: [{ start: { row: 0, col: 0 }, end: { row: 0, col: 0 } }],
+      source: { kind: "literal", values: ["42"] },
+      invalidBehavior: "reject",
+      allowBlank: false,
+    });
     session.selection.setActiveCell({ row: 0, col: 0 });
     session.clipboard.cut();
 
@@ -4209,6 +4218,12 @@ describe("SpreadsheetSession sheet and clipboard commands", () => {
 
     expect(unwrapCellValue(engine.getCellData(sheet2Id, 2, 2)?.value ?? null)).toBe(42);
     expect(engine.getCellData(sheet1Id, 0, 0)).toBeUndefined();
+    expect(engine.getDataValidationRule(sheet1Id, { row: 0, col: 0 })).toBeNull();
+    expect(engine.getDataValidationRule(sheet2Id, { row: 2, col: 2 })?.condition)
+      .toMatchObject({
+        kind: "list",
+        source: { kind: "literal", values: ["42"] },
+      });
   });
 
   it("keeps local formula refs on the source sheet when cutting formulas across sheets", () => {
@@ -4652,6 +4667,224 @@ describe("SpreadsheetSession sheet and clipboard commands", () => {
     session.toolbar.executeHistoryClipboardCommand({ kind: "undo" });
     expect(engine.getState().sheets[sheetId].conditionalFormats).toHaveLength(3);
     expect(effectiveCell(engine, session, 4, 3)?.format?.textColor).toBe("#0b8043");
+  });
+
+  it("copies clipped data validation rules and replaces destination validation before writing", () => {
+    const sheetId = activeSheetId(session);
+    engine.setCellInput(sheetId, 0, 0, "Allowed");
+    engine.setCellInput(sheetId, 1, 0, "Allowed");
+    engine.addListDataValidationRule(sheetId, {
+      ranges: [{ start: { row: 0, col: 0 }, end: { row: 1, col: 0 } }],
+      source: { kind: "literal", values: ["Allowed"] },
+      invalidBehavior: "reject",
+      allowBlank: false,
+    });
+
+    session.selection.setActiveCell({ row: 0, col: 0 });
+    session.clipboard.copy();
+
+    const clipboardRule = session.clipboard.getPayload()?.clipboard.dataValidationRules?.[0];
+    expect(clipboardRule?.ranges).toEqual([
+      { start: { row: 0, col: 0 }, end: { row: 0, col: 0 } },
+    ]);
+
+    engine.setCellInput(sheetId, 3, 3, "Other");
+    engine.addListDataValidationRule(sheetId, {
+      ranges: [{ start: { row: 3, col: 3 }, end: { row: 3, col: 3 } }],
+      source: { kind: "literal", values: ["Other"] },
+      invalidBehavior: "reject",
+      allowBlank: false,
+    });
+
+    session.selection.setActiveCell({ row: 3, col: 3 });
+    expect(session.clipboard.paste()).toMatchObject({ ok: true });
+    expect(engine.getCellData(sheetId, 3, 3)?.input).toBe("Allowed");
+    expect(engine.getDataValidationRule(sheetId, { row: 3, col: 3 })?.condition)
+      .toMatchObject({
+        kind: "list",
+        source: { kind: "literal", values: ["Allowed"] },
+      });
+    expect(engine.getDataValidationRule(sheetId, { row: 1, col: 0 })).not.toBeNull();
+
+    session.toolbar.executeHistoryClipboardCommand({ kind: "undo" });
+    expect(engine.getCellData(sheetId, 3, 3)?.input).toBe("Other");
+    expect(engine.getDataValidationRule(sheetId, { row: 3, col: 3 })?.condition)
+      .toMatchObject({
+        kind: "list",
+        source: { kind: "literal", values: ["Other"] },
+      });
+  });
+
+  it("pastes validation alone while values-only paste preserves destination validation", () => {
+    const sheetId = activeSheetId(session);
+    engine.setCellInput(sheetId, 0, 0, "Allowed");
+    engine.addListDataValidationRule(sheetId, {
+      ranges: [{ start: { row: 0, col: 0 }, end: { row: 0, col: 0 } }],
+      source: { kind: "literal", values: ["Allowed"] },
+      invalidBehavior: "reject",
+      allowBlank: false,
+    });
+    session.selection.setActiveCell({ row: 0, col: 0 });
+    session.clipboard.copy();
+
+    engine.setCellInput(sheetId, 3, 3, "Keep");
+    session.selection.setActiveCell({ row: 3, col: 3 });
+    expect(session.clipboard.pasteSpecial("validation")).toMatchObject({ ok: true });
+    expect(engine.getCellData(sheetId, 3, 3)?.input).toBe("Keep");
+    expect(engine.getDataValidationRule(sheetId, { row: 3, col: 3 })?.condition)
+      .toMatchObject({
+        kind: "list",
+        source: { kind: "literal", values: ["Allowed"] },
+      });
+
+    engine.clearDataValidationRules(sheetId, [
+      { start: { row: 3, col: 3 }, end: { row: 3, col: 3 } },
+    ]);
+    engine.addListDataValidationRule(sheetId, {
+      ranges: [{ start: { row: 3, col: 3 }, end: { row: 3, col: 3 } }],
+      source: { kind: "literal", values: ["Keep"] },
+      invalidBehavior: "reject",
+      allowBlank: false,
+    });
+    expect(session.clipboard.pasteSpecial("formats")).toMatchObject({ ok: true });
+    expect(engine.getDataValidationRule(sheetId, { row: 3, col: 3 })?.condition)
+      .toMatchObject({
+        kind: "list",
+        source: { kind: "literal", values: ["Keep"] },
+      });
+    expect(session.clipboard.pasteSpecial("values")).toMatchObject({
+      ok: false,
+      error: { code: "dataValidation" },
+    });
+    expect(engine.getCellData(sheetId, 3, 3)?.input).toBe("Keep");
+    expect(engine.getDataValidationRule(sheetId, { row: 3, col: 3 })?.condition)
+      .toMatchObject({
+        kind: "list",
+        source: { kind: "literal", values: ["Keep"] },
+      });
+  });
+
+  it("clears destination validation when normal paste comes from unvalidated cells", () => {
+    const sheetId = activeSheetId(session);
+    engine.setCellInput(sheetId, 0, 0, "Free");
+    session.selection.setActiveCell({ row: 0, col: 0 });
+    session.clipboard.copy();
+
+    engine.setCellInput(sheetId, 2, 2, "Restricted");
+    engine.addListDataValidationRule(sheetId, {
+      ranges: [{ start: { row: 2, col: 2 }, end: { row: 2, col: 2 } }],
+      source: { kind: "literal", values: ["Restricted"] },
+      invalidBehavior: "reject",
+      allowBlank: false,
+    });
+    session.selection.setActiveCell({ row: 2, col: 2 });
+
+    expect(session.clipboard.paste()).toMatchObject({ ok: true });
+    expect(engine.getCellData(sheetId, 2, 2)?.input).toBe("Free");
+    expect(engine.getDataValidationRule(sheetId, { row: 2, col: 2 })).toBeNull();
+  });
+
+  it("tiles validation-only paste while keeping list source references absolute", () => {
+    const sheetId = activeSheetId(session);
+    engine.setCellInput(sheetId, 0, 5, "Open");
+    engine.setCellInput(sheetId, 1, 5, "Closed");
+    engine.addListDataValidationRule(sheetId, {
+      ranges: [{ start: { row: 0, col: 0 }, end: { row: 0, col: 0 } }],
+      source: {
+        kind: "range",
+        sheetId,
+        range: { start: { row: 0, col: 5 }, end: { row: 1, col: 5 } },
+      },
+      invalidBehavior: "reject",
+    });
+
+    session.selection.setActiveCell({ row: 0, col: 0 });
+    session.clipboard.copy();
+    session.selection.setRange({ row: 2, col: 2 }, { row: 3, col: 3 });
+    expect(session.clipboard.pasteSpecial("validation")).toMatchObject({ ok: true });
+
+    for (let row = 2; row <= 3; row += 1) {
+      for (let col = 2; col <= 3; col += 1) {
+        expect(engine.getDataValidationRule(sheetId, { row, col })?.condition).toMatchObject({
+          kind: "list",
+          source: {
+            kind: "range",
+            sheetId,
+            range: { start: { row: 0, col: 5 }, end: { row: 1, col: 5 } },
+          },
+        });
+      }
+    }
+  });
+
+  it("moves reject-mode validation on cut without rejecting the source clear", () => {
+    const sheetId = activeSheetId(session);
+    engine.setCellInput(sheetId, 0, 0, "Allowed");
+    engine.setCellInput(sheetId, 1, 0, "Allowed");
+    engine.addListDataValidationRule(sheetId, {
+      ranges: [{ start: { row: 0, col: 0 }, end: { row: 1, col: 0 } }],
+      source: { kind: "literal", values: ["Allowed"] },
+      invalidBehavior: "reject",
+      allowBlank: false,
+    });
+
+    session.selection.setActiveCell({ row: 0, col: 0 });
+    session.clipboard.cut();
+    session.selection.setActiveCell({ row: 2, col: 2 });
+    expect(session.clipboard.paste()).toMatchObject({ ok: true });
+
+    expect(engine.getCellData(sheetId, 0, 0)).toBeUndefined();
+    expect(engine.getDataValidationRule(sheetId, { row: 0, col: 0 })).toBeNull();
+    expect(engine.getDataValidationRule(sheetId, { row: 1, col: 0 })).not.toBeNull();
+    expect(engine.getCellData(sheetId, 2, 2)?.input).toBe("Allowed");
+    expect(engine.getDataValidationRule(sheetId, { row: 2, col: 2 })?.condition)
+      .toMatchObject({
+        kind: "list",
+        source: { kind: "literal", values: ["Allowed"] },
+      });
+
+    session.toolbar.executeHistoryClipboardCommand({ kind: "undo" });
+    expect(engine.getCellData(sheetId, 0, 0)?.input).toBe("Allowed");
+    expect(engine.getDataValidationRule(sheetId, { row: 0, col: 0 })).not.toBeNull();
+    expect(engine.getDataValidationRule(sheetId, { row: 1, col: 0 })).not.toBeNull();
+    expect(engine.getCellData(sheetId, 2, 2)).toBeUndefined();
+  });
+
+  it("rolls validation replacement back when the pasted value is rejected", () => {
+    const sheetId = activeSheetId(session);
+    engine.setCellInput(sheetId, 0, 0, "1");
+    engine.setCellInput(sheetId, 0, 1, "=A1");
+    engine.addNumericDataValidationRule(sheetId, {
+      ranges: [{ start: { row: 0, col: 1 }, end: { row: 0, col: 1 } }],
+      mode: "decimal",
+      operator: "greaterThan",
+      operand: 0,
+      invalidBehavior: "reject",
+      allowBlank: false,
+    });
+    session.selection.setActiveCell({ row: 0, col: 1 });
+    session.clipboard.copy();
+
+    engine.setCellInput(sheetId, 0, 2, "-1");
+    engine.setCellInput(sheetId, 0, 3, "Keep");
+    engine.addListDataValidationRule(sheetId, {
+      ranges: [{ start: { row: 0, col: 3 }, end: { row: 0, col: 3 } }],
+      source: { kind: "literal", values: ["Keep"] },
+      invalidBehavior: "reject",
+      allowBlank: false,
+    });
+
+    session.selection.setActiveCell({ row: 0, col: 3 });
+    expect(session.clipboard.paste()).toMatchObject({
+      ok: false,
+      error: { code: "dataValidation" },
+    });
+    expect(engine.getCellData(sheetId, 0, 3)?.input).toBe("Keep");
+    expect(engine.getDataValidationRule(sheetId, { row: 0, col: 3 })?.condition)
+      .toMatchObject({
+        kind: "list",
+        source: { kind: "literal", values: ["Keep"] },
+      });
   });
 
   it("moves conditional format coverage on cut and paste", () => {

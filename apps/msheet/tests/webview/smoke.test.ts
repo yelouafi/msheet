@@ -2042,6 +2042,66 @@ test("applies and uses a literal-list data validation rule in a real browser", a
   }
 }, 20_000);
 
+test("pastes data validation without replacing cell content in a real browser", async () => {
+  await ensureWebviewTmpDir();
+
+  await using view = new Bun.WebView({
+    width: 1440,
+    height: 900,
+    dataStore: "ephemeral",
+  });
+
+  try {
+    await navigateEnglishSpreadsheet(view);
+    await waitForGridLayoutReady(view);
+    await view.evaluate(`(async () => {
+      const runtime = await import('/src/store/spreadsheet-runtime.ts');
+      const { engine, session } = runtime.getSpreadsheetRuntime();
+      const sheetId = session.getState().activeSheetId;
+      engine.setCellInput(sheetId, 0, 0, 'Allowed');
+      engine.addListDataValidationRule(sheetId, {
+        ranges: [{ start: { row: 0, col: 0 }, end: { row: 0, col: 0 } }],
+        source: { kind: 'literal', values: ['Allowed'] },
+        invalidBehavior: 'reject',
+        allowBlank: false,
+      });
+      session.selection.setActiveCell({ row: 0, col: 0 });
+      session.clipboard.copy();
+      engine.setCellInput(sheetId, 2, 2, 'Keep');
+      session.selection.setActiveCell({ row: 2, col: 2 });
+    })()`);
+
+    await clickButtonByLabel(view, "Paste special");
+    await waitForExpression(
+      view,
+      `String(document.querySelector('[role="menuitem"][aria-label="Validation"]') instanceof HTMLButtonElement)`,
+      "true",
+    );
+    await view.click('[role="menuitem"][aria-label="Validation"]');
+
+    await waitForExpression(
+      view,
+      `(async () => {
+        const runtime = await import('/src/store/spreadsheet-runtime.ts');
+        const { engine, session } = runtime.getSpreadsheetRuntime();
+        const sheetId = session.getState().activeSheetId;
+        const cell = engine.getCellData(sheetId, 2, 2);
+        const rule = engine.getDataValidationRule(sheetId, { row: 2, col: 2 });
+        return JSON.stringify({
+          input: cell?.input ?? '',
+          values: rule?.condition.kind === 'list' ? rule.condition.source.values : [],
+        });
+      })()`,
+      JSON.stringify({ input: "Keep", values: ["Allowed"] }),
+    );
+  } catch (error) {
+    const screenshotPath = await captureFailure(view, "webview-data-validation-paste-special-failure");
+    throw new Error(
+      `Data validation Paste Special WebView test failed. Screenshot: ${screenshotPath}\n${error instanceof Error ? error.message : String(error)}`,
+    );
+  }
+}, 20_000);
+
 test("applies and toggles a checkbox data validation rule in a real browser", async () => {
   await ensureWebviewTmpDir();
 

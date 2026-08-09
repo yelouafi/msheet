@@ -637,6 +637,7 @@ export type UiMessageKey =
   | "toolbar.pasteSpecial.values"
   | "toolbar.pasteSpecial.formats"
   | "toolbar.pasteSpecial.formulas"
+  | "toolbar.pasteSpecial.validation"
   | "toolbar.pasteSpecial.columnWidths"
   | "toolbar.delimitedText"
   | "toolbar.delimitedTextOptions"
@@ -1940,6 +1941,7 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "toolbar.pasteSpecial.values": "Values",
     "toolbar.pasteSpecial.formats": "Formats",
     "toolbar.pasteSpecial.formulas": "Formulas",
+    "toolbar.pasteSpecial.validation": "Validation",
     "toolbar.pasteSpecial.columnWidths": "Column widths",
     "toolbar.delimitedText": "CSV/TSV import/export",
     "toolbar.delimitedTextOptions": "CSV/TSV options",
@@ -3240,6 +3242,7 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "toolbar.pasteSpecial.values": "Valeurs",
     "toolbar.pasteSpecial.formats": "Formats",
     "toolbar.pasteSpecial.formulas": "Formules",
+    "toolbar.pasteSpecial.validation": "Validation",
     "toolbar.pasteSpecial.columnWidths": "Largeurs de colonnes",
     "toolbar.delimitedText": "Import/export CSV/TSV",
     "toolbar.delimitedTextOptions": "Options CSV/TSV",

@@ -290,8 +290,8 @@ function hasAdjacentHiddenAxisEntries(
 
 function getPasteSpecialModes(kind: GridContextMenuKind): readonly SpreadsheetPasteSpecialMode[] {
   return kind === "row"
-    ? ["values", "formats", "formula"]
-    : ["values", "formats", "formula", "column-width"];
+    ? ["values", "formats", "formula", "validation"]
+    : ["values", "formats", "formula", "validation", "column-width"];
 }
 
 function getInsertClipboardCellsShift(kind: GridContextMenuKind): SpreadsheetClipboardInsertShift {

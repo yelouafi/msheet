@@ -218,7 +218,7 @@ describe("data validation session", () => {
     });
   });
 
-  it("propagates rejected writes through replace and paste", () => {
+  it("propagates rejected writes through replace and values-only paste", () => {
     const engine = new SpreadsheetEngine({ persistence: null, rows: 10, cols: 6 });
     const session = new SpreadsheetSession(engine);
     const sheetId = session.getState().activeSheetId;
@@ -243,7 +243,7 @@ describe("data validation session", () => {
     session.selection.setActiveCell({ row: 0, col: 0 });
     session.clipboard.copy();
     session.selection.setActiveCell({ row: 0, col: 1 });
-    const pasted = session.clipboard.paste();
+    const pasted = session.clipboard.pasteSpecial("values");
     expect(pasted).toMatchObject({
       ok: false,
       error: { code: "dataValidation", coord: { row: 0, col: 1 } },
@@ -253,7 +253,7 @@ describe("data validation session", () => {
     session.selection.setActiveCell({ row: 0, col: 0 });
     session.clipboard.copy();
     session.selection.setActiveCell({ row: 0, col: 1 });
-    expect(session.toolbar.dispatch({ kind: "paste" })).toMatchObject({
+    expect(session.toolbar.dispatch({ kind: "pasteSpecial", mode: "values" })).toMatchObject({
       handled: false,
       writeResult: { ok: false, error: { code: "dataValidation" } },
     });
@@ -265,7 +265,7 @@ describe("data validation session", () => {
       errorMessage: { message: "Paste uses a non-standard value." },
     });
     session.selection.setActiveCell({ row: 1, col: 1 });
-    expect(session.toolbar.dispatch({ kind: "paste" })).toMatchObject({
+    expect(session.toolbar.dispatch({ kind: "pasteSpecial", mode: "values" })).toMatchObject({
       handled: true,
       writeResult: {
         ok: true,

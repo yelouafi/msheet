@@ -539,6 +539,17 @@ visual cell decoration.
   are in place. Date/time, text length, formula operands, custom-formula
   validation, Paste Special validation transfer, Go To Special, and XLSX
   validation mapping remain deferred.
+- [x] Slice 3E (M3.5) makes validation part of the session-owned rich
+  clipboard. Normal copy/paste replaces validation across the destination
+  footprint before validating the pasted cell batch; cut/paste moves clipped
+  rule coverage without rejecting source clears; tiled paste repeats rules;
+  list source references stay absolute; and a Validation-only Paste Special
+  mode changes rules without changing cell content. Failed pasted writes roll
+  the projected rule replacement back atomically, and undo/redo restores cells
+  and rules together. Session, DOM, and WebView coverage are in place. Fill-handle
+  propagation, external clipboard interchange, date/time, text length,
+  custom-formula validation, Go To Special, and XLSX validation mapping remain
+  deferred.
 
 ### Slice 3A: Literal-list validation vertical slice
 
