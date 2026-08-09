@@ -709,6 +709,12 @@ describe("data validation", () => {
       operator: "equal",
       operand: 0.123456789,
     })).toBeNull();
+    expect(engine.addNumericDataValidationRule(sheetId, {
+      ranges: range,
+      mode: "time",
+      operator: "equal",
+      operand: 0.9999999999995,
+    })).toBeNull();
 
     expect(engine.addNumericDataValidationRule(sheetId, {
       ranges: range,

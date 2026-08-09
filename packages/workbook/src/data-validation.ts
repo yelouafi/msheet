@@ -232,8 +232,8 @@ export function isValidDataValidationLiteralOperandValue(
   }
   if (mode === "time") {
     if (value < 0 || value >= 1) return false;
-    const seconds = value * SECONDS_PER_DAY;
-    return Math.abs(seconds - Math.round(seconds)) < 1e-7;
+    const canonicalValue = Math.round(value * SECONDS_PER_DAY) / SECONDS_PER_DAY;
+    return value === canonicalValue;
   }
   return true;
 }
