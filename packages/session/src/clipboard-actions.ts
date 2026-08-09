@@ -910,11 +910,19 @@ function applyClipboardPaste(
         const [relRow, relCol] = srcKey
           .split(",")
           .map((part) => parseInt(part, 10));
+        const sourceRow = topLeft.row + relRow;
+        const sourceCol = topLeft.col + relCol;
+        const overwrittenByCutTarget = clipboard.sourceSheetId === context.activeSheetId
+          && cellKey(
+            sourceRow - targetAnchor.row,
+            sourceCol - targetAnchor.col,
+          ) in clipboard.cells;
+        if (overwrittenByCutTarget) continue;
         cellWrites.push({
           kind: "delete",
           sheetId: clipboard.sourceSheetId,
-          row: topLeft.row + relRow,
-          col: topLeft.col + relCol,
+          row: sourceRow,
+          col: sourceCol,
         });
       }
     }

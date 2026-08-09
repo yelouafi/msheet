@@ -4850,6 +4850,33 @@ describe("SpreadsheetSession sheet and clipboard commands", () => {
     expect(engine.getCellData(sheetId, 2, 2)).toBeUndefined();
   });
 
+  it.each(["reject", "warn"] as const)(
+    "cuts overlapping validated ranges without transient %s-mode failures or warnings",
+    (invalidBehavior) => {
+      const sheetId = activeSheetId(session);
+      engine.setCellInput(sheetId, 0, 0, "One");
+      engine.setCellInput(sheetId, 1, 0, "Two");
+      engine.addListDataValidationRule(sheetId, {
+        ranges: [{ start: { row: 0, col: 0 }, end: { row: 1, col: 0 } }],
+        source: { kind: "literal", values: ["One", "Two"] },
+        invalidBehavior,
+        allowBlank: false,
+      });
+
+      session.selection.setRange({ row: 0, col: 0 }, { row: 1, col: 0 });
+      session.clipboard.cut();
+      session.selection.setActiveCell({ row: 1, col: 0 });
+
+      expect(session.clipboard.paste()).toEqual({ ok: true });
+      expect(engine.getCellData(sheetId, 0, 0)).toBeUndefined();
+      expect(engine.getCellData(sheetId, 1, 0)?.input).toBe("One");
+      expect(engine.getCellData(sheetId, 2, 0)?.input).toBe("Two");
+      expect(engine.getDataValidationRule(sheetId, { row: 0, col: 0 })).toBeNull();
+      expect(engine.getDataValidationRule(sheetId, { row: 1, col: 0 })).not.toBeNull();
+      expect(engine.getDataValidationRule(sheetId, { row: 2, col: 0 })).not.toBeNull();
+    },
+  );
+
   it("rolls validation replacement back when the pasted value is rejected", () => {
     const sheetId = activeSheetId(session);
     engine.setCellInput(sheetId, 0, 0, "1");
